@@ -314,7 +314,7 @@ class WorkflowConf(BaseModel):
         description=(
             "Whether workflows may run their Code node. Off unless an operator turns it on. "
             "User code is not executed in this process: the backend-host local executor is rejected, "
-            "and a run uses only a configured external container or e2b interpreter."
+            "and a run uses only a configured external container, e2b or boxd interpreter."
         ),
     )
 

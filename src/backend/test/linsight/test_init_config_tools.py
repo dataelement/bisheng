@@ -183,6 +183,37 @@ async def test_e2b_file_list_honours_autopush_ceiling(monkeypatch: pytest.Monkey
     assert bound_row.extra["config"]["e2b"]["workspace_prefix"] == "workspace/SV-1"
 
 
+async def test_boxd_keeps_one_machine_per_task_with_the_e2b_copy_in_set(monkeypatch: pytest.MonkeyPatch, tmp_path):
+    from bisheng_langchain.gpts.tools.code_interpreter.e2b_executor import SIZE_AUTOPUSH
+
+    monkeypatch.setattr(
+        GptsToolsDao, "aget_one_tool_type", AsyncMock(return_value=SimpleNamespace(id=6, extra={"type": "boxd"}))
+    )
+    # The task directory only: conftest keeps its own files in tmp_path.
+    task_dir = tmp_path / "task"
+    (task_dir / "uploads").mkdir(parents=True)
+    (task_dir / "uploads" / "small.xlsx").write_bytes(b"x" * 1024)
+    (task_dir / "uploads" / "huge.xlsx").write_bytes(b"x" * (SIZE_AUTOPUSH + 1))
+
+    monkeypatch.setattr(GptsToolsDao, "aget_tool_by_tool_key", AsyncMock(return_value=_fake_code_tool_row()))
+    init_one = AsyncMock(return_value=object())
+    monkeypatch.setattr(ToolExecutor, "init_by_tool_id", init_one)
+    monkeypatch.setattr(ToolExecutor, "init_by_tool_ids", AsyncMock(return_value=[]))
+
+    await LinsightWorkbenchImpl.init_linsight_config_tools(
+        session_version=_session_with_tools([CODE_TOOL_ID]),
+        llm=object(),
+        need_upload=True,
+        file_dir=str(task_dir),
+    )
+
+    boxd_config = init_one.await_args.kwargs["tool"].extra["config"]["boxd"]
+    assert {entry.path for entry in boxd_config["file_list"]} == {"./uploads/small.xlsx"}
+    assert boxd_config["keep_sandbox"] is True
+    assert boxd_config["timeout"] == 3600
+    assert boxd_config["local_sync_path"] == str(task_dir)
+
+
 async def test_container_binds_workspace_without_e2b_file_list(monkeypatch: pytest.MonkeyPatch, tmp_path):
     """Container copy-in happens at run(); do not pre-scan file_list (AC-11)."""
     from bisheng_langchain.gpts.tools.code_interpreter.e2b_executor import SIZE_AUTOPUSH
@@ -284,7 +315,7 @@ async def test_tool_row_extra_wins_over_category(monkeypatch: pytest.MonkeyPatch
     assert "file_list" in bound_row.extra["config"]["e2b"]
 
 
-@pytest.mark.parametrize("executor_type", ["local", "container", "e2b"])
+@pytest.mark.parametrize("executor_type", ["local", "container", "e2b", "boxd"])
 @pytest.mark.parametrize("explicit", [False, True])
 async def test_permission_denial_preserves_optional_tools(monkeypatch, tmp_path, explicit, executor_type):
     monkeypatch.setattr(

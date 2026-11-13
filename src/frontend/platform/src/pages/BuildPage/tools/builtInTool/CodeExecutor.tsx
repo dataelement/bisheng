@@ -33,13 +33,19 @@ const CodeExecutorForm = ({ formData, onSubmit }) => {
         const privateDomain = formData.config?.private?.domain || formData.config?.e2b_private?.domain || '';
         const privateApiKey = formData.config?.private?.api_key || formData.config?.e2b_private?.api_key || '';
         const officialApiKey = formData.config?.official?.api_key || formData.config?.e2b_official?.api_key || '';
+        const boxdApiKey = formData.config?.boxd?.api_key || '';
+        const boxdRegion = formData.config?.boxd?.region || '';
+        const boxdSnapshot = formData.config?.boxd?.snapshot || '';
 
         return {
             executionMode,
             serviceProvider,
             privateDomain,
             privateApiKey,
-            officialApiKey
+            officialApiKey,
+            boxdApiKey,
+            boxdRegion,
+            boxdSnapshot
         };
     });
 
@@ -125,6 +131,10 @@ const CodeExecutorForm = ({ formData, onSubmit }) => {
                 }
             }
         }
+        if (localFormData.executionMode === 'boxd' && !localFormData.boxdApiKey) {
+            formErrors.boxdApiKey = t('apiKeyCannotBeEmpty');
+            isValid = false;
+        }
         setErrors(formErrors);
         return isValid;
     };
@@ -183,6 +193,11 @@ const CodeExecutorForm = ({ formData, onSubmit }) => {
                 official: {
                     api_key: localFormData.officialApiKey
                 },
+                boxd: {
+                    api_key: localFormData.boxdApiKey,
+                    region: localFormData.boxdRegion,
+                    snapshot: localFormData.boxdSnapshot
+                },
                 // Pool URL / token stay in system config, never extra.
                 container: {}
             }
@@ -233,6 +248,12 @@ const CodeExecutorForm = ({ formData, onSubmit }) => {
                         <RadioGroupItem value="e2b" id="execution-e2b" />
                         <Label htmlFor="execution-e2b">
                             {t('executionE2bLabel')}
+                        </Label>
+                    </div>
+                    <div className="flex items-center space-x-2">
+                        <RadioGroupItem value="boxd" id="execution-boxd" />
+                        <Label htmlFor="execution-boxd">
+                            {t('executionBoxdLabel')}
                         </Label>
                     </div>
                 </RadioGroup>
@@ -317,6 +338,38 @@ const CodeExecutorForm = ({ formData, onSubmit }) => {
                         onChange={handleChange}
                         value={localFormData.serviceProvider === 'private' ? localFormData.privateApiKey : localFormData.officialApiKey}
                         error={localFormData.serviceProvider === 'private' ? errors.privateApiKey : errors.officialApiKey}
+                    />
+                </div>
+            )}
+
+            {localFormData.executionMode === 'boxd' && (
+                <div className="space-y-4">
+                    <PassInput
+                        required
+                        id="boxd-apikey-input"
+                        label={<Label>API Key <AppHint content={t('boxdApiKeyTooltip')} /></Label>}
+                        placeholder={t('enterApiKeyPlaceholder')}
+                        type='text'
+                        name="boxdApiKey"
+                        onChange={handleChange}
+                        value={localFormData.boxdApiKey}
+                        error={errors.boxdApiKey}
+                    />
+                    <InputField
+                        label={<Label>{t('boxdRegionLabel')}</Label>}
+                        id="boxd-region-input"
+                        name="boxdRegion"
+                        placeholder={t('boxdRegionPlaceholder')}
+                        value={localFormData.boxdRegion}
+                        onChange={handleChange}
+                    />
+                    <InputField
+                        label={<Label>{t('boxdSnapshotLabel')}</Label>}
+                        id="boxd-snapshot-input"
+                        name="boxdSnapshot"
+                        placeholder={t('boxdSnapshotPlaceholder')}
+                        value={localFormData.boxdSnapshot}
+                        onChange={handleChange}
                     />
                 </div>
             )}

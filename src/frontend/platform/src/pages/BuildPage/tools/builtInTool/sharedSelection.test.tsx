@@ -29,3 +29,18 @@ it('retains the image draft after a failed save', async () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'confirm' })).not.toBeDisabled())
     expect(screen.getByLabelText(/imageGeneration.model/)).toHaveValue('selected-model')
 })
+it('saves the boxd API key, region and snapshot under config.boxd', () => {
+    const onSubmit = vi.fn()
+    render(<Dialog open><CodeExecutor formData={{ type: 'boxd', config: { boxd: { api_key: 'fixture-key', region: 'fra' } } }} onSubmit={onSubmit} /></Dialog>)
+    expect(screen.getByRole('radio', { name: /executionBoxdLabel/ })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.change(screen.getByPlaceholderText('boxdSnapshotPlaceholder'), { target: { name: 'boxdSnapshot', value: 'py-data' } })
+    fireEvent.click(screen.getByRole('button', { name: 'save' }))
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ type: 'boxd', config: expect.objectContaining({ boxd: { api_key: 'fixture-key', region: 'fra', snapshot: 'py-data' } }) }))
+})
+it('requires an API key before saving boxd', () => {
+    const onSubmit = vi.fn()
+    render(<Dialog open><CodeExecutor formData={{ type: 'local' }} onSubmit={onSubmit} /></Dialog>)
+    fireEvent.click(screen.getByRole('radio', { name: /executionBoxdLabel/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'save' }))
+    expect(onSubmit).not.toHaveBeenCalled()
+})

@@ -10,6 +10,7 @@ dependencies = [
     "aiomysql>=0.3.2",
     "appdirs>=1.4.4",
     "asyncpg>=0.30.0",
+    "boxd>=0.3.9",
     "bs4>=0.0.2",
     "captcha>=0.7.1",
     # faust-cchardet is the maintained fork of cchardet (same `import cchardet`).
@@ -91,7 +92,7 @@ dependencies = [
     "uvicorn>=0.38.0",
     # 停在 2.6.3. 2.7.0 会改跨源重定向时的请求头转发, 本轮不升.
     "urllib3==2.6.3",
-    "weaviate-client>=4.17.0",
+    "weaviate-client>=4.25.0",
     "websockets>=15.0.1",
     "xlrd>=2.0.2",
     "zhipuai>=1.0.7",
