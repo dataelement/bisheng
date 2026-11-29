@@ -532,6 +532,8 @@ export type BsConfig = {
    * `show_in_composer: false` hides its composer tag but it is still sent (F005).
    */
   orgKbs?: Array<{ id: string | number; name: string; show_in_composer?: boolean; sort_order?: number }>;
+  /** Ordered IDs configured for the chat landing page. */
+  recommendedApps?: string[] | null;
   applicationCenterWelcomeMessage: string;
   applicationCenterDescription: string;
   /**

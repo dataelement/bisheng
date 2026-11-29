@@ -1,6 +1,7 @@
 import { HeaderTenantScope } from "@/components/HeaderTenantScope";
 // @ts-strict-ignore
-import { Button, Dropdown, DropdownChevron, DropdownItem, DropdownSeparator, Select } from '@bisheng/ui';
+import { resolveUserAvatarUrl } from '@bisheng/identity';
+import { notification, Button, Dropdown, DropdownChevron, DropdownItem, DropdownSeparator, Select, UserAvatar } from '@bisheng/ui';
 import { LoadingIcon } from "@/components/bs-icons/loading";
 
 import { GithubIcon } from "@/components/bs-icons";
@@ -61,7 +62,9 @@ export default function MainLayout() {
             desc: `${t("menu.logoutContent")}？`,
             okTxt: t("system.confirm"),
             onOk(next) {
-                return logoutApi().then((_) => {
+                return logoutApi().catch(() => {
+                    notification.open({ type: 'warning', description: String(t('platformAuth.localLogoutUnconfirmed')) });
+                }).then(() => {
                     const thirdPartyLogoutUrl = localStorage.getItem("THIRD_PARTY_LOGOUT_URL");
                     localStorage.removeItem("isLogin");
                     if (thirdPartyLogoutUrl) {
@@ -200,11 +203,11 @@ export default function MainLayout() {
                         </div>
                         <Separator className="h-5 border-l border-[#dddddd]" orientation="vertical" />
                         <div className="flex items-center gap-x-2">
-                            {/* @ts-ignore */}
-                            <img
-                                className="h-7 w-7 rounded-2xl"
-                                src={__APP_ENV__.BASE_URL + (user.avatar || "/assets/user.png")}
-                                alt=""
+                            <UserAvatar
+                                className="size-7"
+                                fallbackClassName="text-xs"
+                                name={u.user_name}
+                                src={resolveUserAvatarUrl(u.avatar, __APP_ENV__.BASE_URL)}
                             />
                             <Dropdown
                                 trigger="hover"
