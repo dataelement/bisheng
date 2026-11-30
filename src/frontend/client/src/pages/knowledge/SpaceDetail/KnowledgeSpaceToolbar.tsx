@@ -80,7 +80,7 @@ export function KnowledgeSpaceToolbar({ model }: KnowledgeSpaceToolbarProps) {
     searchMode,
     onCloseSearch,
   } = model;
-  const wikiEntry = <ProviderWikiEntry spaceId={space.id} canRead={model.canReadSpaceTags} discovery={model.providerUploads.wikiDiscovery} />;
+  const wikiEntry = <ProviderWikiEntry spaceId={space.id} canRead={model.canReadSpace} discovery={model.providerUploads.wikiDiscovery} onOpen={model.openWiki} compact={isH5} />;
   // Read-only settings use the same visible action as reading space tags.
   const openSettings = canEditSpace || canManageMembers || model.canReadSpaceTags ? onEditSpace : undefined;
   return (

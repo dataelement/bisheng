@@ -120,6 +120,8 @@ function useKnowledgeSpaceDetail(
     setViewModeState(mode);
     localStorage.setItem("knowledge-view-mode", mode);
   };
+  // Wiki 知识图谱 is an in-space surface, so it must not survive a space switch.
+  const [wikiOpen, setWikiOpen] = useState(false);
 
   // Shared atom (not local state) so the bottom AI dock can clear the selection
   // on focus/send without prop drilling. See selectionStore.ts.
@@ -144,6 +146,7 @@ function useKnowledgeSpaceDetail(
     setSelectedFiles(new Set());
     setSearchQuery("");
     setSearchTagIds([]);
+    setWikiOpen(false);
   }, [setSelectedFiles, space.id]);
 
   const {
@@ -154,6 +157,7 @@ function useKnowledgeSpaceDetail(
     canManageMembers,
     canEditSpace,
     canReadSpaceTags,
+    canReadSpace,
     canLeaveSpace,
     versionManagementEnabled: nativeVersionsEnabled,
     queryClient,
@@ -321,7 +325,12 @@ function useKnowledgeSpaceDetail(
   );
   const canBatchMove = actionableSelection.some((file) => moveEntryIds.has(file.id));
   const canBatchDelete = actionableSelection.some((file) => deleteEntryIds.has(file.id));
-  const canBatchDownload = actionableSelection.some((file) => downloadEntryIds.has(file.id));
+  // A provider space has no local archive to build: its batch download port is
+  // refused by design (`provider_batch_unsupported`, capabilities say
+  // `batch_download: unsupported`). Offering the entry only produced a failed
+  // toast, so it stays native-only like tagging.
+  const canBatchDownload =
+    providerUploads.isNative && actionableSelection.some((file) => downloadEntryIds.has(file.id));
   const canBatchTag =
     providerUploads.isNative &&
     actionableSelection.length > 0 &&
@@ -465,6 +474,7 @@ function useKnowledgeSpaceDetail(
     canManageMembers,
     canEditSpace,
     canReadSpaceTags,
+    canReadSpace,
     canLeaveSpace,
     versionManagementEnabled,
     setVersionMgmtFile,
@@ -522,6 +532,9 @@ function useKnowledgeSpaceDetail(
     onOpenSearch,
     searchMode,
     onCloseSearch,
+    wikiOpen,
+    openWiki: () => setWikiOpen(true),
+    closeWiki: () => setWikiOpen(false),
     editingTagsFileId,
     isBatchTagging,
     spaceIdNum,

@@ -24,6 +24,7 @@ from sqlalchemy import select
 from bisheng.core.context.tenant import get_current_tenant_id, is_tenant_filter_bypassed
 from bisheng.core.database import get_async_db_session
 from bisheng.knowledge.application.provider_provisioning import (
+    DEFAULT_SEPARATORS,
     ModelProof,
     Preset,
     PresetProof,
@@ -319,6 +320,12 @@ async def load_preset(tenant_id: int, selection) -> Preset:
         overlap=selection.overlap,
         extract_template_kb_id=template,
         extract_config=config,
+        # Omitted by older callers (department batch); the defaults are WeKnora's.
+        chunk_strategy=getattr(selection, "chunk_strategy", "") or "",
+        separators=tuple(getattr(selection, "separators", None) or DEFAULT_SEPARATORS),
+        parent_child=getattr(selection, "parent_child", False),
+        parent_chunk_size=getattr(selection, "parent_chunk_size", 4096) or 4096,
+        child_chunk_size=getattr(selection, "child_chunk_size", 384) or 384,
     )
     _require(type(preset.chunk_size) is int and type(preset.overlap) is int and 0 <= preset.overlap < preset.chunk_size)
     _require(len({_segment(i) for i in (preset.summary, preset.embedding, preset.vision)}) == 3)
@@ -652,6 +659,11 @@ class ProvisionRemote:
             overlap=config["overlap"],
             extract_template_kb_id=item.get("extract_template_kb_id"),
             extract_config=item.get("extract_config"),
+            chunk_strategy=config.get("chunk_strategy", ""),
+            separators=tuple(config.get("separators") or DEFAULT_SEPARATORS),
+            parent_child=config.get("parent_child", False),
+            parent_chunk_size=config.get("parent_chunk_size", 4096),
+            child_chunk_size=config.get("child_chunk_size", 384),
         )
         _require((p.extract_template_kb_id is None) != (p.extract_config is None))
         async with _client(p) as client:
@@ -671,7 +683,16 @@ class ProvisionRemote:
                     "summary_model_id": p.summary,
                     "embedding_model_id": p.embedding,
                     "vlm_config": {"enabled": True, "model_id": p.vision},
-                    "chunking_config": {"chunk_size": p.chunk_size, "chunk_overlap": p.overlap},
+                    "chunking_config": {
+                        "chunk_size": p.chunk_size,
+                        "chunk_overlap": p.overlap,
+                        "separators": list(p.separators),
+                        "enable_parent_child": p.parent_child,
+                        "parent_chunk_size": p.parent_chunk_size,
+                        "child_chunk_size": p.child_chunk_size,
+                        # An empty strategy is left out so WeKnora keeps its own default.
+                        **({"strategy": p.chunk_strategy} if p.chunk_strategy else {}),
+                    },
                     "indexing_strategy": {
                         "vector_enabled": True,
                         "keyword_enabled": True,
@@ -710,6 +731,13 @@ class ProvisionRemote:
             "vision_version": proof[vision].version,
             "chunk_size": chunk["chunk_size"],
             "overlap": chunk["chunk_overlap"],
+            # WeKnora stores what it was sent; missing entries mean "server default",
+            # which the frozen summary also recorded as the deployment default.
+            "chunk_strategy": chunk.get("strategy") or "",
+            "separators": [str(item) for item in (chunk.get("separators") or [])],
+            "parent_child": bool(chunk.get("enable_parent_child")),
+            "parent_chunk_size": int(chunk.get("parent_chunk_size") or 4096),
+            "child_chunk_size": int(chunk.get("child_chunk_size") or 384),
             "extract_digest": digest(extract),
             "wiki_model_id": (kb["wiki_config"] or {}).get("synthesis_model_id") or None,
             "tag_model_id": kb["auto_tag_config"].get("model_id") or None,

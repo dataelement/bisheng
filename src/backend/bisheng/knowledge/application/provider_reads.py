@@ -183,6 +183,20 @@ class ProviderReads:
         self._port(fact, operation)  # No handle without current positive capability proof.
         return handle
 
+    async def issue_named(self, actor, space_id, file_id, operation):
+        """The handle plus the local display name of the file it addresses.
+
+        A deep link to the preview page may arrive without a ``?name=`` (the Wiki
+        source list and old bookmarks both do), and the page has to know the
+        extension before it can decide between the original layout and the parsed
+        excerpt. The name comes from the row ``_locate`` already loaded and is
+        only returned to a caller that passed the same ``visible`` gate the file
+        list uses, so this discloses nothing new and costs no extra query.
+        """
+        handle, fact = await self._locate(actor, space_id, file_id, operation)
+        self._port(fact, operation)
+        return handle, fact.name
+
     async def issue_downloads(self, actor, space_id, file_ids):
         """No partially authorized batch or pre-opened upstream on a later denial."""
         handles = [await self.issue(actor, space_id, file_id, "download") for file_id in dict.fromkeys(file_ids)]

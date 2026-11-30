@@ -2,6 +2,22 @@ import request, { prepareBrowserHeaders } from './request';
 
 const root = '/api/v1/knowledge/space';
 export type SpaceProvider = 'native' | 'weknora';
+
+/**
+ * WeKnora's own splitter vocabulary. An empty strategy means "not set", which
+ * leaves the server default; the separator order mirrors WeKnora's default
+ * (paragraph → line → sentence punctuation) so an untouched form reproduces it.
+ */
+export const CHUNK_STRATEGIES = ['', 'auto', 'heading', 'heuristic', 'recursive', 'legacy'] as const;
+export type ChunkStrategy = (typeof CHUNK_STRATEGIES)[number];
+export const DEFAULT_SEPARATORS = ['\n\n', '\n', '。', '！', '？', ';', '；'];
+export const MAX_SEPARATORS = 20;
+export const SEPARATOR_MAX_LENGTH = 64;
+export const PARENT_CHUNK_SIZE_MAX = 20000;
+export const CHILD_CHUNK_SIZE_MAX = 10000;
+export const DEFAULT_PARENT_CHUNK_SIZE = 4096;
+export const DEFAULT_CHILD_CHUNK_SIZE = 384;
+
 export type ProviderConfig = {
   type: 'document'; model_policy: 'bisheng-v1'; preset_revision: number;
   summary_model_id: string; summary_version: string;
@@ -9,12 +25,22 @@ export type ProviderConfig = {
   vision_model_id: string; vision_version: string;
   wiki_model_id: string | null; tag_model_id: string | null;
   chunk_size: number; overlap: number;
+  chunk_strategy: ChunkStrategy; separators: string[];
+  parent_child: boolean; parent_chunk_size: number; child_chunk_size: number;
   vector_index_enabled: boolean; keyword_index_enabled: boolean; wiki_enabled: boolean;
   entities_enabled: boolean; multimodal_enabled: boolean; auto_tag_enabled: boolean;
 };
 const flags = ['vector_index_enabled', 'keyword_index_enabled', 'wiki_enabled', 'entities_enabled', 'multimodal_enabled', 'auto_tag_enabled'] as const;
 const text = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
 const integer = (value: unknown, min: number): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= min;
+const strategy = (value: unknown): value is ChunkStrategy =>
+  typeof value === 'string' && (CHUNK_STRATEGIES as readonly string[]).includes(value);
+/** Separators travel as an ordered list; the order is the priority. */
+const isSeparators = (value: unknown, creation: boolean): value is string[] =>
+  Array.isArray(value)
+  && (!creation || value.length > 0)
+  && value.length <= MAX_SEPARATORS
+  && value.every(item => typeof item === 'string' && item.length > 0 && item.length <= SEPARATOR_MAX_LENGTH);
 function isConfig(value: unknown, creation: boolean): value is ProviderConfig {
   if (!value || typeof value !== 'object') return false;
   const v = value as Record<string, unknown>;
@@ -23,7 +49,23 @@ function isConfig(value: unknown, creation: boolean): value is ProviderConfig {
     && new Set([v.summary_model_id, v.embedding_model_id, v.vision_model_id]).size === 3
     && integer(v.embedding_dimension, 1) && integer(v.chunk_size, 1) && integer(v.overlap, 0) && v.overlap < v.chunk_size
     && [v.wiki_model_id, v.tag_model_id].every(id => id === null || (!creation && text(id)))
+    && isChunking({ ...v, chunk_strategy: v.chunk_strategy, parent_child: v.parent_child }, creation)
     && flags.every(key => typeof v[key] === 'boolean' && (!creation || v[key] === true));
+}
+/** The splitter fields a preset freezes, validated against WeKnora's own bounds. */
+export function isChunking(
+  s: {
+    chunk_strategy?: unknown; separators?: unknown; parent_child?: unknown;
+    parent_chunk_size?: unknown; child_chunk_size?: unknown;
+  },
+  creation = true,
+): boolean {
+  return strategy(s.chunk_strategy)
+    && isSeparators(s.separators, creation)
+    && typeof s.parent_child === 'boolean'
+    && integer(s.parent_chunk_size, 1) && s.parent_chunk_size <= PARENT_CHUNK_SIZE_MAX
+    && integer(s.child_chunk_size, 1) && s.child_chunk_size <= CHILD_CHUNK_SIZE_MAX
+    && s.child_chunk_size <= s.parent_chunk_size;
 }
 export type ExtractConfig = {
   text: string;
@@ -31,9 +73,16 @@ export type ExtractConfig = {
   nodes: { name: string }[];
   relations: { node1: string; type: string; node2: string }[];
 };
+export type ChunkingSelection = {
+  chunk_strategy: ChunkStrategy;
+  separators: string[];
+  parent_child: boolean;
+  parent_chunk_size: number;
+  child_chunk_size: number;
+};
 export type ProviderSelection = {
   summary_model_id: string; embedding_model_id: string; vision_model_id: string; chunk_size: number; overlap: number;
-} & (
+} & ChunkingSelection & (
   | { extract_template_kb_id: string; extract_config?: never }
   | { extract_config: ExtractConfig; extract_template_kb_id?: never }
 );
@@ -41,7 +90,16 @@ export type ProviderModel = { id: string; name: string; display_name: string; di
 export type ProviderModels = Record<'chat' | 'embedding' | 'vision', ProviderModel[]>;
 export type ExtractTemplate = { id: string; name: string };
 export const CHUNK_SIZE_MAX = 100000;
-const PREVIEW_KEYS = ['summary_model_id', 'embedding_model_id', 'vision_model_id', 'chunk_size', 'overlap'] as const;
+const PREVIEW_KEYS = [
+  'summary_model_id', 'embedding_model_id', 'vision_model_id', 'chunk_size', 'overlap',
+  'chunk_strategy', 'separators', 'parent_child', 'parent_chunk_size', 'child_chunk_size',
+] as const;
+/** Separators are an ordered list, so compare by content, not by identity. */
+const samePreviewValue = (key: (typeof PREVIEW_KEYS)[number], expected: unknown, actual: unknown): boolean => {
+  if (key !== 'separators') return actual === expected;
+  if (!Array.isArray(expected) || !Array.isArray(actual) || actual.length !== expected.length) return false;
+  return actual.every((item, index) => item === expected[index]);
+};
 
 function isExtract(value: unknown): value is ExtractConfig {
   if (!value || typeof value !== 'object') return false;
@@ -58,12 +116,14 @@ function isExtract(value: unknown): value is ExtractConfig {
 export function isCompleteSelection(s: {
   summary_model_id?: string | null; embedding_model_id?: string | null; vision_model_id?: string | null;
   chunk_size?: number | null; overlap?: number | null;
+  chunk_strategy?: unknown; separators?: unknown; parent_child?: unknown;
+  parent_chunk_size?: unknown; child_chunk_size?: unknown;
   extract_template_kb_id?: string | null; extract_config?: ExtractConfig | null;
 }): s is ProviderSelection {
   const base = [s.summary_model_id, s.embedding_model_id, s.vision_model_id].every(text)
     && new Set([s.summary_model_id, s.embedding_model_id, s.vision_model_id]).size === 3
     && integer(s.chunk_size, 1) && s.chunk_size! <= CHUNK_SIZE_MAX && integer(s.overlap, 0) && s.overlap! < s.chunk_size!;
-  if (!base) return false;
+  if (!base || !isChunking(s)) return false;
   const hasTemplate = text(s.extract_template_kb_id);
   const hasConfig = s.extract_config != null && isExtract(s.extract_config);
   return hasTemplate !== hasConfig && (hasTemplate || hasConfig);
@@ -108,7 +168,7 @@ export async function previewProviderPreset(selection: ProviderSelection, signal
   const tenant = String(headers?.get?.('x-management-tenant') ?? headers?.['x-management-tenant'] ?? '');
   const config = response.data.data;
   if (!/^[1-9]\d*$/.test(tenant) || !Number.isSafeInteger(Number(tenant)) || !isConfig(config, true)) throw new Error('Unverified preset');
-  if (PREVIEW_KEYS.some(key => (config as ProviderConfig)[key] !== selection[key])) throw new Error('Unverified preset');
+  if (PREVIEW_KEYS.some(key => !samePreviewValue(key, selection[key], (config as ProviderConfig)[key]))) throw new Error('Unverified preset');
   return { tenant, config, selection };
 }
 export async function createProviderSpace(preset: ReviewedPreset, requestId: string, fields: { name: string; description: string; auth_type: string; is_released: boolean }) {

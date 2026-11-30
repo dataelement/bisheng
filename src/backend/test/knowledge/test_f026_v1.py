@@ -22,20 +22,45 @@ def test_real_router_registers_controlled_reads_and_settings():
         assert "/knowledge/space/{space_id}/" + suffix in paths
 
 
-async def test_external_preview_never_issues_native_original(monkeypatch):
+async def test_external_preview_offers_the_original_only_as_a_download_handle(monkeypatch):
     from bisheng.knowledge.application import provider_v1_runtime as runtime
 
     monkeypatch.setattr(runtime, "resolve_space_route", AsyncMock(return_value=SimpleNamespace(provider_key="weknora")))
     service = SimpleNamespace(get_file_preview=AsyncMock(), _permission_actor=AsyncMock())
     from bisheng.knowledge.application.provider_reads import ReadHandle
 
-    reads = SimpleNamespace(issue=AsyncMock(return_value=ReadHandle(5, 6, 7, 8, 9, "preview")))
+    reads = SimpleNamespace(
+        issue_named=AsyncMock(return_value=(ReadHandle(5, 6, 7, 8, 9, "preview"), "bisheng.docx")),
+        issue=AsyncMock(
+            # Raw bytes stay a download: the excerpt alone is not the original.
+            return_value=ReadHandle(5, 6, 7, 8, 9, "download")
+        ),
+    )
+    monkeypatch.setattr(runtime, "build_provider_reads", AsyncMock(return_value=reads))
+    result = await api.get_file_preview(space_id=5, file_id=6, svc=service)
+    assert "/content/download?" in result.data["original_url"]
+    assert "/content/preview?" in result.data["preview_url"]
+    assert result.data["media_kind"] == "text_excerpt"
+    # A deep link without `?name=` needs the real name to pick a viewer.
+    assert result.data["file_name"] == "bisheng.docx"
+    service.get_file_preview.assert_not_awaited()
+
+
+async def test_external_preview_without_download_right_keeps_the_excerpt_only(monkeypatch):
+    from bisheng.common.errcode.permission import PermissionDeniedError
+    from bisheng.knowledge.application import provider_v1_runtime as runtime
+    from bisheng.knowledge.application.provider_reads import ReadHandle
+
+    monkeypatch.setattr(runtime, "resolve_space_route", AsyncMock(return_value=SimpleNamespace(provider_key="weknora")))
+    service = SimpleNamespace(get_file_preview=AsyncMock(), _permission_actor=AsyncMock())
+    reads = SimpleNamespace(
+        issue_named=AsyncMock(return_value=(ReadHandle(5, 6, 7, 8, 9, "preview"), "bisheng.docx")),
+        issue=AsyncMock(side_effect=PermissionDeniedError()),
+    )
     monkeypatch.setattr(runtime, "build_provider_reads", AsyncMock(return_value=reads))
     result = await api.get_file_preview(space_id=5, file_id=6, svc=service)
     assert result.data["original_url"] == ""
     assert "/content/preview?" in result.data["preview_url"]
-    assert result.data["media_kind"] == "text_excerpt"
-    service.get_file_preview.assert_not_awaited()
 
 
 @pytest.mark.parametrize("owner", ["kb", "other"])

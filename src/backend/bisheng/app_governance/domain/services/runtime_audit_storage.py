@@ -1,5 +1,7 @@
 """Private artifact bytes. No public URL or API-host filesystem dependency."""
 
+from loguru import logger
+
 from bisheng.core.storage.minio.minio_manager import get_minio_storage
 
 BUCKET = "bisheng-apps"
@@ -13,6 +15,11 @@ class RuntimeAuditStorage:
 
     async def get(self, key):
         storage = await get_minio_storage()
+        # The bucket is created on first export. Reading before that happened (or
+        # after an operator removed it) is a miss, not an outage: the caller turns
+        # None into "export unavailable".
+        if not await storage.check_bucket_exists(BUCKET):
+            return None
         return await storage.get_object(bucket_name=BUCKET, object_name=key)
 
     async def remove(self, key):
@@ -20,11 +27,20 @@ class RuntimeAuditStorage:
         await storage.remove_object(bucket_name=BUCKET, object_name=key)
 
     async def remove_prefix(self, prefix):
+        """Delete every object under a server-generated job prefix.
+
+        A missing bucket is the strongest possible proof that nothing is left to
+        delete. Raising here used to abort the whole GC batch before it could mark
+        the job complete, so the same rows were retried every minute and the worker
+        logged a traceback forever on any deployment that never produced an export.
+        """
         import asyncio
 
         storage = await get_minio_storage()
-        # Enumerate one page at a time; only the server-generated job prefix is accepted.
         client = storage.minio_client_sync
+        if not await asyncio.to_thread(client.bucket_exists, BUCKET):
+            logger.info("runtime audit GC: bucket {} absent, nothing to remove for {}", BUCKET, prefix)
+            return
         iterator = client.list_objects(BUCKET, prefix=prefix, recursive=True)
 
         def next_page():

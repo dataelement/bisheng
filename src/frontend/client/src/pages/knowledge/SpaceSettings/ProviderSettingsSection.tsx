@@ -1,6 +1,8 @@
-import { Button, Input, InputNumber, Radio, RadioGroup, Select } from '@bisheng/ui';
+import { Button, Checkbox, Input, InputNumber, Radio, RadioGroup, Select } from '@bisheng/ui';
 import {
-  CHUNK_SIZE_MAX, type ExtractConfig, type ExtractTemplate, type ProviderConfig, type ProviderModel, type ProviderModels, type ReviewedPreset, type SpaceProvider,
+  CHILD_CHUNK_SIZE_MAX, CHUNK_SIZE_MAX, CHUNK_STRATEGIES, MAX_SEPARATORS, PARENT_CHUNK_SIZE_MAX, SEPARATOR_MAX_LENGTH,
+  type ChunkStrategy, type ExtractConfig, type ExtractTemplate, type ProviderConfig, type ProviderModel, type ProviderModels,
+  type ReviewedPreset, type SpaceProvider,
 } from '~/api/knowledgeProviderSettings';
 import { SettingsSectionHeader } from '~/components/permission/UnifiedPermissionControls';
 import { useLocalize } from '~/hooks';
@@ -191,7 +193,93 @@ function ProviderChoices({ picker, disabled }: { picker: ProviderPicker; disable
         {overlapInvalid && <span className="text-body-sm text-danger">{localize('com_knowledge.provider_overlap_invalid')}</span>}
       </label>
     </div>
+    <ChunkingFields picker={picker} disabled={disabled} />
     <ExtractForm picker={picker} disabled={disabled} />
+  </div>;
+}
+
+const STRATEGY_LABELS: Record<ChunkStrategy, string> = {
+  '': 'provider_chunk_strategy_unset',
+  auto: 'provider_chunk_strategy_auto',
+  heading: 'provider_chunk_strategy_heading',
+  heuristic: 'provider_chunk_strategy_heuristic',
+  recursive: 'provider_chunk_strategy_recursive',
+  legacy: 'provider_chunk_strategy_legacy',
+};
+
+/** Show newlines as the escape the user typed, so a separator row stays one line. */
+const showSeparator = (value: string) => value.replace(/\n/g, '\\n').replace(/\t/g, '\\t');
+const parseSeparator = (value: string) => value.replace(/\\n/g, '\n').replace(/\\t/g, '\t');
+
+/**
+ * Splitter behaviour WeKnora already supports and bisheng previously did not pass
+ * on: the strategy, the separator priority list, and parent-child chunking.
+ * Defaults reproduce WeKnora's own, so leaving them untouched changes nothing.
+ */
+function ChunkingFields({ picker, disabled }: { picker: ProviderPicker; disabled: boolean }) {
+  const localize = useLocalize();
+  const { selection, setSelection } = picker;
+  const set = (patch: Partial<SelectionDraft>) => setSelection(current => ({ ...current, ...patch }));
+  const parent = selection.parent_chunk_size;
+  const child = selection.child_chunk_size;
+  const sizesInvalid = parent !== null && child !== null && child > parent;
+  const separatorsBlank = selection.separators.some(item => item.length === 0);
+  return <div className="space-y-4">
+    <label className="block space-y-1">
+      <span className="text-body-sm text-text-2">{localize('com_knowledge.provider_chunk_strategy')}</span>
+      <Select aria-label={localize('com_knowledge.provider_chunk_strategy')} disabled={disabled}
+        options={CHUNK_STRATEGIES.map(value => ({ value: value || 'unset', label: localize(`com_knowledge.${STRATEGY_LABELS[value]}`) }))}
+        value={selection.chunk_strategy || 'unset'}
+        onChange={value => set({ chunk_strategy: typeof value === 'string' && value !== 'unset' ? value as ChunkStrategy : '' })} />
+    </label>
+    <div className="space-y-2">
+      <span className="text-body-sm text-text-2">{localize('com_knowledge.provider_separators')}</span>
+      <p className="text-body-sm text-text-3">
+        {localize('com_knowledge.provider_separators_hint', { 0: SEPARATOR_MAX_LENGTH, 1: MAX_SEPARATORS })}
+      </p>
+      {selection.separators.map((item, index) => <div key={`separator-${index}`} className="flex gap-2">
+        <Input aria-label={`${localize('com_knowledge.provider_separators')} ${index + 1}`} disabled={disabled}
+          value={showSeparator(item)}
+          maxLength={SEPARATOR_MAX_LENGTH * 2}
+          onChange={event => set({
+            separators: selection.separators.map((value, i) => i === index ? parseSeparator(event.target.value) : value),
+          })} />
+        <Button variant="outlined" color="default" disabled={disabled || selection.separators.length <= 1}
+          onClick={() => set({ separators: selection.separators.filter((_, i) => i !== index) })}>
+          {localize('com_knowledge.provider_separators_remove')}
+        </Button>
+      </div>)}
+      <Button variant="outlined" color="default" disabled={disabled || selection.separators.length >= MAX_SEPARATORS}
+        onClick={() => set({ separators: [...selection.separators, ''] })}>
+        {localize('com_knowledge.provider_separators_add')}
+      </Button>
+      {separatorsBlank && <p role="alert" className="text-body-sm text-danger">
+        {localize('com_knowledge.provider_separators_invalid', { 0: MAX_SEPARATORS })}
+      </p>}
+    </div>
+    <div className="space-y-2">
+      <Checkbox checked={selection.parent_child} disabled={disabled}
+        onCheckedChange={checked => set({ parent_child: checked === true })}
+        label={localize('com_knowledge.provider_parent_child')} />
+      <p className="text-body-sm text-text-3">{localize('com_knowledge.provider_parent_child_hint')}</p>
+      {selection.parent_child && <div className="grid grid-cols-2 gap-x-4 gap-y-3 max-[768px]:grid-cols-1">
+        <label className="space-y-1">
+          <span className="text-body-sm text-text-2">{localize('com_knowledge.preset_parent_chunk_size')}</span>
+          <InputNumber aria-label={localize('com_knowledge.preset_parent_chunk_size')} disabled={disabled}
+            min={1} max={PARENT_CHUNK_SIZE_MAX} precision={0}
+            value={parent} onChange={value => set({ parent_chunk_size: value })} />
+        </label>
+        <label className="space-y-1">
+          <span className="text-body-sm text-text-2">{localize('com_knowledge.preset_child_chunk_size')}</span>
+          <InputNumber aria-label={localize('com_knowledge.preset_child_chunk_size')} disabled={disabled}
+            min={1} max={CHILD_CHUNK_SIZE_MAX} precision={0} status={sizesInvalid ? 'error' : undefined}
+            value={child} onChange={value => set({ child_chunk_size: value })} />
+        </label>
+      </div>}
+      {selection.parent_child && sizesInvalid && <p role="alert" className="text-body-sm text-danger">
+        {localize('com_knowledge.provider_parent_child_invalid')}
+      </p>}
+    </div>
   </div>;
 }
 
@@ -214,6 +302,11 @@ export function ProviderSettingsSection({ creating, provider, onChange, config, 
     return localize('com_knowledge.preset_extract_rule_custom');
   })();
 
+  const chunkStrategy = config
+    ? (config.chunk_strategy
+      ? localize(`com_knowledge.${STRATEGY_LABELS[config.chunk_strategy]}`)
+      : localize('com_knowledge.provider_chunk_strategy_unset'))
+    : '';
   const rows = config ? [
     ['preset_revision', config.preset_revision],
     ['preset_summary_model', `${config.summary_model_id} · ${config.summary_version}`],
@@ -223,6 +316,11 @@ export function ProviderSettingsSection({ creating, provider, onChange, config, 
     ['preset_wiki_model', config.wiki_model_id ?? localize('com_knowledge.preset_inherit')],
     ['preset_tag_model', config.tag_model_id ?? localize('com_knowledge.preset_inherit')],
     ['preset_chunk_size', config.chunk_size], ['preset_overlap', config.overlap],
+    ['preset_chunk_strategy', chunkStrategy],
+    ['preset_separators', config.separators.map(showSeparator).join(' | ') || localize('com_knowledge.preset_off')],
+    ['preset_parent_child', config.parent_child
+      ? `${config.parent_chunk_size} / ${config.child_chunk_size}`
+      : localize('com_knowledge.preset_off')],
     // Sits next to the extraction flag so "what governs extraction" is answered
     // before the on/off switch that only says whether extraction runs at all.
     ['preset_extract_rule', extractRule],

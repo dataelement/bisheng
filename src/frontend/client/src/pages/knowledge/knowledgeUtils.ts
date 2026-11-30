@@ -1,4 +1,5 @@
 import { FileStatus, FileType, type KnowledgeFile } from "~/api/knowledge";
+import request from "~/api/request";
 import i18next from "i18next";
 import { resolveKnowledgePreviewUrl } from "./FilePreview/previewUrlUtils";
 
@@ -269,6 +270,21 @@ export function getFileTypeFromName(name: string): FileType {
 }
 
 /**
+ * A provider (WeKnora) content handle: `/api/v1/.../files/{id}/content/{op}`.
+ *
+ * These are the only preview/download URLs under `/api/v1`, so they pass the
+ * browser-facing admission layer like any other API call. A super admin's session
+ * is admitted only when the request names its management tenant (`19703`
+ * otherwise), and that header comes from the app's HTTP client — a bare
+ * `<a href>` / `<img src>` navigation can never send it. Native spaces are
+ * unaffected: their URLs are signed object-storage paths under /bisheng or
+ * /tmp-dir, not API routes.
+ */
+export function isProviderContentUrl(url: string): boolean {
+    return /^\/api\/v1\/knowledge\/space\/\d+\/files\/\d+\/content\/(?:preview|download)(?:\?|$)/.test(url);
+}
+
+/**
  * Trigger browser download from a URL.
  * Supports both absolute URLs (http/https) and relative paths from the backend.
  * Uses the same object-storage routing as file previews.
@@ -281,6 +297,34 @@ export function triggerUrlDownload(url: string, filename?: string) {
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
+}
+
+/**
+ * Download a knowledge file URL, routing a provider content handle through the
+ * app client so the management-tenant header is attached.
+ *
+ * Returns false only when the caller must tell the user the download failed; a
+ * plain navigation cannot report that, which is why the provider path is awaited.
+ */
+export async function downloadKnowledgeUrl(url: string, filename?: string): Promise<boolean> {
+    if (!isProviderContentUrl(url)) {
+        triggerUrlDownload(url, filename);
+        return true;
+    }
+    try {
+        const blob = await request.get<Blob>(url, { responseType: "blob" });
+        const objectUrl = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = objectUrl;
+        if (filename) a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(objectUrl);
+        return true;
+    } catch {
+        return false;
+    }
 }
 
 /** Format ISO date string for display — shows time if today, otherwise date */
@@ -356,6 +400,23 @@ export interface FolderUploadFilterResult {
     valid: File[];
     oversizeCount: number;
     unsupportedCount: number;
+    /** Names dropped for size, in picker order — the toast names them. */
+    oversizeNames: string[];
+    /** Names dropped for an unsupported extension, in picker order. */
+    unsupportedNames: string[];
+}
+
+/**
+ * Compact, language-neutral rendering of dropped file names for a toast.
+ *
+ * Naming the files is what makes the message actionable: "2 files skipped"
+ * left a user unable to tell which of their files were ignored (a folder of
+ * `.sh` scripts next to one `.md` looked like a failed upload). Three names fit
+ * one toast line; the rest collapse into a count.
+ */
+export function formatSkippedNames(names: readonly string[]): string {
+    if (names.length <= 3) return names.join(", ");
+    return `${names.slice(0, 3).join(", ")} +${names.length - 3}`;
 }
 
 export function filterFolderUploadFiles(
@@ -364,23 +425,29 @@ export function filterFolderUploadFiles(
 ): FolderUploadFilterResult {
     const limits = options.limits ?? { defaultMaxMB: options.maxSizeMB, mediaMaxMB: options.maxSizeMB };
     const valid: File[] = [];
-    let oversizeCount = 0;
-    let unsupportedCount = 0;
+    const oversizeNames: string[] = [];
+    const unsupportedNames: string[] = [];
     for (const file of files) {
         const rel = file.webkitRelativePath || file.name;
         if (isHiddenPath(rel)) continue; // hidden: silent drop
         if (file.size > getMaxFileSizeBytesForFile(file.name, limits)) {
-            oversizeCount++;
+            oversizeNames.push(file.name);
             continue;
         }
         const ext = file.name.split(".").pop()?.toLowerCase();
         if (!ext || !options.allowedExtensions.includes(ext)) {
-            unsupportedCount++;
+            unsupportedNames.push(file.name);
             continue;
         }
         valid.push(file);
     }
-    return { valid, oversizeCount, unsupportedCount };
+    return {
+        valid,
+        oversizeCount: oversizeNames.length,
+        unsupportedCount: unsupportedNames.length,
+        oversizeNames,
+        unsupportedNames,
+    };
 }
 
 /**

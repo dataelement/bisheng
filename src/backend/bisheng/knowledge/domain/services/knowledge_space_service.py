@@ -4783,6 +4783,9 @@ class KnowledgeSpaceService(KnowledgeUtils):
         return {
             "original_url": original_url,
             "preview_url": preview_url,
+            # A deep link may arrive without `?name=`, and the page needs the
+            # extension to pick a viewer (see FilePreviewPage).
+            "file_name": file_record.file_name,
             "file_source": file_record.file_source,
             "source_url": metadata.get("source_url", ""),
             "final_url": metadata.get("final_url", ""),

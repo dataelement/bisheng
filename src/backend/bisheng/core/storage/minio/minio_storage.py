@@ -373,7 +373,7 @@ class MinioStorage(BaseStorage, ABC):
             self.minio_client_sync.make_bucket(bucket_name)
 
     async def check_bucket_exists(self, bucket_name: str) -> bool:
-        return await asyncio.to_thread(self.check_bucket_exists, bucket_name=bucket_name)
+        return await asyncio.to_thread(self.check_bucket_exists_sync, bucket_name=bucket_name)
 
     def check_bucket_exists_sync(self, bucket_name: str) -> bool:
         return self.minio_client_sync.bucket_exists(bucket_name)

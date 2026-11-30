@@ -332,7 +332,7 @@ function SpaceSettingsForm({ spaceId }: { spaceId?: string }) {
               onChange={settings.setProvider} disabled={settings.submitting}
               config={settings.mode === 'create' ? settings.preview?.preset?.config : settings.observed?.config}
               failed={settings.preview?.failed} pending={settings.observed?.pending}
-              picker={settings.mode === 'create'
+              picker={settings.mode === 'create' && settings.preview
                 ? { ...settings.preview, refreshing: !!settings.preview.preset && !settings.preview.fresh }
                 : undefined} />
 

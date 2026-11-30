@@ -1719,6 +1719,8 @@ export async function batchRetryApi(
 export interface KnowledgeFilePreview {
     original_url: string;
     preview_url: string;
+    /** Absent on backends older than the deep-link name fix. */
+    file_name?: string;
     file_source: string;
     source_url: string;
     final_url: string;
@@ -1739,6 +1741,7 @@ export async function getFilePreviewApi(
     return {
         original_url: data?.original_url ?? "",
         preview_url: data?.preview_url ?? "",
+        file_name: typeof data?.file_name === "string" ? data.file_name : undefined,
         file_source: data?.file_source ?? "",
         source_url: data?.source_url ?? "",
         final_url: data?.final_url ?? "",

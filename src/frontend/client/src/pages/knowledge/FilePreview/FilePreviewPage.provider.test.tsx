@@ -33,7 +33,8 @@ jest.mock("./index", () => ({
 }));
 
 const handle = "/api/v1/knowledge/space/18/files/57/content/preview?version_id=45&generation=1&epoch=1";
-const excerpt = "解析文本节选（非原文件）";
+// File-content fixture, not UI copy: the viewer renders it verbatim.
+const excerpt = "Parsed text excerpt (fixture)";
 const originalFetch = global.fetch;
 
 describe("provider text excerpt preview", () => {
@@ -106,5 +107,113 @@ describe("provider text excerpt preview", () => {
 
         await waitFor(() => expect(getFilePreviewApi).toHaveBeenCalledWith("18", "57"));
         expect(request.get).not.toHaveBeenCalled();
+    });
+
+    it("renders the original file for a locally renderable type", async () => {
+        const downloadHandle = "/api/v1/knowledge/space/20/files/58/content/download?version_id=46&generation=1&epoch=1";
+        (URL as unknown as { createObjectURL: jest.Mock }).createObjectURL = jest.fn(() => "blob:original");
+        jest.mocked(getFilePreviewApi).mockResolvedValue({
+            original_url: downloadHandle,
+            preview_url: "/api/v1/knowledge/space/20/files/58/content/preview?version_id=46&generation=1&epoch=1",
+            file_source: "space_upload",
+            source_url: "", final_url: "", web_title: "", media_kind: "text_excerpt", html_preview_url: "",
+        });
+        render(
+            <MemoryRouter initialEntries={["/knowledge/file/58?spaceId=20&name=bisheng.docx"]}>
+                <Routes><Route path="/knowledge/file/:fileId" element={<FilePreviewPage />} /></Routes>
+            </MemoryRouter>,
+        );
+
+        // The real layout needs the original bytes, which are the download action.
+        await waitFor(() => expect(request.get).toHaveBeenCalledWith(downloadHandle, { responseType: "blob" }));
+        await waitFor(() => expect(screen.getByTestId("preview")).toHaveAttribute("data-type", "docx"));
+        expect(screen.getByTestId("preview")).toHaveAttribute("data-url", "blob:original");
+        expect(request.get).toHaveBeenCalledTimes(1);
+    });
+
+    it("falls back to the excerpt when the original cannot be read", async () => {
+        const downloadHandle = "/api/v1/knowledge/space/20/files/58/content/download?version_id=46&generation=1&epoch=1";
+        const excerptHandle = "/api/v1/knowledge/space/20/files/58/content/preview?version_id=46&generation=1&epoch=1";
+        jest.mocked(request.get)
+            .mockRejectedValueOnce(new Error("403"))
+            .mockResolvedValueOnce(new Blob([excerpt], { type: "text/plain" }) as never);
+        jest.mocked(getFilePreviewApi).mockResolvedValue({
+            original_url: downloadHandle,
+            preview_url: excerptHandle,
+            file_source: "space_upload",
+            source_url: "", final_url: "", web_title: "", media_kind: "text_excerpt", html_preview_url: "",
+        });
+        render(
+            <MemoryRouter initialEntries={["/knowledge/file/58?spaceId=20&name=bisheng.docx"]}>
+                <Routes><Route path="/knowledge/file/:fileId" element={<FilePreviewPage />} /></Routes>
+            </MemoryRouter>,
+        );
+
+        await waitFor(() => expect(screen.getByTestId("preview")).toHaveAttribute("data-type", "txt"));
+        expect(request.get).toHaveBeenNthCalledWith(1, downloadHandle, { responseType: "blob" });
+        expect(request.get).toHaveBeenNthCalledWith(2, excerptHandle, { responseType: "blob" });
+    });
+
+    it("keeps the excerpt when the reader has no download right", async () => {
+        jest.mocked(getFilePreviewApi).mockResolvedValue({
+            original_url: "",
+            preview_url: "/api/v1/knowledge/space/20/files/58/content/preview?version_id=46&generation=1&epoch=1",
+            file_source: "space_upload",
+            source_url: "", final_url: "", web_title: "", media_kind: "text_excerpt", html_preview_url: "",
+        });
+        render(
+            <MemoryRouter initialEntries={["/knowledge/file/58?spaceId=20&name=bisheng.docx"]}>
+                <Routes><Route path="/knowledge/file/:fileId" element={<FilePreviewPage />} /></Routes>
+            </MemoryRouter>,
+        );
+
+        await waitFor(() => expect(screen.getByTestId("preview")).toHaveAttribute("data-type", "txt"));
+        expect(request.get).toHaveBeenCalledTimes(1);
+        expect(request.get).toHaveBeenCalledWith(
+            "/api/v1/knowledge/space/20/files/58/content/preview?version_id=46&generation=1&epoch=1",
+            { responseType: "blob" },
+        );
+    });
+
+    it("renders the original from a deep link that carries no name", async () => {
+        // The Wiki source list links with `?spaceId=` only; without the backend's
+        // resolved name the page cannot tell a DOCX from an unknown file and fell
+        // back to the parsed excerpt.
+        const downloadHandle = "/api/v1/knowledge/space/20/files/58/content/download?version_id=46&generation=1&epoch=1";
+        (URL as unknown as { createObjectURL: jest.Mock }).createObjectURL = jest.fn(() => "blob:original");
+        jest.mocked(getFilePreviewApi).mockResolvedValue({
+            original_url: downloadHandle,
+            preview_url: "/api/v1/knowledge/space/20/files/58/content/preview?version_id=46&generation=1&epoch=1",
+            file_name: "bisheng.docx",
+            file_source: "space_upload",
+            source_url: "", final_url: "", web_title: "", media_kind: "text_excerpt", html_preview_url: "",
+        });
+        render(
+            <MemoryRouter initialEntries={["/knowledge/file/58?spaceId=20"]}>
+                <Routes><Route path="/knowledge/file/:fileId" element={<FilePreviewPage />} /></Routes>
+            </MemoryRouter>,
+        );
+
+        await waitFor(() => expect(request.get).toHaveBeenCalledWith(downloadHandle, { responseType: "blob" }));
+        await waitFor(() => expect(screen.getByTestId("preview")).toHaveAttribute("data-type", "docx"));
+        expect(screen.getByTestId("preview")).toHaveAttribute("data-url", "blob:original");
+    });
+
+    it("keeps the excerpt when a nameless deep link has no downloadable original", async () => {
+        jest.mocked(getFilePreviewApi).mockResolvedValue({
+            original_url: "",
+            preview_url: "/api/v1/knowledge/space/20/files/58/content/preview?version_id=46&generation=1&epoch=1",
+            file_name: "bisheng.docx",
+            file_source: "space_upload",
+            source_url: "", final_url: "", web_title: "", media_kind: "text_excerpt", html_preview_url: "",
+        });
+        render(
+            <MemoryRouter initialEntries={["/knowledge/file/58?spaceId=20"]}>
+                <Routes><Route path="/knowledge/file/:fileId" element={<FilePreviewPage />} /></Routes>
+            </MemoryRouter>,
+        );
+
+        await waitFor(() => expect(screen.getByTestId("preview")).toHaveAttribute("data-type", "txt"));
+        expect(request.get).toHaveBeenCalledTimes(1);
     });
 });

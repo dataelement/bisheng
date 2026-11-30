@@ -9,6 +9,7 @@ from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.errcode import BaseErrorCode
 from bisheng.common.errcode.admin_scope import AdminScopeChangedError
 from bisheng.common.errcode.http_error import ServerError
+from bisheng.common.errcode.permission import PermissionDeniedError
 from bisheng.common.schemas.api import SSEResponse, resp_200
 from bisheng.core.context.tenant import get_current_tenant_id
 from bisheng.core.database import get_async_db_session
@@ -457,7 +458,11 @@ async def get_capabilities(space_id: int, svc: KnowledgeSpaceService = Depends(g
         upload_state = "supported" if await uploads.upload_admission(svc, route) else "unverified"
         states = {
             "preview": "conditional",
+            # Guaranteed representation stays the controlled excerpt; the original
+            # bytes are an additional, download-gated representation the client can
+            # render for the file types it renders locally.
             "preview_representation": "text_excerpt",
+            "preview_original": "conditional",
             "download": "conditional",
             "bbox": "unsupported",
             "listing": "supported",
@@ -1026,8 +1031,26 @@ async def get_file_preview(
 ) -> Any:
     if await provider.resolve_space_route(space_id):
         reads = await provider.build_provider_reads()
-        handle = await reads.issue(await svc._permission_actor(), space_id, file_id, "preview")
-        return resp_200({"original_url": "", "preview_url": provider.handle_url(handle), "media_kind": "text_excerpt"})
+        actor = await svc._permission_actor()
+        handle, file_name = await reads.issue_named(actor, space_id, file_id, "preview")
+        # The controlled text excerpt is never presented as the original. Raw bytes
+        # stay behind the download action, so a reader without that right gets the
+        # excerpt only; the client renders the original layout for the file types it
+        # can render locally and falls back to this excerpt otherwise.
+        try:
+            original_url = provider.handle_url(await reads.issue(actor, space_id, file_id, "download"))
+        except (PermissionDeniedError, provider.ProviderFeatureUnavailable):
+            original_url = ""
+        return resp_200(
+            {
+                "original_url": original_url,
+                "preview_url": provider.handle_url(handle),
+                "media_kind": "text_excerpt",
+                # A deep link may arrive without `?name=`; the name is what tells the
+                # page which viewer to use (see FilePreviewPage).
+                "file_name": file_name,
+            }
+        )
     urls = await svc.get_file_preview(file_id, space_id=space_id)
     return resp_200(urls)
 

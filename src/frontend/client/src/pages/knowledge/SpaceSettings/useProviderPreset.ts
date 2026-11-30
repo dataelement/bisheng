@@ -1,12 +1,18 @@
 import { useEffect, useState } from 'react';
 import {
+  DEFAULT_CHILD_CHUNK_SIZE, DEFAULT_PARENT_CHUNK_SIZE, DEFAULT_SEPARATORS,
   isCompleteSelection, listExtractTemplates, listProviderModels, previewProviderPreset,
-  type ExtractConfig, type ExtractTemplate, type ProviderModels, type ProviderSelection, type ReviewedPreset,
+  type ChunkStrategy, type ExtractConfig, type ExtractTemplate, type ProviderModels, type ProviderSelection, type ReviewedPreset,
 } from '~/api/knowledgeProviderSettings';
 
 export type SelectionDraft = {
   summary_model_id: string; embedding_model_id: string; vision_model_id: string;
   chunk_size: number | null; overlap: number | null;
+  chunk_strategy: ChunkStrategy;
+  separators: string[];
+  parent_child: boolean;
+  parent_chunk_size: number | null;
+  child_chunk_size: number | null;
   extract_mode: 'template' | 'custom';
   extract_template_kb_id: string;
   extract_config: ExtractConfig;
@@ -21,6 +27,8 @@ const EMPTY_EXTRACT: ExtractConfig = {
 
 const EMPTY: SelectionDraft = {
   summary_model_id: '', embedding_model_id: '', vision_model_id: '', chunk_size: 512, overlap: 64,
+  chunk_strategy: '', separators: [...DEFAULT_SEPARATORS],
+  parent_child: false, parent_chunk_size: DEFAULT_PARENT_CHUNK_SIZE, child_chunk_size: DEFAULT_CHILD_CHUNK_SIZE,
   extract_mode: 'template', extract_template_kb_id: '', extract_config: EMPTY_EXTRACT,
 };
 
@@ -31,6 +39,12 @@ function toSelection(draft: SelectionDraft): ProviderSelection | null {
     vision_model_id: draft.vision_model_id,
     chunk_size: draft.chunk_size as number,
     overlap: draft.overlap as number,
+    chunk_strategy: draft.chunk_strategy,
+    // Blank rows are the form's way of holding space for the next entry.
+    separators: draft.separators.filter(s => s.length > 0),
+    parent_child: draft.parent_child,
+    parent_chunk_size: draft.parent_chunk_size as number,
+    child_chunk_size: draft.child_chunk_size as number,
   };
   if (draft.extract_mode === 'template') {
     const candidate = { ...base, extract_template_kb_id: draft.extract_template_kb_id };

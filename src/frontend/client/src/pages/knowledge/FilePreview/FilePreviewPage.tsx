@@ -9,6 +9,7 @@ import { useParams, useSearchParams } from "react-router-dom";
 import { Outlined } from "bisheng-icons";
 import { getFileDownloadApi, getFilePreviewApi } from "~/api/knowledge";
 import request from "~/api/request";
+import { downloadKnowledgeUrl, isProviderContentUrl } from "~/pages/knowledge/knowledgeUtils";
 import { getMyResourcePermissions } from "~/api/permission";
 import type { KnowledgeFilePreview } from "~/api/knowledge";
 import { FileAiDock } from "~/pages/Subscription/AiChat/FileAiDock";
@@ -40,20 +41,24 @@ const AUDIO_EXTENSIONS = new Set(["mp3", "wav", "m4a", "aac", "flac", "ogg"]);
 const VIDEO_EXTENSIONS = new Set(["mp4", "mov", "avi", "mkv", "webm"]);
 
 /**
- * A provider content handle (`/api/v1/.../content/preview|download`).
+ * File types this app renders locally from the original bytes.
  *
- * These are the only preview/download URLs that live under `/api/v1`, so they go
- * through the browser-facing admission layer like any other API call. A super
- * admin's session is admitted only when the request names its management tenant,
- * and that header is added by the app's HTTP client — never by a bare
- * `<a>`/`fetch` from a viewer. Reading them through the client and handing the
- * viewer a `blob:` URL keeps the admission rule intact while still showing the
- * content.
+ * A provider space can hand over the original file behind the download action;
+ * rendering it keeps the real layout instead of the parsed text excerpt. Only
+ * formats with an existing viewer are listed — anything else stays on the
+ * excerpt, which is the representation the capabilities guarantee.
  */
-function isProviderContentUrl(url: string): boolean {
-    return /^\/api\/v1\/knowledge\/space\/\d+\/files\/\d+\/content\/(?:preview|download)(?:\?|$)/.test(url);
-}
+const RENDERABLE_ORIGINAL = new Set(["pdf", "docx", "xlsx", "png", "jpg", "jpeg", "gif", "bmp", "webp"]);
 
+/**
+ * A provider content handle (`/api/v1/.../content/preview|download`) is the only
+ * preview URL that lives under `/api/v1`, so it passes the browser-facing
+ * admission layer like any other API call. A super admin's session is admitted
+ * only when the request names its management tenant, and that header is added by
+ * the app's HTTP client — never by a bare `<a>`/`fetch` from a viewer. Reading the
+ * excerpt through the client and handing the viewer a `blob:` URL keeps the
+ * admission rule intact (see `isProviderContentUrl` in knowledgeUtils).
+ */
 function isRichPreviewData(data: KnowledgeFilePreview | null): boolean {
     if (!data) return false;
     const ext = extractExtFromUrl(data.original_url || data.preview_url || "", "");
@@ -72,7 +77,13 @@ export default function FilePreviewPage() {
     const localize = useLocalize();
     const { fileId } = useParams<{ fileId: string }>();
     const [searchParams] = useSearchParams();
-    const fileName = searchParams.get("name") || localize("com_knowledge.unknown_file");
+    // A deep link may omit `?name=` (the Wiki source list, bookmarks, shared
+    // links). The preview response carries the real name, so the page starts on
+    // the placeholder and swaps it in once the file is known — otherwise the
+    // unknown extension forced every file onto the parsed-text excerpt.
+    const nameParam = searchParams.get("name") || "";
+    const [resolvedName, setResolvedName] = useState("");
+    const fileName = nameParam || resolvedName || localize("com_knowledge.unknown_file");
     const spaceId = searchParams.get("spaceId") || "";
     const { user } = useAuthContext();
     const identity = JSON.stringify([user?.id, user?.role, user?.tenant_id]);
@@ -129,8 +140,29 @@ export default function FilePreviewPage() {
         getFilePreviewApi(spaceId, fileId)
             .then(async (data) => {
                 if (cancelled) return;
+                // The name the viewer and the format decision both use: the link's
+                // `name` when present, else the one the backend resolved.
+                const knownName = nameParam || data.file_name || "";
+                if (!nameParam && knownName) setResolvedName(knownName);
                 // A controlled text excerpt is never an original-file URL, even for a PDF or DOCX.
                 if (data.media_kind === "text_excerpt") {
+                    // A provider space may also offer the original bytes (download-gated).
+                    // Render those with the viewer for this extension; anything else —
+                    // including a denied read — falls back to the excerpt below.
+                    const ext = extractExtFromUrl(knownName, "");
+                    if (RENDERABLE_ORIGINAL.has(ext) && isProviderContentUrl(data.original_url)) {
+                        try {
+                            const original = await request.get<Blob>(data.original_url, { responseType: "blob" });
+                            if (cancelled) return;
+                            const objectUrl = URL.createObjectURL(original);
+                            objectUrls.push(objectUrl);
+                            setFileType(ext);
+                            setFileUrl(objectUrl);
+                            return;
+                        } catch {
+                            // Fall through to the excerpt.
+                        }
+                    }
                     const expected = `/api/v1/knowledge/space/${encodeURIComponent(spaceId)}/files/${encodeURIComponent(fileId)}/content/preview?`;
                     const url = data.preview_url;
                     setFileType("txt");
@@ -189,7 +221,7 @@ export default function FilePreviewPage() {
             cancelled = true;
             objectUrls.forEach((url) => URL.revokeObjectURL(url));
         };
-    }, [fileId, spaceId, identity]);
+    }, [fileId, spaceId, identity, nameParam]);
 
     const handleDownloadFile = useCallback(async () => {
         if (!canDownload || !fileId || !spaceId) return;
@@ -199,29 +231,9 @@ export default function FilePreviewPage() {
             const downloadUrl = downloadData.original_url || downloadData.preview_url;
             if (!downloadUrl) return;
 
-            if (isProviderContentUrl(downloadUrl)) {
-                // Same admission rule as the preview: the tenant must be named by the
-                // app client, so fetch the bytes and save them from a blob URL.
-                const blob = await request.get<Blob>(downloadUrl, { responseType: "blob" });
-                if (currentTarget.current !== permissionTarget) return;
-                const objectUrl = URL.createObjectURL(blob);
-                const link = document.createElement("a");
-                link.href = objectUrl;
-                link.download = fileName;
-                document.body.appendChild(link);
-                link.click();
-                document.body.removeChild(link);
-                URL.revokeObjectURL(objectUrl);
-                return;
-            }
-
-            const link = document.createElement("a");
-            link.href = resolveKnowledgePreviewUrl(downloadUrl);
-            link.download = fileName;
-            link.target = "_blank";
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
+            // Provider handles are read through the app client (their route needs the
+            // management-tenant header); plain URLs keep the direct navigation.
+            await downloadKnowledgeUrl(downloadUrl, fileName);
         } catch (err) {
             console.error("Failed to download file:", err);
         }

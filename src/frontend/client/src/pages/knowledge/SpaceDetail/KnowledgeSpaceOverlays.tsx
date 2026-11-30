@@ -9,7 +9,7 @@ import {
   Input,
   Label,
 } from "~/components/ui";
-import { triggerUrlDownload } from "../knowledgeUtils";
+import { downloadKnowledgeUrl } from "../knowledgeUtils";
 import { EditTagsModal } from "./EditTagsModal";
 import { KnowledgeSpaceShareDialog } from "./KnowledgeSpaceShareDialog";
 import { MoveJobProgress } from "./MoveJobProgress";
@@ -225,7 +225,12 @@ export function KnowledgeSpaceOverlays({ model }: KnowledgeSpaceOverlaysProps) {
                   });
                   return;
                 }
-                triggerUrlDownload(downloadUrl, fileName);
+                if (!(await downloadKnowledgeUrl(downloadUrl, fileName))) {
+                  showToast({
+                    message: localize("knowledge.version.history.download_feedback.failed", { ns: "shared" }),
+                    status: "warning",
+                  });
+                }
               } catch {
                 if (signal.aborted) return;
                 showToast({

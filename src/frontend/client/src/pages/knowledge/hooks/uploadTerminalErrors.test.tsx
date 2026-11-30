@@ -12,7 +12,7 @@ const localize = (key: string, options?: Record<string, unknown>) => `${key}${op
 jest.mock('~/api/knowledge', () => ({ uploadFileToServerApi: jest.fn(), addFilesApi: jest.fn(), uploadFolderApi: jest.fn(), listKnowledgeFolders: jest.fn(), deleteFileApi: jest.fn(), retryDuplicateFilesApi: jest.fn(), FileStatus: { UPLOADING: 'uploading', WAITING: 'waiting', PROCESSING: 'processing', REBUILDING: 'rebuilding', FAILED: 'failed' }, FileType: { FOLDER: 'folder' } }));
 jest.mock('~/api/request', () => ({ showApiError: jest.fn() }));
 jest.mock('./useFileManager', () => ({ dispatchKnowledgeSpaceFilesRefresh: jest.fn() }));
-jest.mock('../knowledgeUtils', () => ({ getFileTypeFromName: () => 'txt', isKnowledgeItemPending: () => false, getRootFolderName: (path: string) => path.split('/')[0], isHiddenName: () => false, MAX_FOLDER_DEPTH: 10, MAX_FOLDER_UPLOAD_COUNT: 1000, filterFolderUploadFiles: (files: File[]) => ({ valid: files, oversizeCount: 0, unsupportedCount: 0 }) }));
+jest.mock('../knowledgeUtils', () => ({ getFileTypeFromName: () => 'txt', isKnowledgeItemPending: () => false, getRootFolderName: (path: string) => path.split('/')[0], isHiddenName: () => false, MAX_FOLDER_DEPTH: 10, MAX_FOLDER_UPLOAD_COUNT: 1000, formatSkippedNames: (names: string[]) => names.join(', '), filterFolderUploadFiles: (files: File[]) => ({ valid: files, oversizeCount: 0, unsupportedCount: 0, oversizeNames: [], unsupportedNames: [] }) }));
 jest.mock('~/hooks', () => ({ useLocalize: () => localize }));
 jest.mock('~/hooks/useEffectiveQuota', () => ({ useRefreshEffectiveQuota: () => mockRefresh }));
 jest.mock('~/hooks/usePersonalStorageQuota', () => ({ useStorageQuotaGuard: () => () => false }));

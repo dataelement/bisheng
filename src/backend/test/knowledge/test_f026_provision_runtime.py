@@ -417,3 +417,260 @@ async def test_read_library_treats_omitted_model_policy_as_managed(monkeypatch, 
     monkeypatch.setattr(runtime, "_client", client)
     observed = await runtime.ProvisionRemote().read_library(op)
     assert observed["config"]["model_policy"] == "bisheng-v1"
+
+
+# ─── chunking beyond size/overlap ──────────────────────────────────────────────
+
+def test_chunking_defaults_reproduce_weknoras_own_splitter():
+    from bisheng.knowledge.application import provider_provisioning as provisioning
+
+    assert provisioning.chunking_fields(provisioning.Preset(7, 3, "42", 5, "s", "e", "v", 512, 32)) == {
+        "chunk_strategy": "",
+        "separators": ["\n\n", "\n", "。", "！", "？", ";", "；"],
+        "parent_child": False,
+        "parent_chunk_size": 4096,
+        "child_chunk_size": 384,
+    }
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"chunk_strategy": "semantic"},
+        {"chunk_strategy": None},
+        {"separators": ()},
+        {"separators": ("",)},
+        {"separators": ("x" * 65,)},
+        {"separators": tuple(f"s{i}" for i in range(21))},
+        {"parent_child": "yes"},
+        {"parent_chunk_size": 0},
+        {"child_chunk_size": 0},
+        {"parent_chunk_size": 512, "child_chunk_size": 1024},
+        {"parent_chunk_size": 20001},
+        {"child_chunk_size": 10001},
+    ],
+)
+def test_chunking_rejects_what_weknora_cannot_accept(change):
+    from dataclasses import replace
+
+    from bisheng.knowledge.application import provider_provisioning as provisioning
+
+    preset = replace(provisioning.Preset(7, 3, "42", 5, "s", "e", "v", 512, 32), **change)
+    with pytest.raises(ValueError):
+        provisioning.chunking_fields(preset)
+
+
+async def test_preset_carries_the_creators_chunking_choices(monkeypatch):
+    from datetime import datetime
+
+    from bisheng.knowledge.application.provider_provisioning import DEFAULT_SEPARATORS
+    from types import SimpleNamespace
+
+    async def parameters(p):
+        return {}
+
+    _instances(monkeypatch, [(3, "10000", 5)])
+    monkeypatch.setattr(runtime, "_parameters", parameters)
+    pick = SimpleNamespace(
+        summary_model_id="s", embedding_model_id="e", vision_model_id="v",
+        chunk_size=800, overlap=80,
+        extract_template_kb_id="tpl", extract_config=None,
+        chunk_strategy="heading", separators=["\n\n", "。"], parent_child=True,
+        parent_chunk_size=2048, child_chunk_size=256,
+    )
+    preset = await runtime.load_preset(7, pick)
+    assert (preset.chunk_strategy, preset.separators, preset.parent_child) == ("heading", ("\n\n", "。"), True)
+    assert (preset.parent_chunk_size, preset.child_chunk_size) == (2048, 256)
+
+
+async def test_preset_defaults_when_a_caller_omits_the_chunking_fields(monkeypatch):
+    """Department batch predates these fields; omitting them must not break it."""
+    from types import SimpleNamespace
+
+    from bisheng.knowledge.application.provider_provisioning import DEFAULT_SEPARATORS
+
+    async def parameters(p):
+        return {}
+
+    _instances(monkeypatch, [(3, "10000", 5)])
+    monkeypatch.setattr(runtime, "_parameters", parameters)
+    pick = SimpleNamespace(
+        summary_model_id="s", embedding_model_id="e", vision_model_id="v",
+        chunk_size=512, overlap=32, extract_template_kb_id="tpl", extract_config=None,
+    )
+    preset = await runtime.load_preset(7, pick)
+    assert preset.chunk_strategy == "" and preset.separators == DEFAULT_SEPARATORS
+    assert preset.parent_child is False
+
+
+async def test_create_library_sends_the_chunking_contract_weknora_expects(monkeypatch):
+    """Strategy/separators/parent-child are passed on, not silently dropped."""
+    import json
+    from contextlib import asynccontextmanager
+    from types import SimpleNamespace
+
+    from bisheng.knowledge.application import provider_provisioning as provisioning
+
+    config = {
+        "summary_model_id": "s", "embedding_model_id": "e", "vision_model_id": "v",
+        "chunk_size": 512, "overlap": 64,
+        "chunk_strategy": "heading", "separators": ["\n\n", "。"],
+        "parent_child": True, "parent_chunk_size": 2048, "child_chunk_size": 256,
+    }
+    posted = {}
+
+    def serve(req):
+        if req.method == "POST":
+            posted["body"] = json.loads(req.content)
+            return httpx.Response(200, json={"success": True, "data": {"id": "kb"}})
+        return httpx.Response(200, json={"success": True, "data": {}})
+
+    @asynccontextmanager
+    async def client(_):
+        async with httpx.AsyncClient(base_url="https://up/api/v1/", transport=httpx.MockTransport(serve)) as c:
+            yield c
+
+    async def extract(_client, p, *, reuse=True):
+        return SimpleNamespace(), {}
+
+    monkeypatch.setattr(runtime, "_client", client)
+    monkeypatch.setattr(runtime, "_resolve_extract", extract)
+    monkeypatch.setattr(runtime, "preflight", lambda p, proof: config)
+    monkeypatch.setattr(runtime, "_target", lambda op: provisioning.Preset(7, 3, "42", 5, "s", "e", "v", 512, 64))
+    op = SimpleNamespace(
+        remote_kb_id="kb", operation_id="op",
+        target_manifest=[{"extract_template_kb_id": "tpl", "extract_config": None}],
+    )
+    await runtime.ProvisionRemote().create_library(op, "space", config)
+    chunk = posted["body"]["chunking_config"]
+    assert chunk == {
+        "chunk_size": 512,
+        "chunk_overlap": 64,
+        "separators": ["\n\n", "。"],
+        "enable_parent_child": True,
+        "parent_chunk_size": 2048,
+        "child_chunk_size": 256,
+        "strategy": "heading",
+    }
+
+
+async def test_an_unset_strategy_is_left_to_the_provider_default(monkeypatch):
+    import json
+    from contextlib import asynccontextmanager
+    from types import SimpleNamespace
+
+    from bisheng.knowledge.application import provider_provisioning as provisioning
+
+    config = {
+        "summary_model_id": "s", "embedding_model_id": "e", "vision_model_id": "v",
+        "chunk_size": 512, "overlap": 64,
+        "chunk_strategy": "", "separators": ["\n\n"],
+        "parent_child": False, "parent_chunk_size": 4096, "child_chunk_size": 384,
+    }
+    posted = {}
+
+    def serve(req):
+        if req.method == "POST":
+            posted["body"] = json.loads(req.content)
+            return httpx.Response(200, json={"success": True, "data": {"id": "kb"}})
+        return httpx.Response(200, json={"success": True, "data": {}})
+
+    @asynccontextmanager
+    async def client(_):
+        async with httpx.AsyncClient(base_url="https://up/api/v1/", transport=httpx.MockTransport(serve)) as c:
+            yield c
+
+    async def extract(_client, p, *, reuse=True):
+        return SimpleNamespace(), {}
+
+    monkeypatch.setattr(runtime, "_client", client)
+    monkeypatch.setattr(runtime, "_resolve_extract", extract)
+    monkeypatch.setattr(runtime, "preflight", lambda p, proof: config)
+    monkeypatch.setattr(runtime, "_target", lambda op: provisioning.Preset(7, 3, "42", 5, "s", "e", "v", 512, 64))
+    op = SimpleNamespace(remote_kb_id="kb", operation_id="op", target_manifest=[{"extract_template_kb_id": "tpl"}])
+    await runtime.ProvisionRemote().create_library(op, "space", config)
+    assert "strategy" not in posted["body"]["chunking_config"]
+
+
+async def test_read_library_reports_the_stored_chunking_facts(monkeypatch):
+    """A reconcile compares these values; they must round-trip what was sent."""
+    from contextlib import asynccontextmanager
+    from types import SimpleNamespace
+
+    kb = {
+        "id": "kb", "tenant_id": 42, "name": "space", "type": "document",
+        "model_policy": "bisheng-v1",
+        "embedding_model_id": "e", "summary_model_id": "s",
+        "vlm_config": {"enabled": True, "model_id": "v"},
+        "chunking_config": {
+            "chunk_size": 512, "chunk_overlap": 64,
+            "separators": ["\n\n", "。"], "enable_parent_child": True,
+            "parent_chunk_size": 2048, "child_chunk_size": 256, "strategy": "heading",
+        },
+        "indexing_strategy": {"vector_enabled": True, "keyword_enabled": True, "wiki_enabled": True, "graph_enabled": True},
+        "extract_config": {"enabled": True, "text": "t", "tags": [], "nodes": [], "relations": []},
+        "auto_tag_config": {"enabled": True, "model_id": None},
+        "wiki_config": None,
+    }
+
+    def serve(req):
+        return httpx.Response(200, json={"success": True, "data": kb})
+
+    @asynccontextmanager
+    async def client(_):
+        async with httpx.AsyncClient(base_url="https://up/api/v1/", transport=httpx.MockTransport(serve)) as c:
+            yield c
+
+    async def models(_client, _preset, uses):
+        return {mid: SimpleNamespace(dimension=8, version="v1") for mid, _kind in uses}
+
+    monkeypatch.setattr(runtime, "_client", client)
+    monkeypatch.setattr(runtime, "_models", models)
+    monkeypatch.setattr(
+        runtime, "_target",
+        lambda op: SimpleNamespace(tenant_id=17, instance_id=7, provider_instance_id=7,
+                                   remote_scope_id="42", scope="42", capability_revision=3, revision=3),
+    )
+    op = SimpleNamespace(remote_kb_id="kb")
+    config = (await runtime.ProvisionRemote().read_library(op))["config"]
+    assert config["chunk_strategy"] == "heading"
+    assert config["separators"] == ["\n\n", "。"]
+    assert (config["parent_child"], config["parent_chunk_size"], config["child_chunk_size"]) == (True, 2048, 256)
+
+
+async def test_read_library_reports_provider_defaults_when_nothing_was_set(monkeypatch):
+    from contextlib import asynccontextmanager
+    from types import SimpleNamespace
+
+    kb = {
+        "id": "kb", "tenant_id": 42, "name": "space", "type": "document",
+        "embedding_model_id": "e", "summary_model_id": "s",
+        "vlm_config": {"enabled": True, "model_id": "v"},
+        "chunking_config": {"chunk_size": 512, "chunk_overlap": 64},
+        "indexing_strategy": {"vector_enabled": True, "keyword_enabled": True, "wiki_enabled": True, "graph_enabled": True},
+        "extract_config": {"enabled": True, "text": "t", "tags": [], "nodes": [], "relations": []},
+        "auto_tag_config": {"enabled": True, "model_id": None},
+        "wiki_config": None,
+    }
+
+    def serve(req):
+        return httpx.Response(200, json={"success": True, "data": kb})
+
+    @asynccontextmanager
+    async def client(_):
+        async with httpx.AsyncClient(base_url="https://up/api/v1/", transport=httpx.MockTransport(serve)) as c:
+            yield c
+
+    async def models(_client, _preset, uses):
+        return {mid: SimpleNamespace(dimension=8, version="v1") for mid, _kind in uses}
+
+    monkeypatch.setattr(runtime, "_client", client)
+    monkeypatch.setattr(runtime, "_models", models)
+    monkeypatch.setattr(
+        runtime, "_target",
+        lambda op: SimpleNamespace(tenant_id=17, instance_id=7, provider_instance_id=7,
+                                   remote_scope_id="42", scope="42", capability_revision=3, revision=3),
+    )
+    config = (await runtime.ProvisionRemote().read_library(SimpleNamespace(remote_kb_id="kb")))["config"]
+    assert config["chunk_strategy"] == "" and config["separators"] == []
+    assert (config["parent_child"], config["parent_chunk_size"], config["child_chunk_size"]) == (False, 4096, 384)

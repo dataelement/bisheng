@@ -26,6 +26,7 @@ import { NotificationSeverity } from "~/common";
 import { useToastContext } from "~/Providers";
 import {
   filterFolderUploadFiles,
+  formatSkippedNames,
   getFileTypeFromName,
   getRootFolderName,
   isHiddenName,
@@ -560,6 +561,8 @@ export function useFileUpload({
           valid: validFiles,
           oversizeCount,
           unsupportedCount,
+          oversizeNames,
+          unsupportedNames,
         } = filterFolderUploadFiles(allFiles, options);
         // ⑦: tell the user which files were dropped (oversize / unsupported
         // format) instead of silently skipping them; hidden files stay
@@ -567,10 +570,20 @@ export function useFileUpload({
         if (oversizeCount > 0 || unsupportedCount > 0) {
           const parts: string[] = [];
           if (oversizeCount > 0) {
-            parts.push(localize("com_knowledge.folder_upload_skipped_oversize", { 0: oversizeCount }));
+            parts.push(
+              localize("com_knowledge.folder_upload_skipped_oversize", {
+                0: oversizeCount,
+                1: formatSkippedNames(oversizeNames),
+              }),
+            );
           }
           if (unsupportedCount > 0) {
-            parts.push(localize("com_knowledge.folder_upload_skipped_unsupported", { 0: unsupportedCount }));
+            parts.push(
+              localize("com_knowledge.folder_upload_skipped_unsupported", {
+                0: unsupportedCount,
+                1: formatSkippedNames(unsupportedNames),
+              }),
+            );
           }
           showToast({ message: parts.join("\n"), severity: NotificationSeverity.WARNING });
         }

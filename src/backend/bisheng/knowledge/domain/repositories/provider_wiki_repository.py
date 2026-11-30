@@ -195,6 +195,91 @@ class WikiControl:
                 )
             )
 
+    async def still(self, scope):
+        """True while the binding snapshot this read authorized on is unchanged.
+
+        One primary-key-shaped row: the delete/detach race guard only needs to
+        notice that the binding moved (revision, generation, watermark, pending
+        write), not to re-resolve permission and the four identity joins that
+        ``scope()`` performs.
+        """
+        async with self.sessions() as session:
+            row = (
+                await session.execute(
+                    select(
+                        Binding.revision,
+                        Binding.state,
+                        Binding.active_generation,
+                        Binding.wiki_target_revision,
+                        Binding.wiki_applied_revision,
+                        Binding.pending_write_operation_id,
+                    ).where(
+                        Binding.tenant_id == scope.tenant_id,
+                        Binding.space_id == scope.space_id,
+                        Binding.provider_key == "weknora",
+                    )
+                )
+            ).one_or_none()
+        return row is not None and tuple(row) == (
+            scope.revision,
+            scope.state,
+            scope.generation,
+            scope.target,
+            scope.applied,
+            scope.pending,
+        )
+
+    async def sources(self, scope, remotes):
+        """Resolve a page's source refs to local file ids in one query.
+
+        A page detail resolves every source it cites; doing that per ref cost one
+        session (and its join) each, which dominated the tail of a page read.
+        """
+        wanted = tuple(dict.fromkeys(str(remote) for remote in remotes))
+        if not wanted:
+            return {}
+        async with self.sessions() as session:
+            rows = (
+                await session.execute(
+                    select(Mapping.remote_object_id, Mapping.local_resource_id)
+                    .join(
+                        KnowledgeFile,
+                        (KnowledgeFile.id == Mapping.local_resource_id)
+                        & (KnowledgeFile.tenant_id == Mapping.tenant_id)
+                        & (KnowledgeFile.knowledge_id == Mapping.space_id)
+                        & (KnowledgeFile.file_type == FileType.FILE.value),
+                    )
+                    .join(
+                        KnowledgeDocument,
+                        (KnowledgeDocument.id == Mapping.logical_document_id)
+                        & (KnowledgeDocument.knowledge_id == Mapping.space_id)
+                        & (KnowledgeDocument.primary_version_id == Mapping.version_id),
+                    )
+                    .join(
+                        KnowledgeDocumentVersion,
+                        (KnowledgeDocumentVersion.id == Mapping.version_id)
+                        & (KnowledgeDocumentVersion.document_id == Mapping.logical_document_id)
+                        & (KnowledgeDocumentVersion.knowledge_file_id == KnowledgeFile.id)
+                        & KnowledgeDocumentVersion.is_primary.is_(True),
+                    )
+                    .where(
+                        Mapping.tenant_id == get_current_tenant_id(),
+                        Mapping.tenant_id == scope.tenant_id,
+                        Mapping.space_id == scope.space_id,
+                        Mapping.generation == scope.generation,
+                        Mapping.resource_type == "file",
+                        Mapping.remote_object_id.in_(wanted),
+                        Mapping.lifecycle_state == "active",
+                        Mapping.tombstoned_at.is_(None),
+                    )
+                )
+            ).all()
+        resolved = {}
+        for remote, local_id in rows:
+            remote = remote.decode() if isinstance(remote, bytes) else str(remote)
+            resolved[remote] = local_id
+        return resolved
+
     @staticmethod
     async def _external_binding(session, space_id):
         """Locked binding row when this space is externally backed (or has pending writes)."""

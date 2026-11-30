@@ -18,6 +18,7 @@ import { knowledgeUploadCapabilities } from "../knowledgeUploadCapabilities";
 import type { KnowledgeSpaceModel } from "./index";
 import { KnowledgeSpaceOverlays } from "./KnowledgeSpaceOverlays";
 import { KnowledgeSpaceToolbar } from "./KnowledgeSpaceToolbar";
+import { ProviderWikiView } from "./ProviderWikiPage";
 import desktopLayout from "./KnowledgeSpaceLayout.module.css";
 interface KnowledgeSpacePresentationProps {
   model: KnowledgeSpaceModel;
@@ -91,6 +92,14 @@ export function KnowledgeSpacePresentation({ model }: KnowledgeSpacePresentation
   // Only an external space needs the per-row supplement; native rows already carry tags.
   const tagScope = model.providerUploads.tagScope;
   const providerTags = tagScope.kind === 'provider' ? { spaceId: space.id, scope: tagScope } : undefined;
+  // The Wiki surface replaces the file list while it is open; it keeps the same
+  // space shell so returning restores the list exactly as it was.
+  const wiki = model.wikiOpen && model.canReadSpace ? model.providerUploads.wikiDiscovery : null;
+  if (wiki) return (
+    <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg bg-white">
+      <ProviderWikiView spaceId={space.id} spaceName={space.name} tenant={wiki.tenant} onClose={model.closeWiki} />
+    </div>
+  );
   return (
     <div
       className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-hidden rounded-lg max-[767px]:overflow-hidden"

@@ -333,7 +333,9 @@ async def wiki_client(port, *, scope=None, user="LIN", control=None, allowed=Non
 
     control = control or AsyncMock()
     control.scope.return_value = scope or wiki_scope()
+    control.still.return_value = True
     control.source.side_effect = lambda _scope, remote: 12 if remote == "doc" else None
+    control.sources.side_effect = lambda _scope, remotes: {"doc": 12} if "doc" in remotes else {}
     app = FastAPI()
     app.include_router(wire.router)
     app.dependency_overrides[UserPayload.get_login_user] = lambda: user

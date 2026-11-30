@@ -311,3 +311,33 @@ async def test_department_batch_isolates_archive_and_probe_timeout(monkeypatch):
     assert all("operation_id" not in item for item in result[:2])
     assert result[2]["operation_id"] == "last"
     assert [call.kwargs["space"].department_id for call in create.await_args_list] == [2, 3]
+
+
+def test_preflight_freezes_the_chunking_choices_it_was_given():
+    from dataclasses import replace as dc_replace
+
+    config = api().preflight(
+        dc_replace(preset(), chunk_strategy="heading", separators=("\n\n", "。"), parent_child=True,
+                   parent_chunk_size=2048, child_chunk_size=256),
+        proof(),
+    )
+    assert config["chunk_strategy"] == "heading"
+    assert config["separators"] == ["\n\n", "。"]
+    assert (config["parent_child"], config["parent_chunk_size"], config["child_chunk_size"]) == (True, 2048, 256)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"chunk_strategy": "semantic"},
+        {"separators": ()},
+        {"separators": ("",)},
+        {"parent_child": "yes"},
+        {"parent_chunk_size": 128, "child_chunk_size": 256},
+    ],
+)
+def test_preflight_rejects_chunking_weknora_cannot_accept(change):
+    from dataclasses import replace as dc_replace
+
+    with pytest.raises(ValueError):
+        api().preflight(dc_replace(preset(), **change), proof())

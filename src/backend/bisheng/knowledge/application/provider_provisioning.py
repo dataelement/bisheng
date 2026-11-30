@@ -33,6 +33,50 @@ class ModelProof:
     images: bool = False
 
 
+# WeKnora's own splitter vocabulary. An empty strategy means "not set", which
+# leaves the server default in place; it is kept explicit so a frozen summary can
+# be compared byte-for-byte with a later read.
+CHUNK_STRATEGIES = frozenset({"", "auto", "heading", "heuristic", "recursive", "legacy"})
+# WeKnora's default separator order (paragraph -> line -> sentence punctuation).
+DEFAULT_SEPARATORS: tuple[str, ...] = ("\n\n", "\n", "。", "！", "？", ";", "；")
+MAX_SEPARATORS = 20
+SEPARATOR_MAX_BYTES = 64
+PARENT_CHUNK_SIZE_MAX = 20000
+CHILD_CHUNK_SIZE_MAX = 10000
+
+
+def chunking_fields(preset):
+    """The creator's chunking choices, validated against WeKnora's own bounds."""
+    strategy = getattr(preset, "chunk_strategy", "")
+    separators = tuple(getattr(preset, "separators", DEFAULT_SEPARATORS))
+    parent_child = getattr(preset, "parent_child", False)
+    parent = getattr(preset, "parent_chunk_size", 4096)
+    child = getattr(preset, "child_chunk_size", 384)
+    if type(strategy) is not str or strategy not in CHUNK_STRATEGIES:
+        raise ValueError("unsupported chunk strategy")
+    if not 1 <= len(separators) <= MAX_SEPARATORS or any(
+        type(item) is not str or not item or len(item.encode()) > SEPARATOR_MAX_BYTES for item in separators
+    ):
+        raise ValueError("invalid separators")
+    if type(parent_child) is not bool:
+        raise ValueError("invalid parent-child flag")
+    if not (
+        type(parent) is int
+        and type(child) is int
+        and 1 <= parent <= PARENT_CHUNK_SIZE_MAX
+        and 1 <= child <= CHILD_CHUNK_SIZE_MAX
+        and child <= parent
+    ):
+        raise ValueError("invalid parent-child chunk sizes")
+    return {
+        "chunk_strategy": strategy,
+        "separators": list(separators),
+        "parent_child": parent_child,
+        "parent_chunk_size": parent,
+        "child_chunk_size": child,
+    }
+
+
 @dataclass(frozen=True)
 class Preset:
     """Server-resolved, immutable verified environment preset revision."""
@@ -49,6 +93,12 @@ class Preset:
     # Exactly one extract source: a WeKnora KB to copy, or a creator-supplied config.
     extract_template_kb_id: str | None = None
     extract_config: dict | None = None
+    # Splitter behaviour beyond size/overlap. Defaults reproduce WeKnora's own.
+    chunk_strategy: str = ""
+    separators: tuple[str, ...] = DEFAULT_SEPARATORS
+    parent_child: bool = False
+    parent_chunk_size: int = 4096
+    child_chunk_size: int = 384
 
 
 @dataclass(frozen=True)
@@ -127,6 +177,7 @@ def preflight(preset, proof):
     models = proof.models
     if not (0 <= preset.overlap < preset.chunk_size) or preset.revision <= 0:
         raise ValueError("invalid chunking or unverified preset revision")
+    chunking = chunking_fields(preset)
     config = {
         "type": "document",
         "model_policy": "bisheng-v1",
@@ -135,6 +186,7 @@ def preflight(preset, proof):
         "preset_revision": preset.revision,
         "chunk_size": preset.chunk_size,
         "overlap": preset.overlap,
+        **chunking,
         "extract_digest": proof.extract_digest,
         "wiki_enabled": True,
         "entities_enabled": True,

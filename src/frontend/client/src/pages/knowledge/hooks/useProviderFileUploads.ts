@@ -1,4 +1,5 @@
 import { useSpaceCapabilities } from './useSpaceCapabilities';
+import { dispatchKnowledgeSpaceFilesRefresh } from './useFileManager';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { v4 as uuid } from 'uuid';
 import {
@@ -12,6 +13,7 @@ import {
 } from '~/api/knowledgeProviderUploads';
 import {
   filterFolderUploadFiles,
+  formatSkippedNames,
   getRootFolderName,
   isHiddenName,
   MAX_FOLDER_UPLOAD_COUNT,
@@ -54,6 +56,20 @@ export function useProviderFileUploads(spaceId: string, parentId: string | undef
   const inScope = () => mounted.current && active.current.store === store;
   const current = () => inScope() && active.current.canSend;
   const update = () => { if (inScope()) render(n => n + 1); };
+  // A provider folder is registered on the server before any file body is sent,
+  // and each accepted file becomes a visible row immediately. Refreshing only
+  // after the whole batch would leave the list looking empty for the entire
+  // upload (minutes for a real folder), so surface both as they land. The
+  // throttle keeps a 1000-file batch from issuing 1000 list requests.
+  const lastRefreshAt = useRef(0);
+  const refreshProgress = (force = false) => {
+    if (!mounted.current) return;
+    const now = Date.now();
+    if (!force && now - lastRefreshAt.current < 1500) return;
+    lastRefreshAt.current = now;
+    active.current.onReceived();
+    dispatchKnowledgeSpaceFilesRefresh(spaceId);
+  };
   const run = async (entry: Entry, lookup: boolean) => {
     if (!inScope() || !(lookup ? active.current.canCheck : active.current.canSend) || entry.row.busy) return;
     entry.row = { ...entry.row, busy: true }; update();
@@ -109,8 +125,9 @@ export function useProviderFileUploads(spaceId: string, parentId: string | undef
       if (await run(entry, false)) received = true;
     }
     // Refresh once: refreshing the file list also invalidates container permissions.
-    if (received && inScope()) active.current.onReceived();
+    if (received) refreshProgress(true);
   };
+
   const uploadFolder = async (
     list: FileList | File[],
     options: { allowedExtensions: readonly string[]; maxSizeMB: number; limits?: UploadSizeLimits },
@@ -128,11 +145,31 @@ export function useProviderFileUploads(spaceId: string, parentId: string | undef
       });
       return;
     }
-    const { valid, oversizeCount, unsupportedCount } = filterFolderUploadFiles(allFiles, options);
+    const {
+      valid,
+      oversizeCount,
+      unsupportedCount,
+      oversizeNames,
+      unsupportedNames,
+    } = filterFolderUploadFiles(allFiles, options);
     if (oversizeCount > 0 || unsupportedCount > 0) {
       const parts: string[] = [];
-      if (oversizeCount > 0) parts.push(localize('com_knowledge.folder_upload_skipped_oversize', { 0: oversizeCount }));
-      if (unsupportedCount > 0) parts.push(localize('com_knowledge.folder_upload_skipped_unsupported', { 0: unsupportedCount }));
+      if (oversizeCount > 0) {
+        parts.push(
+          localize('com_knowledge.folder_upload_skipped_oversize', {
+            0: oversizeCount,
+            1: formatSkippedNames(oversizeNames),
+          }),
+        );
+      }
+      if (unsupportedCount > 0) {
+        parts.push(
+          localize('com_knowledge.folder_upload_skipped_unsupported', {
+            0: unsupportedCount,
+            1: formatSkippedNames(unsupportedNames),
+          }),
+        );
+      }
       showToast({ message: parts.join('\n'), severity: NotificationSeverity.WARNING });
     }
     if (valid.length === 0) {
@@ -154,6 +191,9 @@ export function useProviderFileUploads(spaceId: string, parentId: string | undef
       return;
     }
     if (!inScope() || !active.current.canUploadProviderFolder) return;
+    // The directory rows already exist server-side; show them now rather than
+    // waiting for every file body in this batch.
+    refreshProgress(true);
     const folderByDir = new Map<string, string>(
       prepared.folders.map((row): [string, string] => [row.relative_dir, String(row.folder_id)]),
     );
@@ -178,14 +218,18 @@ export function useProviderFileUploads(spaceId: string, parentId: string | undef
         update();
         continue;
       }
-      if (await run(entry, false)) received = true;
+      if (await run(entry, false)) {
+        received = true;
+        // Make each accepted file visible in the folder as it lands.
+        refreshProgress();
+      }
     }
-    if ((received || prepared.folders.length > 0) && inScope()) active.current.onReceived();
+    if (received || prepared.folders.length > 0) refreshProgress(true);
   };
   const recover = async (key: string, lookup: boolean) => {
     const entry = store.get(key);
     if (!entry || (lookup ? entry.row.state !== 'unknown' : !['reupload_required', 'not_sent'].includes(entry.row.state))) return;
-    if (await run(entry, lookup) && inScope()) active.current.onReceived();
+    if (await run(entry, lookup)) refreshProgress(true);
   };
   const retry = (key: string) => void recover(key, false);
   const check = (key: string) => void recover(key, true);

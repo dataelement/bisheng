@@ -91,6 +91,27 @@ it("cancels before dispatch without deleting", async () => {
   expect(await done).toBe(false);
   expect(confirm).not.toHaveBeenCalled();
 });
+
+it("polls a dispatched delete so it completes without a manual status press", async () => {
+  confirm.mockResolvedValue({ job_id: "plan-1", state: "running" });
+  status.mockResolvedValue({ job_id: "plan-1", state: "running" });
+  const { result } = renderHook(() => useKnowledgeDeletion("scope"));
+  let done!: Promise<boolean>;
+  act(() => {
+    done = result.current.open(command);
+  });
+  await ready(result);
+  await act(async () => {
+    await result.current.confirm(false, false);
+  });
+  expect(result.current.view?.status?.state).toBe("running");
+  // The dialog was never touched again: the hook itself must reach the end.
+  status.mockResolvedValue({ job_id: "plan-1", state: "succeeded" });
+  expect(await done).toBe(true);
+  expect(status).toHaveBeenCalled();
+  await waitFor(() => expect(result.current.view).toBeNull());
+});
+
 it("requires the exact partial selection acknowledgement", async () => {
   precheck.mockResolvedValue({
     ...plan(),

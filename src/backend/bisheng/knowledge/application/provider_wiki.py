@@ -15,7 +15,70 @@ from bisheng.knowledge.domain.repositories.provider_wiki_repository import (
 from bisheng.permission.application.business_authorization import check_business_action
 
 
+class WikiProofUnsupported(Exception):
+    """The bound WeKnora build has no ``wiki/source-revision`` route.
+
+    Stock WeKnora (v0.9.0 upstream) serves pages/graph/search but not the
+    managed-library revision proof. It is not an error the user can fix, and it
+    is not a refusal either: the read paths are answered from the published page
+    count instead, while every write path keeps requiring the proof (``release``
+    can only succeed with a real observation).
+    """
+
+
+def _route_absent(response) -> bool:
+    """A route that this build never registered answers with its plain-text 404.
+
+    The managed-Wiki proof route exists in BiSheng-provisioned builds and answers
+    JSON for every real refusal (unknown KB, unmanaged library, not converged).
+    A JSON body must therefore stay ``query_failed`` instead of being read as
+    "this build has no proof".
+    """
+    content_type = (response.headers.get("content-type") or "").lower()
+    return response.status_code == 404 and "application/json" not in content_type
+
+
+# A read used to cost three upstream round trips per click on a legacy build:
+# the proof probe (404), the readiness probe (stats), then the page itself. Each
+# one also re-resolves the binding and opens a transport, so the two probes were
+# the larger half of a ~6 s page read. Both answers are per (instance, library)
+# and change only when the build or the Wiki changes, so they are cached briefly:
+# long enough that a click never re-probes, short enough that an upgraded build
+# or a freshly generated Wiki is picked up without a restart.
+_PROOF_ABSENT_TTL = 300.0
+_LEGACY_STATE_TTL = 10.0
+_MAX_CACHED_LIBRARIES = 512
+_proof_absent: dict[tuple[int | None, str | None], float] = {}
+_legacy_state: dict[tuple[int | None, str | None], tuple[str, float]] = {}
+
+
+def _library_key(scope) -> tuple[int | None, str | None]:
+    return scope.instance_id, scope.remote_kb_id
+
+
+def _cache_get(cache, key, now):
+    entry = cache.get(key)
+    if entry is None:
+        return None
+    value, expires_at = entry if isinstance(entry, tuple) else (True, entry)
+    if expires_at <= now:
+        cache.pop(key, None)
+        return None
+    return value
+
+
+def _cache_put(cache, key, value, ttl, now):
+    if len(cache) >= _MAX_CACHED_LIBRARIES:
+        for stale in [k for k, entry in cache.items() if (entry[1] if isinstance(entry, tuple) else entry) <= now]:
+            cache.pop(stale, None)
+        if len(cache) >= _MAX_CACHED_LIBRARIES:
+            cache.clear()
+    cache[key] = (value, now + ttl) if value is not True else now + ttl
+
+
 async def scoped_wiki_get(scope, path, params):
+    import time
+
     import httpx
 
     from bisheng.knowledge.application.provider_v1_runtime import instance_client
@@ -24,6 +87,9 @@ async def scoped_wiki_get(scope, path, params):
     kb = scope.remote_kb_id
     if not kb or kb in (".", "..") or any(c in kb for c in "/\\%?#"):
         raise WikiUnavailable()
+    key = _library_key(scope)
+    if path == "source-revision" and _cache_get(_proof_absent, key, time.monotonic()) is not None:
+        raise WikiProofUnsupported()
     ctx = PortContext(
         scope.tenant_id,
         scope.space_id,
@@ -39,18 +105,36 @@ async def scoped_wiki_get(scope, path, params):
             response = await client.get("knowledgebase/" + quote(kb, safe="") + "/wiki/" + path, params=params)
             response.raise_for_status()
             row = response.json()
+        except httpx.HTTPStatusError as exc:
+            if path == "source-revision" and _route_absent(exc.response):
+                _cache_put(_proof_absent, key, True, _PROOF_ABSENT_TTL, time.monotonic())
+                raise WikiProofUnsupported() from None
+            if path == "source-revision":
+                return {}  # an unreadable proof is query_failed, never an empty or ready Wiki
+            raise WikiUnavailable() from None
         except (httpx.HTTPError, ValueError):
             if path == "source-revision":
-                return {}  # missing/failed proof is query_failed, never an empty or ready Wiki
+                return {}
             raise WikiUnavailable() from None
         if not isinstance(row, dict):
             raise WikiUnavailable()
-        return row
+    if path == "source-revision":
+        # A build that answers the proof at all is not the legacy one; drop a stale verdict.
+        _proof_absent.pop(key, None)
+    return row
 
 
 async def observe_revision(get, scope):
-    """Read from the frozen library, with no local or remote write."""
-    return WikiObservation(scope, await get(scope, "source-revision", {"min_revision": scope.target}))
+    """Read from the frozen library, with no local or remote write.
+
+    A build without the proof route yields an empty observation, which is not a
+    valid proof — so cutover keeps its read barrier rather than inferring one.
+    """
+    try:
+        wire = await get(scope, "source-revision", {"min_revision": scope.target})
+    except WikiProofUnsupported:
+        wire = {}
+    return WikiObservation(scope, wire)
 
 
 def _slug(value):
@@ -120,15 +204,32 @@ class WikiApplication:
         return scope
 
     async def _finish(self, user, scope):
-        if await self._scope(user, scope.space_id) != scope:
+        """Discard a read that raced a delete/detach of this space.
+
+        The gate that authorized the request already ran (``_scope``); what can
+        still change under a read is the binding itself. Re-reading its snapshot
+        is one primary-key row instead of another permission resolution plus the
+        four joins ``scope()`` does — that second full check was ~1 s per read.
+        A revoked permission is enforced by the next request's gate.
+        """
+        if not await self.control.still(scope):
             raise WikiUnavailable()
 
     async def _state(self, scope, user_id):
+        import time
+
         if scope.state != "ready":
             return "preparing"
         if scope.pending is not None or scope.target != scope.applied:
             return "updating"
-        wire = (await observe_revision(self._bound_get(user_id), scope)).wire
+        key = _library_key(scope)
+        if _cache_get(_proof_absent, key, time.monotonic()) is not None:
+            return await self._unproven_state(scope, user_id)
+        try:
+            wire = await self._bound_get(user_id)(scope, "source-revision", {"min_revision": scope.target})
+        except WikiProofUnsupported:
+            _cache_put(_proof_absent, key, True, _PROOF_ABSENT_TTL, time.monotonic())
+            return await self._unproven_state(scope, user_id)
         if not read_proof(wire, scope.target):
             if (
                 isinstance(wire, dict)
@@ -139,6 +240,35 @@ class WikiApplication:
                 return "generating"
             return "query_failed"
         return "empty" if wire["data"]["empty"] else "ready"
+
+    async def _unproven_state(self, scope, user_id):
+        """Published Wiki on a build that has no revision-proof route.
+
+        The watermark cannot be read there, so the read is admitted on the
+        published page count alone: an empty Wiki is ``empty``, anything else is
+        ``ready``. Nothing is acknowledged — a write still has to present a real
+        proof in ``WikiControl.release``, which such a build can never supply.
+
+        The count is cached for a few seconds so that clicking through the graph
+        does not re-probe the provider on every node; ``status`` polls at 15 s,
+        so a regeneration is still noticed by the panel that drives the view.
+        """
+        import time
+
+        key = _library_key(scope)
+        cached = _cache_get(_legacy_state, key, time.monotonic())
+        if cached is not None:
+            return cached
+        try:
+            row = await self._bound_get(user_id)(scope, "stats", {})
+        except WikiUnavailable:
+            return "query_failed"
+        total = row.get("total_pages")
+        if type(total) is not int or total < 0:
+            return "query_failed"
+        state = "ready" if total else "empty"
+        _cache_put(_legacy_state, key, state, _LEGACY_STATE_TTL, time.monotonic())
+        return state
 
     async def status_detail(self, user, space):
         scope = await self._scope(user, space)
@@ -165,6 +295,24 @@ class WikiApplication:
         ):
             return file_id
         return None
+
+    async def _sources(self, user, scope, refs):
+        """Resolve a page's cited sources to visible local files.
+
+        One query for every ref, then one permission check per resolved file: the
+        per-ref session and join were what made a page detail arrive seconds after
+        the graph. An unresolved or unauthorized ref stays ``restricted``.
+        """
+        remotes = [ref.partition("|")[0] for ref in refs]
+        resolved = await self.control.sources(scope, remotes)
+        visible = {}
+        for remote in dict.fromkeys(remotes):
+            file_id = resolved.get(remote)
+            if file_id is not None and await self.allowed(
+                user, resource_type="knowledge_file", resource_id=file_id, action="visible"
+            ):
+                visible[remote] = file_id
+        return [{"file_id": visible.get(remote)} if remote in visible else {"restricted": True} for remote in remotes]
 
     async def source(self, user, space, *, generation, remote_id, action):
         scope = await self._scope(user, space, generation)
@@ -193,11 +341,8 @@ class WikiApplication:
             content=row["content"],
             in_links=[_slug(s) for s in row.get("in_links") or ()],
             out_links=[_slug(s) for s in row.get("out_links") or ()],
-            sources=[],
+            sources=await self._sources(user, scope, row.get("source_refs") or ()),
         )
-        for ref in row.get("source_refs") or ():
-            file_id = await self._file(user, scope, ref.partition("|")[0], "visible")
-            page["sources"].append({"file_id": file_id} if file_id else {"restricted": True})
         await self._finish(user, scope)
         return page
 

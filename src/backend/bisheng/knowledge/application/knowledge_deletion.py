@@ -573,6 +573,22 @@ class KnowledgeDeletionApplication:
                         await self.execution.acleanup_deleted_space(session, space_id=plan.space_id)
                         await session.delete(root)
                         await session.flush()
+                    else:
+                        # An ordinary file/folder delete inside a provider space
+                        # retires its own mappings here too. The remote documents
+                        # were already removed (or accepted) before this cutover,
+                        # and a local DIR has no remote counterpart at all, so
+                        # leaving these rows behind only leaked: a deleted folder
+                        # kept an `lf:` mapping forever and a deleted file kept
+                        # charging its bytes in the provider quota ledger. The
+                        # call is a no-op for a Native space (it checks the
+                        # binding itself).
+                        await WikiControl.aretire_provider_rows(
+                            session,
+                            plan.space_id,
+                            tuple(job.manifest["rows"]),
+                            tuple(job.manifest.get("version_ids", ())),
+                        )
                     await self.execution.amark_finalized(session, job=current)
             job.business_phase = "finalized"
 

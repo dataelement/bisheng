@@ -6,6 +6,7 @@ import { KnowledgeFile, SpaceRole, VisibilityType } from "~/api/knowledge";
 import { NotificationSeverity } from "~/common";
 import { buildClientShareUrl } from "~/components/CopyShareLinkButton";
 import {
+  KNOWLEDGE_SPACE_ACTIONS,
   hasKnowledgeSpaceAction,
   useKnowledgeSpaceActions,
 } from "../hooks/useKnowledgeSpacePermissions";
@@ -41,6 +42,14 @@ export function useKnowledgeSpaceHeader({
   );
   const canEditSpace = hasKnowledgeSpaceAction(spaceActions, space.id, "edit");
   const canReadSpaceTags = hasKnowledgeSpaceAction(spaceActions, space.id, "visible");
+  // `visible` is a base relation, not a registered action: the my-permissions
+  // summary only reports registered action codes, so an owner/tenant admin (who
+  // is authorized by identity and holds no grant rows) is answered with
+  // edit/manage_permission/share/delete and never `visible`. Reading the space
+  // itself therefore keys off any reported action instead of `visible`.
+  const canReadSpace = KNOWLEDGE_SPACE_ACTIONS.some((action) =>
+    hasKnowledgeSpaceAction(spaceActions, space.id, action),
+  );
   const canLeaveSpace = canExit;
   // ─── Version Management ──────────────────────────────────────────────
   const versionManagementEnabled = useVersionManagementEnabled();
@@ -107,6 +116,7 @@ export function useKnowledgeSpaceHeader({
     canManageMembers,
     canEditSpace,
     canReadSpaceTags,
+    canReadSpace,
     canLeaveSpace,
     versionManagementEnabled,
     queryClient,

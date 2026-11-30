@@ -1,5 +1,7 @@
 """Tenant headers are restored by worker.tenant_context; source read scopes remain explicit."""
 
+from loguru import logger
+
 from bisheng.worker._asyncio_utils import run_async_task
 from bisheng.worker.main import bisheng_celery
 
@@ -32,9 +34,14 @@ def runtime_audit_reconcile():
             # Fence terminal state first. Existing read sessions reauthorize per chunk.
             if job.lease_until and job.lease_until > datetime.utcnow():
                 continue
-            await repository.terminate(job.tenant_id, job.id, "failed" if job.status == "failed" else "expired")
-            await RuntimeAuditStorage().remove_prefix(f"runtime-audit/{job.tenant_id}/{job.id}/")
-            await repository.mark_gc_complete(job.tenant_id, job.id)
+            try:
+                await repository.terminate(job.tenant_id, job.id, "failed" if job.status == "failed" else "expired")
+                await RuntimeAuditStorage().remove_prefix(f"runtime-audit/{job.tenant_id}/{job.id}/")
+                await repository.mark_gc_complete(job.tenant_id, job.id)
+            except Exception:
+                # One unreachable job must not starve the rest of the batch: the row
+                # stays a GC candidate and is retried on the next sweep.
+                logger.opt(exception=True).warning("runtime audit GC failed tenant={} job={}", job.tenant_id, job.id)
         await repository.clear_snapshots()
 
     return run_async_task(reconcile)

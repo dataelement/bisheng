@@ -12,7 +12,12 @@ import { getMyResourcePermissions } from "~/api/permission";
 import { useKnowledgeSpaceSettingsForm } from "./useKnowledgeSpaceSettingsForm";
 
 jest.mock("~/api/knowledge");
-jest.mock("~/api/knowledgeProviderSettings", () => ({ getSpaceProvider: async () => 'native' }));
+jest.mock("~/api/knowledgeProviderSettings", () => ({
+  getSpaceProvider: async () => 'native',
+  DEFAULT_SEPARATORS: ['\n\n', '\n', '。', '！', '？', ';', '；'],
+  DEFAULT_PARENT_CHUNK_SIZE: 4096,
+  DEFAULT_CHILD_CHUNK_SIZE: 384,
+}));
 jest.mock("~/api/permission");
 jest.mock("~/utils", () => ({ generateUUID: () => "settings-test-id" }));
 

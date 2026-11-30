@@ -228,11 +228,14 @@ export function useKnowledgeDeletion(targetKey: string) {
       }
     }
   };
-  const status = async () => {
+  const status = async (background = false) => {
     const entry = current.current;
     if (!entry?.result || !entry.dispatched || !valid(entry) || busy.current) return;
     busy.current = true;
-    setView((old) => old && { ...old, busy: true });
+    // A background poll must not flip the dialog into "checking": the modal is
+    // already locked while dispatched, and a status flip every 1.5 s made the
+    // text flicker.
+    if (!background) setView((old) => old && { ...old, busy: true });
     try {
       applyStatus(
         entry,
@@ -247,10 +250,25 @@ export function useKnowledgeDeletion(targetKey: string) {
     } finally {
       if (current.current === entry) {
         busy.current = false;
-        setView((old) => old && { ...old, busy: false });
+        if (!background) setView((old) => old && { ...old, busy: false });
       }
     }
   };
+  // A dispatched delete runs in the worker, and its local rows only disappear at
+  // finalize (a provider folder with many remote documents took ~20 s). Nothing
+  // used to poll, so the dialog sat on "pending" until the user pressed the
+  // status button — closing it instead left the deleted row in the list until a
+  // full reload. Poll while the dialog is open so success arrives on its own and
+  // the caller's refresh runs.
+  const statusRef = useRef(status);
+  statusRef.current = status;
+  useEffect(() => {
+    if (!view?.dispatched || view.status?.state === "succeeded") return;
+    if (view.error || view.stale) return;
+    const timer = setInterval(() => void statusRef.current(true), 1500);
+    return () => clearInterval(timer);
+  }, [view?.dispatched, view?.status?.state, view?.error, view?.stale]);
+
   const more = async () => {
     const entry = current.current;
     const cursor = view?.page?.next_cursor;

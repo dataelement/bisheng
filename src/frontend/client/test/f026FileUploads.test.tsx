@@ -5,9 +5,12 @@ import type { KnowledgeSpace } from '~/api/knowledge';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useProviderFileUploads } from '~/pages/knowledge/hooks/useProviderFileUploads';
+import { dispatchKnowledgeSpaceFilesRefresh } from '~/pages/knowledge/hooks/useFileManager';
 import { ProviderUploadResults } from '~/pages/knowledge/SpaceDetail/ProviderUploadResults';
 
-const http = vi.hoisted(() => ({ getResponse: vi.fn(), get: vi.fn(), post: vi.fn() }));
+const dispatch = vi.mocked(dispatchKnowledgeSpaceFilesRefresh);
+
+const http = vi.hoisted(() => ({ getResponse: vi.fn(), postResponse: vi.fn(), get: vi.fn(), post: vi.fn() }));
 const scope = vi.hoisted(() => vi.fn());
 vi.mock('~/api/request', () => ({ default: http, prepareBrowserHeaders: scope, showApiError: vi.fn() }));
 vi.mock('~/pages/knowledge/hooks/useFileManager', () => ({ dispatchKnowledgeSpaceFilesRefresh: vi.fn() }));
@@ -18,17 +21,25 @@ const receipt = (state: string, n: number) => envelope({ state, operation_id: `o
 let provider: string, upload: unknown;
 const path = '/api/v1/knowledge/space/9';
 function Form({ rights = ['visible', 'upload_file'], folder = '3' }: { rights?: string[]; folder?: string }) {
-  const flow = useProviderFileUploads('9', folder, rights.includes('upload_file'), native, refresh);
-  const pickerActions = useKnowledgeUploads({
+  const flow = useProviderFileUploads('9', folder, rights.includes('upload_file'), native, refresh);  const pickerActions = useKnowledgeUploads({
     localize: k => k, setContextMenuOpen: vi.fn(), setContextMenuPosition: vi.fn(), queryClient: useQueryClient(),
-    canUploadFile: flow.canUploadFile, canUploadNativeExtras: flow.canUploadNativeExtras, canUseContextMenuActions: flow.canUploadFile,
+    canUploadFile: flow.canUploadFile, canUploadNativeExtras: flow.canUploadNativeExtras, canUploadFolder: flow.canUploadFolder, canUseContextMenuActions: flow.canUploadFile,
     showToast: vi.fn(), confirm: vi.fn(), refreshQuota: vi.fn(), isStorageBlocked: () => false,
     uploadSizeLimits: { defaultMaxMB: 5, mediaMaxMB: 5 }, maxFileSizeMB: 5, enableEtl4lm: false, allowedExtensions: ['txt'],
     space: { id: '9' } as KnowledgeSpace, onUploadFile: flow.uploadFiles, onUploadFolder: vi.fn(), onDeleteFile: refresh,
     currentFolderId: folder, onDragStateChange: vi.fn(),
   });
   return <><input ref={pickerActions.fileInputRef} aria-label="files" type="file" multiple disabled={!flow.canUploadFile} onChange={pickerActions.handleFileChange} />
+    <button aria-label="pick-folder" onClick={() => void flow.uploadFolder(folderFiles(), { allowedExtensions: ['md'], maxSizeMB: 5 })}>pick folder</button>
     <output>{String(flow.canUploadNativeExtras)}</output><ProviderUploadResults items={flow.items} onCheck={flow.check} onRetry={flow.retry} /></>;
+}
+function folderFiles() {
+  return ['docs/SKILL.md', 'docs/references/design.md'].map((path, index) =>
+    Object.assign(new File([`body-${index}`], path.split('/').pop()!), {
+      webkitRelativePath: path,
+      arrayBuffer: async () => Buffer.from(`body-${index}`).buffer,
+    }),
+  );
 }
 function open(rights?: string[]) { return render(<QueryClientProvider client={new QueryClient()}><Form rights={rights} /></QueryClientProvider>); }
 const picker = () => screen.getByLabelText<HTMLInputElement>('files');
@@ -43,7 +54,7 @@ beforeEach(() => {
   scope.mockResolvedValue({ 'X-Management-Tenant': '7' });
   http.getResponse.mockImplementation(async (url: string) => {
     if (url !== `${path}/capabilities`) throw new Error('Unexpected capability request');
-    return { headers: { 'x-management-tenant': '7' }, data: envelope({ provider_key: provider, capability_revision: 1, capabilities: { upload, preview: 'conditional', preview_representation: 'text_excerpt' } }) };
+    return { headers: { 'x-management-tenant': '7' }, data: envelope({ provider_key: provider, capability_revision: 1, capabilities: { upload, folder_upload: 'supported', preview: 'conditional', preview_representation: 'text_excerpt' } }) };
   });
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -94,4 +105,26 @@ it('never grants upload from edit alone', async () => {
 });
 it('preserves both files and ordinary extras on confirmed Native', async () => {
   provider = 'native'; upload = undefined; open(); const files = await pick(); expect(native).toHaveBeenCalledWith(files); expect(http.post).not.toHaveBeenCalled(); expect(screen.getByText('true')).toBeTruthy();
+});
+it('shows an uploaded folder immediately and keeps refreshing as its files land', async () => {
+  // The directory rows exist before any body is sent, so a long batch must not
+  // look like an empty list until it finishes.
+  http.postResponse.mockResolvedValueOnce({
+    data: envelope({
+      root_name: 'docs',
+      folders: [{ relative_dir: 'docs', folder_id: 70 }, { relative_dir: 'docs/references', folder_id: 71 }],
+    }),
+  });
+  http.post.mockResolvedValue(receipt('accepted', 1));
+  open();
+  await waitFor(() => expect(http.getResponse).toHaveBeenCalled());
+  await waitFor(() => expect(screen.getByLabelText('pick-folder')).toBeTruthy());
+  fireEvent.click(screen.getByLabelText('pick-folder'));
+  await waitFor(() => expect(http.postResponse).toHaveBeenCalledTimes(1));
+  expect(http.postResponse.mock.calls[0][0]).toBe(`${path}/provider-folder-uploads/prepare`);
+  await waitFor(() => expect(http.post).toHaveBeenCalledTimes(2));
+  expect(http.post.mock.calls.map(call => (call[2] as { params: { parent_id: number } }).params.parent_id)).toEqual([70, 71]);
+  // Once for the new tree, once per accepted file (or throttled), once at the end.
+  await waitFor(() => expect(refresh.mock.calls.length).toBeGreaterThanOrEqual(2));
+  expect(dispatch).toHaveBeenCalled();
 });

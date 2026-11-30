@@ -1,9 +1,10 @@
+import { useState } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { useProviderFileUploads } from '~/pages/knowledge/hooks/useProviderFileUploads';
-import { ProviderWikiEntry } from '~/pages/knowledge/SpaceDetail/ProviderWikiPage';
+import { ProviderWikiEntry, ProviderWikiView } from '~/pages/knowledge/SpaceDetail/ProviderWikiPage';
 
 const http = vi.hoisted(() => ({ getResponse: vi.fn() }));
 const identity = vi.hoisted(() => ({ id: '1', role: 'member', tenant_id: 7 }));
@@ -24,9 +25,14 @@ const read = (url: string, { params }: { params?: Record<string, string> }) => {
 };
 beforeEach(() => { state = 'ready'; generation = 4; tenant = '7'; provider = 'weknora'; identity.id = '1'; identity.tenant_id = 7; http.getResponse.mockReset().mockImplementation(read); });
 afterEach(cleanup);
+/** The Wiki surface is a page view: the header entry opens it and the back button closes it. */
 function Entry({ id, allowed }: { id: string; allowed: boolean }) {
   const { wikiDiscovery } = useProviderFileUploads(id, undefined, false, () => {}, () => {});
-  return <ProviderWikiEntry spaceId={id} canRead={allowed} discovery={wikiDiscovery} />;
+  const [open, setOpen] = useState(false);
+  return <>
+    <ProviderWikiEntry spaceId={id} canRead={allowed} discovery={wikiDiscovery} onOpen={() => setOpen(true)} />
+    {open && allowed && wikiDiscovery && <ProviderWikiView spaceId={id} spaceName="Space" tenant={wikiDiscovery.tenant} onClose={() => setOpen(false)} />}
+  </>;
 }
 function mount(canRead = true) {
   const client = new QueryClient();
@@ -37,17 +43,19 @@ function mount(canRead = true) {
 const enter = async () => fireEvent.click(await screen.findByRole('button', { name: key('title') }));
 it('opens actual generation-bound nodes and search hits, follows related pages and never loads provider URLs', async () => {
   mount(); await enter();
+  expect(screen.queryByRole('dialog')).toBeNull();
   const graph = await screen.findByRole('group', { name: key('graph') });
   expect(graph.querySelectorAll('line')).toHaveLength(1);
+  expect(screen.getByText(key('select_hint'))).toBeTruthy();
   fireEvent.click(within(graph).getByRole('button', { name: 'summary pump' }));
   await screen.findByRole('heading', { name: 'Derived text' });
   expect(screen.getByText(key('restricted'))).toBeTruthy();
   expect(document.querySelector('a[href*="remote"],img[src],a[href*="77"]')).toBeNull();
   expect(screen.getByRole('link').getAttribute('href')).toBe('/knowledge/file/9?spaceId=11');
-  fireEvent.click(within(screen.getByRole('region', { name: key('related') })).getByRole('button', { name: 'concept pump' }));
+  fireEvent.click(within(screen.getByRole('region', { name: key('related') })).getByRole('button', { name: /concept pump/ }));
   await screen.findByRole('heading', { name: 'concept pump' });
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: ' pump ' } });
-  fireEvent.click(screen.getByRole('button', { name: 'com_knowledge.search' }));
+  fireEvent.submit(screen.getByRole('searchbox').closest('form') as HTMLFormElement);
   fireEvent.click(await screen.findByRole('button', { name: /Found pump/ }));
   await screen.findByRole('heading', { name: 'entity pump' });
   const calls = http.getResponse.mock.calls.filter(([url]) => /\/(search|page|graph)$/.test(url));
@@ -76,15 +84,18 @@ it('discovers a preparing binding only through authorized status when capabiliti
   mount(); await enter(); await screen.findByText(key('preparing'));
   expect(http.getResponse.mock.calls.some(([url]) => url.endsWith('/graph'))).toBe(false);
 });
-it.each(['malformed status', 'wrong tenant', 'denied status'])('never reveals an entry without valid proof: %s', async scenario => {
+it.each(['malformed status', 'wrong tenant', 'denied status'])('never renders the graph without valid status proof: %s', async scenario => {
   http.getResponse.mockImplementation((url, opts) => {
     if (!url.endsWith('/status')) return read(url, opts);
     return scenario === 'wrong tenant' ? { ...envelope({ state: 'ready', generation: 4 }), headers: { 'x-management-tenant': '8' } }
       : scenario === 'denied status' ? { ...envelope({}), data: { status_code: 18089 } } : envelope({ state: 'ready', generation: null });
   });
   const { client } = mount();
+  await enter();
   await waitFor(() => expect(client.getQueryCache().findAll(['wiki-status']).some(q => q.state.status === 'error')).toBe(true));
-  expect(screen.queryByRole('button', { name: key('title') })).toBeNull();
+  await screen.findByText(key('query_failed'));
+  expect(screen.queryByRole('group', { name: key('graph') })).toBeNull();
+  expect(http.getResponse.mock.calls.filter(([url]) => /\/(search|page|graph)$/.test(url))).toEqual([]);
 });
 it.each(['space', 'tenant', 'user', 'permission', 'generation'])('drops in-flight page and graph selection when %s changes', async change => {
   let complete!: (value: unknown) => void;
@@ -99,10 +110,10 @@ it.each(['space', 'tenant', 'user', 'permission', 'generation'])('drops in-fligh
     if (change === 'tenant') { tenant = '8'; identity.tenant_id = 8; }
     if (change === 'user') identity.id = '2';
     update(change === 'space' ? '12' : '11', change !== 'permission');
-    expect(screen.queryByRole('dialog')).toBeNull();
-    if (change !== 'permission') { await enter(); await screen.findByRole('group', { name: key('graph') }); }
+    if (change === 'permission') expect(screen.queryByRole('group', { name: key('graph') })).toBeNull();
+    else { await enter(); await screen.findByRole('group', { name: key('graph') }); }
   }
-  await act(async () => { complete({ ...envelope({ ...page('entity/pump'), content: 'Obsolete secret' }), headers: { 'x-management-tenant': '7' } }); });
+  await act(async () => { complete({ ...envelope({ ...page('entity/pump'), content: 'Obsolete secret' }), headers: { 'x-management-tenant': tenant } }); });
   expect(screen.queryByText('Obsolete secret')).toBeNull(); expect(screen.queryByRole('link')).toBeNull();
 });
 it('withdraws visible graph and detail when status becomes non-readable or access is revoked', async () => {
@@ -112,7 +123,7 @@ it('withdraws visible graph and detail when status becomes non-readable or acces
   await screen.findByText(key('updating')); expect(screen.queryByRole('group', { name: key('graph') })).toBeNull();
   expect(screen.queryByRole('heading', { name: 'Derived text' })).toBeNull();
   http.getResponse.mockRejectedValue(new Error('No access')); await act(async () => { await client.refetchQueries(['wiki-status']); });
-  await screen.findByText(key('unavailable')); expect(screen.queryByRole('link')).toBeNull();
+  await screen.findByText(key('query_failed')); expect(screen.queryByRole('link')).toBeNull();
 });
 it.each(['bad page', 'wrong tenant', 'business error'])('rejects an unsafe detail response: %s', async scenario => {
   http.getResponse.mockImplementation((url, opts) => {

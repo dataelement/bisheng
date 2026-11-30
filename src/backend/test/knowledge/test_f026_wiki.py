@@ -5,7 +5,10 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from bisheng.knowledge.application.provider_wiki import WikiApplication, observe_revision
+from bisheng.knowledge.application.provider_wiki import (
+    WikiApplication,
+    observe_revision,
+)
 from bisheng.knowledge.domain.repositories.provider_wiki_repository import (
     WikiControl,
     WikiScope,
@@ -14,12 +17,26 @@ from bisheng.knowledge.domain.repositories.provider_wiki_repository import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _fresh_wiki_caches():
+    """The legacy-build verdicts are process-wide; keep tests independent."""
+    from bisheng.knowledge.application import provider_wiki as wiki_module
+
+    wiki_module._proof_absent.clear()
+    wiki_module._legacy_state.clear()
+    yield
+    wiki_module._proof_absent.clear()
+    wiki_module._legacy_state.clear()
+
+
 @pytest.fixture
 def wiki():
     scope = WikiScope(7, 11, 1, 2, "tenant", "library", 4, 5, 5, None, "ready")
     control = AsyncMock()
     control.scope.return_value = scope
+    control.still.return_value = True
     control.source.side_effect = lambda scope, remote: 12 if remote == "doc" else None
+    control.sources.side_effect = lambda scope, remotes: {"doc": 12} if "doc" in remotes else {}
 
     async def allow(user, *, resource_type, resource_id, action):
         return user != "OUT" if resource_type == "knowledge_space" else user == "LIN" and resource_id == 12
@@ -89,10 +106,12 @@ async def test_outside_old_slug_and_pending_no_content(wiki):
 
 
 async def test_delete_arriving_during_page_read_discards_result(wiki):
-    app, control, _, scope = wiki
-    control.scope.side_effect = [scope, replace(scope, revision=5, pending="delete")]
+    app, control, _, _scope = wiki
+    # The binding snapshot moved between the gate and the finish (delete/detach).
+    control.still.return_value = False
     with pytest.raises(WikiUnavailable):
         await app.page("LIN", 11, generation=2, slug="entity/a")
+    control.still.assert_awaited()
 
 
 @pytest.mark.parametrize(
@@ -170,3 +189,158 @@ async def test_writer_cas_release_only_for_pinned_library_and_delete(wiki):
     finally:
         current_tenant_id.reset(token)
         await engine.dispose()
+
+
+@pytest.mark.parametrize(
+    "status,content_type,absent",
+    [
+        (404, "text/plain", True),
+        (404, "text/plain; charset=utf-8", True),
+        (404, "application/json; charset=utf-8", False),
+        (409, "text/plain", False),
+        (500, "text/plain", False),
+    ],
+)
+def test_only_a_plain_text_404_means_the_proof_route_is_missing(status, content_type, absent):
+    """A BiSheng-provisioned build answers JSON for every refusal, so a JSON body
+    must stay ``query_failed`` rather than be read as 'this build lacks the route'."""
+    import httpx as httpx_module
+
+    from bisheng.knowledge.application.provider_wiki import _route_absent
+
+    response = httpx_module.Response(status, headers={"content-type": content_type})
+    assert _route_absent(response) is absent
+
+
+def _unproven_app(stats):
+    """A space bound to a WeKnora build without ``wiki/source-revision``."""
+    from bisheng.knowledge.application.provider_wiki import WikiProofUnsupported
+
+    scope = WikiScope(7, 11, 1, 2, "tenant", "library", 4, 5, 5, None, "ready")
+    control = AsyncMock()
+    control.scope.return_value = scope
+    control.still.return_value = True
+    calls = []
+
+    async def get(scope, path, params):
+        calls.append(path)
+        if path == "source-revision":
+            raise WikiProofUnsupported()
+        if path == "stats":
+            if isinstance(stats, Exception):
+                raise stats
+            return stats
+        if path in {"graph", "pages/entity/a"}:
+            return {
+                "knowledge_base_id": "library",
+                "slug": "entity/a",
+                "title": "A",
+                "page_type": "entity",
+                "summary": "s",
+                "content": "c",
+                "in_links": [],
+                "out_links": [],
+                "source_refs": [],
+                "nodes": [],
+                "edges": [],
+            }
+        raise AssertionError(path)
+
+    async def allow(user, *, resource_type, resource_id, action):
+        return True
+
+    app = WikiApplication(control=control, get=AsyncMock(side_effect=get), allowed=allow)
+    app.calls = calls  # type: ignore[attr-defined]
+    return app
+
+
+async def test_build_without_proof_route_reads_the_published_wiki():
+    app = _unproven_app({"total_pages": 22, "pages_by_type": {"concept": 12}})
+    assert await app.status("LIN", 11) == "ready"
+    assert await app.graph("LIN", 11) == {"nodes": [], "edges": []}
+
+
+async def test_build_without_proof_route_and_no_pages_is_empty():
+    app = _unproven_app({"total_pages": 0})
+    assert await app.status("LIN", 11) == "empty"
+
+
+async def test_legacy_readiness_is_probed_once_then_cached():
+    """Clicking through the graph must not re-probe the provider per node."""
+    app = _unproven_app({"total_pages": 22})
+    for _ in range(4):
+        assert await app.status("LIN", 11) == "ready"
+    assert app.calls.count("stats") == 1
+    assert "source-revision" in app.calls
+
+
+async def test_legacy_page_read_costs_one_provider_call_after_warmup():
+    app = _unproven_app({"total_pages": 22})
+    await app.status("LIN", 11)  # the panel's status poll warms the verdict
+    app.calls.clear()
+    page = await app.page("LIN", 11, generation=2, slug="entity/a")
+    assert page["slug"] == "entity/a"
+    assert app.calls == ["pages/entity/a"]
+
+
+async def test_cached_proof_miss_skips_the_provider_round_trip():
+    """A remembered 'this build has no proof route' must not be re-probed."""
+    import time
+
+    from bisheng.knowledge.application import provider_wiki as wiki_module
+    from bisheng.knowledge.application.provider_v1_runtime import instance_client
+    from bisheng.knowledge.application.provider_wiki import WikiProofUnsupported, scoped_wiki_get
+
+    scope = WikiScope(7, 11, 1, 2, "tenant", "library", 4, 5, 5, None, "ready")
+    wiki_module._cache_put(wiki_module._proof_absent, wiki_module._library_key(scope), True, 60.0, time.monotonic())
+
+    def _boom(*args, **kwargs):
+        raise AssertionError("the provider must not be contacted")
+
+    import bisheng.knowledge.application.provider_v1_runtime as runtime_module
+
+    original = runtime_module.instance_client
+    runtime_module.instance_client = _boom
+    try:
+        with pytest.raises(WikiProofUnsupported):
+            await scoped_wiki_get(scope, "source-revision", {"min_revision": 0})
+    finally:
+        runtime_module.instance_client = original
+        assert instance_client is original
+
+
+@pytest.mark.parametrize(
+    "stats",
+    [WikiUnavailable(), {"total_pages": "22"}, {"total_pages": -1}, {"pages": []}, {}],
+)
+async def test_build_without_proof_route_fails_closed_on_unreadable_counts(stats):
+    app = _unproven_app(stats)
+    assert await app.status("LIN", 11) == "query_failed"
+
+
+async def test_missing_proof_route_is_never_a_watermark():
+    """``observe_revision`` must not turn 'route absent' into a valid proof."""
+    from bisheng.knowledge.application.provider_wiki import WikiProofUnsupported
+
+    scope = WikiScope(7, 11, 1, 2, "tenant", "library", 4, 5, 5, None, "ready")
+
+    async def get(scope, path, params):
+        raise WikiProofUnsupported()
+
+    observation = await observe_revision(get, scope)
+    assert observation.wire == {}
+    assert read_proof(observation.wire, scope.target) is False
+
+
+async def test_json_proof_refusal_stays_query_failed(wiki):
+    """A patched build that refuses the proof (JSON 404/409) is not a legacy build."""
+    app, control, _port, _scope = wiki
+
+    async def get(scope, path, params):
+        if path == "source-revision":
+            return {"success": False, "error": "No managed Wiki revision"}
+        raise AssertionError(path)
+
+    app.get = AsyncMock(side_effect=get)
+    assert await app.status("LIN", 11) == "query_failed"
+    control.release.assert_not_awaited()

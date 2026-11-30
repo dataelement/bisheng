@@ -5,7 +5,7 @@ import type { UseKnowledgeFileActionsOptions } from "./knowledgeSpaceTypes";
 import { FileType, type KnowledgeFile, getFileDownloadApi } from "~/api/knowledge";
 import { useKnowledgeMove } from "../hooks/useKnowledgeMove";
 import { dispatchKnowledgeSpaceFilesRefresh } from "../hooks/useFileManager";
-import { isKnowledgeItemUploading, triggerUrlDownload } from "../knowledgeUtils";
+import { downloadKnowledgeUrl, isKnowledgeItemUploading } from "../knowledgeUtils";
 import { getFullWidthLength } from "~/utils";
 export function useKnowledgeFileActions({
   localize,
@@ -120,7 +120,14 @@ export function useKnowledgeFileActions({
           });
           return;
         }
-        triggerUrlDownload(downloadUrl, file?.name);
+        // A provider content handle needs the app client's tenant header; report
+        // its failure instead of leaving a silent blank tab.
+        if (!(await downloadKnowledgeUrl(downloadUrl, file?.name))) {
+          showToast({
+            message: localize("com_knowledge.download_failed"),
+            status: "warning",
+          });
+        }
       }
     } catch {
       showToast({
@@ -187,6 +194,12 @@ export function useKnowledgeFileActions({
       dispatchKnowledgeSpaceFilesRefresh(space.id);
       void queryClient.invalidateQueries({ queryKey: ["file-versions"] });
       showToast({ message: localize("com_knowledge.deletion.success"), status: "success" });
+    } else {
+      // The dialog can be closed while a dispatched delete is still running in
+      // the worker. Refreshing anyway makes the list catch up with whatever
+      // finalize has already done instead of keeping a deleted row until reload.
+      onDeleteFile("");
+      dispatchKnowledgeSpaceFilesRefresh(space.id);
     }
   };
   const handleBatchDelete = async () => {
