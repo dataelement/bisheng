@@ -115,6 +115,7 @@ const ToolRowLiteBase: FC<ToolRowLiteProps> = ({ step, memorySearches }) => {
             // Non-collapsible rows still render the rail/title; clicking is a
             // no-op when there is no detail to reveal.
             open={hasDetails && open}
+            collapsible={hasDetails}
             onToggle={(next) => hasDetails && setOpen(next)}
         >
             {!isMemoryStep && parseFailureInfo(step.extraInfo?.failure_info) && <ChatErrorCard failureInfo={step.extraInfo?.failure_info} />}

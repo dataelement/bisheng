@@ -10,16 +10,10 @@ import { useTranslation } from "react-i18next";
 
 import { bsConfirm } from "@/components/bs-ui/alertDialog/useConfirm";
 import { usePaginationLocale } from "@/hooks/usePaginationLocale";
-import {
-ColumnResizeHandle,
-useResizableColumns,
-type ResizableColumnDef,
-} from "@/components/bs-ui/table/useResizableColumns";
 
-import { cname } from "@/components/bs-ui/utils";
 import { userContext } from "@/contexts/userContext";
 import { deleteUserGroupV2,listUserGroupsV2,UserGroupV2 } from "@/controllers/API/userGroups";
-import { useContext,useEffect,useMemo,useRef,useState } from "react";
+import { useContext,useEffect,useRef,useState } from "react";
 import {
 Table,
 TableBody,
@@ -30,6 +24,9 @@ TableHeader,
 TableRow
 } from "../../../components/bs-ui/table";
 import EditUserGroup from "./EditUserGroup";
+
+const COLUMN_WIDTHS = [200, 220, 160, 120, 150]
+const TABLE_MIN_WIDTH = COLUMN_WIDTHS.reduce((total, width) => total + width, 0)
 
 const isGroupCreator = (user: any, ug: UserGroupV2) => {
     const creatorId = Number(ug.create_user)
@@ -134,18 +131,6 @@ export default function UserGroups() {
         })
     }, [])
 
-    const groupTableCols = useMemo((): ResizableColumnDef[] => {
-        return [
-            { defaultWidth: 200, minWidth: 140 },
-            { defaultWidth: 220, minWidth: 120 },
-            { defaultWidth: 160, minWidth: 130 },
-            { defaultWidth: 120, minWidth: 88 },
-            { defaultWidth: 150, minWidth: 110 },
-        ]
-    }, [])
-    const ugRc = useResizableColumns(groupTableCols)
-    const ugLast = groupTableCols.length - 1
-
     if (userGroup !== null) return <EditUserGroup
         key={(userGroup as UserGroupV2).id ?? 'new'}
         data={userGroup}
@@ -175,39 +160,27 @@ export default function UserGroups() {
             <div className="relative min-h-[240px]">
                 <Table
                     noScroll
-                    className="mb-10 !w-auto min-w-full"
-                    style={{ tableLayout: "fixed", width: ugRc.totalWidth }}
+                    className="mb-10 table-fixed"
+                    style={{ minWidth: TABLE_MIN_WIDTH }}
                 >
+                    <colgroup>
+                        {COLUMN_WIDTHS.map((width, index) => <col key={index} style={{ width }} />)}
+                    </colgroup>
                     <TableHeader>
                         <TableRow>
-                            <TableHead {...ugRc.getThProps(0)}>
+                            <TableHead>
                                 {t('system.groupName')}
-                                <ColumnResizeHandle columnIndex={0} lastColumn={0 === ugLast} startResize={ugRc.startResize} />
                             </TableHead>
-                            <TableHead {...ugRc.getThProps(1)}>
+                            <TableHead>
                                 {t('system.groupCreator')}
-                                <ColumnResizeHandle columnIndex={1} lastColumn={1 === ugLast} startResize={ugRc.startResize} />
                             </TableHead>
-                            <TableHead {...ugRc.getThProps(2)}>
+                            <TableHead>
                                 {t('system.changeTime')}
-                                <ColumnResizeHandle
-                                    columnIndex={2}
-                                    lastColumn={2 === ugLast}
-                                    startResize={ugRc.startResize}
-                                />
                             </TableHead>
-                            <TableHead {...ugRc.getThProps(3)}>
+                            <TableHead>
                                 {t('system.groupVisibility')}
-                                <ColumnResizeHandle
-                                    columnIndex={3}
-                                    lastColumn={3 === ugLast}
-                                    startResize={ugRc.startResize}
-                                />
                             </TableHead>
-                            <TableHead
-                                style={ugRc.getThProps(4).style}
-                                className={cname(ugRc.getThProps(4).className, "text-right")}
-                            >
+                            <TableHead className="text-right">
                                 {t('operations')}
                             </TableHead>
                         </TableRow>
@@ -215,18 +188,17 @@ export default function UserGroups() {
                     <TableBody>
                         {userGroups.map((ug) => (
                             <TableRow key={ug.id}>
-                                <TableCell {...ugRc.getTdProps(0)} className="font-medium">{ug.group_name}</TableCell>
-                                <TableCell {...ugRc.getTdProps(1)} className="break-all">{displayCreator(ug)}</TableCell>
-                                <TableCell {...ugRc.getTdProps(2)}>
+                                <TableCell className="font-medium">{ug.group_name}</TableCell>
+                                <TableCell className="break-all">{displayCreator(ug)}</TableCell>
+                                <TableCell>
                                     {(ug.update_time || "").replace("T", " ")}
                                 </TableCell>
-                                <TableCell {...ugRc.getTdProps(3)}>
+                                <TableCell>
                                     <Tag size="small" color="default">
                                         {ug.visibility === 'private' ? t('system.visibilityPrivate') : t('system.visibilityPublic')}
                                     </Tag>
                                 </TableCell>
                                 <TableCell
-                                    {...ugRc.getTdProps(4)}
                                     className="whitespace-nowrap text-right"
                                 >
                                     <div className="flex justify-end gap-2">

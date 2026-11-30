@@ -32,6 +32,8 @@ export interface CollapsibleTimelineItemProps {
     open: boolean;
     /** Toggle handler; receives the next open state. */
     onToggle: (next: boolean) => void;
+    /** False when there is no body to reveal: the chevron is hidden. Defaults to true. */
+    collapsible?: boolean;
     /**
      * Optional stable id of the group this item represents (F7). Persistence
      * lives in the PARENT (via `useCollapseState`), keeping this component
@@ -52,6 +54,7 @@ const CollapsibleTimelineItem: FC<CollapsibleTimelineItemProps> = ({
     streaming = false,
     open,
     onToggle,
+    collapsible = true,
     children,
     className,
     persistKey,
@@ -88,13 +91,15 @@ const CollapsibleTimelineItem: FC<CollapsibleTimelineItemProps> = ({
                     <span className="min-w-0 truncate">{label}</span>
                     {/* Single chevron rotates right→down (collapsed → expanded),
                         matching the StepRow / DeepStepGroup toggle instead of down→up. */}
-                    <Outlined.Down
-                        size={16}
-                        className={cn(
-                            'shrink-0 transform-gpu transition-transform duration-200',
-                            !open && '-rotate-90',
-                        )}
-                    />
+                    {collapsible && (
+                        <Outlined.Down
+                            size={16}
+                            className={cn(
+                                'shrink-0 transform-gpu transition-transform duration-200',
+                                !open && '-rotate-90',
+                            )}
+                        />
+                    )}
                     {summary != null && (
                         <span className="shrink-0" style={{ color: MUTED }}>{summary}</span>
                     )}

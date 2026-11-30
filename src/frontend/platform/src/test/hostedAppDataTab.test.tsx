@@ -107,6 +107,10 @@ describe("DataTab — table list → rows", () => {
     )
     expect(await screen.findByText("alice")).toBeTruthy()
     expect(screen.getByText("bob")).toBeTruthy()
+    expect(screen.queryAllByRole("separator", { name: "system.columnResizeHint" })).toHaveLength(0)
+    const table = screen.getByRole("table")
+    expect(table).toHaveStyle({ width: "740px" })
+    expect(table.parentElement).toHaveClass("overflow-x-auto")
     // NULL is drawn as a marker, never as the word "null".
     expect(screen.queryByText("null")).toBeNull()
     expect(screen.getAllByText("hostedApp.data.nullLabel").length).toBeGreaterThan(0)
