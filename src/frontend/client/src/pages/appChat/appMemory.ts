@@ -41,8 +41,11 @@ const idsOf = (row: Row) =>
 
 /**
  * Pin flags onto the answer they belong to: the row with `messageId` when the
- * frame names one, otherwise the latest answer of the current round. Returns
- * whether a row was found; rows are never mutated in place.
+ * frame names one, otherwise the latest answer of the current round. One turn
+ * shows on one row only: the assistant signals right after a memory write
+ * (onto the pre-tool answer row) and again when the turn ends (onto the final
+ * answer), so the flags move to the newer row. Returns whether a row was found;
+ * rows are never mutated in place.
  */
 export function attachMemoryFlags<T>(
   rows: T[],
@@ -64,7 +67,12 @@ export function attachMemoryFlags<T>(
     }
   }
   if (index < 0) return { rows, attached: false };
-  const next = rows.slice();
+  const next = rows.map((row, i) => {
+    const memory = (row as Row).memory as MemoryFlags | undefined;
+    if (i === index || !flags.turn_id || memory?.turn_id !== flags.turn_id) return row;
+    const { memory: _moved, ...rest } = row as Row;
+    return rest as T;
+  });
   next[index] = { ...(rows[index] as Row), memory: flags } as T;
   return { rows: next, attached: true };
 }
