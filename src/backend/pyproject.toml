@@ -1,6 +1,6 @@
 [project]
 name = "backend"
-version = "3.1.0-alpha1"
+version = "3.1.0a1+fix"
 description = "BISHENG backend service"
 readme = "README.md"
 license = "Apache 2.0"

@@ -156,6 +156,7 @@ flowchart LR
 | DSH `principal_scope` 会清管理范围 | 管理员登录正常但管理作用域错误 | 平台准入使用平台作用域解析；不复用旧 scope 实现 |
 | 旧手机也用普通平台 JWT | 拒绝旧网页时旧手机也可能失效 | 协调手机发版，最低版本提示；不靠 JWT 外观区分 |
 | runtime credential reference 只认旧 kind | HTTP 可撤销，排队任务／托管应用仍用失效身份 | 新 `platform_session` 引用及用户、app_runtime 两侧 resolver 一起改 |
+| Vibe 网页导航没有 Bearer，app-proxy 原先只读取旧 Cookie；入口也沿用旧 Redis 单登录校验 | 平台确认已登录后返回 App，App 又要求登录，形成 `/apps/*` 与 `/admin` 循环 | app-proxy 按 `platform_session_hint` 精确读取 `platform_access_<sid>`，不扫描其他会话或降级旧 Cookie；正式／预览入口使用 PlatformSessionService.inspect；503 返回 unavailable；转发 HTTP／WS 时过滤全部平台会话 Cookie |
 | 当前 Web 桥接无法在普通网页取得 Refresh Cookie | 新网页主动刷新会误把旧 DSH 视为退出 | `/auth/session` 返回 `refresh_mode=host`，SDK 不调用平台 Refresh；旧宿主继续既有短 Cookie 续期 |
 | 派生密钥共享平台持久化主秘密 | 旋转全局秘密会连带破坏 OAuth2 ES256 和旧 DSH | 新格式分流失效旧网页，不用换主秘密逼重登 |
 | 新 Desktop 会话写入 `platform_session`，旧设备仍在 `dsh_session` | 只查旧表会使新登录无法列应用、发布或撤销设备 | `user.application.dsh_session.validate_desktop_session` 分流校验；设备管理合并两侧游标页，并按用户、Home及Desktop类型验证撤销 |
@@ -375,3 +376,7 @@ WebView consume 的 ticket 不承载 Access Token；响应 `Referrer-Policy:no-r
 
 - Session metadata增加可选非秘密`cookie_retention_seconds`，新后端按该Session冻结idle+access+86400计算。RT Cookie及SDK hint使用同值；缺字段兼容时SDK默认121天。默认30/90为121天，自定义60/90为151天、30/180为211天，改全局配置不改变旧会话策略。提前一天刷新当前为SDK常量，不是新增未接线的后端配置项。
 - 既有公开/自证exempt路径在中间件内跳过无关平台Cookie/Bearer；endpoint继续验证自己的分享/刷新/签名证明。受保护路由仍正常平台准入，未扩大白名单；refresh在端点自身显式检查混传冲突。
+
+### 2026-11-30 Vibe 入口热修复
+
+生产 `/apps/*` 与 `/admin` 循环跳转暴露了网页导航消费端遗漏。app-proxy 与正式／预览入口现按新平台会话选择和校验，不回退旧单登录记录；平台认证故障返回 unavailable。HTTP／WebSocket 上游均移除平台 Access、Refresh、选择标记及旧 Cookie，仅注入原有应用作用域身份。回归与基线对照见 `docs/reviews/vibe-platform-session-hotfix-20261130.md`。

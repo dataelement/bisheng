@@ -21,6 +21,15 @@ pytestmark = pytest.mark.usefixtures("app_db")
 OBO_SECRET = "f054-obo-secret-not-the-session-one"
 
 
+@pytest.fixture(autouse=True)
+def private_entry_signing_key(monkeypatch):
+    import secrets
+
+    from bisheng.common.services.config_service import settings
+
+    monkeypatch.setattr(settings, "jwt_secret", secrets.token_urlsafe(32))
+
+
 @pytest.fixture()
 def runtime_enabled(monkeypatch):
     from bisheng.common.services.config_service import settings
@@ -106,6 +115,146 @@ async def _verdict(slug, token, **kwargs):
     from bisheng.app_runtime.domain.services.entry_authz_service import authorize_entry
 
     return await authorize_entry(slug=slug, access_token=token, request_id="req-1", **kwargs)
+
+
+@pytest.fixture()
+def platform_session_runtime(tmp_path, monkeypatch, normal_user):
+    """Real session lifecycle, with only identity storage isolated from middleware."""
+    from contextlib import contextmanager
+    from datetime import datetime
+
+    from sqlmodel import Session, SQLModel, create_engine
+
+    from bisheng.user import platform_auth_runtime
+    from bisheng.user.domain.models.platform_session import PlatformRefreshToken, PlatformSession, PlatformWebTicket
+    from bisheng.user.domain.repositories.platform_session import PlatformSessionRepository
+    from bisheng.user.domain.services.platform_session import PlatformSessionService
+
+    engine = create_engine(f"sqlite:///{tmp_path}/platform.db")
+    SQLModel.metadata.create_all(
+        engine, tables=[m.__table__ for m in (PlatformSession, PlatformRefreshToken, PlatformWebTicket)]
+    )
+    identity = {
+        "id": normal_user.user_id,
+        "user_name": normal_user.user_name,
+        "tenant_id": 1,
+        "tenant_name": "root",
+        "token_version": 0,
+    }
+
+    class Repository(PlatformSessionRepository):
+        def identity(self, user_id, tenant_id, **kwargs):
+            return dict(identity) if user_id == identity["id"] and tenant_id == 1 else None
+
+    @contextmanager
+    def scope():
+        with Session(engine) as db, db.begin():
+            yield Repository(db)
+
+    clock = [datetime(2026, 11, 30)]
+    service = PlatformSessionService(scope, secret="unit-platform-entry-signing", now=lambda: clock[0])
+    monkeypatch.setattr(platform_auth_runtime, "platform_auth_service", lambda: service)
+    yield service, clock, identity
+    engine.dispose()
+
+
+async def test_platform_session_enters_with_stale_legacy_single_login_record(
+    app_factory, normal_user, runtime_enabled, visible, single_login, platform_session_runtime, monkeypatch
+):
+    from bisheng.app_runtime.domain.services import entry_authz_service as entry
+
+    # Entry analytics are asynchronous and outside the credential regression.
+    monkeypatch.setattr(entry, "schedule_access_record", lambda **kwargs: None)
+    service, _, _ = platform_session_runtime
+    issued = await service.issue(normal_user.user_id, 1, "bisheng-web")
+    single_login["current"] = "obsolete-legacy-session"
+    app, _ = await app_factory(slug="platform-session-app", state=AppState.ONLINE.value)
+
+    verdict = await _verdict(app.slug, issued["access_token"])
+    assert verdict["decision"] == "allow"
+    assert verdict["headers"]["X-BiSheng-User-Id"] == str(normal_user.user_id)
+    assert visible["calls"] == [("app", app.id, "visible")]
+
+    visible["allow"] = False
+    assert (await _verdict(app.slug, issued["access_token"]))["decision"] == "forbidden"
+
+
+@pytest.mark.parametrize("preview", [False, True])
+@pytest.mark.parametrize(
+    "failure",
+    [
+        "session_revoked",
+        "session_expired",
+        "token_version_changed",
+        "web_bootstrap_required",
+        "auth_service_unavailable",
+    ],
+)
+async def test_platform_session_refusal_uses_authoritative_state_before_app_lookup(
+    monkeypatch, normal_user, runtime_enabled, platform_session_runtime, preview, failure
+):
+    from datetime import timedelta
+
+    from bisheng.app_runtime.domain.services import entry_authz_service as entry
+    from bisheng.common.errcode.platform_auth import PlatformAuthError
+
+    service, clock, identity = platform_session_runtime
+    issued = await service.issue(normal_user.user_id, 1, "bisheng-web", pending=failure == "web_bootstrap_required")
+    if failure == "session_revoked":
+        await service.logout(issued["access_token"])
+    elif failure == "session_expired":
+        # Keep Access valid while the underlying idle session expires.
+        def expire(repo):
+            row = repo.get(issued["session_id"])
+            row.expires_at = clock[0] - timedelta(seconds=1)
+            repo.add(row)
+
+        await service.run(expire)
+    elif failure == "token_version_changed":
+        identity["token_version"] += 1
+    elif failure == "web_bootstrap_required":
+        # A gateway entry proof must be bound before opening business apps.
+        assert issued["delivery_state"] == "PENDING_WEB_BIND"
+    else:
+
+        async def unavailable(token):
+            raise PlatformAuthError("auth_service_unavailable")
+
+        monkeypatch.setattr(service, "inspect", unavailable)
+
+    async def unexpected_lookup(*args):
+        pytest.fail("An invalid session must not resolve application or preview data")
+
+    monkeypatch.setattr(entry, "_load_app_by_slug", unexpected_lookup)
+    monkeypatch.setattr(entry, "_resolve_preview_session", unexpected_lookup)
+    if preview:
+        verdict = await entry.authorize_preview_entry(session="preview", access_token=issued["access_token"])
+    else:
+        verdict = await _verdict("protected-app", issued["access_token"])
+    assert verdict == {
+        "decision": "unavailable" if failure == "auth_service_unavailable" else "login",
+        "reason": "session_revoked" if failure == "token_version_changed" else failure,
+    }
+
+
+async def test_valid_platform_session_reaches_preview_lookup(
+    monkeypatch, normal_user, runtime_enabled, single_login, platform_session_runtime
+):
+    from bisheng.app_runtime.domain.services import entry_authz_service as entry
+
+    service, _, _ = platform_session_runtime
+    issued = await service.issue(normal_user.user_id, 1, "bisheng-web")
+    single_login["current"] = "obsolete-legacy-session"
+    seen = []
+
+    async def missing_preview(session):
+        seen.append(session)
+        return None
+
+    monkeypatch.setattr(entry, "_resolve_preview_session", missing_preview)
+    verdict = await entry.authorize_preview_entry(session="preview", access_token=issued["access_token"])
+    assert verdict == {"decision": "not_found"}
+    assert seen == ["preview"]
 
 
 class TestStepOrder:
