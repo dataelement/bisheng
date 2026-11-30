@@ -1886,6 +1886,7 @@
     "days_ago": "{{diffDays}} days ago",
     "delete_this_condition": "Delete this condition",
     "description": "Description",
+    "discard_channel_changes": "Discard changes",
     "dissolve_channel": "Dissolve Channel",
     "dissolve_failed_retry": "Failed to dissolve, please try again",
     "download": "Download",

@@ -35,6 +35,7 @@ export function ChannelSettingsPage() {
   const { user } = useAuthContext();
   const { showToast } = useToastContext();
   const confirm = useConfirm();
+  const exitConfirmPending = useRef(false);
   const knowledgePickerHostRef = useRef<HTMLDivElement>(null);
   const [previewItemId, setPreviewItemId] = useState<string | null>(null);
   const [feedbackDialogOpen, setFeedbackDialogOpen] = useState(false);
@@ -292,6 +293,29 @@ export function ChannelSettingsPage() {
     }
   };
 
+  const handleCancel = async () => {
+    if (settings.submitting || exitConfirmPending.current) return;
+    if (!isEditMode || (!settings.hasUnsavedChanges && crawlQueue.inProgressCount === 0)) {
+      settings.cancel();
+      return;
+    }
+    exitConfirmPending.current = true;
+    try {
+      const shouldLeave = await confirm({
+        title: localize("com_subscription.operation_confirm"),
+        description: localize("com_subscription.unsaved_tab_confirm_close"),
+        cancelText: localize("com_subscription.continue_editing"),
+        confirmText: localize("com_subscription.discard_channel_changes"),
+      });
+      if (shouldLeave) {
+        crawlQueue.clear();
+        settings.cancel();
+      }
+    } finally {
+      exitConfirmPending.current = false;
+    }
+  };
+
   const showPermissionColumn =
     settings.showPermissionSection || !settings.isEditMode;
   const showTwoColumns = settings.canEditBusiness && showPermissionColumn;
@@ -312,7 +336,7 @@ export function ChannelSettingsPage() {
             type="button"
             aria-label={settings.localize("back")}
             className="rounded p-1 text-text-2 hover:bg-fill-2"
-            onClick={settings.cancel}
+            onClick={() => void handleCancel()}
           >
             <Outlined.ArrowLeft className="size-4" />
           </button>
@@ -368,7 +392,7 @@ export function ChannelSettingsPage() {
               ? "com_unified_permission.save"
               : "com_unified_permission.confirm_create",
           )}
-          onCancel={settings.cancel}
+          onCancel={() => void handleCancel()}
           onSubmit={() => void handleSubmit()}
           submitting={settings.submitting}
           disabled={crawlQueue.inProgressCount > 0}

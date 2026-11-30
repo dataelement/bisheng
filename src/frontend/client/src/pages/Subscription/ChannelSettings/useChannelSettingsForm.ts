@@ -8,6 +8,7 @@ import {
   updateChannelApi,
   type Channel,
   type ChannelDetailResponse,
+  type InformationSource,
   ChannelRole,
 } from "~/api/channels";
 import {
@@ -96,13 +97,15 @@ export function useChannelSettingsForm(channelId?: string) {
   const permissionDraft = usePermissionDraft();
   const isEditMode = Boolean(channelId);
   const [knowledgeSync, setKnowledgeSync] = useState<KnowledgeSyncDraft>(EMPTY_SYNC_DRAFT);
+  const [hydratedChannelId, setHydratedChannelId] = useState<string>();
+  const [businessBaseline, setBusinessBaseline] = useState<{ channelId: string; signature: string }>();
   const [submitting, setSubmitting] = useState(false);
   const [authorizationRecovery, setAuthorizationRecovery] = useState<AuthorizationRecovery | null>(null);
   const [catalogReleaseId, setCatalogReleaseId] = useState<number | null>(null);
   const creationRequestId = useMemo(() => generateUUID(32), []);
   const initBusinessFromChannel = business.initFromChannel;
   const setBusinessSources = business.setSources;
-  const loadBusinessSourcesByIds = business.loadSourcesByIds;
+  const resolveBusinessSourcesByIds = business.resolveSourcesByIds;
   const resetPermissionDraft = permissionDraft.reset;
 
   const detailQuery = useQuery({
@@ -154,21 +157,28 @@ export function useChannelSettingsForm(channelId?: string) {
   });
 
   useEffect(() => {
-    if (!detail) return;
+    if (!detail || hydratedChannelId === detail.id) return;
+    let cancelled = false;
     initBusinessFromChannel(toChannel(detail));
+    setKnowledgeSync(detail.knowledge_sync ?? EMPTY_SYNC_DRAFT);
+    const finishHydration = (sources: InformationSource[]) => {
+      if (cancelled) return;
+      setBusinessSources(sources);
+      setHydratedChannelId(detail.id);
+    };
     const sourceInfos = detail.source_infos ?? [];
     if (sourceInfos.length > 0) {
-      setBusinessSources(sourceInfos.map((source) => ({
+      finishHydration(sourceInfos.map((source) => ({
         id: source.id,
         name: source.source_name || source.name || "",
         avatar: source.source_icon || source.icon,
         type: source.source_type === "wechat" ? "official_account" : "website",
       })));
     } else {
-      void loadBusinessSourcesByIds(detail.source_list ?? []);
+      void resolveBusinessSourcesByIds(detail.source_list ?? []).then(finishHydration);
     }
-    setKnowledgeSync(detail.knowledge_sync ?? EMPTY_SYNC_DRAFT);
-  }, [detail, initBusinessFromChannel, loadBusinessSourcesByIds, setBusinessSources]);
+    return () => { cancelled = true; };
+  }, [detail, hydratedChannelId, initBusinessFromChannel, resolveBusinessSourcesByIds, setBusinessSources]);
 
   useEffect(() => {
     const context = permissionContextQuery.data;
@@ -220,6 +230,23 @@ export function useChannelSettingsForm(channelId?: string) {
     business.visibility,
     knowledgeSync,
   ]);
+
+  const businessSignature = useMemo(() => {
+    const payload = buildChannelSettingsUpdatePayload(formData, isChannelCreator);
+    // Compare what can be saved, without selection order or generated UI IDs.
+    return JSON.stringify({ ...payload, source_list: payload.source_list.slice().sort() });
+  }, [formData, isChannelCreator]);
+
+  useEffect(() => {
+    if (!channelId || hydratedChannelId !== channelId || businessBaseline?.channelId === channelId) return;
+    setBusinessBaseline({ channelId, signature: businessSignature });
+  }, [businessBaseline, businessSignature, channelId, hydratedChannelId]);
+
+  const businessReady = hydratedChannelId === channelId && businessBaseline?.channelId === channelId;
+  const hasUnsavedChanges = isEditMode && (
+    permissionDraft.hasChanges ||
+    (canEditBusiness && businessReady && businessBaseline?.signature !== businessSignature)
+  );
 
   const finish = useCallback(async (id: string) => {
     await Promise.all([
@@ -319,6 +346,7 @@ export function useChannelSettingsForm(channelId?: string) {
     localize,
     isEditMode,
     isLoading: (isEditMode && detailQuery.isLoading)
+      || (isEditMode && Boolean(detail) && canEditBusiness && !businessReady)
       || permissionContextQuery.isFetching
       || relationModelsQuery.isFetching
       || permissionQuery.isFetching,
@@ -331,6 +359,7 @@ export function useChannelSettingsForm(channelId?: string) {
     ),
     business,
     formData,
+    hasUnsavedChanges,
     knowledgeSync,
     setKnowledgeSync,
     canEditBusiness,

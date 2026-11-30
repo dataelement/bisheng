@@ -219,18 +219,15 @@ export function useCreateChannelForm() {
         }
     }, []);
 
-    const loadSourcesByIds = useCallback(async (ids: string[]) => {
-        if (!ids || ids.length === 0) {
-            setSources([]);
-            return;
-        }
+    const resolveSourcesByIds = useCallback(async (ids: string[]): Promise<InformationSource[]> => {
+        if (ids.length === 0) return [];
         try {
             const { sources: all } = await listManagerSourcesApi({
                 page: 1,
                 page_size: 200
             });
             const map = new Map(all.map((s) => [s.id, s]));
-            const selected: InformationSource[] = ids
+            return ids
                 .map((id) => map.get(id))
                 .filter((s): s is NonNullable<typeof s> => Boolean(s))
                 .map((s) => ({
@@ -240,9 +237,9 @@ export function useCreateChannelForm() {
                     url: s.original_url,
                     type: s.business_type === "wechat" ? "official_account" : "website"
                 }));
-            setSources(selected);
         } catch {
-            // 如果拉取失败，不影响其它字段的编辑
+            // A failed lookup does not prevent editing the other fields.
+            return [];
         }
     }, []);
 
@@ -348,7 +345,7 @@ export function useCreateChannelForm() {
         // Handlers
         resetForm,
         initFromChannel,
-        loadSourcesByIds,
+        resolveSourcesByIds,
         handleAddSubChannel,
         handleRemoveSubChannel,
         handleSubChannelNameChange,
