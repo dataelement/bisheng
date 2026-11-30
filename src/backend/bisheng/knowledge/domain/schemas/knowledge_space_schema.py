@@ -910,7 +910,7 @@ class ShougangPortalTelemetryEventReq(BaseModel):
     scene: str = Field(..., min_length=1, max_length=128)
     entry_point: str = Field(..., min_length=1, max_length=128)
     resource_type: str = Field(default="document", max_length=64)
-    status: Literal["success"] = "success"
+    status: Literal["success", "failed"] = "success"
     space_id: int | str | None = None
     file_id: int | str | None = None
     target_space_id: int | str | None = None
@@ -924,6 +924,8 @@ class ShougangPortalTelemetryEventReq(BaseModel):
 
     @model_validator(mode="after")
     def validate_recommendation_telemetry(self):
+        if self.status == "failed" and self.event_type != "portal_qa":
+            raise ValueError("failed status is only valid for portal_qa")
         if self.event_type == "portal_search":
             if not self.query:
                 raise ValueError("query is required for portal_search")

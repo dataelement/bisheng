@@ -10,7 +10,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-
 from scripts.export_office_metrics import (
     CHINA,
     LOGIN_INDEX,
@@ -272,7 +271,7 @@ def test_readers_to_csv_report_reconciles_and_preserves_values(tmp_path):
     with (args.output_dir / "科室指标汇总.csv").open(encoding="utf-8-sig", newline="") as file:
         rows = list(csv.DictReader(file))
     assert len(rows) == 11
-    assert rows[0]["登录次数"] == "2" and rows[0]["智能问答数"] == "1"
+    assert rows[0]["登录次数"] == "2" and rows[0]["智能问答总数"] == "1"
     assert rows[1]["专家问答数"] == "1"
     assert rows[0]["贡献比"] == "" and "分母为 0" in rows[0]["备注"]
     assert len(list(args.output_dir.glob("*.csv"))) == 8
@@ -368,7 +367,7 @@ def test_explicit_raw_qa_policy_keeps_legacy_events_without_adding_projection_ga
             return
         collect_events(metrics, *readers, report, qa_history_policy="raw")
         summary = metrics.reports()[0]
-        assert summary[0]["智能问答数"] == 1  # 两份重复旧事件仅计一次，不叠加不同投影标识。
+        assert summary[0]["智能问答总数"] == 1  # 两份重复旧事件仅计一次，不叠加不同投影标识。
         assert summary[1]["专家问答数"] == 1  # 不叠加数据库中不存在的专家问题。
         assert "event_id" in summary[-1]["备注"]
         report.finish(metrics)
@@ -460,7 +459,7 @@ def test_invalid_parent_tree_is_rejected(parent_id, expected):
         OrganizationScope(departments, list(scope.members.values()), 1, 2)
 
 
-def test_document_events_follow_actual_serialization_and_ignore_failed_questions(tmp_path):
+def test_document_events_follow_actual_serialization_and_count_failed_questions(tmp_path):
     from bisheng.common.schemas.telemetry.base_telemetry_schema import BaseTelemetryEvent, UserContext
     from bisheng.common.schemas.telemetry.event_data_schema import PortalQaEventData
 
@@ -491,7 +490,7 @@ def test_document_events_follow_actual_serialization_and_ignore_failed_questions
             LOGIN_INDEX: [],
             QA_INDEX: [
                 {"tenant_id": 1, "timestamp": STAMP, "qa_type": "document", "question_id": qid, "user_id": 101}
-                for qid in ("d1", "d2")
+                for qid in ("d1", "d2", "failed")
             ],
         }
     )
@@ -499,8 +498,8 @@ def test_document_events_follow_actual_serialization_and_ignore_failed_questions
         report = CsvReport(tmp_path / "actual-contract", stack)
         metrics = Metrics(scope_fixture(), report.diagnose)
         collect_events(metrics, *(EsReader(c, 1, report.diagnose, lambda text: None) for c in (raw, dashboard)), report)
-        assert metrics.reports()[0][0]["文档问答"] == 2
-        assert report.warnings == 1
+        assert metrics.reports()[0][0]["文档内AI对话总数"] == 3
+        assert report.warnings == 0
 
 
 def test_other_company_activity_is_excluded_but_its_department_library_contribution_remains(tmp_path):

@@ -22,6 +22,7 @@ from bisheng.telemetry_search.domain.repositories.implementations.dataset_reposi
 from bisheng.telemetry_search.domain.schemas.query_builder import (
     AggregationExpression,
     AggsTypeEnum,
+    ExistsOp,
     FilterExpression,
     MatchAllOp,
     PipelineTypeEnum,
@@ -29,6 +30,49 @@ from bisheng.telemetry_search.domain.schemas.query_builder import (
     TermsOp,
 )
 from bisheng.telemetry_search.domain.services.user_metric_definitions import active_user_metric
+
+
+def _qa_value_count(field: str) -> list[AggregationExpression]:
+    return [AggregationExpression(name=field, type=AggsTypeEnum.VALUE_COUNT, field="question_id")]
+
+
+def _qa_type_total(field: str, name: str, qa_type: str) -> MetricConfig:
+    return MetricConfig(
+        field=field,
+        name=name,
+        is_virtual=True,
+        filter=FilterExpression(
+            bool_operator="must",
+            filters=[TermOp(field="qa_type", value=qa_type)],
+        ),
+        aggregations=_qa_value_count(field),
+    )
+
+
+def _qa_success_count(field: str, name: str, qa_type: str) -> MetricConfig:
+    """Success, or a historical document that has no qa_status yet."""
+    return MetricConfig(
+        field=field,
+        name=name,
+        is_virtual=True,
+        filter=FilterExpression(
+            bool_operator="must",
+            filters=[
+                TermOp(field="qa_type", value=qa_type),
+                FilterExpression(
+                    bool_operator="should",
+                    filters=[
+                        TermOp(field="qa_status", value="success"),
+                        FilterExpression(
+                            bool_operator="must_not",
+                            filters=[ExistsOp(field="qa_status")],
+                        ),
+                    ],
+                ),
+            ],
+        ),
+        aggregations=_qa_value_count(field),
+    )
 
 
 def _login_participation_metrics() -> list[MetricConfig]:
@@ -1019,7 +1063,7 @@ DASHBOARD_DATASET = [
         dataset_name="实时问答统计",
         dataset_code="mid_realtime_qa_question_fact",
         es_index_name="mid_realtime_qa_question_fact",
-        description="专家问答、智能问答和文档内AI对话的成功提问事实表",
+        description="专家问答、智能问答、文档内AI对话和搜索助手的提问事实。失败从本能力上线后才进入总数; 上线前只有成功, 不能把那段历史当成完整成功率。",
         is_commercial_only=False,
         schema_config=SchemaConfig(
             metrics=[
@@ -1027,62 +1071,15 @@ DASHBOARD_DATASET = [
                     field="total_qa_count",
                     name="总问答数",
                     is_virtual=True,
-                    aggregations=[
-                        AggregationExpression(
-                            name="total_qa_count",
-                            type=AggsTypeEnum.VALUE_COUNT,
-                            field="question_id",
-                        )
-                    ],
+                    aggregations=_qa_value_count("total_qa_count"),
                 ),
-                MetricConfig(
-                    field="expert_qa_count",
-                    name="专家问答数",
-                    is_virtual=True,
-                    filter=FilterExpression(
-                        bool_operator="must",
-                        filters=[TermOp(field="qa_type", value="expert")],
-                    ),
-                    aggregations=[
-                        AggregationExpression(
-                            name="expert_qa_count",
-                            type=AggsTypeEnum.VALUE_COUNT,
-                            field="question_id",
-                        )
-                    ],
-                ),
-                MetricConfig(
-                    field="smart_qa_count",
-                    name="智能问答数",
-                    is_virtual=True,
-                    filter=FilterExpression(
-                        bool_operator="must",
-                        filters=[TermOp(field="qa_type", value="smart")],
-                    ),
-                    aggregations=[
-                        AggregationExpression(
-                            name="smart_qa_count",
-                            type=AggsTypeEnum.VALUE_COUNT,
-                            field="question_id",
-                        )
-                    ],
-                ),
-                MetricConfig(
-                    field="document_qa_count",
-                    name="文档内AI对话数",
-                    is_virtual=True,
-                    filter=FilterExpression(
-                        bool_operator="must",
-                        filters=[TermOp(field="qa_type", value="document")],
-                    ),
-                    aggregations=[
-                        AggregationExpression(
-                            name="document_qa_count",
-                            type=AggsTypeEnum.VALUE_COUNT,
-                            field="question_id",
-                        )
-                    ],
-                ),
+                _qa_type_total("smart_qa_total_count", "智能问答总数", "smart"),
+                _qa_success_count("smart_qa_count", "智能问答成功数", "smart"),
+                _qa_type_total("expert_qa_count", "专家问答数", "expert"),
+                _qa_type_total("document_qa_total_count", "文档内AI对话总数", "document"),
+                _qa_success_count("document_qa_count", "文档内AI对话成功数", "document"),
+                _qa_type_total("search_qa_total_count", "搜索助手总数", "search"),
+                _qa_success_count("search_qa_success_count", "搜索助手成功数", "search"),
                 MetricConfig(
                     field="qa_user_count",
                     name="提问人数",

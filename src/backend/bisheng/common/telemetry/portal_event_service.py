@@ -282,7 +282,7 @@ class PortalTelemetryEventService:
 
     @staticmethod
     async def count_dashboard_qa() -> int:
-        """使用看板的 ES 连接, 按 question_id 统计全部历史问答记录。"""
+        """Count every realtime QA fact, all history, including failures and search assistant."""
         es_client = await get_es_connection()
         response = await es_client.search(
             index=REALTIME_QA_QUESTION_FACT_INDEX,
