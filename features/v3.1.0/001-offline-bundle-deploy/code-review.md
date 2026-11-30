@@ -1,6 +1,6 @@
 # Code Review Report
 
-Feature：F001 unified offline delivery。Base：origin/feat/3.1.0-offline-bundle（cf8de9c0dc）。审查包含完整实现提交 41bf5d60cd 及随后边界修正；无合并或推送操作。
+Feature：F001 unified offline delivery。Base：origin/feat/3.1.0-offline-bundle（cf8de9c0dc）。首轮审查包含完整实现提交 41bf5d60cd 及随后边界修正。实现与 CI 修复已推送 `codex/offline-bundle-deploy-20261127`，未合入目标发版线。
 
 | Dimension | High | Medium | Low | Status |
 | --- | --- | --- | --- | --- |
@@ -18,4 +18,6 @@ Feature：F001 unified offline delivery。Base：origin/feat/3.1.0-offline-bundl
 
 证据：15项 CLI E2E、23项既有安装边界检查、原有打包/上传回归通过；实际 Compose 配置解析、shell及内嵌Python语法、CI YAML、arch-guard、文档命令与八列 QA 表检查通过。自动测试的 Docker 为模拟器、Nexus 为本地 HTTP 仓库，不能据此宣称真实全栈离线验收或正式包已发布，详见 e2e-report.md。
 
-Overall：PASS（实现与自动化范围）；真实发行/实机验收仍待执行。
+2026-11-30 更新：最新 CLI E2E 20/20 与既有打包上传回归通过；真实 amd64 CI 已成功拉取并保存 13 个基础镜像与 Compose 指定的 Gateway，生成 gzip 三分卷，在 Nexus 对全部文件回读 SHA256 后发布固定版本清单。独立验证下载清单、文件大小和脚本/Gateway 元数据通过。具体 CI 来源、产物大小和验证边界见 e2e-report.md。本次按单发布任务顺序验证，未验收多个任务并行发布同一版本。
+
+Overall：PASS（实现、自动化与真实 amd64 测试包发布范围）；ARM 全量发行与 Linux 实机断网部署仍待验收。

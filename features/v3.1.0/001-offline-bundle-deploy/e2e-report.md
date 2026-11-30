@@ -33,3 +33,15 @@
 ## 2026-11-30 gzip 交付回归
 
 按用户确认将基础镜像与 Gateway 镜像默认归档改为 tar/gzip。CLI E2E 16/16、Compose 安装检查 24/24 通过，测试中 zstd 命令被替换为失败桩，证实新格式全链路不调用 zstd。归档版本协议通过 Gateway manifest 的 archive 字段明确格式；旧 zstd 仍保留读取兼容。新增附注 tag 提取的实际 Git 回归通过。
+
+## 2026-11-30 真实 amd64 打包与 Nexus 发布
+
+- 发行版本：`3.1.0-offline-test-20261130.2`，应用/Docker 配置 tag 为 `v3.1.0-offline-test-20261130.2`（`41bc9c8942`）。
+- 打包工具 tag：`offline-bundle/v3.1.0-offline-test-20261130.2`（`0530ac9e32`）。[真实 CI 运行](https://github.com/dataelement/bisheng/actions/runs/46382629709/job/141725123695) 成功，耗时 1h31m34s；实际 Docker 拉取、架构/RepoDigest 检查、保存归档、gzip、分卷、Gateway 组件构建和 Nexus 发布均已执行。
+- 基础镜像 13 个，外层 tar 共 `4559011840` 字节，分为 `2147483648 / 2147483648 / 264044544` 字节三卷。
+- Gateway 为 Compose 实际配置的 `cr.dataelem.com/dataelement/gateway:v1.9.3`，amd64，digest 为 `sha256:ce68e50fe2847ebb66396a97ee7ffb904a1b909183d1a7f72c22f7b30ace63f1`；镜像归档为 `gateway-addon/images.tar.gz`（`278847145` 字节）。
+- CI 对脚本、三卷、Gateway 镜像归档、Gateway manifest 和最后发布的 `download.json` 均整文件回读并通过 SHA256；本次测试未更新 latest。
+- [固定版本下载清单](https://nexus.dataelem.com/repository/raw-hosted/deploy/bisheng/3.1.0-offline-test-20261130.2/amd64/download.json) 已独立 GET 200 验证，全部六个 payload 的 HEAD 大小与清单一致；脚本和 Gateway manifest 的下载 SHA256 再次通过，脚本字节与发行 tag 完全一致。
+- 本地最新 CLI E2E `20/20` 通过，含仅打包 tag 的版本解析/原应用 commit 失败检测、Nexus 预检及“部分上传失败时不发布固定清单或 latest，成功后先固定清单再 latest”的回归；既有打包/上传回归通过。Docker 启动相关用例仍使用模拟器。
+
+后续条件化磁盘清理、编号 `/retry-<数字>` tag 和上传完成提示修正已推送分支并完成本地回归；此已发布版本没有重新构建或覆盖。此次真实验收范围为单任务 amd64 打包发布，ARM 全量发行、用户电脑全包下载拷贝和 Linux 实机部署仍待验收。本轮按用户要求未访问或修改 109。
