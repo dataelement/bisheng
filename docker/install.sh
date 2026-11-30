@@ -8,7 +8,7 @@ source "${SCRIPT_DIR}/lib/install-env.sh"
 die() { printf '部署停止：%s\n' "$*" >&2; exit 1; }
 
 offline_load() {
-  local root manifest arch host list key ref
+  local root manifest arch host list key ref archive
   root="$(cd "${SCRIPT_DIR}/.." && pwd)"
   manifest="${root}/manifest.json"
   [[ -f "$manifest" ]] || die "找不到离线清单：${manifest}"
@@ -27,8 +27,27 @@ offline_load() {
   else
     die "离线安装需要 sha256sum"
   fi
-  command -v zstd >/dev/null 2>&1 || die "离线安装需要 zstd"
-  zstd -dc "${root}/images.tar.zst" | docker load || die "镜像导入失败"
+  archive="$(python3 - "$manifest" <<'PY'
+import json, sys
+manifest = json.load(open(sys.argv[1], encoding="utf-8"))
+files = manifest.get("files")
+if files is None:
+    print("images.tar.zst")  # legacy manifests
+else:
+    archives = [item["name"] for item in files if item["name"] in
+                ("images.tar.gz", "images.tar.zst", "images/all-images.tar")]
+    if len(archives) != 1:
+        raise SystemExit("清单必须包含唯一的镜像归档")
+    print(archives[0])
+PY
+)" || die "镜像归档清单无效"
+  case "$archive" in
+    images.tar.gz) gzip -dc "${root}/${archive}" | docker load || die "镜像导入失败" ;;
+    images.tar.zst)
+      command -v zstd >/dev/null 2>&1 || die "旧格式离线包需要 zstd"
+      zstd -dc "${root}/${archive}" | docker load || die "镜像导入失败" ;;
+    images/all-images.tar) docker load -i "${root}/${archive}" || die "镜像导入失败" ;;
+  esac
   list="$(mktemp)"
   python3 - "$manifest" > "$list" <<'PY'
 import json, sys

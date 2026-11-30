@@ -24,7 +24,7 @@ Nexus 下载凭据仅在电脑内存/进程环境中使用；curl 凭据由 stdi
 
 `download.json`：`schema_version=1`、`product=bisheng`、`version`（不带v）、`arch`、`bundle`、`files[]`，可选 `gateway`。
 
-`files[]`：`name` 为 Nexus 版本目录内相对源文件名；`path` 为本地交付目录内目标路径；`component` 为 base/gateway；`size`、`sha256` 为大小及摘要。base 包含 `deploy.sh` 和 `packages/<bundle>.tar` 或连续 `part.00..NN`；gateway 包含 `gateway-addon/images.tar.zst`、`gateway-addon/manifest.json`。Gateway manifest 记录 image、arch、digest。不允许重复/绝对/父目录路径。
+`files[]`：`name` 为 Nexus 版本目录内相对源文件名；`path` 为本地交付目录内目标路径；`component` 为 base/gateway；`size`、`sha256` 为大小及摘要。base 包含 `deploy.sh` 和 `packages/<bundle>.tar` 或连续 `part.00..NN`；gateway 包含 `gateway-addon/images.tar.gz`、`gateway-addon/manifest.json`。Gateway manifest 记录 image、arch、digest。不允许重复/绝对/父目录路径。
 
 构建 dist 中基础 tar 保持原有平铺文件名，下载器按 path 放入 packages；新索引清单与 legacy 上传路径兼容。上传脚本使用索引精确选择新产物，旧无索引产物保留原行为。
 
@@ -59,3 +59,7 @@ Incoming：固定版本 docker 目录、已发布平台镜像与 Compose 指定�
 `v*-offline-test-*` 推送自动触发 Offline bundle，使用同 tag 的 `-amd64` 原生镜像，不需要创建 Release 或改写正式镜像 tag。等待 CI / Runtime delivery images 产物就绪；上游构建失败且缺镜像时提前退出。测试包只发布版本目录，不更新 Nexus latest。
 
 已通过实际 `docker manifest inspect --verbose` 确认 Compose Gateway v1.9.3 仅支持 linux/amd64，因此测试 tag 只生成带 Gateway 的完整 amd64 包；手动正式打包仍保留原双架构矩阵及架构不符失败的行为。没有猜测或替换 Gateway tag。
+
+## 2026-11-30：改用 gzip
+
+用户明确确认基础包和 Gateway 镜像归档改用 tar/gzip，109 不安装 zstd；调整仅在仓库与 CI 完成，现场脚本和代码不热修。默认产物为 images.tar.gz，Gateway manifest 新增 archive 字段并列入下载索引校验。已有 zstd 包仍可读取，但新交付包不依赖 zstd。基础与 Gateway 镜像拉取均做最多三次重试，以应对已测得的 CR connection reset。

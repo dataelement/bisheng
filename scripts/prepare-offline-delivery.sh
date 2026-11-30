@@ -2,13 +2,14 @@
 # Finish a bundle with its standalone installer, optional Compose Gateway and index.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION=""; ARCH=""; DIR=""; DOCKER_DIR=""; WITH_GATEWAY=0; DO_PULL=1
+VERSION=""; ARCH=""; DIR=""; DOCKER_DIR=""; WITH_GATEWAY=0; DO_PULL=1; COMPRESS=gzip
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --version) VERSION="${2:?}"; shift 2 ;;
     --arch) ARCH="${2:?}"; shift 2 ;;
     --dir) DIR="${2:?}"; shift 2 ;;
     --docker-dir) DOCKER_DIR="${2:?}"; shift 2 ;;
+    --compress) COMPRESS="${2:?}"; shift 2 ;;
     --with-gateway) WITH_GATEWAY=1; shift ;;
     --no-pull) DO_PULL=0; shift ;;
     *) echo "未知参数：$1" >&2; exit 1 ;;
@@ -26,7 +27,14 @@ if [[ "$WITH_GATEWAY" == 1 ]]; then
     -f "$DOCKER_DIR/docker-compose.yml" --profile gateway config --format json \
     | python3 -c 'import json,sys; print(json.load(sys.stdin)["services"]["gateway"]["image"])')"
   [[ -n "$gateway" && "$gateway" != *[[:space:]]* ]]
-  if [[ "$DO_PULL" == 1 ]]; then docker pull --platform "linux/$ARCH" "$gateway"; fi
+  if [[ "$DO_PULL" == 1 ]]; then
+    pulled=0
+    for attempt in 1 2 3; do
+      if docker pull --platform "linux/$ARCH" "$gateway"; then pulled=1; break; fi
+      [[ "$attempt" == 3 ]] || sleep "$attempt"
+    done
+    [[ "$pulled" == 1 ]] || { echo 'Gateway 镜像拉取重试失败' >&2; exit 1; }
+  fi
   actual="$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$gateway")"
   [[ "$actual" == "linux/$ARCH" ]] || { echo "Gateway 镜像架构为 ${actual}，需要 linux/${ARCH}：${gateway}" >&2; exit 1; }
   repo="${gateway%@*}"
@@ -38,11 +46,16 @@ if [[ "$WITH_GATEWAY" == 1 ]]; then
   temporary="$(mktemp -d "$DIR/.gateway.XXXXXX")"
   trap 'rm -rf -- "$temporary"' EXIT
   docker save -o "$temporary/images.tar" "$gateway"
-  zstd -q -f -T0 -10 "$temporary/images.tar" -o "$DIR/gateway-addon/images.tar.zst"
-  python3 - "$DIR/gateway-addon/manifest.json" "$gateway" "$ARCH" "$digest" <<'PY'
+  case "$COMPRESS" in
+    gzip) archive=images.tar.gz; gzip -9 -c "$temporary/images.tar" > "$DIR/gateway-addon/$archive" ;;
+    zstd) archive=images.tar.zst; zstd -q -f -T0 -10 "$temporary/images.tar" -o "$DIR/gateway-addon/$archive" ;;
+    none) archive=images.tar; cp "$temporary/images.tar" "$DIR/gateway-addon/$archive" ;;
+    *) echo '不支持的镜像归档格式' >&2; exit 1 ;;
+  esac
+  python3 - "$DIR/gateway-addon/manifest.json" "$gateway" "$ARCH" "$digest" "$archive" <<'PY'
 import json, sys
 with open(sys.argv[1], 'w', encoding='utf-8') as handle:
-    json.dump(dict(image=sys.argv[2], arch=sys.argv[3], digest=sys.argv[4]), handle, indent=2)
+    json.dump(dict(image=sys.argv[2], arch=sys.argv[3], digest=sys.argv[4], archive=sys.argv[5]), handle, indent=2)
     handle.write('\n')
 PY
 fi
@@ -76,9 +89,10 @@ for line in parts_sum.read_text().splitlines():
         raise SystemExit('归档已变化：' + filename)
 payload = dict(schema_version=1, product='bisheng', version=version, arch=arch, bundle=bundle, files=files)
 if gateway:
-    for name in ('images.tar.zst', 'manifest.json'):
+    metadata = json.loads((root / 'gateway-addon/manifest.json').read_text())
+    for name in (metadata['archive'], 'manifest.json'):
         add('gateway-addon/' + name, 'gateway-addon/' + name, 'gateway')
-    payload['gateway'] = json.loads((root / 'gateway-addon/manifest.json').read_text())
+    payload['gateway'] = metadata
 temporary = root / '.download.json.tmp'
 temporary.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
 temporary.replace(root / 'download.json')

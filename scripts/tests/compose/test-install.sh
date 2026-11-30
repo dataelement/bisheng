@@ -305,6 +305,31 @@ cmp "${CASE_DIR}/.env" "${CASE_ROOT}/before" || fail 'Repeated offline install r
 pass 'Offline install loads tags, skips login and pull, and keeps secrets on retry'
 
 new_case
+prepare_offline amd64
+python3 - "${CASE_ROOT}/manifest.json" <<'PY'
+import json, sys
+path = sys.argv[1]
+with open(path) as handle:
+    manifest = json.load(handle)
+manifest['files'] = [{'name': 'images.tar.gz'}, {'name': 'docker.tar.gz'}]
+with open(path, 'w') as handle:
+    json.dump(manifest, handle)
+PY
+gzip -c "${CASE_ROOT}/images.tar.zst" > "${CASE_ROOT}/images.tar.gz"
+rm "${CASE_ROOT}/images.tar.zst"
+if command -v sha256sum >/dev/null 2>&1; then
+  (cd "$CASE_ROOT" && sha256sum manifest.json images.tar.gz docker.tar.gz > SHA256SUMS)
+else
+  (cd "$CASE_ROOT" && shasum -a 256 manifest.json images.tar.gz docker.tar.gz > SHA256SUMS)
+fi
+printf '#!/bin/sh\necho "zstd must not be called" >&2\nexit 99\n' > "${CASE_ROOT}/bin/zstd"
+TEST_UNAME=x86_64 run_install --offline
+ok
+contains "${CASE_ROOT}/calls" $'load\t'
+absent "${CASE_ROOT}/calls" $'pull\t'
+pass 'Gzip offline packages load without calling zstd'
+
+new_case
 TEST_UNAME=x86_64 run_install --offline --gateway --license-file "${CASE_ROOT}/license" --public-url https://example.invalid
 failed
 contains "${CASE_ROOT}/err" 'gateway'

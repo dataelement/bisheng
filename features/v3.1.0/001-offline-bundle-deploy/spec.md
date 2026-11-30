@@ -13,4 +13,4 @@
 - AC-07：版本不符、路径越界、缺卷、校验损坏、架构不符或 Gateway 未交付时，在启动服务前明确失败。
 - AC-08：发行端只上传清单精确列出的文件，所有文件上传校验成功后才发布固定版本下载清单；上传失败不发布新索引。
 
-范围：Linux 全新单机部署；电脑为 macOS/Linux 或带 Bash/curl/Python3 的 WSL/Git Bash。Docker/Compose、Python3、zstd 等宿主机工具及模型/应用额外依赖另行离线准备，不新增系统软件在线安装或数据库升级功能。
+范围：Linux 全新单机部署；电脑为 macOS/Linux 或带 Bash/curl/Python3 的 WSL/Git Bash。Docker/Compose、Python3、gzip 等宿主机工具及模型/应用额外依赖另行离线准备，不新增系统软件在线安装或数据库升级功能。

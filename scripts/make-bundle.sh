@@ -12,7 +12,7 @@ ARCH=""
 IMAGES_FILE=""
 DOCKER_DIR=""
 OUT_DIR="dist"
-COMPRESS="zstd"
+COMPRESS="gzip"
 SPLIT_SIZE="2G"
 DO_PULL=1
 KEEP_STAGE=0
@@ -129,7 +129,13 @@ for i in "${!REFS[@]}"; do
   ref="${REFS[$i]}"
   if [[ "$DO_PULL" -eq 1 ]]; then
     log "pull $ref"
-    docker pull --platform "linux/${ARCH}" "$ref" >/dev/null
+    pulled=0
+    for attempt in 1 2 3; do
+      if docker pull --platform "linux/${ARCH}" "$ref" >/dev/null; then pulled=1; break; fi
+      log "pull 失败，第 ${attempt}/3 次：$ref"
+      [[ "$attempt" == 3 ]] || sleep "$attempt"
+    done
+    [[ "$pulled" == 1 ]] || die "镜像拉取重试失败：$ref"
   fi
 
   repo="${ref%:*}"
@@ -288,7 +294,7 @@ for p in "${PARTS[@]}"; do
   log "  $(basename "$p")  $(file_size "$p") bytes"
 done
 
-delivery_args=(--dir "$OUT_DIR" --version "$VERSION" --arch "$ARCH" --docker-dir "$DOCKER_DIR")
+delivery_args=(--dir "$OUT_DIR" --version "$VERSION" --arch "$ARCH" --docker-dir "$DOCKER_DIR" --compress "$COMPRESS")
 [[ "$WITH_GATEWAY" == 0 ]] || delivery_args+=(--with-gateway)
 [[ "$DO_PULL" == 1 ]] || delivery_args+=(--no-pull)
 bash "$(dirname "${BASH_SOURCE[0]}")/prepare-offline-delivery.sh" "${delivery_args[@]}"

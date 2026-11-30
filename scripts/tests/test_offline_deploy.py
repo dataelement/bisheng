@@ -38,6 +38,10 @@ def values(path):
     return result
 if a[0] in ('login', 'pull'):
     if os.environ.get('INSTALL_ONLY'): raise SystemExit('network operation forbidden')
+    marker = pathlib.Path(os.environ['DOCKER_LOG'] + '.pull-failed')
+    if a[0] == 'pull' and os.environ.get('FLAKY_PULL_ONCE') and not marker.exists():
+        marker.write_text('fixture connection reset')
+        raise SystemExit(1)
     raise SystemExit(0)
 if a[0] == 'compose':
     if a[-1] == 'version': print('Docker Compose fixture'); raise SystemExit(0)
@@ -68,15 +72,7 @@ if a[:2] == ['image','inspect']:
 raise SystemExit('unexpected docker '+repr(a))
 '''
 
-ZSTD = r'''#!/usr/bin/env python3
-import pathlib, sys
-a = sys.argv[1:]
-if '-dc' in a: sys.stdout.buffer.write(pathlib.Path(a[-1]).read_bytes())
-else:
-    out = a[a.index('-o')+1]
-    source = next(x for x in a if not x.startswith('-') and x != out)
-    pathlib.Path(out).write_bytes(pathlib.Path(source).read_bytes())
-'''
+ZSTD = "#!/bin/sh\necho 'Gzip delivery must not invoke zstd' >&2\nexit 99\n"
 
 
 class Store(BaseHTTPRequestHandler):
@@ -342,6 +338,12 @@ class OfflineDeployE2E(unittest.TestCase):
         self.assertFalse(self.dist.exists())
         self.assertEqual(self.calls(), [])
 
+    def test_transient_image_pull_failure_is_retried(self):
+        """AC-08: a temporary registry disconnect does not require editing onsite scripts."""
+        self.build(extra_env={'FLAKY_PULL_ONCE': '1'})
+        self.assertEqual(len([call for call in self.calls() if call[0] == 'pull']), 2)
+        self.assertTrue((self.dist / 'download.json').is_file())
+
     def test_missing_volume_and_resumable_download(self):
         """AC-02/03/07: a 404 isn't treated as end-of-volumes; retries skip verified files."""
         self.build(split=True)
@@ -406,7 +408,7 @@ class OfflineDeployE2E(unittest.TestCase):
         self.execute(['bash', ROOT / 'scripts/nexus-upload.sh', '--dir', self.dist,
                       '--version', VERSION, '--arch', 'amd64', '--base-url', self.url,
                       '--method', 'rest', '--verify', 'sha256'])
-        self.assertTrue((self.server.store / 'gateway-addon/images.tar.zst').is_file())
+        self.assertTrue((self.server.store / 'gateway-addon/images.tar.gz').is_file())
         self.assertTrue(self.server.puts[-1].endswith('/download.json'))
         self.download(gateway=True)
 
@@ -416,7 +418,7 @@ class OfflineDeployE2E(unittest.TestCase):
         shutil.rmtree(self.server.store)
         self.server.store.mkdir()
         prefix = '/repository/raw-hosted/deploy/bisheng/%s/amd64/' % VERSION
-        self.server.block_put.add(prefix + 'gateway-addon/images.tar.zst')
+        self.server.block_put.add(prefix + 'gateway-addon/images.tar.gz')
         command = ['bash', ROOT / 'scripts/nexus-upload.sh', '--dir', self.dist,
                    '--version', VERSION, '--arch', 'amd64', '--base-url', self.url,
                    '--method', 'put', '--verify', 'sha256']

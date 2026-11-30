@@ -93,7 +93,7 @@ tar xzf docker.tar.gz
 bash docker/install.sh --offline
 ```
 
-`--offline` 只导入包内镜像并跳过 `docker login` 和 `compose pull`。默认包没有 gateway、ft 镜像，不要同时加 `--gateway` 或 `--ft`。目标机需要 `zstd`。
+`--offline` 只导入包内镜像并跳过 `docker login` 和 `compose pull`。默认包没有 gateway、ft 镜像，不要同时加 `--gateway` 或 `--ft`。新包使用 gzip 压缩镜像，目标机需要 `gzip`；旧版 zstd 包仍需 `zstd`。
 
 ARM 主机需要将每个启用服务的镜像替换为兼容 ARM 的 tag 或多架构镜像。Gateway 需使用经确认兼容 ARM 的版本，通过 `BISHENG_GATEWAY_IMAGE` 指定。Socket proxy 的 AMD64 tag 为 `0.3.0`，ARM64 部署需设置 `DOCKER_SOCKET_PROXY_IMAGE=cr.dataelem.com/tecnativa/docker-socket-proxy:0.3.0-arm64`；沙箱必须使用可用的对应架构镜像。
 

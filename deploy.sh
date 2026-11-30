@@ -349,15 +349,23 @@ def install(args):
     if not (docker_dir / 'install.sh').is_file():
         fail('缺少包内 docker/install.sh')
     gateway = None
+    gateway_archive = None
     if args.gateway:
         with local(root, 'gateway-addon/manifest.json').open(encoding='utf-8') as handle:
             gateway = json.load(handle)
         if gateway.get('arch') != index['arch'] or gateway.get('image') != index.get('gateway', {}).get('image'):
             fail('Gateway 镜像与交付清单不一致')
+        archive_name = gateway.get('archive', 'images.tar.zst')
+        if archive_name not in ('images.tar.gz', 'images.tar.zst', 'images.tar'):
+            fail('Gateway 镜像归档格式无效')
+        gateway_path = 'gateway-addon/' + archive_name
+        if gateway_path not in {item['path'] for item in files}:
+            fail('Gateway 镜像归档未列入下载校验清单')
+        gateway_archive = local(root, gateway_path)
     run(['docker', 'compose', 'version'])
     load_images(bundle / archive)
     if gateway:
-        load_images(local(root, 'gateway-addon/images.tar.zst'))
+        load_images(gateway_archive)
     images = list(manifest['images'])
     if gateway:
         images.append({'env': 'BISHENG_GATEWAY_IMAGE', 'ref': gateway['image']})

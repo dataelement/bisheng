@@ -28,7 +28,7 @@ Gateway 镜像由该发行版本 `docker/docker-compose.yml` 及 `.env.example` 
 
 将生成的 `bisheng-delivery-3.1.0-amd64/` **整个目录**通过 U 盘、移动硬盘或内网拷贝到服务器，不需要先合并分卷或解包。下载账号密码不会写入交付目录。
 
-服务器需提前安装 Docker、Docker Compose V2、Bash、Python 3、zstd 和 SHA256 工具；未安装时另行准备匹配服务器操作系统的离线安装介质。
+服务器需提前安装 Docker、Docker Compose V2、Bash、Python 3、gzip 和 SHA256 工具；未安装时另行准备匹配服务器操作系统的离线安装介质。
 
 ## 3. 在隔离服务器部署
 
