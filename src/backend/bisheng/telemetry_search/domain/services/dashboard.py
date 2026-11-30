@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import Row, RowMapping
 
 from bisheng.api.services.audit_log import AuditLogService
+from bisheng.commercial_license.domain.services.dashboard_grant import dashboard_grant_active
 from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.errcode.http_error import NotFoundError, UnAuthorizedError
 from bisheng.common.errcode.telemetry import DashboardMaxError, DashBoardShareAuthError
@@ -87,11 +88,17 @@ class DashboardService(BaseModel):
     request: Request = None
     login_user: UserPayload = None
 
+    @staticmethod
+    async def _commercial_enabled() -> bool:
+        return is_commercial() and await dashboard_grant_active()
+
     async def _require_action(
         self,
         dashboard: Dashboard,
         action: str,
     ) -> None:
+        if dashboard.dashboard_type != DashboardType.PRESET_OSS.value and not await dashboard_grant_active():
+            raise UnAuthorizedError()
         await require_business_action(
             self.login_user,
             resource_type="dashboard",
@@ -135,7 +142,7 @@ class DashboardService(BaseModel):
         :return:
         """
         filter_types = [DashboardType.PRESET_OSS]
-        if is_commercial():
+        if await self._commercial_enabled():
             filter_types = [DashboardType.PRESET_COMMERCIAL, DashboardType.CUSTOM]
         candidates = await DashboardDao.get_dashboards(
             keyword=keyword,
@@ -166,7 +173,7 @@ class DashboardService(BaseModel):
         :param data:
         :return:
         """
-        if not is_commercial():
+        if not await self._commercial_enabled():
             raise UnAuthorizedError()
         from bisheng.permission.application.identity import is_current_tenant_administrator
 
@@ -296,7 +303,7 @@ class DashboardService(BaseModel):
         dashboard = await DashboardDao.get_one(dashboard_id)
         if not dashboard:
             raise NotFoundError()
-        if not is_commercial() and dashboard.dashboard_type != DashboardType.PRESET_OSS.value:
+        if not await self._commercial_enabled() and dashboard.dashboard_type != DashboardType.PRESET_OSS.value:
             raise NotFoundError()
         try:
             await self._require_action(dashboard, "visible")
@@ -326,6 +333,8 @@ class DashboardService(BaseModel):
         return result
 
     async def copy_dashboard(self, dashboard_id: int, new_title: str) -> Dashboard:
+        if not await dashboard_grant_active():
+            raise UnAuthorizedError()
         dashboard = await DashboardDao.get_one(dashboard_id)
         if not dashboard:
             raise NotFoundError()
@@ -480,7 +489,7 @@ class DashboardService(BaseModel):
         await self._require_dataset_access()
         async with get_async_db_session() as session:
             dashboard_dataset_repository = DashboardDatasetRepositoryImpl(session)
-            if is_commercial():
+            if await self._commercial_enabled():
                 datasets = await dashboard_dataset_repository.find_all()
             else:
                 datasets = await dashboard_dataset_repository.find_all(is_commercial_only=False)

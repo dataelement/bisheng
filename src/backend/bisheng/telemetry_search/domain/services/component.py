@@ -2,6 +2,9 @@ import copy
 from datetime import datetime, timedelta
 from typing import List, Dict, Any, Union, Literal
 
+from bisheng.commercial_license.domain.services.dashboard_grant import dashboard_grant_active
+from bisheng.common.errcode.http_error import UnAuthorizedError
+
 from loguru import logger
 from pydantic import BaseModel, Field
 
@@ -57,6 +60,9 @@ class DataQueryService(BaseModel):
                         if requested <= {metric.field for metric in target_schema.metrics}:
                             dataset_config = target
                             schema_config = target_schema
+
+        if getattr(dataset_config, "is_commercial_only", False) is True and not await dashboard_grant_active():
+            raise UnAuthorizedError()
 
         metric_map = {one.field: one for one in schema_config.metrics}
         dimension_map = {one.field: one for one in schema_config.dimensions}

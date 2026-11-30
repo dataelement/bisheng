@@ -9,6 +9,7 @@ from bisheng.commercial_license.domain.mappers import (
     compute_display_state,
 )
 from bisheng.commercial_license.domain.repositories.license_info_repository import LicenseInfoRepository
+from bisheng.commercial_license.domain.services.dashboard_grant import gateway_dashboard_allowed
 
 EtlSync = Callable[[], Awaitable[None]]
 DashboardHttp = Callable[[], Awaitable[None]]
@@ -45,11 +46,15 @@ async def list_license_status(
         if row.license_code not in LICENSE_CODES:
             continue
         days = compute_days_remaining(row.expire_date, row.days_remaining, today)
+        display = compute_display_state(row.expire_date, row.days_remaining, today)
+        if row.license_code == "dashboard" and isinstance(row.extra, dict) and row.extra.get("runtime") == "gateway":
+            if not gateway_dashboard_allowed(row, required=True, now=now):
+                display = "expired" if row.source_status == "expired" or (row.expire_date and row.expire_date <= today) else "unknown"
         licenses.append(
             {
                 "license_code": row.license_code,
                 "license_name": row.license_code,
-                "display_state": compute_display_state(row.expire_date, row.days_remaining, today),
+                "display_state": display,
                 "expire_date": row.expire_date.isoformat() if row.expire_date else None,
                 "days_remaining": days,
                 "checked_at": row.checked_at.isoformat() if row.checked_at else None,
