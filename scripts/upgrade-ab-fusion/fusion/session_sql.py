@@ -126,16 +126,20 @@ def generate_session_sql(
             if isinstance(logo_new, (dict, list))
             else sql_str(logo_new or None)
         )
+        answer_abnormal = s.get("answer_abnormal")
+        if answer_abnormal in (None, ""):
+            answer_abnormal = 0
         lines.append(
             "INSERT INTO message_session (chat_id, name, flow_id, flow_type, flow_name, flow_description, "
-            "flow_logo, user_id, tenant_id, group_ids, is_delete, `like`, dislike, copied, sensitive_status) VALUES ("
+            "flow_logo, user_id, tenant_id, group_ids, is_delete, `like`, dislike, copied, sensitive_status, "
+            "answer_abnormal) VALUES ("
             f"{sql_str(dst)}, {sql_str(s.get('name') or '')}, {sql_str(flow_dst)}, "
             f"{sql_int(s.get('flow_type') or 10, '10')}, {sql_str(s.get('flow_name') or '')}, "
             f"{sql_str(s.get('flow_description') or None)}, {logo_sql}, "
             f"{sql_int(owner)}, {sql_int(tenant)}, {sql_json(rewritten_groups)}, "
             f"{sql_bool(s.get('is_delete'))}, {sql_int(s.get('like') or 0, '0')}, "
             f"{sql_int(s.get('dislike') or 0, '0')}, {sql_int(s.get('copied') or 0, '0')}, "
-            f"{sql_int(s.get('sensitive_status') or 1, '1')});"
+            f"{sql_int(s.get('sensitive_status') or 1, '1')}, {sql_int(answer_abnormal, '0')});"
         )
         lines.append(
             "INSERT INTO fusion_map (batch_no, entity, src_id, dst_id, action, note) VALUES ("

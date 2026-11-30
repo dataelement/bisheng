@@ -28,7 +28,7 @@ fi
 
 if table_exists "alembic_version"; then
   cur="$(mysql_scalar "SELECT version_num FROM alembic_version LIMIT 1")"
-  log "已有 alembic_version=${cur}。若这是未完成的 2.5 半升级，停止并走回滚，不要接着 hop。"
+  log "已有 alembic_version=${cur}。这不是失败。30-hop 会从这一版升到当前镜像 head；已经过 f011 时不会再退回 f011。版本不在镜像迁移链上时，30-hop 会拒绝继续。"
 else
   log "无 alembic_version：符合 2.2 create_all 预期"
 fi

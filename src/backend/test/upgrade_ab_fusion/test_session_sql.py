@@ -3,7 +3,7 @@
 from test.upgrade_ab_fusion._packutil import ensure_pack_path
 
 ensure_pack_path()
-from fusion.session_sql import generate_session_sql, pick_chat_id
+from fusion.session_sql import generate_session_sql, pick_chat_id  # noqa: E402
 
 
 def test_keep_chat_id_when_free():
@@ -127,6 +127,43 @@ def test_unmapped_group_ids_dropped_and_listed():
     assert len(ex) == 1
     assert ex[0]["dropped_group_ids"] == "99"
     assert "dropped group_ids 99" in sql
+
+
+def test_copies_answer_abnormal_and_defaults_missing_to_zero():
+    flagged, _smaps, _mmaps, _ex = generate_session_sql(
+        batch="b1",
+        sessions=[
+            {
+                "chat_id": "c1",
+                "user_id": "7",
+                "flow_id": "f1",
+                "flow_type": 10,
+                "group_ids": [],
+                "answer_abnormal": 1,
+            }
+        ],
+        messages=[],
+        maps={"user": {"7": "100"}, "flow": {"f1": "aabb"}, "tenant": {"1": "1"}, "group": {}},
+        a_chat_ids=set(),
+        a_session_digest={},
+        next_message_id=50,
+        a_tenant_default="1",
+    )
+    plain, _smaps, _mmaps, _ex = generate_session_sql(
+        batch="b1",
+        sessions=[{"chat_id": "c2", "user_id": "7", "flow_id": "f1", "flow_type": 10, "group_ids": []}],
+        messages=[],
+        maps={"user": {"7": "100"}, "flow": {"f1": "aabb"}, "tenant": {"1": "1"}, "group": {}},
+        a_chat_ids=set(),
+        a_session_digest={},
+        next_message_id=50,
+        a_tenant_default="1",
+    )
+    flagged_insert = next(line for line in flagged.splitlines() if line.startswith("INSERT INTO message_session"))
+    plain_insert = next(line for line in plain.splitlines() if line.startswith("INSERT INTO message_session"))
+    assert "sensitive_status, answer_abnormal) VALUES" in flagged_insert
+    assert flagged_insert.endswith(", 1);")
+    assert plain_insert.endswith(", 0);")
 
 
 def test_skips_existing_a_message_primary_keys():
