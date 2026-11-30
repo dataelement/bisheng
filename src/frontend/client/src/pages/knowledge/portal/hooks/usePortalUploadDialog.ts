@@ -667,14 +667,15 @@ export function usePortalUploadDialog({
             );
             const contentChecks = await Promise.all(
                 textItems.map(async (item) => {
+                    let content: string;
                     try {
-                        const content = await item.file.text();
-                        const contentCheck = await checkSensitiveWordsApi(activeSpace.id, [content]);
-                        return contentCheck.has_violation ? item.file.name : null;
+                        content = await item.file.text();
                     } catch {
-                        // Skip content check on read error
+                        // Unreadable local files still go through server-side parsing.
                         return null;
                     }
+                    const contentCheck = await checkSensitiveWordsApi(activeSpace.id, [content]);
+                    return contentCheck.has_violation ? item.file.name : null;
                 }),
             );
             for (const name of contentChecks) {

@@ -29,9 +29,17 @@ _WEB_LINK_SEPARATOR_RULES = ["after" for _ in _WEB_LINK_SEPARATORS]
 
 
 class KnowledgeFilePipeline(BaseFilePipeline):
-
-    def __init__(self, invoke_user_id: int, db_file: KnowledgeFile, preview_cache_key: str | None = None,
-                 no_summary: bool = False, need_thumbnail: bool = False, **kwargs):
+    def __init__(
+        self,
+        invoke_user_id: int,
+        db_file: KnowledgeFile,
+        preview_cache_key: str | None = None,
+        no_summary: bool = False,
+        need_thumbnail: bool = False,
+        *,
+        space_word_boundaries: bool = False,
+        **kwargs,
+    ):
         split_rule = FileProcessBase(knowledge_id=db_file.knowledge_id)
         if db_file.split_rule and isinstance(db_file.split_rule, str):
             split_rule = FileProcessBase(**json.loads(db_file.split_rule))
@@ -46,6 +54,7 @@ class KnowledgeFilePipeline(BaseFilePipeline):
         self.preview_cache_key = preview_cache_key
         self.no_summary = no_summary
         self.need_thumbnail = need_thumbnail
+        self.space_word_boundaries = space_word_boundaries
 
     @cached_property
     def file_metadata(self) -> dict:
@@ -63,23 +72,21 @@ class KnowledgeFilePipeline(BaseFilePipeline):
             update_time=int(self.db_file.update_time.timestamp()),
             uploader=uploader,
             updater=updater,
-            user_metadata={key: value for key, value in (self.db_file.user_metadata or {}).items() if key != "_similarity_snapshot"},
+            user_metadata={
+                key: value for key, value in (self.db_file.user_metadata or {}).items() if key != "_similarity_snapshot"
+            },
         ).model_dump(exclude_none=True)
 
     def prepare_local_file(self):
         self.local_file_path, _ = download_minio_file(
-            object_name=self.db_file.object_name,
-            root_dir=self.tmp_dir,
-            calc_sha256=False
+            object_name=self.db_file.object_name, root_dir=self.tmp_dir, calc_sha256=False
         )
         from bisheng.knowledge.domain.services.knowledge_source_file_validation import validate_sync_original
 
         validate_sync_original(self.local_file_path, self.db_file)
 
     def _get_image_object_dir(self) -> str | None:
-        return KnowledgeUtils.get_knowledge_file_image_dir(
-            str(self.db_file.id), self.db_file.knowledge_id
-        )
+        return KnowledgeUtils.get_knowledge_file_image_dir(str(self.db_file.id), self.db_file.knowledge_id)
 
     def _init_abstract_transformers(self) -> list[BaseDocumentTransformer]:
         if self.no_summary:
@@ -93,78 +100,98 @@ class KnowledgeFilePipeline(BaseFilePipeline):
             business_type=SensitiveWordBusinessType.KNOWLEDGE_SPACE_FILE_PARSE,
         ):
             return []
-        return [ContentSafetyTransformer(tenant_id=tenant_id)]
+        return [ContentSafetyTransformer(tenant_id=tenant_id, space_word_boundaries=self.space_word_boundaries)]
 
     def _init_common_transformers(self) -> list[BaseDocumentTransformer]:
         abstract_transformers = self._init_content_safety_transformers()
         abstract_transformers.extend(self._init_abstract_transformers())
         # FileEncodingTransformer runs right after AbstractTransformer (in _init_abstract_transformers),
         # using the abstract field for LLM classification. When shougang is disabled it skips internally.
-        abstract_transformers.append(FileEncodingTransformer(
-            invoke_user_id=self.invoke_user_id,
-            knowledge_file=self.db_file,
-        ))
-        abstract_transformers.append(SimHashTransformer(knowledge_file=self.db_file))
-        abstract_transformers.append(ExtraFileTransformer(
-            loader=self.loader,
-            document_id=str(self.db_file.id),
-            knowledge_id=self.db_file.knowledge_id,
-            knowledge_file=self.db_file,
-        ))
-        abstract_transformers.append(ImageUploadTransformer(
-            loader=self.loader,
-            document_id=str(self.db_file.id),
-            knowledge_id=self.db_file.knowledge_id,
-            retain_images=self.file_split_rule.retain_images == 1,
-        ))
-        if self.need_thumbnail:
-            abstract_transformers.append(ThumbnailTransformer(
-                loader=self.loader,
+        abstract_transformers.append(
+            FileEncodingTransformer(
+                invoke_user_id=self.invoke_user_id,
                 knowledge_file=self.db_file,
-            ))
+            )
+        )
+        abstract_transformers.append(SimHashTransformer(knowledge_file=self.db_file))
+        abstract_transformers.append(
+            ExtraFileTransformer(
+                loader=self.loader,
+                document_id=str(self.db_file.id),
+                knowledge_id=self.db_file.knowledge_id,
+                knowledge_file=self.db_file,
+            )
+        )
+        abstract_transformers.append(
+            ImageUploadTransformer(
+                loader=self.loader,
+                document_id=str(self.db_file.id),
+                knowledge_id=self.db_file.knowledge_id,
+                retain_images=self.file_split_rule.retain_images == 1,
+            )
+        )
+        if self.need_thumbnail:
+            abstract_transformers.append(
+                ThumbnailTransformer(
+                    loader=self.loader,
+                    knowledge_file=self.db_file,
+                )
+            )
         if self.should_use_ppt_page_split():
             abstract_transformers.append(DirectChunkTransformer(max_chunk_limit=self.max_chunk_chars))
         elif self.should_use_hierarchical_split():
-            abstract_transformers.append(HierarchicalSplitterTransformer(
-                hierarchy_level=self.file_split_rule.hierarchy_level,
-                append_title=self.file_split_rule.append_title,
-                max_chunk_size=self.file_split_rule.max_chunk_size,
-                fallback_separator=self.file_split_rule.separator,
-                fallback_separator_rule=self.file_split_rule.separator_rule,
-                fallback_chunk_size=self.file_split_rule.chunk_size,
-                fallback_chunk_overlap=self.get_splitter_kwargs()["chunk_overlap"],
-                max_chunk_limit=self.max_chunk_chars,
-            ))
+            abstract_transformers.append(
+                HierarchicalSplitterTransformer(
+                    hierarchy_level=self.file_split_rule.hierarchy_level,
+                    append_title=self.file_split_rule.append_title,
+                    max_chunk_size=self.file_split_rule.max_chunk_size,
+                    fallback_separator=self.file_split_rule.separator,
+                    fallback_separator_rule=self.file_split_rule.separator_rule,
+                    fallback_chunk_size=self.file_split_rule.chunk_size,
+                    fallback_chunk_overlap=self.get_splitter_kwargs()["chunk_overlap"],
+                    max_chunk_limit=self.max_chunk_chars,
+                )
+            )
         else:
             abstract_transformers.append(SplitterTransformer(**self.get_splitter_kwargs()))
-        abstract_transformers.append(PreviewCacheTransformer(
-            preview_cache_key=self.preview_cache_key,
-            file_metadata=self.file_metadata,
-        ))
+        abstract_transformers.append(
+            PreviewCacheTransformer(
+                preview_cache_key=self.preview_cache_key,
+                file_metadata=self.file_metadata,
+            )
+        )
         return abstract_transformers
 
     def _init_excel_transformers(self) -> list[BaseDocumentTransformer]:
         abstract_transformers = self._init_content_safety_transformers()
         abstract_transformers.extend(self._init_abstract_transformers())
-        abstract_transformers.append(FileEncodingTransformer(
-            invoke_user_id=self.invoke_user_id,
-            knowledge_file=self.db_file,
-        ))
+        abstract_transformers.append(
+            FileEncodingTransformer(
+                invoke_user_id=self.invoke_user_id,
+                knowledge_file=self.db_file,
+            )
+        )
         abstract_transformers.append(SimHashTransformer(knowledge_file=self.db_file))
-        abstract_transformers.append(ExtraFileTransformer(
-            loader=self.loader,
-            document_id=str(self.db_file.id),
-            knowledge_id=self.db_file.knowledge_id,
-            knowledge_file=self.db_file,
-        ))
-        abstract_transformers.append(ImageUploadTransformer(
-            loader=self.loader,
-            document_id=str(self.db_file.id),
-            knowledge_id=self.db_file.knowledge_id,
-            retain_images=self.file_split_rule.retain_images == 1,
-        ))
-        abstract_transformers.append(PreviewCacheTransformer(
-            preview_cache_key=self.preview_cache_key,
-            file_metadata=self.file_metadata,
-        ))
+        abstract_transformers.append(
+            ExtraFileTransformer(
+                loader=self.loader,
+                document_id=str(self.db_file.id),
+                knowledge_id=self.db_file.knowledge_id,
+                knowledge_file=self.db_file,
+            )
+        )
+        abstract_transformers.append(
+            ImageUploadTransformer(
+                loader=self.loader,
+                document_id=str(self.db_file.id),
+                knowledge_id=self.db_file.knowledge_id,
+                retain_images=self.file_split_rule.retain_images == 1,
+            )
+        )
+        abstract_transformers.append(
+            PreviewCacheTransformer(
+                preview_cache_key=self.preview_cache_key,
+                file_metadata=self.file_metadata,
+            )
+        )
         return abstract_transformers

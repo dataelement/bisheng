@@ -1310,7 +1310,7 @@ class SensitiveWordCheckRequest(BaseModel):
 
 
 @router.post("/{space_id}/sensitive-word-check")
-async def check_sensitive_words(
+def check_sensitive_words(
     space_id: int,
     req: SensitiveWordCheckRequest,
     login_user: UserPayload = Depends(UserPayload.get_login_user),
@@ -1326,6 +1326,7 @@ async def check_sensitive_words(
         tenant_id=tenant_id,
         business_type=SensitiveWordBusinessType.KNOWLEDGE_SPACE_FILE_PARSE,
         texts=req.texts,
+        space_word_boundaries=True,
     )
     violated: list[str] = []
     for text, result in zip(req.texts, results):

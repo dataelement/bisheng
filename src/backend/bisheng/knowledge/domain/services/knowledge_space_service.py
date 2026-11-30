@@ -2929,8 +2929,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
         spaces = [
             space
             for space in spaces
-            if int(getattr(space, "state", KnowledgeState.PUBLISHED.value) or 0)
-            != KnowledgeState.DELETING.value
+            if int(getattr(space, "state", KnowledgeState.PUBLISHED.value) or 0) != KnowledgeState.DELETING.value
         ]
         if exclude_created:
             spaces = [space for space in spaces if space.user_id != self.login_user.user_id]
@@ -3220,6 +3219,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
             tenant_id=self.login_user.tenant_id,
             business_type=SensitiveWordBusinessType.KNOWLEDGE_SPACE_FILE_PARSE,
             text=name,
+            space_word_boundaries=True,
         )
         if result.enabled and result.hits:
             raise SpaceNameSensitiveWordError()
@@ -3230,6 +3230,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
             tenant_id=self.login_user.tenant_id,
             business_type=SensitiveWordBusinessType.KNOWLEDGE_SPACE_FILE_PARSE,
             text=filename,
+            space_word_boundaries=True,
         )
         if result.enabled and result.hits:
             raise SpaceFileNameSensitiveWordError()
@@ -13767,9 +13768,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
                         "is_favorite": bool(getattr(space, "is_favorite", False)),
                     }
                 )
-            matched_spaces.sort(
-                key=lambda item: (item["space_level_order"], not item["is_pinned"], item["space_name"])
-            )
+            matched_spaces.sort(key=lambda item: (item["space_level_order"], not item["is_pinned"], item["space_name"]))
 
         space_id_list = [int(space.id) for space in all_spaces]
         space_by_id = {int(space.id): space for space in all_spaces}
@@ -18462,9 +18461,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
                     tenant_id=int(updated_file.tenant_id),
                     entry_ids=affected_file_ids,
                 )
-            pending_candidate_ids = await self._refresh_similarity_candidates_after_encoding_change(
-                affected_file_ids
-            )
+            pending_candidate_ids = await self._refresh_similarity_candidates_after_encoding_change(affected_file_ids)
             if file_id in pending_candidate_ids and getattr(updated_file, "similar_status", None) != 2:
                 # 同步内存对象状态，便于批量接口直接透出存在潜在关联候选的文件
                 updated_file.similar_status = 1
@@ -18657,6 +18654,9 @@ class KnowledgeSpaceService(KnowledgeUtils):
             return set()
         pending_candidate_ids: set[int] = set()
         try:
+            from bisheng.knowledge.domain.models.knowledge_file_similarity_candidate import (
+                KnowledgeFileSimilarityCandidate,
+            )
             from bisheng.knowledge.domain.repositories.implementations.knowledge_document_repository_impl import (
                 KnowledgeDocumentRepositoryImpl,
             )
@@ -18669,9 +18669,6 @@ class KnowledgeSpaceService(KnowledgeUtils):
             from bisheng.knowledge.domain.repositories.implementations.knowledge_file_similarity_candidate_repository_impl import (
                 KnowledgeFileSimilarityCandidateRepositoryImpl,
             )
-            from bisheng.knowledge.domain.models.knowledge_file_similarity_candidate import (
-                KnowledgeFileSimilarityCandidate,
-            )
             from bisheng.knowledge.domain.services.knowledge_version_service import (
                 KnowledgeVersionService,
             )
@@ -18682,9 +18679,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
                 impacted_stmt = select(KnowledgeFileSimilarityCandidate.source_file_id).where(
                     col(KnowledgeFileSimilarityCandidate.candidate_file_id).in_(deduped_ids)
                 )
-                impacted_source_ids = [
-                    int(sid) for sid in (await session.exec(impacted_stmt)).all() if sid is not None
-                ]
+                impacted_source_ids = [int(sid) for sid in (await session.exec(impacted_stmt)).all() if sid is not None]
                 refresh_ids = sorted(set(deduped_ids) | set(impacted_source_ids))
                 await candidate_repo.delete_by_file_ids(deduped_ids)
                 version_service = KnowledgeVersionService(

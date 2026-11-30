@@ -26,12 +26,17 @@ export interface SensitiveWordPolicyPayload {
 }
 
 export function getSensitiveWordPolicyApi(businessType = KNOWLEDGE_SPACE_FILE_PARSE_POLICY) {
-    return axios.get(`/api/v1/sensitive-word-policies/${businessType}`);
+    return axios.get<SensitiveWordPolicy, SensitiveWordPolicy>(`/api/v1/sensitive-word-policies/${businessType}`);
 }
 
 export function updateSensitiveWordPolicyApi(
     data: SensitiveWordPolicyPayload,
     businessType = KNOWLEDGE_SPACE_FILE_PARSE_POLICY,
 ) {
-    return axios.put(`/api/v1/sensitive-word-policies/${businessType}`, data);
+    const url = `/api/v1/sensitive-word-policies/${businessType}`;
+    if (businessType === KNOWLEDGE_SPACE_FILE_PARSE_POLICY) {
+        // Preserve literal term keys such as __proto__ through Axios config merging.
+        return axios.put(url, JSON.stringify(data), { headers: { "Content-Type": "application/json" } });
+    }
+    return axios.put(url, data);
 }

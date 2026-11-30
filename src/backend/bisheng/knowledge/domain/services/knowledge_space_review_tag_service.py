@@ -103,6 +103,7 @@ class KnowledgeSpaceReviewTagService:
                 tenant_id=db_file.tenant_id,
                 business_type=SensitiveWordBusinessType.KNOWLEDGE_SPACE_FILE_PARSE,
                 text=check_text,
+                space_word_boundaries=True,
             )
             if non_compliant.enabled and non_compliant.hits:
                 logger.error(
@@ -151,12 +152,8 @@ class KnowledgeSpaceReviewTagService:
             tenant_pending_names = [(tag.name or "").strip() for tag in pending_catalog if (tag.name or "").strip()][
                 :LINK_B_PROMPT_CATALOG_LIMIT
             ]
-            tenant_library_names = TagBlacklistService.filter_unblocked_names(
-                tenant_library_names, blacklist_catalog
-            )
-            tenant_pending_names = TagBlacklistService.filter_unblocked_names(
-                tenant_pending_names, blacklist_catalog
-            )
+            tenant_library_names = TagBlacklistService.filter_unblocked_names(tenant_library_names, blacklist_catalog)
+            tenant_pending_names = TagBlacklistService.filter_unblocked_names(tenant_pending_names, blacklist_catalog)
 
             selected = cls._invoke_llm(
                 llm,
@@ -268,7 +265,7 @@ class KnowledgeSpaceReviewTagService:
             if not doc or not doc.page_content:
                 continue
             parts.append(doc.page_content)
-        content = "".join(parts).strip()
+        content = "\n".join(parts).strip()
         if not content and db_file.abstract:
             content = db_file.abstract.strip()
         return content

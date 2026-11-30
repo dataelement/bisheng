@@ -329,6 +329,7 @@ def addEmbedding(
                 db_file=db_file,
                 preview_cache_key=preview_cache_key,
                 need_thumbnail=knowledge_info.type == KnowledgeTypeEnum.SPACE.value,
+                space_word_boundaries=knowledge_info.type == KnowledgeTypeEnum.SPACE.value,
                 vector_store=([] if shared_routing is not None else [vector_client, es_client]),
             )
             if shared_routing is not None:

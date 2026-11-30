@@ -6,6 +6,8 @@ import { useToast } from "@/components/bs-ui/toast/use-toast";
 import {
     getSensitiveWordPolicyApi,
     updateSensitiveWordPolicyApi,
+    type SensitiveWordPolicy,
+    type SensitiveWordPolicyPayload,
     type SensitiveWordType,
 } from "@/controllers/API/sensitiveWordPolicy";
 import { captureAndAlertRequestErrorHoc } from "@/controllers/request";
@@ -18,12 +20,20 @@ type SensitiveForm = {
     isCheck: boolean;
     words: string;
     wordsType: number[];
+    zhBoundary: string;
+    enToken: string;
+    extraConfig: SensitiveWordPolicy["extra_config"];
+    autoReply: string;
 };
 
 const DEFAULT_FORM: SensitiveForm = {
     isCheck: false,
     words: "",
     wordsType: [],
+    zhBoundary: "",
+    enToken: "",
+    extraConfig: {},
+    autoReply: "",
 };
 
 export type KnowledgeSpaceSensitivePolicyHandle = {
@@ -33,7 +43,7 @@ export type KnowledgeSpaceSensitivePolicyHandle = {
 function toWordsType(wordsTypes: SensitiveWordType[] = []) {
     return wordsTypes
         .map((item) => item === "builtin" ? 1 : item === "custom" ? 2 : null)
-        .filter((item): item is number => item !== null);
+        .filter((item): item is 1 | 2 => item !== null);
 }
 
 function toApiWordsType(wordsType: number[] = []): SensitiveWordType[] {
@@ -50,6 +60,56 @@ function normalizeCustomWords(words: string) {
         .join("\n");
 }
 
+export function policyToForm(policy: SensitiveWordPolicy): SensitiveForm {
+    const extraConfig = policy.extra_config || {};
+    const raw = extraConfig.word_match_modes;
+    const byTerm = new Map<string, [string, unknown]>();
+    if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+        for (const [word, mode] of Object.entries(raw)) {
+            if (!word || word !== word.trim() || /[\r\n]/.test(word)) continue;
+            const key = extraConfig.case_sensitive ? word : word.toLowerCase();
+            const existing = byTerm.get(key);
+            // A conflicting historical group stays strict regardless of entry order.
+            if (!existing) byTerm.set(key, [word, mode]);
+            else if (existing[1] !== mode) byTerm.set(key, [word, null]);
+        }
+    }
+    const modes = Array.from(byTerm.values());
+    return {
+        isCheck: Boolean(policy.enabled),
+        words: normalizeCustomWords(policy.custom_words || ""),
+        wordsType: toWordsType(policy.words_types),
+        zhBoundary: modes.filter(([, mode]) => mode === "zh_boundary").map(([word]) => word).join("\n"),
+        enToken: modes.filter(([, mode]) => mode === "en_token").map(([word]) => word).join("\n"),
+        extraConfig,
+        autoReply: policy.auto_reply,
+    };
+}
+
+export function formToPolicy(form: SensitiveForm): SensitiveWordPolicyPayload | null {
+    const extraConfig = { ...form.extraConfig };
+    delete extraConfig.word_match_modes;
+    const modes = new Map<string, [string, string]>();
+    for (const [text, mode] of [[form.zhBoundary, "zh_boundary"], [form.enToken, "en_token"]]) {
+        for (const line of text.split(/[\r\n]+/)) {
+            const word = line.trim();
+            if (!word) continue;
+            const key = extraConfig.case_sensitive ? word : word.toLowerCase();
+            const existing = modes.get(key);
+            if (existing && existing[1] !== mode) return null;
+            if (!existing) modes.set(key, [word, mode]);
+        }
+    }
+    if (modes.size) extraConfig.word_match_modes = Object.fromEntries(modes.values());
+    return {
+        enabled: form.isCheck,
+        words_types: toApiWordsType(form.wordsType),
+        custom_words: form.words,
+        extra_config: extraConfig,
+        auto_reply: form.autoReply,
+    };
+}
+
 export const KnowledgeSpaceSensitivePolicy = forwardRef<KnowledgeSpaceSensitivePolicyHandle>(
 function KnowledgeSpaceSensitivePolicy(_, ref) {
     const { t } = useTranslation();
@@ -59,23 +119,18 @@ function KnowledgeSpaceSensitivePolicy(_, ref) {
 
     useEffect(() => {
         getSensitiveWordPolicyApi().then((policy) => {
-            const next = {
-                isCheck: Boolean(policy?.enabled),
-                words: normalizeCustomWords(policy?.custom_words || ""),
-                wordsType: toWordsType(policy?.words_types),
-            };
-            setForm(next);
+            setForm(policyToForm(policy));
             setLoaded(true);
         });
     }, []);
 
     const savePolicy = async (nextForm: SensitiveForm) => {
-        const res = await captureAndAlertRequestErrorHoc(updateSensitiveWordPolicyApi({
-            enabled: nextForm.isCheck,
-            words_types: toApiWordsType(nextForm.wordsType),
-            custom_words: nextForm.words || "",
-            extra_config: {},
-        }));
+        const payload = formToPolicy(nextForm);
+        if (!payload) {
+            toast({ title: t("prompt"), variant: "error", description: t("bench.wordMatchModeConflict") });
+            return false;
+        }
+        const res = await captureAndAlertRequestErrorHoc(updateSensitiveWordPolicyApi(payload));
         if (res) {
             setForm(nextForm);
         }
@@ -203,6 +258,19 @@ function KnowledgeSpaceSensitivePolicy(_, ref) {
                                     <Upload color="blue" className="w-3 h-3" />
                                     <span className="text-xs text-primary cursor-pointer">{t("build.txtFile")}</span>
                                 </Label>
+                            </div>
+                            <p className="mt-4 text-sm text-[#86909C]">{t("bench.wordMatchModesHint")}</p>
+                            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                                <div>
+                                    <Label htmlFor="knowledge-zh-boundary">{t("bench.zhBoundaryWords")}</Label>
+                                    <Textarea id="knowledge-zh-boundary" value={form.zhBoundary}
+                                        onChange={(event) => setForm({ ...form, zhBoundary: event.target.value })} />
+                                </div>
+                                <div>
+                                    <Label htmlFor="knowledge-en-token">{t("bench.enTokenWords")}</Label>
+                                    <Textarea id="knowledge-en-token" value={form.enToken}
+                                        onChange={(event) => setForm({ ...form, enToken: event.target.value })} />
+                                </div>
                             </div>
                         </div>
                     </div>
