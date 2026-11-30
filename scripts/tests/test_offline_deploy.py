@@ -78,6 +78,9 @@ ZSTD = "#!/bin/sh\necho 'Gzip delivery must not invoke zstd' >&2\nexit 99\n"
 
 class Store(BaseHTTPRequestHandler):
     def target(self):
+        latest = 'latest-' + self.server.arch + '.json'
+        if self.path == '/repository/raw-hosted/deploy/bisheng/' + latest:
+            return self.server.store.parent / latest
         prefix = '/repository/raw-hosted/deploy/bisheng/' + VERSION + '/' + self.server.arch + '/'
         if not self.path.startswith(prefix):
             return None
@@ -433,7 +436,7 @@ class OfflineDeployE2E(unittest.TestCase):
         self.download(gateway=True)
 
     def test_index_is_published_after_all_files_only(self):
-        """AC-08: failed payload upload must not publish a usable version index."""
+        """AC-08: publish neither release index nor latest after a partial upload."""
         self.build(gateway=True)
         shutil.rmtree(self.server.store)
         self.server.store.mkdir()
@@ -441,12 +444,18 @@ class OfflineDeployE2E(unittest.TestCase):
         self.server.block_put.add(prefix + 'gateway-addon/images.tar.gz')
         command = ['bash', ROOT / 'scripts/nexus-upload.sh', '--dir', self.dist,
                    '--version', VERSION, '--arch', 'amd64', '--base-url', self.url,
-                   '--method', 'put', '--verify', 'sha256']
+                   '--method', 'put', '--verify', 'sha256', '--update-latest']
         self.execute(command, success=False)
         self.assertFalse((self.server.store / 'download.json').exists())
+        latest = self.server.store.parent / 'latest-amd64.json'
+        self.assertFalse(latest.exists())
         self.server.block_put.clear()
         self.execute(command)
-        self.assertEqual(self.server.puts[-1], prefix + 'download.json')
+        self.assertEqual(self.server.puts[-2], prefix + 'download.json')
+        self.assertEqual(self.server.puts[-1], '/repository/raw-hosted/deploy/bisheng/latest-amd64.json')
+        metadata = json.loads(latest.read_text())
+        self.assertIn('download.json', [entry['name'] for entry in metadata['files']])
+        self.assertEqual(metadata['usage'], 'bash deploy.sh download --version ' + VERSION + ' --arch amd64')
         self.download(gateway=True)
 
 
