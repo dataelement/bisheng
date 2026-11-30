@@ -147,6 +147,8 @@ export interface KnowledgeSpace {
 
     /** Optional subscription status (e.g. "subscribed") from detail APIs */
     subscriptionStatus?: string;
+    /** Membership or application state before combining it with view permissions. */
+    membershipStatus?: string;
 
     /** "department" when bound to a department, "normal" otherwise */
     spaceKind?: "normal" | "department";
@@ -300,6 +302,7 @@ interface RawKnowledgeSpace {
     is_followed?: boolean;
     permission_ids?: string[];
     subscription_status?: string;
+    membership_status?: string | null;
     initial_permission_result?: RawInitialPermissionResult | null;
     actions?: string[];
     space_kind?: "normal" | "department";
@@ -643,6 +646,7 @@ function mapSpace(raw: RawKnowledgeSpace): KnowledgeSpace {
             : null,
         isPending: raw.is_pending ?? false,
         isFollowed: raw.is_followed ?? false,
+        membershipStatus: raw.membership_status ?? undefined,
         permissionIds: Array.isArray(raw.permission_ids) ? raw.permission_ids : undefined,
         // Some detail endpoints may carry subscription_status; keep it if present.
         subscriptionStatus:

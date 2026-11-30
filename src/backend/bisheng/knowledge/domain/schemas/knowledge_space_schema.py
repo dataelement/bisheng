@@ -117,6 +117,10 @@ class KnowledgeSpaceInfoResp(KnowledgeBase):
     file_num: int = Field(1, description="Total File Number")
     is_followed: bool = Field(default=False, description="Knowledge Space followed by current user or not")
     is_pending: bool = Field(default=False, description="Knowledge Space pending or not")
+    membership_status: SpaceSubscriptionStatusEnum | None = Field(
+        default=None,
+        description="Current user's membership or application state, independent of effective view permissions",
+    )
     subscription_status: SpaceSubscriptionStatusEnum = Field(
         default=SpaceSubscriptionStatusEnum.NOT_SUBSCRIBED,
         description="Current user subscription status",

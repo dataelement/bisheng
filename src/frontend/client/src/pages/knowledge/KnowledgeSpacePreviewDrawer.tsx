@@ -16,9 +16,7 @@ import {
     getSpaceChildrenApi,
     getSpaceInfoApi,
     subscribeSpaceApi,
-    unsubscribeSpaceApi
 } from "~/api/knowledge";
-import { checkResourceAction } from "~/api/permission";
 import { cn } from "~/utils";
 import { LoadingIcon } from "~/components/ui/icon/Loading";
 import { useLocalize, usePrefersMobileLayout, useScrollRevealRef } from "~/hooks";
@@ -26,6 +24,7 @@ import { useEffectiveQuota } from "~/hooks/useEffectiveQuota";
 
 interface KnowledgeSpacePreviewDrawerProps {
     spaceId: string | undefined;
+    fromSquare?: boolean;
     initialSpace?: KnowledgeSpace | null;
     open: boolean;
     onOpenChange: (open: boolean) => void;
@@ -33,8 +32,33 @@ interface KnowledgeSpacePreviewDrawerProps {
     onSquareStatusChange?: (spaceId: string, status: "join" | "joined" | "pending" | "rejected") => void;
 }
 
+type PreviewStatus = "none" | "joined" | "pending" | "rejected";
+
+function getPreviewStatus(space: KnowledgeSpace | null, fromSquare: boolean): PreviewStatus {
+    if (!space) return "none";
+    if (fromSquare) {
+        const membership = space.membershipStatus ?? space.squareStatus;
+        if (membership === "subscribed" || membership === "joined") return "joined";
+        if (membership === "pending" || membership === "rejected") return membership;
+        return "none";
+    }
+    const subscription = (space.subscriptionStatus ?? space.squareStatus ?? "").toLowerCase();
+    if (subscription === "rejected") return "rejected";
+    if (space.isPending || subscription === "pending") return "pending";
+    if (space.isFollowed || subscription === "subscribed" || subscription === "joined") return "joined";
+    return "none";
+}
+
+function getPreviewFileStatusFilter(role: SpaceRole | undefined) {
+    // Non-managers preview parsed files only.
+    return role === SpaceRole.CREATOR || role === SpaceRole.ADMIN
+        ? undefined
+        : SPACE_CHILDREN_STATUS_SUCCESS_ONLY;
+}
+
 export function KnowledgeSpacePreviewDrawer({
     spaceId,
+    fromSquare = false,
     initialSpace = null,
     open,
     onOpenChange,
@@ -47,7 +71,7 @@ export function KnowledgeSpacePreviewDrawer({
     const { isOverQuota } = useEffectiveQuota();
 
     const [space, setSpace] = useState<KnowledgeSpace | null>(null);
-    const [status, setStatus] = useState<"none" | "joined" | "pending" | "rejected">("none");
+    const status = getPreviewStatus(space, fromSquare);
     const [subscribing, setSubscribing] = useState(false);
     const [filesPreview, setFilesPreview] = useState<KnowledgeFile[]>([]);
     // Bumped on every drawer open. The file-list effect below keys on values derived from
@@ -67,14 +91,12 @@ export function KnowledgeSpacePreviewDrawer({
     // it as the user scrolls.
     const preview_next_cursor_ref = useRef<string | null>(null);
     const [loadingSpace, setLoadingSpace] = useState(false);
-    const [canViewApprovalContent, setCanViewApprovalContent] = useState<boolean | null>(null);
+    const [spaceReloadKey, setSpaceReloadKey] = useState(0);
     const [parentStack, setParentStack] = useState<string[]>([]);
     const [parentNameStack, setParentNameStack] = useState<string[]>([]);
     const currentParentId = parentStack.length > 0 ? parentStack[parentStack.length - 1] : undefined;
     const initialSpaceRef = useRef<KnowledgeSpace | null>(initialSpace);
     const onOpenChangeRef = useRef(onOpenChange);
-    const onSquareStatusChangeRef = useRef(onSquareStatusChange);
-    const lastSyncedSquareStatusRef = useRef<string | null>(null);
     const localizeRef = useRef(localize);
     const showToastRef = useRef(showToast);
 
@@ -87,10 +109,6 @@ export function KnowledgeSpacePreviewDrawer({
     }, [onOpenChange]);
 
     useEffect(() => {
-        onSquareStatusChangeRef.current = onSquareStatusChange;
-    }, [onSquareStatusChange]);
-
-    useEffect(() => {
         localizeRef.current = localize;
     }, [localize]);
 
@@ -98,95 +116,30 @@ export function KnowledgeSpacePreviewDrawer({
         showToastRef.current = showToast;
     }, [showToast]);
 
-    const syncPreviewStatus = (info: KnowledgeSpace) => {
-        const emitSquareStatus = (nextStatus: "join" | "joined" | "pending" | "rejected") => {
-            const syncKey = `${String(info.id)}:${nextStatus}`;
-            if (lastSyncedSquareStatusRef.current === syncKey) {
-                return;
-            }
-            lastSyncedSquareStatusRef.current = syncKey;
-            onSquareStatusChangeRef.current?.(String(info.id), nextStatus);
-        };
-
-        const subscriptionStatus = String(info.subscriptionStatus ?? info.squareStatus ?? "").toLowerCase();
-        if (subscriptionStatus === "rejected") {
-            setStatus("rejected");
-            emitSquareStatus("rejected");
-            return;
-        }
-        if (info.isPending || subscriptionStatus === "pending") {
-            setStatus("pending");
-            emitSquareStatus("pending");
-            return;
-        }
-        if (
-            info.isFollowed ||
-            subscriptionStatus === "subscribed" ||
-            subscriptionStatus === "joined"
-        ) {
-            setStatus("joined");
-            emitSquareStatus("joined");
-            return;
-        }
-        setStatus("none");
-        emitSquareStatus("join");
-    };
-
-    /**
-     * 广场预览文件列表状态过滤（对齐 /space/{id}/info 的 user_role）：
-     * - creator / admin：不限制
-     * - member 与 user_role 为 null（映射为 member）：仅展示解析成功的文件
-     */
-    const getPreviewFileStatusFilter = (s: KnowledgeSpace): number[] | undefined => {
-        if (s.role === SpaceRole.CREATOR || s.role === SpaceRole.ADMIN) {
-            return undefined;
-        }
-        return SPACE_CHILDREN_STATUS_SUCCESS_ONLY;
-    };
-
     useEffect(() => {
         if (!open || !spaceId) return;
-        console.info("[KnowledgeSpacePreviewDrawer] open", { open, spaceId });
-
-        const fallbackSpace = initialSpaceRef.current;
+        let cancelled = false;
+        const initial = initialSpaceRef.current;
+        const fallbackSpace = initial?.id === spaceId ? initial : null;
 
         setLoadingSpace(true);
         setFilesLoadState("loading");
-        setSpace(fallbackSpace ?? null);
-        setStatus("none");
+        setSpace(fallbackSpace);
         setFilesPreview([]);
         setChildrenTotal(0);
-        setCanViewApprovalContent(null);
         setParentStack([]);
         setParentNameStack([]);
         setLoadingChildrenMore(false);
         setFilesReloadKey(k => k + 1);
-        lastSyncedSquareStatusRef.current = null;
 
-        if (fallbackSpace) {
-            syncPreviewStatus(fallbackSpace);
-        }
-
-        // 1) Top detail: GET /api/v1/knowledge/space/{space_id}/info
         getSpaceInfoApi(spaceId)
             .then(info => {
-                console.info("[KnowledgeSpacePreviewDrawer] loaded space info", {
-                    spaceId,
-                    visibility: info.visibility,
-                    subscriptionStatus: info.subscriptionStatus,
-                    isFollowed: info.isFollowed,
-                    isPending: info.isPending,
-                });
-                setSpace(info);
-                syncPreviewStatus(info);
+                if (!cancelled) setSpace(info);
             })
             .catch(() => {
+                if (cancelled) return;
                 console.warn("[KnowledgeSpacePreviewDrawer] load space info failed", { spaceId });
-                if (fallbackSpace) {
-                    setSpace(fallbackSpace);
-                    syncPreviewStatus(fallbackSpace);
-                    return;
-                }
+                if (fallbackSpace) return;
                 showToastRef.current({
                     message: localizeRef.current("com_knowledge.space_invalid_or_deleted"),
                     severity: NotificationSeverity.WARNING,
@@ -194,13 +147,27 @@ export function KnowledgeSpacePreviewDrawer({
                 onOpenChangeRef.current(false);
             })
             .finally(() => {
-                setLoadingSpace(false);
+                if (!cancelled) setLoadingSpace(false);
             });
-    }, [open, spaceId]);
+        return () => { cancelled = true; };
+    }, [open, spaceId, spaceReloadKey]);
+
+    const isPublic = space?.visibility === VisibilityType.PUBLIC;
+    const isApproval = space?.visibility === VisibilityType.APPROVAL;
+    const spaceRole = space?.role;
+    const isOwnerOrAdmin = spaceRole === SpaceRole.CREATOR || spaceRole === SpaceRole.ADMIN;
+    const hasVisibleAccess = space?.actions?.includes("visible") === true;
+    // Square approval previews require membership as well as effective access.
+    const canViewFiles = space?.id === spaceId && (
+        isPublic ||
+        (fromSquare && isApproval
+            ? space?.membershipStatus === "subscribed" && hasVisibleAccess
+            : isOwnerOrAdmin || (status === "joined" && (!isApproval || hasVisibleAccess)))
+    );
 
     // Load file preview list for spaces that are visible to the current user
     useEffect(() => {
-        if (!open || !space || !canViewFiles) {
+        if (!open || !spaceId || !canViewFiles) {
             filesRequestSeqRef.current += 1;
             setFilesPreview([]);
             setChildrenTotal(0);
@@ -218,9 +185,9 @@ export function KnowledgeSpacePreviewDrawer({
         // fetches page 1 (cursor=null) instead of inheriting a stale token.
         preview_next_cursor_ref.current = null;
 
-        const fileStatusFilter = getPreviewFileStatusFilter(space);
+        const fileStatusFilter = getPreviewFileStatusFilter(spaceRole);
         getSpaceChildrenApi({
-            space_id: space.id,
+            space_id: spaceId,
             ...(currentParentId ? { parent_id: currentParentId } : {}),
             // F027: first page = no cursor.
             page_size: 20,
@@ -241,19 +208,17 @@ export function KnowledgeSpacePreviewDrawer({
                 setChildrenTotal(0);
                 setFilesLoadState("error");
             });
-        // Include join/subscription signals so file list loads when async info maps to joined without subscription_status.
-        // canViewApprovalContent is resolved asynchronously (visible) for APPROVAL spaces; without it as a
-        // dependency the effect would have already bailed (canViewFiles=false) and never refetch once access is granted.
-    }, [open, space?.id, space?.role, space?.visibility, space?.subscriptionStatus, space?.isFollowed, currentParentId, status, filesReloadKey, canViewApprovalContent]);
+    }, [open, spaceId, spaceRole, currentParentId, filesReloadKey, canViewFiles]);
 
     const loadMoreChildren = async () => {
         if (!space || !canViewFiles) return;
         if (loadingChildrenMore) return;
         if (filesPreview.length >= childrenTotal) return;
 
+        const requestSeq = filesRequestSeqRef.current;
         setLoadingChildrenMore(true);
         try {
-            const fileStatusFilter = getPreviewFileStatusFilter(space);
+            const fileStatusFilter = getPreviewFileStatusFilter(spaceRole);
             const res = await getSpaceChildrenApi({
                 space_id: space.id,
                 ...(currentParentId ? { parent_id: currentParentId } : {}),
@@ -262,6 +227,7 @@ export function KnowledgeSpacePreviewDrawer({
                 page_size: 20,
                 ...(fileStatusFilter ? { file_status: fileStatusFilter } : {}),
             });
+            if (requestSeq !== filesRequestSeqRef.current) return;
             setFilesPreview(prev => [...prev, ...res.data]);
             // F027: surrogate total derived from accumulated rows + has_more
             // (1-row sentinel so the "load more" UI stays visible).
@@ -271,7 +237,7 @@ export function KnowledgeSpacePreviewDrawer({
         } catch {
             // ignore
         } finally {
-            setLoadingChildrenMore(false);
+            if (requestSeq === filesRequestSeqRef.current) setLoadingChildrenMore(false);
         }
     };
 
@@ -290,86 +256,19 @@ export function KnowledgeSpacePreviewDrawer({
         window.open(url, "_blank");
     };
 
-    const isPublic = space?.visibility === VisibilityType.PUBLIC;
-    const isOwnerOrAdmin = space?.role === SpaceRole.CREATOR || space?.role === SpaceRole.ADMIN;
-    const subscriptionRejected =
-        String(space?.subscriptionStatus ?? "").toLowerCase() === "rejected" || status === "rejected";
-    const hasReadableGrant =
-        !!space &&
-        !subscriptionRejected &&
-        (
-            isOwnerOrAdmin ||
-            String(space.subscriptionStatus ?? "").toLowerCase() === "subscribed" ||
-            space.isFollowed === true ||
-            status === "joined"
-        );
-    const canViewFiles =
-        isPublic ||
-        isOwnerOrAdmin ||
-        (
-            hasReadableGrant &&
-            (
-                space?.visibility !== VisibilityType.APPROVAL ||
-                canViewApprovalContent === true
-            )
-        );
-
-    useEffect(() => {
-        if (!space || space.visibility !== VisibilityType.APPROVAL || isOwnerOrAdmin || !hasReadableGrant) {
-            setCanViewApprovalContent(null);
-            return;
-        }
-
-        let cancelled = false;
-        const controller = new AbortController();
-
-        checkResourceAction(
-            {
-                resource_type: "knowledge_space",
-                resource_id: String(space.id),
-                action: "visible",
-            },
-            { signal: controller.signal },
-        )
-            .then((res) => {
-                if (!cancelled) {
-                    setCanViewApprovalContent(Boolean(res?.allowed));
-                }
-            })
-            .catch(() => {
-                if (!cancelled) {
-                    setCanViewApprovalContent(false);
-                }
-            });
-
-        return () => {
-            cancelled = true;
-            controller.abort();
-        };
-    }, [space?.id, space?.visibility, isOwnerOrAdmin, hasReadableGrant]);
-
     const handleClickAction = () => {
-        if (!space) return;
+        if (!space || space.id !== spaceId) return;
 
         if (status === "joined" || status === "pending") return;
         if (subscribing) return;
 
-        const prevUiStatus = status;
-        const prevSquareStatus = prevUiStatus === "none" ? "join" : prevUiStatus;
-
         (async () => {
             setSubscribing(true);
-
-            const rollback = () => {
-                setStatus(prevUiStatus);
-                onSquareStatusChange?.(String(space.id), prevSquareStatus);
-            };
 
             try {
                 try {
                     const joinedSpaces = await getJoinedSpacesApi();
                     if (isOverQuota("knowledge_space_subscribe", joinedSpaces.length)) {
-                        rollback();
                         showToast({
                             message: localize("com_knowledge.join_space_limit_reached_50"),
                             severity: NotificationSeverity.WARNING,
@@ -382,12 +281,12 @@ export function KnowledgeSpacePreviewDrawer({
 
                 const result = await subscribeSpaceApi(space.id);
                 const nextUiStatus: "joined" | "pending" = result.status === "subscribed" ? "joined" : "pending";
-                setStatus(nextUiStatus);
                 setSpace((prev) =>
-                    prev
+                    prev?.id === space.id
                         ? {
                               ...prev,
                               squareStatus: nextUiStatus,
+                              membershipStatus: result.status,
                               subscriptionStatus: result.status,
                               isFollowed: nextUiStatus === "joined",
                               isPending: nextUiStatus === "pending",
@@ -396,12 +295,12 @@ export function KnowledgeSpacePreviewDrawer({
                 );
                 onSquareStatusChange?.(String(space.id), nextUiStatus);
                 if (nextUiStatus === "joined") {
+                    if (isApproval) setSpaceReloadKey(key => key + 1);
                     showToast({ message: localize("com_knowledge.join_success"), severity: NotificationSeverity.SUCCESS });
                 } else {
                     showToast({ message: localize("com_knowledge.subscribe_apply_sent"), severity: NotificationSeverity.SUCCESS });
                 }
             } catch (e) {
-                rollback();
                 const code = (e as any)?.status_code;
                 const rawMessage =
                     (e as any)?.message ||
@@ -462,7 +361,7 @@ export function KnowledgeSpacePreviewDrawer({
                         <X className="size-4" />
                     </button>
                 )}
-                {space ? (
+                {space && space.id === spaceId ? (
                     <>
                         <PreviewSpaceHeader
                             space={space}

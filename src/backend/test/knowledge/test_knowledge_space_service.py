@@ -556,24 +556,32 @@ async def test_square_super_admin_scope_does_not_mark_ungranted_space_subscribed
     item = result["data"][0]
     assert item.subscription_status == SpaceSubscriptionStatusEnum.NOT_SUBSCRIBED
     assert item.is_followed is False
-    check_visible.assert_awaited_once_with(
-        service.login_user,
-        resource_type="knowledge_space",
-        resource_ids=[401],
-    )
+    check_visible.assert_not_awaited()
 
 
-async def test_square_marks_real_visible_grant_as_subscribed(
+@pytest.mark.parametrize(
+    "auth_type, membership, expected",
+    [
+        (AuthTypeEnum.PUBLIC, None, SpaceSubscriptionStatusEnum.NOT_SUBSCRIBED),
+        (AuthTypeEnum.APPROVAL, None, SpaceSubscriptionStatusEnum.NOT_SUBSCRIBED),
+        (AuthTypeEnum.APPROVAL, MembershipStatusEnum.ACTIVE, SpaceSubscriptionStatusEnum.SUBSCRIBED),
+        (AuthTypeEnum.APPROVAL, MembershipStatusEnum.PENDING, SpaceSubscriptionStatusEnum.PENDING),
+    ],
+)
+async def test_square_displays_membership_independently_of_visible_access(
     service: KnowledgeSpaceService,
+    auth_type: AuthTypeEnum,
+    membership: MembershipStatusEnum | None,
+    expected: SpaceSubscriptionStatusEnum,
 ) -> None:
-    space = _make_space(space_id=402, user_id=9, is_released=True, auth_type=AuthTypeEnum.PUBLIC)
+    space = _make_space(space_id=402, user_id=9, is_released=True, auth_type=auth_type)
     creator = SimpleNamespace(user_id=9, user_name="creator", avatar=None)
 
     with (
         patch(
             "bisheng.knowledge.domain.services.knowledge_space_service.KnowledgeDao.async_get_public_spaces_paginated",
             new_callable=AsyncMock,
-            return_value=[(space, None, None, 0)],
+            return_value=[(space, membership, None, 0)],
         ),
         patch(
             "bisheng.knowledge.domain.services.knowledge_space_service.KnowledgeDao.async_count_public_spaces",
@@ -605,5 +613,6 @@ async def test_square_marks_real_visible_grant_as_subscribed(
         result = await service.get_knowledge_square(page=1, page_size=20)
 
     item = result["data"][0]
-    assert item.subscription_status == SpaceSubscriptionStatusEnum.SUBSCRIBED
-    assert item.is_followed is True
+    assert item.subscription_status == expected
+    assert item.is_followed == (expected == SpaceSubscriptionStatusEnum.SUBSCRIBED)
+    assert item.is_pending == (expected == SpaceSubscriptionStatusEnum.PENDING)

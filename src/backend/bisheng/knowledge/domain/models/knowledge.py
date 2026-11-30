@@ -927,8 +927,7 @@ class KnowledgeDao(KnowledgeBase):
 
         subscriber_count = func.coalesce(subscriber_subq.c.subscriber_count, 0)
 
-        # Sort by lightweight membership facts only. Permission evaluation remains
-        # a response-layer concern and does not affect SQL pagination.
+        # Sort by membership facts without evaluating resource permissions.
         subscription_order = case(
             (SpaceChannelMember.status.is_(None), 0),
             (

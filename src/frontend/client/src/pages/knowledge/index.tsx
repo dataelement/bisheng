@@ -716,6 +716,7 @@ export default function Knowledge() {
                 />
                 <KnowledgeSpacePreviewDrawer
                     spaceId={squarePreviewSpaceId}
+                    fromSquare
                     initialSpace={
                         squarePreviewSpace
                             ? {

@@ -84,6 +84,7 @@ async def test_ac01_member_reuses_entry_visibility_and_never_expands_actions(inf
     assert result.actions == ["visible"]
     assert result.user_role == UserRoleEnum.MEMBER
     assert result.subscription_status == SpaceSubscriptionStatusEnum.SUBSCRIBED
+    assert result.membership_status == SpaceSubscriptionStatusEnum.SUBSCRIBED
     assert result.follower_num == 3
     assert result.file_num == 10001
     info_case.check.assert_awaited_once_with(
@@ -108,6 +109,7 @@ async def test_ac01_ac04_department_grant_without_membership_preserves_role_chec
 
     assert result.actions == ["visible"]
     assert result.is_followed is True
+    assert result.membership_status == SpaceSubscriptionStatusEnum.NOT_SUBSCRIBED
     assert result.user_role == (UserRoleEnum.ADMIN if manage_allowed else UserRoleEnum.MEMBER)
     assert [entry.kwargs["action"] for entry in info_case.check.await_args_list] == ["visible", "manage_permission"]
     info_case.actions.assert_not_awaited()
@@ -115,7 +117,7 @@ async def test_ac01_ac04_department_grant_without_membership_preserves_role_chec
 
 
 @pytest.mark.parametrize("status", [MembershipStatusEnum.PENDING, MembershipStatusEnum.REJECTED])
-async def test_ac02_visible_overrides_old_application_in_info_and_square(info_case, status):
+async def test_ac02_square_keeps_application_status_even_with_visible_access(info_case, status):
     info_case.member.status = status
     info_case.member.update_time = datetime.now()
     info_case.grant_visible.return_value = {"303": True}
@@ -132,10 +134,14 @@ async def test_ac02_visible_overrides_old_application_in_info_and_square(info_ca
     ):
         square = await info_case.service.get_knowledge_square()
 
-    for item in (result, square["data"][0]):
-        assert item.subscription_status == SpaceSubscriptionStatusEnum.SUBSCRIBED
-        assert item.is_followed is True
-        assert item.is_pending is False
+    expected = SpaceSubscriptionStatusEnum(status.value.lower())
+    assert result.subscription_status == SpaceSubscriptionStatusEnum.SUBSCRIBED
+    assert result.actions == ["visible"]
+    assert result.membership_status == expected
+    item = square["data"][0]
+    assert item.subscription_status == expected
+    assert item.is_followed is False
+    assert item.is_pending == (expected == SpaceSubscriptionStatusEnum.PENDING)
     # Presentation does not change the approval/member record.
     assert info_case.member.status == status
 
@@ -157,6 +163,7 @@ async def test_ac03_preview_retains_application_state_without_catalog_lookup(inf
 
     assert result.actions == []
     assert result.subscription_status == expected
+    assert result.membership_status == expected
     assert result.is_followed is False
     assert result.is_pending == (expected == SpaceSubscriptionStatusEnum.PENDING)
     info_case.actions.assert_not_awaited()
@@ -189,6 +196,7 @@ async def test_ac04_creator_keeps_role_and_still_checks_entry_access(info_case):
     assert result.user_role == UserRoleEnum.CREATOR
     assert result.actions == ["visible"]
     assert result.is_followed is True
+    assert result.membership_status == SpaceSubscriptionStatusEnum.SUBSCRIBED
     info_case.find_member.assert_not_awaited()
     info_case.creator.assert_not_awaited()
     assert [entry.kwargs["action"] for entry in info_case.check.await_args_list] == ["visible"]

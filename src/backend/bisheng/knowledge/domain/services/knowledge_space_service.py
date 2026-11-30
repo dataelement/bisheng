@@ -1815,23 +1815,22 @@ class KnowledgeSpaceService(KnowledgeUtils):
             with measure_stage("subscription_role"):
                 if space.user_id == self.login_user.user_id:
                     result.user_role = UserRoleEnum.CREATOR
-                    self._apply_subscription_flags(result, SpaceSubscriptionStatusEnum.SUBSCRIBED)
+                    membership_status = SpaceSubscriptionStatusEnum.SUBSCRIBED
+                    self._apply_subscription_flags(result, membership_status)
                 else:
                     has_joined_visibility = await self._has_joined_visibility(
                         space_id,
                         has_content_permission=has_content_permission,
                     )
-                    subscription_status = SpaceSubscriptionStatusEnum.NOT_SUBSCRIBED
                     member_info = await SpaceChannelMemberDao.async_find_member(
                         space_id=space.id,
                         user_id=self.login_user.user_id,
                     )
-                    if member_info:
-                        subscription_status = self._resolve_subscription_status(member_info)
-                        if member_info.is_active:
-                            result.user_role = member_info.user_role
+                    membership_status = self._resolve_subscription_status(member_info)
+                    if member_info and member_info.is_active:
+                        result.user_role = member_info.user_role
                     subscription_status = self._resolve_effective_subscription_status(
-                        subscription_status,
+                        membership_status,
                         has_visible=has_joined_visibility,
                     )
                     self._apply_subscription_flags(result, subscription_status)
@@ -1845,6 +1844,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
                             )
                             else UserRoleEnum.MEMBER
                         )
+                result.membership_status = membership_status
             with measure_stage("download_catalog"):
                 # COFCO offers downloads without a per-file affordance check.
                 # Preserve the Catalog switch; preview-only callers skip it.
@@ -2593,40 +2593,16 @@ class KnowledgeSpaceService(KnowledgeUtils):
         else:
             creator_users = []
             success_file_map = await KnowledgeFileDao.async_count_success_files_batch(space_ids_int)
-        # Square subscription state must match the personal ``/joined`` list.
-        # Do not use the generic action batch here: it expands every action for
-        # super admins, which would incorrectly label every square space joined.
-        visible_map = await batch_check_business_visible(
-            self.login_user,
-            resource_type="knowledge_space",
-            resource_ids=space_ids_int,
-        )
         user_map = {u.user_id: u for u in (creator_users or [])}
-        resolved_subscription_status = {
-            row[0].id: self._resolve_subscription_status_from_fields(row[1], row[2]) for row in rows
-        }
 
         # 4. Build response items
         result_list: list = []
-        for row in rows:
-            space = row[0]
-            user_subscription_status = row[1]
-            user_subscription_update_time = row[2]
-            subscriber_count = row[3]
-
+        for space, member_status, member_updated_at, subscriber_count in rows:
             creator = user_map.get(space.user_id)
-
-            subscription_status = resolved_subscription_status.get(
-                space.id
-            ) or self._resolve_subscription_status_from_fields(
-                user_subscription_status,
-                user_subscription_update_time,
-            )
-            # batch_check_business_visible returns dict[str, bool]; this line used
-            # to read it as a set of actions, which is always falsy against a bool.
-            subscription_status = self._resolve_effective_subscription_status(
-                subscription_status,
-                has_visible=visible_map.get(str(space.id), False),
+            subscription_status = (
+                SpaceSubscriptionStatusEnum.SUBSCRIBED
+                if space.user_id == self.login_user.user_id
+                else self._resolve_subscription_status_from_fields(member_status, member_updated_at)
             )
             result_list.append(
                 KnowledgeSpaceInfoResp(
@@ -2635,6 +2611,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
                         "space": space,
                         "is_followed": subscription_status == SpaceSubscriptionStatusEnum.SUBSCRIBED,
                         "is_pending": subscription_status == SpaceSubscriptionStatusEnum.PENDING,
+                        "membership_status": subscription_status,
                         "subscription_status": subscription_status,
                         "user_name": creator.user_name if creator else str(space.user_id),
                         "avatar": await UserService.get_avatar_share_link(creator.avatar) if creator else None,
