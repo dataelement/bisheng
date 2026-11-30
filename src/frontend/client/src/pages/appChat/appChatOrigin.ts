@@ -1,3 +1,5 @@
+import { PROCUREMENT_PATH } from '~/components/zhgyl/procurementPath';
+
 /**
  * Single source of truth for “where did this app chat session come from”.
  * Keyed by conversation id so intra-app navigations don't leak stale URL params or router state.
@@ -7,7 +9,8 @@ export type AppChatReturnTo =
     | '/apps'
     | '/apps/explore'
     | '/square?type=apps'
-    | '/c/new';
+    | '/c/new'
+    | typeof PROCUREMENT_PATH;
 
 export function appChatOriginStorageKey(conversationId: string): string {
     return `app-chat-origin:${conversationId}`;
@@ -24,6 +27,7 @@ export function normalizeAppChatReturn(path?: string | null): AppChatReturnTo | 
     if (normalizedPath === '/apps/explore' || normalizedPath === '/workspace/apps/explore') return '/apps/explore';
     if (normalizedPath === '/square?type=apps' || normalizedPath === '/workspace/square?type=apps') return '/square?type=apps';
     if (normalizedPath === '/c/new' || normalizedPath === '/workspace/c/new') return '/c/new';
+    if (normalizedPath === PROCUREMENT_PATH || normalizedPath === '/workspace' + PROCUREMENT_PATH) return PROCUREMENT_PATH;
     return null;
 }
 
@@ -82,6 +86,14 @@ export function readAppChatReturnTo(conversationId: string): AppChatReturnTo | n
     return null;
 }
 
+export function isProcurementAppChat(pathname: string, search: string): boolean {
+    const route = pathname.match(/^\/app\/(?:([^/]+)\/)?[^/]+\/5\/?$/);
+    if (!route) return false;
+    const returnTo = normalizeAppChatReturn(new URLSearchParams(search).get('returnTo'))
+        ?? (route[1] ? readAppChatReturnTo(route[1]) : null);
+    return returnTo === PROCUREMENT_PATH;
+}
+
 export function copyAppChatReturnTo(fromConversationId: string, toConversationId: string): void {
     if (!fromConversationId || !toConversationId || fromConversationId === toConversationId) return;
     if (readAppChatReturnTo(toConversationId)) return;
@@ -124,7 +136,7 @@ export function deriveAppChatOriginFromEntry(search: string, state: unknown): Ap
     const entry = sp.get('entry');
     if (returnTo === '/apps') return 'center';
     if (returnTo === '/apps/explore' || returnTo === '/square?type=apps') return 'explore';
-    if (returnTo === '/c/new') return 'home';
+    if (returnTo === '/c/new' || returnTo === PROCUREMENT_PATH) return 'home';
     if (from === 'center') return 'center';
     if (from === 'explore') return 'explore';
     if (from === 'home-recommended' && entry === 'home') return 'home';
@@ -132,6 +144,6 @@ export function deriveAppChatOriginFromEntry(search: string, state: unknown): Ap
     const normalizedSurfaceReturn = normalizeAppChatReturn(sr);
     if (normalizedSurfaceReturn === '/apps') return 'center';
     if (normalizedSurfaceReturn === '/apps/explore' || normalizedSurfaceReturn === '/square?type=apps') return 'explore';
-    if (normalizedSurfaceReturn === '/c/new') return 'home';
+    if (normalizedSurfaceReturn === '/c/new' || normalizedSurfaceReturn === PROCUREMENT_PATH) return 'home';
     return null;
 }

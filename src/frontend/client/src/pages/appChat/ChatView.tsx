@@ -1,4 +1,5 @@
 import { isApiError } from "@bisheng/api-client";
+import { businessAdvisors } from "~/components/zhgyl/scenes";
 import { useCallback, useMemo, useState } from "react";
 import { useUnactivate } from "react-activation";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
@@ -25,7 +26,8 @@ import {
 import ChatInput from "./ChatInput";
 import ChatMessages from "./ChatMessages";
 import { ChatEmptyState } from "./components/ChatEmptyState";
-import { copyAppChatOrigin, copyAppChatReturnTo } from "~/pages/appChat/appChatOrigin";
+import { copyAppChatOrigin, copyAppChatReturnTo, isProcurementAppChat } from "~/pages/appChat/appChatOrigin";
+import { AdvisorAppConversation } from "./AdvisorAppConversation";
 import { appConversationsState } from "./store/appSidebarAtoms";
 import { currentChatState, currentRunningState } from "./store/atoms";
 import useChatHelpers from "./useChatHelpers";
@@ -40,11 +42,21 @@ const _SELECTABLE_CATEGORIES = new Set(["question", "answer", "agent_answer", "o
 export default function ChatView({ data, cid, v, readOnly, isGuestMode = false, canShareConversation = false }) {
   const { user } = useAuthContext();
   const help = useChatHelpers();
-  useWebSocket(help, { canExecute: !readOnly });
 
   const localize = useLocalize();
   const navigate = useNavigate();
   const location = useLocation();
+  const advisor = !readOnly && data.flow_type === 5 && isProcurementAppChat(location.pathname, location.search)
+    ? businessAdvisors.find(({ name }) => name === data.name)
+    : undefined;
+  const initialMessage = (location.state as { advisorInitialMessage?: { chatId: string; text: string } } | null)?.advisorInitialMessage;
+  const initialQuestion = advisor && initialMessage && initialMessage.chatId === cid && cid === help.chatId &&
+    typeof initialMessage.text === "string" ? initialMessage.text : undefined;
+  const advisorSocketReady = useWebSocket(help, {
+    canExecute: !readOnly,
+    initialAdvisorChatId: initialQuestion ? cid : undefined,
+    advisorRuntime: Boolean(advisor),
+  });
   const { fid: flowId, type: flowType } = useParams();
   const chatState = useRecoilValue(currentChatState);
   const running = useRecoilValue(currentRunningState);
@@ -157,6 +169,20 @@ export default function ChatView({ data, cid, v, readOnly, isGuestMode = false, 
   const Logo = useMemo(() => {
     return <AppAvator className="size-6 min-w-6" url={data.logo} id={data.name} flowType={data.flow_type} />;
   }, [data]);
+
+  if (advisor) return <AdvisorAppConversation
+    key={cid}
+    chatId={cid}
+    scene={advisor.scene}
+    title={headerTitle}
+    initialQuestion={initialQuestion}
+    socketReady={advisorSocketReady}
+    active={running}
+    onOpenCitationPanel={onOpenCitationPanel}
+    activeCitationMessageId={activeCitationMessageId}
+    citationPanel={citationPanelElement}
+    catalog={data}
+  />;
 
   return (
     <div className="relative h-full flex flex-col">

@@ -1,6 +1,6 @@
 // @ts-strict-ignore
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useRecoilState, useRecoilValue, useSetRecoilState } from "recoil";
 import { ChatMessageType, FlowData } from "~/@types/chat";
 import { getAssistantDetailApi, getChatHistoryApi, getFlowApi, postBuildInit } from "~/api/apps";
@@ -21,6 +21,8 @@ import {
 } from "./store/atoms";
 import { showApiError } from "~/api/request";
 import { Button } from "@bisheng/ui";
+import { advisorEntryScene, AdvisorConversationLoading } from './AdvisorConversationShell';
+import { isProcurementAppChat } from './appChatOrigin';
 
 const API_VERSION = "v1";
 export const enum FLOW_TYPES {
@@ -61,6 +63,8 @@ export default function AppChat({
   const localize = useLocalize();
   const build = useBuild();
   const navigate = useNavigate();
+  const location = useLocation();
+  const activeChatId = useRecoilValue(chatIdState);
   const { showToast } = useToastContext();
   const [loadError, setLoadError] = useState<unknown>(null);
 
@@ -250,11 +254,16 @@ export default function AppChat({
       </div>
     );
 
-  if (!cid || !chatState?.flow) return null;
+  if (!cid || !currentConversation?.flow || activeChatId !== cid) {
+    const scene = Number(type) === FLOW_TYPES.ASSISTANT && isProcurementAppChat(location.pathname, location.search)
+      && advisorEntryScene(location.state);
+    const initialMessage = location.state?.advisorInitialMessage;
+    return scene ? <AdvisorConversationLoading scene={scene} question={initialMessage?.chatId === cid ? initialMessage.text : ''} /> : null;
+  }
 
   return (
     <ChatView
-      data={chatState.flow}
+      data={currentConversation.flow}
       cid={cid}
       v={effectiveApiVersion}
       readOnly={readOnly}

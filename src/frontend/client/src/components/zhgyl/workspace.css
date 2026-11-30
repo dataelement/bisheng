@@ -23,20 +23,11 @@ body.zh-workbench .dsh-chat-surface[data-scene-theme] .dsh-chat-hero>.w-full{mar
 .zh-process{white-space:normal}.zh-process .zh-node-detail{white-space:pre-wrap}
 .zh-process-status{display:block;white-space:normal;font:12px/1.7 inherit;color:#6e7e90}
 body.zh-workbench .zh-chat-native-progress{display:none}
-.zh-sidebar-brand .zh-sidebar-logo{width:172px;height:50px}
-.zh-sidebar-brand:has(.zh-sidebar-logo)>:not(.zh-sidebar-logo){display:none!important}
-.zh-sidebar-brand{min-height:55px!important;height:55px!important}
-.zh-sidebar-brand>img{max-width:100%}
 body.zh-workbench .zh-chat-shell .dsh-chat-column{margin-inline-end:0}
 
-body.zh-sidebar-clean [data-zh-home-entry]{background:transparent!important;color:inherit}
 #procurement-forecast-navigation.zh-forecast-entry{display:flex!important}
-#procurement-forecast-navigation[aria-current="page"]{background:#dfeaf5!important;color:#1f5d95!important;font-weight:600}
-.zh-forecast-entry:focus-visible{outline:2px solid #447db0;outline-offset:2px}
 
 [data-business-progress="live"] .zh-historical-process{display:none!important}
 body.zh-orders-ai .dsh-chat-surface{flex-direction:column}
-
-body.zh-forecast-open #root aside{background:var(--aviation-sidebar,#eaf0f2)!important;border-right-color:var(--aviation-border,#dbe4e8)!important}
 
 .zhgyl-module[hidden]{display:none!important}

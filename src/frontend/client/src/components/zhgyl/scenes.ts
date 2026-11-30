@@ -1,6 +1,13 @@
 export const advisorScenes = ['procurement', 'transport', 'customs', 'orders'] as const;
 export type AdvisorScene = typeof advisorScenes[number];
 export type WorkspaceScene = AdvisorScene | 'select' | '';
+export type BusinessAdvisorScene = Exclude<AdvisorScene, 'orders'>;
+
+export const businessAdvisors = [
+  { scene: 'procurement', name: '中航采购参谋', exampleIndex: 0 },
+  { scene: 'transport', name: '中航运输参谋', exampleIndex: 1 },
+  { scene: 'customs', name: '中航报关参谋', exampleIndex: 0 },
+] as const;
 
 export function advisorScene(search: string): WorkspaceScene {
   const params = new URLSearchParams(search);

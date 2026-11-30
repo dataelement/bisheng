@@ -8,7 +8,6 @@ jest.mock('./useSidebarEntries', () => ({ useSidebarEntries: () => [], splitSide
 jest.mock('~/hooks', () => ({ useLocalize: () => (key: string) => key }));
 jest.mock('~/hooks/queries/data-provider', () => ({ useGetBsConfig: () => ({ data: {} }) }));
 jest.mock('~/components/Nav/NewChat', () => ({ useStartNewChat: () => jest.fn() }));
-jest.mock('~/components/zhgyl/FlightReplay', () => ({ FlightReplay: () => null }));
 jest.mock('~/components/zhgyl/scenes', () => ({ workspaceAsset: (path: string) => `/workspace/zhgyl/${path}`, advisorScene: () => '' }));
 jest.mock('./SidebarConversationList', () => ({ SidebarConversationList: () => null }));
 jest.mock('./SidebarProjects', () => ({ SidebarProjects: () => null }));

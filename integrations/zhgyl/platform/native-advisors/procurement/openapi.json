@@ -1,0 +1,167 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "中航采购历史与寻源只读接口",
+    "version": "1.0.0",
+    "description": "采购历史、比价、明确寻源、QPL/QSL名录核验及当前会话候选确认的确定性只读入口。request_json只传业务动作；接口地址、凭据、原始文件与上游状态均由服务端固定管理。"
+  },
+  "servers": [
+    {
+      "url": "http://zhgyl-procurement-bridge:8080"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "ApiKeyAuth": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "Authorization",
+        "description": "在工具中心配置完整 Bearer <专用服务密钥>；不得放入提示词、Skill、Schema或模型参数。"
+      }
+    },
+    "schemas": {
+      "ExecuteRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "request_json",
+          "context_id"
+        ],
+        "properties": {
+          "request_json": {
+            "type": "object",
+            "description": "直接传业务动作对象，不要序列化成字符串。首次历史示例：{\"action\":\"history\",\"model\":\"DEMO-QPL-001\"}。允许采购固定入口的动作字段；不得包含网址、凭据、page_files、回执或文件路径。",
+            "properties": {
+              "action": {
+                "type": "string"
+              },
+              "model": {
+                "type": "string"
+              },
+              "match_mode": {
+                "type": "string"
+              },
+              "purchaser": {
+                "type": "string"
+              },
+              "target_model": {
+                "type": "string"
+              },
+              "supplier_name": {
+                "type": "string"
+              },
+              "confirmation_id": {
+                "type": "string"
+              }
+            }
+          },
+          "context_id": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "首次调用传空字符串；后续在同一会话原样传回上一轮响应中的context_id，不得自行编造。"
+          }
+        }
+      },
+      "ExecuteResponse": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": [
+          "protocol",
+          "status",
+          "outcome",
+          "terminal",
+          "next_action",
+          "answer",
+          "context_id"
+        ],
+        "properties": {
+          "protocol": {
+            "type": "string",
+            "enum": [
+              "procurement-native-bridge-v1"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "final",
+              "user_clarification"
+            ]
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "terminal": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "next_action": {
+            "type": "string",
+            "enum": [
+              "none"
+            ]
+          },
+          "answer": {
+            "type": "string"
+          },
+          "context_id": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/procurement/execute": {
+      "post": {
+        "operationId": "procurement_execute",
+        "summary": "执行一次采购历史或明确寻源只读动作",
+        "description": "结果已由确定性代码生成。直接展示answer并结束本轮；terminal=true且next_action=none时不得追加第二次工具调用。技术失败不等于没有历史。",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExecuteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "业务成功、澄清、未知上下文、容量、上游或确定性执行失败均返回可展示的终态；技术失败不表示没有历史",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecuteResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "外层请求结构无效或试图传入内部配置/文件参数"
+          },
+          "401": {
+            "description": "服务鉴权失败"
+          },
+          "413": {
+            "description": "外层请求体超过上限"
+          },
+          "415": {
+            "description": "外层Content-Type错误"
+          },
+          "500": {
+            "description": "未分类内部故障"
+          }
+        }
+      }
+    }
+  }
+}

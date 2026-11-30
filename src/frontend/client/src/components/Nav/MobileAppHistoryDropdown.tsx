@@ -3,9 +3,11 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import AppAvator from '~/components/Avator';
+import { PROCUREMENT_PATH } from '~/components/zhgyl/procurementPath';
 
 import { useLocalize } from '~/hooks';
 import { useAppSidebar } from '~/pages/appChat/hooks/useAppSidebar';
+import { isProcurementAppChat } from '~/pages/appChat/appChatOrigin';
 import { AppSidebarConvoItem } from '~/pages/appChat/components/AppSidebarConvoItem';
 import { AppSwitcherDropdown } from '~/pages/appChat/components/AppSwitcherDropdown';
 import { currentChatState } from '~/pages/appChat/store/atoms';
@@ -218,10 +220,12 @@ export function MobileAppHistoryDropdown({
                                                 if (list.length > 0) {
                                                     switchConversation(list[0]);
                                                 } else if (flowId && flowType) {
-                                                    navigate(`/app/${flowId}/${flowType}`, {
+                                                    const procurement = isProcurementAppChat(location.pathname, location.search);
+                                                    const search = procurement ? `?returnTo=${encodeURIComponent(PROCUREMENT_PATH)}` : '';
+                                                    navigate(`/app/${flowId}/${flowType}${search}`, {
                                                         state: {
                                                             ...(location.state as object | null),
-                                                            fromDelete: true,
+                                                            fromDelete: !procurement,
                                                         },
                                                     });
                                                     onClose();

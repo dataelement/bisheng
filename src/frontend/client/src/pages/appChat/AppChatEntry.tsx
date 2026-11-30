@@ -4,33 +4,37 @@ import { useSetRecoilState } from 'recoil';
 import { getAppConversationsApi } from '~/api/apps';
 import { useLocalize } from '~/hooks';
 import { generateUUID } from '~/utils';
+import { PROCUREMENT_PATH } from '~/components/zhgyl/procurementPath';
 import {
     deriveAppChatOriginFromEntry,
     isAllowedAppChatReturn,
+    normalizeAppChatReturn,
     writeAppChatOrigin,
     writeAppChatReturnTo,
 } from '~/pages/appChat/appChatOrigin';
 import { ChatEmptyState } from './components/ChatEmptyState';
 import { appConversationsState } from './store/appSidebarAtoms';
+import { advisorEntryScene, AdvisorConversationLoading } from './AdvisorConversationShell';
 
 /**
  * Landing route for `/app/:fid/:type` (no chatId).
  *
- * Two entry modes:
+ * Entry modes:
  * - Normal entry (from explore card): resolve to the most recent conversation,
  *   or create a fresh one if the user has none yet. Redirects to
  *   `/app/{chatId}/:fid/:type` and this component unmounts.
  * - Post-delete-all (`location.state.fromDelete === true`): stays mounted and
  *   renders the empty-state panel; no auto-create.
+ * - Advisor question: always start a new conversation before forwarding the question.
  */
 export default function AppChatEntry() {
     const { fid, type } = useParams();
     const navigate = useNavigate();
     const location = useLocation();
-    const localize = useLocalize();
+    const newChatTitle = useLocalize()('com_ui_new_chat');
     const setConversations = useSetRecoilState(appConversationsState);
+    const startedAdvisorEntry = useRef<string>();
     const fromDelete = (location.state as { fromDelete?: boolean } | null)?.fromDelete === true;
-    const resolvedRef = useRef(false);
 
     // Flow-level info (name / logo / description) is loaded by SideNav's useAppSidebar
     // hook into currentAppInfoState, so the sidebar card is populated here too.
@@ -52,6 +56,10 @@ export default function AppChatEntry() {
         return null;
     }, [location.search, location.state]);
 
+    const question = (location.state as { advisorQuestion?: unknown } | null)?.advisorQuestion;
+    const advisorEntry = type === '5' && normalizeAppChatReturn(deriveReturnTo()) === PROCUREMENT_PATH;
+    const advisorQuestion = advisorEntry && typeof question === 'string' ? question.trim() : '';
+
     const navigateToNewChat = useCallback(() => {
         if (!fid || !type) return;
         const chatId = generateUUID(32);
@@ -63,7 +71,7 @@ export default function AppChatEntry() {
         setConversations((prev) => [
             {
                 id: chatId,
-                title: localize('com_ui_new_chat'),
+                title: newChatTitle,
                 flowId: fid,
                 flowType: Number(type),
                 updatedAt: new Date().toISOString(),
@@ -73,16 +81,23 @@ export default function AppChatEntry() {
         ]);
         navigate(`/app/${chatId}/${fid}/${type}${buildQs()}`, {
             replace: true,
-            state: location.state,
+            state: advisorQuestion ? { advisorScene: advisorEntryScene(location.state), advisorInitialMessage: { chatId, text: advisorQuestion } } : location.state,
         });
-    }, [fid, type, localize, setConversations, navigate, buildQs, location.search, location.state, deriveReturnTo]);
+    }, [fid, type, newChatTitle, setConversations, navigate, buildQs, location.search, location.state, deriveReturnTo, advisorQuestion]);
 
     useEffect(() => {
-        if (fromDelete || resolvedRef.current || !fid || !type) return;
-        resolvedRef.current = true;
+        if (fromDelete || !fid || !type) return;
+        if (advisorEntry) {
+            if (startedAdvisorEntry.current === location.key) return;
+            startedAdvisorEntry.current = location.key;
+            navigateToNewChat();
+            return;
+        }
+        let current = true;
         (async () => {
             try {
                 const res = await getAppConversationsApi(fid, 1, 100) as { data?: { list?: Array<{ chat_id: string }> } };
+                if (!current) return;
                 const list = res.data?.list ?? [];
                 if (list.length > 0) {
                     const chatId = list[0].chat_id;
@@ -98,10 +113,11 @@ export default function AppChatEntry() {
                     navigateToNewChat();
                 }
             } catch {
-                navigateToNewChat();
+                if (current) navigateToNewChat();
             }
         })();
-    }, [fromDelete, fid, type, navigate, navigateToNewChat, buildQs, deriveReturnTo, location.search, location.state]);
+        return () => { current = false; };
+    }, [fromDelete, fid, type, navigate, navigateToNewChat, buildQs, deriveReturnTo, location.key, location.search, location.state, advisorEntry]);
 
     if (fromDelete) {
         return (
@@ -113,5 +129,6 @@ export default function AppChatEntry() {
         );
     }
 
-    return null;
+    const scene = advisorEntry && advisorEntryScene(location.state);
+    return scene ? <AdvisorConversationLoading scene={scene} question={advisorQuestion} /> : null;
 }

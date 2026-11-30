@@ -2900,7 +2900,7 @@
           {
             "label": "質問例 1",
             "description": "輸送アドバイザー",
-            "text": "分荷証券 DEMO-TRN-001 の過去運賃を確認してください。",
+            "text": "分荷証券 ELC24018561 の過去運賃を確認してください。",
             "icon": "receipt-text"
           },
           {
@@ -2934,7 +2934,7 @@
           {
             "label": "質問例 1",
             "description": "通関アドバイザー",
-            "text": "分荷証券 DEMO-CUS-001 の通関費用と担当業者を確認してください。",
+            "text": "分荷証券 DFS26080009 の通関費用と担当業者を確認してください。",
             "icon": "files"
           },
           {
@@ -2951,7 +2951,7 @@
             "条件照合：仕向港・総重量・包装・危険物",
             "業者参考：類似経験・相違・業務根拠"
           ],
-          "example": "DEMO-CUS-001 · Historical costs and brokers",
+          "example": "DFS26080009 · Historical costs and brokers",
           "action": "通関担当を開く"
         },
         "emphasis": ""
@@ -3002,9 +3002,15 @@
       "empty": "一致なし",
       "skipped": "スキップ"
     },
-    "generalEntry": "または一般チャットを開始",
-    "replay": "↻ アニメーションを再生",
-    "reducedMotion": "システムで動きの軽減が有効です",
+    "advisorEntry": {
+      "question": "アドバイザーに質問",
+      "placeholder": "型番、運送状番号、または通関に関する質問を入力",
+      "advisor": "アドバイザー",
+      "choose": "アドバイザーを選択",
+      "general": "一般チャットへ",
+      "empty": "このアカウントで利用できるアドバイザーはありません",
+      "contactAdmin": "利用するには管理者に連絡してください。"
+    },
     "fillQuestion": "質問を入力：{{label}}",
     "openingLabel": "{{label}}の案内",
     "quickTasks": "{{label}}のクイックタスク",
@@ -3138,7 +3144,31 @@
       "keepPrevious": "同一記録がないため前段階を維持",
       "sameCondition": "同じ条件で絞り込み",
       "matchDetails": "照合の詳細は業務結果を参照してください。",
-      "submitting": "要求を送信しています。タスクの受け付け待ちです"
+      "submitting": "要求を送信しています。タスクの受け付け待ちです",
+      "nativeProcurementTool": "調達の検索・照合を実行",
+      "nativeTransportTool": "輸送検索を実行",
+      "nativeCustomsTool": "通関検索を実行",
+      "nativeNamedTool": "{{name}}を呼び出す",
+      "nativeTool": "業務ツールを呼び出す",
+      "nativeFlow": "業務フローを実行",
+      "nativeKnowledge": "資料を検索",
+      "nativeToolRunning": "ツール開始を受信しました。実際の応答を待っています",
+      "nativeToolReturned": "ツール応答を受信しました。業務上の結論は今回の結果と根拠を参照してください",
+      "nativeToolFailed": "ツールでエラーが発生し、この手順は完了していません",
+      "nativeToolInterrupted": "完全な応答がないため、完了とは判断しません",
+      "nativeIncomplete": "完全な結果がありません。接続を確認するか、再度質問してください",
+      "nativeProcurementCounts": "{{model}} · 元のバッチ {{original}} 件、現在の一致 {{matched}} 件",
+      "nativeQualificationCounts": "履歴 {{groups}} グループ · 採用 {{included}} 件 · 除外または確認待ち {{excluded}} 件",
+      "nativeHistoricalMatch": "書類と条件に基づく履歴検索",
+      "nativeFullMatch": "条件に完全一致",
+      "nativeApproximateMatch": "条件に近似一致",
+      "nativeWeakMatch": "保護条件のみ一致し、品目、重量、寸法は一致していません。",
+      "nativeFeeCoverage": "一致明細 {{rows}} 件 · 重複を除いた請求書 {{bills}} 件",
+      "nativeCandidateCount": "過去の実績に基づく通関業者候補 {{count}} 件",
+      "nativeIncompleteSummary": "結果は未確認",
+      "nativeReplyReturned": "回答を受信しました。ツール実行記録は以下に残ります",
+      "nativeNoToolReply": "ツール呼び出しのない直接回答です。業務データの検索実行は未確認です",
+      "nativeReplySummary": "回答を受信しました"
     },
     "sharedFeeHint": "共通費用の注意：",
     "forecastLoadFailed": "予測ページを読み込めません。",

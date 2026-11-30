@@ -1,3 +1,5 @@
+import { PROCUREMENT_PATH } from '~/components/zhgyl/procurementPath';
+import { isProcurementAppChat } from '~/pages/appChat/appChatOrigin';
 import { useWorkspaceTheme } from '~/components/zhgyl/useWorkspaceTheme';
 import { DesktopShellBridge } from "./DesktopShellBridge";
 import { isDesktopEmbedded } from "~/components/Chat/desktopEmbedding";
@@ -73,23 +75,24 @@ function SidebarItem({
       onClick={handleClick}
       className={cn(
         "flex cursor-pointer rounded-lg transition-colors hover:bg-fill-2",
+        active && "bg-[#dfeaf5] text-[#1f5d95] hover:bg-[#dfeaf5]",
         showLabel
           ? "mx-2 h-[44px] items-center justify-start gap-2 px-2 py-2"
           : "w-14 flex-col items-center justify-center gap-0.5 py-2",
       )}
     >
       {React.cloneElement((active && activeIcon ? activeIcon : icon) as React.ReactElement, {
-        className: cn(showLabel ? "size-4" : "size-5", active ? "text-blue-500" : "text-text-3"),
+        className: cn(showLabel ? "size-4" : "size-5", active ? "text-[#1f5d95]" : "text-text-3"),
       })}
       {showLabel ? (
-        <span className={cn("text-[14px] leading-[20px]", active ? "text-blue-500" : "text-text-1")}>
+        <span className={cn("text-[14px] leading-[20px]", active ? "font-semibold text-[#1f5d95]" : "text-text-1")}>
           {label}
         </span>
       ) : (
         <span
           className={cn(
             "max-w-full break-words text-center text-caption-sm",
-            active ? "font-medium text-blue-500" : "text-text-3",
+            active ? "font-semibold text-[#1f5d95]" : "text-text-3",
           )}
         >
           {label}
@@ -125,7 +128,7 @@ function Sidebar({
     <div
       className={cn(
         showExpandedHubSidebar ? (overlay ? "w-full" : "w-[38vw]") : "w-16",
-        "dsh-system-sidebar h-[100dvh] flex flex-col justify-between py-4 px-2 shrink-0 bg-[rgb(227, 227, 227)]",
+        "dsh-system-sidebar h-[100dvh] flex flex-col justify-between border-r border-[#dbe4e8] bg-[#eaf0f2] py-4 px-2 shrink-0",
         // Rail: let the content column shrink to its 44px width instead of stretching the track.
         // Expanded drawer keeps the stretched full-width layout.
         showExpandedHubSidebar ? undefined : "items-center",
@@ -231,6 +234,7 @@ export default function MainLayout() {
   }
   const isAppsExploreRoute = Boolean(matchPath({ path: "/apps/explore", end: true }, pathForMatch));
   const isAppChatRoute = /^\/app(\/|$)/.test(pathname);
+  const isAdvisorConversation = isProcurementAppChat(pathname, search);
   const isChannelRoute = /^\/channel(\/|$)/.test(pathname);
   const isSettingsRoute = /^\/settings(\/|$)/.test(pathname);
   const isKnowledgeSettingsRoute = Boolean(
@@ -254,10 +258,11 @@ export default function MainLayout() {
   const isCapabilitiesRoute = /^\/capabilities(\/|$)/.test(pathname);
   /** Pages that read their view from the query string: a page react-activation froze keeps
    *  its old router context, so they are mounted fresh instead of cached. */
+  const isProcurementRoute = pathForMatch === PROCUREMENT_PATH;
   const isQueryDrivenRoute = isSkillsRoute || isSquareRoute || isCapabilitiesRoute;
   // Knowledge, channel pages and app conversations use the active router context,
   // including the selected list tab and the current detail route.
-  const isLiveRoute = isQueryDrivenRoute || isKnowledgeRoute || isChannelRoute || isAppChatRoute;
+  const isLiveRoute = isQueryDrivenRoute || isKnowledgeRoute || isChannelRoute || isAppChatRoute || isProcurementRoute;
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [systemMenuOpen, setSystemMenuOpen] = useRecoilState(store.mobileSystemMenuOpenState);
   // 移动端：所有主功能页(应用会话 / apps / channel / knowledge / 主站会话 / 无权限占位页)都隐藏
@@ -271,6 +276,7 @@ export default function MainLayout() {
       isChatHomeRoute ||
       isMenuUnavailableRoute ||
       isSettingsRoute ||
+      isProcurementRoute ||
       isQueryDrivenRoute);
   /** H5: 系统主菜单露出 — 子页面顶栏菜单触发,内容向右滑出 w-16,点击页面其它位置或导航即关闭 */
   const systemMenuRevealing =
@@ -367,7 +373,7 @@ export default function MainLayout() {
   // Track last visited path per sidebar section.
   // Runs synchronously before Sidebar renders in the same cycle.
   if (/^\/(c|linsight)(\/|$)/.test(pathname) && pathname !== "/c/skills") lastSectionPaths.home = pathname;
-  else if (/^\/(apps|app)(\/|$)/.test(pathname)) {
+  else if (!isAdvisorConversation && /^\/(apps|app)(\/|$)/.test(pathname)) {
     // 应用广场是应用中心的子页；从其它模块再点「应用」时应回到应用中心，而非恢复广场路由
     lastSectionPaths.apps = pathname.startsWith("/apps/explore") ? "/apps" : pathname;
   } else if (/^\/channel(\/|$)/.test(pathname)) lastSectionPaths.channel = pathname;
@@ -395,7 +401,7 @@ export default function MainLayout() {
     <div
       className={cn(
         "relative flex w-screen",
-        (isChatHomeRoute || !showPlatformNavigation) && "dsh-web-chat",
+        (isChatHomeRoute || isAdvisorConversation || !showPlatformNavigation) && "dsh-web-chat",
         // Desktop is a flat white page split by the sidebar's hairline (Figma 13139:111431);
         // mobile keeps the gray backdrop its sliding panels are drawn against.
         isMobile ? "min-h-[100dvh] overflow-x-clip bg-fill-1" : "h-[100dvh] overflow-hidden bg-white",
@@ -482,7 +488,7 @@ export default function MainLayout() {
           >
             {/* 移动端顶栏:无权限占位页本身没有汉堡入口,这里补一个,与会话/知识页一致,
                 避免收起侧栏后用户无法唤出系统菜单。 */}
-            {shouldHideSidebarOnMobileAppsArea && !isChannelRoute && !isAppChatRoute ? (
+            {shouldHideSidebarOnMobileAppsArea && !isChannelRoute && (!isAppChatRoute || isAdvisorConversation) ? (
               <div className="sticky top-0 z-[50] w-full shrink-0 bg-white pt-[calc(env(safe-area-inset-top,0px)+8px)]">
                 <div className="relative flex h-11 min-h-11 w-full flex-row items-center justify-between px-4">
                   <button
@@ -493,14 +499,16 @@ export default function MainLayout() {
                   >
                     <Outlined.SidebarMenu className="size-5" />
                   </button>
-                  {isQueryDrivenRoute ? (
+                  {isQueryDrivenRoute || isProcurementRoute || isAdvisorConversation ? (
                     <span className="pointer-events-none absolute left-1/2 -translate-x-1/2 truncate text-[16px] font-medium leading-6 text-text-1">
                       {localize(
                         isSquareRoute
                           ? "com_workbench_sidebar.square"
                           : isCapabilitiesRoute
                             ? "com_capability_center.title"
-                            : "com_skill_center_title",
+                            : isProcurementRoute || isAdvisorConversation
+                              ? "zhgyl.navigation"
+                              : "com_skill_center_title",
                       )}
                     </span>
                   ) : null}

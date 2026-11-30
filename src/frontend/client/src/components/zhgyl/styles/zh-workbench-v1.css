@@ -3,7 +3,6 @@
 .zh-workbench .dsh-chat-surface{background:var(--zh-bg)}
 .zh-brandbar{height:64px;flex:0 0 64px;display:flex;align-items:center;justify-content:space-between;gap:20px;padding:0 30px;background:white;border-bottom:1px solid var(--zh-line);position:relative;z-index:12}
 .zh-brand-left{display:flex;align-items:center;gap:22px;min-width:0}.zh-brand-left img{width:139px;height:40px;object-fit:contain}.zh-brand-title{padding-left:22px;border-left:1px solid var(--zh-line);color:var(--zh-ink);font-size:15px;font-weight:600;line-height:22px}.zh-brand-title small{display:block;font-size:11px;font-weight:400;color:var(--zh-muted);letter-spacing:.3px}.zh-brandbar>a{font-size:12px;color:var(--zh-blue);text-decoration:none;border:1px solid var(--zh-line);padding:6px 11px;border-radius:7px;white-space:nowrap}
-.zh-workbench aside.h-\[100dvh\]{background:#eef3f9!important;border-color:var(--zh-line)!important}
 .zh-workbench .dsh-chat-landing{background:var(--zh-bg)!important;overflow-y:auto!important}
 .zh-workbench .dsh-chat-hero{max-width:1100px!important;width:100%!important;padding:0 32px 20px!important;gap:18px!important}
 .zh-workbench .assistant-home{width:100%;max-width:100%!important;margin:46px 0 10px!important;padding:0!important}
@@ -40,9 +39,6 @@ body.zh-workbench .dsh-chat-surface [data-assistant-result] table[data-assistant
 body.zh-workbench .dsh-chat-surface [data-assistant-result] table[data-assistant-table] td[data-zh-wrap],body.zh-workbench .bs-mkdown table td[data-zh-wrap]{white-space:normal!important;min-width:245px;max-width:380px;overflow-wrap:break-word!important;line-height:22px!important}
 /* Customer correction: one left brand, richer task entry, native traces hidden. */
 body.zh-workbench .zh-brandbar,body.zh-workbench .zh-home-guide{display:none!important}
-body.zh-workbench aside a[aria-label="返回首页"]{height:55px!important;min-height:55px!important;padding:0 3px!important;justify-content:flex-start;overflow:visible}
-body.zh-workbench aside a[aria-label="返回首页"]>:not(.zh-sidebar-logo){display:none!important}
-.zh-sidebar-logo{display:block;width:172px;height:50px;object-fit:contain;object-position:left center}
 body.zh-workbench .dsh-chat-surface .animate-thinking-appear{display:none!important}
 body.zh-workbench .dsh-chat-surface[data-assistant-home="true"] .dsh-chat-landing{padding:44px 40px 28px!important}
 body.zh-workbench .dsh-chat-surface .dsh-chat-hero{max-width:1120px!important;padding:0 16px 18px!important}

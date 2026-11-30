@@ -140,6 +140,44 @@ def resolve_scope(query,source,spec,customer,start,months):
     return {'specs':specs,'customer':customer,'start_month':start,'months':months}
 
 
+def delivery_punctuality(records, cutoff):
+    """Measure completed deliveries against the promised date in the frozen snapshot."""
+    fields = ('on_time_orders', 'late_orders', 'overdue_orders', 'not_overdue_orders')
+    totals = dict.fromkeys(fields, 0)
+    by_month = {}
+    missing_plan = 0
+    for row in records:
+        planned = row.get('expected_delivery_date')
+        if not planned:
+            missing_plan += 1
+            continue
+        actual = row.get('actual_delivery_date')
+        if actual and actual <= cutoff:
+            status = 'on_time_orders' if actual <= planned else 'late_orders'
+        else:
+            status = 'overdue_orders' if planned < cutoff else 'not_overdue_orders'
+        month_stats = by_month.setdefault(planned[:7], dict.fromkeys(fields, 0))
+        month_stats[status] += 1
+        totals[status] += 1
+
+    def add_rate(counts):
+        samples = counts['on_time_orders'] + counts['late_orders']
+        return {**counts, 'sample_orders': samples,
+                'on_time_rate_pct': round(counts['on_time_orders'] * 100 / samples, 1) if samples else None}
+
+    monthly = []
+    if by_month:
+        month = min(by_month)
+        last_observed = cutoff[:7]
+        while month <= last_observed:
+            monthly.append({'month': month, **add_rate(by_month.get(month, dict.fromkeys(fields, 0)))})
+            month = add_month(month, 1)
+        # Future planned cohorts are useful in the detail table, but do not extend the historical chart.
+        monthly.extend({'month': key, **add_rate(by_month[key])} for key in sorted(by_month) if key > last_observed)
+    return {**add_rate(totals), 'missing_plan_orders': missing_plan, 'as_of': cutoff, 'monthly': monthly,
+            'note': '按计划交付月份统计。实际交付日不晚于计划为准时。准时率以截至数据日、计划和实际日期齐全的已交付订单为分母。未交付与缺计划日期单列。'}
+
+
 def build_analytics(history,source,selected_customer='all'):
     months=history['monthly'];previous=months[-6:-3];current=months[-3:]
     comparison=f"{previous[0]['month']}—{previous[-1]['month']} 对比 {current[0]['month']}—{current[-1]['month']}（含当月截至{source['cutoff']}）"
@@ -164,7 +202,10 @@ def build_analytics(history,source,selected_customer='all'):
             context.insert(0,{'id':r['source_id'],'type':'current_order','title':f"当期订单 {r['order_id']}",'date':r['date'],'source':r['source_id'],'detail':f"{r['customer']}，{r['spec']}，{r['quantity']:g}件，单价{r['unit_price']:g} CNY。",'impact':'已纳入当月样本；实际交付尚待确认，不将期望交付当成完成。','is_synthetic':True})
     avg=round(sum(days)/len(days),1) if days else None
     note=f"{len(days)}笔已完成交付的平均周期为{avg}天；{len(history['records'])-len(days)}笔未完成交付不计入平均。" if days else '当前没有完成交付样本，不能估算交付周期。'
-    return {'quantity_trend':{'previous':pq,'current':cq,'change_pct':change(pq,cq),'comparison':comparison},'price_trend':{'previous':pp,'current':cp,'change_pct':change(pp,cp) if pp is not None and cp is not None else None,'comparison':comparison},'delivery':{'avg_days':avg,'min_days':min(days) if days else None,'max_days':max(days) if days else None,'completed_orders':len(days),'open_orders':len(history['records'])-len(days),'monthly':delivery_months,'note':note},'customer_changes':customer_changes,'context':context}
+    delivery={'avg_days':avg,'min_days':min(days) if days else None,'max_days':max(days) if days else None,
+              'completed_orders':len(days),'open_orders':len(history['records'])-len(days),'monthly':delivery_months,'note':note,
+              'punctuality':delivery_punctuality(history['records'],source['cutoff'])}
+    return {'quantity_trend':{'previous':pq,'current':cq,'change_pct':change(pq,cq),'comparison':comparison},'price_trend':{'previous':pp,'current':cp,'change_pct':change(pp,cp) if pp is not None and cp is not None else None,'comparison':comparison},'delivery':delivery,'customer_changes':customer_changes,'context':context}
 
 
 def analyze(query,gateway,source,spec=None,customer='all',start_month='2026-12',months=12):

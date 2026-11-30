@@ -11,11 +11,6 @@
     radial-gradient(ellipse at 83% 48%, #b8d8e8 0%, #d4e9f3 31%, #eaf4f8 58%, transparent 73%),
     linear-gradient(115deg, #fcfefe, #edf6fa 52%, #cfe4ef);
 }
-body:is(.zh-workbench, .zh-orders-open, .zh-orders-ai) aside {
-  background: var(--aviation-sidebar) !important;
-  border-right-color: var(--aviation-border) !important;
-}
-
 body.zh-workbench .dsh-chat-surface:is([data-assistant-home="true"], [data-scene-theme]),
 body.zh-workbench .dsh-chat-surface:is([data-assistant-home="true"], [data-scene-theme]) .dsh-chat-landing,
 body:is(.zh-orders-open, .zh-orders-ai) .dsh-chat-surface,

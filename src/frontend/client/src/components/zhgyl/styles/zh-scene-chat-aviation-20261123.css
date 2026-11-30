@@ -25,11 +25,6 @@
   --scene-heading-background: linear-gradient(108deg, #fdfefe, var(--scene-tint) 62%, #ebe0cd);
 }
 
-body.zh-workbench:has(.dsh-chat-surface[data-scene-theme]) aside {
-  background: #eaf0f2 !important;
-  border-right-color: #dce5e8 !important;
-}
-
 .zh-workbench .dsh-chat-surface[data-scene-theme] .dsh-chat-landing {
   background: var(--scene-paper) !important;
 }
@@ -55,7 +50,7 @@ body.zh-workbench:has(.dsh-chat-surface[data-scene-theme]) aside {
   font-weight: 650;
 }
 
-.zh-workbench .dsh-chat-surface[data-scene-theme] .assistant-chat-heading > :is(span, a) {
+.zh-workbench .dsh-chat-surface[data-scene-theme] .assistant-chat-heading > :is(span, a, button) {
   z-index: 2;
   position: relative;
 }

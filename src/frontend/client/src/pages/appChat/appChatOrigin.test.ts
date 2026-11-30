@@ -14,8 +14,14 @@ it.each(['/square?type=apps', '/workspace/square?type=apps'])('accepts the apps 
   expect(deriveAppChatOriginFromEntry('', { appSurfaceReturn: path })).toBe('explore');
 });
 
-it.each(['/square?type=skills', '/square?type=apps&next=https://example.com', 'https://example.com/square?type=apps', '//example.com/square?type=apps'])('keeps unsupported return targets outside the allowlist: %s', path => {
+it.each(['/square?type=skills', '/procurement?next=https://example.com', '//example.com/procurement', '/square?type=apps&next=https://example.com', 'https://example.com/square?type=apps', '//example.com/square?type=apps'])('keeps unsupported return targets outside the allowlist: %s', path => {
   expect(normalizeAppChatReturn(path)).toBeNull();
+});
+
+it('normalizes the workspace procurement route as a home entry', () => {
+  const path = '/workspace/procurement';
+  expect(normalizeAppChatReturn(path)).toBe('/procurement');
+  expect(deriveAppChatOriginFromEntry(`?returnTo=${encodeURIComponent(path)}`, null)).toBe('home');
 });
 
 it('preserves square return through new conversations and query removal', () => {
@@ -24,7 +30,7 @@ it('preserves square return through new conversations and query removal', () => 
   expect(resolveAppChatExitNavigateTarget('next', { search: '' })).toBe('/square?type=apps');
 });
 
-it.each(['/apps', '/apps/explore', '/c/new'] as const)('preserves the existing %s return contract', path => {
+it.each(['/apps', '/apps/explore', '/c/new', '/procurement'] as const)('preserves the existing %s return contract', path => {
   expect(resolveAppChatExitNavigateTarget(undefined, { search: `?returnTo=${encodeURIComponent(path)}` })).toBe(path);
   expect(resolveAppChatExitNavigateTarget(undefined, { search: '', state: { appSurfaceReturn: path } })).toBe(path);
 });

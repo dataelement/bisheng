@@ -2908,9 +2908,9 @@
         "examples": [
           {
             "label": "从历史单据开始",
-            "description": "DEMO-TRN-001 · 查历史运费",
+            "description": "ELC24018561 · 查历史运费",
             "icon": "receipt-text",
-            "text": "查分单 DEMO-TRN-001 的历史运输费用。"
+            "text": "查分单 ELC24018561 的历史运输费用。"
           },
           {
             "label": "从新货条件开始",
@@ -2944,9 +2944,9 @@
         "examples": [
           {
             "label": "从历史单据开始",
-            "description": "DEMO-CUS-001 · 查报关费和承办代理",
+            "description": "DFS26080009 · 查报关费和承办代理",
             "icon": "files",
-            "text": "查分单 DEMO-CUS-001 当时的报关代理和报关费。"
+            "text": "查分单 DFS26080009 当时的报关代理和报关费。"
           },
           {
             "label": "从新货条件开始",
@@ -2962,7 +2962,7 @@
             "条件匹配：目的港、毛重、包装与危化属性",
             "代理参考：同类经验、匹配差异与业务依据"
           ],
-          "example": "DEMO-CUS-001 · 历史报关费用与代理",
+          "example": "DFS26080009 · 历史报关费用与代理",
           "action": "进入报关参谋"
         },
         "emphasis": "把分单号、主单号、合同号或费用单号发给我，就可以开始。"
@@ -3014,9 +3014,15 @@
       "empty": "无匹配",
       "skipped": "已跳过"
     },
-    "generalEntry": "或者，直接开始通用对话",
-    "replay": "↻ 重播动效",
-    "reducedMotion": "系统已设为减少动态效果",
+    "advisorEntry": {
+      "question": "向参谋提问",
+      "placeholder": "输入型号、运单号或报关问题",
+      "advisor": "参谋",
+      "choose": "选择参谋",
+      "general": "去普通会话",
+      "empty": "当前账号暂无可用参谋",
+      "contactAdmin": "如需使用，请联系管理员开通。"
+    },
     "fillQuestion": "填入问法：{{label}}",
     "openingLabel": "{{label}}开场白",
     "quickTasks": "{{label}}快捷任务",
@@ -3150,7 +3156,31 @@
       "keepPrevious": "没有相同记录，保留上一层结果",
       "sameCondition": "按相同条件筛选",
       "matchDetails": "逐级匹配明细见业务结果。",
-      "submitting": "需求正在提交，等待任务接收"
+      "submitting": "需求正在提交，等待任务接收",
+      "nativeProcurementTool": "执行采购查询与核验",
+      "nativeTransportTool": "执行运输查询",
+      "nativeCustomsTool": "执行报关查询",
+      "nativeNamedTool": "调用{{name}}",
+      "nativeTool": "调用业务工具",
+      "nativeFlow": "调用业务流程",
+      "nativeKnowledge": "检索资料",
+      "nativeToolRunning": "已收到工具开始事件，正在等待实际回执",
+      "nativeToolReturned": "工具回执已返回；业务结论以本轮结果与依据为准",
+      "nativeToolFailed": "工具返回错误，本步未完成",
+      "nativeToolInterrupted": "本步未取得完整回执，不作完成判断",
+      "nativeIncomplete": "未取得完整结果；请检查连接或重新提问",
+      "nativeProcurementCounts": "{{model}} · 原批次 {{original}} 条，当前匹配 {{matched}} 条",
+      "nativeQualificationCounts": "历史条件组 {{groups}} 项 · 保留 {{included}} 项 · 排除或待核验 {{excluded}} 项",
+      "nativeHistoricalMatch": "按单据与条件查询历史",
+      "nativeFullMatch": "完整条件匹配",
+      "nativeApproximateMatch": "近似条件匹配",
+      "nativeWeakMatch": "仅保护条件命中，物料、重量和尺寸均未匹配；属于弱参考",
+      "nativeFeeCoverage": "{{rows}} 条命中明细 · {{bills}} 张去重账单",
+      "nativeCandidateCount": "{{count}} 项报关代理历史经验候选",
+      "nativeIncompleteSummary": "结果未确认",
+      "nativeReplyReturned": "本轮回复已返回，工具执行记录保留如下",
+      "nativeNoToolReply": "本轮直接回复，未收到工具调用记录；不代表已查询业务数据",
+      "nativeReplySummary": "本轮回复已返回"
     },
     "sharedFeeHint": "共享费用提示：",
     "forecastLoadFailed": "预测页面暂时无法加载。",

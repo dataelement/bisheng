@@ -13,6 +13,7 @@ import { SideNav } from '~/pages/appChat/SideNav';
 import {
     copyAppChatReturnTo,
     copyAppChatOrigin,
+    isProcurementAppChat,
     normalizeAppChatReturn,
     resolveAppChatExitNavigateTarget,
     writeAppChatReturnTo,
@@ -50,6 +51,7 @@ export default function AppRoot() {
     const isAppConversationRoute = /^\/app\/[^/]+\/[^/]+\/[^/]+(?:\/|$)/.test(location.pathname);
     /** AppRoot 仅挂在 /app/*；含 `/app/:fid/:type` 入口，不能用仅三段的 isAppConversationRoute 控制顶栏 */
     const isAppSurface = location.pathname.includes('/app/');
+    const isAdvisorSurface = isProcurementAppChat(location.pathname, location.search);
     const scrollLockPrevRef = useRef<{ body: string; html: string } | null>(null);
 
     type AppSurfaceLocationState = { appSurfaceReturn?: string };
@@ -143,6 +145,9 @@ export default function AppRoot() {
 
     if (!isAuthenticated) {
         return null;
+    }
+    if (isAdvisorSurface) {
+        return <Outlet context={{ navVisible, setNavVisible } satisfies ContextType} />;
     }
     // Root uses h-full so it fills the MainLayout panel whatever that panel's
     // height is; inner height math is relative (100%) too.

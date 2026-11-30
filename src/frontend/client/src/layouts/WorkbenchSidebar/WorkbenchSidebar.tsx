@@ -1,4 +1,3 @@
-import { FlightReplay } from '~/components/zhgyl/FlightReplay';
 import { workspaceAsset } from '~/components/zhgyl/scenes';
 import { Dropdown, DropdownItem } from "@bisheng/ui";
 import { Tooltip } from '@bisheng/ui';
@@ -7,7 +6,6 @@ import type { MouseEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useStartNewChat } from '~/components/Nav/NewChat';
 import { useLocalize } from '~/hooks';
-import { useGetBsConfig } from '~/hooks/queries/data-provider';
 import { cn } from '~/utils';
 import { getPlatformAdminPanelUrl } from '~/utils/platformAdminUrl';
 import { UserPopMenu } from '../UserPopMenu';
@@ -18,10 +16,7 @@ import { splitSidebarEntries, useSidebarEntries } from './useSidebarEntries';
 import { SidebarNavRow, SIDEBAR_NAV_ROW_CLASS_NAME as NAV_ROW } from './SidebarNavRow';
 import { sidebarChatEntry } from './sidebarChatEntry';
 
-/** Shown next to the logo when the admin has not configured a 首页 display name. */
-const DEFAULT_BRAND_NAME = 'BISHENG';
-
-const BRAND_LINK = 'flex h-8 min-w-0 items-center gap-2.5';
+const BRAND_LINK = 'flex h-[55px] min-h-[55px] min-w-0 items-center overflow-visible px-[3px]';
 
 /**
  * Desktop workbench sidebar (Figma 13139:111432): brand row, module entries, 项目,
@@ -42,7 +37,6 @@ export function WorkbenchSidebar({ hidden = false }: WorkbenchSidebarProps) {
   const localize = useLocalize();
   const { pathname, search } = useLocation();
   const selectedChatEntry = sidebarChatEntry(pathname, search);
-  const { data: bsConfig } = useGetBsConfig();
   const navigate = useNavigate();
   const { links, showAdminEntry } = useWorkbenchNavLinks();
   const allEntries = useSidebarEntries();
@@ -51,8 +45,6 @@ export function WorkbenchSidebar({ hidden = false }: WorkbenchSidebarProps) {
   const homeLink = links.find((link) => link.section === 'home');
   const { shown: entries, more: moreEntries } = splitSidebarEntries(allEntries, homeLink !== undefined);
   const moreActive = moreEntries.some((entry) => entry.active);
-  const brandName = bsConfig?.homeMenuDisplayName?.trim() || DEFAULT_BRAND_NAME;
-  const logoSrc = bsConfig?.sidebarIcon?.image ? __APP_ENV__.BASE_URL + bsConfig.sidebarIcon.image : '';
 
   // A granted 首页 starts a fresh chat; without the grant the link target is the
   // menu-unavailable placeholder and must navigate normally.
@@ -71,21 +63,21 @@ export function WorkbenchSidebar({ hidden = false }: WorkbenchSidebarProps) {
   };
 
   const brand = (
-    <>
-      <img src={workspaceAsset('company-logo.png')} className="zh-sidebar-logo" alt={localize('zhgyl.brand')} />
-      {logoSrc ? <img src={logoSrc} className="size-6 shrink-0 object-contain" alt="" /> : null}
-      <span className="truncate text-h4 font-semibold text-text-1">{brandName}</span>
-    </>
+    <img
+      src={workspaceAsset('company-logo-transparent.png')}
+      className="block h-[50px] w-[172px] max-w-full shrink-0 object-contain object-left"
+      alt={localize('zhgyl.brand')}
+    />
   );
 
   return (
     <aside
       className={cn(
-        'h-[100dvh] w-[240px] shrink-0 flex-col gap-3 overflow-hidden border-r-[0.5px] border-border-base bg-white px-3 pb-3 pt-5',
+        'h-[100dvh] w-[240px] shrink-0 flex-col gap-3 overflow-hidden border-r border-[#dbe4e8] bg-[#eaf0f2] px-3 pb-3 pt-5',
         hidden ? 'hidden' : 'flex',
       )}
     >
-      <div className="flex h-8 w-full shrink-0 items-center px-2">
+      <div className="flex h-[55px] w-full shrink-0 items-center px-2">
         {homeLink ? (
           <Link
             to={brandTarget}
@@ -105,7 +97,7 @@ export function WorkbenchSidebar({ hidden = false }: WorkbenchSidebarProps) {
           <SidebarNavRow
             to={homeGranted ? '/c/new' : homeLink.to}
             icon={<Outlined.MessagePlus />}
-            label={localize('zhgyl.navigation')}
+            label={localize('com_nav_start_new_chat')}
             entryId="home"
             active={selectedChatEntry === 'home'}
             onClick={handleNewChat}
@@ -137,7 +129,7 @@ export function WorkbenchSidebar({ hidden = false }: WorkbenchSidebarProps) {
              </>}>
               <button
                 type="button"
-                className={cn(NAV_ROW, 'data-[state=open]:bg-fill-1', moreActive && 'bg-fill-2 hover:bg-fill-2')}
+                className={cn(NAV_ROW, 'data-[state=open]:bg-fill-1', moreActive && 'bg-[#dfeaf5] font-semibold text-[#1f5d95] hover:bg-[#dfeaf5]')}
               >
                 <Outlined.More className="size-4 shrink-0" />
                 <span className="min-w-0 flex-1 truncate py-px">{localize('com_workbench_sidebar.more')}</span>
@@ -152,7 +144,6 @@ export function WorkbenchSidebar({ hidden = false }: WorkbenchSidebarProps) {
         <div className="min-h-0 flex-1" />
       )}
 
-      <FlightReplay />
       <div className="h-px w-full shrink-0 bg-border-base" />
       {/* Two controls, one row chrome: both 32px tall with the nav rows' 8px radius and
           fill-1 hover — the account button stretches, the admin link is the 32px square. */}

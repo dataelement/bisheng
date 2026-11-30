@@ -1,0 +1,149 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "报关代理与历史费用查询 API",
+    "version": "1.0.0",
+    "description": "独立只读业务服务。使用受保护的上游连接配置和确定性报关查询引擎，不接受模型提交的凭据、URL、路径或写操作。"
+  },
+  "servers": [
+    {
+      "url": "http://customs-native-api:8080"
+    }
+  ],
+  "paths": {
+    "/customs/execute": {
+      "post": {
+        "operationId": "customs_execute",
+        "summary": "报关代理推荐与历史费用查询",
+        "description": "报关唯一只读业务入口。request_json 是严格 JSON 对象，动作仅限 history、inquiry、detail、show、filter、reset、explain_limits。首次 context_id 传空字符串；续问逐字传上次返回的 context_id。返回 answer 直接展示并结束；失败也结束，不重试、不改用其他工具。 历史传 query，例如 {\"action\":\"history\",\"query\":{\"house_numbers\":[\"DFS26080009\"]}}。推荐代理传 target，例如 {\"action\":\"inquiry\",\"target\":{\"destination\":\"PVG\",\"model\":\"BMS10-146 TYPE I\",\"gross_weight_kg\":100,\"length_cm\":100,\"width_cm\":80,\"height_cm\":60,\"dangerous_goods\":\"危化品\"}}。缺少条件时省略未知值，由服务提示补齐。详情传 {\"action\":\"detail\",\"reference\":\"F01\"}。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "request_json",
+                  "context_id"
+                ],
+                "properties": {
+                  "request_json": {
+                    "type": "object",
+                    "description": "历史传 query，例如 {\"action\":\"history\",\"query\":{\"house_numbers\":[\"DFS26080009\"]}}。推荐代理传 target，例如 {\"action\":\"inquiry\",\"target\":{\"destination\":\"PVG\",\"model\":\"BMS10-146 TYPE I\",\"gross_weight_kg\":100,\"length_cm\":100,\"width_cm\":80,\"height_cm\":60,\"dangerous_goods\":\"危化品\"}}。缺少条件时省略未知值，由服务提示补齐。详情传 {\"action\":\"detail\",\"reference\":\"F01\"}。",
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "history",
+                          "inquiry",
+                          "detail",
+                          "show",
+                          "filter",
+                          "reset",
+                          "explain_limits"
+                        ]
+                      },
+                      "reference": {
+                        "type": "string"
+                      },
+                      "query": {
+                        "type": "object",
+                        "description": "仅用于 history，用于查已有报关单。"
+                      },
+                      "target": {
+                        "type": "object",
+                        "description": "仅用于 inquiry，填写自然语言中已明确的货物条件。不要放在 query 下。",
+                        "properties": {
+                          "destination": {
+                            "type": "string",
+                            "description": "目的港，如 PVG。"
+                          },
+                          "model": {
+                            "type": "string",
+                            "description": "规格型号。"
+                          },
+                          "gross_weight_kg": {
+                            "type": "number",
+                            "exclusiveMinimum": true,
+                            "minimum": 0,
+                            "description": "毛重，单位 kg。"
+                          },
+                          "length_cm": {
+                            "type": "number",
+                            "exclusiveMinimum": true,
+                            "minimum": 0,
+                            "description": "包装长，单位 cm。"
+                          },
+                          "width_cm": {
+                            "type": "number",
+                            "exclusiveMinimum": true,
+                            "minimum": 0,
+                            "description": "包装宽，单位 cm。"
+                          },
+                          "height_cm": {
+                            "type": "number",
+                            "exclusiveMinimum": true,
+                            "minimum": 0,
+                            "description": "包装高，单位 cm。"
+                          },
+                          "dangerous_goods": {
+                            "type": "string",
+                            "enum": [
+                              "危化品",
+                              "非危化品"
+                            ],
+                            "description": "只有明确提供时填写，缺省不视为非危化品。"
+                          },
+                          "package_count": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "包装数量，可省略。"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "context_id": {
+                    "type": "string",
+                    "maxLength": 48,
+                    "description": "首次查询传空字符串；续问仅使用本次工具上次返回的 context_id，禁止猜测、跨任务或跨会话沿用。"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "查询完成或明确失败；terminal=true、next_action=none，直接展示 answer 并结束"
+          },
+          "400": {
+            "description": "请求无法解析，结束本轮"
+          },
+          "401": {
+            "description": "服务鉴权失败，结束本轮"
+          },
+          "413": {
+            "description": "请求超过大小预算，结束本轮"
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "ApiKeyAuth": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "Authorization",
+        "description": "部署时配置固定值 Bearer <服务令牌>；不要把上游报关 API 凭据填在这里。"
+      }
+    }
+  }
+}

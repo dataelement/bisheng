@@ -11,11 +11,6 @@ body.zh-workbench .dsh-chat-surface[data-assistant-home="true"] .dsh-chat-landin
   background: var(--aviation-paper);
 }
 
-body.zh-workbench[data-flight-theme] aside {
-  background: #eaf0f2 !important;
-  border-right-color: #dce5e8 !important;
-}
-
 .zh-workbench .dsh-chat-surface[data-assistant-home="true"] .assistant-home-heading {
   --aviation-plane-width: min(31%, 328px);
   position: relative;
@@ -93,13 +88,13 @@ body.zh-workbench .dsh-chat-surface[data-assistant-home="true"] .assistant-home-
   box-shadow: 0 7px 16px -16px #1636487a !important;
 }
 
-body.zh-workbench .dsh-chat-surface[data-assistant-home="true"] .assistant-home-card[href*="agent=transport"] {
+body.zh-workbench .dsh-chat-surface[data-assistant-home="true"] .assistant-home-card[data-advisor-scene="transport"] {
   --scene-ink: #246b64;
   --scene-edge: #9dbfb7;
   --scene-tint: #e9f4f1;
 }
 
-body.zh-workbench .dsh-chat-surface[data-assistant-home="true"] .assistant-home-card[href*="agent=customs"] {
+body.zh-workbench .dsh-chat-surface[data-assistant-home="true"] .assistant-home-card[data-advisor-scene="customs"] {
   --scene-ink: #725733;
   --scene-edge: #cbbc9f;
   --scene-tint: #f5f0e7;
@@ -170,17 +165,17 @@ body.zh-workbench .dsh-chat-surface[data-assistant-home="true"] .assistant-home-
   background: var(--aviation-art) center / contain no-repeat;
 }
 
-.zh-workbench .dsh-chat-surface[data-assistant-home="true"] .assistant-home-card[href*="agent=procurement"] .zh-home-example,
+.zh-workbench .dsh-chat-surface[data-assistant-home="true"] .assistant-home-card[data-advisor-scene="procurement"] .zh-home-example,
 .zh-workbench .dsh-chat-surface[data-assistant-scene="procurement"] {
   --aviation-art: url("../assets/zh-home-flight-20261123-1.webp");
 }
 
-.zh-workbench .dsh-chat-surface[data-assistant-home="true"] .assistant-home-card[href*="agent=transport"] .zh-home-example,
+.zh-workbench .dsh-chat-surface[data-assistant-home="true"] .assistant-home-card[data-advisor-scene="transport"] .zh-home-example,
 .zh-workbench .dsh-chat-surface[data-assistant-scene="transport"] {
   --aviation-art: url("../assets/zh-home-flight-20261123-2.webp");
 }
 
-.zh-workbench .dsh-chat-surface[data-assistant-home="true"] .assistant-home-card[href*="agent=customs"] .zh-home-example,
+.zh-workbench .dsh-chat-surface[data-assistant-home="true"] .assistant-home-card[data-advisor-scene="customs"] .zh-home-example,
 .zh-workbench .dsh-chat-surface[data-assistant-scene="customs"] {
   --aviation-art: url("../assets/zh-home-flight-20261123-3.webp");
 }
@@ -355,32 +350,6 @@ body[data-flight-theme] .dsh-chat-surface[data-assistant-home="true"] .assistant
   border-color: var(--scene-edge);
 }
 
-.flight-preview-controls {
-  margin: auto 6px 13px;
-  padding-top: 14px;
-  display: grid;
-  gap: 7px;
-}
-
-.flight-preview-controls + .account { margin-top: 0; }
-
-.flight-preview-controls button {
-  padding: 5px 9px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: #3c5866;
-  font-size: 12px;
-}
-
-.flight-preview-controls .replay-flight {
-  justify-self: start;
-  padding: 4px 2px;
-  color: #254f65;
-}
-
-.replay-flight:disabled { opacity: .55; cursor: default; }
-
 @media (prefers-reduced-motion: no-preference) {
   body[data-flight-theme] .dsh-chat-surface[data-assistant-home="true"] .assistant-home-card::before { transition: opacity .22s ease, transform .26s ease; }
   .zh-home-example { transition: border-color .22s ease; }
@@ -420,53 +389,36 @@ body[data-flight-theme] .dsh-chat-surface[data-assistant-home="true"] .assistant
 }
 
 @media (max-width: 850px) {
-  .flight-preview-controls {
-    margin: 0;
-    padding: 0;
-    grid-column: 1/-1;
-    display: flex;
-    align-items: center;
-  }
   .sidebar { flex-wrap: wrap; }
 }
 
-body[data-flight-theme] aside > .flight-preview-controls {
- margin: 0 4px;
- padding: 0;
- flex: 0 0 auto;
-}
-body[data-flight-theme] aside > .flight-preview-controls button:focus-visible {
- outline: 2px solid #346679;
- outline-offset: 2px;
-}
 body.zh-workbench[data-flight-theme] .dsh-chat-surface[data-assistant-home="true"] .assistant-home-card::after {
  display: none;
 }
 
 /* Full Airbus emblem and wordmark from https://commons.wikimedia.org/wiki/File:Logo_Airbus_2014.svg */
-.zh-workbench .dsh-chat-surface[data-assistant-home="true"] .assistant-home-card[href*="agent=procurement"] .zh-home-example {
+.zh-workbench .dsh-chat-surface[data-assistant-home="true"] .assistant-home-card[data-advisor-scene="procurement"] .zh-home-example {
   --airbus-logo-width: clamp(76px, 6.1vw, 96px);
   --aviation-art: url("../assets/zh-home-flight-20261123-4.svg");
   padding-right: calc(var(--airbus-logo-width) + 14px);
 }
 
-.zh-workbench .dsh-chat-surface[data-assistant-home="true"] .assistant-home-card[href*="agent=procurement"] .zh-home-example::after {
+.zh-workbench .dsh-chat-surface[data-assistant-home="true"] .assistant-home-card[data-advisor-scene="procurement"] .zh-home-example::after {
   width: var(--airbus-logo-width);
 }
 
-/* Official CBP footer logo for the approved internal workspace.
-   Source: https://www.cbp.gov/profiles/cbpd8_gov/themes/custom/cbpd8_gov_theme/logo.png */
-.zh-workbench .dsh-chat-surface[data-assistant-home="true"] .assistant-home-card[href*="agent=customs"] .zh-home-example {
-  --cbp-logo-width: clamp(88px, 7.2vw, 110px);
-  --aviation-art: url("../assets/zh-home-flight-20261123-5.png");
-  padding-right: calc(var(--cbp-logo-width) + 14px);
+/* Container ship illustration for the customs example. */
+.zh-workbench .dsh-chat-surface[data-assistant-home="true"] .assistant-home-card[data-advisor-scene="customs"] .zh-home-example {
+  --customs-ship-width: clamp(88px, 7.2vw, 110px);
+  --aviation-art: url("../assets/customs-cargo-ship.png");
+  padding-right: calc(var(--customs-ship-width) + 14px);
 }
 
-.zh-workbench .dsh-chat-surface[data-assistant-home="true"] .assistant-home-card[href*="agent=customs"] .zh-home-example::after {
-  width: var(--cbp-logo-width);
+.zh-workbench .dsh-chat-surface[data-assistant-home="true"] .assistant-home-card[data-advisor-scene="customs"] .zh-home-example::after {
+  width: var(--customs-ship-width);
 }
 
 /* Generated hazmat illustration, scoped to the home transport example. */
-.zh-workbench .dsh-chat-surface[data-assistant-home="true"] .assistant-home-card[href*="agent=transport"] .zh-home-example {
+.zh-workbench .dsh-chat-surface[data-assistant-home="true"] .assistant-home-card[data-advisor-scene="transport"] .zh-home-example {
   --aviation-art: url("../assets/zh-home-flight-20261123-6.webp");
 }

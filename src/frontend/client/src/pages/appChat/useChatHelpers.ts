@@ -3,6 +3,7 @@ import { workflowStreamForHost, startAssistantForHost, assistantStreamForHost } 
  * websocket辅助函数
  */
 import { finishStoppedAppMessage, stopAppMessages } from "./appMessageStop"
+import { withAdvisorRuntimeStatus, type AdvisorRuntimeStatus } from './advisorRuntimeStatus'
 import { produce } from "immer"
 import { useMemo } from "react"
 import { useRecoilState, useRecoilValue } from "recoil"
@@ -154,6 +155,9 @@ export default function useChatHelpers() {
 
     // 更新消息
     const message = {
+        advisorStatus: (chatid: string, status: AdvisorRuntimeStatus) => {
+            setChats((prev) => updateChatMessages(prev, chatid, (messages) => withAdvisorRuntimeStatus(messages, status)))
+        },
         stopMsg: (chatid: string) => {
             setChats((prev) => updateChatMessages(prev, chatid, (messages) => {
                 const stopped = stopAppMessages(messages)

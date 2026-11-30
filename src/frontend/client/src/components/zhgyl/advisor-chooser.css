@@ -1,0 +1,67 @@
+.dsh-chat-surface[data-assistant-home="true"] .assistant-home .assistant-home-card[data-advisor-scene] {
+  align-content: stretch !important;
+  grid-template-rows: auto auto auto 1fr auto !important;
+}
+
+.assistant-home .assistant-home-card .zh-home-example {
+  z-index: 1;
+  text-align: start;
+}
+
+.assistant-home .zh-home-action::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.assistant-home .zh-home-action:focus-visible::after {
+  outline: 2px solid var(--scene-ink);
+  outline-offset: 3px;
+  border-radius: 13px;
+}
+
+.assistant-home .zh-home-example:focus-visible {
+  outline: 2px solid var(--scene-ink);
+  outline-offset: 2px;
+}
+
+.advisor-composer,
+.advisor-result {
+  margin-top: 24px;
+  border: 1px solid var(--aviation-edge, #dbe3e7);
+  border-radius: 16px;
+  background: rgb(var(--bg-page));
+  color: rgb(var(--text-1));
+}
+
+.advisor-composer {
+  padding: 8px 12px 12px;
+}
+
+.advisor-composer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-inline-start: 6px;
+  color: rgb(var(--text-2));
+  font-size: 13px;
+}
+
+.advisor-result {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 32px 16px;
+  text-align: center;
+}
+
+.advisor-result h3 {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.advisor-result p {
+  color: rgb(var(--text-2));
+  font-size: 14px;
+}

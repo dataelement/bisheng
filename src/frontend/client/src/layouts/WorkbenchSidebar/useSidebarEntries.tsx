@@ -1,3 +1,4 @@
+import { PROCUREMENT_PATH } from '~/components/zhgyl/procurementPath';
 import { AdvisorNavIcon } from '~/components/zhgyl/AdvisorIcons';
 import { Outlined } from 'bisheng-icons';
 import type { ReactNode } from 'react';
@@ -9,7 +10,7 @@ import type { WorkbenchNavSection } from '../useWorkbenchNavLinks';
 import { useWorkbenchNavLinks } from '../useWorkbenchNavLinks';
 import { sidebarChatEntry } from './sidebarChatEntry';
 
-type SidebarEntryId = Exclude<WorkbenchNavSection, 'home'> | 'square' | 'capabilities' | 'zhgyl-forecast' | 'zhgyl-orders';
+type SidebarEntryId = Exclude<WorkbenchNavSection, 'home'> | 'square' | 'capabilities' | 'zhgyl-procurement' | 'zhgyl-forecast' | 'zhgyl-orders';
 
 export interface SidebarEntry {
   id: SidebarEntryId;
@@ -23,7 +24,7 @@ export interface SidebarEntry {
 const MODULE_ORDER: Exclude<WorkbenchNavSection, 'home'>[] = ['knowledge', 'channel', 'apps'];
 
 /** The nav shows at most this many rows — 新建对话 counts as one; the rest go under 更多. */
-const MAX_VISIBLE_ROWS = 3;
+const MAX_VISIBLE_ROWS = 4;
 
 /**
  * Split the fixed entry order at the row cap. The new-chat entry occupies one row
@@ -52,6 +53,7 @@ export function useSidebarEntries(): SidebarEntry[] {
   if (home && !home.to.startsWith('/menu-unavailable')) {
     const selectedChatEntry = sidebarChatEntry(pathname, search);
     entries.unshift(
+      { id: 'zhgyl-procurement', to: PROCUREMENT_PATH, icon: <Outlined.Newspaper />, label: localize('zhgyl.navigation'), active: selectedChatEntry === 'zhgyl-procurement' },
       { id: 'zhgyl-forecast', to: '/c/new?module=procurement-forecast', icon: <AdvisorNavIcon module="forecast" />, label: localize('zhgyl.forecast'), active: selectedChatEntry === 'zhgyl-forecast' },
       { id: 'zhgyl-orders', to: '/c/new?module=order-tracking', icon: <AdvisorNavIcon module="orders" />, label: localize('zhgyl.orders'), active: selectedChatEntry === 'zhgyl-orders' },
     );

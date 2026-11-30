@@ -33,10 +33,12 @@ def analysis_response(facts):
     elif status=="mixed":headline="部分物料可预测，缺乏依据的物料保留历史";body="月度合计仅包含有预测结果的物料，未将不可预测项视为零需求。请分别核对各物料的样本与模型限制。"
     elif status=="no_history":headline="新增件号样本不足，需离线重新计算";body="当前测试范围无匹配历史，不能即时生成预测。可登记补样本后的离线重新计算任务，不代表企业从未采购。"
     else:headline="历史需求稀疏，暂不提供月度预测";body=f"模拟模型返回不可预测；当前窗口共{summary['record_count']}笔记录，仅{summary['active_months']}个有需求月份。重复观察不足，保留历史事实并说明限制，不使用历史均值伪造预测。"
+    delivery = analytics['delivery']['punctuality']
+    rate = delivery['on_time_rate_pct']
     factors=[{"title":"历史样本","value":f"{summary['record_count']}笔","detail":f"{history['window']['start']} 至 {history['window']['end']}"},
              {"title":"有需求月份","value":f"{summary['active_months']} / {summary['month_count']}","detail":"完整模拟窗口内至少有一笔采购的月份"},
-             {"title":"实际交付周期","value":f"{analytics['delivery']['avg_days']}天" if analytics['delivery']['avg_days'] is not None else "暂无完成交付样本","detail":"实际交付日期减采购日期，未交付不计零天"}]
-    influences=[{"title":"交付周期影响","detail":analytics["delivery"]["note"],"evidence_refs":["STAT-DELIVERY"]},
+             {"title":"准时交付率","value":f"{rate:g}%" if rate is not None else "暂无可核对样本","detail":f"{delivery['sample_orders']}笔已交付订单可核对计划和实际交付日期"}]
+    influences=[{"title":"准时交付情况","detail":delivery["note"],"evidence_refs":["STAT-DELIVERY"]},
                 {"title":"客户需求变化","detail":"比较客户最近三个数据月份与前一组三个月的数量；含当月未结束期间，不据此认定长期增长。","evidence_refs":["STAT-CUSTOMER"]}]
     influences += [{"title":x["title"],"detail":x["detail"]+" "+x["impact"],"evidence_refs":[x["id"]]} for x in analytics["context"]]
     suggestions=[]

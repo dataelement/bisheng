@@ -467,7 +467,8 @@ export const getChatOnlineApi = async (
     keyword: string,
     tag_id: number,
     pageSize = 8,
-    action: 'visible' | 'use' = 'visible'
+    action: 'visible' | 'use' = 'visible',
+    errorOptions?: { skip403Redirect?: boolean; skipMaintenance?: boolean; showError?: boolean },
 ) => {
     const params: Record<string, unknown> = {
         cursor: cursor || undefined,
@@ -479,7 +480,7 @@ export const getChatOnlineApi = async (
         params.tag_id = tag_id
     }
 
-    const res = await request.get(`/api/v1/chat/online`, { params }) as {
+    const res = await request.get(`/api/v1/chat/online`, { params, ...errorOptions }) as {
         data?: { data?: unknown[]; has_more?: boolean; next_cursor?: string | null }
     }
     const env = res?.data || {}

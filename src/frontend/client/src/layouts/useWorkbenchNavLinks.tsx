@@ -2,12 +2,14 @@ import { Filled, Outlined } from 'bisheng-icons';
 import type { ReactNode } from 'react';
 import { useMemo } from 'react';
 import { matchPath, useLocation } from 'react-router-dom';
+import { PROCUREMENT_PATH } from '~/components/zhgyl/procurementPath';
 import { skillCenterPath } from '~/components/Skills/types';
 import { useAuthContext, useLocalize, usePrefersMobileLayout, useWorkbenchMenuNames } from '~/hooks';
+import { isProcurementAppChat } from '~/pages/appChat/appChatOrigin';
 import { canOpenWorkbench, canShowPlatformAdminEntry } from '~/utils/platformAccess';
 import { appsSectionLinkTarget, lastSectionPaths } from './appModuleNavPaths';
 
-export type WorkbenchNavSection = 'home' | 'apps' | 'channel' | 'knowledge' | 'skills';
+export type WorkbenchNavSection = 'home' | 'procurement' | 'apps' | 'channel' | 'knowledge' | 'skills';
 
 export interface WorkbenchNavLink {
   section: WorkbenchNavSection;
@@ -37,9 +39,11 @@ type WorkbenchUser = {
  */
 export function useWorkbenchNavLinks(): { links: WorkbenchNavLink[]; showAdminEntry: boolean } {
   const { pathname, search } = useLocation();
+  const isAdvisorConversation = isProcurementAppChat(pathname, search);
   const { user } = useAuthContext();
   const menuNames = useWorkbenchMenuNames();
   const localize = useLocalize();
+  const procurementLabel = localize('zhgyl.navigation');
   const skillCenterLabel = localize('com_skill_center_title');
   const isMobile = usePrefersMobileLayout();
   const workbenchUser = user as (typeof user & WorkbenchUser) | undefined;
@@ -129,7 +133,7 @@ export function useWorkbenchNavLinks(): { links: WorkbenchNavLink[]; showAdminEn
         activeIcon: <Filled.Application />,
         label: menuNames.apps,
         isActive:
-          matchPath('/app/:id/:fid/:type', pathname) !== null ||
+          (!isAdvisorConversation && matchPath('/app/:id/:fid/:type', pathname) !== null) ||
           pathname.startsWith('/apps') ||
           menuUnavailablePlugin === 'apps',
         closeDrawerOnNavigate: true,
@@ -147,10 +151,23 @@ export function useWorkbenchNavLinks(): { links: WorkbenchNavLink[]; showAdminEn
         closeDrawerOnNavigate: true,
       },
     ];
+    // Desktop exposes this beside New Chat in its primary action rows.
+    if (isMobile && hasPlugin('home')) {
+      all.splice(1, 0, {
+        section: 'procurement',
+        plugin: 'home',
+        to: PROCUREMENT_PATH,
+        icon: <Outlined.Newspaper />,
+        activeIcon: <Outlined.Newspaper />,
+        label: procurementLabel,
+        isActive: matchPath(PROCUREMENT_PATH, pathname) !== null,
+        closeDrawerOnNavigate: true,
+      });
+    }
     return all.filter((link) => canShow(link.plugin));
     // Menu names are read field-by-field: the hook returns a fresh object each render.
-  }, [canOpenWorkbenchEntry, pathname, menuUnavailablePlugin, isMobile, menuApprovalMode, pluginsKey,
-    menuNames.home, menuNames.knowledge, menuNames.channel, menuNames.apps, skillCenterLabel]);
+  }, [canOpenWorkbenchEntry, pathname, menuUnavailablePlugin, isMobile, menuApprovalMode, pluginsKey, isAdvisorConversation,
+    menuNames.home, menuNames.knowledge, menuNames.channel, menuNames.apps, procurementLabel, skillCenterLabel]);
 
   return { links, showAdminEntry };
 }

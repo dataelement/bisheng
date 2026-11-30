@@ -2977,7 +2977,7 @@
           {
             "label": "Example 1",
             "description": "Transport advisor",
-            "text": "Find the historical freight cost for house bill DEMO-TRN-001.",
+            "text": "Find the historical freight cost for house bill ELC24018561.",
             "icon": "receipt-text"
           },
           {
@@ -3011,7 +3011,7 @@
           {
             "label": "Example 1",
             "description": "Customs advisor",
-            "text": "Find the historical customs clearance fee and broker for house bill DEMO-CUS-001.",
+            "text": "Find the historical customs clearance fee and broker for house bill DFS26080009.",
             "icon": "files"
           },
           {
@@ -3028,7 +3028,7 @@
             "Condition matching: destination, gross weight, packaging and hazards",
             "Broker references: comparable experience, differences and evidence"
           ],
-          "example": "DEMO-CUS-001 · Historical costs and brokers",
+          "example": "DFS26080009 · Historical costs and brokers",
           "action": "Open customs advisor"
         },
         "emphasis": ""
@@ -3079,9 +3079,15 @@
       "empty": "No match",
       "skipped": "Skipped"
     },
-    "generalEntry": "Or start a general conversation",
-    "replay": "↻ Replay animation",
-    "reducedMotion": "Reduced motion is enabled in system settings",
+    "advisorEntry": {
+      "question": "Ask an advisor",
+      "placeholder": "Enter a part number, waybill number, or customs question",
+      "advisor": "Advisor",
+      "choose": "Choose an advisor",
+      "general": "Go to general chat",
+      "empty": "No advisors available for this account",
+      "contactAdmin": "Contact your administrator for access."
+    },
     "fillQuestion": "Fill question: {{label}}",
     "openingLabel": "{{label}} introduction",
     "quickTasks": "{{label}} quick tasks",
@@ -3215,7 +3221,31 @@
       "keepPrevious": "No identical records; retained the previous stage",
       "sameCondition": "Filtered by identical conditions",
       "matchDetails": "See the business result for progressive matching details.",
-      "submitting": "Submitting the request; waiting for task acceptance"
+      "submitting": "Submitting the request; waiting for task acceptance",
+      "nativeProcurementTool": "Run procurement lookup and checks",
+      "nativeTransportTool": "Run transport lookup",
+      "nativeCustomsTool": "Run customs lookup",
+      "nativeNamedTool": "Call {{name}}",
+      "nativeTool": "Call business tool",
+      "nativeFlow": "Run workflow",
+      "nativeKnowledge": "Search references",
+      "nativeToolRunning": "Tool start received; waiting for its actual receipt",
+      "nativeToolReturned": "Tool receipt returned; see this turn’s result and evidence for business conclusions",
+      "nativeToolFailed": "The tool returned an error; this step did not complete",
+      "nativeToolInterrupted": "No complete receipt was received; completion is unconfirmed",
+      "nativeIncomplete": "No complete result was received. Check the connection or ask again.",
+      "nativeProcurementCounts": "{{model}} · {{original}} records in the source batch, {{matched}} matching",
+      "nativeQualificationCounts": "{{groups}} historical groups · {{included}} retained · {{excluded}} excluded or pending review",
+      "nativeHistoricalMatch": "History lookup by document and criteria",
+      "nativeFullMatch": "Full criteria match",
+      "nativeApproximateMatch": "Approximate criteria match",
+      "nativeWeakMatch": "Only protected criteria matched. Material, weight and dimensions did not match.",
+      "nativeFeeCoverage": "{{rows}} matching entries · {{bills}} unique bills",
+      "nativeCandidateCount": "{{count}} broker candidates based on historical experience",
+      "nativeIncompleteSummary": "Result unconfirmed",
+      "nativeReplyReturned": "The reply has returned; tool receipts remain available below",
+      "nativeNoToolReply": "Direct reply with no tool call received; business data lookup is unconfirmed",
+      "nativeReplySummary": "Reply returned"
     },
     "sharedFeeHint": "Shared cost note: ",
     "forecastLoadFailed": "The forecast page could not be loaded.",

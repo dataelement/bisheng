@@ -20,6 +20,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from server import App
+from engine import delivery_punctuality
 from store import MonthlyStore, TZ, digest
 from simulated_services import forecast_response
 from native_bridge import NativeBridgeError
@@ -158,6 +159,33 @@ class MonthlyDocument(unittest.TestCase):
         self.assertEqual(delivery['completed_orders'], len(days)); self.assertEqual(delivery['open_orders'], 1)
         self.assertEqual(delivery['avg_days'], round(sum(days) / len(days), 1))
         self.assertTrue(all(row['lead_days'] is None for row in records if not row['actual_delivery_date']))
+
+    def test_delivery_punctuality_uses_planned_month_and_frozen_cutoff(self):
+        records = [
+            {'expected_delivery_date': '2026-09-10', 'actual_delivery_date': '2026-09-10'},
+            {'expected_delivery_date': '2026-09-12', 'actual_delivery_date': '2026-09-01'},
+            {'expected_delivery_date': '2026-09-30', 'actual_delivery_date': '2026-10-03'},
+            {'expected_delivery_date': '2026-11-09', 'actual_delivery_date': None},
+            {'expected_delivery_date': '2026-11-15', 'actual_delivery_date': '2026-11-21'},
+            {'expected_delivery_date': '2026-11-20', 'actual_delivery_date': None},
+            {'expected_delivery_date': '2026-12-01', 'actual_delivery_date': None},
+            {'expected_delivery_date': None, 'actual_delivery_date': '2026-11-09'},
+        ]
+        result = delivery_punctuality(records, '2026-11-20')
+        self.assertEqual(result['on_time_rate_pct'], 66.7)
+        self.assertEqual(result['sample_orders'], 3)
+        self.assertEqual(result['on_time_orders'], 2)
+        self.assertEqual(result['late_orders'], 1)
+        self.assertEqual(result['overdue_orders'], 2)
+        self.assertEqual(result['not_overdue_orders'], 2)
+        self.assertEqual(result['missing_plan_orders'], 1)
+        months = {row['month']: row for row in result['monthly']}
+        self.assertEqual(months['2026-09']['late_orders'], 1)
+        self.assertIsNone(months['2026-10']['on_time_rate_pct'])
+        self.assertIsNone(months['2026-11']['on_time_rate_pct'])
+        self.assertEqual(months['2026-12']['not_overdue_orders'], 1)
+        self.assertEqual(delivery_punctuality(records[2:3], '2026-11-20')['on_time_rate_pct'], 0)
+        self.assertIsNone(delivery_punctuality([], '2026-11-20')['on_time_rate_pct'])
 
     def test_R06_customer_changes_filtered_and_recomputed(self):
         result = self.query(customer='演示客户甲'); changes = result['analytics']['customer_changes']

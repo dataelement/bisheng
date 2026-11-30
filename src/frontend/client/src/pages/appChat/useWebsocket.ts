@@ -1,6 +1,6 @@
 // @ts-strict-ignore
 "use client";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRecoilState, useRecoilValue } from "recoil";
 import { NotificationSeverity } from "~/common";
 import { useLocalize, useToast } from "~/hooks";
@@ -68,7 +68,9 @@ export const enum ActionType {
   SKILL_FORM_SUBMIT = "skill_form_submit",
 }
 
-export const useWebSocket = (helpers, { canExecute = true }: { canExecute?: boolean } = {}) => {
+export const useWebSocket = (helpers, {
+  canExecute = true, initialAdvisorChatId, advisorRuntime = false,
+}: { canExecute?: boolean; initialAdvisorChatId?: string; advisorRuntime?: boolean } = {}) => {
   const { showToast } = useToast();
   const [submitData, setSubmitData] = useRecoilState(submitDataState);
   const [, setAppConversations] = useRecoilState(appConversationsState);
@@ -85,6 +87,7 @@ export const useWebSocket = (helpers, { canExecute = true }: { canExecute?: bool
 
   const websocket = wsMap.get(helpers.chatId);
   const currentChatId = useCurrentChatId(helpers.chatId);
+  const [readyAdvisorSocket, setReadyAdvisorSocket] = useState<WebSocket>();
 
   // Track whether genTitle has been called for this chatId to avoid duplicates
   const hasGeneratedTitleRef = useRef<Record<string, boolean>>({});
@@ -147,6 +150,9 @@ export const useWebSocket = (helpers, { canExecute = true }: { canExecute?: bool
     const webSocketProtocol = isSecureProtocol ? "wss" : "ws";
     const ws = new WebSocket(`${webSocketProtocol}://${helpers.wsUrl}`);
     wsMap.set(helpers.chatId, ws);
+    const startsAdvisor = helpers.flow.flow_type === 5 && initialAdvisorChatId === helpers.chatId;
+    let advisorInitFailed = false;
+    let advisorInitialized = false;
 
     ws.onopen = () => {
       console.log("WebSocket connection established!");
@@ -202,6 +208,17 @@ export const useWebSocket = (helpers, { canExecute = true }: { canExecute?: bool
         console.log("data :>> ", data);
         handleMessages(data, ws);
 
+        if (startsAdvisor) {
+          advisorInitFailed ||= data.category === "error" || data.type === "error";
+          if (advisorInitFailed && !advisorInitialized) helpers.handleMsgError({ code: AppLostMessage, data: null });
+          // The assistant handles initialization and user messages in separate tasks.
+          // Sending on socket open can race with agent initialization.
+          if (!advisorInitFailed && data.type === "close" && data.category === "processing") {
+            advisorInitialized = true;
+            setReadyAdvisorSocket(ws);
+          }
+        }
+
         if (data.type === "close" && callBack) {
           callBack?.(ws);
           callBack = null;
@@ -212,18 +229,22 @@ export const useWebSocket = (helpers, { canExecute = true }: { canExecute?: bool
     };
 
     ws.onclose = (event) => {
+      if (advisorRuntime) helpers.message.advisorStatus(helpers.chatId, 'disconnected');
       console.log("close chatId:>> ", helpers.chatId);
       console.error("ws close :>> ", event);
       helpers.handleMsgError({ code: "", data: null }, true);
+      if (startsAdvisor && !advisorInitialized) helpers.handleMsgError({ code: AppLostMessage, data: null });
       // todo 错误消息写入消息下面
     };
 
     ws.onerror = (error) => {
+      if (advisorRuntime) helpers.message.advisorStatus(helpers.chatId, 'disconnected');
       console.error("WebSocket error", helpers.chatId, error);
       helpers.handleMsgError({
         code: isUnavailable() ? unavailableRef.current[helpers.chatId] || String(helpers.appLost) : "",
         data: null,
       });
+      if (startsAdvisor && !advisorInitialized) helpers.handleMsgError({ code: AppLostMessage, data: null });
     };
   };
   const handleMessages = (data, _ws) => {
@@ -240,6 +261,12 @@ export const useWebSocket = (helpers, { canExecute = true }: { canExecute?: bool
       && data.category !== "error" && data.type !== "error") {
       helpers.message.finishStoppedMsg(helpers.chatId, data);
       return;
+    }
+
+    if (advisorRuntime) {
+      if (data.category === 'error' || data.type === 'error') helpers.message.advisorStatus(helpers.chatId, 'failed');
+      else if (data.category === 'processing' && data.type === 'start') helpers.message.advisorStatus(helpers.chatId, 'processing');
+      else if (data.category === 'processing' && data.type === 'close') helpers.message.advisorStatus(helpers.chatId, 'completed');
     }
 
     let workflowCloseAction: WorkflowCloseAction | null = null;
@@ -561,6 +588,9 @@ export const useWebSocket = (helpers, { canExecute = true }: { canExecute?: bool
       setSubmitData(null);
     }
   }, [submitData]);
+
+  return readyAdvisorSocket != null && readyAdvisorSocket === websocket &&
+    readyAdvisorSocket.readyState === WebSocket.OPEN;
 };
 
 const useCurrentChatId = (chatId) => {

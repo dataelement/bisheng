@@ -22,7 +22,7 @@ const percent = value => num(value) === null ? '不可比' : `${Number(value)>0?
 const date = value => text(value).slice(0,10) || '—';
 const statusLabels = {predicted:'已生成月度预测',mixed:'部分可预测',unpredictable:'暂不可预测',no_history:'暂无历史数据',needs_input:'需补充查询条件',api_error:'预测服务异常',history_error:'历史数据服务异常'};
 const statusClass = status => ['api_error','history_error'].includes(status) ? 'error' : status === 'predicted' ? '' : 'warning';
-const colors = {quantity:'#1577d8',unit_price:'#078a9d',delivery:'#188a87'};
+const colors = {quantity:'#1577d8',unit_price:'#078a9d',on_time_rate_pct:'#188a87'};
 let activeController = null;
 let lastPayload = null;
 let latestData = null;
@@ -88,6 +88,7 @@ function modelQualityCard(data) {
 
 /* Null observations split paths. Each forecast point comes directly from API monthly rows. */
 function trendChart(historyRows, forecastRows, key, label, unit, fullHistory = false) {
+  const punctuality = key === 'on_time_rate_pct';
   const allHist = list(historyRows).filter(row => text(row.month)).sort((a,b)=>text(a.month).localeCompare(text(b.month)));
   const hist = fullHistory ? allHist : allHist.slice(-12);
   const future = list(forecastRows).filter(row => text(row.month));
@@ -95,14 +96,17 @@ function trendChart(historyRows, forecastRows, key, label, unit, fullHistory = f
   const hMap = new Map(hist.map(row=>[row.month,row]));
   const fMap = new Map(future.map(row=>[row.month,row]));
   const valid = [...hist,...future].map(row=>num(row[key])).filter(value=>value!==null);
-  if (!months.length || !valid.length) return `<div class="empty-state">暂无可展示的${escapeHTML(label)}数据。缺失单价保留为空，不以 0 绘制。</div>`;
+  if (!months.length || !valid.length) return punctuality
+    ? '<div class="empty-state">暂无计划和实际交付日期均可核对的已交付订单。</div>'
+    : `<div class="empty-state">暂无可展示的${escapeHTML(label)}数据。缺失值留空。</div>`;
   const w = Math.max(640,months.length*30), h = 280, left = 62, right = 24, top = 38, bottom = 43;
   const plotW = w-left-right, plotH = h-top-bottom;
-  const min = Math.min(0,...valid), max = Math.max(...valid,1), span = max-min || 1;
+  const min = punctuality ? 0 : Math.min(0,...valid), max = punctuality ? 100 : Math.max(...valid,1), span = max-min || 1;
   const step = plotW/Math.max(months.length,1);
   const x = index => left+step*(index+.5);
   const y = value => top+(max-value)/span*plotH;
-  const color = colors[key] || colors.delivery;
+  const color = colors[key];
+  const historicalColor = punctuality ? color : '#7895ae';
   const gradientId = `chart-area-${key}`;
   let svg = `<defs><linearGradient id="${gradientId}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${color}" stop-opacity=".24"/><stop offset="100%" stop-color="${color}" stop-opacity=".015"/></linearGradient><linearGradient id="${gradientId}-history" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#6e91ac" stop-opacity=".12"/><stop offset="100%" stop-color="#6e91ac" stop-opacity="0"/></linearGradient></defs>`;
   if (future.length) {
@@ -112,7 +116,7 @@ function trendChart(historyRows, forecastRows, key, label, unit, fullHistory = f
   }
   [0,.25,.5,.75,1].forEach(fraction=>{
     const value=min+span*fraction, yy=y(value);
-    svg += `<line x1="${left}" x2="${w-right}" y1="${yy}" y2="${yy}" stroke="#dce7ee" stroke-width="1" stroke-dasharray="3 5"/><text x="${left-12}" y="${yy+4}" text-anchor="end">${escapeHTML(fmt(value,max>100?0:1))}</text>`;
+    svg += `<line x1="${left}" x2="${w-right}" y1="${yy}" y2="${yy}" stroke="#dce7ee" stroke-width="1" stroke-dasharray="3 5"/><text x="${left-12}" y="${yy+4}" text-anchor="end">${escapeHTML(fmt(value,max>100?0:1))}${punctuality?'%':''}</text>`;
   });
   function series(map, forecast) {
     const segments=[]; let segment=[]; let dots='';
@@ -120,13 +124,17 @@ function trendChart(historyRows, forecastRows, key, label, unit, fullHistory = f
       const value = num(map.get(month)?.[key]);
       if (value===null) { if(segment.length)segments.push(segment);segment=[];return; }
       segment.push([x(index),y(value)]);
-      dots+=`<circle aria-label="${escapeHTML(month)} ${forecast?'模拟预测':'历史订单'} ${escapeHTML(label)} ${escapeHTML(String(value))} ${escapeHTML(unit)}" class="chart-point ${forecast?'forecast-point':''}" cx="${x(index)}" cy="${y(value)}" r="${months.length>30?2.5:3.5}" fill="white" stroke="${forecast?color:'#7895ae'}" stroke-width="2" tabindex="0"><title>${escapeHTML(month)} · ${forecast?'模拟预测':'历史订单'} · ${escapeHTML(label)} ${escapeHTML(String(value))} ${escapeHTML(unit)}</title></circle>`;
+      const row=map.get(month);
+      const pointLabel=punctuality
+        ? `${month} · 准时交付率 ${deliveryRate(value)} · 准时 ${fmt(row.on_time_orders,0)} / 已交付可核对 ${fmt(row.sample_orders,0)} 笔 · 逾期未交付 ${fmt(row.overdue_orders,0)} 笔`
+        : `${month} · ${forecast?'模拟预测':'历史订单'} · ${label} ${value} ${unit}`;
+      dots+=`<circle aria-label="${escapeHTML(pointLabel)}" class="chart-point ${forecast?'forecast-point':''}" cx="${x(index)}" cy="${y(value)}" r="${months.length>30?2.5:3.5}" fill="white" stroke="${forecast?color:historicalColor}" stroke-width="2" tabindex="0"><title>${escapeHTML(pointLabel)}</title></circle>`;
     });
     if(segment.length)segments.push(segment);
     const paths=segments.map(points=>{
       const line=points.map((point,index)=>`${index?'L':'M'}${point[0].toFixed(2)},${point[1].toFixed(2)}`).join(' ');
       const area=`${line} L${points[points.length-1][0]},${h-bottom} L${points[0][0]},${h-bottom} Z`;
-      return `<path d="${area}" fill="url(#${gradientId}${forecast?'':'-history'})" stroke="none"/><path class="chart-series" d="${line}" fill="none" stroke="${forecast?color:'#7895ae'}" stroke-width="${forecast?'3':'2'}" stroke-linecap="round" stroke-linejoin="round"${forecast?' stroke-dasharray="6 5"':''}/>`;
+      return `<path d="${area}" fill="url(#${gradientId}${forecast?'':'-history'})" stroke="none"/><path class="chart-series" d="${line}" fill="none" stroke="${forecast?color:historicalColor}" stroke-width="${forecast?'3':'2'}" stroke-linecap="round" stroke-linejoin="round"${forecast?' stroke-dasharray="6 5"':''}/>`;
     }).join('');
     return paths+dots;
   }
@@ -134,7 +142,7 @@ function trendChart(historyRows, forecastRows, key, label, unit, fullHistory = f
   months.forEach((month,index)=>{
     if (months.length<=8 || index===0 || index===months.length-1 || (index%Math.ceil(months.length/7)===0 && months.length-1-index>=Math.ceil(months.length/7))) svg+=`<text x="${x(index)}" y="${h-15}" text-anchor="middle">${escapeHTML(month)}</text>`;
   });
-  return `<div class="chart-container" data-chart-key="${escapeHTML(key)}"><div class="chart-toolbar"><span>${fullHistory?'完整历史':'近期历史（最多 12 个月）'}${future.length?' + 所选预测月份':''}</span>${allHist.length>12?`<button type="button" data-chart-history="${escapeHTML(key)}" aria-pressed="${fullHistory}">${fullHistory?'查看近期':'查看全部历史'}</button>`:''}<button type="button" data-zoom-chart aria-pressed="false">放大图表</button></div><div class="chart-scroll" tabindex="0" role="region" aria-label="${escapeHTML(label)}月度趋势，可左右滚动"><svg class="trend-chart" viewBox="0 0 ${w} ${h}" style="min-width:${fullHistory?Math.max(640,months.length*26):480}px;--chart-full-width:${w}px" role="img" aria-label="${escapeHTML(label)}月度趋势，实线为历史，虚线为模拟预测，单位${escapeHTML(unit)}"><title>${escapeHTML(label)}月度趋势；缺失值不连线。完整数值见月度明细。</title>${svg}</svg></div></div>`;
+  return `<div class="chart-container" data-chart-key="${escapeHTML(key)}"><div class="chart-toolbar"><span>${fullHistory?'完整历史':'近期历史（最多 12 个月）'}${future.length?' + 所选预测月份':''}</span>${allHist.length>12?`<button type="button" data-chart-history="${escapeHTML(key)}" aria-pressed="${fullHistory}">${fullHistory?'查看近期':'查看全部历史'}</button>`:''}<button type="button" data-zoom-chart aria-pressed="false">放大图表</button></div><div class="chart-scroll" tabindex="0" role="region" aria-label="${escapeHTML(label)}月度趋势，可左右滚动"><svg class="trend-chart" viewBox="0 0 ${w} ${h}" style="min-width:${fullHistory?Math.max(640,months.length*26):480}px;--chart-full-width:${w}px" role="img" aria-label="${escapeHTML(label)}月度趋势，${punctuality?'按计划交付月份，纵轴 0% 至 100%':'实线为历史，虚线为模拟预测，单位'+escapeHTML(unit)}"><title>${escapeHTML(label)}月度趋势；缺失值不连线。完整数值见月度明细。</title>${svg}</svg></div></div>`;
 }
 function trendCard(data,key,label,unit,trend) {
   const color=colors[key], isPrice=key==='unit_price';
@@ -152,9 +160,29 @@ function monthlyTable(data) {
   }
   return `<section class="card"><div class="table-heading card-heading"><div><h3>月度数量与价格明细</h3><p>下表展示所选全部未来月份；完整历史月度记录可展开。预测为服务逐月输出，汇总单价按金额 ÷ 数量计算，缺值显示 —。</p></div><span class="subtle-tag">预测 ${forecast.length} 月 / 历史 ${history.length} 月</span></div>${rowsTable(forecast,'月度预测数量与价格明细')}<details id="history-monthly-details" class="evidence-details"><summary>展开完整历史月度明细 · ${history.length} 个月</summary>${rowsTable(history,'完整历史月度数量与价格明细')}</details></section>`;
 }
+function deliveryRate(value) {
+  return num(value) === null ? '—' : `${fmt(value,1)}%`;
+}
+function deliveryTrend(punctuality, fullHistory = false) {
+  const cutoffMonth = text(punctuality.as_of).slice(0,7);
+  const history = list(punctuality.monthly).filter(row=>row.month<=cutoffMonth);
+  return trendChart(history,[],'on_time_rate_pct','准时交付率','%',fullHistory);
+}
 function deliveryCard(delivery) {
-  const d=delivery||{};
-  return `<section class="card card-pad"><div class="card-heading"><div><h3>交付周期分析</h3><p>基于当前范围订单的交付记录 · 天</p></div><span class="dot teal" aria-hidden="true"></span></div><div class="delivery-stats"><div><strong>${escapeHTML(fmt(d.avg_days,1))}<small>天</small></strong><span>平均交付周期</span></div><div><strong>${escapeHTML(fmt(d.completed_orders,0))}</strong><span>已完成订单</span></div><div><strong>${escapeHTML(fmt(d.open_orders,0))}</strong><span>未完成订单</span></div></div><p class="chart-note">最短 ${escapeHTML(fmt(d.min_days,1))} 天 / 最长 ${escapeHTML(fmt(d.max_days,1))} 天</p>${trendChart(list(d.monthly),[],'avg_days','平均交付周期','天')}<p class="chart-note">${esc(d.note || '仅展示可核验的交付周期记录。')}</p><details id="delivery-monthly-details" class="evidence-details"><summary>展开完整交付月度明细 · ${list(d.monthly).length} 个月</summary>${table(['月份','平均周期 / 天','订单数'],list(d.monthly).map(row=>[row.month,fmt(row.avg_days,1),fmt(row.orders,0)]),'月度交付周期',[1,2])}</details></section>`;
+  const d=delivery?.punctuality;
+  const title='<div class="card-heading"><div><h3>准时交付情况分析</h3><p>按计划交付月份查看订单履约</p></div><span class="dot teal" aria-hidden="true"></span></div>';
+  if(!d) return `<section class="card card-pad">${title}<div class="empty-state">此分析未包含准时交付统计，可重新分析获取。</div></section>`;
+  const rows=list(d.monthly);
+  const counts=[[deliveryRate(d.on_time_rate_pct),'准时交付率'],[fmt(d.on_time_orders,0),'准时交付'],
+                [fmt(d.late_orders,0),'逾期交付'],[fmt(d.overdue_orders,0),'逾期未交付']];
+  return `<section class="card card-pad">${title}
+    <div class="delivery-stats">${counts.map(([value,label])=>`<div><strong>${escapeHTML(value)}</strong><span>${label}</span></div>`).join('')}</div>
+    <p class="chart-note">截至 ${escapeHTML(date(d.as_of))} · 可核对的已交付样本 ${escapeHTML(fmt(d.sample_orders,0))} 笔 · 未逾期且未交付 ${escapeHTML(fmt(d.not_overdue_orders,0))} 笔 · 缺计划交付日 ${escapeHTML(fmt(d.missing_plan_orders,0))} 笔</p>
+    ${deliveryTrend(d)}<p class="chart-note">${esc(d.note)}</p>
+    ${rows.length?`<details id="delivery-monthly-details" class="evidence-details"><summary>展开月度准时交付明细 · ${rows.length} 个月</summary>${table(
+      ['计划交付月份','准时交付率','准时交付','逾期交付','逾期未交付','未逾期且未交付'],
+      rows.map(row=>[row.month,deliveryRate(row.on_time_rate_pct),fmt(row.on_time_orders,0),fmt(row.late_orders,0),fmt(row.overdue_orders,0),fmt(row.not_overdue_orders,0)]),
+      '月度准时交付情况',[1,2,3,4,5])}</details>`:''}</section>`;
 }
 function customerCard(changes) {
   const rows=list(changes);
@@ -372,11 +400,10 @@ result.addEventListener('click',event=>{
   const historyToggle=event.target.closest('[data-chart-history]');
   if(historyToggle&&latestData){
     const key=historyToggle.dataset.chartHistory,full=historyToggle.getAttribute('aria-pressed')!=='true';
-    const isDelivery=key==='avg_days',isPrice=key==='unit_price';
-    const history=isDelivery?latestData.analytics?.delivery?.monthly:latestData.history?.monthly;
-    const forecast=isDelivery?[]:latestData.forecast?.monthly;
-    const label=isDelivery?'平均交付周期':isPrice?'采购单价':'采购数量',unit=isDelivery?'天':isPrice?'CNY / 件':'件';
-    historyToggle.closest('.chart-container').outerHTML=trendChart(history,forecast,key,label,unit,full);
+    const isPrice=key==='unit_price';
+    historyToggle.closest('.chart-container').outerHTML=key==='on_time_rate_pct'
+      ? deliveryTrend(latestData.analytics.delivery.punctuality,full)
+      : trendChart(latestData.history?.monthly,latestData.forecast?.monthly,key,isPrice?'采购单价':'采购数量',isPrice?'CNY / 件':'件',full);
     result.querySelector(`[data-chart-history="${key}"]`)?.focus({preventScroll:true});return;
   }
   const zoom=event.target.closest('[data-zoom-chart]');if(zoom){const area=zoom.closest('.chart-container');const large=area.classList.toggle('chart-zoomed');zoom.setAttribute('aria-pressed',String(large));zoom.textContent=large?'恢复全景':'放大图表';return;}

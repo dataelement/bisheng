@@ -4,6 +4,7 @@ import { useRecoilState, useRecoilValue, useSetRecoilState } from "recoil";
 import { NotificationSeverity } from "~/common";
 import type { AppConversation, AppItem, ConversationGroup } from "~/@types/app";
 import { getAppConversationsApi, getAssistantDetailApi, getFlowApi } from "~/api/apps";
+import { PROCUREMENT_PATH } from "~/components/zhgyl/procurementPath";
 import { groupConversationsByTime, getAppShareUrl } from "~/pages/apps/appUtils";
 import { copyText, generateUUID } from "~/utils";
 import { useToastContext } from "~/Providers";
@@ -13,7 +14,7 @@ import {
   sidebarVisibleState,
 } from "~/pages/appChat/store/appSidebarAtoms";
 import { currentChatState } from "~/pages/appChat/store/atoms";
-import { copyAppChatOrigin, copyAppChatReturnTo } from "~/pages/appChat/appChatOrigin";
+import { copyAppChatOrigin, copyAppChatReturnTo, isProcurementAppChat } from "~/pages/appChat/appChatOrigin";
 import { useLocalize } from "~/hooks";
 
 // flow_type 5 === assistant; anything else (1 = skill, 10 = workflow) goes through getFlowApi.
@@ -26,6 +27,8 @@ const FLOW_TYPE_ASSISTANT = 5;
 export function useAppSidebar() {
   const navigate = useNavigate();
   const location = useLocation();
+  const returnSearch = isProcurementAppChat(location.pathname, location.search)
+    ? `?returnTo=${encodeURIComponent(PROCUREMENT_PATH)}` : "";
   const localize = useLocalize();
   const { fid: flowId, type: flowType, conversationId } = useParams();
   const conversationIdRef = useRef(conversationId);
@@ -108,17 +111,17 @@ export function useAppSidebar() {
       },
       ...prev,
     ]);
-    const nextPath = `/app/${chatId}/${flowId}/${flowType}`;
+    const nextPath = `/app/${chatId}/${flowId}/${flowType}${returnSearch}`;
     navigate(nextPath, { state: location.state });
-  }, [flowId, flowType, conversationId, location.state, navigate, setConversations, localize]);
+  }, [flowId, flowType, conversationId, location.state, navigate, setConversations, localize, returnSearch]);
 
   /** Switch to a specific conversation */
   const switchConversation = useCallback(
     (conv: AppConversation) => {
-      const nextPath = `/app/${conv.id}/${conv.flowId}/${conv.flowType}`;
+      const nextPath = `/app/${conv.id}/${conv.flowId}/${conv.flowType}${returnSearch}`;
       navigate(nextPath, { state: location.state });
     },
-    [location.state, navigate],
+    [location.state, navigate, returnSearch],
   );
 
   /** Toggle sidebar visibility */

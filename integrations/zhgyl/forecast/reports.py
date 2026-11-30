@@ -164,14 +164,24 @@ def _document(result):
     table(["范围 / 规格", "预测质量提示（含高偏差与样本限制）"], quality)
     table(["月份", "规格", "客户", "预测 ID", "置信信息（服务原值）", "API回测 MAPE（比率原值；缺失为未提供）", "模拟标记"], validation)
 
-    heading("交付周期", "teal")
-    delivery = a.get("delivery") or {}
-    values([["平均交付天数", number(delivery.get("avg_days"))],
-            ["最短 / 最长天数", f"{number(delivery.get('min_days'))} / {number(delivery.get('max_days'))}"],
-            ["已完成 / 未完成订单", f"{number(delivery.get('completed_orders'))} / {number(delivery.get('open_orders'))}"],
-            ["统计口径与限制", delivery.get("note")]])
-    table(["历史月份", "平均交付天数", "订单数"], [
-        [x.get("month"), number(x.get("avg_days")), number(x.get("orders"))] for x in delivery.get("monthly") or []])
+    heading("准时交付情况分析", "teal")
+    delivery = (a.get("delivery") or {}).get("punctuality")
+    if delivery is None:
+        paragraph("此分析批次未包含准时交付统计，可重新分析获取。", "note")
+    else:
+        values([["数据截止日", delivery.get("as_of")],
+                ["准时交付率 / %", number(delivery.get("on_time_rate_pct"))],
+                ["可核对的已交付订单", number(delivery.get("sample_orders"))],
+                ["准时交付", number(delivery.get("on_time_orders"))],
+                ["逾期交付", number(delivery.get("late_orders"))],
+                ["逾期未交付", number(delivery.get("overdue_orders"))],
+                ["未逾期且未交付", number(delivery.get("not_overdue_orders"))],
+                ["缺计划交付日", number(delivery.get("missing_plan_orders"))],
+                ["统计口径", delivery.get("note")]])
+        table(["计划交付月份", "准时交付率 / %", "准时交付", "逾期交付", "逾期未交付", "未逾期且未交付"], [
+            [row.get("month"), number(row.get("on_time_rate_pct")), number(row.get("on_time_orders")),
+             number(row.get("late_orders")), number(row.get("overdue_orders")), number(row.get("not_overdue_orders"))]
+            for row in delivery.get("monthly") or []])
     heading("客户需求变化", "orange")
     table(["客户", f"前期数量 / {unit}", f"本期数量 / {unit}", "变化百分比（服务原值）", "比较口径"], [
         [x.get("customer"), number(x.get("previous_quantity")), number(x.get("current_quantity")), number(x.get("change_pct")), x.get("comparison")]
@@ -256,8 +266,14 @@ STYLE += '\n/* Presentation only: service values are visible immediately and nev
 
 def _trend_chart(result, key, title, unit):
     """Map service monthly values to SVG coordinates; never derive business values."""
-    history = (result.get("history") or {}).get("monthly") or []
-    forecast = (result.get("forecast") or {}).get("monthly") or []
+    punctuality = key == "on_time_rate_pct"
+    if punctuality:
+        delivery = ((result.get("analytics") or {}).get("delivery") or {}).get("punctuality") or {}
+        history = [row for row in delivery.get("monthly", []) if row["month"] <= delivery["as_of"][:7]]
+        forecast = []
+    else:
+        history = (result.get("history") or {}).get("monthly") or []
+        forecast = (result.get("forecast") or {}).get("monthly") or []
     observed_months = sorted({str(row["month"]) for row in history + forecast if row.get("month")})
     # Fill the visual calendar only: absent months remain gaps, never business zeros.
     month_number = lambda month: int(str(month)[:4]) * 12 + int(str(month)[5:7]) - 1
@@ -270,29 +286,35 @@ def _trend_chart(result, key, title, unit):
     values = [value for value in values if valid(value)]
     heading = f'<div class="trend-title"><h3>{esc(title)}</h3><span class="trend-unit">{esc(unit)}</span></div>'
     legend = '<div class="legend"><span><i></i>历史样本 · 实线</span><span><i class="future"></i>模拟预测 · 虚线</span></div>'
+    if punctuality:
+        legend = '<div class="legend"><span><i></i>已交付可核对样本</span></div>'
     if not months or not values:
         return f'<article class="trend-card">{heading}{legend}<p class="empty-chart">暂无可绘制的服务数值；缺失不按零显示。</p></article>'
     # Axis padding and ticks are visual coordinates, not forecast calculations.
-    low, high = min(0, min(values)), max(0, max(values))
-    if low == high:
-        high = low + 1
-    span = high - low
-    high += span * .12
+    low, high = (0, 100) if punctuality else (min(0, min(values)), max(0, max(values)))
+    if not punctuality:
+        if low == high:
+            high = low + 1
+        high += (high - low) * .12
     left, right, top, bottom = 62, 566, 34, 207
     first, last = month_number(months[0]), month_number(months[-1])
     x = lambda month: left + (month_number(month) - first) * (right - left) / max(1, last - first)
     y = lambda value: bottom - (value - low) / (high - low) * (bottom - top)
-    svg = [f'<svg class="trend-svg" viewBox="0 0 590 262" role="img" aria-label="{esc(title)}：历史与模拟预测月度趋势"><title>{esc(title)}；单位 {esc(unit)}。横轴为实际月份，纵轴为服务返回的月度值。历史与预测分别绘制，缺失处断开。悬停数据点查看原值，详细数值见月度表。</title><text x="{left}" y="17">{esc(unit)}</text><text x="{right}" y="252" text-anchor="end">实际月份</text>']
+    month_label = "计划交付月份" if punctuality else "实际月份"
+    chart_label = "月度趋势，纵轴 0% 至 100%" if punctuality else "历史与模拟预测月度趋势"
+    svg = [f'<svg class="trend-svg" viewBox="0 0 590 262" role="img" aria-label="{esc(title)}：{chart_label}"><title>{esc(title)}；横轴为{month_label}，缺失处断开。详细数值见月度表。</title><text x="{left}" y="17">{esc(unit)}</text><text x="{right}" y="252" text-anchor="end">{month_label}</text>']
     if forecast:
         forecast_months = [str(row["month"]) for row in forecast if row.get("month")]
         if forecast_months:
             boundary = max(left, x(min(forecast_months)) - (right - left) / max(1, last - first) / 2)
             boundary_anchor = "end" if boundary > right - 150 else "start"
             svg.append(f'<rect x="{boundary:.2f}" y="{top}" width="{right-boundary:.2f}" height="{bottom-top}" fill="#e8f6f6" rx="3"/><line x1="{boundary:.2f}" y1="{top}" x2="{boundary:.2f}" y2="{bottom}" stroke="#83b9c6" stroke-dasharray="3 4"/><text class="boundary-label" x="{min(boundary + 5, right):.2f}" y="27" text-anchor="{boundary_anchor}">预测起点 {esc(min(forecast_months))}</text>')
-    for i in range(4):
-        value = low + (high - low) * i / 3
+    tick_count = 5 if punctuality else 4
+    for i in range(tick_count):
+        value = low + (high - low) * i / (tick_count - 1)
         py = y(value)
-        svg.append(f'<line class="grid" x1="{left}" y1="{py:.2f}" x2="{right}" y2="{py:.2f}"/><text x="{left-10}" y="{py+3:.2f}" text-anchor="end">{esc(number(value))}</text>')
+        tick_label = number(value) + ("%" if punctuality else "")
+        svg.append(f'<line class="grid" x1="{left}" y1="{py:.2f}" x2="{right}" y2="{py:.2f}"/><text x="{left-10}" y="{py+3:.2f}" text-anchor="end">{esc(tick_label)}</text>')
     step = max(1, math.ceil((len(months) - 1) / 5))
     labels = set(range(0, len(months), step)) | {len(months) - 1}
     for i in sorted(labels):
@@ -319,6 +341,8 @@ def _trend_chart(result, key, title, unit):
         svg.extend(points)
     svg.append('</svg>')
     forecast_note = "预测区域为浅青底，历史与预测不连线。" if forecast else "本次无可预测结果，仅展示已有历史。"
+    if punctuality:
+        forecast_note = "图中展示截至数据日的计划交付月份，缺少可核对样本的月份不绘制数值。"
     return f'<article class="trend-card">{heading}{legend}<div class="chart-scroll" tabindex="0" role="region" aria-label="{esc(title)}，完整月份全景">{"".join(svg)}</div><p class="chart-note">{forecast_note}× 为缺失月份标记，缺失值留空；横轴首尾为完整展示区间。</p></article>'
 
 
@@ -408,7 +432,7 @@ def html_report(result):
         panel(3, "历史数量与价格 · 月度预测对照", f'<div class="trend-grid">{charts}</div><p class="chart-note">两图按实际月份展示完整历史与所选预测期；数量、单价均引用服务原值。多物料单价为服务汇总口径。悬停数据点可查原值，月度明细可逐行核对。</p>', "实线为历史样本，虚线为模拟预测；浅青区域标出预测范围，缺失值不连线。"),
         panel(4, "按物料、客户与时间查看", subsection(3) + subsection(4) + subsection(5)),
         panel(5, "月度预测明细", subsection(7)),
-        panel(6, "交付、客户与上下文依据", subsection(9) + subsection(10) + subsection(11)),
+        panel(6, "交付、客户与上下文依据", _trend_chart(result, "on_time_rate_pct", "准时交付率月度趋势", "%") + subsection(9) + subsection(10) + subsection(11)),
         panel(7, "样本、模型、来源与完整历史", appendix("历史样本、月度数量价格与趋势口径", subsection(6)) + appendix("模型质量、模拟验证与预测汇总字段", subsection(8) + '<div class="subsection"><h3>预测汇总字段</h3>' + render_blocks(summary_blocks) + '</div>') + appendix("来源、批次与运行参数", subsection(14, source_blocks) + subsection(1)) + ("" if history_fallback else appendix("完整历史订单与交付明细 · 可逐行追溯", history_evidence)), "保留本次结果的全部字段与证据。展开查看完整记录；打印时自动展开全部内容。"),
     ]
     navigation = ''.join(f'<a href="#section-{index}">{esc(label)}</a>' for index, label in [(1, "结论与合同量"), (2, "关键指标"), (3, "量价趋势"), (4, "三维度"), (5, "月度明细"), (6, "交付与依据"), (7, "样本与溯源")])

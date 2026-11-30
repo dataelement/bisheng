@@ -1,5 +1,7 @@
 import { useEffect } from 'react';
-import { useParams } from 'react-router-dom';
+import { Navigate, useLocation, useParams } from 'react-router-dom';
+import { PROCUREMENT_PATH } from '~/components/zhgyl/procurementPath';
+import { advisorScene } from '~/components/zhgyl/scenes';
 import { useToastContext } from '~/Providers';
 import ChatView from '~/components/Chat/ChatView';
 import { Spinner } from '~/components/svg';
@@ -23,6 +25,7 @@ export default function ChatRoute() {
   useAppStartup({ startupConfig, user });
 
   const { conversationId = 'new' } = useParams();
+  const { search } = useLocation();
 
   const modelsQuery = useGetModelsQuery({
     enabled: isAuthenticated,
@@ -40,6 +43,10 @@ export default function ChatRoute() {
 
   if (!isAuthenticated) {
     return null;
+  }
+
+  if (conversationId === 'new' && !new URLSearchParams(search).has('module') && advisorScene(search) === 'select') {
+    return <Navigate to={PROCUREMENT_PATH} replace />;
   }
 
   return <ChatView />;

@@ -42,15 +42,20 @@ def native_summary(value):
         out['facts']['forecast']=None if f['forecast'] is None else {'summary':f['forecast']['summary'],'monthly_columns':['month','quantity','weighted_unit_price','amount'],'monthly':[[m['month'],m['quantity'],m['unit_price'],m['amount']] for m in f['forecast']['monthly']],'quality_notes':f['forecast']['quality_notes']}
         out['facts']['analytics']={k:a[k] for k in ('quantity_trend','price_trend','customer_changes')}
         out['facts']['analytics']['context']=[{k:c[k] for k in ('id','type','date','detail','impact') if k in c} for c in a['context']]
-        out['facts']['analytics']['delivery']={k:v for k,v in a['delivery'].items() if k!='monthly'}
+        out['facts']['analytics']['delivery']={k:v for k,v in a['delivery'].items() if k not in ('monthly','punctuality')}
         columns=list(a['delivery']['monthly'][0]) if a['delivery']['monthly'] else []
         out['facts']['analytics']['delivery'].update(monthly_columns=columns,monthly=[[r[k] for k in columns] for r in a['delivery']['monthly']])
+        if 'punctuality' in a['delivery']:
+            # The frozen result serves the chart; the explanation needs the scoped counts and definition.
+            out['facts']['analytics']['delivery']['punctuality']={
+                k:v for k,v in a['delivery']['punctuality'].items() if k!='monthly'}
         out['facts']['items']=[{'spec':i['spec'],'status':i['status'],'reason':i['reason'],'history_summary':{k:i['history']['summary'][k] for k in ('record_count','total_quantity','active_months','month_count')}} for i in f['items']]
         out['facts']['report_dimensions']={k:f['report_dimensions'][k] for k in ('by_material','by_customer','by_month','excluded_specs')}
         columns=list(f['report_dimensions']['by_month'][0]) if f['report_dimensions']['by_month'] else []
         out['facts']['report_dimensions'].update(by_month_columns=columns,by_month=[[r[k] for k in columns] for r in f['report_dimensions']['by_month']])
         out['facts']['monthly_dimension_count']=len(f['report_dimensions']['by_month'])
         out['analysis_checks']={'price_change_available':a['price_trend']['previous'] is not None and a['price_trend']['current'] is not None,'missing_price_instruction':'缺少价格观测时写无法计算，不能写零变化','api_zero_meaning':'拒绝预测，原因未披露；不等于需求零，历史稀疏仅为样本观察'}
+        out['analysis_checks']['delivery_instruction']='交付部分引用 delivery.punctuality 的准时率与样本数；准时率为空表示无可比较样本。'
         out['facts']['provenance']={k:v for k,v in f['provenance'].items() if k in ('history_mode','history_source','forecast_source','cutoff','execution')}
         out['suggestion_targets']=[{**t,'evidence_refs':t['evidence_refs'][:1]} for t in value['suggestion_targets']]
         selected={'STAT-QUANTITY','STAT-PRICE','STAT-DELIVERY','STAT-CUSTOMER'}|{c['id'] for c in a['context']}|{ref for t in out['suggestion_targets'] for ref in t['evidence_refs']}

@@ -7,20 +7,27 @@ jest.mock('~/utils', () => ({ cn: (...values: unknown[]) => values.filter(Boolea
 
 const entries = [
   { entryId: 'home', to: '/c/new', label: 'Home' },
+  { entryId: 'zhgyl-procurement', to: '/procurement', label: 'Procurement' },
   { entryId: 'zhgyl-forecast', to: '/c/new?module=procurement-forecast', label: 'Forecast' },
   { entryId: 'zhgyl-orders', to: '/c/new?module=order-tracking', label: 'Orders' },
 ];
 
 test.each([
   ['/c/new', '', 'home'],
+  ['/procurement', '', 'zhgyl-procurement'],
+  ['/app/advisor/5', '?returnTo=%2Fprocurement', 'zhgyl-procurement'],
+  ['/app/chat/advisor/5', '?returnTo=%2Fprocurement', 'zhgyl-procurement'],
+  ['/procurement/', '', 'zhgyl-procurement'],
+  ['/procurement-other', '', null],
+  ['/c/new', '?agent=supply', 'zhgyl-procurement'],
   ['/c/new', '?module=procurement-forecast', 'zhgyl-forecast'],
   ['/c/new', '?module=order-tracking&view=reminders', 'zhgyl-orders'],
   ['/c/new', '?agent=orders&order=synthetic-one', 'zhgyl-orders'],
   ['/c/synthetic-chat', '?agent=orders', 'zhgyl-orders'],
   ['/c/synthetic-chat', '?scene=orders', 'zhgyl-orders'],
-  ['/c/synthetic-chat', '?agent=transport', 'home'],
+  ['/c/synthetic-chat', '?agent=transport', 'zhgyl-procurement'],
   ['/c/synthetic-chat', '', 'home'],
-  ['/c/new', '?agent=customs', 'home'],
+  ['/c/new', '?agent=customs', 'zhgyl-procurement'],
   ['/linsight/synthetic-task', '', 'home'],
   ['/c/new', '?module=procurement-forecast&agent=orders', 'zhgyl-forecast'],
   ['/c/synthetic-chat', '?module=procurement-forecast', 'home'],
@@ -35,7 +42,7 @@ test.each([
       {entries.map(entry => <SidebarNavRow key={entry.entryId} {...entry} icon={<svg />} active={selected === entry.entryId} />)}
     </StaticRouter>);
     const anchors = html.match(/<a\b[^>]*>[\s\S]*?<\/a>/g) || [];
-    expect(anchors).toHaveLength(3);
+    expect(anchors).toHaveLength(entries.length);
     const current = anchors.filter(anchor => anchor.includes('aria-current="page"'));
     const active = anchors.filter(anchor => /class="[^"]*\bactive\b/.test(anchor));
     expect(current).toHaveLength(expected ? 1 : 0);

@@ -86,7 +86,8 @@ const ChatView = ({
   const conversationId = (cid ?? id) || "new";
 
   const [inputText, setInputText] = useState("");
-  const scene = !shareToken && /^\/c\/[^/]+\/?$/.test(location.pathname) ? advisorScene(location.search) : '';
+  const routeScene = !shareToken && /^\/c\/[^/]+\/?$/.test(location.pathname) ? advisorScene(location.search) : '';
+  const scene = routeScene === 'select' ? '' : routeScene;
   const orderDataset = useOrderDataset(scene === 'orders');
   const currentOrderNumber = new URLSearchParams(location.search).get('order');
   const workspaceModule = !shareToken && conversationId === 'new' ? new URLSearchParams(location.search).get('module') : null;
@@ -736,7 +737,7 @@ const ChatView = ({
   return (
     <TaskTurnLoadContext.Provider value={reportTaskTurnLoadFailed}>
     <Presentation isLingsi={false}>
-      <div className="dsh-chat-surface" data-testid="dsh-chat-surface" data-assistant-scene={scene && scene !== 'select' ? scene : undefined} data-assistant-home={!shareToken && !workspaceModule && conversationId === 'new' && (!scene || scene === 'select') ? 'true' : undefined} data-procurement-mode={scene ? 'true' : undefined} data-scene-theme={scene && scene !== 'select' && scene !== 'orders' ? 'light' : undefined}>
+      <div className="dsh-chat-surface" data-testid="dsh-chat-surface" data-assistant-scene={scene || undefined} data-procurement-mode={scene ? 'true' : undefined} data-scene-theme={scene && scene !== 'orders' ? 'light' : undefined}>
         {(orderModuleVisited || workspaceModule === 'order-tracking') && <WorkspaceModule module="order-tracking" active={workspaceModule === 'order-tracking'} />}
         {workspaceModule === 'procurement-forecast' ? <WorkspaceModule module="procurement-forecast" /> : workspaceModule === 'order-tracking' ? null : <>
         <div ref={chatContainerRef} className="relative z-10 flex h-full min-w-0 flex-1 flex-col">
@@ -1046,7 +1047,7 @@ const ChatView = ({
                       {/* F035 Track H (P5): daily/task mode switch removed —
                           task mode is reached via the sidebar "new task" entry
                           and the input-bar task-mode button. */}
-                      {!shareToken ? <AdvisorLanding scene={scene} ready={advisor.ready} error={advisor.error} onRetry={advisor.retry} onStarterClick={setInputText} orderContext={currentOrder ? <OrderContext order={currentOrder} /> : undefined} orderNumber={currentOrder?.number} /> : <Landing isNew={isNew} hideSubtitle={landingHasSelection} onStarterClick={setInputText} />}
+                      {scene ? <AdvisorLanding scene={scene} ready={advisor.ready} error={advisor.error} onRetry={advisor.retry} onStarterClick={setInputText} orderContext={currentOrder ? <OrderContext order={currentOrder} /> : undefined} orderNumber={currentOrder?.number} /> : <Landing isNew={isNew} hideSubtitle={landingHasSelection} onStarterClick={setInputText} />}
 
                       {/* Input area for landing page */}
                       {!shareToken && (
@@ -1093,7 +1094,7 @@ const ChatView = ({
                         offset = (block center) + (half block height) + 40px.
                         ≥768 block center = 45vh; ≤767 = 40% of the measured region
                         height (px, since `vh`/`%`-padding don't work here). */}
-                    {shareToken && <DailyFeaturedApps t={t} />}
+                    {!scene && <DailyFeaturedApps t={t} />}
                   </div>
                 )}
               </div>

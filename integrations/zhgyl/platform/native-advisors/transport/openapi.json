@@ -1,0 +1,147 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "运输主分单核验与历史费用 API",
+    "version": "2026.11.30",
+    "description": "独立业务服务，原生API接入，不依赖平台运输后端补丁。"
+  },
+  "servers": [
+    {
+      "url": "http://transport-waybill-api:8080"
+    }
+  ],
+  "paths": {
+    "/transport/execute": {
+      "post": {
+        "operationId": "transport_execute",
+        "summary": "运输方案推荐与历史费用查询",
+        "description": "单一运输入口。主单单独查询只给去重分单候选、等待用户确认，不返回费用或F引用。confirm为候选确认，必须使用原context_id与query.house_numbers；没有上下文要求重查主单，不按独立分单执行。主分单在同一记录后端核验后才显示费用。pending context不允许filter/show/reset/detail取费用。分单直接历史、已确认F01及明确inquiry保持。request_json直接为JSON对象(不要序列化)；context_id为首次空、续问原值。错误结束，不自动重试。 新货方案推荐固定使用 inquiry.target，格式示例：{\"action\":\"inquiry\",\"target\":{\"origin\":\"JFK\",\"destination\":\"TFU\",\"mode\":\"空运\",\"model\":\"683-3-2/X-310A\",\"gross_weight_kg\":100,\"length_cm\":107,\"width_cm\":61,\"height_cm\":61,\"dangerous_goods\":\"危化品\"}}。历史查询和主分单确认使用 query。省略未知条件，禁止代填危化属性。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "request_json",
+                  "context_id"
+                ],
+                "properties": {
+                  "request_json": {
+                    "type": "object",
+                    "description": "直接传JSON对象，不要序列化成字符串。history.query可含master_numbers/house_numbers/bill_numbers等当前字段；query和target按画像传嵌套对象。confirm.query.house_numbers必填且必须原context_id，无上下文重查主单。服务兼容合法旧JSON字符串，拒绝Python单引号str(dict)。 新货方案推荐固定使用 inquiry.target，格式示例：{\"action\":\"inquiry\",\"target\":{\"origin\":\"JFK\",\"destination\":\"TFU\",\"mode\":\"空运\",\"model\":\"683-3-2/X-310A\",\"gross_weight_kg\":100,\"length_cm\":107,\"width_cm\":61,\"height_cm\":61,\"dangerous_goods\":\"危化品\"}}。历史查询和主分单确认使用 query。省略未知条件，禁止代填危化属性。",
+                    "required": [
+                      "action"
+                    ],
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "description": "history/confirm/inquiry/detail/show/filter/reset/explain_limits"
+                      },
+                      "reference": {
+                        "type": "string",
+                        "description": "detail的当前费用引用，如F01"
+                      },
+                      "query_id": {
+                        "type": "string",
+                        "description": "可省略；提供时须为当前查询编号"
+                      },
+                      "page": {
+                        "type": "integer",
+                        "description": "页码"
+                      },
+                      "page_size": {
+                        "type": "integer",
+                        "description": "每页条数"
+                      },
+                      "target": {
+                        "type": "object",
+                        "description": "新货条件，使用扁平字段及指定单位。",
+                        "properties": {
+                          "origin": {
+                            "type": "string"
+                          },
+                          "destination": {
+                            "type": "string"
+                          },
+                          "model": {
+                            "type": "string"
+                          },
+                          "mode": {
+                            "type": "string",
+                            "enum": [
+                              "空运",
+                              "海运"
+                            ]
+                          },
+                          "dangerous_goods": {
+                            "type": "string",
+                            "enum": [
+                              "危化品",
+                              "非危化品"
+                            ]
+                          },
+                          "gross_weight_kg": {
+                            "type": "number",
+                            "minimum": 0,
+                            "exclusiveMinimum": true
+                          },
+                          "length_cm": {
+                            "type": "number",
+                            "minimum": 0,
+                            "exclusiveMinimum": true
+                          },
+                          "width_cm": {
+                            "type": "number",
+                            "minimum": 0,
+                            "exclusiveMinimum": true
+                          },
+                          "height_cm": {
+                            "type": "number",
+                            "minimum": 0,
+                            "exclusiveMinimum": true
+                          }
+                        }
+                      },
+                      "query": {
+                        "type": "object",
+                        "description": "仅用于历史查询与主分单确认。"
+                      }
+                    }
+                  },
+                  "context_id": {
+                    "type": "string",
+                    "description": "首次查询传空字符串；续问仅使用上次工具返回的context_id，禁止猜测或沿用其他会话。"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "已完成或明确失败，terminal=true，直接展示answer并结束"
+          },
+          "401": {
+            "description": "鉴权失败，结束本轮"
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "ApiKeyAuth": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "Authorization"
+      }
+    }
+  }
+}

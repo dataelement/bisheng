@@ -1,6 +1,4 @@
-body.zh-sidebar-clean aside>nav>a:not([data-zh-home-entry]):not(.zh-orders-entry):not(.zh-forecast-entry){display:none!important}body.zh-sidebar-clean aside>div:last-child{margin-top:auto}.zh-more-group{border-top:1px solid #e2e8f0;margin-top:5px;padding-top:5px;min-width:190px}.zh-more-link{display:flex;align-items:center;gap:9px;width:100%;padding:9px 12px;font-size:13px;color:#3c4f66;text-decoration:none;border:0;background:transparent;cursor:pointer;border-radius:5px;text-align:left}.zh-more-link svg{width:18px;height:18px}.zh-more-link:hover,.zh-more-link:focus-visible{background:#edf3fb;outline:2px solid transparent}.zh-native-orders-nav{display:flex;gap:25px;border-bottom:1px solid #dce4ee;background:white;padding:0 30px;flex-shrink:0;z-index:5}.zh-native-orders-nav a{font-size:13px;color:#7d8996;text-decoration:none;padding:20px 0;border-bottom:2px solid transparent}.zh-native-orders-nav a.active{color:#1f4e8c;border-bottom-color:#1f4e8c}.zh-native-orders-nav[hidden]{display:none!important}body.zh-orders-ai .dsh-chat-surface{display:flex;flex-direction:column}body.zh-orders-ai .dsh-chat-surface>.relative{min-height:0;flex:1}
-
-body.zh-sidebar-clean aside>div:first-child{height:56px!important}body.zh-sidebar-clean aside>div:first-child>a{height:56px!important}body.zh-sidebar-clean aside>nav{margin-top:12px}body.zh-sidebar-clean aside>section{display:flex!important}
+.zh-more-group{border-top:1px solid #e2e8f0;margin-top:5px;padding-top:5px;min-width:190px}.zh-more-link{display:flex;align-items:center;gap:9px;width:100%;padding:9px 12px;font-size:13px;color:#3c4f66;text-decoration:none;border:0;background:transparent;cursor:pointer;border-radius:5px;text-align:left}.zh-more-link svg{width:18px;height:18px}.zh-more-link:hover,.zh-more-link:focus-visible{background:#edf3fb;outline:2px solid transparent}.zh-native-orders-nav{display:flex;gap:25px;border-bottom:1px solid #dce4ee;background:white;padding:0 30px;flex-shrink:0;z-index:5}.zh-native-orders-nav a{font-size:13px;color:#7d8996;text-decoration:none;padding:20px 0;border-bottom:2px solid transparent}.zh-native-orders-nav a.active{color:#1f4e8c;border-bottom-color:#1f4e8c}.zh-native-orders-nav[hidden]{display:none!important}body.zh-orders-ai .dsh-chat-surface{display:flex;flex-direction:column}body.zh-orders-ai .dsh-chat-surface>.relative{min-height:0;flex:1}
 
 /* One compact navigation surface for order views and the native assistant. */
 .zh-native-orders-nav{box-sizing:border-box;display:flex;align-items:center;width:100%;max-width:1280px;margin:0 auto;padding:18px 30px 0;gap:0;border:0;background:transparent;flex:0 0 auto;z-index:5}
@@ -65,11 +63,6 @@ body:is(.zh-orders-open, .zh-orders-ai) {
   --order-ink: #153347;
   --order-tint: #eaf3f6;
   --order-hero: radial-gradient(ellipse at 86% 48%, #c8e0ec 0%, #e4f0f6 42%, transparent 69%), linear-gradient(105deg, #fcfefe, #e8f3f8);
-}
-
-body:is(.zh-orders-open, .zh-orders-ai) aside {
-  background: #eaf0f2 !important;
-  border-right-color: #dce5e8 !important;
 }
 
 body:is(.zh-orders-open, .zh-orders-ai) .dsh-chat-surface,

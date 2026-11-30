@@ -27,6 +27,10 @@ body.zh-workbench .dsh-chat-surface[data-scene-theme] .assistant-chat-heading-st
   max-width: 1120px !important;
 }
 
+.zh-workbench [data-advisor-app-chat] .dsh-chat-content[data-advisor-guide] {
+  max-width: 1120px;
+}
+
 .zh-workbench .dsh-chat-surface[data-scene-theme] .assistant-chat-heading-stable:not(.assistant-chat-intro > .assistant-chat-heading-stable)::before,
 .zh-workbench .dsh-chat-surface[data-scene-theme] .assistant-chat-heading-stable:not(.assistant-chat-intro > .assistant-chat-heading-stable)::after {
   animation: none !important;
@@ -34,4 +38,11 @@ body.zh-workbench .dsh-chat-surface[data-scene-theme] .assistant-chat-heading-st
 
 @media (max-width: 720px) {
   body.zh-workbench .dsh-chat-surface[data-scene-theme] .assistant-chat-heading-stable::after { right: 155px; }
+}
+
+@media (max-width: 430px) {
+  body.zh-workbench [data-advisor-app-chat][data-scene-theme] .assistant-chat-heading-stable::after {
+    right: 172px;
+    opacity: .55;
+  }
 }
