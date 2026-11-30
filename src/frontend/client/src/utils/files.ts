@@ -292,11 +292,11 @@ export const validateFiles = ({
   const combinedFilesInfo = [
     ...existingFiles.map(
       (file) =>
-        `${file.file?.name ?? file.filename}-${file.size}-${file.type?.split('/')[0] ?? 'file'}`,
+        `${file.file?.name ?? file.filename}-${file.size}-${file.type?.split('/')[0] ?? 'file'}-${file.file?.lastModified ?? ''}`,
     ),
     ...fileList.map(
       (file: File | undefined) =>
-        `${file?.name}-${file?.size}-${file?.type?.split('/')[0] ?? 'file'}`,
+        `${file?.name}-${file?.size}-${file?.type?.split('/')[0] ?? 'file'}-${file?.lastModified ?? ''}`,
     ),
   ];
 

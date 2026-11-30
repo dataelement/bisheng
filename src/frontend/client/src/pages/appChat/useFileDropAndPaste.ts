@@ -4,10 +4,10 @@ import { generateUUID } from '~/utils';
 import { extractDroppedDirectories, readFolderFilesRecursive } from '~/utils/folderUpload';
 
 // Clipboard screenshots always arrive as an image File named "image.png" (or
-// with an empty name). InputFiles dedups by file name, so pasting a second
-// screenshot collides on that name and gets dropped as a duplicate. Give
-// generically-named pasted images a unique name so each paste is kept and can
-// be addressed / previewed independently. Real named files (e.g. copied from
+// with an empty name). InputFiles dedups by path + size + last-modified, so two
+// different screenshots no longer collide, but they would still share a display
+// name. Give generically-named pasted images a unique name so each paste can be
+// addressed / previewed independently. Real named files (e.g. copied from
 // Finder) keep their name.
 const GENERIC_IMAGE_NAME = /^(image|screenshot|clipboard)?\.(png|jpe?g|gif|webp|bmp)$/i;
 const uniquifyPastedFile = (file: File): File => {
