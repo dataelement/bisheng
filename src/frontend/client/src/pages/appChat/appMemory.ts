@@ -70,7 +70,8 @@ export function attachMemoryFlags<T>(
   const next = rows.map((row, i) => {
     const memory = (row as Row).memory as MemoryFlags | undefined;
     if (i === index || !flags.turn_id || memory?.turn_id !== flags.turn_id) return row;
-    const { memory: _moved, ...rest } = row as Row;
+    const rest = { ...(row as Row) };
+    delete rest.memory;
     return rest as T;
   });
   next[index] = { ...(rows[index] as Row), memory: flags } as T;
