@@ -460,7 +460,7 @@ class AnnotatedTagRegression(unittest.TestCase):
         version = 'v3.1.0-offline-test-fixture'
         with tempfile.TemporaryDirectory(prefix='offline-version-') as temporary:
             output = Path(temporary) / 'environment'
-            for tag in (version, 'offline-bundle/' + version):
+            for tag in (version, 'offline-bundle/' + version, 'offline-bundle/' + version + '/retry-2'):
                 output.unlink(missing_ok=True)
                 env = dict(os.environ, VERSION=tag, GITHUB_ENV=str(output))
                 result = subprocess.run(['bash', '-e', '-c', code], env=env, capture_output=True, text=True)

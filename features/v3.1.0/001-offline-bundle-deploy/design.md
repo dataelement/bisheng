@@ -68,4 +68,4 @@ Incoming：固定版本 docker 目录、已发布平台镜像与 Compose 指定�
 
 GitHub runner 从 CR 拉取后端镜像时出现超过 20 分钟无输出的情况。测试包构建先从 Docker Hub 预拉取已发布的同版本五个业务镜像，作为 Docker 的本地内容寻址缓存；make-bundle.sh 继续拉取原 CR 引用并校验架构与该仓库的 RepoDigest。该缓存不改变交付镜像引用或离线安装行为。
 
-`offline-bundle/v<版本>-offline-test-<标识>` tag 仅触发打包，解析为原始 `v<版本>-offline-test-<标识>`，复用其 Docker 配置和已发布原生镜像。它不触发 v* 业务镜像工作流，也不更新 latest。上游失败检查使用发行 tag 的实际 commit；manifest 的 git_commit/git_ref 也记录该发行来源，CI run_id 记录本次打包运行。该入口用于构建工具或 CI 修复后的重新打包；已有 download.json 的版本仍遵守同名不同内容拒绝覆盖规则。
+`offline-bundle/v<版本>-offline-test-<标识>` tag 仅触发打包，解析为原始 `v<版本>-offline-test-<标识>`，复用其 Docker 配置和已发布原生镜像。后续 CI 修复可使用唯一的 `/retry-<数字>` 后缀，不覆盖已有 tag。它不触发 v* 业务镜像工作流，也不更新 latest。上游失败检查使用发行 tag 的实际 commit；manifest 的 git_commit/git_ref 也记录该发行来源，CI run_id 记录本次打包运行。该入口用于构建工具或 CI 修复后的重新打包；已有 download.json 的版本仍遵守同名不同内容拒绝覆盖规则。

@@ -5,6 +5,7 @@ on:
       - 'v*-offline-test-*'
       # Repackage an existing test release without rebuilding its application images.
       - 'offline-bundle/v*-offline-test-*'
+      - 'offline-bundle/v*-offline-test-*/retry-*'
   workflow_dispatch:
     inputs:
       version:
@@ -34,6 +35,9 @@ jobs:
     - name: Resolve and validate the release tag
       run: |
         version="${VERSION#offline-bundle/}"
+        if [[ "$VERSION" == offline-bundle/* && "$version" =~ ^(v[0-9][A-Za-z0-9._-]*)/retry-[0-9]+$ ]]; then
+          version="${BASH_REMATCH[1]}"
+        fi
         [[ "$version" =~ ^v[0-9][A-Za-z0-9._-]*$ ]] || { echo "version 必须是 v* tag，不能是分支名：$version"; exit 1; }
         printf 'VERSION=%s\n' "$version" >> "$GITHUB_ENV"
 
