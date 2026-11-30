@@ -55,16 +55,15 @@ export function useFolderStageUpload(options: UseFolderStageUploadOptions) {
     const folderUploadInFlightRef = useRef(false);
 
     const handleUploadFolder = useCallback(async (
-        fileList: FileList | File[],
+        allFiles: File[],
         uploadOptions: { allowedExtensions: readonly string[]; maxSizeMB: number; limits?: UploadSizeLimits },
     ) => {
-        if (!activeSpace || !fileList || fileList.length === 0 || folderUploadInFlightRef.current) return;
+        if (!activeSpace || allFiles.length === 0 || folderUploadInFlightRef.current) return;
         if (await guardFolder?.(activeSpace.id, currentFolderId) || isStorageBlocked()) return;
         if (folderUploadInFlightRef.current) return;
         folderUploadInFlightRef.current = true;
         let placeholderShown = false;
         try {
-            const allFiles = Array.from(fileList);
             const rootName = getRootFolderName(allFiles[0]?.webkitRelativePath || "");
             if (!rootName || isHiddenName(rootName)) return;
             if (allFiles.length > MAX_FOLDER_UPLOAD_COUNT) {

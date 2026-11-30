@@ -117,7 +117,7 @@ interface KnowledgeSpaceContentProps {
     onNavigateFolder: (folderId?: string) => void;
     onUploadFile: (files?: FileList | File[]) => void;
     onUploadFolder: (
-        fileList: FileList | File[],
+        files: File[],
         options: { allowedExtensions: readonly string[]; maxSizeMB: number; limits?: UploadSizeLimits },
     ) => void;
     onCreateFolder: () => void;
@@ -765,15 +765,14 @@ export function KnowledgeSpaceContent({
         }
     };
 
-    // Folder upload: hand the full FileList to the hook, which handles
-    // hidden-folder rejection, dup-name check, count cap, and silent filtering
-    // (oversize / unsupported / hidden) — see useFileUpload.handleUploadFolder.
+    // Snapshot the selection before resetting the input: the folder guard
+    // awaits before the upload starts, and resetting can empty its FileList.
     const handleFolderChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const filesList = e.target.files;
-        if (filesList && filesList.length > 0 && canUploadFile) {
-            onUploadFolder(filesList, { allowedExtensions, maxSizeMB: maxFileSizeMB, limits: uploadSizeLimits });
+        const input = e.currentTarget;
+        if (input.files?.length && canUploadFile) {
+            onUploadFolder(Array.from(input.files), { allowedExtensions, maxSizeMB: maxFileSizeMB, limits: uploadSizeLimits });
         }
-        if (folderInputRef.current) folderInputRef.current.value = "";
+        input.value = "";
     };
 
     // ─── Drag and drop ──────────────────────────────────────────────────
