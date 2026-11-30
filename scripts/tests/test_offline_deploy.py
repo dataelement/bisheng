@@ -356,6 +356,8 @@ class OfflineDeployE2E(unittest.TestCase):
         """AC-08: authenticate and verify publication target before building gigabyte archives."""
         command = ['bash', ROOT / 'scripts/check-nexus-upload.sh']
         self.execute(command, env=dict(self.env, NEXUS_BASE=self.url))
+        rejected = self.execute(command, success=False, env=dict(self.env, NEXUS_BASE=self.url, NEXUS_PASS='invalid'))
+        self.assertIn('HTTP 401', rejected.stderr)
         self.server.repositories = [{'name': 'public', 'format': 'raw', 'type': 'hosted'}]
         result = self.execute(command, success=False, env=dict(self.env, NEXUS_BASE=self.url))
         self.assertIn('unavailable: raw-hosted', result.stderr)

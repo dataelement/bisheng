@@ -11,8 +11,8 @@ jobs:
   nexus:
     runs-on: ubuntu-latest
     env:
-      NEXUS_USER: ${{ secrets.NEXUS_USER }}
-      NEXUS_PASS: ${{ secrets.NEXUS_PASSWORD }}
+      NEXUS_USER: ${{ secrets.NEXUS_CI_USER }}
+      NEXUS_PASS: ${{ secrets.NEXUS_CI_PASS }}
       NEXUS_BASE: https://nexus.dataelem.com
       NEXUS_REPO: raw-hosted
     steps:
