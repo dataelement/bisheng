@@ -57,6 +57,23 @@
 - **批处理会话可注入。** `get_batch_application` 接受 `app.state.provider_batch_session_factory`（生产默认共享库，测试用一次性 SQLite），写端口仍必须来自注册的 resolver。
 - **迁移期标签与 Wiki 水位。** 标签写事务占用同一 `pending_write_operation_id` 写槽，切主比对标签修订；切主凭目标库自身 source-revision 证明安装 `wiki_target/applied_revision`，不沿用旧库水位。
 
+### 4.1.1 无水位证明的上游构建只读兼容（2026-11-30）
+
+243 上运行的 WeKnora 是原生 v0.9.0：`wiki/pages|graph|search|stats` 都在，但没有 `wiki/source-revision`（该 handler 与路由属毕昇侧未提交补丁）。日志特征是一条 `GET …/wiki/source-revision → 404 text/plain "404 page not found"`，界面据此显示「未能读取 Wiki」。
+
+- **判定。** 只有**纯文本 404** 才算"该构建没有这条路"（`_route_absent`）；毕昇构建对每次真实拒绝都答 JSON（未建库、非托管库、未收敛），JSON 一律仍是 `query_failed`，不得被读成"没有证明"。超时/5xx/坏 JSON 同理。
+- **只读放行。** 缺证明时状态改由 `wiki/stats.total_pages` 判定：`0 → empty`，`>0 → ready`，读不到/类型不对 → `query_failed`（fail-closed）。页面、图谱、搜索、详情走原有读路径。
+- **写路径不放开。** 这种构建永远给不出真实 observation，`WikiControl.release` 只能失败，`pin` 也无法上升水位；`observe_revision` 对缺失路由返回空 observation，`read_proof` 判否，因此切主仍保留读取屏障，不会把 0/0 当成已安装水位。
+- **单次读的成本（2026-11-30 取证后收紧）。** 一次页面详情原本打 3 个上游请求（`source-revision` 的 404 + `stats` + 真实页面）、建 10~12 次 DB 会话、并做两次完整鉴权+绑定解析；在 243 上实测 6.5~7.6 s。现改为：缺证明的判定按 (实例, 库) 缓存 5 分钟、兼容就绪状态缓存 10 秒（`status` 每 15 秒轮询仍会刷新），页面详情只打 1 个上游请求；`_finish` 改为只复读绑定快照（`WikiControl.still`，单行主键查询）而非再次全量 `_scope`；页面引用改为 `WikiControl.sources` 一次批量解析。剩余耗时主要是每请求中间件与 DB 上下文初始化的固定开销（本机空请求即 ~2 s），不在 Wiki 读路径内。
+- **预览响应带文件名（2026-11-30）。** `GET /{space_id}/files/{file_id}/preview` 在原有 URL 之外返回 `file_name`（provider 分支取自 `ProviderReads.issue_named` 已加载的映射行，native 分支取自 `KnowledgeFile.file_name`；两者都已在同一 `visible` 门禁之后，未新增披露面，也不多一次查询）。原因是深链可以不带 `?name=`——Wiki 来源列表就是这种链接——而预览页要靠扩展名决定"渲染原件"还是"回落到解析文本节选"；缺名字时扩展名为空，docx 也只会显示 markdown 节选。客户端把该字段视为可选，旧后端仍按 `?name=` 工作。
+
+### 4.1.2 普通删除也回收 provider 映射（2026-11-30）
+
+`WikiControl.aretire_provider_rows` 原先只在 `knowledge_space_delete` 的 finalize 里调用；空间内单个文件/文件夹删除（`knowledge_file_delete`）走完之后映射行一直留着 `active`：删掉的文件夹永久保留一条 `lf:<gen>:<id>` 映射，删掉的文件在 provider 配额账上继续计费。现在同一 finalize 的 else 分支也对 `job.manifest["rows"] / version_ids` 调用它（Native 空间内部按 binding 自行跳过，是 no-op）。远端单据仍在这一步之前删除（`provider_deletion`），所以「先远端、后本地切主」的顺序不变。
+
+前端同一处问题：删除是丢给 worker 的异步作业（一次纯本地文件夹删除实测约 20 s 才 finalize），而删除对话框原来**不轮询**——只有用户手动点「刷新状态」才会前进。用户直接关掉对话框时列表不会刷新，被删的那一行就留到下次整页加载。现在 dialog 在 `dispatched` 期间每 1.5 s 后台轮询（`status(true)`，不触发"检查中"闪烁），成功即自动关闭并触发列表刷新；`deleteItems` 在非成功返回时也会刷新一次，兜住"关掉对话框但作业已完成"的情形。
+
+
 ### 4.2 不设建库预设（2026-11-25）
 
 WeKnora 侧的常规修改不应要求同步修改毕昇配置，也不应让已建空间失效。
