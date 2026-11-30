@@ -87,6 +87,13 @@ class Store(BaseHTTPRequestHandler):
 
     def do_GET(self):
         self.server.gets[self.path] += 1
+        if self.path == '/service/rest/v1/repositories' and self.authorized():
+            data = json.dumps(self.server.repositories).encode()
+            self.send_response(200)
+            self.send_header('Content-Length', str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
         path = self.target()
         if not self.authorized():
             self.send_error(401)
@@ -172,6 +179,7 @@ class OfflineDeployE2E(unittest.TestCase):
         self.server.store.mkdir()
         self.server.arch = 'amd64'
         self.server.gets = Counter()
+        self.server.repositories = [{'name': 'raw-hosted', 'format': 'raw', 'type': 'hosted'}]
         self.server.puts = []
         self.server.block_get = set()
         self.server.block_put = set()
@@ -343,6 +351,15 @@ class OfflineDeployE2E(unittest.TestCase):
         self.build(extra_env={'FLAKY_PULL_ONCE': '1'})
         self.assertEqual(len([call for call in self.calls() if call[0] == 'pull']), 2)
         self.assertTrue((self.dist / 'download.json').is_file())
+
+    def test_nexus_preflight_detects_missing_repository_without_upload(self):
+        """AC-08: authenticate and verify publication target before building gigabyte archives."""
+        command = ['bash', ROOT / 'scripts/check-nexus-upload.sh']
+        self.execute(command, env=dict(self.env, NEXUS_BASE=self.url))
+        self.server.repositories = [{'name': 'public', 'format': 'raw', 'type': 'hosted'}]
+        result = self.execute(command, success=False, env=dict(self.env, NEXUS_BASE=self.url))
+        self.assertIn('unavailable: raw-hosted', result.stderr)
+        self.assertEqual(self.server.puts, [])
 
     def test_missing_volume_and_resumable_download(self):
         """AC-02/03/07: a 404 isn't treated as end-of-volumes; retries skip verified files."""

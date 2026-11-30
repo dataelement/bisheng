@@ -24,8 +24,8 @@ jobs:
     env:
       VERSION: ${{ inputs.version || github.ref_name }}
       ARCH: ${{ matrix.arch }}
-      NEXUS_USER: ${{ secrets.NEXUS_CI_USER }}
-      NEXUS_PASS: ${{ secrets.NEXUS_CI_PASS }}
+      NEXUS_USER: ${{ secrets.NEXUS_USER }}
+      NEXUS_PASS: ${{ secrets.NEXUS_PASSWORD }}
       NEXUS_BASE: https://nexus.dataelem.com
       NEXUS_REPO: raw-hosted
     steps:
@@ -36,6 +36,9 @@ jobs:
     - uses: actions/checkout@v4
       with:
         fetch-depth: 1
+
+    - name: Check Nexus upload credentials and repository
+      run: bash scripts/check-nexus-upload.sh
 
     - name: Take docker/ from the version tag
       id: tag
