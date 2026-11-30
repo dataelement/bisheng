@@ -107,17 +107,19 @@ async def api() -> AsyncIterator[tuple[httpx.AsyncClient, UserPayload]]:
 
 
 async def test_precheck_agrees_with_name_guards_and_is_tenant_scoped(api, seed_policy) -> None:
-    seed_policy(_policy(41, word_match_modes={"CAT": "en_token"}), _policy(42))
+    other = _policy(42)
+    other.custom_words = "其他"
+    seed_policy(_policy(41), other)
     client, user = api
     names = ["catalog", "CAT-01", "CAT_01"]
-    for tenant, expected in ((41, ["CAT-01"]), (42, names), (41, ["CAT-01"])):
+    for tenant, expected in ((41, ["CAT-01", "CAT_01"]), (42, []), (41, ["CAT-01", "CAT_01"])):
         with _tenant(tenant):
             user.tenant_id = tenant
             response = await client.post(PRECHECK_URL, json={"texts": names})
             assert response.json() == {
                 "status_code": 200,
                 "status_message": "SUCCESS",
-                "data": {"has_violation": True, "violated_texts": expected},
+                "data": {"has_violation": bool(expected), "violated_texts": expected},
             }
             svc = KnowledgeSpaceService(request=None, login_user=user)
             for name in names:
@@ -130,6 +132,43 @@ async def test_precheck_agrees_with_name_guards_and_is_tenant_scoped(api, seed_p
                             guard(name)
                     else:
                         guard(name)
+
+
+async def test_confirmed_examples_agree_across_precheck_names_and_body(api, seed_policy) -> None:
+    seed_policy(_policy(41))
+    client, user = api
+    examples = [
+        ("南京市长江大桥", False),
+        ("市长视察南京市长江大桥", True),
+        ("南京市长在会上发言", False),
+        ("CAT 项目", True),
+        ("CAT-01", True),
+        ("CAT_01", True),
+        ("catalog", False),
+        ("xCAT", False),
+        ("CAT2", False),
+        ("说明cat。", True),
+    ]
+    texts = [text for text, _violated in examples]
+    expected = [text for text, violated in examples if violated]
+    with _tenant(41):
+        user.tenant_id = 41
+        response = await client.post(PRECHECK_URL, json={"texts": texts})
+        assert response.json()["data"] == {"has_violation": True, "violated_texts": expected}
+        service = KnowledgeSpaceService(request=None, login_user=user)
+        body = ContentSafetyTransformer(tenant_id=41, space_word_boundaries=True)
+        for text, violated in examples:
+            if violated:
+                with pytest.raises(SpaceFileNameSensitiveWordError):
+                    service._check_filename_sensitive_words(text)
+                with pytest.raises(SpaceNameSensitiveWordError):
+                    service._check_name_sensitive_words(text)
+                with pytest.raises(ContentSafetyViolation):
+                    body.transform_documents([Document(page_content=text)])
+            else:
+                service._check_filename_sensitive_words(text)
+                service._check_name_sensitive_words(text)
+                assert body.transform_documents([Document(page_content=text)])[0].page_content == text
 
 
 async def test_precheck_propagates_checker_failure_off_event_loop(api, seed_policy, monkeypatch) -> None:
@@ -172,9 +211,12 @@ async def test_policy_routes_reject_member_then_round_trip_operator_edit(api, se
     saved = (await client.put(POLICY_URL, json=payload)).json()
     assert saved["status_code"] == 200
     assert (await client.get(POLICY_URL)).json() == saved
-    assert {key: saved["data"][key] for key in payload} == payload
+    assert saved["data"]["extra_config"] == {"case_sensitive": True, "max_hits": 1, "reserved": "keep"}
+    assert {key: saved["data"][key] for key in payload if key != "extra_config"} == {
+        key: value for key, value in payload.items() if key != "extra_config"
+    }
     result = await client.post(PRECHECK_URL, json={"texts": ["CAT_01", "cat", "CAT", "桥梁养护"]})
-    assert result.json()["data"] == {"has_violation": True, "violated_texts": ["CAT", "桥梁养护"]}
+    assert result.json()["data"] == {"has_violation": True, "violated_texts": ["CAT_01", "CAT", "桥梁养护"]}
 
 
 def test_expert_questions_remain_strict(seed_policy) -> None:
@@ -285,7 +327,13 @@ async def test_rebuild_from_original_propagates_checker_failure_without_embeddin
 
 
 @pytest.mark.parametrize(
-    "parts,allowed", [(["市", "长在会上发言"], True), (["南京市长江大桥"], True), (["市长视察"], False)]
+    "parts,allowed",
+    [
+        (["市", "长在会上发言"], True),
+        (["南京市长江大桥"], True),
+        (["南京市长在会上发言"], True),
+        (["市长视察"], False),
+    ],
 )
 def test_tag_review_agrees_with_body_before_invoking_llm(
     seed_policy, monkeypatch: pytest.MonkeyPatch, parts: list[str], allowed: bool

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import re
-from bisect import bisect_left, bisect_right
+from bisect import bisect_left
 from collections import Counter
 from collections.abc import Iterable
 from functools import lru_cache
@@ -10,7 +10,6 @@ from pathlib import Path
 from threading import Lock
 from typing import TYPE_CHECKING
 
-from bisheng.common.errcode.server import SystemConfigInvalidError
 from bisheng.sensitive_word.domain.models.sensitive_word_policy import (
     SensitiveWordPolicy,
     SensitiveWordPolicyDao,
@@ -148,8 +147,9 @@ class SensitiveWordPolicyService:
         payload: SensitiveWordPolicyPayload,
     ) -> SensitiveWordPolicyResp:
         tenant_id = cls._current_tenant_id(login_user)
+        extra_config = dict(payload.extra_config or {})
         if business_type == SensitiveWordBusinessType.KNOWLEDGE_SPACE_FILE_PARSE:
-            cls._word_match_modes(payload.extra_config, validate=True)
+            extra_config.pop("word_match_modes", None)
         policy = await SensitiveWordPolicyDao.aupsert_policy(
             tenant_id=tenant_id,
             business_type=business_type.value,
@@ -157,7 +157,7 @@ class SensitiveWordPolicyService:
             words_types=cls.normalize_words_types(payload.words_types),
             custom_words=payload.custom_words or "",
             auto_reply=(payload.auto_reply or DEFAULT_AUTO_REPLY)[:500],
-            extra_config=payload.extra_config or {},
+            extra_config=extra_config,
             operator_id=login_user.user_id,
             scope_type=SensitiveWordScopeType.TENANT.value,
             scope_id=str(tenant_id),
@@ -166,16 +166,16 @@ class SensitiveWordPolicyService:
         return cls.to_response(policy, tenant_id, business_type.value)
 
     @classmethod
-    def _resolve_words(cls, policy: SensitiveWordPolicy | None) -> list[str]:
+    def _active_word_lists(cls, policy: SensitiveWordPolicy | None) -> tuple[list[str], list[str]]:
         if policy is None or not policy.enabled:
-            return []
+            return [], []
         words_types = cls.normalize_words_types(policy.words_types)
-        words: list[str] = []
-        if BUILTIN_WORDS_TYPE in words_types:
-            words.extend(cls.load_builtin_words())
-        if CUSTOM_WORDS_TYPE in words_types:
-            words.extend(cls.normalize_words(policy.custom_words or ""))
+        builtin = list(cls.load_builtin_words()) if BUILTIN_WORDS_TYPE in words_types else []
+        custom = cls.normalize_words(policy.custom_words or "") if CUSTOM_WORDS_TYPE in words_types else []
+        return builtin, custom
 
+    @staticmethod
+    def _dedupe(words: Iterable[str]) -> list[str]:
         deduped: list[str] = []
         seen = set()
         for word in words:
@@ -184,6 +184,22 @@ class SensitiveWordPolicyService:
             seen.add(word)
             deduped.append(word)
         return deduped
+
+    @classmethod
+    def _resolve_words(cls, policy: SensitiveWordPolicy | None) -> list[str]:
+        builtin, custom = cls._active_word_lists(policy)
+        return cls._dedupe([*builtin, *custom])
+
+    @staticmethod
+    def _custom_whole_token_keys(builtin: list[str], custom: list[str], case_sensitive: bool) -> set[str]:
+        """Custom terms that must align to one token. A term shared with the builtin list stays strict."""
+
+        def key(word: str) -> str:
+            return word if case_sensitive else word.lower()
+
+        builtin_keys = {key(word) for word in builtin}
+        builtin_keys.discard("")
+        return {normalized for word in custom if (normalized := key(word)) and normalized not in builtin_keys}
 
     @classmethod
     def is_effective(
@@ -261,45 +277,23 @@ class SensitiveWordPolicyService:
         return automaton, normalized_map
 
     @staticmethod
-    def _word_match_modes(extra: dict, *, validate: bool = False) -> dict[str, str]:
-        raw = extra.get("word_match_modes", {})
-        if not isinstance(raw, dict):
-            if validate:
-                raise SystemConfigInvalidError(msg="word_match_modes must be a mapping")
-            return {}
-        modes: dict[str, str] = {}
-        for word, mode in raw.items():
-            if not isinstance(word, str) or not word or word != word.strip():
-                if validate:
-                    raise SystemConfigInvalidError(msg="Invalid word_match_modes term")
-                continue
-            key = word if extra.get("case_sensitive") else word.lower()
-            if mode not in ("zh_boundary", "en_token") or (key in modes and modes[key] != mode):
-                if validate:
-                    raise SystemConfigInvalidError(msg="Invalid or conflicting word_match_modes entry")
-                modes[key] = "strict"
-            else:
-                modes[key] = mode
-        return modes
-
-    @staticmethod
-    def _place_boundaries(text: str, offset: int) -> dict[int, tuple[int, int]]:
-        """Map adjacent place-token boundaries to their outer raw-text offsets."""
-        boundaries: dict[int, tuple[int, int]] = {}
-        prev_place_start = None
+    def _token_spans(text: str, offset: int) -> set[tuple[int, int]] | None:
+        """Map one line to jieba token spans. None means the tokens cannot be aligned to the line."""
+        spans: set[tuple[int, int]] = set()
         base = offset
-        for word, flag in _pos_tokenizer().cut(text, HMM=False):
-            if not text.startswith(word, offset - base):
-                return {}
+        for word, _flag in _pos_tokenizer().cut(text, HMM=False):
+            if not word or not text.startswith(word, offset - base):
+                return None
             end = offset + len(word)
-            if flag == "ns" and prev_place_start is not None:
-                boundaries[offset] = (prev_place_start, end)
-            prev_place_start = offset if flag == "ns" else None
+            spans.add((offset, end))
             offset = end
-        return boundaries
+        return spans
 
     @classmethod
-    def _boundary_counts(cls, automaton: ACAutomaton, text: str, scan_text: str, modes: dict[str, str]) -> Counter[str]:
+    def _whole_token_counts(
+        cls, automaton: ACAutomaton, text: str, scan_text: str, whole_tokens: set[str]
+    ) -> Counter[str]:
+        """Count substring hits. A custom term counts only when its span is exactly one token on that line."""
         counts: Counter[str] = Counter()
         # Store only the extra code points emitted by lower(), not one offset per character.
         partial_offsets: list[int] = []
@@ -317,31 +311,21 @@ class SensitiveWordPolicyService:
             return index - shift
 
         line_start = line_end = -1
-        boundaries: dict[int, tuple[int, int]] = {}
-        positions: list[int] = []
+        spans: set[tuple[int, int]] | None = None
         for word, start, end in automaton.iter_matches(scan_text):
-            mode = modes.get(word)
             if partial_offsets:
                 start = raw_offset(start)
                 end = raw_offset(end)
-            if start >= 0 and end >= 0:
-                if mode == "en_token":
-                    neighbors = text[max(0, start - 1) : start] + text[end : end + 1]
-                    if any(c == "_" or (c.isascii() and c.isalnum()) for c in neighbors):
-                        continue
-                elif mode == "zh_boundary":
-                    if not line_start <= start < end <= line_end:
-                        line_start = text.rfind("\n", 0, start) + 1
-                        line_end = text.find("\n", start)
-                        if line_end == -1:
-                            line_end = len(text)
-                        boundaries = cls._place_boundaries(text[line_start:line_end], line_start)
-                        positions = list(boundaries)
-                    index = bisect_right(positions, start)
-                    if index < len(positions) and positions[index] < end:
-                        outer_start, outer_end = boundaries[positions[index]]
-                        if outer_start < start and end < outer_end:
-                            continue
+            if word in whole_tokens and start >= 0 and end >= 0:
+                if not line_start <= start < end <= line_end:
+                    line_start = text.rfind("\n", 0, start) + 1
+                    line_end = text.find("\n", start)
+                    if line_end == -1:
+                        line_end = len(text)
+                    spans = cls._token_spans(text[line_start:line_end], line_start)
+                # Unaligned tokenizer output stays a hit. A span that is not one whole token does not.
+                if spans is not None and (start, end) not in spans:
+                    continue
             counts[word] += 1
         return counts
 
@@ -383,7 +367,8 @@ class SensitiveWordPolicyService:
             scope_type=scope_type.value,
             scope_id=final_scope_id,
         )
-        words = cls._resolve_words(policy)
+        builtin_words, custom_words = cls._active_word_lists(policy)
+        words = cls._dedupe([*builtin_words, *custom_words])
         if policy is None or not words:
             return [SensitiveWordCheckResult(enabled=False, hits=[], auto_reply=DEFAULT_AUTO_REPLY) for _ in texts]
 
@@ -400,17 +385,17 @@ class SensitiveWordPolicyService:
             case_sensitive,
         )
 
-        modes = {}
+        whole_tokens: set[str] = set()
         if space_word_boundaries and business_type == SensitiveWordBusinessType.KNOWLEDGE_SPACE_FILE_PARSE:
-            modes = {
-                k: v for k, v in cls._word_match_modes(extra_config).items() if k in normalized_map and v != "strict"
-            }
+            whole_tokens = cls._custom_whole_token_keys(builtin_words, custom_words, case_sensitive)
         results: list[SensitiveWordCheckResult] = []
         for text in texts:
             original = "" if text is None else str(text)
             scan_text = original if case_sensitive else original.lower()
             counter = (
-                cls._boundary_counts(automaton, original, scan_text, modes) if modes else automaton.find_all(scan_text)
+                cls._whole_token_counts(automaton, original, scan_text, whole_tokens)
+                if whole_tokens
+                else automaton.find_all(scan_text)
             )
             hits: list[SensitiveWordHit] = [
                 SensitiveWordHit(word=normalized_map.get(word, word), count=count) for word, count in counter.items()

@@ -35,7 +35,7 @@ export function updateSensitiveWordPolicyApi(
 ) {
     const url = `/api/v1/sensitive-word-policies/${businessType}`;
     if (businessType === KNOWLEDGE_SPACE_FILE_PARSE_POLICY) {
-        // Preserve literal term keys such as __proto__ through Axios config merging.
+        // Send a JSON body so extra_config keys are not rewritten while Axios merges config.
         return axios.put(url, JSON.stringify(data), { headers: { "Content-Type": "application/json" } });
     }
     return axios.put(url, data);
