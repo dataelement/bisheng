@@ -1,5 +1,18 @@
 # F086 本地验证记录
 
+## MOVE MIXED同步恢复热修（2026-11-30）
+
+基线：`origin/feat/cofco-1118-3.0.0-beta1` / `f691a92a31`；隔离分支：`codex/cofco-1118-move-mixed-20261130`。按hotfix流程处理，仅修改部门Owner执行器的一处控制流，保留通用MIXED门禁、原恢复资格、SQL原子收口及后台兜底。设计说明见design.md §3.1。
+
+- 正常MOVE遇到精确的MIXED提交失败后，原UOW先回滚、独立失败事务先提交门禁，再在原租户上下文中同步尝试一次完整Owner恢复。其他错误、其他操作、自动恢复不新增同步重试；恢复失败直接传播。
+- 新增 **25项回归全部通过**：`test/department/test_f086_move_mixed_recovery.py` 21项、`test/permission/test_f086_move_mixed_gate.py` 4项。覆盖健康MOVE不扩展恢复查询/限速；旧边全缺/部分缺、新边已存在/半应用时最小修正；重复收口不增版本；成员或额外父级漂移、当前父级/祖先/模型/绑定/版本变化、失租时拒绝；写后漂移仍关闭；SQL失败保留原版本与门禁、续跑不重复FGA写；恢复写失败不循环；SSO bypass被收窄且恢复调用方上下文；Worker抢先完成后幂等。通用ledger直接执行仍报MIXED并失败关闭。
+- 回归有效性：临时恢复原始1118执行器源码，`old_missing`用例准确失败于`projection commit state is MIXED`；随后恢复修复源码。日志：`/private/tmp/cofco1118-move-mixed-baseline-red-20261130.log`。
+- 扩展检查 **361 passed / 7 failed，无skip**。范围为整个`test/department/`、F086同步/正常路径与org_sync_reconciler、F048通用投影/SQL/部门scope、F086执行上下文/告警/原恢复，以及新增通用门禁回归。7项失败来自`test_apply_local_primary_dept_sync.py`的3项和`test_dept_member_add_sync.py`的4项；在未修改的1118执行器下单独重跑这两文件为 **1 passed / 相同7 failed**，涉及旧mock缺少id、tenant_id、permission_projection_state等现有接口字段。本修复未修改这些mock或相关业务代码。基线日志：`/private/tmp/cofco1118-existing-department-baseline-20261130.log`。
+- Python Ruff format/check、架构守卫及`git diff --check`通过。复核确认只对MOVE精确MIXED异常进行一次新UOW恢复，没有捕获后放行、跳过完整Owner证明、重置后继绑定或无条件忽略FGA冲突。
+- 合入前重新fetch确认1118远端仍为`f691a92a31`；新增25项加`test/cofco`、`test/celery`和单迁移head守卫共 **53 passed，无skip**，`alembic heads`仅`f076_subject_id_search_indexes (head)`。配置、授权模型和前端文件无变更、无删除；三语JSON重复key检查无重复。合并手册补充部门MOVE门禁回归锚点，前端构建按既有约定由镜像阶段执行。
+
+测试使用Python 3.11.13、空隔离配置、真实SQLite台账/部门/审计UOW和真实FGA客户端请求体构造；HTTP端替换为严格原子写的内存实现，Redis租约为测试桩。没有连接客户生产，未运行真实MySQL/DM8/OpenFGA/Redis或部署验收；未更改模型、schema、依赖、前端或任务调度配置。
+
 ## R3三项评审修正验证（2026-11-16）
 
 本次基线为cofco-1118 / `a58ab1c2cbfe383e23f3f210c22dbc954904ca0a`。修正共享发布读屏障、合法挂载子树移动、旧父级快照覆盖路径；普通资源授撤权只读Catalog校验一起复用屏障。没有改成单用户门禁，没有新增schema/模型/依赖或修改前端。

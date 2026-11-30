@@ -105,6 +105,7 @@
 | 技能说明气泡限高(字号-大 的 110% 缩放) | `grep -c "bs-dvh" src/frontend/client/src/components/Linsight/Input/SkillSelector.tsx` |
 | F074 知识空间问答开放入口 | `grep -c "include_router(knowledge_answer_router_rpc)" src/backend/bisheng/api/router.py`；并运行 `test/open_api/test_knowledge_answer_auth.py` 的生产路由/scope登记守卫，避免同时丢掉路由和权限登记时旧矩阵静默通过 |
 | F075 机器人调试入口与独立进程 | `rg -c 'robot-debug' src/frontend/platform/src/routes/index.tsx`；保留 `bisheng/eplus/debug_app.py` 和前后端显式启用开关；运行 `test/eplus/test_eplus_debug_app.py` 验证默认关闭、独立进程仅挂载调试路由、权限发现禁止 bootstrap，不能为了合并方便注册进正式 API |
+| F086 部门 MOVE 的 MIXED 门禁与同步恢复 | 运行 `test/department/test_f086_move_mixed_recovery.py` 和 `test/permission/test_f086_move_mixed_gate.py`（2026-11-30 共25项通过）；保留先持久化失败门禁、再完整Owner校验恢复的顺序，不能用忽略FGA冲突代替校验；健康移动仍不增加恢复查询或限速 |
 
 守卫测试:`src/backend/test/cofco/test_cofco_department_space_admin.py`(这两处调用)、
 `src/backend/test/cofco/test_cofco_config_customizations.py`(配置)。

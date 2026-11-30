@@ -8,7 +8,7 @@ from loguru import logger
 from sqlalchemy import update
 from sqlmodel import select
 
-from bisheng.common.errcode.permission import PermissionPublishNotReadyError
+from bisheng.common.errcode.permission import PermissionProjectionFailedError, PermissionPublishNotReadyError
 from bisheng.core.context.tenant import exact_tenant_filter
 from bisheng.core.database import get_async_db_session
 from bisheng.core.database.query_statistics import query_statistics
@@ -79,7 +79,24 @@ class DepartmentProjectionExecutor:
         started = time.monotonic()
         with query_statistics() as statistics:
             try:
-                return await self._execute(operation_id, plan)
+                try:
+                    return await self._execute(operation_id, plan)
+                except PermissionProjectionFailedError as error:
+                    if (
+                        plan is None
+                        or plan.operation_type != "DEPARTMENT_MOVE"
+                        or error.message != "projection commit state is MIXED"
+                    ):
+                        raise
+                    # _execute has rolled back its UOW and persisted the gate.
+                    # Retry once through the full Owner proof in a fresh UOW;
+                    # never replay the original deltas or relax the MIXED gate.
+                    logger.opt(exception=True).warning(
+                        "Department MOVE {} reached MIXED; attempting verified original-intent recovery",
+                        operation_id,
+                    )
+                    with exact_tenant_filter(plan.tenant_id):
+                        return await self._execute(operation_id)
             finally:
                 logger.info(
                     "PERMISSION_PROJECTION_RUN {}",
