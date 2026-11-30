@@ -283,6 +283,7 @@ if [[ "$UPDATE_LATEST" -eq 1 && "$FAILED" -eq 0 ]]; then
   LATEST_LOCAL="${DIR}/${LATEST_NAME}"
   export NU_VERSION="$VERSION" NU_ARCH="$ARCH" NU_REMOTE_DIR="$REMOTE_DIR" \
          NU_BASE_URL="$BASE_URL" NU_REPO="$REPO"
+  export NU_HAS_INDEX="${INDEX_FILE:+1}"
   PAIRS=()
   for i in "${!LOCAL[@]}"; do PAIRS+=( "${LOCAL[$i]}:${REMOTE[$i]}" ); done
   python3 - "$LATEST_LOCAL" "${PAIRS[@]}" <<'PY'
@@ -327,6 +328,8 @@ payload = {
         "bash docker/install.sh --offline"
     ) % (bundle, bundle, bundle, bundle),
 }
+if os.environ.get("NU_HAS_INDEX") == "1":
+    payload["usage"] = "bash deploy.sh download --version %s --arch %s" % (version, arch)
 with open(out_path, "w") as handle:
     json.dump(payload, handle, ensure_ascii=False, indent=2)
     handle.write("\n")
@@ -343,6 +346,22 @@ fi
 if [[ "$FAILED" -gt 0 ]]; then
   log "完成，但有 ${FAILED} 项失败"
   exit 1
+fi
+
+if [[ -n "$INDEX_FILE" ]]; then
+  cat >&2 <<EOF
+[nexus-upload] 全部完成
+  版本目录：${REMOTE_URL_BASE}/
+  下载清单：${REMOTE_URL_BASE}/download.json
+  统一入口：${REMOTE_URL_BASE}/deploy.sh
+
+客户侧下载入口脚本后执行：
+  bash deploy.sh download --version ${VERSION} --arch ${ARCH}
+EOF
+  if [[ "$UPDATE_LATEST" -eq 1 ]]; then
+    log "版本指针：${BASE_URL}/repository/${REPO}/${PREFIX}/latest-${ARCH}.json"
+  fi
+  exit 0
 fi
 
 cat >&2 <<EOF
