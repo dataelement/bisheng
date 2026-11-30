@@ -12,7 +12,7 @@ AccordionTrigger,
 
 import { Tag,Tooltip } from "@bisheng/ui";
 import type { ToolPricingItem } from "@/controllers/API/toolPricing";
-import { Shield } from "lucide-react";
+import { Loader2, Shield } from "lucide-react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { currencySymbol } from "./ToolPriceDialog";
@@ -51,6 +51,7 @@ interface ToolItemProps {
     onSetClick?: (() => void) | null;
     onPermission?: ((tool: ToolGroupData) => void) | null;
     onHoverPermissions?: ((tool: ToolGroupData) => void) | null;
+    permissionsLoading?: boolean;
     permissionBadge?: React.ReactNode;
     showPricing?: boolean;
     pricingMap?: Record<string, ToolPricingItem> | null;
@@ -66,6 +67,7 @@ export default function ToolItem({
     onSetClick = null,
     onPermission = null,
     onHoverPermissions = null,
+    permissionsLoading = false,
     permissionBadge = null,
     showPricing = false,
     pricingMap = null,
@@ -81,9 +83,9 @@ export default function ToolItem({
     }, [data.children]);
 
     return <AccordionItem key={data.id} value={data.id} className="data-[state=open]:border-2 data-[state=open]:border-primary/20 data-[state=open]:rounded-md">
-        <AccordionTrigger className="min-w-0">
+        <AccordionTrigger className="min-w-0" onMouseEnter={() => onHoverPermissions?.(data)}>
             <div
-                className="group flex gap-2 text-start relative pr-4 min-w-0"
+                className="group flex flex-1 w-full gap-2 text-start relative pr-4 min-w-0"
                 onMouseEnter={() => onHoverPermissions?.(data)}
             >
                 <TitleIconBg className="w-8 h-8 min-w-8" id={data.id} ><Outlined.Hammer size={20} className="text-white" /></TitleIconBg>
@@ -93,6 +95,14 @@ export default function ToolItem({
                             {type ? data.name : t(`categories.${data.name}.name`, { defaultValue: data.name })}
                         </span>
                         {permissionBadge}
+                        {
+                            permissionsLoading && (
+                                <Loader2
+                                    className="w-3.5 h-3.5 animate-spin text-muted-foreground group-hover:opacity-100 opacity-0 shrink-0"
+                                    aria-label="loading-permissions"
+                                />
+                            )
+                        }
                         {
                             onPermission && <div
                                 className="group-hover:opacity-100 opacity-0 hover:bg-[#EAEDF3] dark:hover:bg-[#34353A] rounded cursor-pointer p-1"

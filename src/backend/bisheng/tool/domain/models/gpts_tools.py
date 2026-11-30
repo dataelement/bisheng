@@ -187,6 +187,7 @@ class GptsToolsTypeRead(GptsToolsTypeBase):
     api_location: str | None = Field(default="", description="Custom Request Header Parameter Position header or query")
     write: bool | None = Field(default=False, description="Do you have write access")
     delete: bool | None = Field(default=False, description="Do you have delete access")
+    actions: list[str] | None = Field(default=None, description="Effective tool actions for current user")
 
     @model_validator(mode="after")
     def validate(self):

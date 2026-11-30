@@ -5,7 +5,7 @@ import { Outlined } from "bisheng-icons";
 
 
 import { PermissionDialog } from "@/components/bs-comp/permission/PermissionDialog";
-import { hasResourceAction,useLazyResourceActions } from "@/components/bs-comp/permission/useResourceActions";
+import { useLazyResourceActions } from "@/components/bs-comp/permission/useResourceActions";
 import { Accordion } from "@/components/bs-ui/accordion";
 
 
@@ -79,11 +79,22 @@ const TabTools = ({ select = null, onSelect }: TabToolsProps) => {
     const [permDialogOpen, setPermDialogOpen] = useState(false);
     const [permTarget, setPermTarget] = useState<{ id: string; name: string; systemPreset: boolean } | null>(null);
     const isBuiltinTool = type === "";
-    const { actions, load: loadToolActions } = useLazyResourceActions('tool', ['edit', 'delete', 'manage_permission']);
-    const canManageTool = (id: string | number) =>
-        hasResourceAction(actions, id, 'manage_permission');
+    const {
+        actions: lazyActions,
+        loading: lazyActionLoading,
+        load: loadToolActions,
+    } = useLazyResourceActions('tool', ['edit', 'delete', 'manage_permission']);
+    const resolveToolActions = useCallback(
+        (tool: { id?: string | number; actions?: string[] }) => {
+            if (Array.isArray(tool?.actions)) return tool.actions;
+            return tool?.id == null ? undefined : lazyActions[String(tool.id)];
+        },
+        [lazyActions],
+    );
+    const canManageTool = (tool: { id?: string | number; actions?: string[] }) =>
+        resolveToolActions(tool)?.includes('manage_permission') ?? false;
     const handleHoverToolPermissions = useCallback((tool) => {
-        if (!tool?.id) return;
+        if (!tool?.id || Array.isArray(tool.actions)) return;
         void loadToolActions(String(tool.id));
     }, [loadToolActions]);
 
@@ -120,14 +131,17 @@ const TabTools = ({ select = null, onSelect }: TabToolsProps) => {
                 return el.name + el.desc + param
             }).join("-") || ''}`
             return targetStr.toLowerCase().includes(keyword.trim().toLowerCase());
-        }).map((el) => ({
-            ...el,
-            write: isBuiltinTool
-                ? canConfigureBuiltinTool(actions[String(el.id)])
-                : hasResourceAction(actions, el.id, 'edit'),
-            delete: !isBuiltinTool && hasResourceAction(actions, el.id, 'delete'),
-        }));
-    }, [actions, allData, isBuiltinTool, keyword, type]);
+        }).map((el) => {
+            const rowActions = resolveToolActions(el);
+            return {
+                ...el,
+                write: isBuiltinTool
+                    ? canConfigureBuiltinTool(rowActions)
+                    : (rowActions?.includes('edit') ?? false),
+                delete: !isBuiltinTool && (rowActions?.includes('delete') ?? false),
+            };
+        });
+    }, [allData, isBuiltinTool, keyword, resolveToolActions, type]);
 
     const hasSet = (el) => {
         if (!isBuiltinTool || !el.write) return false
@@ -220,10 +234,11 @@ const TabTools = ({ select = null, onSelect }: TabToolsProps) => {
                                             type === 'mcp' ? mcpDialogRef.current.open(el) :
                                                 editRef.current.edit(el)
                                         }}
-                                        onPermission={canManageTool(el.id)
+                                        onPermission={canManageTool(el)
                                             ? (tool) => { setPermTarget({ id: String(tool.id), name: tool.name, systemPreset: tool.is_preset === 1 }); setPermDialogOpen(true); }
                                             : null}
                                         onHoverPermissions={handleHoverToolPermissions}
+                                        permissionsLoading={!Array.isArray(el.actions) && !!lazyActionLoading[String(el.id)]}
                                         showPricing={showToolPricing}
                                         pricingMap={toolPricing?.items ?? null}
                                         onSetPrice={canEditToolPricing ? setPriceTarget : null}
