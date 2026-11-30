@@ -1,0 +1,21 @@
+feature_id: knowledge-space-term-review
+kind: enhancement
+module: knowledge
+affected_modules: [sensitive_word, knowledge, frontend-platform, frontend-client]
+target_release: null
+selected_option: B
+source_baseline: 63e3814370
+stage: dev_complete_awaiting_independent_acceptance
+artifacts:
+  requirements: requirements.md
+  selection: selection/技术选型调研.md
+  proposed_design: design-b.md
+  dev_test_cases: test-cases-b.md
+  confirmed_design: design-b.md
+  implementation_plan: tasks.md
+confirmed_decisions: {Q1: explicit_optional_match_mode, Q2: retain_uncertain_hit, Q3: historical_field_policy_out_of_scope, D1: ascii_alnum_underscore_internal_hyphen_separator}
+excluded_scope: [P05_field_value_validation]
+open_decisions: []
+deferred_decisions: []
+implementation_started: true
+independent_acceptance: not_started

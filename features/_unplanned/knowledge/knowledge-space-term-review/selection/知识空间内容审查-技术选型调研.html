@@ -1,0 +1,416 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>知识空间内容审查｜技术选型调研</title><style>*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#f1f4f2;color:#162f34;font:16px/1.78 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}.wrap{max-width:1100px;margin:auto;padding:0 32px}header{background:#12363d;color:#fff;padding:44px 0 38px;border-top:7px solid #6bd4b4}.eyebrow{font-size:12px;letter-spacing:.19em;color:#9ee8d1;font-weight:750}h1{font-size:clamp(28px,4vw,45px);line-height:1.23;margin:.45em 0}.meta{color:#c2dad4;font-size:14px}.lead{max-width:920px;border-left:3px solid #72d4b7;padding-left:18px;margin:24px 0 0;color:#edf7f3}.lead strong{color:#adf2da}nav{display:flex;gap:9px;flex-wrap:wrap;margin:22px 0}nav a{border:1px solid #cbdcd5;background:white;color:#22483e;text-decoration:none;padding:5px 12px;border-radius:20px;font-size:14px}nav b{color:#307660}section{background:white;border:1px solid #d8e3de;margin:18px 0;padding:clamp(16px,3vw,34px);border-radius:12px}h2{font-size:clamp(20px,2.6vw,29px);line-height:1.4;display:flex;align-items:baseline;gap:12px;margin:0 0 18px}h2 span{font:700 18px/1.5 ui-monospace,monospace;color:#20735c;border-bottom:3px solid #68c7aa}h3{margin:26px 0 9px;font-size:19px;color:#245e51}p{margin:.7em 0}a{color:#116a64;text-underline-offset:3px}code{font:.89em/1.4 ui-monospace,Menlo,monospace;background:#edf3f0;border-radius:3px;padding:1px 4px;overflow-wrap:anywhere}.meta code{background:transparent;color:#fff}.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px;line-height:1.65}td,th{text-align:left;vertical-align:top;padding:11px 12px;border-bottom:1px solid #d8e4dd;min-width:100px}th{color:#22594b;background:#e5f1eb}tr:nth-child(even) td{background:#f7faf8}figure{margin:22px 0;background:#edf5f2;border-radius:8px;padding:18px}figcaption{font-weight:700;color:#24644f;font-size:14px}.flow,.verdict{display:flex;align-items:stretch;gap:8px}.flow{margin:12px 0}.flow div{background:#fff;flex:1;border:1px solid #c5dace;border-radius:7px;padding:12px}.flow small,.verdict b{display:block;color:#146d54}.flow em{align-self:center}.verdict p{flex:1;border-top:2px solid #7ea79b;margin:0;padding:6px;font-size:14px}.verdict p:nth-child(2){border-color:#bf7970}.verdict p:nth-child(3){border-color:#bb9756}li{margin:.5em 0}ul,ol{padding-left:24px}footer{font-size:13px;color:#567069;margin:18px 0 36px}@media(max-width:650px){.wrap{padding:0 12px}table{min-width:540px}.flow{flex-direction:column}.flow em{display:none}header{padding:29px 0}.verdict{flex-wrap:wrap}}@media print{@page{size:A4;margin:15mm}body,header,section{background:white;color:#172d2e}.wrap{padding:0;max-width:none}header{padding:10px 0}.meta,.eyebrow,.meta code,.lead,.lead strong{color:#29554a}nav,footer{display:none}section{padding:5px 0;border:0;margin:12px 0}h2,h3{break-after:avoid}tr,figure{break-inside:avoid}.scroll{overflow:visible}table{font-size:10pt;min-width:0}td,th{min-width:0;padding:5px}body{font-size:11pt}.flow{flex-direction:row}a{text-decoration:none}}pre{white-space:pre-wrap;overflow-wrap:anywhere;border-left:4px solid #39856f;background:#eef5f1;padding:16px;line-height:1.65}.revision{font-size:14px}th{position:static}ol li::marker{color:#296b59;font-weight:700}.scroll{margin:12px 0 20px}#s2 td:first-child,#s4 td:first-child{font-weight:650} @media print{.scroll{overflow:visible}table{min-width:0}pre{font-size:9pt}} .diagram{margin:18px 0;padding:20px;background:#f0f6f3;border-radius:10px}.diagram figcaption{margin-bottom:18px}.stage{border:1px solid #90b4a6;background:#fff;border-radius:8px;padding:12px 15px}.single{max-width:650px;margin:auto}.stage small{display:block;font-weight:700;color:#275b53}.stage strong{display:block;font-size:17px}.stage p{font-size:14px;margin:3px 0}.split{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.outputs{grid-template-columns:repeat(2,minmax(0,1fr))}.arrow{text-align:center;color:#2b6557;font-size:19px;line-height:1.4;padding:5px}.branch{background:#e5f2ed}.stop{background:#fff5e8;border-color:#bd9768}.go{background:#e7f5ef}.hint{font-size:13px;text-align:center;color:#30594c}.scroll{max-width:100%}@media(max-width:700px){.split{grid-template-columns:1fr}.diagram{padding:10px}.stage{padding:9px}.branch{border-left:4px solid #3b816e}}@media print{figure.diagram{break-inside:auto}.stage,.split{break-inside:avoid}.diagram{padding:6px}.stage{padding:5px}.stage p{font-size:9pt}.stage strong{font-size:11pt}} .lane{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.lane b{background:white;border:1px solid #a9cbbc;border-radius:6px;padding:8px}.road figcaption{margin-bottom:10px}header p{max-width:1000px}header strong{color:#bce8dc}@media print{header strong{color:#26463d}}</style></head><body><header><div class="wrap"><div class="eyebrow">BISHENG　/　技术选型 · 方案 B</div><h1>知识空间内容审查：敏感词消歧技术选型调研</h1>
+<p>毕昇 · 技术选型决定 1.1 · 2026-11-27 · 调研代码基线 <code>5d42049c3c</code> · 路线已确定，尚未实施</p>
+<p><strong>选型决定：采用方案 B「本地语言与结构识别」。</strong> 保留现有词表扫描定位候选，再按规则分别做中文边界判断、英文代号边界判断和字段值校验。1.0 稿建议 A 为最小试点；本次明确选择 B，A、C 仅保留作对照。不引入在线大模型或人工待审队列。</p>
+</div></header><main class="wrap"><nav aria-label="目录"><a href="#s1">01 问题编号与选型边界</a><a href="#s2">02 候选技术</a><a href="#s3">03 实证</a><a href="#s4">04 横向比较</a><a href="#s5">05 项目适配</a><a href="#s6">06 选型决定</a><a href="#s7">07 证据与待决事项</a></nav><section id="s1"><h2><span>01</span>问题编号与选型边界</h2>
+<p>当前策略按租户配置。门户先查文件名和部分文本；服务端解析后拼接正文，命中后标记“内容违规”，本次文件不进入检索索引。现有核心匹配器只汇总词及次数，不保留每次出现的位置。名称预检通过、部门空间审批通过、正文可入库，是三个不同的判断。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>编号</th>
+<th>问题／假设政策</th>
+<th>必须区分的两个结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>P01</td>
+<td>中文跨词边界：“市长”仅指职务</td>
+<td>“南京市长江大桥”不算；“市长视察南京市长江大桥”只算句首。还须保留“南京市长在会上发言”中的真实职务</td>
+</tr>
+<tr>
+<td>P02</td>
+<td>英文代号：仅限制独立 CAT</td>
+<td><code>catalog</code> 不算，<code>CAT 项目</code>算；下划线、连字符是否为边界需业务定义</td>
+</tr>
+<tr>
+<td>P03</td>
+<td>同名异义：限制对某公司的分析</td>
+<td>苹果栽培与苹果公司财报不是同一对象；短文件名不足以定性</td>
+</tr>
+<tr>
+<td>P04</td>
+<td>语境与意图：限制向外披露名单</td>
+<td>“禁止外传客户名单”是制度；“请将客户名单外传给合作方”是指令</td>
+</tr>
+<tr>
+<td>P05</td>
+<td>数据实体：限制真实个人号码</td>
+<td>空白“身份证号”栏不是号码；填有合成测试号码的资料应能验证字段值</td>
+</tr>
+<tr>
+<td>P06</td>
+<td>漏检：没有词表用语</td>
+<td>即使不写“外传”，“请把名单发给公司外部人员”也可能违反政策。仅复核命中词无法发现</td>
+</tr>
+</tbody>
+</table></div>
+<p>样例是业务对照，不是系统内置禁词，也不表示提及职务当然违规。<strong>不作让步的约束</strong>：租户隔离；未经批准不外发正文；一条例外不能豁免全文或覆盖独立硬规则；未完成审查的文件不得因超时变为可检索。未启用新版的租户与其他业务维持原有行为。</p>
+</section><section id="s2"><h2><span>02</span>候选技术：原理、场景与公开应用</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>路线／明确的技术落点</th>
+<th>核心原理</th>
+<th>适用场景与失败边界</th>
+<th>典型应用与证据性质</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>A　确定性规则引擎</strong>：扩展项目现有 Python <code>ACAutomaton</code>，加租户级、规则级的区间例外</td>
+<td>Aho–Corasick 自动机一次扫描多个词，输出每处起止位置。只有被该规则批准的完整专名覆盖的候选才排除，最后汇总。英文代号可扩展独立边界规则，但不计入 A 首期能力</td>
+<td>已反复出现的桥名、机构名、产品名；结果可解释、可重放。新名称和同义改写不是自然覆盖范围</td>
+<td><a href="https://github.com/houbb/sensitive-word/blob/master/src/main/java/com/github/houbb/sensitive/word/core/SensitiveWord.java">houbb/sensitive-word 核心实现</a>以位置和黑白词长度处理片段，并在加入结果前调用条件接口。借鉴的是“逐处再判”，<strong>不引入 Java 服务</strong>。<a href="https://github.com/langgenius/dify/blob/7bef4e1b2dc21b2c694d3243425dd3fa6288f916/api/core/moderation/keywords/keywords.py#L33-L84">Dify 内置关键词</a>仍为子串，可作基线，不是消歧证据</td>
+</tr>
+<tr>
+<td><strong>B　本地语言与结构识别</strong>：<code>jieba 0.42.1</code> 默认模式的带位置分词＋英文标识符边界＋字段校验</td>
+<td>在已命中的句段取中文词边界，把候选位置与词位置比较；代号、表格分别走有确定定义的字符边界、字段值规则。候选附近证据矛盾时保留旧判断</td>
+<td>专业词边界、缩写、空模板与已填表单；依赖解析文本能保留关联字段。切分不是词义裁决，更不能等价于理解否定、引用</td>
+<td><a href="https://github.com/fxsjy/jieba/blob/master/test/test_tokenize.py">jieba 官方测试</a>就包含“南京市长江大桥”。毕昇已有 TF-IDF 和 SimHash 工具使用 jieba，是依赖复用证据，<strong>不是</strong>已有入库审核效果证明</td>
+</tr>
+<tr>
+<td><strong>C　政策语义复核服务</strong>：候选片段＋明确政策＋租户许可的中文模型＋人工待办；以 <code>Qwen3Guard-Gen-4B</code> 作公开基准，不默认指定生产模型</td>
+<td>对疑难片段审核，结果须对应政策及原文证据；“不确定”交获授权人员。通用模型的安全标签不能冒充租户规则；若无法按政策稳定区分正反例，需要适配或更换复核器</td>
+<td>真实词义、制度引用与披露意图；依赖评测、推理资源、复核人员。独立全文审核不是本方案默认范围</td>
+<td><a href="https://huggingface.co/Qwen/Qwen3Guard-Gen-4B">Qwen3Guard 模型卡与推理示例</a>公开了提示／回答审核和三档严重程度；<a href="https://github.com/FlowiseAI/Flowise/blob/9291856d1ea4a4ceea9f8fef8ce14f4f6c81e8eb/packages/components/nodes/moderation/SimplePromptModeration/SimplePromptModerationRunner.ts#L19-L39">Flowise 审核节点</a>展示模型复核，但逐词问“是否相似”。两者均不是企业知识入库的有效性证明，不照搬逐词调用</td>
+</tr>
+</tbody>
+</table></div>
+<h3>需求覆盖矩阵（首期可承诺的机制，不是准确率）</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>编号</th>
+<th>A：位置例外</th>
+<th>B：语言与结构</th>
+<th>C：语义复核</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>P01 跨词</td>
+<td><strong>部分</strong>：已批准专名</td>
+<td><strong>主要目标</strong>：需防切分错误，不保证新名称</td>
+<td>部分：上下文充分时可判</td>
+</tr>
+<tr>
+<td>P02 独立代号</td>
+<td>部分：仅已列出的普通词</td>
+<td><strong>主要目标</strong>：明确边界可重复验证</td>
+<td>非目标：不交模型猜边界</td>
+</tr>
+<tr>
+<td>P03 同名对象</td>
+<td>不覆盖一般词义</td>
+<td>部分：有明确名称依据才适用</td>
+<td><strong>主要目标</strong>：需租户样本证明，短名可待审</td>
+</tr>
+<tr>
+<td>P04 引用与意图</td>
+<td>不覆盖</td>
+<td>不覆盖</td>
+<td><strong>主要目标</strong>：需政策与授权人员裁决</td>
+</tr>
+<tr>
+<td>P05 字段与值</td>
+<td>不覆盖</td>
+<td><strong>主要目标</strong>：须实现并验证字段规则，不是 jieba 自带能力</td>
+<td>部分：可辅助辨认语境，不代替号码校验</td>
+</tr>
+<tr>
+<td>P06 无候选词</td>
+<td>不覆盖</td>
+<td>本次候选触发模式不覆盖</td>
+<td>本次候选触发模式不覆盖；改全文检测须重新选型</td>
+</tr>
+</tbody>
+</table></div>
+</section><section id="s3"><h2><span>03</span>实证：为什么不能只换一个分词器</h2>
+<p>本次实际运行了项目的 AC 匹配器和本地 <code>jieba.Tokenizer().tokenize(原句, mode='default', HMM=True)</code>。使用默认词典、无自定义词，环境为工作区 Python 3.14.0、jieba 0.42.1。下表分词节选不改变原顺序。未运行模型，未启动完整上传服务；这项实验验证机制，不估算生产准确率。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>原文</th>
+<th>现有扫描结果</th>
+<th>本地分词观察</th>
+<th>对选型的含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>南京市长江大桥养护方案</td>
+<td>市长 × 1</td>
+<td>南京市／长江大桥／养护／方案</td>
+<td>边界证据确实能识别一类误报</td>
+</tr>
+<tr>
+<td>市长视察南京市长江大桥</td>
+<td>市长 × 2</td>
+<td>市长／视察／南京市／长江大桥</td>
+<td>必须按位置判断，而不是整句放行</td>
+</tr>
+<tr>
+<td>南京市长在会上发言</td>
+<td>市长 × 1</td>
+<td>南京市／长／在／会上／发言</td>
+<td>反例：分词没有输出完整“市长”，但业务样例要保留。排除条件不能只是“没切出来”</td>
+</tr>
+<tr>
+<td>禁止外传客户名单；请将客户名单外传给合作方（两句分别运行）</td>
+<td>各命中外传 × 1</td>
+<td>前句：禁止／外传／客户名单；后句含：客户名单／外／传给／合作方</td>
+<td>简单按“是否成词”甚至可能留下禁止性条款，放过披露指令。P04 需要政策判断</td>
+</tr>
+</tbody>
+</table></div>
+</section><section id="s4"><h2><span>04</span>横向比较：七项技术与运营成本</h2>
+<p>下表为基于源码、依赖与运行机制的相对判断，不用星标数替代质量，不把产品流行度当成中文审核准确率。<strong>当前系统已有的能力不重复计为新增成本。</strong></p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>评估维度</th>
+<th>A：现有 AC＋区间例外</th>
+<th>B：jieba＋边界／字段规则</th>
+<th>C：模型＋人工复核</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>性能</td>
+<td>本地扫描，可按位置边产出边判，无网络等待；大量重叠命中、无界例外表会放大 CPU 和内存</td>
+<td>在 A 类候选扫描外按句分析，局部复用可省重复工作；多进程词典常驻、密集短词与长表格增加成本</td>
+<td>成本随送审片段和长度增长；远端有配额与等待，本地有模型内存和算力竞争；异步化只能隔离等待，不能提高模型产能</td>
+</tr>
+<tr>
+<td>可维护性</td>
+<td>单条例外可审计、撤回、回放；例外一多会形成维护负担。须设规则归属与失效复查</td>
+<td>边界规则易测，但词典、字段类型和专业语料要一起管；不能修改公共分词器的全局词典影响其他模块</td>
+<td>政策、提示、模型版本、阈值、判例和人审口径需一起版本化；调查同一文件为何换结论最难</td>
+</tr>
+<tr>
+<td>学习成本</td>
+<td>后端掌握原文坐标和重叠匹配，运营学会写正反例；三者最低</td>
+<td>后端要掌握切分歧义、文本坐标、表格解析；运营需分清词／实体／字段</td>
+<td>增加模型评测、数据治理和审核培训；复核人员还需理解何时应拒绝自行裁决</td>
+</tr>
+<tr>
+<td>社区活跃度／依赖持续性</td>
+<td>实际选用自有代码，无上游发版依赖，也无第三方维护承诺；公开 Java 项目仅供借鉴，不能算本引擎社区</td>
+<td>Python 中文分词生态成熟，项目已锁定 0.42.1；该版本 2020 年发布。稳定是优势，旧依赖更新慢、兼容问题可能需自行承担</td>
+<td>Transformers 推理框架与 Qwen 模型公开发布，替代模型较多；框架的更新不代表某个权重会持续修补，更不代表租户政策能自动适配</td>
+</tr>
+<tr>
+<td>生态兼容性</td>
+<td>复用 FastAPI、Celery、现有策略服务和两个前端，无新语言／进程；配置持久化仍需 MySQL、DM8 双库兼容</td>
+<td><code>pyproject</code> 已声明 jieba，锁文件和现有应用代码均可核实；适合在 Python Worker 内本地处理。新增实体识别与字段校验须自行接入</td>
+<td>项目已有模型调用能力并声明 <code>transformers==4.57.1</code>，但不等于已部署推理后端、权重、GPU 或审核队列；新增接口、状态与访问控制最大</td>
+</tr>
+<tr>
+<td>长期演进风险</td>
+<td>业务从固定短语转向同义改写时，例外数上涨但收益下降；需要可替换的判断入口</td>
+<td>行业词变化引发切分漂移；本地导入已观察到 <code>pkg_resources</code> 弃用提醒，需在目标 Python 及打包环境验证升级</td>
+<td>通用安全分类与企业政策不一致；更换权重或服务商需重新评测。外发限制、费用变化及人审积压都有持续影响</td>
+</tr>
+<tr>
+<td>实施成本／难度</td>
+<td><strong>中</strong>：主要投入为位置匹配、规则版本／试跑、全入口接入；无新增推理费，仍有运营审核和维护例外成本</td>
+<td><strong>中高</strong>：并不需要新建模型平台，但要补领域词典、字段处理和标注集；成本主要在数据质量验证及持续维护</td>
+<td><strong>高</strong>：除开发外还要承担模型部署／调用、隐私审查、待办与长期排班；无人工承接或数据授权则不能上线</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>社区信号快照（2026-11-26 核对）。</strong> A 的维护责任在本项目，不把参考库的活跃度记为项目保障。B 的 <a href="https://api.github.com/repos/fxsjy/jieba">jieba 仓库元数据</a>显示未归档、最近推送记录为 2024-08-21；<a href="https://pypi.org/project/jieba/0.42.1/">0.42.1 发布记录</a>与锁文件对应 2020-01-20。C 的 <a href="https://huggingface.co/api/models/Qwen/Qwen3Guard-Gen-4B/commits/main">4B 模型提交历史</a>可核实 2025-09-23 的上传以及 2025-11-07 的说明更新，后者不是权重升级；<a href="https://pypi.org/project/transformers/4.57.1/">Transformers 4.57.1</a> 为 2025-10-14 发布的项目依赖版本。以上是可核查的维护信号，未核实上游修复响应时限，不作长期支持承诺。</p>
+</section><section id="s5"><h2><span>05</span>项目适配：哪些是事实，哪些要在评审会上确认</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>项目约束</th>
+<th>已知事实／信息缺口</th>
+<th>三方案的匹配程度与决策条件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>技术栈与维护归属</td>
+<td>Python FastAPI＋Celery 后端；管理台配置、门户上传分别为独立 React 应用；两个关系库方言需支持。团队人数、NLP／模型运维经验未知</td>
+<td>A 与现有开发路径最接近；B 可复用已安装的 jieba，但必须有人维护词典；C 只有确定模型服务和人审负责人后才具备组织条件</td>
+</tr>
+<tr>
+<td>项目规模与入口</td>
+<td>多租户、文件名／文件夹／别名、文本预检、普通及表格解析、共享检索、候选标签均有影响；实际租户数、文档长短及误报成因占比未知</td>
+<td>A/B 可按租户试点且不新增文件状态；C 需额外隔离待复核文件。三案都不可只改门户，也不能让共用策略的专家问答和其他知识库跟着改变</td>
+</tr>
+<tr>
+<td>周期</td>
+<td>未给排期、人数或硬截止日，不能据此估算人日。可分为规则试算、集成、真实环境验证、按租户启用四个交付节点</td>
+<td>A 最少依赖外部筹备，可首先交付可审阅判例；B 要先有代表性语料及结构规则；C 还必须先落实审批、模型验证和待办流程。未完成前保持旁路</td>
+</tr>
+<tr>
+<td>预算与持续费用</td>
+<td>未给资金上限、采购授权与审核班次，不将预算未知当成预算为零</td>
+<td>A 的持续成本是维护例外；B 是词典、标注及重测；C 的月成本应按“送审片段×单次调用成本＋人工分钟×人力单价＋部署运维”核算。正式立项前填入本租户实数</td>
+</tr>
+<tr>
+<td>业务正确性与数据使用</td>
+<td>防误拦不能放松硬规则；上传原件可能包含内部资料，未获许可不能交外部服务</td>
+<td>A 便于解释，B 可完全本地但仍要防错误切分，C 要先定哪些片段可送、保存多久、谁能裁决。三者都不能只依赖前端判断</td>
+</tr>
+</tbody>
+</table></div>
+<h3>性能风险专项：16 核／32 GB，平均每分钟上传 500 份</h3>
+<p>这是<strong>性能评估的限定条件，不是方案选型标准，也不是容量证明</strong>。以单机 16 核 CPU、32 GB 总内存考虑；不假设有 GPU 或独立模型服务。500 份/分钟约每秒 8.33 份，不等于同时执行 500 个解析任务。数据库、OCR、检索是否同机尚未确认。理想整机每分钟可提供 960 核秒，均摊 1.92 核秒/份，这是理论总量，不是可全部分给审核的时间，也不是响应时间。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>路线</th>
+<th>用相同业务量估算（均非实测）</th>
+<th>必测的瓶颈</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A</td>
+<td>假设全部送正文检查、平均 10 万字符，现有扫描即承担每分钟 5,000 万字符；新增是位置及例外判断，不得为每个专名重新扫全文</td>
+<td>高重复短词、重叠命中、双版本缓存。记录进程峰值内存和新增审核耗时；完成全篇扫描，仅限制展示证据数</td>
+</tr>
+<tr>
+<td>B</td>
+<td>若 20% 的文件各需分析 2 个不重叠句段，新增 200 段/分钟；若达 50%，增至 500 段/分钟</td>
+<td>同句重复分词、多进程常驻词典、表格字段缺失。固定词典，同机比较冷／热启动、正常与长文件、不同命中率</td>
+</tr>
+<tr>
+<td>C</td>
+<td>若 10% 的文件各送 2 段，即 100 段/分钟；若服务只能完成 80 段/分钟，持续 10 分钟新增积压 200 段。若每分钟 5 份转人工、每份 3 分钟，至少需 15 人持续处理才刚好持平</td>
+<td>分别测模型队列、人工队列、可检索等待。同机模型权重、运行时和长上下文均占内存；不能以“4B”或“32 GB”直接推断可用速度</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>验证方法。</strong> 在目标规格、相同文件集和初始队列上先测旧版再测候选版；持续 30 分钟共 15,000 份，另测同一时刻集中提交 500 份。分别统计收件、拒绝、完成、失败、积压与待人工处理；测“点提交到看到去向”和“正常文件到可检索”的中位数、95 分位及最慢样本，记录每种格式、解析字符数、CPU、峰值内存与换页。若旧版已积压，先定位基础解析瓶颈；不能以多拒绝文件掩盖容量不足。等待、内存和成本上限由业务与运维在试验前签认。</p>
+</section><section id="s6"><h2><span>06</span>选型决定：采用 B，本地按规则类型逐处判断</h2>
+<p><strong>目标范围：P01、P02、P05。</strong> P03 仅处理有明确名称依据的子情形；P04 的引用与披露意图、P06 的无关键词语义检测不在本期承诺内。未启用 B 的租户或未配置类型的词条保持旧规则。下述细则为实施建议，不是已经上线的行为。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>规则类型</th>
+<th>建议判定方式</th>
+<th>实施前的必测对照</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>中文边界（P01）</td>
+<td>AC 输出原文位置；使用独立的 jieba 分词实例分析命中所在句段。完整成词保留；只有候选跨越边界且两侧有明确的地名、设施名等词典证据时才排除。仅仅没切出该词、上下文太短或证据冲突，均保留原命中</td>
+<td>桥名不计；“市长视察南京市长江大桥”只计句首；“南京市长在会上发言”即使切成“南京市／长”，也不能放过</td>
+</tr>
+<tr>
+<td>英文独立代号（P02）</td>
+<td>在原文候选左右检查字符边界，而非用中文分词。大小写沿用租户设置；下划线、连字符等须按业务代号约定，不擅自改变老词条</td>
+<td><code>catalog</code> 不计，<code>CAT 项目</code>计；发布前补齐 <code>CAT_01</code>、<code>CAT-01</code> 的业务预期</td>
+</tr>
+<tr>
+<td>字段值（P05）</td>
+<td>只对已配置字段识别与其对应的值；空模板与有值表单分别处理。可验证字段按其格式及校验规则判断；解析后无法确定表头与值的关联，不因未读到有效值而自动放行</td>
+<td>“身份证号：”空栏与带合成有效号码的表单分别判定；增加错列、跨行、掩码和解析丢失测试</td>
+</tr>
+</tbody>
+</table></div>
+<h3>实施路线与交付物</h3>
+<figure class="road"><figcaption>从选型到试点：前四步不自动改变线上文件结果</figcaption><div class="lane"><b>① 业务定样本</b><span>→</span><b>② 开发判定器</b><span>→</span><b>③ 接通各入口</b><span>→</span><b>④ 对照验收</b><span>→</span><b>⑤ 租户试点</b></div><p>不满足准确性、权限或性能条件：继续按旧规则处理，修正后回到对照验收。</p></figure>
+
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>步骤／责任方</th>
+<th>实施动作</th>
+<th>交付判据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>① 产品＋运营</td>
+<td>按 P01–P06 抽取已放行、已拒绝和有争议的脱敏样本；按文件划分调试／留出集，标注每处词义和整份处置。明确硬规则、需启用的边界／字段类型和负责人</td>
+<td>正反例经双人标注，分歧有裁决；先声明成本、等待和漏放容忍边界，不能看完结果再调门槛</td>
+</tr>
+<tr>
+<td>② 后端</td>
+<td>扩展 AC 输出原文半开区间；保留旧计数接口。实现独立分词、英文边界、字段值三种检查器；原文位置可回溯，保留重叠候选；不修改 TF-IDF 或 SimHash 使用的全局词典。先完成判断再按 <code>max_hits</code> 截断明细</td>
+<td>P01 桥名与反例、P02 代号与单词、P05 空表与填表均符合签认规则；关闭新版时与旧版对齐</td>
+</tr>
+<tr>
+<td>③ 平台／客户端／知识服务</td>
+<td>管理台可试跑正反例、发布规则版本；遵守既有权限与双库迁移规范。门户预检、后端名称检查、正文普通／表格链路和标签复查统一口径；索引写入前以后端为准</td>
+<td>既有 <code>has_violation</code>、<code>violated_texts</code> 和正文“内容违规”兼容；规则版本不被旧页面空扩展配置覆盖。共享业务类型的其他入口不被意外切换</td>
+</tr>
+<tr>
+<td>④ 测试＋运维</td>
+<td>新旧并行试算，仍用旧结果处置；隔离测试实际匹配器，独立环境验门户到解析、双库、多租户及索引可见性，运行性能专项</td>
+<td>按编号报告正常错拦数／正常样本数、违规误放数／违规样本数。硬规则和混合句回归不得新增漏放；在未调参样本上目标误拦确有减少，等待时限经签认</td>
+</tr>
+<tr>
+<td>⑤ 运营＋业务负责人</td>
+<td>只开启获准租户。新规则随文件版本留痕；核查“解析完成”“内容违规”“解析失败”“重新解析”各自去向。定向重审而非批量解禁历史资料</td>
+<td>达标才扩大；触发风险即停用新策略。规则回退不会撤回已入库文件，须按版本核查并授权下架或重审</td>
+</tr>
+</tbody>
+</table></div>
+<h3>主要风险及停止条件</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>风险</th>
+<th>防控措施</th>
+<th>发生后怎么做</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>例外过宽，或分词错把真命中排除</td>
+<td>按单处位置而非整句判定；严格规则不可被其他例外覆盖；反例纳入发布前回放</td>
+<td>新增硬规则漏放立即停试点，逐份核查受影响文件是否仍可检索</td>
+</tr>
+<tr>
+<td>租户数据串用、原文外泄</td>
+<td>后端鉴权、租户与策略版本进入缓存键；普通日志不记原文，管理员试跑限权；C 未获许可不外发</td>
+<td>发现未经授权的查看、外发或跨租户规则命中立即停用并开展安全核查</td>
+</tr>
+<tr>
+<td>重复扫描、长文档或人工拥堵</td>
+<td>合并句段，限制并发与证据展示，不跳过未完成的检查；系统异常与违规分开呈现</td>
+<td>审核失败不得放行；先停止扩量，向上传者说明等待或重新解析，不将技术故障归责为违规</td>
+</tr>
+<tr>
+<td>前后端不一致或回滚残留</td>
+<td>共享后台判断，预检不授权入库；任务绑定文件与规则版本，重复执行不得重复写入；核对标签复查的段落拼接差异</td>
+<td>停用新版、对账在途及已处理文件，必要时暂停检索对应版本；不将“审批通过”作内容安全证明</td>
+</tr>
+</tbody>
+</table></div>
+</section><section id="s7"><h2><span>07</span>证据与待决事项</h2>
+<p><strong>证据分级。</strong> 项目代码与依赖文件用于确认现状；第 03 节是本机特定版本的小样本实测；公开源码、官方测试与模型卡说明外部机制；性能数字是带假设的算例。未执行线上采样、模型准确率对比、目标机器压测或生产部署。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>项目证据（相对仓库根目录）</th>
+<th>核查内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>src/backend/bisheng/sensitive_word/domain/services/ac_automaton.py:46–55</code>；同目录 <code>sensitive_word_policy_service.py:252–302</code></td>
+<td>扫描聚合计数、大小写处理及结果截断；当前分支 Git 历史中匹配器文件可追溯至 2026-05-12 提交 <code>3f0d2ac640</code></td>
+</tr>
+<tr>
+<td><code>src/backend/pyproject.toml:18–29,82</code>；<code>src/backend/uv.lock:2577–2580</code>；<code>src/backend/bisheng/common/utils/{tfidf_utils,simhash_utils}.py</code></td>
+<td>FastAPI／Celery、jieba、Transformers 与本地使用证据；存在依赖不等于服务已部署</td>
+</tr>
+<tr>
+<td><code>src/frontend/client/src/pages/knowledge/portal/hooks/usePortalUploadDialog.ts:650–692</code>；<code>src/frontend/platform/src/pages/BuildPage/bench/KnowledgeSpaceSensitivePolicy.tsx:72–78</code></td>
+<td>门户批次筛选，管理台保存配置时传空 <code>extra_config</code> 的兼容风险</td>
+</tr>
+<tr>
+<td><code>src/backend/bisheng/knowledge/rag/pipeline/transformer/content_safety.py:23–36</code>；<code>src/backend/bisheng/api/services/knowledge_imp.py:327–348,401–417</code>；<code>src/backend/test/test_sensitive_word_policy_service.py:96–138</code></td>
+<td>正文审查实际位置、违规状态写入及已有阻止写索引的隔离测试</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>下一步：细化 B 的首批租户规则与验收样本。</strong> 需落实可使用的领域词典、英文标识符边界、首批字段类型、试点负责人和等待时限。路线选择不等于这些细则已经签认，也不等于生产容量已经验证。</p></section><footer>选型决定 1.1 · 方案 B · 未实施</footer></main></body></html>
