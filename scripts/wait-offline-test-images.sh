@@ -23,7 +23,7 @@ while True:
         print('Native images ready for offline test bundle', flush=True)
         break
     url = ('https://api.github.com/repos/%s/actions/runs?head_sha=%s&event=push&per_page=100'
-           % (os.environ['GITHUB_REPOSITORY'], os.environ['GITHUB_SHA']))
+           % (os.environ['GITHUB_REPOSITORY'], os.environ.get('OFFLINE_IMAGE_COMMIT', os.environ['GITHUB_SHA'])))
     request = urllib.request.Request(url, headers={
         'Authorization': 'Bearer ' + os.environ['GITHUB_TOKEN'],
         'Accept': 'application/vnd.github+json',

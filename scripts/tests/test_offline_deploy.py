@@ -19,6 +19,7 @@ import tempfile
 import threading
 import textwrap
 import unittest
+from unittest import mock
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -451,6 +452,46 @@ class OfflineDeployE2E(unittest.TestCase):
 
 
 class AnnotatedTagRegression(unittest.TestCase):
+    def test_repackage_tag_resolves_original_release_and_rejects_paths(self):
+        """Repackaging keeps the original version directory and tagged Docker configuration."""
+        workflow = (ROOT / '.github/workflows/offline-bundle.yml').read_text()
+        step = workflow.split('    - name: Resolve and validate the release tag', 1)[1].split('    - uses:', 1)[0]
+        code = textwrap.dedent(step.split('      run: |\n', 1)[1])
+        version = 'v3.1.0-offline-test-fixture'
+        with tempfile.TemporaryDirectory(prefix='offline-version-') as temporary:
+            output = Path(temporary) / 'environment'
+            for tag in (version, 'offline-bundle/' + version):
+                output.unlink(missing_ok=True)
+                env = dict(os.environ, VERSION=tag, GITHUB_ENV=str(output))
+                result = subprocess.run(['bash', '-e', '-c', code], env=env, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(output.read_text(), 'VERSION=' + version + '\n')
+            output.unlink()
+            env = dict(os.environ, VERSION='offline-bundle/v3.1.0/../../other', GITHUB_ENV=str(output))
+            result = subprocess.run(['bash', '-e', '-c', code], env=env, capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertFalse(output.exists())
+
+    def test_repackage_wait_checks_application_commit_for_upstream_failure(self):
+        """A packaging-only tag must detect failures of the original image build."""
+        script = (ROOT / 'scripts/wait-offline-test-images.sh').read_text()
+        code = script.split("<<'PY'\n", 1)[1].rsplit('\nPY', 1)[0]
+        env = dict(GITHUB_REPOSITORY='fixture/project', GITHUB_SHA='publisher-commit',
+                   OFFLINE_IMAGE_COMMIT='application-commit', GITHUB_TOKEN='fixture-only',
+                   VERSION='v3.1.0-offline-test-fixture')
+        response = io.BytesIO(json.dumps({'workflow_runs': [dict(
+            name='CI', head_branch=env['VERSION'], status='completed', conclusion='failure',
+            html_url='https://example.invalid/failed-image-build')]}).encode())
+        with tempfile.TemporaryDirectory(prefix='offline-image-wait-') as temporary:
+            images = Path(temporary) / 'images.txt'
+            images.write_text('BISHENG_BACKEND_IMAGE backend registry.invalid/missing:tag\n')
+            with mock.patch.dict(os.environ, env), mock.patch('sys.argv', ['wait', str(images)]), \
+                    mock.patch('subprocess.run', return_value=subprocess.CompletedProcess([], 1)), \
+                    mock.patch('urllib.request.urlopen', return_value=response) as fetch:
+                with self.assertRaisesRegex(SystemExit, 'Upstream image build failed'):
+                    exec(compile(code, 'wait-offline-test-images', 'exec'), {})
+                self.assertIn('head_sha=application-commit', fetch.call_args.args[0].full_url)
+
     def test_checkout_lightweight_ref_can_fetch_annotated_release(self):
         """Test the actual workflow step against checkout's lightweight local tag layout."""
         with tempfile.TemporaryDirectory(prefix='offline-tag-') as temporary:
