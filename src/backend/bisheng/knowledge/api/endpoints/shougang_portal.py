@@ -86,6 +86,7 @@ from bisheng.knowledge.domain.services.portal_hot_search_admin_service import (
 )
 from bisheng.telemetry.domain.mid_table.realtime_qa_question import (
     RealtimeQaQuestionFact,
+    qa_type_for_portal_scene,
 )
 from bisheng.telemetry_search.domain.services.knowledge_document_reader import count_portal_home_documents
 from bisheng.utils import generate_uuid
@@ -392,21 +393,26 @@ async def record_shougang_portal_telemetry_event(
             file_id=req.file_id,
         )
     if event_type == BaseTelemetryTypeEnum.PORTAL_QA:
-        try:
-            await RealtimeQaQuestionFact.record_success(
-                tenant_id=login_user.tenant_id,
-                user_id=login_user.user_id,
-                user_name=login_user.user_name,
-                question_id=req.question_id or generate_uuid(),
-                qa_type="smart" if req.scene == "smart_qa" else "document",
-                scene=req.scene,
-                source_app=req.source_app,
-                space_id=req.space_id,
-                file_id=req.file_id,
-                conversation_id=req.conversation_id,
-            )
-        except Exception:
-            logger.exception("Failed to project portal QA success event.")
+        qa_type = qa_type_for_portal_scene(req.scene)
+        if qa_type is None:
+            logger.error("Skip portal QA projection for unsupported scene={}", req.scene)
+        else:
+            try:
+                await RealtimeQaQuestionFact.record_success(
+                    tenant_id=login_user.tenant_id,
+                    user_id=login_user.user_id,
+                    user_name=login_user.user_name,
+                    question_id=req.question_id or generate_uuid(),
+                    qa_type=qa_type,
+                    qa_status=req.status,
+                    scene=req.scene,
+                    source_app=req.source_app,
+                    space_id=req.space_id,
+                    file_id=req.file_id,
+                    conversation_id=req.conversation_id,
+                )
+            except Exception:
+                logger.exception("Failed to project portal QA event.")
     await svc.record_shougang_portal_recommendation_behavior(req)
     return resp_200({"accepted": True})
 

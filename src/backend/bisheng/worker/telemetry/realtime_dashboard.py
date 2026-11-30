@@ -27,6 +27,7 @@ from bisheng.telemetry.domain.mid_table.realtime_qa_question import (
     asker_organization_document,
     asker_organization_fields,
     collect_path_department_ids,
+    qa_type_for_portal_scene,
 )
 from bisheng.telemetry.domain.mid_table.retry_budget import bounded_telemetry_task, checkpoint, frozen_value
 from bisheng.user.domain.models.user import User
@@ -109,6 +110,7 @@ def _build_record(
     conversation_id: str | None = None,
     business_domain_code: str | None = None,
     projection_updated_at: int,
+    qa_status: str | None = None,
 ) -> RealtimeQaQuestionRecord:
     department_id, department_name = _department_fields(department)
     org_fields = asker_organization_fields(department, departments_by_id)
@@ -124,6 +126,7 @@ def _build_record(
         question_id=question_id,
         qa_type=qa_type,
         qa_type_name=QA_TYPE_LABELS[qa_type],
+        qa_status=qa_status,
         scene=scene,
         source_app=source_app,
         primary_department_id=department_id,
@@ -232,8 +235,19 @@ def _portal_record_from_hit(
     if user_id is None:
         return None
 
-    scene = str(event_data.get("portal_qa_scene") or "document_qa")
-    qa_type = "smart" if scene == "smart_qa" else "document"
+    scene = str(event_data.get("portal_qa_scene") or "").strip()
+    qa_type = qa_type_for_portal_scene(scene)
+    if qa_type is None:
+        logger.warning("qa.reconcile.skip unsupported scene={}", scene)
+        return None
+    raw_status = event_data.get("portal_qa_status")
+    if raw_status in (None, ""):
+        qa_status = None
+    elif raw_status in {"success", "failed"}:
+        qa_status = raw_status
+    else:
+        logger.warning("qa.reconcile.skip unsupported qa_status={}", raw_status)
+        return None
     question_id = str(event_data.get("portal_qa_question_id") or source.get("event_id") or hit.get("_id") or "").strip()
     if not question_id:
         return None
@@ -254,6 +268,7 @@ def _portal_record_from_hit(
         space_id=event_data.get("portal_qa_space_id"),
         file_id=event_data.get("portal_qa_file_id"),
         conversation_id=event_data.get("portal_qa_conversation_id"),
+        qa_status=qa_status,
         projection_updated_at=projection_updated_at,
     )
 

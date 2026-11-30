@@ -183,10 +183,11 @@ class PortalFavoriteEventData(PortalEventData):
 
 
 class PortalQaEventData(PortalEventData):
-    """Data model for Shougang portal QA success events."""
+    """One portal QA attempt. Missing status on old events means success."""
 
     _event_name: BaseTelemetryTypeEnum = BaseTelemetryTypeEnum.PORTAL_QA
     question_id: str | None = None
+    status: Literal["success", "failed"] = "success"
 
 
 class PortalQaCitationEventData(PortalEventData):

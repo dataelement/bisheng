@@ -28,6 +28,18 @@ class _FakeAsyncEs:
         return {"deleted": 1}
 
 
+def test_portal_scene_maps_to_one_qa_type():
+    from bisheng.telemetry.domain.mid_table.realtime_qa_question import qa_type_for_portal_scene
+
+    assert qa_type_for_portal_scene("smart_qa") == "smart"
+    assert qa_type_for_portal_scene("search_assistant") == "search"
+    assert qa_type_for_portal_scene("document_qa") == "document"
+    assert qa_type_for_portal_scene("my_knowledge_document_qa") == "document"
+    assert qa_type_for_portal_scene("search_result_document_qa") == "document"
+    assert qa_type_for_portal_scene("channel_article") is None
+    assert qa_type_for_portal_scene("") is None
+
+
 def test_realtime_dashboard_seed_contains_three_target_datasets():
     from bisheng.telemetry.domain.mid_table.user_engagement_shared import USER_ENGAGEMENT_ES_INDEX
     from bisheng.telemetry_search.domain.init_dataset import DASHBOARD_DATASET
@@ -56,6 +68,22 @@ def test_realtime_dashboard_seed_contains_three_target_datasets():
     qa_metrics = {metric["field"]: metric for metric in qa_dataset.schema_config["metrics"]}
     assert qa_metrics["total_qa_count"]["name"] == "总问答数"
     assert qa_metrics["total_qa_count"]["aggregations"][0]["type"] == "value_count"
+    assert qa_metrics["total_qa_count"].get("filter") is None
+    assert qa_metrics["qa_user_count"].get("filter") is None
+    assert qa_metrics["smart_qa_total_count"]["name"] == "智能问答总数"
+    assert qa_metrics["smart_qa_count"]["name"] == "智能问答成功数"
+    assert qa_metrics["document_qa_total_count"]["name"] == "文档内AI对话总数"
+    assert qa_metrics["document_qa_count"]["name"] == "文档内AI对话成功数"
+    assert qa_metrics["search_qa_total_count"]["name"] == "搜索助手总数"
+    assert qa_metrics["search_qa_success_count"]["name"] == "搜索助手成功数"
+    assert "qa_status" not in qa_metrics["expert_qa_count"]["filter"]["filters"][0]["field"]
+    success_filter = qa_metrics["smart_qa_count"]["filter"]
+    assert {"operator": "term", "field": "qa_type", "value": "smart"} in success_filter["filters"]
+    missing_status = next(item for item in success_filter["filters"] if item.get("bool_operator") == "should")
+    assert {"operator": "term", "field": "qa_status", "value": "success"} in missing_status["filters"]
+    exists_filter = missing_status["filters"][1]["filters"][0]
+    assert exists_filter["operator"] == "exists"
+    assert exists_filter["field"] == "qa_status"
     qa_dimensions = {dimension["field"]: dimension["name"] for dimension in qa_dataset.schema_config["dimensions"]}
     assert "department_source" in qa_dimensions
     assert qa_dimensions["asker_company_name"] == "提问人公司"
@@ -587,12 +615,16 @@ async def test_date_field_enums_keep_raw_value_and_format_display_label(
                 "smart_qa",
                 "document_qa",
                 "my_knowledge_document_qa",
+                "search_result_document_qa",
+                "search_assistant",
             ],
             [
                 "专家问答",
                 "智能问答",
                 "知识门户·文档问答",
                 "我的知识·文档问答",
+                "搜索结果·文档问答",
+                "搜索助手",
             ],
         ),
         (

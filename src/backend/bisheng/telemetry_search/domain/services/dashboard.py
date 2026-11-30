@@ -146,6 +146,8 @@ class DashboardService(BaseModel):
                 "smart_qa": "智能问答",
                 "document_qa": "知识门户·文档问答",
                 "my_knowledge_document_qa": "我的知识·文档问答",
+                "search_result_document_qa": "搜索结果·文档问答",
+                "search_assistant": "搜索助手",
             },
             "source_app": {
                 "bisheng_my_knowledge": "毕昇·我的知识",

@@ -16,7 +16,22 @@ QA_TYPE_LABELS = {
     "expert": "专家问答",
     "smart": "智能问答",
     "document": "文档内AI对话",
+    "search": "搜索助手",
 }
+
+# Portal scenes that become dashboard QA types. Unknown scenes are not projected.
+PORTAL_SCENE_QA_TYPES = {
+    "smart_qa": "smart",
+    "search_assistant": "search",
+    "document_qa": "document",
+    "my_knowledge_document_qa": "document",
+    "search_result_document_qa": "document",
+}
+
+
+def qa_type_for_portal_scene(scene: str) -> str | None:
+    return PORTAL_SCENE_QA_TYPES.get(scene)
+
 
 # Asker's primary department, split by org_level on the materialized path.
 # Squad stays on primary_department_name; these three are the dashboard dimensions.
@@ -130,6 +145,7 @@ class RealtimeQaQuestionRecord(BaseRecord):
     question_id: str
     qa_type: str
     qa_type_name: str
+    qa_status: str | None = None
     scene: str
     source_app: str
     primary_department_id: int | None = None
@@ -163,6 +179,7 @@ class RealtimeQaQuestionFact(BaseMidTable):
         "tenant_id": {"type": "keyword"},
         "question_id": {"type": "keyword"},
         "qa_type": {"type": "keyword"},
+        "qa_status": {"type": "keyword"},
         "qa_type_name": {
             "type": "keyword",
             "fields": {"text": {"type": "text", "analyzer": "single_char_analyzer"}},
@@ -240,6 +257,7 @@ class RealtimeQaQuestionFact(BaseMidTable):
         qa_type: str,
         scene: str,
         source_app: str,
+        qa_status: str | None = None,
         space_id: int | str | None = None,
         file_id: int | str | None = None,
         conversation_id: str | None = None,
@@ -248,6 +266,8 @@ class RealtimeQaQuestionFact(BaseMidTable):
     ) -> RealtimeQaQuestionRecord:
         if qa_type not in QA_TYPE_LABELS:
             raise ValueError(f"unsupported qa_type: {qa_type}")
+        if qa_status not in (None, "success", "failed"):
+            raise ValueError(f"unsupported qa_status: {qa_status}")
         normalized_question_id = str(question_id or "").strip()
         if not normalized_question_id:
             raise ValueError("question_id is required")
@@ -273,6 +293,7 @@ class RealtimeQaQuestionFact(BaseMidTable):
             question_id=normalized_question_id,
             qa_type=qa_type,
             qa_type_name=QA_TYPE_LABELS[qa_type],
+            qa_status=qa_status,
             scene=scene,
             source_app=source_app,
             primary_department_id=(int(primary_department.id) if primary_department else None),
