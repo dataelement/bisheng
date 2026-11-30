@@ -5,7 +5,7 @@ affected_modules: [sensitive_word, knowledge, frontend-platform, frontend-client
 target_release: null
 selected_option: B
 source_baseline: 63e3814370
-stage: revised_2026_11_30_awaiting_independent_acceptance
+stage: qa_passed_2026_11_30
 artifacts:
   requirements: requirements.md
   selection: selection/技术选型调研.md
@@ -17,8 +17,9 @@ confirmed_decisions:
   v0_5_2026_11_30: builtin_substring_custom_whole_token_no_mode_ui
   superseded: [explicit_optional_match_mode, zh_boundary_adjacent_place_names, en_token]
   Q3: historical_field_policy_out_of_scope
+  reply_text_ui: keep_existing_page_no_new_input
 excluded_scope: [P05_field_value_validation]
 open_decisions: []
 deferred_decisions: []
 implementation_started: true
-independent_acceptance: not_started
+independent_acceptance: passed_on_171_for_bf125c0209_files
