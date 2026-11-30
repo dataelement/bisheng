@@ -2,8 +2,8 @@
 
 完整冻结: MySQL dump + compose/config + MinIO/Milvus/ES/etcd 副本 + MANIFEST.
 不完整冻结 (本轮演练 20260911124114): 只有 dump+compose。
-它过不了 hop 的完整冻结检查。p2/01 选「否」后会留下 skip-pack-freeze.txt，hop 不再调用这项检查。
-回滚必须 ACCEPT_INCOMPLETE_STORAGE=1，并且显式给出 BACKUP_STAMP。
+它过不了 hop 的完整冻结检查。p2/01 选「否」后会留下 skip-pack-freeze.txt, hop 不再调用这项检查。
+回滚必须 ACCEPT_INCOMPLETE_STORAGE=1, 并且显式给出 BACKUP_STAMP。
 """
 
 from __future__ import annotations
