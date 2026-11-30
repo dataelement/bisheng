@@ -10,7 +10,9 @@ STEP="p2.31-f006"
 # shellcheck disable=SC1091
 source "$(cd "$(dirname "$0")/.." && pwd)/lib/common.sh"
 load_env
-require_complete_p2_freeze
+# shellcheck disable=SC1091
+source "$(cd "$(dirname "$0")" && pwd)/freeze_gate.sh"
+require_pack_freeze_or_external_backup
 ledger "${STEP}" "START" ""
 
 f006() {

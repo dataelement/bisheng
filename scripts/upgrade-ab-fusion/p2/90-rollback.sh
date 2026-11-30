@@ -3,7 +3,8 @@
 # 完整冻结 (MANIFEST.complete_storage): 还原 MySQL+MinIO+Milvus+ES+etcd+compose.
 #   APPLY=1 需要 CONFIRM_VERSION_ROLLBACK=1 CONFIRM_RESTORE_STORAGE=1
 #   会覆盖 MANIFEST 里的 live_host, 应在隔离机上做.
-# 不完整冻结 (本轮 20260911124114): 只还原 MySQL+compose, 必须 ACCEPT_INCOMPLETE_STORAGE=1.
+# 不完整冻结: 只还原 MySQL+compose, 必须 ACCEPT_INCOMPLETE_STORAGE=1.
+# 没有 BACKUP_STAMP，也没有 logs/p2/current-freeze.txt 时直接停止。
 set -euo pipefail
 STEP="p2.90-rollback"
 APPLY="${APPLY:-0}"
@@ -30,7 +31,7 @@ assert_data_dir_nonempty "${MYSQL_CONTAINER}" /var/lib/mysql
 if [[ -z "${BACKUP_STAMP:-}" && -f "${LOG_DIR}/p2/current-freeze.txt" ]]; then
   BACKUP_STAMP="$(tr -d '[:space:]' <"${LOG_DIR}/p2/current-freeze.txt" || true)"
 fi
-: "${BACKUP_STAMP:=20260911124114}"
+[[ -n "${BACKUP_STAMP:-}" ]] || die "没有包内冻结编号。p2/90-rollback.sh 只还原 p2/01 留下的备份。请设置 BACKUP_STAMP，或先有 logs/p2/current-freeze.txt。外部备份要用当时的备份工具还原。"
 
 report="${LOG_DIR}/p2/freeze-inspect.txt"
 mkdir -p "${LOG_DIR}/p2"

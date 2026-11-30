@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # 2.4.0 -> 2.5.0-sg：OpenFGA + 换镜像 + 两段 Alembic + create_all。
 # 禁止 stamp head。禁止把 entrypoint 的 WARNING-continue 当成功。
-# 重跑可幂等: 已是 TARGET_ALEMBIC_HEAD 且部门表在则跳过 Alembic; milvus 已不占 8080 则不重建。
+# 重跑可幂等: 库版本已等于当前镜像 alembic head 且部门表在则跳过 Alembic。
+# 完成标准不是写死的 f058。已在 f011 或它之后时，只 upgrade head，禁止再 upgrade f011。
 # 不含 F006 / 工作台，下一步 31-f006-workstation.sh。
 set -euo pipefail
 STEP="p2.30-2.5"
 # compose 路径与宿主机文件位置一律自动发现，不写死。
 # 2.5 的 backend/frontend/openfga 都以压缩包 docker-compose.yml 为准, 不用脚本默认 tag.
 : "${DRILL:=0}"
-: "${TARGET_ALEMBIC_HEAD:=f058_dashboard_dataset_flags}"
 : "${ALEMBIC_BEFORE_DEPT:=f011_backfill_create_knowledge_web_menu}"
 : "${BACKEND_CONTAINER:=bisheng-backend}"
 : "${WORKER_CONTAINER:=bisheng-backend-worker}"
@@ -22,7 +22,9 @@ source "$(cd "$(dirname "$0")/.." && pwd)/lib/common.sh"
 load_env
 discover_deployment
 find_pack_docker
-require_complete_p2_freeze
+# shellcheck disable=SC1091
+source "$(cd "$(dirname "$0")" && pwd)/freeze_gate.sh"
+require_pack_freeze_or_external_backup
 
 # 宿主机上这两个文件本 hop 要改，位置从容器挂载反查，
 # 不按 compose 目录拼路径（现场可能设了 DOCKER_VOLUME_DIRECTORY）。
@@ -43,10 +45,34 @@ alembic_current() {
     bash -lc 'alembic current' | awk '/^f[0-9]|^[0-9a-f]{12}/{print $1; exit}'
 }
 
-# 以当前容器镜像里的 alembic head 为准, 不写死 f058.
+# 以当前容器镜像里的 alembic head 为准, 不写死旧版本号.
 alembic_heads() {
   docker exec -e PYTHONPATH=./ -w /app "${BACKEND_CONTAINER}" \
     bash -lc 'alembic heads' | awk '/^f[0-9]|^[0-9a-f]{12}/{print $1; exit}'
+}
+
+# 0: current 已是 gate，或 gate 在它的迁移祖先里。1: 还在 gate 之前。其他: 判断失败。
+revision_at_or_after() {
+  docker exec -e PYTHONPATH=./ -e FUSION_REV="$1" -e FUSION_GATE="$2" -w /app "${BACKEND_CONTAINER}" \
+    bash -lc 'python - <<"PY"
+import os
+import sys
+
+from alembic.config import Config
+from alembic.script import ScriptDirectory
+
+current = os.environ["FUSION_REV"]
+gate = os.environ["FUSION_GATE"]
+script = ScriptDirectory.from_config(Config("alembic.ini"))
+if current == gate:
+    sys.exit(0)
+try:
+    chain = list(script.iterate_revisions(current, "base"))
+except Exception as exc:
+    print("revision %s is not in this image: %s" % (current, exc), file=sys.stderr)
+    sys.exit(2)
+sys.exit(0 if any(rev.revision == gate for rev in chain) else 1)
+PY'
 }
 
 wait_container() {
@@ -109,7 +135,7 @@ release_host_8080_for_openfga() {
   fi
 }
 
-ledger "${STEP}" "START" "head=${TARGET_ALEMBIC_HEAD}"
+ledger "${STEP}" "START" "gate=${ALEMBIC_BEFORE_DEPT}"
 [[ -f "${CONFIG_FILE}" ]] || die "找不到 config.yaml: ${CONFIG_FILE}"
 
 preflight_report
@@ -178,14 +204,6 @@ else
   dbv=""
 fi
 
-need_schema_exec=0
-if [[ "${dbv}" != "${TARGET_ALEMBIC_HEAD}" ]]; then
-  need_schema_exec=1
-fi
-if ! table_exists department || ! table_exists user_department; then
-  need_schema_exec=1
-fi
-
 start_hop_backend() {
   log "4) 用 sleep infinity 起 backend, 拦住 entrypoint 抢跑 alembic upgrade head"
   cat >"${HOP_OVERRIDE}" <<'YAML'
@@ -227,15 +245,36 @@ PY'
   log "department / user_department 已在"
 }
 
-if [[ "${need_schema_exec}" == "0" ]]; then
-  log "5-8) 已是 ${TARGET_ALEMBIC_HEAD} 且部门表已在, 跳过两段 Alembic / create_all"
-else
-  start_hop_backend
+start_hop_backend
+expected="$(alembic_heads)"
+[[ -n "${expected}" ]] || die "读不到镜像 alembic heads"
+log "镜像 alembic head=${expected} 当前=${dbv:-<无>}"
+if [[ -n "${TARGET_ALEMBIC_HEAD:-}" && "${TARGET_ALEMBIC_HEAD}" != "${expected}" ]]; then
+  log "忽略 TARGET_ALEMBIC_HEAD=${TARGET_ALEMBIC_HEAD}; 完成标准是镜像 head ${expected}"
+fi
 
-  if [[ "${dbv}" == "${TARGET_ALEMBIC_HEAD}" ]]; then
-    log "5) 已是 head, 跳过第一段 Alembic"
-  elif [[ "${dbv}" == "${ALEMBIC_BEFORE_DEPT}" ]]; then
-    log "5) 已在 ${ALEMBIC_BEFORE_DEPT}, 跳过第一段 Alembic"
+dept_ready=0
+if table_exists department && table_exists user_department; then
+  dept_ready=1
+fi
+
+if [[ "${dbv}" == "${expected}" && "${dept_ready}" == "1" ]]; then
+  log "5-8) 已是镜像 head ${expected} 且部门表已在, 跳过两段 Alembic / create_all"
+else
+  past_gate=0
+  if [[ -n "${dbv}" ]]; then
+    if revision_at_or_after "${dbv}" "${ALEMBIC_BEFORE_DEPT}"; then
+      past_gate=1
+    else
+      gate_rc=$?
+      if [[ "${gate_rc}" != "1" ]]; then
+        die "无法判断 ${dbv} 是否已过 ${ALEMBIC_BEFORE_DEPT} (exit ${gate_rc})。版本不在镜像迁移链上时禁止继续"
+      fi
+    fi
+  fi
+
+  if [[ "${past_gate}" == "1" ]]; then
+    log "5) 当前 ${dbv} 已在 ${ALEMBIC_BEFORE_DEPT} 或之后, 跳过第一段 Alembic"
   else
     log "5) Alembic 第一段 -> ${ALEMBIC_BEFORE_DEPT}"
     docker exec -e PYTHONPATH=./ -w /app "${BACKEND_CONTAINER}" \
@@ -243,8 +282,7 @@ else
     cur="$(alembic_current)"
     dbv="$(alembic_db_version)"
     log "alembic current=${cur} db=${dbv}"
-    # 停在 f011 是正常路径; 已超过 f011 (重跑/上次跑完) 不回退, 也不当失败.
-    if [[ "${dbv}" != "${ALEMBIC_BEFORE_DEPT}" && "${dbv}" != "${TARGET_ALEMBIC_HEAD}" ]]; then
+    if [[ "${dbv}" != "${ALEMBIC_BEFORE_DEPT}" && "${dbv}" != "${expected}" ]]; then
       log "第一段后 current=${dbv}, 视为已过 ${ALEMBIC_BEFORE_DEPT}, 继续 create_all + upgrade head"
     fi
   fi
@@ -257,18 +295,16 @@ else
   fi
 
   dbv="$(alembic_db_version)"
-  if [[ "${dbv}" == "${TARGET_ALEMBIC_HEAD}" ]]; then
-    log "8) 已是 ${TARGET_ALEMBIC_HEAD}, 跳过第二段 Alembic"
+  if [[ "${dbv}" == "${expected}" ]]; then
+    log "8) 已是镜像 head ${expected}, 跳过第二段 Alembic"
   else
-    log "8) Alembic 第二段 -> 当前镜像 alembic head"
+    log "8) Alembic 第二段 -> ${expected}"
     docker exec -e PYTHONPATH=./ -w /app "${BACKEND_CONTAINER}" \
       bash -lc 'alembic upgrade head'
     cur="$(alembic_current)"
     dbv="$(alembic_db_version)"
     log "alembic current=${cur} db=${dbv}"
   fi
-  expected="$(alembic_heads)"
-  [[ -n "${expected}" ]] || die "读不到镜像 alembic heads"
   [[ "${dbv}" == "${expected}" ]] || die "head 不是镜像 ${expected}, 当前 ${dbv}. 禁止 stamp"
 fi
 
@@ -296,6 +332,6 @@ expected="$(alembic_heads)"
 [[ "${cur}" == "${expected}" ]] || die "重启后 current=${cur}, 镜像 head=${expected}"
 
 ledger "${STEP}" "OK" "alembic=${dbv}"
-log "2.5.0-sg schema 完成。不要开 SG 同步。下一步："
+log "schema 完成: ${dbv}。不要开 SG 同步。下一步："
 log "  CONFIRM_F006=0 bash p2/31-f006-workstation.sh"
 log "  CONFIRM_F006=1 bash p2/31-f006-workstation.sh"

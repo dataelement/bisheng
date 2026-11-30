@@ -10,13 +10,13 @@ APPLY=0 bash p2/90-rollback.sh
 CONFIRM_VERSION_ROLLBACK=1 CONFIRM_RESTORE_STORAGE=1 APPLY=1 bash p2/90-rollback.sh
 ```
 
-stamp: `BACKUP_STAMP` 或 `logs/p2/current-freeze.txt`. 不要在未确认的生产盘上 APPLY=1.
+stamp: `BACKUP_STAMP` 或 `logs/p2/current-freeze.txt`。两个都没有时脚本直接停，不再使用写死的编号。不要在未确认的生产盘上 APPLY=1。外部工具做的备份不走这个脚本。
 
 ## 不完整冻结 (本轮 `20260911124114`, 没有对象存储副本)
 
 ```bash
-APPLY=0 bash p2/90-rollback.sh
-CONFIRM_VERSION_ROLLBACK=1 ACCEPT_INCOMPLETE_STORAGE=1 APPLY=1 bash p2/90-rollback.sh
+BACKUP_STAMP=20260911124114 APPLY=0 bash p2/90-rollback.sh
+CONFIRM_VERSION_ROLLBACK=1 ACCEPT_INCOMPLETE_STORAGE=1 BACKUP_STAMP=20260911124114 APPLY=1 bash p2/90-rollback.sh
 ```
 
 只覆盖 `bisheng` 库和 compose/config. 检索对不上是对象存储未冻结的代价.
