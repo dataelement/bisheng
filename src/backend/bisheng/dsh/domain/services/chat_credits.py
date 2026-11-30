@@ -91,15 +91,20 @@ async def admit_round(model) -> None:
 
 
 async def start(model, *, mode: str = ""):
+    from loguru import logger
+    from redis.exceptions import RedisError
+
     from bisheng.common.errcode.dsh import (
         DshModelNotAllowedError,
         DshMonthlyTokenLimitExceededError,
         DshQuotaUnavailableError,
+        DshUsageUnavailableError,
         DshUserDisabledError,
     )
     from bisheng.common.services.config_service import settings
     from bisheng.core.context.tenant import get_current_tenant_id
     from bisheng.dsh.domain.schemas.contracts import DshTokenUsage
+    from bisheng.dsh.domain.schemas.unified_policy import UNLIMITED_TOKEN_LIMIT
     from bisheng.dsh.domain.schemas.usage import UsageEvent
     from bisheng.dsh.domain.services.model_access import require_model_operator
     from bisheng.dsh.domain.services.pricing import billing_snapshot
@@ -135,13 +140,26 @@ async def start(model, *, mode: str = ""):
     # F016: read prices fresh (never from the cached model_info) and freeze them for this call.
     # A model without a usable price is billed as free (never refused).
     pricing = billing_snapshot(await read_model_pricing(model_id), await read_credit_setting(), model_id=model_id)
-    service = await get_billing_runtime()
+    unlimited = policy.monthly_token_limit == UNLIMITED_TOKEN_LIMIT
+    if mode == "probe" and unlimited and not (pricing.free or administrator):
+        # 不限额账号已完成身份与模型准入校验，round probe 无需走 Redis 额度检查
+        return None, None, None
+    service = None
+    try:
+        service = await get_billing_runtime()
+    except (RedisError, DshQuotaUnavailableError):
+        if not unlimited:
+            raise
+        logger.warning("DSH billing runtime unavailable for unlimited user {}, using SQL fallback", model.user_id)
     if pricing.free or administrator:
         if mode == "probe":
             # Free/admin probes do not compare a personal allowance or write a call.
-            return service.model, None, None
+            return service.model if service else None, None, None
         # Free/admin calls are recorded under the selected tenant and real user;
         # a management operator does not consume a tenant member's allowance.
+        mode = "unmetered"
+    elif unlimited:
+        # 不限额账号按 unmetered 入账（不拦截额度），同时保留完整明细记账
         mode = "unmetered"
     now = datetime.now(UTC)
     request_id = str(uuid4())
@@ -168,13 +186,26 @@ async def start(model, *, mode: str = ""):
         source_type=source_type or (str(app_type_val) if app_type_val else None),
         source_id=source_id or (str(app_id_val) if app_id_val else None),
     )
-    try:
-        event = await service.usage.check_and_start(event, monthly_token_limit=policy.monthly_token_limit, mode=mode)
-    except QuotaRejected as error:
-        if error.reason == "quota_exceeded":
-            raise DshMonthlyTokenLimitExceededError() from error
-        raise DshQuotaUnavailableError() from error
-    return service.model, event, SimpleNamespace(usage=DshTokenUsage(), provider_request_id=None)
+    admitted_in_redis = False
+    if service is not None:
+        try:
+            event = await service.usage.check_and_start(event, monthly_token_limit=policy.monthly_token_limit, mode=mode)
+            admitted_in_redis = True
+        except QuotaRejected as error:
+            if not unlimited:
+                if error.reason == "quota_exceeded":
+                    raise DshMonthlyTokenLimitExceededError() from error
+                raise DshQuotaUnavailableError() from error
+            logger.warning("DSH quota admission bypassed for unlimited user {} ({})", model.user_id, error.reason)
+        except (RedisError, DshQuotaUnavailableError, DshUsageUnavailableError) as error:
+            if not unlimited:
+                raise DshQuotaUnavailableError() from error
+            logger.warning("DSH quota redis bypassed for unlimited user {} ({})", model.user_id, type(error).__name__)
+    return (
+        service.model if service else None,
+        event,
+        SimpleNamespace(usage=DshTokenUsage(), provider_request_id=None, unlimited=unlimited, admitted_in_redis=admitted_in_redis),
+    )
 
 
 def observe(execution, result):
@@ -187,14 +218,38 @@ def observe(execution, result):
 
 
 async def finish(state, succeeded: bool):
+    from bisheng.dsh.domain.repositories.usage import project_usage_direct
+    from bisheng.dsh.domain.services.model import build_terminal_usage_event
+    from bisheng.dsh.infrastructure.telemetry import record_settlement
+
     service, event, execution = state
-    await service.settle_usage(
+    if event is None:
+        return
+    status = "SUCCEEDED" if succeeded else "FAILED"
+    error_code = None if succeeded else "chat_call_interrupted"
+    unlimited = getattr(execution, "unlimited", False)
+    admitted_in_redis = getattr(execution, "admitted_in_redis", True)
+    if service is not None and (admitted_in_redis or not unlimited):
+        await service.settle_usage(
+            event,
+            execution.usage,
+            status,
+            error_code,
+            provider_request_id=execution.provider_request_id,
+            unlimited=unlimited,
+            admitted_in_redis=admitted_in_redis,
+        )
+        return
+    terminal = build_terminal_usage_event(
         event,
         execution.usage,
-        "SUCCEEDED" if succeeded else "FAILED",
-        None if succeeded else "chat_call_interrupted",
+        status,
+        error_code,
+        now=datetime.now(UTC),
         provider_request_id=execution.provider_request_id,
     )
+    await project_usage_direct(terminal)
+    record_settlement(terminal)
 
 
 @contextmanager

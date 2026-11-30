@@ -21,7 +21,9 @@ from bisheng.core.database import get_sync_db_session
 from bisheng.dsh.domain.repositories.credit_setting import DshCreditSettingRepository
 from bisheng.dsh.domain.repositories.identities import CurrentIdentityRecords
 from bisheng.dsh.domain.repositories.tool_pricing import ToolPricingRepository
+from bisheng.dsh.domain.repositories.usage import project_usage_direct
 from bisheng.dsh.domain.schemas.pricing import CreditSettingState
+from bisheng.dsh.domain.schemas.unified_policy import UNLIMITED_TOKEN_LIMIT
 from bisheng.dsh.domain.schemas.usage import ToolPricingSnapshot, ToolUsageEvent
 from bisheng.dsh.domain.services import chat_credits
 from bisheng.dsh.domain.services.tool_pricing import compute_tool_charge
@@ -47,6 +49,7 @@ class PreparedToolBilling:
     source_type: str | None
     source_id: str | None
     started_at: datetime
+    unlimited: bool = False
 
 
 @contextmanager
@@ -141,32 +144,34 @@ async def prepare_tool_billing(
     mode = chat_credits._call_mode() if mode_override is None else mode_override
     source_type, source_id = source_override if source_override is not None else _derive_source(app_type, app_id)
 
-    quota = await _get_quota_store()
     # Check active identity when identity repository is available; real Redis quota check follows.
     try:
         limit = await _read_user_monthly_limit(int(user_id))
     except Exception:
         limit = None
-    try:
-        await quota.check_tool_quota(
-            tenant_id=int(tenant_id),
-            user_id=int(user_id),
-            usage_month=usage_month,
-            monthly_token_limit=limit,
-            mode=mode,
-        )
-    except QuotaRejected as error:
-        if error.reason == "quota_exceeded":
-            logger.bind(tenant_id=tenant_id, user_id=user_id, tool_id=tool_id, tool_key=tool_key).info(
-                "tool_billing.quota_rejected"
+    unlimited = limit == UNLIMITED_TOKEN_LIMIT
+    if not unlimited:
+        quota = await _get_quota_store()
+        try:
+            await quota.check_tool_quota(
+                tenant_id=int(tenant_id),
+                user_id=int(user_id),
+                usage_month=usage_month,
+                monthly_token_limit=limit,
+                mode=mode,
             )
-            raise DshMonthlyTokenLimitExceededError() from error
-        if error.reason in {"user_disabled", "missing_user_ledger"}:
-            # Verify whether identity is active to surface clear account/ledger errors.
-            identity = await CurrentIdentityRecords().get(str(tenant_id), str(user_id))
-            if not identity or not identity.active or not identity.tenant_active or not identity.natural_person:
-                raise DshUserDisabledError() from error
-        raise DshQuotaUnavailableError() from error
+        except QuotaRejected as error:
+            if error.reason == "quota_exceeded":
+                logger.bind(tenant_id=tenant_id, user_id=user_id, tool_id=tool_id, tool_key=tool_key).info(
+                    "tool_billing.quota_rejected"
+                )
+                raise DshMonthlyTokenLimitExceededError() from error
+            if error.reason in {"user_disabled", "missing_user_ledger"}:
+                # Verify whether identity is active to surface clear account/ledger errors.
+                identity = await CurrentIdentityRecords().get(str(tenant_id), str(user_id))
+                if not identity or not identity.active or not identity.tenant_active or not identity.natural_person:
+                    raise DshUserDisabledError() from error
+            raise DshQuotaUnavailableError() from error
 
     return PreparedToolBilling(
         request_id=str(uuid4()),
@@ -186,6 +191,7 @@ async def prepare_tool_billing(
         source_type=source_type[:32] if source_type else None,
         source_id=str(source_id)[:64] if source_id else None,
         started_at=started,
+        unlimited=unlimited,
     )
 
 
@@ -218,19 +224,23 @@ async def settle_tool_billing(
         started_at=prepared.started_at,
         ended_at=datetime.now(UTC),
     )
-    quota = await _get_quota_store()
-    # 先持久化结算事件。工作进程可以用同一请求 ID 安全重试。
-    await quota.stage_tool_usage(event)
     try:
+        quota = await _get_quota_store()
+        # 先持久化结算事件。工作进程可以用同一请求 ID 安全重试。
+        await quota.stage_tool_usage(event)
         await quota.record_tool_usage(event)
-    except (QuotaRejected, RedisError):
-        logger.bind(
-            tenant_id=prepared.tenant_id,
-            user_id=prepared.user_id,
-            tool_id=prepared.tool_id,
-            request_id=prepared.request_id,
-        ).exception("tool_billing.settlement_queued")
-        return
+    except (QuotaRejected, RedisError, DshQuotaUnavailableError):
+        if prepared.unlimited:
+            # 不限额账号在 Redis 账本缺失或不可用时直接降级写 SQL 明细，确保正常记账
+            await project_usage_direct(event)
+        else:
+            logger.bind(
+                tenant_id=prepared.tenant_id,
+                user_id=prepared.user_id,
+                tool_id=prepared.tool_id,
+                request_id=prepared.request_id,
+            ).exception("tool_billing.settlement_queued")
+            return
     logger.bind(
         tenant_id=prepared.tenant_id,
         user_id=prepared.user_id,

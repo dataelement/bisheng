@@ -427,3 +427,17 @@ class DshUsageRepository:
             "policy_version": policy.version,
             "model_configs": model_configs_payload(policy.model_configs),
         }
+
+
+async def project_usage_direct(event: UsageEvent | ToolUsageEvent) -> None:
+    """Persist a single usage/tool event directly to SQL when Redis settlement is bypassed or degraded."""
+    import asyncio
+
+    from bisheng.core.context.tenant import tenant_execution_scope
+    from bisheng.core.database import get_sync_db_session
+
+    def _write():
+        with tenant_execution_scope(event.tenant_id), get_sync_db_session() as session, session.begin():
+            DshUsageRepository(session).project_batch([event])
+
+    await asyncio.to_thread(_write)

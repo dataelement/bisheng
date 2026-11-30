@@ -42,6 +42,7 @@ class CurrentIdentityRecords:
             raise DshAuthorizationUnavailableError() from None
 
     async def get(self, tenant_id: str, user_id: str) -> IdentityRecord | None:
+        from bisheng.core.context.tenant import bypass_tenant_filter
         from bisheng.database.models.tenant import TenantDao, UserTenantDao
         from bisheng.user.domain.models.user import UserDao
 
@@ -51,7 +52,11 @@ class CurrentIdentityRecords:
                 return None
             membership = await UserTenantDao.aget_active_user_tenant(int(user_id))
             if membership is None or str(membership.tenant_id) != tenant_id:
-                return None
+                # 切租户或新租户管理员在目标租户拥有 UserTenant 行但非主部门叶子，按目标租户补查成员关系
+                with bypass_tenant_filter():
+                    membership = await UserTenantDao.aget_user_tenant(int(user_id), int(tenant_id))
+                if membership is None:
+                    return None
             tenant = await TenantDao.aget_by_id(int(tenant_id))
             return IdentityRecord(
                 tenant_id=tenant_id,
