@@ -26,10 +26,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/bs-ui/table"
-import {
-  ColumnResizeHandle,
-  useResizableColumns,
-} from "@/components/bs-ui/table/useResizableColumns"
 import { notification } from "@bisheng/ui"
 import { cname } from "@/components/bs-ui/utils"
 import {
@@ -216,17 +212,8 @@ export function DataTab({ appId, appName }: DataTabProps) {
 
   const columns = useMemo(() => schema?.columns ?? [], [schema])
   const canEdit = !!schema?.editable
-  const columnDefs = useMemo(
-    () => [
-      KEY_COLUMN_WIDTH,
-      ...columns.map(() => VALUE_COLUMN_WIDTH),
-      // trailing action column; the resize handle is never drawn on it
-      { defaultWidth: 90, minWidth: 70 },
-    ],
-    [columns],
-  )
-  const grid = useResizableColumns(columnDefs)
-  const lastColumn = columnDefs.length - 1
+  const columnWidths = [KEY_COLUMN_WIDTH, ...columns.map(() => VALUE_COLUMN_WIDTH), 90]
+  const tableWidth = columnWidths.reduce((total, width) => total + width, 0)
 
   const handleSort = (column: string) => {
     setOrder((current) => toggleOrder(current, column))
@@ -339,17 +326,19 @@ export function DataTab({ appId, appName }: DataTabProps) {
           ) : pageData.rows.length === 0 ? (
             <p className="p-4 text-sm text-muted-foreground">{t("hostedApp.data.noRows")}</p>
           ) : (
-            <Table noScroll style={{ tableLayout: "fixed", width: grid.totalWidth }}>
+            <Table noScroll className="table-fixed" style={{ width: tableWidth }}>
+              <colgroup>
+                {columnWidths.map((width, index) => <col key={index} style={{ width }} />)}
+              </colgroup>
               <TableHeader>
                 <TableRow>
-                  <TableHead {...grid.getThProps(0)}>
+                  <TableHead>
                     <span className="truncate">{schema.key.column}</span>
-                    <ColumnResizeHandle columnIndex={0} lastColumn={false} startResize={grid.startResize} />
                   </TableHead>
-                  {columns.map((column, index) => {
+                  {columns.map((column) => {
                     const direction = orderDirection(order, column.name)
                     return (
-                      <TableHead key={column.name} {...grid.getThProps(index + 1)}>
+                      <TableHead key={column.name}>
                         <button
                           type="button"
                           className="flex max-w-full items-center gap-1 truncate"
@@ -360,29 +349,23 @@ export function DataTab({ appId, appName }: DataTabProps) {
                           {direction === "asc" && <ArrowUp className="size-3 shrink-0" />}
                           {direction === "desc" && <ArrowDown className="size-3 shrink-0" />}
                         </button>
-                        <ColumnResizeHandle
-                          columnIndex={index + 1}
-                          lastColumn={index + 1 === lastColumn}
-                          startResize={grid.startResize}
-                        />
                       </TableHead>
                     )
                   })}
-                  <TableHead {...grid.getThProps(lastColumn)} className="text-right" />
+                  <TableHead className="text-right" />
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {pageData.rows.map((row, rowIndex) => (
                   <TableRow key={`${formatCell(row.key)}-${rowIndex}`}>
-                    <TableCell {...grid.getTdProps(0)} className="truncate font-mono text-xs">
+                    <TableCell className="truncate font-mono text-xs">
                       {formatCell(row.key)}
                     </TableCell>
-                    {columns.map((column, index) => {
+                    {columns.map((column) => {
                       const value = row.values[column.name]
                       return (
                         <TableCell
                           key={column.name}
-                          {...grid.getTdProps(index + 1)}
                           className="truncate"
                           title={formatCell(value)}
                         >
@@ -394,7 +377,7 @@ export function DataTab({ appId, appName }: DataTabProps) {
                         </TableCell>
                       )
                     })}
-                    <TableCell {...grid.getTdProps(lastColumn)} className="text-right">
+                    <TableCell className="text-right">
                       {canEdit && !isNullCell(row.key) && (
                         <Button
                           variant="ghost"

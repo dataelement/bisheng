@@ -25,7 +25,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/bs-ui/table";
-import { ColumnResizeHandle } from "@/components/bs-ui/table/useResizableColumns";
 import { cname } from "@/components/bs-ui/utils";
 import UserPwdModal from "@/pages/LoginPage/UserPwdModal";
 import type { DepartmentMember } from "@/types/api/department";
@@ -34,12 +33,14 @@ import { CreateLocalMemberDialog } from "./CreateLocalMemberDialog";
 import type { useMemberTableController } from "./MemberTable";
 import { OrganizationMemberEditDialog } from "./OrganizationMemberEditDialog";
 
+const COLUMN_WIDTHS = [140, 200, 144, 160, 140, 160, 56, 48];
+const TABLE_MIN_WIDTH = COLUMN_WIDTHS.reduce((total, width) => total + width, 0);
+
 interface MemberTableViewProps {
   controller: ReturnType<typeof useMemberTableController>;
 }
 export function MemberTableView({ controller }: MemberTableViewProps) {
   const {
-    memberLastCol,
     t,
     isPrimaryFilter,
     setIsPrimaryFilter,
@@ -47,7 +48,6 @@ export function MemberTableView({ controller }: MemberTableViewProps) {
     setAddOpen,
     directAdmins,
     inheritedAdmins,
-    mrc,
     members,
     loading,
     highlightUserId,
@@ -81,7 +81,6 @@ export function MemberTableView({ controller }: MemberTableViewProps) {
     !isArchivedMember(member) && member.enabled &&
     !member.roles.some(role => role.id === 1);
   const canResetPassword = user?.role === "admin";
-  const memberTypeHeader = mrc.getThProps(2);
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col">
       <div className="mb-4 flex shrink-0 flex-wrap items-center justify-between gap-3">
@@ -145,70 +144,36 @@ export function MemberTableView({ controller }: MemberTableViewProps) {
         <SharedTooltipProvider delayDuration={200}>
           <Table
             containerClassName="min-h-0 flex-1 scroll-pt-11"
-            className="!w-auto min-w-full"
-            style={{ tableLayout: "fixed", width: mrc.totalWidth }}
+            className="table-fixed"
+            style={{ minWidth: TABLE_MIN_WIDTH }}
           >
+            <colgroup>
+              {COLUMN_WIDTHS.map((width, index) => <col key={index} style={{ width }} />)}
+            </colgroup>
             <TableHeader className="sticky top-0 z-10 bg-background">
               <TableRow>
-                <TableHead {...mrc.getThProps(0)}>
+                <TableHead>
                   {t("accountIdentity.nickname")}
-                  <ColumnResizeHandle
-                    columnIndex={0}
-                    lastColumn={0 === memberLastCol}
-                    startResize={mrc.startResize}
-                  />
                 </TableHead>
-                <TableHead {...mrc.getThProps(1)}>
+                <TableHead>
                   {t('accountIdentity.account')}
-                  <ColumnResizeHandle columnIndex={1} lastColumn={1 === memberLastCol} startResize={mrc.startResize} />
                 </TableHead>
-                <TableHead
-                  {...memberTypeHeader}
-                  style={{ ...memberTypeHeader.style, minWidth: memberTypeHeader.style?.width }}
-                >
+                <TableHead>
                   {t("bs:department.memberType")}
-                  <ColumnResizeHandle
-                    columnIndex={2}
-                    lastColumn={2 === memberLastCol}
-                    startResize={mrc.startResize}
-                  />
                 </TableHead>
-                <TableHead {...mrc.getThProps(3)}>
+                <TableHead>
                   {t("bs:department.roles")}
-                  <ColumnResizeHandle
-                    columnIndex={3}
-                    lastColumn={3 === memberLastCol}
-                    startResize={mrc.startResize}
-                  />
                 </TableHead>
-                <TableHead {...mrc.getThProps(4)}>
+                <TableHead>
                   {t("bs:department.userGroups")}
-                  <ColumnResizeHandle
-                    columnIndex={4}
-                    lastColumn={4 === memberLastCol}
-                    startResize={mrc.startResize}
-                  />
                 </TableHead>
-                <TableHead {...mrc.getThProps(5)}>
+                <TableHead>
                   {t("bs:department.updateTime")}
-                  <ColumnResizeHandle
-                    columnIndex={5}
-                    lastColumn={5 === memberLastCol}
-                    startResize={mrc.startResize}
-                  />
                 </TableHead>
-                <TableHead
-                  style={mrc.getThProps(6).style}
-                  className={cname(mrc.getThProps(6).className, "px-1.5")}
-                >
+                <TableHead className="px-1.5">
                   {t("bs:department.enabled")}
-                  <ColumnResizeHandle
-                    columnIndex={6}
-                    lastColumn={6 === memberLastCol}
-                    startResize={mrc.startResize}
-                  />
                 </TableHead>
-                <TableHead className="w-[1%] whitespace-nowrap">
+                <TableHead className="whitespace-nowrap">
                   {t("operations")}
                 </TableHead>
               </TableRow>
@@ -253,12 +218,11 @@ export function MemberTableView({ controller }: MemberTableViewProps) {
                     )}
                   >
                     <TableCell
-                      {...mrc.getTdProps(0)}
                       title={memberDisplayNames.get(m.user_id) ?? m.user_name}
                     >
                       <span className="block truncate">{m.user_name}</span>
                     </TableCell>
-                    <TableCell {...mrc.getTdProps(1)}>
+                    <TableCell>
                       {(() => {
                         const account = m.external_id === undefined ? m.person_id ?? '' : m.external_id ?? '';
                         return <div className="flex min-w-0 items-center gap-1">
@@ -275,7 +239,7 @@ export function MemberTableView({ controller }: MemberTableViewProps) {
                         </div>;
                       })()}
                     </TableCell>
-                    <TableCell {...mrc.getTdProps(2)}>
+                    <TableCell>
                       <div className="flex min-w-0 items-center gap-2">
                         <Tag
                           size="small"
@@ -293,10 +257,10 @@ export function MemberTableView({ controller }: MemberTableViewProps) {
                         )}
                       </div>
                     </TableCell>
-                    <TableCell {...mrc.getTdProps(3)}>
+                    <TableCell>
                       <MemberRoleSummary member={m} />
                     </TableCell>
-                    <TableCell {...mrc.getTdProps(4)}>
+                    <TableCell>
                       {(() => {
                         const text =
                           m.user_groups.map((g) => g.group_name).join(", ") ||
@@ -311,12 +275,11 @@ export function MemberTableView({ controller }: MemberTableViewProps) {
                       })()}
                     </TableCell>
                     <TableCell
-                      {...mrc.getTdProps(5)}
                       className="whitespace-nowrap text-muted-foreground"
                     >
                       {fmtTime(m.update_time ?? m.create_time)}
                     </TableCell>
-                    <TableCell {...mrc.getTdProps(6)} className="px-1.5 text-right">
+                    <TableCell className="px-1.5 text-right">
                       <Switch
                         checked={m.enabled}
                         disabled={
@@ -330,7 +293,7 @@ export function MemberTableView({ controller }: MemberTableViewProps) {
                         }
                       />
                     </TableCell>
-                    <TableCell className="w-[1%] whitespace-nowrap">
+                    <TableCell className="whitespace-nowrap">
                       <Dropdown
                         align="end"
                         menu={

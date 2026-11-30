@@ -8,11 +8,6 @@ import { bsConfirm } from "@/components/bs-ui/alertDialog/useConfirm";
 
 import { Popover,PopoverContent,PopoverTrigger } from "@/components/bs-ui/popover";
 import FilterUserGroup from "@/components/bs-ui/select/filter";
-import {
-ColumnResizeHandle,
-useResizableColumns,
-} from "@/components/bs-ui/table/useResizableColumns";
-import { cname } from "@/components/bs-ui/utils";
 import { getRolesApi,getUserGroupsApi } from "@/controllers/API/user";
 import UserPwdModal from "@/pages/LoginPage/UserPwdModal";
 import { useContext,useEffect,useMemo,useRef,useState } from "react";
@@ -34,6 +29,9 @@ import { showApiError } from "../../../controllers/request";
 import UserRoleModal from "./UserRoleModal";
 
 import { CreateUser } from "./CreateUser";
+
+const COLUMN_WIDTHS = [200, 240, 240, 170, 164]
+const TABLE_MIN_WIDTH = COLUMN_WIDTHS.reduce((total, width) => total + width, 0)
 
 function UsersFilter({ options, onChecked, nameKey, placeholder, onFilter }) {
     const [open, setOpen] = useState(false)
@@ -151,19 +149,6 @@ export default function Users(params) {
 
     const [openCreate, setOpenCreate] = useState(false)
 
-    const userTableCols = useMemo(
-        () => [
-            { defaultWidth: 200, minWidth: 140 },
-            { defaultWidth: 240, minWidth: 160 },
-            { defaultWidth: 240, minWidth: 160 },
-            { defaultWidth: 170, minWidth: 130 },
-            { defaultWidth: 164, minWidth: 120 },
-        ],
-        []
-    )
-    const urc = useResizableColumns(userTableCols)
-    const userLastCol = userTableCols.length - 1
-
     useEffect(() => {
         getUserGoups()
         getRoles()
@@ -207,17 +192,19 @@ export default function Users(params) {
             <SubjectSearchStatus tooLong={subjectSearch.tooLong} failed={subjectSearch.failed} loading={subjectSearch.loading} empty={!users.length} onRetry={subjectSearch.retry} />
             <Table
                 noScroll
-                className="mb-[50px] !w-auto min-w-full"
-                style={{ tableLayout: "fixed", width: urc.totalWidth }}
+                className="mb-[50px] table-fixed"
+                style={{ minWidth: TABLE_MIN_WIDTH }}
             >
                 {/* <TableCaption>用户列表.</TableCaption> */}
+                <colgroup>
+                    {COLUMN_WIDTHS.map((width, index) => <col key={index} style={{ width }} />)}
+                </colgroup>
                 <TableHeader>
                     <TableRow>
-                        <TableHead {...urc.getThProps(0)}>
+                        <TableHead>
                             {t('system.username')}
-                            <ColumnResizeHandle columnIndex={0} lastColumn={0 === userLastCol} startResize={urc.startResize} />
                         </TableHead>
-                        <TableHead {...urc.getThProps(1)}>
+                        <TableHead>
                             <div className="flex items-center">
                                 {t('system.userGroup')}
                                 <UsersFilter
@@ -228,9 +215,8 @@ export default function Users(params) {
                                     onFilter={(ids) => filterData({ groupId: ids })}
                                 ></UsersFilter>
                             </div>
-                            <ColumnResizeHandle columnIndex={1} lastColumn={1 === userLastCol} startResize={urc.startResize} />
                         </TableHead>
-                        <TableHead {...urc.getThProps(2)}>
+                        <TableHead>
                             <div className="flex items-center">
                                 {t('system.role')}
                                 <UsersFilter
@@ -241,16 +227,11 @@ export default function Users(params) {
                                     onFilter={(ids) => filterData({ roleId: ids })}
                                 ></UsersFilter>
                             </div>
-                            <ColumnResizeHandle columnIndex={2} lastColumn={2 === userLastCol} startResize={urc.startResize} />
                         </TableHead>
-                        <TableHead {...urc.getThProps(3)}>
+                        <TableHead>
                             {t('system.changeTime')}
-                            <ColumnResizeHandle columnIndex={3} lastColumn={3 === userLastCol} startResize={urc.startResize} />
                         </TableHead>
-                        <TableHead
-                            style={urc.getThProps(4).style}
-                            className={cname(urc.getThProps(4).className, "text-right")}
-                        >
+                        <TableHead className="text-right">
                             {t('operations')}
                         </TableHead>
                     </TableRow>
@@ -258,13 +239,13 @@ export default function Users(params) {
                 <TableBody>
                     {users.map((el: any) => (
                         <TableRow key={el.id}>
-                            <TableCell {...urc.getTdProps(0)} className="truncate font-medium">
+                            <TableCell className="truncate font-medium">
                                 {el.user_name} <SubjectBusinessId value={el.external_id} />
                             </TableCell>
-                            <TableCell {...urc.getTdProps(1)} className="break-all">{(el.groups || []).map(el => el.name).join(',')}</TableCell>
-                            <TableCell {...urc.getTdProps(2)} className="break-all">{(el.roles || []).map(el => el.name).join(',')}</TableCell>
-                            <TableCell {...urc.getTdProps(3)}>{el.update_time.replace('T', ' ')}</TableCell>
-                            <TableCell {...urc.getTdProps(4)} className="whitespace-nowrap text-right">
+                            <TableCell className="break-all">{(el.groups || []).map(el => el.name).join(',')}</TableCell>
+                            <TableCell className="break-all">{(el.roles || []).map(el => el.name).join(',')}</TableCell>
+                            <TableCell>{el.update_time.replace('T', ' ')}</TableCell>
+                            <TableCell className="whitespace-nowrap text-right">
                                 {operations(el)}
                             </TableCell>
                         </TableRow>

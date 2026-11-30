@@ -3,8 +3,6 @@ import { RolesView } from "./RolesView";
 
 import { bsConfirm } from "@/components/bs-ui/alertDialog/useConfirm";
 
-import { useResizableColumns } from "@/components/bs-ui/table/useResizableColumns";
-
 import { userContext } from "@/contexts/userContext";
 import { getDepartmentChildrenApi } from "@/controllers/API/department";
 import {
@@ -64,25 +62,6 @@ export function useRolesController() {
   const [isSaving, setIsSaving] = useState(false);
 
   const defaultMenuIds = useMemo(() => [...DEFAULT_ENABLED_MENU_IDS], []);
-
-  const roleTableCols = useMemo(
-    () => [
-      { defaultWidth: 148, minWidth: 112 },
-      { defaultWidth: 166, minWidth: 120 },
-      { defaultWidth: 100, minWidth: 80 },
-      { defaultWidth: 96, minWidth: 78 },
-      { defaultWidth: 112, minWidth: 88 },
-      { defaultWidth: 80, minWidth: 72 },
-      { defaultWidth: 108, minWidth: 90 },
-      { defaultWidth: 152, minWidth: 142 },
-      { defaultWidth: 152, minWidth: 142 },
-      { defaultWidth: 124, minWidth: 112 },
-    ],
-    [],
-  );
-  const rc = useResizableColumns(roleTableCols);
-  /** 最后一列（操作）不显示列宽拖拽把手，见 ColumnResizeHandle */
-  const roleLastResizeColIndex = roleTableCols.length - 2;
 
   /**
    * Dirty-check snapshot. Takes an options object on purpose: the previous
@@ -391,8 +370,6 @@ export function useRolesController() {
     t,
     setKeyword,
     openCreate,
-    rc,
-    roleLastResizeColIndex,
     roles,
     scopeLabel,
     formatKnowledgeSpaceUploadQuota,

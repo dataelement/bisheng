@@ -23,7 +23,6 @@ function setup(identity: 'is_child_admin' | 'is_department_admin', changes: Part
         directAdmins: [], inheritedAdmins: [], members: [member], memberDisplayNames: new Map(),
         page: 1, total: 1, directTotal: 1, user: { user_id: 82, role: 'user', [identity]: true },
         fmtTime: (value: string) => value, handleEditUser,
-        mrc: { totalWidth: 800, getThProps: () => ({}), getTdProps: () => ({}), startResize: vi.fn() },
     } as unknown as ReturnType<typeof useMemberTableController>;
     render(<MemberTableView controller={controller} />);
     return { member, handleEditUser };
