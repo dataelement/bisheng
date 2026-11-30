@@ -11,7 +11,7 @@ import urllib.request
 
 user, password = os.environ.get('NEXUS_USER'), os.environ.get('NEXUS_PASS')
 if not user or not password:
-    raise SystemExit('Nexus upload credentials are not configured: set Actions Secrets NEXUS_CI_USER and NEXUS_CI_PASS')
+    raise SystemExit('Nexus upload credentials are not configured: set Actions Secrets NEXUS_USER and NEXUS_PASSWORD')
 base = os.environ.get('NEXUS_BASE', 'https://nexus.dataelem.com').rstrip('/')
 repository = os.environ.get('NEXUS_REPO', 'raw-hosted')
 authorization = base64.b64encode((user + ':' + password).encode()).decode()
