@@ -1361,7 +1361,17 @@
       "summary": "要約ページ",
       "title": "Wiki ナレッジグラフ",
       "unavailable": "この Wiki は現在利用できません",
-      "updating": "Wiki を更新しています。完了すると閲覧できます。"
+      "updating": "Wiki を更新しています。完了すると閲覧できます。",
+      "graph_legend": "凡例",
+      "graph_hide_isolated": "リンクのないページを隠す（{{count}}）",
+      "graph_show_arrows": "矢印を表示",
+      "graph_fit": "画面に合わせる",
+      "graph_fullscreen": "全画面プレビュー",
+      "graph_exit_fullscreen": "全画面を終了",
+      "graph_node_count": "{{shown}} / {{total}} ノードを表示中",
+      "graph_hint": "空白をドラッグで移動、スクロールでズーム",
+      "aggregate": "集約ページ",
+      "comparison": "比較ページ"
     },
     "home_next": {
       "no_description": "説明なし",

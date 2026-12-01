@@ -1436,7 +1436,17 @@
       "summary": "Summary",
       "title": "Wiki knowledge graph",
       "unavailable": "This Wiki is unavailable",
-      "updating": "Updating the Wiki. Pages will be available when the update finishes."
+      "updating": "Updating the Wiki. Pages will be available when the update finishes.",
+      "graph_legend": "Legend",
+      "graph_hide_isolated": "Hide unlinked pages ({{count}})",
+      "graph_show_arrows": "Show arrows",
+      "graph_fit": "Fit to screen",
+      "graph_fullscreen": "Fullscreen preview",
+      "graph_exit_fullscreen": "Exit fullscreen",
+      "graph_node_count": "{{shown}} / {{total}} nodes shown",
+      "graph_hint": "Drag the background to move, scroll to zoom",
+      "aggregate": "Aggregate page",
+      "comparison": "Comparison page"
     },
     "home_next": {
       "no_description": "No description",
