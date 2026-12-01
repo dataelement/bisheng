@@ -101,6 +101,8 @@ export interface ModalProps {
    * confirm and closes the dialog itself once the user gives it up.
    */
   beforeClose?: (source: ModalDismissSource) => boolean | void;
+  /** Restore focus explicitly when a controlled dialog has no trigger. */
+  onCloseAutoFocus?: (event: Event) => void;
   /** Portal target; defaults to `document.body`. */
   container?: HTMLElement | null;
   /** Extra classes on the card. */
@@ -130,6 +132,7 @@ export function Modal({
   escClosable = true,
   submitting = false,
   beforeClose,
+  onCloseAutoFocus,
   container,
   className,
   bodyClassName,
@@ -153,6 +156,7 @@ export function Modal({
         )}
         <DialogPrimitive.Content
           {...(!description ? { 'aria-describedby': undefined } : {})}
+          onCloseAutoFocus={onCloseAutoFocus}
           className={cn(
             CONTENT_BASE,
             CONTENT_PHONE,
@@ -163,7 +167,9 @@ export function Modal({
             if (!escClosable || blocked('esc')) event.preventDefault();
           }}
           onInteractOutside={(event) => {
-            if (!maskClosable || blocked('overlay')) event.preventDefault();
+            if (event.defaultPrevented) return;
+            const fromNotice = event.target instanceof Element && event.target.closest('[data-bisheng-notice]');
+            if (fromNotice || !maskClosable || blocked('overlay')) event.preventDefault();
           }}
         >
           {/* §4 — header and footer never scroll; only the body does. Same
