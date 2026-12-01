@@ -7,9 +7,10 @@ logged in, and passes it on two ways: to embedded web pages through jsBridge
 
 We never trust an identity the caller *states*. The token is sent back to the
 SSO's userinfo endpoint; only the id the SSO answers with is used, and it is
-matched against the external id the org sync already stored. Nothing is
-created or updated on the way — an employee unknown here is refused, not
-provisioned.
+matched against the external id the org sync already stored. The SSO may
+offer the employee under more than one id, so several fields can be
+configured and are tried in order. Nothing is created or updated on the way —
+an employee unknown here is refused, not provisioned.
 """
 
 from __future__ import annotations
@@ -47,7 +48,9 @@ GRANT_SESSION = "session"
 # itself is never kept. Per process: a miss only costs one extra SSO call.
 # A rejected token is cached too (value ``None``), so replaying one garbage
 # bearer does not turn this endpoint into a load generator against the SSO.
-_identity_cache: dict[str, tuple[float, str | None]] = {}
+# The cached value is the list of employee ids the answer offered, in the order
+# the configured fields name them; no other attribute of the answer is kept.
+_identity_cache: dict[str, tuple[float, tuple[str, ...] | None]] = {}
 _IDENTITY_CACHE_MAX = 10_000
 
 
@@ -92,8 +95,14 @@ class QwenworkExchangeService:
             raise QwenworkSsoDisabledError()
 
     @classmethod
-    async def verify_sso_token(cls, token: str) -> str:
-        """Ask the SSO who ``token`` belongs to; return the employee's external id."""
+    async def verify_sso_token(cls, token: str) -> tuple[str, ...]:
+        """Ask the SSO who ``token`` belongs to; return the employee ids it offered.
+
+        One SSO can expose the employee under more than one id — the account
+        number the login flow reads and the directory id the org sync stores
+        are not always the same value — so every configured field is collected
+        and the caller picks the one that names an account here.
+        """
 
         cls.ensure_enabled()
         token = (token or "").strip()
@@ -131,45 +140,74 @@ class QwenworkExchangeService:
             logger.warning("qwenwork_sso userinfo answered non-JSON")
             raise QwenworkSsoUnavailableError() from exc
 
-        raw_id = _pick(payload, conf.user_id_field)
-        if isinstance(raw_id, bool) or not isinstance(raw_id, str | int) or not str(raw_id).strip():
-            # A configuration mismatch, not the caller's fault: name the field
+        candidates = cls._candidate_ids(payload)
+        if not candidates:
+            # A configuration mismatch, not the caller's fault: name the fields
             # so an operator can fix it, never the payload.
-            logger.warning("qwenwork_sso userinfo has no usable '{}' field", conf.user_id_field)
+            logger.warning(
+                "qwenwork_sso userinfo has no usable id in '{}'",
+                conf.user_id_field,
+            )
             raise QwenworkSsoUnavailableError()
 
-        external_id = str(raw_id).strip()
-        cls._remember(key, now, external_id)
-        return external_id
+        cls._remember(key, now, candidates)
+        return candidates
 
     @classmethod
-    def _remember(cls, key: str, now: float, external_id: str | None) -> None:
+    def _candidate_ids(cls, payload: Any) -> tuple[str, ...]:
+        """The employee ids the userinfo offers, in the configured field order."""
+
+        found: list[str] = []
+        for field in (cls._conf().user_id_field or "").split(","):
+            path = field.strip()
+            if not path:
+                continue
+            raw = _pick(payload, path)
+            if isinstance(raw, bool) or not isinstance(raw, str | int):
+                continue
+            value = str(raw).strip()
+            if value and value not in found:
+                found.append(value)
+        return tuple(found)
+
+    @classmethod
+    def _remember(cls, key: str, now: float, external_ids: tuple[str, ...] | None) -> None:
         seconds = cls._conf().cache_seconds
         if seconds <= 0:
             return
         if len(_identity_cache) >= _IDENTITY_CACHE_MAX:
             _identity_cache.clear()
-        _identity_cache[key] = (now + seconds, external_id)
+        _identity_cache[key] = (now + seconds, external_ids)
 
     @classmethod
     async def resolve_employee(cls, token: str) -> QwenworkEmployee:
-        external_id = await cls.verify_sso_token(token)
+        candidates = await cls.verify_sso_token(token)
+        for external_id in candidates:
+            users = await cls._find_users(external_id)
+            # (source, external_id) is unique; without a source filter two rows
+            # can match, and guessing between two people is not an option.
+            if len(users) > 1:
+                logger.warning("qwenwork_sso external id matches more than one account")
+                raise QwenworkSsoUserNotFoundError()
+            if not users:
+                continue
+            holder = await OwnerRepository.get_active_natural_person(int(users[0].user_id))
+            if holder is None:
+                # The id names an account that belongs to no tenant of ours —
+                # a leftover row, not an employee. Another candidate may.
+                continue
+            return QwenworkEmployee(user=users[0], holder=holder)
+        raise QwenworkSsoUserNotFoundError()
+
+    @classmethod
+    async def _find_users(cls, external_id: str) -> list[User]:
         conf = cls._conf()
         with bypass_tenant_filter():
             async with get_async_db_session() as session:
                 statement = select(User).where(User.external_id == external_id, User.delete == 0)
                 if conf.user_source:
                     statement = statement.where(User.source == conf.user_source)
-                users = list((await session.exec(statement)).all())
-        # (source, external_id) is unique; without a source filter two rows can
-        # match, and guessing between two people is not an option.
-        if len(users) != 1:
-            raise QwenworkSsoUserNotFoundError()
-        user = users[0]
-        holder = await OwnerRepository.get_active_natural_person(int(user.user_id))
-        if holder is None:
-            raise QwenworkSsoUserNotFoundError()
-        return QwenworkEmployee(user=user, holder=holder)
+                return list((await session.exec(statement)).all())
 
     @staticmethod
     async def _ensure_tenant_active(employee: QwenworkEmployee) -> None:

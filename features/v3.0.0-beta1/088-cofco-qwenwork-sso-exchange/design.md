@@ -13,7 +13,7 @@ sequenceDiagram
     Q->>C: SSO 访问令牌<br/>(auth.getToken / QWENWORK_SSO_TOKEN)
     C->>Z: POST /api/v1/open-api/qwenwork/exchange<br/>Authorization: Bearer <SSO 令牌>
     Z->>S: GET userinfo（同一把令牌）
-    S-->>Z: {sub: 员工号, ...}
+    S-->>Z: {账号号: ..., 工号: ...}<br/>（候选字段都取一遍）
     Z->>Z: source + external_id 精确匹配<br/>不开户、不改部门
     Z-->>C: grant=pat：只读令牌（qwenwork 位）<br/>grant=session：网页会话
 ```
@@ -36,8 +36,8 @@ sequenceDiagram
 |---|---|---|
 | `enabled` | false | 总开关 |
 | `userinfo_url` | 空 | 统一认证 userinfo 地址，带 Bearer 调用 |
-| `user_id_field` | `sub` | 员工号在应答 JSON 里的点分路径，须与组织同步写入的 `external_id` 一致 |
-| `user_source` | `sso` | 匹配 `user.source`；置空则不按来源过滤（多条命中时拒绝，不猜） |
+| `user_id_field` | `sub` | 员工号在应答 JSON 里的点分路径；可写多个候选（逗号分隔），按顺序尝试，取第一个唯一命中已有账号的候选；每个候选都须是组织同步写入过的 `external_id` |
+| `user_source` | `wecom` | 匹配 `user.source`；默认值即平台 SSO 同步写入的值（`DEFAULT_SSO_SYNC_SOURCE`），与网关组织同步写入的一致；置空则不按来源过滤（多条命中时拒绝，不猜） |
 | `timeout_seconds` | 5 | userinfo 超时 |
 | `cache_seconds` | 60 | userinfo 应答缓存，键为令牌 SHA-256 |
 | `pat_ttl_hours` | 12 | 只读令牌有效期上限，另受租户设置约束 |
@@ -77,14 +77,14 @@ SSO 令牌不写日志、不进 URL、不存 localStorage（jsBridge 文档要�
 
 | 风险 | 处置 |
 |---|---|
-| 统一认证令牌是签给千问的，知源拿来认人存在"借用令牌"问题 | 只用于 userinfo 认人，不转发给其他系统；建议统一认证侧支持令牌内省后增加 `client_id` 校验（待确认） |
+| 统一认证令牌是签给千问的，知源拿来认人存在"借用令牌"问题 | 只用于 userinfo 认人，不转发给其他系统；中粮统一认证没有内省接口（design §10），只能确认令牌有效、属于谁，无法确认签给哪个客户端；控制手段是短时只读凭据、网页免登默认关、审计记来源 IP |
 | 环境变量通道下模型能读到令牌 | 千问官方文档已提示该变量敏感；套件技能禁止读取或回显，令牌只由脚本使用 |
 | userinfo 被频繁调用 | 60 秒缓存；套件脚本按令牌缓存换来的只读令牌 |
-| `saveConfig` 写入的是成员自定义连接器，可能受千问「成员自行添加连接器」访问策略限制 | 待在中粮测试租户实测；不通时设 `ZHIYUAN_CONNECTOR_SYNC=off`，只保留网页免登 |
+| `saveConfig` 写入的是成员自定义连接器，可能受千问「成员自行添加连接器」访问策略限制 | 中粮确认：成员自行添加仅用于测试，正式部署走千问专属市场，不受该策略限制；仍保留 `ZHIYUAN_CONNECTOR_SYNC=off` 兜底 |
 
 ## 8. 测试
 
-- 后端 `test/open_api/test_qwenwork_exchange.py`：20 例，覆盖 AC-01 至 AC-09（userinfo 用 `httpx.MockTransport` 模拟）。
+- 后端 `test/open_api/test_qwenwork_exchange.py`：25 例，覆盖 AC-01 至 AC-09（userinfo 用 `httpx.MockTransport` 模拟）。
 - client `pages/QwenworkSso/qwenworkSignIn.test.ts`：13 例，覆盖 AC-10。
 
 ## 9. 评审处置（codex，2026-12-01）
@@ -104,3 +104,14 @@ SSO 令牌不写日志、不进 URL、不存 localStorage（jsBridge 文档要�
 | 并发换票可能同时存在两把 | 保留：与 F087 的签发同属既有行为，单个员工的落地页与脚本不会并发换票 |
 | 缓存期内被吊销的 SSO 令牌仍可换票 | 保留：窗口不超过 `cache_seconds`（默认 60 秒），换来的凭据短时只读 |
 - `test_error_codes.py` 登记 26060 至 26063。
+
+## 10. 中粮环境核实（2026-12-01）
+
+在 105 验证环境（知源 + 网关 + 模拟 IAM）核实到的事实，改变了三处实现：
+
+| 核实项 | 结果 | 影响 |
+|---|---|---|
+| 统一认证 userinfo 地址 | `…/esc-sso/oauth2.0/profile`（不是 `/userinfo`），认 `Authorization: Bearer`，也认 `?access_token=`；不认 `?accessToken=` | 实现用请求头带 Bearer，与中粮实测一致 |
+| 统一认证能否校验令牌签给谁 | 没有内省接口（`/introspect` 为 404），也没有 OIDC discovery，应答里只有员工属性 | 无法核对受众，只能确认令牌有效、属于谁；风险靠短时只读凭据与审计控制（design §7） |
+| 知源里中粮员工的 `user.source` | 平台 SSO 同步写的是 `wecom`（`DEFAULT_SSO_SYNC_SOURCE`），网关组织同步也写 `wecom`；105 库里没有 `source='sso'` 的行 | `user_source` 默认值由 `sso` 改为 `wecom`：默认值填错会让所有员工都换不到票 |
+| 员工号的值域 | 统一认证 profile 里的账号号（如 `account_no`）与组织同步写入的 `userid` 不是同一个值域，两条同步各写各的 `external_id` | `user_id_field` 支持多个候选字段，按顺序尝试；候选命中的账号没有可用租户归属时继续试下一个，都不中才返回 26062 |

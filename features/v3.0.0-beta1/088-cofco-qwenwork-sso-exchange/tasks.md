@@ -5,8 +5,8 @@
 | 步骤 | 状态 | 备注 |
 |------|------|------|
 | spec.md / design.md | ✅ | 2026-12-01 |
-| 实现 | ✅ 9 / 9 | 后端 20 例、client 13 例全绿；codex 评审已处置（design §9） |
-| 现场验证 | ⏳ | 需中粮测试租户：统一认证 userinfo 地址与员工号字段、千问侧开启变量与自定义链接 |
+| 实现 | ✅ 9 / 9 | 后端 25 例、client 13 例全绿；codex 评审已处置（design §9） |
+| 现场验证 | ⏳ | 需中粮测试租户：千问侧开启变量与自定义链接；员工号字段以统一认证 profile 实测为准（design §10 已确认地址与取值方式） |
 
 - [x] **T001** 配置项 `open_api.qwenwork_sso`（`core/config/open_platform.py`）与配置模板注释（`docker/bisheng/config/config.yaml`）— AC-01
 - [x] **T002** 错误码 26060–26063（`common/errcode/open_api.py`）并登记到 `test_error_codes.py` — AC-01/02/03/04

@@ -32,13 +32,20 @@ class QwenworkSsoConf(BaseModel):
     user_id_field: str = Field(
         default="sub",
         description=(
-            "Dotted path to the employee id in the userinfo JSON, e.g. ``sub`` or "
-            "``data.userId``. Must match the external id the org sync stored."
+            "Dotted path(s) to the employee id in the userinfo JSON, e.g. ``sub`` or "
+            "``data.userId``. Several candidates may be listed comma separated and are "
+            "tried in order; the first one that names exactly one employee wins. "
+            "Every candidate must be an id the org sync stored as ``external_id``."
         ),
     )
     user_source: str = Field(
-        default="sso",
-        description="The ``user.source`` the org sync writes for these employees.",
+        default="wecom",
+        description=(
+            "The ``user.source`` the org sync writes for these employees. The platform's "
+            "own SSO sync writes ``wecom`` (``DEFAULT_SSO_SYNC_SOURCE``), and the "
+            "gateway's org sync writes the same value; leave it empty to accept any "
+            "source, which needs the external id to be unique across sources."
+        ),
     )
     timeout_seconds: float = Field(default=5.0, gt=0, le=30)
     cache_seconds: int = Field(
@@ -84,6 +91,18 @@ class QwenworkSsoConf(BaseModel):
         if not parts.netloc or not (parts.scheme == "https" or (parts.scheme == "http" and loopback)):
             raise ValueError("open_api.qwenwork_sso.userinfo_url must be an absolute https URL")
         return text
+
+    @field_validator("user_id_field")
+    @classmethod
+    def normalise_user_id_field(cls, value: str) -> str:
+        """Keep the candidate paths in order, without blanks or repeats."""
+
+        fields: list[str] = []
+        for part in (value or "").split(","):
+            candidate = part.strip()
+            if candidate and candidate not in fields:
+                fields.append(candidate)
+        return ",".join(fields)
 
 
 class OpenApiConf(BaseModel):

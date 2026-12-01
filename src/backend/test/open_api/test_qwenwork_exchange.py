@@ -80,13 +80,17 @@ async def employees(open_api_db, fake_redis, monkeypatch):
         alice = User(user_name="alice", password="unused", delete=0, source="sso", external_id="E1001")
         bob = User(user_name="bob", password="unused", delete=0, source="wecom", external_id="E2002")
         gone = User(user_name="gone", password="unused", delete=1, source="sso", external_id="E3003")
-        session.add_all([alice, bob, gone])
+        carol = User(user_name="carol", password="unused", delete=0, source="sso", external_id="E4004")
+        # Same external id as Alice but another source: without a source filter
+        # the id names two people, and picking one of them is not an option.
+        twin = User(user_name="twin", password="unused", delete=0, source="wecom", external_id="E1001")
+        session.add_all([alice, bob, gone, carol, twin])
         await session.flush()
-        for user in (alice, bob, gone):
+        for user in (alice, bob, gone, carol, twin):
             session.add(UserTenant(user_id=user.user_id, tenant_id=1, status="active", is_active=1))
         session.add(OpenApiTenantSetting(tenant_id=1, pat_enabled=True))
         await session.commit()
-        ids = {"alice": alice.user_id, "bob": bob.user_id, "gone": gone.user_id}
+        ids = {"alice": alice.user_id, "bob": bob.user_id, "gone": gone.user_id, "carol": carol.user_id}
 
     monkeypatch.setattr(exchange_module, "get_async_db_session", open_api_db)
 
@@ -233,6 +237,44 @@ async def test_nested_user_id_field_is_supported(client, sso, monkeypatch):
     assert response.status_code == 200
 
 
+async def test_the_next_candidate_field_is_tried_when_the_first_finds_nobody(client, sso, monkeypatch):
+    """The SSO may name the employee under an id we do not know; try the next one."""
+
+    monkeypatch.setattr(settings.open_api.qwenwork_sso, "user_id_field", "accout_no,userid")
+    sso.answers["token-two-fields"] = (200, {"accout_no": "E9999", "userid": "E1001"})
+
+    response = await client.post("/api/v1/open-api/qwenwork/exchange", json={}, headers=_auth("token-two-fields"))
+
+    assert response.status_code == 200
+    assert response.json()["data"]["plaintext"].startswith("bs-pat-")
+
+
+async def test_the_first_candidate_that_names_an_employee_wins(client, sso, monkeypatch, employees):
+    """Configured order is the preference order, not a race."""
+
+    monkeypatch.setattr(settings.open_api.qwenwork_sso, "user_id_field", "primary,secondary")
+    sso.answers["token-both-fields"] = (200, {"primary": "E4004", "secondary": "E1001"})
+
+    response = await client.post("/api/v1/open-api/qwenwork/exchange", json={}, headers=_auth("token-both-fields"))
+
+    assert response.status_code == 200
+    exchanges = [e for e in employees["audits"] if e.get("action") == "open_api.qwenwork.exchange"]
+    # E4004 is Carol, E1001 is Alice: the first candidate decides.
+    assert exchanges[-1]["operator_id"] == employees["ids"]["carol"]
+
+
+async def test_an_id_naming_two_accounts_is_refused(client, sso, monkeypatch):
+    """Without a source filter one id can name two people; we refuse to guess."""
+
+    monkeypatch.setattr(settings.open_api.qwenwork_sso, "user_source", "")
+    sso.answers["token-ambiguous"] = (200, {"sub": "E1001"})
+
+    response = await client.post("/api/v1/open-api/qwenwork/exchange", json={}, headers=_auth("token-ambiguous"))
+
+    assert response.status_code == 403
+    assert response.json()["status_code"] == QwenworkSsoUserNotFoundError.Code
+
+
 async def test_sso_failures_are_reported_as_unavailable(client, sso):
     """A broken or misconfigured SSO is a 503, not a silent pass or a fake 401."""
 
@@ -326,6 +368,23 @@ def test_web_sessions_are_opt_in():
 
     assert QwenworkSsoConf().allow_session is False
     assert QwenworkSsoConf().enabled is False
+
+
+def test_the_source_the_sync_writes_is_the_shipped_default():
+    """The SSO sync writes ``wecom``; a default of ``sso`` would match nobody."""
+
+    from bisheng.core.config.open_platform import QwenworkSsoConf
+
+    from bisheng.sso_sync.domain.constants import DEFAULT_SSO_SYNC_SOURCE
+
+    assert QwenworkSsoConf().user_source == DEFAULT_SSO_SYNC_SOURCE
+
+
+def test_candidate_fields_are_kept_in_order_without_blanks():
+    from bisheng.core.config.open_platform import QwenworkSsoConf
+
+    conf = QwenworkSsoConf(user_id_field=" accout_no , account_no ,accout_no, ")
+    assert conf.user_id_field == "accout_no,account_no"
 
 
 def test_userinfo_must_be_https_except_on_loopback():

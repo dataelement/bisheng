@@ -177,10 +177,13 @@ logger_conf:
 #   qwenwork_sso:
 #     enabled: false
 #     userinfo_url: https://sso.example.com/oauth2/userinfo
-#     user_id_field: sub          # dotted path, must equal the synced user.external_id
-#     user_source: sso            # user.source written by the org sync
+#     # Dotted path(s) to the employee id; several candidates, comma separated,
+#     # are tried in order. Each must equal a synced user.external_id.
+#     user_id_field: sub
+#     # user.source written by the org sync: the SSO sync writes "wecom".
+#     user_source: wecom
 #     pat_ttl_hours: 12
-#     allow_session: true
+#     allow_session: false
 
 # MCP transport security. DNS rebinding protection is disabled by default so
 # multi-hop proxies that rewrite Host work without per-environment configuration.
