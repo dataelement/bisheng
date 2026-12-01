@@ -3249,6 +3249,7 @@
     "empty": "No saved memories yet",
     "filter_all": "All",
     "filter_empty": "No memories match this filter",
+    "search_placeholder": "Search memories",
     "filter_type": "Filter by category",
     "add": "Add",
     "add_title": "Add memory",

@@ -212,6 +212,36 @@ it("filters rows by category and lets the user reset the filter when no rows mat
   expect(screen.queryByText("memory.filter_empty")).not.toBeInTheDocument();
 });
 
+it("filters rows by content as the user types, ignoring case, together with the category filter", async () => {
+  jest.spyOn(elementSize, "useElementSize").mockReturnValue({ width: 720, height: 360 });
+  renderPane();
+  const tableElement = await screen.findByRole("table", { name: /^memory\.list_title/ });
+  const table = within(tableElement);
+  const search = screen.getByRole("searchbox", { name: "memory.search_placeholder" });
+
+  fireEvent.change(search, { target: { value: "  HANGZHOU " } });
+  expect(table.getAllByRole("button").map((button) => button.textContent)).toEqual(["Team offsite in Hangzhou"]);
+  expect(screen.getByRole("heading", { name: /^memory\.list_title/ })).toHaveTextContent("3");
+
+  fireEvent.change(search, { target: { value: "s" } });
+  const filter = table.getByRole("combobox", { name: "memory.filter_type · memory.filter_all" });
+  fireEvent.click(filter);
+  fireEvent.click(await screen.findByRole("option", { name: "memory.type.preference" }));
+  expect(table.getAllByRole("button").map((button) => button.textContent)).toEqual(["Prefers short answers"]);
+
+  fireEvent.change(search, { target: { value: "tokyo" } });
+  expect(screen.getByRole("status")).toHaveTextContent("memory.filter_empty");
+  expect(tableElement).toHaveAccessibleDescription("memory.filter_empty");
+
+  fireEvent.click(filter);
+  fireEvent.click(await screen.findByRole("option", { name: "memory.filter_all" }));
+  fireEvent.change(search, { target: { value: "" } });
+  expect(table.getAllByRole("button").map((button) => button.textContent)).toEqual(
+    expect.arrayContaining(["Prefers short answers", "Team offsite in Hangzhou", "Uses metric units"]),
+  );
+  expect(screen.queryByText("memory.filter_empty")).not.toBeInTheDocument();
+});
+
 const LONG = item({ id: "d1", content: "Weekly report format", type: "experience", has_detail: true });
 const PLAIN = item({ id: "d2", content: "Likes iced coffee", has_detail: false });
 

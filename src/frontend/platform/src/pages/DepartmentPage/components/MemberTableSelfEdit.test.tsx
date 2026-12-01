@@ -45,6 +45,7 @@ it.each([
     { enabled: false },
     { department: { dept_id: 'experience', name: 'Experience', status: 'archived' } },
     { roles: [{ id: 1, role_name: 'System administrator' }] },
+    { is_global_super: true, roles: [] },
 ])('keeps protected own member rows read-only: %j', async (changes) => {
     const { handleEditUser } = setup('is_child_admin', changes);
     const user = userEvent.setup();

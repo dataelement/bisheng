@@ -22,7 +22,16 @@ async def read_member_role_display(user_ids: set[int], *, tenant_id: int, includ
     role_ids = {row.role_id for subject in own.values() for row in subject.bindings if row.role_id != AdminRole}
     definitions = {row.id: row for row in await EffectiveRoleRepository.definitions(role_ids)}
     department_facts = {}
-    result = {uid: {"roles": [], **({"role_binding_issues": []} if include_issues else {})} for uid in user_ids}
+    # AdminRole is hidden from ordinary role labels, but its protected identity must survive.
+    result = {
+        uid: {
+            "roles": [],
+            "is_global_super": uid in subjects
+            and any(binding.role_id == AdminRole for binding in subjects[uid].bindings),
+            **({"role_binding_issues": []} if include_issues else {}),
+        }
+        for uid in user_ids
+    }
     for uid, subject in own.items():
         members = []
         for member in subject.memberships:

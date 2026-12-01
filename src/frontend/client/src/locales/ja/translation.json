@@ -3173,6 +3173,7 @@
     "empty": "保存済みのメモリーはまだありません",
     "filter_all": "すべて",
     "filter_empty": "条件に一致するメモリーがありません",
+    "search_placeholder": "メモリーを検索",
     "filter_type": "カテゴリで絞り込む",
     "add": "追加",
     "add_title": "メモリーを追加",

@@ -126,8 +126,12 @@ class LinsightRoundConsolidation:
         if keep_lock:
             await keep_lock()
         async with _db.async_session() as s:
+            # Flag first: 0 rows means the user cleared memory (the row is gone) or another
+            # run took this round while the model was answering, so drop the results (AC-93).
+            if (await s.exec(_flag_stmt(row))).rowcount != 1:
+                await s.rollback()
+                return
             new_items = await self.service.apply_operations(s, ctx, ops)
-            await s.exec(_flag_stmt(row))
             if new_items or any(op.get("op") == "pin" for op in ops):
                 await SettingRepository.bump_rev(s, ctx)
             await s.commit()

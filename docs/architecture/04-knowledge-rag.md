@@ -292,6 +292,7 @@ Excel 类文件（xlsx/xls/csv）使用独立的转换链，跳过附件处理�
 - 向量由知识库绑定的 Embedding 模型生成（`Knowledge.model` 字段指定模型 ID）
 - 文档元数据字段包括：`document_id`、`knowledge_id`、`chunk_index`、`page`、`bbox`、`user_metadata` 等
 - 初始化入口：`KnowledgeRag.init_knowledge_milvus_vectorstore()` / `MilvusFactory`
+- 首次并发写入时，其他 worker 可能在当前任务计算 Embedding 期间创建集合。`core/vectorstore/milvus.py` 在 `_prepare_insert_list` 序列化元数据前补读空的字段快照，覆盖同步、异步及预计算向量写入；只在 `add_texts` 入口刷新仍会遗漏这个时序。字段读取失败直接中止写入，避免过滤掉必填的 `file_id`（QA）或 `document_id`（文档）。回归：`test/core/test_milvus_fields_reload.py`。
 
 ### 6.2 Elasticsearch（稀疏索引）
 
