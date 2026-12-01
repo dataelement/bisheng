@@ -1,9 +1,13 @@
 # Code Review Report
 
-**Feature**: 旧 JWT 默认拒绝与网页退出修复  
-**Review scope**: 后端默认策略、两 SPA 身份恢复、共享认证 SDK 退出清理、回归与设计同步  
-**Base branch**: 当前修复分支的前一提交 `5ebcdd9fbc`，发行线为 `feat/3.1.0`  
-**Branch**: `codex/fix-tenant-model-availability-20261201`  
+**Feature**: 旧 JWT 默认拒绝与网页退出修复
+
+**Review scope**: 后端默认策略、两 SPA 身份恢复、共享认证 SDK 退出清理、回归与设计同步
+
+**Base branch**: 当前修复分支的前一提交 `5ebcdd9fbc`，发行线为 `feat/3.1.0`
+
+**Branch**: `codex/fix-tenant-model-availability-20261201`
+
 **Changed files**: 12（含本报告）
 
 ## 现场证据与原因

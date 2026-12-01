@@ -1,9 +1,13 @@
 # Code Review Report
 
-**Feature**: 管理员切换租户后的模型调用与助手候选模型修复  
-**Review scope**: 两处后端热修、回归测试和现有设计说明同步  
-**Base branch**: `origin/feat/3.1.0`，基线 `76a062ac894a81bb57ed0c956477102a05bf6aa0`  
-**Branch**: `codex/fix-tenant-model-availability-20261201`  
+**Feature**: 管理员切换租户后的模型调用与助手候选模型修复
+
+**Review scope**: 两处后端热修、回归测试和现有设计说明同步
+
+**Base branch**: `origin/feat/3.1.0`，基线 `76a062ac894a81bb57ed0c956477102a05bf6aa0`
+
+**Branch**: `codex/fix-tenant-model-availability-20261201`
+
 **Changed files**: 8（含本报告）
 
 ## 问题与修复
