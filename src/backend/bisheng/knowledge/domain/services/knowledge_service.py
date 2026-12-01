@@ -1637,6 +1637,12 @@ class KnowledgeService(KnowledgeUtils):
             knowledge_id=knowledge.id,
         )
 
+        if knowledge.type == KnowledgeTypeEnum.SPACE.value:
+            # Space violation files follow the same rule as other entries: no reparse.
+            db_files = [db_file for db_file in db_files if db_file.status != KnowledgeFileStatus.VIOLATION.value]
+            if not db_files:
+                return []
+
         req_data["knowledge_id"] = knowledge.id
 
         tmp, file_level_path = await cls.process_retry_files(db_files, id2input, login_user)

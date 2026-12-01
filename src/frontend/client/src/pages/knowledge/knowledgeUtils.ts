@@ -128,7 +128,6 @@ export function isKnowledgeFileReparseRetryable(
     }
     return (
         file.status === FileStatus.FAILED
-        || file.status === FileStatus.VIOLATION
         || file.status === FileStatus.TIMEOUT
     );
 }

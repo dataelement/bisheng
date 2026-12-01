@@ -12,6 +12,7 @@ from bisheng.common.errcode.http_error import UnAuthorizedError
 from bisheng.common.errcode.knowledge_space import (
     AbnormalFileStateConflictError,
     AbnormalUploadRetryFailedError,
+    KnowledgeFileViolationRetryForbiddenError,
     SpaceFileNotFoundError,
 )
 from bisheng.database.models.audit_log import AuditLogDao
@@ -31,6 +32,12 @@ ABNORMAL_UPLOAD_STATUSES = frozenset(
         KnowledgeFileStatus.FAILED.value,
         KnowledgeFileStatus.TIMEOUT.value,
         KnowledgeFileStatus.VIOLATION.value,
+    }
+)
+RETRYABLE_UPLOAD_STATUSES = frozenset(
+    {
+        KnowledgeFileStatus.FAILED.value,
+        KnowledgeFileStatus.TIMEOUT.value,
     }
 )
 MAX_PAGE_SIZE = 100
@@ -105,7 +112,10 @@ class AbnormalUploadService:
         if file_record is None:
             raise SpaceFileNotFoundError()
         previous_status = int(file_record.status or -1)
-        if previous_status not in ABNORMAL_UPLOAD_STATUSES:
+        if previous_status == KnowledgeFileStatus.VIOLATION.value:
+            # Violation content cannot recover by re-parsing; keep the original reason and require re-upload.
+            raise KnowledgeFileViolationRetryForbiddenError()
+        if previous_status not in RETRYABLE_UPLOAD_STATUSES:
             raise AbnormalFileStateConflictError()
         previous_remark = file_record.remark
         file_record.status = KnowledgeFileStatus.WAITING.value

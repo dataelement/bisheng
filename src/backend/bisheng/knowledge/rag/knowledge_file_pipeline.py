@@ -2,10 +2,14 @@ import json
 from functools import cached_property
 
 from langchain_core.documents import BaseDocumentTransformer
+from loguru import logger
 
 from bisheng.api.v1.schemas import FileProcessBase
+from bisheng.common.errcode.base import BaseErrorCode
+from bisheng.common.errcode.knowledge import KnowledgeSourceFileUnreadableError
 from bisheng.knowledge.domain.models.knowledge_file import FileSource, KnowledgeFile
 from bisheng.knowledge.domain.schemas.knowledge_rag_schema import Metadata
+from bisheng.knowledge.domain.services.knowledge_source_file_validation import classify_original_unreadable
 from bisheng.knowledge.domain.services.knowledge_utils import KnowledgeUtils
 from bisheng.knowledge.rag.base_file_pipeline import BaseFilePipeline
 from bisheng.knowledge.rag.pipeline.transformer.abstract import AbstractTransformer
@@ -20,6 +24,7 @@ from bisheng.knowledge.rag.pipeline.transformer.simhash import SimHashTransforme
 from bisheng.knowledge.rag.pipeline.transformer.splitter import SplitterTransformer
 from bisheng.knowledge.rag.pipeline.transformer.thumbnail import ThumbnailTransformer
 from bisheng.sensitive_word.domain.schemas import SensitiveWordBusinessType
+from bisheng.sensitive_word.domain.services.exceptions import ContentSafetyViolation
 from bisheng.sensitive_word.domain.services.sensitive_word_policy_service import SensitiveWordPolicyService
 from bisheng.user.domain.models.user import UserDao
 from bisheng.utils.file import download_minio_file
@@ -38,6 +43,7 @@ class KnowledgeFilePipeline(BaseFilePipeline):
         need_thumbnail: bool = False,
         *,
         space_word_boundaries: bool = False,
+        classify_unreadable_original: bool = False,
         **kwargs,
     ):
         split_rule = FileProcessBase(knowledge_id=db_file.knowledge_id)
@@ -55,6 +61,7 @@ class KnowledgeFilePipeline(BaseFilePipeline):
         self.no_summary = no_summary
         self.need_thumbnail = need_thumbnail
         self.space_word_boundaries = space_word_boundaries
+        self.classify_unreadable_original = classify_unreadable_original
 
     @cached_property
     def file_metadata(self) -> dict:
@@ -84,6 +91,27 @@ class KnowledgeFilePipeline(BaseFilePipeline):
         from bisheng.knowledge.domain.services.knowledge_source_file_validation import validate_sync_original
 
         validate_sync_original(self.local_file_path, self.db_file)
+
+    def on_parse_failure(self, error: BaseException) -> None:
+        """Classify space source originals that are provably unreadable.
+
+        Existing business errors (unsupported type, chunk limits, content
+        violation) already carry a precise reason and must not be rewritten.
+        """
+        if not self.classify_unreadable_original:
+            return
+        if isinstance(error, (BaseErrorCode, ContentSafetyViolation)):
+            return
+        path = self.local_file_path
+        if not path:
+            return
+        try:
+            reason = classify_original_unreadable(path, self.file_name)
+        except Exception:
+            logger.exception("classify unreadable original failed file_id=%s", self.db_file.id)
+            return
+        if reason is not None:
+            raise KnowledgeSourceFileUnreadableError(reason=reason) from error
 
     def _get_image_object_dir(self) -> str | None:
         return KnowledgeUtils.get_knowledge_file_image_dir(str(self.db_file.id), self.db_file.knowledge_id)
