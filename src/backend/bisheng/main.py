@@ -50,11 +50,17 @@ def handle_http_exception(req: Request, exc: Exception) -> JSONResponse:
         logger.exception("Unhandled exception")
         msg = {"status_code": 500, "status_message": str(exc)}
         http_status = status.HTTP_500_INTERNAL_SERVER_ERROR
-    logger.error(f"{req.method} {req.url} {exc!s}")
+    log_path = req.url.path if req.url.path.startswith("/api/v1/auth/") else req.url
+    logger.error(f"{req.method} {log_path} {exc!s}")
     return JSONResponse(status_code=http_status, content=msg)
 
 
 def handle_request_validation_error(req: Request, exc: RequestValidationError) -> JSONResponse:
+    if req.url.path.startswith("/api/v1/auth/"):
+        from bisheng.common.errcode.platform_auth import PlatformAuthError
+
+        error = PlatformAuthError("invalid_auth_request")
+        return JSONResponse(error.payload(), status_code=error.http_status, headers={"Cache-Control": "no-store"})
     # Pydantic validator context can contain ValueError instances.
     errors = redact_validation_errors(exc.errors())
     msg = jsonable_encoder(
@@ -296,10 +302,18 @@ def create_app():
     def authjwt_exception_handler(request: Request, exc: AuthJWTException):
         return JSONResponse(status_code=401, content={"detail": str(exc)})
 
+    from bisheng.common.errcode.platform_auth import PlatformAuthError
+
+    @app.exception_handler(PlatformAuthError)
+    async def platform_auth_error_handler(request: Request, exc: PlatformAuthError):
+        return JSONResponse(status_code=exc.http_status, content=exc.payload(), headers={"Cache-Control": "no-store"})
+
     app.include_router(router)
     from bisheng.dsh.api.router import compatibility_router
+    from bisheng.oauth2_provider.api.router import well_known_router
 
     app.include_router(compatibility_router)
+    app.include_router(well_known_router)
     app.include_router(router_rpc)
     app.include_router(router_public)
     app.include_router(runtime_material_router)
@@ -318,6 +332,7 @@ def create_app():
     # External protocols retain their own authenticators and tenant proofs.
     for own_router in (compatibility_router, router_public, runtime_material_router):
         inherit_scope(own_router, RequestScope.CREDENTIAL)
+    inherit_scope(well_known_router, RequestScope.PUBLIC)
     # include_router copies route objects; metadata belongs to their endpoints.
     inherit_scope(department_limit_router, RequestScope.TENANT)
     for route in app.routes:

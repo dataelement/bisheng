@@ -20,11 +20,16 @@ def avatar_links(monkeypatch):
         None: None,
         "": "",
     }
-    resolve = AsyncMock(side_effect=lambda avatar: links[avatar])
+    resolve = AsyncMock(side_effect=lambda user_id, avatar: links[avatar])
+    records = {index: (SimpleNamespace(avatar=avatar), "active", 5) for index, avatar in enumerate(links, start=1)}
+    monkeypatch.setattr(
+        "bisheng.user.application.avatar.read_current_person_records",
+        AsyncMock(return_value=records),
+    )
     monkeypatch.setitem(
         sys.modules,
         "bisheng.user.domain.services.user",
-        SimpleNamespace(UserService=SimpleNamespace(get_avatar_share_link=resolve)),
+        SimpleNamespace(UserService=SimpleNamespace(get_display_avatar_url=resolve)),
     )
     return resolve, links
 
@@ -35,7 +40,7 @@ async def test_tenant_user_avatars_are_resolved_without_changing_page(monkeypatc
         {"user_id": index, "user_name": f"user-{index}", "external_id": f"E{index}", "avatar": avatar}
         for index, avatar in enumerate(links, start=1)
     ]
-    expected = [dict(row, avatar=links[row["avatar"]]) for row in rows]
+    expected = [dict(row, avatar=links[row["avatar"]] or None) for row in rows]
     query = AsyncMock(return_value=(rows, 27))
     monkeypatch.setattr(ManagementSearchRepository, "tenant_users", query)
 
@@ -43,7 +48,7 @@ async def test_tenant_user_avatars_are_resolved_without_changing_page(monkeypatc
 
     assert result == {"data": expected, "total": 27}
     query.assert_awaited_once_with(tenant_id=5, page=2, page_size=5, keyword="alice")
-    assert resolve.await_count == len(rows)
+    assert resolve.await_count == sum(bool(row["avatar"]) for row in rows)
 
 
 async def test_empty_tenant_user_page_does_not_resolve_avatars(monkeypatch, avatar_links):

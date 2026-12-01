@@ -6,7 +6,9 @@
 
 **关联**: [spec.md](./spec.md) · [tasks.md](./tasks.md)
 **版本**: v2.6.0（分支 `feat/v2.6.0/040-rebac-read-path-perf-rollout`，基于 `feat/2.6.0`）
-**最后更新**: 2026-07-13（F 组在线 / 未分类列表兼容优化）
+**最后更新**: 2026-11-30（增补 3.1.0 在线列表查询优化；原版本历史决策保留）
+
+> 当前 3.1.0 的 `/chat/online` 已采用 cursor 响应，本文早期“保留页码”描述是 v2.6.0 阶段的历史决策。2026-11-30 的优化只改读取策略，不再次迁移接口；当前策略见下方实现补充。
 
 > 下文 file:line 锚点取自 2026-06-25 探查（部分在 `feat/2.6.0-beta4` 工作树测得）；`feat/2.6.0` 基底行号可能略有漂移，**以函数名为准**，实现时按名定位。
 
@@ -158,6 +160,14 @@
 
 ---
 
+### 2026-11-30：3.1.0 在线应用查询实现补充
+
+生产 `limit=20` 请求因候选可见比例低，累计复核 960 项、耗时 22.51 秒；每批 50 项先排序再过滤，会反复执行 UNION／最近会话排序及逐项业务权限事实读取。当前 `get_online_flows_cursor` 先复用 F048 的完整 visible 枚举，保留资源类型后作为 `app_type_ids` 交给既有异步 DAO；每类 ID 在对应 UNION 分支内过滤，再执行原最近使用排序和混合方向 keyset。管理员跳过枚举但仍在原租户／状态过滤范围取数，最终批量可见性准入保留。
+
+在线分页只取剩余页容量加一个探测项（单批仍不超过 50）；枚举后已撤权的候选仍会被最终检查排除并补页。枚举异常／超过既有每类型 5000 项完整性上限时显式失败，不使用部分可见集合。空可见集及空页不执行附加信息查询，版本查询仅面向工作流，创建者 ID 先去重。没有跨请求权限缓存、数据库结构或索引变更。未分类与原同步 DAO 保留既有调用契约。
+
+该方案复用完整枚举与最终校验，优先减少候选量，而不是增加权限缓存或绕过业务目标验证；若正常账号可见对象稳定超过已有枚举容量，应单独评估可见性分页／持久投影方案，不能截断 ID 后假报完整页面。生产耗时证据与回归边界见 `docs/reviews/chat-online-query-optimization-20261130.md`。
+
 ## 5. 已知坑 / 反直觉事实
 
 | # | 反直觉事实 | 如果不知道会怎样 | 在哪处理 |
@@ -176,6 +186,7 @@
 | 12 | DM8 运行时不支持行值比较；混合 ASC/DESC 排序也不能用单个 tuple comparator | MySQL 通过、DM8 `CODE:-2007` | 复用 `build_keyset_where` 展开 OR 梯形条件；在线排序传逐列方向 `[False, True, True]` |
 | 13 | 粗粒度 `list_accessible_ids` / binding ID 集不能替代最终权限语义 | 仅凭预过滤结果放行会越权，或漏掉 legacy binding | 粗集合只进 SQL 缩候选；最终仍走 `ApplicationPermissionService` 精确 permission map，fail-closed |
 | 14 | 应用标签存在但 tag link 为空，不代表“没有未分类应用” | 旧代码 `if not ret: return []` 把全部未分类应用吞掉 | 空 link 解释为“排除集合为空”，继续查应用 |
+| 15 | 输出 `limit` 不限制权限过滤前候选数量；不同资源类型可能有相同 ID | 稀疏可见集触发多轮排序和逐项读取；混合裸 ID 会扩大候选 | `get_online_flows_cursor` 按类型预过滤，`FlowDao._build_apps_subquery` 下推条件；最终可见性校验保留 |
 
 ---
 
@@ -274,3 +285,4 @@ F040 仅改"计算/取数机制"，**不**拥有也不改下列 Feature 的语�
 | 2026-06-26 | dev 全部落地（T0~T11，T8a N/A）。关键实现偏差见 tasks.md D1–D8：T6b 最近/常用走 INV-6 豁免回退 offset+enrich-after-paginate（D6）；T6c 关键词搜索改**批扫描+提前停**、去精确 total 改 has_more（D7，含 DAO `id_tiebreaker`、F030 wrapper 与客户端 `useFileManager` 同步）；T1b 关单、T5方案2 暂缓（D8） | wave 实现 + 用户裁定 |
 | 2026-06-26 | L2 code-review（PASS）。修两处：① 频道详情 membership 取数从"最高 rank"改 `find_membership_split` 的 highest-ACTIVE gating，修复高阶 PENDING/REJECTED 行遮蔽 ACTIVE 行导致私有频道 fail-closed 误拒（多授权模型边界，新增回归测试）；② 助手 cursor scan `permission_id` 合并不一致 | `/code-review --base feat/2.6.0` |
 | 2026-07-13 | 增补 F 组：`/chat/online` 默认排序与 `/workstation/app/uncategorized` 保持外部页码契约，内部改权限预过滤 + DM8-safe keyset 有界扫描 + 精确权限上下文复用 + 页内装饰；修复“标签存在但无关联时未分类误为空”；无迁移 | 普通用户未分类接口实测 11.49s；用户确认兼容方案 |
+| 2026-11-30 | 增补 3.1.0 当前 cursor 实现：在线列表按类型 visible-first、UNION 分支预过滤、剩余页容量探测及附加查询去冗余；原排序／状态／租户／最终可见性校验保持 | 生产首屏 22.51s，用户授权按已排查方案优化 |

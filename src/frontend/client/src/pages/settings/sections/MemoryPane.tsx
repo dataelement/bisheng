@@ -8,6 +8,7 @@
 import {
   Badge, Button, cn, EmptyStateIllustration, SEARCH_RESULT_HIGHLIGHT_CLASS_NAME,
   SEARCH_RESULT_HIGHLIGHT_DURATION_MS, SEARCH_RESULT_HIGHLIGHT_STYLE, Select, StateView, Switch,
+  SystemMaintenanceIllustration,
 } from "@bisheng/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Outlined } from "bisheng-icons";
@@ -26,6 +27,7 @@ import {
 } from "~/api/memory";
 import { groupMemoryItems, MEMORY_ITEM_TYPES, memoryDate, memoryTypeLabel } from "~/components/Memory/memoryLabels";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/Table";
+import { LoadingIcon } from "~/components/ui/icon/Loading";
 import { useLocalize } from "~/hooks";
 import { useElementSize } from "~/hooks/useElementSize";
 import { useConfirm } from "~/Providers/ConfirmContext";
@@ -82,6 +84,7 @@ export function MemoryPane({ highlightItemId }: MemoryPaneProps) {
     .filter(({ type }) => selectedType === null || type === selectedType)
     .flatMap((group) => group.items);
   const hasNoMatches = selectedType !== null && visibleItems.length === 0;
+  const itemsLoading = itemsQuery.isLoading || (itemsQuery.isError && itemsQuery.isFetching);
   // No setting row means on (AC-68 default); the switch shows that until loaded.
   const enabled = settingQuery.data?.enabled ?? true;
   const hasHighlightedItem = !itemsQuery.isError && visibleItems.some((item) => item.id === highlightedItemId);
@@ -197,7 +200,7 @@ export function MemoryPane({ highlightItemId }: MemoryPaneProps) {
         />
       </section>
 
-      <section className="flex flex-1 flex-col gap-3">
+      <section className="flex flex-1 flex-col gap-3" aria-busy={itemsLoading}>
         <div className="flex items-center justify-between gap-2">
           <h3 id="saved-memories-title" className="flex items-center gap-2 text-body font-medium text-text-1">
             {localize("memory.list_title")}
@@ -225,14 +228,19 @@ export function MemoryPane({ highlightItemId }: MemoryPaneProps) {
           </p>
         )}
 
-        {itemsQuery.isError ? (
-          <div className="flex items-center gap-2 py-8 text-body-sm text-text-3">
-            {localize("memory.load_failed")}
-            <Button size="small" variant="link" onClick={() => itemsQuery.refetch()}>
-              {localize("memory.retry")}
-            </Button>
+        {itemsLoading ? (
+          <div role="status" className="flex min-h-[320px] flex-col items-center justify-center gap-4 px-4 text-center text-body text-text-3">
+            <LoadingIcon className="size-20 [@media(max-height:479px)]:size-10" />
+            <span>{localize("com_list_loading")}</span>
           </div>
-        ) : itemsQuery.isLoading ? null : items.length === 0 && selectedType === null ? (
+        ) : itemsQuery.isError ? (
+          <StateView
+            size="page"
+            image={<SystemMaintenanceIllustration />}
+            title={localize("memory.load_failed")}
+            action={<Button onClick={() => void itemsQuery.refetch()}>{localize("memory.retry")}</Button>}
+          />
+        ) : items.length === 0 && selectedType === null ? (
           <MemoryEmptyState title={localize("memory.empty")} />
         ) : (
           <div className="flex flex-1 flex-col">

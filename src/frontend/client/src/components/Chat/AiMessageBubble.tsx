@@ -19,7 +19,9 @@ import { QueueCard } from "~/components/Linsight/Execution/QueueCard";
 import { TaskTurnPanel } from "~/components/Linsight/Execution/TaskTurnPanel";
 import { useRunQueuePosition } from "~/hooks/useRunQueuePosition";
 import type { ArtifactFile } from "~/components/Linsight/Artifacts/artifactUtils";
-import { Avatar, AvatarImage, AvatarName } from "~/components/ui/Avatar";
+import { UserAvatar } from "@bisheng/ui";
+import { useShareContext } from "~/Providers/ShareContext";
+import { resolveChatAuthor } from "~/utils/chatAuthor";
 import { TextToSpeechButton } from "~/components/Voice/TextToSpeechButton";
 import { ChatErrorCard, isTransientErrorType } from "~/components/ChatErrorCard";
 import { MessageFeedbackButtons } from "~/components/Chat/MessageFeedbackButtons";
@@ -361,6 +363,8 @@ function UserBubble({
     onPreviewFile?: (file: ArtifactFile) => void;
 }) {
     const { user } = useAuthContext();
+    const { isSharedConvo } = useShareContext();
+    const author = resolveChatAuthor(message, isSharedConvo ? undefined : user);
     // F004 AC-13/AC-14: sent while a run was busy and not read by the agent yet.
     // The store only holds conversations whose run events the page follows.
     const queued = useRunStore(selectIsMessageQueued(message.conversationId ?? "", queueIdOf(message)));
@@ -401,14 +405,12 @@ function UserBubble({
                 <div className="flex min-w-0 gap-3">
                     {/* Avatar (hidden by style only) */}
                     <div className="hidden shrink-0 flex justify-center">
-                        <Avatar className="w-6 h-6 text-xs">
-                            {user?.avatar ? <AvatarImage src={user?.avatar} alt="User" /> : <AvatarName name={user?.username} />}
-                        </Avatar>
+                        <UserAvatar className="size-6" fallbackClassName="text-caption" name={author.name} src={author.avatar} />
                     </div>
                     {/* Content */}
                     <div className="flex-1 min-w-0">
                         {/* Name (hidden by style only) */}
-                        <div className="hidden rc-name select-none font-semibold text-base">{user?.username}</div>
+                        <div className="hidden rc-name select-none font-semibold text-base">{author.name}</div>
                         <div
                             className={cn(
                                 // w-fit: the text bubble hugs its own content and stays
