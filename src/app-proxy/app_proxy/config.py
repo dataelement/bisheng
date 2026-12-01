@@ -39,10 +39,9 @@ DEFAULT_PORT = 8090
 #: per deployment; the variable exists only so tests can mount elsewhere.
 DEFAULT_ENTRY_PREFIX = "/apps"
 
-#: Platform session cookie. Must match ``_extract_http_access_token``
-#: (``bisheng/utils/http_middleware.py:60-73``). The cookie is host-only and
-#: ``path=/``, which is exactly why ``/apps/*`` on the same origin gets it for
-#: free — the whole "no second login" promise (AC-26) rests on this (K7).
+#: Legacy platform cookie, used only without a platform_session_hint selector.
+#: New browser sessions select platform_access_<sid> in authz.extract_access_token.
+#: Both transports use host-only cookies with path=/ (AC-26 / K7).
 ACCESS_TOKEN_COOKIE = "access_token_cookie"
 
 #: Where the login handoff page sends the browser. ``/admin`` is platform's

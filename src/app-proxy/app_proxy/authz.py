@@ -105,17 +105,20 @@ def is_valid_slug(slug: str) -> bool:
 def extract_access_token(connection: HTTPConnection) -> str | None:
     """Mirror of ``_extract_http_access_token`` (``bisheng/utils/http_middleware.py``).
 
-    Cookie first — that is what a browser navigating to ``/apps/{slug}`` sends,
-    and the whole no-second-login promise (AC-26) rides on it being host-only
-    and ``path=/`` (K7). Bearer second, because the platform SPA keeps its token
-    in localStorage and an app embedded in it may call through with a header.
+    App-scoped Desktop credentials retain priority. Browser credentials follow
+    the platform's selected session; an expired/missing selection must not fall
+    back to another browser account or a stale legacy cookie. With no selector,
+    preserve the legacy cookie/Bearer transport.
     """
     slug = connection.path_params.get("slug", "")
     if is_valid_slug(slug):
         desktop_token = connection.cookies.get("bisheng_app_session_" + slug)
         if desktop_token:
             return desktop_token
-    token = connection.cookies.get(ACCESS_TOKEN_COOKIE)
+    sid = connection.cookies.get("platform_session_hint")
+    if sid is not None and not re.fullmatch(r"[a-f0-9]{32}", sid):
+        return None
+    token = connection.cookies.get(f"platform_access_{sid}" if sid else ACCESS_TOKEN_COOKIE)
     if token:
         return token
     header = (connection.headers.get("Authorization") or "").strip()
