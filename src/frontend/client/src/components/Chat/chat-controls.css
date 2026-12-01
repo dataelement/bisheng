@@ -24,15 +24,6 @@ body[data-dsh-chat-theme] .dsh-add-menu [role^="menuitem"]:not(.dsh-command-skil
 .dsh-add-menu [role^="menuitem"] > svg { width:14px; height:14px; flex:none;
 }
 .dsh-chat-surface .dsh-composer-trailing { gap:12px; margin-left:auto; max-width:100%; }
-.dsh-chat-surface .dsh-composer-submit {
-  --dsh-composer-submit-fill: rgb(var(--brand-500));
-  --dsh-composer-submit-hover: rgb(var(--brand-600));
-  display:inline-flex; flex:none; align-items:center; justify-content:center;
-  width:34px; height:34px; padding:5px; border:0; border-radius:50%;
-  transform:translateY(-2px); color:white; background:var(--dsh-composer-submit-fill);
-  transition:background-color 150ms ease-out,transform 150ms ease-out;
-}
-.dsh-chat-surface .dsh-composer-submit:disabled { background:rgb(var(--fill-3)); color:rgb(var(--text-3)); opacity:1; }
 :root[data-bisheng-surface='desktop'] .dsh-chat-surface .dsh-composer-add {
   background:var(--dsh-native-composer-selector);
   corner-shape:round;
@@ -42,19 +33,6 @@ body[data-dsh-chat-theme] .dsh-add-menu [role^="menuitem"]:not(.dsh-command-skil
     background:var(--dsh-native-composer-selector-hover);
   }
 }
-/* The native InputBar uses the info button palette for its circular send action. */
-:root[data-bisheng-surface='desktop'] .dsh-chat-surface button.dsh-composer-send {
-  --dsh-primary-fill: var(--dsh-native-composer-send);
-  --dsh-primary-foreground: white;
-  --dsh-primary-hover: var(--dsh-native-composer-send-hover);
-  border-radius: 50%;
-  corner-shape: round;
-  transition:background-color 100ms;
-}
-:root[data-bisheng-surface='desktop'] .dsh-chat-surface button.dsh-composer-send:active:enabled { transform:translateY(-2px); }
-.dsh-chat-surface .dsh-composer-send .dsh-composer-native-send-icon { display:none; }
-:root[data-bisheng-surface='desktop'] .dsh-chat-surface .dsh-composer-send .dsh-composer-web-send-icon { display:none; }
-:root[data-bisheng-surface='desktop'] .dsh-chat-surface .dsh-composer-send .dsh-composer-native-send-icon { display:block; }
 .dsh-chat-surface .dsh-composer-voice {
   display:inline-flex; flex:none; align-items:center; justify-content:center;
   width:34px !important; height:34px !important; min-width:34px; min-height:34px;
@@ -65,8 +43,6 @@ body[data-dsh-chat-theme] .dsh-add-menu [role^="menuitem"]:not(.dsh-command-skil
 }
 .dsh-chat-surface .dsh-composer-voice svg { width:18px; height:18px; color:white; }
 .dsh-chat-surface .dsh-composer-voice:disabled { opacity:.45; cursor:default; }
-.dsh-chat-surface .dsh-composer-submit svg { color:inherit; }
-.dsh-chat-surface .dsh-composer-submit:active:enabled { transform:translateY(-2px) scale(.96); }
 .dsh-chat-surface .dsh-composer-toolbar button:focus-visible,
 .dsh-chat-surface .dsh-chat-capabilities button:focus-visible,
 .dsh-chat-surface .dsh-message-actions button:focus-visible {
@@ -102,9 +78,6 @@ body[data-dsh-chat-theme] .dsh-add-menu [role^="menuitem"]:not(.dsh-command-skil
 .dsh-attachment-arrow { position:absolute; z-index:2; top:50%; transform:translateY(-50%); display:grid; place-items:center; width:24px; height:24px; padding:0; border:0; border-radius:50%; background:rgb(var(--dsh-composer-bg)); color:rgb(var(--text-2)); box-shadow:0 1px 5px rgb(0 0 0 / 16%); }
 .dsh-attachment-arrow-left { left:4px; }
 .dsh-attachment-arrow-right { right:4px; }
-.dsh-composer-writing { position:relative; width:100%; min-width:0; overflow:hidden; }
-.dsh-composer-editor { position:relative; width:100%; min-height:52px; max-height:240px; overflow-y:auto; white-space:pre-wrap; overflow-wrap:anywhere; outline:none; background:transparent; color:rgb(var(--text-1)); font:inherit; }
-.dsh-composer-editor[data-empty=true]::before { content:attr(data-placeholder); position:absolute; inset:0; padding:inherit; color:rgb(var(--text-3)); pointer-events:none; }
 @media (pointer:coarse) { .dsh-resource-remove { opacity:1; } }
 /* Radix portals inherit the Chat palette explicitly, outside the embedded root. */
 body[data-dsh-chat-theme] .dsh-chat-menu {
@@ -119,14 +92,11 @@ body[data-dsh-chat-theme] .dsh-chat-menu {
 @media (hover:hover) and (pointer:fine) {
   .dsh-chat-surface .dsh-composer-control:hover,
   .dsh-chat-surface .dsh-composer-add:hover { background:rgb(var(--fill-1)); }
-  .dsh-chat-surface .dsh-composer-submit:hover:enabled { background:var(--dsh-composer-submit-hover); }
 }
 @container (width <= 560px) {
   .dsh-chat-surface .dsh-composer-trailing { gap:8px; }
 }
-@media (prefers-reduced-motion:reduce) {
-  .dsh-chat-surface .dsh-composer-submit { transition:none; }
-}
+
 
 .dsh-chat-surface :is(.dsh-composer-toolbar,.dsh-chat-capabilities) button[aria-pressed=true] { color:rgb(var(--brand-500)); background:rgb(var(--brand-500) / 12%); }
 
