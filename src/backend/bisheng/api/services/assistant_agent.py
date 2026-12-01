@@ -235,6 +235,8 @@ class AssistantAgent(AssistantUtils):
         # F132: set True by ChatClient only on logged-in connections; guest-link
         # and open-API connections never get memory, whatever chat_id they send.
         self.memory_allowed = False
+        # debug run of a logged-in connection (no chat_id): read-only memory, AC-109
+        self.memory_debug = False
 
         self.chat_id = chat_id
         self.tools: list[BaseTool] = []
@@ -699,11 +701,17 @@ class AssistantAgent(AssistantUtils):
         """Re-read the memory switch and rebuild the agent when the tool set changes (decision 11)."""
         if self.author_tools is None:
             self.author_tools = list(self.tools)
+        debug_tenant_id = None
+        if self.memory_debug and not self.chat_id:
+            from bisheng.core.context.tenant import get_current_tenant_id
+
+            debug_tenant_id = get_current_tenant_id() or getattr(self.login_user, "tenant_id", None)
         turn = await assistant_memory.begin_turn(
             self.assistant,
             self.chat_id if self.memory_allowed else None,
             callback,
             actor_user_id=self.invoke_user_id,
+            debug_tenant_id=debug_tenant_id,
         )
         self.memory_turn = turn
         if turn.enabled or self.memory_tools_on:

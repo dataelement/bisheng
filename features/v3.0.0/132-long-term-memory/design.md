@@ -110,7 +110,7 @@
   - 助手与工作流：`chat_id` 不在建连时可知（K14）。做法是登录态的 WebSocket endpoint 在创建客户端对象时**传入一个登记回调**，客户端在拿到或切换 `chat_id` 时调用它。回调由 `memory` 提供、由 endpoint 注入，`common/` 里的客户端只持有一个可调用对象，不引用 `memory`。免登录与开放 API 的 endpoint 不传回调，所以它们的连接无论怎么切换会话都不会被登记。
 - **`open` 要核对会话归属**：`chat_id` 对应的会话已存在时，它的所属用户必须是当前登录用户，否则不登记。这防止知道他人 `chat_id` 的人抢先登记，使对方的会话失去记忆。
 - **不调用 `open` 的入口**：`open_endpoints/` 与 `open_api/` 下的全部入口（含 `open_endpoints/api/endpoints/workstation.py:66-97`、`open_api/domain/services/task_mode_service.py:292-307`、`assistant/domain/services/published_assistant_service.py`）；`/api/v3` 免登录入口；无人值守运行（`unattended_run`）。
-- **没有 `chat_id` 的运行**：工作流评测（`evaluation_service.py:194-202`）、助手与工作流的调试运行，`chat_id` 为空且不落消息。它们没有登记行，不写入、不整理。评测与助手调试也不读；工作流画布调试按 R12 只读调试者本人的记忆（AC-109）。
+- **没有 `chat_id` 的运行**：工作流评测（`evaluation_service.py:194-202`）、助手与工作流的调试运行，`chat_id` 为空且不落消息。它们没有登记行，不写入、不整理。评测也不读；助手与工作流的调试按 R12 只读调试者本人的记忆（AC-109）。
 - **登记行的写入规则**：
   - 不存在时创建：写入 `tenant_id`（当前租户）、`user_id`，并把水位初值设为该会话**当前最大的消息 id**。所以登记之前的历史消息永不整理（AC-40）。
   - 已存在且 `tenant_id`、`user_id` 都相同：只在时区变化时更新。绝大多数轮次是零写入。
@@ -655,7 +655,7 @@ spec 中标〔测〕的验收标准，每一条都要有至少一个标注其编
 - 助手下一轮看不到上一轮检索到的非常驻条目，需要时会重新检索（决策 10）。
 - 进程崩溃时，当轮的操作提示在刷新后丢失，条目本身不受影响（决策 15）。
 - 停在"等待用户补充"超过 24 小时的深度研究任务，其内容不会被整理（决策 7）。
-- 开放 API、免登录链接、评测与助手调试运行都不使用记忆（决策 6）；工作流画布调试只读不写（R12）。
+- 开放 API、免登录链接、评测运行都不使用记忆（决策 6）；助手与工作流的调试只读不写（R12）。
 - 深度研究上下文压缩生成的摘要可能复述记忆内容，与回答正文复述同级（R4）。
 - 日常模式在记忆开启时一定带两个记忆工具，所以原本不选任何工具的对话也会走工具调用分支：不支持函数调用的模型（例如未开启 tool choice 的本地 vLLM）在记忆开启时会报错；每轮多一次 agent 循环的时延。这是 AC-28（日常模式提供显式写入能力）的直接后果，处理方式是对这类模型关闭"我的记忆"或换支持函数调用的模型（代码审查 MEDIUM，未改代码）。
 - 回调与 ReAct 的 debug 级日志在脱敏之前打印工具入参与输出，开启 DEBUG 时记忆原文会进入日志（与决策 10 已列的调试开关同级）。
@@ -710,7 +710,7 @@ spec 中标〔测〕的验收标准，每一条都要有至少一个标注其编
 | R8 | 深度研究的"轮"：主路径一轮 = 一个 svid = 一条任务消息行，任务消息行在轮开始前已插入；本轮概要行在 worker 里建（首轮在 `_execute_workflow` 写占位行之后，追问轮在 `_continue_workflow` 置为进行中之后，ask_user 恢复复用原 `turn_id`），按 svid 关联；一轮结束在 `async_run`、`async_resume`、`async_continue` 三个入口的 `finally` 一处调用（停在等待补充时跳过），覆盖原清单漏掉的失败与续轮终止；整理时经深度研究模块的 Service 按 svid 读 `question` 与 `output_result`；前端按 svid 取该轮的操作提示与归因。`/continue` 轮见 P-01 | 决策 7、15 | V7 |
 | R9 | 深度研究的记忆工具在 `_generate_tools` 内部追加一次（覆盖三个调用点）；记忆中间件插在技能块之后、引用尾部之前 | 决策 11 | V7 |
 | R10 | 代码审查后的资格修订：`MemoryGate.resolve` 增加 `actor_user_id`，登记行属于别人时返回空（防止知道他人 chat_id 的登录用户读写对方记忆）；登记行按主键读取、不经租户自动过滤（身份取自行本身）。助手只在登录态连接（`memory_register` 存在）上启用记忆；工作流只在 `source == "platform"` 的运行里启用记忆，开放 API 运行即使复用已登记的 chat_id 也不读写 | 决策 6 | 代码审查 |
-| R12 | 工作流画布调试只读（2026-12-01 用户裁定，AC-109）：调试连接（无 `chat_id`、无开放 API 快照）向 `execute_workflow` 传 `memory_debug=True`，任务从正在运行的草稿图读开关（评测运行不传，仍为关）；`GraphState` 为 `chat_id` 空而 `memory_enabled` 真时，记忆检索节点用 `MemoryGate.resolve_user_sync` 按当前租户和运行用户取上下文（检查用户未删除、"我的记忆"开），不经登记行；回合结束因 `chat_id` 为空直接跳过，不写入、不整理。单节点运行（`WorkFlowService.run_once`）只收到一个节点、没有开始节点，直接以 `memory_enabled=True` 构造 `GraphState`，只受"我的记忆"约束；发布校验（AC-85）仍要求开关为开 | 决策 6、17 | 用户裁定 |
+| R12 | 助手与工作流的调试只读（2026-12-01 用户裁定，AC-109）。共用 `MemoryGate.resolve_user[_sync]`：按当前租户和运行用户取上下文，不经登记行，`turn_id` 为空，所以检索不写归因记录。助手：登录态连接（`memory_register` 存在）在无 `chat_id` 时给 `AssistantAgent.memory_debug=True`；`assistant_memory.begin_turn` 带入常驻记忆、只给 `memory_search`，跳过回合摘要和 memory 信号；回合结束因 `chat_id` 为空跳过。工作流：调试连接（无 `chat_id`、无开放 API 快照）向 `execute_workflow` 传 `memory_debug=True`，任务从正在运行的草稿图读开关（评测运行不传，仍为关）；`GraphState` 为 `chat_id` 空而 `memory_enabled` 真时，记忆检索节点用 `MemoryGate.resolve_user_sync` 按当前租户和运行用户取上下文（检查用户未删除、"我的记忆"开），不经登记行；回合结束因 `chat_id` 为空直接跳过，不写入、不整理。单节点运行（`WorkFlowService.run_once`）只收到一个节点、没有开始节点，直接以 `memory_enabled=True` 构造 `GraphState`，只受"我的记忆"约束；发布校验（AC-85）仍要求开关为开 | 决策 6、17 | 用户裁定 |
 | R11 | 代码审查后的整理修订：续期锁失败即停止并把未处理行交还；一次整理期间用户清空记忆则丢弃本次结果；超长积压只把水位推进到实际读入的最后一条；提示词里的已有条目最多 200 条；模型调用 300 秒超时；对账删除孤儿详情对象前有 1 小时宽限；过期事件改写保留来源、每条只尝试一次；被内容安全拦截的一轮推进水位、永不整理；脱敏只匹配两个内置记忆工具的确切名称 | 决策 4、5、7、10 | 代码审查 |
 
 ---

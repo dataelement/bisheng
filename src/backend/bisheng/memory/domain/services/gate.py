@@ -181,31 +181,51 @@ class MemoryGate:
         return cls._build(row, user, setting, scene, app_enabled, config.default_timezone, app_id, app_name)
 
     @classmethod
-    def resolve_user_sync(
-        cls,
-        tenant_id: int,
-        user_id: int,
-        scene: str,
-        app_id: str | None = None,
-        app_name: str | None = None,
-    ) -> MemoryContext | None:
-        """Read-only context for a logged-in run without a session (workflow canvas debug, AC-109).
+    def _user_ctx(cls, tenant_id, user_id, user, setting, scene, app_id, app_name, default_tz) -> MemoryContext | None:
+        """Read-only context for a logged-in debug run without a session (AC-109).
 
-        There is no registration row, so nothing downstream can write or consolidate:
-        the caller only searches with it. The user checks match ``resolve``.
+        No registration row and an empty ``turn_id``: turn records are skipped
+        (``TurnRecordService`` needs a turn id) and nothing can be consolidated.
+        The caller must not give it write tools.
         """
         from types import SimpleNamespace
 
+        row = SimpleNamespace(eligible=True, tenant_id=tenant_id, user_id=user_id, timezone=None, chat_id="")
+        ctx = cls._build(row, user, setting, scene, True, default_tz, app_id, app_name)
+        if ctx is not None:
+            ctx.turn_id = ""
+        return ctx
+
+    @staticmethod
+    def _setting_stmt(tenant_id: int, user_id: int):
+        return select(MemoryUserSetting).where(
+            MemoryUserSetting.tenant_id == tenant_id, MemoryUserSetting.user_id == user_id
+        )
+
+    @classmethod
+    def resolve_user_sync(
+        cls, tenant_id: int, user_id: int, scene: str, app_id: str | None = None, app_name: str | None = None
+    ) -> MemoryContext | None:
         from bisheng.core.context.tenant import bypass_tenant_filter
         from bisheng.user.domain.models.user import User
 
         with bypass_tenant_filter():
             with _db.sync_session() as s:
                 user = s.get(User, user_id)
-                setting = s.exec(
-                    select(MemoryUserSetting).where(
-                        MemoryUserSetting.tenant_id == tenant_id, MemoryUserSetting.user_id == user_id
-                    )
-                ).first()
-        row = SimpleNamespace(eligible=True, tenant_id=tenant_id, user_id=user_id, timezone=None, chat_id="")
-        return cls._build(row, user, setting, scene, True, get_memory_config().default_timezone, app_id, app_name)
+                setting = s.exec(cls._setting_stmt(tenant_id, user_id)).first()
+        default_tz = get_memory_config().default_timezone
+        return cls._user_ctx(tenant_id, user_id, user, setting, scene, app_id, app_name, default_tz)
+
+    @classmethod
+    async def resolve_user(
+        cls, tenant_id: int, user_id: int, scene: str, app_id: str | None = None, app_name: str | None = None
+    ) -> MemoryContext | None:
+        from bisheng.core.context.tenant import bypass_tenant_filter
+        from bisheng.user.domain.models.user import User
+
+        with bypass_tenant_filter():
+            async with _db.async_session() as s:
+                user = await s.get(User, user_id)
+                setting = (await s.exec(cls._setting_stmt(tenant_id, user_id))).first()
+        default_tz = (await aget_memory_config()).default_timezone
+        return cls._user_ctx(tenant_id, user_id, user, setting, scene, app_id, app_name, default_tz)
