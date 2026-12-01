@@ -139,7 +139,8 @@ class MemoryRetrieverNode(BaseNode):
         # query and count only, never item text (AC-86)
         return [
             [
-                {"key": f"{self.id}.query", "value": self._query, "type": "params"},
-                {"key": f"{self.id}.retrieved_count", "value": self._count, "type": "params"},
+                # bare keys: the run log labels them via node.memory_retriever.<key>.label
+                {"key": "query", "value": self._query, "type": "params"},
+                {"key": "retrieved_count", "value": self._count, "type": "params"},
             ]
         ]

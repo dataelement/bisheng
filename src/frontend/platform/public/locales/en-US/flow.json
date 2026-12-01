@@ -589,6 +589,9 @@
       "retrieved_memory": {
         "label": "Retrieved Memory",
         "help": "The list of retrieved memory entries. Each entry includes its text and when it was recorded."
+      },
+      "retrieved_count": {
+        "label": "Retrieved Count"
       }
     },
     "report": {

@@ -589,6 +589,9 @@
       "retrieved_memory": {
         "label": "检索到的记忆",
         "help": "检索到的记忆条目列表，每条包含正文和记录时间等信息。"
+      },
+      "retrieved_count": {
+        "label": "检索到的条数"
       }
     },
     "report": {
