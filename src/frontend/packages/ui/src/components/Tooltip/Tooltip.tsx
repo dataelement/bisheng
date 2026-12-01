@@ -119,6 +119,8 @@ export interface TooltipProps {
   /** §5 — 12 positions; top-centre by default, auto-flipped when space runs out. */
   side?: 'top' | 'right' | 'bottom' | 'left';
   align?: 'start' | 'center' | 'end';
+  /** Hide the bubble when the trigger loses its layout box or is clipped out of view. */
+  hideWhenDetached?: boolean;
   /**
    * Keep the trigger, drop the tooltip. For "only when the text is actually
    * clipped" cases: nothing is mounted, so no stray portal and no bubble that
@@ -161,6 +163,7 @@ export function Tooltip({
   children,
   side = 'top',
   align = 'center',
+  hideWhenDetached = false,
   disabled = false,
   open,
   defaultOpen,
@@ -208,6 +211,7 @@ export function Tooltip({
           <TooltipPrimitive.Content
             side={side}
             align={align}
+            hideWhenDetached={hideWhenDetached}
             // Radix measures to the bubble, so the arrow's own height has to be
             // added for the 4px of §3 to land at the arrow TIP.
             sideOffset={TRIGGER_GAP + ARROW_HEIGHT}
