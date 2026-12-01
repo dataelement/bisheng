@@ -383,6 +383,13 @@ class AbnormalUploadRetryFailedError(BaseErrorCode):
     Msg: str = "重新解析失败"
 
 
+class KnowledgeFileViolationRetryForbiddenError(BaseErrorCode):
+    """内容违规文件不可重新解析, 需要重新上传合规文档."""
+
+    Code: int = 18057
+    Msg: str = "内容违规文件不可重新解析，请上传合规文档"
+
+
 class PortalManualRecommendationInvalidError(BaseErrorCode):
     Code: int = 18080
     Msg: str = "人工推荐知识无效，请检查知识库范围、文件状态及归属"

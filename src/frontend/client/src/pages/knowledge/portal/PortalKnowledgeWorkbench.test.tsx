@@ -3960,7 +3960,7 @@ describe("PortalKnowledgeWorkbench", () => {
         });
     });
 
-    test("shows reparse action for failed, violation and timeout files in portal row menu", async () => {
+    test("shows reparse action for failed and timeout files but not for violation files in portal row menu", async () => {
         const personalSpace = makeSpace("personal-1", "我的技术文档", {
             role: SpaceRole.ADMIN,
         });
@@ -3999,7 +3999,7 @@ describe("PortalKnowledgeWorkbench", () => {
         fireEvent.mouseEnter(timeoutRow);
 
         expect(within(failedRow).getByRole("button", { name: "重新解析" })).toBeInTheDocument();
-        expect(within(violationRow).getByRole("button", { name: "重新解析" })).toBeInTheDocument();
+        expect(within(violationRow).queryByRole("button", { name: "重新解析" })).not.toBeInTheDocument();
         expect(within(timeoutRow).getByRole("button", { name: "重新解析" })).toBeInTheDocument();
         expect(within(successRow).queryByRole("button", { name: "重新解析" })).not.toBeInTheDocument();
 

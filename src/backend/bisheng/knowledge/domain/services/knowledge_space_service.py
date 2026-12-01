@@ -19689,6 +19689,10 @@ class KnowledgeSpaceService(KnowledgeUtils):
         db_files = await KnowledgeFileDao.aget_file_by_ids(file_ids)
         if not db_files:
             return []
+        # Violation content cannot recover by re-parsing; exclude it from the processing set.
+        db_files = [db_file for db_file in db_files if db_file.status != KnowledgeFileStatus.VIOLATION.value]
+        if not db_files:
+            return []
 
         for db_file in db_files:
             if db_file.knowledge_id != space_id:
@@ -19737,9 +19741,9 @@ class KnowledgeSpaceService(KnowledgeUtils):
         all_file_ids = []
         retry_file_map: dict[int, KnowledgeFile] = {}
         all_file_level_path = set()
+        # Violation content cannot recover by re-parsing; exclude it from batch retry.
         retryable_status = {
             KnowledgeFileStatus.FAILED.value,
-            KnowledgeFileStatus.VIOLATION.value,
             KnowledgeFileStatus.TIMEOUT.value,
         }
         for file in retry_files:
