@@ -37,9 +37,9 @@ export function ClientMessageFooter({ message, contentRef, readOnly, hideFeedbac
             onDesktopOpen={onOpenCitationPanel} buttonClassName="ml-4" />;
     const buttons = <>
         {(readOnly || message.kind !== 'answer' || !id) && <div className="ml-auto opacity-0 group-hover:opacity-100 transition-opacity"><CopyMessageAction label={localize('com_ui_copy')} copiedLabel={localize('com_ui_copied')} onCopy={() => copyText(contentRef.current ?? message.text)} /></div>}
-        {!readOnly && id && message.kind === 'answer' && <MessageButtons id={raw.id ?? id} data={raw.liked} text={message.text} hideFeedback={hideFeedback} onCopy={() => copyText(contentRef.current ?? message.text)}>
-            {raw.create_time && <span className="text-slate-400 text-sm pt-0.5">{formatStrTime(raw.create_time, localize('shared:app_chat.timestamp_format'))}</span>}
-            {conversationId && <ExportSelectionButton chatId={conversationId} messageId={id} />}
+        {!readOnly && id && message.kind === 'answer' && <MessageButtons id={raw.id ?? id} data={raw.liked} text={message.text} hideFeedback={hideFeedback} onCopy={() => copyText(contentRef.current ?? message.text)}
+            leading={raw.create_time && <span className="text-slate-400 text-sm">{formatStrTime(raw.create_time, localize('shared:app_chat.timestamp_format'))}</span>}>
+            {conversationId && <ExportSelectionButton className="dsh-message-action" chatId={conversationId} messageId={id} />}
         </MessageButtons>}
     </>;
     if (!alignActionsRight || readOnly || message.kind !== 'answer') return <>{citations}{buttons}</>;
