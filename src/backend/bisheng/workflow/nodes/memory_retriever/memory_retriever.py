@@ -1,7 +1,8 @@
 """Workflow ``memory_retriever`` node (F132 design §4.2, AC-78–AC-86).
 
 Reads the run's ``chat_id`` and the ONLINE version's memory switch from the two
-read-only ``graph_state`` fields (filled by the Celery task, R5), resolves
+read-only ``graph_state`` fields (filled by the Celery task, R5; a canvas debug
+run has no ``chat_id`` and the draft graph's switch, R12), resolves
 enablement through ``MemoryGate`` and searches the current user's memory. It
 never writes memory and never writes turn records; the run log carries only the
 query and the number of returned items.
@@ -106,14 +107,28 @@ class MemoryRetrieverNode(BaseNode):
         from bisheng.memory.domain.services.workflow_retrieval import retrieve_for_workflow
         from bisheng.utils.async_utils import run_async_safe
 
-        ctx = MemoryGate.resolve_sync(
-            self.graph_state.chat_id,
-            SCENE_WORKFLOW,
-            app_enabled=self.graph_state.memory_enabled,
-            app_id=self.workflow_id,
-            app_name=self.workflow_name,
-            actor_user_id=self.user_id,
-        )
+        if self.graph_state.chat_id:
+            ctx = MemoryGate.resolve_sync(
+                self.graph_state.chat_id,
+                SCENE_WORKFLOW,
+                app_enabled=self.graph_state.memory_enabled,
+                app_id=self.workflow_id,
+                app_name=self.workflow_name,
+                actor_user_id=self.user_id,
+            )
+        elif self.graph_state.memory_enabled:
+            # canvas debug run (AC-109): no session, read the debugger's own memory only
+            from bisheng.core.context.tenant import get_current_tenant_id
+
+            ctx = MemoryGate.resolve_user_sync(
+                get_current_tenant_id() or self.tenant_id,
+                int(self.user_id),
+                SCENE_WORKFLOW,
+                app_id=self.workflow_id,
+                app_name=self.workflow_name,
+            )
+        else:
+            ctx = None
         if ctx is None:
             # not registered, user switched memory off, or the workflow switch is off (AC-83)
             return []

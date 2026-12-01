@@ -179,3 +179,33 @@ class MemoryGate:
                 ).first()
         config = get_memory_config()
         return cls._build(row, user, setting, scene, app_enabled, config.default_timezone, app_id, app_name)
+
+    @classmethod
+    def resolve_user_sync(
+        cls,
+        tenant_id: int,
+        user_id: int,
+        scene: str,
+        app_id: str | None = None,
+        app_name: str | None = None,
+    ) -> MemoryContext | None:
+        """Read-only context for a logged-in run without a session (workflow canvas debug, AC-109).
+
+        There is no registration row, so nothing downstream can write or consolidate:
+        the caller only searches with it. The user checks match ``resolve``.
+        """
+        from types import SimpleNamespace
+
+        from bisheng.core.context.tenant import bypass_tenant_filter
+        from bisheng.user.domain.models.user import User
+
+        with bypass_tenant_filter():
+            with _db.sync_session() as s:
+                user = s.get(User, user_id)
+                setting = s.exec(
+                    select(MemoryUserSetting).where(
+                        MemoryUserSetting.tenant_id == tenant_id, MemoryUserSetting.user_id == user_id
+                    )
+                ).first()
+        row = SimpleNamespace(eligible=True, tenant_id=tenant_id, user_id=user_id, timezone=None, chat_id="")
+        return cls._build(row, user, setting, scene, True, get_memory_config().default_timezone, app_id, app_name)

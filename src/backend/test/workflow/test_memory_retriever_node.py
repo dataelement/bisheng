@@ -294,10 +294,51 @@ async def test_ac83_not_enabled_gives_empty_list(memory_db, wired, case):
     if case == "workflow_switch_off":
         enabled = False
     if case == "no_chat_id":
-        chat_id = ""
+        # evaluation run: no session and the task never turns the switch on
+        chat_id, enabled = "", False
     cb = RecordingCallback()
     assert await _run(_node(chat_id=chat_id, enabled=enabled, callback=cb)) == []
     assert cb.ends[-1].reason is None
+
+
+# ---- AC-109 canvas debug: no session, debugger's own memory, read-only --------------------
+
+
+@pytest.fixture
+def in_tenant_a():
+    from bisheng.core.context.tenant import current_tenant_id, set_current_tenant_id
+
+    token = set_current_tenant_id(TENANT_A)
+    yield
+    current_tenant_id.reset(token)
+
+
+async def test_ac109_debug_run_reads_debuggers_own_memory_without_writing(memory_db, wired, in_tenant_a):
+    """AC-109: no chat_id + switch on (canvas debug) -> the runner's own memory, no turn record."""
+    from test.workflow.memory_fixtures import seed_user
+
+    seed_user(memory_db, USER_1)
+    seed_user(memory_db, USER_2)
+    await wired.service.write(_ctx(), "remember", content="用户喜欢川菜", type="preference")
+    await wired.service.write(_ctx(user_id=USER_2), "remember", content="用户喜欢川菜和粤菜", type="preference")
+    with memory_db.session() as s:
+        before = len(s.exec(select(MemoryTurnRecord)).all())
+
+    out = await _run(_node(chat_id="", enabled=True))
+
+    assert [_body(i) for i in out] == ["用户喜欢川菜"]
+    with memory_db.session() as s:
+        assert len(s.exec(select(MemoryTurnRecord)).all()) == before
+
+
+async def test_ac109_debug_run_respects_my_memory_off(memory_db, wired, in_tenant_a):
+    """AC-109: "my memory" off still wins in a debug run."""
+    from test.workflow.memory_fixtures import seed_user
+
+    seed_user(memory_db, USER_1)
+    await wired.service.write(_ctx(), "remember", content="用户喜欢川菜", type="preference")
+    await SettingRepository.set_enabled(_ctx(), False)
+    assert await _run(_node(chat_id="", enabled=True)) == []
 
 
 # ---- AC-84 failure ----------------------------------------------------------------------

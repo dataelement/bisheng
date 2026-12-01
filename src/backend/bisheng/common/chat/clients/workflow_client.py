@@ -287,6 +287,8 @@ class WorkflowClient(BaseClient):
                     "api" if self.execution_snapshot is not None else "platform",
                     self.execution_snapshot,
                 ],
+                # canvas debug (no session, not open API) reads the debugger's own memory (AC-109)
+                kwargs={"memory_debug": True} if not self.chat_id and self.execution_snapshot is None else None,
                 queue=await self.get_execute_worker(),
             )
             await self.send_response("processing", "begin", "")

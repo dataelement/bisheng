@@ -42,4 +42,5 @@ def test_telemetry_failure_does_not_change_workflow_task_outcome(monkeypatch, ta
     with tenant_execution_scope(1):
         task.run("run-id", "workflow-id", "chat-id", 42)
 
-    runner.assert_called_once_with("run-id", "workflow-id", "chat-id", 42, "platform")
+    runner.assert_called_once()
+    assert runner.call_args.args[:5] == ("run-id", "workflow-id", "chat-id", 42, "platform")

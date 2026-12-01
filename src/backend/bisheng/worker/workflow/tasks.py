@@ -15,7 +15,7 @@ from bisheng.database.models.flow import FlowDao
 from bisheng.dsh.domain.services import chat_credits
 from bisheng.memory.domain.ports import SCENE_WORKFLOW
 from bisheng.memory.domain.services.activity import MemoryActivity
-from bisheng.memory.domain.services.app_switch import workflow_memory_enabled_sync
+from bisheng.memory.domain.services.app_switch import start_node_memory_enabled, workflow_memory_enabled_sync
 from bisheng.memory.domain.services.gate import MemoryGate
 from bisheng.open_api.domain.services.execution_context import restore_execution_context
 from bisheng.permission.application.business_authorization import require_business_action
@@ -102,7 +102,9 @@ def _end_memory_turn(chat_id: str, memory_enabled: bool | None, user_id: int | N
         logger.exception("memory end_turn failed chat_id={}", chat_id)
 
 
-def _execute_workflow(unique_id: str, workflow_id: str, chat_id: str, user_id: int, source: str = "platform"):
+def _execute_workflow(
+    unique_id: str, workflow_id: str, chat_id: str, user_id: int, source: str = "platform", memory_debug: bool = False
+):
     # F022 INV-T18: resolve Flow.tenant_id once; reuse for both Workflow
     # node tenant threading and RedisCallback's sync workbench reads.
     workflow_info = FlowDao.get_flow_by_id(workflow_id)
@@ -126,6 +128,9 @@ def _execute_workflow(unique_id: str, workflow_id: str, chat_id: str, user_id: i
         workflow_data = redis_callback.get_workflow_data()
         if not workflow_data:
             raise Exception("workflow data not found maybe data is expired")
+        if memory_debug and not chat_id and source == "platform":
+            # canvas debug (R12, AC-109): the draft's own switch; read-only, no turn is ended
+            memory_enabled = start_node_memory_enabled(workflow_data)
 
         # init workflow
         workflow_conf = settings.get_workflow_conf()
@@ -216,6 +221,7 @@ def execute_workflow(
     user_id: int,
     source: str = "platform",
     execution_snapshot: dict | None = None,
+    memory_debug: bool = False,
 ):
     """Implementationworkflow"""
     trace_id_var.set(unique_id)
@@ -227,7 +233,7 @@ def execute_workflow(
                     raise PermissionTaskTenantContextError("execution snapshot disagrees with workflow target")
                 # Guest runs skip `use` only when session.flow_id matches this workflow.
                 _authorize_workflow_use(snapshot, user_id, workflow_id, chat_id)
-                _execute_workflow(unique_id, workflow_id, chat_id, user_id, source)
+                _execute_workflow(unique_id, workflow_id, chat_id, user_id, source, memory_debug)
     finally:
         _log_workflow_telemetry(workflow_id, chat_id, user_id, start_time)
 
