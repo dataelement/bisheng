@@ -21,10 +21,72 @@ deploy_succeed() {
 }
 trap 'printf "此次部署脚本执行失败：命令未成功完成（退出码 %s）。\n" "$?" >&2' ERR
 
+offline_load() {
+  local root manifest arch host list key ref archive
+  root="$(cd "${SCRIPT_DIR}/.." && pwd)"
+  manifest="${root}/manifest.json"
+  [[ -f "$manifest" ]] || die "找不到离线清单：${manifest}"
+  command -v python3 >/dev/null 2>&1 || die "离线安装需要 python3 来读取 manifest.json"
+  arch="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["arch"])' "$manifest")"
+  host="$(uname -m)"
+  case "$host" in
+    x86_64) [[ "$arch" == amd64 ]] || die "离线包架构是 ${arch}，本机是 ${host}，需要 amd64 包" ;;
+    aarch64) [[ "$arch" == arm64 ]] || die "离线包架构是 ${arch}，本机是 ${host}，需要 arm64 包" ;;
+    *) die "无法识别的本机架构：${host}" ;;
+  esac
+  if command -v sha256sum >/dev/null 2>&1; then
+    ( cd "$root" && sha256sum -c SHA256SUMS ) || die "离线包校验失败，尚未启动服务"
+  elif command -v shasum >/dev/null 2>&1; then
+    ( cd "$root" && shasum -a 256 -c SHA256SUMS ) || die "离线包校验失败，尚未启动服务"
+  else
+    die "离线安装需要 sha256sum"
+  fi
+  archive="$(python3 - "$manifest" <<'PY'
+import json, sys
+manifest = json.load(open(sys.argv[1], encoding="utf-8"))
+files = manifest.get("files")
+if files is None:
+    print("images.tar.zst")  # legacy manifests
+else:
+    archives = [item["name"] for item in files if item["name"] in
+                ("images.tar.gz", "images.tar.zst", "images/all-images.tar")]
+    if len(archives) != 1:
+        raise SystemExit("清单必须包含唯一的镜像归档")
+    print(archives[0])
+PY
+)" || die "镜像归档清单无效"
+  case "$archive" in
+    images.tar.gz) gzip -dc "${root}/${archive}" | docker load || die "镜像导入失败" ;;
+    images.tar.zst)
+      command -v zstd >/dev/null 2>&1 || die "旧格式离线包需要 zstd"
+      zstd -dc "${root}/${archive}" | docker load || die "镜像导入失败" ;;
+    images/all-images.tar) docker load -i "${root}/${archive}" || die "镜像导入失败" ;;
+  esac
+  list="$(mktemp)"
+  python3 - "$manifest" > "$list" <<'PY'
+import json, sys
+manifest = json.load(open(sys.argv[1], encoding="utf-8"))
+images = manifest.get("images") or []
+if not images:
+    raise SystemExit("清单里没有镜像")
+for image in images:
+    env_name = image.get("env") or ""
+    ref = image.get("ref") or ""
+    if (not env_name) or (not ref) or ("\n" in env_name + ref) or ("\t" in env_name + ref):
+        raise SystemExit("清单镜像项缺少 env 或 ref")
+    sys.stdout.write("%s\t%s\n" % (env_name, ref))
+PY
+  while IFS=$'\t' read -r key ref; do
+    [[ -n "$key" && -n "$ref" ]] || die "清单镜像项不完整"
+    env_set "$ENV_FILE" "$key" "$ref"
+  done < "$list"
+  rm -f "$list"
+}
+
 credential_generated_labels=(); credential_generated_values=()
 BUNDLE=""; KEY_FILE=""; REVISION=""
 credential_key_explicit=false
-GATEWAY_CHOICE=""; FT_CHOICE=""; LICENSE_FILE=""; PUBLIC_URL=""; PREPARE_ONLY=false
+GATEWAY_CHOICE=""; FT_CHOICE=""; LICENSE_FILE=""; PUBLIC_URL=""; PREPARE_ONLY=false; OFFLINE=false
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --bundle|--key-file|--revision)
@@ -36,13 +98,15 @@ while [[ $# -gt 0 ]]; do
     --ft) FT_CHOICE=true; shift ;;
     --no-ft) FT_CHOICE=false; shift ;;
     --prepare-only) PREPARE_ONLY=true; shift ;;
+    --offline) OFFLINE=true; shift ;;
     --license-file|--public-url)
       [[ $# -ge 2 && -n "$2" ]] || die "$1 需要参数"
       if [[ "$1" = --license-file ]]; then LICENSE_FILE="$2"; else PUBLIC_URL="$2"; fi
       shift 2 ;;
     -h|--help)
-      printf '%s\n' '用法：bash docker/install.sh [--gateway | --no-gateway] [--ft | --no-ft] [--prepare-only]' \
+      printf '%s\n' '用法：bash docker/install.sh [--gateway | --no-gateway] [--ft | --no-ft] [--offline] [--prepare-only]' \
         '首次正式安装按提示手填密码，标有“直接回车随机生成”的组件可留空；重新部署逐项选择是否改密，回车保留。首次无参数部署不启用 Gateway 和 FT。' \
+        '--offline 从上级 manifest.json 校验并导入基础镜像，复用凭据检查，不登录或拉取镜像。' \
         'FT 需要 NVIDIA GPU 和 NVIDIA Container Toolkit；--no-ft 不停止已运行容器。' \
         'Gateway 必须提供 license 文件路径：--license-file <文件> --public-url <平台地址>'
       exit 0 ;;
@@ -80,8 +144,23 @@ fi
 # An existing .env is never replaced or merged automatically.
 [[ -f "$ENV_FILE" ]] || cp "${SCRIPT_DIR}/.env.example" "$ENV_FILE"
 chmod 600 "$ENV_FILE"
+if [[ "$OFFLINE" == true ]]; then
+  [[ "$GATEWAY_CHOICE" != true && "$FT_CHOICE" != true ]] || die '基础离线包不含 gateway 和 ft 镜像'
+  case ",$(env_get "$ENV_FILE" COMPOSE_PROFILES)," in
+    *,gateway,*|*,ft,*) die '基础离线包不含 gateway 和 ft 镜像，请先移除对应 profile' ;;
+  esac
+  if [[ $PREPARE_ONLY != true ]]; then offline_load; fi
+  env_set "$ENV_FILE" BISHENG_IMAGE_PULL_POLICY never
+fi
 sandbox_initialize_token
-compose() { "${COMPOSE[@]}" --env-file "$ENV_FILE" -f "${SCRIPT_DIR}/docker-compose.yml" "$@"; }
+compose() {
+  if [[ $OFFLINE == true && ${1:-} == up ]]; then
+    shift
+    "${COMPOSE[@]}" --env-file "$ENV_FILE" -f "${SCRIPT_DIR}/docker-compose.yml" up --pull never --no-build "$@"
+  else
+    "${COMPOSE[@]}" --env-file "$ENV_FILE" -f "${SCRIPT_DIR}/docker-compose.yml" "$@"
+  fi
+}
 credential_initialize_store
 profiles="$(env_get "$ENV_FILE" COMPOSE_PROFILES)"
 if [[ -n "$LICENSE_FILE" ]]; then

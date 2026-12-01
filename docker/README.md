@@ -2,6 +2,8 @@
 
 2026-11-14验收说明：原入口逐项改密及重复部署已在192.168.106.166独立全栈验证，登录、知识文件上传下载检索、权限和Worker回归通过。验收增量镜像仅本地构建，未发布到现有标签；DM与完整交付待验。详见[验证记录](../features/v3.1.0-beta2/003-middleware-credential-security/verification.md#11-原入口逐项改密增量验收2026-11-1314)。Redis秘密文件降权读取由配套入口自动处理，不需要运维手工修改权限。
 
+联网电脑下载、拷贝至隔离服务器部署，使用统一 `deploy.sh download/install`，见[离线包部署使用说明](offline-install.md)。
+
 需要已启动的 Docker 和 Docker Compose。推荐 Compose V2；也支持具备 profiles 和完成依赖能力的 `docker-compose`。
 
 从代码根目录执行：
@@ -84,6 +86,16 @@ DSH 检测开关为 `dsh.content-safety.enabled`。仅设为 `false` 不会停�
 ## 镜像与部署配置
 
 所有镜像地址集中在 `.env.example`，默认使用 `cr.dataelem.com`。需要修改镜像时，先执行 `bash docker/install.sh --prepare-only`，编辑生成的 `.env` 中完整的 `*_IMAGE` 地址，再执行安装脚本。下载源码不会重新构建镜像。
+
+目标机不能访问镜像仓库时，先在能访问 Nexus 的机器下载离线包并校验，再拷到目标机。外层 tar 解开后先校验，再解出 `docker/`：
+
+```bash
+sha256sum -c SHA256SUMS
+tar xzf docker.tar.gz
+bash docker/install.sh --offline
+```
+
+`--offline` 只导入包内镜像并跳过 `docker login` 和 `compose pull`。默认包没有 gateway、ft 镜像，不要同时加 `--gateway` 或 `--ft`。新包使用 gzip 压缩镜像，目标机需要 `gzip`；旧版 zstd 包仍需 `zstd`。
 
 ARM 主机需要将每个启用服务的镜像替换为兼容 ARM 的 tag 或多架构镜像。Gateway 需使用经确认兼容 ARM 的版本，通过 `BISHENG_GATEWAY_IMAGE` 指定。Socket proxy 的 AMD64 tag 为 `0.3.0`，ARM64 部署需设置 `DOCKER_SOCKET_PROXY_IMAGE=cr.dataelem.com/tecnativa/docker-socket-proxy:0.3.0-arm64`；沙箱必须使用可用的对应架构镜像。
 

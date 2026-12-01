@@ -1,0 +1,21 @@
+name: Offline upload preflight
+on:
+  push:
+    branches: ['codex/offline-bundle-deploy-20261127']
+    paths:
+      - scripts/check-nexus-upload.sh
+      - .github/workflows/offline-upload-preflight.yml
+permissions:
+  contents: read
+jobs:
+  nexus:
+    runs-on: ubuntu-latest
+    env:
+      NEXUS_USER: ${{ secrets.NEXUS_USER }}
+      NEXUS_PASS: ${{ secrets.NEXUS_PASSWORD }}
+      NEXUS_BASE: https://nexus.dataelem.com
+      NEXUS_REPO: raw-hosted
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check publication credentials and target repository
+        run: bash scripts/check-nexus-upload.sh

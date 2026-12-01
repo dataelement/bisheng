@@ -54,7 +54,7 @@ credential_runtime_seed_bundle() {
       esac
       source_image=$(env_get "$ENV_FILE" "$source_var")
       [[ -n $source_image ]] || die '缺少配套中间件镜像，账号未修改'
-      docker image inspect "$source_image" >/dev/null 2>&1 || docker pull "$source_image" || die '中间件镜像不可用，账号未修改'
+      docker image inspect "$source_image" >/dev/null 2>&1 || credential_pull_image "$source_image" || die '中间件镜像不可用，账号未修改'
       container=$(credential_compose_service_ids "$role") || die '无法核实本部署的原生配置来源'
       [[ -z $container || $container != *$'\n'* ]] || die '本部署的原生配置来源不唯一，账号未修改'
       temporary_container=false
