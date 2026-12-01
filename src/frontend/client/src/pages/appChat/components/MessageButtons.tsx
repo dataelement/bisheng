@@ -1,21 +1,24 @@
 import type { ReactNode } from 'react';
 import { useLocalize } from '~/hooks';
 import { useState } from "react";
-import { Outlined } from "bisheng-icons";
 import { useRecoilValue, useSetRecoilState } from "recoil";
 import { copyTrackingApi, disLikeCommentApi, likeChatApi } from "~/api/apps";
+import { DshMessageActionIcon } from "~/components/Chat/DshMessageActionIcon";
 import { MessageFeedbackButtons } from "~/components/Chat/MessageFeedbackButtons";
 import { TextToSpeechButton } from "~/components/Voice/TextToSpeechButton";
 import { chatIdState, chatsState } from "../store/atoms";
 
-// Shared action-icon button — matches ExportSelectionButton (size-6 hit area,
-// 14px bisheng-icons Outlined glyph, text-3 idle / brand-500 active) so the
-// whole workflow action row reads as one consistent set.
-const ACTION_BTN =
-    "flex size-6 items-center justify-center rounded-md transition-colors hover:bg-fill-1";
-
-interface MessageButtonsProps { id: string | number; text: string; onCopy: () => void; data?: number; hideFeedback?: boolean; children?: ReactNode }
-export default function MessageButtons({ id, text, onCopy, data, hideFeedback = false, children = null }: MessageButtonsProps) {
+// Same row as the daily-chat answer (AiMessageBubble): every button is a
+// dsh-message-action (one hit area and icon size), 8px apart, in the order
+// copy, like, dislike, export, read aloud.
+interface MessageButtonsProps {
+    id: string | number; text: string; onCopy: () => void; data?: number; hideFeedback?: boolean;
+    /** shown before the buttons (the timestamp) */
+    leading?: ReactNode;
+    /** extra action buttons, placed after feedback (export) */
+    children?: ReactNode;
+}
+export default function MessageButtons({ id, text, onCopy, data, hideFeedback = false, leading = null, children = null }: MessageButtonsProps) {
     const localize = useLocalize();
     const [copied, setCopied] = useState(false)
     const chatId = useRecoilValue(chatIdState)
@@ -54,19 +57,16 @@ export default function MessageButtons({ id, text, onCopy, data, hideFeedback = 
         copyTrackingApi(id)
     }
 
-    return <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-        {children}
-        <TextToSpeechButton messageId={String(id)} text={text} />
+    return <div className="dsh-response-actions flex items-center opacity-0 group-hover:opacity-100 transition-opacity">
+        {leading}
         <button
             type="button"
-            className={ACTION_BTN}
+            className="dsh-message-action"
             onClick={handleCopy}
             title={copied ? localize('com_ui_copied') : localize('com_ui_copy')}
             aria-label={localize('com_ui_copy')}
         >
-            {copied
-                ? <Outlined.Copied size={14} className="text-blue-500" />
-                : <Outlined.Copy size={14} className="text-text-3" />}
+            <DshMessageActionIcon kind={copied ? "check" : "copy"} />
         </button>
         {!hideFeedback && (
             <MessageFeedbackButtons
@@ -75,5 +75,7 @@ export default function MessageButtons({ id, text, onCopy, data, hideFeedback = 
                 onDislikeComment={(comment) => disLikeCommentApi(id, comment)}
             />
         )}
+        {children}
+        <TextToSpeechButton className="dsh-message-action" messageId={String(id)} text={text} />
     </div>
 };
