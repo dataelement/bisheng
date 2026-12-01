@@ -170,6 +170,7 @@ export interface PermissionGrantSubject {
   type: PermissionSubjectKind
   id: string
   name: string | null
+  avatar?: string | null
 }
 
 export interface PermissionGrantSource {
@@ -360,7 +361,7 @@ export async function getResourcePermissionGrantsApi(
 export async function getMyResourcePermissionsApi(
   resourceType: PermissionResourceType,
   resourceId: string,
-  config?: { showError?: boolean },
+  config?: { showError?: boolean; signal?: AbortSignal },
 ): Promise<MyResourcePermissions> {
   return await axios.get(
     `${permissionResourcePath(resourceType, resourceId)}/my-permissions`,
@@ -419,6 +420,7 @@ export async function checkResourceActionApi(
  */
 
 export interface GrantSubjectUser {
+  avatar?: string | null
   external_id?: string | null
   department_path?: string | null
   primary_department_path?: string | null

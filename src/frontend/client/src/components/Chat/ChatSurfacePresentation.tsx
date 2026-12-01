@@ -5,11 +5,14 @@ import AiChatInput from "~/components/Chat/AiChatInput";
 import AiChatMessages from "~/components/Chat/AiChatMessages";
 import { ComposerConfigNotice } from "~/components/Chat/ComposerConfigNotice";
 import { PinnedTaskPanel } from "~/components/Linsight/Execution/PinnedTaskPanel";
+import { RunClarifyCard } from "~/components/Linsight/Execution/ClarifyCard";
+import { useRunAwaitingAnswer } from "./hooks/useTaskWorkspaceState";
+import { composerPlaceholder, useRunStopped } from "./hooks/runComposerState";
 import { WorkspacePanel } from "~/components/Linsight/Artifacts/WorkspacePanel";
 import { TaskTurnLoadContext } from "~/components/Linsight/Execution/taskTurnLoad";
+import { RunPageContext, TaskTurnRetryContext } from "~/components/Chat/runPageContext";
 import { cn } from "~/utils";
-import Landing from "./Landing";
-import { DailyFeaturedApps } from "./DailyFeaturedApps";
+import { ChatLanding } from "./ChatLanding";
 import Presentation from "./Presentation";
 import { listUploadableSpacesApi } from "~/api/messageExport";
 import {
@@ -41,8 +44,6 @@ export function ChatSurfacePresentation({
     chatModel,
     searchType,
     setSearchType,
-    landingHasSelection,
-    setLandingHasSelection,
     selectedOrgKbs,
     knowledgeAccessMessage,
     setSelectedOrgKbs,
@@ -70,7 +71,7 @@ export function ChatSurfacePresentation({
     canUseTaskMode,
     inviteQuotaBar,
     inviteQuotaDialog,
-    handleSend,
+    handleSend, handleSendAnswer,
     isNew,
     hasMessages,
     activeCitationMessageId,
@@ -80,8 +81,6 @@ export function ChatSurfacePresentation({
     latestTaskVersionId,
     handleModelChange,
     handleModelAutoChange,
-    attachmentAsk,
-    retireAttachmentAsk,
     isTextAskPending,
     handleToggleTaskMode,
     taskArtifacts,
@@ -93,11 +92,11 @@ export function ChatSurfacePresentation({
     taskWorkspaceFiles,
     reportTaskTurnLoadFailed,
     taskWorkspaceLoadState,
-    taskRunning,
-    awaitingUserInput,
-    handleStop,
+    handleRetryTaskTurn,
     shareToken,
   } = model;
+  const runAwaitingAnswer = useRunAwaitingAnswer(shareToken ? "" : conversationId);
+  const runStopped = useRunStopped(shareToken ? "" : conversationId);
   // The composer is disabled without a model list; say why instead of leaving
   // a dead input. A share view has no composer to explain.
   const composerConfigNotice = shareToken ? null : (
@@ -110,6 +109,8 @@ export function ChatSurfacePresentation({
   );
   return (
     <TaskTurnLoadContext.Provider value={reportTaskTurnLoadFailed}>
+      <RunPageContext.Provider value={!shareToken}>
+      <TaskTurnRetryContext.Provider value={shareToken ? null : handleRetryTaskTurn}>
       <Presentation isLingsi={false}>
         {inviteQuotaDialog}
         <div className="dsh-chat-surface" data-testid="dsh-chat-surface">
@@ -144,11 +145,6 @@ export function ChatSurfacePresentation({
                 <div
                   className={cn(
                     "flex min-h-0 flex-1 flex-col relative",
-                    // Landing (non-messages) layout keeps auto height on the desktop
-                    // shell (≥768) so the vh-positioned welcome block + apps flow
-                    // naturally. The H5 shell (≤767) needs a definite height so the
-                    // landing block's `min-h-full` centering resolves against the
-                    // visible scroll-area height.
                     useMessagesLayout ? "h-full" : "dsh-chat-column h-full",
                   )}
                 >
@@ -200,6 +196,7 @@ export function ChatSurfacePresentation({
                             isStreaming={isStreaming}
                             shareToken={shareToken}
                             knowledgeChatLayout
+                            showComposerAttachments
                             allowExport
                             stripCitationHandlesOnCopy
                             contentWidthClassName="dsh-chat-content"
@@ -257,11 +254,15 @@ export function ChatSurfacePresentation({
                             </div>
                           ) : (
                             <div className="dsh-chat-composer-seat">
-                              {latestTaskVersionId && (
-                                <PinnedTaskPanel
-                                  versionId={latestTaskVersionId}
-                                />
-                              )}
+                              {/* F004: renders nothing when it has no rows. */}
+                              <PinnedTaskPanel
+                                versionId={latestTaskVersionId}
+                                conversationId={activeConvoId}
+                              />
+                              <RunClarifyCard
+                                conversationId={shareToken ? "" : conversationId}
+                                onSend={handleSendAnswer}
+                              />
                               {inviteQuotaBar}
                               {composerConfigNotice}
                               <AiChatInput
@@ -275,41 +276,26 @@ export function ChatSurfacePresentation({
                                   !bsConfig?.models?.length ||
                                   !!shareToken
                                 }
-                                sendDisabled={taskRunning}
                                 isStreaming={isStreaming}
                                 isParsingMedia={isParsingMedia}
-                                // Parked awaiting the user → not "running": drop the Stop
-                                // button (sendDisabled still blocks a new round until the
-                                // current one resolves). The user replies via the
-                                // ClarifyCard in the stream above, not this input.
-                                taskRunning={taskRunning && !awaitingUserInput}
                                 features={{
                                   taskModeEntry: canUseTaskMode,
-                                  taskMode:
-                                    (taskMode || taskRunning) && canUseTaskMode,
+                                  taskMode: taskMode && canUseTaskMode,
                                 }}
                                 onToggleTaskMode={handleToggleTaskMode}
-                                placeholder={
-                                  awaitingUserInput
-                                    ? t("com_linsight_awaiting_reply")
-                                    : taskMode
-                                      ? (
-                                          bsConfig as {
-                                            linsightConfig?: {
-                                              input_placeholder?: string;
-                                            };
-                                          }
-                                        )?.linsightConfig?.input_placeholder ||
-                                        t("com_linsight_input_placeholder")
-                                      : undefined
-                                }
+                                placeholder={composerPlaceholder(t, {
+                                  runAwaitingAnswer, runStopped, taskMode,
+                                  runTakesMessages: isStreaming,
+                                  taskPlaceholder: (bsConfig as { linsightConfig?: { input_placeholder?: string } } | undefined)
+                                    ?.linsightConfig?.input_placeholder,
+                                })}
                                 onScrollToBottom={() => {}}
                                 modelOptions={bsConfig?.models}
                                 modelValue={chatModel.id}
                                 onModelChange={handleModelChange}
                                 onModelAutoChange={handleModelAutoChange}
                                 onSend={handleSend}
-                                onStop={handleStop}
+                                onStop={stopGenerating}
                                 value={inputText}
                                 onChange={setInputText}
                                 bsConfig={bsConfig}
@@ -478,99 +464,7 @@ export function ChatSurfacePresentation({
                       {citationPanelElement}
                     </div>
                   ) : (
-                    /* Landing page branch — the welcome block is pinned to the
-                     region's vertical center via absolute positioning, so its
-                     position is INDEPENDENT of whether recommended apps exist
-                     (apps just flow below it and scroll if they overflow).
-
-                     ≥768 (desktop): center at 45vh; apps sit 40px below via
-                     `paddingTop: calc(45vh + halfBlock + 40px)`.
-
-                     ≤767 (H5 shell): can't use `vh` (MobileNav + Banner sit above
-                     this scroll container). The parent is a definite `h-full` box,
-                     so the block centers at 35% of it (`top-[35%]`) and the apps
-                     offset is computed in px from the measured region height
-                     (landingParentHeight) — a `%` paddingTop would resolve against
-                     width, not height. */
-                    <div className="dsh-chat-landing">
-                      {/* Welcome message + input, absolutely centered. ≥768 at 45vh,
-                        ≤767 at 40% of the definite-height region. */}
-                      <div className="dsh-chat-hero">
-                        {/* F035 Track H (P5): daily/task mode switch removed —
-                          task mode is reached via the sidebar "new task" entry
-                          and the input-bar task-mode button. */}
-                        <Landing
-                          isNew={isNew}
-                          hideSubtitle={landingHasSelection}
-                          onStarterClick={setInputText}
-                        />
-
-                        {/* Input area for landing page */}
-                        {!shareToken && (
-                          <div className="w-full">
-                            {inviteQuotaBar}
-                            {composerConfigNotice}
-                            <AiChatInput
-                              key={composerIdentity}
-                              composerIdentity={composerIdentity}
-                              elevated
-                              disabled={
-                                Boolean(historyError) ||
-                                isLoading ||
-                                isClearing ||
-                                !bsConfig?.models?.length ||
-                                !!shareToken
-                              }
-                              sendDisabled={taskRunning}
-                              isStreaming={isStreaming}
-                              isParsingMedia={isParsingMedia}
-                              features={{
-                                taskModeEntry: canUseTaskMode,
-                                taskMode: taskMode && canUseTaskMode,
-                              }}
-                              onToggleTaskMode={handleToggleTaskMode}
-                              placeholder={
-                                taskMode
-                                  ? (
-                                      bsConfig as {
-                                        linsightConfig?: {
-                                          input_placeholder?: string;
-                                        };
-                                      }
-                                    )?.linsightConfig?.input_placeholder ||
-                                    t("com_linsight_input_placeholder")
-                                  : undefined
-                              }
-                              onScrollToBottom={() => {}}
-                              modelOptions={bsConfig?.models}
-                              modelValue={chatModel.id}
-                              onModelChange={handleModelChange}
-                              onModelAutoChange={handleModelAutoChange}
-                              onSend={handleSend}
-                              onStop={stopGenerating}
-                              value={inputText}
-                              onChange={setInputText}
-                              bsConfig={bsConfig}
-                              selectedOrgKbs={selectedOrgKbs}
-                              knowledgeAccessMessage={knowledgeAccessMessage}
-                              onSelectedOrgKbsChange={setSelectedOrgKbs}
-                              searchType={searchType}
-                              onSearchTypeChange={setSearchType}
-                              onSelectionPresenceChange={setLandingHasSelection}
-                              attachmentAsk={attachmentAsk}
-                              onAttachmentAskDone={retireAttachmentAsk}
-                            />
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Recommended apps: 40px below the centered block, so the
-                        block's own position never shifts when apps appear.
-                        offset = (block center) + (half block height) + 40px.
-                        ≥768 block center = 45vh; ≤767 = 40% of the measured region
-                        height (px, since `vh`/`%`-padding don't work here). */}
-                      <DailyFeaturedApps t={t} />
-                    </div>
+                    <ChatLanding model={model} composerConfigNotice={composerConfigNotice} />
                   )}
                 </div>
               );
@@ -614,6 +508,8 @@ export function ChatSurfacePresentation({
             )}
         </div>
       </Presentation>
+      </TaskTurnRetryContext.Provider>
+      </RunPageContext.Provider>
     </TaskTurnLoadContext.Provider>
   );
 }

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -252,7 +254,7 @@ class _ContextRuntime(_Runtime):
         del resource_type
         # 'visible' is a base relation, not a registered action, so it never
         # appears in the effective action set.
-        return ("use", "edit", "delete", "manage_permission")
+        return ("edit", "delete", "manage_permission")
 
 
 class _OrdinaryContextRuntime(_ContextRuntime):
@@ -377,7 +379,7 @@ async def test_super_admin_my_permissions_returns_full_effective_actions() -> No
 
     # No grant rows exist for a super admin, so the grant-derived explanation
     # would be empty; the full effective action set is reported instead.
-    assert result["actions"] == ["use", "edit", "delete", "manage_permission"]
+    assert result["actions"] == ["edit", "delete", "manage_permission"]
     assert result["sources"] == []
     assert result["projection_degraded"] is False
     assert runtime.visible_checks == 0
@@ -411,7 +413,7 @@ async def test_super_admin_my_permissions_for_preset_tool_returns_full_actions()
         actor=actor,
     )
 
-    assert result["actions"] == ["use", "edit", "delete", "manage_permission"]
+    assert result["actions"] == ["edit", "delete", "manage_permission"]
     assert result["sources"] == []
     assert runtime.visible_checks == 0
 
@@ -457,7 +459,7 @@ class _DegradedPermissionRuntime(_ExplainRuntime):
         if action == "visible":
             self.visible_checks += 1
             return True
-        return action in {"use", "edit"}
+        return action == "edit"
 
     async def explain_permissions(self, **kwargs):
         del kwargs
@@ -483,7 +485,7 @@ async def test_degraded_my_permissions_uses_openfga_actions_without_staged_sourc
 
     assert result == {
         "mode": "CUSTOM",
-        "actions": ["use", "edit"],
+        "actions": ["edit"],
         "sources": [],
         "roster_complete": False,
         "projection_state": "FAILED_CLOSED",
@@ -536,6 +538,38 @@ async def test_roster_uses_bounded_sql_page_instead_of_full_explanation() -> Non
             "limit": 25,
         }
     ]
+
+
+async def test_roster_reads_user_avatars_in_the_verified_resource_tenant() -> None:
+    runtime = _Runtime()
+    (group,), _ = await runtime.list_permission_sources_page()
+    direct = replace(group, subject_type="user", subject_id="8", source_type="DIRECT", userset_relation=None)
+    inherited = replace(direct, source_id=92, inherited_from="knowledge_space:5")
+    unavailable = replace(direct, source_id=93, subject_id="10")
+    runtime.list_permission_sources_page = AsyncMock(return_value=((direct, inherited, unavailable), False))
+    subjects = _Subjects()
+    subjects.resource_user_avatar_urls = AsyncMock(
+        return_value={8: "/object/bisheng/avatar/8/current.png?signature=new"}
+    )
+    subjects.resource_display_names = AsyncMock(return_value={})
+    api = F048ResourcePermissionApi(resources=_Resources(), runtime=runtime, subjects=subjects)
+
+    result = await api.list_grants(
+        resource_type="workflow",
+        resource_id="wf-1",
+        actor=PermissionActor(user_id=7, current_tenant_id=5, super_admin=True),
+        cursor=None,
+        page_size=25,
+    )
+
+    subjects.resource_user_avatar_urls.assert_awaited_once_with(await _Resources().resolve(), (8, 10))
+    data = result["data"]
+    assert [row["subject"]["avatar"] for row in data] == [
+        "/object/bisheng/avatar/8/current.png?signature=new",
+        "/object/bisheng/avatar/8/current.png?signature=new",
+        None,
+    ]
+    assert data[1]["inherited_from"] == "knowledge_space:5"
 
 
 @pytest.mark.parametrize("keyword", ["", "Reviewers"])

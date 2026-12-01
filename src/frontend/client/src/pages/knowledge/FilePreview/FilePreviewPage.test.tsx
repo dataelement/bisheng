@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { getFileDownloadApi, getFilePreviewApi } from "~/api/knowledge";
@@ -14,6 +15,10 @@ jest.mock("~/api/knowledge", () => ({
     getFileDownloadApi: jest.fn(),
 }));
 jest.mock("~/hooks", () => ({ useLocalize: () => (key: string) => key, useAuthContext: () => ({ user: { id: mockUserId, role: 'member', tenant_id: 60 } }) }));
+let mockHostBack = false;
+jest.mock("~/hooks/useClientEnvironment", () => ({
+    useClientEnvironment: () => ({ capabilities: { hasHostBackButton: mockHostBack } }),
+}));
 jest.mock("~/pages/Subscription/AiChat/FileAiDock", () => ({ FileAiDock: () => null }));
 jest.mock("./RichKnowledgePreview", () => ({ RichKnowledgePreview: () => null }));
 jest.mock("./index", () => ({
@@ -36,11 +41,17 @@ describe("knowledge preview resource contract", () => {
         jest.mocked(getMyResourcePermissions).mockResolvedValue({
             actions: ["download"], sources: [], mode: "INHERIT", roster_complete: true,
         } as never);
+        mockHostBack = false;
         __APP_ENV__.BASE_URL = "/workspace";
         window.matchMedia = jest.fn().mockReturnValue({
             matches: false, addEventListener: jest.fn(), removeEventListener: jest.fn(),
         });
     });
+
+    /** Embedded readers mount inside the app router; the host back control needs it too. */
+    function renderEmbedded(reader: ReactNode) {
+        return render(<MemoryRouter>{reader}</MemoryRouter>);
+    }
 
     function openPreview(name: string) {
         return render(<MemoryRouter initialEntries={[`/knowledge/file/4?spaceId=6&name=${name}`]}>
@@ -71,7 +82,7 @@ describe("knowledge preview resource contract", () => {
         const previousTitle = document.title;
         document.title = "Knowledge list";
         try {
-            const view = render(<KnowledgeFileReader fileId="4" spaceId="6" fileName="file.txt" embedded="mobile-app" />);
+            const view = renderEmbedded(<KnowledgeFileReader fileId="4" spaceId="6" fileName="file.txt" embedded="mobile-app" />);
             const viewer = await screen.findByTestId("viewer");
             expect(viewer).toHaveAttribute("data-manage-title", "false");
             expect(viewer).toHaveAttribute("data-hide-header", "true");
@@ -88,10 +99,10 @@ describe("knowledge preview resource contract", () => {
             .mockRejectedValueOnce(new Error("Preview revoked"));
         const reportError = jest.spyOn(console, "error").mockImplementation(() => {});
         const reader = <KnowledgeFileReader fileId="4" spaceId="6" fileName="file.txt" embedded="desktop" />;
-        const view = render(reader);
+        const view = renderEmbedded(reader);
         await screen.findByTestId("viewer");
         mockUserId = "8";
-        view.rerender(<KnowledgeFileReader fileId="4" spaceId="6" fileName="file.txt" embedded="desktop" />);
+        view.rerender(<MemoryRouter><KnowledgeFileReader fileId="4" spaceId="6" fileName="file.txt" embedded="desktop" /></MemoryRouter>);
         expect(screen.queryByTestId("viewer")).not.toBeInTheDocument();
         expect(await screen.findByText("com_knowledge.fetch_preview_link_failed")).toBeVisible();
         expect(previewApi).toHaveBeenLastCalledWith("6", "4", { skip403Redirect: true, showError: false });
@@ -104,12 +115,38 @@ describe("knowledge preview resource contract", () => {
         downloadApi.mockRejectedValueOnce(denied);
         const reportError = jest.spyOn(console, "error").mockImplementation(() => {});
         const click = jest.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-        render(<KnowledgeFileReader fileId="4" spaceId="6" fileName="file.txt" embedded="desktop" />);
+        renderEmbedded(<KnowledgeFileReader fileId="4" spaceId="6" fileName="file.txt" embedded="desktop" />);
         fireEvent.click(await screen.findByRole("button", { name: "Download" }));
         await waitFor(() => expect(reportError).toHaveBeenCalledWith("Failed to download file:", denied));
         expect(downloadApi).toHaveBeenCalledWith("6", "4", undefined, { skip403Redirect: true, showError: false });
         expect(click).not.toHaveBeenCalled();
         expect(screen.getByTestId("viewer")).toHaveTextContent("/bisheng/original/file.txt");
+    });
+
+    function showMobileViewport() {
+        window.matchMedia = jest.fn().mockReturnValue({
+            matches: true, addEventListener: jest.fn(), removeEventListener: jest.fn(),
+        });
+    }
+
+    it("returns from the mobile preview when the app owns the back stack", async () => {
+        mockHostBack = true;
+        showMobileViewport();
+        const back = jest.spyOn(window.history, "back").mockImplementation(() => undefined);
+        Object.defineProperty(window.history, "length", { configurable: true, value: 2 });
+        previewApi.mockResolvedValue({ ...metadata, original_url: "/bisheng/original/file.pdf", preview_url: "" });
+        openPreview("file.pdf");
+        await screen.findByTestId("viewer");
+        fireEvent.click(await screen.findByRole("button", { name: "com_ui_go_back" }));
+        expect(back).toHaveBeenCalledTimes(1);
+    });
+
+    it("leaves the mobile preview without a back button when the app did not request one", async () => {
+        showMobileViewport();
+        previewApi.mockResolvedValue({ ...metadata, original_url: "/bisheng/original/file.pdf", preview_url: "" });
+        openPreview("file.pdf");
+        await screen.findByTestId("viewer");
+        expect(screen.queryByRole("button", { name: "com_ui_go_back" })).toBeNull();
     });
 
     it("shows conversion failure when PPTX has no derived preview", async () => {

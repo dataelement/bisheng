@@ -36,6 +36,7 @@ interface PermissionListTabProps {
   refreshKey?: number
   pageSize?: number
   fixedSubjectType?: SubjectType
+  systemPreset?: boolean
   onRosterChange?: (assignees: PermissionGrantAssignee[]) => void
   onMutationSuccess?: (result: MutateResourceGrantsResult) => void
 }
@@ -95,12 +96,18 @@ function RosterRow({
       data-editable={String(editable)}
       className="flex min-h-[58px] items-center gap-4 border-b border-[#F2F3F5] py-3 last:border-b-0"
     >
-      <PermissionSubjectIdentity type={assignee.subject.type} name={displayName} metadata={<>
-        <SourceBadge source={assignee.source} />
-        <PermissionModelStatus active={assignee.model.active} visibilityOnly={assignee.model.visibility_only} />
-        <span>{t(`scope.${assignee.scope.toLowerCase()}`)}</span>
-        {assignee.inherited_from && <span className="truncate">· {t("roster.inheritedFrom")}: {getInheritedSourceLabel(assignee, t)}</span>}
-      </>} />
+      <PermissionSubjectIdentity
+        type={assignee.subject.type}
+        name={displayName}
+        avatar={assignee.subject.avatar}
+        avatarName={assignee.subject.name ?? null}
+        metadata={<>
+          <SourceBadge source={assignee.source} />
+          <PermissionModelStatus active={assignee.model.active} visibilityOnly={assignee.model.visibility_only} />
+          <span>{t(`scope.${assignee.scope.toLowerCase()}`)}</span>
+          {assignee.inherited_from && <span className="truncate">· {t("roster.inheritedFrom")}: {getInheritedSourceLabel(assignee, t)}</span>}
+        </>}
+      />
 
       <div className="flex w-[176px] shrink-0 items-center justify-end gap-1">
         {editable ? (
@@ -163,6 +170,7 @@ export function PermissionListTab({
   refreshKey = 0,
   pageSize = 50,
   fixedSubjectType = "user",
+  systemPreset = false,
   onRosterChange,
   onMutationSuccess,
 }: PermissionListTabProps) {
@@ -282,9 +290,14 @@ export function PermissionListTab({
     fixedSubjectType,
   ])
 
+  const isSystemPresetTool = systemPreset && resourceType === "tool"
   const visibleAssignees = useMemo(() => assignees.filter(
-    assignee => assignee.subject.type === fixedSubjectType,
-  ), [assignees, fixedSubjectType])
+    assignee => assignee.subject.type === fixedSubjectType && !(
+      isSystemPresetTool
+      && assignee.subject.type === "user"
+      && ["", "none", "null", "undefined"].includes(assignee.subject.id.trim().toLowerCase())
+    ),
+  ), [assignees, fixedSubjectType, isSystemPresetTool])
 
   const mutateAssignee = async (
     assignee: PermissionGrantAssignee,

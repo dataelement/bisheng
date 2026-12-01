@@ -159,7 +159,9 @@ export function AppSidebarConvoItem({ conv, isActive, compact = false, onClick, 
             className={cn(
                 'group mb-1 flex w-full shrink-0 cursor-pointer items-center gap-2 rounded-lg transition-colors',
                 compact ? 'min-h-8 px-2 py-[5px] coarse-pointer:min-h-11 coarse-pointer:py-0' : 'px-[12px] py-[6px]',
-                isActive ? (compact ? 'bg-fill-2' : 'bg-[#EEE]') : 'hover:bg-fill-1',
+                isActive
+                    ? (compact ? 'bg-fill-2' : 'bg-[#EEE] dark:bg-fill-2')
+                    : 'hover:bg-fill-1',
                 // Pin the hover fill while the row owns a transient UI — an open
                 // options menu or the rename input — since the pointer leaves the
                 // row (into the portaled menu) long before the interaction is over.
@@ -188,7 +190,7 @@ export function AppSidebarConvoItem({ conv, isActive, compact = false, onClick, 
                         type="text"
                         className={cn(
                             'min-w-0 grow rounded-sm text-text-1 focus-visible:outline-none',
-                            compact ? 'bg-transparent text-body' : 'bg-white px-1 text-[14px] leading-tight',
+                            compact ? 'bg-transparent text-body' : 'bg-bg-page px-1 text-[14px] leading-tight',
                         )}
                         aria-label={`${localize('com_ui_rename')} ${localize('com_ui_chat')}`}
                         value={titleInput}

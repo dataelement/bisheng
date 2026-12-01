@@ -1,6 +1,6 @@
 {
   "name": "bishengchat",
-  "version": "3.1.0-beta1",
+  "version": "3.1.0-alpha1",
   "description": "",
   "type": "module",
   "scripts": {
@@ -135,12 +135,13 @@
     "tailwindcss-radix": "catalog:",
     "unified": "^11",
     "unist-util-visit": "^5",
-    "uuid": "^11.1.0",
+    "uuid": "catalog:",
     "vite-plugin-html": "catalog:",
     "vite-plugin-static-copy": "catalog:",
     "xlsx": "catalog:",
     "xlsx-populate": "^1.21.0",
     "zod": "^3.22.4",
+    "zustand": "^4.5.7",
     "@bisheng/chat": "workspace:*",
     "@bisheng/api-client": "workspace:*"
   },

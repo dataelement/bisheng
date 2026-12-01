@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from bisheng.common.errcode.app_factory import AppManageForbiddenError, AppNotFoundError
 from bisheng.common.errcode.dsh import DshUserDisabledError
 from bisheng.dsh.domain.services.access import principal_scope
+from bisheng.user.application.dsh_session import validate_desktop_session
 
 
 async def current_global_super(user_id):
@@ -40,7 +41,7 @@ class DesktopAppsService:
 
     async def actor(self, principal):
         with principal_scope(principal):
-            await self.runtime.sessions.validate(principal)
+            await validate_desktop_session(self.runtime, principal)
             identity = await self.runtime.identity.check(principal.tenant_id, principal.user_id)
             if not identity.active or (identity.tenant_id, identity.user_id) != (
                 principal.tenant_id,
@@ -70,7 +71,7 @@ class DesktopAppsService:
             return await workbench_page(actor, self.repository, after=after, managed=managed)
 
     async def launch(self, principal, app_id):
-        _actor, app = await self.require(principal, app_id, "use")
+        _actor, app = await self.require(principal, app_id, "visible")
         if app.state != "online":
             raise AppManageForbiddenError()
         ticket = await self.sessions.issue(principal, app_id=app.id, slug=app.slug)
@@ -93,7 +94,7 @@ async def workbench_page(actor, repository, *, after=None, managed=False):
             continue
         if not managed and app.state != "online":
             continue
-        action = "edit" if managed else "use"
+        action = "edit" if managed else "visible"
         if await check_action(actor, resource_type="app", resource_id=app.id, action=action):
             items.append(
                 {
