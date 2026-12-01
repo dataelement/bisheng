@@ -22,7 +22,6 @@ class ToolInput(BaseModel):
     query: str = Field(..., description="需要检索的关键词")
     knowledge_id: str = Field(..., description="知识库或知识空间的id")
     limit: int = Field(default=2, description="返回结果的最大数量")
-    call_reason: str = Field(default="", description="调用该工具的原因，原因中不要使用id来描述知识库")
 
 
 class SearchKnowledgeBase(BaseTool):
