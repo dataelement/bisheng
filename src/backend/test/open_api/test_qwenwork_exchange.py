@@ -239,7 +239,7 @@ async def test_nested_user_id_field_is_supported(client, sso, monkeypatch):
     assert response.status_code == 200
 
 
-async def test_the_next_candidate_field_is_tried_when_the_first_finds_nobody(client, sso, monkeypatch):
+async def test_the_next_candidate_field_is_tried_when_the_first_finds_nobody(client, sso, employees, monkeypatch):
     """The SSO may name the employee under an id we do not know; try the next one."""
 
     monkeypatch.setattr(settings.open_api.qwenwork_sso, "user_id_field", "accout_no,userid")
@@ -249,6 +249,9 @@ async def test_the_next_candidate_field_is_tried_when_the_first_finds_nobody(cli
 
     assert response.status_code == 200
     assert response.json()["data"]["plaintext"].startswith("bs-pat-")
+    # The credential went to the employee the second id named, not to another one.
+    audits = [e for e in employees["audits"] if e.get("action") == "open_api.qwenwork.exchange"]
+    assert audits[-1]["operator_id"] == employees["ids"]["alice"]
 
 
 async def test_two_candidates_naming_two_employees_are_refused(client, sso, monkeypatch):
@@ -259,19 +262,54 @@ async def test_two_candidates_naming_two_employees_are_refused(client, sso, monk
 
     response = await client.post("/api/v1/open-api/qwenwork/exchange", json={}, headers=_auth("token-both-fields"))
 
-    assert response.status_code == 403
-    assert response.json()["status_code"] == QwenworkSsoUserNotFoundError.Code
+    # An answer the deployment cannot resolve is a misconfiguration an operator
+    # has to fix, not an employee we failed to recognise.
+    assert response.status_code == 503
+    assert response.json()["status_code"] == QwenworkSsoUnavailableError.Code
+    # The refusal never echoes the ids back.
+    assert "E4004" not in str(response.json()) and "E1001" not in str(response.json())
 
 
-async def test_a_candidate_without_a_tenant_of_ours_is_skipped(client, sso, monkeypatch):
-    """A leftover row is not an employee; the next candidate may still be."""
+async def test_two_candidates_naming_the_same_account_are_one_account(client, sso, employees, monkeypatch):
+    """The same employee under two ids is one employee, not an ambiguity."""
+
+    monkeypatch.setattr(settings.open_api.qwenwork_sso, "user_id_field", "primary,secondary")
+    sso.answers["token-same-account"] = (200, {"primary": "E1001", "secondary": "E1001"})
+
+    response = await client.post("/api/v1/open-api/qwenwork/exchange", json={}, headers=_auth("token-same-account"))
+
+    assert response.status_code == 200
+    audits = [e for e in employees["audits"] if e.get("action") == "open_api.qwenwork.exchange"]
+    assert audits[-1]["operator_id"] == employees["ids"]["alice"]
+
+
+async def test_a_candidate_without_a_tenant_of_ours_does_not_hand_the_token_to_another(client, sso, monkeypatch):
+    """A leftover row is not an employee — and it is not skipped either.
+
+    Skipping it would let the next candidate take over: the bearer of the
+    leftover row's token would be signed in as the other candidate's
+    employee. So the answer is refused instead of resolved.
+    """
 
     monkeypatch.setattr(settings.open_api.qwenwork_sso, "user_id_field", "primary,secondary")
     sso.answers["token-two-fields"] = (200, {"primary": "E5005", "secondary": "E1001"})
 
     response = await client.post("/api/v1/open-api/qwenwork/exchange", json={}, headers=_auth("token-two-fields"))
 
-    assert response.status_code == 200
+    assert response.status_code == 503
+    assert response.json()["status_code"] == QwenworkSsoUnavailableError.Code
+
+
+async def test_an_account_without_a_tenant_of_ours_is_refused(client, sso, monkeypatch):
+    """One candidate, one account, but no tenant of ours: nobody to sign in."""
+
+    monkeypatch.setattr(settings.open_api.qwenwork_sso, "user_id_field", "primary")
+    sso.answers["token-orphan"] = (200, {"primary": "E5005"})
+
+    response = await client.post("/api/v1/open-api/qwenwork/exchange", json={}, headers=_auth("token-orphan"))
+
+    assert response.status_code == 403
+    assert response.json()["status_code"] == QwenworkSsoUserNotFoundError.Code
 
 
 async def test_an_id_naming_two_accounts_is_refused(client, sso, monkeypatch):
@@ -282,8 +320,20 @@ async def test_an_id_naming_two_accounts_is_refused(client, sso, monkeypatch):
 
     response = await client.post("/api/v1/open-api/qwenwork/exchange", json={}, headers=_auth("token-ambiguous"))
 
-    assert response.status_code == 403
-    assert response.json()["status_code"] == QwenworkSsoUserNotFoundError.Code
+    assert response.status_code == 503
+    assert response.json()["status_code"] == QwenworkSsoUnavailableError.Code
+
+
+async def test_an_id_that_is_not_a_string_is_not_an_id(client, sso):
+    """A nested object or a flag is not an employee id."""
+
+    sso.answers["token-object"] = (200, {"sub": {"id": "E1001"}})
+    sso.answers["token-flag"] = (200, {"sub": True})
+
+    for token in ("token-object", "token-flag"):
+        response = await client.post("/api/v1/open-api/qwenwork/exchange", json={}, headers=_auth(token))
+        assert response.status_code == 503, token
+        assert response.json()["status_code"] == QwenworkSsoUnavailableError.Code
 
 
 async def test_sso_failures_are_reported_as_unavailable(client, sso):
@@ -385,7 +435,6 @@ def test_the_source_the_sync_writes_is_the_shipped_default():
     """The SSO sync writes ``wecom``; a default of ``sso`` would match nobody."""
 
     from bisheng.core.config.open_platform import QwenworkSsoConf
-
     from bisheng.sso_sync.domain.constants import DEFAULT_SSO_SYNC_SOURCE
 
     assert QwenworkSsoConf().user_source == DEFAULT_SSO_SYNC_SOURCE
@@ -396,6 +445,18 @@ def test_candidate_fields_are_kept_in_order_without_blanks():
 
     conf = QwenworkSsoConf(user_id_field=" accout_no , account_no ,accout_no, ")
     assert conf.user_id_field == "accout_no,account_no"
+    assert conf.candidate_fields == ["accout_no", "account_no"]
+
+
+def test_an_empty_user_id_field_fails_at_boot():
+    """No field at all would turn every exchange into "nobody"; that is a config error."""
+
+    from pydantic import ValidationError
+
+    from bisheng.core.config.open_platform import QwenworkSsoConf
+
+    with pytest.raises(ValidationError):
+        QwenworkSsoConf(user_id_field="  ,  ")
 
 
 def test_userinfo_must_be_https_except_on_loopback():

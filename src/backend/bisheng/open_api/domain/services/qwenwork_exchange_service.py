@@ -6,11 +6,12 @@ logged in, and passes it on two ways: to embedded web pages through jsBridge
 ``QWENWORK_SSO_TOKEN``. Both land here.
 
 We never trust an identity the caller *states*. The token is sent back to the
-SSO's userinfo endpoint; only the id the SSO answers with is used, and it is
-matched against the external id the org sync already stored. The SSO may
+SSO's userinfo endpoint; only the ids the SSO answers with are used, and they
+are matched against the external id the org sync already stored. The SSO may
 offer the employee under more than one id, so several fields can be
-configured and are tried in order. Nothing is created or updated on the way —
-an employee unknown here is refused, not provisioned.
+configured — but the answer as a whole has to name exactly one account here,
+or it is refused rather than resolved by guessing. Nothing is created or
+updated on the way — an employee unknown here is refused, not provisioned.
 """
 
 from __future__ import annotations
@@ -53,6 +54,11 @@ GRANT_SESSION = "session"
 _identity_cache: dict[str, tuple[float, tuple[str, ...] | None]] = {}
 _IDENTITY_CACHE_MAX = 10_000
 
+# The effective configuration is said once per process: which ids are read and
+# which source they are looked up in. A mismatch between the two is the most
+# common reason an exchange finds nobody.
+_config_logged = False
+
 
 @dataclass(frozen=True)
 class QwenworkEmployee:
@@ -93,6 +99,21 @@ class QwenworkExchangeService:
         conf = cls._conf()
         if not conf.enabled or not conf.userinfo_url:
             raise QwenworkSsoDisabledError()
+        cls._log_effective_config(conf)
+
+    @classmethod
+    def _log_effective_config(cls, conf) -> None:
+        """Say once which ids are read and which source they are looked up in."""
+
+        global _config_logged
+        if _config_logged:
+            return
+        _config_logged = True
+        logger.info(
+            "qwenwork_sso reads ids from '{}' in source '{}'",
+            conf.user_id_field,
+            conf.user_source or "(any)",
+        )
 
     @classmethod
     async def verify_sso_token(cls, token: str) -> tuple[str, ...]:
@@ -100,8 +121,9 @@ class QwenworkExchangeService:
 
         One SSO can expose the employee under more than one id — the account
         number the login flow reads and the directory id the org sync stores
-        are not always the same value — so every configured field is collected
-        and the caller picks the one that names an account here.
+        are not always the same value — so every configured field is collected.
+        The ids are looked up together later: the answer as a whole has to name
+        exactly one account here.
         """
 
         cls.ensure_enabled()
@@ -158,10 +180,7 @@ class QwenworkExchangeService:
         """The employee ids the userinfo offers, in the configured field order."""
 
         found: list[str] = []
-        for field in (cls._conf().user_id_field or "").split(","):
-            path = field.strip()
-            if not path:
-                continue
+        for path in cls._conf().candidate_fields:
             raw = _pick(payload, path)
             if isinstance(raw, bool) or not isinstance(raw, str | int):
                 continue
@@ -176,45 +195,75 @@ class QwenworkExchangeService:
         if seconds <= 0:
             return
         if len(_identity_cache) >= _IDENTITY_CACHE_MAX:
-            _identity_cache.clear()
+            # Drop the oldest entries rather than the whole cache: a flood of
+            # garbage tokens must not push every real token back to the SSO.
+            for stale in list(_identity_cache)[: _IDENTITY_CACHE_MAX // 2]:
+                _identity_cache.pop(stale, None)
         _identity_cache[key] = (now + seconds, external_ids)
 
     @classmethod
     async def resolve_employee(cls, token: str) -> QwenworkEmployee:
+        """The employee the token belongs to, or a refusal.
+
+        Every id the answer offers is looked up, and the result has to name
+        exactly one account: an answer naming two is refused rather than
+        resolved by guessing. The tenant check applies to that one account —
+        it is not a filter that lets another candidate take the place of an
+        account without an active tenant, because that would hand the token
+        of one person to another.
+        """
+
         candidates = await cls.verify_sso_token(token)
-        found: list[QwenworkEmployee] = []
+        accounts = await cls._accounts_by_external_id(candidates)
+        matched: dict[int, User] = {}
         for external_id in candidates:
-            users = await cls._find_users(external_id)
-            # (source, external_id) is unique; without a source filter two rows
-            # can match, and guessing between two people is not an option.
+            users = accounts.get(external_id, [])
             if len(users) > 1:
+                # (source, external_id) is unique; without a source filter two
+                # rows can match, and guessing between two people is not an option.
                 logger.warning("qwenwork_sso external id matches more than one account")
-                raise QwenworkSsoUserNotFoundError()
-            if not users:
-                continue
-            holder = await OwnerRepository.get_active_natural_person(int(users[0].user_id))
-            if holder is None:
-                # The id names an account that belongs to no tenant of ours —
-                # a leftover row, not an employee. Another candidate may.
-                continue
-            found.append(QwenworkEmployee(user=users[0], holder=holder))
-        # One id, one person: when several candidates name an account of ours,
-        # the answer would be a choice between two people, so refuse it.
-        if len(found) != 1:
-            if len(found) > 1:
-                logger.warning("qwenwork_sso userinfo names more than one employee")
+                raise QwenworkSsoUnavailableError()
+            for user in users:
+                # Two candidates naming the same account are one account.
+                matched[int(user.user_id)] = user
+        if len(matched) > 1:
+            # The answer names two accounts: either two people, or one employee
+            # the two syncs wrote twice. The deployment has to say which id is
+            # the employee's — the exchange does not choose.
+            logger.warning("qwenwork_sso userinfo names more than one account")
+            raise QwenworkSsoUnavailableError()
+        if not matched:
+            logger.info("qwenwork_sso userinfo names no account of ours")
             raise QwenworkSsoUserNotFoundError()
-        return found[0]
+        user = next(iter(matched.values()))
+        holder = await OwnerRepository.get_active_natural_person(int(user.user_id))
+        if holder is None:
+            # The account exists but belongs to no active tenant of ours:
+            # not an employee we can sign in.
+            logger.info("qwenwork_sso account has no active tenant binding")
+            raise QwenworkSsoUserNotFoundError()
+        return QwenworkEmployee(user=user, holder=holder)
 
     @classmethod
-    async def _find_users(cls, external_id: str) -> list[User]:
+    async def _accounts_by_external_id(cls, external_ids: tuple[str, ...]) -> dict[str, list[User]]:
+        """The accounts the given ids name, in one query."""
+
+        if not external_ids:
+            return {}
         conf = cls._conf()
         with bypass_tenant_filter():
             async with get_async_db_session() as session:
-                statement = select(User).where(User.external_id == external_id, User.delete == 0)
+                statement = select(User).where(
+                    User.external_id.in_(list(external_ids)),
+                    User.delete == 0,
+                )
                 if conf.user_source:
                     statement = statement.where(User.source == conf.user_source)
-                return list((await session.exec(statement)).all())
+                rows = list((await session.exec(statement)).all())
+        accounts: dict[str, list[User]] = {}
+        for user in rows:
+            accounts.setdefault(str(user.external_id), []).append(user)
+        return accounts
 
     @staticmethod
     async def _ensure_tenant_active(employee: QwenworkEmployee) -> None:

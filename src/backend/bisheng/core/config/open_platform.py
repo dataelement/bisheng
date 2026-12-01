@@ -33,17 +33,20 @@ class QwenworkSsoConf(BaseModel):
         default="sub",
         description=(
             "Dotted path(s) to the employee id in the userinfo JSON, e.g. ``sub`` or "
-            "``data.userId``. Several candidates may be listed comma separated and are "
-            "tried in order; the first one that names exactly one employee wins. "
-            "Every candidate must be an id the org sync stored as ``external_id``."
+            "``data.userId``. Several candidates may be listed comma separated, and "
+            "every one of them is looked up. The answer has to name exactly one "
+            "account here: an answer naming two accounts is refused rather than "
+            "resolved by guessing. Every candidate must be an id the org sync stored "
+            "as ``external_id``."
         ),
     )
     user_source: str = Field(
         default="wecom",
         description=(
             "The ``user.source`` the org sync writes for these employees. The platform's "
-            "own SSO sync writes ``wecom`` (``DEFAULT_SSO_SYNC_SOURCE``), and the "
-            "gateway's org sync writes the same value; leave it empty to accept any "
+            "own SSO sync writes ``wecom`` (``DEFAULT_SSO_SYNC_SOURCE``) unless the "
+            "gateway names another source, and the gateway's org sync writes the same "
+            "value; set it to whatever your sync writes. Leave it empty to accept any "
             "source, which needs the external id to be unique across sources."
         ),
     )
@@ -102,7 +105,17 @@ class QwenworkSsoConf(BaseModel):
             candidate = part.strip()
             if candidate and candidate not in fields:
                 fields.append(candidate)
+        if not fields:
+            # An empty list would turn every exchange into "the answer names no
+            # employee". That is a deployment mistake, so it fails at boot.
+            raise ValueError("open_api.qwenwork_sso.user_id_field must name at least one field")
         return ",".join(fields)
+
+    @property
+    def candidate_fields(self) -> list[str]:
+        """The configured id fields, in the order they are looked up."""
+
+        return [part.strip() for part in self.user_id_field.split(",") if part.strip()]
 
 
 class OpenApiConf(BaseModel):
