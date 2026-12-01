@@ -114,9 +114,11 @@ credential_runtime_permissions() {
 
 credential_wait_apps() {
   local attempt service container state ready
+  local services=(backend backend_worker frontend)
+  [[ ${GATEWAY_CHOICE:-} != true ]] || services+=(gateway)
   for attempt in {1..120}; do
     ready=true
-    for service in backend backend_worker frontend; do
+    for service in "${services[@]}"; do
       container=$(compose ps --all -q "$service") || die '无法核实应用容器状态，请保留凭据目录后重试原命令'
       [[ -n $container && $container != *$'\n'* ]] || die "应用容器未创建或归属不唯一：$service"
       state=$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$container") || die "无法读取应用状态：$service"

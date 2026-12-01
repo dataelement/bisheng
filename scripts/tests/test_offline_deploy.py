@@ -307,19 +307,44 @@ class OfflineDeployE2E(unittest.TestCase):
         self.assertIn('returned non-zero exit status 17', result.stderr)
         self.assertFalse(any('up' in call for call in self.calls()))
 
-    def test_current_release_gateway_gate_is_not_bypassed(self):
+    def test_current_release_gateway_prepare_uses_license_and_generates_routes(self):
         (self.docker / 'install.sh').write_bytes((ROOT / 'docker/install.sh').read_bytes())
         (self.docker / 'lib/credential-install.sh').write_bytes(
             (ROOT / 'docker/lib/credential-install.sh').read_bytes())
         with (self.docker / 'lib/install-env.sh').open('a') as handle:
             handle.write("\ncredential_store_path() { printf '%s\\n' '" +
                          str(self.root / 'credential-store') + "'; }\n")
+        license_file = self.root / 'license.txt'
+        license_file.write_text('fixture-license')
+        self.execute(['bash', self.docker / 'install.sh', '--gateway', '--license-file', license_file,
+                      '--public-url', 'http://192.0.2.10:3001', '--prepare-only'])
+        values = self.env_values(self.docker / '.env')
+        self.assertIn('gateway', values['COMPOSE_PROFILES'].split(','))
+        self.assertEqual(values['BISHENG_GATEWAY_LICENSE'], 'fixture-license')
+        self.assertIn('proxy_pass http://gateway:8080;',
+                      (Path(values['BISHENG_NGINX_CONF_DIR']) / 'default.conf').read_text())
+        self.assertFalse(any(call[0] == 'load' or 'up' in call for call in self.calls()))
+
+    def test_native_gateway_is_imported_pinned_and_delegated_without_network(self):
+        (self.docker / 'lib/credential-install.sh').touch()
         self.build(gateway=True)
         self.download(gateway=True)
         isolated = self.transfer()
-        result = self.install(isolated, gateway=True, success=False)
-        self.assertIn('尚未完成Gateway', result.stderr)
-        self.assertFalse(any(call[0] == 'load' or 'up' in call for call in self.calls()))
+        license_file = self.root / 'license.txt'
+        license_file.write_text('fixture-license')
+        args = ['bash', isolated / 'deploy.sh', 'install', '--gateway', '--license-file', license_file,
+                '--public-url', 'http://192.0.2.10:3001']
+        self.execute(args, env=dict(self.env, INSTALL_ONLY='1'), input_text='fixture-credential-input\n')
+        values = self.env_values(isolated / ('bisheng-offline-%s-amd64' % VERSION) / 'docker/.env')
+        self.assertEqual(values['BISHENG_GATEWAY_IMAGE'], GATEWAY)
+        self.assertIn('gateway', values['COMPOSE_PROFILES'].split(','))
+        self.assertEqual(len([c for c in self.calls() if c[0] == 'load']), 2)
+        self.assertFalse(any('up' in c or c[0] in ('pull', 'login') for c in self.calls()))
+        self.log.write_text('')
+        result = self.execute(args, success=False, env=dict(self.env, INSTALL_ONLY='1', BAD_GATEWAY_ARCH='1'),
+                              input_text='fixture-credential-input\n')
+        self.assertIn('Gateway 本地镜像架构不匹配', result.stderr)
+        self.assertFalse(any('up' in c for c in self.calls()))
 
     def test_split_package_download_and_stream_extract(self):
         """AC-02/04: all indexed volumes download and unpack without a merged tar."""

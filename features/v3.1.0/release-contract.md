@@ -48,7 +48,7 @@
 
 | Feature | 依赖（必须先完成） | 说明 |
 |---------|-----------------|------|
-| F003-offline-bundle-deploy | 现有 Docker/凭据安装器、发行镜像与 CI Secret | 同一 deploy.sh 下载并离线安装；保留当前 Gateway 安装限制 |
+| F003-offline-bundle-deploy | 现有 Docker/凭据安装器、发行镜像与 CI Secret | 同一 deploy.sh 下载并离线安装；Gateway 复用凭据安装器及许可校验 |
 | F001-credit-billing-extension | `v3.1.0-beta1/016-credit-pricing`（F016）、F062 统一额度账本、F051 模型网关、F054/F055 托管应用访问人令牌 | 复用 F016 租户积分设置、模型真实单价、微积分精度、`26121` 与 `ChatErrorCard`；复用 F051/F054 访问人令牌校验 |
 
 ---
@@ -67,3 +67,4 @@
 |------|---------|---------|
 | 2026-11-24 | 创建 v3.1.0 版本契约，登记 F001-credit-billing-extension 领域归属与 INV-1 ~ INV-6 | F001-credit-billing-extension |
 | 2026-12-01 | 合入离线交付 F003；保留既有领域归属与 INV-1 ~ INV-6，不新增业务错误码 | F003-offline-bundle-deploy |
+| 2026-12-01 | 修复 F003 Gateway 凭据安装接线，普通和离线部署均支持 Gateway；不新增业务对象或错误码 | F003-offline-bundle-deploy |

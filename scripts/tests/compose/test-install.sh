@@ -33,7 +33,9 @@ if [[ "${1:-}" = inspect ]]; then printf 'healthy\n'; fi
 # Direct `docker ps` means no running stack. Compose `ps` is the readiness probe,
 # which must see one container or the installer waits until timeout.
 if [[ "${1:-}" = compose && " $* " = *' ps '* ]]; then printf 'fixture-container\n'; fi
-if [[ "${1:-}" = exec ]]; then printf 'java\n'; fi
+if [[ "${1:-}" = exec ]]; then
+  if [[ "$*" = *'/api/license/status'* ]]; then printf 'ready\n'; else printf 'java\n'; fi
+fi
 if [[ "$*" = *'artifact publish'* ]]; then
   bundle=''; destination=''; previous=''
   for arg in "$@"; do
@@ -87,6 +89,7 @@ saved_credentials() {
   [[ -f "${CASE_DIR}/.env" ]] || cp "${CASE_DIR}/.env.example" "${CASE_DIR}/.env"
   mkdir -p "${CASE_ROOT}/bundle"
   printf '{"version": 1, "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}\n' > "${CASE_ROOT}/bundle/manifest.json"
+  cp "${CASE_DIR}/gateway/config/application.yml" "${CASE_ROOT}/bundle/gateway-application.yml"
   printf '{}\n' > "${CASE_ROOT}/keys.json"
   env_set "${CASE_DIR}/.env" BISHENG_CREDENTIALS_DIR "${CASE_ROOT}/bundle"
   env_set "${CASE_DIR}/.env" BISHENG_SECRET_KEYS_FILE "${CASE_ROOT}/keys.json"
@@ -194,18 +197,37 @@ pass 'Missing images stop before any service changes and never build source'
 new_case
 run_install --gateway --public-url https://example.invalid --prepare-only
 failed
-contains "${CASE_ROOT}/err" '尚未完成Gateway'
+contains "${CASE_ROOT}/err" 'license-file'
 absent "${CASE_ROOT}/calls" $'up\t'
-pass 'Gateway is refused before license handling until credential acceptance is finished'
+pass 'Gateway requires a readable license before changing service accounts'
 
 new_case
 saved_credentials
 gateway
-failed
-contains "${CASE_ROOT}/err" '尚未完成Gateway'
-absent "${CASE_ROOT}/calls" $'up\t'
+ok
+[[ "$(env_get "${CASE_DIR}/.env" COMPOSE_PROFILES)" = app-runtime,gateway ]] || fail 'Gateway profile missing'
+[[ "$(env_get "${CASE_DIR}/.env" BISHENG_PRO)" = true ]] || fail 'Commercial flag missing'
+contains "${CASE_ROOT}/calls" $'up\t-d\tgateway\t'
 [[ ! -f "${CASE_ROOT}/python-called" ]] || fail 'Host Python called'
-pass 'Gateway deployment stops before account changes'
+pass 'Gateway deploy uses the credential installer and starts before the final stack'
+
+new_case
+gateway --prepare-only
+ok
+nginx=$(env_get "${CASE_DIR}/.env" BISHENG_NGINX_CONF_DIR)
+contains "$nginx/default.conf" 'proxy_pass http://gateway:8080;'
+contains "$nginx/websocket.conf" 'proxy_pass http://gateway:8080;'
+for key in BISHENG_GATEWAY_HMAC_SECRET BISHENG_GATEWAY_DB_PASSWORD; do
+  value=$(env_get "${CASE_DIR}/.env" "$key")
+  [[ ${#value} = 64 ]] || fail 'Gateway identity missing'
+  absent "${CASE_ROOT}/out" "$value"
+done
+cp "${CASE_DIR}/.env" "${CASE_ROOT}/gateway-before"
+run_install --prepare-only
+ok
+cmp "${CASE_DIR}/.env" "${CASE_ROOT}/gateway-before" || fail 'Gateway identity or unchanged route path rotated'
+absent "${CASE_ROOT}/calls" $'up\t'
+pass 'Gateway prepare-only configures routes and preserves identities and mount paths on retry'
 
 new_case
 printf 'COMPOSE_PROFILES=gateway,app-runtime\nBISHENG_PRO=true\nBISHENG_GATEWAY_HMAC_SECRET=kept-secret\n' > "${CASE_DIR}/.env"
@@ -363,11 +385,15 @@ no_pulls "${CASE_ROOT}/calls"
 pass 'Gzip offline packages load without calling zstd'
 
 new_case
-TEST_UNAME=x86_64 run_install --offline --gateway --license-file "${CASE_ROOT}/license" --public-url https://example.invalid
-failed
-contains "${CASE_ROOT}/err" 'gateway'
-absent "${CASE_ROOT}/calls" $'load\t'
-pass 'Offline install refuses gateway because that image is not in the bundle'
+prepare_offline amd64
+saved_credentials
+TEST_UNAME=x86_64 gateway --offline
+ok
+contains "${CASE_ROOT}/calls" $'load\t'
+contains "${CASE_ROOT}/calls" $'up\t--pull\tnever\t--no-build\t-d\tgateway\t'
+no_pulls "${CASE_ROOT}/calls"
+absent "${CASE_ROOT}/calls" $'login\t'
+pass 'Offline Gateway uses already imported images and the same credential-aware installer'
 
 new_case
 printf 'COMPOSE_PROFILES=app-runtime,ft\n' > "${CASE_DIR}/.env"

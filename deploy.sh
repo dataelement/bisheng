@@ -366,17 +366,25 @@ def install(args):
     run(['docker', 'compose', 'version'])
     # Newer releases own credential bootstrap and readiness in install.sh.
     if (docker_dir / 'lib/credential-install.sh').is_file():
-        run(['bash', docker_dir / 'install.sh', '--no-gateway', '--no-ft', '--prepare-only'])
+        installer = ['bash', docker_dir / 'install.sh', '--no-ft']
+        if gateway:
+            installer += ['--gateway', '--license-file', license_path, '--public-url', args.public_url]
+        else:
+            installer += ['--no-gateway']
+        run(installer + ['--prepare-only'])
         values = [(image['env'], image['ref']) for image in manifest['images']]
         values += [('BISHENG_RUNTIME_OFFLINE', 'true'), ('BISHENG_RUNTIME_IMAGE_PULL_POLICY', 'never'),
                    ('BISHENG_IMAGE_PULL_POLICY', 'never')]
-        set_env(docker_dir, values)
         if gateway:
-            # Let the release installer enforce its Gateway acceptance gate.
-            run(['bash', docker_dir / 'install.sh', '--gateway', '--license-file', license_path,
-                 '--public-url', args.public_url, '--prepare-only'])
+            load_images(gateway_archive)
+            actual = subprocess.check_output(['docker', 'image', 'inspect', '--format',
+                                              '{{.Os}}/{{.Architecture}}', gateway['image']], text=True).strip()
+            if actual != 'linux/' + index['arch']:
+                fail('Gateway 本地镜像架构不匹配：' + gateway['image'])
+            values.append(('BISHENG_GATEWAY_IMAGE', gateway['image']))
+        set_env(docker_dir, values)
         with os.fdopen(3, closefd=False) as terminal:
-            run(['bash', docker_dir / 'install.sh', '--offline'], stdin=terminal)
+            run(installer + ['--offline'], stdin=terminal)
         print('离线安装器已完成配置与启动。部署目录：' + str(docker_dir))
         return
     load_images(bundle / archive)

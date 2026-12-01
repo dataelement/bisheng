@@ -1,5 +1,7 @@
 # Code Review Report
 
+> 最新修复结论见末尾 Gateway 部署恢复复核及 `docs/reviews/gateway-deploy-fix-20261201.md`；早期报告保留各自基线和验证范围。
+
 Feature：F003 unified offline delivery。Base：origin/feat/3.1.0-offline-bundle（cf8de9c0dc）。首轮审查包含完整实现提交 41bf5d60cd 及随后边界修正。实现与 CI 修复已推送 `codex/offline-bundle-deploy-20261127`，未合入目标发版线。
 
 | Dimension | High | Medium | Low | Status |
@@ -28,3 +30,10 @@ Overall：PASS（实现、自动化与真实 amd64 测试包发布范围）；AR
 复核 `014d915834` 到本次合并树的完整 diff，重点检查安装器调用链、凭据准备/就绪检查、镜像禁止拉取、Gateway 限制、发布索引顺序和路径校验。保留发版线凭据流程；新版安装目录委托原 install.sh，原终端由 fd 3 传递，不再直接 Compose 绕过凭据准备。中间件配置种子缺镜像时也遵守 never 策略。构建 Compose 占位仅用于镜像解析，不进入交付凭据。Unicode 仅对归档成员放行，索引路径限制未放宽，拒绝越界和链接的用例继续通过。
 
 复核结果：无新增阻断发现，可以合并。专项 CLI 与安装器均 22/22 通过，原有凭据 17 项 fixture 失败与原始目标完全一致；详情见 e2e-report.md。本次不声称新版 Gateway/ARM/全栈实机已验收，原有 Gateway 拒绝条件保持。
+
+
+## 2026-12-01 Gateway 部署恢复复核
+
+基线 `23d5f237c1`。按七维度检查普通/离线入口、共享凭据和 HMAC、受限 MySQL 客户端、初始化、重试、许可状态及 Nginx 路由。修正初始化中未使用密码文件、缺失许可/密钥/路由、启动初始未知许可误报和重复部署静态 DNS 缓存等问题。保留密码与密钥，不隐式 ALTER USER；原自动改密流程未恢复 Gateway 消费者时在账号写入前拒绝该维护操作。
+
+95 项组合回归、23 项离线 CLI、23 项 Bash 安装器与既有打包上传回归通过；实际 Compose 解析 20 个服务及共享配置通过。Ruff、语法、QA 八列与差异检查通过，无架构 VIOLATION。七维度无剩余 HIGH/MEDIUM 发现，Overall PASS（代码及本地自动化范围）。未重新出包或部署 109，实机边界和具体记录见 `docs/reviews/gateway-deploy-fix-20261201.md`。

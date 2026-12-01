@@ -26,7 +26,7 @@ bash docker/install.sh --gateway \
   --public-url http://服务器IP:3001
 ```
 
-Gateway 与基础服务位于同一个 Compose 文件，通过 `gateway` profile 启用。脚本配置 license、共享密钥、数据库初始化及 Nginx 的 API/WebSocket 转发。没有 license 文件路径则跳过 Gateway；提供了不存在、不可读或空文件则停止。license 的有效性和期限由 Gateway 校验。
+Gateway 与基础服务位于同一个 Compose 文件，通过 `gateway` profile 启用。脚本配置 license、共享密钥、数据库初始化及 Nginx 的 API/WebSocket 转发。显式启用时必须提供可读、非空的 license；交互终端缺少路径时提示输入，非交互缺失则停止。安装器等待 Gateway 授权状态接口就绪，许可无效或过期时不会报告部署成功。
 
 后续重复执行会保留 `.env` 中的 Gateway 配置。使用 `--no-gateway` 可恢复直接转发；该选项不会删除数据，也不停止已经运行的 Gateway。
 
@@ -50,11 +50,11 @@ MySQL 5.7 不支持 DSH outbox 查询使用的窗口函数。新安装的 `gatew
 若只缺两张 DSH 表，可单独执行
 [gateway/f111_dsh_content_safety_mysql.sql](gateway/f111_dsh_content_safety_mysql.sql)。
 该脚本仅创建缺失表，不修改已有数据，也不会修复已有表的字段或索引差异。
-同栈 MySQL 可在代码根目录执行以下命令补表（示例密码沿用 Compose 模板；若已改密码需同步调整）：
+同栈 MySQL 可在代码根目录执行以下命令补表，读取安装器生成的受限客户端凭据文件，无需在命令中填写 root 密码：
 
 ```bash
 docker compose --env-file docker/.env -f docker/docker-compose.yml exec -T \
-  -e MYSQL_PWD=1234 mysql mysql -u root bisheng_gateway \
+  mysql mysql --defaults-extra-file=/run/secrets/mysql-client.cnf --host=127.0.0.1 bisheng_gateway \
   < docker/gateway/f111_dsh_content_safety_mysql.sql
 ```
 
@@ -95,7 +95,7 @@ tar xzf docker.tar.gz
 bash docker/install.sh --offline
 ```
 
-`--offline` 只导入包内镜像并跳过 `docker login` 和 `compose pull`。默认包没有 gateway、ft 镜像，不要同时加 `--gateway` 或 `--ft`。新包使用 gzip 压缩镜像，目标机需要 `gzip`；旧版 zstd 包仍需 `zstd`。
+`--offline` 导入基础镜像并设置禁止拉取策略，继续复用凭据准备和就绪检查。需要 Gateway 时优先使用 [统一离线入口](offline-install.md) 的 `deploy.sh install --gateway`，它会先导入并固定随包 Gateway 镜像；直接调用 `install.sh --offline --gateway` 则需要提前将匹配镜像导入本地。FT 不在基础包内。新包使用 gzip 压缩镜像，目标机需要 `gzip`；旧版 zstd 包仍需 `zstd`。
 
 ARM 主机需要将每个启用服务的镜像替换为兼容 ARM 的 tag 或多架构镜像。Gateway 需使用经确认兼容 ARM 的版本，通过 `BISHENG_GATEWAY_IMAGE` 指定。Socket proxy 的 AMD64 tag 为 `0.3.0`，ARM64 部署需设置 `DOCKER_SOCKET_PROXY_IMAGE=cr.dataelem.com/tecnativa/docker-socket-proxy:0.3.0-arm64`；沙箱必须使用可用的对应架构镜像。
 
@@ -196,7 +196,7 @@ docker compose logs gateway
 
 正常部署与失败处理见 [HTML 运维手册](中间件凭据运维手册.html)。无人值守仅需由自动化平台在 `.env` 配置 `BISHENG_CREDENTIAL_INPUTS_FILE` 指向受限密码文件清单，执行命令不变。辅助 `credentials.sh` 的显式路径参数保留用于专项维护。
 
-应用配置中的受管密码字段加密保存，原生中间件文件以受限明文挂载。主密钥不写入代码或镜像，不可对所有人放开。普通部署账号需要 Docker 授权和文件访问权；rootless 和 Gateway 当前明确拒绝或不在通过范围。本次不修改 Helm Chart。Milvus 原生内部消息中的 Base64 凭据按用户确认保留例外，不视为加密。标准新装 ES 为单机 HTTP 策略；集群、TLS、外部组件和多节点按专项方案验证。
+应用配置中的受管密码字段加密保存，原生中间件文件以受限明文挂载。主密钥不写入代码或镜像，不可对所有人放开。普通部署账号需要 Docker 授权和文件访问权；rootless 仍明确拒绝。Gateway 使用相同安装入口，读取受限配置中的 Redis 凭据和 MySQL 客户端文件；业务账号密码和 HMAC 密钥按已有 `.env` 约定生成并保留，重复部署不隐式修改既有 Gateway 数据库账号。本次不修改 Helm Chart。Milvus 原生内部消息中的 Base64 凭据按用户确认保留例外，不视为加密。标准新装 ES 为单机 HTTP 策略；集群、TLS、外部组件和多节点按专项方案验证。
 
 ### 重新部署时修改密码
 

@@ -13,7 +13,7 @@
 - 一个根目录 `deploy.sh` 作为用户入口，Bash 调度嵌入的 Python 标准库逻辑，curl 使用 stdin 配置接收认证。无额外运行时 `.py` 文件。跨端脚本若将来提供原生 Windows 可执行程序再重审 Bash 前提。
 - 固定版本索引代替枚举 Nexus 或逐个探测分卷；清单包含准确顺序、字节数和 SHA256，不使用 latest。发行路径 `deploy/bisheng/<version>/<arch>/download.json`。
 - Gateway 单独保存为可选组件，版本从同一发行 docker 目录的 `.env.example` 与 Compose 实际解析结果读取；由 `docker pull --platform`、image inspect 和 RepoDigest 校验后归档。不假设 ARM 后缀；需要其他镜像时先改发行 Compose 配置。
-- `install` 复用 `install.sh --prepare-only` 生成配置，自己完成受校验的镜像导入与 `compose up --pull never --no-build`，避免当前 `--offline --gateway` 互斥限制；不触发 install.sh 的在线登录和 pull。
+- 对含凭据安装器的发行包，`install` 先用同一安装器准备参数，导入并固定 Gateway 镜像，然后将原终端交给 `install.sh --offline` 完成凭据准备与启动；不绕过安装器。旧版发行包保留原有本地导入及 Compose 禁拉取启动分支。
 - 分卷以连续流解 tar，解到临时目录并验证内层归档后原子移动。重复安装保留已展开的 docker 配置与数据，不重新覆盖 `.env` 或轮换运行时密钥。
 
 ## 4.1 数据流
@@ -40,6 +40,8 @@ Nexus 下载凭据仅在电脑内存/进程环境中使用；curl 凭据由 stdi
 
 | 行为 | 后果与处理 |
 | --- | --- |
+| Gateway 在有密码 MySQL 上初始化 | 必须用挂载的 mysql-client.cnf，禁止回退无密码 root；仅创建不存在的业务账号并核对保存密码，不隐式 ALTER USER。处理于 docker/gateway/init.sh |
+| 重新生成 Nginx 目录 | 内容不变时复用原挂载路径，路由变更时切换新目录；Gateway 部署仍显式重建 frontend，刷新后端重建后的静态 upstream DNS，避免进程继续使用旧地址。处理于 gateway-install.sh |
 | Python 源码通过 stdin heredoc 运行 | Python 的 stdin 不是交互终端；用户名/密码提示由外层 Bash 在进入 heredoc 前完成 |
 | macOS tar 自动产生 AppleDouble 元数据 | 顶层额外文件不符合发行布局；构建时 COPYFILE_DISABLE=1，解包继续拒绝越界/链接 |
 | macOS sha256sum 对格式错误的校验行可能返回0 | 回归用合法长度但摘要错误的数据验证失败路径；新统一脚本使用 Python 流式 SHA256 精确匹配 |
@@ -73,8 +75,22 @@ GitHub runner 从 CR 拉取后端镜像时出现超过 20 分钟无输出的情�
 
 ## 2026-12-01：合入发版线的适配
 
-发版线基线 `014d915834` 已切换凭据安装流程。含 `lib/credential-install.sh` 的包由 `deploy.sh` 保留原终端 stdin、设置禁止拉取策略后委托 `install.sh --offline` 完成密码、凭据、就绪检查与启动；旧版包继续使用已在 109 验证的安装分支。保留新版安装器原有 Gateway 拒绝条件，不通过直接 Compose 启动绕过。此前成功的测试包固定不变，不据此宣称合并版 Gateway 已验收。
+发版线基线 `014d915834` 已切换凭据安装流程。含 `lib/credential-install.sh` 的包由 `deploy.sh` 保留原终端 stdin、设置禁止拉取策略后委托 `install.sh --offline` 完成密码、凭据、就绪检查与启动；旧版包继续使用已在 109 验证的安装分支。Gateway 拒绝条件现已由完整配置、凭据认证、启动及授权检查替代；离线入口不会直接 Compose 绕过凭据流程。此前成功的测试包固定不变，不将其旧实机结果冒充本次修复的实机验证。
 
 构建时解析 Compose 镜像仅使用临时结构占位文件，不生成或携带真实凭据。解包允许 Unicode 文件名以兼容发版线中文运维手册，下载索引仍只接受原 ASCII 路径；绝对路径、父目录、符号链接和特殊文件仍拒绝。
 
 F001 编号已被发版线积分功能使用，离线包文档统一调整为 F003，保留发版线 release-contract 全部业务归属和不变量，并加入 INV-OFFLINE-1 至 INV-OFFLINE-3。
+
+
+## 2026-12-01：恢复 Gateway 部署
+
+基于 `feat/3.1.0=23d5f237c1` 修复既有 AC-05 回归，不新增业务接口、表结构或部署参数。`docker/lib/gateway-install.sh` 负责许可/公开地址校验、稳定保存共享密钥及业务账号密码、API/WebSocket 路由生成、Gateway 启动与许可状态探针；普通入口、运维包装入口和新版离线包都复用它。
+
+MySQL 初始化使用 `/run/secrets/mysql-client.cnf`，保留 `CREATE USER IF NOT EXISTS` 语义，验证保存的 Gateway 账号密码能连接其独立数据库；不通过重复安装自动轮换业务账号。受管 Redis 凭据沿用凭据包的 `gateway-application.yml`，业务配置的 HMAC `!env` 引用保留，支持普通部署后再启用 Gateway。
+
+离线入口校验并导入 Gateway 归档、核对镜像架构、将实际镜像引用写入 `.env`，携带相同 Gateway 参数和原 stdin 调用 `install.sh --offline`。安装器拒绝缺少本地 Gateway 镜像，不登录或拉取；首次启动先完成数据库初始化和 Gateway，再启动全栈，全部应用及 Gateway 授权状态通过后才报告成功。
+
+依赖保持 Bash/常用系统命令及 Docker；普通在线安装不依赖宿主 Python，授权探针使用已运行后端镜像内的 Python 标准库。未增加 Go 内存解密组件，也未改变原生文件的受限明文挂载策略。
+
+
+补充边界：现有自动改密编排仅恢复 backend/worker/frontend；Gateway 模式选中改密时写前拒绝，避免消费者停下后无法完整恢复。普通新装、全部保留的重复部署和启用/关闭 Gateway 不受此限制。该专项扩展不属于本次部署修复。

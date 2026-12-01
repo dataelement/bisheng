@@ -13,6 +13,7 @@ source "${SCRIPT_DIR}/lib/credential-rotate.sh"
 source "${SCRIPT_DIR}/lib/credential-runtime.sh"
 source "${SCRIPT_DIR}/lib/credential-sealed-migrate.sh"
 source "${SCRIPT_DIR}/lib/credential-es-migrate.sh"
+source "${SCRIPT_DIR}/lib/gateway-install.sh"
 die() { printf '此次部署脚本执行失败：%s\n' "$*" >&2; exit 1; }
 deploy_succeed() {
   [[ -z ${1:-} ]] || printf '%s\n' "$1"
@@ -145,9 +146,9 @@ fi
 [[ -f "$ENV_FILE" ]] || cp "${SCRIPT_DIR}/.env.example" "$ENV_FILE"
 chmod 600 "$ENV_FILE"
 if [[ "$OFFLINE" == true ]]; then
-  [[ "$GATEWAY_CHOICE" != true && "$FT_CHOICE" != true ]] || die '基础离线包不含 gateway 和 ft 镜像'
+  [[ "$FT_CHOICE" != true ]] || die '基础离线包不含 ft 镜像'
   case ",$(env_get "$ENV_FILE" COMPOSE_PROFILES)," in
-    *,gateway,*|*,ft,*) die '基础离线包不含 gateway 和 ft 镜像，请先移除对应 profile' ;;
+    *,ft,*) die '基础离线包不含 ft 镜像，请先移除对应 profile' ;;
   esac
   if [[ $PREPARE_ONLY != true ]]; then offline_load; fi
   env_set "$ENV_FILE" BISHENG_IMAGE_PULL_POLICY never
@@ -157,6 +158,9 @@ compose() {
   if [[ $OFFLINE == true && ${1:-} == up ]]; then
     shift
     "${COMPOSE[@]}" --env-file "$ENV_FILE" -f "${SCRIPT_DIR}/docker-compose.yml" up --pull never --no-build "$@"
+  elif [[ $OFFLINE == true && ${1:-} == run ]]; then
+    shift
+    "${COMPOSE[@]}" --env-file "$ENV_FILE" -f "${SCRIPT_DIR}/docker-compose.yml" run --pull never "$@"
   else
     "${COMPOSE[@]}" --env-file "$ENV_FILE" -f "${SCRIPT_DIR}/docker-compose.yml" "$@"
   fi
@@ -171,9 +175,13 @@ if [[ -z "$GATEWAY_CHOICE" ]]; then
   case ",$profiles," in *,gateway,*) GATEWAY_CHOICE=true ;; esac
 fi
 if [[ "$GATEWAY_CHOICE" = true ]]; then
-  die '当前加密文件版本尚未完成Gateway许可镜像的内存凭据适配验收；未修改账号，请使用已验证的标准部署模式'
+  gateway_prepare
+  if [[ $OFFLINE == true && $PREPARE_ONLY != true ]]; then
+    docker image inspect "$(env_get "$ENV_FILE" BISHENG_GATEWAY_IMAGE)" >/dev/null 2>&1 \
+      || die 'Gateway 离线镜像不存在，请通过 deploy.sh install --gateway 导入交付组件'
+  fi
 elif [[ -n "$LICENSE_FILE" || -n "$PUBLIC_URL" ]]; then
-  die 'Gateway参数需要--gateway；当前加密文件版本尚不支持此模式'
+  die 'Gateway 参数需要 --gateway'
 fi
 if [[ -n "$GATEWAY_CHOICE" ]]; then
   env_set "$ENV_FILE" COMPOSE_PROFILES "$(set_gateway_profile "$profiles" "$GATEWAY_CHOICE")"
@@ -286,6 +294,9 @@ for setting in BISHENG_ES_REST_TLS BISHENG_ES_SKIP_TRANSPORT_TLS; do
   fi
 done
 credential_setup
+if [[ $GATEWAY_CHOICE == true ]]; then
+  [[ -r $BUNDLE/gateway-application.yml ]] || die '现用凭据包缺少 Gateway 配置，请使用本版本配套配置包'
+fi
 # Native daemons drop root privileges. Only the explicitly mounted bundle
 # files get group-read; key file stays private. The host directory remains 0700.
 # Choose a dedicated deployment group on shared hosts.
@@ -331,6 +342,8 @@ fi
 credential_sealed_migration_run
 if [[ $credential_es_defer_rotation = true ]]; then credential_rotation_select; fi
 if [[ -n ${credential_rotation_manifest:-}${credential_rotation_session:-} ]]; then
+  [[ $GATEWAY_CHOICE != true ]] \
+    || die 'Gateway 模式的自动中间件改密尚未接入 Gateway 消费者恢复；本次未修改账号，请保留现用密码部署'
   if [[ $credential_adopt = true ]]; then credential_migrate_database; fi
   credential_rotation_run || die '改密编排没有完成，保留计划后重试原命令'
   credential_lock_release
@@ -345,7 +358,10 @@ if [[ $credential_adopt = true || ${credential_preserve_native:-false} = true ]]
   # All native identities and their original mounts stay unchanged during key
   # adoption. Recreating them with fresh authentication would be a password change.
   compose up -d --no-deps --force-recreate backend backend_worker
+  gateway_start preserve-native
   compose up -d --no-deps frontend
+  credential_wait_apps
+  gateway_wait_ready
   credential_lock_release
   deploy_succeed '密钥外置迁移与应用启动已执行，原密码/认证状态保留；请验证组织同步、沙箱及业务，待治理密码不表示已完成改密。'
 fi
@@ -355,8 +371,10 @@ credential_online_enforce=true
 if [[ -f $BUNDLE/deployment-policy.json ]]; then credential_online_enforce=''; fi
 credential_start_native
 compose up -d --no-deps --force-recreate backend backend_worker
+gateway_start
 compose up -d
 credential_wait_apps
+gateway_wait_ready
 credential_show_generated
 credential_lock_release
 deploy_succeed '已执行启动；部署凭据已保存，后续继续使用原命令即可。请使用 Compose ps / logs 确认业务就绪。'
