@@ -359,8 +359,8 @@ async def test_ac84_search_unavailable_fails_the_node(memory_db, wired):
 # ---- AC-86 log --------------------------------------------------------------------------
 
 
-async def test_ac86_log_has_query_and_count_but_no_content(memory_db, wired):
-    """AC-86: the run log records the query and the number of items, never item text."""
+async def test_ac86_log_has_query_and_retrieved_items(memory_db, wired):
+    """AC-86: the run log shows the query and the retrieved items, under bare keys with labels."""
     register_chat(memory_db, CHAT)
     await wired.service.write(_ctx(), "remember", content="用户喜欢川菜", type="preference")
     await wired.service.write(_ctx(), "remember", content="用户喜欢川菜馆子", type="preference")
@@ -369,8 +369,7 @@ async def test_ac86_log_has_query_and_count_but_no_content(memory_db, wired):
     log = cb.ends[-1].log_data
     flat = {entry["key"]: entry["value"] for round_ in log for entry in round_}
     assert len(out) == 2
-    assert flat == {"query": "喜欢川菜", "retrieved_count": 2}
-    assert "用户喜欢川菜" not in str(log)
+    assert flat == {"query": "喜欢川菜", "retrieved_memory": out}
 
 
 # ---- no turn records, no resident injection, no write ability -----------------------------

@@ -589,9 +589,6 @@
       "retrieved_memory": {
         "label": "検索されたメモリ",
         "help": "検索されたメモリ項目のリストです。各項目には本文と記録日時などが含まれます。"
-      },
-      "retrieved_count": {
-        "label": "検索件数"
       }
     },
     "report": {
