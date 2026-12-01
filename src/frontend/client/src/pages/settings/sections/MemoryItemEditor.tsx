@@ -54,7 +54,7 @@ export function MemoryItemEditor({ open, onOpenChange, onSubmit }: MemoryItemEdi
       submitting={saving}
       footer={
         <>
-          <Button variant="outlined" onClick={() => onOpenChange(false)} disabled={saving}>
+          <Button color="default" variant="outlined" onClick={() => onOpenChange(false)} disabled={saving}>
             {localize("memory.cancel")}
           </Button>
           <Button onClick={handleSave} loading={saving} disabled={!content.trim()}>

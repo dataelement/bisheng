@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import type { AgentEvent } from "~/api/chatApi";
 import type { MemoryItem } from "~/api/memory";
 import DeepThinkingGroup from "~/components/Chat/Messages/DeepThinkingGroup";
@@ -7,11 +8,9 @@ import DeepThinkingGroup from "~/components/Chat/Messages/DeepThinkingGroup";
 // F132 (AC-87, 2026-11-14): the items a turn looked up are listed on its search step,
 // and searches fired back to back read as one step.
 const mockList = jest.fn();
-const mockDelete = jest.fn();
 jest.mock("~/api/memory", () => ({
   ...jest.requireActual("~/api/memory"),
   listMemoryItemsApi: () => mockList(),
-  deleteMemoryItemApi: (id: string) => mockDelete(id),
 }));
 // Reasoning text itself is not under test here (it reads a Recoil setting).
 jest.mock("~/components/Chat/Messages/ThinkingContent", () => ({
@@ -44,18 +43,27 @@ const search = (id: string, ids: string[]): AgentEvent =>
     results: { redacted: true, op: "search", item_ids: ids, ok: true, reason_code: null },
   }) as unknown as AgentEvent;
 
+function MemorySettingsDestination() {
+  const { pathname, state } = useLocation();
+  return <h1>{pathname} for {state?.memoryItemId} from {state?.settingsOrigin?.path}</h1>;
+}
+
 function renderGroup(events: AgentEvent[]) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <DeepThinkingGroup events={events} isStreaming={true} />
+      <MemoryRouter initialEntries={["/c/c1?view=chat#last"]}>
+        <Routes>
+          <Route path="/c/c1" element={<DeepThinkingGroup events={events} isStreaming={true} />} />
+          <Route path="/settings/memory" element={<MemorySettingsDestination />} />
+        </Routes>
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }
 
 beforeEach(() => {
   mockList.mockResolvedValue([item("a", "Trip to Hainan in December"), item("b", "Prefers short answers")]);
-  mockDelete.mockResolvedValue(undefined);
 });
 
 it("merges back-to-back searches into one row and lists their distinct items on demand", async () => {
@@ -66,14 +74,13 @@ it("merges back-to-back searches into one row and lists their distinct items on 
   expect(mockList).not.toHaveBeenCalled();
 
   fireEvent.click(rows[0]);
-  expect(await screen.findByText("Trip to Hainan in December")).toBeInTheDocument();
-  expect(screen.getByText("Prefers short answers")).toBeInTheDocument();
+  const firstHit = await screen.findByRole("link", { name: "Trip to Hainan in December" });
+  expect(firstHit).toHaveAttribute("href", "/settings/memory");
+  expect(screen.getByRole("link", { name: "Prefers short answers" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "memory.delete" })).not.toBeInTheDocument();
 
-  // The server no longer has the item once it is deleted.
-  mockList.mockResolvedValue([item("b", "Prefers short answers")]);
-  fireEvent.click(screen.getAllByRole("button", { name: "memory.delete" })[0]);
-  await waitFor(() => expect(mockDelete).toHaveBeenCalledWith("a"));
-  await waitFor(() => expect(screen.queryByText("Trip to Hainan in December")).toBeNull());
+  fireEvent.click(firstHit);
+  expect(screen.getByRole("heading")).toHaveTextContent("/settings/memory for a from /c/c1?view=chat#last");
 });
 
 it("keeps searches separated by reasoning as separate rows", () => {

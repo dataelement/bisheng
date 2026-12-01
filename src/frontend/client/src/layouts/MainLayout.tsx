@@ -94,10 +94,13 @@ export default function MainLayout() {
   const isQueryDrivenRoute =
     isSkillsRoute || isSquareRoute || isCapabilitiesRoute;
   const isKnowledgeRoute = /^\/knowledge(\/|$)/.test(pathname);
-  // Knowledge, channel pages and app conversations use the active router context,
-  // including the selected list tab, the current conversation, and its entry surface.
+  // Settings also need the active router context for their return route and search target.
   const isLiveRoute =
-    isQueryDrivenRoute || isKnowledgeRoute || isChannelRoute || isAppChatRoute;
+    isQueryDrivenRoute ||
+    isKnowledgeRoute ||
+    isChannelRoute ||
+    isAppChatRoute ||
+    isSettingsRoute;
   const [systemMenuOpen, setSystemMenuOpen] = useRecoilState(
     store.mobileSystemMenuOpenState,
   );
@@ -242,7 +245,6 @@ export default function MainLayout() {
     if (/^\/(apps|app)(\/|$)/.test(pathname)) return "apps_tab";
     if (/^\/channel(\/|$)/.test(pathname)) return "channel_tab";
     if (pathname.startsWith("/knowledge")) return "knowledge_tab";
-    if (isSettingsRoute) return "settings_tab";
     return "other";
   })();
 
@@ -287,6 +289,7 @@ export default function MainLayout() {
         {isMenuUnavailableRoute || isLiveRoute ? (
           // Route-driven pages consume the current router context directly.
           <div
+            data-workbench-panel={isSettingsRoute ? true : undefined}
             className={cn(
               "flex flex-col bg-white",
               desktopViewport.viewport,
@@ -305,7 +308,8 @@ export default function MainLayout() {
             !hostOwnsHeader &&
             !isChannelRoute &&
             !isAppChatRoute &&
-            !isKnowledgeRoute ? (
+            !isKnowledgeRoute &&
+            !isSettingsRoute ? (
               <div
                 className={cn(
                   "top-0 z-[50] shrink-0",

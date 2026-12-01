@@ -26,10 +26,12 @@ describe("settings history", () => {
       readSettingsRouteState({
         fromSettingsMenu: true,
         ignored: "value",
+        memoryItemId: "memory-1",
         settingsOrigin: { historyIndex: 4, path: "/c/123?mode=daily" },
       }),
     ).toEqual({
       fromSettingsMenu: true,
+      memoryItemId: "memory-1",
       settingsOrigin: { historyIndex: 4, path: "/c/123?mode=daily" },
     });
 
@@ -39,6 +41,7 @@ describe("settings history", () => {
     expect(
       readSettingsRouteState({ settingsOrigin: { historyIndex: 1, path: "https://example.com" } }),
     ).toEqual({});
+    expect(readSettingsRouteState({ memoryItemId: 42 })).toEqual({});
   });
 
   it("jumps over any settings-only entries to the source history position", () => {

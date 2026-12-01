@@ -3281,7 +3281,9 @@
       "op_forget": "Forgot",
       "item_gone": "This memory has been cleared",
       "undo": "Undo",
-      "undone": "Undone",
+      "undo_confirm_title": "Undo this memory change?",
+      "undo_confirm_description": "This will restore the memory to its state before this change.",
+      "undo_confirm_action": "Confirm undo",
       "undo_failed": "Could not undo. Please try again."
     },
     "tool_operation": "Memory operation",
@@ -3313,13 +3315,9 @@
       "reason_other": "the operation did not succeed"
     },
     "field": {
+      "content": "Content",
       "type": "Category",
       "source": "Source"
-    },
-    "group": {
-      "preference": "Preferences",
-      "fact": "Facts",
-      "experience": "Experiences"
     }
   },
   "runTool": {

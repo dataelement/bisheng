@@ -3210,7 +3210,9 @@
       "op_forget": "忘掉",
       "item_gone": "这条记忆已被清空",
       "undo": "撤销",
-      "undone": "已撤销",
+      "undo_confirm_title": "撤销这次记忆操作？",
+      "undo_confirm_description": "撤销后，这条记忆将恢复到本次操作前的状态。",
+      "undo_confirm_action": "确认撤销",
       "undo_failed": "撤销失败，请重试"
     },
     "tool_operation": "记忆操作",
@@ -3242,13 +3244,9 @@
       "reason_other": "操作没有成功"
     },
     "field": {
+      "content": "内容",
       "type": "分类",
       "source": "来源"
-    },
-    "group": {
-      "preference": "偏好",
-      "fact": "事实",
-      "experience": "经验"
     }
   },
   "runTool": {
