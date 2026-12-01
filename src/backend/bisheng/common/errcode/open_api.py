@@ -248,14 +248,40 @@ class QwenworkSsoUserNotFoundError(QwenworkSsoError):
     http_status = 403
 
 
+class QwenworkSsoNoActiveTenantError(QwenworkSsoUserNotFoundError):
+    """The account is here, but it belongs to no active tenant of ours.
+
+    Same code, same message and same HTTP status as its parent — the
+    caller learns no more than "no active account matches". It is a class
+    of its own so the refusal audit can file the two causes apart: an
+    employee missing from the library is fixed in ``user_source`` /
+    ``user_id_field``, an account without a tenant binding is fixed in the
+    org sync.
+    """
+
+
 class QwenworkSsoUnavailableError(QwenworkSsoError):
     """The SSO userinfo endpoint could not be reached or answered garbage.
 
     Also used when the answer is not something we can act on: an id we do
-    not know, or two accounts at once. Those are deployment faults rather
-    than a caller's, so the message says which one it was.
+    not know. Those are deployment faults rather than a caller's, so the
+    message says which one it was.
     """
 
     Code = 26063
     Msg = "The sign-in service could not verify the token right now"
+    http_status = 503
+
+
+class QwenworkSsoAmbiguousAccountError(QwenworkSsoUnavailableError):
+    """The answer named more than one account here.
+
+    A class of its own for the same reason as
+    ``QwenworkSsoNoActiveTenantError``: this is the one refusal an
+    operator has to act on, and it must not be recognised by the wording
+    of its message — a rewording would silently stop the audit.
+    """
+
+    Code = 26063
+    Msg = "The unified sign-in answer names more than one account here"
     http_status = 503

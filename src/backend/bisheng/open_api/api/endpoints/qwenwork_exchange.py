@@ -10,8 +10,11 @@ SSO itself.
 from typing import Literal
 
 from fastapi import APIRouter, Header, Request, Response
+from fastapi.responses import JSONResponse
+from loguru import logger
 from pydantic import BaseModel, ConfigDict
 
+from bisheng.common.errcode.base import BaseErrorCode
 from bisheng.common.errcode.open_api import QwenworkSsoError, QwenworkSsoTokenInvalidError
 from bisheng.common.schemas.api import UnifiedResponseModel, resp_200
 from bisheng.open_api.api.exception_handlers import open_api_auth_exception_handler
@@ -50,6 +53,20 @@ def _bearer(authorization: str | None) -> str:
     return text[7:].strip()
 
 
+def _business_error_body(exc: BaseErrorCode) -> dict:
+    """The body the platform's own handler gives a business error.
+
+    The endpoint catches the errors that are not ours (a disabled tenant,
+    a closed personal token slot) so the answer can carry the same
+    ``Cache-Control: no-store`` every other answer here carries. The body
+    has to stay the one the platform's handler would have produced, or a
+    caller that reads it sees a different answer than it would have.
+    """
+
+    data = {"exception": str(exc), **exc.kwargs} if exc.kwargs else {"exception": str(exc)}
+    return {"status_code": exc.code, "status_message": exc.message, "data": data}
+
+
 @router.post("/exchange", response_model=UnifiedResponseModel[PersonalTokenIssued | QwenworkSession])
 async def exchange(
     payload: QwenworkExchangeRequest,
@@ -59,10 +76,12 @@ async def exchange(
 ):
     # Both answers carry a credential in the body: nothing may cache them.
     response.headers["Cache-Control"] = "no-store"
-    token = _bearer(authorization)
     ip_address = get_request_ip(request)
 
     try:
+        # Inside the try: a missing or malformed bearer is a refusal of ours,
+        # and it has to come back the way every other refusal here does.
+        token = _bearer(authorization)
         if payload.grant == GRANT_SESSION:
             from bisheng.user.domain.services.auth import AuthJwt, LoginUser
 
@@ -93,3 +112,14 @@ async def exchange(
         refusal = await open_api_auth_exception_handler(request, exc)
         refusal.headers["Cache-Control"] = "no-store"
         return refusal
+    except BaseErrorCode as exc:
+        # A refusal that is not ours (a disabled tenant, a closed personal
+        # token slot): the platform's handler would answer with this body
+        # and no header, so the body is rebuilt here — and the header is
+        # added, because this answer may carry a credential too.
+        logger.error(f"{request.method} {request.url} {exc!s}")
+        return JSONResponse(
+            status_code=200,
+            content=_business_error_body(exc),
+            headers={"Cache-Control": "no-store"},
+        )

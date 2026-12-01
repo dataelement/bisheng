@@ -31,7 +31,7 @@
 | AC-05 | `grant=pat` 签发的令牌落在新的第三个用途位 `qwenwork`，权限位仍是 `knowledge:read`，有效期取租户设置与 `pat_ttl_hours`（默认 12 小时）的较小值；重复换票只作废 `qwenwork` 位的旧令牌，自签位与连接器位不受影响。 |
 | AC-06 | `grant=session` 默认关闭（`allow_session=false`，拒绝 26060），开启后与密码登录走同样的放行判断（无可用菜单或角色的账号拒绝、租户停用拒绝），会话有效期取 `session_ttl_minutes`（默认 120 分钟，不超过平台 JWT 有效期），写入登录 Cookie 并在响应里给出令牌与 `expires_in`，同时写标准登录审计。 |
 | AC-07 | 同一把统一认证令牌的 userinfo 应答按 `cache_seconds`（默认 60 秒）缓存，被统一认证拒绝的令牌同样缓存，缓存键是令牌的 SHA-256，不保存令牌原文；`userinfo_url` 必须是 https（本机回环除外）。 |
-| AC-08 | 两种应答都带 `Cache-Control: no-store`（被拒的应答也带）；每次换票写审计 `open_api.qwenwork.exchange`（元数据含 `grant`，记录来源 IP），`grant=pat` 另有 `open_api.qwenwork_token.create`；两种 grant 都检查租户状态；审计写不进去不能影响已经签发的凭据。**被拒绝的换票另写审计 `open_api.qwenwork.exchange_refused`**（含业务码与机器可读的原因码、来源 IP，不含员工号与令牌），因为 HTTP 状态上看不出被拒；只写「关于账号的决定」（26062、应答指向多个账号），统一认证不认令牌（26061）与统一认证不可用（26063 的其余三种）不写这条审计；这两个动作在运维审计页可见。 |
+| AC-08 | 这个接口的每个应答都带 `Cache-Control: no-store`（被拒的应答也带，包括不是本功能的拒绝：租户停用、只读令牌位关掉）；每次换票写审计 `open_api.qwenwork.exchange`（元数据含 `grant`，记录来源 IP），`grant=pat` 另有 `open_api.qwenwork_token.create`；两种 grant 都检查租户状态；审计写不进去不能影响已经签发的凭据。**被拒绝的换票另写审计 `open_api.qwenwork.exchange_refused`**（含业务码与机器可读的原因码、来源 IP，不含员工号与令牌），因为 HTTP 状态上看不出被拒；只写「关于账号的决定」（26062、应答指向多个账号），统一认证不认令牌（26061）与统一认证不可用（26063 的其余三种）不写这条审计；原因码按错误的类型判，不认消息文本：`no_account`（知源没有这个人）、`no_active_tenant`（账号在但没有有效租户归属）、`ambiguous_account`（应答指向多个账号）；这两个动作在运维审计页可见，拒绝行写在根租户、由全局超管查。 |
 | AC-09 | 接口路径加入 JWT 中间件豁免清单：请求头里的 Bearer 是统一认证的令牌，不能被当作知源 JWT 解析。 |
 | AC-10 | client 新增 `/qwenwork/sso` 落地页：在千问内嵌 WebView 里用 jsBridge 取令牌，先换会话完成网页登录，再换只读令牌并用 `connector.saveConfig` 写进千问的知源连接器请求头；换票地址与连接器地址都必须与本页同源，连接器名只接受普通标识符；会话与令牌按较早到期者剩余时间的一半续期，失败 5 分钟后重试；跳转只接受站内相对路径；不在千问里打开时提示，不猜测。 |
 | AC-11 | 管理员台账「用途」列识别新用途位，显示「千问免登」。 |

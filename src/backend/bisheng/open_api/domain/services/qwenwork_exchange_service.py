@@ -30,7 +30,9 @@ from sqlmodel import select
 
 from bisheng.common.errcode.base import BaseErrorCode
 from bisheng.common.errcode.open_api import (
+    QwenworkSsoAmbiguousAccountError,
     QwenworkSsoDisabledError,
+    QwenworkSsoNoActiveTenantError,
     QwenworkSsoTokenInvalidError,
     QwenworkSsoUnavailableError,
     QwenworkSsoUserNotFoundError,
@@ -55,33 +57,45 @@ MSG_SSO_UNREACHABLE = "The unified sign-in service could not be reached"
 MSG_SSO_ERROR_ANSWER = "The unified sign-in service answered with an error"
 MSG_SSO_UNREADABLE = "The unified sign-in service answered something we cannot read"
 MSG_NO_USABLE_ID = "The unified sign-in answer carries no employee id we can look up"
-MSG_AMBIGUOUS_ACCOUNT = "The unified sign-in answer names more than one account here"
+# The fifth case — the answer names more than one account — is a class of its
+# own, so it can be told apart by type instead of by the wording of a
+# message: rewording the message would otherwise stop the audit silently.
+MSG_AMBIGUOUS_ACCOUNT = QwenworkSsoAmbiguousAccountError.Msg
 
 # Refusals an operator has to see, and the reason code each is filed under.
-# A decision about an account — this person is not here, or the answer names
-# more than one — is a fact about the deployment, so it is written down. A
-# failure of the sign-in service is not: it repeats for every caller while the
-# service is down, and one row per caller fills the table without telling the
-# operator anything new. That one is in the log.
+# A decision about an account — this person is not here, this account has no
+# active tenant, or the answer names more than one — is a fact about the
+# deployment, so it is written down. A failure of the sign-in service is not:
+# it repeats for every caller while the service is down, and one row per
+# caller fills the table without telling the operator anything new. That one
+# is in the log.
 AUDIT_REASON_NO_ACCOUNT = "no_account"
+AUDIT_REASON_NO_ACTIVE_TENANT = "no_active_tenant"
 AUDIT_REASON_AMBIGUOUS_ACCOUNT = "ambiguous_account"
 
 
 def _audited_refusal_reason(exc: BaseErrorCode) -> str | None:
     """The reason code to file a refusal under, or ``None`` to not audit it.
 
-    An employee we do not have, and an answer that names more than one
-    account, are decisions about the deployment: an operator has to see them,
-    and they do not repeat themselves. A sign-in service that cannot be
-    reached, or answers something we cannot read, does repeat itself — once
-    per caller while it is down — so those stay in the log, where they are
-    already written with their cause.
+    An employee we do not have, an account without an active tenant, and an
+    answer that names more than one account are decisions about the
+    deployment: an operator has to see them, and they do not repeat
+    themselves. A sign-in service that cannot be reached, or answers
+    something we cannot read, does repeat itself — once per caller while it
+    is down — so those stay in the log, where they are already written with
+    their cause.
+
+    The cases are told apart by the type of the error, not by its message:
+    a message that gets reworded must not silently stop the audit.
     """
 
-    if exc.code == QwenworkSsoUserNotFoundError.Code:
-        return AUDIT_REASON_NO_ACCOUNT
-    if exc.code == QwenworkSsoUnavailableError.Code and exc.message == MSG_AMBIGUOUS_ACCOUNT:
+    if isinstance(exc, QwenworkSsoAmbiguousAccountError):
         return AUDIT_REASON_AMBIGUOUS_ACCOUNT
+    # The subclass of "no account" comes first: it is a narrower case.
+    if isinstance(exc, QwenworkSsoNoActiveTenantError):
+        return AUDIT_REASON_NO_ACTIVE_TENANT
+    if isinstance(exc, QwenworkSsoUserNotFoundError):
+        return AUDIT_REASON_NO_ACCOUNT
     return None
 
 
@@ -275,7 +289,7 @@ class QwenworkExchangeService:
                     external_id,
                     len(users),
                 )
-                raise QwenworkSsoUnavailableError(msg=MSG_AMBIGUOUS_ACCOUNT)
+                raise QwenworkSsoAmbiguousAccountError()
             for user in users:
                 # Two candidates naming the same account are one account.
                 matched[int(user.user_id)] = user
@@ -290,7 +304,7 @@ class QwenworkExchangeService:
                 len(matched),
                 ", ".join(sorted({str(user.external_id) for user in matched.values()})),
             )
-            raise QwenworkSsoUnavailableError(msg=MSG_AMBIGUOUS_ACCOUNT)
+            raise QwenworkSsoAmbiguousAccountError()
         if not matched:
             # Not a caller's fault: the answer named ids we do not know, or
             # ids from a value domain our sync did not write. Both point at
@@ -307,11 +321,38 @@ class QwenworkExchangeService:
             # The account exists but belongs to no active tenant of ours:
             # not an employee we can sign in.
             logger.warning("qwenwork_sso account {} has no active tenant binding", user.user_id)
-            raise QwenworkSsoUserNotFoundError()
+            # Its own class, so the audit files this apart from "no such
+            # employee": the two are fixed in different places.
+            raise QwenworkSsoNoActiveTenantError()
         # The employee is active in one tenant at a time (``uk_user_active``
         # keeps one ``is_active`` row per user), so this is the tenant a
         # password login would pick too. There is no choice to make here.
         return QwenworkEmployee(user=user, holder=holder)
+
+    @classmethod
+    def _candidate_statement(cls, external_ids: tuple[str, ...]):
+        """The query that asks the database which rows an id names.
+
+        One marker per candidate, and the comparison stays on the column:
+        which rows an id names is the database's call — its collation
+        decides case, accents, trailing spaces — not Python's.
+
+        Kept apart from the query so a case can pin the shape of the
+        statement: the comparison must not drift back into a Python rule.
+        """
+
+        conf = cls._conf()
+        marks = [
+            case((User.external_id == external_id, 1), else_=0).label(f"match_{index}")
+            for index, external_id in enumerate(external_ids)
+        ]
+        statement = select(User, *marks).where(
+            User.external_id.in_(list(external_ids)),
+            User.delete == 0,
+        )
+        if conf.user_source:
+            statement = statement.where(User.source == conf.user_source)
+        return statement
 
     @classmethod
     async def _accounts_by_external_id(cls, external_ids: tuple[str, ...]) -> dict[int, list[User]]:
@@ -330,19 +371,9 @@ class QwenworkExchangeService:
 
         if not external_ids:
             return {}
-        conf = cls._conf()
-        marks = [
-            case((User.external_id == external_id, 1), else_=0).label(f"match_{index}")
-            for index, external_id in enumerate(external_ids)
-        ]
+        statement = cls._candidate_statement(external_ids)
         with bypass_tenant_filter():
             async with get_async_db_session() as session:
-                statement = select(User, *marks).where(
-                    User.external_id.in_(list(external_ids)),
-                    User.delete == 0,
-                )
-                if conf.user_source:
-                    statement = statement.where(User.source == conf.user_source)
                 rows = list((await session.exec(statement)).all())
         accounts: dict[int, list[User]] = {}
         for row in rows:
@@ -370,6 +401,12 @@ class QwenworkExchangeService:
         if reason_code is None:
             return
         try:
+            # Filed under the root tenant: a refusal often has no tenant to
+            # file it under (the employee may not be here at all), and
+            # guessing one would show it to the wrong tenant admin. The
+            # consequence, to be told to the operator: a tenant admin sees
+            # the successful exchanges of their own people and not the
+            # refusals — refusals are for the global super admin.
             await AuditLogDao.ainsert_v2(
                 tenant_id=ROOT_TENANT_ID,
                 operator_id=0,

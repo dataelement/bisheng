@@ -225,6 +225,8 @@ async def test_missing_bearer_is_refused(client):
 
     assert response.status_code == 200
     assert response.json()["status_code"] == QwenworkSsoTokenInvalidError.Code
+    # A refusal of ours comes back the way every answer here does.
+    assert response.headers["cache-control"] == "no-store"
 
 
 async def test_unknown_or_deleted_employee_is_refused_without_provisioning(client, sso):
@@ -381,7 +383,7 @@ async def test_a_candidate_without_a_tenant_of_ours_does_not_hand_the_token_to_a
     assert response.json()["status_code"] == QwenworkSsoUnavailableError.Code
 
 
-async def test_an_account_without_a_tenant_of_ours_is_refused(client, sso, monkeypatch):
+async def test_an_account_without_a_tenant_of_ours_is_refused(client, sso, employees, monkeypatch):
     """One candidate, one account, but no tenant of ours: nobody to sign in."""
 
     monkeypatch.setattr(settings.open_api.qwenwork_sso, "user_id_field", "primary")
@@ -391,6 +393,13 @@ async def test_an_account_without_a_tenant_of_ours_is_refused(client, sso, monke
 
     assert response.status_code == 200
     assert response.json()["status_code"] == QwenworkSsoUserNotFoundError.Code
+    # The account is here but has no tenant: the caller learns no more than
+    # "no active account matches", while the audit files it apart from an
+    # employee we do not have — the two are fixed in different places.
+    refusals = [e for e in employees["audits"] if e.get("action") == "open_api.qwenwork.exchange_refused"]
+    assert refusals
+    assert refusals[-1]["metadata"]["reason_code"] == exchange_module.AUDIT_REASON_NO_ACTIVE_TENANT
+    assert refusals[-1]["metadata"]["code"] == QwenworkSsoUserNotFoundError.Code
 
 
 async def test_an_id_naming_two_accounts_is_refused(client, sso, monkeypatch):
@@ -713,6 +722,26 @@ def test_the_source_the_sync_writes_is_the_shipped_default():
     assert QwenworkSsoConf().user_source == DEFAULT_SSO_SYNC_SOURCE
 
 
+def test_the_comparison_stays_on_the_column():
+    """One marker per candidate: the comparison is the database's, not Python's.
+
+    Which rows an id names is decided by the column's collation, so the
+    comparison has to stay on the column. A Python rule (a lower-cased
+    key, say) is a second rule that only approximates it, and the two
+    disagree on exactly the rows that matter: the ones the database calls
+    equal.
+    """
+
+    statement = QwenworkExchangeService._candidate_statement(("E1001", "E2002"))
+    sql = str(statement.compile())
+
+    # One marker per candidate: the grouping below follows the marks.
+    assert sql.count("CASE WHEN") == 2
+    assert "match_0" in sql and "match_1" in sql
+    # And no second rule in the query itself.
+    assert "lower(" not in sql.lower()
+
+
 def test_candidate_fields_are_kept_in_order_without_blanks():
     from bisheng.core.config.open_platform import QwenworkSsoConf
 
@@ -783,6 +812,11 @@ async def test_disabled_tenant_gets_no_read_only_token(client, monkeypatch):
     response = await _exchange(client, grant="pat")
 
     assert response.json()["status_code"] == TenantDisabledError.Code
+    # A refusal that is not ours answers with the platform's business-error
+    # body, and still may not be cached: this answer may carry a credential.
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json()["status_message"] == TenantDisabledError.Msg
 
 
 async def test_a_body_claiming_an_identity_is_rejected(client, sso):

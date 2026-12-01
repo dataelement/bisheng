@@ -223,8 +223,8 @@ class AuditLogDao(AuditLogBase):
     @classmethod
     def _ui_visible_predicate(cls):
         """Whitelist for the legacy audit page: keep all legacy rows
-        (``system_id`` filled by ``insert_audit_logs`` paths) plus the six
-        v2 actions explicitly surfaced to operators.
+        (``system_id`` filled by ``insert_audit_logs`` paths) plus the v2
+        actions explicitly surfaced to operators.
         """
         return or_(
             AuditLog.system_id.is_not(None),
@@ -296,7 +296,11 @@ class AuditLogDao(AuditLogBase):
             # ``action`` prefix; legacy module values match ``system_id``.
             prefix = _V2_NAMESPACE_TO_ACTION_PREFIX.get(system_id)
             if prefix:
-                module_predicate = col(AuditLog.action).like(f'{prefix}%')
+                # ``_`` is a wildcard in ``LIKE``, so it has to be escaped:
+                # without it the module filter would also match the actions
+                # of other namespaces (``openXapi.*`` and the like).
+                escaped = prefix.replace("_", "\\" + "_")
+                module_predicate = col(AuditLog.action).like(f"{escaped}%", escape="\\")
             else:
                 module_predicate = AuditLog.system_id == system_id
             statement = statement.where(module_predicate)

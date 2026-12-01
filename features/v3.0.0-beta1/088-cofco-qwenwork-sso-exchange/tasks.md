@@ -5,7 +5,7 @@
 | 步骤 | 状态 | 备注 |
 |------|------|------|
 | spec.md / design.md | ✅ | 2026-12-01 |
-| 实现 | ✅ 9 / 9 | 后端 46 例、审计可见性 2 例、platform 前端 5 例、client 13 例全绿；codex 四轮评审已处置（design §9） |
+| 实现 | ✅ 9 / 9 | 后端 47 例、审计可见性 2 例、platform 前端 5 例、client 13 例全绿；codex 五轮评审已处置（design §9）。两个后端测试文件要分开跑（design §8） |
 | 现场验证 | ⏳ | 需中粮测试租户：千问侧开启变量与自定义链接；员工号字段以统一认证 profile 实测为准（design §10 已确认地址与取值方式） |
 
 - [x] **T001** 配置项 `open_api.qwenwork_sso`（`core/config/open_platform.py`）与配置模板注释（`docker/bisheng/config/config.yaml`）— AC-01
@@ -18,3 +18,4 @@
 - [x] **T008** client 用例 `qwenworkSignIn.test.ts` — AC-10
 - [x] **T009** platform 台账用途 `qwenwork` 与三语文案 — AC-11
 - [x] **T010** 换票的两个审计动作进运维审计页（后端白名单、前端动作列表与模块筛选、三语文案）与用例 — AC-08
+- [x] **T011** 拒绝原因按错误的类型判（`QwenworkSsoAmbiguousAccountError`、`QwenworkSsoNoActiveTenantError`），审计原因码分三种；不是本功能的拒绝也带 `no-store`；模块筛选的前缀转义；用例钉住查询形状 — AC-03/AC-08
