@@ -174,7 +174,7 @@ class Application:
         env.update(TRANSPORT_API_ORIGIN=self.origin, TRANSPORT_MOCK_TOKEN=self.internal_token,
                    PYTHONDONTWRITEBYTECODE='1')
         done = subprocess.run([sys.executable, '-B', str(SERVICES / 'transport-native/service.py'), '--worker', str(root)],
-                              input=contract.encode(request), capture_output=True, timeout=25, env=env)
+                              input=contract.encode(request), capture_output=True, timeout=75, env=env)
         if done.returncode or len(done.stdout) > 1024 * 1024:
             raise ValueError('Execution failed')
         result = contract.loads(done.stdout)

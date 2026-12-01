@@ -22,13 +22,18 @@ class MultArgsSchemaTool(Tool):
             return (), tool_input
 
 
+# Total HTTP timeout for API tools. zhgyl advisors wrap upstream fetches of up
+# to 75s (customs, transport), so keep this above that.
+DEFAULT_REQUEST_TIMEOUT = 90
+
+
 class APIToolBase(BaseModel):
     """Manage tianyancha company client."""
 
     client: Any = Field(default=None, exclude=True)  #: :meta private:
     async_client: Any = Field(default=None, exclude=True)  #: :meta private:
     headers: Dict[str, Any] = {}
-    request_timeout: int = 30
+    request_timeout: int = DEFAULT_REQUEST_TIMEOUT
     url: str = None
     params: Dict[str, Any] = {}
     input_key: str = 'keyword'
@@ -40,7 +45,7 @@ class APIToolBase(BaseModel):
     @classmethod
     def validate_environment(cls, values: Dict) -> Dict:
         """Validate that api key and python package exists in environment."""
-        timeout = values.get('request_timeout', 30)
+        timeout = values.get('request_timeout', DEFAULT_REQUEST_TIMEOUT)
         if not values.get('client'):
             values['client'] = Requests(headers=values.get('headers'), request_timeout=timeout,
                                         proxy=values.get('proxy'))

@@ -18,7 +18,8 @@ HERE = Path(__file__).resolve().parent
 MAX_BODY = 65536
 MAX_CONTEXTS = 256
 CONTEXT_TTL = 86400
-EXECUTION_TIMEOUT = 25
+# Above the 60s total budget in engine/fetch_history.py, same as customs.
+EXECUTION_TIMEOUT = 75
 
 
 def terminal(code, answer):
