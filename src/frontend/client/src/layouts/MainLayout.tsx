@@ -1,4 +1,5 @@
 import { PROCUREMENT_PATH } from '~/components/zhgyl/procurementPath';
+import { useProcurementCenterAccess } from '~/components/zhgyl/ProcurementCenterGate';
 import { isProcurementAppChat } from '~/pages/appChat/appChatOrigin';
 import { useWorkspaceTheme } from '~/components/zhgyl/useWorkspaceTheme';
 import { DesktopShellBridge } from "./DesktopShellBridge";
@@ -118,6 +119,7 @@ function Sidebar({
   const localize = useLocalize();
   const { links } = useWorkbenchNavLinks();
   const isMobile = usePrefersMobileLayout();
+  const { allowed: showProcurementCenter } = useProcurementCenterAccess(isMobile);
   // Use includes() to tolerate possible basename prefix (e.g. "/xxx/apps")
   const isAppSection = pathname.includes("/apps") || pathname.includes("/app/");
   /** 仅当作为 240px 应用中心抽屉(overlay=true)被挂载时,才把侧边栏展宽为带文字标签。
@@ -187,13 +189,13 @@ function Sidebar({
             showExpandedHubSidebar ? "gap-1 items-stretch" : "gap-4 items-center",
           )}
         >
-          {links.map((link) => (
+          {links.filter((link) => link.section !== 'procurement' || showProcurementCenter).map((link) => (
             <SidebarItem
               key={link.section}
               to={link.to}
               icon={link.icon}
               activeIcon={link.activeIcon}
-              label={link.label}
+              label={link.section === 'procurement' ? localize('zhgyl.procurementCenter') : link.label}
               active={link.isActive}
               showLabel={showExpandedHubSidebar}
               onNavigate={

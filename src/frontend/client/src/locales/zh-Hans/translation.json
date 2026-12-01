@@ -2838,6 +2838,7 @@
   "com_archive_wait_upload": "请等待文件上传完成后再执行。",
   "com_archive_remove_group": "移除此压缩包的全部文件",
   "zhgyl": {
+    "procurementCenter": "AI+采购中心",
     "title": "AI+采购智能推荐Agent",
     "workspace": "供应链工作台",
     "subtitle": "选择下方子功能：采购、运输或报关参谋，开始一段工作对话。查历史、看依据，逐步形成采购、运输和报关参考。",

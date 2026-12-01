@@ -1,44 +1,12 @@
 import { Button, Select, Textarea } from '@bisheng/ui';
-import { useQuery } from '@tanstack/react-query';
 import { useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { getChatOnlineApi } from '~/api/apps';
 import { useLocalize } from '~/hooks';
 import { useAuthContext } from '~/hooks/AuthContext';
 import { AdvisorIcon } from './AdvisorIcons';
-import { PROCUREMENT_PATH } from './procurementPath';
-import { businessAdvisors } from './scenes';
+import { procurementAdvisorPath, useAvailableAdvisors } from './useAvailableAdvisors';
 import './workspace.css';
 import './advisor-chooser.css';
-
-const ASSISTANT_TYPE = 5;
-
-interface OnlineApp {
-  id: string;
-  name: string;
-  flow_type: number;
-}
-
-function isOnlineAssistant(value: unknown): value is OnlineApp {
-  if (!value || typeof value !== 'object') return false;
-  const app = value as Partial<OnlineApp>;
-  return app.flow_type === ASSISTANT_TYPE && typeof app.name === 'string' &&
-    typeof app.id === 'string' && /^[a-zA-Z0-9-]+$/.test(app.id);
-}
-
-async function getAvailableAdvisors() {
-  const apps = await Promise.all(businessAdvisors.map(async ({ scene, name, exampleIndex }) => {
-    const { list } = await getChatOnlineApi(null, name, -1, 20, 'use', {
-      skip403Redirect: true,
-      skipMaintenance: true,
-      showError: false,
-    });
-    const matches = list.filter(isOnlineAssistant).filter(app => app.name === name);
-    if (matches.length !== 1) return [];
-    return [{ scene, id: matches[0].id, exampleIndex }];
-  }));
-  return apps.flat();
-}
 
 export function AdvisorChooser() {
   const t = useLocalize();
@@ -47,21 +15,15 @@ export function AdvisorChooser() {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [question, setQuestion] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const advisors = useQuery({
-    queryKey: ['zhgyl-procurement-apps', user?.id],
-    queryFn: getAvailableAdvisors,
-    enabled: user?.id != null,
-    retry: false,
-  });
+  const advisors = useAvailableAdvisors();
   const loading = advisors.isFetching || user?.id == null;
   const apps = advisors.isSuccess && !loading ? advisors.data : [];
   const selected = apps.length === 1 ? apps[0] : apps.find(app => app.id === selectedId);
-  const appPath = (id: string) => `/app/${id}/${ASSISTANT_TYPE}?returnTo=${encodeURIComponent(PROCUREMENT_PATH)}`;
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selected || !question.trim()) return;
-    navigate(appPath(selected.id), { state: { advisorQuestion: question.trim(), advisorScene: selected.scene } });
+    navigate(procurementAdvisorPath(selected.id), { state: { advisorQuestion: question.trim(), advisorScene: selected.scene } });
   }
 
   return (
@@ -90,7 +52,7 @@ export function AdvisorChooser() {
                   }}>
                     <small>{t('zhgyl.example')}</small><span>{t(`zhgyl.scenes.${scene}.home.example`)}</span>
                   </button>
-                  <Link to={appPath(id)} state={{ advisorScene: scene }} className="zh-home-action" data-testid={`choose-${scene}`}>
+                  <Link to={procurementAdvisorPath(id)} state={{ advisorScene: scene }} className="zh-home-action" data-testid={`choose-${scene}`}>
                     {t(`zhgyl.scenes.${scene}.home.action`)} →
                   </Link>
                 </article>

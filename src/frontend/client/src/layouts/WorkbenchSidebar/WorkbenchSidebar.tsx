@@ -1,6 +1,5 @@
 import { workspaceAsset } from '~/components/zhgyl/scenes';
-import { Dropdown, DropdownItem } from "@bisheng/ui";
-import { Tooltip } from '@bisheng/ui';
+import { Dropdown, DropdownItem, Tooltip } from '@bisheng/ui';
 import { Outlined } from 'bisheng-icons';
 import type { MouseEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -10,10 +9,11 @@ import { cn } from '~/utils';
 import { getPlatformAdminPanelUrl } from '~/utils/platformAdminUrl';
 import { UserPopMenu } from '../UserPopMenu';
 import { useWorkbenchNavLinks } from '../useWorkbenchNavLinks';
+import { ProcurementCenterFolder } from './ProcurementCenterFolder';
 import { SidebarConversationList } from './SidebarConversationList';
 import { SidebarProjects } from './SidebarProjects';
 import { splitSidebarEntries, useSidebarEntries } from './useSidebarEntries';
-import { SidebarNavRow, SIDEBAR_NAV_ROW_CLASS_NAME as NAV_ROW } from './SidebarNavRow';
+import { SidebarNavRow, SIDEBAR_NAV_ROW_CLASS_NAME } from './SidebarNavRow';
 import { sidebarChatEntry } from './sidebarChatEntry';
 
 const BRAND_LINK = 'flex h-[55px] min-h-[55px] min-w-0 items-center overflow-visible px-[3px]';
@@ -23,9 +23,7 @@ const BRAND_LINK = 'flex h-[55px] min-h-[55px] min-w-0 items-center overflow-vis
  * the conversation list and the account row, present on every workbench page.
  * Mobile keeps its own rail / drawers — see MainLayout.
  *
- * The module area lists the modules the account may open — what the user HAS — then 广场,
- * what they can discover across all of them. The nav shows at most four rows, 新建对话
- * included; the remaining entries are reached through the overflow menu.
+ * The four general entries appear above the authorized business folder.
  */
 interface WorkbenchSidebarProps {
   /** Keep it mounted but out of layout (设置 swaps its own nav into this slot), so the
@@ -36,15 +34,13 @@ interface WorkbenchSidebarProps {
 export function WorkbenchSidebar({ hidden = false }: WorkbenchSidebarProps) {
   const localize = useLocalize();
   const { pathname, search } = useLocation();
-  const selectedChatEntry = sidebarChatEntry(pathname, search);
   const navigate = useNavigate();
+  const selectedChatEntry = sidebarChatEntry(pathname, search);
   const { links, showAdminEntry } = useWorkbenchNavLinks();
-  const allEntries = useSidebarEntries();
+  const { shown: entries, more: secondaryEntries } = splitSidebarEntries(useSidebarEntries());
   const startNewChat = useStartNewChat();
 
   const homeLink = links.find((link) => link.section === 'home');
-  const { shown: entries, more: moreEntries } = splitSidebarEntries(allEntries, homeLink !== undefined);
-  const moreActive = moreEntries.some((entry) => entry.active);
 
   // A granted 首页 starts a fresh chat; without the grant the link target is the
   // menu-unavailable placeholder and must navigate normally.
@@ -114,27 +110,34 @@ export function WorkbenchSidebar({ hidden = false }: WorkbenchSidebarProps) {
             onClick={handleSamePathClick(entry.to)}
           />
         ))}
-        {moreEntries.length > 0 && (
-          <Dropdown  align="start" menu={<>
-              {moreEntries.map((entry) => (
-                <DropdownItem
-                  key={entry.id}
-                  icon={entry.icon}
-
-                  onSelect={() => {
-                    if (entry.to !== pathname + search) navigate(entry.to);
-                  }}
-                >{entry.label}</DropdownItem>
-              ))}
-             </>}>
-              <button
-                type="button"
-                className={cn(NAV_ROW, 'data-[state=open]:bg-fill-1', moreActive && 'bg-[#dfeaf5] font-semibold text-[#1f5d95] hover:bg-[#dfeaf5]')}
+        <ProcurementCenterFolder canOpenChatModules={homeGranted} />
+        {secondaryEntries.length > 0 && (
+          <Dropdown
+            align="start"
+            menu={secondaryEntries.map((entry) => (
+              <DropdownItem
+                key={entry.id}
+                icon={entry.icon}
+                onSelect={() => {
+                  if (entry.to !== pathname + search) navigate(entry.to);
+                }}
               >
-                <Outlined.More className="size-4 shrink-0" />
-                <span className="min-w-0 flex-1 truncate py-px">{localize('com_workbench_sidebar.more')}</span>
-              </button>
-             </Dropdown>
+                {entry.label}
+              </DropdownItem>
+            ))}
+          >
+            <button
+              type="button"
+              className={cn(
+                SIDEBAR_NAV_ROW_CLASS_NAME,
+                'data-[state=open]:bg-fill-1',
+                secondaryEntries.some((entry) => entry.active) && 'bg-[#dfeaf5] font-semibold text-[#1f5d95] hover:bg-[#dfeaf5]',
+              )}
+            >
+              <Outlined.More className="size-4 shrink-0" />
+              <span className="min-w-0 flex-1 truncate py-px">{localize('com_workbench_sidebar.more')}</span>
+            </button>
+          </Dropdown>
         )}
       </nav>
 

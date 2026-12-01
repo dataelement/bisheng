@@ -189,9 +189,14 @@ export default defineConfig(({ command, mode }) => {
             'assets/maskable-icon.png',
             'manifest.webmanifest',
           ],
-          globIgnores: ['images/**/*', '**/*.map', 'index.html'],
+          globIgnores: ['images/**/*', '**/*.map', 'index.html', 'zhgyl/order-tracking.html'],
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
-          navigateFallbackDenylist: [/^\/oauth/],
+          // These pages must reach the server on every visit for department authorization.
+          navigateFallbackDenylist: [
+            /^\/oauth/,
+            /\/zhgyl\/order-tracking\.html(?:\?|$)/,
+            /\/procurement-forecast(?:\/|\?|$)/,
+          ],
         },
         includeAssets: [],
         // manifest: {

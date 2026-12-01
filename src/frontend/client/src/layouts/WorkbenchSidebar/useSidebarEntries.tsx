@@ -1,5 +1,3 @@
-import { PROCUREMENT_PATH } from '~/components/zhgyl/procurementPath';
-import { AdvisorNavIcon } from '~/components/zhgyl/AdvisorIcons';
 import { Outlined } from 'bisheng-icons';
 import type { ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
@@ -8,9 +6,8 @@ import { squarePath } from '~/pages/square/squarePaths';
 import { useSquareTypes } from '~/pages/square/useSquareTypes';
 import type { WorkbenchNavSection } from '../useWorkbenchNavLinks';
 import { useWorkbenchNavLinks } from '../useWorkbenchNavLinks';
-import { sidebarChatEntry } from './sidebarChatEntry';
 
-type SidebarEntryId = Exclude<WorkbenchNavSection, 'home'> | 'square' | 'capabilities' | 'zhgyl-procurement' | 'zhgyl-forecast' | 'zhgyl-orders';
+type SidebarEntryId = Exclude<WorkbenchNavSection, 'home'> | 'square' | 'capabilities';
 
 export interface SidebarEntry {
   id: SidebarEntryId;
@@ -21,27 +18,18 @@ export interface SidebarEntry {
 }
 
 /** Default row order of the module area; 首页 is the 新建对话 row above it. */
-const MODULE_ORDER: Exclude<WorkbenchNavSection, 'home'>[] = ['knowledge', 'channel', 'apps'];
+const MODULE_ORDER: Exclude<WorkbenchNavSection, 'home'>[] = ['knowledge', 'apps'];
 
-/** The nav shows at most this many rows — 新建对话 counts as one; the rest go under 更多. */
-const MAX_VISIBLE_ROWS = 4;
-
-/**
- * Split the fixed entry order at the row cap. The new-chat entry occupies one row
- * when available; every remaining module stays accessible through the overflow menu.
- */
-export function splitSidebarEntries(entries: SidebarEntry[], hasNewChatRow: boolean) {
-  const limit = MAX_VISIBLE_ROWS - (hasNewChatRow ? 1 : 0);
-  return { shown: entries.slice(0, limit), more: entries.slice(limit) };
+/** Keep secondary entries in 更多 even when a primary entry is unavailable. */
+export function splitSidebarEntries(entries: SidebarEntry[]) {
+  const isSecondary = (entry: SidebarEntry) => entry.id === 'channel' || entry.id === 'capabilities';
+  return { shown: entries.filter((entry) => !isSecondary(entry)), more: entries.filter(isSecondary) };
 }
 
-/**
- * Available desktop entries in a fixed order: modules, tools and skills, then the
- * discovery square. The web sidebar and embedded desktop share this same list.
- */
+/** Available primary and secondary entries shared by the web sidebar and desktop host. */
 export function useSidebarEntries(): SidebarEntry[] {
   const localize = useLocalize();
-  const { pathname, search } = useLocation();
+  const { pathname } = useLocation();
   const { links } = useWorkbenchNavLinks();
   const hasSquare = useSquareTypes().length > 0;
 
@@ -49,22 +37,6 @@ export function useSidebarEntries(): SidebarEntry[] {
     const link = links.find((item) => item.section === section);
     return link ? [{ id: section, to: link.to, icon: link.icon, label: link.label, active: link.isActive }] : [];
   });
-  const home = links.find((link) => link.section === 'home');
-  if (home && !home.to.startsWith('/menu-unavailable')) {
-    const selectedChatEntry = sidebarChatEntry(pathname, search);
-    entries.unshift(
-      { id: 'zhgyl-procurement', to: PROCUREMENT_PATH, icon: <Outlined.Newspaper />, label: localize('zhgyl.navigation'), active: selectedChatEntry === 'zhgyl-procurement' },
-      { id: 'zhgyl-forecast', to: '/c/new?module=procurement-forecast', icon: <AdvisorNavIcon module="forecast" />, label: localize('zhgyl.forecast'), active: selectedChatEntry === 'zhgyl-forecast' },
-      { id: 'zhgyl-orders', to: '/c/new?module=order-tracking', icon: <AdvisorNavIcon module="orders" />, label: localize('zhgyl.orders'), active: selectedChatEntry === 'zhgyl-orders' },
-    );
-    entries.push({
-      id: 'capabilities',
-      to: '/capabilities',
-      icon: <Outlined.Newspaper />,
-      label: localize('com_capability_center.title'),
-      active: pathname.startsWith('/capabilities'),
-    });
-  }
   if (hasSquare) {
     entries.push({
       id: 'square',
@@ -72,6 +44,20 @@ export function useSidebarEntries(): SidebarEntry[] {
       icon: <Outlined.Binoculars />,
       label: localize('com_workbench_sidebar.square'),
       active: pathname.startsWith(squarePath),
+    });
+  }
+
+  const channel = links.find((link) => link.section === 'channel');
+  if (channel) {
+    entries.push({ id: 'channel', to: channel.to, icon: channel.icon, label: channel.label, active: channel.isActive });
+  }
+  if (links.some((link) => link.section === 'home' && !link.to.startsWith('/menu-unavailable'))) {
+    entries.push({
+      id: 'capabilities',
+      to: '/capabilities',
+      icon: <Outlined.Newspaper />,
+      label: localize('com_capability_center.title'),
+      active: pathname.startsWith('/capabilities'),
     });
   }
   return entries;

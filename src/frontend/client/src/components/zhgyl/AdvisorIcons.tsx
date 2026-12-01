@@ -1,8 +1,8 @@
 import type { AdvisorScene } from './scenes';
 
-export function AdvisorIcon({ scene }: { scene: AdvisorScene }) {
+export function AdvisorIcon({ scene, className }: { scene: AdvisorScene; className?: string }) {
   const paths = scene === 'orders' ? ['M5 3h14v18H5z','M9 8h6','M9 12h6','M9 16h4'] : scene === 'customs' ? ['M4 3h16v18H4z','M8 7h8','M8 11h8','M8 15h4'] : scene === 'procurement' ? ['M8 3h8l4 4v14H4V3h4Z','M8 3v5h8V3','M8 12h8','M8 16h5'] : ['M3 6h11v12H3z','M14 10h4l3 4v4h-7','M6 18a2 2 0 1 0 4 0','M15 18a2 2 0 1 0 4 0','M3 10h7'];
-  return <svg viewBox="0 0 24 24" width="27" height="27" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths.map((d, index) => <path key={index} d={d} />)}</svg>;
+  return <svg className={className} viewBox="0 0 24 24" width="27" height="27" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths.map((d, index) => <path key={index} d={d} />)}</svg>;
 }
 
 export function AdvisorTaskIcon({ type }: { type: string }) {
@@ -17,6 +17,6 @@ export function AdvisorTaskIcon({ type }: { type: string }) {
   return <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" data-task-icon={type}>{(paths[type] || paths.search).map((d, index) => <path key={index} d={d} />)}</svg>;
 }
 
-export function AdvisorNavIcon({ module }: { module: 'forecast' | 'orders' }) {
-  return <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">{module === 'forecast' ? <path d="M4 4v16h16M7 14l4-5 4 3 5-7M16 5h4v4" /> : <><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M9 8h6M9 12h6M9 16h4" /></>}</svg>;
+export function AdvisorNavIcon({ module, className }: { module: 'forecast' | 'orders'; className?: string }) {
+  return <svg className={className} viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">{module === 'forecast' ? <path d="M4 4v16h16M7 14l4-5 4 3 5-7M16 5h4v4" /> : <><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M9 8h6M9 12h6M9 16h4" /></>}</svg>;
 }

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Navigate, useLocation, useParams } from 'react-router-dom';
 import { PROCUREMENT_PATH } from '~/components/zhgyl/procurementPath';
+import { ProcurementCenterGate } from '~/components/zhgyl/ProcurementCenterGate';
 import { advisorScene } from '~/components/zhgyl/scenes';
 import { useToastContext } from '~/Providers';
 import ChatView from '~/components/Chat/ChatView';
@@ -45,10 +46,15 @@ export default function ChatRoute() {
     return null;
   }
 
-  if (conversationId === 'new' && !new URLSearchParams(search).has('module') && advisorScene(search) === 'select') {
-    return <Navigate to={PROCUREMENT_PATH} replace />;
+  const scene = advisorScene(search);
+  const module = new URLSearchParams(search).get('module');
+  if (conversationId === 'new' && !module && scene === 'select') {
+    return <ProcurementCenterGate><Navigate to={PROCUREMENT_PATH} replace /></ProcurementCenterGate>;
   }
 
+  if (scene || module === 'order-tracking' || module === 'procurement-forecast') {
+    return <ProcurementCenterGate><ChatView /></ProcurementCenterGate>;
+  }
   return <ChatView />;
 }
 

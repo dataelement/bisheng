@@ -27,6 +27,7 @@ import { LoadingIcon } from '~/components/ui/icon/Loading';
 import { usePrefersMobileLayout } from '~/hooks';
 import { squareTypePath } from '~/pages/square/squarePaths';
 import { PROCUREMENT_PATH } from '~/components/zhgyl/procurementPath';
+import { ProcurementCenterGate } from '~/components/zhgyl/ProcurementCenterGate';
 
 // Route-level code splitting (ledger #27): only the primary landing path
 // (login + main layout + chat home) ships in the entry chunk; every other
@@ -238,7 +239,7 @@ export const router = createBrowserRouter([
           // 广场 — every module's discover view behind one entry (tabs follow the module
           // grants, so the page needs no plugin gate of its own).
           { path: 'square', element: suspended(<SquarePage />) },
-          { path: PROCUREMENT_PATH.slice(1), element: suspended(<MenuApprovalPluginGate pluginId="home"><ProcurementPage /></MenuApprovalPluginGate>) },
+          { path: PROCUREMENT_PATH.slice(1), element: suspended(<MenuApprovalPluginGate pluginId="home"><ProcurementCenterGate><ProcurementPage /></ProcurementCenterGate></MenuApprovalPluginGate>) },
           { path: 'capabilities', element: suspended(<MenuApprovalPluginGate pluginId="home"><CapabilityCenterPage /></MenuApprovalPluginGate>) },
           {
             // Skill entry follows the home module grant.

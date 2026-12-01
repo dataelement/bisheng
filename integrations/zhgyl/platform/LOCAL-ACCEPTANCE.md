@@ -80,7 +80,7 @@ docker --context colima-zhgyl302 exec zhgyl302-business-orders-data-1 python /se
 # --verified-report-id <actual 32-hex run id> to download all three report formats.
 ```
 
-HTTP 驱动验证采购 token、精确/正则/空结果、QPL/QSL固定脚本确认撤销、运输和报关共享账单/询价/详情/失败反馈、预测四分支和503。未经真实原生回执核验的预测报告必须404；驱动不会伪造原生任务或调用 verify 来冒充已生成报告。订单容器内真实HTTP检查403/200/405；同源代理完成后再传 `--orders-proxy-base http://127.0.0.1:<前端端口>` 校验页面与Skill共享数据。
+HTTP 驱动验证采购 token、精确/正则/空结果、QPL/QSL固定脚本确认撤销、运输和报关共享账单/询价/详情/失败反馈、预测四分支和503。未经真实原生回执核验的预测报告必须404；驱动不会伪造原生任务或调用 verify 来冒充已生成报告。订单容器内真实HTTP检查403/200/405。传 `--orders-proxy-base http://127.0.0.1:<前端端口>` 核对同源代理拒绝匿名访问，再用 `--orders-session-cookie-file` 传本地获授权账号的 Cookie 私有文件，核对页面与 Skill 返回同一批数据。
 
 首次本地容器验收中，上述四组API检查及订单容器HTTP检查通过；真实平台注册、模型与沙箱、五场景Chat、预测真实报告和浏览器仍由主 Agent 继续。最新 Runtime 已按新合同生成后仍须重跑 HTTP、平台注册、原生 Chat 与浏览器；旧 runtime 的通过记录不能外推。
 

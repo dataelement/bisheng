@@ -2910,6 +2910,7 @@
   "com_archive_wait_upload": "Wait for file uploads to finish before running.",
   "com_archive_remove_group": "Remove all files from this ZIP",
   "zhgyl": {
+    "procurementCenter": "AI+ Procurement Center",
     "title": "AI Procurement Advisor",
     "workspace": "Supply chain workspace",
     "subtitle": "Choose a procurement, transport or customs advisor. Review history and evidence to inform your next step.",

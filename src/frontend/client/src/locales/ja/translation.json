@@ -2833,6 +2833,7 @@
   "com_archive_wait_upload": "アップロードの完了後に実行してください。",
   "com_archive_remove_group": "このZIPの全ファイルを削除",
   "zhgyl": {
+    "procurementCenter": "AI+調達センター",
     "title": "AI調達アドバイザー",
     "workspace": "サプライチェーンワークスペース",
     "subtitle": "調達・輸送・通関の担当を選び、履歴と根拠を確認して業務判断に役立てます。",

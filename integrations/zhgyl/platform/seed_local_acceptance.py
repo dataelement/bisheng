@@ -520,7 +520,8 @@ def main():
     write(
         root,
         "orders-nginx.conf",
-        'location = /api/zhgyl/orders {\n    proxy_pass http://orders-data:8080/api/zhgyl/orders;\n    proxy_set_header X-Zhgyl-Data-Key "'
+        'location = /api/zhgyl/orders {\n    auth_request /_zhgyl_procurement_center_auth;\n'
+        '    proxy_pass http://orders-data:8080/api/zhgyl/orders;\n    proxy_set_header X-Zhgyl-Data-Key "'
         + orders_key
         + '";\n    add_header Cache-Control "no-store" always;\n}\n',
         private=True,

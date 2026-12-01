@@ -75,6 +75,7 @@ from bisheng.telemetry_search.api.router import router as telemetry_search_route
 from bisheng.tenant.api.router import router as tenant_router
 from bisheng.user_group.api.router import router as user_group_router
 from bisheng.workstation.api.endpoints.conversation_export import router as conversation_export_router
+from bisheng.workstation.api.endpoints.procurement_center import router as procurement_center_router
 
 router = APIRouter(
     prefix="/api/v1",
@@ -103,6 +104,7 @@ router.include_router(workflow_router)
 router.include_router(mark_router)
 router.include_router(workstation_router)
 router.include_router(conversation_export_router)
+router.include_router(procurement_center_router)
 router.include_router(skillcenter_router)
 router.include_router(flows_router)
 router.include_router(linsight_router)

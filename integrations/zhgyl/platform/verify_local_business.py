@@ -24,12 +24,14 @@ from urllib.request import Request, urlopen
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def http(base, path, payload=None, token=None, expected=200):
+def http(base, path, payload=None, token=None, expected=200, *, cookie=None):
     if urlsplit(base).hostname != "127.0.0.1":
         raise ValueError("Acceptance driver permits loopback only")
     headers = {"Content-Type": "application/json"}
     if token:
         headers["Authorization"] = "Bearer " + token
+    if cookie:
+        headers["Cookie"] = cookie
     req = Request(
         base.rstrip("/") + path,
         None if payload is None else json.dumps(payload).encode(),
@@ -488,11 +490,15 @@ def orders(args, runtime, work):
         "multiple_dates_and_context": True,
     }
     if args.orders_proxy_base:
-        value = http(args.orders_proxy_base, "/api/zhgyl/orders")
-        assert value == expected
-        result.update(
-            same_origin_orders=len(value["orders"]), same_dataset_as_skill=True
-        )
+        http(args.orders_proxy_base, "/api/zhgyl/orders", expected=401)
+        result["same_origin_proxy_anonymous_denied"] = True
+        if args.orders_session_cookie_file:
+            cookie = Path(args.orders_session_cookie_file).read_text().strip()
+            value = http(args.orders_proxy_base, "/api/zhgyl/orders", cookie=cookie)
+            assert value == expected
+            result.update(
+                same_origin_orders=len(value["orders"]), same_dataset_as_skill=True
+            )
     else:
         result["same_origin_proxy"] = "not_run_no_orders_proxy_base"
     return result
@@ -537,6 +543,7 @@ def main():
     ]:
         parser.add_argument("--" + name + "-base", default=f"http://127.0.0.1:{port}")
     parser.add_argument("--orders-proxy-base")
+    parser.add_argument("--orders-session-cookie-file")
     parser.add_argument("--verified-report-id")
     parser.add_argument("--output")
     args = parser.parse_args()
