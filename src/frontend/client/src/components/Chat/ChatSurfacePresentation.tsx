@@ -22,6 +22,7 @@ import {
 } from "~/components/Chat/MessageSelection";
 import { AddToKnowledgeModal } from "~/pages/Subscription/Article/AddToKnowledgeModal";
 import type { ChatViewModel } from "./ChatView";
+import "./chat-composer.css";
 import "./chat-surface.css";
 
 interface ChatSurfacePresentationProps {

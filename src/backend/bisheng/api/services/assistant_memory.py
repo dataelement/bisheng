@@ -47,6 +47,8 @@ class AssistantMemoryTurn:
     resident_text: str = ""
     tools: list = field(default_factory=list)
     signalled: bool = False
+    # debug run without a session (AC-109): resident + search only, no records or signal
+    read_only: bool = False
 
     @property
     def enabled(self) -> bool:
@@ -76,24 +78,38 @@ async def send_signal(callbacks, payload: dict) -> None:
 
 
 async def begin_turn(
-    assistant, chat_id: str | None, callbacks=None, actor_user_id: int | None = None
+    assistant,
+    chat_id: str | None,
+    callbacks=None,
+    actor_user_id: int | None = None,
+    debug_tenant_id: int | None = None,
 ) -> AssistantMemoryTurn:
-    """Re-read the switch, resolve enablement, load resident memory and build tools."""
-    turn = AssistantMemoryTurn()
-    if not chat_id:
+    """Re-read the switch, resolve enablement, load resident memory and build tools.
+
+    ``debug_tenant_id`` marks a logged-in debug run without a session (AC-109):
+    the runner's own memory is read, nothing is written.
+    """
+    turn = AssistantMemoryTurn(read_only=not chat_id)
+    if not chat_id and (debug_tenant_id is None or actor_user_id is None):
         return turn
     try:
         enabled, name = await assistant_memory_enabled(getattr(assistant, "id", None))
         if not enabled:
             return turn
-        turn.ctx = await MemoryGate.resolve(
-            chat_id,
-            SCENE_ASSISTANT,
-            app_enabled=enabled,
-            app_id=getattr(assistant, "id", None),
-            app_name=name or getattr(assistant, "name", None),
-            actor_user_id=actor_user_id,
-        )
+        app_id, app_name = getattr(assistant, "id", None), name or getattr(assistant, "name", None)
+        if chat_id:
+            turn.ctx = await MemoryGate.resolve(
+                chat_id,
+                SCENE_ASSISTANT,
+                app_enabled=enabled,
+                app_id=app_id,
+                app_name=app_name,
+                actor_user_id=actor_user_id,
+            )
+        else:
+            turn.ctx = await MemoryGate.resolve_user(
+                debug_tenant_id, int(actor_user_id), SCENE_ASSISTANT, app_id=app_id, app_name=app_name
+            )
     except Exception:
         logger.exception("memory: assistant enablement check failed; this turn runs without memory")
         turn.ctx = None
@@ -116,9 +132,13 @@ async def begin_turn(
 
     try:
         turn.tools = build_memory_tools(ctx, on_write=_on_write)
+        if turn.read_only:
+            turn.tools = [t for t in turn.tools if t.name != "memory_write"]
     except Exception:
         logger.exception("memory: building memory tools failed")
         turn.tools = []
+    if turn.read_only:
+        return turn
 
     try:
         # One summary row per enabled turn; resident_rev stays None when nothing was
@@ -253,7 +273,7 @@ def _redact_content_block(block):
 
 async def finish_turn(turn: AssistantMemoryTurn | None, callbacks) -> None:
     """Send the ``memory`` signal when the turn wrote or used memory (AC-21, AC-87)."""
-    if turn is None or not turn.enabled:
+    if turn is None or not turn.enabled or turn.read_only:
         return
     flags = turn.flags()
     if flags["has_write"] or flags["has_attribution"]:

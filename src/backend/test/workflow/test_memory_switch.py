@@ -279,6 +279,28 @@ async def test_no_chat_id_run_does_not_read_the_switch(memory_db, wired, worker,
     lookup.assert_not_called()
 
 
+@pytest.mark.parametrize("draft_switch", [True, False])
+async def test_ac109_canvas_debug_reads_draft_switch_not_online(memory_db, wired, worker, monkeypatch, draft_switch):
+    """AC-109 / R12: a debug run takes the switch from the draft it runs, reads the runner's memory, ends no turn."""
+    from test.workflow.memory_fixtures import seed_user
+
+    lookup = Mock(return_value=not draft_switch)
+    monkeypatch.setattr(worker.tasks, "workflow_memory_enabled_sync", lookup)
+    end_turn = Mock()
+    monkeypatch.setattr(worker.tasks.MemoryActivity, "end_turn_sync", end_turn)
+    seed_user(memory_db, USER_1)
+    await wired.service.write(_ctx(), "remember", content="用户的成本中心是 C-100", type="fact")
+    FakeRedisCallback.graph_data = graph(retriever_node(query="成本中心"), memory_enabled=draft_switch)
+
+    await asyncio.to_thread(worker.tasks._execute_workflow, "u-4", "wf-1", "", USER_1, "platform", True)
+
+    state = worker.built[-1].graph_engine.graph_state
+    assert (state.chat_id, state.memory_enabled) == ("", draft_switch)
+    assert (len(state.get_variable("memory_retriever_1", "retrieved_memory")) == 1) is draft_switch
+    lookup.assert_not_called()
+    end_turn.assert_not_called()
+
+
 async def test_ac10_open_api_run_with_registered_chat_gets_no_memory(memory_db, wired, worker):
     """AC-10: an open-API run (source="api") reusing a registered chat_id never reads memory."""
     seed_online_workflow(memory_db, "wf-1", switch=True)

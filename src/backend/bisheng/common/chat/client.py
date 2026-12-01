@@ -305,6 +305,8 @@ class ChatClient:
                 candidate_agent = AssistantAgent(
                     assistant, self.chat_id, invoke_user_id=self.user_id, login_user=self.login_user
                 )
+                # F132 AC-109: a logged-in debug run reads the debugger's own memory
+                candidate_agent.memory_debug = self.memory_register is not None
                 await candidate_agent.init_assistant(self.gpts_async_callback)
                 self.gpts_agent = candidate_agent
                 self.db_assistant = assistant

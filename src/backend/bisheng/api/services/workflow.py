@@ -1123,7 +1123,8 @@ class WorkFlowService(BaseService):
             # (a tool node builds its tool that way), which refuses to run on the
             # request's event loop. In a worker thread it hops back to the loop.
             base_callback = BaseCallback()
-            graph_state = GraphState()
+            # single-node debug has no start node: only "my memory" gates the retriever (AC-109)
+            graph_state = GraphState(memory_enabled=True)
             graph_state.history_memory = ConversationBufferWindowMemory(k=10)
             node = NodeFactory.instance_node(
                 node_type=node_data.type,

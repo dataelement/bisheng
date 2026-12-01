@@ -1,0 +1,119 @@
+/* Composer styles shared by the conversation and the memory detail input. */
+
+:is(.dsh-chat-surface, .memory-composer) {
+  --dsh-composer-font-size:14px;
+  --dsh-composer-line-height:24px;
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei","Helvetica Neue",Helvetica,Arial,sans-serif;
+  /* Match Harness Work's system-font rendering as well as its type scale. */
+  -webkit-font-smoothing:antialiased;
+  -moz-osx-font-smoothing:grayscale;
+}
+
+body[data-dsh-chat-theme] {
+  --dsh-composer-background: 255 255 255;
+  --dsh-composer-text: 15 17 21;
+  --dsh-composer-placeholder: 129 133 140;
+  --dsh-composer-border: 232 233 235;
+}
+
+body[data-dsh-chat-theme=dark] {
+  --dsh-composer-background: 44 44 46;
+  --dsh-composer-text: 249 250 251;
+  --dsh-composer-border: 51 51 54;
+  --dsh-composer-focus-border: 83 85 91;
+}
+
+body[data-dsh-chat-theme] .memory-composer {
+  --text-1: var(--dsh-composer-text);
+  --text-3: var(--dsh-composer-placeholder);
+  --border-base: var(--dsh-composer-border);
+}
+
+body[data-dsh-chat-theme=dark] .memory-composer {
+  --border-deep: var(--dsh-composer-focus-border);
+}
+
+.dsh-composer-writing { position:relative; width:100%; min-width:0; overflow:hidden; }
+.dsh-composer-editor { position:relative; width:100%; min-height:52px; max-height:240px; overflow-y:auto; white-space:pre-wrap; overflow-wrap:anywhere; outline:none; background:transparent; color:rgb(var(--text-1)); font:inherit; }
+.dsh-composer-editor[data-empty=true]::before { content:attr(data-placeholder); position:absolute; inset:0; padding:inherit; color:rgb(var(--text-3)); pointer-events:none; }
+
+:is(.dsh-chat-surface, .memory-composer) .dsh-chat-composer { border:0; border-radius:28px; corner-shape:superellipse(1.5); padding:8px 0 0; background:rgb(var(--dsh-composer-background, var(--bg-page))); box-shadow:0 0 0 .5px rgb(var(--border-base)),0 2px 8px rgb(0 0 0 / 4%); gap:12px; }
+:is(.dsh-chat-surface, .memory-composer) .dsh-chat-composer .dsh-composer-editor { box-sizing:border-box; border:0; min-height:36px; margin:0; padding:4px 8px 0 14px; font-family:inherit; font-size:var(--dsh-composer-font-size); line-height:var(--dsh-composer-line-height); color:rgb(var(--text-1)); }
+:is(.dsh-chat-surface, .memory-composer) .dsh-chat-composer .dsh-composer-editor[data-empty=true]::before { color:rgb(var(--text-3)); }
+:is(.dsh-chat-surface, .memory-composer) .dsh-chat-composer:focus-within { outline:1px solid rgb(var(--border-deep)); }
+:is(.dsh-chat-surface, .memory-composer) .dsh-composer-toolbar { height:auto; min-height:42px; flex-wrap:wrap; gap:12px; container-type:inline-size; padding:2px 8px 6px; }
+:is(.dsh-chat-surface, .memory-composer) textarea.dsh-composer-editor::placeholder { color:rgb(var(--text-3)); opacity:1; }
+
+/* Leave space for the dialog header, toolbar and status text on short viewports. */
+.memory-composer .dsh-composer-editor { max-height:clamp(36px, calc(80dvh - 208px), 240px); }
+
+:is(.dsh-chat-surface, .memory-composer) .dsh-composer-submit {
+  --dsh-composer-submit-fill: rgb(var(--brand-500));
+  --dsh-composer-submit-hover: rgb(var(--brand-600));
+  display:inline-flex; flex:none; align-items:center; justify-content:center;
+  width:34px; height:34px; padding:5px; border:0; border-radius:50%;
+  transform:translateY(-2px); color:white; background:var(--dsh-composer-submit-fill);
+  transition:background-color 150ms ease-out,transform 150ms ease-out;
+}
+:is(.dsh-chat-surface, .memory-composer) .dsh-composer-submit:disabled { background:rgb(var(--fill-3)); color:rgb(var(--text-3)); opacity:1; }
+:is(.dsh-chat-surface, .memory-composer) .dsh-composer-submit svg { color:inherit; }
+:is(.dsh-chat-surface, .memory-composer) .dsh-composer-submit:active:enabled { transform:translateY(-2px) scale(.96); }
+
+:root[data-bisheng-surface='desktop'] :is(.dsh-chat-surface, .memory-composer) {
+  --dsh-native-composer-stroke: var(--dsw-alias-border-l2, #0000001a);
+  --dsh-native-composer-caption: var(--dsw-alias-label-caption, #adb2b8);
+  --dsh-native-composer-caret: var(--dsw-alias-state-business-primary, #4176e6);
+  --dsh-native-composer-send: var(--dsw-alias-button-info-fill, #4176e6);
+  --dsh-native-composer-send-hover: var(--dsw-alias-button-info-hover, #7aaaff);
+}
+
+:root[data-bisheng-surface='desktop'] body[data-dsh-chat-theme=dark] :is(.dsh-chat-surface, .memory-composer) {
+  --dsh-native-composer-stroke: var(--dsw-alias-border-l2, #ffffff1f);
+  --dsh-native-composer-caption: var(--dsw-alias-label-caption, #81858c);
+  --dsh-native-composer-caret: var(--dsw-alias-state-business-primary, #7aaaff);
+  --dsh-native-composer-send: var(--dsw-alias-button-info-fill, #7aaaff);
+  --dsh-native-composer-send-hover: var(--dsw-alias-button-info-hover, #4176e6);
+}
+
+:root[data-bisheng-surface='desktop'] :is(.dsh-chat-surface, .memory-composer) .dsh-chat-composer {
+  --dsw-elevation-stroke-color: var(--dsh-native-composer-stroke);
+  border-radius:var(--dsw-radius-panel, 28px);
+  corner-shape:var(--dsw-corner-shape, superellipse(1.5));
+  background:var(--dsw-specific-input-major, rgb(var(--dsh-composer-background, var(--bg-page))));
+  box-shadow:var(--dsw-elevation-soft, 0 0 0 .5px var(--dsw-elevation-stroke-color), 0 4px 16px #00000008, 0 0 24px #00000008);
+}
+/* Work indicates focus with the editor caret and the individual controls. */
+:root[data-bisheng-surface='desktop'] :is(.dsh-chat-surface, .memory-composer) .dsh-chat-composer:focus-within { outline:none; }
+:root[data-bisheng-surface='desktop'] :is(.dsh-chat-surface, .memory-composer) .dsh-composer-writing { width:calc(100% - 4px); }
+:root[data-bisheng-surface='desktop'] :is(.dsh-chat-surface, .memory-composer) .dsh-chat-composer .dsh-composer-editor {
+  padding-inline-start:12px;
+  caret-color:var(--dsh-native-composer-caret);
+}
+:root[data-bisheng-surface='desktop'] :is(.dsh-chat-surface, .memory-composer) .dsh-composer-editor[data-empty=true]::before { color:var(--dsh-native-composer-caption); }
+:root[data-bisheng-surface='desktop'] :is(.dsh-chat-surface, .memory-composer) textarea.dsh-composer-editor::placeholder { color:var(--dsh-native-composer-caption); }
+
+/* The native InputBar uses the info button palette for its circular send action. */
+:root[data-bisheng-surface='desktop'] :is(.dsh-chat-surface, .memory-composer) button.dsh-composer-send {
+  --dsh-primary-fill: var(--dsh-native-composer-send);
+  --dsh-primary-foreground: white;
+  --dsh-primary-hover: var(--dsh-native-composer-send-hover);
+  border-radius: 50%;
+  corner-shape: round;
+  transition:background-color 100ms;
+}
+:root[data-bisheng-surface='desktop'] :is(.dsh-chat-surface, .memory-composer) button.dsh-composer-send:active:enabled { transform:translateY(-2px); }
+:is(.dsh-chat-surface, .memory-composer) .dsh-composer-send .dsh-composer-native-send-icon { display:none; }
+:root[data-bisheng-surface='desktop'] :is(.dsh-chat-surface, .memory-composer) .dsh-composer-send .dsh-composer-web-send-icon { display:none; }
+:root[data-bisheng-surface='desktop'] :is(.dsh-chat-surface, .memory-composer) .dsh-composer-send .dsh-composer-native-send-icon { display:block; }
+
+@media (hover:hover) and (pointer:fine) {
+  :is(.dsh-chat-surface, .memory-composer) .dsh-composer-submit:hover:enabled { background:var(--dsh-composer-submit-hover); }
+}
+
+@media (max-width:767px) {
+  :is(.dsh-chat-surface, .memory-composer) { --dsh-composer-font-size:16px; }
+}
+
+@media (prefers-reduced-motion:reduce) {
+  :is(.dsh-chat-surface, .memory-composer) .dsh-composer-submit { transition:none; }
+}

@@ -318,6 +318,55 @@ async def test_ac10_guest_connection_never_gets_memory(executor, enabled_chat, m
     assert not MEMORY_TOOLS & set(tool_names(agent))
 
 
+@pytest.fixture
+async def debug_ready(wired, tenant_ctx):
+    """Switch on, the debugger exists, no session (the editor's debug pane)."""
+    tenant_ctx(TENANT_A)
+    seed_assistant(wired.db, enabled=True)
+    seed_chat(wired.db, chat_id="other-chat")  # only to create the user row
+    return wired
+
+
+@pytest.mark.parametrize("executor", EXECUTORS)
+async def test_ac109_debug_run_reads_own_memory_read_only(executor, debug_ready, make_ctx):
+    """AC-109: a logged-in debug run (no chat_id) gets the resident block and memory_search,
+    no memory_write, and the search writes no turn record."""
+    from bisheng.memory.domain.models.memory_turn_record import MemoryTurnRecord
+
+    await _remember(debug_ready.service, make_ctx)
+    await _remember(debug_ready.service, make_ctx, text="用户喜欢绿茶", user_id=USER_2)
+    agent, llm = await build_agent(
+        executor, [tool_reply(executor, "memory_search", {"query": "绿茶 靠窗"}), final_reply(executor)], chat_id=None
+    )
+    agent.memory_allowed, agent.memory_debug = True, True  # what ChatClient sets on a logged-in debug pane
+    async with _db.async_session() as s:
+        before = len((await s.exec(select(MemoryTurnRecord))).all())
+
+    await agent.run("我坐哪", [])
+
+    first = llm.received[0]
+    assert has_resident(first) and any(FACT in str(x.content) for x in first)
+    assert not any("用户喜欢绿茶" in str(x.content) for msgs in llm.received for x in msgs)
+    assert set(tool_names(agent)) & MEMORY_TOOLS == {"memory_search"}
+    async with _db.async_session() as s:
+        assert len((await s.exec(select(MemoryTurnRecord))).all()) == before
+        assert len((await s.exec(select(MemoryItem))).all()) == 2
+
+
+@pytest.mark.parametrize("executor", EXECUTORS)
+async def test_ac109_debug_run_respects_switch_and_guest(executor, debug_ready, make_ctx):
+    """AC-109 / AC-10: switch off -> nothing; a debug pane without memory_debug (not logged in) -> nothing."""
+    await _remember(debug_ready.service, make_ctx)
+    agent, llm = await build_agent(executor, [final_reply(executor), final_reply(executor)], chat_id=None)
+    await agent.run("你好", [])  # memory_debug left False
+    assert not has_resident(llm.received[-1])
+    agent.memory_debug = True
+    set_switch(debug_ready.db, False)
+    await agent.run("你好", [])
+    assert not has_resident(llm.received[-1])
+    assert not MEMORY_TOOLS & set(tool_names(agent))
+
+
 def test_resident_message_is_first_and_question_stays_last():
     """Decision 11 / R6: consecutive with the system prompt (Anthropic rejects split system messages)."""
     from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
