@@ -198,6 +198,10 @@ module.exports = {
         notice: 'cubic-bezier(0.2, 0, 0, 1)',
       },
       keyframes: {
+        // Implicit start and end colors use the cell's normal stripe or hover color.
+        'search-result-highlight': {
+          '7%, 84%': { backgroundColor: 'rgb(var(--brand-50))' },
+        },
         // Tooltip motion (组件-Tooltip文字提示.md 落地 §7): 150ms fade in,
         // 100ms fade out. Fade only — a tooltip that also moves reads as a
         // panel sliding in rather than a label appearing.
@@ -254,6 +258,7 @@ module.exports = {
         },
       },
       animation: {
+        'search-result-highlight': 'search-result-highlight var(--search-result-highlight-duration) ease-in-out',
         'tooltip-in': 'tooltip-in 150ms cubic-bezier(0.2, 0, 0, 1)',
         'tooltip-out': 'tooltip-out 100ms cubic-bezier(0.2, 0, 0, 1)',
         // Modal / dialog motion (组件-Modal弹窗.md §6): 200ms in (fade + 96%→100%),
