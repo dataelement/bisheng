@@ -1,7 +1,8 @@
 """Consolidate one user's due sessions (design decision 7).
 
 One task per (tenant, user): take the user lock (token, TTL, renewed between
-sessions), re-check enablement per session, fix this run's end message id,
+sessions and again right before every commit, so a run whose lock expired never
+commits), re-check enablement per session, fix this run's end message id,
 let the injected content function turn new messages into operations, then
 commit items + rev + watermark in one transaction. Failures back off
 exponentially and are counted; repeated identical failures are logged at most
@@ -25,6 +26,10 @@ from bisheng.memory.domain.services.app_switch import session_scene
 from bisheng.memory.domain.services.gate import MemoryGate
 
 MAX_BACKOFF = timedelta(hours=2)
+
+
+class LockLost(Exception):
+    """The user lock expired mid-run; another node may own the user now."""
 
 
 def lock_key(tenant_id: int, user_id: int) -> str:
@@ -57,34 +62,44 @@ class Consolidator:
         ttl = config.lock_ttl_minutes * 60
         if not await self.kv.acquire(key, token, ttl):
             return
+
+        async def keep_lock() -> None:
+            if not await self.kv.renew(key, token, ttl):
+                raise LockLost()
+
         try:
             quiet = timedelta(minutes=config.quiet_minutes)
             lock_ttl = timedelta(minutes=config.lock_ttl_minutes)
             rows = await CursorRepository.list_due_for_user(tenant_id, user_id, now, quiet, lock_ttl)
             await CursorRepository.mark_running([r.chat_id for r in rows], now)
             for index, row in enumerate(rows):
-                if not await self.kv.renew(key, token, ttl):
-                    # The lock expired and another node may own this user now: stop, and
-                    # hand the rows not yet processed back to the next scan.
+                try:
+                    await keep_lock()
+                    await self._one_session(row, config, now, keep_lock)
+                except LockLost:
+                    # Another node may own this user now: stop, and hand the rows not yet
+                    # committed back to the next scan.
                     logger.warning("memory consolidation lost its lock tenant={} user={}", tenant_id, user_id)
                     await CursorRepository.release_running([r.chat_id for r in rows[index:]])
                     return
-                await self._one_session(row, config, now)
             for step in self.extra_steps:
-                if not await self.kv.renew(key, token, ttl):
+                try:
+                    await keep_lock()
+                    await step(tenant_id, user_id, keep_lock=keep_lock)
+                except LockLost:
                     logger.warning("memory consolidation lost its lock tenant={} user={}", tenant_id, user_id)
                     return
-                try:
-                    await step(tenant_id, user_id)
                 except Exception as exc:  # noqa: BLE001 - counted and retried next scan
                     await self._record_failure(tenant_id, user_id, None, exc, config, now, retry=False)
         finally:
             await self.kv.release(key, token)
 
-    async def _one_session(self, row: MemorySessionCursor, config, now: datetime) -> None:
+    async def _one_session(self, row: MemorySessionCursor, config, now: datetime, keep_lock) -> None:
         ctx = None
         try:
-            end_id = await CursorRepository.max_message_id(row.chat_id)
+            # Stop at the last finished turn: a turn still being answered has its question
+            # stored already, and reading it now would split it from its answer.
+            end_id = row.last_message_id
             scene, app_id, app_enabled, app_name, deleted = await session_scene(row.chat_id)
             ctx = None if deleted else await MemoryGate.resolve(row.chat_id, scene, app_enabled, app_id, app_name)
             if ctx is None:
@@ -102,6 +117,7 @@ class Consolidator:
                 # messages: drop the results (AC-93); the clear already moved the watermark.
                 await CursorRepository.release_running([row.chat_id])
                 return
+            await keep_lock()
             async with _db.async_session() as s:
                 new_items = await self.service.apply_operations(s, ctx, ops)
                 await CursorRepository.finish(row.chat_id, consumed_end, session=s)
@@ -109,6 +125,8 @@ class Consolidator:
                     await SettingRepository.bump_rev(s, ctx)
                 await s.commit()
             await self.service.after_auto_commit(ctx, new_items)
+        except LockLost:
+            raise
         except Exception as exc:  # noqa: BLE001 - any failure is retried with backoff (AC-45)
             await self._record_failure(row.tenant_id, row.user_id, row, exc, config, now, ctx=ctx)
 

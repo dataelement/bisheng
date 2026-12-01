@@ -334,3 +334,21 @@ async def test_ac42_linsight_reader_reads_question_and_result_by_task_message(mo
     assert await memory_turns.read_round_for_memory("other-chat", 5) is None
     version.status = SessionVersionStatusEnum.IN_PROGRESS
     assert (await memory_turns.read_round_for_memory(CHAT, 5))["finished"] is False
+
+
+async def test_round_not_committed_when_lock_is_lost(memory_db, step):
+    """The round step checks the lock right before committing each round."""
+    from bisheng.memory.domain.services.consolidator import LockLost
+
+    _seed_chat(memory_db)
+    row = _add_round(memory_db, 11)
+    consolidation, content = step(FakeReader({11: _round("问题", "结果")}))
+
+    async def _lost():
+        raise LockLost()
+
+    with pytest.raises(LockLost):
+        await consolidation(TENANT_A, USER_1, keep_lock=_lost)
+    assert len(content.seen) == 1
+    assert await _items() == []
+    assert not _summary(memory_db, row).consolidated

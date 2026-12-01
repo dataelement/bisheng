@@ -164,6 +164,13 @@ def save_config(data: dict, admin_user: UserPayload = Depends(UserPayload.get_ad
             ]:
                 raise ValueError("linsight_invitation_code must be a boolean value")
 
+        # Memory parameters are only cast at runtime; reject values that would break it.
+        if isinstance(config, dict) and "memory" in config:
+            from bisheng.memory.domain.config import MemoryRuntimeConfig
+
+            if not isinstance(config["memory"], (dict, type(None))) or MemoryRuntimeConfig.parse(config["memory"])[1]:
+                raise ValueError("memory config has invalid values")
+
         db_config = ConfigDao.get_config(ConfigKeyEnum.INIT_DB)
         db_config.value = data.get("data")
         ConfigDao.insert_config(db_config)

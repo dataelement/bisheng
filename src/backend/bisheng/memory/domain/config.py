@@ -7,8 +7,14 @@ empty dict for a missing key, so every default lives here in code.
 from __future__ import annotations
 
 from dataclasses import dataclass, fields
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from loguru import logger
+
+# Smallest accepted value per integer field; anything below falls back to the default.
+# The lock must outlive one model call (CONSOLIDATE_TIMEOUT_SECONDS = 5 min), or every
+# run would lose it before committing.
+_MIN = {"scan_interval_minutes": 1, "lock_ttl_minutes": 6}
 
 
 @dataclass(frozen=True)
@@ -24,17 +30,35 @@ class MemoryRuntimeConfig:
     auto_consolidation_enabled: bool = True
 
     @classmethod
-    def from_mapping(cls, raw: dict | None) -> MemoryRuntimeConfig:
-        raw = raw or {}
-        values = {}
+    def parse(cls, raw: dict | None) -> tuple[MemoryRuntimeConfig, list[str]]:
+        """The config with invalid values replaced by defaults, and the invalid field names."""
+        raw = raw if isinstance(raw, dict) else {}
+        values, invalid = {}, []
         for f in fields(cls):
             if f.name not in raw or raw[f.name] is None:
                 continue
             try:
-                values[f.name] = _cast(f.default, raw[f.name])
-            except (TypeError, ValueError):
-                logger.warning("memory config {}={!r} is invalid; using default {!r}", f.name, raw[f.name], f.default)
-        return cls(**values)
+                values[f.name] = _validate(f.name, _cast(f.default, raw[f.name]))
+            except (TypeError, ValueError, ZoneInfoNotFoundError):
+                invalid.append(f.name)
+        return cls(**values), invalid
+
+    @classmethod
+    def from_mapping(cls, raw: dict | None) -> MemoryRuntimeConfig:
+        config, invalid = cls.parse(raw)
+        for name in invalid:
+            logger.warning("memory config {}={!r} is invalid; using default {!r}", name, raw[name], getattr(cls, name))
+        return config
+
+
+def _validate(name: str, value):
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int) and value < _MIN.get(name, 0):
+        raise ValueError(f"{name} must be at least {_MIN.get(name, 0)}")
+    if name == "default_timezone":
+        ZoneInfo(value)  # raises on an unknown zone
+    return value
 
 
 def _cast(default, value):
