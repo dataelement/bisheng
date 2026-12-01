@@ -36,7 +36,7 @@ sequenceDiagram
 |---|---|---|
 | `enabled` | false | 总开关 |
 | `userinfo_url` | 空 | 统一认证 userinfo 地址，带 Bearer 调用 |
-| `user_id_field` | `sub` | 员工号在应答 JSON 里的点分路径；可写多个候选（逗号分隔），按顺序尝试，取第一个唯一命中已有账号的候选；每个候选都须是组织同步写入过的 `external_id` |
+| `user_id_field` | `sub` | 员工号在应答 JSON 里的点分路径；可写多个候选（逗号分隔），按顺序尝试；候选中命中「有有效租户归属的账号」的那一个才生效，多个都命中则拒绝（不猜）；每个候选都须是组织同步写入过的 `external_id` |
 | `user_source` | `wecom` | 匹配 `user.source`；默认值即平台 SSO 同步写入的值（`DEFAULT_SSO_SYNC_SOURCE`），与网关组织同步写入的一致；置空则不按来源过滤（多条命中时拒绝，不猜） |
 | `timeout_seconds` | 5 | userinfo 超时 |
 | `cache_seconds` | 60 | userinfo 应答缓存，键为令牌 SHA-256 |
@@ -114,4 +114,4 @@ SSO 令牌不写日志、不进 URL、不存 localStorage（jsBridge 文档要�
 | 统一认证 userinfo 地址 | `…/esc-sso/oauth2.0/profile`（不是 `/userinfo`），认 `Authorization: Bearer`，也认 `?access_token=`；不认 `?accessToken=` | 实现用请求头带 Bearer，与中粮实测一致 |
 | 统一认证能否校验令牌签给谁 | 没有内省接口（`/introspect` 为 404），也没有 OIDC discovery，应答里只有员工属性 | 无法核对受众，只能确认令牌有效、属于谁；风险靠短时只读凭据与审计控制（design §7） |
 | 知源里中粮员工的 `user.source` | 平台 SSO 同步写的是 `wecom`（`DEFAULT_SSO_SYNC_SOURCE`），网关组织同步也写 `wecom`；105 库里没有 `source='sso'` 的行 | `user_source` 默认值由 `sso` 改为 `wecom`：默认值填错会让所有员工都换不到票 |
-| 员工号的值域 | 统一认证 profile 里的账号号（如 `account_no`）与组织同步写入的 `userid` 不是同一个值域，两条同步各写各的 `external_id` | `user_id_field` 支持多个候选字段，按顺序尝试；候选命中的账号没有可用租户归属时继续试下一个，都不中才返回 26062 |
+| 员工号的值域 | 统一认证 profile 里的账号号（如 `account_no`）与组织同步写入的 `userid` 不是同一个值域，两条同步各写各的 `external_id` | `user_id_field` 支持多个候选字段，按顺序尝试；候选命中的账号没有可用租户归属时继续试下一个，都不中才返回 26062；两个候选各自命中不同的可用账号时也拒绝——那等于在两个人之间做选择 |

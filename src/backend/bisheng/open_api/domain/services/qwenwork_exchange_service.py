@@ -182,6 +182,7 @@ class QwenworkExchangeService:
     @classmethod
     async def resolve_employee(cls, token: str) -> QwenworkEmployee:
         candidates = await cls.verify_sso_token(token)
+        found: list[QwenworkEmployee] = []
         for external_id in candidates:
             users = await cls._find_users(external_id)
             # (source, external_id) is unique; without a source filter two rows
@@ -196,8 +197,14 @@ class QwenworkExchangeService:
                 # The id names an account that belongs to no tenant of ours —
                 # a leftover row, not an employee. Another candidate may.
                 continue
-            return QwenworkEmployee(user=users[0], holder=holder)
-        raise QwenworkSsoUserNotFoundError()
+            found.append(QwenworkEmployee(user=users[0], holder=holder))
+        # One id, one person: when several candidates name an account of ours,
+        # the answer would be a choice between two people, so refuse it.
+        if len(found) != 1:
+            if len(found) > 1:
+                logger.warning("qwenwork_sso userinfo names more than one employee")
+            raise QwenworkSsoUserNotFoundError()
+        return found[0]
 
     @classmethod
     async def _find_users(cls, external_id: str) -> list[User]:

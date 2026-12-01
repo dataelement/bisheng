@@ -84,7 +84,9 @@ async def employees(open_api_db, fake_redis, monkeypatch):
         # Same external id as Alice but another source: without a source filter
         # the id names two people, and picking one of them is not an option.
         twin = User(user_name="twin", password="unused", delete=0, source="wecom", external_id="E1001")
-        session.add_all([alice, bob, gone, carol, twin])
+        # An account without a tenant of ours: a leftover row, not an employee.
+        orphan = User(user_name="orphan", password="unused", delete=0, source="sso", external_id="E5005")
+        session.add_all([alice, bob, gone, carol, twin, orphan])
         await session.flush()
         for user in (alice, bob, gone, carol, twin):
             session.add(UserTenant(user_id=user.user_id, tenant_id=1, status="active", is_active=1))
@@ -249,18 +251,27 @@ async def test_the_next_candidate_field_is_tried_when_the_first_finds_nobody(cli
     assert response.json()["data"]["plaintext"].startswith("bs-pat-")
 
 
-async def test_the_first_candidate_that_names_an_employee_wins(client, sso, monkeypatch, employees):
-    """Configured order is the preference order, not a race."""
+async def test_two_candidates_naming_two_employees_are_refused(client, sso, monkeypatch):
+    """Two ids, two people: the answer would be a choice, so it is refused."""
 
     monkeypatch.setattr(settings.open_api.qwenwork_sso, "user_id_field", "primary,secondary")
     sso.answers["token-both-fields"] = (200, {"primary": "E4004", "secondary": "E1001"})
 
     response = await client.post("/api/v1/open-api/qwenwork/exchange", json={}, headers=_auth("token-both-fields"))
 
+    assert response.status_code == 403
+    assert response.json()["status_code"] == QwenworkSsoUserNotFoundError.Code
+
+
+async def test_a_candidate_without_a_tenant_of_ours_is_skipped(client, sso, monkeypatch):
+    """A leftover row is not an employee; the next candidate may still be."""
+
+    monkeypatch.setattr(settings.open_api.qwenwork_sso, "user_id_field", "primary,secondary")
+    sso.answers["token-two-fields"] = (200, {"primary": "E5005", "secondary": "E1001"})
+
+    response = await client.post("/api/v1/open-api/qwenwork/exchange", json={}, headers=_auth("token-two-fields"))
+
     assert response.status_code == 200
-    exchanges = [e for e in employees["audits"] if e.get("action") == "open_api.qwenwork.exchange"]
-    # E4004 is Carol, E1001 is Alice: the first candidate decides.
-    assert exchanges[-1]["operator_id"] == employees["ids"]["carol"]
 
 
 async def test_an_id_naming_two_accounts_is_refused(client, sso, monkeypatch):
