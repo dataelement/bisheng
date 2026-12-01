@@ -43,13 +43,21 @@ export function useKnowledgeSpaceHeader({
   const canEditSpace = hasKnowledgeSpaceAction(spaceActions, space.id, "edit");
   const canReadSpaceTags = hasKnowledgeSpaceAction(spaceActions, space.id, "visible");
   // `visible` is a base relation, not a registered action: the my-permissions
-  // summary only reports registered action codes, so an owner/tenant admin (who
-  // is authorized by identity and holds no grant rows) is answered with
-  // edit/manage_permission/share/delete and never `visible`. Reading the space
-  // itself therefore keys off any reported action instead of `visible`.
-  const canReadSpace = KNOWLEDGE_SPACE_ACTIONS.some((action) =>
-    hasKnowledgeSpaceAction(spaceActions, space.id, action),
-  );
+  // summary only reports the button actions a grant confers, so an owner/tenant
+  // admin (authorized by identity, holding no grant rows) is answered with
+  // edit/manage_permission/share/delete and never `visible`.
+  //
+  // A view-only member is the opposite case: they hold the base relation and no
+  // button action at all, so the summary is an empty list and they looked like
+  // they could not read the space — which hid every read-only surface (the Wiki
+  // entrance, for one) from exactly the people the space was shared with. The
+  // space payload itself reports `visible` (GET /space/{id}/info and the list),
+  // so read access keys off that and falls back to any reported action.
+  const canReadSpace =
+    (space.actions ?? []).includes("visible") ||
+    KNOWLEDGE_SPACE_ACTIONS.some((action) =>
+      hasKnowledgeSpaceAction(spaceActions, space.id, action),
+    );
   const canLeaveSpace = canExit;
   // ─── Version Management ──────────────────────────────────────────────
   const versionManagementEnabled = useVersionManagementEnabled();
