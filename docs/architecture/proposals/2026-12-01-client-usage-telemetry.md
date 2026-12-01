@@ -5,6 +5,7 @@
 - PRD：[BISHENG 客户端使用分析｜后端数据开发需求](https://dataelem.feishu.cn/wiki/H40Iw894cietQdkLroac2Z9ynnd)，本次读取正文及评论，页面显示最后修改于 11 月 24 日
 - 开发基线：`origin/feat/3.1.0-alpha2`，`e12fb7a59aaa158027568fb261672f9a9946f88a`，2026-12-01 从远端拉取
 - 独立分支：`codex/alpha2-client-usage-telemetry`
+- 已确认的中间表生产边界：新增中间表统一由 BiSheng 开源中间表链路生成（`telemetry/domain/mid_table` + BiSheng Celery），不放入 Gateway，也不由独立 `bisheng-telemetry` 服务生成。
 - 本次交付仅为方案文档。后续正式开发按 [SDD Guide](../../SDD-Guide.md) 进入需求确认与 spec/design 流程；本文不代表已经通过这些确认点。
 
 ## 1. 范围与结论
@@ -25,6 +26,7 @@
 2. 主动轮数使用 Harness 接受提交时的 `requestId`，与模型调用的 `request_id` 分开命名。一次提交可产生多个模型调用。
 3. 活跃时长使用执行端状态区间。模型耗时、WebSocket 在线时长、Session 创建到结束的墙钟时长均不足以替代。
 4. 新增一个固定语义的使用分析查询服务，返回同范围汇总、日/小时桶、成员/部门分组及可用性。现有看板展示层可接入；通用组件查询仅复用安全的过滤和聚合能力。
+5. 中间表生产沿用 BiSheng 内置开源链路：定义 `BaseMidTable/BaseRecord` → 注册 Celery 生成任务与 Beat 调度 → 批量幂等写入既有 ES → 注册 dataset。两种时长的专用计算位于该链路和 BiSheng 查询服务内。
 
 ## 2. 已核查的现状与复用边界
 
@@ -42,17 +44,20 @@
 | 原始埋点 | [base_telemetry_schema.py](../../../src/backend/bisheng/common/schemas/telemetry/base_telemetry_schema.py)、[telemetry_service.py](../../../src/backend/bisheng/common/services/telemetry/telemetry_service.py)、[event_data_schema.py](../../../src/backend/bisheng/common/schemas/telemetry/event_data_schema.py) | 统计 ES、事件分类、部分用户和部门上下文 | 当前 envelope 无强制 tenant_id；event_id 默认随机、写 ES 未指定确定性 ID；异步发送失败只记日志。不能直接承担可对账新事实的可靠入口 |
 | 通用看板查询 | [component.py](../../../src/backend/bisheng/telemetry_search/domain/services/component.py)、[search_engine_service.py](../../../src/backend/bisheng/telemetry_search/domain/services/search_engine_service.py)、[dashboard.py](../../../src/backend/bisheng/telemetry_search/domain/services/dashboard.py) | 数据集定义、过滤表达式、ES sum/分组/时间桶、F048 看板资源授权 | 组件可见权限不等于统计数据范围权限；现有通用查询未建立本期所需的强制 tenant/组织过滤、覆盖信息及区间并集算法 |
 | 现有虚拟指标 | [MetricConfig](../../../src/backend/bisheng/telemetry_search/domain/models/dashboard_dataset.py)、`DataQueryService.query_one_metric()` | `is_virtual` 可声明预设聚合、两个聚合结果的加减乘除、结果索引及特定 distinct/cumulative 取值 | 不是任意计算器接口；没有按 root/user 合并精确运行区间的执行分支。仅新增虚拟指标配置不能实现两种活跃时长 |
+| 开源中间表生产链路 | [base.py](../../../src/backend/bisheng/telemetry/domain/mid_table/base.py)、[mid_table.py](../../../src/backend/bisheng/worker/telemetry/mid_table.py)、[worker 注册](../../../src/backend/bisheng/worker/__init__.py)、[CeleryConf](../../../src/backend/bisheng/core/config/settings.py) | `BaseMidTable/BaseRecord`、确定性 es_id、`insert_records_sync()` bulk、BiSheng Celery/Beat、现有 ES 连接和 dataset 注册；现有任务默认每日 00:30 执行 | 新模型显式补 tenant_id、精确区间和投影版本；新任务维护摄入/变化游标，处理原业务时间早于当前游标的迟到数据，不能直接照搬按最大 timestamp 跳过历史的逻辑 |
 | 平台运行事件流 | [run_event_stream.py](../../../src/backend/bisheng/linsight/domain/services/run_event_stream.py) | 可借鉴 run/seq、状态转换、ask_user 等设计 | 属于 Linsight，不能当作 Desktop Harness 的现成数据源；只保留当前 run，最多 2000 条，终止后默认 1 小时过期，不适合作历史统计账本 |
 
 **特别注意两个同名 Session：** `DshModelCall.session_id` 来自 `DshPrincipal.session_id`，表示登录/设备认证会话；`audit_context.conversation_id` 才是客户端对话标识。新方案使用 `auth_session_id` 和 `root_session_id` 区分，禁止直接按结算表的 `session_id` 合并活跃时长。核查入口：[model.py](../../../src/backend/bisheng/dsh/domain/services/model.py)、[access.py](../../../src/backend/bisheng/dsh/domain/services/access.py)。
 
-### 2.2 看板中间表、Gateway 与客户端
+### 2.2 存量商业中间表与客户端参考
+
+以下外部仓库仅用于核对存量指标和客户端数据覆盖；本期中间表生产以 §2.1 的 BiSheng 内置开源链路为准。
 
 | 核查对象 | 观察到的行为 | 本期决定 |
 | --- | --- | --- |
-| `bisheng-telemetry` 本地 main `eb2ba51760513098e205c952a560324055909724` | `mid_model_call_dtl` 把一次调用展开到多条分钟记录；`mid_session_run_dtl` 使用 application_alive/process；任务默认每天补前一天 | 可复用 ES 连接、调度、补跑和 dataset 机制；不直接把分钟行相加当调用量/Token/精确时长，也不使用“只补昨天”处理迟到结算 |
+| `bisheng-telemetry` 本地 main `eb2ba51760513098e205c952a560324055909724` | `mid_model_call_dtl` 把一次调用展开到多条分钟记录；`mid_session_run_dtl` 使用 application_alive/process；任务默认每天补前一天 | 用于核对旧数据语义；不直接把分钟行相加当调用量/Token/精确时长。本期不接入该独立服务 |
 | BiSheng 查询对分钟展开的兼容 | `SearchDSLBuilder._build_bool_query()` 对部分 `total_token` / `first_token_cost_time` 聚合选择单条结束分钟行 | 这是旧索引的兼容规则，不是本期逐调用多字段去重和开始时间归桶的统一契约；新数据集不再分钟复制 Token |
-| Gateway 看板迁移分支 | `codex/unified-commercial-license` 的 Gateway `750cddecaab37cb98a8082391f4c38e97a89dd91` 已实现旧任务等价转换；配套 BiSheng `bfd183089f` 不在本次 alpha2 基线的祖先链上 | 视为独立在途方案，不能当 alpha2 已有能力。新投影契约与运行载体分离；目标采用 Python 或 Gateway 时只指定一个正式索引写入者，并单独接入新事实 |
+| Gateway 看板迁移分支 | `codex/unified-commercial-license` 的 Gateway `750cddecaab37cb98a8082391f4c38e97a89dd91` 已实现旧任务等价转换；配套 BiSheng `bfd183089f` 不在本次 alpha2 基线的祖先链上 | 属于存量商业看板的独立方案；本期新增中间表不放入 Gateway，不依赖该迁移或其授权状态 |
 | Desktop 本地源码快照 | `/Users/zhangguoqing/works/bisheng-work`，main `a7a982cf1804549fc6347284c965ddb49e97916e`；已检查的 enterprise 元数据/adapter 文件无工作区差异 | 可沿用企业认证传输、现有会话血缘提示和 Host 扩展机制；此快照不代表客户安装版本 |
 | 本地安装的 Harness `0.2.1-rc.2` | `session/prompt` 在 Host 校验后调用 `agent.followup/steer`，返回 `accepted:true`；通过 `requestId` 与 `source.rpcId` 检查 inbox/历史避免重复。`sessionProjections` 已用于 Desktop 完成通知 | 复用原生 requestId 和持久事件序号；在 Host 接受边界增加采集。完成通知只统计成功完成，不能直接复用它的 count 作为主动轮数 |
 
@@ -72,9 +77,9 @@ flowchart LR
     Ledger --> Calls[(DshModelCall)]
     Org[组织事实与版本] --> RuntimeFacts
     Org --> Ledger
-    RuntimeFacts --> Projector[幂等投影 / 区间合并]
+    RuntimeFacts --> Projector[BiSheng Celery 中间表任务 / 区间合并]
     Calls --> Projector
-    Projector --> ES[(统计 ES 新数据集)]
+    Projector --> ES[(开源中间表 ES 新数据集)]
     RuntimeFacts --> Query[固定口径使用分析查询]
     Calls --> Query
     ES --> Query
@@ -83,6 +88,8 @@ flowchart LR
 ```
 
 SQL/计量 Stream 是可追溯事实，ES 是可重建的读模型。初期可由 SQL 事实提供有界查询，ES 投影完成后按同一算法提供历史查询。**同一次响应选定同一快照和读路径，不把“最新 SQL 总计”和“滞后 ES 分桶”拼接。**
+
+中间表生产任务与现有开源任务共用 BiSheng worker/Beat 进程及配置，ES 读写沿用 `BaseMidTable` 与 `SearchEngineService` 的既有连接。不新增 Gateway 任务、独立统计服务或该链路的商业授权依赖。
 
 至少区分以下业务标识：
 
@@ -296,15 +303,25 @@ Union 实现：按 start、end 排序，合并有交集或首尾相接的区间�
 
 具体 SQL 类型、迁移和约束在正式设计阶段落定；计数用 BIGINT，状态边界使用已有 `PreciseDateTime` 或等价毫秒精度类型，兼容 MySQL/DM8。新增租户表需接入既有 tenant filter 注册与插入约束。根标识、关联字段使用显式列；扩展信息可用 JsonType 存储，但不能靠数据库 JSON 运算完成必要筛选。
 
-建议 ES 新建版本化数据集：
+按开源中间表方式在 `telemetry/domain/mid_table/` 新建模型，并注册下列 ES 数据集（名称为拟定）：
 
-- `dsh_usage_model_call_v1`：每 call 一行，确定性 ID，按 started_at 聚合；不做 Token 分钟复制。
-- `dsh_usage_submission_v1`：每 submission 一行，可选读投影；精确轮数优先 SQL count 或已去重文档精确桶计数，不能用近似 distinct。
-- `dsh_usage_interval_v1`：保存精确区间或经验证的分桶结果；root 绝对并集、user 相对并集分别计算。不能对尚未合并的区间直接 sum，更不能简单累加每个 Session 的相对时长。
+- `mid_dsh_model_call_dtl_v1`：每 call 一行，确定性 ID，按 started_at 聚合；不做 Token 分钟复制。
+- `mid_dsh_submission_dtl_v1`：每 submission 一行；精确轮数优先 SQL count 或已去重文档精确桶计数，不能用近似 distinct。
+- `mid_dsh_active_interval_v1`：保存精确有效区间及完整性；root 绝对并集、user 相对并集分别计算。不能对尚未合并的区间直接 sum，更不能简单累加每个 Session 的相对时长。
+- `mid_dsh_activity_hour_v1`：按固定、已声明组织口径生成的可选成员小时结果，供同语义的常用查询加速；筛选改变去重集合时回到精确区间重算。
 
 这些是拟新增读模型；复用旧 dataset 注册机制时增加新代码，不覆盖旧 `mid_*` 指标定义。
 
-### 7.2 可靠性规则
+### 7.2 与开源中间表一致的生产方式
+
+1. **模型与写入：**在 `bisheng/telemetry/domain/mid_table/` 定义对应 `BaseRecord/BaseMidTable` 子类，显式声明新增字段和 mapping，使用确定性 `es_id` 与 `insert_records_sync()` 批量覆盖写。此处的“中间表”是 ES 索引；DSH SQL 表保留事实与投影进度。
+2. **任务入口：**在 `bisheng/worker/telemetry/` 增加 `sync_mid_dsh_*` 任务，并在 `worker/__init__.py` 注册。任务通过 DSH 所属模块的服务/应用接口分页导出已持久化事实、构建区间或读取已确认区间，不在任务层另写计量规则。
+3. **调度与进程：**沿用 `CeleryConf.beat_schedule` / `worker/config.py` 的配置及既有队列路由，未单独路由时走默认 Celery 队列。现有开源中间表默认每日 00:30 生成；新任务的配置频率结合刷新要求确定，仍由同一套 Beat/worker 调度，不另起统计服务。
+4. **增量与补算：**保留该生产链路，但对新任务使用持久摄入/变化游标和受影响历史桶重算。原 `get_yesterday_date_range()` 按 ES 最新业务 timestamp 推进，不能直接承接本期的迟到结算、补报和覆盖修正。重跑同范围使用相同业务键，避免重复累加。
+5. **多租户：**调度先通过既有跨租户入口枚举目标租户，再逐租户设置 context 并读取事实；中间表显式写 tenant_id。不能照搬某些旧表无 tenant 字段的结构，也不能在 bypass 中无范围读写新事实。
+6. **查询接入：**在 `telemetry_search/domain/init_dataset.py` 注册新 dataset、维度与指标。Token/精确提交计数沿用标准聚合；两种时长按 §8.1 使用专用计算服务或可验证的预计算结果。
+
+### 7.3 可靠性规则
 
 - **接收 ACK 必须在事实与接收进度事务提交之后。** 接收后依靠持久待投影状态推进 ES，失败不丢弃；复用既有 commit-before-ACK 原则。
 - 相同业务键/版本且 payload 相同是幂等成功；相同键/版本但内容不同是冲突，记录并拒绝，不用最后到达者覆盖。乱序先存事实，按 seq/version 重放，未补齐的流标记 partial。
@@ -314,7 +331,7 @@ Union 实现：按 start、end 排序，合并有交集或首尾相接的区间�
 - 后台心跳丢失不写伪终态；没有源结束事件的部分返回 open/incomplete。可展示已确认小计，不把未知尾部当 0 或无限延长。
 - producer 在企业登录/绑定时登记身份、版本、capabilities 与采集起点，服务端维护覆盖清单；只有全部相关已登记来源的连续进度得到证明，才能声称范围完整。未升级设备、未上报的来源或无法枚举的历史来源都要披露覆盖不足。不能因为“没有收到事件”就推断该成员没有使用；这份采集完整性清单不对外提供人数指标。
 - Token、轮数、执行事件各自有可追溯起点和保留期。建议统计事实与现有审计正文生命周期解耦；确切保留期和容量需评估，删除前不得把已失去重算依据的区间继续标为完整可追溯。
-- 若使用 Gateway 内置统计，需为新事实另接摄入游标/投影；其现有按天复制旧事件不等于已支持此方案。禁止 Python 和 Gateway 同时写同一正式分析投影。
+- 新中间表仅由 BiSheng 内置 Celery 任务生成，沿用开源生产链路；Gateway 与独立 `bisheng-telemetry` 均不注册或写入这些新索引。
 
 ## 8. 对看板提供什么查询能力
 
@@ -401,13 +418,13 @@ Token/次数返回整数；秒数保留至毫秒精度的数值，汇总后统�
 | B：Token 数据能力 | 扩展调用元数据与组织快照；复用结算投影；实现总量/构成/来源/模型/日小时查询，完整揭示未知用量；先对账可用历史 |
 | C：主动提交 | Desktop/Harness 接受节点、持久接受与重传；平台摄入和唯一约束；接通主动轮数查询，拒绝/取消/重试样本对账 |
 | D：执行时长 | Host 状态适配、缺口检查与时钟校准；区间投影；主子、跨 root、跨成员、跨日并集查询 |
-| E：统计投影与联调 | 根据运行载体接入 Python 或 Gateway；新 dataset、安全范围、覆盖信息与统一快照；输出脱敏可复算样本，由看板侧接入 |
+| E：中间表生产与联调 | 在 BiSheng 内置 `telemetry/domain/mid_table` 和 Celery/Beat 链路接入新中间表；注册 dataset、安全范围、覆盖信息与统一快照；输出脱敏可复算样本，由看板侧接入 |
 
 主要代码改动预计落在：
 
 - BiSheng `dsh/domain/{schemas,models,repositories,services}`、`dsh/api/endpoints` 与 runtime 组装；Alembic 增量迁移；组织事实与授权通过所属模块应用接口获取。
 - Desktop enterprise 插件/Host admission 与运行状态扩展；现有企业认证 broker 透传新事件，避免渲染器独立统计造成漏报和重复。
-- `telemetry_search` 新 dataset/查询适配，以及被选定运行载体中的增量投影任务。旧 `mid_*` 继续承担旧指标。
+- BiSheng `telemetry/domain/mid_table/` 新中间表模型，`worker/telemetry/` 生成任务、`worker/__init__.py` 注册及既有 Beat 调度配置；`telemetry_search` 新 dataset/查询适配。旧 `mid_*` 继续承担旧指标。
 
 架构约束按 [constitution.md](../../constitution.md) 执行：分层调用、MySQL/DM8 兼容、租户 Context、PermissionService/F048、统一错误码、凭证不入埋点、跨进程权威状态不存本地磁盘。本方案未申请新的模块错误码，也未把看板购买授权视为组织数据读取授权。
 
@@ -438,6 +455,6 @@ Token/次数返回整数；秒数保留至毫秒精度的数值，汇总后统�
 | 权限 | 两租户同用户/类似 session 标识；非管理员/部门范围角色；伪造 tenant、部门、snapshot；列表/汇总/桶/枚举均不越界 |
 | 可靠性 | seq 乱序/缺口、冲突 payload、账号切换、客户端重启、SQL/ES 失败及补跑、日志保留起点、时钟回拨/跨设备误差 |
 | 一致性 | 同 snapshot 的总计与分桶可对账；分页不改变总计；来源含 unknown 可对回总量；上一周期覆盖不足不当 0 |
-| 兼容和部署 | 老客户端只提供 Token 时明确不可用项；Python/Gateway 单写入者；双数据库迁移及回滚、现有旧看板契约回归 |
+| 兼容和部署 | 老客户端只提供 Token 时明确不可用项；与其他开源中间表共用 BiSheng Beat/worker/ES 链路；任务注册/调度、双数据库迁移及回滚、现有旧看板契约回归 |
 
 联调交付：查询入口及字段/单位说明、每指标覆盖起点和更新时间、脱敏逐调用与提交关联样本、状态区间及并集复算脚本、组织与权限样本。当前只有源码层调研，未连接目标 DSH、供应商账单或客户数据库，未执行本表中的功能/部署验收。
