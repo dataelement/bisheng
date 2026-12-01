@@ -4,7 +4,7 @@
 
 - BiSheng 基线：`origin/feat/3.1.0-alpha2` / `21c0c9a0843b497e1c3ca74b2f155b220facab4f`，2026-12-01 fetch。
 - 客户端配套基线：`bisheng-work` 的 `origin/V1.4.0` / `25173d401471f6e15e5b8cfe3d1d03d913a8ed24`。
-- 本版本 F001：客户端使用分析埋点与数据查询，当前处于 [Spec Discovery](./001-client-usage-telemetry/discovery.md) 确认阶段。
+- 本版本 F001：客户端使用分析埋点与数据查询；[Discovery](./001-client-usage-telemetry/discovery.md) 已于 2026-12-01 按用户继续指令确认，[spec S1](./001-client-usage-telemetry/spec.md) 已完成清单评审（LGTM），等待 spec 阶段用户确认，尚未进入设计或业务实现。
 
 ## 表 1：领域对象归属
 
@@ -54,3 +54,4 @@
 | 2026-12-01 | 按用户反馈收回强持久化与投影机制，采用 T+1；补默认 tenant_id 建议、旧数据兼容及所有入口的租户隔离边界。 | 修订 Discovery/方案，尚未实现或重新评审 |
 | 2026-12-01 | 补历史回填、受限双分支读兼容与核对后切换顺序，包含离职/禁用与迁租歧义处理；不建立长期历史系统。 | 旧数据兼容，尚未执行迁移 |
 | 2026-12-01 | 用户明确改为缺租户字段的历史按租户 1 读兼容，取消全量回填与用户映射核对；更新 CU-INV-06/10、Discovery 和方案，未修改正式 AC（尚无 spec/design）。 | 覆盖上一条回填建议，生产仅做只读盘点 |
+| 2026-12-01 | 用户确认按旧数据默认租户 1 继续 SDD，完成 Discovery 确认并编写 spec S1；既有不变量不变，spec 确认仍是下一阶段停点。 | F001 正式需求规格阶段 |
