@@ -6,6 +6,7 @@
 - 开发基线：`origin/feat/3.1.0-alpha2`，`e12fb7a59aaa158027568fb261672f9a9946f88a`，2026-12-01 从远端拉取
 - 独立分支：`codex/alpha2-client-usage-telemetry`
 - 已确认的中间表生产边界：新增中间表统一由 BiSheng 开源中间表链路生成（`telemetry/domain/mid_table` + BiSheng Celery），不放入 Gateway，也不由独立 `bisheng-telemetry` 服务生成。
+- Demo 核对：2026-12-01 静态检查用户提供的 `BISHENG客户端使用分析-Demo-v16-离线版.html`，支持矩阵及口径差异见 §12。
 - 本次交付仅为方案文档。后续正式开发按 [SDD Guide](../../SDD-Guide.md) 进入需求确认与 spec/design 流程；本文不代表已经通过这些确认点。
 
 ## 1. 范围与结论
@@ -14,7 +15,7 @@
 
 | 数据能力 | 应交付的原始结果 | 时间归属 |
 | --- | --- | --- |
-| Token 总量与构成 | 已结算总 Token、含缓存输入、非缓存输入、缓存读、缓存写、输出；模型、触发来源及结算状态 | 模型调用开始时间 |
+| Token 总量与构成 | 已结算总 Token、含缓存输入、未命中缓存输入、缓存读、缓存写、输出；模型、触发来源及结算状态；Demo 三分图按“未命中 / 读缓存命中 / 输出”展示 | 模型调用开始时间 |
 | 主动对话轮数 | 服务端已接受的用户主动提交次数 | 提交被接受的时间 |
 | Agent 活跃时长 | 绝对活跃秒数、相对活跃秒数 | 有效运行区间与查询桶的实际交集 |
 
@@ -135,7 +136,7 @@ SQL/计量 Stream 是可追溯事实，ES 是可重建的读模型。初期可�
 | `started_at`、`ended_at`、`settled_at` | started 必填；后两者随状态可空。Token 始终按 started 归桶 |
 | `status`、`usage_source` | 原 RUNNING / SUCCEEDED / FAILED / CANCELLED / USAGE_UNKNOWN；来源 PROVIDER / RECONCILED / NULL |
 | `input_tokens`、`cache_read_tokens`、`cache_creation_tokens`、`output_tokens`、`total_tokens` | 原始归一化计数，整数或 NULL；`input_tokens` 含缓存读写，`total_tokens` 为实际 Token，不使用 billed_tokens/积分换算值 |
-| `usage_normalization_version`、`cache_detail_status` | 新增；记录归一化版本及 COMPLETE / PARTIAL / UNAVAILABLE，追溯映射差异 |
+| `usage_normalization_version`、`cache_detail_status` | 新增；记录归一化版本及读/写明细各自的 COMPLETE / PARTIAL / UNAVAILABLE，追溯映射差异；写缓存未知不直接使已知的读缓存三分图不可用 |
 | `root_session_id`、`agent_session_id`、`parent_session_id` | 从现有审计提示与执行端血缘关联读取；历史缺失可空，不能使用 auth_session_id 补成 root |
 | `submission_id`、`run_id`、`attempt_id` | 新增可空；执行上下文透传。自动任务无用户提交时 submission 为空，仍记录调用消耗 |
 | `trigger_source`、`trigger_id`、`request_kind`、`association_status` | 新增/复用；来源见 §4.6。无法确认的来源为 unknown；关联状态区分 verified / pending / unassociated |
@@ -207,22 +208,24 @@ SQL/计量 Stream 是可追溯事实，ES 是可重建的读模型。初期可�
 
 对同一 `(tenant_id, request_id)` 仅使用已落地的最新合法 `event_version`。状态为 FAILED/CANCELLED 但有可靠用量的调用也计入；RUNNING/USAGE_UNKNOWN 不记为 0。重报同一调用不重复，真正重新请求并产生用量的重试是另一笔调用，照常累计。
 
-对缓存明细完整的一笔调用，定义：
+Demo 的缓存栏文案是“命中缓存的输入”。按这个展示口径，对读缓存明细完整的一笔调用定义：
 
 ```text
 I = input_tokens               # 包含缓存读与写
 R = cache_read_tokens
 W = cache_creation_tokens
 O = output_tokens
-非缓存输入 N = I - R - W
-缓存输入   C = R + W
+未命中输入 N = I - R           # 包含本次新写缓存的输入
+命中输入   C = R
 总量       T = N + C + O = I + O
-校验：N >= 0，R + W <= I，T == total_tokens
+校验：N >= 0，T == total_tokens；W 已知时另校验 R + W <= I
 ```
 
-若 I=1000、R=600、W=100、O=200，则 N=300、C=700、T=1200；**不是 1900**。缓存写计入缓存输入的构成，同时单独返回读/写两项。
+若 I=1000、R=600、W=100、O=200，Demo 三分图应为 N=400、C=600、O=200，T=1200；**不是 1900**。W=100 另作为缓存写明细返回，已经包含在未命中输入 400 中，不重复叠加。
 
-缓存读/写缺失时：可靠 I/O/T 仍可累计；N/C 完整拆分为 NULL 并返回不可用原因与完整缓存明细调用数。不能把 NULL 当 0，也不能产生负数后截断为 0。供应商明确不支持某类缓存且已验证映射时才能写入明确的 0。归一化异常保留证据并标记覆盖问题，不在查询阶段静默修正计费事实。
+此前草案将读缓存和写缓存合为“缓存输入”，能保持总量正确，但不能原样对应 Demo 的“命中缓存”栏，本轮据 Demo 修正了展示口径。若需要供应商计价式四分图，另返回互斥的 `I-R-W / R / W / O`，对应纯新输入、缓存读、缓存写和输出，不能与三分图字段混用。
+
+缓存读缺失时：可靠 I/O/T 仍可累计；N/C 拆分为 NULL，并返回不可用原因与读缓存明细完整调用数。只有 W 缺失而 R 已知时，三分图仍可用，缓存写及四分图不可用。不能把 NULL 当 0，也不能产生负数后截断为 0。供应商明确不支持某类缓存且已验证映射时才能写入明确的 0。归一化异常保留证据并标记覆盖问题，不在查询阶段静默修正计费事实。
 
 模型、来源分组从调用事实聚合；缺来源的消耗进入 unknown 分组，使各组已知值之和能对回同范围总量。不要使用 token_cost、billed_tokens 或积分替代 total_tokens。
 
@@ -380,12 +383,21 @@ Union 实现：按 start、end 排序，合并有交集或首尾相接的区间�
 
 `token_filters` 只影响 Token 指标，并在返回中明确各指标的 effective_filters。轮数/时长没有天然模型归属，不能因为一个 root 用过某模型就把整个 root 的时长分配给该模型；若调用方要求所有指标共用模型筛选，应拒绝不支持的组合。触发来源分组按 PRD 用于 Token/主动提交，时长默认只按成员/部门/时间聚合。
 
+为覆盖 Demo，查询契约还需显式支持：
+
+- `department_scopes`：逐项声明 department_id + DIRECT/SUBTREE，支持“某部门直属”与“下级部门含全部下属”同时作为不同分组行；原 department_ids + include_descendants 可保留为统一范围的简写，两种请求格式互斥。
+- `include_zero_members`：按已有组织目录补齐范围内无用量的成员行，已覆盖时返回 0；它不新增人数埋点或使用人数指标，未知覆盖仍按 availability 返回。
+- `sort`：按 tokens / active_submissions / absolute_active_seconds / relative_active_seconds 全范围升降序排序，再分页；同值按 subject_id 稳定排序。不能只对当前成员分页做排序来冒充全范围排名。
+- 概览、热力图、部门/成员对比各自发起独立查询，分别携带自己的日期和组织范围。不能把三个组件的筛选误绑定成一个全局 scope。
+
 | 返回部分 | 必须包含 |
 | --- | --- |
 | `scope` | 唯一 tenant、实际部门/成员范围、直属/下级选项、org_basis、timezone、range、各指标实际筛选条件 |
 | `totals` | 同范围 Token 各分项、主动轮数、absolute_active_seconds、relative_active_seconds；全量范围汇总不能取当前分页行求和 |
 | `buckets` | 桶起止及同口径指标；精确范围的首尾可以是不完整小时/天。零桶仅在确认被覆盖时填 0 |
 | `groups` | 成员/部门 ID、名称、指标、范围是否重叠、游标；Token 可单独按 model/trigger/token_type 明细分组 |
+| `group_buckets` | 部门/成员 × 日/小时的二维结果，每格包含值及完整性，供热力图使用；同时按同一 scope 返回行合计与列合计，分页时不把当前页列和当成全范围列合计 |
+| `token_breakdown` | 同范围按模型、按 Token 三分类型、按触发来源的独立聚合；auto_tokens 为已知自动来源的小计，unknown 单列，不能混入人工或自动 |
 | `previous` | 上一等长周期的同口径结果与独立覆盖信息 |
 | `availability` | 每指标的 supported_from、traceable_from、updated_at、completeness、缺失/未知原因、未结算调用数、未归因数、open_attempt_count、source_gap_count、cache_detail_known_call_count |
 | `snapshot` | 同一响应的 ingest_cutoff / projection_version / as_of 与来源游标；用于汇总、桶和对账样本一致读取 |
@@ -399,7 +411,7 @@ Token/次数返回整数；秒数保留至毫秒精度的数值，汇总后统�
 | 已覆盖，范围内确实无事实 | 值为 0，completeness=complete |
 | 有已结算调用，也有未结算 | 返回已确认 Token 小计，completeness=partial，单列 pending/unknown 调用数；不能把小计展示成完整总量 |
 | 所有调用尚未结算 | Token 为 NULL，原因 pending/usage_unknown，调用数可返回；不返回假 0 |
-| 总 Token 已知，缓存明细不齐 | 总 Token 可用；完整缓存构成相关字段为 NULL，cache_split 不可用，不能影响已有总量 |
+| 总 Token 已知，缓存明细不齐 | 总 Token 可用；按缺失的读/写字段分别标记拆分可用性；R 缺失则 Demo 三分图不可用，只有 W 缺失不阻断三分图 |
 | 老客户端未接提交/状态采集 | Token 按实际覆盖返回；轮数/时长为 NULL、unsupported，分别给出起点 |
 | 状态流有缺口或尚未结束 | 仅返回已确认时长小计，标记 partial/provisional 和缺口，不补造尾部 |
 | 查询跨越支持起点或事实保留边界 | 标记 partial，给出实际覆盖子区间；完整未覆盖的指标为 NULL |
@@ -444,7 +456,7 @@ Token/次数返回整数；秒数保留至毫秒精度的数值，汇总后统�
 | 验证点 | 样本和预期 |
 | --- | --- |
 | 调用去重与补结算 | 同 request/version 重报 3 次只计 1 次；未知变已知更新原桶；合法新尝试有新 call_id，已结算失败/取消也累计 |
-| 缓存构成 | 1000 输入含读 600、写 100，输出 200，结果 N=300/C=700/O=200/T=1200；缓存字段缺失时仅相关拆分不可用 |
+| 缓存构成 | 1000 输入含读 600、写 100，输出 200，Demo 三分结果 N=400/C=600/O=200/T=1200；四分结果 300/600/100/200；读/写缺失分别处理 |
 | 多协议覆盖 | chat 与 native Responses；缓存不支持/未返回/明确为 0；未结算、RECONCILED；核查供应商隐藏重试与上游账单 |
 | 提交计数 | 同会话 3 次接受、多个模型/子 Agent/重试仍为 3；接受后失败/取消仍计；拒绝不计；自动任务 0 轮但保留 Token |
 | 接受与崩溃窗口 | accepted ACK 丢失后同 ID 重发、inbox 中取消、接受记录持久化后进程崩溃；恢复后不丢轮数、不重复投递/计数 |
@@ -458,3 +470,71 @@ Token/次数返回整数；秒数保留至毫秒精度的数值，汇总后统�
 | 兼容和部署 | 老客户端只提供 Token 时明确不可用项；与其他开源中间表共用 BiSheng Beat/worker/ES 链路；任务注册/调度、双数据库迁移及回滚、现有旧看板契约回归 |
 
 联调交付：查询入口及字段/单位说明、每指标覆盖起点和更新时间、脱敏逐调用与提交关联样本、状态区间及并集复算脚本、组织与权限样本。当前只有源码层调研，未连接目标 DSH、供应商账单或客户数据库，未执行本表中的功能/部署验收。
+
+## 12. Demo v16 查询能力逐项对照
+
+### 12.1 核查依据与结论
+
+- 文件：用户提供的 `/Users/zhangguoqing/Downloads/BISHENG客户端使用分析-Demo-v16-离线版.html`，入口 `#/dsh?tab=usage`。
+- SHA-256：`47038a81fa0101c32f765a08c80b8bbed9c864ed2deb6bdb85f8f1d1492d69fd`。
+- 方法：静态解析本地 HTML 的 inline module、组件连接关系、中文文案与内嵌模拟数据；未执行该 HTML 的脚本。浏览器 file 协议访问被安全策略拒绝，因此未进行页面交互/样式验收。
+- 核对计算入口：`Co`（范围汇总）、`UJ`（成员小时值）、`UM`（上期）、`D6e`（概览）、`N6e`（Token 构成）、`oee`（热力图）、`YJ`（部门/成员对比）、`Qc`（日期选择）。这些名称来自该构建产物，仅用作本次定位证据。
+
+**本方案可以覆盖保留范围内的核心查询，但现有 alpha2 并未实现这些新增能力，也不能不改接口就完整照接 Demo。** 需要落实本期事件采集、中间表、两种时长专用计算和以下查询契约补充。人数/复核相关展示按已排除范围收缩；人均模式有分母依赖，单独标为待确认。
+
+### 12.2 支持矩阵
+
+| Demo 展示或查询 | 本方案能否覆盖 | 数据/查询条件与调整 |
+| --- | --- | --- |
+| Token 总量、主动对话、绝对/相对时长卡片 | 可覆盖保留指标 | 同范围 totals；轮数返回原始已接受主动提交。Demo 当前固定 effective，会扣人工无效；本期不能沿用这个口径或把无效数伪装成 0 |
+| 三张每日趋势图，时长两条曲线 | 可覆盖 | 日桶分别返回 tokens、active_submissions、absolute_active_seconds、relative_active_seconds；前端换算万 Token、轮、小时 |
+| 较上一等长周期变化 | 可覆盖 | previous 使用同一范围和算法；前期为 0 与前期未覆盖要区别返回，不生成误导的百分比 |
+| 模型 Token 构成、占比及排序 | 可覆盖 | 同范围按 model_id 精确聚合，保留名称；占比由前端除以同范围已确认总量 |
+| 未命中输入 / 缓存命中输入 / 输出三分图 | 可覆盖，已修正映射 | 必须按 §5.1 映射 I-R / R / O；原结算 input 是 inclusive，不能直接塞进 Demo.input，也不能把缓存写并入命中栏 |
+| 自动任务 Token 占比 | 可覆盖，需新归因字段 | trigger_source=user 映射 manual；已知 scheduled/automation/system 归入 auto，unknown 单列。分母包括所有已确认 Token，自动任务没有主动轮数但有消耗 |
+| 活跃热力图：按部门 / 按成员，按天 / 单日 24 小时 | 可覆盖，需二维返回契约 | group_buckets 同时表达行对象和时间桶；Demo 实际可选指标是 tokens / runtime，runtime 必须映射 relative_active_seconds，不是 absolute |
+| 热力图部门直属单列、直接下级各含其全部下属 | 可覆盖，需逐行范围 | 以 DIRECT/SUBTREE 分组描述生产行，不能只用一个 include_descendants 布尔值表达所有行；父子重叠只影响展示行，总计按事实集合去重 |
+| 日期格下钻小时，部门小时格下钻成员 | 可覆盖 | 点击后携带明确日期、小时范围和该行 DIRECT/SUBTREE scope；小时视图只查询所选一天，兼容现有方案的小时有界范围 |
+| 行周期/单日合计、范围峰值及固定色阶 | 可覆盖 | 返回全范围行/列合计或在完整二维结果上计算；峰值是列合计最大值，不能从分页局部行求“全范围峰值”。固定色阶由前端使用 Demo 阈值，不新增埋点 |
+| 部门对比：多选部门、父子组织同时比较 | 可覆盖 | 每行独立按该部门的 subtree 求指标；标记父子关系和重叠。不能把重叠比较行相加当选中范围总量 |
+| 成员列表：全部下属 / 仅直属、零使用成员 | 可覆盖，复用组织目录 | 成员和组织元数据来自现有目录，按成员补零；未覆盖指标是 NULL。无需新增“使用人数”埋点，也不能只按有事实的成员生成列表 |
+| 部门/成员按 Token、轮数、两种时长排序 | 可覆盖，需补 sort 契约 | 在全范围结果上稳定排序后分页；时长排序走同一专用计算/预计算结果，不在旧虚拟指标里另写公式 |
+| 部门对比“人均”模式 | 有条件，待确认 | Demo 分母是筛选范围内全部成员，包含未使用成员。若允许复用现有目录的当前成员数，可计算但必须声明当前组织口径；若“总人数不做”也排除该分母，则人均模式一并隐藏。本期不新增人数/名册历史采集 |
+| 使用人数/总人数、部门覆盖文字 | 本期排除 | 概览副标题、部门比较行和热力图人数副标题中相关统计展示应按范围收缩，不输出伪人数 |
+| 调整后/无效/待判断轮数、复核按钮与复核明细 | 本期排除 | 主动轮数卡片改用 raw；移除 pending/invalid 提示及复核入口，不把 Demo 当前复核后结果作为本期对账标准 |
+| AI 分析中的模型用量差额 | 基础数值可覆盖 | 同模型本期/上期 Token 差额由现有聚合得出；自然语言分析流程由看板侧负责 |
+| AI 内容主题、无效 query 判断、人工复核内容 | 不由本期统计埋点提供 | Demo 使用虚构 theme/text/context；本期只采集元数据，不能从 Token/时长推断主题和工作质量，也不新增内容复核采集 |
+
+Demo 的成员行显示模拟岗位名，但当前实际组织查询调用都使用 `Gc(..., "all", ...)`，没有接入岗位筛选参数。不能因为文案里提到岗位，就把现有权限角色直接当业务岗位或宣称已支持岗位维度；未来需要时另行定义岗位来源。
+
+### 12.3 与 Demo 对接时的字段及单位
+
+| Demo 字段 | 平台字段/转换 | 单位与说明 |
+| --- | --- | --- |
+| `tokens` | total_tokens | 原始整数；概览/对比前端除以 10000，热力图可显示 Token |
+| `input` | non_hit_input_tokens = input_tokens - cache_read_tokens | 未命中读缓存输入，含缓存写；平台 inclusive input 不能直接绑定 |
+| `cache` | cache_hit_input_tokens = cache_read_tokens | 命中缓存输入；cache_creation_tokens 单独保留 |
+| `output` | output_tokens | 原始整数 |
+| `rounds` | active_submission_count | 本期固定 raw 主动提交，不应用复核扣减 |
+| `absolute` | absolute_active_seconds | Demo 内部分钟；显示小时除以 3600 |
+| `relative` | relative_active_seconds | Demo 内部分钟；显示小时除以 3600 |
+| 热力图 `runtime` | relative_active_seconds / 60 | 分钟；先逐成员跨 root 去重，再按成员相加，不跨成员去重 |
+| `autoTokens` | 已知自动来源的 total_tokens 小计 | 不能将无法归因的调用默认归入 auto |
+
+固定色阶、万 Token 显示、百分比和图条长度由前端计算。热力图、概览、对比组件各自持有日期/组织状态，必须分别请求；不能拿概览响应去响应一个不同范围的比较或热力图。
+
+### 12.4 模拟数据静态复算
+
+读取 Demo 内嵌的两组各 2758 条模拟记录/运行区间，以默认销售中心含下级、2026-11-11 00:00 至 2026-11-18 00:00（Asia/Shanghai）为例，按源码算法独立复算：
+
+| 值 | 结果 |
+| --- | --- |
+| Token 总量 | 8,240,137 |
+| 未命中输入 / 命中缓存输入 / 输出 | 5,850,509 / 906,429 / 1,483,199，合计等于总量 |
+| 原始主动提交 | 571 轮 |
+| Demo 调整后轮数 | 570 轮；本期不采用这个值 |
+| 自动任务 Token | 559,937 |
+| 绝对活跃时长 | 385,560 秒 |
+| 相对活跃时长 | 277,320 秒 |
+
+逐日、逐小时切分后的绝对/相对时长之和分别等于整周期值。这只证明本次对 Demo 样例算法和单位的理解一致，不代表业务代码、查询接口、真实运行端采集或客户环境已经通过验收。
