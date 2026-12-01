@@ -85,3 +85,25 @@ export async function getPersonalTokenInstallPromptApi(): Promise<PersonalTokenI
     ),
   );
 }
+
+// The MCP slot: a token an external connector issues on the employee's behalf
+// (Qwen Office). It lives beside the self-signed token instead of replacing
+// it, so the two are read and revoked independently.
+
+export async function getMcpTokenStatusApi(): Promise<PersonalTokenStatus> {
+  return dataOf(
+    await request.get<ApiEnvelope<PersonalTokenStatus>>(
+      "/api/v1/me/mcp-token",
+      rejectBusinessErrors,
+    ),
+  );
+}
+
+export async function deleteMcpTokenApi(): Promise<{ revoked: number }> {
+  return dataOf(
+    await request.delete<ApiEnvelope<{ revoked: number }>>(
+      "/api/v1/me/mcp-token",
+      rejectBusinessErrors,
+    ),
+  );
+}

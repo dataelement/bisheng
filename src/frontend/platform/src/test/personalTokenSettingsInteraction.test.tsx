@@ -136,6 +136,8 @@ describe("personal-token tenant settings interaction", () => {
           is_valid: true,
           holder_is_admin: false,
           create_time: "2026-09-09T00:00:00",
+          purpose: "self",
+          name: "Personal access token",
         },
       ],
       total: 1,
@@ -217,6 +219,8 @@ describe("personal-token tenant settings interaction", () => {
         is_valid: true,
         holder_is_admin: false,
         create_time: null,
+        purpose: "mcp",
+        name: "MCP access token",
       }],
       total: 1,
     })

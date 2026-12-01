@@ -55,6 +55,11 @@ class PersonalTokenLedgerItem(BaseModel):
     is_valid: bool
     holder_is_admin: bool
     create_time: datetime | None
+    # The slot the token belongs to: "self" for the token the employee signs
+    # for their own AI assistant, "mcp" for the one an external connector
+    # issues on their behalf. None for a credential created before the split.
+    purpose: str | None
+    name: str
 
 
 class PersonalTokenLedgerPage(BaseModel):

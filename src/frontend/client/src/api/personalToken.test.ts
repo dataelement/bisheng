@@ -2,7 +2,9 @@
 
 import request from "~/api/request";
 import {
+  deleteMcpTokenApi,
   deletePersonalTokenApi,
+  getMcpTokenStatusApi,
   getPersonalTokenInstallPromptApi,
   getPersonalTokenStatusApi,
   issuePersonalTokenApi,
@@ -49,5 +51,14 @@ describe("personal-token API", () => {
       "/api/v1/me/api-token/install-prompt",
       errorOptions,
     );
+  });
+
+  it("keeps the MCP slot on its own endpoints", async () => {
+    await getMcpTokenStatusApi();
+    await deleteMcpTokenApi();
+
+    const errorOptions = { skip403Redirect: true };
+    expect(mockedRequest.get).toHaveBeenCalledWith("/api/v1/me/mcp-token", errorOptions);
+    expect(mockedRequest.delete).toHaveBeenCalledWith("/api/v1/me/mcp-token", errorOptions);
   });
 });
