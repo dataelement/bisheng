@@ -21,7 +21,7 @@
 - `docker compose --env-file docker/.env.example -f docker/docker-compose.yml --profile gateway config --format json`：实际 CLI 解析通过。
 - 所有变更 shell / 内嵌 Python 语法、三个 CI YAML、arch-guard、八列 QA 主表与文档命令检查通过；`git diff --check` 通过。
 
-## 尚需实机验收
+## 初次报告时尚需实机验收（2026-11-27）
 
 - [ ] 实际 CI 拉取并保存两个目标架构的全部发行镜像（含 Compose 指定 Gateway），向真实 Nexus 发布新版本。
 - [ ] 使用只读账号在真实用户电脑下载、拷贝到禁止外网的 Linux 服务器。
@@ -45,3 +45,17 @@
 - 本地最新 CLI E2E `20/20` 通过，含仅打包 tag 的版本解析/原应用 commit 失败检测、Nexus 预检及“部分上传失败时不发布固定清单或 latest，成功后先固定清单再 latest”的回归；既有打包/上传回归通过。Docker 启动相关用例仍使用模拟器。
 
 后续条件化磁盘清理、编号 `/retry-<数字>` tag 和上传完成提示修正已推送分支并完成本地回归；此已发布版本没有重新构建或覆盖。此次真实验收范围为单任务 amd64 打包发布，ARM 全量发行、用户电脑全包下载拷贝和 Linux 实机部署仍待验收。本轮按用户要求未访问或修改 109。
+
+
+## 2026-11-30 109 实机部署验收
+
+用户本轮恢复 109 验证，授权仅修改冲突的容器名、宿主端口 YAML。测试包 `3.1.0-offline-test-20261130.2 / amd64` 包含 Compose 指定的 Gateway v1.9.3，联网 Mac 中转至 `/opt/server/offline-bundle`，逐文件两端 SHA256 与目录总校验通过。
+
+- 原版入口实际完成自动分卷解包、包内校验、gzip/Docker load（13 个基础镜像 + Gateway）、配置生成和禁止拉取启动。第一次遇容器名冲突；仅改六个冲突名称、七处宿主端口后，原命令重跑退出 0。
+- 17 个常驻服务运行且无重启，其中七个带健康检查的服务 healthy；两个初始化任务退出 0。
+- 首页、workspace、前端脚本、后端 health、经 Gateway 的公开 API 实测 200；未登录 user/info 返回 401；Gateway 许可为 pro、expired=false。
+- 正常验证码注册初始验证管理员、RSA 加密登录、携带会话读取 user/info，HTTP 与业务状态均 200。
+- 69 个交付文件逐一对照原归档，仅 Compose YAML 改动；入口与发布 SHA256 相同。仍存在的 75 个既有容器 ID、启动时间与镜像 ID 不变；一个预检时的临时隔离容器消失，未核实原因，本轮未操作它。
+- 服务保留运行，访问 `http://192.168.106.109:3001`。详细命令、允许的变更、凭据位置和证据见 `docs/reviews/offline-bundle-109-validation-20261130.md`；目标机 `.validation/` 保存日志和差异。
+
+该实测补齐 amd64 的实际发布、传输、Docker 导入和 Gateway/API 登录验收。没有通过防火墙或物理措施隔绝外网；不宣称完整断网业务、ARM 或 WebSocket 已验收。
