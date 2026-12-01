@@ -77,7 +77,23 @@ class UsageAnalyticsQuery(BaseModel):
 
     @model_validator(mode="after")
     def supported_combination(self):
-        if self.start_ms >= self.end_ms:
+        # Validate UTC and Shanghai calendar conversion, including the complete
+        # statistic days needed by repositories and reducers, before any I/O.
+        try:
+            start_ms, end_ms = self.start_ms, self.end_ms
+            epoch = datetime(1970, 1, 1, tzinfo=UTC)
+            (epoch + timedelta(milliseconds=end_ms)).astimezone(STAT_ZONE)
+            points = [start_ms, end_ms - 1]
+            if self.include_previous:
+                points.append(start_ms - (end_ms - start_ms))
+            for point in points:
+                local = (epoch + timedelta(milliseconds=point)).astimezone(STAT_ZONE)
+                midnight = local.replace(hour=0, minute=0, second=0, microsecond=0)
+                epoch_ms(midnight)
+                epoch_ms(midnight + timedelta(days=1))
+        except (OverflowError, ValueError):
+            raise ValueError("Query range is outside the supported statistic calendar") from None
+        if start_ms >= end_ms:
             raise ValueError("start_at must be earlier than end_at at millisecond precision")
         if self.group_by == "model" and self.metrics != ["tokens"]:
             raise ValueError("Model grouping is available for tokens only")
@@ -88,12 +104,6 @@ class UsageAnalyticsQuery(BaseModel):
         selections = [(one.department_id, one.mode) for one in self.department_scopes]
         if len(set(selections)) != len(selections):
             raise ValueError("Department selections must be unique")
-        # Check the previous period is representable before fetching any data.
-        if self.include_previous:
-            try:
-                self.start_at - (self.end_at - self.start_at)
-            except OverflowError:
-                raise ValueError("Previous period is outside the supported calendar") from None
         return self
 
     @property

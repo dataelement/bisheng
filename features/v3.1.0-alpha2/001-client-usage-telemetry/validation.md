@@ -15,7 +15,7 @@
 
 运行环境：Python3.11.13，使用现有项目venv；工作目录为独立工作树的src/backend，PYTHONPATH=当前目录。未安装或变更依赖。
 
-最终组合回归 **274 passed / 27 skipped / 0 failed**。选择包括telemetry、telemetry_search全目录，公共logger/cache/原前缀事件、两条新HTTP、既有DSH用量contract/repository/dispatch、上传统计授权、Flow租户DAO及新E2E。跳过项包括现有真实ES/DSH依赖条件测试，本轮未把它们算作已验收。以下命令保留实际选择，现有环境不具备的项目由原有skip条件明确跳过：
+最终组合回归 **280 passed / 27 skipped / 0 failed**。选择包括telemetry、telemetry_search全目录，公共logger/cache/原前缀事件、两条新HTTP、既有DSH用量contract/repository/dispatch、上传统计授权、Flow租户DAO及新E2E。跳过项包括现有真实ES/DSH依赖条件测试，本轮未把它们算作已验收。以下命令保留实际选择，现有环境不具备的项目由原有skip条件明确跳过：
 
 ```bash
 PYTHONPATH=. E2E_CLIENT_USAGE_OWNER_EVENTS=/private/tmp/bisheng-client-usage-public-owner-events.json python -m pytest \
@@ -37,6 +37,8 @@ PYTHONPATH=. E2E_CLIENT_USAGE_OWNER_EVENTS=/private/tmp/bisheng-client-usage-pub
 | 架构门禁 | 51个变更生产Python文件逐文件传参执行arch-guard，全部通过；未将无参退出当通过 |
 | 文档和任务元数据 | 59个ID唯一、DAG无环；全部增量生产/测试文件有任务归属；41条AC正文与确认版本完全一致；32条QA主表严格八列，仍待QA执行；三语言错误键唯一且一致 |
 | 独立审查后修复 | 同步/异步logger混用客户端初始化；真实ES SDK response.body解包；缺tenant且有效dynamic:false时在PUT前拒绝危险mapping。最后一项独立重审14 passed，已关闭，无残余高/中代码问题 |
+
+提交后边界复核另复现极端年份转换/日分桶OverflowError：6个新增参数化反例先红，再统一在DTO验证UTC、Shanghai整日和上一周期的可表示性；16项输入/HTTP专项通过，最终组合增加至280通过。非法日历范围返回17023，不访问查询依赖。
 
 ## 客户端结果
 

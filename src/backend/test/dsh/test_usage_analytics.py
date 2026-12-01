@@ -55,6 +55,8 @@ async def test_query_uses_verified_scope_and_standard_envelope(harness):
         {"group_by": "model"},
         {"end_at": "2026-11-30T00:00:00+08:00"},
         {"start_at": "2026-11-30T00:00:00"},
+        {"start_at": "0001-01-01T00:00:00+08:00", "end_at": "0001-01-02T00:00:00+08:00"},
+        {"start_at": "9999-12-31T00:00:00+08:00", "end_at": "9999-12-31T01:00:00+08:00"},
     ],
 )
 async def test_invalid_query_cannot_widen_scope(harness, change):

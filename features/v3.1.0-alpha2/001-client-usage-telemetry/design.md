@@ -330,7 +330,7 @@ I=1000/R=600/W=100/O=200 → 400/600/200，总计1200；W未知且R已知仍可�
 
 | 字段/选项 | 行为 |
 | --- | --- |
-| start/end | 必须有时区，转 UTC 毫秒；start<end。上一周期 `[start-(end-start),start)`，条件相同，不接受独立 prior 筛选 |
+| start/end | 必须有时区，转 UTC 毫秒；start<end。UTC/Shanghai转换、覆盖的完整统计日及上一周期必须均在时间库可表示范围内，非法范围在DTO阶段拒绝，不留到仓储/分桶抛异常。上一周期 `[start-(end-start),start)`，条件相同，不接受独立 prior 筛选 |
 | timezone / granularity | 固定 Shanghai；`day` 或 `hour`，生成完整日期格/小时格，头尾按查询边界裁剪。hour 请求最多7日，可返回单日24格 |
 | department_scopes / user_ids | 为空表示不额外缩小；DIRECT 精确匹配已有部门集合，SUBTREE 按当前已授权树展开；部门多选取并集，再与 user_ids 交集，先过滤后聚合。user_ids只校验格式，不以“当前必须是有效成员”拒绝历史ID；事实仍强制tenant过滤 |
 | token_model_ids | 只过滤 Token；返回 `effective_filters` 说明作用。`group_by=model` 只允许 Token；请求模型轮数/时长拆分拒绝 |
@@ -424,6 +424,7 @@ I=1000/R=600/W=100/O=200 → 400/600/200，总计1200；W未知且R已知仍可�
 | 23 | 挂载目录物理tenant1与业务leaf6不同；嵌套持有DB session会耗尽连接池 | 部门标签缺失/越界或连接阻塞 | narrow目录application验证子树，user provider先关闭owning session |
 | 24 | 已有安装的数据集总数非0，内置code登记还会发生并发 | 新code永远不出现或启动unique冲突 | ensure_builtin逐code、所属repository处理竞态、保留custom配置 |
 | 25 | 旧组件结束秒包含，固定新API结束毫秒不含 | 边界最后一秒漏数 | usage_component转换旧end+1秒；新DTO始终半开 |
+| 26 | AwareDatetime可解析的年份不保证时区转换/整日分桶仍可表示 | 极端年加时区、次日或前期时抛OverflowError，HTTP变500 | UsageAnalyticsQuery先验证UTC/Shanghai、整日边界与前期，返回invalid_query；不影响正常历史范围 |
 
 ## 6. 对外契约与依赖
 
@@ -508,4 +509,4 @@ T+1记录 tenant/index/day、source/target件数、unknown/gap数量、bulk失�
 | 日期 | 改动 | 触发原因 |
 | --- | --- | --- |
 | 2026-12-01 | D1初版；明确source/provider边界、三张T+1表、普通闭合区间、租户默认1、固定API/静态组件适配及验证策略 | 用户确认spec S1后继续，进入设计阶段 |
-| 2026-12-02 | D1获用户确认；双仓采集、T+1、查询与隔离实现完成，补充实际owner/内部委派、挂载目录、ES响应/mapping与初始化竞态等契约，完成分层验证 | 按确认设计实施，修复独立审查与真实SDK隔离链路发现的问题 |
+| 2026-12-02 | D1获用户确认；双仓采集、T+1、查询与隔离实现完成，补充实际owner/内部委派、挂载目录、ES响应/mapping与初始化竞态等契约，完成分层验证 | 按确认设计实施，修复独立审查、真实SDK隔离链路与提交后极端日历反例发现的问题 |

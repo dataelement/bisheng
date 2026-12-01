@@ -361,6 +361,14 @@ async def test_model_filter_does_not_filter_other_metrics():
         {"per_capita": True},
         {"tenant_id": 1},
         {"limit": 501},
+        {"start_at": "0001-01-01T00:00:00+08:00", "end_at": "0001-01-02T00:00:00+08:00"},
+        {"start_at": "9999-12-31T00:00:00+08:00", "end_at": "9999-12-31T01:00:00+08:00"},
+        {
+            "start_at": "0001-01-02T00:00:00Z",
+            "end_at": "0001-01-03T00:00:00Z",
+            "include_previous": True,
+        },
+        {"start_at": "9999-12-30T23:00:00Z", "end_at": "9999-12-31T01:00:00Z"},
     ],
 )
 def test_query_rejects_undefined_combinations(changes):

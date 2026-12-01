@@ -765,7 +765,7 @@
 
 ## Task Review: T039
 
-**任务**：严格日期/分组/metrics/过滤DTO与nullable质量，budget由服务在IO前转17024。
+**任务**：严格日期/分组/metrics/过滤DTO与nullable质量；补UTC/Shanghai整日及前期日历边界，非法返回17023，budget由服务在IO前转17024。
 **类型**：实现
 **文件**：`src/backend/bisheng/telemetry_search/domain/schemas/usage_analytics.py`
 
@@ -805,7 +805,7 @@
 
 ## Task Review: T041
 
-**任务**：全范围排序分页/峰值、人均同一当前分母、历史/零行、半开桶及ES source预算。
+**任务**：全范围排序分页/峰值、人均同一当前分母、历史/零行、半开桶及ES source预算；4个极端日历反例红→绿。
 **类型**：测试
 **文件**：`src/backend/test/telemetry_search/test_usage_analytics_query.py`、`src/backend/test/telemetry_search/test_usage_source_repository.py`
 
@@ -885,7 +885,7 @@
 
 ## Task Review: T045
 
-**任务**：HTTP管理资格/F066次序/无scope/参数/预算/依赖精确错误及标准成功。
+**任务**：HTTP管理资格/F066次序/无scope/参数/预算/依赖精确错误及标准成功；2个日历越界请求拒绝且不调用服务。
 **类型**：测试
 **文件**：`src/backend/test/dsh/test_usage_analytics.py`
 
