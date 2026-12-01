@@ -3,12 +3,22 @@
 import json
 from datetime import datetime, timedelta
 
+import pytest
 from sqlmodel import select
 
 from bisheng.memory.domain.models.memory_item import STATUS_ACTIVE, STATUS_SUPERSEDED, MemoryItem
+from bisheng.memory.domain.models.memory_user_setting import MemoryUserSetting
 from bisheng.memory.domain.repositories import _db
 from bisheng.memory.domain.services.consolidation_content import ExpiredEventRewrite
+from bisheng.user.domain.models.user import User
 from test.memory.conftest import TENANT_A, USER_1
+
+
+@pytest.fixture(autouse=True)
+async def _user(memory_db):
+    async with memory_db.asession() as s:
+        s.add(User(user_id=USER_1, user_name="u", password="x"))
+        await s.commit()
 
 
 async def _items():
@@ -101,3 +111,28 @@ async def test_rewrite_carries_the_detail_over(service, llm, make_ctx):
     await ExpiredEventRewrite(service=service, llm=llm)(TENANT_A, USER_1)
     new_id = (await _items())[old.item_id].superseded_by
     assert await service.get_detail(make_ctx(), new_id) == "- 拜访客户 A"
+
+
+@pytest.mark.parametrize("off", ["account_disabled", "memory_off"])
+async def test_no_rewrite_when_account_disabled_or_memory_off(service, llm, make_ctx, memory_db, off):
+    """MEM-063: a disabled account or "my memory" off: no model call, items untouched."""
+    past = (datetime.now() - timedelta(days=2)).strftime("%Y-%m-%d")
+    old = await service.write(
+        make_ctx(), "remember", content=f"用户 {past} 去杭州出差", type="fact", event_time=past, detail="- 拜访客户 A"
+    )
+    async with memory_db.asession() as s:
+        if off == "account_disabled":
+            (await s.get(User, USER_1)).delete = 1
+        else:
+            setting = (await s.exec(select(MemoryUserSetting))).one()
+            setting.enabled = False
+            s.add(setting)
+        await s.commit()
+    llm.answers = [
+        json.dumps({"rewrites": [{"id": old.item_id, "content": f"用户在 {past} 去过杭州出差"}]}, ensure_ascii=False)
+    ]
+    await ExpiredEventRewrite(service=service, llm=llm)(TENANT_A, USER_1)
+    items = await _items()
+    assert llm.prompts == []
+    assert len(items) == 1
+    assert items[old.item_id].status == STATUS_ACTIVE and not items[old.item_id].rewritten

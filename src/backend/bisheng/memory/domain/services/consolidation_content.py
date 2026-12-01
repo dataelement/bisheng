@@ -194,10 +194,16 @@ class ExpiredEventRewrite:
     async def __call__(self, tenant_id: int, user_id: int, keep_lock=None) -> None:
         from bisheng.memory.domain.models.memory_item import STATUS_ACTIVE, MemoryItem
         from bisheng.memory.domain.repositories.setting_repository import SettingRepository
+        from bisheng.user.domain.models.user import User
 
         config = await aget_memory_config()
         probe = MemoryContext(tenant_id=tenant_id, user_id=user_id)
         setting = await SettingRepository.get(probe)
+        async with _db.async_session() as s:
+            user = await s.get(User, user_id)
+        # Same enablement as MemoryGate: a disabled account or "my memory" off leaves items untouched.
+        if user is None or int(user.delete or 0) == 1 or (setting is not None and not setting.enabled):
+            return
         ctx = MemoryContext(
             tenant_id=tenant_id,
             user_id=user_id,
