@@ -13,6 +13,7 @@ source "${SCRIPT_DIR}/lib/credential-rotate.sh"
 source "${SCRIPT_DIR}/lib/credential-runtime.sh"
 source "${SCRIPT_DIR}/lib/credential-sealed-migrate.sh"
 source "${SCRIPT_DIR}/lib/credential-es-migrate.sh"
+source "${SCRIPT_DIR}/lib/gateway-install.sh"
 die() { printf '此次部署脚本执行失败：%s\n' "$*" >&2; exit 1; }
 deploy_succeed() {
   [[ -z ${1:-} ]] || printf '%s\n' "$1"
@@ -21,10 +22,72 @@ deploy_succeed() {
 }
 trap 'printf "此次部署脚本执行失败：命令未成功完成（退出码 %s）。\n" "$?" >&2' ERR
 
+offline_load() {
+  local root manifest arch host list key ref archive
+  root="$(cd "${SCRIPT_DIR}/.." && pwd)"
+  manifest="${root}/manifest.json"
+  [[ -f "$manifest" ]] || die "找不到离线清单：${manifest}"
+  command -v python3 >/dev/null 2>&1 || die "离线安装需要 python3 来读取 manifest.json"
+  arch="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["arch"])' "$manifest")"
+  host="$(uname -m)"
+  case "$host" in
+    x86_64) [[ "$arch" == amd64 ]] || die "离线包架构是 ${arch}，本机是 ${host}，需要 amd64 包" ;;
+    aarch64) [[ "$arch" == arm64 ]] || die "离线包架构是 ${arch}，本机是 ${host}，需要 arm64 包" ;;
+    *) die "无法识别的本机架构：${host}" ;;
+  esac
+  if command -v sha256sum >/dev/null 2>&1; then
+    ( cd "$root" && sha256sum -c SHA256SUMS ) || die "离线包校验失败，尚未启动服务"
+  elif command -v shasum >/dev/null 2>&1; then
+    ( cd "$root" && shasum -a 256 -c SHA256SUMS ) || die "离线包校验失败，尚未启动服务"
+  else
+    die "离线安装需要 sha256sum"
+  fi
+  archive="$(python3 - "$manifest" <<'PY'
+import json, sys
+manifest = json.load(open(sys.argv[1], encoding="utf-8"))
+files = manifest.get("files")
+if files is None:
+    print("images.tar.zst")  # legacy manifests
+else:
+    archives = [item["name"] for item in files if item["name"] in
+                ("images.tar.gz", "images.tar.zst", "images/all-images.tar")]
+    if len(archives) != 1:
+        raise SystemExit("清单必须包含唯一的镜像归档")
+    print(archives[0])
+PY
+)" || die "镜像归档清单无效"
+  case "$archive" in
+    images.tar.gz) gzip -dc "${root}/${archive}" | docker load || die "镜像导入失败" ;;
+    images.tar.zst)
+      command -v zstd >/dev/null 2>&1 || die "旧格式离线包需要 zstd"
+      zstd -dc "${root}/${archive}" | docker load || die "镜像导入失败" ;;
+    images/all-images.tar) docker load -i "${root}/${archive}" || die "镜像导入失败" ;;
+  esac
+  list="$(mktemp)"
+  python3 - "$manifest" > "$list" <<'PY'
+import json, sys
+manifest = json.load(open(sys.argv[1], encoding="utf-8"))
+images = manifest.get("images") or []
+if not images:
+    raise SystemExit("清单里没有镜像")
+for image in images:
+    env_name = image.get("env") or ""
+    ref = image.get("ref") or ""
+    if (not env_name) or (not ref) or ("\n" in env_name + ref) or ("\t" in env_name + ref):
+        raise SystemExit("清单镜像项缺少 env 或 ref")
+    sys.stdout.write("%s\t%s\n" % (env_name, ref))
+PY
+  while IFS=$'\t' read -r key ref; do
+    [[ -n "$key" && -n "$ref" ]] || die "清单镜像项不完整"
+    env_set "$ENV_FILE" "$key" "$ref"
+  done < "$list"
+  rm -f "$list"
+}
+
 credential_generated_labels=(); credential_generated_values=()
 BUNDLE=""; KEY_FILE=""; REVISION=""
 credential_key_explicit=false
-GATEWAY_CHOICE=""; FT_CHOICE=""; LICENSE_FILE=""; PUBLIC_URL=""; PREPARE_ONLY=false
+GATEWAY_CHOICE=""; FT_CHOICE=""; LICENSE_FILE=""; PUBLIC_URL=""; PREPARE_ONLY=false; OFFLINE=false
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --bundle|--key-file|--revision)
@@ -36,13 +99,15 @@ while [[ $# -gt 0 ]]; do
     --ft) FT_CHOICE=true; shift ;;
     --no-ft) FT_CHOICE=false; shift ;;
     --prepare-only) PREPARE_ONLY=true; shift ;;
+    --offline) OFFLINE=true; shift ;;
     --license-file|--public-url)
       [[ $# -ge 2 && -n "$2" ]] || die "$1 需要参数"
       if [[ "$1" = --license-file ]]; then LICENSE_FILE="$2"; else PUBLIC_URL="$2"; fi
       shift 2 ;;
     -h|--help)
-      printf '%s\n' '用法：bash docker/install.sh [--gateway | --no-gateway] [--ft | --no-ft] [--prepare-only]' \
+      printf '%s\n' '用法：bash docker/install.sh [--gateway | --no-gateway] [--ft | --no-ft] [--offline] [--prepare-only]' \
         '首次正式安装按提示手填密码，标有“直接回车随机生成”的组件可留空；重新部署逐项选择是否改密，回车保留。首次无参数部署不启用 Gateway 和 FT。' \
+        '--offline 从上级 manifest.json 校验并导入基础镜像，复用凭据检查，不登录或拉取镜像。' \
         'FT 需要 NVIDIA GPU 和 NVIDIA Container Toolkit；--no-ft 不停止已运行容器。' \
         'Gateway 必须提供 license 文件路径：--license-file <文件> --public-url <平台地址>'
       exit 0 ;;
@@ -80,8 +145,26 @@ fi
 # An existing .env is never replaced or merged automatically.
 [[ -f "$ENV_FILE" ]] || cp "${SCRIPT_DIR}/.env.example" "$ENV_FILE"
 chmod 600 "$ENV_FILE"
+if [[ "$OFFLINE" == true ]]; then
+  [[ "$FT_CHOICE" != true ]] || die '基础离线包不含 ft 镜像'
+  case ",$(env_get "$ENV_FILE" COMPOSE_PROFILES)," in
+    *,ft,*) die '基础离线包不含 ft 镜像，请先移除对应 profile' ;;
+  esac
+  if [[ $PREPARE_ONLY != true ]]; then offline_load; fi
+  env_set "$ENV_FILE" BISHENG_IMAGE_PULL_POLICY never
+fi
 sandbox_initialize_token
-compose() { "${COMPOSE[@]}" --env-file "$ENV_FILE" -f "${SCRIPT_DIR}/docker-compose.yml" "$@"; }
+compose() {
+  if [[ $OFFLINE == true && ${1:-} == up ]]; then
+    shift
+    "${COMPOSE[@]}" --env-file "$ENV_FILE" -f "${SCRIPT_DIR}/docker-compose.yml" up --pull never --no-build "$@"
+  elif [[ $OFFLINE == true && ${1:-} == run ]]; then
+    shift
+    "${COMPOSE[@]}" --env-file "$ENV_FILE" -f "${SCRIPT_DIR}/docker-compose.yml" run --pull never "$@"
+  else
+    "${COMPOSE[@]}" --env-file "$ENV_FILE" -f "${SCRIPT_DIR}/docker-compose.yml" "$@"
+  fi
+}
 credential_initialize_store
 profiles="$(env_get "$ENV_FILE" COMPOSE_PROFILES)"
 if [[ -n "$LICENSE_FILE" ]]; then
@@ -92,9 +175,13 @@ if [[ -z "$GATEWAY_CHOICE" ]]; then
   case ",$profiles," in *,gateway,*) GATEWAY_CHOICE=true ;; esac
 fi
 if [[ "$GATEWAY_CHOICE" = true ]]; then
-  die '当前加密文件版本尚未完成Gateway许可镜像的内存凭据适配验收；未修改账号，请使用已验证的标准部署模式'
+  gateway_prepare
+  if [[ $OFFLINE == true && $PREPARE_ONLY != true ]]; then
+    docker image inspect "$(env_get "$ENV_FILE" BISHENG_GATEWAY_IMAGE)" >/dev/null 2>&1 \
+      || die 'Gateway 离线镜像不存在，请通过 deploy.sh install --gateway 导入交付组件'
+  fi
 elif [[ -n "$LICENSE_FILE" || -n "$PUBLIC_URL" ]]; then
-  die 'Gateway参数需要--gateway；当前加密文件版本尚不支持此模式'
+  die 'Gateway 参数需要 --gateway'
 fi
 if [[ -n "$GATEWAY_CHOICE" ]]; then
   env_set "$ENV_FILE" COMPOSE_PROFILES "$(set_gateway_profile "$profiles" "$GATEWAY_CHOICE")"
@@ -207,6 +294,9 @@ for setting in BISHENG_ES_REST_TLS BISHENG_ES_SKIP_TRANSPORT_TLS; do
   fi
 done
 credential_setup
+if [[ $GATEWAY_CHOICE == true ]]; then
+  [[ -r $BUNDLE/gateway-application.yml ]] || die '现用凭据包缺少 Gateway 配置，请使用本版本配套配置包'
+fi
 # Native daemons drop root privileges. Only the explicitly mounted bundle
 # files get group-read; key file stays private. The host directory remains 0700.
 # Choose a dedicated deployment group on shared hosts.
@@ -252,6 +342,8 @@ fi
 credential_sealed_migration_run
 if [[ $credential_es_defer_rotation = true ]]; then credential_rotation_select; fi
 if [[ -n ${credential_rotation_manifest:-}${credential_rotation_session:-} ]]; then
+  [[ $GATEWAY_CHOICE != true ]] \
+    || die 'Gateway 模式的自动中间件改密尚未接入 Gateway 消费者恢复；本次未修改账号，请保留现用密码部署'
   if [[ $credential_adopt = true ]]; then credential_migrate_database; fi
   credential_rotation_run || die '改密编排没有完成，保留计划后重试原命令'
   credential_lock_release
@@ -266,7 +358,10 @@ if [[ $credential_adopt = true || ${credential_preserve_native:-false} = true ]]
   # All native identities and their original mounts stay unchanged during key
   # adoption. Recreating them with fresh authentication would be a password change.
   compose up -d --no-deps --force-recreate backend backend_worker
+  gateway_start preserve-native
   compose up -d --no-deps frontend
+  credential_wait_apps
+  gateway_wait_ready
   credential_lock_release
   deploy_succeed '密钥外置迁移与应用启动已执行，原密码/认证状态保留；请验证组织同步、沙箱及业务，待治理密码不表示已完成改密。'
 fi
@@ -276,8 +371,10 @@ credential_online_enforce=true
 if [[ -f $BUNDLE/deployment-policy.json ]]; then credential_online_enforce=''; fi
 credential_start_native
 compose up -d --no-deps --force-recreate backend backend_worker
+gateway_start
 compose up -d
 credential_wait_apps
+gateway_wait_ready
 credential_show_generated
 credential_lock_release
 deploy_succeed '已执行启动；部署凭据已保存，后续继续使用原命令即可。请使用 Compose ps / logs 确认业务就绪。'

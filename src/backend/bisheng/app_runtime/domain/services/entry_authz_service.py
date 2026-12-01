@@ -53,6 +53,7 @@ from bisheng.common.errcode.permission import (
     PermissionInvalidResourceError,
     PermissionServiceUnavailableError,
 )
+from bisheng.common.errcode.platform_auth import PlatformAuthError
 from bisheng.common.errcode.tenant_fga import PermissionBackendUnavailableError
 from bisheng.common.services.config_service import settings
 from bisheng.core.context.tenant import bypass_tenant_filter, set_current_tenant_id, tenant_execution_scope
@@ -113,7 +114,10 @@ async def authorize_entry(
             # Answered as "sign in again" rather than "forbidden": the visitor has
             # no usable session, and at this point we have not even looked the app
             # up — saying "forbidden" would imply it exists.
-            return {"decision": DECISION_LOGIN, "reason": session_reason}
+            return {
+                "decision": DECISION_UNAVAILABLE if session_reason == "auth_service_unavailable" else DECISION_LOGIN,
+                "reason": session_reason,
+            }
 
     app = await _load_app_by_slug(slug)
     if app is None or AppState(app.state) not in ENTRY_VISIBLE_STATES:
@@ -279,7 +283,10 @@ async def authorize_preview_entry(
 
     session_reason = await _session_invalid_reason(user_id, tenant_id, subject, access_token)
     if session_reason:
-        return {"decision": DECISION_LOGIN, "reason": session_reason}
+        return {
+            "decision": DECISION_UNAVAILABLE if session_reason == "auth_service_unavailable" else DECISION_LOGIN,
+            "reason": session_reason,
+        }
 
     row = await _resolve_preview_session(session)
     if row is None:
@@ -378,11 +385,17 @@ async def _load_app_by_id(app_id: str) -> App | None:
 async def _session_invalid_reason(user_id: int, tenant_id: int, subject: dict, access_token: str) -> str | None:
     """The session checks the HTTP middleware performs and a local JWT decode does not.
 
-    Same order and same helpers as ``CustomMiddleware``, so a session the platform
-    has already signed out cannot keep opening hosted apps — in particular the
-    single-login policy: with ``allow_multi_login`` off, a JWT that is no longer the
-    user's current session is refused here exactly as it is on ``/api/v1``.
+    Platform sessions use the authoritative session service, matching the API
+    middleware. Legacy tokens retain the old single-login and blacklist checks.
     """
+    if subject.get("platform_session"):
+        from bisheng.user.platform_auth_runtime import platform_auth_service
+
+        try:
+            await platform_auth_service().inspect(access_token)
+        except PlatformAuthError as exc:
+            return exc.reason
+        return None
     if not await _validate_token_version(user_id, int(subject.get("token_version", 0) or 0)):
         return "token_version_mismatch"
     if not await _validate_current_session_token(user_id, access_token):

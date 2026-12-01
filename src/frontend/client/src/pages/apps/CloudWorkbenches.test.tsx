@@ -1,20 +1,74 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { AppCenter } from './index';
 import { CloudWorkbenches } from './CloudWorkbenches';
 import { getCloudWorkbenches } from '~/api/cloudWorkbenches';
 
 let mockUser = { user_id: 1 };
-jest.mock('~/hooks', () => ({ useAuthContext: () => ({ user: mockUser }), useLocalize: () => (key: string) => key }));
+let mockMobileLayout = false;
+jest.mock('~/hooks', () => ({
+  useAuthContext: () => ({ user: mockUser }),
+  useLocalize: () => (key: string) => key,
+  usePrefersMobileLayout: () => mockMobileLayout,
+  useWorkbenchMenuNames: () => ({ apps: 'Apps' }),
+}));
 jest.mock('~/api/cloudWorkbenches', () => ({ getCloudWorkbenches: jest.fn() }));
 jest.mock('~/utils', () => ({ cn: (...values: string[]) => values.join(' ') }));
-jest.mock('~/components/ModuleHome', () => ({ MODULE_HOME_FRAME: '', MODULE_HOME_COLUMN: '', ModuleHomeHeader: ({ title, children }: { title: string; children: React.ReactNode }) => <header>{title}{children}</header> }));
-jest.mock('@bisheng/ui', () => ({ Button: ({ children, asChild, loading, onClick }: { children: React.ReactNode; asChild?: boolean; loading?: boolean; onClick?: () => void }) => asChild ? children : <button disabled={loading} onClick={onClick}>{children}</button> }));
+jest.mock('~/components/ModuleHome', () => ({
+  MODULE_HOME_FRAME: '',
+  MODULE_HOME_COLUMN: '',
+  ModuleHomeHeader: ({ title }: { title: string }) => <h1>{title}</h1>,
+}));
+jest.mock('@bisheng/ui', () => ({
+  ...jest.requireActual('../../../../packages/ui/src/components/StateView/StateView'),
+  ...jest.requireActual('../../../../packages/ui/src/components/Illustration/EmptyStateIllustration'),
+  Button: ({ children, asChild, loading, onClick }: { children: React.ReactNode; asChild?: boolean; loading?: boolean; onClick?: () => void }) => asChild ? children : <button disabled={loading} onClick={onClick}>{children}</button>,
+}));
 jest.mock('./components/AgentCard', () => ({ AgentCard: ({ agent, openLabel }: { agent: { name: string }; openLabel: string }) => <article>{agent.name}<button>{openLabel}</button></article> }));
 
 const getPage = jest.mocked(getCloudWorkbenches);
 const board = (id: string) => ({ id, name: id, description: '', entry_url: `https://enterprise.test/apps/${id}/` });
-const view = () => <MemoryRouter><CloudWorkbenches /></MemoryRouter>;
-beforeEach(() => { getPage.mockReset(); mockUser = { user_id: 1 }; });
+function appsView(path: string) {
+  return (
+    <MemoryRouter initialEntries={[path]}>
+      <Routes>
+        <Route path="/apps" element={<AppCenter />}>
+          <Route index element={<p>Recently used apps</p>} />
+          <Route path="cloud-workbenches" element={<CloudWorkbenches />} />
+        </Route>
+      </Routes>
+    </MemoryRouter>
+  );
+}
+
+const view = () => <CloudWorkbenches />;
+beforeEach(() => {
+  getPage.mockReset();
+  mockUser = { user_id: 1 };
+  mockMobileLayout = false;
+});
+
+test.each([
+  { layout: 'desktop', isMobile: false },
+  { layout: 'mobile', isMobile: true },
+])('shows recent apps without a cloud workbench entry on $layout', ({ isMobile }) => {
+  mockMobileLayout = isMobile;
+  render(appsView('/apps'));
+
+  expect(screen.getByText('Recently used apps')).toBeInTheDocument();
+  expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+  expect(screen.queryByText('shared:cloudWorkbenches.title')).not.toBeInTheDocument();
+  expect(getPage).not.toHaveBeenCalled();
+});
+
+test('shows the illustrated empty state when opening the empty catalog directly', async () => {
+  getPage.mockResolvedValue({ items: [], next_cursor: null });
+  render(appsView('/apps/cloud-workbenches'));
+  expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  expect(await screen.findByRole('status')).toHaveTextContent('shared:cloudWorkbenches.empty');
+  expect(screen.getByText('shared:cloudWorkbenches.emptyDescription')).toBeInTheDocument();
+  expect(screen.getByRole('main').querySelector('[aria-hidden="true"] > svg')).toBeInTheDocument();
+});
 
 test('shows usable hosted apps and follows cursor pages without fetching source', async () => {
   getPage.mockResolvedValueOnce({ items: [board('board-a')], next_cursor: 'next' }).mockResolvedValueOnce({ items: [board('board-b')], next_cursor: null });

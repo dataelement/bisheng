@@ -106,7 +106,9 @@ def _filter_cookie(value: str, session_cookie_name: str) -> str:
         if not pair:
             continue
         name = pair.split("=", 1)[0].strip()
-        if name == session_cookie_name or name.startswith("bisheng_app_session_"):
+        if name in {session_cookie_name, "platform_session_hint"} or name.startswith(
+            ("bisheng_app_session_", "platform_access_", "platform_refresh_")
+        ):
             continue
         kept.append(pair)
     return "; ".join(kept)
@@ -120,7 +122,7 @@ def strip_platform_headers(
 ) -> list[tuple[str, str]]:
     """Everything the client sent, minus what it must not be able to say.
 
-    ``strip_session_cookie`` removes **only** the platform session cookie from
+    ``strip_session_cookie`` removes platform session credentials from
     the ``Cookie`` header, leaving the hosted app's own cookies alone. The
     browser sends that cookie to ``/apps/*`` for free (host-only, ``path=/``,
     K7) — which is what makes AC-26's "no second login" work, and equally what

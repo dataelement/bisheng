@@ -2,6 +2,8 @@
 
 2026-11-14验收说明：原入口逐项改密及重复部署已在192.168.106.166独立全栈验证，登录、知识文件上传下载检索、权限和Worker回归通过。验收增量镜像仅本地构建，未发布到现有标签；DM与完整交付待验。详见[验证记录](../features/v3.1.0-beta2/003-middleware-credential-security/verification.md#11-原入口逐项改密增量验收2026-11-1314)。Redis秘密文件降权读取由配套入口自动处理，不需要运维手工修改权限。
 
+联网电脑下载、拷贝至隔离服务器部署，使用统一 `deploy.sh download/install`，见[离线包部署使用说明](offline-install.md)。
+
 需要已启动的 Docker 和 Docker Compose。推荐 Compose V2；也支持具备 profiles 和完成依赖能力的 `docker-compose`。
 
 从代码根目录执行：
@@ -24,7 +26,7 @@ bash docker/install.sh --gateway \
   --public-url http://服务器IP:3001
 ```
 
-Gateway 与基础服务位于同一个 Compose 文件，通过 `gateway` profile 启用。脚本配置 license、共享密钥、数据库初始化及 Nginx 的 API/WebSocket 转发。没有 license 文件路径则跳过 Gateway；提供了不存在、不可读或空文件则停止。license 的有效性和期限由 Gateway 校验。
+Gateway 与基础服务位于同一个 Compose 文件，通过 `gateway` profile 启用。脚本配置 license、共享密钥、数据库初始化及 Nginx 的 API/WebSocket 转发。显式启用时必须提供可读、非空的 license；交互终端缺少路径时提示输入，非交互缺失则停止。安装器等待 Gateway 授权状态接口就绪，许可无效或过期时不会报告部署成功。
 
 后续重复执行会保留 `.env` 中的 Gateway 配置。使用 `--no-gateway` 可恢复直接转发；该选项不会删除数据，也不停止已经运行的 Gateway。
 
@@ -48,11 +50,11 @@ MySQL 5.7 不支持 DSH outbox 查询使用的窗口函数。新安装的 `gatew
 若只缺两张 DSH 表，可单独执行
 [gateway/f111_dsh_content_safety_mysql.sql](gateway/f111_dsh_content_safety_mysql.sql)。
 该脚本仅创建缺失表，不修改已有数据，也不会修复已有表的字段或索引差异。
-同栈 MySQL 可在代码根目录执行以下命令补表（示例密码沿用 Compose 模板；若已改密码需同步调整）：
+同栈 MySQL 可在代码根目录执行以下命令补表，读取安装器生成的受限客户端凭据文件，无需在命令中填写 root 密码：
 
 ```bash
 docker compose --env-file docker/.env -f docker/docker-compose.yml exec -T \
-  -e MYSQL_PWD=1234 mysql mysql -u root bisheng_gateway \
+  mysql mysql --defaults-extra-file=/run/secrets/mysql-client.cnf --host=127.0.0.1 bisheng_gateway \
   < docker/gateway/f111_dsh_content_safety_mysql.sql
 ```
 
@@ -84,6 +86,16 @@ DSH 检测开关为 `dsh.content-safety.enabled`。仅设为 `false` 不会停�
 ## 镜像与部署配置
 
 所有镜像地址集中在 `.env.example`，默认使用 `cr.dataelem.com`。需要修改镜像时，先执行 `bash docker/install.sh --prepare-only`，编辑生成的 `.env` 中完整的 `*_IMAGE` 地址，再执行安装脚本。下载源码不会重新构建镜像。
+
+目标机不能访问镜像仓库时，先在能访问 Nexus 的机器下载离线包并校验，再拷到目标机。外层 tar 解开后先校验，再解出 `docker/`：
+
+```bash
+sha256sum -c SHA256SUMS
+tar xzf docker.tar.gz
+bash docker/install.sh --offline
+```
+
+`--offline` 导入基础镜像并设置禁止拉取策略，继续复用凭据准备和就绪检查。需要 Gateway 时优先使用 [统一离线入口](offline-install.md) 的 `deploy.sh install --gateway`，它会先导入并固定随包 Gateway 镜像；直接调用 `install.sh --offline --gateway` 则需要提前将匹配镜像导入本地。FT 不在基础包内。新包使用 gzip 压缩镜像，目标机需要 `gzip`；旧版 zstd 包仍需 `zstd`。
 
 ARM 主机需要将每个启用服务的镜像替换为兼容 ARM 的 tag 或多架构镜像。Gateway 需使用经确认兼容 ARM 的版本，通过 `BISHENG_GATEWAY_IMAGE` 指定。Socket proxy 的 AMD64 tag 为 `0.3.0`，ARM64 部署需设置 `DOCKER_SOCKET_PROXY_IMAGE=cr.dataelem.com/tecnativa/docker-socket-proxy:0.3.0-arm64`；沙箱必须使用可用的对应架构镜像。
 
@@ -172,9 +184,9 @@ docker compose logs gateway
 
 首次运行 install.sh 为各运行时身份生成不同随机密钥，重跑不会轮换。关闭 Vibe 时将实际 YAML 的 `app_runtime.enabled` 改为 false，并从 `.env` 的 `COMPOSE_PROFILES` 移除 app-runtime；保留数据。仅修改 profile 不会修改用户自管 YAML。沙箱按现有 endpoints/执行器配置关闭，已有会话的停用需要单独安排。
 
-模板服务 tag 跟随 v3.1.0-beta2，实际安装需使用包含本次变更的后端/运行时发行镜像。源码验证不表示镜像已构建、已推送或线上已更新。
+模板服务 tag 跟随 v3.1.0-alpha1-fix，实际安装需使用包含本次变更的后端/运行时发行镜像。源码验证不表示镜像已构建、已推送或线上已更新。
 
-## 中间件凭据配置（v3.1.0-beta2）
+## 中间件凭据配置（v3.1.0-alpha1-fix）
 
 仍使用本文开头的原命令。首次在同一安装过程中输入并确认密码；密钥、加密配置、组件凭据文件和版本参数由安装器自动管理。再次执行逐项选择是否改密，直接回车保留；选中项按提示隐藏输入并确认维护。失败修复后仍用原命令续跑，无需手动执行 keygen/prepare 或填写 bundle/key/revision。
 
@@ -184,7 +196,7 @@ docker compose logs gateway
 
 正常部署与失败处理见 [HTML 运维手册](中间件凭据运维手册.html)。无人值守仅需由自动化平台在 `.env` 配置 `BISHENG_CREDENTIAL_INPUTS_FILE` 指向受限密码文件清单，执行命令不变。辅助 `credentials.sh` 的显式路径参数保留用于专项维护。
 
-应用配置中的受管密码字段加密保存，原生中间件文件以受限明文挂载。主密钥不写入代码或镜像，不可对所有人放开。普通部署账号需要 Docker 授权和文件访问权；rootless 和 Gateway 当前明确拒绝或不在通过范围。本次不修改 Helm Chart。Milvus 原生内部消息中的 Base64 凭据按用户确认保留例外，不视为加密。标准新装 ES 为单机 HTTP 策略；集群、TLS、外部组件和多节点按专项方案验证。
+应用配置中的受管密码字段加密保存，原生中间件文件以受限明文挂载。主密钥不写入代码或镜像，不可对所有人放开。普通部署账号需要 Docker 授权和文件访问权；rootless 仍明确拒绝。Gateway 使用相同安装入口，读取受限配置中的 Redis 凭据和 MySQL 客户端文件；业务账号密码和 HMAC 密钥按已有 `.env` 约定生成并保留，重复部署不隐式修改既有 Gateway 数据库账号。本次不修改 Helm Chart。Milvus 原生内部消息中的 Base64 凭据按用户确认保留例外，不视为加密。标准新装 ES 为单机 HTTP 策略；集群、TLS、外部组件和多节点按专项方案验证。
 
 ### 重新部署时修改密码
 

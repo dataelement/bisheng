@@ -86,7 +86,7 @@
   },
   "src/components/bs-comp/cardComponent/index.tsx": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 2
+      "count": 1
     },
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -568,7 +568,7 @@
       "count": 1
     },
     "@typescript-eslint/no-unused-vars": {
-      "count": 4
+      "count": 3
     }
   },
   "src/controllers/API/approval.ts": {
@@ -649,7 +649,7 @@
   },
   "src/controllers/API/tenant.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 11
+      "count": 10
     }
   },
   "src/controllers/API/tools.ts": {
@@ -808,12 +808,9 @@
   },
   "src/layout/MainLayout.tsx": {
     "@typescript-eslint/ban-ts-comment": {
-      "count": 2
-    },
-    "@typescript-eslint/no-explicit-any": {
       "count": 1
     },
-    "@typescript-eslint/no-unused-vars": {
+    "@typescript-eslint/no-explicit-any": {
       "count": 1
     },
     "react-hooks/exhaustive-deps": {
@@ -1139,9 +1136,6 @@
       "count": 2
     },
     "no-console": {
-      "count": 2
-    },
-    "no-restricted-syntax": {
       "count": 1
     }
   },
@@ -2071,9 +2065,6 @@
   "src/pages/LoginPage/login.tsx": {
     "@typescript-eslint/no-explicit-any": {
       "count": 4
-    },
-    "@typescript-eslint/no-unused-expressions": {
-      "count": 1
     },
     "@typescript-eslint/no-unused-vars": {
       "count": 1

@@ -54,6 +54,7 @@ if args[:1]==['info'] and '.SecurityOptions' in ' '.join(args):
     sys.exit(0)
 if args[:2]==['image','inspect']:
     if os.getenv('MISSING_IMAGE'):sys.exit(1)
+    if os.getenv('MISSING_GATEWAY') and 'gateway' in args[-1]:sys.exit(1)
     if '--format' in args:print('sha256:'+'a'*63+os.getenv('IMAGE_VERSION','a'))
     sys.exit(0)
 if args and args[0]=='create':print('fixture-template-container');sys.exit(0)
@@ -68,7 +69,11 @@ if args and args[0]=='cp':
 if args[:2]==['container','inspect']:sys.exit(0 if os.getenv('OLD_DEPLOYMENT') else 1)
 if args and args[0]=='login':sys.stdin.read();sys.exit(0)
 if 'config' in args and '--images' in args:
-    print('cr.dataelem.com/mysql:8.0');print('cr.dataelem.com/dataelement/bisheng-backend:v3.1.0-beta2');sys.exit(0)
+    print('cr.dataelem.com/mysql:8.0');print('cr.dataelem.com/dataelement/bisheng-backend:v3.1.0-beta2')
+    text=Path(args[args.index('--env-file')+1]).read_text()
+    values={line.split('=',1)[0]:line.split('=',1)[1].strip("'\\\"") for line in text.splitlines() if '=' in line}
+    if 'gateway' in values.get('COMPOSE_PROFILES','').split(','):print(values['BISHENG_GATEWAY_IMAGE'])
+    sys.exit(0)
 if args and args[0]=='inspect':
     if '--format' in args:print('healthy');sys.exit(0)
     print(json.dumps([{'Name':'/bisheng-es','Image':'sha256:'+'c'*64,
@@ -77,6 +82,8 @@ if args and args[0]=='inspect':
       'HostConfig':{},'Mounts':[{'Type':'bind','Source':'/existing/es-data','Destination':'/bitnami/elasticsearch/data','RW':True}],
       'NetworkSettings':{'Networks':{'bisheng-network':{'Aliases':['bisheng-es','elasticsearch']}}}}]))
     sys.exit(0)
+if args and args[0]=='exec' and any('/api/license/status' in a for a in args):
+    print(os.getenv('GATEWAY_LICENSE_RESULT','ready'));sys.exit(0)
 if args and args[0]=='exec' and '/proc/1/comm' in args:
     marker=os.getenv('ES_SETUP_MARKER')
     if marker and not Path(marker).exists():Path(marker).write_text('seen');print('bash');sys.exit(0)
@@ -88,7 +95,9 @@ if args and args[0]=='run' and 'bisheng.core.config.credential_tool' in args:
     env=dict(os.environ);env['PYTHONPATH']=os.environ['BACKEND_SOURCE']
     env.pop('config',None);env.pop('BS_SECRET_KEYS_FILE',None)
     sys.exit(subprocess.call([os.environ['REAL_PYTHON'],'-m','bisheng.core.config.credential_tool',*tool],env=env))
-if 'up' in args:Path(os.environ['SERVICES_STARTED']).touch();sys.exit(0)
+if 'up' in args:
+    if args[-1:] == ['gateway'] and os.getenv('FAIL_GATEWAY_INIT'):sys.exit(17)
+    Path(os.environ['SERVICES_STARTED']).touch();sys.exit(0)
 if 'ps' in args:
     if any('com.bisheng.credential.session=' in arg for arg in args):sys.exit(0)
     if os.getenv('OLD_DEPLOYMENT') or Path(os.environ['SERVICES_STARTED']).exists():print('fixture-container')
@@ -137,11 +146,28 @@ sys.exit(0)
     manifest = inputs / "inputs.yaml"
     manifest.write_text(yaml.safe_dump({"version": 1, **values}))
     manifest.chmod(0o600)
-    text = (
-        (docker / ".env.example")
-        .read_text()
-        .replace("BISHENG_CREDENTIAL_INPUTS_FILE=", f"BISHENG_CREDENTIAL_INPUTS_FILE={manifest}")
-        .replace("BISHENG_SECRET_KEYS_FILE=", f"BISHENG_SECRET_KEYS_FILE={key}")
+    topology = {
+        "BS_MILVUS_IS_PARTITION",
+        "BS_MILVUS_PARTITION_SUFFIX",
+        "BS_MINIO_SCHEMA",
+        "BS_MINIO_CERT_CHECK",
+        "BS_MINIO_SHAREPOINT",
+        "BS_MINIO_ENDPOINT",
+        "BS_ELASTICSEARCH_URL",
+        "BS_ELASTICSEARCH_SSL_VERIFY",
+        "BS_MILVUS_CONNECTION_ARGS",
+    }
+    # Overrides replace template bindings; duplicate dotenv keys are correctly rejected.
+    template = (
+        "\n".join(
+            line
+            for line in (docker / ".env.example").read_text().splitlines()
+            if line.partition("=")[0] not in topology
+        )
+        + "\n"
+    )
+    text = template.replace("BISHENG_CREDENTIAL_INPUTS_FILE=", f"BISHENG_CREDENTIAL_INPUTS_FILE={manifest}").replace(
+        "BISHENG_SECRET_KEYS_FILE=", f"BISHENG_SECRET_KEYS_FILE={key}"
     )
     # Current shared templates require explicit non-secret deployment settings.
     # Keep these in the fixture .env, as the real Compose environment would.
@@ -157,7 +183,7 @@ sys.exit(0)
     (docker / ".env").chmod(0o600)
     # Recovery tests lose activation metadata, not required topology settings.
     (docker / "fixture-topology.env").write_text(
-        (docker / ".env.example").read_text()
+        template
         + "".join(
             f"{name}={env[name]}\n"
             for name in (
