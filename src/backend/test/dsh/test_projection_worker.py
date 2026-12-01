@@ -7,13 +7,16 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlmodel import Session
 
 from bisheng.core.context.tenant import current_tenant_id
+from bisheng.database.models.tenant import UserTenant
 from bisheng.dsh.domain.models.monthly_usage import DshMonthlyUsage
+from bisheng.dsh.domain.models.user_policy import DshUserPolicy
 from bisheng.dsh.domain.repositories.usage import DshUsageRepository
 from bisheng.dsh.domain.services.projection import DshProjectionService
+from bisheng.dsh.infrastructure.quota_redis import QuotaRejected
 from test.dsh.test_quota_admission import quota as quota
 from test.dsh.test_quota_admission import running
 from test.dsh.test_quota_settlement import terminal
@@ -49,6 +52,35 @@ async def test_real_stream_sql_replay_and_context_reset(quota, usage_db):
     with pytest.raises(ValueError):
         await project_user({"tenant_id": 3}, 2, 20, service)
     assert current_tenant_id.get() == saved
+
+
+async def test_operator_without_membership_drains_backlog_and_reopens_admission(quota, usage_db):
+    with Session(usage_db) as session, session.begin():
+        session.execute(delete(DshUserPolicy).where(DshUserPolicy.tenant_id == 2, DshUserPolicy.user_id == 20))
+        session.execute(delete(UserTenant).where(UserTenant.tenant_id == 2, UserTenant.user_id == 20))
+
+    @contextmanager
+    def repository():
+        with Session(usage_db) as session, session.begin():
+            yield DshUsageRepository(session)
+
+    quota.backlog_high_watermark = 1
+    service = DshProjectionService(quota, repository, consumer="operator", high_watermark=1)
+    a = running()
+    await quota.check_and_start(a, monthly_token_limit=0, mode="unmetered")
+    await quota.record_usage(terminal(a), 1)
+    with pytest.raises(QuotaRejected, match="projection_backpressure"):
+        await quota.check_and_start(running(), monthly_token_limit=0, mode="unmetered")
+
+    assert await project_user({"tenant_id": 2}, 2, 20, service) == 2
+    gate, _, _, _, _, stream = quota.keys(a)
+    assert await quota.redis.hget(gate, "backpressure") == "0"
+    assert (await quota.redis.xpending(stream, service.group))["pending"] == 0
+    await quota.redis.xgroup_setid(stream, service.group, "0-0")
+    assert await project_user({"tenant_id": 2}, 2, 20, service) == 2
+    with Session(usage_db) as session:
+        assert session.scalar(select(DshMonthlyUsage)).used_tokens == 300
+    assert (await quota.check_and_start(running(), monthly_token_limit=0, mode="unmetered")).status == "RUNNING"
 
 
 async def test_expired_running_becomes_unknown(quota, usage_db):

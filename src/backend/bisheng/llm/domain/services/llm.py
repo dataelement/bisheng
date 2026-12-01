@@ -1613,6 +1613,9 @@ class LLMService:
             try:
                 await runtime.arequire_default_slot(key, reference.slot_key, login_user=login_user, session=session)
             except ResourceReferenceInvalidError as error:
+                if key == "assistant_llm" and error.kwargs.get("reason") == "model_default_models_unavailable":
+                    logger.warning("Ignoring unavailable assistant candidate model {}", reference.target.target_id)
+                    continue
                 if (
                     key == "linsight_llm"
                     and reference.slot_key == "chat_title_llm.id"
