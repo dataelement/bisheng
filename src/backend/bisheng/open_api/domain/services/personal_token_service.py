@@ -34,10 +34,13 @@ PERSONAL_TOKEN_NAME = "Personal access token"
 # only the previous token of that purpose, so the token the employee signs for
 # the AI assistant and the one an external service issues on their behalf can
 # coexist instead of overwriting each other.
-TokenPurpose = Literal["self", "mcp"]
+TokenPurpose = Literal["self", "mcp", "qwenwork"]
 
 TOKEN_PURPOSE_SELF: TokenPurpose = "self"
 TOKEN_PURPOSE_MCP: TokenPurpose = "mcp"
+# Issued by the Qwen Office sign-in exchange: short-lived, re-issued whenever
+# the employee's SSO session is presented again.
+TOKEN_PURPOSE_QWENWORK: TokenPurpose = "qwenwork"
 
 # The purpose travels in ``api_credential.name`` — no schema change, and no
 # new credential kind: both slots stay ``natural_person`` credentials with the
@@ -45,6 +48,7 @@ TOKEN_PURPOSE_MCP: TokenPurpose = "mcp"
 PURPOSE_TOKEN_NAMES: dict[TokenPurpose, str] = {
     TOKEN_PURPOSE_SELF: PERSONAL_TOKEN_NAME,
     TOKEN_PURPOSE_MCP: "MCP access token",
+    TOKEN_PURPOSE_QWENWORK: "Qwen Office sign-in token",
 }
 
 # Audit action prefixes per purpose. The self-signed slot keeps its historical
@@ -52,6 +56,7 @@ PURPOSE_TOKEN_NAMES: dict[TokenPurpose, str] = {
 PURPOSE_AUDIT_PREFIXES: dict[TokenPurpose, str] = {
     TOKEN_PURPOSE_SELF: "open_api.pat",
     TOKEN_PURPOSE_MCP: "open_api.mcp_token",
+    TOKEN_PURPOSE_QWENWORK: "open_api.qwenwork_token",
 }
 
 # Reverse lookup: which purpose a stored credential belongs to. A credential
@@ -93,7 +98,13 @@ class PersonalTokenService:
         user_id: int,
         operator,
         purpose: TokenPurpose = TOKEN_PURPOSE_SELF,
+        max_ttl: timedelta | None = None,
     ) -> PersonalTokenIssued:
+        """Issue a token in ``purpose``'s slot, revoking only that slot's old one.
+
+        ``max_ttl`` shortens the lifetime below the tenant's setting; it can
+        never lengthen it.
+        """
         setting = await TenantSettingService.get_response(tenant_id)
         if not setting.effective_enabled:
             raise PersonalTokenDisabledError()
@@ -102,6 +113,10 @@ class PersonalTokenService:
         ttl_days = setting.pat_ttl_days
         if holder_is_admin:
             ttl_days = min(ttl_days, settings.open_api.pat_admin_ttl_days)
+
+        lifetime = timedelta(days=ttl_days)
+        if max_ttl is not None:
+            lifetime = min(lifetime, max_ttl)
 
         audit_prefix = PURPOSE_AUDIT_PREFIXES[purpose]
         await cls._revoke_active(
@@ -119,7 +134,7 @@ class PersonalTokenService:
             request=KeyIssueRequest(
                 name=PURPOSE_TOKEN_NAMES[purpose],
                 scopes=[PERSONAL_TOKEN_SCOPE],
-                expires_at=datetime.now() + timedelta(days=ttl_days),
+                expires_at=datetime.now() + lifetime,
             ),
             created_by=operator.user_id,
         )

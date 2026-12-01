@@ -169,6 +169,18 @@ logger_conf:
 #   # Set it when the backend sits behind the commercial gateway, a path prefix,
 #   # or any proxy that does not forward X-Forwarded-Proto / X-Forwarded-Host.
 #   public_base_url: https://kb.example.com
+#   # Seamless sign-in from Qwen Office (千问办公) when both log in through the
+#   # same enterprise SSO. Qwen Office hands its pages and agent the SSO access
+#   # token; POST /api/v1/open-api/qwenwork/exchange verifies it at userinfo_url
+#   # and issues a short-lived read-only token (grant=pat) or a web session
+#   # (grant=session). Off by default.
+#   qwenwork_sso:
+#     enabled: false
+#     userinfo_url: https://sso.example.com/oauth2/userinfo
+#     user_id_field: sub          # dotted path, must equal the synced user.external_id
+#     user_source: sso            # user.source written by the org sync
+#     pat_ttl_hours: 12
+#     allow_session: true
 
 # MCP transport security. DNS rebinding protection is disabled by default so
 # multi-hop proxies that rewrite Host work without per-environment configuration.

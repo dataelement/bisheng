@@ -208,3 +208,39 @@ class PersonalTokenDataScopeError(OpenApiAuthError):
     def __init__(self, **kwargs):
         kwargs.setdefault("scope", "personal_only")
         super().__init__(**kwargs)
+
+
+class QwenworkSsoDisabledError(OpenApiAuthError):
+    """The Qwen Office sign-in exchange is not turned on for this deployment."""
+
+    Code = 26060
+    Msg = "Qwen Office sign-in is not enabled"
+    http_status = 403
+
+
+class QwenworkSsoTokenInvalidError(OpenApiAuthError):
+    """The SSO did not vouch for the token: missing, expired or revoked."""
+
+    Code = 26061
+    Msg = "Qwen Office sign-in token is missing or no longer valid"
+    http_status = 401
+
+
+class QwenworkSsoUserNotFoundError(OpenApiAuthError):
+    """The SSO knows the employee, but no active account here carries that id.
+
+    The payload never echoes the id: an unknown caller must not learn which
+    employee ids exist here.
+    """
+
+    Code = 26062
+    Msg = "No active account matches this Qwen Office sign-in"
+    http_status = 403
+
+
+class QwenworkSsoUnavailableError(OpenApiAuthError):
+    """The SSO userinfo endpoint could not be reached or answered garbage."""
+
+    Code = 26063
+    Msg = "The sign-in service could not verify the token right now"
+    http_status = 503

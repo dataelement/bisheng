@@ -31,6 +31,14 @@ function formatDate(value: string | null): string {
   return value ? new Date(value).toLocaleString() : "-"
 }
 
+// Which slot a token occupies (see the backend's PersonalTokenService).
+// Anything else — including tokens issued before the split — is "other".
+const PURPOSE_LABEL_KEYS: Record<string, string> = {
+  self: "openApiManagement.personalToken.purposeSelf",
+  mcp: "openApiManagement.personalToken.purposeMcp",
+  qwenwork: "openApiManagement.personalToken.purposeQwenwork",
+};
+
 export function PersonalToken() {
   const { t } = useTranslation()
   const [setting, setSetting] = useState<PersonalTokenSetting | null>(null)
@@ -193,13 +201,7 @@ export function PersonalToken() {
                 ) : null}
               </TableCell>
               <TableCell>
-                {t(
-                  item.purpose === "mcp"
-                    ? "openApiManagement.personalToken.purposeMcp"
-                    : item.purpose === "self"
-                      ? "openApiManagement.personalToken.purposeSelf"
-                      : "openApiManagement.personalToken.purposeUnknown",
-                )}
+                {t(PURPOSE_LABEL_KEYS[item.purpose ?? ""] ?? "openApiManagement.personalToken.purposeUnknown")}
               </TableCell>
               <TableCell><code>{item.key_mask}</code></TableCell>
               <TableCell>

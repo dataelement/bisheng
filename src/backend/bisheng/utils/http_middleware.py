@@ -25,6 +25,9 @@ TENANT_CHECK_EXEMPT_PATHS = (
     "/api/v1/user/tenants",
     "/api/v1/env",
     "/api/v1/open-api/skill-packs/",
+    # Qwen Office sign-in exchange: the Bearer is the enterprise SSO's token,
+    # not our JWT. The endpoint verifies it with the SSO and sets the tenant.
+    "/api/v1/open-api/qwenwork/exchange",
     # v2.5.1 F014: HMAC-authenticated Gateway callbacks. No JWT → no
     # tenant context from cookies; the service layer installs
     # ROOT_TENANT_ID + bypass_tenant_filter explicitly.

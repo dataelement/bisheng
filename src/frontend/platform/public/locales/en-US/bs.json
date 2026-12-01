@@ -2678,6 +2678,7 @@
       "purpose": "Purpose",
       "purposeSelf": "Signed by the employee",
       "purposeMcp": "Issued by a connector",
+      "purposeQwenwork": "Qwen Office sign-in",
       "purposeUnknown": "Other",
       "scopeModeLabel": "What AI assistants can retrieve",
       "scopeModeAll": "Everything the employee can see on the platform (default)",

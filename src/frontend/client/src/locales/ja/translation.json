@@ -2455,6 +2455,13 @@
     "supported_note": "WorkBuddy デスクトップ版など、PC にインストールした AI アシスタントに送ってください。",
     "title": "AI アシスタント連携"
   },
+  "com_qwenwork_sso": {
+    "signing_in": "Qwen Office のアカウントでサインインしています…",
+    "failed": "自動サインインできませんでした。再試行するか、パスワードでサインインしてください。",
+    "not_in_qwenwork": "このページは Qwen Office から開いてください。",
+    "retry": "再試行",
+    "manual_login": "パスワードでサインイン"
+  },
   "com_tools": {
     "web_fallback": "ウェブページ",
     "result_fallback": "結果",

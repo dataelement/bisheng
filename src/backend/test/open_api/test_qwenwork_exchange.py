@@ -1,0 +1,389 @@
+"""Qwen Office seamless sign-in: the enterprise SSO token in, our credential out.
+
+The token Qwen Office hands over (jsBridge ``auth.getToken`` / the
+``QWENWORK_SSO_TOKEN`` environment variable) is the enterprise SSO's, not
+ours. Identity comes only from what the SSO's userinfo endpoint answers;
+nothing the caller states is trusted, and nobody is provisioned on the way.
+"""
+
+import importlib
+
+import httpx
+import pytest
+from fastapi import FastAPI
+from httpx import ASGITransport, AsyncClient
+
+from bisheng.common.errcode import BaseErrorCode
+from bisheng.common.errcode.open_api import (
+    QwenworkSsoDisabledError,
+    QwenworkSsoTokenInvalidError,
+    QwenworkSsoUnavailableError,
+    QwenworkSsoUserNotFoundError,
+)
+from bisheng.common.services.config_service import settings
+from bisheng.database.models.tenant import UserTenant
+from bisheng.open_api.api.endpoints.qwenwork_exchange import router
+from bisheng.open_api.domain.models.open_api_tenant_setting import OpenApiTenantSetting
+from bisheng.open_api.domain.repositories.credential_repository import CredentialRepository
+from bisheng.open_api.domain.services import qwenwork_exchange_service as exchange_module
+from bisheng.open_api.domain.services.personal_token_service import PersonalTokenService
+from bisheng.open_api.domain.services.qwenwork_exchange_service import QwenworkExchangeService
+from bisheng.user.domain.models.user import User
+
+SSO_TOKEN = "sso-access-token-of-alice"
+USERINFO_URL = "https://sso.example.test/oauth2/userinfo"
+
+
+class FakeSso:
+    """A userinfo endpoint: known tokens map to a JSON body, others get 401."""
+
+    def __init__(self):
+        self.answers: dict[str, tuple[int, object]] = {SSO_TOKEN: (200, {"sub": "E1001", "name": "Alice"})}
+        self.calls = 0
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        self.calls += 1
+        assert str(request.url) == USERINFO_URL
+        token = request.headers.get("authorization", "").removeprefix("Bearer ")
+        status, body = self.answers.get(token, (401, {"error": "invalid_token"}))
+        if isinstance(body, str):
+            return httpx.Response(status, text=body)
+        return httpx.Response(status, json=body)
+
+
+@pytest.fixture
+def sso(monkeypatch):
+    fake = FakeSso()
+    conf = settings.open_api.qwenwork_sso
+    monkeypatch.setattr(conf, "enabled", True)
+    monkeypatch.setattr(conf, "userinfo_url", USERINFO_URL)
+    monkeypatch.setattr(conf, "user_id_field", "sub")
+    monkeypatch.setattr(conf, "user_source", "sso")
+    monkeypatch.setattr(conf, "cache_seconds", 60)
+    monkeypatch.setattr(conf, "allow_session", True)
+    monkeypatch.setattr(conf, "session_ttl_minutes", 120)
+    monkeypatch.setattr(
+        QwenworkExchangeService,
+        "_http_client",
+        staticmethod(lambda timeout: httpx.AsyncClient(transport=httpx.MockTransport(fake.handler), timeout=timeout)),
+    )
+    exchange_module.clear_identity_cache()
+    yield fake
+    exchange_module.clear_identity_cache()
+
+
+@pytest.fixture
+async def employees(open_api_db, fake_redis, monkeypatch):
+    """Alice is synced from the SSO; Bob shares her id but came from another source."""
+
+    async with open_api_db() as session:
+        alice = User(user_name="alice", password="unused", delete=0, source="sso", external_id="E1001")
+        bob = User(user_name="bob", password="unused", delete=0, source="wecom", external_id="E2002")
+        gone = User(user_name="gone", password="unused", delete=1, source="sso", external_id="E3003")
+        session.add_all([alice, bob, gone])
+        await session.flush()
+        for user in (alice, bob, gone):
+            session.add(UserTenant(user_id=user.user_id, tenant_id=1, status="active", is_active=1))
+        session.add(OpenApiTenantSetting(tenant_id=1, pat_enabled=True))
+        await session.commit()
+        ids = {"alice": alice.user_id, "bob": bob.user_id, "gone": gone.user_id}
+
+    monkeypatch.setattr(exchange_module, "get_async_db_session", open_api_db)
+
+    async def not_admin(_user_id, _tenant_id):
+        return False
+
+    audits: list[dict] = []
+
+    async def audit(**kwargs):
+        audits.append(kwargs)
+
+    monkeypatch.setattr(PersonalTokenService, "_is_admin", not_admin)
+    monkeypatch.setattr(
+        "bisheng.open_api.domain.services.personal_token_service.AuditLogDao.ainsert_v2",
+        audit,
+    )
+    monkeypatch.setattr(exchange_module.AuditLogDao, "ainsert_v2", audit)
+    monkeypatch.setattr(
+        "bisheng.open_api.domain.services.tenant_setting_service.settings.open_api.pat_enabled",
+        True,
+    )
+    return {"ids": ids, "audits": audits}
+
+
+@pytest.fixture
+async def client(sso, employees):
+    app = FastAPI()
+
+    @app.exception_handler(BaseErrorCode)
+    async def as_json(_request, exc: BaseErrorCode):
+        from fastapi.responses import JSONResponse
+
+        return JSONResponse(
+            status_code=getattr(exc, "http_status", 500),
+            content={"status_code": exc.code, "status_message": exc.message},
+        )
+
+    app.include_router(router, prefix="/api/v1")
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as http:
+        yield http
+
+
+def _auth(token: str = SSO_TOKEN) -> dict:
+    return {"Authorization": f"Bearer {token}"}
+
+
+async def test_exchange_is_off_until_configured(client, monkeypatch):
+    """Off by default: trusting an outside SSO's answer is an explicit decision."""
+
+    monkeypatch.setattr(settings.open_api.qwenwork_sso, "enabled", False)
+
+    response = await client.post("/api/v1/open-api/qwenwork/exchange", json={}, headers=_auth())
+
+    assert response.status_code == 403
+    assert response.json()["status_code"] == QwenworkSsoDisabledError.Code
+
+
+async def test_exchange_issues_a_short_lived_read_only_token(client, employees):
+    """The token belongs to the employee the SSO named, read-only, hours not days."""
+
+    response = await client.post("/api/v1/open-api/qwenwork/exchange", json={"grant": "pat"}, headers=_auth())
+
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    data = response.json()["data"]
+    assert data["plaintext"].startswith("bs-pat-")
+    assert data["scopes"] == ["knowledge:read"]
+
+    rows = await CredentialRepository.list_by_subject(
+        "natural_person", employees["ids"]["alice"], include_revoked=False
+    )
+    assert [row.name for row in rows] == ["Qwen Office sign-in token"]
+    lifetime = rows[0].expires_at - rows[0].create_time
+    assert lifetime.total_seconds() <= 12 * 3600 + 60
+
+
+async def test_exchange_leaves_the_other_slots_alone(client, employees):
+    """Re-exchanging replaces only its own token; the employee's others survive."""
+
+    alice = employees["ids"]["alice"]
+    operator = type("Op", (), {"user_id": alice, "tenant_id": 1, "user_name": "alice"})()
+    self_token = await PersonalTokenService.issue(tenant_id=1, user_id=alice, operator=operator)
+    mcp_token = await PersonalTokenService.issue(tenant_id=1, user_id=alice, operator=operator, purpose="mcp")
+
+    first = await client.post("/api/v1/open-api/qwenwork/exchange", json={}, headers=_auth())
+    second = await client.post("/api/v1/open-api/qwenwork/exchange", json={}, headers=_auth())
+
+    active = await CredentialRepository.list_by_subject("natural_person", alice, include_revoked=False)
+    assert {row.id for row in active} == {self_token.id, mcp_token.id, second.json()["data"]["id"]}
+    assert first.json()["data"]["id"] not in {row.id for row in active}
+
+
+async def test_identity_comes_from_the_sso_not_the_caller(client, sso):
+    """A token the SSO does not vouch for gets nothing, whatever else is sent."""
+
+    response = await client.post(
+        "/api/v1/open-api/qwenwork/exchange",
+        json={"grant": "pat"},
+        headers=_auth("forged-token"),
+    )
+
+    assert response.status_code == 401
+    assert response.json()["status_code"] == QwenworkSsoTokenInvalidError.Code
+
+
+async def test_missing_bearer_is_refused(client):
+    response = await client.post("/api/v1/open-api/qwenwork/exchange", json={})
+
+    assert response.status_code == 401
+    assert response.json()["status_code"] == QwenworkSsoTokenInvalidError.Code
+
+
+async def test_unknown_or_deleted_employee_is_refused_without_provisioning(client, sso):
+    """The SSO knows them, we do not: refuse, do not create an account."""
+
+    sso.answers["token-of-stranger"] = (200, {"sub": "E9999"})
+    sso.answers["token-of-gone"] = (200, {"sub": "E3003"})
+
+    for token in ("token-of-stranger", "token-of-gone"):
+        response = await client.post("/api/v1/open-api/qwenwork/exchange", json={}, headers=_auth(token))
+        assert response.status_code == 403
+        body = response.json()
+        assert body["status_code"] == QwenworkSsoUserNotFoundError.Code
+        # The refusal never echoes the id back.
+        assert "E9999" not in str(body) and "E3003" not in str(body)
+
+
+async def test_employee_from_another_source_is_not_matched(client, sso):
+    """``user_source`` pins the lookup to accounts the SSO sync created."""
+
+    sso.answers["token-of-bob"] = (200, {"sub": "E2002"})
+
+    response = await client.post("/api/v1/open-api/qwenwork/exchange", json={}, headers=_auth("token-of-bob"))
+
+    assert response.status_code == 403
+
+
+async def test_nested_user_id_field_is_supported(client, sso, monkeypatch):
+    monkeypatch.setattr(settings.open_api.qwenwork_sso, "user_id_field", "data.userId")
+    sso.answers["token-nested"] = (200, {"data": {"userId": "E1001"}})
+
+    response = await client.post("/api/v1/open-api/qwenwork/exchange", json={}, headers=_auth("token-nested"))
+
+    assert response.status_code == 200
+
+
+async def test_sso_failures_are_reported_as_unavailable(client, sso):
+    """A broken or misconfigured SSO is a 503, not a silent pass or a fake 401."""
+
+    sso.answers["token-5xx"] = (502, {"error": "bad gateway"})
+    sso.answers["token-html"] = (200, "<html>login</html>")
+    sso.answers["token-no-id"] = (200, {"name": "Alice"})
+
+    for token in ("token-5xx", "token-html", "token-no-id"):
+        response = await client.post("/api/v1/open-api/qwenwork/exchange", json={}, headers=_auth(token))
+        assert response.status_code == 503, token
+        assert response.json()["status_code"] == QwenworkSsoUnavailableError.Code
+
+
+async def test_userinfo_answer_is_cached_per_token(client, sso):
+    """Repeated exchanges with the same token ask the SSO once."""
+
+    for _ in range(3):
+        response = await client.post("/api/v1/open-api/qwenwork/exchange", json={}, headers=_auth())
+        assert response.status_code == 200
+
+    assert sso.calls == 1
+
+
+async def test_session_grant_signs_in_the_web_ui(client, employees, monkeypatch):
+    """``grant=session`` gives a cookie session, after the same gates as a login."""
+
+    from bisheng.user.domain.services.user import UserService
+
+    async def usable(_user, **_kwargs):
+        return None
+
+    async def token_version(_user_id):
+        return 3
+
+    monkeypatch.setattr(UserService, "_reject_login_if_user_has_no_usable_access", usable)
+    monkeypatch.setattr(exchange_module.UserDao, "aget_token_version", token_version)
+    monkeypatch.setattr(settings.multi_tenant, "enabled", False)
+
+    response = await client.post("/api/v1/open-api/qwenwork/exchange", json={"grant": "session"}, headers=_auth())
+
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["user_id"] == employees["ids"]["alice"]
+    assert data["tenant_id"] == 1
+    # Short on purpose: nothing ties it to the SSO token's own expiry.
+    assert data["expires_in"] == 120 * 60
+    assert "Max-Age=7200" in response.headers.get("set-cookie", "")
+    assert "access_token_cookie" in response.headers.get("set-cookie", "")
+    assert response.headers["cache-control"] == "no-store"
+    assert any(event.get("action") == "open_api.qwenwork.exchange" for event in employees["audits"])
+
+
+async def test_session_grant_respects_the_login_gate(client, monkeypatch):
+    """An account a password login would turn away is turned away here too."""
+
+    from bisheng.common.errcode.user import UserNoWebMenuForLoginError
+    from bisheng.user.domain.services.user import UserService
+
+    async def no_menu(_user, **_kwargs):
+        return type("Resp", (), {"status_code": UserNoWebMenuForLoginError.Code})()
+
+    monkeypatch.setattr(UserService, "_reject_login_if_user_has_no_usable_access", no_menu)
+
+    response = await client.post("/api/v1/open-api/qwenwork/exchange", json={"grant": "session"}, headers=_auth())
+
+    assert response.json()["status_code"] == UserNoWebMenuForLoginError.Code
+    assert "access_token_cookie" not in response.headers.get("set-cookie", "")
+
+
+async def test_session_grant_can_be_switched_off(client, monkeypatch):
+    monkeypatch.setattr(settings.open_api.qwenwork_sso, "allow_session", False)
+
+    response = await client.post("/api/v1/open-api/qwenwork/exchange", json={"grant": "session"}, headers=_auth())
+
+    assert response.status_code == 403
+    assert response.json()["status_code"] == QwenworkSsoDisabledError.Code
+
+
+def test_exchange_path_is_exempt_from_the_jwt_middleware():
+    """The Bearer here is the SSO's token; the JWT middleware must not parse it."""
+
+    middleware = importlib.import_module("bisheng.utils.http_middleware")
+
+    assert "/api/v1/open-api/qwenwork/exchange" in middleware.TENANT_CHECK_EXEMPT_PATHS
+
+
+def test_web_sessions_are_opt_in():
+    """userinfo proves a token is live, not that it was minted for Qwen Office."""
+
+    from bisheng.core.config.open_platform import QwenworkSsoConf
+
+    assert QwenworkSsoConf().allow_session is False
+    assert QwenworkSsoConf().enabled is False
+
+
+def test_userinfo_must_be_https_except_on_loopback():
+    """The employee's SSO bearer must not travel in cleartext."""
+
+    from pydantic import ValidationError
+
+    from bisheng.core.config.open_platform import QwenworkSsoConf
+
+    with pytest.raises(ValidationError):
+        QwenworkSsoConf(userinfo_url="http://sso.example.test/userinfo")
+    assert QwenworkSsoConf(userinfo_url="http://127.0.0.1:9000/userinfo").userinfo_url
+    assert QwenworkSsoConf(userinfo_url="https://sso.example.test/userinfo").userinfo_url
+
+
+async def test_rejected_token_is_not_replayed_against_the_sso(client, sso):
+    """One garbage bearer sent again and again reaches the SSO once."""
+
+    for _ in range(3):
+        response = await client.post("/api/v1/open-api/qwenwork/exchange", json={}, headers=_auth("garbage"))
+        assert response.status_code == 401
+
+    assert sso.calls == 1
+
+
+async def test_disabled_tenant_gets_no_read_only_token(client, monkeypatch):
+    """The token path applies the same tenant gate as a login."""
+
+    from bisheng.common.errcode.tenant import TenantDisabledError
+    from bisheng.database.models.tenant import TenantDao
+
+    async def archived(_tenant_id):
+        return type("Tenant", (), {"status": "disabled"})()
+
+    monkeypatch.setattr(settings.multi_tenant, "enabled", True)
+    monkeypatch.setattr(TenantDao, "aget_by_id", archived)
+
+    response = await client.post("/api/v1/open-api/qwenwork/exchange", json={"grant": "pat"}, headers=_auth())
+
+    assert response.json()["status_code"] == TenantDisabledError.Code
+
+
+async def test_a_body_claiming_an_identity_is_rejected(client, sso):
+    """Only ``grant`` is accepted; nobody gets to say who they are."""
+
+    response = await client.post(
+        "/api/v1/open-api/qwenwork/exchange",
+        json={"grant": "pat", "user_id": 1, "external_id": "E1001"},
+        headers=_auth(),
+    )
+
+    assert response.status_code == 422
+    assert sso.calls == 0
+
+
+async def test_exchange_audit_records_the_source_address(client, employees):
+    response = await client.post("/api/v1/open-api/qwenwork/exchange", json={}, headers=_auth())
+
+    assert response.status_code == 200
+    exchange_audits = [e for e in employees["audits"] if e.get("action") == "open_api.qwenwork.exchange"]
+    assert exchange_audits and "ip_address" in exchange_audits[-1]

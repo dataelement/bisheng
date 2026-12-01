@@ -1,0 +1,304 @@
+"""Seamless sign-in from Qwen Office (千问办公): SSO token in, our credential out.
+
+Qwen Office keeps the access token the enterprise SSO issued when the employee
+logged in, and passes it on two ways: to embedded web pages through jsBridge
+``auth.getToken``, and to the agent runtime as the environment variable
+``QWENWORK_SSO_TOKEN``. Both land here.
+
+We never trust an identity the caller *states*. The token is sent back to the
+SSO's userinfo endpoint; only the id the SSO answers with is used, and it is
+matched against the external id the org sync already stored. Nothing is
+created or updated on the way — an employee unknown here is refused, not
+provisioned.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import time
+from dataclasses import dataclass
+from datetime import timedelta
+from types import SimpleNamespace
+from typing import Any
+
+import httpx
+from loguru import logger
+from sqlmodel import select
+
+from bisheng.common.errcode.open_api import (
+    QwenworkSsoDisabledError,
+    QwenworkSsoTokenInvalidError,
+    QwenworkSsoUnavailableError,
+    QwenworkSsoUserNotFoundError,
+)
+from bisheng.common.services.config_service import settings
+from bisheng.core.context.tenant import bypass_tenant_filter, current_tenant_id, set_current_tenant_id
+from bisheng.core.database import get_async_db_session
+from bisheng.database.models.audit_log import AuditLogDao
+from bisheng.open_api.domain.repositories.owner_repository import NaturalPersonRecord, OwnerRepository
+from bisheng.open_api.domain.schemas.personal_token import PersonalTokenIssued
+from bisheng.open_api.domain.services.personal_token_service import TOKEN_PURPOSE_QWENWORK, PersonalTokenService
+from bisheng.user.domain.models.user import User, UserDao
+
+GRANT_PAT = "pat"
+GRANT_SESSION = "session"
+
+# userinfo answers reused for the same token, keyed by its SHA-256 — the token
+# itself is never kept. Per process: a miss only costs one extra SSO call.
+# A rejected token is cached too (value ``None``), so replaying one garbage
+# bearer does not turn this endpoint into a load generator against the SSO.
+_identity_cache: dict[str, tuple[float, str | None]] = {}
+_IDENTITY_CACHE_MAX = 10_000
+
+
+@dataclass(frozen=True)
+class QwenworkEmployee:
+    user: User
+    holder: NaturalPersonRecord
+
+    @property
+    def tenant_id(self) -> int:
+        return self.holder.tenant_id
+
+
+def _token_key(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def _pick(payload: Any, dotted: str) -> Any:
+    """Walk ``a.b.c`` through nested dicts; ``None`` when any step is missing."""
+
+    value = payload
+    for part in dotted.split("."):
+        if not isinstance(value, dict) or part not in value:
+            return None
+        value = value[part]
+    return value
+
+
+class QwenworkExchangeService:
+    @staticmethod
+    def _conf():
+        return settings.open_api.qwenwork_sso
+
+    @staticmethod
+    def _http_client(timeout: float) -> httpx.AsyncClient:
+        return httpx.AsyncClient(timeout=timeout)
+
+    @classmethod
+    def ensure_enabled(cls) -> None:
+        conf = cls._conf()
+        if not conf.enabled or not conf.userinfo_url:
+            raise QwenworkSsoDisabledError()
+
+    @classmethod
+    async def verify_sso_token(cls, token: str) -> str:
+        """Ask the SSO who ``token`` belongs to; return the employee's external id."""
+
+        cls.ensure_enabled()
+        token = (token or "").strip()
+        if not token:
+            raise QwenworkSsoTokenInvalidError()
+
+        conf = cls._conf()
+        key = _token_key(token)
+        now = time.monotonic()
+        cached = _identity_cache.get(key)
+        if cached is not None and cached[0] > now:
+            if cached[1] is None:
+                raise QwenworkSsoTokenInvalidError()
+            return cached[1]
+
+        try:
+            async with cls._http_client(conf.timeout_seconds) as client:
+                response = await client.get(
+                    conf.userinfo_url,
+                    headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+                )
+        except httpx.HTTPError as exc:
+            logger.warning("qwenwork_sso userinfo unreachable: {}", type(exc).__name__)
+            raise QwenworkSsoUnavailableError() from exc
+
+        if response.status_code in (401, 403):
+            cls._remember(key, now, None)
+            raise QwenworkSsoTokenInvalidError()
+        if response.status_code >= 400:
+            logger.warning("qwenwork_sso userinfo answered HTTP {}", response.status_code)
+            raise QwenworkSsoUnavailableError()
+        try:
+            payload = response.json()
+        except ValueError as exc:
+            logger.warning("qwenwork_sso userinfo answered non-JSON")
+            raise QwenworkSsoUnavailableError() from exc
+
+        raw_id = _pick(payload, conf.user_id_field)
+        if isinstance(raw_id, bool) or not isinstance(raw_id, str | int) or not str(raw_id).strip():
+            # A configuration mismatch, not the caller's fault: name the field
+            # so an operator can fix it, never the payload.
+            logger.warning("qwenwork_sso userinfo has no usable '{}' field", conf.user_id_field)
+            raise QwenworkSsoUnavailableError()
+
+        external_id = str(raw_id).strip()
+        cls._remember(key, now, external_id)
+        return external_id
+
+    @classmethod
+    def _remember(cls, key: str, now: float, external_id: str | None) -> None:
+        seconds = cls._conf().cache_seconds
+        if seconds <= 0:
+            return
+        if len(_identity_cache) >= _IDENTITY_CACHE_MAX:
+            _identity_cache.clear()
+        _identity_cache[key] = (now + seconds, external_id)
+
+    @classmethod
+    async def resolve_employee(cls, token: str) -> QwenworkEmployee:
+        external_id = await cls.verify_sso_token(token)
+        conf = cls._conf()
+        with bypass_tenant_filter():
+            async with get_async_db_session() as session:
+                statement = select(User).where(User.external_id == external_id, User.delete == 0)
+                if conf.user_source:
+                    statement = statement.where(User.source == conf.user_source)
+                users = list((await session.exec(statement)).all())
+        # (source, external_id) is unique; without a source filter two rows can
+        # match, and guessing between two people is not an option.
+        if len(users) != 1:
+            raise QwenworkSsoUserNotFoundError()
+        user = users[0]
+        holder = await OwnerRepository.get_active_natural_person(int(user.user_id))
+        if holder is None:
+            raise QwenworkSsoUserNotFoundError()
+        return QwenworkEmployee(user=user, holder=holder)
+
+    @staticmethod
+    async def _ensure_tenant_active(employee: QwenworkEmployee) -> None:
+        """Same gate a password login applies: no credential for a disabled tenant."""
+
+        if not settings.multi_tenant.enabled or employee.tenant_id <= 0:
+            return
+        from bisheng.common.errcode.tenant import TenantDisabledError
+        from bisheng.database.models.tenant import TenantDao
+
+        with bypass_tenant_filter():
+            tenant = await TenantDao.aget_by_id(employee.tenant_id)
+        if not tenant or tenant.status != "active":
+            raise TenantDisabledError()
+
+    @classmethod
+    async def exchange_pat(cls, token: str, *, ip_address: str | None = None) -> PersonalTokenIssued:
+        """A short-lived read-only token in the employee's ``qwenwork`` slot.
+
+        Each exchange replaces the previous one in that slot only; the
+        self-signed and MCP connector tokens are left alone.
+        """
+
+        employee = await cls.resolve_employee(token)
+        await cls._ensure_tenant_active(employee)
+        operator = SimpleNamespace(
+            user_id=int(employee.user.user_id),
+            user_name=employee.user.user_name,
+            tenant_id=employee.tenant_id,
+        )
+        reset = set_current_tenant_id(employee.tenant_id)
+        try:
+            issued = await PersonalTokenService.issue(
+                tenant_id=employee.tenant_id,
+                user_id=operator.user_id,
+                operator=operator,
+                purpose=TOKEN_PURPOSE_QWENWORK,
+                max_ttl=timedelta(hours=cls._conf().pat_ttl_hours),
+            )
+            await cls._audit(employee, GRANT_PAT, credential_id=issued.id, ip_address=ip_address)
+        finally:
+            current_tenant_id.reset(reset)
+        return issued
+
+    @classmethod
+    async def exchange_session(cls, token: str, *, ip_address: str | None = None) -> tuple[QwenworkEmployee, str, int]:
+        """A short web session (JWT) for the employee, behind a password login's gates.
+
+        Returns the employee, the JWT and its lifetime in seconds; the endpoint
+        sets the cookie. The lifetime is ``session_ttl_minutes``, not the
+        platform's day-long default: nothing ties this session to the SSO
+        token's own expiry, so it is kept short and the embedded page renews it.
+        """
+
+        if not cls._conf().allow_session:
+            raise QwenworkSsoDisabledError(msg="Qwen Office sign-in may only issue read-only tokens")
+        employee = await cls.resolve_employee(token)
+
+        from bisheng.common.errcode.user import UserNoRoleForLoginError, UserNoWebMenuForLoginError
+        from bisheng.user.domain.services.auth import AuthJwt, LoginUser
+        from bisheng.user.domain.services.user import UserService
+
+        # Same gates as a password login: an account with no usable menu must
+        # not get a session just because it arrived through Qwen Office.
+        guard = await UserService._reject_login_if_user_has_no_usable_access(employee.user)
+        if guard is not None:
+            if guard.status_code == UserNoRoleForLoginError.Code:
+                raise UserNoRoleForLoginError()
+            raise UserNoWebMenuForLoginError()
+
+        await cls._ensure_tenant_active(employee)
+
+        lifetime = cls._conf().session_ttl_minutes * 60
+        token_version = await UserDao.aget_token_version(int(employee.user.user_id))
+        access_token = LoginUser.create_access_token(
+            employee.user,
+            AuthJwt(),
+            tenant_id=employee.tenant_id,
+            token_version=token_version,
+            expires_in=lifetime,
+        )
+        reset = set_current_tenant_id(employee.tenant_id)
+        try:
+            await cls._audit(employee, GRANT_SESSION, ip_address=ip_address)
+            await cls._audit_login(employee, token_version, ip_address)
+        finally:
+            current_tenant_id.reset(reset)
+        return employee, access_token, lifetime
+
+    @staticmethod
+    async def _audit_login(employee: QwenworkEmployee, token_version: int, ip_address: str | None) -> None:
+        """Also record it where every other web sign-in is recorded."""
+
+        try:
+            from bisheng.api.services.audit_log import AuditLogService
+            from bisheng.user.domain.services.auth import LoginUser
+
+            login_user = await LoginUser.init_login_user(
+                int(employee.user.user_id),
+                employee.user.user_name,
+                tenant_id=employee.tenant_id,
+                token_version=token_version,
+            )
+            AuditLogService.user_login(login_user, ip_address or "")
+        except Exception as exc:  # the dedicated exchange audit has already landed
+            logger.warning("qwenwork_sso login audit failed: {}", type(exc).__name__)
+
+    @staticmethod
+    async def _audit(
+        employee: QwenworkEmployee,
+        grant: str,
+        *,
+        credential_id: int | None = None,
+        ip_address: str | None = None,
+    ) -> None:
+        await AuditLogDao.ainsert_v2(
+            tenant_id=employee.tenant_id,
+            operator_id=int(employee.user.user_id),
+            operator_tenant_id=employee.tenant_id,
+            action="open_api.qwenwork.exchange",
+            target_type="user",
+            target_id=str(employee.user.user_id),
+            object_name=employee.user.user_name,
+            ip_address=ip_address,
+            metadata={"grant": grant, "credential_id": credential_id},
+        )
+
+
+def clear_identity_cache() -> None:
+    """Drop cached userinfo answers (tests, and after a config change)."""
+
+    _identity_cache.clear()

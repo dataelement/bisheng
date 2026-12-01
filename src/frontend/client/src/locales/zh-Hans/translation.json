@@ -2461,6 +2461,13 @@
     "supported_note": "发给装在你电脑上的 AI 助手，比如 WorkBuddy 桌面版。",
     "title": "AI 助手接入"
   },
+  "com_qwenwork_sso": {
+    "signing_in": "正在用千问办公的登录身份进入…",
+    "failed": "自动登录没有成功，可以重试，或改用账号密码登录。",
+    "not_in_qwenwork": "这个页面需要在千问办公里打开。",
+    "retry": "重试",
+    "manual_login": "账号密码登录"
+  },
   "com_tools": {
     "web_fallback": "网页",
     "result_fallback": "结果",

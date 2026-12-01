@@ -2623,6 +2623,7 @@
       "purpose": "用途",
       "purposeSelf": "员工自签",
       "purposeMcp": "连接器代签",
+      "purposeQwenwork": "千问免登",
       "purposeUnknown": "其他",
       "scopeModeLabel": "AI 助手可检索的范围",
       "scopeModeAll": "员工在平台内可见的全部知识（默认）",

@@ -2623,6 +2623,7 @@
       "purpose": "用途",
       "purposeSelf": "従業員が自署",
       "purposeMcp": "コネクタが代署",
+      "purposeQwenwork": "Qwen Office サインイン",
       "purposeUnknown": "その他",
       "scopeModeLabel": "AI アシスタントが検索できる範囲",
       "scopeModeAll": "従業員がプラットフォームで閲覧できるすべてのナレッジ（デフォルト）",

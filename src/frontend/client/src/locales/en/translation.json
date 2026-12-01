@@ -2531,6 +2531,13 @@
     "supported_note": "Send it to an AI assistant installed on your computer, such as WorkBuddy desktop.",
     "title": "AI assistant access"
   },
+  "com_qwenwork_sso": {
+    "signing_in": "Signing you in with your Qwen Office account…",
+    "failed": "Automatic sign-in did not work. Try again, or sign in with your password.",
+    "not_in_qwenwork": "Open this page from Qwen Office.",
+    "retry": "Try again",
+    "manual_login": "Sign in with password"
+  },
   "com_tools": {
     "web_fallback": "Web page",
     "result_fallback": "Result",
