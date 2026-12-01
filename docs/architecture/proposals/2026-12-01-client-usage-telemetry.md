@@ -1,11 +1,12 @@
 # BISHENG 客户端使用分析：数据采集与查询技术方案
 
 - 日期：2026-12-01
-- 状态：调研与技术方案草案，供需求及技术评审；尚未实施
+- 状态：SDD 调研输入；当前范围和阶段以 [alpha2 Discovery](../../../features/v3.1.0-alpha2/001-client-usage-telemetry/discovery.md) 为准，尚未实施
 - PRD：[BISHENG 客户端使用分析｜后端数据开发需求](https://dataelem.feishu.cn/wiki/H40Iw894cietQdkLroac2Z9ynnd)，本次读取正文及评论，页面显示最后修改于 11 月 24 日
-- 开发基线：`origin/feat/3.1.0-alpha2`，`e12fb7a59aaa158027568fb261672f9a9946f88a`，2026-12-01 从远端拉取
+- 开发基线：`origin/feat/3.1.0-alpha2`，`21c0c9a0843b497e1c3ca74b2f155b220facab4f`，2026-12-01 从远端更新；客户端基于 `origin/V1.4.0` / `25173d401471f6e15e5b8cfe3d1d03d913a8ed24`
 - 独立分支：`codex/alpha2-client-usage-telemetry`
 - 已确认的中间表生产边界：新增中间表统一由 BiSheng 开源中间表链路生成（`telemetry/domain/mid_table` + BiSheng Celery），不放入 Gateway，也不由独立 `bisheng-telemetry` 服务生成。
+- 已确认的范围修正：目前没有自动任务分类；本期不增加任务来源分类、筛选、来源分组或自动任务 Token 占比，实际资源消耗统一累计。
 - Demo 核对：2026-12-01 静态检查用户提供的 `BISHENG客户端使用分析-Demo-v16-离线版.html`，支持矩阵及口径差异见 §12。
 - 本次交付仅为方案文档。后续正式开发按 [SDD Guide](../../SDD-Guide.md) 进入需求确认与 spec/design 流程；本文不代表已经通过这些确认点。
 
@@ -15,7 +16,7 @@
 
 | 数据能力 | 应交付的原始结果 | 时间归属 |
 | --- | --- | --- |
-| Token 总量与构成 | 已结算总 Token、含缓存输入、未命中缓存输入、缓存读、缓存写、输出；模型、触发来源及结算状态；Demo 三分图按“未命中 / 读缓存命中 / 输出”展示 | 模型调用开始时间 |
+| Token 总量与构成 | 已结算总 Token、含缓存输入、未命中缓存输入、缓存读、缓存写、输出；模型及结算状态；Demo 三分图按“未命中 / 读缓存命中 / 输出”展示 | 模型调用开始时间 |
 | 主动对话轮数 | 服务端已接受的用户主动提交次数 | 提交被接受的时间 |
 | Agent 活跃时长 | 绝对活跃秒数、相对活跃秒数 | 有效运行区间与查询桶的实际交集 |
 
@@ -37,8 +38,8 @@
 
 | 现有能力 | 核查入口 | 可复用部分 | 必须补齐或改变的部分 |
 | --- | --- | --- | --- |
-| 逐调用结算 | [model_call.py](../../../src/backend/bisheng/dsh/domain/models/model_call.py)、[usage.py](../../../src/backend/bisheng/dsh/domain/repositories/usage.py)、[projection.py](../../../src/backend/bisheng/dsh/domain/services/projection.py) | 请求主键、租户/成员/模型、开始/结束/结算时间、状态、Token 明细、用量来源、版本；Redis Stream → SQL，提交后 ACK、版本幂等 | 主对话/提交/执行尝试、触发来源和事件发生时组织归属；不能新增另一套计费事实 |
-| 个人及部门用量查询 | [admin_queries.py](../../../src/backend/bisheng/dsh/domain/repositories/admin_queries.py)、[admin.py](../../../src/backend/bisheng/dsh/api/endpoints/admin.py) | `[start,end)`、UTC 存储、Asia/Shanghai 日/小时桶、成员分页和汇总结构 | `message_count` 是调用记录数；只支持单部门入口，成员范围按当前有效成员，部门显示取当前主部门；未聚合缓存读写、模型和来源维度 |
+| 逐调用结算 | [model_call.py](../../../src/backend/bisheng/dsh/domain/models/model_call.py)、[usage.py](../../../src/backend/bisheng/dsh/domain/repositories/usage.py)、[projection.py](../../../src/backend/bisheng/dsh/domain/services/projection.py) | 请求主键、租户/成员/模型、开始/结束/结算时间、状态、Token 明细、用量来源、版本；Redis Stream → SQL，提交后 ACK、版本幂等 | 主对话/提交/执行尝试和事件发生时组织归属；不能新增另一套计费事实 |
+| 个人及部门用量查询 | [admin_queries.py](../../../src/backend/bisheng/dsh/domain/repositories/admin_queries.py)、[admin.py](../../../src/backend/bisheng/dsh/api/endpoints/admin.py) | `[start,end)`、UTC 存储、Asia/Shanghai 日/小时桶、成员分页和汇总结构 | `message_count` 是调用记录数；只支持单部门入口，成员范围按当前有效成员，部门显示取当前主部门；未聚合缓存读写和模型维度 |
 | 未知用量 | 同上 `_counted_usage_filter()`、[usage.py](../../../src/backend/bisheng/dsh/domain/schemas/usage.py) | 事实层已把未知用量保留为 NULL；可靠结算带 PROVIDER/RECONCILED | 现有查询先过滤 `usage_source`，未结算调用不能完整进入缺失数统计；新接口须从全部已准入调用统计覆盖，再单独累加已结算值 |
 | 缓存归一化 | [usage_contract.py](../../../src/backend/bisheng/dsh/infrastructure/usage_contract.py)、[chat_adapter.py](../../../src/backend/bisheng/dsh/infrastructure/chat_adapter.py)、[responses_adapter.py](../../../src/backend/bisheng/dsh/infrastructure/responses_adapter.py) | 已有缓存读写字段，契约为 input 包含缓存读写、total=input+output；已适配多种供应商字段 | 各协议/供应商需样本对账，缺少缓存字段仍保持 NULL；不能把缓存再次加到现有 total 上 |
 | 审计关联元数据 | [model_audit_context.py](../../../src/backend/bisheng/dsh/domain/schemas/model_audit_context.py)、[models.py](../../../src/backend/bisheng/dsh/api/endpoints/models.py)、[model_audit_request.py](../../../src/backend/bisheng/dsh/domain/models/model_audit_request.py) | `conversation_id`、`parent_conversation_id`、`session_origin`、`request_kind` 的命名、校验和能力协商 | 它们是调用级提示，不能证明一次主动提交已被接受，也不含完整执行状态。统计关联要独立保留，不能依赖审计正文或审计保留期 |
@@ -59,14 +60,14 @@
 | `bisheng-telemetry` 本地 main `eb2ba51760513098e205c952a560324055909724` | `mid_model_call_dtl` 把一次调用展开到多条分钟记录；`mid_session_run_dtl` 使用 application_alive/process；任务默认每天补前一天 | 用于核对旧数据语义；不直接把分钟行相加当调用量/Token/精确时长。本期不接入该独立服务 |
 | BiSheng 查询对分钟展开的兼容 | `SearchDSLBuilder._build_bool_query()` 对部分 `total_token` / `first_token_cost_time` 聚合选择单条结束分钟行 | 这是旧索引的兼容规则，不是本期逐调用多字段去重和开始时间归桶的统一契约；新数据集不再分钟复制 Token |
 | Gateway 看板迁移分支 | `codex/unified-commercial-license` 的 Gateway `750cddecaab37cb98a8082391f4c38e97a89dd91` 已实现旧任务等价转换；配套 BiSheng `bfd183089f` 不在本次 alpha2 基线的祖先链上 | 属于存量商业看板的独立方案；本期新增中间表不放入 Gateway，不依赖该迁移或其授权状态 |
-| Desktop 本地源码快照 | `/Users/zhangguoqing/works/bisheng-work`，main `a7a982cf1804549fc6347284c965ddb49e97916e`；已检查的 enterprise 元数据/adapter 文件无工作区差异 | 可沿用企业认证传输、现有会话血缘提示和 Host 扩展机制；此快照不代表客户安装版本 |
-| 本地安装的 Harness `0.2.1-rc.2` | `session/prompt` 在 Host 校验后调用 `agent.followup/steer`，返回 `accepted:true`；通过 `requestId` 与 `source.rpcId` 检查 inbox/历史避免重复。`sessionProjections` 已用于 Desktop 完成通知 | 复用原生 requestId 和持久事件序号；在 Host 接受边界增加采集。完成通知只统计成功完成，不能直接复用它的 count 作为主动轮数 |
+| 客户端 V1.4.0 源码 | `origin/V1.4.0` / `25173d401471f6e15e5b8cfe3d1d03d913a8ed24`，锁定 Harness `0.2.2-rc.5` | 复用企业认证传输和会话血缘；企业插件内消费公开事件，遵守下游白名单，不直接改 Host/公共插件/patches |
+| V1.4.0 锁定的 Harness `0.2.2-rc.5` | `session/prompt` 的 requestId 接受事实可从持久 `agent/inbox/spliced` / `user/message` 恢复，继承事件不当成新请求；公开 session telemetry 可捕获 ledger | 优先复用持久接受日志和公开 capture，补可靠元数据上报。现成 sessionStats/完成通知的计数与耗时不符合本期指标，不能直接引用 |
 
 跨仓源码入口：
 
 - [Telemetry 分钟模型明细](https://github.com/dataelement/bisheng-telemetry/blob/eb2ba51760513098e205c952a560324055909724/telemetry/jobs/mid_model_call_dtl.py)、[运行明细](https://github.com/dataelement/bisheng-telemetry/blob/eb2ba51760513098e205c952a560324055909724/telemetry/jobs/mid_session_run_dtl.py)。PRD 引用的 `acc484d…` 是它此前核对的版本，本文以上述本地快照和在途迁移代码为补充证据。
 - [Gateway DashboardTransforms](https://github.com/dataelement/bisheng-gateway/blob/750cddecaab37cb98a8082391f4c38e97a89dd91/src/main/java/com/dataelem/gateway/dashboard/DashboardTransforms.java)、[迁移模块说明](https://github.com/dataelement/bisheng-gateway/blob/750cddecaab37cb98a8082391f4c38e97a89dd91/docs/dashboard-module.md)。
-- [Desktop enterprise adapter](https://github.com/dataelement/dsh-desktop/blob/a7a982cf1804549fc6347284c965ddb49e97916e/packages/dsh-desktop-enterprise/openai.js)、[会话血缘读取](https://github.com/dataelement/dsh-desktop/blob/a7a982cf1804549fc6347284c965ddb49e97916e/packages/dsh-desktop-enterprise/index.js)、[完成通知投影](https://github.com/dataelement/dsh-desktop/blob/a7a982cf1804549fc6347284c965ddb49e97916e/packages/dsh-desktop-client-ui/completion-projection.js)。Host 接受逻辑另外核对了本地 `node_modules/@deepseek-ai/dsh-api-session-controller/lib/types/{commands,index}.js`，版本为 `0.2.1-rc.2`；这不是 BiSheng 仓库内的代码。
+- [客户端 enterprise adapter](https://github.com/dataelement/bisheng-desktop/blob/25173d401471f6e15e5b8cfe3d1d03d913a8ed24/packages/dsh-desktop-enterprise/openai.js)、[会话血缘与插件组装](https://github.com/dataelement/bisheng-desktop/blob/25173d401471f6e15e5b8cfe3d1d03d913a8ed24/packages/dsh-desktop-enterprise/index.js)、[完成通知投影](https://github.com/dataelement/bisheng-desktop/blob/25173d401471f6e15e5b8cfe3d1d03d913a8ed24/packages/dsh-desktop-enterprise/completion-projection.js)。当前实施核查使用 V1.4.0 锁定的官方 `0.2.2-rc.5` 包源码，不再用旧 main 的 0.2.1 node_modules 推断行为。
 
 ## 3. 事实模型与整体链路
 
@@ -138,8 +139,8 @@ SQL/计量 Stream 是可追溯事实，ES 是可重建的读模型。初期可�
 | `input_tokens`、`cache_read_tokens`、`cache_creation_tokens`、`output_tokens`、`total_tokens` | 原始归一化计数，整数或 NULL；`input_tokens` 含缓存读写，`total_tokens` 为实际 Token，不使用 billed_tokens/积分换算值 |
 | `usage_normalization_version`、`cache_detail_status` | 新增；记录归一化版本及读/写明细各自的 COMPLETE / PARTIAL / UNAVAILABLE，追溯映射差异；写缓存未知不直接使已知的读缓存三分图不可用 |
 | `root_session_id`、`agent_session_id`、`parent_session_id` | 从现有审计提示与执行端血缘关联读取；历史缺失可空，不能使用 auth_session_id 补成 root |
-| `submission_id`、`run_id`、`attempt_id` | 新增可空；执行上下文透传。自动任务无用户提交时 submission 为空，仍记录调用消耗 |
-| `trigger_source`、`trigger_id`、`request_kind`、`association_status` | 新增/复用；来源见 §4.6。无法确认的来源为 unknown；关联状态区分 verified / pending / unassociated |
+| `submission_id`、`run_id`、`attempt_id` | 新增可空；执行上下文透传。无法关联用户提交时 submission 可空，实际调用消耗仍计入 |
+| `request_kind`、`association_status` | request_kind 仅保留既有审计协议用途，不新增任务分类；关联状态区分 verified / pending / unassociated |
 
 元数据扩展必须贯穿 `UsageEvent`、Redis 序列化/Lua、SQL 投影和回放兼容；不改既有配额/计费公式。调用准入时冻结组织与归因上下文，不能等异步投影时按“现在的部门”回填为历史事实。关联事件后到时可补关联投影，但不能重新生成一笔 Token 消耗。补关联使用独立的 `association_version`，保留原始上报提示，不回写同一 usage event_version 的源 payload，也不改变已经可靠结算的用量。
 
@@ -152,13 +153,13 @@ SQL/计量 Stream 是可追溯事实，ES 是可重建的读模型。初期可�
 | `submission_id` | 必填；复用 prompt requestId，技术重传沿用；显式新提交生成新 ID |
 | `accepted_at` | 必填；Host 接受时间。接受后排队、取消或执行失败不撤销计数 |
 | `root_session_id`、`target_session_id` | 必填；主对话及本次实际投递目标，允许用户主动向子会话发送消息并归入 root |
-| `source_kind`、`trigger_source`、`trigger_id` | 必填分类；从 Host 调用上下文和 message source 判断，不能仅凭模型输入中的 role=user 判断 |
+| 接受依据 | 从 Host 已持久化的用户输入接受事实确认，不新增 source_kind/trigger_source 统计分类；不能仅凭模型输入中的 role=user 判断 |
 | `delivery_mode` | queue / steer 等实际接受方式；排队中的主动提交在接受时计一轮 |
 | `source_event_seq`、`acceptance_basis` | 指向持久接受事实或日志；标识正常实时采集或历史恢复，不携带正文 |
 
-必须覆盖“已进入 inbox、尚未写 user/message 就取消/崩溃”的情况。现有 requestId 去重可复用，但新增采集仍需验证它的**持久接受边界**：在 Host 的同一持久 admission/WAL 中保存提交接受记录与可恢复投递状态，再返回接受确认；用同 submission_id 的恢复流程补投递/补上报。仅订阅最终 `user/message` 或在返回 `accepted:true` 后 fire-and-forget 不能满足本 PRD。
+必须覆盖“已进入 inbox、尚未写 user/message 就取消/崩溃”的情况。V1.4.0 锁定版本已经提供持久 inbox 接受日志及 requestId 恢复，优先在企业插件内消费该公开事实并可靠补报，不先增加另一套 Host admission/WAL。仍需验证接受、日志持久化、采集、ACK 与重启的具体窗口；不能仅订阅最终 `user/message` 或在返回 `accepted:true` 后 fire-and-forget。
 
-该事件记录用户主动动作；Agent 自动继续、工具回传、重试、压缩、标题生成、计划任务和子 Agent 自己构造的消息不增加主动轮数。用户回复待回答问题若只是完成既有 RPC、没有接受一条新的对话提交，也不另计；若产品把这类回复视作主动消息，需要在正式 spec 中单独明确。
+该事件记录被接受的用户主动动作；没有新增用户消息/附件的继续执行、工具回传、技术重试、压缩、标题生成和子 Agent 内部消息不增加主动轮数。用户回复待回答问题若只是完成既有 RPC、没有接受一条新的对话提交，也不另计；具体边界在 SDD Discovery 中收口。
 
 ### 4.4 `dsh.agent_state_changed`：执行状态变化
 
@@ -167,7 +168,7 @@ SQL/计量 Stream 是可追溯事实，ES 是可重建的读模型。初期可�
 | 专属字段 | 要求 |
 | --- | --- |
 | `root_session_id`、`agent_session_id`、`run_id`、`attempt_id` | 必填；attempt 在重试/恢复时更新，root 不变 |
-| `parent_session_id`、`submission_id`、`trigger_source`、`trigger_id` | 血缘与触发关系；后台任务 submission 可空 |
+| `parent_session_id`、`submission_id` | 血缘与提交关系；无法关联新提交时 submission 可空，不附加任务分类 |
 | `previous_state`、`state`、`reason` | 状态及原因；首事件 previous 可空，终止原因 completed / failed / cancelled / crashed 等明确区分 |
 | `state_at`、`clock_id`、`monotonic_ms` | 状态边界 UTC 时间，以及同一 Host/epoch 的单调时钟；用于排除系统时钟跳变 |
 | `source_event_seq` | 对应执行端原始持久事件的位置；可从源日志复算，不发送文本流 |
@@ -194,12 +195,12 @@ SQL/计量 Stream 是可追溯事实，ES 是可重建的读模型。初期可�
 
 心跳不是“增加 15 秒”的累计事件。它只确认连续完整状态流的边界。断连后不把状态延长到 now；缺结束事件时最多确认到最后一个连续检查点，并标记未完成/覆盖不足。后续补到真实终态再重算。不能用超时时间伪造真实结束时间。
 
-### 4.6 触发归因与兼容
+### 4.6 提交关联与兼容
 
-- `trigger_source` 建议枚举：user / scheduled / automation / system / unknown；`trigger_id` 为任务或触发实例 ID。
-- `request_kind` 沿用现有 chat / compaction / session-title 等调用用途；它与触发来源正交。一次主动提交触发的子 Agent、技术重试和压缩仍可关联原 submission；独立自动标题/后台任务按实际触发来源记录，不冒充主动提交。
+- 本期不新增 trigger_source、trigger_id 或任何自动任务分类，不提供来源筛选、分组和占比。
+- `request_kind` 保留现有 chat / compaction / session-title 的审计兼容用途，不将其扩展成新统计分类。一次主动提交触发的子 Agent、技术重试和压缩仍可关联原 submission；缺少提交关联不影响可靠消耗累计。
 - 由 Host 在执行上下文中传递 submission/root/run，不从“请求正文最后一条用户消息”反推。多次调用和重试可复用归因标识，每次真实计量调用保留独立 call_id。
-- 老客户端继续按现有协议调用模型；无新字段时保留 Token 总量，相关来源/提交/时长维度标记 unavailable，不能把 unknown 默认成 user。
+- 老客户端继续按现有协议调用模型；无新字段时保留 Token 总量，新增提交/时长能力标记 unavailable，不用模型调用次数反推主动轮数。
 - 若先收到模型调用、后收到提交/血缘上报，先保留 pending/unassociated，再补关联；不丢弃调用，也不依赖审计正文内容完成关联。
 
 ## 5. 如何从事件得到指标
@@ -227,18 +228,18 @@ O = output_tokens
 
 缓存读缺失时：可靠 I/O/T 仍可累计；N/C 拆分为 NULL，并返回不可用原因与读缓存明细完整调用数。只有 W 缺失而 R 已知时，三分图仍可用，缓存写及四分图不可用。不能把 NULL 当 0，也不能产生负数后截断为 0。供应商明确不支持某类缓存且已验证映射时才能写入明确的 0。归一化异常保留证据并标记覆盖问题，不在查询阶段静默修正计费事实。
 
-模型、来源分组从调用事实聚合；缺来源的消耗进入 unknown 分组，使各组已知值之和能对回同范围总量。不要使用 token_cost、billed_tokens 或积分替代 total_tokens。
+按模型从调用事实聚合，各模型已确认用量可对回同范围总量；不按任务来源拆分。不要使用 token_cost、billed_tokens 或积分替代 total_tokens。
 
 ### 5.2 主动轮数
 
 ```text
 active_submission_count = COUNT(DISTINCT tenant_id, user_id, submission_id)
-条件：已接受 + source_kind 为用户主动来源 + accepted_at 在 [start,end)
+条件：具有用户新消息/附件的持久接受事实 + accepted_at 在 [start,end)
 ```
 
 先选事实再用 EXISTS 做组织筛选，避免组织关联 JOIN 把一轮复制多行。关系型实现可在具有唯一约束的提交事实表上精确 count；不得用 ES cardinality 的近似值承担可对账次数。
 
-同一 Session 提交 3 次，其中一次触发 8 个模型调用和 2 次重试，轮数仍是 3。接受后立即取消仍是 1；附件校验失败或 Agent 拒绝、未接受则是 0。后台任务可以有 Token 和活跃时长，主动轮数为 0。
+同一 Session 提交 3 次，其中一次触发 8 个模型调用和 2 次重试，轮数仍是 3。接受后立即取消仍是 1；附件校验失败或 Agent 拒绝、未接受则是 0。没有新增已接受用户提交的后续消耗不增加主动轮数。
 
 ### 5.3 绝对与相对活跃时长
 
@@ -264,7 +265,7 @@ Union 实现：按 start、end 排序，合并有交集或首尾相接的区间�
 | 23:55–次日 00:05 连续有效运行 | 当天 300 秒、次日 300 秒 | 同样按日切分 |
 | 10:00–10:02 工作，10:02–10:07 等用户，10:07–10:10 工作 | 300 秒 | 300 秒 |
 
-正常运行检查 `Relative <= Absolute`。相对时长不能先对各 Session 求和，也不能对同一成员跨 root 的秒数直接相加。按来源或重叠组织范围分别查询的相对时长通常不可直接相加；总计必须在所选事实并集上重算。
+正常运行检查 `Relative <= Absolute`。相对时长不能先对各 Session 求和，也不能对同一成员跨 root 的秒数直接相加。按重叠组织范围分别查询的相对时长通常不可直接相加；总计必须在所选事实并集上重算。
 
 ### 5.4 时间、修正及上一周期
 
@@ -376,12 +377,12 @@ Union 实现：按 start、end 排序，合并有交集或首尾相接的区间�
   "granularity": "hour",
   "group_by": "department",
   "metrics": ["tokens", "active_submissions", "agent_active_seconds"],
-  "token_filters": { "model_ids": [1, 2], "trigger_sources": ["user", "scheduled"] },
+  "token_filters": { "model_ids": [1, 2] },
   "include_previous_period": true
 }
 ```
 
-`token_filters` 只影响 Token 指标，并在返回中明确各指标的 effective_filters。轮数/时长没有天然模型归属，不能因为一个 root 用过某模型就把整个 root 的时长分配给该模型；若调用方要求所有指标共用模型筛选，应拒绝不支持的组合。触发来源分组按 PRD 用于 Token/主动提交，时长默认只按成员/部门/时间聚合。
+`token_filters` 只影响 Token 指标，并在返回中明确各指标的 effective_filters。轮数/时长没有天然模型归属，不能因为一个 root 用过某模型就把整个 root 的时长分配给该模型；若调用方要求所有指标共用模型筛选，应拒绝不支持的组合。本期不提供任务来源筛选和分组。
 
 为覆盖 Demo，查询契约还需显式支持：
 
@@ -395,9 +396,9 @@ Union 实现：按 start、end 排序，合并有交集或首尾相接的区间�
 | `scope` | 唯一 tenant、实际部门/成员范围、直属/下级选项、org_basis、timezone、range、各指标实际筛选条件 |
 | `totals` | 同范围 Token 各分项、主动轮数、absolute_active_seconds、relative_active_seconds；全量范围汇总不能取当前分页行求和 |
 | `buckets` | 桶起止及同口径指标；精确范围的首尾可以是不完整小时/天。零桶仅在确认被覆盖时填 0 |
-| `groups` | 成员/部门 ID、名称、指标、范围是否重叠、游标；Token 可单独按 model/trigger/token_type 明细分组 |
+| `groups` | 成员/部门 ID、名称、指标、范围是否重叠、游标；Token 可单独按 model/token_type 明细分组 |
 | `group_buckets` | 部门/成员 × 日/小时的二维结果，每格包含值及完整性，供热力图使用；同时按同一 scope 返回行合计与列合计，分页时不把当前页列和当成全范围列合计 |
-| `token_breakdown` | 同范围按模型、按 Token 三分类型、按触发来源的独立聚合；auto_tokens 为已知自动来源的小计，unknown 单列，不能混入人工或自动 |
+| `token_breakdown` | 同范围按模型、按 Token 三分类型的独立聚合；不返回自动任务用量或来源占比 |
 | `previous` | 上一等长周期的同口径结果与独立覆盖信息 |
 | `availability` | 每指标的 supported_from、traceable_from、updated_at、completeness、缺失/未知原因、未结算调用数、未归因数、open_attempt_count、source_gap_count、cache_detail_known_call_count |
 | `snapshot` | 同一响应的 ingest_cutoff / projection_version / as_of 与来源游标；用于汇总、桶和对账样本一致读取 |
@@ -427,7 +428,7 @@ Token/次数返回整数；秒数保留至毫秒精度的数值，汇总后统�
 | 阶段 | 改动与可验收结果 |
 | --- | --- |
 | A：确认契约与样本 | 确认 §10 的口径；拿目标版本的逐调用、prompt 接受、并行/等待/重试、组织样本核验字段覆盖；形成正式 spec/design |
-| B：Token 数据能力 | 扩展调用元数据与组织快照；复用结算投影；实现总量/构成/来源/模型/日小时查询，完整揭示未知用量；先对账可用历史 |
+| B：Token 数据能力 | 扩展调用元数据与组织快照；复用结算投影；实现总量/构成/模型/日小时查询，统一累计实际消耗并完整揭示未知用量；先对账可用历史 |
 | C：主动提交 | Desktop/Harness 接受节点、持久接受与重传；平台摄入和唯一约束；接通主动轮数查询，拒绝/取消/重试样本对账 |
 | D：执行时长 | Host 状态适配、缺口检查与时钟校准；区间投影；主子、跨 root、跨成员、跨日并集查询 |
 | E：中间表生产与联调 | 在 BiSheng 内置 `telemetry/domain/mid_table` 和 Celery/Beat 链路接入新中间表；注册 dataset、安全范围、覆盖信息与统一快照；输出脱敏可复算样本，由看板侧接入 |
@@ -435,7 +436,7 @@ Token/次数返回整数；秒数保留至毫秒精度的数值，汇总后统�
 主要代码改动预计落在：
 
 - BiSheng `dsh/domain/{schemas,models,repositories,services}`、`dsh/api/endpoints` 与 runtime 组装；Alembic 增量迁移；组织事实与授权通过所属模块应用接口获取。
-- Desktop enterprise 插件/Host admission 与运行状态扩展；现有企业认证 broker 透传新事件，避免渲染器独立统计造成漏报和重复。
+- Desktop enterprise 插件消费 Host 公开的持久接受与运行事件；现有企业认证 broker 透传新事件。公开接缝确有缺口时单列上游变更，不在下游直接修改 Host；避免渲染器独立统计造成漏报和重复。
 - BiSheng `telemetry/domain/mid_table/` 新中间表模型，`worker/telemetry/` 生成任务、`worker/__init__.py` 注册及既有 Beat 调度配置；`telemetry_search` 新 dataset/查询适配。旧 `mid_*` 继续承担旧指标。
 
 架构约束按 [constitution.md](../../constitution.md) 执行：分层调用、MySQL/DM8 兼容、租户 Context、PermissionService/F048、统一错误码、凭证不入埋点、跨进程权威状态不存本地磁盘。本方案未申请新的模块错误码，也未把看板购买授权视为组织数据读取授权。
@@ -445,9 +446,9 @@ Token/次数返回整数；秒数保留至毫秒精度的数值，汇总后统�
 这几项不影响提出技术路径，但影响正式验收，不能靠现有代码推断为已确认：
 
 1. **“服务端接受”的服务端指谁。** 推荐以实际执行的 Harness Host 为准，Desktop 本地后台进程也是 Host，云端执行则以云端 Host 为准；平台事件接收时间不替代接受时间。如果要求“中央 BiSheng 先接受才计数”，需额外增加中央提交准入协议，当前模型 API 无法承担该语义。持久 admission 边界必须在运行端实现并验证。
-2. **部门归属。** 建议事件时唯一主部门；需确认是否允许多任职部门重复归属、老数据当前组织口径是否接受，以及异步上报期间无法证明历史归属时如何展示。人数分母与全员历史名册均不纳入本期。
-3. **主动动作边界。** 普通新消息、queue/steer 计入；纯 RPC 问答、显式重新生成、手工继续子 Agent 是否作为新提交，需要在 spec 中列举。技术重试与自动任务不计主动轮数已由 PRD 明确。
-4. **覆盖与容量。** 目标 Desktop/Harness 版本、实际使用的供应商/协议、自动任务类型、统计开始日、事实保留期、可接受延迟和查询规模需用目标环境样本确认。建议 15 秒检查点与有界查询只是技术初值。
+2. **部门归属。** 建议事件时唯一主部门；需确认是否允许多任职部门重复归属、老数据当前组织口径是否接受，以及异步上报期间无法证明历史归属时如何展示。不新增人数采集或全员历史名册；Demo 人均模式建议直接复用查询时现有目录，分母口径见 Discovery P-01。
+3. **主动动作边界。** 普通新消息、queue/steer 计入；纯 RPC 问答、显式重新生成、手工继续子 Agent 的具体边界按 SDD Discovery 收口。技术重试不新增主动轮数，不需要引入任务分类。
+4. **覆盖与容量。** 客户端开发已指定 V1.4.0 / Harness 0.2.2-rc.5；实际部署版本、供应商/协议、统计开始日、事实保留期、可接受延迟和查询规模仍需用目标环境样本确认。建议 15 秒检查点与有界查询只是技术初值。
 
 ## 11. 对账与验收样本
 
@@ -458,7 +459,7 @@ Token/次数返回整数；秒数保留至毫秒精度的数值，汇总后统�
 | 调用去重与补结算 | 同 request/version 重报 3 次只计 1 次；未知变已知更新原桶；合法新尝试有新 call_id，已结算失败/取消也累计 |
 | 缓存构成 | 1000 输入含读 600、写 100，输出 200，Demo 三分结果 N=400/C=600/O=200/T=1200；四分结果 300/600/100/200；读/写缺失分别处理 |
 | 多协议覆盖 | chat 与 native Responses；缓存不支持/未返回/明确为 0；未结算、RECONCILED；核查供应商隐藏重试与上游账单 |
-| 提交计数 | 同会话 3 次接受、多个模型/子 Agent/重试仍为 3；接受后失败/取消仍计；拒绝不计；自动任务 0 轮但保留 Token |
+| 提交计数 | 同会话 3 次接受、多个模型/子 Agent/重试仍为 3；接受后失败/取消仍计；拒绝不计；缺少新接受提交的后续消耗不新增轮数 |
 | 接受与崩溃窗口 | accepted ACK 丢失后同 ID 重发、inbox 中取消、接受记录持久化后进程崩溃；恢复后不丢轮数、不重复投递/计数 |
 | 并行合并 | 同成员两 root 各 10 分钟同起止：绝对 1200、相对 600；不同成员不互相去重；多层子 Agent 不重复叠加 |
 | 等待和恢复 | 模型/工具等待计入，排队/用户等待/暂停/退避扣除；新 attempt 不增加主动轮数；断连无结束只报确认小计 |
@@ -466,7 +467,7 @@ Token/次数返回整数；秒数保留至毫秒精度的数值，汇总后统�
 | 组织与历史 | 直属/全部下级、多选父子去重、调岗/部门移动、离职后历史、无部门/无历史归属；总计不由重叠组行累加 |
 | 权限 | 两租户同用户/类似 session 标识；非管理员/部门范围角色；伪造 tenant、部门、snapshot；列表/汇总/桶/枚举均不越界 |
 | 可靠性 | seq 乱序/缺口、冲突 payload、账号切换、客户端重启、SQL/ES 失败及补跑、日志保留起点、时钟回拨/跨设备误差 |
-| 一致性 | 同 snapshot 的总计与分桶可对账；分页不改变总计；来源含 unknown 可对回总量；上一周期覆盖不足不当 0 |
+| 一致性 | 同 snapshot 的总计与分桶可对账；分页不改变总计；提交关联缺失不丢弃可靠 Token；上一周期覆盖不足不当 0 |
 | 兼容和部署 | 老客户端只提供 Token 时明确不可用项；与其他开源中间表共用 BiSheng Beat/worker/ES 链路；任务注册/调度、双数据库迁移及回滚、现有旧看板契约回归 |
 
 联调交付：查询入口及字段/单位说明、每指标覆盖起点和更新时间、脱敏逐调用与提交关联样本、状态区间及并集复算脚本、组织与权限样本。当前只有源码层调研，未连接目标 DSH、供应商账单或客户数据库，未执行本表中的功能/部署验收。
@@ -491,7 +492,7 @@ Token/次数返回整数；秒数保留至毫秒精度的数值，汇总后统�
 | 较上一等长周期变化 | 可覆盖 | previous 使用同一范围和算法；前期为 0 与前期未覆盖要区别返回，不生成误导的百分比 |
 | 模型 Token 构成、占比及排序 | 可覆盖 | 同范围按 model_id 精确聚合，保留名称；占比由前端除以同范围已确认总量 |
 | 未命中输入 / 缓存命中输入 / 输出三分图 | 可覆盖，已修正映射 | 必须按 §5.1 映射 I-R / R / O；原结算 input 是 inclusive，不能直接塞进 Demo.input，也不能把缓存写并入命中栏 |
-| 自动任务 Token 占比 | 可覆盖，需新归因字段 | trigger_source=user 映射 manual；已知 scheduled/automation/system 归入 auto，unknown 单列。分母包括所有已确认 Token，自动任务没有主动轮数但有消耗 |
+| 自动任务 Token 占比 | 本期排除 | 用户已明确没有该分类、无需区分；移除占比展示，不新增来源字段或用 request_kind 猜测分类 |
 | 活跃热力图：按部门 / 按成员，按天 / 单日 24 小时 | 可覆盖，需二维返回契约 | group_buckets 同时表达行对象和时间桶；Demo 实际可选指标是 tokens / runtime，runtime 必须映射 relative_active_seconds，不是 absolute |
 | 热力图部门直属单列、直接下级各含其全部下属 | 可覆盖，需逐行范围 | 以 DIRECT/SUBTREE 分组描述生产行，不能只用一个 include_descendants 布尔值表达所有行；父子重叠只影响展示行，总计按事实集合去重 |
 | 日期格下钻小时，部门小时格下钻成员 | 可覆盖 | 点击后携带明确日期、小时范围和该行 DIRECT/SUBTREE scope；小时视图只查询所选一天，兼容现有方案的小时有界范围 |
@@ -499,7 +500,7 @@ Token/次数返回整数；秒数保留至毫秒精度的数值，汇总后统�
 | 部门对比：多选部门、父子组织同时比较 | 可覆盖 | 每行独立按该部门的 subtree 求指标；标记父子关系和重叠。不能把重叠比较行相加当选中范围总量 |
 | 成员列表：全部下属 / 仅直属、零使用成员 | 可覆盖，复用组织目录 | 成员和组织元数据来自现有目录，按成员补零；未覆盖指标是 NULL。无需新增“使用人数”埋点，也不能只按有事实的成员生成列表 |
 | 部门/成员按 Token、轮数、两种时长排序 | 可覆盖，需补 sort 契约 | 在全范围结果上稳定排序后分页；时长排序走同一专用计算/预计算结果，不在旧虚拟指标里另写公式 |
-| 部门对比“人均”模式 | 有条件，待确认 | Demo 分母是筛选范围内全部成员，包含未使用成员。若允许复用现有目录的当前成员数，可计算但必须声明当前组织口径；若“总人数不做”也排除该分母，则人均模式一并隐藏。本期不新增人数/名册历史采集 |
+| 部门对比“人均”模式 | 可由现有目录派生，口径待确认 | 建议保留 Demo 的人均查询，分母取查询时筛选范围内的当前目录全员，含零用量成员；本期/上期使用同一分母并声明当前目录口径。人数卡片及使用率仍不交付，不新增历史名册采集。若用户连人均分母也排除，再隐藏该模式 |
 | 使用人数/总人数、部门覆盖文字 | 本期排除 | 概览副标题、部门比较行和热力图人数副标题中相关统计展示应按范围收缩，不输出伪人数 |
 | 调整后/无效/待判断轮数、复核按钮与复核明细 | 本期排除 | 主动轮数卡片改用 raw；移除 pending/invalid 提示及复核入口，不把 Demo 当前复核后结果作为本期对账标准 |
 | AI 分析中的模型用量差额 | 基础数值可覆盖 | 同模型本期/上期 Token 差额由现有聚合得出；自然语言分析流程由看板侧负责 |
@@ -519,7 +520,7 @@ Demo 的成员行显示模拟岗位名，但当前实际组织查询调用都使
 | `absolute` | absolute_active_seconds | Demo 内部分钟；显示小时除以 3600 |
 | `relative` | relative_active_seconds | Demo 内部分钟；显示小时除以 3600 |
 | 热力图 `runtime` | relative_active_seconds / 60 | 分钟；先逐成员跨 root 去重，再按成员相加，不跨成员去重 |
-| `autoTokens` | 已知自动来源的 total_tokens 小计 | 不能将无法归因的调用默认归入 auto |
+| `autoTokens` | 本期不提供 | Demo 的自动任务占比展示按用户修正移除 |
 
 固定色阶、万 Token 显示、百分比和图条长度由前端计算。热力图、概览、对比组件各自持有日期/组织状态，必须分别请求；不能拿概览响应去响应一个不同范围的比较或热力图。
 
@@ -533,7 +534,6 @@ Demo 的成员行显示模拟岗位名，但当前实际组织查询调用都使
 | 未命中输入 / 命中缓存输入 / 输出 | 5,850,509 / 906,429 / 1,483,199，合计等于总量 |
 | 原始主动提交 | 571 轮 |
 | Demo 调整后轮数 | 570 轮；本期不采用这个值 |
-| 自动任务 Token | 559,937 |
 | 绝对活跃时长 | 385,560 秒 |
 | 相对活跃时长 | 277,320 秒 |
 
