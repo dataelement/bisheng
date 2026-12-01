@@ -4,6 +4,10 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field, field_validator
 
+# How many id fields the exchange reads at most. Every candidate is looked up
+# in one query, and a long list only widens the net of ids that may match.
+MAX_USER_ID_FIELDS = 8
+
 
 class OpenPlatformConf(BaseModel):
     enabled: bool = Field(default=False, description="Whether Open Platform extensions are deployed")
@@ -109,6 +113,12 @@ class QwenworkSsoConf(BaseModel):
             # An empty list would turn every exchange into "the answer names no
             # employee". That is a deployment mistake, so it fails at boot.
             raise ValueError("open_api.qwenwork_sso.user_id_field must name at least one field")
+        if len(fields) > MAX_USER_ID_FIELDS:
+            # Every candidate is looked up in one query; a long list is a
+            # configuration mistake, not a way to widen the net.
+            raise ValueError(
+                f"open_api.qwenwork_sso.user_id_field names {len(fields)} fields; at most {MAX_USER_ID_FIELDS} are read"
+            )
         return ",".join(fields)
 
     @property

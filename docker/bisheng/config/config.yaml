@@ -179,7 +179,9 @@ logger_conf:
 #     userinfo_url: https://sso.example.com/oauth2/userinfo
 #     # Dotted path(s) to the employee id; several candidates, comma separated,
 #     # are all looked up. Each must equal a synced user.external_id, and the
-#     # answer as a whole has to name exactly one account here.
+#     # answer as a whole has to name exactly one account here. Narrow this to
+#     the one id domain the sync writes: an employee with two rows (one per
+#     sync) makes the answer name two accounts, and every exchange is refused.
 #     user_id_field: sub
 #     # user.source written by the org sync: the SSO sync writes "wecom".
 #     user_source: wecom

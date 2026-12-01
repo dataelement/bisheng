@@ -12,7 +12,7 @@ from typing import Literal
 from fastapi import APIRouter, Header, Request, Response
 from pydantic import BaseModel, ConfigDict
 
-from bisheng.common.errcode.open_api import QwenworkSsoTokenInvalidError
+from bisheng.common.errcode.open_api import QwenworkSsoError, QwenworkSsoTokenInvalidError
 from bisheng.common.schemas.api import UnifiedResponseModel, resp_200
 from bisheng.open_api.domain.schemas.personal_token import PersonalTokenIssued
 from bisheng.open_api.domain.services.qwenwork_exchange_service import (
@@ -61,19 +61,28 @@ async def exchange(
     token = _bearer(authorization)
     ip_address = get_request_ip(request)
 
-    if payload.grant == GRANT_SESSION:
-        from bisheng.user.domain.services.auth import AuthJwt, LoginUser
+    try:
+        if payload.grant == GRANT_SESSION:
+            from bisheng.user.domain.services.auth import AuthJwt, LoginUser
 
-        employee, access_token, lifetime = await QwenworkExchangeService.exchange_session(token, ip_address=ip_address)
-        LoginUser.set_access_cookies(access_token, auth_jwt=AuthJwt(res=response), max_age=lifetime)
-        return resp_200(
-            data=QwenworkSession(
-                user_id=int(employee.user.user_id),
-                user_name=employee.user.user_name,
-                tenant_id=employee.tenant_id,
-                access_token=access_token,
-                expires_in=lifetime,
+            employee, access_token, lifetime = await QwenworkExchangeService.exchange_session(
+                token, ip_address=ip_address
             )
-        )
+            LoginUser.set_access_cookies(access_token, auth_jwt=AuthJwt(res=response), max_age=lifetime)
+            return resp_200(
+                data=QwenworkSession(
+                    user_id=int(employee.user.user_id),
+                    user_name=employee.user.user_name,
+                    tenant_id=employee.tenant_id,
+                    access_token=access_token,
+                    expires_in=lifetime,
+                )
+            )
 
-    return resp_200(data=await QwenworkExchangeService.exchange_pat(token, ip_address=ip_address))
+        return resp_200(data=await QwenworkExchangeService.exchange_pat(token, ip_address=ip_address))
+    except QwenworkSsoError as exc:
+        # The exchange answers with HTTP 200 and a business code, so a refusal
+        # never reaches the caller as an HTTP status an ingress could alert
+        # on. It is written to the audit instead, where support can find it.
+        await QwenworkExchangeService.audit_refusal(exc, ip_address=ip_address)
+        raise

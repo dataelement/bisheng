@@ -5,7 +5,7 @@
 | 步骤 | 状态 | 备注 |
 |------|------|------|
 | spec.md / design.md | ✅ | 2026-12-01 |
-| 实现 | ✅ 9 / 9 | 后端 31 例、client 13 例全绿；codex 两轮评审已处置（design §9） |
+| 实现 | ✅ 9 / 9 | 后端 44 例、client 13 例全绿；codex 三轮评审已处置（design §9） |
 | 现场验证 | ⏳ | 需中粮测试租户：千问侧开启变量与自定义链接；员工号字段以统一认证 profile 实测为准（design §10 已确认地址与取值方式） |
 
 - [x] **T001** 配置项 `open_api.qwenwork_sso`（`core/config/open_platform.py`）与配置模板注释（`docker/bisheng/config/config.yaml`）— AC-01

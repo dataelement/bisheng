@@ -210,7 +210,17 @@ class PersonalTokenDataScopeError(OpenApiAuthError):
         super().__init__(**kwargs)
 
 
-class QwenworkSsoDisabledError(OpenApiAuthError):
+class QwenworkSsoError(OpenApiAuthError):
+    """Base for the Qwen Office sign-in errors.
+
+    They all come out of one endpoint, so a caller can tell them apart from
+    the rest of the platform's errors without knowing their codes.
+    """
+
+    http_status = 403
+
+
+class QwenworkSsoDisabledError(QwenworkSsoError):
     """The Qwen Office sign-in exchange is not turned on for this deployment."""
 
     Code = 26060
@@ -218,7 +228,7 @@ class QwenworkSsoDisabledError(OpenApiAuthError):
     http_status = 403
 
 
-class QwenworkSsoTokenInvalidError(OpenApiAuthError):
+class QwenworkSsoTokenInvalidError(QwenworkSsoError):
     """The SSO did not vouch for the token: missing, expired or revoked."""
 
     Code = 26061
@@ -226,7 +236,7 @@ class QwenworkSsoTokenInvalidError(OpenApiAuthError):
     http_status = 401
 
 
-class QwenworkSsoUserNotFoundError(OpenApiAuthError):
+class QwenworkSsoUserNotFoundError(QwenworkSsoError):
     """The SSO knows the employee, but no active account here carries that id.
 
     The payload never echoes the id: an unknown caller must not learn which
@@ -238,8 +248,13 @@ class QwenworkSsoUserNotFoundError(OpenApiAuthError):
     http_status = 403
 
 
-class QwenworkSsoUnavailableError(OpenApiAuthError):
-    """The SSO userinfo endpoint could not be reached or answered garbage."""
+class QwenworkSsoUnavailableError(QwenworkSsoError):
+    """The SSO userinfo endpoint could not be reached or answered garbage.
+
+    Also used when the answer is not something we can act on: an id we do
+    not know, or two accounts at once. Those are deployment faults rather
+    than a caller's, so the message says which one it was.
+    """
 
     Code = 26063
     Msg = "The sign-in service could not verify the token right now"

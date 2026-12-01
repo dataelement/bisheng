@@ -27,6 +27,7 @@ import httpx
 from loguru import logger
 from sqlmodel import select
 
+from bisheng.common.errcode.base import BaseErrorCode
 from bisheng.common.errcode.open_api import (
     QwenworkSsoDisabledError,
     QwenworkSsoTokenInvalidError,
@@ -37,6 +38,7 @@ from bisheng.common.services.config_service import settings
 from bisheng.core.context.tenant import bypass_tenant_filter, current_tenant_id, set_current_tenant_id
 from bisheng.core.database import get_async_db_session
 from bisheng.database.models.audit_log import AuditLogDao
+from bisheng.database.models.tenant import ROOT_TENANT_ID
 from bisheng.open_api.domain.repositories.owner_repository import NaturalPersonRecord, OwnerRepository
 from bisheng.open_api.domain.schemas.personal_token import PersonalTokenIssued
 from bisheng.open_api.domain.services.personal_token_service import TOKEN_PURPOSE_QWENWORK, PersonalTokenService
@@ -44,6 +46,25 @@ from bisheng.user.domain.models.user import User, UserDao
 
 GRANT_PAT = "pat"
 GRANT_SESSION = "session"
+
+# Why an exchange was refused. The message reaches the caller — the employee
+# reads it — and lands in the refusal audit, so it names the cause without
+# ever naming an employee id.
+MSG_SSO_UNREACHABLE = "The unified sign-in service could not be reached"
+MSG_SSO_ERROR_ANSWER = "The unified sign-in service answered with an error"
+MSG_SSO_UNREADABLE = "The unified sign-in service answered something we cannot read"
+MSG_NO_USABLE_ID = "The unified sign-in answer carries no employee id we can look up"
+MSG_AMBIGUOUS_ACCOUNT = "The unified sign-in answer names more than one account here"
+
+# Refusals an operator has to see. A token the SSO does not know is not one
+# of them: that is a caller with a stale session, and it must not be able to
+# fill the audit table.
+_AUDITED_REFUSALS = frozenset(
+    {
+        QwenworkSsoUserNotFoundError.Code,
+        QwenworkSsoUnavailableError.Code,
+    }
+)
 
 # userinfo answers reused for the same token, keyed by its SHA-256 — the token
 # itself is never kept. Per process: a miss only costs one extra SSO call.
@@ -74,6 +95,19 @@ class QwenworkEmployee:
 
 def _token_key(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def _id_key(value: str) -> str:
+    """The key employee ids are grouped by.
+
+    MySQL compares them case-insensitively and ignores trailing spaces, so the
+    grouping here has to use the same rule: an id the database calls equal to
+    another must land in one group. Two groups for one id would let the
+    exchange pick one of two rows the database itself considers the same
+    employee.
+    """
+
+    return value.rstrip().lower()
 
 
 def _pick(payload: Any, dotted: str) -> Any:
@@ -154,19 +188,19 @@ class QwenworkExchangeService:
                 )
         except httpx.HTTPError as exc:
             logger.warning("qwenwork_sso userinfo unreachable: {}", type(exc).__name__)
-            raise QwenworkSsoUnavailableError() from exc
+            raise QwenworkSsoUnavailableError(msg=MSG_SSO_UNREACHABLE) from exc
 
         if response.status_code in (401, 403):
             cls._remember(key, now, None)
             raise QwenworkSsoTokenInvalidError()
         if response.status_code >= 400:
             logger.warning("qwenwork_sso userinfo answered HTTP {}", response.status_code)
-            raise QwenworkSsoUnavailableError()
+            raise QwenworkSsoUnavailableError(msg=MSG_SSO_ERROR_ANSWER)
         try:
             payload = response.json()
         except ValueError as exc:
             logger.warning("qwenwork_sso userinfo answered non-JSON")
-            raise QwenworkSsoUnavailableError() from exc
+            raise QwenworkSsoUnavailableError(msg=MSG_SSO_UNREADABLE) from exc
 
         candidates = cls._candidate_ids(payload)
         # The answer is cached before it is judged: a configured field that does
@@ -180,7 +214,7 @@ class QwenworkExchangeService:
                 "qwenwork_sso userinfo has no usable id in '{}'",
                 conf.user_id_field,
             )
-            raise QwenworkSsoUnavailableError()
+            raise QwenworkSsoUnavailableError(msg=MSG_NO_USABLE_ID)
 
         return candidates
 
@@ -226,31 +260,51 @@ class QwenworkExchangeService:
         accounts = await cls._accounts_by_external_id(candidates)
         matched: dict[int, User] = {}
         for external_id in candidates:
-            users = accounts.get(external_id, [])
+            users = accounts.get(_id_key(external_id), [])
             if len(users) > 1:
                 # (source, external_id) is unique; without a source filter two
                 # rows can match, and guessing between two people is not an option.
-                logger.warning("qwenwork_sso external id matches more than one account")
-                raise QwenworkSsoUnavailableError()
+                logger.warning(
+                    "qwenwork_sso id '{}' matches {} accounts here — one employee must have one row",
+                    external_id,
+                    len(users),
+                )
+                raise QwenworkSsoUnavailableError(msg=MSG_AMBIGUOUS_ACCOUNT)
             for user in users:
                 # Two candidates naming the same account are one account.
                 matched[int(user.user_id)] = user
         if len(matched) > 1:
             # The answer names two accounts: either two people, or one employee
             # the two syncs wrote twice. The deployment has to say which id is
-            # the employee's — the exchange does not choose.
-            logger.warning("qwenwork_sso userinfo names more than one account")
-            raise QwenworkSsoUnavailableError()
+            # the employee's — the exchange does not choose. The ids are named
+            # here so an operator can see which rows collide; they never leave
+            # the server.
+            logger.warning(
+                "qwenwork_sso userinfo names {} accounts here (ids {})",
+                len(matched),
+                ", ".join(sorted({str(user.external_id) for user in matched.values()})),
+            )
+            raise QwenworkSsoUnavailableError(msg=MSG_AMBIGUOUS_ACCOUNT)
         if not matched:
-            logger.info("qwenwork_sso userinfo names no account of ours")
+            # Not a caller's fault: the answer named ids we do not know, or
+            # ids from a value domain our sync did not write. Both point at
+            # the configuration, so the ids are named for the operator.
+            logger.warning(
+                "qwenwork_sso userinfo names no account of ours (ids {}, source '{}')",
+                ", ".join(candidates),
+                cls._conf().user_source or "(any)",
+            )
             raise QwenworkSsoUserNotFoundError()
         user = next(iter(matched.values()))
         holder = await OwnerRepository.get_active_natural_person(int(user.user_id))
         if holder is None:
             # The account exists but belongs to no active tenant of ours:
             # not an employee we can sign in.
-            logger.info("qwenwork_sso account has no active tenant binding")
+            logger.warning("qwenwork_sso account {} has no active tenant binding", user.user_id)
             raise QwenworkSsoUserNotFoundError()
+        # The employee is active in one tenant at a time (``uk_user_active``
+        # keeps one ``is_active`` row per user), so this is the tenant a
+        # password login would pick too. There is no choice to make here.
         return QwenworkEmployee(user=user, holder=holder)
 
     @classmethod
@@ -269,10 +323,53 @@ class QwenworkExchangeService:
                 if conf.user_source:
                     statement = statement.where(User.source == conf.user_source)
                 rows = list((await session.exec(statement)).all())
+        return cls._group_accounts(rows)
+
+    @staticmethod
+    def _group_accounts(rows: list[User]) -> dict[str, list[User]]:
+        """Group the rows the query returned by the id the database compares.
+
+        The database matched these rows for the ids we asked about, so the
+        grouping has to use the same comparison — otherwise an id the
+        database calls equal to two rows would be filed under two groups,
+        and the exchange would pick one of the two instead of refusing.
+        """
+
         accounts: dict[str, list[User]] = {}
         for user in rows:
-            accounts.setdefault(str(user.external_id), []).append(user)
+            external_id = user.external_id
+            if external_id is None or not str(external_id).strip():
+                # A row without an external id names nobody; it must not end
+                # up under the key of an id the SSO could answer with.
+                continue
+            accounts.setdefault(_id_key(str(external_id)), []).append(user)
         return accounts
+
+    @classmethod
+    async def audit_refusal(cls, exc: BaseErrorCode, *, ip_address: str | None = None) -> None:
+        """Record a refusal where an operator can find it.
+
+        The exchange answers with HTTP 200 and a business code — the
+        platform's v1 contract — so a refusal never shows up in an HTTP
+        status. This row carries the code and the reason instead; no employee
+        id and no token.
+        """
+
+        if exc.code not in _AUDITED_REFUSALS:
+            return
+        try:
+            await AuditLogDao.ainsert_v2(
+                tenant_id=ROOT_TENANT_ID,
+                operator_id=0,
+                operator_tenant_id=ROOT_TENANT_ID,
+                action="open_api.qwenwork.exchange_refused",
+                target_type="user",
+                reason=exc.message,
+                ip_address=ip_address,
+                metadata={"code": exc.code},
+            )
+        except Exception as audit_exc:  # a refusal must not fail twice
+            logger.warning("qwenwork_sso refusal audit failed: {}", type(audit_exc).__name__)
 
     @staticmethod
     async def _ensure_tenant_active(employee: QwenworkEmployee) -> None:
@@ -404,4 +501,7 @@ class QwenworkExchangeService:
 def clear_identity_cache() -> None:
     """Drop cached userinfo answers (tests, and after a config change)."""
 
+    global _config_logged
     _identity_cache.clear()
+    # The configuration may have changed along with the cache: say it again.
+    _config_logged = False

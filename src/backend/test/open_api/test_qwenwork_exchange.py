@@ -4,6 +4,12 @@ The token Qwen Office hands over (jsBridge ``auth.getToken`` / the
 ``QWENWORK_SSO_TOKEN`` environment variable) is the enterprise SSO's, not
 ours. Identity comes only from what the SSO's userinfo endpoint answers;
 nothing the caller states is trusted, and nobody is provisioned on the way.
+
+The app under test wears the platform's own exception handlers, so what these
+cases pin is the contract a deployment really answers: HTTP 200 with the
+business code in the body (the platform's v1 convention). A refusal is
+therefore invisible in an HTTP status — which is why it is also written to
+the audit.
 """
 
 import importlib
@@ -13,7 +19,6 @@ import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 
-from bisheng.common.errcode import BaseErrorCode
 from bisheng.common.errcode.open_api import (
     QwenworkSsoDisabledError,
     QwenworkSsoTokenInvalidError,
@@ -23,11 +28,15 @@ from bisheng.common.errcode.open_api import (
 from bisheng.common.services.config_service import settings
 from bisheng.database.models.tenant import UserTenant
 from bisheng.open_api.api.endpoints.qwenwork_exchange import router
+from bisheng.open_api.api.exception_handlers import register_open_api_exception_handlers
 from bisheng.open_api.domain.models.open_api_tenant_setting import OpenApiTenantSetting
 from bisheng.open_api.domain.repositories.credential_repository import CredentialRepository
 from bisheng.open_api.domain.services import qwenwork_exchange_service as exchange_module
 from bisheng.open_api.domain.services.personal_token_service import PersonalTokenService
-from bisheng.open_api.domain.services.qwenwork_exchange_service import QwenworkExchangeService
+from bisheng.open_api.domain.services.qwenwork_exchange_service import (
+    MSG_AMBIGUOUS_ACCOUNT,
+    QwenworkExchangeService,
+)
 from bisheng.user.domain.models.user import User
 
 SSO_TOKEN = "sso-access-token-of-alice"
@@ -86,9 +95,12 @@ async def employees(open_api_db, fake_redis, monkeypatch):
         twin = User(user_name="twin", password="unused", delete=0, source="wecom", external_id="E1001")
         # An account without a tenant of ours: a leftover row, not an employee.
         orphan = User(user_name="orphan", password="unused", delete=0, source="sso", external_id="E5005")
-        session.add_all([alice, bob, gone, carol, twin, orphan])
+        # The same employee the two syncs wrote twice, under two ids: the
+        # answer naming both is refused until the deployment keeps one row.
+        alice_again = User(user_name="alice", password="unused", delete=0, source="sso", external_id="E6006")
+        session.add_all([alice, bob, gone, carol, twin, orphan, alice_again])
         await session.flush()
-        for user in (alice, bob, gone, carol, twin):
+        for user in (alice, bob, gone, carol, twin, alice_again):
             session.add(UserTenant(user_id=user.user_id, tenant_id=1, status="active", is_active=1))
         session.add(OpenApiTenantSetting(tenant_id=1, pat_enabled=True))
         await session.commit()
@@ -120,16 +132,10 @@ async def employees(open_api_db, fake_redis, monkeypatch):
 @pytest.fixture
 async def client(sso, employees):
     app = FastAPI()
-
-    @app.exception_handler(BaseErrorCode)
-    async def as_json(_request, exc: BaseErrorCode):
-        from fastapi.responses import JSONResponse
-
-        return JSONResponse(
-            status_code=getattr(exc, "http_status", 500),
-            content={"status_code": exc.code, "status_message": exc.message},
-        )
-
+    # The platform's own handlers, not a stand-in: the exchange answers on
+    # the v1 convention (HTTP 200, business code in the body), and the cases
+    # below have to pin that.
+    register_open_api_exception_handlers(app)
     app.include_router(router, prefix="/api/v1")
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as http:
         yield http
@@ -139,21 +145,40 @@ def _auth(token: str = SSO_TOKEN) -> dict:
     return {"Authorization": f"Bearer {token}"}
 
 
+async def _exchange(client, token: str = SSO_TOKEN, **body):
+    return await client.post("/api/v1/open-api/qwenwork/exchange", json=body, headers=_auth(token))
+
+
 async def test_exchange_is_off_until_configured(client, monkeypatch):
     """Off by default: trusting an outside SSO's answer is an explicit decision."""
 
     monkeypatch.setattr(settings.open_api.qwenwork_sso, "enabled", False)
 
-    response = await client.post("/api/v1/open-api/qwenwork/exchange", json={}, headers=_auth())
+    response = await _exchange(client)
 
-    assert response.status_code == 403
+    assert response.status_code == 200
     assert response.json()["status_code"] == QwenworkSsoDisabledError.Code
+
+
+async def test_a_refusal_travels_as_a_business_code_with_http_200(client, sso):
+    """The platform's v1 convention: the body carries the code, the status stays 200.
+
+    A caller reads the business code; an ingress only sees 200. That is why a
+    refusal is also written to the audit.
+    """
+
+    sso.answers["token-of-stranger"] = (200, {"sub": "E9999"})
+
+    response = await _exchange(client, "token-of-stranger")
+
+    assert response.status_code == 200
+    assert response.json()["status_code"] == QwenworkSsoUserNotFoundError.Code
 
 
 async def test_exchange_issues_a_short_lived_read_only_token(client, employees):
     """The token belongs to the employee the SSO named, read-only, hours not days."""
 
-    response = await client.post("/api/v1/open-api/qwenwork/exchange", json={"grant": "pat"}, headers=_auth())
+    response = await _exchange(client, grant="pat")
 
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
@@ -177,8 +202,8 @@ async def test_exchange_leaves_the_other_slots_alone(client, employees):
     self_token = await PersonalTokenService.issue(tenant_id=1, user_id=alice, operator=operator)
     mcp_token = await PersonalTokenService.issue(tenant_id=1, user_id=alice, operator=operator, purpose="mcp")
 
-    first = await client.post("/api/v1/open-api/qwenwork/exchange", json={}, headers=_auth())
-    second = await client.post("/api/v1/open-api/qwenwork/exchange", json={}, headers=_auth())
+    first = await _exchange(client)
+    second = await _exchange(client)
 
     active = await CredentialRepository.list_by_subject("natural_person", alice, include_revoked=False)
     assert {row.id for row in active} == {self_token.id, mcp_token.id, second.json()["data"]["id"]}
@@ -188,20 +213,16 @@ async def test_exchange_leaves_the_other_slots_alone(client, employees):
 async def test_identity_comes_from_the_sso_not_the_caller(client, sso):
     """A token the SSO does not vouch for gets nothing, whatever else is sent."""
 
-    response = await client.post(
-        "/api/v1/open-api/qwenwork/exchange",
-        json={"grant": "pat"},
-        headers=_auth("forged-token"),
-    )
+    response = await _exchange(client, "forged-token", grant="pat")
 
-    assert response.status_code == 401
+    assert response.status_code == 200
     assert response.json()["status_code"] == QwenworkSsoTokenInvalidError.Code
 
 
 async def test_missing_bearer_is_refused(client):
     response = await client.post("/api/v1/open-api/qwenwork/exchange", json={})
 
-    assert response.status_code == 401
+    assert response.status_code == 200
     assert response.json()["status_code"] == QwenworkSsoTokenInvalidError.Code
 
 
@@ -212,8 +233,8 @@ async def test_unknown_or_deleted_employee_is_refused_without_provisioning(clien
     sso.answers["token-of-gone"] = (200, {"sub": "E3003"})
 
     for token in ("token-of-stranger", "token-of-gone"):
-        response = await client.post("/api/v1/open-api/qwenwork/exchange", json={}, headers=_auth(token))
-        assert response.status_code == 403
+        response = await _exchange(client, token)
+        assert response.status_code == 200
         body = response.json()
         assert body["status_code"] == QwenworkSsoUserNotFoundError.Code
         # The refusal never echoes the id back.
@@ -225,16 +246,17 @@ async def test_employee_from_another_source_is_not_matched(client, sso):
 
     sso.answers["token-of-bob"] = (200, {"sub": "E2002"})
 
-    response = await client.post("/api/v1/open-api/qwenwork/exchange", json={}, headers=_auth("token-of-bob"))
+    response = await _exchange(client, "token-of-bob")
 
-    assert response.status_code == 403
+    assert response.status_code == 200
+    assert response.json()["status_code"] == QwenworkSsoUserNotFoundError.Code
 
 
 async def test_nested_user_id_field_is_supported(client, sso, monkeypatch):
     monkeypatch.setattr(settings.open_api.qwenwork_sso, "user_id_field", "data.userId")
     sso.answers["token-nested"] = (200, {"data": {"userId": "E1001"}})
 
-    response = await client.post("/api/v1/open-api/qwenwork/exchange", json={}, headers=_auth("token-nested"))
+    response = await _exchange(client, "token-nested")
 
     assert response.status_code == 200
 
@@ -245,7 +267,7 @@ async def test_the_next_candidate_field_is_tried_when_the_first_finds_nobody(cli
     monkeypatch.setattr(settings.open_api.qwenwork_sso, "user_id_field", "accout_no,userid")
     sso.answers["token-two-fields"] = (200, {"accout_no": "E9999", "userid": "E1001"})
 
-    response = await client.post("/api/v1/open-api/qwenwork/exchange", json={}, headers=_auth("token-two-fields"))
+    response = await _exchange(client, "token-two-fields")
 
     assert response.status_code == 200
     assert response.json()["data"]["plaintext"].startswith("bs-pat-")
@@ -260,23 +282,38 @@ async def test_two_candidates_naming_two_employees_are_refused(client, sso, monk
     monkeypatch.setattr(settings.open_api.qwenwork_sso, "user_id_field", "primary,secondary")
     sso.answers["token-both-fields"] = (200, {"primary": "E4004", "secondary": "E1001"})
 
-    response = await client.post("/api/v1/open-api/qwenwork/exchange", json={}, headers=_auth("token-both-fields"))
+    response = await _exchange(client, "token-both-fields")
 
     # An answer the deployment cannot resolve is a misconfiguration an operator
     # has to fix, not an employee we failed to recognise.
-    assert response.status_code == 503
+    assert response.status_code == 200
     assert response.json()["status_code"] == QwenworkSsoUnavailableError.Code
     # The refusal never echoes the ids back.
     assert "E4004" not in str(response.json()) and "E1001" not in str(response.json())
+    # It says what went wrong, so the employee can tell the operator.
+    assert response.json()["status_message"] == MSG_AMBIGUOUS_ACCOUNT
 
 
-async def test_two_candidates_naming_the_same_account_are_one_account(client, sso, employees, monkeypatch):
-    """The same employee under two ids is one employee, not an ambiguity."""
+async def test_two_fields_with_the_same_id_name_one_account(client, sso, employees, monkeypatch):
+    """The same id in two fields is one id, not an ambiguity."""
 
     monkeypatch.setattr(settings.open_api.qwenwork_sso, "user_id_field", "primary,secondary")
     sso.answers["token-same-account"] = (200, {"primary": "E1001", "secondary": "E1001"})
 
-    response = await client.post("/api/v1/open-api/qwenwork/exchange", json={}, headers=_auth("token-same-account"))
+    response = await _exchange(client, "token-same-account")
+
+    assert response.status_code == 200
+    audits = [e for e in employees["audits"] if e.get("action") == "open_api.qwenwork.exchange"]
+    assert audits[-1]["operator_id"] == employees["ids"]["alice"]
+
+
+async def test_an_id_written_in_another_case_names_the_same_account(client, sso, employees, monkeypatch):
+    """The database compares ids case-insensitively; the exchange has to as well."""
+
+    monkeypatch.setattr(settings.open_api.qwenwork_sso, "user_id_field", "primary,secondary")
+    sso.answers["token-case"] = (200, {"primary": "E1001", "secondary": "e1001"})
+
+    response = await _exchange(client, "token-case")
 
     assert response.status_code == 200
     audits = [e for e in employees["audits"] if e.get("action") == "open_api.qwenwork.exchange"]
@@ -294,9 +331,9 @@ async def test_a_candidate_without_a_tenant_of_ours_does_not_hand_the_token_to_a
     monkeypatch.setattr(settings.open_api.qwenwork_sso, "user_id_field", "primary,secondary")
     sso.answers["token-two-fields"] = (200, {"primary": "E5005", "secondary": "E1001"})
 
-    response = await client.post("/api/v1/open-api/qwenwork/exchange", json={}, headers=_auth("token-two-fields"))
+    response = await _exchange(client, "token-two-fields")
 
-    assert response.status_code == 503
+    assert response.status_code == 200
     assert response.json()["status_code"] == QwenworkSsoUnavailableError.Code
 
 
@@ -306,9 +343,9 @@ async def test_an_account_without_a_tenant_of_ours_is_refused(client, sso, monke
     monkeypatch.setattr(settings.open_api.qwenwork_sso, "user_id_field", "primary")
     sso.answers["token-orphan"] = (200, {"primary": "E5005"})
 
-    response = await client.post("/api/v1/open-api/qwenwork/exchange", json={}, headers=_auth("token-orphan"))
+    response = await _exchange(client, "token-orphan")
 
-    assert response.status_code == 403
+    assert response.status_code == 200
     assert response.json()["status_code"] == QwenworkSsoUserNotFoundError.Code
 
 
@@ -318,10 +355,44 @@ async def test_an_id_naming_two_accounts_is_refused(client, sso, monkeypatch):
     monkeypatch.setattr(settings.open_api.qwenwork_sso, "user_source", "")
     sso.answers["token-ambiguous"] = (200, {"sub": "E1001"})
 
-    response = await client.post("/api/v1/open-api/qwenwork/exchange", json={}, headers=_auth("token-ambiguous"))
+    response = await _exchange(client, "token-ambiguous")
 
-    assert response.status_code == 503
+    assert response.status_code == 200
     assert response.json()["status_code"] == QwenworkSsoUnavailableError.Code
+
+
+async def test_an_id_naming_two_rows_is_refused_even_when_another_id_names_one(client, sso, monkeypatch):
+    """One id may name two rows while another names exactly one.
+
+    The first id decides: the answer names two accounts, so it is refused —
+    the second id does not get to pick the employee.
+    """
+
+    monkeypatch.setattr(settings.open_api.qwenwork_sso, "user_source", "")
+    monkeypatch.setattr(settings.open_api.qwenwork_sso, "user_id_field", "primary,secondary")
+    sso.answers["token-mixed"] = (200, {"primary": "E1001", "secondary": "E4004"})
+
+    response = await _exchange(client, "token-mixed")
+
+    assert response.status_code == 200
+    assert response.json()["status_code"] == QwenworkSsoUnavailableError.Code
+
+
+async def test_one_employee_with_two_rows_is_refused(client, sso, monkeypatch):
+    """The two syncs wrote the employee twice: the answer names two accounts.
+
+    The deployment has to keep one row per employee (design §10); until it
+    does, the exchange refuses instead of picking one of the rows.
+    """
+
+    monkeypatch.setattr(settings.open_api.qwenwork_sso, "user_id_field", "primary,secondary")
+    sso.answers["token-two-rows"] = (200, {"primary": "E1001", "secondary": "E6006"})
+
+    response = await _exchange(client, "token-two-rows")
+
+    assert response.status_code == 200
+    assert response.json()["status_code"] == QwenworkSsoUnavailableError.Code
+    assert response.json()["status_message"] == MSG_AMBIGUOUS_ACCOUNT
 
 
 async def test_an_id_that_is_not_a_string_is_not_an_id(client, sso):
@@ -331,21 +402,21 @@ async def test_an_id_that_is_not_a_string_is_not_an_id(client, sso):
     sso.answers["token-flag"] = (200, {"sub": True})
 
     for token in ("token-object", "token-flag"):
-        response = await client.post("/api/v1/open-api/qwenwork/exchange", json={}, headers=_auth(token))
-        assert response.status_code == 503, token
+        response = await _exchange(client, token)
+        assert response.status_code == 200, token
         assert response.json()["status_code"] == QwenworkSsoUnavailableError.Code
 
 
 async def test_sso_failures_are_reported_as_unavailable(client, sso):
-    """A broken or misconfigured SSO is a 503, not a silent pass or a fake 401."""
+    """A broken or misconfigured SSO is refused, not a silent pass or a fake sign-in."""
 
     sso.answers["token-5xx"] = (502, {"error": "bad gateway"})
     sso.answers["token-html"] = (200, "<html>login</html>")
     sso.answers["token-no-id"] = (200, {"name": "Alice"})
 
     for token in ("token-5xx", "token-html", "token-no-id"):
-        response = await client.post("/api/v1/open-api/qwenwork/exchange", json={}, headers=_auth(token))
-        assert response.status_code == 503, token
+        response = await _exchange(client, token)
+        assert response.status_code == 200, token
         assert response.json()["status_code"] == QwenworkSsoUnavailableError.Code
 
 
@@ -355,8 +426,8 @@ async def test_an_answer_without_a_usable_id_is_cached(client, sso):
     sso.answers["token-no-id"] = (200, {"name": "Alice"})
 
     for _ in range(3):
-        response = await client.post("/api/v1/open-api/qwenwork/exchange", json={}, headers=_auth("token-no-id"))
-        assert response.status_code == 503
+        response = await _exchange(client, "token-no-id")
+        assert response.status_code == 200
         assert response.json()["status_code"] == QwenworkSsoUnavailableError.Code
 
     assert sso.calls == 1
@@ -366,10 +437,88 @@ async def test_userinfo_answer_is_cached_per_token(client, sso):
     """Repeated exchanges with the same token ask the SSO once."""
 
     for _ in range(3):
-        response = await client.post("/api/v1/open-api/qwenwork/exchange", json={}, headers=_auth())
+        response = await _exchange(client)
         assert response.status_code == 200
 
     assert sso.calls == 1
+
+
+async def test_without_a_cache_every_exchange_asks_the_sso_again(client, sso, monkeypatch):
+    """The cache is what keeps one token from becoming many SSO calls."""
+
+    monkeypatch.setattr(settings.open_api.qwenwork_sso, "cache_seconds", 0)
+
+    for _ in range(3):
+        await _exchange(client)
+
+    assert sso.calls == 3
+
+
+async def test_the_cache_drops_the_oldest_half_and_keeps_the_rest(client, sso, monkeypatch):
+    """A flood of garbage tokens must not push every real token back to the SSO."""
+
+    monkeypatch.setattr(exchange_module, "_IDENTITY_CACHE_MAX", 4)
+    for index in range(4):
+        sso.answers[f"token-{index}"] = (200, {"sub": f"E{index:04d}"})
+        await _exchange(client, f"token-{index}")
+    assert len(exchange_module._identity_cache) == 4
+
+    sso.answers["token-4"] = (200, {"sub": "E0004"})
+    await _exchange(client, "token-4")
+
+    # The oldest half went, the rest stayed: the cache was not emptied.
+    assert len(exchange_module._identity_cache) == 3
+    calls = sso.calls
+    await _exchange(client, "token-3")
+    assert sso.calls == calls
+
+
+async def test_a_refusal_is_written_to_the_audit(client, sso, employees):
+    """The HTTP status stays 200, so the audit is where an operator sees it."""
+
+    sso.answers["token-of-stranger"] = (200, {"sub": "E9999"})
+
+    response = await _exchange(client, "token-of-stranger")
+
+    assert response.status_code == 200
+    refusals = [e for e in employees["audits"] if e.get("action") == "open_api.qwenwork.exchange_refused"]
+    assert refusals
+    assert refusals[-1]["metadata"]["code"] == QwenworkSsoUserNotFoundError.Code
+    # The audit names the reason, never the employee.
+    assert "E9999" not in str(refusals[-1])
+
+
+async def test_a_rejected_token_is_not_written_to_the_audit(client, sso, employees):
+    """A stale session is not an operational event, and must not fill the table."""
+
+    await _exchange(client, "garbage")
+
+    refusals = [e for e in employees["audits"] if e.get("action") == "open_api.qwenwork.exchange_refused"]
+    assert not refusals
+
+
+async def test_an_employee_is_active_in_one_tenant_only(client, sso, employees, open_api_db):
+    """The tenant is not a choice the exchange has to make.
+
+    ``uk_user_active(user_id, is_active)`` keeps an employee active in one
+    tenant at a time, so the exchange always lands in the tenant a password
+    login would pick — there is no "which one?" to answer.
+    """
+
+    from sqlalchemy.exc import IntegrityError
+
+    async with open_api_db() as session:
+        session.add(UserTenant(user_id=employees["ids"]["alice"], tenant_id=2, status="active", is_active=1))
+        with pytest.raises(IntegrityError):
+            await session.commit()
+
+    response = await _exchange(client)
+
+    assert response.status_code == 200
+    rows = await CredentialRepository.list_by_subject(
+        "natural_person", employees["ids"]["alice"], include_revoked=False
+    )
+    assert [row.tenant_id for row in rows] == [1]
 
 
 async def test_session_grant_signs_in_the_web_ui(client, employees, monkeypatch):
@@ -387,7 +536,7 @@ async def test_session_grant_signs_in_the_web_ui(client, employees, monkeypatch)
     monkeypatch.setattr(exchange_module.UserDao, "aget_token_version", token_version)
     monkeypatch.setattr(settings.multi_tenant, "enabled", False)
 
-    response = await client.post("/api/v1/open-api/qwenwork/exchange", json={"grant": "session"}, headers=_auth())
+    response = await _exchange(client, grant="session")
 
     assert response.status_code == 200
     data = response.json()["data"]
@@ -412,7 +561,7 @@ async def test_session_grant_respects_the_login_gate(client, monkeypatch):
 
     monkeypatch.setattr(UserService, "_reject_login_if_user_has_no_usable_access", no_menu)
 
-    response = await client.post("/api/v1/open-api/qwenwork/exchange", json={"grant": "session"}, headers=_auth())
+    response = await _exchange(client, grant="session")
 
     assert response.json()["status_code"] == UserNoWebMenuForLoginError.Code
     assert "access_token_cookie" not in response.headers.get("set-cookie", "")
@@ -421,9 +570,9 @@ async def test_session_grant_respects_the_login_gate(client, monkeypatch):
 async def test_session_grant_can_be_switched_off(client, monkeypatch):
     monkeypatch.setattr(settings.open_api.qwenwork_sso, "allow_session", False)
 
-    response = await client.post("/api/v1/open-api/qwenwork/exchange", json={"grant": "session"}, headers=_auth())
+    response = await _exchange(client, grant="session")
 
-    assert response.status_code == 403
+    assert response.status_code == 200
     assert response.json()["status_code"] == QwenworkSsoDisabledError.Code
 
 
@@ -472,6 +621,58 @@ def test_an_empty_user_id_field_fails_at_boot():
         QwenworkSsoConf(user_id_field="  ,  ")
 
 
+def test_too_many_candidate_fields_fail_at_boot():
+    """Every candidate is looked up in one query; a long list is a mistake."""
+
+    from pydantic import ValidationError
+
+    from bisheng.core.config.open_platform import MAX_USER_ID_FIELDS, QwenworkSsoConf
+
+    with pytest.raises(ValidationError):
+        QwenworkSsoConf(user_id_field=",".join(f"f{index}" for index in range(MAX_USER_ID_FIELDS + 1)))
+    assert QwenworkSsoConf(user_id_field=",".join(f"f{index}" for index in range(MAX_USER_ID_FIELDS)))
+
+
+def test_ids_are_grouped_the_way_the_database_compares_them():
+    """MySQL compares ids case-insensitively and ignores trailing spaces.
+
+    The rows a query returns are grouped by the same rule, or an id the
+    database calls equal to two rows would be filed under two groups — and
+    the exchange could pick one of them.
+    """
+
+    from bisheng.open_api.domain.services.qwenwork_exchange_service import _id_key
+
+    assert _id_key("E1001") == _id_key("e1001")
+    assert _id_key("E1001") == _id_key("E1001  ")
+    # A leading space is not a trailing one: the database does not ignore it.
+    assert _id_key(" E1001") != _id_key("E1001")
+
+
+def test_rows_the_database_calls_equal_are_grouped_together():
+    """A case-insensitive database answers one id with two rows.
+
+    Grouped by the raw text they would be two ids, and the exchange would
+    sign in one of the two employees instead of refusing.
+    """
+
+    upper = User(user_name="alice", password="unused", delete=0, source="sso", external_id="E1001")
+    lower = User(user_name="alice-again", password="unused", delete=0, source="sso", external_id="e1001")
+
+    grouped = QwenworkExchangeService._group_accounts([upper, lower])
+
+    assert len(grouped) == 1
+    assert len(next(iter(grouped.values()))) == 2
+
+
+def test_a_row_without_an_external_id_names_nobody():
+    """A row with no id must not end up under the key of an id the SSO could answer."""
+
+    empty = User(user_name="empty", password="unused", delete=0, source="sso", external_id=None)
+
+    assert QwenworkExchangeService._group_accounts([empty]) == {}
+
+
 def test_userinfo_must_be_https_except_on_loopback():
     """The employee's SSO bearer must not travel in cleartext."""
 
@@ -489,8 +690,9 @@ async def test_rejected_token_is_not_replayed_against_the_sso(client, sso):
     """One garbage bearer sent again and again reaches the SSO once."""
 
     for _ in range(3):
-        response = await client.post("/api/v1/open-api/qwenwork/exchange", json={}, headers=_auth("garbage"))
-        assert response.status_code == 401
+        response = await _exchange(client, "garbage")
+        assert response.status_code == 200
+        assert response.json()["status_code"] == QwenworkSsoTokenInvalidError.Code
 
     assert sso.calls == 1
 
@@ -507,7 +709,7 @@ async def test_disabled_tenant_gets_no_read_only_token(client, monkeypatch):
     monkeypatch.setattr(settings.multi_tenant, "enabled", True)
     monkeypatch.setattr(TenantDao, "aget_by_id", archived)
 
-    response = await client.post("/api/v1/open-api/qwenwork/exchange", json={"grant": "pat"}, headers=_auth())
+    response = await _exchange(client, grant="pat")
 
     assert response.json()["status_code"] == TenantDisabledError.Code
 
@@ -526,7 +728,7 @@ async def test_a_body_claiming_an_identity_is_rejected(client, sso):
 
 
 async def test_exchange_audit_records_the_source_address(client, employees):
-    response = await client.post("/api/v1/open-api/qwenwork/exchange", json={}, headers=_auth())
+    response = await _exchange(client)
 
     assert response.status_code == 200
     exchange_audits = [e for e in employees["audits"] if e.get("action") == "open_api.qwenwork.exchange"]
