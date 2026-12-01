@@ -21,8 +21,11 @@ import { parseRoleQuota } from "./roleQuotaConfig";
 import { RoleQuotaFields } from "./RoleQuotaFields";
 import type { useRolesController } from "./Roles";
 
-const ROLE_COLUMN_WIDTHS = [148, 166, 100, 96, 112, 80, 108, 152, 152, 124];
+const ROLE_SCROLL_SHADOWS = { pinnedLeft: 148, pinnedRight: 124 };
+const ROLE_COLUMN_WIDTHS = [ROLE_SCROLL_SHADOWS.pinnedLeft, 166, 100, 96, 112, 80, 108, 152, 152, ROLE_SCROLL_SHADOWS.pinnedRight];
 const ROLE_TABLE_MIN_WIDTH = ROLE_COLUMN_WIDTHS.reduce((total, width) => total + width, 0);
+const ROLE_NAME_COLUMN = "xl:sticky xl:left-0 xl:z-[1]";
+const ROLE_OPERATIONS_COLUMN = "xl:sticky xl:right-0 xl:z-[1]";
 
 type RoleMenuOption = {
   id: string;
@@ -216,16 +219,17 @@ export function RolesView({ controller, headerTarget }: RolesViewProps) {
         {headerTarget ? createPortal(header, headerTarget) : headerTarget === undefined ? header : null}
         <Table
           aria-label={userRolesTitle}
-          className="table-fixed border-collapse border-spacing-0 text-body text-text-1"
-          containerClassName="min-h-0 flex-1 rounded-lg"
+          className="table-fixed border-spacing-0 text-body text-text-1"
+          containerClassName="min-h-0 rounded-lg"
+          scrollShadows={ROLE_SCROLL_SHADOWS}
           style={{ minWidth: ROLE_TABLE_MIN_WIDTH }}
         >
           <colgroup>
             {ROLE_COLUMN_WIDTHS.map((width, index) => <col key={index} style={{ width }} />)}
           </colgroup>
-          <TableHeader className="sticky top-0 z-10 bg-fill-1 [&_th]:h-11 [&_th]:px-3 [&_th]:py-2 [&_th]:text-text-2">
+          <TableHeader className="sticky top-0 z-[2] bg-fill-1 [&_th]:h-11 [&_th]:px-3 [&_th]:py-2 [&_th]:text-text-2">
             <TableRow>
-              <TableHead>{t("system.roleName")}</TableHead>
+              <TableHead className={`bg-fill-1 ${ROLE_NAME_COLUMN}`}>{t("system.roleName")}</TableHead>
               <TableHead>{t("system.roleScope")}</TableHead>
               <TableHead>{t("system.roleListKnowledgeSpaceUploadLimit")}</TableHead>
               <TableHead>{t("system.channelQuotaLimit")}</TableHead>
@@ -234,7 +238,7 @@ export function RolesView({ controller, headerTarget }: RolesViewProps) {
               <TableHead>{t("system.creator")}</TableHead>
               <TableHead>{t("createTime")}</TableHead>
               <TableHead>{t("system.changeTime")}</TableHead>
-              <TableHead className="text-right">
+              <TableHead className={`bg-fill-1 text-right ${ROLE_OPERATIONS_COLUMN}`}>
                 {t("operations")}
               </TableHead>
             </TableRow>
@@ -248,8 +252,8 @@ export function RolesView({ controller, headerTarget }: RolesViewProps) {
               </TableRow>
             ) : (
               roles.map((el) => (
-                <TableRow key={el.id} hoverable={false} className="bg-bg-page even:bg-fill-1/60 [&_td]:h-14 [&_td]:!rounded-none [&_td]:!bg-transparent [&_td]:px-3">
-                  <TableCell className="break-words font-medium">
+                <TableRow key={el.id} hoverable={false} className="bg-bg-page even:bg-fill-1 [&_td]:h-14 [&_td]:!rounded-none [&_td]:!bg-inherit [&_td]:px-3">
+                  <TableCell className={`break-words font-medium ${ROLE_NAME_COLUMN}`}>
                     {el.role_name}
                     <div className="text-caption text-text-3">
                       {t(el.role_type === "global" ? "system.roleTypeShared" : "system.roleTypeTenant")}
@@ -281,7 +285,7 @@ export function RolesView({ controller, headerTarget }: RolesViewProps) {
                   <TableCell className="whitespace-nowrap text-caption tabular-nums">
                     {fmtTime(el.update_time)}
                   </TableCell>
-                  <TableCell className="text-right">
+                  <TableCell className={`text-right ${ROLE_OPERATIONS_COLUMN}`}>
                     {el.is_readonly ? (
                       <span className="text-text-3">&mdash;</span>
                     ) : (
@@ -301,7 +305,7 @@ export function RolesView({ controller, headerTarget }: RolesViewProps) {
           </TableBody>
         </Table>
         <Pagination locale={paginationLocale}
-          className="m-0 w-auto justify-end"
+          className="mt-auto w-auto shrink-0 justify-end"
           current={page}
           pageSize={20}
           total={total}
