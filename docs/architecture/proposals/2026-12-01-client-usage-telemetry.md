@@ -41,6 +41,7 @@
 | 审计关联元数据 | [model_audit_context.py](../../../src/backend/bisheng/dsh/domain/schemas/model_audit_context.py)、[models.py](../../../src/backend/bisheng/dsh/api/endpoints/models.py)、[model_audit_request.py](../../../src/backend/bisheng/dsh/domain/models/model_audit_request.py) | `conversation_id`、`parent_conversation_id`、`session_origin`、`request_kind` 的命名、校验和能力协商 | 它们是调用级提示，不能证明一次主动提交已被接受，也不含完整执行状态。统计关联要独立保留，不能依赖审计正文或审计保留期 |
 | 原始埋点 | [base_telemetry_schema.py](../../../src/backend/bisheng/common/schemas/telemetry/base_telemetry_schema.py)、[telemetry_service.py](../../../src/backend/bisheng/common/services/telemetry/telemetry_service.py)、[event_data_schema.py](../../../src/backend/bisheng/common/schemas/telemetry/event_data_schema.py) | 统计 ES、事件分类、部分用户和部门上下文 | 当前 envelope 无强制 tenant_id；event_id 默认随机、写 ES 未指定确定性 ID；异步发送失败只记日志。不能直接承担可对账新事实的可靠入口 |
 | 通用看板查询 | [component.py](../../../src/backend/bisheng/telemetry_search/domain/services/component.py)、[search_engine_service.py](../../../src/backend/bisheng/telemetry_search/domain/services/search_engine_service.py)、[dashboard.py](../../../src/backend/bisheng/telemetry_search/domain/services/dashboard.py) | 数据集定义、过滤表达式、ES sum/分组/时间桶、F048 看板资源授权 | 组件可见权限不等于统计数据范围权限；现有通用查询未建立本期所需的强制 tenant/组织过滤、覆盖信息及区间并集算法 |
+| 现有虚拟指标 | [MetricConfig](../../../src/backend/bisheng/telemetry_search/domain/models/dashboard_dataset.py)、`DataQueryService.query_one_metric()` | `is_virtual` 可声明预设聚合、两个聚合结果的加减乘除、结果索引及特定 distinct/cumulative 取值 | 不是任意计算器接口；没有按 root/user 合并精确运行区间的执行分支。仅新增虚拟指标配置不能实现两种活跃时长 |
 | 平台运行事件流 | [run_event_stream.py](../../../src/backend/bisheng/linsight/domain/services/run_event_stream.py) | 可借鉴 run/seq、状态转换、ask_user 等设计 | 属于 Linsight，不能当作 Desktop Harness 的现成数据源；只保留当前 run，最多 2000 条，终止后默认 1 小时过期，不适合作历史统计账本 |
 
 **特别注意两个同名 Session：** `DshModelCall.session_id` 来自 `DshPrincipal.session_id`，表示登录/设备认证会话；`audit_context.conversation_id` 才是客户端对话标识。新方案使用 `auth_session_id` 和 `root_session_id` 区分，禁止直接按结算表的 `session_id` 合并活跃时长。核查入口：[model.py](../../../src/backend/bisheng/dsh/domain/services/model.py)、[access.py](../../../src/backend/bisheng/dsh/domain/services/access.py)。
@@ -318,6 +319,32 @@ Union 实现：按 start、end 排序，合并有交集或首尾相接的区间�
 ## 8. 对看板提供什么查询能力
 
 拟新增 `POST /api/v1/dsh/usage-analytics/query`；该路径为方案占位，尚不存在。现有 usage-summary/overview 保持旧返回契约，内部可逐步共享计算函数；不要把旧 message_count 静默改为主动轮数。
+
+### 8.1 复杂时长指标在哪里执行
+
+**两种活跃时长使用专用计算逻辑，不能仅依靠现有虚拟指标配置。** 当前 `MetricConfig.is_virtual=true` 只分派到 formula、sum_field、index 或预设 aggregations；没有自定义 handler/calculator 字段和执行入口。此前“复用看板查询”的范围限于安全过滤、标准聚合、dataset 与展示协议，不包含现成的区间算法。
+
+推荐本期由 DSH 使用分析应用服务接收规范化查询，完成数据范围授权后，调用专用的活跃时长计算服务：
+
+```text
+使用分析查询接口
+  → 验证租户、组织/成员范围及支持的维度
+  → 活跃时长计算服务：取相交区间、裁剪、并集合并、分桶
+  → absolute_active_seconds / relative_active_seconds + 覆盖信息
+```
+
+如果产品还需要在现有自定义看板编辑器里选择这两个指标，可以将它们作为虚拟指标展示，但必须新增一个受控的计算类型字段（如 `calculator`）和指标分派适配器；现有代码并没有这个字段。适配器调用同一个使用分析服务，不能在 `query_one_metric()` 另写一套时长公式或直接绕过数据授权。该扩展仅在明确需要通用看板接入时实施，不是固定查询接口的前置依赖。
+
+| 指标 | 专用计算 | 什么情况下可以沿用普通 SUM |
+| --- | --- | --- |
+| 绝对活跃时长 | 同成员、同 root 内主子 Agent/attempt 区间先合并；多个 root 累加 | 读取已按 root 去重、切桶且满足查询范围/组织筛选的结果；原始 Agent 区间不能直接 SUM |
+| 相对活跃时长 | 先限定所选事实，再按成员合并跨 root 区间；不同成员累加 | 只有预计算结果覆盖完全相同的筛选语义且桶不重叠时才可 SUM；不能把任意 Session/重叠部门分组的 relative 值相加 |
+
+性能优化放在计算服务内部：先压缩同 root 的有效区间；常用日/小时查询可按已声明的组织口径预计算成员桶结果。跨桶区间先精确切开，查询边界落在桶内时按原始精确区间重算边界；新筛选改变去重集合、存在组织重叠或缓存维度不足时回到有界的区间计算。不能用已按全范围合并的成员区间去响应任意更窄的授权/组织筛选。
+
+**不采用“每条原始事件写一个 duration 字段，再在旧虚拟指标里 SUM”的方式。** 同成员两个 root 都运行同一小时，绝对时长是 2 小时，相对时长是 1 小时；一旦先按 root 求和丢掉时间位置，单靠这些标量不能恢复相对时长。
+
+### 8.2 请求与返回
 
 ```json
 {
