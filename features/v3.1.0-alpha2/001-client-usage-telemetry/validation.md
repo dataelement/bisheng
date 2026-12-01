@@ -1,0 +1,89 @@
+# 开发验证记录：客户端使用分析
+
+日期：2026-12-02。双仓本地开发完成，SDD API隔离链路通过；真实环境验收状态为 **PARTIAL**。本记录区分自动验证、产品页面/真机验收与部署，不代表已发布。
+
+## 交付范围与基线
+
+| 仓库 | 独立分支 | 基线 / 配套提交 |
+| --- | --- | --- |
+| BiSheng | codex/alpha2-client-usage-telemetry | feat/3.1.0-alpha2：21c0c9a0843b497e1c3ca74b2f155b220facab4f |
+| bisheng-work | codex/v140-client-usage-telemetry | V1.4.0：25173d401471f6e15e5b8cfe3d1d03d913a8ed24；实现：f72e1686e2324cfad39e9d9e97580152443707e4 |
+
+实现了默认tenant上下文、三类元数据事件、Desktop/Headless企业采集、三张内置T+1中间表、四指标专用计算、固定API及旧组件/公式/枚举隔离。历史missing/null仅归租户1；未回填或核对生产用户映射。排除项与41条已确认AC未改变，无Gateway统计生产、SQL统计账本、投影版本或持久采集队列。
+
+## 后端结果
+
+运行环境：Python3.11.13，使用现有项目venv；工作目录为独立工作树的src/backend，PYTHONPATH=当前目录。未安装或变更依赖。
+
+最终组合回归 **274 passed / 27 skipped / 0 failed**。选择包括telemetry、telemetry_search全目录，公共logger/cache/原前缀事件、两条新HTTP、既有DSH用量contract/repository/dispatch、上传统计授权、Flow租户DAO及新E2E。跳过项包括现有真实ES/DSH依赖条件测试，本轮未把它们算作已验收。以下命令保留实际选择，现有环境不具备的项目由原有skip条件明确跳过：
+
+```bash
+PYTHONPATH=. E2E_CLIENT_USAGE_OWNER_EVENTS=/private/tmp/bisheng-client-usage-public-owner-events.json python -m pytest \
+  test/telemetry test/telemetry_search \
+  test/common/test_telemetry_thread_context.py test/common/test_telemetry_user_context_cache.py \
+  test/common/test_telemetry_event_data_keys.py \
+  test/dsh/test_usage_analytics.py test/dsh/test_usage_telemetry.py test/dsh/test_telemetry.py \
+  test/dsh/test_usage_repository.py test/dsh/test_usage_contract.py test/dsh/test_usage_dispatch.py \
+  test/security/test_upload_telemetry_authorization.py test/workflow/test_flow_dao_tenant_isolation.py \
+  test/e2e/test_e2e_client_usage.py -q
+```
+
+该artifact来自客户端最终真实公开Hook owner路径，仅含元数据；其原始DTO先原样校验，再统一平移至隔离历史日，保留相对时差。未提供ENV时只跳过这一可选跨仓样本用例，其余套件仍可运行。客户端专用33项行为测试也在完整回归中执行。
+
+| 检查 | 结果与边界 |
+| --- | --- |
+| Python代码格式 | 72个本次变更Python文件全部ruff format --check通过 |
+| Ruff | 68个文件全通过；4个已修改旧文件保留基线诊断，81→79，同(code,message)多重集无新增。主要为旧component/init及既有Enum升级建议；不能称全仓ruff无问题 |
+| 架构门禁 | 51个变更生产Python文件逐文件传参执行arch-guard，全部通过；未将无参退出当通过 |
+| 文档和任务元数据 | 59个ID唯一、DAG无环；全部增量生产/测试文件有任务归属；41条AC正文与确认版本完全一致；32条QA主表严格八列，仍待QA执行；三语言错误键唯一且一致 |
+| 独立审查后修复 | 同步/异步logger混用客户端初始化；真实ES SDK response.body解包；缺tenant且有效dynamic:false时在PUT前拒绝危险mapping。最后一项独立重审14 passed，已关闭，无残余高/中代码问题 |
+
+## 客户端结果
+
+仅14个企业白名单文件，生产JS和.d.ts同步；未改src/host、src/main、src/preload、公共plugins、patches或依赖锁。
+
+| 检查 | 最终结果 |
+| --- | --- |
+| 新行为专项 | 20 Hook + 7队列 + 6 Desktop传输，共33通过 |
+| 真实公开Hook/企业apply | 真Cordis、SessionStore、AgentLoop、第三方合成模型、真实index.apply，产生submission/model/driver；Headless使用原Desktop bearer。connection路由/上游HTTP为合成fixture，未启动完整Headless子进程 |
+| Desktop broker | 临时vault、真实回环HTTP；白名单、限额、一次刷新、二次401、注销/账号世代与迟到结果隔离通过 |
+| 类型/语法 | npm run typecheck、变更JS node --check及git diff --check通过；typecheck本身不覆盖JS行为 |
+| 构建 | npm run build、npm run web:pack通过，darwin/arm64；普通Node24.15.0、Office Python3.12.14。Web分发在移除staging后仍可导入，采集模块及声明与最终源码逐一字节相等 |
+| 最终完整npm test | 515文件：510通过、4跳过、1失败；5248用例：5236通过、11跳过、1失败 |
+| 唯一失败 | test/enterprise-native-overlay-runtime.test.mjs，WebContentsView.capturePage报UnknownVizError / Native screenshot backing missing。相关测试、work-ui-client.js与锁文件相对V1.4.0无差异，npm ci后独立复现；未宣称在干净基线跑过完整套件 |
+| 边界门禁 | 全分支verify:boundary仍因V1.4.0已有删除.tmp-work/create_holiday_notice.py失败， approved upstream SHA为64c72122a08bf0b2392c62f47a80aadb8b30226f；本次14文件增量调用同一白名单检查通过。未恢复个人脚本、未放宽门禁 |
+
+首轮完整npm test的另两项验证环境问题已消除：系统Python3.9缺contextlib.chdir改用现有Office Python3.12.14；缺失approved upstream ref通过CAS新增远端跟踪引用，不移动任何既有分支/HEAD。最终源码全量复验仍只有上述原生截图失败。一次web pack重跑因ENOSPC失败，清理本任务自己生成的旧staging后成功，未清理其他工作树或用户文件。
+
+最终Web归档：bisheng-web-runtime-darwin-arm64-1796149412153.tar.gz；SHA256 `7ea1aa93e8a2d0b0c92c31557d40e3fe5b35bfebf0b2ef2fff06480eed8dc5df`。构建产物留在本地客户端工作树dist，不随源码提交或发布。
+
+逐条41条AC分类与方法追溯见[e2e-coverage.md](./e2e-coverage.md)。
+
+## API E2E的实际边界
+
+按e2e-test执行并生成了[test_e2e_client_usage.py](../../../src/backend/test/e2e/test_e2e_client_usage.py)及专用[helper](../../../src/backend/test/e2e/helpers/client_usage.py)。实际路径为：HTTP → DTO/公共logger/前缀序列化 → raw repository → 真实DshModelCall SQL导出 → 日分区replace/bulk → query_usage/ES repository/reducer → HTTP响应。
+
+采用真实同步/异步ES Python客户端，但transport终止于套件独立内存节点；SQL使用真实DshModelCall的独立SQLite。身份、组织目录、Redis为明确边界替身；不是在线登录、OpenFGA、真实ES服务或Celery部署验收。setup/teardown只清理e2e-client-usage前缀和fixture私有存储，无外部flush或共享索引删除。成功按现有resp_200断言；新DSH错误精确断言HTTP状态和字符串ClientCode，未强改成技能旧模板的数值错误envelope。查询接口本身为POST，用后续查询HTTP校验落地结果，未为测试增设GET。
+
+artifact模式：**10 passed**。无artifact模式与基础测试组合：78 passed / 1 skipped；默认skip明确为可选跨仓样本。已确认：
+
+- 同成员两个并发根各600秒，绝对1200秒、相对600秒；子Agent不重复累加。
+- 失败调用实际Token1200，三分400/600/200；写缓存未知、拆分矛盾、全未知和缺支持状态分开表达。
+- missing/null只归1，0不默认、子租户只显式匹配；历史用户/挂载目录边界、配对403。
+- 等长前期、全域排序/分页/峰值、DIRECT/SUBTREE、多部门/当前同一人均分母、跨日等待扣除/小时半开交集。
+- 同日补跑、过时ID删除、bulk失败再补跑、空日与失败摘要可诊断，不重放模型或扣费。
+- 最终客户端四事件样本：原始轮数1，两时长均0.006秒。
+
+AC分类：01～22、24～38、40～41的数据行为由API隔离链路与专项服务测试覆盖；09的旧组件/公式/枚举入口另由tenant_scope_queries及adapter回归；23的内部来源抑制由客户端真实公开Hook专项；39由旧用量/旧模型聚合测试。没有新增整页UI的AC；04/11/22/23/26的真机表现与旧组件界面交互另留[e2e-checklist](./e2e-checklist.md)，不得把它们标为已执行。
+
+## 限制与交接
+
+- 采集开关client_usage_telemetry.enabled默认false，start_date默认null；部署后须设定实际启用日。关采集不禁历史查询或手动补跑；三项任务沿用内置Beat/Celery 00:30，显式日期范围优先。未执行发布、PR、推送、合入或生产修改。
+- 旧全局User没有source tenant，最早/当前UserTenant关系不能证明创建时归属。sync_mid_user_increment返回source_unavailable/source_tenant_unknown，保留已有ES历史；未静默改成入租人数，也不默认把新用户填1。旧新增用户表后续生产受此限制，本期明确排除人数指标；app/knowledge/raw有可靠源tenant的旧生产继续。
+- 原普通遥测允许丢失，closed/gap与capture不构成完整采集证明。共享Host下没有访问者Desktop凭证接缝的foreign/未知liveshare执行不由Host代发，混合turn保留已确认提交并标capture_gap；未新增多用户凭证池。
+- 首版资源预算已验证错误路径，尚无生产规模性能SLA。真实ES/Redis/Celery/MySQL/DM8、Linux中央回归、完整Headless/浏览器、Windows、真实Electron发送/审批UI及正式安装包仍待测试环境验收。
+- 未进行生产tenant回填或用户映射核对。已有未索引显式tenant的危险schema会拒绝统计而非误归租户1；普通索引缺字段可用additive mapping和读端默认规则，无全量扫描更新。
+
+## 原始本地证据
+
+本轮日志保留在/private/tmp：bisheng-client-usage-backend-final.log、bisheng-client-usage-arch-final.log、bisheng-client-usage-quality-style-final.json、bisheng-client-usage-vitest-final-source.log、bisheng-client-usage-focused-all.log、bisheng-client-usage-typecheck-final.log、bisheng-client-usage-build-final.log、bisheng-client-usage-webpack-final-retry.log、bisheng-client-usage-native-overlay-recheck.log、bisheng-client-usage-boundary-final.log。源码和本文支持复验，临时日志/产物不作为必须存在的运行依赖。

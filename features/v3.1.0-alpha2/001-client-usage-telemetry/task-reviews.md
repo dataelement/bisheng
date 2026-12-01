@@ -1,0 +1,1184 @@
+# L1任务审查归并记录
+
+日期：2026-12-02。按task-review七项清单，归并三条Owner业务链回执与Root公共/HTTP实现审查；独立复查发现的客户端初始化、SDK响应和危险mapping问题均已修复再审。本文记录最终复核，不把收尾统一勾选时间冒充逐项红测时间。
+
+现行AGENTS/constitution优先于技能旧模板：repository遵循所属领域约定；客户端是独立Node企业插件，不套用BiSheng两个SPA的store规则。所有实施文件均有任务归属，59节点DAG无环；每项最多两个生产/测试文件。验证详情见validation；QA主表未填已执行。4个旧文件Ruff遗留79项无新增，客户端原生/全分支基线门禁有记录，不冒称全通过。
+## Task Review: T001
+
+**任务**：17020～17025已实现、查重及C5登记；沿用DSH HttpStatus/ClientCode。
+**类型**：基础设施
+**文件**：`src/backend/bisheng/common/errcode/telemetry.py`、`docs/constitution.md`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 所属领域application/repository或组合根，common无反向依赖。 |
+| 2 | 命名规范 | N/A | 按基础设施/验证子清单处理。 |
+| 3 | 序列化约定 | N/A | 无新增API/ORM序列化。 |
+| 4 | 数据库约定 | PASS | 无SQL schema/迁移；读取在owning repository，scope/strict与原有跨域seam。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | PASS | 只统计元数据；不打印内容/凭证，不返回其他租户。 |
+| 7 | 设计同步 | PASS | D1 §3～§6与本任务实际接口/文件/已知坑一致。 |
+
+**元数据验证**：文件范围PASS；配对测试N/A；依赖PASS（无）。
+
+**结果**：PASS。
+
+## Task Review: T002
+
+**任务**：中文六键和原JSON键唯一；仅共享locale。
+**类型**：基础设施
+**文件**：`src/frontend/packages/locales/src/api_errors/zh-Hans.json`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 所属领域application/repository或组合根，common无反向依赖。 |
+| 2 | 命名规范 | N/A | 按基础设施/验证子清单处理。 |
+| 3 | 序列化约定 | N/A | 无新增API/ORM序列化。 |
+| 4 | 数据库约定 | PASS | 无SQL schema/迁移；读取在owning repository，scope/strict与原有跨域seam。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | PASS | 只统计元数据；不打印内容/凭证，不返回其他租户。 |
+| 7 | 设计同步 | PASS | D1 §3～§6与本任务实际接口/文件/已知坑一致。 |
+
+**元数据验证**：文件范围PASS；配对测试N/A；依赖PASS（T001）。
+
+**结果**：PASS。
+
+## Task Review: T003
+
+**任务**：英文/日文六键与中文相同，未增页面。
+**类型**：基础设施
+**文件**：`src/frontend/packages/locales/src/api_errors/en.json`、`src/frontend/packages/locales/src/api_errors/ja.json`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 所属领域application/repository或组合根，common无反向依赖。 |
+| 2 | 命名规范 | N/A | 按基础设施/验证子清单处理。 |
+| 3 | 序列化约定 | N/A | 无新增API/ORM序列化。 |
+| 4 | 数据库约定 | PASS | 无SQL schema/迁移；读取在owning repository，scope/strict与原有跨域seam。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | PASS | 只统计元数据；不打印内容/凭证，不返回其他租户。 |
+| 7 | 设计同步 | PASS | D1 §3～§6与本任务实际接口/文件/已知坑一致。 |
+
+**元数据验证**：文件范围PASS；配对测试N/A；依赖PASS（T001）。
+
+**结果**：PASS。
+
+## Task Review: T020
+
+**任务**：默认关闭、start_date可空；可选既有能力响应，不新建config URL。
+**类型**：基础设施
+**文件**：`src/backend/bisheng/core/config/settings.py`、`src/backend/bisheng/dsh/api/endpoints/identity.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 所属领域application/repository或组合根，common无反向依赖。 |
+| 2 | 命名规范 | N/A | 按基础设施/验证子清单处理。 |
+| 3 | 序列化约定 | N/A | 无新增API/ORM序列化。 |
+| 4 | 数据库约定 | PASS | 无SQL schema/迁移；读取在owning repository，scope/strict与原有跨域seam。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | PASS | 只统计元数据；不打印内容/凭证，不返回其他租户。 |
+| 7 | 设计同步 | PASS | D1 §3～§6与本任务实际接口/文件/已知坑一致。 |
+
+**元数据验证**：文件范围PASS；配对测试N/A；依赖PASS（T001）。
+
+**结果**：PASS。
+
+## Task Review: T004
+
+**任务**：严格元数据、ID/安全时间/Unicode、gap与完整段、body身份拒绝。
+**类型**：测试
+**文件**：`src/backend/test/telemetry/test_client_usage_schema.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | N/A | 测试/验证或独立Node企业模块，无新增后端分层。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | N/A | 无新增API/ORM序列化。 |
+| 4 | 数据库约定 | N/A | 无业务数据库修改。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | N/A | 合成fixture；相关安全行为由配对实现与链路验证。 |
+| 7 | 设计同步 | N/A | 测试不改变设计契约。 |
+
+**元数据验证**：文件范围PASS；配对测试N/A；依赖PASS（T001）。
+
+**结果**：PASS。
+
+## Task Review: T005
+
+**任务**：旧tenant可None，新写由logger验证；旧timestamp秒未改。
+**类型**：基础设施
+**文件**：`src/backend/bisheng/common/schemas/telemetry/base_telemetry_schema.py`、`src/backend/bisheng/common/constants/enums/telemetry.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 所属领域application/repository或组合根，common无反向依赖。 |
+| 2 | 命名规范 | N/A | 按基础设施/验证子清单处理。 |
+| 3 | 序列化约定 | N/A | 无新增API/ORM序列化。 |
+| 4 | 数据库约定 | PASS | 无SQL schema/迁移；读取在owning repository，scope/strict与原有跨域seam。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | PASS | 只统计元数据；不打印内容/凭证，不返回其他租户。 |
+| 7 | 设计同步 | PASS | D1 §3～§6与本任务实际接口/文件/已知坑一致。 |
+
+**元数据验证**：文件范围PASS；配对测试PASS（T004）；依赖PASS（T004）。
+
+**结果**：PASS。
+
+## Task Review: T006
+
+**任务**：discriminated v1 DTO、额外字段拒绝、规范tuple SHA256和event前缀。
+**类型**：实现
+**文件**：`src/backend/bisheng/common/schemas/telemetry/client_usage.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 所属领域application/repository或组合根，common无反向依赖。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | PASS | DSH成功resp_200、错误复用DshRoute；内部DTO无额外身份输入。 |
+| 4 | 数据库约定 | PASS | 无SQL schema/迁移；读取在owning repository，scope/strict与原有跨域seam。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | PASS | 只统计元数据；不打印内容/凭证，不返回其他租户。 |
+| 7 | 设计同步 | PASS | D1 §3～§6与本任务实际接口/文件/已知坑一致。 |
+
+**元数据验证**：文件范围PASS；配对测试PASS（T004）；依赖PASS（T005）。
+
+**结果**：PASS。
+
+## Task Review: T007
+
+**任务**：1/missing/null/显式6/0矩阵与不可变scope。
+**类型**：测试
+**文件**：`src/backend/test/telemetry/test_tenant_scope.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | N/A | 测试/验证或独立Node企业模块，无新增后端分层。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | N/A | 无新增API/ORM序列化。 |
+| 4 | 数据库约定 | N/A | 无业务数据库修改。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | N/A | 合成fixture；相关安全行为由配对实现与链路验证。 |
+| 7 | 设计同步 | N/A | 测试不改变设计契约。 |
+
+**元数据验证**：文件范围PASS；配对测试N/A；依赖PASS（T001）。
+
+**结果**：PASS。
+
+## Task Review: T008
+
+**任务**：纯common可信scope和raw/mid谓词；无domain/SQL依赖。
+**类型**：实现
+**文件**：`src/backend/bisheng/common/telemetry/tenant_scope.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 所属领域application/repository或组合根，common无反向依赖。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | PASS | DSH成功resp_200、错误复用DshRoute；内部DTO无额外身份输入。 |
+| 4 | 数据库约定 | PASS | 无SQL schema/迁移；读取在owning repository，scope/strict与原有跨域seam。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | PASS | 只统计元数据；不打印内容/凭证，不返回其他租户。 |
+| 7 | 设计同步 | PASS | D1 §3～§6与本任务实际接口/文件/已知坑一致。 |
+
+**元数据验证**：文件范围PASS；配对测试PASS（T007）；依赖PASS（T007）。
+
+**结果**：PASS。
+
+## Task Review: T009
+
+**任务**：原cache/线程目标保留；增加复合缓存、任务前捕获、双客户端顺序、SDK及mapping边界。
+**类型**：测试
+**文件**：`src/backend/test/common/test_telemetry_thread_context.py`、`src/backend/test/common/test_telemetry_user_context_cache.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | N/A | 测试/验证或独立Node企业模块，无新增后端分层。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | N/A | 无新增API/ORM序列化。 |
+| 4 | 数据库约定 | N/A | 无业务数据库修改。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | N/A | 合成fixture；相关安全行为由配对实现与链路验证。 |
+| 7 | 设计同步 | N/A | 测试不改变设计契约。 |
+
+**元数据验证**：文件范围PASS；配对测试N/A；依赖PASS（T006, T008）。
+
+**结果**：PASS。
+
+## Task Review: T010
+
+**任务**：User owning repo与narrow部门application；关闭User session后读取挂载目录，保留业务tenant。
+**类型**：实现
+**文件**：`src/backend/bisheng/user/application/telemetry_context.py`、`src/backend/bisheng/telemetry/composition.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 所属领域application/repository或组合根，common无反向依赖。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | PASS | DSH成功resp_200、错误复用DshRoute；内部DTO无额外身份输入。 |
+| 4 | 数据库约定 | PASS | 无SQL schema/迁移；读取在owning repository，scope/strict与原有跨域seam。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | PASS | 只统计元数据；不打印内容/凭证，不返回其他租户。 |
+| 7 | 设计同步 | PASS | D1 §3～§6与本任务实际接口/文件/已知坑一致。 |
+
+**元数据验证**：文件范围PASS；配对测试PASS（T009）；依赖PASS（T009）。
+
+**结果**：PASS。
+
+## Task Review: T011
+
+**任务**：Protocol注入、普通异步/线程生命周期、create去重、PUT前mapping预检；不阻断业务。
+**类型**：实现
+**文件**：`src/backend/bisheng/common/services/telemetry/telemetry_service.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 所属领域application/repository或组合根，common无反向依赖。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | PASS | DSH成功resp_200、错误复用DshRoute；内部DTO无额外身份输入。 |
+| 4 | 数据库约定 | PASS | 无SQL schema/迁移；读取在owning repository，scope/strict与原有跨域seam。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | PASS | 只统计元数据；不打印内容/凭证，不返回其他租户。 |
+| 7 | 设计同步 | PASS | D1 §3～§6与本任务实际接口/文件/已知坑一致。 |
+
+**元数据验证**：文件范围PASS；配对测试PASS（T009）；依赖PASS（T010）。
+
+**结果**：PASS。
+
+## Task Review: T012
+
+**任务**：API/Celery组合根注册同一provider，无common反向domain导入。
+**类型**：实现
+**文件**：`src/backend/bisheng/main.py`、`src/backend/bisheng/worker/main.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 所属领域application/repository或组合根，common无反向依赖。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | PASS | DSH成功resp_200、错误复用DshRoute；内部DTO无额外身份输入。 |
+| 4 | 数据库约定 | PASS | 无SQL schema/迁移；读取在owning repository，scope/strict与原有跨域seam。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | PASS | 只统计元数据；不打印内容/凭证，不返回其他租户。 |
+| 7 | 设计同步 | PASS | D1 §3～§6与本任务实际接口/文件/已知坑一致。 |
+
+**元数据验证**：文件范围PASS；配对测试PASS（T009）；依赖PASS（T011）。
+
+**结果**：PASS。
+
+## Task Review: T013
+
+**任务**：独立worker组合根按最近AGENTS接入，不改Agent协议；原import排序由ruff修正。
+**类型**：实现
+**文件**：`src/backend/bisheng/linsight/worker.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 所属领域application/repository或组合根，common无反向依赖。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | PASS | DSH成功resp_200、错误复用DshRoute；内部DTO无额外身份输入。 |
+| 4 | 数据库约定 | PASS | 无SQL schema/迁移；读取在owning repository，scope/strict与原有跨域seam。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | PASS | 只统计元数据；不打印内容/凭证，不返回其他租户。 |
+| 7 | 设计同步 | PASS | D1 §3～§6与本任务实际接口/文件/已知坑一致。 |
+
+**元数据验证**：文件范围PASS；配对测试PASS（T009）；依赖PASS（T011）。
+
+**结果**：PASS。
+
+## Task Review: T014
+
+**任务**：旧公式所有分支、虚拟/普通/枚举、F066、历史成员及mapping安全回归。
+**类型**：测试
+**文件**：`src/backend/test/telemetry_search/test_tenant_scope_queries.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | N/A | 测试/验证或独立Node企业模块，无新增后端分层。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | N/A | 无新增API/ORM序列化。 |
+| 4 | 数据库约定 | N/A | 无业务数据库修改。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | N/A | 合成fixture；相关安全行为由配对实现与链路验证。 |
+| 7 | 设计同步 | N/A | 测试不改变设计契约。 |
+
+**元数据验证**：文件范围PASS；配对测试N/A；依赖PASS（T008）。
+
+**结果**：PASS。
+
+## Task Review: T015
+
+**任务**：SearchParameters必需内部scope，root filter末端AND；公式每次查询均传。
+**类型**：实现
+**文件**：`src/backend/bisheng/telemetry_search/domain/services/search_engine_service.py`、`src/backend/bisheng/telemetry_search/domain/services/component.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 所属领域application/repository或组合根，common无反向依赖。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | PASS | DSH成功resp_200、错误复用DshRoute；内部DTO无额外身份输入。 |
+| 4 | 数据库约定 | PASS | 无SQL schema/迁移；读取在owning repository，scope/strict与原有跨域seam。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | PASS | 只统计元数据；不打印内容/凭证，不返回其他租户。 |
+| 7 | 设计同步 | PASS | D1 §3～§6与本任务实际接口/文件/已知坑一致。 |
+
+**元数据验证**：文件范围PASS；配对测试PASS（T014）；依赖PASS（T014）。
+
+**结果**：PASS_WITH_NOTES。 仅保留validation所述既有样式/环境限制，无未修复高风险代码项。
+
+## Task Review: T016
+
+**任务**：既有visible/数据集资格保留；去active事实白名单、窄scope前置拒绝。
+**类型**：实现
+**文件**：`src/backend/bisheng/telemetry_search/domain/services/dashboard.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 所属领域application/repository或组合根，common无反向依赖。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | PASS | DSH成功resp_200、错误复用DshRoute；内部DTO无额外身份输入。 |
+| 4 | 数据库约定 | PASS | 无SQL schema/迁移；读取在owning repository，scope/strict与原有跨域seam。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | PASS | 只统计元数据；不打印内容/凭证，不返回其他租户。 |
+| 7 | 设计同步 | PASS | D1 §3～§6与本任务实际接口/文件/已知坑一致。 |
+
+**元数据验证**：文件范围PASS；配对测试PASS（T014）；依赖PASS（T015）。
+
+**结果**：PASS。
+
+## Task Review: T017
+
+**任务**：HTTP严格体、principal、限额、queued与普通失败回归。
+**类型**：测试
+**文件**：`src/backend/test/dsh/test_usage_telemetry.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | N/A | 测试/验证或独立Node企业模块，无新增后端分层。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | N/A | 无新增API/ORM序列化。 |
+| 4 | 数据库约定 | N/A | 无业务数据库修改。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | N/A | 合成fixture；相关安全行为由配对实现与链路验证。 |
+| 7 | 设计同步 | N/A | 测试不改变设计契约。 |
+
+**元数据验证**：文件范围PASS；配对测试N/A；依赖PASS（T006, T011）。
+
+**结果**：PASS。
+
+## Task Review: T018
+
+**任务**：domain ingest只将可信principal加到DTO，普通logger返回queued，不读业务DB。
+**类型**：实现
+**文件**：`src/backend/bisheng/telemetry/application/ingest_client_usage.py`、`src/backend/bisheng/telemetry/domain/services/client_usage_ingest.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 所属领域application/repository或组合根，common无反向依赖。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | PASS | DSH成功resp_200、错误复用DshRoute；内部DTO无额外身份输入。 |
+| 4 | 数据库约定 | PASS | 无SQL schema/迁移；读取在owning repository，scope/strict与原有跨域seam。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | PASS | 只统计元数据；不打印内容/凭证，不返回其他租户。 |
+| 7 | 设计同步 | PASS | D1 §3～§6与本任务实际接口/文件/已知坑一致。 |
+
+**元数据验证**：文件范围PASS；配对测试PASS（T017）；依赖PASS（T017）。
+
+**结果**：PASS。
+
+## Task Review: T019
+
+**任务**：CREDENTIAL/principal_scope；有界strict_json处理重复key、UTF8和额外字段；标准成功。
+**类型**：实现
+**文件**：`src/backend/bisheng/dsh/api/endpoints/usage_telemetry.py`、`src/backend/bisheng/dsh/api/usage_body.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 所属领域application/repository或组合根，common无反向依赖。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | PASS | DSH成功resp_200、错误复用DshRoute；内部DTO无额外身份输入。 |
+| 4 | 数据库约定 | PASS | 无SQL schema/迁移；读取在owning repository，scope/strict与原有跨域seam。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | PASS | 只统计元数据；不打印内容/凭证，不返回其他租户。 |
+| 7 | 设计同步 | PASS | D1 §3～§6与本任务实际接口/文件/已知坑一致。 |
+
+**元数据验证**：文件范围PASS；配对测试PASS（T017）；依赖PASS（T018）。
+
+**结果**：PASS。
+
+## Task Review: T021
+
+**任务**：33项专项中20 Hook/7队列；合成数据、真实公开SDK、内部委派与账号交错红→绿。
+**类型**：测试
+**文件**：`client:test/enterprise-usage-harness.test.mjs`、`client:test/enterprise-usage-telemetry.test.mjs`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | N/A | 测试/验证或独立Node企业模块，无新增后端分层。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | N/A | 无新增API/ORM序列化。 |
+| 4 | 数据库约定 | N/A | 无业务数据库修改。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | N/A | 合成fixture；相关安全行为由配对实现与链路验证。 |
+| 7 | 设计同步 | N/A | 测试不改变设计契约。 |
+
+**元数据验证**：文件范围PASS；配对测试N/A；依赖PASS（T006）。
+
+**结果**：PASS。
+
+## Task Review: T022
+
+**任务**：只用rc.5公开事件/根header与Cordis observer；foreign/未知fail closed，混合turn gap。
+**类型**：实现
+**文件**：`client:packages/dsh-desktop-enterprise/usage-harness.js`、`client:packages/dsh-desktop-enterprise/usage-harness.d.ts`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | N/A | 测试/验证或独立Node企业模块，无新增后端分层。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | N/A | 无新增API/ORM序列化。 |
+| 4 | 数据库约定 | N/A | 无业务数据库修改。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | PASS | 只统计元数据；不打印内容/凭证，不返回其他租户。 |
+| 7 | 设计同步 | PASS | D1 §3～§6与本任务实际接口/文件/已知坑一致。 |
+
+**元数据验证**：文件范围PASS；配对测试PASS（T021）；依赖PASS（T021）。
+
+**结果**：PASS。
+
+## Task Review: T023
+
+**任务**：256条/512KiB，32批/256KiB、TTL/重试/取消、每日capture，无落盘。
+**类型**：实现
+**文件**：`client:packages/dsh-desktop-enterprise/usage-telemetry.js`、`client:packages/dsh-desktop-enterprise/usage-telemetry.d.ts`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | N/A | 测试/验证或独立Node企业模块，无新增后端分层。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | N/A | 无新增API/ORM序列化。 |
+| 4 | 数据库约定 | N/A | 无业务数据库修改。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | PASS | 只统计元数据；不打印内容/凭证，不返回其他租户。 |
+| 7 | 设计同步 | PASS | D1 §3～§6与本任务实际接口/文件/已知坑一致。 |
+
+**元数据验证**：文件范围PASS；配对测试PASS（T021）；依赖PASS（T022）。
+
+**结果**：PASS。
+
+## Task Review: T024
+
+**任务**：API_PATH和严格batch/capability/accepted解包及.d.ts同步。
+**类型**：实现
+**文件**：`client:packages/dsh-desktop-enterprise/contract.js`、`client:packages/dsh-desktop-enterprise/contract.d.ts`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | N/A | 测试/验证或独立Node企业模块，无新增后端分层。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | N/A | 无新增API/ORM序列化。 |
+| 4 | 数据库约定 | N/A | 无业务数据库修改。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | PASS | 只统计元数据；不打印内容/凭证，不返回其他租户。 |
+| 7 | 设计同步 | PASS | D1 §3～§6与本任务实际接口/文件/已知坑一致。 |
+
+**元数据验证**：文件范围PASS；配对测试PASS（T021）；依赖PASS（T023, T020）。
+
+**结果**：PASS。
+
+## Task Review: T025
+
+**任务**：6项Desktop broker真实回环HTTP，临时vault、世代与一次刷新。
+**类型**：测试
+**文件**：`client:test/enterprise-usage-transport.test.ts`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | N/A | 测试/验证或独立Node企业模块，无新增后端分层。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | N/A | 无新增API/ORM序列化。 |
+| 4 | 数据库约定 | N/A | 无业务数据库修改。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | N/A | 合成fixture；相关安全行为由配对实现与链路验证。 |
+| 7 | 设计同步 | N/A | 测试不改变设计契约。 |
+
+**元数据验证**：文件范围PASS；配对测试N/A；依赖PASS（T024）。
+
+**结果**：PASS。
+
+## Task Review: T026
+
+**任务**：原Desktop bearer、broker白名单、connection/epoch前后校验及5s取消。
+**类型**：实现
+**文件**：`client:packages/dsh-desktop-enterprise/desktop/credential-broker.ts`、`client:packages/dsh-desktop-enterprise/desktop/enterprise-service.ts`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | N/A | 测试/验证或独立Node企业模块，无新增后端分层。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | N/A | 无新增API/ORM序列化。 |
+| 4 | 数据库约定 | N/A | 无业务数据库修改。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | PASS | 只统计元数据；不打印内容/凭证，不返回其他租户。 |
+| 7 | 设计同步 | PASS | D1 §3～§6与本任务实际接口/文件/已知坑一致。 |
+
+**元数据验证**：文件范围PASS；配对测试PASS（T025）；依赖PASS（T025）。
+
+**结果**：PASS。
+
+## Task Review: T027
+
+**任务**：真实apply独立于企业模型，Desktop/Headless共用采集，账户与dispose清理。
+**类型**：实现
+**文件**：`client:packages/dsh-desktop-enterprise/index.js`、`client:packages/dsh-desktop-enterprise/index.d.ts`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | N/A | 测试/验证或独立Node企业模块，无新增后端分层。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | N/A | 无新增API/ORM序列化。 |
+| 4 | 数据库约定 | N/A | 无业务数据库修改。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | PASS | 只统计元数据；不打印内容/凭证，不返回其他租户。 |
+| 7 | 设计同步 | PASS | D1 §3～§6与本任务实际接口/文件/已知坑一致。 |
+
+**元数据验证**：文件范围PASS；配对测试PASS（T025）；依赖PASS（T026, T023）。
+
+**结果**：PASS。
+
+## Task Review: T028
+
+**任务**：纯集合oracle、随机守恒、并行工具、跨日/gap/缺根同覆盖。
+**类型**：测试
+**文件**：`src/backend/test/telemetry/test_active_intervals.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | N/A | 测试/验证或独立Node企业模块，无新增后端分层。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | N/A | 无新增API/ORM序列化。 |
+| 4 | 数据库约定 | N/A | 无业务数据库修改。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | N/A | 合成fixture；相关安全行为由配对实现与链路验证。 |
+| 7 | 设计同步 | N/A | 测试不改变设计契约。 |
+
+**元数据验证**：文件范围PASS；配对测试N/A；依赖PASS（T006）。
+
+**结果**：PASS。
+
+## Task Review: T029
+
+**任务**：先按agent/turn/call扣等待，再保留组织标签和根内区间；不补now。
+**类型**：实现
+**文件**：`src/backend/bisheng/telemetry/domain/services/active_intervals.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 所属领域application/repository或组合根，common无反向依赖。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | PASS | DSH成功resp_200、错误复用DshRoute；内部DTO无额外身份输入。 |
+| 4 | 数据库约定 | PASS | 无SQL schema/迁移；读取在owning repository，scope/strict与原有跨域seam。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | PASS | 只统计元数据；不打印内容/凭证，不返回其他租户。 |
+| 7 | 设计同步 | PASS | D1 §3～§6与本任务实际接口/文件/已知坑一致。 |
+
+**元数据验证**：文件范围PASS；配对测试PASS（T028）；依赖PASS（T028）。
+
+**结果**：PASS。
+
+## Task Review: T030
+
+**任务**：真实SDK response与独立wire、SQL/目录边界、日期/旧key/失败重跑及调度header。
+**类型**：测试
+**文件**：`src/backend/test/telemetry/test_usage_mid_tables.py`、`src/backend/test/telemetry/test_usage_sync_boundaries.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | N/A | 测试/验证或独立Node企业模块，无新增后端分层。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | N/A | 无新增API/ORM序列化。 |
+| 4 | 数据库约定 | N/A | 无业务数据库修改。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | N/A | 合成fixture；相关安全行为由配对实现与链路验证。 |
+| 7 | 设计同步 | N/A | 测试不改变设计契约。 |
+
+**元数据验证**：文件范围PASS；配对测试N/A；依赖PASS（T029, T008）。
+
+**结果**：PASS。
+
+## Task Review: T031
+
+**任务**：双ES源目标、日分区稳定ID、refresh/bulk后清旧ID；非原子发布。
+**类型**：实现
+**文件**：`src/backend/bisheng/telemetry/domain/mid_table/client_usage.py`、`src/backend/bisheng/telemetry/domain/mid_table/base.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 所属领域application/repository或组合根，common无反向依赖。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | PASS | DSH成功resp_200、错误复用DshRoute；内部DTO无额外身份输入。 |
+| 4 | 数据库约定 | PASS | 无SQL schema/迁移；读取在owning repository，scope/strict与原有跨域seam。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | PASS | 只统计元数据；不打印内容/凭证，不返回其他租户。 |
+| 7 | 设计同步 | PASS | D1 §3～§6与本任务实际接口/文件/已知坑一致。 |
+
+**元数据验证**：文件范围PASS；配对测试PASS（T030）；依赖PASS（T030）。
+
+**结果**：PASS。
+
+## Task Review: T032
+
+**任务**：DSH owning只读导出，UTC naive keyset，实际/NULL/失败调用保留。
+**类型**：实现
+**文件**：`src/backend/bisheng/dsh/application/usage_export.py`、`src/backend/bisheng/dsh/domain/repositories/usage_export.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 所属领域application/repository或组合根，common无反向依赖。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | PASS | DSH成功resp_200、错误复用DshRoute；内部DTO无额外身份输入。 |
+| 4 | 数据库约定 | PASS | 无SQL schema/迁移；读取在owning repository，scope/strict与原有跨域seam。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | PASS | 只统计元数据；不打印内容/凭证，不返回其他租户。 |
+| 7 | 设计同步 | PASS | D1 §3～§6与本任务实际接口/文件/已知坑一致。 |
+
+**元数据验证**：文件范围PASS；配对测试PASS（T030）；依赖PASS（T030）。
+
+**结果**：PASS。
+
+## Task Review: T033
+
+**任务**：成员全员当前目录及挂载子树验证，DTO跨域，无HR历史表或事实白名单。
+**类型**：实现
+**文件**：`src/backend/bisheng/department/application/statistics_directory.py`、`src/backend/bisheng/department/domain/repositories/statistics_directory.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 所属领域application/repository或组合根，common无反向依赖。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | PASS | DSH成功resp_200、错误复用DshRoute；内部DTO无额外身份输入。 |
+| 4 | 数据库约定 | PASS | 无SQL schema/迁移；读取在owning repository，scope/strict与原有跨域seam。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | PASS | 只统计元数据；不打印内容/凭证，不返回其他租户。 |
+| 7 | 设计同步 | PASS | D1 §3～§6与本任务实际接口/文件/已知坑一致。 |
+
+**元数据验证**：文件范围PASS；配对测试PASS（T030）；依赖PASS（T030）。
+
+**结果**：PASS。
+
+## Task Review: T034
+
+**任务**：三表按日独立普通重算；Redis wrapper expiration/amget准确、400天摘要非checkpoint。
+**类型**：实现
+**文件**：`src/backend/bisheng/telemetry/domain/services/client_usage_sync.py`、`src/backend/bisheng/telemetry/domain/repositories/sync_results.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 所属领域application/repository或组合根，common无反向依赖。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | PASS | DSH成功resp_200、错误复用DshRoute；内部DTO无额外身份输入。 |
+| 4 | 数据库约定 | PASS | 无SQL schema/迁移；读取在owning repository，scope/strict与原有跨域seam。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | PASS | 只统计元数据；不打印内容/凭证，不返回其他租户。 |
+| 7 | 设计同步 | PASS | D1 §3～§6与本任务实际接口/文件/已知坑一致。 |
+
+**元数据验证**：文件范围PASS；配对测试PASS（T030）；依赖PASS（T031, T032, T033, T029, T053）。
+
+**结果**：PASS。
+
+## Task Review: T035
+
+**任务**：Beat开启时00:30，系统枚举后逐tenant headers；日期在dispatch冻结，冲突拒绝。
+**类型**：Worker
+**文件**：`src/backend/bisheng/worker/telemetry/client_usage.py`、`src/backend/bisheng/worker/config.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 所属领域application/repository或组合根，common无反向依赖。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | N/A | 无新增API/ORM序列化。 |
+| 4 | 数据库约定 | PASS | 无SQL schema/迁移；读取在owning repository，scope/strict与原有跨域seam。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | PASS | 只统计元数据；不打印内容/凭证，不返回其他租户。 |
+| 7 | 设计同步 | PASS | D1 §3～§6与本任务实际接口/文件/已知坑一致。 |
+
+**元数据验证**：文件范围PASS；配对测试PASS（T030）；依赖PASS（T034, T056）。 Worker附检：新任务可信tenant经headers恢复并与payload交叉校验；旧表传可靠源tenant，不使用ambient bypass推断。
+
+**结果**：PASS。
+
+## Task Review: T036
+
+**任务**：任务名称注册和headers→scope/strict；不模型重放或扣费。
+**类型**：Worker
+**文件**：`src/backend/bisheng/worker/__init__.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 所属领域application/repository或组合根，common无反向依赖。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | N/A | 无新增API/ORM序列化。 |
+| 4 | 数据库约定 | PASS | 无SQL schema/迁移；读取在owning repository，scope/strict与原有跨域seam。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | PASS | 只统计元数据；不打印内容/凭证，不返回其他租户。 |
+| 7 | 设计同步 | PASS | D1 §3～§6与本任务实际接口/文件/已知坑一致。 |
+
+**元数据验证**：文件范围PASS；配对测试PASS（T030）；依赖PASS（T035）。 Worker附检：新任务可信tenant经headers恢复并与payload交叉校验；旧表传可靠源tenant，不使用ambient bypass推断。
+
+**结果**：PASS。
+
+## Task Review: T037
+
+**任务**：app/knowledge/raw可靠源tenant传递；全局User未知跳过并明确诊断，保留ES历史。
+**类型**：Worker
+**文件**：`src/backend/bisheng/worker/telemetry/mid_table.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 所属领域application/repository或组合根，common无反向依赖。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | N/A | 无新增API/ORM序列化。 |
+| 4 | 数据库约定 | PASS | 无SQL schema/迁移；读取在owning repository，scope/strict与原有跨域seam。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | PASS | 只统计元数据；不打印内容/凭证，不返回其他租户。 |
+| 7 | 设计同步 | PASS | D1 §3～§6与本任务实际接口/文件/已知坑一致。 |
+
+**元数据验证**：文件范围PASS；配对测试PASS（T030）；依赖PASS（T031, T011, T054, T055）。 Worker附检：新任务可信tenant经headers恢复并与payload交叉校验；旧表传可靠源tenant，不使用ambient bypass推断。
+
+**结果**：PASS。
+
+## Task Review: T038
+
+**任务**：Token1200及400/600/200，R/W独立未知/矛盾、去重和两层时长union。
+**类型**：测试
+**文件**：`src/backend/test/telemetry_search/test_usage_analytics_metrics.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | N/A | 测试/验证或独立Node企业模块，无新增后端分层。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | N/A | 无新增API/ORM序列化。 |
+| 4 | 数据库约定 | N/A | 无业务数据库修改。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | N/A | 合成fixture；相关安全行为由配对实现与链路验证。 |
+| 7 | 设计同步 | N/A | 测试不改变设计契约。 |
+
+**元数据验证**：文件范围PASS；配对测试N/A；依赖PASS（T029, T031）。
+
+**结果**：PASS。
+
+## Task Review: T039
+
+**任务**：严格日期/分组/metrics/过滤DTO与nullable质量，budget由服务在IO前转17024。
+**类型**：实现
+**文件**：`src/backend/bisheng/telemetry_search/domain/schemas/usage_analytics.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 所属领域application/repository或组合根，common无反向依赖。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | PASS | DSH成功resp_200、错误复用DshRoute；内部DTO无额外身份输入。 |
+| 4 | 数据库约定 | PASS | 无SQL schema/迁移；读取在owning repository，scope/strict与原有跨域seam。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | PASS | 只统计元数据；不打印内容/凭证，不返回其他租户。 |
+| 7 | 设计同步 | PASS | D1 §3～§6与本任务实际接口/文件/已知坑一致。 |
+
+**元数据验证**：文件范围PASS；配对测试PASS（T038）；依赖PASS（T038）。
+
+**结果**：PASS。
+
+## Task Review: T040
+
+**任务**：计量不按status成功过滤、不重复加W；时长同根再跨根、不同成员相加。
+**类型**：实现
+**文件**：`src/backend/bisheng/telemetry_search/domain/services/usage_metrics.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 所属领域application/repository或组合根，common无反向依赖。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | PASS | DSH成功resp_200、错误复用DshRoute；内部DTO无额外身份输入。 |
+| 4 | 数据库约定 | PASS | 无SQL schema/迁移；读取在owning repository，scope/strict与原有跨域seam。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | PASS | 只统计元数据；不打印内容/凭证，不返回其他租户。 |
+| 7 | 设计同步 | PASS | D1 §3～§6与本任务实际接口/文件/已知坑一致。 |
+
+**元数据验证**：文件范围PASS；配对测试PASS（T038）；依赖PASS（T039）。
+
+**结果**：PASS。
+
+## Task Review: T041
+
+**任务**：全范围排序分页/峰值、人均同一当前分母、历史/零行、半开桶及ES source预算。
+**类型**：测试
+**文件**：`src/backend/test/telemetry_search/test_usage_analytics_query.py`、`src/backend/test/telemetry_search/test_usage_source_repository.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | N/A | 测试/验证或独立Node企业模块，无新增后端分层。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | N/A | 无新增API/ORM序列化。 |
+| 4 | 数据库约定 | N/A | 无业务数据库修改。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | N/A | 合成fixture；相关安全行为由配对实现与链路验证。 |
+| 7 | 设计同步 | N/A | 测试不改变设计契约。 |
+
+**元数据验证**：文件范围PASS；配对测试N/A；依赖PASS（T040, T033）。
+
+**结果**：PASS。
+
+## Task Review: T042
+
+**任务**：三索引allowlist、必需tenant、search_after全量/预算与缺索引不可冒充0。
+**类型**：实现
+**文件**：`src/backend/bisheng/telemetry_search/domain/repositories/usage_analytics.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 所属领域application/repository或组合根，common无反向依赖。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | PASS | DSH成功resp_200、错误复用DshRoute；内部DTO无额外身份输入。 |
+| 4 | 数据库约定 | PASS | 无SQL schema/迁移；读取在owning repository，scope/strict与原有跨域seam。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | PASS | 只统计元数据；不打印内容/凭证，不返回其他租户。 |
+| 7 | 设计同步 | PASS | D1 §3～§6与本任务实际接口/文件/已知坑一致。 |
+
+**元数据验证**：文件范围PASS；配对测试PASS（T041）；依赖PASS（T041, T008）。
+
+**结果**：PASS。
+
+## Task Review: T043
+
+**任务**：事实组织过滤先于union；本期/等长前期独立，缺支持与普通sync状态分开。
+**类型**：实现
+**文件**：`src/backend/bisheng/telemetry_search/domain/services/usage_analytics.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 所属领域application/repository或组合根，common无反向依赖。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | PASS | DSH成功resp_200、错误复用DshRoute；内部DTO无额外身份输入。 |
+| 4 | 数据库约定 | PASS | 无SQL schema/迁移；读取在owning repository，scope/strict与原有跨域seam。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | PASS | 只统计元数据；不打印内容/凭证，不返回其他租户。 |
+| 7 | 设计同步 | PASS | D1 §3～§6与本任务实际接口/文件/已知坑一致。 |
+
+**元数据验证**：文件范围PASS；配对测试PASS（T041）；依赖PASS（T042, T040, T033）。
+
+**结果**：PASS。
+
+## Task Review: T044
+
+**任务**：应用层组合repo/目录/普通摘要，传显式scope，无get_runtime计费依赖。
+**类型**：实现
+**文件**：`src/backend/bisheng/telemetry_search/application/usage_analytics.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 所属领域application/repository或组合根，common无反向依赖。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | PASS | DSH成功resp_200、错误复用DshRoute；内部DTO无额外身份输入。 |
+| 4 | 数据库约定 | PASS | 无SQL schema/迁移；读取在owning repository，scope/strict与原有跨域seam。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | PASS | 只统计元数据；不打印内容/凭证，不返回其他租户。 |
+| 7 | 设计同步 | PASS | D1 §3～§6与本任务实际接口/文件/已知坑一致。 |
+
+**元数据验证**：文件范围PASS；配对测试PASS（T041）；依赖PASS（T043）。
+
+**结果**：PASS。
+
+## Task Review: T045
+
+**任务**：HTTP管理资格/F066次序/无scope/参数/预算/依赖精确错误及标准成功。
+**类型**：测试
+**文件**：`src/backend/test/dsh/test_usage_analytics.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | N/A | 测试/验证或独立Node企业模块，无新增后端分层。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | N/A | 无新增API/ORM序列化。 |
+| 4 | 数据库约定 | N/A | 无业务数据库修改。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | N/A | 合成fixture；相关安全行为由配对实现与链路验证。 |
+| 7 | 设计同步 | N/A | 测试不改变设计契约。 |
+
+**元数据验证**：文件范围PASS；配对测试N/A；依赖PASS（T044）。
+
+**结果**：PASS。
+
+## Task Review: T046
+
+**任务**：DSH路由装配，现有认证管理员、TENANT视图；不直接ORM/ES。
+**类型**：实现
+**文件**：`src/backend/bisheng/dsh/api/endpoints/usage_analytics.py`、`src/backend/bisheng/dsh/api/router.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 所属领域application/repository或组合根，common无反向依赖。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | PASS | DSH成功resp_200、错误复用DshRoute；内部DTO无额外身份输入。 |
+| 4 | 数据库约定 | PASS | 无SQL schema/迁移；读取在owning repository，scope/strict与原有跨域seam。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | PASS | 只统计元数据；不打印内容/凭证，不返回其他租户。 |
+| 7 | 设计同步 | PASS | D1 §3～§6与本任务实际接口/文件/已知坑一致。 |
+
+**元数据验证**：文件范围PASS；配对测试PASS（T045）；依赖PASS（T045）。
+
+**结果**：PASS。
+
+## Task Review: T047
+
+**任务**：既有管理视图解析登记固定API及dashboard前缀，不接受body tenant。
+**类型**：实现
+**文件**：`src/backend/bisheng/common/middleware/admin_scope.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 所属领域application/repository或组合根，common无反向依赖。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | PASS | DSH成功resp_200、错误复用DshRoute；内部DTO无额外身份输入。 |
+| 4 | 数据库约定 | PASS | 无SQL schema/迁移；读取在owning repository，scope/strict与原有跨域seam。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | PASS | 只统计元数据；不打印内容/凭证，不返回其他租户。 |
+| 7 | 设计同步 | PASS | D1 §3～§6与本任务实际接口/文件/已知坑一致。 |
+
+**元数据验证**：文件范围PASS；配对测试PASS（T045）；依赖PASS（T046）。
+
+**结果**：PASS。
+
+## Task Review: T048
+
+**任务**：三个code静态adapter、结束秒兼容、新安装/已有安装与登记竞态、旧响应形状。
+**类型**：测试
+**文件**：`src/backend/test/telemetry_search/test_usage_component_adapter.py`、`src/backend/test/telemetry_search/test_dashboard_startup_tenant.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | N/A | 测试/验证或独立Node企业模块，无新增后端分层。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | N/A | 无新增API/ORM序列化。 |
+| 4 | 数据库约定 | N/A | 无业务数据库修改。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | N/A | 合成fixture；相关安全行为由配对实现与链路验证。 |
+| 7 | 设计同步 | N/A | 测试不改变设计契约。 |
+
+**元数据验证**：文件范围PASS；配对测试N/A；依赖PASS（T044, T016）。
+
+**结果**：PASS。
+
+## Task Review: T049
+
+**任务**：复杂时长由共同服务union，不设virtual后直接SUM；有限组合明确拒绝。
+**类型**：实现
+**文件**：`src/backend/bisheng/telemetry_search/domain/services/usage_component.py`、`src/backend/bisheng/telemetry_search/domain/services/component.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 所属领域application/repository或组合根，common无反向依赖。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | PASS | DSH成功resp_200、错误复用DshRoute；内部DTO无额外身份输入。 |
+| 4 | 数据库约定 | PASS | 无SQL schema/迁移；读取在owning repository，scope/strict与原有跨域seam。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | PASS | 只统计元数据；不打印内容/凭证，不返回其他租户。 |
+| 7 | 设计同步 | PASS | D1 §3～§6与本任务实际接口/文件/已知坑一致。 |
+
+**元数据验证**：文件范围PASS；配对测试PASS（T048）；依赖PASS（T048）。
+
+**结果**：PASS。
+
+## Task Review: T050
+
+**任务**：三code增量登记与旧metadata兼容，根初始化scope恢复，不覆盖custom。
+**类型**：实现
+**文件**：`src/backend/bisheng/telemetry_search/domain/init_dataset.py`、`src/backend/bisheng/telemetry_search/domain/schemas/component.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 所属领域application/repository或组合根，common无反向依赖。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | PASS | DSH成功resp_200、错误复用DshRoute；内部DTO无额外身份输入。 |
+| 4 | 数据库约定 | PASS | 无SQL schema/迁移；读取在owning repository，scope/strict与原有跨域seam。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | PASS | 只统计元数据；不打印内容/凭证，不返回其他租户。 |
+| 7 | 设计同步 | PASS | D1 §3～§6与本任务实际接口/文件/已知坑一致。 |
+
+**元数据验证**：文件范围PASS；配对测试PASS（T048）；依赖PASS（T049, T057）。
+
+**结果**：PASS_WITH_NOTES。 仅保留validation所述既有样式/环境限制，无未修复高风险代码项。
+
+## Task Review: T053
+
+**任务**：raw source统计ES、前缀解码、按事实overlap，动态false危险schema先拒绝。
+**类型**：实现
+**文件**：`src/backend/bisheng/telemetry/domain/repositories/client_usage_raw.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 所属领域application/repository或组合根，common无反向依赖。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | PASS | DSH成功resp_200、错误复用DshRoute；内部DTO无额外身份输入。 |
+| 4 | 数据库约定 | PASS | 无SQL schema/迁移；读取在owning repository，scope/strict与原有跨域seam。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | PASS | 只统计元数据；不打印内容/凭证，不返回其他租户。 |
+| 7 | 设计同步 | PASS | D1 §3～§6与本任务实际接口/文件/已知坑一致。 |
+
+**元数据验证**：文件范围PASS；配对测试PASS（T030）；依赖PASS（T030, T008）。
+
+**结果**：PASS。
+
+## Task Review: T054
+
+**任务**：Flow opt-in tenant仅统计使用，原10列tuple形状回归不变。
+**类型**：实现
+**文件**：`src/backend/bisheng/workflow/application/telemetry_export.py`、`src/backend/bisheng/database/models/flow.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 所属领域application/repository或组合根，common无反向依赖。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | PASS | DSH成功resp_200、错误复用DshRoute；内部DTO无额外身份输入。 |
+| 4 | 数据库约定 | PASS | 无SQL schema/迁移；读取在owning repository，scope/strict与原有跨域seam。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | PASS | 只统计元数据；不打印内容/凭证，不返回其他租户。 |
+| 7 | 设计同步 | PASS | D1 §3～§6与本任务实际接口/文件/已知坑一致。 |
+
+**元数据验证**：文件范围PASS；配对测试PASS（T030）；依赖PASS（T030）。
+
+**结果**：PASS。
+
+## Task Review: T055
+
+**任务**：知识库owning export传递源row tenant，旧API/业务写不变。
+**类型**：实现
+**文件**：`src/backend/bisheng/knowledge/application/telemetry_export.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 所属领域application/repository或组合根，common无反向依赖。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | PASS | DSH成功resp_200、错误复用DshRoute；内部DTO无额外身份输入。 |
+| 4 | 数据库约定 | PASS | 无SQL schema/迁移；读取在owning repository，scope/strict与原有跨域seam。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | PASS | 只统计元数据；不打印内容/凭证，不返回其他租户。 |
+| 7 | 设计同步 | PASS | D1 §3～§6与本任务实际接口/文件/已知坑一致。 |
+
+**元数据验证**：文件范围PASS；配对测试PASS（T030）；依赖PASS（T030）。
+
+**结果**：PASS。
+
+## Task Review: T056
+
+**任务**：租户owning repository窄系统枚举；发子任务按独立tenant scope。
+**类型**：实现
+**文件**：`src/backend/bisheng/tenant/application/telemetry.py`、`src/backend/bisheng/tenant/domain/repositories/statistics_tenants.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 所属领域application/repository或组合根，common无反向依赖。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | PASS | DSH成功resp_200、错误复用DshRoute；内部DTO无额外身份输入。 |
+| 4 | 数据库约定 | PASS | 无SQL schema/迁移；读取在owning repository，scope/strict与原有跨域seam。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | PASS | 只统计元数据；不打印内容/凭证，不返回其他租户。 |
+| 7 | 设计同步 | PASS | D1 §3～§6与本任务实际接口/文件/已知坑一致。 |
+
+**元数据验证**：文件范围PASS；配对测试PASS（T030）；依赖PASS（T030）。
+
+**结果**：PASS。
+
+## Task Review: T057
+
+**任务**：unique竞态在所属repository rollback/read winner，原custom定义不覆盖。
+**类型**：实现
+**文件**：`src/backend/bisheng/telemetry_search/domain/repositories/implementations/dataset_repository_impl.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 所属领域application/repository或组合根，common无反向依赖。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | PASS | DSH成功resp_200、错误复用DshRoute；内部DTO无额外身份输入。 |
+| 4 | 数据库约定 | PASS | 无SQL schema/迁移；读取在owning repository，scope/strict与原有跨域seam。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | PASS | 只统计元数据；不打印内容/凭证，不返回其他租户。 |
+| 7 | 设计同步 | PASS | D1 §3～§6与本任务实际接口/文件/已知坑一致。 |
+
+**元数据验证**：文件范围PASS；配对测试PASS（T048）；依赖PASS（T048）。
+
+**结果**：PASS。
+
+## Task Review: T058
+
+**任务**：旧绑定/缺索引fixture补scope，保留原业务断言。
+**类型**：测试
+**文件**：`src/backend/test/telemetry_search/test_dashboard_dataset_binding.py`、`src/backend/test/telemetry_search/test_search_engine_missing_index.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | N/A | 测试/验证或独立Node企业模块，无新增后端分层。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | N/A | 无新增API/ORM序列化。 |
+| 4 | 数据库约定 | N/A | 无业务数据库修改。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | N/A | 合成fixture；相关安全行为由配对实现与链路验证。 |
+| 7 | 设计同步 | N/A | 测试不改变设计契约。 |
+
+**元数据验证**：文件范围PASS；配对测试N/A；依赖PASS（T015, T016）。
+
+**结果**：PASS。
+
+## Task Review: T059
+
+**任务**：旧模型聚合与统计安全fixture适配scope；未放松上传权限。
+**类型**：测试
+**文件**：`src/backend/test/telemetry_search/test_model_event_aggregation.py`、`src/backend/test/security/test_upload_telemetry_authorization.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | N/A | 测试/验证或独立Node企业模块，无新增后端分层。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | N/A | 无新增API/ORM序列化。 |
+| 4 | 数据库约定 | N/A | 无业务数据库修改。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | N/A | 合成fixture；相关安全行为由配对实现与链路验证。 |
+| 7 | 设计同步 | N/A | 测试不改变设计契约。 |
+
+**元数据验证**：文件范围PASS；配对测试N/A；依赖PASS（T015, T016）。
+
+**结果**：PASS。
+
+## Task Review: T051
+
+**任务**：10例真实HTTP/DTO/logger/SDK/SQL/reducer隔离链路；auth/目录/Redis替身明确，artifact另验。
+**类型**：测试
+**文件**：`src/backend/test/e2e/test_e2e_client_usage.py`、`src/backend/test/e2e/helpers/client_usage.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | N/A | 测试/验证或独立Node企业模块，无新增后端分层。 |
+| 2 | 命名规范 | PASS | 沿用已有领域名称；测试AC标注和文件命名已核对。 |
+| 3 | 序列化约定 | N/A | 无新增API/ORM序列化。 |
+| 4 | 数据库约定 | N/A | 无业务数据库修改。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | N/A | 合成fixture；相关安全行为由配对实现与链路验证。 |
+| 7 | 设计同步 | N/A | 测试不改变设计契约。 |
+
+**元数据验证**：文件范围PASS；配对测试N/A；依赖PASS（T046, T036, T027, T050, T037, T058, T059）。
+
+**结果**：PASS。
+
+## Task Review: T052
+
+**任务**：两仓最终门禁、开发E2E、七维审查与手动清单；真实环境/原生失败和基线边界单列。
+**类型**：验证
+**文件**：`features/v3.1.0-alpha2/001-client-usage-telemetry/validation.md`、`features/v3.1.0-alpha2/001-client-usage-telemetry/code-review.md`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | N/A | 测试/验证或独立Node企业模块，无新增后端分层。 |
+| 2 | 命名规范 | N/A | 按基础设施/验证子清单处理。 |
+| 3 | 序列化约定 | N/A | 无新增API/ORM序列化。 |
+| 4 | 数据库约定 | N/A | 无业务数据库修改。 |
+| 5 | 前端约定 | N/A | 仅共享locale/企业插件，无两SPA页面/store。 |
+| 6 | 信息泄漏 | N/A | 合成fixture；相关安全行为由配对实现与链路验证。 |
+| 7 | 设计同步 | PASS | D1 §3～§6与本任务实际接口/文件/已知坑一致。 |
+
+**元数据验证**：文件范围PASS；配对测试N/A；依赖PASS（T051）。
+
+**结果**：PASS_WITH_NOTES。 仅保留validation所述既有样式/环境限制，无未修复高风险代码项。

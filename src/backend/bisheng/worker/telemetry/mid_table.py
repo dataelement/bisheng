@@ -1,26 +1,32 @@
 from datetime import datetime, timedelta
 
 from loguru import logger
+from sqlalchemy.exc import SQLAlchemyError
 
-from bisheng.api.services.workflow import WorkFlowService
 from bisheng.common.constants.enums.telemetry import ApplicationTypeEnum
-from bisheng.common.schemas.telemetry.base_telemetry_schema import UserDepartmentInfo, UserGroupInfo, UserRoleInfo
+from bisheng.common.errcode import BaseErrorCode
+from bisheng.common.schemas.telemetry.base_telemetry_schema import (
+    UserContext,
+    UserDepartmentInfo,
+    UserGroupInfo,
+    UserRoleInfo,
+)
 from bisheng.core.logger import trace_id_var
 from bisheng.database.models.flow import FlowType
-from bisheng.knowledge.domain.services.knowledge_service import KnowledgeService
+from bisheng.knowledge.application.telemetry_export import created_knowledge_sync
 from bisheng.telemetry.domain.mid_table.app_increment import AppIncrement, AppIncrementRecord
 from bisheng.telemetry.domain.mid_table.base import BaseMidTable
 from bisheng.telemetry.domain.mid_table.knowledge_increment import KnowledgeIncrement, KnowledgeIncrementRecord
-from bisheng.telemetry.domain.mid_table.user_increment import UserIncrement, UserIncrementRecord
 from bisheng.telemetry.domain.mid_table.user_interact import UserInteract, UserInteractRecord
-from bisheng.user.domain.services.user import UserService
+from bisheng.user.application.telemetry_context import UserTelemetryContextProvider
 from bisheng.utils import generate_uuid
 from bisheng.worker.main import bisheng_celery
+from bisheng.workflow.application.telemetry_export import created_apps_sync
 
 
 def get_yesterday_date_range(
-    mid_table: BaseMidTable, start_date: str = None, end_date: str = None
-) -> (datetime, datetime):
+    mid_table: BaseMidTable, start_date: str | None = None, end_date: str | None = None
+) -> tuple[datetime | None, datetime | None]:
     if start_date is None or end_date is None:
         # default to yesterday's date
         now = datetime.now()
@@ -74,114 +80,61 @@ def _cross_tenant(func):
     return wrapper
 
 
+def _source_tenant(value, *, legacy_raw=False):
+    if value is None and legacy_raw:
+        return 1
+    if isinstance(value, str) and value.isascii() and value.isdigit():
+        value = int(value)
+    return value if type(value) is int and value > 0 else None
+
+
+def _source_context(tenant_id, user_id, cache):
+    key = (tenant_id, user_id)
+    if key not in cache:
+        try:
+            context = UserTelemetryContextProvider().load_sync(tenant_id, user_id)
+        except (SQLAlchemyError, BaseErrorCode):
+            # Source ownership is already known; optional current labels must
+            # not erase an otherwise valid created-resource fact.
+            logger.opt(exception=True).warning("telemetry current user labels unavailable tenant={}", tenant_id)
+            context = UserContext(tenant_id=tenant_id, user_id=user_id, user_name=str(user_id))
+        cache[key] = context.model_dump()
+    return cache[key]
+
+
 @bisheng_celery.task()
-@_cross_tenant
-def sync_mid_user_increment(start_date: str = None, end_date: str = None):
-    trace_id_var.set(f"sync_mid_user_increment_task_{generate_uuid()}")
-    mid_table = UserIncrement()
-    start_date, end_date = get_yesterday_date_range(mid_table, start_date, end_date)
-    if start_date is None or end_date is None:
-        return
-
-    logger.info(f"Syncing mid_user_increment from {start_date} to {end_date}")
-    # Here would be the logic to fetch data from the source and insert into mid_user_increment
-    page, page_size = 1, 1000
-
-    while True:
-        user_list = UserService.get_user_all_info(
-            start_time=start_date, end_time=end_date, page=page, page_size=page_size
-        )
-        page += 1
-        if not user_list:
-            break
-        records = []
-        for user in user_list:
-            records.append(
-                UserIncrementRecord(
-                    es_id=f"user_{user.user_id}",
-                    user_id=user.user_id,
-                    user_name=user.user_name,
-                    user_group_infos=[
-                        UserGroupInfo(user_group_id=group.id, user_group_name=group.group_name) for group in user.groups
-                    ],
-                    user_role_infos=[
-                        UserRoleInfo(role_id=role.id, role_name=role.role_name, group_id=role.group_id)
-                        for role in user.roles
-                    ],
-                    user_department_infos=[
-                        UserDepartmentInfo(department_id=dept.id, department_name=dept.name)
-                        for dept in getattr(user, "departments", []) or []
-                    ],
-                    timestamp=int(user.create_time.timestamp()),
-                )
-            )
-        mid_table.insert_records_sync(records)
-
-    # This is a placeholder for the actual data synchronization logic
-    logger.info(f"Successfully synced mid_user_increment from {start_date} to {end_date}")
-
-
-def get_user_from_ids_with_cache(user_ids: list[int], user_map: dict):
-    if user_ids:
-        user_list = UserService.get_user_all_info(user_ids=user_ids, page=0, page_size=0)
-        user_map.update({user.user_id: user for user in user_list})
-    return user_map
+def sync_mid_user_increment(start_date: str | None = None, end_date: str | None = None):
+    # User is a global identity and has no source tenant. Current/earliest
+    # membership cannot prove its creation owner. Preserve old ES unchanged.
+    logger.warning("mid_user_increment source unavailable: source_tenant_unknown")
+    return {"outcome": "source_unavailable", "reason": "source_tenant_unknown"}
 
 
 @bisheng_celery.task()
 @_cross_tenant
-def sync_mid_app_increment(start_date: str = None, end_date: str = None):
-    # Placeholder for syncing mid_app_increment table
+def sync_mid_app_increment(start_date: str | None = None, end_date: str | None = None):
     trace_id_var.set(f"sync_mid_app_increment_task_{generate_uuid()}")
-    logger.info("Syncing mid_app_increment table...")
-
     mid_table = AppIncrement()
     start_date, end_date = get_yesterday_date_range(mid_table, start_date, end_date)
     if start_date is None or end_date is None:
         return
-
-    logger.info(f"Syncing mid_app_increment from {start_date} to {end_date}")
-
-    page, page_size = 1, 1000
-    user_map = {}
+    page, page_size, skipped = 1, 1000, 0
+    context_cache = {}
     while True:
-        app_list = WorkFlowService.get_all_apps_by_time_range_sync(
-            start_time=start_date, end_time=end_date, page=page, page_size=page_size
-        )
-        page += 1
-        if not app_list:
+        apps = created_apps_sync(start_date, end_date, page=page, page_size=page_size)
+        if not apps:
             break
+        page += 1
         records = []
-        user_ids = set()
-        for app in app_list:
-            if app["user_id"] not in user_map:
-                user_ids.add(app["user_id"])
-        user_map = get_user_from_ids_with_cache(list(user_ids), user_map)
-
-        for app in app_list:
-            user = user_map.get(app["user_id"], None)
+        for app in apps:
+            tenant = _source_tenant(app.get("tenant_id"))
+            if tenant is None:
+                skipped += 1
+                continue
             records.append(
                 AppIncrementRecord(
+                    **_source_context(tenant, app["user_id"], context_cache),
                     es_id=f"app_{app['id']}",
-                    user_id=app["user_id"],
-                    user_name=user.user_name if user else "",
-                    user_group_infos=[
-                        UserGroupInfo(user_group_id=group.id, user_group_name=group.group_name) for group in user.groups
-                    ]
-                    if user
-                    else [],
-                    user_role_infos=[
-                        UserRoleInfo(role_id=role.id, role_name=role.role_name, group_id=role.group_id)
-                        for role in user.roles
-                    ]
-                    if user
-                    else [],
-                    user_department_infos=[
-                        UserDepartmentInfo(department_id=dept.id, department_name=dept.name)
-                        for dept in getattr(user, "departments", []) or []
-                    ]
-                    if user
-                    else [],
                     app_id=app["id"],
                     app_name=app["name"],
                     app_type=convert_flow_type(app["flow_type"]),
@@ -189,76 +142,50 @@ def sync_mid_app_increment(start_date: str = None, end_date: str = None):
                 )
             )
         mid_table.insert_records_sync(records)
-
-    # Implement the actual logic here
-    logger.info("Successfully synced mid_app_increment table.")
+    if skipped:
+        logger.warning("mid_app_increment skipped={} reason=source_tenant_unknown", skipped)
+    logger.info("Successfully synced mid_app_increment from {} to {}", start_date, end_date)
 
 
 @bisheng_celery.task()
 @_cross_tenant
-def sync_mid_knowledge_increment(start_date: str = None, end_date: str = None):
-    # Placeholder for syncing mid_knowledge_increment table
+def sync_mid_knowledge_increment(start_date: str | None = None, end_date: str | None = None):
     trace_id_var.set(f"sync_mid_knowledge_increment_task_{generate_uuid()}")
-    logger.info("Syncing mid_knowledge_increment table...")
     mid_table = KnowledgeIncrement()
     start_date, end_date = get_yesterday_date_range(mid_table, start_date, end_date)
     if start_date is None or end_date is None:
         return
-    logger.info(f"Syncing mid_knowledge_increment from {start_date} to {end_date}")
-
-    page, page_size = 1, 1000
-    user_map = {}
+    page, page_size, skipped = 1, 1000, 0
+    context_cache = {}
     while True:
-        knowledge_list = KnowledgeService.get_all_knowledge_by_time_range(
-            start_date, end_date, page=page, page_size=page_size
-        )
-        page += 1
-        if not knowledge_list:
+        libraries = created_knowledge_sync(start_date, end_date, page=page, page_size=page_size)
+        if not libraries:
             break
-        user_ids = set()
-        for knowledge in knowledge_list:
-            if knowledge.user_id not in user_map:
-                user_ids.add(knowledge.user_id)
-        user_map = get_user_from_ids_with_cache(list(user_ids), user_map)
-
+        page += 1
         records = []
-        for knowledge in knowledge_list:
-            user = user_map.get(knowledge.user_id, None)
+        for library in libraries:
+            tenant = _source_tenant(library.get("tenant_id"))
+            if tenant is None:
+                skipped += 1
+                continue
             records.append(
                 KnowledgeIncrementRecord(
-                    es_id=f"knowledge_{knowledge.id}",
-                    user_id=knowledge.user_id,
-                    user_name=user.user_name if user else "",
-                    user_group_infos=[
-                        UserGroupInfo(user_group_id=group.id, user_group_name=group.group_name) for group in user.groups
-                    ]
-                    if user
-                    else [],
-                    user_role_infos=[
-                        UserRoleInfo(role_id=role.id, role_name=role.role_name, group_id=role.group_id)
-                        for role in user.roles
-                    ]
-                    if user
-                    else [],
-                    user_department_infos=[
-                        UserDepartmentInfo(department_id=dept.id, department_name=dept.name)
-                        for dept in getattr(user, "departments", []) or []
-                    ]
-                    if user
-                    else [],
-                    knowledge_id=knowledge.id,
-                    knowledge_name=knowledge.name,
-                    knowledge_type=knowledge.type,
-                    timestamp=int(knowledge.create_time.timestamp()),
+                    **_source_context(tenant, library["user_id"], context_cache),
+                    es_id=f"knowledge_{library['id']}",
+                    knowledge_id=library["id"],
+                    knowledge_name=library["name"],
+                    knowledge_type=library["type"],
+                    timestamp=int(library["create_time"].timestamp()),
                 )
             )
         mid_table.insert_records_sync(records)
-    # Implement the actual logic here
-    logger.info("Successfully synced mid_knowledge_increment table.")
+    if skipped:
+        logger.warning("mid_knowledge_increment skipped={} reason=source_tenant_unknown", skipped)
+    logger.info("Successfully synced mid_knowledge_increment from {} to {}", start_date, end_date)
 
 
 @bisheng_celery.task()
-def sync_mid_user_interact_dtl(start_date: str = None, end_date: str = None):
+def sync_mid_user_interact_dtl(start_date: str | None = None, end_date: str | None = None):
     # Placeholder for syncing mid_user_interact_dtl table
     trace_id_var.set(f"sync_mid_user_interact_dtl_task_{generate_uuid()}")
     logger.info("Syncing mid_user_interact_dtl table...")
@@ -279,9 +206,14 @@ def sync_mid_user_interact_dtl(start_date: str = None, end_date: str = None):
         for record in result:
             es_id = record["_id"]
             record = record["_source"]
+            tenant_id = _source_tenant(record["user_context"].get("tenant_id"), legacy_raw=True)
+            if tenant_id is None:
+                logger.warning("mid_user_interact_dtl skipped invalid source tenant")
+                continue
             records.append(
                 UserInteractRecord(
                     es_id=es_id,
+                    tenant_id=tenant_id,
                     user_id=record["user_context"]["user_id"],
                     user_name=record["user_context"]["user_name"],
                     user_group_infos=[

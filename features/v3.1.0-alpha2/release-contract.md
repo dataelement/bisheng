@@ -4,7 +4,7 @@
 
 - BiSheng 基线：`origin/feat/3.1.0-alpha2` / `21c0c9a0843b497e1c3ca74b2f155b220facab4f`，2026-12-01 fetch。
 - 客户端配套基线：`bisheng-work` 的 `origin/V1.4.0` / `25173d401471f6e15e5b8cfe3d1d03d913a8ed24`。
-- 本版本 F001：客户端使用分析埋点与数据查询；Discovery 与 [spec S1](./001-client-usage-telemetry/spec.md) 已于 2026-12-01 获用户确认；[design D1](./001-client-usage-telemetry/design.md) 已完成清单评审，待用户设计确认，尚未开始业务实现。
+- 本版本 F001：客户端使用分析埋点与数据查询；Discovery 与 [spec S1](./001-client-usage-telemetry/spec.md) 已于 2026-12-01 获用户确认；[design D1](./001-client-usage-telemetry/design.md) 已于2026-12-02经用户确认，双仓实现与开发验证已完成，环境验收限制见F001 validation。
 
 ## 表 1：领域对象归属
 
@@ -44,9 +44,9 @@
 
 ## 已分配模块编码（MMMEE）
 
-不分配新模块号。既有 telemetry 的 170、DSH 的 261、权限及组织领域编码继续由原模块拥有。D1 已扫描基线 `common/errcode/*.py`，以下号码无占用，登记为F001设计预留；尚无异常类实现。后续实现时再次查重并同步 constitution C5 编码登记及三语言 api_errors，不修改架构铁律。
+不分配新模块号。既有 telemetry 的 170、DSH 的 261、权限及组织领域编码继续由原模块拥有。D1 已扫描基线 `common/errcode/*.py`，以下号码无占用，由F001实现为异常类，已查重并同步constitution C5编码登记及三语言api_errors，不修改架构铁律。
 
-| 预留编码 | 所属模块 / Owner | ClientCode / HttpStatus | 用途 |
+| 编码 | 所属模块 / Owner | ClientCode / HttpStatus | 用途 |
 | --- | --- | --- | --- |
 | 17020 | telemetry / alpha2 F001 | usage_invalid_events / 400 | 非法采集DTO或版本 |
 | 17021 | telemetry / alpha2 F001 | usage_payload_too_large / 413 | body/批次超限 |
@@ -66,3 +66,4 @@
 | 2026-12-01 | 用户确认按旧数据默认租户 1 继续 SDD，完成 Discovery 确认并编写 spec S1；既有不变量不变，spec 确认仍是下一阶段停点。 | F001 正式需求规格阶段 |
 | 2026-12-01 | 用户在 spec S1 评审后回复“继续”，确认规格并进入设计；本次不修改已确认 AC。 | F001 设计阶段 |
 | 2026-12-01 | 完成 D1 与24项设计清单/C1–C8检查，登记17020～17025设计预留；等待design阶段确认，不创建QA/tasks或业务代码。 | F001设计评审与确认阶段 |
+| 2026-12-02 | 用户确认D1，完成双仓普通采集、三张T+1表、四指标查询及旧入口隔离；六个错误已实现；不变量不变。 | 本地开发验证与审查，未推送、部署或生产回填 |

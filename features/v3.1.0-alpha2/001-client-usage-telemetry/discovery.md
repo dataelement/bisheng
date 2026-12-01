@@ -1,8 +1,8 @@
 # Spec Discovery：客户端使用分析埋点与数据查询
 
 - 日期：2026-12-01
-- 状态：Discovery 和 [spec S1](./spec.md) 均已确认（2026-12-01）；[design D1](./design.md) 已编写并完成清单评审，待设计确认，tasks 和业务实现尚未开始。
-- 确认依据：用户“就按旧数据默认租户1的方案，继续按SDD规范推进开发”确认Discovery；在spec提交后回复“继续”确认spec S1。只保留尚未确认的design阶段停点。
+- 状态：Discovery 和 [spec S1](./spec.md) 均已确认（2026-12-01）；[design D1](./design.md) 已于2026-12-02确认，双仓实现和开发验证已完成，真实环境验收边界见validation。
+- 确认依据：用户“就按旧数据默认租户1的方案，继续按SDD规范推进开发”确认Discovery；在spec提交后回复“继续”确认spec S1。2026-12-02再次“继续”确认design D1，三个固定确认点均已完成。
 - 关联 PRD：[BISHENG 客户端使用分析｜后端数据开发需求](https://dataelem.feishu.cn/wiki/H40Iw894cietQdkLroac2Z9ynnd)。正文与评论已在本次对话前序读取，以下用户修正优先于原 PRD/Demo。
 - 关联 Demo：用户提供的离线 v16，SHA-256 为 `47038a81fa0101c32f765a08c80b8bbed9c864ed2deb6bdb85f8f1d1492d69fd`。仅静态核对及样例复算，未进行页面交互验收。
 - 技术调研输入：[采集与查询方案](../../../docs/architecture/proposals/2026-12-01-client-usage-telemetry.md)。该文件不替代 SDD 的阶段确认。
@@ -12,7 +12,7 @@
 
 实现客户端普通埋点 → BiSheng 接收 → 现有 T+1 开源中间表同步 → 指标查询/看板指标接入。Token 读取既有计量结果；新增提交和执行数据不建设统计 SQL 账本或强一致投影。支持成员、部门、日/小时和所选周期，覆盖 Token、原始主动对话轮数及绝对/相对活跃时长。
 
-本轮按 Full SDD 推进。用户已经授权开发，但项目仍要求 Discovery、spec、design 三个阶段分别确认；当前不是已通过设计或实施验收。后续正式 spec 只写 What 和验收，How 进入 design，设计确认后按模板编写 QA 用例和 tasks，再实施与测试。
+本特性按Full SDD推进，三个固定确认点均已完成。spec保存已确认目标，design保存当前实现；八列QA参考、tasks、任务审查及开发验证均独立留档，开发验证不等于真实部署验收。
 
 此处的数据交付不包含将离线 Demo 全量迁入正式 UI，也不包含发布、部署、远端推送或创建 PR。客户端基于指定版本进行企业埋点采集配套；BiSheng 提供数据集及查询能力，页面业务由调用方接入。后续提交/PR 操作继续遵守两个仓库各自的规则。
 
@@ -31,7 +31,7 @@
 | U-09 | 消息成功发送到服务端即可埋点，不考虑持久化落盘级别 | 以运行端服务端成功接收新消息/附件为触发，不增加 ACK 前落盘、WAL、持久上报账本或崩溃零丢失保证 |
 | U-10 | 旧数据不存在 tenant_id 时默认按租户 1 兼容，不再核对用户映射 | 不做全量历史回填。租户 1 可查缺字段/null 的旧记录和显式 1；子租户只查显式属于自己的记录，所有统计入口统一执行 |
 
-租户字段建议：在默认 UserContext 内增加与 user_id 同级的 tenant_id，新写入由服务端认证上下文显式填充；旧文档缺字段按用户最新决策固定视为租户 1。该方案同时覆盖原始埋点和继承 UserContext 的中间表，具体字段/mapping 在 design 落定。
+租户字段建议：在默认 UserContext 内增加与 user_id 同级的 tenant_id，新写入由服务端认证上下文显式填充；旧文档缺字段按用户最新决策固定视为租户 1。该方案同时覆盖原始埋点和继承 UserContext 的中间表，实际字段/mapping见design D1。
 
 历史兼容随租户隔离一起交付：租户 1 查询“显式 tenant=1 OR 缺字段”，其他租户只查询显式 tenant。该兼容长期保留，无需数据迁移或用户归属映射；新写入不能用默认 1 代替真实租户解析。生产规模见 [只读盘点](./production-data-volume-20261201.md)，未执行生产回填。
 
@@ -53,7 +53,7 @@
 - 部门/成员 × 日/小时二维热力图；热力图“运行时长”使用相对时长，前端以分钟显示。
 - 部门直属与含全部下级两种范围；部门对比允许多选和父子重叠，但总计按实际范围去重，不能相加重叠比较行。
 - 成员列表支持直属/下属，已有组织目录提供成员名称和归属；已同步期间无记录的成员可补零，表示已收集数据内为零，不新增人数统计。
-- 建议保留部门对比的人均模式：复用查询时授权目录全员作分母，含零用量成员，本期/上期使用同一分母。不新增人数采集、人数卡片或使用率，历史查询也明确是当前目录口径；见 P-01 待确认项。
+- 建议保留部门对比的人均模式：复用查询时授权目录全员作分母，含零用量成员，本期/上期使用同一分母。不新增人数采集、人数卡片或使用率，历史查询也明确是当前目录口径；见已纳入spec的P-01。
 - 全范围按 Token、主动轮数、绝对时长、相对时长排序，再稳定分页；二维结果的行/列合计保持同范围一致。
 - 概览、热力图、对比组件各自持有筛选，必须按各自的日期/组织查询。
 - 复杂时长由统一专用算法承担。若注册为看板虚拟指标，新增受控分派调用该算法；不能仅设 `is_virtual=true` 或相加原始 Agent 耗时。
@@ -101,7 +101,7 @@
 | sessionStats 的 turns 要有闭合 step，llmMs/toolMs 是各段累计 | 锁定包 `dsh-session-stats/src/types.ts`、`src/projection.ts` | 不能用 sessionStats.turns 替代已接受提交，也不能直接加它的耗时当绝对/相对时长 |
 | V1.4.0 限定企业功能白名单，禁止在下游直接修改 src/host、公共插件和 patches | 客户端 `AGENTS.md`、`docs/downstream-architecture.md`、`scripts/verify-upstream-boundary.mjs` | 优先企业插件公开事件；若状态接缝确有缺口，需要记录上游依赖，不覆盖内部方法或改门禁 |
 
-本次仅把五个锁定版本的官方 npm 包下载到临时目录检查源码，未执行安装脚本或会话代码。已对 telemetry、stats、agent、api-session-controller、session 五个包分别计算 tarball SHA-512，与客户端 `package-lock.json` 的版本及 integrity 全部一致（5/5）；这只是依赖来源核验，不是功能测试。
+Discovery阶段仅把五个锁定版本的官方 npm 包下载到临时目录检查源码，未执行安装脚本或会话代码。已对 telemetry、stats、agent、api-session-controller、session 五个包分别计算 tarball SHA-512，与客户端 `package-lock.json` 的版本及 integrity 全部一致（5/5）；这只是依赖来源核验，不是功能测试。
 
 ## 6. 实施前必须在设计阶段解决的技术问题
 
@@ -125,9 +125,9 @@
 | 双仓基线与隔离 | 已完成 | 保留发布线引用和原工作区 |
 | 版本契约与 Discovery | 用户已确认 | U-10 历史默认租户 1 固定；按本次继续指令进入 spec |
 | spec + `/sdd-review spec` | S1 已评审（LGTM），用户已确认 | [41 条 EARS AC](./spec.md)、[结论](./spec-review.md)与[覆盖记录](./spec-review-evidence.md) |
-| design + `/sdd-review design` | D1 已编写、清单评审 LGTM，待用户确认 | [设计](./design.md)、[评审结论](./design-review.md)和[逐项依据](./design-review-evidence.md)；尚未开始实施 |
-| QA 用例与 tasks | 尚未开始 | 设计确认后读取八列表格模板，再拆任务并评审 |
-| 双仓实现与任务评审 | 尚未开始 | 采集、接收、生产、查询的业务闭环及回归 |
-| E2E 与特性审查 | 尚未开始 | 按技能和两仓规范执行；真实环境限制单列，不以 mock 结果替代部署验收 |
+| design + `/sdd-review design` | D1 已评审LGTM，2026-12-02用户已确认 | [设计](./design.md)、[评审结论](./design-review.md)和[逐项依据](./design-review-evidence.md)；进入实施 |
+| QA 用例与 tasks | 已生成并检查/评审 | 设计确认后读取八列表格模板，再拆任务并评审 |
+| 双仓实现与任务评审 | 本地实现完成 | 采集、接收、生产、查询闭环及task-reviews |
+| E2E 与特性审查 | 开发环境完成 | validation/code-review记录，真实环境限制单列 |
 
-当前没有业务实现、功能测试或部署结果可报告。未创建 PR、未推送远端。
+当前实现、验证和审查见 [tasks](./tasks.md)、[validation](./validation.md)、[code-review](./code-review.md)。未创建PR、未推送或部署。

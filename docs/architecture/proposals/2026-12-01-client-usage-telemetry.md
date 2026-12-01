@@ -1,7 +1,7 @@
 # BISHENG 客户端使用分析：数据采集与查询技术方案
 
 - 日期：2026-12-01
-- 状态：SDD 调研输入；Discovery 与 [spec S1](../../../features/v3.1.0-alpha2/001-client-usage-telemetry/spec.md) 已确认；正式事件/字段/表名、接口与算法以 [design D1](../../../features/v3.1.0-alpha2/001-client-usage-telemetry/design.md) 为准（待设计确认）。下文保留调研推演，不能将其临时命名作为实施契约，尚未实施。
+- 状态：SDD 调研输入；Discovery 与 [spec S1](../../../features/v3.1.0-alpha2/001-client-usage-telemetry/spec.md) 已确认；正式事件/字段/表名、接口与算法以 [design D1](../../../features/v3.1.0-alpha2/001-client-usage-telemetry/design.md) 为准（D1已于2026-12-02确认并实施）。下文保留历史调研推演，其临时命名不是实施契约；最新实现与验证请读design及同目录validation。
 - PRD：[客户端使用分析｜后端数据开发需求](https://dataelem.feishu.cn/wiki/H40Iw894cietQdkLroac2Z9ynnd)；用户修正优先于 PRD/Demo。
 - BiSheng 基线：`origin/feat/3.1.0-alpha2` / `21c0c9a0843b497e1c3ca74b2f155b220facab4f`；分支 `codex/alpha2-client-usage-telemetry`。
 - 客户端基线：`origin/V1.4.0` / `25173d401471f6e15e5b8cfe3d1d03d913a8ed24`；分支 `codex/v140-client-usage-telemetry`。
