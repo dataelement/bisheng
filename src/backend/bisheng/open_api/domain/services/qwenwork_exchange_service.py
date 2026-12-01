@@ -47,10 +47,12 @@ GRANT_SESSION = "session"
 
 # userinfo answers reused for the same token, keyed by its SHA-256 — the token
 # itself is never kept. Per process: a miss only costs one extra SSO call.
-# A rejected token is cached too (value ``None``), so replaying one garbage
-# bearer does not turn this endpoint into a load generator against the SSO.
-# The cached value is the list of employee ids the answer offered, in the order
-# the configured fields name them; no other attribute of the answer is kept.
+# A rejected token is cached too (value ``None``), and so is an answer without a
+# usable id (value ``()``), so neither replaying one garbage bearer nor a
+# misconfigured field turns this endpoint into a load generator against the SSO.
+# Otherwise the cached value is the list of employee ids the answer offered, in
+# the order the configured fields name them; no other attribute of the answer
+# is kept.
 _identity_cache: dict[str, tuple[float, tuple[str, ...] | None]] = {}
 _IDENTITY_CACHE_MAX = 10_000
 
@@ -138,6 +140,10 @@ class QwenworkExchangeService:
         if cached is not None and cached[0] > now:
             if cached[1] is None:
                 raise QwenworkSsoTokenInvalidError()
+            if not cached[1]:
+                # The answer was cached without a usable id: the configured
+                # field does not match what this SSO answers.
+                raise QwenworkSsoUnavailableError()
             return cached[1]
 
         try:
@@ -163,6 +169,10 @@ class QwenworkExchangeService:
             raise QwenworkSsoUnavailableError() from exc
 
         candidates = cls._candidate_ids(payload)
+        # The answer is cached before it is judged: a configured field that does
+        # not match what the SSO answers must not turn this endpoint into a
+        # load generator against the SSO.
+        cls._remember(key, now, candidates)
         if not candidates:
             # A configuration mismatch, not the caller's fault: name the fields
             # so an operator can fix it, never the payload.
@@ -172,7 +182,6 @@ class QwenworkExchangeService:
             )
             raise QwenworkSsoUnavailableError()
 
-        cls._remember(key, now, candidates)
         return candidates
 
     @classmethod

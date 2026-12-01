@@ -349,6 +349,19 @@ async def test_sso_failures_are_reported_as_unavailable(client, sso):
         assert response.json()["status_code"] == QwenworkSsoUnavailableError.Code
 
 
+async def test_an_answer_without_a_usable_id_is_cached(client, sso):
+    """A configured field the SSO does not answer must not keep hitting the SSO."""
+
+    sso.answers["token-no-id"] = (200, {"name": "Alice"})
+
+    for _ in range(3):
+        response = await client.post("/api/v1/open-api/qwenwork/exchange", json={}, headers=_auth("token-no-id"))
+        assert response.status_code == 503
+        assert response.json()["status_code"] == QwenworkSsoUnavailableError.Code
+
+    assert sso.calls == 1
+
+
 async def test_userinfo_answer_is_cached_per_token(client, sso):
     """Repeated exchanges with the same token ask the SSO once."""
 

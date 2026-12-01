@@ -86,7 +86,7 @@ SSO 令牌不写日志、不进 URL、不存 localStorage（jsBridge 文档要�
 
 ## 8. 测试
 
-- 后端 `test/open_api/test_qwenwork_exchange.py`：30 例，覆盖 AC-01 至 AC-09（userinfo 用 `httpx.MockTransport` 模拟）。
+- 后端 `test/open_api/test_qwenwork_exchange.py`：31 例，覆盖 AC-01 至 AC-09（userinfo 用 `httpx.MockTransport` 模拟）。
 - client `pages/QwenworkSso/qwenworkSignIn.test.ts`：13 例，覆盖 AC-10。
 
 ## 9. 评审处置（codex，2026-12-01）
@@ -117,6 +117,7 @@ SSO 令牌不写日志、不进 URL、不存 localStorage（jsBridge 文档要�
 | 文档与代码不一致：仍写「按顺序尝试」「调用方挑一个」（中） | spec AC-03、design §3 与 §4、配置字段说明同步改成现在的口径 |
 | `ruff` 导入顺序报错 I001，闸门过不去（中） | 修正导入顺序 |
 | 缓存满时整份清空（低） | 改为先进先出淘汰一半，不再一次清空 |
+| 配置字段写错时，每次换票都打一次统一认证（中） | 「200 但取不出 id」的应答也缓存，不再反复打统一认证 |
 | 空 `user_id_field` 要到运行期才暴露（低） | 启动时校验并报错 |
 | 候选逐个查库，一次换票多查几次（低） | 合并成一条 `IN` 查询 |
 | 审计里的来源 IP 直接采信 `X-Forwarded-For`（低） | 不改公共工具函数（影响面大）；该 IP 只作排查线索，见 design §7 |
