@@ -45,6 +45,7 @@ export async function getModulesApi(): Promise<{ data: any[] }> {
             { name: 'log.systemIdEnum.tenant', value: 'tenant' },
             { name: 'log.systemIdEnum.llm', value: 'llm' },
             { name: 'log.systemIdEnum.approval', value: 'approval' },
+            { name: 'log.systemIdEnum.open_api', value: 'open_api' },
         ],
 
     }
@@ -105,6 +106,11 @@ const actions = [
     { name: 'log.eventTypeEnum.approvalScenarioToggle', value: 'approval.scenario.toggle' },
     { name: 'log.eventTypeEnum.approvalScenarioCreate', value: 'approval.scenario.create' },
     { name: 'log.eventTypeEnum.approvalMenuAccessRevokeGrant', value: 'approval.menu_access.revoke_grant' },
+    // Qwen Office seamless sign-in (COFCO): the exchange refuses with HTTP
+    // 200 and a business code, so the audit is the only place a refusal shows
+    // up. Keep in sync with backend `_UI_VISIBLE_V2_ACTIONS`.
+    { name: 'log.eventTypeEnum.openApiQwenworkExchange', value: 'open_api.qwenwork.exchange' },
+    { name: 'log.eventTypeEnum.openApiQwenworkExchangeRefused', value: 'open_api.qwenwork.exchange_refused' },
 ];
 
 // 全部操作行为
@@ -125,6 +131,7 @@ export async function getActionsByModuleApi(moduleId) {
         case 'tenant': return actions.filter(a => a.value.startsWith('tenant.'))
         case 'llm': return actions.filter(a => a.value.startsWith('llm.server.'))
         case 'approval': return actions.filter(a => a.value.startsWith('approval.'))
+        case 'open_api': return actions.filter(a => a.value.startsWith('open_api.'))
     }
 }
 

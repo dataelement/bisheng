@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict
 
 from bisheng.common.errcode.open_api import QwenworkSsoError, QwenworkSsoTokenInvalidError
 from bisheng.common.schemas.api import UnifiedResponseModel, resp_200
+from bisheng.open_api.api.exception_handlers import open_api_auth_exception_handler
 from bisheng.open_api.domain.schemas.personal_token import PersonalTokenIssued
 from bisheng.open_api.domain.services.qwenwork_exchange_service import (
     GRANT_PAT,
@@ -85,4 +86,10 @@ async def exchange(
         # never reaches the caller as an HTTP status an ingress could alert
         # on. It is written to the audit instead, where support can find it.
         await QwenworkExchangeService.audit_refusal(exc, ip_address=ip_address)
-        raise
+        # The refusal goes back through the platform's own handler, so its body
+        # is the one every other v1 error has. The header is added here
+        # because the handler builds its own response: a 200 without it may be
+        # cached by whatever sits in between.
+        refusal = await open_api_auth_exception_handler(request, exc)
+        refusal.headers["Cache-Control"] = "no-store"
+        return refusal

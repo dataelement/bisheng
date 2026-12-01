@@ -18,6 +18,7 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
+from sqlmodel import select
 
 from bisheng.common.errcode.open_api import (
     QwenworkSsoDisabledError,
@@ -307,15 +308,58 @@ async def test_two_fields_with_the_same_id_name_one_account(client, sso, employe
     assert audits[-1]["operator_id"] == employees["ids"]["alice"]
 
 
-async def test_an_id_written_in_another_case_names_the_same_account(client, sso, employees, monkeypatch):
-    """The database compares ids case-insensitively; the exchange has to as well."""
+async def test_the_rows_an_id_names_are_the_rows_the_database_says(client, sso, employees, open_api_db, monkeypatch):
+    """Which rows an id names is the database's call, not Python's.
 
-    monkeypatch.setattr(settings.open_api.qwenwork_sso, "user_id_field", "primary,secondary")
-    sso.answers["token-case"] = (200, {"primary": "E1001", "secondary": "e1001"})
+    Two ids that differ only in case are one id to a case-insensitive
+    database and two to a case-sensitive one. The exchange follows whatever
+    the database says: one row is signed in, more than one is refused — it
+    never picks one of them.
+    """
 
+    monkeypatch.setattr(settings.open_api.qwenwork_sso, "user_source", "")
+    monkeypatch.setattr(settings.open_api.qwenwork_sso, "user_id_field", "primary")
+    async with open_api_db() as session:
+        upper = User(user_name="dana", password="unused", delete=0, source="sso", external_id="E7007")
+        lower = User(user_name="dana-lower", password="unused", delete=0, source="wecom", external_id="e7007")
+        session.add_all([upper, lower])
+        await session.flush()
+        for user in (upper, lower):
+            session.add(UserTenant(user_id=user.user_id, tenant_id=1, status="active", is_active=1))
+        await session.commit()
+        named = list((await session.exec(select(User).where(User.external_id == "E7007", User.delete == 0))).all())
+
+    sso.answers["token-case"] = (200, {"primary": "E7007"})
     response = await _exchange(client, "token-case")
 
+    body = response.json()
+    if len(named) == 1:
+        # One row: the employee it names is signed in.
+        assert body["status_code"] == 200
+        audits = [e for e in employees["audits"] if e.get("action") == "open_api.qwenwork.exchange"]
+        assert audits[-1]["operator_id"] == named[0].user_id
+    else:
+        # More than one: the answer would be a choice, so it is refused.
+        assert body["status_code"] == QwenworkSsoUnavailableError.Code
+        assert body["status_message"] == MSG_AMBIGUOUS_ACCOUNT
+
+
+async def test_a_row_without_an_external_id_names_nobody(client, sso, employees, open_api_db):
+    """A row with no id must not answer an id the SSO could offer."""
+
+    async with open_api_db() as session:
+        empty = User(user_name="empty", password="unused", delete=0, source="sso", external_id=None)
+        blank = User(user_name="blank", password="unused", delete=0, source="sso", external_id="   ")
+        session.add_all([empty, blank])
+        await session.flush()
+        for user in (empty, blank):
+            session.add(UserTenant(user_id=user.user_id, tenant_id=1, status="active", is_active=1))
+        await session.commit()
+
+    response = await _exchange(client)
+
     assert response.status_code == 200
+    # Alice is signed in: the two rows without an id name nobody.
     audits = [e for e in employees["audits"] if e.get("action") == "open_api.qwenwork.exchange"]
     assert audits[-1]["operator_id"] == employees["ids"]["alice"]
 
@@ -484,8 +528,25 @@ async def test_a_refusal_is_written_to_the_audit(client, sso, employees):
     refusals = [e for e in employees["audits"] if e.get("action") == "open_api.qwenwork.exchange_refused"]
     assert refusals
     assert refusals[-1]["metadata"]["code"] == QwenworkSsoUserNotFoundError.Code
+    # The reason code says which kind of refusal this was.
+    assert refusals[-1]["metadata"]["reason_code"] == exchange_module.AUDIT_REASON_NO_ACCOUNT
     # The audit names the reason, never the employee.
     assert "E9999" not in str(refusals[-1])
+
+
+async def test_a_refusal_is_not_cacheable(client, sso):
+    """The refusal is a 200 like every other answer; nothing may keep it.
+
+    The body carries the business code, so a cache that keeps the answer
+    would hand the next caller a refusal that is no longer true.
+    """
+
+    sso.answers["token-of-stranger"] = (200, {"sub": "E9999"})
+
+    response = await _exchange(client, "token-of-stranger")
+
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
 
 
 async def test_a_rejected_token_is_not_written_to_the_audit(client, sso, employees):
@@ -495,6 +556,56 @@ async def test_a_rejected_token_is_not_written_to_the_audit(client, sso, employe
 
     refusals = [e for e in employees["audits"] if e.get("action") == "open_api.qwenwork.exchange_refused"]
     assert not refusals
+
+
+async def test_a_sign_in_service_that_is_down_is_not_written_to_the_audit(client, sso, employees):
+    """A service that is down repeats itself for every caller: the log is where it belongs.
+
+    One audit row per caller fills the table and tells the operator nothing
+    new. Only a decision about an account is written down.
+    """
+
+    sso.answers["token-outage"] = (500, {"error": "boom"})
+    sso.answers["token-html"] = (200, "<html>login</html>")
+    sso.answers["token-no-id"] = (200, {"name": "Alice"})
+
+    for token in ("token-outage", "token-html", "token-no-id"):
+        response = await _exchange(client, token)
+        assert response.json()["status_code"] == QwenworkSsoUnavailableError.Code, token
+
+    refusals = [e for e in employees["audits"] if e.get("action") == "open_api.qwenwork.exchange_refused"]
+    assert not refusals
+
+
+async def test_an_ambiguous_answer_is_written_to_the_audit(client, sso, employees, monkeypatch):
+    """An answer naming two accounts is a fact about the deployment: it is written down."""
+
+    monkeypatch.setattr(settings.open_api.qwenwork_sso, "user_source", "")
+    sso.answers["token-ambiguous"] = (200, {"sub": "E1001"})
+
+    response = await _exchange(client, "token-ambiguous")
+
+    assert response.json()["status_code"] == QwenworkSsoUnavailableError.Code
+    refusals = [e for e in employees["audits"] if e.get("action") == "open_api.qwenwork.exchange_refused"]
+    assert refusals
+    assert refusals[-1]["metadata"]["reason_code"] == exchange_module.AUDIT_REASON_AMBIGUOUS_ACCOUNT
+
+
+async def test_an_audit_that_cannot_be_written_does_not_fail_the_exchange(client, sso, employees, monkeypatch):
+    """The credential is already issued; a broken audit must not undo it."""
+
+    async def broken(**kwargs):
+        if kwargs.get("action") == "open_api.qwenwork.exchange":
+            raise RuntimeError("the audit table is down")
+        return None
+
+    monkeypatch.setattr(exchange_module.AuditLogDao, "ainsert_v2", broken)
+
+    response = await _exchange(client, grant="pat")
+
+    assert response.status_code == 200
+    assert response.json()["status_code"] == 200
+    assert response.json()["data"]["plaintext"].startswith("bs-pat-")
 
 
 async def test_an_employee_is_active_in_one_tenant_only(client, sso, employees, open_api_db):
@@ -631,46 +742,6 @@ def test_too_many_candidate_fields_fail_at_boot():
     with pytest.raises(ValidationError):
         QwenworkSsoConf(user_id_field=",".join(f"f{index}" for index in range(MAX_USER_ID_FIELDS + 1)))
     assert QwenworkSsoConf(user_id_field=",".join(f"f{index}" for index in range(MAX_USER_ID_FIELDS)))
-
-
-def test_ids_are_grouped_the_way_the_database_compares_them():
-    """MySQL compares ids case-insensitively and ignores trailing spaces.
-
-    The rows a query returns are grouped by the same rule, or an id the
-    database calls equal to two rows would be filed under two groups — and
-    the exchange could pick one of them.
-    """
-
-    from bisheng.open_api.domain.services.qwenwork_exchange_service import _id_key
-
-    assert _id_key("E1001") == _id_key("e1001")
-    assert _id_key("E1001") == _id_key("E1001  ")
-    # A leading space is not a trailing one: the database does not ignore it.
-    assert _id_key(" E1001") != _id_key("E1001")
-
-
-def test_rows_the_database_calls_equal_are_grouped_together():
-    """A case-insensitive database answers one id with two rows.
-
-    Grouped by the raw text they would be two ids, and the exchange would
-    sign in one of the two employees instead of refusing.
-    """
-
-    upper = User(user_name="alice", password="unused", delete=0, source="sso", external_id="E1001")
-    lower = User(user_name="alice-again", password="unused", delete=0, source="sso", external_id="e1001")
-
-    grouped = QwenworkExchangeService._group_accounts([upper, lower])
-
-    assert len(grouped) == 1
-    assert len(next(iter(grouped.values()))) == 2
-
-
-def test_a_row_without_an_external_id_names_nobody():
-    """A row with no id must not end up under the key of an id the SSO could answer."""
-
-    empty = User(user_name="empty", password="unused", delete=0, source="sso", external_id=None)
-
-    assert QwenworkExchangeService._group_accounts([empty]) == {}
 
 
 def test_userinfo_must_be_https_except_on_loopback():

@@ -199,6 +199,11 @@ _UI_VISIBLE_V2_ACTIONS: Tuple[str, ...] = (
     'approval.scenario.create',
     'approval.exception.skip_node',
     'approval.menu_access.revoke_grant',
+    # Qwen Office sign-in (COFCO): the exchange answers with HTTP 200 and a
+    # business code, so a refused exchange is invisible in the HTTP status.
+    # These two actions are where support looks for it.
+    'open_api.qwenwork.exchange',
+    'open_api.qwenwork.exchange_refused',
 )
 
 # Synthetic system_id namespace → action prefix. The frontend `getModulesApi`
@@ -208,6 +213,8 @@ _V2_NAMESPACE_TO_ACTION_PREFIX: Dict[str, str] = {
     'tenant': 'tenant.',
     'llm': 'llm.server.',
     'approval': 'approval.',
+    # Qwen Office sign-in (COFCO): the exchange and its refusals.
+    'open_api': 'open_api.',
 }
 
 

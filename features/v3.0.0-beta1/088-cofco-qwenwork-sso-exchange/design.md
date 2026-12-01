@@ -14,7 +14,7 @@ sequenceDiagram
     C->>Z: POST /api/v1/open-api/qwenwork/exchange<br/>Authorization: Bearer <SSO 令牌>
     Z->>S: GET userinfo（同一把令牌）
     S-->>Z: {账号号: ..., 工号: ...}<br/>（候选字段都取一遍）
-    Z->>Z: source + external_id 精确匹配<br/>不开户、不改部门
+    Z->>Z: 按数据库的方式比较员工号<br/>（source 由 user_source 过滤）<br/>不开户、不改部门
     Z-->>C: grant=pat：只读令牌（qwenwork 位）<br/>grant=session：网页会话
 ```
 
@@ -44,7 +44,7 @@ sequenceDiagram
 | `allow_session` | false | 是否允许 `grant=session`；默认关，开启网页免登是显式决定 |
 | `session_ttl_minutes` | 120 | 网页会话有效期，不超过平台 JWT 有效期 |
 
-员工号按数据库的比较方式比较：MySQL 的 `utf8mb4_unicode_ci` 不区分大小写、忽略尾随空格（`PAD-SPACE`），所以入库的行与应答里的候选值都按同样的规则归组，否则数据库认为相等的两行会被拆成两组，接口会在两行里挑一行。归组只看 id 本身，不看 `source`——`source` 由 `user_source` 过滤。
+员工号按数据库的比较方式比较，而且比较这件事交给数据库做：查询里对每个候选打一个 `CASE WHEN user.external_id = <候选>` 的标记，命中的行按标记归组，于是归组结果就是数据库自己的答案。MySQL 的 `utf8mb4_unicode_ci` 不区分大小写、忽略尾随空格（`PAD-SPACE`）、也忽略重音，Python 里的 `lower()` 都不等价；若 Python 另立一套规则，两套规则不一致时，数据库认为相等的两行会被拆成两组，接口就会在两行里挑一行。归组只看 id 本身，不看 `source`——`source` 由 `user_source` 过滤。
 
 ## 4. 错误码
 
@@ -55,7 +55,11 @@ sequenceDiagram
 | 26062 | 知源没有对应的有效账号（含账号没有有效租户归属） | 联系管理员，不重试 |
 | 26063 | 统一认证不可用、应答不合约定，或应答指向多个账号 | 稍后重试；运维核对 `user_id_field` 与 `user_source`，以及组织同步写了几行 |
 
-四个码都走 HTTP 200：换票接口挂在 `/api/v1` 下，平台 v1 的约定是业务码放在响应体的 `status_code` 里（`open_api/api/exception_handlers.py` 只给 `/api/v2` 真实 HTTP 状态）。落地页与套件脚本都读业务码，不受影响；代价是被拒的换票在 HTTP 状态上看不出来，所以另写审计 `open_api.qwenwork.exchange_refused`（业务码、原因、来源 IP，不含员工号与令牌），日志里另记命中的行数与员工号。
+26063 有五种原因，拒绝的应答各自写明是哪一种：统一认证不可达、应答不可读、应答里取不到员工号、应答指向多个账号、答应的 HTTP 状态是错误（5xx）。
+
+四个码都走 HTTP 200：换票接口挂在 `/api/v1` 下，平台 v1 的约定是业务码放在响应体的 `status_code` 里（`open_api/api/exception_handlers.py` 只给 `/api/v2` 真实 HTTP 状态）。落地页与套件脚本都读业务码，不受影响；代价是被拒的换票在 HTTP 状态上看不出来，所以另写审计 `open_api.qwenwork.exchange_refused`（业务码、原因、来源 IP，不含员工号与令牌），日志里另记命中的行数与员工号。被拒的应答同样带 `Cache-Control: no-store`：它也是 HTTP 200，中间的一层缓存不该把它留下。
+
+审计只记「关于账号的决定」：知源没有这个账号（26062）与应答指向多个账号（26063 的一种）写审计；统一认证不可用、应答不可读、取不到员工号（26063 的其余三种）与令牌不被认（26061）不写审计——服务不可用时每个调用方都会写一行，表里全是重复，运维看不出新东西（design §9 第四轮）。审计行带机器可读的原因码 `reason_code`（`no_account` / `ambiguous_account`）与业务码 `code`。
 
 26050 已被 `feat/cofco-pat-only` 占用，因此从 26060 起编。
 
@@ -87,12 +91,16 @@ SSO 令牌不写日志、不进 URL、不存 localStorage（jsBridge 文档要�
 | `saveConfig` 写入的是成员自定义连接器，可能受千问「成员自行添加连接器」访问策略限制 | 中粮确认：成员自行添加仅用于测试，正式部署走千问专属市场，不受该策略限制；仍保留 `ZHIYUAN_CONNECTOR_SYNC=off` 兜底 |
 | 两条同步各写一行时，一名员工在库里是两行 | 换票按「应答只能命中一个账号」处理，命中两行即 26063；部署须保证一名员工一行（design §10） |
 | 被拒的换票在 HTTP 状态上看不出来（平台 v1 约定回 200） | 拒绝另写审计 `open_api.qwenwork.exchange_refused`（业务码、原因、来源 IP），日志另记命中的行数与员工号；接入层若要按状态告警，得先按业务码解析 |
-| 员工号按数据库的方式比较（不区分大小写、忽略尾随空格） | 入库行与候选值按同样的规则归组，数据库认为相等的两行不会被拆开；组内多于一行即拒绝 |
+| 员工号按数据库的方式比较（不区分大小写、忽略尾随空格与重音） | 比较交给数据库做：候选逐个在 `external_id` 列上打标记，命中的行按标记归组，数据库认为相等的两行不会被拆开；组内多于一行即拒绝。Python 不再另立一套比较规则 |
+| 拒绝的审计行在运维审计页看不见（v2 动作默认不出现在列表里） | 两个动作已进白名单 `_UI_VISIBLE_V2_ACTIONS`，并加了模块筛选「开放平台」与三语文案；否则被拒的换票在页面上根本查不到 |
+| 统一认证不可用时每次换票都写一行审计 | 只写「关于账号的决定」（26062、指向多个账号）；服务不可用不写审计，留在日志里 |
 | 审计里的来源 IP 直接取 `X-Forwarded-For` | 该 IP 只作排查线索，不作控制手段；换票本身不依赖 IP |
 
 ## 8. 测试
 
-- 后端 `test/open_api/test_qwenwork_exchange.py`：44 例，覆盖 AC-01 至 AC-09（userinfo 用 `httpx.MockTransport` 模拟）。用例挂在平台自己的异常处理器上，钉住的是部署真实会答的契约：HTTP 200 + 业务码。
+- 后端 `test/open_api/test_qwenwork_exchange.py`：46 例，覆盖 AC-01 至 AC-09（userinfo 用 `httpx.MockTransport` 模拟）。用例挂在平台自己的异常处理器上，钉住的是部署真实会答的契约：HTTP 200 + 业务码。员工号比较的用例不问「大小写算不算相等」，而是从库里问出这次比较命中几行，再断言换票的结果与之一致——比较归数据库说了算。
+- 后端 `test/audit/test_audit_log_v2.py`：另加 2 例，钉住两个换票动作在运维审计页可见、模块筛选能按 `open_api.` 前缀过滤。
+- platform `src/test/logActions.test.ts`：5 例，钉住动作列表、模块筛选与 i18n 键名。
 - client `pages/QwenworkSso/qwenworkSignIn.test.ts`：13 例，覆盖 AC-10。
 
 ## 9. 评审处置（codex，2026-12-01）
@@ -143,6 +151,19 @@ SSO 令牌不写日志、不进 URL、不存 localStorage（jsBridge 文档要�
 | 候选字段没有上限（低） | 启动时校验，候选超过 8 个即报错 |
 - 未做：接入层按 IP 限流（`limit_req`）作为兜底，见 design §7；统一认证不可达时不做负缓存，超时上限 5 秒。
 
+第四轮 codex（2026-12-01，同一分支 `b509d5b757` 之后）指出的问题：
+
+| 发现 | 处置 |
+|---|---|
+| 归组键用 Python 的一套比较规则（`lower` + 去尾随空格），与列的实际 collation 不一定一致（严重） | 比较交给数据库：候选逐个在 `external_id` 列上用 `CASE WHEN` 打标记，命中的行按标记归组；删掉 Python 的比较规则；用例改成「以库里的答案为准」，不再在用例里替数据库定规则 |
+| 拒绝审计行在运维审计页看不见（v2 动作默认不在白名单里），页面上查不到（严重） | 两个动作进白名单 `_UI_VISIBLE_V2_ACTIONS`；platform 前端补动作列表、模块筛选「开放平台」与三语文案；后端与前端各有用例钉住 |
+| 文档与代码不一致：仍写「精确匹配」（中） | design §1/§3、spec AC-03、专家侧附录C 3-38 统一改成「按数据库的方式比较」 |
+| 服务不可用时每次换票都写一行审计，审计表被填满（中） | 只写「关于账号的决定」（26062、指向多个账号），服务不可用不写审计；审计行加机器可读的原因码 `reason_code` |
+| 被拒的应答丢了 `Cache-Control: no-store`（低） | 拒绝的应答由平台自己的异常处理器生成，端点再补上这个头；用例钉住 |
+| 成功路径的审计没有异常保护，审计写不进去会让已经签发的凭据报错（低） | `_audit` 加 try/except，只记日志；用例钉住「审计写不进去，换票照样成功」 |
+| 上线前的核对 SQL 没有确认 `external_id` 列的比较方式（低） | design §10 补一条 `SHOW FULL COLUMNS FROM user LIKE 'external_id'`（同时确认库是 MySQL），并写明比较方式变了要重新核对候选值 |
+- 未做：来源 IP 直接取 `X-Forwarded-For`，可被伪造（低）——只作排查线索，见 design §7；接入层按 IP 限流（`limit_req`）作为兜底；统一认证不可达时不做负缓存，超时上限 5 秒。
+
 ## 10. 中粮环境核实（2026-12-01）
 
 在 105 验证环境（知源 + 网关 + 模拟 IAM）核实到的事实，改变了三处实现：
@@ -172,9 +193,14 @@ FROM user
 WHERE delete = 0 AND external_id IS NOT NULL AND external_id <> ''
 GROUP BY external_id
 HAVING COUNT(*) > 1;
+
+-- 3. external_id 列的比较方式（决定员工号怎么比），顺带确认库是 MySQL
+SHOW FULL COLUMNS FROM user LIKE 'external_id';
 ```
 
 第 1 条有结果，说明两名同步各写了一行：候选字段不能同时覆盖两个值域——收窄 `user_id_field` 到其中一个（组织同步写的那个，见下），或者让两条同步写同一个员工号。第 2 条有结果，说明同一个员工号被写了多行：`user_source` 要么填对来源，要么保持置空并接受「命中多行即拒绝」。核对完把 `user_id_field` 收窄成一项再开闸。
+
+第 3 条看 `Collation`：`utf8mb4_unicode_ci` 表示比较不区分大小写、忽略尾随空格与重音（换票的比较就是按这个口径做的）；若这一列是 `utf8mb4_bin` 之类的区分大小写的写法，比较结果就不同，收窄候选值时要按实际写入口径核对大小写。
 
 同一来源下同一个员工号不会重复：库里有唯一约束 `uk_user_source_external_id(source, external_id)`。
 

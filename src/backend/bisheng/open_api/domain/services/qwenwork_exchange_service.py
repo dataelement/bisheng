@@ -25,6 +25,7 @@ from typing import Any
 
 import httpx
 from loguru import logger
+from sqlalchemy import case
 from sqlmodel import select
 
 from bisheng.common.errcode.base import BaseErrorCode
@@ -56,15 +57,33 @@ MSG_SSO_UNREADABLE = "The unified sign-in service answered something we cannot r
 MSG_NO_USABLE_ID = "The unified sign-in answer carries no employee id we can look up"
 MSG_AMBIGUOUS_ACCOUNT = "The unified sign-in answer names more than one account here"
 
-# Refusals an operator has to see. A token the SSO does not know is not one
-# of them: that is a caller with a stale session, and it must not be able to
-# fill the audit table.
-_AUDITED_REFUSALS = frozenset(
-    {
-        QwenworkSsoUserNotFoundError.Code,
-        QwenworkSsoUnavailableError.Code,
-    }
-)
+# Refusals an operator has to see, and the reason code each is filed under.
+# A decision about an account — this person is not here, or the answer names
+# more than one — is a fact about the deployment, so it is written down. A
+# failure of the sign-in service is not: it repeats for every caller while the
+# service is down, and one row per caller fills the table without telling the
+# operator anything new. That one is in the log.
+AUDIT_REASON_NO_ACCOUNT = "no_account"
+AUDIT_REASON_AMBIGUOUS_ACCOUNT = "ambiguous_account"
+
+
+def _audited_refusal_reason(exc: BaseErrorCode) -> str | None:
+    """The reason code to file a refusal under, or ``None`` to not audit it.
+
+    An employee we do not have, and an answer that names more than one
+    account, are decisions about the deployment: an operator has to see them,
+    and they do not repeat themselves. A sign-in service that cannot be
+    reached, or answers something we cannot read, does repeat itself — once
+    per caller while it is down — so those stay in the log, where they are
+    already written with their cause.
+    """
+
+    if exc.code == QwenworkSsoUserNotFoundError.Code:
+        return AUDIT_REASON_NO_ACCOUNT
+    if exc.code == QwenworkSsoUnavailableError.Code and exc.message == MSG_AMBIGUOUS_ACCOUNT:
+        return AUDIT_REASON_AMBIGUOUS_ACCOUNT
+    return None
+
 
 # userinfo answers reused for the same token, keyed by its SHA-256 — the token
 # itself is never kept. Per process: a miss only costs one extra SSO call.
@@ -95,19 +114,6 @@ class QwenworkEmployee:
 
 def _token_key(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
-
-
-def _id_key(value: str) -> str:
-    """The key employee ids are grouped by.
-
-    MySQL compares them case-insensitively and ignores trailing spaces, so the
-    grouping here has to use the same rule: an id the database calls equal to
-    another must land in one group. Two groups for one id would let the
-    exchange pick one of two rows the database itself considers the same
-    employee.
-    """
-
-    return value.rstrip().lower()
 
 
 def _pick(payload: Any, dotted: str) -> Any:
@@ -259,8 +265,8 @@ class QwenworkExchangeService:
         candidates = await cls.verify_sso_token(token)
         accounts = await cls._accounts_by_external_id(candidates)
         matched: dict[int, User] = {}
-        for external_id in candidates:
-            users = accounts.get(_id_key(external_id), [])
+        for index, external_id in enumerate(candidates):
+            users = accounts.get(index, [])
             if len(users) > 1:
                 # (source, external_id) is unique; without a source filter two
                 # rows can match, and guessing between two people is not an option.
@@ -308,41 +314,42 @@ class QwenworkExchangeService:
         return QwenworkEmployee(user=user, holder=holder)
 
     @classmethod
-    async def _accounts_by_external_id(cls, external_ids: tuple[str, ...]) -> dict[str, list[User]]:
-        """The accounts the given ids name, in one query."""
+    async def _accounts_by_external_id(cls, external_ids: tuple[str, ...]) -> dict[int, list[User]]:
+        """The accounts the given ids name, in one query, grouped by id.
+
+        Which rows an id names is the database's call, not Python's. The
+        comparison stays on the column, so it follows the column's collation
+        — case, accents, trailing spaces — instead of a Python rule that only
+        approximates it; two rules that disagree would file a pair the
+        database calls equal under two groups, and the exchange would pick
+        one of the two instead of refusing.
+
+        Every returned row is marked with the ids it matched, so the grouping
+        below is the database's answer, not a second opinion about it.
+        """
 
         if not external_ids:
             return {}
         conf = cls._conf()
+        marks = [
+            case((User.external_id == external_id, 1), else_=0).label(f"match_{index}")
+            for index, external_id in enumerate(external_ids)
+        ]
         with bypass_tenant_filter():
             async with get_async_db_session() as session:
-                statement = select(User).where(
+                statement = select(User, *marks).where(
                     User.external_id.in_(list(external_ids)),
                     User.delete == 0,
                 )
                 if conf.user_source:
                     statement = statement.where(User.source == conf.user_source)
                 rows = list((await session.exec(statement)).all())
-        return cls._group_accounts(rows)
-
-    @staticmethod
-    def _group_accounts(rows: list[User]) -> dict[str, list[User]]:
-        """Group the rows the query returned by the id the database compares.
-
-        The database matched these rows for the ids we asked about, so the
-        grouping has to use the same comparison — otherwise an id the
-        database calls equal to two rows would be filed under two groups,
-        and the exchange would pick one of the two instead of refusing.
-        """
-
-        accounts: dict[str, list[User]] = {}
-        for user in rows:
-            external_id = user.external_id
-            if external_id is None or not str(external_id).strip():
-                # A row without an external id names nobody; it must not end
-                # up under the key of an id the SSO could answer with.
-                continue
-            accounts.setdefault(_id_key(str(external_id)), []).append(user)
+        accounts: dict[int, list[User]] = {}
+        for row in rows:
+            user = row[0]
+            for index, mark in enumerate(row[1:]):
+                if mark:
+                    accounts.setdefault(index, []).append(user)
         return accounts
 
     @classmethod
@@ -353,9 +360,14 @@ class QwenworkExchangeService:
         platform's v1 contract — so a refusal never shows up in an HTTP
         status. This row carries the code and the reason instead; no employee
         id and no token.
+
+        Only the refusals that are a fact about the deployment are written
+        down; a sign-in service that is down is not one of them (see
+        ``_audited_refusal_reason``).
         """
 
-        if exc.code not in _AUDITED_REFUSALS:
+        reason_code = _audited_refusal_reason(exc)
+        if reason_code is None:
             return
         try:
             await AuditLogDao.ainsert_v2(
@@ -366,7 +378,7 @@ class QwenworkExchangeService:
                 target_type="user",
                 reason=exc.message,
                 ip_address=ip_address,
-                metadata={"code": exc.code},
+                metadata={"code": exc.code, "reason_code": reason_code},
             )
         except Exception as audit_exc:  # a refusal must not fail twice
             logger.warning("qwenwork_sso refusal audit failed: {}", type(audit_exc).__name__)
@@ -485,17 +497,23 @@ class QwenworkExchangeService:
         credential_id: int | None = None,
         ip_address: str | None = None,
     ) -> None:
-        await AuditLogDao.ainsert_v2(
-            tenant_id=employee.tenant_id,
-            operator_id=int(employee.user.user_id),
-            operator_tenant_id=employee.tenant_id,
-            action="open_api.qwenwork.exchange",
-            target_type="user",
-            target_id=str(employee.user.user_id),
-            object_name=employee.user.user_name,
-            ip_address=ip_address,
-            metadata={"grant": grant, "credential_id": credential_id},
-        )
+        try:
+            await AuditLogDao.ainsert_v2(
+                tenant_id=employee.tenant_id,
+                operator_id=int(employee.user.user_id),
+                operator_tenant_id=employee.tenant_id,
+                action="open_api.qwenwork.exchange",
+                target_type="user",
+                target_id=str(employee.user.user_id),
+                object_name=employee.user.user_name,
+                ip_address=ip_address,
+                metadata={"grant": grant, "credential_id": credential_id},
+            )
+        except Exception as exc:
+            # The credential is already issued at this point: an audit that
+            # cannot be written must not turn a working sign-in into an
+            # error the caller would retry.
+            logger.warning("qwenwork_sso exchange audit failed: {}", type(exc).__name__)
 
 
 def clear_identity_cache() -> None:

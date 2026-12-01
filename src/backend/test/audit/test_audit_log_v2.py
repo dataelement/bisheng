@@ -18,7 +18,11 @@ from sqlmodel import Session, select
 # NOTE: importing AuditLog through the ORM pulls the full bisheng stack
 # (core.context → core.config → celery). Pytest's conftest pre-mocks this
 # chain; running this file via `pytest` is required, not direct `python -c`.
-from bisheng.database.models.audit_log import AuditLog
+from bisheng.database.models.audit_log import (
+    _V2_NAMESPACE_TO_ACTION_PREFIX,
+    AuditLog,
+    AuditLogDao,
+)
 
 
 @pytest.fixture(scope='module')
@@ -224,3 +228,28 @@ class TestVisibleForChildAdminSelect:
         ).one()
         rows = session.exec(select(AuditLog).where(predicate)).all()
         assert total == len(rows) == 3
+
+
+# =========================================================================
+# Qwen Office sign-in (COFCO): the audit page is where a refusal shows up
+# =========================================================================
+
+class TestQwenOfficeExchangeVisibility:
+
+    def test_a_refused_exchange_is_visible_in_the_audit_page(self, session):
+        """The exchange answers with HTTP 200 and a business code.
+
+        A refused exchange therefore never reaches the operator as an HTTP
+        status; the audit row is the only place it shows up, so the console's
+        audit page has to show it (a v2 row has no ``system_id`` — the page's
+        whitelist is the only way in).
+        """
+        _insert_v2(session, action='open_api.qwenwork.exchange_refused', tenant_id=1, operator_tenant_id=1)
+
+        rows = session.exec(select(AuditLog).where(AuditLogDao._ui_visible_predicate())).all()
+
+        assert [r.action for r in rows] == ['open_api.qwenwork.exchange_refused']
+
+    def test_the_open_api_namespace_filters_the_exchange_actions(self):
+        """The console's module dropdown maps to an action prefix."""
+        assert _V2_NAMESPACE_TO_ACTION_PREFIX['open_api'] == 'open_api.'
