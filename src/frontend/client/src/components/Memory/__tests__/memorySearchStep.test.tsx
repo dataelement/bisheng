@@ -43,6 +43,15 @@ const search = (id: string, ids: string[]): AgentEvent =>
     results: { redacted: true, op: "search", item_ids: ids, ok: true, reason_code: null },
   }) as unknown as AgentEvent;
 
+const write = (id: string, op: string, ids: string[]): AgentEvent =>
+  ({
+    type: "tool_call",
+    tool_call_id: id,
+    tool_name: "memory_write",
+    args: { redacted: true, op, item_ids: [] },
+    results: { redacted: true, op, item_ids: ids, ok: true, reason_code: null },
+  }) as unknown as AgentEvent;
+
 function MemorySettingsDestination() {
   const { pathname, state } = useLocation();
   return <h1>{pathname} for {state?.memoryItemId} from {state?.settingsOrigin?.path}</h1>;
@@ -102,4 +111,17 @@ it("does not open an empty search", () => {
   renderGroup([search("s1", [])]);
   expect(screen.queryByRole("button", { name: /memory\.step/ })).toBeNull();
   expect(screen.getByText("memory.step.done_search_empty")).toBeInTheDocument();
+});
+
+it("opens a correction to show the new item, not the replaced one", async () => {
+  renderGroup([write("w1", "correct", ["a", "old"])]);
+  fireEvent.click(screen.getByRole("button", { name: /memory\.step\.done_correct/ }));
+  expect(await screen.findByRole("link", { name: "Trip to Hainan in December" })).toBeInTheDocument();
+  expect(screen.getAllByRole("link")).toHaveLength(1);
+});
+
+it("does not open a forget", () => {
+  renderGroup([write("w1", "forget", ["a"])]);
+  expect(screen.queryByRole("button", { name: /memory\.step/ })).toBeNull();
+  expect(screen.getByText("memory.step.done_forget")).toBeInTheDocument();
 });
