@@ -3019,6 +3019,7 @@
     "recommendedApps": "推荐应用",
     "scrollToBottom": "回到底部",
     "messageQueued": "已发送，排队处理中",
+    "messageReadAtNextStep": "已发送，AI 会在下一步读取",
     "preview": "预览",
     "source": "源文件",
     "closeResearch": "关闭深度研究",

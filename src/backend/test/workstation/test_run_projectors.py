@@ -209,6 +209,31 @@ async def test_direct_takes_streamed_args_from_the_end_frame(store):
     assert calls[0]["args"] == {"file_path": "output/a.md", "content": "# A"}
 
 
+async def test_direct_stores_a_message_sent_in_where_the_run_read_it(store):
+    """After a reload the answer still splits at the message: it is stored between the two thinking segments."""
+    from bisheng.linsight.domain.services.inbox_middleware import user_message_events
+
+    projector = _direct()
+    for event in [
+        _ev(run_events.RUN_STARTED),
+        _ev(run_events.THINKING, {"text": "before"}, ts=1000),
+        *user_message_events("m-1", "123", run_id=RUN_ID),
+        _ev(run_events.THINKING, {"text": "after"}, ts=1200),
+        _ev(run_events.TEXT, {"text": "done"}, ts=1300),
+        _ev(run_events.RUN_FINISHED, ts=1400),
+    ]:
+        await projector.on_event(event)
+    await projector.aclose()
+
+    events = json.loads(store.rows[0].message)["events"]
+    assert [e["type"] for e in events] == ["thinking", "tool_call", "thinking", "text"]
+    sent = events[1]
+    assert sent["tool_call_id"] == "steer-m-1"
+    assert sent["tool_type"] == "user_message"
+    # The text survives in args even when the stored results parse it as JSON ("123" -> 123).
+    assert sent["args"] == {"text": "123"}
+
+
 async def test_direct_partial_saved_on_stop(store):
     projector = _direct()
     for event in [

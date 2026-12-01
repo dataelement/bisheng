@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 from sqlmodel import Session
 
 from bisheng.core.context.tenant import get_current_tenant_id, strict_tenant_filter
-from bisheng.database.models.tenant import UserTenant
+from bisheng.database.models.tenant import Tenant, UserTenant
 from bisheng.dsh.domain.models.model_call import DshModelCall
 from bisheng.dsh.domain.models.monthly_usage import DshMonthlyUsage
 from bisheng.dsh.domain.models.tool_call import DshToolCall
@@ -57,7 +57,7 @@ class DshUsageRepository:
         deltas = defaultdict(int)
         timezones = {}
         with strict_tenant_filter():
-            # A direct policy or active tenant membership serializes first request/month inserts.
+            # Existing policy/member rows serialize first request/month inserts.
             for user_id in sorted({e.user_id for e in merged.values()}):
                 policies = list(
                     self.session.scalars(
@@ -80,7 +80,13 @@ class DshUsageRepository:
                         .with_for_update()
                     )
                     if membership is None:
-                        raise ValueError("Projection requires a retained tenant membership")
+                        # Admitted operator calls and historical usage do not require membership.
+                        # The retained tenant serializes these inserts without granting an allowance.
+                        retained_tenant = self.session.scalar(
+                            select(Tenant).where(Tenant.id == tenant).with_for_update()
+                        )
+                        if retained_tenant is None:
+                            raise ValueError("Projection requires a retained tenant")
             for request_id, event in sorted(merged.items()):
                 if isinstance(event, ToolUsageEvent):
                     existing = self.session.scalar(

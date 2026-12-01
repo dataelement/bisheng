@@ -54,7 +54,7 @@ const AuthContextProvider = ({
   }, [user])
 
   const navigate = useNavigate();
-  const { data: bsConfig } = useGetBsConfig()
+  useGetBsConfig();
 
   const setUserContext = useCallback(
     (userContext: TUserContext) => {
@@ -127,7 +127,7 @@ const AuthContextProvider = ({
         token: undefined,
         isAuthenticated: false,
         user: undefined,
-        redirect: bsConfig?.host,
+        redirect: getPlatformAdminPanelUrl(),
       });
     },
   });
@@ -156,7 +156,7 @@ const AuthContextProvider = ({
     return () => { active = false; unsubscribe(); window.removeEventListener('online', initialize); };
   }, [setUser, queryClient, doSetError, translate]);
   const logout = useCallback(() => logoutUser.mutate(undefined), [logoutUser]);
-  const userQuery = useGetUserQuery({ enabled: authReady });
+  const userQuery = useGetUserQuery({ enabled: authReady && Boolean(platformAuth.snapshot) });
   const mutateLogin = loginUser.mutate;
   const login = useCallback((data: t.TLoginUser) => { mutateLogin(data); }, [mutateLogin]);
   const silentRefresh = useCallback(() => {
@@ -166,7 +166,7 @@ const AuthContextProvider = ({
   }, [authConfig?.test, doSetError, translate]);
 
   useEffect(() => {
-    if (userQuery.data) {
+    if (platformAuth.snapshot && userQuery.data) {
       setUser(userQuery.data);
       setIsAuthenticated(true);
       // Keep a non-secret identity marker; authentication never clears user preferences.
@@ -228,7 +228,9 @@ const AuthContextProvider = ({
   // 1. The query hasn't completed yet (!isFetched)
   // 2. The query succeeded with data, but the useEffect that syncs
   //    userQuery.data → Recoil `user` atom hasn't fired yet (render gap)
-  const isUserLoading = !authReady || (platformAuth.snapshot?.refresh_mode === 'host' && userQuery.isError) || !userQuery.isFetched || (userQuery.isSuccess && !user);
+  const isUserLoading = !authReady || (Boolean(platformAuth.snapshot) && (
+    (platformAuth.snapshot?.refresh_mode === 'host' && userQuery.isError) || !userQuery.isFetched || (userQuery.isSuccess && !user)
+  ));
 
   // Make the provider update only when it should
   const memoedValue = useMemo(

@@ -1291,7 +1291,12 @@ class DirectRunner:
             return {}
         if "inbox" not in parameters:
             return {}
-        from bisheng.linsight.domain.services.inbox_middleware import InboxMiddleware
+        from bisheng.linsight.domain.services.inbox_middleware import InboxMiddleware, user_message_events
+
+        async def on_read(message_id: str, text: str) -> None:
+            # The answer shows the message where the run read it (stream and stored row alike).
+            for event in user_message_events(message_id, text, run_id=ctx.run_id):
+                await sink(event)
 
         metrics = run_metrics.current()
         return {
@@ -1302,6 +1307,7 @@ class DirectRunner:
                 emit=sink,
                 clock=self._clock,
                 record_wait=metrics.record_steer_wait if metrics is not None else None,
+                on_read=on_read,
             )
         }
 

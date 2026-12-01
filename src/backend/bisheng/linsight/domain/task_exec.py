@@ -2178,7 +2178,35 @@ class LinsightWorkflowTask:
             emit=emit,
             clock=self._unified_clock,
             record_wait=metrics.record_steer_wait if metrics is not None else None,
+            on_read=self._push_user_message_step,
         )
+
+    async def _push_user_message_step(self, message_id: str, text: str) -> None:
+        """Record a message sent into the run at the point the run read it.
+
+        The step sits in the same ordered history as the run's own steps, so the
+        client shows the message there and what the run writes next renders below
+        it, live and after a reload alike. ``InboxMiddleware`` logs a failure.
+        """
+        from bisheng.linsight.domain.services.inbox_middleware import USER_MESSAGE_STEP_TYPE, user_message_call_id
+
+        svid = self.session_version_id
+        step = ExecStep(
+            task_id=svid,
+            call_id=user_message_call_id(message_id),
+            call_reason="",
+            name=USER_MESSAGE_STEP_TYPE,
+            params={"text": text},
+            step_type=USER_MESSAGE_STEP_TYPE,
+            status="end",
+            output=text,
+            extra_info={"tool_type": USER_MESSAGE_STEP_TYPE, "message_id": message_id},
+        )
+        await self._state_manager.add_execution_task_step(svid, step=step)
+        await self._state_manager.push_message(
+            MessageData(event_type=MessageEventType.TASK_EXECUTE_STEP, data=step.model_dump())
+        )
+        await self._emit_unified_steps([step])
 
     async def _push_skill_load_failure(self, svid: str, names: list[str]) -> None:
         """Tell the user a skill they picked is not available for this run.

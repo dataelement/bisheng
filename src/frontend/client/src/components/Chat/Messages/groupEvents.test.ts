@@ -24,6 +24,34 @@ describe('groupEventsForDisplay: ask_user', () => {
     });
 });
 
+describe('groupEventsForDisplay: a message sent into the run', () => {
+    it('cuts the thinking group: the run\'s later work is a new group below the message', () => {
+        const sent: AgentEvent = {
+            type: 'tool_call',
+            tool_call_id: 'steer-m1',
+            tool_name: 'user_message',
+            tool_type: 'user_message',
+            results: 'Add a risk note at the end',
+        };
+        const thinking: AgentEvent = { type: 'thinking', content: 'Go on' };
+        const blocks = groupEventsForDisplay([thinking, tool, sent, thinking]);
+        expect(blocks.map((b) => b.kind)).toEqual(['group', 'user_message', 'group']);
+        expect(blocks[1]).toEqual({ kind: 'user_message', text: 'Add a risk note at the end' });
+    });
+
+    it('reads the text from args: a stored row parses results, "123" comes back as a number', () => {
+        const stored: AgentEvent = {
+            type: 'tool_call',
+            tool_call_id: 'steer-m2',
+            tool_name: 'user_message',
+            tool_type: 'user_message',
+            args: { text: '123' },
+            results: 123,
+        };
+        expect(groupEventsForDisplay([stored])).toEqual([{ kind: 'user_message', text: '123' }]);
+    });
+});
+
 describe('askedQuestionData', () => {
     it('gives IntentRow the question and the answer', () => {
         const data = askedQuestionData(asked({ results: 'Event page' }) as Extract<AgentEvent, { type: 'tool_call' }>);

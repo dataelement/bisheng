@@ -17,6 +17,7 @@ import { useExecutionLive } from './executionLive';
 import { readIngestProgress, readSkillLoadFailure } from './execTypes';
 import { IngestPhaseRow } from './IngestPhaseRow';
 import { SkillLoadFailureRow } from './SkillLoadFailureRow';
+import { InsertedUserMessage } from '~/components/Chat/Messages/InsertedUserMessage';
 import { IntentRow } from './IntentRow';
 import { KnowledgeRow } from './KnowledgeRow';
 import { ToolRowLite } from './ToolRowLite';
@@ -55,6 +56,9 @@ export function ExecutionTimeline({ history }: ExecutionTimelineProps) {
                 // Always collapsed (no `active`) — it is a record, not a live episode.
                 if (node.kind === 'intent') {
                     return <IntentRow key={`intent_${idx}`} data={node.data} />;
+                }
+                if (node.kind === 'user_message') {
+                    return <InsertedUserMessage key={`user_${idx}`} text={node.text} />;
                 }
                 if (node.kind === 'deep_step_group') {
                     // Stable key: first step's callId; fall back to index when an
