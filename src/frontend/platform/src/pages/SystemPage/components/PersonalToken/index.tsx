@@ -168,6 +168,7 @@ export function PersonalToken() {
       <Table>
         <TableHeader><TableRow>
           <TableHead>{t("openApiManagement.personalToken.holder")}</TableHead>
+          <TableHead>{t("openApiManagement.personalToken.purpose")}</TableHead>
           <TableHead>{t("openApiManagement.keys.mask")}</TableHead>
           <TableHead>{t("openApiManagement.keys.permissions")}</TableHead>
           <TableHead>{t("openApiManagement.fields.createdAt")}</TableHead>
@@ -190,6 +191,15 @@ export function PersonalToken() {
                     {t("openApiManagement.personalToken.adminHolder")}
                   </Badge>
                 ) : null}
+              </TableCell>
+              <TableCell>
+                {t(
+                  item.purpose === "mcp"
+                    ? "openApiManagement.personalToken.purposeMcp"
+                    : item.purpose === "self"
+                      ? "openApiManagement.personalToken.purposeSelf"
+                      : "openApiManagement.personalToken.purposeUnknown",
+                )}
               </TableCell>
               <TableCell><code>{item.key_mask}</code></TableCell>
               <TableCell>
@@ -216,7 +226,7 @@ export function PersonalToken() {
               </TableCell>
             </TableRow>
           ))}
-          {list.isEmpty ? <TableRow><TableCell colSpan={8} className="text-center text-muted-foreground">{t("openApiManagement.empty")}</TableCell></TableRow> : null}
+          {list.isEmpty ? <TableRow><TableCell colSpan={9} className="text-center text-muted-foreground">{t("openApiManagement.empty")}</TableCell></TableRow> : null}
         </TableBody>
       </Table>
       <OpenApiListFooter status={list.status} itemCount={items.length} onLoadMore={list.loadMore} onRetry={list.retry} />

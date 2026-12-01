@@ -68,11 +68,14 @@ class CredentialRepository:
         subject_id: int,
         *,
         include_revoked: bool = True,
+        name: str | None = None,
     ) -> list[ApiCredential]:
         statement = select(ApiCredential).where(
             ApiCredential.subject_kind == subject_kind,
             ApiCredential.subject_id == subject_id,
         )
+        if name is not None:
+            statement = statement.where(ApiCredential.name == name)
         if not include_revoked:
             statement = statement.where(col(ApiCredential.revoked_at).is_(None))
         statement = statement.order_by(col(ApiCredential.id).desc())
@@ -144,7 +147,10 @@ class CredentialRepository:
         tenant_id: int,
         user_id: int,
         reason: str,
+        name: str | None = None,
     ) -> list[ApiCredential]:
+        """Revoke a natural person's active tokens; ``name`` narrows it to one slot."""
+
         now = datetime.now()
         with bypass_tenant_filter():
             async with get_async_db_session() as session:
@@ -154,6 +160,8 @@ class CredentialRepository:
                     ApiCredential.subject_id == user_id,
                     col(ApiCredential.revoked_at).is_(None),
                 )
+                if name is not None:
+                    statement = statement.where(ApiCredential.name == name)
                 rows = list((await session.exec(statement)).all())
                 for row in rows:
                     row.revoked_at = now
