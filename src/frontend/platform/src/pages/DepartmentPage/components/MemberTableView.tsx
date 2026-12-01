@@ -5,6 +5,8 @@ import {
   Dropdown,
   DropdownItem,
   Pagination,
+  SEARCH_RESULT_HIGHLIGHT_CLASS_NAME,
+  SEARCH_RESULT_HIGHLIGHT_STYLE,
   Select,
   Switch,
   Tag,
@@ -145,7 +147,7 @@ export function MemberTableView({ controller }: MemberTableViewProps) {
           <Table
             containerClassName="min-h-0 flex-1 scroll-pt-11"
             className="table-fixed"
-            style={{ minWidth: TABLE_MIN_WIDTH }}
+            style={{ ...SEARCH_RESULT_HIGHLIGHT_STYLE, minWidth: TABLE_MIN_WIDTH }}
           >
             <colgroup>
               {COLUMN_WIDTHS.map((width, index) => <col key={index} style={{ width }} />)}
@@ -213,7 +215,7 @@ export function MemberTableView({ controller }: MemberTableViewProps) {
                     className={cname(
                       canEditMember(m) ? 'cursor-pointer' : '',
                       highlightUserId === m.user_id && (m.department_id ?? departmentId) === departmentId
-                        ? "[&>td]:!bg-blue-50"
+                        ? SEARCH_RESULT_HIGHLIGHT_CLASS_NAME
                         : ""
                     )}
                   >

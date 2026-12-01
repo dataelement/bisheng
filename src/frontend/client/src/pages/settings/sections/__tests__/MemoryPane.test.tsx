@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { MemoryItem } from "~/api/memory";
 import { MemoryPane } from "../MemoryPane";
 
@@ -66,21 +66,22 @@ const ITEMS: MemoryItem[] = [
     id: "m3",
     content: "Uses metric units",
     type: "fact",
+    recorded_at: null,
     source: { scene: "manual", app_id: null, app_name: null, chat_id: null, origin: "manual" },
     pinned: false,
   }),
 ];
 
-function renderPane() {
+function renderPane(highlightItemId?: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryPane />
+      <MemoryPane highlightItemId={highlightItemId} />
     </QueryClientProvider>,
   );
 }
 
-const rowOf = (text: string) => screen.getByText(text).closest("[data-memory-item]") as HTMLElement;
+const rowOf = (text: string) => screen.getByRole("button", { name: text }).closest("tr") as HTMLElement;
 
 beforeEach(() => {
   mockApi.listMemoryItemsApi.mockResolvedValue(ITEMS);
@@ -92,20 +93,54 @@ beforeEach(() => {
   mockApi.clearMemoryItemsApi.mockResolvedValue(undefined);
 });
 
-it("groups memories by type and shows each summary with its date, nothing else (AC-88)", async () => {
-  renderPane();
-  await screen.findByText("Prefers short answers");
+it("scrolls to the target once it renders and clears its highlight after three seconds", async () => {
+  jest.useFakeTimers();
+  const frames: FrameRequestCallback[] = [];
+  const requestFrame = jest.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => frames.push(callback));
+  const scroll = jest.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
+  try {
+    renderPane("m2");
+    await screen.findByRole("button", { name: "Team offsite in Hangzhou" });
+    const target = rowOf("Team offsite in Hangzhou");
+    const highlightClass = "motion-safe:[&>td]:animate-search-result-highlight";
+    expect(target).toHaveClass(highlightClass, "motion-reduce:[&>td]:!bg-blue-50");
+    expect(rowOf("Prefers short answers")).not.toHaveClass(highlightClass);
 
-  // Preferences come first, each group under its own heading.
-  expect(screen.getAllByRole("heading", { level: 4 }).map((h) => h.textContent)).toEqual([
-    "memory.group.preference",
-    "memory.group.fact",
+    act(() => frames.splice(0).forEach((callback) => callback(0)));
+    expect(scroll.mock.contexts).toEqual([target]);
+    expect(mockApi.getMemoryItemDetailApi).not.toHaveBeenCalled();
+    act(() => jest.advanceTimersByTime(2999));
+    expect(target).toHaveClass(highlightClass);
+    act(() => jest.advanceTimersByTime(1));
+    expect(target).not.toHaveClass(highlightClass);
+  } finally {
+    requestFrame.mockRestore();
+    scroll.mockRestore();
+    jest.useRealTimers();
+  }
+});
+
+it("shows memories in a table, ordered by category with their last update (AC-88)", async () => {
+  mockApi.listMemoryItemsApi.mockResolvedValue([ITEMS[1], ITEMS[0], ITEMS[2]]);
+  renderPane();
+  const table = within(await screen.findByRole("table", { name: /^memory\.list_title/ }));
+  expect(table.getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
+    "memory.field.content",
+    "memory.field.type",
+    "memory.updated_at",
   ]);
-  const first = rowOf("Prefers short answers");
-  expect(within(first).getByText("2026-11-01")).toBeInTheDocument();
-  // Type, source, event date and a pinned mark stay off the list.
-  expect(within(first).queryByText(/memory\.type|memory\.source|resident/i)).toBeNull();
+  expect(table.getAllByRole("button").map((button) => button.textContent)).toEqual([
+    "Prefers short answers",
+    "Team offsite in Hangzhou",
+    "Uses metric units",
+  ]);
+  expect(within(rowOf("Prefers short answers")).getAllByRole("cell").map((cell) => cell.textContent)).toEqual([
+    "Prefers short answers",
+    "memory.type.preference",
+    "2026-11-01",
+  ]);
   expect(within(rowOf("Team offsite in Hangzhou")).queryByText(/2026-12-05|Travel helper/)).toBeNull();
+  expect(within(rowOf("Uses metric units")).getByText("—")).toBeInTheDocument();
 });
 
 const LONG = item({ id: "d1", content: "Weekly report format", type: "experience", has_detail: true });

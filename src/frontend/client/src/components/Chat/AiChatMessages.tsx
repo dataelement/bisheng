@@ -283,18 +283,14 @@ export default function AiChatMessages({
         }
     }, [messages, scrollToBottom]);
 
-    // ResizeObserver to detect content height changes (e.g. thinking block collapse/expand)
+    // Recheck the scroll affordance when the message content changes height.
     useEffect(() => {
-        const container = scrollRef.current;
-        if (!container) return;
-        const observer = new ResizeObserver(() => {
-            checkNearBottom();
-        });
-        // Observe the inner content div for size changes
-        const inner = container.firstElementChild;
-        if (inner) observer.observe(inner);
+        const inner = scrollRef.current?.firstElementChild;
+        if (!inner) return;
+        const observer = new ResizeObserver(checkNearBottom);
+        observer.observe(inner);
         return () => observer.disconnect();
-    }, []);
+    }, [conversationId]);
 
     // Show/hide scroll-to-bottom button and track user scroll position
     const handleScroll = () => {

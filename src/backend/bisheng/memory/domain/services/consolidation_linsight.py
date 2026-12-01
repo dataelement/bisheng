@@ -29,6 +29,7 @@ from bisheng.memory.domain.repositories import _db
 from bisheng.memory.domain.repositories.setting_repository import SettingRepository
 from bisheng.memory.domain.services.app_switch import session_scene
 from bisheng.memory.domain.services.consolidation_content import MAX_MESSAGE_CHARS, MAX_TOTAL_CHARS
+from bisheng.memory.domain.services.consolidator import LockLost
 from bisheng.memory.domain.services.gate import MemoryGate
 from bisheng.memory.domain.services.resident import SCENE_CLASS_LINSIGHT
 
@@ -83,19 +84,21 @@ class LinsightRoundConsolidation:
             await s.exec(_flag_stmt(row, op))
             await s.commit()
 
-    async def __call__(self, tenant_id: int, user_id: int, now: datetime | None = None) -> None:
+    async def __call__(self, tenant_id: int, user_id: int, now: datetime | None = None, keep_lock=None) -> None:
         now = now or datetime.now()
         first_error: Exception | None = None
         for row in await self._pending(tenant_id, user_id):
             try:
-                await self._one(row, now)
+                await self._one(row, now, keep_lock)
+            except LockLost:
+                raise
             except Exception as exc:
                 logger.opt(exception=exc).warning("memory: deep-research round consolidation failed id={}", row.id)
                 first_error = first_error or exc
         if first_error is not None:
             raise first_error
 
-    async def _one(self, row: R, now: datetime) -> None:
+    async def _one(self, row: R, now: datetime, keep_lock=None) -> None:
         if not row.ended:
             if row.create_time is not None and row.create_time < now - self.abandon_after:
                 await self._flag(row, OP_ABANDONED)
@@ -120,6 +123,8 @@ class LinsightRoundConsolidation:
         answer = str(found.get("answer") or "").strip()[: max(0, MAX_TOTAL_CHARS - len(question))]
         messages = [(role, text) for role, text in (("用户", question), ("系统", answer)) if text]
         ops = await self.content.from_messages(ctx, messages) if messages else []
+        if keep_lock:
+            await keep_lock()
         async with _db.async_session() as s:
             new_items = await self.service.apply_operations(s, ctx, ops)
             await s.exec(_flag_stmt(row))

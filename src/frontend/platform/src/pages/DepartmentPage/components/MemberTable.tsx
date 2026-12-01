@@ -1,4 +1,4 @@
-import { notification } from "@bisheng/ui";
+import { notification, SEARCH_RESULT_HIGHLIGHT_DURATION_MS } from "@bisheng/ui";
 import {
   useCallback,
   useContext,
@@ -188,7 +188,7 @@ export function useMemberTableController({
           `[data-member-row="${highlightUserId}"][data-member-department="${dept.id}"]`
         )
         ?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
-      timer = window.setTimeout(() => setHighlightUserId(null), 3000);
+      timer = window.setTimeout(() => setHighlightUserId(null), SEARCH_RESULT_HIGHLIGHT_DURATION_MS);
     });
     return () => {
       window.cancelAnimationFrame(frame);

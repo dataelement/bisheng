@@ -142,6 +142,7 @@ export default () => (
 | `align` | `'start' \| 'center' \| 'end'` | `'center'` | 交叉轴对齐 |
 | `disabled` | `boolean` | `false` | 只保留触发元素、整个浮层不挂载——用于「只在真的截断时才提示」这类场合 |
 | `open` / `defaultOpen` / `onOpenChange` | — | — | 受控 / 非受控开合；交互触发的开启请求遵循上面的焦点与面板规则 |
+| `hideWhenDetached` | `boolean` | `false` | 触发元素失去布局位置或完全滚出可见区域后隐藏提示，适用于仅悬停时出现的按钮 |
 | `contentClassName` | `string` | — | 气泡的附加类名。底色、字号这些不是页面级决定 |
 
 `TooltipProvider`：`delayDuration`（默认 100）、`skipDelayDuration`（默认 300）。**默认值就是规范**，改它要有理由。

@@ -100,6 +100,7 @@ export function ChatSurfacePresentation({
     handleRetryTaskTurn,
     shareToken,
   } = model;
+  const isSelectingMessages = !!activeConvoId && selectionState.active && selectionState.chatId === activeConvoId;
   const runAwaitingAnswer = useRunAwaitingAnswer(shareToken ? "" : conversationId);
   const runStopped = useRunStopped(shareToken ? "" : conversationId);
   // The composer is disabled without a model list; say why instead of leaving
@@ -245,9 +246,7 @@ export function ChatSurfacePresentation({
                           When F028 selection mode is active, the input is replaced by the
                           selection toolbar at 100% width. */}
                         {!shareToken &&
-                          (activeConvoId &&
-                          selectionState.active &&
-                          selectionState.chatId === activeConvoId ? (
+                          (isSelectingMessages ? (
                             <div className="dsh-chat-composer-seat">
                               <MessageSelectionToolbar
                                 chatId={activeConvoId}

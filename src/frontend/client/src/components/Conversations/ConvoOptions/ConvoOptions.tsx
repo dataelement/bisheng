@@ -99,7 +99,7 @@ function ConvoOptions({
     <>
       {/* The menu is portaled, but its clicks still bubble through the React
           tree to the conversation row — stop them here. */}
-      <Tooltip content={localize("com_workbench_sidebar.more")}>
+      <Tooltip content={localize("com_workbench_sidebar.more")} hideWhenDetached>
       <span className="inline-flex shrink-0" onClick={(e) => e.stopPropagation()}>
         <Dropdown
           align="end"

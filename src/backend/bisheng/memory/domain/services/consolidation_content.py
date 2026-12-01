@@ -191,7 +191,7 @@ class ExpiredEventRewrite:
         self.llm = llm
         self.max_items = max_items
 
-    async def __call__(self, tenant_id: int, user_id: int) -> None:
+    async def __call__(self, tenant_id: int, user_id: int, keep_lock=None) -> None:
         from bisheng.memory.domain.models.memory_item import STATUS_ACTIVE, MemoryItem
         from bisheng.memory.domain.repositories.setting_repository import SettingRepository
 
@@ -243,6 +243,8 @@ class ExpiredEventRewrite:
             )
         from bisheng.memory.domain.repositories.item_repository import ItemRepository
 
+        if keep_lock:
+            await keep_lock()
         async with _db.async_session() as s:
             new_items = await self.service.apply_operations(s, ctx, ops) if ops else []
             # One attempt per item: those the model skipped or whose rewrite was rejected

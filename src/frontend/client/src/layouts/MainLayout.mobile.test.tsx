@@ -7,7 +7,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { AliveScope } from "react-activation";
-import { createMemoryRouter, Outlet, RouterProvider } from "react-router-dom";
+import { createMemoryRouter, Outlet, RouterProvider, useLocation } from "react-router-dom";
 import MainLayout from "./MainLayout";
 
 let mockMobile = true;
@@ -141,6 +141,12 @@ function DraftPage() {
     />
   );
 }
+
+function MemoryLocation() {
+  const { state } = useLocation();
+  return <h1>{state?.memoryItemId}</h1>;
+}
+
 function createHarness() {
   const router = createMemoryRouter(
     [
@@ -156,6 +162,7 @@ function createHarness() {
             children: [
               { path: "capabilities", element: <DraftPage /> },
               { path: "knowledge", element: <h1>Knowledge page</h1> },
+              { path: "settings/memory", element: <MemoryLocation /> },
             ],
           },
         ],
@@ -163,12 +170,25 @@ function createHarness() {
     ],
     { initialEntries: ["/capabilities?type=tool"] },
   );
-  return { page: <RouterProvider router={router} /> };
+  return { page: <RouterProvider router={router} />, router };
 }
 beforeEach(() => {
   mockMobile = true;
   mockEmbedded = false;
   mockHostHeader = false;
+});
+
+it("uses the current memory target each time settings is opened", async () => {
+  const { page, router } = createHarness();
+  render(page);
+
+  await act(async () => router.navigate("/settings/memory", { state: { memoryItemId: "first memory" } }));
+  expect(screen.getByRole("heading", { name: "first memory" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "com_nav_open_sidebar" })).not.toBeInTheDocument();
+
+  await act(async () => router.navigate(-1));
+  await act(async () => router.navigate("/settings/memory", { state: { memoryItemId: "second memory" } }));
+  expect(screen.getByRole("heading", { name: "second memory" })).toBeInTheDocument();
 });
 
 it("opens complete navigation from the narrow header without remounting the page draft", async () => {

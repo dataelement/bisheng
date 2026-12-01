@@ -2,22 +2,14 @@
  * F132 memory signal for app chat (WebSocket).
  *
  * The assistant sends a `memory` message carrying `{turn_id, has_write,
- * has_attribution}`; it is pinned onto the round's answer row as `memory`, which
- * the footer reads back from `message.raw.memory`. Workflow answers never show
- * attribution (spec: a workflow's final output is not attributed).
+ * has_attribution}`; it is pinned onto the round's answer row as `memory`.
  */
 import { MEMORY_TOOL_NAMES, parseMemorySignal, type MemoryFlags } from "~/api/memory";
 import { describeMemoryStep, mergeMemorySearchSteps, type MemoryStep } from "~/components/Memory/memoryStep";
 
-const ASSISTANT_FLOW_TYPE = 5;
 const ANSWER_CATEGORIES = new Set(["stream_msg", "answer", "output_msg", "agent_answer"]);
 
 type Row = Record<string, unknown>;
-
-/** Memory UI shows only on a signed-in assistant chat (never guest, share or workflow). */
-export function appMemoryEnabled(flowType: unknown, readOnly: boolean, isGuestMode: boolean): boolean {
-  return Number(flowType) === ASSISTANT_FLOW_TYPE && !readOnly && !isGuestMode;
-}
 
 export function isMemoryFrame(frame: unknown): boolean {
   if (!frame || typeof frame !== "object") return false;

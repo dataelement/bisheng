@@ -9,8 +9,15 @@ const call = (results: unknown, extra: Record<string, unknown> = {}) => ({ tool_
 describe("memory step", () => {
   it("names a successful write", () => {
     const step = describeMemoryStep(call({ redacted: true, op: "remember", item_ids: ["i-1"], ok: true, reason_code: null }));
-    expect(step).toEqual({ op: "remember", state: "done", count: 1, reasonCode: null, itemIds: [] });
+    expect(step).toEqual({ op: "remember", state: "done", count: 1, reasonCode: null, itemIds: ["i-1"] });
     expect(memoryStepLabel(step, localize)).toBe("memory.step.done_remember");
+  });
+
+  it("keeps a correction's ids and drops a forget's, whose item is gone", () => {
+    const correct = describeMemoryStep(call({ redacted: true, op: "correct", item_ids: ["new", "old"], ok: true }));
+    expect(correct.itemIds).toEqual(["new", "old"]);
+    const forget = describeMemoryStep(call({ redacted: true, op: "forget", item_ids: ["old"], ok: true }));
+    expect(forget).toMatchObject({ state: "done", itemIds: [] });
   });
 
   it("names a rejected write with its reason", () => {

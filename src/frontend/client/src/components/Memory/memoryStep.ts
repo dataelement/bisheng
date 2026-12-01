@@ -17,7 +17,11 @@ export interface MemoryStep {
   /** Search hits (distinct items); 1 for a successful write. */
   count: number;
   reasonCode: number | null;
-  /** Ids of the items a search returned (ids only, never text). */
+  /**
+   * Ids of the items a search returned or a remember/correct wrote (ids only, never
+   * text). A correct also carries the replaced id; the owner's list drops it as no
+   * longer active. Empty for forget: its item is deleted, so there is nothing to show.
+   */
   itemIds: string[];
 }
 
@@ -78,7 +82,7 @@ export function describeMemoryStep(call: MemoryToolEventLike): MemoryStep {
       : // Legacy events: a search always answered; a write succeeded only when it returned an id.
         op === "search" || ids > 0;
   if (!ok) return { op, state: "failed", count: 0, reasonCode, itemIds: [] };
-  return { op, state: "done", count: op === "search" ? ids : 1, reasonCode: null, itemIds: op === "search" ? itemIds : [] };
+  return { op, state: "done", count: op === "search" ? ids : 1, reasonCode: null, itemIds: op === "forget" ? [] : itemIds };
 }
 
 /**

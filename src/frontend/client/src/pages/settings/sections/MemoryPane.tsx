@@ -5,9 +5,12 @@
  * list below and every action on it stay available while it is off (AC-90).
  * Every call acts on the signed-in user in the current tenant only.
  */
-import { Button, Modal, Switch } from "@bisheng/ui";
+import {
+  Button, cn, EmptyStateIllustration, Modal, SEARCH_RESULT_HIGHLIGHT_CLASS_NAME,
+  SEARCH_RESULT_HIGHLIGHT_DURATION_MS, SEARCH_RESULT_HIGHLIGHT_STYLE, StateView, Switch,
+} from "@bisheng/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   addMemoryItemApi,
   clearMemoryItemsApi,
@@ -20,20 +23,45 @@ import {
   type MemoryItemInput,
   type MemorySetting,
 } from "~/api/memory";
-import { groupMemoryItems, memoryDate, memoryGroupLabel } from "~/components/Memory/memoryLabels";
+import { groupMemoryItems, memoryDate, memoryTypeLabel } from "~/components/Memory/memoryLabels";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/Table";
 import { useLocalize } from "~/hooks";
+import { useElementSize } from "~/hooks/useElementSize";
 import { MemoryDetailView } from "./MemoryDetailView";
 import { MemoryItemEditor } from "./MemoryItemEditor";
 
 export const MEMORY_ITEMS_QUERY_KEY = ["memory", "items"] as const;
 const SETTING_QUERY_KEY = ["memory", "setting"] as const;
 
-export function MemoryPane() {
+function MemoryEmptyState({ title }: { title: string }) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const { width, height } = useElementSize(containerRef);
+  const size = width < 320 || height < 200 ? "inline" : height < 320 ? "panel" : "page";
+
+  // Measure the available space independently of the state view's minimum height.
+  return (
+    <div ref={containerRef} className="flex min-h-12 flex-1 flex-col [container-type:size]">
+      {size === "inline" ? (
+        <StateView size="inline" className="flex-1" title={title} />
+      ) : (
+        <StateView size={size} className="h-auto flex-1" image={<EmptyStateIllustration />} title={title} />
+      )}
+    </div>
+  );
+}
+
+interface MemoryPaneProps {
+  highlightItemId?: string;
+}
+
+export function MemoryPane({ highlightItemId }: MemoryPaneProps) {
   const localize = useLocalize();
   const queryClient = useQueryClient();
   const [editorOpen, setEditorOpen] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [actionError, setActionError] = useState("");
+  const [highlightedItemId, setHighlightedItemId] = useState(highlightItemId);
+  const highlightedRow = useRef<HTMLTableRowElement>(null);
   /** The memory opened in its own view; null shows the list. */
   const [openedId, setOpenedId] = useState<string | null>(null);
   /** While an opened memory is being replaced by its new version, keep showing the old one. */
@@ -45,6 +73,20 @@ export function MemoryPane() {
   const items = itemsQuery.data ?? [];
   // No setting row means on (AC-68 default); the switch shows that until loaded.
   const enabled = settingQuery.data?.enabled ?? true;
+  const hasHighlightedItem = !itemsQuery.isError && items.some((item) => item.id === highlightedItemId);
+
+  useEffect(() => {
+    if (!hasHighlightedItem) return;
+    let timer: number | undefined;
+    const frame = window.requestAnimationFrame(() => {
+      highlightedRow.current?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+      timer = window.setTimeout(() => setHighlightedItemId(undefined), SEARCH_RESULT_HIGHLIGHT_DURATION_MS);
+    });
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+    };
+  }, [hasHighlightedItem]);
 
   const refreshItems = () => queryClient.invalidateQueries({ queryKey: MEMORY_ITEMS_QUERY_KEY });
 
@@ -126,7 +168,7 @@ export function MemoryPane() {
   }
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-1 flex-col gap-5">
       <section className="flex items-start justify-between gap-4 rounded-xl border border-border-base px-4 py-3">
         <div className="min-w-0">
           <div id="memory-switch-label" className="text-body font-medium text-text-1">
@@ -145,9 +187,9 @@ export function MemoryPane() {
         />
       </section>
 
-      <section className="flex flex-col gap-3">
+      <section className="flex flex-1 flex-col gap-3">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="text-body font-medium text-text-1">
+          <h3 id="saved-memories-title" className="text-body font-medium text-text-1">
             {localize("memory.list_title")}
             {items.length > 0 && <span className="ml-1 text-text-3">{items.length}</span>}
           </h3>
@@ -181,39 +223,56 @@ export function MemoryPane() {
             </Button>
           </div>
         ) : itemsQuery.isLoading ? null : items.length === 0 ? (
-          <p className="py-8 text-center text-body-sm text-text-3">{localize("memory.empty")}</p>
+          <MemoryEmptyState title={localize("memory.empty")} />
         ) : (
-          // Grouped by type, like Claude's memory page: a quiet heading per group, then one
-          // row per memory with its summary and the date it was last saved. Delete lives on
-          // the memory's own page.
-          <div className="flex flex-col gap-6">
-            {groupMemoryItems(items).map((group) => (
-              <section key={group.type} aria-labelledby={`memory-group-${group.type}`}>
-                <h4 id={`memory-group-${group.type}`} className="mb-1 px-3 text-body-sm font-medium text-text-2">
-                  {memoryGroupLabel(group.type, localize)}
-                </h4>
-                <ul className="flex flex-col divide-y divide-border-base border-y border-border-base">
-                  {group.items.map((item) => (
-                    <li key={item.id} data-memory-item>
-                      <button
-                        type="button"
-                        className="flex w-full cursor-pointer items-baseline gap-4 rounded-md px-3 py-3 text-left transition-colors hover:bg-fill-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-blue-500"
-                        onClick={() => {
-                          setActionError("");
-                          setOpenedId(item.id);
-                        }}
-                      >
-                        <span className="min-w-0 flex-1 truncate text-body text-text-1">{item.content}</span>
-                        <span className="shrink-0 text-caption tabular-nums text-text-3">
-                          {memoryDate(item.recorded_at)}
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))}
-          </div>
+          <Table
+            aria-labelledby="saved-memories-title"
+            className="min-w-[320px] table-fixed text-body text-text-1"
+            style={SEARCH_RESULT_HIGHLIGHT_STYLE}
+            wrapperClassName="scrollbar-os"
+          >
+            <TableHeader className="bg-fill-1 [&_tr]:border-0">
+              <TableRow className="border-0 hover:bg-transparent">
+                <TableHead scope="col" className="h-11 px-2 text-text-1 md:px-4">
+                  {localize("memory.field.content")}
+                </TableHead>
+                <TableHead scope="col" className="h-11 w-28 px-2 text-text-1 md:px-4">
+                  {localize("memory.field.type")}
+                </TableHead>
+                <TableHead scope="col" className="h-11 w-32 whitespace-nowrap px-2 text-text-1 md:px-4">
+                  {localize("memory.updated_at")}
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {groupMemoryItems(items).flatMap((group) => group.items).map((item) => (
+                <TableRow
+                  key={item.id}
+                  ref={item.id === highlightedItemId ? highlightedRow : undefined}
+                  className={cn("border-0 even:bg-fill-1/60 hover:bg-fill-2", item.id === highlightedItemId && SEARCH_RESULT_HIGHLIGHT_CLASS_NAME)}
+                >
+                  <TableCell className="px-2 py-0 md:px-4">
+                    <button
+                      type="button"
+                      className="block min-h-11 w-full cursor-pointer truncate rounded-sm text-left hover:text-blue-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500"
+                      onClick={() => {
+                        setActionError("");
+                        setOpenedId(item.id);
+                      }}
+                    >
+                      {item.content}
+                    </button>
+                  </TableCell>
+                  <TableCell className="truncate px-2 py-0 md:px-4">
+                    {memoryTypeLabel(item.type, localize)}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap px-2 py-0 tabular-nums md:px-4">
+                    {memoryDate(item.recorded_at) || "—"}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
         )}
       </section>
 

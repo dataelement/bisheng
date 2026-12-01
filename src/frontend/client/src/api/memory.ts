@@ -3,9 +3,8 @@
  * stream-signal and history-flag helpers the chat surfaces share.
  *
  * Every endpoint acts on the signed-in user only. Calls opt out of the global
- * toast and 403 redirect: the memory surfaces show the backend's reason in
- * place (a rejected add/edit, a failed undo), so a business error rejects with
- * the translated `api_errors.<code>` message instead.
+ * toast and 403 redirect so the memory surfaces can present failures. Business
+ * errors reject with the translated `api_errors.<code>` message.
  */
 import request from "./request";
 
@@ -99,7 +98,7 @@ export type MemoryFlagsByMessage = Record<string, MemoryFlags>;
 
 const BASE = "/api/v1/memory";
 
-/** Reject business errors with their message; the caller shows it in place. */
+/** Let the caller present business errors with their message. */
 const QUIET = { skip403Redirect: true, showError: false };
 
 const dataOf = <T>(response: ApiEnvelope<T>): T => response?.data;
@@ -228,11 +227,6 @@ export function parseMemorySignal(frame: unknown): MemoryFlags | null {
   const turnId = body.turn_id;
   if (typeof turnId !== "string" || !turnId) return null;
   return { turn_id: turnId, has_write: Boolean(body.has_write), has_attribution: Boolean(body.has_attribution) };
-}
-
-/** True when the flags carry anything (the notice shows only for writes). */
-export function hasMemoryFlags(flags?: MemoryFlags | null): flags is MemoryFlags {
-  return !!flags && (flags.has_write || flags.has_attribution);
 }
 
 /**

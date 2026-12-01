@@ -3270,20 +3270,6 @@
     "clear_failed": "Could not clear. Please try again.",
     "switch_failed": "Setting not saved. Please try again.",
     "loading": "Loading…",
-    "notice": {
-      "pending": "Memory updated",
-      "remember": "Remembered {{count}} item(s)",
-      "correct": "Corrected {{count}} memory item(s)",
-      "forget": "Forgot {{count}} memory item(s)",
-      "updated": "Updated {{count}} memory item(s)",
-      "op_remember": "Remembered",
-      "op_correct": "Corrected",
-      "op_forget": "Forgot",
-      "item_gone": "This memory has been cleared",
-      "undo": "Undo",
-      "undone": "Undone",
-      "undo_failed": "Could not undo. Please try again."
-    },
     "tool_operation": "Memory operation",
     "step": {
       "running_remember": "Remembering",
@@ -3313,13 +3299,9 @@
       "reason_other": "the operation did not succeed"
     },
     "field": {
+      "content": "Content",
       "type": "Category",
       "source": "Source"
-    },
-    "group": {
-      "preference": "Preferences",
-      "fact": "Facts",
-      "experience": "Experiences"
     }
   },
   "runTool": {
