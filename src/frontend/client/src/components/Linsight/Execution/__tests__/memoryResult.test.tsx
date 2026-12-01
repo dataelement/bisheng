@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { ConfirmProvider } from "~/Providers/ConfirmContext";
 import type { MemoryItem, MemoryTurn } from "~/api/memory";
 import { ResultPanel } from "../ResultPanel";
 
@@ -49,16 +50,18 @@ function renderRounds(allowFeedback = true) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <div data-testid="round-1">
-        <ResultPanel messageId="201" allowFeedback={allowFeedback}>
-          <p>first result</p>
-        </ResultPanel>
-      </div>
-      <div data-testid="round-2">
-        <ResultPanel messageId="202" allowFeedback={allowFeedback}>
-          <p>second result</p>
-        </ResultPanel>
-      </div>
+      <ConfirmProvider>
+        <div data-testid="round-1">
+          <ResultPanel messageId="201" allowFeedback={allowFeedback}>
+            <p>first result</p>
+          </ResultPanel>
+        </div>
+        <div data-testid="round-2">
+          <ResultPanel messageId="202" allowFeedback={allowFeedback}>
+            <p>second result</p>
+          </ResultPanel>
+        </div>
+      </ConfirmProvider>
     </QueryClientProvider>,
   );
 }

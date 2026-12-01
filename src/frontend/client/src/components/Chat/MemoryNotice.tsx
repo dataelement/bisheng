@@ -11,10 +11,12 @@
  * The component renders nothing unless the answer's flags (or, in `probe`
  * mode, the turn record itself) say there is something to show.
  */
-import { Button } from "@bisheng/ui";
+import { isApiError } from "@bisheng/api-client";
+import { Button, toast } from "@bisheng/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Outlined } from "bisheng-icons";
 import { useState, type ReactNode } from "react";
+import { useConfirm } from "~/Providers/ConfirmContext";
 import {
   getMemoryTurnApi,
   hasMemoryFlags,
@@ -42,6 +44,7 @@ export interface MemoryNoticeProps {
   inline?: boolean;
   /** Inline only: draw the divider before the entry (off when the entry leads the row). */
   divider?: boolean;
+  trailingAction?: ReactNode;
   className?: string;
 }
 
@@ -55,12 +58,13 @@ export function MemoryNotice({
   probe = false,
   inline = false,
   divider = true,
+  trailingAction,
   className,
 }: MemoryNoticeProps) {
   const localize = useLocalize();
+  const confirm = useConfirm();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
-  const [errors, setErrors] = useState<Record<string, string>>({});
 
   const key = { turnId: turnId || flags?.turn_id || undefined, messageId: messageId || undefined };
   const hasKey = !!(key.turnId || key.messageId);
@@ -77,24 +81,36 @@ export function MemoryNotice({
 
   const updateTurn = (updater: (turn: MemoryTurn) => MemoryTurn) =>
     queryClient.setQueryData<MemoryTurn>(queryKey, (old) => (old ? updater(old) : old));
-  const setError = (id: string, message: string) => setErrors((prev) => ({ ...prev, [id]: message }));
 
   const undoMutation = useMutation({
     mutationFn: (recordId: number) => undoMemoryWriteApi(recordId),
-    onSuccess: (_result, recordId) => {
-      setError(`w${recordId}`, "");
+    onSuccess: async (_result, recordId) => {
+      await queryClient.cancelQueries({ queryKey, exact: true });
       updateTurn((turn) => ({
         ...turn,
         writes: turn.writes.map((w) => (w.record_id === recordId ? { ...w, undone: true } : w)),
       }));
       void queryClient.invalidateQueries({ queryKey: MEMORY_ITEMS_KEY });
     },
-    onError: (err, recordId) => setError(`w${recordId}`, memoryErrorMessage(err, localize("memory.notice.undo_failed"))),
+    onError: (error) => {
+      if (isApiError(error) && (error.kind === "canceled" || error.presentation !== "none")) return;
+      toast.error(memoryErrorMessage(error, localize("memory.notice.undo_failed")));
+    },
   });
 
-  const writes = data?.writes ?? [];
-  const showWrites = probe ? writes.length > 0 : flagged && flags.has_write;
-  if (!hasKey || (!probe && !flagged) || !showWrites) return null;
+  const handleUndo = async (recordId: number) => {
+    const confirmed = await confirm({
+      title: localize("memory.notice.undo_confirm_title"),
+      description: localize("memory.notice.undo_confirm_description"),
+      confirmText: localize("memory.notice.undo_confirm_action"),
+      cancelText: localize("com_knowledge.defer"),
+    });
+    if (confirmed) undoMutation.mutate(recordId);
+  };
+
+  // History flags can still indicate a write after it has been undone.
+  const writes = data?.writes.filter((write) => !write.undone) ?? [];
+  if (!enabled || (data ? writes.length === 0 : probe)) return trailingAction ? <>{trailingAction}</> : null;
 
   const noticeLabel = () => {
     if (!data) return localize("memory.notice.pending");
@@ -106,7 +122,7 @@ export function MemoryNotice({
 
   // Light row actions are text buttons (Button spec §2).
   const textAction = (label: string, onClick: () => void, loading: boolean) => (
-    <Button size="small" variant="text" color="default" className="shrink-0" loading={loading} onClick={onClick}>
+    <Button size="small" variant="text" color="default" className="shrink-0" loading={loading} disabled={loading} onClick={onClick}>
       {label}
     </Button>
   );
@@ -130,35 +146,20 @@ export function MemoryNotice({
       );
     // The item was cleared since: there is nothing left to undo.
     const missing = op === "forget" ? !w.related_item : !w.item;
-    const action = missing ? null : w.undone ? (
-      <span className="shrink-0 text-caption text-text-3">{localize("memory.notice.undone")}</span>
-    ) : (
+    const action = missing ? null : (
       textAction(
         localize("memory.notice.undo"),
-        () => undoMutation.mutate(w.record_id),
+        () => void handleUndo(w.record_id),
         undoMutation.isLoading && undoMutation.variables === w.record_id,
       )
     );
-    const shown: ReactNode = w.undone ? (
-      <s className="text-text-3">{body}</s>
-    ) : missing ? (
-      <span className="text-text-3">{body}</span>
-    ) : (
-      body
-    );
-    const errorKey = `w${w.record_id}`;
     return (
-      <li key={w.record_id} className="flex flex-col" data-op={op}>
-        <div className="flex items-center gap-2">
-          {mixedOps && <span className="shrink-0 text-caption text-text-3">{localize(`memory.notice.op_${op}`)}</span>}
-          <p className="min-w-0 flex-1 whitespace-pre-wrap break-words text-body-sm text-text-1">{shown}</p>
-          {action}
-        </div>
-        {errors[errorKey] && (
-          <p role="alert" className="text-caption text-danger">
-            {errors[errorKey]}
-          </p>
-        )}
+      <li key={w.record_id} className="flex items-center gap-2" data-op={op}>
+        {mixedOps && <span className="shrink-0 text-caption text-text-3">{localize(`memory.notice.op_${op}`)}</span>}
+        <p className={cn("min-w-0 flex-1 whitespace-pre-wrap break-words text-body-sm", missing ? "text-text-3" : "text-text-1")}>
+          {body}
+        </p>
+        {action}
       </li>
     );
   };
@@ -179,6 +180,7 @@ export function MemoryNotice({
   const entry = (
     <button
       type="button"
+      data-slot="memory-notice-trigger"
       // Never shrinks: in a flex row, Chinese text could otherwise squeeze to one character per line.
       className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-0.5 text-caption text-text-3 transition-colors hover:bg-fill-2 hover:text-text-1"
       aria-expanded={open}
@@ -192,16 +194,25 @@ export function MemoryNotice({
   // Hangs under the entry like a quote: a rule on the left, no card, no fill. The list is as
   // wide as its content (up to 560px), so each row's action stays next to its text.
   const panel = open && (
-    <div className={cn("ml-2.5 w-fit max-w-[560px] border-l-2 border-border-base py-0.5 pl-3", inline && "mt-1")}>
+    <div
+      data-slot="memory-notice-panel"
+      className={cn("ml-2.5 w-fit max-w-[560px] border-l-2 border-border-base py-0.5 pl-3", inline && "mt-1")}
+    >
       {panelBody()}
     </div>
   );
 
   if (inline) {
-    return (
-      <div data-slot="memory-notice" className={cn("contents", className)}>
+    const actions = (
+      <>
         {divider && <span className="mx-1 h-3 w-px shrink-0 bg-border-base" aria-hidden="true" />}
         {entry}
+        {trailingAction}
+      </>
+    );
+    return (
+      <div data-slot="memory-notice" className={cn("contents", className)}>
+        {trailingAction ? <div className="inline-flex flex-none items-center gap-2">{actions}</div> : actions}
         {/* Last in the wrapping row and full width: the list opens on a line of its own. */}
         {panel && <div className="order-last basis-full">{panel}</div>}
       </div>

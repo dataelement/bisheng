@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import { createRef } from "react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { ConfirmProvider } from "~/Providers/ConfirmContext";
 import { ClientMessageFooter } from "../components/ClientMessageFooter";
 import {
   appMemoryEnabled,
@@ -47,26 +48,33 @@ function renderFooter(rows: unknown[], mode: "assistant" | "workflow", memoryEna
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={["/app/c1/f1/5"]}>
-        <Routes>
-          <Route
-            path="/app/:conversationId/:fid/:type"
-            element={
-              <ClientMessageFooter
-                message={answer}
-                contentRef={createRef<HTMLDivElement>()}
-                readOnly={false}
-                memoryEnabled={memoryEnabled}
-              />
-            }
-          />
-        </Routes>
+        <ConfirmProvider>
+          <Routes>
+            <Route
+              path="/app/:conversationId/:fid/:type"
+              element={
+                <ClientMessageFooter
+                  message={answer}
+                  contentRef={createRef<HTMLDivElement>()}
+                  readOnly={false}
+                  memoryEnabled={memoryEnabled}
+                />
+              }
+            />
+          </Routes>
+        </ConfirmProvider>
       </MemoryRouter>
     </QueryClientProvider>,
   );
 }
 
 beforeEach(() => {
-  mockApi.getMemoryTurnApi.mockResolvedValue({ turn_id: "turn-1", writes: [], retrieved: [], resident: [] });
+  mockApi.getMemoryTurnApi.mockResolvedValue({
+    turn_id: "turn-1",
+    writes: [{ record_id: 1, op: "remember", item_id: "m1", related_item_id: null, undone: false, item: null, related_item: null }],
+    retrieved: [],
+    resident: [],
+  });
   mockApi.getMemoryFlagsApi.mockResolvedValue({});
 });
 

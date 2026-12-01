@@ -69,7 +69,7 @@ body[data-dsh-chat-theme] .dsh-add-menu [role^="menuitem"]:not(.dsh-command-skil
 .dsh-chat-surface .dsh-composer-submit:active:enabled { transform:translateY(-2px) scale(.96); }
 .dsh-chat-surface .dsh-composer-toolbar button:focus-visible,
 .dsh-chat-surface .dsh-chat-capabilities button:focus-visible,
-.dsh-chat-surface .dsh-message-actions button:focus-visible {
+.dsh-chat-surface .dsh-message-actions button:not(:where([data-slot="memory-notice-panel"] button)):focus-visible {
   outline:2px solid rgb(var(--brand-500)); outline-offset:2px;
 }
 /* Work 0.2.0-rc.2 attachment geometry: 240×64 files, 64×64 image tiles. */

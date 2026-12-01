@@ -863,14 +863,22 @@ function AssistantBubble({
                                 </>
                             }
                         />
-                        <MessageTime message={message} />
                         {/* Sibling paging */}
                         {siblingIdx !== undefined && siblingCount !== undefined && setSiblingIdx && (
                             <SiblingSwitch siblingIdx={siblingIdx} siblingCount={siblingCount} setSiblingIdx={setSiblingIdx} />
                         )}
                         {/* F132: what this answer remembered sits with the answer's own actions,
                             owner only (flags never reach a share view). */}
-                        {message.memory && <MemoryNotice inline flags={message.memory} messageId={message.messageId} />}
+                        {message.memory ? (
+                            <MemoryNotice
+                                inline
+                                flags={message.memory}
+                                messageId={message.messageId}
+                                trailingAction={<MessageTime message={message} />}
+                            />
+                        ) : (
+                            <MessageTime message={message} />
+                        )}
                     </div>
                 )}
                 {/* No action row (e.g. an answer with no text): the notice stands on its own. */}

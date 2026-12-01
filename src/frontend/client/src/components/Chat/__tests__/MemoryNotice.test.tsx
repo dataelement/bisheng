@@ -1,5 +1,7 @@
+import { Toaster, toast } from "@bisheng/ui";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { ConfirmProvider } from "~/Providers/ConfirmContext";
 import type { MemoryItem, MemoryTurn } from "~/api/memory";
 import { MemoryNotice } from "../MemoryNotice";
 
@@ -44,11 +46,13 @@ const turn = (overrides: Partial<MemoryTurn>): MemoryTurn => ({
 
 function renderNotice(props: Parameters<typeof MemoryNotice>[0]) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <MemoryNotice {...props} />
-    </QueryClientProvider>,
-  );
+  return render(<MemoryNotice {...props} />, {
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={client}>
+        <ConfirmProvider>{children}</ConfirmProvider>
+      </QueryClientProvider>
+    ),
+  });
 }
 
 const WRITE_FLAGS = { turn_id: "t1", has_write: true, has_attribution: false };
@@ -93,32 +97,72 @@ it("shows corrected and forgotten items with their text (AC-21)", async () => {
   expect(screen.getByText("memory.notice.op_forget")).toBeInTheDocument();
 });
 
-it("undoes a write through the API and marks it undone (AC-22)", async () => {
+it("removes the whole notice after confirming the last undo (AC-22)", async () => {
   mockApi.getMemoryTurnApi.mockResolvedValue(
     turn({
       writes: [{ record_id: 5, op: "remember", item_id: "m1", related_item_id: null, undone: false, item: item("m1", "Flight on Dec 5"), related_item: null }],
     }),
   );
-  renderNotice({ flags: WRITE_FLAGS });
+  const { container } = renderNotice({ flags: WRITE_FLAGS, inline: true });
   fireEvent.click(await screen.findByRole("button", { name: /memory\.notice\.remember/ }));
   fireEvent.click(await screen.findByRole("button", { name: "memory.notice.undo" }));
+  const dialog = await screen.findByRole("alertdialog", { name: "memory.notice.undo_confirm_title" });
+  expect(mockApi.undoMemoryWriteApi).not.toHaveBeenCalled();
+
+  fireEvent.click(within(dialog).getByRole("button", { name: "com_knowledge.defer" }));
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+  expect(mockApi.undoMemoryWriteApi).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole("button", { name: "memory.notice.undo" }));
+  fireEvent.click(await screen.findByRole("button", { name: "memory.notice.undo_confirm_action" }));
   await waitFor(() => expect(mockApi.undoMemoryWriteApi).toHaveBeenCalledWith(5));
-  expect(await screen.findByText("memory.notice.undone")).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "memory.notice.undo" })).toBeNull();
+  await waitFor(() => expect(container).toBeEmptyDOMElement());
 });
 
-it("shows the backend reason when an undo fails (AC-22)", async () => {
+it("keeps only the remaining writes in the notice after an undo (AC-22)", async () => {
+  mockApi.getMemoryTurnApi.mockResolvedValue(turn({
+    writes: [
+      { record_id: 5, op: "remember", item_id: "m1", related_item_id: null, undone: false, item: item("m1", "Flight on Dec 5"), related_item: null },
+      { record_id: 6, op: "forget", item_id: null, related_item_id: "m2", undone: false, item: null, related_item: item("m2", "Likes tea") },
+    ],
+  }));
+  renderNotice({ flags: WRITE_FLAGS });
+  fireEvent.click(await screen.findByRole("button", { name: /memory\.notice\.updated\|2/ }));
+  const row = screen.getByText("Flight on Dec 5").closest("li")!;
+  fireEvent.click(within(row).getByRole("button", { name: "memory.notice.undo" }));
+  fireEvent.click(await screen.findByRole("button", { name: "memory.notice.undo_confirm_action" }));
+
+  expect(await screen.findByRole("button", { name: /memory\.notice\.forget\|1/ })).toHaveAttribute("aria-expanded", "true");
+  expect(screen.queryByText("Flight on Dec 5")).not.toBeInTheDocument();
+  expect(screen.getByText("Likes tea")).toBeInTheDocument();
+});
+
+it("hides a notice when all of its historical writes were already undone (AC-22)", async () => {
+  mockApi.getMemoryTurnApi.mockResolvedValue(turn({
+    writes: [{ record_id: 5, op: "remember", item_id: "m1", related_item_id: null, undone: true, item: item("m1", "Flight on Dec 5"), related_item: null }],
+  }));
+  const { container } = renderNotice({ flags: WRITE_FLAGS, inline: true });
+  expect(screen.getByRole("button", { name: "memory.notice.pending" })).toBeInTheDocument();
+  await waitFor(() => expect(container).toBeEmptyDOMElement());
+});
+
+it("shows the backend reason in an error toast when an undo fails (AC-22)", async () => {
+  const message = "Cannot undo: the memory item has been changed again";
   mockApi.getMemoryTurnApi.mockResolvedValue(
     turn({
       writes: [{ record_id: 5, op: "remember", item_id: "m1", related_item_id: null, undone: false, item: item("m1", "Flight on Dec 5"), related_item: null }],
     }),
   );
-  mockApi.undoMemoryWriteApi.mockRejectedValueOnce(new Error("Cannot undo: the memory item has been changed again"));
-  renderNotice({ flags: WRITE_FLAGS });
+  mockApi.undoMemoryWriteApi.mockRejectedValueOnce(new Error(message));
+  const { container } = renderNotice({ flags: WRITE_FLAGS });
+  render(<Toaster />);
   fireEvent.click(await screen.findByRole("button", { name: /memory\.notice\.remember/ }));
   fireEvent.click(await screen.findByRole("button", { name: "memory.notice.undo" }));
-  expect(await screen.findByText("Cannot undo: the memory item has been changed again")).toBeInTheDocument();
+  fireEvent.click(await screen.findByRole("button", { name: "memory.notice.undo_confirm_action" }));
+  await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(message));
+  expect(container).not.toHaveTextContent(message);
   expect(screen.getByRole("button", { name: "memory.notice.undo" })).toBeInTheDocument();
+  act(() => toast.clear());
 });
 
 it("lists nothing it only looked up: retrieved items belong to the search step (AC-87)", async () => {
@@ -151,11 +195,7 @@ it("sits inside the answer's action row when inline (AC-21)", async () => {
 it("renders nothing and asks nothing without memory flags (AC-21, AC-87)", () => {
   const { container, rerender } = renderNotice({});
   expect(container).toBeEmptyDOMElement();
-  rerender(
-    <QueryClientProvider client={new QueryClient()}>
-      <MemoryNotice flags={{ turn_id: "t1", has_write: false, has_attribution: false }} />
-    </QueryClientProvider>,
-  );
+  rerender(<MemoryNotice flags={{ turn_id: "t1", has_write: false, has_attribution: false }} />);
   expect(container).toBeEmptyDOMElement();
   expect(mockApi.getMemoryTurnApi).not.toHaveBeenCalled();
 });
