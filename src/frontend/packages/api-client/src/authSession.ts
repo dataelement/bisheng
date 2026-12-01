@@ -194,6 +194,8 @@ export class BrowserAuthSession {
     const csrf = this.snapshot?.csrf_token;
     const host = this.snapshot?.refresh_mode === 'host';
     const legacyHost = host && this.snapshot?.auth_source === 'legacy_dsh';
+    // A rejected legacy cookie has no platform CSRF proof; its adapter can still clear it.
+    const legacyCookieOnly = !this.snapshot && !previous && !all;
     this.snapshot = null;
     this.initialized = true;
     this.environment.selectSession(null);
@@ -202,7 +204,7 @@ export class BrowserAuthSession {
     try {
       await this.environment.lock(async () => {
         if (this.environment.selectedSession() && this.environment.selectedSession() !== previous) return;
-        if (legacyHost) {
+        if (legacyHost || legacyCookieOnly) {
           const response = await this.transport('POST', '/api/v1/user/logout', {});
           if (response.status >= 400) throw new AuthSessionError(response.status, 10659, 'auth_service_unavailable', true);
           return;

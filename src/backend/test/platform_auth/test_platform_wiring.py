@@ -109,6 +109,29 @@ def test_policy_configuration_validation(settings_env):
     assert conf.minimum_client_version == "1.1.0" and conf.access_ttl_seconds == 2592000
 
 
+def test_ordinary_legacy_jwt_is_rejected_by_default_but_dsh_bridge_keeps_its_codec(settings_env, monkeypatch):
+    """AC-19/20/25: Default cutover rejects old web JWTs without retiring the DSH bridge."""
+    from bisheng.common.services.config_service import settings
+    from bisheng.core.config.settings import PlatformAuthSettings
+    from bisheng.user.domain.services import jwt_secret
+    from bisheng.user.domain.services.auth import AuthJwt
+
+    defaults = PlatformAuthSettings()
+    assert defaults.reject_legacy_web_tokens and defaults.mobile_cutover_ready
+    legacy = PlatformAuthSettings(reject_legacy_web_tokens=False, mobile_cutover_ready=False)
+    assert not legacy.reject_legacy_web_tokens and not legacy.mobile_cutover_ready
+    monkeypatch.setattr(settings, "platform_auth", defaults)
+    signing_key = secrets.token_hex(32)
+    monkeypatch.setattr(jwt_secret, "resolve_jwt_secret", lambda: signing_key)
+    auth = AuthJwt()
+    subject = {"user_id": 7, "user_name": "legacy", "tenant_id": 9}
+    with pytest.raises(PlatformAuthError) as failure:
+        auth.decode_jwt_token(auth.create_access_token(subject))
+    assert failure.value.code == 10656
+    bridge = {**subject, "dsh_web_session": "old-dsh-browser-binding"}
+    assert auth.decode_jwt_token(auth.create_access_token(bridge)) == bridge
+
+
 def test_model_delete_consumer_accepts_closed_platform_reference(settings_env):
     """AC-26: Model confirmation queues retain the platform Session authority."""
     from bisheng.llm.domain.repositories.model_delete_plan_repository import ModelDeletePlanRepository

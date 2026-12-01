@@ -92,6 +92,18 @@ it('logs out legacy DSH host bindings without sending platform refresh credentia
   await auth.logout();
   expect(transport.mock.calls[1]?.slice(0, 2)).toEqual(['POST', '/api/v1/user/logout']);
 });
+it('clears a rejected ordinary legacy browser cookie without requesting platform CSRF', async () => {
+  const transport = vi.fn<AuthTransport>().mockImplementation(async (_method, path) =>
+    path === '/api/v1/user/logout' ? ok({}) : failure(10656));
+  const { auth, environment } = fixture(transport);
+  expect(await auth.initialize()).toBeNull();
+  await auth.logout();
+  expect(transport.mock.calls.map(call => call.slice(0, 2))).toEqual([
+    ['GET', '/api/v1/auth/session'], ['POST', '/api/v1/user/logout'],
+  ]);
+  expect(auth.snapshot).toBeNull();
+  expect(environment.selectedSession()).toBeNull();
+});
 it('logs out a platform host child using Access and CSRF without touching native Refresh', async () => {
   const transport = vi.fn<AuthTransport>().mockResolvedValueOnce(ok(session(undefined, { refresh_mode: 'host' })))
     .mockResolvedValueOnce(ok({}));

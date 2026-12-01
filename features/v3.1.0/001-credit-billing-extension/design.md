@@ -8,7 +8,7 @@
 
 **关联**: [spec.md](./spec.md) · [release-contract.md](../release-contract.md) · [test-cases.md](./test-cases.md) · [tasks.md](./tasks.md)  
 **版本**: v3.1.0（F001-credit-billing-extension）  
-**最后更新**: 2026-11-24（依据 PRD v1.0 与 2026-11-24 技术评审定稿初版）
+**最后更新**: 2026-12-01（补充已准入管理员用量的落库边界）
 
 ---
 
@@ -105,10 +105,12 @@
 
 - **备选**：
   - A. 在积分底座（`CurrentIdentityRecords` 与 `DshUsageRepository.project_batch`）对免登录默认操作员放行 `UserTenant` 归属检查。
-  - B. 积分底座不放行跨租户校验，维持 `UserTenant` 严格隔离；由免登录「运行身份」配置端约束仅选本租户成员。
+  - B. 免登录身份准入维持 `UserTenant` 严格隔离；由免登录「运行身份」配置端约束仅选本租户成员。
 - **选定**：**B**（2026-11-24 评审会已拍板）
 - **原因**：代码核查显示 `guest_link.py`（`_validate_new_operator`）与 `guest_policy.py`（`_load_operator_payload`）已在保存与运行时强制校验本租户成员，不应在积分账本层破坏多租户隔离不变量（`INV-4`）。
-- **何时该重新考虑**：仅当平台产品定义改为允许全局超管在无租户成员关系下拥有跨租户计费账本时。
+- **何时该重新考虑**：当免登录业务允许使用不属于目标租户的运行身份时。
+
+**已准入用量的落库边界（2026-12-01）**：上述成员约束用于免登录入口的身份准入。已登录全局管理员沿现有 `require_model_operator`、模型归属/共享/上线校验和 `read_ledger_policy` 路径，在选中租户记录自己的模型调用；该路径不要求成为选中租户成员，也不分配成员积分额度。`DshUsageRepository.project_batch` 消费可信调用事件，只核对事件与 worker 租户一致并完成记账。没有用户策略或成员行可锁时，锁住仍保留的目标 `Tenant` 行，串行化首次明细/月汇总插入；不得因缺少成员关系阻断已准入事件落库。该处理同时支持 Redis 不可用时直接 SQL 记账，以及历史成员的存量用量。
 
 ### 决策 7：取消 `settings.dsh.enabled`，解耦全局「积分与计费总开关」
 
@@ -187,6 +189,7 @@
 | 5 | **工作流 `useWebsocket.ts` 当前对 `error` 帧只弹 `showToast`，不写消息区** | 工作流启动或中途节点被 `26121` 拦截后，只闪一下 toast 消失，用户看不到「本月积分已用完」卡片，违反 AC-19 | `client/src/pages/appChat/useWebsocket.ts` & `ChatMessages.tsx` 针对 `26121` / `credit_exhausted` 在消息流末尾追加 `ChatErrorCard` 节点 |
 | 6 | **`DshSettings` 启用了 `extra="forbid"`（strict 模式）** | 直接删除 `DshSettings.enabled` 而不做前置兼容剥离，会导致存量部署 YAML 中仍写着 `dsh.enabled` / `bs_client.enabled` 时服务启动直接报 `ValidationError` | `core/config/settings.py:normalize_client_settings` 兼容忽略旧 `enabled` 键并打 deprecation 告警 |
 | 7 | **工作流在 Celery 进程同步执行，且任务模式开放 API 在异步 Worker 执行** | 仅靠 HTTP 请求线程的 `ContextVar` 无法把 `open_api_unbilled` 和 `source_type`/`source_id` 传进 Celery 或 Linsight Worker，会导致开放 API 调工作流/深度研究误扣分 | 通过 `OpenApiExecutionSnapshot`（Celery）与 `session_model.api_meta["channel"] == OPEN_API_CHANNEL`（Linsight）显式恢复上下文 |
+| 8 | **全局管理员切换租户不会自动新增 `UserTenant` 成员行** | 已准入调用被落库阶段再次要求成员关系，会使 Stream 持续积压并触发 `projection_backpressure`，后续模型调用报用量不可用 | `dsh/domain/repositories/usage.py:project_batch` 在缺少策略/成员行时使用保留租户行作为事务锁；`test_usage_repository.py` 与 `test_projection_worker.py` 验证幂等入账、并发和背压恢复 |
 
 ---
 
@@ -245,3 +248,4 @@
 | 日期 | 改动 | 触发原因 |
 |---|---|---|
 | 2026-11-24 | 初版（依据 PRD v1.0 与 2026-11-24 技术评审定稿编写） | F001 Spec 确认后进入 Design 阶段 |
+| 2026-12-01 | 明确身份准入与已准入用量投影的职责，允许无目标租户成员关系的管理员调用串行落库 | 修复管理员切换租户后的投影积压与模型调用不可用 |

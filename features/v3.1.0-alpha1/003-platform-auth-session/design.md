@@ -377,6 +377,14 @@ WebView consume 的 ticket 不承载 Access Token；响应 `Referrer-Policy:no-r
 - Session metadata增加可选非秘密`cookie_retention_seconds`，新后端按该Session冻结idle+access+86400计算。RT Cookie及SDK hint使用同值；缺字段兼容时SDK默认121天。默认30/90为121天，自定义60/90为151天、30/180为211天，改全局配置不改变旧会话策略。提前一天刷新当前为SDK常量，不是新增未接线的后端配置项。
 - 既有公开/自证exempt路径在中间件内跳过无关平台Cookie/Bearer；endpoint继续验证自己的分享/刷新/签名证明。受保护路由仍正常平台准入，未扩大白名单；refresh在端点自身显式检查混传冲突。
 
+### 2026-12-01 旧 JWT 默认拒绝与退出修复
+
+按用户确认，`PlatformAuthSettings.reject_legacy_web_tokens` 与 `mobile_cutover_ready` 默认均为 `true`。普通旧 JWT 的业务请求和会话恢复统一拒绝，旧手机入口依既有规则要求升级；旧 DSH 定向桥接及第三方 OAuth 凭证仍使用原校验链。显式配置同时为 `false` 仍可保留切换前协议，单独关闭 mobile cutover 与拒绝开关的冲突继续在启动时拒绝。
+
+两SPA只在认证控制器确认有效 metadata 后查询和回填用户身份，不能把“初始化完成”当成登录成功。Client 退出事件清空身份后禁用用户查询并拒绝缓存身份回填，未取得Session时结束加载状态；远程退出失败也使用统一管理端登录入口，避免依赖尚未加载的配置地址。无平台 metadata 且无选中sid的旧Cookie仅通过既有`/user/logout`适配清理，不索取平台CSRF；有效平台Session继续原CSRF保护的撤销路径。
+
+验证覆盖普通旧JWT默认拒绝、旧DSH codec例外、旧HttpOnly Cookie实际清除、SDK旧Cookie清理、两SPA失效会话不查询用户信息、跨标签退出不恢复旧身份、手机冷启动续票与远程失败后的跳转。116现象和现场配置只读核对，未将本地通过项当作已部署验收。
+
 ### 2026-11-30 Vibe 入口热修复
 
 生产 `/apps/*` 与 `/admin` 循环跳转暴露了网页导航消费端遗漏。app-proxy 与正式／预览入口现按新平台会话选择和校验，不回退旧单登录记录；平台认证故障返回 unavailable。HTTP／WebSocket 上游均移除平台 Access、Refresh、选择标记及旧 Cookie，仅注入原有应用作用域身份。回归与基线对照见 `docs/reviews/vibe-platform-session-hotfix-20261130.md`。

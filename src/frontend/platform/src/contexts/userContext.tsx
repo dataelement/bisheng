@@ -174,9 +174,10 @@ export function UserProvider({ children }: { children: ReactNode }) {
                 if (epoch !== identityEpoch) throw new Error('Identity changed');
                 useAuthSessionStore.setState({ phase: platformAuth.hostPending ? 'host' : 'loading', session });
                 restored = true;
-                return platformAuth.hostPending ? null : getUserInfo();
+                return session && !platformAuth.hostPending ? getUserInfo() : null;
             }).then(res => {
-                if (epoch !== identityEpoch || !res) return;
+                if (epoch !== identityEpoch) return;
+                if (!res) { setUser(null); return; }
                 setUser(res.user_id ? res : null)
                 const { user_id } = res;
                 // Apply the same Child Admin compatibility grants used by the route layer.

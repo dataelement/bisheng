@@ -1154,8 +1154,8 @@ def _coerce_sandbox_env(annotation, raw: str):
 
 class PlatformAuthSettings(BaseModel):
     enabled: bool = True
-    reject_legacy_web_tokens: bool = False
-    mobile_cutover_ready: bool = False
+    reject_legacy_web_tokens: bool = True
+    mobile_cutover_ready: bool = True
     minimum_client_version: str = "1.1.0"
     public_origin: str | None = None
     trusted_proxy_hosts: list[str] = Field(default_factory=lambda: ["127.0.0.1", "::1"])

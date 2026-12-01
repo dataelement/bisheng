@@ -3,12 +3,17 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ComponentType, PropsWithChildren } from 'react';
 // Exercise the existing state model with its real test provider.
 const { RecoilRoot } = jest.requireActual<{ RecoilRoot: ComponentType<PropsWithChildren> }>('recoil');
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import type { AuthEvent, AuthSessionMetadata } from '@bisheng/api-client';
 import { AuthContextProvider, useAuthContext } from './AuthContext';
 
 let mockHostPending = false;
 let mockSnapshot: AuthSessionMetadata | null = null;
+let mockLogoutOptions: { onError?: (error: Error) => void } | undefined;
+const browserSession: AuthSessionMetadata = {
+  session_id: 'a'.repeat(32), refresh_mode: 'cookie', delivery_state: 'BOUND',
+  access_expires_at: '2027-01-01T00:00:00Z', session_expires_at: '2027-02-01T00:00:00Z', refresh_expires_at: null,
+};
 const mockTranslate = (key: string) => key;
 let mockSubscription: ((event?: AuthEvent) => void) | undefined;
 const mockInitialize = jest.fn();
@@ -21,15 +26,18 @@ jest.mock('~/api/request', () => ({ platformAuth: {
 jest.mock('~/types/chat', () => ({ SystemRoles: { USER: 'USER', ADMIN: 'ADMIN' }, setTokenHeader: jest.fn() }));
 jest.mock('~/store', () => ({ __esModule: true, default: jest.requireActual('~/store/user').default }));
 jest.mock('~/hooks/queries/data-provider', () => ({
-  useGetBsConfig: () => ({ data: { host: '/' } }), useGetRole: () => ({ data: null }),
-  useLoginUserMutation: () => ({ mutate: jest.fn() }), useLogoutUserMutation: () => ({ mutate: jest.fn() }),
+  useGetBsConfig: () => ({ data: undefined }), useGetRole: () => ({ data: null }),
+  useLoginUserMutation: () => ({ mutate: jest.fn() }), useLogoutUserMutation: (options: typeof mockLogoutOptions) => { mockLogoutOptions = options; return { mutate: jest.fn() }; },
   useGetUserQuery: (config: { enabled: boolean }) => jest.requireActual('@tanstack/react-query').useQuery(['user'], () => mockGetUser(), { enabled: config.enabled, retry: false }),
 }));
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: mockTranslate }) }));
+jest.mock('@bisheng/api-client', () => ({ requestHostAuthRenewal: jest.fn() }));
+jest.mock('~/utils/platformAdminUrl', () => ({ getPlatformAdminPanelUrl: () => '/admin' }));
 const profile = (name: string) => ({ id: name, _id: name, name, role: 'USER' });
 function Child() {
   const context = useAuthContext();
-  return <p>{context.user?.name ?? 'anonymous'}|{String(context.isAuthenticated)}</p>;
+  const location = useLocation();
+  return <p data-loading={String(context.isUserLoading)} data-path={location.pathname}>{context.user?.name ?? 'anonymous'}|{String(context.isAuthenticated)}</p>;
 }
 function mount() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, cacheTime: 0 } }, logger: { log: () => {}, warn: console.warn, error: () => {} } });
@@ -38,31 +46,31 @@ function mount() {
   </MemoryRouter></RecoilRoot></QueryClientProvider>);
   return client;
 }
-beforeEach(() => { mockHostPending = false; mockSnapshot = null; mockSubscription = undefined; mockInitialize.mockReset(); mockGetUser.mockReset(); mockGetUser.mockResolvedValue(profile('Alice')); });
+beforeEach(() => { mockHostPending = false; mockSnapshot = browserSession; mockLogoutOptions = undefined; mockSubscription = undefined; mockInitialize.mockReset(); mockInitialize.mockImplementation(async () => mockSnapshot); mockGetUser.mockReset(); mockGetUser.mockResolvedValue(profile('Alice')); });
 afterEach(cleanup);
 it('waits for shared initialization before the identity query or route consumers mount', async () => {
-  let finish: ((value: null) => void) | undefined;
+  let finish: ((value: AuthSessionMetadata) => void) | undefined;
   mockInitialize.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
   mount();
   expect(mockGetUser).not.toHaveBeenCalled();
   expect(screen.queryByText('anonymous|false')).not.toBeInTheDocument();
   expect(screen.queryByRole('status')).not.toBeInTheDocument();
   expect(screen.queryByText('platformAuth.loading')).not.toBeInTheDocument();
-  await act(async () => { finish?.(null); });
+  await act(async () => { finish?.(browserSession); });
   await screen.findByText('Alice|true');
 });
 it('clears old identity and cached business data on cross-tab logout', async () => {
-  mockInitialize.mockResolvedValue(null);
   const client = mount();
   await screen.findByText('Alice|true');
   client.setQueryData(['old-account-business'], { private: true });
-  mockGetUser.mockRejectedValue(new Error('signed out'));
+  const calls = mockGetUser.mock.calls.length;
+  mockSnapshot = null;
   await act(async () => { mockSubscription?.({ type: 'logout', session: 'a'.repeat(32) }); });
   await screen.findByText('anonymous|false');
   expect(client.getQueryData(['old-account-business'])).toBeUndefined();
+  expect(mockGetUser).toHaveBeenCalledTimes(calls);
 });
 it('fetches the new account after cross-tab login and fences late old query results', async () => {
-  mockInitialize.mockResolvedValue(null);
   let oldFinish: ((value: ReturnType<typeof profile>) => void) | undefined;
   mockGetUser.mockImplementationOnce(() => new Promise(resolve => { oldFinish = resolve; }))
     .mockResolvedValue(profile('Bob'));
@@ -76,10 +84,9 @@ it('fetches the new account after cross-tab login and fences late old query resu
   expect(client.getQueryData(['old-account-business'])).toBeUndefined();
 });
 it('ignores late tokenUpdated events after logout', async () => {
-  mockInitialize.mockResolvedValue(null);
   mount();
   await screen.findByText('Alice|true');
-  mockGetUser.mockRejectedValue(new Error('signed out'));
+  mockSnapshot = null;
   await act(async () => { mockSubscription?.({ type: 'logout', session: 'a'.repeat(32) }); });
   await screen.findByText('anonymous|false');
   const calls = mockInitialize.mock.calls.length;
@@ -90,6 +97,7 @@ it('ignores late tokenUpdated events after logout', async () => {
 
 it('does not query identity or mount routes while the mobile host restores a cold WebView', async () => {
   mockHostPending = true;
+  mockSnapshot = null;
   mockInitialize.mockResolvedValue(null);
   mount();
   await screen.findByText('platformAuth.hostReconnect');
@@ -104,6 +112,7 @@ const hostSession: AuthSessionMetadata = {
 
 it('resumes identity and routes after the host replaces an expired cold WebView credential', async () => {
   mockHostPending = true;
+  mockSnapshot = null;
   mockInitialize.mockImplementation(async (force?: boolean) => {
     if (!force) return null;
     mockHostPending = false;
@@ -121,6 +130,7 @@ it('resumes identity and routes after the host replaces an expired cold WebView 
 
 it('keeps a pending host connection retryable after a temporary renewal failure', async () => {
   mockHostPending = true;
+  mockSnapshot = null;
   mockInitialize.mockImplementation(async (force?: boolean) => {
     if (force) throw new Error('network unavailable');
     return null;
@@ -135,6 +145,7 @@ it('keeps a pending host connection retryable after a temporary renewal failure'
 
 it('does not restore a host identity when logout wins an in-flight renewal', async () => {
   mockHostPending = true;
+  mockSnapshot = null;
   let finish: ((session: null) => void) | undefined;
   mockInitialize.mockImplementation((force?: boolean) => force
     ? new Promise(resolve => { finish = resolve; }) : Promise.resolve(null));
@@ -149,4 +160,26 @@ it('does not restore a host identity when logout wins an in-flight renewal', asy
   // The shared controller fences an initialization that lost to logout with null.
   await act(async () => { finish?.(null); });
   expect(screen.getByText('anonymous|false')).toBeInTheDocument();
+});
+
+it('stays anonymous after a rejected session even when the legacy user endpoint would succeed', async () => {
+  mockSnapshot = null;
+  mockInitialize.mockResolvedValue(null);
+  mount();
+  const status = await screen.findByText('anonymous|false');
+  expect(status).toHaveAttribute('data-loading', 'false');
+  expect(mockGetUser).not.toHaveBeenCalled();
+});
+
+it('leaves the account page when remote logout fails before environment settings load', async () => {
+  mount();
+  await screen.findByText('Alice|true');
+  mockSnapshot = null;
+  await act(async () => {
+    mockSubscription?.({ type: 'logout', session: browserSession.session_id });
+    mockLogoutOptions?.onError?.(new Error('offline'));
+  });
+  const status = await screen.findByText('anonymous|false');
+  expect(status).toHaveAttribute('data-path', '/admin');
+  expect(status).toHaveAttribute('data-loading', 'false');
 });
