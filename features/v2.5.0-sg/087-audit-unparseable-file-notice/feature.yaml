@@ -11,8 +11,8 @@ target_release: null
 related_features:
   - F086-audit-abnormal-file-preview
   - F079-unreadable-sync-file-cleanup
-development_status: dev_complete_pending_independent_acceptance
-acceptance_status: not_started
+development_status: dev_complete
+acceptance_status: passed_with_unverified_items
 deliveries: []
 artifacts:
   requirements: requirements.md
@@ -22,6 +22,7 @@ artifacts:
   resume: state.md
   handoff: handoff.md
   code_review: reviews/code-review.md
+  acceptance: acceptance.md
 confirmed_decisions:
   placement: audit_abnormal_preview_dialog
   auto_delete: display_only_no_deletion_this_iteration
@@ -36,4 +37,4 @@ known_gaps:
   - legacy_doc_ppt_and_text_media_corruption_unclassified
   - platform_general_knowledge_rebuild_boundary
 open_questions: []
-acceptance_reference: null
+acceptance_reference: acceptance.md
