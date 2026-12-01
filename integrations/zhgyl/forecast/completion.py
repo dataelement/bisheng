@@ -12,6 +12,11 @@ import urllib.request
 from native_bridge import NativeBridgeError
 from workflow import WorkflowError
 
+# Page budget is 180s from click; the worker stops 2s earlier so the page can
+# still show the result. Keep in sync with PAGE_BUDGET_MS in public/app.js.
+BUSINESS_BUDGET_SECONDS = 178
+TIMEOUT_MESSAGE = '分析超过3分钟预算，任务已停止；本次未生成已核验报告。'
+
 
 class CompletionSupervisor:
     def __init__(self, app):
@@ -57,10 +62,10 @@ class CompletionSupervisor:
         except Exception:return False
 
     def _complete(self,runid,token,cookie,job):
-        # The frontend imposes the same absolute 30s click budget. This worker
+        # The frontend imposes the same absolute click budget (180s). This worker
         # survives a closed tab, and never runs an unbounded model retry loop.
         try:
-            deadline=time.monotonic()+max(0,28-self.app.workflow.get(runid,token).get('elapsed_seconds',0))
+            deadline=time.monotonic()+max(0,BUSINESS_BUDGET_SECONDS-self.app.workflow.get(runid,token).get('elapsed_seconds',0))
             while time.monotonic()<deadline:
                 state=self.app.workflow.get(runid,token)
                 if state['state'] in ('stage_failed','timed_out'):
@@ -78,7 +83,7 @@ class CompletionSupervisor:
                         if exc.status!=409:raise
                     else:
                         if time.monotonic()>=deadline:
-                            self.app.workflow.expire(runid,token,'分析超过30秒预算，任务已停止；本次未生成已核验报告。')
+                            self.app.workflow.expire(runid,token,TIMEOUT_MESSAGE)
                             job['state']='timed_out';break
                         self.app.workflow.verify(runid,token,evidence,deadline=deadline)
                         job['state']='completed';break
@@ -86,7 +91,7 @@ class CompletionSupervisor:
             else:
                 job['state']='timed_out'
                 if hasattr(self.app.workflow,'expire'):
-                    self.app.workflow.expire(runid,token,'分析超过30秒预算，任务已停止；本次未生成已核验报告。')
+                    self.app.workflow.expire(runid,token,TIMEOUT_MESSAGE)
         except (NativeBridgeError,WorkflowError) as exc:
             job['state']='failed'
             job['error']=str(exc)

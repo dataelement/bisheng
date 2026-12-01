@@ -12,7 +12,7 @@ import time
 import unittest
 from unittest.mock import Mock, patch
 
-from completion import CompletionSupervisor
+from completion import BUSINESS_BUDGET_SECONDS, CompletionSupervisor
 from native_bridge import NativeBridge, NativeBridgeError
 from server import native_summary
 from test_workflow import FakeApp
@@ -214,7 +214,7 @@ class CompletionTests(unittest.TestCase):
         self.records.pop()  # No authoritative finalize tool output.
         with patch('completion.time') as clock, \
                 patch.object(self.app.workflow, 'verify', wraps=self.app.workflow.verify) as publish:
-            clock.monotonic.side_effect = [0, 0, 29]
+            clock.monotonic.side_effect = [0, 0, BUSINESS_BUDGET_SECONDS + 1]
             job = self.run_worker()
             publish.assert_not_called()
             clock.sleep.assert_called_once_with(.25)
@@ -225,7 +225,7 @@ class CompletionTests(unittest.TestCase):
 
     def test_already_spent_budget_never_verifies_or_publishes(self):
         self.freeze_business_actions()
-        self.app.workflow.runs[self.runid]['created_monotonic'] = time.monotonic() - 31
+        self.app.workflow.runs[self.runid]['created_monotonic'] = time.monotonic() - (BUSINESS_BUDGET_SECONDS + 3)
         with patch.object(self.app.native, 'verify') as verify:
             job = self.run_worker()
             verify.assert_not_called()
@@ -240,7 +240,7 @@ class CompletionTests(unittest.TestCase):
             clock.monotonic.return_value = 0
             def late_evidence(*args, **kwargs):
                 result = original(*args, **kwargs)
-                clock.monotonic.return_value = 31
+                clock.monotonic.return_value = BUSINESS_BUDGET_SECONDS + 3
                 return result
             with patch.object(self.app.native, 'verify', side_effect=late_evidence), \
                     patch.object(self.app.workflow, 'verify', wraps=self.app.workflow.verify) as publish:
@@ -263,14 +263,14 @@ class CompletionTests(unittest.TestCase):
             self.assertEqual(set(blobs), {'report.html', 'report.md', 'result.json'})
             self.assertFalse((self.app.runtime / 'reports').exists())
             # Rendering finished, but all output is still private staging data.
-            clock.monotonic.return_value = 31
+            clock.monotonic.return_value = BUSINESS_BUDGET_SECONDS + 3
             return blobs
         with patch('completion.time', clock), patch('workflow.time', clock), \
                 patch('workflow.save_report', side_effect=late_render) as render, \
                 patch.object(self.app.workflow, 'verify', wraps=self.app.workflow.verify) as publish:
             job = self.run_worker()
             render.assert_called_once()
-            self.assertEqual(publish.call_args.kwargs['deadline'], 28)
+            self.assertEqual(publish.call_args.kwargs['deadline'], BUSINESS_BUDGET_SECONDS)
         self.assertIn(job['state'], ('failed', 'timed_out'))
         self.assertEqual(self.app.workflow.get(self.runid, self.token)['state'], 'timed_out')
         self.assertEqual(list(self.app.runtime.glob('.pending-report-*')), [])

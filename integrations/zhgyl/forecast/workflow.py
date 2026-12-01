@@ -497,7 +497,7 @@ class Workflow:
                     (staged / name).chmod(0o600)
                 with run['status_lock']:
                     if deadline is not None and time.monotonic()>=deadline:
-                        self.expire(runid,token,'分析超过30秒预算；本次未生成已核验报告。')
+                        self.expire(runid,token,'分析超过3分钟预算；本次未生成已核验报告。')
                     self._check_active(run)
                     directory = self.runtime / 'reports'
                     directory.mkdir(mode=0o700, exist_ok=True)

@@ -310,13 +310,14 @@ function showRequestError(message) {
   $('result-title')?.focus({preventScroll:true});
 }
 function currentPayload() { return {query:queryInput.value.trim(),spec:$('spec').value || 'all',customer:$('customer').value,start_month:$('start-month').value,months:Number($('months').value)}; }
+const PAGE_BUDGET_MS=180000; // keep in sync with BUSINESS_BUDGET_SECONDS in completion.py
 async function analyze(payload) {
   if (activeController) return;
   const startedAt=performance.now();
   lastPayload={...payload};
   const controller=new AbortController(); activeController=controller;
   let timedOut=false,task=null;
-  const timeout=setTimeout(()=>{timedOut=true;controller.abort();},30000);
+  const timeout=setTimeout(()=>{timedOut=true;controller.abort();},PAGE_BUDGET_MS);
   latestData=null; result.hidden=true;result.replaceChildren();$('welcome').hidden=true;
   document.body.classList.add('has-result');
   setBusy(true);setStatus('已提交查询，正在等待分析服务返回。可随时取消。',true);
@@ -332,7 +333,7 @@ async function analyze(payload) {
       result.hidden=true;$('welcome').hidden=false;document.body.classList.remove('has-result');
       setStatus(stopped?'已终止平台任务，查询条件已保留。':task?'已停止页面等待，平台终止尚未确认，请核对任务记录。':'已停止提交等待；如平台已创建任务，请在任务记录中核对。');
     }
-    else showRequestError(timedOut?'分析超过30秒预算，已停止本次任务。请检查模型服务状态后重试。':error.message||'网络连接暂不可用。');
+    else showRequestError(timedOut?'分析超过3分钟预算，已停止本次任务。请检查模型服务状态后重试。':error.message||'网络连接暂不可用。');
   } finally { if(timedOut&&task)try{await window.stopForecastTask(task);}catch{} clearTimeout(timeout);if(activeController===controller){activeController=null;setBusy(false);} }
 }
 
