@@ -274,6 +274,7 @@ export const MemoryToolStep: FC<{ toolCalls: ToolCallDisplayProps["toolCall"][];
         ) : (
             <Outlined.Bulb size={16} className="shrink-0 text-text-3" />
         );
+    if (step.state === "skipped") return null;
     const label = memoryStepLabel(step, localize);
     return (
         <div className="flex w-full min-w-0 gap-1.5" data-memory-step={step.state}>

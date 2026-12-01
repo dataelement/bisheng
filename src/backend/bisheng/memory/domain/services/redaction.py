@@ -59,14 +59,17 @@ def _as_obj(payload):
 
 # Status fields a redacted stand-in may carry. They hold no memory text: ``ok`` says
 # whether the operation succeeded and ``reason_code`` names a rejection (12100-12112),
-# so the UI can tell "remembered 1" from "not remembered: relative time".
-_STATUS_KEYS = ("ok", "reason_code")
+# so the UI can tell "remembered 1" from "not remembered: relative time". ``skipped``
+# marks a search call that searched nothing (no query): the UI shows no step for it.
+_STATUS_KEYS = ("ok", "reason_code", "skipped")
 
 
 def _search_status(text: str) -> dict:
     from bisheng.common.errcode.memory import MemorySearchUnavailableError
-    from bisheng.memory.domain.services.search import SEARCH_HEADER
+    from bisheng.memory.domain.services.search import SEARCH_HEADER, SEARCH_NEEDS_QUERY
 
+    if text.strip() == SEARCH_NEEDS_QUERY:
+        return {"ok": False, "reason_code": None, "skipped": True}
     if text.lstrip().startswith(SEARCH_HEADER):
         return {"ok": True, "reason_code": None}
     return {"ok": False, "reason_code": MemorySearchUnavailableError.Code}
