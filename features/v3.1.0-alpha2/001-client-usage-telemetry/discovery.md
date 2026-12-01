@@ -1,8 +1,8 @@
 # Spec Discovery：客户端使用分析埋点与数据查询
 
 - 日期：2026-12-01
-- 状态：Discovery 已确认（2026-12-01）；正式 [spec S1](./spec.md) 已完成清单评审（LGTM），等待 spec 阶段用户确认，design/tasks 和业务实现尚未开始。
-- 确认依据：用户“就按旧数据默认租户1的方案，继续按SDD规范推进开发。” 本次继续不再重复确认 Discovery；spec/design 仍按项目流程单独确认。
+- 状态：Discovery 和 [spec S1](./spec.md) 均已确认（2026-12-01）；[design D1](./design.md) 已编写并完成清单评审，待设计确认，tasks 和业务实现尚未开始。
+- 确认依据：用户“就按旧数据默认租户1的方案，继续按SDD规范推进开发”确认Discovery；在spec提交后回复“继续”确认spec S1。只保留尚未确认的design阶段停点。
 - 关联 PRD：[BISHENG 客户端使用分析｜后端数据开发需求](https://dataelem.feishu.cn/wiki/H40Iw894cietQdkLroac2Z9ynnd)。正文与评论已在本次对话前序读取，以下用户修正优先于原 PRD/Demo。
 - 关联 Demo：用户提供的离线 v16，SHA-256 为 `47038a81fa0101c32f765a08c80b8bbed9c864ed2deb6bdb85f8f1d1492d69fd`。仅静态核对及样例复算，未进行页面交互验收。
 - 技术调研输入：[采集与查询方案](../../../docs/architecture/proposals/2026-12-01-client-usage-telemetry.md)。该文件不替代 SDD 的阶段确认。
@@ -124,8 +124,8 @@
 | --- | --- | --- |
 | 双仓基线与隔离 | 已完成 | 保留发布线引用和原工作区 |
 | 版本契约与 Discovery | 用户已确认 | U-10 历史默认租户 1 固定；按本次继续指令进入 spec |
-| spec + `/sdd-review spec` | S1 已评审（LGTM），待用户确认 | [41 条 EARS AC](./spec.md)、[结论](./spec-review.md)与[覆盖记录](./spec-review-evidence.md) |
-| design + `/sdd-review design` | 尚未开始 | 基于实际公开接缝、字段/API/生产与查询算法、C1–C8 检查；完成后单独确认 |
+| spec + `/sdd-review spec` | S1 已评审（LGTM），用户已确认 | [41 条 EARS AC](./spec.md)、[结论](./spec-review.md)与[覆盖记录](./spec-review-evidence.md) |
+| design + `/sdd-review design` | D1 已编写、清单评审 LGTM，待用户确认 | [设计](./design.md)、[评审结论](./design-review.md)和[逐项依据](./design-review-evidence.md)；尚未开始实施 |
 | QA 用例与 tasks | 尚未开始 | 设计确认后读取八列表格模板，再拆任务并评审 |
 | 双仓实现与任务评审 | 尚未开始 | 采集、接收、生产、查询的业务闭环及回归 |
 | E2E 与特性审查 | 尚未开始 | 按技能和两仓规范执行；真实环境限制单列，不以 mock 结果替代部署验收 |

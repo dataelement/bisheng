@@ -4,7 +4,7 @@
 - 对象：[spec.md S1](./spec.md)，本次文档提交内的版本，共 41 条 EARS AC。
 - 清单：[sdd-review spec-checklist](../../../.claude/skills/sdd-review/references/spec-checklist.md)。
 - 结论文件：[spec-review.md](./spec-review.md)，按清单要求仅保留 `LGTM`。
-- 状态：文档审查通过，等待 spec 阶段用户确认；不代表 design、任务拆解、实现或功能测试通过。
+- 状态：文档审查通过，随后于 2026-12-01 经用户“继续”确认 spec S1；不代表 design、任务拆解、实现或功能测试通过。
 
 ## 1. 输入与证据范围
 

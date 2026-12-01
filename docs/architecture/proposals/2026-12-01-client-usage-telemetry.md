@@ -1,7 +1,7 @@
 # BISHENG 客户端使用分析：数据采集与查询技术方案
 
 - 日期：2026-12-01
-- 状态：SDD 调研输入；Discovery 已确认，业务验收口径以 [spec S1](../../../features/v3.1.0-alpha2/001-client-usage-telemetry/spec.md) 为准（已评审，待本阶段用户确认）。本文仍是设计输入，尚未实施。
+- 状态：SDD 调研输入；Discovery 与 [spec S1](../../../features/v3.1.0-alpha2/001-client-usage-telemetry/spec.md) 已确认；正式事件/字段/表名、接口与算法以 [design D1](../../../features/v3.1.0-alpha2/001-client-usage-telemetry/design.md) 为准（待设计确认）。下文保留调研推演，不能将其临时命名作为实施契约，尚未实施。
 - PRD：[客户端使用分析｜后端数据开发需求](https://dataelem.feishu.cn/wiki/H40Iw894cietQdkLroac2Z9ynnd)；用户修正优先于 PRD/Demo。
 - BiSheng 基线：`origin/feat/3.1.0-alpha2` / `21c0c9a0843b497e1c3ca74b2f155b220facab4f`；分支 `codex/alpha2-client-usage-telemetry`。
 - 客户端基线：`origin/V1.4.0` / `25173d401471f6e15e5b8cfe3d1d03d913a8ed24`；分支 `codex/v140-client-usage-telemetry`。
@@ -303,4 +303,4 @@ Token 8,240,137；三分 5,850,509 / 906,429 / 1,483,199；raw 571 轮；绝对 
 - S2 的强一致发布：按用户修正取消新投影/PIT/跨表一致性机制，沿用 T+1 同步。
 - S1 的查询入口：保留必需的租户隔离改动，沿用已有访问权限，不扩展部门授权体系。
 
-Discovery 已获用户确认，正式 spec S1 已完成清单评审、待本阶段用户确认；旧架构评审不替代新规格/设计审查。design、正式实现、E2E、功能及部署验收仍未开始。
+Discovery 与 spec S1 已获用户确认；[design D1](../../../features/v3.1.0-alpha2/001-client-usage-telemetry/design.md) 已编写，进入设计评审/确认阶段。旧架构评审不替代新设计审查；正式实现、E2E、功能及部署验收仍未开始。
