@@ -2,6 +2,7 @@
 import type { AxiosResponse } from 'axios';
 import * as endpoints from './api-endpoints';
 import * as config from '~/types/chat/config';
+import { sendQwenWorkProbe } from '~/api/qwenworkProbe';
 import request from '~/api/request';
 import { getPlatformAdminPanelUrl } from '~/utils/platformAdminUrl';
 import { canOpenPlatformAdminPanel, canOpenWorkbench } from '~/utils/platformAccess';
@@ -145,6 +146,7 @@ export function getUser(): Promise<t.TUser> {
       has_workbench: hbApi,
       has_admin_console: haApi,
     } = res.data;
+    if (user_id) void sendQwenWorkProbe('binding');
     const wm = Array.isArray(web_menu) ? web_menu : [];
     const canWorkspace =
       hbApi

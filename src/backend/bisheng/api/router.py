@@ -65,6 +65,7 @@ from bisheng.share_link.api.router import router as share_link_router
 from bisheng.sso_sync.api.router import router as sso_sync_router
 from bisheng.telemetry_search.api.router import router as telemetry_search_router
 from bisheng.tenant.api.router import router as tenant_router
+from bisheng.user.api.qwenwork_probe import router as qwenwork_probe_router
 from bisheng.user_group.api.router import router as user_group_router
 from bisheng.workstation.api.endpoints.conversation_export import router as conversation_export_router
 
@@ -80,6 +81,7 @@ router.include_router(knowledge_space_file_change_router)
 router.include_router(knowledge_version_router)
 router.include_router(server_router)
 router.include_router(user_router)
+router.include_router(qwenwork_probe_router)
 router.include_router(qa_router)
 router.include_router(variable_router)
 router.include_router(report_router)
