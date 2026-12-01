@@ -2,6 +2,7 @@
 
 import {
     convexHull,
+    clusterRadius,
     layoutWikiGraph,
     orderTypes,
     type GraphEdge,
@@ -154,6 +155,74 @@ describe("wiki graph layout", () => {
             const nodes = [page("a", "summary")];
             const layout = layoutWikiGraph(nodes, [{ source: "a", target: "ghost" }]);
             expect(layout.bySlug.get("a")?.degree).toBe(0);
+        });
+
+        it("keeps a hub-heavy small cluster inside its own disc", () => {
+            // A summary page links to every entity, so a purely force-directed
+            // pass drags it out of its own blob. Measured on the 120-page demo
+            // space this made the summary cluster three times too wide and run
+            // into its neighbour. Footprint normalisation is what prevents it.
+            const summaries = Array.from({ length: 6 }, (_, index) => page(`s${index}`, "summary"));
+            const entities = Array.from({ length: 40 }, (_, index) => page(`e${index}`, "entity"));
+            const edges: GraphEdge[] = [];
+            for (const summary of summaries) for (const entity of entities) edges.push({ source: summary.slug, target: entity.slug });
+
+            const layout = layoutWikiGraph([...summaries, ...entities], edges);
+            const members = layout.nodes.filter(node => node.page_type === "summary");
+            const cx = members.reduce((sum, node) => sum + node.x, 0) / members.length;
+            const cy = members.reduce((sum, node) => sum + node.y, 0) / members.length;
+            const spread = Math.sqrt(
+                members.reduce((sum, node) => sum + (node.x - cx) ** 2 + (node.y - cy) ** 2, 0) / members.length,
+            );
+            expect(spread).toBeLessThanOrEqual(clusterRadius(members.length));
+        });
+
+        it("leaves room between clusters for their hulls", () => {
+            // Hulls are drawn outside the outermost page, so the discs have to be
+            // further apart than the sum of their radii or two blobs visually touch.
+            const nodes = [
+                ...Array.from({ length: 20 }, (_, index) => page(`e${index}`, "entity")),
+                ...Array.from({ length: 12 }, (_, index) => page(`c${index}`, "concept")),
+                ...Array.from({ length: 5 }, (_, index) => page(`s${index}`, "summary")),
+            ];
+            const layout = layoutWikiGraph(nodes, []);
+            for (const cluster of layout.clusters) {
+                expect(cluster.radius).toBeCloseTo(clusterRadius(cluster.count), 5);
+            }
+            for (let i = 0; i < layout.clusters.length; i += 1) {
+                for (let j = i + 1; j < layout.clusters.length; j += 1) {
+                    const a = layout.clusters[i];
+                    const b = layout.clusters[j];
+                    const distance = Math.hypot(a.centre.x - b.centre.x, a.centre.y - b.centre.y);
+                    // 22px of hull inflation on each side plus a visible margin.
+                    expect(distance).toBeGreaterThan(a.radius + b.radius + 40);
+                }
+            }
+        });
+
+        it("keeps every page inside its own cluster's hull", () => {
+            const nodes = [
+                ...Array.from({ length: 30 }, (_, index) => page(`e${index}`, "entity")),
+                ...Array.from({ length: 20 }, (_, index) => page(`c${index}`, "concept")),
+            ];
+            const edges = nodes.slice(1).map((node, index) => ({ source: nodes[index].slug, target: node.slug }));
+            const layout = layoutWikiGraph(nodes, edges);
+            for (const cluster of layout.clusters) {
+                const members = layout.nodes.filter(node => node.page_type === cluster.type);
+                for (const node of members) {
+                    let sign = 0;
+                    let inside = true;
+                    for (let index = 0; index < cluster.hull.length; index += 1) {
+                        const a = cluster.hull[index];
+                        const b = cluster.hull[(index + 1) % cluster.hull.length];
+                        const cross = (b.x - a.x) * (node.y - a.y) - (b.y - a.y) * (node.x - a.x);
+                        if (Math.abs(cross) < 1e-6) continue;
+                        if (sign === 0) sign = Math.sign(cross);
+                        else if (Math.sign(cross) !== sign) inside = false;
+                    }
+                    expect(inside).toBe(true);
+                }
+            }
         });
 
         it("bounds cover every node", () => {

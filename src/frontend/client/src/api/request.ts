@@ -85,10 +85,7 @@ export async function prepareBrowserHeaders(method: string, url: string, headers
   if (hasIndependentScope(headers) || !needsBrowserScope(method, url, window.location.origin, baseURL)) return {};
   if (browserScope.isPaused) {
     try {
-      await browserScope.reconfirm(async () => {
-        const response = await customAxios.get('/api/v1/admin/request-scope');
-        return response.data.data;
-      });
+      await browserScope.reconfirm(readScopeProof);
     } catch (error) {
       if (isScopeReconfirmationChange(error)) window.dispatchEvent(new Event('bisheng:management-scope-changed'));
       throw error;
@@ -100,6 +97,37 @@ export async function prepareBrowserHeaders(method: string, url: string, headers
   });
   return browserScope.tenant === null ? {} : {'X-Management-Tenant': String(browserScope.tenant)};
 }
+
+/** The server answers 19703 when it holds no management selection at all. */
+function isSelectionMissing(error: unknown): boolean {
+  const statusCode = (error as {status_code?: unknown} | null)?.status_code
+    ?? (error as {response?: {data?: {status_code?: unknown}}} | null)?.response?.data?.status_code;
+  return statusCode === 19703;
+}
+
+/**
+ * Proof of the management tenant for a paused session.
+ *
+ * Confirmation only *re-reads* a selection the server still holds — it can never
+ * create one. When the selection expired on its TTL the server holds none, so
+ * confirmation fails with 19703 forever: the session stays paused and every
+ * business request is refused until the page is reloaded by hand. Bootstrap is
+ * the only route allowed to establish the default, so it answers instead.
+ *
+ * This cannot move a switched-away page silently: ``reconfirm`` still compares
+ * the result against the tenant the page was bound to, and reports a different
+ * one as a change (19704), which reloads the page rather than submitting.
+ */
+const readScopeProof = async () => {
+  try {
+    const response = await customAxios.get('/api/v1/admin/request-scope');
+    return response.data.data;
+  } catch (error) {
+    if (!isSelectionMissing(error)) throw error;
+    const response = await customAxios.post('/api/v1/admin/request-scope/bootstrap');
+    return response.data.data;
+  }
+};
 
 customAxios.interceptors.request.use(async config => {
   const independent = (config as typeof config & ErrorOptions).managementContext === 'independent';

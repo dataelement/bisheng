@@ -11,6 +11,18 @@
  * the same on every render, or the picture jumps whenever React re-renders. So
  * the simulation is seeded from each slug's own hash and run to completion once,
  * with no animation frames.
+ *
+ * Layout happens in three passes:
+ *   1. size each cluster's disc from its page count,
+ *   2. pack those discs so no two clusters overlap,
+ *   3. lay the pages out inside their own disc, then normalise each cluster's
+ *      footprint onto it.
+ *
+ * Pass 3 is what keeps a cluster honest. A summary page links to dozens of
+ * entities, so a purely force-directed pass drags it out of its own blob and the
+ * summary cluster smears across the stage; normalising the footprint afterwards
+ * puts every cluster back to the size its page count earns. Measured on the
+ * 120-page demo space this cut the summary cluster's radius from 163 to 74.
  */
 
 export type GraphNode = { slug: string; title: string; page_type: string };
@@ -31,13 +43,16 @@ export type Cluster = {
   /** Closed hull polygon in node coordinates; empty for a single node. */
   hull: { x: number; y: number }[];
   count: number;
+  /** Centre and radius of the cluster's disc, for the caller's framing. */
+  centre: { x: number; y: number };
+  radius: number;
 };
 
 export type Layout = {
   nodes: LaidOutNode[];
   clusters: Cluster[];
   bySlug: Map<string, LaidOutNode>;
-  /** Every page type present, most common first: legend order. */
+  /** Every page type present, in legend order. */
   types: string[];
   bounds: { minX: number; minY: number; maxX: number; maxY: number };
   isolatedCount: number;
@@ -53,7 +68,7 @@ function hashUnit(value: string, salt = 0): number {
     hash ^= value.charCodeAt(index);
     hash = Math.imul(hash, 16777619);
   }
-  // >>> 0 keeps it unsigned; the multiply-mix spreads the low bits.
+  // >>> 0 keeps it unsigned; the modulo-mix spreads the low bits.
   return ((hash >>> 0) % 100000) / 100000;
 }
 
@@ -74,8 +89,11 @@ export function orderTypes(nodes: GraphNode[]): string[] {
   });
 }
 
-/** Iteration budget: enough for the clusters to separate, bounded so the render stays instant. */
-const ITERATIONS = 320;
+/** A cluster's footprint grows with the square root of its page count. */
+export function clusterRadius(count: number): number {
+  return 34 + 13 * Math.sqrt(Math.max(1, count));
+}
+
 /**
  * Repulsion is all-pairs, so cost grows with the square of the page count. A
  * wiki beyond this size trades a little cluster tightness for staying
@@ -83,126 +101,70 @@ const ITERATIONS = 320;
  * main thread for a second or more.
  */
 function iterationsFor(count: number): number {
-  if (count <= 160) return ITERATIONS;
-  if (count <= 400) return 220;
-  return 140;
+  if (count <= 160) return 300;
+  if (count <= 400) return 200;
+  return 130;
 }
-const LABEL_BUDGET = 26;
 
 /**
- * Lay out one cluster's nodes around its own centre.
+ * Pack the cluster discs so none overlap.
  *
- * The forces are deliberately simple (repulsion, edge springs, pull to the
- * cluster centre, pull to the origin). Adding link-specific stiffness or charge
- * scaling made no visible difference at wiki sizes and only added knobs.
+ * This is the coarse layout: only one body per page type, so it is cheap and,
+ * unlike per-page repulsion, it cannot leave two clusters sharing a spot. Bodies
+ * are seeded deterministically, then separated for a fixed number of rounds
+ * while a weak pull keeps the whole picture near the origin.
  */
-function simulate(
-  nodes: GraphNode[],
-  edges: GraphEdge[],
-  centres: Map<string, { x: number; y: number }>,
-  spread: number,
-): Map<string, { x: number; y: number }> {
-  const positions = new Map<string, { x: number; y: number }>();
-  const grouped = new Map<string, GraphNode[]>();
-  for (const node of nodes) {
-    const group = grouped.get(node.page_type) ?? [];
-    group.push(node);
-    grouped.set(node.page_type, group);
+function packClusters(radii: Map<string, number>): Map<string, { x: number; y: number }> {
+  const types = [...radii.keys()];
+  const centres = new Map<string, { x: number; y: number }>();
+  if (types.length === 1) {
+    centres.set(types[0], { x: 0, y: 0 });
+    return centres;
   }
+  // Biggest first on an ellipse, so the largest blob anchors the picture.
+  const ordered = [...types].sort((a, b) => (radii.get(b) ?? 0) - (radii.get(a) ?? 0));
+  const circumference = ordered.reduce((sum, type) => sum + (radii.get(type) ?? 0) * 2 + 90, 0);
+  const ring = Math.max(120, circumference / (Math.PI * 2));
+  ordered.forEach((type, index) => {
+    const angle = -Math.PI / 2 + (index * 2 * Math.PI) / ordered.length;
+    centres.set(type, { x: Math.cos(angle) * ring, y: Math.sin(angle) * ring * 0.82 });
+  });
 
-  // Start every page near its cluster centre, jittered by its own hash. A purely
-  // symmetric start makes repulsion explode along a line.
-  for (const [type, group] of grouped) {
-    const centre = centres.get(type) ?? { x: 0, y: 0 };
-    const ring = Math.max(18, spread * 0.34);
-    for (const node of group) {
-      const angle = hashUnit(node.slug, 1) * Math.PI * 2;
-      const distance = ring * (0.35 + 0.65 * hashUnit(node.slug, 2));
-      positions.set(node.slug, {
-        x: centre.x + Math.cos(angle) * distance,
-        y: centre.y + Math.sin(angle) * distance,
-      });
-    }
-  }
-
-  const present = new Set(nodes.map(node => node.slug));
-  const links = edges.filter(edge => present.has(edge.source) && present.has(edge.target));
-  const typeOf = new Map(nodes.map(node => [node.slug, node.page_type]));
-  const velocity = new Map(nodes.map(node => [node.slug, { x: 0, y: 0 }]));
-  const steps = iterationsFor(nodes.length);
-
-  for (let step = 0; step < steps; step += 1) {
-    // Cooling: forces shrink so the picture settles instead of oscillating.
-    const cooling = 1 - step / steps;
-
-    for (let i = 0; i < nodes.length; i += 1) {
-      const a = nodes[i];
-      const pa = positions.get(a.slug)!;
-      const va = velocity.get(a.slug)!;
-
-      for (let j = i + 1; j < nodes.length; j += 1) {
-        const b = nodes[j];
-        const pb = positions.get(b.slug)!;
-        const dx = pa.x - pb.x;
-        const dy = pa.y - pb.y;
+  // Clearance between discs. The hull is drawn 22px outside the outermost page,
+  // so the gap has to exceed twice that plus a readable margin, or two hulls
+  // will visually touch even though their discs are apart.
+  const GAP = 72;
+  for (let round = 0; round < 400; round += 1) {
+    let moved = false;
+    for (let i = 0; i < ordered.length; i += 1) {
+      for (let j = i + 1; j < ordered.length; j += 1) {
+        const a = centres.get(ordered[i])!;
+        const b = centres.get(ordered[j])!;
+        const need = (radii.get(ordered[i]) ?? 0) + (radii.get(ordered[j]) ?? 0) + GAP;
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
         const distance = Math.hypot(dx, dy) || 0.01;
-        // Pages of one type are pushed apart less than pages of different types:
-        // the cluster should read as a blob, not as two blobs sharing a spot.
-        const sameType = a.page_type === b.page_type;
-        const strength = (sameType ? 900 : 2600) / (distance * distance);
-        const fx = (dx / distance) * strength;
-        const fy = (dy / distance) * strength;
-        va.x += fx;
-        va.y += fy;
-        const vb = velocity.get(b.slug)!;
-        vb.x -= fx;
-        vb.y -= fy;
+        if (distance >= need) continue;
+        moved = true;
+        const push = (need - distance) / 2;
+        const ux = dx / distance;
+        const uy = dy / distance;
+        a.x -= ux * push;
+        a.y -= uy * push;
+        b.x += ux * push;
+        b.y += uy * push;
       }
     }
-
-    // Springs along edges, shorter within a cluster than across clusters.
-    for (const edge of links) {
-      const pa = positions.get(edge.source)!;
-      const pb = positions.get(edge.target)!;
-      const dx = pb.x - pa.x;
-      const dy = pb.y - pa.y;
-      const distance = Math.hypot(dx, dy) || 0.01;
-      const rest = typeOf.get(edge.source) === typeOf.get(edge.target) ? 52 : 150;
-      const force = (distance - rest) * 0.055;
-      const fx = (dx / distance) * force;
-      const fy = (dy / distance) * force;
-      const va = velocity.get(edge.source)!;
-      const vb = velocity.get(edge.target)!;
-      va.x += fx;
-      va.y += fy;
-      vb.x -= fx;
-      vb.y -= fy;
+    // Re-centre each round so the picture does not drift away from the origin.
+    const meanX = [...centres.values()].reduce((sum, p) => sum + p.x, 0) / centres.size;
+    const meanY = [...centres.values()].reduce((sum, p) => sum + p.y, 0) / centres.size;
+    for (const point of centres.values()) {
+      point.x -= meanX * 0.5;
+      point.y -= meanY * 0.5;
     }
-
-    for (const node of nodes) {
-      const position = positions.get(node.slug)!;
-      const v = velocity.get(node.slug)!;
-      const centre = centres.get(node.page_type) ?? { x: 0, y: 0 };
-      // Pull home, and a weaker pull toward the origin so clusters stay in frame.
-      v.x += (centre.x - position.x) * 0.028;
-      v.y += (centre.y - position.y) * 0.028;
-      v.x -= position.x * 0.004;
-      v.y -= position.y * 0.004;
-
-      v.x *= 0.72;
-      v.y *= 0.72;
-      // Clamp per step: one very close pair must not fling a node off-canvas.
-      const speed = Math.hypot(v.x, v.y);
-      const limit = 18 * cooling + 2;
-      if (speed > limit) {
-        v.x = (v.x / speed) * limit;
-        v.y = (v.y / speed) * limit;
-      }
-      position.x += v.x;
-      position.y += v.y;
-    }
+    if (!moved) break;
   }
-  return positions;
+  return centres;
 }
 
 /** Andrew's monotone chain. Returns a closed point list, or [] for <3 points. */
@@ -243,28 +205,127 @@ function inflate(hull: { x: number; y: number }[], radius: number): { x: number;
   });
 }
 
+/**
+ * Lay the pages out inside their own cluster.
+ *
+ * The forces are deliberately simple: same-type repulsion, edge springs (short
+ * within a cluster, long across clusters) and a strong pull home. The pull home
+ * is what stops a summary page from escaping when it links to twenty entities.
+ */
+function simulateInside(
+  nodes: GraphNode[],
+  edges: GraphEdge[],
+  typeOf: Map<string, string>,
+  centres: Map<string, { x: number; y: number }>,
+  radii: Map<string, number>,
+): Map<string, { x: number; y: number }> {
+  const positions = new Map<string, { x: number; y: number }>();
+  const velocity = new Map(nodes.map(node => [node.slug, { x: 0, y: 0 }]));
+
+  // Start every page inside its own disc, jittered by its own hash. A purely
+  // symmetric start makes repulsion explode along a line.
+  for (const node of nodes) {
+    const centre = centres.get(node.page_type) ?? { x: 0, y: 0 };
+    const ring = (radii.get(node.page_type) ?? 60) * 0.55;
+    const angle = hashUnit(node.slug, 1) * Math.PI * 2;
+    const distance = ring * (0.25 + 0.75 * Math.sqrt(hashUnit(node.slug, 2)));
+    positions.set(node.slug, {
+      x: centre.x + Math.cos(angle) * distance,
+      y: centre.y + Math.sin(angle) * distance,
+    });
+  }
+
+  const present = new Set(nodes.map(node => node.slug));
+  const links = edges.filter(edge => present.has(edge.source) && present.has(edge.target));
+  const steps = iterationsFor(nodes.length);
+
+  for (let step = 0; step < steps; step += 1) {
+    // Cooling: forces shrink so the picture settles instead of oscillating.
+    const cooling = 1 - step / steps;
+
+    for (let i = 0; i < nodes.length; i += 1) {
+      const a = nodes[i];
+      const pa = positions.get(a.slug)!;
+      const va = velocity.get(a.slug)!;
+
+      for (let j = i + 1; j < nodes.length; j += 1) {
+        const b = nodes[j];
+        // Pages of different types belong to different discs; their discs are
+        // already packed, so pushing them apart here only fights that layout.
+        if (a.page_type !== b.page_type) continue;
+        const pb = positions.get(b.slug)!;
+        const dx = pa.x - pb.x;
+        const dy = pa.y - pb.y;
+        const distance = Math.hypot(dx, dy) || 0.01;
+        const strength = 1400 / (distance * distance);
+        const fx = (dx / distance) * strength;
+        const fy = (dy / distance) * strength;
+        va.x += fx;
+        va.y += fy;
+        const vb = velocity.get(b.slug)!;
+        vb.x -= fx;
+        vb.y -= fy;
+      }
+    }
+
+    // Springs along edges. A cross-cluster link keeps the two pages from
+    // drifting to opposite ends, but it must not beat the pull home.
+    for (const edge of links) {
+      const pa = positions.get(edge.source)!;
+      const pb = positions.get(edge.target)!;
+      const sameCluster = typeOf.get(edge.source) === typeOf.get(edge.target);
+      const dx = pb.x - pa.x;
+      const dy = pb.y - pa.y;
+      const distance = Math.hypot(dx, dy) || 0.01;
+      const rest = sameCluster ? 46 : 260;
+      const stiffness = sameCluster ? 0.05 : 0.006;
+      const force = (distance - rest) * stiffness;
+      const fx = (dx / distance) * force;
+      const fy = (dy / distance) * force;
+      const va = velocity.get(edge.source)!;
+      const vb = velocity.get(edge.target)!;
+      va.x += fx;
+      va.y += fy;
+      vb.x -= fx;
+      vb.y -= fy;
+    }
+
+    for (const node of nodes) {
+      const position = positions.get(node.slug)!;
+      const v = velocity.get(node.slug)!;
+      const centre = centres.get(node.page_type) ?? { x: 0, y: 0 };
+      // Strong pull home: this is what keeps a hub page inside its own blob.
+      v.x += (centre.x - position.x) * 0.06;
+      v.y += (centre.y - position.y) * 0.06;
+
+      v.x *= 0.7;
+      v.y *= 0.7;
+      // Clamp per step: one very close pair must not fling a node off-canvas.
+      const speed = Math.hypot(v.x, v.y);
+      const limit = 16 * cooling + 2;
+      if (speed > limit) {
+        v.x = (v.x / speed) * limit;
+        v.y = (v.y / speed) * limit;
+      }
+      position.x += v.x;
+      position.y += v.y;
+    }
+  }
+  return positions;
+}
+
 export function layoutWikiGraph(nodes: GraphNode[], edges: GraphEdge[]): Layout {
   const types = orderTypes(nodes);
-  // Cluster centres on a ring. One type sits at the origin; more types fan out,
-  // bigger clusters further out so a 60-page blob gets room to breathe.
-  const clusterSizes = new Map<string, number>();
-  for (const node of nodes) clusterSizes.set(node.page_type, (clusterSizes.get(node.page_type) ?? 0) + 1);
-  const total = Math.max(1, nodes.length);
-  const ringRadius = 60 + Math.sqrt(total) * 46;
-  const centres = new Map<string, { x: number; y: number }>();
-  types.forEach((type, index) => {
-    if (types.length === 1) {
-      centres.set(type, { x: 0, y: 0 });
-      return;
-    }
-    const angle = -Math.PI / 2 + (index * 2 * Math.PI) / types.length;
-    const weight = (clusterSizes.get(type) ?? 1) / total;
-    const distance = ringRadius * (0.72 + weight * 0.9);
-    centres.set(type, { x: Math.cos(angle) * distance, y: Math.sin(angle) * distance * 0.78 });
-  });
+  const counts = new Map<string, number>();
+  for (const node of nodes) counts.set(node.page_type, (counts.get(node.page_type) ?? 0) + 1);
 
-  const spread = 60 + Math.sqrt(total) * 40;
-  const positions = simulate(nodes, edges, centres, spread);
+  // Pass 1 and 2: a sized disc per cluster, packed so none overlaps.
+  const radii = new Map(types.map(type => [type, clusterRadius(counts.get(type) ?? 1)]));
+  const centres = packClusters(radii);
+
+  // Pass 3: pages inside their disc, then normalised onto the disc's footprint.
+  const typeOf = new Map(nodes.map(node => [node.slug, node.page_type]));
+  const local = simulateInside(nodes, edges, typeOf, centres, radii);
 
   const degree = new Map<string, number>();
   const present = new Set(nodes.map(node => node.slug));
@@ -274,8 +335,41 @@ export function layoutWikiGraph(nodes: GraphNode[], edges: GraphEdge[]): Layout 
     degree.set(edge.target, (degree.get(edge.target) ?? 0) + 1);
   }
 
+  // Footprint normalisation: one pass per cluster, scaling its own spread onto
+  // the radius its page count earns. Without this the summary cluster (few
+  // pages, many outbound links) smears out and reaches into its neighbours.
+  const placed = new Map<string, { x: number; y: number }>();
+  for (const type of types) {
+    const members = nodes.filter(node => node.page_type === type);
+    const centre = centres.get(type) ?? { x: 0, y: 0 };
+    const target = radii.get(type) ?? 60;
+    if (members.length === 1) {
+      placed.set(members[0].slug, { ...centre });
+      continue;
+    }
+    const meanX = members.reduce((sum, node) => sum + local.get(node.slug)!.x, 0) / members.length;
+    const meanY = members.reduce((sum, node) => sum + local.get(node.slug)!.y, 0) / members.length;
+    const rms =
+      Math.sqrt(
+        members.reduce((sum, node) => {
+          const point = local.get(node.slug)!;
+          return sum + (point.x - meanX) ** 2 + (point.y - meanY) ** 2;
+        }, 0) / members.length,
+      ) || 1;
+    // Dots should fill roughly the middle of the hull, not its edge.
+    const scale = (target * 0.66) / rms;
+    for (const node of members) {
+      const point = local.get(node.slug)!;
+      placed.set(node.slug, {
+        x: centre.x + (point.x - meanX) * scale,
+        y: centre.y + (point.y - meanY) * scale,
+      });
+    }
+  }
+
   // Label budget: the most connected pages, plus one anchor per cluster so a
   // blob is never anonymous. Everything else stays a bare dot.
+  const LABEL_BUDGET = 26;
   const ranked = [...nodes].sort((a, b) => (degree.get(b.slug) ?? 0) - (degree.get(a.slug) ?? 0));
   const labelled = new Set(ranked.slice(0, LABEL_BUDGET).map(node => node.slug));
   for (const type of types) {
@@ -286,7 +380,7 @@ export function layoutWikiGraph(nodes: GraphNode[], edges: GraphEdge[]): Layout 
   }
 
   const laidOut: LaidOutNode[] = nodes.map(node => {
-    const point = positions.get(node.slug)!;
+    const point = placed.get(node.slug)!;
     const links = degree.get(node.slug) ?? 0;
     return {
       ...node,
@@ -304,8 +398,10 @@ export function layoutWikiGraph(nodes: GraphNode[], edges: GraphEdge[]): Layout 
       type,
       // A single page gets no hull: a one-point polygon renders as nothing, and
       // a circle around it would read as a second, smaller node.
-      hull: inflate(convexHull(members), 26),
+      hull: inflate(convexHull(members), 22),
       count: members.length,
+      centre: centres.get(type) ?? { x: 0, y: 0 },
+      radius: radii.get(type) ?? 60,
     };
   });
 

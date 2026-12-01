@@ -67,6 +67,70 @@ it('recovers the old Gateway HTTP error shape without replaying the failed call 
   expect(reads).toBe(1);
 });
 
+it('recovers an expired selection instead of staying paused forever', async () => {
+  const t = await transport();
+  const instance = (jest.requireMock('axios') as {default: {create: () => {defaults: {
+    adapter?: (config: RecordedRequest) => Promise<unknown>}}}}).default.create();
+  // The server lost its selection: confirmation (GET) answers 19703, bootstrap
+  // (POST) establishes the default again. Before the fix the session stayed
+  // paused and every later request failed until the page was reloaded by hand.
+  let expired = false;
+  let selectionMissing = false;
+  let bootstrapped = 0;
+  instance.defaults.adapter = async config => {
+    const url = String(config.url);
+    if (url.includes('/api/v1/admin/request-scope')) {
+      // The server holds no selection: confirmation (GET) refuses, bootstrap (POST) establishes one.
+      if (selectionMissing && url === '/api/v1/admin/request-scope') return {config, status: 400, statusText: 'Bad Request', headers: {},
+        data: {status_code: 19703, status_message: 'Select a management tenant'}};
+      if (url.endsWith('/bootstrap')) bootstrapped++;
+      return {config, status: 200, headers: {}, data: {status_code: 200, data: {scope_tenant_id: 60, source: 'own'}}};
+    }
+    if (expired) return {config, status: 400, headers: {}, data: {status_code: 19703, status_message: 'Select a management tenant'}};
+    return {config, status: 200, headers: {}, data: {status_code: 200, data: {ok: true}}};
+  };
+
+  await t.default.get('/api/v1/future-module/new-resource');
+  expired = true;
+  // This refusal pauses the browser session, which is what starts the dead-end.
+  await expect(t.default.get('/api/v1/future-module/new-resource')).rejects.toBeTruthy();
+  expect(bootstrapped).toBe(1);
+
+  // Selection expired on the server, so recovery re-establishes it rather than re-reading it.
+  expired = false;
+  selectionMissing = true;
+  await expect(t.default.get('/api/v1/future-module/new-resource')).resolves.toBeTruthy();
+  expect(bootstrapped).toBe(2);
+});
+
+it('does not silently switch a switched-away page to the default tenant', async () => {
+  const t = await transport();
+  const instance = (jest.requireMock('axios') as {default: {create: () => {defaults: {
+    adapter?: (config: RecordedRequest) => Promise<unknown>}}}}).default.create();
+  // Bound to tenant 60, then the selection expires and the server's default is
+  // 65. Recovery must be refused as a change (19704), never applied.
+  let expired = false;
+  instance.defaults.adapter = async config => {
+    const url = String(config.url);
+    if (url.includes('/api/v1/admin/request-scope')) {
+      if (expired && url === '/api/v1/admin/request-scope') return {config, status: 400, headers: {},
+        data: {status_code: 19703, status_message: 'Select a management tenant'}};
+      return {config, status: 200, headers: {}, data: {status_code: 200,
+        data: {scope_tenant_id: expired ? 65 : 60, source: 'own'}}};
+    }
+    if (expired) return {config, status: 400, headers: {}, data: {status_code: 19703, status_message: 'Select a management tenant'}};
+    return {config, status: 200, headers: {}, data: {status_code: 200, data: {ok: true}}};
+  };
+
+  await t.default.get('/api/v1/future-module/new-resource');
+  expired = true;
+  await expect(t.default.get('/api/v1/future-module/new-resource')).rejects.toBeTruthy();
+
+  const notify = jest.spyOn(window, 'dispatchEvent').mockReturnValue(true);
+  await expect(t.default.get('/api/v1/future-module/new-resource')).rejects.toMatchObject({status_code: 19704});
+  expect(notify).toHaveBeenCalledWith(expect.objectContaining({type: 'bisheng:management-scope-changed'}));
+});
+
 it('retains the pause when confirmation fails, and permits a later successful retry', async () => {
   const t = await transport();
   await t.default.get('/api/v1/future-module/new-resource');
