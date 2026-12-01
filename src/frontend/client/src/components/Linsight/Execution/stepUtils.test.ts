@@ -532,6 +532,27 @@ describe('stepUtils — call_user_input inline IntentRow (时序内联)', () => 
     });
 });
 
+describe('stepUtils — a message sent into the run (user_message step)', () => {
+    const history: ExecStepEventData[] = [
+        frame({ call_id: 'tA', name: 'thinking', step_type: 'thinking', output: 'Write the body first.', timestamp: 1 }),
+        frame({ call_id: 'steer-m1', name: 'user_message', step_type: 'user_message', output: 'Add a risk note at the end', timestamp: 2 }),
+        frame({ call_id: 'tB', name: 'thinking', step_type: 'thinking', output: 'Got it, adding a risk note.', timestamp: 2 }),
+    ];
+
+    it('cuts the timeline: thinking before, the message, thinking after, never merged', () => {
+        const nodes = buildTimelineGroups(mergeStepFrames(history));
+        expect(nodes.map((n) => n.kind)).toEqual(['deep_step_group', 'user_message', 'deep_step_group']);
+        expect(nodes[1]).toMatchObject({ kind: 'user_message', text: 'Add a risk note at the end' });
+        expect((nodes[0] as DeepStepGroup).steps.map((s) => s.output)).toEqual(['Write the body first.']);
+        expect((nodes[2] as DeepStepGroup).steps.map((s) => s.output)).toEqual(['Got it, adding a risk note.']);
+    });
+
+    it('activeFlowNode never surfaces the message as a collapsed-task header', () => {
+        const node = activeFlowNode(history.slice(0, 2));
+        expect(node!.kind === 'step' && node!.step.stepType === 'user_message').toBe(false);
+    });
+});
+
 describe('stepUtils — hasRenderableTimeline (suppress 正在规划任务 once thinking streams)', () => {
     it('returns false for empty / nullish history (启动空窗 — planning row may show)', () => {
         expect(hasRenderableTimeline([])).toBe(false);

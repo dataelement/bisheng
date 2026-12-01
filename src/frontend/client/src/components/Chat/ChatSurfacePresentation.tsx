@@ -10,6 +10,7 @@ import { useRunAwaitingAnswer } from "./hooks/useTaskWorkspaceState";
 import { composerPlaceholder, useRunStopped } from "./hooks/runComposerState";
 import { WorkspacePanel } from "~/components/Linsight/Artifacts/WorkspacePanel";
 import { TaskTurnLoadContext } from "~/components/Linsight/Execution/taskTurnLoad";
+import { PendingSteerMessages } from "./PendingSteerMessages";
 import { RunPageContext, TaskTurnRetryContext } from "~/components/Chat/runPageContext";
 import { cn } from "~/utils";
 import { ChatLanding } from "./ChatLanding";
@@ -49,6 +50,8 @@ export function ChatSurfacePresentation({
     knowledgeAccessMessage,
     setSelectedOrgKbs,
     messages,
+    listMessages,
+    pendingSteers,
     activeConvoId,
     chatTitle,
     isLoading,
@@ -191,7 +194,7 @@ export function ChatSurfacePresentation({
                             />
                           )}
                           <AiChatMessages
-                            messages={messages}
+                            messages={listMessages}
                             conversationId={activeConvoId}
                             title={chatTitle}
                             isLoading={false}
@@ -254,6 +257,8 @@ export function ChatSurfacePresentation({
                             </div>
                           ) : (
                             <div className="dsh-chat-composer-seat">
+                              {/* Messages the deep-research run has not read yet; renders nothing without any. */}
+                              <PendingSteerMessages messages={pendingSteers} />
                               {/* F004: renders nothing when it has no rows. */}
                               <PinnedTaskPanel
                                 versionId={latestTaskVersionId}

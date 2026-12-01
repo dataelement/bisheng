@@ -32,6 +32,7 @@ import { useMessageSelection } from "~/hooks/useMessageSelection";
 import { queueIdOf } from "~/hooks/unifiedRun";
 import { selectIsMessageQueued, useRunStore } from "~/store/runStore";
 import { MessageQueuedNote, RunStoppedNote } from "./RunMessageNotes";
+import { InsertedUserMessage } from "./Messages/InsertedUserMessage";
 import { useRunPage } from "~/components/Chat/runPageContext";
 import {
     ExportSelectionButton,
@@ -249,6 +250,8 @@ function AgentTimeline({
     const lastGroupIdx = (() => {
         for (let i = blocks.length - 1; i >= 0; i--) {
             if (blocks[i].kind === "group") return i;
+            // A group above a message the user sent in is finished: the run's next work renders below it.
+            if (blocks[i].kind === "user_message") return -1;
         }
         return -1;
     })();
@@ -275,6 +278,9 @@ function AgentTimeline({
                 }
                 if (block.kind === "question") {
                     return <AskedQuestionRow key={`ask-${i}`} event={block.event} />;
+                }
+                if (block.kind === "user_message") {
+                    return <InsertedUserMessage key={`user-${i}`} text={block.text} />;
                 }
                 return (
                     <DeepThinkingGroup

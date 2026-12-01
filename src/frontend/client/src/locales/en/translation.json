@@ -3090,6 +3090,7 @@
     "recommendedApps": "Recommended apps",
     "scrollToBottom": "Scroll to bottom",
     "messageQueued": "Sent — queued",
+    "messageReadAtNextStep": "Sent — the AI reads it at its next step",
     "preview": "Preview",
     "source": "Source",
     "closeResearch": "Turn off deep research",

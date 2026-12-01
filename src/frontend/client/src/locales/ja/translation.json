@@ -3014,6 +3014,7 @@
     "recommendedApps": "おすすめのアプリ",
     "scrollToBottom": "一番下へ",
     "messageQueued": "送信しました。処理待ちです",
+    "messageReadAtNextStep": "送信しました。AI が次のステップで読み取ります",
     "preview": "プレビュー",
     "source": "ソース",
     "closeResearch": "詳細リサーチを終了",

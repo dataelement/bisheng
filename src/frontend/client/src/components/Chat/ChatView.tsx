@@ -42,6 +42,7 @@ import { type AddToKnowledgeSelection } from "~/pages/Subscription/Article/AddTo
 import { useChatSurfaceLayout } from "./hooks/useChatSurfaceLayout";
 import { useTaskWorkspaceState } from "./hooks/useTaskWorkspaceState";
 import { useReturnedDraft } from "./hooks/runComposerState";
+import { useSteerRows } from "./hooks/useSteerRows";
 import { useChatSendActions } from "./hooks/useChatSendActions";
 import { ChatSurfacePresentation } from "./ChatSurfacePresentation";
 import { readNewChatKey } from './newChatDraft';
@@ -324,6 +325,7 @@ function useChatView(
     },
   });
   useReturnedDraft(activeConvoId, setInputText);
+  const steerRows = useSteerRows(messages, activeConvoId);
 
   const isNew = conversationId === "new";
   const hasMessages = messages.length > 0;
@@ -518,6 +520,9 @@ function useChatView(
     knowledgeAccessMessage,
     setSelectedOrgKbs,
     messages,
+    /** `messages` without the rows a task timeline shows or the input box holds (useSteerRows). */
+    listMessages: steerRows.messages,
+    pendingSteers: steerRows.pending,
     activeConvoId,
     chatTitle,
     isLoading,
