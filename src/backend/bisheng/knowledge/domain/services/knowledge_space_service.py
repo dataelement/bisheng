@@ -4054,6 +4054,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
         _application=None,
         _deferred: _UploadDispatchBatch | None = None,
         _upload_entries: dict[str, PreparedUpload] | None = None,
+        _approved_upload=None,
     ) -> list[KnowledgeSpaceFileResponse]:
         if (_legacy_inputs is None) != (_legacy_request is None):
             raise ValueError("Legacy inputs and request must be paired")
@@ -4075,14 +4076,26 @@ class KnowledgeSpaceService(KnowledgeUtils):
             raise ValueError("Deferred uploads cannot dispatch callbacks")
         if file_source is None:
             file_source = FileSource.SPACE_UPLOAD
-        if parent_id:
-            await self._require_action("folder", parent_id, "upload_file")
+        if _approved_upload is None:
+            if parent_id:
+                await self._require_action("folder", parent_id, "upload_file")
+            else:
+                await self._require_action(
+                    "knowledge_space",
+                    knowledge_id,
+                    "upload_file",
+                )
         else:
-            await self._require_action(
-                "knowledge_space",
-                knowledge_id,
-                "upload_file",
-            )
+            # F027: an approved viewer batch replaces `upload_file` and nothing
+            # else (C4). Visibility is re-checked here, and the evidence must
+            # describe this very space and destination — a caller that points
+            # the batch at another space fails closed. The application factory
+            # is replaced by the executor, so `_admit_destination` enforces the
+            # same rule a second time.
+            target_type = "folder" if parent_id else "knowledge_space"
+            target_id = parent_id or knowledge_id
+            await self._require_action(target_type, target_id, "visible")
+            await _approved_upload.verify_target(space_id=knowledge_id, parent_id=parent_id)
 
         db_knowledge = await KnowledgeDao.aquery_by_id(knowledge_id)
         if not db_knowledge:

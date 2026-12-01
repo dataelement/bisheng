@@ -23,6 +23,7 @@ import { useStorageQuotaGuard } from "~/hooks/usePersonalStorageQuota";
 import { useKnowledgeFilePermissions } from "./useKnowledgeFilePermissions";
 import { useKnowledgeUploads } from "./useKnowledgeUploads";
 import { useProviderFileUploads } from "../hooks/useProviderFileUploads";
+import { useUploadRequest } from "../hooks/useUploadRequest";
 import { useKnowledgeFileActions } from "./useKnowledgeFileActions";
 import { useKnowledgeCardColumns } from "./useKnowledgeCardColumns";
 import { KnowledgeSpacePresentation } from "./KnowledgeSpacePresentation";
@@ -271,6 +272,19 @@ function useKnowledgeSpaceDetail(
     onDragStateChange,
   });
 
+  // ─── Viewer upload application (F027) ────────────────────────────────
+  // The entrance only exists when the server says this caller may apply; files
+  // never enter the list before an approver decides, so nothing is refreshed here.
+  const applyActions = useUploadRequest({
+    spaceId: space.id,
+    currentFolderId,
+    canApplyUpload: providerUploads.canApplyUpload,
+    localize,
+    showToast,
+    limits: uploadSizeLimits,
+    allowedExtensions,
+  });
+
   const {
     handleSearch,
     handleStatusFilter,
@@ -446,6 +460,8 @@ function useKnowledgeSpaceDetail(
     canUploadFile,
     canUploadNativeExtras,
     canUploadFolder,
+    canApplyUpload: providerUploads.canApplyUpload,
+    ...applyActions,
     canCreateFolder,
     ...uploadActions,
     ...fileActions,

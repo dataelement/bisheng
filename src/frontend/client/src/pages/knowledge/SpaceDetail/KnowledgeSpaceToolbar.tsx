@@ -110,6 +110,26 @@ export function KnowledgeSpaceToolbar({ model }: KnowledgeSpaceToolbarProps) {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         {...({ webkitdirectory: "", directory: "" } as any)}
       />
+      {/* F027 apply-for-upload inputs. Kept separate from the direct-upload
+                inputs so a viewer's selection can never fall into the ordinary
+                upload path (which the server refuses with 18040). */}
+      <input
+        type="file"
+        multiple
+        className="hidden"
+        ref={model.applyFileInputRef}
+        onChange={model.handleApplyFileChange}
+        accept={fileInputAccept}
+      />
+      <input
+        type="file"
+        multiple
+        className="hidden"
+        ref={model.applyFolderInputRef}
+        onChange={model.handleApplyFolderChange}
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        {...({ webkitdirectory: "", directory: "" } as any)}
+      />
       {/* Narrow full-page search header: inline search box (scope + keyword + tags) + cancel.
                 Per design (Figma 11495:16476): the search-box+cancel row is 64px tall, no top padding;
                 tags flow immediately below. The 64px row is owned by CompoundSearchInput pageMode. */}
@@ -254,6 +274,7 @@ export function KnowledgeSpaceToolbar({ model }: KnowledgeSpaceToolbarProps) {
                                 away — an empty menu is confusing on mobile. */}
               {(canUploadFile ||
                 model.canUploadFolder ||
+                model.canApplyUpload ||
                 canCreateFolder ||
                 showShareInMenu ||
                 openSettings ||
@@ -282,6 +303,16 @@ export function KnowledgeSpaceToolbar({ model }: KnowledgeSpaceToolbarProps) {
                         >
                           {localize("com_knowledge.upload_folder")}
                         </DropdownItem>
+                      )}
+                      {model.canApplyUpload && (
+                        <>
+                          <DropdownItem icon={<Outlined.Upload />} onSelect={model.triggerApplyUpload}>
+                            {localize("com_knowledge.apply_upload")}
+                          </DropdownItem>
+                          <DropdownItem icon={<FolderUp />} onSelect={model.triggerApplyUploadFolder}>
+                            {localize("com_knowledge.apply_upload_folder")}
+                          </DropdownItem>
+                        </>
                       )}
                       {model.canUploadNativeExtras && knowledgeUploadCapabilities.webLink && (
                         <DropdownItem
@@ -369,6 +400,9 @@ export function KnowledgeSpaceToolbar({ model }: KnowledgeSpaceToolbarProps) {
             canUploadFile={canUploadFile}
             canUploadNativeExtras={model.canUploadNativeExtras}
             canUploadFolder={model.canUploadFolder}
+            canApplyUpload={model.canApplyUpload}
+            onApplyUpload={model.triggerApplyUpload}
+            onApplyUploadFolder={model.triggerApplyUploadFolder}
             selectedCount={selectedFiles.size}
             hasFoldersSelected={hasFoldersSelected}
             hasFailedFiles={hasFailedFiles}

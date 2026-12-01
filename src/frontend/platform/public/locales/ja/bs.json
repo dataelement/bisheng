@@ -36,7 +36,11 @@
     "extractRemove": "削除",
     "batchSeparate": "非表示または再表示の変更は、作成とは別に送信してください。",
     "batchSpaceName": "{{name}}のナレッジスペース",
-    "batchStatus": {"confirmed": "作成・権限確認済み", "failed": "作成失敗", "unconfirmed": "権限未確認"}
+    "batchStatus": {
+      "confirmed": "作成・権限確認済み",
+      "failed": "作成失敗",
+      "unconfirmed": "権限未確認"
+    }
   },
   "memberRoleIssues": {
     "inactive": "無効",
@@ -450,7 +454,6 @@
     "roleNameInputPlaceholder": "ロール名を入力（同一スコープ内で重複不可）",
     "roleType": "ロール種別",
     "roleScope": "適用範囲",
-    "roleType": "ロール種別",
     "roleTypeTenant": "テナント内ロール",
     "roleTypeShared": "プラットフォーム共有ロール",
     "roleTypeHint": "テナント内ロールは現在の操作対象に属します。共有ロールは適格なテナントで割り当てでき、プラットフォーム管理者のみが管理します。既存ロールの種別は変更できません。",
@@ -2798,7 +2801,25 @@
     "saveSuccess": "保存しました",
     "switchFlowDiscardDesc": "フローを切り替えると未保存のノード変更が失われます。続行しますか？",
     "moveUp": "上に移動",
-    "moveDown": "下に移動"
+    "moveDown": "下に移動",
+    "tabUploadRequests": "アップロード申請の滞留",
+    "uploadRequestEmpty": "処理待ちのアップロード申請はありません",
+    "uploadRequestSpace": "ナレッジスペース",
+    "uploadRequestApplicant": "申請者",
+    "uploadRequestFiles": "ファイル数",
+    "uploadRequestSize": "使用量",
+    "uploadRequestWaiting": "経過時間",
+    "uploadRequestCancel": "申請を取り下げ",
+    "uploadRequestCancelTitle": "アップロード申請の取り下げ",
+    "uploadRequestCancelDesc": "取り下げるとステージング済みのファイルは削除され、スペースには入りません。理由を入力してください。",
+    "uploadRequestCancelReason": "理由",
+    "uploadRequestCancelConfirm": "取り下げる",
+    "uploadRequestCancelled": "アップロード申請を取り下げました",
+    "uploadRequestStatusPending": "承認待ち",
+    "uploadRequestStatusException": "承認例外",
+    "uploadRequestStatusFailed": "実行失敗",
+    "hoursUnit": "時間",
+    "minutesUnit": "分"
   },
   "skillManage": {
     "title": "スキル管理",
@@ -3961,7 +3982,7 @@
     "server": "プラットフォームのアドレス",
     "copyServer": "アドレスをコピー",
     "login": "BiSheng にログイン",
-        "loginRequired": "まずウェブアカウントにログインしてください。ログイン後、このページに戻ってクライアントを認証できます。",
+    "loginRequired": "まずウェブアカウントにログインしてください。ログイン後、このページに戻ってクライアントを認証できます。",
     "confirm": "確認",
     "authorizeHelp": "{{name}}（{{tenant}}）として クライアント を認証します。ご自身がアプリで開始したログインであることを確認してください。",
     "authorize_without_tenant": "{{name}} として クライアント を認証します。ご自身がアプリで開始したログインであることを確認してください。",

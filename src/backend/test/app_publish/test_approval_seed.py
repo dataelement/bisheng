@@ -231,11 +231,18 @@ async def test_menu_access_scenario_not_touched(publish_db):
 
 
 async def test_existing_two_scenarios_still_seeded(publish_db):
-    """The two shipped scenarios are untouched by the addition of the third."""
+    """Earlier scenarios survive the addition of a later one.
+
+    Inclusion, not equality: pinning the exact list here is what broke when
+    F055 added ``app_publish_request``, and it broke again when F027 added
+    ``knowledge_space_upload_request`` — while the property under test (the
+    older seeds are still produced) was never affected. Each new entry asserts
+    its own membership in the feature that owns it.
+    """
     await _seed(publish_db)
 
     codes = {seed["scenario_code"] for seed in _seeds()}
-    assert {"channel_subscribe_request", "knowledge_space_subscribe_request", APP_PUBLISH_SCENARIO} == codes
+    assert {"channel_subscribe_request", "knowledge_space_subscribe_request", APP_PUBLISH_SCENARIO} <= codes
     assert len(await _scenario(publish_db, ROOT_TENANT_ID, "channel_subscribe_request")) == 1
     assert len(await _scenario(publish_db, ROOT_TENANT_ID, "knowledge_space_subscribe_request")) == 1
 

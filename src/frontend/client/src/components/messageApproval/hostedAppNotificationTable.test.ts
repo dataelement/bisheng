@@ -3,6 +3,7 @@ import ja from "~/locales/ja/translation.json";
 import zhHans from "~/locales/zh-Hans/translation.json";
 import {
     APPROVAL_CENTER_ACTION_CODES,
+    APPROVAL_NO_BUTTON_ACTION_CODES,
     NOTIFICATION_ACTION_TEXT_KEYS,
     isApprovalMessageType,
 } from "./notificationContent";
@@ -91,11 +92,25 @@ describe("§3.0.3 — statements stay statements", () => {
         // the same split that silences the publish notices must not silence it.
         expect(APPROVAL_CENTER_ACTION_CODES.has("approval_task_pending")).toBe(true);
     });
+});
 
-    it("treats a cancelled-by-delete notice as a statement", () => {
-        // AC-41: the request is already gone — there is nothing left to decide,
-        // and a button here would fail on press.
-        expect(isApprovalMessageType("notify", "approval_instance_cancelled")).toBe(false);
+describe("§3.0.3 — a cancelled request stays readable, not decidable", () => {
+    it("opens the approval record without offering a decision", () => {
+        // AC-41: the application was deleted, so nothing is left to decide.
+        //
+        // This used to assert `isApprovalMessageType(...) === false`, i.e. that
+        // the notice was a dead-end statement. That was written before
+        // `6d56b06` added the code to the approval-centre set, and the two
+        // cannot both hold: the row only computes a jump target when
+        // `isApprovalMessage` is true, so `false` here means the recipient has
+        // no way to find out what happened to their request.
+        //
+        // What actually matters is that the entry is a *read-only link*, not a
+        // to-do: it opens the cancelled instance's detail, and the row only
+        // ever renders a settled pill for an `approval_instance_cancelled`
+        // message (which arrives as `notify`).
+        expect(isApprovalMessageType("notify", "approval_instance_cancelled")).toBe(true);
+        expect(APPROVAL_NO_BUTTON_ACTION_CODES.has("approval_instance_cancelled")).toBe(false);
     });
 });
 

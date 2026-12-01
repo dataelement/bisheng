@@ -49,6 +49,37 @@ class ApprovalRegistry:
         )
         registry.register_preset(
             ApprovalScenarioPreset(
+                scenario_code="knowledge_space_upload_request",
+                scenario_name="知识空间上传审批",
+                handler_key="knowledge_space_upload_request",
+                # ``applicant_role`` splits ordinary viewers from admins;
+                # ``space_type`` splits public from department spaces. The
+                # payload maps the space kind onto the platform dropdown's
+                # public/department wording — ``team`` exists in the dropdown
+                # but is never produced here, so a branch matching it simply
+                # never fires (and lands in ``route_missing``, visible to an
+                # administrator).
+                condition_fields=["applicant_role", "space_type"],
+                # F027: the requirement is "a viewer's upload must be approved",
+                # so there is no免审 branch to configure. ``mandatory_approval``
+                # hides it in the admin UI, ``_assert_route_type_allowed``
+                # refuses it (18119) and ``ApprovalGate._forbids_pass`` demotes
+                # an existing ``pass`` row to ``route_missing``.
+                mandatory_approval=True,
+                # ``tenant_admin`` is not used by the seed; it is here so an
+                # administrator can configure that fallback later without a
+                # code change (the node source dropdown is built from this list).
+                approver_source_types=[
+                    "knowledge_space_owner",
+                    "knowledge_space_manager",
+                    "direct_user",
+                    "department_admin",
+                    "tenant_admin",
+                ],
+            )
+        )
+        registry.register_preset(
+            ApprovalScenarioPreset(
                 scenario_code="app_publish_request",
                 scenario_name="应用发布",
                 handler_key="app_publish_request",

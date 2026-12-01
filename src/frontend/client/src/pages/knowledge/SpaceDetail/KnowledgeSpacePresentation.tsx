@@ -134,6 +134,16 @@ export function KnowledgeSpacePresentation({ model }: KnowledgeSpacePresentation
                     {localize("com_knowledge.upload_folder")}
                   </DropdownItem>
                 )}
+                {model.canApplyUpload && (
+                  <>
+                    <DropdownItem icon={<Outlined.Upload />} onSelect={model.triggerApplyUpload}>
+                      {localize("com_knowledge.apply_upload")}
+                    </DropdownItem>
+                    <DropdownItem icon={<FolderUp />} onSelect={model.triggerApplyUploadFolder}>
+                      {localize("com_knowledge.apply_upload_folder")}
+                    </DropdownItem>
+                  </>
+                )}
                 {model.canUploadNativeExtras && knowledgeUploadCapabilities.webLink && (
                   <DropdownItem icon={<Link2 />} onSelect={triggerWebLink}>
                     {localize("com_knowledge.web_link")}

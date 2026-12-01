@@ -246,6 +246,10 @@ export function useProviderFileUploads(spaceId: string, parentId: string | undef
     canUploadNativeExtras,
     canUploadProviderFolder,
     canUploadFolder: canUploadNativeExtras || canUploadProviderFolder,
+    // F027: a viewer who may not upload directly can still apply. Mutually
+    // exclusive with the direct entries by construction — the server only
+    // reports `upload_approval: supported` for callers without `upload_file`.
+    canApplyUpload: !hasUploadAction && proof?.uploadApproval === true,
     canPreview: proof?.preview === true,
     isNative: proof?.native === true,
   };

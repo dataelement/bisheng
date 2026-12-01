@@ -70,8 +70,12 @@ export function PermissionDraftPanel({
           </Button>
         )}
       </div>
+      {/* `max-h` rather than a fixed `h`: a fresh space has one row, and a
+          reserved 400px box left ~350px of blank between the roster and the
+          next section. With many rows the cap still keeps the page from
+          growing without bound. */}
       <div
-        className="h-[400px] overflow-y-auto rounded-xl bg-white pl-2"
+        className="max-h-[400px] overflow-y-auto rounded-xl bg-white pl-2"
         data-testid="authorization-list-body"
       >
         {visibleRows.length === 0 ? (

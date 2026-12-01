@@ -65,7 +65,13 @@
     "copyFailed": "复制失败，请手动选中账号复制。"
   },
   "project_sync": {
-    "reason": { "not_owned": "当前账号在旧项目中没有对话，未导入", "cloud_membership_kept": "已保留云端归属", "conversation_unavailable": "对话已删除或不属于当前账号", "invalid_local_data": "本机记录损坏或格式无效", "unknown": "此项未导入" },
+    "reason": {
+      "not_owned": "当前账号在旧项目中没有对话，未导入",
+      "cloud_membership_kept": "已保留云端归属",
+      "conversation_unavailable": "对话已删除或不属于当前账号",
+      "invalid_local_data": "本机记录损坏或格式无效",
+      "unknown": "此项未导入"
+    },
     "loading": "正在加载…",
     "more": "加载更多",
     "save_failed": "项目未能保存，请重试。输入已保留。",
@@ -1692,7 +1698,7 @@
     "provider_extract_add_node": "添加实体类型",
     "provider_extract_add_relation": "添加关系",
     "provider_extract_remove": "删除",
-    "provider_load_failed": "无法读取此空间的设置，请检查访问权限或稍后重试。",
+    "provider_load_failed": "无法读取此空间的设置，请稍后重试。",
     "provider_native": "毕昇（原生）",
     "provider_settings": "知识处理引擎",
     "provider_upload_check": "查询状态",
@@ -1776,6 +1782,14 @@
     "upload_file_types_tip": "支持上传文档、图片、音频和视频文件",
     "upload_file_types_tip_without_media": "支持上传文档和图片文件",
     "upload_folder": "上传文件夹",
+    "apply_upload": "申请上传",
+    "apply_upload_folder": "申请上传文件夹",
+    "upload_request_submitted": "已提交，等待审批（{{0}} 个文件）",
+    "upload_request_failed": "上传申请提交失败，请重试",
+    "upload_request_pending_exception": "已提交，等待管理员处理审批配置",
+    "upload_request_too_many": "单次申请最多支持 1000 个文件",
+    "upload_request_unsupported": "该文件格式暂不支持：{{0}}",
+    "upload_request_oversize": "文件 {{name}} 超过 {{size}}MB 上限",
     "uploading_status": "上传中",
     "users_count": "用户",
     "window_too_narrow_ai": "窗口宽度不足，无法打开 AI 助手",
@@ -2085,7 +2099,25 @@
     },
     "tag_permissions": {
       "space_required": "当前账号没有空间编辑权限，可选用已有标签；如需新建或删除空间标签，请联系空间管理员。"
-    }
+    },
+    "upload_request_target_folder": "目标目录",
+    "upload_request_root": "空间根目录",
+    "upload_request_file_count": "文件数量",
+    "upload_request_total_size": "总大小",
+    "upload_request_done_count": "已入库",
+    "upload_request_approval_pending_config": "该申请暂无法处理：审批流程或审批人尚未正确配置，请联系管理员。",
+    "upload_request_files": "文件清单",
+    "upload_request_file_name": "文件",
+    "upload_request_file_size": "大小",
+    "upload_request_file_state": "状态",
+    "upload_request_state_done": "已入库",
+    "upload_request_state_pending": "待入库",
+    "upload_request_truncated": "仅显示前 200 个文件，共 {{0}} 个",
+    "provider_unavailable": "外部知识库服务暂时不可用，无法读取该空间的设置。请确认 WeKnora 服务已启动后重试。",
+    "provider_load_denied": "你没有查看该空间设置的权限，请联系空间负责人。",
+    "upload_request_preview_hint": "审批前查看文件内容，文件尚未进入空间",
+    "upload_request_preview_failed": "该文件暂时无法预览，可直接根据文件名与大小判断",
+    "upload_request_preview_empty": "该文件没有可显示的文本内容"
   },
   "com_subscription": {
     "tab_channel": "频道",
@@ -3256,5 +3288,6 @@
     "checking": "正在核验知识空间访问权限…",
     "failed": "知识空间权限加载失败，请刷新页面后重试。",
     "revoked": "以下知识空间的访问权限已失效：{{names}}。请在“添加上下文”中重新选择可访问的空间。"
-  }
+  },
+  "com_notifications_action_knowledge_space_upload_ingested": "你申请上传的「{{target}}」已入库"
 }

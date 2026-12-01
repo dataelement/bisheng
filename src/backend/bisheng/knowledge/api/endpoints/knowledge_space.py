@@ -448,12 +448,65 @@ async def prepare_provider_folder_upload(
     return resp_200(await prepare_folder_tree(svc, space_id, body))
 
 
+async def _upload_approval_state(svc, space_id: int, route) -> str:
+    """Whether *this* caller may apply for approval instead of uploading directly.
+
+    ``supported`` requires three independent facts, and all three are cheap to
+    get wrong:
+
+    * the caller does **not** already hold ``upload_file`` — otherwise the page
+      must offer the ordinary upload button and an application would be refused
+      with 18082 anyway;
+    * the approval scenario exists, is enabled, *and* has at least one enabled
+      route. A scenario with no route would park the batch in ``route_missing``,
+      so promising an entrance would be a lie the applicant discovers only after
+      uploading every byte;
+    * for an external space, the provider port is usable right now.
+
+    Deliberately does **not** consult ``visible``: the endpoint already required
+    it, and ``visible`` is an OpenFGA base relation that never appears in a
+    user's action list (a capability built on it would always be ``unsupported``).
+    """
+    from bisheng.approval.domain.repositories.approval_scenario_repository import ApprovalScenarioRepository
+    from bisheng.approval.domain.services.knowledge_space_upload_scenario_handler import SCENARIO_CODE
+    from bisheng.core.context.tenant import get_current_tenant_id
+
+    if await svc._check_action("knowledge_space", space_id, "upload_file"):
+        return "unsupported"
+    if route is not None and await uploads.upload_admission(svc, route) is None:
+        return "unsupported"
+
+    tenant_id = get_current_tenant_id()
+    if type(tenant_id) is not int or tenant_id <= 0:
+        return "unsupported"
+    try:
+        scenario = await ApprovalScenarioRepository.get_scenario_by_code(tenant_id, SCENARIO_CODE)
+        if scenario is None or not scenario.enabled:
+            return "unsupported"
+        routes = await ApprovalScenarioRepository.list_route_rules(tenant_id, scenario.id)
+    except Exception:
+        logger.warning("capabilities: upload approval scenario lookup failed", exc_info=True)
+        return "unsupported"
+    if not any(getattr(rule, "enabled", False) for rule in routes):
+        return "unsupported"
+    return "supported"
+
+
 @router.get("/{space_id}/capabilities")
 async def get_capabilities(space_id: int, svc: KnowledgeSpaceService = Depends(get_knowledge_space_service)):
     await svc._require_action("knowledge_space", space_id, "visible")
     route = await provider.resolve_space_route(space_id)
+    upload_approval = await _upload_approval_state(svc, space_id, route)
     if route is None:
-        states = {"preview": "supported", "download": "supported", "bbox": "conditional", "listing": "supported"}
+        states = {
+            "preview": "supported",
+            "download": "supported",
+            "bbox": "conditional",
+            "listing": "supported",
+            # Both branches carry this: native spaces are the common case, so a
+            # provider-only field would leave the entrance invisible there.
+            "upload_approval": upload_approval,
+        }
     else:
         upload_state = "supported" if await uploads.upload_admission(svc, route) else "unverified"
         states = {
@@ -475,6 +528,7 @@ async def get_capabilities(space_id: int, svc: KnowledgeSpaceService = Depends(g
             "settings_write": "unverified",
             "upload": upload_state,
             "folder_upload": upload_state,
+            "upload_approval": upload_approval,
             "preview_edit": "unsupported",
         }
     return resp_200(
@@ -487,6 +541,18 @@ async def get_capabilities(space_id: int, svc: KnowledgeSpaceService = Depends(g
     )
 
 
+# Every provider endpoint that talks to WeKnora maps an unusable upstream onto
+# 18089. `read_provider_settings` and `change_provider_settings` used to skip
+# that: a refused connection surfaced as a bare 500 with no error code, and the
+# client rendered its generic "check your access permissions" copy for it — an
+# outage read as a permission problem.
+#
+# Only transport failures belong here. `ValueError` is excluded on purpose:
+# `settings()` raises it for a revision conflict, which is a client-visible
+# conflict the caller must resolve, not an unavailable provider.
+_PROVIDER_TRANSPORT_FAILURES = (ConnectionError, TimeoutError)
+
+
 @router.get("/{space_id}/settings")
 async def read_provider_settings(space_id: int, svc: KnowledgeSpaceService = Depends(get_knowledge_space_service)):
     await svc._require_action("knowledge_space", space_id, "visible")
@@ -495,9 +561,24 @@ async def read_provider_settings(space_id: int, svc: KnowledgeSpaceService = Dep
     from bisheng.knowledge.application.provider_provision_runtime import build_provisioning
 
     engine = await build_provisioning(svc.login_user)
-    return resp_200(
-        await engine.read_settings(tenant_id=get_current_tenant_id(), actor=svc.login_user.user_id, space_id=space_id)
-    )
+    try:
+        settings = await engine.read_settings(
+            tenant_id=get_current_tenant_id(), actor=svc.login_user.user_id, space_id=space_id
+        )
+    except _PROVIDER_TRANSPORT_FAILURES as exc:
+        logger.opt(exception=True).warning(
+            "weknora read settings failed tenant={} space={} err={}", get_current_tenant_id(), space_id, exc
+        )
+        raise provider.ProviderFeatureUnavailable() from exc
+    except ValueError as exc:
+        # "unverified settings read": the provider answered, but not with a
+        # usable receipt. Same operator action as an outage (check the instance),
+        # so the same code keeps the client's message honest.
+        logger.opt(exception=True).warning(
+            "weknora read settings unverified tenant={} space={} err={}", get_current_tenant_id(), space_id, exc
+        )
+        raise provider.ProviderFeatureUnavailable() from exc
+    return resp_200(settings)
 
 
 @router.put("/{space_id}/settings")
@@ -514,19 +595,22 @@ async def change_provider_settings(
     from bisheng.knowledge.application.provider_provision_runtime import build_provisioning
 
     engine = await build_provisioning(svc.login_user)
-    return resp_200(
-        _receipt(
-            await engine.settings(
-                tenant_id=tenant,
-                expected_tenant=tenant,
-                actor=svc.login_user.user_id,
-                space_id=space_id,
-                key=req.request_key,
-                expected_revision=req.expected_revision,
-                patch=req.patch,
-            )
+    try:
+        receipt = await engine.settings(
+            tenant_id=tenant,
+            expected_tenant=tenant,
+            actor=svc.login_user.user_id,
+            space_id=space_id,
+            key=req.request_key,
+            expected_revision=req.expected_revision,
+            patch=req.patch,
         )
-    )
+    except _PROVIDER_TRANSPORT_FAILURES as exc:
+        logger.opt(exception=True).warning(
+            "weknora change settings failed tenant={} space={} err={}", tenant, space_id, exc
+        )
+        raise provider.ProviderFeatureUnavailable() from exc
+    return resp_200(_receipt(receipt))
 
 
 @router.get("/{space_id}/info")

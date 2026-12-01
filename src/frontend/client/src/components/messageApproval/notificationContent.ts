@@ -35,6 +35,10 @@ export const NOTIFICATION_ACTION_TEXT_KEYS: Record<string, string> = {
     approval_exception_route_missing: "com_notifications_action_approval_exception_route_missing",
     approval_exception_approver_empty: "com_notifications_action_approval_exception_approver_empty",
     approval_execute_failed: "com_notifications_action_approval_execute_failed",
+    // F027: the approved batch was materialised — a statement, not a to-do.
+    // Deliberately outside APPROVAL_CENTER_ACTION_CODES: there is nothing left
+    // to approve, and the deep link opens the finished request detail.
+    knowledge_space_upload_ingested: "com_notifications_action_knowledge_space_upload_ingested",
     // The engine has emitted this one since the approval centre shipped, but it
     // was never mapped — it only became reachable for users when deleting a
     // hosted application started cancelling its pending publish request.

@@ -32,6 +32,14 @@ async def build_runtime_handler(scenario_code: str) -> Any:
             update_member=SpaceChannelMemberDao.update,
             sync_permissions=KnowledgeSpaceService.sync_direct_space_user_permissions,
         )
+    if scenario_code == "knowledge_space_upload_request":
+        # F027: the handler carries no request state; the batch it acts on is
+        # looked up by instance id, so one instance per call is enough.
+        from bisheng.approval.domain.services.knowledge_space_upload_scenario_handler import (
+            KnowledgeSpaceUploadScenarioHandler,
+        )
+
+        return KnowledgeSpaceUploadScenarioHandler()
     if scenario_code == "app_publish_request":
         # Imported inside the branch: the factory is reached from the API
         # process, the Celery worker and the withdraw path, and only one of

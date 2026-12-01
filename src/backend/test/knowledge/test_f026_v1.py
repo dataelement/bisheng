@@ -204,6 +204,89 @@ def test_provider_selection_rejects_unusable_choices(change):
         ProviderSelection(**{**SELECTION, **change})
 
 
+def test_provider_selection_accepts_the_creator_s_splitter_choices():
+    """The creation form sends these; the schema used to reject them as extras.
+
+    Under `extra="forbid"` the whole request failed with 422, which the client
+    rendered as "the model or preset was not verified" — a field-contract
+    mismatch disguised as an environment problem.
+    """
+    from bisheng.knowledge.domain.schemas.knowledge_space_schema import ProviderSelection
+
+    full = {
+        **SELECTION,
+        "chunk_strategy": "heading",
+        "separators": ["\n\n", "\n", "。"],
+        "parent_child": True,
+        "parent_chunk_size": 4096,
+        "child_chunk_size": 384,
+    }
+
+    selection = ProviderSelection(**full)
+
+    assert selection.chunk_strategy == "heading"
+    assert selection.separators == ["\n\n", "\n", "。"]
+    assert selection.parent_child is True
+
+
+def test_provider_selection_keeps_weknora_defaults_for_callers_that_omit_them():
+    """The department batch path sends only the original six fields."""
+    from bisheng.knowledge.domain.schemas.knowledge_space_schema import ProviderSelection
+
+    selection = ProviderSelection(**SELECTION)
+
+    assert selection.chunk_strategy == ""
+    assert selection.parent_child is False
+    assert selection.parent_chunk_size == 4096
+    assert selection.child_chunk_size == 384
+    # Empty strategy means "leave WeKnora's own default", so separators must still
+    # be WeKnora's list rather than an empty one. Full-width marks are the data.
+    assert list(selection.separators) == ["\n\n", "\n", "。", "！", "？", ";", "；"]  # noqa: RUF001
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"chunk_strategy": "nope"},
+        {"separators": ["x" * 65]},
+        {"separators": ["a"] * 21},
+        {"parent_chunk_size": 0},
+        {"child_chunk_size": 10_001},
+        {"parent_child": "yes"},
+    ],
+)
+def test_invalid_splitter_choices_are_rejected_by_the_provisioning_authority(change):
+    """The schema pins the shape; ``chunking_fields`` owns the bounds.
+
+    Keeping one authority is deliberate: a second set of numbers in the request
+    schema would drift from the one that actually provisions the space.
+    """
+    from types import SimpleNamespace
+
+    from bisheng.knowledge.application.provider_provisioning import chunking_fields
+    from bisheng.knowledge.domain.schemas.knowledge_space_schema import ProviderSelection
+
+    # The schema must at least refuse values of the wrong *type*.
+    if change.get("parent_child") == "yes":
+        with pytest.raises(ValidationError):
+            ProviderSelection(**{**SELECTION, **change})
+        return
+
+    selection = ProviderSelection(**{**SELECTION, **change})
+    # `chunking_fields` reads its input via getattr, so a full Preset is not
+    # needed to exercise the bounds.
+    preset = SimpleNamespace(
+        chunk_strategy=selection.chunk_strategy,
+        separators=tuple(selection.separators),
+        parent_child=selection.parent_child,
+        parent_chunk_size=selection.parent_chunk_size,
+        child_chunk_size=selection.child_chunk_size,
+    )
+
+    with pytest.raises(ValueError):
+        chunking_fields(preset)
+
+
 async def test_unavailable_model_cannot_provision_or_fall_back(monkeypatch):
     from bisheng.knowledge.application import provider_provision_runtime as pr
 

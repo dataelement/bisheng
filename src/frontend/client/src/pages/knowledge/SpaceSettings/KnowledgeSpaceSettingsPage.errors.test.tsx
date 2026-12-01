@@ -8,7 +8,7 @@ const mockSubmit = jest.fn();
 const mockNavigate = jest.fn();
 const mockNotify = jest.fn();
 const mockSettings = {
-  mode: 'edit', loading: false, loadError: null, canEdit: true, canManagePermissions: false,
+  mode: 'edit', loading: false, loadError: null, loadErrorStatus: null, canEdit: true, canManagePermissions: false,
   relationModels: [], permissionRows: [], autoTagFeatureVisible: true,
   tagLibraries: [{ id: 1, name: 'Library' }], autoTagPreview: [],
   form: { name: 'Space', description: 'Keep these edits', visibility: 'private', autoTagEnabled: true,
@@ -45,6 +45,8 @@ beforeEach(() => {
   window.showToast = mockNotify;
   mockSubmit.mockReset();
   mockSettings.mode = 'edit';
+  mockSettings.loadError = null;
+  mockSettings.loadErrorStatus = null;
 });
 
 const save = () => fireEvent.click(screen.getByRole('button', { name: 'com_unified_permission.save' }));

@@ -30,6 +30,14 @@ beat_schedule.setdefault(
     {"task": "bisheng.worker.knowledge.processing_jobs.dispatch_pending_processing_jobs", "schedule": 60.0},
 )
 beat_schedule.setdefault(
+    "knowledge-upload-approval-draft-cleanup",
+    {
+        "task": "bisheng.worker.knowledge.upload_approval_cleanup.purge_expired_upload_drafts",
+        "schedule": 3600.0,
+        "options": {"queue": "knowledge_celery"},
+    },
+)
+beat_schedule.setdefault(
     "knowledge-provider-operation-recovery",
     {
         "task": "bisheng.worker.knowledge.provider_dispatch.dispatch_due_provider_operations",

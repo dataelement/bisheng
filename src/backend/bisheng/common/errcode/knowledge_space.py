@@ -174,6 +174,31 @@ class DepartmentKnowledgeSpacePrivateError(BaseErrorCode):
     Msg: str = "Department knowledge spaces cannot be private"
 
 
+class SpaceUploadApprovalNotRequiredError(BaseErrorCode):
+    Code: int = 18082
+    Msg: str = "You already have upload permission in this space; upload directly instead of applying"
+
+
+class SpaceUploadApprovalLimitError(BaseErrorCode):
+    Code: int = 18083
+    Msg: str = "Too many upload requests are still waiting for approval; wait for a decision or withdraw one first"
+
+
+class SpaceUploadRequestNotFoundError(BaseErrorCode):
+    Code: int = 18084
+    Msg: str = "This upload request does not exist"
+
+
+class SpaceUploadRequestNotWritableError(BaseErrorCode):
+    Code: int = 18085
+    Msg: str = "This upload request has already been submitted and cannot accept more files"
+
+
+class SpaceUploadRequestIncompleteError(BaseErrorCode):
+    Code: int = 18086
+    Msg: str = "Some files of this upload request were not sent; upload them before submitting"
+
+
 class ProviderInstanceInvalidError(BaseErrorCode):
     Code: int = 18090
     Msg: str = "The WeKnora connection is invalid"

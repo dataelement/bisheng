@@ -178,6 +178,18 @@ async function _put(url: string, data?: any, options?: AxiosRequestConfig & Erro
   return response.data;
 }
 
+/**
+ * PUT with an already-encoded binary body.
+ *
+ * `_put` always JSON-encodes, which turns a `Blob` into the string `{}`. The
+ * staged-upload protocol (F027) sends raw file bytes, so it needs a verb that
+ * leaves the body alone and lets the caller set `Content-Type`.
+ */
+async function _putBinary(url: string, data: Blob, options?: AxiosRequestConfig & ErrorOptions) {
+  const response = await customAxios.put(url, data, { ...options });
+  return response.data;
+}
+
 async function _delete<T>(url: string, options?: AxiosRequestConfig & ErrorOptions): Promise<T> {
   const response = await customAxios.delete(url, { ...options });
   return response.data;
@@ -526,6 +538,7 @@ export default {
   postMultiPart: _postMultiPart,
   postTTS: _postTTS,
   put: _put,
+  putBinary: _putBinary,
   delete: _delete,
   deleteWithOptions: _deleteWithOptions,
   patch: _patch,

@@ -141,6 +141,31 @@ class SpaceFileDao(KnowledgeFileDao):
             return await session.scalar(statement)
 
     @classmethod
+    async def aget_folder_by_name(
+        cls, knowledge_id: int, folder_name: str, file_level_path: str
+    ) -> KnowledgeFile | None:
+        """The folder named ``folder_name`` directly under ``file_level_path``.
+
+        F027 needs this to make a staged folder batch resumable: a retry must
+        reuse the directory an earlier attempt already created instead of
+        creating a second one with the same name. Root-level rows are stored as
+        either ``""`` or ``NULL`` (see ``_root_path_filter``), so both match.
+        """
+        path_column = col(KnowledgeFile.file_level_path)
+        if file_level_path:
+            level_filter = path_column == file_level_path
+        else:
+            level_filter = or_(path_column == "", path_column.is_(None))
+        statement = select(KnowledgeFile).where(
+            KnowledgeFile.knowledge_id == knowledge_id,
+            KnowledgeFile.file_type == 0,
+            KnowledgeFile.file_name == folder_name,
+            level_filter,
+        )
+        async with get_async_db_session() as session:
+            return (await session.exec(statement)).first()
+
+    @classmethod
     async def count_file_by_name(cls, knowledge_id: int, file_name: str, exclude_id: int | None = None) -> int:
         """Count files with the same name in the space (duplicate check on rename)"""
         statement = select(func.count(KnowledgeFile.id)).where(

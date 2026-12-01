@@ -1,7 +1,8 @@
 import { ProviderSettingsSection } from "./ProviderSettingsSection";
+import { settingsLoadErrorMessageKey } from "./settingsLoadError";
 import { KnowledgeSpaceAccessMode } from "./KnowledgeSpaceAccessMode";
 import { Outlined } from "bisheng-icons";
-import { useMemo, useRef, useState, type ChangeEvent } from "react";
+import { useMemo, useRef, useState, useEffect, type ChangeEvent } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { VisibilityType } from "~/api/knowledge";
 import {
@@ -27,8 +28,7 @@ import { Input } from "~/components/ui/Input";
 import { Label } from "~/components/ui/Label";
 import { Select, Tabs } from "@bisheng/ui";
 import { Textarea } from "@bisheng/ui";
-import { useAuthContext, useLocalize } from "~/hooks";
-import useSelectCopy from "~/hooks/useSelectCopy";
+import { useAuthContext, useLocalize } from "~/hooks";import useSelectCopy from "~/hooks/useSelectCopy";
 import { useToastContext } from "~/Providers";
 import { getFullWidthLength, truncateByFullWidth } from "~/utils";
 import { showApiError } from "~/api/request";
@@ -43,6 +43,82 @@ import {
 
 const MAX_NAME_LENGTH = 10;
 const MAX_DESCRIPTION_LENGTH = 200;
+
+type SettingsNavItem = {
+  id: string;
+  label: string;
+  Icon: React.ComponentType<{ className?: string }>;
+};
+
+/**
+ * Section rail, laid out like the design reference: a fixed 176px rail beside
+ * one scrolling column, so a long form is navigable without hunting for the
+ * section you need.
+ *
+ * The active entry is derived from the scroll port rather than from
+ * IntersectionObserver: sections here can be shorter than the viewport, and an
+ * observer leaves the rail highlighting nothing near the end of the page.
+ */
+function SettingsSectionNav({
+  items,
+  scrollRef,
+  label,
+}: {
+  items: SettingsNavItem[];
+  scrollRef: React.RefObject<HTMLDivElement | null>;
+  label: string;
+}) {
+  const [active, setActive] = useState(items[0]?.id ?? "");
+
+  useEffect(() => {
+    const container = scrollRef.current;
+    if (!container) return;
+    const sync = () => {
+      const top = container.getBoundingClientRect().top;
+      let current = items[0]?.id ?? "";
+      for (const item of items) {
+        const section = container.querySelector<HTMLElement>(`[data-settings-section="${item.id}"]`);
+        if (section && section.getBoundingClientRect().top - top <= 32) current = item.id;
+      }
+      // Scrolled to the end: the last entry wins even if its top never crossed
+      // the threshold (a short final section would otherwise stay unhighlighted).
+      if (container.scrollTop + container.clientHeight >= container.scrollHeight - 4) {
+        current = items[items.length - 1]?.id ?? current;
+      }
+      setActive(current);
+    };
+    sync();
+    container.addEventListener("scroll", sync, { passive: true });
+    return () => container.removeEventListener("scroll", sync);
+  }, [items, scrollRef]);
+
+  const jump = (id: string) => {
+    const section = scrollRef.current?.querySelector<HTMLElement>(`[data-settings-section="${id}"]`);
+    section?.scrollIntoView({ block: "start", behavior: "smooth" });
+  };
+
+  return (
+    <nav
+      aria-label={label}
+      className="hidden w-44 shrink-0 flex-col gap-1 overflow-y-auto border-r border-border-base bg-[#fafbfc] px-2.5 py-4 min-[900px]:flex"
+    >
+      {items.map(({ id, label: itemLabel, Icon }) => (
+        <button
+          key={id}
+          type="button"
+          aria-current={active === id ? "true" : undefined}
+          onClick={() => jump(id)}
+          className={`flex items-center gap-2 rounded-md px-2.5 py-2 text-left text-body-sm transition-colors ${
+            active === id ? "bg-primary/10 font-medium text-primary" : "text-text-2 hover:bg-fill-1"
+          }`}
+        >
+          <Icon className="size-4 shrink-0" />
+          <span className="truncate">{itemLabel}</span>
+        </button>
+      ))}
+    </nav>
+  );
+}
 
 export function KnowledgeSpaceSettingsPage() {
   const { spaceId } = useParams<{ spaceId?: string }>();
@@ -69,6 +145,51 @@ function SpaceSettingsForm({ spaceId }: { spaceId?: string }) {
   const customTagsInputRef = useRef<HTMLInputElement | null>(null);
   const nameComposingRef = useRef(false);
   const descriptionComposingRef = useRef(false);
+  // The form's own scroll port: the rail scrolls *this*, not the window, because
+  // the page lives inside the desktop module frame and the window never scrolls.
+  const formScrollRef = useRef<HTMLDivElement | null>(null);
+
+  /**
+   * Only sections that will actually render get an entry — a rail item that
+   * scrolls nowhere is worse than a shorter rail. Each predicate mirrors the
+   * condition guarding that section in the JSX below.
+   */
+  const navItems = useMemo<SettingsNavItem[]>(() => {
+    const items: SettingsNavItem[] = [
+      { id: "basic", label: localize("com_unified_permission.basic_settings"), Icon: Outlined.Layer },
+    ];
+    if (settings.autoTagFeatureVisible && settings.canEdit) {
+      items.push({
+        id: "advanced",
+        label: localize("com_unified_permission.advanced_settings"),
+        Icon: Outlined.Filter,
+      });
+    }
+    if (settings.canManagePermissions || settings.provider === "weknora") {
+      items.push({
+        id: "permission",
+        label: localize("com_unified_permission.access_and_share"),
+        Icon: Outlined.PeopleSafe,
+      });
+    }
+    // Must stay in step with the JSX order: the engine block renders last, so
+    // its rail entry belongs last too.
+    if (settings.mode === "create" || settings.provider === "weknora") {
+      items.push({
+        id: "provider",
+        label: localize("com_knowledge.provider_settings"),
+        Icon: Outlined.Setting,
+      });
+    }
+    return items;
+  }, [
+    settings.mode,
+    settings.provider,
+    settings.autoTagFeatureVisible,
+    settings.canEdit,
+    settings.canManagePermissions,
+    localize,
+  ]);
 
   const isPrivate = settings.form.visibility === VisibilityType.PRIVATE;
   const relationModels = useMemo(
@@ -211,9 +332,13 @@ function SpaceSettingsForm({ spaceId }: { spaceId?: string }) {
     );
   }
   if (settings.loadError) {
+    // An unavailable provider is not a permission problem: reading an external
+    // space's settings needs WeKnora, and the permission check that guards it
+    // (`visible`) already passed. Saying "check your access" for an outage sent
+    // an administrator looking for a grant that was never missing.
     return (
       <div role="alert" className="flex h-full items-center justify-center text-body text-danger">
-        {localize('com_knowledge.provider_load_failed')}
+        {localize(settingsLoadErrorMessageKey(settings.loadErrorStatus))}
       </div>
     );
   }
@@ -257,11 +382,25 @@ function SpaceSettingsForm({ spaceId }: { spaceId?: string }) {
           </h1>
         </header>
 
-        <div className={`${settingsLayout.body} min-h-0 flex-1 overflow-y-auto py-4`}>
-          <div className={`${settingsLayout.form} mx-auto w-full max-w-[648px] space-y-6`}>
-            <section className="space-y-6">
-              <SettingsSectionHeader kind="basic" title={localize("com_unified_permission.basic_settings")} />
-              <div className={`${settingsLayout.fields} space-y-4 px-6 max-[768px]:px-0`}>
+        {/* Rail + column, as in the design reference: the header spans both, the
+            rail is fixed, and only the form column scrolls. */}
+        <div className="flex min-h-0 flex-1">
+          {navItems.length > 1 && (
+            <SettingsSectionNav
+              items={navItems}
+              scrollRef={formScrollRef}
+              label={localize(
+                settings.mode === "create"
+                  ? "com_unified_permission.page_knowledge_create"
+                  : "com_unified_permission.page_knowledge_settings",
+              )}
+            />
+          )}
+          <div ref={formScrollRef} className={`${settingsLayout.body} min-h-0 flex-1 overflow-y-auto py-4`}>
+            <div className={`${settingsLayout.form} mx-auto w-full max-w-[648px] space-y-6`}>
+              <section className="scroll-mt-2 space-y-6" data-settings-section="basic" id="settings-section-basic">
+                <SettingsSectionHeader kind="basic" title={localize("com_unified_permission.basic_settings")} />
+                <div className={`${settingsLayout.fields} space-y-4 px-6 max-[768px]:px-0`}>
                 <div className="space-y-2">
                   <Label className="text-body font-medium text-text-1">
                     <span className="mr-1 text-danger">*</span>
@@ -328,16 +467,8 @@ function SpaceSettingsForm({ spaceId }: { spaceId?: string }) {
               </div>
             </section>
 
-            <ProviderSettingsSection creating={settings.mode === 'create'} provider={settings.provider}
-              onChange={settings.setProvider} disabled={settings.submitting}
-              config={settings.mode === 'create' ? settings.preview?.preset?.config : settings.observed?.config}
-              failed={settings.preview?.failed} pending={settings.observed?.pending}
-              picker={settings.mode === 'create' && settings.preview
-                ? { ...settings.preview, refreshing: !!settings.preview.preset && !settings.preview.fresh }
-                : undefined} />
-
             {settings.autoTagFeatureVisible && settings.canEdit && (
-              <section className="space-y-6">
+              <section className="scroll-mt-2 space-y-6" data-settings-section="advanced" id="settings-section-advanced">
                 <SettingsSectionHeader
                   kind="advanced"
                   title={localize("com_unified_permission.advanced_settings")}
@@ -428,7 +559,7 @@ function SpaceSettingsForm({ spaceId }: { spaceId?: string }) {
             )}
 
             {(settings.canManagePermissions || settings.provider === 'weknora') && (
-              <section className="space-y-6" data-testid="permission-section">
+              <section className="scroll-mt-2 space-y-6" data-testid="permission-section" data-settings-section="permission" id="settings-section-permission">
                 <SettingsSectionHeader
                   kind="permission"
                   title={localize("com_unified_permission.access_and_share")}
@@ -463,6 +594,21 @@ function SpaceSettingsForm({ spaceId }: { spaceId?: string }) {
                 </div>
               </section>
             )}
+
+            {/* Engine selection sits last: it is a property of the space as a
+                whole rather than of its membership, and on an existing native
+                space it renders nothing at all (see ProviderSettingsSection),
+                so trailing it keeps the permission block from jumping. */}
+            <div className="scroll-mt-2" data-settings-section="provider" id="settings-section-provider">
+              <ProviderSettingsSection creating={settings.mode === 'create'} provider={settings.provider}
+                onChange={settings.setProvider} disabled={settings.submitting}
+                config={settings.mode === 'create' ? settings.preview?.preset?.config : settings.observed?.config}
+                failed={settings.preview?.failed} pending={settings.observed?.pending}
+                picker={settings.mode === 'create' && settings.preview
+                  ? { ...settings.preview, refreshing: !!settings.preview.preset && !settings.preview.fresh }
+                  : undefined} />
+            </div>
+            </div>
           </div>
         </div>
 

@@ -65,7 +65,13 @@
     "copyFailed": "Could not copy. Select and copy the account manually."
   },
   "project_sync": {
-    "reason": { "not_owned": "No conversation in this legacy project belongs to this account", "cloud_membership_kept": "Cloud assignment kept", "conversation_unavailable": "Conversation deleted or owned by another account", "invalid_local_data": "Invalid local record", "unknown": "Item not imported" },
+    "reason": {
+      "not_owned": "No conversation in this legacy project belongs to this account",
+      "cloud_membership_kept": "Cloud assignment kept",
+      "conversation_unavailable": "Conversation deleted or owned by another account",
+      "invalid_local_data": "Invalid local record",
+      "unknown": "Item not imported"
+    },
     "loading": "Loading…",
     "more": "Load more",
     "save_failed": "Could not save the project. Your input is kept. Try again.",
@@ -1764,7 +1770,7 @@
     "provider_extract_add_node": "Add entity type",
     "provider_extract_add_relation": "Add relation",
     "provider_extract_remove": "Remove",
-    "provider_load_failed": "Cannot read this space’s settings. Check your access or try again later.",
+    "provider_load_failed": "Cannot read this space’s settings. Please try again later.",
     "provider_native": "BiSheng (native)",
     "provider_settings": "Knowledge engine",
     "provider_upload_check": "Check status",
@@ -1851,6 +1857,14 @@
     "upload_file_types_tip": "Supports document, image, audio and video files",
     "upload_file_types_tip_without_media": "Supports document and image files",
     "upload_folder": "Upload folder",
+    "apply_upload": "Request upload",
+    "apply_upload_folder": "Request folder upload",
+    "upload_request_submitted": "Submitted for approval ({{0}} files)",
+    "upload_request_failed": "Could not submit the upload request. Please try again",
+    "upload_request_pending_exception": "Submitted and waiting for an administrator to fix the approval settings",
+    "upload_request_too_many": "A single request supports at most 1000 files",
+    "upload_request_unsupported": "This file format is not supported: {{0}}",
+    "upload_request_oversize": "{{name}} exceeds the {{size}}MB limit",
     "uploading_status": "Uploading",
     "users_count": "users",
     "window_too_narrow_ai": "Window width is insufficient to open AI Assistant",
@@ -2157,7 +2171,25 @@
     },
     "tag_permissions": {
       "space_required": "You can select existing tags. Creating or deleting space tags requires space edit permission. Contact the space administrator."
-    }
+    },
+    "upload_request_target_folder": "Target folder",
+    "upload_request_root": "Space root",
+    "upload_request_file_count": "Files",
+    "upload_request_total_size": "Total size",
+    "upload_request_done_count": "Stored",
+    "upload_request_approval_pending_config": "This request cannot be processed yet: the approval flow or its approvers are not configured. Please contact an administrator.",
+    "upload_request_files": "Files",
+    "upload_request_file_name": "File",
+    "upload_request_file_size": "Size",
+    "upload_request_file_state": "State",
+    "upload_request_state_done": "Stored",
+    "upload_request_state_pending": "Pending",
+    "upload_request_truncated": "Showing the first 200 of {{0}} files",
+    "provider_unavailable": "The external knowledge service is unavailable, so this space’s settings cannot be read. Check that WeKnora is running and try again.",
+    "provider_load_denied": "You do not have permission to view this space’s settings. Ask the space owner.",
+    "upload_request_preview_hint": "Preview before deciding — the file is not in the space yet",
+    "upload_request_preview_failed": "This file cannot be previewed right now; decide from its name and size",
+    "upload_request_preview_empty": "No previewable text in this file"
   },
   "com_subscription": {
     "tab_channel": "Channels",
@@ -3327,5 +3359,6 @@
     "checking": "Checking knowledge space access…",
     "failed": "Could not load knowledge space permissions. Refresh the page to try again.",
     "revoked": "Access has expired for these knowledge spaces: {{names}}. Choose accessible spaces in Add context."
-  }
+  },
+  "com_notifications_action_knowledge_space_upload_ingested": "Your upload request for「{{target}}」has been stored"
 }

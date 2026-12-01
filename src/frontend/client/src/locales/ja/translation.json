@@ -65,7 +65,13 @@
     "copyFailed": "コピーできませんでした。アカウントを選択してコピーしてください。"
   },
   "project_sync": {
-    "reason": { "not_owned": "このアカウントの会話が含まれないため取り込みませんでした", "cloud_membership_kept": "クラウドの所属を保持", "conversation_unavailable": "会話は削除済み、または別アカウントに所属", "invalid_local_data": "ローカル記録が無効です", "unknown": "取り込まれませんでした" },
+    "reason": {
+      "not_owned": "このアカウントの会話が含まれないため取り込みませんでした",
+      "cloud_membership_kept": "クラウドの所属を保持",
+      "conversation_unavailable": "会話は削除済み、または別アカウントに所属",
+      "invalid_local_data": "ローカル記録が無効です",
+      "unknown": "取り込まれませんでした"
+    },
     "loading": "読み込み中…",
     "more": "さらに読み込む",
     "save_failed": "保存できませんでした。入力を保持しています。再試行してください。",
@@ -1689,7 +1695,7 @@
     "provider_extract_add_node": "エンティティ種別を追加",
     "provider_extract_add_relation": "リレーションを追加",
     "provider_extract_remove": "削除",
-    "provider_load_failed": "スペースの設定を読み取れません。アクセス権を確認するか、後で再試行してください。",
+    "provider_load_failed": "スペースの設定を読み取れません。しばらくしてから再試行してください。",
     "provider_native": "BiSheng（標準）",
     "provider_settings": "ナレッジ処理エンジン",
     "provider_upload_check": "状態を確認",
@@ -1775,6 +1781,14 @@
     "upload_file_types_tip": "文書、画像、音声、動画ファイルに対応",
     "upload_file_types_tip_without_media": "文書と画像ファイルに対応",
     "upload_folder": "フォルダーをアップロード",
+    "apply_upload": "アップロードを申請",
+    "apply_upload_folder": "フォルダーのアップロードを申請",
+    "upload_request_submitted": "申請を送信しました。承認をお待ちください（{{0}} 件）",
+    "upload_request_failed": "アップロード申請の送信に失敗しました。再試行してください",
+    "upload_request_pending_exception": "送信済みです。管理者が承認設定を修正するまでお待ちください",
+    "upload_request_too_many": "1 回の申請で最大 1000 件のファイルまでです",
+    "upload_request_unsupported": "このファイル形式はサポートされていません：{{0}}",
+    "upload_request_oversize": "{{name}} は上限 {{size}}MB を超えています",
     "uploading_status": "アップロード中",
     "users_count": "ユーザー",
     "window_too_narrow_ai": "ウィンドウの幅が狭すぎるため、AI アシスタントを開けません",
@@ -2081,7 +2095,25 @@
     },
     "tag_permissions": {
       "space_required": "既存のタグは選択できます。スペースのタグの作成・削除にはスペースの編集権限が必要です。管理者にお問い合わせください。"
-    }
+    },
+    "upload_request_target_folder": "保存先フォルダー",
+    "upload_request_root": "スペースのルート",
+    "upload_request_file_count": "ファイル数",
+    "upload_request_total_size": "合計サイズ",
+    "upload_request_done_count": "保存済み",
+    "upload_request_approval_pending_config": "この申請はまだ処理できません。承認フローまたは承認者が設定されていません。管理者にご連絡ください。",
+    "upload_request_files": "ファイル一覧",
+    "upload_request_file_name": "ファイル",
+    "upload_request_file_size": "サイズ",
+    "upload_request_file_state": "状態",
+    "upload_request_state_done": "保存済み",
+    "upload_request_state_pending": "保存待ち",
+    "upload_request_truncated": "先頭 200 件のみ表示しています（全 {{0}} 件）",
+    "provider_unavailable": "外部ナレッジサービスが利用できないため、このスペースの設定を読み取れません。WeKnora が起動しているか確認して再試行してください。",
+    "provider_load_denied": "このスペースの設定を表示する権限がありません。スペースの所有者にお問い合わせください。",
+    "upload_request_preview_hint": "承認前のプレビューです。ファイルはまだスペースにありません",
+    "upload_request_preview_failed": "このファイルは現在プレビューできません。ファイル名とサイズで判断してください",
+    "upload_request_preview_empty": "表示できるテキストがありません"
   },
   "com_subscription": {
     "tab_channel": "チャンネル",
@@ -3251,5 +3283,6 @@
     "checking": "ナレッジスペースのアクセス権を確認しています…",
     "failed": "ナレッジスペースの権限を読み込めませんでした。ページを更新して再試行してください。",
     "revoked": "次のナレッジスペースのアクセス権が失効しました：{{names}}。「コンテキストを追加」からアクセス可能なスペースを選び直してください。"
-  }
+  },
+  "com_notifications_action_knowledge_space_upload_ingested": "アップロード申請「{{target}}」が保存されました"
 }

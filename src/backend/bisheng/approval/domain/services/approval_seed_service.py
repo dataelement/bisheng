@@ -61,6 +61,20 @@ DEFAULT_APPROVAL_SCENARIO_SEEDS: list[dict[str, Any]] = [
         "sources": [{"type": "knowledge_space_owner"}, {"type": "knowledge_space_manager"}],
     },
     {
+        # F027: a viewer's upload batch. Enabled like every other seeded
+        # scenario — the capability ships working, and turning the scenario off
+        # in the admin console is how a tenant falls back to "no upload right"
+        # (18040, AC-13). Only an owner/manager OR node is seeded: that is who
+        # the requirement names as the approver.
+        "scenario_code": "knowledge_space_upload_request",
+        "scenario_name": "知识空间上传审批",
+        "flow_code": "knowledge_space_upload_default_flow",
+        "flow_name": "默认流程",
+        "node_code": "knowledge_space_upload_owner_manager",
+        "node_name": "知识空间负责人审批",
+        "sources": [{"type": "knowledge_space_owner"}, {"type": "knowledge_space_manager"}],
+    },
+    {
         # F055 AC-12: hosted-application publishing. Department administrator
         # first, tenant administrator second — an OR node, so whoever gets to
         # it first decides. The owner's *primary* department supplies the first
@@ -116,7 +130,7 @@ async def seed_approval_scenarios_in_session(session, tenant_id: int) -> None:
                 tenant_id=tenant_id,
                 scenario_code=seed["scenario_code"],
                 scenario_name=seed["scenario_name"],
-                enabled=True,
+                enabled=seed.get("enabled", True),
             )
             session.add(scenario)
             await session.flush()

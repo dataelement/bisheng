@@ -11,6 +11,11 @@ from bisheng.knowledge.domain.schemas.processing_settings import ProcessingDefau
 from bisheng.knowledge.domain.schemas.upload_preview import UploadContext
 from bisheng.permission.domain.schemas import GrantSubjectInput
 
+#: WeKnora's default separator order. The schema only needs a default value; the
+#: authoritative copy (and its bounds) lives in ``provider_provisioning``, which
+#: is what actually provisions the space. The full-width marks are the data.
+DEFAULT_SEPARATORS: tuple[str, ...] = ("\n\n", "\n", "。", "！", "？", ";", "；")  # noqa: RUF001
+
 
 class InitialPermissionGrant(BaseModel):
     model_key: str = Field(..., min_length=1, max_length=64)
@@ -128,6 +133,23 @@ class ProviderSelection(BaseModel):
     overlap: int = Field(ge=0)
     extract_template_kb_id: _ProviderModelId | None = None
     extract_config: ExtractConfigInput | None = None
+    # Splitter behaviour beyond size/overlap. These were consumed downstream
+    # (`provider_provision_runtime._preset` reads them via getattr) and sent by
+    # the creation form, but were absent here — under `extra="forbid"` the whole
+    # request was rejected with 422, which the client rendered as "the model or
+    # preset was not verified". Optional with WeKnora's own defaults so the
+    # department batch caller, which omits them, keeps working.
+    #
+    # Only the *shape* is pinned here. The bounds (strategy vocabulary, separator
+    # count and byte length, parent/child relationship) live in
+    # `provider_provisioning.chunking_fields`, which is the single authority the
+    # provisioning path already enforces; repeating those numbers here would be a
+    # second source of truth that drifts silently.
+    chunk_strategy: str = ""
+    separators: list[str] = Field(default_factory=lambda: list(DEFAULT_SEPARATORS))
+    parent_child: bool = False
+    parent_chunk_size: int = 4096
+    child_chunk_size: int = 384
 
     @model_validator(mode="after")
     def check_uses(self):

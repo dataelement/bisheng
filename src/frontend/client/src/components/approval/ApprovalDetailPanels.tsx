@@ -4,7 +4,7 @@ import { useLocalize } from "~/hooks";
 import { type TranslationKeys } from "~/hooks/useLocalize";
 import { cn } from "~/utils";
 import { AppPublishDetailPanel, isAppPublishScenario } from "./AppPublishDetailPanel";
-import type { AppReviewTarget } from "./AppReviewView";
+import { UploadApprovalDetailPanel, UPLOAD_APPROVAL_SNAPSHOT_KEYS, isUploadApprovalScenario } from "./UploadApprovalDetailPanel";import type { AppReviewTarget } from "./AppReviewView";
 import {
   DETAIL_INTERNAL_KEYS,
   DetailHeader,
@@ -44,12 +44,13 @@ export function TaskDetailPanel({ detail, localize, onBack, onOpenReview, onRefr
   ];
 
   const detailEntries = Object.entries(detail.detail_snapshot ?? detail.payload_snapshot ?? {}).filter(
-    ([k, v]) => !DETAIL_INTERNAL_KEYS.has(k) && v !== undefined && v !== null && v !== "",
+    ([k, v]) => !DETAIL_INTERNAL_KEYS.has(k) && !UPLOAD_APPROVAL_SNAPSHOT_KEYS.has(k) && v !== undefined && v !== null && v !== "",
   );
   const showContent = detailEntries.length > 0;
 
   // Early dispatch, not a scenario registry — one scenario does not earn one.
   const isAppPublish = isAppPublishScenario(detail.scenario_code);
+  const isUploadApproval = isUploadApprovalScenario(detail.scenario_code);
 
   return (
     <div className="space-y-5">
@@ -64,6 +65,13 @@ export function TaskDetailPanel({ detail, localize, onBack, onOpenReview, onRefr
             <div className="mb-2 text-[14px] font-medium text-text-primary">{localize("com_approval_section_basic_info")}</div>
             <InfoGrid rows={basicRows} />
           </div>
+
+          {isUploadApproval && (
+            <div>
+              <div className="mb-2 text-[14px] font-medium text-text-primary">{localize("com_approval_section_business_content")}</div>
+              <UploadApprovalDetailPanel detail={detail} />
+            </div>
+          )}
 
           {showContent && (
             <div>
@@ -226,11 +234,12 @@ export function RequestDetailPanel({ detail, localize, onBack, onOpenReview, onR
   ];
 
   const detailEntries = Object.entries(detail.detail_snapshot ?? {}).filter(
-    ([k, v]) => !DETAIL_INTERNAL_KEYS.has(k) && k !== "reason" && v !== undefined && v !== null && v !== "",
+    ([k, v]) => !DETAIL_INTERNAL_KEYS.has(k) && !UPLOAD_APPROVAL_SNAPSHOT_KEYS.has(k) && k !== "reason" && v !== undefined && v !== null && v !== "",
   );
 
   // Early dispatch, not a scenario registry — one scenario does not earn one.
   const isAppPublish = isAppPublishScenario(detail.scenario_code);
+  const isUploadApproval = isUploadApprovalScenario(detail.scenario_code);
 
   return (
     <div className="space-y-5">
@@ -245,6 +254,13 @@ export function RequestDetailPanel({ detail, localize, onBack, onOpenReview, onR
             <div className="mb-2 text-[14px] font-medium text-text-primary">{localize("com_approval_section_basic_info")}</div>
             <InfoGrid rows={basicRows} />
           </div>
+
+          {isUploadApproval && (
+            <div>
+              <div className="mb-2 text-[14px] font-medium text-text-primary">{localize("com_approval_section_business_content")}</div>
+              <UploadApprovalDetailPanel detail={detail} />
+            </div>
+          )}
 
           {detailEntries.length > 0 && (
             <div>

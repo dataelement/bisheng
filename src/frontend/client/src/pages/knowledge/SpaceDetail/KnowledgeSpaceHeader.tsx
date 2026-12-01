@@ -38,6 +38,10 @@ interface KnowledgeSpaceHeaderProps {
   canUploadFile?: boolean;
   canUploadNativeExtras?: boolean;
   canUploadFolder?: boolean;
+  /** F027: the caller may not upload directly but may apply for approval. */
+  canApplyUpload?: boolean;
+  onApplyUpload?: () => void;
+  onApplyUploadFolder?: () => void;
 
   // Batch Operation Props
   selectedCount: number;
@@ -93,6 +97,9 @@ export function KnowledgeSpaceHeader({
   canUploadFile = false,
   canUploadNativeExtras = false,
   canUploadFolder = false,
+  canApplyUpload = false,
+  onApplyUpload,
+  onApplyUploadFolder,
   onBatchDownload,
   canBatchDownload = false,
   canBatchTag = false,
@@ -135,7 +142,7 @@ export function KnowledgeSpaceHeader({
   // segment, and a second copy up here would read as the current folder's.
   // Also hidden when every row is permission-gated away — an empty menu.
   const showSpaceSettingsButton = currentPath.length === 0 && getSpaceActionFlags(spaceActions).hasAny;
-  const showAddMenu = canCreateFolder || canUploadFile || canUploadFolder;
+  const showAddMenu = canCreateFolder || canUploadFile || canUploadFolder || canApplyUpload;
   const showProcessSimilar = Boolean(
     versionManagementEnabled && canEditSpace && hasSimilarSelected && onProcessSimilar,
   );
@@ -250,6 +257,19 @@ export function KnowledgeSpaceHeader({
                 <DropdownItem onSelect={onTriggerUploadFolder} icon={<FolderUp />}>
                   {localize("com_knowledge.upload_folder")}
                 </DropdownItem>
+              )}
+              {canApplyUpload && (
+                <>
+                  {/* A viewer's two entries: one batch of files, or one directory
+                      tree. Both go to approval; the list stays empty until an
+                      approver decides. */}
+                  <DropdownItem onSelect={onApplyUpload} icon={<Outlined.Upload />}>
+                    {localize("com_knowledge.apply_upload")}
+                  </DropdownItem>
+                  <DropdownItem onSelect={onApplyUploadFolder} icon={<FolderUp />}>
+                    {localize("com_knowledge.apply_upload_folder")}
+                  </DropdownItem>
+                </>
               )}
             </>
           }

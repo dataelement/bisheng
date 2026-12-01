@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { generateUUID } from "~/utils";
+import { extractApiStatusCode } from "~/utils/apiStatusError";
 import {
   createSpaceApi,
   getKnowledgeSpaceAutoTagVisibilityApi,
@@ -110,6 +111,9 @@ export function useKnowledgeSpaceSettingsForm(spaceId?: string) {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [loadError, setLoadError] = useState<Error | null>(null);
+  // Status code of that error, so the page can tell an unavailable provider
+  // (18089) from a permission refusal instead of blaming the user's access.
+  const [loadErrorStatus, setLoadErrorStatus] = useState<number | null>(null);
   const [isDepartmentSpace, setIsDepartmentSpace] = useState(false);
   const [canEdit, setCanEdit] = useState(mode === "create");
   const [canManagePermissions, setCanManagePermissions] = useState(false);
@@ -189,6 +193,7 @@ export function useKnowledgeSpaceSettingsForm(spaceId?: string) {
   useEffect(() => {
     let cancelled = false;
     setLoadError(null);
+    setLoadErrorStatus(null);
     setIsDepartmentSpace(false);
 
     const load = async () => {
@@ -268,12 +273,17 @@ export function useKnowledgeSpaceSettingsForm(spaceId?: string) {
           catalogReleaseId: context.catalog_release_id,
         });
       } catch (error) {
-        if (!cancelled)
+        if (!cancelled) {
           setLoadError(
             error instanceof Error
               ? error
               : new Error("Failed to load knowledge space settings"),
           );
+          // The page must not answer "check your permissions" for a provider
+          // outage: reading a WeKnora space's settings requires the provider,
+          // and that check is `visible` — an administrator already passed it.
+          setLoadErrorStatus(extractApiStatusCode(error));
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -424,6 +434,7 @@ export function useKnowledgeSpaceSettingsForm(spaceId?: string) {
     loading,
     submitting,
     loadError,
+    loadErrorStatus,
     canEdit,
     isDepartmentSpace,
     canManagePermissions,

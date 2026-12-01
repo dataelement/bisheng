@@ -7,6 +7,7 @@ import { isApiError } from '@bisheng/api-client';
 import { ApprovalDialogs } from "./ApprovalDialogs";
 import { ExceptionPanel } from "./ExceptionPanel";
 import { FlowManagementPanel } from "./FlowManagementPanel";
+import { UploadRequestBacklogPanel } from "./UploadRequestBacklogPanel";
 import type { useApprovalController } from "./useApprovalController";
 interface ApprovalPageViewProps {
   controller: ReturnType<typeof useApprovalController>;
@@ -28,12 +29,13 @@ export function ApprovalPageView({ controller }: ApprovalPageViewProps) {
           aria-label={t("approvalPage.title")}
           value={activeTab}
           onChange={(value) => {
-            setActiveTab(value as "flow" | "exception");
+            setActiveTab(value as "flow" | "exception" | "uploadRequests");
             void loadPage().catch(showApiError);
           }}
           options={[
             { value: "flow", label: t("approvalPage.tabFlow"), icon: <Outlined.ListTree aria-hidden="true" /> },
             { value: "exception", label: t("approvalPage.tabException"), icon: <Outlined.Attention aria-hidden="true" /> },
+            { value: "uploadRequests", label: t("approvalPage.tabUploadRequests"), icon: <Outlined.Upload aria-hidden="true" /> },
           ]}
         />,
         headerTarget,
@@ -46,6 +48,8 @@ export function ApprovalPageView({ controller }: ApprovalPageViewProps) {
       <FlowManagementPanel controller={controller} />
 
       <ExceptionPanel controller={controller} />
+
+      {activeTab === "uploadRequests" && <UploadRequestBacklogPanel />}
 
       {/* ── Dialogs ─────────────────────────────────────────────────────────── */}
       <ApprovalDialogs controller={controller} />

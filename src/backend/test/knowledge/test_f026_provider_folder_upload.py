@@ -162,6 +162,9 @@ async def test_capabilities_folder_upload_tracks_upload(monkeypatch):
         login_user=user,
         _permission_actor=AsyncMock(return_value=actor),
         _require_action=AsyncMock(),
+        # F027: the capabilities payload also reports whether this caller may
+        # apply for approval; an uploader is never offered that entrance.
+        _check_action=AsyncMock(return_value=True),
         require_upload_container=AsyncMock(return_value=NS(tenant_id=3)),
         upload_application_factory=Mock(),
     )
@@ -189,6 +192,9 @@ async def test_prepare_http_rejects_native_space(monkeypatch):
         login_user=user,
         _permission_actor=AsyncMock(),
         _require_action=AsyncMock(),
+        # F027: the capabilities payload also reports whether this caller may
+        # apply for approval; an uploader is never offered that entrance.
+        _check_action=AsyncMock(return_value=True),
     )
     monkeypatch.setattr(folder_upload, "resolve_space_route", AsyncMock(return_value=None))
     app = FastAPI()

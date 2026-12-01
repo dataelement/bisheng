@@ -37,7 +37,7 @@
 | TC-UPA-001 | 查看者看到「申请上传」，直传用户不受影响 | P0 | S1；A-Viewer、A-Editor；CFG-SCEN | 1. A-Viewer 打开 S1。<br>2. A-Editor 打开 S1。 | 1. A-Viewer 头部/工具栏显示「申请上传」，无「上传文件」。<br>2. A-Editor 显示「上传文件」且不显示「申请上传」。 | 待执行 | — |
 | TC-UPA-002 | 提交后不产生知识文件 | P0 | S1；A-Viewer；CFG-SCEN；F-SET | 1. A-Viewer 选 F-SET 三个文件提交。<br>2. 刷新文件列表。<br>3. 在空间内搜索其中一个文件名。 | 1. 提示「已提交，等待审批」。<br>2. 列表仍只有原有文件，无新增、无占位行。<br>3. 无搜索结果；`knowledgefile` 无新行。 | 待执行 | — |
 | TC-UPA-003 | 审批详情完整 | P0 | 已由 TC-UPA-002 产生一单 | 1. M-Owner 打开「我的审批」该待办。 | 显示空间名、目标目录（根显示为根）、文件数量 3、总大小、以及 3 个文件的名称与大小。 | 待执行 | — |
-| TC-UPA-004 | 通过后自动入库（本地空间） | P0 | S1；承接 TC-UPA-002 | 1. M-Owner 同意。<br>2. 等待执行完成，刷新 A-Viewer 的文件列表。<br>3. 用文件内容关键词搜索。 | 1. 审批状态变为通过。<br>2. 三个文件出现在列表且可打开。<br>3. 可检索到，解析状态最终为成功。<br>4. 申请人收到通过通知。 | 待执行 | 解析耗时取决于文件类型，允许等待 |
+| TC-UPA-004 | 通过后自动入库（本地空间） | P0 | S1；承接 TC-UPA-002 | 1. M-Owner 同意。<br>2. 等待执行完成，刷新 A-Viewer 的文件列表。<br>3. 用文件内容关键词搜索。<br>4. 查 A-Viewer 站内信。 | 1. 审批状态变为通过。<br>2. 三个文件出现在列表且可打开。<br>3. 可检索到，解析状态最终为成功。<br>4. 申请人先收到「通过」，再收到「已入库」通知，点开可见本批文件。 | 待执行 | 解析耗时取决于文件类型，允许等待 |
 | TC-UPA-005 | 通过后自动入库（WeKnora 空间） | P0 | S2；A-Viewer；CFG-SCEN；F-DOC | 1. 在 S2 提交 F-DOC。<br>2. M-Owner 同意。<br>3. 在空间列表与 WeKnora 侧分别查看。 | 1. 提交成功且 WeKnora 侧此时**没有**该文件。<br>2. 通过后两处都出现该文件并可解析。<br>3. 过程中无上游 4xx/5xx 报错。 | 待执行 | — |
 | TC-UPA-006 | 拒绝不落库且清理暂存 | P0 | S2；承接 TC-UPA-005 前的新单 | 1. M-Owner 拒绝并填原因。<br>2. 查看空间列表与 T-STG。 | 1. 空间与 WeKnora 侧均无该文件。<br>2. 暂存前缀下该批次对象已删除。<br>3. 申请人收到拒绝通知并可见原因。 | 待执行 | — |
 | TC-UPA-007 | 撤回仅限待审 | P1 | S1；A-Viewer 已提交一单；另有一张处于审批异常的单（见 TC-UPA-009） | 1. A-Viewer 在「我的申请」撤回待审单。<br>2. 对已通过的单调用撤回接口（Postman/接口工具）。<br>3. 查看异常单的「我的申请」页，并对其调用撤回接口。<br>4. ADM 从异常列表取消该异常单。 | 1. 撤回成功，状态为已撤回，暂存被清理，审批人收到通知。<br>2. 返回 **18118**，状态不变。<br>3. 页面无撤回按钮；接口返回 **18118**。<br>4. 取消成功，暂存被清理。 | 待执行 | — |
@@ -48,7 +48,7 @@
 | TC-UPA-012 | 目标目录在审批期间被删 | P1 | S1；A-Viewer 提交到子目录 D1 | 1. 提交后由 M-Owner 删除 D1。<br>2. 再同意该申请。 | 执行失败并落异常；文件**不会**被写入根目录或其它目录；暂存保留。 | 待执行 | — |
 | TC-UPA-013 | 目录批次通过后按原结构建树 | P0 | S1；A-Viewer；F-DIR | 1. 提交整个 F-DIR 目录。<br>2. M-Owner 同意。<br>3. 展开目录树。 | 出现 `demo/a/`、`demo/b/` 两级结构，文件分别落在对应目录；过程中审批中空间里**不出现**空目录。 | 待执行 | — |
 | TC-UPA-014 | 申请人在审批期间失去空间可见性 | P1 | S1；A-Viewer 提交后 | 1. 移除 A-Viewer 的成员资格或撤销可见。<br>2. M-Owner 同意。 | 执行失败并落异常；不产生文件；不出现越权写入。 | 待执行 | — |
-| TC-UPA-015 | 通知矩阵 | P2 | S1；A-Viewer；M-Owner | 1. 提交。<br>2. 通过一单、拒绝一单、撤回一单。 | 1. 提交后审批人收到待办通知。<br>2. 通过/拒绝后申请人收到结果通知。<br>3. 撤回后审批人收到通知。 | 待执行 | 待研发确认：通知 action_code 与深链 |
+| TC-UPA-015 | 通知矩阵 | P2 | S1；A-Viewer；M-Owner | 1. 提交。<br>2. 通过一单、拒绝一单、撤回一单。<br>3. 等待通过的那单执行完成。 | 1. 提交后审批人收到待办通知。<br>2. 通过/拒绝后申请人收到结果通知。<br>3. 撤回后审批人收到通知。<br>4. 执行完成后申请人另收到「已入库」通知（`knowledge_space_upload_ingested`，AC-16），深链打开该申请详情。 | 待执行 | 通知 action_code：`approval_task_pending` / `approval_instance_approved` / `approval_task_rejected` / `knowledge_space_upload_ingested` |
 | TC-UPA-016 | 长期未处理保持待审且可治理 | P2 | S1；A-Viewer 提交后不处理 | 1. 放置超过 1 天（或用造数改 `create_time`）。<br>2. 管理员查看积压视图。 | 1. 申请仍为待审，未自动取消、暂存未被删除。<br>2. 管理端可看到该单的等待时长与占用字节。<br>3. 管理员显式取消后暂存被清理。 | 待执行 | 积压视图入口：待研发确认（审批管理页页签） |
 | TC-UPA-017 | 审计六类事件 | P2 | 覆盖 TC-UPA-002/004/006/007/011 | 1. 依次执行提交、通过、拒绝、撤回、执行成功、执行失败。<br>2. 查审计日志。 | 六个事件各有审计记录；记录含操作者、对象、结果；**不含文件正文**。 | 待执行 | — |
 | TC-UPA-018 | 有上传权用户不经审批 | P1 | S1；A-Editor；CFG-SCEN | 1. A-Editor 直传 F-DOC。<br>2. 用 A-Editor 直接调用申请接口创建草稿。 | 1. 直接上传成功；不产生审批单；不写暂存。<br>2. 被拒绝并提示直接上传；不建草稿、不写暂存。 | 待执行 | — |
@@ -70,7 +70,7 @@
 | TC-UPA-001 | AC-01, AC-02 | design §4.1（`useKnowledgeFilePermissions.ts:76` 现状）、§3 决策 6；spec AC-28 | 入口在未启用场景时是否隐藏，待实现确定 |
 | TC-UPA-002 | AC-03, AC-21 | design §3 决策 3、§4.2 申请流程 | 规格推导，待实现 |
 | TC-UPA-003 | AC-05 | design §4.3 payload 契约 | 待实现 |
-| TC-UPA-004 | AC-15, AC-16 | `space_upload.py:338 acreate_file`、`approval/application/legacy_upload.py:75` 的执行范式 | 待实现 |
+| TC-UPA-004 | AC-15, AC-16 | `upload_approval_execution.execute_approved_upload`、`_notify_ingested`（`knowledge_space_upload_ingested`） | 已实现；真实中间件联调待环境 |
 | TC-UPA-005 | AC-20, AC-15 | `provider_upload_quota.py:111 forward_provider_stream`、design 坑 #1/#2 | 待实现；WeKnora 侧观察方式待研发确认 |
 | TC-UPA-006 | AC-11, AC-24 | design §4.2 执行流程、§3 决策 7 | 待实现 |
 | TC-UPA-007 | AC-12 | `approval_gate.py` 18118 终态守卫（F025 既有） | 已核实 18118 来源；撤回入口待实现 |
@@ -81,7 +81,7 @@
 | TC-UPA-012 | AC-17 | design 决策 8、坑 #9 | 待实现 |
 | TC-UPA-013 | AC-15 | `provider_folder_upload.py` 建树逻辑（既有） | 待实现 |
 | TC-UPA-014 | AC-17, AC-22 | `space_upload.py` `_check_identity` 复核模式 | 待实现 |
-| TC-UPA-015 | AC-14 | skill §8 通知矩阵；design §4.2 通知归属 | 待实现；action_code 待定 |
+| TC-UPA-015 | AC-14, AC-16 | 网关 `approval_task_pending` + 审批中心通过/拒绝通知 + 执行完成通知 | 已实现；`knowledge_space_upload_ingested` 三语文案已补 |
 | TC-UPA-016 | AC-26 | design §7 积压治理 | 管理端入口待实现 |
 | TC-UPA-017 | AC-30 | design §7 审计六类 | 待实现 |
 | TC-UPA-018 | AC-02, AC-07 | design 决策 9（现有上传接口不改）、§4.2 申请第 1 步 | 待实现 |

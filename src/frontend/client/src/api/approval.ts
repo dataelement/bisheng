@@ -201,6 +201,40 @@ export async function getApprovalInstanceDetailApi(instanceId: number): Promise<
   return unwrapPayload(response);
 }
 
+/** F027: execution progress of a staged upload batch (which files landed). */
+export async function readUploadRequest(requestId: number): Promise<Record<string, unknown>> {
+  const response = await request.get<ApiResponse<Record<string, unknown>>>(
+    `/api/v1/knowledge/space/upload-requests/${requestId}`,
+  );
+  return unwrapPayload(response);
+}
+
+export type UploadRequestFilePreview = {
+  file_name: string;
+  size: number;
+  parse_type: string;
+  file_url: string;
+  chunks: { text?: string; metadata?: Record<string, unknown> }[];
+};
+
+/**
+ * F027: parse one staged file so an approver can read it before deciding.
+ *
+ * Deliberately not `/files/{id}/preview`: that route needs a knowledge file,
+ * and these files are not in the space yet. The server authorizes the caller
+ * against the batch (applicant / admin / task holder), so a space member who is
+ * not an approver gets "not found".
+ */
+export async function readUploadRequestFilePreview(
+  requestId: number,
+  index: number,
+): Promise<UploadRequestFilePreview> {
+  const response = await request.get<ApiResponse<UploadRequestFilePreview>>(
+    `/api/v1/knowledge/space/upload-requests/${requestId}/files/${index}/preview`,
+  );
+  return unwrapPayload(response);
+}
+
 export async function withdrawApprovalInstanceApi(
   instanceId: number,
   data: { reason?: string },

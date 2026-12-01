@@ -98,10 +98,14 @@
 ### 决策 6：错误码不新增（选定）vs 新增"需要审批"码
 
 - **选定**：
-  - 场景未启用 → **18040**。注意网关在场景未启用时抛的是 `ApprovalScenarioDisabledError`（18106，`approval_gate.py:99`），提交应用层**必须在调网关前**自查场景状态并直接返回 18040，或捕获 18106 转为 18040。
+  - 场景未启用 → **18040**。注意网关在场景未启用时抛的是 `ApprovalScenarioDisabledError`（18106，`approval_gate.py:99`），提交应用层**必须在调网关前**自查场景状态并直接返回 18040；同时仍要捕获 18106 兜底（创建后、提交前管理员关了场景），并在捕获时清掉暂存。
+  - **无可用路由不在此列**：路由缺失 / 只剩 pass 行 → 交给网关，落 `route_missing` 异常（AC-09 / AC-31）。在提交前把"无启用路由"也判成 18040，会把"审批流没配好"说成"你没有权限"，并让 AC-31 的兜底路径不可达。此条为 Wave 2 实现期修正。
   - 提交成功 → 200 + 申请信息；配置不可用由审批中心异常机制表达（`approver_empty` / `route_missing`）。
   - 提交期校验失败（格式、大小、数量、配额，AC-35）→ 复用普通上传的既有错误码。
-  - 在途申请数超限（AC-36）→ 复用审批中心"重复/超限申请"既有码（实现时在 `common/errcode/approval.py` 选取；若无合适码再按 C5 新增，届时回写本节）。
+  - 已有上传权却来申请（AC-07）→ **18082** `SpaceUploadApprovalNotRequiredError`。
+  - 在途申请数超限（AC-36）→ **18083** `SpaceUploadApprovalLimitError`（`approval.py` 里没有语义合适的既有码，18109 是"重复待审"，与"数量超限"不是一回事）。
+  - 申请批次寻址失败 → **18084** 不存在 / **18085** 已提交不可追加 / **18086** 仍有文件未上传。
+  - 18082–18086 已按 C5 登记进 `docs/constitution.md`，三语文案落 `packages/locales/src/api_errors/*.json`。
 - **原因**：提交成功不是错误；少一个错误码 = 少一份三语文案与 C5 登记负担。
 - **何时该重新考虑**：若产品要求"审批不可用"与"无权限"在 UI 上给出不同引导。
 
@@ -113,8 +117,10 @@
 
 ### 决策 8：目录批次 —— 审批通过后才建树（选定）vs 申请时建空目录
 
-- **选定**：申请只记录相对路径清单；通过后调用 `upload_folder_items`（带证据）按 `relative_path` 重建目录树并入库。
-- **原因**：`provider-folder-uploads/prepare` 和 `upload_folder_items` 都会**真的建目录**；审批中建空目录会对其它成员可见，且拒绝路径要变成"删树"。
+- **选定**：申请只记录相对路径清单；通过后由执行器按 `relative_path` 逐级建目录并入库。
+- **实现期修正（Wave 3）**：原生空间**不再调用 `upload_folder_items`**，改为执行器逐文件：先用 `SpaceFileDao.aget_folder_by_name` 复用已存在的目录，缺失的用 `acreate_folder` 建，再对该文件调 `add_file(parent_id=...)`。原因：`upload_folder_items` 是"整棵树一次性"的，失败时无法回答"到底哪几个文件进去了"，而续传（决策 12）恰恰需要这个答案；它对顶层同名目录还会整批拒绝，重试必然失败。
+- **外部（WeKnora）空间**：复用既有 `provider_folder_upload.prepare_folder_tree`（它本身已幂等——注释写着"Leftover from an earlier attempt: reuse it, create nothing"），拿到 `relative_dir → folder_id` 后逐文件 `acreate_provider_file`。
+- **原因**：`provider-folder-uploads/prepare` 和 `acreate_folder` 都会**真的建目录**；审批中建空目录会对其它成员可见，且拒绝路径要变成"删树"。
 
 ### 决策 9：独立的申请接口（选定）vs 在现有上传链路里分流
 
@@ -200,8 +206,9 @@ WeKnora（provider）
 
 ```
 1. POST /upload-requests  {batch_key, parent_id, items:[{index,name,size,sha256,relative_path}]}
-     ├─ _require_action(target, "visible")；有 upload_file → 409，引导走直传（AC-07）
-     ├─ 场景未启用 / 无启用路由 → 18040（AC-13；不调网关，避免 18106）
+     ├─ _require_action(target, "visible")；有 upload_file → 18082，引导走直传（AC-07）
+     ├─ 场景行缺失或未启用 → 18040（AC-13；不调网关，避免 18106）
+     │     （无可用路由不在此判：交给网关落 route_missing 异常，见决策 6）
      ├─ 校验格式、单文件大小、文件数、目录层级、用户+租户配额预检（AC-35）
      ├─ 在途申请数上限（AC-36）
      └─ 按 (tenant, applicant, batch_key) 幂等：已有行直接返回（AC-06）
@@ -246,6 +253,7 @@ on_approved(instance_id, payload)
 
 | 字段 | 说明 |
 |---|---|
+| `tenant_id` | 终态回调（拒绝/撤回/取消）只拿到 payload，靠它定位暂存行（Wave 2 实现期补充） |
 | `request_id` | 暂存行 id |
 | `space_id` / `space_name` | 目标空间 |
 | `parent_id` / `parent_name` | 目标目录（根为 null / ""） |
@@ -319,6 +327,22 @@ approval-staging/{tenant_id}/{request_id}/{index}-{sha256[:8]}-{sanitized_name}
 | 19 | 文件 owner 取自文件行 `user_id`（`knowledge_space_service.py:835`），`authorize_created` 会给他写 owner 授权 | 以审批人执行时文件归审批人；以申请人执行时申请人可管理这批文件 | 决策 11（选申请人） |
 | 20 | `acreate_file` 逐文件 commit 并立即派发解析 | 想做整批回滚需要撤销 FGA 与解析任务 | 决策 12：续传 |
 | 21 | 原生 `capabilities` 分支**没有** `upload` 字段 | 只改 provider 分支，原生空间入口永不显示 | T019 两分支都加 |
+| 22 | `sqlmodel 0.0.27` + `SQLAlchemy 2.0.44` 下，`sqlalchemy.select(Model)` 经 `session.exec()` 返回的是 **Row 不是模型**（只有 `sqlmodel.select` 产生的 `SelectOfScalar` 才会被 `scalars()` 解包）；`session.execute()` 会报 sqlmodel 的 "use exec()" 弃用警告 | 仓库里取模型时随手 import `sqlalchemy.select`，`row.id` 直接 `KeyError: 'id'` | 仓储统一 `from sqlmodel import select` + `session.exec(...)`；两者均已实测 |
+| 23 | `BigInteger` 主键 + `autoincrement=True` 在 **SQLite** 上不会自增（SQLite 只把声明为 `INTEGER PRIMARY KEY` 的列当 rowid 别名），插入报 `NOT NULL constraint failed: <table>.id` | 照抄 MySQL 的 BIGINT 主键定义，仓储测试全挂 | 模型用 `BigInteger().with_variant(Integer, "sqlite")`：生产仍是 BIGINT，测试得到 INTEGER |
+| 24 | 所有预置场景都以 `enabled=True` 播种，`test_init_default_approval_scenarios.py` 逐条断言这一点 | 想让 F027 场景默认关闭，会打挂既有不变式测试 | T006 结论：**随平台启用**，租户关闭场景即回到 18040（AC-13） |
+| 25 | 新 router 若自带 `prefix="/knowledge/space"` 再被 `include_router` 到同前缀的 router，会得到 `/knowledge/space/knowledge/space/...` | 前端全部 404，且路由表看着"有" | Wave 2：新 router 不写 prefix |
+| 26 | FastAPI 按**声明顺序**匹配路径：`/upload-requests/{request_id}`（int）先注册就会吃掉 `/upload-requests/admin/backlog` 并返回 422 | 管理端积压接口永远调不通 | Wave 2：backlog 路由先声明 |
+| 27 | `session.exec()` 只对 `sqlmodel.select` 的结果做 scalars；拿 `sqlalchemy.select(Table)` 去 exec 得到的是 Row | 拿 `row.id` 报 `KeyError` | 仓储统一 `sqlmodel.select` |
+| 28 | `tenant_execution_scope` 在 worker 里可用，但审批 outbox 的 tenant 实际来自 Celery header（`worker/tenant_context.py` 注入 `headers["tenant_id"]`）；重复绑定无害，但**不要**假设 API 进程的 ambient tenant 就等于批次 tenant | 用错租户读写暂存行 | 执行/清理一律用行上的 `tenant_id` 显式传参 |
+| 29 | `file_download` 对本地路径会做 `file_name.split("_", 1)[-1]`（剥离遗留的 md5 前缀） | 暂存落地文件名直接叫 `a_b.md`，入库后名字变成 `b.md` | 临时文件命名为 `{sha256[:16]}_{原始名}`，剥完正好是原名 |
+| 30 | `_upload_execution_scope` 要求 `get_current_tenant_id() == 空间 tenant` 且 `is_tenant_filter_bypassed()` 为 False；`tenant_execution_scope` 正好提供这两条 | 用 API 进程的 ambient 状态直接跑执行，报 `SpaceTenantMismatchError` | 执行入口统一 `tenant_execution_scope(tenant)` |
+| 31 | worker 线程跨任务复用，`set_current_permission_actor` 的 ContextVar 可能残留上一个任务的 actor；`_check_identity` 会拿它和申请人比对 | 长跑 worker 里执行时偶发 `ResourceReferenceInvalid`（identity_changed） | 执行入口显式 `set_current_permission_actor(None)` |
+| 32 | `get_upload_size_limits_mb()` 读 `settings.get_from_db('env')`；在全仓测试的 `settings` mock 下拿到的是 `MagicMock`，`int(...)` 直接 `TypeError` | 提交期格式/大小校验在测试里不可用，或被误判为"校验不生效" | 相关测试 `monkeypatch` 掉 `get_upload_size_limits_mb`（与 `test_f026_native_upload_gate.py` 同一手法） |
+| 33 | 通知是旁路：`_notify_ingested` 必须自吞异常 | 一条站内信发失败会把已入库的批次标成 `failed`，管理员重试又变成"重复入库"风险 | 通知失败只记日志；成功/失败判定只看文件是否入库 |
+| 34 | 申请是幂等的，但**通知不是**：重投 outbox 时 `state=done` 分支直接返回 | 每次重投都发一次"已入库"，用户收到重复消息 | `_notify_ingested` 只在真正执行完文件的那次调用（`pending` 非空分支） |
+| 35 | `QuotaService` 在 `bisheng.role.domain.services.quota_service`，不是 `knowledge.domain.services.*`；`_precheck_upload_quota` 用惰性 import，写错路径编译期无感 | 点「申请上传」直接 500 `ModuleNotFoundError`（联调期实际发生） | `test_f027_imports.py` 静态解析全部惰性 import + `test_f027_quota_precheck.py` 调真函数 |
+| 36 | 把被测函数**整体** stub 掉（autouse monkeypatch）会让它内部的一切都失去覆盖 | 上面那个 ImportError 在 7 个测试套件全绿的情况下漏到线上 | 惰性 import 的函数至少要有一条直接调用它的测试；其余用例再 stub |
+| 37 | 构造函数里"可选注入 + 惰性兜底"的协作者，**每个使用点都必须走兜底访问器**（`_staging_service()` / `_scenario()` / `x or _default`）。漏一处就是生产必炸、测试全绿 | `put_item` 直接读 `self._staging`，而 `_staging` 仅测试会注入 → 真实上传报 `'NoneType' object has no attribute 'put_item'` | `test_f027_defaults.py`：只注入 `space`（与 endpoint 完全一致）跑通 declare → put_item → submit |
 
 ---
 
@@ -331,8 +355,10 @@ approval-staging/{tenant_id}/{request_id}/{index}-{sha256[:8]}-{sanitized_name}
 | `POST /api/v1/knowledge/space/{id}/upload-requests` 创建草稿（幂等） | HTTP 新增 | client 空间详情页 |
 | `PUT /api/v1/knowledge/space/{id}/upload-requests/{request_id}/items/{index}` 写入单个文件 | HTTP 新增（请求流） | client |
 | `POST /api/v1/knowledge/space/{id}/upload-requests/{request_id}/submit` 提交 | HTTP 新增 | client |
-| `GET /api/v1/knowledge/upload-requests/{request_id}` 申请明细（仅申请人 / 审批人 / 管理员） | HTTP 新增 | client「我的申请」/ 审批详情 |
-| `GET /api/v1/knowledge/upload-requests/admin/backlog` 积压列表 | HTTP 新增（租户管理员） | platform 审批管理页 |
+| `GET /api/v1/knowledge/space/upload-requests/{request_id}` 申请明细（申请人本人或管理员；其它人一律 18084） | HTTP 新增 | client 审批详情 |
+| `GET /api/v1/knowledge/space/upload-requests/{request_id}/files/{index}/preview` 审批前预览（申请人 / 管理员 / 该单待办人） | HTTP 新增 | client 审批详情 |
+| `GET /api/v1/knowledge/space/upload-requests/admin/backlog` 积压列表 | HTTP 新增（租户管理员） | platform 审批管理页 |
+| `POST /api/v1/knowledge/space/upload-requests/admin/{request_id}/cancel` 管理员显式取消（AC-26） | HTTP 新增（租户管理员） | platform 审批管理页 |
 | `capabilities` 两分支增加 `upload_approval: supported \| unsupported` | HTTP 响应字段（向后兼容） | client 决定是否展示「申请上传」 |
 | 场景码 `knowledge_space_upload_request` | 审批中心配置面 | 平台管理后台 |
 | handler 协议（`validate` / `build_title` / `build_detail` / `resolve_approvers` / `on_approved` / `on_rejected` / `on_withdrawn` / `on_cancelled`） | 内部 Python 鸭子类型 | 审批引擎 |
@@ -375,7 +401,7 @@ approval-staging/{tenant_id}/{request_id}/{index}-{sha256[:8]}-{sanitized_name}
 ## 8. 后续改进 / 不打算做的事
 
 - **已提交申请的暂存自动过期**：本期不做（AC-26）；若积压指标持续上升，再引入 TTL + 自动取消（需通知申请人）。
-- **审批前预览**：不做。
+- **审批前预览**：**已改为支持**（原理由"避免批准前的字节被当内容读"不再成立 —— 审批人看不到内容就只能盲批，正是审批要防的事）。只读、只解析、不注册知识文件；读取范围限「本批次」（申请人 / 管理员 / 该审批单的待办人），空间其它成员一律返回"不存在"。见 `upload_approval_preview.py` 与 `GET .../files/{index}/preview`。
 - **空间级开关**：见决策 2。
 - **审批中"再加一个文件"**：不做，每次提交是独立批次。
 - **开放 API / MCP 申请上传**：不做（AC-37）；需要时在其接口层显式接入本申请接口。
@@ -388,5 +414,11 @@ approval-staging/{tenant_id}/{request_id}/{index}-{sha256[:8]}-{sanitized_name}
 | 日期 | 改动 | 触发原因 |
 |---|---|---|
 | 2026-11-30 | 初版 | Spec 确认后编写 |
+| 2026-12-01 | 需求变更：**审批前预览改为支持**（§8 原决定推翻）—— 新增 `GET .../upload-requests/{id}/files/{index}/preview`，读取范围限本批次（申请人/管理员/待办人），只解析不注册；payload/detail 的 files 增 `index`；前端文件行可点开预览（图片/PDF 直出，其余按解析文本） | 客户提出"审核人需要在申请中看到文件内容" |
 | 2026-11-30 | 决策 2 增配套（必审、space_type 口径、tenant_admin 可配）；坑 #12–#14 | 用户确认"流程在审批场景里配置" |
 | 2026-11-30 | 对照代码复审：改用独立三段式申请接口（决策 9）、先暂存后建单（决策 10）、执行身份与文件归属=申请人（决策 11）、续传（决策 12）；决策 5 改为新增 `_approved_upload` 参数（`skip_approval` 仍被旧系统使用）；决策 6 补 18106→18040；决策 7 补异常单不可撤回；§4.1 改正"唯一权限收口"；坑 #4 改正、新增 #15–#21 | 方案评审发现拦截点不可达、服务端无批次、共享入口、建单竞态、owner 归属与 AC-23 冲突 |
+| 2026-11-30 | Wave 6 实现落档：AC-16 入库通知（新 action_code `knowledge_space_upload_ingested`，三语文案）；链路测试 native/provider；审计六事件名固定为断言；坑 #32（benign：`settings` mock 让 `validate_knowledge_upload_file` 不可读，测试需 pin 大小上限） | 收尾 + AC-16 补齐 |
+| 2026-11-30 | Wave 4/5 实现落档：capabilities 双分支 `upload_approval`（四条件判定，不读 `visible`）；`request.putBinary`；纯逻辑抽 `uploadRequestItems.ts`；`UploadApprovalDetailPanel`；平台「上传申请积压」页签 + `POST /upload-requests/admin/{request_id}/cancel`（管理员取消待审批次的唯一入口） | 实现期补齐 AC-26 的管理员显式取消 |
+| 2026-11-30 | Wave 3 实现落档：决策 8 改为执行器自己建树（原生）/ 复用 `prepare_folder_tree`（外部）；证据参数 `_approved_upload` 同时替换入口校验与 `_admit_destination`；`update_time` 不做 server_default 之外的新增；新增坑 #29–#31 | 实现与测试期发现 |
+| 2026-11-30 | Wave 2 实现落档：申请接口路由不再带 `/knowledge/space` 前缀（include 到已带该前缀的 router 上，否则路径重复）；`/upload-requests/admin/backlog` 必须注册在 `/{request_id}` **之前**（否则 "admin" 被 int 路径吃掉返回 422）；决策 6 修正"无启用路由 → 18040"（改为交给网关落 route_missing，AC-31 才可达）；新增 18082–18086 并登记 C5 + 三语文案；payload 增加 `tenant_id` | 实现与测试期发现 |
+| 2026-11-30 | Wave 1 实现落档：场景随平台**启用**播种（与既有"预置场景默认启用"不变式一致，关场景 = 回 18040）；坑 #22–#24（`sqlmodel.select`、BigInteger 主键在 SQLite、场景默认启用） | 实现期实测发现 |

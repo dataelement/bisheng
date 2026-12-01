@@ -276,3 +276,35 @@ export async function applyMenuAccessApi(data: {
 export async function getApprovalInstanceDetailForAdminApi(instanceId: number): Promise<ApprovalInstanceDetail> {
   return await axios.get(`/api/v1/approval/admin/instances/${instanceId}`);
 }
+
+export interface UploadRequestBacklogItem {
+  request_id: number;
+  space_id: number;
+  parent_id: number | null;
+  applicant_user_id: number;
+  applicant_user_name: string;
+  instance_id: number | null;
+  status: string;
+  file_count: number;
+  total_bytes: number;
+  waiting_seconds: number;
+  error_summary?: string | null;
+  done_count: number;
+}
+
+/**
+ * F027 governance view: batches that still hold storage.
+ *
+ * Deliberately separate from the exception list — those are approval-engine
+ * records, while a pending batch may be perfectly healthy and simply waiting
+ * for a human (AC-26: nothing expires on its own).
+ */
+export async function listUploadRequestBacklogApi(): Promise<UploadRequestBacklogItem[]> {
+  const response = await axios.get(`/api/v1/knowledge/space/upload-requests/admin/backlog`, { params: { limit: 100 } });
+  const items = response?.data?.items;
+  return Array.isArray(items) ? (items as UploadRequestBacklogItem[]) : [];
+}
+
+export async function cancelUploadRequestApi(requestId: number, reason: string): Promise<Record<string, unknown>> {
+  return await axios.post(`/api/v1/knowledge/space/upload-requests/admin/${requestId}/cancel`, { reason });
+}

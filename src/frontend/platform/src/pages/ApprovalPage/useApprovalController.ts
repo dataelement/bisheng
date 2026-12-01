@@ -65,7 +65,7 @@ export function useApprovalController() {
   }, []);
 
   // ── selection ─────────────────────────────────────────────────────────────
-  const [activeTab, setActiveTab] = useState<"flow" | "exception">("flow");
+  const [activeTab, setActiveTab] = useState<"flow" | "exception" | "uploadRequests">("flow");
   const [selectedScenarioId, setSelectedScenarioId] = useState<number | null>(null);
   const [selectedFlowId, setSelectedFlowId] = useState<number | null>(null);
 

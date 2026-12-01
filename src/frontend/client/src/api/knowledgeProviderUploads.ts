@@ -20,6 +20,11 @@ export async function readFileCapabilities(spaceId: string, signal?: AbortSignal
     tagEditable: !native && (raw.capabilities.tag_edit === 'supported' || raw.capabilities.tag_edit === 'conditional'),
     providerUpload: !native && raw.capabilities.upload === 'supported' && /^[1-9]\d*$/.test(tenant),
     providerFolderUpload: !native && raw.capabilities.folder_upload === 'supported' && /^[1-9]\d*$/.test(tenant),
+    // "This caller may apply for approval instead of uploading" — decided by the
+    // server because it depends on the permission matrix and the approval
+    // scenario config. Never derive it from `actions.includes('visible')`:
+    // `visible` is an OpenFGA base relation and never appears in an action list.
+    uploadApproval: raw.capabilities.upload_approval === 'supported',
     preview: raw.capabilities.preview === 'supported' || (!native && raw.capabilities.preview === 'conditional' && raw.capabilities.preview_representation === 'text_excerpt'),
   };
 }

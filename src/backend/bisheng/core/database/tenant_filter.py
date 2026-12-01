@@ -99,6 +99,7 @@ _TENANT_AWARE_MODEL_MODULES = (
     "bisheng.knowledge.domain.models.knowledge_processing_item",
     "bisheng.knowledge.domain.models.knowledge_processing_retry",
     "bisheng.knowledge.domain.models.knowledge_operation_plan",
+    "bisheng.knowledge.domain.models.knowledge_upload_approval",
     "bisheng.knowledge.domain.models.knowledge_unification_run",
     "bisheng.resource_reference.domain.models.business_resource_reference",
     "bisheng.resource_reference.domain.models.business_reference_set",
