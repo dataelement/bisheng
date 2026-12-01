@@ -457,7 +457,6 @@
       "dashboard": "ダッシュボード数の上限"
     },
     "userCount": "利用ユーザー数",
-    "columnResizeHint": "縦線をドラッグして列幅を調整",
     "skillAuthorization": "スキル権限付与",
     "knowledgeAuthorization": "ナレッジベース権限付与",
     "boardAuthorization": "ボード権限",

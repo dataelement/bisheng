@@ -8,6 +8,7 @@ import {
 } from "@/controllers/API/permission"
 import { getToolsApi } from "@/controllers/API/tools"
 import TabTools from "@/pages/BuildPage/tools"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { ReactNode } from "react"
@@ -28,6 +29,10 @@ vi.mock("@/controllers/API/permission", () => ({
 
 vi.mock("@/controllers/API/assistant", () => ({
   refreshMcpApi: vi.fn(),
+}))
+
+vi.mock("@/hooks/useDshBrowserConfig", () => ({
+  useDshBrowserConfig: () => ({ config: null }),
 }))
 
 vi.mock("@/controllers/request", async (importOriginal) => ({
@@ -92,20 +97,25 @@ vi.mock("@/pages/BuildPage/tools/ToolSet", async () => {
 })
 
 function renderToolPage(userId = 7, isGlobalSuper = false) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
   return render(
-    <MemoryRouter>
-      <userContext.Provider value={{
-        user: { user_id: userId, role: "user", is_global_super: isGlobalSuper },
-        setUser: vi.fn(),
-        savedComponents: [],
-        addSavedComponent: vi.fn(),
-        checkComponentsName: vi.fn(),
-        delComponent: vi.fn(),
-      } as never}
-      >
-        <TabTools onSelect={vi.fn()} />
-      </userContext.Provider>
-    </MemoryRouter>,
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter>
+        <userContext.Provider value={{
+          user: { user_id: userId, role: "user", is_global_super: isGlobalSuper },
+          setUser: vi.fn(),
+          savedComponents: [],
+          addSavedComponent: vi.fn(),
+          checkComponentsName: vi.fn(),
+          delComponent: vi.fn(),
+        } as never}
+        >
+          <TabTools onSelect={vi.fn()} />
+        </userContext.Provider>
+      </MemoryRouter>
+    </QueryClientProvider>,
   )
 }
 
@@ -243,5 +253,67 @@ describe("tool list lazy permissions", () => {
     await waitFor(() => expect(grant).toHaveAttribute("aria-expanded", "false"))
     expect(dialog).toBeInTheDocument()
     expect(mutateResourceGrantsApi).not.toHaveBeenCalled()
+  })
+
+  it("renders permission and setting actions immediately when the list returns actions inline", async () => {
+    vi.mocked(getToolsApi).mockImplementation(async (type) => {
+      if (type === "custom") {
+        return [{
+          id: 55,
+          name: "Preloaded API Tool",
+          description: "Ready immediately",
+          is_preset: 0,
+          actions: ["edit", "manage_permission"],
+          children: [],
+        }]
+      }
+      return []
+    })
+
+    renderToolPage(201)
+
+    fireEvent.click(screen.getByText("tools.customTools"))
+    const toolName = await screen.findByText("Preloaded API Tool")
+    const group = toolName.closest(".group") as Element
+    expect(group).not.toBeNull()
+    expect(group.className).toContain("flex-1")
+    expect(group.className).toContain("w-full")
+    expect(screen.getByLabelText("edit")).toBeInTheDocument()
+    expect(group.querySelector("svg.lucide-shield")).not.toBeNull()
+
+    fireEvent.mouseEnter(group)
+    expect(getMyResourcePermissionsApi).not.toHaveBeenCalled()
+  })
+
+  it("shows loading state during fallback hover fetch when list actions are absent", async () => {
+    let resolvePermissions: (value: {
+      mode: string
+      actions: string[]
+      sources: unknown[]
+      roster_complete: boolean
+    }) => void = () => undefined
+    vi.mocked(getMyResourcePermissionsApi).mockReturnValue(
+      new Promise((resolve) => {
+        resolvePermissions = resolve
+      }) as never,
+    )
+
+    renderToolPage(202)
+    fireEvent.click(screen.getByText("tools.customTools"))
+    const toolName = await screen.findByText("API Tool")
+    fireEvent.mouseEnter(toolName.closest(".group") as Element)
+
+    expect(await screen.findByLabelText("loading-permissions")).toBeInTheDocument()
+    resolvePermissions({
+      mode: "CUSTOM",
+      actions: ["edit", "manage_permission"],
+      sources: [],
+      roster_complete: false,
+    })
+
+    await waitFor(() => {
+      expect(screen.queryByLabelText("loading-permissions")).toBeNull()
+      expect(screen.getByLabelText("edit")).toBeInTheDocument()
+    })
   })
 })

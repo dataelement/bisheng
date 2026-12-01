@@ -208,7 +208,18 @@ class LinsightMemoryRound:
             logger.exception("memory: pushing the deep-research memory signal failed")
 
     async def _on_write(self, result) -> None:
+        # Write rows are created without a message id; bind them to the round's task
+        # message so GET /memory/turn?message_id= (the notice under the result) finds them.
+        await self._bind()
         await self.push_signal()
+
+    async def _bind(self) -> None:
+        from bisheng.memory.domain.services.turn_record import TurnRecordService
+
+        try:
+            await TurnRecordService.bind_turn(self.ctx, self.message_id)
+        except Exception:
+            logger.exception("memory: binding deep-research writes failed chat={}", self.chat_id)
 
     # ---- round end ----------------------------------------------------------------
     async def end(self, waiting_for_input: bool) -> None:
@@ -221,6 +232,7 @@ class LinsightMemoryRound:
         enabled = self.ctx is not None
         try:
             if enabled:
+                await self._bind()
                 await LinsightTurnService.mark_ended(self.ctx)
                 await self.push_signal()
             await MemoryActivity.end_turn(self.chat_id, self.message_id, enabled)

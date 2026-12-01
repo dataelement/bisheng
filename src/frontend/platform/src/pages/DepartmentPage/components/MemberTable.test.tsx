@@ -13,9 +13,12 @@ it('shows inherited administrator source on hover and keyboard focus', async () 
     const controller = { memberScope: 'dept', keyword: '', isPrimaryFilter: 'all', isArchived: false,
         t: (key: string) => key, directAdmins: [], inheritedAdmins: [{ user_id: 7, user_name: 'Inherited admin', sourceDeptName: 'Parent' }],
         members: [], page: 1, total: 0, globalRows: [], globalTotal: 0, user: {},
-        mrc: { totalWidth: 800, getThProps: () => ({}), getTdProps: () => ({}), startResize: vi.fn() },
     } as unknown as ReturnType<typeof useMemberTableController>
     render(<MemberTableView controller={controller} />)
+    expect(screen.queryAllByRole('separator', { name: 'system.columnResizeHint' })).toHaveLength(0)
+    const table = screen.getByRole('table')
+    expect(table).toHaveStyle({ minWidth: '1048px' })
+    expect(table.parentElement).toHaveClass('overflow-auto')
     const name = screen.getByText('Inherited admin')
     const user = userEvent.setup()
     await user.hover(name)

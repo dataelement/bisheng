@@ -9,7 +9,6 @@ import {
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { useResizableColumns } from "@/components/bs-ui/table/useResizableColumns";
 import { userContext } from "@/contexts/userContext";
 import {
   getDepartmentAdminsApi,
@@ -258,22 +257,7 @@ export function useMemberTableController({
   };
   const fmtTime = (value?: string | Date | null) =>
     value ? String(value).replace("T", " ").slice(0, 19) : "-";
-  const memberCols = useMemo(
-    () => [
-      { defaultWidth: 140, minWidth: 100 },
-      { defaultWidth: 200, minWidth: 140 },
-      { defaultWidth: 144, minWidth: 120 },
-      { defaultWidth: 160, minWidth: 120 },
-      { defaultWidth: 140, minWidth: 100 },
-      { defaultWidth: 160, minWidth: 120 },
-      { defaultWidth: 56, minWidth: 52 },
-      { defaultWidth: 48, minWidth: 48 },
-    ],
-    []
-  );
-  const mrc = useResizableColumns(memberCols);
   return {
-    memberLastCol: memberCols.length - 1,
     t,
     isPrimaryFilter,
     setIsPrimaryFilter: onFilterChange,
@@ -281,7 +265,6 @@ export function useMemberTableController({
     setAddOpen,
     directAdmins,
     inheritedAdmins,
-    mrc,
     members,
     loading,
     highlightUserId,

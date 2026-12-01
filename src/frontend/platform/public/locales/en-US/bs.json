@@ -456,7 +456,6 @@
       "dashboard": "Dashboard count limit"
     },
     "userCount": "Users",
-    "columnResizeHint": "Drag the line to resize column width",
     "skillAuthorization": "Skill",
     "knowledgeAuthorization": "Knowledge",
     "boardAuthorization": "Board",

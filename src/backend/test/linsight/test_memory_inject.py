@@ -27,7 +27,7 @@ from bisheng.linsight.domain.services.memory_turns import (
     LinsightMemoryRound,
 )
 from bisheng.linsight.domain.task_exec import LinsightWorkflowTask
-from bisheng.memory.domain.models.memory_turn_record import KIND_SUMMARY
+from bisheng.memory.domain.models.memory_turn_record import KIND_SUMMARY, KIND_WRITE
 from bisheng.memory.domain.ports import MemoryContext
 from bisheng.memory.domain.services import metrics as m
 from bisheng.memory.domain.services.resident import RELATED_HEADER, RESIDENT_HEADER
@@ -388,7 +388,7 @@ async def test_ac10_unregistered_run_has_no_tools_and_no_prompt(worker, memory_s
 async def test_ac21_explicit_write_streams_memory_event(worker, memory_services, memory_db, task_message):
     """AC-21: a successful memory_write streams a memory event with flags only, never item text."""
     seed_session(memory_db)
-    task_message()
+    message_id = task_message()
 
     async def _write(tools):
         tool = next(t for t in tools if t.name == "memory_write")
@@ -403,6 +403,8 @@ async def test_ac21_explicit_write_streams_memory_event(worker, memory_services,
     assert events[0]["turn_id"] == turn_rows(memory_db, KIND_SUMMARY)[0].turn_id
     assert set(events[0]) == {"turn_id", "has_write", "has_attribution"}
     assert "参考文献" not in str(events)
+    # The notice under the result reads the round by task message id, so writes are bound to it.
+    assert [r.message_id for r in turn_rows(memory_db, KIND_WRITE)] == [message_id]
 
 
 async def test_ac87_retrieval_only_round_streams_attribution(worker, memory_services, memory_db, task_message):

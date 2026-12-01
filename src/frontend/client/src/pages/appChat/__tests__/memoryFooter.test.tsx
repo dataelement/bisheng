@@ -92,6 +92,11 @@ it("reads a memory WebSocket message and pins it on the round's answer (AC-21)",
   expect((byId.rows[1] as { memory?: unknown }).memory).toEqual(parsed!.flags);
   expect((byId.rows[2] as { memory?: unknown }).memory).toBeUndefined();
 
+  // The mid-turn signal lands on the pre-tool answer; the end-of-turn signal moves it to the final one.
+  const midTurn = attachMemoryFlags([QUESTION, ANSWER], parsed!.flags).rows;
+  const endTurn = attachMemoryFlags([...midTurn, { ...ANSWER, id: 12 }], parsed!.flags).rows;
+  expect(endTurn.filter((row) => (row as { memory?: unknown }).memory)).toEqual([{ ...ANSWER, id: 12, memory: parsed!.flags }]);
+
   const early = attachMemoryFlags([ANSWER, QUESTION], parsed!.flags);
   expect(early.attached).toBe(false);
   queueMemoryFlags("c1", parsed!.flags);

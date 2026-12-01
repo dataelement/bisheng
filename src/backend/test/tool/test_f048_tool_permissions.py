@@ -496,3 +496,45 @@ async def test_delete_tool_checks_delete_then_projects_lifecycle(
     )
     adapter.project_delete.assert_awaited_once()
     delete_row.assert_awaited_once_with(10, tenant_id=5)
+
+
+@pytest.mark.asyncio
+async def test_visible_tool_list_includes_batch_actions(monkeypatch) -> None:
+    tool_type = GptsToolsType(id=10, tenant_id=1, user_id=7, name="API", is_preset=0)
+    monkeypatch.setattr(
+        "bisheng.tool.domain.services.tool.GptsToolsDao.aget_tenant_tool_type",
+        AsyncMock(return_value=[tool_type]),
+    )
+    monkeypatch.setattr(
+        "bisheng.tool.domain.services.tool.GptsToolsDao.aget_list_by_type",
+        AsyncMock(return_value=[]),
+    )
+    monkeypatch.setattr(
+        "bisheng.tool.domain.services.tool.GptsToolsDao.aget_preset_child_keys",
+        AsyncMock(return_value={}),
+    )
+    monkeypatch.setattr(
+        "bisheng.tool.domain.services.tool.get_f048_runtime",
+        AsyncMock(return_value=SimpleNamespace(list_visible_objects=AsyncMock(return_value=SimpleNamespace(object_ids=["10"])))),
+    )
+    monkeypatch.setattr(
+        "bisheng.tool.domain.services.tool.resolve_permission_actor",
+        AsyncMock(return_value=SimpleNamespace(current_tenant_id=1)),
+    )
+
+    async def fake_batch(_user, *, resource_type, resource_ids, actions):
+        assert resource_type == "tool"
+        if tuple(actions) == ("visible",):
+            return {"10": frozenset({"visible"})}
+        assert tuple(actions) == ("edit", "delete", "manage_permission")
+        return {"10": frozenset({"edit", "manage_permission"})}
+
+    monkeypatch.setattr("bisheng.tool.domain.services.tool.batch_check_business_actions", fake_batch)
+    login_user = UserPayload(user_id=7, tenant_id=1, user_role=[])
+
+    result = await ToolServices(login_user=login_user).get_tool_list(is_preset=0, action="visible")
+
+    assert len(result) == 1
+    assert result[0].actions == ["edit", "manage_permission"]
+    assert result[0].write is True
+    assert result[0].delete is False

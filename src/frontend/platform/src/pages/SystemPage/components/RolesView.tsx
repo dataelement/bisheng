@@ -10,8 +10,6 @@ import { Label } from "@/components/bs-ui/label";
 import { usePaginationLocale } from "@/hooks/usePaginationLocale";
 import { useSelectLabels } from "@/components/bs-comp/formFields/useSelectLabels";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/bs-ui/table";
-import { ColumnResizeHandle } from "@/components/bs-ui/table/useResizableColumns";
-import { cname } from "@/components/bs-ui/utils";
 import {
   ADMIN_CHILD_MENUS,
   ADMIN_PARENT_ID,
@@ -22,6 +20,9 @@ import {
 import { parseRoleQuota } from "./roleQuotaConfig";
 import { RoleQuotaFields } from "./RoleQuotaFields";
 import type { useRolesController } from "./Roles";
+
+const ROLE_COLUMN_WIDTHS = [148, 166, 100, 96, 112, 80, 108, 152, 152, 124];
+const ROLE_TABLE_MIN_WIDTH = ROLE_COLUMN_WIDTHS.reduce((total, width) => total + width, 0);
 
 type RoleMenuOption = {
   id: string;
@@ -155,8 +156,6 @@ export function RolesView({ controller, headerTarget }: RolesViewProps) {
     t,
     setKeyword,
     openCreate,
-    rc,
-    roleLastResizeColIndex,
     roles,
     scopeLabel,
     formatKnowledgeSpaceUploadQuota,
@@ -217,85 +216,25 @@ export function RolesView({ controller, headerTarget }: RolesViewProps) {
         {headerTarget ? createPortal(header, headerTarget) : headerTarget === undefined ? header : null}
         <Table
           aria-label={userRolesTitle}
-          className="!w-auto min-w-full border-collapse border-spacing-0 text-body text-text-1"
+          className="table-fixed border-collapse border-spacing-0 text-body text-text-1"
           containerClassName="min-h-0 flex-1 rounded-lg"
-          style={{ tableLayout: "fixed", width: rc.totalWidth }}
+          style={{ minWidth: ROLE_TABLE_MIN_WIDTH }}
         >
+          <colgroup>
+            {ROLE_COLUMN_WIDTHS.map((width, index) => <col key={index} style={{ width }} />)}
+          </colgroup>
           <TableHeader className="sticky top-0 z-10 bg-fill-1 [&_th]:h-11 [&_th]:px-3 [&_th]:py-2 [&_th]:text-text-2">
             <TableRow>
-              <TableHead {...rc.getThProps(0)}>
-                {t("system.roleName")}
-                <ColumnResizeHandle
-                  columnIndex={0}
-                  lastColumn={0 === roleLastResizeColIndex}
-                  startResize={rc.startResize}
-                />
-              </TableHead>
-              <TableHead {...rc.getThProps(1)}>
-                {t("system.roleScope")}
-                <ColumnResizeHandle
-                  columnIndex={1}
-                  lastColumn={1 === roleLastResizeColIndex}
-                  startResize={rc.startResize}
-                />
-              </TableHead>
-              <TableHead {...rc.getThProps(2)}>
-                {t("system.roleListKnowledgeSpaceUploadLimit")}
-                <ColumnResizeHandle
-                  columnIndex={2}
-                  lastColumn={2 === roleLastResizeColIndex}
-                  startResize={rc.startResize}
-                />
-              </TableHead>
-              <TableHead {...rc.getThProps(3)}>
-                {t("system.channelQuotaLimit")}
-                <ColumnResizeHandle
-                  columnIndex={3}
-                  lastColumn={3 === roleLastResizeColIndex}
-                  startResize={rc.startResize}
-                />
-              </TableHead>
-              <TableHead {...rc.getThProps(4)}>
-                {t("system.spaceCreateQuotaLimit")}
-                <ColumnResizeHandle
-                  columnIndex={4}
-                  lastColumn={4 === roleLastResizeColIndex}
-                  startResize={rc.startResize}
-                />
-              </TableHead>
-              <TableHead {...rc.getThProps(5)}>
-                {t("system.userCount")}
-                <ColumnResizeHandle
-                  columnIndex={5}
-                  lastColumn={5 === roleLastResizeColIndex}
-                  startResize={rc.startResize}
-                />
-              </TableHead>
-              <TableHead {...rc.getThProps(6)}>
-                {t("system.creator")}
-                <ColumnResizeHandle
-                  columnIndex={6}
-                  lastColumn={6 === roleLastResizeColIndex}
-                  startResize={rc.startResize}
-                />
-              </TableHead>
-              <TableHead {...rc.getThProps(7)}>
-                {t("createTime")}
-                <ColumnResizeHandle
-                  columnIndex={7}
-                  lastColumn={7 === roleLastResizeColIndex}
-                  startResize={rc.startResize}
-                />
-              </TableHead>
-              <TableHead {...rc.getThProps(8)}>
-                {t("system.changeTime")}
-                <ColumnResizeHandle
-                  columnIndex={8}
-                  lastColumn={8 === roleLastResizeColIndex}
-                  startResize={rc.startResize}
-                />
-              </TableHead>
-              <TableHead style={rc.getThProps(9).style} className={cname(rc.getThProps(9).className, "text-right")}>
+              <TableHead>{t("system.roleName")}</TableHead>
+              <TableHead>{t("system.roleScope")}</TableHead>
+              <TableHead>{t("system.roleListKnowledgeSpaceUploadLimit")}</TableHead>
+              <TableHead>{t("system.channelQuotaLimit")}</TableHead>
+              <TableHead>{t("system.spaceCreateQuotaLimit")}</TableHead>
+              <TableHead>{t("system.userCount")}</TableHead>
+              <TableHead>{t("system.creator")}</TableHead>
+              <TableHead>{t("createTime")}</TableHead>
+              <TableHead>{t("system.changeTime")}</TableHead>
+              <TableHead className="text-right">
                 {t("operations")}
               </TableHead>
             </TableRow>
@@ -303,49 +242,46 @@ export function RolesView({ controller, headerTarget }: RolesViewProps) {
           <TableBody>
             {roles.length === 0 ? (
               <TableRow hoverable={false}>
-                <TableCell colSpan={10} className="h-14 !rounded-none !bg-bg-page text-center text-text-3">
+                <TableCell colSpan={ROLE_COLUMN_WIDTHS.length} className="h-14 !rounded-none !bg-bg-page text-center text-text-3">
                   {t("build.empty")}
                 </TableCell>
               </TableRow>
             ) : (
               roles.map((el) => (
                 <TableRow key={el.id} hoverable={false} className="bg-bg-page even:bg-fill-1/60 [&_td]:h-14 [&_td]:!rounded-none [&_td]:!bg-transparent [&_td]:px-3">
-                  <TableCell {...rc.getTdProps(0)} className="break-words font-medium">
+                  <TableCell className="break-words font-medium">
                     {el.role_name}
                     <div className="text-caption text-text-3">
                       {t(el.role_type === "global" ? "system.roleTypeShared" : "system.roleTypeTenant")}
                       {el.tenant_id != null && ` · ${t("system.roleOwner", { id: el.tenant_id })}`}
                     </div>
                   </TableCell>
-                  <TableCell {...rc.getTdProps(1)} className="whitespace-normal break-words text-left">
+                  <TableCell className="whitespace-normal break-words text-left">
                     {scopeLabel(el)}
                   </TableCell>
-                  <TableCell {...rc.getTdProps(2)} className="whitespace-nowrap tabular-nums">
+                  <TableCell className="whitespace-nowrap tabular-nums">
                     {formatKnowledgeSpaceUploadQuota(el)}
                   </TableCell>
-                  <TableCell {...rc.getTdProps(3)} className="whitespace-nowrap tabular-nums">
+                  <TableCell className="whitespace-nowrap tabular-nums">
                     {formatChannelCreationLimit(el)}
                   </TableCell>
-                  <TableCell {...rc.getTdProps(4)} className="whitespace-nowrap tabular-nums">
+                  <TableCell className="whitespace-nowrap tabular-nums">
                     {formatSpaceCreationLimit(el)}
                   </TableCell>
-                  <TableCell {...rc.getTdProps(5)}>{el.user_count ?? "-"}</TableCell>
+                  <TableCell>{el.user_count ?? "-"}</TableCell>
                   <TableCell
-                    {...rc.getTdProps(6)}
-                    className={cname(
-                      "min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-text-3",
-                    )}
+                    className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-text-3"
                     title={creatorLabel(el)}
                   >
                     {creatorLabel(el)}
                   </TableCell>
-                  <TableCell {...rc.getTdProps(7)} className="whitespace-nowrap text-caption tabular-nums">
+                  <TableCell className="whitespace-nowrap text-caption tabular-nums">
                     {fmtTime(el.create_time)}
                   </TableCell>
-                  <TableCell {...rc.getTdProps(8)} className="whitespace-nowrap text-caption tabular-nums">
+                  <TableCell className="whitespace-nowrap text-caption tabular-nums">
                     {fmtTime(el.update_time)}
                   </TableCell>
-                  <TableCell {...rc.getTdProps(9)} className="text-right">
+                  <TableCell className="text-right">
                     {el.is_readonly ? (
                       <span className="text-text-3">&mdash;</span>
                     ) : (

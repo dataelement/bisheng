@@ -25,6 +25,11 @@
 .dsh-message-action > svg[viewBox="0 0 24 24"] {
     stroke-width: 1.5;
 }
+/* Web only: at 1x, the 0.94px curves of like/dislike anti-alias into a faint dotted line
+   next to the straight-edged icons. The desktop embed keeps the DSH Work weight. */
+:root[data-bisheng-surface='web'] .dsh-message-action > svg[viewBox="0 0 16 16"] > path[stroke] {
+    stroke-width: 1.25;
+}
 .dsh-message-action:hover {
     background: var(--dsw-alias-interactive-bg-hover, rgb(var(--fill-1)));
     color: var(--dsw-alias-label-secondary, rgb(var(--text-2)));

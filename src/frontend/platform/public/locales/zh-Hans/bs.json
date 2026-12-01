@@ -459,7 +459,6 @@
       "dashboard": "看板数量上限"
     },
     "userCount": "关联用户数",
-    "columnResizeHint": "拖动竖线调整列宽",
     "skillAuthorization": "技能权限",
     "knowledgeAuthorization": "知识库权限",
     "boardAuthorization": "看板权限",
