@@ -193,6 +193,8 @@ export function maskMemoryRuns<T extends RunLike>(messages: T[], labelFor: (step
       continue;
     }
     const step = memoryRunStep(message);
+    // A search called without a query searched nothing: drop the run.
+    if (step.state === "skipped") continue;
     if (step.op !== "search") {
       searchRun = null;
       out.push(mask(message, step));

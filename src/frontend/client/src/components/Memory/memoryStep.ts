@@ -9,7 +9,8 @@
  */
 
 export type MemoryStepOp = "remember" | "correct" | "forget" | "search";
-export type MemoryStepState = "running" | "done" | "failed";
+/** skipped: a search called without a query, which searched nothing; no row is shown for it. */
+export type MemoryStepState = "running" | "done" | "failed" | "skipped";
 
 export interface MemoryStep {
   op: MemoryStepOp | null;
@@ -38,6 +39,7 @@ interface RedactedPayload {
   item_ids?: unknown;
   ok?: unknown;
   reason_code?: unknown;
+  skipped?: unknown;
 }
 
 const WRITE_OPS = new Set(["remember", "correct", "forget"]);
@@ -74,6 +76,7 @@ export function describeMemoryStep(call: MemoryToolEventLike): MemoryStep {
   const reasonCode = typeof results?.reason_code === "number" ? results.reason_code : null;
 
   if (call.inflight) return { op, state: "running", count: 0, reasonCode: null, itemIds: [] };
+  if (results?.skipped === true) return { op, state: "skipped", count: 0, reasonCode: null, itemIds: [] };
   if (call.error) return { op, state: "failed", count: 0, reasonCode, itemIds: [] };
 
   const ok =
@@ -88,9 +91,11 @@ export function describeMemoryStep(call: MemoryToolEventLike): MemoryStep {
 /**
  * Several searches issued back to back (models often fire them in parallel) read as
  * one step: "found N" counts distinct items across them. Running while any is still
- * running; failed only when none succeeded.
+ * running; failed only when none succeeded. Skipped calls do not count.
  */
-export function mergeMemorySearchSteps(steps: MemoryStep[]): MemoryStep {
+export function mergeMemorySearchSteps(all: MemoryStep[]): MemoryStep {
+  const steps = all.filter((s) => s.state !== "skipped");
+  if (!steps.length) return all[0];
   if (steps.length === 1) return steps[0];
   if (steps.some((s) => s.state === "running")) {
     return { op: "search", state: "running", count: 0, reasonCode: null, itemIds: [] };

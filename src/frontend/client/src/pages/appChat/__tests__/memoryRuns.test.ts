@@ -35,6 +35,20 @@ describe("memory runs in assistant chat", () => {
     expect(memoryRunItemIds(out[2])).toEqual(["d"]);
   });
 
+  it("drops a search run called without a query", () => {
+    const run = (output: Record<string, unknown>) => ({
+      kind: "run",
+      category: "tool",
+      payload: { tool_key: "memory_search", output: JSON.stringify({ redacted: true, op: "search", ...output }) },
+      text: "",
+      raw: {},
+    });
+    const thinking = { kind: "answer", category: "answer", payload: {}, text: "retry", raw: {} };
+    const skipped = run({ item_ids: [], ok: false, reason_code: null, skipped: true });
+    const out = maskMemoryRuns([skipped, thinking, run({ item_ids: ["a"], ok: true })], (step) => `found ${step.count}`);
+    expect(out.map((m) => m.text)).toEqual(["retry", "found 1"]);
+  });
+
   it("recognises memory tool events by exact name or redacted payload", () => {
     expect(isMemoryToolEvent({ tool_name: "memory_search" })).toBe(true);
     expect(isMemoryToolEvent({ tool_name: "memory_store", args: { k: 1 } })).toBe(false);

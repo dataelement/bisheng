@@ -50,6 +50,14 @@ describe("memory step", () => {
     expect(mergeMemorySearchSteps([failed, search(["c"])])).toMatchObject({ state: "done", itemIds: ["c"] });
   });
 
+  it("skips a search called without a query, alone or among real searches", () => {
+    const skipped = describeMemoryStep({ tool_name: "memory_search", results: { redacted: true, op: "search", item_ids: [], ok: false, reason_code: null, skipped: true } });
+    expect(skipped.state).toBe("skipped");
+    expect(mergeMemorySearchSteps([skipped]).state).toBe("skipped");
+    const hit = describeMemoryStep({ tool_name: "memory_search", results: { redacted: true, op: "search", item_ids: ["a"], ok: true } });
+    expect(mergeMemorySearchSteps([skipped, hit])).toMatchObject({ state: "done", itemIds: ["a"] });
+  });
+
   it("shows running and tool errors", () => {
     expect(memoryStepLabel(describeMemoryStep(call(undefined, { inflight: true })), localize)).toBe("memory.step.running_remember");
     expect(describeMemoryStep(call(undefined, { error: "boom" })).state).toBe("failed");

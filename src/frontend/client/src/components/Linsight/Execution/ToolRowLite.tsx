@@ -108,6 +108,9 @@ const ToolRowLiteBase: FC<ToolRowLiteProps> = ({ step, memorySearches }) => {
         ? <Outlined.Loading size={16} className="animate-spin" style={{ color: ACCENT }} />
         : <span className={cn('flex', INK_GLYPH)}>{stepTypeIcon(step.name)}</span>;
 
+    // A memory search called without a query searched nothing: no row.
+    if (memoryStep?.state === 'skipped') return null;
+
     return (
         <CollapsibleTimelineItem
             icon={icon}
