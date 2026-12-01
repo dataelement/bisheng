@@ -7,7 +7,7 @@
  */
 import {
   Badge, Button, cn, EmptyStateIllustration, SEARCH_RESULT_HIGHLIGHT_CLASS_NAME,
-  SEARCH_RESULT_HIGHLIGHT_DURATION_MS, SEARCH_RESULT_HIGHLIGHT_STYLE, Select, StateView, Switch,
+  SEARCH_RESULT_HIGHLIGHT_DURATION_MS, SEARCH_RESULT_HIGHLIGHT_STYLE, SearchInput, Select, StateView, Switch,
   SystemMaintenanceIllustration,
 } from "@bisheng/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -66,6 +66,8 @@ export function MemoryPane({ highlightItemId }: MemoryPaneProps) {
   const [editorOpen, setEditorOpen] = useState(false);
   const [actionError, setActionError] = useState("");
   const [selectedType, setSelectedType] = useState<string | null>(null);
+  /** Filters rows by content as the user types; the full list is already loaded, so this stays client-side. */
+  const [keyword, setKeyword] = useState("");
   const [highlightedItemId, setHighlightedItemId] = useState(highlightItemId);
   const highlightedRow = useRef<HTMLTableRowElement>(null);
   /** The memory shown in the detail dialog. */
@@ -80,10 +82,12 @@ export function MemoryPane({ highlightItemId }: MemoryPaneProps) {
   const settingQuery = useQuery({ queryKey: SETTING_QUERY_KEY, queryFn: getMemorySettingApi });
   const items = itemsQuery.data ?? [];
   const groups = groupMemoryItems(items);
+  const query = keyword.trim().toLowerCase();
   const visibleItems = groups
     .filter(({ type }) => selectedType === null || type === selectedType)
-    .flatMap((group) => group.items);
-  const hasNoMatches = selectedType !== null && visibleItems.length === 0;
+    .flatMap((group) => group.items)
+    .filter((item) => !query || item.content.toLowerCase().includes(query));
+  const hasNoMatches = (selectedType !== null || query !== "") && visibleItems.length === 0;
   const itemsLoading = itemsQuery.isLoading || (itemsQuery.isError && itemsQuery.isFetching);
   // No setting row means on (AC-68 default); the switch shows that until loaded.
   const enabled = settingQuery.data?.enabled ?? true;
@@ -207,6 +211,20 @@ export function MemoryPane({ highlightItemId }: MemoryPaneProps) {
             <Badge count={items.length} className="bg-text-1/5 text-text-1" />
           </h3>
           <div className="flex items-center gap-2">
+            {items.length > 0 && (
+              <SearchInput
+                size="small"
+                className="w-48"
+                value={keyword}
+                onChange={(e) => {
+                  setKeyword(e.target.value);
+                  setHighlightedItemId(undefined);
+                }}
+                placeholder={localize("memory.search_placeholder")}
+                aria-label={localize("memory.search_placeholder")}
+                clearLabel={localize("com_ui_clear")}
+              />
+            )}
             <Button
               size="small"
               variant="outlined"

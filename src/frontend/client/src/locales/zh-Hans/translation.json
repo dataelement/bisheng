@@ -3178,6 +3178,7 @@
     "empty": "还没有保存的记忆",
     "filter_all": "全部",
     "filter_empty": "没有符合筛选条件的记忆",
+    "search_placeholder": "搜索记忆",
     "filter_type": "按分类筛选",
     "add": "新增",
     "add_title": "新增记忆",
