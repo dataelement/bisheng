@@ -47,7 +47,18 @@ async def test_non_super_response_omits_diagnostics_and_foreign_home_roles(polic
     with tenant_execution_scope(2):
         result = await read_member_role_display({77, 78}, tenant_id=2)
     assert "role_binding_issues" not in result[77]
-    assert result[78] == {"roles": []}
+    assert result[78] == {"roles": [], "is_global_super": False}
+
+
+@pytest.mark.parametrize("tenant_id", [1, 2])
+async def test_directory_keeps_super_admin_identity_when_its_role_is_not_displayed(policy_db, tenant_id):
+    with tenant_execution_scope(tenant_id):
+        result = await read_member_role_display({77, 78}, tenant_id=tenant_id)
+    assert result[77]["is_global_super"] is True
+    assert all(role["id"] != 1 for role in result[77]["roles"])
+    assert result[78]["is_global_super"] is False
+    if tenant_id == 1:
+        assert result[77]["roles"] == []
 
 
 async def test_mismatched_business_target_is_rejected_before_reading(monkeypatch):

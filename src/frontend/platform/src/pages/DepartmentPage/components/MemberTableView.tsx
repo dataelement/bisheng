@@ -81,6 +81,7 @@ export function MemberTableView({ controller }: MemberTableViewProps) {
     isArchived || member.department?.status === "archived";
   const canEditMember = (member: DepartmentMember) =>
     !isArchivedMember(member) && member.enabled &&
+    !member.is_global_super &&
     !member.roles.some(role => role.id === 1);
   const canResetPassword = user?.role === "admin";
   return (
