@@ -211,7 +211,6 @@ export function ChatSurfacePresentation({
                             allowExport
                             stripCitationHandlesOnCopy
                             contentWidthClassName="dsh-chat-content"
-                            followLastMemoryExpansion={!shareToken && !isSelectingMessages}
                             onRegenerate={regenerate}
                             onOpenCitationPanel={(payload) => {
                               taskArtifacts.closeWorkspace();

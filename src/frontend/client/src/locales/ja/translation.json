@@ -3194,22 +3194,6 @@
     "clear_failed": "クリアできませんでした。もう一度お試しください。",
     "switch_failed": "設定を保存できませんでした。もう一度お試しください。",
     "loading": "読み込み中…",
-    "notice": {
-      "pending": "メモリーを更新しました",
-      "remember": "{{count}} 件のメモリーを記憶しました",
-      "correct": "{{count}} 件のメモリーを訂正しました",
-      "forget": "{{count}} 件のメモリーを忘れました",
-      "updated": "{{count}} 件のメモリーを更新しました",
-      "op_remember": "記憶",
-      "op_correct": "訂正",
-      "op_forget": "忘却",
-      "item_gone": "このメモリーはクリアされました",
-      "undo": "元に戻す",
-      "undo_confirm_title": "今回のメモリー操作を取り消しますか？",
-      "undo_confirm_description": "取り消すと、このメモリーは操作前の状態に戻ります。",
-      "undo_confirm_action": "取り消す",
-      "undo_failed": "元に戻せませんでした。もう一度お試しください。"
-    },
     "tool_operation": "メモリー操作",
     "step": {
       "running_remember": "メモリに記録しています",

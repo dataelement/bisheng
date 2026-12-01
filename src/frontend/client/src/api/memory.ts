@@ -229,11 +229,6 @@ export function parseMemorySignal(frame: unknown): MemoryFlags | null {
   return { turn_id: turnId, has_write: Boolean(body.has_write), has_attribution: Boolean(body.has_attribution) };
 }
 
-/** True when the flags carry anything (the notice shows only for writes). */
-export function hasMemoryFlags(flags?: MemoryFlags | null): flags is MemoryFlags {
-  return !!flags && (flags.has_write || flags.has_attribution);
-}
-
 /**
  * Merge flags fetched by chat id into loaded messages. Untouched messages keep
  * their identity; with nothing to merge the same array comes back.

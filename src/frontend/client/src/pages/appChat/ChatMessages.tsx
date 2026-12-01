@@ -28,7 +28,7 @@ import InputFormSkill from "./components/InputFormSkill";
 import { bishengConfState, currentChatState, currentRunningState } from "./store/atoms";
 import { memoryStepLabel } from "~/components/Memory/memoryStep";
 import { MemorySearchHits } from "~/components/Memory/MemorySearchHits";
-import { appMemoryEnabled, isMemoryRun, maskMemoryRuns, memoryRunItemIds } from "./appMemory";
+import { isMemoryRun, maskMemoryRuns, memoryRunItemIds } from "./appMemory";
 import { useMessage } from "./useMessages";
 
 // F028: only question + answer category rows are selectable. Intermediate
@@ -84,8 +84,7 @@ export default function ChatMessages({
   console.log("messages :>> ", chatState, messages, guideWord);
 
   const remark = chatState?.flow?.guide_word;
-  // F132: memory notice / attribution only under a signed-in assistant chat.
-  const memoryEnabled = appMemoryEnabled(chatState?.flow?.flow_type, Boolean(readOnly), isGuestMode);
+  const alignActionsRight = Number(chatState?.flow?.flow_type) === 5 && !readOnly && !isGuestMode;
 
   return (
     <div
@@ -194,7 +193,7 @@ export default function ChatMessages({
                   hideFeedback={isGuestMode}
                   onOpenCitationPanel={onOpenCitationPanel}
                   activeCitationMessageId={activeCitationMessageId}
-                  memoryEnabled={memoryEnabled}
+                  alignActionsRight={alignActionsRight}
                 />
               ),
           }}

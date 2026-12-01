@@ -64,7 +64,6 @@ interface AiChatMessagesProps {
     hideEmptyState?: boolean;
     /** Optional width utility classes for the inner message column */
     contentWidthClassName?: string;
-    followLastMemoryExpansion?: boolean;
     onPresetClick?: (question: string) => void;
     onRegenerate?: (parentMessageId: string) => void;
     onOpenCitationPanel?: (payload: CitationReferencesDesktopPayload) => void;
@@ -199,7 +198,6 @@ export default function AiChatMessages({
     emptyStateHint,
     emptyStateIllustration,
     contentWidthClassName,
-    followLastMemoryExpansion = false,
     onPresetClick,
     onRegenerate,
     onOpenCitationPanel,
@@ -285,34 +283,14 @@ export default function AiChatMessages({
         }
     }, [messages, scrollToBottom]);
 
-    // Track the previous scroll limit so opening memory can follow from the old bottom.
+    // Recheck the scroll affordance when the message content changes height.
     useEffect(() => {
-        const container = scrollRef.current;
-        const inner = container?.firstElementChild;
-        if (!container || !inner) return;
-        let previousScrollLimit = container.scrollHeight - container.clientHeight;
-        let previousMemoryHeight = 0;
-        const observer = new ResizeObserver(() => {
-            const scrollLimit = container.scrollHeight - container.clientHeight;
-            const memoryPanel = followLastMemoryExpansion
-                ? inner.lastElementChild?.querySelector<HTMLElement>('[data-slot="memory-notice-panel"]')
-                : null;
-            const memoryHeight = memoryPanel?.offsetHeight ?? 0;
-            if (
-                memoryHeight > previousMemoryHeight &&
-                scrollLimit > previousScrollLimit &&
-                container.scrollTop >= previousScrollLimit - 1
-            ) {
-                container.scrollTop = scrollLimit;
-            }
-            previousScrollLimit = scrollLimit;
-            previousMemoryHeight = memoryHeight;
-            checkNearBottom();
-        });
+        const inner = scrollRef.current?.firstElementChild;
+        if (!inner) return;
+        const observer = new ResizeObserver(checkNearBottom);
         observer.observe(inner);
-        if (followLastMemoryExpansion) observer.observe(container);
         return () => observer.disconnect();
-    }, [conversationId, followLastMemoryExpansion]);
+    }, [conversationId]);
 
     // Show/hide scroll-to-bottom button and track user scroll position
     const handleScroll = () => {

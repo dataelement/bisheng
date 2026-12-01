@@ -1,12 +1,9 @@
 import { messagesForPresentation } from "@bisheng/chat/core";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import { createRef } from "react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { ConfirmProvider } from "~/Providers/ConfirmContext";
 import { ClientMessageFooter } from "../components/ClientMessageFooter";
 import {
-  appMemoryEnabled,
   attachMemoryFlags,
   readMemoryFrame,
   queueMemoryFlags,
@@ -41,42 +38,27 @@ const MEMORY_FRAME = {
   chat_id: "c1",
 };
 
-function renderFooter(rows: unknown[], mode: "assistant" | "workflow", memoryEnabled: boolean) {
+function renderFooter(rows: unknown[], mode: "assistant" | "workflow", alignActionsRight: boolean) {
   const messages = messagesForPresentation(rows, { mode, sessionKey: "c1" });
   const answer = messages[messages.length - 1];
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={["/app/c1/f1/5"]}>
-        <ConfirmProvider>
-          <Routes>
-            <Route
-              path="/app/:conversationId/:fid/:type"
-              element={
-                <ClientMessageFooter
-                  message={answer}
-                  contentRef={createRef<HTMLDivElement>()}
-                  readOnly={false}
-                  memoryEnabled={memoryEnabled}
-                />
-              }
+    <MemoryRouter initialEntries={["/app/c1/f1/5"]}>
+      <Routes>
+        <Route
+          path="/app/:conversationId/:fid/:type"
+          element={
+            <ClientMessageFooter
+              message={answer}
+              contentRef={createRef<HTMLDivElement>()}
+              readOnly={false}
+              alignActionsRight={alignActionsRight}
             />
-          </Routes>
-        </ConfirmProvider>
-      </MemoryRouter>
-    </QueryClientProvider>,
+          }
+        />
+      </Routes>
+    </MemoryRouter>,
   );
 }
-
-beforeEach(() => {
-  mockApi.getMemoryTurnApi.mockResolvedValue({
-    turn_id: "turn-1",
-    writes: [{ record_id: 1, op: "remember", item_id: "m1", related_item_id: null, undone: false, item: null, related_item: null }],
-    retrieved: [],
-    resident: [],
-  });
-  mockApi.getMemoryFlagsApi.mockResolvedValue({});
-});
 
 it("reads a memory WebSocket message and pins it on the round's answer (AC-21)", () => {
   const parsed = readMemoryFrame(MEMORY_FRAME);
@@ -104,33 +86,24 @@ it("reads a memory WebSocket message and pins it on the round's answer (AC-21)",
   expect(takeQueuedMemoryFlags("c1")).toBeUndefined();
 });
 
-it("shows the notice in the answer's action row, with no attribution entry (AC-21, AC-87)", async () => {
+it("keeps assistant answer actions right-aligned without a memory entry", () => {
   const { rows } = attachMemoryFlags([QUESTION, ANSWER], readMemoryFrame(MEMORY_FRAME)!.flags);
-  renderFooter(rows, "assistant", appMemoryEnabled(5, false, false));
-  expect(await screen.findByRole("button", { name: /memory\.notice/ })).toBeInTheDocument();
-  // Retrieved items are listed on the search step, not under the answer.
-  expect(screen.queryByRole("button", { name: /memory\.attribution\.entry/ })).toBeNull();
-  await waitFor(() => expect(mockApi.getMemoryTurnApi).toHaveBeenCalledWith({ turnId: "turn-1", messageId: "11" }));
-  // Same row as the like/dislike buttons.
-  const notice = screen.getByRole("button", { name: /memory\.notice/ });
-  expect(notice.closest(".flex-wrap")?.contains(screen.getByTestId("message-buttons"))).toBe(true);
+  renderFooter(rows, "assistant", true);
+  expect(screen.getByTestId("message-buttons").parentElement).toHaveClass("ml-auto");
+  expect(screen.queryByRole("button", { name: /memory\./ })).not.toBeInTheDocument();
+  expect(mockApi.getMemoryTurnApi).not.toHaveBeenCalled();
 });
 
-it("shows history flags fetched by chat id after a reload (AC-21)", async () => {
-  mockApi.getMemoryFlagsApi.mockResolvedValue({ "11": { turn_id: "turn-0", has_write: true, has_attribution: true } });
+it("does not fetch memory flags for an answer restored from history", () => {
   renderFooter([QUESTION, ANSWER], "assistant", true);
-  expect(await screen.findByRole("button", { name: /memory\.notice/ })).toBeInTheDocument();
-  expect(mockApi.getMemoryFlagsApi).toHaveBeenCalledWith("c1");
+  expect(screen.getByTestId("message-buttons")).toBeInTheDocument();
+  expect(mockApi.getMemoryFlagsApi).not.toHaveBeenCalled();
 });
 
 it("never shows attribution under a workflow answer (AC-87)", async () => {
-  expect(appMemoryEnabled(10, false, false)).toBe(false);
-  expect(appMemoryEnabled(5, true, false)).toBe(false);
-  expect(appMemoryEnabled(5, false, true)).toBe(false);
-
   const workflowAnswer = { ...ANSWER, category: "output_msg" };
   const { rows } = attachMemoryFlags([QUESTION, workflowAnswer], readMemoryFrame(MEMORY_FRAME)!.flags);
-  renderFooter(rows, "workflow", appMemoryEnabled(10, false, false));
+  renderFooter(rows, "workflow", false);
   await waitFor(() => expect(screen.getByTestId("message-buttons")).toBeInTheDocument());
   expect(screen.queryByRole("button", { name: /memory\.attribution\.entry/ })).toBeNull();
   expect(screen.queryByRole("button", { name: /memory\.notice/ })).toBeNull();

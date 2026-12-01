@@ -51,7 +51,6 @@ jest.mock("~/components/ChatErrorCard", () => ({
   isTransientErrorType: () => false,
 }));
 jest.mock("~/components/Chat/MessageFeedbackButtons", () => ({ MessageFeedbackButtons: () => null }));
-jest.mock("~/components/Chat/MemoryNotice", () => ({ MemoryNotice: () => null }));
 jest.mock("~/api/apps", () => ({ likeChatApi: jest.fn(), disLikeCommentApi: jest.fn() }));
 jest.mock("~/hooks/queries/data-provider", () => ({ useGetBsConfig: () => ({ data: { assistantIcon: {} } }) }));
 jest.mock("~/hooks", () => ({ useAuthContext: () => ({ user: { id: 1 } }), useLocalize: () => (key: string) => key }));
