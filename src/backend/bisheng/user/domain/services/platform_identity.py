@@ -1,6 +1,7 @@
 """Map shared verified platform authentication to the current Web identity."""
 
 from bisheng.user.application.platform_authentication import (
+    PlatformActivity,
     authenticate_platform_token,
     bind_platform_activity,
     is_platform_token,
@@ -8,7 +9,8 @@ from bisheng.user.application.platform_authentication import (
 from bisheng.user.domain.services.platform_transport import access_credential
 from bisheng.user.platform_auth_runtime import get_platform_auth
 
-__all__ = ["authenticate_platform", "is_platform_token"]
+# Preserve the legacy import path while authentication uses the shared adapter.
+__all__ = ["PlatformActivity", "authenticate_platform", "is_platform_token"]
 
 
 async def authenticate_platform(connection, *, identity_class=None, token=None):
