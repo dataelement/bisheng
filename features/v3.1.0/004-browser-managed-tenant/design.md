@@ -11,7 +11,7 @@
 ## 3. 关键决策
 
 1. 前端 sessionStorage 按已认证 user_id 保存目标，由共享 api-client 管理；保存的值只是请求参数，重新加载时必须由服务端校验。源为 credential 的设备会话不恢复浏览器偏好。认证退出清除选择，管理切换不发送跨页签通知。
-2. 租户业务和个人业务保留既有路由分类；超管 HTTP 从 X-Management-Tenant 解析目标，WebSocket 从 management_tenant_id 查询参数解析；冲突或重复参数拒绝。普通人员、独立凭据与 share-token 仍使用其原身份边界。无目标仅允许显式 bootstrap 返回本人租户，不创建后台偏好。
+2. 租户业务和个人业务保留既有路由分类；超管 HTTP 从 X-Management-Tenant 解析目标，原生 WebSocket/EventSource 的 GET 连接从 management_tenant_id 查询参数解析；冲突或重复参数拒绝。普通人员、独立凭据与 share-token 仍使用其原身份边界。无目标仅允许显式 bootstrap 返回本人租户，不创建后台偏好。
 3. 切换接口校验目标并写原审计，响应后前端提交本页签选择；审计失败保留旧选择。服务账号选择复用同一页签目标，避免第二套状态。
 4. 保留暂停恢复、请求快照、过期响应拒绝以及 ASGI 完整流生命周期。异步任务继续恢复持久任务的 tenant_id，不读取页面状态。Gateway 既有证明接口接收原请求头并验证该目标，避免强制修改 Java。
 5. 退役 Redis 选择的读写、续期、退出清理与定时清理。旧 Redis 键自然过期，不执行生产清理；旧配置仅为部署兼容保留，不影响准入。旧页面缺少显式目标时要求重新选择，配套发布前后端。
@@ -22,18 +22,20 @@
 
 ### 4.1 数据流
 
-前端 bootstrap（携带可选的本账号已存目标）→ 服务端身份、租户有效性证明 → 页面内确认 → HTTP 头或 WebSocket 参数 → request_admission → 冻结 AdmittedRequest → 原业务权限及 SQL → 完整响应结束恢复上下文。
+前端 bootstrap（携带可选的本账号已存目标）→ 服务端身份、租户有效性证明 → 页面内确认 → HTTP 头或原生连接参数 → request_admission → 冻结 AdmittedRequest → 原业务权限及 SQL → 完整响应结束恢复上下文。
 
 接口沿用 GET /admin/request-scope、POST /admin/request-scope/bootstrap、POST /admin/tenant-scope 和服务账号现有管理接口。响应 scope_tenant_id/source 保持，expires_at 为 null；证明增加/保留 user_id/home_tenant_id 用于账号绑定，can_select_tenant 指明当前部署和凭据是否允许恢复管理偏好。GET 证明要求超管提供目标，bootstrap 缺少目标才取得本人租户。切换的旧视图仅作审计来源，不作为授权依据。
 
-WebSocket management_tenant_id 是非秘密的正整数，仍先认证并检查目标及资源归属。v2/v3 和独立 share-token 不采用浏览器偏好。后台材料工具显式要求调用方提供管理租户。
+WebSocket/EventSource 的 management_tenant_id 是非秘密的正整数，仍先认证并检查目标及资源归属。v2/v3 和独立 share-token 不采用浏览器偏好。后台材料工具显式要求调用方提供管理租户。
+
+原生 WebSocket 入口包括管理端助手/工作流/表单调试、工作台应用聊天与灵思任务消息，以及两套页面的实时语音识别。它们均在已有页面 HTTP 取得确认范围后使用同一传输助手附加目标；匿名分享的批量语音不建立该连接。原生 EventSource 的构建流、助手自动优化和描述生成同样冻结目标到 URL；后端 GET 准入按与请求头相同的身份和租户规则校验查询参数，非 GET HTTP 仍要求请求头。知识空间退出状态仅监听本页签切换，移除旧跨页签 storage 通知。
 
 ### 4.2 关键字段
 
 | 字段 | 约定 | 消费者 |
 |---|---|---|
 | X-Management-Tenant | 正整数；普通人员必须等于本人租户，超管须为有效租户 | HTTP 准入、Gateway 证明 |
-| management_tenant_id | WebSocket 正整数查询参数；重复或与头冲突拒绝 | 浏览器调试连接 |
+| management_tenant_id | WebSocket 或原生 EventSource 的 GET 正整数查询参数；重复或与头冲突拒绝 | 浏览器流式连接 |
 | scope_tenant_id/source/expires_at | 经后端验证的请求目标与来源；expires_at 固定 null | 两套前端、服务账号页面 |
 | user_id/home_tenant_id/can_select_tenant | 身份绑定与恢复偏好资格；设备会话资格为 false | 首次自举、页签恢复 |
 | bs:management-tenant:<user_id> | 页签 sessionStorage 中的目标编号；只作为待校验输入 | 共享 BrowserScopeSession |
@@ -54,7 +56,7 @@ WebSocket management_tenant_id 是非秘密的正整数，仍先认证并检查�
 | 事实 | 后果 | 处理 |
 |---|---|---|
 | 管理视角不是账号主属 | 覆盖 LoginUser.tenant_id 会污染身份和计费 | 保留 home 身份，只绑定请求上下文 |
-| 原生 WebSocket 不能加自定义头 | 删除 Redis 后调试连接无法确定目标 | 建立连接前取得已确认目标并加查询参数 |
+| 原生 WebSocket/EventSource 不能加自定义头 | 删除 Redis 后流式连接无法确定目标 | 建立连接前取得已确认目标并加查询参数 |
 | 页面切换后旧响应可能才完成 | 旧租户数据覆盖新页面 | 保留请求快照及迟到响应拒绝 |
 | 服务账号有独立选择接口 | 仍可能写回共享状态 | 复用统一前端选择并调整旧接口语义 |
 

@@ -2,6 +2,7 @@ import { workflowReferenceErrorMessage } from '@/controllers/workflowReferenceEr
 import { notification } from '@bisheng/ui';
 
 import { getAssistantOptimizeTaskApi } from "@/controllers/API/assistant";
+import { managementStreamUrl } from "@/controllers/request";
 import { useAssistantStore } from "@/store/assistantStore";
 import { t } from "i18next";
 import { useEffect, useRef, useState } from "react";
@@ -51,7 +52,7 @@ export function useInitialPromptStream(enabled: boolean) {
             setStreaming(true)
             setPromptStreaming(true)
             const res = await getAssistantOptimizeTaskApi(String(id), originalPrompt) as unknown as { task_id: string }
-            const source = new EventSource(`${__APP_ENV__.BASE_URL}/api/v1/assistant/auto?task_id=${res.task_id}`)
+            const source = new EventSource(managementStreamUrl(`${__APP_ENV__.BASE_URL}/api/v1/assistant/auto?task_id=${res.task_id}`))
             sourceRef.current = source
             let generated = ''
             const finish = () => {

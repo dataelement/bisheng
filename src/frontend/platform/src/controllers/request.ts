@@ -81,11 +81,12 @@ export async function bootstrapManagementRequestScope() {
     );
 }
 
-export function managementWebSocketUrl(url: string): string {
-    if (!requiresManagementScope('GET', new URL(url).pathname, '/')) return url;
+export function managementStreamUrl(url: string): string {
+    const target = new URL(url, window.location.origin);
+    if (!requiresManagementScope('GET', target.pathname, '/')) return url;
     const tenant = managementRequestScope();
     if (tenant === null) throw new Error('management_scope_unavailable');
-    return withManagementTenant(url, tenant);
+    return withManagementTenant(target.toString(), tenant);
 }
 
 platformAuth.subscribe(event => {

@@ -8,7 +8,7 @@ import { closeAppChatWebSocket, useWebSocket } from './useWebsocket';
 
 const mockShowToast = jest.fn();
 // Lifecycle fixtures start after the real page has confirmed its request scope.
-jest.mock('~/api/request', () => ({...jest.requireActual('~/api/request'), managementWebSocketUrl: (url: string) => url}));
+jest.mock('~/api/request', () => ({...jest.requireActual('~/api/request'), managementStreamUrl: (url: string) => url}));
 jest.mock('~/hooks', () => ({
     useLocalize: () => (key: string, values: Record<string, string> = {}) => key + JSON.stringify(values),
     useToast: () => ({ showToast: mockShowToast }),

@@ -116,10 +116,11 @@ export async function prepareBrowserHeaders(method: string, url: string, headers
   return browserScope.tenant === null ? {} : {'X-Management-Tenant': String(browserScope.tenant)};
 }
 
-export function managementWebSocketUrl(url: string): string {
-  if (!needsBrowserScope('GET', new URL(url).pathname, window.location.origin)) return url;
+export function managementStreamUrl(url: string): string {
+  const target = new URL(url, window.location.origin);
+  if (!needsBrowserScope('GET', target.pathname, window.location.origin)) return url;
   if (browserScope.tenant === null) throw new Error('management_scope_unavailable');
-  return withManagementTenant(url, browserScope.tenant);
+  return withManagementTenant(target.toString(), browserScope.tenant);
 }
 
 platformAuth.subscribe(event => {

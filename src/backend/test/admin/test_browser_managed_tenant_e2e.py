@@ -1,4 +1,3 @@
-
 """Exercise real request admission with two clients sharing one administrator."""
 
 import asyncio
@@ -8,6 +7,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import FastAPI, WebSocket
+from fastapi.responses import StreamingResponse
 from fastapi.testclient import TestClient
 from httpx import ASGITransport, AsyncClient
 from starlette.websockets import WebSocketDisconnect
@@ -55,6 +55,16 @@ def tenant_app(monkeypatch):
         await connection.receive_text()
         await connection.send_json({"tenant": get_current_tenant_id()})
         await connection.close()
+
+    @app.get("/events")
+    @request_scope(RequestScope.TENANT)
+    async def events():
+        async def frames():
+            yield f"data: {get_current_tenant_id()}\n\n"
+            await asyncio.sleep(0)
+            yield f"data: {get_current_tenant_id()}\n\n"
+
+        return StreamingResponse(frames(), media_type="text/event-stream")
 
     request_admission.install_request_admission(app)
     return app, actor, redis
@@ -122,3 +132,30 @@ async def test_ordinary_identity_cannot_forge_foreign_target(tenant_app):
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.get("/resources", headers={"X-Management-Tenant": "65"})
     assert response.status_code == 409
+
+
+async def test_native_event_sources_keep_each_client_target_through_the_stream(tenant_app):
+    app, _, redis = tenant_app
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        a, b = await asyncio.gather(
+            client.get("/events?management_tenant_id=60"), client.get("/events?management_tenant_id=65")
+        )
+    assert a.status_code == b.status_code == 200
+    assert a.text == "data: 60\n\ndata: 60\n\n"
+    assert b.text == "data: 65\n\ndata: 65\n\n"
+    redis.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "query,headers",
+    [
+        ("?management_tenant_id=60&management_tenant_id=65", {}),
+        ("?management_tenant_id=60", {"X-Management-Tenant": "65"}),
+    ],
+)
+async def test_conflicting_native_stream_targets_are_rejected(tenant_app, query, headers):
+    app, _, _ = tenant_app
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.get("/events" + query, headers=headers)
+    assert response.status_code == 409
+    assert response.json()["status_code"] == 19704

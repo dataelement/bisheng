@@ -10,7 +10,7 @@ beforeEach(() => {
 });
 
 async function transport(userId = 191) {
-  const {default: request, managementWebSocketUrl, platformAuth} = await import('./request');
+  const {default: request, managementStreamUrl, platformAuth} = await import('./request');
   const seen: {path?: string; tenant: unknown}[] = [];
   let failSwitch = false;
   let switchDelay: Promise<void> | undefined;
@@ -28,7 +28,7 @@ async function transport(userId = 191) {
           : {tenant: target},
       }};
   };
-  return {request, seen, managementWebSocketUrl, platformAuth, failSwitch: () => {failSwitch = true;},
+  return {request, seen, managementStreamUrl, platformAuth, failSwitch: () => {failSwitch = true;},
     setAccount: (next: number) => {userId = next;},
     delaySwitch: (pending: Promise<void>) => {switchDelay = pending;}};
 }
@@ -72,10 +72,15 @@ it('rejects a stale explicitly pinned mutation before sending it', async () => {
 it('uses the confirmed target in native WebSockets and preserves independent guest URLs', async () => {
   const t = await transport();
   await t.request.get('/api/v1/example');
-  expect(new URL(t.managementWebSocketUrl('ws://test/api/v1/workflow/chat/a?chat_id=b'))
+  expect(new URL(t.managementStreamUrl('ws://test/api/v1/workflow/chat/a?chat_id=b'))
     .searchParams.get('management_tenant_id')).toBe('1');
+  expect(new URL(t.managementStreamUrl('ws://test/api/v1/llm/workbench/asr/ws'))
+    .searchParams.get('management_tenant_id')).toBe('1');
+  const events = new URL(t.managementStreamUrl('/api/v1/assistant/auto?task_id=a'));
+  expect(events.searchParams.get('management_tenant_id')).toBe('1');
+  expect(events.searchParams.get('task_id')).toBe('a');
   const guest = 'ws://test/api/v3/workflow/chat/a';
-  expect(t.managementWebSocketUrl(guest)).toBe(guest);
+  expect(t.managementStreamUrl(guest)).toBe(guest);
 });
 
 it('allows only one pending switch in a tab so an older response cannot replace a newer choice', async () => {

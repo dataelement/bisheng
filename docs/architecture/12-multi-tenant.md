@@ -364,7 +364,7 @@ WebSocket 走 `WebSocketLoggingMiddleware`，从 ASGI headers 解 Cookie 后调�
 ### 浏览器管理租户（F004，承接 F019）
 
 - `HeaderTenantScope` 是平台统一切换入口。共享 `BrowserScopeSession` 按经后端确认的账号把选择写入页签 sessionStorage；不通过 localStorage 向其他页签传播。
-- 超管 HTTP 租户业务请求必须携带 `X-Management-Tenant`；原生 WebSocket 使用 `management_tenant_id` 查询参数。后端验证当前超管资格、租户有效性和资源归属，普通用户不能指定外国主属，账号主属不被改写。
+- 超管 HTTP 租户业务请求携带 `X-Management-Tenant`；无法设置自定义头的原生 WebSocket 和 EventSource GET 使用 `management_tenant_id` 查询参数（重复或头/查询冲突拒绝）。后端验证当前超管资格、租户有效性和资源归属，普通用户只能使用自己的主属租户，账号主属不被改写。
 - `POST /api/v1/admin/request-scope/bootstrap` 先返回真实身份和本人租户；前端再明确提交同账号已存目标重新校验。源为独立凭据或不允许选择租户时不恢复偏好。GET 证明及业务请求不会隐式创建后台选择。
 - `POST /api/v1/admin/tenant-scope` 只校验目标并记录切换审计，成功后前端才提交选择；`expires_at` 保留为 null。账号级 Redis 选择、续期、退出清理和定时扫描已退役，旧键自然过期。
 - 服务账号使用同一页签选择；Gateway 证明接口核验传入目标。独立设备、开放 API 和匿名凭据仍由各领域恢复范围。后台任务继续使用持久资源/任务目标。

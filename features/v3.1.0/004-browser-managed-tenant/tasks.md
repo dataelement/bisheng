@@ -4,7 +4,7 @@
 
 - [x] T01 后端：显式目标解析、初始化、切换审计、角色及租户状态拒绝；AC-01/03/04。
 - [x] T02 两套前端：共享页签选择、账号绑定、恢复、退出、失败切换与迟到响应；AC-02/04/05。
-- [x] T03 特殊通道：WebSocket、服务账号、Gateway 证明、辅助工具及退役 Redis 维护；AC-05/06/07/08。
+- [x] T03 特殊通道：WebSocket/EventSource、服务账号、Gateway 证明、辅助工具及退役 Redis 维护；AC-05/06/07/08。
 - [x] T04 回归：API E2E、共享包与两套前端测试及质量门禁、完整差异审查；更新设计现状和验证记录。
 
 任务审查与开发验证见 [verification.md](./verification.md)。真实部署页面和外部服务验收尚未执行，按 [e2e-checklist.md](./e2e-checklist.md) 交接 QA；未将其计为已通过。

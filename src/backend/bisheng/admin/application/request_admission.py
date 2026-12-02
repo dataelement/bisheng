@@ -68,7 +68,8 @@ async def share_link_target(user):
 
 def requested_management_tenant(connection):
     expected = connection.headers.get("X-Management-Tenant")
-    if connection.scope["type"] == "websocket":
+    # Native WebSocket and EventSource clients cannot attach custom headers.
+    if connection.scope["type"] == "websocket" or connection.scope.get("method") == "GET":
         values = connection.query_params.getlist("management_tenant_id")
         if len(values) > 1 or (values and expected is not None and values[0] != expected):
             raise AdminScopeChangedError()

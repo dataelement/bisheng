@@ -34,8 +34,16 @@ it('restores the same tab selection when entering the workbench from the platfor
   const t = await transport();
   await expect(t.default.get('/api/v1/example')).resolves.toMatchObject({data: {tenant: 65}});
   expect(t.seen.map(row => row.headers.get('X-Management-Tenant'))).toEqual([undefined, '65', '65']);
-  expect(new URL(t.managementWebSocketUrl('ws://test/workspace/api/v1/workflow/chat/a?chat_id=b'))
+  expect(new URL(t.managementStreamUrl('ws://test/workspace/api/v1/workflow/chat/a?chat_id=b'))
     .searchParams.get('management_tenant_id')).toBe('65');
+  const linsight = new URL(t.managementStreamUrl('ws://test/workspace/api/v1/linsight/workbench/task-message-stream?session_version_id=a'));
+  expect(linsight.searchParams.get('management_tenant_id')).toBe('65');
+  expect(linsight.searchParams.get('session_version_id')).toBe('a');
+  expect(new URL(t.managementStreamUrl('ws://test/workspace/api/v1/llm/workbench/asr/ws'))
+    .searchParams.get('management_tenant_id')).toBe('65');
+  const events = new URL(t.managementStreamUrl('/workspace/api/v1/build/stream/a?chat_id=b'));
+  expect(events.searchParams.get('management_tenant_id')).toBe('65');
+  expect(events.searchParams.get('chat_id')).toBe('b');
 });
 
 it('does not inherit another account target and clears its own selection on logout', async () => {
@@ -54,5 +62,5 @@ it('rejects an old pinned mutation before transport and leaves guest WebSockets 
     .rejects.toMatchObject({status_code: 19704});
   expect(t.seen).toHaveLength(before);
   const url = 'ws://test/workspace/api/v3/workflow/chat/a';
-  expect(t.managementWebSocketUrl(url)).toBe(url);
+  expect(t.managementStreamUrl(url)).toBe(url);
 });

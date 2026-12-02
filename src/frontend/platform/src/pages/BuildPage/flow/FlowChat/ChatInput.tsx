@@ -1,5 +1,5 @@
 // @ts-strict-ignore
-import { managementWebSocketUrl } from "@/controllers/request";
+import { managementStreamUrl } from "@/controllers/request";
 import { ConversationComposer } from '@bisheng/chat';
 import { workflowReferenceErrorMessage } from '@/controllers/workflowReferenceErrors';
 import { notification } from '@bisheng/ui';
@@ -161,7 +161,7 @@ export default function ChatInput({ autoRun, wsUrl, onBeforSend, onLoad }) {
         const webSocketProtocol = isSecureProtocol ? "wss" : "ws";
         return new Promise((res, rej) => {
             try {
-                const ws = new WebSocket(managementWebSocketUrl(`${webSocketProtocol}://${wsUrl}`))
+                const ws = new WebSocket(managementStreamUrl(`${webSocketProtocol}://${wsUrl}`))
                 wsRef.current = ws
                 // websocket linsen
                 ws.onopen = () => {
