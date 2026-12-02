@@ -104,9 +104,24 @@ async def test_ticket_is_single_use_and_parent_revocation_applies(runtime, nativ
         ).json()["data"]
         consumed = await client.get(ticket["consume_url"])
         assert consumed.status_code == 303 and consumed.headers["location"] == "/workspace"
-        assert len(consumed.headers.get_list("set-cookie")) == 1
-        assert (await client.get(ticket["consume_url"])).status_code == 401
-        client.cookies.set("platform_session_hint", ticket["session_id"])
+        cookies = consumed.headers.get_list("set-cookie")
+        assert len(cookies) == 2
+        sid = ticket["session_id"]
+        access_cookie = next(c for c in cookies if c.startswith(f"platform_access_{sid}="))
+        hint_cookie = next(c for c in cookies if c.startswith("platform_session_hint="))
+        assert "HttpOnly" in access_cookie and "Secure" in access_cookie
+        assert "Path=/" in access_cookie and "SameSite=lax" in access_cookie
+        assert hint_cookie.startswith(f"platform_session_hint={sid};")
+        assert "HttpOnly" not in hint_cookie and "Secure" in hint_cookie
+        assert "Path=/" in hint_cookie and "SameSite=lax" in hint_cookie
+        assert client.cookies.get("platform_session_hint") == sid
+        assert client.cookies.get(f"platform_access_{sid}")
+        assert not any("platform_refresh_" in c or "access_token_cookie=" in c for c in cookies)
+        assert consumed.headers["cache-control"] == "no-store"
+        assert consumed.headers["referrer-policy"] == "no-referrer"
+        replay = await client.get(ticket["consume_url"])
+        assert replay.status_code == 401
+        assert not replay.headers.get_list("set-cookie")
         state = await client.get("/api/v1/auth/session")
         assert state.json()["data"]["refresh_mode"] == "host"
         await service.logout(parent["access_token"])

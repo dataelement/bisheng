@@ -14,6 +14,7 @@ from bisheng.common.errcode.platform_auth import PlatformAuthError
 from bisheng.core.context import tenant as tenant_context
 from bisheng.dsh.domain.schemas.contracts import DshContract, SubjectId
 from bisheng.user.application.dsh_session import desktop_auth_error
+from bisheng.user.application.platform_authentication import authenticate_platform_token, is_platform_token
 
 
 class DshPrincipal(DshContract):
@@ -60,27 +61,19 @@ class DshAccessService:
         token = authorization[7:]
         try:
             header = jwt.get_unverified_header(token)
-            if header.get("typ") == "bisheng-platform-access+jwt":
+            if is_platform_token(token):
                 if self.platform_auth is None:
                     raise DshInvalidAccessTokenError()
-                metadata = await self.platform_auth.inspect(token)
-                claims = self.platform_auth.decode(token)
-                if claims["client_id"] != "bisheng-desktop":
-                    raise DshInvalidAccessTokenError()
+                authenticated = await authenticate_platform_token(
+                    self.platform_auth, token, client_id="bisheng-desktop"
+                )
+                claims = authenticated.claims
                 return DshPrincipal(
                     tenant_id=str(claims["tenant_id"]),
                     user_id=str(claims["sub"]),
                     session_id=claims["session_id"],
                     session_version=claims["session_version"],
-                    platform_reference={
-                        "kind": "platform_session",
-                        "user_id": int(claims["sub"]),
-                        "tenant_id": int(claims["tenant_id"]),
-                        "token_version": claims["token_version"],
-                        "expires_at": metadata["access_expires_at"],
-                        "session_id": claims["session_id"],
-                        "session_version": claims["session_version"],
-                    },
+                    platform_reference=authenticated.reference,
                 )
             if (
                 header.get("alg") != "HS256"
