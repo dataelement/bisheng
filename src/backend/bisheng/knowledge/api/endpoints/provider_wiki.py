@@ -1,5 +1,7 @@
 """Space-authorized Wiki reads; never expose provider keys, original URLs or upstream error bodies."""
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends, Path, Query
 
 from bisheng.common.dependencies.user_deps import UserPayload
@@ -38,10 +40,19 @@ async def wiki_status(
 async def wiki_graph(
     space_id: int = SpaceId,
     generation: int | None = Query(None, gt=0),
+    # The canvas opens on `overview` and grows one node at a time with `ego`.
+    # The bounds mirror the provider's own handler so a bad client cannot ask
+    # for an unbounded graph.
+    mode: Literal["overview", "ego"] = Query("overview"),
+    center: str | None = Query(None, min_length=1, max_length=255),
+    depth: int = Query(1, ge=1, le=3),
+    limit: int = Query(500, ge=1, le=2000),
     identity: UserPayload = Depends(UserPayload.get_login_user),
     application=Depends(get_wiki_application),
 ):
-    return await _response(application.graph(identity, space_id, generation=generation))
+    return await _response(
+        application.graph(identity, space_id, generation=generation, mode=mode, center=center, depth=depth, limit=limit)
+    )
 
 
 @router.get("/search")

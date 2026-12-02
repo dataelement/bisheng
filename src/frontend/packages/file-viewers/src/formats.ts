@@ -17,6 +17,7 @@ const EXT_MAP: Record<string, ViewerType> = {
     pptx: "pdf",
     // Markdown
     md: "markdown",
+    markdown: "markdown",
     // HTML
     html: "html",
     htm: "html",

@@ -154,6 +154,52 @@ def _acting_user_id(user) -> int | None:
     return value if type(value) is int and value > 0 else None
 
 
+# The provider slices its graph per request. ``overview`` is the opening picture
+# (top pages by degree); ``ego`` is the per-node drill-down. There is no cursor
+# that walks a large wiki, so the client grows the canvas one node at a time.
+GRAPH_MODES = ("overview", "ego")
+GRAPH_DEFAULT_LIMIT = 500
+GRAPH_MAX_LIMIT = 2000
+GRAPH_MAX_DEPTH = 3
+
+
+def _link_count(node) -> int:
+    """A hint for the expand affordance only; never a reason to reject a page."""
+    value = node.get("link_count")
+    if type(value) is not int or value < 0:
+        return 0
+    return value
+
+
+def _graph_meta(row, *, mode, center, depth, returned):
+    """Prove the slice is the one that was asked for.
+
+    An upstream that ignores ``mode`` answers with an overview slice; merging
+    that as "neighbors of this node" would redraw the graph around the wrong
+    nodes without any visible error. So an ego response that does not name its
+    own mode and center is refused rather than trusted.
+    """
+    raw = row.get("meta")
+    if not isinstance(raw, dict):
+        if mode == "ego":
+            raise WikiUnavailable()
+        # A build without per-request meta can still open the graph; the client
+        # simply has no total to compare against, so it shows no truncation hint.
+        return {"mode": mode, "total": returned, "returned": returned, "truncated": False}
+    if raw.get("mode") != mode:
+        raise WikiUnavailable()
+    total, count, truncated = raw.get("total"), raw.get("returned"), raw.get("truncated")
+    if type(total) is not int or type(count) is not int or total < 0 or count < 0 or type(truncated) is not bool:
+        raise WikiUnavailable()
+    meta = {"mode": mode, "total": total, "returned": count, "truncated": truncated}
+    if mode == "ego":
+        if raw.get("center") != center:
+            raise WikiUnavailable()
+        meta["center"] = center
+        meta["depth"] = depth
+    return meta
+
+
 class WikiApplication:
     def __init__(self, *, get, control=None, allowed=check_business_action):
         self.get, self.control, self.allowed = get, control or WikiControl(), allowed
@@ -346,17 +392,48 @@ class WikiApplication:
         await self._finish(user, scope)
         return page
 
-    async def graph(self, user, space, *, generation=None):
+    async def graph(
+        self,
+        user,
+        space,
+        *,
+        generation=None,
+        mode="overview",
+        center=None,
+        depth=1,
+        limit=GRAPH_DEFAULT_LIMIT,
+    ):
+        """One bounded slice of the wiki graph; never the whole library.
+
+        ``overview`` opens the canvas with the top pages by degree, ``ego`` adds
+        the neighbourhood around one node. The provider recomputes from the full
+        page list on every call, so the client asks for the smallest slice that
+        answers the interaction instead of paging through a large graph.
+        """
         scope = await self._scope(user, space, generation)
-        row = await self._read(scope, "graph", _acting_user_id(user))
-        result = {
-            "nodes": [
-                {"slug": _slug(n["slug"]), "page_type": n["page_type"], "title": n["title"]} for n in row["nodes"] or ()
-            ],
-            "edges": [{k: _slug(e[k]) for k in ("source", "target")} for e in row["edges"] or ()],
-        }
+        if mode not in GRAPH_MODES:
+            raise WikiUnavailable()
+        if mode == "ego":
+            if not isinstance(center, str) or not center:
+                raise WikiUnavailable()
+            center = _slug(center)
+            params = {"mode": mode, "center": center, "depth": depth, "limit": limit}
+        else:
+            params = {"mode": mode, "limit": limit}
+        row = await self._read(scope, "graph", _acting_user_id(user), **params)
+        nodes = [
+            {
+                "slug": _slug(n["slug"]),
+                "page_type": n["page_type"],
+                "title": n["title"],
+                "link_count": _link_count(n),
+            }
+            for n in row["nodes"] or ()
+        ]
+        edges = [{k: _slug(e[k]) for k in ("source", "target")} for e in row["edges"] or ()]
+        meta = _graph_meta(row, mode=mode, center=center, depth=depth, returned=len(nodes))
         await self._finish(user, scope)
-        return result
+        return {"nodes": nodes, "edges": edges, "meta": meta}
 
     async def search(self, user, space, query, *, generation=None):
         scope = await self._scope(user, space, generation)

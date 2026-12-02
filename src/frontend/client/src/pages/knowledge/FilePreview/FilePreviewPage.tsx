@@ -48,7 +48,14 @@ const VIDEO_EXTENSIONS = new Set(["mp4", "mov", "avi", "mkv", "webm"]);
  * formats with an existing viewer are listed — anything else stays on the
  * excerpt, which is the representation the capabilities guarantee.
  */
-const RENDERABLE_ORIGINAL = new Set(["pdf", "docx", "xlsx", "png", "jpg", "jpeg", "gif", "bmp", "webp"]);
+const RENDERABLE_ORIGINAL = new Set(["pdf", "docx", "xlsx", "png", "jpg", "jpeg", "gif", "bmp", "webp", "md", "markdown"]);
+
+/**
+ * Markdown is asked for by name: the excerpt is a bounded sample of parsed text,
+ * so the document only keeps headings, lists, tables and code fences when the
+ * viewer is told to parse it instead of printing it literally.
+ */
+const MARKDOWN_EXTENSIONS = new Set(["md", "markdown"]);
 
 /**
  * A provider content handle (`/api/v1/.../content/preview|download`) is the only
@@ -165,7 +172,10 @@ export default function FilePreviewPage() {
                     }
                     const expected = `/api/v1/knowledge/space/${encodeURIComponent(spaceId)}/files/${encodeURIComponent(fileId)}/content/preview?`;
                     const url = data.preview_url;
-                    setFileType("txt");
+                    // The excerpt is a plain-text derivative, never the file. For a
+                    // markdown document that text is still markdown source, so parse
+                    // it; every other format keeps the literal text view.
+                    setFileType(MARKDOWN_EXTENSIONS.has(ext) ? "md" : "txt");
                     if (!url.startsWith(expected)) {
                         setFileUrl("");
                         return;

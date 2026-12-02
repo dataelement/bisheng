@@ -131,6 +131,34 @@ describe("ProviderWikiGraph", () => {
       .toBeInTheDocument();
   });
 
+  it("reports the wiki total when the backend trims the overview", () => {
+    render(<ProviderWikiGraph graph={graph} selected="" onSelect={() => {}} onExpand={() => {}}
+      total={900} truncated />);
+    // The canvas holds a slice; the caption keeps talking about the whole wiki.
+    expect(screen.getByText(`com_knowledge.wiki.graph_node_count:${graph.nodes.length}/900`))
+      .toBeInTheDocument();
+    expect(screen.getByText("com_knowledge.wiki.graph_expand_hint")).toBeInTheDocument();
+  });
+
+  it("expands a page on double click without needing the dashed ring", () => {
+    const onExpand = jest.fn();
+    render(<ProviderWikiGraph graph={graph} selected="" onSelect={() => {}} onExpand={onExpand} />);
+    fireEvent.doubleClick(screen.getByRole("button", { name: "Bisheng" }));
+    expect(onExpand).toHaveBeenCalledWith("entity-1");
+  });
+
+  it("draws an expand ring only for pages with undrawn neighbors", () => {
+    const hinted: WikiGraph = {
+      nodes: [{ ...page("a", "entity", "A"), link_count: 3 }, { ...page("b", "entity", "B"), link_count: 1 }],
+      edges: [{ source: "a", target: "b" }],
+    };
+    const { container } = render(
+      <ProviderWikiGraph graph={hinted} selected="" onSelect={() => {}} onExpand={() => {}} />,
+    );
+    // One edge drawn each: `a` still hides two links, `b` has none left.
+    expect(container.querySelectorAll("circle[stroke-dasharray='3 3']")).toHaveLength(1);
+  });
+
   it("drops edges to pages that the graph does not contain", () => {
     const dangling: WikiGraph = {
       nodes: [page("a", "summary")],

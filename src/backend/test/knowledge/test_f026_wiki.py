@@ -64,11 +64,120 @@ def wiki():
             return {
                 "nodes": [{"slug": "entity/a", "title": "A", "page_type": "entity", "link_count": 1}],
                 "edges": [{"source": "entity/a", "target": "concept/b"}],
+                "meta": {"mode": "overview", "total": 1, "returned": 1, "truncated": False},
             }
         raise AssertionError(path)
 
     port = AsyncMock(side_effect=get)
     return WikiApplication(control=control, get=port, allowed=allow), control, port, scope
+
+
+async def test_graph_overview_returns_a_bounded_slice_with_meta(wiki):
+    """The opening picture states how much of the wiki it left out."""
+    app, _control, _port, _scope = wiki
+    seen = []
+
+    async def get(scope, path, params):
+        if path == "source-revision":
+            return {
+                "success": True,
+                "data": {"ready": True, "target_revision": 5, "applied_revision": 5, "empty": False},
+            }
+        if path == "graph":
+            seen.append(dict(params))
+            return {
+                "nodes": [
+                    {"slug": "entity/a", "title": "A", "page_type": "entity", "link_count": 3},
+                    {"slug": "concept/b", "title": "B", "page_type": "concept"},
+                ],
+                "edges": [{"source": "entity/a", "target": "concept/b"}],
+                "meta": {"mode": "overview", "total": 900, "returned": 2, "truncated": True},
+            }
+        raise AssertionError(path)
+
+    app.get = AsyncMock(side_effect=get)
+    result = await app.graph("LIN", 11)
+    assert seen == [{"mode": "overview", "limit": 500, "min_revision": 5}]
+    assert result["meta"] == {"mode": "overview", "total": 900, "returned": 2, "truncated": True}
+    # A page without the degree hint stays readable; it just has no expand ring.
+    assert [node["link_count"] for node in result["nodes"]] == [3, 0]
+
+
+async def test_graph_ego_forwards_the_center(wiki):
+    app, _control, _port, _scope = wiki
+    seen = []
+
+    async def get(scope, path, params):
+        if path == "source-revision":
+            return {
+                "success": True,
+                "data": {"ready": True, "target_revision": 5, "applied_revision": 5, "empty": False},
+            }
+        if path == "graph":
+            seen.append(dict(params))
+            return {
+                "nodes": [{"slug": "entity/a", "title": "A", "page_type": "entity", "link_count": 3}],
+                "edges": [],
+                "meta": {
+                    "mode": "ego",
+                    "total": 900,
+                    "returned": 1,
+                    "truncated": True,
+                    "center": "entity/a",
+                    "depth": 1,
+                },
+            }
+        raise AssertionError(path)
+
+    app.get = AsyncMock(side_effect=get)
+    result = await app.graph("LIN", 11, mode="ego", center="entity/a", depth=1, limit=200)
+    assert seen == [{"mode": "ego", "center": "entity/a", "depth": 1, "limit": 200, "min_revision": 5}]
+    assert result["meta"]["mode"] == "ego"
+    assert result["meta"]["center"] == "entity/a"
+
+
+async def test_graph_refuses_an_upstream_that_ignores_ego_mode(wiki):
+    """A build that answers overview for an ego request must not be merged as neighbors."""
+    app, _control, _port, _scope = wiki
+
+    async def get(scope, path, params):
+        if path == "source-revision":
+            return {
+                "success": True,
+                "data": {"ready": True, "target_revision": 5, "applied_revision": 5, "empty": False},
+            }
+        if path == "graph":
+            # Ignored `mode`/`center`: the slice is the global overview.
+            return {
+                "nodes": [{"slug": "entity/z", "title": "Z", "page_type": "entity"}],
+                "edges": [],
+                "meta": {"mode": "overview", "total": 9, "returned": 1, "truncated": True},
+            }
+        raise AssertionError(path)
+
+    app.get = AsyncMock(side_effect=get)
+    with pytest.raises(WikiUnavailable):
+        await app.graph("LIN", 11, mode="ego", center="entity/a")
+
+    # Without meta there is no way to prove the slice is the asked-for ego BFS.
+    async def no_meta(scope, path, params):
+        if path == "source-revision":
+            return {
+                "success": True,
+                "data": {"ready": True, "target_revision": 5, "applied_revision": 5, "empty": False},
+            }
+        return {"nodes": [], "edges": []}
+
+    app.get = AsyncMock(side_effect=no_meta)
+    with pytest.raises(WikiUnavailable):
+        await app.graph("LIN", 11, mode="ego", center="entity/a")
+
+
+async def test_graph_rejects_an_unknown_mode(wiki):
+    app, _control, port, _scope = wiki
+    with pytest.raises(WikiUnavailable):
+        await app.graph("LIN", 11, mode="neighbours")
+    port.assert_not_awaited()
 
 
 async def test_shared_graph_body_but_independent_original(wiki):
@@ -257,7 +366,13 @@ def _unproven_app(stats):
 async def test_build_without_proof_route_reads_the_published_wiki():
     app = _unproven_app({"total_pages": 22, "pages_by_type": {"concept": 12}})
     assert await app.status("LIN", 11) == "ready"
-    assert await app.graph("LIN", 11) == {"nodes": [], "edges": []}
+    # A build that answers no per-request meta still opens the graph; the client
+    # just gets no total and therefore shows no truncation hint.
+    assert await app.graph("LIN", 11) == {
+        "nodes": [],
+        "edges": [],
+        "meta": {"mode": "overview", "total": 0, "returned": 0, "truncated": False},
+    }
 
 
 async def test_build_without_proof_route_and_no_pages_is_empty():

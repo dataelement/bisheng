@@ -68,7 +68,30 @@ describe("provider text excerpt preview", () => {
 
         await waitFor(() => expect(request.get).toHaveBeenCalledWith(handle, { responseType: "blob" }));
         await waitFor(() => expect(screen.getByTestId("preview")).toHaveAttribute("data-url", "blob:excerpt"));
-        expect(screen.getByTestId("preview")).toHaveAttribute("data-type", "txt");
+        // A markdown excerpt is markdown source: parse it, do not print it literally.
+        expect(screen.getByTestId("preview")).toHaveAttribute("data-type", "md");
+    });
+
+    it("renders a markdown original instead of the plain-text excerpt", async () => {
+        const downloadHandle = "/api/v1/knowledge/space/18/files/57/content/download?version_id=45&generation=1&epoch=1";
+        (URL as unknown as { createObjectURL: jest.Mock }).createObjectURL = jest.fn(() => "blob:markdown-original");
+        jest.mocked(getFilePreviewApi).mockResolvedValue({
+            original_url: downloadHandle,
+            preview_url: handle,
+            file_source: "space_upload",
+            source_url: "", final_url: "", web_title: "", media_kind: "text_excerpt", html_preview_url: "",
+        });
+        render(
+            <MemoryRouter initialEntries={["/knowledge/file/57?spaceId=18&name=emoji-cookbook.md"]}>
+                <Routes><Route path="/knowledge/file/:fileId" element={<FilePreviewPage />} /></Routes>
+            </MemoryRouter>,
+        );
+
+        // The original bytes keep the real structure; the excerpt is a truncation.
+        await waitFor(() => expect(request.get).toHaveBeenCalledWith(downloadHandle, { responseType: "blob" }));
+        await waitFor(() => expect(screen.getByTestId("preview")).toHaveAttribute("data-type", "md"));
+        expect(screen.getByTestId("preview")).toHaveAttribute("data-url", "blob:markdown-original");
+        expect(request.get).toHaveBeenCalledTimes(1);
     });
 
     it("does not fall back to a raw cross-context fetch when the client read fails", async () => {

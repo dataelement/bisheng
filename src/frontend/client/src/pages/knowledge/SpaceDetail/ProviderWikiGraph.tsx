@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { WikiGraph } from '~/api/knowledgeProviderWiki';
 import { useLocalize } from '~/hooks';
+import { canExpand } from './wikiGraphMerge';
 import { layoutWikiGraph, type LaidOutNode } from './wikiGraphLayout';
 
 /**
@@ -34,6 +35,14 @@ interface Props {
   selected: string;
   query?: string;
   onSelect: (slug: string) => void;
+  /** Ask the provider for this page's neighbourhood; the parent merges it in. */
+  onExpand?: (slug: string) => void;
+  /** Slug currently being expanded, so its ring can show progress. */
+  expanding?: string;
+  /** Total pages in the whole wiki, when the backend reported one. */
+  total?: number;
+  /** True when the canvas shows only a slice of the wiki. */
+  truncated?: boolean;
 }
 
 type View = { k: number; x: number; y: number };
@@ -41,7 +50,7 @@ type View = { k: number; x: number; y: number };
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 3;
 
-export function ProviderWikiGraph({ graph, selected, query = '', onSelect }: Props) {
+export function ProviderWikiGraph({ graph, selected, query = '', onSelect, onExpand, expanding, total, truncated }: Props) {
   const localize = useLocalize();
   const stageRef = useRef<HTMLDivElement | null>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -53,6 +62,7 @@ export function ProviderWikiGraph({ graph, selected, query = '', onSelect }: Pro
   const justDragged = useRef(false);
 
   const layout = useMemo(() => layoutWikiGraph(graph.nodes, graph.edges), [graph]);
+  const nodesBySlug = useMemo(() => new Map(graph.nodes.map(node => [node.slug, node])), [graph.nodes]);
   const markerId = `wiki-arrow-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
 
   useLayoutEffect(() => {
@@ -253,6 +263,8 @@ export function ProviderWikiGraph({ graph, selected, query = '', onSelect }: Pro
                 {visible.map(node => {
                   const isSelected = selected === node.slug;
                   const visibleByFilter = matches(node.title);
+                  const expandable = !!onExpand && canExpand(nodesBySlug.get(node.slug), node.degree);
+                  const isExpanding = expanding === node.slug;
                   return (
                     <g
                       key={node.slug}
@@ -261,9 +273,11 @@ export function ProviderWikiGraph({ graph, selected, query = '', onSelect }: Pro
                       role="button"
                       aria-label={node.title}
                       aria-pressed={isSelected}
+                      aria-busy={isExpanding || undefined}
                       opacity={visibleByFilter ? 1 : 0.18}
                       className="cursor-pointer outline-none"
                       onClick={() => selectNode(node.slug)}
+                      onDoubleClick={() => { if (onExpand) onExpand(node.slug); }}
                       onKeyDown={event => {
                         if (event.key === 'Enter' || event.key === ' ') {
                           event.preventDefault();
@@ -273,6 +287,17 @@ export function ProviderWikiGraph({ graph, selected, query = '', onSelect }: Pro
                     >
                       {/* A hit target wider than the dot: 4px is hard to click. */}
                       <circle r={Math.max(11, radiusOf(node))} fill="transparent" />
+                      {expandable && (
+                        <circle
+                          r={radiusOf(node) + 4}
+                          fill="none"
+                          stroke={tone[node.page_type] ?? fallbackTone}
+                          strokeOpacity={isExpanding ? 0.95 : 0.4}
+                          strokeWidth={1.2}
+                          strokeDasharray="3 3"
+                          className="pointer-events-none"
+                        />
+                      )}
                       {isSelected && (
                         <circle r={radiusOf(node) + 6} fill={tone[node.page_type] ?? fallbackTone} fillOpacity={0.22} />
                       )}
@@ -359,9 +384,12 @@ export function ProviderWikiGraph({ graph, selected, query = '', onSelect }: Pro
           <div className="mt-2 border-t border-border-base pt-2 text-text-3">
             {localize('com_knowledge.wiki.graph_node_count', {
               shown: visible.length,
-              total: layout.nodes.length,
+              total: total ?? layout.nodes.length,
             })}
           </div>
+          {truncated && onExpand && (
+            <div className="mt-1 text-text-3">{localize('com_knowledge.wiki.graph_expand_hint')}</div>
+          )}
           {selectedNode && (
             <div className="mt-1 truncate text-text-3" title={selectedNode.title}>
               {selectedNode.title}
