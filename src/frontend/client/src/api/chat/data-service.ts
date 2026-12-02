@@ -4,7 +4,7 @@ import { resolveUserAvatarUrl } from '@bisheng/identity';
 import type { AxiosResponse } from 'axios';
 import * as endpoints from './api-endpoints';
 import * as config from '~/types/chat/config';
-import request, { platformAuth } from '~/api/request';
+import request, { logoutBrowserSession, platformAuth } from '~/api/request';
 import { getPlatformAdminPanelUrl } from '~/utils/platformAdminUrl';
 import { canOpenPlatformAdminPanel, canOpenWorkbench } from '~/utils/platformAccess';
 import * as r from '~/types/chat/roles';
@@ -218,7 +218,7 @@ export const login = async (payload: t.TLoginUser): Promise<t.TLoginResponse> =>
 };
 
 export const logout = (): Promise<m.TLogoutResponse> => {
-  return platformAuth.logout().then(() => ({ message: '' }));
+  return logoutBrowserSession().then(() => ({ message: '' }));
 };
 
 export const register = (payload: t.TRegisterUser) => {

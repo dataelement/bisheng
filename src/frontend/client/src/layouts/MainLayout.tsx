@@ -36,9 +36,9 @@ import { WorkbenchSidebar } from "./WorkbenchSidebar";
 export default function MainLayout() {
   const { pathname, search } = useLocation();
   const outlet = useOutlet();
-  const { data: bsConfig } = useGetBsConfig();
-  useAgentToolPreferences(bsConfig?.tools);
   const { user, logout, isUserLoading } = useAuthContext();
+  const { data: bsConfig } = useGetBsConfig({ enabled: Boolean(user) && !isUserLoading });
+  useAgentToolPreferences(bsConfig?.tools);
   // F132: report the browser timezone for memory dates (once per change).
   useMemoryTimezone(user?.id != null ? String(user.id) : null);
   const localize = useLocalize();
