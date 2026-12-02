@@ -110,6 +110,8 @@
 - **原因**：代码核查显示 `guest_link.py`（`_validate_new_operator`）与 `guest_policy.py`（`_load_operator_payload`）已在保存与运行时强制校验本租户成员，不应在积分账本层破坏多租户隔离不变量（`INV-4`）。
 - **何时该重新考虑**：当免登录业务允许使用不属于目标租户的运行身份时。
 
+**运行身份角色范围（2026-12-02 用户确认）**：本租户的有效管理员可作为助手、工作流的免登录运行身份，与普通有效成员一样出现在候选列表并可保存；仍禁止新增全局超管，保留 `share` 动作授权及保存、执行时的本租户有效成员校验。`guest_link.py` 将候选准入与管理员权限提示分开判断，管理员仍显示“访客将拥有该管理员权限”的现有提示。此调整不改变默认运行账号、历史配置或积分扣费归属。
+
 **已准入用量的落库边界（2026-12-01）**：上述成员约束用于免登录入口的身份准入。已登录全局管理员沿现有 `require_model_operator`、模型归属/共享/上线校验和 `read_ledger_policy` 路径，在选中租户记录自己的模型调用；该路径不要求成为选中租户成员，也不分配成员积分额度。`DshUsageRepository.project_batch` 消费可信调用事件，只核对事件与 worker 租户一致并完成记账。没有用户策略或成员行可锁时，锁住仍保留的目标 `Tenant` 行，串行化首次明细/月汇总插入；不得因缺少成员关系阻断已准入事件落库。该处理同时支持 Redis 不可用时直接 SQL 记账，以及历史成员的存量用量。
 
 ### 决策 7：取消 `settings.dsh.enabled`，解耦全局「积分与计费总开关」
@@ -190,6 +192,7 @@
 | 6 | **`DshSettings` 启用了 `extra="forbid"`（strict 模式）** | 直接删除 `DshSettings.enabled` 而不做前置兼容剥离，会导致存量部署 YAML 中仍写着 `dsh.enabled` / `bs_client.enabled` 时服务启动直接报 `ValidationError` | `core/config/settings.py:normalize_client_settings` 兼容忽略旧 `enabled` 键并打 deprecation 告警 |
 | 7 | **工作流在 Celery 进程同步执行，且任务模式开放 API 在异步 Worker 执行** | 仅靠 HTTP 请求线程的 `ContextVar` 无法把 `open_api_unbilled` 和 `source_type`/`source_id` 传进 Celery 或 Linsight Worker，会导致开放 API 调工作流/深度研究误扣分 | 通过 `OpenApiExecutionSnapshot`（Celery）与 `session_model.api_meta["channel"] == OPEN_API_CHANNEL`（Linsight）显式恢复上下文 |
 | 8 | **全局管理员切换租户不会自动新增 `UserTenant` 成员行** | 已准入调用被落库阶段再次要求成员关系，会使 Stream 持续积压并触发 `projection_backpressure`，后续模型调用报用量不可用 | `dsh/domain/repositories/usage.py:project_batch` 在缺少策略/成员行时使用保留租户行作为事务锁；`test_usage_repository.py` 与 `test_projection_worker.py` 验证幂等入账、并发和背压恢复 |
+| 9 | **运行身份候选准入与管理员提示是不同判断** | 复用同一判断会排除已允许的本租户管理员，或在放开选择时丢失管理员权限提示 | `guest_link.py:_is_forbidden_operator` 仅拒绝新增全局超管；`_operator_is_admin` 保留管理员提示；`test_guest_tenant_admin_operator.py` 覆盖选择、保存、执行与成员失效拒绝 |
 
 ---
 
@@ -249,3 +252,4 @@
 |---|---|---|
 | 2026-11-24 | 初版（依据 PRD v1.0 与 2026-11-24 技术评审定稿编写） | F001 Spec 确认后进入 Design 阶段 |
 | 2026-12-01 | 明确身份准入与已准入用量投影的职责，允许无目标租户成员关系的管理员调用串行落库 | 修复管理员切换租户后的投影积压与模型调用不可用 |
+| 2026-12-02 | 允许有效的本租户管理员作为免登录运行身份，分离候选准入与管理员提示 | 用户确认允许本租户管理员作为运行身份；保留跨租户成员拒绝 |
