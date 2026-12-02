@@ -1,4 +1,5 @@
 // @ts-strict-ignore
+import { managementStreamUrl } from '~/api/request';
 import { createBrowserNetworkFailure, taskFailureMetadata, type FailureInfo } from '~/utils/failureInfo';
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getLinsightSessionVersionList, userInputLinsightEvent, userStopLinsightEvent } from "~/api/linsight";
@@ -87,7 +88,7 @@ export const useLinsightWebSocket = (versionId) => {
         }
 
         const websocket = MOCK ? new MockWebSocket(`xx`)
-            : new WebSocket(getWebSocketUrl(`${__APP_ENV__.BASE_URL}/api/v1/linsight/workbench/task-message-stream?session_version_id=${id}`));
+            : new WebSocket(managementStreamUrl(getWebSocketUrl(`${__APP_ENV__.BASE_URL}/api/v1/linsight/workbench/task-message-stream?session_version_id=${id}`)));
         connections[id] = websocket;
         ownedSocketRef.current = websocket;
 

@@ -1,8 +1,6 @@
 import { BrowserScopeSession, needsBrowserScope, isScopeReconfirmationChange } from "@bisheng/api-client";
 const session = new BrowserScopeSession();
-/** Request snapshots are learned from server responses, never restored as authority from storage. */
-const STORAGE_KEY = "bs:management-scope";
-
+/** Storage holds only this tab's preference; server responses confirm request snapshots. */
 
 export function managementRequestScope() {
   return session.tenant;
@@ -20,11 +18,6 @@ export function acceptManagementScope(value: unknown) {
 export function announceManagementScope(tenantId: number) {
   acceptManagementScope(tenantId);
   window.dispatchEvent(new Event("bisheng:management-scope-changed"));
-  try {
-    window.localStorage.setItem(STORAGE_KEY, `${tenantId}:${Date.now()}`);
-  } catch {
-    /* Cross-tab sync is optional; current-tab scope is already invalidated. */
-  }
 }
 
 export function requiresManagementScope(method: string, raw: string, baseURL?: string): boolean {
@@ -40,8 +33,8 @@ export function beginManagementScopeSwitch() {
 }
 
 export async function readManagementScope(
-  bootstrap: () => Promise<{scope_tenant_id: number; source?: string}>,
-  confirm: () => Promise<{scope_tenant_id: number; source?: string}>,
+  bootstrap: (tenant?: number) => Promise<{scope_tenant_id: number; source?: string}>,
+  confirm: (tenant?: number) => Promise<{scope_tenant_id: number; source?: string}>,
 ) {
   if (!session.isPaused) return session.ensure(bootstrap);
   try {
@@ -72,7 +65,7 @@ export function guardManagementResponse(
   )
     throw new Error("management_scope_stale");
   if (session.tenant !== null && tenantId !== session.tenant) {
-    announceManagementScope(tenantId);
+    session.pause();
     throw new Error("management_scope_changed");
   }
   if (session.tenant === null) throw new Error("management_scope_unavailable");

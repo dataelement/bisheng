@@ -11,14 +11,9 @@ export function useSpaceExitStatus(spaceId: string, active = true) {
   const [scopeRevision, setScopeRevision] = useState(0);
   useEffect(() => {
     const invalidate = () => setScopeRevision((value) => value + 1);
-    const onStorage = (event: StorageEvent) => {
-      if (event.key === 'bs:management-scope') invalidate();
-    };
     window.addEventListener('bisheng:management-scope-changed', invalidate);
-    window.addEventListener('storage', onStorage);
     return () => {
       window.removeEventListener('bisheng:management-scope-changed', invalidate);
-      window.removeEventListener('storage', onStorage);
     };
   }, []);
   const enabled = !!userId && !!spaceId && (active || requested);

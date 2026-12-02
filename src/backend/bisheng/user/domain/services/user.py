@@ -160,22 +160,12 @@ class UserService:
 
     @classmethod
     async def ainvalidate_jwt_after_account_disabled(cls, user_id: int) -> None:
-        """Invalidate issued JWTs through token_version and clear cached administrator scope."""
+        """Invalidate issued JWTs and revoke credentials after account disablement."""
         try:
             await UserDao.aincrement_token_version(user_id)
         except Exception as exc:
             logger.warning(
                 "aincrement_token_version failed after account disabled user_id=%s: %s",
-                user_id,
-                exc,
-            )
-        try:
-            from bisheng.admin.domain.services.tenant_scope import TenantScopeService
-
-            await TenantScopeService.clear_on_token_version_bump(user_id)
-        except Exception as exc:
-            logger.debug(
-                "clear_on_token_version_bump failed after account disabled user_id=%s: %s",
                 user_id,
                 exc,
             )

@@ -161,9 +161,6 @@ async def test_tenant_relocation_calls_atomic_profile_path(user_store, monkeypat
     ):
         monkeypatch.setattr(module.UserTenantSyncService, name, AsyncMock())
     monkeypatch.setattr(module.UserTenantSyncService, "_count_owned_resources", AsyncMock(return_value=0))
-    from bisheng.admin.domain.services.tenant_scope import TenantScopeService
-
-    monkeypatch.setattr(TenantScopeService, "clear_on_token_version_bump", AsyncMock())
     # Relocation also migrates personal tokens, which reaches Redis. This test has
     # no Redis, and the migration itself is covered by the open-api suite.
     from bisheng.open_api.domain.services.personal_token_service import PersonalTokenService

@@ -209,14 +209,13 @@ async def test_management_scope_http_requires_super_and_keeps_selection_when_tar
     monkeypatch.setattr(service.settings.multi_tenant, "enabled", True)
     current = {"scope_tenant_id": 2, "expires_at": None}
 
-    async def read(_user_id):
-        return dict(current)
+    async def read(_user_id, requested=None):
+        return {"scope_tenant_id": int(requested), "expires_at": None}
 
     async def change(_user_id, tenant_id, _context):
         if tenant_id == 3:
             raise TenantDisabledError()
-        current["scope_tenant_id"] = tenant_id
-        return dict(current)
+        return {"scope_tenant_id": tenant_id, "expires_at": None}
 
     monkeypatch.setattr(service, "read_service_account_scope", read)
     monkeypatch.setattr(service, "set_service_account_scope", change)
@@ -228,20 +227,20 @@ async def test_management_scope_http_requires_super_and_keeps_selection_when_tar
     register_open_api_exception_handlers(app)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://testserver") as client:
         url = "/api/v1/service-accounts/management-scope"
-        response = await client.get(url)
+        response = await client.get(url, headers={"X-Management-Tenant": "2"})
         assert response.json()["data"]["scope_tenant_id"] == 2
         root = await client.put(url, json={"tenant_id": 1})
         assert root.json()["data"]["scope_tenant_id"] == 1
         refused = await client.put(url, json={"tenant_id": 3})
         assert refused.json()["status_code"] == TenantDisabledError.Code
-        assert (await client.get(url)).json()["data"]["scope_tenant_id"] == 1
+        assert (await client.get(url, headers={"X-Management-Tenant": "2"})).json()["data"]["scope_tenant_id"] == 2
         for value in (None, 0, "2", -1):
             invalid = await client.put(url, json={"tenant_id": value})
             assert invalid.status_code == 422
         admin = admin.model_copy(update={"is_global_super": False, "tenant_id": 2})
         for response in (await client.get(url), await client.put(url, json={"tenant_id": 2})):
             assert response.json()["status_code"] == 26022
-    assert current["scope_tenant_id"] == 1
+    assert current["scope_tenant_id"] == 2
 
 
 @pytest.mark.parametrize("super_admin,writing", [(True, False), (True, True), (False, False)])
@@ -273,12 +272,14 @@ async def test_list_http_is_concrete_and_rejects_legacy_global_requests(open_api
 
     with bypass_tenant_filter():
         async with open_api_db() as db:
-            db.add_all([
-                Tenant(id=1, tenant_code="root", tenant_name="Root organization"),
-                Tenant(id=2, tenant_code="department", tenant_name="Department tenant"),
-                ServiceAccount(id=1, tenant_id=1, name="root-account", resource_owner_user_id=21),
-                ServiceAccount(id=2, tenant_id=2, name="department-account", resource_owner_user_id=22),
-            ])
+            db.add_all(
+                [
+                    Tenant(id=1, tenant_code="root", tenant_name="Root organization"),
+                    Tenant(id=2, tenant_code="department", tenant_name="Department tenant"),
+                    ServiceAccount(id=1, tenant_id=1, name="root-account", resource_owner_user_id=21),
+                    ServiceAccount(id=2, tenant_id=2, name="department-account", resource_owner_user_id=22),
+                ]
+            )
             await db.commit()
     operator = UserPayload(user_id=21, user_name="admin", tenant_id=1, user_role=[], is_global_super=True)
     app = FastAPI()

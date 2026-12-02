@@ -1,4 +1,5 @@
 // @ts-strict-ignore
+import { managementStreamUrl } from "@/controllers/request";
 import { Textarea } from '@bisheng/ui';
 import { Eraser, TerminalSquare, Variable } from "lucide-react";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -255,7 +256,7 @@ export default function FormModal({
         id.current,
         process.env.NODE_ENV === "development"
       );
-      const newWs = new WebSocket(urlWs);
+      const newWs = new WebSocket(managementStreamUrl(urlWs));
       newWs.onopen = () => {
         console.log("WebSocket connection established!");
       };

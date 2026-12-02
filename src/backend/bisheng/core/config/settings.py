@@ -400,12 +400,8 @@ class CeleryConf(BaseModel):
                 "task": "bisheng.worker.tenant_reconcile.tasks.reconcile_user_tenant_assignments",
                 "schedule": crontab.from_string("0 */6 * * *"),  # every 6 hours
             }
-        # v2.5.1 F019: 10min admin_scope Redis key sweep (AC-13).
-        if "admin_scope_cleanup" not in self.beat_schedule:
-            self.beat_schedule["admin_scope_cleanup"] = {
-                "task": "bisheng.worker.admin_scope.tasks.admin_scope_cleanup",
-                "schedule": crontab.from_string("*/10 * * * *"),  # every 10 minutes
-            }
+        # Browser management views no longer create Redis selections.
+        self.beat_schedule.pop("admin_scope_cleanup", None)
         if "file_scheduler_dispatch" not in self.beat_schedule:
             self.beat_schedule["file_scheduler_dispatch"] = {
                 "task": "bisheng.worker.knowledge.scheduler.trigger_dispatch_task",

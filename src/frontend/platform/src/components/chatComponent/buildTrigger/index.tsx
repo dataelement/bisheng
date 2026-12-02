@@ -1,4 +1,5 @@
 // @ts-strict-ignore
+import { managementStreamUrl } from "@/controllers/request";
 import { Transition } from "@headlessui/react";
 import { Zap } from "lucide-react";
 import { useContext, useState } from "react";
@@ -73,7 +74,7 @@ export default function BuildTrigger({
     let finished = false;
     let buildEnd = false
     const apiUrl = `${__APP_ENV__.BASE_URL}/api/v1/build/stream/${flowId}`;
-    const eventSource = new EventSource(apiUrl);
+    const eventSource = new EventSource(managementStreamUrl(apiUrl));
 
     eventSource.onmessage = (event) => {
       // If the event is parseable, return

@@ -164,7 +164,10 @@ def request(base, path, *, document=None, file=None, method="POST", _scope_only=
     token = os.environ.get("BISHENG_MANAGEMENT_TOKEN", "")
     if not token:
         raise ValueError("set BISHENG_MANAGEMENT_TOKEN to the authorized human session token")
-    headers = {"Cookie": "access_token_cookie=" + token}
+    tenant = os.environ.get("BISHENG_MANAGEMENT_TENANT_ID", "")
+    if not tenant.isascii() or not tenant.isdecimal() or int(tenant) <= 0:
+        raise ValueError("set BISHENG_MANAGEMENT_TENANT_ID to the intended active tenant")
+    headers = {"Cookie": "access_token_cookie=" + token, "X-Management-Tenant": tenant}
     parts = urlsplit(path).path.strip("/").split("/")
     if (
         method != "GET"
@@ -194,6 +197,8 @@ def request(base, path, *, document=None, file=None, method="POST", _scope_only=
         if _scope_only:
             if not scope or not scope.isdecimal() or int(scope) <= 0:
                 raise ValueError("management_scope_unavailable")
+            if int(scope) != int(tenant):
+                raise ValueError("management_scope_changed")
             return int(scope)
         return answer.get("data", answer)
     finally:
