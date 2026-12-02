@@ -2,13 +2,13 @@
 
 | 项 | 值 |
 |---|---|
-| 文档版本 | `0.3.0` |
+| 文档版本 | `0.3.1` |
 | 作者 | AI（sdd-design） |
 | 更新日期 | `2026-11-24` |
 | 状态 | `实施中` |
 | 需求依据 | `requirements.md` v0.2.0（Q2=A） |
 
-> **做什么**：Token「同步记录」弹窗统一展示同步/入库类执行；完整错误 ≤16KB 可复制；去掉汽车板配置区最近执行表。
+> **做什么**：Token「同步记录」弹窗统一展示同步/入库类执行；完整错误 ≤16KB 可复制。汽车板配置区「最近执行」保留，与弹窗同源。
 
 > **为什么**：需求 v0.2.0；存储复用已有汽车板 run 表，避免重复建表与历史迁移。
 
@@ -35,7 +35,7 @@
 
 ## 1. 方案摘要
 
-管理员在 Token 行打开「同步记录」，按 `developer_token_id` 分页查询 `filelib_scheduled_sync_run_log`。`job_code`（及展示映射）区分 file/sync、检化验 sync、汽车板；`file/sync` 与检化验在业务收尾写入同表；汽车板继续写同表。错误字段改为可存长文本，应用截断 16KB。配置区删除最近执行 UI。汽车板历史行已在表中，**无需 backfill**。
+管理员在 Token 行打开「同步记录」，按 `developer_token_id` 分页查询 `filelib_scheduled_sync_run_log`。`job_code`（及展示映射）区分 file/sync、检化验 sync、汽车板；`file/sync` 与检化验在业务收尾写入同表；汽车板继续写同表。错误字段改为可存长文本，应用截断 16KB。配置区「最近执行」继续按汽车板 `job_code` 查同一张表。汽车板历史行已在表中，**无需 backfill**。
 
 > **方案结论与状态**：复用旧表 — **已决定**（2026-11-24 用户同意）。整体编码授权仍待一句确认。
 
@@ -49,7 +49,7 @@
 
 | 改变 | 不做 | 沿用 |
 |---|---|---|
-| 扩 `error_message`（LargeText）；按 token 列表 API；同步路径显式写入；Platform 弹窗；删汽车板 runs UI | 新表；MCP/retrieve 记账；全局中间件；历史 backfill；一期清理 | 表名、汽车板既有写入、租户字段、`job_code` 区分任务 |
+| 扩 `error_message`（LargeText）；按 token 列表 API；同步路径显式写入；Platform 弹窗；汽车板配置区最近执行保留 | 新表；MCP/retrieve 记账；全局中间件；历史 backfill；一期清理 | 表名、汽车板既有写入、租户字段、`job_code` 区分任务 |
 
 ### 概念映射
 
@@ -67,7 +67,7 @@
 | INV-2 | 按 `developer_token_id` + 租户隔离 | list API 校验 Token 归属 |
 | INV-3 | 错误 ≤16KB；无 Token 明文 | 扩列 + truncate/redact |
 | INV-4 | 写失败不改同步结果 | best-effort |
-| INV-5 | 汽车板历史与新记录同表可见；配置区无 runs 表 | 查询同表；前端删 UI |
+| INV-5 | 汽车板历史与新记录同表可见；配置区最近执行与 Token 弹窗都能看到 | 查询同表；前端两处保留 |
 
 ## 3. 现状及目标架构
 
@@ -84,7 +84,7 @@ flowchart TB
 | 模块 | 现状 | 目标 |
 |---|---|---|
 | `filelib_scheduled_sync_run_log` | 汽车板专用写入；error 500 字 | 同步类共用；error 扩容；按 token 查询 |
-| Platform | 汽车板内嵌 runs | Token「同步记录」；删内嵌表 |
+| Platform | 汽车板内嵌 runs | Token「同步记录」；配置区最近执行保留 |
 | MCP / retrieve | — | 不写入 |
 
 ## 4. 核心流程与状态
@@ -152,14 +152,14 @@ flowchart TB
 
 ### 6.4 前端
 
-Token 表「同步记录」弹窗；错误详情+复制；汽车板删最近执行；hint 可选。
+Token 表「同步记录」弹窗；错误详情+复制；汽车板配置区最近执行保留。
 
 ## 7. 影响与依赖
 
 | 影响 | 说明 |
 |---|---|
 | 迁移 | 改列类型 + 索引；无新表 |
-| 汽车板旧 API `/runs` | 前端停用；后端可保留兼容 |
+| 汽车板旧 API `/runs` | 配置区继续使用；弹窗走 sync-records |
 | 写入量 | 仅同步类，可控 |
 | 双库 | LargeText / 索引按 dialect_helpers |
 
@@ -170,7 +170,7 @@ Token 表「同步记录」弹窗；错误详情+复制；汽车板删最近执�
 | AC-01～03 | pytest + 可选 vitest | |
 | AC-04 | file/sync 写、retrieve 不写 | |
 | AC-05 | 同表已有/新写汽车板行按 token 可查 | 无 backfill 任务 |
-| AC-06 | 前端无 runs 区块 | |
+| AC-06 | 配置区最近执行与 Token 弹窗都能看到汽车板行 | |
 | AC-07 | 不适用 | |
 
 ## 9. 发布与恢复
@@ -193,6 +193,7 @@ Token 表「同步记录」弹窗；错误详情+复制；汽车板删最近执�
 | 0.1.0 | 新表 + 中间件（Q2=B） |
 | 0.2.0 | Q2=A；显式写入；仍建议新表 |
 | 0.3.0 | **改为复用 `filelib_scheduled_sync_run_log`**；取消 backfill |
+| 0.3.1 | **Q1 改为 B**：配置区最近执行保留，弹窗同源 |
 
 ### 请确认
 
