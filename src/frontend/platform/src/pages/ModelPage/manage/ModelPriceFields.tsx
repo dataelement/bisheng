@@ -13,6 +13,7 @@ import {
     PRICE_FIELD_LABELS,
     ZERO_PRICING,
     convertPricing,
+    isPricingValid,
     isValidPrice,
     pricingFromCatalog,
     pricingStatus,
@@ -35,6 +36,7 @@ export function ModelPriceFields({ value, providerType, modelName, onChange }: M
     const { t } = useTranslation("model");
     const controlId = useId();
     const [match, setMatch] = useState<PriceCatalogMatch | null>(null);
+    const [conversionOutOfRange, setConversionOutOfRange] = useState(false);
     // Prices saved before (they carry a revision) or typed by the admin are never replaced.
     const touched = useRef(false);
     const latest = useRef({ value, onChange });
@@ -71,6 +73,7 @@ export function ModelPriceFields({ value, providerType, modelName, onChange }: M
     }, [providerType, modelName]);
 
     const handleEdit = (changes: Partial<ModelPricing>) => {
+        setConversionOutOfRange(false);
         touched.current = true;
         onChange(withPrices(value, { ...shown, ...changes }));
     };
@@ -81,12 +84,18 @@ export function ModelPriceFields({ value, providerType, modelName, onChange }: M
             conversion.current = null;
             return handleEdit(converted.before);
         }
-        if (!rate) return;
+        if (!rate || !isPricingValid(shown)) return;
         const after = convertPricing(shown, next, rate);
+        // A failed conversion must leave every price and the currency untouched.
+        if (!isPricingValid(after)) {
+            setConversionOutOfRange(true);
+            return;
+        }
         conversion.current = { before: shown, after };
         handleEdit(after);
     };
     const handleRestore = (prices: ModelPricing) => {
+        setConversionOutOfRange(false);
         conversion.current = null;
         touched.current = true;
         onChange(withPrices(value, prices));
@@ -158,6 +167,9 @@ export function ModelPriceFields({ value, providerType, modelName, onChange }: M
                 <p role="alert" className="text-xs text-destructive">
                     {t("model.pricing.invalid")}
                 </p>
+            )}
+            {conversionOutOfRange && (
+                <p role="alert" className="text-xs text-destructive">{t("model.pricing.conversionOutOfRange")}</p>
             )}
             {unavailable && !converted && (
                 <p className="text-xs text-muted-foreground">{t("model.pricing.noRate")}</p>

@@ -291,6 +291,7 @@
       "restore": "Restore official price",
       "converted": "Converted from {{from}} to {{to}} at 1 USD = {{rate}} CNY.",
       "noRate": "The exchange rate in credit settings is unavailable, so the currency can't be switched right now.",
+      "conversionOutOfRange": "A converted price exceeds 999999.999999. The original currency and prices have been kept. Adjust the price before switching.",
       "confirmTitle": "Save the new price?",
       "confirmHelp": "Calls that start after saving use the new price; earlier calls are not affected.",
       "confirmOk": "Save",
