@@ -35,6 +35,9 @@ from bisheng.knowledge.domain.repositories.implementations.knowledge_document_re
 from bisheng.knowledge.domain.repositories.implementations.knowledge_document_version_repository_impl import (
     KnowledgeDocumentVersionRepositoryImpl,
 )
+from bisheng.knowledge.domain.repositories.implementations.knowledge_file_repository_impl import (
+    KnowledgeFileRepositoryImpl,
+)
 from bisheng.knowledge.domain.services.knowledge_service import KnowledgeService
 from bisheng.knowledge.domain.services.knowledge_space_chat_service import KnowledgeSpaceChatService
 from bisheng.knowledge.domain.services.knowledge_space_service import KnowledgeSpaceService
@@ -74,7 +77,20 @@ async def knowledge_repositories():
 
 
 def _space_service(request: Request, login_user, version_repo, doc_repo) -> KnowledgeSpaceService:
-    service = KnowledgeSpaceService(request=request, login_user=login_user)
+    """Build the space service for the MCP path.
+
+    The REST path injects the knowledge file repository through the DI factory
+    (see knowledge/api/dependencies.py). The MCP path builds the repositories
+    itself, so it has to provide the file repository as well: folder enrichment
+    in list_space_children raises RuntimeError without it.
+    """
+    session = getattr(version_repo, "session", None)
+    file_repo = KnowledgeFileRepositoryImpl(session) if session is not None else None
+    service = KnowledgeSpaceService(
+        request=request,
+        login_user=login_user,
+        knowledge_file_repo=file_repo,
+    )
     service.version_repo = version_repo
     service.doc_repo = doc_repo
     return service
