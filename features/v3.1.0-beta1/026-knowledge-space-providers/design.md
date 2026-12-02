@@ -74,6 +74,18 @@
 前端同一处问题：删除是丢给 worker 的异步作业（一次纯本地文件夹删除实测约 20 s 才 finalize），而删除对话框原来**不轮询**——只有用户手动点「刷新状态」才会前进。用户直接关掉对话框时列表不会刷新，被删的那一行就留到下次整页加载。现在 dialog 在 `dispatched` 期间每 1.5 s 后台轮询（`status(true)`，不触发"检查中"闪烁），成功即自动关闭并触发列表刷新；`deleteItems` 在非成功返回时也会刷新一次，兜住"关掉对话框但作业已完成"的情形。
 
 
+### 4.1.3 图谱改为 overview + 逐节点 ego（2026-12-02）
+
+原先 `/wiki/graph` 不传任何参数，拿的是上游默认的 `overview` 切片（500 条上限），却把 `meta` 丢掉、只回 `nodes/edges`：超过 500 页的库在界面上看不出被截断，也没有展开入口。现在按上游自己的切片语义接入：
+
+- **参数透传。** `GET /{space_id}/wiki/graph` 新增 `mode`（`overview` | `ego`）、`center`、`depth`（1–3）、`limit`（1–2000）；默认 `overview, limit=500`，与上游 handler 的边界一致。空间、代次、`visible` 权限与会话内的固定绑定不变。
+- **`meta` 必达。** 响应增加 `meta{mode,total,returned,truncated,center?,depth?}`，前端据 `total` 显示「已显示 X / 共 Y」。上游没有 `meta` 时 `overview` 仍可打开（合成 `total=returned`，不谎报截断）；`ego` 一律拒绝——无法证明这是请求的子图。
+- **ego 自证。** 上游若忽略 `mode` 会回一份 overview，直接合并会「以错误节点为中心重画」。因此 ego 响应的 `meta.mode` 必须为 `ego` 且 `meta.center` 等于请求的 slug，否则按 `WikiUnavailable` 拒绝，前端提示展开失败并保留原画布。
+- **节点度数。** 映射补回 `link_count`（缺失或非法降级为 0）。前端用它与画布内已绘制度数比较，决定是否画虚线环；无该字段的旧后端不画环，但双击与「展开相邻页面」按钮仍会发起一次 ego 请求。
+- **前端合并。** 打开时一次 overview；展开时按节点各发一次 ego，`mergeWikiGraph` 按 slug / `source→target` 去重后并入。切换空间、身份、租户或代次后丢弃迟到切片。
+- **验证。** 后端 `test/knowledge/test_f026_wiki.py` 34 例（含 overview 截断 meta、ego 透传、上游不认 mode 时拒绝、未知 mode 拒绝）；前端 `wikiGraphMerge.test.ts` + `ProviderWikiGraph.test.tsx` 19 例。均未做真实远端浏览器联调。
+
+
 ### 4.2 不设建库预设（2026-11-25）
 
 WeKnora 侧的常规修改不应要求同步修改毕昇配置，也不应让已建空间失效。
