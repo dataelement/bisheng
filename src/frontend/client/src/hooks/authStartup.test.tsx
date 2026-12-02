@@ -1,5 +1,5 @@
-import { act, render, screen, waitFor, cleanup } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, render, screen, waitFor, cleanup, fireEvent } from '@testing-library/react';
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import type { ComponentType, PropsWithChildren } from 'react';
 // Exercise the existing state model with its real test provider.
 const { RecoilRoot } = jest.requireActual<{ RecoilRoot: ComponentType<PropsWithChildren> }>('recoil');
@@ -18,6 +18,8 @@ const mockTranslate = (key: string) => key;
 let mockSubscription: ((event?: AuthEvent) => void) | undefined;
 const mockInitialize = jest.fn();
 const mockGetUser = jest.fn();
+const mockGetConfig = jest.fn().mockResolvedValue({});
+const mockMutateLogout = jest.fn();
 const mockRefresh = jest.fn().mockResolvedValue(false);
 jest.mock('~/api/request', () => ({ platformAuth: {
   initialize: (...args: unknown[]) => mockInitialize(...args), refresh: (...args: unknown[]) => mockRefresh(...args),
@@ -26,27 +28,33 @@ jest.mock('~/api/request', () => ({ platformAuth: {
 jest.mock('~/types/chat', () => ({ SystemRoles: { USER: 'USER', ADMIN: 'ADMIN' }, setTokenHeader: jest.fn() }));
 jest.mock('~/store', () => ({ __esModule: true, default: jest.requireActual('~/store/user').default }));
 jest.mock('~/hooks/queries/data-provider', () => ({
-  useGetBsConfig: () => ({ data: undefined }), useGetRole: () => ({ data: null }),
-  useLoginUserMutation: () => ({ mutate: jest.fn() }), useLogoutUserMutation: (options: typeof mockLogoutOptions) => { mockLogoutOptions = options; return { mutate: jest.fn() }; },
+  useGetBsConfig: () => jest.requireActual('@tanstack/react-query').useQuery(['bishengConfig'], () => mockGetConfig(), { retry: false }),
+  useGetRole: () => ({ data: null }),
+  useLoginUserMutation: () => ({ mutate: jest.fn() }), useLogoutUserMutation: (options: typeof mockLogoutOptions) => { mockLogoutOptions = options; return { mutate: mockMutateLogout }; },
   useGetUserQuery: (config: { enabled: boolean }) => jest.requireActual('@tanstack/react-query').useQuery(['user'], () => mockGetUser(), { enabled: config.enabled, retry: false }),
 }));
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: mockTranslate }) }));
 jest.mock('@bisheng/api-client', () => ({ requestHostAuthRenewal: jest.fn() }));
 jest.mock('~/utils/platformAdminUrl', () => ({ getPlatformAdminPanelUrl: () => '/admin' }));
+jest.mock('~/components/ui/icon/Loading', () => ({ LoadingIcon: () => <span>Signing out</span> }));
 const profile = (name: string) => ({ id: name, _id: name, name, role: 'USER' });
 function Child() {
   const context = useAuthContext();
   const location = useLocation();
-  return <p data-loading={String(context.isUserLoading)} data-path={location.pathname}>{context.user?.name ?? 'anonymous'}|{String(context.isAuthenticated)}</p>;
+  return <><button onClick={context.logout}>Sign out</button><p data-loading={String(context.isUserLoading)} data-path={location.pathname}>{context.user?.name ?? 'anonymous'}|{String(context.isAuthenticated)}</p></>;
 }
-function mount() {
+function ConfigConsumer() {
+  useQuery(['workbench-config'], () => mockGetConfig(), { retry: false });
+  return <span>Protected workspace</span>;
+}
+function mount(withConfig = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, cacheTime: 0 } }, logger: { log: () => {}, warn: console.warn, error: () => {} } });
   render(<QueryClientProvider client={client}><RecoilRoot><MemoryRouter>
-    <AuthContextProvider authConfig={{ test: true, loginRedirect: '' }}><Child /></AuthContextProvider>
+    <AuthContextProvider authConfig={{ test: true, loginRedirect: '' }}><Child />{withConfig && <ConfigConsumer />}</AuthContextProvider>
   </MemoryRouter></RecoilRoot></QueryClientProvider>);
   return client;
 }
-beforeEach(() => { mockHostPending = false; mockSnapshot = browserSession; mockLogoutOptions = undefined; mockSubscription = undefined; mockInitialize.mockReset(); mockInitialize.mockImplementation(async () => mockSnapshot); mockGetUser.mockReset(); mockGetUser.mockResolvedValue(profile('Alice')); });
+beforeEach(() => { mockHostPending = false; mockSnapshot = browserSession; mockLogoutOptions = undefined; mockSubscription = undefined; mockInitialize.mockReset(); mockInitialize.mockImplementation(async () => mockSnapshot); mockGetUser.mockReset(); mockGetUser.mockResolvedValue(profile('Alice')); mockGetConfig.mockClear(); mockMutateLogout.mockReset(); });
 afterEach(cleanup);
 it('waits for shared initialization before the identity query or route consumers mount', async () => {
   let finish: ((value: AuthSessionMetadata) => void) | undefined;
@@ -69,6 +77,19 @@ it('clears old identity and cached business data on cross-tab logout', async () 
   await screen.findByText('anonymous|false');
   expect(client.getQueryData(['old-account-business'])).toBeUndefined();
   expect(mockGetUser).toHaveBeenCalledTimes(calls);
+});
+it('does not restart protected configuration while local logout waits for remote revocation', async () => {
+  mockMutateLogout.mockImplementation(() => {
+    mockSnapshot = null;
+    mockSubscription?.({ type: 'logout', session: browserSession.session_id });
+  });
+  mount(true);
+  await screen.findByText('Alice|true');
+  const calls = mockGetConfig.mock.calls.length;
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Sign out' })); });
+  expect(screen.queryByText('Protected workspace')).not.toBeInTheDocument();
+  expect(mockMutateLogout).toHaveBeenCalledTimes(1);
+  expect(mockGetConfig).toHaveBeenCalledTimes(calls);
 });
 it('fetches the new account after cross-tab login and fences late old query results', async () => {
   let oldFinish: ((value: ReturnType<typeof profile>) => void) | undefined;

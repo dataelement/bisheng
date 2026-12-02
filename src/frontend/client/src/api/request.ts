@@ -43,6 +43,12 @@ export const platformAuth = new BrowserAuthSession(async (method, path, data, he
     platformAuthTransport: true, timeout: 15000, validateStatus: () => true });
 });
 
+let logoutRequest: Promise<void> | null = null;
+export function logoutBrowserSession(): Promise<void> {
+  logoutRequest ??= platformAuth.logout().finally(() => { logoutRequest = null; });
+  return logoutRequest;
+}
+
 export const SERVICE_MAINTENANCE_EVENT = "bs:service-maintenance";
 
 // Keep the public probe on the same gateway without auth redirects or recursive failure checks.
@@ -302,6 +308,10 @@ const responsePresentation = new WeakMap<object, ErrorPresentation>();
 customAxios.interceptors.response.use(
   async (response) => {
     if (response.config?.platformAuthTransport) return response;
+    if (logoutRequest && (isAccessExpired(response.data) || isDefinitiveAuthFailure(response.data))) {
+      responsePresentation.set(response, 'global');
+      return Promise.reject(await normalizeRequestFailure(response.data, response));
+    }
     if (isAccessExpired(response.data) && !response.config?.platformAuthRetry) {
       if (await platformAuth.refresh()) return customAxios.request({ ...response.config, platformAuthRetry: true });
       requestHostAuthRenewal();
@@ -396,6 +406,11 @@ customAxios.interceptors.response.use(
   },
   async (error) => {
     if (error?.config?.platformAuthTransport || error instanceof AuthSessionError) return Promise.reject(error);
+    if (logoutRequest && error?.response?.status === 401) {
+      // Revocation owns navigation; old requests must not abandon its auth lock.
+      responsePresentation.set(error.response, 'global');
+      return Promise.reject(error);
+    }
     if (isAccessExpired(error) && !error?.config?.platformAuthRetry) {
       if (await platformAuth.refresh()) return customAxios.request({ ...error.config, platformAuthRetry: true });
       requestHostAuthRenewal();
