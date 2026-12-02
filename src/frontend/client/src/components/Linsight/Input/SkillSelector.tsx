@@ -106,7 +106,7 @@ function CommandSkillRow({ skill, isChecked, onToggle }: SkillRowProps) {
             contentClassName="max-w-[400px]"
         >
             <DropdownMenuItem
-                className="dsh-command-skill-row"
+                className="dsh-command-picker-row"
                 role="menuitemcheckbox"
                 aria-checked={isChecked}
                 onSelect={(event) => {
@@ -118,7 +118,7 @@ function CommandSkillRow({ skill, isChecked, onToggle }: SkillRowProps) {
                 {skill.description && (
                     <span ref={descRef} className="dsh-command-description">{skill.description}</span>
                 )}
-                {isChecked && <Outlined.Check size={14} className="shrink-0 text-blue-500" />}
+                {isChecked && <Outlined.Check size={14} className="ml-auto shrink-0 text-text-1" aria-hidden />}
             </DropdownMenuItem>
         </SharedTooltip>
     );
@@ -192,17 +192,17 @@ export function SkillSelector({ selected, onChange, layout }: SkillSelectorProps
     // retains the standard page layout. Both use the same filtering and selection.
     if (layout === 'command') {
         return (
-            <div className="dsh-skill-picker">
+            <div className="dsh-command-picker">
                 <input
-                    className="dsh-skill-picker-search"
+                    className="dsh-command-picker-search"
+                    role="searchbox"
+                    data-composer-picker-search
                     aria-label={localize('com_linsight_skill_search')}
                     placeholder={localize('com_linsight_skill_search')}
                     value={keyword}
                     onChange={(event) => setKeyword(event.target.value)}
-                    onClick={(event) => event.stopPropagation()}
-                    onKeyDown={(event) => event.stopPropagation()}
                 />
-                <div ref={listAreaRef} style={keyword ? { minHeight: unfilteredHeight } : undefined}>
+                <div className="dsh-command-picker-list">
                     {isFetching && skills.length === 0 ? (
                         <div className="flex justify-center py-4">
                             <Loader2 size={16} className="animate-spin text-text-3" />

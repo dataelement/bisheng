@@ -2974,7 +2974,6 @@
   },
   "dshChat": {
     "loadMoreKnowledge": "加载更多",
-    "backToCapabilities": "返回添加菜单",
     "uploadDescription": "添加本地文件到当前对话",
     "knowledgeDescription": "选择参与上下文的知识空间",
     "searchDescription": "检索互联网中的实时信息",
@@ -2984,8 +2983,6 @@
     "addContext": "添加上下文",
     "selectKnowledge": "选择知识空间",
     "searchKnowledge": "搜索知识空间",
-    "selectedKnowledge": "已选 {{count}} 个知识空间",
-    "confirmKnowledge": "确认添加",
     "knowledgeLoadError": "知识空间加载失败",
     "retryKnowledge": "重试",
     "loadingKnowledge": "正在加载知识空间…",

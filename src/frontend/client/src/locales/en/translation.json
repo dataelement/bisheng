@@ -3045,7 +3045,6 @@
   },
   "dshChat": {
     "loadMoreKnowledge": "Load more",
-    "backToCapabilities": "Back to capabilities",
     "uploadDescription": "Add local files to this conversation",
     "knowledgeDescription": "Choose knowledge spaces for context",
     "searchDescription": "Search the web for current information",
@@ -3055,8 +3054,6 @@
     "addContext": "Add context",
     "selectKnowledge": "Select knowledge spaces",
     "searchKnowledge": "Search knowledge spaces",
-    "selectedKnowledge": "{{count}} knowledge spaces selected",
-    "confirmKnowledge": "Confirm",
     "knowledgeLoadError": "Could not load knowledge spaces",
     "retryKnowledge": "Retry",
     "loadingKnowledge": "Loading knowledge spaces…",

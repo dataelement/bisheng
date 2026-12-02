@@ -1,31 +1,21 @@
-import { readDesktopPresentation } from "~/utils/clientEnvironment";
-import { useLayoutEffect, useState } from "react";
-import { BookOpen } from "lucide-react";
-import { Button, Checkbox, Modal, SearchInput } from "@bisheng/ui";
+import type { ComponentProps } from "react";
+import { Item as MenuItem } from "@radix-ui/react-dropdown-menu";
+import { Outlined } from "bisheng-icons";
+import { Button } from "@bisheng/ui";
 import { useLocalize } from "~/hooks";
-import { useKnowledgeSpaceAccess } from "~/hooks/useKnowledgeSpaceAccess";
+import { useScrollRevealRef } from "~/hooks/useScrollRevealRef";
+import { DropdownMenuItem } from "~/components/ui/DropdownMenu";
 import type { KnowledgeItem } from "./knowledgeTypes";
-
-export interface KnowledgePickerGroup {
-  key: string;
-  label?: string;
-  items: Array<{
-    id: string | number;
-    name: string;
-    updatedAt?: string | null;
-  }>;
-}
 
 export interface KnowledgePickerSelectionProps {
   value: KnowledgeItem[];
-  onConfirm: (value: KnowledgeItem[]) => void;
-  onClose: () => void;
+  onChange: (value: KnowledgeItem[]) => void;
 }
 
 interface KnowledgePickerDialogProps extends KnowledgePickerSelectionProps {
   keyword: string;
   onKeywordChange: (keyword: string) => void;
-  groups: KnowledgePickerGroup[];
+  spaces: Array<{ id: string | number; name: string }>;
   isFetching: boolean;
   isError: boolean;
   onRetry: () => void;
@@ -35,14 +25,26 @@ interface KnowledgePickerDialogProps extends KnowledgePickerSelectionProps {
 
 const MAX_SELECTED = 50;
 
-/** Keep a space draft until confirmation, including across searches. */
+function PickerAction({ onAction, ...props }: ComponentProps<typeof Button> & {
+  onAction: () => void;
+}) {
+  // Register the button with the menu's keyboard navigation while keeping its button styles.
+  return (
+    <MenuItem asChild disabled={props.disabled || props.loading} onSelect={(event) => {
+      event.preventDefault();
+      onAction();
+    }}>
+      <Button {...props} type="button" data-knowledge-action />
+    </MenuItem>
+  );
+}
+
 export function KnowledgePickerDialog({
   value,
-  onConfirm,
-  onClose,
+  onChange,
   keyword,
   onKeywordChange,
-  groups,
+  spaces,
   isFetching,
   isError,
   onRetry,
@@ -50,180 +52,110 @@ export function KnowledgePickerDialog({
   onLoadMore,
 }: KnowledgePickerDialogProps) {
   const localize = useLocalize();
-  useLayoutEffect(() => {
-    const presentation = readDesktopPresentation();
-    presentation?.reportKnowledgeDialog?.(true);
-    return () => presentation?.reportKnowledgeDialog?.(false);
-  }, []);
-  const [draft, setDraft] = useState(() =>
-    value.filter((item) => item.type === "space"),
-  );
-  const access = useKnowledgeSpaceAccess(draft, "knowledge-picker");
-  const available = access.available;
-  const selectedIds = new Set(available.map((item) => String(item.id)));
-  const copy = {
-    title: "dshChat.selectKnowledge",
-    search: "dshChat.searchKnowledge",
-    column: "dshChat.knowledgeColumn",
-    selected: "dshChat.selectedKnowledge",
-    loadError: "dshChat.knowledgeLoadError",
-    loading: "dshChat.loadingKnowledge",
-    noMatch: "dshChat.noKnowledgeMatch",
-    empty: "dshChat.noKnowledge",
-    limit: "dshChat.knowledgeLimit",
-  } as const;
+  const listRef = useScrollRevealRef<HTMLDivElement>();
+  const selectedIds = new Set(value.filter((item) => item.type === "space").map((item) => String(item.id)));
+  const limitReached = selectedIds.size >= MAX_SELECTED;
+  const searchLabel = localize("dshChat.searchKnowledge");
 
   const handleToggle = (id: string, name: string) => {
-    setDraft((current) => {
-      const allowed = current.filter((item) => selectedIds.has(String(item.id)));
-      return allowed.some((item) => String(item.id) === id)
-        ? allowed.filter((item) => String(item.id) !== id)
-        : allowed.length < MAX_SELECTED
-          ? [...allowed, { id, name, type: "space" }]
-          : allowed;
-    });
-  };
-  const handleConfirm = () => {
-    onConfirm([...value.filter((item) => item.type !== "space"), ...available]);
-    onClose();
+    if (selectedIds.has(id)) {
+      onChange(value.filter((item) => item.type !== "space" || String(item.id) !== id));
+    } else if (!limitReached) {
+      onChange([...value, { id, name, type: "space" }]);
+    }
   };
 
-  return (
-    <Modal
-      open
-      onOpenChange={(open) => {
-        if (!open) onClose();
+  const search = (
+    <input
+      type="text"
+      role="searchbox"
+      data-composer-picker-search
+      className="dsh-command-picker-search"
+      value={keyword}
+      onChange={(event) => onKeywordChange(event.target.value)}
+      placeholder={searchLabel}
+      aria-label={searchLabel}
+    />
+  );
+  const loadMore = hasMore && !isError && (
+    <PickerAction color="default" variant="outlined" loading={isFetching} onAction={() => onLoadMore?.()}>
+      {localize("dshChat.loadMoreKnowledge")}
+    </PickerAction>
+  );
+  const list = (
+    <div
+      ref={listRef}
+      className="dsh-command-picker-list scrollbar-on-scroll"
+      aria-busy={isFetching}
+      onScroll={(event) => {
+        const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
+        if (
+          hasMore &&
+          !isFetching &&
+          scrollHeight - scrollTop <= clientHeight + 16
+        )
+          onLoadMore?.();
       }}
-      title={localize(copy.title)}
-      closeLabel={localize("com_ui_close")}
-      className="dsh-knowledge-dialog"
-      overlayClassName="dsh-knowledge-overlay"
-      bodyClassName="flex flex-col"
-      footer={
-        <>
-          <span
-            className="mr-auto self-center text-body-sm text-text-3"
-            aria-live="polite"
-          >
-            {localize(copy.selected, { count: available.length })}
-          </span>
-          <Button
-            color="default"
-            variant="outlined"
-            className="dsh-knowledge-cancel"
-            onClick={onClose}
-          >
-            {localize("com_ui_cancel")}
-          </Button>
-          <Button onClick={handleConfirm} disabled={isError || isFetching || access.checking || access.failed}>
-            {localize("dshChat.confirmKnowledge")}
-          </Button>
-        </>
-      }
     >
-      <SearchInput
-        value={keyword}
-        onChange={(event) => onKeywordChange(event.target.value)}
-        placeholder={localize(copy.search)}
-        aria-label={localize(copy.search)}
-      />
-      <div className="dsh-knowledge-columns">
-        <span>{localize(copy.column)}</span>
-        <span>{localize("dshChat.modifiedColumn")}</span>
-      </div>
-      <div
-        className="dsh-knowledge-list mt-4 min-h-[200px] overflow-y-auto"
-        aria-busy={isFetching}
-        onScroll={(event) => {
-          const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
-          if (
-            hasMore &&
-            !isFetching &&
-            scrollHeight - scrollTop <= clientHeight + 16
-          )
-            onLoadMore?.();
-        }}
-      >
-        {isError ? (
-          <div
-            role="alert"
-            className="flex flex-col items-center gap-3 py-10 text-text-3"
-          >
-            <span>{localize(copy.loadError)}</span>
-            <Button color="default" variant="outlined" onClick={onRetry}>
-              {localize("dshChat.retryKnowledge")}
-            </Button>
-          </div>
-        ) : isFetching && groups.length === 0 ? (
-          <p role="status" className="py-10 text-center text-text-3">
-            {localize(copy.loading)}
-          </p>
-        ) : groups.length === 0 && !hasMore ? (
-          <p role="status" className="py-10 text-center text-text-3">
-            {localize(keyword.trim() ? copy.noMatch : copy.empty)}
-          </p>
-        ) : (
-          groups.map((group) => (
-            <section key={group.key} className="mb-4">
-              {group.label && (
-                <h3 className="mb-2 text-body-sm text-text-3">{group.label}</h3>
-              )}
-              {group.items
-                .filter((item) => item.id != null && String(item.id) !== "")
-                .map((item) => {
-                  const id = String(item.id);
-                  const checked = selectedIds.has(id);
-                  return (
-                    <label
-                      key={id}
-                      className="dsh-knowledge-row flex cursor-pointer items-center gap-3 rounded-lg px-2 py-3 hover:bg-fill-2"
-                      data-selected={checked}
-                    >
-                      <Checkbox
-                        checked={checked}
-                        disabled={!checked && available.length >= MAX_SELECTED}
-                        onCheckedChange={() => handleToggle(id, item.name)}
-                        aria-label={item.name}
-                      />
-                      <span className="dsh-knowledge-icon">
-                        <BookOpen size={18} aria-hidden />
-                      </span>
-                      <span
-                        className="min-w-0 flex-1 truncate text-body text-text-1"
-                        title={item.name}
-                      >
-                        {item.name}
-                      </span>
-                      <time
-                        className="dsh-knowledge-modified"
-                        dateTime={item.updatedAt ?? undefined}
-                      >
-                        {item.updatedAt &&
-                        !Number.isNaN(Date.parse(item.updatedAt))
-                          ? new Date(item.updatedAt).toLocaleDateString()
-                          : "—"}
-                      </time>
-                    </label>
-                  );
-                })}
-            </section>
-          ))
-        )}
-        {isFetching && groups.length > 0 && (
-          <p role="status" className="py-3 text-center text-text-3">
-            {localize(copy.loading)}
-          </p>
-        )}
-      </div>
-      {hasMore && !isError && <Button color="default" variant="outlined" loading={isFetching} onClick={onLoadMore}>
-        {localize("dshChat.loadMoreKnowledge")}
-      </Button>}
-      {access.message && <p role="status" className="text-body-sm text-danger">{access.message}</p>}
-      {available.length >= MAX_SELECTED && (
-        <p role="status" className="text-body-sm text-text-3">
-          {localize(copy.limit)}
+      {isError ? (
+        <div
+          role="alert"
+          className="flex h-full min-h-24 flex-col items-center justify-center gap-3 py-4 text-text-3"
+        >
+          <span>{localize("dshChat.knowledgeLoadError")}</span>
+          <PickerAction color="default" variant="outlined" onAction={onRetry}>
+            {localize("dshChat.retryKnowledge")}
+          </PickerAction>
+        </div>
+      ) : isFetching && spaces.length === 0 ? (
+        <p role="status" className="grid h-full min-h-24 place-items-center px-2 text-center text-text-3">
+          {localize("dshChat.loadingKnowledge")}
+        </p>
+      ) : spaces.length === 0 && !hasMore ? (
+        <p role="status" className="grid h-full min-h-24 place-items-center px-2 text-center text-text-3">
+          {localize(keyword.trim() ? "dshChat.noKnowledgeMatch" : "dshChat.noKnowledge")}
+        </p>
+      ) : (
+        <div>
+          {spaces
+            .filter((item) => item.id != null && String(item.id) !== "")
+            .map((item) => {
+              const id = String(item.id);
+              const checked = selectedIds.has(id);
+              return (
+                <DropdownMenuItem
+                  key={id}
+                  className="dsh-command-picker-row"
+                  role="menuitemcheckbox"
+                  aria-checked={checked}
+                  disabled={!checked && limitReached}
+                  onSelect={(event) => {
+                    event.preventDefault();
+                    handleToggle(id, item.name);
+                  }}
+                >
+                  <span className="dsh-command-name" title={item.name}>{item.name}</span>
+                  <span className="dsh-command-picker-check" aria-hidden>
+                    {checked && <Outlined.Check size={14} />}
+                  </span>
+                </DropdownMenuItem>
+              );
+            })}
+        </div>
+      )}
+      {isFetching && spaces.length > 0 && (
+        <p role="status" className="py-3 text-center text-text-3">
+          {localize("dshChat.loadingKnowledge")}
         </p>
       )}
-    </Modal>
+      {loadMore}
+    </div>
+  );
+  return (
+    <div className="dsh-command-picker">
+      {search}
+      {limitReached && <p role="status" className="px-2 text-body-sm text-text-3">{localize("dshChat.knowledgeLimit")}</p>}
+      {list}
+    </div>
   );
 }
