@@ -10,7 +10,11 @@ from bisheng.dsh.domain.services.web_session import create_web_session
 router = APIRouter(route_class=DshRoute)
 
 
-@router.post("/dsh/web-session")
+@router.post(
+    "/dsh/web-session",
+    deprecated=True,
+    description="Legacy DSH credentials only. Platform clients must use POST /api/v1/auth/web-session and consume its one-time ticket.",
+)
 async def web_session(request: Request, runtime: DshRuntime = Depends(get_runtime)):
     if len(request.headers.getlist("authorization")) != 1:
         raise DshInvalidAccessTokenError()

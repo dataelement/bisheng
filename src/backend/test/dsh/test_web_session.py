@@ -11,6 +11,9 @@ from bisheng.common.errcode.dsh import DshInvalidAccessTokenError
 from bisheng.core.config.dsh import DshSettings
 from bisheng.dsh.domain.services import web_session
 from bisheng.dsh.domain.services.access import DshPrincipal
+from test.platform_auth.test_platform_session import runtime as _platform_runtime
+
+platform_runtime = _platform_runtime
 
 
 @pytest.fixture(autouse=True)
@@ -232,3 +235,55 @@ async def test_exchange_uses_real_jwt_signer_with_bounded_lifetime(monkeypatch):
     assert json.loads(claims["sub"])["tenant_id"] == 2
     browser_claims = jwt.decode(signer.create_access_token({"user_id": 42}), secret, algorithms=["HS256"])
     assert now + 86400 <= browser_claims["exp"] <= int(time.time()) + 86400
+
+
+@pytest.mark.parametrize("client_id", ["bisheng-desktop", "bisheng-mobile", "bisheng-web"])
+async def test_legacy_bridge_route_rejects_real_platform_tokens_before_legacy_auth(
+    platform_runtime, monkeypatch, client_id
+):
+    """New first-party credentials must use auth/web-session, without minting a legacy cookie."""
+    from fastapi import FastAPI
+    from httpx import ASGITransport, AsyncClient
+
+    from bisheng.dsh.api.dependencies import get_runtime
+    from bisheng.dsh.api.endpoints.web_session import router
+
+    service, _, _ = platform_runtime
+    issued = await service.issue(7, 9, client_id)
+    authenticate = AsyncMock()
+    redis = SimpleNamespace(set=AsyncMock())
+    monkeypatch.setattr(web_session, "session_store", AsyncMock(return_value=redis))
+    runtime = SimpleNamespace(access=SimpleNamespace(authenticate=authenticate), settings=DshSettings())
+    app = FastAPI()
+    app.include_router(router, prefix="/api/v1")
+    app.dependency_overrides[get_runtime] = lambda: runtime
+    async with AsyncClient(transport=ASGITransport(app), base_url="https://platform.test") as client:
+        rejected = await client.post(
+            "/api/v1/dsh/web-session", headers={"Authorization": f"Bearer {issued['access_token']}"}
+        )
+    assert rejected.status_code == 401
+    assert rejected.json()["error"]["code"] == "invalid_access_token"
+    assert rejected.headers["deprecation"] == "@1796194800"
+    assert rejected.headers["cache-control"] == "no-store"
+    assert not rejected.headers.get_list("set-cookie")
+    authenticate.assert_not_awaited()
+    redis.set.assert_not_awaited()
+    assert (await service.inspect(issued["access_token"]))["session_id"] == issued["session_id"]
+
+
+async def test_legacy_bridge_rejects_platform_principal_even_without_platform_header(monkeypatch):
+    """The verified principal guard prevents adapted platform credentials from crossing the bridge."""
+    verified = principal().model_copy(
+        update={"platform_reference": {"kind": "platform_session", "session_id": "session"}}
+    )
+    authenticate = AsyncMock(return_value=verified)
+    redis = SimpleNamespace(set=AsyncMock())
+    monkeypatch.setattr(web_session, "session_store", AsyncMock(return_value=redis))
+    runtime = SimpleNamespace(access=SimpleNamespace(authenticate=authenticate), settings=DshSettings())
+    legacy_shaped = "Bearer " + jwt.encode(
+        {"exp": int(time.time()) + 300}, "fixture-signing-key-long-enough-32", algorithm="HS256"
+    )
+    with pytest.raises(DshInvalidAccessTokenError, match="Platform tokens must use /auth/web-session"):
+        await web_session.create_web_session(runtime, legacy_shaped)
+    authenticate.assert_awaited_once_with(legacy_shaped)
+    redis.set.assert_not_awaited()

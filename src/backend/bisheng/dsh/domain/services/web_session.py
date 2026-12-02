@@ -7,6 +7,7 @@ import jwt
 
 from bisheng.common.errcode.dsh import DshInvalidAccessTokenError
 from bisheng.dsh.domain.services.access import principal_scope
+from bisheng.user.application.platform_authentication import bind_platform_activity, is_platform_token
 
 PREFIX = "dsh:web-session:"
 
@@ -21,7 +22,12 @@ async def create_web_session(runtime, authorization: str) -> dict:
     from bisheng.user.domain.models.user import UserDao
     from bisheng.user.domain.services.auth import AuthJwt
 
+    # This deprecated bridge is exclusively for genuinely legacy DSH credentials.
+    if authorization.startswith("Bearer ") and is_platform_token(authorization[7:]):
+        raise DshInvalidAccessTokenError(msg="Platform tokens must use /auth/web-session")
     principal = await runtime.access.authenticate(authorization)
+    if principal.platform_reference is not None:
+        raise DshInvalidAccessTokenError(msg="Platform tokens must use /auth/web-session")
     # authenticate verified this exact JWT, including its expiration and grant.
     claims = jwt.decode(authorization[7:], options={"verify_signature": False})
     ttl = min(300, int(claims["exp"]) - int(time.time()))
@@ -65,9 +71,12 @@ async def validate_web_session(connection, subject: dict) -> None:
     # records explicitly marked business requests after identity validation.
     state = getattr(connection, "state", None)
     if state is not None:
-        from bisheng.dsh.application.session_activity import DesktopPlatformActivity, DshSessionActivity
+        from bisheng.dsh.application.session_activity import DshSessionActivity
+        from bisheng.user.application.dsh_session import desktop_auth_error
 
         if principal.platform_reference is not None:
-            state.authenticated_activity = DesktopPlatformActivity(runtime.platform_sessions, authorization[7:])
+            bind_platform_activity(
+                connection, runtime.platform_sessions, authorization[7:], error_mapper=desktop_auth_error
+            )
         else:
             state.authenticated_activity = DshSessionActivity(runtime.sessions, principal)
