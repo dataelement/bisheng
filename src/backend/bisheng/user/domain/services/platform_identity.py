@@ -16,12 +16,25 @@ class PlatformActivity(AuthenticatedActivity):
         return getattr(endpoint, "__platform_session_activity_policy__", None) or super().policy_for(endpoint)
 
 
+async def inspect_platform(connection, token):
+    """Reuse admission only inside one HTTP request, never across WS messages."""
+    service = get_platform_auth(connection)
+    http = connection.scope["type"] == "http"
+    admitted = getattr(connection.state, "platform_session_admission", None) if http else None
+    if admitted is not None and admitted[0] is service and admitted[1] == token:
+        return admitted[2]
+    data = await service.inspect(token)
+    if http:
+        connection.state.platform_session_admission = (service, token, data)
+    return data
+
+
 async def authenticate_platform(connection, *, identity_class=None, token=None):
     from bisheng.user.domain.services.auth import LoginUser
 
     service = get_platform_auth(connection)
     token = token or access_credential(connection)
-    data = await service.inspect(token)
+    data = await inspect_platform(connection, token)
     claims = service.decode(token)
     cls = identity_class or LoginUser
     user = await cls.init_login_user(
