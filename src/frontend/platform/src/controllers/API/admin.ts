@@ -2,13 +2,12 @@
 // change the selection; authenticated users can read their confirmed scope.
 
 import axios, { bootstrapManagementRequestScope } from "@/controllers/request"
-import { announceManagementScope, beginManagementScopeSwitch } from "@/controllers/managementScope"
+import { announceManagementScope, beginManagementScopeSwitch, acceptManagementScope, managementRequestScope } from "@/controllers/managementScope"
 
 export interface AdminScopeResponse {
   // A server response always names one concrete tenant; null is loading-only.
   scope_tenant_id: number | null
-  // ISO-8601 UTC string indicating when the Redis key will naturally
-  // expire if not refreshed. `null` when no scope is set.
+  // Kept for wire compatibility; request-local selections do not expire server-side.
   expires_at: string | null
 }
 
@@ -23,24 +22,29 @@ export interface AdminScopeResponse {
  * @throws Response body `status_code` === 19702 when `tenantId` does not
  *   match any tenant row (HTTP 400).
  */
+let switchInProgress: ReturnType<typeof beginManagementScopeSwitch> | null = null;
+
 export async function setTenantScope(
   tenantId: number,
 ): Promise<AdminScopeResponse> {
+  if (switchInProgress?.isCurrent()) throw Object.assign(new Error('management_scope_unavailable'), {status_code: 19705});
+  const previous = managementRequestScope();
   const finishSwitch = beginManagementScopeSwitch();
+  switchInProgress = finishSwitch;
   try {
-    await axios.post("/api/v1/admin/tenant-scope", { tenant_id: tenantId });
-    const confirmed: AdminScopeResponse = await axios.get("/api/v1/admin/request-scope");
-    if (confirmed.scope_tenant_id) announceManagementScope(confirmed.scope_tenant_id);
+    const confirmed: AdminScopeResponse = await axios.post("/api/v1/admin/tenant-scope", { tenant_id: tenantId }, {
+      headers: previous === null ? {} : { 'X-Management-Tenant': String(previous) },
+    });
+    if (!finishSwitch.isCurrent() || confirmed.scope_tenant_id !== tenantId)
+      throw Object.assign(new Error('management_scope_changed'), {status_code: 19704});
+    announceManagementScope(tenantId);
     return confirmed;
   } catch (error) {
-    // Redis may already have changed even when audit or response delivery failed.
-    try {
-      const confirmed: AdminScopeResponse = await axios.get("/api/v1/admin/request-scope");
-      if (confirmed.scope_tenant_id) announceManagementScope(confirmed.scope_tenant_id);
-    } catch { /* Keep requests paused until an explicit successful confirmation. */ }
+    if (finishSwitch.isCurrent()) acceptManagementScope(previous);
     throw error;
   } finally {
     finishSwitch();
+    if (switchInProgress === finishSwitch) switchInProgress = null;
   }
 }
 

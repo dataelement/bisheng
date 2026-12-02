@@ -1,10 +1,8 @@
 from .base import BaseErrorCode
 
 # Admin-scope module error codes, module code: 197
-# Assigned by F019-admin-tenant-scope (v2.5.1). Covers the global super admin's
-# management-view switch backed by Redis `admin_scope:{user_id}` (INV-T14).
-# Non-super-admins calling the API are rejected by 19701; invalid target tenant
-# ids (not in `tenant` table) are rejected by 19702 before Redis is touched.
+# Assigned by F019, retained by F004 browser request-local management targets.
+# Identity and active-tenant validation remain server-side. No shared preference is stored.
 
 
 class AdminScopeForbiddenError(BaseErrorCode):

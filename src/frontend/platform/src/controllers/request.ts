@@ -1,6 +1,6 @@
 import { knowledgeProcessingConflictVariant } from '@bisheng/knowledge/processing-conflicts';
 // @ts-strict-ignore
-import { BrowserAuthSession, requestHostAuthRenewal, isPlatformAuthPath, isAccessExpired, isDefinitiveAuthFailure, AuthSessionError, decodeErrorEnvelope, isApiError, isErrorEnvelope, normalizeApiError, resolveErrorMessageTemplate, hasIndependentScope } from '@bisheng/api-client';
+import { BrowserAuthSession, withManagementTenant, requestHostAuthRenewal, isPlatformAuthPath, isAccessExpired, isDefinitiveAuthFailure, AuthSessionError, decodeErrorEnvelope, isApiError, isErrorEnvelope, normalizeApiError, resolveErrorMessageTemplate, hasIndependentScope } from '@bisheng/api-client';
 import type { ErrorEnvelope } from '@bisheng/api-client';
 import { notification } from '@bisheng/ui';
 
@@ -9,9 +9,6 @@ import i18next from "i18next";
 import { workflowReferenceErrorMessage } from './workflowReferenceErrors';
 import { managementRequestScope,requiresManagementScope,guardManagementResponse,readManagementScope,pauseManagementScopeForRequest,acceptManagementScope } from './managementScope';
 
-window.addEventListener('storage', event => {
-    if (event.key === 'bs:management-scope' && event.oldValue !== event.newValue) window.location.reload();
-});
 window.addEventListener('bisheng:management-scope-changed', () => window.location.reload());
 axios.defaults.withCredentials = true;
 const customAxios = axios.create({
@@ -79,10 +76,21 @@ function beginSessionKick(envelope: unknown): boolean {
 
 export async function bootstrapManagementRequestScope() {
     return readManagementScope(
-        async () => await customAxios.post('/api/v1/admin/request-scope/bootstrap') as unknown as {scope_tenant_id: number; source?: string},
-        async () => await customAxios.get('/api/v1/admin/request-scope') as unknown as {scope_tenant_id: number; source?: string},
+        async (tenant) => await customAxios.post('/api/v1/admin/request-scope/bootstrap', undefined, {headers: tenant === undefined ? {} : {'X-Management-Tenant': String(tenant)}}) as unknown as {scope_tenant_id: number; source?: string},
+        async (tenant) => await customAxios.get('/api/v1/admin/request-scope', {headers: tenant === undefined ? {} : {'X-Management-Tenant': String(tenant)}}) as unknown as {scope_tenant_id: number; source?: string},
     );
 }
+
+export function managementWebSocketUrl(url: string): string {
+    if (!requiresManagementScope('GET', new URL(url).pathname, '/')) return url;
+    const tenant = managementRequestScope();
+    if (tenant === null) throw new Error('management_scope_unavailable');
+    return withManagementTenant(url, tenant);
+}
+
+platformAuth.subscribe(event => {
+    if (event?.type === 'logout' || event?.type === 'login') acceptManagementScope(null);
+});
 
 customAxios.interceptors.request.use(async function (config) {
     if (config.platformAuthTransport || isPlatformAuthPath(config.url || '')) return config;
@@ -94,6 +102,9 @@ customAxios.interceptors.request.use(async function (config) {
     if (scoped) await bootstrapManagementRequestScope();
     config.managementScopeSnapshot = scoped ? managementRequestScope() : null;
     if (scoped && config.managementScopeSnapshot !== null) {
+        const pinned = config.headers['X-Management-Tenant'];
+        if (pinned != null && String(pinned) !== String(config.managementScopeSnapshot))
+            throw Object.assign(new Error('management_scope_changed'), {status_code: 19704});
         config.headers['X-Management-Tenant'] = String(config.managementScopeSnapshot);
     }
     return config;

@@ -8,6 +8,8 @@ import useChatHelpers from './useChatHelpers';
 import { closeAppChatWebSocket, useWebSocket } from './useWebsocket';
 import ChatMessages from './ChatMessages';
 
+// Lifecycle fixtures start after the real page has confirmed its request scope.
+jest.mock('~/api/request', () => ({...jest.requireActual('~/api/request'), managementWebSocketUrl: (url: string) => url}));
 jest.mock('~/hooks', () => ({
     useLocalize: () => (key: string) => key,
     useToast: () => ({ showToast: jest.fn() }),

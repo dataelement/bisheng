@@ -70,7 +70,7 @@ flowchart TB
 class MultiTenantConf(BaseModel):
     enabled: bool = False
     default_tenant_code: str = 'default'
-    admin_scope_ttl_seconds: int = 14400   # F019 管理视角 Redis TTL，滑动刷新
+    admin_scope_ttl_seconds: int = 14400   # 兼容旧 YAML；管理目标已改为请求级，不再使用该 TTL
 ```
 
 ```yaml
@@ -248,7 +248,7 @@ strict 时 `_resolve_visible_tenant_ids()` 返回 None，回落严格等值（`t
 3. 计算并设置 `visible_tenant_ids`
 4. `tenant_id==0` → 403+20004；Redis 黑名单命中 → 403+20001（`:334-352`）
 
-`AdminScopeMiddleware`（`common/middleware/admin_scope.py`）注册在更内层（`main.py:273`），确保 JWT 已解析。它**独立复核调用者是否超管**，非超管 fail-closed 不读 Redis key（`:106-116`），防伪造。
+最终选路后的 `admin/application/request_admission.py` 负责浏览器业务准入，先核验身份与显式管理目标，再建立请求级租户上下文，持续到流或 WebSocket 结束。`AdminScopeMiddleware` 不在当前生产栈，仅保留旧直接集成适配；它也使用请求头，不保存账号级选择。
 
 豁免路径：login / register / sso / ldap / public_key / user/tenants / env / health / docs / openapi.json / redoc。
 
@@ -361,24 +361,15 @@ WebSocket 走 `WebSocketLoggingMiddleware`，从 ASGI headers 解 Cookie 后调�
 
 `POST /tenants/{id}/resources/migrate-from-root` 后端存活但**前端无调用**，仅 API 可达。
 
-### admin-scope（F019）
+### 浏览器管理租户（F004，承接 F019）
 
-- `POST /api/v1/admin/tenant-scope`，body `{tenant_id: int|null}`，null 清除
-- `GET` 读当前 scope + 剩余 TTL
-- Redis `admin_scope:{user_id}`，TTL 14400s 滑动续期
+- `HeaderTenantScope` 是平台统一切换入口。共享 `BrowserScopeSession` 按经后端确认的账号把选择写入页签 sessionStorage；不通过 localStorage 向其他页签传播。
+- 超管 HTTP 租户业务请求必须携带 `X-Management-Tenant`；原生 WebSocket 使用 `management_tenant_id` 查询参数。后端验证当前超管资格、租户有效性和资源归属，普通用户不能指定外国主属，账号主属不被改写。
+- `POST /api/v1/admin/request-scope/bootstrap` 先返回真实身份和本人租户；前端再明确提交同账号已存目标重新校验。源为独立凭据或不允许选择租户时不恢复偏好。GET 证明及业务请求不会隐式创建后台选择。
+- `POST /api/v1/admin/tenant-scope` 只校验目标并记录切换审计，成功后前端才提交选择；`expires_at` 保留为 null。账号级 Redis 选择、续期、退出清理和定时扫描已退役，旧键自然过期。
+- 服务账号使用同一页签选择；Gateway 证明接口核验传入目标。独立设备、开放 API 和匿名凭据仍由各领域恢复范围。后台任务继续使用持久资源/任务目标。
 
-**白名单前缀（仅这些路径行为会变）**，`admin_scope.py:62-70`：
-
-```
-/api/v1/llm, /api/v1/workstation, /api/v1/linsight,
-/api/v1/tool, /api/v1/knowledge, /api/v1/chat/online, /api/v1/admin
-```
-
-非白名单走快速路径完全不受影响（`:88-93`）。注释记录 `/api/v1/roles` 已移除、`/api/v1/audit_log` 是从未匹配过的死字符串（真实前缀 `/api/v1/audit`）。
-
-**前端入口只有 2 处**：`ModelPage/manage/ScopeBar.tsx`（模型管理）与 `BuildPage/bench/DialogueWork.tsx`（工作台配置）。白名单里的 knowledge / tool / linsight 等**没有 UI 入口**。`components/AdminScopeSelector.tsx` 是零 import 的死代码。
-
-> v3.0 修复：`DialogueWork.tsx` 的 ScopeBar 曾缺 `multiTenantEnabled` 守卫（ModelPage 侧有），单租户部署下超管在工作台配置页仍会看到「管理视图」下拉。现两处调用点已一致地写成 `{appConfig.multiTenantEnabled && <ScopeBar .../>}`。
+详见 [F004 设计](../../features/v3.1.0/004-browser-managed-tenant/design.md)；实际验证和发布边界见该特性交付记录。
 
 ---
 

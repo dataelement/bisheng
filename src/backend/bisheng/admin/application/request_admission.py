@@ -3,8 +3,6 @@
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 
-from loguru import logger
-from redis.exceptions import RedisError
 from starlette.exceptions import HTTPException
 from starlette.requests import Request
 from starlette.responses import JSONResponse
@@ -55,31 +53,28 @@ async def authenticate_browser(connection):
     return await UserPayload.get_login_user(auth)
 
 
-async def request_target(user):
-    value = await TenantScopeService.get_scope(user.user_id, is_super=True, for_write=True, require_selection=True)
-    # Preserve the existing sliding preference expiry without changing the frozen target.
-    from bisheng.common.services.config_service import settings
-    from bisheng.core.cache.redis_manager import get_redis_client
-
-    try:
-        redis = await get_redis_client()
-        await redis.aexpire_key(f"admin_scope:{user.user_id}", settings.multi_tenant.admin_scope_ttl_seconds)
-    except RedisError:
-        logger.opt(exception=True).warning("Management scope TTL refresh failed")
-    return EffectiveManagementScope(value["scope_tenant_id"], value["source"], value["expires_at"])
+async def request_target(user, requested_tenant=None):
+    value = await TenantScopeService.get_scope(
+        user.user_id, is_super=True, require_selection=True, requested_tenant=requested_tenant
+    )
+    return EffectiveManagementScope(value["scope_tenant_id"], value["source"], None)
 
 
 async def share_link_target(user):
-    """Target of a share-link request that names no management tenant.
-
-    The share link is the credential of the request, and the share endpoints read
-    the linked resource across tenants. The browser therefore sends no
-    X-Management-Tenant with a ``share-token`` request (hasIndependentScope in
-    the frontend api-client). Use the current selection when one exists, else
-    the home tenant, and never require a selection.
-    """
+    # The share credential owns the resource lookup; no browser preference is consulted.
     value = await TenantScopeService.get_scope(user.user_id, is_super=True)
-    return EffectiveManagementScope(value["scope_tenant_id"], value["source"], value["expires_at"])
+    return EffectiveManagementScope(value["scope_tenant_id"], value["source"], None)
+
+
+def requested_management_tenant(connection):
+    expected = connection.headers.get("X-Management-Tenant")
+    if connection.scope["type"] == "websocket":
+        values = connection.query_params.getlist("management_tenant_id")
+        if len(values) > 1 or (values and expected is not None and values[0] != expected):
+            raise AdminScopeChangedError()
+        if values:
+            expected = values[0]
+    return expected
 
 
 @contextmanager
@@ -115,14 +110,13 @@ async def admit(connection, kind):
     source = "own"
     tenant_business = kind in {RequestScope.TENANT, RequestScope.PERSONAL}
     credential_tenant = getattr(user, "_dsh_web_session_tenant_id", None)
+    expected = requested_management_tenant(connection) if tenant_business else None
     if tenant_business and credential_tenant is not None:
         target = credential_tenant
         source = "credential"
-        expected = connection.headers.get("X-Management-Tenant")
         if expected is not None:
             require_expected_management_tenant(expected, EffectiveManagementScope(target, "own", None))
     elif tenant_business:
-        expected = connection.headers.get("X-Management-Tenant")
         # A share-link request carries its own credential and no management target.
         share_request = expected is None and bool(connection.headers.get("share-token"))
         if not user.is_global_super:
@@ -130,12 +124,10 @@ async def admit(connection, kind):
         elif share_request:
             selected = await share_link_target(user)
         else:
-            selected = await request_target(user)
+            selected = await request_target(user, expected)
         target = selected.tenant_id
         source = selected.source
-        # Native browser WebSockets cannot set custom headers. Their endpoint
-        # resource gate still proves the ID belongs to this fixed selection.
-        if expected is not None or (user.is_global_super and connection.scope["type"] == "http" and not share_request):
+        if expected is not None or (user.is_global_super and not share_request):
             require_expected_management_tenant(expected, selected)
     elif kind == RequestScope.PLATFORM and not user.is_global_super:
         raise AdminScopeForbiddenError()
@@ -180,7 +172,7 @@ class ScopedEndpoint:
                 return await JSONResponse(
                     exc.payload(), status_code=exc.http_status, headers={"Cache-Control": "no-store"}
                 )(scope, receive, send)
-            status = {19701: 403, 19703: 400, 19704: 409, 19705: 503}.get(exc.code, 403)
+            status = {19701: 403, 19702: 400, 19703: 400, 19704: 409, 19705: 503}.get(exc.code, 403)
             return await JSONResponse(exc.return_resp_instance().model_dump(), status_code=status)(scope, receive, send)
 
         async def scoped_send(message):

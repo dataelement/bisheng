@@ -1,7 +1,7 @@
 // @ts-strict-ignore
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {
-  BrowserAuthSession, requestHostAuthRenewal,
+  BrowserAuthSession, withManagementTenant, requestHostAuthRenewal,
   isPlatformAuthPath,
   isAccessExpired, isDefinitiveAuthFailure,
   AuthSessionError,
@@ -91,17 +91,14 @@ export async function serviceProbeSettled(): Promise<void> {
 
 const browserScope = new BrowserScopeSession();
 const scopeSnapshots = new WeakMap<object, number>();
-window.addEventListener('storage', event => {
-  if (event.key === 'bs:management-scope' && event.oldValue !== event.newValue && browserScope.source !== 'credential') window.location.reload();
-});
 window.addEventListener('bisheng:management-scope-changed', () => window.location.reload());
 
 export async function prepareBrowserHeaders(method: string, url: string, headers?: object, baseURL?: string): Promise<Record<string, string>> {
   if (hasIndependentScope(headers) || !needsBrowserScope(method, url, window.location.origin, baseURL)) return {};
   if (browserScope.isPaused) {
     try {
-      await browserScope.reconfirm(async () => {
-        const response = await customAxios.get('/api/v1/admin/request-scope');
+      await browserScope.reconfirm(async (tenant) => {
+        const response = await customAxios.get('/api/v1/admin/request-scope', {headers: tenant === undefined ? {} : {'X-Management-Tenant': String(tenant)}});
         return response.data.data;
       });
     } catch (error) {
@@ -109,12 +106,25 @@ export async function prepareBrowserHeaders(method: string, url: string, headers
       throw error;
     }
   }
-  else await browserScope.ensure(async () => {
-    const response = await customAxios.post('/api/v1/admin/request-scope/bootstrap');
+  else await browserScope.ensure(async (tenant) => {
+    const response = await customAxios.post('/api/v1/admin/request-scope/bootstrap', undefined, {headers: tenant === undefined ? {} : {'X-Management-Tenant': String(tenant)}});
     return response.data.data;
   });
+  const pinned = Object.entries(headers ?? {}).find(([name]) => name.toLowerCase() === 'x-management-tenant')?.[1];
+  if (pinned != null && String(pinned) !== String(browserScope.tenant))
+    throw Object.assign(new Error('management_scope_changed'), {status_code: 19704});
   return browserScope.tenant === null ? {} : {'X-Management-Tenant': String(browserScope.tenant)};
 }
+
+export function managementWebSocketUrl(url: string): string {
+  if (!needsBrowserScope('GET', new URL(url).pathname, window.location.origin)) return url;
+  if (browserScope.tenant === null) throw new Error('management_scope_unavailable');
+  return withManagementTenant(url, browserScope.tenant);
+}
+
+platformAuth.subscribe(event => {
+  if (event?.type === 'logout' || event?.type === 'login') browserScope.reset();
+});
 
 customAxios.interceptors.request.use(async config => {
   if (config.platformAuthTransport || isPlatformAuthPath(config.url || '')) return config;

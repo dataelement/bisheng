@@ -1,5 +1,6 @@
 // @ts-strict-ignore
 "use client";
+import { managementWebSocketUrl } from "~/api/request";
 import { useEffect, useRef } from "react";
 import { referenceErrorMessage } from "@bisheng/api-client";
 import { useRecoilState, useRecoilValue } from "recoil";
@@ -147,7 +148,7 @@ export const useWebSocket = (helpers, { canExecute = true }: { canExecute?: bool
 
     const isSecureProtocol = window.location.protocol === "https:";
     const webSocketProtocol = isSecureProtocol ? "wss" : "ws";
-    const ws = new WebSocket(`${webSocketProtocol}://${helpers.wsUrl}`);
+    const ws = new WebSocket(managementWebSocketUrl(`${webSocketProtocol}://${helpers.wsUrl}`));
     wsMap.set(helpers.chatId, ws);
 
     ws.onopen = () => {

@@ -21,15 +21,17 @@ class EffectiveManagementScope:
 
 
 async def resolve_management_scope(
-    user_id: int, *, is_super: bool, for_write: bool = False
+    user_id: int, *, is_super: bool, for_write: bool = False, requested_tenant: str | int | None = None
 ) -> EffectiveManagementScope:
     from bisheng.common.request_scope import get_admitted_request_scope
 
     admitted = get_admitted_request_scope()
-    if admitted is not None and admitted.user_id == user_id:
+    if admitted is not None and admitted.user_id == user_id and admitted.kind in {"tenant", "personal"}:
         target = admitted.tenant_id if is_super else admitted.home_tenant_id
         return EffectiveManagementScope(target, "selected" if is_super else "own", None)
-    value = await TenantScopeService.get_scope(user_id, is_super=is_super, for_write=for_write)
+    value = await TenantScopeService.get_scope(
+        user_id, is_super=is_super, require_selection=is_super, requested_tenant=requested_tenant
+    )
     tenant_id = value.get("scope_tenant_id")
     if type(tenant_id) is not int or tenant_id <= 0 or value.get("source") not in {"selected", "own"}:
         raise AdminScopeUnavailableError()
@@ -43,13 +45,15 @@ def require_expected_management_tenant(expected: str | None, scope: EffectiveMan
         raise AdminScopeChangedError(scope_tenant_id=scope.tenant_id)
 
 
-async def current_admin_scope(user_id: int) -> int:
+async def current_admin_scope(user_id: int, *, requested_tenant: str | None = None) -> int:
     from bisheng.common.request_scope import get_admitted_request_scope
 
     admitted = get_admitted_request_scope()
-    if admitted is not None and admitted.user_id == user_id:
+    if admitted is not None and admitted.user_id == user_id and admitted.kind in {"tenant", "personal"}:
         return admitted.tenant_id
-    return (await TenantScopeService.get_scope(user_id))["scope_tenant_id"]
+    return (await TenantScopeService.get_scope(user_id, require_selection=True, requested_tenant=requested_tenant))[
+        "scope_tenant_id"
+    ]
 
 
 async def ensure_service_account_tenant_available(tenant_id: int) -> None:
@@ -60,8 +64,13 @@ async def ensure_service_account_tenant_available(tenant_id: int) -> None:
         raise TenantDisabledError()
 
 
-async def read_service_account_scope(user_id: int) -> dict:
-    return await TenantScopeService.get_scope(user_id)
+async def read_service_account_scope(user_id: int, requested_tenant: str | None = None) -> dict:
+    from bisheng.common.request_scope import get_admitted_request_scope
+
+    admitted = get_admitted_request_scope()
+    if admitted is not None and admitted.user_id == user_id and admitted.kind in {"tenant", "personal"}:
+        return {"scope_tenant_id": admitted.tenant_id, "source": admitted.source, "expires_at": None}
+    return await TenantScopeService.get_scope(user_id, require_selection=True, requested_tenant=requested_tenant)
 
 
 async def set_service_account_scope(user_id: int, tenant_id: int, request_context: dict | None = None) -> dict:

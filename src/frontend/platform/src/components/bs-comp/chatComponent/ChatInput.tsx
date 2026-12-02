@@ -1,4 +1,5 @@
 // @ts-strict-ignore
+import { managementWebSocketUrl } from "@/controllers/request";
 import { ConversationComposer } from '@bisheng/chat';
 import { Button, notification } from '@bisheng/ui';
 import { Outlined } from "bisheng-icons";
@@ -133,7 +134,7 @@ export default function ChatInput({ clear, form, inputForm, wsUrl, onBeforSend, 
 
         return new Promise((res, rej) => {
             try {
-                const ws = new WebSocket(`${webSocketProtocol}://${wsUrl}&chat_id=${chatId}`)
+                const ws = new WebSocket(managementWebSocketUrl(`${webSocketProtocol}://${wsUrl}&chat_id=${chatId}`))
                 wsRef.current = ws
                 // websocket linsen
                 ws.onopen = () => {

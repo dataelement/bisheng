@@ -22,7 +22,6 @@ from test.role.test_effective_roles import policy_db as policy_db
 
 @pytest.fixture
 async def mount_db(policy_db, monkeypatch):
-    from bisheng.admin.domain.services.tenant_scope import TenantScopeService
     from bisheng.database.models import tenant
     from bisheng.user.domain.models import user
 
@@ -38,7 +37,6 @@ async def mount_db(policy_db, monkeypatch):
         "_write_relocation_audit",
     ):
         monkeypatch.setattr(UserTenantSyncService, name, AsyncMock())
-    monkeypatch.setattr(TenantScopeService, "clear_on_token_version_bump", AsyncMock())
     with bypass_tenant_filter():
         async with policy_db.sessions() as session:
             await session.exec(delete(UserRole).where(UserRole.user_id == 77))

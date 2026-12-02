@@ -13,8 +13,6 @@ from starlette.responses import JSONResponse
 from bisheng.common.errcode.admin_scope import AdminScopeUnavailableError
 from bisheng.common.errcode.base import BaseErrorCode
 from bisheng.common.errcode.open_api import ServiceAccountManagementScopeChangedError
-from bisheng.common.services.config_service import settings
-from bisheng.core.cache.redis_manager import get_redis_client
 from bisheng.core.context.tenant import (
     management_tenant_scope,
     set_admin_scope_tenant_id,
@@ -158,19 +156,14 @@ class AdminScopeMiddleware(BaseHTTPMiddleware):
         writing = requires_expected_management_tenant(request.method, path)
         scope = None
         try:
-            current_identity = (
-                writing
-                or path.startswith("/api/v1/guest-link/")
-                or path == "/api/v1/llm/workbench"
-                or (path == "/api/v1/workstation/config" and request.query_params.get("purpose") != "navigation")
+            request.state.require_current_super = True
+            is_super = await _check_is_global_super(user_id, force_refresh=True)
+            scope = await resolve_management_scope(
+                user_id,
+                is_super=is_super,
+                for_write=writing,
+                requested_tenant=request.headers.get("X-Management-Tenant"),
             )
-            request.state.require_current_super = current_identity
-            is_super = (
-                await _check_is_global_super(user_id, force_refresh=True)
-                if current_identity
-                else await _check_is_global_super(user_id)
-            )
-            scope = await resolve_management_scope(user_id, is_super=is_super, for_write=writing)
             if writing:
                 require_expected_management_tenant(request.headers.get("X-Management-Tenant"), scope)
             old_header = request.headers.get("X-Service-Account-Tenant")
@@ -188,11 +181,4 @@ class AdminScopeMiddleware(BaseHTTPMiddleware):
             response = await call_next(request)
         response.headers["X-Management-Tenant"] = str(scope.tenant_id)
         response.headers["X-Management-Tenant-Source"] = scope.source
-        if scope.source == "selected":
-            try:
-                redis = await get_redis_client()
-                await redis.aexpire_key(f"admin_scope:{user_id}", settings.multi_tenant.admin_scope_ttl_seconds)
-            except Exception:
-                # Refresh is optional; the next request revalidates an expired selection.
-                logger.opt(exception=True).warning("Management scope TTL refresh failed")
         return response

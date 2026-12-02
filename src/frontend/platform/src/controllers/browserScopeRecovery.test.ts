@@ -88,7 +88,7 @@ it('recovers the HTTP 400 / 19703 shape observed on 116 without changing the sel
   expect(seen).toEqual(['get:/api/v1/dsh/admin/credit-settings', 'get:/api/v1/admin/request-scope']);
 });
 
-it('releases the switch barrier and confirms the actual selection even when the switch response fails', async () => {
+it('releases the switch barrier and retains the previous tab selection when switching fails', async () => {
   const {request} = await transport();
   await request.get('/api/v1/future-module/new-resource');
   const notify = vi.spyOn(window, 'dispatchEvent').mockReturnValue(true);
@@ -100,8 +100,8 @@ it('releases the switch barrier and confirms the actual selection even when the 
   const {setTenantScope} = await import('./API/admin');
   await expect(setTenantScope(65)).rejects.toBeTruthy();
   const {managementRequestScope} = await import('./managementScope');
-  expect(managementRequestScope()).toBe(65);
-  expect(notify).toHaveBeenCalledWith(expect.objectContaining({type: 'bisheng:management-scope-changed'}));
+  expect(managementRequestScope()).toBe(60);
+  expect(notify).not.toHaveBeenCalled();
   await request.get('/api/v1/future-module/new-resource');
 });
 

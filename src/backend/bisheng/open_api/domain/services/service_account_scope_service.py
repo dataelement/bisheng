@@ -48,7 +48,7 @@ class ServiceAccountScopeService:
             if not settings.multi_tenant.enabled:
                 tenant_id = DEFAULT_TENANT_ID
             elif operator.is_global_super:
-                selected = await current_admin_scope(operator.user_id)
+                selected = await current_admin_scope(operator.user_id, requested_tenant=expected_tenant)
                 if writing and (selected is None or expected is None):
                     raise ServiceAccountManagementScopeChangedError()
                 if expected is not None and expected != selected:
@@ -81,12 +81,12 @@ class ServiceAccountScopeService:
             raise ServiceAccountOperationForbiddenError()
 
     @classmethod
-    async def get_scope(cls, operator) -> dict:
+    async def get_scope(cls, operator, requested_tenant: str | None = None) -> dict:
         cls._require_super(operator)
         if not settings.multi_tenant.enabled:
             return {"scope_tenant_id": DEFAULT_TENANT_ID, "expires_at": None}
         try:
-            value = await read_service_account_scope(operator.user_id)
+            value = await read_service_account_scope(operator.user_id, requested_tenant)
             if value["scope_tenant_id"] is not None:
                 await ensure_service_account_tenant_available(value["scope_tenant_id"])
             return value

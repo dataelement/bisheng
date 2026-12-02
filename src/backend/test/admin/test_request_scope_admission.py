@@ -179,7 +179,7 @@ def test_websocket_target_is_frozen_after_selection_changes(monkeypatch):
         await websocket.close()
 
     request_admission.install_request_admission(app)
-    with TestClient(app) as client, client.websocket_connect("/ws") as connection:
+    with TestClient(app) as client, client.websocket_connect("/ws?management_tenant_id=60") as connection:
         assert connection.receive_json()["tenant"] == 60
         selected.tenant_id = 65
         connection.send_text("next")

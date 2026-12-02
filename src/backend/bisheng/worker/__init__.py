@@ -1,6 +1,5 @@
 # register tasks
 # ruff: noqa: F401 - importing task modules is the Celery registration mechanism.
-from bisheng.worker.admin_scope.tasks import admin_scope_cleanup
 from bisheng.worker.app_publish.tasks import run_publish_pipeline
 from bisheng.worker.approval.tasks import execute_approval_outbox, retry_approval_outbox
 from bisheng.worker.commercial_license.tasks import refresh_etl_license
@@ -69,7 +68,6 @@ register_dsh_tasks(bisheng_celery)
 
 __all__ = [
     "add",
-    "admin_scope_cleanup",
     "cleanup_succeeded_failed_tuples",
     "cleanup_superseded_collections",
     "continue_workflow",
