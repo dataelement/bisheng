@@ -19,7 +19,7 @@ import {
 import { ClearableFilterSelect } from "../ClearableFilterSelect"
 import { useCallback, useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { failureReason, partitionRetryableRows, violationRetryBlocked } from "./remark"
+import { failureReason, partitionRetryableRows, retryBlocked, staleMembershipBlocked, violationRetryBlocked } from "./remark"
 import UpdateTimeRange from "./UpdateTimeRange"
 import AbnormalPreviewDialog from "./AbnormalPreviewDialog"
 
@@ -204,7 +204,8 @@ export default function AbnormalFilesTab() {
         if (!selectedRows.length || busy) return
         const { retryable: retryableRows, skipped } = partitionRetryableRows(selectedRows)
         if (!retryableRows.length) {
-            notify(t("log.abnormalBatchRetryAllViolation"), "error")
+            const allViolation = selectedRows.every((row) => violationRetryBlocked(row.status))
+            notify(t(allViolation ? "log.abnormalBatchRetryAllViolation" : "log.abnormalBatchRetryAllBlocked"), "error")
             return
         }
         setBusy(true)
@@ -483,7 +484,7 @@ export default function AbnormalFilesTab() {
                                 <TruncatedTableCell tdProps={rc.getTdProps(6)} text={failureReason(row.status, row.remark || "")} full />
                                 <TruncatedTableCell tdProps={rc.getTdProps(7)} text={row.update_time ? row.update_time.replace("T", " ").slice(0, 19) : ""} />
                                 <TableCell {...rc.getTdProps(8)} className="whitespace-nowrap">
-                                    <Button type="button" size="sm" variant="outline" className="mr-2 border-primary/20 bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary" disabled={busy || violationRetryBlocked(row.status)} title={violationRetryBlocked(row.status) ? t("log.abnormalViolationRetryDisabled") : undefined} onClick={() => void runRetry(row.file_id)}>{t("log.abnormalRetry")}</Button>
+                                    <Button type="button" size="sm" variant="outline" className="mr-2 border-primary/20 bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary" disabled={busy || retryBlocked(row.status, row.remark || "")} title={violationRetryBlocked(row.status) ? t("log.abnormalViolationRetryDisabled") : staleMembershipBlocked(row.remark || "") ? t("log.abnormalStaleMembershipRetryDisabled") : undefined} onClick={() => void runRetry(row.file_id)}>{t("log.abnormalRetry")}</Button>
                                     <Button type="button" size="sm" variant="outline" className="border-red-200 bg-red-50 text-red-600 hover:bg-red-100 hover:text-red-700" disabled={busy} onClick={() => void runDelete(row.file_id)}>{t("log.abnormalDelete")}</Button>
                                 </TableCell>
                                 <TruncatedTableCell tdProps={rc.getTdProps(9)} text={row.company_name || ""} />

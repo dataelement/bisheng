@@ -12,6 +12,7 @@ from bisheng.common.errcode.http_error import UnAuthorizedError
 from bisheng.common.errcode.knowledge_space import (
     AbnormalFileStateConflictError,
     AbnormalUploadRetryFailedError,
+    KnowledgeFileStaleMembershipRetryForbiddenError,
     KnowledgeFileViolationRetryForbiddenError,
     SpaceFileNotFoundError,
 )
@@ -40,6 +41,13 @@ RETRYABLE_UPLOAD_STATUSES = frozenset(
         KnowledgeFileStatus.TIMEOUT.value,
     }
 )
+
+
+def _stale_membership_retry_forbidden(remark: str | None) -> bool:
+    """Reject retry when a newer membership generation is already stored."""
+    return "stale membership generation" in str(remark or "").lower()
+
+
 MAX_PAGE_SIZE = 100
 MAX_BATCH_SIZE = 100
 MAX_KEYWORD_LENGTH = 100
@@ -115,6 +123,8 @@ class AbnormalUploadService:
         if previous_status == KnowledgeFileStatus.VIOLATION.value:
             # Violation content cannot recover by re-parsing; keep the original reason and require re-upload.
             raise KnowledgeFileViolationRetryForbiddenError()
+        if _stale_membership_retry_forbidden(file_record.remark):
+            raise KnowledgeFileStaleMembershipRetryForbiddenError()
         if previous_status not in RETRYABLE_UPLOAD_STATUSES:
             raise AbnormalFileStateConflictError()
         previous_remark = file_record.remark

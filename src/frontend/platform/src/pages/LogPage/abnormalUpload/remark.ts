@@ -4,12 +4,30 @@ export const VIOLATION_STATUS = 7
 
 export type TerminalFailureReason = "encrypted" | "damaged" | "unsupported" | "violation"
 
+const CONNECTION_REASON = "服务连接失败，请稍后重新解析。"
+const TIMEOUT_REASON = "解析超时，请稍后重新解析。"
+const STALE_MEMBERSHIP_REASON = "文件归属已经更新，不能再用旧版本重新解析。请删除后重新上传。"
+const GENERIC_REASON = "解析失败，请稍后重新解析。"
+const TERMINAL_LIST_REASON = {
+    encrypted: "此文件因加密，无法解析。平台将于1个工作日后自动删除文件，请上传合规文档。",
+    damaged: "此文件因文件结构损坏，无法解析。平台将于1个工作日后自动删除文件，请上传合规文档。",
+    unsupported: "此文件因当前格式不支持，无法解析。平台将于1个工作日后自动删除文件，请上传合规文档。",
+} as const
+
 export function violationRetryBlocked(status: number): boolean {
     return status === VIOLATION_STATUS
 }
 
-export function partitionRetryableRows<T extends { status: number }>(rows: T[]): { retryable: T[]; skipped: number } {
-    const retryable = rows.filter((row) => !violationRetryBlocked(row.status))
+export function staleMembershipBlocked(remark: string): boolean {
+    return /stale membership generation/i.test(savedFailureText(remark))
+}
+
+export function retryBlocked(status: number, remark = ""): boolean {
+    return violationRetryBlocked(status) || staleMembershipBlocked(remark)
+}
+
+export function partitionRetryableRows<T extends { status: number; remark?: string }>(rows: T[]): { retryable: T[]; skipped: number } {
+    const retryable = rows.filter((row) => !retryBlocked(row.status, row.remark || ""))
     return { retryable, skipped: rows.length - retryable.length }
 }
 
@@ -55,6 +73,30 @@ export function terminalFailureReason(status: number, remark: string): TerminalF
     return null
 }
 
+function savedFailureText(remark: string): string {
+    const trimmed = (remark || "").trim()
+    if (!trimmed) return ""
+    try {
+        const parsed = JSON.parse(trimmed) as {
+            status_message?: string
+            exception?: string
+            message?: string
+            data?: { exception?: string; reason?: string }
+        }
+        return [parsed.data?.exception, parsed.data?.reason, parsed.exception, parsed.message, parsed.status_message]
+            .filter((item): item is string => typeof item === "string" && item.trim().length > 0)
+            .join(" ")
+    } catch {
+        return trimmed
+    }
+}
+
+function readableChinese(text: string): string | null {
+    const trimmed = text.trim()
+    if (!trimmed || !/[\u4e00-\u9fff]/.test(trimmed) || trimmed.length > 80 || /[a-zA-Z]{8,}/.test(trimmed)) return null
+    return trimmed
+}
+
 function readRemarkMessage(remark: string): string {
     const trimmed = remark.trim()
     if (!trimmed) return ""
@@ -82,7 +124,16 @@ function readRemarkMessage(remark: string): string {
 }
 
 export function failureReason(status: number, remark: string): string {
-    if (status === 6) return readRemarkMessage(remark) || "解析超时"
     if (status === 7) return readRemarkMessage(remark) || "您上传的文件包含违规内容，请上传合规文档"
-    return readRemarkMessage(remark) || "解析失败"
+    const terminal = terminalFailureReason(status, remark)
+    if (terminal === "encrypted" || terminal === "damaged" || terminal === "unsupported") {
+        return TERMINAL_LIST_REASON[terminal]
+    }
+    const saved = savedFailureText(remark)
+    if (staleMembershipBlocked(remark)) return STALE_MEMBERSHIP_REASON
+    if (status === 6 || /timeout|timed out|time-out/i.test(saved)) return TIMEOUT_REASON
+    if (/connection error|connectionerror|connecterror|connection refused|connection reset|failed to establish a new connection|name or service not known|temporary failure in name resolution|network is unreachable|max retries exceeded/i.test(saved)) {
+        return CONNECTION_REASON
+    }
+    return readableChinese(saved) || GENERIC_REASON
 }

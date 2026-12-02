@@ -6,6 +6,7 @@ import AbnormalPreviewDialog from "../src/pages/LogPage/abnormalUpload/AbnormalP
 import {
     failureReason,
     partitionRetryableRows,
+    retryBlocked,
     terminalCauseKey,
     terminalFailureReason,
     terminalNoticeKey,
@@ -91,6 +92,22 @@ describe("violation retry partition", () => {
         expect(result.skipped).toBe(1)
     })
 
+    it("skips a stale membership record and still retries other failures", () => {
+        const remark = JSON.stringify({
+            status_code: 10953,
+            data: { exception: "[routing_version_mismatch] stale membership generation 2 < current 3" },
+        })
+        expect(retryBlocked(3, remark)).toBe(true)
+        expect(retryBlocked(3, "connection error")).toBe(false)
+        const result = partitionRetryableRows([
+            { status: 3, id: "failed", remark: "connection error" },
+            { status: 3, id: "stale", remark },
+            { status: 7, id: "violation" },
+        ])
+        expect(result.retryable.map((item) => item.id)).toEqual(["failed"])
+        expect(result.skipped).toBe(2)
+    })
+
     it("reports an all-violation selection as fully skipped", () => {
         const result = partitionRetryableRows([{ status: 7 }, { status: 7 }])
         expect(result.retryable).toEqual([])
@@ -102,6 +119,23 @@ describe("violation retry partition", () => {
         expect(reason).toContain("secret")
         expect(reason).not.toContain("重试")
         expect(reason).toContain("请上传合规文档")
+    })
+
+    it("shows the saved failure in short Chinese", () => {
+        const stale = JSON.stringify({
+            status_code: 10953,
+            status_message: "File parsing failed: {exception}",
+            data: { exception: "[routing_version_mismatch] stale membership generation 2 < current 3" },
+        })
+        expect(failureReason(3, stale)).toBe("文件归属已经更新，不能再用旧版本重新解析。请删除后重新上传。")
+        expect(failureReason(3, JSON.stringify({ data: { exception: "connection error" } }))).toBe("服务连接失败，请稍后重新解析。")
+        expect(failureReason(3, JSON.stringify({ data: { exception: "Read timed out" } }))).toBe("解析超时，请稍后重新解析。")
+        expect(failureReason(6, "")).toBe("解析超时，请稍后重新解析。")
+        expect(failureReason(3, JSON.stringify({ data: { exception: "KeyError: chunk" } }))).toBe("解析失败，请稍后重新解析。")
+        expect(failureReason(3, JSON.stringify({ status_message: "页码超出范围" }))).toBe("页码超出范围")
+        expect(failureReason(3, JSON.stringify({ status_code: 10958, data: { reason: "encrypted" } }))).toBe(
+            "此文件因加密，无法解析。平台将于1个工作日后自动删除文件，请上传合规文档。",
+        )
     })
 })
 
@@ -154,6 +188,8 @@ describe("terminal notice locale text", () => {
             "abnormalCauseDamaged",
             "abnormalCauseUnsupported",
             "abnormalViolationRetryDisabled",
+            "abnormalStaleMembershipRetryDisabled",
+            "abnormalBatchRetryAllBlocked",
             "abnormalBatchRetryDoneWithSkipped",
             "abnormalBatchRetryPartialWithSkipped",
             "abnormalBatchRetryAllViolation",
