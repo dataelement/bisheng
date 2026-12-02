@@ -39,7 +39,7 @@ PYTHONPATH=. E2E_CLIENT_USAGE_OWNER_EVENTS=/private/tmp/bisheng-client-usage-pub
 | Python代码格式 | 80个相对基线变更Python文件全部ruff format --check通过 |
 | Ruff | 75个文件全通过；5个已修改旧文件保留基线诊断，86→84，同(code,message)多重集无新增。主要为旧component/init及既有Enum升级建议；不能称全仓ruff无问题 |
 | 架构门禁 | 56个变更生产Python文件逐文件传参执行arch-guard，全部通过；未将无参退出当通过 |
-| 文档和任务元数据 | 67个ID唯一、DAG无环；全部增量生产/测试文件有任务归属；41条AC正文与确认版本完全一致；35条QA主表严格八列，仍待QA执行；三语言错误键唯一且一致 |
+| 文档和任务元数据 | 72个ID唯一、DAG无环；全部增量生产/测试文件有任务归属；41条AC正文与确认版本完全一致；35条QA主表严格八列，仍待QA执行；三语言错误键唯一且一致 |
 | 独立审查后修复 | 同步/异步logger混用客户端初始化；真实ES SDK response.body解包；缺tenant且有效dynamic:false时在PUT前拒绝危险mapping。最后一项独立重审14 passed，已关闭，无残余高/中代码问题 |
 
 提交后边界复核另复现极端年份转换/日分桶OverflowError：6个新增参数化反例先红，再统一在DTO验证UTC、Shanghai整日和上一周期的可表示性；16项输入/HTTP专项通过，当时组合为280通过，随后本次修复扩展至498通过。非法日历范围返回17023，不访问查询依赖。
@@ -107,3 +107,11 @@ AC分类：01～22、24～38、40～41的数据行为由API隔离链路与专项
 本轮日志保留在/private/tmp：bisheng-client-usage-backend-final.log、bisheng-client-usage-arch-final.log、bisheng-client-usage-quality-style-final.json、bisheng-client-usage-vitest-final-source.log、bisheng-client-usage-focused-all.log、bisheng-client-usage-typecheck-final.log、bisheng-client-usage-build-final.log、bisheng-client-usage-webpack-final-retry.log、bisheng-client-usage-native-overlay-recheck.log、bisheng-client-usage-boundary-final.log。源码和本文支持复验，临时日志/产物不作为必须存在的运行依赖。
 
 本次复评修复日志：/private/tmp/bisheng-usage-fix-red.log（修复前14失败/8通过）、bisheng-usage-fix-cursor-red.log、bisheng-usage-fix-owner-red.log、bisheng-usage-fix-user-owner.log（12通过）、bisheng-usage-fix-final-regression.log（498通过/27跳过）、bisheng-usage-fix-final-quality.json及bisheng-usage-fix-metadata.json。临时证据不随源码提交；上方命令可重新生成验证结果。
+
+## PR CI复验：共享语言产物（2026-12-02）
+
+PR #2853在head 57f06c8的Frontend Quality失败于“Shared locale artifacts in sync”，后续lint/typecheck尚未执行；任务不是后端回归失败。已在本地用同一脚本复现6份生成产物落后：platform三语言api_errors.json及client三语言api_errors.gen.json。
+
+运行官方生成器node src/frontend/packages/locales/scripts/build.mjs，只生成新增17020～17025六键，共6文件/36新增行；再次--check、node src/frontend/scripts/check-i18n.mjs通过。逐语言校验两产物与官方生成输出字节一致、解析后与源内容完整一致、原有键值未改，git diff --check通过。未改变语言源、UI、租户查询/采集代码、依赖或门禁配置。新增T068～T072，原41条AC和QA35条不变。
+
+红测日志/private/tmp/bisheng-usage-ci-locales-red-20261202.log；云端失败任务见https://github.com/dataelement/bisheng/actions/runs/46806101529/job/143204390471?pr=2853。本记录完成本地验证；推送后仍须核对PR最新head的远端CI及自动评审，不把前次失败、skip或本地检查写成云端通过。

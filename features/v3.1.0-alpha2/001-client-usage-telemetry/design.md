@@ -438,6 +438,7 @@ I=1000/R=600/W=100/O=200 → 400/600/200，总计1200；W未知且R已知仍可�
 | 27 | 登录入口的外围中间件会设置bypass，即使身份已有可信tenant | 共用logger新增拒绝后，旧user_login在成功登录时全部丢失 | 新旧密码登录调用方显式传identity.tenant_id；实际logger回归1/6与不同ambient tenant |
 | 28 | route CREDENTIAL标记不自动覆盖外围CustomMiddleware精确入口表 | 旧Cookie可抢先导致合法Desktop上报400/401 | POST采集路径同时登记owns_dsh_credential；真实middleware/admission配对回归 |
 | 29 | 旧用户增长ID可能已带显式非Root租户；mget与search刷新时点不同 | 盲覆盖会重归属历史，盲换ID会重复Root计数 | UserIncrement批次验证目标归属；确认外租户才用稳定备用ID，不可见时明确失败待重试 |
+| 30 | 共享api_errors源文件不是两套SPA运行时读取的最终文件，产物也需要提交 | 六份产物缺键，Frontend Quality在locale check阶段失败 | 运行packages/locales/scripts/build.mjs生成两套三语言产物，再执行--check及check-i18n；不手改产物或放宽门禁 |
 
 ## 6. 对外契约与依赖
 
@@ -525,3 +526,4 @@ T+1记录 tenant/index/day、source/target件数、unknown/gap数量、bulk失�
 | 2026-12-01 | D1初版；明确source/provider边界、三张T+1表、普通闭合区间、租户默认1、固定API/静态组件适配及验证策略 | 用户确认spec S1后继续，进入设计阶段 |
 | 2026-12-02 | D1获用户确认；双仓采集、T+1、查询与隔离实现完成，补充实际owner/内部委派、挂载目录、ES响应/mapping与初始化竞态等契约，完成分层验证 | 按确认设计实施，修复独立审查、真实SDK隔离链路与提交后极端日历反例发现的问题 |
 | 2026-12-02 | 复评后修复旧用户增长停产、登录bypass丢埋点及新入口Cookie抢先鉴权；明确全局身份统计Root契约与日期游标边界 | 用户指示修复2个P1和1个P2，保持41条AC与历史读兼容规则 |
+| 2026-12-02 | 补齐17020～17025在两套SPA的六份官方生成语言产物，增加T068～T072及CI复验边界 | PR #2853的Frontend Quality实际失败与本地同脚本红测，非业务/租户规则变更 |

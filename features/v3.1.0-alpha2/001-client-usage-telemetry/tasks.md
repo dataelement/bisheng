@@ -9,7 +9,7 @@
 | spec.md | ✅ 已评审 | 用户2026-12-01“继续”确认 |
 | design.md | ✅ 已评审 | 用户2026-12-02“继续”确认 |
 | tasks.md | ✅ 已拆解 | 21项清单评审LGTM，见tasks-review-evidence.md |
-| 实现 | ✅ 代码与分层验证完成 | 67 / 67；三项复评修复与L1/L2重审完成；环境限制见validation.md |
+| 实现 | ✅ 代码与分层验证完成 | 72 / 72；三项复评修复及共享locale产物同步完成，远端CI/自动评审按PR实时状态核验；环境限制见validation.md |
 
 ## 开发模式
 
@@ -454,6 +454,37 @@
   **类型**：验证；**文件**：`features/v3.1.0-alpha2/001-client-usage-telemetry/validation.md`、`features/v3.1.0-alpha2/001-client-usage-telemetry/code-review.md`。
   **逻辑/验收**：运行配对反例/主链路及受影响认证/旧看板回归、Ruff/逐文件arch；D1记录全局User与业务活动的统计归属区别，补任务审查与QA场景，41条AC不改。
   **依赖**：T062、T064、T066。
+
+## 2026-12-02 PR CI修复（生成产物）
+
+- [x] **T068**：平台英文/日文错误码产物同步
+  **类型**：基础设施；**文件**：`src/frontend/platform/public/locales/en-US/api_errors.json`、`src/frontend/platform/public/locales/ja/api_errors.json`。
+  **逻辑/验收**：仅由共享locale官方生成器同步17020～17025，不手改产物；产物与官方生成输出字节一致、内容与源一致。
+  **依赖**：T003、T004。
+  **覆盖 AC**：AC-38、AC-39。
+
+- [x] **T069**：平台中文错误码产物同步
+  **类型**：基础设施；**文件**：`src/frontend/platform/public/locales/zh-Hans/api_errors.json`。
+  **逻辑/验收**：使用同一官方生成器同步中文六键，不改UI/组件。
+  **依赖**：T002。
+  **覆盖 AC**：AC-38、AC-39。
+
+- [x] **T070**：Web客户端英文/日文错误码产物同步
+  **类型**：基础设施；**文件**：`src/frontend/client/src/locales/en/api_errors.gen.json`、`src/frontend/client/src/locales/ja/api_errors.gen.json`。
+  **逻辑/验收**：仅由共享locale生成器生成，错误码与平台及后端同源。
+  **依赖**：T003、T004。
+  **覆盖 AC**：AC-38、AC-39。
+
+- [x] **T071**：Web客户端中文错误码产物同步
+  **类型**：基础设施；**文件**：`src/frontend/client/src/locales/zh-Hans/api_errors.gen.json`。
+  **逻辑/验收**：同一生成器同步六键，保持已有语言运行时及路径。
+  **依赖**：T002。
+  **覆盖 AC**：AC-38、AC-39。
+
+- [x] **T072**：生成产物本地验证与CI问题记录
+  **类型**：验证；**文件**：`features/v3.1.0-alpha2/001-client-usage-telemetry/validation.md`、`features/v3.1.0-alpha2/001-client-usage-telemetry/code-review.md`。
+  **逻辑/验收**：复现远端同一生成检查红测，运行官方build再check、i18n一致性、三语言字节/新增键断言及diff检查；D1/任务审查同步原因。远端CI与自动评审以PR当前head结果为最终合入依据，不将本地检查冒充远端通过。
+  **依赖**：T068、T069、T070、T071。
 
 ## 实际偏差记录
 

@@ -2,7 +2,7 @@
 
 日期：2026-12-02。按task-review七项清单，归并三条Owner业务链回执与Root公共/HTTP实现审查；独立复查发现的客户端初始化、SDK响应和危险mapping问题均已修复再审。本文记录最终复核，不把收尾统一勾选时间冒充逐项红测时间。
 
-现行AGENTS/constitution优先于技能旧模板：repository遵循所属领域约定；客户端是独立Node企业插件，不套用BiSheng两个SPA的store规则。所有实施文件均有任务归属，67节点DAG无环；每项最多两个生产/测试文件。验证详情见validation；QA主表未填已执行。5个旧文件Ruff遗留84项无新增，客户端原生/全分支基线门禁有记录，不冒称全通过。
+现行AGENTS/constitution优先于技能旧模板：repository遵循所属领域约定；客户端是独立Node企业插件，不套用BiSheng两个SPA的store规则。所有实施文件均有任务归属，72节点DAG无环；每项最多两个生产/测试文件。验证详情见validation；QA主表未填已执行。5个旧文件Ruff遗留84项无新增，客户端原生/全分支基线门禁有记录，不冒称全通过。
 ## Task Review: T001
 
 **任务**：17020～17025已实现、查重及C5登记；沿用DSH HttpStatus/ClientCode。
@@ -1342,5 +1342,105 @@
 | 7 | 设计同步 | PASS | D1/QA35条/tasks67节点/release/coverage同步，spec41条不改。 |
 
 **元数据验证**：文件范围PASS；配对测试N/A；依赖PASS（T062、T064、T066）。 最终组合498 passed/27 skipped；80个Python格式、75个文件Ruff、56个生产Python架构门禁通过，5个旧文件84项无新增诊断；真实环境仍PARTIAL。
+
+**结果**：PASS。
+
+## Task Review: T068
+
+**任务**：平台英文/日文错误码产物同步。
+**类型**：基础设施
+**文件**：`src/frontend/platform/public/locales/en-US/api_errors.json`、`src/frontend/platform/public/locales/ja/api_errors.json`。
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 仅官方生成JSON或验证记录，无运行时层变化。 |
+| 2 | 命名规范 | PASS | 沿用既有语言目录与六个已登记错误码。 |
+| 3 | 序列化约定 | N/A | 无API/ORM变化。 |
+| 4 | 数据库约定 | N/A | 无SQL/ES数据修改。 |
+| 5 | 前端约定 | PASS | 仅运行官方生成器，不手改产物，产物与官方生成输出字节一致、内容与源一致。 |
+| 6 | 信息泄漏 | PASS | 仅通用错误文案，无用户内容或凭证。 |
+| 7 | 设计同步 | PASS | D1坑30记录漏产物与生成/check入口，远端CI状态不冒称通过。 |
+
+**元数据验证**：文件范围PASS；配对测试N/A（官方生成器既有--check门禁，本轮实际红→绿）；依赖PASS（T003、T004）。
+
+**结果**：PASS。
+
+## Task Review: T069
+
+**任务**：平台中文错误码产物同步。
+**类型**：基础设施
+**文件**：`src/frontend/platform/public/locales/zh-Hans/api_errors.json`。
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 仅官方生成JSON或验证记录，无运行时层变化。 |
+| 2 | 命名规范 | PASS | 沿用既有语言目录与六个已登记错误码。 |
+| 3 | 序列化约定 | N/A | 无API/ORM变化。 |
+| 4 | 数据库约定 | N/A | 无SQL/ES数据修改。 |
+| 5 | 前端约定 | PASS | 仅运行官方生成器，不手改产物，产物与官方生成输出字节一致、内容与源一致。 |
+| 6 | 信息泄漏 | PASS | 仅通用错误文案，无用户内容或凭证。 |
+| 7 | 设计同步 | PASS | D1坑30记录漏产物与生成/check入口，远端CI状态不冒称通过。 |
+
+**元数据验证**：文件范围PASS；配对测试N/A（官方生成器既有--check门禁，本轮实际红→绿）；依赖PASS（T002）。
+
+**结果**：PASS。
+
+## Task Review: T070
+
+**任务**：Web客户端英文/日文错误码产物同步。
+**类型**：基础设施
+**文件**：`src/frontend/client/src/locales/en/api_errors.gen.json`、`src/frontend/client/src/locales/ja/api_errors.gen.json`。
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 仅官方生成JSON或验证记录，无运行时层变化。 |
+| 2 | 命名规范 | PASS | 沿用既有语言目录与六个已登记错误码。 |
+| 3 | 序列化约定 | N/A | 无API/ORM变化。 |
+| 4 | 数据库约定 | N/A | 无SQL/ES数据修改。 |
+| 5 | 前端约定 | PASS | 仅运行官方生成器，不手改产物，产物与官方生成输出字节一致、内容与源一致。 |
+| 6 | 信息泄漏 | PASS | 仅通用错误文案，无用户内容或凭证。 |
+| 7 | 设计同步 | PASS | D1坑30记录漏产物与生成/check入口，远端CI状态不冒称通过。 |
+
+**元数据验证**：文件范围PASS；配对测试N/A（官方生成器既有--check门禁，本轮实际红→绿）；依赖PASS（T003、T004）。
+
+**结果**：PASS。
+
+## Task Review: T071
+
+**任务**：Web客户端中文错误码产物同步。
+**类型**：基础设施
+**文件**：`src/frontend/client/src/locales/zh-Hans/api_errors.gen.json`。
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 仅官方生成JSON或验证记录，无运行时层变化。 |
+| 2 | 命名规范 | PASS | 沿用既有语言目录与六个已登记错误码。 |
+| 3 | 序列化约定 | N/A | 无API/ORM变化。 |
+| 4 | 数据库约定 | N/A | 无SQL/ES数据修改。 |
+| 5 | 前端约定 | PASS | 仅运行官方生成器，不手改产物，产物与官方生成输出字节一致、内容与源一致。 |
+| 6 | 信息泄漏 | PASS | 仅通用错误文案，无用户内容或凭证。 |
+| 7 | 设计同步 | PASS | D1坑30记录漏产物与生成/check入口，远端CI状态不冒称通过。 |
+
+**元数据验证**：文件范围PASS；配对测试N/A（官方生成器既有--check门禁，本轮实际红→绿）；依赖PASS（T002）。
+
+**结果**：PASS。
+
+## Task Review: T072
+
+**任务**：生成产物本地验证与CI问题记录。
+**类型**：验证
+**文件**：`features/v3.1.0-alpha2/001-client-usage-telemetry/validation.md`、`features/v3.1.0-alpha2/001-client-usage-telemetry/code-review.md`。
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 仅官方生成JSON或验证记录，无运行时层变化。 |
+| 2 | 命名规范 | PASS | 沿用既有语言目录与六个已登记错误码。 |
+| 3 | 序列化约定 | N/A | 无API/ORM变化。 |
+| 4 | 数据库约定 | N/A | 无SQL/ES数据修改。 |
+| 5 | 前端约定 | PASS | 仅运行官方生成器，不手改产物，产物与官方生成输出字节一致、内容与源一致。 |
+| 6 | 信息泄漏 | PASS | 仅通用错误文案，无用户内容或凭证。 |
+| 7 | 设计同步 | PASS | D1坑30记录漏产物与生成/check入口，远端CI状态不冒称通过。 |
+
+**元数据验证**：文件范围PASS；配对测试N/A（官方生成器既有--check门禁，本轮实际红→绿）；依赖PASS（T068、T069、T070、T071）。
 
 **结果**：PASS。
