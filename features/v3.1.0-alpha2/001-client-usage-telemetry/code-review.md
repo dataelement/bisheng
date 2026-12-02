@@ -4,7 +4,7 @@
 **日期**：2026-12-02。
 **Review scope**：两仓完整特性及本轮复评修复。前次只读复评的NEEDS_FIX（2个P1、1个P2）逐项关闭；本轮由主Agent复核实际文件、配对反例和组合回归，未新增并行审查者或宣称独立二次背书。
 **Base branch**：BiSheng feat/3.1.0-alpha2（21c0c9a0843b497e1c3ca74b2f155b220facab4f）；客户端V1.4.0（25173d401471f6e15e5b8cfe3d1d03d913a8ed24）。
-**Changed files**：BiSheng 114；客户端14（配套提交f72e1686e2324cfad39e9d9e97580152443707e4，本轮未修改）。不含node_modules、临时日志、dist或原工作区未提交内容。
+**Changed files**：BiSheng 115；客户端14（配套提交26e069ab，含本轮Host归属修复）。不含node_modules、临时日志、dist或原工作区未提交内容。
 
 ## Summary
 
@@ -24,9 +24,9 @@
 2. **权限与认证**：所有读入口、公式分支、虚拟指标及枚举强制内部scope AND；历史missing/null仅归1，显式0/6优先，不依赖当前成员名单。登录bypass下由可信identity显式传tenant；公共logger仍拒绝无归属的新事件。新采集入口同时具备CREDENTIAL声明和外围精确POST路径登记，有效Desktop bearer不被浏览器Cookie抢先校验，Cookie-only仍拒绝；无邻接路径例外。
 3. **并发安全**：raw规范ID create去重；新三表普通T+1同日重算，允许中间态。旧全局User创建统计明确由owning应用归Root，普通bulk沿用稳定ID；已有显式外租户/0同ID保持原样，Root用稳定备用ID，备用ID外租户占用则拒绝。mget已见但search未刷新时失败待重试，避免将自己的未刷新记录复制两份。无用户归属投影、CAS、跨表强一致或全量回填；未宣称能抵御未遵守契约的外部并发改写。
 4. **信息泄漏**：采集仅ID/状态/时间/版本；不发送正文、附件、工具参数或凭证。用户全局源仅三列，SQL不读UserTenant；Root统计范围不是这些用户本人的租户声明。目标ID冲突检查只读取存在性和查询归属，不读外租户个人字段。所有客户端/业务事实继续使用可信principal或源tenant，未知不能随意归1。
-5. **测试覆盖**：本轮后端528通过/27跳过；包括原telemetry/query/模型调用回归、platform_auth全目录、实际新旧登录logger及外围中间件认证链路。旧用户任务/ID边界专项12通过；全局源使用真实SQLite且无UserTenant表。API隔离E2E artifact模式16项在组合中通过。客户端源码未变，沿用先前专项33通过、全套5236通过/11跳过/1原生截图失败的历史证据。本轮未重跑客户端全套。41条AC均有追溯；QA36条保持待执行，真实环境限制见MEDIUM。
-6. **代码风格**：82个相对基线变更Python文件格式通过；77个文件Ruff全通过，5个旧文件基线86→84无新增诊断；56个生产Python逐文件arch-guard通过。本轮6个生产Python与4个测试文件均属复评问题范围。客户端14文件仍在企业白名单，JS/.d.ts同步；无新依赖、SQL表/迁移或Gateway统计生产。
-7. **文档同步**：D1决策7/数据流/模块职责/对外契约和已知坑同步全局身份统计Root范围、登录bypass、外围认证和ID刷新边界；T060～T067补齐任务、依赖、配对测试及L1记录，77节点DAG无环，增量文件均有归属。41条AC正文未改，QA严格八列36条；release、coverage、manual checklist与validation同步，保留真实环境未执行状态。
+5. **测试覆盖**：后端576通过/27跳过/0失败；原隔离/旧看板/登录/平台凭证回归及本轮实际管理路由、模型搜索契约、F114管理路径均通过。最新客户端公开样本交服务端原始DTO验证后等量平移，API/SDK隔离E2E16项通过。客户端全套5253通过/11跳过/0失败，含49项埋点专项；Node24 typecheck、Desktop build/Web pack及分发输入验证通过。41条AC可追溯，39条QA保持待执行。
+6. **代码风格**：83个变更Python格式通过，78文件Ruff通过，5旧文件86→84无新增；56个生产文件逐文件arch通过。客户端仍14个企业白名单文件，本轮无公共API/类型变化，无新依赖、SQL表/回填或Gateway统计生产。
+7. **文档同步**：D1坑32～34明确世代/owner、实际看板路由、模型.text；86任务/L1与DAG、39条八列QA、coverage/validation同步。41条确认AC未改，保留真实环境和云端不可用边界。
 
 ## Findings
 
@@ -42,7 +42,7 @@
 
 ### MEDIUM
 
-- **环境验收未闭合**：真实ES/Redis/Celery/MySQL/DM8/OpenFGA、完整Headless/浏览器、Windows及真实Electron UI未执行。客户端前次全套唯一失败为未改动原生截图路径UnknownVizError，npm ci后已独立复现，但未在干净基线执行完整套件；全分支boundary另有V1.4.0既有个人脚本删除。不能将本地开发与隔离链路标作生产/全门禁验收通过，复验步骤见validation与e2e-checklist。
+- **环境验收未闭合**：真实ES/Redis/Celery/MySQL/DM8/OpenFGA、完整Headless/浏览器、Windows及真实Electron UI未执行。客户端本轮Node24完整回归已通过；历史截图失败记录保留，全分支boundary仍有V1.4.0既有个人脚本删除，且该目标分支无云端checks触发。不能将本地开发与隔离链路标作生产/全门禁验收通过，复验步骤见validation与e2e-checklist。
 
 ### LOW
 
@@ -50,7 +50,7 @@
 
 ## Overall: PASS_WITH_WARNINGS
 
-三项复评实现问题已关闭；无未修复高/中风险实现缺陷。本地开发验证完成，真实环境E2E仍为PARTIAL；采集开关默认false。客户端本轮无修改。未推送、创建PR、合入、部署或进行生产数据操作。
+原三项复评及本轮自动评审的5项High/1项Medium实现问题均由配对回归关闭，本地重审无未处理有效实现缺陷。两仓本地验证完成，已推送PR #2853/#212；最终云端与合并状态另在PR核验。真实环境E2E仍为PARTIAL，采集开关默认false，未部署或进行生产数据操作。
 
 ## PR流水线跟踪（2026-12-02）
 
@@ -67,3 +67,9 @@
 ## 自动复审新增项：看板管理前缀与模型搜索
 
 High实际路由前缀已修正为/api/v1/telemetry/dashboard；两实际HTTP入口×超管选1/6/普通用户自身6，scope、旧租户1谓词、管理头与上下文恢复全部通过。Medium模型ID/名称缺.text按共享analyzer补齐，保留keyword聚合和现有枚举逻辑。8项反例完成红→绿，受影响文件17项通过，组合含F114管理中间件共576通过/27跳过。没有扩大采集接口的管理范围或取消旧数据兼容。最终云端复审仍待最新修复head核验。
+
+## 最终本地复核与自动复审边界
+
+客户端High内部续跑归属已修复，16配对用例、完整5253通过、typecheck/build/web pack与8份分发输入逐字节验证通过；后端新增High路由与Medium映射也已修复，组合576通过，最新跨仓E2E16通过。原三项ES High在上一自动复审已确认解决，真实路由线程随3968f01自动标记Resolved；源码/测试/SDD一并复核，无新增已知实现问题。
+
+3968f01的GitHub CI已显示1项成功。Balanced自动复审遇到账户quota不足，已依页面建议请求Lite；不能把额度失败/请求发出标成自动成功，最终状态随PR描述更新。客户端目标V1.4.0无配置CI，完整upstream边界有基线既有失败，均不通过改门禁来规避。未更改付费配置或分支保护。

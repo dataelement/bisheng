@@ -9,7 +9,7 @@
 | spec.md | ✅ 已评审 | 用户2026-12-01“继续”确认 |
 | design.md | ✅ 已评审 | 用户2026-12-02“继续”确认 |
 | tasks.md | ✅ 已拆解 | 21项清单评审LGTM，见tasks-review-evidence.md |
-| 实现 | 🔄 自动评审修复复验 | 81 / 86；看板路由与映射本地已通过，客户端全量与双仓追溯复验中；环境限制见validation.md |
+| 实现 | 🔄 自动评审修复复验 | 86 / 86；双仓本地修复复验完成；最新PR云端状态另作合入前核验；环境限制见validation.md |
 
 ## 开发模式
 
@@ -517,25 +517,25 @@
 
 ## 2026-12-02 客户端自动评审：续跑归属
 
-- [ ] **T078**：内部续跑归属配对反例
+- [x] **T078**：内部续跑归属配对反例
   **类型**：测试；**文件**：`client:test/enterprise-usage-harness.test.mjs`。
   **逻辑/验收**：无主/受限根×claimed/pre-step×内部retry无RPC/空user共8拒绝；对应真实非空user/显式RPC重试8允许，保留原始轮数与next透传。
   **依赖**：T077。
   **覆盖 AC**：AC-03、AC-05、AC-08、AC-20、AC-23、AC-24、AC-41。
 
-- [ ] **T079**：统一插入与执行阶段直接所有者准入
+- [x] **T079**：统一插入与执行阶段直接所有者准入
   **类型**：实现；**文件**：`client:packages/dsh-desktop-enterprise/usage-harness.js`。
   **逻辑/验收**：代际inputOwners仅用于隔离旧账号，不能授予owner；两路径共用非空user/显式RPC retry判定，保留foreign/旧代/子委派限制，内部续跑只继承已证明归属。
   **依赖**：T078。
 
-- [ ] **T080**：客户端归属修复说明与复验
+- [x] **T080**：客户端归属修复说明与复验
   **类型**：验证；**文件**：`client:docs/bisheng-client-usage-telemetry.md`。
   **逻辑/验收**：语法、typecheck、核心/埋点及真实公开owner路径复验，完整回归与构建按影响执行；更新明确输入代际与owner凭证区别。
   **依赖**：T079。
 
-- [ ] **T081**：双仓最终复评追溯
+- [x] **T081**：双仓最终复评追溯
   **类型**：验证；**文件**：`features/v3.1.0-alpha2/001-client-usage-telemetry/validation.md`、`features/v3.1.0-alpha2/001-client-usage-telemetry/code-review.md`。
-  **逻辑/验收**：D1/QA/任务与源码同步，客户端修复后最新head自动重审，无未处理有效意见且各自验证满足后合入指定目标。
+  **逻辑/验收**：D1/QA/任务与源码同步；已有自动意见配对修复并本地重审，最新head另行请求自动复审。合入前核验PR实时CI/评审；配额失败须如实披露，不把请求或本地任务完成称为自动通过。
   **依赖**：T079、T080。
 
 ## 2026-12-02 后端自动复审：管理路由与模型枚举
@@ -562,7 +562,7 @@
   **逻辑/验收**：两个新模型维度沿用共享字符串.text/analyzer映射；不改既有keyword字段或枚举DSL；若试运行新表已有数据，通过原指定日T+1补跑更新文档，不涉及历史tenant回填。
   **依赖**：T084。
 
-- [ ] **T086**：自动复审问题与验证记录闭合
+- [x] **T086**：自动复审问题与验证记录闭合
   **类型**：验证；**文件**：`features/v3.1.0-alpha2/001-client-usage-telemetry/validation.md`、`features/v3.1.0-alpha2/001-client-usage-telemetry/code-review.md`。
   **逻辑/验收**：真实路由和搜索契约红→绿，组合追加admin管理中间件，更新D1/QA/L1与跨仓最新artifact；PR当前head CI及自动复审另作合入前最终门禁。
   **依赖**：T083、T085。

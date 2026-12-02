@@ -7,7 +7,7 @@
 | 仓库 | 独立分支 | 基线 / 配套提交 |
 | --- | --- | --- |
 | BiSheng | codex/alpha2-client-usage-telemetry | feat/3.1.0-alpha2：21c0c9a0843b497e1c3ca74b2f155b220facab4f |
-| bisheng-work | codex/v140-client-usage-telemetry | V1.4.0：25173d401471f6e15e5b8cfe3d1d03d913a8ed24；实现：f72e1686e2324cfad39e9d9e97580152443707e4 |
+| bisheng-work | codex/v140-client-usage-telemetry | V1.4.0：25173d401471f6e15e5b8cfe3d1d03d913a8ed24；实现：26e069ab（含f72原始实现与续跑归属修复） |
 
 实现了默认tenant上下文、三类元数据事件、Desktop/Headless企业采集、三张内置T+1中间表、四指标专用计算、固定API及旧组件/公式/枚举隔离。历史missing/null仅归租户1；未回填或核对生产用户映射。排除项与41条已确认AC未改变，无Gateway统计生产、SQL统计账本、投影版本或持久采集队列。
 
@@ -15,10 +15,10 @@
 
 运行环境：Python3.11.13，使用现有项目venv；工作目录为独立工作树的src/backend，PYTHONPATH=当前目录。未安装或变更依赖。
 
-修复后最终组合回归 **528 passed / 27 skipped / 0 failed**。选择包括telemetry、telemetry_search全目录，公共logger/cache/原前缀事件、两条新HTTP、既有DSH用量contract/repository/dispatch、外围认证中间件、platform_auth全目录、新旧登录、全局用户统计、上传统计授权、Flow租户DAO及新E2E。跳过项包括现有真实ES/DSH依赖条件测试，本轮未把它们算作已验收。以下命令保留实际选择，现有环境不具备的项目由原有skip条件明确跳过：
+修复后最终组合回归 **576 passed / 27 skipped / 0 failed**。选择包括telemetry、telemetry_search全目录，公共logger/cache/原前缀事件、两条新HTTP、既有DSH用量contract/repository/dispatch、外围认证中间件、platform_auth全目录、新旧登录、全局用户统计、上传统计授权、Flow租户DAO及新E2E。跳过项包括现有真实ES/DSH依赖条件测试，本轮未把它们算作已验收。以下命令保留实际选择，现有环境不具备的项目由原有skip条件明确跳过：
 
 ```bash
-PYTHONPATH=. E2E_CLIENT_USAGE_OWNER_EVENTS=/private/tmp/bisheng-client-usage-public-owner-events.json python -m pytest \
+PYTHONPATH=. E2E_CLIENT_USAGE_OWNER_EVENTS=/private/tmp/bisheng-client-usage-public-owner-events-final-20261202.json python -m pytest \
   test/telemetry test/telemetry_search \
   test/common/test_telemetry_thread_context.py test/common/test_telemetry_user_context_cache.py \
   test/common/test_telemetry_event_data_keys.py \
@@ -29,22 +29,24 @@ PYTHONPATH=. E2E_CLIENT_USAGE_OWNER_EVENTS=/private/tmp/bisheng-client-usage-pub
   test/dsh/test_middleware.py test/dsh/test_native_responses_middleware.py \
   test/dsh/test_content_safety_middleware.py test/platform_auth \
   test/security/test_upload_telemetry_authorization.py test/workflow/test_flow_dao_tenant_isolation.py \
-  test/e2e/test_e2e_client_usage.py -q
+  test/e2e/test_e2e_client_usage.py test/admin/test_f114_scope_middleware.py \
+  test/admin/test_admin_scope_middleware.py::TestManagementApiDetection::test_management_configuration_still_uses_scope \
+  test/admin/test_management_view_filtering.py::test_prefix_boundaries_exclude_business_and_rpc_routes -q
 ```
 
-该artifact来自客户端最终真实公开Hook owner路径，仅含元数据；其原始DTO先原样校验，再统一平移至隔离历史日，保留相对时差。未提供ENV时只跳过这一可选跨仓样本用例，其余套件仍可运行。客户端专用33项行为测试也在完整回归中执行。
+该artifact来自客户端最终真实公开Hook owner路径，仅含元数据；其原始DTO先原样校验，再统一平移至隔离历史日，保留相对时差。未提供ENV时只跳过这一可选跨仓样本用例，其余套件仍可运行。客户端36 Hook/7队列/6 Desktop传输共49项专项在5253项通过的完整回归中执行；本轮Node24真实公开样本另复跑后端E2E16项通过。
 
 | 检查 | 结果与边界 |
 | --- | --- |
-| Python代码格式 | 82个相对基线变更Python文件全部ruff format --check通过 |
-| Ruff | 77个文件全通过；5个已修改旧文件保留基线诊断，86→84，同(code,message)多重集无新增。主要为旧component/init及既有Enum升级建议；不能称全仓ruff无问题 |
+| Python代码格式 | 83个相对基线变更Python文件全部ruff format --check通过 |
+| Ruff | 78个文件全通过；5个已修改旧文件保留基线诊断，86→84，同(code,message)多重集无新增。主要为旧component/init及既有Enum升级建议；不能称全仓ruff无问题 |
 | 架构门禁 | 56个变更生产Python文件逐文件传参执行arch-guard，全部通过；未将无参退出当通过 |
-| 文档和任务元数据 | 77个ID唯一、DAG无环；全部增量生产/测试文件有任务归属；41条AC正文与确认版本完全一致；36条QA主表严格八列，仍待QA执行；三语言错误键唯一且一致 |
+| 文档和任务元数据 | 86个ID唯一、DAG无环；全部增量生产/测试文件有任务归属；41条AC正文与确认版本完全一致；39条QA主表严格八列，仍待QA执行；三语言错误键唯一且一致 |
 | 独立审查后修复 | 同步/异步logger混用客户端初始化；真实ES SDK response.body解包；缺tenant且有效dynamic:false时在PUT前拒绝危险mapping。最后一项独立重审14 passed，已关闭，无残余高/中代码问题 |
 
 提交后边界复核另复现极端年份转换/日分桶OverflowError：6个新增参数化反例先红，再统一在DTO验证UTC、Shanghai整日和上一周期的可表示性；16项输入/HTTP专项通过，当时组合为280通过，随后本次修复扩展至498通过。非法日历范围返回17023，不访问查询依赖。
 
-## 复评三项问题的修复与重审
+## 历史复评三项问题的修复与重审
 
 用户本轮“修复”授权后新增T060～T067，未改变原41条AC。新增配对反例先红后绿；首次修复专项24项通过，随后补充目标ID归属/刷新边界，最终组合498项通过。
 
@@ -56,24 +58,23 @@ PYTHONPATH=. E2E_CLIENT_USAGE_OWNER_EVENTS=/private/tmp/bisheng-client-usage-pub
 
 旧全局表写入只复用归Root的user_<id>；已有显式6/0旧行保持，Root新事实另存稳定global_user_1_<id>。存在性仅取ID，归属由有界Root/非Root查询证明；备用命名空间若外租户占用则拒绝。mget实时可见、search未刷新时明确失败待重试，不生成第二份Root计数。12项旧用户任务/ID专项通过；沿用普通T+1，没有投影、CAS、用户映射核对或生产回填。客户端源码本轮未变，先前33项专项及构建结果继续作为该配套提交的历史证据，本轮未重跑客户端全套。
 
-## 客户端结果
+## 客户端最终结果
 
-仅14个企业白名单文件，生产JS和.d.ts同步；未改src/host、src/main、src/preload、公共plugins、patches或依赖锁。
+配套提交26e069ab，共14文件全部在企业白名单；本轮只改usage-harness.js、对应测试和说明，没有对外类型变更。原f72结果及失败过程保留在客户端说明的历史部分。
 
-| 检查 | 最终结果 |
+| 检查 | 本轮最终结果 |
 | --- | --- |
-| 新行为专项 | 20 Hook + 7队列 + 6 Desktop传输，共33通过 |
-| 真实公开Hook/企业apply | 真Cordis、SessionStore、AgentLoop、第三方合成模型、真实index.apply，产生submission/model/driver；Headless使用原Desktop bearer。connection路由/上游HTTP为合成fixture，未启动完整Headless子进程 |
-| Desktop broker | 临时vault、真实回环HTTP；白名单、限额、一次刷新、二次401、注销/账号世代与迟到结果隔离通过 |
-| 类型/语法 | npm run typecheck、变更JS node --check及git diff --check通过；typecheck本身不覆盖JS行为 |
-| 构建 | npm run build、npm run web:pack通过，darwin/arm64；普通Node24.15.0、Office Python3.12.14。Web分发在移除staging后仍可导入，采集模块及声明与最终源码逐一字节相等 |
-| 最终完整npm test | 515文件：510通过、4跳过、1失败；5248用例：5236通过、11跳过、1失败 |
-| 唯一失败 | test/enterprise-native-overlay-runtime.test.mjs，WebContentsView.capturePage报UnknownVizError / Native screenshot backing missing。相关测试、work-ui-client.js与锁文件相对V1.4.0无差异，npm ci后独立复现；未宣称在干净基线跑过完整套件 |
-| 边界门禁 | 全分支verify:boundary仍因V1.4.0已有删除.tmp-work/create_holiday_notice.py失败， approved upstream SHA为64c72122a08bf0b2392c62f47a80aadb8b30226f；本次14文件增量调用同一白名单检查通过。未恢复个人脚本、未放宽门禁 |
+| 自动评审修复 | 1项High已补8拒绝/8允许配对回归；旧实现8失败、修复后16通过。两个入口共用owner判定，世代记录不再授权内部retry/空user |
+| 完整npm test | Node24.15.0/Office Python3.12.14，515文件中511通过/4跳过；5264用例中5253通过/11跳过/0失败，包含49项埋点专项。原生截图本轮通过 |
+| 环境错误保留 | 默认Node及node@24链接实际均为25.6.1，首轮11个localStorage失败；一次重复错误环境运行及时停止。使用本任务已有且确认为24.15.0的Node后完整通过，无产品/断言变更 |
+| 公开Hook/Headless owner | 真Cordis/SessionStore/AgentLoop/enterprise.apply及第三方合成模型，原Desktop bearer；连接路由与HTTP为合成fixture，未启动完整Headless/浏览器 |
+| Desktop broker | 真实随机回环、临时vault；白名单/限额/401刷新及二次拒绝/注销世代隔离在完整套件通过 |
+| 类型/语法 | Node24 typecheck、usage-harness.js node --check与diff检查通过；typecheck不覆盖JS行为 |
+| Desktop/Web | Node24 npm run build、web:pack及launcher --version通过，darwin/arm64；分发8份JS/声明与源逐字节一致，使用包内Node导入enterprise.apply成功 |
+| 边界门禁 | PR相对V1.4.0的14文件通过官方checkPaths；全分支仍因V1.4.0既有.tmp-work/create_holiday_notice.py删除失败。未恢复个人脚本、改门禁或触发规则 |
+| 云端CI | V1.4.0不在既有workflow触发列表，PR为0项checks，不能称云端通过；本地完整回归覆盖CI核心选择 |
 
-首轮完整npm test的另两项验证环境问题已消除：系统Python3.9缺contextlib.chdir改用现有Office Python3.12.14；缺失approved upstream ref通过CAS新增远端跟踪引用，不移动任何既有分支/HEAD。最终源码全量复验仍只有上述原生截图失败。一次web pack重跑因ENOSPC失败，清理本任务自己生成的旧staging后成功，未清理其他工作树或用户文件。
-
-最终Web归档：bisheng-web-runtime-darwin-arm64-1796149412153.tar.gz；SHA256 `7ea1aa93e8a2d0b0c92c31557d40e3fe5b35bfebf0b2ef2fff06480eed8dc5df`。构建产物留在本地客户端工作树dist，不随源码提交或发布。
+本轮Web归档bisheng-web-runtime-darwin-arm64-1796192279751.tar.gz，SHA256为6c5a6a60af1ddb7f8260c0d8b557a70202422a2efff8c00cf373321c8d63be2b；仅本地构建，不发布/部署。日志为/private/tmp/bisheng-pr212-node24-full-test-20261202.log、bisheng-pr212-node24-typecheck-20261202.log、bisheng-pr212-final-{build,webpack}-20261202.log、bisheng-pr212-final-package-inputs-20261202.json，跨仓最新样本为bisheng-cross-repo-final-e2e-20261202.log。
 
 逐条41条AC分类与方法追溯见[e2e-coverage.md](./e2e-coverage.md)。
 
@@ -135,3 +136,9 @@ Copilot第二轮确认前述三个ES不完整读取问题已解决，提出1项H
 8项新增反例在修复前均失败，修复后两文件17项通过。组合选择在原528上追加这8项、F114管理中间件34项及既有配置/邻接路径6项，最终576 passed/27 skipped/0 failed。未改既有管理权限模型或既有看板metric意义。红/绿日志为/private/tmp/bisheng-pr2853-dashboard-{red,green}-20261202.log，组合为/private/tmp/bisheng-pr2853-final-combined-20261202.log。
 
 T082～T085本地完成；客户端T078～T081与最终跨仓证据继续收尾，当前head远端CI与自动复审必须在合入前重新核验。
+
+## 本轮收尾状态与外部门禁
+
+T078～T086本地全部完成，86任务/L1及39条待执行八列QA同步，41条确认AC未改。最终代码质量为83 Python格式通过、78文件Ruff通过/5旧文件84项无新增、56生产文件arch通过；元数据及质量回执为/private/tmp/bisheng-usage-final-{metadata,quality}-20261202.json。
+
+后端3968f01已核实GitHub Frontend Quality为1项成功；Balanced后续Copilot请求因账户额度不足未能审查，已按页面建议请求Lite。客户端修复推送后也须核验其最新请求；自动复审不可用不写成通过，已有有效意见均已配对修复并由主Agent本地重审。最终PR实时状态与合并记录在PR描述更新，不为更新CI结果反复改代码。没有变更分支保护、付费来源或安全门禁。
