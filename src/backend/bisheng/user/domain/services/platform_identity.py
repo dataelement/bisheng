@@ -1,66 +1,51 @@
-"""Normalize verified platform identity without changing management-scope semantics."""
+"""Map shared verified platform authentication to the current Web identity."""
 
-from bisheng.core.session_activity import AuthenticatedActivity
+from bisheng.user.application.platform_authentication import (
+    PlatformActivity,
+    authenticate_platform_token,
+    bind_platform_activity,
+    is_platform_token,
+)
 from bisheng.user.domain.services.platform_transport import access_credential
 from bisheng.user.platform_auth_runtime import get_platform_auth
 
-
-class PlatformActivity(AuthenticatedActivity):
-    def __init__(self, service, token):
-        self.service, self.token = service, token
-
-    async def record(self):
-        await self.service.activity(self.token)
-
-    def policy_for(self, endpoint):
-        return getattr(endpoint, "__platform_session_activity_policy__", None) or super().policy_for(endpoint)
+# Preserve the legacy import path while authentication uses the shared adapter.
+__all__ = ["PlatformActivity", "authenticate_platform", "inspect_platform", "is_platform_token"]
 
 
-async def inspect_platform(connection, token):
+async def _authenticate_platform_request(connection, service, token):
     """Reuse admission only inside one HTTP request, never across WS messages."""
-    service = get_platform_auth(connection)
     http = connection.scope["type"] == "http"
     admitted = getattr(connection.state, "platform_session_admission", None) if http else None
     if admitted is not None and admitted[0] is service and admitted[1] == token:
         return admitted[2]
-    data = await service.inspect(token)
+    authentication = await authenticate_platform_token(service, token)
     if http:
-        connection.state.platform_session_admission = (service, token, data)
-    return data
+        connection.state.platform_session_admission = (service, token, authentication)
+    return authentication
+
+
+async def inspect_platform(connection, token):
+    authentication = await _authenticate_platform_request(connection, get_platform_auth(connection), token)
+    return authentication.metadata
 
 
 async def authenticate_platform(connection, *, identity_class=None, token=None):
     from bisheng.user.domain.services.auth import LoginUser
 
     service = get_platform_auth(connection)
-    token = token or access_credential(connection)
-    data = await inspect_platform(connection, token)
-    claims = service.decode(token)
+    if token is None:
+        token = access_credential(connection)
+    authentication = await _authenticate_platform_request(connection, service, token)
+    claims = authentication.claims
     cls = identity_class or LoginUser
     user = await cls.init_login_user(
         user_id=int(claims["sub"]),
-        user_name=data["user"]["user_name"],
+        user_name=authentication.metadata["user"]["user_name"],
         tenant_id=int(claims["tenant_id"]),
         token_version=claims["token_version"],
         **({"require_current_super": True} if getattr(connection.state, "require_current_super", False) else {}),
     )
-    user._runtime_credential_reference = {
-        "kind": "platform_session",
-        "session_id": claims["session_id"],
-        "session_version": claims["session_version"],
-        "user_id": int(claims["sub"]),
-        "tenant_id": int(claims["tenant_id"]),
-        "token_version": claims["token_version"],
-        "expires_at": data["access_expires_at"],
-    }
-    connection.state.authenticated_activity = PlatformActivity(service, token)
+    user._runtime_credential_reference = authentication.reference
+    bind_platform_activity(connection, service, token)
     return user
-
-
-def is_platform_token(token):
-    import jwt
-
-    try:
-        return jwt.get_unverified_header(token).get("typ") == "bisheng-platform-access+jwt"
-    except (jwt.PyJWTError, TypeError):
-        return False
