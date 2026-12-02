@@ -66,6 +66,7 @@ class UsagePayloadTooLargeError(UsageTelemetryError):
 class UsageScopeDeniedError(UsageTelemetryError):
     Code: int = 17022
     HttpStatus = 403
+    ErrorType = "permission_error"
     ClientCode = "usage_scope_denied"
     Msg = "Usage statistics are outside the authorized scope."
 

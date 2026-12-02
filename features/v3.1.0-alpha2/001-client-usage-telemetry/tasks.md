@@ -9,7 +9,7 @@
 | spec.md | ✅ 已评审 | 用户2026-12-01“继续”确认 |
 | design.md | ✅ 已评审 | 用户2026-12-02“继续”确认 |
 | tasks.md | ✅ 已拆解 | 21项清单评审LGTM，见tasks-review-evidence.md |
-| 实现 | 🔄 自动评审修复复验 | 86 / 86；双仓本地修复复验完成；最新PR云端状态另作合入前核验；环境限制见validation.md |
+| 实现 | 🔄 自动评审修复复验 | 97 / 97；有效实现意见已配对修复、本地增量复核完成；最终CI按PR当前head核验；环境限制见validation.md |
 
 ## 开发模式
 
@@ -566,6 +566,69 @@
   **类型**：验证；**文件**：`features/v3.1.0-alpha2/001-client-usage-telemetry/validation.md`、`features/v3.1.0-alpha2/001-client-usage-telemetry/code-review.md`。
   **逻辑/验收**：真实路由和搜索契约红→绿，组合追加admin管理中间件，更新D1/QA/L1与跨仓最新artifact；PR当前head CI及自动复审另作合入前最终门禁。
   **依赖**：T083、T085。
+
+## 2026-12-02 Lite复审：结束后迟到旧turn
+
+- [x] **T087**：旧turn结束后的迟到事件配对回归
+  **类型**：测试；**文件**：`client:test/enterprise-usage-harness.test.mjs`。
+  **逻辑/验收**：根隔离缓存保留/淘汰×重复旧end×新turn结束前/后8组合；旧model/tool不归新账号，当前owner正常内部retry可继续。原实现4失败/4通过。
+  **依赖**：T079。
+  **覆盖 AC**：AC-05、AC-08、AC-23、AC-41。
+
+- [x] **T088**：保留已关闭旧turn的有界隔离标记
+  **类型**：实现；**文件**：`client:packages/dsh-desktop-enterprise/usage-harness.js`。
+  **逻辑/验收**：旧turn/end将marker转为closed tombstone而非删除，所有迟到片段仍拒绝；已关闭标记不再表示该session仍有旧执行，不污染当前owner内部续跑；不新增落盘或无界状态。
+  **依赖**：T087。
+
+- [x] **T089**：迟到turn修复复验与能力意见核实
+  **类型**：验证；**文件**：`client:docs/bisheng-client-usage-telemetry.md`。
+  **逻辑/验收**：配对红→绿后完整回归、typecheck/build/web pack和分发输入复验；核对Medium能力意见：既有契约只在连接建立时协商，30秒读本地账户/已有broker状态，运行变更需元数据刷新/重连，未承诺30秒远程探测。
+  **依赖**：T088。
+
+- [x] **T090**：Lite复审与两仓证据同步
+  **类型**：验证；**文件**：`features/v3.1.0-alpha2/001-client-usage-telemetry/validation.md`、`features/v3.1.0-alpha2/001-client-usage-telemetry/code-review.md`。
+  **逻辑/验收**：同步D1、QA及最新客户端提交/验证，记录有效High与不适用Medium的依据；最终云端结果仍由PR单独核验。
+  **依赖**：T089。
+
+## 2026-12-02 后端Lite补充问题
+
+- [x] **T091**：旧用户增长游标不完整响应回归
+  **类型**：测试；**文件**：`src/backend/test/telemetry/test_legacy_user_sync.py`。
+  **逻辑/验收**：超时/失败分片×空/非空4拒绝、正常空/非空2允许，保持Root/missing谓词。
+  **依赖**：T086。
+  **覆盖 AC**：AC-03、AC-08、AC-39。
+
+- [x] **T092**：用户增长游标读取完整性检查
+  **类型**：实现；**文件**：`src/backend/bisheng/telemetry/domain/mid_table/user_increment.py`。
+  **逻辑/验收**：读取hits/返回cursor前拒绝timed_out与failed shards，保留普通任务失败重试。
+  **依赖**：T091。
+
+- [x] **T093**：scope拒绝HTTP错误分类回归
+  **类型**：测试；**文件**：`src/backend/test/dsh/test_usage_analytics.py`。
+  **逻辑/验收**：实际403除code外还必须返回permission_error，无data且不访问query。
+  **依赖**：T086。
+  **覆盖 AC**：AC-08、AC-11、AC-38。
+
+- [x] **T094**：scope拒绝沿用权限错误类型
+  **类型**：实现；**文件**：`src/backend/bisheng/common/errcode/telemetry.py`。
+  **逻辑/验收**：仅UsageScopeDeniedError显式ErrorType=permission_error，不改HTTP403/17022/clientCode或其他错误。
+  **依赖**：T093。
+
+- [x] **T095**：全响应预算与混合完整日零值回归
+  **类型**：测试；**文件**：`src/backend/test/telemetry_search/test_usage_analytics_query.py`。
+  **逻辑/验收**：8组实际响应递归计数校验预算边界，含全量row_totals/per_capita、前期、1/4指标；12组完整/缺失/失败日×空/非零×scope/member，空未知为null而已知小计保留partial。
+  **依赖**：T086。
+  **覆盖 AC**：AC-03、AC-19、AC-34、AC-35、AC-36、AC-38。
+
+- [x] **T096**：预算覆盖全响应与完整空周期判断
+  **类型**：实现；**文件**：`src/backend/bisheng/telemetry_search/domain/services/usage_analytics.py`。
+  **逻辑/验收**：呈现前按实际metric格计入page/全量行/列/峰值/Token构成/前期，保持全量行契约；Token无事实只有全周期完整才确认0，部分非零仍partial。
+  **依赖**：T095。
+
+- [x] **T097**：Lite补充问题验证与SDD收尾
+  **类型**：验证；**文件**：`features/v3.1.0-alpha2/001-client-usage-telemetry/validation.md`、`features/v3.1.0-alpha2/001-client-usage-telemetry/code-review.md`。
+  **逻辑/验收**：红→绿、后端组合/最新客户端样本、质量与文档依赖闭合；已识别有效意见全部修复后按PR实时门禁合入。
+  **依赖**：T092、T094、T096。
 
 ## 实际偏差记录
 

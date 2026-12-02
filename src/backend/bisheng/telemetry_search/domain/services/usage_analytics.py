@@ -203,7 +203,21 @@ class UsageAnalyticsService:
 
             group_ids.sort(key=order)
         page_ids = group_ids[query.offset : query.offset + query.limit]
-        output_cells = max(1, len(page_ids)) * (len(current["windows"]) + (len(previous["windows"]) if previous else 0))
+
+        def response_cells(evaluation):
+            # Count every serialized MetricValue, including repeated/full-scope
+            # maps, before expanding the page's dense group/time buckets.
+            windows, rows, page = len(evaluation["windows"]), len(evaluation["rows"]), len(page_ids)
+            maps = 1 + 2 * windows + page + page * windows + rows * (1 + int(query.per_capita))
+            reduced = evaluation["reduced"]
+            return (
+                len(query.metrics) * maps
+                + len(evaluation["peak"])
+                + len(reduced.token_breakdown)
+                + sum(1 + len(item["token_breakdown"]) for item in reduced.token_models)
+            )
+
+        output_cells = response_cells(current) + (response_cells(previous) if previous else 0)
         if output_cells > self.limits.max_output_cells:
             raise UsageQueryBudgetExceededError("Usage query exceeds the response cell budget.")
         result = self._present(current, page_ids, groups, query)
@@ -532,7 +546,9 @@ class UsageAnalyticsService:
                 )
             cached_reasons, complete_days = source_cache[key]
             reasons = set(cached_reasons)
-            confirmed_zero = bool(complete_days) if metric == "tokens" else False
+            # A successful empty day cannot establish zero for a different
+            # requested day whose source status remains unknown or failed.
+            confirmed_zero = bool(complete_days) and not reasons if metric == "tokens" else False
             if metric != "tokens" and not support:
                 reasons.add("no_capture_evidence")
             elif metric != "tokens":

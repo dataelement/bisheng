@@ -85,5 +85,8 @@ class UserIncrement(BaseMidTable):
             "sort": [{"timestamp": {"order": "desc"}}],
             "_source": ["timestamp"],
         }
-        rows = self._es_client_sync.search(index=self._index_name, body=query).get("hits", {}).get("hits", [])
+        response = self._es_client_sync.search(index=self._index_name, body=query)
+        if response.get("timed_out") or response.get("_shards", {}).get("failed", 0):
+            raise RuntimeError("Global user cursor search returned incomplete results")
+        rows = response.get("hits", {}).get("hits", [])
         return rows[0]["_source"]["timestamp"] if rows else None

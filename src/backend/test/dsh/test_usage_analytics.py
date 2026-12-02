@@ -97,6 +97,8 @@ async def test_no_read_qualification_returns_no_statistics(harness):
     app.dependency_overrides[endpoint.usage_read_scope] = deny
     response = await client.post(PATH, json=QUERY)
     assert response.status_code == 403 and "data" not in response.json()
+    assert response.json()["error"]["type"] == "permission_error"
+    assert response.json()["error"]["code"] == "usage_scope_denied"
     service.assert_not_called()
 
 

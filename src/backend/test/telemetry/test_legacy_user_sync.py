@@ -179,3 +179,28 @@ def test_recent_root_user_write_cannot_be_copied_to_a_second_id_before_refresh(m
     bulk.assert_not_called()
     queries = [call.kwargs["body"]["query"] for call in table._es_client_sync.search.call_args_list]
     assert "must_not" in queries[1]["bool"]
+
+
+@pytest.mark.parametrize("flag", [None, "timed_out", "failed_shards"])
+@pytest.mark.parametrize("empty", [False, True])
+def test_global_user_cursor_rejects_incomplete_es_response(flag, empty):
+    """AC-03/08/39: only a complete Root search may provide the legacy cursor."""
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from bisheng.common.telemetry.tenant_scope import TelemetryReadScope
+    from bisheng.telemetry.domain.mid_table.user_increment import UserIncrement
+
+    response = {
+        "timed_out": flag == "timed_out",
+        "_shards": {"failed": 1 if flag == "failed_shards" else 0},
+        "hits": {"hits": [] if empty else [{"_source": {"timestamp": 123}}]},
+    }
+    table = UserIncrement.model_construct()
+    table._es_client_sync = SimpleNamespace(search=Mock(return_value=response))
+    if flag:
+        with pytest.raises(RuntimeError, match="incomplete"):
+            table.get_latest_record_time_sync()
+    else:
+        assert table.get_latest_record_time_sync() == (None if empty else 123)
+    assert table._es_client_sync.search.call_args.kwargs["body"]["query"] == TelemetryReadScope(1).es_filter()

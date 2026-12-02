@@ -375,3 +375,81 @@ def test_query_rejects_undefined_combinations(changes):
     values = {"start_at": START, "end_at": START + timedelta(days=1), "metrics": ["tokens"], **changes}
     with pytest.raises(ValidationError):
         UsageAnalyticsQuery(**values)
+
+
+@pytest.mark.parametrize("outcome", ["missing", "failed", "success"])
+@pytest.mark.parametrize("amount", [0, 7])
+@pytest.mark.parametrize("group_by", ["none", "member"])
+async def test_empty_token_range_needs_every_day_complete(outcome, amount, group_by):
+    """AC-03/19/35/36: known empty days cannot prove another day's zero."""
+
+    async def mixed_days(tenant, index, start, end):
+        values = await synced(tenant, index, start, end)
+        for day in sorted(values)[1::2]:
+            if outcome == "missing":
+                del values[day]
+            elif outcome == "failed":
+                values[day]["outcome"] = "failed"
+        return values
+
+    facts = {MODEL_CALL_INDEX: [token(1, amount), token(1, amount, point=MS - 2 * 86_400_000)]} if amount else {}
+    instance = service(facts)
+    instance.sync_results_loader = mixed_days
+    request = UsageAnalyticsQuery(
+        start_at=START,
+        end_at=START + timedelta(days=2),
+        metrics=["tokens"],
+        group_by=group_by,
+        include_zero_members=True,
+        include_previous=True,
+    )
+    actual = await instance.query(TelemetryReadScope(6), request)
+    expected = amount if amount or outcome == "success" else None
+    for period in [actual, actual["previous"]]:
+        value = period["totals"]["tokens"]
+        assert value["value"] == expected
+        assert value["availability"] == ("complete" if outcome == "success" else "partial" if amount else "unavailable")
+        assert period["buckets"][0]["metrics"]["tokens"]["value"] == amount
+        assert period["buckets"][1]["metrics"]["tokens"]["value"] == (0 if outcome == "success" else None)
+        if group_by == "member":
+            assert period["row_totals"]["1"]["tokens"]["value"] == expected
+
+
+def metric_cells(value):
+    if isinstance(value, dict):
+        if {"value", "unit", "availability"} <= value.keys():
+            return 1
+        return sum(metric_cells(item) for item in value.values())
+    if isinstance(value, list):
+        return sum(metric_cells(item) for item in value)
+    return 0
+
+
+@pytest.mark.parametrize("per_capita", [False, True])
+@pytest.mark.parametrize("include_previous", [False, True])
+@pytest.mark.parametrize(
+    "metrics", [["tokens"], ["tokens", "active_submissions", "absolute_active_seconds", "relative_active_seconds"]]
+)
+async def test_response_budget_counts_unpaged_and_paged_metric_maps(per_capita, include_previous, metrics):
+    """AC-34/35/38: measure the actual payload, including repeated/full-scope maps."""
+    second = {**token(2, 9), "model_id": "2"}
+    facts = {MODEL_CALL_INDEX: [token(1, 7), second]}
+    request = UsageAnalyticsQuery(
+        start_at=START,
+        end_at=START + timedelta(days=1),
+        metrics=metrics,
+        group_by="department" if per_capita else "member",
+        per_capita=per_capita,
+        include_zero_members=True,
+        include_previous=include_previous,
+        limit=1,
+    )
+    expected = await service(facts).query(TelemetryReadScope(6), request)
+    count = metric_cells(expected)
+    assert len(expected["groups"]) == 1 and len(expected["row_totals"]) > 1
+    if per_capita:
+        assert len(expected["per_capita"]["groups"]) > 1
+    with pytest.raises(UsageQueryBudgetExceededError, match="response cell"):
+        await service(facts, limits=UsageQueryLimits(max_output_cells=count - 1)).query(TelemetryReadScope(6), request)
+    actual = await service(facts, limits=UsageQueryLimits(max_output_cells=count)).query(TelemetryReadScope(6), request)
+    assert actual == expected

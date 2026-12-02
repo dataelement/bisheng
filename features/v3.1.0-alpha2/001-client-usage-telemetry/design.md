@@ -205,6 +205,7 @@ flowchart LR
 - 客户端 1s 或 32 条 flush；单实例队列最多 256 条/512KiB，单次请求 timeout 5s，事件内存 TTL60s，最多两次网络重试且复用原 ID。溢出、过期、认证/连接变化时丢弃并汇总诊断；不阻塞模型或工具。认证刷新仅复用现有受控传输的一次刷新重试。
 - Desktop 新增 broker 白名单 `/v1/usage/events` 与 `EnterpriseService.reportUsageEvents()`，沿用 connectionKey/epoch、连接前后校验和取消。Headless 使用已有 Desktop session token；不能用通用 EnterpriseClient 的 web-cookie 交换替代这条凭证契约。登出/换账号/换服务器清理 pending、open spans 与订阅，旧事件不得由新账号代发。
 - 既有 `/dsh/config` 是冻结旧路径，在其能力响应中可选增 `usage_telemetry:{version:1}`；客户端旧版本忽略该字段，新版本缺协商则不启用。服务端settings为 `client_usage_telemetry.enabled=false`、`start_date:date|null=null`；仅enabled=true广告能力，start_date提供支持起点。关闭采集能力不禁止已有历史查询或显式补跑；不创建含config的新URL。
+- Headless在连接建立时协商该可选能力；30秒周期读取当前账户状态，Desktop沿既有broker状态/元数据刷新。这里不是30秒远程热探测；服务端运行中开关变更通过现有元数据刷新或重新连接/登录生效，与Beat配置按现有流程重载一致。
 
 #### ES mapping 与旧生产者
 
@@ -349,7 +350,7 @@ I=1000/R=600/W=100/O=200 → 400/600/200，总计1200；W未知且R已知仍可�
 | per_capita | 只对 department 行启用；分母为查询时每行当前范围全员去重集合（含零记录），若有 user_ids 则再与其取交集；本期和前期共用该集合；零分母 null，历史/未归属行无当前分母也为null；不返回人数卡片 |
 | sort/offset/limit | sort metric必须在本次请求指标内；先计算**全范围所有行**、total、buckets、row/column totals、peak，再稳定排序/分页。null 在尾，同值按 group_id；分页只裁 groups/group_buckets，不改全局值 |
 
-首版预算：day 最多366日；hour 最多7日；部门选择≤200、成员选择≤1000；全范围最多50,000候选主体，内部最多1,000,000个有事实的主体/时间格，每次响应最多200,000格；各查询及前期合计最多扫描1,000,000张新表事实文档/1,000,000个有效区间。分页limit≤500。零行参加全局排序，但零/不可用的稠密格仅为分页主体展开，避免34,800成员×整月先创建全部空格。超限 `17024` 返回命中的限制，建议缩小周期/范围，不返回部分全量。计数内部 Python int，输出必须在 JSON 安全整数范围；溢出同样明确拒绝，不通过 ES double 或 JS Number 静默丢精度。
+首版预算：day 最多366日；hour 最多7日；部门选择≤200、成员选择≤1000；全范围最多50,000候选主体，内部最多1,000,000个有事实的主体/时间格，每次响应最多200,000个指标值格（包含分页格、全量row_totals/per_capita、重复列、峰值、Token构成及前期）；各查询及前期合计最多扫描1,000,000张新表事实文档/1,000,000个有效区间。分页limit≤500。零行参加全局排序，但零/不可用的稠密格仅为分页主体展开，避免34,800成员×整月先创建全部空格。超限 `17024` 返回命中的限制，建议缩小周期/范围，不返回部分全量。计数内部 Python int，输出必须在 JSON 安全整数范围；溢出同样明确拒绝，不通过 ES double 或 JS Number 静默丢精度。
 
 查询先从 ES source repository 按稳定 `doc_key`/事实时间 search_after 分页读取，过滤 tenant、日期、成员、部门；流式归约 Token/提交，对 duration 保留预算内必要区间后归并。不使用大 terms 的 top-N 当作完整成员全集，不使用近似 cardinality 计轮。不依赖 PIT；T+1 正在重跑时允许普通 ES 读的暂态差异，但无变化批次的全量/桶/分页都用同一计算口径。
 
@@ -443,6 +444,12 @@ I=1000/R=600/W=100/O=200 → 400/600/200，总计1200；W未知且R已知仍可�
 | 32 | inputOwners只记录采集世代；claimed/pre-step可能包含内部retry或空user | 将无主或受限共享根错误授予Host账号，采集其他执行 | inserted与observeInputs共用非空user/显式RPC retry准入；内部续跑只能继承已有owner；8拒绝/8允许配对回归 |
 | 33 | 实际看板路由带/telemetry前缀 | 错登记/api/v1/dashboard会让组件/枚举沿登录租户读取，忽略管理选择 | 管理中间件登记/api/v1/telemetry/dashboard；挂载真实router回归超管1/6与普通用户，不扩大telemetry其他路径 |
 | 34 | 新模型维度keyword字段未自动带.text | 旧枚举非空keyword查询命中不存在的子字段，返回空选项 | model_id/name沿用共享single_char_analyzer的.text；已有试运行文档可指定日普通重算，无tenant回填 |
+| 35 | 旧turn首次end即删除隔离标记，根隔离缓存有2048项容量 | 根缓存淘汰且新owner重新证明后，旧turn迟到model/tool可能归新账号 | 已结束旧turn用null保留4096项有界marker，has仍拒绝旧事件；不再将session当旧执行仍开放，正常新owner retry可继续 |
+| 36 | 旧用户增长cursor搜索也可能返回HTTP200的超时/失败分片 | 不完整页被当可信游标或空结果，破坏普通增量读取的完整性判断 | 读取hits/返回cursor前拒绝partial；保持Root/missing谓词和普通任务失败路径 |
+| 37 | page×bucket只覆盖部分响应，row_totals/per_capita等保留全范围 | 全量行/前期/构成等绕过200000格限制 | 呈现前计每个实际MetricValue，含重复列/全量行/峰值/Token构成/前期；不改变全量行契约或截断 |
+| 38 | 一个成功空日不能确认另一个缺失/失败日为0 | 空事实多日范围被报0/partial而非null/unavailable | Token空范围只有完整日存在且source无不完整原因才确认0；已知非零小计仍partial，分桶/前期/成员同口径 |
+| 39 | scope拒绝继承通用invalid_request_error | DSH调用方不能按权限失败分类403 | 17022保持code/HTTP不变，仅显式permission_error；真实HTTP拒绝与无data回归 |
+
 
 ## 6. 对外契约与依赖
 
@@ -535,3 +542,5 @@ T+1记录 tenant/index/day、source/target件数、unknown/gap数量、bulk失�
 | 2026-12-02 | 补齐17020～17025在两套SPA的六份官方生成语言产物，增加T068～T072及CI复验边界 | PR #2853的Frontend Quality实际失败与本地同脚本红测，非业务/租户规则变更 |
 | 2026-12-02 | 按Copilot三项High意见拒绝raw/分区/query的超时或失败分片结果；补24个分页矩阵及6个真实SDK隔离用例 | 防止不完整HTTP200变为删除旧统计、漏清旧ID或成功0；保持普通T+1边界 |
 | 2026-12-02 | 客户端输入世代不再作为owner凭证；修正真实看板管理前缀及新模型.text映射 | 自动复审1项客户端High、后端1项High及1项Medium；修正既定归属/搜索行为，41条AC与普通T+1范围不变 |
+
+2026-12-02 Lite补充复核：修复旧turn关闭后隔离、旧用户cursor部分读取、scope错误类型、完整响应预算及空范围完整性；能力定时远程刷新意见与原有连接建立协商/本地状态轮询契约不符，记录依据而不新增热刷新功能。原41条AC不变。

@@ -64,7 +64,7 @@ API链路使用真实HTTP、DTO、logger、ES SDK、DshModelCall SQL导出和指
 | AC-40 | 不改变计费/内置生产 | API/数据行为 | 通过：E1/E8；只读DSH导出/worker职责检查 | 待按手动清单 |
 | AC-41 | 仅必要元数据 | API/数据行为 | 通过：E1/E5/E9；客户端严格DTO/隐私专项 | 待按手动清单 |
 
-本期AC均有开发专项/隔离链路追溯；本轮没有把旧组件枚举入口、真实来源抑制或旧用量回归冒称由一个E2E文件全包。自动评审修复后最终后端选择576通过/27跳过；客户端49项埋点专项包含于全套5253通过/11跳过/0失败，最新公开样本另跑API/SDK隔离E2E16项通过。真实环境E2E与QA39条仍待执行。新增实际router组件/枚举范围6项、模型搜索契约2项，客户端内部续跑8拒绝/8允许配对，自动复审quota限制另记PR。
+本期AC均有开发专项/隔离链路追溯；本轮没有把旧组件枚举入口、真实来源抑制或旧用量回归冒称由一个E2E文件全包。自动评审修复后最终后端选择602通过/27跳过；客户端57项埋点专项通过，最新全套5260通过/11跳过/1原生拖拽时序失败，未改动输入基线/当前串行各2通过，最新公开样本另跑API/SDK隔离E2E16项通过。真实环境E2E与QA44条仍待执行。新增实际router组件/枚举范围6项、模型搜索契约2项，客户端内部续跑8拒绝/8允许配对，自动复审quota限制另记PR。
 
 复评补充链路见test/user/test_global_user_telemetry.py、test/user/test_login_telemetry_scope.py、test/telemetry/test_legacy_user_sync.py及test/dsh/test_usage_telemetry.py。SQL拥有层无UserTenant参与，旧全局User统计明确归Root；显式6/0旧记录不重归属。单独platform_auth 147通过后，与上述选择合跑仍通过；不能把隔离链路写成真实ES/Celery或旧看板页面已验收。
 
