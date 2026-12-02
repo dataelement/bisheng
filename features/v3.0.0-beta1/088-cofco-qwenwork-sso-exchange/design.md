@@ -44,7 +44,7 @@ sequenceDiagram
 | `allow_session` | false | 是否允许 `grant=session`；默认关，开启网页免登是显式决定 |
 | `session_ttl_minutes` | 120 | 网页会话有效期，不超过平台 JWT 有效期 |
 
-员工号按数据库的比较方式比较，而且比较这件事交给数据库做：查询里对每个候选打一个 `CASE WHEN user.external_id = <候选>` 的标记，命中的行按标记归组，于是归组结果就是数据库自己的答案。MySQL 的 `utf8mb4_unicode_ci` 不区分大小写、忽略尾随空格（`PAD-SPACE`）、也忽略重音，Python 里的 `lower()` 都不等价；若 Python 另立一套规则，两套规则不一致时，数据库认为相等的两行会被拆成两组，接口就会在两行里挑一行。归组只看 id 本身，不看 `source`——`source` 由 `user_source` 过滤。
+员工号按数据库的比较方式比较，而且比较这件事交给数据库做：查询里对每个候选打一个 `CASE WHEN user.external_id = <候选>` 的标记，命中的行按标记归组，于是归组结果就是数据库自己的答案。中粮的知源库是达梦 DM8（MySQL 兼容模式），105 实测它**区分大小写、区分重音、忽略尾随空格**（design §10）；换成 MySQL 的 `utf8mb4_unicode_ci` 又是不区分大小写、忽略重音——各家规则不同，Python 里的哪一套都只是近似；若 Python 另立一套规则，两套规则不一致时，数据库认为相等的两行会被拆成两组，接口就会在两行里挑一行。归组只看 id 本身，不看 `source`——`source` 由 `user_source` 过滤。
 
 ## 4. 错误码
 
@@ -93,12 +93,13 @@ SSO 令牌不写日志、不进 URL、不存 localStorage（jsBridge 文档要�
 | `saveConfig` 写入的是成员自定义连接器，可能受千问「成员自行添加连接器」访问策略限制 | 中粮确认：成员自行添加仅用于测试，正式部署走千问专属市场，不受该策略限制；仍保留 `ZHIYUAN_CONNECTOR_SYNC=off` 兜底 |
 | 两条同步各写一行时，一名员工在库里是两行 | 换票按「应答只能命中一个账号」处理，命中两行即 26063；部署须保证一名员工一行（design §10） |
 | 被拒的换票在 HTTP 状态上看不出来（平台 v1 约定回 200） | 拒绝另写审计 `open_api.qwenwork.exchange_refused`（业务码、原因、来源 IP），日志另记命中的行数与员工号；接入层若要按状态告警，得先按业务码解析 |
-| 员工号按数据库的方式比较（不区分大小写、忽略尾随空格与重音） | 比较交给数据库做：候选逐个在 `external_id` 列上打标记，命中的行按标记归组，数据库认为相等的两行不会被拆开；组内多于一行即拒绝。Python 不再另立一套比较规则 |
+| 员工号按数据库的方式比较（中粮 DM8：区分大小写与重音、忽略尾随空格） | 比较交给数据库做：候选逐个在 `external_id` 列上打标记，命中的行按标记归组，数据库认为相等的两行不会被拆开；组内多于一行即拒绝。Python 不再另立一套比较规则 |
 | 拒绝的审计行在运维审计页看不见（v2 动作默认不出现在列表里） | 两个动作已进白名单 `_UI_VISIBLE_V2_ACTIONS`，并加了模块筛选「开放平台」与三语文案；否则被拒的换票在页面上根本查不到 |
 | 统一认证不可用时每次换票都写一行审计 | 只写「关于账号的决定」（26062、指向多个账号）；服务不可用不写审计，留在日志里 |
 | 拒绝的审计行写在根租户，只有全局超管看得到 | 拒绝常常没有租户可写（这个人可能根本不在库里），猜一个租户会把记录给错的人看；代价是租户管理员看得到本租户员工的成功换票、看不到被拒的换票，拒绝由全局超管查（design §9 第五轮） |
 | 审计行的模块筛选用 `LIKE 'open_api.%'`，`_` 是通配符 | 前缀里的 `_` 已转义（`LIKE ... ESCAPE '\'`），不会命中别的命名空间的动作 |
-| 生产库的比较语义（MySQL `utf8mb4_unicode_ci`）在 CI 里跑不到——测试库是 SQLite，大小写敏感 | 用例不替数据库定规则，只断言「以库里的答案为准」；另加一条用例钉住查询形状（每个候选一个 `CASE WHEN` 标记、比较留在列上）；上线前在中粮的 MySQL 上手工跑一遍两行的场景（design §10） |
+| 生产库（达梦 DM8）的比较语义在 CI 里跑不全——测试库是 SQLite，大小写敏感与 DM8 一致，但不忽略尾随空格 | 用例不替数据库定规则，只断言「以库里的答案为准」；另加一条用例钉住查询形状（每个候选一个 `CASE WHEN` 标记、比较留在列上）；DM8 上的比较语义与查询已在 105 只读实测（design §10） |
+| DM8 区分大小写：统一认证给的员工号与组织同步写入的大小写不一致时，一个账号也匹配不上 | 员工看到 26062；收窄 `user_id_field` 时按库里实际写入的值逐字核对大小写（design §10） |
 | 审计里的来源 IP 直接取 `X-Forwarded-For` | 该 IP 只作排查线索，不作控制手段；换票本身不依赖 IP |
 
 ## 8. 测试
@@ -198,6 +199,8 @@ SSO 令牌不写日志、不进 URL、不存 localStorage（jsBridge 文档要�
 
 复核所依据的实测：后端换票用例 47 passed，审计可见性用例通过（含本次新增的 2 例），错误码登记表 2 passed；`test/open_api` 全量的 11 个失败项与改动前基线逐项一致（环境依赖，非本功能引入）。
 
+更正（2026-12-01）：第四、五轮处置里按 MySQL `utf8mb4_unicode_ci` 写的比较口径与 `SHOW FULL COLUMNS` 核对作废——中粮的知源库是达梦 DM8，区分大小写与重音、忽略尾随空格，核对 SQL 与 105 的只读实测见 §10。代码不受影响：比较一直交给数据库做。
+
 ## 10. 中粮环境核实（2026-12-01）
 
 在 105 验证环境（知源 + 网关 + 模拟 IAM）核实到的事实，改变了三处实现：
@@ -207,36 +210,49 @@ SSO 令牌不写日志、不进 URL、不存 localStorage（jsBridge 文档要�
 | 统一认证 userinfo 地址 | `…/esc-sso/oauth2.0/profile`（不是 `/userinfo`），认 `Authorization: Bearer`，也认 `?access_token=`；不认 `?accessToken=` | 实现用请求头带 Bearer，与中粮实测一致 |
 | 统一认证能否校验令牌签给谁 | 没有内省接口（`/introspect` 为 404），也没有 OIDC discovery，应答里只有员工属性 | 无法核对受众，只能确认令牌有效、属于谁；风险靠短时只读凭据与审计控制（design §7） |
 | 知源里中粮员工的 `user.source` | 平台 SSO 同步写的是 `wecom`（`DEFAULT_SSO_SYNC_SOURCE`），网关组织同步也写 `wecom`；105 库里没有 `source='sso'` 的行 | `user_source` 默认值由 `sso` 改为 `wecom`：默认值填错会让所有员工都换不到票 |
+| 知源库的类型与比较方式 | 达梦 DM8（MySQL 兼容模式 `COMPATIBLE_MODE=4`），中粮生产同为 DM8；`external_id` 为 `VARCHAR(255)`。105 只读实测：**区分大小写**（`SF_GET_CASE_SENSITIVE_FLAG()=1`，员工号改成全大写或大小写互换后命中 0 行）、**区分重音**、**忽略尾随空格**（员工号末尾加空格仍命中原行） | 比较交给数据库的做法不变；文档里原先按 MySQL `utf8mb4_unicode_ci` 写的口径作废。大小写不一致时换票得到 26062，不会出现「大小写不同的两行被当成同一人」 |
 | 员工号的值域 | 统一认证 profile 里的账号号（如 `account_no`）与组织同步写入的 `userid` 不是同一个值域，两条同步各写各的 `external_id` | `user_id_field` 支持多个候选字段，每个候选都查；整个应答只能命中一个账号，命中两个即 26063（部署要决定用哪个员工号），而不是在两个人之间做选择 |
 
 **部署前提**：一名员工在知源里只能有一行带该员工号的账号。两条同步若各写一行（登录同步按账号号、组织同步按 `userid`），换票会以「应答指向多个账号」被拒（26063）。中粮侧要么让两条同步写同一个员工号，要么只保留其中一条，要么把 `user_id_field` 收窄到只对应其中一条同步。地址对照表里的候选集 `accout_no,account_no,userid,sub` 是待收窄的，实测定下来后应收窄成一项。
 
-**上线前先核对库里有没有两行**（SQL 在中粮环境执行；`user` 是知源账号表，`source` 写的是同步来源，`user_name` 是员工名）：
+**上线前先核对库里有没有两行**（SQL 在中粮环境的 DM8 上执行；`user` 是知源账号表，`source` 写的是同步来源，`user_name` 是员工名。`user` 与 `delete` 在达梦里是保留字，必须加双引号。四条都已在 105 上执行过）：
 
 ```sql
 -- 1. 同一个员工在同一个来源下有多行：两条同步各写了一个员工号
-SELECT user_name, COUNT(*) AS rows
-FROM user
-WHERE delete = 0 AND source = 'wecom'
+SELECT user_name, COUNT(*) AS cnt
+FROM "user"
+WHERE "delete" = 0 AND source = 'wecom'
 GROUP BY user_name
 HAVING COUNT(*) > 1;
 
 -- 2. 同一个员工号出现在多行（跨来源）：user_source 置空时一次应答会命中多行
-SELECT external_id, COUNT(*) AS rows
-FROM user
-WHERE delete = 0 AND external_id IS NOT NULL AND external_id <> ''
+SELECT external_id, COUNT(*) AS cnt
+FROM "user"
+WHERE "delete" = 0 AND external_id IS NOT NULL AND external_id <> ''
 GROUP BY external_id
 HAVING COUNT(*) > 1;
 
--- 3. external_id 列的比较方式（决定员工号怎么比），顺带确认库是 MySQL
-SHOW FULL COLUMNS FROM user LIKE 'external_id';
+-- 3. 库的比较方式：是否区分大小写、是否忽略尾随空格
+SELECT SF_GET_CASE_SENSITIVE_FLAG() AS case_sensitive,
+       CASE WHEN 'abc' = 'ABC' THEN 1 ELSE 0 END AS ignores_case,
+       CASE WHEN 'abc' = 'abc ' THEN 1 ELSE 0 END AS ignores_trailing_blank
+FROM DUAL;
+
+-- 4. 只差大小写的员工号（区分大小写的库里它们是不同的员工号）
+SELECT COUNT(*) AS cnt FROM (
+  SELECT LOWER(external_id) AS k
+  FROM "user"
+  WHERE "delete" = 0 AND external_id IS NOT NULL
+  GROUP BY LOWER(external_id)
+  HAVING COUNT(*) > 1
+) t;
 ```
 
-第 1 条有结果，说明两名同步各写了一行：候选字段不能同时覆盖两个值域——收窄 `user_id_field` 到其中一个（组织同步写的那个，见下），或者让两条同步写同一个员工号。第 2 条有结果，说明同一个员工号被写了多行：`user_source` 要么填对来源，要么保持置空并接受「命中多行即拒绝」。核对完把 `user_id_field` 收窄成一项再开闸。
+第 1 条有结果，说明两条同步各写了一行：候选字段不能同时覆盖两个值域——收窄 `user_id_field` 到其中一个（组织同步写的那个，见下），或者让两条同步写同一个员工号。第 2 条有结果，说明同一个员工号被写了多行：`user_source` 要么填对来源，要么保持置空并接受「命中多行即拒绝」。核对完把 `user_id_field` 收窄成一项再开闸。
 
-第 3 条看 `Collation`：`utf8mb4_unicode_ci` 表示比较不区分大小写、忽略尾随空格与重音（换票的比较就是按这个口径做的）；若这一列是 `utf8mb4_bin` 之类的区分大小写的写法，比较结果就不同，收窄候选值时要按实际写入口径核对大小写。
+第 3 条在 105 上的结果是 `1, 0, 1`：区分大小写、忽略尾随空格，换票的比较就是这个口径。所以收窄候选时，要拿统一认证 profile 里的值与库里 `external_id` 的实际写法**逐字**对照，大小写不一致就一个账号也匹配不上（26062）。第 4 条有结果，说明库里有只差大小写的员工号，它们会被当成两个不同的人，要先查清来历。
 
-还差一步只能在真库上做：把同一个员工号的大小写变体写成两行（不同来源各一行），再用这两个候选换票一次，应当被拒（26063，应答指向多个账号）。CI 用的测试库是 SQLite、大小写敏感，这一支在 CI 里跑不到——比较归数据库说了算，就得由真库来验（design §9 第五轮）。做完把这两行删掉。
+原先计划的「写两行大小写变体再换票，应被拒（26063）」只在不区分大小写的库上成立，DM8 上不做。105 已用只读查询验证了 DM8 上的结论：库里一个员工号的全大写和大小写互换变体，按换票同样的 `CASE WHEN` 查询都命中 0 行，原值和「原值加尾随空格」各命中 1 行；带两个候选的换票查询（`match_0`、`match_1` 标记）与审计页模块筛选的 `LIKE … ESCAPE '\'` 在 DM8 上也都执行正确（2026-12-01）。
 
 同一来源下同一个员工号不会重复：库里有唯一约束 `uk_user_source_external_id(source, external_id)`。
 
