@@ -1,13 +1,12 @@
-// @ts-strict-ignore
 /**
  * TagPicker — floating popup that displays available tags.
  * Triggered when user types '#' in the chat input.
  * Supports keyboard navigation and click selection.
  */
 import { Button } from "@bisheng/ui";
-import { useEffect, useRef, useState } from "react";
-import { cn } from "~/utils";
+import { useEffect, useState } from "react";
 import { useLocalize, useScrollRevealRef } from "~/hooks";
+import "~/components/Chat/composer-menu.css";
 
 interface TagPickerProps {
     tags: string[];
@@ -22,7 +21,6 @@ interface TagPickerProps {
 export function TagPicker({ tags, searchText, onSelect, onClose, loading = false, failed = false, onRetry }: TagPickerProps) {
     const localize = useLocalize();
     const [activeIndex, setActiveIndex] = useState(0);
-    const containerRef = useRef<HTMLDivElement>(null);
     const listScrollRevealRef = useScrollRevealRef<HTMLDivElement>();
 
     // Filter tags by search text
@@ -38,6 +36,7 @@ export function TagPicker({ tags, searchText, onSelect, onClose, loading = false
     // Keyboard navigation
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.isComposing || e.keyCode === 229) return;
             if (loading || failed) { if (e.key === "Escape") onClose(); return; }
             if (e.key === "ArrowDown") {
                 e.preventDefault();
@@ -58,48 +57,29 @@ export function TagPicker({ tags, searchText, onSelect, onClose, loading = false
         return () => window.removeEventListener("keydown", handleKeyDown);
     }, [filtered, activeIndex, onSelect, onClose, loading, failed]);
 
-    if (loading || failed || filtered.length === 0) {
-        return (
-            <div
-                ref={(el) => {
-                    containerRef.current = el;
-                }}
-                className="absolute bottom-full left-0 right-0 mb-1 bg-white border border-border-base rounded-lg shadow-lg p-3 z-50"
-            >
-                {loading ? <p role="status" className="text-body-sm text-text-3 text-center">{localize("com_ui_loading")}</p>
-                    : failed ? <div role="alert" className="text-body-sm text-danger text-center">
+    return (
+        <div className="dsh-chat-menu dsh-command-panel dsh-tag-picker flex max-h-[200px] flex-col">
+            <div ref={listScrollRevealRef} className="min-h-0 overflow-y-auto overscroll-contain scrollbar-on-scroll">
+                {loading ? (
+                    <p role="status" className="px-2 py-1.5 text-center text-body-sm text-text-3">{localize("com_ui_loading")}</p>
+                ) : failed ? (
+                    <div role="alert" className="px-2 py-1.5 text-center text-body-sm text-danger">
                         {localize("com_knowledge.load_tags_failed")}
                         <Button type="button" color="primary" variant="text" size="small" className="ml-2" onClick={onRetry}>{localize("com_ui_retry")}</Button>
-                    </div> : <p className="text-body-sm text-text-3 text-center">{localize(tags.length ? "com_knowledge.no_matched_tags" : "com_knowledge.no_tags")}</p>}
-            </div>
-        );
-    }
-
-    return (
-        <div
-            ref={(el) => {
-                containerRef.current = el;
-                listScrollRevealRef(el);
-            }}
-            className="absolute bottom-full left-0 right-0 mb-1 bg-white border border-border-base rounded-lg shadow-lg z-50 max-h-[200px] overflow-y-auto scrollbar-on-scroll"
-        >
-            <div className="p-1.5">
-                {filtered.map((tag, i) => (
+                    </div>
+                ) : filtered.length === 0 ? (
+                    <p className="px-2 py-1.5 text-center text-body-sm text-text-3">{localize(tags.length ? "com_knowledge.no_matched_tags" : "com_knowledge.no_tags")}</p>
+                ) : filtered.map((tag, i) => (
                     <button
                         key={tag}
-                        className={cn(
-                            "w-full text-left px-3 py-1.5 rounded-md text-sm transition-colors",
-                            i === activeIndex
-                                ? "bg-fill-2 text-text-1"
-                                : "text-text-2 hover:bg-fill-1"
-                        )}
+                        type="button"
+                        className="dsh-tag-picker-option flex w-full items-center gap-2 text-start"
+                        data-highlighted={i === activeIndex || undefined}
                         onMouseEnter={() => setActiveIndex(i)}
                         onClick={() => onSelect(tag)}
                     >
-                        <span className="inline-flex items-center gap-1">
-                            <span className="text-blue-500">#</span>
-                            {tag}
-                        </span>
+                        <span className="w-3.5 shrink-0 text-center text-blue-500">#</span>
+                        <span className="dsh-command-name">{tag}</span>
                     </button>
                 ))}
             </div>

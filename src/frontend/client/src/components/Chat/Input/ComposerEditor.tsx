@@ -1,17 +1,24 @@
-import { forwardRef, useImperativeHandle, useLayoutEffect, useRef } from 'react';
+import { forwardRef, useCallback, useImperativeHandle, useLayoutEffect, useRef } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Outlined } from 'bisheng-icons';
-import type { ClipboardEvent, CompositionEvent, KeyboardEvent, UIEvent } from 'react';
+import type { ClipboardEvent, CompositionEvent, KeyboardEvent, Ref, UIEvent } from 'react';
+import { useComposerReferenceDeletion } from './useComposerReferenceDeletion';
+import '../inline-chat-reference.css';
 
 export interface ComposerReference {
     key: string;
-    kind: 'skill' | 'tool' | 'space';
+    kind: 'skill' | 'tool' | 'space' | 'tag';
     label: string;
+}
+
+export interface ComposerEditorActions {
+    focusAtSelection: () => void;
 }
 
 interface ComposerEditorProps {
     value: string;
     references: ComposerReference[];
+    actionsRef?: Ref<ComposerEditorActions>;
     disabled?: boolean;
     placeholder: string;
     className?: string;
@@ -25,6 +32,12 @@ interface ComposerEditorProps {
 }
 
 const tokenSelector = '[data-composer-reference]';
+
+function applySelection(range: Range) {
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+}
 
 /** Read the editable document while keeping reference identity separate from prompt text. */
 export function readComposerDocument(root: HTMLElement) {
@@ -42,7 +55,12 @@ export function readComposerDocument(root: HTMLElement) {
     return { text: visit(root), keys };
 }
 
-const referenceIcons = { skill: Outlined.Skill, tool: Outlined.Hammer, space: Outlined.FolderClose };
+const referenceIcons = {
+    skill: Outlined.Skill,
+    tool: Outlined.Hammer,
+    space: Outlined.FolderClose,
+    tag: null,
+};
 const iconMarkup = new Map<ComposerReference['kind'], string>();
 
 function createReference(reference: ComposerReference) {
@@ -55,7 +73,7 @@ function createReference(reference: ComposerReference) {
     // Only trusted icon components produce markup; resource names stay text nodes.
     if (!iconMarkup.has(reference.kind)) {
         const Icon = referenceIcons[reference.kind];
-        iconMarkup.set(reference.kind, renderToStaticMarkup(<Icon size={14} aria-hidden="true" focusable="false" />));
+        iconMarkup.set(reference.kind, Icon ? renderToStaticMarkup(<Icon size={14} aria-hidden="true" focusable="false" />) : '');
     }
     token.innerHTML = iconMarkup.get(reference.kind)!;
     const label = document.createElement('span');
@@ -67,12 +85,13 @@ function createReference(reference: ComposerReference) {
 
 /** One native editing surface owns text, references, selection and the undo stack. */
 export const ComposerEditor = forwardRef<HTMLDivElement, ComposerEditorProps>(function ComposerEditor({
-    value, references, disabled, placeholder, className, onChange, onReferencesChange,
+    value, references, actionsRef, disabled, placeholder, className, onChange, onReferencesChange,
     onKeyDown, onPaste, onScroll, onCompositionStart, onCompositionEnd,
 }, forwardedRef) {
     const rootRef = useRef<HTMLDivElement>(null);
     const bookmark = useRef<Range | null>(null);
     const composing = useRef(false);
+    useComposerReferenceDeletion(rootRef, composing, disabled, tokenSelector);
     const callbacks = useRef({ onChange, onReferencesChange });
     callbacks.current = { onChange, onReferencesChange };
     useImperativeHandle(forwardedRef, () => rootRef.current!, []);
@@ -88,7 +107,7 @@ export const ComposerEditor = forwardRef<HTMLDivElement, ComposerEditorProps>(fu
             // after insertion or undo. Continue at its editable sibling boundary.
             if (range.collapsed && token) {
                 range.setStartAfter(token); range.collapse(true);
-                selection.removeAllRanges(); selection.addRange(range);
+                applySelection(range);
             }
             bookmark.current = range;
         }
@@ -102,16 +121,25 @@ export const ComposerEditor = forwardRef<HTMLDivElement, ComposerEditorProps>(fu
         root.dataset.empty = String(!result.text && !result.keys.length);
         saveSelection();
     };
-    const restoreSelection = () => {
-        const root = rootRef.current!;
+    const focusAtSelection = useCallback(() => {
+        const root = rootRef.current;
+        if (!root || disabled) return;
         const saved = bookmark.current;
-        const range = saved && root.contains(saved.startContainer) && root.contains(saved.endContainer)
+        root.focus({ preventScroll: true });
+        if (!saved) return;
+        const range = root.contains(saved.startContainer) && root.contains(saved.endContainer)
             ? saved : document.createRange();
         if (range !== saved) { range.selectNodeContents(root); range.collapse(false); }
-        root.focus();
-        const selection = window.getSelection();
-        selection?.removeAllRanges();
-        selection?.addRange(range);
+        applySelection(range);
+    }, [disabled]);
+    useImperativeHandle(actionsRef, () => ({ focusAtSelection }), [focusAtSelection]);
+
+    const rememberAfterReference = (token: Node) => {
+        const range = document.createRange();
+        range.setStartAfter(token);
+        range.collapse(true);
+        bookmark.current = range;
+        return range;
     };
 
     useLayoutEffect(() => {
@@ -140,23 +168,27 @@ export const ComposerEditor = forwardRef<HTMLDivElement, ComposerEditorProps>(fu
         const added = references.filter((reference) => !present.has(reference.key));
         if (added.length) {
             if (bookmark.current && !disabled) {
-                restoreSelection();
+                focusAtSelection();
                 // Native insertion participates in the browser's selection/undo
                 // transaction. Markup is constructed from escaped DOM text only.
-                document.execCommand('insertHTML', false, added.map((reference) => createReference(reference).outerHTML).join(''));
-                saveSelection();
+                const inserted = document.execCommand('insertHTML', false, added.map((reference) => createReference(reference).outerHTML).join(''));
+                const lastKey = added.at(-1)?.key;
+                const last = inserted && Array.from(root.querySelectorAll<HTMLElement>(tokenSelector))
+                    .find((token) => token.dataset.composerReference === lastKey);
+                // Chromium can report the start of an otherwise empty editor
+                // after inserting a non-editable reference.
+                if (last) applySelection(rememberAfterReference(last));
+                else saveSelection();
             } else {
                 const fragment = document.createDocumentFragment();
                 added.forEach((reference) => fragment.append(createReference(reference)));
                 const last = fragment.lastChild!;
                 root.prepend(fragment);
-                const range = document.createRange();
-                range.setStartAfter(last); range.collapse(true);
-                bookmark.current = range;
+                rememberAfterReference(last);
             }
         }
         root.dataset.empty = String(!readComposerDocument(root).text && !references.length);
-    }, [value, references, disabled]);
+    }, [value, references, disabled, focusAtSelection]);
 
     return <div
         ref={rootRef}
@@ -190,9 +222,7 @@ export const ComposerEditor = forwardRef<HTMLDivElement, ComposerEditorProps>(fu
             if (disabled || !token) return;
             const range = document.createRange();
             range.selectNode(token);
-            const selection = window.getSelection();
-            selection?.removeAllRanges();
-            selection?.addRange(range);
+            applySelection(range);
             saveSelection();
         }}
         onKeyDown={onKeyDown}

@@ -58,11 +58,12 @@ interface Props {
   onChange: (value: KnowledgeItem[]) => void;
   onFileUploadClick?: () => void;
   onFolderUploadClick?: () => void;
+  onReturnEditorFocus?: () => void;
 }
 
 /** Chat context sources: local files and authorized knowledge spaces. */
 export function ChatResourceMenu({ disabled, showKnowledgeSelection, showFileUpload,
-  fileUploadDisabled, value, onChange, onFileUploadClick, onFolderUploadClick,
+  fileUploadDisabled, value, onChange, onFileUploadClick, onFolderUploadClick, onReturnEditorFocus,
   availableTools = EMPTY_TOOLS, showTools, showWebSearch, webSearchActive, onWebSearchChange,
   showResearch, researchActive, onResearchChange, children }: Props) {
   const localize = useLocalize();
@@ -70,10 +71,8 @@ export function ChatResourceMenu({ disabled, showKnowledgeSelection, showFileUpl
   const trigger = useRef<HTMLButtonElement>(null);
   const pointerOpened = useRef(false);
   const returnFocus = () => {
-    const target = pointerOpened.current
-      ? trigger.current?.closest('.dsh-chat-composer')?.querySelector<HTMLElement>('[contenteditable="true"]')
-      : trigger.current;
-    target?.focus({ preventScroll: true });
+    if (pointerOpened.current && onReturnEditorFocus) onReturnEditorFocus();
+    else trigger.current?.focus({ preventScroll: true });
   };
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState<string | null>(null);

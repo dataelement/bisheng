@@ -1,3 +1,4 @@
+@import './composer-menu.css';
 @import './chat-controls.css';
 
 .dsh-chat-surface {
@@ -53,8 +54,8 @@ body[data-dsh-chat-theme=dark] .dsh-chat-hero {
 .dsh-chat-attachment:hover { background: rgb(var(--fill-1)); }
 .dsh-chat-attachment:focus-visible { outline: 2px solid rgb(var(--brand-500)); outline-offset: 2px; }
 /* Keep the chat palette inside its content pane and portals; the shared sidebar owns its theme. */
-body[data-dsh-chat-theme] :is(.dsh-web-chat > main, .dsh-chat-menu, .dsh-chat-preview-modal, .dsh-knowledge-dialog) { --bg-page:255 255 255; --fill-1:248 249 250; --fill-2:242 242 244; --text-1:15 17 21; --dsh-composer-bg:255 255 255; --dsh-bubble-bg:237 243 254; --dsh-menu-bg:248 249 250; --text-2:88 90 94; --text-3:129 133 140; --border-base:232 233 235; }
-body[data-dsh-chat-theme=dark] :is(.dsh-web-chat > main, .dsh-chat-menu, .dsh-chat-preview-modal, .dsh-knowledge-dialog) { --bg-page:20 20 22; --fill-1:27 27 28; --fill-2:44 44 46; --text-1:249 250 251; --dsh-composer-bg:44 44 46; --dsh-bubble-bg:44 44 46; --dsh-menu-bg:48 49 54; --text-2:182 184 190; --text-3:129 133 140; --border-base:51 51 54; --border-deep:83 85 91; color:rgb(var(--text-1)); color-scheme:dark; }
+body[data-dsh-chat-theme] :is(.dsh-web-chat > main, .dsh-chat-preview-modal, .dsh-knowledge-dialog) { --bg-page:255 255 255; --fill-1:248 249 250; --fill-2:242 242 244; --text-1:15 17 21; --dsh-composer-bg:255 255 255; --dsh-bubble-bg:237 243 254; --dsh-menu-bg:248 249 250; --text-2:88 90 94; --text-3:129 133 140; --border-base:232 233 235; }
+body[data-dsh-chat-theme=dark] :is(.dsh-web-chat > main, .dsh-chat-preview-modal, .dsh-knowledge-dialog) { --bg-page:20 20 22; --fill-1:27 27 28; --fill-2:44 44 46; --text-1:249 250 251; --dsh-composer-bg:44 44 46; --dsh-bubble-bg:44 44 46; --dsh-menu-bg:48 49 54; --text-2:182 184 190; --text-3:129 133 140; --border-base:51 51 54; --border-deep:83 85 91; color:rgb(var(--text-1)); color-scheme:dark; }
 body[data-dsh-chat-theme] .dsh-web-chat { background:rgb(var(--bg-page)); }
 .dsh-web-chat .dsh-mobile-chat-header { background:rgb(var(--bg-page)); color:rgb(var(--text-1)); }
 .dsh-web-chat .dsh-mobile-chat-header :is(button,span,svg) { color:inherit; }

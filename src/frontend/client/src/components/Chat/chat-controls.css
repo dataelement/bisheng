@@ -18,10 +18,6 @@
 :is(.dsh-chat-surface,.app-chat-composer) { --dsh-add-background:rgba(0,0,0,.04); }
 body[data-dsh-chat-theme=dark] .dsh-chat-surface,
 .dark .app-chat-composer { --dsh-add-background:rgba(255,255,255,.05); }
-body[data-dsh-chat-theme] .dsh-add-menu [role^="menuitem"]:not(.dsh-command-picker-row, [data-knowledge-action]) {
-  min-height:34px; padding:6px 8px; border-radius:8px; font-size:13px; line-height:20px;
-  color:rgb(var(--text-1));
-}
 .dsh-add-menu [role^="menuitem"] > svg { width:14px; height:14px; flex:none;
 }
 .dsh-chat-surface .dsh-composer-trailing { gap:12px; margin-left:auto; max-width:100%; }
@@ -119,19 +115,7 @@ body[data-dsh-chat-theme] .dsh-add-menu [role^="menuitem"]:not(.dsh-command-pick
 .dsh-composer-writing { position:relative; width:100%; min-width:0; overflow:hidden; }
 .dsh-composer-editor { position:relative; width:100%; min-height:52px; max-height:240px; overflow-y:auto; white-space:pre-wrap; overflow-wrap:anywhere; outline:none; background:transparent; color:rgb(var(--text-1)); font:inherit; }
 .dsh-composer-editor[data-empty=true]::before { content:attr(data-placeholder); position:absolute; inset:0; padding:inherit; color:rgb(var(--text-3)); pointer-events:none; }
-.dsh-inline-reference { display:inline-flex; align-items:baseline; gap:3px; max-width:min(240px,100%); margin-inline-end:4px; padding-inline:4px; vertical-align:baseline; border-radius:4px; color:rgb(var(--brand-500)); font:inherit; cursor:text; user-select:none; }
-.dsh-inline-reference > svg { flex:none; align-self:center; }
-.dsh-inline-reference-label { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-@media (hover:hover) { .dsh-inline-reference:hover { background:rgb(var(--brand-500) / 7%); } }
 @media (pointer:coarse) { .dsh-resource-remove { opacity:1; } }
-/* Radix portals inherit the Chat palette explicitly, outside the embedded root. */
-body[data-dsh-chat-theme] .dsh-chat-menu {
-  background:rgb(var(--dsh-menu-bg)); color:rgb(var(--text-1));
-  border:1px solid rgb(var(--border-base)); border-radius:12px;
-  box-shadow:0 8px 28px rgb(0 0 0 / 16%);
-  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei","Helvetica Neue",Helvetica,Arial,sans-serif;
-}
-.dsh-chat-menu [data-highlighted]:not([data-knowledge-action]) { background:rgb(var(--fill-2)); color:rgb(var(--text-1)); }
 .dsh-chat-menu input { color:rgb(var(--text-1)); background:transparent; }
 .dsh-chat-menu input::placeholder { color:rgb(var(--text-3)); }
 @media (hover:hover) and (pointer:fine) {
@@ -164,16 +148,13 @@ body[data-dsh-chat-theme] .dsh-add-menu [role="menuitemcheckbox"] > span:last-ch
 
 /* Harness command panel: composer-wide, 4px above its top edge. */
 .dsh-command-panel {
-  --dsh-command-name-size:13px; --dsh-command-description-size:12px;
   max-width:calc(100vw - 24px);
   max-height:min(360px, var(--radix-dropdown-menu-content-available-height));
-  padding:4px; overflow:hidden;
 }
 .dsh-command-description {
   margin-left:0; min-width:0; flex:1; overflow:hidden; text-overflow:ellipsis;
   white-space:nowrap; font-size:var(--dsh-command-description-size); font-weight:400; line-height:20px; color:rgb(var(--text-3));
 }
-.dsh-command-name { font-size:var(--dsh-command-name-size); font-weight:400; line-height:20px; flex:0 0 auto; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .dsh-command-resource-text { display:flex; align-items:baseline; gap:8px; }
 .dsh-command-panel [role="menuitemcheckbox"]:not(.dsh-command-picker-row) > span:last-child { margin-left:auto; flex:none; }
 /* Harness uses a short surface overlay only while content extends below. */

@@ -23,7 +23,7 @@ import { getSelectableSkills } from '~/api/linsight';
 import { ChatSkillSelector } from "./Input/ChatSkillSelector";
 import { ChatResourceMenu } from "~/components/Chat/Input/ChatResourceMenu";
 
-import { ComposerEditor } from "./Input/ComposerEditor";
+import { ComposerEditor, type ComposerEditorActions } from "./Input/ComposerEditor";
 import { useComposerReferences } from "./Input/useComposerReferences";
 import { labelForGroup, type AvailableToolGroup } from "./Input/AgentToolSelector";
 import { handleComposerResourceKeyDown } from "./Input/composerResourceKeyboard";
@@ -240,6 +240,7 @@ const AiChatInput = memo(
             [isControlled, onExternalChange]
         );
         const textAreaRef = useRef<HTMLDivElement>(null);
+        const editorActions = useRef<ComposerEditorActions>(null);
         const voice = useVoiceDraft(textAreaRef, text, setText);
         const [isTextareaScrollable, setIsTextareaScrollable] = useState(false);
         /** True only while user is actively scrolling — drives .scroll-on-scroll (see style.css). */
@@ -678,6 +679,7 @@ const AiChatInput = memo(
                     <div className="dsh-composer-writing">
                         <ComposerEditor
                             ref={textAreaRef}
+                            actionsRef={editorActions}
                             value={text}
                             references={references}
                             onReferencesChange={onReferencesChange}
@@ -700,6 +702,7 @@ const AiChatInput = memo(
                             {/* Add files and knowledge spaces to the conversation context. */}
                             {!isLingsi && onSelectedOrgKbsChange && (
                                 <ChatResourceMenu
+                                    onReturnEditorFocus={() => editorActions.current?.focusAtSelection()}
                                     availableTools={agentMode ? bsConfig.tools : undefined}
                                     showTools={!!showToolPicker && agentMode}
                                     showWebSearch={!!showToolPicker && !agentMode}
