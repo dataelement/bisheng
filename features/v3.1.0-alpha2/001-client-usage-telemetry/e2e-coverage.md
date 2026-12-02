@@ -2,7 +2,7 @@
 
 日期：2026-12-02。**API隔离链路PASS，真实环境整体PARTIAL**；本表为开发证据，不是QA/上线签收。实际环境、命令与失败限制见[validation](./validation.md)，页面/真机步骤见[e2e-checklist](./e2e-checklist.md)。
 
-API链路使用真实HTTP、DTO、logger、ES SDK、DshModelCall SQL导出和指标服务，身份/目录/Redis/ES服务transport为隔离边界替身；源SQL是独立SQLite，不替代MySQL/DM8/Celery实测。9个方法、写缓存参数化2例，artifact模式10通过。默认无跨仓artifact时该方法显式skip。未改技能或业务路由来强行套旧GET/错误响应模板。
+API链路使用真实HTTP、DTO、logger、ES SDK、DshModelCall SQL导出和指标服务，身份/目录/Redis/ES服务transport为隔离边界替身；源SQL是独立SQLite，不替代MySQL/DM8/Celery实测。10个方法、写缓存参数化2例及ES错误路径参数化6例，artifact模式16通过。默认无跨仓artifact时该方法显式skip。未改技能或业务路由来强行套旧GET/错误响应模板。
 
 方法代号均在[test_e2e_client_usage.py](../../../src/backend/test/e2e/test_e2e_client_usage.py)：
 
@@ -64,6 +64,8 @@ API链路使用真实HTTP、DTO、logger、ES SDK、DshModelCall SQL导出和指
 | AC-40 | 不改变计费/内置生产 | API/数据行为 | 通过：E1/E8；只读DSH导出/worker职责检查 | 待按手动清单 |
 | AC-41 | 仅必要元数据 | API/数据行为 | 通过：E1/E5/E9；客户端严格DTO/隐私专项 | 待按手动清单 |
 
-本期AC均有开发专项/隔离链路追溯；本轮没有把旧组件枚举入口、真实来源抑制或旧用量回归冒称由一个E2E文件全包。复评修复后最终后端选择498通过/27跳过；客户端专项33通过，全套5236通过/11跳过/1未改动原生截图环境失败。真实环境E2E与QA35条仍待执行。
+本期AC均有开发专项/隔离链路追溯；本轮没有把旧组件枚举入口、真实来源抑制或旧用量回归冒称由一个E2E文件全包。复评修复后最终后端选择528通过/27跳过；客户端专项33通过，全套5236通过/11跳过/1未改动原生截图环境失败。真实环境E2E与QA36条仍待执行。
 
 复评补充链路见test/user/test_global_user_telemetry.py、test/user/test_login_telemetry_scope.py、test/telemetry/test_legacy_user_sync.py及test/dsh/test_usage_telemetry.py。SQL拥有层无UserTenant参与，旧全局User统计明确归Root；显式6/0旧记录不重归属。单独platform_auth 147通过后，与上述选择合跑仍通过；不能把隔离链路写成真实ES/Celery或旧看板页面已验收。
+
+新增E10：test_incomplete_es_read_preserves_facts_and_rejects_success，raw/partition/query×timeout/failed shards共6项，实际SDK/HTTP注入；AC-02/03/08/38/40。补raw/partition/query分页矩阵24项，旧事实保留、任务failed、API503与补跑恢复通过。

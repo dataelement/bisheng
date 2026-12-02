@@ -23,12 +23,15 @@ from datetime import timedelta
 from pathlib import Path
 
 import pytest
+from elastic_transport._node._base import NodeApiResponse
 from elasticsearch import ApiError
 
 from bisheng.common.schemas.telemetry.client_usage import UsageEventBatch
+from bisheng.core.context.tenant import tenant_execution_scope
 from bisheng.telemetry.domain.mid_table.client_usage import ACTIVE_INTERVAL_INDEX as INTERVAL_INDEX
 from bisheng.telemetry.domain.mid_table.client_usage import CLIENT_ACTIVITY_INDEX as ACTIVITY_INDEX
 from bisheng.telemetry.domain.mid_table.client_usage import MODEL_CALL_INDEX
+from bisheng.telemetry.domain.services.client_usage_sync import ClientUsageSyncService
 from test.e2e.helpers.api import assert_resp_200
 from test.e2e.helpers.auth import auth_headers
 from test.e2e.helpers.client_usage import (
@@ -359,6 +362,54 @@ class TestE2EClientUsage:
         replay = await usage.query(user_ids=[42])
         assert replay["totals"]["tokens"]["value"] == 1200
         assert len(usage.documents(MODEL_CALL_INDEX)) == 1
+
+    @pytest.mark.parametrize("failure", [{"timed_out": True}, {"timed_out": False, "_shards": {"failed": 1}}])
+    @pytest.mark.parametrize("path", ["raw", "partition", "query"])
+    async def test_incomplete_es_read_preserves_facts_and_rejects_success(self, usage, monkeypatch, failure, path):
+        """AC-02/03/08/38/40: real SDK flags fail tasks/HTTP without erasing an existing day."""
+        await usage.ingest(
+            [capture(), submission("keep-existing"), span("keep-driver", "keep-existing", MS + 60_000, MS + 120_000)]
+        )
+        usage.sync()
+        baseline = await usage.query(metrics=["active_submissions"], user_ids=[42])
+        assert baseline["totals"]["active_submissions"]["availability"] == "complete", baseline["totals"]
+        before = usage.documents(ACTIVITY_INDEX)
+        wire = usage.raw_wire if path == "raw" else usage.business_wire
+        original = wire.request
+
+        def incomplete(config, method, target, encoded):
+            response = original(config, method, target, encoded)
+            index = RAW_INDEX if path == "raw" else ACTIVITY_INDEX
+            if target.split("?")[0].endswith(f"/{index}/_search"):
+                value = json.loads(response.body)
+                value.update(failure)
+                value["hits"]["hits"] = []
+                return NodeApiResponse(response.meta, json.dumps(value).encode())
+            return response
+
+        monkeypatch.setattr(wire, "request", incomplete)
+        if path == "query":
+            response = await usage.client.post(
+                QUERY_PATH,
+                headers=auth_headers(usage.token()),
+                json=usage.query_body(metrics=["active_submissions"], user_ids=[42]),
+            )
+            assert response.status_code == 503
+            assert response.json()["error"]["code"] == "usage_dependency_unavailable"
+        else:
+            with tenant_execution_scope(6), pytest.raises(RuntimeError, match="incomplete"):
+                ClientUsageSyncService().sync_client_activity(6, "2026-11-30", "2026-12-01")
+        assert usage.documents(ACTIVITY_INDEX) == before
+
+        monkeypatch.setattr(wire, "request", original)
+        if path != "query":
+            failed = await usage.query(metrics=["active_submissions"], user_ids=[42])
+            assert "sync_failed" in failed["totals"]["active_submissions"]["reasons"]
+        with tenant_execution_scope(6):
+            ClientUsageSyncService().sync_client_activity(6, "2026-11-30", "2026-12-01")
+        recovered = await usage.query(metrics=["active_submissions"], user_ids=[42])
+        assert recovered["totals"]["active_submissions"]["value"] == 1
+        assert recovered["totals"]["active_submissions"]["availability"] == "complete"
 
     async def test_public_client_owner_artifact(self, usage):
         """AC-04/20/21/24/41: optional real public-owner output through this chain."""

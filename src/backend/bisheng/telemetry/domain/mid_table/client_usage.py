@@ -37,7 +37,10 @@ class ClientUsageMidTable(BaseMidTable):
         while True:
             if after is not None:
                 body["search_after"] = after
-            rows = self._es_client_sync.search(index=self._index_name, body=body).get("hits", {}).get("hits", [])
+            response = self._es_client_sync.search(index=self._index_name, body=body)
+            if response.get("timed_out") or response.get("_shards", {}).get("failed", 0):
+                raise RuntimeError("Middle-table partition search returned incomplete results")
+            rows = response.get("hits", {}).get("hits", [])
             if not rows:
                 return identifiers
             identifiers.update(row["_id"] for row in rows)

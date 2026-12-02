@@ -439,6 +439,7 @@ I=1000/R=600/W=100/O=200 → 400/600/200，总计1200；W未知且R已知仍可�
 | 28 | route CREDENTIAL标记不自动覆盖外围CustomMiddleware精确入口表 | 旧Cookie可抢先导致合法Desktop上报400/401 | POST采集路径同时登记owns_dsh_credential；真实middleware/admission配对回归 |
 | 29 | 旧用户增长ID可能已带显式非Root租户；mget与search刷新时点不同 | 盲覆盖会重归属历史，盲换ID会重复Root计数 | UserIncrement批次验证目标归属；确认外租户才用稳定备用ID，不可见时明确失败待重试 |
 | 30 | 共享api_errors源文件不是两套SPA运行时读取的最终文件，产物也需要提交 | 六份产物缺键，Frontend Quality在locale check阶段失败 | 运行packages/locales/scripts/build.mjs生成两套三语言产物，再执行--check及check-i18n；不手改产物或放宽门禁 |
+| 31 | ES的HTTP200仍可能有timed_out=true或_shards.failed>0，空hits不证明完整空集合 | raw读取可能误清旧日统计，分区漏旧ID，查询可能返回假0或不完整成功 | raw、partition、query每页先验完成标志再消费hits；任务failed/API503，恢复后普通补跑 |
 
 ## 6. 对外契约与依赖
 
@@ -489,7 +490,7 @@ I=1000/R=600/W=100/O=200 → 400/600/200，总计1200；W未知且R已知仍可�
 - **客户端行为**：真实公开event-shaped fixture覆盖接受/未接受/空retry/复制/steer、主子与普通fork、审批/用户问题finally、retry/abort、午夜/挂起gap、连接切换/队列TTL、不上传内容；observer不能改变next结果。Desktop broker和Headless Desktop token路径均跑。
 - **E2E**：按 `/e2e-test` 必须覆盖“接受新输入→原始埋点→指定日T+1→两种时长和Demo组合”；超管/租管/无资格/切换tenant；原旧调用次数/旧看板回归。页面只核查已有管理入口和组件数据，不新增整套Demo UI。验收环境用合成成员与真实短执行，不对生产写fixture。
 
-设计确认后已按模板保存32条八列QA用例；复评修复补充3条，当前共35条及按依赖的任务清单。开发自动测试独立依据spec/design生成；QA主表仍为待执行，实际开发证据与未验收边界记录在validation，不将自动测试替代QA签收。
+设计确认后已按模板保存32条八列QA用例；复评修复补充3条、ES错误路径再补1条，当前共36条及按依赖的任务清单。开发自动测试独立依据spec/design生成；QA主表仍为待执行，实际开发证据与未验收边界记录在validation，不将自动测试替代QA签收。
 
 ### 7.2 验证入口与测试环境复验
 
@@ -499,6 +500,8 @@ I=1000/R=600/W=100/O=200 → 400/600/200，总计1200；W未知且R已知仍可�
 4. 在测试环境的 `src/backend` 用 `uv run celery -A bisheng.worker.main:bisheng_celery call bisheng.worker.telemetry.client_usage.sync_active_intervals --kwargs '{"start_date":"2026-12-01","end_date":"2026-12-02"}'` 触发任务；另两表替换任务名。等待各任务完成并完整执行两遍，检查稳定doc_key、任务结果、日期分区没有重复。三个任务已注册；该命令供测试环境复验，本轮未连接真实Celery执行。
 5. 以测试管理身份向 `/api/v1/dsh/usage-analytics/query` 发 §4.8请求，分别只取 absolute/relative，再同次取两者；用两个同成员并发对话各10分钟的隔离fixture得到1200/600秒；检查root1能见missing/null、tenant6不能见，枚举也一致。通过服务端登录cookie获取身份，不在文档粘贴token。
 6. Desktop临时Profile与Headless各实际发送一条输入，观察一次接受轮数、取消后轮数仍保留、待用户不累计；检查退出/重载无重复订阅，不拿编译成功代替运行验收。涉及Windows实际行为按客户端交付规范补平台验证。
+
+每一页ES搜索在消费hits或按空页结束前检查timed_out/_shards.failed。不完整raw或分区读取使普通同步任务失败，不执行过时ID清理或记录成功0；分区扫描失败在bulk之前拒绝。流式raw后续页失败时，普通T+1允许前面已写批次暂留，不提供回滚/投影。管理查询拒绝不完整事实，使用既有usage_dependency_unavailable/503。恢复后按原指定日期补跑。
 
 ### 7.3 可观测与运维边界
 
@@ -527,3 +530,4 @@ T+1记录 tenant/index/day、source/target件数、unknown/gap数量、bulk失�
 | 2026-12-02 | D1获用户确认；双仓采集、T+1、查询与隔离实现完成，补充实际owner/内部委派、挂载目录、ES响应/mapping与初始化竞态等契约，完成分层验证 | 按确认设计实施，修复独立审查、真实SDK隔离链路与提交后极端日历反例发现的问题 |
 | 2026-12-02 | 复评后修复旧用户增长停产、登录bypass丢埋点及新入口Cookie抢先鉴权；明确全局身份统计Root契约与日期游标边界 | 用户指示修复2个P1和1个P2，保持41条AC与历史读兼容规则 |
 | 2026-12-02 | 补齐17020～17025在两套SPA的六份官方生成语言产物，增加T068～T072及CI复验边界 | PR #2853的Frontend Quality实际失败与本地同脚本红测，非业务/租户规则变更 |
+| 2026-12-02 | 按Copilot三项High意见拒绝raw/分区/query的超时或失败分片结果；补24个分页矩阵及6个真实SDK隔离用例 | 防止不完整HTTP200变为删除旧统计、漏清旧ID或成功0；保持普通T+1边界 |

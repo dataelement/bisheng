@@ -9,7 +9,7 @@
 | spec.md | ✅ 已评审 | 用户2026-12-01“继续”确认 |
 | design.md | ✅ 已评审 | 用户2026-12-02“继续”确认 |
 | tasks.md | ✅ 已拆解 | 21项清单评审LGTM，见tasks-review-evidence.md |
-| 实现 | ✅ 代码与分层验证完成 | 72 / 72；三项复评修复及共享locale产物同步完成，远端CI/自动评审按PR实时状态核验；环境限制见validation.md |
+| 实现 | ✅ 代码与分层验证完成 | 77 / 77；locale及自动评审三项ES读取问题已修复并完成本地回归，最终云端门禁按PR最新head核验；环境限制见validation.md |
 
 ## 开发模式
 
@@ -485,6 +485,35 @@
   **类型**：验证；**文件**：`features/v3.1.0-alpha2/001-client-usage-telemetry/validation.md`、`features/v3.1.0-alpha2/001-client-usage-telemetry/code-review.md`。
   **逻辑/验收**：复现远端同一生成检查红测，运行官方build再check、i18n一致性、三语言字节/新增键断言及diff检查；D1/任务审查同步原因。远端CI与自动评审以PR当前head结果为最终合入依据，不将本地检查冒充远端通过。
   **依赖**：T068、T069、T070、T071。
+
+## 2026-12-02 自动评审：ES不完整读取
+
+- [x] **T073**：原始/分区/查询不完整页反例
+  **类型**：测试；**文件**：`src/backend/test/telemetry/test_incomplete_usage_reads.py`、`src/backend/test/telemetry_search/test_incomplete_analytics_reads.py`。
+  **逻辑/验收**：timeout/failed shards、首/续页及空/非空页矩阵；拒绝有问题的HTTP200，分区扫描失败不调用bulk。
+  **依赖**：T072。
+  **覆盖 AC**：AC-02、AC-03、AC-08、AC-38、AC-40。
+
+- [x] **T074**：分区扫描及raw读取拒绝不完整结果
+  **类型**：实现；**文件**：`src/backend/bisheng/telemetry/domain/mid_table/client_usage.py`、`src/backend/bisheng/telemetry/domain/repositories/client_usage_raw.py`。
+  **逻辑/验收**：每页消费hits或判空前验证timed_out与_shards.failed，普通任务错误传播，不能删除旧日统计或标成功0。
+  **依赖**：T073。
+
+- [x] **T075**：管理统计事实读取拒绝不完整页
+  **类型**：实现；**文件**：`src/backend/bisheng/telemetry_search/domain/repositories/usage_analytics.py`。
+  **逻辑/验收**：逐页验证ES完成状态，返回既有usage_dependency_unavailable，不对不完整事实做归并或成功0。
+  **依赖**：T073。
+
+- [x] **T076**：真实SDK隔离链路错误/保留/补跑回归
+  **类型**：测试；**文件**：`src/backend/test/e2e/test_e2e_client_usage.py`、`src/backend/test/e2e/helpers/client_usage.py`。
+  **逻辑/验收**：健康transport包含真实ES的timeout=false/failed=0元数据；在raw/分区/query三条实际SDK链路注入timeout/failed shards；旧文档保留，任务failed/API503，恢复后可补跑与正常查询。
+  **依赖**：T074、T075。
+  **覆盖 AC**：AC-02、AC-03、AC-08、AC-38、AC-40。
+
+- [x] **T077**：ES评审修复记录与重审
+  **类型**：验证；**文件**：`features/v3.1.0-alpha2/001-client-usage-telemetry/validation.md`、`features/v3.1.0-alpha2/001-client-usage-telemetry/code-review.md`。
+  **逻辑/验收**：配对红→绿、后端组合及SDK/API隔离链路、格式/架构与SDD追溯，补QA不完整读取场景；本地任务验证完成后，合入仍须另行确认PR最新head的远端CI/自动评审；未达标前不合入。
+  **依赖**：T076。
 
 ## 实际偏差记录
 

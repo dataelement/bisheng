@@ -139,7 +139,10 @@ class ClientUsageRawRepository:
         while True:
             if after is not None:
                 body["search_after"] = after
-            rows = client.search(index=RAW_INDEX, body=body).get("hits", {}).get("hits", [])
+            response = client.search(index=RAW_INDEX, body=body)
+            if response.get("timed_out") or response.get("_shards", {}).get("failed", 0):
+                raise RuntimeError("Raw usage search returned incomplete results")
+            rows = response.get("hits", {}).get("hits", [])
             if not rows:
                 return
             for hit in rows:

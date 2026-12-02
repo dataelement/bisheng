@@ -2,7 +2,7 @@
 
 日期：2026-12-02。按task-review七项清单，归并三条Owner业务链回执与Root公共/HTTP实现审查；独立复查发现的客户端初始化、SDK响应和危险mapping问题均已修复再审。本文记录最终复核，不把收尾统一勾选时间冒充逐项红测时间。
 
-现行AGENTS/constitution优先于技能旧模板：repository遵循所属领域约定；客户端是独立Node企业插件，不套用BiSheng两个SPA的store规则。所有实施文件均有任务归属，72节点DAG无环；每项最多两个生产/测试文件。验证详情见validation；QA主表未填已执行。5个旧文件Ruff遗留84项无新增，客户端原生/全分支基线门禁有记录，不冒称全通过。
+现行AGENTS/constitution优先于技能旧模板：repository遵循所属领域约定；客户端是独立Node企业插件，不套用BiSheng两个SPA的store规则。所有实施文件均有任务归属，77节点DAG无环；每项最多两个生产/测试文件。验证详情见validation；QA主表未填已执行。5个旧文件Ruff遗留84项无新增，客户端原生/全分支基线门禁有记录，不冒称全通过。
 ## Task Review: T001
 
 **任务**：17020～17025已实现、查重及C5登记；沿用DSH HttpStatus/ClientCode。
@@ -1444,3 +1444,103 @@
 **元数据验证**：文件范围PASS；配对测试N/A（官方生成器既有--check门禁，本轮实际红→绿）；依赖PASS（T068、T069、T070、T071）。
 
 **结果**：PASS。
+
+## Task Review: T073
+
+**任务**：原始/分区/查询不完整页反例
+**类型**：测试
+**文件**：`src/backend/test/telemetry/test_incomplete_usage_reads.py`、`src/backend/test/telemetry_search/test_incomplete_analytics_reads.py`。
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | N/A | 拥有层读取结果验证，未新增跨层依赖。 |
+| 2 | 命名规范 | PASS | 文件唯一命名，覆盖AC标注和任务归属完整。 |
+| 3 | 序列化约定 | N/A | 沿用17025/usage_dependency_unavailable，无新API字段。 |
+| 4 | 数据库约定 | N/A | 无SQL写入；不完整ES结果拒绝消费，普通T+1失败路径。 |
+| 5 | 前端约定 | N/A | 无前端业务文件。 |
+| 6 | 信息泄漏 | N/A | 仅故障标志、原因与计数，合成fixture无真实凭证。 |
+| 7 | 设计同步 | N/A | D1坑31/错误数据流、QA36条与验证/复评记录一致。 |
+
+**元数据验证**：文件范围PASS；配对测试N/A；依赖PASS（T072。）。
+
+**结果**：PASS。本地专项30通过、组合528通过/27跳过，云端门禁合入前另验。
+
+## Task Review: T074
+
+**任务**：分区扫描及raw读取拒绝不完整结果
+**类型**：实现
+**文件**：`src/backend/bisheng/telemetry/domain/mid_table/client_usage.py`、`src/backend/bisheng/telemetry/domain/repositories/client_usage_raw.py`。
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 拥有层读取结果验证，未新增跨层依赖。 |
+| 2 | 命名规范 | PASS | 文件唯一命名，覆盖AC标注和任务归属完整。 |
+| 3 | 序列化约定 | PASS | 沿用17025/usage_dependency_unavailable，无新API字段。 |
+| 4 | 数据库约定 | PASS | 无SQL写入；不完整ES结果拒绝消费，普通T+1失败路径。 |
+| 5 | 前端约定 | N/A | 无前端业务文件。 |
+| 6 | 信息泄漏 | PASS | 仅故障标志、原因与计数，合成fixture无真实凭证。 |
+| 7 | 设计同步 | PASS | D1坑31/错误数据流、QA36条与验证/复评记录一致。 |
+
+**元数据验证**：文件范围PASS；配对测试PASS（T073）；依赖PASS（T073。）。
+
+**结果**：PASS。本地专项30通过、组合528通过/27跳过，云端门禁合入前另验。
+
+## Task Review: T075
+
+**任务**：管理统计事实读取拒绝不完整页
+**类型**：实现
+**文件**：`src/backend/bisheng/telemetry_search/domain/repositories/usage_analytics.py`。
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 拥有层读取结果验证，未新增跨层依赖。 |
+| 2 | 命名规范 | PASS | 文件唯一命名，覆盖AC标注和任务归属完整。 |
+| 3 | 序列化约定 | PASS | 沿用17025/usage_dependency_unavailable，无新API字段。 |
+| 4 | 数据库约定 | PASS | 无SQL写入；不完整ES结果拒绝消费，普通T+1失败路径。 |
+| 5 | 前端约定 | N/A | 无前端业务文件。 |
+| 6 | 信息泄漏 | PASS | 仅故障标志、原因与计数，合成fixture无真实凭证。 |
+| 7 | 设计同步 | PASS | D1坑31/错误数据流、QA36条与验证/复评记录一致。 |
+
+**元数据验证**：文件范围PASS；配对测试PASS（T073）；依赖PASS（T073。）。
+
+**结果**：PASS。本地专项30通过、组合528通过/27跳过，云端门禁合入前另验。
+
+## Task Review: T076
+
+**任务**：真实SDK隔离链路错误/保留/补跑回归
+**类型**：测试
+**文件**：`src/backend/test/e2e/test_e2e_client_usage.py`、`src/backend/test/e2e/helpers/client_usage.py`。
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | N/A | 拥有层读取结果验证，未新增跨层依赖。 |
+| 2 | 命名规范 | PASS | 文件唯一命名，覆盖AC标注和任务归属完整。 |
+| 3 | 序列化约定 | N/A | 沿用17025/usage_dependency_unavailable，无新API字段。 |
+| 4 | 数据库约定 | N/A | 无SQL写入；不完整ES结果拒绝消费，普通T+1失败路径。 |
+| 5 | 前端约定 | N/A | 无前端业务文件。 |
+| 6 | 信息泄漏 | N/A | 仅故障标志、原因与计数，合成fixture无真实凭证。 |
+| 7 | 设计同步 | N/A | D1坑31/错误数据流、QA36条与验证/复评记录一致。 |
+
+**元数据验证**：文件范围PASS；配对测试N/A；依赖PASS（T074、T075。）。
+
+**结果**：PASS。本地专项30通过、组合528通过/27跳过，云端门禁合入前另验。
+
+## Task Review: T077
+
+**任务**：ES评审修复记录与重审
+**类型**：验证
+**文件**：`features/v3.1.0-alpha2/001-client-usage-telemetry/validation.md`、`features/v3.1.0-alpha2/001-client-usage-telemetry/code-review.md`。
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 拥有层读取结果验证，未新增跨层依赖。 |
+| 2 | 命名规范 | PASS | 文件唯一命名，覆盖AC标注和任务归属完整。 |
+| 3 | 序列化约定 | PASS | 沿用17025/usage_dependency_unavailable，无新API字段。 |
+| 4 | 数据库约定 | PASS | 无SQL写入；不完整ES结果拒绝消费，普通T+1失败路径。 |
+| 5 | 前端约定 | N/A | 无前端业务文件。 |
+| 6 | 信息泄漏 | PASS | 仅故障标志、原因与计数，合成fixture无真实凭证。 |
+| 7 | 设计同步 | PASS | D1坑31/错误数据流、QA36条与验证/复评记录一致。 |
+
+**元数据验证**：文件范围PASS；配对测试N/A；依赖PASS（T076。）。
+
+**结果**：PASS。本地专项30通过、组合528通过/27跳过，云端门禁合入前另验。

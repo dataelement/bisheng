@@ -173,6 +173,8 @@ class UsageAnalyticsRepository:
                 previous_cursor = None
                 while True:
                     response = await client.search(index=index, body=body)
+                    if response.get("timed_out") or response.get("_shards", {}).get("failed", 0):
+                        raise UsageDependencyUnavailableError("Statistics search returned incomplete results.")
                     hits = response.get("hits", {}).get("hits", [])
                     if not hits:
                         break

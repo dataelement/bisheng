@@ -15,7 +15,7 @@
 
 运行环境：Python3.11.13，使用现有项目venv；工作目录为独立工作树的src/backend，PYTHONPATH=当前目录。未安装或变更依赖。
 
-修复后最终组合回归 **498 passed / 27 skipped / 0 failed**。选择包括telemetry、telemetry_search全目录，公共logger/cache/原前缀事件、两条新HTTP、既有DSH用量contract/repository/dispatch、外围认证中间件、platform_auth全目录、新旧登录、全局用户统计、上传统计授权、Flow租户DAO及新E2E。跳过项包括现有真实ES/DSH依赖条件测试，本轮未把它们算作已验收。以下命令保留实际选择，现有环境不具备的项目由原有skip条件明确跳过：
+修复后最终组合回归 **528 passed / 27 skipped / 0 failed**。选择包括telemetry、telemetry_search全目录，公共logger/cache/原前缀事件、两条新HTTP、既有DSH用量contract/repository/dispatch、外围认证中间件、platform_auth全目录、新旧登录、全局用户统计、上传统计授权、Flow租户DAO及新E2E。跳过项包括现有真实ES/DSH依赖条件测试，本轮未把它们算作已验收。以下命令保留实际选择，现有环境不具备的项目由原有skip条件明确跳过：
 
 ```bash
 PYTHONPATH=. E2E_CLIENT_USAGE_OWNER_EVENTS=/private/tmp/bisheng-client-usage-public-owner-events.json python -m pytest \
@@ -36,10 +36,10 @@ PYTHONPATH=. E2E_CLIENT_USAGE_OWNER_EVENTS=/private/tmp/bisheng-client-usage-pub
 
 | 检查 | 结果与边界 |
 | --- | --- |
-| Python代码格式 | 80个相对基线变更Python文件全部ruff format --check通过 |
-| Ruff | 75个文件全通过；5个已修改旧文件保留基线诊断，86→84，同(code,message)多重集无新增。主要为旧component/init及既有Enum升级建议；不能称全仓ruff无问题 |
+| Python代码格式 | 82个相对基线变更Python文件全部ruff format --check通过 |
+| Ruff | 77个文件全通过；5个已修改旧文件保留基线诊断，86→84，同(code,message)多重集无新增。主要为旧component/init及既有Enum升级建议；不能称全仓ruff无问题 |
 | 架构门禁 | 56个变更生产Python文件逐文件传参执行arch-guard，全部通过；未将无参退出当通过 |
-| 文档和任务元数据 | 72个ID唯一、DAG无环；全部增量生产/测试文件有任务归属；41条AC正文与确认版本完全一致；35条QA主表严格八列，仍待QA执行；三语言错误键唯一且一致 |
+| 文档和任务元数据 | 77个ID唯一、DAG无环；全部增量生产/测试文件有任务归属；41条AC正文与确认版本完全一致；36条QA主表严格八列，仍待QA执行；三语言错误键唯一且一致 |
 | 独立审查后修复 | 同步/异步logger混用客户端初始化；真实ES SDK response.body解包；缺tenant且有效dynamic:false时在PUT前拒绝危险mapping。最后一项独立重审14 passed，已关闭，无残余高/中代码问题 |
 
 提交后边界复核另复现极端年份转换/日分桶OverflowError：6个新增参数化反例先红，再统一在DTO验证UTC、Shanghai整日和上一周期的可表示性；16项输入/HTTP专项通过，当时组合为280通过，随后本次修复扩展至498通过。非法日历范围返回17023，不访问查询依赖。
@@ -83,7 +83,7 @@ PYTHONPATH=. E2E_CLIENT_USAGE_OWNER_EVENTS=/private/tmp/bisheng-client-usage-pub
 
 采用真实同步/异步ES Python客户端，但transport终止于套件独立内存节点；SQL使用真实DshModelCall的独立SQLite。身份、组织目录、Redis为明确边界替身；不是在线登录、OpenFGA、真实ES服务或Celery部署验收。setup/teardown只清理e2e-client-usage前缀和fixture私有存储，无外部flush或共享索引删除。成功按现有resp_200断言；新DSH错误精确断言HTTP状态和字符串ClientCode，未强改成技能旧模板的数值错误envelope。查询接口本身为POST，用后续查询HTTP校验落地结果，未为测试增设GET。
 
-artifact模式：**10 passed**。无artifact模式与基础测试组合：78 passed / 1 skipped；默认skip明确为可选跨仓样本。已确认：
+artifact模式：**16 passed**。无artifact模式与基础测试组合：78 passed / 1 skipped；默认skip明确为可选跨仓样本。已确认：
 
 - 同成员两个并发根各600秒，绝对1200秒、相对600秒；子Agent不重复累加。
 - 失败调用实际Token1200，三分400/600/200；写缓存未知、拆分矛盾、全未知和缺支持状态分开表达。
@@ -115,3 +115,15 @@ PR #2853在head 57f06c8的Frontend Quality失败于“Shared locale artifacts in
 运行官方生成器node src/frontend/packages/locales/scripts/build.mjs，只生成新增17020～17025六键，共6文件/36新增行；再次--check、node src/frontend/scripts/check-i18n.mjs通过。逐语言校验两产物与官方生成输出字节一致、解析后与源内容完整一致、原有键值未改，git diff --check通过。未改变语言源、UI、租户查询/采集代码、依赖或门禁配置。新增T068～T072，原41条AC和QA35条不变。
 
 红测日志/private/tmp/bisheng-usage-ci-locales-red-20261202.log；云端失败任务见https://github.com/dataelement/bisheng/actions/runs/46806101529/job/143204390471?pr=2853。本记录完成本地验证；推送后仍须核对PR最新head的远端CI及自动评审，不把前次失败、skip或本地检查写成云端通过。
+
+## 自动评审ES读取修复（2026-12-02）
+
+Copilot对raw读取、目标分区扫描、管理事实查询分别提出HTTP200可能超时/分片失败的三项High意见，均确认有效并修复。三个入口每页在读取hits/判空前检查timed_out和_shards.failed；raw/分区按既有RuntimeError失败路径传播，query按既有17025/usage_dependency_unavailable返回503。无新错误码、SQL表、快照/投影或强一致性机制。
+
+新增24个首/续页×空/非空×超时/分片失败反例，修复前24失败，修复后通过。新增6个实际ES SDK transport链路：旧日统计存在时注入两种失败标志，验证旧ID不删除、任务failed/API503，恢复后指定日重跑与查询正常。正常ES替身补上timed_out=false和failed=0；测试目标限定拥有完整采集证据的成员42。六条链路修复前失败；最终专项30通过。
+
+最终后端组合528 passed/27 skipped/0 failed（包含上述30新增用例和artifact模式E2E16项）；82个Python格式通过、56个生产文件arch-guard通过；77文件Ruff全通过，5旧文件84项无新增。新增T073～T077，当前77任务，QA36条仍待执行，原41条AC不改。记录：/private/tmp/bisheng-usage-pr2853-incomplete-red-20261202.log、bisheng-usage-pr2853-es-e2e-red-20261202.log、bisheng-usage-pr2853-incomplete-green-20261202.log、bisheng-usage-pr2853-final-backend-20261202.log、bisheng-usage-pr2853-final-quality-20261202.json。
+
+客户端同一f72提交本轮补跑CI核心19文件+埋点3文件，共22文件625项通过。对原生截图测试另外导出V1.4.0的测试/配置/work-ui-client/package.json（四份输入与PR字节一致），共享同一依赖：基线1项及PR1项均通过；不是在干净基线跑完整套件，不将先前完整回归1失败改写成全套通过。全分支boundary的.tmp-work删除在25173d4已存在，PR相对基线对此路径无变更。没有修改客户端源码或门禁。
+
+38da8a7语言产物修复后GitHub已显示1项Frontend Quality成功；本轮ES修复提交后仍须核对最新head的CI与Copilot重审后才能合入。客户端V1.4.0不在现有CI触发分支列表，不能将Checks0称为远端CI通过；其补跑证据为上述本地等价核心回归。

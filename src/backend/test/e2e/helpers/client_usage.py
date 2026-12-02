@@ -232,7 +232,11 @@ class UsageWire:
             rows.sort(key=lambda item: item["sort"])
             after = body.get("search_after")
             rows = [item for item in rows if after is None or item["sort"] > after]
-            result = {"hits": {"hits": rows[: body["size"]]}}
+            result = {
+                "timed_out": False,
+                "_shards": {"total": 1, "successful": 1, "skipped": 0, "failed": 0},
+                "hits": {"hits": rows[: body["size"]]},
+            }
         else:
             raise AssertionError(f"Unsupported isolated ES request: {method} {path}")
         headers = HttpHeaders({"content-type": "application/json", "x-elastic-product": "Elasticsearch"})
