@@ -63,7 +63,7 @@ async def test_folder_enrichment_does_not_raise_on_the_mcp_path(monkeypatch):
         "find_folder_descendant_status_flags",
         AsyncMock(return_value={}),
     )
-    service = _space_service(file_repo=object())
+    service = _space_service(file_repo=KnowledgeFileRepositoryImpl(object()))
     # The approval pass needs a live request/OpenFGA; it is not what this test
     # is about.
     service._enrich_file_change_approval_views = AsyncMock(side_effect=lambda _res, result: result)
