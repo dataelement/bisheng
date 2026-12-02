@@ -22,16 +22,13 @@ jobs:
       PYTHONPATH: .
     steps:
       - uses: actions/checkout@v4
-      - name: Export test config path
-        run: echo "config=${RUNNER_TEMP}/tenant-context-ci.yaml" >> "$GITHUB_ENV"
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: '3.11'
           enable-cache: true
       - name: Sync dependencies
         run: uv sync --frozen
-      - name: Prepare isolated test configuration
-        run: python -c 'import os, pathlib; pathlib.Path(os.environ["config"]).write_text("{}\n")'
+      # test/conftest.py creates isolated settings and a private keyring before application imports.
       - name: Verify actual routes, generated metadata and tenant boundaries
         run: >-
           uv run pytest -q
