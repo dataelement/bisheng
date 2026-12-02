@@ -1,7 +1,10 @@
 import request, { platformAuth } from '~/api/request';
 import { getUser, logout } from './data-service';
 
-jest.mock('~/api/request', () => ({ __esModule: true, default: { get: jest.fn(), post: jest.fn() }, platformAuth: { logout: jest.fn() } }));
+jest.mock('~/api/request', () => {
+    const auth = { logout: jest.fn() };
+    return { __esModule: true, default: { get: jest.fn(), post: jest.fn() }, platformAuth: auth, logoutBrowserSession: () => auth.logout() };
+});
 const get = jest.mocked(request.get);
 
 it.each(['000Case01', ` old account ${'x'.repeat(70)}`, null, undefined])('preserves the raw account independently of the display nickname: %j', async account => {
