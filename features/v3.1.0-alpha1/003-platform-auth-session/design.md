@@ -149,7 +149,7 @@ flowchart LR
 | 事实（基线已核实，除注明计划） | 忽略后果 | 处理位置 |
 | --- | --- | --- |
 | DSH typ/aud、9 字段与 600 秒上限写死 | 直接发 30 天 Token 会被拒；全局放宽又混淆模型凭证用途 | `DshAccessService.decode` 保留；新 Platform codec 独立 |
-| 旧 DSH 浏览器 Cookie 用旧网页封装但带可验证的 `dsh_web_session` | 一刀切拒绝所有旧封装会破坏旧桌面聊天／网页 | AuthJwt 旧桥接适配 → `validate_web_session` → 原 DSH Session，只有此分支保留 |
+| DSH 浏览器 Cookie 保留旧网页封装；Redis 绑定的原凭证可能来自旧 DSH 或新平台 Desktop Session | 统一使用旧 DSH 活跃续期会把新平台 sid 查到旧表，出现查询正常、发消息 403/26107 | `validate_web_session` 先验证原凭证，再按 `platform_reference` 绑定 `DesktopPlatformActivity` 或 `DshSessionActivity`；不能放行任意旧网页 JWT |
 | 网关后端响应只有一个 token | 新网页没有 Refresh；不能靠“登录成功”证明续期可用 | SSO Sync 签发 + §6.4 Web 绑定 |
 | OAuth2 自动授权直接读 AuthJwt | 新平台登录后第三方仍被当未登录，形成回跳循环 | `oidc.py:_try_browser_user` 和 consent 的 UserPayload 接入新身份 façade；协议不变 |
 | 旧平台 JWT 的 sub 是 JSON，DSH 的 sub 是用户ID | 只替换 Cookie 签发会使 /user/info、WS 报错 | AuthJwt / LoginUser 统一结果适配，业务只读规范身份 |
@@ -237,7 +237,7 @@ WebView consume 的 ticket 不承载 Access Token；响应 `Referrer-Policy:no-r
 | --- | --- | --- |
 | 旧桌面安装包、`/dsh/authorizations`、identity_ticket+PKCE | 保持请求、响应、客户端登记规则与授权交互 | 授权身份交给平台签发入口 |
 | 旧 `/dsh/token`、issuer/typ/kid/audience、DSH表 | 保持原期限与错误语义；兼容适配可复用通用算法，不改变线协议 | 新客户端用平台Token；旧版本的双读有明确退场版本后再删 |
-| `/dsh/web-session` 与 `dsh_web_session` Cookie | 原换证和绑定继续有效；只接受经原DSH签名和Session验证的定向桥接，不能让任意旧网页JWT混入 | 使用平台受约束 Web 会话机制，删除专用换证 |
+| `/dsh/web-session` 与 `dsh_web_session` Cookie | 原换证和绑定继续有效；原凭证由旧 DSH 或已适配的平台 Desktop 验证器校验，业务活动续期必须回到同一会话服务，不能让任意旧网页 JWT 混入 | 使用平台受约束 Web 会话机制，删除专用换证 |
 | DSH 模型访问／配额、插件 Broker、手机桌面绑定 | 原专用认证入口保持；不因平台Token上线就默认放行新Token | 按注册路由适配平台Principal，权限／配额仍由原业务判断 |
 | 全部退出、平台单点配置 | 不宣称覆盖历史DSH Session | 正式迁入平台Session后才纳入；不能首期提前改变其登录策略 |
 
@@ -380,3 +380,7 @@ WebView consume 的 ticket 不承载 Access Token；响应 `Referrer-Policy:no-r
 ### 2026-11-30 Vibe 入口热修复
 
 生产 `/apps/*` 与 `/admin` 循环跳转暴露了网页导航消费端遗漏。app-proxy 与正式／预览入口现按新平台会话选择和校验，不回退旧单登录记录；平台认证故障返回 unavailable。HTTP／WebSocket 上游均移除平台 Access、Refresh、选择标记及旧 Cookie，仅注入原有应用作用域身份。回归与基线对照见 `docs/reviews/vibe-platform-session-hotfix-20261130.md`。
+
+### 2026-12-02 Desktop 内嵌聊天热修复
+
+`validate_web_session` 与原生 `desktop_principal` 使用相同的会话类型分支：新平台 Desktop 绑定 `DesktopPlatformActivity`，旧 DSH 绑定 `DshSessionActivity`。普通查询不计业务活动；聊天在原凭证校验通过后仅续期当前设备，撤销后的 Cookie 仍拒绝。回归 `test/dsh/test_web_session_platform_activity.py` 保留真实 JWT、SQL 会话仓储、Cookie 换证和 `ScopedEndpoint` 准入；省略统一准入层会遗漏线上 403 的异常映射。
