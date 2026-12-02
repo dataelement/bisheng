@@ -3,7 +3,7 @@
 ## 依据与范围
 
 - 已确认规格：[spec S1](./spec.md)，2026-12-01；[design D1](./design.md) 于2026-12-02经用户“继续”确认。
-- 设计复查：D1 §4.3～4.8；本次新建 TC-CU-001～036，无历史用例改号。
+- 设计复查：D1 §4.3～4.8；本次新建 TC-CU-001～039，无历史用例改号。
 - 目标版本与构建：BiSheng v3.1.0-alpha2 / codex/alpha2-client-usage-telemetry，客户端 V1.4.0 / codex/v140-client-usage-telemetry；新行为已在双仓独立分支实现，尚未发布提测/部署构建；本地验证见validation。
 - 代码核对：后端基线21c0c9a0843b497e1c3ca74b2f155b220facab4f，客户端25173d401471f6e15e5b8cfe3d1d03d913a8ed24。已核查UserContext/logger、DshModelCall、dashboard/component、tenant context及企业broker；公开Harness接口依据见[设计评审记录](./design-review-evidence.md)。
 - 覆盖范围：四指标主链路、租户隔离、接受语义、区间重叠、组织/分桶/分页、未知/旧端和补跑。用例由规格推导，现已对照最终代码复核，表内状态不是执行结果；参考用例不作为tasks或自动测试的输入。
@@ -61,6 +61,9 @@
 | TC-CU-034 | 新旧登录埋点保留可信租户 | P0 | E；租户1/6已验证身份；旧兼容登录分支在测试配置启用 | 1. 分别走/auth/login和旧/user/login成功密码登录。<br>2. 检查原始user_login与错误日志。 | 1. 事件按可信identity租户记录，不被登录免检查bypass丢弃。<br>2. 不继承其他ambient tenant，未知归属不冒充1。 | 待执行 | — |
 | TC-CU-035 | Desktop上报不被旧Cookie抢先鉴权 | P0 | E/H；有效Desktop凭证及无关旧浏览器Cookie | 1. 带旧固定Cookie/选中平台Cookie分别提交v1元数据。<br>2. 去掉bearer，仅带Cookie再次请求。 | 1. 两种合法bearer请求成功，事件归属可信Desktop租户；无token_version/credential_conflict抢先错误。<br>2. Cookie-only返回DSH 401；相邻路径或GET不继承入口例外。 | 待执行 | — |
 | TC-CU-036 | ES超时/分片失败不误报成功 | P0 | E/A6/F/R/Q；已有完整日统计，允许隔离注入ES超时或failed shard | 1. 对raw读取、分区扫描、管理查询分别注入HTTP200但timed_out=true或_shards.failed>0。<br>2. 恢复后重跑指定日并查询。 | 1. 同步失败并保留旧ID，不将不完整页当空集合清理或成功0；查询返回503。<br>2. 补跑后计数恢复正常，无重复；流式前面已写批次允许暂留。 | 待执行 | — |
+| TC-CU-037 | 内部续跑不取得Host归属 | P0 | W/D；无主或foreign完成后的受限共享根 | 1. 分别产生无rpcId内部retry、空user，在claimed/pre-step执行。<br>2. 换成非空owner输入或显式RPC retry执行。 | 1. 内部/空输入不能建立owner，不上报归属不明执行。<br>2. 正常owner输入仍采集model/driver；retry不增加主动轮数。 | 待执行 | — |
+| TC-CU-038 | 实际看板路由遵循管理租户 | P0 | A6/R/Q；超管登录租户与选中租户不同，普通用户有旧选择 | 1. 超管分别选1、6，访问真实telemetry/dashboard组件与枚举。<br>2. 普通租户6用户带租户1旧选择访问。 | 1. 两入口scope和管理响应头均为所选租户；租户1兼容missing/null。<br>2. 普通用户仅查租户6；请求结束上下文恢复，相邻非管理路径不受影响。 | 待执行 | — |
+| TC-CU-039 | 新模型枚举关键词搜索 | P1 | F/R/Q；模型ID/名称含关键词，模型用量T+1已同步 | 1. 不带关键词取得模型ID/名称枚举。<br>2. 输入ID/名称片段搜索；必要时按原机制补跑试运行文档所在日。 | 1. keyword聚合与原数据兼容。<br>2. .text子字段使用共享analyzer并返回对应选项；租户过滤不变，无历史tenant回填。 | 待执行 | — |
 
 ## 用例依据与待确认项
 
@@ -79,6 +82,6 @@
 
 复评补充TC-CU-033～035依据AC-05、AC-08、AC-39；对应全局源/旧任务、UserService登录、真实CustomMiddleware/admission专项已实现，真实环境QA仍待执行。
 
-保存检查：主表36行，各行8列、状态均待执行/—；AC映射放在主表之外。所有用例尚未执行；自动开发证据独立记录于validation，不把它填入QA执行结果。
+保存检查：主表39行，各行8列、状态均待执行/—；AC映射放在主表之外。所有用例尚未执行；自动开发证据独立记录于validation，不把它填入QA执行结果。
 
 TC-CU-036依据AC-02/03/08/38/40，设计D1坑31；开发测试为24项分页矩阵+6项实际SDK/HTTP隔离用例，QA尚未执行。

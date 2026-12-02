@@ -29,7 +29,7 @@ from bisheng.utils.http_middleware import (
 
 MANAGEMENT_API_PREFIXES: tuple[str, ...] = (
     "/api/v1/dsh/usage-analytics",
-    "/api/v1/dashboard",
+    "/api/v1/telemetry/dashboard",
     "/api/v1/skill/template",
     "/api/v1/llm",
     "/api/v1/workstation",

@@ -9,7 +9,7 @@
 | spec.md | ✅ 已评审 | 用户2026-12-01“继续”确认 |
 | design.md | ✅ 已评审 | 用户2026-12-02“继续”确认 |
 | tasks.md | ✅ 已拆解 | 21项清单评审LGTM，见tasks-review-evidence.md |
-| 实现 | ✅ 代码与分层验证完成 | 77 / 77；locale及自动评审三项ES读取问题已修复并完成本地回归，最终云端门禁按PR最新head核验；环境限制见validation.md |
+| 实现 | 🔄 自动评审修复复验 | 81 / 86；看板路由与映射本地已通过，客户端全量与双仓追溯复验中；环境限制见validation.md |
 
 ## 开发模式
 
@@ -514,6 +514,58 @@
   **类型**：验证；**文件**：`features/v3.1.0-alpha2/001-client-usage-telemetry/validation.md`、`features/v3.1.0-alpha2/001-client-usage-telemetry/code-review.md`。
   **逻辑/验收**：配对红→绿、后端组合及SDK/API隔离链路、格式/架构与SDD追溯，补QA不完整读取场景；本地任务验证完成后，合入仍须另行确认PR最新head的远端CI/自动评审；未达标前不合入。
   **依赖**：T076。
+
+## 2026-12-02 客户端自动评审：续跑归属
+
+- [ ] **T078**：内部续跑归属配对反例
+  **类型**：测试；**文件**：`client:test/enterprise-usage-harness.test.mjs`。
+  **逻辑/验收**：无主/受限根×claimed/pre-step×内部retry无RPC/空user共8拒绝；对应真实非空user/显式RPC重试8允许，保留原始轮数与next透传。
+  **依赖**：T077。
+  **覆盖 AC**：AC-03、AC-05、AC-08、AC-20、AC-23、AC-24、AC-41。
+
+- [ ] **T079**：统一插入与执行阶段直接所有者准入
+  **类型**：实现；**文件**：`client:packages/dsh-desktop-enterprise/usage-harness.js`。
+  **逻辑/验收**：代际inputOwners仅用于隔离旧账号，不能授予owner；两路径共用非空user/显式RPC retry判定，保留foreign/旧代/子委派限制，内部续跑只继承已证明归属。
+  **依赖**：T078。
+
+- [ ] **T080**：客户端归属修复说明与复验
+  **类型**：验证；**文件**：`client:docs/bisheng-client-usage-telemetry.md`。
+  **逻辑/验收**：语法、typecheck、核心/埋点及真实公开owner路径复验，完整回归与构建按影响执行；更新明确输入代际与owner凭证区别。
+  **依赖**：T079。
+
+- [ ] **T081**：双仓最终复评追溯
+  **类型**：验证；**文件**：`features/v3.1.0-alpha2/001-client-usage-telemetry/validation.md`、`features/v3.1.0-alpha2/001-client-usage-telemetry/code-review.md`。
+  **逻辑/验收**：D1/QA/任务与源码同步，客户端修复后最新head自动重审，无未处理有效意见且各自验证满足后合入指定目标。
+  **依赖**：T079、T080。
+
+## 2026-12-02 后端自动复审：管理路由与模型枚举
+
+- [x] **T082**：真实看板路由租户范围回归
+  **类型**：测试；**文件**：`src/backend/test/telemetry_search/test_dashboard_scope_middleware.py`。
+  **逻辑/验收**：实际挂载telemetry_search router，组件/枚举两入口覆盖超管选中1/6及普通用户忽略他租户选择；断言响应scope、ES谓词、管理头和请求后上下文恢复。
+  **依赖**：T077。
+  **覆盖 AC**：AC-06、AC-07、AC-08、AC-09、AC-10、AC-11、AC-39。
+
+- [x] **T083**：实际看板管理前缀登记
+  **类型**：实现；**文件**：`src/backend/bisheng/common/middleware/admin_scope.py`。
+  **逻辑/验收**：将不存在的/api/v1/dashboard替换为真实/api/v1/telemetry/dashboard，沿用既有管理选择与普通用户范围；不扩大到telemetry采集或相邻路径。
+  **依赖**：T082。
+
+- [x] **T084**：模型枚举字段搜索契约回归
+  **类型**：测试；**文件**：`src/backend/test/telemetry/test_usage_mid_tables.py`。
+  **逻辑/验收**：模型ID/名称两项注册维度必须同时支持keyword聚合和已注册single_char_analyzer的.text查询，捕获无搜索子字段导致空结果。
+  **依赖**：T077。
+  **覆盖 AC**：AC-09、AC-13、AC-39。
+
+- [x] **T085**：模型ID/名称搜索子字段
+  **类型**：实现；**文件**：`src/backend/bisheng/telemetry/domain/mid_table/client_usage.py`。
+  **逻辑/验收**：两个新模型维度沿用共享字符串.text/analyzer映射；不改既有keyword字段或枚举DSL；若试运行新表已有数据，通过原指定日T+1补跑更新文档，不涉及历史tenant回填。
+  **依赖**：T084。
+
+- [ ] **T086**：自动复审问题与验证记录闭合
+  **类型**：验证；**文件**：`features/v3.1.0-alpha2/001-client-usage-telemetry/validation.md`、`features/v3.1.0-alpha2/001-client-usage-telemetry/code-review.md`。
+  **逻辑/验收**：真实路由和搜索契约红→绿，组合追加admin管理中间件，更新D1/QA/L1与跨仓最新artifact；PR当前head CI及自动复审另作合入前最终门禁。
+  **依赖**：T083、T085。
 
 ## 实际偏差记录
 

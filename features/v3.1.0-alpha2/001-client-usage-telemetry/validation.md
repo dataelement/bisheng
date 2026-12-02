@@ -127,3 +127,11 @@ Copilot对raw读取、目标分区扫描、管理事实查询分别提出HTTP200
 客户端同一f72提交本轮补跑CI核心19文件+埋点3文件，共22文件625项通过。对原生截图测试另外导出V1.4.0的测试/配置/work-ui-client/package.json（四份输入与PR字节一致），共享同一依赖：基线1项及PR1项均通过；不是在干净基线跑完整套件，不将先前完整回归1失败改写成全套通过。全分支boundary的.tmp-work删除在25173d4已存在，PR相对基线对此路径无变更。没有修改客户端源码或门禁。
 
 38da8a7语言产物修复后GitHub已显示1项Frontend Quality成功；本轮ES修复提交后仍须核对最新head的CI与Copilot重审后才能合入。客户端V1.4.0不在现有CI触发分支列表，不能将Checks0称为远端CI通过；其补跑证据为上述本地等价核心回归。
+
+## PR自动复审：实际看板范围与模型枚举（2026-12-02）
+
+Copilot第二轮确认前述三个ES不完整读取问题已解决，提出1项High真实看板管理前缀错误与此前漏报的1项Medium模型搜索子字段缺失，均有效。管理前缀改为实际/api/v1/telemetry/dashboard，只覆盖该路由；真实挂载router的组件/枚举HTTP测试覆盖超管选1/6及普通用户自身6，断言scope谓词、管理头和请求后恢复。模型ID/名称维持keyword聚合，增加共享single_char_analyzer的.text。若试运行新模型表已有文档，按原日期参数补跑相应日即可；不做历史tenant回填。
+
+8项新增反例在修复前均失败，修复后两文件17项通过。组合选择在原528上追加这8项、F114管理中间件34项及既有配置/邻接路径6项，最终576 passed/27 skipped/0 failed。未改既有管理权限模型或既有看板metric意义。红/绿日志为/private/tmp/bisheng-pr2853-dashboard-{red,green}-20261202.log，组合为/private/tmp/bisheng-pr2853-final-combined-20261202.log。
+
+T082～T085本地完成；客户端T078～T081与最终跨仓证据继续收尾，当前head远端CI与自动复审必须在合入前重新核验。

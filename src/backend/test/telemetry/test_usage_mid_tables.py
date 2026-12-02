@@ -15,6 +15,21 @@ from bisheng.telemetry.domain.repositories.sync_results import SyncResultsReposi
 from bisheng.telemetry.domain.services.client_usage_sync import ClientUsageSyncService, iter_stat_days
 
 
+@pytest.mark.parametrize("field", ["model_id", "model_name"])
+def test_model_enum_dimensions_have_the_shared_keyword_search_contract(field):
+    """AC-09/13/39: enum match_phrase queries must target an indexed subfield."""
+    from bisheng.telemetry.domain.mid_table.base import common_properties, common_settings
+    from bisheng.telemetry_search.domain.init_dataset import DASHBOARD_DATASET
+
+    table = ModelCallUsageTable.model_construct()
+    dataset = next(item for item in DASHBOARD_DATASET if item.es_index_name == table.index_name)
+    assert field in {item["field"] for item in dataset.schema_config["dimensions"]}
+    mapping = table._mappings[field]
+    assert mapping["type"] == "keyword"  # Existing terms aggregation remains valid.
+    assert mapping["fields"]["text"] == common_properties["user_name"]["fields"]["text"]
+    assert mapping["fields"]["text"]["analyzer"] in common_settings["analysis"]["analyzer"]
+
+
 def test_shanghai_explicit_date_range_is_not_a_max_event_cursor():
     days = list(iter_stat_days("2026-11-30", "2026-12-02", now=datetime(2030, 1, 1, tzinfo=UTC)))
     assert [row[0].isoformat() for row in days] == ["2026-11-30", "2026-12-01"]

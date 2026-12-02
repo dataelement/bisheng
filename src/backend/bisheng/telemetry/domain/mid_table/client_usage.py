@@ -97,9 +97,10 @@ class ModelCallUsageTable(ClientUsageMidTable):
     _index_name: str = MODEL_CALL_INDEX
     _mappings: dict = {
         **COMMON_USAGE_PROPERTIES,
+        **{field: {"type": "keyword"} for field in ("request_id", "status", "usage_source", "cache_consistency")},
         **{
-            field: {"type": "keyword"}
-            for field in ("request_id", "model_id", "model_name", "status", "usage_source", "cache_consistency")
+            field: {"type": "keyword", "fields": {"text": {"type": "text", "analyzer": "single_char_analyzer"}}}
+            for field in ("model_id", "model_name")
         },
         **{
             field: {"type": "long"}

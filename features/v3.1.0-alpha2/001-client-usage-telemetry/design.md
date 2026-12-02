@@ -440,6 +440,9 @@ I=1000/R=600/W=100/O=200 → 400/600/200，总计1200；W未知且R已知仍可�
 | 29 | 旧用户增长ID可能已带显式非Root租户；mget与search刷新时点不同 | 盲覆盖会重归属历史，盲换ID会重复Root计数 | UserIncrement批次验证目标归属；确认外租户才用稳定备用ID，不可见时明确失败待重试 |
 | 30 | 共享api_errors源文件不是两套SPA运行时读取的最终文件，产物也需要提交 | 六份产物缺键，Frontend Quality在locale check阶段失败 | 运行packages/locales/scripts/build.mjs生成两套三语言产物，再执行--check及check-i18n；不手改产物或放宽门禁 |
 | 31 | ES的HTTP200仍可能有timed_out=true或_shards.failed>0，空hits不证明完整空集合 | raw读取可能误清旧日统计，分区漏旧ID，查询可能返回假0或不完整成功 | raw、partition、query每页先验完成标志再消费hits；任务failed/API503，恢复后普通补跑 |
+| 32 | inputOwners只记录采集世代；claimed/pre-step可能包含内部retry或空user | 将无主或受限共享根错误授予Host账号，采集其他执行 | inserted与observeInputs共用非空user/显式RPC retry准入；内部续跑只能继承已有owner；8拒绝/8允许配对回归 |
+| 33 | 实际看板路由带/telemetry前缀 | 错登记/api/v1/dashboard会让组件/枚举沿登录租户读取，忽略管理选择 | 管理中间件登记/api/v1/telemetry/dashboard；挂载真实router回归超管1/6与普通用户，不扩大telemetry其他路径 |
+| 34 | 新模型维度keyword字段未自动带.text | 旧枚举非空keyword查询命中不存在的子字段，返回空选项 | model_id/name沿用共享single_char_analyzer的.text；已有试运行文档可指定日普通重算，无tenant回填 |
 
 ## 6. 对外契约与依赖
 
@@ -531,3 +534,4 @@ T+1记录 tenant/index/day、source/target件数、unknown/gap数量、bulk失�
 | 2026-12-02 | 复评后修复旧用户增长停产、登录bypass丢埋点及新入口Cookie抢先鉴权；明确全局身份统计Root契约与日期游标边界 | 用户指示修复2个P1和1个P2，保持41条AC与历史读兼容规则 |
 | 2026-12-02 | 补齐17020～17025在两套SPA的六份官方生成语言产物，增加T068～T072及CI复验边界 | PR #2853的Frontend Quality实际失败与本地同脚本红测，非业务/租户规则变更 |
 | 2026-12-02 | 按Copilot三项High意见拒绝raw/分区/query的超时或失败分片结果；补24个分页矩阵及6个真实SDK隔离用例 | 防止不完整HTTP200变为删除旧统计、漏清旧ID或成功0；保持普通T+1边界 |
+| 2026-12-02 | 客户端输入世代不再作为owner凭证；修正真实看板管理前缀及新模型.text映射 | 自动复审1项客户端High、后端1项High及1项Medium；修正既定归属/搜索行为，41条AC与普通T+1范围不变 |
