@@ -2,7 +2,7 @@
 
 **关联**：[spec.md](./spec.md) · [tasks.md](./tasks.md) · [runbook.md](./runbook.md) · [request.md](./request.md)
 **版本**：v3.1.0-beta1（F016-credit-pricing）
-**最后更新**：2026-11-12（初版，待用户确认；技术评审 v2.0 的 8 个阻塞项已纳入）
+**最后更新**：2026-12-02（同步 PR #2774 的模型发现定价、币种切换与评审修复）
 **核查基线**：Bisheng `feat/3.1.0-beta1@3254ab555`；在途分支对比 `feat/3.1.0-beta1-014-pptd-deck`；Desktop `V1.3.0@e9a5ca6b`。
 
 ---
@@ -10,7 +10,8 @@
 ## 1. 目标与非目标
 
 - **目标**：把单次调用的扣费从「(输入 + 输出) × 倍率」改为「四类 token × 该模型单价 → 花费 ÷ 积分单价」；每次调用在开始时记录价格快照，结算、回放、对账只认快照；模型有价格（添加时按内置价格表带出），三端显示积分倍率；补齐工作台三处漏扣。
-- **非目标**：不改额度分配（CreditRule）、额度检查与 Redis Lua（admit / settle / pressure）、月度汇总；不扩大到工作流、助手、知识库入库、开放 API、非聊天模型；不做分时段 / 分档计价、价格表联网更新、模型发现结果对应价格表。
+- **目标补充（AC-23、AC-24）**：服务商发现列表逐个匹配内置价格表；模型价格切换币种时换算，未改数字时切回恢复原值；改价保存前确认。
+- **非目标**：不改额度分配（CreditRule）、额度检查与 Redis Lua（admit / settle / pressure）、月度汇总；不扩大到工作流、助手、知识库入库、开放 API、非聊天模型；不做分时段 / 分档计价、价格表联网更新。
 
 ---
 
@@ -54,7 +55,7 @@
 - **原因**：回放确定；MySQL / 达梦一致；直接对接整数账本。中间值可超 int64（Python 不溢出），只校验 `cost_micro`、`billed_tokens` ≤ 2⁶³−1，超出按用量异常处理（结算为用量未知、不扣费、告警）。
 - **何时重新考虑**：需要分档计价时。
 
-### 决策 4：模型价格存 `llm_model.config.pricing` ★待产品确认
+### 决策 4：模型价格存 `llm_model.config.pricing`（2026-11-17 产品确认）
 
 - **备选**：A. 存进模型已有的 `config` JSON；B. 新表 `dsh_model_pricing`（租户 + 模型一行）。
 - **选定**：A
@@ -178,6 +179,30 @@
 
 ---
 
+### 决策 21：服务商列表负责模型名，价格表负责参考价
+
+- **备选**：A. 只列价格表；B. 优先拉服务商模型列表，再用保存时相同的 `catalog.match` 匹配参考价。
+- **选定**：B。`discovered_model_prices` 为匹配行补 `catalog`，未匹配行没有该字段；价格表仅作拉取失败或未填中转站地址时的备选列表。Azure 模型目录用管理员填写的部署名保存，不按目录名显示参考价。
+- **原因**：价格表可能尚未收录服务商新型号。智谱官方列表不完整，自动模式成功后补内置目录缺项，同名以官方返回为准；404 等不支持列表路由时用内置目录，认证、限流和超时等错误继续返回，由前端显示原因并列出价格表。
+- **何时重新考虑**：服务商提供稳定且可直接保存的价格/部署标识时，再考虑直接采用厂商价格。
+
+### 决策 22：模型价格换算失败不改草稿，收起配置保留换算快照
+
+- **备选**：A. 只改币种标签；B. 按积分设置汇率换算四价，保存往返快照；C. 每次切回都对已舍入的价格再次换算。
+- **选定**：B。`ModelPriceFields` 用 `convertPricing` 换算至六位小数（四舍五入），未编辑价格时切回直接恢复原数；任何目标单价超出 `0～999999.999999` 时整次切换不应用，保留原币种与全部价格并提示。读不到汇率时禁止切换。恢复官网价同时恢复官网币种与四价。
+- **原因**：A 会把价格放大或缩小一个汇率倍数，C 会引入尾差。`ModelItem` 在第一次展开时挂载配置，之后收起只隐藏，不卸载，因此价格草稿、手动编辑标记和往返快照不会丢失；尚未展开的已有模型不发起价格查询。价格弹框仅在整个草稿放弃时卸载。
+- **保存确认**：`ModelPriceConfirm` 展示四价改前/改后；提供方表单通过 `changedPrices` 只确认已有价格发生变化的已保存模型。确认取消不保存，保留草稿；新模型无已保存价格可比较，不弹确认。
+- **何时重新考虑**：需要虚拟化大量配置行或跨页面保留草稿时，将快照提升到模型草稿状态，不能直接恢复收起即卸载。
+
+### 决策 23：积分设置切币种先确认，积分单价数字保持不变
+
+- **备选**：A. 保持预算/保持数字二选一；B. 先说明金额变化，确认后保持数字，另点保存生效。
+- **选定**：B（AC-16，2026-11-20 产品改定）。币种放在积分单价旁，取消则不切换；切回已保存币种只撤销尚未保存的切换。
+- **原因**：产品取消二选一；积分设置的币种切换与模型价格换算是两种行为，后者保持等值，前者改变每个积分对应的金额。
+- **何时重新考虑**：产品重新要求保持预算时，再恢复积分单价换算选项。
+
+---
+
 ## 4. 系统现状（接手必读）
 
 ### 4.1 数据流（本特性改动后）
@@ -190,6 +215,9 @@
 6. **结算**：`settle_usage()` → `UsageEvent.billed_tokens`（有快照按 §4.3，无快照按旧公式）→ `lua/settle.lua`（不变）。
 7. **投影**：`DshUsageRepository.project_batch()` → `dsh_model_call`（新增 pricing、cost_micro、currency）、`dsh_monthly_usage`。
 8. **恢复**：`recovery_snapshot()` 由每行构造 `UsageEvent` 后取 `billed_tokens` 重算，与月度汇总比对。
+9. **发现与显示价格**：`POST /api/v1/llm/models/discover` → `LLMService.discover_models` → `ModelDiscoveryService.discover` → `discovered_model_prices`；匹配行补参考价，前端 `DiscoveredModelPrice` 显示价格或默认免费提示。自部署列表和 Azure 模型目录不显示缺参考价提示。
+10. **价格编辑**：`ModelPriceFields` → `useUsdCnyRate` 读取积分设置汇率 → 校验换算结果后更新草稿；保存时 `ModelPriceConfirm` 确认变化后调用原保存接口。收起/展开配置保留同一编辑器实例。
+11. **积分设置**：`CreditSettingsPanel` 确认币种切换后只改草稿币种，积分单价数字不变；保存仍使用 `version` 检查。
 
 ### 4.2 关键数据结构
 
@@ -200,6 +228,7 @@
 | `dsh_model_call.cost_micro` / `currency` | BIGINT / VARCHAR(3)，可空 | 本次花费 | 用量页、对账 |
 | `dsh_credit_setting` | 每租户 ≤ 1 行：currency、credit_value_micro（默认 10,000）、usd_cny_rate_micro、base_model_id、version、updated_by、时间 | 积分设置；无行时用默认值 | 计费、倍率、后台 |
 | `pricing_hint` | `{ratio: "0.28" | "<0.01" | null, base: bool, free: bool}` | 积分倍率展示 | 网页工作台、桌面、后台 |
+| 发现行 `catalog` | 可选 `{vendor, label, currency, input, output}`，价格为每百万 token 的十进制字符串 | 与保存补价复用匹配规则；未匹配不返回，Azure 模型目录不返回 | 模型选择弹框 |
 
 ### 4.3 计价
 
@@ -211,6 +240,8 @@ billed_tokens = ⌈raw ÷ credit_value_micro⌉
 换算（快照生成时一次）：USD→CNY ⌈p × rate ÷ 10⁶⌉；CNY→USD ⌈p × 10⁶ ÷ rate⌉
 倍率：(3·input + output) ÷ (3·base_input + base_output)，两位小数，<0.01 显示 "<0.01"
 ```
+
+模型编辑器主动切换币种使用六位小数四舍五入，见决策 22；上面的向上取整属于计费快照，不能混用。编辑器换算结果超限时不应用，避免无效价格污染草稿及反向换算。
 
 ### 4.4 token 口径（`dsh/infrastructure/usage_contract.py`）
 
@@ -231,7 +262,10 @@ billed_tokens = ⌈raw ÷ credit_value_micro⌉
 | 模块 / 文件 | 职责 | 不做什么 |
 |---|---|---|
 | `llm/domain/pricing/catalog.py`、`catalog.json` | 价格表加载、校验、精确别名匹配；全名没有条目时去掉中转站的厂商前缀（`openai/`）再匹配，并要求管理员核对 | 不去日期后缀；计费路径不读 |
-| `llm/domain/pricing/service.py` | 保存时补价、来源判定、revision 比较交换 | 不直接写 ORM |
+| `llm/domain/pricing/service.py` | 保存时补价、来源判定、revision 比较交换；为发现列表补参考价 | 不直接写 ORM |
+| `platform/.../ModelPriceFields.tsx`、`modelPricing.ts` | 价格草稿、官网价恢复、六位换算及目标范围校验 | 不写计费快照 |
+| `platform/.../ModelItem.tsx` | 配置首次展开挂载、后续收起隐藏，保留价格编辑器状态 | 不在尚未展开时查询价格 |
+| `platform/.../ModelPriceConfirm.tsx`、`modelSavePayload.ts` | 生成与展示保存前的价格差异 | 不替代服务端 revision 检查 |
 | `llm/domain/repositories/model_pricing_repository.py` | 不经缓存读价格；事务内加锁写价格 | 不新增 DAO 入口 |
 | `llm/api/pricing.py` | 价格表、匹配、改价接口的参数与鉴权 | 不写业务逻辑 |
 | `dsh/domain/schemas/pricing.py`、`services/pricing.py` | 快照、算价、倍率 | 不访问数据库 |
@@ -263,6 +297,8 @@ billed_tokens = ⌈raw ÷ credit_value_micro⌉
 | 16 | 知识空间问答的主模型由员工在界面上从工作台可选模型里选（请求带 `model_id`），纳入计费后按员工可选范围检查；溯源、看图模型由管理员配置 | 若对辅助模型也按员工范围检查，知识空间 / 频道看图会在员工看不到该模型时失败 | 决策 20，`BishengBase.admin_selected` |
 | 17 | 回答溯源由 `asyncio.create_task` 启动，任务创建时复制上下文 | 在任务外面设置的免检标记会被任务继承，任务里改不影响外面 | `chat_helpers.final_message` 在 `chat_credits.unmetered()` 内创建任务 |
 | 15 | 不限额员工 `/dsh/usage` 返回 int64 上限，桌面要求安全整数（读代码推断，未实测） | 账号页可能显示「用量暂不可用」 | 与本特性无关，单独提 |
+| 18 | `ModelPriceFields` 的换算快照是组件内状态，收起即卸载会丢失（`ModelPriceFields.currency.test.tsx` 实际交互复现） | `2.4 CNY → USD → 收起/展开 → CNY` 得到 `2.400001` | `ModelItem` 首次展开后保留挂载，决策 22 |
+| 19 | 合法原价换算后仍可能超限；无效价格无法通过 `samePrices` 恢复快照（四个价格字段的回归测试验证） | `150000 USD` 变为 `1008000 CNY`，再切回只换标签，原价丢失且无法保存 | `ModelPriceFields` 应用前整体校验，超限保留原草稿 |
 
 ---
 
@@ -275,6 +311,7 @@ billed_tokens = ⌈raw ÷ credit_value_micro⌉
 | `POST / PUT /api/v1/llm`：`models[].config.pricing` 可选；已有模型带价格时须带 revision | HTTP（扩展） | 管理后台 |
 | `GET /api/v1/llm/price-catalog` | HTTP（新） | 管理后台 |
 | `GET /api/v1/llm/price-catalog/match?server_type=&model_name=` → `{matched, via_name, catalog_version, entry}` | HTTP（新） | 管理后台 |
+| `POST /api/v1/llm/models/discover` 的 `models[].catalog` 可选参考价 | HTTP（扩展；字段见 §4.2） | 管理后台选择模型 |
 | `PUT /api/v1/llm/models/{model_id}/pricing`（带 revision；冲突返回 10813；Root 共享模型子租户 19801） | HTTP（新） | 管理后台 |
 | `GET / PUT /api/v1/dsh/admin/credit-settings`（PUT 带 version，冲突 `DshOperationConflictError`） | HTTP（新） | 管理后台 |
 | `GET /api/v1/dsh/admin/model-pricing` → `[{model_id, pricing, effective, edited, missing, hint}]` | HTTP（新） | 管理后台 |
@@ -300,6 +337,7 @@ billed_tokens = ⌈raw ÷ credit_value_micro⌉
 | 厂商用量字段（OpenAI、千问、DeepSeek、Anthropic、Responses） | 外部 API | 字段变化静默影响计价；违反不变式会打点 |
 | Harness `conversation.input.model.label` 插槽 | 桌面上游 | 插槽类型或优先级规则变化 |
 | `@bisheng/ui` Cascader | 共享组件库 | 需负责人认可 suffix / footer |
+| `GET /api/v1/dsh/admin/credit-settings` 的 `usd_cny_rate` | 价格编辑器查询，与积分设置共用按用户及管理租户区分的 React Query key | 查询失败不切换币种，仍允许编辑原币种价格 |
 
 ---
 
@@ -317,7 +355,6 @@ billed_tokens = ⌈raw ÷ credit_value_micro⌉
 ## 8. 后续改进 / 不打算做的事
 
 - 分时段 / 分档计价、Anthropic 1 小时缓存写入单独定价、价格表联网更新：本期只有单一写入价，服务端未设置 `cache_control`。
-- 模型发现结果自动对应价格表：下一版。
 - 删除旧公式与 `credit_rate` 列：升级满一个账期后。
 - 额度 Redis 容量（默认配置约每天 2,970 次调用到顶）：与本特性无关，建议单独评估。
 
@@ -330,3 +367,5 @@ billed_tokens = ⌈raw ÷ credit_value_micro⌉
 | 2026-11-12 | 初版 | 需求定稿 + 技术评审 v2.0 意见 |
 | 2026-11-12 | 不做单独的达梦演练（交发版前统一回归）；T04 改价弹框接口暂缓，价格经提供方表单修改 | Callum 与同事确认 |
 | 2026-11-12 | 后端实现：新增决策 20（管理员配置的辅助模型）；坑 16、17；Redis 与 MySQL 实测数字；错误码 10814 | 实施中发现与本地演练 |
+| 2026-12-02 | 同步 PR #2774：发现列表参考价、积分设置确认、价格换算与保存确认；补决策 21–23、发现字段与汇率依赖 | 合入前评审发现 design 与 AC-16/23/24 不一致 |
+| 2026-12-02 | 换算超限保留原草稿，收起后保留换算快照；新增坑 18、19 | PR #2774 两处币种换算问题的复现与修复 |
