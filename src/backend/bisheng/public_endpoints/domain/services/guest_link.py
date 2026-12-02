@@ -156,18 +156,25 @@ async def _require_share(login_user: UserPayload, resource_type: GuestResourceTy
 
 
 async def _is_forbidden_operator(user_id: int, tenant_id: int) -> bool:
-    from bisheng.permission.application.relation_api import is_tenant_admin
     from bisheng.utils.http_middleware import _check_is_global_super
 
     try:
-        if await _check_is_global_super(user_id):
-            return True
-        if await is_tenant_admin(user_id, tenant_id):
-            return True
+        return await _check_is_global_super(user_id)
     except Exception:
         logger.exception("guest_link operator privilege check failed user_id={} tenant_id={}", user_id, tenant_id)
         return True
-    return False
+
+
+async def _operator_is_admin(user_id: int, tenant_id: int) -> bool:
+    from bisheng.permission.application.relation_api import is_tenant_admin
+
+    if await _is_forbidden_operator(user_id, tenant_id):
+        return True
+    try:
+        return await is_tenant_admin(user_id, tenant_id)
+    except Exception:
+        logger.exception("guest_link operator admin warning check failed user_id={} tenant_id={}", user_id, tenant_id)
+        return True
 
 
 async def _operator_is_live(user_id: int, tenant_id: int) -> bool:
@@ -297,7 +304,7 @@ async def get_guest_link_settings(
     operator_is_admin = False
     if operator_id is not None:
         operator_inactive = not await _operator_is_live(operator_id, tenant_id)
-        operator_is_admin = await _is_forbidden_operator(operator_id, tenant_id)
+        operator_is_admin = await _operator_is_admin(operator_id, tenant_id)
     can_edit = await check_business_action(
         login_user,
         resource_type=resource_type,
