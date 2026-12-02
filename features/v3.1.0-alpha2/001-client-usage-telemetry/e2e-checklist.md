@@ -31,6 +31,14 @@
 - [ ] 分别验证真实statistics/business ES不同地址与ObjectApiResponse、existing index additive mapping；危险unindexed tenant schema应拒绝，不能误读为missing历史。
 - [ ] MySQL与DM8同一合成数据分别运行，确认started_at UTC/keyset分页、失败/取消/未知调用与目录挂载子树。
 - [ ] 核对三个真实任务结果、Redis摘要、数据截止日；摘要过期/索引丢失不可伪造0。超预算与依赖失败返回明确错误。
-- [ ] 原模型用量、配额/结算、已有看板页面正常；记录全局User旧增量source_tenant_unknown限制，不将其当新人数指标。
+- [ ] 原模型用量、配额/结算、已有看板页面正常；旧全局用户增长表在Root继续新增并可幂等补跑，子租户不能读这份全局表；不将其当新增成员指标。
 - [ ] 真实Electron原生截图回归及完整安装包通过后补充证据；本轮本机UnknownVizError不得标为通过。
 - [ ] 只清理本次专用前缀资源，保留非测试业务数据与问题证据；不删除共享索引、不做历史回填。
+
+## 复评回归（AC-05、08、39）
+
+- [ ] 新旧密码登录以可信身份1/6分别执行，查看user_login原始事件归属，不受免检查bypass或其他ambient tenant影响。
+- [ ] Desktop采集请求分别带旧Cookie与选中平台Cookie，合法bearer仍成功、Cookie-only仍401；检查原模型调用独立凭证路径。
+- [ ] 创建Root/子租户测试自然人身份，旧全局创建数量由Root统计表继续更新；重复补跑不增加重复ID，显式范围不被较新游标覆盖，同秒新增不漏。
+
+- [ ] 仅在专用测试索引准备已有显式6/0的user_<id>，旧用户增长补跑后确认原记录保留、Root使用稳定global_user_1_<id>且重复补跑不增加数量；索引尚未刷新时任务可诊断失败，刷新后再跑，无投影或全量回填。

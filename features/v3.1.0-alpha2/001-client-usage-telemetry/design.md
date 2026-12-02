@@ -73,6 +73,13 @@
 - **原因**：下游白名单明确禁止 A。企业包是直接加载的 JS，现有 `reportAuditTitle()` 已有 connectionKey/epoch、refresh 和取消契约；不能把包改成无编译链路的 TS，也不能把 Desktop access token 暴露给 renderer。
 - **重新考虑条件**：需要新的底座事件或跨企业通用能力，走上游 PR/合入/同步流程；本期无该前置依赖。
 
+### 决策7：维持旧全局身份创建指标，明确其Root统计范围
+
+- **备选**：A. 因User无tenant停止旧任务；B. 以当前/最早UserTenant猜创建归属；C. 保留旧全局User创建数量，由owning user application声明global_identities统计范围及租户1。
+- **选定**：C。停止旧任务会导致原预置总用户数/新增用户数断更；成员关系也不是创建时归属证据。用户已要求修复这项回归，因此恢复原全局数量口径，继续使用普通T+1和稳定文档ID覆盖。
+- **实现**：user/application/global_user_telemetry.py输出tenant_id=DEFAULT_TENANT_ID、statistics_scope=global_identities及ID/名称/创建时间；repository仅查User三列，keyset分页，不读UserTenant。worker在Root execution scope/strict中校验来源契约，日期显式参数优先；日常游标只读Root/缺tenant历史并重读最后一秒，避免漏同秒迟到用户。显示组织仍限定Root现有目录，失败可用已有安全空标签。旧SQL创建时间口径保持，未改新四指标的Shanghai毫秒契约。写入复用归Root的旧user_<id>；已有显式其他租户或0的同ID保留原样，Root新统计另存稳定global_user_1_<id>。批次仅检查目标ID存在性及Root/非Root查询归属，不读取其他租户个人字段；若mget已见而search尚未刷新，失败后重试，不将不可见误判为外租户而产生第二份Root计数。备用ID若已属于其他范围则拒绝覆盖；无投影、CAS或跨表一致性机制。
+- **重新考虑条件**：另行要求“某租户新增成员数”或人数覆盖指标时定义新业务事实与口径；不得把此全局表改名冒充成员加入或按当前名册重分历史。无新SQL列、采集账本、用户映射核对或全量回填。
+
 ## 4. 当前实现（接手必读）
 
 ### 4.1 基线事实与本次实施边界
@@ -82,7 +89,7 @@
 | `common/schemas/telemetry/base_telemetry_schema.py` | UserContext 无 tenant；事件 timestamp 为秒；`model_dump()` 给所有 event_data 字段加 event_name 前缀 | 增 tenant、事件 DTO；保持旧序列化格式，新增毫秒字段不覆盖旧 timestamp |
 | `common/services/telemetry/telemetry_service.py` | fire-and-forget；user_id 单键 TTL60s 缓存；线程已 `copy_context()`；直接从 common import 用户 domain repo | 租户提前捕获、复合缓存键；用户上下文读取移出 common，组合根注入；新事件固定 ES ID |
 | `telemetry/domain/mid_table/base.py` | 中间表继承 UserContext；common mapping 覆盖子类同名字段；raw 查询却复用业务 ES client | 加顶层 tenant mapping；raw 源改用 statistics ES client；现有索引补 put_mapping |
-| `worker/telemetry/mid_table.py` | 4 个开源中间表任务；旧 helper 用最大业务 timestamp 覆盖显式 start；旧任务全程 bypass | app/knowledge/raw旧生产传递可靠源tenant；全局User增量因缺可靠归属跳过并诊断；新任务独立按明确日期重跑 |
+| `worker/telemetry/mid_table.py` | 4 个开源中间表任务；旧 helper 用最大业务 timestamp 覆盖显式 start；旧任务全程 bypass | 四表生产继续；app/knowledge/raw保留可靠源tenant，全局User创建数量由用户领域明确归入Root全局统计；不查成员关系猜归属 |
 | `dsh/domain/models/model_call.py` | request_id 主键；tenant/user/model、实际 I/O/缓存、usage_source；session_id 是登录会话 | 仅通过 DSH 新公开导出接口读取，包含 unknown 调用；不加 SQL 表/列，不改计费 |
 | `telemetry_search/domain/services/component.py`、`search_engine_service.py` | 普通 SUM/COUNT、公式/虚拟多次查询；目前没有强制可信 tenant 参数；时间字段硬编码 timestamp | 给所有查询传不可由客户端设置的 scope；三张新表走静态 usage adapter |
 | `telemetry_search/domain/services/dashboard.py` | 组件检查 board visible；枚举检查数据集资格后按当前 active user IDs 查 ES | 保留 visible/菜单资格；补 scope；枚举改 tenant 谓词，移除成员白名单 |
@@ -143,6 +150,8 @@ flowchart LR
 
 单租户关闭隔离的部署由现有可信上下文解析规则提供 tenant 1；这与“请求缺租户直接补 1”不同。用户上下文provider读取失败时，普通logger诊断并放弃该条统计，不能改 tenant 或冒充成功。SQL用量同步对目录中已不存在的已确认成员保留ID及未归属标签，不因其缺少当前部门丢弃用量。
 
+登录/auth/login及旧/user/login处于中间件免检查bypass上下文，必须由调用方显式传已验证identity.tenant_id；公共logger继续拒绝无可信归属的bypass调用。
+
 公共层仅定义 DTO、context provider Protocol 和 setter；用户领域 `user/application/telemetry_context.py` 经所属 repository 读取上下文，`telemetry/composition.py` 注入。FastAPI lifespan、Celery 初始化、独立 Linsight worker 三个组合入口均注册；common/core 不再直接 import 用户 domain 或为统计开启全局 bypass。
 
 原始日志示例（序列化后的实际 ES 外形；ID/数值仅 fixture）：
@@ -189,6 +198,7 @@ flowchart LR
 
 **`POST /api/v1/dsh/telemetry/events`**：
 
+- CREDENTIAL route与外围CustomMiddleware的精确DSH_CREDENTIAL_ROUTES同步登记POST路径；旧浏览器Cookie不能先于Desktop principal选身份。
 - 复用 `desktop_principal`、当前 Desktop/Headless 已有 access token 与 `RequestScope.CREDENTIAL`；重新进入 `principal_scope(principal)`，用可信 tenant/user 创建 UserContext，忽略不了的额外身份字段直接拒绝，绝不相信 body 的归属。
 - 请求 `{ "version": 1, "events": [...] }`；每条是上表对应类型的严格 DTO，身份字段不在请求模型中。先 streaming 限制 body 256KiB，再解析最多 32 条；额外字段、非法枚举、非安全整数时间/ID 超长、逆序完整区间整批拒绝。gap DTO 单独校验，不能伪装闭合区间。
 - 成功 `resp_200(data={"accepted_count":32,"ingest_status":"queued"})`。32 仅为示例；重复项也表示已接收，不能当成新轮数。外部 ES 后续失败记录日志，不回滚业务消息。
@@ -204,7 +214,7 @@ raw `user_context.tenant_id` 为 `long`；mid 顶层 tenant 为 `keyword`，与�
 
 初始化需对已存在的 raw 和本仓库维护的 mid 索引执行 additive `put_mapping`，验证后才能标 initialized。所有注册可读的旧中间表索引也需预检 tenant 字段可索引，未声明时补 additive mapping；类型冲突、index:false 或无法确认时拒绝读取并诊断，不能静默当成全历史。失败不得仍向可能未索引 tenant 的映射写新记录，否则子租户值可能被 `exists` 漏判为旧数据。该动作只改元数据，无 update_by_query、reindex 或文档迁移。
 
-已有四个开源 SQL/raw 中间表生产者必须传递源记录 tenant：SQL 源取记录自身租户（全局User没有tenant，缺可靠源归属时跳过并诊断，不按当前或最早入租记录猜历史），raw 源取显式 user_context tenant；raw 旧记录缺失时按已确认兼容规则归 1。不能用用户当前租户代替源 tenant，也不能在全程 bypass 的旧任务里读取一次“当前租户”给所有行填值。受影响的源导出通过所属领域应用接口补 tenant，不扩大旧 API 层跨模块调用。
+已有四个开源SQL/raw中间表生产继续。app/knowledge取记录自身tenant，raw取显式user_context tenant（旧raw缺失按读兼容归1）。全局User没有业务租户列：旧mid_user_increment的原指标是全局身份创建数量，用户领域以明确的dataset契约将这份全局统计归到租户1，不将其改成入租人数，也不以当前/最早成员关系猜创建归属。该全局统计范围不改变用户本人所属租户，更不成为业务事件缺tenant时的默认写法。不能用用户当前租户代替源 tenant，也不能在全程 bypass 的旧任务里读取一次“当前租户”给所有行填值。受影响的源导出通过所属领域应用接口补 tenant，不扩大旧 API 层跨模块调用。
 
 本仓库外的商业旧写端不是这三张新表的生产依赖。若部署仍让旧写端生成不带 tenant 的新文档，这些文档按规则只能被解释为租户 1；开启子租户统计前，部署方须升级该写端使其保留源 tenant，或停用其相关旧生产任务。不能声称 raw 加了 tenant 就自动修复所有外部中间表；本期不改 Gateway 新建表。
 
@@ -381,6 +391,7 @@ I=1000/R=600/W=100/O=200 → 400/600/200，总计1200；W未知且R已知仍可�
 | `telemetry/composition.py`、main/worker/linsight 组合入口 | 装配 provider，覆盖三个运行进程 | 不成为新业务规则层、不靠懒加载反向 import 规避 C1 |
 | `dsh/api/endpoints/usage_telemetry.py`、`usage_analytics.py`、`dsh/api/usage_body.py` | 严格入参、身份/既有管理资格、标准响应与错误 | 不直接查 SQL/ES，不跨 import 别的 api 模块，不要求开启计费才能查历史 |
 | `telemetry/application/ingest_client_usage.py` + `domain/services/client_usage_ingest.py` | 可信身份补充、事件 DTO 与普通 raw 写入 | 不实现业务 prompt 接受、不落 SQL 统计账本 |
+| `user/application/global_user_telemetry.py` + owning repository | 全局User创建的Root统计范围、三列keyset导出 | 不用成员关系推断归属，不改注册/登录业务，不增加SQL列 |
 | `dsh/application/usage_export.py` + owning repository | 可靠/未知用量事实的有界分页导出 | 不调用模型、不重扣费、不新增 credit 计算 |
 | `department/application/statistics_directory.py` + owning repository | 已授权当前目录、部门树、全员及显示 DTO | 不将目录成员集变成统计事实授权白名单、不建立 HR 历史系统 |
 | `telemetry/domain/mid_table/client_usage.py`、`domain/services/client_usage_sync.py`、`domain/repositories/client_usage_raw.py` + `worker/telemetry/client_usage.py` | 三表 mapping、按日归一化/bulk/重跑、普通同步摘要 | 不新增 Gateway 表、版本发布、全局业务 bypass 或本地共享文件 |
@@ -414,8 +425,7 @@ I=1000/R=600/W=100/O=200 → 400/600/200，总计1200；W未知且R已知仍可�
 | 14 | generic虚拟指标不是区间union引擎，且可有多次子查询 | 标is_virtual后错误SUM，或公式第二次忘加tenant | 新code静态adapter + SearchParameters mandatory scope |
 | 15 | Desktop token与web bridge cookie不是同一入站凭证 | Headless上报持续401，或换账号旧队列串人 | `reportUsageEvents()`复用原Desktop auth/epoch，统一清空生命周期 |
 | 16 | 目录零成员与旧客户端未采集是两回事 | 热力图把不可用伪装0，人均改成活跃人数 | capture支持证据、MetricValue状态；目录全员分母 |
-
-| 17 | 全局User身份无tenant，UserTenant最早join也不能证明User.create_time时的原租户 | 猜当前/最早关联会重归属；旧新增用户表不能继续安全生产 | sync_mid_user_increment返回source_unavailable/source_tenant_unknown，保留已有ES；不核对生产映射或改人数口径 |
+| 17 | 全局User身份无业务tenant，UserTenant最早join也不能证明创建归属；原用户增长是全局身份数量 | 猜成员关系会改口径，直接停产会让旧看板断更 | owning user export明确global_identities/Root统计契约；恢复旧任务，业务事件仍用真实tenant，不核对映射 |
 | 18 | subagent内部首条委派输入是user形状但无rpcId | 将系统委派多算主动轮数或误授owner | usage-harness仅抑制该类输入，人工子会话RPC仍保留 |
 | 19 | Headless只有一份Host企业凭证；web grant不等于访问者的bearer | liveshare的foreign活动错算到Host账户，账号切换旧turn串人 | 已知owner输入/根证据、混合turn gap、有界旧输入/turn隔离 |
 | 20 | 同步/异步logger共用mapping-ready但client各自独立 | 先async再sync时client为None，普通日志静默丢失 | _ensure_index两路均先初始化本端client；双顺序回归 |
@@ -425,6 +435,9 @@ I=1000/R=600/W=100/O=200 → 400/600/200，总计1200；W未知且R已知仍可�
 | 24 | 已有安装的数据集总数非0，内置code登记还会发生并发 | 新code永远不出现或启动unique冲突 | ensure_builtin逐code、所属repository处理竞态、保留custom配置 |
 | 25 | 旧组件结束秒包含，固定新API结束毫秒不含 | 边界最后一秒漏数 | usage_component转换旧end+1秒；新DTO始终半开 |
 | 26 | AwareDatetime可解析的年份不保证时区转换/整日分桶仍可表示 | 极端年加时区、次日或前期时抛OverflowError，HTTP变500 | UsageAnalyticsQuery先验证UTC/Shanghai、整日边界与前期，返回invalid_query；不影响正常历史范围 |
+| 27 | 登录入口的外围中间件会设置bypass，即使身份已有可信tenant | 共用logger新增拒绝后，旧user_login在成功登录时全部丢失 | 新旧密码登录调用方显式传identity.tenant_id；实际logger回归1/6与不同ambient tenant |
+| 28 | route CREDENTIAL标记不自动覆盖外围CustomMiddleware精确入口表 | 旧Cookie可抢先导致合法Desktop上报400/401 | POST采集路径同时登记owns_dsh_credential；真实middleware/admission配对回归 |
+| 29 | 旧用户增长ID可能已带显式非Root租户；mget与search刷新时点不同 | 盲覆盖会重归属历史，盲换ID会重复Root计数 | UserIncrement批次验证目标归属；确认外租户才用稳定备用ID，不可见时明确失败待重试 |
 
 ## 6. 对外契约与依赖
 
@@ -437,6 +450,7 @@ I=1000/R=600/W=100/O=200 → 400/600/200，总计1200；W未知且R已知仍可�
 | `/dsh/config` 可选 usage_telemetry | 已有能力协商 / 企业Host | 保持既有版本与字段，旧端可忽略，新端缺能力不采集 |
 | UserContext / BaseRecord.tenant_id | raw nested / mid顶层 | 新记录显式可信tenant，旧反序列化可None；读规则长期不变 |
 | `query_usage(scope,query)` / 组件adapter | telemetry_search application Python接口 | scope必填，DTO输入；返回数值+可用性，调用者不能绕过资格检查 |
+| `iter_global_user_creations(start,end,page_size)` | User owning application只读接口 / 旧用户增长任务 | 固定global_identities统计范围归Root；原全局创建数量，非业务成员归属；SQL源日期为旧naive口径 |
 | `iter_usage_calls(tenant_id:int,start,end)` | DSH owning application DTO接口 / T+1任务 | 实际I/O/cache/null，不暴露计费修改方法；started_at为UTC |
 | 三张ES索引及dataset schema | T+1 / 旧组件和固定API | 字段明确定义，后续破坏性变更另开版本，不悄悄换单位 |
 
@@ -474,7 +488,7 @@ I=1000/R=600/W=100/O=200 → 400/600/200，总计1200；W未知且R已知仍可�
 - **客户端行为**：真实公开event-shaped fixture覆盖接受/未接受/空retry/复制/steer、主子与普通fork、审批/用户问题finally、retry/abort、午夜/挂起gap、连接切换/队列TTL、不上传内容；observer不能改变next结果。Desktop broker和Headless Desktop token路径均跑。
 - **E2E**：按 `/e2e-test` 必须覆盖“接受新输入→原始埋点→指定日T+1→两种时长和Demo组合”；超管/租管/无资格/切换tenant；原旧调用次数/旧看板回归。页面只核查已有管理入口和组件数据，不新增整套Demo UI。验收环境用合成成员与真实短执行，不对生产写fixture。
 
-设计确认后已按模板保存32条八列QA用例和按依赖的任务清单。开发自动测试独立依据spec/design生成；QA主表仍为待执行，实际开发证据与未验收边界记录在validation，不将自动测试替代QA签收。
+设计确认后已按模板保存32条八列QA用例；复评修复补充3条，当前共35条及按依赖的任务清单。开发自动测试独立依据spec/design生成；QA主表仍为待执行，实际开发证据与未验收边界记录在validation，不将自动测试替代QA签收。
 
 ### 7.2 验证入口与测试环境复验
 
@@ -510,3 +524,4 @@ T+1记录 tenant/index/day、source/target件数、unknown/gap数量、bulk失�
 | --- | --- | --- |
 | 2026-12-01 | D1初版；明确source/provider边界、三张T+1表、普通闭合区间、租户默认1、固定API/静态组件适配及验证策略 | 用户确认spec S1后继续，进入设计阶段 |
 | 2026-12-02 | D1获用户确认；双仓采集、T+1、查询与隔离实现完成，补充实际owner/内部委派、挂载目录、ES响应/mapping与初始化竞态等契约，完成分层验证 | 按确认设计实施，修复独立审查、真实SDK隔离链路与提交后极端日历反例发现的问题 |
+| 2026-12-02 | 复评后修复旧用户增长停产、登录bypass丢埋点及新入口Cookie抢先鉴权；明确全局身份统计Root契约与日期游标边界 | 用户指示修复2个P1和1个P2，保持41条AC与历史读兼容规则 |

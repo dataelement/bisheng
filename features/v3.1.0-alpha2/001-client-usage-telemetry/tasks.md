@@ -9,7 +9,7 @@
 | spec.md | ✅ 已评审 | 用户2026-12-01“继续”确认 |
 | design.md | ✅ 已评审 | 用户2026-12-02“继续”确认 |
 | tasks.md | ✅ 已拆解 | 21项清单评审LGTM，见tasks-review-evidence.md |
-| 实现 | ✅ 代码与分层验证完成 | 59 / 59；逐项证据见task-reviews.md，环境限制见validation.md |
+| 实现 | ✅ 代码与分层验证完成 | 67 / 67；三项复评修复与L1/L2重审完成；环境限制见validation.md |
 
 ## 开发模式
 
@@ -259,7 +259,7 @@
 
 - [x] **T037**：开源旧表源tenant传递
   **类型**：Worker；**文件**：`src/backend/bisheng/worker/telemetry/mid_table.py`。
-  **逻辑/验收**：app/knowledge取可靠源row tenant、raw取显式tenant或旧missing默认1；全局User缺可靠source tenant时跳过并返回source_unavailable/source_tenant_unknown，不猜当前/最早归属、不改为入租指标；不使用跨租户任务的ambienttenant统一填行，源导出扩展经所属application。
+  **逻辑/验收**：app/knowledge取可靠源row tenant、raw取显式tenant或旧missing默认1；全局User初版停产问题由T060～T062修复：owning应用明确global_identities归Root并恢复原数量，不猜当前/最早成员关系、不改为入租指标；不使用跨租户任务的ambienttenant统一填行，源导出扩展经所属application。
   **依赖**：T031、T011、T054、T055。
   **覆盖 AC**：AC-05、AC-06、AC-07、AC-08、AC-10、AC-40。
 
@@ -410,7 +410,54 @@
   **依赖**：T051。
   **覆盖 AC**：AC-01、AC-02、AC-03、AC-04、AC-05、AC-06、AC-07、AC-08、AC-09、AC-10、AC-11、AC-12、AC-13、AC-14、AC-15、AC-16、AC-17、AC-18、AC-19、AC-20、AC-21、AC-22、AC-23、AC-24、AC-25、AC-26、AC-27、AC-28、AC-29、AC-30、AC-31、AC-32、AC-33、AC-34、AC-35、AC-36、AC-37、AC-38、AC-39、AC-40、AC-41。
 
+## 2026-12-02 复评修复（用户已指示“修复”）
+
+- [x] **T060**：旧全局用户统计来源与同步回归
+  **类型**：测试；**文件**：`src/backend/test/user/test_global_user_telemetry.py`、`src/backend/test/telemetry/test_legacy_user_sync.py`。
+  **逻辑/验收**：无UserTenant表的真实SQL分页、全局统计固定Root、禁用用户旧口径、重复补跑、显式日期、同秒迟到与Root游标；外租户/未知来源拒绝。已有显式6/0旧ID保留、备用ID稳定且拒绝外租户占用，未刷新不可复制第二份Root计数。
+  **依赖**：T037。
+  **覆盖 AC**：AC-02、AC-05、AC-06、AC-08、AC-10、AC-39、AC-40。
+
+- [x] **T061**：用户领域声明全局身份创建统计契约
+  **类型**：实现；**文件**：`src/backend/bisheng/user/application/global_user_telemetry.py`、`src/backend/bisheng/user/domain/repositories/global_user_telemetry.py`。
+  **逻辑/验收**：全局User身份创建沿用原数量口径，用户领域明确dataset统计归属租户1；仅导出ID/名称/创建时刻，keyset有界分页，不查当前/最早成员关系，无业务来源默认归1。
+  **依赖**：T060。
+
+- [x] **T062**：恢复旧用户增长任务
+  **类型**：Worker；**文件**：`src/backend/bisheng/worker/telemetry/mid_table.py`、`src/backend/bisheng/telemetry/domain/mid_table/user_increment.py`。
+  **逻辑/验收**：可信全局source契约、Root scope、稳定ID普通bulk、Root兼容游标和显式补跑；旧user_<id>若属外租户则保留，Root用global_user_1_<id>，未刷新时明确失败待重试；不新增入租人数，不回填或重归属已有ES。
+  **依赖**：T061。
+
+- [x] **T063**：新旧密码登录到实际logger回归
+  **类型**：测试；**文件**：`src/backend/test/user/test_login_telemetry_scope.py`。
+  **逻辑/验收**：登录免检查bypass及不同ambient tenant下，可信identity1/6正确写旧user_login；失败不能通过放松默认tenant规则解决。
+  **依赖**：T011。
+  **覆盖 AC**：AC-03、AC-05、AC-08、AC-39。
+
+- [x] **T064**：登录调用方透传可信租户
+  **类型**：实现；**文件**：`src/backend/bisheng/user/domain/services/user.py`。
+  **逻辑/验收**：complete_password_login与旧兼容user_login传identity.tenant_id，公共logger保持未知/bypass归属拒绝。
+  **依赖**：T063。
+
+- [x] **T065**：采集接口外围凭证回归
+  **类型**：测试；**文件**：`src/backend/test/dsh/test_usage_telemetry.py`。
+  **逻辑/验收**：实际CustomMiddleware/admission/desktop_principal边界，无Cookie/旧Cookie/选中平台Cookie的有效Desktop bearer均成功；无bearer拒绝，相邻路径/方法不继承例外。
+  **依赖**：T019。
+  **覆盖 AC**：AC-04、AC-05、AC-08、AC-39。
+
+- [x] **T066**：登记采集接口独立凭证入口
+  **类型**：实现；**文件**：`src/backend/bisheng/utils/http_middleware.py`。
+  **逻辑/验收**：精确POST路径登记，与CREDENTIAL route职责一致，不扩大免检查URL范围。
+  **依赖**：T065。
+
+- [x] **T067**：复评问题闭合与SDD记录
+  **类型**：验证；**文件**：`features/v3.1.0-alpha2/001-client-usage-telemetry/validation.md`、`features/v3.1.0-alpha2/001-client-usage-telemetry/code-review.md`。
+  **逻辑/验收**：运行配对反例/主链路及受影响认证/旧看板回归、Ruff/逐文件arch；D1记录全局User与业务活动的统计归属区别，补任务审查与QA场景，41条AC不改。
+  **依赖**：T062、T064、T066。
+
 ## 实际偏差记录
+
+- 2026-12-02复评补T060～T067，只修复已指出的旧增长任务、登录埋点和外围凭证路径；共67项，测试/实现配对与依赖先后、文件归属已核对。原41条AC不改，QA增加3条仍待执行。
 
 - T019/T046 文件装配细化 → design §4.9：两端点共用 dsh/api/usage_body.py；全局router统一注册，不改HTTP契约。
 - T009 旧测试改为provider边界 → design §4.4/§5：保留cache/线程断言，取消旧无tenant全局bypass回退。

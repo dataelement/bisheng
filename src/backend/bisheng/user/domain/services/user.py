@@ -838,6 +838,7 @@ class UserService:
             event_type=BaseTelemetryTypeEnum.USER_LOGIN,
             trace_id=trace_id_var.get(),
             event_data=UserLoginEventData(method="password"),
+            tenant_id=identity.tenant_id,
         )
         entry = await LoginUser.user_entry_payload_for_read(
             identity.user, role_ids=identity.role_ids, is_department_admin=identity.is_department_admin
@@ -908,6 +909,7 @@ class UserService:
             event_type=BaseTelemetryTypeEnum.USER_LOGIN,
             trace_id=trace_id_var.get(),
             event_data=UserLoginEventData(method="password"),
+            tenant_id=identity.tenant_id,
         )
 
         # Build response with tenant info. is_global_super is already a bool

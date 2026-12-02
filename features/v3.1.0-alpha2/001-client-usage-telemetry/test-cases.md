@@ -3,7 +3,7 @@
 ## 依据与范围
 
 - 已确认规格：[spec S1](./spec.md)，2026-12-01；[design D1](./design.md) 于2026-12-02经用户“继续”确认。
-- 设计复查：D1 §4.3～4.8；本次新建 TC-CU-001～032，无历史用例改号。
+- 设计复查：D1 §4.3～4.8；本次新建 TC-CU-001～035，无历史用例改号。
 - 目标版本与构建：BiSheng v3.1.0-alpha2 / codex/alpha2-client-usage-telemetry，客户端 V1.4.0 / codex/v140-client-usage-telemetry；新行为已在双仓独立分支实现，尚未发布提测/部署构建；本地验证见validation。
 - 代码核对：后端基线21c0c9a0843b497e1c3ca74b2f155b220facab4f，客户端25173d401471f6e15e5b8cfe3d1d03d913a8ed24。已核查UserContext/logger、DshModelCall、dashboard/component、tenant context及企业broker；公开Harness接口依据见[设计评审记录](./design-review-evidence.md)。
 - 覆盖范围：四指标主链路、租户隔离、接受语义、区间重叠、组织/分桶/分页、未知/旧端和补跑。用例由规格推导，现已对照最终代码复核，表内状态不是执行结果；参考用例不作为tasks或自动测试的输入。
@@ -57,6 +57,9 @@
 | TC-CU-030 | 换账号清队列及隐私 | P0 | H；pending事件及在运行operation | 1. 换账号/服务器，等待旧请求结束。<br>2. 检查上报与日志字段。 | 1. 旧队列不由新身份代发，订阅可清理。<br>2. 无正文/附件内容/工具参数/凭证，无自动任务分类字段。 | 待执行 | — |
 | TC-CU-031 | 双运行与旧端兼容 | P1 | H/R；Desktop、Headless、旧端 | 1. 两新端各提交运行并查询。<br>2. 旧端仍调原用量API。 | 1. 同规则采集，新指标可用性可解释。<br>2. 旧Token与调用次数含义保持，新runtime缺证据不可用。 | 待执行 | — |
 | TC-CU-032 | 非法组合与预算拒绝 | P1 | A6/Q | 1. 请求start不早于end、模型时长、超预算、超大body或UTC/Shanghai日历越界。 | 1. 返回明确条件/错误码。<br>2. 不截断冒充全量，不返回依赖失败的成功0。 | 待执行 | — |
+| TC-CU-033 | 旧全局用户增长继续更新 | P0 | E/A1/A6/R；可创建合成自然人身份，记录Root旧计数 | 1. 创建两个全局身份，其中一个当前属于子租户。<br>2. 在专用索引准备显式6/0的同user_ID旧记录，同日重算两遍并查询Root旧指标及子租户隔离。 | 1. 原全局创建数量增加2，稳定ID无重复；没有按当前/最早成员关系拆分。<br>2. 全局表归Root，子租户不读取；原显式6/0记录保留，Root另用稳定ID且不重复，显式补跑范围生效。 | 待执行 | — |
+| TC-CU-034 | 新旧登录埋点保留可信租户 | P0 | E；租户1/6已验证身份；旧兼容登录分支在测试配置启用 | 1. 分别走/auth/login和旧/user/login成功密码登录。<br>2. 检查原始user_login与错误日志。 | 1. 事件按可信identity租户记录，不被登录免检查bypass丢弃。<br>2. 不继承其他ambient tenant，未知归属不冒充1。 | 待执行 | — |
+| TC-CU-035 | Desktop上报不被旧Cookie抢先鉴权 | P0 | E/H；有效Desktop凭证及无关旧浏览器Cookie | 1. 带旧固定Cookie/选中平台Cookie分别提交v1元数据。<br>2. 去掉bearer，仅带Cookie再次请求。 | 1. 两种合法bearer请求成功，事件归属可信Desktop租户；无token_version/credential_conflict抢先错误。<br>2. Cookie-only返回DSH 401；相邻路径或GET不继承入口例外。 | 待执行 | — |
 
 ## 用例依据与待确认项
 
@@ -73,4 +76,6 @@
 | TC-CU-027、TC-CU-028、TC-CU-029 | AC-01、AC-02、AC-03 | D1 §4.4、4.5、4.8 | 同步摘要、失败注入/清理入口待研发确认 |
 | TC-CU-030、TC-CU-031、TC-CU-032 | AC-04、AC-38、AC-39、AC-41 | D1 §4.3、4.4、4.8 | 打包/测试构建和部署验证待研发确认 |
 
-保存检查：主表32行，各行8列、状态均待执行/—；AC映射放在主表之外。所有用例尚未执行；自动开发证据独立记录于validation，不把它填入QA执行结果。
+复评补充TC-CU-033～035依据AC-05、AC-08、AC-39；对应全局源/旧任务、UserService登录、真实CustomMiddleware/admission专项已实现，真实环境QA仍待执行。
+
+保存检查：主表35行，各行8列、状态均待执行/—；AC映射放在主表之外。所有用例尚未执行；自动开发证据独立记录于validation，不把它填入QA执行结果。

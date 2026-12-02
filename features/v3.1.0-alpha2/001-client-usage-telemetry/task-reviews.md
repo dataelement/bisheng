@@ -2,7 +2,7 @@
 
 日期：2026-12-02。按task-review七项清单，归并三条Owner业务链回执与Root公共/HTTP实现审查；独立复查发现的客户端初始化、SDK响应和危险mapping问题均已修复再审。本文记录最终复核，不把收尾统一勾选时间冒充逐项红测时间。
 
-现行AGENTS/constitution优先于技能旧模板：repository遵循所属领域约定；客户端是独立Node企业插件，不套用BiSheng两个SPA的store规则。所有实施文件均有任务归属，59节点DAG无环；每项最多两个生产/测试文件。验证详情见validation；QA主表未填已执行。4个旧文件Ruff遗留79项无新增，客户端原生/全分支基线门禁有记录，不冒称全通过。
+现行AGENTS/constitution优先于技能旧模板：repository遵循所属领域约定；客户端是独立Node企业插件，不套用BiSheng两个SPA的store规则。所有实施文件均有任务归属，67节点DAG无环；每项最多两个生产/测试文件。验证详情见validation；QA主表未填已执行。5个旧文件Ruff遗留84项无新增，客户端原生/全分支基线门禁有记录，不冒称全通过。
 ## Task Review: T001
 
 **任务**：17020～17025已实现、查重及C5登记；沿用DSH HttpStatus/ClientCode。
@@ -725,7 +725,9 @@
 
 ## Task Review: T037
 
-**任务**：app/knowledge/raw可靠源tenant传递；全局User未知跳过并明确诊断，保留ES历史。
+**任务**：app/knowledge/raw可靠源tenant传递；旧全局User的初版停产回归已由T060～T062恢复原全局数量及Root统计范围。
+
+**复评修正**：初次L1记录未识别全局User停产对旧看板的影响；本轮2个P1/1个P2复评明确指出，用户指示修复后补充来源契约、配对反例和七维重审。原“未知跳过”不再是当前方案，见D1决策7与T062。
 **类型**：Worker
 **文件**：`src/backend/bisheng/worker/telemetry/mid_table.py`
 
@@ -1182,3 +1184,163 @@
 **元数据验证**：文件范围PASS；配对测试N/A；依赖PASS（T051）。
 
 **结果**：PASS_WITH_NOTES。 仅保留validation所述既有样式/环境限制，无未修复高风险代码项。
+
+## Task Review: T060
+
+**任务**：旧全局用户统计来源与同步回归
+**类型**：测试
+**文件**：`src/backend/test/user/test_global_user_telemetry.py`、`src/backend/test/telemetry/test_legacy_user_sync.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | N/A | 按测试子集；实际User表/任务/ID路径，替身仅在外部依赖。 |
+| 2 | 命名规范 | PASS | 文件命名与覆盖AC标注完整；16项来源/任务边界通过。 |
+| 3 | 序列化约定 | N/A | 无新增序列化接口。 |
+| 4 | 数据库约定 | N/A | SQL测试无UserTenant表，不能被隐式成员join掩盖。 |
+| 5 | 前端约定 | N/A | 无前端文件。 |
+| 6 | 信息泄漏 | N/A | 测试仅合成fixture，不包含生产凭证。 |
+| 7 | 设计同步 | N/A | 由T061/T062同步D1。 |
+
+**元数据验证**：文件范围PASS；配对测试N/A；依赖PASS（T037）。
+
+**结果**：PASS。
+
+## Task Review: T061
+
+**任务**：用户领域声明全局身份创建统计契约
+**类型**：实现
+**文件**：`src/backend/bisheng/user/application/global_user_telemetry.py`、`src/backend/bisheng/user/domain/repositories/global_user_telemetry.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | owning用户application→repository，worker不直接SQL。 |
+| 2 | 命名规范 | PASS | 沿用本领域静态repository方法惯例（同目录dsh_display/dsh_profile），导出函数明确global语义。 |
+| 3 | 序列化约定 | PASS | 内部DTO仅tenant/statistics_scope及User三列，无新API/ORM。 |
+| 4 | 数据库约定 | PASS | get_sync_db_session，Root strict执行；不查UserTenant，无新schema。 |
+| 5 | 前端约定 | N/A | 无前端文件。 |
+| 6 | 信息泄漏 | PASS | 未导出密码/登录令牌/用户内容。 |
+| 7 | 设计同步 | PASS | D1决策7、§4.4/模块职责、§6输出契约一致。 |
+
+**元数据验证**：文件范围PASS；配对测试PASS（T060）；依赖PASS（T060）。
+
+**结果**：PASS。
+
+## Task Review: T062
+
+**任务**：恢复旧用户增长任务
+**类型**：Worker
+**文件**：`src/backend/bisheng/worker/telemetry/mid_table.py`、`src/backend/bisheng/telemetry/domain/mid_table/user_increment.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 仅依赖用户owning application；中间表拥有ES写入。 |
+| 2 | 命名规范 | PASS | 旧Celery任务名及稳定ID保留，冲突备用ID明确Root范围。 |
+| 3 | 序列化约定 | N/A | 无新增HTTP序列化。 |
+| 4 | 数据库约定 | PASS | 无SQL写入；Root读取游标，有界目标归属检查，显式6/0记录不覆盖。 |
+| 5 | 前端约定 | N/A | 无前端文件。 |
+| 6 | 信息泄漏 | PASS | 只查ID存在/归属，不取外租户个人字段。 |
+| 7 | 设计同步 | PASS | D1决策7与坑29记录ID/刷新边界，普通T+1而非投影。 |
+
+**元数据验证**：文件范围PASS；配对测试PASS（T060）；依赖PASS（T061）。 Worker附检：此旧任务生产单一显式Root全局dataset，在执行scope/strict中运行并恢复调用方context；不用ambient/Celery缺省tenant推断用户归属，新多租户任务header机制保持。
+
+**结果**：PASS。
+
+## Task Review: T063
+
+**任务**：新旧密码登录到实际logger回归
+**类型**：测试
+**文件**：`src/backend/test/user/test_login_telemetry_scope.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | N/A | 按测试子集，保留真实UserService/公共logger核心路径。 |
+| 2 | 命名规范 | PASS | 文件/方法及覆盖AC标注完整，2入口×2可信tenant共4项通过。 |
+| 3 | 序列化约定 | N/A | 不改业务DTO。 |
+| 4 | 数据库约定 | N/A | 外部Redis/目录为边界替身。 |
+| 5 | 前端约定 | N/A | 无前端文件。 |
+| 6 | 信息泄漏 | N/A | 合成账号及fixture token。 |
+| 7 | 设计同步 | N/A | 由T064同步D1。 |
+
+**元数据验证**：文件范围PASS；配对测试N/A；依赖PASS（T011）。
+
+**结果**：PASS。
+
+## Task Review: T064
+
+**任务**：登录调用方透传可信租户
+**类型**：实现
+**文件**：`src/backend/bisheng/user/domain/services/user.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 原用户领域两个登录调用方透传已验证identity。 |
+| 2 | 命名规范 | PASS | 沿用identity.tenant_id，与其他业务认证参数一致。 |
+| 3 | 序列化约定 | PASS | 原登录响应与字段不变，仅logger参数增加。 |
+| 4 | 数据库约定 | PASS | 无SQL或schema变化。 |
+| 5 | 前端约定 | N/A | 无前端文件。 |
+| 6 | 信息泄漏 | PASS | 日志不增加密码/凭证，无未知tenant默认放行。 |
+| 7 | 设计同步 | PASS | D1 §4.4、坑27说明免检查bypass需要显式可信tenant。 |
+
+**元数据验证**：文件范围PASS；配对测试PASS（T063）；依赖PASS（T063）。
+
+**结果**：PASS。
+
+## Task Review: T065
+
+**任务**：采集接口外围凭证回归
+**类型**：测试
+**文件**：`src/backend/test/dsh/test_usage_telemetry.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | N/A | 按测试子集；CustomMiddleware/admission/desktop_principal真实，access/session外部依赖替身。 |
+| 2 | 命名规范 | PASS | 覆盖AC标注完整；3种Cookie及精确method/path4项通过。 |
+| 3 | 序列化约定 | N/A | 保留成功queued及DSH401错误断言。 |
+| 4 | 数据库约定 | N/A | 无SQL路径。 |
+| 5 | 前端约定 | N/A | 无前端文件。 |
+| 6 | 信息泄漏 | N/A | 全部token均合成。 |
+| 7 | 设计同步 | N/A | 由T066同步D1。 |
+
+**元数据验证**：文件范围PASS；配对测试N/A；依赖PASS（T019）。
+
+**结果**：PASS。
+
+## Task Review: T066
+
+**任务**：登记采集接口独立凭证入口
+**类型**：实现
+**文件**：`src/backend/bisheng/utils/http_middleware.py`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | PASS | 只登记外围已有凭证归属集合，端点及身份验证仍由DSH负责。 |
+| 2 | 命名规范 | PASS | 沿用DSH_CREDENTIAL_ROUTES精确method/path。 |
+| 3 | 序列化约定 | PASS | 不改变API请求/响应。 |
+| 4 | 数据库约定 | PASS | 无数据库变化。 |
+| 5 | 前端约定 | N/A | 无前端文件。 |
+| 6 | 信息泄漏 | PASS | Cookie-only仍拒绝，未新增全局免检查URL。 |
+| 7 | 设计同步 | PASS | D1 §4.9及坑28同步两层凭证声明契约。 |
+
+**元数据验证**：文件范围PASS；配对测试PASS（T065）；依赖PASS（T065）。
+
+**结果**：PASS。
+
+## Task Review: T067
+
+**任务**：复评问题闭合与SDD记录
+**类型**：验证
+**文件**：`features/v3.1.0-alpha2/001-client-usage-telemetry/validation.md`、`features/v3.1.0-alpha2/001-client-usage-telemetry/code-review.md`
+
+| # | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 架构分层 | N/A | 本任务仅汇总证据，没有新增运行时层。 |
+| 2 | 命名规范 | PASS | 门禁文件与实际任务/命令/结果一致。 |
+| 3 | 序列化约定 | N/A | 不修改API/ORM。 |
+| 4 | 数据库约定 | N/A | 真实MySQL/DM8未冒称验收。 |
+| 5 | 前端约定 | N/A | 客户端本轮未改，引用f72原验证边界。 |
+| 6 | 信息泄漏 | PASS | 日志不提交、无生产写入或凭证。 |
+| 7 | 设计同步 | PASS | D1/QA35条/tasks67节点/release/coverage同步，spec41条不改。 |
+
+**元数据验证**：文件范围PASS；配对测试N/A；依赖PASS（T062、T064、T066）。 最终组合498 passed/27 skipped；80个Python格式、75个文件Ruff、56个生产Python架构门禁通过，5个旧文件84项无新增诊断；真实环境仍PARTIAL。
+
+**结果**：PASS。

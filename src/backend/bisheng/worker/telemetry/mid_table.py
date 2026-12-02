@@ -11,13 +11,20 @@ from bisheng.common.schemas.telemetry.base_telemetry_schema import (
     UserGroupInfo,
     UserRoleInfo,
 )
+from bisheng.core.context.tenant import strict_tenant_filter, tenant_execution_scope
 from bisheng.core.logger import trace_id_var
 from bisheng.database.models.flow import FlowType
 from bisheng.knowledge.application.telemetry_export import created_knowledge_sync
 from bisheng.telemetry.domain.mid_table.app_increment import AppIncrement, AppIncrementRecord
 from bisheng.telemetry.domain.mid_table.base import BaseMidTable
 from bisheng.telemetry.domain.mid_table.knowledge_increment import KnowledgeIncrement, KnowledgeIncrementRecord
+from bisheng.telemetry.domain.mid_table.user_increment import UserIncrement, UserIncrementRecord
 from bisheng.telemetry.domain.mid_table.user_interact import UserInteract, UserInteractRecord
+from bisheng.user.application.global_user_telemetry import (
+    GLOBAL_USER_STATISTICS_SCOPE,
+    GLOBAL_USER_STATISTICS_TENANT_ID,
+    iter_global_user_creations,
+)
 from bisheng.user.application.telemetry_context import UserTelemetryContextProvider
 from bisheng.utils import generate_uuid
 from bisheng.worker.main import bisheng_celery
@@ -104,10 +111,49 @@ def _source_context(tenant_id, user_id, cache):
 
 @bisheng_celery.task()
 def sync_mid_user_increment(start_date: str | None = None, end_date: str | None = None):
-    # User is a global identity and has no source tenant. Current/earliest
-    # membership cannot prove its creation owner. Preserve old ES unchanged.
-    logger.warning("mid_user_increment source unavailable: source_tenant_unknown")
-    return {"outcome": "source_unavailable", "reason": "source_tenant_unknown"}
+    trace_id_var.set(f"sync_mid_user_increment_task_{generate_uuid()}")
+    if (start_date is None) != (end_date is None):
+        raise ValueError("Both explicit statistic dates are required")
+    # The owning user application explicitly assigns this global dataset to
+    # Root statistics; the ambient worker tenant never classifies its users.
+    with tenant_execution_scope(GLOBAL_USER_STATISTICS_TENANT_ID), strict_tenant_filter():
+        table = UserIncrement()
+        if start_date is not None:
+            start, end = datetime.fromisoformat(start_date), datetime.fromisoformat(end_date)
+            if start.tzinfo is not None or end.tzinfo is not None or start >= end:
+                raise ValueError("User statistic dates require an ordered naive range")
+        else:
+            end = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+            latest = table.get_latest_record_time_sync()
+            # Re-read the final second so late users with the same timestamp
+            # are not skipped; stable user_<id> overwrites do not double count.
+            start = datetime.fromtimestamp(latest) if latest is not None else end - timedelta(days=1)
+        count, cache, records = 0, {}, []
+        if start < end:
+            for row in iter_global_user_creations(start, end):
+                if (
+                    type(row.get("tenant_id")) is not int
+                    or row["tenant_id"] != GLOBAL_USER_STATISTICS_TENANT_ID
+                    or row.get("statistics_scope") != GLOBAL_USER_STATISTICS_SCOPE
+                ):
+                    raise ValueError("Global user creation source escaped its statistics scope")
+                context = _source_context(GLOBAL_USER_STATISTICS_TENANT_ID, row["user_id"], cache)
+                context["user_name"] = row["user_name"] or str(row["user_id"])
+                records.append(
+                    UserIncrementRecord(
+                        **context, es_id=f"user_{row['user_id']}", timestamp=int(row["create_time"].timestamp())
+                    )
+                )
+                count += 1
+                if len(records) == 1000:
+                    table.insert_records_sync(records)
+                    records = []
+            if records:
+                table.insert_records_sync(records)
+        logger.info(
+            "Synced global user creation statistics tenant={} records={}", GLOBAL_USER_STATISTICS_TENANT_ID, count
+        )
+        return {"outcome": "success", "record_count": count, "tenant_id": GLOBAL_USER_STATISTICS_TENANT_ID}
 
 
 @bisheng_celery.task()

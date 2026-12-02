@@ -15,15 +15,19 @@
 
 运行环境：Python3.11.13，使用现有项目venv；工作目录为独立工作树的src/backend，PYTHONPATH=当前目录。未安装或变更依赖。
 
-最终组合回归 **280 passed / 27 skipped / 0 failed**。选择包括telemetry、telemetry_search全目录，公共logger/cache/原前缀事件、两条新HTTP、既有DSH用量contract/repository/dispatch、上传统计授权、Flow租户DAO及新E2E。跳过项包括现有真实ES/DSH依赖条件测试，本轮未把它们算作已验收。以下命令保留实际选择，现有环境不具备的项目由原有skip条件明确跳过：
+修复后最终组合回归 **498 passed / 27 skipped / 0 failed**。选择包括telemetry、telemetry_search全目录，公共logger/cache/原前缀事件、两条新HTTP、既有DSH用量contract/repository/dispatch、外围认证中间件、platform_auth全目录、新旧登录、全局用户统计、上传统计授权、Flow租户DAO及新E2E。跳过项包括现有真实ES/DSH依赖条件测试，本轮未把它们算作已验收。以下命令保留实际选择，现有环境不具备的项目由原有skip条件明确跳过：
 
 ```bash
 PYTHONPATH=. E2E_CLIENT_USAGE_OWNER_EVENTS=/private/tmp/bisheng-client-usage-public-owner-events.json python -m pytest \
   test/telemetry test/telemetry_search \
   test/common/test_telemetry_thread_context.py test/common/test_telemetry_user_context_cache.py \
   test/common/test_telemetry_event_data_keys.py \
+  test/user/test_global_user_telemetry.py test/user/test_login_telemetry_scope.py \
+  test/user/test_child_tenant_admin_login.py test/user/test_account_login_rules.py \
   test/dsh/test_usage_analytics.py test/dsh/test_usage_telemetry.py test/dsh/test_telemetry.py \
   test/dsh/test_usage_repository.py test/dsh/test_usage_contract.py test/dsh/test_usage_dispatch.py \
+  test/dsh/test_middleware.py test/dsh/test_native_responses_middleware.py \
+  test/dsh/test_content_safety_middleware.py test/platform_auth \
   test/security/test_upload_telemetry_authorization.py test/workflow/test_flow_dao_tenant_isolation.py \
   test/e2e/test_e2e_client_usage.py -q
 ```
@@ -32,13 +36,25 @@ PYTHONPATH=. E2E_CLIENT_USAGE_OWNER_EVENTS=/private/tmp/bisheng-client-usage-pub
 
 | 检查 | 结果与边界 |
 | --- | --- |
-| Python代码格式 | 72个本次变更Python文件全部ruff format --check通过 |
-| Ruff | 68个文件全通过；4个已修改旧文件保留基线诊断，81→79，同(code,message)多重集无新增。主要为旧component/init及既有Enum升级建议；不能称全仓ruff无问题 |
-| 架构门禁 | 51个变更生产Python文件逐文件传参执行arch-guard，全部通过；未将无参退出当通过 |
-| 文档和任务元数据 | 59个ID唯一、DAG无环；全部增量生产/测试文件有任务归属；41条AC正文与确认版本完全一致；32条QA主表严格八列，仍待QA执行；三语言错误键唯一且一致 |
+| Python代码格式 | 80个相对基线变更Python文件全部ruff format --check通过 |
+| Ruff | 75个文件全通过；5个已修改旧文件保留基线诊断，86→84，同(code,message)多重集无新增。主要为旧component/init及既有Enum升级建议；不能称全仓ruff无问题 |
+| 架构门禁 | 56个变更生产Python文件逐文件传参执行arch-guard，全部通过；未将无参退出当通过 |
+| 文档和任务元数据 | 67个ID唯一、DAG无环；全部增量生产/测试文件有任务归属；41条AC正文与确认版本完全一致；35条QA主表严格八列，仍待QA执行；三语言错误键唯一且一致 |
 | 独立审查后修复 | 同步/异步logger混用客户端初始化；真实ES SDK response.body解包；缺tenant且有效dynamic:false时在PUT前拒绝危险mapping。最后一项独立重审14 passed，已关闭，无残余高/中代码问题 |
 
-提交后边界复核另复现极端年份转换/日分桶OverflowError：6个新增参数化反例先红，再统一在DTO验证UTC、Shanghai整日和上一周期的可表示性；16项输入/HTTP专项通过，最终组合增加至280通过。非法日历范围返回17023，不访问查询依赖。
+提交后边界复核另复现极端年份转换/日分桶OverflowError：6个新增参数化反例先红，再统一在DTO验证UTC、Shanghai整日和上一周期的可表示性；16项输入/HTTP专项通过，当时组合为280通过，随后本次修复扩展至498通过。非法日历范围返回17023，不访问查询依赖。
+
+## 复评三项问题的修复与重审
+
+用户本轮“修复”授权后新增T060～T067，未改变原41条AC。新增配对反例先红后绿；首次修复专项24项通过，随后补充目标ID归属/刷新边界，最终组合498项通过。
+
+| 原问题 | 修复 | 验证事实 |
+| --- | --- | --- |
+| P1：旧sync_mid_user_increment直接停产 | owning用户应用明确旧global_identities统计范围归Root，恢复原全局User创建数量；不是用户本人的租户归属，也不改为成员入租指标 | 真实SQLite只有User、没有UserTenant表；分页包含禁用身份，排除end边界，保持同秒完整。worker重复补跑、显式日期优先、Root兼容游标、重读末秒通过 |
+| P1：登录bypass下普通logger拒绝未知tenant | 新旧密码登录均传已验证identity.tenant_id，保留公共logger的拒绝规则 | 实际UserService→公共logger→ES.index路径，tenant1/6与ambient7/bypass组合4项通过，未改写调用方context |
+| P2：旧Cookie抢先拦截Desktop凭证 | 外围DSH_CREDENTIAL_ROUTES仅补精确POST /api/v1/dsh/telemetry/events | 实际CustomMiddleware/admission/desktop_principal/ingest路径3种Cookie组合通过；Cookie-only仍为DSH 401，相邻路径和GET不继承例外 |
+
+旧全局表写入只复用归Root的user_<id>；已有显式6/0旧行保持，Root新事实另存稳定global_user_1_<id>。存在性仅取ID，归属由有界Root/非Root查询证明；备用命名空间若外租户占用则拒绝。mget实时可见、search未刷新时明确失败待重试，不生成第二份Root计数。12项旧用户任务/ID专项通过；沿用普通T+1，没有投影、CAS、用户映射核对或生产回填。客户端源码本轮未变，先前33项专项及构建结果继续作为该配套提交的历史证据，本轮未重跑客户端全套。
 
 ## 客户端结果
 
@@ -81,7 +97,7 @@ AC分类：01～22、24～38、40～41的数据行为由API隔离链路与专项
 ## 限制与交接
 
 - 采集开关client_usage_telemetry.enabled默认false，start_date默认null；部署后须设定实际启用日。关采集不禁历史查询或手动补跑；三项任务沿用内置Beat/Celery 00:30，显式日期范围优先。未执行发布、PR、推送、合入或生产修改。
-- 旧全局User没有source tenant，最早/当前UserTenant关系不能证明创建时归属。sync_mid_user_increment返回source_unavailable/source_tenant_unknown，保留已有ES历史；未静默改成入租人数，也不默认把新用户填1。旧新增用户表后续生产受此限制，本期明确排除人数指标；app/knowledge/raw有可靠源tenant的旧生产继续。
+- 旧全局User数据集沿用原身份创建数量，由owning应用显式声明统计范围为Root；它不代表这些用户本人都属于租户1。Root旧新增/总用户数继续生产；子租户不读取这份全局表。app/knowledge/raw及新业务活动仍使用可靠源tenant。既有显式其他租户/0记录不重归属，无新人数卡片、用户映射推断或历史回填。
 - 原普通遥测允许丢失，closed/gap与capture不构成完整采集证明。共享Host下没有访问者Desktop凭证接缝的foreign/未知liveshare执行不由Host代发，混合turn保留已确认提交并标capture_gap；未新增多用户凭证池。
 - 首版资源预算已验证错误路径，尚无生产规模性能SLA。真实ES/Redis/Celery/MySQL/DM8、Linux中央回归、完整Headless/浏览器、Windows、真实Electron发送/审批UI及正式安装包仍待测试环境验收。
 - 未进行生产tenant回填或用户映射核对。已有未索引显式tenant的危险schema会拒绝统计而非误归租户1；普通索引缺字段可用additive mapping和读端默认规则，无全量扫描更新。
@@ -89,3 +105,5 @@ AC分类：01～22、24～38、40～41的数据行为由API隔离链路与专项
 ## 原始本地证据
 
 本轮日志保留在/private/tmp：bisheng-client-usage-backend-final.log、bisheng-client-usage-arch-final.log、bisheng-client-usage-quality-style-final.json、bisheng-client-usage-vitest-final-source.log、bisheng-client-usage-focused-all.log、bisheng-client-usage-typecheck-final.log、bisheng-client-usage-build-final.log、bisheng-client-usage-webpack-final-retry.log、bisheng-client-usage-native-overlay-recheck.log、bisheng-client-usage-boundary-final.log。源码和本文支持复验，临时日志/产物不作为必须存在的运行依赖。
+
+本次复评修复日志：/private/tmp/bisheng-usage-fix-red.log（修复前14失败/8通过）、bisheng-usage-fix-cursor-red.log、bisheng-usage-fix-owner-red.log、bisheng-usage-fix-user-owner.log（12通过）、bisheng-usage-fix-final-regression.log（498通过/27跳过）、bisheng-usage-fix-final-quality.json及bisheng-usage-fix-metadata.json。临时证据不随源码提交；上方命令可重新生成验证结果。

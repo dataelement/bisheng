@@ -26,9 +26,9 @@ API链路使用真实HTTP、DTO、logger、ES SDK、DshModelCall SQL导出和指
 | AC-02 | 历史重跑去重 | API/数据行为 | 通过：E1/E8；mid重跑/旧key删除 | 真实中间件待验收 |
 | AC-03 | 失败不阻塞业务 | API/数据行为 | 通过：E8；logger失败专项 | 真实中间件待验收 |
 | AC-04 | 双运行/旧端支持 | API/数据行为 | 通过：E9 + 客户端真apply/双传输 | 待按手动清单 |
-| AC-05 | 可信新增归属 | API/数据行为 | 通过：E4/E5；HTTP ingest | 待按手动清单 |
+| AC-05 | 可信新增归属 | API/数据行为 | 通过：E4/E5；HTTP ingest及新旧登录实际logger、外围Cookie/凭证专项 | 待按手动清单 |
 | AC-06 | missing/null固定归1 | API/数据行为 | 通过：E4；tenant scope矩阵 | 真实中间件待验收 |
-| AC-07 | 显式租户优先/0非法 | API/数据行为 | 通过：E4；显式0/6矩阵 | 真实中间件待验收 |
+| AC-07 | 显式租户优先/0非法 | API/数据行为 | 通过：E4；显式0/6矩阵；旧用户表ID冲突保留/备用ID/未刷新拒绝专项 | 真实中间件待验收 |
 | AC-08 | 子租户隔离 | API/数据行为 | 通过：E4/E5；DSL root AND | 待按手动清单 |
 | AC-09 | 全部读取入口 | API/数据行为 | 通过：E4 + tenant_scope_queries/usage_component_adapter专项 | 待按手动清单 |
 | AC-10 | 历史用户不经active白名单 | API/数据行为 | 通过：E4；history/枚举专项 | 待按手动清单 |
@@ -60,8 +60,10 @@ API链路使用真实HTTP、DTO、logger、ES SDK、DshModelCall SQL导出和指
 | AC-36 | 等长前期/零与未知 | API/数据行为 | 通过：E6；previous unknown/zero专项 | 待按手动清单 |
 | AC-37 | 独立panel | API/数据行为 | 通过：E3；independent_panel专项 | 待按手动清单 |
 | AC-38 | 非法组合/资源预算 | API/数据行为 | 通过：E5/E6；DTO/预算/依赖错误专项 | 真实中间件待验收 |
-| AC-39 | 旧计数含义 | 兼容专项 | 通过：旧DSH contract/repository/dispatch、旧模型聚合与dataset绑定回归 | 待按手动清单 |
+| AC-39 | 旧计数含义 | 兼容专项 | 通过：旧DSH contract/repository/dispatch、旧模型聚合与dataset绑定、旧全局User创建任务、新旧登录及外围认证回归 | 待按手动清单 |
 | AC-40 | 不改变计费/内置生产 | API/数据行为 | 通过：E1/E8；只读DSH导出/worker职责检查 | 待按手动清单 |
 | AC-41 | 仅必要元数据 | API/数据行为 | 通过：E1/E5/E9；客户端严格DTO/隐私专项 | 待按手动清单 |
 
-本期AC均有开发专项/隔离链路追溯；本轮没有把旧组件枚举入口、真实来源抑制或旧用量回归冒称由一个E2E文件全包。最终后端选择280通过/27跳过；客户端专项33通过，全套5236通过/11跳过/1未改动原生截图环境失败。真实环境E2E与QA32条仍待执行。
+本期AC均有开发专项/隔离链路追溯；本轮没有把旧组件枚举入口、真实来源抑制或旧用量回归冒称由一个E2E文件全包。复评修复后最终后端选择498通过/27跳过；客户端专项33通过，全套5236通过/11跳过/1未改动原生截图环境失败。真实环境E2E与QA35条仍待执行。
+
+复评补充链路见test/user/test_global_user_telemetry.py、test/user/test_login_telemetry_scope.py、test/telemetry/test_legacy_user_sync.py及test/dsh/test_usage_telemetry.py。SQL拥有层无UserTenant参与，旧全局User统计明确归Root；显式6/0旧记录不重归属。单独platform_auth 147通过后，与上述选择合跑仍通过；不能把隔离链路写成真实ES/Celery或旧看板页面已验收。
