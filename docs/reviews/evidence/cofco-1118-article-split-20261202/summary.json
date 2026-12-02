@@ -1,0 +1,116 @@
+{
+  "date": "2026-12-02",
+  "target_branch": "feat/cofco-1118-3.0.0-beta1",
+  "target_base": "5562bb0401a9303ee30173b0d80a05558b9195fe",
+  "source_commit": "1d4a9575445d077fe1da439e1a16b318dde1ba22",
+  "cherry_pick": "e46e814099",
+  "dependency_blob_comparison": {
+    "src/backend/bisheng/core/config": {
+      "source": "757affbdbefdcd422a648a8b02e964b5191bedb5",
+      "target_base": "757affbdbefdcd422a648a8b02e964b5191bedb5"
+    },
+    "src/backend/bisheng/common/services/config_service.py": {
+      "source": "c631462e0185dc360137fb39af0edc8ec4647b66",
+      "target_base": "c631462e0185dc360137fb39af0edc8ec4647b66"
+    },
+    "src/backend/bisheng/core/context": {
+      "source": "0c409dad10a5ceaba189c941bb57519f801a87b6",
+      "target_base": "0c409dad10a5ceaba189c941bb57519f801a87b6"
+    },
+    "src/backend/bisheng/core/database": {
+      "source": "c3d3678b0084105f860564ed4990c89417c0e264",
+      "target_base": "c3d3678b0084105f860564ed4990c89417c0e264"
+    },
+    "src/backend/bisheng/core/cache": {
+      "source": "e9fc6d8cd4191879d7147db00de225d595a9c1b6",
+      "target_base": "e9fc6d8cd4191879d7147db00de225d595a9c1b6"
+    },
+    "src/backend/bisheng/core/storage/minio": {
+      "source": "7b93a663a4f0b5c967549387a1c6ebd35c536e41",
+      "target_base": "7b93a663a4f0b5c967549387a1c6ebd35c536e41"
+    },
+    "src/backend/bisheng/core/search/elasticsearch": {
+      "source": "c7d0aa0d7a7ada500fc90b81c54bc3b1c5c9368e",
+      "target_base": "c7d0aa0d7a7ada500fc90b81c54bc3b1c5c9368e"
+    },
+    "src/backend/bisheng/core/prompts": {
+      "source": "b3e1bb5ac0c4c951ffc07f5326f0dcfac45725b4",
+      "target_base": "b3e1bb5ac0c4c951ffc07f5326f0dcfac45725b4"
+    },
+    "src/backend/bisheng/channel/domain/es/article_index.py": {
+      "source": "273c276393d6a6dd0e6bbec635dddd6f3b1ef721",
+      "target_base": "273c276393d6a6dd0e6bbec635dddd6f3b1ef721"
+    },
+    "src/backend/pyproject.toml": {
+      "source": "6384826f4c2565716ca0769dcb7b4596ac34e655",
+      "target_base": "6384826f4c2565716ca0769dcb7b4596ac34e655"
+    },
+    "src/backend/uv.lock": {
+      "source": "26d860336572e17d23d520b2c5626590e6ae1e88",
+      "target_base": "26d860336572e17d23d520b2c5626590e6ae1e88"
+    },
+    "docker/docker-compose.yml": {
+      "source": "eb7ddb0afd6fc627a4f44ab68fd5c6a1ebb27838",
+      "target_base": "eb7ddb0afd6fc627a4f44ab68fd5c6a1ebb27838"
+    },
+    "docker/bisheng/config/config.yaml": {
+      "source": "7976987b5f81e6c90074386c0968f68478fc3dd4",
+      "target_base": "7976987b5f81e6c90074386c0968f68478fc3dd4"
+    }
+  },
+  "host": "192.168.106.109",
+  "es_version": "8.12.0",
+  "cluster_name": "codex-f078-cofco1118-20261202",
+  "cluster_uuid": "sd-pL-jDSzuaq5Q4UNQGAA",
+  "heap_limit_bytes": 1073741824,
+  "unit_tests": {
+    "passed": 63,
+    "warnings": 7
+  },
+  "cofco_merge_guards": {
+    "passed": 28,
+    "warnings": 7
+  },
+  "real_es_tests": {
+    "passed": 12,
+    "warnings": 14,
+    "seconds": 13.02
+  },
+  "large_articles": {
+    "documents": 25,
+    "content_bytes": 7967652,
+    "largest_document_bytes": 9793092,
+    "migration_seconds": 0.91,
+    "sampled_max_heap_bytes": 420748880,
+    "verification": "native"
+  },
+  "environment": {
+    "cofco_dm": {
+      "python": "3.11.15",
+      "es_client": "8.19.2",
+      "database_driver": "dm+dmpython",
+      "channel_article_index": true,
+      "supports_maintenance_role": true
+    },
+    "other_310_image": {
+      "python": "3.11.18",
+      "es_client": "8.19.2",
+      "database_driver": "mysql+pymysql",
+      "channel_article_index": false,
+      "supports_maintenance_role": true
+    }
+  },
+  "disk_issue": {
+    "observed_used_percent": 86.9,
+    "default_low_percent": 85,
+    "default_high_percent": 90,
+    "es_decider": "disk_threshold",
+    "normal_test_cluster_low_percent": 88,
+    "business_cluster_settings_modified": false
+  },
+  "limits": [
+    "Synthetic single-node zero-replica test only",
+    "Not a customer 119 GB or 198483-document migration",
+    "MySQL check validates driver/config initialization and ES dry-run, not SQL business operations"
+  ]
+}

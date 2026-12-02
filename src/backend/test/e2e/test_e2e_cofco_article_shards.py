@@ -18,7 +18,7 @@ import pytest
 import pytest_asyncio
 from elasticsearch import AsyncElasticsearch
 
-from scripts.article_reshard_plan import MigrationError
+from scripts.article_reshard_plan import RUN_META_KEY, MigrationError, safe_index_name
 from scripts.article_reshard_runtime import run_migration
 
 ES_URL = os.getenv("E2E_ARTICLE_SHARDS_ES_URL", "")
@@ -29,9 +29,24 @@ pytestmark = pytest.mark.skipif(not ES_URL, reason="dedicated E2E_ARTICLE_SHARDS
 
 async def cleanup(es):
     indexes = await es.indices.get(index="channel_articles*,e2e-f078-*", allow_no_indices=True)
+    owned = set()
     for name, body in indexes.items():
         if body.get("mappings", {}).get("_meta", {}).get("e2e_owner") == OWNER:
-            await es.indices.delete(index=name)
+            owned.add(name)
+            record = body.get("mappings", {}).get("_meta", {}).get(RUN_META_KEY, {})
+            if record.get("run_id", "").startswith(PREFIX) and record.get("source_uuid"):
+                for field, kind, identity in (
+                    ("target", "reshard", record["run_id"]),
+                    ("backup", "backup", record["source_uuid"]),
+                    ("lock", "lock", record["source_uuid"]),
+                ):
+                    candidate = safe_index_name(kind, identity)
+                    if record.get(field) == candidate and candidate in indexes:
+                        # An unallocated resize target may have no copied _meta
+                        # yet. Its exact name is owned by this suite's lock.
+                        owned.add(candidate)
+    for name in sorted(owned, key=lambda name: name == "channel_articles"):
+        await es.indices.delete(index=name)
 
 
 @pytest_asyncio.fixture
@@ -284,3 +299,32 @@ async def test_large_ngram_articles_split_without_reindex(isolated_es, monkeypat
             }
         )
     )
+
+
+async def test_low_disk_watermark_refuses_before_source_write_barrier(isolated_es):
+    """AC-19, AC-25: ES low watermark blocks resize; preflight must not freeze business writes."""
+    es = isolated_es
+    await es.indices.create(
+        index="channel_articles",
+        settings={"number_of_shards": 1, "number_of_replicas": 0},
+        mappings={"_meta": {"e2e_owner": OWNER}},
+    )
+    await es.index(index="channel_articles", id=PREFIX + "watermark", document={"title": "keep"}, refresh=True)
+    source = (await es.indices.get(index="channel_articles"))["channel_articles"]
+    identity = source["settings"]["index"]["uuid"]
+    run_id = PREFIX + uuid.uuid4().hex
+    before = await es.cluster.get_settings()
+    key = "cluster.routing.allocation.disk.watermark.low"
+    transient = before.get("transient", {})
+    restore = {key: transient.get(key), key + ".max_headroom": transient.get(key + ".max_headroom")}
+    try:
+        await es.cluster.put_settings(body={"transient": {key: "1%", key + ".max_headroom": "1tb"}})
+        with pytest.raises(MigrationError, match="low disk watermark"):
+            await run_migration(es, 3, apply=True, writers_paused=True, run_id=run_id)
+        for kind, value in (("lock", identity), ("backup", identity), ("reshard", run_id)):
+            assert not await es.indices.exists(index=safe_index_name(kind, value))
+        current = (await es.indices.get(index="channel_articles"))["channel_articles"]
+        assert str(current["settings"]["index"].get("blocks", {}).get("write", False)).lower() != "true"
+        assert (await es.get(index="channel_articles", id=PREFIX + "watermark"))["_source"] == {"title": "keep"}
+    finally:
+        await es.cluster.put_settings(body={"transient": restore})

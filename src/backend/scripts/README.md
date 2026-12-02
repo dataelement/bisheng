@@ -63,6 +63,14 @@ pre-existing artifacts/blocks, template alias injection, red clusters and inadeq
 estimated disk/shard headroom stop the operation. Plan for the original index plus
 one full recovery copy and one target with the existing replica policy. Split
 also requires a green source index, including its replicas. Capacity estimates
+use the **low** disk watermark for clone/split allocation, including the reported
+`low.max_headroom` cap for percentage/ratio watermarks. A node between low (usually
+85%) and high (usually 90%) may still reject resize recovery. This is checked
+before creating the reservation or blocking the source. Absolute byte watermarks
+are not capped by percentage headroom. Free space or expand storage and rerun
+dry-run if this precheck fails.
+
+Capacity estimates
 include a separate one-shard reservation and temporary segment amplification:
 clone plus split-factor copies, checked conservatively on every data node as
 well as in aggregate. Hardlinks are not assumed for disk budgeting; merging,

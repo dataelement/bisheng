@@ -287,13 +287,22 @@ async def check_capacity(es, plan):
     factor = plan.target_shards // plan.source_shards if plan.strategy == "split" else 1
     extra = (1 + factor) * size
     free = 0
+    # Resize recovery allocates an existing shard: ES enforces the low watermark,
+    # even when creating a new empty primary would still be allowed below high.
+    level = "low" if plan.strategy == "split" else "high"
     for node in nodes:
         space = node["fs"]["total"]
-        reserve = watermark_bytes(
-            config.get("cluster.routing.allocation.disk.watermark.high", "90%"), space["total_in_bytes"]
-        )
+        key = f"cluster.routing.allocation.disk.watermark.{level}"
+        watermark = str(config.get(key, "85%" if level == "low" else "90%")).lower()
+        reserve = watermark_bytes(watermark, space["total_in_bytes"])
+        ratio = watermark.endswith("%") or (watermark.replace(".", "", 1).isdigit() and float(watermark) <= 1)
+        headroom_cap = str(config.get(key + ".max_headroom", "-1"))
+        if ratio and headroom_cap != "-1":
+            reserve = min(reserve, watermark_bytes(headroom_cap, space["total_in_bytes"]))
         if space["available_in_bytes"] <= reserve:
-            raise MigrationError("a data node is at or above the high disk watermark")
+            raise MigrationError(
+                f"a data node is at or above the {level} disk watermark; shard allocation may be refused"
+            )
         headroom = space["available_in_bytes"] - reserve
         if plan.strategy == "split" and headroom <= (1 + factor) * primary_size:
             raise MigrationError("a data node lacks conservative clone/split temporary segment headroom")

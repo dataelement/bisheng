@@ -209,7 +209,7 @@ async def test_split_checks_per_node_temporary_segment_headroom():
     from copy import deepcopy
 
     es.nodes.stats.return_value["nodes"]["small"] = deepcopy(node)
-    es.nodes.stats.return_value["nodes"]["small"]["fs"]["total"]["available_in_bytes"] = 100300
+    es.nodes.stats.return_value["nodes"]["small"]["fs"]["total"]["available_in_bytes"] = 150300
     with pytest.raises(MigrationError, match="temporary segment headroom"):
         await run_migration(es, 3, apply=True, writers_paused=True, run_id="disk")
     assert es.writes == []
@@ -302,4 +302,41 @@ async def test_reindex_cannot_use_native_verification():
     es = FakeEs()
     with pytest.raises(MigrationError, match="reindex requires full"):
         await run_migration(es, 3, strategy="reindex", verification="native")
+    assert es.writes == []
+
+
+async def test_split_refuses_low_watermark_before_reserving_or_blocking_source():
+    """A node between low=85% and high=90% cannot allocate clone recovery."""
+    es = FakeEs()
+    es.nodes.stats.return_value["nodes"]["n"]["fs"]["total"]["available_in_bytes"] = 140000
+    with pytest.raises(MigrationError, match="low disk watermark"):
+        await run_migration(es, 3, apply=True, writers_paused=True, run_id="low-watermark")
+    assert es.writes == []
+
+
+@pytest.mark.parametrize("watermark", ["85%", "0.85"])
+async def test_split_honors_low_watermark_max_headroom(watermark):
+    es = FakeEs()
+    es.cluster.get_settings.return_value = {
+        "persistent": {
+            "cluster.routing.allocation.disk.watermark.low": watermark,
+            "cluster.routing.allocation.disk.watermark.low.max_headroom": "50kb",
+        }
+    }
+    es.nodes.stats.return_value["nodes"]["n"]["fs"]["total"]["available_in_bytes"] = 140000
+    assert (await run_migration(es, 3, run_id="headroom"))["mode"] == "dry_run"
+    assert es.writes == []
+
+
+async def test_absolute_low_watermark_is_not_capped_by_percentage_headroom():
+    es = FakeEs()
+    es.cluster.get_settings.return_value = {
+        "persistent": {
+            "cluster.routing.allocation.disk.watermark.low": "200kb",
+            "cluster.routing.allocation.disk.watermark.low.max_headroom": "50kb",
+        }
+    }
+    es.nodes.stats.return_value["nodes"]["n"]["fs"]["total"]["available_in_bytes"] = 180000
+    with pytest.raises(MigrationError, match="low disk watermark"):
+        await run_migration(es, 3, run_id="absolute-headroom")
     assert es.writes == []

@@ -220,6 +220,13 @@ diff <(git ls-tree -r --name-only <合并前的中粮tip>) <(git ls-tree -r --na
 
 **② 后端:比较失败集合,不要只看失败数量**
 
+涉及 F078 频道文章分片维护脚本时，须连同 helper、测试与配置依赖一起核对：
+`Settings.channel_article_index`、维护角色初始化和 search ES 注册不能丢失。
+运行 `test/channel/test_article_reshard_*.py`、`test/channel/test_repartition_channel_articles.py`
+及隔离 ES 的 `test/e2e/test_e2e_cofco_article_shards.py`；真实容器还须验证 CLI。
+clone/split 预检必须遵循 ES **low watermark** 及其百分比 `max_headroom`，只检查
+high watermark 会在源停写后才遇到恢复分片无法分配（2026-12-02 在 109 实际复现）。
+
 仓库里有大量依赖环境的既有失败,所以只能比较集合。基线用 worktree 建,
 **合并中途不要用 `git stash`**:有未解决的冲突时会失败,还可能留下半截 stash。
 
