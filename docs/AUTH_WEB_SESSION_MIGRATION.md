@@ -16,8 +16,10 @@
 | POST /api/v1/dsh/web-session | deprecated；仅旧 DSH Token 可创建，新平台 Token 明确拒绝 | POST /api/v1/auth/web-session + GET consume |
 | POST /api/v1/dsh/token（及 /api 兼容别名） | deprecated；旧票据交接暂保留，新平台刷新应迁移 | POST /api/v1/auth/refresh |
 | POST /api/v1/dsh/logout（及 /api 兼容别名） | deprecated；保留旧凭据注销 | POST /api/v1/auth/logout |
+| POST /api/v1/user/login | deprecated；保留旧登录适配 | POST /api/v1/auth/login |
+| POST /api/v1/user/logout | deprecated；保留旧注销适配 | POST /api/v1/auth/logout |
 
-废弃接口通过 OpenAPI `deprecated=true` 和 RFC 9745 `Deprecation` 日期响应头标识（2026-12-02 07:00 UTC）；没有声明删除日期。Desktop 浏览器授权/PKCE/identity_ticket 发起与回调仍是现有有效协议，本次不将它误标为已有完整替代。业务 MCP 路由保持原路径，它是工具业务入口，不承载新的凭据签发。
+上述废弃接口通过 OpenAPI `deprecated=true` 标识；DSH 兼容接口额外返回 RFC 9745 `Deprecation` 日期响应头（2026-12-02 07:00 UTC）。没有声明删除日期。Desktop 浏览器授权/PKCE/identity_ticket 发起与回调仍是现有有效协议，本次不将它误标为已有完整替代。业务 MCP 路由保持原路径，它是工具业务入口，不承载新的凭据签发。
 
 兼容期内已签发的旧短期网页 Cookie 仍可验证；若它关联平台 Token，也调用统一 auth 活动处理器，不再拿平台会话 ID 查旧 DSH 表。新客户端不在新协议失败时回退旧接口。
 
