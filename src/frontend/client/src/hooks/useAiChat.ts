@@ -263,8 +263,12 @@ export default function useAiChat(
         bsConfig?.knowledgeBase?.enabled !== false, draftScope,
     );
 
-    const { available: selectedOrgKbs, message: knowledgeAccessMessage, blocked: knowledgeAccessBlocked } =
-        useKnowledgeSpaceAccess(savedKnowledge, `${draftScope}:${conversationId}`, !shareToken);
+    const {
+        available: selectedOrgKbs,
+        message: knowledgeAccessMessage,
+        blocked: knowledgeAccessBlocked,
+        verifying: knowledgeAccessVerifying,
+    } = useKnowledgeSpaceAccess(savedKnowledge, `${draftScope}:${conversationId}`, !shareToken);
 
     const queryClient = useQueryClient();
     const { created: cacheProjectCreated, titleChanged: cacheProjectTitle } = useProjectConversationCache();
@@ -587,7 +591,9 @@ export default function useAiChat(
             const projectDraft = captureProjectChatDraft(conversationId === "new" ? null : conversationId);
             const turnMessages = messagesRef.current;
             if (knowledgeAccessBlocked) {
-                showToast({ message: knowledgeAccessMessage, status: "warning" });
+                if (!knowledgeAccessVerifying && knowledgeAccessMessage) {
+                    showToast({ message: knowledgeAccessMessage, status: "warning" });
+                }
                 return false;
             }
             if (opts?.taskMode && selectedOrgKbs.some(item => item.type === 'space' && item.tag)) {
@@ -1213,7 +1219,7 @@ export default function useAiChat(
             beginStream(turn.bucketId, submission);
             return true;
         },
-        [knowledgeAccessBlocked, knowledgeAccessMessage, conversationId, activeBucketId, isStreaming, chatModel, selectedOrgKbs, setSelectedOrgKbs, bsConfig, adoptConversationId, searchType, selectedAgentTools, dailyTaskSkills, isLingsi, createLinsight, updateLinsight, localize, showToast, queryClient, cacheProjectCreated, cacheProjectTitle, finishMediaParsing, ensureFlowLeaseId]
+        [knowledgeAccessBlocked, knowledgeAccessMessage, knowledgeAccessVerifying, conversationId, activeBucketId, isStreaming, chatModel, selectedOrgKbs, setSelectedOrgKbs, bsConfig, adoptConversationId, searchType, selectedAgentTools, dailyTaskSkills, isLingsi, createLinsight, updateLinsight, localize, showToast, queryClient, cacheProjectCreated, cacheProjectTitle, finishMediaParsing, ensureFlowLeaseId]
     );
 
     // --- Stop generating ---
@@ -1241,7 +1247,9 @@ export default function useAiChat(
             const projectDraft = captureProjectChatDraft(conversationId === "new" ? null : conversationId);
             const turnMessages = messagesRef.current;
             if (knowledgeAccessBlocked) {
-                showToast({ message: knowledgeAccessMessage, status: "warning" });
+                if (!knowledgeAccessVerifying && knowledgeAccessMessage) {
+                    showToast({ message: knowledgeAccessMessage, status: "warning" });
+                }
                 return;
             }
             // Department concurrency: same rule as a fresh send — check before the
@@ -1409,7 +1417,7 @@ export default function useAiChat(
             setIsStreaming(true);
             beginStream(turn.bucketId, submission);
         },
-        [knowledgeAccessBlocked, knowledgeAccessMessage, conversationId, activeBucketId, isStreaming, chatModel, selectedOrgKbs, setSelectedOrgKbs, bsConfig, adoptConversationId, searchType, selectedAgentTools, localize, showToast, ensureFlowLeaseId]
+        [knowledgeAccessBlocked, knowledgeAccessMessage, knowledgeAccessVerifying, conversationId, activeBucketId, isStreaming, chatModel, selectedOrgKbs, setSelectedOrgKbs, bsConfig, adoptConversationId, searchType, selectedAgentTools, localize, showToast, ensureFlowLeaseId]
     );
 
     return {
@@ -1429,6 +1437,7 @@ export default function useAiChat(
 
         selectedOrgKbs,
         knowledgeAccessMessage,
+        knowledgeAccessVerifying,
         setSelectedOrgKbs,
 
         // Actions

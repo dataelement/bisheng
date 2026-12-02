@@ -20,11 +20,14 @@ jest.mock("react-activation", () => ({ useActivate: jest.fn() }));
 
 let mockBsConfig: { models?: { id: number; visual: boolean }[]; enable_etl4lm?: boolean } = {};
 let mockKnowledgeBlocked = false;
+let mockKnowledgeVerifying = false;
+const mockToast = jest.fn();
 jest.mock('./useKnowledgeSpaceAccess', () => ({
     useKnowledgeSpaceAccess: (selection) => ({
         available: mockKnowledgeBlocked ? [] : selection,
-        blocked: mockKnowledgeBlocked,
+        blocked: mockKnowledgeBlocked || mockKnowledgeVerifying,
         message: mockKnowledgeBlocked ? 'knowledgeAccess.revoked' : '',
+        verifying: mockKnowledgeVerifying,
     }),
 }));
 
@@ -78,7 +81,7 @@ jest.mock("~/store/linsight", () => ({
 jest.mock("~/hooks/AuthContext", () => ({ useAuthContext: () => ({ user: { id: "test-user" } }) }));
 
 jest.mock("~/hooks", () => ({ useLocalize: () => (key: string) => key }));
-jest.mock("~/Providers", () => ({ useToastContext: () => ({ showToast: jest.fn() }) }));
+jest.mock("~/Providers", () => ({ useToastContext: () => ({ showToast: mockToast }) }));
 jest.mock("~/hooks/queries/data-provider", () => ({ useGetBsConfig: () => ({ data: mockBsConfig }) }));
 // Added since the fix was lost: the hook now reads media metadata off
 // attachments and mints an owner id for the stream registry.
@@ -154,6 +157,8 @@ beforeEach(() => {
   mockUseRealProjectTransport = false;
   mockTransportPayloads.length = 0;
   mockKnowledgeBlocked = false;
+  mockKnowledgeVerifying = false;
+  mockToast.mockClear();
   localStorage.clear();
   mockOpenedStreams.length = 0;
   mockBsConfig = { models: [{ id: 1, visual: true }] };
@@ -908,7 +913,17 @@ test('does not regenerate an image turn with a model that has lost image support
 });
 
 
-describe('revoked knowledge scope submission gate', () => {
+describe('knowledge scope submission gate', () => {
+    it('blocks sends and retries during verification without a second warning toast', async () => {
+        mockKnowledgeVerifying = true;
+        const { result } = renderChat('retained');
+        await waitFor(() => expect(result.current.messages.length).toBeGreaterThan(0));
+        await act(async () => { expect(await result.current.sendMessage('Keep this draft')).toBe(false); });
+        await act(async () => { await result.current.regenerate('retained-q'); });
+        expect(mockOpenedStreams).toHaveLength(0);
+        expect(mockToast).not.toHaveBeenCalled();
+    });
+
     it('keeps the old conversation intact and blocks sending and regenerating', async () => {
         mockKnowledgeBlocked = true;
         const { result } = renderChat('retained');
@@ -919,6 +934,7 @@ describe('revoked knowledge scope submission gate', () => {
         expect(mockOpenedStreams).toHaveLength(0);
         expect(result.current.messages).toEqual(originalMessages);
         expect(result.current.knowledgeAccessMessage).toBe('knowledgeAccess.revoked');
+        expect(mockToast).toHaveBeenCalledWith({ message: 'knowledgeAccess.revoked', status: 'warning' });
     });
 });
 
