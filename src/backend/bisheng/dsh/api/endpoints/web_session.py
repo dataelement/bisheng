@@ -13,7 +13,7 @@ router = APIRouter(route_class=DshRoute)
 @router.post(
     "/dsh/web-session",
     deprecated=True,
-    description="Legacy DSH credentials only. Platform clients must use POST /api/v1/auth/web-session and consume its one-time ticket.",
+    description="Deprecated Desktop bridge. Existing DSH and platform Desktop credentials remain supported during migration. New clients use POST /api/v1/auth/web-session and consume its one-time ticket.",
 )
 async def web_session(request: Request, runtime: DshRuntime = Depends(get_runtime)):
     if len(request.headers.getlist("authorization")) != 1:

@@ -7,7 +7,7 @@ import jwt
 
 from bisheng.common.errcode.dsh import DshInvalidAccessTokenError
 from bisheng.dsh.domain.services.access import principal_scope
-from bisheng.user.application.platform_authentication import bind_platform_activity, is_platform_token
+from bisheng.user.application.platform_authentication import bind_platform_activity
 
 PREFIX = "dsh:web-session:"
 
@@ -22,12 +22,9 @@ async def create_web_session(runtime, authorization: str) -> dict:
     from bisheng.user.domain.models.user import UserDao
     from bisheng.user.domain.services.auth import AuthJwt
 
-    # This deprecated bridge is exclusively for genuinely legacy DSH credentials.
-    if authorization.startswith("Bearer ") and is_platform_token(authorization[7:]):
-        raise DshInvalidAccessTokenError(msg="Platform tokens must use /auth/web-session")
+    # Keep the wire contract for installed clients; platform credentials still
+    # undergo the same auth verification as the new bridge, without fallback.
     principal = await runtime.access.authenticate(authorization)
-    if principal.platform_reference is not None:
-        raise DshInvalidAccessTokenError(msg="Platform tokens must use /auth/web-session")
     # authenticate verified this exact JWT, including its expiration and grant.
     claims = jwt.decode(authorization[7:], options={"verify_signature": False})
     ttl = min(300, int(claims["exp"]) - int(time.time()))

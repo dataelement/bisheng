@@ -238,10 +238,8 @@ async def test_exchange_uses_real_jwt_signer_with_bounded_lifetime(monkeypatch):
 
 
 @pytest.mark.parametrize("client_id", ["bisheng-desktop", "bisheng-mobile", "bisheng-web"])
-async def test_legacy_bridge_route_rejects_real_platform_tokens_before_legacy_auth(
-    platform_runtime, monkeypatch, client_id
-):
-    """New first-party credentials must use auth/web-session, without minting a legacy cookie."""
+async def test_legacy_bridge_never_bypasses_desktop_authentication(platform_runtime, monkeypatch, client_id):
+    """Even platform-shaped tokens cannot mint a cookie if the authoritative validator rejects them."""
     from fastapi import FastAPI
     from httpx import ASGITransport, AsyncClient
 
@@ -250,7 +248,7 @@ async def test_legacy_bridge_route_rejects_real_platform_tokens_before_legacy_au
 
     service, _, _ = platform_runtime
     issued = await service.issue(7, 9, client_id)
-    authenticate = AsyncMock()
+    authenticate = AsyncMock(side_effect=DshInvalidAccessTokenError())
     redis = SimpleNamespace(set=AsyncMock())
     monkeypatch.setattr(web_session, "session_store", AsyncMock(return_value=redis))
     runtime = SimpleNamespace(access=SimpleNamespace(authenticate=authenticate), settings=DshSettings())
@@ -266,13 +264,13 @@ async def test_legacy_bridge_route_rejects_real_platform_tokens_before_legacy_au
     assert rejected.headers["deprecation"] == "@1796194800"
     assert rejected.headers["cache-control"] == "no-store"
     assert not rejected.headers.get_list("set-cookie")
-    authenticate.assert_not_awaited()
+    authenticate.assert_awaited_once_with("Bearer " + issued["access_token"])
     redis.set.assert_not_awaited()
     assert (await service.inspect(issued["access_token"]))["session_id"] == issued["session_id"]
 
 
-async def test_legacy_bridge_rejects_platform_principal_even_without_platform_header(monkeypatch):
-    """The verified principal guard prevents adapted platform credentials from crossing the bridge."""
+async def test_legacy_bridge_preserves_verified_platform_principal_compatibility(monkeypatch):
+    """The deprecated wire protocol remains usable after authoritative platform authentication."""
     verified = principal().model_copy(
         update={"platform_reference": {"kind": "platform_session", "session_id": "session"}}
     )
@@ -283,7 +281,16 @@ async def test_legacy_bridge_rejects_platform_principal_even_without_platform_he
     legacy_shaped = "Bearer " + jwt.encode(
         {"exp": int(time.time()) + 300}, "fixture-signing-key-long-enough-32", algorithm="HS256"
     )
-    with pytest.raises(DshInvalidAccessTokenError, match="Platform tokens must use /auth/web-session"):
-        await web_session.create_web_session(runtime, legacy_shaped)
+    with (
+        patch(
+            "bisheng.user.domain.models.user.UserDao.aget_user",
+            AsyncMock(return_value=SimpleNamespace(user_name="Alice", token_version=0, delete=0)),
+        ),
+        patch("bisheng.user.domain.services.auth.AuthJwt") as auth,
+    ):
+        auth.return_value.create_access_token.return_value = "compatibility-cookie"
+        result = await web_session.create_web_session(runtime, legacy_shaped)
     authenticate.assert_awaited_once_with(legacy_shaped)
-    redis.set.assert_not_awaited()
+    assert result["cookie"] == "compatibility-cookie"
+    assert 30 <= result["expires_in"] <= 300
+    assert redis.set.call_args.args[1] == legacy_shaped
