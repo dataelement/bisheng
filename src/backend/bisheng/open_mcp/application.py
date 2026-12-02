@@ -9,6 +9,7 @@ to run in the existing domain/application services.
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from typing import NamedTuple
 
 from fastapi import BackgroundTasks
 from starlette.concurrency import run_in_threadpool
@@ -67,6 +68,17 @@ def current_request() -> Request:
     return Request(scope)
 
 
+class Repositories(NamedTuple):
+    """The repositories the MCP path builds on one shared session.
+
+    Named fields so a reordering cannot silently swap two repositories.
+    """
+
+    version: KnowledgeDocumentVersionRepositoryImpl
+    document: KnowledgeDocumentRepositoryImpl
+    file: KnowledgeFileRepositoryImpl
+
+
 @asynccontextmanager
 async def knowledge_repositories():
     """Build the repositories the MCP path needs, on one shared session.
@@ -76,10 +88,10 @@ async def knowledge_repositories():
     service raises RuntimeError without it.
     """
     async with get_async_db_session() as session:
-        yield (
-            KnowledgeDocumentVersionRepositoryImpl(session),
-            KnowledgeDocumentRepositoryImpl(session),
-            KnowledgeFileRepositoryImpl(session),
+        yield Repositories(
+            version=KnowledgeDocumentVersionRepositoryImpl(session),
+            document=KnowledgeDocumentRepositoryImpl(session),
+            file=KnowledgeFileRepositoryImpl(session),
         )
 
 
@@ -91,6 +103,8 @@ def _space_service(request: Request, login_user, version_repo, doc_repo, file_re
     itself, so it has to provide the file repository as well: folder enrichment
     in list_space_children raises RuntimeError without it.
     """
+    if file_repo is None:
+        raise RuntimeError("The MCP path must provide a knowledge file repository")
     service = KnowledgeSpaceService(
         request=request,
         login_user=login_user,

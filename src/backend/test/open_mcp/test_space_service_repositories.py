@@ -4,6 +4,7 @@ enrichment: without it list_space_children raises RuntimeError and the MCP
 tool answers with -32603 Internal error.
 """
 
+from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -36,6 +37,22 @@ def _folder(folder_id: int = 10, space_id: int = 7) -> KnowledgeFile:
     )
 
 
+@pytest.mark.asyncio
+async def test_knowledge_repositories_build_every_repository_on_one_session(monkeypatch):
+    session = object()
+
+    @asynccontextmanager
+    async def _session():
+        yield session
+
+    monkeypatch.setattr(application, "get_async_db_session", _session)
+
+    async with application.knowledge_repositories() as repos:
+        assert repos.version.session is session
+        assert repos.document.session is session
+        assert repos.file.session is session
+
+
 def test_space_service_receives_the_given_file_repository():
     file_repo = object()
 
@@ -52,6 +69,52 @@ def test_space_service_keeps_the_version_and_document_repositories():
 
     assert service.version_repo is version_repo
     assert service.doc_repo is doc_repo
+
+
+def test_space_service_fails_fast_without_a_file_repository():
+    with pytest.raises(RuntimeError, match="knowledge file repository"):
+        application._space_service(
+            application.current_request(),
+            SimpleNamespace(user_id=7, tenant_id=1),
+            object(),
+            object(),
+            None,
+        )
+
+
+@pytest.mark.asyncio
+async def test_list_knowledge_files_forwards_the_file_repository(monkeypatch):
+    """The defect lived between the facade and the space service: the facade
+    built the service without the file repository. Pin that it forwards it."""
+    file_repo = object()
+    captured = {}
+
+    def _build(request, login_user, version_repo, doc_repo, repo):
+        captured["file_repo"] = repo
+        return SimpleNamespace(
+            list_space_children=AsyncMock(return_value=SimpleNamespace(model_dump=lambda: {})),
+            can_write_space_container=AsyncMock(return_value=True),
+        )
+
+    monkeypatch.setattr(application, "get_open_api_operator_async", AsyncMock(return_value=SimpleNamespace(user_id=7)))
+    monkeypatch.setattr(
+        application.KnowledgeDao,
+        "aquery_by_id",
+        AsyncMock(return_value=SimpleNamespace(type=3)),
+    )
+    monkeypatch.setattr(application, "_space_service", _build)
+
+    await application.list_knowledge_files(
+        request=application.current_request(),
+        command=SimpleNamespace(
+            knowledge_id=7, parent_id=None, keyword=None, status=None, page_size=20, cursor=None
+        ),
+        version_repo=object(),
+        doc_repo=object(),
+        file_repo=file_repo,
+    )
+
+    assert captured["file_repo"] is file_repo
 
 
 @pytest.mark.asyncio
