@@ -65,6 +65,9 @@ async def validate_web_session(connection, subject: dict) -> None:
     # records explicitly marked business requests after identity validation.
     state = getattr(connection, "state", None)
     if state is not None:
-        from bisheng.dsh.application.session_activity import DshSessionActivity
+        from bisheng.dsh.application.session_activity import DesktopPlatformActivity, DshSessionActivity
 
-        state.authenticated_activity = DshSessionActivity(runtime.sessions, principal)
+        if principal.platform_reference is not None:
+            state.authenticated_activity = DesktopPlatformActivity(runtime.platform_sessions, authorization[7:])
+        else:
+            state.authenticated_activity = DshSessionActivity(runtime.sessions, principal)
