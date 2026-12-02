@@ -131,7 +131,7 @@ export function ChatResourceMenu({ disabled, showKnowledgeSelection, showFileUpl
         </>}
         {showKnowledgeSelection && <ComposerSubmenu
           label={localize('dshChat.selectKnowledge')}
-          icon={<Outlined.FolderClose size={16} />}
+          icon={<Outlined.Book size={16} />}
           description={localize('dshChat.knowledgeDescription')}
           disabled={disabled}>
           <KnowledgeSpaceDialog value={value} onChange={onChange} />

@@ -1,5 +1,4 @@
 import { createContext, useContext, useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
-import { ChevronRight } from 'lucide-react';
 import { DropdownMenuItem } from '~/components/ui';
 
 export const ComposerMenuContext = createContext<{
@@ -48,6 +47,5 @@ export function ComposerSubmenu({ label, icon, description, disabled, children }
     onSelect={(event) => { event.preventDefault(); setPage(id); }}>
     {icon}<span className="dsh-command-name">{label}</span>
     {description && <span className="dsh-command-description">{description}</span>}
-    <ChevronRight size={14} className="ml-auto shrink-0" />
   </DropdownMenuItem>;
 }

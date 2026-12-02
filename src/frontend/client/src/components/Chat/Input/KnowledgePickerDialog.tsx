@@ -4,6 +4,7 @@ import { Outlined } from "bisheng-icons";
 import { Button } from "@bisheng/ui";
 import { useLocalize } from "~/hooks";
 import { useScrollRevealRef } from "~/hooks/useScrollRevealRef";
+import { ComposerMenuText } from "~/components/ui/ComposerMenuText";
 import { DropdownMenuItem } from "~/components/ui/DropdownMenu";
 import type { KnowledgeItem } from "./knowledgeTypes";
 
@@ -15,7 +16,7 @@ export interface KnowledgePickerSelectionProps {
 interface KnowledgePickerDialogProps extends KnowledgePickerSelectionProps {
   keyword: string;
   onKeywordChange: (keyword: string) => void;
-  spaces: Array<{ id: string | number; name: string }>;
+  spaces: Array<{ id: string | number; name: string; description?: string | null }>;
   isFetching: boolean;
   isError: boolean;
   onRetry: () => void;
@@ -122,11 +123,14 @@ export function KnowledgePickerDialog({
             .map((item) => {
               const id = String(item.id);
               const checked = selectedIds.has(id);
+              const description = typeof item.description === "string" ? item.description.trim() || undefined : undefined;
               return (
                 <DropdownMenuItem
                   key={id}
                   className="dsh-command-picker-row"
                   role="menuitemcheckbox"
+                  aria-label={item.name}
+                  aria-description={description}
                   aria-checked={checked}
                   disabled={!checked && limitReached}
                   onSelect={(event) => {
@@ -134,7 +138,7 @@ export function KnowledgePickerDialog({
                     handleToggle(id, item.name);
                   }}
                 >
-                  <span className="dsh-command-name" title={item.name}>{item.name}</span>
+                  <ComposerMenuText name={item.name} description={description} showNameTitle />
                   <span className="dsh-command-picker-check" aria-hidden>
                     {checked && <Outlined.Check size={14} />}
                   </span>

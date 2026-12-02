@@ -1,10 +1,15 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { Content, Root, Trigger } from '@radix-ui/react-dropdown-menu';
 import { useState } from 'react';
 import { KnowledgeSpaceDialog } from './KnowledgeSpaceDialog';
 import type { KnowledgeItem } from './knowledgeTypes';
 
-const spaces = [{ id: '1', name: 'Policy' }, { id: '2', name: 'Product' }];
+const spaces = [
+  { id: '1', name: 'Policy' },
+  { id: '2', name: 'Product', description: '  Product specifications and release notes  ' },
+  { id: '41', name: 'Empty', description: ' \n ' },
+  { id: '42', name: 'Unconfigured', description: null },
+];
 let mockError = false;
 const mockRetry = jest.fn();
 jest.mock('~/hooks', () => ({
@@ -39,6 +44,20 @@ function renderPicker(initialValue: KnowledgeItem[], onChange = jest.fn()) {
 
 const original = [{ id: 'org', name: 'Enterprise', type: 'org' as const }, { id: '1', name: 'Policy', type: 'space' as const }];
 beforeEach(() => { mockError = false; mockHasMore = false; mockRetry.mockClear(); mockLoadMore.mockClear(); });
+
+test('shows configured descriptions alongside names and omits blank descriptions', () => {
+  renderPicker([]);
+  const product = screen.getByRole('menuitemcheckbox', { name: 'Product' });
+  const name = within(product).getByText('Product');
+  const description = within(product).getByText('Product specifications and release notes');
+  expect(name.nextElementSibling).toBe(description);
+  expect(product).toHaveAttribute('aria-description', 'Product specifications and release notes');
+  for (const spaceName of ['Policy', 'Empty', 'Unconfigured']) {
+    const row = screen.getByRole('menuitemcheckbox', { name: spaceName });
+    expect(within(row).getByText(spaceName).nextElementSibling).toBeNull();
+    expect(row).not.toHaveAttribute('aria-description');
+  }
+});
 
 test('checking and unchecking a row updates the controlled selection without closing', () => {
   const onChange = renderPicker([original[0]]);

@@ -7,7 +7,7 @@ import '../inline-chat-reference.css';
 
 export interface ComposerReference {
     key: string;
-    kind: 'skill' | 'tool' | 'space' | 'tag';
+    kind: 'skill' | 'tool' | 'space' | 'org' | 'tag';
     label: string;
 }
 
@@ -58,7 +58,8 @@ export function readComposerDocument(root: HTMLElement) {
 const referenceIcons = {
     skill: Outlined.Skill,
     tool: Outlined.Hammer,
-    space: Outlined.FolderClose,
+    space: Outlined.Book,
+    org: Outlined.FolderClose,
     tag: null,
 };
 const iconMarkup = new Map<ComposerReference['kind'], string>();

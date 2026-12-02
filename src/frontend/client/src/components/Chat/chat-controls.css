@@ -155,8 +155,10 @@ body[data-dsh-chat-theme] .dsh-add-menu [role="menuitemcheckbox"] > span:last-ch
   margin-left:0; min-width:0; flex:1; overflow:hidden; text-overflow:ellipsis;
   white-space:nowrap; font-size:var(--dsh-command-description-size); font-weight:400; line-height:20px; color:rgb(var(--text-3));
 }
-.dsh-command-resource-text { display:flex; align-items:baseline; gap:8px; }
-.dsh-command-panel [role="menuitemcheckbox"]:not(.dsh-command-picker-row) > span:last-child { margin-left:auto; flex:none; }
+.dsh-command-panel:not(:has(.dsh-command-submenu)) .dsh-command-description { text-align:end; }
+.dsh-command-resource-text { display:flex; align-items:baseline; gap:6px; }
+.dsh-command-resource-text:has(> .dsh-command-description) > .dsh-command-name { max-width:50%; }
+.dsh-command-resource-text > .dsh-command-description { flex:1 1 0; }
 /* Harness uses a short surface overlay only while content extends below. */
 .dsh-command-scroll-frame { position:relative; }
 .dsh-command-scroll {
@@ -212,7 +214,6 @@ body[data-dsh-chat-theme] .dsh-add-menu [role="menuitemcheckbox"] > span:last-ch
 .dsh-chat-menu.dsh-command-panel .dsh-command-picker-row:focus-visible {
   background:var(--dsh-command-picker-hover);
 }
-.dsh-command-picker-row .dsh-command-name { flex:0 1 auto; min-width:0; }
 .dsh-command-picker-check {
   display:inline-flex; margin-left:auto; flex:none; color:rgb(var(--text-1));
 }

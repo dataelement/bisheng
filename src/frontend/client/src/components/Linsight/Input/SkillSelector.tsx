@@ -12,6 +12,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { useQuery } from '@tanstack/react-query';
 import { getSelectableSkills } from '~/api/linsight';
 import { DropdownMenuItem } from '~/components/ui';
+import { ComposerMenuText } from '~/components/ui/ComposerMenuText';
 import { SearchInput, StateView } from '@bisheng/ui';
 
 import { useLocalize } from '~/hooks';
@@ -88,39 +89,20 @@ function SkillRow({ skill, isChecked, onToggle }: SkillRowProps) {
     );
 }
 
-/**
- * Command-layout row: name and description share one line, so the description
- * is the part that usually clips. Same rule as SkillRow — the tooltip with the
- * full text mounts only when something actually overflows.
- */
 function CommandSkillRow({ skill, isChecked, onToggle }: SkillRowProps) {
-    const [nameRef, nameClipped] = useIsClipped<HTMLSpanElement>(skill.display_name);
-    const [descRef, descClipped] = useIsClipped<HTMLSpanElement>(skill.description);
-
     return (
-        <SharedTooltip
-            disabled={!(nameClipped || descClipped)}
-            content={<SkillTooltipContent skill={skill} />}
-            side="top"
-            align="start"
-            contentClassName="max-w-[400px]"
+        <DropdownMenuItem
+            className="dsh-command-picker-row"
+            role="menuitemcheckbox"
+            aria-checked={isChecked}
+            onSelect={(event) => {
+                event.preventDefault();
+                onToggle(skill);
+            }}
         >
-            <DropdownMenuItem
-                className="dsh-command-picker-row"
-                role="menuitemcheckbox"
-                aria-checked={isChecked}
-                onSelect={(event) => {
-                    event.preventDefault();
-                    onToggle(skill);
-                }}
-            >
-                <span ref={nameRef} className="dsh-command-name">{skill.display_name}</span>
-                {skill.description && (
-                    <span ref={descRef} className="dsh-command-description">{skill.description}</span>
-                )}
-                {isChecked && <Outlined.Check size={14} className="ml-auto shrink-0 text-text-1" aria-hidden />}
-            </DropdownMenuItem>
-        </SharedTooltip>
+            <ComposerMenuText name={skill.display_name} description={skill.description} />
+            {isChecked && <Outlined.Check size={14} className="ml-auto shrink-0 text-text-1" aria-hidden />}
+        </DropdownMenuItem>
     );
 }
 

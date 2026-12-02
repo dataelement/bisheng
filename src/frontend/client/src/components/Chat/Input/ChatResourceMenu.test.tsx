@@ -1,6 +1,6 @@
 beforeAll(() => { global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} }; });
 import { useState, type ReactNode } from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ChatResourceMenu } from './ChatResourceMenu';
 import { ChatSkillSelector } from './ChatSkillSelector';
@@ -41,7 +41,7 @@ const tools = [{ id: 1, name: 'Web search', default_checked: true, children: [{ 
 jest.mock('~/api/linsight', () => ({
   getSelectableSkills: async () => [
     { name: 'research', display_name: 'Research', description: 'Look up a topic' },
-    { name: 'reports', display_name: 'Reports', description: 'Summarize records' },
+    { name: 'reports', display_name: 'Reports', description: 'Summarize records '.repeat(50).trim() },
   ],
 }));
 
@@ -275,13 +275,16 @@ test('selected platform tools keep their checkbox without a toolbar tag', async 
 test('tool search filters by name and description without changing the selected tools', async () => {
   const configured = [
     ...tools,
-    { id: 3, name: 'Calculator', description: 'Arithmetic operations', children: [{ id: 4, tool_key: 'calculator' }] },
+    { id: 3, name: 'Calculator', description: 'Arithmetic operations '.repeat(50).trim(), children: [{ id: 4, tool_key: 'calculator' }] },
   ];
   render(<RecoilRoot><ChatResourceMenu value={[]} onChange={jest.fn()} availableTools={configured} showTools /></RecoilRoot>);
   await openMenu();
   const search = await openTools();
   fireEvent.change(search, { target: { value: 'ARITHMETIC' } });
   const calculator = screen.getByRole('menuitemcheckbox', { name: 'Calculator' });
+  const calculatorName = within(calculator).getByText('Calculator');
+  expect(calculatorName.parentElement).not.toBe(calculator);
+  expect(calculatorName.parentElement).toContainElement(within(calculator).getByText(/^Arithmetic operations/));
   expect(screen.queryByRole('menuitemcheckbox', { name: 'Web search' })).toBeNull();
   fireEvent.keyDown(search, { key: 'ArrowDown' });
   expect(calculator).toHaveFocus();
@@ -316,6 +319,9 @@ test('skills open a search-first list and keep selected rows after Escape and re
   fireEvent.change(search, { target: { value: 'reports' } });
   expect(screen.queryByRole('menuitemcheckbox', { name: /Research/ })).toBeNull();
   const reports = screen.getByRole('menuitemcheckbox', { name: /Reports/ });
+  const reportName = within(reports).getByText('Reports');
+  expect(reportName.parentElement).not.toBe(reports);
+  expect(reportName.parentElement).toContainElement(within(reports).getByText(/^Summarize records/));
   fireEvent.keyDown(search, { key: 'ArrowDown' });
   expect(reports).toHaveFocus();
   fireEvent.click(reports);
