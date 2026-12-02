@@ -5,7 +5,10 @@ from elasticsearch import exceptions as es_exceptions
 from loguru import logger
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from bisheng.common.errcode.telemetry import UsageTelemetryError
+from bisheng.common.telemetry.tenant_scope import TelemetryReadScope
 from bisheng.core.search.elasticsearch.manager import get_es_connection
+from bisheng.telemetry_search.domain.repositories.usage_analytics import ensure_tenant_mapping
 from bisheng.telemetry_search.domain.schemas.query_builder import (
     AggregationExpression,
     AggsTypeEnum,
@@ -66,6 +69,7 @@ class AggregationLevel:
 class SearchParameters(BaseModel):
     """Search parameters for Elasticsearch aggregation queries"""
 
+    scope: TelemetryReadScope = Field(exclude=True, description="Verified server-only statistics scope")
     index_name: str | None = Field(description="Elasticsearch index name")
     metrics: list[AggregationExpression] = Field(description="Metric aggregations")
     dimensions: list[AggregationExpression] = Field(description="Dimension aggregations")
@@ -345,7 +349,10 @@ class QueryBuilder:
                 }
             )
 
-        return {"bool": bool_query} if bool_query else {"match_all": {}}
+        editable_query = {"bool": bool_query} if bool_query else {"match_all": {}}
+        # Keep editable should clauses in their own bool. Adding a filter next
+        # to should would change ES's implicit minimum_should_match to zero.
+        return {"bool": {"filter": [self.parameters.scope.es_filter(), editable_query]}}
 
     def _build_aggregations(self) -> dict:
         """Build aggregations section"""
@@ -564,12 +571,15 @@ class SearchEngineService:
             logger.debug(f"query_dsl: {json.dumps(query_dsl, indent=2)}")
 
             es_client = await get_es_connection()
+            await ensure_tenant_mapping(es_client, self.parameters.index_name)
             response = await es_client.search(
                 index=self.parameters.index_name, body=query_dsl, filter_path=Constants.AGGREGATION_KEY
             )
 
             return self.result_parser.parse_to_2d_array(response)
 
+        except UsageTelemetryError:
+            raise
         except es_exceptions.NotFoundError as e:
             if self._is_index_not_found(e):
                 logger.info("Telemetry index {} does not exist yet; returning empty result", self.parameters.index_name)
@@ -611,6 +621,7 @@ class SearchEngineService:
 async def run_example():
     """Example usage"""
     parameters = SearchParameters(
+        scope=TelemetryReadScope.from_current(),
         index_name="mid_knowledge_increment",
         metrics=[
             AggregationExpression(

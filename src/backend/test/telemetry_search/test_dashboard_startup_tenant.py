@@ -17,7 +17,7 @@ from bisheng.telemetry_search.domain import init_dataset
 class _DatabaseManager:
     async def create_db_and_tables(self) -> None:
         assert get_current_tenant_id() == 1
-        assert visible_tenant_ids.get() is None
+        assert visible_tenant_ids.get() == frozenset({1})
 
 
 class _DatasetRepository:
@@ -26,8 +26,12 @@ class _DatasetRepository:
 
     async def count(self) -> int:
         assert get_current_tenant_id() == 1
-        assert visible_tenant_ids.get() is None
+        assert visible_tenant_ids.get() == frozenset({1})
         return 1
+
+    async def ensure_builtin(self, entity):
+        assert get_current_tenant_id() == 1
+        return entity
 
 
 async def test_dashboard_startup_uses_root_tenant_and_restores_context(

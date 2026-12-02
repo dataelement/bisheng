@@ -1,3 +1,5 @@
+from celery.schedules import crontab
+
 from bisheng.common.services.config_service import settings
 from bisheng.core.config.celery_redis import build_celery_redis_config
 
@@ -29,6 +31,12 @@ beat_schedule.setdefault(
     "knowledge-processing-recovery",
     {"task": "bisheng.worker.knowledge.processing_jobs.dispatch_pending_processing_jobs", "schedule": 60.0},
 )
+if getattr(getattr(settings, "client_usage_telemetry", None), "enabled", False) is True:
+    for _usage_job in ("sync_model_calls", "sync_client_activity", "sync_active_intervals"):
+        beat_schedule.setdefault(
+            f"client-usage-{_usage_job}",
+            {"task": f"bisheng.worker.telemetry.client_usage.{_usage_job}", "schedule": crontab(hour=0, minute=30)},
+        )
 if settings.dsh.enabled:
     beat_schedule.setdefault(
         "dsh-content-safety-projection",

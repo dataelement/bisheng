@@ -25,6 +25,7 @@ class UserDepartmentInfo(BaseModel):
 
 
 class UserContext(BaseModel):
+    tenant_id: int | None = Field(default=None, description="Explicit tenant; None only for legacy reads")
     user_id: int = Field(..., description="Unique identifier for the user")
     user_name: str = Field(..., description="Name of the user")
     user_group_infos: list[UserGroupInfo] = Field(default_factory=list)
