@@ -69,14 +69,21 @@ def current_request() -> Request:
 
 @asynccontextmanager
 async def knowledge_repositories():
+    """Build the repositories the MCP path needs, on one shared session.
+
+    The file repository belongs here for the same reason the REST path injects
+    it (see knowledge/api/dependencies.py): folder enrichment in the space
+    service raises RuntimeError without it.
+    """
     async with get_async_db_session() as session:
         yield (
             KnowledgeDocumentVersionRepositoryImpl(session),
             KnowledgeDocumentRepositoryImpl(session),
+            KnowledgeFileRepositoryImpl(session),
         )
 
 
-def _space_service(request: Request, login_user, version_repo, doc_repo) -> KnowledgeSpaceService:
+def _space_service(request: Request, login_user, version_repo, doc_repo, file_repo) -> KnowledgeSpaceService:
     """Build the space service for the MCP path.
 
     The REST path injects the knowledge file repository through the DI factory
@@ -84,8 +91,6 @@ def _space_service(request: Request, login_user, version_repo, doc_repo) -> Know
     itself, so it has to provide the file repository as well: folder enrichment
     in list_space_children raises RuntimeError without it.
     """
-    session = getattr(version_repo, "session", None)
-    file_repo = KnowledgeFileRepositoryImpl(session) if session is not None else None
     service = KnowledgeSpaceService(
         request=request,
         login_user=login_user,
@@ -96,7 +101,7 @@ def _space_service(request: Request, login_user, version_repo, doc_repo) -> Know
     return service
 
 
-async def list_knowledge(*, request: Request, command, version_repo, doc_repo):
+async def list_knowledge(*, request: Request, command, version_repo, doc_repo, file_repo):
     login_user = await get_open_api_operator_async()
     if command.resource_type in _KB_TYPES:
         return await KnowledgeService.get_knowledge(
@@ -109,7 +114,7 @@ async def list_knowledge(*, request: Request, command, version_repo, doc_repo):
             cursor=command.cursor,
         )
     if command.resource_type == KnowledgeTypeEnum.SPACE.value:
-        return await _space_service(request, login_user, version_repo, doc_repo).alist_mine_and_joined_cursor(
+        return await _space_service(request, login_user, version_repo, doc_repo, file_repo).alist_mine_and_joined_cursor(
             name=command.name,
             page_size=command.page_size,
             cursor=command.cursor,
@@ -117,7 +122,7 @@ async def list_knowledge(*, request: Request, command, version_repo, doc_repo):
     raise KnowledgeTypeNotSupportedError.http_exception()
 
 
-async def create_knowledge(*, request: Request, command, version_repo, doc_repo):
+async def create_knowledge(*, request: Request, command, version_repo, doc_repo, file_repo):
     login_user = await get_open_api_operator_async()
     knowledge = KnowledgeCreate(
         name=command.name,
@@ -133,7 +138,7 @@ async def create_knowledge(*, request: Request, command, version_repo, doc_repo)
         created = await KnowledgeService.acreate_knowledge(request, login_user, knowledge)
         return (await KnowledgeService.aconvert_knowledge_read(login_user, [created]))[0]
     if command.resource_type == KnowledgeTypeEnum.SPACE.value:
-        service = _space_service(request, login_user, version_repo, doc_repo)
+        service = _space_service(request, login_user, version_repo, doc_repo, file_repo)
         created = await service.create_knowledge_space(
             name=knowledge.name,
             description=knowledge.description,
@@ -148,13 +153,13 @@ async def create_knowledge(*, request: Request, command, version_repo, doc_repo)
     raise KnowledgeTypeNotSupportedError.http_exception()
 
 
-async def update_knowledge(*, request: Request, command, version_repo, doc_repo):
+async def update_knowledge(*, request: Request, command, version_repo, doc_repo, file_repo):
     login_user = await get_open_api_operator_async()
     row = await KnowledgeDao.aquery_by_id(command.knowledge_id)
     if not row:
         raise NotFoundError.http_exception()
     if row.type == KnowledgeTypeEnum.SPACE.value:
-        return await _space_service(request, login_user, version_repo, doc_repo).update_knowledge_space(
+        return await _space_service(request, login_user, version_repo, doc_repo, file_repo).update_knowledge_space(
             space_id=command.knowledge_id,
             name=command.name,
             description=command.description if command.description is not None else "",
@@ -170,13 +175,13 @@ async def update_knowledge(*, request: Request, command, version_repo, doc_repo)
     raise KnowledgeTypeNotSupportedError.http_exception()
 
 
-async def delete_knowledge(*, request: Request, knowledge_id: int, version_repo, doc_repo) -> None:
+async def delete_knowledge(*, request: Request, knowledge_id: int, version_repo, doc_repo, file_repo) -> None:
     login_user = await get_open_api_operator_async()
     row = await KnowledgeDao.aquery_by_id(knowledge_id)
     if not row:
         raise NotFoundError.http_exception()
     if row.type == KnowledgeTypeEnum.SPACE.value:
-        await _space_service(request, login_user, version_repo, doc_repo).delete_space(knowledge_id)
+        await _space_service(request, login_user, version_repo, doc_repo, file_repo).delete_space(knowledge_id)
         return
     if row.type in _KB_TYPES:
         await run_in_threadpool(KnowledgeService.delete_knowledge, request, login_user, knowledge_id)
@@ -184,13 +189,13 @@ async def delete_knowledge(*, request: Request, knowledge_id: int, version_repo,
     raise KnowledgeTypeNotSupportedError.http_exception()
 
 
-async def clear_knowledge(*, request: Request, knowledge_id: int, version_repo, doc_repo) -> None:
+async def clear_knowledge(*, request: Request, knowledge_id: int, version_repo, doc_repo, file_repo) -> None:
     login_user = await get_open_api_operator_async()
     row = await KnowledgeDao.aquery_by_id(knowledge_id)
     if not row:
         raise NotFoundError.http_exception()
     if row.type == KnowledgeTypeEnum.SPACE.value:
-        await _space_service(request, login_user, version_repo, doc_repo).clear_space(knowledge_id)
+        await _space_service(request, login_user, version_repo, doc_repo, file_repo).clear_space(knowledge_id)
         return
     if row.type in _KB_TYPES:
         await run_in_threadpool(
@@ -242,14 +247,14 @@ async def retrieve_knowledge(*, request: Request, command, version_repo) -> Retr
     return RetrieveResp(chunks=chunks, total=len(chunks))
 
 
-async def ensure_upload_allowed(*, request: Request, command, version_repo, doc_repo) -> None:
+async def ensure_upload_allowed(*, request: Request, command, version_repo, doc_repo, file_repo) -> None:
     """Reject inaccessible upload targets before decoding or downloading file bytes."""
     login_user = await get_open_api_operator_async()
     row = await KnowledgeDao.aquery_by_id(command.knowledge_id)
     if not row:
         raise NotFoundError.http_exception()
     if row.type == KnowledgeTypeEnum.SPACE.value:
-        service = _space_service(request, login_user, version_repo, doc_repo)
+        service = _space_service(request, login_user, version_repo, doc_repo, file_repo)
         if command.parent_id:
             await service._require_action("folder", command.parent_id, "upload_file")
             await service._get_folder_for_action(command.knowledge_id, command.parent_id)
@@ -270,13 +275,15 @@ async def ensure_upload_allowed(*, request: Request, command, version_repo, doc_
     KnowledgeService.ensure_knowledge_upload_tenant_consistency(login_user, row)
 
 
-async def upload_knowledge_file(*, request: Request, command, path: str, file_name: str, version_repo, doc_repo):
+async def upload_knowledge_file(
+    *, request: Request, command, path: str, file_name: str, version_repo, doc_repo, file_repo
+):
     login_user = await get_open_api_operator_async()
     row = await KnowledgeDao.aquery_by_id(command.knowledge_id)
     if not row:
         raise NotFoundError.http_exception()
     if row.type == KnowledgeTypeEnum.SPACE.value:
-        results = await _space_service(request, login_user, version_repo, doc_repo).add_file(
+        results = await _space_service(request, login_user, version_repo, doc_repo, file_repo).add_file(
             knowledge_id=command.knowledge_id,
             file_path=[path],
             parent_id=command.parent_id,
@@ -312,13 +319,13 @@ async def upload_knowledge_file(*, request: Request, command, path: str, file_na
     return results[0]
 
 
-async def list_knowledge_files(*, request: Request, command, version_repo, doc_repo):
+async def list_knowledge_files(*, request: Request, command, version_repo, doc_repo, file_repo):
     login_user = await get_open_api_operator_async()
     row = await KnowledgeDao.aquery_by_id(command.knowledge_id)
     if not row:
         raise NotFoundError.http_exception()
     if row.type == KnowledgeTypeEnum.SPACE.value:
-        service = _space_service(request, login_user, version_repo, doc_repo)
+        service = _space_service(request, login_user, version_repo, doc_repo, file_repo)
         if command.keyword:
             page = await service.asearch_space_children_cursor(
                 command.knowledge_id,

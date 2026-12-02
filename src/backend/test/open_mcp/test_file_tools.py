@@ -22,7 +22,7 @@ from bisheng.open_mcp.tools.file import (
 
 @asynccontextmanager
 async def _repositories():
-    yield object(), object()
+    yield object(), object(), object()
 
 
 def _install_repositories(monkeypatch):

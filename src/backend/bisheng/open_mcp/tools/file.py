@@ -15,13 +15,14 @@ from bisheng.open_mcp.upload import prepared_upload
 
 
 async def knowledge_file_upload(arguments: KnowledgeFileUploadInput):
-    async with application.knowledge_repositories() as (version_repo, doc_repo):
+    async with application.knowledge_repositories() as (version_repo, doc_repo, file_repo):
         request = application.current_request()
         await application.ensure_upload_allowed(
             request=request,
             command=arguments,
             version_repo=version_repo,
             doc_repo=doc_repo,
+            file_repo=file_repo,
         )
         async with prepared_upload(arguments) as (path, file_name):
             result = await application.upload_knowledge_file(
@@ -36,12 +37,13 @@ async def knowledge_file_upload(arguments: KnowledgeFileUploadInput):
 
 
 async def knowledge_file_list(arguments: KnowledgeFileListInput):
-    async with application.knowledge_repositories() as (version_repo, doc_repo):
+    async with application.knowledge_repositories() as (version_repo, doc_repo, file_repo):
         result = await application.list_knowledge_files(
             request=application.current_request(),
             command=arguments,
             version_repo=version_repo,
             doc_repo=doc_repo,
+            file_repo=file_repo,
         )
     return map_file_list_to_mcp(result)
 

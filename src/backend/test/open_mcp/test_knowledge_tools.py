@@ -24,7 +24,7 @@ from bisheng.open_mcp.tools.knowledge import (
 
 @asynccontextmanager
 async def _repositories():
-    yield object(), object()
+    yield object(), object(), object()
 
 
 def _install_repositories(monkeypatch):
