@@ -65,7 +65,7 @@ async def owns_platform_refresh(service, credential):
     # These opaque tokens share a shape with legacy DSH. Only persisted ownership
     # selects a validator; revoked/expired/used platform rows still belong here.
     digest = service.digest(credential)
-    return await service.run(lambda repo: repo.refresh(digest) is not None, read_only=True)
+    return await service.run(lambda repo: repo.refresh(digest) is not None)
 
 
 async def refresh_desktop_session(request, runtime, credential):
