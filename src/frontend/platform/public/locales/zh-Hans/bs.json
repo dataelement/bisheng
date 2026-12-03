@@ -4431,6 +4431,7 @@
       "models": "模型权限",
       "credits": "积分设置",
       "usage": "用量",
+      "usageAnalysis": "使用分析",
       "visibility": "可见范围",
       "searchRole": "搜索角色…",
       "canUse": "可使用",

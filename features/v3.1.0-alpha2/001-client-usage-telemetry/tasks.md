@@ -314,7 +314,7 @@
 
 - [x] **T045**：管理查询HTTP与资格测试
   **类型**：测试；**文件**：`src/backend/test/dsh/test_usage_analytics.py`。
-  **逻辑/验收**：先测超管/租管允许、普通/窄scope/无tenant拒绝、管理视图、JSON错误码、未知/预算/依赖失败；旧/dsh/usage语义保持。
+  **逻辑/验收**：先测系统管理员允许、子租户管理员/普通/窄scope/无tenant拒绝、管理视图、JSON错误码、未知/预算/依赖失败；旧/dsh/usage语义保持。
   **依赖**：T044。
   **覆盖 AC**：AC-01、AC-04、AC-05、AC-08、AC-09、AC-10、AC-11、AC-19、AC-35、AC-37、AC-38、AC-39、AC-40。
 

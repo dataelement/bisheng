@@ -4486,6 +4486,7 @@
       "models": "Model permissions",
       "credits": "Credit settings",
       "usage": "Usage",
+      "usageAnalysis": "Usage analysis",
       "visibility": "Visibility",
       "searchRole": "Search roles…",
       "canUse": "Can use",
