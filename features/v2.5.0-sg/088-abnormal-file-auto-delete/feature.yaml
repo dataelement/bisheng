@@ -32,6 +32,7 @@ confirmed_decisions:
 known_gaps:
   - version_or_distribution_entries_may_be_skipped
   - physical_cleanup_follows_recycle_retention
+  - existing_f125_update_time_corruption_unrecoverable
   - no_weekend_or_holiday_adjustment
 open_questions: []
 acceptance_reference: null

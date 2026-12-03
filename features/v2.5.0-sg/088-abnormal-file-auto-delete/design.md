@@ -25,7 +25,7 @@
 | INV-088-3 | 未满自然 24 小时不删 | `update_time <= now-24h` | 边界测试 |
 | INV-088-4 | 不绕过现有删除保护 | 调用 `KnowledgeSpaceService.delete_file`（含版本/分发/收藏/纠错），进入回收站 | 服务层测试 |
 | INV-088-5 | 失败不强删、不半删 | 删除失败跳过；回收站保留期/清理沿用现有任务 | 故障注入测试 |
-| INV-088-6 | 租户隔离、幂等、可审计 | 每租户任务；行锁复核；唯一 root/batch；审计日志 | 多租户/重复运行测试 |
+| INV-088-6 | 租户隔离、幂等、可审计 | 每租户任务；`abnormal_auto_delete_claimed_at` 原子认领＋15 分钟 TTL；行锁复核；审计日志 | 多租户/并发/重复运行测试 |
 
 ## 3. 数据与迁移
 
@@ -36,8 +36,10 @@
 迁移 `v2_6_0_f125_abnormal_auto_delete`：
 
 1. `column_exists` 检查后加列。
-2. `UPDATE knowledgefile SET abnormal_auto_delete_exempt=1 WHERE status IN (3,6,7)`（上线时已有异常记录全部豁免）。
+2. `UPDATE knowledgefile SET abnormal_auto_delete_exempt=1, update_time=update_time WHERE status IN (3,6,7)`（上线时已有异常记录全部豁免；显式写回 `update_time`，避免 `ON UPDATE CURRENT_TIMESTAMP` 把历史失败时间改成部署时间）。
 3. 回退删列；已删除数据不恢复。
+
+迁移 `v2_6_0_f126_abnormal_auto_delete_claim`：新增 `abnormal_auto_delete_claimed_at DATETIME NULL`，用于并发认领；回退删列。
 
 不新增表；不改变状态枚举、回收站表和现有索引。任务查询复用 `idx_kfile_tenant_status_deleted`，按 `update_time` 过滤。
 
@@ -83,6 +85,7 @@ sequenceDiagram
   Beat->>TenantTask: fanout per tenant
   TenantTask->>Repo: list candidates (limit 200)
   loop each candidate
+    TenantTask->>Repo: atomic claim (claimed_at, 15m TTL)
     TenantTask->>Repo: lock row + recheck status/category/exempt/time
     TenantTask->>Space: delete_file(skip_space_permission, require_statuses={3,7})
     Space-->>TenantTask: soft-delete into recycle bin
@@ -103,7 +106,7 @@ sequenceDiagram
 - 新 Beat 根任务 `fanout_abnormal_auto_delete`：取 `DEFAULT_TENANT_ID` ＋ `TenantDao.aget_children_ids_active(DEFAULT_TENANT_ID)`，为每租户投递 `auto_delete_abnormal_files(tenant_id)`。
 - 根任务 hourly（`15 * * * *`）；子任务在 knowledge 队列，设置 `set_current_tenant_id(tenant_id)`。
 - 子任务每次最多处理 200 条；处理完即结束，未处理的下轮继续。
-- 并发/重复：行锁＋状态复核＋删除服务状态检查；同一文件不会重复删除/回收；重复任务可能产生一次跳过日志，不产生额外副作用。
+- 并发/重复：先原子认领（`UPDATE ... WHERE claimed_at IS NULL OR claimed_at < now-15m`，只有一个任务 rowcount=1），再行锁复核并调用删除；删除成功/失败后释放认领。崩溃时认领 15 分钟后可被下一轮接管。同一文件不会重复回收，重复任务只产生跳过日志。
 - 计数日志：`scanned/deleted/skipped/failed`，含 tenant_id、耗时；不记录正文。
 
 ## 7. 前端提示
@@ -124,7 +127,7 @@ sequenceDiagram
 | AC-04 失败保护 | 写冻结/删除拒绝注入；断言无半删、可重试 | 171 故障注入或共享环境 |
 | AC-05 多租户 | 两租户服务测试 | 171 有第二租户时验证 |
 | AC-06 提示 | 前端 helper/弹窗/三语言测试 | 页面确认 |
-| AC-07 幂等 | 重复/并发调用任务 | 任务重跑 |
+| AC-07 幂等 | 两个任务并发处理同一记录；重复运行 | 只有一个任务获得认领并删除；只产生一批回收、一条审计；重跑不再删除 |
 
 **未验证边界：** 真实对象存储/ES/Milvus/OpenFGA 的清理结果、真实 171 定时任务窗口、版本/分发入口的删除拒绝。开发期不启动全栈。
 
@@ -141,6 +144,7 @@ sequenceDiagram
 | Q1 | 版本/分发入口记录的自动删除被拒绝 | 已知限制，人工处理；是否扩展服务 DI 待业务决定 |
 | Q2 | 对象存储/索引清理在回收站保留期到期后由现有任务处理 | 本特性不立即物理清理，符合用户回收站语义 |
 | Q3 | 历史异常记录永不自动删（含再次终态） | 用户 D-04 的保守实现 |
+| Q4 | 171 已执行旧版 f125 的环境，历史异常行 `update_time` 已被改成部署时间；原值无备份时不可恢复 | 历史行已豁免、不会自动删除；仅展示/排序受影响。新迁移不再覆盖，需用备份恢复原值或接受现状 |
 
 | 版本 | 日期 | 变更 |
 |---|---|---|

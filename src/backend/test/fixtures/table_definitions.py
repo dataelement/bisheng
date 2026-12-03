@@ -428,6 +428,7 @@ CREATE TABLE IF NOT EXISTS knowledgefile (
     user_metadata JSON,
     remark VARCHAR(4096) DEFAULT '',
     abnormal_auto_delete_exempt INTEGER NOT NULL DEFAULT 0,
+    abnormal_auto_delete_claimed_at DATETIME,
     file_encoding VARCHAR(64),
     file_subcategory_code VARCHAR(16),
     file_subcategory_source VARCHAR(16),

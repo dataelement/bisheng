@@ -1,3 +1,4 @@
+import asyncio
 import json
 from datetime import datetime, timedelta
 from types import SimpleNamespace
@@ -5,6 +6,10 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from bisheng.knowledge.domain.models.knowledge_file import FileType, KnowledgeFile
+from bisheng.knowledge.domain.repositories.implementations.knowledge_file_repository_impl import (
+    KnowledgeFileRepositoryImpl,
+)
 from bisheng.knowledge.domain.services.abnormal_auto_delete_service import (
     AbnormalAutoDeleteService,
     auto_delete_category,
@@ -66,6 +71,8 @@ class _Repo:
         self.session = SimpleNamespace(commit=AsyncMock(), rollback=AsyncMock())
         self.cutoff = None
         self.limit = None
+        self.claimed_ids: set[int] = set()
+        self.deleted_ids: set[int] = set()
 
     async def list_auto_delete_candidates(self, *, cutoff, limit):
         self.cutoff = cutoff
@@ -78,10 +85,20 @@ class _Repo:
     async def has_document_version(self, file_id):
         return file_id in self.versioned_ids
 
+    async def claim_auto_delete(self, file_id, *, now, stale_before, cutoff):
+        if file_id in self.deleted_ids or file_id in self.claimed_ids:
+            return False
+        self.claimed_ids.add(file_id)
+        return True
+
+    async def release_auto_delete_claim(self, file_id):
+        self.claimed_ids.discard(file_id)
+
 
 class _Space:
-    def __init__(self, failing_ids=()):
+    def __init__(self, failing_ids=(), repo=None):
         self.failing_ids = set(failing_ids)
+        self.repo = repo
         self.deleted = []
 
     async def delete_file(self, file_id, *, skip_space_permission, require_statuses):
@@ -90,6 +107,8 @@ class _Space:
         if file_id in self.failing_ids:
             raise RuntimeError("protected by distribution")
         self.deleted.append(file_id)
+        if self.repo is not None:
+            self.repo.deleted_ids.add(file_id)
 
 
 @pytest.mark.asyncio
@@ -159,3 +178,53 @@ async def test_service_skips_candidate_that_became_exempt_or_too_young(monkeypat
 
     assert result["skipped"] == 1
     assert space.deleted == []
+
+
+@pytest.mark.asyncio
+async def test_concurrent_services_delete_a_file_once(monkeypatch):
+    now = datetime(2026, 12, 3, 12, 0)
+    candidate = _file(99, 3, _remark(10958, "encrypted"))
+    repo = _Repo([candidate], {99: candidate})
+    space = _Space(repo=repo)
+    audit = AsyncMock()
+    monkeypatch.setattr(
+        "bisheng.knowledge.domain.services.abnormal_auto_delete_service.AuditLogDao.ainsert_v2",
+        audit,
+    )
+
+    def make_service():
+        return AbnormalAutoDeleteService(
+            tenant_id=1,
+            file_repository=repo,
+            now=now,
+            space_service_factory=lambda tenant_id: space,
+        )
+
+    await asyncio.gather(make_service().run(), make_service().run())
+
+    assert space.deleted == [99]
+    assert audit.await_count == 1
+
+
+@pytest.mark.asyncio
+async def test_repository_claim_is_atomic(async_db_session):
+    now = datetime(2026, 12, 3, 12, 0)
+    async_db_session.add(
+        KnowledgeFile(
+            id=500,
+            tenant_id=1,
+            knowledge_id=10,
+            file_name="a.pdf",
+            file_type=FileType.FILE.value,
+            status=3,
+            update_time=now - timedelta(hours=25),
+        )
+    )
+    await async_db_session.commit()
+    repo = KnowledgeFileRepositoryImpl(async_db_session)
+
+    kwargs = {"now": now, "stale_before": now - timedelta(minutes=15), "cutoff": now - timedelta(hours=24)}
+    assert await repo.claim_auto_delete(500, **kwargs) is True
+    assert await repo.claim_auto_delete(500, **kwargs) is False
+    await repo.release_auto_delete_claim(500)
+    assert await repo.claim_auto_delete(500, **kwargs) is True

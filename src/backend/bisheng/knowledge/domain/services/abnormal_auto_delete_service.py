@@ -18,6 +18,7 @@ from bisheng.knowledge.domain.services.knowledge_space_service import KnowledgeS
 logger = logging.getLogger(__name__)
 
 AUTO_DELETE_AGE = timedelta(hours=24)
+CLAIM_TTL = timedelta(minutes=15)
 DEFAULT_BATCH_SIZE = 200
 STALE_MEMBERSHIP_MARKER = "stale membership generation"
 _SYSTEM_USER_NAME = "system-auto-delete"
@@ -102,47 +103,84 @@ class AbnormalAutoDeleteService:
                 counts["skipped"] += 1
                 continue
             file_id = int(candidate.id)
-            locked = await self.file_repository.lock_abnormal_source_file(file_id)
-            if locked is None:
-                await self.file_repository.session.rollback()
-                counts["skipped"] += 1
-                continue
-            current_category = auto_delete_category(locked.status, locked.remark)
-            if (
-                current_category is None
-                or bool(locked.abnormal_auto_delete_exempt)
-                or int(locked.status or -1)
-                not in {KnowledgeFileStatus.FAILED.value, KnowledgeFileStatus.VIOLATION.value}
-                or locked.update_time is None
-                or locked.update_time > cutoff
-                or getattr(locked, "reference_document_id", None) is not None
-                or getattr(locked, "entry_type", None) is not None
-                or await self.file_repository.has_document_version(file_id)
-            ):
-                # Version/distribution entries stay for the manual delete flow.
-                await self.file_repository.session.commit()
-                counts["skipped"] += 1
-                continue
-            category = current_category
-            await self.file_repository.session.commit()
-
             try:
-                await self._space_service().delete_file(
+                claimed = await self.file_repository.claim_auto_delete(
                     file_id,
-                    skip_space_permission=True,
-                    require_statuses={KnowledgeFileStatus.FAILED.value, KnowledgeFileStatus.VIOLATION.value},
+                    now=self.now,
+                    stale_before=self.now - CLAIM_TTL,
+                    cutoff=cutoff,
                 )
-                counts["deleted"] += 1
-                await self._audit(file_id, category, "deleted_to_recycle")
             except Exception:
                 logger.exception(
-                    "abnormal auto delete rejected tenant=%s file_id=%s category=%s",
+                    "abnormal auto delete claim failed tenant=%s file_id=%s",
                     self.tenant_id,
                     file_id,
-                    category,
                 )
                 counts["failed"] += 1
-                await self._audit(file_id, category, "delete_failed")
+                continue
+            if not claimed:
+                counts["skipped"] += 1
+                continue
+
+            try:
+                locked = await self.file_repository.lock_abnormal_source_file(file_id)
+                if locked is None:
+                    await self.file_repository.session.rollback()
+                    counts["skipped"] += 1
+                    continue
+                current_category = auto_delete_category(locked.status, locked.remark)
+                if (
+                    current_category is None
+                    or bool(locked.abnormal_auto_delete_exempt)
+                    or int(locked.status or -1)
+                    not in {KnowledgeFileStatus.FAILED.value, KnowledgeFileStatus.VIOLATION.value}
+                    or locked.update_time is None
+                    or locked.update_time > cutoff
+                    or getattr(locked, "reference_document_id", None) is not None
+                    or getattr(locked, "entry_type", None) is not None
+                    or await self.file_repository.has_document_version(file_id)
+                ):
+                    # Version/distribution entries stay for the manual delete flow.
+                    await self.file_repository.session.commit()
+                    counts["skipped"] += 1
+                    continue
+                category = current_category
+                await self.file_repository.session.commit()
+
+                try:
+                    await self._space_service().delete_file(
+                        file_id,
+                        skip_space_permission=True,
+                        require_statuses={KnowledgeFileStatus.FAILED.value, KnowledgeFileStatus.VIOLATION.value},
+                    )
+                    counts["deleted"] += 1
+                    await self._audit(file_id, category, "deleted_to_recycle")
+                except Exception:
+                    logger.exception(
+                        "abnormal auto delete rejected tenant=%s file_id=%s category=%s",
+                        self.tenant_id,
+                        file_id,
+                        category,
+                    )
+                    counts["failed"] += 1
+                    await self._audit(file_id, category, "delete_failed")
+            except Exception:
+                logger.exception(
+                    "abnormal auto delete recheck failed tenant=%s file_id=%s",
+                    self.tenant_id,
+                    file_id,
+                )
+                counts["failed"] += 1
+            finally:
+                try:
+                    await self.file_repository.release_auto_delete_claim(file_id)
+                except Exception:
+                    # The claim expires by TTL; the next hourly run can take over.
+                    logger.exception(
+                        "abnormal auto delete claim release failed tenant=%s file_id=%s",
+                        self.tenant_id,
+                        file_id,
+                    )
         logger.info("abnormal auto delete tenant=%s %s", self.tenant_id, counts)
         return counts
 
