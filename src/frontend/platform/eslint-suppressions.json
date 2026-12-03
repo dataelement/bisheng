@@ -2024,7 +2024,7 @@
       "count": 1
     },
     "react-hooks/exhaustive-deps": {
-      "count": 2
+      "count": 1
     }
   },
   "src/pages/LogPage/useAppLog/dailyChatDetail.tsx": {
