@@ -1,13 +1,27 @@
-"""Exact saved-tool name lookup within the invoking tenant."""
+"""Saved-tool reads within the invoking tenant."""
 
-from sqlmodel import select
+from sqlmodel import col, or_, select
 
 from bisheng.core.context.tenant import set_admin_scope_tenant_id, set_current_tenant_id, strict_tenant_filter
 from bisheng.core.database import get_async_db_session
+from bisheng.tool.domain.const import ToolPresetType
 from bisheng.tool.domain.models.gpts_tools import GptsTools, GptsToolsType
 
 
 class SavedToolRepository:
+    @staticmethod
+    async def list_for_assistant(user_id: int, page: int, page_size: int) -> list[GptsTools]:
+        statement = (
+            select(GptsTools)
+            .where(or_(GptsTools.user_id == user_id, GptsTools.is_preset == ToolPresetType.PRESET.value))
+            .where(GptsTools.is_delete == 0)
+            .order_by(col(GptsTools.create_time).desc(), col(GptsTools.id).desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+        async with get_async_db_session() as session:
+            return list((await session.exec(statement)).all())
+
     @staticmethod
     async def load_by_name(tenant_id: int, name: str) -> tuple[GptsTools | None, GptsToolsType | None]:
         tenant_token = set_current_tenant_id(tenant_id)

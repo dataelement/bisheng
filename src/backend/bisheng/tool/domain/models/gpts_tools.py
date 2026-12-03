@@ -340,23 +340,6 @@ class GptsToolsDao(GptsToolsBase):
             return result.all()
 
     @classmethod
-    def get_list_by_user(cls, user_id: int, page: int = 0, page_size: int = 0) -> list[GptsTools]:
-        """
-        Get all the tools available to your users
-        """
-        with get_sync_db_session() as session:
-            statement = (
-                select(GptsTools)
-                .where(or_(GptsTools.user_id == user_id, GptsTools.is_preset == ToolPresetType.PRESET.value))
-                .where(GptsTools.is_delete == 0)
-            )
-            if page and page_size:
-                statement = statement.offset((page - 1) * page_size).limit(page_size)
-            statement = statement.order_by(GptsTools.create_time.desc())
-            list_tools = session.exec(statement).all()
-            return list_tools
-
-    @classmethod
     def get_list_by_type(cls, tool_type_ids: list[int]) -> list[GptsTools]:
         """
         Get all the tools under the Tools category
