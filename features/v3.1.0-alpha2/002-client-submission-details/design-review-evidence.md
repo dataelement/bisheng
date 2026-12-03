@@ -3,7 +3,7 @@
 - 日期：2026-12-03。
 - 对象：[design D1](./design.md)、[spec S2](./spec.md)、[版本契约](../release-contract.md)。
 - 方法：主 agent 按 [sdd-review 设计清单](../../../.claude/skills/sdd-review/references/design-checklist.md) 的 24 项和 constitution C1–C8 核查；未调用独立评审 agent。
-- 结论：[design-review.md](./design-review.md) 为 `LGTM`，表示设计文档审查通过，**D1 待用户确认，功能尚未实现**。
+- 结论：[design-review.md](./design-review.md) 为 `LGTM`，设计文档审查后已由用户“确认”批准。以下保留设计阶段证据，当前实现进展见 tasks 与后续 validation。
 - 用户明确修正：事件尚未发版，不考虑兼容。设计已删除正文单独能力发现、新旧端协议协商/降级和新增字段历史兼容，限定为原事件两个字段、原始埋点、原 T+1 活动表及授权明细读取。
 
 ## 1. 代码与探针证据
@@ -88,4 +88,4 @@
 
 设计文件、S2、需求基线、版本契约和客户端配套文档已按用户最新指令同步；检查相对链接、AC 追溯、字段约束、24 项清单和 JSON 证据，两个仓库本阶段仅改文档。没有为当前不需要的兼容、审计或投影增加待实现任务。
 
-按 [SDD Guide §3](../../../docs/SDD-Guide.md) 及项目 [sdd-review SKILL](../../../.claude/skills/sdd-review/SKILL.md) 的“等待用户确认”，D1 具体设计确认前不创建 QA/tasks 或业务代码。用户确认后进入八列 QA 参考、任务拆解及实现，不重复询问已经明确撤回的兼容范围。
+三个固定确认点均已完成，当前进入八列 QA 参考、任务拆解及实现；不重复询问已经明确撤回的兼容范围。此报告仅为设计阶段清单，功能验证另外记录。

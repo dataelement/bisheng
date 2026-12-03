@@ -1,19 +1,21 @@
 # Spec Discovery：客户端主动提交正文与明细查询
 
 - 日期：2026-12-03。
-- 状态：Discovery、S1 已确认；随后按用户“事件还没发版，不考虑兼容”修订为 [spec S2](./spec.md)，进入 D1 设计评审，尚未实现。
+- 状态：Discovery、S1 已确认；随后按用户“事件还没发版，不考虑兼容”修订为 [spec S2](./spec.md)；D1 已获用户“确认”，两仓已实现，开发验证与限制见 [validation.md](./validation.md)。
 - 需求唯一基线：[requirements.md](./requirements.md)，包含截图业务要求和本轮确认原文。
 - 流程：Full SDD。本轮扩展跨仓采集契约并新增正文读取能力，不能采用无契约变化的 hotfix 流程。
 - 约束：[alpha2 版本契约](../release-contract.md)、[SDD Guide](../../../docs/SDD-Guide.md)、[constitution](../../../docs/constitution.md)。
 
 ## 1. 两仓独立基线
 
-| 仓库 | 最新远端基线（2026-12-03 fetch） | 独立工作分支 |
+| 仓库 | 需求核查时远端基线（2026-12-03 fetch） | 独立工作分支 |
 | --- | --- | --- |
 | dataelement/bisheng | feat/3.1.0-alpha2 / fa69d0ab1997eaaeb59414e9e828a3cb4097ffda | codex/alpha2-client-submission-details |
 | dataelement/bisheng-desktop（本地项目名 bisheng-work） | V1.4.0 / 80f46957fd338b3cd8cc1e446b0f13586719038d | codex/v140-client-submission-details |
 
 两仓均已创建隔离 worktree，未切换或清理原工作区。正式规格维护在本目录，客户端企业文档只登记配套范围和规格位置，不复制一套 AC。
+
+S1 文档已快进推送目标分支：BiSheng `017c8976c053a2cad10c6a6709fccae1f932a0e3`、客户端 `e2141da3245032affd99897edd75e05932d98fdd`。本轮 D1 及代码在包含这两个最新基线的原独立分支推进。
 
 ## 2. 已核实的现状
 
@@ -35,9 +37,9 @@
 
 T+1、租户缺失默认 1、无全量回填、无 Gateway 中间表、无强一致投影及无持久化采集队列继续沿用。部门历史、自动任务分类、内容主题分析与界面均不扩展。
 
-## 4. 下一阶段边界
+## 4. 已确认的推进与交付边界
 
 - S1 已经用户确认，S2 已记录用户对未发布事件兼容要求的直接修正，不重复请求确认该范围修正。
-- 当前编写并评审 design，明确两个新字段、正文/附件提取、数据大小边界、原始及 T+1 字段、读取权限、分页和日期重读。
-- design 经评审及用户确认后，再生成八列 QA 参考用例、tasks，推进实现、任务审查、E2E 与合入前审查。
-- S1 文档已合入并推送 alpha2 / V1.4.0；当前在原独立分支推进 D1，不提前创建 tasks/test-cases，未修改业务代码、安装依赖、运行功能测试或部署。
+- D1 已评审并经用户确认；已生成八列 QA 参考及 tasks，并实现原事件两个字段、数据边界、原始及 T+1 扩展、读取权限、稳定分页和日期重读。
+- 逐任务复核、自动测试和 E2E 覆盖分别记录在 task-reviews、validation 及 e2e-report；QA 用例保持待执行，不将隔离依赖的测试当作生产验收。
+- 本轮仅在两仓独立分支开发和本地提交；S1 文档此前已推送，两仓本轮代码未自动合入、推送或部署，没有历史回填。

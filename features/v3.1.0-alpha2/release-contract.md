@@ -5,7 +5,7 @@
 - BiSheng 基线：`origin/feat/3.1.0-alpha2` / `21c0c9a0843b497e1c3ca74b2f155b220facab4f`，2026-12-01 fetch。
 - 客户端配套基线：`bisheng-work` 的 `origin/V1.4.0` / `25173d401471f6e15e5b8cfe3d1d03d913a8ed24`。
 - 本版本 F001：客户端使用分析埋点与数据查询；Discovery 与 [spec S1](./001-client-usage-telemetry/spec.md) 已于 2026-12-01 获用户确认；[design D1](./001-client-usage-telemetry/design.md) 已于2026-12-02经用户确认，双仓实现与开发验证已完成，环境验收限制见F001 validation。
-- 本版本 F002：[客户端主动提交正文、附件标记与提交明细](./002-client-submission-details/spec.md)；2026-12-03 Discovery、S1 已经用户确认，随后用户明确事件未发布、不考虑新旧端兼容，已修订为 S2；[D1 设计](./002-client-submission-details/design.md) 待确认，尚未实现。独立基线为 BiSheng `fa69d0ab1997eaaeb59414e9e828a3cb4097ffda`、客户端 `80f46957fd338b3cd8cc1e446b0f13586719038d`，分支分别为 `codex/alpha2-client-submission-details`、`codex/v140-client-submission-details`；S1 文档已合入远端 alpha2 `017c8976c0`、V1.4.0 `e2141da3`。
+- 本版本 F002：[客户端主动提交正文、附件标记与提交明细](./002-client-submission-details/spec.md)；2026-12-03 Discovery/S1、S2 用户修正及 [D1](./002-client-submission-details/design.md) 确认完成。两仓源码本地提交为 BiSheng `bb43f906db`、客户端 `35d32366`，分支 `codex/alpha2-client-submission-details`、`codex/v140-client-submission-details`，包含最新基线 alpha2 `017c8976c0` / V1.4.0 `e2141da3`。原事件直接新增两个字段，无新旧端兼容。后端 387/5、客户端专项 67 通过，Desktop/Web 构建通过；客户端全量 2 项基线 UI 失败及全仓边界漂移保留，详见 [验证](./002-client-submission-details/validation.md)。本轮代码未推送、合入或部署。
 
 ## 表 1：领域对象归属
 
@@ -79,3 +79,4 @@
 | 2026-12-02 | Lite补充修复旧turn关闭隔离、cursor完整性、403类型、全响应格预算及混合日空值，97任务/L1完成、41条AC不变、44条QA待执行。 | 后端602通过；客户端57专项、全量5260通过/11跳过/1原生时序失败，基线/当前串行各2通过；未部署/回填 |
 | 2026-12-03 | 用户授权新增 F002：正文直接随原 submission_id 采集、附件标记与提交明细读取，沿用 T+1 及旧租户默认 1。登记最新双仓基线、独立分支和对 F001 AC-41 的限定扩展；S1 及 CU-INV-12/13 的异常兼容收口待规格确认。 | Discovery 已确认；规格文档阶段，未设计、实现、推送或部署 |
 | 2026-12-03 | S1 文档按用户指令合入并推送两仓目标分支；用户“确认继续开发”确认 S1，随后明确“事件还没发版，不考虑兼容”。修订 S2、CU-INV-12，直接增加两个字段，收回正文能力协商、旧端降级及新字段历史兼容建议；完成 D1 草案。 | D1 设计阶段；原历史缺 tenant 默认 1 不变，未修改业务代码或部署 |
+| 2026-12-03 | 用户确认 D1，完成两仓原事件正文/附件、原 T+1 扩展、租户明细 API 及 SDD 开发验证；原看板计算与历史租户规则不变，修复首屏短页完整性。 | 双仓独立分支本地提交；七维 PASS_WITH_WARNINGS，保留客户端既有全仓门禁问题；QA/真实环境待验，无新推送、合入、部署或回填 |

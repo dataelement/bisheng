@@ -1,6 +1,6 @@
 # Design：客户端提交事件增加正文、附件标记及明细读取
 
-**版本**：D1，2026-12-03，设计草案待确认；尚未实现。
+**版本**：D1，2026-12-03，已经用户“确认”批准，两仓代码及开发验证完成；实际结果与环境限制见 [validation](./validation.md)。
 **需求**：[spec S2](./spec.md)、[需求基线](./requirements.md)。S1 已确认；S2 按用户“事件还没发版，不考虑兼容”的明确修正更新。
 **约束**：[版本契约](../release-contract.md)、[constitution](../../../docs/constitution.md) C1–C8；流程遵循 [SDD Guide](../../../docs/SDD-Guide.md)。tasks 和 QA 用例在设计确认后生成。
 
@@ -16,7 +16,7 @@
 - 新字段只属于用户主动提交事件，不能进入执行跨度或采集检查点。总体采集仍使用现有 `usage_telemetry.version=1` 和后端 `client_usage_telemetry.enabled`，不新增正文专用开关。
 - 一次提交仍以租户、用户、事件类型及原提交 ID 去重；正文、附件、同步时间不进入去重键。排队、失败、取消、后续模型调用均不改变已接受提交。
 - 原上报上限保持每批 32 条 / 256 KiB，队列 256 条 / 512 KiB、60 秒 TTL、原网络重试次数不变；增加正文后必须同时按实际 JSON 字节选取批次。
-- 正文 UTF-8 上限 64 KiB；单个提交事件 JSON 上限 128 KiB。超限或提取失败时 `query_text=null`，保留同一提交和可确定的附件布尔值；不截断后伪装成完整原文，不影响业务发送。
+- 正文 UTF-8 上限 64 KiB；采集端单个提交事件 JSON 上限 128 KiB。超限或提取失败时 `query_text=null`，保留同一提交和可确定的附件布尔值；不截断后伪装成完整原文，不影响业务发送。服务端直接验证正文上限和原 256 KiB 批次上限。
 - 明细只查询已结束的上海统计日期；单次请求范围最多 31 天、每页 1–100 条（默认 50），完整 JSON 响应最多 2 MiB。上述是本接口边界，不改变原指标接口预算。
 
 ## 3. 方案对比与选定
@@ -56,9 +56,9 @@
 - **原因**：同毫秒多条提交需要唯一 tie-breaker；游标只指定当前授权范围中的读取位置，不是访问凭证，不需要另建签名密钥或会话系统。T+1 不保证补跑期间快照，补跑日期重新从首屏读取并按原提交身份去重。
 - **重新考虑条件**：业务明确要求跨补跑不变快照或永久变更消费，当前不实施。
 
-## 4. 系统现状与拟修改内容
+## 4. 当前实现
 
-**核查基线**：毕昇 `017c8976c053a2cad10c6a6709fccae1f932a0e3`，客户端 `e2141da3245032affd99897edd75e05932d98fdd`；这两个提交仅合入 S1 文档，功能代码仍是 F001 已合入版本。以下明确区分已有与计划，不将设计描述成已实现。
+**核查基线**：毕昇 `017c8976c053a2cad10c6a6709fccae1f932a0e3`，客户端 `e2141da3245032affd99897edd75e05932d98fdd`；这两个提交仅合入 S1 文档。D1 确认后，已实现双字段采集/DTO、T+1 扩展与明细服务/API；代码分别本地提交为 `bb43f906db` 和 `35d32366`。自动验证及已有门禁问题见 validation，下面手动环境清单仍待执行。
 
 ### 4.1 主链路
 
@@ -74,11 +74,11 @@ flowchart LR
 ```
 
 1. **已有**：`usage-harness.js` 在接受钩子过滤新用户输入、内部消息及技术重试，优先取 `rpcId`，否则取 `message.id`，记录接受时间及会话。
-2. **计划**：同一监听器在异步解析主会话前，立即取得本次 `query_text` 和 `has_attachment`；与原提交对象一起发布，沿用连接代际检查。
+2. **本次实现**：同一监听器在异步解析主会话前，立即取得本次 `query_text` 和 `has_attachment`；与原提交对象一起发布，沿用连接代际检查。
 3. **已有 + 扩展**：`usage-telemetry.js` 保留普通内存队列与重试，只扩展两个字段及按实际字节组批；Desktop broker 和 Headless 仍走既有认证传输，无正文能力发现或旧端降级。
 4. **已有 + 扩展**：`UserSubmissionEventData` 接收两个必带字段；服务端从 principal 注入 tenant/user，原存储 ID 不变；ES `create` 重复冲突仍忽略，不改成按正文覆盖。
 5. **已有 + 扩展**：`ClientUsageRawRepository` 解开事件名前缀，`sync_client_activity` 把两个字段写到同一提交记录；`capture` 行和其他两张表不增加正文。
-6. **计划**：新明细服务经现有管理读取资格校验，读取活动表中 `record_kind=submission`；不查询当前有效成员名单来筛除离职或禁用用户。
+6. **本次实现**：新明细服务经现有管理读取资格校验，读取活动表中 `record_kind=submission`；不查询当前有效成员名单来筛除离职或禁用用户。
 
 ### 4.2 事件及表字段
 
@@ -97,7 +97,7 @@ DTO 继续 `extra=forbid`，`has_attachment` 不接受字符串或数字转换�
 
 ### 4.3 客户端提取和大小控制
 
-- 在现有 `usage-harness.js` 内增加局部文本/附件提取函数及相应声明，不引入 SDK 私有方法、底座修改或新依赖。
+- 在现有 `usage-harness.js` 内增加局部文本/附件提取函数，公开方法签名及声明保持；新增事件字段声明在 `usage-telemetry.d.ts` 同步。不引入 SDK 私有方法、底座修改或新依赖。
 - 先累计文本 UTF-8 长度再连接，避免为超限输入再复制大字符串；保留原字符串中的空白和换行。只支持当前公开 text/file/image 内容结构；不可识别内容不冒称完整正文，使用 null 并记录无正文的诊断计数。
 - 结果连同原事件序列化后若超过 128 KiB，将正文置 null，附件标记保留。JSON 转义的字节开销同样计入；不只用字符串长度判断。
 - flush 按队列顺序选择到期事件，逐条累计 `{version:1,events:[...]}` 的实际 JSON 字节及分隔符，满足 32 条且不超过 256 KiB。未选事件保留原 ID、等待下一批；网络重试不改变提交身份或正文。
@@ -112,7 +112,7 @@ DTO 继续 `extra=forbid`，`has_attachment` 不接受字符串或数字转换�
 
 ### 4.5 模块职责
 
-| 位置 | 计划职责 | 边界 |
+| 位置 | 当前职责 | 边界 |
 | --- | --- | --- |
 | 客户端 `usage-harness.js/.d.ts` | 当前接受输入投影为两个字段 | 不读取附件或会话历史 |
 | 客户端 `usage-telemetry.js/.d.ts` | 新字段严格校验、字节组批 | 不做新旧端降级或落盘 |
@@ -137,6 +137,10 @@ DTO 继续 `extra=forbid`，`has_attachment` 不接受字符串或数字转换�
 | 同毫秒可有多次用户提交 | 只按时间翻页会漏记录 | 新仓储按 `event_time_ms,doc_key` 排序 |
 | `SyncResultsRepository` 是普通同步说明，不是强一致账本 | 当作版本屏障会改变原 T+1 机制 | 新服务只说明已知同步状态，补跑后按日期重读 |
 | 原事件 ID 是 create-only 的首次写入身份 | 重复统计或用正文变更另造 ID | 保留原 storage_id/doc_key，重复冲突不覆盖 |
+| 首屏精确 total 与请求大小可以确定应返回的 hits 数量 | 部分短页可能误报已结束并跳过提交 | 仓储首屏检查 `len(hits)==min(total,limit+1)`；后续页仍检查分片、排序及来源 |
+| 首次 T+1 之前活动索引可能不存在 | 将 queued 接收误当成已完成空日 | 明细返回依赖不可用；已有事实但普通同步说明缺失时返回 unknown |
+| 基线请求范围产物未登记 F001 接收/聚合两个路由 | 仅手工加本次路由会继续与真实应用不符 | 用原生成器一次生成，登记 F001 两路由和 F002 新路由 |
+| Desktop main 动态导入外置企业 contract，字段解析不内联在 main bundle | 仅搜索 main 的字段名会误报缺失，也可能忽略旧 node_modules 包 | 核对真实 resolve 属于本工作树，并用其 contract 及 Web 分发 contract 验证新版 DTO |
 
 ## 6. 对外契约与依赖
 
@@ -150,7 +154,7 @@ DTO 继续 `extra=forbid`，`has_attachment` 不接受字符串或数字转换�
 
 新字段缺失或类型错误返回现有 17020/HTTP 400；上报体超限使用 17021/HTTP 413；总体开关关闭仍为 17025/HTTP 503。不增加错误编码、正文能力字段或新的采集路由。
 
-### 6.2 提交明细查询（计划新增）
+### 6.2 提交明细查询
 
 `POST /api/v1/dsh/usage-analytics/submissions/query`，`RequestScope.TENANT`，沿用现有使用分析管理读取资格及完整数据范围。复用同一个管理授权 helper，使原聚合和新明细不各自维护一套管理员判定；新服务另外取得已认证的读取人 ID，用于游标上下文。
 
@@ -169,7 +173,7 @@ DTO 继续 `extra=forbid`，`has_attachment` 不接受字符串或数字转换�
 - `data/total`：明细数组及同条件精确总数，ES `track_total_hits=true`，检查 total 的 relation 为 eq。
 - 行字段白名单：`submission_id,tenant_id,user_id,user_name,accepted_at_ms,accepted_at,agent_session_id,root_session_id,query_text,has_attachment,user_department_infos,org_basis,stat_date,processed_at_ms`。`accepted_at` 为带 `+08:00` 的时间；接受毫秒取活动表 `event_time_ms`，不取处理时间。
 - `has_more/next_cursor`：当前固定范围的分页；2 MiB 响应预算可能令本页少于 limit，下一页从最后实际返回记录继续，不能越过未返回行。
-- `start_at/end_at/timezone` 和 `sync`：说明本次范围及已有活动表同步结果，不新增同步记录。sync 为 success/failed/unknown，并附已知截止日/更新时间；unknown 不作为空日已完成证据。
+- `start_at/end_at/timezone` 和 `sync`：说明本次范围及已有活动表同步结果，不新增同步记录。成功响应的 sync 为 success/unknown，并附已知截止日/更新时间；已知 failed 返回 503，unknown 不作为空日已完成证据。
 
 游标复用 `common.cursor.encode_cursor/decode_cursor`。context 为版本标识、可信 tenant、读取人和规范化筛选的摘要；key 为 `[issued_at_ms,event_time_ms,doc_key]`，ES 只使用后两项。有效期 24 小时，续页保留原 issued_at；验证结构、时间范围、64 个十六进制字符的 doc_key、上下文和有效期。游标未签名且不承担授权，每页认证、管理资格、数据范围及实际 tenant 校验独立执行；不会因可自行构造定位值而授予任何额外数据权限。
 
@@ -209,10 +213,13 @@ curl --fail-with-body "$BISHENG_BASE_URL/api/v1/dsh/usage-analytics/submissions/
 
 仍为普通尽力而为的埋点，断网、队列溢出、TTL 到期或进程退出可能丢记录；接受确认不是持久落盘保证。文本超过采集预算为 null，不进行内容截断或另外存大文本。T+1 日期补跑由现有方式执行，调用方管理日期重读；不新增自动补偿、全历史消费或快照。
 
-设计确认后生成八列 QA 参考和 tasks，再推进实现；当前没有 tasks、QA 或新版功能测试结果。
+设计已确认，已生成八列 QA 参考和 tasks。两仓实现和开发自动验证已完成，功能复核未发现未修复的高优先级缺陷；完整客户端回归及全仓边界的既有阻断仍保留。QA 用例由测试工程师执行，实际环境及交付边界见 validation。
 
 ## 修订历史
 
 | 日期 | 改动 | 触发原因 |
 | --- | --- | --- |
 | 2026-12-03 | D1 初稿：原提交事件两个字段、原始及 T+1 活动表扩展、授权固定分页明细；未实现 | S1 确认及用户明确“事件未发布，不考虑兼容” |
+| 2026-12-03 | 用户确认 D1；完成 QA 参考、任务拆解，开始双仓实现和行为测试 | 用户“确认” |
+| 2026-12-03 | 实现原事件双字段、严格 DTO、原 T+1 扩展及租户明细 API；补齐真实路由范围产物和首屏短页检查，明确同步失败响应 | 已确认 D1 的实现及逐层、跨仓行为验证；无新增兼容或生产机制 |
+| 2026-12-03 | 两仓源码本地提交、后端 387/5、客户端专项 67 通过，Desktop/Web 构建及分发核验完成；记录客户端 2 项基线 UI 失败和全仓边界既有漂移 | SDD 开发收尾；QA、真实中间件、Windows 和部署验收不冒充已通过 |
