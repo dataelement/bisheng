@@ -12,7 +12,7 @@
 | spec.md | ✅ 已评审 | 2026-12-03 用户确认 |
 | design.md | ✅ 已评审 | 2026-12-03 用户确认 |
 | tasks.md | ✅ 已拆解 | |
-| 实现 | 🔄 进行中 | 15 / 23（后端 Wave 0–2 已完成） |
+| 实现 | 🔄 进行中 | 20 / 23（后端 Wave 0–2、前端 Wave 3 已完成） |
 
 ---
 
@@ -168,35 +168,35 @@
 
 ## Wave 3：前端 Platform（`src/frontend/platform/`）
 
-- [ ] **T030**: 共享清单字段
+- [x] **T030**: 共享清单字段
   **文件**: `src/pages/ModelPage/manage/SharedTenantsField.tsx`（新，150 行以内）及 `.test.tsx`、`ModelConfig.tsx`（替换 Switch，保存时提交 `shared_child_ids`，显示 `sharing_pending_plan` 的 Alert）、`src/controllers/API/llm.ts`（类型）
   **逻辑**: `@bisheng/ui` Checkbox 列表加搜索、全选、清空和"已选 X / 共 Y"计数，结构参照 `dsh/PolicyScopePicker.tsx`；租户用 `getTenantsApi` 分页拉全，参照 `HeaderTenantScope.tsx:40-66`；下方加每日上限共用的提示。多租户关闭时不渲染。
   **vitest**: 全选、清空、搜索过滤、计数、保存时提交的 payload。
   **覆盖 AC**: AC-01, AC-04, AC-07
   **依赖**: T021
 
-- [ ] **T031**: 取消共享影响确认框
+- [x] **T031**: 取消共享影响确认框
   **文件**: `src/pages/ModelPage/manage/SharingImpactDialog.tsx`（新）及 `.test.tsx`、`ModelConfig.tsx`（保存前比较新旧清单）、`src/controllers/API/llm.ts`（`previewSharing`）
   **逻辑**: 清单有子租户被移除时，先调用预览，再打开确认框；只新增子租户时直接保存。确认框结构参照 `ModelRemovalDialog.tsx`：汇总表、按租户展开的明细、`LoadingState`、`check_complete=false` 时显示 Alert。点"取消"什么都不保存。
   **vitest**: 移除时弹框、只新增时不弹框、取消不调用保存、`check_complete=false` 时仍可确认。
   **覆盖 AC**: AC-10, AC-11, AC-12, AC-15
   **依赖**: T023, T030
 
-- [ ] **T032**: 挂载弹窗：选择提供方与待补充提醒
+- [x] **T032**: 挂载弹窗：选择提供方与待补充提醒
   **文件**: `src/pages/DepartmentPage/components/MountTenantDialog.tsx` 及测试、`src/controllers/API/department.ts`
   **逻辑**: 新增 Root 提供方的 Checkbox 多选，默认不选。提交时带上 `shared_server_ids`；请求失败后弹窗保留已选项，用户重试时原样提交。响应中 `model_settings_pending` 非空时，弹出 `notification.open({type:'warning'})`，列出缺配置的栏目，并给一个按钮切换到该租户的系统模型设置页。
   **vitest**: payload 中包含所选提供方；pending 非空时出现提醒；失败后已选项保留。
   **覆盖 AC**: AC-16, AC-18, AC-19
   **依赖**: T025
 
-- [ ] **T033**: 删除继承、覆盖相关界面
+- [x] **T033**: 删除继承、覆盖相关界面
   **文件**: 删除 `ModelSharingCoverage.tsx`、`SystemModelDiagnostics.tsx` 及其测试；修改 `ModelProviderRow.tsx`、`index.tsx`、`SystemModelConfig.tsx`、`SystemConfigBanners.tsx`（删除 `InheritedBadge`、`FallbackBlockedBanner`，改横幅文案）、`tabs/{Knowledge,Workbench,Workflow,Assis,Evaluation}Model.tsx`、`useSystemConfigEnvelope.ts` 及其测试、`src/controllers/API/systemModelSettings.ts`
   **逻辑**: 见 design §4.2。子租户横幅改为说明可选范围（本租户模型 + Root 共享给本租户的模型）；Root 横幅改为"仅用于 Root，新建子租户时复制一份作为初始配置"。
   **vitest**: 子租户页面不出现"恢复继承""继承自 Root""尚未共享给本租户"；Root 页面不出现"检查子租户继承影响"；提供方行不出现"共享覆盖"。
   **覆盖 AC**: AC-08, AC-21, AC-22
   **依赖**: T027
 
-- [ ] **T034**: i18n 三语同步
+- [x] **T034**: i18n 三语同步
   **文件**: `public/locales/{zh-Hans,en-US,ja}/model.json`、`bs.json`
   **逻辑**: 新增 T030–T033 使用的 key，删除不再使用的 key（`sharingCoverage*`、`restoreInheritance*`、`checkInheritanceImpact`、`inheritanceImpactCount`、`settingsInherited`、`settingsInvalidHelp`、`referenceStatus.not_shared` 等）。删除前 grep 确认无引用。`pnpm check-i18n` 必须通过。
   **覆盖 AC**: AC-01, AC-21
@@ -230,3 +230,7 @@
 - T027：`test/knowledge_unification/test_model_provider_sharing_writers.py::install_sharing` 默认把设置整理换成空函数；整理本身由 `test/llm/test_child_model_snapshot.py` 覆盖。
 - T028：测试放在 `test/llm/test_snapshot_child_model_defaults_script.py`，以复用快照测试的 SQLite 夹具；`test/scripts/` 目录不存在。
 - T029：脚本在两种模式下都输出当前为空的槽位（未复制的设置项从已保存的行读出），重复执行时管理员仍能拿到完整清单。
+- T027 补充：`GET /api/v1/llm` 新增 `root_only`，挂载弹窗用它列出全部 Root 提供方；保存清单允许包含当前已共享的停用子租户 → design 决策 2、修订记录。
+- T031：确认逻辑做成 `useSharingConfirm` hook，和确认框放在同一个文件里，`ModelConfig.tsx` 保持在 600 行以内。
+- T032：「去补充」按钮先切换管理视图到新租户，再打开 `?systemModel=<tab>`，定位到第一个有空项的设置。
+- T033：五个设置页保存后不再刷新 `system-model-settings*` 查询（诊断组件已删除，没有读取方）。

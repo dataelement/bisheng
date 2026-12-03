@@ -32,6 +32,17 @@ export interface LLMServerInfo {
   // True when the caller sees this server via Root → Child share.
   // Drives the readonly Badge + disabled edit buttons on the UI.
   is_root_shared_readonly: boolean;
+  // Child tenants this Root server is actually shared with. Filled for the
+  // global super admin in Root scope only.
+  shared_child_ids?: number[];
+  // An unfinished sharing operation of this server, if any.
+  sharing_pending_plan?: SharingPendingPlan | null;
+}
+
+export interface SharingPendingPlan {
+  id: string;
+  state: string;
+  operation: string;
 }
 
 export interface LLMServerUpsertReq {
@@ -42,9 +53,9 @@ export interface LLMServerUpsertReq {
   limit_flag?: boolean;
   limit?: number;
   config?: Record<string, unknown>;
-  // Root-only switch; true fans out to all Children via FGA shared_with
-  // tuples. Ignored by the backend when the target tenant is not Root.
-  share_to_children?: boolean;
+  // Child tenants to share this Root server with; an empty list shares with
+  // none. Ignored by the backend when the target tenant is not Root.
+  shared_child_ids?: number[];
   models: Array<{
     id?: number;
     name: string;
@@ -60,12 +71,42 @@ export async function listLLMServers(): Promise<LLMServerInfo[]> {
   return await axios.get("/api/v1/llm");
 }
 
-/** Root-owned servers currently shared to ≥1 Child (mount-preview dialog).
- *  Super-admin only; non-super callers receive HTTP 403. */
-export async function listSharedLLMServersForMountPreview(): Promise<
-  LLMServerInfo[]
-> {
-  return await axios.get("/api/v1/llm", { params: { only_shared: true } });
+/** Every Root-owned server, whatever the admin scope (mount dialog provider
+ *  selection). Super-admin only; non-super callers receive HTTP 403. */
+export async function listRootLLMServers(): Promise<LLMServerInfo[]> {
+  return await axios.get("/api/v1/llm", { params: { root_only: true } });
+}
+
+export interface SharingClearedSlot {
+  key: string;
+  slot_key: string;
+  model_id: number;
+  model_name: string | null;
+}
+
+export interface SharingRemovedTenant {
+  tenant_id: number;
+  tenant_name: string | null;
+  cleared_slots: SharingClearedSlot[];
+  source_counts: Record<string, number>;
+  sources: Array<{ type: string; id: string; name: string }>;
+  sources_more: boolean;
+}
+
+export interface SharingPreview {
+  server_id: number;
+  removed: SharingRemovedTenant[];
+  check_complete: boolean;
+}
+
+/** What saving ``sharedChildIds`` takes away from the children removed from the list. */
+export async function previewSharingChange(
+  serverId: number,
+  sharedChildIds: number[],
+): Promise<SharingPreview> {
+  return await axios.post(`/api/v1/llm/${serverId}/sharing-preview`, {
+    shared_child_ids: sharedChildIds,
+  });
 }
 
 export async function getLLMServerDetail(

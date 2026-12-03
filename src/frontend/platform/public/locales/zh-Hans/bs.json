@@ -4587,7 +4587,14 @@
     "selectionDeprecatedTitle": "租户选择已下线",
     "selectionDeprecatedDesc": "v2.5.1 起，租户不再由用户手动切换，系统会按主部门自动派生当前租户。",
     "selectionDeprecatedRedirect": "如果你已登录，页面会自动跳转到管理端。",
-    "continueToAdmin": "继续进入管理端"
+    "continueToAdmin": "继续进入管理端",
+    "mountProviders": "共享模型服务提供方",
+    "mountProvidersHint": "勾选的提供方会共享给新租户。之后可以在提供方配置页修改。",
+    "mountProvidersEmpty": "Root 还没有模型服务提供方",
+    "mountProvidersLoadFailed": "提供方列表加载失败，点击重试",
+    "modelSettingsPendingTitle": "新租户的系统模型设置还有空项",
+    "modelSettingsPending": "以下设置没有可用的模型：{{sections}}。请为新租户补充。",
+    "modelSettingsPendingAction": "去补充"
   },
   "sharedUi": {
     "showPassword": "显示密码",

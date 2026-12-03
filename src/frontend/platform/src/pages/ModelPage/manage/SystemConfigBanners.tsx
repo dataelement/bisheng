@@ -1,17 +1,9 @@
-// F022 system-config envelope banners + badge.
-//
-// Three concerns, kept tight:
-//   * <ScopeBanner>           — top-of-dialog banner driven by useAdminScope
-//                                + isGlobalSuper. 3 mutually exclusive states.
-//   * <FallbackBlockedBanner> — per-tab Banner shown when the GET envelope
-//                                returns fallback_blocked=true (Root has a row
-//                                but disabled share).
-//   * <InheritedBadge>        — small inline Badge shown next to a tab title
-//                                when the GET envelope returns
-//                                inherited_from_root=true.
+// <ScopeBanner>: top-of-dialog banner driven by useAdminScope + isGlobalSuper.
+// 3 mutually exclusive states. Since F005 a child tenant never inherits Root's
+// system model settings, so there is no per-tab inheritance banner or badge.
 
 import { useContext } from "react";
-import { Alert, Tag } from "@bisheng/ui";
+import { Alert } from "@bisheng/ui";
 import { useTranslation } from "react-i18next";
 import { locationContext } from "@/contexts/locationContext";
 import { Tenant } from "@/types/api/tenant";
@@ -86,37 +78,5 @@ export function ScopeBanner({
             className="mb-4"
             description={t('model.systemConfigChildOwnBanner', { rootName })}
         />
-    );
-}
-
-/**
- * Per-tab banner shown when Root holds a value but has fallback sharing
- * disabled — the current Child has nothing to inherit and must configure
- * its own row or get the operator to flip Root's share toggle.
- */
-export function FallbackBlockedBanner({ visible }: { visible: boolean }): JSX.Element | null {
-    const { t } = useTranslation('model');
-    if (!visible) return null;
-    return (
-        <Alert
-            type="warning"
-            className="mb-3"
-            description={t('model.systemConfigFallbackBlockedBanner')}
-        />
-    );
-}
-
-/**
- * Inline Badge shown near the tab title when the current value came from
- * Root via share-default-to-children fallback. Disappears the moment the
- * user edits any field (the parent clears the inherited flag locally).
- */
-export function InheritedBadge({ visible }: { visible: boolean }): JSX.Element | null {
-    const { t } = useTranslation('model');
-    if (!visible) return null;
-    return (
-        <Tag size="small" color="brand" className="ml-2">
-            {t('model.systemConfigInheritedBadge')}
-        </Tag>
     );
 }

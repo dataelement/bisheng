@@ -38,7 +38,6 @@ export default function Management() {
 }
 
 function ManagementContent() {
-    const { scopes } = useKnowledgePageScope();
     const { t, i18n } = useTranslation();
     useEffect(() => {
         i18n.loadNamespaces('model');
@@ -198,7 +197,6 @@ function ManagementContent() {
                         data.map(d => <ModelProviderRow
                             key={d.id}
                             canManage={canManage}
-                            showSharingCoverage={user?.is_global_super === true && scopes?.ordinary.tenantId === 1}
                             data={d}
                             probing={probeUntil > 0}
                             onToggle={(modelId, online) => handleCheck(d.id, modelId, online)}
