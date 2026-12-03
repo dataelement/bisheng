@@ -11,8 +11,8 @@ target_release: null
 related_features:
   - F087-audit-unparseable-file-notice
   - F079-unreadable-sync-file-cleanup
-development_status: dev_complete_pending_independent_acceptance
-acceptance_status: not_started
+development_status: dev_complete
+acceptance_status: passed_with_unverified_items
 deliveries: []
 artifacts:
   requirements: requirements.md
@@ -23,6 +23,7 @@ artifacts:
   handoff: handoff.md
   code_review: reviews/code-review.md
   acceptance_handoff: acceptance-handoff.md
+  acceptance: acceptance.md
 confirmed_decisions:
   deletion: soft_delete_to_recycle
   scope: four_notice_categories_plus_stale_membership
@@ -33,6 +34,7 @@ known_gaps:
   - version_or_distribution_entries_may_be_skipped
   - physical_cleanup_follows_recycle_retention
   - existing_f125_update_time_corruption_unrecoverable
+  - retry_hover_hint_not_independently_retested
   - no_weekend_or_holiday_adjustment
 open_questions: []
-acceptance_reference: null
+acceptance_reference: acceptance.md

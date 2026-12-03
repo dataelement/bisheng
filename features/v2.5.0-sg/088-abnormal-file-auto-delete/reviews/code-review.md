@@ -19,8 +19,8 @@
 
 | ID | 级别 | 发现 | 修复 | 复核 |
 |---|---|---|---|---|
-| R-04 | 阻塞 | 两个任务并发处理同一记录；行锁在删除前提交，两个都删除成功，产生两批回收/两条审计 | 新增 `abnormal_auto_delete_claimed_at` 与迁移 f126；删除前原子认领（15 分钟 TTL），失败/跳过后释放；并发服务测试与仓库 claim 测试 | 待 171 复测 |
-| R-05 | 阻塞 | f125 的 UPDATE 触发 `ON UPDATE CURRENT_TIMESTAMP`，把历史异常行 `update_time` 改成部署时间 | f125 显式写回 `update_time=update_time`；新环境不再覆盖。171 已执行旧版 f125 的原值无备份时不可恢复，历史行已豁免仅影响展示/排序 | 待 171 复测 |
+| R-04 | 阻塞 | 两个任务并发处理同一记录；行锁在删除前提交，两个都删除成功，产生两批回收/两条审计 | 新增 `abnormal_auto_delete_claimed_at` 与迁移 f126；删除前原子认领（15 分钟 TTL），失败/跳过后释放；并发服务测试与仓库 claim 测试 | 171 复测通过 |
+| R-05 | 阻塞 | f125 的 UPDATE 触发 `ON UPDATE CURRENT_TIMESTAMP`，把历史异常行 `update_time` 改成部署时间 | f125 显式写回 `update_time=update_time`；全新 MySQL 8.0 验证通过。171 已执行旧版 f125 的原值无备份时不可恢复，历史行已豁免仅影响展示/排序 | 通过（全新库） |
 
 ## 作者自查
 

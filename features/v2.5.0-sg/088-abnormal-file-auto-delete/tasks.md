@@ -1,7 +1,7 @@
 # F088 实施计划与完成记录
 
 - 依据：[需求 v1](requirements.md)、[设计 v1](design.md)、[用例](test-cases.md)
-- 状态：**实施完成，研发完成待独立验收**
+- 状态：**研发完成；171 复测通过（含未验证项）**
 - 基线：`origin/feat/2.5.0-sg`，`35b6eebced`
 
 | ID | 任务 | 依赖 | 验证 | 状态 |
@@ -11,14 +11,15 @@
 | T3 | Beat 根 fanout、租户任务、celery 队列注册；并发认领回归 | T1/T2 | 代码审查；任务导入/编译 | [x] |
 | T4 | 归属已更新列表/弹窗提示、三语文案 | 无 | 平台 Vitest 28 passed（合计 72） | [x] |
 | T5 | 静态检查、回归、代码审核、提测 | T1～T4 | 见下 | [x] |
+| T6 | 不可重试记录「重新解析」悬停提示与三语文案 | T4 | 平台 Vitest 29 passed（合计 73） | [x] |
 
 ## 完成证据
 
 - 后端：`pytest test/knowledge/test_abnormal_auto_delete.py` 16 passed；含既有异常/回收/源文件校验回归共 70 passed。
-- 平台：`vitest run test/abnormalTerminalNotice.test.tsx test/abnormalPreviewLifecycle.test.ts test/abnormalFilePreview.test.ts` 72 passed。
+- 平台：`vitest run test/abnormalTerminalNotice.test.tsx test/abnormalPreviewLifecycle.test.ts test/abnormalFilePreview.test.ts` 73 passed。
 - 静态：`ruff check` 新文件通过；`git diff --check`；`arch-guard.sh` 仅既有 settings RULE-7 警告。
 - 未验证：MySQL/DM8 实库迁移、真实 24h 任务窗口、回收站恢复/保留期与后续物理清理、租户隔离实库、版本/分发入口拒绝。
-- 代码审核：[reviews/code-review.md](reviews/code-review.md)；独立复核曾针对立即 purge 提出 3 项阻塞，改为回收站后相关路径已移除；171 首轮验收发现并发重复回收与迁移覆盖 update_time，已修复并补测。
+- 代码审核：[reviews/code-review.md](reviews/code-review.md)；171 首轮发现并发重复回收与迁移覆盖 update_time，已修复；171 复测通过（见 acceptance.md）。
 
 ## 实际偏差
 

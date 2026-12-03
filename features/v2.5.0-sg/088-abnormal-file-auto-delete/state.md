@@ -2,7 +2,7 @@
 
 - Feature ID：`F088-abnormal-file-auto-delete`
 - 更新：2026-12-03
-- 阶段：实现、开发验证与代码审核完成；171 独立验收待进行
+- 阶段：研发完成；171 复测通过两处阻塞，整体按已验收范围通过（含未验证项）
 - 基线：`origin/feat/2.5.0-sg`，`35b6eebced`；分支 `feat/2.5.0-sg-088-abnormal-auto-delete`
 
 ## 产物
@@ -15,6 +15,7 @@
 | 任务 | tasks.md | 实施完成 |
 | 交接 | [handoff.md](handoff.md) | 已生成 |
 | 验收交接 | [acceptance-handoff.md](acceptance-handoff.md) | 已生成（供验收 bot） |
+| 独立验收 | [acceptance.md](acceptance.md) | 171 复测通过；另有未验证项 |
 | 审核 | [reviews/code-review.md](reviews/code-review.md) | 完成（回收站路径无阻塞；purge 相关发现已随语义变更移除） |
 
 ## 已确认决定
@@ -38,10 +39,10 @@
 | 范围 | 命令 | 结果 |
 |---|---|---|
 | 后端 | `pytest test/knowledge/test_abnormal_auto_delete.py test/knowledge/test_abnormal_upload_retry_batch.py test/knowledge/test_knowledge_recycle_bin.py test/knowledge/test_source_file_validation.py test/knowledge/test_unreadable_sync_file_cleanup.py` | 70 passed |
-| 平台 | `vitest run test/abnormalTerminalNotice.test.tsx test/abnormalPreviewLifecycle.test.ts test/abnormalFilePreview.test.ts` | 72 passed |
+| 平台 | `vitest run test/abnormalTerminalNotice.test.tsx test/abnormalPreviewLifecycle.test.ts test/abnormalFilePreview.test.ts` | 73 passed |
 | 静态 | `ruff` 新文件、`git diff --check`、`arch-guard.sh` | 通过（仅既有 settings RULE-7 警告） |
 
-**未验证：** MySQL/DM8 实库迁移与查询计划、真实 24h 任务窗口、回收站恢复/保留期与后续物理清理、多租户实库、版本/分发拒绝、真实页面提示。
+**未验证：** DM8、回收站保留期到期后的物理删除、上一轮其余通过项本轮未重跑、171 旧 f125 覆盖的时间不可恢复。
 
 ## 风险与开放
 
@@ -49,10 +50,10 @@
 - 物理清理由回收站保留期到期后的现有任务处理，不在 24h 任务内 purge。
 - 上线前异常记录永不自动删；其提示已隐藏删除说明。
 - 真实迁移、任务窗口、清理链需 171 独立验收。
-- 代码审核完成。171 首轮验收发现并发重复回收和 f125 覆盖历史 update_time；已用原子认领/f126 与 f125 写回修复，待复测。
+- 代码审核完成。171 首轮验收发现并发重复回收和 f125 覆盖历史 update_time；已用原子认领/f126 与 f125 写回修复，复测通过。
 
 ## 下一步
 
-1. 生成/复核提测材料。
+1. 维持已交付基线；如需记录验收结果到仓库，提交 acceptance.md。
 2. 生成 handoff，交测试岗位在 171 验收（迁移、任务窗口、删除/审计、租户隔离、失败保护）。
 3. 不自动合并或部署。

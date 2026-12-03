@@ -7,6 +7,7 @@ import {
     failureReason,
     partitionRetryableRows,
     retryBlocked,
+    retryHintKey,
     terminalCauseKey,
     terminalFailureReason,
     terminalNoticeKey,
@@ -117,6 +118,16 @@ describe("violation retry partition", () => {
         expect(result.skipped).toBe(2)
     })
 
+    it("selects the retry hover hint for blocked records", () => {
+        expect(retryHintKey(7, JSON.stringify({ reason: "sensitive_check" }))).toBe("log.abnormalRetryHintViolation")
+        expect(retryHintKey(7, "", true)).toBe("log.abnormalRetryHintViolationExempt")
+        const stale = JSON.stringify({ status_code: 10953, data: { exception: "stale membership generation 2 < 3" } })
+        expect(retryHintKey(3, stale)).toBe("log.abnormalRetryHintStale")
+        expect(retryHintKey(3, stale, true)).toBe("log.abnormalRetryHintStaleExempt")
+        expect(retryHintKey(3, "connection error")).toBeNull()
+        expect(retryHintKey(6, "")).toBeNull()
+    })
+
     it("does not tell auditors to retry a violation", () => {
         const reason = failureReason(7, JSON.stringify({ reason: "sensitive_check", hits: [{ word: "secret" }] }))
         expect(reason).toContain("secret")
@@ -211,6 +222,10 @@ describe("terminal notice locale text", () => {
         expect(log.abnormalCauseDamaged).toBe("文件结构损坏")
         expect(log.abnormalCauseUnsupported).toBe("当前格式不支持")
         expect(log.abnormalCauseStale).toBe("归属已更新")
+        expect(log.abnormalRetryHintViolation).toBe("此文件因内容违规，无法使用。平台将于1个工作日后自动删除文件，请上传符合要求的文档。")
+        expect(log.abnormalRetryHintStale).toBe("此文件因归属已更新，无法重新解析。平台将于1个工作日后自动删除文件，请上传符合要求的文档。")
+        expect(log.abnormalRetryHintViolationExempt).toBe("此文件因内容违规，无法使用，请上传符合要求的文档。")
+        expect(log.abnormalRetryHintStaleExempt).toBe("此文件因归属已更新，无法重新解析，请上传符合要求的文档。")
     })
 
     it.each(["en-US", "ja"])("provides every new key in %s", (language) => {
@@ -223,6 +238,10 @@ describe("terminal notice locale text", () => {
             "abnormalCauseDamaged",
             "abnormalCauseUnsupported",
             "abnormalCauseStale",
+            "abnormalRetryHintViolation",
+            "abnormalRetryHintStale",
+            "abnormalRetryHintViolationExempt",
+            "abnormalRetryHintStaleExempt",
             "abnormalViolationRetryDisabled",
             "abnormalStaleMembershipRetryDisabled",
             "abnormalBatchRetryAllBlocked",

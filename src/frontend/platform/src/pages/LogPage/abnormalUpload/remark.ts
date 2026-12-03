@@ -39,6 +39,16 @@ export function partitionRetryableRows<T extends { status: number; remark?: stri
     return { retryable, skipped: rows.length - retryable.length }
 }
 
+export function retryHintKey(status: number, remark: string, autoDeleteExempt = false): string | null {
+    if (violationRetryBlocked(status)) {
+        return autoDeleteExempt ? "log.abnormalRetryHintViolationExempt" : "log.abnormalRetryHintViolation"
+    }
+    if (staleMembershipBlocked(remark)) {
+        return autoDeleteExempt ? "log.abnormalRetryHintStaleExempt" : "log.abnormalRetryHintStale"
+    }
+    return null
+}
+
 const CAUSE_KEYS = {
     encrypted: "log.abnormalCauseEncrypted",
     damaged: "log.abnormalCauseDamaged",
