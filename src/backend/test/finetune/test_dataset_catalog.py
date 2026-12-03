@@ -63,6 +63,8 @@ async def test_catalog_transaction_paging_and_deleted_version_cannot_be_readded(
     from bisheng.finetune.domain.repositories.dataset_catalog import DatasetCatalogRepository as repo
 
     engine = create_async_engine("sqlite+aiosqlite://")
+    # MySQL has no INSERT ... RETURNING, so server-generated columns are not loaded by the insert there.
+    engine.sync_engine.dialect.insert_returning = False
     async with engine.begin() as connection:
         await connection.run_sync(
             lambda conn: SQLModel.metadata.create_all(conn, tables=[PresetTrain.__table__, FinetuneDataset.__table__])
@@ -89,6 +91,9 @@ async def test_catalog_transaction_paging_and_deleted_version_cannot_be_readded(
                 tenant_id=7,
             )
             await repo.save(catalog, version)
+            # Remote imports return the saved version after the session closes; its server-generated
+            # timestamps must already be loaded (116, 2026-12-03: "not bound to a Session").
+            assert version.create_time is not None and catalog.create_time is not None
             rows, total = await repo.list(data_type="text", ready_only=True)
             assert total == 1 and rows[0][1].id == "version-a"
             assert (await repo.list(data_type="video_text"))[1] == 0
