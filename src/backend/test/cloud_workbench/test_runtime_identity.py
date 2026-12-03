@@ -45,43 +45,37 @@ async def test_desktop_origin_is_revalidated_before_runtime_effect(origin, deskt
         await module.RuntimeAuthorizationService.validate_user(context, app, version_id="v2")
 
 
-async def test_desktop_runtime_rechecks_current_session_and_identity(desktop_reference, monkeypatch):
+async def test_desktop_runtime_rechecks_the_person_and_restores_the_reference(desktop_reference, monkeypatch):
+    """F005: the person is rechecked (not the client session) and the identity carries the reference."""
     from bisheng.dsh.application import runtime_identity as module
 
-    runtime = SimpleNamespace(
-        sessions=SimpleNamespace(validate=AsyncMock()),
-        identity=SimpleNamespace(
-            check=AsyncMock(return_value=SimpleNamespace(active=True, user=SimpleNamespace(username="current-name")))
-        ),
-        close=AsyncMock(),
-    )
-    monkeypatch.setattr(module, "get_settings", lambda: SimpleNamespace(enabled=True))
-    monkeypatch.setattr(module.DshSettingsService, "require_enabled", AsyncMock())
-    monkeypatch.setattr(module, "build_runtime", AsyncMock(return_value=runtime))
-    login = AsyncMock(return_value=SimpleNamespace(user_id=42, tenant_id=3))
+    person = AsyncMock(return_value=(SimpleNamespace(user_id=42, user_name="current-name", token_version=5), 3))
+    monkeypatch.setattr(module, "current_runtime_person", person)
+    restored = SimpleNamespace(user_id=42, tenant_id=3)
+    login = AsyncMock(return_value=restored)
     monkeypatch.setattr(module.UserPayload, "init_login_user", login)
     identity = await module.resolve_desktop_runtime_identity(desktop_reference)
-    assert (identity.user_id, identity.tenant_id) == (42, 3)
-    runtime.sessions.validate.assert_awaited_once_with(DshPrincipal.model_validate(desktop_reference["principal"]))
-    login.assert_awaited_once_with(user_id=42, user_name="current-name", tenant_id=3)
-    runtime.close.assert_awaited_once()
-    runtime.sessions.validate.side_effect = DshSessionRevokedError()
-    login.reset_mock()
-    runtime.identity.check.reset_mock()
-    with pytest.raises(DshSessionRevokedError):
-        await module.resolve_desktop_runtime_identity(desktop_reference)
-    login.assert_not_awaited()
-    runtime.identity.check.assert_not_awaited()
-    assert runtime.close.await_count == 2
+    assert identity is restored
+    assert identity._runtime_credential_reference == desktop_reference
+    assert identity._runtime_credential_reference is not desktop_reference
+    person.assert_awaited_once_with(42)
+    login.assert_awaited_once_with(user_id=42, user_name="current-name", tenant_id=3, token_version=5)
 
 
-async def test_disabled_desktop_cannot_resume_runtime_work(desktop_reference, monkeypatch):
+async def test_desktop_runtime_refuses_a_departed_or_moved_person(desktop_reference, monkeypatch):
     from bisheng.dsh.application import runtime_identity as module
 
-    monkeypatch.setattr(module, "get_settings", lambda: SimpleNamespace(enabled=False))
-    build = AsyncMock()
-    monkeypatch.setattr(module, "build_runtime", build)
+    person = AsyncMock(return_value=None)
+    monkeypatch.setattr(module, "current_runtime_person", person)
+    login = AsyncMock()
+    monkeypatch.setattr(module.UserPayload, "init_login_user", login)
     with pytest.raises(PermissionDeniedError) as denied:
         await module.resolve_desktop_runtime_identity(desktop_reference)
-    assert denied.value.kwargs["reason"] == "runtime_desktop_disabled"
-    build.assert_not_awaited()
+    assert denied.value.kwargs["reason"] == "runtime_desktop_person_unavailable"
+    person.return_value = (SimpleNamespace(user_id=42, user_name="n", token_version=1), 9)
+    with pytest.raises(PermissionDeniedError) as moved:
+        await module.resolve_desktop_runtime_identity(desktop_reference)
+    assert moved.value.kwargs["reason"] == "runtime_desktop_identity_changed"
+    login.assert_not_awaited()
+    with pytest.raises(PermissionDeniedError):
+        await module.resolve_desktop_runtime_identity({"kind": "web_session"})

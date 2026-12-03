@@ -294,3 +294,38 @@ async def test_failure_tuple_has_machine_and_human_forms(tier_seed):
     import json
 
     assert json.loads(json.dumps(failure, ensure_ascii=False)) == failure
+
+
+# ---------------------------------------------------------------------------
+# v3.1.0 F005: kind / workbench
+# ---------------------------------------------------------------------------
+
+
+async def test_kind_defaults_to_app_and_workbench_section_needs_the_kind(tier_seed):
+    from bisheng.common.errcode.app_publish import AppManifestInvalidError
+
+    manifest = (await _validate(_yaml())).manifest
+    assert manifest.kind == "app" and manifest.workbench is None and manifest.is_workbench is False
+    with pytest.raises(AppManifestInvalidError) as excinfo:
+        await _validate(_yaml(workbench={"package": "workbench", "service": "service"}))
+    assert excinfo.value.code == 16221
+
+
+async def test_kind_workbench_requires_section_and_bundle_delivery(tier_seed):
+    from bisheng.common.errcode.app_publish import AppManifestInvalidError
+
+    with pytest.raises(AppManifestInvalidError):
+        await _validate(_yaml(manifest_version=2, kind="workbench"))
+    # New submissions default to manifest_version 2 (bundle delivery), so an
+    # unversioned workbench manifest is accepted; the schema still refuses a v1 one.
+    from bisheng.app_publish.domain.schemas.app_manifest import AppManifest
+
+    with pytest.raises(ValueError):
+        AppManifest.model_validate({**BASE, "kind": "workbench", "workbench": {}})
+    with pytest.raises(AppManifestInvalidError):
+        await _validate(_yaml(manifest_version=2, kind="workbench", workbench={"package": "same", "service": "same"}))
+    manifest = (await _validate(_yaml(manifest_version=2, kind="workbench", workbench={}))).manifest
+    assert (
+        manifest.is_workbench and manifest.workbench.package == "workbench" and manifest.workbench.service == "service"
+    )
+    assert manifest.model_dump()["kind"] == "workbench"

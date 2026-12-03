@@ -18,7 +18,7 @@ vi.mock("@/components/bs-comp/permission/useResourceActions", async (importOrigi
 vi.mock("@/controllers/API/dshMarket", () => ({ getMarketContext: vi.fn() }));
 vi.mock("@/controllers/API/dshWorkbenches", () => ({
     deleteMarketWorkbench: vi.fn(), getMarketWorkbench: vi.fn(), listMarketWorkbenches: vi.fn(),
-    listWorkbenchImports: vi.fn(), resumeWorkbenchImport: vi.fn(),
+    listWorkbenchImports: vi.fn(), resumeWorkbenchImport: vi.fn(), transitionMarketWorkbench: vi.fn(),
 }));
 
 const row = {
@@ -41,7 +41,44 @@ it("opens the all-member permission dialog for a workbench the admin may manage"
     render(<WorkbenchMarketSection />);
     await user.click(await screen.findByRole("button", { name: "permission:dialog.tabGrant" }));
     expect(screen.getByTestId("permission-dialog")).toHaveTextContent(`dsh_market_workbench|${row.id}|Mind map|true`);
-    expect(useResourceActions).toHaveBeenLastCalledWith("dsh_market_workbench", [row.id], ["manage_permission", "delete"]);
+    expect(useResourceActions).toHaveBeenLastCalledWith(
+        "dsh_market_workbench", [row.id], ["manage_permission", "delete", "publish", "unpublish"],
+    );
+});
+
+it("offers disable / enable only on a cloud workbench with the matching action", async () => {
+    const cloud = { ...row, source: "cloud" as const, disabled: false, cloud: { app_id: "app-1", slug: "bidread", state: "online" } };
+    vi.mocked(workbenches.listMarketWorkbenches).mockResolvedValue({ data: [cloud], total: 1 });
+    vi.mocked(useResourceActions).mockReturnValue({ actions: { [row.id]: ["publish"] }, loading: false });
+    const { unmount } = render(<WorkbenchMarketSection />);
+    expect(await screen.findByText("cloudTag")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "workbenchDisable" })).toBeNull();
+    unmount();
+
+    vi.mocked(useResourceActions).mockReturnValue({ actions: { [row.id]: ["unpublish"] }, loading: false });
+    vi.mocked(workbenches.transitionMarketWorkbench).mockResolvedValue({ ...cloud, disabled: true, revision: 3 });
+    const user = userEvent.setup();
+    render(<WorkbenchMarketSection />);
+    await user.click(await screen.findByRole("button", { name: "workbenchDisable" }));
+    expect(workbenches.transitionMarketWorkbench).toHaveBeenCalledWith(row.id, 2, "disable", 2);
+    expect(workbenches.listMarketWorkbenches).toHaveBeenCalledTimes(3);
+});
+
+it("shows the disabled tag and the enable entry for a disabled cloud workbench", async () => {
+    const cloud = { ...row, source: "cloud" as const, disabled: true, cloud: { app_id: "app-1", slug: "bidread", state: "stopped" } };
+    vi.mocked(workbenches.listMarketWorkbenches).mockResolvedValue({ data: [cloud], total: 1 });
+    vi.mocked(useResourceActions).mockReturnValue({ actions: { [row.id]: ["publish"] }, loading: false });
+    render(<WorkbenchMarketSection />);
+    expect(await screen.findByText("disabledTag")).toBeVisible();
+    expect(screen.getByRole("button", { name: "workbenchEnable" })).toBeVisible();
+});
+
+it("never offers disable / enable on an uploaded workbench", async () => {
+    vi.mocked(market.getMarketContext).mockResolvedValue({ tenant_id: 2, is_admin: true, install_policy_editable: false });
+    render(<WorkbenchMarketSection />);
+    expect(await screen.findByText("Mind map")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "workbenchDisable" })).toBeNull();
+    expect(screen.queryByText("cloudTag")).toBeNull();
 });
 
 it("hides the permission and delete entries without the item actions", async () => {

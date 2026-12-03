@@ -11,11 +11,13 @@ from bisheng.common.errcode.dsh_market import (
     MarketWorkbenchArtifactError,
     MarketWorkbenchBundleError,
     MarketWorkbenchConflictError,
+    MarketWorkbenchDisableRequiredError,
     MarketWorkbenchNotFoundError,
 )
 from bisheng.common.request_scope import RequestScope, request_scope
 from bisheng.common.schemas.api import resp_200
 from bisheng.core.context.tenant import tenant_execution_scope
+from bisheng.dsh_market.domain import cloud_workbench_transition
 from bisheng.dsh_market.domain import permission as market_permission
 from bisheng.dsh_market.domain.bundle import MAX_UPLOAD_BYTES, BundleError
 from bisheng.dsh_market.domain.repository import ConflictError
@@ -23,7 +25,7 @@ from bisheng.dsh_market.domain.workbench_bundle import (
     MAX_WORKBENCH_UPLOAD_BYTES,
     WorkbenchBundleError,
 )
-from bisheng.dsh_market.domain.workbench_repository import WorkbenchConflictError
+from bisheng.dsh_market.domain.workbench_repository import WorkbenchConflictError, WorkbenchDisableRequiredError
 from bisheng.dsh_market.domain.workbench_service import WorkbenchArtifactError
 from bisheng.dsh_market.infrastructure import get_market_service, get_workbench_service
 
@@ -50,6 +52,8 @@ async def call_workbench(function, *args, **kwargs):
         raise MarketWorkbenchBundleError(msg=str(exc), validation_error=exc.details()) from exc
     except WorkbenchConflictError as exc:
         raise MarketWorkbenchConflictError(msg=str(exc)) from exc
+    except WorkbenchDisableRequiredError as exc:
+        raise MarketWorkbenchDisableRequiredError(msg=str(exc)) from exc
     except WorkbenchArtifactError as exc:
         raise MarketWorkbenchArtifactError(msg=str(exc)) from exc
     except LookupError as exc:
@@ -110,6 +114,20 @@ class ChangeRequest(BaseModel):
     revision: int = Field(ge=1)
     action: Literal["publish", "unpublish", "disable"]
     version_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
+
+
+class WorkbenchChangeRequest(BaseModel):
+    """F005: ``disable`` hides the workbench (and stops a cloud one); ``enable`` reverses it."""
+
+    revision: int = Field(ge=1)
+    action: Literal["disable", "enable"]
+
+
+#: F048 action a workbench transition requires of a menu holder (F003).
+WORKBENCH_TRANSITION_ACTIONS = {
+    "disable": market_permission.DISABLE_ACTION,
+    "enable": market_permission.ENABLE_ACTION,
+}
 
 
 class InstalledPlugin(BaseModel):
@@ -424,6 +442,29 @@ async def admin_workbenches(
     with tenant_execution_scope(tenant_id):
         result = await call_workbench(service.list, tenant_id, page, size)
     return resp_200(_read_only_list(result, workbenches=True) if tenant_id != actor.tenant_id else result)
+
+
+@router.post("/admin/workbenches/{workbench_id}/transition")
+async def transition_workbench(
+    workbench_id: str,
+    body: WorkbenchChangeRequest,
+    actor: MarketActor = Depends(market_admin),
+    service=Depends(get_workbench_service),
+):
+    await require_manager_action(
+        market_permission.WORKBENCH_RESOURCE_TYPE,
+        service.repository,
+        actor,
+        workbench_id,
+        WORKBENCH_TRANSITION_ACTIONS[body.action],
+    )
+    try:
+        result = await cloud_workbench_transition.transition(actor, service, workbench_id, body.revision, body.action)
+    except WorkbenchConflictError as exc:
+        raise MarketWorkbenchConflictError(msg=str(exc)) from exc
+    except LookupError as exc:
+        raise MarketWorkbenchNotFoundError() from exc
+    return resp_200(result)
 
 
 @router.delete("/admin/workbenches/{workbench_id}")

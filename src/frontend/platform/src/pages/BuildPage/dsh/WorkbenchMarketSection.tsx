@@ -9,7 +9,7 @@ import { showApiError } from "@/controllers/request";
 import { getMarketContext, type MarketPage } from "@/controllers/API/dshMarket";
 import {
     deleteMarketWorkbench, getMarketWorkbench, listMarketWorkbenches, listWorkbenchImports,
-    resumeWorkbenchImport,
+    resumeWorkbenchImport, transitionMarketWorkbench,
 } from "@/controllers/API/dshWorkbenches";
 import type { MarketWorkbench, MarketWorkbenchDetail, MarketWorkbenchRow, WorkbenchImport } from "@/controllers/API/dshWorkbenches";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -34,7 +34,7 @@ export function WorkbenchMarketSection() {
     const [refresh, setRefresh] = useState(0);
     const [permissionTarget, setPermissionTarget] = useState<MarketWorkbench | null>(null);
     // Who may see each enterprise workbench is set per workbench (F022).
-    const { actions } = useResourceActions("dsh_market_workbench", (data?.data ?? []).map(row => row.id), ["manage_permission", "delete"]);
+    const { actions } = useResourceActions("dsh_market_workbench", (data?.data ?? []).map(row => row.id), ["manage_permission", "delete", "publish", "unpublish"]);
     // Administrators keep every button; a menu holder's follow the item's actions (F003).
     const can = (id: string, action: string) => isAdmin || hasResourceAction(actions, id, action);
     const mounted = useRef(true);
@@ -79,6 +79,19 @@ export function WorkbenchMarketSection() {
             .catch(() => { if (active) setError(true); });
         return () => { active = false; };
     }, [tenant, refresh, canManage]);
+    async function handleTransition(row: MarketWorkbench) {
+        if (tenant === null || busy) return;
+        setBusy(true);
+        try {
+            await transitionMarketWorkbench(row.id, row.revision, row.disabled ? "enable" : "disable", tenant);
+            reload();
+        } catch (failure) {
+            showApiError(failure);
+        } finally {
+            setBusy(false);
+        }
+    }
+
     async function openDetail(id: string) {
         const sequence = ++detailRequest.current;
         try {
@@ -136,13 +149,18 @@ export function WorkbenchMarketSection() {
                 {["workbenchName", "version", "workbenchIdentity", "updated", ...(canManage ? ["actions"] : [])].map(key =>
                     <th className="p-4" key={key}>{t(key)}</th>)}
             </tr></thead><tbody>{data?.data.map(row => <tr key={row.id} className="border-t">
-                <td className="p-4"><strong>{row.display_name}</strong><p className="text-muted-foreground max-w-md">{row.description}</p></td>
+                <td className="p-4"><strong>{row.display_name}</strong>
+                    {"source" in row && row.source === "cloud" && <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-xs">{t("cloudTag")}</span>}
+                    {"disabled" in row && row.disabled && <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">{t("disabledTag")}</span>}
+                    <p className="text-muted-foreground max-w-md">{row.description}</p></td>
                 <td className="p-4">{row.current_version.version}</td>
                 <td className="p-4">{row.workbench_key || row.legacy_id}</td>
                 <td className="p-4">{new Date(/(?:Z|[+-]\d{2}:\d{2})$/.test(row.updated_at) ? row.updated_at : `${row.updated_at}Z`).toLocaleString()}</td>
                 {canManage && "revision" in row && <td className="p-4"><div className="flex gap-2"><Button variant="outlined" color="default" onClick={() => void openDetail(row.id)}>{t("details")}</Button>
                     {can(row.id, "manage_permission") && <Button variant="outlined" color="default" disabled={busy}
                         onClick={() => setPermissionTarget(row)}>{t("permission:dialog.tabGrant")}</Button>}
+                    {row.source === "cloud" && can(row.id, row.disabled ? "publish" : "unpublish") && <Button variant="outlined" color="default" disabled={busy}
+                        onClick={() => void handleTransition(row)}>{t(row.disabled ? "workbenchEnable" : "workbenchDisable")}</Button>}
                     {can(row.id, "delete") && <Button variant="outlined" color="danger" disabled={busy} onClick={() => handleDelete(row)}>{t("delete")}</Button>}</div></td>}
             </tr>)}</tbody></table>
             {data?.data.length === 0 && <p className="p-10 text-center text-muted-foreground">{t("workbenchEmpty")}</p>}

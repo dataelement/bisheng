@@ -102,5 +102,9 @@
   },
   "overwriteVersion": "このバージョンは既に存在します。インポートすると、このアーカイブの内容で既存バージョンのパッケージを上書きします。",
   "workbenchDeleteConfirm": "{{name}} を削除しますか？マーケットから削除され、閲覧とダウンロードができなくなります。クライアントにインストール済みのワークベンチには影響しません。後から再インポートできます。",
-  "workbenchDeleted": "ワークベンチを削除しました"
+  "workbenchDeleted": "ワークベンチを削除しました",
+  "cloudTag": "クラウド",
+  "disabledTag": "停止中",
+  "workbenchDisable": "停止",
+  "workbenchEnable": "有効化"
 }

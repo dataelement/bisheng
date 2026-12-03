@@ -1,0 +1,125 @@
+"""F005: an approved cloud workbench release becomes an enterprise workbench owned by its publisher."""
+
+from unittest.mock import AsyncMock
+
+import pytest
+
+from bisheng.app_publish.domain.services import package_service
+from bisheng.dsh_market.domain import cloud_workbench_publish as module
+from bisheng.dsh_market.domain import permission as market_permission
+from test.dsh_market.test_workbench import MemoryStorage, archive
+
+
+@pytest.fixture
+def service():
+    """The in-memory market plus the ``app`` table a cloud workbench's view reads (F005)."""
+    from contextlib import contextmanager
+
+    from sqlalchemy.pool import StaticPool
+    from sqlmodel import Session, SQLModel, create_engine
+
+    from bisheng.database.models.app import App
+    from bisheng.dsh_market.domain.workbench_repository import WorkbenchRepository
+    from bisheng.dsh_market.domain.workbench_service import WorkbenchService
+
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    SQLModel.metadata.create_all(
+        engine,
+        tables=[table for name, table in SQLModel.metadata.tables.items() if name.startswith("dsh_market_")]
+        + [App.__table__],
+    )
+
+    @contextmanager
+    def sessions():
+        with Session(engine) as session:
+            yield session
+
+    with Session(engine) as session:
+        session.add(App(id="app-1", slug="bidread", name="招投标解读", owner_user_id=30, tenant_id=2, state="online"))
+        session.commit()
+    return WorkbenchService(WorkbenchRepository(sessions), MemoryStorage())
+
+
+@pytest.fixture
+def publish(service, monkeypatch):
+    packages = {}
+    monkeypatch.setattr(package_service, "fetch_package", AsyncMock(side_effect=lambda key: packages.get(key)))
+    monkeypatch.setattr(module, "get_workbench_service", lambda: service)
+    registered = AsyncMock(return_value=None)
+    monkeypatch.setattr(market_permission, "ensure_owned_registered", registered)
+
+    async def run(version="1.0.0", app_id="app-1", version_id="v-1", publisher=30, display_name="招投标解读"):
+        packages[module.workbench_package_key(app_id, version_id)] = archive(version=version)
+        return await module.register_release(
+            tenant_id=2, app_id=app_id, version_id=version_id, publisher_user_id=publisher, display_name=display_name
+        )
+
+    run.registered = registered
+    return run
+
+
+async def test_release_registers_a_cloud_workbench_owned_by_the_publisher(service, publish):
+    record = await publish()
+    assert record["source"] == "cloud" and record["app_id"] == "app-1" and record["publisher_user_id"] == 30
+    assert record["disabled"] is False and record["review_state"] == "approved"
+    assert record["display_name"] == "招投标解读"
+    publish.registered.assert_awaited_once()
+    kwargs = publish.registered.await_args.kwargs
+    assert kwargs == {"tenant_id": 2, "resource_id": record["id"], "owner_user_id": 30}
+    assert publish.registered.await_args.args == (market_permission.WORKBENCH_RESOURCE_TYPE,)
+    listed = service.repository.list(2)["data"]
+    assert [row["id"] for row in listed] == [record["id"]]
+    assert listed[0]["source"] == "cloud" and listed[0]["publisher_user_id"] == 30
+    assert listed[0]["cloud"] == {"app_id": "app-1", "slug": "bidread", "state": "online"}
+    assert listed[0]["disabled"] is False
+    assert service.repository.cloud_binding(2, "app-1")["id"] == record["id"]
+
+
+async def test_a_new_release_adds_a_version_to_the_same_record(service, publish):
+    first = await publish(version="1.0.0", version_id="v-1")
+    second = await publish(version="1.1.0", version_id="v-2")
+    assert second["id"] == first["id"] and second["current_version_id"] != first["current_version_id"]
+    assert service.repository.get(2, first["id"])["current_version"]["version"] == "1.1.0"
+
+
+async def test_a_lower_version_is_refused(service, publish):
+    await publish(version="1.1.0", version_id="v-1")
+    with pytest.raises(module.CloudWorkbenchRegistrationError):
+        await publish(version="1.0.0", version_id="v-2")
+
+
+async def test_an_administrator_import_with_the_same_package_name_is_a_conflict(service, publish):
+    imported = service.import_bundle(2, 20, archive(version="0.9.0"))
+    assert imported["status"] == "completed"
+    with pytest.raises(module.CloudWorkbenchRegistrationError):
+        await publish(version="1.0.0", version_id="v-1")
+
+
+async def test_a_missing_package_is_reported(service, monkeypatch):
+    monkeypatch.setattr(package_service, "fetch_package", AsyncMock(return_value=None))
+    with pytest.raises(module.CloudWorkbenchRegistrationError):
+        await module.register_release(tenant_id=2, app_id="a", version_id="v", publisher_user_id=1, display_name="x")
+
+
+async def test_on_approved_registers_only_cloud_workbench_releases(monkeypatch):
+    from bisheng.app_publish.domain.services import app_publish_scenario_handler as handler_module
+    from bisheng.app_publish.domain.services.publish_online_service import STATUS_APP_DELETED, PublishOnlineService
+
+    online = AsyncMock(return_value={"status": "online", "app_id": "app-1", "version_id": "v-1"})
+    monkeypatch.setattr(PublishOnlineService, "bring_online", online)
+    registered = AsyncMock(return_value={"id": "w"})
+    monkeypatch.setattr(module, "register_release", registered)
+    handler = handler_module.AppPublishScenarioHandler()
+    payload = {"app_id": "app-1", "version_id": "v-1", "tenant_id": 2, "owner_user_id": 30, "app_name": "招投标解读"}
+
+    assert (await handler.on_approved(7, payload))["status"] == "online"
+    registered.assert_not_awaited()
+
+    assert (await handler.on_approved(7, {**payload, "kind": "workbench"}))["status"] == "online"
+    registered.assert_awaited_once_with(
+        tenant_id=2, app_id="app-1", version_id="v-1", publisher_user_id=30, display_name="招投标解读"
+    )
+
+    online.return_value = {"status": STATUS_APP_DELETED, "app_id": "app-1"}
+    await handler.on_approved(7, {**payload, "kind": "workbench"})
+    assert registered.await_count == 1

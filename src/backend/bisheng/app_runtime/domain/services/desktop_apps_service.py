@@ -89,6 +89,9 @@ async def workbench_page(actor, repository, *, after=None):
     for app in rows:
         if int(app.tenant_id) != actor.tenant_id or app.state != "online":
             continue
+        if getattr(app, "kind", "app") == "workbench":
+            # F005: cloud workbenches reach Desktop through the enterprise market, not this catalog.
+            continue
         if await check_action(actor, resource_type="app", resource_id=app.id, action="visible"):
             items.append(
                 {

@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 from uuid import uuid4
 
-from sqlalchemy import Boolean, Column, UniqueConstraint, false
+from sqlalchemy import Boolean, Column, Integer, String, UniqueConstraint, false, text
 from sqlmodel import Field, SQLModel
 
 from bisheng.core.database.dialect_helpers import JsonType
@@ -26,6 +26,14 @@ class MarketPlugin(SQLModel, table=True):
     disabled: bool = False
     revision: int = 1
     updated_at: datetime = Field(default_factory=now)
+    # v3.1.0 F005: who imported it (NULL = administrator import, managed by administrators
+    # only) and the approval state of an employee import (plan §4.6 item 5).
+    publisher_user_id: int | None = Field(default=None, sa_column=Column(Integer, nullable=True))
+    review_state: str = Field(
+        default="approved",
+        sa_column=Column(String(16), nullable=False, server_default=text("'approved'")),
+    )
+    review_instance_id: int | None = Field(default=None, sa_column=Column(Integer, nullable=True))
 
 
 class MarketVersion(SQLModel, table=True):
@@ -111,6 +119,19 @@ class MarketWorkbench(SQLModel, table=True):
     current_version_id: str | None = Field(default=None, max_length=32)
     revision: int = 1
     updated_at: datetime = Field(default_factory=now)
+    # v3.1.0 F005 (plan §4.3): ``import`` (uploaded package) or ``cloud`` (published
+    # cloud workbench bound to the hosted app ``app_id``); who published / imported it;
+    # disabled hides it from employees and stops the cloud service; the approval state
+    # of an employee import.
+    source: str = Field(default="import", sa_column=Column(String(16), nullable=False, server_default=text("'import'")))
+    app_id: str | None = Field(default=None, sa_column=Column(String(36), nullable=True))
+    publisher_user_id: int | None = Field(default=None, sa_column=Column(Integer, nullable=True))
+    disabled: bool = Field(default=False, sa_column=Column(Boolean, nullable=False, server_default=false()))
+    review_state: str = Field(
+        default="approved",
+        sa_column=Column(String(16), nullable=False, server_default=text("'approved'")),
+    )
+    review_instance_id: int | None = Field(default=None, sa_column=Column(Integer, nullable=True))
 
 
 class MarketWorkbenchVersion(SQLModel, table=True):
