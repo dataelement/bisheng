@@ -100,3 +100,17 @@ Ruff、架构守卫、diff check 通过；独立 `/sdd-code-review` 七维度结
 | 文档同步 | 0 / 0 / 0 | PASS：F023 设计同步原生异步调用链、跨循环原因与修订历史 |
 
 未修改 116 业务数据或模型配置，未将本轮代码部署到 116；真实模型与现场页面验收需更新后端后执行。
+
+## 后续修复：已删除助手的审计会话详情弹错
+
+基线 `7ed800477e`，分支 `codex/fix-deleted-assistant-audit-20261203`，工作区 `/private/tmp/bisheng-deleted-assistant-audit-20261203`。
+
+审计 `AppChatDetail` 的助手分支为读取名称、头像而额外请求 `/api/v1/assistant/info/{fid}`。该接口依赖当前助手及编辑权限，已删除助手会正常拒绝；历史消息仍显示，额外请求却触发全局「助手不存在」提示。
+
+助手与工作流分支统一使用既有 `getDeleteFlowApi(cid)`，读取 `/api/v1/chat/info?chat_id=...` 的会话名称与头像，与标注页一致。复用 `require_session_read` 的会话读取鉴权，不改变后端权限或当前助手编辑接口。空元数据使用原默认图标，真实读取错误继续共享处理；旧会话响应受卸载标记保护。消息、分页及 Provider 隔离保持原样，删除重复头像 hook，ESLint 通过工具将该文件的 hooks 抑制项由 2 减为 1。
+
+验证：新增 5 项回归在修前为 3 failed / 2 passed；修后 5 passed。与审计列表、标注页合跑 **3 suites / 21 passed**，覆盖实际 API URL、名称头像、消息与分页调用、空元数据、真实读取失败和路由切换。平台 typecheck 通过；lint 有 1 项未修改的 `BatchTagDraftDialog.tsx` 旧注释警告，无错误。测试复用已安装依赖，工作区包指向本分支，Node 进程禁用本机未编译的可选 canvas；未修改依赖清单或锁文件。
+
+按 hotfix 流程执行 Ponytail Review 自审：**Ship**。已核对所有当前助手详情与会话元数据调用方、会话鉴权及只读消息呈现；无新增接口、权限放宽、依赖或用户文案。设计、架构守卫与 diff check 已同步。
+
+未部署本轮前端到 116，未用现场登录态完成审计详情页面验收；部署前端后应从审计打开已删除助手的会话，确认消息、名称、头像及分页正常，且不再发起 `/assistant/info` 请求。
