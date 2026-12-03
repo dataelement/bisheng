@@ -44,7 +44,13 @@ from typing import Any
 # (114, 2026-09-15) hold the same model — checksum 3266b35a…, unchanged by the
 # rename — and need no action.
 # F118 retains the predecessor label and identifies its use-retirement shape.
-MODEL_VERSION = "f048-v6-app-f118"
+# F022 adds the two enterprise market types (`dsh_market_plugin`,
+# `dsh_market_workbench`); release-line numbering stays with the release line,
+# so the branch only appends its suffix. Existing environments must publish it
+# during a maintenance window (F022 upgrade-guide.md), never at startup.
+# F003 (v3.1.0) scopes `publish` / `unpublish` to the two market types (enable /
+# disable at manager level); same maintenance-window publication as F022.
+MODEL_VERSION = "f048-v6-app-f118-f022-f003"
 
 DEFAULT_ACTION_CODES: tuple[str, ...] = (
     "manage_permission",
@@ -76,6 +82,10 @@ MIGRATED_RESOURCE_TYPES: tuple[str, ...] = (
     # model (miss it and every tuple write 400s), that one validates Catalog
     # rows on every snapshot load (miss it and Catalog reads raise outright).
     "app",
+    # F022 enterprise market plugins and workbenches. Same twin-list rule as
+    # `app`; both are system-owned with a revocable all-member grant.
+    "dsh_market_plugin",
+    "dsh_market_workbench",
 )
 
 OWNER_PROJECTION_RESOURCE_TYPES: tuple[str, ...] = ()
@@ -111,8 +121,8 @@ RESOURCE_ACTION_SCOPES: dict[str, frozenset[str]] = {
     "download": frozenset({"folder", "knowledge_file"}),
     "delete": frozenset(MIGRATED_RESOURCE_TYPES),
     "share": frozenset({"knowledge_space", "knowledge_file", "workflow", "assistant"}),
-    "publish": frozenset({"workflow", "assistant", "app"}),
-    "unpublish": frozenset({"workflow", "assistant", "app"}),
+    "publish": frozenset({"workflow", "assistant", "app", "dsh_market_plugin", "dsh_market_workbench"}),
+    "unpublish": frozenset({"workflow", "assistant", "app", "dsh_market_plugin", "dsh_market_workbench"}),
 }
 
 PARENT_TYPES: dict[str, tuple[str, ...]] = {

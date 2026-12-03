@@ -39,7 +39,7 @@ function view(admin = true, tenant = 2) {
 beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(previewMarketBundle).mockResolvedValue({ name: "company-demo", display_name: "Company Demo", current_version: "1.0.0", incoming_version: "1.1.0", allowed: true, reason: "", duplicate: false });
-    vi.mocked(getMarketContext).mockResolvedValue({ tenant_id: 2, install_policy_editable: true });
+    vi.mocked(getMarketContext).mockResolvedValue({ tenant_id: 2, install_policy_editable: true, is_admin: true });
     vi.mocked(getMarketInstallPolicy).mockResolvedValue({ tenant_id: 2, allow_third_party_plugins: false, allow_third_party_workbenches: false });
     vi.mocked(setMarketInstallPolicy).mockResolvedValue({ tenant_id: 2, allow_third_party_plugins: true, allow_third_party_workbenches: false });
     vi.mocked(listMarketPlugins).mockResolvedValue({ data: [plugin], total: 1 });
@@ -185,7 +185,7 @@ describe("DSH market administration", () => {
         expect(workbenches).not.toBeChecked();
     });
     it("hides installation settings from menu-only managers", async () => {
-        vi.mocked(getMarketContext).mockResolvedValue({ tenant_id: 2, install_policy_editable: false });
+        vi.mocked(getMarketContext).mockResolvedValue({ tenant_id: 2, install_policy_editable: false, is_admin: false });
         render(view());
         await screen.findByText("Company Demo");
         expect(screen.queryByRole("switch", { name: "allow_third_party_plugins" })).not.toBeInTheDocument();
@@ -210,7 +210,7 @@ describe("DSH market administration", () => {
         expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
         expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
         expect(screen.getByRole("button", { name: /^import$/ })).toBeInTheDocument();
-        expect(within(screen.getByRole("table")).getAllByRole("button").map(button => button.textContent)).toEqual(["details", "delete"]);
+        expect(within(screen.getByRole("table")).getAllByRole("button").map(button => button.textContent)).toEqual(["details", "permission:dialog.tabGrant", "delete"]);
         expect(screen.getAllByRole("columnheader").map(cell => cell.textContent)).toEqual(["name", "version", "platform", "updated", "actions"]);
     });
     it("resets the page and tenant-bound data when the login tenant changes", async () => {

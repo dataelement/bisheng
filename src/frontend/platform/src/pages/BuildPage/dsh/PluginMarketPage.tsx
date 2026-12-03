@@ -4,6 +4,8 @@ import { usePaginationLocale } from "@/hooks/usePaginationLocale";
 import { bsConfirm } from "@/components/bs-ui/alertDialog/useConfirm";
 
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/bs-ui/dialog";
+import { PermissionDialog } from "@/components/bs-comp/permission/PermissionDialog";
+import { hasResourceAction, useResourceActions } from "@/components/bs-comp/permission/useResourceActions";
 
 
 import { userContext } from "@/contexts/userContext";
@@ -75,10 +77,11 @@ function PluginMarketContent({ toolbarTarget, viewRevision }: PluginMarketConten
 }
 
 function TenantPluginMarket() {
-  const { t } = useTranslation("dshMarket");
+  const { t } = useTranslation(["dshMarket", "permission"]);
   const paginationLocale = usePaginationLocale();
   const [tenant, setTenant] = useState<number | null>(null);
   const [installPolicyEditable, setInstallPolicyEditable] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [page, setPage] = useState(1);
   const [data, setData] = useState<MarketPage<MarketPluginRow> | null>(null);
   const [loading, setLoading] = useState(false);
@@ -93,8 +96,17 @@ function TenantPluginMarket() {
   const [file, setFile] = useState<File | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
   const [refresh, setRefresh] = useState(0);
+  const [permissionTarget, setPermissionTarget] = useState<MarketPlugin | null>(null);
   const upload = useRef<AbortController | null>(null);
   const canManage = data !== null && !data.read_only;
+  // Who may see each enterprise plugin is set per plugin (F022); a menu holder's
+  // buttons follow the item's manager / owner actions (F003).
+  const { actions } = useResourceActions(
+    "dsh_market_plugin",
+    (data?.data ?? []).map((plugin) => plugin.id),
+    ["manage_permission", "delete"],
+  );
+  const can = (id: string, action: string) => isAdmin || hasResourceAction(actions, id, action);
 
   useEffect(() => {
     if (tenant !== null) return;
@@ -104,6 +116,7 @@ function TenantPluginMarket() {
         if (!active) return;
         setTenant(value.tenant_id);
         setInstallPolicyEditable(value.install_policy_editable === true);
+        setIsAdmin(value.is_admin === true);
       })
       .catch(() => {
         if (active) setError(true);
@@ -303,9 +316,16 @@ function TenantPluginMarket() {
                         <Button variant="outlined" disabled={busy} onClick={() => void openDetail(plugin.id)} color="default">
                           {t("details")}
                         </Button>
-                        <Button variant="outlined" color="danger" disabled={busy} onClick={() => remove(plugin)}>
-                          {t("delete")}
-                        </Button>
+                        {can(plugin.id, "manage_permission") && (
+                          <Button variant="outlined" disabled={busy} onClick={() => setPermissionTarget(plugin)} color="default">
+                            {t("permission:dialog.tabGrant")}
+                          </Button>
+                        )}
+                        {can(plugin.id, "delete") && (
+                          <Button variant="outlined" color="danger" disabled={busy} onClick={() => remove(plugin)}>
+                            {t("delete")}
+                          </Button>
+                        )}
                       </div>
                     </td>}
                   </tr>
@@ -455,6 +475,18 @@ function TenantPluginMarket() {
           )}
         </DialogContent>
       </Dialog>
+      {permissionTarget && (
+        <PermissionDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setPermissionTarget(null);
+          }}
+          resourceType="dsh_market_plugin"
+          resourceId={permissionTarget.id}
+          resourceName={permissionTarget.display_name}
+          allowAllMembers
+        />
+      )}
     </main>
   );
 }

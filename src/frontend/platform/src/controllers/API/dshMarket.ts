@@ -40,6 +40,8 @@ export interface MarketContext {
     tenant_id: number;
     /** True for platform / tenant administrators; menu-only managers cannot change install policy. */
     install_policy_editable?: boolean;
+    /** Administrators keep every management button; menu holders are gated per item by resource actions (F003). */
+    is_admin?: boolean;
 }
 export const getMarketContext = () => request.get<unknown, MarketContext>(`${base}/context`);
 export const getMarketPlugin = (id: string, tenant: number) => request.get<unknown, MarketPlugin>(`${base}/plugins/${id}`, { headers: tenantHeaders(tenant) });

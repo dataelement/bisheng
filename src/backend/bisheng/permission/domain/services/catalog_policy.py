@@ -45,6 +45,10 @@ MIGRATED_RESOURCE_TYPES: frozenset[str] = frozenset(
         # while the DB already carries `app` scope rows fails the whole release
         # (not just hosted apps).
         "app",
+        # F022 enterprise market plugins and workbenches; twin of the same
+        # entries in core/openfga/authorization_model_f048.py.
+        "dsh_market_plugin",
+        "dsh_market_workbench",
     }
 )
 
@@ -70,11 +74,34 @@ ACTION_RESOURCE_SCOPES: Mapping[str, frozenset[str]] = {
     "download": frozenset({"folder", "knowledge_file"}),
     "delete": MIGRATED_RESOURCE_TYPES,
     "share": frozenset({"knowledge_space", "knowledge_file", "workflow", "assistant"}),
-    "publish": frozenset({"workflow", "assistant", "app"}),
-    "unpublish": frozenset({"workflow", "assistant", "app"}),
+    # F003 (cloud workbench plan v1.4 §4.6): on the two enterprise market types
+    # `publish` is "enable / bring a new version online" and `unpublish` is
+    # "disable". Both sit at manager level, so a manager can run the item and an
+    # owner additionally deletes it. Twin of core/openfga/authorization_model_f048.py.
+    "publish": frozenset({"workflow", "assistant", "app", "dsh_market_plugin", "dsh_market_workbench"}),
+    "unpublish": frozenset({"workflow", "assistant", "app", "dsh_market_plugin", "dsh_market_workbench"}),
 }
 
 STANDARD_MODEL_KEYS: tuple[str, ...] = ("viewer", "editor", "manager", "owner")
+
+# F003: resource types whose grant dialog only offers a subset of the standard
+# templates. Enterprise plugins and workbenches expose "viewer" (use) and
+# "manager" (run, update, disable, grant); the creator is projected as "owner" at
+# registration and "editor" has no meaning for them. Other types stay unrestricted.
+RESOURCE_TYPE_GRANTABLE_MODEL_KEYS: Mapping[str, frozenset[str]] = {
+    "dsh_market_plugin": frozenset({"viewer", "manager"}),
+    "dsh_market_workbench": frozenset({"viewer", "manager"}),
+}
+
+
+def grantable_model_keys_for(resource_type: str | None) -> frozenset[str] | None:
+    """Model keys a grant may target on ``resource_type``; ``None`` means every model."""
+
+    if resource_type is None:
+        return None
+    return RESOURCE_TYPE_GRANTABLE_MODEL_KEYS.get(resource_type)
+
+
 ACTION_CODE_PATTERN = re.compile(r"^[a-z][a-z0-9_]*$")
 
 
