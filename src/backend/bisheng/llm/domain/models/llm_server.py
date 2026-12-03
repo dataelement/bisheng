@@ -472,11 +472,11 @@ class LLMDao:
         *,
         tenant_id: int | None = None,
         server_id: int | None = None,
-    ):
+    ) -> bool:
         """Update model status and stamp when it was decided.
 
-        An explicit tenant/server pair is the verified management scope. It is
-        applied on top of the idle-model lock so a probe cannot stamp another row.
+        The verified tenant/server pair and idle-model lock prevent a probe or
+        completed invocation from stamping another target. Return whether it still matched.
         """
         from bisheng.llm.domain.repositories.model_provider_write_guard import check_idle_model_write, lock_idle_model
 
@@ -485,13 +485,14 @@ class LLMDao:
             tenant, locked_server_id, transaction = lock_idle_model(session, model_id)
             bound_tenant = tenant if tenant_id is None else tenant_id
             bound_server = locked_server_id if server_id is None else server_id
-            session.exec(
+            result = session.exec(
                 update(LLMModel)
                 .where(LLMModel.id == model_id, LLMModel.tenant_id == bound_tenant, LLMModel.server_id == bound_server)
                 .values(status=status, remark=remark, status_update_time=datetime.now())
             )
             check_idle_model_write(session, tenant, transaction)
             session.commit()
+            return result.rowcount == 1
 
     @classmethod
     async def aupdate_model_status(
@@ -502,8 +503,8 @@ class LLMDao:
         *,
         tenant_id: int | None = None,
         server_id: int | None = None,
-    ):
-        """Asynchronously update model status and stamp when it was decided."""
+    ) -> bool:
+        """Update the verified target's status and return whether it still matched."""
         from bisheng.llm.domain.repositories.model_provider_write_guard import alock_idle_model, check_idle_model_write
 
         async with get_async_db_session() as session:
@@ -511,13 +512,14 @@ class LLMDao:
             tenant, locked_server_id, transaction = await alock_idle_model(session, model_id)
             bound_tenant = tenant if tenant_id is None else tenant_id
             bound_server = locked_server_id if server_id is None else server_id
-            await session.exec(
+            result = await session.exec(
                 update(LLMModel)
                 .where(LLMModel.id == model_id, LLMModel.tenant_id == bound_tenant, LLMModel.server_id == bound_server)
                 .values(status=status, remark=remark, status_update_time=datetime.now())
             )
             check_idle_model_write(session, tenant, transaction)
             await session.commit()
+            return result.rowcount == 1
 
     @classmethod
     def update_model_online(cls, model_id: int, online: bool):
