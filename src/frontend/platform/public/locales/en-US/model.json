@@ -422,7 +422,7 @@
     "refresh": "Refresh",
     "downloadLogs": "Download logs",
     "awaitingLogs": "Waiting for training logs.",
-    "actualConfiguration": "Training configuration",
+    "actualConfiguration": "Effective training configuration",
     "exportConfiguration": "Export configuration",
     "trainingArtifacts": "Training artifacts",
     "artifactsComplete": "Artifacts are complete. You can test new samples.",
@@ -580,6 +580,13 @@
     "temporaryUploadHint": "Use this data only for this task. Validate and preview it without saving it to the dataset list.",
     "temporaryDataset": "Temporary data · this task only",
     "datasetSource_qa": "QA knowledge base",
-    "datasetSource_collection": "Collected data"
+    "datasetSource_collection": "Collected data",
+    "historicalTask": "Historical task: information that was not recorded is shown as unknown.",
+    "unknown": "Unknown",
+    "configurationUnavailable": "The effective configuration has not been received from the training service.",
+    "requestedConfiguration": "Submitted parameters (not yet confirmed effective)",
+    "datasetFingerprint": "Dataset fingerprint",
+    "inferenceNotCompleted": "Inference did not complete or did not return a valid answer.",
+    "lastValidationFailed": "The last sample test failed"
   }
 }

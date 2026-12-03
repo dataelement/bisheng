@@ -48,6 +48,7 @@ from ..models.sft_model import SftModelDao
 from ..sft_backend import SFTBackend
 from . import transfer
 from .finetune_file import FinetuneFileService
+from .ft_errors import preflight_failure_details
 from .multimodal import MultimodalFinetuneService
 
 
@@ -317,7 +318,7 @@ class FinetuneService(MultimodalFinetuneService):
                 )
             )
             if not preflight.get("passed"):
-                raise FinetunePreflightError()
+                raise FinetunePreflightError(**preflight_failure_details(preflight))
             finetune.capability_snapshot = preflight.get("capability")
             finetune.stage = "preparing"
             finetune.extra_params["contract_version"] = 2
@@ -415,7 +416,7 @@ class FinetuneService(MultimodalFinetuneService):
             if state.get("status") != "CANCELLED":
                 raise CancelJobError()
             finetune.stage = "cancelled"
-            finetune.log_path = ""  # Refresh the final FT log after cancellation is confirmed.
+            finetune.report = {**(finetune.report or {}), "_refresh_pending": True}
         logger.info("change sft job status")
         await FinetuneDao.change_status(job_id, finetune.status, new_status)
         finetune.status = new_status
@@ -588,7 +589,7 @@ class FinetuneService(MultimodalFinetuneService):
         finetune = await cls._get_job(job_id)
 
         # Sync Task Execution
-        await cls.sync_job_status(finetune, finetune.sft_endpoint)
+        refreshed = await cls.sync_job_status(finetune, finetune.sft_endpoint)
         finetune = await cls._get_job(job_id)
 
         # Get log file
@@ -614,6 +615,7 @@ class FinetuneService(MultimodalFinetuneService):
         return {
             "finetune": {**finetune.model_dump(), "contract_version": finetune.extra_params.get("contract_version", 1)},
             "model_online": model_online,
+            "refresh_failed": refreshed is False,
             "log": log_data if finetune.status != FinetuneStatus.FAILED.value else finetune.reason,
             "train_log": train_log,
             "config_snapshot": (finetune.report or {}).get("train_config"),
@@ -654,8 +656,12 @@ class FinetuneService(MultimodalFinetuneService):
             logger.warning("Skipped unavailable fine-tuning job during status refresh")
             return False
         sft_endpoint = finetune.sft_endpoint
-        # A finished job is refreshed once more until its final log has been stored.
-        if finetune.status != FinetuneStatus.TRAINING.value and finetune.log_path:
+        # Keep old logs readable while retrying an incomplete final refresh, including after an API restart.
+        if (
+            finetune.status != FinetuneStatus.TRAINING.value
+            and finetune.log_path
+            and not (finetune.report or {}).get("_refresh_pending")
+        ):
             return True
         logger.info(f"start sync job status: {finetune.id}")
 
@@ -689,12 +695,17 @@ class FinetuneService(MultimodalFinetuneService):
         elif remote["status"] == "CANCELLED":
             finetune.status = FinetuneStatus.CANCEL.value
             finetune.stage = "cancelled"
-            finetune.log_path = ""  # A failed final-log fetch must be retried on the next refresh.
 
         # Query task execution logs and reports
+        refreshed = True
         logger.info("start query sft job log and report")
-        sft_ret = await SFTBackend.get_job_log(host=parse_server_host(sft_endpoint), job_id=finetune.id)
+        try:
+            sft_ret = await SFTBackend.get_job_log(host=parse_server_host(sft_endpoint), job_id=finetune.id)
+        except (ClientError, TimeoutError):
+            logger.exception("Could not refresh FT logs for job {}; keeping its last known log", finetune.id)
+            sft_ret = False, None
         if not sft_ret[0]:
+            refreshed = False
             logger.error("get sft job log error: job_id: {}, err: {}", finetune.id, sft_ret[1])
         else:
             logs = sft_ret[1]
@@ -704,15 +715,27 @@ class FinetuneService(MultimodalFinetuneService):
 
         # Query Task Evaluation Report
         logger.info("start query sft job report")
-        sft_ret = await SFTBackend.get_job_metrics(host=parse_server_host(sft_endpoint), job_id=finetune.id)
+        try:
+            sft_ret = await SFTBackend.get_job_metrics(host=parse_server_host(sft_endpoint), job_id=finetune.id)
+        except (ClientError, TimeoutError):
+            logger.exception("Could not refresh FT metrics for job {}; keeping its last known report", finetune.id)
+            sft_ret = False, None
         if not sft_ret[0]:
+            refreshed = False
             logger.error(f"get sft job report error: job_id: {finetune.id}, err: {sft_ret[1]}")
         else:
             finetune.report = {**(finetune.report or {}), **(sft_ret[1].get("report") or {})}
 
+        report = {**(finetune.report or {})}
+        if refreshed:
+            report.pop("_refresh_pending", None)
+        else:
+            report["_refresh_pending"] = True
+        finetune.report = report or None
+
         # Changelog and Report Data
         await FinetuneDao.update_job(finetune)
-        return True
+        return refreshed
 
     @classmethod
     async def change_job_model_name(cls, req: FinetuneChangeModelName) -> Finetune:

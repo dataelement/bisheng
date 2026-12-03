@@ -57,7 +57,7 @@ async def datasets(tmp_path, monkeypatch, isolated_tenant_filter):
     selected = SimpleNamespace(tenant_id=60)
     monkeypatch.setattr(request_admission, "authenticate_browser", AsyncMock(return_value=user))
 
-    async def selection(_user):
+    async def selection(_user, _expected=None):
         return EffectiveManagementScope(selected.tenant_id, "selected", None)
 
     monkeypatch.setattr(request_admission, "request_target", selection)

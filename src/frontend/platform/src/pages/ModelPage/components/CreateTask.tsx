@@ -7,13 +7,13 @@ import { Label } from '@/components/bs-ui/label';
 import { Select } from '@bisheng/ui';
 import { useSelectLabels } from '@/components/bs-comp/formFields/useSelectLabels';
 import { RadioGroup, Radio as RadioGroupItem } from '@bisheng/ui';
-import { captureAndAlertRequestErrorHoc } from '@/controllers/request';
+import { showApiError } from '@/controllers/request';
 import { DatasetCredentials, discoverTrainingModels, listTrainingServices, preflightTraining, submitTraining,
     TrainingCapability, TrainingDataType, TrainingFile, TrainingMethod, TrainingRequest, TrainingServiceOption } from '@/controllers/API/finetuneV2';
 import { CreateTaskList } from './CreateTaskList';
 import { safeDatasetImportError } from './DatasetImportDialog';
 import { DatasetSourceCredentials } from './DatasetSourceCredentials';
-import { compatibleTrainingFiles, methodTrainingParameters, selectableTrainingModels, validTrainingParameters } from './finetuneHelpers';
+import { compatibleTrainingFiles, methodTrainingParameters, selectableTrainingModels, trainingFailureReason, validTrainingParameters } from './finetuneHelpers';
 import { TrainingMethodField } from './TrainingMethodField';
 
 interface Props { rtClick?: () => void; gpuClick: () => void; onCancel: () => void; onCreate: (id: string) => void; servicesVersion?: number }
@@ -42,9 +42,9 @@ export function CreateTask({ rtClick, gpuClick, onCancel, onCreate, servicesVers
     const [discovering, setDiscovering] = useState(false);
     useEffect(() => {
         let active = true;
-        void captureAndAlertRequestErrorHoc(listTrainingServices().then(rows => {
+        void listTrainingServices().then(rows => {
             if (active) setServices(rows.filter(row => row.id != null && String(row.id) !== ''));
-        }));
+        }).catch(showApiError);
         return () => { active = false; };
     }, [servicesVersion]);
     useEffect(() => {
@@ -52,9 +52,9 @@ export function CreateTask({ rtClick, gpuClick, onCancel, onCreate, servicesVers
         setCapabilities([]); setCapabilityId('');
         if (!serviceId) { setDiscovering(false); return; }
         setDiscovering(true); setError('');
-        void captureAndAlertRequestErrorHoc(discoverTrainingModels(Number(serviceId)).then(response => {
+        void discoverTrainingModels(Number(serviceId)).then(response => {
             if (active) setCapabilities(response.models);
-        }).finally(() => { if (active) setDiscovering(false); }));
+        }).catch(showApiError).finally(() => { if (active) setDiscovering(false); });
         return () => { active = false; };
     }, [serviceId, servicesVersion]);
     const remote = files[0]?.dataset_report.delivery === 'remote' ? files[0].dataset_report.remote : undefined;
@@ -65,8 +65,16 @@ export function CreateTask({ rtClick, gpuClick, onCancel, onCreate, servicesVers
     // A model switch must not silently keep a method the new model does not offer.
     const activeMethod: TrainingMethod = supportedMethods.includes(method) ? method : 'lora';
     const handleMethodChange = (next: TrainingMethod) => {
-        setParameters(old => old.learning_rate === defaultLearningRate[activeMethod] ? { ...old, learning_rate: defaultLearningRate[next] } : old);
+        setParameters(old => old.learning_rate === defaultLearningRate[method] ? { ...old, learning_rate: defaultLearningRate[next] } : old);
         setMethod(next);
+    };
+    const handleModelChange = (value: string) => {
+        setCapabilityId(value);
+        const next = models.find(model => model.capability_id === value);
+        if (next && !next.training_methods.includes(method)) {
+            const nextMethod = next.training_methods.find((item): item is TrainingMethod => item === 'lora' || item === 'freeze' || item === 'full');
+            if (nextMethod) handleMethodChange(nextMethod);
+        }
     };
     const visibleParameters = methodTrainingParameters(parameters, activeMethod);
     const handleTypeChange = (value: TrainingDataType) => {
@@ -95,8 +103,8 @@ export function CreateTask({ rtClick, gpuClick, onCancel, onCreate, servicesVers
             // The error-code copy already says the task was not created; only the located reason is appended.
             const sourceError = isApiError(failure) && failure.status_code === 10132
                 ? safeDatasetImportError(failure, credentials, '', t('finetune.datasetErrorDetail')).trim() || t('finetune.datasetSourceCheckFailed') : '';
-            setError(sourceError || t('finetune.submitFailed'));
-            await captureAndAlertRequestErrorHoc(Promise.reject(failure));
+            setError(sourceError || trainingFailureReason(failure) || t('finetune.submitFailed'));
+            showApiError(failure);
         } finally { setBusy(false); }
     };
     return <div className="pt-2 px-2 pb-10 space-y-6 overflow-y-auto h-[calc(100vh-162px-var(--license-banner-h,0px))]">
@@ -110,7 +118,7 @@ export function CreateTask({ rtClick, gpuClick, onCancel, onCreate, servicesVers
                 <Button variant="outlined" onClick={gpuClick}>{t('finetune.gpuResourceUsage')}</Button>
             </div></div>
             <div className="space-y-2"><Label>{t('finetune.baseModel')}</Label>
-                <Select {...selectLabels} value={capabilityId} onChange={value => setCapabilityId(value == null ? "" : String(value))} disabled={discovering || !models.length} className="max-w-[500px]" aria-label={t("finetune.baseModel")} placeholder={t("finetune.selectBaseModel")} options={models.map(model => ({value: model.capability_id, label: model.model_name}))} />
+                <Select {...selectLabels} value={capabilityId} onChange={value => handleModelChange(value == null ? "" : String(value))} disabled={discovering || !models.length} className="max-w-[500px]" aria-label={t("finetune.baseModel")} placeholder={t("finetune.selectBaseModel")} options={models.map(model => ({value: model.capability_id, label: model.model_name}))} />
                 <p className="text-sm text-muted-foreground">{t(discovering ? 'finetune.discoveringModels' : models.length ? 'finetune.modelSourceHint' : 'finetune.noCompatibleModels')}</p>
             </div>
             <div className="space-y-2"><Label htmlFor="training-name">{t('finetune.finetuneModelName')}</Label><Input id="training-name" value={modelName} onChange={event => setModelName(event.target.value)} placeholder="support-model-v1" className="max-w-[500px]" /><p className="text-sm text-muted-foreground">{t('finetune.modelNameHint')}</p></div>

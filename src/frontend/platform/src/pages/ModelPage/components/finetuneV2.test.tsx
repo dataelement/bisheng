@@ -6,6 +6,8 @@ import { CreateTask } from './CreateTask';
 import { FinetuneValidation } from './FinetuneValidation';
 import { CreateTaskList } from './CreateTaskList';
 import { ApiError } from '@bisheng/api-client';
+import { showApiError } from '@/controllers/request';
+import { SavedDatasetPreview } from './SavedDatasetPreview';
 import { DatasetImportDialog, safeDatasetImportError, validDatasetEndpoint } from './DatasetImportDialog';
 import { getTrainingDatasetPreview, getTrainingDatasetMedia, importTrainingDataset, listTrainingDatasets, uploadCatalogDataset, getDatasetPreview } from '@/controllers/API/finetuneDatasets';
 import { compatibleTrainingFiles, selectableTrainingModels, validTrainingParameters } from './finetuneHelpers';
@@ -14,7 +16,7 @@ import { discoverTrainingModels, listTrainingServices, preflightTraining, submit
 
 vi.mock('@/controllers/API/finetuneV2', () => ({ listTrainingServices: vi.fn(), discoverTrainingModels: vi.fn(), preflightTraining: vi.fn(), submitTraining: vi.fn(), runTrainingInference: vi.fn(), uploadValidationMedia: vi.fn(), uploadTrainingFile: vi.fn() }));
 vi.mock('@/controllers/API/finetuneDatasets', () => ({ listTrainingDatasets: vi.fn(), importTrainingDataset: vi.fn(), getTrainingDatasetPreview: vi.fn(), getTrainingDatasetMedia: vi.fn(), uploadCatalogDataset: vi.fn(), getDatasetPreview: vi.fn(), getDatasetPreviewMedia: vi.fn(), importQADataset: vi.fn() }));
-vi.mock('@/controllers/request', () => ({ captureAndAlertRequestErrorHoc: (promise: Promise<unknown>) => promise.catch(() => undefined) }));
+vi.mock('@/controllers/request', () => ({ showApiError: vi.fn(), captureAndAlertRequestErrorHoc: (promise: Promise<unknown>) => promise.catch(failure => { throw failure; }) }));
 const report = { data_type: 'video_text' as const, samples: 6, media: 6, sha256: 'abc', validated: true };
 const dataset: TrainingFile = { id: 'data1', url: 'object/key', name: 'video.zip', num: 6, dataset_report: report };
 const task: TrainingTask = { id: 'task1', model_name: 'video-v1', base_model_name: 'Qwen2.5-VL-3B-Instruct', status: 4, contract_version: 2, data_type: 'video_text', create_time: '' };
@@ -55,7 +57,7 @@ describe('training capability and dataset boundaries', () => {
 describe('new sample inference', () => {
     it('uploads the selected video and calls the real API separately for baseline and adapter', async () => {
         vi.mocked(uploadValidationMedia).mockResolvedValue({ url: 'tenant/task/test.mp4' });
-        vi.mocked(runTrainingInference).mockResolvedValueOnce({ response: 'blue right' }).mockResolvedValueOnce({ response: 'blue left' });
+        vi.mocked(runTrainingInference).mockResolvedValueOnce({ completed: true, response: 'blue right' }).mockResolvedValueOnce({ completed: true, response: 'blue left' });
         render(<FinetuneValidation task={task} />);
         fireEvent.change(screen.getByLabelText('finetune.validationPrompt'), { target: { value: 'What direction?' } });
         const file = new File(['video'], 'new.mp4', { type: 'video/mp4' });
@@ -80,6 +82,32 @@ describe('new sample inference', () => {
         fireEvent.click(screen.getByRole('button', { name: 'finetune.runReloadInference' }));
         await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('finetune.inferenceFailed'));
         expect(runTrainingInference).not.toHaveBeenCalled();
+    });
+    it('keeps incomplete inference out of the answer panel and permits a successful retry', async () => {
+        vi.mocked(runTrainingInference).mockResolvedValueOnce({ completed: false, response: 'partial answer' })
+            .mockResolvedValueOnce({ completed: true, response: ' ', answer: 'Verified answer' });
+        render(<FinetuneValidation task={{ ...task, data_type: 'text' }} />);
+        fireEvent.change(screen.getByLabelText('finetune.validationPrompt'), { target: { value: 'Question' } });
+        fireEvent.click(screen.getByRole('button', { name: 'finetune.runReloadInference' }));
+        expect(await screen.findByRole('alert')).toHaveTextContent('finetune.inferenceNotCompleted');
+        expect(screen.queryByText('partial answer')).not.toBeInTheDocument();
+        expect(screen.queryByText('finetune.adapterAnswer')).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'finetune.runReloadInference' }));
+        expect(await screen.findByText('Verified answer')).toBeInTheDocument();
+    });
+    it('shows the sanitized inference reason and a retained historical failure', async () => {
+        vi.mocked(runTrainingInference).mockRejectedValue(new ApiError({}, { message: 'Failed', envelope: { status_code: 10130, data: { reason: 'GPU is occupied' } } }));
+        render(<FinetuneValidation task={{ ...task, data_type: 'text', inference_validation: { last_result: { completed: false, reason: 'Previous run stopped' } } }} />);
+        expect(screen.getByText(/Previous run stopped/)).toHaveTextContent('finetune.lastValidationFailed');
+        fireEvent.change(screen.getByLabelText('finetune.validationPrompt'), { target: { value: 'Question' } });
+        fireEvent.click(screen.getByRole('button', { name: 'finetune.runReloadInference' }));
+        expect(await screen.findByText('GPU is occupied')).toBeInTheDocument();
+        expect(showApiError).toHaveBeenCalled();
+        expect(screen.queryByText('finetune.adapterAnswer')).not.toBeInTheDocument();
+    });
+    it('only offers MP4 validation videos', () => {
+        render(<FinetuneValidation task={task} />);
+        expect(screen.getByLabelText('finetune.newVideo')).toHaveAttribute('accept', '.mp4');
     });
 });
 
@@ -296,9 +324,9 @@ describe('training method choice', () => {
     const textModel: TrainingCapability = { capability_id: 'qwen3', model_name: 'Qwen3-0.6B', input_types: ['text'], training_methods: ['lora', 'freeze', 'full'], base_model_id: 3, registered: true, validation_status: 'gpu_smoke_passed' };
     const visionModel: TrainingCapability = { ...textModel, capability_id: 'vl', model_name: 'Qwen2.5-VL-3B', input_types: ['image_text'], training_methods: ['lora', 'freeze'] };
     const textData: TrainingFile = { ...dataset, id: 'text1', version_id: 'text1', name: 'text.json', dataset_report: { ...report, data_type: 'text', samples: 8, media: 0 } };
-    async function prepare(model: TrainingCapability, data: TrainingFile) {
+    async function prepare(model: TrainingCapability, data: TrainingFile, otherModels: TrainingCapability[] = []) {
         vi.mocked(listTrainingServices).mockResolvedValue([{ id: 7, server: 'Customer training' }]);
-        vi.mocked(discoverTrainingModels).mockResolvedValue({ models: [model] });
+        vi.mocked(discoverTrainingModels).mockResolvedValue({ models: [model, ...otherModels] });
         vi.mocked(listTrainingDatasets).mockResolvedValue({ data: [data], total: 1 });
         vi.mocked(preflightTraining).mockResolvedValue({ passed: true, checks: [] });
         vi.mocked(submitTraining).mockResolvedValue({ ...task, id: 'new-task' });
@@ -342,6 +370,57 @@ describe('training method choice', () => {
         expect(sent.extra_params).toEqual(expect.objectContaining({ freeze_trainable_layers: 4, learning_rate: 0.0001 }));
         expect(sent.extra_params).not.toHaveProperty('lora_rank');
     });
+    it('synchronizes the method and default learning rate when switching to a LoRA-only model', async () => {
+        const loraModel = { ...textModel, capability_id: 'lora-only', model_name: 'LoRA only', training_methods: ['lora'] };
+        const user = await prepare(textModel, textData, [loraModel]);
+        await user.click(screen.getByLabelText('finetune.fullFineTune'));
+        expect(screen.getByLabelText('finetune.param_learning_rate')).toHaveValue(0.00001);
+        await user.click(screen.getByRole('combobox', { name: 'finetune.baseModel' }));
+        await user.click(screen.getByRole('option', { name: 'LoRA only' }));
+        expect(screen.getByLabelText('finetune.lora')).toBeChecked();
+        expect(screen.getByLabelText('finetune.param_learning_rate')).toHaveValue(0.0001);
+        await user.click(screen.getByRole('combobox', { name: 'finetune.baseModel' }));
+        await user.click(screen.getByRole('option', { name: textModel.model_name }));
+        expect(screen.getByLabelText('finetune.lora')).toBeChecked();
+        await user.click(screen.getByRole('button', { name: 'finetune.checkAndCreate' }));
+        await waitFor(() => expect(submitTraining).toHaveBeenCalledWith(expect.objectContaining({ method: 'lora', extra_params: expect.objectContaining({ learning_rate: 0.0001 }) })));
+    });
+    it('retains a user-entered learning rate across a forced method change', async () => {
+        const loraModel = { ...textModel, capability_id: 'lora-only', model_name: 'LoRA only', training_methods: ['lora'] };
+        const user = await prepare(textModel, textData, [loraModel]);
+        await user.click(screen.getByLabelText('finetune.fullFineTune'));
+        fireEvent.change(screen.getByLabelText('finetune.param_learning_rate'), { target: { value: '0.0003' } });
+        await user.click(screen.getByRole('combobox', { name: 'finetune.baseModel' }));
+        await user.click(screen.getByRole('option', { name: 'LoRA only' }));
+        expect(screen.getByLabelText('finetune.param_learning_rate')).toHaveValue(0.0003);
+    });
+    it('shows a submission recheck reason and retains the form for retry', async () => {
+        const user = await prepare(textModel, textData);
+        vi.mocked(submitTraining).mockRejectedValueOnce(new ApiError({}, { message: 'Preflight failed', envelope: { status_code: 10128, data: { reason: 'Training service is occupied' } } }));
+        await user.click(screen.getByRole('button', { name: 'finetune.checkAndCreate' }));
+        expect(await screen.findByRole('alert')).toHaveTextContent('Training service is occupied');
+        expect(screen.getByLabelText('finetune.finetuneModelName')).toHaveValue('method-v1');
+        await user.click(screen.getByRole('button', { name: 'finetune.checkAndCreate' }));
+        await waitFor(() => expect(submitTraining).toHaveBeenCalledTimes(2));
+    });
+});
+
+it('loads and displays every media file in a preview sample', async () => {
+    let mediaIndex = 0;
+    vi.mocked(URL.createObjectURL).mockImplementation(() => `blob:preview-${mediaIndex++}`);
+    const media = ['one.mp4', 'two.mp4', 'three.mp4'].map(name => ({ name, type: 'video' as const, url: `/media/${name}` }));
+    vi.mocked(getTrainingDatasetPreview).mockResolvedValue({ samples: [{ messages: [], media }] });
+    vi.mocked(getTrainingDatasetMedia).mockResolvedValue(new Blob(['video']));
+    render(<SavedDatasetPreview versionId="saved" />);
+    await waitFor(() => expect(getTrainingDatasetMedia).toHaveBeenCalledTimes(3));
+    expect(await screen.findByLabelText('three.mp4')).toBeInTheDocument();
+});
+
+it('consumes service discovery failures at the effect boundary', async () => {
+    const failure = new Error('Service list unavailable');
+    vi.mocked(listTrainingServices).mockRejectedValueOnce(failure);
+    render(<CreateTask gpuClick={vi.fn()} onCancel={vi.fn()} onCreate={vi.fn()} />);
+    await waitFor(() => expect(showApiError).toHaveBeenCalledWith(failure));
 });
 
 

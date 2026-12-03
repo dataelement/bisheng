@@ -81,6 +81,7 @@
   - C. 推理效果必须达到统一准确率才成功 — 小样本和不同任务没有统一阈值，容易制造虚假指标。
 - **选定**：B。
 - **原因**：真实实验已经出现“产物重载”是独立必要步骤；同时本轮合成样本只能证明格式和链路，不能设通用效果阈值。
+- **验证完成判据**：FT 响应必须同时满足 `completed=true` 和非空 `answer/response`；失败或未完成仅保存脱敏的 `completed=false/reason/baseline`，通过 10130 的 `data.reason` 返回具体原因，不改变训练的 `status/stage`。沿用任务 JSON 中的 baseline/adapter/last_result，不增加独立验证历史表。
 - **何时该重新考虑**：客户提供正式评测集和签字阈值后，新增任务级效果验收，但仍不能替代产物完整性检查。
 
 ### 决策 6：现有数据集页统一管理，任务内临时上传不入库（2026-11-26）
@@ -251,6 +252,10 @@
 | `artifact_report` | JSON | 文件名、大小、SHA-256 和完整性结论 |
 | `inference_validation` | JSON | 输入摘要、基础/适配器身份、生成参数、真实输出或失败原因 |
 
+浏览器任务响应统一使用 `FinetuneResponse`，保留任务身份、能力/数据/产物快照和合同版本，不返回 `rt_endpoint/sft_endpoint`；内部任务对象和管理员服务配置仍保留地址。详情仅把 FT 的 `train_config` 标为实际配置，提交参数单独展示；缺少配置时明确未取得。历史 NULL 类型显示未知，并明确标为历史任务；详情显示训练服务名称和已有冻结数据的哈希、样本数，不增加版本管理界面。
+
+状态、日志或指标刷新失败时，详情仍返回已保存状态并携带顶层 `refresh_failed=true`。最终辅助信息未刷新完成时在现有 `report` JSON 记录 `_refresh_pending`，保留旧日志引用，后续刷新继续重试；全部成功后清除标记。此标记不替代训练状态，也不引入本地进程状态。
+
 ### 4.3 关键模块职责
 
 | 模块 / 文件 | 职责 | 不做什么 |
@@ -325,6 +330,8 @@ flowchart LR
 
 URL 前缀为 `/api/v1`。新增接口不得出现 config 路径。管理页下载/预览使用专属目录路由和数据集权限，内部复用版本解析；浏览器下载链接使用现有 MinIO `clear_host=True`，返回 `/object/{bucket}/{key}` 并保留完整签名查询串，不能把 FT 所用直链当浏览器路径。任务已有版本预览须有任务权限与可用目录，临时预览须为本人。凭据字段继续使用 `SecretStr`，验证错误不回显原输入。临时上传无效/过期使用新增 10134，已用于不同配置的任务使用新增 10135；已核对基线无占用。定义放 finetune 错误模块，三语文案只维护在 packages/locales 并生成客户端产物。归属不匹配不透露目标文件或任务；旧格式/分类错误复用 InvalidDatasetPackageError，附样本位置。
 
+本地清单嵌入远程导入请求时，`manifest_text` 按 UTF-8 原文件字节数限制 20 MiB，JSON 传输预算为六倍原文件上限加 2 MiB 外层开销，并继续有界读取与脱敏校验。该限制与从远端直接读取清单的既有 200 MiB 策略分开；不改变本地数据包的 2 GiB / JSON 200 MiB 上限。
+
 创建任务 `train_data` 仍只允许一份。已有数据发送 catalog_id/version_id；临时数据发送 upload_id，二者互斥。服务端重读目录/版本或 Redis 记录，忽略请求中的 url、分类、样本数和报告；如果已有目录删除、格式不符、临时凭证过期或不属于本人，在建任务及 FT 调用前拒绝。旧 contract_version=1 的历史调用保留其既有验证入口，只选择 legacy 目录；不把新版 temporary 标记当作授权。
 
 ### 4.7 服务与页面改动（本地实现）
@@ -396,6 +403,15 @@ URL 前缀为 `/api/v1`。新增接口不得出现 config 路径。管理页下�
 
 | 浏览器与 FT 的签名链接路径用途不同 | 浏览器使用直链路径再替换域名，会落到 SPA 首页并保存为 JSON；只补前缀仍可能签名失败 | 浏览器下载使用 clear_host=True；FT 保留直链；部署 /object 的上游 Host 必须等于 MinIO sharepoint，保留 bucket 校验、签名查询串及 Range |
 
+2026-12-03 截图问题修复核验的坑：
+
+| 事实 | 忽略后的结果 | 处理位置 |
+|---|---|---|
+| FT HTTP 请求成功不代表推理完成 | 未完成或失败 JSON 被持久化为完成、显示为答案 | `multimodal.validate_inference` 与前端 `inferenceAnswer` 同时校验 completed 和有效输出 |
+| 清单字符串长度、UTF-8 文件字节、JSON 传输字节不是同一指标 | 合法转义清单被拒，多字节超限文件反而通过 | `DatasetImportReq` 字节校验与有界导入解析，真实 HTTP 边界回归 |
+| 提示错误的旧请求包装仍重新抛出拒绝 | 事件和 effect 显示提示后产生未处理 Promise | 微调组件的异步边界明确 catch；回归不再用吞异常的 mock |
+| 已有旧日志引用不等于终态信息刷新完整 | 最终日志/指标读取失败后提前短路，无法重试 | `sync_job_status` 持久化待刷新标记，连续刷新恢复回归 |
+
 ## 6. 对外契约与依赖
 
 ### 6.1 我提供给别人的（Outgoing）
@@ -406,6 +422,9 @@ URL 前缀为 `/api/v1`。新增接口不得出现 config 路径。管理页下�
 | `POST /api/v1/finetune/preflight` | HTTP API | platform 创建任务页 |
 | `POST /api/v1/finetune/job` 扩展字段 | HTTP API，旧字段兼容 | platform、历史调用方 |
 | `POST /api/v1/finetune/job/{job_id}/validate` | JSON HTTP API；媒体先通过 `/media` 上传 | platform 任务详情页 |
+| 任务创建/列表/详情/状态操作的返回对象 | 公共任务 DTO，不含训练或运行服务地址；`contract_version` 取任务合同 | Platform 任务页与历史调用方 |
+| `GET /api/v1/finetune/job/info` 的 `refresh_failed` | bool；已保存状态保留，辅助刷新恢复后为 false | Platform 详情刷新提示 |
+| 10128 的 `data.reason/checks`、10130 的 `data.reason` | 脱敏、限长的具体失败原因；不回传原始 FT 请求或失败对象 | Platform 创建页、验证页 |
 | `GET /api/v1/finetune/datasets?data_type=&page=&limit=` | `{data: TrainingFile[], total}` | 单页已有版本选择 |
 | `POST /api/v1/finetune/datasets/import` | 兼容持久导入，现需数据集菜单权限 | 旧调用方 |
 | `/api/v1/finetune/dataset-catalog` 管理路由 | 分类列表、本地/远程导入、显式转换、软删除、预览/媒体/下载；详见 §4.6 | Platform 数据集页 |
@@ -498,6 +517,7 @@ curl -s http://127.0.0.1:8000/v2.1/sft/capabilities
 | 2026-11-20 | 新增决策 9（新训练服务恢复 Freeze 和全量）、错误码 10133、坑 18–19 | 用户确认：原有的训练方式不能去掉 |
 | 2026-11-19 | 新增决策 8（远程数据直达训练服务、每次训练重新输入凭据）、本地上传 2 GiB、错误码 10132、坑 14–17 | 用户确认：远程来源一律直达 GPU、凭据每次重输、本地 2 GB 不做断点续传 |
 | 2026-11-26 | 设计经确认并本地实现：目录分类、显式转换、临时上传、兼容脚本、三种 Nginx 配置；补充租户聚合查询陷阱与自动测试证据 | 用户确认后实施，保留 FT/LlamaFactory 边界与历史数据 |
+| 2026-12-03 | 修复任务响应地址暴露、推理完成判定与失败原因、清单字节限制、刷新恢复及前端状态展示；沿用既有格式、权限和发布边界 | 用户确认截图核查后的 B01—B13 与 C01 修复范围 |
 
 ## 11月2日交付实现补充
 

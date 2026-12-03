@@ -164,7 +164,7 @@ async def test_log_read_failure_preserves_completed_state(monkeypatch):
     monkeypatch.setattr(SFTBackend, "get_job_metrics", AsyncMock(return_value=(True, {"report": {"loss": 1.0}})))
     save = AsyncMock()
     monkeypatch.setattr(FinetuneDao, "update_job", save)
-    assert await FinetuneService.sync_job_status(task, "http://ft") is True
+    assert await FinetuneService.sync_job_status(task, "http://ft") is False
     assert task.status == 4
     assert task.report["train_config"]["max_steps"] == 12
     save.assert_awaited_once()
@@ -317,6 +317,7 @@ async def test_cancelled_sync_retries_final_log_if_fetch_failed(monkeypatch):
         stage="cancelling",
         log_path="old-log",
         reason="",
+        report=None,
         extra_params={"contract_version": 2},
         sft_endpoint="http://ft",
     )
@@ -327,12 +328,13 @@ async def test_cancelled_sync_retries_final_log_if_fetch_failed(monkeypatch):
     monkeypatch.setattr(SFTBackend, "get_job_log", AsyncMock(return_value=(False, "temporarily unavailable")))
     monkeypatch.setattr(SFTBackend, "get_job_metrics", AsyncMock(return_value=(False, "not ready")))
     monkeypatch.setattr(FinetuneDao, "update_job", AsyncMock())
-    assert await FinetuneService.sync_job_status(task, "http://ft") is True
+    assert await FinetuneService.sync_job_status(task, "http://ft") is False
     assert task.status == 3
     assert task.stage == "cancelled"
-    assert task.log_path == ""
-    # Terminal status with an empty log pointer remains eligible for a later refresh.
-    assert await FinetuneService.sync_job_status(task, "http://ft") is True
+    assert task.log_path == "old-log"
+    assert task.report["_refresh_pending"] is True
+    # The last log remains readable while the incomplete final refresh is retried.
+    assert await FinetuneService.sync_job_status(task, "http://ft") is False
     assert SFTBackend.get_job_status.await_count == 2
 
 

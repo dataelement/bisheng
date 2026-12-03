@@ -420,7 +420,7 @@
     "refresh": "刷新",
     "downloadLogs": "下载日志",
     "awaitingLogs": "正在等待训练日志。",
-    "actualConfiguration": "本次训练配置",
+    "actualConfiguration": "实际生效配置",
     "exportConfiguration": "导出配置",
     "trainingArtifacts": "训练产物",
     "artifactsComplete": "训练产物检查通过，可以使用新样本测试。",
@@ -578,6 +578,13 @@
     "temporaryUploadHint": "仅用于本次任务，校验后可预览；不会保存到数据集列表。",
     "temporaryDataset": "临时数据 · 仅本次任务使用",
     "datasetSource_qa": "QA 知识库",
-    "datasetSource_collection": "加入的数据"
+    "datasetSource_collection": "加入的数据",
+    "historicalTask": "历史任务：部分信息未记录，显示为未知。",
+    "unknown": "未知",
+    "configurationUnavailable": "暂未获取训练服务的生效配置。",
+    "requestedConfiguration": "提交参数（尚未确认生效）",
+    "datasetFingerprint": "数据指纹",
+    "inferenceNotCompleted": "推理尚未完成或未返回有效答案。",
+    "lastValidationFailed": "上次新样本测试失败"
   }
 }

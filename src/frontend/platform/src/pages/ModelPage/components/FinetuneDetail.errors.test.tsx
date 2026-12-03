@@ -65,3 +65,40 @@ it('uses task-provided online state without requesting FT management details', a
     expect(bsConfirm).toHaveBeenCalledWith(expect.objectContaining({ desc: 'finetune.confirmDeleteOnlineModel' }));
     expect(getModelInfoApi).not.toHaveBeenCalled();
 });
+
+it('marks missing historical information as unknown without presenting submitted parameters as effective', async () => {
+    const { getTrainingInfo } = await import('@/controllers/API/finetuneV2');
+    vi.mocked(getTrainingInfo).mockResolvedValueOnce({ finetune: { id: 'legacy', model_name: 'Historical model', base_model_name: 'base', status: 4, create_time: '', extra_params: { learning_rate: 0.01 } } });
+    render(<FinetuneDetail id="legacy" onDelete={vi.fn()} onStatusChange={vi.fn()} />);
+    await screen.findByText('Historical model');
+    expect(screen.getByText('finetune.historicalTask')).toBeInTheDocument();
+    expect(screen.queryByText('finetune.type_text')).not.toBeInTheDocument();
+    expect(screen.getAllByText('finetune.unknown').length).toBeGreaterThan(0);
+    expect(screen.getByText('finetune.requestedConfiguration')).toBeInTheDocument();
+    expect(screen.queryByText('finetune.actualConfiguration')).not.toBeInTheDocument();
+    expect(screen.getByText('finetune.configurationUnavailable')).toBeInTheDocument();
+});
+
+it('shows the owning service and frozen dataset summary and reports a failed refresh without dropping the task', async () => {
+    const { getTrainingInfo } = await import('@/controllers/API/finetuneV2');
+    vi.mocked(getTrainingInfo).mockResolvedValueOnce({ refresh_failed: true, config_snapshot: { learning_rate: 0.0001 }, finetune: {
+        id: 'summary', model_name: 'Retained task', base_model_name: 'base', server_name: 'Training GPU', status: 1, create_time: '', contract_version: 2,
+        dataset_report: { files: [{ data_type: 'text', samples: 7, media: 0, sha256: 'frozen-content-hash', validated: true }] },
+    } });
+    render(<FinetuneDetail id="summary" onDelete={vi.fn()} onStatusChange={vi.fn()} />);
+    await screen.findByText('Retained task');
+    expect(screen.getByText('Training GPU')).toBeInTheDocument();
+    expect(screen.getByText('frozen-content-hash')).toBeInTheDocument();
+    expect(screen.getByText('7')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('finetune.refreshFailed');
+    expect(screen.getByText('finetune.actualConfiguration')).toBeInTheDocument();
+});
+
+it('does not offer new sample inference for a published v2 task', async () => {
+    const { getTrainingInfo } = await import('@/controllers/API/finetuneV2');
+    vi.mocked(getTrainingInfo).mockResolvedValueOnce({ finetune: { id: 'published', model_name: 'Published v2', base_model_name: 'base', status: 5, create_time: '', contract_version: 2,
+        artifact_report: { complete: true } } });
+    render(<FinetuneDetail id="published" onDelete={vi.fn()} onStatusChange={vi.fn()} />);
+    await screen.findByText('Published v2');
+    expect(screen.queryByText('finetune.tryNewSample')).not.toBeInTheDocument();
+});

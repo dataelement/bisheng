@@ -1,3 +1,4 @@
+from aiohttp import ClientError
 from loguru import logger
 from sqlalchemy.exc import IntegrityError
 
@@ -18,6 +19,7 @@ from bisheng.finetune.domain.sft_backend import SFTBackend
 from bisheng.finetune.utils import parse_server_host
 
 from . import transfer
+from .ft_errors import ft_failure_reason, preflight_failure_details
 
 
 class MultimodalFinetuneService:
@@ -84,7 +86,7 @@ class MultimodalFinetuneService:
         }
         success, data = await SFTBackend.preflight(parse_server_host(server.sft_endpoint), payload)
         if not success or not isinstance(data, dict):
-            raise FinetunePreflightError()
+            raise FinetunePreflightError(**preflight_failure_details(data))
         return data
 
     @classmethod
@@ -112,21 +114,33 @@ class MultimodalFinetuneService:
             )
         elif request.media_url:
             raise FinetuneInferenceValidationError()
-        success, data = await SFTBackend.validate_inference(
-            parse_server_host(finetune.sft_endpoint),
-            job_id,
-            payload,
+        try:
+            success, data = await SFTBackend.validate_inference(
+                parse_server_host(finetune.sft_endpoint),
+                job_id,
+                payload,
+            )
+        except (ClientError, TimeoutError) as exc:
+            success, data = False, ft_failure_reason(str(exc), "Training service inference request failed")
+            logger.exception("FT inference validation connection failed for job {}", job_id)
+        completed = (
+            success
+            and isinstance(data, dict)
+            and data.get("completed") is True
+            and any(isinstance(data.get(key), str) and data[key].strip() for key in ("answer", "response"))
         )
-        if not success or not isinstance(data, dict):
-            logger.error("FT inference validation for job {} failed: {}", job_id, str(data)[:2000])
-            raise FinetuneInferenceValidationError()
-        if finetune.data_type != "text":
+        if not completed:
+            reason = ft_failure_reason(data, "Training service did not return a completed inference answer")
+            logger.warning("FT inference validation for job {} failed: {}", job_id, reason)
+            data = {"completed": False, "reason": reason, "baseline": request.baseline}
+        elif finetune.data_type != "text":
             data = {**data, "transfer": mode}
         previous = finetune.inference_validation or {}
         key = "baseline" if request.baseline else "adapter"
         finetune.inference_validation = {**previous, key: data, "last_result": data}
-        finetune.stage = "completed"
         await FinetuneDao.update_job(finetune)
+        if not completed:
+            raise FinetuneInferenceValidationError(reason=reason)
         return data
 
     @classmethod

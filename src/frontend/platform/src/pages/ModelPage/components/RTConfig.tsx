@@ -5,7 +5,7 @@ import { Button } from '@bisheng/ui';
 import { Input } from '@bisheng/ui';
 import { Label } from '@/components/bs-ui/label';
 import { bsConfirm } from '@/components/bs-ui/alertDialog/useConfirm';
-import { captureAndAlertRequestErrorHoc } from '@/controllers/request';
+import { showApiError } from '@/controllers/request';
 import { addTrainingService, deleteTrainingService, discoverTrainingModels, listManagedTrainingServices,
     TrainingCapability, TrainingService } from '@/controllers/API/finetuneV2';
 
@@ -20,7 +20,7 @@ export function RTConfig({ open, onChange }: Props) {
     const [models, setModels] = useState<Record<number, TrainingCapability[]>>({});
     useEffect(() => {
         if (!open) return;
-        void captureAndAlertRequestErrorHoc(listManagedTrainingServices().then(setServices));
+        void listManagedTrainingServices().then(setServices).catch(showApiError);
     }, [open]);
     const handleAdd = async () => {
         setError('');
@@ -34,18 +34,19 @@ export function RTConfig({ open, onChange }: Props) {
         try {
             await addTrainingService(name.trim(), address.replace(/\/$/, ''));
             setServices(await listManagedTrainingServices()); setName(''); setAddress('');
-        } catch (failure) { await captureAndAlertRequestErrorHoc(Promise.reject(failure)); }
+        } catch (failure) { showApiError(failure); }
         finally { setBusy(false); }
     };
     const handleTest = async (service: TrainingService) => {
         setBusy(true); setError('');
         setModels(previous => { const next = { ...previous }; delete next[service.id]; return next; });
         try { const result = await discoverTrainingModels(service.id); setModels(previous => ({ ...previous, [service.id]: result.models })); }
-        catch (failure) { setError(t('finetune.serviceTestFailed')); await captureAndAlertRequestErrorHoc(Promise.reject(failure)); }
+        catch (failure) { setError(t('finetune.serviceTestFailed')); showApiError(failure); }
         finally { setBusy(false); }
     };
     const handleDelete = (service: TrainingService) => bsConfirm({ desc: t('finetune.confirmDeleteService', { name: service.server }), onOk: async next => {
-        next(); await captureAndAlertRequestErrorHoc(deleteTrainingService(service.id).then(() => setServices(previous => previous.filter(item => item.id !== service.id))));
+        try { await deleteTrainingService(service.id); setServices(previous => previous.filter(item => item.id !== service.id)); next(); }
+        catch (failure) { showApiError(failure); }
     } });
     return <Dialog open={open} onOpenChange={onChange}><DialogContent className="max-w-[820px]"><DialogHeader><DialogTitle>{t('finetune.rtServiceManagement')}</DialogTitle></DialogHeader>
         <p className="text-sm text-muted-foreground">{t('finetune.serviceNetworkHint')}</p>

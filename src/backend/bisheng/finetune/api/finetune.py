@@ -15,7 +15,14 @@ from bisheng.finetune.domain.services.finetune import FinetuneService
 from bisheng.finetune.domain.services.finetune_file import FinetuneFileService
 from bisheng.finetune.domain.services.task_uploads import TaskUploadService
 
-from ..schemas import DatasetImportReq, FinetuneCreateReq, FinetuneInferenceReq, FinetunePreflightReq
+from ..schemas import (
+    DATASET_IMPORT_MAX_BYTES,
+    DatasetImportReq,
+    FinetuneCreateReq,
+    FinetuneInferenceReq,
+    FinetunePreflightReq,
+    FinetuneResponse,
+)
 
 # Tasks use the model menu; datasets retain their own independent menu gate.
 router = APIRouter(prefix="/finetune", tags=["Finetune"])
@@ -50,7 +57,7 @@ async def create_job(
         **request_data, method=finetune.method.value, user_id=login_user.user_id, user_name=login_user.user_name
     )
     ret = await FinetuneService.create_job(finetune, login_user, credentials)
-    return resp_200(ret)
+    return resp_200(FinetuneResponse.from_job(ret))
 
 
 # Contract v2 task endpoints share the task gate: the current tenant's model menu.
@@ -98,7 +105,7 @@ async def delete_job(*, job_id: str, login_user: UserPayload = Depends(get_finet
 async def cancel_job(*, job_id: str, login_user: UserPayload = Depends(get_finetune_user)):
     # get login user
     ret = await FinetuneService.cancel_job(job_id, login_user)
-    return resp_200(ret)
+    return resp_200(FinetuneResponse.from_job(ret))
 
 
 # Publish Training Tasks
@@ -106,14 +113,14 @@ async def cancel_job(*, job_id: str, login_user: UserPayload = Depends(get_finet
 async def publish_job(*, job_id: str, login_user: UserPayload = Depends(get_finetune_user)):
     # get login user
     ret = await FinetuneService.publish_job(job_id, login_user)
-    return resp_200(ret)
+    return resp_200(FinetuneResponse.from_job(ret))
 
 
 @router.post("/job/publish/cancel")
 async def cancel_publish_job(*, job_id: str, login_user: UserPayload = Depends(get_finetune_user)):
     # get login user
     ret = await FinetuneService.cancel_publish_job(job_id, login_user)
-    return resp_200(ret)
+    return resp_200(FinetuneResponse.from_job(ret))
 
 
 # Get a list of training tasks, support pagination
@@ -136,7 +143,7 @@ async def get_job(
         status_list = [int(one) for one in status.strip().split(",")]
     req_data = FinetuneList(server_name=server, status=status_list, model_name=model_name, page=page, limit=limit)
     data, total = await FinetuneService.get_all_job(req_data)
-    return resp_200(data=PageData(data=data, total=total))
+    return resp_200(data=PageData(data=[FinetuneResponse.from_job(job) for job in data], total=total))
 
 
 # Get the latest details of the task, this interface will synchronize the querySFT-backendThe side updates the task status to the latest
@@ -144,6 +151,7 @@ async def get_job(
 async def get_job_info(*, job_id: str, login_user: UserPayload = Depends(get_finetune_user)):
     # get login user
     ret = await FinetuneService.get_job_info(job_id)
+    ret["finetune"] = FinetuneResponse.from_job(ret["finetune"])
     return resp_200(ret)
 
 
@@ -151,7 +159,7 @@ async def get_job_info(*, job_id: str, login_user: UserPayload = Depends(get_fin
 async def update_job(*, req_data: FinetuneChangeModelName, login_user: UserPayload = Depends(get_finetune_user)):
     # get login user
     ret = await FinetuneService.change_job_model_name(req_data)
-    return resp_200(ret)
+    return resp_200(FinetuneResponse.from_job(ret))
 
 
 @router.post("/job/file")
@@ -281,8 +289,8 @@ async def parse_dataset_import(request: Request) -> DatasetImportReq:
     raw = bytearray()
     async for chunk in request.stream():
         raw.extend(chunk)
-        if len(raw) > 22 * 1024 * 1024:
-            raise InvalidDatasetPackageError(msg="Import request exceeds 22 MiB")
+        if len(raw) > DATASET_IMPORT_MAX_BYTES:
+            raise InvalidDatasetPackageError(msg="Import request exceeds the JSON transport size limit")
     try:
         return DatasetImportReq.model_validate_json(raw)
     except ValidationError as exc:

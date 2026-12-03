@@ -1,4 +1,5 @@
 import type { TrainingCapability, TrainingDataType, TrainingFile } from '@/controllers/API/finetuneV2';
+import { isApiError } from '@bisheng/api-client';
 
 export function selectableTrainingModels(models: TrainingCapability[], dataType: TrainingDataType) {
     return models.filter(model => Boolean(model.capability_id && model.base_model_id && model.registered !== false)
@@ -9,8 +10,13 @@ export function compatibleTrainingFiles(files: TrainingFile[], dataType: Trainin
     return files.filter(file => file.dataset_report?.validated && file.dataset_report.data_type === dataType);
 }
 export function inferenceAnswer(result: Record<string, unknown>) {
-    const answer = result.response ?? result.answer;
-    return typeof answer === 'string' ? answer : JSON.stringify(result, null, 2);
+    const answer = [result.response, result.answer].find((value): value is string => typeof value === 'string' && Boolean(value.trim()));
+    return result.completed === true ? answer || '' : '';
+}
+export function trainingFailureReason(failure: unknown) {
+    if (!isApiError(failure) || ![10128, 10130].includes(failure.status_code ?? 0)) return '';
+    const data = failure.data as { reason?: unknown } | undefined;
+    return typeof data?.reason === 'string' ? data.reason : '';
 }
 export function downloadTrainingText(name: string, text: string) {
     const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
