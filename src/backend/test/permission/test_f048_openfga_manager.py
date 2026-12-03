@@ -479,3 +479,38 @@ async def test_runtime_catalog_binding_rejects_discovered_model_mismatch() -> No
         match="OpenFGA runtime pin",
     ):
         await manager.bind_catalog_runtime(wrong_model)
+
+
+@pytest.mark.asyncio
+async def test_discovery_owned_client_ignores_system_proxy(monkeypatch: pytest.MonkeyPatch) -> None:
+    """OpenFGA is a LAN service: a system HTTP proxy must not intercept it.
+
+    On a developer/ops machine with HTTP_PROXY exported, httpx defaults to
+    trusting the environment and the proxy answers 502, which fails startup.
+    """
+    model = build_authorization_model_f048()
+    captured: dict[str, object] = {}
+    real_client = httpx.AsyncClient
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/stores":
+            return httpx.Response(200, json={"stores": [{"id": "store-live", "name": "bisheng"}]})
+        if request.url.path == "/stores/store-live/authorization-models":
+            return httpx.Response(200, json={"authorization_model_ids": ["model-f048"]})
+        return httpx.Response(200, json={"authorization_model": model})
+
+    def factory(*args, **kwargs):
+        captured.update(kwargs)
+        return real_client(*args, transport=httpx.MockTransport(handler), **kwargs)
+
+    monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:7897")
+    monkeypatch.setattr("bisheng.core.openfga.discovery.httpx.AsyncClient", factory)
+
+    pin = await discover_openfga_runtime(
+        _config(),
+        expected_model=model,
+        allow_bootstrap=False,
+    )
+
+    assert pin.store_id == "store-live"
+    assert captured.get("trust_env") is False

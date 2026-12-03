@@ -479,6 +479,7 @@
   "19006": "Website crawl count exceeded the current API key limit",
   "19007": "Subscribed information source count exceeded the current API key limit",
   "19008": "WeChat official account search count exceeded the current API key limit",
+  "19009": "Channel subscription is not enabled. Ask a system administrator to configure the subscription service key.",
   "19010": "Channel not found",
   "19011": "Access denied to private channel",
   "19012": "Already subscribed to this channel or application is pending",
