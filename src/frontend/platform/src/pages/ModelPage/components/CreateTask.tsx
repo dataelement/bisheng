@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isApiError } from '@bisheng/api-client';
 import { Button } from '@bisheng/ui';
@@ -24,6 +24,7 @@ const serviceStatusLabels = { checking: 'finetune.serviceChecking', unavailable:
 const initialParameters = { max_steps: 8, learning_rate: 0.0001, lora_rank: 8, freeze_trainable_layers: 2, cutoff_len: 1024,
     per_device_train_batch_size: 1, gradient_accumulation_steps: 1, num_train_epochs: 1 };
 const dataTypes: TrainingDataType[] = ['text', 'image_text', 'video_text'];
+const modelNamePattern = /^[a-zA-Z][a-zA-Z\d_.-]{0,49}$/;
 // Full fine-tuning moves every weight, so it starts from a smaller learning rate than LoRA or freeze.
 const defaultLearningRate: Record<TrainingMethod, number> = { lora: 0.0001, freeze: 0.0001, full: 0.00001 };
 export function CreateTask({ rtClick, gpuClick, onCancel, onCreate, servicesVersion }: Props) {
@@ -36,6 +37,9 @@ export function CreateTask({ rtClick, gpuClick, onCancel, onCreate, servicesVers
     const [files, setFiles] = useState<TrainingFile[]>([]);
     const [credentials, setCredentials] = useState<DatasetCredentials>({});
     const [modelName, setModelName] = useState('');
+    const [modelNameValidationRequested, setModelNameValidationRequested] = useState(false);
+    const modelNameInput = useRef<HTMLInputElement>(null);
+    const modelNameInvalid = modelNameValidationRequested && !modelNamePattern.test(modelName);
     const [method, setMethod] = useState<TrainingMethod>('lora');
     const [maxStepsInput, setMaxStepsInput] = useState('8');
     const [parameters, setParameters] = useState<Record<string, number>>(initialParameters);
@@ -97,7 +101,11 @@ export function CreateTask({ rtClick, gpuClick, onCancel, onCreate, servicesVers
     const handleCreate = async () => {
         setError('');
         if (!selected?.base_model_id || !serviceId) { setError(t('finetune.selectValidatedCapability')); return; }
-        if (!/^[a-zA-Z][a-zA-Z\d_.-]{0,49}$/.test(modelName)) { setError(t('finetune.modelNameHint')); return; }
+        if (!modelNamePattern.test(modelName)) {
+            setModelNameValidationRequested(true);
+            modelNameInput.current?.focus();
+            return;
+        }
         if (files.length !== 1 || compatibleTrainingFiles(files, dataType).length !== files.length) { setError(t('finetune.selectCheckedDataset')); return; }
         if (!validTrainingParameters(visibleParameters)) { setError(t('finetune.invalidParameters')); return; }
         if (remote?.type === 'sftp' && !credentials.password) { setError(t('finetune.datasetSourcePasswordRequired')); return; }
@@ -135,7 +143,11 @@ export function CreateTask({ rtClick, gpuClick, onCancel, onCreate, servicesVers
                 <Select {...selectLabels} value={capabilityId || null} onChange={value => handleModelChange(value == null ? "" : String(value))} disabled={!models.length} className="max-w-[500px]" aria-label={t("finetune.baseModel")} placeholder={t("finetune.selectBaseModel")} options={models.map(model => ({value: model.capability_id, label: model.model_name}))} />
                 <p className="text-sm text-muted-foreground">{t(models.length ? 'finetune.modelSourceHint' : 'finetune.noCompatibleModels')}</p>
             </div>
-            <div className="space-y-2"><Label htmlFor="training-name">{t('finetune.finetuneModelName')}</Label><Input id="training-name" value={modelName} onChange={event => setModelName(event.target.value)} placeholder="support-model-v1" className="max-w-[500px]" /><p className="text-sm text-muted-foreground">{t('finetune.modelNameHint')}</p></div>
+            <div className="space-y-2">
+                <Label htmlFor="training-name">{t('finetune.finetuneModelName')}</Label>
+                <Input ref={modelNameInput} id="training-name" value={modelName} onChange={event => setModelName(event.target.value)} placeholder="support-model-v1" className="max-w-[500px]" status={modelNameInvalid ? 'error' : undefined} aria-describedby="training-name-hint" aria-errormessage={modelNameInvalid ? 'training-name-hint' : undefined} />
+                <p id="training-name-hint" role={modelNameInvalid ? 'alert' : undefined} className={modelNameInvalid ? 'text-sm text-danger' : 'text-sm text-muted-foreground'}>{t('finetune.modelNameHint')}</p>
+            </div>
             <div className="space-y-2 border-t pt-4"><Label>{t('finetune.dataset')}</Label><CreateTaskList key={dataType} dataType={dataType} files={files} onChange={handleFilesChange} onBusyChange={setDatasetBusy} />
                 {remote && <DatasetSourceCredentials location={remote} value={credentials} onChange={setCredentials} />}</div>
             <div className="space-y-3 border-t pt-4"><TrainingMethodField value={activeMethod} supported={supportedMethods} onChange={handleMethodChange} /><p className="text-sm text-muted-foreground">{t('finetune.smallRunHint')}</p>
