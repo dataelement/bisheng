@@ -166,25 +166,28 @@ async def test_calculator_async_invocation_preserves_safe_behavior():
     assert result.startswith("Error:")
 
 
-def select(content):
-    llm = RunnableLambda(lambda _: AIMessage(content=content))
-    return ToolSelector(
+async def select(content):
+    async def respond(_):
+        return AIMessage(content=content)
+
+    llm = RunnableLambda(respond)
+    return await ToolSelector(
         llm=llm,
         tools=[ToolInfo(tool_name=name, tool_description=name) for name in ["calculator", "arxiv"]],
     ).select("task", "description")
 
 
 @pytest.mark.parametrize("content", ['["calculator", "arxiv"]', "['calculator', 'arxiv']"])
-def test_selector_preserves_json_and_documented_python_list(content):
-    assert set(select(content)) == {"calculator", "arxiv"}
-    assert select("['calculator', 'unknown', 'calculator']") == ["calculator"]
-    assert select("[]") == []
+async def test_selector_preserves_json_and_documented_python_list(content):
+    assert set(await select(content)) == {"calculator", "arxiv"}
+    assert await select("['calculator', 'unknown', 'calculator']") == ["calculator"]
+    assert await select("[]") == []
 
 
-def test_selector_rejects_report_file_payload(tmp_path):
+async def test_selector_rejects_report_file_payload(tmp_path):
     marker = tmp_path / "selector.txt"
     content = f"[open({str(marker)!r},'w').write('RCE via ToolSelector eval of model output')]"
-    assert select(content) == []
+    assert await select(content) == []
     assert not marker.exists()
 
 
@@ -206,35 +209,35 @@ def test_selector_rejects_report_file_payload(tmp_path):
         "[" * 100 + "]" * 100,
     ],
 )
-def test_selector_rejects_wrong_types_and_expressions(content):
-    assert select(content) == []
+async def test_selector_rejects_wrong_types_and_expressions(content):
+    assert await select(content) == []
 
 
-def test_selector_bounds_output_before_parsing(monkeypatch):
+async def test_selector_bounds_output_before_parsing(monkeypatch):
     parser = Mock(side_effect=AssertionError("oversized input reached parser"))
     monkeypatch.setattr(ast, "literal_eval", parser)
-    assert select("['calculator']" + " " * 16384) == []
+    assert await select("['calculator']" + " " * 16384) == []
     parser.assert_not_called()
 
 
-def test_selector_bounded_list_and_name_sizes():
+async def test_selector_bounded_list_and_name_sizes():
     import json
 
-    assert select(json.dumps(["calculator"] * 256)) == ["calculator"]
-    assert select(json.dumps(["calculator"] * 257)) == []
-    assert select(repr(["calculator"] * 257)) == []
-    assert select(json.dumps(["calculator", "x" * 257])) == []
-    assert select([{"type": "text", "text": "['calculator']"}]) == []
+    assert await select(json.dumps(["calculator"] * 256)) == ["calculator"]
+    assert await select(json.dumps(["calculator"] * 257)) == []
+    assert await select(repr(["calculator"] * 257)) == []
+    assert await select(json.dumps(["calculator", "x" * 257])) == []
+    assert await select([{"type": "text", "text": "['calculator']"}]) == []
 
 
-def test_selector_preserves_order_and_propagates_model_failure():
-    assert select('["arxiv", "calculator", "arxiv"]') == ["arxiv", "calculator"]
+async def test_selector_preserves_order_and_propagates_model_failure():
+    assert await select('["arxiv", "calculator", "arxiv"]') == ["arxiv", "calculator"]
 
-    def fail(_):
+    async def fail(_):
         raise RuntimeError("model unavailable")
 
     with pytest.raises(RuntimeError, match="model unavailable"):
-        ToolSelector(llm=RunnableLambda(fail), tools=[]).select("task", "description")
+        await ToolSelector(llm=RunnableLambda(fail), tools=[]).select("task", "description")
 
 
 def test_no_dynamic_execution_or_sympy_parser_in_fixed_modules():
