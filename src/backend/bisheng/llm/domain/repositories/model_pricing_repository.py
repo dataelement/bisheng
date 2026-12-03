@@ -6,7 +6,6 @@ from sqlmodel import Session, select, update
 
 from bisheng.common.errcode.llm import ModelPricingInvalidError
 from bisheng.common.errcode.llm_tenant import LLMModelNotAccessibleError
-from bisheng.core.context.tenant import bypass_tenant_filter
 from bisheng.core.database import get_async_db_session
 from bisheng.llm.domain.const import LLMModelType
 from bisheng.llm.domain.models.llm_server import LLMModel, LLMServer
@@ -19,17 +18,17 @@ class ModelPricingRepository:
     def __init__(self, session: Session):
         self.session = session
 
-    def read(self, model_id: int) -> dict | None:
-        """Current price config of a model the caller has ALREADY authorized.
+    def read(self, model_id: int, tenant_id: int | None = None) -> dict | None:
+        """Price ``tenant_id`` uses for a model the caller has ALREADY authorized.
 
-        Reads the row directly, never the 60s in-process LLM_CACHE, so a price saved in
-        another process applies to the next call (design decision 15). Tenant filtering
+        Reads the rows directly, never the 60s in-process LLM_CACHE, so a price saved in
+        another process applies to the next call (design decision 15). A child reads its
+        own copy of a Root model's price, never Root's (F005 decision 12). Tenant filtering
         is bypassed only to read Root-shared models; it never authorizes access.
         """
-        with bypass_tenant_filter():
-            config = self.session.exec(select(LLMModel.config).where(LLMModel.id == model_id)).first()
-        pricing = config.get("pricing") if isinstance(config, dict) else None
-        return pricing if isinstance(pricing, dict) else None
+        from bisheng.llm.domain.pricing.tenant_pricing import read_effective_pricing
+
+        return read_effective_pricing(self.session, model_id, tenant_id)
 
 
 async def asave_model_pricing(model_id: int, resolve: PriceResolver) -> dict:

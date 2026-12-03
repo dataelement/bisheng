@@ -493,10 +493,10 @@ class ModelSharingApplication:
             await phase.call(sharing.arequire_finalized, phase.session, prepared)
             receipt = await phase.call(self.intents.aread_initialization, phase.session, plan_id=row.id)
             if receipt is not None:
-                from bisheng.dsh.domain.services.shared_model_visibility import initialize_shared_model_visibility
+                from bisheng.llm.application.model_sharing_lifecycle import initialize_shared_models
 
                 await phase.call(
-                    initialize_shared_model_visibility,
+                    initialize_shared_models,
                     phase.session,
                     child_ids=receipt.child_ids,
                     model_ids=receipt.model_ids,

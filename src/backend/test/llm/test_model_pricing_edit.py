@@ -16,7 +16,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.errcode.knowledge import KnowledgeProcessingConflictError
 from bisheng.common.errcode.llm import ModelPricingConflictError, ModelPricingInvalidError
-from bisheng.common.errcode.llm_tenant import LLMModelNotAccessibleError, LLMModelSharedReadonlyError
+from bisheng.common.errcode.llm_tenant import LLMModelNotAccessibleError
 from bisheng.core.context.tenant import current_tenant_id
 from bisheng.core.database import tenant_filter
 from bisheng.knowledge.domain.models.knowledge_operation_plan import KnowledgeOperationPlan
@@ -94,10 +94,24 @@ async def test_service_rejects_a_stale_revision(lookup):
     lookup.invalidate.assert_not_called()
 
 
-async def test_root_shared_model_is_read_only_for_a_child_and_missing_models_stay_hidden(lookup):
+async def test_a_child_edits_its_own_copy_of_a_root_shared_price(lookup, monkeypatch):
+    from bisheng.llm.domain.pricing import tenant_pricing
+
+    copies = []
+
+    async def save_copy(model_id, resolve, *, actor_user_id):
+        copies.append((model_id, actor_user_id))
+        return resolve("qwen", "qwen-max", None)
+
+    monkeypatch.setattr(tenant_pricing, "asave_tenant_model_pricing", save_copy)
     lookup.server.tenant_id = 1
-    with pytest.raises(LLMModelSharedReadonlyError):
-        await service.save_model_pricing(object(), 7, QWEN_MAX)
+    result = await service.save_model_pricing(SimpleNamespace(user_id=9), 7, QWEN_MAX)
+    assert (result["input"], result["revision"]) == ("2.4", 1)
+    assert copies == [(7, 9)] and lookup.saved == []
+    lookup.invalidate.assert_not_called()
+
+
+async def test_missing_models_stay_hidden_and_a_price_is_required(lookup):
     lookup.model = None
     with pytest.raises(LLMModelNotAccessibleError):
         await service.save_model_pricing(object(), 7, QWEN_MAX)

@@ -12,7 +12,7 @@
 | spec.md | ✅ 已评审 | 2026-12-03 用户确认 |
 | design.md | ✅ 已评审 | 2026-12-03 用户确认 |
 | tasks.md | ✅ 已拆解 | |
-| 实现 | 🔄 进行中 | 21 / 23（后端、前端、文档已完成；待 T041 端到端和 T042 审查） |
+| 实现 | 🔄 进行中 | 25 / 29（价格副本追加需求 T050–T055 进行中；T041 中 AC-01–AC-23 已在 test 116 通过） |
 
 ---
 
@@ -208,7 +208,7 @@
   **文件**: `docs/architecture/12-multi-tenant.md`（共享与继承两节）、`docs/customer-guides/多租户产品使用说明.md`（「共享给子租户」说明）、`features/v3.1.0-beta1/025-tenant-system-models/spec.md`（修订历史，写明被 F005 取代的 AC）
   **依赖**: T029, T034
 
-- [ ] **T041**: 端到端验收
+- [ ] **T041**: 端到端验收（AC-01–AC-23 部分已于 2026-12-03 在 test 116 通过 16/16，脚本 `scratchpad/f005_e2e.py`，测试租户 74、75；DM8 预览未执行）
   **逻辑**: 执行 `/e2e-test features/v3.1.0/005-tenant-model-share-snapshot`。在 114 部署本分支，用非 admin 的子租户管理员账号按 plan 中的端到端 1–5 步验证；在 DM8 环境（105）上跑一次迁移脚本的预览。环境不可用时，在本节注明未验证项。
   **覆盖 AC**: AC-01, AC-02, AC-03, AC-10, AC-13, AC-17, AC-18, AC-21, AC-23
   **依赖**: T040
@@ -216,6 +216,31 @@
 - [ ] **T042**: 特性级代码审查
   **逻辑**: `/sdd-code-review --base feat/3.1.0`，按报告修复 NEEDS_FIX 项。
   **依赖**: T041
+
+## Wave 5：共享模型的价格副本（追加需求，spec §2.5，design 决策 10–14）
+
+- [x] **T050**: 测试：价格副本的初始化、读取分流、子租户编辑、存量复制
+  **文件**: `test/llm/test_tenant_model_pricing.py`（新）、`test/llm/test_snapshot_child_model_defaults_script.py`、`test/llm/test_model_pricing_edit.py`、`test/dsh/test_pricing_hints.py`
+  **覆盖 AC**: AC-24, AC-25, AC-26, AC-27, AC-28, AC-29, AC-30
+
+- [x] **T051**: 实现：表和迁移
+  **文件**: `bisheng/llm/domain/models/model_tenant_pricing.py`（新）、`alembic/versions/v3_1_0_f005_model_tenant_pricing.py`（新）、`core/database/tenant_filter.py`（登记租户表）
+  **依赖**: T050
+
+- [x] **T052**: 实现：初始化、读取、写入
+  **文件**: `bisheng/llm/domain/pricing/tenant_pricing.py`（新）、`model_sharing_lifecycle.initialize_shared_models`（替换全部新接收方初始化调用点）、`model_pricing_repository.py`、`LLMService.read_model_pricing`、`dsh/domain/services/model.py`、`dsh/domain/services/pricing.py`、`llm/domain/pricing/service.py`
+  **依赖**: T051
+
+- [x] **T053**: 实现：升级脚本的价格步骤和升级说明
+  **文件**: `scripts/snapshot_child_model_defaults.py`、`upgrade.md`
+  **依赖**: T052
+
+- [ ] **T054**: 回归：`test/llm`、`test/dsh`、`test/knowledge_unification`（模型与共享相关）与基线对比
+  **依赖**: T053
+
+- [ ] **T055**: 端到端：116 部署后重跑升级脚本；用非 admin 子租户管理员编辑共享模型价格，确认 Root 价格不变、子租户价格表与工作台倍率用副本
+  **覆盖 AC**: AC-24, AC-26, AC-27, AC-30
+  **依赖**: T054
 
 ---
 
@@ -233,5 +258,7 @@
 - T027 补充：`GET /api/v1/llm` 新增 `root_only`，挂载弹窗用它列出全部 Root 提供方；保存清单允许包含当前已共享的停用子租户 → design 决策 2、修订记录。
 - T031：确认逻辑做成 `useSharingConfirm` hook，和确认框放在同一个文件里，`ModelConfig.tsx` 保持在 600 行以内。
 - T032：「去补充」按钮先切换管理视图到新租户，再打开 `?systemModel=<tab>`，定位到第一个有空项的设置。
+- T052：DSH 测试替身里的模型没有 `tenant_id` 属性，读取分流按"自有模型"处理（`getattr`），不改测试替身。
+- T052：`initialize_shared_models` 通过模块属性调用可见范围初始化，保留现有测试对 `shared_model_visibility.initialize_shared_model_visibility` 的替换点。
 - T033：五个设置页保存后不再刷新 `system-model-settings*` 查询（诊断组件已删除，没有读取方）。
 - T041（2026-12-03 test 116）：升级脚本原先复用 `repair_model_sharing.operator_identity` 自签 web token，在 `reject_legacy_web_tokens` 打开的环境被拒（`legacy_web_token_rejected`），改为 `UserPayload.init_login_user` 直接加载；脚本复制了部分设置项时漏报租户原有设置项里的空槽位，改为两部分合并报告。

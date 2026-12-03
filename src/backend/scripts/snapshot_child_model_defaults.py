@@ -7,6 +7,11 @@ rules as a new mount: keep the models the child can use, fill empty slots from
 those models, leave the rest empty. Keys a child already configured are not
 changed.
 
+It also copies Root's price of each Root model shared with a child tenant
+(active or disabled) that has no price of its own yet. Models whose Root price is
+missing are listed under ``root_price_missing``: a child administrator, or Root,
+must fill them in.
+
 Run from src/backend with the live service config, after alembic and before the
 new services start:
 
@@ -83,8 +88,40 @@ async def snapshot_all(*, identity, apply):
             logger.exception("Snapshot of system model settings failed for tenant {}", child_id)
             row["error"] = type(error).__name__
         tenants.append(row)
-    report = {"applied": apply, "tenants": tenants}
-    return report, EXIT_FAILED_TENANTS if any("error" in row for row in tenants) else 0
+    prices = await backfill_prices(identity=identity, apply=apply)
+    report = {"applied": apply, "tenants": tenants, "prices": prices}
+    failed = any("error" in row for row in [*tenants, *prices])
+    return report, EXIT_FAILED_TENANTS if failed else 0
+
+
+async def backfill_prices(*, identity, apply):
+    """Copy missing price copies for every non-archived child (F005 AC-30)."""
+    from sqlmodel import select
+
+    from bisheng.core.database import get_async_db_session
+    from bisheng.database.models.tenant import Tenant
+    from bisheng.llm.domain.pricing.tenant_pricing import abackfill_child_pricing
+
+    with bypass_tenant_filter():
+        async with get_async_db_session() as session:
+            child_ids = sorted(
+                (
+                    await session.exec(
+                        select(Tenant.id).where(Tenant.parent_tenant_id == ROOT_TENANT_ID, Tenant.status != "archived")
+                    )
+                ).all()
+            )
+    rows = []
+    for child_id in child_ids:
+        row = {"tenant_id": child_id}
+        try:
+            row.update(await abackfill_child_pricing(child_id, actor_user_id=identity.user_id, dry_run=not apply))
+        except Exception as error:
+            logger.exception("Price copy failed for tenant {}", child_id)
+            row["error"] = type(error).__name__
+        if row.get("copied") or row.get("root_price_missing") or "error" in row:
+            rows.append(row)
+    return rows
 
 
 async def run(args):

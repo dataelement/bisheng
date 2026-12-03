@@ -38,6 +38,7 @@ from bisheng.dsh.infrastructure.quota_redis import QuotaRejected
 from bisheng.dsh.infrastructure.responses_adapter import DshResponsesAdapter
 from bisheng.dsh.infrastructure.telemetry import record_settlement, request_trace
 from bisheng.dsh.infrastructure.usage_contract import enforce_inclusive
+from bisheng.llm.domain.pricing.tenant_pricing import aread_effective_pricing
 
 
 def error_response(error, request_id: str) -> dict:
@@ -150,9 +151,7 @@ class DshModelService:
             else:
                 policy = await self.policy_reader(int(principal.user_id))
                 model_ids = policy.allowed_model_ids if policy else []
-                hint_context = (
-                    await self.hint_context_reader() if (billed and self.hint_context_reader) else None
-                )
+                hint_context = await self.hint_context_reader() if (billed and self.hint_context_reader) else None
             result = []
             for model_id in model_ids:
                 try:
@@ -168,6 +167,7 @@ class DshModelService:
                     continue
                 if capabilities is None:
                     continue
+                price = await aread_effective_pricing(model) if hint_context else None
                 created = model.create_time
                 if isinstance(created, datetime):
                     created = created.replace(tzinfo=UTC) if created.tzinfo is None else created
@@ -184,11 +184,7 @@ class DshModelService:
                         "capabilities": capabilities.client_fields(),
                         **model_metadata(model, capabilities),
                         # F016: optional field; older desktop clients ignore unknown keys.
-                        **(
-                            {"pricing_hint": pricing_hint(model.id, (model.config or {}).get("pricing"), hint_context)}
-                            if hint_context
-                            else {}
-                        ),
+                        **({"pricing_hint": pricing_hint(model.id, price, hint_context)} if hint_context else {}),
                         **(
                             {"reasoning": capabilities.reasoning.model_dump(exclude_none=True)}
                             if capabilities.reasoning
@@ -231,7 +227,7 @@ class DshModelService:
             # F016: the loaded model is read uncached, so its prices are current; freeze them now.
             if billed:
                 setting = await self.credit_setting_reader() if self.credit_setting_reader else CreditSettingState()
-                pricing = billing_snapshot((model.config or {}).get("pricing"), setting, model_id=model.id)
+                pricing = billing_snapshot(await aread_effective_pricing(model), setting, model_id=model.id)
             else:
                 pricing = PricingSnapshot(
                     currency="CNY",
