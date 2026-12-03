@@ -1,8 +1,10 @@
 from typing import Self
 
+from loguru import logger
 from pydantic import BaseModel, ConfigDict, Field
 
 from bisheng.common.constants.enums.telemetry import ApplicationTypeEnum
+from bisheng.core.context.tenant import get_current_tenant_id, tenant_execution_scope
 
 from ..models import LLMDao, LLMModel, LLMServer
 from ..share_fallback import (
@@ -90,18 +92,54 @@ class BishengBase(BaseModel):
         return model_info, server_info
 
     async def update_model_status(self, status: int, remark: str = ""):
-        """Update model status"""
-        if self.model_info.status != status:
-            self.model_info.status = status
-            await LLMDao.aupdate_model_status(
-                self.model_id, status, remark[-500:]
-            )  # Limit note length to500characters.
+        """Record runtime health in the model owner's scope without changing the call result."""
+        caller_tenant = get_current_tenant_id()
+        try:
+            if self.model_info is None or self.model_info.status == status:
+                return
+            with tenant_execution_scope(self.model_info.tenant_id):
+                updated = await LLMDao.aupdate_model_status(
+                    self.model_id,
+                    status,
+                    remark[-500:],
+                    tenant_id=self.model_info.tenant_id,
+                    server_id=self.model_info.server_id,
+                )
+            if updated:
+                self.model_info.status = status
+        except Exception:
+            # Health observations are best-effort and must not replace the model call's result or error.
+            logger.exception(
+                "Model health writeback failed: model_id={} caller_tenant={} owner_tenant={}",
+                self.model_id,
+                caller_tenant,
+                getattr(self.model_info, "tenant_id", None),
+            )
 
     def sync_update_model_status(self, status: int, remark: str = ""):
-        """Update model status"""
-        if self.model_info.status != status:
-            self.model_info.status = status
-            LLMDao.update_model_status(self.model_id, status, remark[-500:])
+        """Record runtime health in the model owner's scope without changing the call result."""
+        caller_tenant = get_current_tenant_id()
+        try:
+            if self.model_info is None or self.model_info.status == status:
+                return
+            with tenant_execution_scope(self.model_info.tenant_id):
+                updated = LLMDao.update_model_status(
+                    self.model_id,
+                    status,
+                    remark[-500:],
+                    tenant_id=self.model_info.tenant_id,
+                    server_id=self.model_info.server_id,
+                )
+            if updated:
+                self.model_info.status = status
+        except Exception:
+            # Health observations are best-effort and must not replace the model call's result or error.
+            logger.exception(
+                "Model health writeback failed: model_id={} caller_tenant={} owner_tenant={}",
+                self.model_id,
+                caller_tenant,
+                getattr(self.model_info, "tenant_id", None),
+            )
 
     def get_server_info_config(self):
         if self.server_info and self.server_info.config:
