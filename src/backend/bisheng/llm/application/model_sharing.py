@@ -30,11 +30,14 @@ from bisheng.permission.application.model_sharing_projection import get_model_sh
 
 
 def selected_sharing_after(selected, before_subjects, active_children):
-    """F005: the chosen active children, plus inactive receivers kept as they are.
+    """F005: the chosen children, plus inactive receivers kept as they are.
 
-    An inactive child is not offered for selection, so leaving it out of the
-    request must not revoke its existing share.
+    A selection may name active children and current receivers. An inactive
+    child is not offered for selection, so leaving it out of the request must
+    not revoke its existing share.
     """
+    if not set(selected) <= set(active_children) | set(before_subjects):
+        raise LLMModelNotAccessibleError()
     return tuple(sorted(set(selected) | (set(before_subjects) - set(active_children))))
 
 
@@ -199,9 +202,7 @@ class ModelSharingApplication:
         ):
             raise KnowledgeOperationPlanChangedError()
         selected = tuple(sorted(child_ids))
-        active = await TenantDao.aget_children_ids_active(ROOT_TENANT_ID)
-        if not set(selected) <= set(active):
-            raise LLMModelNotAccessibleError()
+        # Membership is checked under the provider lock (selected_sharing_after).
         result = await self._set_sharing(
             identity=identity,
             server_id=server_id,
@@ -409,8 +410,6 @@ class ModelSharingApplication:
             after = before.subjects
         elif selected is not None:
             children = await request.call(TenantDao.aget_children_ids_active, ROOT_TENANT_ID)
-            if not set(selected) <= set(children):
-                raise LLMModelNotAccessibleError()
             after = selected_sharing_after(selected, before.subjects, children)
         elif child_id is not None:
             children = await request.call(TenantDao.aget_children_ids_active, ROOT_TENANT_ID)

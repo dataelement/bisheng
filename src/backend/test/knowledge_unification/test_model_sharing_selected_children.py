@@ -90,6 +90,19 @@ async def test_an_inactive_receiver_keeps_its_share(business, monkeypatch, prune
         assert pruned == []
 
 
+async def test_a_form_that_still_lists_an_inactive_receiver_is_accepted(business, monkeypatch, pruned):
+    factory, _, _, _, client = business
+    share = await install(business, monkeypatch, pruned)
+    client.rows = {("tenant:202", "shared_with", "llm_server:2")}
+    async with factory() as session:
+        async with session.begin():
+            await session.execute(sa.update(Tenant).where(Tenant.id == 202).values(status="disabled"))
+    with management_tenant_scope(1), actual.native.actor(super_admin=True) as user:
+        actual.web(user)
+        assert await share.aset_shared_children(identity=user, server_id=2, child_ids=[101, 202]) == [101, 202]
+        assert receivers(client) == [101, 202]
+
+
 @pytest.mark.parametrize("child_ids", [[999], [1], [101, 101], ["101"]])
 async def test_an_unknown_or_malformed_child_is_rejected_without_any_change(business, monkeypatch, pruned, child_ids):
     factory, _, _, _, client = business

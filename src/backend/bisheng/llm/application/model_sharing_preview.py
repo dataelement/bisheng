@@ -80,9 +80,9 @@ async def apreview_sharing_change(*, identity, server_id, child_ids):
     if server is None or server.tenant_id != ROOT_TENANT_ID:
         raise LLMModelNotAccessibleError()
     active = set(await TenantDao.aget_children_ids_active(ROOT_TENANT_ID))
-    if not set(child_ids) <= active:
-        raise LLMModelNotAccessibleError()
     current = set(await ResourceShareService.list_sharing_children("llm_server", str(server_id)))
+    if not set(child_ids) <= active | current:
+        raise LLMModelNotAccessibleError()
     removed = sorted((current & active) - set(child_ids))
     if not removed:
         return {"server_id": server_id, "removed": [], "check_complete": True}

@@ -274,6 +274,7 @@ class LLMService:
         cls,
         only_shared: bool = False,
         operator: Optional["UserPayload"] = None,
+        root_only: bool = False,
     ) -> list[LLMServerInfo]:
         """Get all the model data, Exclusion:keyand other sensitive information
 
@@ -285,11 +286,15 @@ class LLMService:
         ``only_shared=True`` (super-admin only) previews the set of Root
         servers currently distributed to ≥1 Child — backing the mount-
         Child dialog.
+
+        ``root_only=True`` (super-admin only, F005) lists every Root server,
+        whatever the current admin scope, for the mount dialog's provider
+        selection.
         """
-        if only_shared:
+        if only_shared or root_only:
             if operator is None or not await _check_is_global_super(operator.user_id):
                 raise LLMSystemConfigForbiddenError.http_exception()
-            return await cls._list_shared_root_servers()
+            return await cls._list_shared_root_servers(shared_only=not root_only)
 
         leaf_id = get_current_tenant_id() or ROOT_TENANT_ID
         llm_servers = await cls.acollect_visible_servers(leaf_id)
@@ -347,7 +352,7 @@ class LLMService:
         return ret
 
     @classmethod
-    async def _list_shared_root_servers(cls) -> list[LLMServerInfo]:
+    async def _list_shared_root_servers(cls, shared_only: bool = True) -> list[LLMServerInfo]:
         """Root servers currently shared to ≥1 Child. Hydrates
         ``LLMServerInfo`` rows for the mount-Child preview dialog.
 
@@ -361,8 +366,8 @@ class LLMService:
         if not root_servers:
             return []
 
-        servers: list[LLMServer] = []
-        for s in root_servers:
+        servers: list[LLMServer] = [] if shared_only else root_servers
+        for s in root_servers if shared_only else ():
             children = await ResourceShareService.list_sharing_children(
                 "llm_server",
                 str(s.id),

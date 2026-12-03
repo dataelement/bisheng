@@ -183,9 +183,13 @@ async def get_all_llm(
         description="Return only Root-owned servers currently shared "
         "to ≥1 Child (mount-preview dialog). Super-admin only.",
     ),
+    root_only: bool = Query(
+        False,
+        description="Return every Root-owned server (mount dialog provider selection). Super-admin only.",
+    ),
     login_user: UserPayload = Depends(UserPayload.get_login_user),
 ):
-    ret = await LLMService.get_all_llm(only_shared=only_shared, operator=login_user)
+    ret = await LLMService.get_all_llm(only_shared=only_shared, operator=login_user, root_only=root_only)
     return resp_200(data=ret)
 
 

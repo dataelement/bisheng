@@ -32,7 +32,7 @@
 
 ### 决策 2：保存清单时 `after` 怎么算
 
-- **选定**：`after = 选中集合 ∪ (before − 当前活跃子租户)`。选中集合必须是 Root 当前活跃子租户的子集，否则拒绝（AC-06）。
+- **选定**：`after = 选中集合 ∪ (before − 当前活跃子租户)`。选中集合中的每个 id 必须是 Root 当前的活跃子租户，或者是当前已共享的子租户，否则拒绝（AC-06）。这项检查在提供方锁内进行。允许"当前已共享"的 id，是因为配置页打开时读到的清单可能含有之后被停用的子租户，原样提交不应失败。
 - **原因**：停用的子租户不在可选列表里。如果直接用选中集合当 `after`，每次保存都会把停用租户的授权撤掉（AC-05）。停用时本来就不撤授权（`aupdate_tenant_status` 只写黑名单和吊销 JWT），所以重新启用后不需要任何补授权动作。
 - **被否方案**：直接用选中集合当 `after`，会悄悄撤掉停用租户的授权。
 - **随之删除**：重新启用时调用的 `areconcile_child`，以及 `aenabled_server_ids`。
@@ -149,6 +149,7 @@
 | `POST /api/v1/llm/settings/defaults/{key}/inheritance` | 删除 |
 | `GET /api/v1/llm/system-settings` | 删除 `include_impact` 参数和 `inheritance_impact` 字段；`inherited_from_root`、`fallback_blocked` 固定为 false |
 | 五个系统模型 GET 的 envelope | 字段不变，`inherited_from_root` 恒为 false |
+| `GET /api/v1/llm?root_only=true` | 新增，仅全局超管：列出全部 Root 提供方（挂载弹窗的提供方选择）。`only_shared` 不变 |
 | `POST /api/v1/departments/{id}/mount-tenant` | 请求新增 `shared_server_ids`，响应新增 `model_settings_pending: [{key, slots}]` |
 
 ### 4.3 模块职责
@@ -205,4 +206,5 @@
 | 日期 | 改动 | 触发原因 |
 |---|---|---|
 | 2026-12-03 | 初版 | spec 确认 |
+| 2026-12-03 | 决策 2 允许选中集合包含当前已共享的停用子租户；`GET /api/v1/llm` 新增 `root_only`，供挂载弹窗列出全部 Root 提供方 | 前端回显清单时会带回停用租户的 id；挂载弹窗原来用的 `only_shared` 只列已共享的提供方 |
 | 2026-12-03 | 决策 4 改为只删不增的写入；决策 5 的披露风险改为读代码核对；§4.2 补充 `ModelSharingStatusService` 的保留范围 | 实现中发现 `asave` 会被下线模型拦住；`ModelSharingStatusService` 仍被 beta1 升级修复脚本使用 |

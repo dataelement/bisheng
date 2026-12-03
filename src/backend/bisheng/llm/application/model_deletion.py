@@ -280,10 +280,6 @@ class ModelDeletionApplication:
             if selected is None:
                 after = tuple(sorted(set(before.subjects) | set(active)))
             else:
-                if not set(selected) <= set(active):
-                    from bisheng.common.errcode.llm_tenant import LLMModelNotAccessibleError
-
-                    raise LLMModelNotAccessibleError()
                 after = selected_sharing_after(selected, before.subjects, active)
         prepared = await request.call(
             sharing.aprepare,
