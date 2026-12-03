@@ -56,7 +56,7 @@ async def test_import_web_link_skips_content_dedup_for_placeholder_markdown(web,
     )
     with pytest.raises(SpaceFileNameDuplicateError):
         await web.upload.service.import_web_link(40, "https://www.rfc-editor.org/rfc/rfc7230.txt")
-    dedup.assert_called_once_with(knowledge_id=40, md5_=None, file_name="Example.html")
+    dedup.assert_called_once_with(knowledge_id=40, md5_=None, file_name="Example.html", current_versions_only=True)
     assert await chain_snapshot(web.upload) == before
     web.upload.publish.assert_not_called()
     web.upload.legacy.storage.put_object_sync.assert_not_called()
@@ -69,7 +69,9 @@ async def test_import_web_link_still_blocks_real_duplicate_content(web, monkeypa
     )
     with pytest.raises(SpaceFileDuplicateError):
         await web.upload.service.import_web_link(40, "https://example.com/b")
-    dedup.assert_called_once_with(knowledge_id=40, md5_="real-content-hash", file_name="Example.html")
+    dedup.assert_called_once_with(
+        knowledge_id=40, md5_="real-content-hash", file_name="Example.html", current_versions_only=True
+    )
     assert await chain_snapshot(web.upload) == before
     web.upload.publish.assert_not_called()
     web.upload.legacy.storage.put_object_sync.assert_not_called()
@@ -82,7 +84,9 @@ async def test_import_web_link_preserves_name_only_duplicate_error(web, monkeypa
     )
     with pytest.raises(SpaceFileNameDuplicateError):
         await web.upload.service.import_web_link(40, "https://example.com/a")
-    dedup.assert_called_once_with(knowledge_id=40, md5_="new-content-hash", file_name="Example.html")
+    dedup.assert_called_once_with(
+        knowledge_id=40, md5_="new-content-hash", file_name="Example.html", current_versions_only=True
+    )
     assert await chain_snapshot(web.upload) == before
     web.upload.publish.assert_not_called()
     web.upload.legacy.storage.put_object_sync.assert_not_called()

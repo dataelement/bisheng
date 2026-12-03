@@ -23,6 +23,10 @@ scope=openid profile email
 
 目标 `xpie` 必须是已启用的非内置应用；第一方平台会话换证不要求目标额外开启 Token Exchange Grant Type。第三方 OAuth 来源的换证授权规则保持不变。Scope 必须属于目标允许范围与 `openid/profile/email` 的交集。已验证的第一方平台会话静默换证：不需要两两 exchange policy，也不读取目标的 `require_consent` 或用户 OAuth 同意记录，不弹授权确认。该规则仅作用于第一方 Token Exchange；正常 OAuth 授权码登录和第三方来源换证仍遵循各自授权规则。目标启用状态、Scope、身份和租户绑定、父会话有效性及撤销检查继续执行。
 
+## 网页与 MCP 桥接
+
+新 Desktop/Work 统一使用 auth 一次性网页票据和平台 Cookie，凭据验证及活动复核由 auth 共享入口管理。旧 `/dsh/web-session`、`/dsh/token` 和 `/dsh/logout` 适配接口标记 deprecated；浏览器授权回调体验保留。协议及兼容范围见 [auth 网页会话迁移](AUTH_WEB_SESSION_MIGRATION.md)。
+
 ## 兼容边界
 
 旧 `/api/v1/dsh/*` 登录协议及既有内置 OAuth `dsh-desktop` 注册保留兼容，不改写数据库标识，不把旧 DSH Token 冒充统一平台 Token。`bisheng-desktop` 是统一第一方会话标识；重新走一次原浏览器授权登录即可获取新会话。已存在的旧 DSH 会话不会被自动转换；客户端若严格校验旧 Token 的 typ/aud 或固定响应字段，需要适配统一平台 Token 结构，不能继续假设旧 DSH 专属 Token。这里的名称统一针对第一方认证标识和默认显示名称，既有 API 路径和软件包命名保持兼容。

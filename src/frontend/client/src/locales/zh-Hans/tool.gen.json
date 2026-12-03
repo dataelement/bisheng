@@ -434,6 +434,7 @@
   "executionModeLabel": "代码执行方式",
   "smtpPortLabel": "smtp_port（发信 SMTP 服务器端口）",
   "sandboxAddressHint": "每台副本单独一行，不要只填负载均衡地址。地址须以 http 或 https 开头，并带主机名和合法端口。保存后约 60 秒内，或下一次执行时生效。已经打开的助手不用重连，下一轮对话即使用新地址。正在进行的灵思任务仍用原来的副本。",
+  "sandboxAdminOnlyHint": "沙箱接入参数在整个部署中只有一份，仅平台超级管理员可以查看和修改；当前使用部署配置中的地址与令牌。执行方式可以照常保存。",
   "invalidPortMessage": "请输入有效的端口号",
   "maxdepthTooltip": "相对于输入的 URL 进行抓取的最大深度。",
   "sandboxAddressLabel": "沙箱服务地址",

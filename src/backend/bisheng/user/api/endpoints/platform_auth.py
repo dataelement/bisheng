@@ -246,5 +246,15 @@ async def consume(ticket: str, request: Request):
     data = await get_platform_auth(request).consume_ticket(ticket, public_origin(request))
     response = RedirectResponse("/workspace", status_code=303)
     deliver(response, request, data)
+    # The selector is not a credential; auth always verifies the selected access cookie.
+    response.set_cookie(
+        "platform_session_hint",
+        data["session_id"],
+        max_age=data["expires_in"],
+        path="/",
+        secure=public_origin(request).startswith("https://"),
+        httponly=False,
+        samesite="lax",
+    )
     response.headers["Referrer-Policy"] = "no-referrer"
     return response

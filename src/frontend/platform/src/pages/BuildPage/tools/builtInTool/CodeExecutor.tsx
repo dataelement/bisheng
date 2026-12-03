@@ -6,7 +6,8 @@ import { PassInput } from '@/components/bs-comp/formFields/PassInput';
 import { Label } from "@/components/bs-ui/label";
 import { RadioGroup, Radio as RadioGroupItem } from "@bisheng/ui";
 import { getSandboxConfApi, saveSandboxConfApi, testSandboxConfApi } from "@/controllers/API/tools";
-import { useEffect, useRef, useState } from 'react';
+import { userContext } from "@/contexts/userContext";
+import { useContext, useEffect, useRef, useState } from 'react';
 import { useTranslation } from "react-i18next";
 import { AppHint } from "../../components/AppHint";
 import { InputField } from "./InputField";
@@ -15,6 +16,11 @@ import { parseSandboxEndpoints, sandboxSavePlan } from "./sandboxEndpoint";
 
 const CodeExecutorForm = ({ formData, onSubmit }) => {
     const { t } = useTranslation('tool');
+    const { user } = useContext(userContext);
+    // Sandbox endpoints/token are deployment-wide (see F086 AC-02): only the
+    // platform super admin may read or write them. Everyone else can still pick
+    // the execution mode, so never issue the global-config request for them.
+    const canConfigSandbox = Boolean(user?.is_global_super);
     const domainRef = useRef(null);
     const apiKeyRef = useRef(null);
 
@@ -53,6 +59,7 @@ const CodeExecutorForm = ({ formData, onSubmit }) => {
     });
 
     useEffect(() => {
+        if (!canConfigSandbox) return;
         let cancelled = false;
         getSandboxConfApi()
             .then((data) => {
@@ -72,7 +79,7 @@ const CodeExecutorForm = ({ formData, onSubmit }) => {
         return () => {
             cancelled = true;
         };
-    }, []);
+    }, [canConfigSandbox]);
 
     useEffect(() => {
         if (domainRef.current) {
@@ -182,7 +189,7 @@ const CodeExecutorForm = ({ formData, onSubmit }) => {
         };
         const changed = sandbox.addressText !== loadedSandbox.current.addressText
             || sandbox.token !== loadedSandbox.current.token;
-        if (sandboxSavePlan(localFormData.executionMode, changed) === 'sandbox-then-tool') {
+        if (canConfigSandbox && sandboxSavePlan(localFormData.executionMode, changed) === 'sandbox-then-tool') {
             setSaving(true);
             try {
                 await saveSandboxConfApi({
@@ -232,26 +239,30 @@ const CodeExecutorForm = ({ formData, onSubmit }) => {
             </div>
 
             {localFormData.executionMode === 'container' && (
-                <SandboxEndpointFields
-                    addressText={sandbox.addressText}
-                    token={sandbox.token}
-                    addressSource={sandbox.addressSource}
-                    tokenSource={sandbox.tokenSource}
-                    deploymentAddress={sandbox.deploymentAddress}
-                    testing={testing}
-                    tested={probeTested}
-                    error={probeError}
-                    results={probeResults}
-                    onAddressChange={(value) => {
-                        clearProbe();
-                        setSandbox((prev) => ({ ...prev, addressText: value }));
-                    }}
-                    onTokenChange={(value) => {
-                        clearProbe();
-                        setSandbox((prev) => ({ ...prev, token: value }));
-                    }}
-                    onTest={handleTestConnection}
-                />
+                canConfigSandbox ? (
+                    <SandboxEndpointFields
+                        addressText={sandbox.addressText}
+                        token={sandbox.token}
+                        addressSource={sandbox.addressSource}
+                        tokenSource={sandbox.tokenSource}
+                        deploymentAddress={sandbox.deploymentAddress}
+                        testing={testing}
+                        tested={probeTested}
+                        error={probeError}
+                        results={probeResults}
+                        onAddressChange={(value) => {
+                            clearProbe();
+                            setSandbox((prev) => ({ ...prev, addressText: value }));
+                        }}
+                        onTokenChange={(value) => {
+                            clearProbe();
+                            setSandbox((prev) => ({ ...prev, token: value }));
+                        }}
+                        onTest={handleTestConnection}
+                    />
+                ) : (
+                    <p className="text-muted-foreground text-sm">{t('sandboxAdminOnlyHint')}</p>
+                )
             )}
 
             {/* Show configuration only when E2B sandbox execution is selected */}

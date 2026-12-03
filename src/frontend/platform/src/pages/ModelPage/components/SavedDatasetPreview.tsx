@@ -14,7 +14,7 @@ export function SavedDatasetPreview({ versionId, kind = 'version' }: Props) {
         setSamples([]); setFailed(false); setLoading(true);
         void (kind === 'version' ? getTrainingDatasetPreview(versionId) : getDatasetPreview(versionId, kind)).then(async response => {
             const rows = await Promise.all(response.samples.slice(0, 3).map(async sample => ({ ...sample,
-                media: await Promise.all(sample.media.slice(0, 2).map(async media => {
+                media: await Promise.all(sample.media.map(async media => {
                     const blob = await (kind === 'version' ? getTrainingDatasetMedia(versionId, media.url) : getDatasetPreviewMedia(versionId, kind, media.url));
                     if (!active) return { ...media, url: '' };
                     const url = URL.createObjectURL(blob); urls.push(url); return { ...media, url };

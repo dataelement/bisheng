@@ -2085,6 +2085,7 @@ class KnowledgeService(KnowledgeUtils):
             knowledge_id=knowledge.id,
             md5_=md5_,
             file_name=original_file_name,
+            current_versions_only=True,
         )
         # ``skip_dedup``: callers that have already resolved a guaranteed-unique
         # filename (e.g. F028 conversation export → import, which appends "(N)")

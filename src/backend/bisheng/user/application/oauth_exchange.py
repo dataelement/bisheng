@@ -4,6 +4,7 @@ import hmac
 from datetime import datetime
 
 from bisheng.common.errcode.platform_auth import PlatformAuthError
+from bisheng.user.application.platform_authentication import authenticate_platform_token
 from bisheng.user.domain.const import FIRST_PARTY_CLIENT_IDS
 from bisheng.user.domain.services.platform_transport import access_credential, require_csrf, require_origin
 from bisheng.user.platform_auth_runtime import get_platform_auth, platform_auth_service
@@ -37,22 +38,15 @@ async def read_platform_exchange_subject(request, subject_token: str | None = No
         require_origin(request)
 
     service = get_platform_auth(request)
-    metadata = await service.inspect(token)
-    claims = service.decode(token)
+    authenticated = await authenticate_platform_token(service, token)
+    metadata = authenticated.metadata
+    claims = authenticated.claims
     if claims["client_id"] not in FIRST_PARTY_CLIENT_IDS:
         raise PlatformAuthError()
     if "cookie" in request.headers:
         require_csrf(request, metadata)
 
-    reference = {
-        "kind": "platform_session",
-        "user_id": int(claims["sub"]),
-        "tenant_id": int(claims["tenant_id"]),
-        "token_version": claims["token_version"],
-        "expires_at": metadata["access_expires_at"],
-        "session_id": claims["session_id"],
-        "session_version": claims["session_version"],
-    }
+    reference = authenticated.reference
     return {
         "user_id": reference["user_id"],
         "tenant_id": reference["tenant_id"],

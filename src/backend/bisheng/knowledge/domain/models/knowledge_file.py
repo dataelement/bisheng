@@ -503,26 +503,14 @@ class KnowledgeFileDao(KnowledgeFileBase):
             await session.exec(statement)
             await session.commit()
 
-    @classmethod
-    def get_file_by_condition(cls, knowledge_id: int, md5_: str | None = None, file_name: str | None = None):
-        with get_sync_db_session() as session:
-            sql = select(KnowledgeFile).where(KnowledgeFile.knowledge_id == knowledge_id)
-            if md5_ and file_name:
-                sql = sql.where(or_(KnowledgeFile.md5 == md5_, KnowledgeFile.file_name == file_name))
-            elif md5_:
-                sql = sql.where(KnowledgeFile.md5 == md5_)
-            elif file_name:
-                sql = sql.where(KnowledgeFile.file_name == file_name)
-            return session.exec(sql).all()
+    @staticmethod
+    def _current_version_filter():
+        """Rows the file list can show: legacy rows without any version, or the primary of their chain.
 
-    @classmethod
-    async def get_repeat_file(cls, knowledge_id: int, md5_: str | None = None, file_name: str | None = None):
-        # Mirror the list-rendering rule: hide files that are no longer the
-        # primary version of any chain. Legacy files (no version row at all)
-        # still count as visible. Otherwise an orphaned non-primary leftover
-        # from a botched set_primary / link flow would invisibly block uploads
-        # of the same md5 because the UI says "nothing here" but the dup
-        # checker can still see it.
+        Non-primary revisions are hidden from the list, so upload dedup must not
+        match them either -- otherwise a leftover the user can neither see nor
+        delete keeps rejecting every re-upload of the same content or name.
+        """
         from sqlalchemy import exists
 
         from bisheng.knowledge.domain.models.knowledge_document_version import (
@@ -537,14 +525,43 @@ class KnowledgeFileDao(KnowledgeFileBase):
         any_version = select(KnowledgeDocumentVersion.id).where(
             KnowledgeDocumentVersion.knowledge_file_id == KnowledgeFile.id
         )
-
-        sql = select(KnowledgeFile).where(KnowledgeFile.knowledge_id == knowledge_id)
-        sql = sql.where(
-            or_(
-                ~exists(any_version),  # legacy file outside the version system
-                exists(primary_version),  # current primary of its chain
-            )
+        return or_(
+            ~exists(any_version),  # legacy file outside the version system
+            exists(primary_version),  # current primary of its chain
         )
+
+    @classmethod
+    def get_file_by_condition(
+        cls,
+        knowledge_id: int,
+        md5_: str | None = None,
+        file_name: str | None = None,
+        current_versions_only: bool = False,
+    ):
+        """Files of one knowledge base matching md5 OR name.
+
+        ``current_versions_only`` is for upload dedup: it applies the same rule as
+        the file list (see ``_current_version_filter``). Callers that need every
+        physical row, such as copying a whole knowledge base, leave it off.
+        """
+        with get_sync_db_session() as session:
+            sql = select(KnowledgeFile).where(KnowledgeFile.knowledge_id == knowledge_id)
+            if current_versions_only:
+                sql = sql.where(cls._current_version_filter())
+            if md5_ and file_name:
+                sql = sql.where(or_(KnowledgeFile.md5 == md5_, KnowledgeFile.file_name == file_name))
+            elif md5_:
+                sql = sql.where(KnowledgeFile.md5 == md5_)
+            elif file_name:
+                sql = sql.where(KnowledgeFile.file_name == file_name)
+            return session.exec(sql).all()
+
+    @classmethod
+    async def get_repeat_file(cls, knowledge_id: int, md5_: str | None = None, file_name: str | None = None):
+        # Same visibility rule as the upload write path (get_file_by_condition with
+        # current_versions_only=True), so the precheck and the real dedup agree.
+        sql = select(KnowledgeFile).where(KnowledgeFile.knowledge_id == knowledge_id)
+        sql = sql.where(cls._current_version_filter())
 
         if md5_ and file_name:
             sql = sql.where(or_(KnowledgeFile.md5 == md5_, KnowledgeFile.file_name == file_name))

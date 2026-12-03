@@ -61,6 +61,10 @@ async def discover_openfga_runtime(
     client = http_client or httpx.AsyncClient(
         base_url=config.api_url,
         timeout=httpx.Timeout(config.timeout),
+        # OpenFGA is a LAN/in-cluster service. Honouring HTTP_PROXY / ALL_PROXY
+        # routes the store discovery through the operator's proxy, which answers
+        # 502 and blocks application startup outright.
+        trust_env=False,
     )
     try:
         store_id = await _resolve_store(

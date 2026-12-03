@@ -25,7 +25,6 @@ from bisheng.dsh.api.endpoints.web_session import router as web_session_router
 from bisheng.dsh.api.endpoints.work import router as work_router
 
 scope_overrides(unified_policy_router, S.IDENTITY, "personal_credits")
-scope_overrides(tool_pricing_router, S.IDENTITY, "list_tool_pricing")
 # Desktop login discovers launch/download settings before any session exists.
 scope_overrides(settings_router, S.PUBLIC, "browser_config")
 router = APIRouter()

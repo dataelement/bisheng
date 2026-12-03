@@ -238,6 +238,7 @@
 
 - 扩展预览 GET/POST 的 `purpose=management|approval`；管理页显式传 management，审批页显式传 approval。客户端提交 purpose 是选择用途，服务器仍查 edit 或任务。省略时仅在恰好一种资格成立时推导用途：仅审批资格为 approval，仅 edit 为 management；两种资格同时成立则拒绝并要求显式选择，响应返回实际 purpose。DELETE 按服务器会话用途校验且仅限会话对应人。
 - management 请求仍绑定当前具体管理租户；approval 请求使用可信任务的 tenant/app/version，属于个人审批业务授权，不因超管切换页面范围而改成另一租户任务，也不能凭 purpose 跳过任务校验。
+- `preview_access_service.qualified_scope` 先按上述规则校验资格，再以 `tenant_execution_scope` 隔离 SQL 上下文；仅 management 用途同时恢复已验证目标的 `management_tenant_scope`，供引用准入、事务内重复资格校验及运行授权快照重新鉴权。超管的真实主属租户和 actor 不变，不能从应用编号自行获得管理范围。approval 用途只绑定任务目标的执行租户，不提升为管理请求；退出后恢复外层请求上下文。
 - 沿用现有 `approver_user_id` 字段保存唯一预览者，避免重命名破坏旧读取；新增 purpose 和审批 instance/task 绑定。查询复用键含 version/viewer/purpose/任务，不把同一用户不同用途共用。
 - 入口每次打开与能力调用都确认会话未过期/未回收、viewer 相同、用途资格仍有效、tenant/app/version 一致。OBO 签名携带 preview_session；签名通过后仍从可信会话解析用途和能力主体，不信任原始请求头中的 owner/purpose。
 - 新增 `CapabilityAccessContext` 端口：返回真实 viewer、实际能力主体、tenant/app/version、purpose 和会话/任务绑定。模型面与检索/附件入口共用端口；组合根在 API 与 worker 所需进程均注册，默认未注册拒绝。OpenAPI 域只依赖端口/值对象，不直接读取 F055 ORM。
@@ -364,6 +365,8 @@
 | 16 | recover 与配置确认重建都用 deploy/auto_commit，但只有前者是系统恢复 | 按通用标志豁免用户请求，或因历史发布人撤权阻断正常自愈 | D6、§4.5/§6.2：受信 origin_kind、原 route/version 来源与当前意图复核 |
 | 17 | maintenance fact 会先阻断正式 route/出站策略，manager 随后停旧 writer，早于迁移 | 把授权放在迁移前仍会先影响旧服务 | §4.5：维护准入先于投影/停写，记录精确转换，后续步骤分别准入 |
 | 18 | 预览原先先提交会话再建 operation；新签发凭据若独立提交会加大部分失败窗口 | 并发双启动、孤立凭据，或未知结果时误吊销已启动预览 | D5、§4.7/§4.9：Version 串行点、同 repo UoW、starting 完整绑定、提交后 wakeup 与单凭据回收 |
+| 19 | `tenant_execution_scope` 会清空外层管理标记与管理租户，超管 actor 仍属于 Root | 已通过资格校验的子租户管理预览在后续重新鉴权时报应用不存在 | `preview_access_service.qualified_scope` 只为已授权 management 用途恢复目标管理范围；`test_f114_preview_access.py` 覆盖跨租户超管、无选择/错误目标/普通人员拒绝及 approval 不提升 |
+| 20 | backend 支持平台会话不代表独立部署的 app-proxy 已识别新 Cookie | 预览入口读不到有效平台凭据并反复跳转登录 | 配套部署支持 `platform_session_hint` / `platform_access_{sid}` 的 app-proxy；`tests/test_platform_sessions.py` 覆盖正式/预览入口、会话选择与 Cookie 不透传 |
 
 新增实现护栏：PreviewRuntimeRepository 负责预览查询及行状态，CredentialRepository 负责精确单凭据吊销/审计和可用性；公开端口只传调用方 session 与不可变引用，不独立提交。应用候选 ID 读取单批 500 以兼容 DM8。预览 UTC 截止时间转 Unix 秒时显式使用 UTC，避免本机时区使有效期漂移；ready 同事务延长 operation、附件和 egress 到会话截止时间。旧控制 HTTP fixture 明确 retired skip，共用构建/SQLite工具测试继续保留，不能把 skipped 算作 v2 成功证据。
 
@@ -458,6 +461,8 @@ owner 仍取 app 的自然人归属字段，示例 actor 不是资源 owner。�
 
 实施遵循 §4.11 的盘点、v1 测试资产处置和公共能力提取顺序，再执行本次 additive DDL。暂停新受理，统一更新 backend/worker/manager/proxies 的 v2 配置；阶段授权 capability 对齐后恢复新受理。登记的专用管理写旧表单需刷新，共用读取/调用保持原格式。
 
+平台会话登录后的正式及预览入口还要求 app-proxy 与 backend 同步支持平台会话：代理按 `platform_session_hint` 读取对应 `platform_access_{sid}`，backend 使用平台会话服务检查有效性，不能回落到其它账号或旧单登录记录。只更新 backend/frontend 不满足此前提。2026-12-03 对 116 的只读检查确认 backend 已有平台会话校验，而运行中的 app-proxy 尚无上述 Cookie 选择逻辑；本次本地回归通过不代表该环境代理已升级或预览页面已验收。
+
 经盘点确认控制记录、真实执行体标签和存储绑定均为原生 v2 的在线实例及正式凭据，不因协议清理被主动重建；旧导入绑定仍按 §4.11 单独处置。自愈按 §4.5 从现存批准路由/版本与真实 observation 生成系统来源；缺新用户上下文的在途记录按 §4.9 拒绝用户新增效果。预览新事务/状态与 lifecycle 端口应在所有 API/worker 和 v2 回调同时启用；旧 purpose=NULL 会话不升级或收养；部署前必须由旧版本完成回收并确认旧写入者已停止，再切新代码，历史行保留。新过期扫描只处理已有明确用途的新合同记录，避免无法识别的历史行占满每批200条。无法确认旧预览停止时不推进部署；不通过SQL补绑定或删除数据放行。必要清理沿原围栏。v1 实例不能套用这条“不重建”承诺，须先完成 §4.11 的精确处置。
 
 回退只使用兼容 v2 及当前身份/用途字段的构建，先停新受理与临时预览；DDL 留存，不回退到 v1 控制或覆盖业务数据库。本文不授权本轮更新 116/189、改权限、迁移数据或公开推送。
@@ -543,3 +548,4 @@ VIBE_E2E_BASE_URL=http://192.168.106.116:3001 uv run pytest test/e2e/test_f114_p
 
 | 2026-10-30 | 已确认设计实施快照：六动作/具体租户/真实主体、预览事务与阶段许可完成本地接线；补齐私有补包遗留门槛及工具范围头，新增SQL回滚与凭据配对验证 | task-review发现C1新增查询分层与唯一遗留选择器；无产品边界变化。真实E2E及最终L2待完成，未推送部署 |
 | 2026-11-19 | 旧 CLI 审批通过精确发布记录恢复原排除身份；异常指派新增合格候选只读接口、管理租户围栏及前端互斥/请求退休 | 116 实例436原快照缺少F114新增字段，人员895同租户且有效；只读重放证实旧资格为空、修复后通过，不重开已处理异常或恢复执行授权 |
+| 2026-12-03 | 管理预览资格通过后保留已验证目标管理范围，approval 仍仅按任务执行；补平台会话入口的 app-proxy 部署前提 | 子租户管理预览在 execution scope 中重新鉴权丢失管理视图；116 代理与 backend 的平台会话支持存在部署差异，修复及代理定向回归已本地通过，未部署验收 |

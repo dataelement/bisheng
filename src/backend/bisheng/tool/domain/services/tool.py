@@ -235,9 +235,7 @@ class ToolServices(BaseModel):
                 one.actions = sorted(a for a in row_actions if a in {"edit", "delete", "manage_permission"})
                 one.write = "edit" in row_actions
                 one.delete = "delete" in row_actions
-            include_configuration = action == "visible" and (
-                self.login_user.is_global_super or "edit" in row_actions
-            )
+            include_configuration = action == "visible" and (self.login_user.is_global_super or "edit" in row_actions)
             res[index] = tool_read_view(one, include_configuration=include_configuration)
         enrich_elapsed_ms = (perf_counter() - enrich_start) * 1000
 
@@ -359,7 +357,8 @@ class ToolServices(BaseModel):
         )
         return tool_type
 
-    async def update_tool_config(self, tool_type_id: int, extra: dict) -> bool:
+    async def update_tool_config(self, tool_type_id: int, extra: dict) -> str:
+        """Persist the merged configuration and return it unmasked for masking by the caller."""
         tool_type = await self.require_preset_tool_edit(tool_type_id)
         if tool_type.extra is None:
             tool_type.extra = "{}"
@@ -401,7 +400,7 @@ class ToolServices(BaseModel):
         else:
             merge_extra = json.dumps(merge_masked_configuration(old_config, extra), ensure_ascii=False)
         await GptsToolsDao.update_tools_extra(tool_type_id, merge_extra)
-        return True
+        return merge_extra
 
     @staticmethod
     async def load_openapi_schema(download_url: str | None, file_content: str | None, *, download=None):

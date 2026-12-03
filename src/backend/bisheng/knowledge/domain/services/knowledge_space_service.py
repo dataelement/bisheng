@@ -3875,6 +3875,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
             knowledge_id=knowledge_id,
             md5_=None if skip_content_dedup else import_result.content_hash,
             file_name=file_name,
+            current_versions_only=True,
         )
         content_duplicate = (
             None
@@ -4294,6 +4295,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
                     knowledge_id=knowledge_id,
                     md5_=prepared.md5,
                     file_name=prepared.original_file_name,
+                    current_versions_only=True,
                 )
                 if repeat_files and not skip_dedup:
                     db_file = KnowledgeService.stage_prepared_duplicate(prepared=prepared, repeat_files=repeat_files)

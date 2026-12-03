@@ -1,8 +1,26 @@
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, SecretStr
+from pydantic import BaseModel, Field, SecretStr, field_validator
 
-from bisheng.finetune.domain.models.finetune import TrainMethod
+from bisheng.finetune.domain.models.finetune import FinetuneBase, TrainMethod
+
+INLINE_MANIFEST_MAX_BYTES = 20 * 1024 * 1024
+# A JSON encoder may escape one UTF-8 byte as six ASCII bytes (for example, DEL).
+DATASET_IMPORT_MAX_BYTES = 6 * INLINE_MANIFEST_MAX_BYTES + 2 * 1024 * 1024
+
+
+class FinetuneResponse(FinetuneBase):
+    """Task data for browser consumers; service addresses remain server-side."""
+
+    rt_endpoint: str = Field(default="", exclude=True)
+    sft_endpoint: str = Field(default="", exclude=True)
+    contract_version: int = 1
+
+    @classmethod
+    def from_job(cls, job: FinetuneBase | dict) -> "FinetuneResponse":
+        data = job.model_dump() if isinstance(job, FinetuneBase) else dict(job)
+        data.setdefault("contract_version", data["extra_params"].get("contract_version", 1))
+        return cls.model_validate(data)
 
 
 class DatasetCredentials(BaseModel):
@@ -69,6 +87,13 @@ class DatasetImportReq(BaseModel):
     source: Literal["ftp", "sftp", "s3"]
     connection: DatasetConnection = Field(repr=False, exclude=True)
     manifest_path: str | None = Field(default=None, max_length=2048)
-    manifest_text: str | None = Field(default=None, max_length=20 * 1024 * 1024, repr=False, exclude=True)
+    manifest_text: str | None = Field(default=None, max_length=INLINE_MANIFEST_MAX_BYTES, repr=False, exclude=True)
     manifest_filename: str = Field(default="train.json", max_length=100)
     media_root: str = Field(default="", max_length=2048)
+
+    @field_validator("manifest_text")
+    @classmethod
+    def check_manifest_bytes(cls, value: str | None) -> str | None:
+        if value is not None and len(value.encode("utf-8")) > INLINE_MANIFEST_MAX_BYTES:
+            raise ValueError("Inline manifest exceeds 20 MiB")
+        return value

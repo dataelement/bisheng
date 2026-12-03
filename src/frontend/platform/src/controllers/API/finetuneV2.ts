@@ -30,7 +30,7 @@ export interface TrainingRequest {
 export interface TrainingTask {
     id: string; model_name: string; base_model_name: string; status: number; contract_version?: number;
     data_type?: TrainingDataType; method?: string; stage?: string; reason?: string; create_time: string;
-    user_name?: string; train_data?: TrainingFile[]; preset_data?: TrainingFile[];
+    user_name?: string; server_name?: string; train_data?: TrainingFile[]; preset_data?: TrainingFile[];
     artifact_report?: { complete?: boolean; files?: unknown[]; [key: string]: unknown };
     inference_validation?: Record<string, unknown>; report?: Record<string, unknown>;
     dataset_report?: { transfer?: 'pull' | 'push' | 'source'; files?: DatasetReport[] };
@@ -38,7 +38,7 @@ export interface TrainingTask {
 }
 export interface TrainingInfo {
     finetune: TrainingTask; model_online?: boolean; log?: unknown; train_log?: string;
-    report?: Record<string, unknown>; config_snapshot?: Record<string, unknown>; loss_data?: unknown[];
+    report?: Record<string, unknown>; config_snapshot?: Record<string, unknown>; loss_data?: unknown[]; refresh_failed?: boolean;
 }
 export interface TrainingPreflight { passed: boolean; checks: { name: string; passed: boolean; detail?: unknown }[] }
 // Task users only see which services they may train on; endpoints and settings stay with service management.
@@ -47,8 +47,8 @@ export const listManagedTrainingServices = () => request.get<unknown, TrainingSe
 export const addTrainingService = (server: string, sft_endpoint: string) => request.post<unknown, TrainingService>(
     '/api/v1/server/add', { server, sft_endpoint, endpoint: '', remark: '' });
 export const deleteTrainingService = (id: number) => request.delete(`/api/v1/server/${id}`);
-export const discoverTrainingModels = (server_id: number) => request.get<unknown, { models: TrainingCapability[] }>(
-    '/api/v1/finetune/capabilities', { params: { server_id } });
+export const discoverTrainingModels = (server_id: number, options?: { showError?: boolean; timeout?: number }) => request.get<unknown, { models: TrainingCapability[] }>(
+    '/api/v1/finetune/capabilities', { params: { server_id }, ...options });
 export const preflightTraining = (data: TrainingRequest) => request.post<unknown, TrainingPreflight>(
     '/api/v1/finetune/preflight', { server: data.server, base_model: data.base_model, capability_id: data.capability_id,
         data_type: data.data_type, method: data.method, parameters: data.extra_params });

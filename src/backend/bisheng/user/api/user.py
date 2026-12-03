@@ -76,7 +76,11 @@ def clear_error_password_key(user_id: int):
     get_redis_client_sync().delete(error_key)
 
 
-@router.post("/user/login")
+@router.post(
+    "/user/login",
+    deprecated=True,
+    description="Legacy password login adapter. Use POST /api/v1/auth/login for platform sessions.",
+)
 async def login(*, request: Request, user: UserLogin, auth_jwt: AuthJwt = Depends()):
     return await UserService.user_login(request, user=user, auth_jwt=auth_jwt)
 
@@ -191,7 +195,12 @@ async def get_info(login_user: LoginUser = Depends(LoginUser.get_login_user)):
     )
 
 
-@router.post("/user/logout", status_code=201)
+@router.post(
+    "/user/logout",
+    status_code=201,
+    deprecated=True,
+    description="Legacy logout adapter. Platform sessions use POST /api/v1/auth/logout.",
+)
 async def logout(auth_jwt: AuthJwt = Depends()):
     from bisheng.user.domain.services.platform_identity import is_platform_token
     from bisheng.user.domain.services.platform_transport import require_csrf, selected_sid

@@ -47,7 +47,11 @@ async def authorization(body: AuthorizationRequest, request: Request, runtime=De
     return await runtime.authorizations.create(body, origin=await resolve_client_origin(request, runtime.settings))
 
 
-@router.post("/token")
+@router.post(
+    "/token",
+    deprecated=True,
+    description="Legacy Desktop ticket/refresh adapter. Platform sessions refresh through POST /api/v1/auth/refresh; the browser ticket handoff remains supported during migration.",
+)
 async def token(body: TokenRequest, request: Request, response: Response, runtime=Depends(get_runtime)):
     response.headers["Cache-Control"] = "no-store"
     await runtime.authorizations.rate("token", request.client.host if request.client else "unknown")
@@ -73,7 +77,12 @@ async def token(body: TokenRequest, request: Request, response: Response, runtim
     return await issue_desktop_session(request, identity, binding)
 
 
-@router.post("/logout", status_code=204)
+@router.post(
+    "/logout",
+    status_code=204,
+    deprecated=True,
+    description="Legacy Desktop logout adapter. Platform sessions use POST /api/v1/auth/logout.",
+)
 async def logout(request: Request, body: LogoutRequest | None = None, runtime=Depends(get_logout_runtime)):
     headers = request.headers.getlist("authorization")
     refresh = body.refresh_token if body else None

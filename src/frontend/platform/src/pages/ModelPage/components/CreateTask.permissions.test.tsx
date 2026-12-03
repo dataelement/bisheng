@@ -7,7 +7,7 @@ vi.mock('@/controllers/API/finetuneV2', () => ({
     listTrainingServices: vi.fn().mockResolvedValue([{ id: 60, server: 'FT service' }]),
     discoverTrainingModels: vi.fn(), preflightTraining: vi.fn(), submitTraining: vi.fn(),
 }));
-vi.mock('@/controllers/request', () => ({ captureAndAlertRequestErrorHoc: (promise: Promise<unknown>) => promise.catch(() => undefined) }));
+vi.mock('@/controllers/request', () => ({ showApiError: vi.fn(), captureAndAlertRequestErrorHoc: (promise: Promise<unknown>) => promise.catch(failure => { throw failure; }) }));
 vi.mock('./CreateTaskList', () => ({ CreateTaskList: () => null }));
 afterEach(cleanup);
 

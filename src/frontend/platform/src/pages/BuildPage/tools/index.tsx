@@ -270,7 +270,17 @@ const TabTools = ({ select = null, onSelect }: TabToolsProps) => {
                 onSuccess={() => { }}
             />
 
-            <ToolSet ref={toolsetRef} onChange={() => loadData("default")} />
+            <ToolSet ref={toolsetRef} onChange={(saved?: { id?: number | string; extra?: string }) => {
+                // Apply the saved row immediately: the list endpoint re-runs the
+                // whole permission batch, so waiting for it leaves the dialog
+                // showing the previous configuration when reopened.
+                if (saved?.extra) {
+                    setAllData((rows) => rows.map((row) => (
+                        String(row.id) === String(saved.id) ? { ...row, extra: saved.extra } : row
+                    )))
+                }
+                void loadData("default")
+            }} />
 
             <ToolPriceDialog
                 tool={priceTarget}
