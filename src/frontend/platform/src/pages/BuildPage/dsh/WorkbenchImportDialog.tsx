@@ -9,6 +9,8 @@ import { LoadingState } from "@/components/bs-icons/loading/LoadingState";
 
 interface WorkbenchImportDialogProps {
     tenant: number;
+    /** F008: an employee's import is submitted for review instead of landing at once. */
+    employee?: boolean;
     onClose: () => void;
     onImported: () => void;
 }
@@ -46,7 +48,7 @@ function previewReason(preview: WorkbenchPreview): string {
         : preview.allowed && preview.overwrite ? "overwriteVersion" : preview.duplicate ? "workbenchDuplicate" : "workbenchReady");
 }
 
-export function WorkbenchImportDialog({ tenant, onClose, onImported }: WorkbenchImportDialogProps) {
+export function WorkbenchImportDialog({ tenant, onClose, onImported, employee = false }: WorkbenchImportDialogProps) {
     const { t } = useTranslation(["dshMarket", "api_errors"]);
     const [files, setFiles] = useState<File[]>([]);
     const [entries, setEntries] = useState<Entry[]>([]);
@@ -126,7 +128,7 @@ export function WorkbenchImportDialog({ tenant, onClose, onImported }: Workbench
                     result[index] = { ...entry, task, status: task.status };
                     needsRefresh.current = true;
                     if (!batch && task.status !== "validating") {
-                        notification.open({ title: t(task.status === "failed" ? "workbenchValidationFailed" : "workbenchImported"),
+                        notification.open({ title: t(task.status === "failed" ? "workbenchValidationFailed" : task.review_state === "pending" ? "submittedForReview" : "workbenchImported"),
                             description: [task.error_code, task.error].filter(Boolean).join(": "), ...(task.status === "failed" ? { type: "error" as const } : {}) });
                     }
                 } catch (failure: unknown) {
@@ -193,6 +195,6 @@ export function WorkbenchImportDialog({ tenant, onClose, onImported }: Workbench
         {progress !== null && <p role="status">{progress < 100 ? `${progress}%` : t("validating")}</p>}
         <div className="flex gap-3 justify-end"><Button variant="outlined" color="default" onClick={handleClose}>{t("cancel")}</Button>
             <Button disabled={busy || checking || submitted || selectionError !== null || ready === 0 || displayName.length > 128}
-                onClick={() => void handleImport()}>{batch ? t("workbenchBatch.confirm", { count: ready }) : t("workbenchImport")}</Button></div>
+                onClick={() => void handleImport()}>{batch ? t("workbenchBatch.confirm", { count: ready }) : employee ? t("submitForReview") : t("workbenchImport")}</Button></div>
     </DialogContent></Dialog>;
 }

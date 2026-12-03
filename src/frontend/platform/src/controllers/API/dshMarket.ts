@@ -24,7 +24,11 @@ export type MarketPluginRow = MarketPlugin | (
     }
 );
 export interface MarketPage<Row> { data: Row[]; total: number; read_only?: boolean }
-export interface MarketImport { id: string; status: "validating" | "completed" | "pending" | "failed"; error: string; created_at: string }
+export interface MarketImport {
+    id: string; status: "validating" | "completed" | "pending" | "failed"; error: string; created_at: string;
+    /** F008: an employee's completed import is pending review; administrators' land at once. */
+    review_state?: "pending" | "approved"; resource_id?: string; review_instance_id?: number;
+}
 const tenantHeaders = (tenant: number) => ({ "x-dsh-market-tenant": String(tenant) });
 const base = "/api/v1/dsh/market/admin";
 export interface MarketInstallPolicy {

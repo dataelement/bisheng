@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Optional
 
 from sqlalchemy import Column, DateTime, Integer, String, Text, UniqueConstraint, select, text
 from sqlmodel import Field
@@ -17,21 +16,21 @@ class UserMenuAccessStatus:
 
 
 class UserMenuAccessBase(SQLModelSerializable):
-    tenant_id: Optional[int] = Field(default=None, sa_column=Column(Integer, nullable=False, index=True))
+    tenant_id: int | None = Field(default=None, sa_column=Column(Integer, nullable=False, index=True))
     user_id: int = Field(sa_column=Column(Integer, nullable=False, index=True))
     menu_key: str = Field(sa_column=Column(String(128), nullable=False, index=True))
-    menu_name: Optional[str] = Field(default=None, sa_column=Column(String(255), nullable=True))
+    menu_name: str | None = Field(default=None, sa_column=Column(String(255), nullable=True))
     grant_source: str = Field(sa_column=Column(String(64), nullable=False, index=True))
-    grant_instance_id: Optional[int] = Field(default=None, sa_column=Column(Integer, nullable=True, index=True))
+    grant_instance_id: int | None = Field(default=None, sa_column=Column(Integer, nullable=True, index=True))
     status: str = Field(sa_column=Column(String(32), nullable=False, index=True))
-    revoked_reason: Optional[str] = Field(default=None, sa_column=Column(Text, nullable=True))
-    revoked_by_user_id: Optional[int] = Field(default=None, sa_column=Column(Integer, nullable=True, index=True))
-    revoked_at: Optional[datetime] = Field(default=None, sa_column=Column(DateTime, nullable=True))
-    create_time: Optional[datetime] = Field(
+    revoked_reason: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
+    revoked_by_user_id: int | None = Field(default=None, sa_column=Column(Integer, nullable=True, index=True))
+    revoked_at: datetime | None = Field(default=None, sa_column=Column(DateTime, nullable=True))
+    create_time: datetime | None = Field(
         default=None,
         sa_column=Column(DateTime, nullable=False, server_default=text('CURRENT_TIMESTAMP')),
     )
-    update_time: Optional[datetime] = Field(
+    update_time: datetime | None = Field(
         default=None,
         sa_column=Column(DateTime, nullable=False, server_default=UPDATE_TIME_SERVER_DEFAULT),
     )
@@ -43,7 +42,7 @@ class UserMenuAccess(UserMenuAccessBase, table=True):
         UniqueConstraint('tenant_id', 'user_id', 'menu_key', 'grant_source', name='uq_user_menu_access_grant'),
     )
 
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int | None = Field(default=None, primary_key=True)
 
 
 class UserMenuAccessDao(UserMenuAccessBase):

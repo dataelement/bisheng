@@ -3377,5 +3377,6 @@
     "localLogoutUnconfirmed": "Signed out locally. Server revocation could not be confirmed.",
     "retry": "Retry",
     "loading": "Restoring your session…"
-  }
+  },
+  "com_notifications_action_request_market_import": "submitted an import request for '{{target}}' (enterprise plugin / workbench)"
 }

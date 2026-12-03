@@ -34,6 +34,8 @@ class MarketPlugin(SQLModel, table=True):
         sa_column=Column(String(16), nullable=False, server_default=text("'approved'")),
     )
     review_instance_id: int | None = Field(default=None, sa_column=Column(Integer, nullable=True))
+    # v3.1.0 F008: why an employee import was rejected (shown to the importer).
+    review_reason: str | None = Field(default=None, sa_column=Column(String(512), nullable=True))
 
 
 class MarketVersion(SQLModel, table=True):
@@ -132,6 +134,8 @@ class MarketWorkbench(SQLModel, table=True):
         sa_column=Column(String(16), nullable=False, server_default=text("'approved'")),
     )
     review_instance_id: int | None = Field(default=None, sa_column=Column(Integer, nullable=True))
+    # v3.1.0 F008: why an employee import was rejected (shown to the importer).
+    review_reason: str | None = Field(default=None, sa_column=Column(String(512), nullable=True))
 
 
 class MarketWorkbenchVersion(SQLModel, table=True):

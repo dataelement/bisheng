@@ -62,8 +62,10 @@ async def test_administrators_are_managers_without_grants(decisions, monkeypatch
 @pytest.fixture
 def entry(monkeypatch, decisions):
     """authorize_entry with the session, app and identity collaborators stubbed; only the F005 branch is real."""
-    from bisheng.common.services.config_service import settings
-
+    # Patched through the module's own reference: test/permission/test_middleware_token_version.py
+    # replaces ``config_service.settings`` with a mock for good, so a fresh import would patch the
+    # mock while ``authorize_entry`` keeps reading the object it imported at collection.
+    settings = module.settings
     monkeypatch.setattr(settings.app_runtime, "enabled", True, raising=False)
     monkeypatch.setattr(settings.app_runtime, "runtime_protocol_version", 1)
     app = SimpleNamespace(id="app-1", slug="bidread", name="招投标解读", state="online", tenant_id=1, kind="workbench")

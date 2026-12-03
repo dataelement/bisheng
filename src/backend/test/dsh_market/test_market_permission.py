@@ -429,3 +429,12 @@ async def test_system_owned_inventory_covers_every_tenant_and_deleted_rows(sessi
     assert all(s.action_codes == ("visible",) for s in specs)
     only_plugins = await market_permission.system_owned_inventory((PLUGIN,), plugins, workbenches)
     assert {s.resource_type for s in only_plugins} == {PLUGIN}
+
+
+def test_the_f048_facade_is_read_from_either_runtime_shape():
+    """The API wraps the components; a Celery worker's context holds them directly (F008 registration runs there)."""
+    from types import SimpleNamespace
+
+    facade = object()
+    assert market_permission._facade(SimpleNamespace(components=SimpleNamespace(facade=facade))) is facade
+    assert market_permission._facade(SimpleNamespace(facade=facade)) is facade

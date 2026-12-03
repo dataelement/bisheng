@@ -3301,5 +3301,6 @@
     "localLogoutUnconfirmed": "端末からログアウトしました。サーバーでの無効化は確認できませんでした。",
     "retry": "再試行",
     "loading": "ログイン状態を復元しています…"
-  }
+  },
+  "com_notifications_action_request_market_import": "「{{target}}」の企業プラグイン / ワークベンチのインポート申請を提出しました"
 }

@@ -97,21 +97,30 @@ def test_holder_detail_transition_and_delete_follow_item_actions(client, service
     assert client.delete(detail, params={"revision": revision}).json()["status_code"] == 200
 
 
-def test_holder_import_registers_the_holder_as_owner(client, service, monkeypatch):
+def test_holder_import_goes_to_review_and_admin_import_registers_at_once(
+    client, service, monkeypatch, market_import_approval
+):
+    """F003 made the holder the owner at once; F008 puts an approval in between."""
     owned = AsyncMock(return_value=None)
     system = AsyncMock(return_value=None)
     monkeypatch.setattr(permission, "ensure_owned_registered", owned)
     monkeypatch.setattr(permission, "ensure_registered", system)
     response = client.post(f"{ROOT}/admin/imports", files={"file": ("plugin.zip", bundle(), "application/zip")})
-    assert response.json()["data"]["status"] == "completed"
-    owned.assert_awaited_once()
-    assert owned.await_args.kwargs["owner_user_id"] == 30
+    body = response.json()["data"]
+    assert body["status"] == "completed" and body["review_state"] == "pending"
+    market_import_approval.assert_awaited_once()
+    assert market_import_approval.await_args.args[2].user_id == 30
+    owned.assert_not_awaited()
     system.assert_not_awaited()
+    row = service.repository.get(2, body["resource_id"])
+    assert row["review_state"] == "pending" and row["publisher_user_id"] == 30
+    # The importer sees their pending record in the management list although nothing is registered.
+    assert [item["id"] for item in client.get(f"{ROOT}/admin/plugins").json()["data"]["data"]] == [body["resource_id"]]
     as_admin(client)
     response = client.post(f"{ROOT}/admin/imports", files={"file": ("plugin.zip", bundle("1.1.0"), "application/zip")})
     assert response.json()["data"]["status"] == "completed"
     system.assert_awaited_once()
-    assert owned.await_count == 1
+    owned.assert_not_awaited()
 
 
 def test_holder_sees_only_their_import_tasks_and_no_devices(client, service):

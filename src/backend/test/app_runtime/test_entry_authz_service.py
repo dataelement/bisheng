@@ -32,7 +32,9 @@ def private_entry_signing_key(monkeypatch):
 
 @pytest.fixture()
 def runtime_enabled(monkeypatch):
-    from bisheng.common.services.config_service import settings
+    # The service's own ``settings`` reference: an earlier test module may have replaced
+    # ``config_service.settings`` for good (test/permission/test_middleware_token_version.py).
+    from bisheng.app_runtime.domain.services.entry_authz_service import settings
 
     monkeypatch.setattr(settings.app_runtime, "enabled", True, raising=False)
     monkeypatch.setattr(settings.app_runtime, "runtime_protocol_version", 1)

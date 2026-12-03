@@ -259,7 +259,7 @@ function TenantPluginMarket() {
                 ? t("versionConflict")
                 : task.error ?? '') });
       else {
-        notification.open({ title: String(t("imported") ?? ''), description: String("") });
+        notification.open({ title: String(t(task.review_state === "pending" ? "submittedForReview" : "imported") ?? ''), description: String("") });
         setUploadOpen(false);
         setFile(null);
       }
@@ -395,7 +395,7 @@ function TenantPluginMarket() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t("import")}</DialogTitle>
-            <DialogDescription>{t("uploadHint")}</DialogDescription>
+            <DialogDescription>{isAdmin ? t("uploadHint") : `${t("uploadHint")} ${t("employeeImportHint")}`}</DialogDescription>
           </DialogHeader>
           <Input type="file" accept=".zip,.tgz,.tar.gz,application/zip,application/gzip" disabled={busy} aria-label={t("import")} onChange={(e) => {
               setPreview(null);
@@ -443,7 +443,7 @@ function TenantPluginMarket() {
               {t("cancel")}
             </Button>
             <Button disabled={!file || busy || checking || !preview?.allowed} onClick={() => void uploadFile()}>
-              {t("import")}
+              {isAdmin ? t("import") : t("submitForReview")}
             </Button>
           </div>
         </DialogContent>

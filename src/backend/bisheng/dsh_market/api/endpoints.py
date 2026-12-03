@@ -83,9 +83,16 @@ async def registered_import(resource_type, repository, actor, task):
     """Register a completed import's item, once.
 
     An administrator's import is system-owned and visible to all members
-    (F022); a menu holder's import makes the holder its owner and is visible
-    to nobody else until granted (F003).
+    (F022). A menu holder's import is recorded as pending and raises an
+    approval request; approval makes the holder its owner, visible to nobody
+    else until granted (F003 / F008).
     """
+    if not actor.admin:
+        from bisheng.dsh_market.domain import import_approval
+
+        return await employee_call(
+            import_approval.submit_import_request(resource_type, repository, actor, task), _not_found(resource_type)
+        )
     await employee_call(
         market_permission.ensure_import_registered(
             resource_type,
