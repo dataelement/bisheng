@@ -1,6 +1,6 @@
 {
   "name": "bisheng",
-  "version": "3.1.0-alpha1-fix",
+  "version": "3.1.0-alpha1-fix2",
   "private": true,
   "dependencies": {
     "@bisheng/identity": "workspace:*",

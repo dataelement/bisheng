@@ -43,6 +43,8 @@ class DshRoute(APIRoute):
             response.headers["Cache-Control"] = "no-store"
             response.headers["Referrer-Policy"] = "no-referrer"
             response.headers["X-Request-ID"] = request.state.request_id
+            if self.deprecated:
+                response.headers["Deprecation"] = "@1796194800"
             capture = getattr(request.state, "audit_capture", None)
             if capture is not None:
                 response = AuditObservedResponse(response, capture)

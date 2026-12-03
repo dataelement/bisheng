@@ -19,7 +19,8 @@ import { useLocalize, useToast } from '~/hooks'
 import { generateUUID } from '~/utils'
 
 const RENEW_INTERVAL_MS = 30_000
-const PRESENCE_BASE = `${__APP_ENV__.BASE_URL}/api/v1/department-flow/presence`
+// The request wrapper already supplies the workspace base; native beacons do not.
+const PRESENCE_BASE = '/api/v1/department-flow/presence'
 
 type PresenceOutcome = 'held' | 'rejected' | 'skipped'
 
@@ -246,7 +247,7 @@ export function useSessionPresence(
         const body = new Blob([JSON.stringify({ lease_id: id, department_id: departmentId })], {
           type: 'application/json',
         })
-        navigator.sendBeacon(`${PRESENCE_BASE}/release`, body)
+        navigator.sendBeacon(`${__APP_ENV__.BASE_URL}${PRESENCE_BASE}/release`, body)
       } catch {
         // Best effort: the lease expires after LEASE_TTL_MS.
       }
