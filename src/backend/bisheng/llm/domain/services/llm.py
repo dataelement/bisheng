@@ -431,12 +431,15 @@ class LLMService:
     @classmethod
     async def read_model_pricing(cls, model_id: int) -> dict | None:
         """F016: uncached price config of an already-authorized model, read at call start."""
+        from bisheng.core.context.tenant import get_current_tenant_id
         from bisheng.core.database import get_sync_db_session
         from bisheng.llm.domain.repositories.model_pricing_repository import ModelPricingRepository
 
+        tenant_id = get_current_tenant_id()
+
         def read():
             with get_sync_db_session() as session:
-                return ModelPricingRepository(session).read(model_id)
+                return ModelPricingRepository(session).read(model_id, tenant_id)
 
         return await asyncio.to_thread(read)
 

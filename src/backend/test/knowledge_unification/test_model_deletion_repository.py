@@ -19,9 +19,11 @@ async def removal_session(tmp_path):
     engine = await models.async_database(f"sqlite+aiosqlite:///{tmp_path / 'model-deletion.db'}")
     from bisheng.dsh.domain.models.unified_policy import ModelVisibility, UnifiedPolicyAudit
     from bisheng.llm.domain.models.model_sharing_intent import ModelSharingInitialization, ModelSharingIntent
+    from bisheng.llm.domain.models.model_tenant_pricing import ModelTenantPricing
 
+    tables = (ModelSharingIntent, ModelSharingInitialization, ModelVisibility, UnifiedPolicyAudit, ModelTenantPricing)
     async with engine.begin() as connection:
-        for model in (ModelSharingIntent, ModelSharingInitialization, ModelVisibility, UnifiedPolicyAudit):
+        for model in tables:
             await connection.run_sync(lambda active, model=model: model.__table__.create(active, checkfirst=True))
     async with AsyncSession(engine, expire_on_commit=False) as session:
         session.add(LLMServer(id=4, tenant_id=101, name="another-own", type="openai"))

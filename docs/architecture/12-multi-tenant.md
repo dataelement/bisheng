@@ -402,9 +402,10 @@ SUPPORTED_SHAREABLE_TYPES: set[str] = {'llm_server'}
 
 v3.1.0 F005 起，子租户的系统模型设置**不再读时回落 Root**，这个字段对系统模型也没有效果了。它仍被 `source_read_target_repository`、`model_name_resolution_repository` 和 `resource_share_service` 读取，列保留。
 
-### 另外两条"像共享实则不是"的路径
+### 另外三条"像共享实则不是"的路径
 
 - **系统模型配置是快照**（v3.1.0 F005 起）：挂载子租户时，`asnapshot_child_model_defaults` 把 Root 的五个设置复制成子租户自己的行：保留子租户能用的模型，空位从它能用的模型中自动填，仍为空的槽位在挂载响应 `model_settings_pending` 中返回。此后两边不同步。存量子租户由运维脚本 `scripts/snapshot_child_model_defaults.py` 补一次快照
+- **共享模型的价格是副本**（v3.1.0 F005 起）：子租户新拿到 Root 的模型时，`initialize_shared_models` 在共享事务内同时补默认可见范围和价格副本（表 `llm_model_tenant_pricing`，只补缺失）。子租户内计费、倍率和价格表经 `tenant_pricing.aread_effective_pricing` 只读自己的副本，不回退 Root；子租户编辑价格写副本。Root 和自有模型的价格仍在 `llm_model.config["pricing"]`
 - **内置工具是复制不是共享**：`acopy_root_builtin_tools_to_tenant` 给子租户建自己 tenant_id 的副本行
 
 ---
