@@ -234,3 +234,4 @@
 - T031：确认逻辑做成 `useSharingConfirm` hook，和确认框放在同一个文件里，`ModelConfig.tsx` 保持在 600 行以内。
 - T032：「去补充」按钮先切换管理视图到新租户，再打开 `?systemModel=<tab>`，定位到第一个有空项的设置。
 - T033：五个设置页保存后不再刷新 `system-model-settings*` 查询（诊断组件已删除，没有读取方）。
+- T041（2026-12-03 test 116）：升级脚本原先复用 `repair_model_sharing.operator_identity` 自签 web token，在 `reject_legacy_web_tokens` 打开的环境被拒（`legacy_web_token_rejected`），改为 `UserPayload.init_login_user` 直接加载；脚本复制了部分设置项时漏报租户原有设置项里的空槽位，改为两部分合并报告。

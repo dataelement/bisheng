@@ -42,6 +42,16 @@ async def test_preview_reports_without_writing_and_apply_writes_the_same_result(
     assert (await own(tenants, CHILD, "evaluation_llm"))["model_id"] == 301
 
 
+async def test_a_partly_configured_child_reports_empty_slots_of_its_own_keys_too(tenants):
+    """Seen on test 116: copied keys hid the empty slots of keys the child already had."""
+    await put(tenants, CHILD, "evaluation_llm", {"model_id": None})
+    preview, _ = await script.snapshot_all(identity=ROOT_SUPER, apply=False)
+    applied, _ = await script.snapshot_all(identity=ROOT_SUPER, apply=True)
+    rerun, _ = await script.snapshot_all(identity=ROOT_SUPER, apply=True)
+    keys = [[item["key"] for item in report["tenants"][0]["pending"]] for report in (preview, applied, rerun)]
+    assert "evaluation_llm" in keys[0] and keys[0] == keys[1] == keys[2]
+
+
 async def test_running_apply_again_writes_nothing_and_still_lists_empty_slots(tenants):
     first, _ = await script.snapshot_all(identity=ROOT_SUPER, apply=True)
     saves = len(tenants["saved"])
@@ -76,3 +86,21 @@ async def test_one_failing_tenant_is_reported_and_sets_the_exit_code(tenants, mo
     monkeypatch.setattr(child_model_snapshot, "amissing_model_keys", AsyncMock(side_effect=ConnectionError()))
     report, code = await script.snapshot_all(identity=ROOT_SUPER, apply=True)
     assert code == script.EXIT_FAILED_TENANTS and report["tenants"][0]["error"] == "ConnectionError"
+
+
+async def test_the_operator_is_loaded_without_a_web_token(monkeypatch):
+    """A minted web token is rejected when legacy web tokens are off (seen on test 116)."""
+    from scripts import repair_model_sharing as repair
+
+    row = SimpleNamespace(user_id=1, user_name="admin", delete=0, token_version=3)
+    monkeypatch.setattr(repair.UserDao, "aget_user", AsyncMock(return_value=row))
+    load = AsyncMock(return_value=SimpleNamespace(is_global_super=True, tenant_id=ROOT))
+    monkeypatch.setattr(repair.UserPayload, "init_login_user", load)
+    monkeypatch.setattr(repair, "AuthJwt", None, raising=False)
+    assert (await repair.operator_identity(1)).is_global_super is True
+    load.assert_awaited_once_with(
+        user_id=1, user_name="admin", tenant_id=ROOT, token_version=3, require_current_super=True
+    )
+    load.return_value = SimpleNamespace(is_global_super=False, tenant_id=ROOT)
+    with pytest.raises(ValueError, match="Root global-super"):
+        await repair.operator_identity(1)
