@@ -391,3 +391,60 @@ async def test_a_deleted_declared_knowledge_base_becomes_16273_with_its_name(
     # The owner recognises the knowledge base's name, not the facade's numeric id.
     assert excinfo.value.capability == "产品手册"
     assert excinfo.value.reason == capability_bus_service.REASON_REVOKED
+
+
+# --- F006: the local-development credential on the knowledge side ------------
+
+
+def _dev_principal(employee=93):
+    return SimpleNamespace(
+        actor_kind="dev_credential",
+        actor_id=41,
+        actor_name="team-notes",
+        subject_ref="dev:41",
+        tenant_id=9,
+        mode="S",
+        effective_user_id=None,
+        resource_owner_user_id=employee,
+        authorization_subject_type="user",
+        authorization_subject_id=employee,
+        preview_session_id=None,
+    )
+
+
+def test_a_dev_credential_access_user_is_the_employee_with_or_without_the_header(monkeypatch):
+    from bisheng.open_api.domain.services import model_range_policy
+
+    class Verifier:
+        def __init__(self, user_id):
+            self.user_id = user_id
+
+        def verify(self, token, *, app_id, tenant_id):
+            assert (app_id, tenant_id) == ("dev:41", 9)
+            return None if self.user_id is None else SimpleNamespace(user_id=self.user_id, preview_session=None)
+
+    monkeypatch.setattr(model_range_policy, "get_access_subject_verifier", lambda: Verifier(93))
+    assert hosted_app_access_user(SimpleNamespace(headers={}), _dev_principal()) == 93
+    assert hosted_app_access_user(SimpleNamespace(headers={"X-BiSheng-Access-Token": "obo"}), _dev_principal()) == 93
+    monkeypatch.setattr(model_range_policy, "get_access_subject_verifier", lambda: Verifier(94))
+    assert hosted_app_access_user(SimpleNamespace(headers={"X-BiSheng-Access-Token": "obo"}), _dev_principal()) is None
+    monkeypatch.setattr(model_range_policy, "get_access_subject_verifier", lambda: Verifier(None))
+    assert (
+        hosted_app_access_user(SimpleNamespace(headers={"X-BiSheng-Access-Token": "forged"}), _dev_principal()) is None
+    )
+
+
+def test_a_dev_credential_is_refused_on_the_owner_executing_routes_too(monkeypatch):
+    from bisheng.common.errcode.open_api import OpenApiHostedAppEndpointRefusedError
+    from bisheng.open_endpoints.domain import utils as open_api_utils
+
+    monkeypatch.setattr(open_api_utils, "get_current_open_api_principal", lambda: _dev_principal())
+    with pytest.raises(OpenApiHostedAppEndpointRefusedError):
+        open_api_utils.get_open_api_operator()
+
+
+def test_a_dev_credential_cannot_build_a_retrieval_identity_from_its_credential():
+    from bisheng.knowledge.domain.schemas.retrieval_facade import RetrievalIdentity
+
+    with pytest.raises(RetrievalIdentityMissingError):
+        RetrievalIdentity.from_open_api_principal(_dev_principal())

@@ -21,6 +21,7 @@
 | 管理后台菜单项 `plugin_workbench` / `plugin_workbench_cloud`（「插件和工作台」「使用云端服务」） | F002-plugin-workbench-admin | 枚举登记、角色编辑、有效菜单合并、菜单审批依赖；后续特性只读取这两个键做门禁 |
 | 企业插件 / 工作台管理接口的准入（`market_admin` / `market_tenant_admin`） | F002-plugin-workbench-admin | 管理员或菜单持有者可管；安装设置只认管理员。资源级授权等级由后续 F022 迁入特性扩展，不改本表归属 |
 | 企业插件 / 企业工作台的资源授权（F048 资源类型 `dsh_market_plugin` / `dsh_market_workbench`、全企业可见、员工侧可见性过滤、升级补登记） | F003-dsh-market-permission（原 beta2 F022 迁入） | 登记、授权、过滤、恢复沿用授权；授权等级（查看者 / 管理者 / 所有者）与员工导入审批按云端工作台方案 v1.4 §4.6 在本特性内扩展 |
+| 开发凭据（`api_credential.subject_kind = dev_credential`、`dev_credential_subject`、`bs-dev-` 前缀、`POST /dsh/apps/dev-credential`） | F006-dev-credential | 签发、解析、失效；模型面与能力总线对该主体按「声明 ∩ 本人权限」判定。托管应用运行凭据（F055）与开放接口凭据底座（F053）不改归属 |
 | 托管应用（`app`）及其版本、发布记录 | v3.0.0 F054 / F055（不变） | F004 只读取，不新增写入路径；桌面自然人提交（v3.0.0 F130）保留并由后续特性修复 |
 | 托管应用的员工端展示与入口（发现广场卡片、「应用」页、桌面列表） | F004-hosted-app-entry（原 alpha1 F001 迁入） | 取代 v3.0.0 F130 的「云端工作台」目录页与桌面专用打开票据 / 源码下载 |
 
