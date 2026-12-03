@@ -59,6 +59,7 @@
 
 - **备选**：按用户是否有 admin/edit 自动启用审批例外；两类预览共用同一会话/凭据；显式区分 management 与 approval。
 - **选定**：在现有预览会话增加用途和审批绑定；管理预览要求 edit，使用本人；审批预览校验当前有效任务，使用本人身份、归属人能力例外。会话、数据库/附件空间和凭据按用途隔离；同一人双重身份也不能混用。
+- 管理预览的模型/知识声明读取与调用绑定复核，复用 `resolve_preview_context` 重新确认当前观看者的真实资格，并精确匹配应用租户、应用、版本、会话、用途和能力主体。Root 超管仍以原本人实时鉴权；Open API 的应用调用身份及其权限上下文原样恢复，模型范围继续受应用声明和租户目录约束。该路径集中在 `HostedAppReferenceSourceOwner._qualification`，不将超管标志赋给应用凭据。
 - **事务取舍**：否决先独立提交 running 会话/凭据再提交 operation。复用同一 SQL session/RuntimeDeliveryRepository UoW，以 AppVersion 行锁串行同版本的短期预览登记，会话、独立 credential、operation、sealed_env 及必要审计同事务提交；提交后才 wakeup。仅扩展既有状态/字段和 application 端口，不新增表、锁服务或补偿框架。
 - **原因**：当前 `AccessSubject` 只保留 user_id，不能让能力层区分审批例外；只在页面判断角色不能闭合 INV-36。扩展已签名 OBO 的解析投影及现有组合根注册端口，以可信会话解析能力上下文，不信任应用自带的用途字段。
 - **何时重审**：若产品取消审批预览例外，可将两类能力来源合并；若这些控制表迁出同一数据库，则另行评审跨库一致性。当前采用现有单库事务，不提前建设跨库机制。
@@ -367,6 +368,7 @@
 | 18 | 预览原先先提交会话再建 operation；新签发凭据若独立提交会加大部分失败窗口 | 并发双启动、孤立凭据，或未知结果时误吊销已启动预览 | D5、§4.7/§4.9：Version 串行点、同 repo UoW、starting 完整绑定、提交后 wakeup 与单凭据回收 |
 | 19 | `tenant_execution_scope` 会清空外层管理标记与管理租户，超管 actor 仍属于 Root | 已通过资格校验的子租户管理预览在后续重新鉴权时报应用不存在 | `preview_access_service.qualified_scope` 只为已授权 management 用途恢复目标管理范围；`test_f114_preview_access.py` 覆盖跨租户超管、无选择/错误目标/普通人员拒绝及 approval 不提升 |
 | 20 | backend 支持平台会话不代表独立部署的 app-proxy 已识别新 Cookie | 预览入口读不到有效平台凭据并反复跳转登录 | 配套部署支持 `platform_session_hint` / `platform_access_{sid}` 的 app-proxy；`tests/test_platform_sessions.py` 覆盖正式/预览入口、会话选择与 Cookie 不透传 |
+| 21 | 管理预览的应用调用身份刻意不继承观看者的全局超管标志 | 入口允许 Root 超管预览子租户应用，声明读取却用无超管标志的应用身份再次检查 edit，被包装为模型目录 26516/503 | `HostedAppReferenceSourceOwner._qualification` 复用实时预览绑定与原观看者资格校验，匹配固定上下文后恢复原应用身份；不扩大模型声明范围 |
 
 新增实现护栏：PreviewRuntimeRepository 负责预览查询及行状态，CredentialRepository 负责精确单凭据吊销/审计和可用性；公开端口只传调用方 session 与不可变引用，不独立提交。应用候选 ID 读取单批 500 以兼容 DM8。预览 UTC 截止时间转 Unix 秒时显式使用 UTC，避免本机时区使有效期漂移；ready 同事务延长 operation、附件和 egress 到会话截止时间。旧控制 HTTP fixture 明确 retired skip，共用构建/SQLite工具测试继续保留，不能把 skipped 算作 v2 成功证据。
 
@@ -549,3 +551,4 @@ VIBE_E2E_BASE_URL=http://192.168.106.116:3001 uv run pytest test/e2e/test_f114_p
 | 2026-10-30 | 已确认设计实施快照：六动作/具体租户/真实主体、预览事务与阶段许可完成本地接线；补齐私有补包遗留门槛及工具范围头，新增SQL回滚与凭据配对验证 | task-review发现C1新增查询分层与唯一遗留选择器；无产品边界变化。真实E2E及最终L2待完成，未推送部署 |
 | 2026-11-19 | 旧 CLI 审批通过精确发布记录恢复原排除身份；异常指派新增合格候选只读接口、管理租户围栏及前端互斥/请求退休 | 116 实例436原快照缺少F114新增字段，人员895同租户且有效；只读重放证实旧资格为空、修复后通过，不重开已处理异常或恢复执行授权 |
 | 2026-12-03 | 管理预览资格通过后保留已验证目标管理范围，approval 仍仅按任务执行；补平台会话入口的 app-proxy 部署前提 | 子租户管理预览在 execution scope 中重新鉴权丢失管理视图；116 代理与 backend 的平台会话支持存在部署差异，修复及代理定向回归已本地通过，未部署验收 |
+| 2026-12-03 | 管理预览声明读取及调用绑定复核原观看者的当前资格，保留固定租户/应用/版本/会话/用途/能力主体绑定，调用 actor 不继承全局超管标志 | 116 Root 超管的预览入口允许、模型目录却因第二次 edit 判定失去超管资格返回 503；新增身份保留、撤权、绑定变化及模型声明范围回归 |
