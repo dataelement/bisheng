@@ -147,13 +147,14 @@ def _pending(key, config):
     return tuple(slot.id for slot in SLOTS if slot.config_key == ConfigKeyEnum(key) and not slot.is_set(config))
 
 
-async def asnapshot_child_model_defaults(child_id, *, login_user, only_missing=True):
+async def asnapshot_child_model_defaults(child_id, *, login_user, only_missing=True, dry_run=False):
     """Give a child its own copy of Root's settings; return the slots still empty.
 
     For each key: keep Root's references the child can use, fill the empty
     slots from the child's usable models in ascending id order, then save
     through the normal settings write. With ``only_missing`` a key the child
-    already configured is left as it is.
+    already configured is left as it is. ``dry_run`` computes the same result
+    without writing.
     """
     from bisheng.common.models.config import ConfigKeyEnum
     from bisheng.llm.domain.services.llm import LLMService
@@ -195,7 +196,8 @@ async def asnapshot_child_model_defaults(child_id, *, login_user, only_missing=T
             config = schema.model_validate(project_model_default(key, payload, kept))
             for model in usable:
                 fill_empty_slots(ConfigKeyEnum(key), config, model)
-            await LLMService._save_model_default(key, config, tenant_id=child_id, login_user=login_user)
+            if not dry_run:
+                await LLMService._save_model_default(key, config, tenant_id=child_id, login_user=login_user)
             empty = _pending(key, config)
             if empty:
                 pending.append(PendingSlot(key, empty))

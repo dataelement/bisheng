@@ -12,7 +12,7 @@
 | spec.md | ✅ 已评审 | 2026-12-03 用户确认 |
 | design.md | ✅ 已评审 | 2026-12-03 用户确认 |
 | tasks.md | ✅ 已拆解 | |
-| 实现 | 🔄 进行中 | 13 / 23（后端 Wave 0–2 除 T028/T029 外已完成） |
+| 实现 | 🔄 进行中 | 15 / 23（后端 Wave 0–2 已完成） |
 
 ---
 
@@ -150,7 +150,7 @@
   **覆盖 AC**: AC-08, AC-21
   **依赖**: T026
 
-- [ ] **T028**: 测试：存量快照脚本
+- [x] **T028**: 测试：存量快照脚本
   **文件**: `src/backend/test/scripts/test_snapshot_child_model_defaults.py`
   **测试**:
   - 默认预览只输出清单，不写库；`--apply` 为每个活跃子租户补齐缺失的栏目。→ AC-23
@@ -159,7 +159,7 @@
   **覆盖 AC**: AC-23
   **依赖**: T013
 
-- [ ] **T029**: 实现：存量快照脚本和升级说明
+- [x] **T029**: 实现：存量快照脚本和升级说明
   **文件**: `src/backend/scripts/snapshot_child_model_defaults.py`、`features/v3.1.0/005-tenant-model-share-snapshot/upgrade.md`
   **逻辑**: 见 design 决策 9。升级说明写清顺序：alembic → 运行脚本 `--apply` → 启动服务，并说明如何把待补充清单交给各租户管理员。
   **测试**: T028 全部通过
@@ -228,3 +228,5 @@
 - T025：挂载响应里的 `model_settings_pending` 从子租户已保存的配置读出（`apending_model_slots`），不用快照函数的返回值，这样重试请求的响应也正确。
 - T027：`ModelSharingStatusService` 和 `scripts/repair_model_sharing.py` 保留，只删 HTTP 接口 → design §4.2。
 - T027：`test/knowledge_unification/test_model_provider_sharing_writers.py::install_sharing` 默认把设置整理换成空函数；整理本身由 `test/llm/test_child_model_snapshot.py` 覆盖。
+- T028：测试放在 `test/llm/test_snapshot_child_model_defaults_script.py`，以复用快照测试的 SQLite 夹具；`test/scripts/` 目录不存在。
+- T029：脚本在两种模式下都输出当前为空的槽位（未复制的设置项从已保存的行读出），重复执行时管理员仍能拿到完整清单。
