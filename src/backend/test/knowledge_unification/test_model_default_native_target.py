@@ -141,16 +141,16 @@ def test_native_real_own_target_uses_same_session_and_no_async_or_orm_loads(nati
         assert session.in_transaction() and not ctx.relations.calls
 
 
-def test_native_inherited_root_source_is_read_without_switching_current_tenant(native_target):
+def test_native_child_source_with_a_root_model_is_read_without_switching_current_tenant(native_target):
     ctx = native_target
     with Session(ctx.engine) as session, session.begin():
-        seed_default(session, tenant_id=1, payload={"model_id": 22})
+        seed_default(session, payload={"model_id": 22})
     ctx.relations.ids = ("2",)
     with Session(ctx.engine) as session:
         identity = ctx.identity_port.issue_identity()
         scope = ctx.verifier.issue_scope(session, SourceReadRequest("model_default", "evaluation_llm"), identity)
         result = ctx.runtime.require_source_valid(session, scope, identity)
-        assert result.snapshot.source_key.tenant_id == 1 and result.target_states[0].is_valid
+        assert result.snapshot.source_key.tenant_id == 101 and result.target_states[0].is_valid
         assert (
             get_current_tenant_id() == 101
             and ctx.relations.calls == [("tenant", "101", "shared_with", "llm_server")]
