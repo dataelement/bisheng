@@ -770,6 +770,81 @@ class KnowledgeDocumentDistributionService:
         self.session.add(document)
         self.session.add(new_publish)
 
+    async def _retire_same_space_publish_for_new_head(
+        self,
+        document: KnowledgeDocument,
+        new_publish: KnowledgeFile,
+    ) -> None:
+        """Make the newest same-space publish the rollback head and retire the previous card.
+
+        The retired card stays listed as invalid until the user soft-deletes it.
+        Its permissions and the canonical document stay in place.
+        """
+        entries = await self.file_repository.find_distribution_entries_by_document_id(
+            int(document.id),
+            for_update=True,
+        )
+        same_space = [
+            entry
+            for entry in entries
+            if int(entry.id) != int(new_publish.id)
+            and int(entry.knowledge_id) == int(new_publish.knowledge_id)
+            and entry.entry_type == KnowledgeFileEntryType.PUBLISH.value
+            and entry.entry_status == KnowledgeFileEntryStatus.ACTIVE.value
+            and entry.deleted_at is None
+        ]
+        if not same_space:
+            return
+        pointing = [
+            entry
+            for entry in entries
+            if int(entry.id) != int(new_publish.id) and int(entry.predecessor_logic_file_id or 0) == int(new_publish.id)
+        ]
+        if len(pointing) != 1:
+            raise KnowledgeDocumentDistributionError("publish predecessor chain is ambiguous")
+        previous_head_id = document.predecessor_logic_file_id
+        pointing[0].predecessor_logic_file_id = None
+        new_publish.predecessor_logic_file_id = previous_head_id
+        document.predecessor_logic_file_id = int(new_publish.id)
+        for old in same_space:
+            old.entry_status = KnowledgeFileEntryStatus.INVALID.value
+            old.projection_status = KnowledgeFileProjectionStatus.READY.value
+            old.projection_next_retry_at = None
+            self.session.add(old)
+        self.session.add(pointing[0])
+        self.session.add(new_publish)
+        self.session.add(document)
+        await self.session.flush()
+        self._active_publish_predecessor(document, entries)
+        await self._request_publish_fulltext_delete(same_space)
+
+    async def _request_publish_fulltext_delete(self, entries: Sequence[KnowledgeFile]) -> None:
+        if not entries:
+            return
+        try:
+            from bisheng.knowledge.domain.services.knowledge_fulltext_lifecycle_hook import (
+                KnowledgeFulltextFileRef,
+                request_file_delete_intents,
+            )
+
+            await request_file_delete_intents(
+                self.session,
+                [
+                    KnowledgeFulltextFileRef(
+                        file_id=int(entry.id),
+                        knowledge_id=int(entry.knowledge_id),
+                        tenant_id=int(entry.tenant_id or 1),
+                    )
+                    for entry in entries
+                ],
+                trigger_type="superseded_publish_retired",
+            )
+        except Exception:
+            logger.exception(
+                "fulltext delete intent failed for superseded publish entries=%s",
+                [int(entry.id) for entry in entries],
+            )
+
     async def attach_existing_as_publish(
         self,
         command: AttachExistingAsPublishCommand,
@@ -2338,28 +2413,7 @@ class KnowledgeDocumentDistributionService:
         self.session.add(target_document)
         await self.session.flush()
         await self._append_publish_to_predecessor_chain(target_document, publish)
-        same_space_publish = next(
-            (
-                entry
-                for entry in await self.file_repository.find_distribution_entries_by_document_id(
-                    int(target_document.id),
-                    for_update=True,
-                )
-                if int(entry.id) != int(publish.id)
-                and int(entry.knowledge_id) == int(publish.knowledge_id)
-                and entry.entry_type == KnowledgeFileEntryType.PUBLISH.value
-                and entry.entry_status == KnowledgeFileEntryStatus.ACTIVE.value
-            ),
-            None,
-        )
-        if same_space_publish is not None:
-            # The source space already shows this document through an older publish
-            # entry. Keep that visible row and retain the approval entry only for retry.
-            publish.entry_status = KnowledgeFileEntryStatus.INVALID.value
-            publish.projection_status = KnowledgeFileProjectionStatus.READY.value
-            publish.projection_next_retry_at = None
-            self.session.add(publish)
-            await self.session.flush()
+        await self._retire_same_space_publish_for_new_head(target_document, publish)
         organization_service = KnowledgeFileOrganizationService(self.session)
         await organization_service.repository.set_document_organization(
             int(target_document.id), command.tenant_id, target_old_manager.belonging_organization_id
@@ -3068,6 +3122,61 @@ class KnowledgeDocumentDistributionService:
             document_pointer_moved=document_pointer_moved,
         )
 
+    async def _soft_delete_superseded_publish(
+        self,
+        document: KnowledgeDocument,
+        entry: KnowledgeFile,
+    ) -> RemoveShareEntryResult:
+        """Hide a retired publish card without putting it in the recycle bin.
+
+        The row stays so favorites and chat citations can still find the document
+        and open the current publish card. Only this card's permissions are revoked.
+        """
+        entries = await self.file_repository.find_distribution_entries_by_document_id(
+            int(document.id),
+            for_update=True,
+        )
+        successor_id = entry.predecessor_logic_file_id
+        for other in entries:
+            if int(other.id) == int(entry.id):
+                continue
+            if int(other.predecessor_logic_file_id or 0) == int(entry.id):
+                other.predecessor_logic_file_id = successor_id
+                self.session.add(other)
+        if int(document.predecessor_logic_file_id or 0) == int(entry.id):
+            document.predecessor_logic_file_id = successor_id
+            self.session.add(document)
+        self._active_publish_predecessor(
+            document,
+            [other for other in entries if int(other.id) != int(entry.id)],
+        )
+        entry.deleted_at = datetime.now()
+        self.session.add(entry)
+        await self.session.flush()
+        await self._request_publish_fulltext_delete([entry])
+        await self._commit()
+        try:
+            explicit_snapshot = list(await self.permission_snapshot_loader(int(entry.id)))
+            operations = [
+                self.permission_activation_service.build_parent_operation(entry, action="delete"),
+                *self.permission_activation_service._normalize_operations(
+                    explicit_snapshot,
+                    action="delete",
+                ),
+            ]
+            await self.permission_activation_service.tuple_writer(operations)
+        except Exception:
+            logger.exception(
+                "superseded publish permission revoke deferred: entry_id=%s",
+                entry.id,
+            )
+        await self._enqueue_content_stat_files([int(entry.id)])
+        return RemoveShareEntryResult(
+            document_id=int(document.id),
+            share_entry_id=int(entry.id),
+            idempotent=False,
+        )
+
     async def remove_invalid_entry(
         self,
         *,
@@ -3083,11 +3192,6 @@ class KnowledgeDocumentDistributionService:
             int(document.tenant_id or 0) != tenant_id
             or int(entry.tenant_id or 0) != tenant_id
             or int(entry.reference_document_id or 0) != document_id
-            or document.lifecycle_status
-            not in {
-                KnowledgeDocumentLifecycleStatus.DELETING.value,
-                KnowledgeDocumentLifecycleStatus.INVALID.value,
-            }
             or entry.entry_status != KnowledgeFileEntryStatus.INVALID.value
             or entry.entry_type
             not in {
@@ -3095,6 +3199,22 @@ class KnowledgeDocumentDistributionService:
                 KnowledgeFileEntryType.SHARE.value,
             }
         ):
+            raise KnowledgeDocumentDistributionError("entry is not an invalid distribution tombstone")
+        if entry.deleted_at is not None:
+            return RemoveShareEntryResult(
+                document_id=document_id,
+                share_entry_id=entry_id,
+                idempotent=True,
+            )
+        if (
+            document.lifecycle_status == KnowledgeDocumentLifecycleStatus.ACTIVE.value
+            and entry.entry_type == KnowledgeFileEntryType.PUBLISH.value
+        ):
+            return await self._soft_delete_superseded_publish(document, entry)
+        if document.lifecycle_status not in {
+            KnowledgeDocumentLifecycleStatus.DELETING.value,
+            KnowledgeDocumentLifecycleStatus.INVALID.value,
+        }:
             raise KnowledgeDocumentDistributionError("entry is not an invalid distribution tombstone")
         entry.entry_status = KnowledgeFileEntryStatus.DELETING.value
         entry.desired_entry_generation = int(entry.desired_entry_generation or 0) + 1

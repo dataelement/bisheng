@@ -3303,6 +3303,48 @@ describe("PortalKnowledgeWorkbench", () => {
         expect(within(row).getByText("已失效：原文件已删除")).toBeInTheDocument();
     });
 
+    test("再次发布留下的旧卡片显示已被新发布替代", async () => {
+        const personalSpace = makeSpace("personal-superseded", "个人知识库", {
+            role: SpaceRole.ADMIN,
+            spaceLevel: SpaceLevel.DEPARTMENT,
+        });
+        const invalidFile = makeFile("321", "报告.doc", {
+            type: FileType.PDF,
+            spaceId: personalSpace.id,
+            entryType: "publish",
+            entryStatus: "invalid",
+            distributionInvalidReason: "superseded_by_newer_publish",
+            capabilities: {
+                canView: false,
+                canPreview: false,
+                canDownload: false,
+                canMove: false,
+                canManageMembers: false,
+                canEditContent: false,
+                canPublish: false,
+                canShare: false,
+                canDelete: true,
+            },
+        });
+        jest.mocked(getGroupedSpacesApi).mockResolvedValue({
+            publicSpaces: [],
+            departmentSpaces: [personalSpace],
+            teamSpaces: [],
+            personalSpaces: [],
+        } as any);
+        jest.mocked(getSpaceChildrenApi).mockResolvedValue({
+            data: [invalidFile],
+            page_size: 20,
+            has_more: false,
+            next_cursor: null,
+        });
+        jest.mocked(getSpaceInfoApi).mockResolvedValue(personalSpace as any);
+
+        renderWorkbench(`/knowledge-portal?spaceId=${personalSpace.id}`);
+
+        expect(await screen.findByText("已失效：已被新的发布替代")).toBeInTheDocument();
+    });
+
     test("keeps share deletion hidden when the live delete permission is denied", async () => {
         const favoriteSpace = makeDefaultFavoriteSpace();
         const departmentSpace = makeSpace("department-delete-denied", "接收知识库", {
