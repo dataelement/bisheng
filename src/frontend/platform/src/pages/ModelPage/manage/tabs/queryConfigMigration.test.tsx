@@ -30,10 +30,10 @@ it('retains the actual failure without caching an empty successful configuration
   client.clear();
 });
 
-it('preserves inherited configuration metadata from a successful query', async () => {
-  mock.load.mockResolvedValue({ data: { models: [{ id: 9 }] }, inherited_from_root: true, fallback_blocked: true });
+it('returns the configuration of a successful query', async () => {
+  mock.load.mockResolvedValue({ data: { models: [{ id: 9 }] }, inherited_from_root: false });
   const client = createPlatformQueryClient();
   const { result } = renderHook(() => useLinsightConfig(), { wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> });
-  await waitFor(() => expect(result.current.data).toMatchObject({ models: [{ id: 9 }], inherited_from_root: true, fallback_blocked: true }));
+  await waitFor(() => expect(result.current.data).toMatchObject({ models: [{ id: 9 }] }));
   client.clear();
 });

@@ -402,6 +402,36 @@ async def test_mount_child_preview_shared_llm_list():
 
 
 @pytest.mark.asyncio
+async def test_mount_dialog_lists_every_root_server_whatever_its_sharing():
+    """F005 AC-16: the mount dialog offers every Root provider, shared or not."""
+    shared = _mk_server(1, tenant_id=1, name='shared-root')
+    unshared = _mk_server(2, tenant_id=1, name='unshared-root')
+    leaf = _mk_server(3, tenant_id=5, name='leaf')
+    children = AsyncMock(return_value=[])
+    with patch(f'{DAO}.aget_all_server',
+               new=AsyncMock(return_value=[shared, unshared, leaf])), \
+            patch(f'{DAO}.aget_model_by_server_ids',
+                  new=AsyncMock(return_value=[])), \
+            patch('bisheng.llm.domain.services.llm.ResourceShareService.list_sharing_children', new=children), \
+            patch('bisheng.llm.domain.services.llm._check_is_global_super',
+                  new=AsyncMock(return_value=True)):
+        result = await LLMService.get_all_llm(root_only=True, operator=MagicMock(user_id=99))
+    assert [r.id for r in result] == [1, 2]
+    children.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_root_server_list_is_forbidden_for_non_super_admin():
+    from fastapi import HTTPException
+
+    with patch('bisheng.llm.domain.services.llm._check_is_global_super',
+               new=AsyncMock(return_value=False)):
+        with pytest.raises(HTTPException) as excinfo:
+            await LLMService.get_all_llm(root_only=True, operator=MagicMock(user_id=42))
+    assert excinfo.value.status_code == 19803
+
+
+@pytest.mark.asyncio
 async def test_mount_child_preview_forbidden_for_non_super_admin():
     """Boundary: only_shared=true + non-super → 19803."""
     from fastapi import HTTPException

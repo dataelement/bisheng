@@ -2,26 +2,19 @@
 
 Replaces the globally-unique rows in ``config`` (knowledge_llm /
 assistant_llm / evaluation_llm / workflow_llm / linsight_llm) with a
-per-tenant table. Resolution honors ``Tenant.share_default_to_children``
-fallback semantics: a Child without its own row inherits Root's value
-when Root opts in.
-
-The single ``aresolve()`` entry point returns
-``(value, inherited_from_root, fallback_blocked)`` so the API layer can
-render the right banner without each consumer repeating the fallback
-logic.
+per-tenant table. Since F005 every tenant reads only its own row: a Child
+receives a copy of Root's settings when it is mounted and never falls back
+to Root afterwards.
 """
 import logging
 from datetime import datetime
-from typing import Optional, Tuple
 
 from sqlalchemy import Column, DateTime, Integer, SmallInteger, String, UniqueConstraint, text
-from bisheng.core.database.dialect_helpers import LargeText
 from sqlmodel import Field, select
 
 from bisheng.common.models.base import SQLModelSerializable
-from bisheng.core.context.tenant import bypass_tenant_filter
 from bisheng.core.database import get_async_db_session, get_sync_db_session
+from bisheng.core.database.dialect_helpers import LargeText
 
 _LOG = logging.getLogger(__name__)
 # Inline to avoid an import cycle: tenant.py loads SQLModelSerializable
@@ -38,24 +31,24 @@ class TenantSystemModelConfigBase(SQLModelSerializable):
         sa_column=Column(String(64), nullable=False, index=True,
                          comment='ConfigKeyEnum value: linsight_llm/knowledge_llm/...'),
     )
-    value: Optional[str] = Field(
+    value: str | None = Field(
         default=None,
         sa_column=Column(LargeText, nullable=True,
                          comment='JSON-encoded config payload'),
     )
-    is_shared_to_children: Optional[int] = Field(
+    is_shared_to_children: int | None = Field(
         default=None,
         sa_column=Column(SmallInteger, nullable=True,
                          comment='Reserved (v2.6+): row-level override of '
                                  'Tenant.share_default_to_children; '
                                  'NULL means use the tenant default'),
     )
-    create_time: Optional[datetime] = Field(
+    create_time: datetime | None = Field(
         default=None,
         sa_column=Column(DateTime, nullable=False,
                          server_default=text('CURRENT_TIMESTAMP')),
     )
-    update_time: Optional[datetime] = Field(
+    update_time: datetime | None = Field(
         default=None,
         sa_column=Column(DateTime, nullable=False,
                          server_default=text('CURRENT_TIMESTAMP'),
@@ -70,7 +63,7 @@ class TenantSystemModelConfig(TenantSystemModelConfigBase, table=True):
         {"mysql_charset": "utf8mb4", "mysql_collate": "utf8mb4_unicode_ci"},
     )
 
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int | None = Field(default=None, primary_key=True)
 
 
 class TenantSystemModelConfigDao:
@@ -86,7 +79,7 @@ class TenantSystemModelConfigDao:
     @classmethod
     async def aget(
         cls, tenant_id: int, key: str,
-    ) -> Optional[TenantSystemModelConfig]:
+    ) -> TenantSystemModelConfig | None:
         async with get_async_db_session() as session:
             stmt = select(TenantSystemModelConfig).where(
                 TenantSystemModelConfig.tenant_id == tenant_id,
@@ -98,7 +91,7 @@ class TenantSystemModelConfigDao:
     @classmethod
     def get(
         cls, tenant_id: int, key: str,
-    ) -> Optional[TenantSystemModelConfig]:
+    ) -> TenantSystemModelConfig | None:
         with get_sync_db_session() as session:
             stmt = select(TenantSystemModelConfig).where(
                 TenantSystemModelConfig.tenant_id == tenant_id,
@@ -108,7 +101,7 @@ class TenantSystemModelConfigDao:
 
     @classmethod
     async def aupsert(
-        cls, tenant_id: int, key: str, value: Optional[str],
+        cls, tenant_id: int, key: str, value: str | None,
     ) -> TenantSystemModelConfig:
         """Insert or update the ``(tenant_id, key)`` row.
 
@@ -139,60 +132,19 @@ class TenantSystemModelConfigDao:
     @classmethod
     async def aresolve(
         cls, tenant_id: int, key: str,
-    ) -> Tuple[Optional[str], bool, bool]:
-        """Resolve ``key`` for ``tenant_id`` with Root fallback.
+    ) -> tuple[str | None, bool, bool]:
+        """Resolve ``key`` for ``tenant_id`` from the tenant's own row only.
 
-        Returns ``(value, inherited_from_root, fallback_blocked)``:
-          * own row + non-empty value           → (value, False, False)
-          * tenant_id == Root                    → (None, False, False)
-          * Root row missing/empty               → (None, False, False)
-          * Root has value, share opted in       → (root.value, True, False)
-          * Root has value, share opted out      → (None, False, True)
+        Returns ``(value, inherited_from_root, fallback_blocked)``; the two
+        flags are always False since F005 removed Root fallback.
         """
         own = await cls.aget(tenant_id, key)
-        if own is not None and own.value:
-            return own.value, False, False
-
-        if tenant_id == _ROOT_TENANT_ID:
-            return None, False, False
-
-        # Local import to dodge the same cycle that forces _ROOT_TENANT_ID
-        # to be inlined at module top.
-        from bisheng.database.models.tenant import TenantDao
-        # Single bypass block covers both cross-scope reads — ContextVar
-        # set/reset is cheap but not free, and pairing the two reads
-        # also makes the "we're crossing the tenant boundary" intent
-        # obvious in one place.
-        with bypass_tenant_filter():
-            root = await cls.aget(_ROOT_TENANT_ID, key)
-            if root is None or not root.value:
-                return None, False, False
-            root_tenant = await TenantDao.aget_by_id(_ROOT_TENANT_ID)
-        if root_tenant is not None and bool(root_tenant.share_default_to_children):
-            return root.value, True, False
-        return None, False, True
+        return (own.value if own is not None and own.value else None), False, False
 
     @classmethod
     def resolve(
         cls, tenant_id: int, key: str,
-    ) -> Tuple[Optional[str], bool, bool]:
-        """Sync mirror of ``aresolve`` for sync consumers (workflow nodes).
-
-        Same five-branch contract, same bypass semantics.
-        """
+    ) -> tuple[str | None, bool, bool]:
+        """Sync mirror of ``aresolve`` for sync consumers."""
         own = cls.get(tenant_id, key)
-        if own is not None and own.value:
-            return own.value, False, False
-
-        if tenant_id == _ROOT_TENANT_ID:
-            return None, False, False
-
-        from bisheng.database.models.tenant import TenantDao
-        with bypass_tenant_filter():
-            root = cls.get(_ROOT_TENANT_ID, key)
-            if root is None or not root.value:
-                return None, False, False
-            root_tenant = TenantDao.get_by_id(_ROOT_TENANT_ID)
-        if root_tenant is not None and bool(root_tenant.share_default_to_children):
-            return root.value, True, False
-        return None, False, True
+        return (own.value if own is not None and own.value else None), False, False

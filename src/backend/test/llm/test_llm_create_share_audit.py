@@ -43,6 +43,9 @@ async def _run_create(inserted_tenant_id: int, share_to_children: bool) -> dict:
     ret = MagicMock()
     ret.id = 101
     ret.models = []
+    # F005: the audit records the actual receivers read back after the save.
+    ret.share_to_children = share_to_children
+    ret.shared_child_ids = [2, 3] if share_to_children else []
 
     audit = AsyncMock()
     req = _mk_request()

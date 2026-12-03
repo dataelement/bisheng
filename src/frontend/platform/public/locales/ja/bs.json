@@ -4585,7 +4585,14 @@
     "selectionDeprecatedTitle": "テナント選択は廃止されました",
     "selectionDeprecatedDesc": "v2.5.1以降、現在のテナントは主部門から自動的に決まります。手動での切り替えはできません。",
     "selectionDeprecatedRedirect": "ログイン済みの場合は管理画面へ自動的に移動します。",
-    "continueToAdmin": "管理画面へ進む"
+    "continueToAdmin": "管理画面へ進む",
+    "mountProviders": "共有するモデルプロバイダー",
+    "mountProvidersHint": "選択したプロバイダーは新しいテナントに共有されます。後でプロバイダーページから変更できます。",
+    "mountProvidersEmpty": "Root にモデルプロバイダーがありません",
+    "mountProvidersLoadFailed": "プロバイダーを読み込めませんでした。クリックして再試行",
+    "modelSettingsPendingTitle": "新しいテナントのシステムモデル設定に空の項目があります",
+    "modelSettingsPending": "次の設定に使用できるモデルがありません：{{sections}}。新しいテナントに設定してください。",
+    "modelSettingsPendingAction": "設定する"
   },
   "sharedUi": {
     "showPassword": "パスワードを表示",

@@ -94,12 +94,24 @@ export interface MountTenantPayload {
   // Optional: backend auto-generates ``t{dept_id}`` when omitted.
   tenant_code?: string
   tenant_name: string
+  // Root model providers to share with the new tenant. A retry sends the same list.
+  shared_server_ids?: number[]
+}
+
+export interface MountTenantResult {
+  id: number
+  tenant_code: string
+  tenant_name: string
+  parent_tenant_id: number
+  status: string
+  // System model settings slots that are still empty after the mount.
+  model_settings_pending?: Array<{ key: string; slots: string[] }>
 }
 
 export async function mountTenantApi(
   deptIdInt: number,
   data: MountTenantPayload
-): Promise<{ id: number; tenant_code: string; tenant_name: string; parent_tenant_id: number; status: string }> {
+): Promise<MountTenantResult> {
   return await axios.post(`/api/v1/departments/${deptIdInt}/mount-tenant`, data)
 }
 

@@ -20,6 +20,8 @@
 | 积分与计费全局总开关 | F001-credit-billing-extension | 取代原 `dsh.enabled` 对积分/计费的耦合门控；桌面端基础接入常驻可用，总开关仅控制积分、计费与额度拦截 |
 | 模型调用扣费来源标记（应用/工作流/托管应用/调试/免登录） | F001-credit-billing-extension（继承自 F062 / F016） | 扩展模型调用明细来源标注及助手/工作流/托管应用计费准入与开放 API 免计费分流 |
 | 免登录「运行身份」成员配置 | 原免登录配置模块（非 F001） | F001 仅读取运行身份并按本租户成员计费，不在积分底座绕过租户成员校验 |
+| Root 模型服务提供方的子租户共享清单 | F005-tenant-model-share-snapshot（承接 v3.1.0-beta1 F025 的共享意图） | 清单即实际授权；保存、挂载时共享、取消共享影响预览与子租户配置整理；沿用 F025 的共享执行与失败恢复 |
+| 子租户系统模型五栏目的初始配置 | F005-tenant-model-share-snapshot（取代 F025 的整栏目继承） | 挂载时与升级时从 Root 快照生成，之后与 Root 不同步；写入仍走模型默认配置的既有保存路径 |
 
 **规则**：
 - 非 Owner Feature 的 AC 中不得出现其他对象的「创建/修改/删除」行为，只能「读取」或「调用」Owner 的 Service。
@@ -70,3 +72,4 @@
 | 2026-11-24 | 创建 v3.1.0 版本契约，登记 F001-credit-billing-extension 领域归属与 INV-1 ~ INV-6 | F001-credit-billing-extension |
 | 2026-12-01 | 合入离线交付 F003；保留既有领域归属与 INV-1 ~ INV-6，不新增业务错误码 | F003-offline-bundle-deploy |
 | 2026-12-01 | 修复 F003 Gateway 凭据安装接线，普通和离线部署均支持 Gateway；不新增业务对象或错误码 | F003-offline-bundle-deploy |
+| 2026-12-03 | 登记 F005：模型按指定子租户共享、子租户系统模型配置快照；取代 v3.1.0-beta1 F025 的 AC-01、AC-04 及 AC-12 中的共享覆盖查询。新增运维脚本，不新增表、列和错误码 | F005-tenant-model-share-snapshot |

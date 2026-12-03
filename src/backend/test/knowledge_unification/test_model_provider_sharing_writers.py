@@ -8,7 +8,7 @@ from bisheng.core.context.tenant import management_tenant_scope
 from bisheng.database.models import tenant as tenant_module
 from bisheng.database.models.tenant import Tenant
 from bisheng.knowledge.domain.models.knowledge_operation_plan import KnowledgeOperationPlan
-from bisheng.llm.application import model_sharing
+from bisheng.llm.application import child_model_snapshot, model_sharing
 from bisheng.llm.domain.models import llm_server as model_module
 from bisheng.llm.domain.models.llm_server import LLMDao, LLMModel
 from bisheng.tenant.domain.services.resource_share_service import ResourceShareService
@@ -35,6 +35,13 @@ async def install_sharing(business, monkeypatch):
         return app
 
     monkeypatch.setattr(model_sharing, "get_model_sharing_application", application)
+
+    async def no_settings_prune(child_id, server_id, *, login_user, dry_run=False):
+        # F005: removing a child's settings references is covered by
+        # test/llm/test_child_model_snapshot.py; these tests check sharing only.
+        return []
+
+    monkeypatch.setattr(child_model_snapshot, "aprune_unshared_model_defaults", no_settings_prune)
     monkeypatch.setattr(tenant_module, "get_async_db_session", factory)
     monkeypatch.setattr(model_module, "get_async_db_session", factory)
     async with factory() as session:

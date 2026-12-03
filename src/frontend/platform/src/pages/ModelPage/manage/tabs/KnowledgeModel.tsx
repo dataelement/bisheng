@@ -23,9 +23,7 @@ import { showApiError } from "@/controllers/request";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useQueryClient } from "@tanstack/react-query";
 import { defalutPrompt } from "./WorkbenchModel";
-import { FallbackBlockedBanner, InheritedBadge } from "../SystemConfigBanners";
 import { useSystemConfigEnvelope } from "../useSystemConfigEnvelope";
 import {
     normalizeKnowledgeModelIds,
@@ -135,7 +133,6 @@ export const PromptDialog = ({ value, onChange, onSave, label, children }) => {
 export function KnowledgeModel({ llmOptions, embeddings, asrModel = [], onBack }) {
     const { t } = useTranslation('model')
     const defaultAutoTagPrompt = t('model.defaultAutoTagPrompt')
-    const queryClient = useQueryClient()
 
     const [form, setForm] = useState({
         embeddingModelId: null,
@@ -155,7 +152,7 @@ export function KnowledgeModel({ llmOptions, embeddings, asrModel = [], onBack }
         asr_model_id: form.asrModelId,
     }, { llmOptions, embeddings, asrModels: asrModel }).unavailableFields, [form, llmOptions, embeddings, asrModel])
 
-    const { config, loading, inheritedFromRoot, fallbackBlocked, reload } =
+    const { config, loading, reload } =
         useSystemConfigEnvelope<any>(getKnowledgeModelEnvelope)
 
     useEffect(() => {
@@ -243,8 +240,6 @@ export function KnowledgeModel({ llmOptions, embeddings, asrModel = [], onBack }
             await updateKnowledgeModelConfig(data);
             lastSaveFormDataRef.current = data;
             toast.show({ type: 'success', message: String(t('model.saveSuccess') ?? '') });
-            await queryClient.invalidateQueries({ queryKey: ['system-model-settings'] });
-            await queryClient.invalidateQueries({ queryKey: ['system-model-settings-impact'] });
             await reload();
         } catch (error) {
             showApiError(error);
@@ -263,8 +258,6 @@ export function KnowledgeModel({ llmOptions, embeddings, asrModel = [], onBack }
         }).then(async () => {
             lastSaveFormDataRef.current = { ...lastSaveFormDataRef.current, ...patch }
             toast.show({ type: 'success', message: String(t('model.promptSaved') ?? '') })
-            await queryClient.invalidateQueries({ queryKey: ['system-model-settings'] });
-            await queryClient.invalidateQueries({ queryKey: ['system-model-settings-impact'] });
             await reload({ updateConfig: false });
         })
     }
@@ -275,18 +268,12 @@ export function KnowledgeModel({ llmOptions, embeddings, asrModel = [], onBack }
 
     return (
         <div className="max-w-[520px] mx-auto gap-y-4 flex flex-col mt-16 relative">
-            <FallbackBlockedBanner visible={fallbackBlocked} />
             {unavailableModelFields.length > 0 && (
                 <Alert
                     type="warning"
                     description={t('bs:references.unconfirmed')}
                     live
                 />
-            )}
-            {inheritedFromRoot && (
-                <div className="-mb-2 text-xs text-muted-foreground flex items-center">
-                    <InheritedBadge visible={true} />
-                </div>
             )}
             <ModelSelect
                 close
@@ -370,11 +357,10 @@ export function KnowledgeModel({ llmOptions, embeddings, asrModel = [], onBack }
                 options={asrModel}
                 onChange={(val) => setFormDraft({ ...form, asrModelId: val })}
             />
-            {inheritedFromRoot && <p className="mt-4 text-xs text-muted-foreground">{t('model.draftSourceHelp')}</p>}
             <div className="mt-10 text-center space-x-6">
                 <Button variant="outlined" onClick={onBack} color="default">{t('model.cancel')}</Button>
                 <Button disabled={saveload || !config} onClick={handleSave} loading={saveload}>
-                    {t(inheritedFromRoot ? 'model.saveLocalConfiguration' : 'model.save')}
+                    {t('model.save')}
                 </Button>
             </div>
         </div>

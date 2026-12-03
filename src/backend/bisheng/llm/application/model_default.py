@@ -140,25 +140,3 @@ class ModelDefaultApplication:
     @classmethod
     async def asave(cls, session, key, payload, *, login_user):
         return await cls._asave(session, key, payload, login_user=login_user)
-
-    @classmethod
-    async def arestore_inheritance(cls, session, key, *, login_user):
-        tenant = current_model_default_tenant()
-        if tenant == ROOT_TENANT_ID:
-            raise LLMSystemConfigForbiddenError()
-        await cls._authorize(login_user, tenant)
-        repository = ModelDefaultRepository()
-        own = await repository.aget_own(session, key)
-        if own is None:
-            # A consumer that only inherits Root never acquires its own index.
-            return await repository.aresolve(session, key)
-
-        async def lock_root(active_session):
-            current = await repository.alock_root(active_session, key)
-            await cls._authorize(login_user, tenant)
-            if current != own:
-                raise KnowledgeOperationPlanConflictError(reason="model_default_changed")
-
-        await lock_root(session)
-        await repository.adelete_override(session, key)
-        return await repository.aresolve(session, key)

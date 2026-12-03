@@ -274,6 +274,7 @@ class LLMService:
         cls,
         only_shared: bool = False,
         operator: Optional["UserPayload"] = None,
+        root_only: bool = False,
     ) -> list[LLMServerInfo]:
         """Get all the model data, Exclusion:keyand other sensitive information
 
@@ -285,11 +286,15 @@ class LLMService:
         ``only_shared=True`` (super-admin only) previews the set of Root
         servers currently distributed to ≥1 Child — backing the mount-
         Child dialog.
+
+        ``root_only=True`` (super-admin only, F005) lists every Root server,
+        whatever the current admin scope, for the mount dialog's provider
+        selection.
         """
-        if only_shared:
+        if only_shared or root_only:
             if operator is None or not await _check_is_global_super(operator.user_id):
                 raise LLMSystemConfigForbiddenError.http_exception()
-            return await cls._list_shared_root_servers()
+            return await cls._list_shared_root_servers(shared_only=not root_only)
 
         leaf_id = get_current_tenant_id() or ROOT_TENANT_ID
         llm_servers = await cls.acollect_visible_servers(leaf_id)
@@ -347,7 +352,7 @@ class LLMService:
         return ret
 
     @classmethod
-    async def _list_shared_root_servers(cls) -> list[LLMServerInfo]:
+    async def _list_shared_root_servers(cls, shared_only: bool = True) -> list[LLMServerInfo]:
         """Root servers currently shared to ≥1 Child. Hydrates
         ``LLMServerInfo`` rows for the mount-Child preview dialog.
 
@@ -361,8 +366,8 @@ class LLMService:
         if not root_servers:
             return []
 
-        servers: list[LLMServer] = []
-        for s in root_servers:
+        servers: list[LLMServer] = [] if shared_only else root_servers
+        for s in root_servers if shared_only else ():
             children = await ResourceShareService.list_sharing_children(
                 "llm_server",
                 str(s.id),
@@ -592,16 +597,14 @@ class LLMService:
         # ``False`` — they cannot write the field anyway.
         is_super = operator is not None and await _check_is_global_super(operator.user_id)
         if llm.tenant_id == ROOT_TENANT_ID and leaf_id == ROOT_TENANT_ID and is_super:
-            shared_children = await ResourceShareService.list_sharing_children(
-                "llm_server",
-                str(server_id),
-            )
-            from bisheng.llm.application.model_sharing_status import ModelSharingStatusService
+            from bisheng.llm.application.model_sharing import get_model_sharing_application
 
-            status = await ModelSharingStatusService().aget(
-                identity=operator, server_id=server_id, include_coverage=False
-            )
-            info.share_to_children = bool(shared_children) if status["enabled"] is None else status["enabled"]
+            # F005: the share list is the actual receiver set.
+            shared_children = await ResourceShareService.list_sharing_children("llm_server", str(server_id))
+            info.shared_child_ids = sorted(shared_children)
+            info.share_to_children = bool(shared_children)
+            sharing = await get_model_sharing_application()
+            info.sharing_pending_plan = await sharing.apending_plan(identity=operator, server_id=server_id)
         info.is_root_shared_readonly = llm.tenant_id == ROOT_TENANT_ID and not (leaf_id == ROOT_TENANT_ID and is_super)
         if llm.tenant_id == ROOT_TENANT_ID:
             from bisheng.database.models.tenant import TenantDao
@@ -650,7 +653,7 @@ class LLMService:
         # F016: every LLM model is saved with a price (catalog match, or 0 = free).
         apply_pricing_on_save(server.type, model_dict.values(), {})
 
-        db_server = LLMServer(**server.model_dump(exclude={"models", "share_to_children"}))
+        db_server = LLMServer(**server.model_dump(exclude={"models", "share_to_children", "shared_child_ids"}))
         db_server.config = cls.strip_config_whitespace(db_server.config)
         db_server.user_id = login_user.user_id
         await cls._ensure_volcengine_speech(db_server.type, db_server.config, model_dict.values())
@@ -659,6 +662,7 @@ class LLMService:
             db_server,
             list(model_dict.values()),
             share_to_children=server.share_to_children,
+            shared_child_ids=server.shared_child_ids,
             operator=login_user,
         )
 
@@ -718,12 +722,15 @@ class LLMService:
         # Root-owned, and a super admin creating under a child-tenant admin
         # scope lands in that child. Logging the raw request value there would
         # claim a share that never happened.
-        shared_to_children = bool(getattr(server, "share_to_children", True)) and db_server.tenant_id == ROOT_TENANT_ID
+        is_root = db_server.tenant_id == ROOT_TENANT_ID
         await _write_llm_audit(
             login_user,
             TenantAuditAction.LLM_SERVER_CREATE.value,
             ret,
-            extra={"share_to_children": shared_to_children},
+            extra={
+                "share_to_children": bool(ret.share_to_children) and is_root,
+                "shared_child_ids": list(ret.shared_child_ids) if is_root else [],
+            },
         )
         return ret
 
@@ -891,10 +898,6 @@ class LLMService:
         async def original(key, schema):
             async with get_async_db_session() as active:
                 resolved = await ModelDefaultRepository().aresolve(active, key.value)
-            # Adding a provider does not convert an active inherited default
-            # into a partial Child override or copy Root's configured IDs.
-            if resolved.inherited_from_root:
-                return None
             return schema.model_validate_json(resolved.own.payload_json) if resolved.own is not None else schema()
 
         # Every setting that takes a model is registered in system_model_autofill.SLOTS;
@@ -998,7 +1001,9 @@ class LLMService:
         # Reconcile every explicit command through the durable, idempotent plan.
         # Actual tuples alone cannot represent enabled intent with no children.
         if exist_server.tenant_id == ROOT_TENANT_ID and hasattr(server, "share_to_children"):
-            await LLMDao.aupdate_server_share(exist_server.id, server.share_to_children, login_user)
+            await LLMDao.aupdate_server_share(
+                exist_server.id, server.share_to_children, login_user, shared_child_ids=server.shared_child_ids
+            )
 
         db_server = await LLMDao.update_server_with_models(
             exist_server,
@@ -1011,7 +1016,10 @@ class LLMService:
                 login_user,
                 TenantAuditAction.LLM_SERVER_TOGGLE_SHARE.value,
                 db_server,
-                extra={"share_to_children": server.share_to_children},
+                extra={
+                    "share_to_children": new_server_info.share_to_children,
+                    "shared_child_ids": new_server_info.shared_child_ids,
+                },
             )
         await _write_llm_audit(
             login_user,
@@ -1051,11 +1059,16 @@ class LLMService:
     @classmethod
     async def _after_protected_server_update(cls, login_user, info, old_server, old_models, request_data):
         if old_server.tenant_id == ROOT_TENANT_ID:
+            from bisheng.llm.application.model_sharing import get_model_sharing_application
+
+            # F005: children that lost this provider drop it from their settings.
+            sharing = await get_model_sharing_application()
+            await sharing.aprune_unshared_children(identity=login_user, server_id=old_server.id)
             await _write_llm_audit(
                 login_user,
                 TenantAuditAction.LLM_SERVER_TOGGLE_SHARE.value,
                 info,
-                extra={"share_to_children": request_data.share_to_children},
+                extra={"share_to_children": info.share_to_children, "shared_child_ids": info.shared_child_ids},
             )
         await _write_llm_audit(login_user, TenantAuditAction.LLM_SERVER_UPDATE.value, info)
         invalidate_llm_info_cache(server_id=info.id)

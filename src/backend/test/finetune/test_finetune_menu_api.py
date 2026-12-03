@@ -369,4 +369,4 @@ async def test_model_list_remains_readable_for_ordinary_model_menu_user(tasks, m
     read = AsyncMock(return_value=[{"id": 60, "name": "tenant model provider", "models": []}])
     monkeypatch.setattr(llm_api.LLMService, "get_all_llm", read)
     assert result(await tasks.client.get("/api/v1/llm"))[0]["id"] == 60
-    read.assert_awaited_once_with(only_shared=False, operator=tasks.user)
+    read.assert_awaited_once_with(only_shared=False, operator=tasks.user, root_only=False)

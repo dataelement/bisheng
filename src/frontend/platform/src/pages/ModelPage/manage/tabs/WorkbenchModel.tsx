@@ -16,11 +16,10 @@ import {
 
 import { ModelFieldHint } from "../ModelFieldHint";
 import { getLinsightModelEnvelope, updateLinsightModelConfig } from "@/controllers/API/finetune";
-import { FallbackBlockedBanner, InheritedBadge } from "../SystemConfigBanners";
 import { showApiError } from "@/controllers/request";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { managementRequestScope } from '@/controllers/managementScope';
 import { useModel } from "..";
 import { UserSelectableModels } from "../UserSelectableModels";
@@ -70,7 +69,6 @@ export default function WorkbenchModel({ data, onBack }) {
   const { config: enterpriseConfig } = useDshBrowserConfig();
   const { llmOptions, asrModel, ttsModel } = useModel();
   const { t } = useTranslation("model");
-  const queryClient = useQueryClient();
 
   const [form, setForm] = useState<any>({
     linsightDefaultModelId: null,
@@ -149,8 +147,6 @@ export default function WorkbenchModel({ data, onBack }) {
 
       await updateLinsightModelConfig(data);
       toast.show({ type: "success", message: String(t("model.saveSuccess") ?? "") });
-      await queryClient.invalidateQueries({ queryKey: ['system-model-settings'] });
-            await queryClient.invalidateQueries({ queryKey: ['system-model-settings-impact'] });
       let updatedConfig;
       try {
         updatedConfig = await refetchConfig({ throwOnError: true });
@@ -228,17 +224,8 @@ export default function WorkbenchModel({ data, onBack }) {
         <LoadingState size="page" />
       </div>
     );
-  const inheritedFromRoot = !!linsightConfig?.inherited_from_root;
-  const fallbackBlocked = !!linsightConfig?.fallback_blocked;
   return (
     <div className="w-full max-w-[1440px] mx-auto gap-y-4 flex flex-col mt-8 relative">
-      <FallbackBlockedBanner visible={fallbackBlocked} />
-      {inheritedFromRoot && (
-        <div className="-mb-2 text-xs text-muted-foreground flex items-center">
-          <InheritedBadge visible={true} />
-          <span className="ml-2">{t("model.draftSourceHelp")}</span>
-        </div>
-      )}
       <UserSelectableModels
         data={data}
         configuredModels={form.models}
@@ -338,7 +325,7 @@ export default function WorkbenchModel({ data, onBack }) {
           {t("model.cancel")}
         </Button>
         <Button disabled={saveload || !linsightConfig} onClick={handleSave} loading={saveload}>
-          {t(inheritedFromRoot ? "model.saveLocalConfiguration" : "model.save")}
+          {t("model.save")}
         </Button>
       </div>
     </div>
@@ -351,9 +338,6 @@ export function useLinsightConfig() {
     queryFn: () => getLinsightModelEnvelope({ showError: false }),
     onError: showApiError,
     select: (env) => {
-      // F022: backend returns {data, inherited_from_root, fallback_blocked}.
-      // Hand the destructured shape back so the component can render the
-      // Badge / Banner without re-fetching.
       const cfg = env?.data || {
         models: [],
         abstract_prompt: defalutPrompt,
@@ -366,11 +350,7 @@ export function useLinsightConfig() {
         memory_llm: null,
         image_read_model: null,
       };
-      return {
-        ...cfg,
-        inherited_from_root: !!env?.inherited_from_root,
-        fallback_blocked: !!env?.fallback_blocked,
-      };
+      return cfg;
     },
     retry: (failureCount, error) => shouldRetryApiError(error) && failureCount < 1,
   });

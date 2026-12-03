@@ -90,31 +90,28 @@ async def test_multi_tenant_without_execution_context_is_refused(monkeypatch, sy
             await fallback.aget_model_by_id_with_share_fallback(11)
 
 
-@pytest.mark.parametrize("intent,actual_children", [(False, [101]), (True, [])])
-async def test_root_provider_detail_dispatches_to_sharing_status_instance(monkeypatch, intent, actual_children):
+@pytest.mark.parametrize("actual_children", [[202, 101], []])
+async def test_root_provider_detail_reports_the_actual_receivers(monkeypatch, actual_children):
+    """F005: the share list is the actual receiver set, plus any unfinished operation."""
     from bisheng.common.dependencies.user_deps import UserPayload
     from bisheng.database.models.tenant import TenantDao
-    from bisheng.llm.application import model_sharing_status
+    from bisheng.llm.application import model_sharing
     from bisheng.llm.domain.models.llm_server import LLMServer
     from bisheng.llm.domain.services import llm as service
 
     set_current_tenant_id(1)
     user = UserPayload(user_id=7, user_name="root-admin", tenant_id=1, user_role=[], is_global_super=True)
     server = LLMServer(id=2, tenant_id=1, name="provider", type="openai")
-    calls = []
-
-    class Status:
-        async def aget(self, *, identity, server_id, include_coverage=True):
-            assert self is not None
-            calls.append((identity, server_id, include_coverage))
-            return {"enabled": intent}
-
-    monkeypatch.setattr(model_sharing_status, "ModelSharingStatusService", Status)
+    plan = {"id": "p", "state": "STARTED", "operation": "model_share_server"}
+    sharing = SimpleNamespace(apending_plan=AsyncMock(return_value=plan))
+    monkeypatch.setattr(model_sharing, "get_model_sharing_application", AsyncMock(return_value=sharing))
     monkeypatch.setattr(service.LLMDao, "aget_server_by_id", AsyncMock(return_value=server))
     monkeypatch.setattr(service.LLMDao, "aget_model_by_server_ids", AsyncMock(return_value=[]))
     monkeypatch.setattr(service, "_check_is_global_super", AsyncMock(return_value=True))
     monkeypatch.setattr(service.ResourceShareService, "list_sharing_children", AsyncMock(return_value=actual_children))
     monkeypatch.setattr(TenantDao, "aget_by_id", AsyncMock(return_value=None))
     detail = await service.LLMService.get_one_llm(server.id, operator=user)
-    assert detail.share_to_children is intent and not detail.is_root_shared_readonly
-    assert calls == [(user, server.id, False)]
+    assert detail.shared_child_ids == sorted(actual_children)
+    assert detail.share_to_children is bool(actual_children) and not detail.is_root_shared_readonly
+    assert detail.sharing_pending_plan == plan
+    sharing.apending_plan.assert_awaited_once_with(identity=user, server_id=server.id)

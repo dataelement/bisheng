@@ -50,49 +50,40 @@ const cases = [
 ];
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
 
-it.each(cases)('$name keeps saved provenance during edits, then reloads local provenance and diagnostics after saving', async spec => {
-    spec.load.mockResolvedValueOnce({ data: spec.initial, inherited_from_root: true }).mockResolvedValue({ data: spec.local, inherited_from_root: false });
+it.each(cases)('$name saves the edited value and reloads it', async spec => {
+    spec.load.mockResolvedValueOnce({ data: spec.initial }).mockResolvedValue({ data: spec.local });
     spec.save.mockResolvedValue(undefined);
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const invalidate = vi.spyOn(client, 'invalidateQueries');
     render(<QueryClientProvider client={client}>{spec.render()}</QueryClientProvider>);
-    const save = await screen.findByRole('button', { name: 'model.saveLocalConfiguration' });
-    const picker = screen.getAllByRole('combobox', { name: spec.field })[0];
-    fireEvent.change(picker, { target: { value: '7' } });
-    expect(screen.getByText('model.systemConfigInheritedBadge')).toBeInTheDocument();
-    expect(screen.getByText('model.draftSourceHelp')).toBeInTheDocument();
+    const save = await screen.findByRole('button', { name: 'model.save' });
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.change(screen.getAllByRole('combobox', { name: spec.field })[0], { target: { value: '7' } });
     fireEvent.click(save);
     await waitFor(() => expect(spec.save).toHaveBeenCalledOnce());
     await waitFor(() => expect(spec.load).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(screen.queryByText('model.systemConfigInheritedBadge')).not.toBeInTheDocument());
     expect(screen.getByRole('button', { name: 'model.save' })).toBeEnabled();
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['system-model-settings'] });
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['system-model-settings-impact'] });
     client.clear();
 });
 
-it.each(cases)('$name preserves its draft and inherited source when saving fails', async spec => {
-    spec.load.mockResolvedValue({ data: spec.initial, inherited_from_root: true });
+it.each(cases)('$name preserves its draft when saving fails', async spec => {
+    spec.load.mockResolvedValue({ data: spec.initial });
     spec.save.mockRejectedValue(new Error('write refused'));
     const client = new QueryClient();
-    const invalidate = vi.spyOn(client, 'invalidateQueries');
     render(<QueryClientProvider client={client}>{spec.render()}</QueryClientProvider>);
-    const save = await screen.findByRole('button', { name: 'model.saveLocalConfiguration' });
+    const save = await screen.findByRole('button', { name: 'model.save' });
+    await waitFor(() => expect(save).toBeEnabled());
     fireEvent.change(screen.getAllByRole('combobox', { name: spec.field })[0], { target: { value: '7' } });
     fireEvent.click(save);
     await waitFor(() => expect(mocks.notice).toHaveBeenCalledOnce());
     expect(screen.getAllByRole('combobox', { name: spec.field })[0]).toHaveValue('7');
-    expect(screen.getByText('model.systemConfigInheritedBadge')).toBeInTheDocument();
     expect(spec.load).toHaveBeenCalledOnce();
-    expect(invalidate).not.toHaveBeenCalled();
     expect(save).toBeEnabled();
     client.clear();
 });
 
-it("saving one column preserves another column's unsaved draft and saved source", async () => {
-    mocks.evaluation.mockResolvedValueOnce({ data: { model_id: '9' }, inherited_from_root: true })
-        .mockResolvedValue({ data: { model_id: '7' }, inherited_from_root: false });
-    mocks.workflow.mockResolvedValue({ data: { model_id: '9' }, inherited_from_root: true });
+it("saving one column preserves another column's unsaved draft", async () => {
+    mocks.evaluation.mockResolvedValueOnce({ data: { model_id: '9' } }).mockResolvedValue({ data: { model_id: '7' } });
+    mocks.workflow.mockResolvedValue({ data: { model_id: '9' } });
     mocks.saveEvaluation.mockResolvedValue(undefined);
     const client = new QueryClient();
     render(<QueryClientProvider client={client}>
@@ -101,33 +92,31 @@ it("saving one column preserves another column's unsaved draft and saved source"
     </QueryClientProvider>);
     const evaluation = within(screen.getByTestId('evaluation'));
     const workflow = within(screen.getByTestId('workflow'));
-    await evaluation.findByRole('button', { name: 'model.saveLocalConfiguration' });
-    await workflow.findByRole('button', { name: 'model.saveLocalConfiguration' });
+    await waitFor(() => expect(evaluation.getByRole('button', { name: 'model.save' })).toBeEnabled());
+    await waitFor(() => expect(workflow.getByRole('button', { name: 'model.save' })).toBeEnabled());
     fireEvent.change(evaluation.getByRole('combobox'), { target: { value: '7' } });
     fireEvent.change(workflow.getByRole('combobox'), { target: { value: '7' } });
-    fireEvent.click(evaluation.getByRole('button', { name: 'model.saveLocalConfiguration' }));
-    await waitFor(() => expect(evaluation.queryByText('model.systemConfigInheritedBadge')).not.toBeInTheDocument());
+    fireEvent.click(evaluation.getByRole('button', { name: 'model.save' }));
+    await waitFor(() => expect(mocks.evaluation).toHaveBeenCalledTimes(2));
     expect(workflow.getByRole('combobox')).toHaveValue('7');
-    expect(workflow.getByText('model.systemConfigInheritedBadge')).toBeInTheDocument();
     expect(mocks.workflow).toHaveBeenCalledOnce();
     expect(mocks.saveWorkflow).not.toHaveBeenCalled();
     client.clear();
 });
 
-it('saving a prompt refreshes source without discarding unsaved model repairs in that column', async () => {
-    mocks.knowledge.mockResolvedValueOnce({ data: knowledge, inherited_from_root: true })
-        .mockResolvedValue({ data: { ...knowledge, abstract_prompt: 'saved prompt' }, inherited_from_root: false });
+it('saving a prompt keeps unsaved model repairs in that column', async () => {
+    mocks.knowledge.mockResolvedValueOnce({ data: knowledge })
+        .mockResolvedValue({ data: { ...knowledge, abstract_prompt: 'saved prompt' } });
     mocks.saveKnowledge.mockResolvedValue(undefined);
     const client = new QueryClient();
     render(<QueryClientProvider client={client}><KnowledgeModel llmOptions={options} embeddings={options} onBack={vi.fn()} /></QueryClientProvider>);
-    await screen.findByRole('button', { name: 'model.saveLocalConfiguration' });
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'model.save' })[0]).toBeEnabled());
     fireEvent.change(screen.getByRole('combobox', { name: 'model.documentSummaryModel' }), { target: { value: '7' } });
     fireEvent.click(screen.getAllByRole('button', { name: 'model.editPromptButton' })[0]);
     fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'saved prompt' } });
-    fireEvent.click(screen.getByRole('button', { name: 'model.save' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'model.save' }));
     await waitFor(() => expect(mocks.saveKnowledge).toHaveBeenCalledWith({ ...knowledge, abstract_prompt: 'saved prompt' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(screen.getByRole('combobox', { name: 'model.documentSummaryModel' })).toHaveValue('7');
-    expect(screen.queryByText('model.systemConfigInheritedBadge')).not.toBeInTheDocument();
     client.clear();
 });

@@ -12,7 +12,28 @@ interruption. It publishes the missing edit scopes through the existing Catalog
 publisher, preserving custom selections and resource grants; no schema rebuild.
 See [upgrade and recovery guide](../../../docs/upgrades/v3.1.0-beta2-knowledge-edit.md).
 
+## Child tenant system model settings snapshot (3.1.0, F005)
+
+From 3.1.0 a child tenant reads only its own system model settings. Run once,
+after alembic and before the new services start:
+
+```bash
+python scripts/snapshot_child_model_defaults.py --operator-user-id 1
+python scripts/snapshot_child_model_defaults.py --operator-user-id 1 --apply
+```
+
+The default only previews. `--apply` copies Root's settings into each active
+child for the keys the child has not configured, keeps only models the child can
+use, and fills empty slots from those models. The report lists, per tenant, the
+copied keys and the slots that stay empty. A rerun writes nothing new. Exit code
+2 means at least one tenant failed; rerun after fixing it. See
+[upgrade guide](../../../features/v3.1.0/005-tenant-model-share-snapshot/upgrade.md).
+
 ## Restore omitted Root model sharing
+
+**3.1.0 (F005):** use this only as the v3.1.0-beta1 upgrade step, before any
+administrator saves a provider's share list. `--apply` shares an enabled provider
+with every active child.
 
 Run from `src/backend` using the live service `config`. This tool recognizes the
 legacy Root switch through actual sharing recipients and honors newer explicit
