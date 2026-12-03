@@ -55,7 +55,9 @@ async def snapshot_all(*, identity, apply):
         apending_model_slots,
         asnapshot_child_model_defaults,
     )
+    from bisheng.llm.domain.services.default_reference_extractor import MODEL_DEFAULT_SCHEMAS
 
+    KEY_ORDER = list(MODEL_DEFAULT_SCHEMAS)
     _require_root_super(identity)
     child_ids = sorted(await TenantDao.aget_children_ids_active(ROOT_TENANT_ID))
     with bypass_tenant_filter():
@@ -67,13 +69,15 @@ async def snapshot_all(*, identity, apply):
         row = {"tenant_id": child_id, "tenant_name": names.get(child_id)}
         try:
             row["copied_keys"] = await amissing_model_keys(child_id)
-            # Keys the child already has are read as stored, so a rerun still
-            # reports the slots that are empty.
-            pending = (
+            # Copied keys report the snapshot result. Keys the child already has
+            # are read as stored, so every run lists all slots that are empty.
+            copied = (
                 await asnapshot_child_model_defaults(child_id, login_user=identity, dry_run=not apply)
                 if row["copied_keys"]
-                else await apending_model_slots(child_id)
+                else []
             )
+            stored = [item for item in await apending_model_slots(child_id) if item.key not in row["copied_keys"]]
+            pending = sorted([*copied, *stored], key=lambda item: KEY_ORDER.index(item.key))
             row["pending"] = [{"key": item.key, "slots": list(item.slot_ids)} for item in pending]
         except Exception as error:
             logger.exception("Snapshot of system model settings failed for tenant {}", child_id)

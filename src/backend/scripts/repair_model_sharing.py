@@ -26,7 +26,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from loguru import logger
-from starlette.requests import Request
 
 from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.services.config_service import settings
@@ -37,7 +36,6 @@ from bisheng.llm.application.model_sharing import ModelSharingApplication
 from bisheng.llm.application.model_sharing_status import ModelSharingStatusService
 from bisheng.llm.domain.models.llm_server import LLMDao
 from bisheng.user.domain.models.user import UserDao
-from bisheng.user.domain.services.auth import AuthJwt
 
 
 async def prepare_runtime():
@@ -70,27 +68,22 @@ async def prepare_runtime():
 
 
 async def operator_identity(operator_id):
+    """The operator's identity, loaded the way a request loads it, without a token.
+
+    A minted web token would be rejected once legacy web tokens are turned off
+    (``platform_auth.reject_legacy_web_tokens``), so the script resolves roles and
+    the current global-super flag directly.
+    """
     row = await UserDao.aget_user(operator_id)
     if row is None or row.delete != 0:
         raise ValueError("An active Root global-super operator is required")
-    token = AuthJwt().create_access_token(
-        {"user_id": row.user_id, "user_name": row.user_name, "tenant_id": 1, "token_version": row.token_version},
-        expires_in=900,
+    user = await UserPayload.init_login_user(
+        user_id=row.user_id,
+        user_name=row.user_name,
+        tenant_id=1,
+        token_version=row.token_version,
+        require_current_super=True,
     )
-    request = Request(
-        {
-            "type": "http",
-            "method": "POST",
-            "path": "/maintenance/model-sharing",
-            "query_string": b"",
-            "headers": [(b"cookie", ("access_token_cookie=" + token).encode())],
-            "server": ("localhost", 0),
-            "client": ("localhost", 0),
-            "scheme": "http",
-        }
-    )
-    request.state.require_current_super = True
-    user = await UserPayload.get_login_user(AuthJwt(request))
     if not user.is_global_super or user.tenant_id != 1:
         raise ValueError("An active Root global-super operator is required")
     return user
