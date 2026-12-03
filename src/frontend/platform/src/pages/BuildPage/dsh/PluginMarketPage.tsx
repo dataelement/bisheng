@@ -18,7 +18,7 @@ import {
   previewMarketBundle,
   resumeMarketImport,
 } from "@/controllers/API/dshMarket";
-import { canManageWorkbenchConfig } from "@/pages/ModelPage/manage/permissions";
+import { canManagePluginWorkbench } from "./permissions";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -43,7 +43,7 @@ export function PluginMarketPage({ toolbarTarget }: PluginMarketPageProps) {
     window.addEventListener("bisheng:management-scope-changed", reset);
     return () => window.removeEventListener("bisheng:management-scope-changed", reset);
   }, []);
-  if (!canManageWorkbenchConfig(user)) return <div className="p-8">{t("forbidden")}</div>;
+  if (!canManagePluginWorkbench(user)) return <div className="p-8">{t("forbidden")}</div>;
   return <PluginMarketContent key={`${user.user_id}:${user.tenant_id}`} toolbarTarget={toolbarTarget} viewRevision={viewRevision} />;
 }
 
@@ -78,6 +78,7 @@ function TenantPluginMarket() {
   const { t } = useTranslation("dshMarket");
   const paginationLocale = usePaginationLocale();
   const [tenant, setTenant] = useState<number | null>(null);
+  const [installPolicyEditable, setInstallPolicyEditable] = useState(false);
   const [page, setPage] = useState(1);
   const [data, setData] = useState<MarketPage<MarketPluginRow> | null>(null);
   const [loading, setLoading] = useState(false);
@@ -100,7 +101,9 @@ function TenantPluginMarket() {
     let active = true;
     getMarketContext()
       .then((value) => {
-        if (active) setTenant(value.tenant_id);
+        if (!active) return;
+        setTenant(value.tenant_id);
+        setInstallPolicyEditable(value.install_policy_editable === true);
       })
       .catch(() => {
         if (active) setError(true);
@@ -257,7 +260,9 @@ function TenantPluginMarket() {
           {t("import")}
         </Button>}
       </header>
-      {canManage && tenant !== null && <InstallPolicySettings tenant={tenant} />}
+      {canManage && installPolicyEditable && tenant !== null && (
+        <InstallPolicySettings tenant={tenant} fields={["allow_third_party_plugins"]} />
+      )}
       {error && (
         <div role="alert" className="text-red-600 flex items-center gap-3">
           {t("loadFailed")}

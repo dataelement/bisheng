@@ -39,7 +39,7 @@ describe("HeaderMenu for Child Admin", () => {
     delComponent: vi.fn(),
   })
 
-  it("shows application, tool, and workbench tabs without role web_menu grants", () => {
+  it("shows application, tool, plugin and frontend tabs without role web_menu grants", () => {
     const user = {
       user_id: 1,
       user_name: "child-admin",
@@ -58,8 +58,26 @@ describe("HeaderMenu for Child Admin", () => {
 
     expect(screen.getByText("build.app")).toBeInTheDocument()
     expect(screen.getByText("build.tools")).toBeInTheDocument()
+    expect(screen.getByText("build.pluginWorkbench")).toBeInTheDocument()
     expect(screen.getByText("build.workbench")).toBeInTheDocument()
     expect(screen.queryByText("build.dsh")).toBeNull()
+  })
+
+  it("shows only the plugin tab for a role holding plugin_workbench without build", () => {
+    const user = { user_id: 2, user_name: "staff", role: "user", web_menu: ["admin", "plugin_workbench"] }
+
+    render(
+      <MemoryRouter initialEntries={["/build/plugins"]}>
+        <userContext.Provider value={contextValue(user)}>
+          <HeaderMenu />
+        </userContext.Provider>
+      </MemoryRouter>,
+    )
+
+    expect(screen.getByRole("radio", { name: "build.pluginWorkbench" })).toBeChecked()
+    expect(screen.queryByText("build.app")).toBeNull()
+    expect(screen.queryByText("build.tools")).toBeNull()
+    expect(screen.queryByText("build.workbench")).toBeNull()
   })
 
   it("navigates with labeled icon segments and synchronizes selection", async () => {
@@ -77,11 +95,13 @@ describe("HeaderMenu for Child Admin", () => {
     )
     expect(screen.getByRole("radio", { name: "build.app" })).toBeChecked()
     const icons = container.querySelectorAll("svg")
-    expect(icons).toHaveLength(3)
+    expect(icons).toHaveLength(4)
     icons.forEach(icon => expect(icon).toHaveAttribute("aria-hidden", "true"))
     await user.click(screen.getByRole("radio", { name: "build.tools" }))
     expect(screen.getByText("/build/tools")).toBeInTheDocument()
     expect(screen.getByRole("radio", { name: "build.tools" })).toBeChecked()
+    await user.click(screen.getByRole("radio", { name: "build.pluginWorkbench" }))
+    expect(screen.getByText("/build/plugins")).toBeInTheDocument()
     await user.click(screen.getByRole("radio", { name: "build.workbench" }))
     expect(screen.getByText("/build/client")).toBeInTheDocument()
   })

@@ -54,11 +54,17 @@ _ROLE_UI_ADMIN_CHILDREN = frozenset(
         "create_knowledge",
         "build",
         "create_app",
+        "plugin_workbench",
+        "plugin_workbench_cloud",
         "evaluation",
         "dataset",
         "mark_task",
     }
 )
+# Second-level toggles that stay inactive while their visible parent option is off (Roles.tsx).
+_ROLE_UI_CHILD_DEPENDENTS: dict[str, frozenset[str]] = {
+    "plugin_workbench": frozenset({"plugin_workbench_cloud"}),
+}
 
 # Login requires an effective menu on either surface, including parent-only approval access.
 _WEB_MENU_WORKBENCH_ALL = frozenset(
@@ -78,6 +84,8 @@ _WEB_MENU_ADMIN_ALL = frozenset(
         "backend",
         "build",
         "create_app",
+        "plugin_workbench",
+        "plugin_workbench_cloud",
         "knowledge",
         "create_knowledge",
         "model",
@@ -100,6 +108,9 @@ def _effective_web_menu_strip_orphans(web_menu: list[str]) -> list[str]:
         s -= _ROLE_UI_WORKBENCH_CHILDREN
     if not (s & _ADMIN_ENTRY_KEYS):
         s -= _ROLE_UI_ADMIN_CHILDREN
+    for parent, dependents in _ROLE_UI_CHILD_DEPENDENTS.items():
+        if parent not in s:
+            s -= dependents
     return list(s)
 
 
@@ -747,7 +758,15 @@ class LoginUser(BaseModel):
                 if tenant_admin:
                     # Verified home-tenant administration includes application
                     # creation; ordinary role IDs and resource grants stay intact.
-                    web_menu = list(set(web_menu) | {"build", WebMenuResource.CREATE_APP.value})
+                    web_menu = list(
+                        set(web_menu)
+                        | {
+                            "build",
+                            WebMenuResource.CREATE_APP.value,
+                            WebMenuResource.PLUGIN_WORKBENCH.value,
+                            WebMenuResource.PLUGIN_WORKBENCH_CLOUD.value,
+                        }
+                    )
             else:
                 web_menu = [m for m in web_menu if m not in ("system_config", "sys")]
             web_menu = _effective_web_menu_strip_orphans(web_menu)
@@ -906,12 +925,17 @@ class LoginUser(BaseModel):
         return admin if menu_key in _WEB_MENU_ADMIN_ALL else workbench
 
     @classmethod
-    async def assert_effective_web_menu_contains(cls, user_id: int, menu_key: str) -> None:
-        """Raise if user's effective web_menu (after dept-admin merge) does not include ``menu_key``."""
+    async def effective_web_menu_contains(cls, user_id: int, menu_key: str) -> bool:
+        """Whether the user's effective web_menu (after dept-admin merge) includes ``menu_key``."""
         db_user = await UserDao.aget_user(user_id)
         if not db_user:
-            raise UnAuthorizedError.http_exception()
+            return False
         is_department_admin = bool(await DepartmentDao.aget_user_admin_departments(user_id))
         _, web_menu = await cls.get_roles_web_menu(db_user, is_department_admin=is_department_admin)
-        if menu_key not in set(web_menu):
+        return menu_key in set(web_menu)
+
+    @classmethod
+    async def assert_effective_web_menu_contains(cls, user_id: int, menu_key: str) -> None:
+        """Raise if user's effective web_menu (after dept-admin merge) does not include ``menu_key``."""
+        if not await cls.effective_web_menu_contains(user_id, menu_key):
             raise UnAuthorizedError.http_exception()

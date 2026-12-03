@@ -26,7 +26,7 @@ from bisheng.dsh_market.domain.workbench_repository import WorkbenchConflictErro
 from bisheng.dsh_market.domain.workbench_service import WorkbenchArtifactError
 from bisheng.dsh_market.infrastructure import get_market_service, get_workbench_service
 
-from .auth import MarketActor, market_actor, market_admin, market_list_tenant
+from .auth import MarketActor, market_actor, market_admin, market_list_tenant, market_tenant_admin
 
 router = APIRouter(prefix="/dsh/market", tags=["DSH enterprise plugin market"])
 
@@ -98,13 +98,13 @@ async def capabilities(
 
 
 @router.get("/admin/install-policy")
-async def read_install_policy(actor: MarketActor = Depends(market_admin), service=Depends(get_market_service)):
+async def read_install_policy(actor: MarketActor = Depends(market_tenant_admin), service=Depends(get_market_service)):
     return resp_200(await call(service.install_policy, actor.tenant_id))
 
 
 @router.patch("/admin/install-policy")
 async def change_install_policy(
-    body: InstallPolicyChange, actor: MarketActor = Depends(market_admin), service=Depends(get_market_service)
+    body: InstallPolicyChange, actor: MarketActor = Depends(market_tenant_admin), service=Depends(get_market_service)
 ):
     return resp_200(await call(service.set_install_policy, actor.tenant_id, body.field, body.allowed))
 
@@ -210,7 +210,7 @@ async def plugins(
 
 @router.get("/admin/context")
 async def admin_context(actor: MarketActor = Depends(market_admin)):
-    return resp_200({"tenant_id": actor.tenant_id})
+    return resp_200({"tenant_id": actor.tenant_id, "install_policy_editable": actor.admin})
 
 
 @router.get("/admin/plugins/{plugin_id}")

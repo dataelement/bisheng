@@ -86,6 +86,10 @@ export function useRolesController() {
       { id: "build", label: t("menu.skills") },
       // `create_app` 依赖 `build`：只有当构建开启时渲染，关闭构建时级联移除。
       { id: "create_app", label: t("menu.createApp"), parentMenuId: "build" as const },
+      // Independent of `build`: holders manage enterprise plugins and workbenches only.
+      { id: "plugin_workbench", label: t("menu.pluginWorkbench") },
+      // `plugin_workbench_cloud` depends on `plugin_workbench`: gates publishing cloud workbenches.
+      { id: "plugin_workbench_cloud", label: t("menu.pluginWorkbenchCloud"), parentMenuId: "plugin_workbench" as const },
       { id: "evaluation", label: t("menu.evaluation") },
       { id: "dataset", label: t("menu.dataset") },
       { id: "mark_task", label: t("menu.annotation") },

@@ -12,12 +12,14 @@ import {
 import type { MarketWorkbench, MarketWorkbenchDetail, MarketWorkbenchRow, WorkbenchImport } from "@/controllers/API/dshWorkbenches";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { InstallPolicySettings } from "./InstallPolicySettings";
 import { WorkbenchImportDialog } from "./WorkbenchImportDialog";
 
 export function WorkbenchMarketSection() {
     const { t } = useTranslation(["dshMarket", "api_errors"]);
     const paginationLocale = usePaginationLocale();
     const [tenant, setTenant] = useState<number | null>(null);
+    const [installPolicyEditable, setInstallPolicyEditable] = useState(false);
     const [page, setPage] = useState(1);
     const [data, setData] = useState<MarketPage<MarketWorkbenchRow> | null>(null);
     const [imports, setImports] = useState<WorkbenchImport[]>([]);
@@ -41,7 +43,11 @@ export function WorkbenchMarketSection() {
     useEffect(() => {
         if (tenant !== null) return;
         let active = true;
-        getMarketContext().then(value => { if (active) setTenant(value.tenant_id); })
+        getMarketContext().then(value => {
+            if (!active) return;
+            setTenant(value.tenant_id);
+            setInstallPolicyEditable(value.install_policy_editable === true);
+        })
             .catch(() => { if (active) setError(true); });
         return () => { active = false; };
     }, [tenant, refresh]);
@@ -111,6 +117,9 @@ export function WorkbenchMarketSection() {
                 {t("workbenchImport")}
             </Button>}
         </header>
+        {canManage && installPolicyEditable && tenant !== null && (
+            <InstallPolicySettings tenant={tenant} fields={["allow_third_party_workbenches"]} />
+        )}
         {error && <div role="alert" className="text-red-600 flex items-center gap-3">{t("loadFailed")}
             <Button variant="outlined" color="default" onClick={reload}>{t("retry")}</Button></div>}
         {loading || (!data && !error) ? <LoadingState size="panel" label={t("loading")} /> : <div className="border rounded-lg overflow-x-auto">
