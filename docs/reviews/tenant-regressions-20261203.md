@@ -114,3 +114,15 @@ Ruff、架构守卫、diff check 通过；独立 `/sdd-code-review` 七维度结
 按 hotfix 流程执行 Ponytail Review 自审：**Ship**。已核对所有当前助手详情与会话元数据调用方、会话鉴权及只读消息呈现；无新增接口、权限放宽、依赖或用户文案。设计、架构守卫与 diff check 已同步。
 
 未部署本轮前端到 116，未用现场登录态完成审计详情页面验收；部署前端后应从审计打开已删除助手的会话，确认消息、名称、头像及分页正常，且不再发起 `/assistant/info` 请求。
+
+## 后续修复：Root 超管管理预览的模型目录 503
+
+基线 `c3d3158875`，分支 `codex/fix-vibe-super-admin-models-20261203`，工作区 `/private/tmp/bisheng-vibe-super-admin-models-20261203`。
+
+116 预览 `82fee4bc97974a82a2c6726f76d0bfd9` 属于租户 69、应用 `25146940193148da81de96031c5d2a44`、版本 `655fd5d0c43243e2a8692e802fe753d3`，用途 management，凭据引用 569。只读查询确认观看者 191 的当前归属是 Root，仍为全局超管。入口允许其访问；`19:50:13` 的模型列表 trace `d26aee3020814a368509cf1227ff610a`、`19:50:16` 的 `cff61e3648ba4fb7ad61370c9c649d6a` 均记录事务因 `Permission denied` 回滚，随后 `/api/v2/model/v1/models` 返回 503。
+
+模型声明读取经 `HostedAppReferenceSourceOwner._qualification` 再次执行 management edit 检查。此时身份已是 hosted_app，执行 actor 刻意不携带观看者的全局超管标志；直接拿它重新判定，会失去入口已验证的 Root 超管资格，异常被包装为 26516。修复只在 hosted_app 的 management 分支复用现有 `resolve_preview_context`：读取实时会话、凭据及运行绑定，按原观看者当前资格重新鉴权，再精确匹配租户、应用、版本、会话、用途及能力主体。外围原 OpenApiPrincipal/PermissionActor 完整恢复，调用 actor 不获得全局超管标志；应用声明与租户模型目录的交集不变。普通管理请求、正式应用及 approval 原分支保持既有判断。
+
+验证：新 9 项回归在纯 HEAD 归档上 **9 failed**，修复后 **9 passed**。通过真实预览资格校验、应用授权服务、SourceOwner 资格方法及 ModelGateway 列表/范围逻辑验证身份恢复、Root/子租户管理资格、实时撤权/回收、会话/版本变化与未声明模型排除；存储、当前人员事实、F048 判定端口、签名验证及模型目录为测试协作者，没有真实模型调用。相关 source owner、只读身份、模型绑定、管理/审批预览、模型协议与计费合跑 **88 passed / 19 failed**；纯 HEAD 的相同既有选择为 **79 passed / 相同 19 failed**，用例 ID 集合一致，无新增失败。旧失败来自模型网关夹具接口参数及绑定未同步，未修改业务来兼容旧夹具。
+
+按 hotfix 的 `/sdd-code-review` 七维度自审 **PASS**：边界与绑定失配拒绝；仍复用当前 edit/任务及凭据资格；不新增写入或缓存；新重复读取均为无锁查询，不在持锁事务外引入第二把写锁；无身份材料输出或新依赖；新增回归及旧失败集合对比；F114 D5、已知坑及修订历史已同步。未部署本轮后端到 116，未完成真实登录预览及模型调用验收。
