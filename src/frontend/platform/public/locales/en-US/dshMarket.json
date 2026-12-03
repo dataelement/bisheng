@@ -106,5 +106,18 @@
   "cloudTag": "Cloud",
   "disabledTag": "Disabled",
   "workbenchDisable": "Disable",
-  "workbenchEnable": "Enable"
+  "workbenchEnable": "Enable",
+  "origin": "Source",
+  "status": "Status",
+  "originAdminImport": "Imported by admin",
+  "originEmployeeImport": "Imported by {{who}}",
+  "originPublished": "Published by {{who}}",
+  "statusOnline": "Online",
+  "statusDisabled": "Disabled",
+  "statusPending": "Under review",
+  "statusRejected": "Rejected",
+  "originAll": "All sources",
+  "originFilterImport": "Imported workbenches",
+  "originFilterCloud": "Cloud workbenches",
+  "cloudDetailNotBound": "This workbench is not bound to a cloud service, or has been deleted"
 }

@@ -83,6 +83,24 @@ class PermissionSubjectDirectoryPort(Protocol):
     ) -> dict[tuple[str, str], str]: ...
 
 
+async def grant_management_closed(resource_type: str, resource_id: str) -> bool:
+    """F007: a cloud workbench's service (``app.kind == "workbench"``) is not granted on its own.
+
+    Who may use it is decided once, on the enterprise workbench (``dsh_market_workbench``);
+    opening the service's own grants would let the two sets drift apart (plan v1.4 §4.4).
+    """
+    if resource_type != "app":
+        return False
+    from bisheng.core.context.tenant import bypass_tenant_filter
+    from bisheng.core.database import get_async_db_session
+    from bisheng.database.models.app import AppDao
+
+    with bypass_tenant_filter():
+        async with get_async_db_session() as session:
+            app = await AppDao.aget(session, str(resource_id))
+    return getattr(app, "kind", None) == "workbench"
+
+
 def _split_resource_key(resource_key: str) -> tuple[str, str]:
     """Split "knowledge_space:3377" into its type and id."""
 
@@ -409,7 +427,9 @@ class F048ResourcePermissionApi:
             await self._require_visible(actor, target)
         mode = await self._runtime.current_mode(target)
         catalog = await self._runtime.current_catalog()
-        can_manage = await self._can_manage(actor, target)
+        can_manage = await self._can_manage(actor, target) and not await grant_management_closed(
+            resource_type, resource_id
+        )
         sharing = {}
         if can_manage and resource_type in TENANT_SHARED_CAPABILITY_TYPES:
             grant_context = await self._runtime.build_grant_context(actor=actor, target=target)
@@ -638,6 +658,8 @@ class F048ResourcePermissionApi:
         request: GrantMutationRequest,
     ) -> dict:
         """Apply grant changes."""
+        if await grant_management_closed(resource_type, resource_id):
+            raise PermissionDeniedError(reason="use_workbench_permission")
         target = await self._target(
             resource_type,
             resource_id,

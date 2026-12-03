@@ -233,3 +233,30 @@ async def test_desktop_app_repository_loads_the_app_for_progress_calls(monkeypat
     monkeypatch.setattr(module.AppDao, "aget", AsyncMock(return_value="app"))
     assert await module.DesktopAppRepository().get("app-1") == "app"
     module.AppDao.aget.assert_awaited_once_with("session", "app-1")
+
+
+def test_an_update_cannot_change_the_application_kind():
+    """F005 / F007: a cloud workbench's service stays ``kind=workbench`` and vice versa."""
+    from bisheng.app_publish.domain.schemas.app_manifest import AppManifest
+    from bisheng.app_publish.domain.services.publish_pipeline_service import PublishPipelineService
+    from bisheng.common.errcode.app_publish import AppPackageInvalidError
+
+    base = {"name": "notes", "runtime": "python3.11", "port": 8080}
+    app_manifest = AppManifest.model_validate(base)
+    workbench_manifest = AppManifest.model_validate(
+        {
+            **base,
+            "manifest_version": 2,
+            "delivery": {"mode": "bundle"},
+            "kind": "workbench",
+            "workbench": {"package": "workbench", "service": "service"},
+        }
+    )
+    PublishPipelineService._assert_kind_unchanged(SimpleNamespace(kind="workbench"), workbench_manifest)
+    PublishPipelineService._assert_kind_unchanged(SimpleNamespace(kind="app"), app_manifest)
+    PublishPipelineService._assert_kind_unchanged(SimpleNamespace(kind=None), app_manifest)  # rows before F005
+    with pytest.raises(AppPackageInvalidError) as refused:
+        PublishPipelineService._assert_kind_unchanged(SimpleNamespace(kind="workbench"), app_manifest)
+    assert refused.value.kwargs["details"] == {"reason": "kind_mismatch", "current": "workbench"}
+    with pytest.raises(AppPackageInvalidError):
+        PublishPipelineService._assert_kind_unchanged(SimpleNamespace(kind=None), workbench_manifest)

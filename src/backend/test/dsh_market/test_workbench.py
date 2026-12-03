@@ -78,11 +78,20 @@ class MemoryStorage:
         return self.objects.get((tenant, digest))
 
 
+def _user_table():
+    """F007: the market views look up publisher names in ``user``."""
+    from bisheng.user.domain.models.user import User
+
+    return User.__table__
+
+
 @pytest.fixture
 def service():
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     SQLModel.metadata.create_all(
-        engine, tables=[table for name, table in SQLModel.metadata.tables.items() if name.startswith("dsh_market_")]
+        engine,
+        tables=[table for name, table in SQLModel.metadata.tables.items() if name.startswith("dsh_market_")]
+        + [_user_table()],
     )
 
     @contextmanager
@@ -627,9 +636,7 @@ def test_deleted_equivalent_build_restore_preserves_history_and_tenant_isolation
     assert service.import_bundle(3, 30, original)["status"] == "completed"
     assert service.list(3)["data"][0]["id"] != row["id"]
     with service.repository.sessions() as db:
-        versions = db.exec(
-            select(MarketWorkbenchVersion).where(MarketWorkbenchVersion.workbench_id == row["id"])
-        ).all()
+        versions = db.exec(select(MarketWorkbenchVersion).where(MarketWorkbenchVersion.workbench_id == row["id"])).all()
         assert {v.version for v in versions} == {"0.2.1", "0.2.1+enterprise.screenshots.1"}
 
 

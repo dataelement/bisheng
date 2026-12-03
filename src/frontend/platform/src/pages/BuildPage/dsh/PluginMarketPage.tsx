@@ -10,6 +10,8 @@ import { hasResourceAction, useResourceActions } from "@/components/bs-comp/perm
 
 import { userContext } from "@/contexts/userContext";
 import type { MarketImport, MarketPage, MarketPlugin, MarketPluginRow, MarketPreview } from "@/controllers/API/dshMarket";
+import { useSearchParams } from "react-router-dom";
+import { OriginCell, StatusCell } from "./MarketOriginCells";
 import {
   deleteMarketPlugin,
   getMarketContext,
@@ -55,7 +57,15 @@ interface PluginMarketContentProps extends PluginMarketPageProps {
 
 function PluginMarketContent({ toolbarTarget, viewRevision }: PluginMarketContentProps) {
   const { t } = useTranslation("dshMarket");
-  const [section, setSection] = useState("plugins");
+  // The section rides the query string so the cloud workbench detail page can send
+  // the user back to the workbench table (F007).
+  const [searchParams, setSearchParams] = useSearchParams();
+  const section = searchParams.get("section") === "workbenches" ? "workbenches" : "plugins";
+  const setSection = (value: string) => {
+    const next = new URLSearchParams(searchParams);
+    if (value === "workbenches") next.set("section", value); else next.delete("section");
+    setSearchParams(next, { replace: true });
+  };
   const selector = (
     <Segmented
       aria-label={t("marketSections")}
@@ -291,7 +301,7 @@ function TenantPluginMarket() {
           <table className="w-full text-sm text-left">
             <thead className="bg-muted">
               <tr>
-                {["name", "version", "platform", "updated", ...(canManage ? ["actions"] : [])].map((key) => (
+                {["name", "version", "platform", "origin", "status", "updated", ...(canManage ? ["actions"] : [])].map((key) => (
                   <th className="p-4" key={key}>
                     {t(key)}
                   </th>
@@ -310,6 +320,8 @@ function TenantPluginMarket() {
                     </td>
                     <td className="p-4">{shownVersion?.version || "—"}</td>
                     <td className="p-4">{Object.keys(shownVersion?.manifest.targets || {}).join(", ")}</td>
+                    <OriginCell row={plugin} />
+                    <StatusCell row={plugin} />
                     <td className="p-4">{new Date(`${plugin.updated_at}Z`).toLocaleString()}</td>
                     {canManage && "revision" in plugin && <td className="p-4">
                       <div className="flex gap-2">

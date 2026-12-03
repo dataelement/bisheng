@@ -14,6 +14,9 @@ export interface MarketPlugin {
     id: string; tenant_id: number; name: string; display_name: string; description: string;
     current_version_id: string | null; revision: number; disabled: boolean;
     updated_at: string; versions: MarketVersion[];
+    /** F007: who imported it (null for administrator imports) and the review state (F005 column). */
+    publisher_user_id?: number | null; publisher_name?: string | null;
+    review_state?: "approved" | "pending" | "rejected";
 }
 export type MarketPluginRow = MarketPlugin | (
     Pick<MarketPlugin, "id" | "display_name" | "description" | "updated_at" | "current_version_id"> & {

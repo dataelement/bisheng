@@ -3566,6 +3566,31 @@
     },
     "permissions": {
       "managementPreviewTitle": "管理プレビュー"
+    },
+    "cloudWorkbench": {
+      "tag": "クラウド",
+      "back": "プラグインとワークベンチへ戻る",
+      "entryNote": "クラウドサービスに画面はありません。このアドレスはワークベンチから呼び出されます。",
+      "disable": "停止",
+      "enable": "有効化",
+      "disabled": "停止しました。クラウドサービスはオフラインです",
+      "enabled": "有効化しました。クラウドサービスを復帰しています",
+      "packageTitle": "ワークベンチパッケージ",
+      "packageName": "パッケージ名",
+      "identity": "ワークベンチ ID",
+      "version": "現在のバージョン",
+      "source": "ソース",
+      "sourcePublished": "{{who}} が公開",
+      "sourceImported": "管理者がインポート",
+      "updated": "更新日時",
+      "permissionTitle": "利用権限",
+      "permissionConfigure": "利用権限を設定",
+      "permissionHint": "デスクトップで誰がインストール・利用できるかは、企業ワークベンチの権限設定に従います。",
+      "deleteTitle": "クラウドワークベンチを削除",
+      "deleteConfirm": "「{{name}}」を削除すると従業員には表示されなくなります。サービスの記録は残り、再公開で復元できます。削除しますか？",
+      "deleteDesc": "削除後、従業員にはこのワークベンチが表示されません。サービスとデータは保持され、再公開で復元できます。所有者のみ実行できます。",
+      "blockedByEnabled": "削除する前にワークベンチを停止してください。",
+      "deleted": "クラウドワークベンチを削除しました"
     }
   },
   "dsh": {

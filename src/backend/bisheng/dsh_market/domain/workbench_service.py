@@ -52,8 +52,8 @@ class WorkbenchService:
     def imports(self, tenant, actor_id=None):
         return self.repository.imports(tenant, actor_id)
 
-    def list(self, tenant, page=1, size=20):
-        return self.repository.list(tenant, page, size)
+    def list(self, tenant, page=1, size=20, source=None):
+        return self.repository.list(tenant, page, size, source=source)
 
     def detail(self, tenant, workbench_id):
         result = self.repository.get(tenant, workbench_id)

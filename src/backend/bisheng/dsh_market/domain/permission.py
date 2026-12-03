@@ -190,8 +190,8 @@ async def manager_plugins(actor, repository, query, status, *, page, size):
     return await _manager_page(actor, PLUGIN_RESOURCE_TYPE, repository, candidates, page, size)
 
 
-async def manager_workbenches(actor, repository, *, page, size):
-    candidates = await run_in_threadpool(repository.admin_candidates, actor.tenant_id)
+async def manager_workbenches(actor, repository, *, page, size, source=None):
+    candidates = await run_in_threadpool(repository.admin_candidates, actor.tenant_id, source)
     return await _manager_page(actor, WORKBENCH_RESOURCE_TYPE, repository, candidates, page, size)
 
 

@@ -3566,6 +3566,31 @@
     },
     "permissions": {
       "managementPreviewTitle": "管理预览"
+    },
+    "cloudWorkbench": {
+      "tag": "云端",
+      "back": "返回插件和工作台",
+      "entryNote": "云端服务没有网页界面，此地址供工作台调用。",
+      "disable": "停用",
+      "enable": "启用",
+      "disabled": "已停用，云端服务已下线",
+      "enabled": "已启用，云端服务正在恢复",
+      "packageTitle": "工作台包",
+      "packageName": "包名",
+      "identity": "工作台标识",
+      "version": "当前版本",
+      "source": "来源",
+      "sourcePublished": "员工发布 · {{who}}",
+      "sourceImported": "后台导入",
+      "updated": "更新时间",
+      "permissionTitle": "使用权限",
+      "permissionConfigure": "设置使用权限",
+      "permissionHint": "谁能在客户端安装和使用这个工作台，按企业工作台的授权设置。",
+      "deleteTitle": "删除云端工作台",
+      "deleteConfirm": "删除「{{name}}」后员工端将看不到它，云端服务的记录保留，重新发布可恢复。确定删除？",
+      "deleteDesc": "删除后员工看不到这个工作台；云端服务和数据保留，重新发布可恢复。仅所有者可以执行。",
+      "blockedByEnabled": "请先停用这个工作台再删除。",
+      "deleted": "云端工作台已删除"
     }
   },
   "dsh": {

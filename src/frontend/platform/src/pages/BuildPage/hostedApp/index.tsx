@@ -30,6 +30,9 @@ import { TierSelectCard } from "./publish/TierSelectCard"
 import { VersionDiff } from "./publish/VersionDiff"
 import { VersionListCard } from "./publish/VersionListCard"
 import { VisibilityScopeSection } from "./publish/VisibilityScopeSection"
+import { WorkbenchPackageCard } from "./publish/WorkbenchPackageCard"
+import { WorkbenchPermissionSection } from "./publish/WorkbenchPermissionSection"
+import type { CloudWorkbenchContext } from "./cloudWorkbench"
 import { DataTab } from "./tabs/DataTab"
 import { LogsTab } from "./tabs/LogsTab"
 import { PublishTab } from "./tabs/PublishTab"
@@ -38,9 +41,16 @@ import { VersionsTab } from "./tabs/VersionsTab"
 /** Four tabs (design D13-B): publish · data · run logs · versions. */
 const TABS = ["publish", "data", "logs", "versions"] as const
 
-export function HostedAppDetail() {
+interface HostedAppDetailProps {
+  /** F007: when rendered inside the cloud workbench route the id comes from there. */
+  appId?: string
+  cloudWorkbench?: CloudWorkbenchContext
+}
+
+export function HostedAppDetail({ appId: appIdProp, cloudWorkbench }: HostedAppDetailProps = {}) {
   const { t } = useTranslation()
-  const { appId } = useParams()
+  const params = useParams()
+  const appId = appIdProp ?? params.appId
   const [searchParams, setSearchParams] = useSearchParams()
 
   const requested = searchParams.get("tab") || ""
@@ -101,7 +111,7 @@ export function HostedAppDetail() {
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col px-6 pt-4">
-      <HostedAppHeader app={app} />
+      <HostedAppHeader app={app} cloudWorkbench={cloudWorkbench} />
       <Tabs
         activeKey={activeTab}
         onChange={handleTabChange}
@@ -112,10 +122,12 @@ export function HostedAppDetail() {
             app={app}
             instance={instance}
             instanceError={instanceError}
+            cloudWorkbench={cloudWorkbench}
             onChanged={() => {
               reload()
               reloadInstance()
               reloadPublishStatus()
+              cloudWorkbench?.onChanged()
             }}
             canManualPublish={publishStatus?.can?.manual_publish}
             pendingReason={publishStatus?.pending_reason ?? null}
@@ -135,6 +147,7 @@ export function HostedAppDetail() {
             settingsSlot={
               <Panel title={t("hostedApp.publish.settingsTitle")}>
                 <div className="flex flex-col gap-4">
+                  {cloudWorkbench && <WorkbenchPackageCard workbench={cloudWorkbench.workbench} />}
                   {/*
                     AC-61 — the tier the release runs on. `can.submit` is the
                     server's own verdict on whether this application can be
@@ -155,7 +168,9 @@ export function HostedAppDetail() {
                     <CapabilityListCard capabilities={publishStatus.capabilities} />
                   )}
                   {actions.edit && <AppSecretSettings appId={app.app_id} canManage={actions.edit} canRebuild={actions.rebuild} />}
-                  {actions.managePermission && <VisibilityScopeSection app={app} />}
+                  {actions.managePermission && (cloudWorkbench
+                    ? <WorkbenchPermissionSection workbench={cloudWorkbench.workbench} />
+                    : <VisibilityScopeSection app={app} />)}
                 </div>
               </Panel>
             }
@@ -169,7 +184,7 @@ export function HostedAppDetail() {
                 reloadKey={`${app.state}|${app.current_version_id || ""}|${app.pending_version_id || ""}`}
               />
             }
-            dangerZoneSlot={<DangerZoneCard app={app} />}
+            dangerZoneSlot={<DangerZoneCard app={app} cloudWorkbench={cloudWorkbench} />}
           />
           </div> },
           ...(actions.edit ? [{ key: "data", label: t("hostedApp.detail.tabs.data"), children: <div className="min-h-0 flex-1 overflow-hidden">
