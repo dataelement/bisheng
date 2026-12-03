@@ -1,4 +1,5 @@
 // @ts-strict-ignore
+import { resolveUserAvatarUrl } from "@bisheng/identity";
 import i18next from "i18next";
 import request from "./request";
 import { resolveKnowledgeParseFailureMessage } from "./knowledgeParseFailureMessage";
@@ -124,6 +125,7 @@ export interface KnowledgeSpace {
     autoTagCustomTags?: string[] | null;
 
     // Used only by the "square explore" UI
+    creatorAvatar?: string;
     isFollowed?: boolean;
     /** Effective permission ids the current user holds on the space (from /info). */
     permissionIds?: string[];
@@ -229,6 +231,7 @@ export interface RawKnowledgeSpace {
     name: string;
     description?: string;
     icon?: string;
+    avatar?: string | null;
     auth_type: string;           // "public" | "private"
     user_name?: string;
     user_id?: number;
@@ -323,6 +326,7 @@ interface RawKnowledgeFile {
 export interface UploadFileResponse {
     file_name: string;
     file_path: string;
+    preview_upload_ref?: string | null;
     flowId: string | null;
     relative_path: string | null;
     repeat: boolean;
@@ -352,6 +356,7 @@ export function mapSpace(raw: RawKnowledgeSpace): KnowledgeSpace {
         icon: raw.icon,
         visibility: (raw.auth_type as VisibilityType) || VisibilityType.PRIVATE,
         creator: raw.user_name || "",
+        creatorAvatar: resolveUserAvatarUrl(raw.avatar, __APP_ENV__.BASE_URL),
         creatorId: String(raw.user_id ?? ""),
         // Some endpoints (e.g. /info) return follower_num/file_num instead of member_count/file_count.
         memberCount: raw.member_count ?? raw.follower_num ?? 0,
@@ -926,7 +931,7 @@ export async function getSquareSpacesApi(params?: {
             const followerNum =
                 itemAny?.follower_num ?? rawAny?.follower_num ?? rawAny?.followerNum ?? itemAny?.followerNum ?? 0;
 
-            const iconOrAvatar = itemAny?.avatar ?? rawAny?.avatar ?? rawAny?.icon ?? itemAny?.icon ?? "";
+            const avatar = itemAny?.avatar ?? rawAny?.avatar;
 
             const createdAt = rawAny?.create_time ?? itemAny?.create_time ?? "";
             const updatedAt = rawAny?.update_time ?? itemAny?.update_time ?? "";
@@ -937,9 +942,10 @@ export async function getSquareSpacesApi(params?: {
                 id: safeId,
                 name: String(nameVal ?? ""),
                 description: descriptionVal !== undefined ? String(descriptionVal) : undefined,
-                icon: iconOrAvatar,
+                icon: rawAny?.icon ?? itemAny?.icon,
                 visibility,
                 creator,
+                creatorAvatar: resolveUserAvatarUrl(typeof avatar === "string" ? avatar : undefined, __APP_ENV__.BASE_URL),
                 creatorId: creatorIdVal !== undefined && creatorIdVal !== null ? String(creatorIdVal) : "",
                 memberCount: Number(followerNum ?? 0),
                 fileCount: Number(fileNum ?? 0),
@@ -1456,7 +1462,7 @@ export { uploadFileToServerApi } from "./knowledgeUpload";
  */
 export async function addFilesApi(
     space_id: string,
-    data: { file_path: string[]; parent_id?: number | null }
+    data: { file_path: string[]; preview_upload_refs: string[]; parent_id?: number | null }
 ): Promise<KnowledgeFile[]> {
     const res = await request.post(
         `/api/v1/knowledge/space/${space_id}/files`,
@@ -1502,6 +1508,7 @@ export async function importWebLinkApi(
 /** One file of a folder upload: uploaded body path + its path inside the picked folder. */
 export interface FolderUploadItemPayload {
     file_path: string;
+    preview_upload_ref: string;
     relative_path: string;
     size: number;
 }

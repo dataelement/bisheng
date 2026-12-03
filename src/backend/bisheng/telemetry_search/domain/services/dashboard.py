@@ -11,6 +11,7 @@ from bisheng.api.services.audit_log import AuditLogService
 from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.errcode.http_error import NotFoundError, UnAuthorizedError
 from bisheng.common.errcode.telemetry import DashboardMaxError, DashBoardShareAuthError
+from bisheng.common.telemetry.tenant_scope import TelemetryReadScope
 from bisheng.core.context.tenant import get_current_tenant_id, strict_tenant_filter
 from bisheng.core.database import get_async_db_session
 from bisheng.core.search.elasticsearch.manager import get_es_connection
@@ -32,6 +33,7 @@ from bisheng.telemetry_search.domain.models.dashboard_dao import DashboardDao
 from bisheng.telemetry_search.domain.repositories.implementations.dataset_repository_impl import (
     DashboardDatasetRepositoryImpl,
 )
+from bisheng.telemetry_search.domain.repositories.usage_analytics import ensure_tenant_mapping
 from bisheng.telemetry_search.domain.schemas.dashboard import DashboardCreate, DashboardRead
 from bisheng.telemetry_search.domain.services.component import (
     ComponentDataConfig,
@@ -446,18 +448,41 @@ class DashboardService(BaseModel):
         if component.dashboard_id != dashboard_id:
             raise NotFoundError()
         data_config = ComponentDataConfig(**component.data_config)
+        scope = await self._statistics_scope()
         res = await DataQueryService(
-            dataset_code=component.dataset_code, data_config=data_config, time_filters=time_filters
+            scope=scope, dataset_code=component.dataset_code, data_config=data_config, time_filters=time_filters
         ).query_telemetry_data()
         return res
 
-    @staticmethod
-    async def get_dataset_options() -> Sequence[Row[Any] | RowMapping | Any]:
+    async def _statistics_scope(self) -> TelemetryReadScope:
+        from bisheng.permission.application.data_scope import DATA_SCOPE_ALL
+
+        if self.login_user is None:
+            raise UnAuthorizedError()
+        actor = await resolve_permission_actor(self.login_user)
+        scope = TelemetryReadScope.from_current()
+        if (
+            actor.subject_type != "user"
+            or actor.data_scope != DATA_SCOPE_ALL
+            or (actor.tenant_id != scope.tenant_id and not actor.super_admin)
+        ):
+            raise UnAuthorizedError()
+        return scope
+
+    async def _require_dataset_access(self) -> None:
+        await self._statistics_scope()
+        if not await self.login_user.async_access_check(
+            -1, target_id=WebMenuResource.BOARD.value, access_type=AccessType.WEB_MENU
+        ):
+            raise UnAuthorizedError()
+
+    async def get_dataset_options(self) -> Sequence[Row[Any] | RowMapping | Any]:
         """
         Can get all available datasets for dashboards
         :return:
         """
 
+        await self._require_dataset_access()
         async with get_async_db_session() as session:
             dashboard_dataset_repository = DashboardDatasetRepositoryImpl(session)
             if is_commercial():
@@ -467,8 +492,8 @@ class DashboardService(BaseModel):
 
         return datasets
 
-    @staticmethod
     async def get_dataset_field_enums(
+        self,
         index_name: str,
         field: str,
         keyword: str | None = None,
@@ -478,8 +503,25 @@ class DashboardService(BaseModel):
         """
         Get dataset field enum value with server-side pagination using aggregation filters
         """
+        from fastapi import HTTPException
+
+        from bisheng.telemetry_search.domain.models.dashboard_dataset import SchemaConfig
+
+        if not 1 <= size <= 100 or page < 1 or page * size > 65536:
+            raise HTTPException(status_code=422, detail="Invalid enum pagination")
+        datasets = await self.get_dataset_options()
+        dataset = next((one for one in datasets if one.es_index_name == index_name), None)
+        if dataset is None or any(char in index_name for char in "*,?[]:/\\"):
+            raise NotFoundError()
+        dimensions = SchemaConfig(**dataset.schema_config).dimensions
+        if field not in {one.field for one in dimensions if one.field_type == "string"}:
+            raise NotFoundError()
+        # Current membership cannot classify historical facts. Missing/null
+        # tenant is permanently visible only to tenant 1, including ex-members.
+        scope = TelemetryReadScope.from_current()
         skip = (page - 1) * size
         es_client = await get_es_connection()
+        await ensure_tenant_mapping(es_client, dataset.es_index_name)
 
         core_aggs = {
             "enum_values": {
@@ -502,9 +544,9 @@ class DashboardService(BaseModel):
         else:
             aggs_body = current_aggs
 
-        body = {"size": 0, "aggs": aggs_body}
+        body = {"size": 0, "query": scope.es_filter(), "aggs": aggs_body}
 
-        resp = await es_client.search(index=index_name, body=body)
+        resp = await es_client.search(index=dataset.es_index_name, body=body)
 
         aggs_root = resp.get("aggregations", {})
 

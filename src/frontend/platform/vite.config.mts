@@ -1,6 +1,6 @@
 import { diagramAssetTargets } from '../config/diagramAssets';
 import { browserObjectProxy } from '../config/browserObjectProxy';
-import { createFrontendProxy, frontendEnvDefinitions, loadFrontendEnv, resolveApiTarget } from '../config/vite';
+import { createFrontendProxy, frontendEnvDefinitions, legacyImageProxy, loadFrontendEnv, resolveApiTarget } from '../config/vite';
 import react from "@vitejs/plugin-react";
 import fs from "fs";
 import path from "path";
@@ -139,7 +139,7 @@ const createProxyConfig = (target: string, rewrite = true, isMinio = false, verb
 });
 
 const apiRoutes = ["/api/", "/health"];
-const fileServiceRoutes = ["/bisheng", "/tmp-dir"];
+const fileServiceRoutes = ["/object"];
 
 function resolveMinioProxyTarget(env: Record<string, string>): string {
   if (env.VITE_MINIO_PROXY_TARGET) {
@@ -198,13 +198,14 @@ export default defineConfig(({ command, mode }) => {
 
   const proxyLog = env.VITE_PROXY_LOG === '1';
   const rewrite = (url: string) => app_env.BASE_URL && url.startsWith(app_env.BASE_URL) ? url.slice(app_env.BASE_URL.length) : url;
+  const objectRewrite = (url: string) => rewrite(url).replace(/^\/object/, "");
   const apiProxyConfig = createFrontendProxy(target, {
     rewrite,
     verbose: proxyLog,
     legacyAdminScope: env.VITE_DEV_LEGACY_ADMIN_SCOPE === 'true',
   });
   const gatewayProxyConfig = createFrontendProxy(gatewayTarget, { rewrite, verbose: proxyLog });
-  const fileServiceProxyConfig = createFrontendProxy(fileServiceTarget, { rewrite, verbose: proxyLog, minioEnvName: 'VITE_MINIO_PROXY_TARGET' });
+  const fileServiceProxyConfig = createFrontendProxy(fileServiceTarget, { rewrite: objectRewrite, verbose: proxyLog, minioEnvName: 'VITE_MINIO_PROXY_TARGET' });
   const proxyTargets: Record<string, ReturnType<typeof createFrontendProxy>> = {};
   // More specific than `/api/` and must be registered first, otherwise Vite's
   // prefix match sends `/api/license/status` to FastAPI (404 in open-source).
@@ -284,6 +285,7 @@ export default defineConfig(({ command, mode }) => {
     },
     plugins: [
       browserObjectProxy(fileServiceTarget, target, app_env.BASE_URL),
+      legacyImageProxy(fileServiceTarget, app_env.BASE_URL, env.DEV_LEGACY_IMAGE_BUCKET),
       dshContentSafetyStyles(),
       react(),
       svgr(),

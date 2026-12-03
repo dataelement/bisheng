@@ -6,6 +6,7 @@ from uuid import uuid4
 import pytest
 from elasticsearch import Elasticsearch, helpers
 
+from bisheng.common.telemetry.tenant_scope import TelemetryReadScope
 from bisheng.telemetry_search.domain.models.dashboard_dataset import MetricConfig
 from bisheng.telemetry_search.domain.schemas.component import AggregationType, ComponentDataConfig
 from bisheng.telemetry_search.domain.schemas.query_builder import (
@@ -26,6 +27,7 @@ from bisheng.telemetry_search.domain.services.search_engine_service import (
 
 def _parameters(field="total_token", agg_type=AggsTypeEnum.SUM, **kwargs):
     return SearchParameters(
+        scope=TelemetryReadScope(1),
         index_name=kwargs.pop("index_name", "mid_model_call_dtl"),
         metrics=[AggregationExpression(name=field, field=field, type=agg_type)],
         dimensions=kwargs.pop("dimensions", []),
@@ -41,8 +43,8 @@ def test_event_metrics_filter_representative_before_dimension_aggregation(field)
         filters=[FilterExpression(bool_operator="must", filters=[TermOp(field="app_name", value="daily_chat")])],
     )
     dsl = QueryBuilder(params).build_query_dsl()
-    assert dsl["query"]["bool"]["must"] == [{"term": {"app_name": "daily_chat"}}]
-    assert dsl["query"]["bool"]["filter"][0]["script"]["script"]["lang"] == "painless"
+    assert dsl["query"]["bool"]["filter"][1]["bool"]["must"] == [{"term": {"app_name": "daily_chat"}}]
+    assert dsl["query"]["bool"]["filter"][1]["bool"]["filter"][0]["script"]["script"]["lang"] == "painless"
     assert dsl["aggs"]["dimension_0"]["aggs"]["metric_0"] == {"sum": {"field": field}}
     assert "event_id" not in str(dsl)  # No high-cardinality event buckets or in-memory ID map.
     assert params.filters[0].to_dsl() == {"must": [{"term": {"app_name": "daily_chat"}}]}
@@ -61,7 +63,10 @@ def test_other_indices_call_counts_and_concurrency_keep_all_rows(index_name, fie
     if field == "minute_ts":
         params.metrics[0].custom_params = {"fixed_interval": "1m"}
         params.metrics[0].aggs = [AggregationExpression(name="online", field="event_id", type=AggsTypeEnum.CARDINALITY)]
-    assert QueryBuilder(params).build_query_dsl()["query"] == {"match_all": {}}
+    assert QueryBuilder(params).build_query_dsl()["query"]["bool"]["filter"] == [
+        TelemetryReadScope(1).es_filter(),
+        {"match_all": {}},
+    ]
 
 
 async def test_existing_non_virtual_dataset_metric_automatically_gets_filter(monkeypatch):
@@ -72,12 +77,14 @@ async def test_existing_non_virtual_dataset_metric_automatically_gets_filter(mon
         return [[2494]]
 
     monkeypatch.setattr(SearchEngineService, "search", capture_search)
-    service = DataQueryService(dataset_code="mid_model_call_dtl", data_config=ComponentDataConfig())
+    service = DataQueryService(
+        scope=TelemetryReadScope(1), dataset_code="mid_model_call_dtl", data_config=ComponentDataConfig()
+    )
     metric = MetricConfig(field="total_token", name="tokens", is_virtual=False)
     assert await service.query_one_metric(
         metric, AggregationType.SUM, -1, index_name="mid_model_call_dtl", dimensions=[], filters=None
     ) == [[2494]]
-    assert "script" in queries[0]["query"]["bool"]["filter"][0]
+    assert "script" in queries[0]["query"]["bool"]["filter"][1]["bool"]["filter"][0]
     assert queries[0]["aggs"] == {"metric_0": {"sum": {"field": "total_token"}}}
 
 

@@ -36,12 +36,18 @@ class ApplicationTypeEnum(str, Enum):
     # TTS
     TTS = "tts"
     DSH_DESKTOP = "dsh_desktop"
+    # F132 long-term memory: consolidation and memory embedding calls
+    MEMORY = "memory"
 
     UNKNOWN = "unknown"
 
 
 class BaseTelemetryTypeEnum(str, Enum):
     """Basic Telemetry Event Type Enumeration"""
+
+    DSH_USER_SUBMISSION = "dsh_user_submission"
+    DSH_AGENT_SPAN = "dsh_agent_span"
+    DSH_CLIENT_CAPTURE = "dsh_client_capture"
 
     # User Login Events
     USER_LOGIN = "user_login"

@@ -38,6 +38,7 @@ from bisheng.tenant.domain.schemas.tenant_schema import (
     TenantUserAdd,
     UserTenantItem,
 )
+from bisheng.user.application.avatar import read_visible_user_avatar_urls
 
 logger = logging.getLogger(__name__)
 
@@ -640,6 +641,7 @@ class TenantService:
         ``TenantResolver`` so v2.5.0 ``aadd_users`` residue rows do not
         surface as phantom members. Return shape unchanged.
         """
+
         from fastapi import HTTPException
 
         from bisheng.common.subject_search import normalize_keyword
@@ -655,7 +657,13 @@ class TenantService:
             page_size=page_size,
             keyword=keyword,
         )
-        return {"data": users, "total": total}
+        avatars = await read_visible_user_avatar_urls(
+            (tenant_id, user["user_id"]) for user in users if user.get("avatar")
+        )
+        return {
+            "data": [{**user, "avatar": avatars.get((tenant_id, user["user_id"]))} for user in users],
+            "total": total,
+        }
 
     # ── User-facing: tenant selection & switching ──────────────
 
@@ -669,6 +677,17 @@ class TenantService:
     @classmethod
     async def aswitch_tenant(cls, user_id: int, tenant_id: int, db_user, auth_jwt) -> str:
         """Switch user to a different tenant. Returns new access token."""
+        from bisheng.user.domain.services.platform_identity import is_platform_token
+
+        candidate = auth_jwt.request_access_token()
+        if is_platform_token(candidate):
+            from bisheng.user.platform_auth_runtime import get_platform_auth
+
+            service = get_platform_auth(auth_jwt.req)
+            metadata = await service.inspect(candidate)
+            if metadata["user"]["id"] != user_id or metadata["tenant"]["id"] != tenant_id:
+                raise TenantSwitchForbiddenError()
+            return candidate  # Home identity is immutable within a platform session.
         # Validate membership
         ut = await UserTenantDao.aget_user_tenant(user_id, tenant_id)
         if not ut or ut.status != "active":

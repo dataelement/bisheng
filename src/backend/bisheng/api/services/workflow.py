@@ -50,6 +50,7 @@ from bisheng.workflow.callback.base_callback import BaseCallback
 from bisheng.workflow.common.node import BaseNodeData, NodeType
 from bisheng.workflow.graph.graph_state import GraphState
 from bisheng.workflow.graph.workflow import Workflow
+from bisheng.workflow.nodes.memory_retriever.memory_retriever import check_memory_nodes_for_publish
 from bisheng.workflow.nodes.node_manage import NodeFactory
 
 if TYPE_CHECKING:
@@ -60,17 +61,6 @@ if TYPE_CHECKING:
 # wasted permission lookups when most rows are filtered out.
 _FLOW_PERMISSION_SCAN_BATCH_SIZE = 50
 _APP_COMPAT_PAGE_SCAN_BATCH_SIZE = 50
-
-#: F056: hosted applications are asked for ``use`` in the square, matching the
-#: public entry's own decision (``check_business_action("app", id, actor,
-#: "use")``). This pins only *which action decides visibility* for a type; any
-#: further actions come from the caller's ``additional_actions`` exactly as for
-#: the other types, so a caller that lazy-loads per-card actions (beta1
-#: ``7559c9871``, ``additional_actions=()``) asks the ``app`` bucket for ``use``
-#: alone. ``share`` is never legal for ``app`` (``catalog_policy.py``, K6) and is
-#: dropped by ``_legal_actions_for`` — there is no share-token bypass for a
-#: hosted application, and requesting it would fabricate a capability.
-_SQUARE_VISIBILITY_ACTION_BY_TYPE: dict[str, str] = {"app": "use"}
 
 #: F056: hosted-application states the square lists. "stopped" stays visible on
 #: purpose (决议-5); drafts / pending-capacity / deleted are excluded in SQL, so
@@ -85,16 +75,8 @@ SQUARE_APP_STATES: frozenset[str] = frozenset({"online", "stopped"})
 #: filter: these lists ask for ``visible``, which is legal for ``app``.
 CHAT_ENTRY_EXCLUDED_FLOW_TYPES: frozenset[int] = frozenset({FlowType.HOSTED_APP.value})
 
-#: Actions that bypass the per-resource-type legality filter (F056 design D3).
-#: ``visible`` is answered by ``batch_check_visible``, a different FGA relation
-#: that is deliberately absent from ``REGISTERED_ACTION_CODES`` and therefore
-#: from ``ACTION_RESOURCE_SCOPES``.
-# ``use`` survives only as a legacy request/response label. Let the sole
-# business-authorization facade normalize it to visibility before checking;
-# filtering it against the retired Catalog action would discard the request.
-_ACTION_SCOPE_EXEMPT = frozenset({"visible", "use"})
 # F048 visible-first: upper bound on the number of visible app ids OpenFGA may
-# return per resource type (workflow + assistant queried separately). Matches
+# return per enabled resource type (workflow / assistant / hosted app). Matches
 # the ceiling used for knowledge_library / knowledge_space / channel so all
 # visible-first flows share the same capacity envelope; the permission
 # runtime emits ``capacity_80_percent`` telemetry before this hits the
@@ -189,6 +171,8 @@ class WorkFlowService(BaseService):
           current version.
         """
         data = cls.filter_supported_apps(data)
+        if not data:
+            return []
         # ApplicationsIDVertical
         resource_ids = []
         # Skill Creation User'sIDVertical
@@ -198,14 +182,15 @@ class WorkFlowService(BaseService):
             resource_ids.append(one["id"])
             user_ids.append(one["user_id"])
         # Get user information in the list
-        user_infos = UserDao.get_user_by_ids(user_ids)
+        user_infos = UserDao.get_user_by_ids(list(dict.fromkeys(user_ids)))
         user_dict = {one.user_id: one.user_name for one in user_infos}
         owner_activity = {one.user_id: int(getattr(one, "delete", 0) or 0) != 1 for one in user_infos}
 
         # Get version information in the list
         # The builder loads a workflow's versions only when its selector opens.
         # Other consumers retain the historical list enrichment contract.
-        version_infos = [] if managed else FlowVersionDao.get_list_by_flow_ids(resource_ids)
+        workflow_ids = [one["id"] for one in data if int(one.get("flow_type") or 0) == FlowType.WORKFLOW.value]
+        version_infos = [] if managed or not workflow_ids else FlowVersionDao.get_list_by_flow_ids(workflow_ids)
         flow_versions = {}
         for one in version_infos:
             if one.flow_id not in flow_versions:
@@ -261,15 +246,15 @@ class WorkFlowService(BaseService):
         ordinary users.
 
         ``visible`` is exempt on purpose: it is not a registered action code
-        (``_normalize_action`` rejects it and ``batch_check_visible`` answers it
-        instead), so ``ACTION_RESOURCE_SCOPES`` has no row for it. Filtering it
+        (``batch_check_visible`` answers it instead), so
+        ``ACTION_RESOURCE_SCOPES`` has no row for it. Filtering it
         out would drop the square's only visibility question and return an empty
         page for every type.
         """
         return tuple(
             action
             for action in actions
-            if action in _ACTION_SCOPE_EXEMPT or resource_type in ACTION_RESOURCE_SCOPES.get(action, frozenset())
+            if action == "visible" or resource_type in ACTION_RESOURCE_SCOPES.get(action, frozenset())
         )
 
     @classmethod
@@ -278,15 +263,8 @@ class WorkFlowService(BaseService):
         user: UserPayload,
         data: list[dict],
         actions: tuple[str, ...],
-        actions_by_type: dict[str, tuple[str, ...]] | None = None,
     ) -> dict[str, frozenset[str]]:
-        """Ask F048 for the exact actions each resource type can answer.
-
-        ``actions_by_type`` overrides ``actions`` for the named buckets only;
-        omitting it leaves every caller's request exactly as it was. The square
-        uses it to ask hosted applications for ``use`` while workflows and
-        assistants keep their historical ``visible`` (F056 design D3, layer 2).
-        """
+        """Ask F048 for the current actions each resource type can answer."""
         # One bucket per F048 resource type. A row whose type has no bucket is
         # dropped silently and comes back with no actions at all — the symptom
         # is "the cards render but nothing on them can be clicked", never an
@@ -301,7 +279,6 @@ class WorkFlowService(BaseService):
             if resource_type is not None:
                 grouped[resource_type].append(str(item.get("id")))
 
-        overrides = actions_by_type or {}
         # A bucket left with no legal action is skipped rather than asked with an
         # empty tuple: its rows then carry no action at all, which is what makes
         # `can_share` fall back to False for hosted applications without any
@@ -310,7 +287,7 @@ class WorkFlowService(BaseService):
             (resource_type, resource_ids, requested)
             for resource_type, resource_ids in grouped.items()
             if resource_ids
-            for requested in (cls._legal_actions_for(resource_type, overrides.get(resource_type, actions)),)
+            for requested in (cls._legal_actions_for(resource_type, actions),)
             if requested
         ]
 
@@ -343,7 +320,7 @@ class WorkFlowService(BaseService):
         managed: bool = False,
         skip_pagination: bool = False,
         search_description: bool = False,
-        action: str = "use",
+        action: str = "visible",
         cursor: Sequence | None = None,
         app_state: str | None = None,
     ) -> tuple[list[dict], bool]:
@@ -465,7 +442,7 @@ class WorkFlowService(BaseService):
     @classmethod
     def _managed_visible(cls, item, permission_map, required_action):
         if int(item.get("flow_type") or 0) == FlowType.HOSTED_APP.value:
-            return bool(set(item.get("allowed_actions", ())) - {"use"})
+            return bool(set(item.get("allowed_actions", ())) - {"visible"})
         return required_action in permission_map.get(str(item.get("id")), frozenset())
 
     @classmethod
@@ -546,7 +523,7 @@ class WorkFlowService(BaseService):
                     for one in batch
                     if not managed
                     or int(one.get("flow_type") or 0) != FlowType.HOSTED_APP.value
-                    or bool(set(one.get("allowed_actions", ())) - {"use"})
+                    or bool(set(one.get("allowed_actions", ())) - {"visible"})
                 ]
                 writeable_ids |= {
                     str(one.get("id"))
@@ -602,12 +579,6 @@ class WorkFlowService(BaseService):
             batch_cursor = [last_db["update_time"], last_db["id"]]
 
     @classmethod
-    def _square_visibility_action(cls, item: dict, default_action: str) -> str:
-        """Which action decides whether this row is visible in the square."""
-        resource_type = cls._FLOW_TYPE_TO_RESOURCE_TYPE.get(int(item.get("flow_type") or 0))
-        return _SQUARE_VISIBILITY_ACTION_BY_TYPE.get(resource_type, default_action)
-
-    @classmethod
     async def _attach_hosted_app_entry_fields(cls, data: list[dict]) -> None:
         """Fill ``slug`` on the hosted-application rows of one page.
 
@@ -653,6 +624,8 @@ class WorkFlowService(BaseService):
         status_exempt_flow_types: set[int] | None = None,
         app_state_in: set[str] | None = None,
         cursor: Sequence | None = None,
+        app_type_ids: dict[int, list[str]] | None = None,
+        batch_size: int | None = None,
     ) -> tuple[list[dict], bool, dict[str, frozenset[str]]]:
         """Fill ONE cursor page by scanning keyset batches until enough visible.
 
@@ -665,6 +638,10 @@ class WorkFlowService(BaseService):
         the DAO; both square entries pin them, everyone else leaves them unset
         and gets the previous SQL (F056 design D9).
 
+        ``app_type_ids`` narrows each SQL UNION leg by its own visible IDs.
+        ``batch_size`` additionally caps each fetch at the remaining page + 1;
+        callers that omit it retain the original fixed scan window.
+
         Returns ``(page_items, has_more, page_actions)``. ``page_items`` still
         carry the ranking helper columns (``_used_rank``/``_sort_time``) when
         ``ranking_user_id`` is set so the caller can derive ``next_cursor``; the
@@ -672,20 +649,21 @@ class WorkFlowService(BaseService):
         """
         normalized_page_size = max(int(page_size or 1), 1)
         requested_actions = tuple(dict.fromkeys((action, *additional_actions)))
-        # The per-type override swaps the visibility action only; the extras stay
-        # the caller's. Pinning a full tuple here would silently re-add ``edit``
-        # for hosted applications after every caller stopped asking for it.
-        square_actions_by_type = {
-            resource_type: tuple(dict.fromkeys((visibility_action, *additional_actions)))
-            for resource_type, visibility_action in _SQUARE_VISIBILITY_ACTION_BY_TYPE.items()
-        }
-
         visible: list[dict] = []
         visible_actions: dict[str, frozenset[str]] = {}
         batch_cursor: list | None = list(cursor) if cursor else None
+        started = perf_counter()
+        batches = scanned = 0
+        db_elapsed_ms = permission_elapsed_ms = 0.0
 
         # Accumulate one extra visible row (page_size + 1) to probe has_more.
         while len(visible) <= normalized_page_size:
+            # Visible-first callers need only the remaining page and its probe.
+            # Other listing paths keep their existing fixed scan window.
+            query_limit = _APP_COMPAT_PAGE_SCAN_BATCH_SIZE
+            if batch_size is not None:
+                query_limit = min(query_limit, max(1, batch_size), normalized_page_size + 1 - len(visible))
+            db_started = perf_counter()
             batch, db_has_more = await FlowDao.aget_all_apps(
                 name=name,
                 status=status,
@@ -693,31 +671,34 @@ class WorkFlowService(BaseService):
                 flow_type=flow_type,
                 id_list_not_in=id_list_not_in,
                 page=0,
-                limit=_APP_COMPAT_PAGE_SCAN_BATCH_SIZE,
+                limit=query_limit,
                 search_description=search_description,
                 cursor=batch_cursor,
                 ranking_user_id=ranking_user_id,
                 status_exempt_flow_types=status_exempt_flow_types,
                 app_state_in=app_state_in,
+                app_type_ids=app_type_ids,
             )
+            db_elapsed_ms += (perf_counter() - db_started) * 1000
+            batches += 1
+            scanned += len(batch)
             if not batch:
                 break
 
             last_db = batch[-1]
             batch = cls.filter_supported_apps(batch)
             if batch:
+                permission_started = perf_counter()
                 action_map = await cls._application_action_map(
                     user,
                     batch,
                     requested_actions,
-                    actions_by_type=square_actions_by_type,
                 )
-                # The hosted bucket retains its legacy wire label. The facade
-                # checks visibility and maps the result back to that label, so
-                # existing list consumers and the entry make the same decision.
+                permission_elapsed_ms += (perf_counter() - permission_started) * 1000
+                # Every resource type uses the same visibility admission label.
                 for item in batch:
                     item_id = str(item.get("id"))
-                    if cls._square_visibility_action(item, action) in action_map.get(item_id, frozenset()):
+                    if action in action_map.get(item_id, frozenset()):
                         visible.append(item)
                         visible_actions[item_id] = action_map.get(
                             item_id,
@@ -733,6 +714,18 @@ class WorkFlowService(BaseService):
 
         has_more = len(visible) > normalized_page_size
         page_items = visible[:normalized_page_size]
+        logger.info(
+            "[perf][apps.cursor.scan] user_id={} ranked={} batches={} scanned={} rows={} "
+            "db_ms={:.2f} permission_ms={:.2f} took_ms={:.2f}",
+            user.user_id,
+            ranking_user_id is not None,
+            batches,
+            scanned,
+            len(page_items),
+            db_elapsed_ms,
+            permission_elapsed_ms,
+            (perf_counter() - started) * 1000,
+        )
         await cls._attach_hosted_app_entry_fields(page_items)
         page_actions = {
             str(item.get("id")): visible_actions.get(
@@ -770,14 +763,15 @@ class WorkFlowService(BaseService):
         page_size: int = 10,
         *,
         search_description: bool = False,
-        action: str = "use",
+        action: str = "visible",
     ) -> "PageInfiniteCursorData":
         """Ranked online-app page as an F027 cursor envelope.
 
         Apps the user has conversations with rank first (by last-used), then the
         rest by update_time. The ranked keyset is ``(_used_rank, _sort_time, id)``.
-        Per-page permission-check cost is bounded by ``page_size`` regardless of
-        scroll depth (no offset re-scan of earlier pages).
+        Non-admins enumerate typed visible IDs before ranked SQL. Every fetched
+        candidate is still checked against current permission, refilling only
+        the remaining page + 1 when an enumeration result has since lost access.
         """
         from bisheng.common.cursor import CursorDecodeError, decode_cursor, encode_cursor
         from bisheng.common.errcode.flow import AppInvalidCursorError
@@ -810,6 +804,28 @@ class WorkFlowService(BaseService):
             if not tagged_ids:
                 return PageInfiniteCursorData(data=[], page_size=page_size, has_more=False, next_cursor=None)
 
+        visibility_started = perf_counter()
+        actor = await resolve_permission_actor(user)
+        is_admin = actor.super_admin or actor.current_tenant_id in actor.tenant_admin_tenant_ids
+        visible_by_type = None
+        if not is_admin:
+            visible_by_type = await cls._collect_visible_app_ids_by_type(actor, flow_type)
+            if tagged_ids is not None:
+                tagged_set = set(tagged_ids)
+                visible_by_type = {
+                    kind: [resource_id for resource_id in ids if resource_id in tagged_set]
+                    for kind, ids in visible_by_type.items()
+                }
+            if not any(visible_by_type.values()):
+                return PageInfiniteCursorData(data=[], page_size=page_size, has_more=False, next_cursor=None)
+        logger.info(
+            "[perf][chat.online.visible_ids] user_id={} admin={} count={} took_ms={:.2f}",
+            user.user_id,
+            is_admin,
+            sum(map(len, visible_by_type.values())) if visible_by_type is not None else None,
+            (perf_counter() - visibility_started) * 1000,
+        )
+
         page_items, has_more, _ = await cls._scan_visible_apps_cursor(
             user=user,
             page_size=page_size,
@@ -828,6 +844,8 @@ class WorkFlowService(BaseService):
             status_exempt_flow_types={FlowType.HOSTED_APP.value},
             app_state_in=set(SQUARE_APP_STATES),
             cursor=decoded,
+            app_type_ids=visible_by_type,
+            batch_size=max(int(page_size or 1), 1) + 1,
         )
 
         # Derive the cursor from the last PAGE item's ranked keyset BEFORE the
@@ -863,7 +881,7 @@ class WorkFlowService(BaseService):
         page_size: int = 10,
         managed: bool = False,
         search_description: bool = False,
-        action: str = "use",
+        action: str = "visible",
         app_state: str | None = None,
     ) -> "PageInfiniteCursorData":
         """F027 cursor envelope wrapper for ``/api/v1/workflow/list``.
@@ -1052,15 +1070,21 @@ class WorkFlowService(BaseService):
         actor,
         flow_type: int | None,
     ) -> list[str]:
-        """Union OpenFGA visible-id enumerations across every listed app type.
+        """Compatibility union for existing untyped listing callers."""
+        by_type = await cls._collect_visible_app_ids_by_type(actor, flow_type)
+        return [resource_id for ids in by_type.values() for resource_id in ids]
 
-        ``flow_type`` narrows which resource_types are queried: ``None`` fans
-        out to all of them, otherwise only the matching one is asked. Returns
-        the list of raw resource ids as strings (workflow ids are integer-typed
-        but stored as strings in ``FlowDao.aget_all_apps`` id filters, while
-        assistant and hosted-application ids are UUID hex strings — all are
-        compared against ``sub_query.c.id`` in the UNION ALL query without
-        adapter shims).
+    @classmethod
+    async def _collect_visible_app_ids_by_type(
+        cls,
+        actor,
+        flow_type: int | None,
+    ) -> dict[int, list[str]]:
+        """Keep complete visible enumerations keyed by business application type.
+
+        ``flow_type`` narrows which resource types are queried. Keep the type
+        alongside raw string IDs so equal IDs in different tables cannot widen
+        the SQL candidate set. Each enumeration must complete normally.
 
         The type set is derived from ``enabled_app_types`` rather than spelled
         out, for the same reason ``_tag_resource_types`` is: this is a
@@ -1074,14 +1098,15 @@ class WorkFlowService(BaseService):
         elif flow_type in enabled:
             candidate_types = [flow_type]
         else:
-            return []
+            return {}
         resource_types = [
-            resource_type
-            for resource_type in (cls._FLOW_TYPE_TO_RESOURCE_TYPE.get(value) for value in candidate_types)
+            (value, resource_type)
+            for value in candidate_types
+            for resource_type in (cls._FLOW_TYPE_TO_RESOURCE_TYPE.get(value),)
             if resource_type is not None
         ]
         if not resource_types:
-            return []
+            return {}
 
         runtime = await get_f048_runtime()
         results = await asyncio.gather(
@@ -1091,20 +1116,20 @@ class WorkFlowService(BaseService):
                     resource_type=resource_type,
                     max_results=_APP_VISIBLE_MAX_RESULTS,
                 )
-                for resource_type in resource_types
+                for _, resource_type in resource_types
             )
         )
-        ids: list[str] = []
-        for result in results:
-            ids.extend(str(object_id) for object_id in result.object_ids)
-        return ids
+        return {
+            kind: list(dict.fromkeys(str(object_id) for object_id in result.object_ids))
+            for (kind, _), result in zip(resource_types, results, strict=True)
+        }
 
     @classmethod
     async def filter_apps_by_action(
         cls,
         user: UserPayload,
         data: list[dict],
-        action: str = "use",
+        action: str = "visible",
         exclude_flow_types: frozenset[int] = frozenset(),
     ) -> list[dict]:
         """Keep the rows the caller may act on, minus any excluded type.
@@ -1241,6 +1266,10 @@ class WorkFlowService(BaseService):
         if not version_info or version_info.flow_id != flow_id:
             raise NotFoundError()
         from bisheng.api.services.flow import FlowService
+
+        if status == FlowStatus.ONLINE.value:
+            # F132: memory retriever nodes need the start-node switch on and a valid limit (AC-85, AC-80)
+            check_memory_nodes_for_publish(version_info.data)
 
         def validate_version(root, version):
             try:

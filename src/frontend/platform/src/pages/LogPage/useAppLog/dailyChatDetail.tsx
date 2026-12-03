@@ -1,9 +1,9 @@
 // @ts-strict-ignore
-import { Button } from '@bisheng/ui';
+import { resolveUserAvatarUrl } from '@bisheng/identity';
+import { Button, Tooltip, UserAvatar } from '@bisheng/ui';
 import { LoadingIcon } from "@/components/bs-icons/loading"
 import { Alert, AlertDescription } from "@/components/bs-ui/alert"
 
-import { Tooltip } from "@bisheng/ui"
 import { Outlined } from "bisheng-icons"
 import { getChatHistoryApi } from "@/controllers/API"
 import ResouceModal from "@/pages/ChatAppPage/components/ResouceModal"
@@ -15,6 +15,7 @@ import CitationReferencesDrawer from "@/components/bs-comp/chatComponent/Citatio
 import { MessageContent, visibleAnswerText } from "./DailyMessageContent"
 import { GeneratedFileCards, pickGeneratedFiles, type GeneratedFile } from "./DailyGeneratedFiles"
 import { locationContext } from "@/contexts/locationContext"
+import { isMemoryToolEvent } from "@/components/bs-comp/appChat/memoryPlaceholder"
 
 interface Message {
     messageId: string;
@@ -22,6 +23,7 @@ interface Message {
     text: string;
     isCreatedByUser: boolean;
     user_name: string;
+    user_avatar?: string | null;
     source: number;
     generatedFiles: GeneratedFile[];
 }
@@ -32,7 +34,7 @@ interface Message {
 // column untransformed, so we normalize here to the same display string the
 // client builds in parseStreamHistoryItem — plain text plus an optional
 // `:::thinking\n...\n:::\n...` prefix that DailyMessageContent already renders.
-function extractDisplayText(msg: any): string {
+function extractDisplayText(msg: any, memoryPlaceholder: string): string {
     const raw = msg?.text ?? "";
     if (typeof raw !== "string" || !raw) return "";
     const trimmed = raw.trim();
@@ -75,8 +77,13 @@ function extractDisplayText(msg: any): string {
         reasoning = parsed.reasoning_content;
     }
 
-    if (reasoning) return `:::thinking\n${reasoning}\n:::\n${content}`;
-    return content || raw;
+    // F132 (AC-09): never fall back to the raw JSON when it carries a memory tool event
+    const hasMemoryEvent = Array.isArray(parsed.events)
+        && parsed.events.some((e: unknown) => (e as { type?: unknown } | null)?.type === "tool_call" && isMemoryToolEvent(e));
+    const body = content || (hasMemoryEvent ? memoryPlaceholder : "");
+
+    if (reasoning) return `:::thinking\n${reasoning}\n:::\n${body}`;
+    return body || raw;
 }
 
 export default function DailyChatDetail() {
@@ -86,19 +93,28 @@ export default function DailyChatDetail() {
     const { appConfig } = useContext(locationContext)
 
     const { t } = useTranslation()
+    // Read t through a ref so the history request does not re-run when t changes identity
+    const tRef = useRef(t)
+    tRef.current = t
     const title = messages.length > 0 ? messages[0].flow_name : ''
 
     useEffect(() => {
+        let active = true;
+        setMessages([]);
+        setLoading(true);
         getChatHistoryApi(cid).then((res: any) => {
+            if (!active) return;
             const items = Array.isArray(res) ? res : []
+            const memoryPlaceholder = String(tRef.current('memory.operation'))
             const normalised = items.map((m: any) => ({
                 ...m,
-                text: extractDisplayText(m),
+                text: extractDisplayText(m, memoryPlaceholder),
                 generatedFiles: m.isCreatedByUser ? [] : pickGeneratedFiles(m.files),
             }))
             setMessages(normalised)
             setLoading(false)
-        }).catch(() => setLoading(false))
+        }).catch(() => { if (active) setLoading(false); });
+        return () => { active = false; };
     }, [cid])
 
     const sourceRef = useRef(null)
@@ -134,9 +150,8 @@ export default function DailyChatDetail() {
                                 {/* avatar */}
                                 <div className="flex-shrink-0">
                                     {msg.isCreatedByUser ? (
-                                        <div className="w-7 h-7 bg-red-500 rounded-full flex items-center justify-center text-white text-xs font-bold">
-                                            {msg.user_name.slice(0, 2).toLocaleUpperCase()}
-                                        </div>
+                                        <UserAvatar className="size-7" fallbackClassName="text-xs" name={msg.user_name}
+                                            src={resolveUserAvatarUrl(msg.user_avatar, __APP_ENV__.BASE_URL)} />
                                     ) : (
                                         <div className="w-7 h-7 rounded-full flex items-center justify-center bg-gray-100 dark:bg-zinc-800 overflow-hidden">
                                             {appConfig?.worksapceIcon

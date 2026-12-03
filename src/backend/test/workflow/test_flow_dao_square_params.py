@@ -109,3 +109,31 @@ def test_defaults_unchanged():
 def test_empty_app_state_in_is_ignored():
     """An empty set means "no narrowing", never "match nothing"."""
     assert _subquery_sql(app_state_in=set()) == _subquery_sql()
+
+
+def test_typed_visibility_is_pushed_into_each_union_branch():
+    with _tenant_context():
+        subquery = FlowDao._build_apps_subquery(
+            app_type_ids={10: ["workflow-visible"], 5: ["assistant-visible"], 35: ["app-visible"]}
+        )
+        flow, assistant, app = [_compiled(stmt) for stmt in subquery.element.selects]
+    assert "flow.id IN ('workflow-visible')" in flow
+    assert "assistant.id IN ('assistant-visible')" in assistant
+    assert "app.id IN ('app-visible')" in app
+    assert "workflow-visible" not in assistant + app
+    assert "assistant-visible" not in app
+    assert "flow.tenant_id = 1" in flow
+    assert "assistant.tenant_id = 1" in assistant
+    assert "app.tenant_id = 1" in app
+
+
+def test_empty_typed_visibility_never_becomes_unfiltered_query():
+    with _tenant_context():
+        branches = FlowDao._build_apps_subquery(app_type_ids={}).element.selects
+        for branch in branches:
+            sql = _compiled(branch)
+            assert "false" in sql.lower() or "1 != 1" in sql
+
+
+def test_omitted_typed_visibility_preserves_default_sql():
+    assert _subquery_sql() == _subquery_sql(app_type_ids=None)

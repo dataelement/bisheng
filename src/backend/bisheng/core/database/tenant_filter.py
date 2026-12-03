@@ -41,6 +41,7 @@ _EXCLUDED_TABLES: set[str] = {"user_tenant", "channel_info_source"}
 # exactly how knowledgefile / flowversion / roleaccess / userrole / ...
 # kept writing child-tenant resources to root in v2.5.
 _TENANT_AWARE_MODEL_MODULES = (
+    "bisheng.user.domain.models.platform_session",
     "bisheng.dsh.domain.models.content_safety_event",
     "bisheng.dsh.domain.models.local_session",
     "bisheng.dsh.domain.models.mobile_session",
@@ -75,6 +76,12 @@ _TENANT_AWARE_MODEL_MODULES = (
     "bisheng.org_sync.domain.models.org_sync",
     "bisheng.approval.domain.models.approval_request",
     "bisheng.citation.domain.models.message_citation",
+    "bisheng.memory.domain.models.memory_item",
+    "bisheng.memory.domain.models.memory_session_cursor",
+    "bisheng.memory.domain.models.memory_user_setting",
+    "bisheng.memory.domain.models.memory_turn_record",
+    "bisheng.memory.domain.models.memory_resident_snapshot",
+    "bisheng.memory.domain.models.memory_metric_daily",
     # Previously *not* on any auto-imported chain — silent tenant-id leaks.
     "bisheng.database.models.failed_tuple",
     "bisheng.database.models.flow_version",

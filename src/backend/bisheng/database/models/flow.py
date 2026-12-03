@@ -469,8 +469,10 @@ class FlowDao(FlowBase):
             Flow.guide_word,
         ).where(Flow.is_delete == 0, or_(Flow.flow_type != FlowType.WORKFLOW.value, Flow.creation_state == "READY"))
         count_statement = select(func.count(Flow.id)).where(
-            Flow.is_delete == 0, Flow.flow_type == flow_type,
-            or_(Flow.flow_type != FlowType.WORKFLOW.value, Flow.creation_state == "READY"))
+            Flow.is_delete == 0,
+            Flow.flow_type == flow_type,
+            or_(Flow.flow_type != FlowType.WORKFLOW.value, Flow.creation_state == "READY"),
+        )
         if flow_ids:
             statement = statement.where(Flow.id.in_(flow_ids))
             count_statement = count_statement.where(Flow.id.in_(flow_ids))
@@ -675,7 +677,7 @@ class FlowDao(FlowBase):
             ``(data, has_more)`` — the list of app dicts and whether a
             further page exists. The legacy ``(data, total)`` shape is gone.
         """
-        sub_query = cls._build_apps_subquery(app_state_in=app_state_in)
+        sub_query = cls._build_apps_subquery(app_state_in=app_state_in, app_type_ids=app_type_ids)
 
         statement = select(
             sub_query.c.id,
@@ -729,9 +731,6 @@ class FlowDao(FlowBase):
             statement = statement.where(sub_query.c.app_state == app_state)
         if id_list:
             statement = statement.where(sub_query.c.id.in_(id_list))
-        app_type_ids_filter = cls._build_app_type_ids_filter(sub_query, app_type_ids)
-        if app_type_ids_filter is not None:
-            statement = statement.where(app_type_ids_filter)
         if flow_type is not None:
             statement = statement.where(sub_query.c.flow_type == flow_type)
         if user_id is not None:
@@ -812,7 +811,13 @@ class FlowDao(FlowBase):
         return clause
 
     @classmethod
-    def _build_apps_subquery(cls, *, app_state_in: set[str] | None = None):
+    def _build_apps_subquery(
+        cls,
+        *,
+        app_state_in: set[str] | None = None,
+        app_type_ids: dict[int, list[str]] | None = None,
+        include_tenant: bool = False,
+    ):
         """Build the workflow+assistant+hosted-app ``UNION ALL`` subquery with tenant isolation.
 
         The ``do_orm_execute`` auto-filter (see ``core/database/tenant_filter.py``)
@@ -881,6 +886,27 @@ class FlowDao(FlowBase):
             # why "not visible even to the owner" needs no permission code.
             app_select = app_select.where(col(App.state).in_(sorted(app_state_in)))
 
+        if app_type_ids is not None:
+            # Filter by the owning type *before* UNION materialization/sorting.
+            # An empty mapping is match-nothing, never an unfiltered listing.
+            flow_select = flow_select.where(cls._build_app_type_ids_filter(Flow.__table__, app_type_ids))
+            assistant_select = assistant_select.where(
+                Assistant.id.in_(
+                    [str(value) for value in (app_type_ids.get(FlowType.ASSISTANT.value) or ()) if value is not None]
+                )
+            )
+            app_select = app_select.where(
+                App.id.in_(
+                    [str(value) for value in (app_type_ids.get(FlowType.HOSTED_APP.value) or ()) if value is not None]
+                )
+            )
+
+        if include_tenant:
+            # Only the telemetry export opts in. Existing list consumers keep
+            # their ten-column union and positional app_state contract.
+            flow_select = flow_select.add_columns(Flow.tenant_id.label("tenant_id"))
+            assistant_select = assistant_select.add_columns(Assistant.tenant_id.label("tenant_id"))
+            app_select = app_select.add_columns(App.tenant_id.label("tenant_id"))
         flow_clause = build_tenant_filter_clause(Flow.tenant_id)
         if flow_clause is not None:
             flow_select = flow_select.where(flow_clause)
@@ -1022,7 +1048,7 @@ class FlowDao(FlowBase):
         ``convert_flow_type`` already has a total fallback — so a new type
         widens a bucket, it cannot break the sync.
         """
-        sub_query = cls._build_apps_subquery()
+        sub_query = cls._build_apps_subquery(include_tenant=True)
 
         statement = select(
             sub_query.c.id,
@@ -1034,8 +1060,10 @@ class FlowDao(FlowBase):
             sub_query.c.status,
             sub_query.c.create_time,
             sub_query.c.update_time,
+            sub_query.c.tenant_id,
         )
         statement = statement.where(and_(sub_query.c.create_time >= start_time, sub_query.c.create_time < end_time))
+        statement = statement.order_by(sub_query.c.create_time, sub_query.c.id)
         if page and page_size:
             statement = statement.offset((page - 1) * page_size).limit(page_size)
         with get_sync_db_session() as session:
@@ -1053,6 +1081,7 @@ class FlowDao(FlowBase):
                         "status": one[6],
                         "create_time": one[7],
                         "update_time": one[8],
+                        "tenant_id": one[9],
                     }
                 )
             return data

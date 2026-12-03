@@ -844,7 +844,7 @@ async def build_list_env(tmp_path, monkeypatch):
     # pipeline works.
     seeded_ids: dict[int, list[str]] = {}
 
-    async def _collect_visible_app_ids(cls, actor, flow_type):
+    async def _collect_visible_app_ids_by_type(cls, actor, flow_type):
         del actor
         enabled = cls.enabled_app_types()
         if flow_type is None:
@@ -853,17 +853,18 @@ async def build_list_env(tmp_path, monkeypatch):
             types = [flow_type]
         else:
             types = []
-        ids: list[str] = []
+        ids: dict[int, list[str]] = {}
         for value in types:
+            ids[value] = []
             for resource_id in seeded_ids.get(value, ()):
                 if grant_all["value"] or granted.get(str(resource_id)):
-                    ids.append(str(resource_id))
+                    ids[value].append(str(resource_id))
         return ids
 
     monkeypatch.setattr(
         WorkFlowService,
-        "_collect_visible_app_ids",
-        classmethod(_collect_visible_app_ids),
+        "_collect_visible_app_ids_by_type",
+        classmethod(_collect_visible_app_ids_by_type),
     )
 
     async def _actor(login_user):
@@ -971,7 +972,7 @@ async def build_list_env(tmp_path, monkeypatch):
     def enable_runtime_layer(enabled: bool = True):
         monkeypatch.setattr(settings.app_runtime, "enabled", enabled)
 
-    def only_allow(resource_ids, actions=("use", "edit", "share")):
+    def only_allow(resource_ids, actions=("visible", "edit", "share")):
         grant_all["value"] = False
         for resource_id in resource_ids:
             granted[str(resource_id)] = set(actions)

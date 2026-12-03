@@ -57,7 +57,7 @@ export async function getDepartmentPathTreeApi(
 
 export async function createDepartmentApi(
   data: DepartmentCreateForm
-): Promise<any> {
+): Promise<Pick<DepartmentDetail, "id">> {
   return await axios.post(`/api/v1/departments/`, data)
 }
 
@@ -144,6 +144,7 @@ export async function getDepartmentMembersApi(
 export interface GlobalMemberSearchRow {
   user_id: number
   user_name: string
+  avatar?: string | null
   external_id?: string | null
   primary_department_dept_id: string
   primary_department_path: string

@@ -9,6 +9,8 @@
   border-radius: 4px;
   color: rgb(var(--brand-500));
   font: inherit;
+  font-size: var(--dsh-composer-font-size, inherit);
+  line-height: var(--dsh-composer-line-height, inherit);
   cursor: text;
   user-select: none;
 }

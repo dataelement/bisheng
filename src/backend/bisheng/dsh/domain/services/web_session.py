@@ -7,6 +7,7 @@ import jwt
 
 from bisheng.common.errcode.dsh import DshInvalidAccessTokenError
 from bisheng.dsh.domain.services.access import principal_scope
+from bisheng.user.application.platform_authentication import bind_platform_activity
 
 PREFIX = "dsh:web-session:"
 
@@ -21,6 +22,8 @@ async def create_web_session(runtime, authorization: str) -> dict:
     from bisheng.user.domain.models.user import UserDao
     from bisheng.user.domain.services.auth import AuthJwt
 
+    # Keep the wire contract for installed clients; platform credentials still
+    # undergo the same auth verification as the new bridge, without fallback.
     principal = await runtime.access.authenticate(authorization)
     # authenticate verified this exact JWT, including its expiration and grant.
     claims = jwt.decode(authorization[7:], options={"verify_signature": False})
@@ -66,5 +69,11 @@ async def validate_web_session(connection, subject: dict) -> None:
     state = getattr(connection, "state", None)
     if state is not None:
         from bisheng.dsh.application.session_activity import DshSessionActivity
+        from bisheng.user.application.dsh_session import desktop_auth_error
 
-        state.authenticated_activity = DshSessionActivity(runtime.sessions, principal)
+        if principal.platform_reference is not None:
+            bind_platform_activity(
+                connection, runtime.platform_sessions, authorization[7:], error_mapper=desktop_auth_error
+            )
+        else:
+            state.authenticated_activity = DshSessionActivity(runtime.sessions, principal)

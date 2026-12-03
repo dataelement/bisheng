@@ -1,15 +1,10 @@
 import { forwardRef, useCallback, useImperativeHandle, useLayoutEffect, useRef } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { Outlined } from 'bisheng-icons';
 import type { ClipboardEvent, CompositionEvent, KeyboardEvent, Ref, UIEvent } from 'react';
+import { InlineChatReference } from '../InlineChatReference';
+import type { ComposerReference, SentComposerReference } from './composerReferences';
+export type { ComposerReference } from './composerReferences';
 import { useComposerReferenceDeletion } from './useComposerReferenceDeletion';
-import '../inline-chat-reference.css';
-
-export interface ComposerReference {
-    key: string;
-    kind: 'skill' | 'tool' | 'space' | 'org' | 'tag';
-    label: string;
-}
 
 export interface ComposerEditorActions {
     focusAtSelection: () => void;
@@ -39,48 +34,86 @@ function applySelection(range: Range) {
     selection?.addRange(range);
 }
 
-/** Read the editable document while keeping reference identity separate from prompt text. */
-export function readComposerDocument(root: HTMLElement) {
-    const keys: string[] = [];
-    const visit = (node: Node): string => {
-        if (node.nodeType === Node.TEXT_NODE) return node.textContent || '';
-        if (!(node instanceof HTMLElement)) return '';
+function readComposerParts(root: HTMLElement) {
+    let text = '';
+    const positions: { key: string; offset: number }[] = [];
+    const visit = (node: Node): void => {
+        if (node.nodeType === Node.TEXT_NODE) {
+            text += node.textContent || '';
+            return;
+        }
+        if (!(node instanceof HTMLElement)) return;
         const key = node.dataset.composerReference;
-        if (key) { keys.push(key); return ''; }
-        if (node.tagName === 'BR') return node.nextSibling ? '\n' : '';
-        const content = Array.from(node.childNodes).map(visit).join('');
-        return /^(DIV|P)$/.test(node.tagName) && node !== root && node.previousSibling
-            ? `\n${content}` : content;
+        if (key) {
+            positions.push({ key, offset: text.length });
+            return;
+        }
+        if (node.tagName === 'BR') {
+            if (node.nextSibling) text += '\n';
+            return;
+        }
+        if (/^(DIV|P)$/.test(node.tagName) && node !== root && node.previousSibling) text += '\n';
+        node.childNodes.forEach(visit);
     };
-    return { text: visit(root), keys };
+    visit(root);
+    return { text, positions };
 }
 
-const referenceIcons = {
-    skill: Outlined.Skill,
-    tool: Outlined.Hammer,
-    space: Outlined.Book,
-    org: Outlined.FolderClose,
-    tag: null,
-};
-const iconMarkup = new Map<ComposerReference['kind'], string>();
+/** Read the editable document while keeping reference identity separate from prompt text. */
+export function readComposerDocument(root: HTMLElement) {
+    const { text, positions } = readComposerParts(root);
+    return { text, keys: positions.map(({ key }) => key) };
+}
+
+export function readSentComposerReferences(
+    root: HTMLElement,
+    references: ComposerReference[],
+): SentComposerReference[] {
+    if (!references.length) return [];
+    const { text, positions } = readComposerParts(root);
+    const start = text.length - text.trimStart().length;
+    const length = text.trim().length;
+    const byKey = new Map(references.map((reference) => [reference.key, reference]));
+    return positions.flatMap(({ key, offset }) => {
+        const reference = byKey.get(key);
+        if (!reference) return [];
+        return [{
+            kind: reference.kind,
+            label: reference.label,
+            offset: Math.max(0, Math.min(offset - start, length)),
+            ...(reference.is_tag ? { is_tag: reference.is_tag } : {}),
+        }];
+    });
+}
+
+export function insertComposerPrompt(root: HTMLElement, prompt: string): boolean {
+    const selection = root.ownerDocument.getSelection();
+    if (!selection || typeof root.ownerDocument.execCommand !== 'function') return false;
+    const { text, keys } = readComposerDocument(root);
+    const hasReferences = keys.length > 0;
+    if (!hasReferences && text === prompt) {
+        root.focus({ preventScroll: true });
+        return true;
+    }
+    const range = root.ownerDocument.createRange();
+    root.focus({ preventScroll: true });
+    range.selectNodeContents(root);
+    if (hasReferences) range.collapse(false);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    // Use the same native edit transaction as paste so input events and undo still work.
+    return root.ownerDocument.execCommand('insertText', false, hasReferences && text ? `\n\n${prompt}` : prompt);
+}
+
 
 function createReference(reference: ComposerReference) {
-    const token = document.createElement('span');
+    const template = document.createElement('template');
+    template.innerHTML = renderToStaticMarkup(
+        <InlineChatReference kind={reference.is_tag ? 'tag' : reference.kind} label={reference.label} />,
+    );
+    const token = template.content.firstElementChild as HTMLSpanElement;
     token.dataset.composerReference = reference.key;
     token.setAttribute('contenteditable', 'false');
-    token.className = 'dsh-inline-reference';
-    token.dataset.referenceKind = reference.kind;
-    token.title = reference.label;
-    // Only trusted icon components produce markup; resource names stay text nodes.
-    if (!iconMarkup.has(reference.kind)) {
-        const Icon = referenceIcons[reference.kind];
-        iconMarkup.set(reference.kind, Icon ? renderToStaticMarkup(<Icon size={14} aria-hidden="true" focusable="false" />) : '');
-    }
-    token.innerHTML = iconMarkup.get(reference.kind)!;
-    const label = document.createElement('span');
-    label.className = 'dsh-inline-reference-label';
-    label.textContent = reference.label;
-    token.append(label);
     return token;
 }
 

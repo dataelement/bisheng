@@ -6,8 +6,11 @@ from urllib.parse import unquote, urlsplit
 import rsa
 from fastapi import Depends, HTTPException, Request, UploadFile
 from loguru import logger
+from minio.error import MinioException
+from urllib3.exceptions import HTTPError
 
 from bisheng.common.constants.enums.telemetry import BaseTelemetryTypeEnum
+from bisheng.common.errcode.storage import BrowserObjectBucketError
 from bisheng.common.errcode.user import (
     AmbiguousAccountError,
     CaptchaError,
@@ -24,6 +27,7 @@ from bisheng.common.schemas.telemetry.event_data_schema import UserLoginEventDat
 from bisheng.common.services import telemetry_service
 from bisheng.common.services.config_service import settings
 from bisheng.core.cache.redis_manager import get_redis_client, get_redis_client_sync
+from bisheng.core.context.base import ContextError
 from bisheng.core.context.tenant import (
     DEFAULT_TENANT_ID,
     bypass_tenant_filter,
@@ -32,6 +36,7 @@ from bisheng.core.context.tenant import (
 )
 from bisheng.core.database import get_async_db_session
 from bisheng.core.logger import trace_id_var
+from bisheng.core.storage.browser_object_path import parse_browser_object_reference
 from bisheng.core.storage.minio.minio_manager import get_minio_storage, get_minio_storage_sync
 from bisheng.database.constants import AdminRole, DefaultRole
 from bisheng.database.models.department import DepartmentDao
@@ -202,10 +207,13 @@ class UserService:
 
         avatar = avatar.strip()
         path = urlsplit(avatar).path if "://" in avatar or avatar.startswith("/") else avatar.split("?", 1)[0]
-        path = unquote(path).lstrip("/")
-
-        if bucket and path.startswith(f"{bucket}/"):
-            path = path[len(bucket) + 1 :]
+        reference = parse_browser_object_reference(f"/{path.lstrip('/')}", bucket or "", "")
+        if reference:
+            path = unquote(reference[1])
+        else:
+            path = unquote(path).lstrip("/")
+            if bucket and path.startswith(f"{bucket}/"):
+                path = path[len(bucket) + 1 :]
 
         if path.startswith(AVATAR_OBJECT_PREFIX):
             return path
@@ -234,10 +242,22 @@ class UserService:
         return await minio_client.get_share_link(object_name)
 
     @classmethod
+    async def get_display_avatar_url(cls, user_id: int | None, avatar: str | None) -> str | None:
+        avatar = (avatar or "").strip()
+        if not avatar:
+            return None
+        try:
+            return await cls.get_avatar_share_link(avatar)
+        except (BrowserObjectBucketError, ContextError, MinioException, HTTPError, OSError, ValueError) as error:
+            # Avatar storage can fail independently of the verified profile or roster.
+            logger.warning("Avatar link unavailable for user {} ({})", user_id, type(error).__name__)
+            return None
+
+    @classmethod
     async def build_user_read(cls, user: User, **kwargs) -> UserRead:
         user_data = user.model_dump()
         user_data.update(kwargs)
-        user_data["avatar"] = await cls.get_avatar_share_link(user_data.get("avatar"))
+        user_data["avatar"] = await cls.get_display_avatar_url(user.user_id, user_data.get("avatar"))
         return UserRead(**user_data)
 
     @classmethod
@@ -439,9 +459,10 @@ class UserService:
 
         validate_account(user.external_id)
         validate_nickname(user.user_name)
-        db_user = User.model_validate(user)
+        # Validate the stored hash, not the RSA ciphertext (344 characters).
+        password_hash = cls.decrypt_md5_password_strict(user.password)
+        db_user = User.model_validate(user, update={"password": password_hash})
         db_user.source, db_user.delete, db_user.disable_source = "local", 0, None
-        db_user.password = cls.decrypt_md5_password_strict(user.password)
         # Under JudgmentadminDoes the user exist
         assigned_tenant_id = await cls._resolve_registration_tenant_id()
 
@@ -605,8 +626,8 @@ class UserService:
             return None
 
     @classmethod
-    async def user_login(cls, request: Request, user: UserLogin, auth_jwt: AuthJwt = Depends()):
-        from bisheng.api.services.audit_log import AuditLogService
+    async def authenticate_password(cls, request: Request, user: UserLogin):
+        """Validate password identity and Home policy without issuing credentials."""
 
         if await settings.aget_from_db("use_captcha"):
             if not user.captcha_key or not await verify_captcha(user.captcha, user.captcha_key):
@@ -791,13 +812,69 @@ class UserService:
                     exc,
                 )
 
-        # Fetch fresh token_version (sync_user may have just bumped it) and
-        # embed in the JWT payload so the middleware can reject stale tokens.
-        fresh_token_version = 0
-        try:
-            fresh_token_version = await UserDao.aget_token_version(db_user.user_id)
-        except Exception as exc:
-            logger.debug("aget_token_version failed for %d: %s", db_user.user_id, exc)
+        from bisheng.user.domain.schemas.password_identity import PasswordLoginIdentity
+
+        fresh_token_version = await UserDao.aget_token_version(db_user.user_id)
+        return PasswordLoginIdentity(
+            user=db_user,
+            tenant_id=tenant_id or DEFAULT_TENANT_ID,
+            role_ids=tuple(login_role_ids),
+            is_department_admin=login_is_department_admin,
+            token_version=fresh_token_version,
+            requires_tenant_selection=requires_tenant_selection,
+            tenants_list=tenants_list,
+        )
+
+    @classmethod
+    async def complete_password_login(cls, request, identity):
+        from bisheng.api.services.audit_log import AuditLogService
+
+        login_user = await LoginUser.init_login_user(
+            identity.user.user_id, identity.user.user_name, role_ids=identity.role_ids
+        )
+        AuditLogService.user_login(login_user, get_request_ip(request))
+        await telemetry_service.log_event(
+            user_id=identity.user.user_id,
+            event_type=BaseTelemetryTypeEnum.USER_LOGIN,
+            trace_id=trace_id_var.get(),
+            event_data=UserLoginEventData(method="password"),
+            tenant_id=identity.tenant_id,
+        )
+        entry = await LoginUser.user_entry_payload_for_read(
+            identity.user, role_ids=identity.role_ids, is_department_admin=identity.is_department_admin
+        )
+        return entry, login_user.is_global_super
+
+    @classmethod
+    async def user_login(cls, request: Request, user: UserLogin, auth_jwt: AuthJwt = Depends()):
+        """Compatibility adapter; identity validation is shared with /auth/login."""
+        from bisheng.api.services.audit_log import AuditLogService
+        from bisheng.user.domain.schemas.password_identity import PasswordLoginIdentity
+
+        identity = await cls.authenticate_password(request, user)
+        if not isinstance(identity, PasswordLoginIdentity):
+            return identity
+        db_user, tenant_id = identity.user, identity.tenant_id
+        login_role_ids = list(identity.role_ids)
+        login_is_department_admin = identity.is_department_admin
+        fresh_token_version = identity.token_version
+        requires_tenant_selection, tenants_list = identity.requires_tenant_selection, identity.tenants_list
+
+        if getattr(request, "headers", {}).get("origin") or settings.platform_auth.mobile_cutover_ready is True:
+            from bisheng.common.errcode.platform_auth import PlatformAuthError
+            from bisheng.user.domain.services.platform_transport import deliver, require_origin
+            from bisheng.user.platform_auth_runtime import platform_auth_service
+
+            if request.headers.get("origin"):
+                require_origin(request)
+            elif settings.platform_auth.mobile_cutover_ready:
+                raise PlatformAuthError(
+                    "client_upgrade_required", minimum_client_version=settings.platform_auth.minimum_client_version
+                )
+            issued = await platform_auth_service().issue(db_user.user_id, tenant_id or DEFAULT_TENANT_ID, "bisheng-web")
+            entry, _ = await cls.complete_password_login(request, identity)
+            issued["default_entry"] = entry.get("default_entry", issued["default_entry"])
+            return resp_200(deliver(auth_jwt.res, request, issued))
 
         # gen jwt token
         access_token = LoginUser.create_access_token(
@@ -832,6 +909,7 @@ class UserService:
             event_type=BaseTelemetryTypeEnum.USER_LOGIN,
             trace_id=trace_id_var.get(),
             event_data=UserLoginEventData(method="password"),
+            tenant_id=identity.tenant_id,
         )
 
         # Build response with tenant info. is_global_super is already a bool
@@ -905,22 +983,23 @@ class UserService:
         if len(content) > MAX_AVATAR_SIZE:
             raise HTTPException(status_code=400, detail="File size exceeds limit. Maximum size: 10MB")
 
+        user = await UserDao.aget_user(user_id)
+        if user is None or user.delete != 0:
+            raise UserValidateError()
+
         # Generate object name for MinIO
         file_ext = ALLOWED_AVATAR_TYPES[file.content_type]
         object_name = f"avatar/{user_id}/{generate_uuid()}{file_ext}"
 
-        # Upload to MinIO
+        # Prepare the response before changing the profile. Signing does not require the object to exist.
         minio_client = await get_minio_storage()
+        avatar_url = await minio_client.get_share_link(object_name)
         await minio_client.put_object(
             object_name=object_name,
             file=content,
             content_type=file.content_type,
         )
 
-        # Update user avatar in database
-        user = await UserDao.aget_user(user_id)
-        if user:
-            user.avatar = object_name
-            await UserDao.aupdate_user(user)
-
-        return await cls.get_avatar_share_link(object_name)
+        user.avatar = object_name
+        await UserDao.aupdate_user(user)
+        return avatar_url
