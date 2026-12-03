@@ -204,7 +204,7 @@ flowchart LR
 - 成功 `resp_200(data={"accepted_count":32,"ingest_status":"queued"})`。32 仅为示例；重复项也表示已接收，不能当成新轮数。外部 ES 后续失败记录日志，不回滚业务消息。
 - 客户端 1s 或 32 条 flush；单实例队列最多 256 条/512KiB，单次请求 timeout 5s，事件内存 TTL60s，最多两次网络重试且复用原 ID。溢出、过期、认证/连接变化时丢弃并汇总诊断；不阻塞模型或工具。认证刷新仅复用现有受控传输的一次刷新重试。
 - Desktop 新增 broker 白名单 `/v1/usage/events` 与 `EnterpriseService.reportUsageEvents()`，沿用 connectionKey/epoch、连接前后校验和取消。Headless 使用已有 Desktop session token；不能用通用 EnterpriseClient 的 web-cookie 交换替代这条凭证契约。登出/换账号/换服务器清理 pending、open spans 与订阅，旧事件不得由新账号代发。
-- 既有 `/dsh/config` 是冻结旧路径，在其能力响应中可选增 `usage_telemetry:{version:1}`；客户端旧版本忽略该字段，新版本缺协商则不启用。服务端settings为 `client_usage_telemetry.enabled=false`、`start_date:date|null=null`；仅enabled=true广告能力，start_date提供支持起点。关闭采集能力不禁止已有历史查询或显式补跑；不创建含config的新URL。
+- 既有 `/dsh/config` 是冻结旧路径，在其能力响应中可选增 `usage_telemetry:{version:1}`；客户端旧版本忽略该字段，新版本缺协商则不启用。服务端settings为 `client_usage_telemetry.enabled=true`、`start_date:date|null=null`；省略配置或只设起点时默认启用，显式 `enabled:false` 仍关闭。该默认值按 2026-12-03 用户指示调整，与审计开关独立；不覆写部署中已有的显式 false。仅enabled=true广告能力，start_date提供支持起点。关闭采集能力不禁止已有历史查询或显式补跑；不创建含config的新URL。
 - Headless在连接建立时协商该可选能力；30秒周期读取当前账户状态，Desktop沿既有broker状态/元数据刷新。这里不是30秒远程热探测；服务端运行中开关变更通过现有元数据刷新或重新连接/登录生效，与Beat配置按现有流程重载一致。
 
 #### ES mapping 与旧生产者
@@ -542,6 +542,7 @@ T+1记录 tenant/index/day、source/target件数、unknown/gap数量、bulk失�
 
 | 日期 | 改动 | 触发原因 |
 | --- | --- | --- |
+| 2026-12-03 | 按用户要求将采集开关默认改为 true，保留显式 false，更新 Compose 注释和 YAML 加载回归；不自动改写既有部署配置 | 109 实测后用户要求项目默认开启 |
 | 2026-12-01 | D1初版；明确source/provider边界、三张T+1表、普通闭合区间、租户默认1、固定API/静态组件适配及验证策略 | 用户确认spec S1后继续，进入设计阶段 |
 | 2026-12-02 | D1获用户确认；双仓采集、T+1、查询与隔离实现完成，补充实际owner/内部委派、挂载目录、ES响应/mapping与初始化竞态等契约，完成分层验证 | 按确认设计实施，修复独立审查、真实SDK隔离链路与提交后极端日历反例发现的问题 |
 | 2026-12-02 | 复评后修复旧用户增长停产、登录bypass丢埋点及新入口Cookie抢先鉴权；明确全局身份统计Root契约与日期游标边界 | 用户指示修复2个P1和1个P2，保持41条AC与历史读兼容规则 |

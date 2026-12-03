@@ -72,6 +72,23 @@ def test_retired_workflow_field_is_no_longer_declared():
     assert "workflow_conf" not in Settings.model_fields
 
 
+@pytest.mark.parametrize(
+    "body,enabled",
+    [
+        ("", True),
+        ("client_usage_telemetry: {}\n", True),
+        ("client_usage_telemetry:\n  enabled: true\n", True),
+        ("client_usage_telemetry:\n  enabled: false\n", False),
+        ("client_usage_telemetry:\n  start_date: 2026-12-03\n", True),
+    ],
+)
+def test_client_usage_defaults_on_and_preserves_explicit_opt_out(tmp_path, loader, body, enabled):
+    """Missing deployment configuration enables collection; explicit false still disables it."""
+    service, _ = loader
+    loaded = service.load_settings_from_yaml(_config(tmp_path, body))
+    assert loaded.client_usage_telemetry.enabled is enabled
+
+
 def test_known_fields_are_still_validated(tmp_path, loader):
     service, _ = loader
     path = _config(tmp_path, "cookie_conf:\n  jwt_token_expire_time: not-an-integer\n")

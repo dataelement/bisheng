@@ -643,3 +643,13 @@
 ## 任务评审记录
 
 已执行21项清单评审，结论LGTM，见[tasks-review.md](./tasks-review.md)与[逐项依据](./tasks-review-evidence.md)。本文件不增加用户确认停点。
+
+## 2026-12-03：默认采集开启修复
+
+- [x] 用户已明确将项目默认值改为开启；沿热修复流程，保留显式 false 与原 start_date。
+- [x] Settings 默认值、Compose 关闭示例及当前 design/e2e 前置同步。
+- [x] 新增 5 项真实 YAML loader 回归均通过；同选择与未修改 alpha2 对比无新增失败。
+- [x] Ruff、架构守卫及七维差异复核完成；既有模板夹具失败单列。
+- [x] 109 临时采集复测结束后恢复原配置，未部署本次默认值代码。
+
+详细结果：docs/reviews/dsh109-client-usage-txt-fix-20261203.md。

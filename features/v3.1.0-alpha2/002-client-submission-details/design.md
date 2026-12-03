@@ -85,7 +85,7 @@ flowchart LR
 | 位置 | 字段 | 类型与含义 |
 | --- | --- | --- |
 | `dsh_user_submission` | `query_text` | 必带 `string / null`；字符串是本次完整文本，纯附件为 `""`；无法完整采到为 null |
-| `dsh_user_submission` | `has_attachment` | 必带严格 boolean；支持的 file/image 任一存在即 true，纯文本为 false |
+| `dsh_user_submission` | `has_attachment` | 必带严格 boolean；file/image 内容块或当前输入中的规范 @文件引用任一存在即 true，普通文本为 false |
 | 原事件 | `submission_id / agent_session_id / root_session_id / accepted_at_ms` | 沿用原字段、身份及时间口径，不另造 ID |
 | 原始 ES `event_data` | `dsh_user_submission_query_text` | `text,index:false`；只保存于 `_source`，不建正文搜索索引 |
 | 原始 ES `event_data` | `dsh_user_submission_has_attachment` | `boolean` |
@@ -98,7 +98,9 @@ DTO 继续 `extra=forbid`，`has_attachment` 不接受字符串或数字转换�
 ### 4.3 客户端提取和大小控制
 
 - 在现有 `usage-harness.js` 内增加局部文本/附件提取函数，公开方法签名及声明保持；新增事件字段声明在 `usage-telemetry.d.ts` 同步。不引入 SDK 私有方法、底座修改或新依赖。
-- 先累计文本 UTF-8 长度再连接，避免为超限输入再复制大字符串；保留原字符串中的空白和换行。只支持当前公开 text/file/image 内容结构；不可识别内容不冒称完整正文，使用 null 并记录无正文的诊断计数。
+- 将本次输入的 text 块按原顺序连接，再按当前 Desktop 文件引用语法移除 `@path` / `@"path with spaces"`，并把附件标记设为 true；不读文件、不改变业务消息。连接后识别可覆盖跨 text 块的引用，同时避免将分块的邮件地址误识别为文件。规范 `@[label](dsh-session:...)` 会话引用、邮件以及未使用 @文件语法的普通路径仍作为正文。
+- 引用之外的空格、换行和标点保留，不 trim 混合正文；只有文件引用及空白时正文为 `""`。剩余正文超过 64 KiB UTF-8 或无法完整取得时为 null，附件标记仍保留；不可识别内容记无正文的诊断计数。接受点只能得到规范化后的输入，文件引用两侧的空白不反推为用户或编辑器所加。
+- 会话引用使用顺序扫描，已知无效闭合边界前的候选不重复扫描尾部；完整会话 token 一次跳过。这样保留允许嵌套 `[`、转义 `]` 及引号的会话标题，也避免未闭合 `@[` 重复输入造成正则回溯拖慢发送；不增加跨消息缓存。
 - 结果连同原事件序列化后若超过 128 KiB，将正文置 null，附件标记保留。JSON 转义的字节开销同样计入；不只用字符串长度判断。
 - flush 按队列顺序选择到期事件，逐条累计 `{version:1,events:[...]}` 的实际 JSON 字节及分隔符，满足 32 条且不超过 256 KiB。未选事件保留原 ID、等待下一批；网络重试不改变提交身份或正文。
 - 不增加本地落盘、重新补发业务消息或另一套队列。账号/租户/连接切换沿用现有 generation/epoch 隔离，旧异步事件不能归属新账号。
@@ -129,7 +131,8 @@ DTO 继续 `extra=forbid`，`has_attachment` 不接受字符串或数字转换�
 
 | 事实 | 不处理的后果 | 处理位置 |
 | --- | --- | --- |
-| 公开接受事件仍有文件/图片结构，后续模型投影可能已变成文本提示 | 附件提示被混入 Query，无法准确判断本次输入 | `usage-harness.js` 在接受点提取，不读模型投影 |
+| Desktop 非图片文件在输入阶段即成为 @文件引用文本，图片和 Web 上传则保留结构化内容块；并非所有附件在接受点都是 file/image | TXT 被记为 has_attachment=false，文件路径混入 Query | `usage-harness.js` 在接受点同时处理规范 @文件引用与 file/image；只改采集字段提取，不读模型投影或附件内容 |
+| 用跨整段文本的会话引用正则处理重复未闭合 @\[，64 KiB 本机诊断同步耗时约 947ms | 非关键采集拖慢用户发送 | 同文件顺序扫描并复用无效闭合边界；同一诊断约 2.75ms，仅为本机测量而非 SLA；覆盖带引号/嵌套括号标题和后续文件 |
 | 当前文本适配器 `textContent` 使用 `join('')` | 用 trim 或另加换行会改写原文 | 同一提取函数使用原顺序、空分隔符 |
 | 32 条 64 KiB 正文约 2 MiB，远超当前 256 KiB 批次 | 保留 slice(0,32) 会使整批失败 | `usage-telemetry.js` 同时按事件数和实际 JSON 字节组批 |
 | 64 KiB 控制字符转义后正文 JSON 可超过 384 KiB | 只限制 UTF-8 字节仍可能单条超限 | 单事件 JSON 预算；超限正文置 null，原文不截断 |
@@ -219,6 +222,7 @@ curl --fail-with-body "$BISHENG_BASE_URL/api/v1/dsh/usage-analytics/submissions/
 
 | 日期 | 改动 | 触发原因 |
 | --- | --- | --- |
+| 2026-12-03 | 修正 Desktop TXT 已在输入阶段序列化为 @文件引用的假设；采集字段提取去除文件引用并标记附件，保留其他正文及空白，补真实 Harness 与真机复测 | 109 U07/U09 暴露同一客户端代码缺陷 |
 | 2026-12-03 | D1 初稿：原提交事件两个字段、原始及 T+1 活动表扩展、授权固定分页明细；未实现 | S1 确认及用户明确“事件未发布，不考虑兼容” |
 | 2026-12-03 | 用户确认 D1；完成 QA 参考、任务拆解，开始双仓实现和行为测试 | 用户“确认” |
 | 2026-12-03 | 实现原事件双字段、严格 DTO、原 T+1 扩展及租户明细 API；补齐真实路由范围产物和首屏短页检查，明确同步失败响应 | 已确认 D1 的实现及逐层、跨仓行为验证；无新增兼容或生产机制 |
