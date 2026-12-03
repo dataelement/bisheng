@@ -1,6 +1,6 @@
 """F005 T028: the upgrade script copies only missing keys, previews by default, and is repeatable.
 
-覆盖 AC: AC-23
+覆盖 AC: AC-23, AC-30
 """
 
 from types import SimpleNamespace
@@ -10,17 +10,18 @@ import pytest
 
 from scripts import snapshot_child_model_defaults as script
 from test.llm.test_child_model_snapshot import CHILD, ROOT, own, put, world  # noqa: F401
+from test.llm.test_tenant_model_pricing import ROOT_PRICE, copies, priced  # noqa: F401
 
 ROOT_SUPER = SimpleNamespace(user_id=1, is_global_super=True, tenant_id=ROOT)
 
 
 @pytest.fixture
-def tenants(monkeypatch, world):  # noqa: F811
+def tenants(monkeypatch, priced):  # noqa: F811
     monkeypatch.setattr(script.TenantDao, "aget_children_ids_active", AsyncMock(return_value=[CHILD]))
     monkeypatch.setattr(
         script.TenantDao, "aget_by_ids", AsyncMock(return_value=[SimpleNamespace(id=CHILD, tenant_name="Child")])
     )
-    return world
+    return priced
 
 
 async def test_preview_reports_without_writing_and_apply_writes_the_same_result(tenants):
@@ -104,3 +105,15 @@ async def test_the_operator_is_loaded_without_a_web_token(monkeypatch):
     load.return_value = SimpleNamespace(is_global_super=False, tenant_id=ROOT)
     with pytest.raises(ValueError, match="Root global-super"):
         await repair.operator_identity(1)
+
+
+async def test_the_script_also_copies_missing_prices_of_every_non_archived_child(tenants):
+    """AC-30: the price step runs in the same command; preview writes nothing."""
+    preview, code = await script.snapshot_all(identity=ROOT_SUPER, apply=False)
+    assert code == 0 and preview["prices"] == [{"tenant_id": CHILD, "copied": [101], "root_price_missing": []}]
+    assert await copies(tenants) == {}
+    applied, _ = await script.snapshot_all(identity=ROOT_SUPER, apply=True)
+    assert applied["prices"] == preview["prices"]
+    assert await copies(tenants) == {(CHILD, 101): ROOT_PRICE}
+    again, _ = await script.snapshot_all(identity=ROOT_SUPER, apply=True)
+    assert again["prices"] == []
