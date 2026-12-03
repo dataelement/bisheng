@@ -4,6 +4,7 @@ import { Outlined } from "bisheng-icons";
 import { Button, Checkbox, Modal, SearchInput } from "@bisheng/ui";
 import { useLocalize } from "~/hooks";
 import { useKnowledgeSpaceAccess } from "~/hooks/useKnowledgeSpaceAccess";
+import { selectVisibleKnowledgeSpace } from "~/hooks/visibleKnowledgeAccess";
 import { useScrollRevealRef } from "~/hooks/useScrollRevealRef";
 import type { KnowledgeItem } from "./knowledgeTypes";
 
@@ -72,13 +73,14 @@ export function KnowledgePickerDialog({
     (available.length > 0 || hasSavedSpaces);
   const searchLabel = localize("dshChat.searchKnowledge");
 
-  const handleToggle = (id: string, name: string) => {
+  const handleToggle = (space: KnowledgePickerGroup["items"][number]) => {
+    const id = String(space.id);
     setDraft((current) => {
       const allowed = current.filter((item) => selectedIds.has(String(item.id)));
       return allowed.some((item) => String(item.id) === id)
         ? allowed.filter((item) => String(item.id) !== id)
         : allowed.length < MAX_SELECTED
-          ? [...allowed, { id, name, type: "space" }]
+          ? [...allowed, selectVisibleKnowledgeSpace(space)]
           : allowed;
     });
   };
@@ -185,7 +187,7 @@ export function KnowledgePickerDialog({
                       <Checkbox
                         checked={checked}
                         disabled={!checked && available.length >= MAX_SELECTED}
-                        onCheckedChange={() => handleToggle(id, item.name)}
+                        onCheckedChange={() => handleToggle(item)}
                         aria-label={item.name}
                       />
                       <Outlined.Notebook size={14} className="shrink-0 text-text-3" aria-hidden />

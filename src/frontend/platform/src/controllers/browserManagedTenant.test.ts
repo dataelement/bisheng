@@ -72,13 +72,17 @@ it('rejects a stale explicitly pinned mutation before sending it', async () => {
 it('uses the confirmed target in native WebSockets and preserves independent guest URLs', async () => {
   const t = await transport();
   await t.request.get('/api/v1/example');
+  const {setTenantScope} = await import('./API/admin');
+  await setTenantScope(65);
   expect(new URL(t.managementStreamUrl('ws://test/api/v1/workflow/chat/a?chat_id=b'))
-    .searchParams.get('management_tenant_id')).toBe('1');
+    .searchParams.get('management_tenant_id')).toBe('65');
   expect(new URL(t.managementStreamUrl('ws://test/api/v1/llm/workbench/asr/ws'))
-    .searchParams.get('management_tenant_id')).toBe('1');
+    .searchParams.get('management_tenant_id')).toBe('65');
   const events = new URL(t.managementStreamUrl('/api/v1/assistant/auto?task_id=a'));
-  expect(events.searchParams.get('management_tenant_id')).toBe('1');
+  expect(events.searchParams.get('management_tenant_id')).toBe('65');
   expect(events.searchParams.get('task_id')).toBe('a');
+  expect(new URL(t.managementStreamUrl('/api/v1/assistant/auto/description?assistant_id=a'))
+    .searchParams.get('management_tenant_id')).toBe('65');
   const guest = 'ws://test/api/v3/workflow/chat/a';
   expect(t.managementStreamUrl(guest)).toBe(guest);
 });

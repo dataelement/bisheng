@@ -201,6 +201,13 @@
 - **原因**：产品取消二选一；积分设置的币种切换与模型价格换算是两种行为，后者保持等值，前者改变每个积分对应的金额。
 - **何时重新考虑**：产品重新要求保持预算时，再恢复积分单价换算选项。
 
+### 决策 24：新租户只在创建时复制 Root 汇率
+
+- **备选**：A. 一直使用静态 6.72；B. 创建时复制 Root 汇率；C. 无设置时每次动态继承 Root。
+- **选定**：B（2026-12-03 用户确认）。后台新建、部门挂载和 SSO 挂载统一在租户创建事务内保存汇率快照，其余积分设置保持默认。已存在的目标设置不修改。
+- **原因**：新租户初值与 Root 一致，创建后的根/子租户修改互不影响；初始化失败不能留下创建完成但汇率未初始化的租户。
+- **何时重新考虑**：产品要求统一集中维护汇率时，再评审动态继承及既有租户迁移，不在本修复中回填。
+
 ---
 
 ## 4. 系统现状（接手必读）
@@ -218,6 +225,7 @@
 9. **发现与显示价格**：`POST /api/v1/llm/models/discover` → `LLMService.discover_models` → `ModelDiscoveryService.discover` → `discovered_model_prices`；匹配行补参考价，前端 `DiscoveredModelPrice` 显示价格或默认免费提示。自部署列表和 Azure 模型目录不显示缺参考价提示。
 10. **价格编辑**：`ModelPriceFields` → `useUsdCnyRate` 读取积分设置汇率 → 校验换算结果后更新草稿；保存时 `ModelPriceConfirm` 确认变化后调用原保存接口。收起/展开配置保留同一编辑器实例。
 11. **积分设置**：`CreditSettingsPanel` 确认币种切换后只改草稿币种，积分单价数字不变；保存仍使用 `version` 检查。
+12. **新租户汇率初始化**：后台创建、部门挂载与 SSO 自动挂载共用 `tenant/application/tenant_creation.py` 的创建事务；创建 Tenant/Department 后调用 `DshCreditSettingRepository.ainitialize_tenant_exchange_rate`。分别在 Root 和目标租户的 `tenant_execution_scope + strict_tenant_filter` 中读取，目标已存在设置时保留；仅复制 Root 当时汇率，Root 无行用 6.72，其他字段保持默认、`version=0`。初始化失败与租户/部门创建或挂载一起回滚；之后两租户独立维护，不回填旧租户。
 
 ### 4.2 关键数据结构
 
@@ -226,7 +234,7 @@
 | `llm_model.config.pricing` | `{currency, input, cache_read, cache_write, output, source, catalog_key, catalog_version, ref_key, revision}`，单价为十进制字符串（最多 6 位小数，上限 999999.999999），`cache_write` 可空 | 模型价格；`source` ∈ CATALOG / MANUAL / DEFAULT，由服务端判定 | 后台、计费取价、升级脚本 |
 | `UsageEvent.pricing` / `dsh_model_call.pricing` | `{currency, credit_value_micro, input_micro, cache_read_micro, cache_write_micro, output_micro[, usd_cny_rate_micro]}`，全部整数（×10⁶，计价币种） | 精简快照，不可变 | 结算、投影、恢复、身份哈希 |
 | `dsh_model_call.cost_micro` / `currency` | BIGINT / VARCHAR(3)，可空 | 本次花费 | 用量页、对账 |
-| `dsh_credit_setting` | 每租户 ≤ 1 行：currency、credit_value_micro（默认 10,000）、usd_cny_rate_micro、base_model_id、version、updated_by、时间 | 积分设置；无行时用默认值 | 计费、倍率、后台 |
+| `dsh_credit_setting` | 每租户 ≤ 1 行：currency、credit_value_micro（默认 10,000）、usd_cny_rate_micro、base_model_id、version、updated_by、时间 | 新租户初始化时仅汇率复制 Root、version=0；旧租户无行仍用静态默认值 | 计费、倍率、后台 |
 | `pricing_hint` | `{ratio: "0.28" | "<0.01" | null, base: bool, free: bool}` | 积分倍率展示 | 网页工作台、桌面、后台 |
 | 发现行 `catalog` | 可选 `{vendor, label, currency, input, output}`，价格为每百万 token 的十进制字符串 | 与保存补价复用匹配规则；未匹配不返回，Azure 模型目录不返回 | 模型选择弹框 |
 
@@ -270,7 +278,8 @@ billed_tokens = ⌈raw ÷ credit_value_micro⌉
 | `llm/api/pricing.py` | 价格表、匹配、改价接口的参数与鉴权 | 不写业务逻辑 |
 | `dsh/domain/schemas/pricing.py`、`services/pricing.py` | 快照、算价、倍率 | 不访问数据库 |
 | `dsh/infrastructure/usage_contract.py` | 统一 token 口径 | 不算价 |
-| `dsh/domain/repositories/credit_setting.py` | 积分设置读写、乐观锁、审计 | 不缓存 |
+| `dsh/domain/repositories/credit_setting.py` | 积分设置读写、乐观锁、审计；在 caller 事务内初始化新租户汇率快照 | 不缓存、不回填旧租户 |
+| `tenant/application/tenant_creation.py` | 后台新建、部门挂载和 SSO 挂载的 Tenant/Department/积分设置原子初始化 | 不动态联动 Root 后续改价 |
 | `dsh/api/endpoints/credit_pricing.py` | 积分设置、价格摘要接口 | 不 import llm 模块 |
 | `scripts/backfill_model_pricing.py` | 升级补价：预检 / `--apply` / `--check` 门禁 | 不在 Alembic revision 里改数据 |
 
@@ -299,6 +308,7 @@ billed_tokens = ⌈raw ÷ credit_value_micro⌉
 | 15 | 不限额员工 `/dsh/usage` 返回 int64 上限，桌面要求安全整数（读代码推断，未实测） | 账号页可能显示「用量暂不可用」 | 与本特性无关，单独提 |
 | 18 | `ModelPriceFields` 的换算快照是组件内状态，收起即卸载会丢失（`ModelPriceFields.currency.test.tsx` 实际交互复现） | `2.4 CNY → USD → 收起/展开 → CNY` 得到 `2.400001` | `ModelItem` 首次展开后保留挂载，决策 22 |
 | 19 | 合法原价换算后仍可能超限；无效价格无法通过 `samePrices` 恢复快照（四个价格字段的回归测试验证） | `150000 USD` 变为 `1008000 CNY`，再切回只换标签，原价丢失且无法保存 | `ModelPriceFields` 应用前整体校验，超限保留原草稿 |
+| 20 | 新租户原来没有积分设置行，6.72 来自静态默认值，与 Root 保存的 6.721 不同并非精度截断 | 把差异当成舍入问题只调整显示精度，无法满足初始化一致；动态读取 Root 又会破坏创建后的独立配置 | 创建事务一次性保存汇率快照；`test_credit_exchange_rate_initialization.py` 覆盖三创建入口、缺 Root 配置、独立修改和事务回滚 |
 
 ---
 
@@ -369,3 +379,4 @@ billed_tokens = ⌈raw ÷ credit_value_micro⌉
 | 2026-11-12 | 后端实现：新增决策 20（管理员配置的辅助模型）；坑 16、17；Redis 与 MySQL 实测数字；错误码 10814 | 实施中发现与本地演练 |
 | 2026-12-02 | 同步 PR #2774：发现列表参考价、积分设置确认、价格换算与保存确认；补决策 21–23、发现字段与汇率依赖 | 合入前评审发现 design 与 AC-16/23/24 不一致 |
 | 2026-12-02 | 换算超限保留原草稿，收起后保留换算快照；新增坑 18、19 | PR #2774 两处币种换算问题的复现与修复 |
+| 2026-12-03 | 新租户创建事务一次性复制 Root 汇率，后台创建、部门挂载与 SSO 挂载共用；保留存量配置及静态缺省 | 用户确认新租户初始化继承、后续独立维护，替代新租户固定 6.72 的旧默认行为 |

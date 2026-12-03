@@ -1,6 +1,7 @@
 """Tests for unified tool pricing conversion, repository, API permissions/optimistic lock & tenant lifecycle (AC-01, AC-03..AC-10, AC-14)."""
 
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
@@ -227,6 +228,65 @@ async def test_tool_pricing_http_endpoints_permissions_and_conflict(monkeypatch,
             json={"pricing_mode": "CREDITS", "price": "1", "call_count": 1, "version": 1},
         )
         assert r_denied.status_code == 403
+
+
+@pytest.mark.parametrize("is_super,home_tenant,selected", [(True, 1, 2), (True, 1, 1), (False, 2, None)])
+async def test_tool_pricing_list_uses_admitted_tenant(monkeypatch, pricing_db, is_super, home_tenant, selected):
+    from contextlib import contextmanager
+
+    from bisheng.admin.application import request_admission
+    from bisheng.common.dependencies.user_deps import UserPayload
+    from bisheng.core.context.tenant import bypass_tenant_filter
+    from bisheng.core.database import tenant_filter
+    from bisheng.dsh.api.endpoints import tool_pricing as ep
+    from bisheng.dsh.api.router import router
+
+    tenant_filter.register_tenant_filter_events()
+    monkeypatch.setattr(
+        tenant_filter,
+        "_tenant_aware_tables",
+        tenant_filter._tenant_aware_tables | {"dsh_tool_pricing", "dsh_credit_setting"},
+    )
+    with bypass_tenant_filter(), Session(pricing_db) as session, session.begin():
+        session.add_all(
+            DshToolPricing(tenant_id=tenant_id, tool_id=tool_id, price_micro=price, updated_by=7)
+            for tenant_id, tool_id, price in [(1, 101, 500_000_000), (2, 201, 700_000_000)]
+        )
+
+    user = SimpleNamespace(user_id=7, tenant_id=home_tenant, is_global_super=is_super)
+    monkeypatch.setattr(request_admission, "authenticate_browser", AsyncMock(return_value=user))
+    monkeypatch.setattr(
+        request_admission,
+        "request_target",
+        AsyncMock(return_value=SimpleNamespace(tenant_id=selected, source="selected")),
+    )
+
+    @contextmanager
+    def session_scope():
+        with Session(pricing_db) as session, session.begin():
+            yield session
+
+    monkeypatch.setattr(ep, "_sync_session_scope", session_scope)
+    app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
+    app.include_router(router, prefix="/api/v1")
+    app.dependency_overrides[UserPayload.get_login_user] = lambda: user
+    request_admission.install_request_admission(app)
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.get(
+            "/api/v1/dsh/admin/tool-pricing",
+            headers={"X-Management-Tenant": str(selected)} if selected is not None else {},
+        )
+        target = selected or home_tenant
+        assert response.status_code == 200
+        assert response.headers["X-Management-Tenant"] == str(target)
+        items = response.json()["data"]["items"]
+        assert {key: item["price"] for key, item in items.items()} == (
+            {"101": "500"} if target == 1 else {"201": "700"}
+        )
+        if not is_super:
+            denied = await client.get("/api/v1/dsh/admin/tool-pricing", headers={"X-Management-Tenant": "1"})
+            assert denied.status_code == 409 and denied.json()["status_code"] == 19704
 
 
 async def test_child_tenant_copy_and_tool_delete_sync(monkeypatch, pricing_db):
