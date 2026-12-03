@@ -41,6 +41,7 @@ describe('training capability and dataset boundaries', () => {
         const changed = vi.fn(); render(<CreateTaskList dataType="video_text" files={[]} onChange={changed} />);
         fireEvent.click(screen.getByRole('button', { name: 'finetune.temporaryUpload' }));
         fireEvent.change(screen.getByLabelText('finetune.uploadDataset'), { target: { files: [new File(['data'], 'video.zip')] } });
+        await waitFor(() => expect(screen.getByRole('button', { name: 'finetune.datasetImportAndCheck' })).toBeEnabled());
         fireEvent.click(screen.getByRole('button', { name: 'finetune.datasetImportAndCheck' }));
         await waitFor(() => expect(changed).toHaveBeenCalledWith([dataset]));
     });
@@ -49,6 +50,7 @@ describe('training capability and dataset boundaries', () => {
         const changed = vi.fn(); render(<CreateTaskList dataType="video_text" files={[]} onChange={changed} />);
         fireEvent.click(screen.getByRole('button', { name: 'finetune.temporaryUpload' }));
         fireEvent.change(screen.getByLabelText('finetune.uploadDataset'), { target: { files: [new File(['data'], 'images.zip')] } });
+        await waitFor(() => expect(screen.getByRole('button', { name: 'finetune.datasetImportAndCheck' })).toBeEnabled());
         fireEvent.click(screen.getByRole('button', { name: 'finetune.datasetImportAndCheck' }));
         expect(await screen.findByRole('alert')).toHaveTextContent('finetune.datasetTypeMismatch');
         expect(changed).not.toHaveBeenCalled();
@@ -131,6 +133,7 @@ describe('formal single-page task submission', () => {
         await user.click(await screen.findByRole('option', { name: 'Qwen3-0.6B' }));
         fireEvent.click(screen.getByRole('button', { name: 'finetune.temporaryUpload' }));
         fireEvent.change(screen.getByLabelText('finetune.uploadDataset'), { target: { files: [new File(['data'], 'text.zip')] } });
+        await waitFor(() => expect(screen.getByRole('button', { name: 'finetune.datasetImportAndCheck' })).toBeEnabled());
         fireEvent.click(screen.getByRole('button', { name: 'finetune.datasetImportAndCheck' }));
         await screen.findByText('text.zip');
         fireEvent.change(screen.getByLabelText('finetune.param_max_steps'), { target: { value: '-1' } });
@@ -165,6 +168,7 @@ describe('single-package and epoch mode contract', () => {
         render(<CreateTaskList dataType="video_text" files={[old]} onChange={changed} />);
         fireEvent.click(screen.getByRole('button', { name: 'finetune.temporaryUpload' }));
         fireEvent.change(screen.getByLabelText('finetune.uploadDataset'), { target: { files: [new File(['data'], 'video.zip')] } });
+        await waitFor(() => expect(screen.getByRole('button', { name: 'finetune.datasetImportAndCheck' })).toBeEnabled());
         fireEvent.click(screen.getByRole('button', { name: 'finetune.datasetImportAndCheck' }));
         await waitFor(() => expect(changed).toHaveBeenCalledWith([dataset]));
     });
@@ -445,6 +449,7 @@ describe('temporary uploads remain outside the reusable dataset selector', () =>
         await waitFor(() => expect(listTrainingDatasets).toHaveBeenCalledOnce());
         fireEvent.click(screen.getByRole('button', { name: 'finetune.temporaryUpload' }));
         fireEvent.change(screen.getByLabelText('finetune.uploadDataset'), { target: { files: [new File(['data'], 'temporary.zip')] } });
+        await waitFor(() => expect(screen.getByRole('button', { name: 'finetune.datasetImportAndCheck' })).toBeEnabled());
         fireEvent.click(screen.getByRole('button', { name: 'finetune.datasetImportAndCheck' }));
         await screen.findByText('finetune.temporaryDataset');
         expect(screen.getByText('temporary.zip')).toBeVisible();

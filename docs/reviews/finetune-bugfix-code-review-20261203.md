@@ -95,3 +95,9 @@ Looks good. Ship. 独立复核了实际 Select 禁用语义、现有请求包装
 独立相关测试 33 项通过；最终组合 50 文件/328 项通过，1486 个严格类型文件、完整 lint（0 error）、i18n 与生产构建通过。没有新增健康状态表、调度器或通用配置层。
 
 Not checked: Real FT/GPU, live browser and network timeout behavior, MySQL/DM8, or deployment. Rechecks use the existing create-page entry or service-management refresh; this change adds no periodic health polling.
+
+## 同日本地上传 UI 增量复查
+
+独立只读复核 PASS，复跑上传与既有微调回归共 40 项通过。UI 沿用平台现有拖放区和文件卡片样式、共享按钮与已有进度条；保留任务上传 API、单文件手动校验、准确大小边界、错误详情和失败重试。没有复用固定 50 MiB 且自动上传的旧包装器，没有改动公共 UI 或引入依赖。
+
+复查发现并通过先红后绿回归修复两处实际异步问题：提取新文件期间不能提交旧候选，迟到的旧提取结果不能覆盖或清空新选择。最终实现仅跟踪当前选择事件；取消保留原候选，移除使旧结果失效，卸载后不接收进度或完成回调。进度 100% 后仍等待上传校验 API 结果，未把文件选择等同于校验成功。无未解决阻断。
