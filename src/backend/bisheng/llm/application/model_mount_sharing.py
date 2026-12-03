@@ -71,8 +71,10 @@ class ModelMountSharingApplication:
         _, child, providers = await self._facts(identity, parameters, pending=True)
         for server_id in providers:
             await self.ashare(identity=identity, server_id=server_id, **parameters)
-        shared = set(await LLMDao.aget_shared_server_ids_for_leaf(child.id, raise_on_error=True))
-        missing = [server_id for server_id in sorted(set(shared_server_ids)) if server_id not in shared]
+        missing = []
+        if shared_server_ids:
+            shared = set(await LLMDao.aget_shared_server_ids_for_leaf(child.id, raise_on_error=True))
+            missing = [server_id for server_id in sorted(set(shared_server_ids)) if server_id not in shared]
         for server_id in missing:
             await self.ashare(identity=identity, server_id=server_id, **parameters)
         return child, bool(providers or missing)

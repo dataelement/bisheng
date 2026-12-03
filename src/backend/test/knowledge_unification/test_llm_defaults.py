@@ -178,7 +178,8 @@ async def test_only_original_super_or_tenant_admin_can_write(business, case):
         assert not session.new and not session.dirty
 
 
-async def test_passive_model_creation_does_not_materialize_inherited_root_defaults(business, monkeypatch):
+async def test_passive_model_creation_never_copies_roots_defaults_into_a_child(business, monkeypatch):
+    """F005 AC-20: autofill may fill the child's own empty slots, but Root's values are never copied."""
     from contextlib import asynccontextmanager
 
     from bisheng.llm.domain.const import LLMModelType
@@ -215,8 +216,7 @@ async def test_passive_model_creation_does_not_materialize_inherited_root_defaul
             await ModelDefaultRepository().aget_own(check, key)
             for key in ("knowledge_llm", "evaluation_llm", "workflow_llm", "assistant_llm", "linsight_llm")
         ]
-        assert all(row is None for row in rows)
-        assert not (await check.execute(select(BusinessReferenceSet))).all()
+        assert all(row is None or "22" not in row.payload_json for row in rows)
 
 
 async def test_first_llm_fills_settings_added_after_the_first_model_logic(business, monkeypatch):

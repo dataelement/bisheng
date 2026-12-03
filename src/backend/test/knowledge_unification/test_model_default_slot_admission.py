@@ -83,7 +83,7 @@ async def test_missing_known_slot_is_empty_unknown_slot_is_denied(reads, native_
 
 
 @pytest.mark.parametrize("native_sync", [True, False])
-async def test_inherited_root_owner_does_not_authorize_child_and_revocation_is_fresh(reads, native_sync):
+async def test_root_owner_does_not_authorize_child_and_revocation_is_fresh(reads, native_sync):
     class Sharing:
         allowed = frozenset({2})
 
@@ -97,7 +97,7 @@ async def test_inherited_root_owner_does_not_authorize_child_and_revocation_is_f
     sharing = Sharing()
     reads.core.target_owners[next(iter(reads.core.target_owners))].sharing = sharing
     with Session(reads.engine) as session, session.begin():
-        native.seed_default(session, tenant_id=1, payload={"model_id": 22})
+        native.seed_default(session, tenant_id=101, payload={"model_id": 22})
     value = await admit(reads, native_sync, "evaluation_llm", ("model_id",))
     assert json.loads(value.payload_json)["model_id"] == 22
     sharing.allowed = frozenset()
@@ -117,7 +117,8 @@ async def test_offline_selected_slot_fails_without_blocking_other_slot(reads, na
         await admit(reads, native_sync, "knowledge_llm", ("extract_title_model_id",))
 
 
-async def test_native_management_http_keeps_invalid_inheritance_but_candidate_excludes_it(reads, monkeypatch):
+async def test_native_management_http_shows_a_child_none_of_roots_settings(reads, monkeypatch):
+    """F005 AC-20/AC-21: a child without its own row sees empty settings, not Root's."""
     from contextlib import asynccontextmanager
 
     from fastapi import FastAPI
@@ -189,9 +190,8 @@ async def test_native_management_http_keeps_invalid_inheritance_but_candidate_ex
         assert response.status_code == 200
         result = response.json()["data"]
         section = next(section for section in result["sections"] if section["key"] == "linsight_llm")
-        assert section["inherited_from_root"]
-        assert {reference["model_id"] for reference in section["references"]} == {22}
-        assert {reference["status"] for reference in section["references"]} == {"not_shared"}
+        assert section["inherited_from_root"] is False
+        assert 22 not in {reference["model_id"] for reference in section["references"]}
         candidates = await LLMService.get_workbench_llm_candidates(login_user=user)
         assert candidates.models == [] and candidates.chat_default_model_id is None
     finally:
@@ -209,13 +209,13 @@ async def test_selected_foreign_child_model_is_not_authorized_by_source_owner(re
         await admit(reads, native_sync, "knowledge_llm", ("qa_similar_model_id",))
 
 
-async def test_inherited_knowledge_embedding_uses_root_model_and_rejects_it_offline(reads):
-    """F002 AC-07: a knowledge default uses the existing root model admission."""
+async def test_child_knowledge_embedding_uses_root_model_and_rejects_it_offline(reads):
+    """F002 AC-07: a child's knowledge default referencing a Root model uses the root model admission."""
     with Session(reads.engine) as session, session.begin():
         session.execute(update(LLMModel).where(LLMModel.id == 22).values(model_type="embedding"))
-        native.seed_default(session, tenant_id=1, key="knowledge_llm", payload={"embedding_model_id": 22})
+        native.seed_default(session, tenant_id=101, key="knowledge_llm", payload={"embedding_model_id": 22})
     value = await reads.facade.arequire_default_projection("knowledge_llm", ("embedding_model_id",))
-    assert value.source_key.tenant_id == 1
+    assert value.source_key.tenant_id == 101
     assert json.loads(value.payload_json)["embedding_model_id"] == 22
     with Session(reads.engine) as session, session.begin():
         session.execute(update(LLMModel).where(LLMModel.id == 22).values(online=False))
