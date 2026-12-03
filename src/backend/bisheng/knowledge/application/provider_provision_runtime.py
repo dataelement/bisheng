@@ -481,10 +481,43 @@ async def _debug(client, id_, *, input_text, options, image):
 
 
 # A reasoning model answers the probe in tens of seconds unless the answer is
-# capped. `options` is WeKnora's own debug contract (max_tokens/thinking); a
-# vendor that rejects it is probed again without it, so the receipt is never
-# weakened by an option the model cannot honour.
-_PROBE_OPTIONS = '{"max_tokens": 32, "thinking": false}'
+# capped. `options` is WeKnora's own debug contract (max_tokens/thinking) and has
+# to stay a JSON *string*: the debug call is form-encoded, so a nested object
+# would be sent as something other than a JSON field.
+#
+# `thinking: false` does not actually stop every model from reasoning — observed
+# on deepseek-v4.1-flash-1017: with max_tokens=32 the upstream answered
+# finish_reason="length", content="", while spending all 32 tokens on hidden
+# reasoning. That is a probe-budget failure, not a broken model, so the cap is
+# declared here and escalated once when the budget runs out before any visible
+# answer. 2048 was verified against the same model: complete answer,
+# finish_reason="stop".
+_PROBE_MAX_TOKENS = 32
+_PROBE_ESCALATED_MAX_TOKENS = 2048
+_PROBE_OPTIONS = '{"max_tokens": %d, "thinking": false}'
+# A terse instruction leaves no room to interpret the request as a task worth
+# planning for, which is what invited the long silent reasoning above.
+_PROBE_INPUT = "Reply with OK only."
+_PROBE_VISION_INPUT = "Describe the pixel."
+
+
+def _probe_options(max_tokens: int) -> str:
+    return _PROBE_OPTIONS % max_tokens
+
+
+def _capped_before_answering(raw) -> bool:
+    """The provider did answer, but the token cap ended it before any visible text.
+
+    Only an explicit ``finish_reason="length"`` qualifies: an empty answer with
+    no such reason is the model genuinely returning nothing, which must stay a
+    failure rather than start a second, larger call.
+    """
+    if not isinstance(raw, dict):
+        return False
+    content = raw.get("content")
+    if isinstance(content, str) and content.strip():
+        return False
+    return raw.get("finish_reason") == "length"
 
 
 async def _probe_model(client, model, kind, instance, scope):
@@ -498,15 +531,28 @@ async def _probe_model(client, model, kind, instance, scope):
         and isinstance(version, str)
         and version.strip()
     )
-    input_text = "Describe the pixel." if kind == "vision" else "BiSheng health check"
+    input_text = _PROBE_VISION_INPUT if kind == "vision" else _PROBE_INPUT
     image = kind == "vision"
     started = time.monotonic()
     # Embeddings are fast already; capping generation only concerns chat/vision.
-    options = None if kind == "embedding" else _PROBE_OPTIONS
+    options = None if kind == "embedding" else _probe_options(_PROBE_MAX_TOKENS)
     data = await _debug(client, id_, input_text=input_text, options=options, image=image)
     if options is not None and data.get("ok") is not True:
         logger.info("weknora model probe retry without options id={} kind={}", id_, kind)
         data = await _debug(client, id_, input_text=input_text, options=None, image=image)
+        options = None
+    if options is not None and _capped_before_answering(data.get("raw_response")):
+        # No options left to relax, so the only lever is the allowance itself.
+        logger.info(
+            "weknora model probe hit max_tokens={} before any answer id={} kind={}; retrying with {}",
+            _PROBE_MAX_TOKENS,
+            id_,
+            kind,
+            _PROBE_ESCALATED_MAX_TOKENS,
+        )
+        data = await _debug(
+            client, id_, input_text=input_text, options=_probe_options(_PROBE_ESCALATED_MAX_TOKENS), image=image
+        )
     elapsed = time.monotonic() - started
     req = data.get("request") if isinstance(data.get("request"), dict) else {}
     ok = data.get("ok") is True
@@ -539,6 +585,21 @@ async def _probe_model(client, model, kind, instance, scope):
         )
     else:
         answer = raw["content"] if kind == "chat" else raw
+        if not (isinstance(answer, str) and answer.strip()):
+            # Say which of the two it was. "No answer" alone has been read as a
+            # dead model or a rejected key, when the receipt often proves the
+            # opposite: HTTP 200, tokens billed, and nothing left for the answer.
+            usage = raw.get("usage") if isinstance(raw, dict) else None
+            observations = data.get("observations") if isinstance(data.get("observations"), dict) else {}
+            logger.warning(
+                "weknora model debug returned no visible answer id={} kind={} finish_reason={!r} "
+                "completion_tokens={!r} reasoning_characters={!r}",
+                id_,
+                kind,
+                raw.get("finish_reason") if isinstance(raw, dict) else None,
+                usage.get("completion_tokens") if isinstance(usage, dict) else None,
+                observations.get("reasoning_characters"),
+            )
         _require(isinstance(answer, str) and answer.strip())
         if kind == "vision":
             _require(data["request"]["file"]["size"] == len(_PROBE_IMAGE))

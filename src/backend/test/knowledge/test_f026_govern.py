@@ -109,7 +109,13 @@ async def test_real_wiki_route_scopes_http_get(monkeypatch):
     )
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
         response = await client.get("/11/wiki/graph", headers={"Authorization": "browser", "X-API-Key": "browser-key"})
-    assert response.json()["data"] == {"nodes": [], "edges": []}
+    # A build that answers no per-request `meta` still opens the graph; the
+    # overview reports the count it returned and claims no truncation.
+    assert response.json()["data"] == {
+        "nodes": [],
+        "edges": [],
+        "meta": {"mode": "overview", "total": 0, "returned": 0, "truncated": False},
+    }
     assert calls == ["/api/v1/knowledgebase/library/wiki/source-revision", "/api/v1/knowledgebase/library/wiki/graph"]
     assert all(
         call.kwargs == {"resource_type": "knowledge_space", "resource_id": 11, "action": "visible"}

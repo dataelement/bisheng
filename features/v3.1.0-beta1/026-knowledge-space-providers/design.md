@@ -86,6 +86,19 @@
 - **验证。** 后端 `test/knowledge/test_f026_wiki.py` 34 例（含 overview 截断 meta、ego 透传、上游不认 mode 时拒绝、未知 mode 拒绝）；前端 `wikiGraphMerge.test.ts` + `ProviderWikiGraph.test.tsx` 19 例。均未做真实远端浏览器联调。
 
 
+### 4.1.4 模型探测的额度与失败口径（2026-12-03）
+
+现场（2026-12-02 23:26:21）创建知识空间被拦在模型验证，日志显示不是连不上、也不是 Key 无权限：问答模型的 debug 调用 HTTP 200、`ok: true`，但 `content: ""`、`finish_reason: "length"`，32 个 completion token 全部花在思考上（`reasoning_characters: 132`）。旧的 `_require(answer.strip())` 把这种「额度用尽、还没开始回答」当成模型不可用。
+
+- **额度分两档。** 首探仍是 `max_tokens=32`（普通模型约 1–2 秒），只有当回执是「`finish_reason="length"` 且没有任何可见回答」时，才用 2048 重探一次。同一模型实测 2048 得到完整回答、`finish_reason="stop"`、1333 completion tokens、约 8.4 秒。探测本身是并发的，所以预览增加的是最慢那次，不是各模型之和。
+- **`thinking:false` 不是保证。** 上游记录了关闭思考，结果仍含思考内容，因此不能靠这个参数下判断。
+- **提示词改短。** 由 `BiSheng health check` 改为 `Reply with OK only.`：前者会被当成一个值得规划的任务，正是长思考的来源。
+- **不误判两类失败。** `ok: false`（厂商不接受 `options`）仍走原来「去掉 options 再探」的路径；`finish_reason` 不是 `length` 的空回答仍是真失败，不重试。
+- **日志点明原因。** 最终仍无可见回答时，警告里带 `finish_reason`、`completion_tokens`、`reasoning_characters`，避免再被读成模型宕机。
+- **视觉探测无此项判定。** 其回执 `raw_response` 是字符串，没有 `finish_reason`，因此不参与截断重探。
+- **验证。** `test/knowledge/test_f026_probe_truncation.py` 7 例（截断重探、提示词、非 length 不重探、二次仍截断只重探一次、`ok:false` 不误判、日志内容、判定函数）；F026 相关 4 个文件共 116 例通过。未在真实 WeKnora + 该模型上重跑创建流程。
+
+
 ### 4.2 不设建库预设（2026-11-25）
 
 WeKnora 侧的常规修改不应要求同步修改毕昇配置，也不应让已建空间失效。
