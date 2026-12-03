@@ -22,6 +22,9 @@ const EditAssistantPage = lazy(() => import("@/pages/BuildPage/assistant/editAss
 const WorkBenchPage = lazy(() => import("@/pages/BuildPage/bench/DialogueWork"));
 const FlowPage = lazy(() => import("@/pages/BuildPage/flow"));
 const SkillToolsPage = lazy(() => import("@/pages/BuildPage/tools"));
+const CloudWorkbenchDetailPage = lazy(() =>
+  import("@/pages/BuildPage/dsh/CloudWorkbenchDetailPage").then(({ CloudWorkbenchDetailPage }) => ({ default: CloudWorkbenchDetailPage })),
+);
 const PluginWorkbenchPage = lazy(() =>
   import("@/pages/BuildPage/dsh/PluginWorkbenchPage").then(({ PluginWorkbenchPage }) => ({ default: PluginWorkbenchPage })),
 );
@@ -105,6 +108,8 @@ const privateRouter = [
       // Enterprise plugins and workbenches moved here from the Client page; its own menu
       // permission, independent of `build`. Administrators hold every menu key.
       { path: "build/plugins", element: <PluginWorkbenchPage />, permission: 'plugin_workbench' },
+      // F007: a cloud workbench's full detail page (the hosted-app page in cloud mode).
+      { path: "build/plugins/workbenches/:workbenchId", element: <CloudWorkbenchDetailPage />, permission: 'plugin_workbench' },
       { path: "build/dsh", element: <Navigate to="/build/plugins" replace /> },
       { path: "build/client", element: <WorkBenchPage />, permission: 'workstation' },
       { path: "build", element: <Navigate to="apps" replace /> },

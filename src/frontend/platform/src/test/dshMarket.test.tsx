@@ -34,7 +34,8 @@ const plugin: MarketPlugin = {
         manifest: { plugin: { name: "company-demo", display_name: "Company Demo", description: "Internal reporting", publisher: "Company", license: "MIT", desktop_min: "0.1.1", permissions: [], services: [] }, targets: { "darwin-arm64": {} } } }],
 };
 function view(admin = true, tenant = 2) {
-    return <userContext.Provider value={{ user: { user_id: 20, tenant_id: tenant, role: "user", is_child_admin: admin } } as ContextType<typeof userContext>}><PluginMarketPage /></userContext.Provider>;
+    // F007: the page keeps its section in the query string, so it needs a router like in the app.
+    return <MemoryRouter><userContext.Provider value={{ user: { user_id: 20, tenant_id: tenant, role: "user", is_child_admin: admin } } as ContextType<typeof userContext>}><PluginMarketPage /></userContext.Provider></MemoryRouter>;
 }
 beforeEach(() => {
     vi.clearAllMocks();
@@ -81,7 +82,7 @@ describe("DSH market administration", () => {
         await userEvent.setup().click(screen.getByRole("radio", { name: "workbenchSection" }));
         await screen.findByText("Workbench Demo");
         fireEvent.click(screen.getByRole("button", { name: "pagination.next" }));
-        await waitFor(() => expect(listMarketWorkbenches).toHaveBeenLastCalledWith(2, 2, expect.any(AbortSignal)));
+        await waitFor(() => expect(listMarketWorkbenches).toHaveBeenLastCalledWith(2, 2, expect.any(AbortSignal), undefined));
         await screen.findByText("Workbench Demo");
         fireEvent.click(screen.getByRole("button", { name: "delete" }));
         const confirmation = vi.mocked(bsConfirm).mock.calls[0][0];
@@ -97,7 +98,7 @@ describe("DSH market administration", () => {
         expect(confirmation.signal?.aborted).toBe(true);
         await screen.findByText("Tenant Seven Workbench");
         expect(screen.getByRole("radio", { name: "workbenchSection" })).toBeChecked();
-        expect(listMarketWorkbenches).toHaveBeenLastCalledWith(2, 1, expect.any(AbortSignal));
+        expect(listMarketWorkbenches).toHaveBeenLastCalledWith(2, 1, expect.any(AbortSignal), undefined);
         expect(screen.queryByRole("button", { name: "workbenchImport" })).not.toBeInTheDocument();
         await act(async () => { await confirmation.onOk?.(vi.fn()); });
         expect(deleteMarketWorkbench).not.toHaveBeenCalled();
@@ -211,7 +212,7 @@ describe("DSH market administration", () => {
         expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
         expect(screen.getByRole("button", { name: /^import$/ })).toBeInTheDocument();
         expect(within(screen.getByRole("table")).getAllByRole("button").map(button => button.textContent)).toEqual(["details", "permission:dialog.tabGrant", "delete"]);
-        expect(screen.getAllByRole("columnheader").map(cell => cell.textContent)).toEqual(["name", "version", "platform", "updated", "actions"]);
+        expect(screen.getAllByRole("columnheader").map(cell => cell.textContent)).toEqual(["name", "version", "platform", "origin", "status", "updated", "actions"]);
     });
     it("resets the page and tenant-bound data when the login tenant changes", async () => {
         const page = render(view()); await screen.findByText("Company Demo");
@@ -346,12 +347,12 @@ describe("DSH market administration", () => {
         await userEvent.setup().click(screen.getByRole("radio", { name: "workbenchSection" }));
         await screen.findByText("Workbench Demo");
         fireEvent.click(screen.getByRole("button", { name: "pagination.next" }));
-        await waitFor(() => expect(listMarketWorkbenches).toHaveBeenLastCalledWith(2, 2, expect.any(AbortSignal)));
+        await waitFor(() => expect(listMarketWorkbenches).toHaveBeenLastCalledWith(2, 2, expect.any(AbortSignal), undefined));
         await screen.findByText("Workbench Demo");
         fireEvent.click(screen.getByRole("button", { name: "delete" }));
         vi.mocked(listMarketWorkbenches).mockResolvedValue({ data: [], total: 20 });
         await act(async () => { await vi.mocked(bsConfirm).mock.calls[0][0].onOk?.(vi.fn()); });
-        await waitFor(() => expect(listMarketWorkbenches).toHaveBeenLastCalledWith(2, 1, expect.any(AbortSignal)));
+        await waitFor(() => expect(listMarketWorkbenches).toHaveBeenLastCalledWith(2, 1, expect.any(AbortSignal), undefined));
     });
     it.each(["tenant", "unmount"])("invalidates a pending workbench confirmation on %s", async mode => {
         const page = render(view());

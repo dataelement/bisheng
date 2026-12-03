@@ -74,6 +74,7 @@ from bisheng.app_runtime.application.authorization import authorize_app, managem
 from bisheng.common.errcode.app_factory import AppStateConflictError
 from bisheng.common.errcode.app_publish import (
     AppNotOwnedBySubjectError,
+    AppPackageInvalidError,
     AppPublishRuntimeLayerDisabledError,
     AppSecretScanBlockedError,
 )
@@ -246,6 +247,7 @@ class PublishPipelineService:
                 app = await cls._assert_authorized(app_id, principal, tenant_id=tenant)
                 owner_user_id = app.owner_user_id
                 await require_owner_tenant(owner_user_id, tenant)
+                cls._assert_kind_unchanged(app, validated.manifest)
             else:
                 app = None
             if manifest_gate is not None:
@@ -381,6 +383,22 @@ class PublishPipelineService:
             raise AppNotOwnedBySubjectError(details={"reason": "target_unavailable"})
         return app
 
+    @staticmethod
+    def _assert_kind_unchanged(app, manifest: AppManifest) -> None:
+        """F005: a cloud workbench stays a cloud workbench.
+
+        Flipping the kind on an update would move the service between the app lists
+        and the enterprise market behind everyone's back, so the manifest has to agree
+        with what the first publish fixed on the row.
+        """
+        current = getattr(app, "kind", None) or "app"
+        if current != manifest.kind:
+            raise AppPackageInvalidError(
+                msg=f"应用类型不能从 {current} 改成 {manifest.kind}",
+                details={"reason": "kind_mismatch", "current": current},
+                hints=["保持清单里的 kind 与首次发布一致, 或新建一个项目"],
+            )
+
     @classmethod
     async def _create_draft(cls, manifest: AppManifest, *, owner_user_id: int, tenant_id: int, actor) -> str:
         """First publish: F054 creates the application row, F055 never does (决议-8 / 坑 26)."""
@@ -393,6 +411,7 @@ class PublishPipelineService:
             owner_user_id=owner_user_id,
             tenant_id=tenant_id,
             actor=actor,
+            kind=manifest.kind,
         )
 
     @classmethod

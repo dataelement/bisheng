@@ -51,7 +51,7 @@ interface ConfirmSpec {
   okTxt: string
 }
 
-function confirmAsync(spec: ConfirmSpec): Promise<boolean> {
+export function confirmAsync(spec: ConfirmSpec): Promise<boolean> {
   return new Promise((resolve) => {
     bsConfirm({
       title: spec.title,

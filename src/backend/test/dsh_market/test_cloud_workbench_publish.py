@@ -10,6 +10,13 @@ from bisheng.dsh_market.domain import permission as market_permission
 from test.dsh_market.test_workbench import MemoryStorage, archive
 
 
+def _user_table():
+    """F007: the market views look up publisher names in ``user``."""
+    from bisheng.user.domain.models.user import User
+
+    return User.__table__
+
+
 @pytest.fixture
 def service():
     """The in-memory market plus the ``app`` table a cloud workbench's view reads (F005)."""
@@ -26,6 +33,7 @@ def service():
     SQLModel.metadata.create_all(
         engine,
         tables=[table for name, table in SQLModel.metadata.tables.items() if name.startswith("dsh_market_")]
+        + [_user_table()]
         + [App.__table__],
     )
 
@@ -123,3 +131,33 @@ async def test_on_approved_registers_only_cloud_workbench_releases(monkeypatch):
     online.return_value = {"status": STATUS_APP_DELETED, "app_id": "app-1"}
     await handler.on_approved(7, {**payload, "kind": "workbench"})
     assert registered.await_count == 1
+
+
+async def test_the_management_list_filters_by_source_and_names_the_publisher(service, publish):
+    import json
+
+    record = await publish()
+    other = {
+        "name": "dsh-other-workbench",
+        "version": "0.12.7",
+        "repository": "git+https://github.com/example/dsh-other-workbench.git",
+        "main": "./desktop.js",
+        "exports": {".": "./desktop.js", "./client": "./client.js"},
+        "dsh": {
+            "bundle": {"patch": "./cordis.patch.yml"},
+            "client": {"platform": "web", "inject": ["dsh-desktop-workbenches"]},
+        },
+    }
+    extra = {
+        "package/package.json": json.dumps(other).encode(),
+        "package/cordis.patch.yml": b"- insert:\n    - id: other-workbench\n      name: dsh-other-workbench\n",
+    }
+    assert service.import_bundle(2, 20, archive(version="0.12.7", extra=extra))["status"] == "completed"
+    everything = service.repository.list(2)["data"]
+    assert {row["source"] for row in everything} == {"cloud", "import"}
+    cloud = service.repository.list(2, source="cloud")["data"]
+    assert [row["id"] for row in cloud] == [record["id"]]
+    assert all(row["source"] == "import" for row in service.repository.list(2, source="import")["data"])
+    # The publisher's name is looked up in ``user``; an unknown id and an administrator import answer None.
+    assert cloud[0]["publisher_user_id"] == 30 and cloud[0]["publisher_name"] is None
+    assert [row["id"] for row in service.repository.admin_candidates(2, "cloud")] == [record["id"]]

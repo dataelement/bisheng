@@ -106,5 +106,18 @@
   "cloudTag": "云端",
   "disabledTag": "已停用",
   "workbenchDisable": "停用",
-  "workbenchEnable": "启用"
+  "workbenchEnable": "启用",
+  "origin": "来源",
+  "status": "状态",
+  "originAdminImport": "后台导入",
+  "originEmployeeImport": "员工导入（{{who}}）",
+  "originPublished": "员工发布（{{who}}）",
+  "statusOnline": "已上线",
+  "statusDisabled": "已停用",
+  "statusPending": "审批中",
+  "statusRejected": "已驳回",
+  "originAll": "全部来源",
+  "originFilterImport": "导入的工作台",
+  "originFilterCloud": "云端工作台",
+  "cloudDetailNotBound": "这个工作台没有绑定云端服务，或已被删除"
 }

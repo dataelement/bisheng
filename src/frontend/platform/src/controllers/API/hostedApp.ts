@@ -35,9 +35,30 @@ export type HostedAppPhase =
 
 export type HostedAppAction = 'visible' | 'edit' | 'manage_permission' | 'delete' | 'publish' | 'unpublish'
 
+/** F007: the enterprise workbench a cloud workbench's service is bound to. */
+export interface HostedAppBoundWorkbench {
+  id: string
+  revision: number
+  package_name: string
+  workbench_key: string | null
+  legacy_id: string | null
+  identity_kind: "repository" | "legacy"
+  display_name: string
+  current_version: { id: string; version: string }
+  source: "import" | "cloud"
+  publisher_user_id: number | null
+  publisher_name: string | null
+  disabled: boolean
+  review_state: "approved" | "pending" | "rejected"
+  updated_at: string
+}
+
 export interface HostedAppDetail {
   allowed_actions?: HostedAppAction[]
   app_id: string
+  /** F005: `workbench` is the cloud service of a cloud workbench. */
+  kind?: "app" | "workbench"
+  workbench?: HostedAppBoundWorkbench | null
   slug: string
   name: string
   description: string | null

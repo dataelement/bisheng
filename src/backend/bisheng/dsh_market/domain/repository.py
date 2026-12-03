@@ -314,6 +314,14 @@ class MarketRepository:
             if (v := versions.get(version_id)) is not None
         ]
         result["status"] = "published" if plugin.current_version_id and not plugin.disabled else "unpublished"
+        # F007: who imported it, for the management table's 「来源」 column.
+        result["publisher_name"] = None
+        if plugin.publisher_user_id:
+            from bisheng.user.domain.models.user import User
+
+            result["publisher_name"] = db.exec(
+                select(User.user_name).where(User.user_id == int(plugin.publisher_user_id))
+            ).first()
         return result
 
     # Authorization reads (F022). They report records whatever their business

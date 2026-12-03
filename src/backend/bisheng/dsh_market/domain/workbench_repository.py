@@ -335,6 +335,7 @@ class WorkbenchRepository:
             # F005: where the record came from and, for a cloud workbench, its service.
             "source": workbench.source,
             "publisher_user_id": workbench.publisher_user_id,
+            "publisher_name": WorkbenchRepository._publisher_name(db, workbench.publisher_user_id),
             "disabled": bool(workbench.disabled),
             "review_state": workbench.review_state,
             "cloud": WorkbenchRepository._cloud(db, workbench),
@@ -344,13 +345,24 @@ class WorkbenchRepository:
         return result
 
     @staticmethod
-    def _listed(tenant, *, include_disabled=True):
+    def _listed(tenant, *, include_disabled=True, source=None):
         # F005: a disabled workbench stays in the management list (to re-enable
-        # it) but is invisible to employees.
+        # it) but is invisible to employees. F007: the management list filters by source.
         clauses = (MarketWorkbench.tenant_id == tenant, MarketWorkbench.current_version_id.is_not(None))
+        if source:
+            clauses = (*clauses, MarketWorkbench.source == source)
         if include_disabled:
             return clauses
         return (*clauses, MarketWorkbench.disabled == false())
+
+    @staticmethod
+    def _publisher_name(db, user_id):
+        """Display name of the publisher / importer (F007), ``None`` for administrator records."""
+        if not user_id:
+            return None
+        from bisheng.user.domain.models.user import User
+
+        return db.exec(select(User.user_name).where(User.user_id == int(user_id))).first()
 
     def set_disabled(self, tenant, workbench_id, revision, disabled):
         """Disable / enable a workbench (F005); the revision guards concurrent edits."""
@@ -386,9 +398,9 @@ class WorkbenchRepository:
             return {"app_id": workbench.app_id, "slug": None, "state": None}
         return {"app_id": workbench.app_id, "slug": app[0], "state": app[1]}
 
-    def list(self, tenant, page=1, size=20):
+    def list(self, tenant, page=1, size=20, source=None):
         with self.sessions() as db:
-            clauses = self._listed(tenant)
+            clauses = self._listed(tenant, source=source)
             total = db.exec(select(func.count()).select_from(MarketWorkbench).where(*clauses)).one()
             rows = db.exec(
                 select(MarketWorkbench)
@@ -415,12 +427,12 @@ class WorkbenchRepository:
             ).all()
             return self._permission_records(rows)
 
-    def admin_candidates(self, tenant):
+    def admin_candidates(self, tenant, source=None):
         """Management rows in display order, before the manager-level filter (F003)."""
         with self.sessions() as db:
             rows = db.exec(
                 select(MarketWorkbench.id, MarketWorkbench.tenant_id, MarketWorkbench.revision)
-                .where(*self._listed(tenant))
+                .where(*self._listed(tenant, source=source))
                 .order_by(MarketWorkbench.updated_at.desc(), MarketWorkbench.id)
             ).all()
             return self._permission_records(rows)

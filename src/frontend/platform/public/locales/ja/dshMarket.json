@@ -106,5 +106,18 @@
   "cloudTag": "クラウド",
   "disabledTag": "停止中",
   "workbenchDisable": "停止",
-  "workbenchEnable": "有効化"
+  "workbenchEnable": "有効化",
+  "origin": "ソース",
+  "status": "状態",
+  "originAdminImport": "管理者がインポート",
+  "originEmployeeImport": "{{who}} がインポート",
+  "originPublished": "{{who}} が公開",
+  "statusOnline": "公開中",
+  "statusDisabled": "停止中",
+  "statusPending": "承認待ち",
+  "statusRejected": "却下",
+  "originAll": "すべてのソース",
+  "originFilterImport": "インポートしたワークベンチ",
+  "originFilterCloud": "クラウドワークベンチ",
+  "cloudDetailNotBound": "このワークベンチはクラウドサービスに紐づいていないか、削除されています"
 }

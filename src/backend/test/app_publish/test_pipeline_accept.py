@@ -102,6 +102,7 @@ async def test_first_deploy_creates_draft_app_via_f054_create_app(
     assert create["owner_user_id"] == OWNER_USER_ID
     assert create["tenant_id"] == ROOT_TENANT_ID
     assert create["name"] == "minimal-app"
+    assert create["kind"] == "app", "F005: the manifest's kind is fixed on the application at creation"
     async with publish_db() as session:
         assert await AppDao.aget(session, "app-created-by-f054") is None, "no app row is written by F055"
 

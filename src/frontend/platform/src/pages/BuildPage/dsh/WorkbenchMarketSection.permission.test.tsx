@@ -95,3 +95,21 @@ it("keeps every entry for an administrator", async () => {
     expect(screen.getByRole("button", { name: "permission:dialog.tabGrant" })).toBeVisible();
     expect(screen.getByRole("button", { name: "delete" })).toBeVisible();
 });
+
+it("shows origin and status, filters by source and opens the cloud detail page (F007)", async () => {
+    const cloud = { ...row, source: "cloud" as const, publisher_user_id: 30, publisher_name: "zhangsan", disabled: true, cloud: { app_id: "app-1", slug: "bidread", state: "stopped" } };
+    vi.mocked(market.getMarketContext).mockResolvedValue({ tenant_id: 2, is_admin: true, install_policy_editable: false });
+    vi.mocked(workbenches.listMarketWorkbenches).mockResolvedValue({ data: [cloud, row], total: 2 });
+    const user = userEvent.setup();
+    render(<WorkbenchMarketSection />);
+    expect(await screen.findByText("originPublished")).toBeVisible();
+    expect(screen.getByText("originAdminImport")).toBeVisible();
+    expect(screen.getByText("statusDisabled")).toBeVisible();
+    expect(screen.getByText("statusOnline")).toBeVisible();
+    expect(workbenches.listMarketWorkbenches).toHaveBeenLastCalledWith(2, 1, expect.anything(), undefined);
+    await user.click(screen.getByText("originFilterCloud"));
+    expect(workbenches.listMarketWorkbenches).toHaveBeenLastCalledWith(2, 1, expect.anything(), "cloud");
+    await user.click(screen.getAllByRole("button", { name: "details" })[0]);
+    expect(window.location.pathname).toBe(`/build/plugins/workbenches/${row.id}`);
+    expect(workbenches.getMarketWorkbench).not.toHaveBeenCalled();
+});

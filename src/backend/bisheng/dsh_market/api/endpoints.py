@@ -433,14 +433,17 @@ async def resume_workbench_import(
 async def admin_workbenches(
     page: int = Query(default=1, ge=1),
     size: int = Query(default=20, ge=1, le=100),
+    source: Literal["import", "cloud"] | None = Query(default=None),
     actor: MarketActor = Depends(market_admin),
     service=Depends(get_workbench_service),
 ):
     tenant_id = market_list_tenant(actor)
     if not actor.admin:
-        return resp_200(await market_permission.manager_workbenches(actor, service.repository, page=page, size=size))
+        return resp_200(
+            await market_permission.manager_workbenches(actor, service.repository, page=page, size=size, source=source)
+        )
     with tenant_execution_scope(tenant_id):
-        result = await call_workbench(service.list, tenant_id, page, size)
+        result = await call_workbench(service.list, tenant_id, page, size, source)
     return resp_200(_read_only_list(result, workbenches=True) if tenant_id != actor.tenant_id else result)
 
 

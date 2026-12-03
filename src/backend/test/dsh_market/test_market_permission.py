@@ -36,11 +36,20 @@ def hex_id(number):
     return f"{number:032x}"
 
 
+def _user_table():
+    """F007: the market views look up publisher names in ``user``."""
+    from bisheng.user.domain.models.user import User
+
+    return User.__table__
+
+
 @pytest.fixture
 def sessions():
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     SQLModel.metadata.create_all(
-        engine, tables=[table for name, table in SQLModel.metadata.tables.items() if name.startswith("dsh_market_")]
+        engine,
+        tables=[table for name, table in SQLModel.metadata.tables.items() if name.startswith("dsh_market_")]
+        + [_user_table()],
     )
 
     @contextmanager

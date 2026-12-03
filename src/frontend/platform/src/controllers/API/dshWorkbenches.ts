@@ -21,6 +21,8 @@ export interface MarketWorkbench {
     /** F005: `import` (uploaded package) or `cloud` (published cloud workbench). */
     source?: "import" | "cloud";
     publisher_user_id?: number | null;
+    /** F007: display name of the publisher / importer; null for administrator records. */
+    publisher_name?: string | null;
     disabled?: boolean;
     review_state?: "approved" | "pending" | "rejected";
     cloud?: { app_id: string; slug: string | null; state: string | null } | null;
@@ -78,9 +80,9 @@ export interface WorkbenchImport {
 const base = "/api/v1/dsh/market/admin/workbenches";
 const tenantHeaders = (tenant: number) => ({ "x-dsh-market-tenant": String(tenant) });
 
-export const listMarketWorkbenches = (tenant: number, page: number, signal?: AbortSignal) =>
+export const listMarketWorkbenches = (tenant: number, page: number, signal?: AbortSignal, source?: "import" | "cloud") =>
     request.get<unknown, MarketPage<MarketWorkbenchRow>>(base, {
-        params: { page, size: 20 }, signal, headers: tenantHeaders(tenant),
+        params: source ? { page, size: 20, source } : { page, size: 20 }, signal, headers: tenantHeaders(tenant),
     });
 
 export const transitionMarketWorkbench = (

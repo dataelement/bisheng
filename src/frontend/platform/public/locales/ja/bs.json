@@ -413,7 +413,6 @@
     "roleNameInputPlaceholder": "ロール名を入力（同一スコープ内で重複不可）",
     "roleType": "ロール種別",
     "roleScope": "適用範囲",
-    "roleType": "ロール種別",
     "roleTypeTenant": "テナント内ロール",
     "roleTypeShared": "プラットフォーム共有ロール",
     "roleTypeHint": "テナント内ロールは現在の操作対象に属します。共有ロールは適格なテナントで割り当てでき、プラットフォーム管理者のみが管理します。既存ロールの種別は変更できません。",
@@ -3548,6 +3547,31 @@
     },
     "permissions": {
       "managementPreviewTitle": "管理プレビュー"
+    },
+    "cloudWorkbench": {
+      "tag": "クラウド",
+      "back": "プラグインとワークベンチへ戻る",
+      "entryNote": "クラウドサービスに画面はありません。このアドレスはワークベンチから呼び出されます。",
+      "disable": "停止",
+      "enable": "有効化",
+      "disabled": "停止しました。クラウドサービスはオフラインです",
+      "enabled": "有効化しました。クラウドサービスを復帰しています",
+      "packageTitle": "ワークベンチパッケージ",
+      "packageName": "パッケージ名",
+      "identity": "ワークベンチ ID",
+      "version": "現在のバージョン",
+      "source": "ソース",
+      "sourcePublished": "{{who}} が公開",
+      "sourceImported": "管理者がインポート",
+      "updated": "更新日時",
+      "permissionTitle": "利用権限",
+      "permissionConfigure": "利用権限を設定",
+      "permissionHint": "デスクトップで誰がインストール・利用できるかは、企業ワークベンチの権限設定に従います。",
+      "deleteTitle": "クラウドワークベンチを削除",
+      "deleteConfirm": "「{{name}}」を削除すると従業員には表示されなくなります。サービスの記録は残り、再公開で復元できます。削除しますか？",
+      "deleteDesc": "削除後、従業員にはこのワークベンチが表示されません。サービスとデータは保持され、再公開で復元できます。所有者のみ実行できます。",
+      "blockedByEnabled": "削除する前にワークベンチを停止してください。",
+      "deleted": "クラウドワークベンチを削除しました"
     }
   },
   "dsh": {
@@ -3925,7 +3949,7 @@
     "server": "プラットフォームのアドレス",
     "copyServer": "アドレスをコピー",
     "login": "BiSheng にログイン",
-        "loginRequired": "まずウェブアカウントにログインしてください。ログイン後、このページに戻ってクライアントを認証できます。",
+    "loginRequired": "まずウェブアカウントにログインしてください。ログイン後、このページに戻ってクライアントを認証できます。",
     "confirm": "確認",
     "authorizeHelp": "{{name}}（{{tenant}}）として クライアント を認証します。ご自身がアプリで開始したログインであることを確認してください。",
     "authorize_without_tenant": "{{name}} として クライアント を認証します。ご自身がアプリで開始したログインであることを確認してください。",

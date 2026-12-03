@@ -620,3 +620,27 @@ async def test_mutation_response_keeps_other_existing_inactive_sources():
     old = result["items"][1]
     assert old["model"]["active"] is False and old["editable"] is True
     assert old["subject"] == {"type": "department", "id": "310", "name": None}
+
+
+# --- F007: a cloud workbench's service is not granted on its own -----------------
+
+
+async def test_grant_management_is_closed_for_cloud_workbench_services(monkeypatch):
+    from contextlib import asynccontextmanager
+    from unittest.mock import AsyncMock
+
+    from bisheng.database.models.app import AppDao
+    from bisheng.permission.application import resource_api
+
+    @asynccontextmanager
+    async def session():
+        yield "session"
+
+    monkeypatch.setattr("bisheng.core.database.get_async_db_session", session)
+    rows = {"svc": SimpleNamespace(kind="workbench"), "plain": SimpleNamespace(kind="app")}
+    monkeypatch.setattr(AppDao, "aget", AsyncMock(side_effect=lambda s, app_id: rows.get(app_id)))
+    assert await resource_api.grant_management_closed("app", "svc") is True
+    assert await resource_api.grant_management_closed("app", "plain") is False
+    assert await resource_api.grant_management_closed("app", "missing") is False
+    assert await resource_api.grant_management_closed("dsh_market_workbench", "svc") is False
+    AppDao.aget.assert_awaited()
