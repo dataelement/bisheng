@@ -115,10 +115,11 @@ async def test_aresolve_returns_empty_when_root_also_unset():
 
 
 @pytest.mark.asyncio
-async def test_aresolve_inherits_root_when_share_enabled():
-    """AC-03: own absent + Root row + share=1 → inherited=True."""
-    root_row = _mk_row(1, 'knowledge_llm', '{"shared": true}')
-    session = _mk_session_returning([None, root_row])
+@pytest.mark.parametrize('own_value', [None, ''])
+async def test_aresolve_never_falls_back_to_root(own_value):
+    """F005 AC-20: a Child without its own value reads nothing from Root."""
+    own = _mk_row(5, 'knowledge_llm', own_value) if own_value is not None else None
+    session = _mk_session_returning([own, _mk_row(1, 'knowledge_llm', '{"shared": true}')])
     with patch(
         'bisheng.llm.domain.models.tenant_system_model_config.get_async_db_session',
         _session_context(session),
@@ -129,49 +130,7 @@ async def test_aresolve_inherits_root_when_share_enabled():
         value, inherited, blocked = await TenantSystemModelConfigDao.aresolve(
             tenant_id=5, key='knowledge_llm',
         )
-    assert value == '{"shared": true}'
-    assert inherited is True
-    assert blocked is False
-
-
-@pytest.mark.asyncio
-async def test_aresolve_blocks_when_root_share_disabled():
-    """AC-06: own absent + Root row + share=0 → fallback_blocked=True, value None."""
-    root_row = _mk_row(1, 'knowledge_llm', '{"private": true}')
-    session = _mk_session_returning([None, root_row])
-    with patch(
-        'bisheng.llm.domain.models.tenant_system_model_config.get_async_db_session',
-        _session_context(session),
-    ), patch(
-        'bisheng.database.models.tenant.TenantDao.aget_by_id',
-        new=AsyncMock(return_value=_mk_root_tenant(share=False)),
-    ):
-        value, inherited, blocked = await TenantSystemModelConfigDao.aresolve(
-            tenant_id=5, key='knowledge_llm',
-        )
-    assert value is None
-    assert inherited is False
-    assert blocked is True
-
-
-@pytest.mark.asyncio
-async def test_aresolve_treats_empty_string_as_unset():
-    """A row with value='' must not be treated as a hit — same path as no row."""
-    own_empty = _mk_row(5, 'knowledge_llm', '')
-    root = _mk_row(1, 'knowledge_llm', '{"r": 1}')
-    session = _mk_session_returning([own_empty, root])
-    with patch(
-        'bisheng.llm.domain.models.tenant_system_model_config.get_async_db_session',
-        _session_context(session),
-    ), patch(
-        'bisheng.database.models.tenant.TenantDao.aget_by_id',
-        new=AsyncMock(return_value=_mk_root_tenant(share=True)),
-    ):
-        value, inherited, blocked = await TenantSystemModelConfigDao.aresolve(
-            tenant_id=5, key='knowledge_llm',
-        )
-    assert value == '{"r": 1}'
-    assert inherited is True
+    assert (value, inherited, blocked) == (None, False, False)
 
 
 # --- aupsert branches -------------------------------------------------------

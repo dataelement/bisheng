@@ -891,10 +891,6 @@ class LLMService:
         async def original(key, schema):
             async with get_async_db_session() as active:
                 resolved = await ModelDefaultRepository().aresolve(active, key.value)
-            # Adding a provider does not convert an active inherited default
-            # into a partial Child override or copy Root's configured IDs.
-            if resolved.inherited_from_root:
-                return None
             return schema.model_validate_json(resolved.own.payload_json) if resolved.own is not None else schema()
 
         # Every setting that takes a model is registered in system_model_autofill.SLOTS;

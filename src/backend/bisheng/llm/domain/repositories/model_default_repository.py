@@ -155,22 +155,14 @@ class ModelDefaultRepository:
         return self._record(await self._aread(session, self._statement(key, lock=for_update), False))
 
     def _resolve(self, key, *, lock):
+        # F005: every tenant reads only its own row. A child gets its own copy of
+        # Root's settings when it is mounted (child_model_snapshot) and never
+        # follows Root afterwards, so there is no fallback here.
         tenant_id = self._context(key)
-        topology = yield self._topology(tenant_id, lock=lock), True
         own = self._record((yield self._statement(key, lock=lock), False))
         if own is not None and own.value:
             return ResolvedModelDefault(tenant_id, key, own, own, False, False)
-        if tenant_id == ROOT_TENANT_ID:
-            return ResolvedModelDefault(tenant_id, key, own, None, False, False)
-        root = self._record((yield self._statement(key, root=True, lock=lock), True))
-        if root is None or not root.value:
-            return ResolvedModelDefault(tenant_id, key, own, None, False, False)
-        by_id = {row.id: row for row in topology}
-        root_tenant, child = by_id.get(ROOT_TENANT_ID), by_id.get(tenant_id)
-        inherited = bool(
-            root_tenant and child and child.parent_tenant_id == ROOT_TENANT_ID and root_tenant.share_default_to_children
-        )
-        return ResolvedModelDefault(tenant_id, key, own, root if inherited else None, inherited, not inherited)
+        return ResolvedModelDefault(tenant_id, key, own, None, False, False)
 
     def resolve(self, session, key, *, for_update=False):
         return self._drive(session, self._resolve(key, lock=for_update))
