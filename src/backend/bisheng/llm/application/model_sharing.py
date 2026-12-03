@@ -29,6 +29,19 @@ from bisheng.llm.domain.services.model_reference_service import ModelReferenceSe
 from bisheng.permission.application.model_sharing_projection import get_model_sharing_projection_application
 
 
+def selected_sharing_after(selected, before_subjects, active_children):
+    """F005: the chosen active children, plus inactive receivers kept as they are.
+
+    An inactive child is not offered for selection, so leaving it out of the
+    request must not revoke its existing share.
+    """
+    return tuple(sorted(set(selected) | (set(before_subjects) - set(active_children))))
+
+
+def _selected_command(server_id, child_ids):
+    return _hash({"operation": "model_share_server", "server_id": server_id, "child_ids": sorted(child_ids)})
+
+
 class ModelSharingApplication:
     def __init__(
         self,
@@ -142,25 +155,9 @@ class ModelSharingApplication:
             operator_id=saved.actor_user_id,
         )
         await request.call(sharing.aexecute, prepared)
-        # Sharing commands store only their digest, never provider credentials.
-        # Explicit ON/OFF is identifiable; child/mount commands retain the switch.
-        intent_enabled = None
-        for value in (False, True):
-            if saved.parameters["command_digest"] == _hash(
-                {"operation": "model_share_server", "server_id": server_id, "enabled": value, "child_id": None}
-            ):
-                intent_enabled = value
-                break
-        await self._finish_sharing(
-            request,
-            saved,
-            prepared,
-            sharing,
-            binding,
-            server_id=server_id,
-            intent_enabled=intent_enabled,
-            recovery=True,
-        )
+        # F005: the intent is whether the frozen receiver set is non-empty, so a
+        # recovery needs no command-specific knowledge.
+        await self._finish_sharing(request, saved, prepared, sharing, binding, server_id=server_id, recovery=True)
         return saved.parameters["command_digest"], prepared
 
     async def arecover_before_write(self, *, identity, server_id):
@@ -184,9 +181,72 @@ class ModelSharingApplication:
         command = _hash(
             {"operation": "model_share_server", "server_id": server_id, "enabled": enabled, "child_id": child_id}
         )
-        return await self._set_sharing(
+        result = await self._set_sharing(
             identity=identity, server_id=server_id, enabled=enabled, child_id=child_id, command=command
         )
+        if child_id is None and not enabled:
+            await self.aprune_unshared_children(identity=identity, server_id=server_id)
+        return result
+
+    async def aset_shared_children(self, *, identity, server_id, child_ids):
+        """F005: share the provider with exactly the chosen active children."""
+        if (
+            type(server_id) is not int
+            or server_id <= 0
+            or not isinstance(child_ids, (list, tuple))
+            or any(type(item) is not int or item <= 0 for item in child_ids)
+            or len(set(child_ids)) != len(child_ids)
+        ):
+            raise KnowledgeOperationPlanChangedError()
+        selected = tuple(sorted(child_ids))
+        active = await TenantDao.aget_children_ids_active(ROOT_TENANT_ID)
+        if not set(selected) <= set(active):
+            raise LLMModelNotAccessibleError()
+        result = await self._set_sharing(
+            identity=identity,
+            server_id=server_id,
+            enabled=bool(selected),
+            child_id=None,
+            command=_selected_command(server_id, selected),
+            selected=selected,
+        )
+        await self.aprune_unshared_children(identity=identity, server_id=server_id)
+        return result
+
+    async def aprune_unshared_children(self, *, identity, server_id):
+        """Remove this provider from the settings of every active child it is not shared with.
+
+        Driven by the actual shares, so it is safe to repeat: a failed prune is
+        completed by the next save of the same provider.
+        """
+        from bisheng.llm.application.child_model_snapshot import aprune_unshared_model_defaults
+
+        async with model_deletion_request(identity, references=self.references, plans=self.plans) as request:
+            if request.tenant_id != ROOT_TENANT_ID or not request.actor.super_admin:
+                raise LLMModelNotAccessibleError()
+            sharing = await self._permission(request)
+            snapshot = await request.call(sharing.aread, server_id=server_id)
+        active = await TenantDao.aget_children_ids_active(ROOT_TENANT_ID)
+        failures = []
+        for child_id in sorted(set(active) - set(snapshot.subjects)):
+            try:
+                await aprune_unshared_model_defaults(child_id, server_id, login_user=identity)
+            except Exception as error:
+                logger.exception("Could not remove provider {} from child {} model settings", server_id, child_id)
+                failures.append(error)
+        if failures:
+            raise failures[0]
+
+    async def apending_plan(self, *, identity, server_id):
+        """The unfinished sharing operation of a Root provider, for the edit form."""
+        async with model_deletion_request(identity, references=self.references, plans=self.plans) as request:
+            if request.tenant_id != ROOT_TENANT_ID or not request.actor.super_admin:
+                raise LLMModelNotAccessibleError()
+            async with model_write_phase(self.session_factory, request) as phase:
+                plan = await phase.call(self.providers.aactive_plan, phase.session, server_id=server_id)
+        if plan is None:
+            return None
+        return {"id": plan.id, "state": plan.model_execution_state, "operation": plan.operation}
 
     async def arepair_enabled_sharing(
         self, *, identity, server_id, expected_enabled, expected_version, expected_plan_id, adopt_only=False
@@ -231,7 +291,17 @@ class ModelSharingApplication:
         )
 
     async def _set_sharing(
-        self, *, identity, server_id, enabled, child_id, command, mounted=None, expected_intent=None, adopt_only=False
+        self,
+        *,
+        identity,
+        server_id,
+        enabled,
+        child_id,
+        command,
+        mounted=None,
+        expected_intent=None,
+        adopt_only=False,
+        selected=None,
     ):
         if mounted is not None:
             from bisheng.llm.domain.repositories.model_mount_sharing_repository import MountedModelShare
@@ -248,7 +318,7 @@ class ModelSharingApplication:
             recovered = await self._recover_previous(request, server_id=server_id)
             if recovered is not None and recovered[0] == command:
                 return await self._sharing_result(
-                    request, recovered[1], server_id=server_id, enabled=enabled, child_id=child_id
+                    request, recovered[1], server_id=server_id, enabled=enabled, child_id=child_id, selected=selected
                 )
             progress = {"preparation": None}
             try:
@@ -262,6 +332,7 @@ class ModelSharingApplication:
                     progress=progress,
                     expected_intent=expected_intent,
                     adopt_only=adopt_only,
+                    selected=selected,
                 )
             except BaseException:
                 if progress["preparation"] is not None:
@@ -279,10 +350,22 @@ class ModelSharingApplication:
                 raise
 
     async def _execute_sharing(
-        self, request, *, server_id, enabled, child_id, command, mounted, progress, expected_intent, adopt_only
+        self,
+        request,
+        *,
+        server_id,
+        enabled,
+        child_id,
+        command,
+        mounted,
+        progress,
+        expected_intent,
+        adopt_only,
+        selected,
     ):
         legacy_snapshot = None
-        if child_id is not None or expected_intent is not None:
+        guarded = expected_intent is not None or (child_id is not None and mounted is None)
+        if guarded:
             async with model_write_phase(self.session_factory, request) as phase:
                 await phase.call(self.providers.alock_provider, phase.session, server_id=server_id)
                 observed_intent = await phase.call(self.intents.aread, phase.session, server_id=server_id)
@@ -294,7 +377,7 @@ class ModelSharingApplication:
             await self._check_mounted(phase, mounted)
             if provider.tenant_id != ROOT_TENANT_ID:
                 raise LLMModelNotAccessibleError()
-            if child_id is not None or expected_intent is not None:
+            if guarded:
                 intent = await phase.call(self.intents.aread, phase.session, server_id=server_id)
                 pin = (intent.enabled, intent.version, intent.plan_id) if intent else (None, 0, None)
                 if expected_intent is not None and pin != expected_intent:
@@ -324,6 +407,11 @@ class ModelSharingApplication:
             if not before.subjects:
                 raise KnowledgeOperationPlanChangedError()
             after = before.subjects
+        elif selected is not None:
+            children = await request.call(TenantDao.aget_children_ids_active, ROOT_TENANT_ID)
+            if not set(selected) <= set(children):
+                raise LLMModelNotAccessibleError()
+            after = selected_sharing_after(selected, before.subjects, children)
         elif child_id is not None:
             children = await request.call(TenantDao.aget_children_ids_active, ROOT_TENANT_ID)
             if child_id not in children:
@@ -375,12 +463,15 @@ class ModelSharingApplication:
             sharing,
             binding,
             server_id=server_id,
-            intent_enabled=enabled if child_id is None else None,
             mounted=mounted,
         )
-        return await self._sharing_result(request, prepared, server_id=server_id, enabled=enabled, child_id=child_id)
+        return await self._sharing_result(
+            request, prepared, server_id=server_id, enabled=enabled, child_id=child_id, selected=selected
+        )
 
-    async def _sharing_result(self, request, prepared, *, server_id, enabled, child_id):
+    async def _sharing_result(self, request, prepared, *, server_id, enabled, child_id, selected=None):
+        if selected is not None:
+            return list(prepared.after)
         if not enabled:
             return list(prepared.before.subjects)
         if child_id is not None:
@@ -389,7 +480,7 @@ class ModelSharingApplication:
         return sorted(set(active) & set(prepared.after))
 
     async def _finish_sharing(
-        self, request, saved, prepared, sharing, binding, *, server_id, intent_enabled, mounted=None, recovery=False
+        self, request, saved, prepared, sharing, binding, *, server_id, mounted=None, recovery=False
     ):
         async with model_write_phase(self.session_factory, request) as phase:
             await phase.call(self.providers.alock_provider, phase.session, server_id=server_id)
@@ -414,22 +505,12 @@ class ModelSharingApplication:
                     plan_id=row.id,
                     guard=request.check,
                 )
-            if intent_enabled is not None:
-                await phase.call(
-                    self.intents.aset, phase.session, server_id=server_id, enabled=intent_enabled, plan_id=row.id
-                )
-            else:
-                # A new receiver also advances the producer version. An
-                # additive writer that froze recipients before this mount
-                # must retry rather than miss this newly received model.
-                intent = await phase.call(self.intents.aread, phase.session, server_id=server_id)
-                await phase.call(
-                    self.intents.aset,
-                    phase.session,
-                    server_id=server_id,
-                    enabled=intent.enabled if intent else True,
-                    plan_id=row.id,
-                )
+            # F005: the share list is the actual receiver set, so the intent is
+            # whether it is non-empty. Every command also advances the version:
+            # an additive writer that froze recipients earlier must retry.
+            await phase.call(
+                self.intents.aset, phase.session, server_id=server_id, enabled=bool(prepared.after), plan_id=row.id
+            )
             metadata = deepcopy(execution_metadata(row))
             metadata["ack"] = {"status": "shared", "operation_id": row.operation_id}
             if recovery:

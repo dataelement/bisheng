@@ -78,17 +78,24 @@ class TestMountTenantEndpoint:
             'parent_tenant_id': 1, 'status': 'active',
         }
 
+        pending = [{'key': 'workflow_llm', 'slots': ['workflow']}]
         with patch(
             'bisheng.tenant.api.endpoints.tenant_mount.TenantMountService.mount_child',
             new_callable=AsyncMock, return_value=fake_tenant,
+        ) as mount, patch(
+            'bisheng.tenant.api.endpoints.tenant_mount.TenantMountService.amodel_settings_pending',
+            new_callable=AsyncMock, return_value=pending,
         ):
             resp = client.post(
                 '/api/v1/departments/7/mount-tenant',
-                json={'tenant_code': 'acme', 'tenant_name': 'Acme'},
+                json={'tenant_code': 'acme', 'tenant_name': 'Acme', 'shared_server_ids': [12, 13]},
             )
         assert resp.status_code == 200
         body = resp.json()
         assert body.get('data', {}).get('id') == 2
+        # F005 AC-16 / AC-18: selected providers go to the service; empty slots come back.
+        assert mount.await_args.kwargs['shared_server_ids'] == [12, 13]
+        assert body['data']['model_settings_pending'] == pending
 
     def test_post_mount_tenant_nested_returns_400_22001(
         self, super_admin_payload,

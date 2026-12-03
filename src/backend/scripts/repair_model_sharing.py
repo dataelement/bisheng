@@ -8,6 +8,11 @@ Apply consumes the preview's exact intent/version under the provider lock. It
 never enables a previously disabled/unshared provider or bypasses a pending
 operation. Missing receiving policies are initialized; restrictions are kept.
 The short-lived operator credential stays in memory and is never printed.
+
+F005 (3.1.0): run this only as the v3.1.0-beta1 upgrade step, before any
+administrator saves a provider's share list. ``--apply`` shares an enabled
+provider with every active child, which was the meaning of the old switch; on a
+provider shared with selected children it would add the children left out.
 """
 
 from __future__ import annotations

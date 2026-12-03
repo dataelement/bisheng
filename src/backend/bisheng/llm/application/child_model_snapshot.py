@@ -200,3 +200,22 @@ async def asnapshot_child_model_defaults(child_id, *, login_user, only_missing=T
             if empty:
                 pending.append(PendingSlot(key, empty))
     return pending
+
+
+async def apending_model_slots(child_id):
+    """The child's settings slots that are still empty, read from its own rows."""
+    pending = []
+    with management_tenant_scope(child_id):
+        for key, schema in MODEL_DEFAULT_SCHEMAS.items():
+            own = await _read_own(key)
+            payload = json.loads(own.payload_json) if own is not None and own.payload_json else {}
+            empty = _pending(key, schema.model_validate(payload))
+            if empty:
+                pending.append(PendingSlot(key, empty))
+    return pending
+
+
+async def amissing_model_keys(child_id):
+    """Settings keys the child has no own row for; a mount snapshot fills them."""
+    with management_tenant_scope(child_id):
+        return [key for key in MODEL_DEFAULT_SCHEMAS if await _read_own(key) is None]

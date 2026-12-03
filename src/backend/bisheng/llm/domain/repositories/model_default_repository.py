@@ -3,7 +3,7 @@
 import json
 from dataclasses import dataclass
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import select, update
 
 from bisheng.common.errcode.knowledge import (
     KnowledgeOperationPlanConflictError,
@@ -224,22 +224,6 @@ class ModelDefaultRepository:
         if result.rowcount != 1:
             raise KnowledgeOperationPlanConflictError(reason="model_default_changed")
         return ModelDefaultRecord(own.id, tenant_id, key, value)
-
-    def delete_override(self, session, key):
-        tenant_id = self._context(key)
-        if tenant_id == ROOT_TENANT_ID:
-            raise ResourceReferenceInvalidError(reason="model_default_root_cannot_inherit")
-        own = self.get_own(session, key, for_update=True)
-        if own is not None:
-            session.execute(delete(TenantSystemModelConfig).where(*self._where(tenant_id, key, own.id)))
-
-    async def adelete_override(self, session, key):
-        tenant_id = self._context(key)
-        if tenant_id == ROOT_TENANT_ID:
-            raise ResourceReferenceInvalidError(reason="model_default_root_cannot_inherit")
-        own = await self.aget_own(session, key, for_update=True)
-        if own is not None:
-            await session.execute(delete(TenantSystemModelConfig).where(*self._where(tenant_id, key, own.id)))
 
     @staticmethod
     def _slot_model_statement(ids):

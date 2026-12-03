@@ -49,46 +49,6 @@ class ModelMountSharingApplication:
                             providers.append(row.model_server_id)
                 return facts, child, tuple(sorted(set(providers)))
 
-    async def aenabled_server_ids(self, *, identity):
-        app = self.sharing
-        async with model_deletion_request(identity, references=app.references, plans=app.plans) as request:
-            if request.tenant_id != ROOT_TENANT_ID or not request.actor.super_admin:
-                raise LLMModelNotAccessibleError()
-            async with model_write_phase(app.session_factory, request) as phase:
-                candidates = await phase.call(app.intents.asharing_candidates, phase.session)
-            sharing = None
-            enabled = []
-            for server_id, explicit in candidates:
-                if explicit is True:
-                    enabled.append(server_id)
-                elif explicit is None:
-                    # Match the existing Root switch for pre-intent providers.
-                    # Defaults never grant access; only actual native sharing does.
-                    if sharing is None:
-                        sharing = await app._permission(request)
-                    snapshot = await request.call(sharing.aread, server_id=server_id)
-                    if snapshot.subjects:
-                        enabled.append(server_id)
-            return tuple(enabled)
-
-    async def areconcile_child(self, *, identity, child_id):
-        """A current explicit command repairs differences after mount/enable.
-
-        Failures remain visible as intent/actual coverage gaps; an active frozen
-        command is never replaced or expanded by this lifecycle producer.
-        """
-        from loguru import logger
-
-        failures = []
-        for server_id in await self.aenabled_server_ids(identity=identity):
-            try:
-                await self.sharing.aset_sharing(identity=identity, server_id=server_id, enabled=True, child_id=child_id)
-            except Exception as error:
-                logger.exception("Provider {} sharing to child {} requires recovery", server_id, child_id)
-                failures.append(error)
-        if failures:
-            raise failures[0]
-
     async def ashare(self, *, identity, server_id, **parameters):
         facts, _, _ = await self._facts(identity, parameters)
         return await self.sharing._set_sharing(
@@ -100,13 +60,22 @@ class ModelMountSharingApplication:
             mounted=facts,
         )
 
-    async def aresume(self, *, identity, **parameters):
+    async def aresume(self, *, identity, shared_server_ids=(), **parameters):
+        """Finish a mount retry: unfinished shares first, then the selected ones not yet shared.
+
+        Returns the child and whether anything was left to do. ``ashare`` is
+        idempotent for a provider that is already shared with the child.
+        """
+        from bisheng.llm.domain.models.llm_server import LLMDao
+
         _, child, providers = await self._facts(identity, parameters, pending=True)
-        if not providers:
-            return None
         for server_id in providers:
             await self.ashare(identity=identity, server_id=server_id, **parameters)
-        return child
+        shared = set(await LLMDao.aget_shared_server_ids_for_leaf(child.id, raise_on_error=True))
+        missing = [server_id for server_id in sorted(set(shared_server_ids)) if server_id not in shared]
+        for server_id in missing:
+            await self.ashare(identity=identity, server_id=server_id, **parameters)
+        return child, bool(providers or missing)
 
 
 async def get_model_mount_sharing_application():

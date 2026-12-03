@@ -267,13 +267,24 @@ class ModelDeletionApplication:
             return None, None
         sharing = await self._sharing(request)
         before = await request.call(sharing.aread, server_id=command.server_id)
-        if command.operation == "model_delete_server" or not command.server.share_to_children:
+        selected = (
+            getattr(command.server, "shared_child_ids", None) if command.operation != "model_delete_server" else None
+        )
+        if command.operation == "model_delete_server" or (selected is None and not command.server.share_to_children):
             after = ()
         else:
             from bisheng.database.models.tenant import TenantDao
+            from bisheng.llm.application.model_sharing import selected_sharing_after
 
             active = await request.call(TenantDao.aget_children_ids_active, 1)
-            after = tuple(sorted(set(before.subjects) | set(active)))
+            if selected is None:
+                after = tuple(sorted(set(before.subjects) | set(active)))
+            else:
+                if not set(selected) <= set(active):
+                    from bisheng.common.errcode.llm_tenant import LLMModelNotAccessibleError
+
+                    raise LLMModelNotAccessibleError()
+                after = selected_sharing_after(selected, before.subjects, active)
         prepared = await request.call(
             sharing.aprepare,
             before=before,
@@ -401,7 +412,8 @@ class ModelDeletionApplication:
                 info = LLMServerInfo(
                     **provider.model_dump(),
                     models=[LLMModelInfo(**model.model_dump()) for model in models],
-                    share_to_children=command.server.share_to_children if prepared_sharing is not None else False,
+                    share_to_children=bool(prepared_sharing.after) if prepared_sharing is not None else False,
+                    shared_child_ids=list(prepared_sharing.after) if prepared_sharing is not None else [],
                 )
                 if request.tenant_id == 1:
                     info.tenant_name = await phase.call(self.writer.aread_owner_name, phase.session)
@@ -416,7 +428,7 @@ class ModelDeletionApplication:
                     request=request,
                     server_id=command.server_id,
                     plan_id=row.id,
-                    enabled=command.server.share_to_children,
+                    enabled=bool(prepared_sharing.after) if prepared_sharing is not None else False,
                     new_model_ids=new_models,
                     prepared_sharing=prepared_sharing,
                 )

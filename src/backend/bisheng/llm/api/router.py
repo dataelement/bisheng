@@ -10,13 +10,11 @@ from bisheng.common.errcode.llm_tenant import LLMSystemConfigForbiddenError
 from bisheng.common.models.config import ConfigKeyEnum
 from bisheng.common.schemas.api import UnifiedResponseModel, resp_200
 from bisheng.core.context.tenant import get_current_tenant_id
-from bisheng.core.database import get_async_db_session
 from bisheng.database.models.audit_log import AuditLogDao
 from bisheng.database.models.tenant import ROOT_TENANT_ID
-from bisheng.llm.application.model_default import ModelDefaultApplication, current_model_default_tenant
+from bisheng.llm.application.model_default import current_model_default_tenant
 from bisheng.llm.application.model_default_read import get_model_default_read_runtime
 from bisheng.llm.domain.services.default_reference_extractor import MODEL_DEFAULT_SCHEMAS
-from bisheng.resource_reference.application.source_sync import notify_reference_sync
 from bisheng.utils.http_middleware import _check_is_global_super
 from bisheng.utils.mask_data import JsonFieldMasker
 
@@ -156,19 +154,25 @@ def _resolve_write_target(login_user: UserPayload) -> int:
 
 @router.get("/system-settings", response_model=UnifiedResponseModel)
 async def system_model_settings(
-    include_impact: bool = Query(False),
     login_user: UserPayload = Depends(UserPayload.get_tenant_admin_user),
 ):
     from bisheng.llm.application.system_model_settings import read_system_model_settings
 
-    return resp_200(data=await read_system_model_settings(login_user, include_impact=include_impact))
+    return resp_200(data=await read_system_model_settings(login_user))
 
 
-@router.get("/{server_id}/sharing-status", response_model=UnifiedResponseModel)
-async def model_sharing_status(server_id: int, login_user: UserPayload = Depends(UserPayload.get_tenant_admin_user)):
-    from bisheng.llm.application.model_sharing_status import ModelSharingStatusService
+@router.post("/{server_id}/sharing-preview", response_model=UnifiedResponseModel)
+async def model_sharing_preview(
+    server_id: int,
+    shared_child_ids: list[int] = Body(..., embed=True),
+    login_user: UserPayload = Depends(UserPayload.get_tenant_admin_user),
+):
+    """F005: what saving ``shared_child_ids`` would take away from the children removed from it."""
+    from bisheng.llm.application.model_sharing_preview import apreview_sharing_change
 
-    return resp_200(data=await ModelSharingStatusService().aget(identity=login_user, server_id=server_id))
+    return resp_200(
+        data=await apreview_sharing_change(identity=login_user, server_id=server_id, child_ids=shared_child_ids)
+    )
 
 
 @router.get("")
@@ -500,20 +504,3 @@ async def get_assistant_llm_list(request: Request, login_user: UserPayload = Dep
     """Get a list of optional models for the assistant"""
     ret = await LLMService.get_assistant_llm_list(request, login_user)
     return resp_200(data=ret)
-
-
-@router.post("/settings/defaults/{key}/inheritance", response_model=UnifiedResponseModel)
-async def restore_model_default_inheritance(
-    key: str,
-    login_user: UserPayload = Depends(UserPayload.get_tenant_admin_user),
-):
-    target = _resolve_write_target(login_user)
-    await _assert_can_write_system_config(login_user, target)
-    before = await _read_before_snapshot(target, key)
-    async with get_async_db_session() as session:
-        resolved = await ModelDefaultApplication.arestore_inheritance(session, key, login_user=login_user)
-        await session.commit()
-    await notify_reference_sync(target, "model_default", key)
-    config = json.loads(resolved.payload_json)
-    await _audit_system_config_update(login_user, key, target, before=before, after=None)
-    return resp_200(data=_envelope(config, resolved.inherited_from_root, resolved.fallback_blocked))

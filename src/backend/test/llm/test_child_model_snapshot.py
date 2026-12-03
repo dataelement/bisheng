@@ -270,3 +270,11 @@ async def test_snapshot_treats_a_null_own_value_as_missing(world):
 async def test_snapshot_never_writes_root(world):
     with pytest.raises(ValueError):
         await subject.asnapshot_child_model_defaults(ROOT, login_user=object())
+
+
+async def test_pending_slots_and_missing_keys_are_read_from_the_child_rows(world):
+    assert await subject.amissing_model_keys(CHILD) == list(subject.MODEL_DEFAULT_SCHEMAS)
+    pending = await subject.asnapshot_child_model_defaults(CHILD, login_user=object())
+    assert await subject.amissing_model_keys(CHILD) == []
+    # Reading the stored rows gives the same answer the snapshot returned.
+    assert await subject.apending_model_slots(CHILD) == pending

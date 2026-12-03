@@ -51,7 +51,7 @@
 
 - **备选**：
   - A. 在 `_finish_sharing` 的事务里，按 `before − after` 逐个改被移除子租户的配置。
-  - B. 新增幂等的整理函数 `prune_unshared_model_defaults(child_id, server_id)`：在子租户 context 下读它的五个栏目，删掉属于该 server、且该 server 当前没有共享给它的模型引用，然后走 `ModelDefaultApplication.asave` 保存。共享操作完成后（事务提交后）调用。每次保存共享时，对所有"活跃且不在 `after` 里"的子租户都调用一遍。
+  - B. 新增幂等的整理函数 `prune_unshared_model_defaults(child_id, server_id)`：在子租户 context 下读它的五个栏目，删掉属于该 server、且该 server 当前没有共享给它的模型引用，然后保存。共享操作完成后（事务提交后）调用。每次保存共享时，对所有"活跃且不在 `after` 里"的子租户都调用一遍。
 - **选定**：B。
 - **原因**：A 把跨租户写配置塞进提供方锁和权限事务，违反 C3 的写入方式，失败后也无法单独重试。B 以实际授权为准，不依赖这次操作的差集，所以：
   - 清理失败时，接口返回错误并提示重新保存；再次保存会重新整理。
@@ -61,6 +61,7 @@
   - 单值槽位：直接置空。
   - `assistant_llm.llm_list`：删掉对应项。如果删掉的是 `default` 项，不改其他项的 `default` 标记，空出来让管理员处理，不自动补。
   - `linsight_llm.models`：删掉对应项。`chat_default_model_id`、`linsight_default_model_id` 如果指向被删的模型，置空。
+- **写入方式**（实现时修订，2026-12-03）：整理不走 `ModelDefaultApplication.asave`，而是用只删不增的写入 `_write_removal`。它先锁行并核对读到的行没有变，再核对新内容的引用是旧内容引用的子集，然后 `aput` 并调用 `notify_reference_sync`。原因是 `asave` 会校验所有保留下来的模型都可调用：子租户自己的模型如果恰好下线，整理就会失败，被取消共享的模型也就清不掉。只删引用不会引入新的模型，所以不需要这项校验。
 - **代价**：每次保存共享都要读 N 个子租户的配置。N 是子租户数，目前在百以内；每个租户只读五行，可以接受。
 - **何时重新考虑**：子租户数到上千、保存共享明显变慢时，只对"本次被移除的 + 上次整理失败的"子租户执行整理。
 
@@ -72,7 +73,7 @@
 - **原因**：这套引用索引就是删除模型时影响确认用的数据，覆盖范围一致（应用、工作流、助手、知识空间、系统模型设置）。引用索引读超时、或者覆盖还没就绪时，返回 `check_complete=false`，前端提示"影响信息暂不可用"，仍然允许确认（AC-15）。这和删除模型的处理一样。
 - **被否方案**：预览只返回系统模型设置中会被清空的项，不查引用索引。这样实现简单，但 admin 看不到应用和工作流会失败，达不到 AC-11。
 - **何时重新考虑**：引用索引被替换，或删除模型时的影响确认改用别的数据源时，两边一起改。
-- **风险（待实现时验证）**：Root 超管切换到子租户的 management scope 后，各 source owner 的 `adisclose_sources` 是否都放行。如果有不放行的类型，这一类只显示计数，不显示名称。这个降级会在 tasks 里记录。
+- **风险（已核对，2026-12-03）**：Root 超管切换到子租户的 management scope 后，各 source owner 的 `adisclose_sources` 是否都放行。读代码的结论：在 `management_tenant_scope(child)` 下，各 owner 取到的当前租户就是该子租户，这和 Root 超管今天切到子租户视图查看来源名称走的是同一条路径。所以没有写临时探针测试；最终在 T041 的端到端验收中，用真实数据确认名称能显示。如果某一类不放行，这一类只显示计数，不显示名称。
 
 ### 决策 6：取消继承
 
@@ -144,7 +145,7 @@
 | `POST/PUT /api/v1/llm` 请求 | 新增 `shared_child_ids: list[int] \| null`；`share_to_children` 保留：只传 bool 时，`true` 等于当时全部活跃子租户，`false` 等于空清单（AC-09） |
 | `GET /api/v1/llm/info` 响应 | 新增 `shared_child_ids`、`sharing_pending_plan`（原 `sharing-status` 里的 `active_plan`）；`share_to_children = bool(shared_child_ids)` |
 | `POST /api/v1/llm/{id}/sharing-preview` | 新增，见决策 5 |
-| `GET /api/v1/llm/{id}/sharing-status` | 删除 |
+| `GET /api/v1/llm/{id}/sharing-status` | 删除接口。`ModelSharingStatusService` 保留，只给 `scripts/repair_model_sharing.py`（v3.1.0-beta1 升级步骤）使用；脚本说明里写明只能在管理员保存共享清单之前运行 |
 | `POST /api/v1/llm/settings/defaults/{key}/inheritance` | 删除 |
 | `GET /api/v1/llm/system-settings` | 删除 `include_impact` 参数和 `inheritance_impact` 字段；`inherited_from_root`、`fallback_blocked` 固定为 false |
 | 五个系统模型 GET 的 envelope | 字段不变，`inherited_from_root` 恒为 false |
@@ -204,3 +205,4 @@
 | 日期 | 改动 | 触发原因 |
 |---|---|---|
 | 2026-12-03 | 初版 | spec 确认 |
+| 2026-12-03 | 决策 4 改为只删不增的写入；决策 5 的披露风险改为读代码核对；§4.2 补充 `ModelSharingStatusService` 的保留范围 | 实现中发现 `asave` 会被下线模型拦住；`ModelSharingStatusService` 仍被 beta1 升级修复脚本使用 |
