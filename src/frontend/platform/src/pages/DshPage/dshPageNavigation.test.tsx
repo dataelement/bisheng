@@ -94,7 +94,7 @@ describe('DshPage navigation', () => {
         expect(tablist.closest('.px-2')).toBeTruthy()
         const tabs = screen.getAllByRole('tab')
         const labels = [
-            'dsh.unified.credits', 'dsh.unified.usage', 'dsh.unified.models',
+            'dsh.unified.credits', 'dsh.unified.usage',
             'dsh.auditTab', 'dsh.contentSafety.title', 'dsh.accessSettings',
             'dsh.enterprisePlugins',
         ]
@@ -113,13 +113,6 @@ describe('DshPage navigation', () => {
         })
         expect(screen.getByTestId('location')).toHaveTextContent('/dsh?tab=credits')
         expect(screen.getByTestId('dsh-section')).toHaveTextContent('credits')
-
-        fireEvent.mouseDown(screen.getByRole('tab', { name: 'dsh.unified.models' }), {
-            button: 0,
-            ctrlKey: false,
-        })
-        expect(screen.getByTestId('location')).toHaveTextContent('/dsh?tab=models')
-        expect(screen.getByTestId('dsh-section')).toHaveTextContent('models')
 
         expect(screen.queryByRole('tab', { name: 'dsh.modelAudit' })).toBeNull()
         fireEvent.mouseDown(screen.getByRole('tab', { name: 'dsh.auditTab' }), {
@@ -173,7 +166,7 @@ describe('DshPage navigation', () => {
         expect(resolveDshSection('?tab=operations', ['access'])).toBe('access')
     })
 
-    it.each(['', '?tab=unknown', '?tab=operations'])('defaults to credits for %s', search => {
+    it.each(['', '?tab=unknown', '?tab=operations', '?tab=models'])('defaults to credits for %s', search => {
         renderPage(`/dsh${search}`)
         expect(screen.getByRole('tab', { name: 'dsh.unified.credits' })).toHaveAttribute('data-state', 'active')
         expect(screen.getByTestId('dsh-section')).toHaveTextContent('credits')
@@ -181,16 +174,15 @@ describe('DshPage navigation', () => {
         expect(resolveDshSection(search, [])).toBe('credits')
     })
 
-    it.each(['credits', 'usage'])('hides billing tab when credit billing is disabled and falls back to models: %s', section => {
+    it.each(['credits', 'usage'])('hides billing tab when credit billing is disabled and falls back to model audit: %s', section => {
         browserConfig.enabled = false
         renderPage(`/dsh?tab=${section}`)
-        expect(screen.getAllByRole('tab')).toHaveLength(5)
+        expect(screen.getAllByRole('tab')).toHaveLength(4)
         expect(screen.queryByRole('tab', { name: 'dsh.unified.credits' })).toBeNull()
         expect(screen.queryByRole('tab', { name: 'dsh.unified.usage' })).toBeNull()
-        expect(screen.getByRole('tab', { name: 'dsh.unified.models' })).toHaveAttribute('data-state', 'active')
-        expect(screen.getByRole('tab', { name: 'dsh.auditTab' })).toBeInTheDocument()
+        expect(screen.getByRole('tab', { name: 'dsh.auditTab' })).toHaveAttribute('data-state', 'active')
         expect(screen.getByRole('tab', { name: 'dsh.accessSettings' })).toBeInTheDocument()
-        expect(screen.getByTestId('dsh-section')).toHaveTextContent('models')
+        expect(screen.getByTestId('dsh-section')).toHaveTextContent('model-audit')
     })
 
     it('redirects ordinary users without exposing management tabs', () => {
@@ -205,7 +197,7 @@ describe('DshPage navigation', () => {
         { user_id: 4, user_name: 'child', role: 'user', is_child_admin: true },
     ])('preserves management access for $user_name administrators', user => {
         renderPage('/dsh', user)
-        expect(screen.getAllByRole('tab')).toHaveLength(7)
+        expect(screen.getAllByRole('tab')).toHaveLength(6)
         expect(screen.getByTestId('dsh-section')).toHaveTextContent('credits')
         expect(screen.getByRole('tab', { name: 'dsh.contentSafety.title' })).toBeInTheDocument()
     })
@@ -214,7 +206,7 @@ describe('DshPage navigation', () => {
         browserConfig.isPro = isPro
         renderPage('/dsh', { user_id: 1, user_name: 'admin', role: 'admin', tenant_id: 1 })
         expect(screen.queryByRole('tab', { name: 'dsh.contentSafety.title' })).toBeNull()
-        expect(screen.getAllByRole('tab')).toHaveLength(6)
+        expect(screen.getAllByRole('tab')).toHaveLength(5)
         expect(screen.queryByRole('heading', { name: 'dsh.contentSafety.title', hidden: true })).toBeNull()
         expect(getDshSafetyCapabilities).not.toHaveBeenCalled()
         expect(getDshSensitivePolicy).not.toHaveBeenCalled()

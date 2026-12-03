@@ -1,7 +1,6 @@
 const DSH_SECTION_DEFINITIONS = [
     { value: 'credits', labelKey: 'dsh.unified.credits', visible: true },
     { value: 'usage', labelKey: 'dsh.unified.usage', visible: true },
-    { value: 'models', labelKey: 'dsh.unified.models', visible: true },
     { value: 'model-audit', labelKey: 'dsh.auditTab', visible: true },
     { value: 'content-safety', labelKey: 'dsh.contentSafety.title', visible: true },
     // Keep the audit implementation available for the upcoming design revision.
