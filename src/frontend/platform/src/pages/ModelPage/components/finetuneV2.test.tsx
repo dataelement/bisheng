@@ -126,7 +126,7 @@ describe('formal single-page task submission', () => {
         const user = userEvent.setup();
         await user.click(screen.getByRole('combobox', { name: 'finetune.rtService' }));
         await user.click(await screen.findByRole('option', { name: 'Customer training' }));
-        await waitFor(() => expect(discoverTrainingModels).toHaveBeenCalledWith(7));
+        await waitFor(() => expect(discoverTrainingModels).toHaveBeenCalledWith(7, { showError: false, timeout: 10000 }));
         await user.click(screen.getByRole('combobox', { name: 'finetune.baseModel' }));
         await user.click(await screen.findByRole('option', { name: 'Qwen3-0.6B' }));
         fireEvent.click(screen.getByRole('button', { name: 'finetune.temporaryUpload' }));

@@ -47,8 +47,8 @@ export const listManagedTrainingServices = () => request.get<unknown, TrainingSe
 export const addTrainingService = (server: string, sft_endpoint: string) => request.post<unknown, TrainingService>(
     '/api/v1/server/add', { server, sft_endpoint, endpoint: '', remark: '' });
 export const deleteTrainingService = (id: number) => request.delete(`/api/v1/server/${id}`);
-export const discoverTrainingModels = (server_id: number) => request.get<unknown, { models: TrainingCapability[] }>(
-    '/api/v1/finetune/capabilities', { params: { server_id } });
+export const discoverTrainingModels = (server_id: number, options?: { showError?: boolean; timeout?: number }) => request.get<unknown, { models: TrainingCapability[] }>(
+    '/api/v1/finetune/capabilities', { params: { server_id }, ...options });
 export const preflightTraining = (data: TrainingRequest) => request.post<unknown, TrainingPreflight>(
     '/api/v1/finetune/preflight', { server: data.server, base_model: data.base_model, capability_id: data.capability_id,
         data_type: data.data_type, method: data.method, parameters: data.extra_params });

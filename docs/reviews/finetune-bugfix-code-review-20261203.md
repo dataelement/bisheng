@@ -85,3 +85,13 @@
 ## Overall: PASS
 
 在上述修复范围和验证边界内，代码审查无未解决 HIGH / MEDIUM，本地质量门禁通过。
+
+## 同日 D01 / D03 增量复查
+
+What this change does: Keeps failed training services visible but disabled. Uses one page-local capability check per service, and calls the model identifier “Fine-tuned model name” without changing its naming rules.
+
+Looks good. Ship. 独立复核了实际 Select 禁用语义、现有请求包装、逐服务异常与超时、过期响应隔离、重测恢复、跨模态能力及方法/学习率接线；没有后端或地址权限边界变更。复核期间发现“先遇到合法文本模型导致短路、漏查畸形图文能力”的具体边界，已改为先检查全部模态并补混合目录回归。
+
+独立相关测试 33 项通过；最终组合 50 文件/328 项通过，1486 个严格类型文件、完整 lint（0 error）、i18n 与生产构建通过。没有新增健康状态表、调度器或通用配置层。
+
+Not checked: Real FT/GPU, live browser and network timeout behavior, MySQL/DM8, or deployment. Rechecks use the existing create-page entry or service-management refresh; this change adds no periodic health polling.

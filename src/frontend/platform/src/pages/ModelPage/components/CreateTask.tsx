@@ -17,6 +17,10 @@ import { compatibleTrainingFiles, methodTrainingParameters, selectableTrainingMo
 import { TrainingMethodField } from './TrainingMethodField';
 
 interface Props { rtClick?: () => void; gpuClick: () => void; onCancel: () => void; onCreate: (id: string) => void; servicesVersion?: number }
+type ServiceStatus = 'checking' | 'available' | 'unavailable' | 'outdated' | 'noUsableModels';
+type CheckedService = TrainingServiceOption & { status: ServiceStatus; models: TrainingCapability[] };
+const serviceStatusLabels = { checking: 'finetune.serviceChecking', unavailable: 'finetune.serviceUnavailable',
+    outdated: 'finetune.serviceOutdated', noUsableModels: 'finetune.serviceNoUsableModels' };
 const initialParameters = { max_steps: 8, learning_rate: 0.0001, lora_rank: 8, freeze_trainable_layers: 2, cutoff_len: 1024,
     per_device_train_batch_size: 1, gradient_accumulation_steps: 1, num_train_epochs: 1 };
 const dataTypes: TrainingDataType[] = ['text', 'image_text', 'video_text'];
@@ -25,9 +29,8 @@ const defaultLearningRate: Record<TrainingMethod, number> = { lora: 0.0001, free
 export function CreateTask({ rtClick, gpuClick, onCancel, onCreate, servicesVersion }: Props) {
     const { t } = useTranslation('model');
     const selectLabels = useSelectLabels();
-    const [services, setServices] = useState<TrainingServiceOption[]>([]);
+    const [services, setServices] = useState<CheckedService[]>([]);
     const [serviceId, setServiceId] = useState('');
-    const [capabilities, setCapabilities] = useState<TrainingCapability[]>([]);
     const [capabilityId, setCapabilityId] = useState('');
     const [dataType, setDataType] = useState<TrainingDataType>('text');
     const [files, setFiles] = useState<TrainingFile[]>([]);
@@ -39,24 +42,35 @@ export function CreateTask({ rtClick, gpuClick, onCancel, onCreate, servicesVers
     const [error, setError] = useState('');
     const [busy, setBusy] = useState(false);
     const [datasetBusy, setDatasetBusy] = useState(false);
-    const [discovering, setDiscovering] = useState(false);
     useEffect(() => {
         let active = true;
-        void listTrainingServices().then(rows => {
-            if (active) setServices(rows.filter(row => row.id != null && String(row.id) !== ''));
+        setServices([]); setServiceId(''); setCapabilityId('');
+        void listTrainingServices().then(async rows => {
+            if (!active) return;
+            const validRows = rows.filter(row => row.id != null && String(row.id) !== '');
+            setServices(validRows.map(row => ({ ...row, status: 'checking', models: [] })));
+            await Promise.all(validRows.map(async row => {
+                let status: ServiceStatus;
+                let models: TrainingCapability[] = [];
+                try {
+                    models = (await discoverTrainingModels(row.id, { showError: false, timeout: 10000 })).models;
+                    const compatibleCounts = dataTypes.map(type => selectableTrainingModels(models, type).length);
+                    status = compatibleCounts.some(Boolean) ? 'available' : 'noUsableModels';
+                } catch (failure) {
+                    models = [];
+                    status = isApiError(failure) && failure.status_code === 10133 ? 'outdated' : 'unavailable';
+                }
+                if (active) setServices(current => current.map(service => service.id === row.id ? { ...service, status, models } : service));
+            }));
         }).catch(showApiError);
         return () => { active = false; };
     }, [servicesVersion]);
-    useEffect(() => {
-        let active = true;
-        setCapabilities([]); setCapabilityId('');
-        if (!serviceId) { setDiscovering(false); return; }
-        setDiscovering(true); setError('');
-        void discoverTrainingModels(Number(serviceId)).then(response => {
-            if (active) setCapabilities(response.models);
-        }).catch(showApiError).finally(() => { if (active) setDiscovering(false); });
-        return () => { active = false; };
-    }, [serviceId, servicesVersion]);
+    const selectedService = services.find(service => String(service.id) === serviceId);
+    const capabilities = selectedService?.status === 'available' ? selectedService.models : [];
+    const handleServiceChange = (value: string) => {
+        if (!services.some(service => String(service.id) === value && service.status === 'available')) return;
+        setServiceId(value); setCapabilityId(''); setError('');
+    };
     const remote = files[0]?.dataset_report.delivery === 'remote' ? files[0].dataset_report.remote : undefined;
     const handleFilesChange = (next: TrainingFile[]) => { setFiles(next); setCredentials({}); };
     const models = selectableTrainingModels(capabilities, dataType);
@@ -114,12 +128,12 @@ export function CreateTask({ rtClick, gpuClick, onCancel, onCreate, servicesVers
                 {dataTypes.map(type => <div key={type} className="flex items-center gap-2"><RadioGroupItem id={`training-${type}`} value={type} /><Label htmlFor={`training-${type}`}>{t(`finetune.type_${type}`)}</Label></div>)}
             </RadioGroup></div>
             <div className="space-y-2"><Label>{t('finetune.rtService')}</Label><div className="flex gap-3">
-                <Select {...selectLabels} value={serviceId} onChange={value => setServiceId(value == null ? "" : String(value))} className="max-w-[400px]" aria-label={t("finetune.rtService")} placeholder={t("finetune.selectRTService")} options={services.filter(service => service.id != null).map(service => ({value: String(service.id), label: service.server}))} />
+                <Select {...selectLabels} value={serviceId || null} onChange={value => handleServiceChange(value == null ? "" : String(value))} className="max-w-[400px]" aria-label={t("finetune.rtService")} placeholder={t("finetune.selectRTService")} options={services.map(service => ({value: String(service.id), label: service.server, disabled: service.status !== 'available', description: service.status === 'available' ? undefined : t(serviceStatusLabels[service.status])}))} />
                 <Button variant="outlined" onClick={gpuClick}>{t('finetune.gpuResourceUsage')}</Button>
             </div></div>
             <div className="space-y-2"><Label>{t('finetune.baseModel')}</Label>
-                <Select {...selectLabels} value={capabilityId} onChange={value => handleModelChange(value == null ? "" : String(value))} disabled={discovering || !models.length} className="max-w-[500px]" aria-label={t("finetune.baseModel")} placeholder={t("finetune.selectBaseModel")} options={models.map(model => ({value: model.capability_id, label: model.model_name}))} />
-                <p className="text-sm text-muted-foreground">{t(discovering ? 'finetune.discoveringModels' : models.length ? 'finetune.modelSourceHint' : 'finetune.noCompatibleModels')}</p>
+                <Select {...selectLabels} value={capabilityId || null} onChange={value => handleModelChange(value == null ? "" : String(value))} disabled={!models.length} className="max-w-[500px]" aria-label={t("finetune.baseModel")} placeholder={t("finetune.selectBaseModel")} options={models.map(model => ({value: model.capability_id, label: model.model_name}))} />
+                <p className="text-sm text-muted-foreground">{t(models.length ? 'finetune.modelSourceHint' : 'finetune.noCompatibleModels')}</p>
             </div>
             <div className="space-y-2"><Label htmlFor="training-name">{t('finetune.finetuneModelName')}</Label><Input id="training-name" value={modelName} onChange={event => setModelName(event.target.value)} placeholder="support-model-v1" className="max-w-[500px]" /><p className="text-sm text-muted-foreground">{t('finetune.modelNameHint')}</p></div>
             <div className="space-y-2 border-t pt-4"><Label>{t('finetune.dataset')}</Label><CreateTaskList key={dataType} dataType={dataType} files={files} onChange={handleFilesChange} onBusyChange={setDatasetBusy} />
@@ -130,6 +144,6 @@ export function CreateTask({ rtClick, gpuClick, onCancel, onCreate, servicesVers
         </fieldset>
         {busy && <p role="status" className="text-sm text-muted-foreground">{t('finetune.submitTransferHint')}</p>}
         {error && <p role="alert" className="text-sm text-red-500">{error}</p>}
-        <div className="flex gap-3"><Button disabled={busy || datasetBusy || discovering} onClick={() => void handleCreate()}>{t(busy ? 'finetune.checkingAndSubmitting' : 'finetune.checkAndCreate')}</Button><Button disabled={busy || datasetBusy} variant="outlined" onClick={onCancel}>{t('bs:cancel')}</Button></div>
+        <div className="flex gap-3"><Button disabled={busy || datasetBusy} onClick={() => void handleCreate()}>{t(busy ? 'finetune.checkingAndSubmitting' : 'finetune.checkAndCreate')}</Button><Button disabled={busy || datasetBusy} variant="outlined" onClick={onCancel}>{t('bs:cancel')}</Button></div>
     </div>;
 }
