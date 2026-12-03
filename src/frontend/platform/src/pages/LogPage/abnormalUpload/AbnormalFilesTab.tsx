@@ -481,7 +481,7 @@ export default function AbnormalFilesTab() {
                                 <TruncatedTableCell tdProps={rc.getTdProps(3)} text={levelLabel(row.space_level)} />
                                 <TruncatedTableCell tdProps={rc.getTdProps(4)} text={statusLabel(row.status)} />
                                 <TruncatedTableCell tdProps={rc.getTdProps(5)} text={row.uploader_name || ""} />
-                                <TruncatedTableCell tdProps={rc.getTdProps(6)} text={failureReason(row.status, row.remark || "")} full />
+                                <TruncatedTableCell tdProps={rc.getTdProps(6)} text={failureReason(row.status, row.remark || "", Boolean(row.auto_delete_exempt))} full />
                                 <TruncatedTableCell tdProps={rc.getTdProps(7)} text={row.update_time ? row.update_time.replace("T", " ").slice(0, 19) : ""} />
                                 <TableCell {...rc.getTdProps(8)} className="whitespace-nowrap">
                                     <Button type="button" size="sm" variant="outline" className="mr-2 border-primary/20 bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary" disabled={busy || retryBlocked(row.status, row.remark || "")} title={violationRetryBlocked(row.status) ? t("log.abnormalViolationRetryDisabled") : staleMembershipBlocked(row.remark || "") ? t("log.abnormalStaleMembershipRetryDisabled") : undefined} onClick={() => void runRetry(row.file_id)}>{t("log.abnormalRetry")}</Button>

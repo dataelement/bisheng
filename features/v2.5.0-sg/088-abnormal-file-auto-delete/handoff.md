@@ -1,0 +1,60 @@
+# F088 研发交接 · 2026-12-03
+
+对应 [需求 v1](requirements.md)、[设计 v1](design.md)、[开发用例](test-cases.md)、[状态](state.md)、[验收交接](acceptance-handoff.md)。代码位于分支 `feat/2.5.0-sg-088-abnormal-auto-delete`，基线 `origin/feat/2.5.0-sg` `35b6eebced`；当前工作区未提交、未构建、未部署，独立验收未执行。
+
+## 交付范围
+
+1. **到期自动删除进回收站**：知识空间异常源文件中，加密／结构损坏／格式不支持／内容违规／归属已更新记录，终态满自然 24 小时后由 hourly 任务删除。
+2. **历史保护**：迁移给上线时已有的状态 3/6/7 记录写 `abnormal_auto_delete_exempt=1`，永不自动删除；只处理上线后新终态记录。
+3. **删除链**：复用现有 `KnowledgeSpaceService.delete_file`（版本/分发/收藏/纠错保护），文件移入回收站；物理清理由回收站保留期到期后的现有任务处理。
+4. **提示一致**：归属已更新记录增加 1 个工作日删除说明；历史豁免记录不展示删除说明；列表响应新增 `auto_delete_exempt`。
+5. **审计与日志**：每次删除写 `abnormal_upload.auto_delete` 审计；任务记录 scanned/deleted/skipped/failed。
+
+## 代码入口
+
+| 区域 | 文件 |
+|---|---|
+| 豁免列/迁移 | `knowledge/domain/models/knowledge_file.py`、`alembic/versions/v2_6_0_f125_abnormal_auto_delete.py` |
+| 候选/版本检查 | `knowledge_file_repository_impl.py`、`knowledge_file_repository.py` |
+| 类别与删除服务 | `knowledge/domain/services/abnormal_auto_delete_service.py` |
+| 回收站语义 | 现有 `knowledge_recycle_service`（本特性不立即 purge） |
+| Beat/任务 | `worker/knowledge/abnormal_auto_delete.py`、`worker/__init__.py`、`core/config/settings.py` |
+| 前端提示 | `platform/.../remark.ts`、`AbnormalFilesTab.tsx`、`AbnormalPreviewDialog.tsx`、三语 `bs.json`、`API/abnormalUpload.ts` |
+
+## 发布顺序与配置
+
+1. 先执行 Alembic `f125` 加列并豁免历史异常；确认 `knowledgefile.abnormal_auto_delete_exempt` 存在。
+2. 再发布后端/Worker/Beat 与平台前端；Beat 条目 `abnormal_auto_delete_hourly`（每小时 :15）需默认 worker 在线。
+3. 无新增配置键；无手动开关。任务首轮先看日志计数与失败原因。
+
+## 开发验证
+
+| 范围 | 结果 | 边界 |
+|---|---|---|
+| 后端 `test_abnormal_auto_delete.py`、既有异常/回收测试 | 68 passed | 服务层替身、SQLite；真实加密/损坏/违规类别；未连真实 MySQL/DM8 |
+| 平台 `abnormalTerminalNotice` 等 3 文件 | 72 passed | 需 Node 26 `--localstorage-file` 工作区；不执行浏览器 |
+| 静态 | `ruff` 新文件、`git diff --check`、`arch-guard.sh` 通过 | settings 仅既有 RULE-7 警告；平台 tsc 仅既有 TS2802 |
+
+## 171 独立验收重点
+
+1. **迁移**：加列成功；上线前状态 3/6/7 记录 `abnormal_auto_delete_exempt=1`。
+2. **到期前/后**：造新终态记录（加密/损坏/违规/归属已更新），24h 前任务保留；24h 后任务移入回收站；异常列表/预览不可访问、审计存在、可按现有回收站规则恢复。
+3. **历史豁免**：历史违规（当前 11 条）与历史失败保持，不删；其提示不展示删除说明。
+4. **排除项**：超时、连接失败、通用失败、成功、非源文件不删。
+5. **关系保护**：带版本链/分发入口记录跳过并记日志，不误删；写冻结/删除拒绝不产生半删。
+6. **多租户**：两个租户只删各自到期记录。
+7. **幂等**：重复/并发运行不重复删除、不重复审计。
+8. **提示**：四类＋归属已更新显示 1 个工作日说明；历史豁免不显示。
+
+## 已知限制与风险
+
+- **移入回收站可恢复；保留期到期后的物理清理不可逆**；代码回滚不改变已移入回收站的记录，处理依赖迁移豁免、关系保护与审计。
+- 版本链/分发入口记录按用户确认“跳过并记日志”，不会自动删除，需人工处理。
+- 物理清理由回收站保留期到期后的现有任务处理，不在 24h 任务内立即 purge。
+- 历史豁免记录永不自动删（包括再次终态）；提示已隐藏删除说明。
+- 用户选择自然 24 小时，不跳过周末/节假日；界面仍按需求文案显示「1个工作日」，实际到期以 24 小时为准。
+- 真实 MySQL/DM8 迁移、查询计划、任务窗口、租户隔离与清理链未在开发期验证。
+
+## 交接结论
+
+实现、定向开发验证与代码审核完成；独立复核曾针对立即 purge 提出的 3 项阻塞已随“改为回收站”移除相关路径，当前回收站路径无阻塞。测试岗位在 171 按上述场景独立验收，不以研发替身结果代替验收结论。未自动合并、部署或发起验收。

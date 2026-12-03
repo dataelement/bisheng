@@ -10,9 +10,9 @@ from sqlmodel import Field, col, delete, func, select, update
 
 from bisheng.common.models.base import SQLModelSerializable
 from bisheng.core.database import get_async_db_session, get_sync_db_session
-from bisheng.knowledge.domain.constants import parse_shougang_file_encoding_codes
 from bisheng.core.database.dialect_helpers import UPDATE_TIME_SERVER_DEFAULT, JsonType
 from bisheng.database.base import async_get_count, get_count
+from bisheng.knowledge.domain.constants import parse_shougang_file_encoding_codes
 
 
 class KnowledgeFileStatus(int, Enum):
@@ -116,7 +116,7 @@ class KnowledgeFileBase(SQLModelSerializable):
         sa_column=Column(
             Integer,
             nullable=True,
-            comment="管理员手动排序权重，越小越靠前；NULL 表示未排过，排在已排序的之后",
+            comment="管理员手动排序权重,越小越靠前;NULL 表示未排过,排在已排序的之后",
         ),
     )
     abstract: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
@@ -137,6 +137,11 @@ class KnowledgeFileBase(SQLModelSerializable):
         default_factory=dict, sa_column=Column(JsonType, nullable=True), description="User-defined metadata"
     )
     remark: str | None = Field(default="", sa_column=Column(String(length=4096)))
+    abnormal_auto_delete_exempt: bool = Field(
+        default=False,
+        sa_column=Column(Boolean, nullable=False, server_default=text("0")),
+        description="Rows already abnormal when F088 shipped are never auto-deleted.",
+    )
     file_encoding: str | None = Field(
         default=None,
         max_length=64,
@@ -392,14 +397,16 @@ class KnowledgeFileDao(KnowledgeFileBase):
 
     @staticmethod
     def browsable_entry_predicate():
-        """列表和库内搜索共用入口规则，保留可展示的失效关联文件。"""
+        """列表和库内搜索共用入口规则,保留可展示的失效关联文件。"""
         return and_(
             or_(
                 KnowledgeFile.reference_document_id.is_(None),
-                col(KnowledgeFile.entry_status).in_([
-                    KnowledgeFileEntryStatus.ACTIVE.value,
-                    KnowledgeFileEntryStatus.INVALID.value,
-                ]),
+                col(KnowledgeFile.entry_status).in_(
+                    [
+                        KnowledgeFileEntryStatus.ACTIVE.value,
+                        KnowledgeFileEntryStatus.INVALID.value,
+                    ]
+                ),
             ),
             or_(
                 KnowledgeFile.entry_type.is_(None),
@@ -660,10 +667,7 @@ class KnowledgeFileDao(KnowledgeFileBase):
             if len(parts) < 3:
                 continue
             code = parts[-2].strip().upper()
-            if (
-                knowledge_id in normalized_scopes.get(code, set())
-                or file_id in normalized_file_scopes.get(code, set())
-            ):
+            if knowledge_id in normalized_scopes.get(code, set()) or file_id in normalized_file_scopes.get(code, set()):
                 canonical_ids_by_code[code].add(int(document_id or file_id))
         return {code: len(canonical_ids_by_code[code]) for code in counts}
 
@@ -722,10 +726,9 @@ class KnowledgeFileDao(KnowledgeFileBase):
             document_code = (document_code or "").strip().upper()
             if not document_code:
                 continue
-            if (
-                int(knowledge_id) in normalized_scopes.get(document_code, set())
-                or int(file_id) in normalized_file_scopes.get(document_code, set())
-            ):
+            if int(knowledge_id) in normalized_scopes.get(document_code, set()) or int(
+                file_id
+            ) in normalized_file_scopes.get(document_code, set()):
                 canonical_ids_by_code[document_code].add(int(document_id or file_id))
         return {code: len(canonical_ids_by_code[code]) for code in counts}
 
@@ -933,7 +936,7 @@ class KnowledgeFileDao(KnowledgeFileBase):
             return True
 
     @classmethod
-    def update_file_status(cls, file_ids: list[int], status: KnowledgeFileStatus, reason: str = None):
+    def update_file_status(cls, file_ids: list[int], status: KnowledgeFileStatus, reason: str | None = None):
         """Batch update file status"""
         statement = (
             update(KnowledgeFile).where(KnowledgeFile.id.in_(file_ids)).values(status=status.value, remark=reason)
@@ -972,7 +975,7 @@ class KnowledgeFileDao(KnowledgeFileBase):
             session.commit()
 
     @classmethod
-    async def aupdate_file_status(cls, file_ids: list[int], status: KnowledgeFileStatus, reason: str = None):
+    async def aupdate_file_status(cls, file_ids: list[int], status: KnowledgeFileStatus, reason: str | None = None):
         """Batch update file status"""
         statement = (
             update(KnowledgeFile).where(KnowledgeFile.id.in_(file_ids)).values(status=status.value, remark=reason)
@@ -1016,8 +1019,8 @@ class KnowledgeFileDao(KnowledgeFileBase):
     def get_file_by_condition(
         cls,
         knowledge_id: int,
-        md5_: str = None,
-        file_name: str = None,
+        md5_: str | None = None,
+        file_name: str | None = None,
         file_level_path: str | None = None,
     ):
         with get_sync_db_session() as session:
@@ -1031,7 +1034,7 @@ class KnowledgeFileDao(KnowledgeFileBase):
             return session.exec(sql).all()
 
     @classmethod
-    async def get_repeat_file(cls, knowledge_id: int, md5_: str = None, file_name: str = None):
+    async def get_repeat_file(cls, knowledge_id: int, md5_: str | None = None, file_name: str | None = None):
         # Mirror the list-rendering rule: hide files that are no longer the
         # primary version of any chain. Legacy files (no version row at all)
         # still count as visible. Otherwise an orphaned non-primary leftover
@@ -1114,15 +1117,15 @@ class KnowledgeFileDao(KnowledgeFileBase):
     def _build_file_filters_statement(
         cls,
         statement,
-        file_name: str = None,
-        status: list[int] = None,
-        file_ids: list[int] = None,
-        file_level_path: str = None,
-        extra_file_ids: list[int] = None,
-        file_type: int = None,
+        file_name: str | None = None,
+        status: list[int] | None = None,
+        file_ids: list[int] | None = None,
+        file_level_path: str | None = None,
+        extra_file_ids: list[int] | None = None,
+        file_type: int | None = None,
         *,
-        order_by: str = None,
-        order_field: str = None,
+        order_by: str | None = None,
+        order_field: str | None = None,
         order_sort: str = "desc",
         match_file_encoding: bool = False,
     ):
@@ -1175,11 +1178,11 @@ class KnowledgeFileDao(KnowledgeFileBase):
     def get_file_by_filters(
         cls,
         knowledge_id: int,
-        file_name: str = None,
-        status: list[int] = None,
+        file_name: str | None = None,
+        status: list[int] | None = None,
         page: int = 0,
         page_size: int = 0,
-        file_ids: list[int] = None,
+        file_ids: list[int] | None = None,
     ) -> list[KnowledgeFile]:
         statement = select(KnowledgeFile).where(
             KnowledgeFile.knowledge_id == knowledge_id,
@@ -1195,15 +1198,15 @@ class KnowledgeFileDao(KnowledgeFileBase):
     async def aget_file_by_filters(
         cls,
         knowledge_id: int,
-        file_name: str = None,
-        status: list[int] = None,
-        file_ids: list[int] = None,
-        extra_file_ids: list[int] = None,
-        file_level_path: str = None,
-        order_by: str = None,
-        order_field: str = None,
+        file_name: str | None = None,
+        status: list[int] | None = None,
+        file_ids: list[int] | None = None,
+        extra_file_ids: list[int] | None = None,
+        file_level_path: str | None = None,
+        order_by: str | None = None,
+        order_field: str | None = None,
         order_sort: str = "desc",
-        file_type: int = None,
+        file_type: int | None = None,
         *,
         page: int = 0,
         page_size: int = 0,
@@ -1239,14 +1242,14 @@ class KnowledgeFileDao(KnowledgeFileBase):
     async def aget_file_by_space_filters(
         cls,
         knowledge_ids: list[int],
-        file_name: str = None,
-        status: list[int] = None,
-        file_ids: list[int] = None,
-        extra_file_ids: list[int] = None,
-        file_ext: str = None,
-        file_subcategory_code: str = None,
-        order_by: str = None,
-        order_field: str = None,
+        file_name: str | None = None,
+        status: list[int] | None = None,
+        file_ids: list[int] | None = None,
+        extra_file_ids: list[int] | None = None,
+        file_ext: str | None = None,
+        file_subcategory_code: str | None = None,
+        order_by: str | None = None,
+        order_field: str | None = None,
         order_sort: str = "desc",
         match_file_encoding: bool = False,
         *,
@@ -1286,14 +1289,14 @@ class KnowledgeFileDao(KnowledgeFileBase):
     async def aget_file_by_space_filters_cursor(
         cls,
         knowledge_ids: list[int],
-        file_name: str = None,
-        status: list[int] = None,
-        file_ids: list[int] = None,
-        extra_file_ids: list[int] = None,
-        file_ext: str = None,
-        document_type: str = None,
-        file_subcategory_code: str = None,
-        business_domain_code: str = None,
+        file_name: str | None = None,
+        status: list[int] | None = None,
+        file_ids: list[int] | None = None,
+        extra_file_ids: list[int] | None = None,
+        file_ext: str | None = None,
+        document_type: str | None = None,
+        file_subcategory_code: str | None = None,
+        business_domain_code: str | None = None,
         full_space_ids: list[int] | None = None,
         explicit_file_ids: list[int] | None = None,
         order_sort: str = "desc",
@@ -1324,10 +1327,14 @@ class KnowledgeFileDao(KnowledgeFileBase):
             (KnowledgeFile.entry_type == KnowledgeFileEntryType.SHARE.value, 2),
             else_=9,
         )
-        canonical_rank = func.row_number().over(
-            partition_by=canonical_document_id,
-            order_by=(space_priority.asc(), entry_priority.asc(), KnowledgeFile.id.asc()),
-        ).label("canonical_rank")
+        canonical_rank = (
+            func.row_number()
+            .over(
+                partition_by=canonical_document_id,
+                order_by=(space_priority.asc(), entry_priority.asc(), KnowledgeFile.id.asc()),
+            )
+            .label("canonical_rank")
+        )
         selected_columns = [KnowledgeFile.id.label("file_id")]
         if deduplicate_documents:
             selected_columns.append(canonical_rank)
@@ -1337,12 +1344,8 @@ class KnowledgeFileDao(KnowledgeFileBase):
             cls.active_inventory_predicate(),
         )
         if full_space_ids is not None or explicit_file_ids is not None:
-            normalized_full_space_ids = {
-                int(space_id) for space_id in (full_space_ids or []) if int(space_id) > 0
-            }
-            normalized_explicit_file_ids = {
-                int(file_id) for file_id in (explicit_file_ids or []) if int(file_id) > 0
-            }
+            normalized_full_space_ids = {int(space_id) for space_id in (full_space_ids or []) if int(space_id) > 0}
+            normalized_explicit_file_ids = {int(file_id) for file_id in (explicit_file_ids or []) if int(file_id) > 0}
             visibility_conditions = []
             if normalized_full_space_ids:
                 visibility_conditions.append(KnowledgeFile.knowledge_id.in_(normalized_full_space_ids))
@@ -1362,9 +1365,7 @@ class KnowledgeFileDao(KnowledgeFileBase):
 
         normalized_ext = (file_ext or "").strip().lower().lstrip(".")
         if normalized_ext:
-            ranked_statement = ranked_statement.where(
-                func.lower(KnowledgeFile.file_name).like(f"%.{normalized_ext}")
-            )
+            ranked_statement = ranked_statement.where(func.lower(KnowledgeFile.file_name).like(f"%.{normalized_ext}"))
 
         normalized_file_subcategory_code = (file_subcategory_code or "").strip().upper()
         if normalized_file_subcategory_code:
@@ -1464,21 +1465,13 @@ class KnowledgeFileDao(KnowledgeFileBase):
         )
 
         if full_space_ids is not None or explicit_file_ids is not None:
-            normalized_full_space_ids = {
-                int(space_id) for space_id in (full_space_ids or []) if int(space_id) > 0
-            }
-            normalized_explicit_file_ids = {
-                int(file_id) for file_id in (explicit_file_ids or []) if int(file_id) > 0
-            }
+            normalized_full_space_ids = {int(space_id) for space_id in (full_space_ids or []) if int(space_id) > 0}
+            normalized_explicit_file_ids = {int(file_id) for file_id in (explicit_file_ids or []) if int(file_id) > 0}
             visibility_conditions = []
             if normalized_full_space_ids:
-                visibility_conditions.append(
-                    KnowledgeFile.knowledge_id.in_(normalized_full_space_ids)
-                )
+                visibility_conditions.append(KnowledgeFile.knowledge_id.in_(normalized_full_space_ids))
             if normalized_explicit_file_ids:
-                visibility_conditions.append(
-                    KnowledgeFile.id.in_(normalized_explicit_file_ids)
-                )
+                visibility_conditions.append(KnowledgeFile.id.in_(normalized_explicit_file_ids))
             if not visibility_conditions:
                 return 0
             statement = statement.where(or_(*visibility_conditions))
@@ -1491,24 +1484,16 @@ class KnowledgeFileDao(KnowledgeFileBase):
         )
         normalized_ext = (file_ext or "").strip().lower().lstrip(".")
         if normalized_ext:
-            statement = statement.where(
-                func.lower(KnowledgeFile.file_name).like(f"%.{normalized_ext}")
-            )
+            statement = statement.where(func.lower(KnowledgeFile.file_name).like(f"%.{normalized_ext}"))
         normalized_subcategory = (file_subcategory_code or "").strip().upper()
         if normalized_subcategory:
-            statement = statement.where(
-                KnowledgeFile.file_subcategory_code == normalized_subcategory
-            )
+            statement = statement.where(KnowledgeFile.file_subcategory_code == normalized_subcategory)
         normalized_document_type = (document_type or "").strip().upper()
         if normalized_document_type:
-            statement = statement.where(
-                KnowledgeFile.file_encoding.like(f"%-{normalized_document_type}-%")
-            )
+            statement = statement.where(KnowledgeFile.file_encoding.like(f"%-{normalized_document_type}-%"))
         normalized_business_domain = (business_domain_code or "").strip().upper()
         if normalized_business_domain:
-            statement = statement.where(
-                KnowledgeFile.file_encoding.like(f"%-{normalized_business_domain}-%")
-            )
+            statement = statement.where(KnowledgeFile.file_encoding.like(f"%-{normalized_business_domain}-%"))
 
         async with get_async_db_session() as session:
             return int(await session.scalar(statement) or 0)
@@ -1732,10 +1717,10 @@ class KnowledgeFileDao(KnowledgeFileBase):
         page: int | None = None,
         page_size: int | None = None,
     ) -> tuple[list[KnowledgeFile], int]:
-        """查询某收藏库下的引用型收藏记录（file_source=='favorite_reference'），按 id 倒序。
+        """查询某收藏库下的引用型收藏记录(file_source=='favorite_reference'),按 id 倒序。
 
-        不传 page 时返回全部记录 + total；传 page/page_size 时返回该页 + total。
-        A5 复用此方法，签名稳定。
+        不传 page 时返回全部记录 + total;传 page/page_size 时返回该页 + total。
+        A5 复用此方法,签名稳定。
         """
         filters = [
             KnowledgeFile.knowledge_id == knowledge_id,
@@ -1757,7 +1742,7 @@ class KnowledgeFileDao(KnowledgeFileBase):
         """判断一条引用记录是否收藏了指定源文件。
 
         引用记录的 user_metadata 形如 {"favorite_reference": {"source_space_id": .., "source_file_id": ..}}。
-        source_file_id 以 JSON 存储、可能为 str/int，这里统一转 int 比较。
+        source_file_id 以 JSON 存储、可能为 str/int,这里统一转 int 比较。
         """
         meta = (getattr(row, "user_metadata", None) or {}).get("favorite_reference") or {}
         try:
@@ -1767,15 +1752,15 @@ class KnowledgeFileDao(KnowledgeFileBase):
 
     @classmethod
     async def aget_favorite_referrers(cls, source_file_id: int) -> list[KnowledgeFile]:
-        """反查：找出所有『收藏了指定源文件』的引用记录（跨用户、跨收藏库）。
+        """反查:找出所有『收藏了指定源文件』的引用记录(跨用户、跨收藏库)。
 
         返回 file_source=='favorite_reference' 且
         user_metadata.favorite_reference.source_file_id == source_file_id 的记录。
-        每条记录携带 user_id（收藏者）与 knowledge_id（该收藏者自己的收藏库 id），
+        每条记录携带 user_id(收藏者)与 knowledge_id(该收藏者自己的收藏库 id),
         供源文件变更时向收藏者发送站内信 + 跳转到其收藏库。
 
-        收藏引用量小，采用「SQL 过滤 file_source + Python 过滤 JSON」的跨方言稳妥实现，
-        避免依赖各数据库对 JSON 函数的差异（MySQL / 达梦）。
+        收藏引用量小,采用「SQL 过滤 file_source + Python 过滤 JSON」的跨方言稳妥实现,
+        避免依赖各数据库对 JSON 函数的差异(MySQL / 达梦)。
         """
         try:
             fid = int(source_file_id)
@@ -1830,12 +1815,12 @@ class KnowledgeFileDao(KnowledgeFileBase):
     async def acount_file_by_filters(
         cls,
         knowledge_id: int,
-        file_name: str = None,
-        status: list[int] = None,
-        file_ids: list[int] = None,
-        extra_file_ids: list[int] = None,
-        file_level_path: str = None,
-        file_type: int = None,
+        file_name: str | None = None,
+        status: list[int] | None = None,
+        file_ids: list[int] | None = None,
+        extra_file_ids: list[int] | None = None,
+        file_level_path: str | None = None,
+        file_type: int | None = None,
     ) -> int:
         statement = select(func.count()).where(
             KnowledgeFile.knowledge_id == knowledge_id,
@@ -1870,7 +1855,11 @@ class KnowledgeFileDao(KnowledgeFileBase):
 
     @classmethod
     def count_file_by_filters(
-        cls, knowledge_id: int, file_name: str = None, status: list[int] = None, file_ids: list[int] = None
+        cls,
+        knowledge_id: int,
+        file_name: str | None = None,
+        status: list[int] | None = None,
+        file_ids: list[int] | None = None,
     ) -> int:
         statement = select(func.count(KnowledgeFile.id)).where(
             KnowledgeFile.knowledge_id == knowledge_id,
@@ -1887,7 +1876,11 @@ class KnowledgeFileDao(KnowledgeFileBase):
 
     @classmethod
     async def async_count_file_by_filters(
-        cls, knowledge_id: int, file_name: str = None, status: list[int] = None, file_ids: list[int] = None
+        cls,
+        knowledge_id: int,
+        file_name: str | None = None,
+        status: list[int] | None = None,
+        file_ids: list[int] | None = None,
     ) -> int:
         statement = select(func.count(KnowledgeFile.id)).where(
             KnowledgeFile.knowledge_id == knowledge_id,
@@ -2151,7 +2144,9 @@ class QAKnoweldgeDao(QAKnowledgeBase):
             return session.exec(select(QAKnowledge).where(QAKnowledge.id == qa_id)).first()
 
     @classmethod
-    def get_qa_knowledge_by_name(cls, question: list[str], knowledge_id: int, exclude_id: int = None) -> QAKnowledge:
+    def get_qa_knowledge_by_name(
+        cls, question: list[str], knowledge_id: int, exclude_id: int | None = None
+    ) -> QAKnowledge:
         from bisheng.core.database.dialect_helpers import json_array_contains
 
         with get_sync_db_session() as session:

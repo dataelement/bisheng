@@ -11,6 +11,10 @@ from bisheng.worker.approval.notification_tasks import (
 )
 from bisheng.worker.approval.tasks import execute_approval_outbox, retry_approval_outbox
 from bisheng.worker.information.article import sync_information_article
+from bisheng.worker.knowledge.abnormal_auto_delete import (
+    auto_delete_abnormal_files,
+    fanout_abnormal_auto_delete,
+)
 from bisheng.worker.knowledge.auto_publish_worker import (
     auto_publish_file_celery,
 )

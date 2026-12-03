@@ -2,17 +2,25 @@
 
 export const VIOLATION_STATUS = 7
 
-export type TerminalFailureReason = "encrypted" | "damaged" | "unsupported" | "violation"
+export type TerminalFailureReason = "encrypted" | "damaged" | "unsupported" | "violation" | "stale"
 
 const CONNECTION_REASON = "服务连接失败，请稍后重新解析。"
 const TIMEOUT_REASON = "解析超时，请稍后重新解析。"
-const STALE_MEMBERSHIP_REASON = "文件归属已经更新，不能再用旧版本重新解析。请删除后重新上传。"
+const STALE_MEMBERSHIP_REASON = "此文件因归属已更新，无法重新解析。平台将于1个工作日后自动删除文件，请上传合规文档。"
 const GENERIC_REASON = "解析失败，请稍后重新解析。"
 const TERMINAL_LIST_REASON = {
     encrypted: "此文件因加密，无法解析。平台将于1个工作日后自动删除文件，请上传合规文档。",
     damaged: "此文件因文件结构损坏，无法解析。平台将于1个工作日后自动删除文件，请上传合规文档。",
     unsupported: "此文件因当前格式不支持，无法解析。平台将于1个工作日后自动删除文件，请上传合规文档。",
 } as const
+
+const TERMINAL_LIST_REASON_EXEMPT = {
+    encrypted: "此文件因加密，无法解析，请上传合规文档。",
+    damaged: "此文件因文件结构损坏，无法解析，请上传合规文档。",
+    unsupported: "此文件因当前格式不支持，无法解析，请上传合规文档。",
+} as const
+
+const STALE_MEMBERSHIP_REASON_EXEMPT = "此文件因归属已更新，无法重新解析，请上传合规文档。"
 
 export function violationRetryBlocked(status: number): boolean {
     return status === VIOLATION_STATUS
@@ -35,10 +43,13 @@ const CAUSE_KEYS = {
     encrypted: "log.abnormalCauseEncrypted",
     damaged: "log.abnormalCauseDamaged",
     unsupported: "log.abnormalCauseUnsupported",
+    stale: "log.abnormalCauseStale",
 } as const
 
 export function terminalNoticeKey(reason: TerminalFailureReason): string {
-    return reason === "violation" ? "log.abnormalNoticeViolation" : "log.abnormalNoticeUnparseable"
+    if (reason === "violation") return "log.abnormalNoticeViolation"
+    if (reason === "stale") return "log.abnormalNoticeStale"
+    return "log.abnormalNoticeUnparseable"
 }
 
 export function terminalCauseKey(reason: TerminalFailureReason): string | null {
@@ -55,14 +66,22 @@ interface RemarkPayload {
 export function terminalFailureReason(status: number, remark: string): TerminalFailureReason | null {
     const trimmed = (remark || "").trim()
     if (!trimmed) return null
+    if (status === 7) {
+        try {
+            const parsed = JSON.parse(trimmed) as RemarkPayload
+            return parsed.reason === "sensitive_check" ? "violation" : null
+        } catch {
+            return null
+        }
+    }
+    if (status !== 3) return null
+    if (staleMembershipBlocked(trimmed)) return "stale"
     let parsed: RemarkPayload
     try {
         parsed = JSON.parse(trimmed) as RemarkPayload
     } catch {
         return null
     }
-    if (status === 7) return parsed.reason === "sensitive_check" ? "violation" : null
-    if (status !== 3) return null
     const code = Number(parsed.status_code)
     if (code === 10958) {
         const reason = parsed.data?.reason
@@ -123,14 +142,16 @@ function readRemarkMessage(remark: string): string {
     }
 }
 
-export function failureReason(status: number, remark: string): string {
+export function failureReason(status: number, remark: string, autoDeleteExempt = false): string {
     if (status === 7) return readRemarkMessage(remark) || "您上传的文件包含违规内容，请上传合规文档"
     const terminal = terminalFailureReason(status, remark)
     if (terminal === "encrypted" || terminal === "damaged" || terminal === "unsupported") {
-        return TERMINAL_LIST_REASON[terminal]
+        return autoDeleteExempt ? TERMINAL_LIST_REASON_EXEMPT[terminal] : TERMINAL_LIST_REASON[terminal]
     }
     const saved = savedFailureText(remark)
-    if (staleMembershipBlocked(remark)) return STALE_MEMBERSHIP_REASON
+    if (staleMembershipBlocked(remark)) {
+        return autoDeleteExempt ? STALE_MEMBERSHIP_REASON_EXEMPT : STALE_MEMBERSHIP_REASON
+    }
     if (status === 6 || /timeout|timed out|time-out/i.test(saved)) return TIMEOUT_REASON
     if (/connection error|connectionerror|connecterror|connection refused|connection reset|failed to establish a new connection|name or service not known|temporary failure in name resolution|network is unreachable|max retries exceeded/i.test(saved)) {
         return CONNECTION_REASON
