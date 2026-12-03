@@ -244,6 +244,7 @@ def is_scope_granted(required: str, granted: frozenset[str] | set[str]) -> bool:
         return True
     return not OPEN_API_SCOPE_IMPLIED_BY.get(required, frozenset()).isdisjoint(granted)
 
+
 OPEN_API_SCOPE_ATTR = "__open_api_scope__"
 
 #: ``OpenApiPrincipal.actor_kind`` of a hosted application, fixed by
@@ -253,6 +254,13 @@ OPEN_API_SCOPE_ATTR = "__open_api_scope__"
 #: imported from the credential base on purpose: this module is a leaf that the
 #: route decorators load at import time.
 HOSTED_APP_ACTOR_KIND = "hosted_app"
+#: ``actor_kind`` of a cloud workbench's local-development credential (v3.1.0
+#: F006), fixed by ``api_credential.SUBJECT_KIND_DEV_CREDENTIAL``. It is admitted
+#: exactly where a hosted application is: the capability faces, nothing else.
+DEV_CREDENTIAL_ACTOR_KIND = "dev_credential"
+#: The subjects whose Open API access is a capability declaration rather than a
+#: scope list — gated per route by ``OpenApiScopeMarker.hosted_app``.
+CAPABILITY_BUS_ACTOR_KINDS = frozenset({HOSTED_APP_ACTOR_KIND, DEV_CREDENTIAL_ACTOR_KIND})
 
 
 @dataclass(frozen=True, slots=True)

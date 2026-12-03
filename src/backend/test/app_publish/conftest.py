@@ -184,6 +184,7 @@ _TABLES = (
     "app_instance",
     "app_deployment",
     "app_preview_session",
+    "dev_credential_subject",
     "resource_tier",
     "approval_scenario",
     "approval_route_rule",

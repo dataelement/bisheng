@@ -51,7 +51,7 @@ from bisheng.knowledge.domain.repositories.interfaces.knowledge_document_version
 )
 from bisheng.knowledge.domain.repositories.interfaces.knowledge_file_repository import KnowledgeFileRepository
 from bisheng.knowledge.domain.schemas.retrieval_facade import (
-    HOSTED_APP_ACTOR_KIND,
+    CAPABILITY_BUS_ACTOR_KINDS,
     RetrievalIdentity,
     RetrievalRequest,
 )
@@ -919,7 +919,7 @@ async def retrieve_chunks(
             tag_filters[one.knowledge_base_id] = list(one.tags)
 
     principal = get_current_open_api_principal()
-    if principal is not None and principal.actor_kind == HOSTED_APP_ACTOR_KIND:
+    if principal is not None and principal.actor_kind in CAPABILITY_BUS_ACTOR_KINDS:
         result = await CapabilityBusService.retrieve(
             principal=principal,
             app_id=principal.subject_ref or "",

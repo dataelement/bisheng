@@ -16,6 +16,7 @@ from fastapi.routing import APIRoute
 
 from bisheng.app_publish.domain.services import package_service
 from bisheng.app_publish.domain.services.desktop_publish_service import DesktopPublishService
+from bisheng.app_publish.domain.services.dev_credential_service import DevCredentialRequest, DevCredentialService
 from bisheng.app_runtime.domain.repositories.desktop_app_repository import DesktopAppRepository
 from bisheng.app_runtime.domain.services.desktop_apps_service import DesktopAppsService
 from bisheng.common.errcode.app_factory import AppDesktopClientUpgradeRequiredError
@@ -118,6 +119,15 @@ async def deploy(
     return resp_200(
         data={"app_id": result.app_id, "deployment_id": result.deployment_id, "version_id": result.version_id}
     )
+
+
+@router.post("/dev-credential")
+async def dev_credential(
+    body: DevCredentialRequest, principal=Depends(desktop_principal), service=Depends(app_service)
+):
+    """F006: a short-lived credential for the cloud service running on the employee's machine."""
+    actor = await service.actor(principal)
+    return resp_200(data=await DevCredentialService.issue(actor, principal, body))
 
 
 @router.get("/{app_id}/deployments/{deployment_id}")

@@ -56,6 +56,7 @@ from bisheng.app_publish.application.reference_access import (
     get_hosted_app_reference_runtime,
     get_hosted_app_user_reference_runtime,
 )
+from bisheng.app_publish.domain.models.dev_credential_subject import dev_subject_id_of
 from bisheng.app_publish.domain.repositories.reference_source_repository import HostedAppReferenceSourceRepository
 from bisheng.app_publish.domain.schemas.app_manifest import CapabilityDeclaration
 from bisheng.app_publish.domain.services.app_credential_service import (
@@ -274,7 +275,14 @@ async def load_effective_declaration(app_id: str, *, principal=None, purpose="ex
 
     Execute validates every reference. Inspection is metadata only and retains invalid IDs.
     An external Session must already have a transaction; its caller owns finalization.
+
+    A ``dev:{id}`` reference (F006) is a development subject, not an application: its
+    declaration was resolved when the credential was issued and is read back as is.
     """
+    if dev_subject_id_of(app_id) is not None:
+        from bisheng.app_publish.domain.services.dev_credential_service import load_dev_declaration
+
+        return await load_dev_declaration(app_id)
     if session is not None:
         _, result, _ = await _read_effective_source(session, app_id, principal, purpose=purpose)
         return await _effective_from_source(session, result)
@@ -601,11 +609,24 @@ def hosted_app_access_user(request, principal) -> int | None:
 
     from bisheng.open_api.domain.services.model_range_policy import (
         ACCESS_TOKEN_HEADER,
+        DEV_CREDENTIAL_ACTOR_KIND,
         get_access_subject_verifier,
     )
 
     headers = getattr(request, "headers", None)
     token = headers.get(ACCESS_TOKEN_HEADER) if headers is not None else None
+    if getattr(principal, "actor_kind", None) == DEV_CREDENTIAL_ACTOR_KIND:
+        # F006: the development subject *is* the employee. Without a header the call
+        # is theirs; with one it must still be theirs.
+        employee = int(principal.authorization_subject_id)
+        if not token:
+            return employee
+        verified = get_access_subject_verifier().verify(
+            token, app_id=principal.subject_ref or "", tenant_id=principal.tenant_id
+        )
+        if verified is None or int(verified.user_id) != employee or getattr(verified, "preview_session", None):
+            return None
+        return employee
     if not token:
         return None
     verified = get_access_subject_verifier().verify(

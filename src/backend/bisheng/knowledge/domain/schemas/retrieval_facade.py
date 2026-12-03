@@ -48,6 +48,9 @@ RETRIEVAL_SCOPE_MAX = 200
 #: dependency on the credential base; the value is fixed by
 #: ``api_credential.SUBJECT_KIND_HOSTED_APP`` and asserted by the F055 suite.
 HOSTED_APP_ACTOR_KIND = "hosted_app"
+#: F006: the local-development credential retrieves through the capability bus too.
+DEV_CREDENTIAL_ACTOR_KIND = "dev_credential"
+CAPABILITY_BUS_ACTOR_KINDS = frozenset({HOSTED_APP_ACTOR_KIND, DEV_CREDENTIAL_ACTOR_KIND})
 
 
 @dataclass(frozen=True)
@@ -87,7 +90,7 @@ class RetrievalIdentity:
         forgets to route it there gets 26320 instead of somebody else's data.
         """
 
-        if principal is not None and getattr(principal, "actor_kind", None) == HOSTED_APP_ACTOR_KIND:
+        if principal is not None and getattr(principal, "actor_kind", None) in CAPABILITY_BUS_ACTOR_KINDS:
             raise RetrievalIdentityMissingError()
 
         actor = None
@@ -220,6 +223,8 @@ def knowledge_type_label(knowledge_type: int) -> str:
 
 
 __all__ = [
+    "CAPABILITY_BUS_ACTOR_KINDS",
+    "DEV_CREDENTIAL_ACTOR_KIND",
     "HOSTED_APP_ACTOR_KIND",
     "RETRIEVAL_MAX_CONTENT_MAX",
     "RETRIEVAL_SCOPE_MAX",
