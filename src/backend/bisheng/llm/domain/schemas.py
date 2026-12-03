@@ -48,7 +48,17 @@ class LLMServerInfo(LLMServerBase):
     # callers (they consume ``is_root_shared_readonly`` instead — no leak).
     share_to_children: bool = Field(
         default=False,
-        description="Explicit Root sharing preference; legacy records fall back to existing grants",
+        description="Whether the Root provider is shared with any child tenant",
+    )
+    # F005: the child tenants this Root provider is actually shared with.
+    # Filled for Root super-admin callers only; empty for everyone else.
+    shared_child_ids: list[int] = Field(
+        default_factory=list,
+        description="Child tenants that can use this Root provider",
+    )
+    sharing_pending_plan: dict | None = Field(
+        default=None,
+        description="An unfinished sharing operation of this provider, if any",
     )
     # Display name of the owning tenant. Hydrated by the Service layer for
     # Root-owned rows so the frontend "Root 共享 · 只读" badge can render
@@ -134,7 +144,13 @@ class LLMServerCreateReq(BaseModel):
     # caller is writing under a non-Root tenant.
     share_to_children: bool = Field(
         default=True,
-        description="Fan out this server to all Children via FGA shared_with tuples",
+        description="Legacy switch: true shares with all active children, false with none",
+    )
+    # F005: when present, the provider is shared with exactly these active
+    # child tenants and ``share_to_children`` is ignored.
+    shared_child_ids: list[int] | None = Field(
+        default=None,
+        description="Child tenants to share this Root provider with",
     )
     models: list[LLMModelCreateReq] | None = Field(
         default_factory=list, description="List of models under Service Provider"

@@ -4640,7 +4640,14 @@
     "selectionDeprecatedTitle": "Tenant selection is no longer available",
     "selectionDeprecatedDesc": "Since v2.5.1, the current tenant is determined automatically by the primary department. Manual switching is no longer available.",
     "selectionDeprecatedRedirect": "If you are signed in, you will be redirected to the admin console.",
-    "continueToAdmin": "Continue to admin console"
+    "continueToAdmin": "Continue to admin console",
+    "mountProviders": "Share model providers",
+    "mountProvidersHint": "The selected providers are shared with the new tenant. You can change this later on the provider page.",
+    "mountProvidersEmpty": "Root has no model providers",
+    "mountProvidersLoadFailed": "Could not load providers. Click to retry",
+    "modelSettingsPendingTitle": "The new tenant has empty system model settings",
+    "modelSettingsPending": "These settings have no available model: {{sections}}. Fill them in for the new tenant.",
+    "modelSettingsPendingAction": "Fill in"
   },
   "sharedUi": {
     "showPassword": "Show password",

@@ -53,6 +53,8 @@ import {
   isGlobalSuperUser,
 } from "./permissions";
 import { ModelConfigActions, ModelRemovalDialog } from "./ModelRemovalDialog";
+import { SharedTenantsField } from "./SharedTenantsField";
+import { SharingImpactDialog, useSharingConfirm } from "./SharingImpactDialog";
 import { useModelRemoval } from "./useModelRemoval";
 import { useLinsightConfig } from "./tabs/WorkbenchModel";
 import { useModelProviderInfo } from "./useLink";
@@ -65,9 +67,10 @@ export const defaultForm = {
   limit: 1,
   config: {},
   models: [],
-  // Root-only switch; default true to match backend LLMServerCreateReq
-  // default and v2.5.1 decision-2 ("default share, opt-out via UI").
-  share_to_children: true,
+  // Root-only: the child tenants this provider is shared with. A new
+  // provider is shared with none until the admin picks children.
+  shared_child_ids: [] as number[],
+  sharing_pending_plan: null,
   // Echoed by the backend so we can hide the toggle on Root servers
   // viewed under a Child scope (those rows are read-only anyway).
   is_root_shared_readonly: false,
@@ -116,6 +119,8 @@ export default function ModelConfig({
     ].join(":"),
   });
   const { rememberBaseline } = removal;
+  const sharing = useSharingConfirm();
+  const sharingBaseline = useRef<number[]>([]);
 
   // Create mode reads the admin scope fresh instead of taking it from the
   // list page: the scope is a server-side lease that can expire while the
@@ -141,6 +146,7 @@ export default function ModelConfig({
     setDetailError(null);
     setFormData({ ...defaultForm });
     rememberBaseline([]);
+    sharingBaseline.current = [];
     setDetailLoading(id !== -1);
     pricingBaseline.current = loadedPricing([]);
     if (id === -1) return;
@@ -149,7 +155,8 @@ export default function ModelConfig({
         if (!active) return;
         rememberBaseline(res.models);
         pricingBaseline.current = loadedPricing(res.models);
-        setFormData(res);
+        sharingBaseline.current = res.shared_child_ids ?? [];
+        setFormData({ ...res, shared_child_ids: res.shared_child_ids ?? [] });
       })
       .catch((error) => {
         if (!active) return;
@@ -250,6 +257,12 @@ export default function ModelConfig({
 
       setIsLoading(false); // waiting for the price confirmation is not a save in progress
       if (!(await confirmPriceChanges(changedPrices(normalizedModels, pricingBaseline.current)))) return;
+      if (
+        showShareToggle &&
+        !isCreate &&
+        !(await sharing.confirm(id, formData.name, sharingBaseline.current, formData.shared_child_ids))
+      )
+        return;
       setIsLoading(true);
       const saveData = {
         ...formData,
@@ -553,22 +566,12 @@ export default function ModelConfig({
               </div>
             </div>
             {showShareToggle && (
-              <div className="mb-2">
-                <div className="flex items-center gap-x-6">
-                  <Label className="bisheng-label">
-                    {t("model.shareToChildren")}
-                  </Label>
-                  <Switch
-                    checked={formData.share_to_children}
-                    onCheckedChange={(val) =>
-                      setFormData((form) => ({
-                        ...form,
-                        share_to_children: val,
-                      }))
-                    }
-                  />
-                </div>
-              </div>
+              <SharedTenantsField
+                value={formData.shared_child_ids}
+                onChange={(ids) => setFormData((form) => ({ ...form, shared_child_ids: ids }))}
+                pendingPlan={formData.sharing_pending_plan}
+                disabled={!writable}
+              />
             )}
           </section>
         </div>
@@ -590,6 +593,7 @@ export default function ModelConfig({
         onRefresh={removal.refresh}
         onLoadMore={removal.loadMore}
       />
+      <SharingImpactDialog view={sharing.view} onCancel={sharing.cancel} onConfirm={sharing.accept} />
     </div>
   );
 }

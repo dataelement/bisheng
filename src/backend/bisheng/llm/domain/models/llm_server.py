@@ -156,6 +156,7 @@ class LLMDao:
         models: list[LLMModel],
         *,
         share_to_children: bool = True,
+        shared_child_ids: list[int] | None = None,
         operator=None,
     ):
         """Insert a server + its models. When ``operator`` is set the
@@ -207,10 +208,15 @@ class LLMDao:
             # the per-request ``share_to_children`` flag — the ModelConfig UI
             # is the source of truth for super admins.
             try:
-                writer = (
-                    ResourceShareService.enable_sharing if share_to_children else ResourceShareService.disable_sharing
-                )
-                await writer("llm_server", str(server.id), operator=operator)
+                if shared_child_ids is not None:
+                    await cls._ashare_with_children(server.id, shared_child_ids, operator)
+                else:
+                    writer = (
+                        ResourceShareService.enable_sharing
+                        if share_to_children
+                        else ResourceShareService.disable_sharing
+                    )
+                    await writer("llm_server", str(server.id), operator=operator)
             except Exception:
                 _LOG.exception("set_sharing llm_server=%s failed", server.id)
                 raise
@@ -218,7 +224,17 @@ class LLMDao:
         return server
 
     @classmethod
-    async def aupdate_server_share(cls, server_id: int, share_to_children: bool, operator):
+    async def _ashare_with_children(cls, server_id: int, child_ids: list[int], operator):
+        """F005: share a Root provider with exactly the chosen active children."""
+        from bisheng.llm.application.model_sharing import get_model_sharing_application
+
+        application = await get_model_sharing_application()
+        return await application.aset_shared_children(identity=operator, server_id=server_id, child_ids=child_ids)
+
+    @classmethod
+    async def aupdate_server_share(
+        cls, server_id: int, share_to_children: bool, operator, shared_child_ids: list[int] | None = None
+    ):
         """Toggle Root→Child sharing. Only super admins may flip, only
         Root-owned servers participate. Mirrors the Router-layer guard
         so DAO stays safe even if called directly.
@@ -234,7 +250,9 @@ class LLMDao:
         if not await _check_is_global_super(operator.user_id):
             raise LLMModelSharedReadonlyError.http_exception()
 
-        if share_to_children:
+        if shared_child_ids is not None:
+            await cls._ashare_with_children(server_id, shared_child_ids, operator)
+        elif share_to_children:
             await ResourceShareService.enable_sharing("llm_server", str(server_id), operator=operator)
         else:
             await ResourceShareService.disable_sharing("llm_server", str(server_id), operator=operator)

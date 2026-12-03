@@ -1,0 +1,118 @@
+"""F005 upgrade step: give every active child tenant its own system model settings.
+
+From 3.1.0 a child tenant no longer reads Root's system model settings. Before
+the new version starts, this script copies Root's settings into each active
+child for every settings key the child has not configured itself, with the same
+rules as a new mount: keep the models the child can use, fill empty slots from
+those models, leave the rest empty. Keys a child already configured are not
+changed.
+
+Run from src/backend with the live service config, after alembic and before the
+new services start:
+
+  python scripts/snapshot_child_model_defaults.py --operator-user-id 1
+  python scripts/snapshot_child_model_defaults.py --operator-user-id 1 --apply
+
+Preview is the default and writes nothing. Both modes print, per tenant, the
+keys that are copied and the slots that stay empty; send that list to each
+tenant's administrator. Running ``--apply`` again writes nothing new.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from loguru import logger
+
+from bisheng.common.services.config_service import settings
+from bisheng.core.context import close_app_context, initialize_app_context
+from bisheng.core.context.tenant import (
+    bypass_tenant_filter,
+    management_tenant_scope,
+    set_current_tenant_id,
+)
+from bisheng.database.models.tenant import ROOT_TENANT_ID, TenantDao
+
+EXIT_FAILED_TENANTS = 2
+
+
+def _require_root_super(identity):
+    if not getattr(identity, "is_global_super", False) or getattr(identity, "tenant_id", None) != ROOT_TENANT_ID:
+        raise ValueError("An active Root global-super operator is required")
+
+
+async def snapshot_all(*, identity, apply):
+    """Copy missing settings keys for every active child; return the report and the exit code."""
+    import bisheng.llm.domain.services.llm  # noqa: F401  (import order: breaks a known cycle)
+    from bisheng.llm.application.child_model_snapshot import (
+        amissing_model_keys,
+        apending_model_slots,
+        asnapshot_child_model_defaults,
+    )
+
+    _require_root_super(identity)
+    child_ids = sorted(await TenantDao.aget_children_ids_active(ROOT_TENANT_ID))
+    with bypass_tenant_filter():
+        names = (
+            {tenant.id: tenant.tenant_name for tenant in await TenantDao.aget_by_ids(child_ids)} if child_ids else {}
+        )
+    tenants = []
+    for child_id in child_ids:
+        row = {"tenant_id": child_id, "tenant_name": names.get(child_id)}
+        try:
+            row["copied_keys"] = await amissing_model_keys(child_id)
+            # Keys the child already has are read as stored, so a rerun still
+            # reports the slots that are empty.
+            pending = (
+                await asnapshot_child_model_defaults(child_id, login_user=identity, dry_run=not apply)
+                if row["copied_keys"]
+                else await apending_model_slots(child_id)
+            )
+            row["pending"] = [{"key": item.key, "slots": list(item.slot_ids)} for item in pending]
+        except Exception as error:
+            logger.exception("Snapshot of system model settings failed for tenant {}", child_id)
+            row["error"] = type(error).__name__
+        tenants.append(row)
+    report = {"applied": apply, "tenants": tenants}
+    return report, EXIT_FAILED_TENANTS if any("error" in row for row in tenants) else 0
+
+
+async def run(args):
+    from scripts.repair_model_sharing import operator_identity, prepare_runtime
+
+    set_current_tenant_id(ROOT_TENANT_ID)
+    await initialize_app_context(config=settings, instance_role="script")
+    try:
+        await prepare_runtime()
+        with management_tenant_scope(ROOT_TENANT_ID):
+            identity = await operator_identity(args.operator_user_id)
+            return await snapshot_all(identity=identity, apply=args.apply)
+    finally:
+        await close_app_context()
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--operator-user-id", type=int, required=True, help="A Root global super admin")
+    parser.add_argument("--apply", action="store_true", help="Write the settings; without it only preview")
+    return parser
+
+
+def main(argv=None):
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.operator_user_id <= 0:
+        parser.error("operator user ID must be positive")
+    report, code = asyncio.run(run(args))
+    print(json.dumps(report, ensure_ascii=False, indent=2))
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

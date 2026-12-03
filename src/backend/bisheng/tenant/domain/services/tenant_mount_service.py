@@ -169,8 +169,14 @@ class TenantMountService:
         tenant_name: str,
         operator,
         auto_distribute: bool = True,
+        shared_server_ids=(),
     ) -> Tenant:
         """Mark ``dept_id`` as a Child Tenant root (AC-02).
+
+        F005: ``shared_server_ids`` are the Root model providers shared with the
+        new Child. After sharing, the Child gets its own copy of the system
+        model settings (``asnapshot_child_model_defaults``). A retry of a
+        partly failed mount must send the same ``shared_server_ids``.
 
         F017 extension (AC-13): ``auto_distribute`` controls whether Root
         group-shared resources become visible to the new Child immediately.
@@ -187,6 +193,7 @@ class TenantMountService:
         that do not care keep the default and observe the pre-F017 shape.
         """
         await _require_super(operator)
+        shared_server_ids = await cls._validate_shared_servers(shared_server_ids)
         dept = await DepartmentDao.aget_by_id(dept_id)
         if dept is None:
             raise TenantTreeMountConflictError()
@@ -199,18 +206,27 @@ class TenantMountService:
 
             if not isinstance(operator, UserPayload) or type(getattr(dept, "mounted_tenant_id", None)) is not int:
                 raise TenantTreeMountConflictError()
+            from bisheng.llm.application.child_model_snapshot import (
+                amissing_model_keys,
+                asnapshot_child_model_defaults,
+            )
+
             application = await get_model_mount_sharing_application()
-            restored = await application.aresume(
+            restored, progressed = await application.aresume(
                 identity=operator,
+                shared_server_ids=shared_server_ids,
                 root_dept_id=dept_id,
                 child_id=dept.mounted_tenant_id,
                 tenant_code=tenant_code or default_tenant_code(dept_id),
                 tenant_name=tenant_name,
                 auto_distribute=auto_distribute,
             )
-            if restored is not None:
-                return restored
-            raise TenantTreeMountConflictError()
+            # Keys already written by the failed attempt stay as they are (AC-19).
+            if await amissing_model_keys(restored.id):
+                await asnapshot_child_model_defaults(restored.id, login_user=operator)
+            elif not progressed:
+                raise TenantTreeMountConflictError()
+            return restored
         ancestor = await DepartmentDao.aget_ancestors_with_mount(dept_id)
         if ancestor is not None:
             # Any ancestor already a mount point → INV-T1 2-layer lock.
@@ -272,7 +288,14 @@ class TenantMountService:
             new_tenant.id,
             auto_distribute=auto_distribute,
             operator=operator,
+            shared_server_ids=shared_server_ids,
         )
+
+        # F005: the new Child's own system model settings, from now on
+        # independent of Root's.
+        from bisheng.llm.application.child_model_snapshot import asnapshot_child_model_defaults
+
+        await asnapshot_child_model_defaults(new_tenant.id, login_user=operator)
 
         # Backfill user_tenant for primary-dept members under the subtree so
         # the new Child's member list is populated synchronously instead of
@@ -298,6 +321,7 @@ class TenantMountService:
                 # snapshot of distributed resource ids (empty when False).
                 "auto_distribute": auto_distribute,
                 "distributed_resources": distributed_resources,
+                "shared_server_ids": list(shared_server_ids),
                 "synced_user_count": len(sync_result["synced"]),
                 "failed_user_count": len(sync_result["failed"]),
             },
@@ -314,6 +338,7 @@ class TenantMountService:
         auto_distribute: bool,
         *,
         operator=None,
+        shared_server_ids=(),
     ) -> list[dict[str, Any]]:
         """F017 AC-02 / AC-13: on new Child mount, write the Tenant-level
         ``shared_to`` tuple and return a snapshot of shared Root resources.
@@ -340,21 +365,17 @@ class TenantMountService:
 
         # LLM uses resource-level shared_with (different mechanism from the
         # tenant-level shared_to written above — see ResourceShareService
-        # docstring). distribute_to_child does NOT cover llm_server, so the
-        # new Child would otherwise see no Root LLMs. Fan out per-resource
-        # tuples here, only for this Child (already-mounted Children keep
-        # their existing tuples untouched).
-        #
-        # Explicit intent wins; pre-intent providers retain the legacy Root
-        # switch semantics through their actual native sharing recipients.
+        # docstring). distribute_to_child does NOT cover llm_server. F005: the
+        # super admin picks the providers in the mount dialog; nothing is
+        # shared implicitly.
         from bisheng.database.models.tenant import TenantDao
         from bisheng.llm.application.model_mount_sharing import get_model_mount_sharing_application
 
         if operator is None:
             raise ValueError("LLM mount sharing requires the original operator")
-        application = await get_model_mount_sharing_application()
-        server_ids = await application.aenabled_server_ids(identity=operator)
+        server_ids = tuple(sorted(set(shared_server_ids)))
         if server_ids:
+            application = await get_model_mount_sharing_application()
             child = await TenantDao.aget_by_id(new_child_id)
             if child is None:
                 raise TenantTreeMountConflictError()
@@ -374,8 +395,8 @@ class TenantMountService:
                     logger.exception("[F029] Protected provider mount sharing failed for %s", server_id)
                     failures.append(error)
             if failures:
-                # The mount exists; intent/actual coverage exposes the missing
-                # receivers and an explicit retry resumes the frozen plan.
+                # The mount exists; a retry with the same shared_server_ids
+                # resumes the frozen plans and shares the rest.
                 raise failures[0]
 
         try:
@@ -383,6 +404,31 @@ class TenantMountService:
         except Exception as e:  # pragma: no cover
             logger.warning("[F017] _list_root_shared_resources failed: %s", e)
             return []
+
+    @classmethod
+    async def _validate_shared_servers(cls, server_ids):
+        """Every selected provider must be a Root provider; checked before any write."""
+        from bisheng.core.context.tenant import bypass_tenant_filter
+        from bisheng.llm.domain.models.llm_server import LLMDao
+
+        if server_ids is None:
+            return ()
+        ids = tuple(sorted(set(server_ids)))
+        if any(type(item) is not int or item <= 0 for item in ids):
+            raise TenantTreeMountConflictError()
+        if ids:
+            with bypass_tenant_filter():
+                servers = await LLMDao.aget_server_by_ids(list(ids))
+            if {server.id for server in servers if server.tenant_id == ROOT_TENANT_ID} != set(ids):
+                raise TenantTreeMountConflictError()
+        return ids
+
+    @classmethod
+    async def amodel_settings_pending(cls, child_id: int) -> list[dict[str, Any]]:
+        """F005 AC-18: the Child's settings slots still empty after mount."""
+        from bisheng.llm.application.child_model_snapshot import apending_model_slots
+
+        return [{"key": item.key, "slots": list(item.slot_ids)} for item in await apending_model_slots(child_id)]
 
     @classmethod
     async def _on_child_unmounted(cls, child_tenant_id: int) -> None:

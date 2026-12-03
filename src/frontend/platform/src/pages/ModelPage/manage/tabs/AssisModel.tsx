@@ -13,7 +13,6 @@ import { ModelFieldHint } from "../ModelFieldHint";
 import { generateUUID } from "@/components/bs-ui/utils";
 import { RadioGroup, Radio as RadioGroupItem } from "@bisheng/ui";
 import { getAssistantModelEnvelope, updateAssistantModelConfig } from "@/controllers/API/finetune";
-import { FallbackBlockedBanner, InheritedBadge } from "../SystemConfigBanners";
 import { useSystemConfigEnvelope } from "../useSystemConfigEnvelope";
 import { showApiError } from "@/controllers/request";
 import uniqBy from "lodash-es/uniqBy";
@@ -115,7 +114,7 @@ export default function AssisModel({ llmOptions, onBack }) {
     const queryClient = useQueryClient()
     const [saving, setSaving] = useState(false)
 
-    const { config, loading, inheritedFromRoot, fallbackBlocked, reload } =
+    const { config, loading, reload } =
         useSystemConfigEnvelope<any>(getAssistantModelEnvelope)
 
     useEffect(() => {
@@ -195,8 +194,6 @@ export default function AssisModel({ llmOptions, onBack }) {
             // dropdown still serves cached data on next mount. removeQueries
             // drops the cache entirely, forcing a fresh fetch on next read.
             queryClient.removeQueries({ queryKey: ['QueryAssistantModelsKey'] })
-            await queryClient.invalidateQueries({ queryKey: ['system-model-settings'] });
-            await queryClient.invalidateQueries({ queryKey: ['system-model-settings-impact'] });
             await reload();
         }).catch(showApiError).finally(() => setSaving(false));
     };
@@ -207,11 +204,9 @@ export default function AssisModel({ llmOptions, onBack }) {
 
     return (
         <div className="w-[70vw] mx-auto pt-2">
-            <FallbackBlockedBanner visible={fallbackBlocked} />
             <div className="mb-6">
                 <span className="pl-1">
                     {t('model.assistantInferenceModel')}
-                    <InheritedBadge visible={inheritedFromRoot} />
                 </span>
                 <div className="mt-2 border p-4 rounded-md bg-muted">
                     <div className="grid mb-4 items-center" style={{ gridTemplateColumns: "repeat(2, 1fr) 80px 110px 68px 90px 40px" }}>
@@ -275,10 +270,9 @@ export default function AssisModel({ llmOptions, onBack }) {
                     </div>
                 </div>
             </div>
-            {inheritedFromRoot && <p className="mt-4 text-xs text-muted-foreground">{t('model.draftSourceHelp')}</p>}
             <div className="mt-10 text-center space-x-6">
                 <Button variant="outlined" onClick={onBack} color="default">{t('model.cancel')}</Button>
-                <Button disabled={saving || !config} onClick={handleSave}>{t(inheritedFromRoot ? 'model.saveLocalConfiguration' : 'model.save')}</Button>
+                <Button disabled={saving || !config} onClick={handleSave}>{t('model.save')}</Button>
             </div>
         </div>
     );

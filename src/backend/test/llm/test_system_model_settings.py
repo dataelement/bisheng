@@ -5,14 +5,9 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from sqlalchemy.ext.asyncio import create_async_engine
-from sqlmodel.ext.asyncio.session import AsyncSession
 
-from bisheng.database.models.tenant import Tenant
 from bisheng.llm.application import system_model_settings as subject
 from bisheng.llm.domain.models.llm_server import LLMModel, LLMServer
-from bisheng.llm.domain.models.tenant_system_model_config import TenantSystemModelConfig
-from bisheng.llm.domain.repositories.system_model_settings_repository import inheriting_children
 from bisheng.resource_reference.application.contracts import ReferenceSpec, TargetKey
 
 
@@ -87,57 +82,3 @@ async def test_five_column_repair_read_keeps_unshared_and_hidden_model_reference
     assert section["references"][0]["model_id"] == 933 and section["inherited_from_root"]
     assert authorize.await_count == 2
     shares.assert_awaited_once_with(69, raise_on_error=True)
-
-
-async def test_impact_counts_only_active_children_without_a_local_column_override():
-    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
-    try:
-        async with engine.begin() as connection:
-            await connection.run_sync(Tenant.__table__.create)
-            await connection.run_sync(TenantSystemModelConfig.__table__.create)
-            await connection.execute(
-                Tenant.__table__.insert(),
-                [
-                    {
-                        "id": 1,
-                        "tenant_code": "root",
-                        "tenant_name": "Root",
-                        "parent_tenant_id": None,
-                        "status": "active",
-                        "share_default_to_children": 1,
-                    },
-                    {
-                        "id": 69,
-                        "tenant_code": "c1",
-                        "tenant_name": "Child1",
-                        "parent_tenant_id": 1,
-                        "status": "active",
-                        "share_default_to_children": 1,
-                    },
-                    {
-                        "id": 70,
-                        "tenant_code": "c2",
-                        "tenant_name": "Child2",
-                        "parent_tenant_id": 1,
-                        "status": "active",
-                        "share_default_to_children": 1,
-                    },
-                    {
-                        "id": 71,
-                        "tenant_code": "off",
-                        "tenant_name": "Inactive",
-                        "parent_tenant_id": 1,
-                        "status": "disabled",
-                        "share_default_to_children": 1,
-                    },
-                ],
-            )
-            await connection.execute(
-                TenantSystemModelConfig.__table__.insert(),
-                [{"tenant_id": 69, "key": "assistant_llm", "value": "{}"}],
-            )
-        async with AsyncSession(engine) as session:
-            result = await inheriting_children(session, ("assistant_llm", "workflow_llm"))
-            assert result == {"assistant_llm": (70,), "workflow_llm": (69, 70)}
-    finally:
-        await engine.dispose()

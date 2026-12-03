@@ -386,24 +386,25 @@ SUPPORTED_SHAREABLE_TYPES: set[str] = {'llm_server'}
 
 **死代码提醒**：`tenant_mount_service.py:437-455` 扫描 5 类 `is_shared=1` 资源的 UNION SQL **已无任何调用方**。`components/bs-ui/sharedBadge/` 前端组件零 import。
 
-### llm_server 共享是真接线的
+### llm_server 按子租户清单共享（v3.1.0 F005 起）
 
-- 创建时按 `share_to_children` 标志 fan out：`llm_server.py:196-207`
-- 开关：`aupdate_server_share`（`:213-231`），仅超管、仅 Root 归属的 server，否则 `LLMModelSharedReadonlyError`
-- 删除时撤销：`:466-470`
-- 前端唯一入口：`ModelPage/manage/ModelConfig.tsx:688-703`，可见条件 `canShareToChildren()`（`permissions.ts:59-66`）四条全满足
-- **开关是布尔的**：开=共享给全部活跃 Child，关=全部收回，**不能指定共享给某几个 Child**
-- 新 Child 挂载时 fan out Root 全部 llm_server（`tenant_mount_service.py:305-340`）
+- **清单就是授权**：共享范围是 FGA 元组 `tenant:{child} shared_with llm_server:{id}` 的集合，没有"全部子租户，含以后新建的"这种隐式规则。`llm_model_sharing_intent.enabled` 只记录清单是否非空。
+- **写入口**：`ModelSharingApplication.aset_shared_children`（`llm/application/model_sharing.py`）。仅全局超管、仅 Root 归属的 server。保存的结果是 `选中集合 ∪ (原清单 − 活跃子租户)`，停用的子租户不出现在可选列表里，它的授权保持不变。选中的 id 必须是活跃子租户或当前已共享的子租户，否则拒绝。
+- **兼容旧客户端**：只传 `share_to_children=true` 不传清单时，按当前全部活跃子租户保存；传 `false` 时清空清单。
+- **取消共享会清理设置**：保存后，对被移除的子租户执行 `aprune_unshared_model_defaults`，把它五个系统模型设置中属于该提供方的模型清空，不补位。应用、工作流、助手、知识空间已保存的模型选择不改，调用时由运行时拒绝。
+- **保存前预览**：`POST /api/v1/llm/{id}/sharing-preview` 只读，返回每个被移除子租户将被清空的设置项和引用该提供方模型的来源。前端在清单变少时先弹确认框。
+- **挂载**：挂载请求的 `shared_server_ids` 决定新子租户得到哪些提供方，默认一个都没有（`tenant_mount_service.py:_on_child_mounted`）。重新启用租户不新增也不撤销共享。
+- 删除提供方时撤销全部共享。前端入口：`ModelPage/manage/SharedTenantsField.tsx`，可见条件 `canShareToChildren()`。
 
 ### share_default_to_children 的真实语义
 
 字段名严重误导。它**已不再控制**业务资源分发或 llm_server 共享——后者由每请求的 `share_to_children` 标志独占控制，代码中有明确注释推翻（`llm_server.py:196-199`）。
 
-**当前唯一实际效果**：子租户是否继承 Root 的**系统模型默认选型**（`tenant_system_model_config.py:171,196` + `llm/domain/share_fallback.py:51,58`）。写文档或改代码时按此语义理解，不要按字面。
+v3.1.0 F005 起，子租户的系统模型设置**不再读时回落 Root**，这个字段对系统模型也没有效果了。它仍被 `source_read_target_repository`、`model_name_resolution_repository` 和 `resource_share_service` 读取，列保留。
 
 ### 另外两条"像共享实则不是"的路径
 
-- **系统模型配置回落**：Child 无行时读时回落 Root，不是 FGA 共享
+- **系统模型配置是快照**（v3.1.0 F005 起）：挂载子租户时，`asnapshot_child_model_defaults` 把 Root 的五个设置复制成子租户自己的行：保留子租户能用的模型，空位从它能用的模型中自动填，仍为空的槽位在挂载响应 `model_settings_pending` 中返回。此后两边不同步。存量子租户由运维脚本 `scripts/snapshot_child_model_defaults.py` 补一次快照
 - **内置工具是复制不是共享**：`acopy_root_builtin_tools_to_tenant` 给子租户建自己 tenant_id 的副本行
 
 ---
@@ -487,11 +488,11 @@ SUPPORTED_SHAREABLE_TYPES: set[str] = {'llm_server'}
 | 租户管理菜单 | `MainLayout.tsx:245-251` | 条件 `isSuperAdmin && multiTenantEnabled` |
 | 租户列表页 | `pages/TenantPage/index.tsx` | **无新建按钮**；操作=编辑/配额/停用启用/删除；archived 行只剩删除 |
 | 挂载入口 | `SystemPage/components/Departments.tsx:228` → `DepartmentSettings.tsx:564-608` | 「标记为子租户」/「取消挂载」，条件 `multiTenantEnabled && is_global_super` |
-| 挂载弹窗 | `MountTenantDialog.tsx` | 租户名称 + 初始管理员（限该部门子树）；无 tenant_code 输入 |
+| 挂载弹窗 | `MountTenantDialog.tsx` | 租户名称 + 初始管理员（限该部门子树）+ 共享的 Root 提供方（默认不勾）；无 tenant_code 输入。系统模型设置有空项时弹提醒，可跳到新租户的设置页 |
 | 配额弹窗 | `TenantQuotaDialog.tsx:56-61` | **界面只暴露 `storage_gb` 一项**（0.1~99999）。后端支持的其它 key 读进来但不渲染 |
 | 成员弹窗 | `TenantUserDialog.tsx` | 仅展示 + 设/取消管理员；Root 租户隐藏操作列 |
 | 管理视角 | `ModelPage/manage/ScopeBar.tsx:127-173` | 下拉形态；`isGlobalSuperUser` 为假直接返回 null |
-| 共享开关 | `ModelPage/manage/ModelConfig.tsx:688-703` | 「共享给子租户」，默认 true |
+| 共享清单 | `ModelPage/manage/SharedTenantsField.tsx` | 「共享给子租户」勾选清单，新建提供方默认不共享；清单变少时先弹 `SharingImpactDialog` |
 | 只读标识 | `ModelPage/manage/index.tsx:59-67` | 「{{tenantName}} 共享 · 只读」+ 按钮禁用 |
 
 **client 端（`/workspace`）完全无多租户 UI**，仅在跨租户/配额错误码文案中出现"租户"字样。注意其中 `10972`/`18041` 文案写着"请切换到…所属租户后重试"，但界面上并无切换入口——措辞待修。
