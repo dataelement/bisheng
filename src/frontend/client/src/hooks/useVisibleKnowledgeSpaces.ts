@@ -5,6 +5,7 @@ import {
   getVisibleSpacesTenant,
 } from "~/api/knowledgeVisible";
 import { useAuthContext } from "./AuthContext";
+import { rememberVisibleKnowledgeSpaces } from "./visibleKnowledgeAccess";
 
 let nextCredentialScope = 0;
 
@@ -41,10 +42,15 @@ export function useVisibleKnowledgeSpaces({
       credentialScope,
       keyword.trim(),
     ],
-    queryFn: ({ pageParam, signal }) =>
-      getVisibleSpacesPageApi({ cursor: pageParam, keyword, signal }),
+    queryFn: async ({ pageParam, signal }) => {
+      const page = await getVisibleSpacesPageApi({ cursor: pageParam, keyword, signal });
+      if (user) rememberVisibleKnowledgeSpaces(page.data, user, token);
+      return page;
+    },
     getNextPageParam: (page) => (page.has_more ? page.next_cursor : undefined),
     enabled: active && tenant.isSuccess,
+    // List-item identity carries the refreshed access hint used by the picker.
+    structuralSharing: false,
     cacheTime: 0,
     staleTime: 0,
     retry: false,

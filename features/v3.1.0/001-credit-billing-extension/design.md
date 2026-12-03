@@ -193,6 +193,7 @@
 | 7 | **工作流在 Celery 进程同步执行，且任务模式开放 API 在异步 Worker 执行** | 仅靠 HTTP 请求线程的 `ContextVar` 无法把 `open_api_unbilled` 和 `source_type`/`source_id` 传进 Celery 或 Linsight Worker，会导致开放 API 调工作流/深度研究误扣分 | 通过 `OpenApiExecutionSnapshot`（Celery）与 `session_model.api_meta["channel"] == OPEN_API_CHANNEL`（Linsight）显式恢复上下文 |
 | 8 | **全局管理员切换租户不会自动新增 `UserTenant` 成员行** | 已准入调用被落库阶段再次要求成员关系，会使 Stream 持续积压并触发 `projection_backpressure`，后续模型调用报用量不可用 | `dsh/domain/repositories/usage.py:project_batch` 在缺少策略/成员行时使用保留租户行作为事务锁；`test_usage_repository.py` 与 `test_projection_worker.py` 验证幂等入账、并发和背压恢复 |
 | 9 | **运行身份候选准入与管理员提示是不同判断** | 复用同一判断会排除已允许的本租户管理员，或在放开选择时丢失管理员权限提示 | `guest_link.py:_is_forbidden_operator` 仅拒绝新增全局超管；`_operator_is_admin` 保留管理员提示；`test_guest_tenant_admin_operator.py` 覆盖选择、保存、执行与成员失效拒绝 |
+| 10 | **工具价格列表与保存必须使用同一管理租户准入** | 列表若声明为 `identity`，超管切到子租户后仍读取根租户价格，而保存已写入子租户；表现为同一租户不同管理员看到不同价格 | `dsh/api/router.py` 将列表与保存统一声明为 `tenant`；`test_tool_pricing.py` 通过真实路由准入与租户过滤验证根租户、管理子租户和普通子租户用户读取 |
 
 ---
 
@@ -202,7 +203,7 @@
 
 | 契约 | 形式 | 说明与消费方 |
 |---|---|---|
-| `GET /api/v1/dsh/admin/tool-pricing` | HTTP API | 查询当前租户（或指定管理视图 `tenant_id`）全部工具价格映射；`platform` 工具列表页消费 |
+| `GET /api/v1/dsh/admin/tool-pricing` | HTTP API | 查询已验证的管理租户全部工具价格映射；超管必须携带 `X-Management-Tenant`，普通用户固定本租户，指定 `tenant_id` 必须与准入租户一致；`platform` 工具列表页消费 |
 | `PUT /api/v1/dsh/admin/tool-pricing/{tool_id}` | HTTP API | 请求体 `{pricing_mode, currency?, price, call_count, version}`；超管/本租户管理员可写，乐观锁冲突返 `26130`；`platform` 设价弹框消费 |
 | `GET /api/v1/dsh/browser-config` | HTTP API | 新增字段 `credit_billing_enabled: bool`；桌面端 `management_enabled` 改为常驻 `true`；`platform` 与 `client` 前端消费 |
 | `/api/v2/model/v1/chat/completions`（429 响应） | OpenAI 兼容 HTTP 错误 | 托管应用计费主体额度用完返回 HTTP 429，`{"error": {"message": ..., "type": "rate_limit_error", "code": "credit_exhausted", "bisheng_code": 26121}}`；托管应用消费 |
@@ -253,3 +254,4 @@
 | 2026-11-24 | 初版（依据 PRD v1.0 与 2026-11-24 技术评审定稿编写） | F001 Spec 确认后进入 Design 阶段 |
 | 2026-12-01 | 明确身份准入与已准入用量投影的职责，允许无目标租户成员关系的管理员调用串行落库 | 修复管理员切换租户后的投影积压与模型调用不可用 |
 | 2026-12-02 | 允许有效的本租户管理员作为免登录运行身份，分离候选准入与管理员提示 | 用户确认允许本租户管理员作为运行身份；保留跨租户成员拒绝 |
+| 2026-12-03 | 工具价格列表与保存统一使用管理租户准入，补充跨身份读取隔离回归 | 修复超管切到子租户后价格列表仍显示根租户配置 |
