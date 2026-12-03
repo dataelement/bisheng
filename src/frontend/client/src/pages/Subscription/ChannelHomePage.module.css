@@ -1,0 +1,185 @@
+.mobileCreatedGrid {
+  --created-card-max-width: 12.5rem;
+  --created-card-column-gap: theme('spacing.2');
+  max-width: calc(2 * var(--created-card-max-width) + var(--created-card-column-gap));
+  /* A 140px square fits the title, two description lines and creator row. */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.75rem), 1fr));
+  gap: theme('spacing.4') var(--created-card-column-gap);
+}
+
+.mobileCreatedGrid > .card {
+  max-width: var(--created-card-max-width);
+}
+
+.card {
+  --book-shadow-contact: rgb(var(--text-1) / 0.075);
+  --book-shadow-ambient: rgb(var(--text-1) / 0.045);
+  isolation: isolate;
+}
+
+:global(.dark) .card {
+  --book-shadow-contact: rgb(8 8 12 / 0.48);
+  --book-shadow-ambient: rgb(8 8 12 / 0.3);
+}
+
+/* The shadows stay on the card's resting plane as the cover turns. */
+.card::before,
+.card::after {
+  position: absolute;
+  inset-inline: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    radial-gradient(ellipse closest-side, var(--book-shadow-contact) 22%, transparent),
+    radial-gradient(ellipse closest-side, var(--book-shadow-ambient) 18%, transparent);
+  background-position: center bottom 5px, center;
+  background-repeat: no-repeat;
+}
+
+.card::before {
+  content: '';
+  bottom: -12px;
+  height: 32px;
+  background-size: calc(100% - 8px) 24px, 100% 100%;
+  filter: blur(2px);
+}
+
+.book {
+  --book-cover-bg: rgb(var(--fill-1));
+}
+
+.cover,
+.book::before {
+  background-color: var(--book-cover-bg);
+}
+
+/* Sampled from the blue and orange knowledge-space category artwork. */
+.cover {
+  --channel-cover-cell-color: 105 148 243;
+  isolation: isolate;
+}
+
+.flatCard {
+  --channel-cover-cell-color: 249 155 83;
+}
+
+.cover,
+.flatCard {
+  --channel-cover-cell-opacity-offset: 0.03;
+}
+
+.coverTexture {
+  --book-grid-size: 16px;
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.coverTexture::before {
+  --book-grid-line: rgb(var(--text-1) / 0.05);
+  --book-grid-fade: radial-gradient(ellipse 184px 136px at top right, #000 12%, rgb(0 0 0 / 0.55) 52%, transparent 100%);
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-image:
+    repeating-linear-gradient(to left, var(--book-grid-line) 0 1px, transparent 1px var(--book-grid-size)),
+    repeating-linear-gradient(to bottom, var(--book-grid-line) 0 1px, transparent 1px var(--book-grid-size));
+  /* Start each set of lines one cell in from its outer edge. */
+  background-position: left top, left bottom;
+  background-size: calc(100% - var(--book-grid-size)) 100%, 100% calc(100% - var(--book-grid-size));
+  background-repeat: no-repeat;
+  -webkit-mask-image: var(--book-grid-fade);
+  mask-image: var(--book-grid-fade);
+}
+
+@media (hover: hover) {
+  .card:hover .book { --book-cover-bg: rgb(var(--fill-2)); }
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .card:active .book { --book-cover-bg: rgb(var(--fill-2)); }
+}
+
+.leaf { display: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .card::before,
+  .card::after {
+    transition: opacity 320ms ease-out, transform 320ms ease-out;
+  }
+
+  .card::before {
+    opacity: calc(1 - var(--book-open, 0));
+  }
+
+  .card::after {
+    content: '';
+    bottom: -4px;
+    height: 48px;
+    background-size: 100% 32px, 100% 100%;
+    background-position: center bottom, center;
+    filter: blur(3px);
+    opacity: var(--book-open, 0);
+    transform: translateY(calc(8px * var(--book-open, 0)));
+  }
+
+  .book {
+    /* Keep the fore edge inside the card width. */
+    perspective: 5000px;
+    perspective-origin: right center;
+  }
+
+  .book::before,
+  .leaf {
+    position: absolute;
+    inset: 4px 4px 4px 1px;
+    border-radius: inherit;
+  }
+
+  .book::before {
+    content: '';
+  }
+
+  .leaf {
+    display: block;
+    --leaf-shade: rgb(var(--fill-2));
+    --leaf-paper: rgb(var(--bg-page));
+    background: linear-gradient(90deg, var(--leaf-shade) var(--leaf-fade-start), var(--leaf-paper));
+  }
+
+  :global(.dark) .leaf {
+    --leaf-shade: rgb(var(--bg-page));
+    --leaf-paper: rgb(var(--fill-1));
+  }
+
+  /* Start each fade near the edge of the sheet in front of it. */
+  .leaf:nth-child(1) { --angle: -12deg; --order: 3; --leaf-fade-start: 97%; }
+  .leaf:nth-child(2) { --angle: -18deg; --order: 2; --leaf-fade-start: 94%; }
+  .leaf:nth-child(3) { --angle: -26deg; --order: 1; --leaf-fade-start: 90%; }
+  .cover { --angle: -36deg; --order: 0; }
+
+  .cover,
+  .leaf {
+    transform-origin: left center;
+    transform: rotateY(calc(var(--angle) * var(--book-open, 0)));
+    transition: transform 360ms cubic-bezier(0.2, 0.75, 0.3, 1);
+    transition-delay: calc(var(--delay-start, 72ms) + var(--order) * var(--delay-step, -24ms));
+  }
+
+  .card:has(> .openChannel:focus-visible) {
+    --book-open: 1;
+    --delay-start: 0ms;
+    --delay-step: 24ms;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .card:hover {
+      --book-open: 1;
+      --delay-start: 0ms;
+      --delay-step: 24ms;
+    }
+  }
+}
