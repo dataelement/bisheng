@@ -246,7 +246,7 @@ def test_api_contract_and_admin_boundary(service):
     app.dependency_overrides[market_actor] = lambda: MarketActor(2, 20)
     client = TestClient(app)
     assert client.get("/api/v1/dsh/market/admin/plugins").json()["status_code"] == 26204
-    app.dependency_overrides[market_admin] = lambda: MarketActor(2, 20)
+    app.dependency_overrides[market_admin] = lambda: MarketActor(2, 20, admin=True)
     result = client.post(
         "/api/v1/dsh/market/admin/imports", files={"file": ("plugin.zip", bundle(), "application/zip")}
     )
@@ -461,6 +461,7 @@ def test_install_policy_and_context_expose_admin_only_editing(service):
     assert client.get("/api/v1/dsh/market/admin/context").json()["data"] == {
         "tenant_id": 2,
         "install_policy_editable": False,
+        "is_admin": False,
     }
     url = "/api/v1/dsh/market/admin/install-policy"
     assert client.get(url).json()["status_code"] == 26204
@@ -534,7 +535,7 @@ def test_delete_api_and_download_race(service):
     app = FastAPI()
     app.include_router(router, prefix="/api/v1")
     app.dependency_overrides[get_market_service] = lambda: service
-    app.dependency_overrides[market_admin] = lambda: MarketActor(2, 20)
+    app.dependency_overrides[market_admin] = lambda: MarketActor(2, 20, admin=True)
     client = TestClient(app)
     result = client.delete(f"/api/v1/dsh/market/admin/plugins/{plugin['id']}", params={"revision": plugin["revision"]})
     assert result.json()["data"] == {"id": plugin["id"], "deleted": True}
@@ -609,7 +610,7 @@ def test_community_import_preview_and_artifact_round_trip(service, kind):
     app = FastAPI()
     app.include_router(router, prefix="/api/v1")
     app.dependency_overrides[market_actor] = lambda: MarketActor(2, 20, desktop=True)
-    app.dependency_overrides[market_admin] = lambda: MarketActor(2, 20)
+    app.dependency_overrides[market_admin] = lambda: MarketActor(2, 20, admin=True)
     app.dependency_overrides[get_market_service] = lambda: service
     data = package_archive(kind)
     upload = {"file": ("plugin." + kind, data)}
@@ -639,7 +640,7 @@ def test_same_version_overwrite_api_story_updates_bytes_metadata_and_sync(servic
     app = FastAPI()
     app.include_router(router, prefix="/api/v1")
     app.dependency_overrides[market_actor] = lambda: MarketActor(2, 20, desktop=True)
-    app.dependency_overrides[market_admin] = lambda: MarketActor(2, 20)
+    app.dependency_overrides[market_admin] = lambda: MarketActor(2, 20, admin=True)
     app.dependency_overrides[get_market_service] = lambda: service
 
     @app.exception_handler(BaseErrorCode)
@@ -712,7 +713,7 @@ def test_same_version_overwrite_api_story_updates_bytes_metadata_and_sync(servic
 
             tenant_original = service.detail(2, plugin["id"])
             app.dependency_overrides[market_actor] = lambda: MarketActor(3, 30, desktop=True)
-            app.dependency_overrides[market_admin] = lambda: MarketActor(3, 30)
+            app.dependency_overrides[market_admin] = lambda: MarketActor(3, 30, admin=True)
             assert client.get(artifact_url).json()["status_code"] != 200
             assert not upload("/admin/imports/preview", replacement)["overwrite"]
             assert upload("/admin/imports", replacement)["status"] == "completed"
@@ -720,7 +721,7 @@ def test_same_version_overwrite_api_story_updates_bytes_metadata_and_sync(servic
         finally:
             # Delete via real routes even if a story assertion fails; the DB/storage are test-local.
             for tenant in (2, 3):
-                app.dependency_overrides[market_admin] = lambda tenant=tenant: MarketActor(tenant, 20)
+                app.dependency_overrides[market_admin] = lambda tenant=tenant: MarketActor(tenant, 20, admin=True)
                 for row in service.list_plugins(tenant)["data"]:
                     response = client.delete(base + "/admin/plugins/" + row["id"], params={"revision": row["revision"]})
                     assert response.json()["data"]["deleted"]

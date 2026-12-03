@@ -272,7 +272,7 @@ def test_artifact_integrity_and_api_contract(service):
     app.dependency_overrides[market_actor] = lambda: MarketActor(2, 20)
     client = TestClient(app)
     assert client.get("/api/v1/dsh/market/admin/workbenches").json()["status_code"] == 26204
-    app.dependency_overrides[market_admin] = lambda: MarketActor(2, 20)
+    app.dependency_overrides[market_admin] = lambda: MarketActor(2, 20, admin=True)
     rejected = client.post(
         "/api/v1/dsh/market/admin/workbenches/imports/preview",
         files={
@@ -344,7 +344,7 @@ def test_original_mind_workbench_preview_and_download(service):
     app = FastAPI()
     app.include_router(router, prefix="/api/v1")
     app.dependency_overrides[get_workbench_service] = lambda: service
-    app.dependency_overrides[market_admin] = lambda: MarketActor(2, 20)
+    app.dependency_overrides[market_admin] = lambda: MarketActor(2, 20, admin=True)
     app.dependency_overrides[market_actor] = lambda: MarketActor(2, 20)
     client = TestClient(app)
     root = "/api/v1/dsh/market"
@@ -373,7 +373,7 @@ def test_multiselect_api_upgrade_and_partial_failures(service):
         return JSONResponse(error.to_dict())
 
     app.dependency_overrides[get_workbench_service] = lambda: service
-    app.dependency_overrides[market_admin] = lambda: MarketActor(2, 20)
+    app.dependency_overrides[market_admin] = lambda: MarketActor(2, 20, admin=True)
     app.dependency_overrides[market_actor] = lambda: MarketActor(2, 20)
     client = TestClient(app)
     root = "/api/v1/dsh/market/admin/workbenches/imports"

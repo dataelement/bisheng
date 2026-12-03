@@ -49,8 +49,8 @@ class WorkbenchService:
             return self.repository.finish_import(tenant, task_id, error=str(exc))
         return self.repository.finish_import(tenant, task_id, manifest, len(data))
 
-    def imports(self, tenant):
-        return self.repository.imports(tenant)
+    def imports(self, tenant, actor_id=None):
+        return self.repository.imports(tenant, actor_id)
 
     def list(self, tenant, page=1, size=20):
         return self.repository.list(tenant, page, size)

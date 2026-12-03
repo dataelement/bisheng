@@ -20,6 +20,7 @@
 | 免登录「运行身份」成员配置 | 原免登录配置模块（非 F001） | F001 仅读取运行身份并按本租户成员计费，不在积分底座绕过租户成员校验 |
 | 管理后台菜单项 `plugin_workbench` / `plugin_workbench_cloud`（「插件和工作台」「使用云端服务」） | F002-plugin-workbench-admin | 枚举登记、角色编辑、有效菜单合并、菜单审批依赖；后续特性只读取这两个键做门禁 |
 | 企业插件 / 工作台管理接口的准入（`market_admin` / `market_tenant_admin`） | F002-plugin-workbench-admin | 管理员或菜单持有者可管；安装设置只认管理员。资源级授权等级由后续 F022 迁入特性扩展，不改本表归属 |
+| 企业插件 / 企业工作台的资源授权（F048 资源类型 `dsh_market_plugin` / `dsh_market_workbench`、全企业可见、员工侧可见性过滤、升级补登记） | F003-dsh-market-permission（原 beta2 F022 迁入） | 登记、授权、过滤、恢复沿用授权；授权等级（查看者 / 管理者 / 所有者）与员工导入审批按云端工作台方案 v1.4 §4.6 在本特性内扩展 |
 
 **规则**：
 - 非 Owner Feature 的 AC 中不得出现其他对象的「创建/修改/删除」行为，只能「读取」或「调用」Owner 的 Service。
@@ -48,6 +49,7 @@
 |---------|-----------------|------|
 | F001-credit-billing-extension | `v3.1.0-beta1/016-credit-pricing`（F016）、F062 统一额度账本、F051 模型网关、F054/F055 托管应用访问人令牌 | 复用 F016 租户积分设置、模型真实单价、微积分精度、`26121` 与 `ChatErrorCard`；复用 F051/F054 访问人令牌校验 |
 | F002-plugin-workbench-admin | 无（F005 角色菜单模型、F056 托管应用 GOV-07 守卫测试已更新清单） | 云端工作台方案 v1.4 §5.3 第 1 步；后续 F022 迁入、云端工作台详情页、员工导入审批依赖本特性 |
+| F003-dsh-market-permission | F002（管理接口两级准入）、F048 统一资源权限、F055 企业插件市场、beta1 F019 企业工作台市场 | 原 `v3.1.0-beta2/022-dsh-market-permission`（bisheng#2706）11 个提交 cherry-pick 到 `feat/3.1.0`，SDD 目录迁为 `003-dsh-market-permission` |
 
 ---
 
