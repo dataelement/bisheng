@@ -50,7 +50,6 @@ from bisheng.tool.domain.services.executor import ToolExecutor
 from bisheng_langchain.gpts.assistant import ConfigurableAssistant
 from bisheng_langchain.gpts.auto_optimization import (
     generate_opening_dialog,
-    optimize_assistant_prompt,
 )
 from bisheng_langchain.gpts.auto_tool_selected import ToolInfo, ToolSelector
 from bisheng_langchain.gpts.prompts import ASSISTANT_PROMPT_OPT, BREIF_DES_PROMPT
@@ -558,13 +557,10 @@ class AssistantAgent(AssistantUtils):
             logger.exception("assistant prompt optimization failed")
             raise to_llm_invoke_error(self.llm, e) from e
 
-    def sync_optimize_assistant_prompt(self):
-        return optimize_assistant_prompt(self.llm, self.assistant.name, self.assistant.desc)
-
-    def generate_guide(self, prompt: str):
+    async def generate_guide(self, prompt: str):
         """Generate opening dialogue and opening questions"""
         try:
-            return generate_opening_dialog(self.llm, prompt)
+            return await generate_opening_dialog(self.llm, prompt)
         except Exception as e:
             logger.exception("assistant guide generation failed")
             raise to_llm_invoke_error(self.llm, e) from e
@@ -579,7 +575,7 @@ class AssistantAgent(AssistantUtils):
             logger.exception("assistant description generation failed")
             raise to_llm_invoke_error(self.llm, e) from e
 
-    def choose_tools(self, tool_list: list[dict[str, str]], prompt: str) -> list[str]:
+    async def choose_tools(self, tool_list: list[dict[str, str]], prompt: str) -> list[str]:
         """
         Choose A Tool
         tool_list: [{name: xxx, description: xxx}]
@@ -587,7 +583,7 @@ class AssistantAgent(AssistantUtils):
         tool_list = [ToolInfo(tool_name=one["name"], tool_description=one["description"]) for one in tool_list]
         tool_selector = ToolSelector(llm=self.llm, tools=tool_list)
         try:
-            return tool_selector.select(self.assistant.name, prompt)
+            return await tool_selector.select(self.assistant.name, prompt)
         except Exception as e:
             logger.exception("assistant tool selection failed")
             raise to_llm_invoke_error(self.llm, e) from e

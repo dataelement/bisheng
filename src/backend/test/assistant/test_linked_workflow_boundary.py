@@ -105,7 +105,7 @@ async def test_auto_flow_suggestion_never_serializes_original_graph(monkeypatch)
     monkeypatch.setattr(module, "batch_check_business_actions", AsyncMock(return_value={"a": {"visible"}}))
     result = await module.AssistantService.get_auto_flow_info(
         SimpleNamespace(prompt="choose"),
-        SimpleNamespace(choose_tools=Mock(return_value=["Choice"])),
+        SimpleNamespace(choose_tools=AsyncMock(return_value=["Choice"])),
         SimpleNamespace(user_id=7),
     )
     assert result[0].data is None

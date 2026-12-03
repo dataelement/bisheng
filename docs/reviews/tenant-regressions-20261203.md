@@ -71,3 +71,32 @@
 验证：新增真实 Base/DAO/SQLite/租户过滤/provider fence 回归 **32 passed**，覆盖同步/异步及两类流、成功/原始调用失败、共享与自有模型、目标迁移/删除/提供方变化/操作占用、上下文恢复和原异常保留。与现有调用取消、Root 状态授权、手动探测测试合跑为 **70 passed / 12 failed**；同一现有选择在纯 HEAD 归档为 **38 passed / 相同 12 failed**。12 项均为旧 `test_assistant_management_scope.py` 夹具未接模型默认 runtime/提供方读取等问题，无新增失败。
 
 Ruff、架构守卫、diff check 通过；独立 `/sdd-code-review` 七维度结论 **PASS**。未部署本轮代码到 116，未修改现场模型状态或配置；真实自动优化仍需部署后验收。
+
+## 后续修复：自动优化的计费准入跨事件循环
+
+基线 `19e00d1c2c`，分支 `codex/fix-assistant-optimization-loop-20261203`，工作区 `/private/tmp/bisheng-assistant-optimization-loop-20261203`。
+
+116 的 trace `b930197cae854ed2b5f78d2e4ae2fdd0` 显示：提示词异步阶段之后，开场白通过 `asyncio.to_thread → generate_guide → chain.invoke → account_sync_stream → run_async_safe` 把计费准入送到后台循环。在 `chat_credits.start:122 → require_model_operator → CurrentIdentityRecords.get → UserDao.aget_user` 读取用户身份时，aiomysql 复用了请求循环的连接，抛 `Future attached to a different loop`。异常经 `to_llm_invoke_error` 包装为 10028，因而页面显示模型异常；这不是该阶段模型服务返回的错误。
+
+用户确认自动优化全链路采用原生异步，不在异步与同步模型调用之间切换。最终实现：
+
+- 直接 await 异步开场白生成与工具/工作流选择，辅助链使用 `ainvoke`，保留原提示词 `astream`。
+- 助手和工具候选均用异步数据库读取；工具查询转入已有 `SavedToolRepository`，删除已无调用方的旧同步 DAO 和助手优化入口。
+- 计费身份校验、准入、用量观察、终态结算与请求保持同一事件循环和租户 69。未放宽、跳过或吞掉计费准入错误。
+- 本次不改健康状态回写的非关键语义、不新增错误码、不调整整个数据库连接池或同步调用桥；公共 HTTP/SSE 形状、工具安全解析及开场白格式重试保留。
+
+修前，新增完整 SSE 回归沿真实 `chat_credits.start` 在同一 `:122` 触发与现场一致的原生 Future 跨循环错误。最终回归使用真实 `AssistantAgent`、LangChain 异步链及计费准入/结算代码，模型响应和底层存储为测试替身；模型同步生成入口一旦被调用就抛错。覆盖超管/普通用户四阶段成功与 4 笔独立结算，三个后续阶段的额度拒绝仍阻止对应模型调用。另用真实异步 SQLite 验证候选查询租户隔离、预置/本人筛选及稳定分页。
+
+验证：新增 **6 passed**；相关模型错误、工具解析安全、计费、同步桥、工具查询及前轮健康状态合跑 **169 passed / 2 failed**。纯 HEAD 归档的相同既有选择为 **128 passed / 相同 2 failed**，失败均为旧 `test_saved_tool_name_lookup.py::test_repository_restores_ambient_tenant_context` 用裸 admin token 假设管理视图的夹具问题，无新增失败。工作流建议不返回执行图的针对性检查 **1 passed**。所有修改的 Python 文件通过 Ruff、架构守卫及 diff check；按 `/sdd-code-review` 七维度自审 **PASS**。
+
+| 维度 | High / Medium / Low | 结论与依据 |
+| --- | --- | --- |
+| 边界条件 | 0 / 0 / 0 | PASS：空页与越界页返回空列表，工具安全解析及开场白重试保留 |
+| 权限与认证 | 0 / 0 / 0 | PASS：助手编辑鉴权及工作流 visible 检查保留，普通身份/超管及三租户候选范围已覆盖 |
+| 并发安全 | 0 / 0 / 0 | PASS：准入与结算保持请求循环，每阶段独立 request_id，未新增事务或后台任务 |
+| 信息泄漏 | 0 / 0 / 0 | PASS：SSE 字段保持原样，工作流图与内联凭据不返回，未新增敏感配置 |
+| 测试覆盖 | 0 / 0 / 0 | PASS：真实异步链与计费代码覆盖四阶段成功及后续三阶段额度拒绝，新增 SQL 查询隔离回归 |
+| 代码风格 | 0 / 0 / 0 | PASS：复用既有 Repository 与异步模型接口，旧入口无调用方后删除，Ruff/架构守卫通过 |
+| 文档同步 | 0 / 0 / 0 | PASS：F023 设计同步原生异步调用链、跨循环原因与修订历史 |
+
+未修改 116 业务数据或模型配置，未将本轮代码部署到 116；真实模型与现场页面验收需更新后端后执行。
