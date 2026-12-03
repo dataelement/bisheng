@@ -329,3 +329,27 @@ async def test_kind_workbench_requires_section_and_bundle_delivery(tier_seed):
         manifest.is_workbench and manifest.workbench.package == "workbench" and manifest.workbench.service == "service"
     )
     assert manifest.model_dump()["kind"] == "workbench"
+
+
+async def test_workbench_package_identity_is_optional_and_round_trips(tier_seed):
+    """F009: ``workbench.package_name`` / ``package_version`` are server-filled
+    record fields — absent by default, accepted when present, dumped as-is."""
+    manifest = (await _validate(_yaml(manifest_version=2, kind="workbench", workbench={}))).manifest
+    assert manifest.workbench.package_name is None and manifest.workbench.package_version is None
+    assert manifest.model_dump()["workbench"] == {
+        "package": "workbench",
+        "service": "service",
+        "package_name": None,
+        "package_version": None,
+    }
+    from bisheng.app_publish.domain.schemas.app_manifest import AppManifest
+
+    recorded = AppManifest.model_validate(
+        {
+            **BASE,
+            "manifest_version": 2,
+            "kind": "workbench",
+            "workbench": {"package_name": "dsh-example-workbench", "package_version": "1.2.0"},
+        }
+    )
+    assert recorded.workbench.package_version == "1.2.0"

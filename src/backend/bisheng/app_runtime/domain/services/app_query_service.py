@@ -160,9 +160,26 @@ class AppQueryService:
                 "submitted_at": row.submitted_at,
                 "is_current": row.id == app.current_version_id,
                 "is_pending": row.id == app.pending_version_id,
+                **cls._workbench_package_fields(row.manifest),
             }
             for row in rows
         ]
+
+    @staticmethod
+    def _workbench_package_fields(manifest: Any) -> dict[str, Any]:
+        """``package_name`` / ``package_version`` of a cloud workbench release (F009).
+
+        They are the values the pipeline recorded from the submitted workbench
+        package; an ordinary application (or a release recorded before the
+        fields existed) reports both as ``None`` so the platform can keep one
+        row shape and simply hide the column.
+        """
+        section = manifest.get("workbench") if isinstance(manifest, dict) else None
+        section = section if isinstance(section, dict) else {}
+        return {
+            "package_name": section.get("package_name") or None,
+            "package_version": section.get("package_version") or None,
+        }
 
     @classmethod
     async def list_versions_page(

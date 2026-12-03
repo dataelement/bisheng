@@ -100,6 +100,19 @@ def inspect_project(root: Path, manifest) -> CloudWorkbenchProject:
     )
 
 
+def with_package_identity(manifest, project: CloudWorkbenchProject):
+    """The manifest to record for this release: ``workbench.package_name`` and
+    ``workbench.package_version`` taken from the validated package, replacing
+    whatever the project file carried (F009; the version record shows them)."""
+    section = manifest.workbench.model_copy(
+        update={
+            "package_name": project.workbench_manifest.get("package_name"),
+            "package_version": project.workbench_manifest.get("version"),
+        }
+    )
+    return manifest.model_copy(update={"workbench": section})
+
+
 def repack_service(root: Path, project: CloudWorkbenchProject, destination: Path) -> Path:
     """Write the snapshot the build sees: the manifest plus the service directory at the root."""
     with tarfile.open(destination, mode="w:gz") as tar:

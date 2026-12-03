@@ -359,9 +359,48 @@ class TestVersionsAndList:
             "submitted_at",
             "is_current",
             "is_pending",
+            "deployment_status",
+            "package_name",
+            "package_version",
         }
         assert versions[0]["is_pending"] is True and versions[1]["is_current"] is True
         assert all(not name.startswith("switch") and not name.startswith("rollback") for name in dir(AppQueryService))
+
+    async def test_version_list_reports_the_workbench_package_version(self, app_db, app_factory, app_owner):
+        """F009 — a cloud workbench release carries the package name / version the
+        pipeline recorded; an ordinary application (or an older record) reports None."""
+        from bisheng.app_runtime.domain.services.app_query_service import AppQueryService
+        from bisheng.database.models.app_version import VERSION_KIND_ITERATION, AppVersion, AppVersionDao
+
+        app, _first = await app_factory(state=AppState.ONLINE.value)
+        async with app_db() as session:
+            second = AppVersion(
+                app_id=app.id,
+                version_no=2,
+                kind=VERSION_KIND_ITERATION,
+                code_object_key="apps/x/v2/code.tar.gz",
+                manifest={
+                    "kind": "workbench",
+                    "workbench": {
+                        "package": "workbench",
+                        "service": "service",
+                        "package_name": "dsh-example-workbench",
+                        "package_version": "1.2.0",
+                    },
+                },
+                capabilities={},
+                injections={},
+                tier_id="light",
+                runtime="python3.11",
+            )
+            await AppVersionDao.ainsert(session, second)
+            await session.commit()
+
+        versions = await AppQueryService.list_versions(app.id, actor=app_owner.payload)
+        assert [(row["version_no"], row["package_name"], row["package_version"]) for row in versions] == [
+            (2, "dsh-example-workbench", "1.2.0"),
+            (1, None, None),
+        ]
 
     async def test_owner_list_filter_and_tenant_admin_scope(
         self, app_db, app_factory, app_owner, normal_user, tenant_admins, sub_tenant
@@ -424,3 +463,22 @@ async def test_version_history_joins_its_exact_approval(app_db, app_factory, app
     rows = await AppQueryService.list_versions(app.id, actor=app_owner.payload)
     assert rows[0]["terminal_state"] is None
     assert rows[0]["approval_status"] == approval_status
+
+
+def test_workbench_package_fields_are_read_defensively():
+    """F009 — the row keeps one shape: missing section, wrong types and empty
+    strings all read as ``None`` instead of raising or leaking ``""``."""
+    from bisheng.app_runtime.domain.services.app_query_service import AppQueryService
+
+    read = AppQueryService._workbench_package_fields
+    assert read(None) == {"package_name": None, "package_version": None}
+    assert read({"port": 8080}) == {"package_name": None, "package_version": None}
+    assert read({"workbench": "oops"}) == {"package_name": None, "package_version": None}
+    assert read({"workbench": {"package_name": "", "package_version": ""}}) == {
+        "package_name": None,
+        "package_version": None,
+    }
+    assert read({"workbench": {"package_name": "dsh-x", "package_version": "1.0.0"}}) == {
+        "package_name": "dsh-x",
+        "package_version": "1.0.0",
+    }

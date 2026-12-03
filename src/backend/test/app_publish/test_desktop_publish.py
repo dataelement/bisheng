@@ -260,3 +260,34 @@ def test_an_update_cannot_change_the_application_kind():
     assert refused.value.kwargs["details"] == {"reason": "kind_mismatch", "current": "workbench"}
     with pytest.raises(AppPackageInvalidError):
         PublishPipelineService._assert_kind_unchanged(SimpleNamespace(kind=None), workbench_manifest)
+
+
+async def test_desktop_detail_names_the_online_version_for_the_owner():
+    """F009: the base for the next submission when the local record lost its deployment."""
+    from bisheng.app_publish.domain.services import desktop_publish_service as module
+
+    service = app_service()
+    service.require.return_value = (
+        SimpleNamespace(user_id=31, tenant_id=2),
+        SimpleNamespace(
+            id="app",
+            slug="visits",
+            name="客户回访台账",
+            kind="workbench",
+            state="online",
+            current_version_id="v1",
+            pending_version_id=None,
+            owner_user_id=10,
+        ),
+    )
+    principal = DshPrincipal(tenant_id="2", user_id="31", session_id="device")
+    assert await module.DesktopPublishService(service).detail(principal, "app") == {
+        "app_id": "app",
+        "slug": "visits",
+        "name": "客户回访台账",
+        "kind": "workbench",
+        "state": "online",
+        "current_version_id": "v1",
+        "pending_version_id": None,
+    }
+    service.require.assert_awaited_once_with(principal, "app", "edit")

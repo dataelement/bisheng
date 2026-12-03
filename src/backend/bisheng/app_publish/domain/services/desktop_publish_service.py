@@ -139,6 +139,25 @@ class DesktopPublishService:
                 manifest_gate=cloud_workbench_gate(actor),
             )
 
+    async def detail(self, principal, app_id):
+        """What the Desktop needs about one of the employee's own applications (F009).
+
+        A project whose publish record names the application but not its last
+        deployment (a refused attempt leaves it that way) still has to submit the
+        next version against the version that is online; this is where it reads it.
+        """
+        with principal_scope(principal):
+            _actor, app = await self.apps.require(principal, app_id, "edit")
+            return {
+                "app_id": app.id,
+                "slug": app.slug,
+                "name": app.name,
+                "kind": getattr(app, "kind", None) or "app",
+                "state": app.state,
+                "current_version_id": app.current_version_id,
+                "pending_version_id": app.pending_version_id,
+            }
+
     async def status(self, principal, app_id, deployment_id):
         with principal_scope(principal):
             actor, app = await self.apps.require(principal, app_id, "edit")

@@ -25,6 +25,46 @@ class CloudWorkbenchRegistrationError(RuntimeError):
     """The release is online but its enterprise workbench could not be registered."""
 
 
+async def package_name_conflict(
+    *, tenant_id: int, app_id: str | None, package_name: str, identity_key: str | None = None
+) -> str | None:
+    """Why this package cannot become (or stay) the enterprise face of ``app_id``, or ``None``.
+
+    A workbench has two identities every employee's client relies on: the package
+    name (what is installed) and the identity key (``package.json`` repository, or
+    the legacy id). Each maps to one enterprise workbench: an administrator
+    import keeps its identity (plan §4.3) and another cloud workbench keeps its
+    own. Asked at submit time (F009) so the employee hears it before approval,
+    and again at registration, which is the only place that can be sure.
+    """
+    repository = get_workbench_service().repository
+    with tenant_execution_scope(int(tenant_id)):
+        rows = (
+            await run_in_threadpool(repository.by_identity_or_package_name, int(tenant_id), identity_key, package_name)
+            if identity_key
+            else [
+                row
+                for row in [await run_in_threadpool(repository.by_package_name, int(tenant_id), package_name)]
+                if row
+            ]
+        )
+    for row in rows:
+        own = row.get("source") == "cloud" and app_id is not None and row.get("app_id") == app_id
+        if own:
+            if row.get("package_name") != package_name:
+                return f"WB-08: This cloud workbench is registered as {row.get('package_name')}; the package name cannot change"
+            if identity_key and row.get("identity_key") != identity_key:
+                return "WB-09: This cloud workbench's repository identity cannot change"
+            continue
+        if row.get("package_name") == package_name:
+            if row.get("source") != "cloud":
+                return f"WB-08: An imported workbench already uses the package name {package_name}"
+            return f"WB-08: The package name {package_name} belongs to another cloud workbench"
+        if identity_key and row.get("identity_key") == identity_key:
+            return f"WB-09: The repository identity {identity_key} already belongs to the workbench {row.get('package_name')}"
+    return None
+
+
 async def register_release(*, tenant_id: int, app_id: str, version_id: str, publisher_user_id: int, display_name: str):
     data = await package_service.fetch_package(workbench_package_key(app_id, version_id))
     if data is None:
@@ -33,21 +73,15 @@ async def register_release(*, tenant_id: int, app_id: str, version_id: str, publ
     repository = service.repository
     with tenant_execution_scope(int(tenant_id)):
         try:
-            package_name = validate_workbench_bundle(data)["package_name"]
+            bundle = validate_workbench_bundle(data)
+            package_name = bundle["package_name"]
         except WorkbenchBundleError as exc:
             raise CloudWorkbenchRegistrationError(str(exc)) from exc
-        existing = await run_in_threadpool(repository.by_package_name, int(tenant_id), package_name)
-        if existing is not None:
-            # An administrator import keeps its identity: a cloud workbench with
-            # the same package name is a conflict, not a takeover (plan §4.3).
-            if existing.get("source") != "cloud":
-                raise CloudWorkbenchRegistrationError(
-                    f"WB-08: An imported workbench already uses the package name {package_name}"
-                )
-            if existing.get("app_id") not in (None, app_id):
-                raise CloudWorkbenchRegistrationError(
-                    f"WB-08: The package name {package_name} belongs to another cloud workbench"
-                )
+        conflict = await package_name_conflict(
+            tenant_id=int(tenant_id), app_id=app_id, package_name=package_name, identity_key=bundle.get("identity_key")
+        )
+        if conflict:
+            raise CloudWorkbenchRegistrationError(conflict)
         try:
             task = await run_in_threadpool(
                 service.import_bundle, int(tenant_id), int(publisher_user_id), data, display_name

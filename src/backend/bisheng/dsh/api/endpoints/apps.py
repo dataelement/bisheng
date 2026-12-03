@@ -130,6 +130,12 @@ async def dev_credential(
     return resp_200(data=await DevCredentialService.issue(actor, principal, body))
 
 
+@router.get("/{app_id}")
+async def detail(app_id: str, principal=Depends(desktop_principal), service=Depends(app_service)):
+    """F009: the application's online version, the base the next Desktop submission must name."""
+    return resp_200(data=await DesktopPublishService(service).detail(principal, app_id))
+
+
 @router.get("/{app_id}/deployments/{deployment_id}")
 async def progress(app_id: str, deployment_id: str, principal=Depends(desktop_principal), service=Depends(app_service)):
     return resp_200(data=await DesktopPublishService(service).status(principal, app_id, deployment_id))

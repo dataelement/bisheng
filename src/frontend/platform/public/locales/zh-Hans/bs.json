@@ -3451,6 +3451,7 @@
       "readonlyHint": "版本记录只读，托管应用不提供回滚或版本切换。",
       "no": "版本",
       "kind": "类型",
+      "packageVersion": "工作台包版本",
       "kindInitial": "首发",
       "kindIteration": "迭代",
       "submittedAt": "提交时间",

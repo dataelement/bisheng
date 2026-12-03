@@ -241,6 +241,12 @@ class WorkbenchSection(BaseModel):
 
     package: str = Field(default="workbench", min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_.-]+$")
     service: str = Field(default="service", min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_.-]+$")
+    #: Filled by the server when a release is accepted, from the workbench
+    #: package's own ``package.json`` (F009, plan §3 "版本记录" / AC-17). Whatever
+    #: a project writes here is replaced, so the version record always shows the
+    #: package version that was actually submitted.
+    package_name: str | None = Field(default=None, max_length=214)
+    package_version: str | None = Field(default=None, max_length=64)
 
     @model_validator(mode="after")
     def _distinct_directories(self) -> WorkbenchSection:

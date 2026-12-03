@@ -102,3 +102,19 @@ def test_repack_keeps_only_the_manifest_and_the_service(tmp_path):
 
 def test_workbench_package_key_sits_beside_the_code_snapshot():
     assert module.workbench_package_key("app-1", "v-1") == "apps/app-1/versions/v-1/workbench.tgz"
+
+
+def test_with_package_identity_records_the_validated_package_and_ignores_the_file(tmp_path):
+    """F009: the stored manifest carries the package name / version from the
+    validated workbench package, replacing whatever the project file claimed."""
+    project = module.inspect_project(_project(tmp_path), _manifest())
+    claimed = _manifest(workbench={"package_name": "dsh-other", "package_version": "9.9.9"})
+    recorded = module.with_package_identity(claimed, project)
+    assert recorded.workbench.package_name == "dsh-example-workbench"
+    assert recorded.workbench.package_version == "1.2.0"
+    assert recorded.workbench.package == "workbench" and recorded.workbench.service == "service"
+    # The original manifest is untouched and the record still validates as a manifest.
+    assert claimed.workbench.package_name == "dsh-other"
+    dumped = recorded.model_dump()
+    assert dumped["workbench"]["package_version"] == "1.2.0"
+    assert AppManifest.model_validate(dumped).workbench.package_name == "dsh-example-workbench"

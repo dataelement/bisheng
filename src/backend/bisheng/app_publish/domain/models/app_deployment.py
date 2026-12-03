@@ -63,6 +63,8 @@ STAGE_APPROVED = "approved"
 STAGE_PUBLISHING = "publishing"
 STAGE_ONLINE = "online"
 STAGE_PENDING_ONLINE = "pending_online"
+#: F009: the cloud service is online but could not become an enterprise workbench (dsh_market registration).
+STAGE_WORKBENCH_REGISTRATION = "workbench_registration"
 
 DEPLOYMENT_STAGES: frozenset[str] = frozenset(
     {

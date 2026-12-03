@@ -3506,6 +3506,7 @@
       "readonlyHint": "Version records are read-only; hosted applications offer no rollback and no version switch.",
       "no": "Version",
       "kind": "Kind",
+      "packageVersion": "Workbench package version",
       "kindInitial": "Initial",
       "kindIteration": "Iteration",
       "submittedAt": "Submitted at",

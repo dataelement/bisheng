@@ -300,6 +300,7 @@ class PublishPipelineService:
                 principal, app_id, "release_submit", version_id=version_id
             )
             snapshot_path = Path(package_path)
+            manifest_record = validated.manifest
             if validated.manifest.is_workbench:
                 # F005: validate the workbench package like an enterprise import,
                 # keep it beside the snapshot for the approval step, and build
@@ -307,10 +308,38 @@ class PublishPipelineService:
                 from bisheng.app_publish.domain.services import cloud_workbench_project
 
                 project = cloud_workbench_project.inspect_project(extracted.root, validated.manifest)
+                # F009: the package name is the workbench's identity in every client; a name
+                # already owned by an import or by another cloud workbench would only fail at
+                # registration, after approval, invisible to the employee. Refuse it here.
+                from bisheng.dsh_market.domain.cloud_workbench_publish import package_name_conflict
+
+                package_name = str(project.workbench_manifest.get("package_name") or "")
+                identity_key = project.workbench_manifest.get("identity_key")
+                conflict = await package_name_conflict(
+                    tenant_id=tenant,
+                    app_id=app_id,
+                    package_name=package_name,
+                    identity_key=identity_key if isinstance(identity_key, str) else None,
+                )
+                if conflict:
+                    what = "包名 name" if conflict.startswith("WB-08") else "仓库标识 repository"
+                    raise AppPackageInvalidError(
+                        msg=f"工作台包的{what}已被另一个工作台使用 ({conflict}), 请在 workbench/package.json 里改成这个工作台自己的 name 和 repository 后重新发布",
+                        details={
+                            "reason": "workbench_package_name_taken",
+                            "package_name": package_name,
+                            "detail": conflict,
+                        },
+                        hints=["工作台包名是同事客户端里的身份, 企业内必须唯一; 改名后重新发布"],
+                    )
                 await cloud_workbench_project.store_workbench_package(project, app_id=app_id, version_id=version_id)
                 snapshot_path = cloud_workbench_project.repack_service(
                     extracted.root, project, workdir / "service-snapshot.tar.gz"
                 )
+                # F009: the version record shows the workbench package version, so
+                # it is written into the stored manifest from the validated package
+                # (a value in the project file is replaced, never trusted).
+                manifest_record = cloud_workbench_project.with_package_identity(validated.manifest, project)
             code_object_key = await package_service.store_package(snapshot_path, app_id=app_id, version_id=version_id)
 
             deployment = AppDeployment(
@@ -325,7 +354,7 @@ class PublishPipelineService:
                 stage=STAGE_RECEIVED,
                 status=STATUS_RUNNING,
                 code_object_key=code_object_key,
-                manifest=validated.manifest.model_dump(),
+                manifest=manifest_record.model_dump(),
                 tier_code=validated.tier.code,
             )
             async with AdmissionRepository.locked(app_id) as admission:

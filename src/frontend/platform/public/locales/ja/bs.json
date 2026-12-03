@@ -3451,6 +3451,7 @@
       "readonlyHint": "バージョン記録は閲覧のみです。ホスティングアプリではロールバックやバージョン切り替えは提供しません。",
       "no": "バージョン",
       "kind": "種別",
+      "packageVersion": "ワークベンチパッケージのバージョン",
       "kindInitial": "初回",
       "kindIteration": "改訂",
       "submittedAt": "提出時刻",

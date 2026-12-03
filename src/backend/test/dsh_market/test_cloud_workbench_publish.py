@@ -78,7 +78,13 @@ async def test_release_registers_a_cloud_workbench_owned_by_the_publisher(servic
     listed = service.repository.list(2)["data"]
     assert [row["id"] for row in listed] == [record["id"]]
     assert listed[0]["source"] == "cloud" and listed[0]["publisher_user_id"] == 30
-    assert listed[0]["cloud"] == {"app_id": "app-1", "slug": "bidread", "state": "online"}
+    assert listed[0]["cloud"] == {
+        "app_id": "app-1",
+        "slug": "bidread",
+        "state": "online",
+        "current_version_id": listed[0]["cloud"]["current_version_id"],
+    }
+    assert "current_version_id" in listed[0]["cloud"]  # F009: the Desktop's base version for an update
     assert listed[0]["disabled"] is False
     assert service.repository.cloud_binding(2, "app-1")["id"] == record["id"]
 
@@ -132,6 +138,40 @@ async def test_on_approved_registers_only_cloud_workbench_releases(monkeypatch):
     await handler.on_approved(7, {**payload, "kind": "workbench"})
     assert registered.await_count == 1
 
+    # F009: a registration failure is written to the deployment the Desktop polls, then re-raised.
+    from contextlib import asynccontextmanager
+
+    online.return_value = {"status": "online", "app_id": "app-1", "version_id": "v-1"}
+    registered.side_effect = module.CloudWorkbenchRegistrationError(
+        "WB-08: The package name dsh-x belongs to another cloud workbench"
+    )
+    failed = AsyncMock(return_value=True)
+    monkeypatch.setattr(
+        handler_module.AppDeploymentDao
+        if hasattr(handler_module, "AppDeploymentDao")
+        else __import__(
+            "bisheng.app_publish.domain.models.app_deployment", fromlist=["AppDeploymentDao"]
+        ).AppDeploymentDao,
+        "aset_failed",
+        failed,
+    )
+    session = AsyncMock()
+
+    @asynccontextmanager
+    async def fake_session():
+        yield session
+
+    monkeypatch.setattr("bisheng.core.database.get_async_db_session", fake_session)
+    with pytest.raises(module.CloudWorkbenchRegistrationError):
+        await handler.on_approved(7, {**payload, "kind": "workbench", "deployment_id": "d-1"})
+    failed.assert_awaited_once()
+    assert failed.await_args.args[1] == "d-1" and failed.await_args.kwargs["stage"] == "workbench_registration"
+    assert "WB-08" in failed.await_args.kwargs["failure"]["message"]
+    failed.reset_mock()
+    with pytest.raises(module.CloudWorkbenchRegistrationError):
+        await handler.on_approved(7, {**payload, "kind": "workbench"})  # no deployment id: nothing to write
+    failed.assert_not_awaited()
+
 
 async def test_the_management_list_filters_by_source_and_names_the_publisher(service, publish):
     import json
@@ -161,3 +201,46 @@ async def test_the_management_list_filters_by_source_and_names_the_publisher(ser
     # The publisher's name is looked up in ``user``; an unknown id and an administrator import answer None.
     assert cloud[0]["publisher_user_id"] == 30 and cloud[0]["publisher_name"] is None
     assert [row["id"] for row in service.repository.admin_candidates(2, "cloud")] == [record["id"]]
+
+
+async def test_package_name_conflict_is_asked_before_approval(service, publish):
+    """F009: the same answer the registration gives, available at submit time."""
+    assert await module.package_name_conflict(tenant_id=2, app_id="app-1", package_name="dsh-example-workbench") is None
+    await publish()  # app-1 now owns the package name
+    assert await module.package_name_conflict(tenant_id=2, app_id="app-1", package_name="dsh-example-workbench") is None
+    assert await module.package_name_conflict(tenant_id=2, app_id="app-2", package_name="dsh-example-workbench") == (
+        "WB-08: The package name dsh-example-workbench belongs to another cloud workbench"
+    )
+    assert await module.package_name_conflict(tenant_id=2, app_id=None, package_name="dsh-example-workbench") == (
+        "WB-08: The package name dsh-example-workbench belongs to another cloud workbench"
+    )
+    assert await module.package_name_conflict(tenant_id=3, app_id="app-9", package_name="dsh-example-workbench") is None
+    # The identity key (package.json repository) is the second identity: a copied project that
+    # renamed the package but kept the repository still collides; the owner itself may not change either.
+    listed = service.repository.list(2)["data"][0]
+    identity = (
+        f"github:{listed['workbench_key']}"
+        if listed["identity_kind"] == "repository"
+        else f"legacy:{listed['legacy_id']}"
+    )
+    assert await module.package_name_conflict(
+        tenant_id=2, app_id="app-2", package_name="dsh-renamed", identity_key=identity
+    ) == (f"WB-09: The repository identity {identity} already belongs to the workbench dsh-example-workbench")
+    assert (
+        await module.package_name_conflict(
+            tenant_id=2, app_id="app-1", package_name="dsh-example-workbench", identity_key=identity
+        )
+        is None
+    )
+    assert await module.package_name_conflict(
+        tenant_id=2, app_id="app-1", package_name="dsh-example-workbench", identity_key="github:other/repo"
+    ) == ("WB-09: This cloud workbench's repository identity cannot change")
+    assert await module.package_name_conflict(
+        tenant_id=2, app_id="app-1", package_name="dsh-renamed", identity_key=identity
+    ) == ("WB-08: This cloud workbench is registered as dsh-example-workbench; the package name cannot change")
+    assert (
+        await module.package_name_conflict(
+            tenant_id=2, app_id="app-2", package_name="dsh-renamed", identity_key="github:other/repo"
+        )
+        is None
+    )

@@ -390,15 +390,20 @@ class WorkbenchRepository:
 
     @staticmethod
     def _cloud(db, workbench):
-        """``cloud: {slug, state}`` of a published cloud workbench (F005), else ``None``."""
+        """``cloud: {app_id, slug, state, current_version_id}`` of a published cloud workbench (F005), else ``None``.
+
+        ``current_version_id`` (F009) lets the Desktop submit a project that has no local
+        publish record as an update of the employee's own application: the deploy
+        endpoint requires exactly the version that is online as the base.
+        """
         if workbench.source != "cloud" or not workbench.app_id:
             return None
         from bisheng.database.models.app import App
 
-        app = db.exec(select(App.slug, App.state).where(App.id == workbench.app_id)).first()
+        app = db.exec(select(App.slug, App.state, App.current_version_id).where(App.id == workbench.app_id)).first()
         if app is None:
-            return {"app_id": workbench.app_id, "slug": None, "state": None}
-        return {"app_id": workbench.app_id, "slug": app[0], "state": app[1]}
+            return {"app_id": workbench.app_id, "slug": None, "state": None, "current_version_id": None}
+        return {"app_id": workbench.app_id, "slug": app[0], "state": app[1], "current_version_id": app[2]}
 
     def list(self, tenant, page=1, size=20, source=None):
         with self.sessions() as db:
@@ -544,6 +549,17 @@ class WorkbenchRepository:
                 select(MarketWorkbench).where(MarketWorkbench.tenant_id == tenant, MarketWorkbench.app_id == app_id)
             ).first()
             return row.model_dump() if row else None
+
+    def by_identity_or_package_name(self, tenant, identity_key, package_name):
+        """Every record in this tenant that shares the identity key or the package name (F009 conflict check)."""
+        with self.sessions() as db:
+            rows = db.exec(
+                select(MarketWorkbench).where(
+                    MarketWorkbench.tenant_id == tenant,
+                    or_(MarketWorkbench.identity_key == identity_key, MarketWorkbench.package_name == package_name),
+                )
+            ).all()
+            return [row.model_dump() for row in rows]
 
     def by_package_name(self, tenant, package_name):
         """The record using ``package_name`` in this tenant (F005 conflict check), or ``None``."""

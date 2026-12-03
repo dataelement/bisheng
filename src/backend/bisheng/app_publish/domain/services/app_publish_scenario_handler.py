@@ -233,16 +233,47 @@ class AppPublishScenarioHandler:
             # F005: the enterprise face of a cloud workbench is registered once the
             # release is staged or online; a failure here surfaces on the outbox
             # (execute_failed) while the service itself stays as bring_online left it.
-            from bisheng.dsh_market.domain.cloud_workbench_publish import register_release
-
-            await register_release(
-                tenant_id=int(payload_snapshot.get("tenant_id") or 0),
-                app_id=str(payload_snapshot.get("app_id") or ""),
-                version_id=str(payload_snapshot.get("version_id") or ""),
-                publisher_user_id=int(payload_snapshot.get("owner_user_id") or 0),
-                display_name=str(payload_snapshot.get("app_name") or ""),
+            from bisheng.dsh_market.domain.cloud_workbench_publish import (
+                CloudWorkbenchRegistrationError,
+                register_release,
             )
+
+            try:
+                await register_release(
+                    tenant_id=int(payload_snapshot.get("tenant_id") or 0),
+                    app_id=str(payload_snapshot.get("app_id") or ""),
+                    version_id=str(payload_snapshot.get("version_id") or ""),
+                    publisher_user_id=int(payload_snapshot.get("owner_user_id") or 0),
+                    display_name=str(payload_snapshot.get("app_name") or ""),
+                )
+            except CloudWorkbenchRegistrationError as exc:
+                # F009: without an enterprise face nobody can install the workbench, so for the
+                # employee this publish failed. Say so on the deployment the Desktop polls; the
+                # outbox still records the failure (re-raised below).
+                await self._record_registration_failure(payload_snapshot, str(exc))
+                raise
         return result
+
+    @staticmethod
+    async def _record_registration_failure(payload_snapshot: dict, reason: str) -> None:
+        from bisheng.app_publish.domain.models.app_deployment import STAGE_WORKBENCH_REGISTRATION, AppDeploymentDao
+        from bisheng.core.database import get_async_db_session
+
+        deployment_id = str(payload_snapshot.get("deployment_id") or "")
+        if not deployment_id:
+            return
+        failure = {
+            "stage": STAGE_WORKBENCH_REGISTRATION,
+            "code": "workbench_registration_failed",
+            "message": f"云端服务已上线, 但没能登记为企业工作台: {reason}",
+            "details": {"reason": "workbench_registration_failed"},
+            "hints": ["改 workbench/package.json 的 name 后重新发布; 标识不用改"],
+        }
+        async with get_async_db_session() as session:
+            await AppDeploymentDao.aset_failed(
+                session, deployment_id, stage=STAGE_WORKBENCH_REGISTRATION, failure=failure
+            )
+            await session.commit()
 
     async def on_rejected(self, instance_id: int, payload_snapshot: dict, reason: str | None) -> None:
         """Rejected: latch the version, fail the attempt, leave the application alone.

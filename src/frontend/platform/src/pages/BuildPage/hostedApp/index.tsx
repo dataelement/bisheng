@@ -177,6 +177,7 @@ export function HostedAppDetail({ appId: appIdProp, cloudWorkbench }: HostedAppD
             historySlot={
               <VersionListCard
                 appId={app.app_id}
+                packageVersionColumn={!!cloudWorkbench}
                 // Re-read whenever the release moved: a manual publish
                 // latches the version's outcome server-side, and a list
                 // loaded once would keep showing "pending online" for a

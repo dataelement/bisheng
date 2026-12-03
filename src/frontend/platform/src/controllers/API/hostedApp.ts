@@ -95,6 +95,9 @@ export interface HostedAppVersion {
   submitted_at: string | null
   is_current: boolean
   is_pending: boolean
+  /** F009 — the workbench package of a cloud workbench release; `null` for an application. */
+  package_name?: string | null
+  package_version?: string | null
 }
 
 /** `lines` are the application's own stdout/stderr, newest last. */
