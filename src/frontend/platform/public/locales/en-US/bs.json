@@ -2160,7 +2160,7 @@
     "systemDefault": "System default",
     "guestWarnAdmin": "This person is an administrator. Visitors will have the same permissions.",
     "guestWarnDefaultNotInTenant": "The system default person is not in this workspace. Choose someone else.",
-    "guestWarnOperatorInactive": "This person is disabled or deleted. Choose someone else.",
+    "guestWarnOperatorInactive": "This person is no longer available for this tenant. Choose someone else.",
     "guestLinkDisabled": "Access without signing in is turned off for this app",
     "guestSaved": "Saved",
     "guestSelectOperator": "Select a person",

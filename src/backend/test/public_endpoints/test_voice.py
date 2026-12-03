@@ -57,25 +57,24 @@ def publication(monkeypatch):
             )
         ),
     )
+
+    async def current_people(user_ids):
+        return {
+            user_id: (
+                SimpleNamespace(user_id=user_id, user_name="publisher", delete=False),
+                "active",
+                get_current_tenant_id(),
+            )
+            for user_id in user_ids
+        }
+
+    monkeypatch.setattr(guest_policy, "read_current_person_records", current_people)
     monkeypatch.setattr(
-        guest_policy.UserDao,
-        "aget_user",
+        "bisheng.role.application.effective_roles.load_effective_roles",
         AsyncMock(
-            side_effect=lambda user_id: SimpleNamespace(user_id=user_id, user_name="publisher", delete=False),
-        ),
-    )
-    monkeypatch.setattr(
-        guest_policy.UserTenantDao,
-        "aget_user_tenant",
-        AsyncMock(
-            return_value=SimpleNamespace(status="active"),
-        ),
-    )
-    monkeypatch.setattr(
-        guest_policy.TenantDao,
-        "aget_by_id",
-        AsyncMock(
-            return_value=SimpleNamespace(status="active"),
+            side_effect=lambda user_id, *, expected_home_tenant_id: SimpleNamespace(
+                is_identity_admin=False, role_ids=state.role_ids, home_tenant_id=expected_home_tenant_id
+            )
         ),
     )
 

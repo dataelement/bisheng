@@ -42,8 +42,14 @@ def operators(monkeypatch):
     async def membership(user_id, tenant_id):
         return state.memberships.get((user_id, tenant_id))
 
-    async def tenant(_tenant_id):
-        return SimpleNamespace(status="active")
+    async def current_people(user_ids):
+        result = {}
+        for user_id in user_ids:
+            person = state.users.get(user_id)
+            member = state.memberships.get((user_id, 23))
+            live = person is not None and not person.delete and member is not None and member.status == "active"
+            result[user_id] = (person, "active" if live else "inactive", 23 if live else None)
+        return result
 
     async def tenant_users(tenant_id, **kwargs):
         assert tenant_id == 23
@@ -94,7 +100,7 @@ def operators(monkeypatch):
     monkeypatch.setattr(guest_link.UserDao, "aget_user_by_ids", users)
     monkeypatch.setattr(guest_link.UserTenantDao, "aget_user_tenant", membership)
     monkeypatch.setattr(guest_link.UserTenantDao, "aget_tenant_users", tenant_users)
-    monkeypatch.setattr(guest_link.TenantDao, "aget_by_id", tenant)
+    monkeypatch.setattr(guest_link, "read_current_person_records", current_people)
     monkeypatch.setattr(guest_link.UserRoleDao, "aget_roles_user", roles)
     monkeypatch.setattr("bisheng.utils.http_middleware._check_is_global_super", is_super)
     monkeypatch.setattr("bisheng.permission.application.relation_api.is_tenant_admin", is_tenant_admin)
@@ -107,6 +113,7 @@ def operators(monkeypatch):
     monkeypatch.setattr(guest_policy, "load_app_guest_link", load_link)
     monkeypatch.setattr(guest_policy, "_load_published_resource", published_resource)
     monkeypatch.setattr(guest_policy, "settings", SimpleNamespace(aget_from_db=config))
+    monkeypatch.setattr(guest_policy, "read_current_person_records", current_people)
     return state
 
 

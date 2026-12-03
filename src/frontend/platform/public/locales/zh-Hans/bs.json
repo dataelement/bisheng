@@ -2105,7 +2105,7 @@
     "systemDefault": "系统默认",
     "guestWarnAdmin": "此人是管理员。访客将拥有与该管理员相同的权限。",
     "guestWarnDefaultNotInTenant": "系统默认人不属于当前租户，请指定一个人",
-    "guestWarnOperatorInactive": "此人已停用或已删除，请指定其他人",
+    "guestWarnOperatorInactive": "此人已不可用于当前租户，请指定其他人",
     "guestLinkDisabled": "本应用已关闭免登录访问",
     "guestSaved": "已保存",
     "guestSelectOperator": "请选择运行身份",

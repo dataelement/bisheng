@@ -112,6 +112,8 @@
 
 **运行身份角色范围（2026-12-02 用户确认）**：本租户的有效管理员可作为助手、工作流的免登录运行身份，与普通有效成员一样出现在候选列表并可保存；仍禁止新增全局超管，保留 `share` 动作授权及保存、执行时的本租户有效成员校验。`guest_link.py` 将候选准入与管理员权限提示分开判断，管理员仍显示“访客将拥有该管理员权限”的现有提示。此调整不改变默认运行账号、历史配置或积分扣费归属。
 
+**当前归属与默认账号围栏（2026-12-03）**：候选、保存和运行统一使用人员应用层的 `read_current_person_records`，要求有效账号的唯一当前租户与应用租户一致；`UserTenant.status=active` 的历史成员行不能证明当前归属。系统默认、历史已选与搜索保留项也必须先过此检查，不能补回跨租户超管或失效人员。保存启用状态时，即使账号未变更或恢复系统默认，也复核实际生效人员；关闭不合规旧配置仍允许。页面不显示失效人员 ID 为选中值，系统默认不在本租户时禁用恢复按钮，三语提示统一为该人员当前不可用。执行入口再次校验；不自动改写存量配置。Root 同租户既有默认及本租户有效管理员/成员保持原范围。
+
 **已准入用量的落库边界（2026-12-01）**：上述成员约束用于免登录入口的身份准入。已登录全局管理员沿现有 `require_model_operator`、模型归属/共享/上线校验和 `read_ledger_policy` 路径，在选中租户记录自己的模型调用；该路径不要求成为选中租户成员，也不分配成员积分额度。`DshUsageRepository.project_batch` 消费可信调用事件，只核对事件与 worker 租户一致并完成记账。没有用户策略或成员行可锁时，锁住仍保留的目标 `Tenant` 行，串行化首次明细/月汇总插入；不得因缺少成员关系阻断已准入事件落库。该处理同时支持 Redis 不可用时直接 SQL 记账，以及历史成员的存量用量。
 
 ### 决策 7：取消 `settings.dsh.enabled`，解耦全局「积分与计费总开关」
@@ -173,6 +175,7 @@
 | `dsh/infrastructure/quota_redis.py` & `lua/{check_tool_quota,record_tool_usage,admit,read_usage,policy}.lua` | 工具前置额度检查、原子入账、全量守恒校验与自动恢复 | 不读取 MySQL、不做价格换算 |
 | `dsh/domain/services/projection.py` & `dsh/domain/repositories/usage.py` | `:events` Stream 分流落库 `dsh_model_call` / `dsh_tool_call` / `dsh_monthly_usage` 及 `recovery_snapshot` 重建 | 不做在线限流拦截 |
 | `dsh/domain/services/chat_credits.py` | 统一计费开关判定、来源上下文（`source_type`/`source_id`/`open_api_unbilled`）、模型与工具的计费入口协调 | 不绕过 `UserTenant` 校验 |
+| `public_endpoints/domain/services/{guest_link,guest_policy}.py` | 运行身份候选、启用保存及执行核对人员的有效唯一当前租户 | 系统默认和历史保留项不绕过归属，不在计费层放宽身份 |
 | `tool/domain/services/executor.py` | 在前置校验后触发价格快照读取、非任务模式额度检查及 `finally` 扣费 | 不关心工具设价 UI 与价格表维护 |
 | `open_api/domain/services/model_gateway_service.py` & `exception_handlers.py` | 托管应用扣费人路由、`admin_selected=True`、将 `26121` 映射为 OpenAI HTTP 429 `credit_exhausted` | 不修改 `model_range_policy.py` 的 `26504` 令牌验签规则 |
 | `frontend/platform/src/pages/BuildPage/tools/` | 三页签二级工具价格展示、统一设价弹框（次数+价格+实时换算+乐观锁提示）、总开关显隐控制 | 不改动 `WebSearchFrom.tsx` / `WebFetchForm.tsx` |
@@ -194,6 +197,7 @@
 | 8 | **全局管理员切换租户不会自动新增 `UserTenant` 成员行** | 已准入调用被落库阶段再次要求成员关系，会使 Stream 持续积压并触发 `projection_backpressure`，后续模型调用报用量不可用 | `dsh/domain/repositories/usage.py:project_batch` 在缺少策略/成员行时使用保留租户行作为事务锁；`test_usage_repository.py` 与 `test_projection_worker.py` 验证幂等入账、并发和背压恢复 |
 | 9 | **运行身份候选准入与管理员提示是不同判断** | 复用同一判断会排除已允许的本租户管理员，或在放开选择时丢失管理员权限提示 | `guest_link.py:_is_forbidden_operator` 仅拒绝新增全局超管；`_operator_is_admin` 保留管理员提示；`test_guest_tenant_admin_operator.py` 覆盖选择、保存、执行与成员失效拒绝 |
 | 10 | **工具价格列表与保存必须使用同一管理租户准入** | 列表若声明为 `identity`，超管切到子租户后仍读取根租户价格，而保存已写入子租户；表现为同一租户不同管理员看到不同价格 | `dsh/api/router.py` 将列表与保存统一声明为 `tenant`；`test_tool_pricing.py` 通过真实路由准入与租户过滤验证根租户、管理子租户和普通子租户用户读取 |
+| 11 | **历史 `UserTenant` 行的 status 仍可能为 active，默认与历史候选也可能来自其它租户** | 只检查旧成员行或强行补回保留项，会让子租户借用 Root 超管身份；只校验新选择还会漏掉未变更和恢复默认 | `guest_link.py`、`guest_policy.py` 复用 `read_current_person_records`，在候选、启用保存和执行检查唯一当前归属；`test_guest_operator_current_tenant.py` 用真实 SQL 覆盖历史行和默认账号 |
 
 ---
 
@@ -218,6 +222,7 @@
 | `WorkStationService.acopy_root_builtin_tools_to_tenant` | 内部方法 | 若子公司复制内置工具逻辑重构，需确保价格复制钩子仍在同一事务内执行 |
 | `GptsToolsDao.update_tool_type` / `delete_tool_type` | 内部 DAO | 若 API/MCP 工具增删改不再经此两方法，可能残留孤儿价格记录 |
 | `client/src/components/ChatErrorCard.tsx` | 前端共享组件 | 依赖既有 `errorType="credit_exhausted"` 渲染与三语文案 |
+| `user.application.runtime_identity.read_current_person_records` | 内部人员事实读取端口 | 免登录准入依赖 active 状态和唯一当前租户，不能替换为旧成员行是否存在或调用人的管理视图 |
 
 ---
 
@@ -255,3 +260,4 @@
 | 2026-12-01 | 明确身份准入与已准入用量投影的职责，允许无目标租户成员关系的管理员调用串行落库 | 修复管理员切换租户后的投影积压与模型调用不可用 |
 | 2026-12-02 | 允许有效的本租户管理员作为免登录运行身份，分离候选准入与管理员提示 | 用户确认允许本租户管理员作为运行身份；保留跨租户成员拒绝 |
 | 2026-12-03 | 工具价格列表与保存统一使用管理租户准入，补充跨身份读取隔离回归 | 修复超管切到子租户后价格列表仍显示根租户配置 |
+| 2026-12-03 | 免登录候选、启用保存及执行按唯一当前租户检查，系统默认和历史保留项不例外；限制无效默认恢复并同步三语提示 | 用户要求子租户不能跨租户选择超管；原保留候选及未变更账号路径会绕过归属检查，历史成员行不代表当前身份 |
