@@ -73,6 +73,9 @@ class DatasetCatalogRepository:
             session.add(catalog)
             await session.commit()
             await session.refresh(catalog)
+            if version is not None:
+                # Callers return the version after the session closes; load its server defaults now.
+                await session.refresh(version)
             return catalog
 
     @staticmethod
