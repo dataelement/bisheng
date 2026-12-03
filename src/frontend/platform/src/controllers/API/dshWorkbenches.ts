@@ -18,6 +18,12 @@ export interface MarketWorkbench {
     current_version: WorkbenchVersionSummary;
     verification_level: "static";
     updated_at: string;
+    /** F005: `import` (uploaded package) or `cloud` (published cloud workbench). */
+    source?: "import" | "cloud";
+    publisher_user_id?: number | null;
+    disabled?: boolean;
+    review_state?: "approved" | "pending" | "rejected";
+    cloud?: { app_id: string; slug: string | null; state: string | null } | null;
 }
 
 export type MarketWorkbenchRow = MarketWorkbench | (
@@ -75,6 +81,13 @@ const tenantHeaders = (tenant: number) => ({ "x-dsh-market-tenant": String(tenan
 export const listMarketWorkbenches = (tenant: number, page: number, signal?: AbortSignal) =>
     request.get<unknown, MarketPage<MarketWorkbenchRow>>(base, {
         params: { page, size: 20 }, signal, headers: tenantHeaders(tenant),
+    });
+
+export const transitionMarketWorkbench = (
+    id: string, revision: number, action: "disable" | "enable", tenant: number, signal?: AbortSignal,
+) =>
+    request.post<unknown, MarketWorkbench>(`${base}/${id}/transition`, { revision, action }, {
+        signal, headers: tenantHeaders(tenant),
     });
 
 export const deleteMarketWorkbench = (id: string, revision: number, tenant: number, signal?: AbortSignal) =>

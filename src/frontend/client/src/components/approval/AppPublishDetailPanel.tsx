@@ -173,6 +173,8 @@ export function AppPublishDetailPanel({
   const sourceText =
     sourceCode === "cli"
       ? localize("com_approval_app_publish_source_cli")
+      : sourceCode === "desktop"
+        ? localize("com_approval_app_publish_source_desktop")
       : sourceCode === "platform" || sourceCode === "builder"
         ? localize("com_approval_app_publish_source_platform")
         : asText(snapshot.source) || "--";

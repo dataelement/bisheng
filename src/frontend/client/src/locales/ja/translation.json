@@ -2401,6 +2401,7 @@
   "com_approval_app_publish_field_owner": "担当者",
   "com_approval_app_publish_field_source": "登録元",
   "com_approval_app_publish_source_cli": "CLI からの取り込み",
+  "com_approval_app_publish_source_desktop": "クライアントから公開",
   "com_approval_app_publish_source_platform": "プラットフォームで作成",
   "com_approval_app_publish_field_release_kind": "公開種別",
   "com_approval_app_publish_kind_initial": "初回公開",

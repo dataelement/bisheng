@@ -140,6 +140,11 @@ class AppDeployment(SQLModelSerializable, table=True):
             comment="Natural person who submitted; 0 when a service-account key did (see NO_NATURAL_PERSON_SUBMITTER)",
         ),
     )
+    # v3.1.0 F005: which entrance received the package; shown on the approval ticket.
+    source: str = Field(
+        default="cli",
+        sa_column=Column(String(16), nullable=False, server_default=text("'cli'"), comment="desktop | cli"),
+    )
     version_id: str | None = Field(
         default=None,
         sa_column=Column(

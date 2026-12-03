@@ -337,7 +337,10 @@ async def _build_payload(
         "release_kind": release_kind,
         "owner_user_id": owner_user_id,
         "owner_user_name": owner_user_name,
-        "source": "cli",
+        # F005: which entrance submitted (desktop / cli); the ticket shows it.
+        "source": str(getattr(deployment, "source", None) or "cli"),
+        # F005: `workbench` releases are titled 云端工作台 and bind an enterprise workbench on approval.
+        "kind": str(manifest.get("kind") or "app"),
         "submitted_at": (deployment.create_time or datetime.now()).isoformat(),
         "tier": await _tier_payload(deployment.tier_code or manifest.get("tier") or "light"),
         # AC-24: what this release asks the platform for, in the words the owner

@@ -469,8 +469,10 @@ class FlowDao(FlowBase):
             Flow.guide_word,
         ).where(Flow.is_delete == 0, or_(Flow.flow_type != FlowType.WORKFLOW.value, Flow.creation_state == "READY"))
         count_statement = select(func.count(Flow.id)).where(
-            Flow.is_delete == 0, Flow.flow_type == flow_type,
-            or_(Flow.flow_type != FlowType.WORKFLOW.value, Flow.creation_state == "READY"))
+            Flow.is_delete == 0,
+            Flow.flow_type == flow_type,
+            or_(Flow.flow_type != FlowType.WORKFLOW.value, Flow.creation_state == "READY"),
+        )
         if flow_ids:
             statement = statement.where(Flow.id.in_(flow_ids))
             count_statement = count_statement.where(Flow.id.in_(flow_ids))
@@ -872,7 +874,9 @@ class FlowDao(FlowBase):
             App.create_time,
             App.update_time,
             col(App.state).label("app_state"),
-        ).where(App.state != APP_STATE_DELETED)
+            # F005: the cloud service of a cloud workbench is managed under
+            # 插件和工作台 and never appears among applications.
+        ).where(App.state != APP_STATE_DELETED, col(App.kind) != "workbench")
         if app_state_in:
             # Pushed onto the leg rather than applied outside: the other two legs
             # project a typed NULL for this column, so an outer predicate would

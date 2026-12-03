@@ -209,6 +209,7 @@ class PublishPipelineService:
         release_notes: str | None = None,
         base_version_id: str | None = None,
         check_base_version: bool = False,
+        manifest_gate=None,
     ) -> AcceptResult:
         """Receive one package. Fast, local, and it leaves nothing behind when it refuses.
 
@@ -246,6 +247,14 @@ class PublishPipelineService:
                 owner_user_id = app.owner_user_id
                 await require_owner_tenant(owner_user_id, tenant)
             else:
+                app = None
+            if manifest_gate is not None:
+                # F005: an entrance-specific gate (the Desktop one checks the
+                # 使用云端服务 menu on a first cloud workbench publish and manager
+                # level on an update) runs on the validated manifest, before any
+                # row exists, so a refusal leaves nothing behind.
+                await manifest_gate(validated.manifest, app)
+            if app is None:
                 app_id = await cls._create_draft(
                     validated.manifest,
                     owner_user_id=owner_user_id,
@@ -288,9 +297,19 @@ class PublishPipelineService:
             authorization_context = await capture_user_authorization(
                 principal, app_id, "release_submit", version_id=version_id
             )
-            code_object_key = await package_service.store_package(
-                Path(package_path), app_id=app_id, version_id=version_id
-            )
+            snapshot_path = Path(package_path)
+            if validated.manifest.is_workbench:
+                # F005: validate the workbench package like an enterprise import,
+                # keep it beside the snapshot for the approval step, and build
+                # only the cloud service.
+                from bisheng.app_publish.domain.services import cloud_workbench_project
+
+                project = cloud_workbench_project.inspect_project(extracted.root, validated.manifest)
+                await cloud_workbench_project.store_workbench_package(project, app_id=app_id, version_id=version_id)
+                snapshot_path = cloud_workbench_project.repack_service(
+                    extracted.root, project, workdir / "service-snapshot.tar.gz"
+                )
+            code_object_key = await package_service.store_package(snapshot_path, app_id=app_id, version_id=version_id)
 
             deployment = AppDeployment(
                 release_notes=release_notes,
@@ -299,6 +318,7 @@ class PublishPipelineService:
                 app_id=app_id,
                 owner_user_id=owner_user_id,
                 submitted_by_user_id=submitting_user_id(principal),
+                source=str(getattr(principal, "source", "cli") or "cli"),
                 version_id=version_id,
                 stage=STAGE_RECEIVED,
                 status=STATUS_RUNNING,

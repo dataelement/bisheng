@@ -64,6 +64,10 @@ class WorkbenchService:
     def delete(self, tenant, actor, workbench_id, revision):
         return self.repository.delete(tenant, workbench_id, revision)
 
+    def set_disabled(self, tenant, workbench_id, revision, disabled):
+        """Disable / enable the workbench record (F005); the cloud service is linked by the caller."""
+        return self.repository.set_disabled(tenant, workbench_id, revision, disabled)
+
     def download(self, tenant, workbench_id, version_id):
         snapshot = self.repository.current_version_snapshot(tenant, workbench_id, version_id)
         if snapshot is None:

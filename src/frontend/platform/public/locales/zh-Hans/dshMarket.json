@@ -102,5 +102,9 @@
   },
   "overwriteVersion": "此版本已存在，导入后将使用当前压缩包覆盖该版本的包内容。",
   "workbenchDeleteConfirm": "确定删除 {{name}}？删除后将从市场移除，无法浏览和下载，不影响客户端已安装的工作台。之后可重新导入。",
-  "workbenchDeleted": "工作台已删除"
+  "workbenchDeleted": "工作台已删除",
+  "cloudTag": "云端",
+  "disabledTag": "已停用",
+  "workbenchDisable": "停用",
+  "workbenchEnable": "启用"
 }

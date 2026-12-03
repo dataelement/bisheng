@@ -2477,6 +2477,7 @@
   "com_approval_app_publish_field_owner": "Owner",
   "com_approval_app_publish_field_source": "Source",
   "com_approval_app_publish_source_cli": "CLI import",
+  "com_approval_app_publish_source_desktop": "Published from Client",
   "com_approval_app_publish_source_platform": "Built on platform",
   "com_approval_app_publish_field_release_kind": "Release type",
   "com_approval_app_publish_kind_initial": "Initial release",

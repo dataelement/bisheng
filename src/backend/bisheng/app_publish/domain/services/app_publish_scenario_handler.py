@@ -99,7 +99,8 @@ class AppPublishScenarioHandler:
     async def build_title(self, req) -> str:
         payload = _payload(req)
         kind = _RELEASE_KIND_TEXT.get(str(payload.get("release_kind")), "")
-        return f"{payload.get('app_name') or req.business_name} · {kind}发布审批"
+        subject = "云端工作台" if str(payload.get("kind") or "app") == "workbench" else ""
+        return f"{payload.get('app_name') or req.business_name} · {subject}{kind}发布审批"
 
     async def build_detail(self, req) -> dict[str, Any]:
         """The approval card's payload — design §4.2 ④, verbatim.
@@ -131,6 +132,7 @@ class AppPublishScenarioHandler:
             "owner_user_id": payload.get("owner_user_id"),
             "owner_user_name": payload.get("owner_user_name"),
             "source": payload.get("source") or "cli",
+            "kind": str(payload.get("kind") or "app"),
             "submission_actor": payload.get("submission_actor"),
             "self_review_user_id": payload.get("self_review_user_id"),
             "release_kind": release_kind,
@@ -221,9 +223,26 @@ class AppPublishScenarioHandler:
         docstring for the return-vs-raise rule; the branches below are its only
         application.
         """
-        from bisheng.app_publish.domain.services.publish_online_service import PublishOnlineService
+        from bisheng.app_publish.domain.services.publish_online_service import (
+            STATUS_APP_DELETED,
+            PublishOnlineService,
+        )
 
-        return await PublishOnlineService.bring_online(instance_id, payload_snapshot)
+        result = await PublishOnlineService.bring_online(instance_id, payload_snapshot)
+        if str(payload_snapshot.get("kind") or "app") == "workbench" and result.get("status") != STATUS_APP_DELETED:
+            # F005: the enterprise face of a cloud workbench is registered once the
+            # release is staged or online; a failure here surfaces on the outbox
+            # (execute_failed) while the service itself stays as bring_online left it.
+            from bisheng.dsh_market.domain.cloud_workbench_publish import register_release
+
+            await register_release(
+                tenant_id=int(payload_snapshot.get("tenant_id") or 0),
+                app_id=str(payload_snapshot.get("app_id") or ""),
+                version_id=str(payload_snapshot.get("version_id") or ""),
+                publisher_user_id=int(payload_snapshot.get("owner_user_id") or 0),
+                display_name=str(payload_snapshot.get("app_name") or ""),
+            )
+        return result
 
     async def on_rejected(self, instance_id: int, payload_snapshot: dict, reason: str | None) -> None:
         """Rejected: latch the version, fail the attempt, leave the application alone.

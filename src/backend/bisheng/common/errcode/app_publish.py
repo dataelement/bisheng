@@ -247,6 +247,20 @@ class AppReleaseNotesInvalidError(AppPublishError):
     Msg: str = "Release notes must not exceed 2,000 characters"
 
 
+class AppCloudWorkbenchPermissionError(AppPublishError):
+    """v3.1.0 F005: a first cloud workbench publish needs the 使用云端服务 menu toggle."""
+
+    Code: int = 16234
+    Msg: str = "Publishing a cloud workbench requires the 插件和工作台 → 使用云端服务 permission"
+
+
+class AppCloudWorkbenchManageRequiredError(AppPublishError):
+    """v3.1.0 F005: updating a cloud workbench needs manager level on its enterprise workbench."""
+
+    Code: int = 16235
+    Msg: str = "Updating a cloud workbench requires manager access to it"
+
+
 # ---------------------------------------------------------------------------
 # 16240-16249 — secret scan
 # ---------------------------------------------------------------------------

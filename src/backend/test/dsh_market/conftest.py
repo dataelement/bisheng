@@ -11,6 +11,36 @@ from bisheng.dsh_market.api import auth as market_auth
 
 
 @pytest.fixture(autouse=True)
+async def _isolated_tenant_context():
+    """Run every market test without an inherited tenant context.
+
+    Several ``test/app_publish`` modules seed ``current_tenant_id`` (tenant 1) inside
+    their async tests; pytest-asyncio runs every test of a loop scope in one shared
+    ``asyncio.Runner`` context, so the id survives into the next async test. Once
+    ``bisheng.core.database`` is imported anywhere in the session the tenant filter is
+    live, and the leaked id silently hides the tenant-2 rows these tests insert.
+    Measured 2026-11-26: ``test/app_publish`` followed by ``test_market_permission.py``
+    failed 13 tests with ``ctx_tid=1 obj_tid=2`` warnings; each package passed alone.
+    The fixture is ``async`` on purpose: a sync fixture resets the main-thread context,
+    which the runner never reads.
+    """
+    from bisheng.core.context import tenant
+
+    variables = (
+        (tenant.current_tenant_id, None),
+        (tenant._bypass_tenant_filter, True),
+        (tenant._admin_scope_tenant_id, None),
+        (tenant._is_management_api, False),
+    )
+    tokens = [(var, var.set(value)) for var, value in variables]
+    try:
+        yield
+    finally:
+        for var, token in reversed(tokens):
+            var.reset(token)
+
+
+@pytest.fixture(autouse=True)
 def _no_plugin_workbench_menu(monkeypatch):
     """F002: ``market_admin`` falls back to the "plugin_workbench" menu lookup for
     non-administrators, which reads the user's roles. Default it to "no menu" so the

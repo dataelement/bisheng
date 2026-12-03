@@ -2,7 +2,7 @@
 
 import re
 
-from sqlalchemy import func, or_, update
+from sqlalchemy import false, func, or_, update
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 
@@ -18,6 +18,10 @@ from .workbench_bundle import (
     compare_semver,
     screenshot_id,
 )
+
+
+class WorkbenchDisableRequiredError(ValueError):
+    """A cloud workbench must be disabled before deletion (F005)."""
 
 
 class WorkbenchConflictError(ValueError):
@@ -328,14 +332,59 @@ class WorkbenchRepository:
             "current_version": current,
             "verification_level": "static",
             "updated_at": workbench.updated_at,
+            # F005: where the record came from and, for a cloud workbench, its service.
+            "source": workbench.source,
+            "publisher_user_id": workbench.publisher_user_id,
+            "disabled": bool(workbench.disabled),
+            "review_state": workbench.review_state,
+            "cloud": WorkbenchRepository._cloud(db, workbench),
         }
         if detail:
             result["package_metadata"] = version.manifest["package_metadata"]
         return result
 
     @staticmethod
-    def _listed(tenant):
-        return (MarketWorkbench.tenant_id == tenant, MarketWorkbench.current_version_id.is_not(None))
+    def _listed(tenant, *, include_disabled=True):
+        # F005: a disabled workbench stays in the management list (to re-enable
+        # it) but is invisible to employees.
+        clauses = (MarketWorkbench.tenant_id == tenant, MarketWorkbench.current_version_id.is_not(None))
+        if include_disabled:
+            return clauses
+        return (*clauses, MarketWorkbench.disabled == false())
+
+    def set_disabled(self, tenant, workbench_id, revision, disabled):
+        """Disable / enable a workbench (F005); the revision guards concurrent edits."""
+        with self.sessions() as db:
+            result = db.execute(
+                update(MarketWorkbench)
+                .where(
+                    MarketWorkbench.tenant_id == tenant,
+                    MarketWorkbench.id == workbench_id,
+                    MarketWorkbench.current_version_id.is_not(None),
+                    MarketWorkbench.revision == revision,
+                )
+                .values(disabled=bool(disabled), revision=MarketWorkbench.revision + 1, updated_at=now())
+            )
+            if result.rowcount != 1:
+                db.rollback()
+                raise WorkbenchConflictError("Workbench changed; refresh and retry")
+            db.commit()
+            row = db.exec(
+                select(MarketWorkbench).where(MarketWorkbench.tenant_id == tenant, MarketWorkbench.id == workbench_id)
+            ).one()
+            return row.model_dump()
+
+    @staticmethod
+    def _cloud(db, workbench):
+        """``cloud: {slug, state}`` of a published cloud workbench (F005), else ``None``."""
+        if workbench.source != "cloud" or not workbench.app_id:
+            return None
+        from bisheng.database.models.app import App
+
+        app = db.exec(select(App.slug, App.state).where(App.id == workbench.app_id)).first()
+        if app is None:
+            return {"app_id": workbench.app_id, "slug": None, "state": None}
+        return {"app_id": workbench.app_id, "slug": app[0], "state": app[1]}
 
     def list(self, tenant, page=1, size=20):
         with self.sessions() as db:
@@ -361,31 +410,97 @@ class WorkbenchRepository:
         with self.sessions() as db:
             rows = db.exec(
                 select(MarketWorkbench.id, MarketWorkbench.tenant_id, MarketWorkbench.revision)
-                .where(*self._listed(tenant))
+                .where(*self._listed(tenant, include_disabled=False))
                 .order_by(MarketWorkbench.updated_at.desc(), MarketWorkbench.id)
             ).all()
             return self._permission_records(rows)
 
     def admin_candidates(self, tenant):
         """Management rows in display order, before the manager-level filter (F003)."""
-        return self.employee_candidates(tenant)
+        with self.sessions() as db:
+            rows = db.exec(
+                select(MarketWorkbench.id, MarketWorkbench.tenant_id, MarketWorkbench.revision)
+                .where(*self._listed(tenant))
+                .order_by(MarketWorkbench.updated_at.desc(), MarketWorkbench.id)
+            ).all()
+            return self._permission_records(rows)
 
     def admin_views(self, tenant, workbench_ids):
-        """Management views of the given ids, in the given order."""
-        return self.employee_views(tenant, workbench_ids)
+        """Management views of the given ids, in the given order (disabled ones included)."""
+        return self._views(tenant, workbench_ids, include_disabled=True)
 
     def employee_views(self, tenant, workbench_ids):
         """List views of authorized ids, in the given order."""
+        return self._views(tenant, workbench_ids, include_disabled=False)
+
+    def _views(self, tenant, workbench_ids, *, include_disabled):
         if not workbench_ids:
             return []
         with self.sessions() as db:
             rows = {
                 row.id: row
                 for row in db.exec(
-                    select(MarketWorkbench).where(*self._listed(tenant), MarketWorkbench.id.in_(workbench_ids))
+                    select(MarketWorkbench).where(
+                        *self._listed(tenant, include_disabled=include_disabled),
+                        MarketWorkbench.id.in_(workbench_ids),
+                    )
                 ).all()
             }
             return [self._view(db, tenant, rows[item]) for item in workbench_ids if item in rows]
+
+    def cloud_binding(self, tenant, app_id):
+        """The enterprise workbench record bound to ``app_id`` (F005), or ``None``."""
+        with self.sessions() as db:
+            row = db.exec(
+                select(MarketWorkbench).where(MarketWorkbench.tenant_id == tenant, MarketWorkbench.app_id == app_id)
+            ).first()
+            return row.model_dump() if row else None
+
+    def by_package_name(self, tenant, package_name):
+        """The record using ``package_name`` in this tenant (F005 conflict check), or ``None``."""
+        with self.sessions() as db:
+            row = db.exec(
+                select(MarketWorkbench).where(
+                    MarketWorkbench.tenant_id == tenant, MarketWorkbench.package_name == package_name
+                )
+            ).first()
+            return row.model_dump() if row else None
+
+    def bind_cloud(self, tenant, workbench_id, *, app_id, publisher_user_id):
+        """Mark an imported record as the enterprise face of a cloud workbench (F005).
+
+        The record was just created or upgraded by the import transaction; the
+        caller checked beforehand that the package name was free or already
+        bound to this app. Re-publishing the same app keeps the binding.
+        """
+        with self.sessions() as db:
+            row = db.exec(
+                select(MarketWorkbench)
+                .where(MarketWorkbench.tenant_id == tenant, MarketWorkbench.id == workbench_id)
+                .with_for_update()
+            ).one()
+            if row.app_id not in (None, app_id):
+                raise WorkbenchConflictError("WB-08: This package name belongs to another cloud workbench")
+            row.source = "cloud"
+            row.app_id = app_id
+            if row.publisher_user_id is None:
+                row.publisher_user_id = publisher_user_id
+            row.disabled = False
+            row.review_state = "approved"
+            db.add(row)
+            db.commit()
+            db.refresh(row)
+            return row.model_dump()
+
+    def permission_record_for_app(self, tenant, app_id):
+        """The enterprise workbench bound to a cloud workbench's hosted app (F005)."""
+        with self.sessions() as db:
+            rows = db.exec(
+                select(MarketWorkbench.id, MarketWorkbench.tenant_id, MarketWorkbench.revision).where(
+                    MarketWorkbench.tenant_id == tenant, MarketWorkbench.app_id == app_id
+                )
+            ).all()
+            return next(iter(self._permission_records(rows)), None)
 
     def permission_record(self, workbench_id):
         with self.sessions() as db:
@@ -447,6 +562,10 @@ class WorkbenchRepository:
             ).first()
             if row is None:
                 raise LookupError("Workbench not found")
+            if row.source == "cloud" and not row.disabled:
+                # F005: the cloud service keeps running until the workbench is disabled;
+                # deleting an enabled one would leave a service nobody can reach.
+                raise WorkbenchDisableRequiredError("Disable the cloud workbench before deleting it")
             result = db.execute(
                 update(MarketWorkbench)
                 .where(
