@@ -1,0 +1,58 @@
+# F088 接续状态
+
+- Feature ID：`F088-abnormal-file-auto-delete`
+- 更新：2026-12-03
+- 阶段：实现、开发验证与代码审核完成；171 独立验收待进行
+- 基线：`origin/feat/2.5.0-sg`，`35b6eebced`；分支 `feat/2.5.0-sg-088-abnormal-auto-delete`
+
+## 产物
+
+| 产物 | 路径 | 状态 |
+|---|---|---|
+| 需求 | requirements.md | v1，用户已确认四项策略 |
+| 设计 | design.md | v1，用户已确认 |
+| 开发用例 | test-cases.md | 定义完成，部分执行 |
+| 任务 | tasks.md | 实施完成 |
+| 交接 | [handoff.md](handoff.md) | 已生成 |
+| 验收交接 | [acceptance-handoff.md](acceptance-handoff.md) | 已生成（供验收 bot） |
+| 审核 | [reviews/code-review.md](reviews/code-review.md) | 完成（回收站路径无阻塞；purge 相关发现已随语义变更移除） |
+
+## 已确认决定
+
+- D-01 软删除进回收站（复用现有删除/恢复链），不立即物理清理。
+- D-02 四类删除提示记录＋归属已更新记录。
+- D-03 自然 24 小时，不跳过周末/节假日。
+- D-04 只处理上线后新产生的终态记录；上线前异常记录豁免。
+- 关系保护：版本链/分发入口记录跳过并记日志。
+
+## 已实施
+
+- `knowledgefile.abnormal_auto_delete_exempt` 列＋迁移 `f125`；上线时状态 3/6/7 全部豁免。
+- 候选查询：源文件、状态 3/7、未豁免、到期、非分发/版本链。
+- 删除服务：类别识别、行锁复核、现有 delete_file、移入回收站、保留现有恢复/保留期、审计。
+- Beat：hourly 根 fanout ＋ 租户任务；`celery` 队列。
+- 前端：归属已更新提示＋删除说明；历史豁免记录不展示删除说明；列表 API 增加 `auto_delete_exempt`。
+
+## 验证
+
+| 范围 | 命令 | 结果 |
+|---|---|---|
+| 后端 | `pytest test/knowledge/test_abnormal_auto_delete.py test/knowledge/test_abnormal_upload_retry_batch.py test/knowledge/test_knowledge_recycle_bin.py test/knowledge/test_source_file_validation.py test/knowledge/test_unreadable_sync_file_cleanup.py` | 68 passed |
+| 平台 | `vitest run test/abnormalTerminalNotice.test.tsx test/abnormalPreviewLifecycle.test.ts test/abnormalFilePreview.test.ts` | 72 passed |
+| 静态 | `ruff` 新文件、`git diff --check`、`arch-guard.sh` | 通过（仅既有 settings RULE-7 警告） |
+
+**未验证：** MySQL/DM8 实库迁移与查询计划、真实 24h 任务窗口、回收站恢复/保留期与后续物理清理、多租户实库、版本/分发拒绝、真实页面提示。
+
+## 风险与开放
+
+- 版本链/分发入口记录被跳过，不会自动删除；人工处理。
+- 物理清理由回收站保留期到期后的现有任务处理，不在 24h 任务内 purge。
+- 上线前异常记录永不自动删；其提示已隐藏删除说明。
+- 真实迁移、任务窗口、清理链需 171 独立验收。
+- 代码审核完成：独立复核曾针对立即 purge 发现错误批次、清理阻塞、租户重试；改为回收站后相关路径已移除，当前回收站路径无阻塞。
+
+## 下一步
+
+1. 生成/复核提测材料。
+2. 生成 handoff，交测试岗位在 171 验收（迁移、任务窗口、删除/审计、租户隔离、失败保护）。
+3. 不自动合并或部署。

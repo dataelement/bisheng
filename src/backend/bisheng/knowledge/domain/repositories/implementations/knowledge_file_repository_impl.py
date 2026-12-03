@@ -380,6 +380,7 @@ class KnowledgeFileRepositoryImpl(BaseRepositoryImpl[KnowledgeFile, int], Knowle
                     KnowledgeFile.user_name,
                     KnowledgeFile.belonging_organization_id,
                     KnowledgeFile.remark,
+                    KnowledgeFile.abnormal_auto_delete_exempt,
                     KnowledgeFile.update_time,
                 )
                 .join(Knowledge, Knowledge.id == KnowledgeFile.knowledge_id)
@@ -407,6 +408,7 @@ class KnowledgeFileRepositoryImpl(BaseRepositoryImpl[KnowledgeFile, int], Knowle
                     "uploader_name": row.user_name or "",
                     **org_names.get(organization_id, EMPTY_UPLOADER_ORG),
                     "remark": row.remark or "",
+                    "auto_delete_exempt": bool(row.abnormal_auto_delete_exempt),
                     "update_time": updated.isoformat() if updated is not None else "",
                 }
             )
@@ -536,6 +538,40 @@ class KnowledgeFileRepositoryImpl(BaseRepositoryImpl[KnowledgeFile, int], Knowle
         )
         result = await self.session.execute(stmt)
         return result.scalars().first()
+
+    async def list_auto_delete_candidates(self, *, cutoff: datetime, limit: int) -> list[KnowledgeFile]:
+        """Abnormal source files whose terminal timestamp is old enough.
+
+        Distribution entries and version-linked files are excluded in SQL so a
+        long-lived protected head cannot starve newer eligible candidates.
+        """
+        version_exists = exists(
+            select(KnowledgeDocumentVersion.id).where(KnowledgeDocumentVersion.knowledge_file_id == KnowledgeFile.id)
+        )
+        stmt = (
+            self._source_upload_select()
+            .where(
+                _source_upload_filters(),
+                KnowledgeFile.status.in_([KnowledgeFileStatus.FAILED.value, KnowledgeFileStatus.VIOLATION.value]),
+                KnowledgeFile.abnormal_auto_delete_exempt.is_(False),
+                KnowledgeFile.reference_document_id.is_(None),
+                KnowledgeFile.entry_type.is_(None),
+                ~version_exists,
+                KnowledgeFile.update_time <= cutoff,
+            )
+            .order_by(KnowledgeFile.update_time.asc(), KnowledgeFile.id.asc())
+            .limit(limit)
+        )
+        result = await self.session.execute(stmt)
+        return list(result.scalars().all())
+
+    async def has_document_version(self, file_id: int) -> bool:
+        stmt = (
+            select(KnowledgeDocumentVersion.id)
+            .where(KnowledgeDocumentVersion.knowledge_file_id == int(file_id))
+            .limit(1)
+        )
+        return (await self.session.execute(stmt)).scalar_one_or_none() is not None
 
     async def set_parse_priority_if_unset(
         self,
@@ -1280,7 +1316,7 @@ class KnowledgeFileRepositoryImpl(BaseRepositoryImpl[KnowledgeFile, int], Knowle
             KnowledgeFile.entry_status == KnowledgeFileEntryStatus.ACTIVE.value,
             KnowledgeFile.deleted_at.is_(None),
         )
-        # 补充尚未生成 KnowledgeDocumentVersion 的普通已解析单文件，避免内连接主版本时漏查历史/直拷普通文件
+        # 补充尚未生成 KnowledgeDocumentVersion 的普通已解析单文件,避免内连接主版本时漏查历史/直拷普通文件
         unversioned_stmt = (
             select(KnowledgeFile)
             .outerjoin(

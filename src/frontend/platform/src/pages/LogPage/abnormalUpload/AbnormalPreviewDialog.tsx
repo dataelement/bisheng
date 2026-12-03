@@ -31,7 +31,7 @@ export default function AbnormalPreviewDialog({ row, trigger, onClose }: Props) 
     const [errorKey, setErrorKey] = useState("")
     const terminalReason = terminalFailureReason(row.status, row.remark)
     const causeKey = terminalReason === null ? null : terminalCauseKey(terminalReason)
-    const notice = terminalReason === null
+    const notice = terminalReason === null || row.auto_delete_exempt
         ? ""
         : causeKey
             ? t(terminalNoticeKey(terminalReason), { reason: t(causeKey) })

@@ -191,7 +191,7 @@ class CeleryConf(BaseModel):
         if "telemetry_sync_mid_knowledge_space_content_stat" not in self.beat_schedule:
             self.beat_schedule["telemetry_sync_mid_knowledge_space_content_stat"] = {
                 "task": "bisheng.worker.telemetry.mid_table.sync_mid_knowledge_space_content_stat",
-                "schedule": crontab.from_string("40 3 * * *"),  # 每天 03:40，在每日统计之后对账
+                "schedule": crontab.from_string("40 3 * * *"),  # 每天 03:40,在每日统计之后对账
             }
         if "telemetry_recover_knowledge_space_content_stat_leases" not in self.beat_schedule:
             self.beat_schedule["telemetry_recover_knowledge_space_content_stat_leases"] = {
@@ -200,27 +200,18 @@ class CeleryConf(BaseModel):
             }
         if "telemetry_sync_mid_user_daily_participation_fact" not in self.beat_schedule:
             self.beat_schedule["telemetry_sync_mid_user_daily_participation_fact"] = {
-                "task": (
-                    "bisheng.worker.telemetry.mid_table."
-                    "sync_mid_user_daily_participation_fact"
-                ),
+                "task": ("bisheng.worker.telemetry.mid_table.sync_mid_user_daily_participation_fact"),
                 "schedule": crontab.from_string("0,30 * * * *"),  # 每半小时兜底人员对账
             }
         if "telemetry_backfill_mid_user_daily_participation_fact" not in self.beat_schedule:
             self.beat_schedule["telemetry_backfill_mid_user_daily_participation_fact"] = {
-                "task": (
-                    "bisheng.worker.telemetry.mid_table."
-                    "backfill_mid_user_daily_participation_fact"
-                ),
+                "task": ("bisheng.worker.telemetry.mid_table.backfill_mid_user_daily_participation_fact"),
                 "schedule": crontab.from_string("40 0 * * *"),
                 "kwargs": {"lookback_days": 2},
             }
         if "telemetry_sync_mid_realtime_qa_question_fact" not in self.beat_schedule:
             self.beat_schedule["telemetry_sync_mid_realtime_qa_question_fact"] = {
-                "task": (
-                    "bisheng.worker.telemetry.realtime_dashboard."
-                    "sync_mid_realtime_qa_question_fact"
-                ),
+                "task": ("bisheng.worker.telemetry.realtime_dashboard.sync_mid_realtime_qa_question_fact"),
                 "schedule": crontab.from_string("15,45 * * * *"),  # 与人员对账错开 15 分钟
             }
         if "telemetry_sync_mid_active_user" not in self.beat_schedule:
@@ -297,10 +288,7 @@ class CeleryConf(BaseModel):
             }
         if "reconcile_knowledge_migrations" not in self.beat_schedule:
             self.beat_schedule["reconcile_knowledge_migrations"] = {
-                "task": (
-                    "bisheng.worker.knowledge.file_migration."
-                    "reconcile"
-                ),
+                "task": ("bisheng.worker.knowledge.file_migration.reconcile"),
                 "schedule": 300.0,
             }
         if "dispatch_approval_notifications" not in self.beat_schedule:
@@ -337,7 +325,7 @@ class CeleryConf(BaseModel):
         if "report_ts_conflicts_weekly" not in self.beat_schedule:
             self.beat_schedule["report_ts_conflicts_weekly"] = {
                 "task": "bisheng.worker.org_sync.reconcile_tasks.report_ts_conflicts_weekly",
-                "schedule": crontab.from_string("20 9 * * MON"),  # 周一 09:20，与每日冲突报告错峰
+                "schedule": crontab.from_string("20 9 * * MON"),  # 周一 09:20,与每日冲突报告错峰
             }
         if "report_ts_conflicts_daily_escalation" not in self.beat_schedule:
             self.beat_schedule["report_ts_conflicts_daily_escalation"] = {
@@ -372,6 +360,12 @@ class CeleryConf(BaseModel):
             self.beat_schedule["purge_expired_knowledge_recycle_items"] = {
                 "task": "bisheng.worker.knowledge.recycle_bin.purge_expired_recycle_items",
                 "schedule": crontab.from_string("25 1 * * *"),
+            }
+
+        if "abnormal_auto_delete_hourly" not in self.beat_schedule:
+            self.beat_schedule["abnormal_auto_delete_hourly"] = {
+                "task": "bisheng.worker.knowledge.abnormal_auto_delete.fanout_abnormal_auto_delete",
+                "schedule": crontab.from_string("15 * * * *"),
             }
 
         # F056: root Beat entries only fan out; every tenant child task carries
@@ -409,35 +403,35 @@ class CeleryConf(BaseModel):
                 "schedule": crontab.from_string("55 2 * * *"),
             }
 
-        # F070: 积分排行快照，每小时第 5 分钟刷新（受 points.rank_cron_enabled 控制）。
+        # F070: 积分排行快照,每小时第 5 分钟刷新(受 points.rank_cron_enabled 控制)。
         if "points_refresh_rank_snapshots" not in self.beat_schedule:
             self.beat_schedule["points_refresh_rank_snapshots"] = {
                 "task": "bisheng.worker.points.tasks.refresh_points_rank_snapshots",
                 "schedule": crontab.from_string("5 * * * *"),
             }
 
-        # F070: 管理员月奖，每月 1 日 00:05 Asia/Shanghai（结算上月；受 monthly_reward_enabled 控制）。
+        # F070: 管理员月奖,每月 1 日 00:05 Asia/Shanghai(结算上月;受 monthly_reward_enabled 控制)。
         if "points_monthly_admin_rewards" not in self.beat_schedule:
             self.beat_schedule["points_monthly_admin_rewards"] = {
                 "task": "bisheng.worker.points.tasks.run_monthly_admin_rewards",
                 "schedule": crontab.from_string("5 0 1 * *"),
             }
 
-        # F070: 积分日对账（AC-04）；只告警，禁止静默改流水。
+        # F070: 积分日对账(AC-04);只告警,禁止静默改流水。
         if "points_reconcile_balances" not in self.beat_schedule:
             self.beat_schedule["points_reconcile_balances"] = {
                 "task": "bisheng.worker.points.tasks.reconcile_point_balances",
                 "schedule": crontab.from_string("40 5 * * *"),  # 在互动统计校准之后执行
             }
 
-        # F070: 外部同步 outbox drain（AC-23）；受 points.sync_outbox_enabled 控制。
+        # F070: 外部同步 outbox drain(AC-23);受 points.sync_outbox_enabled 控制。
         if "points_drain_sync_outbox" not in self.beat_schedule:
             self.beat_schedule["points_drain_sync_outbox"] = {
                 "task": "bisheng.worker.points.tasks.drain_points_sync_outbox",
                 "schedule": crontab.from_string("0 3 * * *"),
             }
 
-        # F070: 违规删除后扣分失败的补扣队列（每 5 分钟）。
+        # F070: 违规删除后扣分失败的补扣队列(每 5 分钟)。
         if "points_drain_pending_deduct" not in self.beat_schedule:
             self.beat_schedule["points_drain_pending_deduct"] = {
                 "task": "bisheng.worker.points.tasks.drain_points_pending_deduct",
@@ -573,34 +567,40 @@ class ShougangConf(BaseModel):
     deployment_label: str | None = Field(default=None)
     portal_admin_url: str | None = Field(default=None)
     portal_base_url: str | None = Field(
-        default=None, description='Filelib original-file public HTTP(S) origin; empty uses MinIO sharepoint.',
+        default=None,
+        description="Filelib original-file public HTTP(S) origin; empty uses MinIO sharepoint.",
     )
     file_encoding: ShougangFileEncodingConf = Field(default_factory=ShougangFileEncodingConf)
 
     @staticmethod
     def normalize_file_source_origin(value: str | None) -> str:
         if value is None:
-            return ''
+            return ""
         if not isinstance(value, str):
-            raise ValueError('shougang.portal_base_url must be an HTTP(S) origin')
+            raise ValueError("shougang.portal_base_url must be an HTTP(S) origin")
         value = value.strip()
         if not value:
-            return ''
+            return ""
         try:
             parsed = urlsplit(value)
             port = parsed.port
             valid = (
-                parsed.scheme in {'http', 'https'} and bool(parsed.hostname)
-                and parsed.username is None and parsed.password is None
-                and parsed.path in {'', '/'} and '?' not in value and '#' not in value
-                and '\\' not in value and not any(c.isspace() or ord(c) < 32 for c in value)
+                parsed.scheme in {"http", "https"}
+                and bool(parsed.hostname)
+                and parsed.username is None
+                and parsed.password is None
+                and parsed.path in {"", "/"}
+                and "?" not in value
+                and "#" not in value
+                and "\\" not in value
+                and not any(c.isspace() or ord(c) < 32 for c in value)
                 and (port is None or port > 0)
             )
         except ValueError:
             valid = False
         if not valid:
-            raise ValueError('shougang.portal_base_url must be an HTTP(S) origin without credentials or path')
-        return value.rstrip('/')
+            raise ValueError("shougang.portal_base_url must be an HTTP(S) origin without credentials or path")
+        return value.rstrip("/")
 
     @property
     def enabled(self) -> bool:
@@ -784,7 +784,9 @@ class KnowledgeRetrievalRuntimeConf(BaseModel):
     total_timeout_seconds: float = Field(default=300, gt=0, le=300)
     # Accepted for persisted config compatibility; portal QA always uses shared retrieval.
     portal_unified_qa_enabled: bool = Field(default=False, description="Deprecated; ignored by portal QA")
-    portal_unified_qa_tenant_ids: list[int] = Field(default_factory=list, description="Deprecated; ignored by portal QA")
+    portal_unified_qa_tenant_ids: list[int] = Field(
+        default_factory=list, description="Deprecated; ignored by portal QA"
+    )
     portal_unified_qa_user_ids: list[int] = Field(default_factory=list, description="Deprecated; ignored by portal QA")
     portal_qa_initial_limit: int = Field(default=200, ge=1, le=800)
     portal_qa_candidate_limit: int = Field(default=300, ge=1, le=300)
@@ -856,63 +858,66 @@ class KnowledgeConf(BaseModel):
 
 
 class KnowledgeSpaceSharedStorageConf(BaseModel):
-    """SPACE 唯一存储链路的参数；旧 enabled 配置不再生效。"""
+    """SPACE 唯一存储链路的参数;旧 enabled 配置不再生效。"""
 
     collection_prefix: str = Field(
         default="col_space_shared",
-        description="租户共享 Milvus collection 前缀，实际名称为 {prefix}_{tenant_id}",
+        description="租户共享 Milvus collection 前缀,实际名称为 {prefix}_{tenant_id}",
     )
     index_prefix: str = Field(
         default="idx_space_shared",
-        description="租户共享 ES index 前缀，实际名称为 {prefix}_{tenant_id}",
+        description="租户共享 ES index 前缀,实际名称为 {prefix}_{tenant_id}",
     )
     es_number_of_shards: int = Field(
         default=3,
         ge=1,
         le=64,
-        description=(
-            "租户共享 ES index 的主分片数，仅在创建新索引时生效；修改后需自行在 ES "
-            "中维护已有索引的 shard 数量"
-        ),
+        description=("租户共享 ES index 的主分片数,仅在创建新索引时生效;修改后需自行在 ES 中维护已有索引的 shard 数量"),
     )
     tenant_embedding_model_id: int | None = Field(
         default=None,
-        description="租户统一目标 embedding 模型 ID；修改视为全租户重建（方案 §6.2）",
+        description="租户统一目标 embedding 模型 ID;修改视为全租户重建(方案 §6.2)",
     )
     knowledge_ids_max_capacity: int = Field(
         default=4096,
         ge=1,
         le=4096,
-        description="Milvus ARRAY 硬上限；collection 创建后不可热改（Milvus 2.5 限制 1-4096）",
+        description="Milvus ARRAY 硬上限;collection 创建后不可热改(Milvus 2.5 限制 1-4096)",
     )
     knowledge_ids_soft_limit: int = Field(
         default=512,
-        description="knowledge_ids 业务告警阈值；达到后仅告警与容量评审，不拒绝写入",
+        description="knowledge_ids 业务告警阈值;达到后仅告警与容量评审,不拒绝写入",
     )
     es_routing_enabled: bool = Field(
         default=False,
-        description="共享 ES index 是否启用 routing（tenant/document 路由键）；由 PoC 结论决定",
+        description="共享 ES index 是否启用 routing(tenant/document 路由键);由 PoC 结论决定",
     )
     migration_write_block_enabled: bool = Field(
         default=True,
-        description="迁移写冻结开关打开时，路由表中 write_frozen 的租户 SPACE 写入失败关闭",
+        description="迁移写冻结开关打开时,路由表中 write_frozen 的租户 SPACE 写入失败关闭",
     )
     old_store_retention_days: int = Field(
         default=30,
         ge=1,
-        description="旧库只读 quarantine 保留天数（LEGACY_PURGED 前不得物理删除）",
+        description="旧库只读 quarantine 保留天数(LEGACY_PURGED 前不得物理删除)",
     )
     projection_max_retries: int = Field(
         default=4,
         ge=1,
         le=100,
-        description="共享存储投影最大失败尝试次数，含首次执行；默认首次加三次重试",
+        description="共享存储投影最大失败尝试次数,含首次执行;默认首次加三次重试",
     )
     projection_batch_size: int = Field(default=100, ge=1, le=500, description="一个投影任务内部每批文档数")
-    projection_scan_max_pages: int = Field(default=15, ge=1, le=100, description="每租户单轮兜底扫描总页数, 每页最多100条")
+    projection_scan_max_pages: int = Field(
+        default=15, ge=1, le=100, description="每租户单轮兜底扫描总页数, 每页最多100条"
+    )
     projection_scan_time_budget_seconds: int = Field(default=45, ge=5, le=120, description="每租户单轮兜底扫描时间预算")
-    projection_scan_tenant_concurrency: int = Field(default=3, ge=1, le=16, description="一个扫描任务内部同时扫描的租户数")
-    projection_scan_total_time_budget_seconds: int = Field(default=120, ge=10, le=240, description="全部租户单轮扫描总时间预算")
+    projection_scan_tenant_concurrency: int = Field(
+        default=3, ge=1, le=16, description="一个扫描任务内部同时扫描的租户数"
+    )
+    projection_scan_total_time_budget_seconds: int = Field(
+        default=120, ge=10, le=240, description="全部租户单轮扫描总时间预算"
+    )
 
 
 class IntelligenceCenterConf(BaseModel):
@@ -1134,7 +1139,7 @@ class PointsConf(BaseModel):
     enabled: bool = Field(default=False, description="是否允许业务事件自动发放积分")
     award_async_enabled: bool = Field(
         default=True,
-        description="自动发分是否走 Celery；false 时 hooks 内同步入账（回滚开关）",
+        description="自动发分是否走 Celery;false 时 hooks 内同步入账(回滚开关)",
     )
     notify_enabled: bool = Field(default=True, description="是否发送积分变动站内信")
     sync_outbox_enabled: bool = Field(default=False, description="是否消费外部同步发件箱")
@@ -1213,7 +1218,7 @@ class Settings(BaseModel):
     points: PointsConf = Field(default_factory=PointsConf)
     knowledge_space_shared_storage: KnowledgeSpaceSharedStorageConf = Field(
         default_factory=KnowledgeSpaceSharedStorageConf,
-        description="知识空间统一共享存储（F1）；enabled=False 时零行为变化",
+        description="知识空间统一共享存储(F1);enabled=False 时零行为变化",
     )
 
     @field_validator("database_url")

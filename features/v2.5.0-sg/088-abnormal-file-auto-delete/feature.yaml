@@ -1,0 +1,37 @@
+schema_version: 1
+feature_id: F088-abnormal-file-auto-delete
+title: 审计异常文件到期自动删除进回收站
+kind: enhancement
+primary_module: audit
+affected_modules:
+  - knowledge
+  - worker
+  - frontend-platform
+target_release: null
+related_features:
+  - F087-audit-unparseable-file-notice
+  - F079-unreadable-sync-file-cleanup
+development_status: dev_complete_pending_independent_acceptance
+acceptance_status: not_started
+deliveries: []
+artifacts:
+  requirements: requirements.md
+  design: design.md
+  development_cases: test-cases.md
+  tasks: tasks.md
+  resume: state.md
+  handoff: handoff.md
+  code_review: reviews/code-review.md
+  acceptance_handoff: acceptance-handoff.md
+confirmed_decisions:
+  deletion: soft_delete_to_recycle
+  scope: four_notice_categories_plus_stale_membership
+  deadline: natural_24_hours
+  history: only_terminal_events_after_go_live
+  relationship_protection: skip_and_log
+known_gaps:
+  - version_or_distribution_entries_may_be_skipped
+  - physical_cleanup_follows_recycle_retention
+  - no_weekend_or_holiday_adjustment
+open_questions: []
+acceptance_reference: null
