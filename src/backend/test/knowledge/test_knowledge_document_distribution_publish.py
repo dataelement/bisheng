@@ -1254,7 +1254,7 @@ async def test_publish_merge_rejects_distributed_target(
 async def test_publish_merge_keeps_existing_source_space_publish_entry(
     async_db_session: AsyncSession,
 ):
-    """A similar document that was already published keeps one visible source entry."""
+    """A repeated merge keeps the newest source card and retires the previous one."""
     await _seed_manager(async_db_session)
     source_versions = await KnowledgeDocumentVersionRepositoryImpl(async_db_session).find_by_document_id(91)
     await async_db_session.delete(source_versions[0])
@@ -1327,18 +1327,63 @@ async def test_publish_merge_keeps_existing_source_space_publish_entry(
     ]
 
     assert await document_repository.find_by_id(91) is None
-    assert target_document.predecessor_logic_file_id == 201
+    assert target_document.predecessor_logic_file_id == approval_publish.id
     assert target_document.primary_version_id == 501
-    assert existing_publish.predecessor_logic_file_id == approval_publish.id
-    assert existing_publish.entry_status == KnowledgeFileEntryStatus.ACTIVE.value
-    assert approval_publish.entry_status == KnowledgeFileEntryStatus.INVALID.value
+    assert target_document.lifecycle_status == "active"
+    assert approval_publish.predecessor_logic_file_id == 201
+    assert approval_publish.entry_status == KnowledgeFileEntryStatus.ACTIVE.value
+    assert approval_publish.deleted_at is None
+    assert existing_publish.entry_status == KnowledgeFileEntryStatus.INVALID.value
+    assert existing_publish.deleted_at is None
+    assert existing_publish.predecessor_logic_file_id is None
     assert approval_publish.knowledge_id == 10
     assert manager.knowledge_id == 20
     assert manager.reference_document_id == 92
     assert manager.entry_type == KnowledgeFileEntryType.MANAGER.value
-    assert [int(entry.id) for entry in visible_publishes] == [201]
+    assert [int(entry.id) for entry in visible_publishes] == [int(approval_publish.id)]
     assert second.idempotent is True
     assert second.document_id == 92
+
+    from bisheng.knowledge.domain.services.knowledge_document_entry_resolver import (
+        KnowledgeDocumentDurableReferenceResolver,
+        KnowledgeDocumentEntryResolver,
+    )
+
+    async def allow_view(_file_id: int, _space_id: int) -> set[str]:
+        return {"view_file"}
+
+    entry_resolver = KnowledgeDocumentEntryResolver(
+        document_repository=document_repository,
+        version_repository=KnowledgeDocumentVersionRepositoryImpl(async_db_session),
+        file_repository=file_repository,
+        permission_loader=allow_view,
+    )
+    durable = KnowledgeDocumentDurableReferenceResolver(
+        entry_resolver=entry_resolver,
+        version_repository=KnowledgeDocumentVersionRepositoryImpl(async_db_session),
+        file_repository=file_repository,
+    )
+    opened = await durable.resolve(tenant_id=7, requested_space_id=10, durable_file_id=201)
+    assert opened.entry_file_id == int(approval_publish.id)
+
+    removed = await service.remove_invalid_entry(tenant_id=7, document_id=92, entry_id=201)
+    again = await service.remove_invalid_entry(tenant_id=7, document_id=92, entry_id=201)
+    retired = await file_repository.find_by_id(201)
+    current = await file_repository.find_by_id(int(approval_publish.id))
+    target_document = await document_repository.find_by_id(92)
+
+    assert removed.idempotent is False
+    assert again.idempotent is True
+    assert retired is not None
+    assert retired.deleted_at is not None
+    assert retired.entry_status == KnowledgeFileEntryStatus.INVALID.value
+    assert current.entry_status == KnowledgeFileEntryStatus.ACTIVE.value
+    assert current.deleted_at is None
+    assert current.predecessor_logic_file_id is None
+    assert target_document.predecessor_logic_file_id == int(approval_publish.id)
+    assert target_document.lifecycle_status == "active"
+    opened_after_delete = await durable.resolve(tenant_id=7, requested_space_id=10, durable_file_id=201)
+    assert opened_after_delete.entry_file_id == int(approval_publish.id)
 
 
 @pytest.mark.asyncio

@@ -1185,12 +1185,33 @@ class KnowledgeSpaceService(KnowledgeUtils):
                 file_id=int(file_record.id),
             )
         except KnowledgeDocumentEntryResolutionError as exc:
-            raise SpaceFileNotFoundError() from exc
+            resolved = await self._resolve_replaced_publish_entry(file_record)
+            if resolved is None:
+                raise SpaceFileNotFoundError() from exc
         if required_capability and not bool(getattr(resolved.capabilities, required_capability, False)):
             if required_capability == "can_download":
                 raise KnowledgeDocumentDownloadDeniedError()
             raise SpacePermissionDeniedError()
         return resolved
+
+    async def _resolve_replaced_publish_entry(self, file_record: KnowledgeFile):
+        """Open the current publish card when a stored id points at a retired one."""
+        durable = getattr(self, "document_durable_reference_resolver", None)
+        if durable is None:
+            return None
+        from bisheng.knowledge.domain.services.knowledge_document_entry_resolver import (
+            KnowledgeDocumentEntryResolutionError,
+        )
+
+        try:
+            return await durable.resolve(
+                tenant_id=int(self.login_user.tenant_id),
+                requested_space_id=int(file_record.knowledge_id),
+                durable_file_id=int(file_record.id),
+                require_view_permission=True,
+            )
+        except KnowledgeDocumentEntryResolutionError:
+            return None
 
     async def _resolve_shougang_portal_content_entry(
         self,
@@ -15578,6 +15599,28 @@ class KnowledgeSpaceService(KnowledgeUtils):
                 canonical_version_id = None
                 manager_file_id = None
                 manager_space_id = None
+            if (
+                is_invalid
+                and document is not None
+                and document.lifecycle_status == KnowledgeDocumentLifecycleStatus.ACTIVE.value
+                and entry_type == KnowledgeFileEntryType.PUBLISH.value
+            ):
+                distribution_invalid_reason = "superseded_by_newer_publish"
+            elif (
+                is_invalid
+                and document is not None
+                and document.lifecycle_status
+                in {
+                    KnowledgeDocumentLifecycleStatus.DELETING.value,
+                    KnowledgeDocumentLifecycleStatus.INVALID.value,
+                }
+                and distribution_space_state_map.get(int(document.knowledge_id)) == KnowledgeState.PUBLISHED.value
+            ):
+                distribution_invalid_reason = "manager_file_deleted"
+            elif is_invalid:
+                distribution_invalid_reason = "manager_space_deleted"
+            else:
+                distribution_invalid_reason = None
             is_distribution = item.reference_document_id is not None
             projection_ready = (
                 item.projection_status == KnowledgeFileProjectionStatus.READY.value
@@ -15596,22 +15639,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
                 "canonical_version_id": canonical_version_id,
                 "manager_file_id": manager_file_id,
                 "manager_space_id": manager_space_id,
-                "distribution_invalid_reason": (
-                    (
-                        "manager_file_deleted"
-                        if document is not None
-                        and document.lifecycle_status
-                        in {
-                            KnowledgeDocumentLifecycleStatus.DELETING.value,
-                            KnowledgeDocumentLifecycleStatus.INVALID.value,
-                        }
-                        and distribution_space_state_map.get(int(document.knowledge_id))
-                        == KnowledgeState.PUBLISHED.value
-                        else "manager_space_deleted"
-                    )
-                    if is_invalid
-                    else None
-                ),
+                "distribution_invalid_reason": distribution_invalid_reason,
                 "desired_content_generation": (int(item.desired_content_generation) if is_distribution else 0),
                 "applied_content_generation": (int(item.applied_content_generation) if is_distribution else 0),
                 "desired_entry_generation": (int(item.desired_entry_generation) if is_distribution else 0),
