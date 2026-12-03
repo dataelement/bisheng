@@ -119,5 +119,8 @@
   "originAll": "全部来源",
   "originFilterImport": "导入的工作台",
   "originFilterCloud": "云端工作台",
-  "cloudDetailNotBound": "这个工作台没有绑定云端服务，或已被删除"
+  "cloudDetailNotBound": "这个工作台没有绑定云端服务，或已被删除",
+  "submitForReview": "提交审批",
+  "submittedForReview": "已提交审批，通过后你是所有者",
+  "employeeImportHint": "你导入的包要经管理员审批（主部门的部门管理员或租户管理员任一）；通过后你是所有者，默认只有你可见，可以自己授权给同事。"
 }

@@ -57,6 +57,9 @@ class MarketPermissionRecord:
     id: str
     tenant_id: int
     revision: int
+    #: F008: the employee who imported / published it; their own pending or rejected
+    #: records stay in their management list although nothing is registered yet.
+    publisher_user_id: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,7 +82,13 @@ def _identity(actor) -> _MarketIdentity:
 def _record(row) -> MarketPermissionRecord | None:
     if row is None:
         return None
-    return MarketPermissionRecord(id=row["id"], tenant_id=int(row["tenant_id"]), revision=int(row["revision"]))
+    publisher = row.get("publisher_user_id") if isinstance(row, dict) else None
+    return MarketPermissionRecord(
+        id=row["id"],
+        tenant_id=int(row["tenant_id"]),
+        revision=int(row["revision"]),
+        publisher_user_id=int(publisher) if publisher else None,
+    )
 
 
 def _valid_id(value) -> bool:
@@ -178,7 +187,9 @@ async def _actionable_ids(actor, resource_type, records, action) -> set[str]:
 async def _manager_page(actor, resource_type, repository, candidates, page, size):
     records = [_record(row) for row in candidates]
     manageable = await _actionable_ids(actor, resource_type, records, MANAGE_ACTION)
-    ids = [record.id for record in records if record.id in manageable]
+    # F008: an importer sees their own pending / rejected records before any grant exists.
+    own = {record.id for record in records if record.publisher_user_id == int(actor.user_id)}
+    ids = [record.id for record in records if record.id in manageable or record.id in own]
     start = (page - 1) * size
     data = await run_in_threadpool(repository.admin_views, actor.tenant_id, ids[start : start + size])
     return {"data": data, "total": len(ids)}
@@ -276,13 +287,24 @@ def _system_owned(resource_type, tenant_id, resource_id) -> SystemOwnedResourceS
     )
 
 
+def _facade(process_runtime):
+    """The F048 facade of this process.
+
+    The API process wraps the components (``F048ApiRuntime.components``); a Celery
+    worker's context holds the components themselves (``initialize_f048_worker_runtime``).
+    Registration runs on both -- an approved employee import is registered by the
+    approval outbox on the worker (F008) -- so read whichever shape is there.
+    """
+    return getattr(process_runtime, "components", process_runtime).facade
+
+
 async def ensure_registered(resource_type, *, tenant_id, resource_id, operator_id):
     """Register an item as system-owned and visible to all members, once.
 
     The reconciler creates only missing registrations; an existing one -- a
     restoring re-import included -- keeps its grants, revocations included.
     """
-    runtime = (await get_f048_process_runtime()).components.facade
+    runtime = _facade(await get_f048_process_runtime())
     return await reconcile_system_owned_resources(
         runtime,
         (_system_owned(resource_type, tenant_id, resource_id),),
@@ -302,7 +324,7 @@ async def ensure_owned_registered(resource_type, *, tenant_id, resource_id, owne
     state = (await inspect_system_owned_resources((spec,)))[0]
     if state.state != "MISSING":
         return None
-    facade = (await get_f048_process_runtime()).components.facade
+    facade = _facade(await get_f048_process_runtime())
     with tenant_execution_scope(int(tenant_id)):
         return await facade.authorize_created(
             actor=PermissionActor(subject_id=int(owner_user_id), tenant_id=int(tenant_id)),

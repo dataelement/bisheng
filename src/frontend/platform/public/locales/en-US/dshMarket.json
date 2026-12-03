@@ -119,5 +119,8 @@
   "originAll": "All sources",
   "originFilterImport": "Imported workbenches",
   "originFilterCloud": "Cloud workbenches",
-  "cloudDetailNotBound": "This workbench is not bound to a cloud service, or has been deleted"
+  "cloudDetailNotBound": "This workbench is not bound to a cloud service, or has been deleted",
+  "submitForReview": "Submit for review",
+  "submittedForReview": "Submitted for review; you become the owner once approved",
+  "employeeImportHint": "Your import needs an administrator's approval (your department administrator or a tenant administrator). Once approved you are the owner; only you can see it until you grant access."
 }

@@ -274,6 +274,9 @@ class MarketRepository:
             )
         if employee or status == "published":
             clauses += [MarketPlugin.disabled == false(), MarketPlugin.current_version_id.is_not(None)]
+        if employee:
+            # F008: pending / rejected employee imports never reach the catalog.
+            clauses.append(MarketPlugin.review_state == "approved")
         elif status == "unpublished":
             clauses.append(or_(MarketPlugin.disabled == true(), MarketPlugin.current_version_id.is_(None)))
         return clauses
@@ -328,7 +331,78 @@ class MarketRepository:
     # status; callers keep applying the status filters above.
     @staticmethod
     def _permission_records(rows):
-        return [{"id": row[0], "tenant_id": row[1], "revision": row[2]} for row in rows]
+        return [
+            {
+                "id": row[0],
+                "tenant_id": row[1],
+                "revision": row[2],
+                "publisher_user_id": row[3] if len(row) > 3 else None,
+            }
+            for row in rows
+        ]
+
+    # -- F008: employee imports go through approval ---------------------------
+
+    def review_snapshot(self, tenant, plugin_id):
+        """What the approval card shows: name, version and the manifest's permission declarations."""
+        with self.sessions() as db:
+            row = db.exec(
+                select(MarketPlugin).where(MarketPlugin.tenant_id == tenant, MarketPlugin.id == plugin_id)
+            ).first()
+            if row is None:
+                return None
+            version = db.exec(
+                select(MarketVersion).where(
+                    MarketVersion.tenant_id == tenant, MarketVersion.id == row.current_version_id
+                )
+            ).first()
+            plugin_meta = ((version.manifest or {}).get("plugin") or {}) if version else {}
+            return {
+                "id": row.id,
+                "name": row.name,
+                "display_name": row.display_name,
+                "version": version.version if version else None,
+                "version_id": version.id if version else None,
+                "permissions": list(plugin_meta.get("permissions") or []),
+                "warnings": [],
+            }
+
+    def mark_pending_review(self, tenant, plugin_id, publisher_user_id):
+        with self.sessions() as db:
+            db.execute(
+                update(MarketPlugin)
+                .where(MarketPlugin.tenant_id == tenant, MarketPlugin.id == plugin_id)
+                .values(
+                    review_state="pending",
+                    review_reason=None,
+                    review_instance_id=None,
+                    publisher_user_id=int(publisher_user_id),
+                    updated_at=now(),
+                )
+            )
+            db.commit()
+
+    def set_review_instance(self, tenant, plugin_id, instance_id):
+        with self.sessions() as db:
+            db.execute(
+                update(MarketPlugin)
+                .where(MarketPlugin.tenant_id == tenant, MarketPlugin.id == plugin_id)
+                .values(review_instance_id=int(instance_id))
+            )
+            db.commit()
+
+    def set_review_state(self, tenant, plugin_id, state, reason=None):
+        with self.sessions() as db:
+            db.execute(
+                update(MarketPlugin)
+                .where(MarketPlugin.tenant_id == tenant, MarketPlugin.id == plugin_id)
+                .values(review_state=state, review_reason=(reason or None) and str(reason)[:512], updated_at=now())
+            )
+            db.commit()
+
+    def review_state_of(self, plugin_id):
+        with self.sessions() as db:
+            return db.exec(select(MarketPlugin.review_state).where(MarketPlugin.id == plugin_id)).first()
 
     def employee_candidates(self, tenant, query=""):
         """Employee catalog rows in display order, before authorization."""
@@ -344,7 +418,7 @@ class MarketRepository:
         """Management rows in display order, before the manager-level filter (F003)."""
         with self.sessions() as db:
             rows = db.exec(
-                select(MarketPlugin.id, MarketPlugin.tenant_id, MarketPlugin.revision)
+                select(MarketPlugin.id, MarketPlugin.tenant_id, MarketPlugin.revision, MarketPlugin.publisher_user_id)
                 .where(*self._list_clauses(tenant, query, status))
                 .order_by(MarketPlugin.updated_at.desc(), MarketPlugin.id)
             ).all()
@@ -521,7 +595,12 @@ class MarketRepository:
                         ).all()
                     ],
                 }
-                for p in db.exec(select(MarketPlugin).where(MarketPlugin.tenant_id == tenant)).all()
+                # F008: an import under review (or rejected) never reaches a Desktop sync.
+                for p in db.exec(
+                    select(MarketPlugin).where(
+                        MarketPlugin.tenant_id == tenant, MarketPlugin.review_state == "approved"
+                    )
+                ).all()
             ]
 
     def report(self, tenant, user, device, plugins):

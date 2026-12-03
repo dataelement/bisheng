@@ -338,6 +338,7 @@ class WorkbenchRepository:
             "publisher_name": WorkbenchRepository._publisher_name(db, workbench.publisher_user_id),
             "disabled": bool(workbench.disabled),
             "review_state": workbench.review_state,
+            "review_reason": workbench.review_reason,
             "cloud": WorkbenchRepository._cloud(db, workbench),
         }
         if detail:
@@ -353,7 +354,8 @@ class WorkbenchRepository:
             clauses = (*clauses, MarketWorkbench.source == source)
         if include_disabled:
             return clauses
-        return (*clauses, MarketWorkbench.disabled == false())
+        # Employees only see approved records (F008: pending / rejected imports stay hidden).
+        return (*clauses, MarketWorkbench.disabled == false(), MarketWorkbench.review_state == "approved")
 
     @staticmethod
     def _publisher_name(db, user_id):
@@ -415,7 +417,15 @@ class WorkbenchRepository:
     # status; callers keep applying the status filters above.
     @staticmethod
     def _permission_records(rows):
-        return [{"id": row[0], "tenant_id": row[1], "revision": row[2]} for row in rows]
+        return [
+            {
+                "id": row[0],
+                "tenant_id": row[1],
+                "revision": row[2],
+                "publisher_user_id": row[3] if len(row) > 3 else None,
+            }
+            for row in rows
+        ]
 
     def employee_candidates(self, tenant):
         """Listed workbenches in display order, before authorization."""
@@ -431,11 +441,78 @@ class WorkbenchRepository:
         """Management rows in display order, before the manager-level filter (F003)."""
         with self.sessions() as db:
             rows = db.exec(
-                select(MarketWorkbench.id, MarketWorkbench.tenant_id, MarketWorkbench.revision)
+                select(
+                    MarketWorkbench.id,
+                    MarketWorkbench.tenant_id,
+                    MarketWorkbench.revision,
+                    MarketWorkbench.publisher_user_id,
+                )
                 .where(*self._listed(tenant, source=source))
                 .order_by(MarketWorkbench.updated_at.desc(), MarketWorkbench.id)
             ).all()
             return self._permission_records(rows)
+
+    # -- F008: employee imports go through approval ---------------------------
+
+    def review_snapshot(self, tenant, workbench_id):
+        """What the approval card shows: name, package, version and the validator's warnings."""
+        with self.sessions() as db:
+            row = db.exec(
+                select(MarketWorkbench).where(MarketWorkbench.tenant_id == tenant, MarketWorkbench.id == workbench_id)
+            ).first()
+            if row is None:
+                return None
+            version = db.exec(
+                select(MarketWorkbenchVersion).where(
+                    MarketWorkbenchVersion.tenant_id == tenant, MarketWorkbenchVersion.id == row.current_version_id
+                )
+            ).first()
+            return {
+                "id": row.id,
+                "name": row.package_name,
+                "display_name": row.display_name,
+                "version": version.version if version else None,
+                "version_id": version.id if version else None,
+                "warnings": list((version.manifest or {}).get("warnings") or []) if version else [],
+                "permissions": [],
+            }
+
+    def mark_pending_review(self, tenant, workbench_id, publisher_user_id):
+        with self.sessions() as db:
+            db.execute(
+                update(MarketWorkbench)
+                .where(MarketWorkbench.tenant_id == tenant, MarketWorkbench.id == workbench_id)
+                .values(
+                    review_state="pending",
+                    review_reason=None,
+                    review_instance_id=None,
+                    publisher_user_id=int(publisher_user_id),
+                    updated_at=now(),
+                )
+            )
+            db.commit()
+
+    def set_review_instance(self, tenant, workbench_id, instance_id):
+        with self.sessions() as db:
+            db.execute(
+                update(MarketWorkbench)
+                .where(MarketWorkbench.tenant_id == tenant, MarketWorkbench.id == workbench_id)
+                .values(review_instance_id=int(instance_id))
+            )
+            db.commit()
+
+    def set_review_state(self, tenant, workbench_id, state, reason=None):
+        with self.sessions() as db:
+            db.execute(
+                update(MarketWorkbench)
+                .where(MarketWorkbench.tenant_id == tenant, MarketWorkbench.id == workbench_id)
+                .values(review_state=state, review_reason=(reason or None) and str(reason)[:512], updated_at=now())
+            )
+            db.commit()
+
+    def review_state_of(self, workbench_id):
+        with self.sessions() as db:
+            return db.exec(select(MarketWorkbench.review_state).where(MarketWorkbench.id == workbench_id)).first()
 
     def admin_views(self, tenant, workbench_ids):
         """Management views of the given ids, in the given order (disabled ones included)."""

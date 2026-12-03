@@ -642,5 +642,16 @@ async def test_grant_management_is_closed_for_cloud_workbench_services(monkeypat
     assert await resource_api.grant_management_closed("app", "svc") is True
     assert await resource_api.grant_management_closed("app", "plain") is False
     assert await resource_api.grant_management_closed("app", "missing") is False
-    assert await resource_api.grant_management_closed("dsh_market_workbench", "svc") is False
+    assert await resource_api.grant_management_closed("workflow", "svc") is False
     AppDao.aget.assert_awaited()
+    # F008: a market item under review (or rejected) is not granted until approved.
+    from bisheng.dsh_market.domain.repository import MarketRepository
+    from bisheng.dsh_market.domain.workbench_repository import WorkbenchRepository
+
+    states = {"pending-wb": "pending", "ok-wb": "approved", "rejected-plugin": "rejected"}
+    monkeypatch.setattr(WorkbenchRepository, "review_state_of", lambda self, rid: states.get(rid))
+    monkeypatch.setattr(MarketRepository, "review_state_of", lambda self, rid: states.get(rid))
+    assert await resource_api.grant_management_closed("dsh_market_workbench", "pending-wb") is True
+    assert await resource_api.grant_management_closed("dsh_market_workbench", "ok-wb") is False
+    assert await resource_api.grant_management_closed("dsh_market_plugin", "rejected-plugin") is True
+    assert await resource_api.grant_management_closed("dsh_market_plugin", "missing") is False

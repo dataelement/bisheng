@@ -71,6 +71,9 @@ export interface WorkbenchPreview {
 export interface WorkbenchImport {
     id: string;
     status: "validating" | "completed" | "failed";
+    /** F008: an employee's completed import is pending review; administrators' land at once. */
+    review_state?: "pending" | "approved";
+    resource_id?: string;
     error_code: string;
     error: string;
     version_id: string | null;

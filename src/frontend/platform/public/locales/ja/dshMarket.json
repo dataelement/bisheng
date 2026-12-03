@@ -119,5 +119,8 @@
   "originAll": "すべてのソース",
   "originFilterImport": "インポートしたワークベンチ",
   "originFilterCloud": "クラウドワークベンチ",
-  "cloudDetailNotBound": "このワークベンチはクラウドサービスに紐づいていないか、削除されています"
+  "cloudDetailNotBound": "このワークベンチはクラウドサービスに紐づいていないか、削除されています",
+  "submitForReview": "承認を申請",
+  "submittedForReview": "承認を申請しました。承認後はあなたが所有者になります",
+  "employeeImportHint": "インポートには管理者（主所属部門の部門管理者またはテナント管理者）の承認が必要です。承認後はあなたが所有者となり、権限を付与するまであなただけに表示されます。"
 }

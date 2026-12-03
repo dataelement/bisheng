@@ -85,9 +85,23 @@ async def grant_management_closed(resource_type: str, resource_id: str) -> bool:
     Who may use it is decided once, on the enterprise workbench (``dsh_market_workbench``);
     opening the service's own grants would let the two sets drift apart (plan v1.4 §4.4).
     """
+    from bisheng.core.context.tenant import bypass_tenant_filter
+
+    if resource_type in ("dsh_market_plugin", "dsh_market_workbench"):
+        # F008: an employee import under review (or rejected) is not granted until approved.
+        from starlette.concurrency import run_in_threadpool
+
+        from bisheng.core.database import get_sync_db_session
+
+        if resource_type == "dsh_market_workbench":
+            from bisheng.dsh_market.domain.workbench_repository import WorkbenchRepository as Repository
+        else:
+            from bisheng.dsh_market.domain.repository import MarketRepository as Repository
+        with bypass_tenant_filter():
+            state = await run_in_threadpool(Repository(get_sync_db_session).review_state_of, str(resource_id))
+        return state is not None and state != "approved"
     if resource_type != "app":
         return False
-    from bisheng.core.context.tenant import bypass_tenant_filter
     from bisheng.core.database import get_async_db_session
     from bisheng.database.models.app import AppDao
 

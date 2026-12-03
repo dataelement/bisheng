@@ -196,7 +196,7 @@ export function WorkbenchMarketSection() {
                     finally { setBusy(false); }
                 }}>{t("resume")}</Button>
             </div>)}</section>}
-        {canManage && uploadOpen && tenant !== null && <WorkbenchImportDialog key={tenant} tenant={tenant}
+        {canManage && uploadOpen && tenant !== null && <WorkbenchImportDialog key={tenant} tenant={tenant} employee={!isAdmin}
             onClose={() => setUploadOpen(false)} onImported={reload} />}
         <Dialog open={canManage && Boolean(detail)} onOpenChange={open => { if (!open) setDetail(null); }}>
             <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">

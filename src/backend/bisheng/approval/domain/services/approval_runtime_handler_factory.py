@@ -44,6 +44,11 @@ async def build_runtime_handler(scenario_code: str) -> Any:
         from bisheng.app_publish.domain.services.app_publish_scenario_handler import AppPublishScenarioHandler
 
         return AppPublishScenarioHandler()
+    if scenario_code == "dsh_market_import_request":
+        # v3.1.0 F008 — imported inside the branch for the same reason as app_publish.
+        from bisheng.dsh_market.domain.import_approval import MarketImportScenarioHandler
+
+        return MarketImportScenarioHandler()
     raise KeyError(f"handler not registered for scenario_code={scenario_code}")
 
 
