@@ -1301,6 +1301,12 @@
   "com_app": {
     "all": "全部",
     "bisheng_apps": "Bisheng 应用",
+    "type_all": "全部类型",
+    "type_hosted_app": "托管应用",
+    "type_assistant": "助手",
+    "type_workflow": "工作流",
+    "type_filter": "按类型筛选",
+    "type_empty": "这个类型下还没有应用",
     "center_title": "应用中心",
     "empty_title": "暂无使用过的应用",
     "search_empty_title": "未找到匹配的应用",
