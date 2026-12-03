@@ -18,7 +18,6 @@ import { DSH_SECTIONS, resolveDshSection, type DshSection } from "./sections";
 const SECTION_ICONS: Record<DshSection, ReactNode> = {
   credits: <Coins aria-hidden="true" />,
   usage: <Outlined.Dashboard aria-hidden="true" />,
-  models: <Outlined.BlocksAndArrows aria-hidden="true" />,
   "model-audit": <Outlined.FileSearch aria-hidden="true" />,
   "content-safety": <ShieldAlert aria-hidden="true" />,
   operations: <Outlined.History aria-hidden="true" />,

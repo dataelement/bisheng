@@ -3,20 +3,17 @@ import { DSH_BROWSER_CONFIG_QUERY_KEY, notifyDshBrowserConfigChanged, subscribeD
 import { fireEvent, render, screen, waitFor, act } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getDshBrowserConfig, saveDshManagementSettings } from '@/controllers/API/dshSettings'
-import { getModelListApi } from '@/controllers/API/finetune'
 import { toast } from '@bisheng/ui'
 import { SettingsPanel } from './SettingsPanel'
 import { DshManagement } from './index'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, values?: Record<string, unknown>) => key === 'dsh.seatSummary' ? `Seats ${values?.assigned} / ${values?.limit}` : key }) }))
 vi.mock('@/controllers/API/dshSettings', () => ({ getDshBrowserConfig: vi.fn(), saveDshManagementSettings: vi.fn() }))
-vi.mock('@/controllers/API/finetune', () => ({ getModelListApi: vi.fn() }))
 vi.mock('@/contexts/userContext', async () => ({ userContext: (await import('react')).createContext({ user: { role: 'admin' } }) }))
 vi.mock('./CreditRulesView', () => ({ CreditRulesView: () => <p>credit-content</p> }))
 vi.mock('./CreditSettingsPanel', () => ({ CreditSettingsPanel: () => <p>credit-settings</p> }))
 vi.mock('./PolicyView', () => ({ PolicyView: () => <p>usage-content</p> }))
 vi.mock('./OperationStatus', () => ({ OperationStatus: () => null }))
-vi.mock('@/pages/ModelPage/manage/tabs/WorkbenchModel', () => ({ default: () => <p>model-content</p> }))
 
 let queryClient: QueryClient
 let stop: () => void
@@ -30,7 +27,6 @@ beforeEach(() => {
     vi.resetAllMocks()
     vi.spyOn(toast, 'show').mockImplementation(() => '')
     vi.mocked(getDshBrowserConfig).mockResolvedValue({ management_enabled: true, enabled: false, download_url: null, launch_url: 'dsh-desktop://login' })
-    vi.mocked(getModelListApi).mockResolvedValue([])
 })
 
 describe('DSH deployment and business settings', () => {
@@ -41,12 +37,6 @@ describe('DSH deployment and business settings', () => {
         expect(screen.queryByText('usage-content')).toBeNull()
         rerender(<QueryClientProvider client={queryClient}><DshManagement section="usage" /></QueryClientProvider>)
         expect(screen.getByText('usage-content')).toBeInTheDocument()
-        expect(screen.queryByText('credit-content')).toBeNull()
-    })
-    it('opens the shared model permissions section', async () => {
-        vi.mocked(getDshBrowserConfig).mockResolvedValue({ management_enabled: true, enabled: true, download_url: null, launch_url: 'dsh-desktop://login' })
-        renderManagement("models")
-        expect(await screen.findByText('model-content')).toBeInTheDocument()
         expect(screen.queryByText('credit-content')).toBeNull()
     })
     it('keeps settings accessible while business is disabled and avoids license/seat calls', async () => {

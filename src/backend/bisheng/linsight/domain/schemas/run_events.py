@@ -116,6 +116,13 @@ class ToolCallData(BaseModel):
     extra_info: dict[str, Any] = Field(default_factory=dict)
 
 
+class AskUserCondition(BaseModel):
+    """Show a question only when the earlier question ``id`` was answered with ``option``."""
+
+    id: str
+    option: str
+
+
 class AskUserQuestion(BaseModel):
     question: str
     options: list[str] = Field(default_factory=list)
@@ -123,6 +130,7 @@ class AskUserQuestion(BaseModel):
     # Id of this question inside the card (``q_0``, ``q_1`` ...), which the answer
     # endpoint uses to pair answers with questions.
     id: str | None = None
+    when: AskUserCondition | None = None
 
 
 class AskUserData(BaseModel):

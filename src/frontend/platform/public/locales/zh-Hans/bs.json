@@ -4064,7 +4064,6 @@
     "operationHelp": "本页保留本次访问的全部操作记录。处理中与结果暂不可查询均不表示成功；请保留操作编号以便后续核对。",
     "rejected": "请求已被拒绝，未确认产生变更。请刷新并核对版本后重试。",
     "retrySame": "重试同一操作",
-    "modelsUnavailable": "可选模型暂时无法加载，请刷新后再修改策略。",
     "lastCall": "最后调用",
     "lastCallUnavailable": "调用记录暂时无法读取",
     "noLastCall": "暂无已落库的调用记录",
@@ -4436,7 +4435,6 @@
     },
     "unified": {
       "overview": "积分与使用数据",
-      "models": "模型权限",
       "credits": "积分设置",
       "usage": "用量",
       "visibility": "可见范围",

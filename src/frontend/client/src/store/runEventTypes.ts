@@ -46,6 +46,8 @@ export interface RunAskUserQuestion {
     options?: string[];
     multiple?: boolean;
     id?: string | null;
+    /** Show only when the earlier question `id` was answered with `option`. */
+    when?: { id: string; option: string } | null;
 }
 
 export interface RunAskUserData {

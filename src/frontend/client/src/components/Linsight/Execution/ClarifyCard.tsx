@@ -16,7 +16,7 @@ import { useLocalize } from '~/hooks';
 import { useRunStore } from '~/store/runStore';
 import { cn } from '~/utils';
 import type { ClarifyQuestion, ExecStepEventData } from './stepUtils';
-import { composeClarifyAnswer, parseClarifyRequest, runQuestionToClarifyData } from './stepUtils';
+import { composeClarifyAnswer, parseClarifyRequest, runQuestionToClarifyData, visibleClarifyQuestions } from './stepUtils';
 import { ClarifyFallbackCard } from './ClarifyFallbackCard';
 
 export { runQuestionToClarifyData };
@@ -95,13 +95,18 @@ function ClarifyCardInteractive({ data, disabled = false, onSubmit }: ClarifyCar
     const request = useMemo(() => parseClarifyRequest(data), [data]);
     const { questions } = request;
 
-    const [page, setPage] = useState(0);
+    const [rawPage, setPage] = useState(0);
     /** question.id -> selected option texts; CUSTOM_KEY entry = free input flag.
      *  Nothing is pre-selected — the user picks every answer explicitly. */
     const [answers, setAnswers] = useState<Record<string, string[]>>({});
     const [customText, setCustomText] = useState<Record<string, string>>({});
     const [freeText, setFreeText] = useState('');
     const [submitted, setSubmitted] = useState(false);
+    // Follow-up questions (`when`) appear or disappear as earlier answers change;
+    // paging, the N/M counter and "last page" all run over the visible list.
+    const visible = useMemo(() => visibleClarifyQuestions(questions, answers), [questions, answers]);
+    // Changing an earlier answer can shorten the list under the current page.
+    const page = Math.min(rawPage, Math.max(visible.length - 1, 0));
 
     const skipText = localize('com_linsight_clarify_skipped');
 
@@ -122,8 +127,11 @@ function ClarifyCardInteractive({ data, disabled = false, onSubmit }: ClarifyCar
     };
 
     const goNextOrSubmit = (nextAnswers: Record<string, string[]>) => {
-        if (page < questions.length - 1) {
-            setPage(page + 1);
+        // The answer just given may reveal or hide follow-ups, so recompute.
+        const nextVisible = visibleClarifyQuestions(questions, nextAnswers);
+        const at = nextVisible.findIndex((item) => item.id === visible[page]?.id);
+        if (at >= 0 && at < nextVisible.length - 1) {
+            setPage(at + 1);
         } else {
             finishAndSubmit(nextAnswers);
         }
@@ -152,8 +160,8 @@ function ClarifyCardInteractive({ data, disabled = false, onSubmit }: ClarifyCar
 
     const handleSkipCurrent = () => {
         if (disabled || submitted) return;
-        if (!questions.length) return finishAndSubmit(answers);
-        const next = { ...answers, [questions[page].id]: [] };
+        if (!visible.length) return finishAndSubmit(answers);
+        const next = { ...answers, [visible[page].id]: [] };
         setAnswers(next);
         goNextOrSubmit(next);
     };
@@ -169,7 +177,7 @@ function ClarifyCardInteractive({ data, disabled = false, onSubmit }: ClarifyCar
         goNextOrSubmit(answers);
     };
 
-    const q = questions[page];
+    const q = visible[page];
     const selected = (q && answers[q.id]) || [];
     const customSelected = selected.includes(CUSTOM_KEY);
     const hasAnswer = q
@@ -180,7 +188,7 @@ function ClarifyCardInteractive({ data, disabled = false, onSubmit }: ClarifyCar
     // skip-and-submit. So the last page shows a single always-clickable 确定
     // (finish) and hides 跳过; finishing with nothing selected submits the last
     // question as skipped (composeClarifyAnswer maps empty answers to skipText).
-    const isLast = page >= questions.length - 1;
+    const isLast = page >= visible.length - 1;
 
     // Enter ⏎ confirms (matches the `确定 ↵` hint). The custom-text <input> owns
     // its own Enter (single-select); this covers multi-select and the last-page
@@ -258,7 +266,7 @@ function ClarifyCardInteractive({ data, disabled = false, onSubmit }: ClarifyCar
                                 </span>
                             )}
                         </div>
-                        {questions.length > 1 && (
+                        {visible.length > 1 && (
                             <div className="flex items-center gap-2 text-sm text-text-3 select-none">
                                 <button
                                     type="button"
@@ -269,11 +277,11 @@ function ClarifyCardInteractive({ data, disabled = false, onSubmit }: ClarifyCar
                                     <ChevronLeft size={16} />
                                 </button>
                                 <span className="font-medium">
-                                    {page + 1}/{questions.length}
+                                    {page + 1}/{visible.length}
                                 </span>
                                 <button
                                     type="button"
-                                    disabled={page === questions.length - 1}
+                                    disabled={page === visible.length - 1}
                                     onClick={() => setPage(page + 1)}
                                     className="rounded-md p-1 hover:bg-gray-100/80 disabled:opacity-30 transition-colors"
                                 >

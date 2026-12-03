@@ -285,6 +285,22 @@ async def test_interrupt_maps_to_ask_user(monkeypatch: pytest.MonkeyPatch, tmp_p
     assert data["call_id"] == open_call["call_id"]
 
 
+async def test_ask_user_event_carries_question_condition(monkeypatch: pytest.MonkeyPatch, tmp_path):
+    questions = [
+        {"id": "kind", "question": "文档类型？", "options": ["报告", "通知"]},
+        {"question": "读者？", "options": ["领导", "同级"], "when": {"id": "kind", "option": "报告"}},
+    ]
+    events, _legacy = await _run(
+        monkeypatch,
+        tmp_path,
+        [_call("ask_user", {"reason": "确认", "questions": questions}, "c1"), AIMessage(content="done")],
+    )
+    data = next(e["data"] for e in events if e["type"] == "ask_user")
+    assert [q["id"] for q in data["questions"]] == ["kind", "q_1"]
+    assert "when" not in data["questions"][0]
+    assert data["questions"][1]["when"] == {"id": "kind", "option": "报告"}
+
+
 async def test_terminal_event_is_emitted_once():
     """After a terminal event nothing else reaches the sink."""
     received: list[dict[str, Any]] = []

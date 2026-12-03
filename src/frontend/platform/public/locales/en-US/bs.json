@@ -4119,7 +4119,6 @@
     "operationHelp": "This page retains every operation from this visit. Processing or unavailable results do not indicate success. Keep operation IDs for later checks.",
     "rejected": "Request rejected. No change was confirmed. Refresh and review the version before retrying.",
     "retrySame": "Retry same operation",
-    "modelsUnavailable": "Available models could not be loaded. Refresh before editing the policy.",
     "lastCall": "Last call",
     "lastCallUnavailable": "Call history is temporarily unavailable",
     "noLastCall": "No persisted calls yet",
@@ -4491,7 +4490,6 @@
     },
     "unified": {
       "overview": "Credits and usage",
-      "models": "Model permissions",
       "credits": "Credit settings",
       "usage": "Usage",
       "visibility": "Visibility",

@@ -232,6 +232,7 @@ __SKILL_DELIVERABLE_LINE__   - 3a__MD_DELIVERABLE_CONDITION__：write_file 写 o
   - 收集“输出格式”用一个多选问题，选项含 markdown / html / docx / pdf。
   - reason / question / options 文本里**不要出现英文双引号 `"`**（它会破坏工具调用的 JSON 参数，整次澄清会直接失效）；需要引用词语时用中文引号「」或“”。每个键只写一次（例如 multiple 不要重复）。
 - 一次性把所有要问的问完。不要罗列工具或能力限制，也不要预先解释工作流。
+- 后续问题取决于前一题的答案时（例如先问文档类型，选「报告」才需要再问读者），给前一题加 id，给后续问题加 when：{"id": "前一题的 id", "option": "触发它的那个选项"}；用户选了该选项才会看到这道题。只有真正依赖前一题答案的问题才写 when。
 - questions 作为 ask_user 的参数值传入：不要把数组序列化成字符串，也不要把问题写进 reason。
 - 【示例】用户只说「帮我做一个 agent」时，可以问 agent 类型、落地场景、交付格式这几项（示例只示意问法，问题数量仍按实际缺口增减）：agent 类型（单选：对话/工具调用型、自动化流程/任务编排型、检索增强问答型）；主要落地场景（单选：客服答疑、数据分析与报告、内容创作、研发/代码辅助）；交付格式（多选：markdown、html、docx、pdf）。
 
@@ -756,6 +757,7 @@ _DIRECT_ASK_USER_RULES_ZH = (
     "问题数量由实际缺口决定，同一时刻的多个缺口合并成一次提问。\n"
     "- questions 作为参数值传入：不要把数组序列化成字符串，也不要把问题写进 reason。"
     "reason / question / options 文本里不要出现英文双引号，需要引用词语时用中文引号「」或“”。\n"
+    '- 后续问题取决于前一题的答案时（例如先问文档类型，选「报告」才需要再问读者），给前一题加 id，给后续问题加 when：{"id": "前一题的 id", "option": "触发它的那个选项"}；用户选了该选项才会看到这道题。只有真正依赖前一题答案的问题才写 when。\n'
     "- 调用 ask_user 的那一轮不要输出普通文字回复，也不要同时调用其它工具；拿到用户答案后再继续。\n\n"
 )
 _DIRECT_DATA_ANALYST_CLARIFY_ZH = (
@@ -1210,6 +1212,23 @@ def _coerce_options(value: object) -> list[str]:
     return out
 
 
+def _coerce_when(value: object, known: dict[str, list[str]]) -> dict | None:
+    """Keep a question's ``when`` condition ({"id", "option"}) only if it points at an
+    EARLIER question of the same card and at one of that question's options. A bad
+    condition is dropped, so the question is always shown instead of the whole card
+    failing."""
+    if value is None:
+        return None
+    if isinstance(value, str):
+        value = _loads_tolerant(value)
+    if isinstance(value, dict):
+        qid, option = str(value.get("id") or "").strip(), str(value.get("option") or "").strip()
+        if option and option in known.get(qid, ()):
+            return {"id": qid, "option": option}
+    logger.warning("ask_user: dropping invalid question condition {!r}", value)
+    return None
+
+
 def _coerce_questions(value: object) -> list[dict]:
     """Normalize the ``questions`` arg into a clean ``list[dict]``, tolerating
     models that stringify nested tool arguments.
@@ -1331,6 +1350,9 @@ async def ask_user(
             {"question": "问题标题", "options": ["选项1", "选项2"], "multiple": false}。
             options 为空表示开放式自由输入；multiple=true 表示多选。仅当确实没有任何
             结构化问题、只需给一句总体说明时，才省略 questions。
+            后续问题取决于前一题的答案时：给前一题加 "id"，给后续问题加
+            "when": {"id": "前一题的 id", "option": "前一题的某个选项"}，
+            用户选了该选项才会看到这道后续问题。
             文本内不要使用英文双引号（会破坏 JSON 参数），需要引用时用中文引号「」/“”。
 
     Returns:
@@ -1345,22 +1367,26 @@ async def ask_user(
         # empty call this turn, fall through and park free-text (reason-only card).
         if _empty_retry_count(state) == 0:
             return _EMPTY_QUESTIONS_RETRY_HINT
-    tool_calls = [
-        {
-            "id": f"q_{i}",
-            "name": "clarify",
-            "args": {
-                # Both coerced and salvaged items already carry non-empty text; the
-                # placeholder is a last-resort guard so a tool_call is never dropped
-                # by the frontend for an empty question (it would NOT duplicate the
-                # reason header — that is exactly why _SALVAGE_QUESTION_TITLE is used).
-                "question": str(q.get("question", "")).strip() or _SALVAGE_QUESTION_TITLE,
-                "options": _coerce_options(q.get("options")),
-                "multiple": _coerce_bool(q.get("multiple")),
-            },
+    tool_calls = []
+    known: dict[str, list[str]] = {}  # id -> options of the questions placed so far
+    for i, q in enumerate(coerced):
+        options = _coerce_options(q.get("options"))
+        qid = str(q.get("id") or "").strip() or f"q_{i}"
+        while qid in known:
+            qid = f"{qid}_{i}"
+        args = {
+            # Both coerced and salvaged items already carry non-empty text; the
+            # placeholder is a last-resort guard so a tool_call is never dropped
+            # by the frontend for an empty question (it would NOT duplicate the
+            # reason header — that is exactly why _SALVAGE_QUESTION_TITLE is used).
+            "question": str(q.get("question", "")).strip() or _SALVAGE_QUESTION_TITLE,
+            "options": options,
+            "multiple": _coerce_bool(q.get("multiple")),
         }
-        for i, q in enumerate(coerced)
-    ]
+        if (when := _coerce_when(q.get("when"), known)) is not None:
+            args["when"] = when
+        known[qid] = options
+        tool_calls.append({"id": qid, "name": "clarify", "args": args})
     return interrupt({"reason": reason, "params": {"tool_calls": tool_calls}})
 
 

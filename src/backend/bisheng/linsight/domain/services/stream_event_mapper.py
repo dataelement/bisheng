@@ -1164,12 +1164,14 @@ class UnifiedEventOutput:
             if not isinstance(call, dict):
                 continue
             args = call.get("args") if isinstance(call.get("args"), dict) else {}
+            when = args.get("when")
             questions.append(
                 run_events.AskUserQuestion(
                     id=str(call["id"]) if call.get("id") is not None else None,
                     question=str(args.get("question") or ""),
                     options=[str(option) for option in args.get("options") or []],
                     multiple=bool(args.get("multiple")),
+                    when=run_events.AskUserCondition(**when) if isinstance(when, dict) else None,
                 )
             )
         return self._event(
