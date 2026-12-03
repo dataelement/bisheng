@@ -242,6 +242,15 @@ convention = "google"
     "RUF013",
     "B905",
 ]
+# Knowledge-space prompts, Chinese separators, and sensitive-word copy keep full-width punctuation.
+"src/backend/bisheng/knowledge/domain/services/knowledge_space_review_tag_service.py" = ["RUF001"]
+"bisheng/knowledge/domain/services/knowledge_space_review_tag_service.py" = ["RUF001"]
+"src/backend/bisheng/knowledge/domain/services/shared_space_content_loader.py" = ["RUF002", "RUF003"]
+"bisheng/knowledge/domain/services/shared_space_content_loader.py" = ["RUF002", "RUF003"]
+"src/backend/bisheng/knowledge/rag/knowledge_file_pipeline.py" = ["RUF001"]
+"bisheng/knowledge/rag/knowledge_file_pipeline.py" = ["RUF001"]
+"src/backend/bisheng/sensitive_word/domain/services/sensitive_word_policy_service.py" = ["RUF001"]
+"bisheng/sensitive_word/domain/services/sensitive_word_policy_service.py" = ["RUF001"]
 # Points rank service: Chinese docstrings and comments for rank snapshot logic.
 "bisheng/points/domain/services/points_rank_service.py" = ["RUF001", "RUF002", "RUF003"]
 "src/backend/bisheng/points/domain/services/points_rank_service.py" = ["RUF001", "RUF002", "RUF003"]

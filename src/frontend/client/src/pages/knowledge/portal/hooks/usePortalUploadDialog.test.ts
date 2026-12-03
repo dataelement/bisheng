@@ -98,6 +98,49 @@ describe("usePortalUploadDialog", () => {
         jest.mocked(recommendUploadFoldersApi).mockResolvedValue({ items: [] } as any);
     });
 
+    test("a content check request failure stops the whole batch without a success notification", async () => {
+        const file = Object.assign(new File(["body"], "notes.txt"), { text: async () => "body" });
+        const other = new File(["pdf"], "other.pdf");
+        const onUploaded = jest.fn();
+        const { hook, params } = renderUploadDialogHook({ onUploaded });
+        jest.mocked(checkSensitiveWordsApi)
+            .mockResolvedValueOnce({ has_violation: false, violated_texts: [] })
+            .mockRejectedValueOnce(new Error("checker unavailable"));
+
+        act(() => { hook.result.current.handleAddUploadFiles([file, other]); });
+        await act(async () => { await hook.result.current.handleUploadNext(); });
+
+        expect(checkSensitiveWordsApi).toHaveBeenCalledWith(activeSpace.id, ["body"]);
+        expect(uploadFileToServerApi).not.toHaveBeenCalled();
+        expect(addFilesApi).not.toHaveBeenCalled();
+        expect(onUploaded).not.toHaveBeenCalled();
+        expect(params.showToast.mock.calls).toEqual([[{ message: "checker unavailable", severity: "error" }]]);
+        expect(hook.result.current.sensitiveWordFiles).toEqual([]);
+        expect(hook.result.current.uploadFiles.map((item) => item.file)).toEqual([file, other]);
+        expect(hook.result.current.uploadSubmitting).toBe(false);
+    });
+
+    test("an unreadable local file remains eligible while confirmed content violations are skipped", async () => {
+        const unreadable = Object.assign(new File([""], "local.txt"), {
+            text: async () => { throw new Error("local read failed"); },
+        });
+        const flagged = Object.assign(new File(["hit"], "flagged.md"), { text: async () => "hit" });
+        jest.mocked(checkSensitiveWordsApi)
+            .mockResolvedValueOnce({ has_violation: false, violated_texts: [] })
+            .mockResolvedValueOnce({ has_violation: true, violated_texts: ["hit"] });
+        jest.mocked(addFilesApi).mockResolvedValue([makeFile({ id: "201", name: unreadable.name })]);
+        const { hook } = renderUploadDialogHook();
+        act(() => { hook.result.current.handleAddUploadFiles([unreadable, flagged]); });
+        await act(async () => { await hook.result.current.handleUploadNext(); });
+
+        expect(jest.mocked(checkSensitiveWordsApi).mock.calls).toEqual([
+            [activeSpace.id, [unreadable.name, flagged.name]], [activeSpace.id, ["hit"]],
+        ]);
+        expect(jest.mocked(uploadFileToServerApi).mock.calls).toEqual([[activeSpace.id, unreadable]]);
+        expect(addFilesApi).toHaveBeenCalledTimes(1);
+        expect(hook.result.current.sensitiveWordFiles).toEqual([flagged.name]);
+    });
+
     test("replaces upload success with one aggregate queue position toast", async () => {
         jest.mocked(addFilesApi).mockResolvedValue([
             makeFile({ id: "201", name: "一.pdf" }),

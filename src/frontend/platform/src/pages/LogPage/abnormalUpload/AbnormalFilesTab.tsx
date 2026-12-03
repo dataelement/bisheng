@@ -19,7 +19,7 @@ import {
 import { ClearableFilterSelect } from "../ClearableFilterSelect"
 import { useCallback, useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { failureReason } from "./remark"
+import { failureReason, partitionRetryableRows, retryBlocked, staleMembershipBlocked, violationRetryBlocked } from "./remark"
 import UpdateTimeRange from "./UpdateTimeRange"
 import AbnormalPreviewDialog from "./AbnormalPreviewDialog"
 
@@ -200,16 +200,27 @@ export default function AbnormalFilesTab() {
     }
 
     async function runBatchRetry() {
-        const fileIds = [...selected]
-        if (!fileIds.length || busy) return
+        const selectedRows = rows.filter((row) => selected.has(row.file_id))
+        if (!selectedRows.length || busy) return
+        const { retryable: retryableRows, skipped } = partitionRetryableRows(selectedRows)
+        if (!retryableRows.length) {
+            const allViolation = selectedRows.every((row) => violationRetryBlocked(row.status))
+            notify(t(allViolation ? "log.abnormalBatchRetryAllViolation" : "log.abnormalBatchRetryAllBlocked"), "error")
+            return
+        }
         setBusy(true)
         try {
-            const result = await retryAbnormalUploads(fileIds)
+            const result = await retryAbnormalUploads(retryableRows.map((row) => row.file_id))
             const failed = result?.failed || 0
             const retried = result?.retried || 0
-            notify(failed
-                ? t("log.abnormalBatchRetryPartial", { retried, failed })
-                : t("log.abnormalBatchRetryDone", { retried }))
+            const message = failed
+                ? skipped
+                    ? t("log.abnormalBatchRetryPartialWithSkipped", { retried, failed, skipped })
+                    : t("log.abnormalBatchRetryPartial", { retried, failed })
+                : skipped
+                    ? t("log.abnormalBatchRetryDoneWithSkipped", { retried, skipped })
+                    : t("log.abnormalBatchRetryDone", { retried })
+            notify(message)
             await load(page)
         } catch (error) {
             notify(errorText(error, t("log.abnormalActionFailed")), "error")
@@ -473,7 +484,7 @@ export default function AbnormalFilesTab() {
                                 <TruncatedTableCell tdProps={rc.getTdProps(6)} text={failureReason(row.status, row.remark || "")} full />
                                 <TruncatedTableCell tdProps={rc.getTdProps(7)} text={row.update_time ? row.update_time.replace("T", " ").slice(0, 19) : ""} />
                                 <TableCell {...rc.getTdProps(8)} className="whitespace-nowrap">
-                                    <Button type="button" size="sm" variant="outline" className="mr-2 border-primary/20 bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary" disabled={busy} onClick={() => void runRetry(row.file_id)}>{t("log.abnormalRetry")}</Button>
+                                    <Button type="button" size="sm" variant="outline" className="mr-2 border-primary/20 bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary" disabled={busy || retryBlocked(row.status, row.remark || "")} title={violationRetryBlocked(row.status) ? t("log.abnormalViolationRetryDisabled") : staleMembershipBlocked(row.remark || "") ? t("log.abnormalStaleMembershipRetryDisabled") : undefined} onClick={() => void runRetry(row.file_id)}>{t("log.abnormalRetry")}</Button>
                                     <Button type="button" size="sm" variant="outline" className="border-red-200 bg-red-50 text-red-600 hover:bg-red-100 hover:text-red-700" disabled={busy} onClick={() => void runDelete(row.file_id)}>{t("log.abnormalDelete")}</Button>
                                 </TableCell>
                                 <TruncatedTableCell tdProps={rc.getTdProps(9)} text={row.company_name || ""} />

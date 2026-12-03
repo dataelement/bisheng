@@ -36,7 +36,7 @@
 | TC-DTSR-08 | retrieve 失败不落库 | P0 | 异常 | AC-04 | 同 T 调 retrieve 失败 | 断言表 | — | 无新增同步记录 |
 | TC-DTSR-09 | 汽车板手动失败归关联 T | P0 | 功能 | AC-05 | 关联 T | 测试同步失败 | — | trigger=manual |
 | TC-DTSR-10 | record 抛错不改 sync 结果 | P0 | 异常 | INV-4 | repo raise | sync 收尾 | — | 业务结果不变 |
-| TC-DTSR-12 | 汽车板前端无 runs 区块 | P0 | 功能 | AC-06 | 组件源码/快照 | 检查 | — | 无最近执行表 |
+| TC-DTSR-12 | 汽车板配置区保留最近执行，弹窗同源可见 | P0 | 功能 | AC-06 | 组件源码/快照 | 检查 | — | 配置区有最近执行；Token 弹窗仍在 |
 
 ## 3. 异常边界专项
 

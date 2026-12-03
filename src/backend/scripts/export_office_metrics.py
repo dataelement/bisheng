@@ -51,7 +51,19 @@ OFFICES = (
     "低碳管理室(制造)",
 )
 LEVELS = {"public": "公共库", "department": "部门库", "team_ks": "科室库", "team": "团队库", "personal": "个人库"}
-QA = {"smart": "智能问答数", "document": "文档问答", "expert": "专家问答数"}
+QA = {
+    "smart": "智能问答总数",
+    "expert": "专家问答数",
+    "document": "文档内AI对话总数",
+    "search": "搜索助手总数",
+}
+PORTAL_QA_SCENE_TYPES = {
+    "smart_qa": "smart",
+    "document_qa": "document",
+    "my_knowledge_document_qa": "document",
+    "search_result_document_qa": "document",
+    "search_assistant": "search",
+}
 HEADERS = ["序号", "科室", *LEVELS.values(), "贡献数", "贡献比", "登录次数", "访问比", *QA.values(), "问答比", "备注"]
 
 
@@ -335,7 +347,7 @@ class Metrics:
                         "问答比",
                         bucket.total_questions,
                         company.total_questions if total else office_qa,
-                        "公司三类问答数" if total else "主表十科室三类问答数",
+                        "公司四类问答数" if total else "主表十科室四类问答数",
                     ),
                 ]
                 for metric, numerator, denominator, scope in formulas:
@@ -759,7 +771,9 @@ def collect_database(repository: OfficeRepository, args: argparse.Namespace, rep
     metrics = Metrics(scope, report.diagnose)
     for org_id, stored, derived in scope.path_differences:
         report.diagnose(
-            "WARNING", "组织路径", str(org_id),
+            "WARNING",
+            "组织路径",
+            str(org_id),
             f"按 parent_id 构建统计路径；数据库path={stored};统计路径={derived};未修改数据库",
         )
     for name, org_id in zip(OFFICES, scope.office_ids, strict=True):
@@ -783,7 +797,11 @@ def collect_database(repository: OfficeRepository, args: argparse.Namespace, rep
 
 
 def collect_events(
-    metrics: Metrics, raw: EsReader, dashboard: EsReader, report: CsvReport, raw_index: str = RAW_INDEX,
+    metrics: Metrics,
+    raw: EsReader,
+    dashboard: EsReader,
+    report: CsvReport,
+    raw_index: str = RAW_INDEX,
     qa_history_policy: str = "strict",
 ) -> None:
     if qa_history_policy not in {"strict", "raw"}:
@@ -816,23 +834,24 @@ def collect_events(
         elif record.get("event_type") == "portal_qa":
             data = record.get("event_data") or {}
             status = data.get("portal_qa_status")
-            if status not in (None, "success"):
-                report.diagnose("WARNING", raw_index, str(record.get("event_id")), "非成功问答事件已排除")
-                continue
+            if status not in (None, "success", "failed"):
+                raise ReportError("存在未知问答状态，不能猜测是否计入总数")
             scene = data.get("portal_qa_scene")
-            if scene not in {"smart_qa", "document_qa", "my_knowledge_document_qa"}:
-                raise ReportError("存在未知问答场景，不能猜测归入智能或文档问答")
+            if scene not in PORTAL_QA_SCENE_TYPES:
+                raise ReportError("存在未知问答场景，不能猜测归入哪一类问答")
             # 仅显式选择 raw 时兼容历史事件标识；不按用户、时间或会话猜测问题身份。
             question_id = data.get("portal_qa_question_id")
             if not question_id and qa_history_policy == "raw":
                 question_id = record.get("event_id")
                 if question_id:
                     report.diagnose(
-                        "WARNING", raw_index, str(question_id),
+                        "WARNING",
+                        raw_index,
+                        str(question_id),
                         "旧成功问答缺少 question_id，按 event_id 去重；不能保证按真实问题 ID 完全去重",
                     )
             row = {
-                "qa_type": "smart" if scene == "smart_qa" else "document",
+                "qa_type": PORTAL_QA_SCENE_TYPES[scene],
                 "question_id": question_id,
                 "user_id": uid,
                 "timestamp": stamp,
@@ -917,7 +936,9 @@ def compare_questions(
     if gaps and qa_history_policy == "raw":
         metrics.has_warnings = True
         report.diagnose(
-            "WARNING", QA_INDEX, "原始来源优先",
+            "WARNING",
+            QA_INDEX,
+            "原始来源优先",
             f"{gaps} 个看板独有问题不叠加；智能/文档按原始成功事件，专家按当前数据库问题；差异已逐条保留",
         )
     elif gaps:
@@ -938,14 +959,14 @@ def write_rules(report: CsvReport, args: argparse.Namespace) -> None:
         "科室贡献比": "本科室人员向制造部部门库贡献的去重文档数 / 制造部部门库文档并集（含外部人员贡献）",
         "部门贡献比": "制造部人员五类库贡献并集 / 公司人员五类库贡献并集",
         "登录次数": "原始 user_login 成功事件按事件 ID 去重，非登录人数或登录人天数；与日投影核对但不叠加。",
-        "问答次数": "智能/文档统计成功问题，专家统计提交问题；按类型和问题 ID 去重，不按会话或回答数。",
+        "问答次数": "智能问答、文档内AI对话、专家问答和搜索助手按类型和问题 ID 去重后计入总数，包含失败；专家仍是提交的问题。",
         "问答历史策略": (
             "raw：原始来源优先，旧成功问答缺 question_id 时按 event_id 去重；不能保证真实问题去重；看板独有记录仅诊断、不叠加。"
             if getattr(args, "qa_history_policy", "strict") == "raw"
             else "strict：缺少问题 ID 或看板存在原始来源未覆盖的问题时停止导出。"
         ),
-        "科室使用比例": "本科室登录/三类问答次数 / 主表十科室对应总次数",
-        "部门使用比例": "制造部（含其他科室和直属人员）登录/三类问答次数 / 公司对应总次数",
+        "科室使用比例": "本科室登录/四类问答次数 / 主表十科室对应总次数",
+        "部门使用比例": "制造部（含其他科室和直属人员）登录/四类问答次数 / 公司对应总次数",
         "零分母": "比例留空并备注分母为 0；缺来源/分页失败为错误，不按零处理。比例保留两位小数。",
         "来源": f"原始埋点配置 get_telemetry_conf():{args.raw_index}；看板配置 get_search_conf():{LOGIN_INDEX},{QA_INDEX}；专家 qa_question。",
         "完整性边界": "未采集、已清理、未标租户历史不可恢复；跨来源差异可发现部分缺口，不能证明平台上线以来无遗漏。",
@@ -962,7 +983,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--office-map", type=Path, help="可选 JSON：固定科室行名到组织 ID 的映射")
     parser.add_argument("--raw-index", default=RAW_INDEX, help="原始埋点 ES 索引或别名")
     parser.add_argument(
-        "--qa-history-policy", choices=("strict", "raw"), default="strict",
+        "--qa-history-policy",
+        choices=("strict", "raw"),
+        default="strict",
         help="strict 严格校验；raw 兼容旧问答 event_id，以原始来源为准并保留看板差异诊断",
     )
     parser.add_argument("--config", help="使用项目已有配置文件")

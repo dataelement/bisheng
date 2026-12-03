@@ -1,0 +1,27 @@
+schema_version: 1
+feature_id: "115-qa-attempt-totals"
+title: 数据看板问答总数与成功数
+kind: feature_extension
+primary_module: telemetry
+affected_modules:
+  - telemetry_search
+  - shougang_portal
+  - knowledge
+target_release: null
+related_features:
+  - features/v2.6.0/072-dashboard-portal-download-stats
+  - features/v2.6.0/110-telemetry-batch-reconcile
+development_status: pending_code_review
+acceptance_status: not_started
+deliveries: []
+artifacts:
+  requirements: requirements.md
+  design: design.md
+  development_cases: test-cases.md
+  plan: tasks.md
+  resume: state.md
+terminology:
+  - source: requirements.md
+    revision: "0.4"
+    status: confirmed_with_requirements_0.4
+acceptance_reference: null

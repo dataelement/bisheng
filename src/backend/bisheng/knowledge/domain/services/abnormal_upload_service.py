@@ -12,6 +12,8 @@ from bisheng.common.errcode.http_error import UnAuthorizedError
 from bisheng.common.errcode.knowledge_space import (
     AbnormalFileStateConflictError,
     AbnormalUploadRetryFailedError,
+    KnowledgeFileStaleMembershipRetryForbiddenError,
+    KnowledgeFileViolationRetryForbiddenError,
     SpaceFileNotFoundError,
 )
 from bisheng.database.models.audit_log import AuditLogDao
@@ -33,6 +35,19 @@ ABNORMAL_UPLOAD_STATUSES = frozenset(
         KnowledgeFileStatus.VIOLATION.value,
     }
 )
+RETRYABLE_UPLOAD_STATUSES = frozenset(
+    {
+        KnowledgeFileStatus.FAILED.value,
+        KnowledgeFileStatus.TIMEOUT.value,
+    }
+)
+
+
+def _stale_membership_retry_forbidden(remark: str | None) -> bool:
+    """Reject retry when a newer membership generation is already stored."""
+    return "stale membership generation" in str(remark or "").lower()
+
+
 MAX_PAGE_SIZE = 100
 MAX_BATCH_SIZE = 100
 MAX_KEYWORD_LENGTH = 100
@@ -105,7 +120,12 @@ class AbnormalUploadService:
         if file_record is None:
             raise SpaceFileNotFoundError()
         previous_status = int(file_record.status or -1)
-        if previous_status not in ABNORMAL_UPLOAD_STATUSES:
+        if previous_status == KnowledgeFileStatus.VIOLATION.value:
+            # Violation content cannot recover by re-parsing; keep the original reason and require re-upload.
+            raise KnowledgeFileViolationRetryForbiddenError()
+        if _stale_membership_retry_forbidden(file_record.remark):
+            raise KnowledgeFileStaleMembershipRetryForbiddenError()
+        if previous_status not in RETRYABLE_UPLOAD_STATUSES:
             raise AbnormalFileStateConflictError()
         previous_remark = file_record.remark
         file_record.status = KnowledgeFileStatus.WAITING.value

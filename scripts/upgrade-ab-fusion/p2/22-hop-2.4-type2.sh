@@ -9,7 +9,9 @@ STEP="p2.22-type2"
 # shellcheck disable=SC1091
 source "$(cd "$(dirname "$0")/.." && pwd)/lib/common.sh"
 load_env
-require_complete_p2_freeze
+# shellcheck disable=SC1091
+source "$(cd "$(dirname "$0")" && pwd)/freeze_gate.sh"
+require_pack_freeze_or_external_backup
 ledger "${STEP}" "START" ""
 
 left="$(mysql_scalar "SELECT COUNT(*) FROM knowledge WHERE type=2")"

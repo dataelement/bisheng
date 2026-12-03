@@ -209,6 +209,44 @@ python scripts/export_portal_qa_statistics.py \
   输出 UTF-8 BOM，不含用户信息和问答内容；口径、限制及查询截止时间只打印在终端。
   必须使用新输出目录；写入临时目录并完成刷盘后发布，失败退出非零、不输出半份结果、不覆盖既有报告。
 
+### `diagnose_portal_qa_dashboard_gap.py`
+
+只读诊断「数据看板智能问答数」与「提问总数（含失败）」的差异来源。并排打印三组数：
+MySQL `chatmessage` 实际提问/成功（复用 `export_portal_qa_statistics.py` 口径）、
+ES 事实表 `mid_realtime_qa_question_fact`（看板数据源，按 qa_type/scene/source_app 计数）、
+ES 源埋点 `base_telemetry_events` 中 `event_type=portal_qa`（按 scene/status 计数）。
+不改任何数据，只做 SELECT / ES search。
+
+从后端根目录执行：
+
+```bash
+python scripts/diagnose_portal_qa_dashboard_gap.py \
+  --all-tenants --start-date 2026-08-01 --end-date 2026-09-21 --verbose
+```
+
+### `backfill_qa_success_fact.py` / `rollback_qa_success_backfill.py`
+
+把 MySQL 里「智能问答（WORKSTATION）+ 搜索助手 + 文档内AI问答」的成功提问回填进 ES 事实表
+`mid_realtime_qa_question_fact`，并支持一键回退。回填**只写 ES 派生表，不碰 MySQL 源数据**。
+
+- 回填默认 `--dry-run`，`--apply` 才写；写前先快照现有事实表（NDJSON），再删除旧的 smart/document 记录、写入带 `backfill_batch` 标记的新记录。
+- 回退分两步：先 `delete`（按标记删除回填记录），再 `restore`（从快照恢复原记录）。
+
+从后端根目录执行：
+
+```bash
+# 预检（不写）
+python scripts/backfill_qa_success_fact.py --all-tenants --dry-run
+
+# 正式回填
+python scripts/backfill_qa_success_fact.py --all-tenants --apply \
+  --snapshot-dir /tmp/qa-fact-snapshot --marker smartqa-success-20261127
+
+# 回退
+python scripts/rollback_qa_success_backfill.py delete --marker smartqa-success-20261127
+python scripts/rollback_qa_success_backfill.py restore --snapshot /tmp/qa-fact-snapshot/qa-fact-20261127-xxxxxx.ndjson
+```
+
 ### `export_office_metrics.py`
 
 只读导出制造部各科室的知识贡献、成功登录次数和三类问答指标。

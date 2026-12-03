@@ -214,11 +214,128 @@ describe("FilePublishDialog", () => {
         expect(screen.getByText("申请理由")).toBeInTheDocument();
         expect(screen.queryByText("申请意见")).not.toBeInTheDocument();
         expect(screen.getByRole("option", { name: "推荐加载中..." })).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "提交申请" })).toBeDisabled();
 
         similar.resolve({ data: [] });
         await waitFor(() => {
             expect(screen.queryByRole("option", { name: "推荐加载中..." })).not.toBeInTheDocument();
         });
+    });
+
+    test("目标库有可关联相似文件时默认选中推荐文档", async () => {
+        mockGetSimilarCandidates.mockResolvedValue({
+            data: [
+                { target_document_id: 301, title: "已发布相似文件", similarity: 0.99, can_associate: false },
+                { target_document_id: 302, title: "推荐制度", similarity: 0.91 },
+                { target_document_id: 303, title: "次优推荐", similarity: 0.8 },
+            ],
+        });
+
+        render(
+            <FilePublishDialog
+                open
+                activeSpace={activeSpace}
+                file={file}
+                onOpenChange={jest.fn()}
+                versionManagementEnabled
+            />,
+        );
+
+        await screen.findByRole("option", { name: "推荐：推荐制度" });
+        await waitFor(() => expect(screen.getByLabelText("版本管理")).toBeEnabled());
+        expect(screen.getByText("已发布相似文件 · 相似度 99%")).toBeInTheDocument();
+        expect(screen.queryByRole("option", { name: "推荐：已发布相似文件" })).not.toBeInTheDocument();
+        expect((screen.getByLabelText("版本管理") as HTMLSelectElement).value).toBe("document:302");
+        expect(screen.getByText("已选择：推荐制度")).toBeInTheDocument();
+
+        fireEvent.change(screen.getByLabelText("版本管理"), { target: { value: "" } });
+        fireEvent.click(screen.getByRole("button", { name: "提交申请" }));
+        await waitFor(() => expect(mockSubmitApproval).toHaveBeenCalledWith(expect.objectContaining({
+            target_document_id: null,
+            target_file_id: null,
+        })));
+    });
+
+    test("默认推荐会随提交带上，换目标库后改选新库推荐", async () => {
+        mockGetSimilarCandidates
+            .mockResolvedValueOnce({ data: [{ target_document_id: 301, title: "旧空间推荐" }] })
+            .mockResolvedValueOnce({ data: [{ target_document_id: 401, title: "新空间推荐" }] });
+
+        render(
+            <FilePublishDialog
+                open
+                activeSpace={activeSpace}
+                file={file}
+                onOpenChange={jest.fn()}
+                versionManagementEnabled
+            />,
+        );
+
+        await waitFor(() => expect((screen.getByLabelText("版本管理") as HTMLSelectElement).value).toBe("document:301"));
+        fireEvent.click(screen.getByRole("button", { name: "选择部门空间根目录" }));
+        expect((screen.getByLabelText("版本管理") as HTMLSelectElement).value).toBe("");
+        await waitFor(() => expect((screen.getByLabelText("版本管理") as HTMLSelectElement).value).toBe("document:401"));
+        await waitFor(() => expect(screen.getByRole("button", { name: "提交申请" })).toBeEnabled());
+        fireEvent.click(screen.getByRole("button", { name: "提交申请" }));
+        await waitFor(() => expect(mockSubmitApproval).toHaveBeenCalledWith(expect.objectContaining({
+            target_space_id: "21",
+            target_document_id: 401,
+            target_file_id: null,
+        })));
+    });
+
+    test("同一目标库内切换目录保留已默认的推荐文档", async () => {
+        mockGetSimilarCandidates.mockResolvedValue({ data: [{ target_document_id: 301, title: "推荐制度" }] });
+        mockGetTargetFolders.mockResolvedValue({ data: [{ id: 301, name: "制度目录" }] });
+
+        render(
+            <FilePublishDialog
+                open
+                activeSpace={activeSpace}
+                file={file}
+                onOpenChange={jest.fn()}
+                versionManagementEnabled
+            />,
+        );
+
+        await waitFor(() => expect((screen.getByLabelText("版本管理") as HTMLSelectElement).value).toBe("document:301"));
+        await waitFor(() => expect(screen.getByRole("button", { name: "提交申请" })).toBeEnabled());
+        fireEvent.click(screen.getByRole("button", { name: "展开公共空间目录" }));
+        fireEvent.click(await screen.findByRole("button", { name: "选择目录制度目录" }));
+        expect((screen.getByLabelText("版本管理") as HTMLSelectElement).value).toBe("document:301");
+        fireEvent.click(screen.getByRole("button", { name: "提交申请" }));
+        await waitFor(() => expect(mockSubmitApproval).toHaveBeenCalledWith(expect.objectContaining({
+            target_space_id: "20",
+            target_folder_id: 301,
+            target_document_id: 301,
+        })));
+    });
+
+    test("推荐返回前选择搜索结果后不被推荐覆盖", async () => {
+        const similar = deferred<{ data: any[] }>();
+        mockGetSimilarCandidates.mockReturnValue(similar.promise);
+        mockSearchDocuments.mockResolvedValue({
+            data: [{ target_file_id: 300, title: "手动关联.pdf" }],
+            has_more: false,
+        });
+
+        render(
+            <FilePublishDialog
+                open
+                activeSpace={activeSpace}
+                file={file}
+                onOpenChange={jest.fn()}
+                versionManagementEnabled
+            />,
+        );
+
+        await waitFor(() => expect(mockGetSimilarCandidates).toHaveBeenCalledWith(100, "20"));
+        fireEvent.change(screen.getByPlaceholderText("搜索目标空间文档..."), { target: { value: "手动" } });
+        fireEvent.click(await screen.findByRole("button", { name: "手动关联.pdf" }));
+        similar.resolve({ data: [{ target_document_id: 301, title: "推荐制度" }] });
+        await waitFor(() => expect(screen.queryByRole("option", { name: "推荐加载中..." })).not.toBeInTheDocument());
+        expect((screen.getByLabelText("版本管理") as HTMLSelectElement).value).toBe("file:300");
+        expect(screen.getByText("已选择：手动关联.pdf")).toBeInTheDocument();
     });
 
     test("切换目标空间时立即清空旧推荐和已选版本", async () => {
@@ -348,6 +465,7 @@ describe("FilePublishDialog", () => {
         });
         expect(mockListKnowledgeFolders).not.toHaveBeenCalled();
         fireEvent.click(await screen.findByRole("button", { name: "选择目录制度目录" }));
+        await waitFor(() => expect(screen.getByRole("button", { name: "提交申请" })).toBeEnabled());
         fireEvent.click(screen.getByRole("button", { name: "提交申请" }));
 
         await waitFor(() => {

@@ -31,12 +31,18 @@ describe("developer token sync records", () => {
     )
   })
 
-  it("does not mount automotive sheet sync panel above the token list", () => {
-    const source = readFileSync(
+  it("keeps automotive recent-runs table and the token sync-records dialog", () => {
+    const page = readFileSync(
       path.resolve(__dirname, "../pages/SystemPage/components/DeveloperToken.tsx"),
       "utf8",
     )
-    expect(source).not.toContain("DeveloperTokenAutomotiveSheetSync")
-    expect(source).not.toContain("automotive-sheet-intro-sync")
+    const panel = readFileSync(
+      path.resolve(__dirname, "../pages/SystemPage/components/DeveloperTokenAutomotiveSheetSync.tsx"),
+      "utf8",
+    )
+    expect(page).toContain("DeveloperTokenAutomotiveSheetSync")
+    expect(page).toContain("DeveloperTokenSyncRecordsDialog")
+    expect(panel).toContain("listAutomotiveSheetIntroSyncRunsApi")
+    expect(panel).toContain("recentRuns")
   })
 })

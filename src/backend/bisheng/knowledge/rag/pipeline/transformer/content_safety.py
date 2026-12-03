@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from typing import Any, Sequence
+from collections.abc import Sequence
+from typing import Any
 
 from langchain_core.documents import BaseDocumentTransformer, Document
 
@@ -16,7 +17,10 @@ class ContentSafetyTransformer(BaseDocumentTransformer):
         self,
         tenant_id: int,
         business_type: SensitiveWordBusinessType = SensitiveWordBusinessType.KNOWLEDGE_SPACE_FILE_PARSE,
+        *,
+        space_word_boundaries: bool = False,
     ) -> None:
+        self.space_word_boundaries = space_word_boundaries
         self.tenant_id = tenant_id
         self.business_type = business_type
 
@@ -25,11 +29,12 @@ class ContentSafetyTransformer(BaseDocumentTransformer):
         documents: Sequence[Document],
         **kwargs: Any,
     ) -> Sequence[Document]:
-        text = '\n'.join(document.page_content or '' for document in documents)
+        text = "\n".join(document.page_content or "" for document in documents)
         result = SensitiveWordPolicyService.check_text(
             tenant_id=self.tenant_id,
             business_type=self.business_type,
             text=text,
+            space_word_boundaries=self.space_word_boundaries,
         )
         if result.enabled and result.hits:
             raise ContentSafetyViolation(result)

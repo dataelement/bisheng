@@ -1,0 +1,39 @@
+schema_version: 1
+feature_id: F087-audit-unparseable-file-notice
+title: 审计异常文件预览提示不可用原因与删除说明，并全入口禁用违规重试
+kind: enhancement
+primary_module: audit
+affected_modules:
+  - knowledge
+  - frontend-platform
+  - frontend-client
+target_release: null
+related_features:
+  - F086-audit-abnormal-file-preview
+  - F079-unreadable-sync-file-cleanup
+development_status: dev_complete_pending_independent_acceptance
+acceptance_status: not_started
+deliveries: []
+artifacts:
+  requirements: requirements.md
+  design: design.md
+  development_cases: test-cases.md
+  tasks: tasks.md
+  resume: state.md
+  handoff: handoff.md
+  code_review: reviews/code-review.md
+confirmed_decisions:
+  placement: audit_abnormal_preview_dialog
+  auto_delete: display_only_no_deletion_this_iteration
+  scope: terminal_abnormal_categories_include_violation
+  reason_source: backend_normalized_error_codes
+  trigger: terminal_category_regardless_of_preview_availability
+  violation_notice: included_with_unusable_wording
+  violation_retry: disabled_all_entries_server_enforced
+known_gaps:
+  - deletion_mechanism_not_implemented
+  - folder_retry_stats_cannot_distinguish_violation
+  - legacy_doc_ppt_and_text_media_corruption_unclassified
+  - platform_general_knowledge_rebuild_boundary
+open_questions: []
+acceptance_reference: null

@@ -5,6 +5,7 @@ import {
   VisibilityType,
   batchDeleteApi,
   batchDownloadApi,
+  checkSensitiveWordsApi,
   createFolderApi,
   deleteFolderApi,
   deleteSpaceApi,
@@ -48,6 +49,29 @@ const mockPost = request.post as jest.Mock;
 const mockPostMultiPart = request.postMultiPart as jest.Mock;
 const mockPut = request.put as jest.Mock;
 const mockDelete = request.delete as jest.Mock;
+
+describe("checkSensitiveWordsApi", () => {
+  const clean = { has_violation: false, violated_texts: [] };
+  const flagged = { has_violation: true, violated_texts: ["notes.txt"] };
+
+  it.each([clean, flagged])("accepts an explicit checker verdict: %j", async (data) => {
+    mockPost.mockResolvedValueOnce({ status_code: 200, data });
+    await expect(checkSensitiveWordsApi(11, ["notes.txt"])).resolves.toEqual(data);
+  });
+
+  it.each([
+    { status_code: 500, status_message: "checker unavailable", data: clean },
+    { status_code: 200, data: null },
+    { data: clean },
+    { status_code: 200, data: { violated_texts: [] } },
+    { status_code: 200, data: { has_violation: true, violated_texts: [] } },
+    { status_code: 200, data: { has_violation: false, violated_texts: ["notes.txt"] } },
+    { status_code: 200, data: { has_violation: true, violated_texts: ["other.txt"] } },
+  ])("rejects an unsuccessful or malformed checker response: %j", async (response) => {
+    mockPost.mockResolvedValueOnce(response);
+    await expect(checkSensitiveWordsApi(11, ["notes.txt"])).rejects.toThrow();
+  });
+});
 
 describe("getSpaceInfoApi", () => {
   beforeEach(() => {

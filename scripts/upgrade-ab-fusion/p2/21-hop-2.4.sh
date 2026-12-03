@@ -12,7 +12,9 @@ STEP="p2.21-2.4"
 source "$(cd "$(dirname "$0")/.." && pwd)/lib/common.sh"
 load_env
 discover_deployment
-require_complete_p2_freeze
+# shellcheck disable=SC1091
+source "$(cd "$(dirname "$0")" && pwd)/freeze_gate.sh"
+require_pack_freeze_or_external_backup
 ledger "${STEP}" "START" ""
 
 mysql_exec "ALTER TABLE config MODIFY value longtext NULL"

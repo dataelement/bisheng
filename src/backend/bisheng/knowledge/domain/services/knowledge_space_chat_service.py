@@ -96,7 +96,10 @@ class KnowledgeSpaceChatService:
         finally:
             logger.info(
                 "knowledge_chat_retrieval stage={} space_id={} user_id={} outcome={} elapsed_ms={:.1f}",
-                stage, knowledge_id, self.login_user.user_id, outcome,
+                stage,
+                knowledge_id,
+                self.login_user.user_id,
+                outcome,
                 (perf_counter() - started) * 1000,
             )
 
@@ -230,28 +233,33 @@ class KnowledgeSpaceChatService:
         else:
             session = session[0]
 
-        has_answer = False
+        outcome = "failed"
         question_id = generate_uuid()
-        async for one in self.space_rag(
-            session,
-            None,
-            None,
-            query,
-            model_id,
-            None,
-            knowledge_id=knowledge_id,
-            preauthorized_file_ids={int(file_id)},
-            target_file_ids=[int(file_id)],
-        ):
-            if not isinstance(one, StreamRetryEvent):
-                has_answer = True
-            yield one
-        if has_answer:
+        try:
+            async for one in self.space_rag(
+                session,
+                None,
+                None,
+                query,
+                model_id,
+                None,
+                knowledge_id=knowledge_id,
+                preauthorized_file_ids={int(file_id)},
+                target_file_ids=[int(file_id)],
+            ):
+                if not isinstance(one, StreamRetryEvent):
+                    outcome = "success"
+                yield one
+        except Exception:
+            outcome = "failed"
+            raise
+        finally:
             await self._log_portal_document_qa_success(
                 knowledge_id=knowledge_id,
                 file_id=file_id,
                 question_id=question_id,
                 conversation_id=session.chat_id,
+                status=outcome,
             )
 
     def _is_portal_bff_proxy_request(self) -> bool:
@@ -264,6 +272,7 @@ class KnowledgeSpaceChatService:
         file_id: int,
         question_id: str,
         conversation_id: str,
+        status: str = "success",
     ) -> None:
         if self._is_portal_bff_proxy_request():
             return
@@ -280,7 +289,7 @@ class KnowledgeSpaceChatService:
                     file_id=file_id,
                     question_id=question_id,
                     conversation_id=conversation_id,
-                    status="success",
+                    status=status,
                 ),
             )
         except Exception:
@@ -292,6 +301,7 @@ class KnowledgeSpaceChatService:
                 user_name=self.login_user.user_name,
                 question_id=question_id,
                 qa_type="document",
+                qa_status=status,
                 scene="my_knowledge_document_qa",
                 source_app="bisheng_my_knowledge",
                 space_id=knowledge_id,
@@ -324,15 +334,20 @@ class KnowledgeSpaceChatService:
                 runtime = await self._get_retrieval_runtime()
                 async with self._retrieval_stage("total", knowledge_id):
                     retrieval = self.aretrieve_chunks(
-                        query=query, knowledge_base_ids=[knowledge_id],
-                        kb_filters={knowledge_id: {"file_ids": target_file_ids}} if target_file_ids is not None else None,
-                        top_k=100, max_content=space_conf.max_chunk_size,
+                        query=query,
+                        knowledge_base_ids=[knowledge_id],
+                        kb_filters={knowledge_id: {"file_ids": target_file_ids}}
+                        if target_file_ids is not None
+                        else None,
+                        top_k=100,
+                        max_content=space_conf.max_chunk_size,
                         preauthorized_file_ids=preauthorized_file_ids,
                     )
                     # 单文档预算覆盖排队、搜索及结果权限映射, 超时取消整个检索任务。
                     if preauthorized_file_ids is not None:
                         chunks = await asyncio.wait_for(
-                            retrieval, timeout=runtime.config.total_timeout_seconds,
+                            retrieval,
+                            timeout=runtime.config.total_timeout_seconds,
                         )
                     else:
                         chunks = await retrieval
@@ -451,7 +466,7 @@ class KnowledgeSpaceChatService:
         ]
         await ChatMessageDao.ainsert_batch(messages)
         if not session.name:
-            asyncio.create_task(
+            self._conversation_title_task = asyncio.create_task(
                 self.generate_conversation(
                     user_id=self.login_user.user_id,
                     chat_id=session.chat_id,
@@ -470,7 +485,7 @@ class KnowledgeSpaceChatService:
         )
 
     @staticmethod
-    async def generate_conversation(user_id: int, chat_id: str, question: str, answer: str = None):
+    async def generate_conversation(user_id: int, chat_id: str, question: str, answer: str | None = None):
         llm_conf = await LLMService.get_workbench_llm()
         if not llm_conf or not llm_conf.chat_title_llm or not llm_conf.chat_title_llm.id:
             logger.debug("not found chat title llm")
@@ -870,10 +885,7 @@ class KnowledgeSpaceChatService:
                 )
 
         per_kb_results = await asyncio.gather(
-            *(
-                _retrieve_one(kb_id)
-                for kb_id in knowledge_base_ids
-            ),
+            *(_retrieve_one(kb_id) for kb_id in knowledge_base_ids),
             return_exceptions=True,
         )
 
@@ -908,7 +920,7 @@ class KnowledgeSpaceChatService:
         self,
         knowledge_base_ids: list[int],
     ) -> bool:
-        """SPACE 强制共享；混合类型不允许整批退回独立索引。"""
+        """SPACE 强制共享; 混合类型不允许整批退回独立索引。"""
         from bisheng.knowledge.domain.contracts.errors import SharedStorageContractError, SharedStorageErrorCode
         from bisheng.knowledge.domain.models.knowledge import KnowledgeDao, KnowledgeTypeEnum
         from bisheng.knowledge.rag.shared_space_storage import aresolve_space_shared_routing
@@ -918,7 +930,8 @@ class KnowledgeSpaceChatService:
         spaces = await KnowledgeDao.aget_list_by_ids(knowledge_base_ids)
         if {int(space.id) for space in spaces} != set(knowledge_base_ids):
             raise SharedStorageContractError(
-                SharedStorageErrorCode.SCOPE_SPACE_NOT_VISIBLE, "requested knowledge base is unavailable",
+                SharedStorageErrorCode.SCOPE_SPACE_NOT_VISIBLE,
+                "requested knowledge base is unavailable",
             )
         space_types = [int(space.type) == KnowledgeTypeEnum.SPACE.value for space in spaces]
         if any(space_types) and not all(space_types):
@@ -983,10 +996,10 @@ class KnowledgeSpaceChatService:
                 SharedStorageErrorCode.SCOPE_SPACE_NOT_VISIBLE,
                 f"knowledge space {knowledge_base_ids[0]} disappeared after shared routing resolution",
             )
-        tenant_id = int(getattr(first_space, 'tenant_id', None) or 1)
+        tenant_id = int(getattr(first_space, "tenant_id", None) or 1)
         snapshot = await aresolve_space_shared_routing(
             tenant_id,
-            getattr(first_space, 'type', None),
+            getattr(first_space, "type", None),
         )
         if snapshot is None:
             raise SharedStorageContractError(
@@ -998,9 +1011,9 @@ class KnowledgeSpaceChatService:
         # The resolver repositories are mandatory after shared cutover. Missing
         # DI must surface as a retrieval error rather than silently reading stale
         # per-space indexes.
-        file_repo = getattr(self, 'file_repo', None)
-        doc_repo = getattr(self, 'doc_repo', None)
-        version_repo = getattr(self, 'version_repo', None)
+        file_repo = getattr(self, "file_repo", None)
+        doc_repo = getattr(self, "doc_repo", None)
+        version_repo = getattr(self, "version_repo", None)
         if file_repo is None or doc_repo is None or version_repo is None:
             raise SharedStorageContractError(
                 SharedStorageErrorCode.RETRIEVAL_BACKEND_UNAVAILABLE,
@@ -1012,7 +1025,7 @@ class KnowledgeSpaceChatService:
         permission_service = self._permission_service()
 
         async def _space_read_checker(_tenant_id, _user_id, space_id):
-            # 文件问答沿用已校验的文件授权，只允许精确限定到这些文件。
+            # 文件问答沿用已校验的文件授权, 只允许精确限定到这些文件。
             explicit_ids = set(((kb_filters or {}).get(int(space_id)) or {}).get("file_ids") or [])
             if explicit_ids and explicit_ids <= (preauthorized_file_ids or set()):
                 return True
@@ -1056,7 +1069,7 @@ class KnowledgeSpaceChatService:
                 routing_version=int(snapshot.routing_version),
             ),
         )
-        # ``snapshot`` 只携带存储名称；连接由应用级异步客户端统一复用。
+        # ``snapshot`` 只携带存储名称; 连接由应用级异步客户端统一复用。
         collection_name = snapshot.collection_name or shared_collection_name(tenant_id)
         from bisheng.llm.domain import LLMService
 
@@ -1165,9 +1178,7 @@ class KnowledgeSpaceChatService:
                 raw_file_ids = spec.get("file_ids")
                 if raw_file_ids is not None:
                     explicit_file_ids = [
-                        int(file_id)
-                        for file_id in raw_file_ids
-                        if str(file_id).isdigit() and int(file_id) > 0
+                        int(file_id) for file_id in raw_file_ids if str(file_id).isdigit() and int(file_id) > 0
                     ]
                     if target_file_ids is None:
                         target_file_ids = explicit_file_ids
@@ -1193,8 +1204,8 @@ class KnowledgeSpaceChatService:
                     entry_refs=entry_refs,
                 )
 
-            canonical_document_ids, canonical_version_ids = (
-                await resolver.resolve_explicit_canonical_constraints(scope)
+            canonical_document_ids, _canonical_version_ids = await resolver.resolve_explicit_canonical_constraints(
+                scope
             )
             candidate_document_ids = list(canonical_document_ids or ())
             if not candidate_document_ids:
@@ -1204,9 +1215,7 @@ class KnowledgeSpaceChatService:
                     kb_id,
                     min(max(over_fetch * 2, top_k * 4), 200),
                 )
-                candidate_document_ids = sorted(
-                    {int(hit.canonical_document_id) for hit in candidate_hits}
-                )
+                candidate_document_ids = sorted({int(hit.canonical_document_id) for hit in candidate_hits})
             generation_constraints = await resolver.resolve_current_generation_constraints(
                 scope,
                 candidate_document_ids,
@@ -1215,12 +1224,8 @@ class KnowledgeSpaceChatService:
                 continue
             backend_filter = resolver.build_backend_filter(
                 scope,
-                canonical_document_ids=[
-                    item.canonical_document_id for item in generation_constraints
-                ],
-                canonical_version_ids=[
-                    item.canonical_version_id for item in generation_constraints
-                ],
+                canonical_document_ids=[item.canonical_document_id for item in generation_constraints],
+                canonical_version_ids=[item.canonical_version_id for item in generation_constraints],
                 generation_constraints=generation_constraints,
             )
             current_hits = await _search_shared(backend_filter, kb_id, over_fetch)
@@ -1240,7 +1245,7 @@ class KnowledgeSpaceChatService:
                 )
             for hit in mapped[:top_k]:
                 doc = Document(
-                    page_content=getattr(hit, 'text', '')[:max_content],
+                    page_content=getattr(hit, "text", "")[:max_content],
                     metadata={
                         "knowledge_id": int(hit.space_id),
                         "entry_file_id": int(hit.entry_file_id),
@@ -1387,9 +1392,7 @@ class KnowledgeSpaceChatService:
             or id(document)
         )
         version_id = (
-            metadata.get("canonical_version_id")
-            or canonical_metadata.get("canonical_version_id")
-            or document_id
+            metadata.get("canonical_version_id") or canonical_metadata.get("canonical_version_id") or document_id
         )
         chunk_index = metadata.get("chunk_index")
         if chunk_index is None:
@@ -1439,9 +1442,7 @@ class KnowledgeSpaceChatService:
         if not documents:
             return []
 
-        parsed_documents: list[
-            tuple[Document, dict[str, Any], dict[str, Any], int]
-        ] = []
+        parsed_documents: list[tuple[Document, dict[str, Any], dict[str, Any], int]] = []
         for document in documents:
             metadata, canonical_metadata = self._canonical_metadata(document)
             file_id = self._metadata_int(
@@ -1450,15 +1451,11 @@ class KnowledgeSpaceChatService:
                 "document_id",
             ) or self._metadata_int(metadata, canonical_metadata, "file_id")
             if file_id > 0:
-                parsed_documents.append(
-                    (document, metadata, canonical_metadata, file_id)
-                )
+                parsed_documents.append((document, metadata, canonical_metadata, file_id))
         if not parsed_documents:
             return []
 
-        files = await KnowledgeFileDao.aget_file_by_ids(
-            sorted({item[3] for item in parsed_documents})
-        )
+        files = await KnowledgeFileDao.aget_file_by_ids(sorted({item[3] for item in parsed_documents}))
         file_map = {
             int(file.id): file
             for file in files
@@ -1467,9 +1464,7 @@ class KnowledgeSpaceChatService:
             and int(file.status) == KnowledgeFileStatus.SUCCESS.value
         }
 
-        preauthorized = {
-            int(file_id) for file_id in (preauthorized_file_ids or set())
-        }
+        preauthorized = {int(file_id) for file_id in (preauthorized_file_ids or set())}
         visible_file_ids = set(preauthorized) & set(file_map)
         for file_id, file in file_map.items():
             if file_id in visible_file_ids:
@@ -1487,18 +1482,13 @@ class KnowledgeSpaceChatService:
             {
                 int(file.reference_document_id)
                 for file_id, file in file_map.items()
-                if file_id in visible_file_ids
-                and file.reference_document_id is not None
+                if file_id in visible_file_ids and file.reference_document_id is not None
             }
         )
         document_map = {}
         if document_ids and self.doc_repo is not None:
             canonical_documents = await self.doc_repo.find_by_ids(document_ids)
-            document_map = {
-                int(document.id): document
-                for document in canonical_documents
-                if document.id is not None
-            }
+            document_map = {int(document.id): document for document in canonical_documents if document.id is not None}
 
         output: list[Document] = []
         for document, metadata, canonical_metadata, file_id in parsed_documents:
@@ -1509,9 +1499,7 @@ class KnowledgeSpaceChatService:
                 output.append(document)
                 continue
 
-            canonical_document = document_map.get(
-                int(file.reference_document_id)
-            )
+            canonical_document = document_map.get(int(file.reference_document_id))
             if canonical_document is None:
                 continue
             if (
@@ -1522,12 +1510,9 @@ class KnowledgeSpaceChatService:
                     KnowledgeFileEntryType.PUBLISH.value,
                     KnowledgeFileEntryType.SHARE.value,
                 }
-                or file.projection_status
-                != KnowledgeFileProjectionStatus.READY.value
-                or int(file.applied_content_generation)
-                < int(file.desired_content_generation)
-                or int(file.applied_entry_generation)
-                < int(file.desired_entry_generation)
+                or file.projection_status != KnowledgeFileProjectionStatus.READY.value
+                or int(file.applied_content_generation) < int(file.desired_content_generation)
+                or int(file.applied_entry_generation) < int(file.desired_entry_generation)
             ):
                 continue
 
@@ -1554,10 +1539,8 @@ class KnowledgeSpaceChatService:
             if (
                 canonical_document_id != int(file.reference_document_id)
                 or canonical_document.primary_version_id is None
-                or canonical_version_id
-                != int(canonical_document.primary_version_id)
-                or content_generation
-                != int(file.desired_content_generation)
+                or canonical_version_id != int(canonical_document.primary_version_id)
+                or content_generation != int(file.desired_content_generation)
                 or entry_generation != int(file.desired_entry_generation)
             ):
                 continue
@@ -1610,7 +1593,7 @@ class KnowledgeSpaceChatService:
         vector_retriever=None,
         es_retriever=None,
     ) -> list[Document]:
-        """统一执行权限过滤和 RRF，不再负责调用外部检索后端。"""
+        """统一执行权限过滤和 RRF, 不再负责调用外部检索后端。"""
 
         if knowledge_id is not None:
             tagged_documents = [

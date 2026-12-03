@@ -2,6 +2,7 @@
 # 方案 §16.1: 停写入后冻 MySQL + MinIO + Milvus + ES + etcd + compose/config.
 # 缺任何一块都 FAIL, 不再用 TODO-storage 当成功.
 # hop 靠 logs/p2/current-freeze.txt / BACKUP_STAMP 认这份冻结.
+# 开头先问是否本机备份。选否则写下 logs/p2/skip-pack-freeze.txt，后面的 hop 不再检查冻结。
 set -euo pipefail
 STEP="p2.01-backup"
 : "${BACKEND_CONTAINER:=bisheng-backend}"
@@ -19,6 +20,20 @@ source "$(cd "$(dirname "$0")/.." && pwd)/lib/common.sh"
 source "$(cd "$(dirname "$0")/.." && pwd)/lib/freeze_storage.sh"
 load_env
 discover_deployment
+mkdir -p "${LOG_DIR}/p2"
+# shellcheck disable=SC1091
+source "$(cd "$(dirname "$0")" && pwd)/freeze_gate.sh"
+if choose_local_backup; then
+  forget_skip_pack_freeze
+  log "做本机备份"
+else
+  remember_skip_pack_freeze
+  ledger "${STEP}" "OK" "skip-local-backup"
+  log "不做本机备份。后面的 p2/10 到 p2/31 直接跑，不用加参数。"
+  log "还原用你们自己的备份。p2/90-rollback.sh 没有本机冻结编号会停。"
+  echo "OK ${STEP} skip-local-backup"
+  exit 0
+fi
 preflight_report
 assert_data_dir_nonempty "${MYSQL_CONTAINER}" /var/lib/mysql
 ledger "${STEP}" "START" ""

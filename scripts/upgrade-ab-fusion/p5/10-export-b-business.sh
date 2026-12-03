@@ -25,7 +25,11 @@ mysql_b_jsonl "SELECT JSON_OBJECT('id',id,'name',name,'tenant_id',tenant_id,'log
   > "${LOG_DIR}/p5/b-assistants.jsonl"
 mysql_b_tsv "SELECT id,assistant_id,tool_id,flow_id,knowledge_id,tenant_id FROM assistantlink" \
   > "${LOG_DIR}/p5/b-assistantlinks.tsv"
-mysql_b_jsonl "SELECT JSON_OBJECT('chat_id',chat_id,'name',name,'flow_id',flow_id,'flow_type',flow_type,'flow_name',flow_name,'flow_description',flow_description,'flow_logo',flow_logo,'user_id',user_id,'tenant_id',tenant_id,'group_ids',group_ids,'is_delete',is_delete,'like',\`like\`,'dislike',dislike,'copied',copied,'sensitive_status',sensitive_status) FROM message_session" \
+session_extra=""
+if column_exists message_session answer_abnormal; then
+  session_extra=",'answer_abnormal',answer_abnormal"
+fi
+mysql_b_jsonl "SELECT JSON_OBJECT('chat_id',chat_id,'name',name,'flow_id',flow_id,'flow_type',flow_type,'flow_name',flow_name,'flow_description',flow_description,'flow_logo',flow_logo,'user_id',user_id,'tenant_id',tenant_id,'group_ids',group_ids,'is_delete',is_delete,'like',\`like\`,'dislike',dislike,'copied',copied,'sensitive_status',sensitive_status${session_extra}) FROM message_session" \
   > "${LOG_DIR}/p5/b-sessions.jsonl"
 mysql_b_jsonl "SELECT JSON_OBJECT('id',id,'is_bot',is_bot,'source',source,'mark_status',mark_status,'mark_user',mark_user,'mark_user_name',mark_user_name,'message',message,'extra',extra,'type',type,'category',category,'flow_id',flow_id,'chat_id',chat_id,'user_id',user_id,'tenant_id',tenant_id,'liked',liked,'solved',solved,'copied',copied,'sensitive_status',sensitive_status,'sender',sender,'receiver',receiver,'intermediate_steps',intermediate_steps,'files',files,'remark',remark,'create_time',DATE_FORMAT(create_time,'%Y-%m-%d %H:%i:%s')) FROM chatmessage" \
   > "${LOG_DIR}/p5/b-messages.jsonl"

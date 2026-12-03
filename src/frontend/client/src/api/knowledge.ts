@@ -4037,11 +4037,25 @@ export async function checkSensitiveWordsApi(
     spaceId: string | number,
     texts: string[],
 ): Promise<SensitiveWordCheckResult> {
-    const res = await request.post<ApiResponse<SensitiveWordCheckResult>>(
+    const res: ApiResponse<SensitiveWordCheckResult> = await request.post(
         `/api/v1/knowledge/space/${spaceId}/sensitive-word-check`,
         { texts },
     );
-    return res?.data ?? { has_violation: false, violated_texts: [] };
+    if (res?.status_code !== 200) {
+        throw new Error(res?.status_message || "敏感词检查失败");
+    }
+    const result = res.data;
+    if (typeof result?.has_violation !== "boolean" || !Array.isArray(result.violated_texts)
+        || result.has_violation !== (result.violated_texts.length > 0)) {
+        throw new Error("敏感词检查结果无效");
+    }
+    if (result.has_violation) {
+        const submitted = new Set(texts);
+        if (!result.violated_texts.every((text) => submitted.has(text))) {
+            throw new Error("敏感词检查结果无效");
+        }
+    }
+    return result;
 }
 
 export interface FileUsageStats {

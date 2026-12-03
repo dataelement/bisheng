@@ -190,6 +190,7 @@ class LinkOrdinaryFileToManagerResult:
     new_version_no: int
     content_generation: int
     idempotent: bool = False
+    cleanup_entry_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -1355,7 +1356,7 @@ class KnowledgeDocumentDistributionService:
             raise KnowledgeDocumentEntryConflictError()
 
         source_version = await self.version_repository.find_by_knowledge_file_id(source_file_id)
-        # 幂等保护：若已作为目标文档主版本且已是 manager，直接返回
+        # 幂等保护: 若已作为目标文档主版本且已是 manager, 直接返回
         if (
             int(source_file.reference_document_id or 0) == int(target_document_id)
             and source_file.entry_type == KnowledgeFileEntryType.MANAGER.value
@@ -1374,21 +1375,51 @@ class KnowledgeDocumentDistributionService:
                 idempotent=True,
             )
 
-        if source_file.reference_document_id is not None or source_file.entry_type is not None:
+        source_was_manager = source_file.entry_type == KnowledgeFileEntryType.MANAGER.value
+        if source_was_manager:
+            if (
+                source_file.entry_status != KnowledgeFileEntryStatus.ACTIVE.value
+                or source_file.reference_document_id is None
+                or source_file.projection_status != KnowledgeFileProjectionStatus.READY.value
+                or source_file.projection_lease_owner is not None
+                or source_file.projection_lease_until is not None
+            ):
+                raise KnowledgeDocumentEntryConflictError()
+        elif source_file.reference_document_id is not None or source_file.entry_type is not None:
             raise KnowledgeDocumentEntryConflictError()
 
         source_chain: list[KnowledgeDocumentVersion] = []
+        source_doc: KnowledgeDocument | None = None
         if source_version is not None:
             if int(source_version.document_id) == int(target_document_id):
+                raise KnowledgeDocumentEntryConflictError()
+            if source_was_manager and int(source_file.reference_document_id or 0) != int(source_version.document_id):
                 raise KnowledgeDocumentEntryConflictError()
             source_entries = await self.file_repository.find_distribution_entries_by_document_id(
                 int(source_version.document_id)
             )
-            if source_entries:
+            if source_was_manager:
+                if len(source_entries) != 1 or int(source_entries[0].id) != int(source_file.id):
+                    raise KnowledgeDocumentEntryConflictError()
+                source_doc = await self.document_repository.find_by_id(int(source_version.document_id))
+                if (
+                    source_doc is None
+                    or int(source_doc.tenant_id or 0) != int(tenant_id)
+                    or int(source_doc.knowledge_id) != int(target_doc.knowledge_id)
+                    or source_doc.lifecycle_status != "active"
+                    or source_doc.predecessor_logic_file_id is not None
+                    or int(source_doc.primary_version_id or 0) != int(source_version.id)
+                ):
+                    raise KnowledgeDocumentEntryConflictError()
+            elif source_entries:
                 raise KnowledgeDocumentEntryConflictError()
             source_chain = await self.version_repository.find_by_document_id(int(source_version.document_id))
             if len(source_chain) >= 2 and source_version.is_primary:
                 raise VersionLinkSourceMultiVersionError()
+            if source_was_manager and len(source_chain) != 1:
+                raise VersionLinkSourceMultiVersionError()
+        elif source_was_manager:
+            raise KnowledgeDocumentEntryConflictError()
 
         target_versions = await self.version_repository.find_by_document_id(target_document_id)
         target_primary = next((v for v in target_versions if int(v.id) == int(target_doc.primary_version_id)), None)
@@ -1414,7 +1445,12 @@ class KnowledgeDocumentDistributionService:
             excluded_file_ids=excluded_file_ids,
         )
 
-        # 预写新 manager 权限，避免切换后失去目录/显式权限
+        # 预写新 manager 权限, 避免切换后失去目录/显式权限
+        old_source_parent_delete = (
+            self.permission_activation_service.build_parent_operation(source_file, action="delete")
+            if source_was_manager
+            else None
+        )
         explicit_snapshot = list(await self.permission_snapshot_loader(target_manager_file_id))
         manager_candidate = source_file.model_copy(
             update={
@@ -1445,12 +1481,20 @@ class KnowledgeDocumentDistributionService:
 
         # 加锁并发校验并执行原子切换
         target_doc = await self.document_repository.find_by_id_for_update(target_document_id)
-        if (
-            target_doc is None
-            or target_doc.lifecycle_status != "active"
-            or target_doc.primary_version_id is None
-        ):
+        if target_doc is None or target_doc.lifecycle_status != "active" or target_doc.primary_version_id is None:
             raise KnowledgeDocumentDistributionError("target document state changed concurrently")
+
+        original_source_doc_id = int(source_version.document_id) if source_version is not None else None
+        old_source_doc: KnowledgeDocument | None = None
+        if source_was_manager and original_source_doc_id is not None:
+            old_source_doc = await self.document_repository.find_by_id_for_update(original_source_doc_id)
+            if (
+                old_source_doc is None
+                or old_source_doc.lifecycle_status != "active"
+                or old_source_doc.predecessor_logic_file_id is not None
+                or int(old_source_doc.primary_version_id or 0) != int(source_version.id)
+            ):
+                raise KnowledgeDocumentDistributionError("source document state changed concurrently")
 
         locked_files = await self.file_repository.find_by_ids_for_update(sorted(excluded_file_ids))
         file_map = {int(item.id): item for item in locked_files}
@@ -1462,9 +1506,25 @@ class KnowledgeDocumentDistributionService:
             or target_manager.entry_type != KnowledgeFileEntryType.MANAGER.value
             or target_manager.entry_status != KnowledgeFileEntryStatus.ACTIVE.value
             or int(target_manager.reference_document_id or 0) != int(target_document_id)
-            or source_file.reference_document_id is not None
-            or source_file.entry_type is not None
         ):
+            raise KnowledgeDocumentDistributionError("ordinary link state changed concurrently")
+        if source_was_manager:
+            locked_source_entries = await self.file_repository.find_distribution_entries_by_document_id(
+                int(original_source_doc_id),
+                for_update=True,
+            )
+            if (
+                source_file.entry_type != KnowledgeFileEntryType.MANAGER.value
+                or source_file.entry_status != KnowledgeFileEntryStatus.ACTIVE.value
+                or int(source_file.reference_document_id or 0) != int(original_source_doc_id)
+                or source_file.projection_status != KnowledgeFileProjectionStatus.READY.value
+                or source_file.projection_lease_owner is not None
+                or source_file.projection_lease_until is not None
+                or len(locked_source_entries) != 1
+                or int(locked_source_entries[0].id) != int(source_file.id)
+            ):
+                raise KnowledgeDocumentDistributionError("ordinary link source manager state changed concurrently")
+        elif source_file.reference_document_id is not None or source_file.entry_type is not None:
             raise KnowledgeDocumentDistributionError("ordinary link state changed concurrently")
 
         version_result = await self.session.execute(
@@ -1499,7 +1559,7 @@ class KnowledgeDocumentDistributionService:
         origin_space = target_manager.original_knowledge_id or target_manager.knowledge_id
         origin_org = target_manager.belonging_organization_id
 
-        # 先释放旧 manager 的入口身份，避免唯一键冲突
+        # 先释放旧 manager 的入口身份, 避免唯一键冲突
         target_manager.original_uploader_id = origin_uploader
         target_manager.original_knowledge_id = origin_space
         target_manager.entry_type = None
@@ -1514,7 +1574,6 @@ class KnowledgeDocumentDistributionService:
             version.is_primary = False
             self.session.add(version)
 
-        original_source_doc_id = int(source_version.document_id) if source_version is not None else None
         if source_version is not None:
             source_version = await self.session.get(
                 KnowledgeDocumentVersion,
@@ -1537,7 +1596,13 @@ class KnowledgeDocumentDistributionService:
         await self.session.flush()
 
         target_doc.primary_version_id = int(new_version.id)
-        target_doc.content_generation += 1
+        target_doc.content_generation = (
+            max(
+                int(target_doc.content_generation),
+                int(old_source_doc.content_generation) if old_source_doc is not None else 0,
+            )
+            + 1
+        )
 
         if source_file.original_uploader_id is None:
             source_file.original_uploader_id = origin_uploader
@@ -1551,9 +1616,13 @@ class KnowledgeDocumentDistributionService:
         source_file.entry_status = KnowledgeFileEntryStatus.ACTIVE.value
         source_file.similar_status = 2
         source_file.projection_previous_file_id = int(target_manager_file_id)
+        source_file.applied_content_generation = 0
         source_file.desired_entry_generation += 1
+        source_file.applied_entry_generation = 0
         source_file.projection_status = KnowledgeFileProjectionStatus.PENDING.value
+        source_file.projection_retry_count = 0
         source_file.projection_next_retry_at = None
+        source_file.projection_last_error = None
 
         active_entries = [
             item
@@ -1568,18 +1637,42 @@ class KnowledgeDocumentDistributionService:
 
         self.session.add(target_doc)
         self.session.add(source_file)
-        if (
+        cleanup: KnowledgeFile | None = None
+        if source_was_manager and old_source_doc is not None:
+            # 共享空间独立 manager 此前已有独立文档投影, 需置失效并创建墓碑清理旧 ES/Milvus 投影
+            old_source_doc.primary_version_id = None
+            old_source_doc.lifecycle_status = "invalid"
+            old_source_doc.content_generation += 1
+            cleanup = KnowledgeFile(
+                tenant_id=tenant_id,
+                knowledge_id=int(target_doc.knowledge_id),
+                file_name=source_file.file_name,
+                file_type=FileType.FILE.value,
+                status=KnowledgeFileStatus.SUCCESS.value,
+                file_size=0,
+                object_name=None,
+                reference_document_id=int(old_source_doc.id),
+                entry_type=KnowledgeFileEntryType.PROJECTION_TOMBSTONE.value,
+                entry_status=KnowledgeFileEntryStatus.DELETING.value,
+                projection_status=KnowledgeFileProjectionStatus.PENDING.value,
+                projection_previous_file_id=int(source_file.id),
+                desired_content_generation=int(old_source_doc.content_generation),
+                desired_entry_generation=1,
+            )
+            self.session.add(old_source_doc)
+            self.session.add(cleanup)
+        elif (
             original_source_doc_id is not None
             and len(source_chain) == 1
             and original_source_doc_id != int(target_document_id)
         ):
-            old_source_doc = await self.session.get(
+            plain_source_doc = await self.session.get(
                 KnowledgeDocument,
                 original_source_doc_id,
                 with_for_update=True,
             )
-            if old_source_doc is not None:
-                await self.session.delete(old_source_doc)
+            if plain_source_doc is not None:
+                await self.session.delete(plain_source_doc)
 
         await self.session.flush()
         await self.file_repository.mark_document_entries_content_generation(
@@ -1588,17 +1681,18 @@ class KnowledgeDocumentDistributionService:
         )
         await self._commit()
 
+        cleanup_ops = [
+            old_parent_delete,
+            *self._retarget_explicit_operations(
+                explicit_snapshot,
+                target_file_id=int(target_manager_file_id),
+                action="delete",
+            ),
+        ]
+        if old_source_parent_delete is not None and old_source_parent_delete.user != target_parent.user:
+            cleanup_ops.append(old_source_parent_delete)
         try:
-            await self.permission_activation_service.tuple_writer(
-                [
-                    old_parent_delete,
-                    *self._retarget_explicit_operations(
-                        explicit_snapshot,
-                        target_file_id=int(target_manager_file_id),
-                        action="delete",
-                    ),
-                ]
-            )
+            await self.permission_activation_service.tuple_writer(cleanup_ops)
         except Exception:
             logger.exception(
                 "old manager permission cleanup deferred after ordinary link: "
@@ -1614,6 +1708,7 @@ class KnowledgeDocumentDistributionService:
             primary_version_id=int(new_version.id),
             new_version_no=new_no,
             content_generation=int(target_doc.content_generation),
+            cleanup_entry_id=int(cleanup.id) if cleanup is not None else None,
         )
 
     async def rename_manager_document(
@@ -1950,7 +2045,6 @@ class KnowledgeDocumentDistributionService:
             int(target_document.tenant_id or 0) != command.tenant_id
             or int(target_document.knowledge_id) != command.target_space_id
             or target_document.lifecycle_status != KnowledgeDocumentLifecycleStatus.ACTIVE.value
-            or target_document.predecessor_logic_file_id is not None
         ):
             raise KnowledgeDocumentDistributionError("target document is not eligible for merge")
 
@@ -1975,13 +2069,26 @@ class KnowledgeDocumentDistributionService:
             int(target_document.id),
             for_update=True,
         )
-        if target_entries and not (
-            len(target_entries) == 1
-            and int(target_entries[0].id) == int(target_manager.id)
-            and target_entries[0].entry_type == KnowledgeFileEntryType.MANAGER.value
-            and target_entries[0].entry_status == KnowledgeFileEntryStatus.ACTIVE.value
+        active_managers = [
+            entry
+            for entry in target_entries
+            if entry.entry_type == KnowledgeFileEntryType.MANAGER.value
+            and entry.entry_status == KnowledgeFileEntryStatus.ACTIVE.value
+        ]
+        publish_entries = [
+            entry for entry in target_entries if entry.entry_type == KnowledgeFileEntryType.PUBLISH.value
+        ]
+        other_entries = [
+            entry for entry in target_entries if entry not in active_managers and entry not in publish_entries
+        ]
+        if target_entries and (
+            other_entries or len(active_managers) != 1 or int(active_managers[0].id) != int(target_manager.id)
         ):
             raise KnowledgeDocumentDistributionError("distributed target document cannot be merged")
+        if publish_entries or target_document.predecessor_logic_file_id is not None:
+            # A publish chain is the document's own distribution history, not a
+            # second copy. Shares and other entry types stay ineligible above.
+            self._active_publish_predecessor(target_document, target_entries)
         return source_versions[0], target_primary, target_manager
 
     @staticmethod
@@ -2214,7 +2321,6 @@ class KnowledgeDocumentDistributionService:
         publish.projection_next_retry_at = None
 
         target_document.primary_version_id = int(source_version.id)
-        target_document.predecessor_logic_file_id = int(publish.id)
         target_document.content_generation = (
             max(
                 int(source_document.content_generation),
@@ -2231,6 +2337,29 @@ class KnowledgeDocumentDistributionService:
         self.session.add(publish)
         self.session.add(target_document)
         await self.session.flush()
+        await self._append_publish_to_predecessor_chain(target_document, publish)
+        same_space_publish = next(
+            (
+                entry
+                for entry in await self.file_repository.find_distribution_entries_by_document_id(
+                    int(target_document.id),
+                    for_update=True,
+                )
+                if int(entry.id) != int(publish.id)
+                and int(entry.knowledge_id) == int(publish.knowledge_id)
+                and entry.entry_type == KnowledgeFileEntryType.PUBLISH.value
+                and entry.entry_status == KnowledgeFileEntryStatus.ACTIVE.value
+            ),
+            None,
+        )
+        if same_space_publish is not None:
+            # The source space already shows this document through an older publish
+            # entry. Keep that visible row and retain the approval entry only for retry.
+            publish.entry_status = KnowledgeFileEntryStatus.INVALID.value
+            publish.projection_status = KnowledgeFileProjectionStatus.READY.value
+            publish.projection_next_retry_at = None
+            self.session.add(publish)
+            await self.session.flush()
         organization_service = KnowledgeFileOrganizationService(self.session)
         await organization_service.repository.set_document_organization(
             int(target_document.id), command.tenant_id, target_old_manager.belonging_organization_id
@@ -2280,6 +2409,26 @@ class KnowledgeDocumentDistributionService:
                 existing.entry_status == KnowledgeFileEntryStatus.ACTIVE.value
                 and document is not None
                 and int(document.knowledge_id) == command.target_space_id
+            ):
+                return PublishKnowledgeDocumentResult(
+                    document_id=int(result_document_id),
+                    manager_file_id=command.source_entry_id,
+                    publish_entry_id=int(existing.id),
+                    target_space_id=command.target_space_id,
+                    idempotent=True,
+                )
+            manager_for_retry = await self.file_repository.find_by_id(command.source_entry_id)
+            if (
+                existing.entry_status == KnowledgeFileEntryStatus.INVALID.value
+                and command.target_document_id is not None
+                and int(existing.reference_document_id or 0) == int(command.target_document_id)
+                and document is not None
+                and int(document.knowledge_id) == command.target_space_id
+                and manager_for_retry is not None
+                and int(manager_for_retry.knowledge_id) == command.target_space_id
+                and int(manager_for_retry.reference_document_id or 0) == int(command.target_document_id)
+                and manager_for_retry.entry_type == KnowledgeFileEntryType.MANAGER.value
+                and manager_for_retry.entry_status == KnowledgeFileEntryStatus.ACTIVE.value
             ):
                 return PublishKnowledgeDocumentResult(
                     document_id=int(result_document_id),

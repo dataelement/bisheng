@@ -6,6 +6,8 @@ import { useToast } from "@/components/bs-ui/toast/use-toast";
 import {
     getSensitiveWordPolicyApi,
     updateSensitiveWordPolicyApi,
+    type SensitiveWordPolicy,
+    type SensitiveWordPolicyPayload,
     type SensitiveWordType,
 } from "@/controllers/API/sensitiveWordPolicy";
 import { captureAndAlertRequestErrorHoc } from "@/controllers/request";
@@ -18,12 +20,16 @@ type SensitiveForm = {
     isCheck: boolean;
     words: string;
     wordsType: number[];
+    extraConfig: SensitiveWordPolicy["extra_config"];
+    autoReply: string;
 };
 
 const DEFAULT_FORM: SensitiveForm = {
     isCheck: false,
     words: "",
     wordsType: [],
+    extraConfig: {},
+    autoReply: "",
 };
 
 export type KnowledgeSpaceSensitivePolicyHandle = {
@@ -33,7 +39,7 @@ export type KnowledgeSpaceSensitivePolicyHandle = {
 function toWordsType(wordsTypes: SensitiveWordType[] = []) {
     return wordsTypes
         .map((item) => item === "builtin" ? 1 : item === "custom" ? 2 : null)
-        .filter((item): item is number => item !== null);
+        .filter((item): item is 1 | 2 => item !== null);
 }
 
 function toApiWordsType(wordsType: number[] = []): SensitiveWordType[] {
@@ -50,6 +56,30 @@ function normalizeCustomWords(words: string) {
         .join("\n");
 }
 
+export function policyToForm(policy: SensitiveWordPolicy): SensitiveForm {
+    const extraConfig = { ...(policy.extra_config || {}) };
+    delete extraConfig.word_match_modes;
+    return {
+        isCheck: Boolean(policy.enabled),
+        words: normalizeCustomWords(policy.custom_words || ""),
+        wordsType: toWordsType(policy.words_types),
+        extraConfig,
+        autoReply: policy.auto_reply,
+    };
+}
+
+export function formToPolicy(form: SensitiveForm): SensitiveWordPolicyPayload {
+    const extraConfig = { ...form.extraConfig };
+    delete extraConfig.word_match_modes;
+    return {
+        enabled: form.isCheck,
+        words_types: toApiWordsType(form.wordsType),
+        custom_words: form.words,
+        extra_config: extraConfig,
+        auto_reply: form.autoReply,
+    };
+}
+
 export const KnowledgeSpaceSensitivePolicy = forwardRef<KnowledgeSpaceSensitivePolicyHandle>(
 function KnowledgeSpaceSensitivePolicy(_, ref) {
     const { t } = useTranslation();
@@ -59,23 +89,13 @@ function KnowledgeSpaceSensitivePolicy(_, ref) {
 
     useEffect(() => {
         getSensitiveWordPolicyApi().then((policy) => {
-            const next = {
-                isCheck: Boolean(policy?.enabled),
-                words: normalizeCustomWords(policy?.custom_words || ""),
-                wordsType: toWordsType(policy?.words_types),
-            };
-            setForm(next);
+            setForm(policyToForm(policy));
             setLoaded(true);
         });
     }, []);
 
     const savePolicy = async (nextForm: SensitiveForm) => {
-        const res = await captureAndAlertRequestErrorHoc(updateSensitiveWordPolicyApi({
-            enabled: nextForm.isCheck,
-            words_types: toApiWordsType(nextForm.wordsType),
-            custom_words: nextForm.words || "",
-            extra_config: {},
-        }));
+        const res = await captureAndAlertRequestErrorHoc(updateSensitiveWordPolicyApi(formToPolicy(nextForm)));
         if (res) {
             setForm(nextForm);
         }

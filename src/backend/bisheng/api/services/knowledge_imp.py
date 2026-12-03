@@ -25,6 +25,7 @@ from bisheng.common.errcode.knowledge import (
     KnowledgeEtl4lmTimeoutError,
     KnowledgeFileDeleteError,
     KnowledgeFileFailedError,
+    KnowledgeFileNotSupportedError,
     KnowledgeRecommendQuestionError,
     KnowledgeSimilarError,
 )
@@ -101,6 +102,16 @@ async def async_images_to_minio(local_image_dir, knowledge_id, doc_id):
             await minio_client.put_object(
                 object_name=object_name, file=await file_obj.read(), bucket_name=minio_client.bucket
             )
+
+
+def _etl_failure_remark(error: EtlException) -> str:
+    """Normalize parser failures that have a deterministic business meaning."""
+    if error.http_status == 415:
+        # The parser explicitly rejects the file format; retrying cannot help.
+        return KnowledgeFileNotSupportedError().to_json_str()
+    if "etl4lm server timeout" in str(error):
+        return KnowledgeEtl4lmTimeoutError(exception=error).to_json_str()
+    return KnowledgeFileFailedError(exception=error).to_json_str()
 
 
 def process_file_task(
@@ -329,6 +340,8 @@ def addEmbedding(
                 db_file=db_file,
                 preview_cache_key=preview_cache_key,
                 need_thumbnail=knowledge_info.type == KnowledgeTypeEnum.SPACE.value,
+                space_word_boundaries=knowledge_info.type == KnowledgeTypeEnum.SPACE.value,
+                classify_unreadable_original=knowledge_info.type == KnowledgeTypeEnum.SPACE.value,
                 vector_store=([] if shared_routing is not None else [vector_client, es_client]),
             )
             if shared_routing is not None:
@@ -393,10 +406,7 @@ def addEmbedding(
             logger.exception(f"process_file_fail file_id={db_file.id} file_name={db_file.file_name}")
             db_file.parse_type = ParseType.ETL4LM.value
             db_file.status = KnowledgeFileStatus.FAILED.value
-            if str(e).find("etl4lm server timeout") != -1:
-                db_file.remark = KnowledgeEtl4lmTimeoutError(exception=e).to_json_str()
-            else:
-                db_file.remark = KnowledgeFileFailedError(exception=e).to_json_str()
+            db_file.remark = _etl_failure_remark(e)
             status = "parse_failed"
         except ContentSafetyViolation as e:
             logger.warning(f"process_file_sensitive_violation file_id={db_file.id} file_name={db_file.file_name}")

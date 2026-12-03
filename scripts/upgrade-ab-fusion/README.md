@@ -30,8 +30,8 @@
 | 17a | 检索金标 | `p5/50-retrieve-gold.sh` 同向量对打, overlap@5 默认 ≥0.8 |
 | 17b | 工作流上线 | `CONFIRM_PUBLISH_FLOWS=1 APPLY=1 p5/36-publish-flows.sh` (SQL 仍先下线) |
 | 18 | 回滚本批 | `APPLY=0 p5/90-rollback.sh`（批次名脚本自取，会打印；含本批 MinIO dst） |
-| — | B 升级前冻结 | `p2/01-freeze-and-backup.sh`（MySQL+MinIO+Milvus+ES；hop 无完整冻结则 FAIL） |
-| — | B 版本回滚 | `APPLY=0 p2/90-rollback.sh`（完整冻结还原四件套；本轮不完整冻结要 ACCEPT_INCOMPLETE_STORAGE） |
+| — | B 升级前冻结 | `p2/01-freeze-and-backup.sh`（MySQL+MinIO+Milvus+ES）。脚本先问是否本机备份；选「否」后 hop 不再检查冻结 |
+| — | B 版本回滚 | `APPLY=0 p2/90-rollback.sh`（只还原 p2/01 的冻结；没有编号就停。不完整冻结要 ACCEPT_INCOMPLETE_STORAGE） |
 | 19 | 切流量 | 冻结水位 + `p6/30-apply-incr.sh`, 见 `p6/cutover-runbook.md` |
 
 编排: `bash full-migrate.sh` (默认 APPLY=0).

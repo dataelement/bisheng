@@ -50,6 +50,13 @@ function getPublishErrorMessage(error: unknown): string {
     return error instanceof Error && error.message ? error.message : "提交发布申请失败";
 }
 
+function recommendedPublishVersionTarget(candidates: any[]): VersionTarget | null {
+    const recommended = candidates.find((item) => item.can_associate !== false
+        && (item.target_document_id ?? item.document_id) != null);
+    const id = recommended?.target_document_id ?? recommended?.document_id;
+    return id == null ? null : { type: "document", id };
+}
+
 export function FilePublishDialog({
     open,
     activeSpace,
@@ -62,6 +69,7 @@ export function FilePublishDialog({
     const [initialFolderTrees, setInitialFolderTrees] = useState<Record<string, SpaceFolderTreeState>>();
     const searchRequestId = useRef(0);
     const dialogSessionId = useRef(0);
+    const versionSelectionTouchedRef = useRef(false);
     const [targetSpaces, setTargetSpaces] = useState<ShougangFilePublishTargetSpace[]>([]);
     const [targetSpaceKeyword, setTargetSpaceKeyword] = useState("");
     const [targetSpaceId, setTargetSpaceId] = useState("");
@@ -201,12 +209,18 @@ export function FilePublishDialog({
         }
 
         let cancelled = false;
+        versionSelectionTouchedRef.current = false;
         setCandidates([]);
         setCandidatesLoading(true);
         setCandidateError(false);
+        setVersionTarget(null);
         getShougangFilePublishSimilarCandidatesApi(file.id, targetSpaceId)
             .then((res) => {
-                if (!cancelled) setCandidates(res.data || []);
+                if (cancelled) return;
+                const nextCandidates = res.data || [];
+                setCandidates(nextCandidates);
+                if (versionSelectionTouchedRef.current) return;
+                setVersionTarget(recommendedPublishVersionTarget(nextCandidates));
             })
             .catch(() => {
                 if (!cancelled) {
@@ -302,15 +316,17 @@ export function FilePublishDialog({
     };
 
     const handleSelectTargetRoot = (spaceId: string | number) => {
-        setTargetSpaceId(String(spaceId));
+        const nextSpaceId = String(spaceId);
+        setTargetSpaceId(nextSpaceId);
         setTargetFolderId(null);
-        clearTargetVersionState();
+        if (nextSpaceId !== targetSpaceId) clearTargetVersionState();
     };
 
     const handleSelectTargetFolder = (spaceId: string | number, folderId: string | number) => {
-        setTargetSpaceId(String(spaceId));
+        const nextSpaceId = String(spaceId);
+        setTargetSpaceId(nextSpaceId);
         setTargetFolderId(String(folderId));
-        clearTargetVersionState();
+        if (nextSpaceId !== targetSpaceId) clearTargetVersionState();
     };
 
     const handleSubmit = async () => {
@@ -404,6 +420,7 @@ export function FilePublishDialog({
         : null;
 
     const selectVersionOption = (option: VersionOption) => {
+        versionSelectionTouchedRef.current = true;
         setVersionTarget({ type: option.type, id: option.id });
     };
 
@@ -477,6 +494,7 @@ export function FilePublishDialog({
                             value={versionTarget ? `${versionTarget.type}:${versionTarget.id}` : ""}
                             disabled={!canUseVersionManagement || candidatesLoading}
                             onChange={(event) => {
+                                versionSelectionTouchedRef.current = true;
                                 const value = event.target.value;
                                 if (!value) {
                                     setVersionTarget(null);
@@ -566,7 +584,7 @@ export function FilePublishDialog({
                     <Button variant="outline" className="h-8" onClick={() => onOpenChange(false)}>
                         取消
                     </Button>
-                    <Button className="h-8" disabled={!targetSpaceId || loading || submitting} onClick={() => void handleSubmit()}>
+                    <Button className="h-8" disabled={!targetSpaceId || loading || submitting || (canUseVersionManagement && candidatesLoading)} onClick={() => void handleSubmit()}>
                         {submitting ? "提交中..." : "提交申请"}
                     </Button>
                 </DialogFooter>
