@@ -7,7 +7,7 @@
 1. **到期自动删除进回收站**：知识空间异常源文件中，加密／结构损坏／格式不支持／内容违规／归属已更新记录，终态满自然 24 小时后由 hourly 任务删除。
 2. **历史保护**：迁移给上线时已有的状态 3/6/7 记录写 `abnormal_auto_delete_exempt=1`，并显式写回原 `update_time`；永不自动删除；只处理上线后新终态记录。
 3. **删除链**：先原子认领（`abnormal_auto_delete_claimed_at`，15 分钟 TTL），再复用现有 `KnowledgeSpaceService.delete_file`（版本/分发/收藏/纠错保护），文件移入回收站；物理清理由回收站保留期到期后的现有任务处理。
-4. **提示一致**：归属已更新记录增加 1 个工作日删除说明；历史豁免记录不展示删除说明；列表响应新增 `auto_delete_exempt`。
+4. **提示一致**：归属已更新记录增加 1 个工作日删除说明；历史豁免记录不展示删除说明；列表响应新增 `auto_delete_exempt`；不可重试记录「重新解析」按钮悬停显示原因、删除说明和上传要求。
 5. **审计与日志**：每次删除写 `abnormal_upload.auto_delete` 审计；任务记录 scanned/deleted/skipped/failed。
 
 ## 代码入口
@@ -32,7 +32,7 @@
 | 范围 | 结果 | 边界 |
 |---|---|---|
 | 后端 `test_abnormal_auto_delete.py`、既有异常/回收测试 | 70 passed | 服务层替身、SQLite；真实加密/损坏/违规类别；未连真实 MySQL/DM8 |
-| 平台 `abnormalTerminalNotice` 等 3 文件 | 72 passed | 需 Node 26 `--localstorage-file` 工作区；不执行浏览器 |
+| 平台 `abnormalTerminalNotice` 等 3 文件 | 73 passed | 需 Node 26 `--localstorage-file` 工作区；不执行浏览器 |
 | 静态 | `ruff` 新文件、`git diff --check`、`arch-guard.sh` 通过 | settings 仅既有 RULE-7 警告；平台 tsc 仅既有 TS2802 |
 
 ## 171 独立验收重点
@@ -57,5 +57,7 @@
 - 171 已执行旧版 f125 的环境，历史异常行 `update_time` 已被改成部署时间；原值无备份时不可恢复（历史行已豁免，仅展示/排序受影响）。
 
 ## 交接结论
+
+171 复测通过两处阻塞（并发只一批回收/一条审计；全新 MySQL f125 保留 update_time）；其余上一轮通过项本轮未重跑。详见 [acceptance.md](acceptance.md)。
 
 实现、定向开发验证与代码审核完成；独立复核曾针对立即 purge 提出的 3 项阻塞已随“改为回收站”移除相关路径，当前回收站路径无阻塞。测试岗位在 171 按上述场景独立验收，不以研发替身结果代替验收结论。未自动合并、部署或发起验收。
