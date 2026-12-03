@@ -15,7 +15,7 @@ function Fixture({ children, user = { role: 'admin', user_id: 1, tenant_id: 2 } 
 }
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(market.getMarketContext).mockResolvedValue({ tenant_id: 2 });
+  vi.mocked(market.getMarketContext).mockResolvedValue({ tenant_id: 2, install_policy_editable: true });
   vi.mocked(market.getMarketInstallPolicy).mockResolvedValue({ tenant_id: 2, allow_third_party_plugins: false, allow_third_party_workbenches: false });
   vi.mocked(market.listMarketPlugins).mockResolvedValue({ data: [], total: 0 });
   vi.mocked(market.listMarketImports).mockResolvedValue([]);
@@ -23,9 +23,24 @@ beforeEach(() => {
   vi.mocked(market.importMarketBundle).mockResolvedValue({ id: 'job-1', status: 'completed', error: '', created_at: '' });
 });
 it('does not load market context for a user without administration rights', () => {
-  render(<Fixture user={{ role: 'user' }}><PluginMarketPage /></Fixture>);
+  render(<Fixture user={{ role: 'user', web_menu: ['admin', 'build'] }}><PluginMarketPage /></Fixture>);
   expect(screen.getByText('forbidden')).toBeVisible();
   expect(market.getMarketContext).not.toHaveBeenCalled();
+});
+it('opens the market for a role holding the plugin_workbench menu and hides install policy it cannot edit', async () => {
+  vi.mocked(market.getMarketContext).mockResolvedValue({ tenant_id: 2, install_policy_editable: false });
+  render(<Fixture user={{ role: 'user', user_id: 5, tenant_id: 2, web_menu: ['admin', 'plugin_workbench'] }}><PluginMarketPage /></Fixture>);
+  await screen.findByText('empty');
+  expect(screen.getByRole('button', { name: 'import' })).toBeVisible();
+  expect(screen.queryByRole('region', { name: 'installPolicy' })).toBeNull();
+  expect(market.getMarketInstallPolicy).not.toHaveBeenCalled();
+});
+it('shows only the plugin install switch to administrators on the plugin page', async () => {
+  render(<Fixture><PluginMarketPage /></Fixture>);
+  await screen.findByText('empty');
+  const policy = await screen.findByRole('region', { name: 'installPolicy' });
+  expect(within(policy).getByLabelText('allow_third_party_plugins')).toBeInTheDocument();
+  expect(within(policy).queryByLabelText('allow_third_party_workbenches')).toBeNull();
 });
 it('previews the chosen ZIP and imports it into the resolved tenant', async () => {
   const user = userEvent.setup(); render(<Fixture><PluginMarketPage /></Fixture>);

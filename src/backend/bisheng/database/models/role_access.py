@@ -48,6 +48,8 @@ class WebMenuResource(Enum):
     # Level-2 menus — build / resources
     BUILD = "build"  # Application build
     CREATE_APP = "create_app"  # Entry for "新建应用"/"管理应用模板" (sub-toggle of BUILD)
+    PLUGIN_WORKBENCH = "plugin_workbench"  # Admin page "插件和工作台"; independent of BUILD
+    PLUGIN_WORKBENCH_CLOUD = "plugin_workbench_cloud"  # "使用云端服务" (sub-toggle of PLUGIN_WORKBENCH)
     KNOWLEDGE = "knowledge"  # Knowledge management
     CREATE_KNOWLEDGE = "create_knowledge"  # Admin KB list: "创建" (doc/QA lib); sub-toggle of KNOWLEDGE
     KNOWLEDGE_SPACE = "knowledge_space"  # Knowledge space
@@ -145,9 +147,7 @@ class RoleAccessDao(RoleAccessBase):
             ).first()
 
     @classmethod
-    async def ajudge_role_access(
-        cls, role_ids: list[int], third_id: str, access_type: AccessType
-    ) -> RoleAccess | None:
+    async def ajudge_role_access(cls, role_ids: list[int], third_id: str, access_type: AccessType) -> RoleAccess | None:
         statement = select(RoleAccess).filter(
             col(RoleAccess.role_id).in_(role_ids),
             col(RoleAccess.type) == access_type.value,

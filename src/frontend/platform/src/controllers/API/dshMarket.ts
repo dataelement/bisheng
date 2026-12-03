@@ -36,7 +36,12 @@ export const setMarketInstallPolicy = (tenant: number, field: InstallPolicyField
     request.patch<unknown, MarketInstallPolicy>(`${base}/install-policy`, { field, allowed }, { headers: tenantHeaders(tenant) });
 export const listMarketPlugins = (params: { page: number }, tenant: number, signal?: AbortSignal) =>
     request.get<unknown, MarketPage<MarketPluginRow>>(`${base}/plugins`, { params, signal, headers: tenantHeaders(tenant) });
-export const getMarketContext = () => request.get<unknown, { tenant_id: number }>(`${base}/context`);
+export interface MarketContext {
+    tenant_id: number;
+    /** True for platform / tenant administrators; menu-only managers cannot change install policy. */
+    install_policy_editable?: boolean;
+}
+export const getMarketContext = () => request.get<unknown, MarketContext>(`${base}/context`);
 export const getMarketPlugin = (id: string, tenant: number) => request.get<unknown, MarketPlugin>(`${base}/plugins/${id}`, { headers: tenantHeaders(tenant) });
 export const deleteMarketPlugin = (plugin: MarketPlugin) =>
     request.delete<unknown, { id: string; deleted: boolean }>(`${base}/plugins/${plugin.id}`, { params: { revision: plugin.revision }, headers: tenantHeaders(plugin.tenant_id) });

@@ -5,13 +5,15 @@ import type { MarketInstallPolicy } from "@/controllers/API/dshMarket";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+type InstallPolicyField = "allow_third_party_plugins" | "allow_third_party_workbenches";
+
 interface InstallPolicySettingsProps {
     tenant: number;
+    /** Which switches this card shows; the plugin page and the workbench page each show their own. */
+    fields: readonly InstallPolicyField[];
 }
 
-const fields = ["allow_third_party_plugins", "allow_third_party_workbenches"] as const;
-
-export function InstallPolicySettings({ tenant }: InstallPolicySettingsProps) {
+export function InstallPolicySettings({ tenant, fields }: InstallPolicySettingsProps) {
     const { t } = useTranslation("dshMarket");
     const [policy, setPolicy] = useState<MarketInstallPolicy | null>(null);
     const [pending, setPending] = useState(false);
@@ -28,7 +30,7 @@ export function InstallPolicySettings({ tenant }: InstallPolicySettingsProps) {
         return () => controller.abort();
     }, [tenant, revision]);
 
-    async function handleChange(field: typeof fields[number], allowed: boolean) {
+    async function handleChange(field: InstallPolicyField, allowed: boolean) {
         if (!policy || pending) return;
         setPending(true);
         try {

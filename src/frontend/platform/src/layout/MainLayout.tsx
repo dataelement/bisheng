@@ -34,6 +34,7 @@ const INSET_PAGE_PATHS = new Set([
     "/dashboard",
     "/build/client",
     "/build/tools",
+    "/build/plugins",
     "/filelib",
     "/dataset",
     "/model/management",
@@ -137,7 +138,7 @@ export default function MainLayout() {
 
     // Admin-console menus that can be applied for via the approval system.
     // Mirrors MENU_KEY_VALUES in ApprovalPage (top-level admin menus only).
-    const APPROVAL_MENUS = new Set(["board", "build", "knowledge", "model", "evaluation", "mark_task", "log"]);
+    const APPROVAL_MENUS = new Set(["board", "build", "plugin_workbench", "knowledge", "model", "evaluation", "mark_task", "log"]);
 
     /** Show if user has permission OR if the menu supports approval requests */
     const showAdminNav = (menu: string) =>
@@ -254,14 +255,16 @@ export default function MainLayout() {
                                     </NavLink>
                                 </>
                             )}
-                            {(showAdminNav("build") || canManageWorkbenchConfig) && (
+                            {(showAdminNav("build") || isMenu("plugin_workbench") || canManageWorkbenchConfig) && (
                                 <NavLink
                                     to={
                                         isMenu("build")
                                             ? "/build"
-                                            : canManageWorkbenchConfig
-                                              ? "/build/client"
-                                              : "/menu-pending?menu=build"
+                                            : isMenu("plugin_workbench")
+                                              ? "/build/plugins"
+                                              : canManageWorkbenchConfig
+                                                ? "/build/client"
+                                                : "/menu-pending?menu=build"
                                     }
                                     className={pendingNavClass("build")}
                                 >
