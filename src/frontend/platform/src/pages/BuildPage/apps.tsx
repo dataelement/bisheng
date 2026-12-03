@@ -166,7 +166,7 @@ export default function Apps() {
     // useErrorPrompt();
 
     useEffect(() => {
-        i18n.loadNamespaces(['flow', 'shared']);
+        i18n.loadNamespaces('flow');
     }, [i18n]);
     const { user } = useContext(userContext);
     const { appConfig } = useContext(locationContext);

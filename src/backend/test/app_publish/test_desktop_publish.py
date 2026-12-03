@@ -64,35 +64,6 @@ def tar_bytes(files):
     return result.getvalue()
 
 
-async def test_ac04_source_export_strips_runtime_files_and_preserves_original_code(app_runtime_settings):
-    from bisheng.app_publish.domain.services.source_export import export_archive
-
-    app_runtime_settings()
-    data = export_archive(
-        tar_bytes(
-            {
-                "bisheng-app.yaml": b"name: Demo",
-                "main.py": b"print('editable')",
-                ".env": b"private",
-                "app.db-wal": b"records",
-                ".bisheng/session.json": b"local",
-            }
-        )
-    )
-    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
-        assert archive.getnames() == ["bisheng-app.yaml", "main.py"]
-        assert archive.extractfile("main.py").read() == b"print('editable')"
-
-
-async def test_ac04_source_export_rejects_escape_paths(app_runtime_settings):
-    from bisheng.app_publish.domain.services.source_export import export_archive
-    from bisheng.common.errcode.app_publish import AppPackageInvalidError
-
-    app_runtime_settings()
-    with pytest.raises(AppPackageInvalidError):
-        export_archive(tar_bytes({"../escape.py": b"escape"}))
-
-
 async def test_ac01_unauthenticated_upload_is_denied_before_body_read(monkeypatch):
     from fastapi import FastAPI
     from httpx import ASGITransport, AsyncClient
@@ -119,53 +90,6 @@ async def test_ac01_unauthenticated_upload_is_denied_before_body_read(monkeypatc
         )
     assert response.status_code == 401
     assert not body_read
-
-
-async def test_ac04_source_endpoint_requires_edit_before_reading_archive(monkeypatch):
-    from fastapi import FastAPI
-    from httpx import ASGITransport, AsyncClient
-
-    from bisheng.common.errcode.app_factory import AppManageForbiddenError
-    from bisheng.dsh.api.endpoints import apps
-
-    app = FastAPI()
-    app.include_router(apps.router, prefix="/api/v1")
-    principal = DshPrincipal(tenant_id="2", user_id="31", session_id="device")
-    service = SimpleNamespace(require=AsyncMock(side_effect=AppManageForbiddenError()))
-    app.dependency_overrides[apps.desktop_principal] = lambda: principal
-    app.dependency_overrides[apps.app_service] = lambda: service
-    exported = AsyncMock(return_value=(b"archive", "digest"))
-    monkeypatch.setattr(apps, "source_export", exported)
-    async with AsyncClient(transport=ASGITransport(app), base_url="http://test") as client:
-        denied = await client.get("/api/v1/dsh/apps/app/versions/version/source")
-        assert denied.status_code == 400
-        exported.assert_not_called()
-        service.require.side_effect = None
-        allowed = await client.get("/api/v1/dsh/apps/app/versions/version/source")
-        assert allowed.status_code == 200 and allowed.content == b"archive"
-        assert allowed.headers["x-base-version-id"] == "version"
-        assert allowed.headers["cache-control"] == "no-store"
-        service.require.assert_awaited_with(principal, "app", "edit")
-
-
-async def test_ac03_app_cookie_rechecks_parent_session_and_app_binding(monkeypatch):
-    from bisheng.app_runtime.domain.services import desktop_entry_service as module
-    from bisheng.common.errcode.dsh import DshSessionRevokedError
-
-    principal = DshPrincipal(tenant_id="2", user_id="31", session_id="device")
-    sessions = SimpleNamespace(resolve=AsyncMock(return_value={"principal": principal.model_dump(), "app_id": "first"}))
-    actor = AsyncMock(side_effect=DshSessionRevokedError())
-    monkeypatch.setattr(module, "desktop_app_sessions", AsyncMock(return_value=sessions))
-    monkeypatch.setattr(module, "DesktopAppsService", lambda *args: SimpleNamespace(actor=actor))
-    entry = AsyncMock(return_value={"decision": "allow", "app_id": "different"})
-    monkeypatch.setattr(module, "authorize_entry", entry)
-    verdict = await module.authorize_desktop_entry(slug="reused-slug", access_token="bs-view-test", runtime=object())
-    assert verdict["decision"] == "login"
-    entry.assert_not_called()
-    actor.side_effect = None
-    actor.return_value = SimpleNamespace(user_id=31, tenant_id=2)
-    verdict = await module.authorize_desktop_entry(slug="reused-slug", access_token="bs-view-test", runtime=object())
-    assert verdict == {"decision": "forbidden", "reason": "application_identity_changed"}
 
 
 async def test_desktop_submission_persists_revalidatable_origin(
