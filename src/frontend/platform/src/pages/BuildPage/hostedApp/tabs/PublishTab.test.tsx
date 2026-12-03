@@ -29,6 +29,10 @@ vi.mock("../../useHostedAppActions", () => ({
   }),
 }))
 
+const transitionMarketWorkbench = vi.fn()
+vi.mock("@/controllers/API/dshWorkbenches", () => ({
+  transitionMarketWorkbench: (...args: unknown[]) => transitionMarketWorkbench(...args),
+}))
 vi.mock("qrcode.react", () => ({
   QRCodeSVG: (props: { value: string; size?: number }) => (
     <svg data-testid="qr-svg" data-value={props.value} width={props.size} />
@@ -129,5 +133,63 @@ describe("PublishTab entry QR code", () => {
 
     expect(screen.queryByTestId("qr-svg")).toBeNull()
     expect(screen.queryByTestId("hosted-app-entry-qr")).toBeNull()
+  })
+})
+
+
+describe("PublishTab for a cloud workbench (F007)", () => {
+  const workbench = {
+    id: "w".repeat(32), revision: 4, package_name: "dsh-notes", workbench_key: "example/notes", legacy_id: null,
+    identity_kind: "repository" as const, display_name: "便签", current_version: { id: "v", version: "1.0.0" },
+    source: "cloud" as const, publisher_user_id: 30, publisher_name: "zhangsan", disabled: false,
+    review_state: "approved" as const, updated_at: "2026-11-27T00:00:00",
+  }
+
+  beforeEach(() => {
+    transitionMarketWorkbench.mockReset()
+    transitionMarketWorkbench.mockResolvedValue({ ...workbench, disabled: true, revision: 5 })
+  })
+
+  it("hides the QR code and the open link and disables through the enterprise workbench", async () => {
+    const onChanged = vi.fn()
+    render(
+      <PublishTab
+        app={buildApp({ allowed_actions: ["edit", "unpublish", "publish"], kind: "workbench" })}
+        instance={null}
+        onChanged={onChanged}
+        cloudWorkbench={{ tenant: 2, workbench, onChanged: () => {} }}
+      />,
+    )
+    expect(screen.queryByTestId("qr-svg")).toBeNull()
+    expect(screen.queryByText("hostedApp.publish.open")).toBeNull()
+    expect(screen.queryByText("hostedApp.publish.stop")).toBeNull()
+    expect(screen.getByText("hostedApp.cloudWorkbench.entryNote")).toBeInTheDocument()
+    fireEvent.click(screen.getByText("hostedApp.cloudWorkbench.disable"))
+    await screen.findByText("hostedApp.cloudWorkbench.disable")
+    expect(transitionMarketWorkbench).toHaveBeenCalledWith(workbench.id, 4, "disable", 2)
+    await vi.waitFor(() => expect(onChanged).toHaveBeenCalled())
+  })
+
+  it("offers enable for a disabled workbench and nothing without the action", () => {
+    const { unmount } = render(
+      <PublishTab
+        app={buildApp({ allowed_actions: ["edit", "publish"], kind: "workbench", state: "stopped" })}
+        instance={null}
+        onChanged={() => {}}
+        cloudWorkbench={{ tenant: 2, workbench: { ...workbench, disabled: true }, onChanged: () => {} }}
+      />,
+    )
+    expect(screen.getByText("hostedApp.cloudWorkbench.enable")).toBeInTheDocument()
+    unmount()
+    render(
+      <PublishTab
+        app={buildApp({ allowed_actions: ["edit"], kind: "workbench" })}
+        instance={null}
+        onChanged={() => {}}
+        cloudWorkbench={{ tenant: 2, workbench, onChanged: () => {} }}
+      />,
+    )
+    expect(screen.queryByText("hostedApp.cloudWorkbench.disable")).toBeNull()
+    expect(screen.queryByText("hostedApp.cloudWorkbench.enable")).toBeNull()
   })
 })

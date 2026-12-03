@@ -24,6 +24,7 @@ from bisheng.permission.domain.schemas import (
     VerifiedPermissionTarget,
     VisibleSourceProjectionDTO,
 )
+from bisheng.permission.domain.services.catalog_policy import grantable_model_keys_for
 from bisheng.permission.domain.services.grant_source_service import (
     GrantModelSnapshot,
     GrantSnapshot,
@@ -38,6 +39,7 @@ from bisheng.permission.domain.services.projection_service import (
     ProjectionPlan,
     ProjectionTupleDelta,
 )
+from bisheng.permission.domain.services.resource_lifecycle_policy import TENANT_SHARED_CAPABILITY_TYPES
 from bisheng.permission.domain.services.visibility_projection_service import (
     VisibilityProjectionCompilation,
     VisibilityProjectionCompiler,
@@ -160,6 +162,7 @@ class GrantService:
             models=context.models,
             capabilities=context.capabilities,
             system_authorized=context.system_authorized,
+            resource_type=context.target.resource_type,
         )
 
     def grantable_models_for_capabilities(
@@ -168,14 +171,20 @@ class GrantService:
         models: tuple[GrantModelSnapshot, ...],
         capabilities: tuple[GrantCapability, ...],
         system_authorized: bool = False,
+        resource_type: str | None = None,
     ) -> tuple[GrantModelSnapshot, ...]:
-        """Apply the Grant level policy without requiring a resource target."""
+        """Apply the Grant level policy without requiring a resource target.
+
+        ``resource_type`` additionally applies the per-type template allowlist
+        (F003): enterprise market items only ever offer viewer and manager.
+        """
 
         return self._models_for_capabilities(
             models=models,
             capabilities=capabilities,
             system_authorized=system_authorized,
             require_active=True,
+            resource_type=resource_type,
         )
 
     def manageable_models_for_capabilities(
@@ -201,13 +210,16 @@ class GrantService:
         capabilities: tuple[GrantCapability, ...],
         system_authorized: bool,
         require_active: bool,
+        resource_type: str | None = None,
     ) -> tuple[GrantModelSnapshot, ...]:
+        allowed_keys = grantable_model_keys_for(resource_type)
         available = tuple(
             model
             for model in models
             if (model.active or not require_active)
             and model.derived_level is not None
             and (model.action_codes or is_visibility_only_model(model))
+            and (allowed_keys is None or model.model_key in allowed_keys)
         )
         if system_authorized:
             return tuple(
@@ -249,6 +261,11 @@ class GrantService:
             or (not model.action_codes and not is_visibility_only_model(model, context.target.resource_type))
         ):
             raise PermissionModelStateConflictError(msg=f"Permission model is unavailable: {model_key}")
+        allowed_keys = grantable_model_keys_for(context.target.resource_type)
+        if allowed_keys is not None and model_key not in allowed_keys:
+            raise GrantLevelForbiddenError(
+                msg=f"Permission model {model_key} is not offered on {context.target.resource_type}"
+            )
         if not context.system_authorized and not any(
             self._capability_allows(capability, model) for capability in context.capabilities
         ):
@@ -304,7 +321,7 @@ class GrantService:
                     (s for g in grants.values() for s in g.sources if s.source_id == change.assignee_id), None
                 )
             if source is not None and source.subject_type == "tenant":
-                if context.target.resource_type not in {"tool", "linsight_skill"} or source.subject_id != str(
+                if context.target.resource_type not in TENANT_SHARED_CAPABILITY_TYPES or source.subject_id != str(
                     context.target.tenant_id
                 ):
                     raise GrantLevelForbiddenError(msg="Tenant grant belongs to another resource scope")

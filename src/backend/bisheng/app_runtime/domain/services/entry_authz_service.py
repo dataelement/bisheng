@@ -90,50 +90,55 @@ async def authorize_entry(
     access_token: str | None,
     request_id: str = "",
     client_ip: str | None = None,
-    desktop_actor=None,
 ) -> dict[str, Any]:
     """One verdict for one visit. Never raises for a business outcome."""
     if not settings.app_runtime.enabled:
         return {"decision": DECISION_NOT_ENABLED}
 
-    if desktop_actor is not None:
-        user_id, tenant_id = desktop_actor.user_id, desktop_actor.tenant_id
-        subject = {"user_id": user_id, "tenant_id": tenant_id}
-    else:
-        subject = _decode_jwt_subject(access_token) if access_token else None
-        if subject is None:
-            return {"decision": DECISION_LOGIN, "reason": "no_session"}
+    subject = _decode_jwt_subject(access_token) if access_token else None
+    if subject is None:
+        return {"decision": DECISION_LOGIN, "reason": "no_session"}
 
-        user_id = int(subject.get("user_id") or 0)
-        tenant_id = int(subject.get("tenant_id") or 0)
-        if not user_id:
-            return {"decision": DECISION_LOGIN, "reason": "no_session"}
+    user_id = int(subject.get("user_id") or 0)
+    tenant_id = int(subject.get("tenant_id") or 0)
+    if not user_id:
+        return {"decision": DECISION_LOGIN, "reason": "no_session"}
 
-        session_reason = await _session_invalid_reason(user_id, tenant_id, subject, access_token)
-        if session_reason:
-            # Answered as "sign in again" rather than "forbidden": the visitor has
-            # no usable session, and at this point we have not even looked the app
-            # up — saying "forbidden" would imply it exists.
-            return {
-                "decision": DECISION_UNAVAILABLE if session_reason == "auth_service_unavailable" else DECISION_LOGIN,
-                "reason": session_reason,
-            }
+    session_reason = await _session_invalid_reason(user_id, tenant_id, subject, access_token)
+    if session_reason:
+        # Answered as "sign in again" rather than "forbidden": the visitor has
+        # no usable session, and at this point we have not even looked the app
+        # up — saying "forbidden" would imply it exists.
+        return {
+            "decision": DECISION_UNAVAILABLE if session_reason == "auth_service_unavailable" else DECISION_LOGIN,
+            "reason": session_reason,
+        }
 
     app = await _load_app_by_slug(slug)
     if app is None or AppState(app.state) not in ENTRY_VISIBLE_STATES:
         return {"decision": DECISION_NOT_FOUND}
 
-    if desktop_actor is not None and int(app.tenant_id or 0) != int(tenant_id):
-        return {"decision": DECISION_FORBIDDEN}
     set_current_tenant_id(int(app.tenant_id or 0))
-    actor = desktop_actor or await _build_actor(user_id, subject)
+    actor = await _build_actor(user_id, subject)
+    workbench = None
+    if getattr(app, "kind", "app") == "workbench":
+        # F005: a cloud workbench is authorized through the enterprise workbench
+        # it is bound to (F003 levels), never through the hosted app's own grants.
+        workbench = await _cloud_workbench_binding(app)
+        if workbench is None or workbench.get("disabled"):
+            return {"decision": DECISION_NOT_FOUND}
     try:
-        visible = await check_business_action(
-            actor,
-            resource_type="app",
-            resource_id=app.id,
-            action=ENTRY_ACTION,
-        )
+        if workbench is not None:
+            visible = await check_business_action(
+                actor, resource_type=WORKBENCH_RESOURCE_TYPE, resource_id=workbench["id"], action=ENTRY_ACTION
+            )
+        else:
+            visible = await check_business_action(
+                actor,
+                resource_type="app",
+                resource_id=app.id,
+                action=ENTRY_ACTION,
+            )
     except (PermissionServiceUnavailableError, PermissionBackendUnavailableError) as exc:
         logger.error("app_runtime.entry permission engine unavailable slug={} user={}: {}", slug, user_id, exc)
         return {
@@ -198,6 +203,16 @@ async def authorize_entry(
     material = await _identity_material(
         app=app, user_id=user_id, user_name=user_name, subject_kind=subject_kind, request_id=request_id
     )
+    if workbench is not None:
+        try:
+            material["X-BiSheng-Access-Level"] = await _workbench_access_level(actor, workbench["id"])
+        except (PermissionServiceUnavailableError, PermissionBackendUnavailableError) as exc:
+            logger.error("app_runtime.entry permission engine unavailable slug={} user={}: {}", slug, user_id, exc)
+            return {
+                "decision": DECISION_UNAVAILABLE,
+                "code": AppPermissionEngineUnavailableError.Code,
+                "reason": "permission_engine_unavailable",
+            }
     obo_token, obo_expires_at = _issue_obo_token(
         config=obo_config,
         app_id=app.id,
@@ -435,6 +450,45 @@ async def _tenant_disabled(tenant_id: int) -> bool:
     except Exception as exc:
         logger.debug("app_runtime.entry tenant blacklist unavailable tenant={}: {}", tenant_id, exc)
         return False
+
+
+#: F003 resource type of the enterprise workbench a cloud workbench is bound to.
+WORKBENCH_RESOURCE_TYPE = "dsh_market_workbench"
+#: Header telling the cloud service the visitor's level on the workbench (plan §4.4).
+ACCESS_LEVEL_HEADER = "X-BiSheng-Access-Level"
+
+
+async def _cloud_workbench_binding(app) -> dict | None:
+    """The enterprise workbench record bound to a cloud workbench's app, or ``None``."""
+    from starlette.concurrency import run_in_threadpool
+
+    from bisheng.core.database import get_sync_db_session
+    from bisheng.dsh_market.domain.workbench_repository import WorkbenchRepository
+
+    repository = WorkbenchRepository(get_sync_db_session)
+    return await run_in_threadpool(repository.cloud_binding, int(app.tenant_id or 0), app.id)
+
+
+async def _workbench_access_level(actor, workbench_id: str) -> str:
+    """``owner`` > ``manager`` > ``viewer`` on the bound workbench; administrators count as managers."""
+    if getattr(actor, "is_global_super", False):
+        return "manager"
+    try:
+        from bisheng.common.permission_identity import check_tenant_admin
+
+        if await check_tenant_admin(int(actor.user_id), int(actor.tenant_id)):
+            return "manager"
+    except Exception as exc:  # the probe is advisory; grants below still decide
+        logger.debug("app_runtime.entry tenant-admin probe failed user={}: {}", actor.user_id, exc)
+    if await check_business_action(
+        actor, resource_type=WORKBENCH_RESOURCE_TYPE, resource_id=workbench_id, action="delete"
+    ):
+        return "owner"
+    if await check_business_action(
+        actor, resource_type=WORKBENCH_RESOURCE_TYPE, resource_id=workbench_id, action="manage_permission"
+    ):
+        return "manager"
+    return "viewer"
 
 
 async def _build_actor(user_id: int, subject: dict):

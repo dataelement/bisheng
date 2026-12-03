@@ -153,10 +153,14 @@ def register() -> None:
         resolve_hosted_app,
     )
     from bisheng.app_publish.domain.services.capability_bus_service import HostedAppDeclarationAdapter
+    from bisheng.app_publish.domain.services.dev_credential_service import (
+        assert_dev_credential_executable,
+        resolve_dev_credential,
+    )
     from bisheng.app_runtime.domain.services import lifecycle_hooks
     from bisheng.app_runtime.domain.services.entry_authz_service import AccessSubjectVerifier
     from bisheng.app_runtime.domain.services.runtime_env_ports import register_capability_env_provider
-    from bisheng.open_api.domain.models.api_credential import SUBJECT_KIND_HOSTED_APP
+    from bisheng.open_api.domain.models.api_credential import SUBJECT_KIND_DEV_CREDENTIAL, SUBJECT_KIND_HOSTED_APP
     from bisheng.open_api.domain.services.credential_validator import SUBJECT_RESOLVERS
     from bisheng.open_api.domain.services.execution_context import SUBJECT_EXECUTION_GUARDS
     from bisheng.open_api.domain.services.model_range_policy import (
@@ -182,6 +186,9 @@ def register() -> None:
     # execution would let a queued task outlive the stop that was supposed to
     # end it, so this pair belongs in one function.
     SUBJECT_EXECUTION_GUARDS[SUBJECT_KIND_HOSTED_APP] = assert_hosted_app_executable
+    # F006: the cloud workbench's local-development credential, same pair, same rule.
+    SUBJECT_RESOLVERS[SUBJECT_KIND_DEV_CREDENTIAL] = resolve_dev_credential
+    SUBJECT_EXECUTION_GUARDS[SUBJECT_KIND_DEV_CREDENTIAL] = assert_dev_credential_executable
     # The capability bus, in three registrations that must land together.
     #
     # ``model_range_policy`` defines two ports and fails closed on both: an

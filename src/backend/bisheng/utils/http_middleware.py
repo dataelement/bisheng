@@ -16,7 +16,6 @@ from bisheng.utils import get_request_ip
 # Paths exempt from tenant context checks (login, env, health, docs, static)
 TENANT_CHECK_EXEMPT_PATHS = (
     "/api/v1/auth/",
-    "/api/v1/internal/app-proxy/desktop-session",
     "/api/v1/user/login",
     "/api/v1/user/regist",
     "/api/v1/user/sso",
@@ -106,6 +105,7 @@ DSH_CREDENTIAL_ROUTES = frozenset(
         ("GET", "/api/v1/dsh/market/catalog"),
         ("GET", "/api/v1/dsh/market/workbenches"),
         ("POST", "/api/v1/dsh/market/sync"),
+        ("POST", "/api/v1/dsh/market/workbenches/access"),
         ("POST", "/api/v1/dsh/chat/completions"),
         ("POST", "/api/v1/dsh/responses"),
         ("POST", "/api/v1/dsh/telemetry/events"),

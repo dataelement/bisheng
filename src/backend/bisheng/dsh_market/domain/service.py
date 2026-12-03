@@ -25,8 +25,8 @@ class MarketService:
             raise LookupError("Plugin not found")
         return plugin
 
-    def imports(self, tenant):
-        return self.repository.imports(tenant)
+    def imports(self, tenant, actor_id=None):
+        return self.repository.imports(tenant, actor_id)
 
     def devices(self, tenant):
         return self.repository.devices(tenant)

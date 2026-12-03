@@ -64,35 +64,6 @@ def tar_bytes(files):
     return result.getvalue()
 
 
-async def test_ac04_source_export_strips_runtime_files_and_preserves_original_code(app_runtime_settings):
-    from bisheng.app_publish.domain.services.source_export import export_archive
-
-    app_runtime_settings()
-    data = export_archive(
-        tar_bytes(
-            {
-                "bisheng-app.yaml": b"name: Demo",
-                "main.py": b"print('editable')",
-                ".env": b"private",
-                "app.db-wal": b"records",
-                ".bisheng/session.json": b"local",
-            }
-        )
-    )
-    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
-        assert archive.getnames() == ["bisheng-app.yaml", "main.py"]
-        assert archive.extractfile("main.py").read() == b"print('editable')"
-
-
-async def test_ac04_source_export_rejects_escape_paths(app_runtime_settings):
-    from bisheng.app_publish.domain.services.source_export import export_archive
-    from bisheng.common.errcode.app_publish import AppPackageInvalidError
-
-    app_runtime_settings()
-    with pytest.raises(AppPackageInvalidError):
-        export_archive(tar_bytes({"../escape.py": b"escape"}))
-
-
 async def test_ac01_unauthenticated_upload_is_denied_before_body_read(monkeypatch):
     from fastapi import FastAPI
     from httpx import ASGITransport, AsyncClient
@@ -119,53 +90,6 @@ async def test_ac01_unauthenticated_upload_is_denied_before_body_read(monkeypatc
         )
     assert response.status_code == 401
     assert not body_read
-
-
-async def test_ac04_source_endpoint_requires_edit_before_reading_archive(monkeypatch):
-    from fastapi import FastAPI
-    from httpx import ASGITransport, AsyncClient
-
-    from bisheng.common.errcode.app_factory import AppManageForbiddenError
-    from bisheng.dsh.api.endpoints import apps
-
-    app = FastAPI()
-    app.include_router(apps.router, prefix="/api/v1")
-    principal = DshPrincipal(tenant_id="2", user_id="31", session_id="device")
-    service = SimpleNamespace(require=AsyncMock(side_effect=AppManageForbiddenError()))
-    app.dependency_overrides[apps.desktop_principal] = lambda: principal
-    app.dependency_overrides[apps.app_service] = lambda: service
-    exported = AsyncMock(return_value=(b"archive", "digest"))
-    monkeypatch.setattr(apps, "source_export", exported)
-    async with AsyncClient(transport=ASGITransport(app), base_url="http://test") as client:
-        denied = await client.get("/api/v1/dsh/apps/app/versions/version/source")
-        assert denied.status_code == 400
-        exported.assert_not_called()
-        service.require.side_effect = None
-        allowed = await client.get("/api/v1/dsh/apps/app/versions/version/source")
-        assert allowed.status_code == 200 and allowed.content == b"archive"
-        assert allowed.headers["x-base-version-id"] == "version"
-        assert allowed.headers["cache-control"] == "no-store"
-        service.require.assert_awaited_with(principal, "app", "edit")
-
-
-async def test_ac03_app_cookie_rechecks_parent_session_and_app_binding(monkeypatch):
-    from bisheng.app_runtime.domain.services import desktop_entry_service as module
-    from bisheng.common.errcode.dsh import DshSessionRevokedError
-
-    principal = DshPrincipal(tenant_id="2", user_id="31", session_id="device")
-    sessions = SimpleNamespace(resolve=AsyncMock(return_value={"principal": principal.model_dump(), "app_id": "first"}))
-    actor = AsyncMock(side_effect=DshSessionRevokedError())
-    monkeypatch.setattr(module, "desktop_app_sessions", AsyncMock(return_value=sessions))
-    monkeypatch.setattr(module, "DesktopAppsService", lambda *args: SimpleNamespace(actor=actor))
-    entry = AsyncMock(return_value={"decision": "allow", "app_id": "different"})
-    monkeypatch.setattr(module, "authorize_entry", entry)
-    verdict = await module.authorize_desktop_entry(slug="reused-slug", access_token="bs-view-test", runtime=object())
-    assert verdict["decision"] == "login"
-    entry.assert_not_called()
-    actor.side_effect = None
-    actor.return_value = SimpleNamespace(user_id=31, tenant_id=2)
-    verdict = await module.authorize_desktop_entry(slug="reused-slug", access_token="bs-view-test", runtime=object())
-    assert verdict == {"decision": "forbidden", "reason": "application_identity_changed"}
 
 
 async def test_desktop_submission_persists_revalidatable_origin(
@@ -209,3 +133,161 @@ async def test_desktop_submission_persists_revalidatable_origin(
         }
         assert deployment.authorization_context["actor"] == {"subject_type": "user", "subject_id": 31, "tenant_id": 1}
     pipeline.enqueue_pipeline.assert_awaited_once_with(result.deployment_id)
+
+
+# ---------------------------------------------------------------------------
+# v3.1.0 F005: cloud workbench gate on the Desktop entrance
+# ---------------------------------------------------------------------------
+
+
+def _manifest(kind):
+    return SimpleNamespace(is_workbench=(kind == "workbench"), kind=kind)
+
+
+async def test_desktop_accept_hands_the_pipeline_a_cloud_workbench_gate(monkeypatch, tmp_path):
+    from bisheng.app_publish.domain.services import desktop_publish_service as module
+
+    accepted = AsyncMock(return_value=SimpleNamespace(app_id="app", version_id="v2", deployment_id="deploy"))
+    monkeypatch.setattr(module.PublishPipelineService, "accept", accepted)
+    await module.DesktopPublishService(app_service()).accept(
+        DshPrincipal(tenant_id="2", user_id="31", session_id="device"), tmp_path / "package.tgz"
+    )
+    gate = accepted.await_args.kwargs["manifest_gate"]
+    assert callable(gate)
+    # A plain hosted app is never gated.
+    await gate(_manifest("app"), None)
+
+
+async def test_first_cloud_workbench_publish_needs_the_cloud_menu(monkeypatch):
+    from bisheng.app_publish.domain.services import desktop_publish_service as module
+    from bisheng.common.errcode.app_publish import AppCloudWorkbenchPermissionError
+
+    actor = SimpleNamespace(user_id=31, tenant_id=2, user_name="editor", is_global_super=False)
+    monkeypatch.setattr(module, "_is_administrator", AsyncMock(return_value=False))
+    holds = AsyncMock(return_value=False)
+    monkeypatch.setattr(module, "_holds_cloud_menu", holds)
+    gate = module.cloud_workbench_gate(actor)
+    with pytest.raises(AppCloudWorkbenchPermissionError):
+        await gate(_manifest("workbench"), None)
+    holds.assert_awaited_once_with(actor)
+    holds.return_value = True
+    await gate(_manifest("workbench"), None)
+    # Administrators never need the menu.
+    monkeypatch.setattr(module, "_is_administrator", AsyncMock(return_value=True))
+    holds.return_value = False
+    await gate(_manifest("workbench"), None)
+
+
+async def test_cloud_workbench_update_needs_manager_level_on_the_bound_workbench(monkeypatch):
+    from bisheng.app_publish.domain.services import desktop_publish_service as module
+    from bisheng.common.errcode.app_publish import AppCloudWorkbenchManageRequiredError
+
+    actor = SimpleNamespace(user_id=31, tenant_id=2, user_name="editor", is_global_super=False)
+    app = SimpleNamespace(id="app-1", kind="workbench")
+    monkeypatch.setattr(module, "_is_administrator", AsyncMock(return_value=False))
+    manages = AsyncMock(return_value=False)
+    monkeypatch.setattr(module, "_manages_bound_workbench", manages)
+    gate = module.cloud_workbench_gate(actor)
+    with pytest.raises(AppCloudWorkbenchManageRequiredError):
+        await gate(_manifest("workbench"), app)
+    manages.assert_awaited_once_with(actor, app)
+    manages.return_value = True
+    await gate(_manifest("workbench"), app)
+
+
+async def test_bound_workbench_manager_check_uses_the_market_decision(monkeypatch):
+    from bisheng.app_publish.domain.services import desktop_publish_service as module
+    from bisheng.dsh_market.domain import permission as market_permission
+
+    actor = SimpleNamespace(user_id=31, tenant_id=2, user_name="editor", is_global_super=False)
+    app = SimpleNamespace(id="app-1")
+    record = {"id": "w" * 32, "tenant_id": 2, "revision": 3}
+    repository = SimpleNamespace(permission_record_for_app=lambda tenant, app_id: record if app_id == "app-1" else None)
+    monkeypatch.setattr(module, "get_workbench_service", lambda: SimpleNamespace(repository=repository), raising=False)
+    import bisheng.dsh_market.infrastructure as infrastructure
+
+    monkeypatch.setattr(infrastructure, "get_workbench_service", lambda: SimpleNamespace(repository=repository))
+    decided = AsyncMock(return_value={record["id"]})
+    monkeypatch.setattr(market_permission, "_actionable_ids", decided)
+    assert await module._manages_bound_workbench(actor, app) is True
+    args = decided.await_args.args
+    assert args[1] == market_permission.WORKBENCH_RESOURCE_TYPE and args[3] == market_permission.MANAGE_ACTION
+    assert args[0].user_id == 31 and args[0].tenant_id == 2 and args[0].global_super is False
+    decided.return_value = set()
+    assert await module._manages_bound_workbench(actor, app) is False
+    assert await module._manages_bound_workbench(actor, SimpleNamespace(id="other")) is False
+
+
+async def test_desktop_app_repository_loads_the_app_for_progress_calls(monkeypatch):
+    """F004 kept the Desktop deploy / progress routes; ``DesktopAppsService.require`` reads
+    the application through ``DesktopAppRepository.get`` (lost once in the F001 cherry-pick)."""
+    from contextlib import asynccontextmanager
+
+    from bisheng.app_runtime.domain.repositories import desktop_app_repository as module
+
+    @asynccontextmanager
+    async def session():
+        yield "session"
+
+    monkeypatch.setattr(module, "get_async_db_session", session)
+    monkeypatch.setattr(module.AppDao, "aget", AsyncMock(return_value="app"))
+    assert await module.DesktopAppRepository().get("app-1") == "app"
+    module.AppDao.aget.assert_awaited_once_with("session", "app-1")
+
+
+def test_an_update_cannot_change_the_application_kind():
+    """F005 / F007: a cloud workbench's service stays ``kind=workbench`` and vice versa."""
+    from bisheng.app_publish.domain.schemas.app_manifest import AppManifest
+    from bisheng.app_publish.domain.services.publish_pipeline_service import PublishPipelineService
+    from bisheng.common.errcode.app_publish import AppPackageInvalidError
+
+    base = {"name": "notes", "runtime": "python3.11", "port": 8080}
+    app_manifest = AppManifest.model_validate(base)
+    workbench_manifest = AppManifest.model_validate(
+        {
+            **base,
+            "manifest_version": 2,
+            "delivery": {"mode": "bundle"},
+            "kind": "workbench",
+            "workbench": {"package": "workbench", "service": "service"},
+        }
+    )
+    PublishPipelineService._assert_kind_unchanged(SimpleNamespace(kind="workbench"), workbench_manifest)
+    PublishPipelineService._assert_kind_unchanged(SimpleNamespace(kind="app"), app_manifest)
+    PublishPipelineService._assert_kind_unchanged(SimpleNamespace(kind=None), app_manifest)  # rows before F005
+    with pytest.raises(AppPackageInvalidError) as refused:
+        PublishPipelineService._assert_kind_unchanged(SimpleNamespace(kind="workbench"), app_manifest)
+    assert refused.value.kwargs["details"] == {"reason": "kind_mismatch", "current": "workbench"}
+    with pytest.raises(AppPackageInvalidError):
+        PublishPipelineService._assert_kind_unchanged(SimpleNamespace(kind=None), workbench_manifest)
+
+
+async def test_desktop_detail_names_the_online_version_for_the_owner():
+    """F009: the base for the next submission when the local record lost its deployment."""
+    from bisheng.app_publish.domain.services import desktop_publish_service as module
+
+    service = app_service()
+    service.require.return_value = (
+        SimpleNamespace(user_id=31, tenant_id=2),
+        SimpleNamespace(
+            id="app",
+            slug="visits",
+            name="客户回访台账",
+            kind="workbench",
+            state="online",
+            current_version_id="v1",
+            pending_version_id=None,
+            owner_user_id=10,
+        ),
+    )
+    principal = DshPrincipal(tenant_id="2", user_id="31", session_id="device")
+    assert await module.DesktopPublishService(service).detail(principal, "app") == {
+        "app_id": "app",
+        "slug": "visits",
+        "name": "客户回访台账",
+        "kind": "workbench",
+        "state": "online",
+        "current_version_id": "v1",
+        "pending_version_id": None,
+    }
+    service.require.assert_awaited_once_with(principal, "app", "edit")

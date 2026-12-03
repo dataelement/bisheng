@@ -72,8 +72,12 @@ class AppProvisionService:
         owner_user_id: int,
         tenant_id: int,
         actor: PermissionActor,
+        kind: str = "app",
     ) -> str:
         """Register a new hosted application and return its id.
+
+        ``kind`` (F005) is ``app`` or ``workbench`` — the cloud service of a cloud
+        workbench — and is fixed at creation: every later publish must agree.
 
         The application starts at ``draft``: it exists, it has an owner and an
         entry identity, and nothing is running. Everything after that (version
@@ -96,6 +100,7 @@ class AppProvisionService:
                 # resource owner's tenant that the caller resolved (F049 D5).
                 tenant_id=tenant_id,
                 state=AppState.DRAFT.value,
+                kind=kind,
             )
             await AppDao.acreate(session, row)
             await session.commit()

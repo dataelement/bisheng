@@ -1,4 +1,4 @@
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile
 from pydantic import BaseModel, Field
@@ -11,22 +11,25 @@ from bisheng.common.errcode.dsh_market import (
     MarketWorkbenchArtifactError,
     MarketWorkbenchBundleError,
     MarketWorkbenchConflictError,
+    MarketWorkbenchDisableRequiredError,
     MarketWorkbenchNotFoundError,
 )
 from bisheng.common.request_scope import RequestScope, request_scope
 from bisheng.common.schemas.api import resp_200
 from bisheng.core.context.tenant import tenant_execution_scope
+from bisheng.dsh_market.domain import cloud_workbench_transition
+from bisheng.dsh_market.domain import permission as market_permission
 from bisheng.dsh_market.domain.bundle import MAX_UPLOAD_BYTES, BundleError
 from bisheng.dsh_market.domain.repository import ConflictError
 from bisheng.dsh_market.domain.workbench_bundle import (
     MAX_WORKBENCH_UPLOAD_BYTES,
     WorkbenchBundleError,
 )
-from bisheng.dsh_market.domain.workbench_repository import WorkbenchConflictError
+from bisheng.dsh_market.domain.workbench_repository import WorkbenchConflictError, WorkbenchDisableRequiredError
 from bisheng.dsh_market.domain.workbench_service import WorkbenchArtifactError
 from bisheng.dsh_market.infrastructure import get_market_service, get_workbench_service
 
-from .auth import MarketActor, market_actor, market_admin, market_list_tenant
+from .auth import MarketActor, market_actor, market_admin, market_list_tenant, market_tenant_admin
 
 router = APIRouter(prefix="/dsh/market", tags=["DSH enterprise plugin market"])
 
@@ -49,16 +52,89 @@ async def call_workbench(function, *args, **kwargs):
         raise MarketWorkbenchBundleError(msg=str(exc), validation_error=exc.details()) from exc
     except WorkbenchConflictError as exc:
         raise MarketWorkbenchConflictError(msg=str(exc)) from exc
+    except WorkbenchDisableRequiredError as exc:
+        raise MarketWorkbenchDisableRequiredError(msg=str(exc)) from exc
     except WorkbenchArtifactError as exc:
         raise MarketWorkbenchArtifactError(msg=str(exc)) from exc
     except LookupError as exc:
         raise MarketWorkbenchNotFoundError() from exc
 
 
+async def employee_call(awaitable, not_found):
+    """Map an authorization flow's domain errors the way ``call`` does.
+
+    A hidden item raises the same not-found as a missing one (F022 design 6).
+    """
+    try:
+        return await awaitable
+    except WorkbenchArtifactError as exc:
+        raise MarketWorkbenchArtifactError(msg=str(exc)) from exc
+    except LookupError as exc:
+        raise not_found() from exc
+
+
+def _not_found(resource_type):
+    return (
+        MarketNotFoundError if resource_type == market_permission.PLUGIN_RESOURCE_TYPE else MarketWorkbenchNotFoundError
+    )
+
+
+async def registered_import(resource_type, repository, actor, task):
+    """Register a completed import's item, once.
+
+    An administrator's import is system-owned and visible to all members
+    (F022). A menu holder's import is recorded as pending and raises an
+    approval request; approval makes the holder its owner, visible to nobody
+    else until granted (F003 / F008).
+    """
+    if not actor.admin:
+        from bisheng.dsh_market.domain import import_approval
+
+        return await employee_call(
+            import_approval.submit_import_request(resource_type, repository, actor, task), _not_found(resource_type)
+        )
+    await employee_call(
+        market_permission.ensure_import_registered(
+            resource_type,
+            repository,
+            actor.tenant_id,
+            task,
+            operator_id=actor.user_id,
+            owner_user_id=None if actor.admin else actor.user_id,
+        ),
+        _not_found(resource_type),
+    )
+    return task
+
+
+async def require_manager_action(resource_type, repository, actor, resource_id, action):
+    """Administrators manage everything; menu holders need the item-level action (F003)."""
+    if actor.admin:
+        return
+    await employee_call(
+        market_permission.require_action(actor, resource_type, repository, resource_id, action),
+        _not_found(resource_type),
+    )
+
+
 class ChangeRequest(BaseModel):
     revision: int = Field(ge=1)
     action: Literal["publish", "unpublish", "disable"]
     version_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
+
+
+class WorkbenchChangeRequest(BaseModel):
+    """F005: ``disable`` hides the workbench (and stops a cloud one); ``enable`` reverses it."""
+
+    revision: int = Field(ge=1)
+    action: Literal["disable", "enable"]
+
+
+#: F048 action a workbench transition requires of a menu holder (F003).
+WORKBENCH_TRANSITION_ACTIONS = {
+    "disable": market_permission.DISABLE_ACTION,
+    "enable": market_permission.ENABLE_ACTION,
+}
 
 
 class InstalledPlugin(BaseModel):
@@ -71,6 +147,10 @@ class InstalledPlugin(BaseModel):
 class DeviceReport(BaseModel):
     device_id: str = Field(pattern=r"^[a-zA-Z0-9-]{1,64}$")
     plugins: list[InstalledPlugin] = Field(max_length=500)
+
+
+class WorkbenchAccessRequest(BaseModel):
+    workbench_ids: list[Annotated[str, Field(max_length=64)]] = Field(max_length=market_permission.MAX_ACCESS_IDS)
 
 
 class InstallPolicyChange(BaseModel):
@@ -98,13 +178,13 @@ async def capabilities(
 
 
 @router.get("/admin/install-policy")
-async def read_install_policy(actor: MarketActor = Depends(market_admin), service=Depends(get_market_service)):
+async def read_install_policy(actor: MarketActor = Depends(market_tenant_admin), service=Depends(get_market_service)):
     return resp_200(await call(service.install_policy, actor.tenant_id))
 
 
 @router.patch("/admin/install-policy")
 async def change_install_policy(
-    body: InstallPolicyChange, actor: MarketActor = Depends(market_admin), service=Depends(get_market_service)
+    body: InstallPolicyChange, actor: MarketActor = Depends(market_tenant_admin), service=Depends(get_market_service)
 ):
     return resp_200(await call(service.set_install_policy, actor.tenant_id, body.field, body.allowed))
 
@@ -119,13 +199,22 @@ async def catalog(
     service=Depends(get_market_service),
 ):
     response.headers["Cache-Control"] = "no-store"
-    return resp_200(await call(service.list_plugins, actor.tenant_id, q.strip(), page=page, size=size, employee=True))
+    return resp_200(
+        await employee_call(
+            market_permission.employee_plugins(actor, service.repository, q.strip(), page=page, size=size),
+            MarketNotFoundError,
+        )
+    )
 
 
 @router.get("/plugins/{plugin_id}/versions/{version_id}/artifact")
 async def artifact(
     plugin_id: str, version_id: str, actor: MarketActor = Depends(market_actor), service=Depends(get_market_service)
 ):
+    await employee_call(
+        market_permission.require_visible(actor, market_permission.PLUGIN_RESOURCE_TYPE, service.repository, plugin_id),
+        MarketNotFoundError,
+    )
     data, digest = await call(service.download, actor.tenant_id, plugin_id, version_id)
     gzip_archive = data.startswith(b"\x1f\x8b")
     return Response(
@@ -157,6 +246,8 @@ async def sync(
         report.device_id,
         [v.model_dump() for v in report.plugins],
     )
+    # A plugin missing from the receipt is stopped and disabled by Desktop.
+    receipt["policies"] = await market_permission.visible_policies(actor, receipt["policies"])
     return resp_200(receipt)
 
 
@@ -203,6 +294,10 @@ async def plugins(
     service=Depends(get_market_service),
 ):
     tenant_id = market_list_tenant(actor)
+    if not actor.admin:
+        return resp_200(
+            await market_permission.manager_plugins(actor, service.repository, q.strip(), status, page=page, size=size)
+        )
     with tenant_execution_scope(tenant_id):
         result = await call(service.list_plugins, tenant_id, q.strip(), status, page, size)
     return resp_200(_read_only_list(result) if tenant_id != actor.tenant_id else result)
@@ -210,11 +305,16 @@ async def plugins(
 
 @router.get("/admin/context")
 async def admin_context(actor: MarketActor = Depends(market_admin)):
-    return resp_200({"tenant_id": actor.tenant_id})
+    # ``is_admin`` lets the page keep every management button for administrators;
+    # menu holders get their buttons from per-item resource actions (F003).
+    return resp_200({"tenant_id": actor.tenant_id, "install_policy_editable": actor.admin, "is_admin": actor.admin})
 
 
 @router.get("/admin/plugins/{plugin_id}")
 async def detail(plugin_id: str, actor: MarketActor = Depends(market_admin), service=Depends(get_market_service)):
+    await require_manager_action(
+        market_permission.PLUGIN_RESOURCE_TYPE, service.repository, actor, plugin_id, market_permission.MANAGE_ACTION
+    )
     return resp_200(await call(service.detail, actor.tenant_id, plugin_id))
 
 
@@ -225,6 +325,9 @@ async def delete_plugin(
     actor: MarketActor = Depends(market_admin),
     service=Depends(get_market_service),
 ):
+    await require_manager_action(
+        market_permission.PLUGIN_RESOURCE_TYPE, service.repository, actor, plugin_id, market_permission.DELETE_ACTION
+    )
     return resp_200(await call(service.change, actor.tenant_id, actor.user_id, plugin_id, revision, "delete"))
 
 
@@ -232,6 +335,13 @@ async def delete_plugin(
 async def change(
     plugin_id: str, body: ChangeRequest, actor: MarketActor = Depends(market_admin), service=Depends(get_market_service)
 ):
+    await require_manager_action(
+        market_permission.PLUGIN_RESOURCE_TYPE,
+        service.repository,
+        actor,
+        plugin_id,
+        market_permission.TRANSITION_ACTIONS[body.action],
+    )
     return resp_200(
         await call(
             service.change, actor.tenant_id, actor.user_id, plugin_id, body.revision, body.action, body.version_id
@@ -260,23 +370,27 @@ async def import_bundle(
         data = await file.read(MAX_UPLOAD_BYTES + 1)
         if len(data) > MAX_UPLOAD_BYTES:
             raise MarketBundleError(msg="Upload exceeds 512 MiB")
-        return resp_200(await call(service.import_bundle, actor.tenant_id, actor.user_id, data))
+        task = await call(service.import_bundle, actor.tenant_id, actor.user_id, data)
+        return resp_200(
+            await registered_import(market_permission.PLUGIN_RESOURCE_TYPE, service.repository, actor, task)
+        )
     finally:
         await file.close()
 
 
 @router.get("/admin/imports")
 async def imports(actor: MarketActor = Depends(market_admin), service=Depends(get_market_service)):
-    return resp_200(await call(service.imports, actor.tenant_id))
+    return resp_200(await call(service.imports, actor.tenant_id, None if actor.admin else actor.user_id))
 
 
 @router.post("/admin/imports/{task_id}/resume")
 async def resume_import(task_id: str, actor: MarketActor = Depends(market_admin), service=Depends(get_market_service)):
-    return resp_200(await call(service.validate_import, actor.tenant_id, task_id))
+    task = await call(service.validate_import, actor.tenant_id, task_id)
+    return resp_200(await registered_import(market_permission.PLUGIN_RESOURCE_TYPE, service.repository, actor, task))
 
 
 @router.get("/admin/devices")
-async def devices(actor: MarketActor = Depends(market_admin), service=Depends(get_market_service)):
+async def devices(actor: MarketActor = Depends(market_tenant_admin), service=Depends(get_market_service)):
     return resp_200(await call(service.devices, actor.tenant_id))
 
 
@@ -300,21 +414,25 @@ async def import_workbench(
 ):
     try:
         data = await file.read(MAX_WORKBENCH_UPLOAD_BYTES + 1)
-        return resp_200(await call_workbench(service.import_bundle, actor.tenant_id, actor.user_id, data, display_name))
+        task = await call_workbench(service.import_bundle, actor.tenant_id, actor.user_id, data, display_name)
+        return resp_200(
+            await registered_import(market_permission.WORKBENCH_RESOURCE_TYPE, service.repository, actor, task)
+        )
     finally:
         await file.close()
 
 
 @router.get("/admin/workbenches/imports")
 async def workbench_imports(actor: MarketActor = Depends(market_admin), service=Depends(get_workbench_service)):
-    return resp_200(await call_workbench(service.imports, actor.tenant_id))
+    return resp_200(await call_workbench(service.imports, actor.tenant_id, None if actor.admin else actor.user_id))
 
 
 @router.post("/admin/workbenches/imports/{task_id}/resume")
 async def resume_workbench_import(
     task_id: str, actor: MarketActor = Depends(market_admin), service=Depends(get_workbench_service)
 ):
-    return resp_200(await call_workbench(service.resume, actor.tenant_id, task_id))
+    task = await call_workbench(service.resume, actor.tenant_id, task_id)
+    return resp_200(await registered_import(market_permission.WORKBENCH_RESOURCE_TYPE, service.repository, actor, task))
 
 
 @router.get("/admin/workbenches")
@@ -322,13 +440,41 @@ async def resume_workbench_import(
 async def admin_workbenches(
     page: int = Query(default=1, ge=1),
     size: int = Query(default=20, ge=1, le=100),
+    source: Literal["import", "cloud"] | None = Query(default=None),
     actor: MarketActor = Depends(market_admin),
     service=Depends(get_workbench_service),
 ):
     tenant_id = market_list_tenant(actor)
+    if not actor.admin:
+        return resp_200(
+            await market_permission.manager_workbenches(actor, service.repository, page=page, size=size, source=source)
+        )
     with tenant_execution_scope(tenant_id):
-        result = await call_workbench(service.list, tenant_id, page, size)
+        result = await call_workbench(service.list, tenant_id, page, size, source)
     return resp_200(_read_only_list(result, workbenches=True) if tenant_id != actor.tenant_id else result)
+
+
+@router.post("/admin/workbenches/{workbench_id}/transition")
+async def transition_workbench(
+    workbench_id: str,
+    body: WorkbenchChangeRequest,
+    actor: MarketActor = Depends(market_admin),
+    service=Depends(get_workbench_service),
+):
+    await require_manager_action(
+        market_permission.WORKBENCH_RESOURCE_TYPE,
+        service.repository,
+        actor,
+        workbench_id,
+        WORKBENCH_TRANSITION_ACTIONS[body.action],
+    )
+    try:
+        result = await cloud_workbench_transition.transition(actor, service, workbench_id, body.revision, body.action)
+    except WorkbenchConflictError as exc:
+        raise MarketWorkbenchConflictError(msg=str(exc)) from exc
+    except LookupError as exc:
+        raise MarketWorkbenchNotFoundError() from exc
+    return resp_200(result)
 
 
 @router.delete("/admin/workbenches/{workbench_id}")
@@ -338,6 +484,13 @@ async def delete_workbench(
     actor: MarketActor = Depends(market_admin),
     service=Depends(get_workbench_service),
 ):
+    await require_manager_action(
+        market_permission.WORKBENCH_RESOURCE_TYPE,
+        service.repository,
+        actor,
+        workbench_id,
+        market_permission.DELETE_ACTION,
+    )
     return resp_200(await call_workbench(service.delete, actor.tenant_id, actor.user_id, workbench_id, revision))
 
 
@@ -350,7 +503,33 @@ async def workbenches(
     service=Depends(get_workbench_service),
 ):
     response.headers["Cache-Control"] = "no-store"
-    return resp_200(await call_workbench(service.list, actor.tenant_id, page, size))
+    return resp_200(
+        await employee_call(
+            market_permission.employee_workbenches(actor, service.repository, page=page, size=size),
+            MarketWorkbenchNotFoundError,
+        )
+    )
+
+
+async def require_visible_workbench(actor, service, workbench_id):
+    await employee_call(
+        market_permission.require_visible(
+            actor, market_permission.WORKBENCH_RESOURCE_TYPE, service.repository, workbench_id
+        ),
+        MarketWorkbenchNotFoundError,
+    )
+
+
+@router.post("/workbenches/access")
+async def workbench_access(
+    body: WorkbenchAccessRequest,
+    response: Response,
+    actor: MarketActor = Depends(market_actor),
+    service=Depends(get_workbench_service),
+):
+    """Which installed workbenches the caller may still use (F022 design 9)."""
+    response.headers["Cache-Control"] = "no-store"
+    return resp_200(await market_permission.workbench_access(actor, service.repository, body.workbench_ids))
 
 
 @router.get("/workbenches/{workbench_id}")
@@ -361,6 +540,7 @@ async def workbench_detail(
     service=Depends(get_workbench_service),
 ):
     response.headers["Cache-Control"] = "no-store"
+    await require_visible_workbench(actor, service, workbench_id)
     return resp_200(await call_workbench(service.detail, actor.tenant_id, workbench_id))
 
 
@@ -372,6 +552,7 @@ async def workbench_screenshot(
     actor: MarketActor = Depends(market_actor),
     service=Depends(get_workbench_service),
 ):
+    await require_visible_workbench(actor, service, workbench_id)
     data, metadata = await call_workbench(service.screenshot, actor.tenant_id, workbench_id, version_id, image_id)
     return Response(
         data,
@@ -391,6 +572,7 @@ async def workbench_artifact(
     actor: MarketActor = Depends(market_actor),
     service=Depends(get_workbench_service),
 ):
+    await require_visible_workbench(actor, service, workbench_id)
     data, digest = await call_workbench(service.download, actor.tenant_id, workbench_id, version_id)
     return Response(
         data,

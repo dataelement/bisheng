@@ -69,6 +69,19 @@ class ApprovalRegistry:
                 approver_source_types=["department_admin", "tenant_admin", "direct_user"],
             )
         )
+        registry.register_preset(
+            ApprovalScenarioPreset(
+                scenario_code="dsh_market_import_request",
+                scenario_name="企业插件 / 工作台导入",
+                handler_key="dsh_market_import_request",
+                # v3.1.0 F008: an employee's import of a plugin or workbench package.
+                # Same approver rule as app_publish_request (department administrator
+                # or tenant administrator, applicant skipped); administrators may
+                # configure a pass route, so no mandatory_approval.
+                condition_fields=[],
+                approver_source_types=["department_admin", "tenant_admin", "direct_user"],
+            )
+        )
         return registry
 
     def register_preset(self, preset: ApprovalScenarioPreset) -> None:

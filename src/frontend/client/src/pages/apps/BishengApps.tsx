@@ -7,6 +7,7 @@ import { MODULE_HOME_BODY, MODULE_HOME_INTRO } from '~/components/ModuleHome';
 import { AgentCard } from './components/AgentCard';
 import { AppEmptyState } from './components/AppEmptyState';
 import { AppSearchBar } from './components/AppSearchBar';
+import { AppTypeSegmented } from './components/AppTypeSegmented';
 import { useAppCenter } from './hooks/useAppCenter';
 import { useLocalize, usePrefersMobileLayout } from '~/hooks';
 import { cn } from '~/utils';
@@ -22,6 +23,8 @@ export function BishengApps() {
         hasMore,
         searchQuery,
         setSearchQuery,
+        typeFilter,
+        setTypeFilter,
         fetchApps,
         loadMore,
         togglePin,
@@ -163,6 +166,9 @@ export function BishengApps() {
                     </span>
                 </p>
                 <div className="min-w-0 shrink-0">
+                    <AppTypeSegmented value={typeFilter} onChange={setTypeFilter} />
+                </div>
+                <div className="min-w-0 shrink-0">
                     <AppSearchBar query={searchQuery} onSearch={setSearchQuery} forceExpanded />
                 </div>
             </div>
@@ -184,7 +190,7 @@ export function BishengApps() {
                             <p className="text-[14px] font-normal">{localize('com_list_load_failed')}</p>
                         </div>
                     ) : apps.length === 0 ? (
-                        <AppEmptyState searching={Boolean(searchQuery)} />
+                        <AppEmptyState searching={Boolean(searchQuery) || typeFilter !== 'all'} />
                     ) : (
                         <>
                             <div

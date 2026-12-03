@@ -2,14 +2,14 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import Enum
-from typing import Dict, List, Optional
 
 from sqlalchemy import Column, DateTime, Integer, String, Text, or_, text
 from sqlmodel import Field, func, select, update
 
 from bisheng.common.models.base import SQLModelSerializable
 from bisheng.core.database import get_async_db_session
-from bisheng.core.database.dialect_helpers import JsonType, UPDATE_TIME_SERVER_DEFAULT
+from bisheng.core.database.dialect_helpers import UPDATE_TIME_SERVER_DEFAULT, JsonType
+
 
 class ApprovalRequestTypeEnum(str, Enum):
     DEPARTMENT_KNOWLEDGE_SPACE_FILE_UPLOAD = 'department_knowledge_space_file_upload'
@@ -31,7 +31,7 @@ class ApprovalReviewModeEnum(str, Enum):
     FIRST_RESPONSE_WINS = 'first_response_wins'
 
 class ApprovalRequestBase(SQLModelSerializable):
-    tenant_id: Optional[int] = Field(
+    tenant_id: int | None = Field(
         default=None,
         sa_column=Column(Integer, nullable=False, server_default=text('1'),
                          index=True, comment='Tenant ID'),
@@ -50,27 +50,27 @@ class ApprovalRequestBase(SQLModelSerializable):
     )
     space_id: int = Field(default=0, index=True)
     department_id: int = Field(default=0, index=True)
-    parent_folder_id: Optional[int] = Field(default=None, index=True)
+    parent_folder_id: int | None = Field(default=None, index=True)
     applicant_user_id: int = Field(default=0, index=True)
     applicant_user_name: str = Field(default='', sa_column=Column(String(255), nullable=False))
-    reviewer_user_ids: Optional[List[int]] = Field(default=None, sa_column=Column(JsonType, nullable=True))
+    reviewer_user_ids: list[int] | None = Field(default=None, sa_column=Column(JsonType, nullable=True))
     file_count: int = Field(default=0, index=False)
-    payload_json: Dict = Field(default_factory=dict, sa_column=Column(JsonType, nullable=False))
+    payload_json: dict = Field(default_factory=dict, sa_column=Column(JsonType, nullable=False))
     safety_status: str = Field(
         default=ApprovalSafetyStatusEnum.SKIPPED.value,
         sa_column=Column(String(32), nullable=False, server_default=text("'skipped'")),
     )
-    safety_reason: Optional[str] = Field(default=None, sa_column=Column(Text, nullable=True))
-    decision_reason: Optional[str] = Field(default=None, sa_column=Column(Text, nullable=True))
-    decided_by: Optional[int] = Field(default=None, index=True)
-    decided_at: Optional[datetime] = Field(default=None, sa_column=Column(DateTime, nullable=True))
-    finalized_at: Optional[datetime] = Field(default=None, sa_column=Column(DateTime, nullable=True))
-    message_id: Optional[int] = Field(default=None, index=True)
-    create_time: Optional[datetime] = Field(
+    safety_reason: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
+    decision_reason: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
+    decided_by: int | None = Field(default=None, index=True)
+    decided_at: datetime | None = Field(default=None, sa_column=Column(DateTime, nullable=True))
+    finalized_at: datetime | None = Field(default=None, sa_column=Column(DateTime, nullable=True))
+    message_id: int | None = Field(default=None, index=True)
+    create_time: datetime | None = Field(
         default=None,
         sa_column=Column(DateTime, nullable=False, server_default=text('CURRENT_TIMESTAMP')),
     )
-    update_time: Optional[datetime] = Field(
+    update_time: datetime | None = Field(
         default=None,
         sa_column=Column(
             DateTime,
@@ -81,7 +81,7 @@ class ApprovalRequestBase(SQLModelSerializable):
 
 class ApprovalRequest(ApprovalRequestBase, table=True):
     __tablename__ = 'approval_request'
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int | None = Field(default=None, primary_key=True)
 
 class ApprovalRequestDao(ApprovalRequestBase):
     @classmethod
@@ -93,7 +93,7 @@ class ApprovalRequestDao(ApprovalRequestBase):
             return row
 
     @classmethod
-    async def aget_by_id(cls, request_id: int) -> Optional[ApprovalRequest]:
+    async def aget_by_id(cls, request_id: int) -> ApprovalRequest | None:
         async with get_async_db_session() as session:
             return await session.get(ApprovalRequest, request_id)
 
@@ -113,7 +113,7 @@ class ApprovalRequestDao(ApprovalRequestBase):
         expected_status: str,
         new_status: str,
         decided_by: int,
-        decision_reason: Optional[str],
+        decision_reason: str | None,
     ) -> bool:
         async with get_async_db_session() as session:
             stmt = (
@@ -139,8 +139,8 @@ class ApprovalRequestDao(ApprovalRequestBase):
         *,
         request_id: int,
         status: str,
-        payload_json: Optional[Dict] = None,
-        safety_reason: Optional[str] = None,
+        payload_json: dict | None = None,
+        safety_reason: str | None = None,
     ) -> None:
         values = {'status': status}
         if payload_json is not None:
@@ -176,9 +176,9 @@ class ApprovalRequestDao(ApprovalRequestBase):
     async def alist_all(
         cls,
         *,
-        space_id: Optional[int] = None,
-        statuses: Optional[List[str]] = None,
-    ) -> List[ApprovalRequest]:
+        space_id: int | None = None,
+        statuses: list[str] | None = None,
+    ) -> list[ApprovalRequest]:
         filters = []
         if space_id is not None:
             filters.append(ApprovalRequest.space_id == space_id)
@@ -198,13 +198,13 @@ class ApprovalRequestDao(ApprovalRequestBase):
     async def alist(
         cls,
         *,
-        space_id: Optional[int] = None,
-        applicant_user_id: Optional[int] = None,
-        reviewer_user_id: Optional[int] = None,
-        statuses: Optional[List[str]] = None,
+        space_id: int | None = None,
+        applicant_user_id: int | None = None,
+        reviewer_user_id: int | None = None,
+        statuses: list[str] | None = None,
         page: int = 1,
         page_size: int = 20,
-    ) -> tuple[List[ApprovalRequest], int]:
+    ) -> tuple[list[ApprovalRequest], int]:
         filters = []
         if space_id is not None:
             filters.append(ApprovalRequest.space_id == space_id)

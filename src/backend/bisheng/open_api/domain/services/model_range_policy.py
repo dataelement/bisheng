@@ -45,6 +45,10 @@ SUBJECT_KIND_USER = "user"
 SUBJECT_KIND_APP_SELF = "app_self"
 
 HOSTED_APP_ACTOR_KIND = "hosted_app"
+#: F006: a cloud workbench's local-development credential — the same declared
+#: range, but the subject is the employee the credential was issued to.
+DEV_CREDENTIAL_ACTOR_KIND = "dev_credential"
+CAPABILITY_BUS_ACTOR_KINDS = frozenset({HOSTED_APP_ACTOR_KIND, DEV_CREDENTIAL_ACTOR_KIND})
 
 
 @dataclass(frozen=True, slots=True)
@@ -153,6 +157,30 @@ async def assert_hosted_model_binding(principal: OpenApiPrincipal, requested: st
         raise ModelFaceCatalogUnavailableError(exception=error) from error
 
 
+async def _dev_credential_range(principal: OpenApiPrincipal, access_token: str | None):
+    """F006: the declared range of a development subject; the subject is always the employee.
+
+    The visitor header is optional here — locally the Desktop injects the employee's
+    own token so the service sees the same headers as online — but when present it
+    must name that same employee: a token for somebody else is a forgery, not a
+    delegation.
+    """
+    ref = principal.subject_ref or ""
+    employee = int(principal.authorization_subject_id)
+    if access_token is not None:
+        verified = _access_subject_verifier.verify(access_token, app_id=ref, tenant_id=principal.tenant_id)
+        if verified is None or int(verified.user_id) != employee or getattr(verified, "preview_session", None):
+            raise ModelFaceAccessTokenRefusedError()
+    subject = ResolvedSubject(subject_kind=SUBJECT_KIND_USER, subject_id=employee, app_id=ref)
+    try:
+        declared = await _declaration_port.declared_model_names(ref, principal.tenant_id)
+    except Exception as exc:
+        raise ModelFaceCatalogUnavailableError(exception=exc) from exc
+    if declared is None:
+        raise ModelFaceCatalogUnavailableError()
+    return ModelRange(kind="declared", declared=frozenset(declared)), subject
+
+
 async def resolve_range_and_subject(
     principal: OpenApiPrincipal,
     headers: Mapping[str, str] | None = None,
@@ -178,6 +206,8 @@ async def resolve_range_and_subject(
 
     access_token = _header(headers, ACCESS_TOKEN_HEADER)
 
+    if principal.actor_kind == DEV_CREDENTIAL_ACTOR_KIND:
+        return await _dev_credential_range(principal, access_token)
     if principal.actor_kind != HOSTED_APP_ACTOR_KIND:
         if access_token is not None:
             # No third party is present in local development, so a service
@@ -244,6 +274,8 @@ async def resolve_range_and_subject(
 
 __all__ = [
     "ACCESS_TOKEN_HEADER",
+    "CAPABILITY_BUS_ACTOR_KINDS",
+    "DEV_CREDENTIAL_ACTOR_KIND",
     "END_USER_HEADER",
     "HOSTED_APP_ACTOR_KIND",
     "SUBJECT_KIND_APP_SELF",

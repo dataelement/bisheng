@@ -1,24 +1,34 @@
 import { LoadingState } from "@/components/bs-icons/loading/LoadingState";
-import { Button, notification, Pagination } from "@bisheng/ui";
+import { Button, notification, Pagination, Segmented } from "@bisheng/ui";
+import { useNavigate } from "react-router-dom";
+import { OriginCell, StatusCell } from "./MarketOriginCells";
 import { usePaginationLocale } from "@/hooks/usePaginationLocale";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/bs-ui/dialog";
 import { bsConfirm } from "@/components/bs-ui/alertDialog/useConfirm";
+import { PermissionDialog } from "@/components/bs-comp/permission/PermissionDialog";
+import { hasResourceAction, useResourceActions } from "@/components/bs-comp/permission/useResourceActions";
 import { showApiError } from "@/controllers/request";
 import { getMarketContext, type MarketPage } from "@/controllers/API/dshMarket";
 import {
     deleteMarketWorkbench, getMarketWorkbench, listMarketWorkbenches, listWorkbenchImports,
-    resumeWorkbenchImport,
+    resumeWorkbenchImport, transitionMarketWorkbench,
 } from "@/controllers/API/dshWorkbenches";
 import type { MarketWorkbench, MarketWorkbenchDetail, MarketWorkbenchRow, WorkbenchImport } from "@/controllers/API/dshWorkbenches";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { InstallPolicySettings } from "./InstallPolicySettings";
 import { WorkbenchImportDialog } from "./WorkbenchImportDialog";
 
 export function WorkbenchMarketSection() {
-    const { t } = useTranslation(["dshMarket", "api_errors"]);
+    const { t } = useTranslation(["dshMarket", "api_errors", "permission"]);
     const paginationLocale = usePaginationLocale();
     const [tenant, setTenant] = useState<number | null>(null);
+    const [installPolicyEditable, setInstallPolicyEditable] = useState(false);
+    const [isAdmin, setIsAdmin] = useState(false);
     const [page, setPage] = useState(1);
+    // F007: the management table filters by where a workbench came from.
+    const [source, setSource] = useState<"all" | "import" | "cloud">("all");
+    const navigate = useNavigate();
     const [data, setData] = useState<MarketPage<MarketWorkbenchRow> | null>(null);
     const [imports, setImports] = useState<WorkbenchImport[]>([]);
     const [detail, setDetail] = useState<MarketWorkbenchDetail | null>(null);
@@ -27,6 +37,11 @@ export function WorkbenchMarketSection() {
     const [busy, setBusy] = useState(false);
     const [uploadOpen, setUploadOpen] = useState(false);
     const [refresh, setRefresh] = useState(0);
+    const [permissionTarget, setPermissionTarget] = useState<MarketWorkbench | null>(null);
+    // Who may see each enterprise workbench is set per workbench (F022).
+    const { actions } = useResourceActions("dsh_market_workbench", (data?.data ?? []).map(row => row.id), ["manage_permission", "delete", "publish", "unpublish"]);
+    // Administrators keep every button; a menu holder's follow the item's actions (F003).
+    const can = (id: string, action: string) => isAdmin || hasResourceAction(actions, id, action);
     const mounted = useRef(true);
     const deletion = useRef<AbortController | null>(null);
     const deleteLock = useRef(false);
@@ -41,7 +56,12 @@ export function WorkbenchMarketSection() {
     useEffect(() => {
         if (tenant !== null) return;
         let active = true;
-        getMarketContext().then(value => { if (active) setTenant(value.tenant_id); })
+        getMarketContext().then(value => {
+            if (!active) return;
+            setTenant(value.tenant_id);
+            setInstallPolicyEditable(value.install_policy_editable === true);
+            setIsAdmin(value.is_admin === true);
+        })
             .catch(() => { if (active) setError(true); });
         return () => { active = false; };
     }, [tenant, refresh]);
@@ -49,14 +69,14 @@ export function WorkbenchMarketSection() {
         if (tenant === null) return;
         const controller = new AbortController();
         setLoading(true); setError(false);
-        listMarketWorkbenches(tenant, page, controller.signal).then(result => {
+        listMarketWorkbenches(tenant, page, controller.signal, source === "all" ? undefined : source).then(result => {
             if (controller.signal.aborted) return;
             if (page > 1 && result.data.length === 0) setPage(Math.max(1, Math.ceil(result.total / 20)));
             setData(result);
         }).catch(() => { if (!controller.signal.aborted) setError(true); })
             .finally(() => { if (!controller.signal.aborted) setLoading(false); });
         return () => controller.abort();
-    }, [tenant, page, refresh]);
+    }, [tenant, page, refresh, source]);
     useEffect(() => {
         if (tenant === null || !canManage) return;
         let active = true;
@@ -64,6 +84,19 @@ export function WorkbenchMarketSection() {
             .catch(() => { if (active) setError(true); });
         return () => { active = false; };
     }, [tenant, refresh, canManage]);
+    async function handleTransition(row: MarketWorkbench) {
+        if (tenant === null || busy) return;
+        setBusy(true);
+        try {
+            await transitionMarketWorkbench(row.id, row.revision, row.disabled ? "enable" : "disable", tenant);
+            reload();
+        } catch (failure) {
+            showApiError(failure);
+        } finally {
+            setBusy(false);
+        }
+    }
+
     async function openDetail(id: string) {
         const sequence = ++detailRequest.current;
         try {
@@ -111,19 +144,34 @@ export function WorkbenchMarketSection() {
                 {t("workbenchImport")}
             </Button>}
         </header>
+        {canManage && installPolicyEditable && tenant !== null && (
+            <InstallPolicySettings tenant={tenant} fields={["allow_third_party_workbenches"]} />
+        )}
         {error && <div role="alert" className="text-red-600 flex items-center gap-3">{t("loadFailed")}
             <Button variant="outlined" color="default" onClick={reload}>{t("retry")}</Button></div>}
+        {canManage && <Segmented aria-label={t("origin")} value={source} onChange={value => { setSource(value as typeof source); setPage(1); }}
+            options={[{ value: "all", label: t("originAll") }, { value: "import", label: t("originFilterImport") }, { value: "cloud", label: t("originFilterCloud") }]} />}
         {loading || (!data && !error) ? <LoadingState size="panel" label={t("loading")} /> : <div className="border rounded-lg overflow-x-auto">
             <table className="w-full text-sm text-left"><thead className="bg-muted"><tr>
-                {["workbenchName", "version", "workbenchIdentity", "updated", ...(canManage ? ["actions"] : [])].map(key =>
+                {["workbenchName", "version", "origin", "status", "workbenchIdentity", "updated", ...(canManage ? ["actions"] : [])].map(key =>
                     <th className="p-4" key={key}>{t(key)}</th>)}
             </tr></thead><tbody>{data?.data.map(row => <tr key={row.id} className="border-t">
-                <td className="p-4"><strong>{row.display_name}</strong><p className="text-muted-foreground max-w-md">{row.description}</p></td>
+                <td className="p-4"><strong>{row.display_name}</strong>
+                    {"source" in row && row.source === "cloud" && <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-xs">{t("cloudTag")}</span>}
+                    {"disabled" in row && row.disabled && <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">{t("disabledTag")}</span>}
+                    <p className="text-muted-foreground max-w-md">{row.description}</p></td>
                 <td className="p-4">{row.current_version.version}</td>
+                <OriginCell row={row} />
+                <StatusCell row={row} />
                 <td className="p-4">{row.workbench_key || row.legacy_id}</td>
                 <td className="p-4">{new Date(/(?:Z|[+-]\d{2}:\d{2})$/.test(row.updated_at) ? row.updated_at : `${row.updated_at}Z`).toLocaleString()}</td>
-                {canManage && "revision" in row && <td className="p-4"><div className="flex gap-2"><Button variant="outlined" color="default" onClick={() => void openDetail(row.id)}>{t("details")}</Button>
-                    <Button variant="outlined" color="danger" disabled={busy} onClick={() => handleDelete(row)}>{t("delete")}</Button></div></td>}
+                {canManage && "revision" in row && <td className="p-4"><div className="flex gap-2"><Button variant="outlined" color="default"
+                    onClick={() => (row.source === "cloud" ? navigate(`/build/plugins/workbenches/${row.id}`) : void openDetail(row.id))}>{t("details")}</Button>
+                    {can(row.id, "manage_permission") && <Button variant="outlined" color="default" disabled={busy}
+                        onClick={() => setPermissionTarget(row)}>{t("permission:dialog.tabGrant")}</Button>}
+                    {row.source === "cloud" && can(row.id, row.disabled ? "publish" : "unpublish") && <Button variant="outlined" color="default" disabled={busy}
+                        onClick={() => void handleTransition(row)}>{t(row.disabled ? "workbenchEnable" : "workbenchDisable")}</Button>}
+                    {can(row.id, "delete") && <Button variant="outlined" color="danger" disabled={busy} onClick={() => handleDelete(row)}>{t("delete")}</Button>}</div></td>}
             </tr>)}</tbody></table>
             {data?.data.length === 0 && <p className="p-10 text-center text-muted-foreground">{t("workbenchEmpty")}</p>}
         </div>}
@@ -148,7 +196,7 @@ export function WorkbenchMarketSection() {
                     finally { setBusy(false); }
                 }}>{t("resume")}</Button>
             </div>)}</section>}
-        {canManage && uploadOpen && tenant !== null && <WorkbenchImportDialog key={tenant} tenant={tenant}
+        {canManage && uploadOpen && tenant !== null && <WorkbenchImportDialog key={tenant} tenant={tenant} employee={!isAdmin}
             onClose={() => setUploadOpen(false)} onImported={reload} />}
         <Dialog open={canManage && Boolean(detail)} onOpenChange={open => { if (!open) setDetail(null); }}>
             <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
@@ -165,5 +213,8 @@ export function WorkbenchMarketSection() {
                     </div></>}
             </DialogContent>
         </Dialog>
+        {permissionTarget && <PermissionDialog open onOpenChange={open => { if (!open) setPermissionTarget(null); }}
+            resourceType="dsh_market_workbench" resourceId={permissionTarget.id}
+            resourceName={permissionTarget.display_name} allowAllMembers />}
     </section>;
 }

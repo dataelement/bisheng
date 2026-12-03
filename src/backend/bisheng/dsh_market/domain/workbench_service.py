@@ -49,11 +49,11 @@ class WorkbenchService:
             return self.repository.finish_import(tenant, task_id, error=str(exc))
         return self.repository.finish_import(tenant, task_id, manifest, len(data))
 
-    def imports(self, tenant):
-        return self.repository.imports(tenant)
+    def imports(self, tenant, actor_id=None):
+        return self.repository.imports(tenant, actor_id)
 
-    def list(self, tenant, page=1, size=20):
-        return self.repository.list(tenant, page, size)
+    def list(self, tenant, page=1, size=20, source=None):
+        return self.repository.list(tenant, page, size, source=source)
 
     def detail(self, tenant, workbench_id):
         result = self.repository.get(tenant, workbench_id)
@@ -63,6 +63,10 @@ class WorkbenchService:
 
     def delete(self, tenant, actor, workbench_id, revision):
         return self.repository.delete(tenant, workbench_id, revision)
+
+    def set_disabled(self, tenant, workbench_id, revision, disabled):
+        """Disable / enable the workbench record (F005); the cloud service is linked by the caller."""
+        return self.repository.set_disabled(tenant, workbench_id, revision, disabled)
 
     def download(self, tenant, workbench_id, version_id):
         snapshot = self.repository.current_version_snapshot(tenant, workbench_id, version_id)

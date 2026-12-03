@@ -44,6 +44,7 @@ from bisheng.common.request_scope import (
 from bisheng.common.services.config_service import settings
 from bisheng.department.api.endpoints.department_flow import router as department_flow_router
 from bisheng.department.api.router import router as department_router
+from bisheng.dev_toolkit.api.router import cloud_workbench_guide_router
 from bisheng.dev_toolkit.api.router import router as dev_toolkit_router
 from bisheng.dsh.api.router import router as dsh_router
 from bisheng.dsh_market.api.router import router as dsh_market_router
@@ -248,6 +249,9 @@ router.include_router(app_publish_v1_router, request_scope=S.TENANT)
 # key, so flipping it needs a restart — the existing semantics of that config.
 if settings.open_platform.enabled:
     router.include_router(dev_toolkit_router, request_scope=S.PUBLIC)
+# F009: the「云端工作台」guide follows the app runtime, not the open platform; one mount, never both.
+if settings.app_runtime.enabled or settings.open_platform.enabled:
+    router.include_router(cloud_workbench_guide_router, request_scope=S.PUBLIC)
 
 # /api/v2 carries ONE router-level dependency. ``verify_open_api_access``
 # authenticates the bearer, then reads the ``@open_api_scope`` marker off the

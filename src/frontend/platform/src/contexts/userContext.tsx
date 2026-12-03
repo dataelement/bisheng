@@ -202,6 +202,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
                     'log',
                     'knowledge',
                     'build',
+                    'plugin_workbench',
                     'evaluation',
                     'system_config',
                     'mark_task',
@@ -251,6 +252,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
                     // 403
                     const MENU_KEY_MAP: Record<string, string> = {
                         '/dashboard': 'board',
+                        '/build/plugins': 'plugin_workbench',
                         '/build/apps': 'build',
                         '/filelib': 'knowledge',
                         '/dataset': 'dataset',

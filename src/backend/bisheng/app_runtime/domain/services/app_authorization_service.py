@@ -22,6 +22,18 @@ from bisheng.permission.application.identity import (
     set_current_permission_actor,
 )
 
+#: F007: how an enterprise workbench's actions reach the cloud service bound to it
+#: (plan v1.4 §3.4 「谁能看、能做什么」). ``visible`` alone buys nothing here: a viewer
+#: uses the workbench in the Desktop and never enters the management page.
+WORKBENCH_TO_APP_ACTIONS: dict[str, tuple[str, ...]] = {
+    "manage_permission": ("edit", "publish", "unpublish", "manage_permission"),
+    "delete": ("delete",),
+}
+
+
+def is_cloud_workbench(app) -> bool:
+    return getattr(app, "kind", None) == "workbench"
+
 
 class AppAuthorizationService:
     """Application policy owns validity; F048 alone owns permission decisions."""
@@ -83,6 +95,23 @@ class AppAuthorizationService:
             raise PermissionDeniedError(reason="unsupported_operation") from exc
         actor = await cls.resolve_actor(identity)
         cls.validate_facts(app, actor)
+        if is_cloud_workbench(app):
+            # F007: the cloud service of a cloud workbench is governed by the enterprise
+            # workbench it is bound to. Its own grant management is closed so the two
+            # permission sets cannot drift apart (plan v1.4 §4.4).
+            if purpose is AppOperation.GRANT_MANAGE:
+                raise PermissionDeniedError(reason="use_workbench_permission")
+            granted = await cls._cloud_workbench_actions(identity, actor, app)
+            if purpose is AppOperation.MANAGEMENT_READ:
+                if MANAGEMENT_ACTIONS.intersection(granted):
+                    return app
+                raise PermissionDeniedError(
+                    reason="management_action_required", required_actions=sorted(MANAGEMENT_ACTIONS)
+                )
+            actions = required_actions(purpose, resume=resume)
+            if not set(actions).issubset(granted):
+                raise PermissionDeniedError(reason="action_required", required_actions=list(actions))
+            return app
         if purpose is AppOperation.MANAGEMENT_READ:
             for action in APP_ACTIONS:
                 if action not in MANAGEMENT_ACTIONS:
@@ -111,12 +140,15 @@ class AppAuthorizationService:
     async def management_actions(cls, identity, loaded_apps) -> dict[str, frozenset[str]]:
         actor = await cls.resolve_actor(identity)
         candidates = []
+        workbenches = []
         for app in loaded_apps:
             try:
                 cls.validate_facts(app, actor)
             except AppNotFoundError:
                 continue
             candidates.append(app.id)
+            if is_cloud_workbench(app):
+                workbenches.append(app)
         if not candidates:
             return {}
         token = set_current_permission_actor(actor)
@@ -124,6 +156,54 @@ class AppAuthorizationService:
             actions = await batch_check_business_actions(
                 identity, resource_type="app", resource_ids=candidates, actions=APP_ACTIONS
             )
+            actions = dict(actions)
+            for app in workbenches:
+                # F007: a cloud workbench's managers reach its service through the
+                # enterprise workbench's grants (plan v1.4 §4.4).
+                mapped = await cls._bound_workbench_actions(identity, actor, app)
+                actions[app.id] = frozenset(actions.get(app.id, frozenset())) | mapped
         finally:
             reset_current_permission_actor(token)
         return {app_id: value for app_id, value in actions.items() if MANAGEMENT_ACTIONS.intersection(value)}
+
+    @classmethod
+    async def _cloud_workbench_actions(cls, identity, actor, app) -> frozenset[str]:
+        """The application's own actions plus those derived from the bound workbench (F007)."""
+        token = set_current_permission_actor(actor)
+        try:
+            own = await batch_check_business_actions(
+                identity, resource_type="app", resource_ids=[app.id], actions=APP_ACTIONS
+            )
+            return frozenset(own.get(app.id, frozenset())) | await cls._bound_workbench_actions(identity, actor, app)
+        finally:
+            reset_current_permission_actor(token)
+
+    @staticmethod
+    async def _bound_workbench_actions(identity, actor, app) -> frozenset[str]:
+        """Map the bound enterprise workbench's F048 actions onto application actions.
+
+        A manager (``manage_permission`` on the workbench) may read, maintain, disable /
+        enable and grant; the owner (``delete``) may also delete. Administrators already
+        hold every action on both sides. No binding, or no grant, maps to nothing.
+        """
+        from starlette.concurrency import run_in_threadpool
+
+        from bisheng.core.database import get_sync_db_session
+        from bisheng.dsh_market.domain.permission import WORKBENCH_RESOURCE_TYPE
+        from bisheng.dsh_market.domain.workbench_repository import WorkbenchRepository
+
+        binding = await run_in_threadpool(
+            WorkbenchRepository(get_sync_db_session).cloud_binding, int(app.tenant_id or 0), app.id
+        )
+        if not binding:
+            return frozenset()
+        granted = await batch_check_business_actions(
+            identity,
+            resource_type=WORKBENCH_RESOURCE_TYPE,
+            resource_ids=[binding["id"]],
+            actions=WORKBENCH_TO_APP_ACTIONS.keys(),
+        )
+        mapped: set[str] = set()
+        for action in granted.get(binding["id"], frozenset()):
+            mapped.update(WORKBENCH_TO_APP_ACTIONS.get(action, ()))
+        return frozenset(mapped)

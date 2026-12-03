@@ -229,6 +229,32 @@ class SourceImageDelivery(BaseModel):
 DeliveryInput = Annotated[BundleDelivery | ImageDelivery | SourceImageDelivery, Field(discriminator="mode")]
 
 
+class WorkbenchSection(BaseModel):
+    """``workbench:`` of a cloud workbench project (v3.1.0 F005, plan §4.2).
+
+    ``package`` is the workbench package directory (validated like an enterprise
+    workbench import); ``service`` is the cloud service directory, the only part
+    that gets built. Both are package-relative directory names.
+    """
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    package: str = Field(default="workbench", min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_.-]+$")
+    service: str = Field(default="service", min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_.-]+$")
+    #: Filled by the server when a release is accepted, from the workbench
+    #: package's own ``package.json`` (F009, plan §3 "版本记录" / AC-17). Whatever
+    #: a project writes here is replaced, so the version record always shows the
+    #: package version that was actually submitted.
+    package_name: str | None = Field(default=None, max_length=214)
+    package_version: str | None = Field(default=None, max_length=64)
+
+    @model_validator(mode="after")
+    def _distinct_directories(self) -> WorkbenchSection:
+        if self.package == self.service:
+            raise ValueError("workbench.package and workbench.service must be different directories")
+        return self
+
+
 class AppManifest(BaseModel):
     """The parsed ``bisheng-app.yaml``. Unknown keys are an error, not a warning."""
 
@@ -236,6 +262,10 @@ class AppManifest(BaseModel):
 
     manifest_version: int = Field(default=1, ge=1)
     delivery: DeliveryInput | None = None
+    #: ``app`` (hosted application, the default) or ``workbench`` (cloud
+    #: workbench: a workbench package plus its cloud service; F005 plan §4.2).
+    kind: Literal["app", "workbench"] = "app"
+    workbench: WorkbenchSection | None = None
     name: str = Field(min_length=1, max_length=64)
     description: str | None = Field(default=None, max_length=500)
     icon: str | None = Field(default=None, max_length=256, description="Package-relative path to the icon file")
@@ -266,6 +296,21 @@ class AppManifest(BaseModel):
         else:
             raise ValueError("unsupported manifest_version")
         return document
+
+    @model_validator(mode="after")
+    def _workbench_section_matches_kind(self) -> AppManifest:
+        if self.kind == "workbench":
+            if self.workbench is None:
+                raise ValueError("kind: workbench requires a workbench section")
+            if self.delivery_mode != "bundle":
+                raise ValueError("kind: workbench requires delivery.mode bundle")
+        elif self.workbench is not None:
+            raise ValueError("workbench section is only valid with kind: workbench")
+        return self
+
+    @property
+    def is_workbench(self) -> bool:
+        return self.kind == "workbench"
 
     @property
     def delivery_mode(self) -> str:

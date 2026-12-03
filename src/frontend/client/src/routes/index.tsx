@@ -37,7 +37,6 @@ const AppChat = lazy(() => import("@/pages/appChat"));
 const AppChatEntry = lazy(() => import("@/pages/appChat/AppChatEntry"));
 const AppCenter = lazy(() => import("@/pages/apps").then(module => ({ default: module.AppCenter })));
 const BishengApps = lazy(() => import("@/pages/apps/BishengApps").then(module => ({ default: module.BishengApps })));
-const CloudWorkbenches = lazy(() => import("@/pages/apps/CloudWorkbenches").then(module => ({ default: module.CloudWorkbenches })));
 const ExplorePlaza = lazy(() => import("@/pages/apps/explore"));
 const Share = lazy(() => import("@/pages/share"));
 const SkillCenterPage = lazy(() =>
@@ -285,8 +284,13 @@ export const router = createBrowserRouter(
                   ),
                   children: [
                     { index: true, element: suspended(<BishengApps />) },
-                    { path: "cloud-workbenches", element: suspended(<CloudWorkbenches />) },
                   ],
+                },
+                {
+                  // v3.1.0-alpha1 F001: the standalone cloud-workbench page is gone; hosted apps live in
+                  // the app center and square. Keep the address so bookmarks land on the app center.
+                  path: "apps/cloud-workbenches",
+                  element: <Navigate to="/apps" replace />,
                 },
                 {
                   path: "apps/explore",

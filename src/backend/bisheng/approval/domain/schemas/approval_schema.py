@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from enum import Enum
-from typing import Dict, List, Optional
 
 from pydantic import BaseModel, Field
 
@@ -18,7 +17,7 @@ class DepartmentKnowledgeSpaceApprovalSettings(BaseModel):
 
 class ApprovalRequestDecisionReq(BaseModel):
     action: ApprovalDecisionActionEnum
-    reason: Optional[str] = Field(default=None, max_length=2000)
+    reason: str | None = Field(default=None, max_length=2000)
 
 
 class ApprovalRequestResp(BaseModel):
@@ -28,21 +27,21 @@ class ApprovalRequestResp(BaseModel):
     review_mode: str
     space_id: int
     department_id: int
-    parent_folder_id: Optional[int] = None
+    parent_folder_id: int | None = None
     applicant_user_id: int
     applicant_user_name: str
-    reviewer_user_ids: List[int] = Field(default_factory=list)
+    reviewer_user_ids: list[int] = Field(default_factory=list)
     file_count: int
-    payload_json: Dict
+    payload_json: dict
     safety_status: str
-    safety_reason: Optional[str] = None
-    decision_reason: Optional[str] = None
-    decided_by: Optional[int] = None
-    message_id: Optional[int] = None
-    create_time: Optional[str] = None
-    update_time: Optional[str] = None
+    safety_reason: str | None = None
+    decision_reason: str | None = None
+    decided_by: int | None = None
+    message_id: int | None = None
+    create_time: str | None = None
+    update_time: str | None = None
 
 
 class ApprovalRequestListResp(BaseModel):
-    data: List[ApprovalRequestResp] = Field(default_factory=list)
+    data: list[ApprovalRequestResp] = Field(default_factory=list)
     total: int = 0

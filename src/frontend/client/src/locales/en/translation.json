@@ -1373,6 +1373,12 @@
   "com_app": {
     "all": "All",
     "bisheng_apps": "Bisheng apps",
+    "type_all": "All types",
+    "type_hosted_app": "Hosted app",
+    "type_assistant": "Assistant",
+    "type_workflow": "Workflow",
+    "type_filter": "Filter by type",
+    "type_empty": "No apps of this type yet",
     "center_title": "App Center",
     "empty_title": "No recently used apps",
     "search_empty_title": "No matching apps",
@@ -2479,6 +2485,7 @@
   "com_approval_app_publish_field_owner": "Owner",
   "com_approval_app_publish_field_source": "Source",
   "com_approval_app_publish_source_cli": "CLI import",
+  "com_approval_app_publish_source_desktop": "Published from Client",
   "com_approval_app_publish_source_platform": "Built on platform",
   "com_approval_app_publish_field_release_kind": "Release type",
   "com_approval_app_publish_kind_initial": "Initial release",
@@ -3370,5 +3377,6 @@
     "localLogoutUnconfirmed": "Signed out locally. Server revocation could not be confirmed.",
     "retry": "Retry",
     "loading": "Restoring your session…"
-  }
+  },
+  "com_notifications_action_request_market_import": "submitted an import request for '{{target}}' (enterprise plugin / workbench)"
 }
