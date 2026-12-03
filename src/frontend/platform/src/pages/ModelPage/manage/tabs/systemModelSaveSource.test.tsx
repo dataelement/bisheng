@@ -56,6 +56,7 @@ it.each(cases)('$name saves the edited value and reloads it', async spec => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={client}>{spec.render()}</QueryClientProvider>);
     const save = await screen.findByRole('button', { name: 'model.save' });
+    await waitFor(() => expect(save).toBeEnabled());
     fireEvent.change(screen.getAllByRole('combobox', { name: spec.field })[0], { target: { value: '7' } });
     fireEvent.click(save);
     await waitFor(() => expect(spec.save).toHaveBeenCalledOnce());
@@ -70,6 +71,7 @@ it.each(cases)('$name preserves its draft when saving fails', async spec => {
     const client = new QueryClient();
     render(<QueryClientProvider client={client}>{spec.render()}</QueryClientProvider>);
     const save = await screen.findByRole('button', { name: 'model.save' });
+    await waitFor(() => expect(save).toBeEnabled());
     fireEvent.change(screen.getAllByRole('combobox', { name: spec.field })[0], { target: { value: '7' } });
     fireEvent.click(save);
     await waitFor(() => expect(mocks.notice).toHaveBeenCalledOnce());
@@ -90,8 +92,8 @@ it("saving one column preserves another column's unsaved draft", async () => {
     </QueryClientProvider>);
     const evaluation = within(screen.getByTestId('evaluation'));
     const workflow = within(screen.getByTestId('workflow'));
-    await evaluation.findByRole('button', { name: 'model.save' });
-    await workflow.findByRole('button', { name: 'model.save' });
+    await waitFor(() => expect(evaluation.getByRole('button', { name: 'model.save' })).toBeEnabled());
+    await waitFor(() => expect(workflow.getByRole('button', { name: 'model.save' })).toBeEnabled());
     fireEvent.change(evaluation.getByRole('combobox'), { target: { value: '7' } });
     fireEvent.change(workflow.getByRole('combobox'), { target: { value: '7' } });
     fireEvent.click(evaluation.getByRole('button', { name: 'model.save' }));
@@ -108,7 +110,7 @@ it('saving a prompt keeps unsaved model repairs in that column', async () => {
     mocks.saveKnowledge.mockResolvedValue(undefined);
     const client = new QueryClient();
     render(<QueryClientProvider client={client}><KnowledgeModel llmOptions={options} embeddings={options} onBack={vi.fn()} /></QueryClientProvider>);
-    await screen.findAllByRole('button', { name: 'model.save' });
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'model.save' })[0]).toBeEnabled());
     fireEvent.change(screen.getByRole('combobox', { name: 'model.documentSummaryModel' }), { target: { value: '7' } });
     fireEvent.click(screen.getAllByRole('button', { name: 'model.editPromptButton' })[0]);
     fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'saved prompt' } });
