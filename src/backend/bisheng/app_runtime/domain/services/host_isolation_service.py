@@ -44,5 +44,5 @@ class HostIsolationService:
                     "engine_id": row.engine_id,
                     "network_id": row.network_id,
                     "config_digest": row.config_digest,
-                    "descriptor": expected["descriptor"],
+                    "descriptor": row.descriptor if row.descriptor is not None else expected["descriptor"],
                 }

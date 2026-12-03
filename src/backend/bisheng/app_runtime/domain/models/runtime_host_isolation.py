@@ -21,3 +21,4 @@ class RuntimeHostIsolationReport(SQLModelSerializable, table=True):
     valid_until: datetime
     status: str = Field(max_length=16)
     checks: dict = Field(default_factory=dict, sa_column=Column(JsonType, nullable=False))
+    descriptor: dict | None = Field(default=None, sa_column=Column(JsonType, nullable=True))

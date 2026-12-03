@@ -21,6 +21,7 @@ class Report(BaseModel):
     checked_at: str = Field(max_length=40)
     status: Literal["valid", "failed"]
     checks: dict[str, bool]
+    descriptor: dict | None = None
 
 
 @router.post("/internal/app-runtime/host-isolation-reports")
