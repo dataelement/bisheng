@@ -1356,7 +1356,7 @@ class KnowledgeDocumentDistributionService:
             raise KnowledgeDocumentEntryConflictError()
 
         source_version = await self.version_repository.find_by_knowledge_file_id(source_file_id)
-        # 幂等保护：若已作为目标文档主版本且已是 manager，直接返回
+        # 幂等保护: 若已作为目标文档主版本且已是 manager, 直接返回
         if (
             int(source_file.reference_document_id or 0) == int(target_document_id)
             and source_file.entry_type == KnowledgeFileEntryType.MANAGER.value
@@ -1445,7 +1445,7 @@ class KnowledgeDocumentDistributionService:
             excluded_file_ids=excluded_file_ids,
         )
 
-        # 预写新 manager 权限，避免切换后失去目录/显式权限
+        # 预写新 manager 权限, 避免切换后失去目录/显式权限
         old_source_parent_delete = (
             self.permission_activation_service.build_parent_operation(source_file, action="delete")
             if source_was_manager
@@ -1481,11 +1481,7 @@ class KnowledgeDocumentDistributionService:
 
         # 加锁并发校验并执行原子切换
         target_doc = await self.document_repository.find_by_id_for_update(target_document_id)
-        if (
-            target_doc is None
-            or target_doc.lifecycle_status != "active"
-            or target_doc.primary_version_id is None
-        ):
+        if target_doc is None or target_doc.lifecycle_status != "active" or target_doc.primary_version_id is None:
             raise KnowledgeDocumentDistributionError("target document state changed concurrently")
 
         original_source_doc_id = int(source_version.document_id) if source_version is not None else None
@@ -1563,7 +1559,7 @@ class KnowledgeDocumentDistributionService:
         origin_space = target_manager.original_knowledge_id or target_manager.knowledge_id
         origin_org = target_manager.belonging_organization_id
 
-        # 先释放旧 manager 的入口身份，避免唯一键冲突
+        # 先释放旧 manager 的入口身份, 避免唯一键冲突
         target_manager.original_uploader_id = origin_uploader
         target_manager.original_knowledge_id = origin_space
         target_manager.entry_type = None
@@ -1643,7 +1639,7 @@ class KnowledgeDocumentDistributionService:
         self.session.add(source_file)
         cleanup: KnowledgeFile | None = None
         if source_was_manager and old_source_doc is not None:
-            # 共享空间独立 manager 此前已有独立文档投影，需置失效并创建墓碑清理旧 ES/Milvus 投影
+            # 共享空间独立 manager 此前已有独立文档投影, 需置失效并创建墓碑清理旧 ES/Milvus 投影
             old_source_doc.primary_version_id = None
             old_source_doc.lifecycle_status = "invalid"
             old_source_doc.content_generation += 1
@@ -2049,7 +2045,6 @@ class KnowledgeDocumentDistributionService:
             int(target_document.tenant_id or 0) != command.tenant_id
             or int(target_document.knowledge_id) != command.target_space_id
             or target_document.lifecycle_status != KnowledgeDocumentLifecycleStatus.ACTIVE.value
-            or target_document.predecessor_logic_file_id is not None
         ):
             raise KnowledgeDocumentDistributionError("target document is not eligible for merge")
 
@@ -2074,13 +2069,26 @@ class KnowledgeDocumentDistributionService:
             int(target_document.id),
             for_update=True,
         )
-        if target_entries and not (
-            len(target_entries) == 1
-            and int(target_entries[0].id) == int(target_manager.id)
-            and target_entries[0].entry_type == KnowledgeFileEntryType.MANAGER.value
-            and target_entries[0].entry_status == KnowledgeFileEntryStatus.ACTIVE.value
+        active_managers = [
+            entry
+            for entry in target_entries
+            if entry.entry_type == KnowledgeFileEntryType.MANAGER.value
+            and entry.entry_status == KnowledgeFileEntryStatus.ACTIVE.value
+        ]
+        publish_entries = [
+            entry for entry in target_entries if entry.entry_type == KnowledgeFileEntryType.PUBLISH.value
+        ]
+        other_entries = [
+            entry for entry in target_entries if entry not in active_managers and entry not in publish_entries
+        ]
+        if target_entries and (
+            other_entries or len(active_managers) != 1 or int(active_managers[0].id) != int(target_manager.id)
         ):
             raise KnowledgeDocumentDistributionError("distributed target document cannot be merged")
+        if publish_entries or target_document.predecessor_logic_file_id is not None:
+            # A publish chain is the document's own distribution history, not a
+            # second copy. Shares and other entry types stay ineligible above.
+            self._active_publish_predecessor(target_document, target_entries)
         return source_versions[0], target_primary, target_manager
 
     @staticmethod
@@ -2313,7 +2321,6 @@ class KnowledgeDocumentDistributionService:
         publish.projection_next_retry_at = None
 
         target_document.primary_version_id = int(source_version.id)
-        target_document.predecessor_logic_file_id = int(publish.id)
         target_document.content_generation = (
             max(
                 int(source_document.content_generation),
@@ -2330,6 +2337,29 @@ class KnowledgeDocumentDistributionService:
         self.session.add(publish)
         self.session.add(target_document)
         await self.session.flush()
+        await self._append_publish_to_predecessor_chain(target_document, publish)
+        same_space_publish = next(
+            (
+                entry
+                for entry in await self.file_repository.find_distribution_entries_by_document_id(
+                    int(target_document.id),
+                    for_update=True,
+                )
+                if int(entry.id) != int(publish.id)
+                and int(entry.knowledge_id) == int(publish.knowledge_id)
+                and entry.entry_type == KnowledgeFileEntryType.PUBLISH.value
+                and entry.entry_status == KnowledgeFileEntryStatus.ACTIVE.value
+            ),
+            None,
+        )
+        if same_space_publish is not None:
+            # The source space already shows this document through an older publish
+            # entry. Keep that visible row and retain the approval entry only for retry.
+            publish.entry_status = KnowledgeFileEntryStatus.INVALID.value
+            publish.projection_status = KnowledgeFileProjectionStatus.READY.value
+            publish.projection_next_retry_at = None
+            self.session.add(publish)
+            await self.session.flush()
         organization_service = KnowledgeFileOrganizationService(self.session)
         await organization_service.repository.set_document_organization(
             int(target_document.id), command.tenant_id, target_old_manager.belonging_organization_id
@@ -2379,6 +2409,26 @@ class KnowledgeDocumentDistributionService:
                 existing.entry_status == KnowledgeFileEntryStatus.ACTIVE.value
                 and document is not None
                 and int(document.knowledge_id) == command.target_space_id
+            ):
+                return PublishKnowledgeDocumentResult(
+                    document_id=int(result_document_id),
+                    manager_file_id=command.source_entry_id,
+                    publish_entry_id=int(existing.id),
+                    target_space_id=command.target_space_id,
+                    idempotent=True,
+                )
+            manager_for_retry = await self.file_repository.find_by_id(command.source_entry_id)
+            if (
+                existing.entry_status == KnowledgeFileEntryStatus.INVALID.value
+                and command.target_document_id is not None
+                and int(existing.reference_document_id or 0) == int(command.target_document_id)
+                and document is not None
+                and int(document.knowledge_id) == command.target_space_id
+                and manager_for_retry is not None
+                and int(manager_for_retry.knowledge_id) == command.target_space_id
+                and int(manager_for_retry.reference_document_id or 0) == int(command.target_document_id)
+                and manager_for_retry.entry_type == KnowledgeFileEntryType.MANAGER.value
+                and manager_for_retry.entry_status == KnowledgeFileEntryStatus.ACTIVE.value
             ):
                 return PublishKnowledgeDocumentResult(
                     document_id=int(result_document_id),
