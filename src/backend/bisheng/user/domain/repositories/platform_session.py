@@ -26,14 +26,14 @@ class PlatformSessionRepository:
             )
             return self.db.exec(query.with_for_update() if lock else query).first()
 
-    def generation(self, sid, generation):
+    def generation(self, sid, generation, *, lock=True):
         with bypass_tenant_filter():
-            return self.db.exec(
+            query = (
                 select(PlatformRefreshToken)
                 .where(PlatformRefreshToken.session_id == sid, PlatformRefreshToken.generation == generation)
-                .with_for_update()
                 .execution_options(populate_existing=True)
-            ).first()
+            )
+            return self.db.exec(query.with_for_update() if lock else query).first()
 
     def active_refreshes(self, sid):
         with bypass_tenant_filter():
@@ -70,22 +70,39 @@ class PlatformSessionRepository:
         from bisheng.user.domain.models.user import User
 
         with bypass_tenant_filter():
-            q = select(User).where(User.user_id == user_id)
-            user = self.db.exec((q.with_for_update() if lock else q).execution_options(populate_existing=True)).first()
-            tenant_query = select(Tenant).where(Tenant.id == tenant_id)
-            tenant = self.db.exec(
-                (tenant_query.with_for_update(read=True) if lock else tenant_query).execution_options(
-                    populate_existing=True
-                )
-            ).first()
-            membership_query = select(UserTenant).where(
-                UserTenant.user_id == user_id, UserTenant.is_active == 1, UserTenant.status == "active"
-            )
-            memberships = self.db.exec(
-                (membership_query.with_for_update() if lock else membership_query).execution_options(
-                    populate_existing=True
-                )
-            ).all()
+            if not lock:
+                rows = self.db.exec(
+                    select(User, Tenant, UserTenant)
+                    .select_from(User)
+                    .outerjoin(Tenant, Tenant.id == tenant_id)
+                    .outerjoin(
+                        UserTenant,
+                        (UserTenant.user_id == User.user_id)
+                        & (UserTenant.is_active == 1)
+                        & (UserTenant.status == "active"),
+                    )
+                    .where(User.user_id == user_id)
+                    .execution_options(populate_existing=True)
+                ).all()
+                if len(rows) != 1:
+                    return None
+                user, tenant, membership = rows[0]
+                memberships = [membership] if membership is not None else []
+            else:
+                q = select(User).where(User.user_id == user_id)
+                user = self.db.exec(q.with_for_update().execution_options(populate_existing=True)).first()
+                tenant = self.db.exec(
+                    select(Tenant)
+                    .where(Tenant.id == tenant_id)
+                    .with_for_update(read=True)
+                    .execution_options(populate_existing=True)
+                ).first()
+                memberships = self.db.exec(
+                    select(UserTenant)
+                    .where(UserTenant.user_id == user_id, UserTenant.is_active == 1, UserTenant.status == "active")
+                    .with_for_update()
+                    .execution_options(populate_existing=True)
+                ).all()
             if (
                 not user
                 or user.delete

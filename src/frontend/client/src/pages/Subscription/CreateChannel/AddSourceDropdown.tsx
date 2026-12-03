@@ -1,4 +1,5 @@
 import { ApiRequestFailure } from '~/components/ApiRequestFailure';
+import { isApiError } from '@bisheng/api-client';
 import { HoverCard, HoverCardTrigger, HoverCardContent, HoverCardPortal } from '~/components/ui/HoverCard';
 import { Outlined } from "bisheng-icons";
 import { useState, useEffect, useRef, type MouseEvent } from "react";
@@ -18,6 +19,10 @@ import { ListWebLinkIllustration, EmptyStateIllustration, CrawlingIllustration }
 import wechatCopyLinkGuide from "./wechat-copy-link-guide.png";
 
 const MAX_NAME_DISPLAY = 20;
+
+// 19009: the deployment has no subscription service key. Retrying cannot fix
+// it, so the panel shows a neutral notice instead of an error with a retry.
+const SUBSCRIPTION_NOT_CONFIGURED = 19009;
 
 /**
  * A sentence with one highlighted phrase that hovers open the "where do I copy
@@ -374,7 +379,12 @@ export function AddSourceDropdown({
                         onScroll={handleExpandedListScroll}
                         data-scrolling={isExpandedListScrolling ? "true" : "false"}
                     >
-                        {mgr.sourceListError ? <ApiRequestFailure error={mgr.sourceListError} onRetry={mgr.retrySources} /> : null}
+                        {isApiError(mgr.sourceListError) && mgr.sourceListError.status_code === SUBSCRIPTION_NOT_CONFIGURED ? (
+                            <div className="flex min-h-full flex-col items-center justify-center px-4 py-8 text-center">
+                                <EmptyStateIllustration className="mx-auto mb-4 block w-[120px] h-[120px]" />
+                                <p className="text-[14px] font-normal text-text-3">{mgr.sourceListError.message}</p>
+                            </div>
+                        ) : mgr.sourceListError ? <ApiRequestFailure error={mgr.sourceListError} onRetry={mgr.retrySources} /> : null}
                         {mgr.viewMode === "noResultNonUrl" && (
                             <div className="flex min-h-full flex-col items-center justify-center px-4 py-8 text-center">
                                 <div className="mb-4">

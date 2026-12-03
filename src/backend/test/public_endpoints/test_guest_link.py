@@ -169,6 +169,7 @@ def operator_lookups(monkeypatch):
     monkeypatch.setattr(guest_link, "_load_resource", load_resource)
     monkeypatch.setattr(guest_link, "check_business_action", check_action)
     monkeypatch.setattr(guest_link, "_is_forbidden_operator", forbidden)
+    monkeypatch.setattr(guest_link, "_operator_is_admin", forbidden)
     monkeypatch.setattr(guest_link, "_candidate_users", candidates)
     monkeypatch.setattr(guest_link.UserDao, "aget_user", aget_user)
     monkeypatch.setattr(guest_link.UserDao, "aget_user_by_ids", aget_user_by_ids)

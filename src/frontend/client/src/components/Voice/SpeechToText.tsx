@@ -1,6 +1,6 @@
 import { Tooltip as SharedTooltip } from "@bisheng/ui";
 import { isApiError } from "@bisheng/api-client";
-import { showApiError } from "~/api/request";
+import { managementStreamUrl, showApiError } from "~/api/request";
 import { Outlined } from "bisheng-icons";
 import { useEffect, useRef, useState } from "react";
 import { useRecoilState } from "recoil";
@@ -109,7 +109,9 @@ export function SpeechToTextComponent(props: SpeechToTextProps) {
         {
           realtime,
           modelId,
-          websocketUrl: getAsrWebSocketUrl(import.meta.env.BASE_URL, window.location.origin),
+          websocketUrl: realtime
+            ? managementStreamUrl(getAsrWebSocketUrl(import.meta.env.BASE_URL, window.location.origin))
+            : getAsrWebSocketUrl(import.meta.env.BASE_URL, window.location.origin),
           transcribe: async (form) => {
             const response = await transcribeVoice(form, voiceTarget);
             return typeof response.data === "string" ? response.data : "";

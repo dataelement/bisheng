@@ -9,7 +9,10 @@ from sqlalchemy.pool import StaticPool
 from sqlmodel import Field, Session, SQLModel, create_engine, select
 from starlette.testclient import TestClient
 
+from bisheng.admin.application import request_admission
+from bisheng.admin.domain.services import tenant_scope as domain
 from bisheng.common.middleware import admin_scope
+from bisheng.common.request_scope import RequestScope, request_scope
 from bisheng.core.context import tenant
 from bisheng.core.database import tenant_filter
 
@@ -33,7 +36,7 @@ class ManagementViewProbe(SQLModel, table=True):
         "/api/v1/user-groups",
     ],
 )
-@pytest.mark.parametrize("super_admin,scope,expected", [(False, "3", [2]), (True, "3", [3]), (True, None, [1, 2, 3])])
+@pytest.mark.parametrize("super_admin,scope,expected", [(False, "2", [2]), (True, "3", [3]), (True, None, None)])
 def test_same_view_filters_orm_and_manual_queries(monkeypatch, path, super_admin, scope, expected):
     tenant_filter.register_tenant_filter_events()
     monkeypatch.setattr(
@@ -44,14 +47,17 @@ def test_same_view_filters_orm_and_manual_queries(monkeypatch, path, super_admin
     with tenant.bypass_tenant_filter(), Session(engine) as db:
         db.add_all([ManagementViewProbe(id=i, tenant_id=i) for i in (1, 2, 3)])
         db.commit()
-    monkeypatch.setattr(admin_scope, "_decode_jwt_subject", lambda _: {"user_id": 7, "tenant_id": 2})
-    monkeypatch.setattr(admin_scope, "_check_is_global_super", AsyncMock(return_value=super_admin))
-    redis = SimpleNamespace(aget=AsyncMock(return_value=scope), aexpire_key=AsyncMock())
-    monkeypatch.setattr(admin_scope, "get_redis_client", AsyncMock(return_value=redis))
-    app = FastAPI()
-    app.add_middleware(admin_scope.AdminScopeMiddleware)
+    monkeypatch.setattr(
+        request_admission,
+        "authenticate_browser",
+        AsyncMock(return_value=SimpleNamespace(user_id=7, tenant_id=2, is_global_super=super_admin)),
+    )
+    monkeypatch.setattr(domain, "settings", SimpleNamespace(multi_tenant=SimpleNamespace(enabled=True)))
+    monkeypatch.setattr(domain.TenantScopeRepository, "status", AsyncMock(return_value="active"))
+    app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
 
     @app.get(path)
+    @request_scope(RequestScope.TENANT)
     def rows():
         with Session(engine) as db:
             automatic = db.exec(select(ManagementViewProbe.id)).all()
@@ -62,13 +68,16 @@ def test_same_view_filters_orm_and_manual_queries(monkeypatch, path, super_admin
             manual = db.exec(stmt).all()
         return {"automatic": automatic, "manual": manual}
 
+    request_admission.install_request_admission(app)
     try:
         with tenant.tenant_execution_scope(2), TestClient(app) as client:
             client.cookies.set("access_token_cookie", "test-token")
-            assert client.get(path).json() == {"automatic": expected, "manual": expected}
+            response = client.get(path, headers={} if scope is None else {"X-Management-Tenant": scope})
+            if expected is None:
+                assert response.status_code == 400 and response.json()["status_code"] == 19703
+            else:
+                assert response.json() == {"automatic": expected, "manual": expected}
             assert not tenant.is_management_all_tenants()
-        if not super_admin:
-            redis.aget.assert_not_called()
     finally:
         engine.dispose()
 

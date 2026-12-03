@@ -88,7 +88,6 @@ async def test_registration_rejects_33_before_any_creation(user_module, monkeypa
 async def test_registration_activates_home_before_member_roles_are_read(
     user_module, policy_db, monkeypatch, dsh_enabled
 ):
-    from bisheng.admin.domain.services.tenant_scope import TenantScopeService
     from bisheng.core.context.tenant import tenant_execution_scope
     from bisheng.database.models import tenant as tenant_models
     from bisheng.database.models.department import Department
@@ -121,7 +120,6 @@ async def test_registration_activates_home_before_member_roles_are_read(
     monkeypatch.setattr(department_service, "_resume_department_projection_if_needed", AsyncMock())
     monkeypatch.setattr(department_service, "_prepare_department_projection", AsyncMock(return_value=None))
     monkeypatch.setattr(department_service.DepartmentChangeHandler, "execute_async", AsyncMock())
-    monkeypatch.setattr(TenantScopeService, "clear_on_token_version_bump", AsyncMock())
     for method in ("_invalidate_redis_caches", "_migrate_relocated_personal_token", "_write_relocation_audit"):
         monkeypatch.setattr(UserTenantSyncService, method, AsyncMock())
 

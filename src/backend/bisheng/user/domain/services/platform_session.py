@@ -54,7 +54,7 @@ class PlatformSessionService:
             for purpose in ("access", "refresh", "binding", "csrf")
         }
 
-    async def run(self, action, *, read_only=False):
+    async def run(self, action):
         def transaction():
             error = None
             with self.repository_scope() as repo:
@@ -67,10 +67,9 @@ class PlatformSessionService:
             return result
 
         try:
-            operation = asyncio.to_thread(transaction)
-            return await asyncio.wait_for(operation, timeout=2.0) if read_only else await operation
+            return await asyncio.to_thread(transaction)
         except TimeoutError as exc:
-            logger.warning("Platform authentication storage exceeded its time budget")
+            logger.exception("Platform authentication storage timed out")
             raise PlatformAuthError("auth_service_unavailable") from exc
         except SQLAlchemyError as exc:
             logger.exception("Platform authentication database unavailable")
@@ -133,10 +132,10 @@ class PlatformSessionService:
         repo.identity(candidate.user_id, candidate.tenant_id, lock=True)
         return repo.get(sid, lock=True)
 
-    def checked(self, repo, session, *, claims=None, pending=False):
+    def checked(self, repo, session, *, claims=None, pending=False, lock=True):
         if session is None or session.state != "ACTIVE":
             raise PlatformAuthError("session_revoked")
-        now = self.now()  # Called after the row lock, never before waiting.
+        now = self.now()  # Writes call this after acquiring their row locks.
         if session.expires_at <= now:
             raise PlatformAuthError("session_expired")
         if claims is not None and (
@@ -146,15 +145,16 @@ class PlatformSessionService:
             or session.token_version != claims["token_version"]
         ):
             raise PlatformAuthError("session_revoked")
-        identity = repo.identity(session.user_id, session.tenant_id, lock=True)
+        identity = repo.identity(session.user_id, session.tenant_id, lock=lock)
         if not identity or identity["token_version"] != session.token_version:
-            session.state = "REVOKED"
-            repo.add(session)
+            if lock:
+                session.state = "REVOKED"
+                repo.add(session)
             raise PlatformAuthError("session_revoked")
         if not pending and (session.delivery_state == "PENDING_WEB_BIND" or (claims and claims.get("bootstrap_only"))):
             raise PlatformAuthError("web_bootstrap_required")
         if session.parent_session_id:
-            parent = repo.get(session.parent_session_id, lock=True)
+            parent = repo.get(session.parent_session_id, lock=lock)
             if not parent or parent.state != "ACTIVE" or parent.expires_at <= now:
                 raise PlatformAuthError("session_revoked")
         return identity
@@ -334,8 +334,8 @@ class PlatformSessionService:
         claims = self.decode(token)
 
         def action(repo):
-            session = self.locked(repo, claims["session_id"])
-            identity = self.checked(repo, session, claims=claims, pending=pending)
+            session = repo.get(claims["session_id"])
+            identity = self.checked(repo, session, claims=claims, pending=pending, lock=False)
             if claims.get("bootstrap_only") and self.now() > session.created_at + timedelta(seconds=300):
                 raise PlatformAuthError("web_bootstrap_expired")
             result = self.response(session, identity, bootstrap_only=bool(claims.get("bootstrap_only")))
@@ -346,7 +346,7 @@ class PlatformSessionService:
             result["expires_in"] = max(0, claims["exp"] - int(self.now().replace(tzinfo=UTC).timestamp()))
             return result
 
-        return await self.run(action, read_only=True)
+        return await self.run(action)
 
     async def browser_entry_token(self, selected, fixed):
         """Recover a newer gateway entry while its first refresh generation remains unused."""
@@ -379,12 +379,12 @@ class PlatformSessionService:
                 if pending.delivery_state == "PENDING_WEB_BIND":
                     return fixed
                 if pending.delivery_state == "BOUND":
-                    first = repo.generation(pending.session_id, 1)
+                    first = repo.generation(pending.session_id, 1, lock=False)
                     if first is not None and first.state == "ACTIVE":
                         return fixed
             return selected
 
-        return await self.run(action, read_only=True)
+        return await self.run(action)
 
     async def bootstrap(self, token):
         claims = self.decode(token)
@@ -450,11 +450,11 @@ class PlatformSessionService:
             if not refresh or refresh.state not in {"ACTIVE", "USED"}:
                 raise PlatformAuthError("invalid_refresh_token")
             row = repo.get(refresh.session_id)
-            identity = self.checked(repo, row)
+            identity = self.checked(repo, row, lock=False)
             if refresh.tenant_id != row.tenant_id:
                 raise PlatformAuthError("invalid_refresh_token")
             if refresh.state == "USED":
-                successor = repo.generation(row.session_id, refresh.generation + 1)
+                successor = repo.generation(row.session_id, refresh.generation + 1, lock=False)
                 if (
                     not refresh.used_at
                     or self.now() > refresh.used_at + timedelta(seconds=row.refresh_grace_seconds)
@@ -464,7 +464,7 @@ class PlatformSessionService:
                     raise PlatformAuthError("invalid_refresh_token")
             return self.response(row, identity)
 
-        return await self.run(action, read_only=True)
+        return await self.run(action)
 
     async def logout(self, credential, *, refresh=False, all_sessions=False):
         digest = self.digest(credential) if refresh else None
@@ -510,7 +510,7 @@ class PlatformSessionService:
             # nonce, so the same protected logout can be repeated safely.
             return {"csrf_token": self.derive("csrf", f"{row.session_id}:{row.version}")}
 
-        return await self.run(action, read_only=True)
+        return await self.run(action)
 
     async def create_ticket(self, token, origin):
         claims = self.decode(token)
@@ -606,7 +606,7 @@ class PlatformSessionService:
                 "next_cursor": rows[limit - 1].session_id if len(rows) > limit else None,
             }
 
-        return await self.run(action, read_only=True)
+        return await self.run(action)
 
     async def revoke_desktop_session(self, user_id, tenant_id, session_id):
         """A browser may revoke only its own native Desktop device, including expired devices."""
@@ -636,15 +636,15 @@ class PlatformSessionService:
                 raise PlatformAuthError("access_expired")
 
             def action(repo):
-                row = self.locked(repo, reference["session_id"])
+                row = repo.get(reference["session_id"])
                 claims = {
                     "sub": str(reference["user_id"]),
                     "tenant_id": str(reference["tenant_id"]),
                     "session_version": reference["session_version"],
                     "token_version": reference["token_version"],
                 }
-                return self.checked(repo, row, claims=claims)
+                return self.checked(repo, row, claims=claims, lock=False)
 
-            return await self.run(action, read_only=True)
+            return await self.run(action)
         except (ValueError, TypeError, KeyError) as exc:
             raise PlatformAuthError() from exc

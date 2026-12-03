@@ -1,4 +1,5 @@
 import { useAssistantStore } from "@/store/assistantStore";
+import { managementStreamUrl } from "@/controllers/request";
 import { useEffect, useRef } from "react";
 
 /**
@@ -20,7 +21,7 @@ export function useAutoDescription(enabled: boolean) {
 
         let text = ''
         const source = new EventSource(
-            `${__APP_ENV__.BASE_URL}/api/v1/assistant/auto/description?assistant_id=${encodeURIComponent(String(id))}`
+            managementStreamUrl(`${__APP_ENV__.BASE_URL}/api/v1/assistant/auto/description?assistant_id=${encodeURIComponent(String(id))}`)
         )
         sourceRef.current = source
         source.onmessage = (event) => {

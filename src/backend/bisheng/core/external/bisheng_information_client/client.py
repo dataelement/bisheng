@@ -6,6 +6,7 @@ from aiohttp import ClientTimeout
 from loguru import logger
 
 from bisheng.common.errcode.channel import (
+    BishengInformationNotConfiguredError,
     BishengInformationServiceError,
     BishengInformationUnAuthorizedError,
     InformationSourceAuthError,
@@ -68,6 +69,8 @@ class BishengInformationClient:
 
     def _build_request_options(self) -> tuple[str, dict, ClientTimeout | None]:
         conf = self.conf
+        if not conf.api_key or not conf.base_url:
+            raise BishengInformationNotConfiguredError()
         return conf.base_url.rstrip("/"), {"X-API-Key": conf.api_key}, self._build_timeout(conf)
 
     @staticmethod

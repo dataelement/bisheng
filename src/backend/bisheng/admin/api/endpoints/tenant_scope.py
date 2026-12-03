@@ -51,6 +51,7 @@ def _request_context(request: Request) -> dict:
     return {
         "ip": request.client.host if request.client else None,
         "ua": request.headers.get("user-agent"),
+        "from_scope": request.headers.get("X-Management-Tenant"),
     }
 
 
@@ -77,11 +78,20 @@ async def set_tenant_scope(
 
 @router.get("/tenant-scope")
 async def get_tenant_scope(
+    request: Request,
     user: UserPayload = Depends(UserPayload.get_login_user),
 ):
     """Return the caller's current scope + ISO expiry."""
     if not await _check_is_global_super(user.user_id):
         return _errcode_to_response(AdminScopeForbiddenError())
 
-    data = await TenantScopeService.get_scope(user_id=user.user_id, is_super=True)
+    try:
+        data = await TenantScopeService.get_scope(
+            user_id=user.user_id,
+            is_super=True,
+            require_selection=True,
+            requested_tenant=request.headers.get("X-Management-Tenant"),
+        )
+    except BaseErrorCode as exc:
+        return _errcode_to_response(exc)
     return resp_200(data=data)

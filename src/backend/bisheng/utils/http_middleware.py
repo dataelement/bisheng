@@ -399,10 +399,10 @@ async def _apply_token_version_and_visible(
 
     if is_platform_token(token):
         from bisheng.common.errcode.platform_auth import PlatformAuthError
-        from bisheng.user.platform_auth_runtime import get_platform_auth
+        from bisheng.user.domain.services.platform_identity import inspect_platform
 
         try:
-            await get_platform_auth(request).inspect(token)
+            await inspect_platform(request, token)
             return None  # Route admission owns current roles and management scope.
         except PlatformAuthError as exc:
             return JSONResponse(
