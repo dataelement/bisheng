@@ -305,13 +305,13 @@ I=1000/R=600/W=100/O=200 → 400/600/200，总计1200；W未知且R已知仍可�
 
 | 入口 | 资格与必做范围传播 |
 | --- | --- |
-| 固定分析 API | 复用 `UserPayload.get_tenant_admin_user`，服务再验证已认证 natural-person actor 的 `DATA_SCOPE_ALL` 与可信管理视图 tenant；沿用 DSH 超管/租管资格，不新增 BOARD 菜单条件 |
+| 固定分析 API | 用 `UserPayload.get_login_user` 解析认证身份，经 `is_admin()` 校验系统管理员资格；actor 必须为交互用户且数据范围为 `DATA_SCOPE_ALL`，仅使用可信管理视图 tenant |
 | 旧看板组件 | 原 board `visible` 通过后解析 scope；对被 F066 缩窄的 actor 拒绝统计导出，不能因超管快捷判断绕过；保留普通已有看板可见用户 |
 | 普通/组合/虚拟子查询 | `DataQueryService` → 每次 `SearchParameters` 带内部 scope，QueryBuilder 最终 root bool.filter 强制 AND；query_formula 两次查询、sum_field、index/常量虚拟等所有分支共享 scope；不把 scope 放入可编辑过滤列表 |
 | 字段枚举 | 保留数据集可访问/字段/index allowlist 与菜单资格，去掉 active user ID terms；同一 tenant 谓词作为根过滤，无跨租户枚举 |
 | 三张新数据集的组件适配 | 获取同一 scope 后调用 §4.8 共享服务；不能自行换成 sum 或在无 scope 时 fallback 原引擎 |
 
-超管也只查询当前已验证的管理视图 tenant；本期 body 不接受任意 tenant_id，不提供全租户统计。新增路径纳入现有管理视图解析规则，使前后端切换租户时 scope 一致。部门选择只缩小已授权租户内数据，不是部门经理新授权。
+系统管理员也只查询当前已验证的管理视图 tenant；本期 body 不接受任意 tenant_id，不提供全租户统计。新增路径纳入现有管理视图解析规则，使前后端切换租户时 scope 一致。部门选择只缩小已授权租户内数据，不是部门经理新授权。
 
 ### 4.8 查询契约、预算与旧看板复用
 
@@ -383,6 +383,12 @@ I=1000/R=600/W=100/O=200 → 400/600/200，总计1200；W未知且R已知仍可�
 
 适配只接受成员/部门ID等于/包含、时间范围、已声明分桶和排序；不支持任意脚本/公式/模型时长维度。现有组件 `DataQueryResult.dimensions/value` 保持，**可选新增 availability/freshness 元数据**，不能把 null 转0；固定 API 可同次查四指标，旧编辑器仍遵守既有虚拟指标一次单项限制。不同 panel 每次构造自身 query，不用模块全局日期/上次筛选缓存。跨租户缓存若后续添加，key 必须包含 scope 与完整条件；本期不新增结果缓存框架。
 
+平台「使用分析」独立查询概览、热力图及部门对比。固定接口以原始 Token、次数和秒为计量单位；概览、对比与 Token 构成在展示时按量级选择单位，保留零、正值和缺数的区别，排序与条长使用原始数值。热力图使用服务端全范围的 `peak[metric]` 及 `bucket_start`，按完整性标记部分数据，分页和列合计不得改变单格峰值。
+
+平台页面由 DshPage 懒加载 UsageAnalysisLive，沿用 DshTenantScope 的用户/租户 key 重建页面状态；React Query 的 key 同时包含读取人、租户和完整查询。概览、热力图、对比分别管理周期和组织筛选。API 层校验响应的实际租户、日期、时区和组织范围；旧 `tab=usage` 定位到 `usage-analysis`。已被替换的 PolicyView 和其专用组件测试移除，既有用量 API 及共享组件保持。样式按原顺序分为两个不超过 600 行的文件，拼接字节与原 PR 一致。
+
+F002 与聚合使用同一 `_require_usage_reader`，返回已认证 UserPayload，由两个依赖分别取得统计 scope 或 scope/读取人，不能把 scope 误当用户。两类固定读取入口统一要求系统管理员及完整数据范围；原看板可见资格继续原逻辑。浏览器的 DSH 命名空间默认走独立凭证，固定聚合和提交明细的 POST 必须显式纳入已有管理上下文；Desktop 采集保持原独立凭证。
+
 ### 4.9 模块职责与文件边界
 
 | Owner / 文件 | 做什么 | 不做什么 |
@@ -390,7 +396,7 @@ I=1000/R=600/W=100/O=200 → 400/600/200，总计1200；W未知且R已知仍可�
 | common telemetry schema/service + `common/telemetry/tenant_scope.py` | DTO、logger、可信 tenant 捕获、ES谓词、注入 provider 接口 | 不 import 用户/DSH/统计 domain，不解析任意用户的当前租户为历史归属 |
 | `user/application/telemetry_context.py` + user repository | 读取可信范围内的当前用户名称/组织上下文 | 不替代业务事件 tenant、不负责 ES 计算 |
 | `telemetry/composition.py`、main/worker/linsight 组合入口 | 装配 provider，覆盖三个运行进程 | 不成为新业务规则层、不靠懒加载反向 import 规避 C1 |
-| `dsh/api/endpoints/usage_telemetry.py`、`usage_analytics.py`、`dsh/api/usage_body.py` | 严格入参、身份/既有管理资格、标准响应与错误 | 不直接查 SQL/ES，不跨 import 别的 api 模块，不要求开启计费才能查历史 |
+| `dsh/api/endpoints/usage_telemetry.py`、`usage_analytics.py`、`dsh/api/usage_body.py` | 严格入参、身份与固定统计接口的系统管理员资格、标准响应与错误 | 不直接查 SQL/ES，不跨 import 别的 api 模块，不要求开启计费才能查历史 |
 | `telemetry/application/ingest_client_usage.py` + `domain/services/client_usage_ingest.py` | 可信身份补充、事件 DTO 与普通 raw 写入 | 不实现业务 prompt 接受、不落 SQL 统计账本 |
 | `user/application/global_user_telemetry.py` + owning repository | 全局User创建的Root统计范围、三列keyset导出 | 不用成员关系推断归属，不改注册/登录业务，不增加SQL列 |
 | `dsh/application/usage_export.py` + owning repository | 可靠/未知用量事实的有界分页导出 | 不调用模型、不重扣费、不新增 credit 计算 |
@@ -498,9 +504,9 @@ I=1000/R=600/W=100/O=200 → 400/600/200，总计1200；W未知且R已知仍可�
 - **领域/查询行为**：ES租户1/6/missing/null/0矩阵；普通、公式两次、虚拟、枚举入口；迁租/禁用用户历史不丢；跨组织重叠总量/全局排序分页/零行/相同人均分母；超预算明确错误。
 - **任务集成**：真实ES/SQL/Redis在CI或测试环境；两套ES地址、已有索引mapping、逐租户SQL、空日、迟到跨日、同日重复重算/组织key变更、bulk中途失败补跑无重复。MySQL与DM8同查询构造，DM8以中央Linux回归为准，不把本地mock当验证通过。
 - **客户端行为**：真实公开event-shaped fixture覆盖接受/未接受/空retry/复制/steer、主子与普通fork、审批/用户问题finally、retry/abort、午夜/挂起gap、连接切换/队列TTL、不上传内容；observer不能改变next结果。Desktop broker和Headless Desktop token路径均跑。
-- **E2E**：按 `/e2e-test` 必须覆盖“接受新输入→原始埋点→指定日T+1→两种时长和Demo组合”；超管/租管/无资格/切换tenant；原旧调用次数/旧看板回归。页面只核查已有管理入口和组件数据，不新增整套Demo UI。验收环境用合成成员与真实短执行，不对生产写fixture。
+- **E2E**：按 `/e2e-test` 必须覆盖“接受新输入→原始埋点→指定日T+1→两种时长和Demo组合”；系统管理员访问与切换租户、子租户管理员与无资格身份拒绝；原旧调用次数/旧看板回归。平台页面验证四项量化指标的单位、独立筛选、数据缺失状态和热力图峰值。验收环境用合成成员与真实短执行，不对生产写fixture。
 
-设计确认后已按模板保存32条八列QA用例；复评修复补充3条、ES错误路径再补1条，当前共36条及按依赖的任务清单。开发自动测试独立依据spec/design生成；QA主表仍为待执行，实际开发证据与未验收边界记录在validation，不将自动测试替代QA签收。
+设计确认后按模板保存八列 [QA 用例](./test-cases.md) 与按依赖组织的任务清单。开发自动测试独立依据 spec/design 生成；QA 主表仍为待执行，实际开发证据与未验收边界记录在 validation。
 
 ### 7.2 验证入口与测试环境复验
 
@@ -542,5 +548,7 @@ T+1记录 tenant/index/day、source/target件数、unknown/gap数量、bulk失�
 | 2026-12-02 | 补齐17020～17025在两套SPA的六份官方生成语言产物，增加T068～T072及CI复验边界 | PR #2853的Frontend Quality实际失败与本地同脚本红测，非业务/租户规则变更 |
 | 2026-12-02 | 按Copilot三项High意见拒绝raw/分区/query的超时或失败分片结果；补24个分页矩阵及6个真实SDK隔离用例 | 防止不完整HTTP200变为删除旧统计、漏清旧ID或成功0；保持普通T+1边界 |
 | 2026-12-02 | 客户端输入世代不再作为owner凭证；修正真实看板管理前缀及新模型.text映射 | 自动复审1项客户端High、后端1项High及1项Medium；修正既定归属/搜索行为，41条AC与普通T+1范围不变 |
+| 2026-12-03 | 固定统计接口与使用分析入口对齐系统管理员资格；量化单位与全范围单格峰值按接口合同展示 | 用户确认入口权限，提 PR 前复核 |
+| 2026-12-03 | PR #2871 复核并整合最新 alpha2；共用系统管理员读取资格，保留 F002 正文接口，补明细管理上下文，修复既有租户 CI 启动配置；清理替换后的旧页面和拆分样式 | 用户要求评审、无阻断后合并；行为和测试证据见 docs/reviews/pr-2871-client-usage-analytics-20261203.md |
 
 2026-12-02 Lite补充复核：修复旧turn关闭后隔离、旧用户cursor部分读取、scope错误类型、完整响应预算及空范围完整性；能力定时远程刷新意见与原有连接建立协商/本地状态轮询契约不符，记录依据而不新增热刷新功能。原41条AC不变。

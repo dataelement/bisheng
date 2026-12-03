@@ -258,7 +258,7 @@ class TestE2EClientUsage:
         response = await usage.client.post(usage.ingest_path, json={"version": 1, "events": [submission("no-auth")]})
         assert response.status_code == 401
         assert response.json()["error"]["code"] == "invalid_access_token"
-        for role in ("member", "narrow-admin"):
+        for role in ("member", "tenant-admin", "narrow-admin"):
             count = len(usage.business_wire.requests)
             response = await usage.client.post(
                 QUERY_PATH, json=usage.query_body(), headers=auth_headers(usage.token(role=role))

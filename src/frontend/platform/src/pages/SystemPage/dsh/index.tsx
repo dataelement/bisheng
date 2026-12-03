@@ -11,7 +11,6 @@ import { useTranslation } from 'react-i18next'
 import { CreditRulesView } from './CreditRulesView'
 import { CreditSettingsPanel } from './CreditSettingsPanel'
 import { AuditHistory } from './AuditHistory'
-import { PolicyView } from './PolicyView'
 import { SettingsPanel } from './SettingsPanel'
 import { ModelAuditPanel } from './ModelAuditPanel'
 
@@ -33,7 +32,6 @@ export function DshManagement({ section = 'credits' }: DshManagementProps) {
                 <CreditSettingsPanel />
                 <CreditRulesView />
             </div>}
-            {activeSection === 'usage' && <PolicyView />}
             {activeSection === 'model-audit' && <ModelAuditPanel />}
             {activeSection === 'operations' && <AuditHistory revision={0} />}
             {activeSection === 'access' && <SettingsPanel settings={config} canEdit={user?.role === 'admin' || !!user?.is_global_super} />}

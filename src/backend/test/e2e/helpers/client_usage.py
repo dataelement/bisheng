@@ -24,7 +24,6 @@ from sqlalchemy import create_engine
 from sqlmodel import Session, delete, select
 
 from bisheng.common.errcode.dsh import DshInvalidAccessTokenError
-from bisheng.common.errcode.llm_tenant import LLMModelSharedReadonlyError
 from bisheng.common.schemas.telemetry.base_telemetry_schema import UserContext, UserDepartmentInfo
 from bisheng.common.services.config_service import settings
 from bisheng.common.services.telemetry.telemetry_service import BaseTelemetryService
@@ -342,8 +341,10 @@ class ClientUsageHarness:
         user = user if user is not None else (9 if tenant == 1 else 42)
         token = f"{PREFIX}{tenant}-{user}-{role}"
         assert tenant in {1, 6} and user in {9, 42, 43, 44}
-        assert role in {"admin", "member", "narrow-admin"}
-        self.identities[token] = SimpleNamespace(tenant_id=tenant, user_id=user, role=role)
+        assert role in {"admin", "tenant-admin", "member", "narrow-admin"}
+        self.identities[token] = SimpleNamespace(
+            tenant_id=tenant, user_id=user, role=role, is_admin=lambda: role in {"admin", "narrow-admin"}
+        )
         return token
 
     def identity(self, request):
@@ -498,11 +499,6 @@ async def isolated_usage(monkeypatch, tmp_path):
     async def login_identity(cls, auth):
         return auth
 
-    async def admin_identity(cls, auth):
-        if auth.role == "member":
-            raise LLMModelSharedReadonlyError()
-        return auth
-
     async def permission_identity(user):
         return SimpleNamespace(
             subject_type="user",
@@ -523,7 +519,6 @@ async def isolated_usage(monkeypatch, tmp_path):
     monkeypatch.setattr(sync_results, "get_redis_client_sync", lambda: redis)
     monkeypatch.setattr(sync_results, "get_redis_client", redis_connection)
     monkeypatch.setattr(usage_analytics.UserPayload, "get_login_user", classmethod(login_identity))
-    monkeypatch.setattr(usage_analytics.UserPayload, "get_tenant_admin_user", classmethod(admin_identity))
     monkeypatch.setattr(usage_analytics, "resolve_permission_actor", permission_identity)
     app = FastAPI()
     app.include_router(usage_telemetry.router, prefix="/api/v1")

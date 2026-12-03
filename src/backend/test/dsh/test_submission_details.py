@@ -1,17 +1,17 @@
 """F002 覆盖 AC: AC-11, AC-12, AC-14, AC-17, AC-19, AC-21, AC-28."""
 
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import httpx
 import pytest
 from fastapi import FastAPI
 
 from bisheng.common.errcode.dsh import DshInvalidAccessTokenError
-from bisheng.common.errcode.llm_tenant import LLMModelSharedReadonlyError
 from bisheng.common.errcode.telemetry import UsageScopeDeniedError
 from bisheng.common.telemetry.tenant_scope import TelemetryReadScope
 from bisheng.core.context.tenant import tenant_execution_scope
+from bisheng.database.constants import AdminRole
 from bisheng.dsh.api.endpoints import usage_analytics as endpoint
 from test.fixtures.submission_details import parameters
 
@@ -69,10 +69,8 @@ async def test_read_denied_before_query(harness, error, status):
 
 
 async def test_shared_management_policy_rejects_narrow_actor_before_admin(monkeypatch):
-    user = SimpleNamespace(user_id=100, tenant_id=6)
+    user = SimpleNamespace(user_id=100, tenant_id=6, is_admin=Mock(return_value=True))
     monkeypatch.setattr(endpoint.UserPayload, "get_login_user", AsyncMock(return_value=user))
-    admin = AsyncMock(return_value=user)
-    monkeypatch.setattr(endpoint.UserPayload, "get_tenant_admin_user", admin)
     monkeypatch.setattr(
         endpoint,
         "resolve_permission_actor",
@@ -80,14 +78,15 @@ async def test_shared_management_policy_rejects_narrow_actor_before_admin(monkey
     )
     with tenant_execution_scope(6), pytest.raises(UsageScopeDeniedError):
         await endpoint.submission_read_context(object())
-    admin.assert_not_called()
+    user.is_admin.assert_not_called()
 
 
-async def test_shared_management_policy_keeps_old_scope_and_new_reader(monkeypatch):
-    user = SimpleNamespace(user_id=100, tenant_id=6)
+@pytest.mark.parametrize("global_super", [False, True])
+async def test_shared_management_policy_keeps_selected_scope_and_reader(monkeypatch, global_super):
+    user = endpoint.UserPayload(
+        user_id=100, tenant_id=1, user_role=[] if global_super else [AdminRole], is_global_super=global_super
+    )
     monkeypatch.setattr(endpoint.UserPayload, "get_login_user", AsyncMock(return_value=user))
-    admin = AsyncMock(return_value=user)
-    monkeypatch.setattr(endpoint.UserPayload, "get_tenant_admin_user", admin)
     monkeypatch.setattr(
         endpoint,
         "resolve_permission_actor",
@@ -97,6 +96,26 @@ async def test_shared_management_policy_keeps_old_scope_and_new_reader(monkeypat
         scope, reader = await endpoint.submission_read_context(object())
         assert scope.tenant_id == 6 and reader == 100
         assert (await endpoint.usage_read_scope(object())).tenant_id == 6
-        admin.side_effect = LLMModelSharedReadonlyError()
-        with pytest.raises(UsageScopeDeniedError):
-            await endpoint.submission_read_context(object())
+
+
+@pytest.mark.parametrize("path", [PATH, "/api/v1/dsh/usage-analytics/query"])
+async def test_tenant_admin_cannot_read_either_usage_endpoint(harness, monkeypatch, path):
+    app, client, service = harness
+    user = endpoint.UserPayload(user_id=100, tenant_id=6, user_role=[])
+    monkeypatch.setattr(endpoint.UserPayload, "get_login_user", AsyncMock(return_value=user))
+    monkeypatch.setattr(
+        endpoint,
+        "resolve_permission_actor",
+        AsyncMock(
+            return_value=SimpleNamespace(
+                subject_type="user", data_scope=endpoint.DATA_SCOPE_ALL, tenant_admin_tenant_ids={6}
+            )
+        ),
+    )
+    app.dependency_overrides.pop(endpoint.submission_read_context)
+    app.dependency_overrides[endpoint.AuthJwt] = object
+    with tenant_execution_scope(6):
+        response = await client.post(path, json=parameters())
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "usage_scope_denied" and "data" not in response.json()
+    service.assert_not_called()

@@ -2,7 +2,7 @@
 
 状态：**待测试环境执行**；本地API隔离链路结果见[validation](./validation.md)。本特性不新增整套Demo页面；这里只验证企业端实际行为、已有管理/看板入口和四指标展示接入。
 
-前置条件：独立测试部署，安装双仓feature构建；配置statistics/business ES、Redis、MySQL或DM8及Celery/Beat，开启client_usage_telemetry.enabled并设实际start_date。准备租户1/6、超管/租管、普通成员、已有board visible成员和无visible成员，以及F066窄scope身份。使用临时Desktop/Headless profile与合成e2e-client-usage前缀资源；不得用生产对话或凭证造数。记录环境URL、双仓SHA、客户端版本、数据库类型和同步日期；结果另填QA主表。
+前置条件：独立测试部署，安装双仓feature构建；配置statistics/business ES、Redis、MySQL或DM8及Celery/Beat，开启client_usage_telemetry.enabled并设实际start_date。准备租户1/6、系统管理员、用于拒绝验证的子租户管理员与普通成员、已有board visible成员和无visible成员，以及F066窄scope身份。使用临时Desktop/Headless profile与合成e2e-client-usage前缀资源；不得用生产对话或凭证造数。记录环境URL、双仓SHA、客户端版本、数据库类型和同步日期；结果另填QA主表。
 
 ## 企业Desktop与Headless（AC-04、20～28、41）
 

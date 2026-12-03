@@ -7,10 +7,10 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
-from bisheng.common.errcode.llm_tenant import LLMModelSharedReadonlyError
 from bisheng.common.errcode.telemetry import UsageQueryBudgetExceededError, UsageScopeDeniedError
 from bisheng.common.telemetry.tenant_scope import TelemetryReadScope
 from bisheng.core.context.tenant import current_tenant_id, tenant_execution_scope
+from bisheng.database.constants import AdminRole
 from bisheng.dsh.api.endpoints import usage_analytics as endpoint
 
 PATH = "/api/v1/dsh/usage-analytics/query"
@@ -88,25 +88,33 @@ async def test_period_budget_rejects_before_any_dependency_io(harness):
     forbidden_io.assert_not_called()
 
 
-async def test_no_read_qualification_returns_no_statistics(harness):
+@pytest.mark.parametrize("tenant_admin_ids", [{6}, set()], ids=["child-tenant-admin", "member"])
+async def test_non_system_admin_cannot_query_usage(harness, monkeypatch, tenant_admin_ids):
     app, client, service = harness
-
-    async def deny():
-        raise UsageScopeDeniedError()
-
-    app.dependency_overrides[endpoint.usage_read_scope] = deny
-    response = await client.post(PATH, json=QUERY)
+    user = endpoint.UserPayload(user_id=42, tenant_id=6, user_role=[])
+    monkeypatch.setattr(endpoint.UserPayload, "get_login_user", AsyncMock(return_value=user))
+    monkeypatch.setattr(
+        endpoint,
+        "resolve_permission_actor",
+        AsyncMock(
+            return_value=SimpleNamespace(
+                subject_type="user", data_scope=endpoint.DATA_SCOPE_ALL, tenant_admin_tenant_ids=tenant_admin_ids
+            )
+        ),
+    )
+    app.dependency_overrides.pop(endpoint.usage_read_scope)
+    app.dependency_overrides[endpoint.AuthJwt] = object
+    with tenant_execution_scope(6):
+        response = await client.post(PATH, json=QUERY)
     assert response.status_code == 403 and "data" not in response.json()
     assert response.json()["error"]["type"] == "permission_error"
     assert response.json()["error"]["code"] == "usage_scope_denied"
     service.assert_not_called()
 
 
-async def test_narrow_actor_is_rejected_before_admin_shortcut(monkeypatch):
-    user = SimpleNamespace(user_id=42, tenant_id=6)
+async def test_system_admin_with_narrow_data_scope_is_rejected(monkeypatch):
+    user = endpoint.UserPayload(user_id=42, tenant_id=6, user_role=[], is_global_super=True)
     monkeypatch.setattr(endpoint.UserPayload, "get_login_user", AsyncMock(return_value=user))
-    admin = AsyncMock(return_value=user)
-    monkeypatch.setattr(endpoint.UserPayload, "get_tenant_admin_user", admin)
     monkeypatch.setattr(
         endpoint,
         "resolve_permission_actor",
@@ -114,25 +122,39 @@ async def test_narrow_actor_is_rejected_before_admin_shortcut(monkeypatch):
     )
     with tenant_execution_scope(6), pytest.raises(UsageScopeDeniedError):
         await endpoint.usage_read_scope(object())
-    admin.assert_not_called()
 
 
-async def test_existing_admin_gate_and_missing_context_fail_closed(monkeypatch):
-    user = SimpleNamespace(user_id=42, tenant_id=6)
+@pytest.mark.parametrize("global_super", [False, True], ids=["system-admin-role", "global-super-admin"])
+async def test_statistics_http_allows_system_admin_in_the_selected_tenant(harness, monkeypatch, global_super):
+    app, client, service = harness
+    user = endpoint.UserPayload(
+        user_id=42, tenant_id=1, user_role=[] if global_super else [AdminRole], is_global_super=global_super
+    )
     monkeypatch.setattr(endpoint.UserPayload, "get_login_user", AsyncMock(return_value=user))
     monkeypatch.setattr(
         endpoint,
         "resolve_permission_actor",
         AsyncMock(return_value=SimpleNamespace(subject_type="user", data_scope=endpoint.DATA_SCOPE_ALL)),
     )
-    admin = AsyncMock(return_value=user)
-    monkeypatch.setattr(endpoint.UserPayload, "get_tenant_admin_user", admin)
+    app.dependency_overrides.pop(endpoint.usage_read_scope)
+    app.dependency_overrides[endpoint.AuthJwt] = object
+    with tenant_execution_scope(6):
+        response = await client.post(PATH, json=QUERY)
+    assert response.status_code == 200
+    assert response.json()["data"]["scope"] == {"tenant_id": 6}
+    assert service.call_args.args[0].tenant_id == 6
+
+
+async def test_system_admin_uses_selected_tenant_and_requires_context(monkeypatch):
+    user = endpoint.UserPayload(user_id=42, tenant_id=1, user_role=[], is_global_super=True)
+    monkeypatch.setattr(endpoint.UserPayload, "get_login_user", AsyncMock(return_value=user))
+    monkeypatch.setattr(
+        endpoint,
+        "resolve_permission_actor",
+        AsyncMock(return_value=SimpleNamespace(subject_type="user", data_scope=endpoint.DATA_SCOPE_ALL)),
+    )
     with tenant_execution_scope(6):
         assert (await endpoint.usage_read_scope(object())).tenant_id == 6
-        admin.side_effect = LLMModelSharedReadonlyError()
-        with pytest.raises(UsageScopeDeniedError):
-            await endpoint.usage_read_scope(object())
-    admin.side_effect = None
     token = current_tenant_id.set(None)
     try:
         with pytest.raises(UsageScopeDeniedError):

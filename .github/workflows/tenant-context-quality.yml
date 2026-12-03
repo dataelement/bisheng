@@ -20,7 +20,6 @@ jobs:
         working-directory: src/backend
     env:
       PYTHONPATH: .
-      config: ${{ runner.temp }}/tenant-context-ci.yaml
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -29,8 +28,7 @@ jobs:
           enable-cache: true
       - name: Sync dependencies
         run: uv sync --frozen
-      - name: Prepare isolated test configuration
-        run: python -c 'import os, pathlib; pathlib.Path(os.environ["config"]).write_text("{}\n")'
+      # test/conftest.py creates isolated settings and a private keyring before application imports.
       - name: Verify actual routes, generated metadata and tenant boundaries
         run: >-
           uv run pytest -q

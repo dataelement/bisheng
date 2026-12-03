@@ -126,6 +126,7 @@ class TestE2EClientSubmissionDetails:
             ({}, {"limit": 3}, "usage_invalid_query"),
             ({}, {"user_ids": [42]}, "usage_invalid_query"),
             ({"role": "member"}, {}, "usage_scope_denied"),
+            ({"role": "tenant-admin"}, {}, "usage_scope_denied"),
             ({"role": "narrow-admin"}, {}, "usage_scope_denied"),
         ):
             before = len(usage.business_wire.requests)
