@@ -238,8 +238,8 @@ class TestE2EClientUsage:
             if path.endswith("/_search")
         )
 
-    async def test_permission_and_metadata_only_contract_are_paired(self, usage):
-        """AC-05/08/11/19/38/41: real read policy rejects roles and forged fields."""
+    async def test_permission_and_submission_contract_are_paired(self, usage):
+        """F001 AC-05/08/11/19/38, F002 AC-24: reject roles and forged fields."""
         await usage.ingest([capture(), submission("allowed")])
         usage.sync()
         assert (await usage.query(user_ids=[42]))["totals"]["active_submissions"]["value"] == 1

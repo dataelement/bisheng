@@ -123,7 +123,7 @@ class ClientUsageRawRepository:
         client = self.client if self.client is not None else get_statistics_es_connection_sync()
         self._ensure_scope_mapping(client)
         body = {
-            "size": 1000,
+            "size": 100 if "dsh_user_submission" in event_types else 1000,
             "sort": [{"timestamp": "asc"}, {"event_id": "asc"}],
             "query": {
                 "bool": {

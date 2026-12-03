@@ -269,6 +269,8 @@ class ClientUsageSyncService:
                         "submission_id": row["submission_id"],
                         "root_session_id": row.get("root_session_id"),
                         "agent_session_id": row["agent_session_id"],
+                        "query_text": row["query_text"],
+                        "has_attachment": row["has_attachment"],
                     }
                 else:
                     yield {

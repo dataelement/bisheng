@@ -126,6 +126,8 @@ class ClientActivityUsageTable(ClientUsageMidTable):
             )
         },
         "capture_version": {"type": "integer"},
+        "query_text": {"type": "text", "index": False},
+        "has_attachment": {"type": "boolean"},
     }
 
 
