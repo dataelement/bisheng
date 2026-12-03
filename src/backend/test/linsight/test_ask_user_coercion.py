@@ -303,11 +303,18 @@ _LIVE_NESTED_OPTIONS_QUESTIONS = [
         "options": [
             [
                 "12周内减 5%-8% 体重（安全区间）",
-                ["3个月内减 10% 体重（偏进取）", ["以体脂率下降为核心，缓慢塑形", ["先不定具体数字，只想要一份通用饮食+运动框架"]]],
+                [
+                    "3个月内减 10% 体重（偏进取）",
+                    ["以体脂率下降为核心，缓慢塑形", ["先不定具体数字，只想要一份通用饮食+运动框架"]],
+                ],
             ]
         ],
     },
-    {"question": "饮食与运动方面有什么限制或偏好？（可多选）", "options": [[["没有特殊限制，正常吃"]]], "multiple": True},
+    {
+        "question": "饮食与运动方面有什么限制或偏好？（可多选）",
+        "options": [[["没有特殊限制，正常吃"]]],
+        "multiple": True,
+    },
     {"question": "以什么形式交付？", "options": [["markdown", ["html", ["docx", ["pdf"]]]]], "multiple": True},
 ]
 
@@ -461,3 +468,71 @@ def test_system_prompt_contains_filled_questions_example():
         assert "交付格式（多选" in prompt
         assert "questions=[" not in prompt
         assert '{"question"' not in prompt
+
+
+# --- conditional follow-up questions (id + when) ------------------------------
+
+
+async def _park(questions):
+    captured = MagicMock(return_value="ok")
+    with patch.object(agent_factory, "interrupt", captured):
+        await ask_user.ainvoke({"reason": "r", "questions": questions})
+    return captured.call_args.args[0]["params"]["tool_calls"]
+
+
+async def test_ask_user_keeps_valid_when_condition():
+    tool_calls = await _park(
+        [
+            {"id": "type", "question": "类型？", "options": ["请示", "报告"]},
+            {"question": "读者？", "options": ["领导", "同级"], "when": {"id": "type", "option": "报告"}},
+        ]
+    )
+    assert [tc["id"] for tc in tool_calls] == ["type", "q_1"]
+    assert "when" not in tool_calls[0]["args"]
+    assert tool_calls[1]["args"]["when"] == {"id": "type", "option": "报告"}
+
+
+async def test_ask_user_accepts_stringified_when():
+    tool_calls = await _park(
+        [
+            {"id": "a", "question": "A？", "options": ["x", "y"]},
+            {"question": "B？", "options": ["1", "2"], "when": '{"id": "a", "option": "y"}'},
+        ]
+    )
+    assert tool_calls[1]["args"]["when"] == {"id": "a", "option": "y"}
+
+
+@pytest.mark.parametrize(
+    "when",
+    [
+        {"id": "later", "option": "x"},  # points at a LATER question
+        {"id": "a", "option": "missing"},  # option the earlier question does not have
+        {"id": "nope", "option": "x"},  # unknown id
+        "not json",
+        ["a", "x"],
+    ],
+)
+async def test_ask_user_drops_invalid_when_and_still_shows_question(when):
+    tool_calls = await _park(
+        [
+            {"id": "a", "question": "A？", "options": ["x", "y"]},
+            {"question": "B？", "options": ["1", "2"], "when": when},
+            {"id": "later", "question": "C？", "options": ["x", "z"]},
+        ]
+    )
+    assert len(tool_calls) == 3
+    assert "when" not in tool_calls[1]["args"]
+
+
+async def test_ask_user_dedupes_question_ids():
+    tool_calls = await _park(
+        [
+            {"id": "a", "question": "A？", "options": ["x", "y"]},
+            {"id": "a", "question": "B？", "options": ["1", "2"]},
+            {"question": "C？", "options": ["3", "4"], "when": {"id": "a", "option": "x"}},
+        ]
+    )
+    ids = [tc["id"] for tc in tool_calls]
+    assert len(set(ids)) == 3 and ids[0] == "a"
+    # the condition binds to the FIRST question that owns the id
+    assert tool_calls[2]["args"]["when"] == {"id": "a", "option": "x"}
