@@ -252,10 +252,7 @@ async def test_manager_metadata_update_syncs_only_active_distribution_entries(
     )
 
     repository = KnowledgeFileRepositoryImpl(async_db_session)
-    entries = {
-        int(item.id): item
-        for item in await repository.find_distribution_entries_by_document_id(91)
-    }
+    entries = {int(item.id): item for item in await repository.find_distribution_entries_by_document_id(91)}
     document = await KnowledgeDocumentRepositoryImpl(async_db_session).find_by_id(91)
 
     assert updated.manager_file.id == 100
@@ -339,31 +336,34 @@ async def test_initial_upload_permission_initialization_keeps_parent_and_uploade
     service = object.__new__(KnowledgeSpaceService)
     service.login_user = SimpleNamespace(user_id=501)
 
-    with patch.object(
-        service,
-        '_write_resource_parent_tuple',
-        new_callable=AsyncMock,
-    ) as write_parent, patch(
-        'bisheng.knowledge.domain.services.knowledge_space_service.OwnerService.write_owner_tuple',
-        new_callable=AsyncMock,
-    ) as write_owner:
+    with (
+        patch.object(
+            service,
+            "_write_resource_parent_tuple",
+            new_callable=AsyncMock,
+        ) as write_parent,
+        patch(
+            "bisheng.knowledge.domain.services.knowledge_space_service.OwnerService.write_owner_tuple",
+            new_callable=AsyncMock,
+        ) as write_owner,
+    ):
         await service._initialize_child_resource_permissions(
-            object_type='knowledge_file',
+            object_type="knowledge_file",
             object_id=100,
-            parent_type='knowledge_space',
+            parent_type="knowledge_space",
             parent_id=10,
         )
 
     write_parent.assert_awaited_once_with(
-        'knowledge_file',
+        "knowledge_file",
         100,
-        'knowledge_space',
+        "knowledge_space",
         10,
     )
     write_owner.assert_awaited_once_with(
         501,
-        'knowledge_file',
-        '100',
+        "knowledge_file",
+        "100",
         enforce_fga_success=True,
     )
 
@@ -503,9 +503,7 @@ async def test_unapproved_legacy_manager_cleanup_is_safe_and_idempotent(
     )
 
     source = await KnowledgeFileRepositoryImpl(async_db_session).find_by_id(100)
-    version = await KnowledgeDocumentVersionRepositoryImpl(
-        async_db_session
-    ).find_by_knowledge_file_id(100)
+    version = await KnowledgeDocumentVersionRepositoryImpl(async_db_session).find_by_knowledge_file_id(100)
     assert cleaned is True
     assert repeated is False
     assert source.reference_document_id is None
@@ -570,10 +568,7 @@ async def test_publish_moves_manager_and_creates_payload_free_source_entry(
     publish = await file_repository.find_by_id(result.publish_entry_id)
     document = await document_repository.find_by_id(91)
     versions = await version_repository.find_by_document_id(91)
-    physical_files = [
-        await file_repository.find_by_id(version.knowledge_file_id)
-        for version in versions
-    ]
+    physical_files = [await file_repository.find_by_id(version.knowledge_file_id) for version in versions]
 
     assert manager.knowledge_id == 20
     assert manager.file_level_path == "/88"
@@ -616,14 +611,16 @@ async def test_publish_owner_fallback_follows_target_knowledge_creator(
     await async_db_session.commit()
 
     tuple_writer = AsyncMock()
-    permission_snapshot_loader = AsyncMock(return_value=[
-        TupleOperation(
-            action='write',
-            user='user:501',
-            relation='owner',
-            object='knowledge_file:100',
-        ),
-    ])
+    permission_snapshot_loader = AsyncMock(
+        return_value=[
+            TupleOperation(
+                action="write",
+                user="user:501",
+                relation="owner",
+                object="knowledge_file:100",
+            ),
+        ]
+    )
     result = await _service(
         async_db_session,
         tuple_writer=tuple_writer,
@@ -636,24 +633,33 @@ async def test_publish_owner_fallback_follows_target_knowledge_creator(
 
     prewrite_operations = tuple_writer.await_args_list[0].args[0]
     cleanup_operations = tuple_writer.await_args_list[1].args[0]
-    assert TupleOperation(
-        action='write',
-        user='folder:88',
-        relation='parent',
-        object='knowledge_file:100',
-    ) in prewrite_operations
-    assert TupleOperation(
-        action='write',
-        user='user:501',
-        relation='owner',
-        object=f'knowledge_file:{result.publish_entry_id}',
-    ) in prewrite_operations
-    assert TupleOperation(
-        action='delete',
-        user='user:501',
-        relation='owner',
-        object='knowledge_file:100',
-    ) in cleanup_operations
+    assert (
+        TupleOperation(
+            action="write",
+            user="folder:88",
+            relation="parent",
+            object="knowledge_file:100",
+        )
+        in prewrite_operations
+    )
+    assert (
+        TupleOperation(
+            action="write",
+            user="user:501",
+            relation="owner",
+            object=f"knowledge_file:{result.publish_entry_id}",
+        )
+        in prewrite_operations
+    )
+    assert (
+        TupleOperation(
+            action="delete",
+            user="user:501",
+            relation="owner",
+            object="knowledge_file:100",
+        )
+        in cleanup_operations
+    )
 
     async def load_files(file_ids):
         repository = KnowledgeFileRepositoryImpl(async_db_session)
@@ -666,39 +672,45 @@ async def test_publish_owner_fallback_follows_target_knowledge_creator(
     async def load_knowledge(knowledge_id):
         return await async_db_session.get(Knowledge, int(knowledge_id))
 
-    with patch.object(
-        KnowledgeFileDao,
-        'aget_file_by_ids',
-        new_callable=AsyncMock,
-        side_effect=load_files,
-    ), patch.object(
-        KnowledgeDao,
-        'aquery_by_id',
-        new_callable=AsyncMock,
-        side_effect=load_knowledge,
-    ), patch.object(
-        PermissionService,
-        '_get_fga',
-        return_value=mock_openfga,
-    ), patch(
-        'bisheng.permission.domain.services.permission_cache.PermissionCache.get_check',
-        new_callable=AsyncMock,
-        return_value=None,
-    ), patch(
-        'bisheng.permission.domain.services.permission_cache.PermissionCache.set_check',
-        new_callable=AsyncMock,
+    with (
+        patch.object(
+            KnowledgeFileDao,
+            "aget_file_by_ids",
+            new_callable=AsyncMock,
+            side_effect=load_files,
+        ),
+        patch.object(
+            KnowledgeDao,
+            "aquery_by_id",
+            new_callable=AsyncMock,
+            side_effect=load_knowledge,
+        ),
+        patch.object(
+            PermissionService,
+            "_get_fga",
+            return_value=mock_openfga,
+        ),
+        patch(
+            "bisheng.permission.domain.services.permission_cache.PermissionCache.get_check",
+            new_callable=AsyncMock,
+            return_value=None,
+        ),
+        patch(
+            "bisheng.permission.domain.services.permission_cache.PermissionCache.set_check",
+            new_callable=AsyncMock,
+        ),
     ):
         uploader_allowed = await PermissionService.check(
             user_id=501,
-            relation='can_delete',
-            object_type='knowledge_file',
-            object_id='100',
+            relation="can_delete",
+            object_type="knowledge_file",
+            object_id="100",
         )
         target_creator_allowed = await PermissionService.check(
             user_id=602,
-            relation='can_delete',
-            object_type='knowledge_file',
-            object_id='100',
+            relation="can_delete",
+            object_type="knowledge_file",
+            object_id="100",
         )
 
     assert uploader_allowed is False
@@ -722,14 +734,11 @@ async def test_permission_prewrite_failure_keeps_old_manager_and_hidden_preparin
 
     assert manager.knowledge_id == 10
     assert manager.entry_type == KnowledgeFileEntryType.MANAGER.value
-    assert manager.entry_status == (
-        KnowledgeFileEntryStatus.PREPARING.value
-    )
+    assert manager.entry_status == (KnowledgeFileEntryStatus.PREPARING.value)
     preparing = [
         entry
         for entry in entries
-        if entry.approval_instance_id == 7001
-        and entry.entry_type == KnowledgeFileEntryType.PUBLISH.value
+        if entry.approval_instance_id == 7001 and entry.entry_type == KnowledgeFileEntryType.PUBLISH.value
     ]
     assert len(preparing) == 1
     assert preparing[0].entry_status == KnowledgeFileEntryStatus.PREPARING.value
@@ -798,9 +807,7 @@ async def test_publish_approved_rejects_duplicate_content_before_preparing(
     entries = await repository.find_distribution_entries_by_document_id(91)
     assert manager.knowledge_id == 10
     assert manager.entry_status == KnowledgeFileEntryStatus.ACTIVE.value
-    assert [entry.entry_type for entry in entries] == [
-        KnowledgeFileEntryType.MANAGER.value
-    ]
+    assert [entry.entry_type for entry in entries] == [KnowledgeFileEntryType.MANAGER.value]
     tuple_writer.assert_not_awaited()
 
 
@@ -844,9 +851,7 @@ async def test_publish_late_duplicate_conflict_restores_visible_source_state(
     duplicate_checks = AsyncMock(
         side_effect=[
             None,
-            KnowledgeDocumentDistributionError(
-                PUBLISH_DUPLICATE_CONTENT_MESSAGE
-            ),
+            KnowledgeDocumentDistributionError(PUBLISH_DUPLICATE_CONTENT_MESSAGE),
         ]
     )
     monkeypatch.setattr(
@@ -868,9 +873,7 @@ async def test_publish_late_duplicate_conflict_restores_visible_source_state(
     assert manager.knowledge_id == 10
     assert manager.entry_status == KnowledgeFileEntryStatus.ACTIVE.value
     assert manager.approval_instance_id is None
-    assert [entry.entry_type for entry in entries] == [
-        KnowledgeFileEntryType.MANAGER.value
-    ]
+    assert [entry.entry_type for entry in entries] == [KnowledgeFileEntryType.MANAGER.value]
     assert duplicate_checks.await_count == 2
     assert duplicate_checks.await_args_list[1].kwargs == {
         "lock_target_space": True,
@@ -992,9 +995,7 @@ async def test_switch_primary_moves_manager_identity_without_changing_logical_en
     )
 
     file_repository = KnowledgeFileRepositoryImpl(async_db_session)
-    version_repository = KnowledgeDocumentVersionRepositoryImpl(
-        async_db_session
-    )
+    version_repository = KnowledgeDocumentVersionRepositoryImpl(async_db_session)
     document_repository = KnowledgeDocumentRepositoryImpl(async_db_session)
     old_manager = await file_repository.find_by_id(100)
     new_manager = await file_repository.find_by_id(99)
@@ -1093,9 +1094,7 @@ async def test_switch_primary_rejects_name_conflict_before_permission_prewrite(
             target_version_id=500,
         )
 
-    document = await KnowledgeDocumentRepositoryImpl(
-        async_db_session
-    ).find_by_id(91)
+    document = await KnowledgeDocumentRepositoryImpl(async_db_session).find_by_id(91)
     assert document.primary_version_id == 501
     tuple_writer.assert_not_awaited()
 
@@ -1107,9 +1106,7 @@ async def test_publish_merge_migrates_existing_version_row_without_copy(
     metadata_only,
 ):
     await _seed_manager(async_db_session)
-    source_versions = await KnowledgeDocumentVersionRepositoryImpl(
-        async_db_session
-    ).find_by_document_id(91)
+    source_versions = await KnowledgeDocumentVersionRepositoryImpl(async_db_session).find_by_document_id(91)
     await async_db_session.delete(source_versions[0])
     await async_db_session.commit()
     async_db_session.add_all(
@@ -1157,9 +1154,7 @@ async def test_publish_merge_migrates_existing_version_row_without_copy(
 
     document_repository = KnowledgeDocumentRepositoryImpl(async_db_session)
     file_repository = KnowledgeFileRepositoryImpl(async_db_session)
-    version_repository = KnowledgeDocumentVersionRepositoryImpl(
-        async_db_session
-    )
+    version_repository = KnowledgeDocumentVersionRepositoryImpl(async_db_session)
     source_document = await document_repository.find_by_id(91)
     target_document = await document_repository.find_by_id(92)
     versions = await version_repository.find_by_document_id(92)
@@ -1196,9 +1191,7 @@ async def test_publish_merge_rejects_distributed_target(
     async_db_session: AsyncSession,
 ):
     await _seed_manager(async_db_session)
-    source_versions = await KnowledgeDocumentVersionRepositoryImpl(
-        async_db_session
-    ).find_by_document_id(91)
+    source_versions = await KnowledgeDocumentVersionRepositoryImpl(async_db_session).find_by_document_id(91)
     await async_db_session.delete(source_versions[0])
     await async_db_session.commit()
     async_db_session.add_all(
@@ -1258,13 +1251,102 @@ async def test_publish_merge_rejects_distributed_target(
 
 
 @pytest.mark.asyncio
+async def test_publish_merge_keeps_existing_source_space_publish_entry(
+    async_db_session: AsyncSession,
+):
+    """A similar document that was already published keeps one visible source entry."""
+    await _seed_manager(async_db_session)
+    source_versions = await KnowledgeDocumentVersionRepositoryImpl(async_db_session).find_by_document_id(91)
+    await async_db_session.delete(source_versions[0])
+    await async_db_session.commit()
+    async_db_session.add_all(
+        [
+            KnowledgeDocument(
+                id=92,
+                tenant_id=7,
+                knowledge_id=20,
+                primary_version_id=601,
+                predecessor_logic_file_id=201,
+            ),
+            KnowledgeFile(
+                id=200,
+                tenant_id=7,
+                knowledge_id=20,
+                file_name="target-v1.pdf",
+                object_name="tenant/7/target-v1.pdf",
+                status=KnowledgeFileStatus.SUCCESS.value,
+                reference_document_id=92,
+                entry_type=KnowledgeFileEntryType.MANAGER.value,
+                entry_status=KnowledgeFileEntryStatus.ACTIVE.value,
+            ),
+            KnowledgeFile(
+                id=201,
+                tenant_id=7,
+                knowledge_id=10,
+                file_name="target-v1.pdf",
+                status=KnowledgeFileStatus.SUCCESS.value,
+                reference_document_id=92,
+                entry_type=KnowledgeFileEntryType.PUBLISH.value,
+                entry_status=KnowledgeFileEntryStatus.ACTIVE.value,
+            ),
+            KnowledgeDocumentVersion(
+                id=601,
+                document_id=92,
+                knowledge_file_id=200,
+                version_no=1,
+                is_primary=True,
+            ),
+        ]
+    )
+    await async_db_session.commit()
+    command = PublishKnowledgeDocumentCommand(
+        tenant_id=7,
+        approval_instance_id=7002,
+        document_id=91,
+        source_entry_id=100,
+        target_space_id=20,
+        target_document_id=92,
+    )
+    service = _service(async_db_session)
+
+    first = await service.publish_approved(command)
+    second = await service.publish_approved(command)
+
+    file_repository = KnowledgeFileRepositoryImpl(async_db_session)
+    document_repository = KnowledgeDocumentRepositoryImpl(async_db_session)
+    target_document = await document_repository.find_by_id(92)
+    manager = await file_repository.find_by_id(100)
+    existing_publish = await file_repository.find_by_id(201)
+    approval_publish = await file_repository.find_by_id(first.publish_entry_id)
+    visible_publishes = [
+        entry
+        for entry in await file_repository.find_distribution_entries_by_document_id(92)
+        if entry.entry_type == KnowledgeFileEntryType.PUBLISH.value
+        and entry.entry_status == KnowledgeFileEntryStatus.ACTIVE.value
+        and int(entry.knowledge_id) == 10
+    ]
+
+    assert await document_repository.find_by_id(91) is None
+    assert target_document.predecessor_logic_file_id == 201
+    assert target_document.primary_version_id == 501
+    assert existing_publish.predecessor_logic_file_id == approval_publish.id
+    assert existing_publish.entry_status == KnowledgeFileEntryStatus.ACTIVE.value
+    assert approval_publish.entry_status == KnowledgeFileEntryStatus.INVALID.value
+    assert approval_publish.knowledge_id == 10
+    assert manager.knowledge_id == 20
+    assert manager.reference_document_id == 92
+    assert manager.entry_type == KnowledgeFileEntryType.MANAGER.value
+    assert [int(entry.id) for entry in visible_publishes] == [201]
+    assert second.idempotent is True
+    assert second.document_id == 92
+
+
+@pytest.mark.asyncio
 async def test_publish_merge_rejects_duplicate_current_target_content(
     async_db_session: AsyncSession,
 ):
     await _seed_manager(async_db_session)
-    source_versions = await KnowledgeDocumentVersionRepositoryImpl(
-        async_db_session
-    ).find_by_document_id(91)
+    source_versions = await KnowledgeDocumentVersionRepositoryImpl(async_db_session).find_by_document_id(91)
     await async_db_session.delete(source_versions[0])
     async_db_session.add_all(
         [
@@ -1309,10 +1391,6 @@ async def test_publish_merge_rejects_duplicate_current_target_content(
             )
         )
 
-    assert (
-        await KnowledgeDocumentRepositoryImpl(async_db_session).find_by_id(91)
-    ) is not None
-    source_version = await KnowledgeDocumentVersionRepositoryImpl(
-        async_db_session
-    ).find_by_knowledge_file_id(100)
+    assert (await KnowledgeDocumentRepositoryImpl(async_db_session).find_by_id(91)) is not None
+    source_version = await KnowledgeDocumentVersionRepositoryImpl(async_db_session).find_by_knowledge_file_id(100)
     assert source_version.document_id == 91
