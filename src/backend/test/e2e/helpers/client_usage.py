@@ -24,7 +24,6 @@ from sqlalchemy import create_engine
 from sqlmodel import Session, delete, select
 
 from bisheng.common.errcode.dsh import DshInvalidAccessTokenError
-from bisheng.common.errcode.llm_tenant import LLMModelSharedReadonlyError
 from bisheng.common.schemas.telemetry.base_telemetry_schema import UserContext, UserDepartmentInfo
 from bisheng.common.services.config_service import settings
 from bisheng.common.services.telemetry.telemetry_service import BaseTelemetryService
@@ -56,13 +55,15 @@ def capture(*, at=MS, key="collector"):
     }
 
 
-def submission(key, *, at=MS + 60_000):
+def submission(key, *, at=MS + 60_000, query_text="e2e-client-usage-query", has_attachment=False):
     return {
         "event_type": "dsh_user_submission",
         "submission_id": PREFIX + key,
         "agent_session_id": PREFIX + key,
         "root_session_id": PREFIX + key,
         "accepted_at_ms": at,
+        "query_text": query_text,
+        "has_attachment": has_attachment,
     }
 
 
@@ -230,13 +231,24 @@ class UsageWire:
                         sort.append(_values(document, field.split("."))[0])
                     rows.append({"_id": key, "_source": deepcopy(document), "sort": sort})
             rows.sort(key=lambda item: item["sort"])
+            total = len(rows)
             after = body.get("search_after")
             rows = [item for item in rows if after is None or item["sort"] > after]
+            selected = rows[: body["size"]]
+            source = body.get("_source")
+            for item in selected:
+                if isinstance(source, list):
+                    item["_source"] = {key: value for key, value in item["_source"].items() if key in source}
+                elif isinstance(source, dict):
+                    for key in source.get("excludes", []):
+                        item["_source"].pop(key, None)
             result = {
                 "timed_out": False,
                 "_shards": {"total": 1, "successful": 1, "skipped": 0, "failed": 0},
-                "hits": {"hits": rows[: body["size"]]},
+                "hits": {"hits": selected},
             }
+            if body.get("track_total_hits") is True:
+                result["hits"]["total"] = {"value": total, "relation": "eq"}
         else:
             raise AssertionError(f"Unsupported isolated ES request: {method} {path}")
         headers = HttpHeaders({"content-type": "application/json", "x-elastic-product": "Elasticsearch"})
@@ -329,8 +341,10 @@ class ClientUsageHarness:
         user = user if user is not None else (9 if tenant == 1 else 42)
         token = f"{PREFIX}{tenant}-{user}-{role}"
         assert tenant in {1, 6} and user in {9, 42, 43, 44}
-        assert role in {"admin", "member", "narrow-admin"}
-        self.identities[token] = SimpleNamespace(tenant_id=tenant, user_id=user, role=role)
+        assert role in {"admin", "tenant-admin", "member", "narrow-admin"}
+        self.identities[token] = SimpleNamespace(
+            tenant_id=tenant, user_id=user, role=role, is_admin=lambda: role in {"admin", "narrow-admin"}
+        )
         return token
 
     def identity(self, request):
@@ -485,11 +499,6 @@ async def isolated_usage(monkeypatch, tmp_path):
     async def login_identity(cls, auth):
         return auth
 
-    async def admin_identity(cls, auth):
-        if auth.role == "member":
-            raise LLMModelSharedReadonlyError()
-        return auth
-
     async def permission_identity(user):
         return SimpleNamespace(
             subject_type="user",
@@ -510,7 +519,6 @@ async def isolated_usage(monkeypatch, tmp_path):
     monkeypatch.setattr(sync_results, "get_redis_client_sync", lambda: redis)
     monkeypatch.setattr(sync_results, "get_redis_client", redis_connection)
     monkeypatch.setattr(usage_analytics.UserPayload, "get_login_user", classmethod(login_identity))
-    monkeypatch.setattr(usage_analytics.UserPayload, "get_tenant_admin_user", classmethod(admin_identity))
     monkeypatch.setattr(usage_analytics, "resolve_permission_actor", permission_identity)
     app = FastAPI()
     app.include_router(usage_telemetry.router, prefix="/api/v1")

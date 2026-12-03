@@ -238,8 +238,8 @@ class TestE2EClientUsage:
             if path.endswith("/_search")
         )
 
-    async def test_permission_and_metadata_only_contract_are_paired(self, usage):
-        """AC-05/08/11/19/38/41: real read policy rejects roles and forged fields."""
+    async def test_permission_and_submission_contract_are_paired(self, usage):
+        """F001 AC-05/08/11/19/38, F002 AC-24: reject roles and forged fields."""
         await usage.ingest([capture(), submission("allowed")])
         usage.sync()
         assert (await usage.query(user_ids=[42]))["totals"]["active_submissions"]["value"] == 1
@@ -258,7 +258,7 @@ class TestE2EClientUsage:
         response = await usage.client.post(usage.ingest_path, json={"version": 1, "events": [submission("no-auth")]})
         assert response.status_code == 401
         assert response.json()["error"]["code"] == "invalid_access_token"
-        for role in ("member", "narrow-admin"):
+        for role in ("member", "tenant-admin", "narrow-admin"):
             count = len(usage.business_wire.requests)
             response = await usage.client.post(
                 QUERY_PATH, json=usage.query_body(), headers=auth_headers(usage.token(role=role))

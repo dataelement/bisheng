@@ -89,6 +89,9 @@ for _event, _times, _ids in (
     for _field in ("schema_version", "capture_version", "turn", "step", "source_start_seq", "source_end_seq"):
         _USAGE_PROPERTIES[f"{_event}_{_field}"] = {"type": "long"}
 
+_USAGE_PROPERTIES["dsh_user_submission_query_text"] = {"type": "text", "index": False}
+_USAGE_PROPERTIES["dsh_user_submission_has_attachment"] = {"type": "boolean"}
+
 TENANT_MAPPING = {
     "properties": {
         "user_context": {"properties": {"tenant_id": {"type": "long"}}},

@@ -1,4 +1,5 @@
 import './usage-analysis.css'
+import './usage-analysis-details.css'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -40,8 +41,7 @@ function Report({ report, enabled, children }: {
     if (report.isError) {
         const issue = report.error as { status?: number; status_code?: number; code?: string; response?: { status?: number } }
         const status = issue.status ?? issue.response?.status ?? issue.status_code
-        const message = status === 403 ? 'denied' :
-            status === 422 || issue.code === 'usage_query_budget_exceeded' ? 'queryBudget' : 'loadFailed'
+        const message = status === 422 || issue.code === 'usage_query_budget_exceeded' ? 'queryBudget' : 'loadFailed'
         return <div role="alert" className="usage-inline usage-muted">
             {t('live.' + message)}
             <Button variant="text" onClick={() => void report.refetch()}>{t('live.retry')}</Button>

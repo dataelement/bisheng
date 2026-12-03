@@ -165,6 +165,7 @@ class UsageAnalyticsRepository:
             body = {
                 "size": self.page_size,
                 "track_total_hits": False,
+                "_source": {"excludes": ["query_text"]},
                 "sort": [{"doc_key": "asc"}],
                 "query": {"bool": {"filter": conditions}},
             }
