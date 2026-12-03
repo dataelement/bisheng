@@ -142,6 +142,11 @@ class KnowledgeFileBase(SQLModelSerializable):
         sa_column=Column(Boolean, nullable=False, server_default=text("0")),
         description="Rows already abnormal when F088 shipped are never auto-deleted.",
     )
+    abnormal_auto_delete_claimed_at: datetime | None = Field(
+        default=None,
+        sa_column=Column(DateTime, nullable=True),
+        description="Atomic claim used to keep concurrent cleanup tasks from deleting twice.",
+    )
     file_encoding: str | None = Field(
         default=None,
         max_length=64,

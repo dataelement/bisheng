@@ -5,8 +5,8 @@
 ## 交付范围
 
 1. **到期自动删除进回收站**：知识空间异常源文件中，加密／结构损坏／格式不支持／内容违规／归属已更新记录，终态满自然 24 小时后由 hourly 任务删除。
-2. **历史保护**：迁移给上线时已有的状态 3/6/7 记录写 `abnormal_auto_delete_exempt=1`，永不自动删除；只处理上线后新终态记录。
-3. **删除链**：复用现有 `KnowledgeSpaceService.delete_file`（版本/分发/收藏/纠错保护），文件移入回收站；物理清理由回收站保留期到期后的现有任务处理。
+2. **历史保护**：迁移给上线时已有的状态 3/6/7 记录写 `abnormal_auto_delete_exempt=1`，并显式写回原 `update_time`；永不自动删除；只处理上线后新终态记录。
+3. **删除链**：先原子认领（`abnormal_auto_delete_claimed_at`，15 分钟 TTL），再复用现有 `KnowledgeSpaceService.delete_file`（版本/分发/收藏/纠错保护），文件移入回收站；物理清理由回收站保留期到期后的现有任务处理。
 4. **提示一致**：归属已更新记录增加 1 个工作日删除说明；历史豁免记录不展示删除说明；列表响应新增 `auto_delete_exempt`。
 5. **审计与日志**：每次删除写 `abnormal_upload.auto_delete` 审计；任务记录 scanned/deleted/skipped/failed。
 
@@ -14,7 +14,7 @@
 
 | 区域 | 文件 |
 |---|---|
-| 豁免列/迁移 | `knowledge/domain/models/knowledge_file.py`、`alembic/versions/v2_6_0_f125_abnormal_auto_delete.py` |
+| 豁免/认领列与迁移 | `knowledge/domain/models/knowledge_file.py`、`alembic/versions/v2_6_0_f125_abnormal_auto_delete.py`、`v2_6_0_f126_abnormal_auto_delete_claim.py` |
 | 候选/版本检查 | `knowledge_file_repository_impl.py`、`knowledge_file_repository.py` |
 | 类别与删除服务 | `knowledge/domain/services/abnormal_auto_delete_service.py` |
 | 回收站语义 | 现有 `knowledge_recycle_service`（本特性不立即 purge） |
@@ -31,7 +31,7 @@
 
 | 范围 | 结果 | 边界 |
 |---|---|---|
-| 后端 `test_abnormal_auto_delete.py`、既有异常/回收测试 | 68 passed | 服务层替身、SQLite；真实加密/损坏/违规类别；未连真实 MySQL/DM8 |
+| 后端 `test_abnormal_auto_delete.py`、既有异常/回收测试 | 70 passed | 服务层替身、SQLite；真实加密/损坏/违规类别；未连真实 MySQL/DM8 |
 | 平台 `abnormalTerminalNotice` 等 3 文件 | 72 passed | 需 Node 26 `--localstorage-file` 工作区；不执行浏览器 |
 | 静态 | `ruff` 新文件、`git diff --check`、`arch-guard.sh` 通过 | settings 仅既有 RULE-7 警告；平台 tsc 仅既有 TS2802 |
 
@@ -43,7 +43,7 @@
 4. **排除项**：超时、连接失败、通用失败、成功、非源文件不删。
 5. **关系保护**：带版本链/分发入口记录跳过并记日志，不误删；写冻结/删除拒绝不产生半删。
 6. **多租户**：两个租户只删各自到期记录。
-7. **幂等**：重复/并发运行不重复删除、不重复审计。
+7. **幂等**：两个任务并发处理同一文件时只有一个原子认领成功，只产生一批回收和一条审计；重复运行不再删除。
 8. **提示**：四类＋归属已更新显示 1 个工作日说明；历史豁免不显示。
 
 ## 已知限制与风险
@@ -54,6 +54,7 @@
 - 历史豁免记录永不自动删（包括再次终态）；提示已隐藏删除说明。
 - 用户选择自然 24 小时，不跳过周末/节假日；界面仍按需求文案显示「1个工作日」，实际到期以 24 小时为准。
 - 真实 MySQL/DM8 迁移、查询计划、任务窗口、租户隔离与清理链未在开发期验证。
+- 171 已执行旧版 f125 的环境，历史异常行 `update_time` 已被改成部署时间；原值无备份时不可恢复（历史行已豁免，仅展示/排序受影响）。
 
 ## 交接结论
 

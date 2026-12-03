@@ -573,6 +573,50 @@ class KnowledgeFileRepositoryImpl(BaseRepositoryImpl[KnowledgeFile, int], Knowle
         )
         return (await self.session.execute(stmt)).scalar_one_or_none() is not None
 
+    async def claim_auto_delete(
+        self,
+        file_id: int,
+        *,
+        now: datetime,
+        stale_before: datetime,
+        cutoff: datetime,
+    ) -> bool:
+        stmt = (
+            update(KnowledgeFile)
+            .where(
+                KnowledgeFile.id == int(file_id),
+                KnowledgeFile.status.in_([KnowledgeFileStatus.FAILED.value, KnowledgeFileStatus.VIOLATION.value]),
+                KnowledgeFile.deleted_at.is_(None),
+                KnowledgeFile.abnormal_auto_delete_exempt.is_(False),
+                KnowledgeFile.update_time <= cutoff,
+                or_(
+                    KnowledgeFile.abnormal_auto_delete_claimed_at.is_(None),
+                    KnowledgeFile.abnormal_auto_delete_claimed_at < stale_before,
+                ),
+            )
+            .values(
+                abnormal_auto_delete_claimed_at=now,
+                update_time=KnowledgeFile.update_time,
+            )
+        )
+        result = await self.session.execute(stmt)
+        await self.session.commit()
+        return result.rowcount == 1
+
+    async def release_auto_delete_claim(self, file_id: int) -> None:
+        await self.session.execute(
+            update(KnowledgeFile)
+            .where(
+                KnowledgeFile.id == int(file_id),
+                KnowledgeFile.abnormal_auto_delete_claimed_at.is_not(None),
+            )
+            .values(
+                abnormal_auto_delete_claimed_at=None,
+                update_time=KnowledgeFile.update_time,
+            )
+        )
+        await self.session.commit()
+
     async def set_parse_priority_if_unset(
         self,
         file_id: int,

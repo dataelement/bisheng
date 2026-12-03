@@ -25,7 +25,15 @@ def upgrade() -> None:
         )
     # Freeze the abnormal population as of this migration. Historical rows stay
     # exempt forever; only terminal transitions after go-live can be auto-deleted.
-    op.execute(sa.text("UPDATE knowledgefile SET abnormal_auto_delete_exempt = 1 WHERE status IN (3, 6, 7)"))
+    # update_time has ON UPDATE CURRENT_TIMESTAMP; explicitly assigning the
+    # current value keeps the historical failure time intact on fresh upgrades.
+    op.execute(
+        sa.text(
+            "UPDATE knowledgefile "
+            "SET abnormal_auto_delete_exempt = 1, update_time = update_time "
+            "WHERE status IN (3, 6, 7)"
+        )
+    )
 
 
 def downgrade() -> None:
