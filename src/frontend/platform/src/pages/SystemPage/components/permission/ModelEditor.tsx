@@ -357,6 +357,7 @@ export function ModelCatalogPanel({
         <td className={cn(ROW_CELL, ACTIVE_COLUMN, GROUP_DIVIDER, "z-[1] text-center", rowBackground)}>
           <Switch
             size="small"
+            className="align-middle"
             checked={form?.active ?? model.active}
             disabled={saving || isBuiltin}
             aria-label={form ? t("model.active") : t("model.activeFor", { name: visibleName })}
