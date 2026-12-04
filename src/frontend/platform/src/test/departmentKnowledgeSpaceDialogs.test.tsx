@@ -1,8 +1,10 @@
-import { fireEvent, render, screen, waitFor, within } from "@/test/test-utils";
+import { act, fireEvent, render, screen, waitFor, within } from "@/test/test-utils";
 import { DepartmentKnowledgeSpaceManagerDialog } from "@/pages/BuildPage/bench/DepartmentKnowledgeSpaceManagerDialog";
 import KnowledgeSpace from "@/pages/BuildPage/bench/KnowledgeSpace";
 import { userContext } from "@/contexts/userContext";
+import type { User } from "@/types/api/user";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import messages from "../../public/locales/zh-Hans/bs.json";
 
 const stable = vi.hoisted(() => ({ t: (key: string, fallback?: string | {defaultValue?: string}) => typeof fallback === 'string' ? fallback : fallback?.defaultValue ?? key, toast: vi.fn() }));
 vi.mock('react-i18next', async () => {
@@ -50,6 +52,7 @@ vi.mock("@/controllers/API", () => ({
 import { getKnowledgeConfigApi } from "@/controllers/API";
 import { getDepartmentChildrenApi } from "@/controllers/API/department";
 import {
+  batchCreateDepartmentKnowledgeSpacesApi,
   getDepartmentKnowledgeSpacesApi,
   setDepartmentKnowledgeSpacesVisibilityApi,
 } from "@/controllers/API/departmentKnowledgeSpace";
@@ -58,6 +61,22 @@ const mockedGetKnowledgeConfigApi = vi.mocked(getKnowledgeConfigApi);
 const mockedChildren = vi.mocked(getDepartmentChildrenApi);
 const mockedGetDepartmentKnowledgeSpacesApi = vi.mocked(getDepartmentKnowledgeSpacesApi);
 const mockedSetVisibility = vi.mocked(setDepartmentKnowledgeSpacesVisibilityApi);
+const mockedBatchCreate = vi.mocked(batchCreateDepartmentKnowledgeSpacesApi);
+
+function knowledgeSettings(user: Partial<User>) {
+  return (
+    <userContext.Provider value={{
+      user,
+      setUser: vi.fn(),
+      savedComponents: [],
+      addSavedComponent: vi.fn(),
+      checkComponentsName: vi.fn(),
+      delComponent: vi.fn(),
+    }}>
+      <KnowledgeSpace />
+    </userContext.Provider>
+  );
+}
 
 // Build a lazy children-map mock: parent_id (null=root) -> child DepartmentTreeNodes.
 const lazyNode = (id: number, name: string, parent_id: number | null, has_children: boolean) => ({
@@ -132,6 +151,36 @@ describe("department knowledge space dialogs", () => {
     expect(screen.queryByText("审批设置")).not.toBeInTheDocument();
     expect(screen.queryByText("审批关闭")).not.toBeInTheDocument();
     expect(screen.queryByText("内容安全关闭")).not.toBeInTheDocument();
+  });
+
+  it("lets a tenant administrator open the manager and create a department space", async () => {
+    mockLazyChildren({ null: [lazyNode(20, "Tenant engineering", null, false)] });
+    mockedBatchCreate.mockResolvedValue([{ id: 101, name: "Tenant engineering knowledge space", department_id: 20 }]);
+    render(knowledgeSettings({ user_id: 841, tenant_id: 69, role: "user", is_global_super: false, is_child_admin: true }));
+
+    fireEvent.click(await screen.findByRole("button", { name: messages.bench.departmentKnowledgeSpaceManager }));
+    const dialog = await screen.findByRole("dialog");
+    const department = await within(dialog).findByText("Tenant engineering");
+    const row = department.closest("[data-depth]") as HTMLElement;
+    fireEvent.click(within(row).getByRole("checkbox"));
+    fireEvent.click(within(dialog).getByRole("button", { name: messages.bench.departmentKnowledgeSpaceSave }));
+
+    await waitFor(() => expect(mockedBatchCreate).toHaveBeenCalledWith([20]));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(mockedGetDepartmentKnowledgeSpacesApi).toHaveBeenCalledWith({ order_by: "name", include_hidden: true });
+  });
+
+  it.each([
+    { role: "user", is_child_admin: false, is_department_admin: false },
+    { role: "user", is_child_admin: false, is_department_admin: true },
+  ])("does not expose department space management to non-tenant administrators: %j", async (identity) => {
+    await act(async () => {
+      render(knowledgeSettings({ user_id: 842, tenant_id: 69, is_global_super: false, ...identity }));
+    });
+
+    expect(screen.queryByRole("button", { name: messages.bench.departmentKnowledgeSpaceManager })).not.toBeInTheDocument();
+    expect(mockedGetDepartmentKnowledgeSpacesApi).not.toHaveBeenCalled();
+    expect(mockedBatchCreate).not.toHaveBeenCalled();
   });
 
   it("renders configured/hidden badges and stages a hide on uncheck + save", async () => {

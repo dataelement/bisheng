@@ -35,6 +35,11 @@ from bisheng.core.openfga.authorization_model_f048 import (
     required_relations_checksum,
 )
 from bisheng.core.openfga.client import FGAClient
+from bisheng.permission.application.catalog_affected_users import (
+    DEFAULT_AFFECTED_USER_PAGE_SIZE,
+    AffectedUsersPage,
+    resolve_affected_users,
+)
 from bisheng.permission.domain.models import (
     AuthorizationModelRelease,
     PermissionAction,
@@ -46,11 +51,6 @@ from bisheng.permission.domain.models import (
     PermissionModelAction,
     PermissionProjectionOperation,
     PermissionVisibleSourceProjection,
-)
-from bisheng.permission.application.catalog_affected_users import (
-    DEFAULT_AFFECTED_USER_PAGE_SIZE,
-    AffectedUsersPage,
-    resolve_affected_users,
 )
 from bisheng.permission.domain.repositories.catalog_impact_repository import CatalogImpactRepository
 from bisheng.permission.domain.schemas import (
@@ -416,6 +416,42 @@ class SqlCatalogState:
                             msg="Authorization model release Store differs from the Catalog predecessor"
                         )
                     draft.required_authorization_model_release_id = authorization_release_id
+
+    async def model_creation_order(self, model_keys: tuple[str, ...]) -> dict[str, int]:
+        """Order display rows by their first published creation, across releases.
+
+        Every Catalog edit creates new model rows. Sorting just the CURRENT
+        rows would lose the original creation order on the next publication.
+        Drafts that were never published must not influence the list.
+        """
+        if not model_keys:
+            return {}
+        with bypass_tenant_filter():
+            async with self._session_factory() as session:
+                keys = (
+                    (
+                        await session.execute(
+                            select(PermissionModel.model_key)
+                            .join(
+                                PermissionCatalogRelease,
+                                PermissionCatalogRelease.id == PermissionModel.catalog_release_id,
+                            )
+                            .where(
+                                col(PermissionModel.model_key).in_(model_keys),
+                                col(PermissionCatalogRelease.status).in_(("CURRENT", "RETIRED")),
+                            )
+                            .group_by(PermissionModel.model_key)
+                            .order_by(
+                                func.min(PermissionModel.create_time),
+                                func.min(PermissionModel.id),
+                                PermissionModel.model_key,
+                            )
+                        )
+                    )
+                    .scalars()
+                    .all()
+                )
+        return {key: index for index, key in enumerate(keys)}
 
     async def grant_references(
         self,
@@ -1693,7 +1729,7 @@ class F048CatalogApi:
         page: int = 1,
         page_size: int = DEFAULT_AFFECTED_USER_PAGE_SIZE,
     ) -> dict:
-        """返回绑定到指定草稿的去重受影响用户分页名单，校验状态、有效期与基准版本。"""
+        """Page draft-bound affected users after checking state, expiry, and base version."""
         del operator_id
         row = await self._state.release_row(draft_id)
         if row.status != "DRAFT":
@@ -1819,6 +1855,9 @@ class F048CatalogApi:
         if snapshot.action_release is None or snapshot.model_release is None:
             raise PermissionPublishNotReadyError()
         authorization = await self._state.authorization_release(snapshot.release_id)
+        model_order = await self._state.model_creation_order(
+            tuple(model.model_key for model in snapshot.model_release.models)
+        )
         return {
             "id": snapshot.release_id,
             "release_key": snapshot.release_key,
@@ -1851,7 +1890,10 @@ class F048CatalogApi:
                     "visibility_only_resource_types": list(model.visibility_only_resource_types),
                     "visibility_level": model.visibility_level,
                 }
-                for model in snapshot.model_release.models
+                for model in sorted(
+                    snapshot.model_release.models,
+                    key=lambda model: model_order.get(model.model_key, len(model_order)),
+                )
             ],
             "presets": [
                 {
@@ -1940,7 +1982,7 @@ class F048CatalogApi:
             elif kind == CatalogChangeType.UPDATE_MODEL:
                 if change.model_key and change.model_key in standard_by_key:
                     standard_model = standard_by_key[change.model_key]
-                    # 内置模板保持名称与启用状态不可变，允许修改显式操作集合与同级授予策略
+                    # Standard names and activation are fixed; actions and same-level policy are editable.
                     if change.name is not None and change.name.strip() != standard_model.name:
                         raise ImmutableStandardModelError(msg="Standard model name is immutable")
                     if change.active is False:

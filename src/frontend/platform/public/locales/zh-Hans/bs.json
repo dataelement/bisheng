@@ -1453,7 +1453,7 @@
     "departmentKnowledgeSpaceClearAll": "取消全选",
     "departmentKnowledgeSpaceSelectAll": "全选可创建部门",
     "departmentKnowledgeSpaceChangePreview": "变更预览",
-    "departmentKnowledgeSpaceSelectedDesc": "默认生成“XX部门的知识空间”，超级管理员为 owner，部门管理员默认为 manager。",
+    "departmentKnowledgeSpaceSelectedDesc": "默认生成“XX部门的知识空间”，创建者为所有者，部门管理员默认拥有管理权限。",
     "departmentKnowledgeSpaceNoChanges": "暂无变更",
     "departmentKnowledgeSpacePendingCreate": "待创建",
     "departmentKnowledgeSpacePendingRestore": "待恢复显示",

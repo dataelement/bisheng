@@ -115,15 +115,16 @@ async def test_non_hosted_open_api_context_and_execution_snapshot_are_unbilled(m
 
 
 @pytest.mark.parametrize(
-    ("scenario", "header_token", "preview_session_id", "expected_billing_user_id"),
+    ("scenario", "header_token", "preview_session_id", "preview_purpose", "expected_billing_user_id"),
     [
-        ("obo_visitor", "valid-obo", None, 2001),
-        ("no_token_app_owner", None, None, 1001),
-        ("preview_reviewer_bills_owner", "preview-obo", "preview-sess-1", 1001),
+        ("obo_visitor", "valid-obo", None, None, 2001),
+        ("no_token_app_owner", None, None, None, 1001),
+        ("preview_reviewer_bills_owner", "preview-obo", "preview-sess-1", "approval", 1001),
+        ("management_preview_bills_viewer", "preview-obo", "preview-sess-2", "management", 3001),
     ],
 )
 async def test_hosted_app_billing_user_routing_and_admin_selected(
-    monkeypatch, scenario, header_token, preview_session_id, expected_billing_user_id
+    monkeypatch, scenario, header_token, preview_session_id, preview_purpose, expected_billing_user_id
 ):
     monkeypatch.setattr(settings.credit_billing, "enabled", True)
     instantiated_calls = []
@@ -143,8 +144,9 @@ async def test_hosted_app_billing_user_routing_and_admin_selected(
         scopes=frozenset({"model:chat"}),
         subject_ref="app-uuid-1",
         preview_session_id=preview_session_id,
+        preview_purpose=preview_purpose,
         preview_viewer_user_id=3001 if preview_session_id else None,
-        preview_capability_user_id=1001 if preview_session_id else None,
+        preview_capability_user_id=expected_billing_user_id if preview_session_id else None,
     )
 
     subject = (
@@ -181,7 +183,9 @@ async def test_hosted_app_billing_user_routing_and_admin_selected(
     class FakeLLM:
         async def ainvoke(self, messages, **kwargs):
             observed_context.append((chat_credits.is_open_api_unbilled(), chat_credits.current_billing_source()))
-            return SimpleNamespace(id="resp-1", content="ok", usage_metadata={"input_tokens": 5, "output_tokens": 3, "total_tokens": 8})
+            return SimpleNamespace(
+                id="resp-1", content="ok", usage_metadata={"input_tokens": 5, "output_tokens": 3, "total_tokens": 8}
+            )
 
     async def fake_get_bisheng_llm(**kwargs):
         instantiated_calls.append(kwargs)

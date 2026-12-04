@@ -762,6 +762,60 @@ async def test_catalog_create_is_idempotent_and_current_shape_is_complete(
     assert count == 1
 
 
+async def test_catalog_models_keep_creation_order_across_publications(session_factory: SessionFactory) -> None:
+    fga = InMemoryCatalogFGA()
+    current = await _seed_current(session_factory, fga)
+    api = _api(session_factory, fga, FakeCatalogMarker())
+    original_order = [row["key"] for row in (await api.get_current())["models"]]
+    current_id = int(current.id)
+    # An abandoned draft of the later model must not move it ahead of a model
+    # that was actually created and published first.
+    await api.create_draft(
+        request=CatalogDraftRequest(
+            idempotency_key="abandoned-later-model",
+            base_release_id=current_id,
+            changes=(
+                CatalogChangeRequest(
+                    type=CatalogChangeType.CREATE_MODEL,
+                    model_key="aa-created-last",
+                    name="Unpublished model",
+                    action_codes=("download",),
+                ),
+            ),
+        ),
+        operator_id=7,
+    )
+    for key in ("zz-created-first", "aa-created-last"):
+        draft = await api.create_draft(
+            request=CatalogDraftRequest(
+                idempotency_key=f"create-{key}",
+                base_release_id=current_id,
+                changes=(
+                    CatalogChangeRequest(
+                        type=CatalogChangeType.CREATE_MODEL,
+                        model_key=key,
+                        name=key,
+                        action_codes=("download",),
+                    ),
+                ),
+            ),
+            operator_id=7,
+        )
+        published = await api.publish_draft(
+            draft_id=draft["draft_id"],
+            request=CatalogPublishRequest(
+                expected_current_release_id=current_id,
+                idempotency_key=f"publish-{key}",
+                confirmed=True,
+            ),
+            operator_id=7,
+        )
+        current_id = published["release_id"]
+
+    payload = await api.get_current()
+    assert [row["key"] for row in payload["models"]] == [*original_order, "zz-created-first", "aa-created-last"]
+
+
 @pytest.mark.parametrize("model_active", [True, False])
 async def test_permission_roster_sql_cursor_reads_only_one_bounded_page(
     session_factory: SessionFactory,
@@ -1268,7 +1322,7 @@ async def test_standard_model_explicit_actions_update_and_publish(
             operator_id=7,
         )
 
-    # 2) viewer 跨档位勾选 manage_permission 并同时开启同级授予，同一草稿完成预览与发布
+    # 2) Enable manage_permission and same-level grants for viewer in one draft.
     draft = await api.create_draft(
         request=CatalogDraftRequest(
             idempotency_key="std-viewer-upgrade",
@@ -1307,7 +1361,7 @@ async def test_standard_model_explicit_actions_update_and_publish(
     assert viewer["derived_level"] == 3
     assert viewer["allow_same_level"] is True
 
-    # 3) owner 移除 manage_permission 同时关闭同级授予可正常发布；若未关闭同级授予则报 25015
+    # 3) Removing manage_permission from owner requires disabling same-level grants; otherwise return 25015.
     with pytest.raises(SameLevelGrantRequiresManagePermissionError):
         await api.create_draft(
             request=CatalogDraftRequest(

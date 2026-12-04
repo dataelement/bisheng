@@ -87,7 +87,9 @@ export function RolesAndPermissions() {
         ? t("model.deleteBlockedByGrants", { count: detail.reference_count ?? 0 })
         : detail?.reason === "projection_residual"
           ? t("model.deleteBlockedByResidual")
-          : t("model.deleteFailed");
+          : (error as { status_code?: number } | null)?.status_code === 25004
+            ? t("model.deleteBlocked")
+            : t("model.deleteFailed");
       toast.show({ type: "error", message });
       throw error;
     }

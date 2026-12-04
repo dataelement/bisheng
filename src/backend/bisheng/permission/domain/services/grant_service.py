@@ -433,6 +433,11 @@ class GrantService:
             grants[source_model_key] = mutation.grant
             return mutation.deltas
 
+        # Reselecting the current model does not move or version the source.
+        # Keep the version, protection, and management checks above this no-op.
+        if change.target_model_key == source_model_key:
+            return ()
+
         if is_missing_user_subject(source.subject_type, source.subject_id):
             raise PermissionSubjectUnavailableError()
         if not change.target_model_key:
