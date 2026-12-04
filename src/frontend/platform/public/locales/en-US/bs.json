@@ -1464,7 +1464,7 @@
     "departmentKnowledgeSpaceClearAll": "Clear selection",
     "departmentKnowledgeSpaceSelectAll": "Select all available departments",
     "departmentKnowledgeSpaceChangePreview": "Changes",
-    "departmentKnowledgeSpaceSelectedDesc": "Creates “Department knowledge space” by default. The super admin is the owner and department admins are managers.",
+    "departmentKnowledgeSpaceSelectedDesc": "Creates “Department knowledge space” by default. The creator owns the space, and department admins can manage it.",
     "departmentKnowledgeSpaceNoChanges": "No changes",
     "departmentKnowledgeSpacePendingCreate": "To create",
     "departmentKnowledgeSpacePendingRestore": "To show again",

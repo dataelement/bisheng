@@ -96,7 +96,7 @@
 
 - **备选**：
   - A. 托管应用携带过期/伪造 `X-BiSheng-Access-Token` 时降级扣应用负责人（原 PRD 字面）。
-  - B. 维持 `model_range_policy.py` 现有安全门控：无令牌 → 扣应用负责人；有效令牌 → 扣访问人；审批预览（`preview_session_id` 非空）→ 扣应用负责人；过期/伪造令牌 → 维持报错 `26504`。非 `hosted_app` 的开放 API 在入口设置 `open_api_unbilled` 上下文标记（并透传至 Celery `execution_snapshot` 与深度研究 `api_meta.channel == "open_api_v2"`）全程跳过计费。
+  - B. 维持 `model_range_policy.py` 现有安全门控：无令牌 → 扣应用负责人；有效令牌 → 扣访问人；审批预览（`purpose=approval`）→ 扣应用负责人；管理预览（`purpose=management`）→ 扣预览人。预览扣费人来自实时验证的 `preview_capability_user_id`，不能仅凭 `preview_session_id` 非空将两种预览都归给负责人。过期/伪造令牌 → 维持报错 `26504`。非 `hosted_app` 的开放 API 在入口设置 `open_api_unbilled` 上下文标记（并透传至 Celery `execution_snapshot` 与深度研究 `api_meta.channel == "open_api_v2"`）全程跳过计费。
 - **选定**：**B**（2026-11-24 评审会已拍板）
 - **原因**：防止恶意伪造/过期令牌将费用转嫁给应用负责人；同时复用 `open_api/api/exception_handlers.py` 的 `_OPENAI_ERROR_BY_CODE` 将 `26121` 直接渲染为 OpenAI 兼容 HTTP 429 (`credit_exhausted`)，无需新申请 `265xx` 错误码。
 - **何时该重新考虑**：若开放 API 后续上线商业化按调用方计费（服务账号配额池），再移除非 `hosted_app` 的 `open_api_unbilled` 豁免。
@@ -147,7 +147,7 @@
 
 4. **托管应用与开放 API 分流**：
    - `/api/v2` 入口根据 `OpenApiPrincipal.actor_kind` 分流：非 `hosted_app`（`service_account` / `natural_person`）设置 `open_api_unbilled=True`，透传至 Celery `OpenApiExecutionSnapshot` 与深度研究 `api_meta`（`channel == "open_api_v2"`），模型与工具扣费均跳过；
-   - `hosted_app` 调用 `ModelGatewayService`：`resolve_range_and_subject()` 维持令牌验签（过期/伪造抛 `26504`）；`_instantiate()` 置 `admin_selected=True`，扣费人按 `preview_session_id -> resource_owner_user_id`、`subject.subject_kind == "user" -> subject.subject_id`、`app_self -> resource_owner_user_id` 取值；`_invoke` / `_stream` 捕获 `DshMonthlyTokenLimitExceededError` 记 `RESULT_LIMIT_EXCEEDED` 并交由 `render_openai_error` 返回 HTTP 429 + `code: "credit_exhausted"` + `bisheng_code: 26121`。
+   - `hosted_app` 调用 `ModelGatewayService`：`resolve_range_and_subject()` 维持令牌验签（过期/伪造抛 `26504`）；`_instantiate()` 置 `admin_selected=True`，扣费人按 `preview_session_id -> preview_capability_user_id`（管理预览为预览人，审批预览为应用负责人）、`subject.subject_kind == "user" -> subject.subject_id`、`app_self -> resource_owner_user_id` 取值。用量归属应用所在租户；全局超管跨租户管理预览仍以真实超管用户 ID 记在该应用租户，不转写 Root 个人账本。个人积分接口 `/dsh/me/credits` 及个人用量按账号归属租户查询，不能用 Root 个人页面的变化判断子租户是否已入账；`_invoke` / `_stream` 捕获 `DshMonthlyTokenLimitExceededError` 记 `RESULT_LIMIT_EXCEEDED` 并交由 `render_openai_error` 返回 HTTP 429 + `code: "credit_exhausted"` + `bisheng_code: 26121`。
 
 5. **总开关关闭流（`settings.credit_billing.enabled == False`）**：
    - `chat_credits.governed()` 返回 `False`，`ToolExecutor` 跳过读价与扣费；
@@ -198,6 +198,7 @@
 | 9 | **运行身份候选准入与管理员提示是不同判断** | 复用同一判断会排除已允许的本租户管理员，或在放开选择时丢失管理员权限提示 | `guest_link.py:_is_forbidden_operator` 仅拒绝新增全局超管；`_operator_is_admin` 保留管理员提示；`test_guest_tenant_admin_operator.py` 覆盖选择、保存、执行与成员失效拒绝 |
 | 10 | **工具价格列表与保存必须使用同一管理租户准入** | 列表若声明为 `identity`，超管切到子租户后仍读取根租户价格，而保存已写入子租户；表现为同一租户不同管理员看到不同价格 | `dsh/api/router.py` 将列表与保存统一声明为 `tenant`；`test_tool_pricing.py` 通过真实路由准入与租户过滤验证根租户、管理子租户和普通子租户用户读取 |
 | 11 | **历史 `UserTenant` 行的 status 仍可能为 active，默认与历史候选也可能来自其它租户** | 只检查旧成员行或强行补回保留项，会让子租户借用 Root 超管身份；只校验新选择还会漏掉未变更和恢复默认 | `guest_link.py`、`guest_policy.py` 复用 `read_current_person_records`，在候选、启用保存和执行检查唯一当前归属；`test_guest_operator_current_tenant.py` 用真实 SQL 覆盖历史行和默认账号 |
+| 12 | **全局超管管理预览子租户 Vibe 应用的用量属于应用租户，个人页面查询账号归属租户** | 只看 Root 个人积分会把已记在子租户、真实超管名下的消耗误判为漏扣；`unmetered` 仅跳过个人额度拦截，仍按模型价格结算 | `ModelGatewayService._instantiate`、`chat_credits.start/finish`、`DshSelfService`；定向回归见 `test_gateway_credit_billing.py` 和 `test_chat_credits.py` |
 
 ---
 
@@ -261,3 +262,4 @@
 | 2026-12-02 | 允许有效的本租户管理员作为免登录运行身份，分离候选准入与管理员提示 | 用户确认允许本租户管理员作为运行身份；保留跨租户成员拒绝 |
 | 2026-12-03 | 工具价格列表与保存统一使用管理租户准入，补充跨身份读取隔离回归 | 修复超管切到子租户后价格列表仍显示根租户配置 |
 | 2026-12-03 | 免登录候选、启用保存及执行按唯一当前租户检查，系统默认和历史保留项不例外；限制无效默认恢复并同步三语提示 | 用户要求子租户不能跨租户选择超管；原保留候选及未变更账号路径会绕过归属检查，历史成员行不代表当前身份 |
+| 2026-12-04 | 按现行源码区分管理预览与审批预览的扣费人，说明跨租户超管记账和个人查询范围；补充回归，不改计费规则 | 排查管理预览后个人积分未变化，避免将租户查询范围差异误判为漏扣 |
