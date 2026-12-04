@@ -25,7 +25,6 @@ from bisheng.core.context.tenant import (
 from bisheng.database.models.assistant import AssistantDao, AssistantStatus
 from bisheng.database.models.flow import FlowDao, FlowStatus, FlowType
 from bisheng.database.models.session import MessageSessionDao
-from bisheng.database.models.tenant import TenantDao, UserTenantDao
 from bisheng.open_api.domain.context import OpenApiExecutionSnapshot
 from bisheng.permission.application.identity import (
     reset_current_permission_actor,
@@ -40,7 +39,7 @@ from bisheng.public_endpoints.domain.context import (
     set_current_public_api_principal,
 )
 from bisheng.public_endpoints.domain.services.guest_link import GuestResourceType, load_app_guest_link
-from bisheng.user.domain.models.user import UserDao
+from bisheng.user.application.runtime_identity import read_current_person_records
 
 # What a lookup found. "missing" and "offline" are deliberately distinct: a
 # visitor can act on "the app was taken offline" but not on a generic 404.
@@ -174,18 +173,10 @@ def should_skip_public_workflow_use(*, channel: str | None, chat_id: str | None,
 
 
 async def _load_operator_payload(tenant_id: int, operator_id: int) -> UserPayload:
-    with bypass_tenant_filter():
-        user = await UserDao.aget_user(operator_id)
-        membership = await UserTenantDao.aget_user_tenant(operator_id, tenant_id)
-        tenant = await TenantDao.aget_by_id(tenant_id)
-    if (
-        user is None
-        or bool(user.delete)
-        or membership is None
-        or membership.status != "active"
-        or tenant is None
-        or tenant.status != "active"
-    ):
+    user, state, current_tenant = (await read_current_person_records([operator_id])).get(
+        operator_id, (None, "inactive", None)
+    )
+    if user is None or state != "active" or current_tenant != tenant_id:
         logger.warning("public_api.reject reason=operator_inactive tenant_id={} operator_id={}", tenant_id, operator_id)
         raise PublicGuestAccessDisabledError()
 
@@ -195,9 +186,7 @@ async def _load_operator_payload(tenant_id: int, operator_id: int) -> UserPayloa
     # view, which is why initdb_config says not to. Stripping privilege here
     # instead would silently diverge from what the same link does today.
     #
-    # ``tenant_id`` is the resource's tenant, not the operator's active one:
-    # ``_check_is_global_super`` ignores tenant entirely, and ``is_tenant_admin``
-    # then asks about the tenant this request is actually pinned to.
+    # A historical membership never lets another tenant borrow this identity.
     return await UserPayload.init_login_user(
         user_id=user.user_id,
         user_name=user.user_name,

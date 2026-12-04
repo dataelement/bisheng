@@ -114,12 +114,16 @@ body[data-dsh-chat-theme] .dsh-add-menu [role="menuitemcheckbox"] > span:last-ch
 .dsh-chat-surface .dsh-active-capability { display:inline-flex; align-items:center; gap:6px; flex:none; white-space:nowrap; border:0; background:rgb(var(--brand-500) / 12%); color:rgb(var(--brand-500)); }
 .dsh-active-capability:disabled { opacity:.5; cursor:default; }
 
-/* Harness command panel: composer-wide, 4px above its top edge. */
+/* The command panel should clear the composer above and follow the trigger below. */
 .dsh-command-panel {
   --dsh-command-name-size:13px; --dsh-command-description-size:12px;
   max-width:calc(100vw - 24px);
   max-height:min(360px, var(--radix-dropdown-menu-content-available-height));
   padding:4px; overflow:hidden;
+}
+.dsh-command-panel[data-side=top] {
+  position:relative;
+  top:calc(-1 * var(--dsh-composer-menu-top-offset, 0px));
 }
 .dsh-command-description {
   margin-left:0; min-width:0; flex:1; overflow:hidden; text-overflow:ellipsis;

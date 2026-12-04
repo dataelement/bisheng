@@ -2105,7 +2105,7 @@
     "systemDefault": "システム既定",
     "guestWarnAdmin": "この人は管理者です。訪問者も同じ権限になります。",
     "guestWarnDefaultNotInTenant": "システム既定の人が現在のテナントにいません。別の人を指定してください。",
-    "guestWarnOperatorInactive": "この人は無効または削除されています。別の人を指定してください。",
+    "guestWarnOperatorInactive": "この人は現在のテナントでは利用できません。別の人を指定してください。",
     "guestLinkDisabled": "このアプリのログイン不要アクセスはオフです",
     "guestSaved": "保存しました",
     "guestSelectOperator": "実行者を選択",

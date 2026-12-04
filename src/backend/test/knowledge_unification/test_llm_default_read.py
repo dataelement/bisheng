@@ -5,7 +5,7 @@
 
 import json
 from contextlib import asynccontextmanager, contextmanager
-from dataclasses import FrozenInstanceError, replace
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -85,7 +85,8 @@ async def test_raw_management_preserves_unindexed_original_id_while_execute_refu
 
 
 @pytest.mark.parametrize("native_sync", [False, True])
-async def test_valid_inherited_source_returns_original_root_without_child_copy(reads, native_sync):
+async def test_a_child_without_its_own_settings_never_reads_root(reads, native_sync):
+    """F005 AC-20: no Root fallback; the read creates no child row either."""
     with Session(reads.engine) as session, session.begin():
         native.seed_default(session, tenant_id=1, payload={"model_id": 22})
     value = (
@@ -93,10 +94,8 @@ async def test_valid_inherited_source_returns_original_root_without_child_copy(r
         if native_sync
         else await reads.facade.arequire_default("evaluation_llm")
     )
-    assert json.loads(value.payload_json)["model_id"] == 22 and value.source_key.tenant_id == 1
+    assert "model_id" not in json.loads(value.payload_json)
     assert get_current_tenant_id() == 101
-    with pytest.raises(FrozenInstanceError):
-        value.payload_json = "{}"
     with Session(reads.engine) as session:
         assert not session.execute(
             delete(TenantSystemModelConfig).where(TenantSystemModelConfig.tenant_id == 101)
@@ -180,7 +179,7 @@ async def test_ready_zero_set_is_a_real_admitted_source(reads, native_sync):
 
 async def test_return_value_comes_from_admitted_snapshot_not_earlier_raw_candidate(reads, monkeypatch):
     with Session(reads.engine) as session, session.begin():
-        native.seed_default(session, tenant_id=1, payload={"model_id": 22})
+        native.seed_default(session, tenant_id=101, payload={"model_id": 22})
     actual = reads.facade.repository.aresolve
 
     async def stale_candidate(session, key):
