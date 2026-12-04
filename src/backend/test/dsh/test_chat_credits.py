@@ -256,7 +256,7 @@ def ordinary_model_operator(monkeypatch):
     monkeypatch.setattr(model_access, "require_model_operator", AsyncMock(return_value=False))
 
 
-async def test_global_super_preview_settles_paid_usage_in_application_tenant(monkeypatch):
+async def test_non_hosted_admin_keeps_existing_execution_tenant_accounting(monkeypatch):
     from datetime import UTC, datetime
 
     from bisheng.common.constants.enums.telemetry import ApplicationTypeEnum
@@ -289,11 +289,11 @@ async def test_global_super_preview_settles_paid_usage_in_application_tenant(mon
     monkeypatch.setattr(
         chat_credits, "get_billing_runtime", AsyncMock(return_value=SimpleNamespace(model=settlement, usage=usage))
     )
-    model = SimpleNamespace(user_id=3, model_info=SimpleNamespace(id=7), app_type=ApplicationTypeEnum.MODEL_GATEWAY)
+    model = SimpleNamespace(user_id=3, model_info=SimpleNamespace(id=7), app_type=ApplicationTypeEnum.ASSISTANT)
 
     with (
         tenant_execution_scope(69),
-        chat_credits.billing_context(source_type="hosted_app", source_id="child-application", open_api_unbilled=False),
+        chat_credits.billing_context(source_type="assistant", source_id="child-assistant", open_api_unbilled=False),
     ):
         assert chat_credits.governed(model)
         state = await chat_credits.start(model)
@@ -309,6 +309,6 @@ async def test_global_super_preview_settles_paid_usage_in_application_tenant(mon
     usage.record_usage.assert_awaited_once()
     event = usage.record_usage.await_args.args[0]
     assert (event.tenant_id, event.user_id) == (69, 3)
-    assert (event.source_type, event.source_id) == ("hosted_app", "child-application")
+    assert (event.source_type, event.source_id) == ("assistant", "child-assistant")
     assert event.status == "SUCCEEDED" and event.total_tokens == 506
     assert event.billed_tokens == 506

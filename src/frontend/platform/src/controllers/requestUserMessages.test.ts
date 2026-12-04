@@ -33,6 +33,20 @@ it('retains specific translated business context but excludes technical paramete
  if (code === 19403) expect(error.message).toContain('2/3');
  }
 });
+it('shows the offline embedding model and provider when a chunk cannot be saved', async () => {
+ const data = { server_name: 'Embedding provider', model_name: 'example-embedding', exception: 'PRIVATE /stack' };
+ request.defaults.adapter = async config => ({ config, status: 200, statusText: 'OK', headers: {}, data: { status_code: 10012, status_message: 'private diagnostic', data } });
+ const error = await request.put('/api/v1/knowledge/chunk', {}).catch(cause => cause);
+ expect(error).toMatchObject({ status_code: 10012, data });
+ expect(error.message).toContain('Embedding provider');
+ expect(error.message).toContain('example-embedding');
+ expect(error.message.toLowerCase()).toContain('offline');
+ expect(error.message).not.toBe(messages['500']);
+ expect(error.message).not.toMatch(/PRIVATE|private diagnostic|\/stack/);
+ showApiError(error);
+ expect(notices).toHaveBeenCalledTimes(1);
+ expect(notices).toHaveBeenCalledWith(expect.objectContaining({ description: error.message }));
+});
 it.each([['ERR_NETWORK', 'network_error'], ['ECONNABORTED', 'request_timeout']] as const)('localizes %s and keeps canceled failures quiet', (code, key) => {
  expect(showApiError({ code }).message).toBe((messages as Record<string, string>)[key]);
  notices.mockClear(); showApiError({ code: 'ERR_CANCELED' }); expect(notices).not.toHaveBeenCalled();
