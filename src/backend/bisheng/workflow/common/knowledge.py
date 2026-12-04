@@ -373,7 +373,10 @@ class RagUtils(BaseNode):
             IndexFilter,
             KnowledgeFileVisibilityService,
         )
-        from bisheng.knowledge.domain.services.space_flow_retrieval import abuild_scoped_login_user
+        from bisheng.knowledge.domain.services.space_flow_retrieval import (
+            abuild_scoped_login_user,
+            knowledge_permission_scope,
+        )
 
         repository = KnowledgeRetrievalFileRepository()
         async with get_async_db_session() as session:
@@ -383,45 +386,26 @@ class RagUtils(BaseNode):
             raise ValueError("Knowledge source is unavailable")
         self._legacy_space_filters, self._legacy_space_identity = {}, None
         spaces = [ident for ident, kind in types.items() if kind == 3]
-        if spaces and self._knowledge_auth:
-            # Legacy knowledge OFF never meant config-author sharing (F041 is
-            # specific to the literal space selector). Preserve the runtime user.
-            self._legacy_space_identity = await abuild_scoped_login_user(self.user_id, self.tenant_id)
+        if spaces:
+            self._legacy_space_identity = await abuild_scoped_login_user(
+                self.user_id if self._knowledge_auth else self.flow_user_id, self.tenant_id
+            )
         for ident in spaces:
-            if self._knowledge_auth:
-                if self._legacy_space_identity is None:
-                    index = IndexFilter(strategy="empty")
-                else:
+            if self._legacy_space_identity is None:
+                index = IndexFilter(strategy="empty")
+            else:
+                with knowledge_permission_scope("per_user" if self._knowledge_auth else "shared"):
                     index = await KnowledgeFileVisibilityService(
                         None, self._legacy_space_identity
                     ).build_index_prefilter(ident, None)
-            else:
-                from bisheng.common.services.config_service import settings
-                from bisheng.core.config.settings import KnowledgeQAFilterConf
-
-                async with get_async_db_session() as session:
-                    eligible = await repository.alist_successful_files(session, space_id=ident)
-                threshold = (
-                    getattr(settings, "knowledge_qa_filter", None) or KnowledgeQAFilterConf()
-                ).index_filter_threshold
-                if not eligible:
-                    index = IndexFilter(strategy="empty", accessible_size=0)
-                elif len(eligible) <= threshold:
-                    selected = sorted(eligible)
-                    index = IndexFilter(
-                        strategy="in",
-                        milvus_expr=f"document_id in {selected}",
-                        es_filter=[{"terms": {"metadata.document_id": selected}}],
-                        accessible_size=len(eligible),
-                    )
-                else:
-                    index = IndexFilter(strategy="none", accessible_size=len(eligible))
             self._legacy_space_filters[ident] = index
 
     async def _apostfilter_legacy_space_scores(self, ident, rows):
-        from bisheng.core.database import get_async_db_session
-        from bisheng.knowledge.domain.repositories.retrieval_file_repository import KnowledgeRetrievalFileRepository
         from bisheng.knowledge.domain.services.knowledge_file_visibility_service import KnowledgeFileVisibilityService
+        from bisheng.knowledge.domain.services.space_flow_retrieval import (
+            has_narrowed_knowledge_actor,
+            knowledge_permission_scope,
+        )
 
         pairs = []
         for document, score in rows:
@@ -429,15 +413,13 @@ class RagUtils(BaseNode):
             if type(raw) in {int, str} and str(raw).isdecimal() and 0 < int(raw) <= 2**63 - 1:
                 pairs.append((document, score, int(raw)))
         ids = {ident for _document, _score, ident in pairs}
-        if self._knowledge_auth:
-            permitted = await KnowledgeFileVisibilityService(
-                None, self._legacy_space_identity
-            ).post_filter_retrievable_files(ident, ids)
-        else:
-            async with get_async_db_session() as session:
-                permitted = await KnowledgeRetrievalFileRepository().alist_successful_files(
-                    session, space_id=ident, file_ids=ids
-                )
+        if self._legacy_space_identity is None:
+            return []
+        visibility = KnowledgeFileVisibilityService(None, self._legacy_space_identity)
+        with knowledge_permission_scope("per_user" if self._knowledge_auth else "shared"):
+            permitted = await visibility.post_filter_retrievable_files(ident, ids)
+        if not self._knowledge_auth and has_narrowed_knowledge_actor():
+            permitted &= await visibility.post_filter_retrievable_files(ident, ids)
         return [(document, score) for document, score, file_id in pairs if file_id in permitted]
 
     def _space_metadata_filter(self, space: Knowledge):
@@ -460,16 +442,16 @@ class RagUtils(BaseNode):
             aretrieve_space_documents,
         )
 
-        # Identity: toggle ON → runtime user file filter; OFF → no permission check.
-        identity_user = None
-        if self._knowledge_auth:
-            identity_user = await abuild_scoped_login_user(self.user_id, self.tenant_id)
+        identity_user = await abuild_scoped_login_user(
+            self.user_id if self._knowledge_auth else self.flow_user_id, self.tenant_id
+        )
         async with get_async_db_session() as session:
             version_repo = KnowledgeDocumentVersionRepositoryImpl(session)
             return await aretrieve_space_documents(
                 space_ids=self._knowledge_value,
                 query=question,
                 identity_user=identity_user,
+                invoke_user_id=self.user_id,
                 max_content=self._max_chunk_size,
                 metadata_filter_fn=self._space_metadata_filter,
                 rrf_weights=[self._vector_weight, self._keyword_weight],
@@ -535,7 +517,7 @@ class RagUtils(BaseNode):
             identity_user_id=self.user_id if self._knowledge_auth else self.flow_user_id,
             tenant_id=self.tenant_id,
             knowledge_ids=self._knowledge_value,
-            check_permission=self._knowledge_auth,
+            access_scope="per_user" if self._knowledge_auth else "shared",
         )
         if self._knowledge_vector_list:
             self._knowledge_vector_list = {

@@ -2990,9 +2990,10 @@ class KnowledgeSpaceService(KnowledgeUtils):
             ) + len(targets)
 
             decision_started_at = perf_counter()
-            visible_map = await batch_check_verified_business_visible(
+            action_map = await batch_check_verified_business_actions(
                 actor=actor,
                 targets=targets,
+                actions=("visible",),
             )
             performance["decision_elapsed_ms"] = (
                 performance.get(
@@ -3004,7 +3005,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
             for resource_type, resource_ids in by_type.items():
                 for resource_id in resource_ids:
                     permissions[(resource_type, str(resource_id))] = (
-                        {"visible"} if visible_map.get((resource_type, str(resource_id)), False) else set()
+                        {"visible"} if "visible" in action_map.get((resource_type, str(resource_id)), ()) else set()
                     )
         else:
             # Compatibility path for callers that have only ids. The children
@@ -3012,15 +3013,14 @@ class KnowledgeSpaceService(KnowledgeUtils):
             for resource_type, resource_ids in by_type.items():
                 if not resource_ids:
                     continue
-                visible_map = await batch_check_business_visible(
-                    self.login_user,
+                action_map = await self._batch_actions(
                     resource_type=resource_type,
                     resource_ids=resource_ids,
-                    actor=actor,
+                    actions=("visible",),
                 )
                 for resource_id in resource_ids:
                     permissions[(resource_type, str(resource_id))] = (
-                        {"visible"} if visible_map.get(str(resource_id), False) else set()
+                        {"visible"} if "visible" in action_map.get(str(resource_id), ()) else set()
                     )
         visible_keys = {key for key, value in permissions.items() if value}
         visible = [

@@ -72,6 +72,7 @@ class ChatMessageHistoryResponse(ChatMessageQuery):
     user_name: str | None = None
     user_avatar: str | None = Field(default=None, exclude_if=lambda value: value is None)
     flow_name: str | None = None
+    citations: list[dict[str, Any]] = Field(default_factory=list)
 
     @classmethod
     def from_chat_message_objs(

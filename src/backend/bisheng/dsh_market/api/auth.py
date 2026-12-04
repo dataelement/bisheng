@@ -116,8 +116,8 @@ async def market_admin(request: Request, actor: MarketActor = Depends(market_act
     raise MarketPermissionError()
 
 
-def market_list_tenant(actor: MarketActor) -> int:
-    """Only the platform's admitted list request can extend beyond the home tenant."""
+def market_read_tenant(actor: MarketActor) -> int:
+    """Only verified management reads may extend beyond the home tenant."""
     admitted = get_admitted_request_scope()
     if actor.desktop:
         raise MarketPermissionError()

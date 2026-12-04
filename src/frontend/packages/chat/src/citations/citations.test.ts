@@ -1,10 +1,19 @@
 // @vitest-environment node
 import { expect, it, vi } from 'vitest';
-import { createCitationUtilities, transformPrivateCitations, parseLegacyWebCitationContent, createCitationResourceResolver } from './index';
+import { createCitationUtilities, transformPrivateCitations, parseLegacyWebCitationContent, createCitationResourceResolver, normalizeCitationItems } from './index';
 import type { ChatCitation } from './types';
 const localize=(key:string,options?:Record<string,unknown>)=>key+String(options?.[0]??'');
 const utils=createCitationUtilities(localize);
 const detail:ChatCitation={citationId:'knowledgeSearch_doc',type:'knowledgeSearch',sourcePayload:{documentId:12,documentName:'policy.pdf',items:[{itemId:'a',page:0,bbox:JSON.stringify({chunk_bboxes:[{page:0,bbox:[1,2,3,4]}]})},{itemId:'b',chunkIndex:3}]}};
+it('restores the source entry from history citations without inline markers or a legacy source flag', () => {
+ const stored = {...detail, citationId: 'knowledgesearch_stored', type: 'rag'};
+ const history = { source: 0, message: 'answer without citation markers', citations: [stored] };
+ const citations = normalizeCitationItems(history);
+ const references = utils.buildCitationReferenceItems({ content: history.message, citations });
+ expect(references).toHaveLength(1);
+ expect(references[0].data.citationId).toBe(stored.citationId);
+ expect(references[0].detail?.sourcePayload?.documentName).toBe('policy.pdf');
+});
 it('preserves old marker numbering and groups every cited chunk in first-source order',()=>{
  const content='xknowledgeSearch_doc:awebSearch_site:1yknowledgeSearch_doc:bknowledgeSearch_doc:a';
  const refs=utils.buildCitationReferenceItems({content,citations:[detail]});

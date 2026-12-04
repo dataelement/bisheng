@@ -75,7 +75,7 @@ beforeEach(() => {
 
 describe("DSH market administration", () => {
     it("reloads the current workbench section from page one when only the management view changes", async () => {
-        vi.mocked(listMarketWorkbenches).mockResolvedValue({ data: [await getMarketWorkbench("fixture")], total: 21 });
+        vi.mocked(listMarketWorkbenches).mockResolvedValue({ data: [await getMarketWorkbench("fixture", 2)], total: 21 });
         render(view());
         await userEvent.setup().click(screen.getByRole("radio", { name: "workbenchSection" }));
         await screen.findByText("Workbench Demo");
@@ -112,7 +112,7 @@ describe("DSH market administration", () => {
         act(() => { window.dispatchEvent(new Event("bisheng:management-scope-changed")); });
         await screen.findByText("workbenchEmpty");
         expect(oldSignal?.aborted).toBe(true);
-        await act(async () => { resolve({ data: [{ ...await getMarketWorkbench("fixture"), display_name: "Old tenant result" }], total: 1 }); });
+        await act(async () => { resolve({ data: [{ ...await getMarketWorkbench("fixture", 2), display_name: "Old tenant result" }], total: 1 }); });
         expect(screen.queryByText("Old tenant result")).not.toBeInTheDocument();
     });
     it("also refreshes the plugin list without changing the login tenant", async () => {
@@ -149,7 +149,7 @@ describe("DSH market administration", () => {
         expect(screen.getByTestId("dsh-management")).toBeInTheDocument();
         expect(screen.queryByRole("radiogroup", { name: "marketSections" })).not.toBeInTheDocument();
     });
-    it("only displays both lists when the server marks the selected tenant read only", async () => {
+    it("allows read-only details and downloads without enabling writes", async () => {
         vi.mocked(listMarketPlugins).mockResolvedValue({ data: [plugin], total: 1, read_only: true });
         vi.mocked(listMarketWorkbenches).mockResolvedValue({
             data: [{
@@ -161,16 +161,25 @@ describe("DSH market administration", () => {
 
         render(view());
         await screen.findByText(plugin.display_name);
-        for (const name of ["import", "delete", "details"])
+        for (const name of ["import", "delete"])
             expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
         expect(getMarketInstallPolicy).not.toHaveBeenCalled();
         expect(listMarketImports).not.toHaveBeenCalled();
+        expect(screen.getByText("readOnlyHint")).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: "details" }));
+        const pluginDetail = await screen.findByRole("dialog");
+        expect(within(pluginDetail).getByRole("button", { name: "download" })).toBeInTheDocument();
+        fireEvent.keyDown(pluginDetail, { key: "Escape" });
 
         await userEvent.setup().click(screen.getByRole("radio", { name: "workbenchSection" }));
         await screen.findByText("Other workbench");
-        for (const name of ["workbenchImport", "delete", "details"])
+        for (const name of ["workbenchImport", "delete"])
             expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
         expect(listWorkbenchImports).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole("button", { name: "details" }));
+        const detail = await screen.findByRole("dialog");
+        expect(within(detail).getByRole("button", { name: "download" })).toBeInTheDocument();
+        expect(getMarketWorkbench).toHaveBeenLastCalledWith("other", 2);
     });
     it("saves each installation setting for the current tenant", async () => {
         render(view());
@@ -332,7 +341,7 @@ describe("DSH market administration", () => {
         expect(close).toHaveBeenCalledOnce();
     });
     it("returns from an empty last workbench page after deletion", async () => {
-        vi.mocked(listMarketWorkbenches).mockResolvedValue({ data: [await getMarketWorkbench("fixture")], total: 21 });
+        vi.mocked(listMarketWorkbenches).mockResolvedValue({ data: [await getMarketWorkbench("fixture", 2)], total: 21 });
         render(view());
         await userEvent.setup().click(screen.getByRole("radio", { name: "workbenchSection" }));
         await screen.findByText("Workbench Demo");

@@ -13,6 +13,7 @@ from bisheng.core import database
 from bisheng.core.vectorstore.multi_retriever import MultiRetriever
 from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFileDao
 from bisheng.knowledge.domain.services import space_flow_retrieval as spaces
+from bisheng.knowledge.domain.services import workflow_knowledge_authorization as authorization
 from bisheng.knowledge.domain.services.knowledge_file_visibility_service import (
     IndexFilter,
     KnowledgeFileVisibilityService,
@@ -69,8 +70,16 @@ async def roots(catalog, monkeypatch):
     monkeypatch.setattr(workstation, "get_async_db_session", catalog.sessions)
     monkeypatch.setattr(KnowledgeFileDao, "get_file_by_ids", lambda ids: [])
     user = UserPayload(user_id=42, tenant_id=101, user_name="runtime", user_role=[])
-    build_user = AsyncMock(return_value=user)
+    build_user = AsyncMock(
+        side_effect=lambda user_id, tenant_id: UserPayload(
+            user_id=user_id, tenant_id=101, user_name="selected", user_role=[]
+        )
+    )
     monkeypatch.setattr(spaces, "abuild_scoped_login_user", build_user)
+    monkeypatch.setattr(authorization, "abuild_scoped_login_user", build_user)
+    monkeypatch.setattr(
+        authorization.KnowledgeRag, "afilter_usable_knowledge_ids", AsyncMock(side_effect=lambda user, ids: set(ids))
+    )
     pre, post = [], []
 
     async def index(self, root, candidates):
@@ -185,13 +194,9 @@ async def test_workflow_old_selector_keeps_one_global_weighted_fusion_and_origin
     assert calls == [([0.25, 0.75], 10)]
     assert all(row.metadata["document_id"] not in {10001, 10003} for row in actual)
     assert value._knowledge_value == ["10", "20", "30"]
-    assert port.call_args.kwargs["invoke_user_id"] == 42 and port.call_args.kwargs["check_auth"] is auth
-    if auth:
-        roots.build_user.assert_awaited_once_with(42, 101)
-        assert roots.pre == [(10, 42)] and roots.post
-    else:
-        roots.build_user.assert_not_awaited()
-        assert roots.pre == roots.post == []
+    assert port.call_args.kwargs["invoke_user_id"] == 42 and port.call_args.kwargs["check_auth"] is False
+    assert all(call.args == (42 if auth else 7, 101) for call in roots.build_user.await_args_list)
+    assert roots.pre == [(10, 42 if auth else 7)] and roots.post
     assert all(sources[key][side] is original[key][side] for key in sources for side in ("milvus", "es"))
     # Same original native global pipeline with the invalid historical pair removed.
     clean_m = [
@@ -252,7 +257,7 @@ async def test_sync_and_async_native_store_scores_keep_global_cap_and_cannot_mut
     assert value._retriever_kwargs["param"] == {"ef": 110}
     assert value._multi_milvus_retriever.search_kwargs[0]["param"] == {"ef": 110}
     assert value._multi_milvus_retriever.vectors[1] is stores[20]["milvus"]
-    assert not roots.pre and not roots.post if not auth else roots.post
+    assert roots.pre == [(10, 42 if auth else 7)] and roots.post
 
 
 @pytest.mark.parametrize("auth", [True, False])
@@ -344,14 +349,11 @@ async def test_default_f029_attempts_remain_unchanged_while_actual_workstation_k
     legacy.assert_not_awaited()
 
 
-@pytest.mark.parametrize("threshold,strategy", [(2, "none"), (3, "in")])
-async def test_off_large_positive_set_uses_original_threshold_none_and_still_rejects_stale_scores(
-    roots, monkeypatch, threshold, strategy
-):
+async def test_off_migrated_space_applies_creator_file_rights_and_rejects_stale_scores(roots, monkeypatch):
     from bisheng.common.services.config_service import settings
     from bisheng.core.config.settings import KnowledgeQAFilterConf
 
-    monkeypatch.setattr(settings, "knowledge_qa_filter", KnowledgeQAFilterConf(index_filter_threshold=threshold))
+    monkeypatch.setattr(settings, "knowledge_qa_filter", KnowledgeQAFilterConf(index_filter_threshold=2))
     await roots.catalog.seed([*chain(4), *chain(5)])
     store = Store(
         [(doc(10001, 10, "history"), 1.0), (doc(10003, 10, "orphan"), 0.99), (doc(10002, 10, "primary"), 0.7)]
@@ -362,14 +364,10 @@ async def test_off_large_positive_set_uses_original_threshold_none_and_still_rej
     value._knowledge_value = ["10"]
     await asyncio.to_thread(value.init_multi_retriever)
     index = value._legacy_space_filters[10]
-    assert index.accessible_size == 3 and index.strategy == strategy
-    if strategy == "none":
-        assert index.milvus_expr is None and not index.es_filter
-    else:
-        assert index.es_filter == [{"terms": {"metadata.document_id": [10002, 40001, 50001]}}]
+    assert index.strategy == "in"
+    assert index.es_filter == [{"terms": {"metadata.document_id": [10002]}}]
     result = await asyncio.to_thread(value._multi_milvus_retriever.invoke, "q")
     assert [row.metadata["document_id"] for row in result] == [10002]
-    if strategy == "none":
-        assert "expr" not in store.calls[0]
-    roots.build_user.assert_not_awaited()
-    assert roots.pre == roots.post == []
+    assert roots.pre == [(10, 7)]
+    assert roots.post and all(user_id == 7 for _, user_id, _ in roots.post)
+    assert all(call.args == (7, 101) for call in roots.build_user.await_args_list)

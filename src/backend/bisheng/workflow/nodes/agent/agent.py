@@ -310,7 +310,7 @@ class AgentNode(BaseNode):
         self._knowledge_ids = [one["key"] for one in self.node_params["knowledge_id"]["value"]]
         # F041: 用户知识库权限校验 toggle (default OFF).
         # ON  → filter by the runtime user's permissions;
-        # OFF → no permission check on bound knowledge / spaces.
+        # OFF → creator current permissions on bound knowledge / spaces.
         self._knowledge_auth = self.node_params.get("user_auth", False)
 
         # Supported or notnl2sql
@@ -436,8 +436,7 @@ class AgentNode(BaseNode):
         if not self._knowledge_ids:
             return []
         if self._knowledge_type == "space":
-            # F041: one tool covering all selected knowledge spaces. ON → runtime
-            # user view_file filter; OFF → no permission check.
+            # The toggle selects the runner or creator; both use current file rights.
             from bisheng.knowledge.domain.services.space_flow_retrieval import build_space_knowledge_tool
 
             space_tool = build_space_knowledge_tool(
@@ -445,7 +444,8 @@ class AgentNode(BaseNode):
                 description="在知识空间中检索与查询相关的文档内容。",
                 llm=self._llm,
                 space_ids=self._knowledge_ids,
-                identity_user_id=self.user_id if self._knowledge_auth else None,
+                identity_user_id=self.user_id if self._knowledge_auth else self.flow_user_id,
+                invoke_user_id=self.user_id,
                 tenant_id=self.tenant_id,
                 max_content=knowledge_retriever.get("max_content", 15000),
                 access_scope="per_user" if self._knowledge_auth else "shared",
@@ -459,15 +459,26 @@ class AgentNode(BaseNode):
                 identity_user_id=self.user_id if self._knowledge_auth else self.flow_user_id,
                 tenant_id=self.tenant_id,
                 knowledge_ids=self._knowledge_ids,
-                check_permission=self._knowledge_auth,
+                access_scope="per_user" if self._knowledge_auth else "shared",
             )
         tools = []
         for index, knowledge_id in enumerate(knowledge_ids):
             if self._knowledge_type == "knowledge":
+                from bisheng.knowledge.domain.services.workflow_knowledge_authorization import guard_knowledge_tool
+
                 knowledge_tool = ToolExecutor.init_knowledge_tool_sync(
                     self.user_id, knowledge_id, llm=self._llm, **knowledge_retriever
                 )
-                tools.append(knowledge_tool)
+                tools.append(
+                    guard_knowledge_tool(
+                        knowledge_tool,
+                        knowledge_id=knowledge_id,
+                        identity_user_id=self.user_id if self._knowledge_auth else self.flow_user_id,
+                        tenant_id=self.tenant_id,
+                        invoke_user_id=self.user_id,
+                        access_scope="per_user" if self._knowledge_auth else "shared",
+                    )
+                )
             else:
                 file_metadata_list = self.get_other_node_variable(knowledge_id)
                 if not file_metadata_list:

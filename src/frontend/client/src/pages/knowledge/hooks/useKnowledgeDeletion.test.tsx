@@ -207,3 +207,32 @@ it("pages references without issuing a deletion plan", async () => {
   expect(precheck).not.toHaveBeenCalled();
   expect(confirm).not.toHaveBeenCalled();
 });
+
+it("blocks a changed deletion plan until closing and reopening performs a fresh check", async () => {
+  confirm
+    .mockRejectedValueOnce(Object.assign(new Error("plan changed"), { status_code: 18087 }))
+    .mockResolvedValueOnce({ job_id: "plan-2", state: "succeeded" });
+  const { result } = renderHook(() => useKnowledgeDeletion("scope"));
+  let first!: Promise<boolean>;
+  act(() => { first = result.current.open(command); });
+  await ready(result);
+  await act(async () => { await result.current.confirm(false, false); });
+  expect(result.current.view?.stale).toBe(true);
+  expect(result.current.view?.result).toBeUndefined();
+  await act(async () => { await result.current.confirm(false, false); });
+  expect(confirm).toHaveBeenCalledTimes(1);
+  act(() => result.current.cancel());
+  expect(await first).toBe(false);
+  precheck.mockResolvedValueOnce({
+    ...plan(), confirmation_id: "plan-2", plan_digest: "digest-2",
+  });
+  act(() => { void result.current.open(command); });
+  await ready(result);
+  expect(precheck).toHaveBeenCalledTimes(2);
+  await act(async () => { await result.current.confirm(false, false); });
+  expect(confirm).toHaveBeenLastCalledWith(
+    3,
+    { confirmation_id: "plan-2", plan_digest: "digest-2", idempotency_key: "delete:plan-2" },
+    "2",
+  );
+});

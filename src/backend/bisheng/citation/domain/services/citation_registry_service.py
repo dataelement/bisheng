@@ -791,6 +791,21 @@ class CitationRegistryService:
         citations = await self.repository.find_by_message_id(message_id)
         return [self.to_registry_item(citation) for citation in citations]
 
+    async def list_message_citations_grouped(
+        self, message_ids: list[int]
+    ) -> dict[int, list[CitationRegistryItemSchema]]:
+        grouped = {}
+        # Bound IN parameters for DM8 even when a caller requests all history.
+        for offset in range(0, len(message_ids), 200):
+            rows = await self.repository.find_by_message_ids_grouped(message_ids[offset : offset + 200])
+            grouped.update(
+                {
+                    message_id: [self.to_registry_item(row) for row in citations]
+                    for message_id, citations in rows.items()
+                }
+            )
+        return grouped
+
     async def get_citation(self, citation_id: str) -> CitationRegistryItemSchema | None:
         """Get one normalized citation item by business ID."""
         citation = await self.repository.find_by_citation_id(citation_id)

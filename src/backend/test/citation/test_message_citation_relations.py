@@ -18,6 +18,7 @@ from bisheng.citation.domain.services.citation_prompt_helper import (
     CITATION_START_MARKER,
 )
 from bisheng.citation.domain.services.citation_registry_service import CitationRegistryService
+from bisheng.core.context.tenant import tenant_execution_scope
 from bisheng.database.models.message import ChatMessage
 from scripts.backfill_message_citation_relations import backfill
 
@@ -249,89 +250,91 @@ async def test_backfill_recovers_legacy_and_marker_relations_idempotently():
     citation_marker = f"{CITATION_START_MARKER}{citation_id}:1{CITATION_END_MARKER}"
     missing_marker = f"{CITATION_START_MARKER}knowledgesearch_missing:1{CITATION_END_MARKER}"
 
-    async with AsyncSession(engine, expire_on_commit=False) as session:
-        session.add(
-            _build_entity(
-                citation_id,
-                5001,
+    with tenant_execution_scope(9):
+        async with AsyncSession(engine, expire_on_commit=False) as session:
+            session.add(
+                _build_entity(
+                    citation_id,
+                    5001,
+                )
             )
-        )
-        session.add_all(
-            [
-                ChatMessage(
-                    id=5001,
-                    tenant_id=9,
-                    user_id=1,
-                    chat_id="chat-1",
-                    flow_id="flow-1",
-                    is_bot=True,
-                    type="over",
-                    category="output",
-                    message=citation_marker,
-                ),
-                ChatMessage(
-                    id=5002,
-                    tenant_id=9,
-                    user_id=1,
-                    chat_id="chat-1",
-                    flow_id="flow-1",
-                    is_bot=True,
-                    type="over",
-                    category="output",
-                    message=citation_marker,
-                ),
-                ChatMessage(
-                    id=5003,
-                    tenant_id=9,
-                    user_id=1,
-                    chat_id="other-chat",
-                    flow_id="flow-1",
-                    is_bot=True,
-                    type="over",
-                    category="output",
-                    message=citation_marker,
-                ),
-                ChatMessage(
-                    id=5004,
-                    tenant_id=9,
-                    user_id=1,
-                    chat_id="chat-1",
-                    flow_id="flow-1",
-                    is_bot=True,
-                    type="over",
-                    category="output",
-                    message=missing_marker,
-                ),
-            ]
-        )
-        await session.commit()
+            session.add_all(
+                [
+                    ChatMessage(
+                        id=5001,
+                        tenant_id=9,
+                        user_id=1,
+                        chat_id="chat-1",
+                        flow_id="flow-1",
+                        is_bot=True,
+                        type="over",
+                        category="output",
+                        message=citation_marker,
+                    ),
+                    ChatMessage(
+                        id=5002,
+                        tenant_id=9,
+                        user_id=1,
+                        chat_id="chat-1",
+                        flow_id="flow-1",
+                        is_bot=True,
+                        type="over",
+                        category="output",
+                        message=citation_marker,
+                    ),
+                    ChatMessage(
+                        id=5003,
+                        tenant_id=9,
+                        user_id=1,
+                        chat_id="other-chat",
+                        flow_id="flow-1",
+                        is_bot=True,
+                        type="over",
+                        category="output",
+                        message=citation_marker,
+                    ),
+                    ChatMessage(
+                        id=5004,
+                        tenant_id=9,
+                        user_id=1,
+                        chat_id="chat-1",
+                        flow_id="flow-1",
+                        is_bot=True,
+                        type="over",
+                        category="output",
+                        message=missing_marker,
+                    ),
+                ]
+            )
+            await session.commit()
 
-        dry_run = await backfill(
-            session,
-            apply=False,
-            recover_markers=True,
-            batch_size=2,
-        )
-        assert list((await session.exec(select(MessageCitationRelation))).all()) == []
+            dry_run = await backfill(
+                session,
+                apply=False,
+                recover_markers=True,
+                batch_size=2,
+            )
+            assert list((await session.exec(select(MessageCitationRelation))).all()) == []
 
-        applied = await backfill(
-            session,
-            apply=True,
-            recover_markers=True,
-            batch_size=2,
-        )
-        repeated = await backfill(
-            session,
-            apply=True,
-            recover_markers=True,
-            batch_size=2,
-        )
-        relations = list(
-            (
-                await session.exec(select(MessageCitationRelation).order_by(MessageCitationRelation.message_id.asc()))
-            ).all()
-        )
-
+            applied = await backfill(
+                session,
+                apply=True,
+                recover_markers=True,
+                batch_size=2,
+            )
+            repeated = await backfill(
+                session,
+                apply=True,
+                recover_markers=True,
+                batch_size=2,
+            )
+            relations = list(
+                (
+                    await session.exec(
+                        select(MessageCitationRelation).order_by(MessageCitationRelation.message_id.asc())
+                    )
+                ).all()
+            )
     await engine.dispose()
     assert dry_run.created == 2
     assert dry_run.skipped_missing_citation == 1
