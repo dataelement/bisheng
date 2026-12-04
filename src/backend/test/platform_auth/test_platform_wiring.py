@@ -195,6 +195,56 @@ def test_origin_only_honors_trusted_proxy(peer, forwarded, allowed):
             require_origin(request)
 
 
+@pytest.mark.parametrize(
+    ("origin", "fetch_site", "configured", "allowed"),
+    [
+        ("http://116.test:3001", "same-origin", False, True),
+        ("http://localhost:3001", "same-origin", True, True),
+        ("http://127.0.0.1:3001", "same-origin", True, True),
+        ("http://localhost:3001", "same-origin", False, False),
+        ("http://localhost:3002", "same-origin", True, False),
+        ("http://localhost:3001", "cross-site", True, False),
+    ],
+)
+def test_configured_browser_origins_are_exact_and_keep_csrf_checks(origin, fetch_site, configured, allowed):
+    from fastapi import FastAPI
+    from starlette.requests import Request
+
+    from bisheng.core.config.settings import PlatformAuthSettings
+    from bisheng.user.domain.services.platform_transport import require_csrf
+
+    app = FastAPI()
+    additional_origins = ["http://localhost:3001", "http://127.0.0.1:3001"] if configured else []
+    app.state.platform_auth_settings = PlatformAuthSettings(
+        public_origin="http://116.test:3001", allowed_browser_origins=additional_origins
+    )
+    request = Request(
+        {
+            "type": "http",
+            "app": app,
+            "headers": [(b"origin", origin.encode()), (b"sec-fetch-site", fetch_site.encode())],
+        }
+    )
+    if allowed:
+        require_origin(request)
+        assert public_origin(request) == "http://116.test:3001"
+        with pytest.raises(PlatformAuthError, match="csrf_rejected"):
+            require_csrf(request, {"csrf_token": "required-unit-token"})
+    else:
+        with pytest.raises(PlatformAuthError, match="csrf_rejected"):
+            require_origin(request)
+
+
+def test_browser_origin_configuration_rejects_wildcards_and_paths():
+    from pydantic import ValidationError
+
+    from bisheng.core.config.settings import PlatformAuthSettings
+
+    for origin in ("http://*", "http://localhost:*", "http://localhost:3001/login"):
+        with pytest.raises(ValidationError):
+            PlatformAuthSettings(allowed_browser_origins=[origin])
+
+
 async def test_disabled_issuance_keeps_existing_refresh_and_revocation(actual_identity_service):
     """AC-29: Disabling new issuance never removes the platform validation/refresh floor."""
     service, _ = actual_identity_service

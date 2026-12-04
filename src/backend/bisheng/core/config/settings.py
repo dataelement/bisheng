@@ -4,7 +4,7 @@ import os
 import re
 import ssl
 from typing import Union
-from urllib.parse import quote, urlparse, urlunparse
+from urllib.parse import quote, urlparse, urlsplit, urlunparse
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from celery.schedules import crontab
@@ -1154,6 +1154,7 @@ class PlatformAuthSettings(BaseModel):
     mobile_cutover_ready: bool = True
     minimum_client_version: str = "1.1.0"
     public_origin: str | None = None
+    allowed_browser_origins: list[str] = Field(default_factory=list)
     trusted_proxy_hosts: list[str] = Field(default_factory=lambda: ["127.0.0.1", "::1"])
     access_ttl_seconds: int = Field(default=2592000, ge=60)
     idle_ttl_seconds: int = Field(default=7776000, ge=60)
@@ -1162,21 +1163,28 @@ class PlatformAuthSettings(BaseModel):
 
     @model_validator(mode="after")
     def validate_session_policy(self):
+        origins_by_field = {
+            "public_origin": [self.public_origin] if self.public_origin else [],
+            "allowed_browser_origins": self.allowed_browser_origins,
+        }
+        for field, values in origins_by_field.items():
+            for value in values:
+                origin = urlsplit(value)
+                if (
+                    origin.scheme not in {"http", "https"}
+                    or not origin.hostname
+                    or "*" in origin.netloc
+                    or origin.username is not None
+                    or origin.password is not None
+                    or origin.path not in {"", "/"}
+                    or origin.query
+                    or origin.fragment
+                    or any(char.isspace() or char == "\\" for char in value)
+                ):
+                    raise ValueError(f"platform_auth.{field} must use exact HTTP(S) origins")
         if self.public_origin:
-            from urllib.parse import urlsplit
-
-            origin = urlsplit(self.public_origin)
-            if (
-                origin.scheme not in {"http", "https"}
-                or not origin.netloc
-                or origin.username
-                or origin.password
-                or origin.path not in {"", "/"}
-                or origin.query
-                or origin.fragment
-            ):
-                raise ValueError("platform_auth.public_origin must be an HTTP(S) origin")
             self.public_origin = self.public_origin.rstrip("/")
+        self.allowed_browser_origins = [origin.rstrip("/") for origin in self.allowed_browser_origins]
         if self.idle_ttl_seconds < self.access_ttl_seconds:
             raise ValueError("platform_auth idle TTL must cover the access TTL")
         if self.reject_legacy_web_tokens and not self.mobile_cutover_ready:
