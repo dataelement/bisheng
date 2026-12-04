@@ -27,6 +27,12 @@ _MODEL_DOWN = "模型服务连不上。"
 _MODEL_TIMEOUT = "模型服务超时。"
 _MODEL_ERROR = "模型服务报错。"
 _CONFIG_UNUSABLE = "模型配置不可用，请重新配置后再解析。"
+_MODEL_MISSING = "模型服务里没有这个模型，请更换后再解析。"
+_INDEX_DISK_FULL = "检索库磁盘满了，暂时不能写入。"
+_INDEX_WRITE_FAILED = "检索库写入失败。"
+_CONVERT_FAILED = "文档转换成可解析格式失败。"
+_NOT_READY_FOR_MANAGER = "文件还没解析完，不能转成正式文件。"
+_DB_LOCKED = "数据库暂时锁住了，可以重新解析。"
 _NO_TEXT = "文件里没有识别到可用文字。"
 _CHUNK_TOO_LONG = "文档有一段超过长度上限，需调整切分后再解析。"
 _FAILED_TEMPLATE = "File parsing failed: {exception}"
@@ -73,6 +79,14 @@ _CONFIG_RE = re.compile(
     r"embeddingmodel|llmmodel|asrmodel|ttsmodel|reconfigure the model|not configured",
     re.IGNORECASE,
 )
+_MODEL_MISSING_RE = re.compile(r"model not exist|model_not_found", re.IGNORECASE)
+_INDEX_DISK_RE = re.compile(r"cluster_block_exception|flood-stage watermark", re.IGNORECASE)
+_INDEX_WRITE_RE = re.compile(r"document(?:\(s\))? failed to index", re.IGNORECASE)
+_SEGMENT_RE = re.compile(r"segmentation results are too long", re.IGNORECASE)
+_CONVERT_RE = re.compile(r"failed to convert .+ to docx", re.IGNORECASE)
+_MANAGER_RE = re.compile(r"only a parsed file can become manager", re.IGNORECASE)
+_DEADLOCK_RE = re.compile(r"deadlock", re.IGNORECASE)
+_REJECTED_NAME_PREFIX = "拒绝新文件名"
 _COMPONENT_KIND_REASON = {
     ("vector", "connect"): _VECTOR_DOWN,
     ("vector", "timeout"): _VECTOR_TIMEOUT,
@@ -169,6 +183,9 @@ def _classify(
         return _result(_TIMEOUT, diagnostic, retryable=True)
     if _CONNECTION_RE.search(diagnostic):
         return _result(_CONNECTION, diagnostic, retryable=True)
+    known_program = _known_program_reason(diagnostic)
+    if known_program is not None:
+        return _result(known_program, diagnostic, retryable=True)
     if diagnostic.strip():
         return _result(_UNCLASSIFIED, diagnostic, retryable=True)
     return _result(_FAILED, diagnostic, retryable=True)
@@ -180,6 +197,28 @@ def _stored_reason(payload: dict) -> str:
         if isinstance(value, str) and value.strip():
             return value.strip()
     return ""
+
+
+def _known_program_reason(diagnostic: str) -> str | None:
+    """Sentences for program text that names the failure but not a component."""
+    text = diagnostic.strip()
+    if text.startswith(_REJECTED_NAME_PREFIX):
+        return text
+    if _MODEL_MISSING_RE.search(text):
+        return _MODEL_MISSING
+    if _INDEX_DISK_RE.search(text):
+        return _INDEX_DISK_FULL
+    if _INDEX_WRITE_RE.search(text):
+        return _INDEX_WRITE_FAILED
+    if _SEGMENT_RE.search(text):
+        return _CHUNK_TOO_LONG
+    if _CONVERT_RE.search(text):
+        return _CONVERT_FAILED
+    if _MANAGER_RE.search(text):
+        return _NOT_READY_FOR_MANAGER
+    if _DEADLOCK_RE.search(text):
+        return _DB_LOCKED
+    return None
 
 
 def _component_reason(diagnostic: str) -> str | None:

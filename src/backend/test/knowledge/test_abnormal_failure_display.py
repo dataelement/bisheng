@@ -227,3 +227,50 @@ def test_recorded_reason_is_shown_and_exempt_rows_drop_the_delete_sentence():
     )
     assert "自动删除" not in exempt.failure_reason
     assert exempt.retryable is False
+
+
+def test_known_program_text_gets_a_business_sentence_and_stays_retryable():
+    cases = [
+        (
+            "Error code: 404 - {'error': {'message': 'Model not exist.', 'code': 'model_not_found'}}",
+            "模型服务里没有这个模型，请更换后再解析。",
+        ),
+        (
+            "ApiError(429, 'cluster_block_exception', 'index [idx_space_shared_1] blocked by: "
+            "[TOO_MANY_REQUESTS/12/disk usage exceeded flood-stage watermark')",
+            "检索库磁盘满了，暂时不能写入。",
+        ),
+        ("96 document(s) failed to index.", "检索库写入失败。"),
+        (
+            "Segmentation results are too long, try reducing the number of table segmentation rows",
+            "文档有一段超过长度上限，需调整切分后再解析。",
+        ),
+        ("failed to convert 3038.doc to docx, please check backend log", "文档转换成可解析格式失败。"),
+        ("only a parsed file can become manager", "文件还没解析完，不能转成正式文件。"),
+        (
+            "(1213, 'Deadlock found when trying to get lock; try restarting transaction')",
+            "数据库暂时锁住了，可以重新解析。",
+        ),
+    ]
+    for exception, reason in cases:
+        display = describe_abnormal_failure(3, _remark(status_code=10953, data={"exception": exception}))
+        assert display.failure_reason == reason
+        assert display.error_message == exception
+        assert display.retryable is True
+
+    rejected = describe_abnormal_failure(3, "拒绝新文件名：氧气站设计规范.pdf")
+    assert rejected.failure_reason == "拒绝新文件名：氧气站设计规范.pdf"
+    assert rejected.error_message == ""
+    assert rejected.retryable is True
+
+
+def test_unidentified_program_text_stays_unclassified():
+    for exception in (
+        "'request'",
+        "shared ingestion received no parsed chunks",
+        "OpenCV(4.5.4) imwrite: can't write empty image",
+    ):
+        display = describe_abnormal_failure(3, _remark(status_code=10953, data={"exception": exception}))
+        assert display.failure_reason == "解析过程出现了还没归类的程序错误。"
+        assert display.error_message == exception
+        assert display.retryable is True
