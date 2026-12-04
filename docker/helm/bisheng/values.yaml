@@ -633,7 +633,7 @@ gateway:
   enabled: false
   image:
     repository: cr.dataelem.com/dataelement/gateway
-    tag: v1.8.0
+    tag: v2.0.0
     digest: ''
     pullPolicy: IfNotPresent
   service:
@@ -641,7 +641,7 @@ gateway:
   license:
     existingSecret: ''
     key: license
-  contractVersion: 1.8.0
+  contractVersion: 2.0.0
   config:
     existingConfigMap: ''
   database:

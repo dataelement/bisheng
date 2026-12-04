@@ -15,7 +15,7 @@ import CitationReferencesDrawer from "@/components/bs-comp/chatComponent/Citatio
 import { MessageContent, visibleAnswerText } from "./DailyMessageContent"
 import { GeneratedFileCards, pickGeneratedFiles, type GeneratedFile } from "./DailyGeneratedFiles"
 import { locationContext } from "@/contexts/locationContext"
-import { isMemoryToolEvent } from "@/components/bs-comp/appChat/memoryPlaceholder"
+import { describeMemoryStep, isMemoryRunPayload, memoryStepLabel } from "@bisheng/chat/core"
 
 interface Message {
     messageId: string;
@@ -34,7 +34,7 @@ interface Message {
 // column untransformed, so we normalize here to the same display string the
 // client builds in parseStreamHistoryItem — plain text plus an optional
 // `:::thinking\n...\n:::\n...` prefix that DailyMessageContent already renders.
-function extractDisplayText(msg: any, memoryPlaceholder: string): string {
+function extractDisplayText(msg: any, memoryLabel: (event: unknown) => string): string {
     const raw = msg?.text ?? "";
     if (typeof raw !== "string" || !raw) return "";
     const trimmed = raw.trim();
@@ -77,13 +77,15 @@ function extractDisplayText(msg: any, memoryPlaceholder: string): string {
         reasoning = parsed.reasoning_content;
     }
 
-    // F132 (AC-09): never fall back to the raw JSON when it carries a memory tool event
-    const hasMemoryEvent = Array.isArray(parsed.events)
-        && parsed.events.some((e: unknown) => (e as { type?: unknown } | null)?.type === "tool_call" && isMemoryToolEvent(e));
-    const body = content || (hasMemoryEvent ? memoryPlaceholder : "");
+    // F132 (AC-09): never fall back to the raw JSON when it carries a memory tool event;
+    // say what each memory call did instead (op, result, count), never the memory text
+    const memoryEvents = Array.isArray(parsed.events)
+        ? parsed.events.filter((e: { type?: unknown } | null) => e?.type === "tool_call" && isMemoryRunPayload(e))
+        : [];
+    const body = content || memoryEvents.map(memoryLabel).filter(Boolean).join("\n\n");
 
     if (reasoning) return `:::thinking\n${reasoning}\n:::\n${body}`;
-    return body || raw;
+    return body || (memoryEvents.length ? "" : raw);
 }
 
 export default function DailyChatDetail() {
@@ -105,10 +107,14 @@ export default function DailyChatDetail() {
         getChatHistoryApi(cid).then((res: any) => {
             if (!active) return;
             const items = Array.isArray(res) ? res : []
-            const memoryPlaceholder = String(tRef.current('memory.operation'))
+            const localize = (key: string, options?: Record<string, unknown>) => String(tRef.current(key, options))
+            const memoryLabel = (event: unknown) => {
+                const step = describeMemoryStep(event as Parameters<typeof describeMemoryStep>[0])
+                return step.state === "skipped" ? "" : memoryStepLabel(step, localize)
+            }
             const normalised = items.map((m: any) => ({
                 ...m,
-                text: extractDisplayText(m, memoryPlaceholder),
+                text: extractDisplayText(m, memoryLabel),
                 generatedFiles: m.isCreatedByUser ? [] : pickGeneratedFiles(m.files),
             }))
             setMessages(normalised)

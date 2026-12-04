@@ -143,7 +143,11 @@ sandbox: {enabled: false}
 
 Vibe 关闭时无运行控制面、材料入口和目录初始化；新装关闭沙箱时沿用正常未启用流程。**本期不支持已开启沙箱、已保存端点/执行器/会话后的热关闭联动**；默认开启后持续使用，后续专门修复该业务缺陷。
 
-Gateway 默认关闭，无许可证/数据库必需引用。开启配置 `gateway.enabled: true`、`gateway.license.existingSecret/key` 和独立 `gateway.database`；当前 SQL 合同固定为 1.8.0，发行镜像必须匹配。内置 MySQL 自动创建该专用库；外部 MySQL 先建库授权。未知非空 SQL 结构会拒绝初始化，不能当成通用迁移工具。Nginx 自动切换 API 上游，保留 WebSocket、流式响应和正常 DSH 入口。
+Gateway 默认关闭，无许可证/数据库必需引用。开启配置 `gateway.enabled: true`、`gateway.license.existingSecret/key` 和独立 `gateway.database`；默认镜像为 `cr.dataelem.com/dataelement/gateway:v2.0.0`，SQL/配置合同固定为 2.0.0，发行镜像必须匹配。CR 镜像的 ARM64 tag 为 `v2.0.0-arm64`，对应集群需覆盖 `gateway.image.tag`。内置 MySQL 自动创建该专用库；外部 MySQL 先建库授权。未知非空 SQL 结构会拒绝初始化，不能当成通用迁移工具。Nginx 自动切换 API 上游，保留 WebSocket、流式响应和正常 DSH 入口。
+
+2.0.0 合同补齐原 1.8.0 Helm 初始化 SQL 缺少的安全策略/outbox 两张表和多副本索引，现与 Compose 共用相同定义。已使用完整 1.9.3 结构的数据库无需新增 SQL；旧 Helm 数据库需先在维护窗口按 [Compose 升级说明](../../README.md#gateway-200-与数据库初始化) 补表、检查并补齐索引，再更新 `gateway.contractVersion: 2.0.0`。初始化 Job 不会自动迁移已有表结构。
+
+生成的 Gateway 配置显式设置 `bs_client.content-safety.enabled: false` 并留空部署标识，保留原来的检测开关行为，避免继承 2.0.0 镜像内置启用状态导致启动失败。若使用 `gateway.config.existingConfigMap`，需同步这项配置；启用检测前配置稳定的 namespace/source-id、共享 HMAC 及完整安全表。原 license/HMAC 配置继续兼容；看板统计默认关闭，无需因镜像升级配置独立统计库。
 
 ## 6. 参数、网络与资源
 
@@ -192,7 +196,7 @@ python scripts/verify_k8s_runtime.py --context company \
 
 ## 9. 维护者发行流程
 
-`python scripts/package_helm.py --image-set release/image-set.json --catalog release/runtime-catalog --output dist/helm` 只打包 Chart，**不构建镜像、不访问集群**。清单 schema 1 需包含 release/source_revision、runtime_contract=2、gateway_sql_contract=1.8.0；images 必须覆盖平台、基础组件、Gateway、沙箱及全部 runtime/Helper，记录实际 digest、双架构和源码镜像相同 source_revision。catalog_images 必须完整覆盖官方目录的 runtime/preparer 材料。
+`python scripts/package_helm.py --image-set release/image-set.json --catalog release/runtime-catalog --output dist/helm` 只打包 Chart，**不构建镜像、不访问集群**。清单 schema 1 需包含 release/source_revision、runtime_contract=2、gateway_sql_contract=2.0.0；images 必须覆盖平台、基础组件、Gateway、沙箱及全部 runtime/Helper，记录实际 digest、双架构和源码镜像相同 source_revision。catalog_images 必须完整覆盖官方目录的 runtime/preparer 材料。
 
 目录锁文件记录 schema_version=1、release、catalog_sha256；profiles 遵守 RuntimeProfileDefinition，包含 Python3.11、Node20、Static 双架构及合法默认引用。包带完整 image-set/catalog/本地子 Chart 并生成 SHA256 文件。CI 只做源码矩阵检查，使用明确的虚构 fixture，不发布伪造正式包。真实镜像来源、原生架构运行、隔离与持久化证据仍由正式发行流水线另行验证。
 

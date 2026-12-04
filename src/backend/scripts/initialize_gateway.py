@@ -15,10 +15,15 @@ from initialize_mysql import wait_connection
 
 def expected_schema(sql):
     result = {}
-    for name, block in re.findall(r"CREATE TABLE IF NOT EXISTS\s+(\w+)\s*\((.*?)\n\);", sql, re.S | re.I):
+    for name, block in re.findall(r"CREATE TABLE IF NOT EXISTS\s+(\w+)\s*\((.*?)\n\)[^;]*;", sql, re.S | re.I):
         columns = {}
         for line in block.splitlines():
-            match = re.match(r"\s*(\w+)\s+(INT|BIGINT|TINYINT|VARCHAR\(\d+\)|TEXT|DATETIME)(?=\s|,|$)", line, re.I)
+            match = re.match(
+                r"\s*(\w+)\s+(INT|BIGINT|SMALLINT|TINYINT|VARCHAR\(\d+\)|CHAR\(\d+\)|"
+                r"MEDIUMTEXT|TEXT|DATETIME(?:\(\d+\))?)(?=\s|,|$)",
+                line,
+                re.I,
+            )
             if match:
                 columns[match[1]] = match[2].upper()
         result[name] = columns
@@ -39,7 +44,7 @@ def initialize(connection, sql, *, verify_only=False):
                 cursor.execute(f"SHOW COLUMNS FROM `{name}`")
                 actual = {row[0]: row[1].upper().replace("INTEGER", "INT") for row in cursor.fetchall()}
                 normalized = {
-                    key: re.sub(r"^(INT|BIGINT|TINYINT)\(\d+\)", r"\1", value) for key, value in actual.items()
+                    key: re.sub(r"^(INT|BIGINT|SMALLINT|TINYINT)\(\d+\)", r"\1", value) for key, value in actual.items()
                 }
                 if normalized != columns:
                     raise RuntimeError("Gateway schema does not match the bundled version")

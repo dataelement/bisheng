@@ -78,13 +78,14 @@ describe('assistant and workflow log page', () => {
             canExecute={false} canAnnotate={false} runCatalog={{ tool_list: [{ tool_key: 'web_search', name: 'Web search' }] }} />);
     }
 
-    it('AC-09: a redacted memory tool event renders only the placeholder', async () => {
+    it('AC-09: a redacted memory tool event says what it did, never the memory text', async () => {
         renderRows([
             { id: 1, category: 'question', is_bot: false, message: 'What do I like?' },
             { id: 2, category: 'tool', is_bot: true, message: JSON.stringify({ tool_key: 'memory_search', input_str: redacted, output: redacted }), intermediate_steps: `Tool input: ${JSON.stringify(redacted)}` },
             { id: 3, category: 'answer', is_bot: true, message: 'You like noodles.' },
         ]);
-        expect(screen.getAllByText('memory.operation').length).toBeGreaterThanOrEqual(2);
+        expect(screen.getByText('memory.step.done_search')).toBeInTheDocument();
+        expect(screen.getByText('memory.contentHidden')).toBeInTheDocument();
         expect(screen.queryByText(/redacted|item_ids|m1/)).toBeNull();
         expect(screen.queryByText(/toolDeleted/)).toBeNull();
         expect(screen.getByText('You like noodles.')).toBeInTheDocument();
@@ -92,19 +93,34 @@ describe('assistant and workflow log page', () => {
         expect(globalThis.fetch).not.toHaveBeenCalled();
     });
 
+    it('AC-09: a search, a correction and a rejected write each get their own outcome title', () => {
+        const run = (id: number, tool: string, output: object) => ({ id, category: 'tool', is_bot: true,
+            message: JSON.stringify({ tool_key: tool, input_str: { redacted: true, op: (output as { op: string }).op, item_ids: [] }, output: { redacted: true, item_ids: [], ...output } }) });
+        renderRows([
+            run(2, 'memory_search', { op: 'search', ok: true, item_ids: ['m1'] }),
+            run(3, 'memory_write', { op: 'correct', ok: true, item_ids: ['m2', 'm1'] }),
+            run(4, 'memory_write', { op: 'remember', ok: false, reason_code: 12102 }),
+        ]);
+        expect(screen.getByText('memory.step.done_search')).toBeInTheDocument();
+        expect(screen.getByText('memory.step.done_correct')).toBeInTheDocument();
+        expect(screen.getByText('memory.step.failed_remember')).toBeInTheDocument();
+        expect(screen.getAllByText('memory.contentHidden')).toHaveLength(3);
+        expect(screen.queryByText(/m1|m2/)).toBeNull();
+    });
+
     it('AC-09: a memory tool row whose steps still carry item text never shows that text', () => {
         renderRows([
             { id: 2, category: 'tool', is_bot: true, message: JSON.stringify({ tool_key: 'memory_write', input_str: { content: SECRET }, output: 'ok' }), intermediate_steps: `Tool input: ${SECRET}` },
         ]);
         expect(screen.queryByText(new RegExp(SECRET))).toBeNull();
-        expect(screen.getAllByText('memory.operation').length).toBeGreaterThanOrEqual(1);
+        expect(screen.getByText('memory.contentHidden')).toBeInTheDocument();
     });
 
     it('AC-09: ordinary tool cards are unchanged', () => {
         renderRows([
             { id: 2, category: 'tool', is_bot: true, message: JSON.stringify({ tool_key: 'web_search', input_str: 'weather', output: 'sunny' }), intermediate_steps: 'Tool output: sunny' },
         ]);
-        expect(screen.queryByText('memory.operation')).toBeNull();
+        expect(screen.queryByText('memory.contentHidden')).toBeNull();
         expect(screen.getByText('Tool output: sunny')).toBeInTheDocument();
     });
 });
@@ -115,7 +131,7 @@ describe('daily chat log page', () => {
     }
     const question = { messageId: 'q', isCreatedByUser: true, user_name: 'alice', sender: 'alice', text: JSON.stringify({ query: 'Remember me' }) };
 
-    it('AC-09: an answer with only a memory tool event shows the placeholder, not the raw JSON', async () => {
+    it('AC-09: an answer with only a memory tool event says what it did, not the raw JSON', async () => {
         mocks.rows = [question, {
             messageId: 'a', isCreatedByUser: false, user_name: 'alice', sender: 'AI',
             text: JSON.stringify({ msg: '', events: [{ type: 'tool_call', tool_name: 'memory_write', args: redacted, results: redacted }] }),
@@ -123,7 +139,7 @@ describe('daily chat log page', () => {
         renderDaily();
         await waitFor(() => expect(screen.getAllByTestId('daily-text')).toHaveLength(2));
         const texts = screen.getAllByTestId('daily-text').map(node => node.textContent);
-        expect(texts).toEqual(['Remember me', 'memory.operation']);
+        expect(texts).toEqual(['Remember me', 'memory.step.done_search']);
         expect(memoryRequests()).toEqual([]);
         expect(globalThis.fetch).not.toHaveBeenCalled();
     });
@@ -144,11 +160,14 @@ describe('daily chat log page', () => {
             text: JSON.stringify({ msg: '', events: [{ type: 'tool_call', tool_name: 'memory_search', args: { query: SECRET }, results: [SECRET] }] }),
         }];
         renderDaily();
-        await waitFor(() => expect(screen.getByTestId('daily-text')).toHaveTextContent('memory.operation'));
+        await waitFor(() => expect(screen.getByTestId('daily-text')).toHaveTextContent('memory.step.done_search_empty'));
         expect(screen.queryByText(new RegExp(SECRET))).toBeNull();
     });
 
-    it('AC-09: the placeholder copy exists in all three languages', () => {
-        for (const locale of [zhHans, enUS, ja]) expect(locale.memory.operation.length).toBeGreaterThan(0);
+    it('AC-09: the memory step copy exists in all three languages', () => {
+        for (const locale of [zhHans, enUS, ja]) {
+            expect(locale.memory.contentHidden.length).toBeGreaterThan(0);
+            expect(Object.keys(locale.memory.step)).toEqual(Object.keys(zhHans.memory.step));
+        }
     });
 });

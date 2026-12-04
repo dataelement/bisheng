@@ -65,7 +65,7 @@ def artifacts():
         "release": "3.1.0-alpha1-fix2",
         "source_revision": source,
         "runtime_contract": 2,
-        "gateway_sql_contract": "1.8.0",
+        "gateway_sql_contract": "2.0.0",
         "images": images,
         "catalog_images": [ref],
     }

@@ -1,5 +1,5 @@
 import { ConversationMessages, ConversationAttachments, CopyMessageAction } from '@bisheng/chat';
-import { asRecord, parsePayload, describeRun, createRunLabels, displayText, messagesForPresentation, selectQaPair, splitMessageContent, type ChatMessage, type ChatMode } from '@bisheng/chat/core';
+import { asRecord, parsePayload, describeRun, isMemoryRun, maskMemoryRuns, memoryStepLabel, createRunLabels, displayText, messagesForPresentation, selectQaPair, splitMessageContent, type ChatMessage, type ChatMode } from '@bisheng/chat/core';
 import { resolveUserAvatarUrl } from '@bisheng/identity';
 import { useContext, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -16,7 +16,6 @@ import CitationReferencesDrawer from '../chatComponent/CitationReferencesDrawer'
 import { normalizeCitationItems } from '../chatComponent/citationUtils';
 import SourceEntry from '../chatComponent/SourceEntry';
 import ResouceModal from '@/pages/ChatAppPage/components/ResouceModal';
-import { maskMemoryRuns, memoryRunPresentation } from './memoryPlaceholder';
 
 interface PlatformConversationMessagesProps {
     mode: ChatMode;
@@ -36,9 +35,8 @@ interface PlatformConversationMessagesProps {
 export function PlatformConversationMessages({ mode, sessionKey, messages: rows, canExecute, canAnnotate, logo, title = '', runCatalog, userName = '', version, onMarkClick, onChoice }: PlatformConversationMessagesProps) {
     const { t } = useTranslation(['bs', 'shared']);
     const { user }: { user: Partial<User> | null } = useContext(userContext);
-    // F132 (AC-09): memory tool events show only a fixed placeholder
-    const memoryLabel = String(t('memory.operation'));
-    const messages = maskMemoryRuns(messagesForPresentation(rows, { mode, sessionKey }), memoryLabel);
+    // F132 (AC-09): a memory run shows what it did (op, result, count), never the memory text
+    const messages = maskMemoryRuns(messagesForPresentation(rows, { mode, sessionKey }), step => memoryStepLabel(step, (key, options) => String(t(key, options))));
     const sourceRef = useRef<{ openModal: (value: { chatId: string; messageId?: string; message: string }) => void }>(null);
     const readAuthor = (message: ChatMessage) => {
         const currentUser = canExecute && user?.user_id && Number(message.raw.user_id) === user.user_id ? user : null;
@@ -56,7 +54,8 @@ export function PlatformConversationMessages({ mode, sessionKey, messages: rows,
         <ConversationMessages messages={messages} canExecute={canExecute} onChoice={onChoice}
             labels={{ confirm: t('chat.confirm'), confirmed: t('chat.confirmed'), thinking: t('flow:thinking'), completed: t('flow:thoughtCompleted') }}
             slots={{
-                runPresentation: message => memoryRunPresentation(message, memoryLabel) ?? describeRun(message, runCatalog, createRunLabels(key => String(t(key)))),
+                runPresentation: message => isMemoryRun(message) ? { title: message.text, unavailable: false } : describeRun(message, runCatalog, createRunLabels(key => String(t(key)))),
+                runDetail: message => isMemoryRun(message) ? t('memory.contentHidden') : undefined,
                 title: message => message.kind === 'user' ? readAuthor(message).name : title,
                 avatar: message => {
                     if (message.kind !== 'user') return logo;

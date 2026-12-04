@@ -4835,7 +4835,33 @@
     }
   },
   "memory": {
-    "operation": "メモリ操作"
+    "contentHidden": "メモリの内容は本人だけが見られます。監査ページには表示されません。",
+    "step": {
+      "running_remember": "メモリに記録しています",
+      "running_correct": "メモリを訂正しています",
+      "running_forget": "メモリを削除しています",
+      "running_search": "メモリを検索しています",
+      "running_write": "メモリを更新しています",
+      "done_remember": "メモリを 1 件記録しました",
+      "done_correct": "メモリを 1 件訂正しました",
+      "done_forget": "メモリを 1 件削除しました",
+      "done_write": "メモリを更新しました",
+      "done_search": "メモリを検索し、{{count}} 件見つかりました",
+      "done_search_empty": "メモリを検索しましたが、関連する内容はありません",
+      "failed_remember": "メモリの書き込みが拒否されました：{{reason}}",
+      "failed_correct": "メモリの訂正が拒否されました：{{reason}}",
+      "failed_forget": "メモリの削除が拒否されました：{{reason}}",
+      "failed_search": "メモリの検索に失敗しました：{{reason}}",
+      "failed_write": "メモリの更新が拒否されました：{{reason}}",
+      "reason_12100": "200 文字を超えています",
+      "reason_12101": "パスワード、身分証番号、カード番号のような内容です",
+      "reason_12102": "「明日」「来週火曜」のような相対的な日時が含まれています",
+      "reason_12103": "変更するメモリが存在しないか、変更されています",
+      "reason_12107": "メモリ検索は一時的に利用できません",
+      "reason_12110": "メモリの種類が正しくありません",
+      "reason_12111": "内容が空です",
+      "reason_other": "操作が完了しませんでした"
+    }
   },
   "platformAuth": {
     "sessionEnded": "セッションが終了しました。再度ログインしてください。",
