@@ -1,5 +1,5 @@
 {{- if .Values.gateway.enabled -}}
-{{- if ne .Values.gateway.contractVersion "1.8.0" }}{{ fail "bundled Gateway SQL/config contract is 1.8.0; use its matching image or deliver a new versioned contract" }}{{ end -}}
+{{- if ne .Values.gateway.contractVersion "2.0.0" }}{{ fail "bundled Gateway SQL/config contract is 2.0.0; use its matching image or deliver a new versioned contract" }}{{ end -}}
 {{- $host := .Values.gateway.database.host -}}{{- if not $host }}{{ $host = include "bisheng.host" (list . "mysql") }}{{ end -}}
 {{- $configName := default (include "bisheng.component" (list . "gateway-config")) .Values.gateway.config.existingConfigMap -}}
 {{- if not .Values.gateway.config.existingConfigMap }}
@@ -66,8 +66,16 @@ data:
       websocket:
         anonymous-path-prefixes:
           - /api/v2
+          - /api/v3/assistant/chat
+          - /api/v3/workflow/chat
           # The bridge uses backend first-frame authentication, not browser Cookies.
           - /api/v1/dsh/mobile/attach
+    # Override the image's enabled default until deployment identities are configured.
+    bs_client:
+      content-safety:
+        enabled: false
+        backend-namespace: ""
+        source-id: ""
 {{- end }}
 ---
 apiVersion: v1

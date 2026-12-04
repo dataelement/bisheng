@@ -30,11 +30,15 @@ Gateway 与基础服务位于同一个 Compose 文件，通过 `gateway` profile
 
 后续重复执行会保留 `.env` 中的 Gateway 配置。使用 `--no-gateway` 可恢复直接转发；该选项不会删除数据，也不停止已经运行的 Gateway。
 
-### Gateway 1.9.3 与数据库初始化
+### Gateway 2.0.0 与数据库初始化
 
-Compose 默认 Gateway 镜像为 `cr.dataelem.com/dataelement/gateway:v1.9.3`，
+Compose 默认 Gateway 镜像为 `cr.dataelem.com/dataelement/gateway:v2.0.0`，
 版本在 `.env.example` 的 `BISHENG_GATEWAY_IMAGE` 中配置。已有部署不会被安装脚本
 自动覆盖，升级时先将 `docker/.env` 中的该变量改为上述镜像。
+
+本次对照 Gateway `v2.0.0`（`169daec0`）核对配置及 SQL。已使用完整 1.9.3
+结构的数据库无需额外执行 2.0.0 增量 SQL；旧部署仍需按下文补齐历史表和索引。
+Helm 同步使用 2.0.0 镜像及 SQL/配置契约，新安装与 Compose 使用相同的 8 张表。
 
 Gateway 使用独立的 `bisheng_gateway` 数据库。MySQL 需为 **8.0.16 或更新版本**；
 MySQL 5.7 不支持 DSH outbox 查询使用的窗口函数。新安装的 `gateway-db-init`
@@ -77,10 +81,24 @@ docker compose --profile gateway logs --tail=100 gateway-db-init gateway
 
 若初始化容器失败，先修复初始化错误，成功后再启动 Gateway。仅更换镜像不会修复已有表结构。
 
-DSH 检测开关为 `dsh.content-safety.enabled`。仅设为 `false` 不会停止历史安全事件投递：
+BS Client 检测开关为 `bs_client.content-safety.enabled`，旧 `dsh` 根配置仍兼容。
+Gateway 2.0.0 镜像内置配置默认开启检测，但本仓库 Compose/Helm 模板显式关闭，
+沿用原部署行为。启用前须设置稳定的 `backend-namespace`、`source-id`，并与后端
+共用 `bisheng.gateway-hmac-secret`，同时确认两张安全检测表已初始化。同一后端
+各副本共用 namespace，source-id 标识这套 Gateway 部署。自定义 Helm ConfigMap
+也需明确配置该开关，避免继承镜像内置的启用状态却缺少部署标识。
+
+新旧根节点整块选择：同一配置源中 `bs_client` 优先，不能混用两者的字段；
+外部旧 `dsh` 配置仍优先于镜像内置配置。已有凭据包中的 `gateway-application.yml`
+会保留，更新源码模板不会自动覆盖它；需按原凭据维护流程更新实际挂载文件并重启。
+仅设为 `false` 不会停止历史安全事件投递：
 当 `backend-namespace`、`source-id` 和共享 HMAC 均已配置时，后台仍会访问 outbox 表。
 出现 `BadSqlGrammarException`、`DSH outbox delivery unavailable code=claim_failed` 时，
 先检查 MySQL 版本、outbox 表及字段是否齐全，再结合底层 SQL 异常定位。
+
+原 `bisheng.license` 字符串和共享 HMAC 配置继续兼容，无需因升级改成文件授权。
+看板统计默认关闭，单纯升级 Gateway 无需新增统计库配置或迁移历史统计数据；
+如要启用，按 Gateway 项目的 `docs/dashboard-module.md` 单独配置和接管。
 
 
 ## 镜像与部署配置
@@ -97,7 +115,7 @@ bash docker/install.sh --offline
 
 `--offline` 导入基础镜像并设置禁止拉取策略，继续复用凭据准备和就绪检查。需要 Gateway 时优先使用 [统一离线入口](offline-install.md) 的 `deploy.sh install --gateway`，它会先导入并固定随包 Gateway 镜像；直接调用 `install.sh --offline --gateway` 则需要提前将匹配镜像导入本地。FT 不在基础包内。新包使用 gzip 压缩镜像，目标机需要 `gzip`；旧版 zstd 包仍需 `zstd`。
 
-ARM 主机需要将每个启用服务的镜像替换为兼容 ARM 的 tag 或多架构镜像。Gateway 需使用经确认兼容 ARM 的版本，通过 `BISHENG_GATEWAY_IMAGE` 指定。Socket proxy 的 AMD64 tag 为 `0.3.0`，ARM64 部署需设置 `DOCKER_SOCKET_PROXY_IMAGE=cr.dataelem.com/tecnativa/docker-socket-proxy:0.3.0-arm64`；沙箱必须使用可用的对应架构镜像。
+ARM 主机需要将每个启用服务的镜像替换为兼容 ARM 的 tag 或多架构镜像。Gateway 的 CR 镜像按架构发布，ARM64 部署设置 `BISHENG_GATEWAY_IMAGE=cr.dataelem.com/dataelement/gateway:v2.0.0-arm64`。Socket proxy 的 AMD64 tag 为 `0.3.0`，ARM64 部署需设置 `DOCKER_SOCKET_PROXY_IMAGE=cr.dataelem.com/tecnativa/docker-socket-proxy:0.3.0-arm64`；沙箱必须使用可用的对应架构镜像。
 
 ## OnlyOffice 报告编辑的 JWT 配置
 
