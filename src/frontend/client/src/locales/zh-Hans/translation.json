@@ -3021,7 +3021,7 @@
     "welcome": "来一起创造",
     "welcomeExamples": {
       "heading": "从一个案例开始",
-      "keepAttachments": "当前草稿含有附件或引用，请先确认要退出深度研究。",
+      "keepAttachments": "当前草稿含有附件，请确认后手动退出深度研究。",
       "next": "切换一批",
       "researchUnavailable": "当前账号无法使用深度研究。",
       "titles": {

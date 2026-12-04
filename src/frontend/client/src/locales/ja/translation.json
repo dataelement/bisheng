@@ -3016,7 +3016,7 @@
     "welcome": "一緒につくりましょう",
     "welcomeExamples": {
       "heading": "例から始める",
-      "keepAttachments": "下書きに添付ファイルや参照があります。内容を確認してから、詳細リサーチを手動で終了してください。",
+      "keepAttachments": "下書きに添付ファイルがあります。内容を確認してから、詳細リサーチを手動で終了してください。",
       "next": "別の例を表示",
       "researchUnavailable": "このアカウントでは詳細リサーチを利用できません。",
       "titles": {

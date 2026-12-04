@@ -8,6 +8,7 @@ import { useComposerReferenceDeletion } from './useComposerReferenceDeletion';
 
 export interface ComposerEditorActions {
     focusAtSelection: () => void;
+    replacePrompt: (prompt: string) => boolean;
 }
 
 interface ComposerEditorProps {
@@ -86,23 +87,41 @@ export function readSentComposerReferences(
     });
 }
 
-export function insertComposerPrompt(root: HTMLElement, prompt: string): boolean {
-    const selection = root.ownerDocument.getSelection();
-    if (!selection || typeof root.ownerDocument.execCommand !== 'function') return false;
+function replaceComposerPrompt(root: HTMLElement, prompt: string, references: ComposerReference[]): boolean {
+    const document = root.ownerDocument;
+    const selection = document.getSelection();
+    if (!selection || typeof document.execCommand !== 'function') return false;
     const { text, keys } = readComposerDocument(root);
-    const hasReferences = keys.length > 0;
-    if (!hasReferences && text === prompt) {
+    const missing = new Map(references.map((reference) => [reference.key, reference]));
+    const ordered: ComposerReference[] = [];
+    for (const key of keys) {
+        const reference = missing.get(key);
+        if (!reference) return false;
+        missing.delete(key);
+        ordered.push(reference);
+    }
+    if (text === prompt && !missing.size) {
         root.focus({ preventScroll: true });
         return true;
     }
-    const range = root.ownerDocument.createRange();
+    // A picker can select a reference before the editor can render its chip.
+    ordered.push(...missing.values());
+
     root.focus({ preventScroll: true });
+    const range = document.createRange();
     range.selectNodeContents(root);
-    if (hasReferences) range.collapse(false);
     selection.removeAllRanges();
     selection.addRange(range);
-    // Use the same native edit transaction as paste so input events and undo still work.
-    return root.ownerDocument.execCommand('insertText', false, hasReferences && text ? `\n\n${prompt}` : prompt);
+    // Replace the draft in one native edit so input events and undo still work.
+    if (!ordered.length) return document.execCommand('insertText', false, prompt);
+    const content = document.createElement('div');
+    ordered.forEach((reference) => content.append(createReference(reference)));
+    content.append(document.createTextNode(prompt));
+    document.execCommand('insertHTML', false, content.innerHTML);
+    // Some native editors report failure after applying the edit.
+    const updated = readComposerDocument(root);
+    return updated.text === prompt && updated.keys.length === ordered.length &&
+        updated.keys.every((key, index) => key === ordered[index].key);
 }
 
 
@@ -166,7 +185,22 @@ export const ComposerEditor = forwardRef<HTMLDivElement, ComposerEditorProps>(fu
         if (range !== saved) { range.selectNodeContents(root); range.collapse(false); }
         applySelection(range);
     }, [disabled]);
-    useImperativeHandle(actionsRef, () => ({ focusAtSelection }), [focusAtSelection]);
+    useImperativeHandle(actionsRef, () => ({
+        focusAtSelection,
+        replacePrompt(prompt) {
+            const root = rootRef.current;
+            if (!root || disabled || composing.current || !replaceComposerPrompt(root, prompt, references)) return false;
+
+            // Chromium can leave the caret before a leading reference after a native replacement.
+            const caret = root.ownerDocument.createRange();
+            caret.selectNodeContents(root);
+            caret.collapse(false);
+            applySelection(caret);
+            bookmark.current = caret.cloneRange();
+            root.scrollTop = root.scrollHeight;
+            return true;
+        },
+    }), [disabled, focusAtSelection, references]);
 
     const rememberAfterReference = (token: Node) => {
         const range = document.createRange();

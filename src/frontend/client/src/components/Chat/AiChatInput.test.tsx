@@ -1,6 +1,10 @@
 jest.mock('react-dom/server', () => jest.requireActual('react-dom/server.node'));
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { createRef } from 'react';
 import AiChatInput from './AiChatInput';
+import type { ApplyChatWelcomeExample } from './ChatWelcomeExamples';
+import catalog from './chatWelcomeExamples.json';
+import { readComposerDocument } from './Input/ComposerEditor';
 
 // jsdom has no layout observer; behavior tests use deterministic geometry.
 beforeAll(() => {
@@ -161,6 +165,88 @@ test('sends the four visible inline resources in editor order', async () => {
     { kind: 'space', label: '#Report', offset: 'Collect 😀 \n'.length, is_tag: true },
     { kind: 'skill', label: 'research', offset: 'Collect 😀 \n then use'.length },
   ]);
+});
+
+test('switching welcome examples replaces all text and preserves inline resources across modes', async () => {
+  mockSelectedTools = [{ id: 7, name: 'Lookup tool' }];
+  const input = props();
+  const welcomeExampleRef = createRef<ApplyChatWelcomeExample>();
+  const taggedSpace = { ...knowledge[0], tag: { id: 4, name: 'Report' } };
+  const renderInput = (taskMode: boolean) => <AiChatInput {...input} welcomeExampleRef={welcomeExampleRef}
+    features={{ ...input.features, taskMode }} bsConfig={{ ...config, tools: mockSelectedTools }} selectedOrgKbs={[taggedSpace]} />;
+  const view = render(renderInput(true));
+  const editor = screen.getByRole('textbox');
+  const token = (label: string) => within(editor).getByText(label).closest('[data-composer-reference]')!;
+  editor.replaceChildren('Old draft\n', token('Lookup tool'), ' more text ', token('Reference'),
+    token('#Report'), ' around references ', token('research'));
+  fireEvent.input(editor);
+  const keys = readComposerDocument(editor).keys;
+  expect(keys).toEqual(['tool:7', 'space:space:space-1', 'space-tag:space-1:4', 'skill:research']);
+  // A picker can update selection before the corresponding chip mounts.
+  token('research').remove();
+
+  const originalExecCommand = document.execCommand;
+  const nativeEdit = jest.fn((command: string, _showUI?: boolean, value = '') => {
+    const range = document.getSelection()!.getRangeAt(0);
+    const content = command === 'insertHTML' ? range.createContextualFragment(value) : document.createTextNode(value);
+    range.deleteContents();
+    range.insertNode(content);
+    fireEvent.input(editor);
+    // Chromium can report false after applying an HTML edit.
+    return command !== 'insertHTML';
+  });
+  document.execCommand = nativeEdit;
+  const researchExample = catalog.examples.find(example => example.deepResearch)!;
+  const chatExample = { ...catalog.examples.find(example => !example.deepResearch)!, prompt: 'New <example>\nSecond line' };
+  const expectCaretAtEnd = () => {
+    const selection = document.getSelection()!;
+    expect(editor).toHaveFocus();
+    expect(selection.isCollapsed).toBe(true);
+    expect(editor.contains(selection.anchorNode)).toBe(true);
+    const suffix = document.createRange();
+    suffix.selectNodeContents(editor);
+    suffix.setStart(selection.anchorNode!, selection.anchorOffset);
+    expect(suffix.toString()).toBe('');
+  };
+  try {
+    for (const example of [researchExample, chatExample]) {
+      act(() => expect(welcomeExampleRef.current!(example)).toBeUndefined());
+      expect(readComposerDocument(editor)).toEqual({ text: example.prompt, keys });
+      expectCaretAtEnd();
+    }
+    view.rerender(renderInput(false));
+    document.getSelection()!.collapse(editor, 0);
+    act(() => expect(welcomeExampleRef.current!(chatExample)).toBeUndefined());
+    expectCaretAtEnd();
+    expect(nativeEdit).toHaveBeenCalledTimes(2);
+    expect(editor.querySelector('example')).toBeNull();
+    expect(input.onToggleTaskMode).toHaveBeenCalledTimes(1);
+    expect(input.onSelectedOrgKbsChange).not.toHaveBeenCalled();
+    expect(mockSetSkills).not.toHaveBeenCalled();
+    expect(input.onSend).not.toHaveBeenCalled();
+
+    await act(async () => { fireEvent.keyDown(editor, { key: 'Enter' }); });
+    expect(input.onSend).toHaveBeenCalledWith(chatExample.prompt, null, [
+      { kind: 'tool', label: 'Lookup tool', offset: 0 },
+      { kind: 'space', label: 'Reference', offset: 0 },
+      { kind: 'space', label: '#Report', offset: 0, is_tag: true },
+      { kind: 'skill', label: 'research', offset: 0 },
+    ]);
+  } finally {
+    document.execCommand = originalExecCommand;
+  }
+});
+
+test('a welcome example preserves the draft with attachments when asked to exit research', () => {
+  const input = props();
+  const welcomeExampleRef = createRef<ApplyChatWelcomeExample>();
+  render(<AiChatInput {...input} welcomeExampleRef={welcomeExampleRef} value="Task draft" />);
+  fireEvent.click(screen.getByRole('button', { name: 'upload' }));
+  const chatExample = catalog.examples.find(example => !example.deepResearch)!;
+  expect(welcomeExampleRef.current!(chatExample)).toBe('keepAttachments');
+  expect(readComposerDocument(screen.getByRole('textbox')).text).toBe('Task draft');
+  expect(screen.getByTestId('attachments')).toHaveTextContent('notes.txt');
+  expect(input.onToggleTaskMode).not.toHaveBeenCalled();
 });
 
 test('running conversation retains stop action', () => {

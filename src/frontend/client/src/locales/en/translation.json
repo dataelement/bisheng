@@ -3092,7 +3092,7 @@
     "welcome": "Let's Create Together",
     "welcomeExamples": {
       "heading": "Start with an example",
-      "keepAttachments": "This draft contains attachments or references. Turn off deep research manually after reviewing them.",
+      "keepAttachments": "This draft contains attachments. Turn off deep research manually after reviewing them.",
       "next": "Try another set",
       "researchUnavailable": "Deep research is unavailable for this account.",
       "titles": {

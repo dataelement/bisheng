@@ -25,7 +25,7 @@ import { getSelectableSkills } from '~/api/linsight';
 import { ChatSkillSelector } from "./Input/ChatSkillSelector";
 import { ChatResourceMenu } from "~/components/Chat/Input/ChatResourceMenu";
 
-import { ComposerEditor, insertComposerPrompt, readSentComposerReferences, type ComposerEditorActions } from "./Input/ComposerEditor";
+import { ComposerEditor, readSentComposerReferences, type ComposerEditorActions } from "./Input/ComposerEditor";
 import type { SentComposerReference } from "./Input/composerReferences";
 import { splitComposerKnowledge } from './Input/composerKnowledge';
 import { useComposerReferences } from "./Input/useComposerReferences";
@@ -544,14 +544,14 @@ const AiChatInput = memo(
                 sendPendingRef.current?.identity === composerIdentity || attachmentAsk) return 'unavailable';
             const changesMode = taskMode !== example.deepResearch;
             if (changesMode && (!taskModeEntry || !onToggleTaskMode)) return 'researchUnavailable';
-            if (taskMode && changesMode && (references.length || hasInlineAttachments || fileUploading)) {
+            if (taskMode && changesMode && (hasInlineAttachments || fileUploading)) {
                 return 'keepAttachments';
             }
-            if (!insertComposerPrompt(editor, example.prompt)) return 'unavailable';
+            if (!editorActions.current?.replacePrompt(example.prompt)) return 'unavailable';
             if (changesMode) onToggleTaskMode?.();
             editor.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         }, [attachmentAsk, composerIdentity, disabled, fileUploading, hasInlineAttachments, isStreaming,
-            onToggleTaskMode, references.length, taskMode, taskModeEntry]);
+            onToggleTaskMode, taskMode, taskModeEntry]);
 
         // Tell the landing page whether the attachment bar is present so it can
         // hide/show the welcome subtitle without shifting the title or input box.
