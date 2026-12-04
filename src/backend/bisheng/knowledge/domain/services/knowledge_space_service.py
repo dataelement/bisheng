@@ -72,7 +72,7 @@ from bisheng.knowledge.domain.knowledge_rag import KnowledgeRag
 from bisheng.knowledge.domain.models.department_knowledge_space import (
     DepartmentKnowledgeSpaceDao,
 )
-from bisheng.knowledge.domain.models.folder_deletion import ensure_source_unchanged, public_metadata
+from bisheng.knowledge.domain.models.folder_deletion import FolderStatus, ensure_source_unchanged, public_metadata
 from bisheng.knowledge.domain.models.knowledge import (
     AuthTypeEnum,
     Knowledge,
@@ -2968,6 +2968,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
         exclude_file_ids: list[int] | None = None,
         system_scope: bool = False,
         verified_space: Knowledge | None = None,
+        public_preview_space: Knowledge | None = None,
     ) -> tuple[list[KnowledgeFile], bool, list | None]:
         """F027 cursor-paginated scan: keep fetching batches via keyset, fold
         through ReBAC filtering, stop once we've accumulated ``page_size + 1``
@@ -2982,7 +2983,11 @@ class KnowledgeSpaceService(KnowledgeUtils):
         visible_page_items: list[KnowledgeFile] = []
         candidate_batch_size = min(max(page_size + 1, 1), _CHILD_PERMISSION_SCAN_BATCH_SIZE)
         scan_started_at = perf_counter()
-        permission_context = None if system_scope else await self._build_child_permission_context(space_id)
+        permission_context = (
+            None
+            if system_scope or public_preview_space is not None
+            else await self._build_child_permission_context(space_id)
+        )
         if permission_context is not None and verified_space is not None:
             permission_context["verified_space"] = verified_space
         file_change_excluded_ids = await self._get_file_change_excluded_ids(space_id=space_id)
@@ -3051,7 +3056,9 @@ class KnowledgeSpaceService(KnowledgeUtils):
                 break
 
             visible_batch = batch_items
-            if not system_scope:
+            if public_preview_space is not None:
+                visible_batch = await self._filter_public_preview_items(batch_items, space=public_preview_space)
+            elif not system_scope:
                 permission_started_at = perf_counter()
                 visible_batch = await self._filter_visible_child_items(
                     batch_items,
@@ -3155,6 +3162,132 @@ class KnowledgeSpaceService(KnowledgeUtils):
         has_more = len(visible) > page * page_size
         page_slice = visible[(page - 1) * page_size : page * page_size]
         return page_slice, has_more
+
+    async def _filter_public_preview_items(
+        self, items: list[KnowledgeFile], *, space: Knowledge
+    ) -> list[KnowledgeFile]:
+        """A published directory can list only resources inheriting from its verified parent."""
+        candidates = {}
+        for item in items:
+            if (
+                item.id is None
+                or item.knowledge_id != space.id
+                or item.tenant_id != space.tenant_id
+            ):
+                continue
+            if item.file_type == FileType.DIR.value and item.status == FolderStatus.NORMAL:
+                resource_type = "folder"
+            elif item.file_type == FileType.FILE.value and item.status == KnowledgeFileStatus.SUCCESS.value:
+                resource_type = "knowledge_file"
+            else:
+                continue
+
+            path = (item.file_level_path or "").strip("/")
+            parent_type = "folder" if path else "knowledge_space"
+            parent_id = path.rsplit("/", 1)[-1] if path else str(space.id)
+            candidates[(space.tenant_id, resource_type, str(item.id))] = (item, parent_type, parent_id)
+
+        if not candidates:
+            return []
+        runtime = await get_f048_runtime()
+        snapshots = await runtime.get_permission_snapshots(tuple(candidates))
+        return [
+            item
+            for key, (item, parent_type, parent_id) in candidates.items()
+            if (snapshot := snapshots.get(key)) is not None
+            and snapshot.mode == "INHERIT"
+            and snapshot.projection_state == "CURRENT"
+            and (snapshot.parent_type, snapshot.parent_id) == (parent_type, parent_id)
+        ]
+
+    async def list_public_preview_children(
+        self,
+        space_id: int,
+        *,
+        parent_id: int | None = None,
+        cursor: str | None = None,
+        page_size: int = 20,
+    ) -> "PageInfiniteCursorData":
+        """List catalog metadata for a same-tenant, released PUBLIC space."""
+        from bisheng.common.cursor import CursorDecodeError, decode_cursor, encode_cursor
+        from bisheng.common.errcode.knowledge_space import KnowledgeSpaceInvalidCursorError
+        from bisheng.common.schemas.api import PageInfiniteCursorData
+
+        space = await KnowledgeDao.aquery_by_id(space_id)
+        if not space or space.type != KnowledgeTypeEnum.SPACE.value:
+            raise SpaceNotFoundError()
+        actor = await self._permission_actor()
+        if (
+            not space.is_released
+            or space.auth_type != AuthTypeEnum.PUBLIC
+            or space.tenant_id != actor.current_tenant_id
+            or actor.subject_type != "user"
+            or actor.data_scope != DATA_SCOPE_ALL
+        ):
+            raise SpacePermissionDeniedError()
+
+        if parent_id is not None:
+            parent = await self._get_folder_for_action(space_id, parent_id)
+            ancestors = tuple(part for part in (parent.file_level_path or "").split("/") if part)
+            if any(not part.isdecimal() for part in ancestors):
+                raise SpacePermissionDeniedError()
+            chain_ids = (*map(int, ancestors), parent_id)
+            ancestor_rows = await KnowledgeFileDao.aget_file_by_ids(list(chain_ids[:-1])) if ancestors else []
+            chain = {row.id: row for row in (*ancestor_rows, parent)}
+            excluded_ids = await self._get_file_change_excluded_ids(space_id=space_id)
+            if len(chain) != len(chain_ids) or chain.keys() != set(chain_ids) or any(
+                folder_id in excluded_ids
+                or chain[folder_id].file_type != FileType.DIR.value
+                or tuple(part for part in (chain[folder_id].file_level_path or "").split("/") if part)
+                != ancestors[:index]
+                for index, folder_id in enumerate(chain_ids)
+            ):
+                raise SpacePermissionDeniedError()
+            if len(await self._filter_public_preview_items(list(chain.values()), space=space)) != len(chain_ids):
+                raise SpacePermissionDeniedError()
+
+        context = f"public_space_preview|space={space_id}|parent={parent_id}"
+        try:
+            decoded = decode_cursor(cursor, expected_key_len=4, expected_context=context)
+        except CursorDecodeError as exc:
+            raise KnowledgeSpaceInvalidCursorError(exception=exc) from exc
+
+        excluded_versions = (
+            await self.version_repo.find_non_primary_file_ids_by_knowledge_ids([space_id])
+            if self.version_repo is not None
+            else None
+        )
+        rows, has_more, next_key = await self._scan_visible_child_items(
+            space_id=space_id,
+            parent_id=parent_id,
+            file_ids=None,
+            order_field="file_type",
+            order_sort="asc",
+            file_status=[KnowledgeFileStatus.SUCCESS.value],
+            file_type=None,
+            page_size=page_size,
+            cursor=decoded,
+            exclude_file_ids=excluded_versions,
+            public_preview_space=space,
+        )
+        return PageInfiniteCursorData(
+            data=[
+                {
+                    "id": row.id,
+                    "file_name": row.file_name,
+                    "file_type": row.file_type,
+                    "file_size": row.file_size,
+                    "status": row.status,
+                    "parent_id": parent_id,
+                    "create_time": row.create_time,
+                    "update_time": row.update_time,
+                }
+                for row in rows
+            ],
+            page_size=page_size,
+            has_more=has_more,
+            next_cursor=encode_cursor(next_key, context=context) if has_more and next_key else None,
+        )
 
     async def list_space_children(
         self,

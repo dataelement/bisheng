@@ -7,6 +7,7 @@ import pytest
 
 from bisheng.common.errcode.knowledge_space import SpaceFolderNotFoundError, SpacePermissionDeniedError
 from bisheng.core.context.tenant import current_tenant_id
+from bisheng.knowledge.domain.models.folder_deletion import FolderStatus
 from bisheng.knowledge.domain.models.knowledge import KnowledgeTypeEnum
 from bisheng.knowledge.domain.models.knowledge_file import FileType
 from bisheng.knowledge.domain.services import knowledge_space_service as module
@@ -20,7 +21,9 @@ def folder_access(monkeypatch):
     service = module.KnowledgeSpaceService(request=None, login_user=operator)
     actor = PermissionActor(subject_type="service_account", subject_id=2, tenant_id=1)
     space = SimpleNamespace(id=137, type=KnowledgeTypeEnum.SPACE.value, tenant_id=1)
-    folder = SimpleNamespace(id=742, knowledge_id=137, file_type=FileType.DIR.value, file_level_path="")
+    folder = SimpleNamespace(
+        id=742, knowledge_id=137, file_type=FileType.DIR.value, file_level_path="", status=FolderStatus.NORMAL
+    )
     decisions = []
 
     async def check(login_user, *, resource_type, resource_id, action, actor):
@@ -185,6 +188,8 @@ async def test_v2_list_returns_inherited_children_and_filters_custom_children(fo
         doc_repo=None,
     )
 
-    assert response.data["data"] == [{"id": file_id} for file_id in (745, 783) if file_id not in excluded_ids]
+    assert response.data["data"] == [
+        {"id": file_id, "deletion_status": None} for file_id in (745, 783) if file_id not in excluded_ids
+    ]
     assert response.data["writeable"] is True
     assert response.data["has_more"] is False

@@ -449,7 +449,8 @@ export function FileListRow({
     };
 
     const handleOpen = async () => {
-        if (await onBeforeAction?.(file)) return;
+        // Pending uploads use approval preview before a formal file exists.
+        if (!pendingUpload && await onBeforeAction?.(file)) return;
         if (isCreating || isRenaming || isUploadingFolderPlaceholder) return;
         if (pendingUpload) {
             onPreviewPendingUpload?.(pendingUpload.requestId);

@@ -157,17 +157,21 @@ export function KnowledgeSpacePreviewDrawer({
     const spaceRole = space?.role;
     const isOwnerOrAdmin = spaceRole === SpaceRole.CREATOR || spaceRole === SpaceRole.ADMIN;
     const hasVisibleAccess = space?.actions?.includes("visible") === true;
+    const isReleasedPublic = isPublic && space?.isReleased === true;
+    const publicPreview = isReleasedPublic && !hasVisibleAccess;
     // Square approval previews require membership as well as effective access.
     const canViewFiles = space?.id === spaceId && (
-        isPublic ||
+        isReleasedPublic || (isPublic && hasVisibleAccess) ||
         (fromSquare && isApproval
             ? space?.membershipStatus === "subscribed" && hasVisibleAccess
             : isOwnerOrAdmin || (status === "joined" && (!isApproval || hasVisibleAccess)))
     );
 
+    const canLoadFiles = canViewFiles && !(isPublic && loadingSpace);
+
     // Load file preview list for spaces that are visible to the current user
     useEffect(() => {
-        if (!open || !spaceId || !canViewFiles) {
+        if (!open || !spaceId || !canLoadFiles) {
             filesRequestSeqRef.current += 1;
             setFilesPreview([]);
             setChildrenTotal(0);
@@ -185,9 +189,10 @@ export function KnowledgeSpacePreviewDrawer({
         // fetches page 1 (cursor=null) instead of inheriting a stale token.
         preview_next_cursor_ref.current = null;
 
-        const fileStatusFilter = getPreviewFileStatusFilter(spaceRole);
+        const fileStatusFilter = publicPreview ? undefined : getPreviewFileStatusFilter(spaceRole);
         getSpaceChildrenApi({
             space_id: spaceId,
+            publicPreview,
             ...(currentParentId ? { parent_id: currentParentId } : {}),
             // F027: first page = no cursor.
             page_size: 20,
@@ -208,19 +213,20 @@ export function KnowledgeSpacePreviewDrawer({
                 setChildrenTotal(0);
                 setFilesLoadState("error");
             });
-    }, [open, spaceId, spaceRole, currentParentId, filesReloadKey, canViewFiles]);
+    }, [open, spaceId, spaceRole, currentParentId, filesReloadKey, canLoadFiles, publicPreview]);
 
     const loadMoreChildren = async () => {
-        if (!space || !canViewFiles) return;
+        if (!space || !canLoadFiles) return;
         if (loadingChildrenMore) return;
         if (filesPreview.length >= childrenTotal) return;
 
         const requestSeq = filesRequestSeqRef.current;
         setLoadingChildrenMore(true);
         try {
-            const fileStatusFilter = getPreviewFileStatusFilter(spaceRole);
+            const fileStatusFilter = publicPreview ? undefined : getPreviewFileStatusFilter(spaceRole);
             const res = await getSpaceChildrenApi({
                 space_id: space.id,
+                publicPreview,
                 ...(currentParentId ? { parent_id: currentParentId } : {}),
                 // F027: page-number replaced by `cursor` from previous response.
                 cursor: preview_next_cursor_ref.current,
@@ -431,7 +437,7 @@ export function KnowledgeSpacePreviewDrawer({
                                                         setParentStack((prev) => [...prev, folderId]);
                                                         setParentNameStack((prev) => [...prev, f.name]);
                                                     }}
-                                                    onPreview={handlePreviewFile}
+                                                    onPreview={publicPreview ? undefined : handlePreviewFile}
                                                     disableClickNavigate
                                                     hideSelectionCheckbox
                                                     hideDownloadActions

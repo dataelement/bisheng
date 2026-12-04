@@ -1629,6 +1629,7 @@ export async function listKnowledgeFolders(params: {
 //   The legacy `total` / `page` fields are gone (spec AC-03).
 export async function getSpaceChildrenApi(params: {
     space_id: string;
+    publicPreview?: boolean;
     parent_id?: string;
     cursor?: string | null;
     page_size?: number;
@@ -1636,7 +1637,7 @@ export async function getSpaceChildrenApi(params: {
     order_sort?: string;
     file_status?: number[];
 }): Promise<{ data: KnowledgeFile[]; page_size: number; has_more: boolean; next_cursor: string | null; scopeDeletionStatus?: FolderDeletionStatus | null }> {
-    const { space_id, ...queryParams } = params;
+    const { space_id, publicPreview, ...queryParams } = params;
     if (!space_id) {
         return {
             data: [],
@@ -1646,7 +1647,7 @@ export async function getSpaceChildrenApi(params: {
         };
     }
     const res = await request.get<ApiResponse<any>>(
-        `/api/v1/knowledge/space/${space_id}/children`,
+        `/api/v1/knowledge/space/${space_id}/${publicPreview ? "public-preview/children" : "children"}`,
         {
             headers: { "X-Knowledge-List-Source": "file_list" },
             params: {

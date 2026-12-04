@@ -45,6 +45,8 @@ export function isDeleteRequestUncertain(error: unknown): boolean {
     const failure = error as { status_code?: number; response?: { status?: number }; code?: string };
     return failure.status_code === 500 || (!failure.status_code && (!failure.response || (failure.response.status ?? 0) >= 500 || failure.response.status === 408));
 }
+const ACTIVE_DELETION_POLL_MS = 3_000;
+const IDLE_DELETION_POLL_MS = 30_000;
 const folderDeletionKey = (spaceId: string | number, id: string) => `${spaceId}:${id}`;
 
 /** Page-owned locks: server observations and pending local attempts share one ancestry map. */
@@ -184,7 +186,7 @@ export function useFolderDeletion(options: UseFolderDeletionOptions) {
                 return operationId ? [{ folder_id: Number(id), operation_id: operationId }] : [];
             });
             const items = await getFolderDeletionStatusesApi(spaceId, batch, known, signal);
-            if (authority.current.epoch !== epoch) return undefined;
+            if (signal?.aborted || authority.current.epoch !== epoch) return undefined;
             items.forEach(item => {
                 const id = String(item.folder_id);
                 if (before.has(id) && entries.current.get(folderDeletionKey(spaceId, id)) === before.get(id)?.entry && (versions.current.get(folderDeletionKey(spaceId, id)) ?? 0) === before.get(id)?.version) {
@@ -195,13 +197,18 @@ export function useFolderDeletion(options: UseFolderDeletionOptions) {
         }
         return all;
     }, [applyStatus]);
-    // Timer, list and visibility triggers share one polling cycle.
+    // Timer, list, visibility and deletion triggers share one polling cycle.
     const polling = useRef<Promise<void> | null>(null);
     const pollAbort = useRef<AbortController>();
-    const poll = useCallback(() => {
-        if (polling.current) return polling.current;
+    const followUpPoll = useRef(false);
+    const poll = useCallback(function checkDeletionStatus(checkAfterCurrent = false): Promise<void> {
         const { serverEnabled, enabled, spaceId, folderId } = latestOptions.current;
         if (!serverEnabled || !enabled || !spaceId || document.visibilityState === "hidden") return Promise.resolve();
+        if (polling.current) {
+            if (checkAfterCurrent) followUpPoll.current = true;
+            return polling.current;
+        }
+
         const epoch = authority.current.epoch;
         const ids = new Set<string>();
         for (const entry of entries.current.values()) if (entry.spaceId === spaceId) ids.add(entry.id);
@@ -219,7 +226,7 @@ export function useFolderDeletion(options: UseFolderDeletionOptions) {
             const items = await query(spaceId, [...ids], epoch, controller.signal);
             if (!items || authority.current.epoch !== epoch) return;
             for (const item of items) {
-                if (document.visibilityState === "hidden" || authority.current.epoch !== epoch) return;
+                if (controller.signal.aborted || document.visibilityState === "hidden" || authority.current.epoch !== epoch) return;
                 const operationId = item.operation_id;
                 if (item.state !== "unknown" || !item.can_reconcile || !operationId) continue;
                 const key = `${spaceId}:${item.folder_id}:${operationId}`;
@@ -228,17 +235,18 @@ export function useFolderDeletion(options: UseFolderDeletionOptions) {
                 const entry = entries.current.get(folderDeletionKey(spaceId, String(item.folder_id)));
                 try {
                     const result = await reconcileFolderDeletionApi(spaceId, String(item.folder_id), operationId, controller.signal);
-                    if (authority.current.epoch === epoch && entries.current.get(folderDeletionKey(spaceId, String(item.folder_id))) === entry) applyStatus(spaceId, result);
+                    if (!controller.signal.aborted && authority.current.epoch === epoch && entries.current.get(folderDeletionKey(spaceId, String(item.folder_id))) === entry) applyStatus(spaceId, result);
                 } finally { checking.current.delete(key); }
             }
             // Only an explicit not-found can stop observing untracked history; existence never unlocks it.
             for (const item of items.filter(value => value.state === "untracked")) {
+                if (controller.signal.aborted || authority.current.epoch !== epoch) return;
                 const key = folderDeletionKey(spaceId, String(item.folder_id));
                 const entry = entries.current.get(key);
                 if (!entry) continue;
                 try { await getFolderParentPathApi(spaceId, entry.id, { skipServiceMaintenance: true, signal: controller.signal }); }
                 catch (error) {
-                    if ((error as { status_code?: number }).status_code === 18020 && authority.current.epoch === epoch && entries.current.get(key) === entry) {
+                    if (!controller.signal.aborted && (error as { status_code?: number }).status_code === 18020 && authority.current.epoch === epoch && entries.current.get(key) === entry) {
                         entries.current.delete(key); versions.current.set(key, (versions.current.get(key) ?? 0) + 1); changed(); dispatchKnowledgeSpaceFilesRefresh(spaceId);
                     }
                 }
@@ -252,23 +260,56 @@ export function useFolderDeletion(options: UseFolderDeletionOptions) {
             changed();
         });
         polling.current = work;
-        void work.finally(() => { if (polling.current === work) polling.current = null; });
+        void work.finally(() => {
+            if (polling.current !== work) return;
+            polling.current = null;
+            pollAbort.current = undefined;
+            if (followUpPoll.current) {
+                followUpPoll.current = false;
+                void checkDeletionStatus();
+            }
+        });
         return work;
     }, [applyStatus, changed, query]);
+
+    const stopPoll = useCallback(() => {
+        pollAbort.current?.abort();
+        pollAbort.current = undefined;
+        polling.current = null;
+        followUpPoll.current = false;
+    }, []);
+    const canPoll = Boolean(options.serverEnabled && options.enabled && options.spaceId);
+    const hasActiveDeletion = [...entries.current.values()].some(entry => entry.spaceId === options.spaceId);
+    const pollIntervalMs = hasActiveDeletion ? ACTIVE_DELETION_POLL_MS : IDLE_DELETION_POLL_MS;
+
     useEffect(() => {
-        if (!options.serverEnabled || !options.enabled || !options.spaceId) return;
+        if (!canPoll) return;
         void poll();
-        const timer = setInterval(() => { void poll(); }, 3000);
-        const visible = () => {
-            if (document.visibilityState !== "hidden") void poll();
-            else { pollAbort.current?.abort(); polling.current = null; }
+        return stopPoll;
+    }, [canPoll, options.spaceId, options.folderId, options.identityKey, poll, stopPoll]);
+
+    useEffect(() => {
+        if (!canPoll) return;
+        let timer: number | undefined;
+        const schedule = () => {
+            window.clearInterval(timer);
+            if (document.visibilityState !== "hidden") {
+                timer = window.setInterval(() => { void poll(); }, pollIntervalMs);
+            }
         };
-        document.addEventListener("visibilitychange", visible);
+        const handleVisibilityChange = () => {
+            schedule();
+            if (document.visibilityState === "hidden") stopPoll();
+            else void poll();
+        };
+        schedule();
+        document.addEventListener("visibilitychange", handleVisibilityChange);
         return () => {
-            clearInterval(timer); document.removeEventListener("visibilitychange", visible);
-            pollAbort.current?.abort(); polling.current = null;
+            window.clearInterval(timer);
+            document.removeEventListener("visibilitychange", handleVisibilityChange);
         };
-    }, [options.serverEnabled, options.enabled, options.spaceId, options.folderId, options.identityKey, poll]);
+    }, [canPoll, options.spaceId, options.folderId, options.identityKey, pollIntervalMs, poll, stopPoll]);
+
     const guardLocation = useCallback(async (spaceIdValue: string | number, folderId?: string | null, isFile = false) => {
         if (!folderId) return false;
         const spaceId = String(spaceIdValue);
@@ -340,9 +381,12 @@ export function useFolderDeletion(options: UseFolderDeletionOptions) {
                 baselineOperationId: lastOperations.current.get(key), attempt: ++sequence.current,
             });
         });
-        if (folders.length) changed();
+        if (folders.length) {
+            changed();
+            if (spaceId === latestOptions.current.spaceId) void poll(true);
+        }
         return true;
-    }, [changed, isDeleting, notify]);
+    }, [changed, isDeleting, notify, poll]);
     const isCurrentIdentity = useCallback((identity: string) => authority.current.identity === identity, []);
     const captureAttempts = useCallback((spaceId: string, ids: string[]) => ({
         identity: authority.current.identity,

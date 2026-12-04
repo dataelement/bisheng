@@ -533,6 +533,19 @@ async def get_knowledge_square(
     return resp_200(result)
 
 
+@router.get("/{space_id}/public-preview/children")
+async def list_public_preview_children(
+    space_id: int,
+    parent_id: int | None = Query(default=None, ge=1),
+    cursor: str | None = None,
+    page_size: int = Query(default=20, ge=1, le=100),
+    svc: KnowledgeSpaceService = Depends(get_knowledge_space_service),
+) -> Any:
+    return resp_200(
+        await svc.list_public_preview_children(space_id, parent_id=parent_id, cursor=cursor, page_size=page_size)
+    )
+
+
 @router.get("/{space_id}/children")
 async def list_space_children(
     space_id: int,
