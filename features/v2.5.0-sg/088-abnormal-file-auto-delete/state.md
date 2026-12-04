@@ -2,16 +2,16 @@
 
 - Feature ID：`F088-abnormal-file-auto-delete`
 - 更新：2026-12-04
-- 阶段：自动删除已在 171 复测通过。失败原因、错误信息和六类不可重试已实现，待独立验收。171 的通过范围不含这次展示改动。
+- 阶段：自动删除和第 8 节展示已在 171 验收。第 9 节写入时归类已实现，研发完成，待独立验收。第 9 节不改写已通过的 171 记录。
 - 基线：`origin/feat/2.5.0-sg`，`35b6eebced`；分支 `feat/2.5.0-sg-088-abnormal-auto-delete`
 
 ## 产物
 
 | 产物 | 路径 | 状态 |
 |---|---|---|
-| 需求 | requirements.md | v2。删除策略仍是已确认的 v1；第 8 节为 2026-12-04 展示与重试 |
-| 设计 | design.md | v2 第 11 节为展示契约。删除设计仍有效 |
-| 开发用例 | test-cases.md | 定义完成，部分执行 |
+| 需求 | requirements.md | v3。第 8 节已验收；第 9 节为写入时归类 |
+| 设计 | design.md | 第 12 节为写入时归类。删除设计和第 11 节仍有效 |
+| 开发用例 | test-cases.md | 第 7 节已在本地执行；页面未跑 |
 | 任务 | tasks.md | 实施完成 |
 | 交接 | [handoff.md](handoff.md) | 已生成 |
 | 验收交接 | [acceptance-handoff.md](acceptance-handoff.md) | 已生成（供验收 bot） |
@@ -41,6 +41,7 @@
 | 后端 | `pytest test/knowledge/test_abnormal_auto_delete.py test/knowledge/test_abnormal_upload_retry_batch.py test/knowledge/test_knowledge_recycle_bin.py test/knowledge/test_source_file_validation.py test/knowledge/test_unreadable_sync_file_cleanup.py` | 70 passed |
 | 平台 | `vitest run test/abnormalTerminalNotice.test.tsx test/abnormalPreviewLifecycle.test.ts test/abnormalFilePreview.test.ts` | 73 passed |
 | 静态 | `ruff` 新文件、`git diff --check`、`arch-guard.sh` | 通过（仅既有 settings RULE-7 警告） |
+| 第 9 节 | `pytest test/knowledge/test_abnormal_failure_display.py test/knowledge/test_abnormal_upload_retry_batch.py test/knowledge/test_etl_failure_remark.py` | 20 passed。未连共享 MySQL，未开页面 |
 
 **未验证：** DM8、回收站保留期到期后的物理删除、上一轮其余通过项本轮未重跑、171 旧 f125 覆盖的时间不可恢复。
 
@@ -54,5 +55,5 @@
 
 ## 下一步
 
-1. 测试岗位按 handoff 第 7 节验收失败原因、错误信息和六类重试。自动删除已通过的 171 项不用重写成未测。
+1. 测试岗位按 handoff 第 8 节验收写入时归类。已通过的自动删除和第 7 节展示不用重写成未测。
 2. 不自动合并或部署。

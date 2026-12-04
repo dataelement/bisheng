@@ -45,3 +45,9 @@
 作者自查，不是独立评审。对照需求第 8 节：列表三字段、六类拒绝、415 留正文、前端不再映射，与当前代码一致。删除分类和门户不在这次 diff 里。
 
 没有阻塞缺陷。平台 `abnormalTerminalNotice.test.tsx` 已改，本工作区没有 `node_modules`，Vitest 未跑，记为未验证。后端 `test_abnormal_failure_display.py`、`test_abnormal_upload_retry_batch.py`、`test_etl_failure_remark.py` 于 2026-12-04 为 18 passed。
+
+## 2026-12-04 写入时归类
+
+作者自查，不是独立评审。对照需求第 9 节：新失败把句子写入已有 `remark`，旧记录打开列表时用同一函数补，前端没有映射。六类不可重试和自动删除分类没有改。
+
+没有阻塞缺陷。`text_knowledge` 仍写截断后的纯文本，列表打开时归类，写入时没有 `failure_reason`。`remark` 接近 4096 时，多写一句有可能被数据库截断成坏 JSON；本次没有改列长度。后端上述三个测试文件于同日重跑为 20 passed。未连共享 MySQL，未开页面。

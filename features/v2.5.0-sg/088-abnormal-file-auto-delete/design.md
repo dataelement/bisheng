@@ -156,6 +156,7 @@ sequenceDiagram
 |---|---|---|
 | v1 | 2026-12-03 | 按 D-01～D-04 形成设计；待用户确认后实施 |
 | v2 | 2026-12-04 | 失败原因改为列表读取时计算。不加列，不回写 `remark`。列表和审计重试共用 `describe_abnormal_failure`。新的 HTTP 415 仍写 10914，并把响应正文留在 `data.exception`。平台删除 `remark.ts` |
+| v3 | 2026-12-04 | 新失败把业务句子写入已有 `remark`。旧记录仍在列表打开时用同一函数补。不加列，不改历史 `remark`。前端不映射 |
 
 ## 11. 失败原因契约
 
@@ -170,3 +171,13 @@ sequenceDiagram
 平台在失败原因列后增加错误信息列。预览把两段非空文字叠在一起。列标题 `log.abnormalErrorMessage`。门户和 `auto_delete_category` 不调用这个函数。
 
 回滚必须前后端一起。只回滚后端，新页面会缺这三个字段。
+
+## 12. 写入时记下失败原因
+
+`process_file` 的解析失败、内容违规、`BaseErrorCode` 和未分类异常，以及任务级失败，调用 `record_failure_reason`。它先用 `describe_abnormal_failure` 算出句子，再写进现有 JSON 的 `data.failure_reason`。程序原文仍在 `data.exception`。`_etl_failure_remark` 返回前同样写入。不新增列，不改历史行。
+
+列表读取时：非豁免且 JSON 里已有 `failure_reason`，直接用这句；错误信息和能否重试仍按当前规则从原文计算。豁免组织忽略记下的句子并重算，避免自动删除说明留在豁免记录上。没有该字段的旧记录走第 11 节的已知码，然后按组件和种类归类。
+
+组件识别顺序：向量库、解析服务、模型服务、模型配置。种类：缺字段、账号欠费、配置不可用、超时、连不上、其他。对不上任何组件且原文非空时，失败原因是「解析过程出现了还没归类的程序错误。」。空原文仍是「解析失败。」。状态 6 仍先于组件判断，保持「解析超时。」。
+
+`text_knowledge` 仍把异常截成纯文本，不写 `failure_reason`。这类旧路径打开列表时归类。门户继续读 `data.exception`，不读 `failure_reason`。`auto_delete_category` 不调用这个函数。
