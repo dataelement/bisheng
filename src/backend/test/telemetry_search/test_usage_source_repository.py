@@ -43,6 +43,8 @@ async def test_source_uses_stable_search_after_and_uneditable_tenant_filter():
     assert captured[0]["query"]["bool"]["filter"][0] == {"term": {"tenant_id": "6"}}
     assert captured[1]["search_after"] == ["1"]
     assert all(body["sort"] == [{"doc_key": "asc"}] and "aggs" not in body for body in captured)
+    # F002 AC-26/28: the original aggregation must not load submission text.
+    assert all("query_text" in body["_source"]["excludes"] for body in captured)
     with pytest.raises(UsageQueryBudgetExceededError):
         await UsageAnalyticsRepository(client, page_size=2, max_documents=2).fetch(
             TelemetryReadScope(6), request, request.start_ms, request.end_ms

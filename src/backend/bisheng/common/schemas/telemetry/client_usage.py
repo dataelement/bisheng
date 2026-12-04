@@ -1,4 +1,4 @@
-"""Versioned metadata-only client usage contract; identity comes from the server."""
+"""Strict client usage contract; only user submissions carry their own text."""
 
 import hashlib
 import json
@@ -13,6 +13,7 @@ from bisheng.common.errcode.telemetry import UsageScopeDeniedError
 from bisheng.common.schemas.telemetry.event_data_schema import BaseEventData
 
 MAX_SAFE_INTEGER = 2**53 - 1
+MAX_QUERY_BYTES = 64 * 1024
 STAT_ZONE = ZoneInfo("Asia/Shanghai")
 
 
@@ -77,6 +78,20 @@ class UserSubmissionEventData(ClientUsageEventData):
     root_session_id: Identifier | None = None
     root_resolution_reason: Literal["root_unresolved"] | None = None
     accepted_at_ms: TimeMs
+    query_text: str | None
+    has_attachment: bool
+
+    @field_validator("query_text")
+    @classmethod
+    def query_is_bounded_utf8(cls, value: str | None) -> str | None:
+        if value is not None:
+            try:
+                size = len(value.encode("utf-8"))
+            except UnicodeError:
+                raise ValueError("Query must be valid UTF-8") from None
+            if size > MAX_QUERY_BYTES:
+                raise ValueError("Query exceeds the byte budget")
+        return value
 
     def logical_key(self) -> tuple:
         # A copied message keeps the original request ID across sessions.

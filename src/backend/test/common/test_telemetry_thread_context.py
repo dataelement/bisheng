@@ -216,7 +216,13 @@ def test_duplicate_submission_uses_create_with_namespaced_source_event_id():
 
     Service.configure_context_provider(Provider())
     value = service()
-    event = UserSubmissionEventData(submission_id="req-1", agent_session_id="a", accepted_at_ms=1000)
+    event = UserSubmissionEventData(
+        submission_id="req-1",
+        agent_session_id="a",
+        accepted_at_ms=1000,
+        query_text="本次输入",
+        has_attachment=False,
+    )
     key = event.storage_id(6, 42)
     for _ in range(2):
         value._record_event_task_sync(
@@ -230,4 +236,6 @@ def test_duplicate_submission_uses_create_with_namespaced_source_event_id():
     assert payload["dsh_user_submission_submission_id"] == "req-1"
     assert payload["dsh_user_submission_accepted_at_ms"] == 1000
     assert payload["dsh_user_submission_event_name"] == "dsh_user_submission"
+    assert payload["dsh_user_submission_query_text"] == "本次输入"
+    assert payload["dsh_user_submission_has_attachment"] is False
     value.thread_pool.shutdown()

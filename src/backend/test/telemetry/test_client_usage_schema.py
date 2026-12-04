@@ -1,4 +1,4 @@
-"""AC-04, AC-05, AC-20, AC-28, AC-38, AC-41: strict metadata boundary."""
+"""F002 AC-01/02/08/11/13/23/24/28: strict submission fields and identity."""
 
 import pytest
 from pydantic import ValidationError
@@ -14,6 +14,8 @@ def submission(**changes):
         "agent_session_id": "root-a",
         "root_session_id": "root-a",
         "accepted_at_ms": 1000,
+        "query_text": "  本次输入\n保持换行  ",
+        "has_attachment": False,
         **changes,
     }
 
@@ -31,6 +33,44 @@ def test_submission_storage_id_is_scoped_and_stable():
     assert event.storage_id(6, 2) != event.storage_id(6, 3)
     copied = UsageEventBatch(version=1, events=[submission(root_session_id="fork-b")]).events[0]
     assert event.storage_id(6, 2) == copied.storage_id(6, 2)
+    changed_text = UsageEventBatch(version=1, events=[submission(query_text="different", has_attachment=True)]).events[
+        0
+    ]
+    assert event.storage_id(6, 2) == changed_text.storage_id(6, 2)
+
+
+@pytest.mark.parametrize("text,attached", [("  中文\n原文  ", False), ("", True), (None, True)])
+def test_submission_keeps_original_or_unavailable_text(text, attached):
+    event = UsageEventBatch(version=1, events=[submission(query_text=text, has_attachment=attached)]).events[0]
+    assert event.query_text == text
+    assert event.has_attachment is attached
+
+
+@pytest.mark.parametrize("field", ["query_text", "has_attachment"])
+def test_both_submission_details_are_required(field):
+    payload = submission()
+    del payload[field]
+    with pytest.raises(ValidationError):
+        UsageEventBatch(version=1, events=[payload])
+
+
+@pytest.mark.parametrize("value", [0, 1, "false", "true", None, []])
+def test_attachment_flag_never_coerces(value):
+    with pytest.raises(ValidationError):
+        UsageEventBatch(version=1, events=[submission(has_attachment=value)])
+
+
+@pytest.mark.parametrize("value", [123, True, [], "\ud800", "x" * 65537, "中" * 21846])
+def test_query_text_is_strict_utf8_with_a_byte_budget(value):
+    with pytest.raises(ValidationError):
+        UsageEventBatch(version=1, events=[submission(query_text=value)])
+
+
+def test_query_byte_budget_includes_valid_boundary_and_other_events_stay_metadata_only():
+    event = UsageEventBatch(version=1, events=[submission(query_text="x" * 65536)]).events[0]
+    assert len(event.query_text.encode()) == 65536
+    with pytest.raises(ValidationError):
+        UsageEventBatch(version=1, events=[span(query_text="must-not-leak", has_attachment=False)])
 
 
 @pytest.mark.parametrize(

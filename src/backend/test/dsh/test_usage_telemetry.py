@@ -18,6 +18,8 @@ EVENT = {
     "submission_id": "e2e-client-usage-request",
     "agent_session_id": "e2e-client-usage-root",
     "accepted_at_ms": 1796092800123,
+    "query_text": "本次正文",
+    "has_attachment": False,
 }
 
 
@@ -57,6 +59,7 @@ async def test_accepted_metadata_uses_verified_identity_and_queued_semantics(har
     assert all(c[0] == 42 and c[3]["tenant_id"] == 6 and c[4] == 6 for c in calls)
     assert calls[0][3]["event_id"] == calls[1][3]["event_id"]
     assert calls[0][3]["occurred_at_ms"] == 1796092800123
+    assert calls[0][2].query_text == "本次正文" and calls[0][2].has_attachment is False
 
 
 @pytest.mark.parametrize(

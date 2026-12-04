@@ -314,13 +314,13 @@
 
 - [x] **T045**：管理查询HTTP与资格测试
   **类型**：测试；**文件**：`src/backend/test/dsh/test_usage_analytics.py`。
-  **逻辑/验收**：先测超管/租管允许、普通/窄scope/无tenant拒绝、管理视图、JSON错误码、未知/预算/依赖失败；旧/dsh/usage语义保持。
+  **逻辑/验收**：先测系统管理员允许、子租户管理员/普通/窄scope/无tenant拒绝、管理视图、JSON错误码、未知/预算/依赖失败；旧/dsh/usage语义保持。
   **依赖**：T044。
   **覆盖 AC**：AC-01、AC-04、AC-05、AC-08、AC-09、AC-10、AC-11、AC-19、AC-35、AC-37、AC-38、AC-39、AC-40。
 
 - [x] **T046**：管理固定查询API
   **类型**：实现；**文件**：`src/backend/bisheng/dsh/api/endpoints/usage_analytics.py`、`src/backend/bisheng/dsh/api/router.py`。
-  **逻辑/验收**：注册POST /dsh/usage-analytics/query并在全局router接入采集与查询两个入口，现有管理员资格与scope验证、DshRoute、256KiB严格body、resp_200，无业务ORM与计费运行时。
+  **逻辑/验收**：注册POST /dsh/usage-analytics/query并在全局router接入采集与查询两个入口，系统管理员及全量数据范围与可信目标租户scope验证、DshRoute、256KiB严格body、resp_200，无业务ORM与计费运行时；F002明细入口共用读取资格。
   **依赖**：T045。
   **覆盖 AC**：AC-01、AC-04、AC-05、AC-08、AC-09、AC-10、AC-11、AC-19、AC-35、AC-37、AC-38、AC-39、AC-40。
   **测试/设计依据**：前驱测试中相应行为通过；设计D1 §4对应职责及契约，完成后执行task-review。
@@ -643,3 +643,22 @@
 ## 任务评审记录
 
 已执行21项清单评审，结论LGTM，见[tasks-review.md](./tasks-review.md)与[逐项依据](./tasks-review-evidence.md)。本文件不增加用户确认停点。
+
+## 2026-12-03：默认采集开启修复
+
+- [x] 用户已明确将项目默认值改为开启；沿热修复流程，保留显式 false 与原 start_date。
+- [x] Settings 默认值、Compose 关闭示例及当前 design/e2e 前置同步。
+- [x] 新增 5 项真实 YAML loader 回归均通过；同选择与未修改 alpha2 对比无新增失败。
+- [x] Ruff、架构守卫及七维差异复核完成；既有模板夹具失败单列。
+- [x] 109 临时采集复测结束后恢复原配置，未部署本次默认值代码。
+
+详细结果：docs/reviews/dsh109-client-usage-txt-fix-20261203.md。
+
+## 2026-12-04：模型名称来源修复（用户已确认方案）
+
+- [x] 基于最新 origin/feat/3.1.0-alpha2=9152bf82ef 创建独立修复分支；保持既有 AC-03/09/18/39/40。
+- [x] 原始 model_invoke 增单次 request_id；Chat 四种装饰器局部传递 ID，Native Responses 独立补齐同类事件。
+- [x] 原 T+1 按租户/request/user/model 分批关联调用时名称，保留 Token/null/缓存及日重读规则；不扩计量 SQL 表、不增加历史回填。
+- [x] 原实现 8 项红测确认问题；新增源读取、并发采集、Native SDK 与 HTTP 查询链路回归。
+- [x] design 决策/契约/已知坑、QA 参考及手动清单同步。
+- [x] 最终受影响选集457通过/10跳过；扩大回归与基线失败集合一致，新增23项通过。Ruff、架构检查与七维差异复核完成，报告见 docs/reviews/client-usage-model-names-fix-20261204.md。

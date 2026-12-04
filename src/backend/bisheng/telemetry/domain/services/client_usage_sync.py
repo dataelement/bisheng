@@ -4,6 +4,7 @@ import hashlib
 import json
 from collections.abc import Callable
 from datetime import UTC, date, datetime, time, timedelta
+from itertools import islice
 from zoneinfo import ZoneInfo
 
 from loguru import logger
@@ -180,65 +181,72 @@ class ClientUsageSyncService:
             start, end = datetime.fromtimestamp(start_ms // 1000, UTC), datetime.fromtimestamp(end_ms // 1000, UTC)
             if self.missing_started(tenant_id, start, end):
                 partial.append("missing_started_at")
-            for row in self.calls(tenant_id, start, end):
-                row = dict(row)
-                member = members.get(str(row["user_id"]), {})
-                row["user_name"] = member.get("user_name") or str(row["user_id"])
-                row["user_department_infos"] = [
-                    {"department_id": identifier, "department_name": departments.get(str(identifier), str(identifier))}
-                    for identifier in member.get("department_ids", [])
-                ]
-                context = _context(row, tenant_id, basis="current_at_sync")
-                at = epoch_ms(row["started_at"])
-                if not start_ms <= at < end_ms:
-                    raise ValueError("Usage export escaped its requested day")
-                input_tokens, output_tokens = row.get("input_tokens"), row.get("output_tokens")
-                total, read, write = (
-                    row.get("total_tokens"),
-                    row.get("cache_read_tokens"),
-                    row.get("cache_creation_tokens"),
-                )
-                known = (
-                    row.get("usage_source") in {"PROVIDER", "RECONCILED"}
-                    and _nonnegative(input_tokens)
-                    and _nonnegative(output_tokens)
-                    and _nonnegative(total)
-                    and total == input_tokens + output_tokens
-                )
-                read_known, write_known = _nonnegative(read), _nonnegative(write)
-                inconsistent = known and (
-                    (read is not None and not read_known)
-                    or (write is not None and not write_known)
-                    or (read_known and read > input_tokens)
-                    or (write_known and write > input_tokens)
-                    or (read_known and write_known and read + write > input_tokens)
-                )
-                yield {
-                    **context,
-                    "doc_key": _key(MODEL_CALL_INDEX, tenant_id, row["request_id"]),
-                    "request_id": row["request_id"],
-                    "model_id": str(row["model_id"]),
-                    "model_name": row.get("model_name") or f"unknown_model:{row['model_id']}",
-                    "status": row.get("status"),
-                    "usage_source": row.get("usage_source"),
-                    "input_tokens": input_tokens,
-                    "output_tokens": output_tokens,
-                    "total_tokens": total,
-                    "cache_read_tokens": read,
-                    "cache_creation_tokens": write,
-                    "usage_known": bool(known),
-                    "cache_read_known": read_known,
-                    "cache_write_known": write_known,
-                    "cache_consistency": "invalid"
-                    if inconsistent
-                    else "valid"
-                    if known and read_known and write_known
-                    else "unknown",
-                    "event_time_ms": at,
-                    "timestamp": at // 1000,
-                    "stat_date": day.isoformat(),
-                    "processed_at_ms": self.now_ms(),
-                }
+            calls = iter(self.calls(tenant_id, start, end))
+            while batch := list(islice(calls, 500)):
+                names = self.raw.model_names(tenant_id, [row["request_id"] for row in batch])
+                for row in batch:
+                    row = dict(row)
+                    member = members.get(str(row["user_id"]), {})
+                    row["user_name"] = member.get("user_name") or str(row["user_id"])
+                    row["user_department_infos"] = [
+                        {
+                            "department_id": identifier,
+                            "department_name": departments.get(str(identifier), str(identifier)),
+                        }
+                        for identifier in member.get("department_ids", [])
+                    ]
+                    context = _context(row, tenant_id, basis="current_at_sync")
+                    at = epoch_ms(row["started_at"])
+                    if not start_ms <= at < end_ms:
+                        raise ValueError("Usage export escaped its requested day")
+                    input_tokens, output_tokens = row.get("input_tokens"), row.get("output_tokens")
+                    total, read, write = (
+                        row.get("total_tokens"),
+                        row.get("cache_read_tokens"),
+                        row.get("cache_creation_tokens"),
+                    )
+                    known = (
+                        row.get("usage_source") in {"PROVIDER", "RECONCILED"}
+                        and _nonnegative(input_tokens)
+                        and _nonnegative(output_tokens)
+                        and _nonnegative(total)
+                        and total == input_tokens + output_tokens
+                    )
+                    read_known, write_known = _nonnegative(read), _nonnegative(write)
+                    inconsistent = known and (
+                        (read is not None and not read_known)
+                        or (write is not None and not write_known)
+                        or (read_known and read > input_tokens)
+                        or (write_known and write > input_tokens)
+                        or (read_known and write_known and read + write > input_tokens)
+                    )
+                    yield {
+                        **context,
+                        "doc_key": _key(MODEL_CALL_INDEX, tenant_id, row["request_id"]),
+                        "request_id": row["request_id"],
+                        "model_id": str(row["model_id"]),
+                        "model_name": names.get((row["request_id"], str(row["user_id"]), str(row["model_id"])))
+                        or f"unknown_model:{row['model_id']}",
+                        "status": row.get("status"),
+                        "usage_source": row.get("usage_source"),
+                        "input_tokens": input_tokens,
+                        "output_tokens": output_tokens,
+                        "total_tokens": total,
+                        "cache_read_tokens": read,
+                        "cache_creation_tokens": write,
+                        "usage_known": bool(known),
+                        "cache_read_known": read_known,
+                        "cache_write_known": write_known,
+                        "cache_consistency": "invalid"
+                        if inconsistent
+                        else "valid"
+                        if known and read_known and write_known
+                        else "unknown",
+                        "event_time_ms": at,
+                        "timestamp": at // 1000,
+                        "stat_date": day.isoformat(),
+                        "processed_at_ms": self.now_ms(),
+                    }
 
         return self._run(MODEL_CALL_INDEX, tenant_id, start_date, end_date, build)
 
@@ -269,6 +277,8 @@ class ClientUsageSyncService:
                         "submission_id": row["submission_id"],
                         "root_session_id": row.get("root_session_id"),
                         "agent_session_id": row["agent_session_id"],
+                        "query_text": row["query_text"],
+                        "has_attachment": row["has_attachment"],
                     }
                 else:
                     yield {

@@ -1191,7 +1191,7 @@ class PlatformAuthSettings(BaseModel):
 
 
 class ClientUsageTelemetryConf(BaseModel):
-    enabled: bool = False
+    enabled: bool = True
     start_date: date | None = None
 
 

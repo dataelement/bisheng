@@ -37,7 +37,11 @@ def raw_hit(key):
         "_source": {
             "event_type": "dsh_user_submission",
             "user_context": {"tenant_id": 6, "user_id": 42},
-            "event_data": {"dsh_user_submission_submission_id": key},
+            "event_data": {
+                "dsh_user_submission_submission_id": key,
+                "dsh_user_submission_query_text": "fixture-query",
+                "dsh_user_submission_has_attachment": False,
+            },
         },
     }
 

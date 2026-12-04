@@ -72,10 +72,23 @@ def test_reject_ungoverned_fields(extra):
 @pytest.mark.parametrize("stream", [False, True])
 @pytest.mark.parametrize("status", ["completed", "incomplete", "failed"])
 @pytest.mark.parametrize("known_usage", [False, True])
-async def test_sdk_wire_and_shared_settlement(app_setup, stream, status, known_usage):  # noqa: F811
+async def test_sdk_wire_and_shared_settlement(app_setup, stream, status, known_usage, monkeypatch):  # noqa: F811
     app, _, runtime, _, ledger = app_setup
     service = runtime.model
     captured = []
+    model_events, loaded_models = [], []
+    from bisheng.common.services import telemetry_service
+
+    monkeypatch.setattr(telemetry_service, "log_event_sync", lambda **kwargs: model_events.append(kwargs))
+    original_loader = service.model_loader
+
+    async def load_model(identifier):
+        model, server = await original_loader(identifier)
+        model.model_type, server.id = "llm", 3
+        loaded_models.append(model)
+        return model, server
+
+    service.model_loader = load_model
     final = result(status, known_usage)
     if status == "failed":
         final["error"] = {"code": "rate_limit_exceeded", "message": "private-provider-body"}
@@ -91,6 +104,7 @@ async def test_sdk_wire_and_shared_settlement(app_setup, stream, status, known_u
 
     async def supplier(request):
         captured.append((dict(request.headers), json.loads(request.content), request.url.path))
+        loaded_models[0].model_name = "changed-after-invocation-start"
         if not stream:
             return httpx.Response(200, json=final)
         events = [
@@ -156,6 +170,12 @@ async def test_sdk_wire_and_shared_settlement(app_setup, stream, status, known_u
         assert "private-provider-body" not in response.text
     assert ledger.events[-1].total_tokens == (12 if known_usage else None)
     assert ledger.events[-1].cache_read_tokens == (8 if known_usage else None)
+    assert len(model_events) == 1
+    metadata = model_events[0]["event_data"]
+    assert metadata.request_id == request_id
+    assert metadata.model_name == "provider"  # Name captured before the later edit.
+    assert metadata.total_token == (12 if known_usage else 0)
+    assert metadata.first_token_cost_time is None  # Unobserved timing must not reduce the old AVG with zero.
 
 
 async def test_unnegotiated_protocol_does_not_admit(service_setup):  # noqa: F811

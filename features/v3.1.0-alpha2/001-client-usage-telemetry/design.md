@@ -80,6 +80,15 @@
 - **实现**：user/application/global_user_telemetry.py输出tenant_id=DEFAULT_TENANT_ID、statistics_scope=global_identities及ID/名称/创建时间；repository仅查User三列，keyset分页，不读UserTenant。worker在Root execution scope/strict中校验来源契约，日期显式参数优先；日常游标只读Root/缺tenant历史并重读最后一秒，避免漏同秒迟到用户。显示组织仍限定Root现有目录，失败可用已有安全空标签。旧SQL创建时间口径保持，未改新四指标的Shanghai毫秒契约。写入复用归Root的旧user_<id>；已有显式其他租户或0的同ID保留原样，Root新统计另存稳定global_user_1_<id>。批次仅检查目标ID存在性及Root/非Root查询归属，不读取其他租户个人字段；若mget已见而search尚未刷新，失败后重试，不将不可见误判为外租户而产生第二份Root计数。备用ID若已属于其他范围则拒绝覆盖；无投影、CAS或跨表一致性机制。
 - **重新考虑条件**：另行要求“某租户新增成员数”或人数覆盖指标时定义新业务事实与口径；不得把此全局表改名冒充成员加入或按当前名册重分历史。无新SQL列、采集账本、用户映射核对或全量回填。
 
+### 决策 8：模型名称来自调用时的已有埋点，T+1 批量关联
+
+- **选定**：继续以既有 `DshModelCall` 作为 Token/未知状态事实；名称使用原始 `model_invoke` 中已采集的 `model_name`，新增可选 `request_id` 供精确关联。原 `trace_id` 保持父链路用途，不用共享的父 trace 猜单次 Chat 请求。
+- **调用关联**：Desktop Chat 沿现有服务端 request trace；平台 Chat 的同步/异步及流式装饰器通过每次调用独有的内部 capture 对象传递计量 request_id，私有参数 `_usage_telemetry` 由 `_captures_usage_request` 标记的内层装饰器消费，不传给上游、不存共享模型实例状态。原生 Responses 绕过 LangChain 装饰器，服务端另在调用时保存名称等局部元数据，结束/取消时只产生一次同类埋点，与审计开关独立。未观测的 Native 首 Token 耗时为 null，既有该字段允许空，旧 ES AVG 自然排除未知值；其他已观测整数不变。
+- **未选方案**：不在看板或同步阶段查当前模型业务表；不改既有计量 SQL 表或计费事件；不把一次用户提交绑定为单个模型；不直接用旧成本/性能中间表累加 Token（旧表按分钟展开、同一次调用可有多行）。
+- **重读与边界**：SQL 每 500 条一批，从 statistics ES 按可信 tenant + request_id 批读名称，再同时匹配 user_id/model_id；只读身份、ID、名称白名单。接收日期不必等于调用开始日，因此不加原始事件接收日期截断。重复同名可合并，同次调用多名冲突保留 unknown，缺失名称不丢可靠 Token；不完整 ES 响应显式失败。
+- **发布范围**：用户 2026-12-04 明确分析尚未上线，直接修正新表生产契约，不增加旧结构兼容、历史迁移或名称补录。新代码采集的调用用于验收；旧无租户数据归 1 的共享读取契约不变。
+- **重新考虑条件**：若要求所有调用必有可持久证明的名称或原始事件保留期短于所需重算范围，需另行定义采集可靠性及保留期；本次沿普通尽力而为埋点与 T+1。
+
 ## 4. 当前实现（接手必读）
 
 ### 4.1 基线事实与本次实施边界
@@ -107,6 +116,7 @@ flowchart LR
     A --> R[(原始 telemetry ES)]
     C[(既有 DshModelCall)] --> T[内置 Celery T+1]
     R --> T
+    L[已有模型 model_invoke + request_id/调用时名称] --> R
     T --> M[(业务 ES 三张新中间表)]
     M --> Q[共同查询服务 / 区间 reducer]
     S[可信目标租户 + 既有读取资格] --> Q
@@ -204,7 +214,7 @@ flowchart LR
 - 成功 `resp_200(data={"accepted_count":32,"ingest_status":"queued"})`。32 仅为示例；重复项也表示已接收，不能当成新轮数。外部 ES 后续失败记录日志，不回滚业务消息。
 - 客户端 1s 或 32 条 flush；单实例队列最多 256 条/512KiB，单次请求 timeout 5s，事件内存 TTL60s，最多两次网络重试且复用原 ID。溢出、过期、认证/连接变化时丢弃并汇总诊断；不阻塞模型或工具。认证刷新仅复用现有受控传输的一次刷新重试。
 - Desktop 新增 broker 白名单 `/v1/usage/events` 与 `EnterpriseService.reportUsageEvents()`，沿用 connectionKey/epoch、连接前后校验和取消。Headless 使用已有 Desktop session token；不能用通用 EnterpriseClient 的 web-cookie 交换替代这条凭证契约。登出/换账号/换服务器清理 pending、open spans 与订阅，旧事件不得由新账号代发。
-- 既有 `/dsh/config` 是冻结旧路径，在其能力响应中可选增 `usage_telemetry:{version:1}`；客户端旧版本忽略该字段，新版本缺协商则不启用。服务端settings为 `client_usage_telemetry.enabled=false`、`start_date:date|null=null`；仅enabled=true广告能力，start_date提供支持起点。关闭采集能力不禁止已有历史查询或显式补跑；不创建含config的新URL。
+- 既有 `/dsh/config` 是冻结旧路径，在其能力响应中可选增 `usage_telemetry:{version:1}`；客户端旧版本忽略该字段，新版本缺协商则不启用。服务端settings为 `client_usage_telemetry.enabled=true`、`start_date:date|null=null`；省略配置或只设起点时默认启用，显式 `enabled:false` 仍关闭。该默认值按 2026-12-03 用户指示调整，与审计开关独立；不覆写部署中已有的显式 false。仅enabled=true广告能力，start_date提供支持起点。关闭采集能力不禁止已有历史查询或显式补跑；不创建含config的新URL。
 - Headless在连接建立时协商该可选能力；30秒周期读取当前账户状态，Desktop沿既有broker状态/元数据刷新。这里不是30秒远程热探测；服务端运行中开关变更通过现有元数据刷新或重新连接/登录生效，与Beat配置按现有流程重载一致。
 
 #### ES mapping 与旧生产者
@@ -229,7 +239,7 @@ raw `user_context.tenant_id` 为 `long`；mid 顶层 tenant 为 `keyword`，与�
 | `mid_dsh_client_activity_dtl_v1` | `record_kind=submission` 时 tenant/user/submission；`capture` 时 tenant/user/instance/day | submission 行存 `submission_id`、`root_session_id`、`agent_session_id`、`event_time_ms=accepted_at_ms`；capture 行存版本、runtime、`event_time_ms=observed_at_ms`、instance。**只数 submission 行**；capture 仅支撑旧客户端/未采集说明 |
 | `mid_dsh_active_interval_v1` | tenant/user/业务根/day/`org_key`；未解析根另存标记，不能冒充根 | `stat_date`、`root_session_id`（可空）、`org_key`（部门 ID 集及 basis 的规范 hash）、`active_intervals:[{start_ms,end_ms}]`、`partial_reasons`；保存精确合并区间，不仅是秒数 |
 
-三表都保存stat_date作为普通日分区；replace_day在查旧ID前refresh、bulk成功后refresh，再删除过时ID。该顺序服务普通补跑，不提供并发重算或跨表原子发布。SQL模型无名称快照时保留unknown_model:<id>，不丢可靠用量。
+三表都保存stat_date作为普通日分区；replace_day在查旧ID前refresh、bulk成功后refresh，再删除过时ID。该顺序服务普通补跑，不提供并发重算或跨表原子发布。模型名称从既有原始 model_invoke 的 model_invoke_request_id/model_id 与 user_context 的可信 tenant/user 精确关联得到；model_invoke_request_id 显式映射 keyword。每批最多 500 个 request_id，不遍历全库、不按模型 ID 或时间邻近猜调用。源索引/名称尚不存在时保留 unknown_model:<id>，不丢可靠用量；超时、分片失败或分页异常则按原任务失败记录处理。混合已知/未知名称的同模型分组优先展示组内真实名称，全部缺失才显示占位名。
 
 Token 组织口径为 `current_at_sync`，读取当前已有归属并写明；runtime/submission 为 `captured_at_ingest`，使用服务端接收时已有上下文（允许现有 60s 缓存陈旧）。没有唯一主部门，部门集合保留。无目录事实的已确认 tenant/user 保留为历史/未归属；不能因此丢 Token。
 
@@ -305,13 +315,13 @@ I=1000/R=600/W=100/O=200 → 400/600/200，总计1200；W未知且R已知仍可�
 
 | 入口 | 资格与必做范围传播 |
 | --- | --- |
-| 固定分析 API | 复用 `UserPayload.get_tenant_admin_user`，服务再验证已认证 natural-person actor 的 `DATA_SCOPE_ALL` 与可信管理视图 tenant；沿用 DSH 超管/租管资格，不新增 BOARD 菜单条件 |
+| 固定分析 API | 用 `UserPayload.get_login_user` 解析认证身份，经 `is_admin()` 校验系统管理员资格；actor 必须为交互用户且数据范围为 `DATA_SCOPE_ALL`，仅使用可信管理视图 tenant |
 | 旧看板组件 | 原 board `visible` 通过后解析 scope；对被 F066 缩窄的 actor 拒绝统计导出，不能因超管快捷判断绕过；保留普通已有看板可见用户 |
 | 普通/组合/虚拟子查询 | `DataQueryService` → 每次 `SearchParameters` 带内部 scope，QueryBuilder 最终 root bool.filter 强制 AND；query_formula 两次查询、sum_field、index/常量虚拟等所有分支共享 scope；不把 scope 放入可编辑过滤列表 |
 | 字段枚举 | 保留数据集可访问/字段/index allowlist 与菜单资格，去掉 active user ID terms；同一 tenant 谓词作为根过滤，无跨租户枚举 |
 | 三张新数据集的组件适配 | 获取同一 scope 后调用 §4.8 共享服务；不能自行换成 sum 或在无 scope 时 fallback 原引擎 |
 
-超管也只查询当前已验证的管理视图 tenant；本期 body 不接受任意 tenant_id，不提供全租户统计。新增路径纳入现有管理视图解析规则，使前后端切换租户时 scope 一致。部门选择只缩小已授权租户内数据，不是部门经理新授权。
+系统管理员也只查询当前已验证的管理视图 tenant；本期 body 不接受任意 tenant_id，不提供全租户统计。新增路径纳入现有管理视图解析规则，使前后端切换租户时 scope 一致。部门选择只缩小已授权租户内数据，不是部门经理新授权。
 
 ### 4.8 查询契约、预算与旧看板复用
 
@@ -383,6 +393,12 @@ I=1000/R=600/W=100/O=200 → 400/600/200，总计1200；W未知且R已知仍可�
 
 适配只接受成员/部门ID等于/包含、时间范围、已声明分桶和排序；不支持任意脚本/公式/模型时长维度。现有组件 `DataQueryResult.dimensions/value` 保持，**可选新增 availability/freshness 元数据**，不能把 null 转0；固定 API 可同次查四指标，旧编辑器仍遵守既有虚拟指标一次单项限制。不同 panel 每次构造自身 query，不用模块全局日期/上次筛选缓存。跨租户缓存若后续添加，key 必须包含 scope 与完整条件；本期不新增结果缓存框架。
 
+平台「使用分析」独立查询概览、热力图及部门对比。固定接口以原始 Token、次数和秒为计量单位；概览、对比与 Token 构成在展示时按量级选择单位，保留零、正值和缺数的区别，排序与条长使用原始数值。热力图使用服务端全范围的 `peak[metric]` 及 `bucket_start`，按完整性标记部分数据，分页和列合计不得改变单格峰值。
+
+平台页面由 DshPage 懒加载 UsageAnalysisLive，沿用 DshTenantScope 的用户/租户 key 重建页面状态；React Query 的 key 同时包含读取人、租户和完整查询。概览、热力图、对比分别管理周期和组织筛选。API 层校验响应的实际租户、日期、时区和组织范围；旧 `tab=usage` 定位到 `usage-analysis`。已被替换的 PolicyView 和其专用组件测试移除，既有用量 API 及共享组件保持。样式按原顺序分为两个不超过 600 行的文件，拼接字节与原 PR 一致。
+
+F002 与聚合使用同一 `_require_usage_reader`，返回已认证 UserPayload，由两个依赖分别取得统计 scope 或 scope/读取人，不能把 scope 误当用户。两类固定读取入口统一要求系统管理员及完整数据范围；原看板可见资格继续原逻辑。浏览器的 DSH 命名空间默认走独立凭证，固定聚合和提交明细的 POST 必须显式纳入已有管理上下文；Desktop 采集保持原独立凭证。
+
 ### 4.9 模块职责与文件边界
 
 | Owner / 文件 | 做什么 | 不做什么 |
@@ -390,7 +406,7 @@ I=1000/R=600/W=100/O=200 → 400/600/200，总计1200；W未知且R已知仍可�
 | common telemetry schema/service + `common/telemetry/tenant_scope.py` | DTO、logger、可信 tenant 捕获、ES谓词、注入 provider 接口 | 不 import 用户/DSH/统计 domain，不解析任意用户的当前租户为历史归属 |
 | `user/application/telemetry_context.py` + user repository | 读取可信范围内的当前用户名称/组织上下文 | 不替代业务事件 tenant、不负责 ES 计算 |
 | `telemetry/composition.py`、main/worker/linsight 组合入口 | 装配 provider，覆盖三个运行进程 | 不成为新业务规则层、不靠懒加载反向 import 规避 C1 |
-| `dsh/api/endpoints/usage_telemetry.py`、`usage_analytics.py`、`dsh/api/usage_body.py` | 严格入参、身份/既有管理资格、标准响应与错误 | 不直接查 SQL/ES，不跨 import 别的 api 模块，不要求开启计费才能查历史 |
+| `dsh/api/endpoints/usage_telemetry.py`、`usage_analytics.py`、`dsh/api/usage_body.py` | 严格入参、身份与固定统计接口的系统管理员资格、标准响应与错误 | 不直接查 SQL/ES，不跨 import 别的 api 模块，不要求开启计费才能查历史 |
 | `telemetry/application/ingest_client_usage.py` + `domain/services/client_usage_ingest.py` | 可信身份补充、事件 DTO 与普通 raw 写入 | 不实现业务 prompt 接受、不落 SQL 统计账本 |
 | `user/application/global_user_telemetry.py` + owning repository | 全局User创建的Root统计范围、三列keyset导出 | 不用成员关系推断归属，不改注册/登录业务，不增加SQL列 |
 | `dsh/application/usage_export.py` + owning repository | 可靠/未知用量事实的有界分页导出 | 不调用模型、不重扣费、不新增 credit 计算 |
@@ -451,6 +467,8 @@ I=1000/R=600/W=100/O=200 → 400/600/200，总计1200；W未知且R已知仍可�
 | 39 | scope拒绝继承通用invalid_request_error | DSH调用方不能按权限失败分类403 | 17022保持code/HTTP不变，仅显式permission_error；真实HTTP拒绝与无data回归 |
 
 
+| 32 | 计量 SQL 只有模型 ID，但原始 model_invoke 已存调用时名称；Chat 父 trace 不是逐调用 ID，原生 Responses 不经过通用模型回调 | 所有名称变成 unknown，或多次调用串名；直接补查当前模型表会改写历史含义 | 原始事件增加 request_id，补齐四种 Chat 装饰器及 Native 采集；T+1 按 tenant/request/user/model 批量关联，缺失/冲突保留未知 |
+
 ## 6. 对外契约与依赖
 
 ### 6.1 Outgoing（新增/兼容扩展）
@@ -464,6 +482,7 @@ I=1000/R=600/W=100/O=200 → 400/600/200，总计1200；W未知且R已知仍可�
 | `query_usage(scope,query)` / 组件adapter | telemetry_search application Python接口 | scope必填，DTO输入；返回数值+可用性，调用者不能绕过资格检查 |
 | `iter_global_user_creations(start,end,page_size)` | User owning application只读接口 / 旧用户增长任务 | 固定global_identities统计范围归Root；原全局创建数量，非业务成员归属；SQL源日期为旧naive口径 |
 | `iter_usage_calls(tenant_id:int,start,end)` | DSH owning application DTO接口 / T+1任务 | 实际I/O/cache/null，不暴露计费修改方法；started_at为UTC |
+| `model_invoke_request_id` | 既有原始模型埋点可选字段 / 新 T+1 名称读取 | 单次计量请求 ID、keyword；非计量调用可为空；保留父 trace；新分析不补读旧 trace 作为兼容路径 |
 | 三张ES索引及dataset schema | T+1 / 旧组件和固定API | 字段明确定义，后续破坏性变更另开版本，不悄悄换单位 |
 
 既有 telemetry 170 模块已实现下列六个错误，并登记constitution C5及三语言 `src/frontend/packages/locales/src/api_errors/{en,zh-Hans,ja}.json`。新DSH路径使用 `DshRoute` 的HTTP错误状态与字符串ClientCode；成功使用resp_200。参数解析显式转换为本特性错误，不改既有DSH错误外形。
@@ -498,9 +517,9 @@ I=1000/R=600/W=100/O=200 → 400/600/200，总计1200；W未知且R已知仍可�
 - **领域/查询行为**：ES租户1/6/missing/null/0矩阵；普通、公式两次、虚拟、枚举入口；迁租/禁用用户历史不丢；跨组织重叠总量/全局排序分页/零行/相同人均分母；超预算明确错误。
 - **任务集成**：真实ES/SQL/Redis在CI或测试环境；两套ES地址、已有索引mapping、逐租户SQL、空日、迟到跨日、同日重复重算/组织key变更、bulk中途失败补跑无重复。MySQL与DM8同查询构造，DM8以中央Linux回归为准，不把本地mock当验证通过。
 - **客户端行为**：真实公开event-shaped fixture覆盖接受/未接受/空retry/复制/steer、主子与普通fork、审批/用户问题finally、retry/abort、午夜/挂起gap、连接切换/队列TTL、不上传内容；observer不能改变next结果。Desktop broker和Headless Desktop token路径均跑。
-- **E2E**：按 `/e2e-test` 必须覆盖“接受新输入→原始埋点→指定日T+1→两种时长和Demo组合”；超管/租管/无资格/切换tenant；原旧调用次数/旧看板回归。页面只核查已有管理入口和组件数据，不新增整套Demo UI。验收环境用合成成员与真实短执行，不对生产写fixture。
+- **E2E**：按 `/e2e-test` 必须覆盖“接受新输入→原始埋点→指定日T+1→两种时长和Demo组合”；系统管理员访问与切换租户、子租户管理员与无资格身份拒绝；原旧调用次数/旧看板回归。平台页面验证四项量化指标的单位、独立筛选、数据缺失状态和热力图峰值。验收环境用合成成员与真实短执行，不对生产写fixture。
 
-设计确认后已按模板保存32条八列QA用例；复评修复补充3条、ES错误路径再补1条，当前共36条及按依赖的任务清单。开发自动测试独立依据spec/design生成；QA主表仍为待执行，实际开发证据与未验收边界记录在validation，不将自动测试替代QA签收。
+设计确认后按模板保存八列 [QA 用例](./test-cases.md) 与按依赖组织的任务清单。开发自动测试独立依据 spec/design 生成；QA 主表仍为待执行，实际开发证据与未验收边界记录在 validation。
 
 ### 7.2 验证入口与测试环境复验
 
@@ -536,11 +555,15 @@ T+1记录 tenant/index/day、source/target件数、unknown/gap数量、bulk失�
 
 | 日期 | 改动 | 触发原因 |
 | --- | --- | --- |
+| 2026-12-04 | 名称改取调用时 model_invoke 埋点，补请求关联及 Native 入口；按租户分批写新中间表，不改计量表、不做历史迁移 | 用户确认未上线分析的修复方案，109 unknown_model 定位 |
+| 2026-12-03 | 按用户要求将采集开关默认改为 true，保留显式 false，更新 Compose 注释和 YAML 加载回归；不自动改写既有部署配置 | 109 实测后用户要求项目默认开启 |
 | 2026-12-01 | D1初版；明确source/provider边界、三张T+1表、普通闭合区间、租户默认1、固定API/静态组件适配及验证策略 | 用户确认spec S1后继续，进入设计阶段 |
 | 2026-12-02 | D1获用户确认；双仓采集、T+1、查询与隔离实现完成，补充实际owner/内部委派、挂载目录、ES响应/mapping与初始化竞态等契约，完成分层验证 | 按确认设计实施，修复独立审查、真实SDK隔离链路与提交后极端日历反例发现的问题 |
 | 2026-12-02 | 复评后修复旧用户增长停产、登录bypass丢埋点及新入口Cookie抢先鉴权；明确全局身份统计Root契约与日期游标边界 | 用户指示修复2个P1和1个P2，保持41条AC与历史读兼容规则 |
 | 2026-12-02 | 补齐17020～17025在两套SPA的六份官方生成语言产物，增加T068～T072及CI复验边界 | PR #2853的Frontend Quality实际失败与本地同脚本红测，非业务/租户规则变更 |
 | 2026-12-02 | 按Copilot三项High意见拒绝raw/分区/query的超时或失败分片结果；补24个分页矩阵及6个真实SDK隔离用例 | 防止不完整HTTP200变为删除旧统计、漏清旧ID或成功0；保持普通T+1边界 |
 | 2026-12-02 | 客户端输入世代不再作为owner凭证；修正真实看板管理前缀及新模型.text映射 | 自动复审1项客户端High、后端1项High及1项Medium；修正既定归属/搜索行为，41条AC与普通T+1范围不变 |
+| 2026-12-03 | 固定统计接口与使用分析入口对齐系统管理员资格；量化单位与全范围单格峰值按接口合同展示 | 用户确认入口权限，提 PR 前复核 |
+| 2026-12-03 | PR #2871 复核并整合最新 alpha2；共用系统管理员读取资格，保留 F002 正文接口，补明细管理上下文，修复既有租户 CI 启动配置；清理替换后的旧页面和拆分样式 | 用户要求评审、无阻断后合并；行为和测试证据见 docs/reviews/pr-2871-client-usage-analytics-20261203.md |
 
 2026-12-02 Lite补充复核：修复旧turn关闭后隔离、旧用户cursor部分读取、scope错误类型、完整响应预算及空范围完整性；能力定时远程刷新意见与原有连接建立协商/本地状态轮询契约不符，记录依据而不新增热刷新功能。原41条AC不变。
