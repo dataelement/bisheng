@@ -21,6 +21,13 @@ jest.mock('~/hooks', () => ({
   useScrollRevealRef: () => ({ current: null }),
 }));
 jest.mock('~/hooks/queries/data-provider', () => ({ useGetBsConfig: () => ({ data: {} }) }));
+jest.mock('~/hooks/useClientEnvironment', () => ({
+  ...jest.requireActual('~/hooks/useClientEnvironment'),
+  useClientEnvironment: () => ({
+    channel: mockMobile ? 'web' : 'desktop',
+    layout: { isNarrowViewport: mockMobile, isCompactViewport: mockMobile },
+  }),
+}));
 jest.mock('~/components/Chat/desktopEmbedding', () => ({ isDesktopEmbedded: () => true }));
 jest.mock('~/api/apps', () => ({
   getBysConfigApi: async () => ({ data: {} }),

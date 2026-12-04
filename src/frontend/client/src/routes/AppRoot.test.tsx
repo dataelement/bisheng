@@ -96,7 +96,9 @@ jest.mock("~/components/Nav", () => ({
 }));
 jest.mock("~/components/Nav/NavToggle", () => ({
   __esModule: true,
-  default: () => null,
+  default: ({ navVisible, onToggle }: { navVisible: boolean; onToggle: () => void }) => (
+    <button id="toggle-left-nav" aria-expanded={navVisible} onClick={onToggle}>App history</button>
+  ),
 }));
 jest.mock("~/components/Nav/MobileChatHistoryDropdown", () => ({
   MobileChatHistoryDropdown: () => null,
@@ -106,7 +108,12 @@ jest.mock("~/components/Share/ShareChat", () => ({
   default: () => null,
 }));
 jest.mock("~/pages/appChat/SideNav", () => ({
-  SideNav: () => <div>App sidebar</div>,
+  SideNav: ({ compactHeader, onOpenConversation }: { compactHeader: boolean; onOpenConversation?: () => void }) => (
+    <div>
+      {compactHeader ? "Compact sidebar" : "App sidebar"}
+      <button onClick={onOpenConversation}>Start app chat</button>
+    </div>
+  ),
 }));
 jest.mock("~/pages/appChat/hooks/useAppSidebar", () => ({
   useAppSidebar: () => ({
@@ -158,8 +165,9 @@ beforeEach(() => {
 });
 
 it.each([true, false])(
-  "toggles the compact desktop app sidebar from visibility %s",
+  "toggles the compact browser app sidebar from visibility %s",
   (visible) => {
+    mockMobile = true;
     mockSidebarVisible = visible;
     render(<AppRoot />);
     const menu = screen.getByTestId("mobile-header-left-action");
@@ -175,6 +183,7 @@ it.each([true, false])(
 it.each([true, false])(
   "preserves app sidebar visibility %s when starting with plus",
   (visible) => {
+    mockMobile = true;
     mockSidebarVisible = visible;
     render(<AppRoot />);
     fireEvent.click(screen.getByTestId("mobile-header-new-chat-button"));
@@ -182,7 +191,7 @@ it.each([true, false])(
       "aria-expanded",
       String(visible),
     );
-    expect(screen.getByText("App sidebar").parentElement).toHaveClass(
+    expect(screen.getByText("Compact sidebar").closest("#chat-history-nav")).toHaveClass(
       visible ? "w-[240px]" : "w-0",
     );
     expect(mockNavigate).toHaveBeenCalledWith("/app/fresh/assistant/5", {
@@ -192,32 +201,20 @@ it.each([true, false])(
   },
 );
 
-it("keeps history stable when the native host evaluates modal presentation", async () => {
+it("keeps the desktop app layout when the embed crosses 1024px", async () => {
   const view = render(<AppRoot />);
-  fireEvent.click(screen.getByRole("button", { name: "New conversation" }));
-  // Window expansion crosses the compact-header breakpoint: content 900px, window 1200px.
-  const widths: number[] = [];
-  for (let frame = 0; frame < 6; frame++) {
-    const windowModal = document.querySelector(
-      'body > [role="dialog"][aria-modal="true"]',
-    );
-    const width = windowModal ? 1200 : 900;
-    widths.push(width);
-    mockCompact = width <= 1023;
-    await act(async () => {
-      view.rerender(<AppRoot />);
-    });
-  }
-  expect(widths).toEqual([900, 900, 900, 900, 900, 900]);
-  expect(
-    screen.getByRole("region", { name: "com_app_chat_sidebar_title" }),
-  ).toBeVisible();
-  expect(
-    screen.getByRole("button", { name: "New conversation" }),
-  ).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByText("App sidebar")).toBeVisible();
+  expect(view.container.querySelector(".dsh-mobile-chat-header")).toBeNull();
+  mockCompact = false;
+  await act(async () => {
+    view.rerender(<AppRoot />);
+  });
+  expect(screen.getByText("App sidebar")).toBeVisible();
+  expect(view.container.querySelector(".dsh-mobile-chat-header")).toBeNull();
 });
 
 it("closes history and toggles the app sidebar with the menu button", () => {
+  mockMobile = true;
   render(<AppRoot />);
   fireEvent.click(screen.getByRole("button", { name: "New conversation" }));
   const menu = screen.getByTestId("mobile-header-left-action");
@@ -230,6 +227,7 @@ it("closes history and toggles the app sidebar with the menu button", () => {
 it.each(["plus", "history"])(
   "closes history and preserves the sidebar when creating through %s",
   (entry) => {
+    mockMobile = true;
     render(<AppRoot />);
     fireEvent.click(screen.getByRole("button", { name: "New conversation" }));
     fireEvent.click(
@@ -248,6 +246,7 @@ it.each(["plus", "history"])(
 );
 
 it("switches conversations and closes history", () => {
+  mockMobile = true;
   render(<AppRoot />);
   fireEvent.click(screen.getByRole("button", { name: "New conversation" }));
   fireEvent.click(
@@ -261,6 +260,7 @@ it("switches conversations and closes history", () => {
 });
 
 it("returns keyboard focus to the title on Escape and releases its listener", () => {
+  mockMobile = true;
   const view = render(<AppRoot />);
   const title = screen.getByRole("button", { name: "New conversation" });
   title.focus();
@@ -289,6 +289,7 @@ it("retains the mobile system menu destination", () => {
 });
 
 it("retains the app sidebar toggle before a conversation title is available", () => {
+  mockMobile = true;
   mockMerged = false;
   render(<AppRoot />);
   const menu = screen.getByTestId("mobile-header-left-action");
@@ -300,6 +301,7 @@ it("retains the app sidebar toggle before a conversation title is available", ()
 it.each([true, false])(
   "keeps return available as the title loads with sidebar=%s",
   (visible) => {
+    mockMobile = true;
     mockSidebarVisible = visible;
     mockMerged = false;
     const view = render(<AppRoot />);
@@ -327,6 +329,7 @@ it("keeps return available on mobile after a title loads", () => {
 it.each(["/square?type=apps", "/apps", "/apps/explore"])(
   "returns to %s with history expanded",
   (target) => {
+    mockMobile = true;
     mockReturnTo = target;
     render(<AppRoot />);
     fireEvent.click(screen.getByRole("button", { name: "New conversation" }));
@@ -337,62 +340,52 @@ it.each(["/square?type=apps", "/apps", "/apps/explore"])(
   },
 );
 
-it.each([true, false])(
-  "uses full-width history navigation in narrow desktop content with sidebar=%s",
-  (visible) => {
-    mockNarrow = true;
-    mockSidebarVisible = visible;
-    render(<AppRoot />);
-    expect(screen.queryByText("App sidebar")).toBeNull();
-    const menu = screen.getByTestId("mobile-header-left-action");
-    expect(menu).toHaveAttribute("aria-expanded", "false");
-    fireEvent.click(menu);
-    expect(
-      screen.getByRole("region", { name: "com_app_chat_sidebar_title" }),
-    ).toBeVisible();
-    expect(menu).toHaveAttribute("aria-expanded", "true");
-    fireEvent.click(screen.getByRole("button", { name: "com_ui_go_back" }));
-    expect(mockNavigate).toHaveBeenCalledWith("/square?type=apps", {
-      replace: false,
-    });
-    fireEvent.click(menu);
-    expect(screen.queryByRole("region")).toBeNull();
-  },
-);
+it("opens the desktop app sidebar over narrow content and closes it with Escape", () => {
+  mockNarrow = true;
+  const view = render(<AppRoot />);
+  const history = screen.getByRole("button", { name: "App history" });
+  expect(screen.queryByText("App sidebar")).toBeNull();
+  expect(history).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(history);
+  expect(screen.getByText("App sidebar").closest("#chat-history-nav")).toHaveClass("absolute");
+  expect(history).toHaveAttribute("aria-expanded", "true");
+  expect(view.container.querySelector(".dsh-mobile-chat-header")).toBeNull();
+  fireEvent.keyDown(screen.getByRole("button", { name: "Start app chat" }), { key: "Escape" });
+  expect(history).toHaveFocus();
+  expect(screen.queryByText("App sidebar")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "com_ui_go_back" }));
+  expect(mockNavigate).toHaveBeenCalledWith("/square?type=apps", { replace: false });
+});
 
 it.each([true, false])(
-  "preserves docked sidebar choice %s through narrow content and new chat",
+  "preserves the docked sidebar choice %s after starting a chat in narrow desktop content",
   (visible) => {
     mockSidebarVisible = visible;
     const view = render(<AppRoot />);
     mockNarrow = true;
     view.rerender(<AppRoot />);
-    fireEvent.click(screen.getByTestId("mobile-header-left-action"));
-    fireEvent.click(screen.getByTestId("mobile-header-new-chat-button"));
-    expect(screen.queryByRole("region")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "App history" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start app chat" }));
+    expect(screen.queryByText("App sidebar")).toBeNull();
     mockNarrow = false;
     view.rerender(<AppRoot />);
-    expect(screen.getByText("App sidebar").parentElement).toHaveClass(
+    expect(screen.getByText("App sidebar").closest("#chat-history-nav")).toHaveClass(
       visible ? "w-[240px]" : "w-0",
     );
   },
 );
 
-it("closes compact history when maximized into the wide layout", () => {
+it("closes the desktop overlay on widening and starts closed if narrowed again", () => {
   mockNarrow = true;
   const view = render(<AppRoot />);
-  fireEvent.click(screen.getByRole("button", { name: "New conversation" }));
+  fireEvent.click(screen.getByRole("button", { name: "App history" }));
   mockNarrow = false;
-  mockCompact = false;
   view.rerender(<AppRoot />);
+  expect(screen.getByText("App sidebar").closest("#chat-history-nav")).not.toHaveClass("absolute");
   mockNarrow = true;
-  mockCompact = true;
   view.rerender(<AppRoot />);
-  expect(screen.queryByRole("region")).toBeNull();
-  expect(screen.getByTestId("mobile-header-left-action")).toHaveAttribute(
-    "aria-expanded",
-    "false",
-  );
+  expect(screen.queryByText("App sidebar")).toBeNull();
+  expect(screen.getByRole("button", { name: "App history" })).toHaveAttribute("aria-expanded", "false");
 });
 
 it("removes the entire chat bar and open history when a mobile App takes over the header", () => {
