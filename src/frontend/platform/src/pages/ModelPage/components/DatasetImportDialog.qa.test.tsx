@@ -41,6 +41,7 @@ it('imports local messages data through the single dialog', async () => {
     fireEvent.change(screen.getByLabelText('finetune.datasetImportName'), { target: { value: 'Dataset' } });
     const upload = new File(['[]'], 'text.json');
     fireEvent.change(screen.getByLabelText('finetune.uploadDataset'), { target: { files: [upload] } });
+    await screen.findByText('text.json');
     submit();
     await waitFor(() => expect(mock.local).toHaveBeenCalledWith(upload, 'text', 'Dataset', expect.any(Function)));
     await waitFor(() => expect(imported).toHaveBeenCalledOnce());

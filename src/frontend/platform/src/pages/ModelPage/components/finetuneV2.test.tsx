@@ -9,7 +9,7 @@ import { ApiError } from '@bisheng/api-client';
 import { showApiError } from '@/controllers/request';
 import { SavedDatasetPreview } from './SavedDatasetPreview';
 import { DatasetImportDialog, safeDatasetImportError, validDatasetEndpoint } from './DatasetImportDialog';
-import { getTrainingDatasetPreview, getTrainingDatasetMedia, importTrainingDataset, listTrainingDatasets, uploadCatalogDataset, getDatasetPreview } from '@/controllers/API/finetuneDatasets';
+import { getTrainingDatasetPreview, getTrainingDatasetMedia, importTrainingDataset, listTrainingDatasets, uploadCatalogDataset, getDatasetPreview, getDatasetPreviewMedia } from '@/controllers/API/finetuneDatasets';
 import { compatibleTrainingFiles, selectableTrainingModels, validTrainingParameters } from './finetuneHelpers';
 import type { TrainingCapability, TrainingFile, TrainingTask } from '@/controllers/API/finetuneV2';
 import { discoverTrainingModels, listTrainingServices, preflightTraining, submitTraining, runTrainingInference, uploadTrainingFile, uploadValidationMedia } from '@/controllers/API/finetuneV2';
@@ -226,6 +226,7 @@ describe('reusable datasets and remote imports', () => {
         const manifest = '{"videos":["clips/one.mp4"],"messages":[]}';
         const file = new File([manifest], 'train.jsonl'); Object.defineProperty(file, 'text', { value: async () => manifest });
         fireEvent.change(screen.getByLabelText('finetune.datasetLocalManifest'), { target: { files: [file] } });
+        await screen.findByText('train.jsonl');
         fireEvent.click(screen.getByRole('button', { name: 'finetune.datasetImportAndCheck' }));
         await waitFor(() => expect(imported).toHaveBeenCalled());
         expect(importTrainingDataset).toHaveBeenCalledWith(expect.objectContaining({ source: 's3', manifest_filename: 'train.jsonl', manifest_text: manifest, media_root: 'examples/', connection: { endpoint: 'https://objects.example.com', bucket: 'training', access_key: 'key', secret_key: 'secret' } }));
@@ -418,15 +419,26 @@ describe('training method choice', () => {
     });
 });
 
-it('loads and displays every media file in a preview sample', async () => {
+it.each([
+    ['version', 'image'], ['version', 'video'], ['catalog', 'image'], ['catalog', 'video'], ['temporary', 'image'], ['temporary', 'video'],
+] as const)('shows every %s preview %s with its question and answer', async (kind, type) => {
     let mediaIndex = 0;
     vi.mocked(URL.createObjectURL).mockImplementation(() => `blob:preview-${mediaIndex++}`);
-    const media = ['one.mp4', 'two.mp4', 'three.mp4'].map(name => ({ name, type: 'video' as const, url: `/media/${name}` }));
-    vi.mocked(getTrainingDatasetPreview).mockResolvedValue({ samples: [{ messages: [], media }] });
+    const names = ['one', 'two', 'three'].map(name => `${name}.${type === 'video' ? 'mp4' : 'png'}`);
+    const media = names.map(name => ({ name, type, url: `/media/${name}` }));
+    const response = { samples: [{ messages: [{ role: 'user', content: 'All three media?' }, { role: 'assistant', content: 'All three answers.' }], media }] };
+    vi.mocked(getTrainingDatasetPreview).mockResolvedValue(response);
+    vi.mocked(getDatasetPreview).mockResolvedValue(response);
     vi.mocked(getTrainingDatasetMedia).mockResolvedValue(new Blob(['video']));
-    render(<SavedDatasetPreview versionId="saved" />);
-    await waitFor(() => expect(getTrainingDatasetMedia).toHaveBeenCalledTimes(3));
-    expect(await screen.findByLabelText('three.mp4')).toBeInTheDocument();
+    vi.mocked(getDatasetPreviewMedia).mockResolvedValue(new Blob(['media']));
+    const view = render(<SavedDatasetPreview versionId="saved" kind={kind} />);
+    fireEvent.click(screen.getByText('finetune.previewSamples'));
+    await waitFor(() => expect(kind === 'version' ? getTrainingDatasetMedia : getDatasetPreviewMedia).toHaveBeenCalledTimes(3));
+    for (const name of names) expect(await (type === 'video' ? screen.findByLabelText(name) : screen.findByRole('img', { name }))).toBeVisible();
+    expect(screen.getByText('All three media?')).toBeVisible();
+    expect(screen.getByText('All three answers.')).toBeVisible();
+    view.unmount();
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(3);
 });
 
 it('consumes service discovery failures at the effect boundary', async () => {

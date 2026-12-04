@@ -592,6 +592,7 @@
     "localUploadSingleFile": "一度に選択できるファイルは1つです。",
     "localUploadFormatError": "{{formats}} 形式のファイルを選択してください。",
     "localUploadReplace": "ファイルを選び直す",
-    "localUploadRemove": "ファイルを削除"
+    "localUploadRemove": "ファイルを削除",
+    "localUploadManifestFormats": "最大20 MiBのJSONまたはJSONLマニフェストに対応。"
   }
 }

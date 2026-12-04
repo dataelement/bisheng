@@ -120,6 +120,21 @@ def test_local_jsonl_manifest_reads_only_remote_media():
     assert session.reads == ["datasets/media/images/a.png"]
 
 
+@pytest.mark.parametrize("local", [False, True])
+def test_jsonl_rejection_identifies_the_second_line_for_remote_and_inline_manifests(local):
+    manifest = json.dumps(records()[0]) + '\n{"messages": broken}'
+    req = request(
+        manifest_path=None if local else "datasets/train.jsonl",
+        manifest_text=manifest if local else None,
+        manifest_filename="train.jsonl",
+    )
+    session = FakeSession({"datasets/train.jsonl": manifest.encode()})
+    with pytest.raises(RemoteDatasetError, match=r"JSONL line 2, column") as failure:
+        build_remote_plan(req, session)
+    assert "broken" not in str(failure.value)
+    assert session.reads == ([] if local else ["datasets/train.jsonl"])
+
+
 def test_remote_zip_is_checked_by_size_and_left_for_the_training_host():
     session = FakeSession({"datasets/train.zip": b"PK" + b"x" * 100})
     plan, kept, preview, facts = build_remote_plan(request(manifest_path="/datasets/train.zip"), session)

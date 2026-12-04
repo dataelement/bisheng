@@ -3,9 +3,13 @@
 This verifies platform protocol and tenant/menu rules, not live login, MinIO or GPU training.
 """
 
+import io
 import json
+import zipfile
 from unittest.mock import AsyncMock
 
+import pytest
+from PIL import Image
 from sqlalchemy import func
 from sqlmodel import select
 
@@ -22,6 +26,65 @@ from test.fixtures.tenant_filter import isolated_tenant_filter as isolated_tenan
 
 PREFIX = "e2e-f025-dataset-"
 TEXT = [{"messages": [{"role": "user", "content": "Question"}, {"role": "assistant", "content": "Answer"}]}]
+
+
+@pytest.mark.parametrize("zipped", [False, True])
+async def test_catalog_rejects_jsonl_at_the_actual_second_line_without_persisting(web, zipped):
+    raw = (json.dumps(TEXT[0]) + '\n{"messages": broken}').encode()
+    filename = "train.jsonl"
+    if zipped:
+        stream = io.BytesIO()
+        with zipfile.ZipFile(stream, "w") as archive:
+            archive.writestr(filename, raw)
+        filename, raw = "dataset.zip", stream.getvalue()
+    response = await web.client.post(
+        "/api/v1/finetune/dataset-catalog/files",
+        data={"name": PREFIX + "bad-jsonl", "data_type": "text"},
+        files={"files": (filename, raw)},
+    )
+    body = response.json()
+    # This isolated app uses Starlette's handler rather than the production business envelope.
+    assert response.status_code == 10129
+    assert "JSONL line 2, column" in body["detail"]
+    assert "broken" not in body["detail"]
+    assert not web.objects.data
+
+
+@pytest.mark.parametrize("kind", ["image", "video"])
+async def test_catalog_import_and_preview_preserve_three_media_and_both_messages(web, kind):
+    names = [f"media/{number}.{'png' if kind == 'image' else 'mp4'}" for number in range(3)]
+    if kind == "image":
+        image = io.BytesIO()
+        Image.new("RGB", (2, 2), "red").save(image, "PNG")
+        media_bytes = image.getvalue()
+    else:
+        media_bytes = b"\x00\x00\x00\x20ftypisom"
+    record = {
+        "messages": [
+            {"role": "user", "content": f"<{kind}>" * 3 + "Question"},
+            {"role": "assistant", "content": "Answer"},
+        ],
+        f"{kind}s": names,
+    }
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, "w") as archive:
+        archive.writestr("train.json", json.dumps([record]))
+        for name in names:
+            archive.writestr(name, media_bytes)
+    saved = assert_resp_200(
+        await web.client.post(
+            "/api/v1/finetune/dataset-catalog/files",
+            data={"name": PREFIX + kind, "data_type": f"{kind}_text"},
+            files={"files": ("dataset.zip", stream.getvalue())},
+        )
+    )
+    preview = assert_resp_200(await web.client.get(f"/api/v1/finetune/dataset-catalog/{saved['catalog_id']}/preview"))
+    assert preview["samples"][0]["messages"] == record["messages"]
+    media = preview["samples"][0]["media"]
+    assert [item["name"] for item in media] == names
+    for item in media:
+        response = await web.client.get(item["url"])
+        assert response.status_code == 200 and response.content == media_bytes
 
 
 async def test_catalog_conversion_preserves_original_and_deleted_data_stays_deleted(web):

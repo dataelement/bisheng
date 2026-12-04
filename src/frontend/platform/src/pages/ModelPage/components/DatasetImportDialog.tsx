@@ -11,6 +11,7 @@ import { Label } from '@/components/bs-ui/label';
 import { RadioGroup, Radio as RadioGroupItem } from '@bisheng/ui';
 import { DatasetConnection, DatasetImportRequest, importQADataset, importTrainingDataset, RemoteDatasetSource, uploadCatalogDataset } from '@/controllers/API/finetuneDatasets';
 import { TrainingDataType, TrainingFile } from '@/controllers/API/finetuneV2';
+import { DatasetFileUpload } from './DatasetFileUpload';
 
 interface Props {
     dataType: TrainingDataType; onDataTypeChange?: (value: TrainingDataType) => void; onClose: () => void;
@@ -66,11 +67,13 @@ export function DatasetImportDialog({ dataType, onDataTypeChange, onClose, onImp
     const [progress, setProgress] = useState<number>();
     const [error, setError] = useState('');
     const active = useRef(true);
+    const importing = useRef(false);
     useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
     const handleSourceChange = (value: Source) => {
         setSource(value); setConnection({ endpoint: '' }); setManifestPath(''); setMediaRoot(''); setFile(undefined); setQaLibraries([]); setError('');
     };
     const handleImport = async () => {
+        if (importing.current) return;
         setError('');
         if (source === 'local' && !file) { setError(t('finetune.datasetChooseFile')); return; }
         if (source === 'local' && file && file.size > uploadLimit(file)) { setError(t('finetune.datasetUploadSizeLimit')); return; }
@@ -85,6 +88,7 @@ export function DatasetImportDialog({ dataType, onDataTypeChange, onClose, onImp
                 setError(t('finetune.datasetManifestRequired')); return;
             }
         }
+        importing.current = true;
         setBusy(true); onBusyChange?.(true);
         try {
             let imported: TrainingFile;
@@ -103,47 +107,49 @@ export function DatasetImportDialog({ dataType, onDataTypeChange, onClose, onImp
             setConnection({ endpoint: '' }); onClose();
         } catch (failure) {
             if (active.current) setError(safeDatasetImportError(failure, connection, t('finetune.datasetImportFailed'), t('finetune.datasetErrorDetail')));
-        } finally { if (active.current) { setBusy(false); setProgress(undefined); } onBusyChange?.(false); }
+        } finally { importing.current = false; if (active.current) { setBusy(false); setProgress(undefined); } onBusyChange?.(false); }
     };
     const close = () => { if (!busy) { setConnection({ endpoint: '' }); onClose(); } };
     return <Dialog open onOpenChange={open => { if (!open) close(); }}>
-        <DialogContent className="max-w-[600px] max-h-[calc(100vh-64px)] flex flex-col" onEscapeKeyDown={event => { if (busy) event.preventDefault(); }} onInteractOutside={event => event.preventDefault()}>
-            <DialogHeader><DialogTitle>{t('finetune.datasetImport')}</DialogTitle><DialogDescription>{t('finetune.datasetImportHint')}</DialogDescription></DialogHeader>
-            <form onSubmit={event => { event.preventDefault(); void handleImport(); }} className="flex flex-col min-h-0 gap-4">
-                <fieldset disabled={busy} className="space-y-4 overflow-y-auto px-1">
-                    {onDataTypeChange && <div className="space-y-1"><Label>{t('finetune.datasetCategory')}</Label><Select {...selectLabels} value={importType} disabled={source === 'qa'} onChange={value => onDataTypeChange(value as TrainingDataType)} aria-label={t('finetune.datasetCategory')} options={(['text', 'image_text', 'video_text'] as TrainingDataType[]).map(value => ({ value, label: t(`finetune.type_${value}`) }))} /></div>}
-                    <div className="space-y-1"><Label htmlFor="dataset-name">{t('finetune.datasetImportName')}</Label><Input id="dataset-name" value={name} onChange={event => setName(event.target.value)} placeholder="support-examples" maxLength={100} /></div>
-                    <RadioGroup value={source} onValueChange={handleSourceChange} className="flex flex-wrap gap-x-5 gap-y-3">
-                        {(['local', 'ftp', 'sftp', 's3', 'qa'] as Source[]).map(value => <div className="flex items-center gap-2" key={value}><RadioGroupItem value={value} id={`dataset-source-${value}`} /><Label htmlFor={`dataset-source-${value}`}>{t(`finetune.datasetSource_${value}`)}</Label></div>)}
-                    </RadioGroup>
-                    {source === 'local' ? <div key="local-file" className="space-y-2">
-                        <Label htmlFor="dataset-upload">{t('finetune.uploadDataset')}</Label>
-                        <Input id="dataset-upload" type="file" accept={importType === 'text' ? '.json,.jsonl,.zip' : '.zip'} onChange={event => setFile(event.target.files?.[0])} />
-                        <p className="text-sm text-muted-foreground">{t(`finetune.${importType === 'text' ? 'textPackageHint' : importType === 'image_text' ? 'imagePackageHint' : 'videoPackageHint'}`)}</p>
-                        <p className="text-xs text-muted-foreground">{t('finetune.datasetUploadLimitHint')}</p>
-                    </div> : source === 'qa' ? <div className="space-y-2">
-                        <Label htmlFor="knowledgeLib">{t('finetune.datasetQaKnowledge')}</Label>
-                        <QaKnowledgeSelect label={t('finetune.datasetQaKnowledge')} value={qaLibraries} onChange={setQaLibraries} />
-                        <p className="text-sm text-muted-foreground">{t('finetune.datasetQaHint')}</p>
-                    </div> : <>
-                        <div className="space-y-1"><Label htmlFor="dataset-endpoint">{t('finetune.datasetEndpoint')}</Label><Input id="dataset-endpoint" value={connection.endpoint} autoComplete="off" onChange={event => setConnection(old => ({ ...old, endpoint: event.target.value }))} placeholder={endpointPlaceholders[source]} /><p className="text-xs text-muted-foreground">{t('finetune.datasetEndpointHint')}</p></div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">{connectionFields[source].map(key => <div className="space-y-1" key={key}>
-                            <Label htmlFor={`dataset-${key}`}>{t(`finetune.datasetConnection_${source === 'sftp' && (key === 'username' || key === 'password') ? `${key}_required` : key}`)}</Label><Input id={`dataset-${key}`} value={String(connection[key] ?? '')} type={secretFields.has(key) ? 'password' : 'text'} autoComplete="off" onChange={event => setConnection(old => ({ ...old, [key]: event.target.value }))} />
-                        </div>)}</div>
-                        {source === 'sftp' && <p className="text-xs text-muted-foreground">{t('finetune.datasetHostFingerprintHint')}</p>}
-                        {source === 'ftp' && <div className="flex gap-2 items-center"><Checkbox id="dataset-tls" checked={connection.tls ?? false} onCheckedChange={value => setConnection(old => ({ ...old, tls: value === true }))} /><Label htmlFor="dataset-tls">{t('finetune.datasetTLS')}</Label></div>}
-                        <p className="text-xs text-muted-foreground">{t('finetune.datasetCredentialsHint')}</p>
-                        <RadioGroup value={manifestSource} onValueChange={value => { setManifestSource(value); setFile(undefined); }} className="flex flex-wrap gap-4">
-                            {['remote', 'local'].map(value => <div className="flex items-center gap-2" key={value}><RadioGroupItem value={value} id={`manifest-source-${value}`} /><Label htmlFor={`manifest-source-${value}`}>{t(`finetune.datasetManifest_${value}`)}</Label></div>)}
+        <DialogContent className="w-[calc(100vw-32px)] max-w-[600px] max-h-[calc(100dvh-64px)] min-w-0 overflow-hidden flex flex-col" close={!busy} onEscapeKeyDown={event => { if (busy) event.preventDefault(); }} onInteractOutside={event => event.preventDefault()}>
+            <DialogHeader className="shrink-0 pr-6"><DialogTitle>{t('finetune.datasetImport')}</DialogTitle><DialogDescription>{t('finetune.datasetImportHint')}</DialogDescription></DialogHeader>
+            <form onSubmit={event => { event.preventDefault(); void handleImport(); }} className="flex flex-1 flex-col min-h-0 min-w-0 gap-4 overflow-hidden">
+                <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-1">
+                    <fieldset disabled={busy} className="space-y-4 min-w-0">
+                        {onDataTypeChange && <div className="space-y-1"><Label>{t('finetune.datasetCategory')}</Label><Select {...selectLabels} value={importType} disabled={source === 'qa'} onChange={value => { onDataTypeChange(value as TrainingDataType); setFile(undefined); setError(''); }} aria-label={t('finetune.datasetCategory')} options={(['text', 'image_text', 'video_text'] as TrainingDataType[]).map(value => ({ value, label: t(`finetune.type_${value}`) }))} /></div>}
+                        <div className="space-y-1"><Label htmlFor="dataset-name">{t('finetune.datasetImportName')}</Label><Input id="dataset-name" value={name} onChange={event => setName(event.target.value)} placeholder="support-examples" maxLength={100} /></div>
+                        <RadioGroup value={source} onValueChange={handleSourceChange} className="flex flex-wrap gap-x-5 gap-y-3">
+                            {(['local', 'ftp', 'sftp', 's3', 'qa'] as Source[]).map(value => <div className="flex items-center gap-2" key={value}><RadioGroupItem value={value} id={`dataset-source-${value}`} /><Label htmlFor={`dataset-source-${value}`}>{t(`finetune.datasetSource_${value}`)}</Label></div>)}
                         </RadioGroup>
-                        {manifestSource === 'remote' ? <div key="remote-manifest" className="space-y-1"><Label htmlFor="dataset-manifest">{t('finetune.datasetManifestPath')}</Label><Input id="dataset-manifest" value={manifestPath} onChange={event => setManifestPath(event.target.value)} placeholder="datasets/train.json" /></div>
-                            : <div key="local-manifest" className="space-y-1"><Label htmlFor="dataset-local-manifest">{t('finetune.datasetLocalManifest')}</Label><Input id="dataset-local-manifest" type="file" accept=".json,.jsonl" onChange={event => setFile(event.target.files?.[0])} /></div>}
-                        <div className="space-y-1"><Label htmlFor="dataset-media-root">{t('finetune.datasetMediaRoot')}</Label><Input id="dataset-media-root" value={mediaRoot} onChange={event => setMediaRoot(event.target.value)} placeholder="datasets/" /><p className="text-xs text-muted-foreground">{t('finetune.datasetRelativePathHint')}</p></div>
-                    </>}
-                </fieldset>
-                {busy && <p role="status" className="text-sm">{progress !== undefined && progress < 100 ? t('finetune.datasetUploading', { percent: progress }) : t('finetune.datasetImportChecking')}</p>}
-                {error && <p role="alert" className="text-sm text-red-500 break-words">{error}</p>}
-                <DialogFooter><Button type="button" variant="outlined" disabled={busy} onClick={close}>{t('bs:cancel')}</Button><Button type="submit" disabled={busy}>{t('finetune.datasetImportAndCheck')}</Button></DialogFooter>
+                        {source === 'local' ? <div key="local-file" className="space-y-2">
+                            <Label htmlFor="dataset-upload">{t('finetune.uploadDataset')}</Label>
+                            <DatasetFileUpload key={importType} id="dataset-upload" label={t('finetune.uploadDataset')} kind={importType === 'text' ? 'text' : 'package'} file={file} disabled={busy} onChange={value => { setFile(value); setError(''); }} />
+                            <p className="text-sm text-muted-foreground">{t(`finetune.${importType === 'text' ? 'textPackageHint' : importType === 'image_text' ? 'imagePackageHint' : 'videoPackageHint'}`)}</p>
+                            <p className="text-xs text-muted-foreground">{t('finetune.datasetUploadLimitHint')}</p>
+                        </div> : source === 'qa' ? <div className="space-y-2">
+                            <Label htmlFor="knowledgeLib">{t('finetune.datasetQaKnowledge')}</Label>
+                            <QaKnowledgeSelect label={t('finetune.datasetQaKnowledge')} value={qaLibraries} onChange={setQaLibraries} />
+                            <p className="text-sm text-muted-foreground">{t('finetune.datasetQaHint')}</p>
+                        </div> : <>
+                            <div className="space-y-1"><Label htmlFor="dataset-endpoint">{t('finetune.datasetEndpoint')}</Label><Input id="dataset-endpoint" value={connection.endpoint} autoComplete="off" onChange={event => setConnection(old => ({ ...old, endpoint: event.target.value }))} placeholder={endpointPlaceholders[source]} /><p className="text-xs text-muted-foreground">{t('finetune.datasetEndpointHint')}</p></div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">{connectionFields[source].map(key => <div className="space-y-1" key={key}>
+                                <Label htmlFor={`dataset-${key}`}>{t(`finetune.datasetConnection_${source === 'sftp' && (key === 'username' || key === 'password') ? `${key}_required` : key}`)}</Label><Input id={`dataset-${key}`} value={String(connection[key] ?? '')} type={secretFields.has(key) ? 'password' : 'text'} autoComplete="off" onChange={event => setConnection(old => ({ ...old, [key]: event.target.value }))} />
+                            </div>)}</div>
+                            {source === 'sftp' && <p className="text-xs text-muted-foreground">{t('finetune.datasetHostFingerprintHint')}</p>}
+                            {source === 'ftp' && <div className="flex gap-2 items-center"><Checkbox id="dataset-tls" checked={connection.tls ?? false} onCheckedChange={value => setConnection(old => ({ ...old, tls: value === true }))} /><Label htmlFor="dataset-tls">{t('finetune.datasetTLS')}</Label></div>}
+                            <p className="text-xs text-muted-foreground">{t('finetune.datasetCredentialsHint')}</p>
+                            <RadioGroup value={manifestSource} onValueChange={value => { setManifestSource(value); setFile(undefined); }} className="flex flex-wrap gap-4">
+                                {['remote', 'local'].map(value => <div className="flex items-center gap-2" key={value}><RadioGroupItem value={value} id={`manifest-source-${value}`} /><Label htmlFor={`manifest-source-${value}`}>{t(`finetune.datasetManifest_${value}`)}</Label></div>)}
+                            </RadioGroup>
+                            {manifestSource === 'remote' ? <div key="remote-manifest" className="space-y-1"><Label htmlFor="dataset-manifest">{t('finetune.datasetManifestPath')}</Label><Input id="dataset-manifest" value={manifestPath} onChange={event => setManifestPath(event.target.value)} placeholder="datasets/train.json" /></div>
+                                : <div key="local-manifest" className="space-y-1"><Label htmlFor="dataset-local-manifest">{t('finetune.datasetLocalManifest')}</Label><DatasetFileUpload id="dataset-local-manifest" label={t('finetune.datasetLocalManifest')} kind="manifest" file={file} disabled={busy} onChange={value => { setFile(value); setError(''); }} /></div>}
+                            <div className="space-y-1"><Label htmlFor="dataset-media-root">{t('finetune.datasetMediaRoot')}</Label><Input id="dataset-media-root" value={mediaRoot} onChange={event => setMediaRoot(event.target.value)} placeholder="datasets/" /><p className="text-xs text-muted-foreground">{t('finetune.datasetRelativePathHint')}</p></div>
+                        </>}
+                    </fieldset>
+                    {busy && <p role="status" className="text-sm">{progress !== undefined && progress < 100 ? t('finetune.datasetUploading', { percent: progress }) : t('finetune.datasetImportChecking')}</p>}
+                    {error && <p role="alert" className="text-sm text-red-500 break-words">{error}</p>}
+                </div>
+                <DialogFooter className="shrink-0 gap-2"><Button type="button" variant="outlined" color="default" disabled={busy} onClick={close}>{t('bs:cancel')}</Button><Button type="submit" disabled={busy || ((source === 'local' || (source !== 'qa' && manifestSource === 'local')) && !file)}>{t('finetune.datasetImportAndCheck')}</Button></DialogFooter>
             </form>
         </DialogContent>
     </Dialog>;

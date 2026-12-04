@@ -76,11 +76,18 @@ def validate_records(records, modality="text"):
 
 def parse_manifest(raw: bytes, name: str):
     text = raw.decode("utf-8-sig")
-    return (
-        [json.loads(line) for line in text.splitlines() if line.strip()]
-        if name.endswith(".jsonl")
-        else json.loads(text)
-    )
+    if not name.lower().endswith(".jsonl"):
+        return json.loads(text)
+    records = []
+    for number, line in enumerate(text.splitlines(), start=1):
+        if not line.strip():
+            continue
+        try:
+            records.append(json.loads(line))
+        except json.JSONDecodeError as exc:
+            # The decoder sees one row; report its physical position in the uploaded manifest.
+            raise ValueError(f"JSONL line {number}, column {exc.colno}: {exc.msg}") from None
+    return records
 
 
 def _archive(source):
