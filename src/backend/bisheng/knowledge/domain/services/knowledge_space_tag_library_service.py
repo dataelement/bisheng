@@ -1,11 +1,10 @@
-from typing import List, Optional
-
 from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.errcode.knowledge import (
     KnowledgeSpaceTagLibraryInvalidError,
     KnowledgeSpaceTagLibraryNotExistError,
 )
 from bisheng.common.schemas.api import PageData
+from bisheng.core.context.tenant import get_current_tenant_id
 from bisheng.knowledge.domain.models.knowledge_space_tag_library import (
     KnowledgeSpaceTagLibrary,
     KnowledgeSpaceTagLibraryDao,
@@ -15,7 +14,6 @@ from bisheng.knowledge.domain.schemas.knowledge_space_tag_library_schema import 
     KnowledgeSpaceTagLibraryListItem,
 )
 
-
 MAX_LIBRARY_TAGS = 200
 
 
@@ -24,8 +22,8 @@ class KnowledgeSpaceTagLibraryService:
         self.login_user = login_user
 
     @staticmethod
-    def normalize_tags(tags: Optional[List[str]]) -> List[str]:
-        normalized: List[str] = []
+    def normalize_tags(tags: list[str] | None) -> list[str]:
+        normalized: list[str] = []
         for tag in tags or []:
             if tag is None:
                 continue
@@ -33,13 +31,11 @@ class KnowledgeSpaceTagLibraryService:
             if value:
                 normalized.append(value)
         if len(normalized) > MAX_LIBRARY_TAGS:
-            raise KnowledgeSpaceTagLibraryInvalidError(
-                message=f"单个标签库最多只能包含 {MAX_LIBRARY_TAGS} 个标签"
-            )
+            raise KnowledgeSpaceTagLibraryInvalidError(message=f"单个标签库最多只能包含 {MAX_LIBRARY_TAGS} 个标签")
         return normalized
 
     @classmethod
-    def parse_text_tags(cls, content: str) -> List[str]:
+    def parse_text_tags(cls, content: str) -> list[str]:
         return cls.normalize_tags(content.splitlines())
 
     @staticmethod
@@ -73,11 +69,9 @@ class KnowledgeSpaceTagLibraryService:
         )
 
     async def list_libraries(
-        self, page: int = 1, page_size: int = 20, keyword: Optional[str] = None
+        self, page: int = 1, page_size: int = 20, keyword: str | None = None
     ) -> PageData[KnowledgeSpaceTagLibraryListItem]:
-        rows = await KnowledgeSpaceTagLibraryDao.alist(
-            page=page, page_size=page_size, keyword=keyword
-        )
+        rows = await KnowledgeSpaceTagLibraryDao.alist(page=page, page_size=page_size, keyword=keyword)
         total = await KnowledgeSpaceTagLibraryDao.acount(keyword=keyword)
         return PageData(data=[self.to_list_item(row) for row in rows], total=total)
 
@@ -90,14 +84,14 @@ class KnowledgeSpaceTagLibraryService:
     async def create_library(
         self,
         name: str,
-        description: Optional[str],
-        tags: List[str],
+        description: str | None,
+        tags: list[str],
         is_builtin: bool = False,
     ) -> KnowledgeSpaceTagLibraryDetail:
         normalized = self.normalize_tags(tags)
         library = await KnowledgeSpaceTagLibraryDao.ainsert(
             KnowledgeSpaceTagLibrary(
-                tenant_id=self.login_user.tenant_id,
+                tenant_id=get_current_tenant_id(),
                 name=self.normalize_name(name),
                 description=description,
                 tags=normalized,
@@ -111,9 +105,9 @@ class KnowledgeSpaceTagLibraryService:
     async def update_library(
         self,
         library_id: int,
-        name: Optional[str] = None,
-        description: Optional[str] = None,
-        tags: Optional[List[str]] = None,
+        name: str | None = None,
+        description: str | None = None,
+        tags: list[str] | None = None,
     ) -> KnowledgeSpaceTagLibraryDetail:
         library = await KnowledgeSpaceTagLibraryDao.aget(library_id)
         if not library:
@@ -151,18 +145,14 @@ class KnowledgeSpaceTagLibraryService:
         if library.is_builtin:
             raise KnowledgeSpaceTagLibraryInvalidError(message="内置标签库不能删除")
         if library.owner_knowledge_id is not None:
-            raise KnowledgeSpaceTagLibraryInvalidError(
-                message="私有标签库不能从此入口删除"
-            )
+            raise KnowledgeSpaceTagLibraryInvalidError(message="私有标签库不能从此入口删除")
         await KnowledgeSpaceTagLibraryDao.aclear_space_bindings(library_id)
         await KnowledgeSpaceTagLibraryDao.adelete(library_id)
 
     @staticmethod
-    async def validate_bindable_library(library_id: Optional[int]) -> None:
+    async def validate_bindable_library(library_id: int | None) -> None:
         if not library_id:
-            raise KnowledgeSpaceTagLibraryInvalidError(
-                message="开启自动标签时必须绑定非空标签库"
-            )
+            raise KnowledgeSpaceTagLibraryInvalidError(message="开启自动标签时必须绑定非空标签库")
         library = await KnowledgeSpaceTagLibraryDao.aget(library_id)
         if not library:
             raise KnowledgeSpaceTagLibraryNotExistError()
@@ -171,6 +161,4 @@ class KnowledgeSpaceTagLibraryService:
             # private library by id; the dedicated upsert path manages those.
             raise KnowledgeSpaceTagLibraryInvalidError(message="无效的标签库")
         if library.tag_count <= 0 or not library.tags:
-            raise KnowledgeSpaceTagLibraryInvalidError(
-                message="开启自动标签时必须绑定非空标签库"
-            )
+            raise KnowledgeSpaceTagLibraryInvalidError(message="开启自动标签时必须绑定非空标签库")

@@ -276,7 +276,7 @@ async def create_upload_file(
         if not await check_business_action(login_user, resource_type="workflow", resource_id=flow_id, action="visible"):
             await require_business_action(login_user, resource_type="workflow", resource_id=flow_id, action="edit")
         tenant_id = get_current_tenant_id()
-        if tenant_id is None or tenant_id != login_user.tenant_id:
+        if type(tenant_id) is not int or tenant_id <= 0:
             raise HTTPException(status_code=403, detail="Invalid upload tenant")
         file_name = PurePath((file.filename or "upload").replace("\\", "/")).name[-80:]
         validate_knowledge_upload_file_size(file_name, file.size)

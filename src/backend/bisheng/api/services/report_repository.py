@@ -1,6 +1,7 @@
 """Tenant-scoped persistence for legacy report editor records."""
 
 from sqlalchemy import or_
+from sqlalchemy.orm import aliased
 from sqlmodel import select
 
 from bisheng.core.context.tenant import get_current_tenant_id
@@ -12,13 +13,15 @@ from bisheng.user.domain.models.user import User
 
 class ReportRepository:
     @staticmethod
-    def editor_is_active(user_id: int, tenant_id: int) -> bool:
+    def editor_is_active(user_id: int, tenant_id: int, *, target_tenant_id: int) -> bool:
+        target_tenant = aliased(Tenant)
         with get_sync_db_session() as session:
             return (
                 session.exec(
                     select(User.user_id)
                     .join(UserTenant, UserTenant.user_id == User.user_id)
                     .join(Tenant, Tenant.id == UserTenant.tenant_id)
+                    .join(target_tenant, target_tenant.id == target_tenant_id)
                     .where(
                         User.user_id == user_id,
                         User.delete == 0,
@@ -26,6 +29,7 @@ class ReportRepository:
                         UserTenant.status == "active",
                         UserTenant.is_active == 1,
                         Tenant.status == "active",
+                        target_tenant.status == "active",
                     )
                 ).first()
                 is not None

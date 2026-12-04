@@ -1970,7 +1970,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
                 auto_tag_library_id=desired_library_id,
                 auto_tag_custom_tags=desired_custom_tags,
                 user_id=self.login_user.user_id,
-                tenant_id=self.login_user.tenant_id,
+                tenant_id=space.tenant_id,
             )
             space.auto_tag_enabled = resolved_enabled
             space.auto_tag_library_id = resolved_library_id

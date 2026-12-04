@@ -9,6 +9,7 @@ from docx import Document
 from fastapi import HTTPException
 
 from bisheng.api.services import report_editor_security as security
+from bisheng.core.context.tenant import tenant_execution_scope
 
 
 @pytest.fixture
@@ -35,7 +36,8 @@ def source_boundary(monkeypatch):
         ),
         raising=False,
     )
-    return SimpleNamespace(minio=minio, row=row, user=SimpleNamespace(user_id=7, tenant_id=2))
+    with tenant_execution_scope(2):
+        yield SimpleNamespace(minio=minio, row=row, user=SimpleNamespace(user_id=7, tenant_id=2))
 
 
 def editor(**extensions):
