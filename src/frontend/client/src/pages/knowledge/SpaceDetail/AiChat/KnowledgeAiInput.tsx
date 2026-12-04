@@ -6,7 +6,7 @@ import { useSendInputMethod } from "~/hooks/useSendInputMethod";
  * - Standard <textarea> for text input
  * - Tag badge overlays top-left of first line; text-indent clears the badge; outer wrapper scrolls so badge moves with text
  * - '#' key opens TagPicker; selecting a tag sets the badge (max 1)
- * - With tag selected and empty input: first Backspace/Delete highlights tag; second removes it (no extra chrome)
+ * - Backspace at the leading tag highlights it, then removes it
  *
  * Variants (frame only — internal layout is identical):
  * - `box`  (default) standalone floating input — rounded-[20px] white card with subtle
@@ -25,7 +25,7 @@ import {
 } from "react";
 import { SendIcon } from "~/components/svg";
 import AiModelSelect from "~/components/Chat/AiModelSelect";
-import { InlineChatReference } from "~/components/Chat/InlineChatReference";
+import { isPassiveReferenceKey } from "~/components/Chat/Input/useComposerReferenceDeletion";
 import type { BsConfig } from "~/api/chatApi";
 import { TagPicker } from "./TagPicker";
 import {
@@ -37,6 +37,7 @@ import SpeechToTextComponent from "~/components/Voice/SpeechToText";
 import { useGetWorkbenchModelsQuery } from "~/hooks/queries/data-provider";
 import { cn } from "~/utils";
 import { useVoiceDraft } from "~/hooks/Input/useVoiceDraft";
+import "~/components/Chat/inline-chat-reference.css";
 
 export type KnowledgeInputTag = { id: number; name: string };
 
@@ -130,21 +131,24 @@ export function KnowledgeAiInput({
 
   useEffect(() => {
     autoResize();
-  }, [inputText, autoResize]);
+  }, [inputText, badgeIndentPx, autoResize]);
 
   // Reset to single-row when the input is cleared (incl. parent-driven clears on send).
   useEffect(() => {
     if (!inputText) setMultiline(false);
   }, [inputText]);
 
-  // The measured wrapper includes the reference's trailing space.
-  useEffect(() => {
+  // Use the same spacing as the inline reference in the shared composer.
+  useLayoutEffect(() => {
     const el = badgeRef.current;
     if (!selectedTag || !el) {
       setBadgeIndentPx(undefined);
       return;
     }
-    const apply = () => setBadgeIndentPx(el.offsetWidth);
+    const apply = () => {
+      const gap = Number.parseFloat(getComputedStyle(el).marginInlineEnd) || 0;
+      setBadgeIndentPx(el.getBoundingClientRect().width + gap);
+    };
     apply();
     const ro = new ResizeObserver(() => apply());
     ro.observe(el);
@@ -153,11 +157,15 @@ export function KnowledgeAiInput({
 
   useEffect(() => {
     setTagDeleteHighlight(false);
-  }, [selectedTag?.id]);
+  }, [inputText, selectedTag?.id]);
 
-  useEffect(() => {
-    if (inputText.trim()) setTagDeleteHighlight(false);
-  }, [inputText]);
+  useLayoutEffect(() => {
+    const el = textareaRef.current;
+    if (!selectedTag || !el || el.disabled) return;
+    el.focus({ preventScroll: true });
+    // The tag is drawn before the first character of the textarea.
+    el.setSelectionRange(0, 0);
+  }, [selectedTag]);
 
   // Keep the DOM placeholder synchronized when a tag selects the shorter prompt.
   const resolvedPlaceholder = selectedTag
@@ -219,7 +227,8 @@ export function KnowledgeAiInput({
         }
       }
 
-      textareaRef.current?.focus();
+      // Keep the textarea active inside the pick gesture on mobile browsers.
+      textareaRef.current?.focus({ preventScroll: true });
     },
     [availableTags, inputText],
   );
@@ -230,6 +239,26 @@ export function KnowledgeAiInput({
     setSelectedTag(null);
     textareaRef.current?.focus();
   }, []);
+
+  const handleTagDeletion = useCallback((input: HTMLTextAreaElement) => {
+    if (!selectedTag || input.disabled || input.selectionStart !== 0 || input.selectionEnd !== 0) return false;
+    if (tagDeleteHighlight) handleRemoveTag();
+    else setTagDeleteHighlight(true);
+    return true;
+  }, [selectedTag, tagDeleteHighlight, handleRemoveTag]);
+
+  useEffect(() => {
+    const input = textareaRef.current;
+    if (!input) return;
+    const handleBeforeInput = (event: InputEvent) => {
+      if (event.inputType === "deleteContentBackward" && event.cancelable && !event.defaultPrevented
+        && !isComposingRef.current && !event.isComposing && handleTagDeletion(input)) {
+        event.preventDefault();
+      }
+    };
+    input.addEventListener("beforeinput", handleBeforeInput);
+    return () => input.removeEventListener("beforeinput", handleBeforeInput);
+  }, [handleTagDeletion]);
 
   // Handle send
   const handleSend = useCallback(
@@ -249,24 +278,18 @@ export function KnowledgeAiInput({
   // Handle keydown
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-      if (isComposingRef.current) return;
+      if (isComposingRef.current || e.nativeEvent.isComposing || e.keyCode === 229) return;
 
-      const raw = e.currentTarget.value;
-
-      // Empty input + tag: 1st Backspace/Delete highlights tag, 2nd removes it
+      const deletesTag = e.key === "Backspace" || (e.key === "Delete" && !e.currentTarget.value);
       if (
-        selectedTag &&
-        !raw.trim() &&
-        (e.key === "Backspace" || e.key === "Delete")
+        deletesTag && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey &&
+        handleTagDeletion(e.currentTarget)
       ) {
         e.preventDefault();
-        if (tagDeleteHighlight) {
-          handleRemoveTag();
-        } else {
-          setTagDeleteHighlight(true);
-        }
         return;
       }
+
+      if (!isPassiveReferenceKey(e.key)) setTagDeleteHighlight(false);
 
       // Enter to send (no Shift)
       if (e.key === "Enter" && !e.shiftKey) {
@@ -280,13 +303,10 @@ export function KnowledgeAiInput({
           setShowPicker(false);
           return;
         }
-        if (tagDeleteHighlight) {
-          e.preventDefault();
-          setTagDeleteHighlight(false);
-        }
+        if (tagDeleteHighlight) e.preventDefault();
       }
     },
-    [showPicker, handleSend, selectedTag, tagDeleteHighlight, handleRemoveTag],
+    [showPicker, handleSend, tagDeleteHighlight, handleTagDeletion],
   );
 
   const modelSelect = (
@@ -360,9 +380,9 @@ export function KnowledgeAiInput({
         stacked ? "flex-col gap-2" : "items-center gap-2",
       )}
     >
-      {/* Tag picker — floats above the input as a popover so single-row height stays compact */}
+      {/* The absolute anchor is inside the one-pixel input border. */}
       {showPicker && (
-        <div className="absolute bottom-full left-0 right-0 z-20 mb-2 px-3">
+        <div className={cn("absolute bottom-full z-20 mb-[5px]", variant === "box" ? "-inset-x-px" : "inset-x-0")}>
           <TagPicker
             tags={availableTags
               .filter((t) => !selectedTag || t.id !== selectedTag.id)
@@ -390,17 +410,18 @@ export function KnowledgeAiInput({
           ref={outerScrollRevealRef}
           className="max-h-48 overflow-y-auto overflow-x-hidden scrollbar-on-scroll"
         >
-          <div className="relative">
+          <div className="relative text-sm leading-5">
             {selectedTag && (
               <span
                 ref={badgeRef}
-                className={cn(
-                  "absolute left-0 top-0 z-10 inline-flex max-w-[90%] text-sm leading-5",
-                  tagDeleteHighlight && "rounded-sm bg-blue-50 ring-1 ring-inset ring-blue-500",
-                )}
-                aria-selected={tagDeleteHighlight}
+                className="dsh-inline-reference absolute start-0 top-0 z-10 box-border"
+                style={{ maxWidth: "min(240px, 90%)" }}
+                data-reference-kind="tag"
+                data-selected={tagDeleteHighlight ? "" : undefined}
               >
-                <InlineChatReference kind="tag" label={`#${selectedTag.name}`} />
+                <span className="dsh-inline-reference-label">
+                  #{selectedTag.name}
+                </span>
               </span>
             )}
             <textarea
@@ -408,7 +429,13 @@ export function KnowledgeAiInput({
               value={inputText}
               onChange={handleInput}
               onKeyDown={handleKeyDown}
+              onPointerDown={() => setTagDeleteHighlight(false)}
+              onSelect={(event) => {
+                const { selectionStart, selectionEnd } = event.currentTarget;
+                if (selectionStart !== 0 || selectionEnd !== 0) setTagDeleteHighlight(false);
+              }}
               onCompositionStart={() => {
+                setTagDeleteHighlight(false);
                 voice.compositionStart();
                 isComposingRef.current = true;
               }}
@@ -417,7 +444,10 @@ export function KnowledgeAiInput({
                 isComposingRef.current = false;
               }}
               onFocus={() => onFocusChange?.(true)}
-              onBlur={() => onFocusChange?.(false)}
+              onBlur={() => {
+                setTagDeleteHighlight(false);
+                onFocusChange?.(false);
+              }}
               disabled={disabled || isStreaming}
               placeholder={resolvedPlaceholder}
               rows={1}
@@ -426,6 +456,7 @@ export function KnowledgeAiInput({
                 textIndent: selectedTag ? `${badgeIndentPx ?? 0}px` : undefined,
               }}
               data-testid="knowledge-ai-input"
+              data-composer-chip-selected={tagDeleteHighlight ? "" : undefined}
             />
           </div>
         </div>
