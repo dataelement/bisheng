@@ -306,9 +306,9 @@ class MemoryService:
     async def clear(self, ctx: MemoryContext) -> None:
         """Hard delete everything of this user in this tenant (AC-93); re-entrant.
 
-        Order: index, objects, turn records and snapshots, item rows, then push
-        every registered session's watermark so cleared conversations are not
-        consolidated again (decision 7).
+        Order: index, objects, then one transaction that pushes every registered
+        session's watermark (decision 7) and deletes turn records, snapshots and
+        item rows.
         """
         async with _db.async_session() as s:
             keys = await ItemRepository.list_detail_keys(s, ctx)
@@ -317,18 +317,14 @@ class MemoryService:
             await self.details.delete(key)
         await self.details.delete_user(ctx)
         async with _db.async_session() as s:
+            # Watermarks first: this locks the cursor rows a consolidation commit locks
+            # first too, so an in-flight run either commits before this delete or sees
+            # the moved watermark and drops its pre-clear results (AC-93).
+            await CursorRepository.advance_all_for_user(s, ctx.tenant_id, ctx.user_id)
             await TurnRecordService.delete_user(ctx, session=s)
             removed = await ItemRepository.delete_all(s, ctx)
             await SettingRepository.bump_rev(s, ctx)
             await s.commit()
-        await CursorRepository.advance_all_for_user(ctx.tenant_id, ctx.user_id)
-        try:
-            from bisheng.memory.domain.services.consolidator import clear_marker_key
-
-            # A consolidation run already in flight must not write pre-clear results back.
-            await self.kv.set(clear_marker_key(ctx.tenant_id, ctx.user_id), uuid.uuid4().hex, 86400)
-        except Exception:
-            logger.exception("memory: setting the clear marker failed")
         await self.audit.record(ctx, "clear", [])
         await self.metrics.incr(ctx, m.DELETED, removed)
 

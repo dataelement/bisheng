@@ -36,11 +36,6 @@ def lock_key(tenant_id: int, user_id: int) -> str:
     return f"memory:consolidate:{tenant_id}:{user_id}"
 
 
-def clear_marker_key(tenant_id: int, user_id: int) -> str:
-    """Changes every time the user clears their memory; a run compares it before committing."""
-    return f"memory:cleared:{tenant_id}:{user_id}"
-
-
 class Consolidator:
     def __init__(self, service, kv, metrics: m.MemoryMetrics, content_fn, extra_steps=None):
         self.service = service
@@ -107,18 +102,19 @@ class Consolidator:
                 await CursorRepository.finish(row.chat_id, end_id)
                 return
             ctx.turn_id = None
-            started = await self._clear_marker(ctx)
             result = await self.content_fn(ctx, row, end_id) if end_id > row.watermark_message_id else []
             # The content step may stop early on a very long backlog; it then reports the
             # last message it actually read, and the rest waits for the next run.
             ops, consumed_end = result if isinstance(result, tuple) else (result, end_id)
-            if await self._clear_marker(ctx) != started:
-                # The user cleared their memory while this run was working on pre-clear
-                # messages: drop the results (AC-93); the clear already moved the watermark.
-                await CursorRepository.release_running([row.chat_id])
-                return
             await keep_lock()
             async with _db.async_session() as s:
+                # Only this run moves the watermark under the user lock; anything else that
+                # moved it (a clear, memory switched off) makes these results stale (AC-93).
+                # The row lock makes the check and the commit atomic against a clear.
+                if await CursorRepository.lock_watermark(s, row.chat_id) != row.watermark_message_id:
+                    await s.rollback()
+                    await CursorRepository.release_running([row.chat_id])
+                    return
                 new_items = await self.service.apply_operations(s, ctx, ops)
                 await CursorRepository.finish(row.chat_id, consumed_end, session=s)
                 if new_items or any(op.get("op") == "pin" for op in ops):
@@ -129,9 +125,6 @@ class Consolidator:
             raise
         except Exception as exc:  # noqa: BLE001 - any failure is retried with backoff (AC-45)
             await self._record_failure(row.tenant_id, row.user_id, row, exc, config, now, ctx=ctx)
-
-    async def _clear_marker(self, ctx) -> str | None:
-        return await self.kv.get(clear_marker_key(ctx.tenant_id, ctx.user_id))
 
     async def _record_failure(self, tenant_id, user_id, row, exc, config, now, ctx=None, retry=True):
         from bisheng.memory.domain.ports import MemoryContext
