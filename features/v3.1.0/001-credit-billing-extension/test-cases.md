@@ -4,10 +4,11 @@
 
 - 已确认规格：[spec.md](./spec.md)（2026-11-24 确认，覆盖 `AC-01` ~ `AC-32`）。
 - 设计复查：[design.md](./design.md)（2026-11-25 确认，已将接口路径、权限入口、错误码渲染、数据表与观察方法同步至下方用例；无需求与设计冲突）。
-- 目标版本与构建：`v3.1.0` / 待实现（规划分支 `feat/v3.1.0/001-credit-billing-extension`）。
+- 目标版本与构建：`v3.1.0`；2026-12-04 跨租户计费补充修复基于 `feat/3.1.0@ec8c510fba`，分支 `codex/fix-tenant-space-vibe-credits-20261204`。
 - 其他依据：《积分扣费扩展-需求文档与界面原型 v1.0》（2026-11-19）、《积分扣费扩展-技术实现与评审文档 v1.0》（2026-11-24 评审定稿）。
 - 代码核对：`feat/3.1.0@79c40fdc4a`；已核实 `dsh/domain/services/chat_credits.py`、`tool/domain/services/executor.py`、`open_api/domain/services/model_gateway_service.py`、`open_api/domain/services/model_range_policy.py`、`linsight/domain/task_exec.py`、`worker/workflow/tasks.py`、`platform/src/pages/BuildPage/tools/ToolItem.tsx`、`client/src/pages/appChat/useWebsocket.ts`；新增表/接口/前端弹框均为规格与设计推导，待实现后复验。
 - 覆盖范围：覆盖工具设价管理与权限、工具换算与实时扣费/拦截、任务模式单周期豁免、助手/工作流/调试/免登录计费、开放 API 免计费与托管应用 OBO 计费、账本对账恢复、全局总开关与双库兼容；不含员工端工具价格展示及新统计报表（本期排除）。
+- 2026-12-04 补充：按用户确认的跨租户方案更新 AC-23/AC-24、TC-CBE-015，并补充 TC-CBE-019～022；自动化验证范围与证据见 [修复记录](../../../docs/reviews/tenant-space-vibe-credits-20261204.md)。表中执行状态留给部署后的人工验收，不能由隔离集成测试代填。
 
 ## 环境、账号与测试数据
 
@@ -43,10 +44,14 @@
 | TC-CBE-012 | 工作流节点级实时扣费、中途拦截与卡片展示 | P0 | `CFG-SWITCH=true`；`APP-WF` 包含「大模型节点 1 → 收费工具节点（2 积分）→ 大模型节点 2」；`U-EMP` 剩余 `1` 积分 | 1. `U-EMP` 在工作台启动 `APP-WF`。<br>2. 观察节点 1、工具节点、节点 2 的执行与扣费情况，以及工作台界面呈现。<br>3. 在 `U-EMP` 余额已为 `0` 时再次点击运行 `APP-WF`。 | 1. 节点 1 与收费工具节点实时校验并扣费；当余额在工具节点扣至超额后，大模型节点 2 执行前立即被 `26121` 拦截中止，工作流置为失败，已发生节点的扣费保留。<br>2. 工作台运行消息末尾直接渲染 `ChatErrorCard`（不只弹 toast）。<br>3. 余额为 `0` 时再次点击运行立即拦截并渲染 `ChatErrorCard`。 | 待执行 | — |
 | TC-CBE-013 | 构建页调试与免登录分享计费与隔离 | P0 | `CFG-SWITCH=true`；`APP-ASST` / `APP-WF` 开启免登录并指定本租户 `U-GUEST-OP` | 1. `U-EMP` 在管理后台「构建」页调试他人搭建的 `APP-ASST` 与 `APP-WF`。<br>2. 匿名访客打开免登录分享链接使用 `APP-ASST` 与 `APP-WF`。<br>3. 将 `U-GUEST-OP` 额度调至用完后，访客再次访问。 | 1. 调试消耗（模型与工具）计入当前调试者 `U-EMP`，用完即拦。<br>2. 免登录调用计入本租户 `U-GUEST-OP`（`dsh_model_call` / `dsh_tool_call` 记录对应来源）。<br>3. `U-GUEST-OP` 额度用完后访客被 `26121` 拦截，免登录页渲染 `ChatErrorCard`。 | 待执行 | — |
 | TC-CBE-014 | 开放 API 全场景免计费（含深度研究行为反转） | P0 | `CFG-SWITCH=true`；`U-EMP` 本月积分已用完（`remaining = 0`） | 1. 使用 `KEY-OPENAPI`（服务账号模式与代 `U-EMP` 模式）分别调用助手、工作流、深度研究（任务模式）与模型网关（含触发收费工具）。<br>2. 检查响应结果、`U-EMP` 本月已用及 `dsh_model_call` / `dsh_tool_call`。 | 1. 全部开放 API 调用正常执行成功，不被 `26121` 拦截。<br>2. `U-EMP` 本月已用积分无变化，不写入积分账本与明细表（开放 API 调深度研究不再扣员工分）。 | 待执行 | — |
-| TC-CBE-015 | 托管应用 OBO 令牌扣访问人、无令牌/预览扣负责人与过期拒绝 | P0 | `CFG-SWITCH=true`；`APP-HOSTED` 归属 `U-APP-OWNER`；`U-EMP` 为访问人 | 1. `APP-HOSTED` 携带 `U-EMP` 的有效 `X-BiSheng-Access-Token` 调 `/api/v2/model/v1/chat/completions`（余额充足与余额用完各测一次）。<br>2. 不带令牌调模型网关，以及审批人发起上线审批「预览试用」调模型网关。<br>3. 携带过期或伪造的 `X-BiSheng-Access-Token` 调模型网关。 | 1. 带有效令牌扣 `U-EMP` 积分；`U-EMP` 用完时返回 HTTP 429、`error.type="rate_limit_error"`、`error.code="credit_exhausted"`、`error.bisheng_code=26121`。<br>2. 无令牌与审批预览试用均扣 `U-APP-OWNER` 积分（不扣审批人）。<br>3. 过期/伪造令牌维持报错拒绝（错误码 `26504`），不降级扣负责人。 | 待执行 | — |
+| TC-CBE-015 | 托管应用 OBO 令牌扣访问人、无令牌/审批预览扣负责人与过期拒绝 | P0 | `CFG-SWITCH=true`；`APP-HOSTED` 归属 `U-APP-OWNER`；`U-EMP` 为访问人 | 1. `APP-HOSTED` 携带 `U-EMP` 的有效 `X-BiSheng-Access-Token` 调 `/api/v2/model/v1/chat/completions`（余额充足与余额用完各测一次）。<br>2. 不带令牌调模型网关，以及审批人发起上线审批「预览试用」调模型网关。<br>3. 携带过期或伪造的 `X-BiSheng-Access-Token` 调模型网关。 | 1. 带有效令牌扣 `U-EMP` 所属租户的个人积分；`U-EMP` 用完时返回 HTTP 429、`error.type="rate_limit_error"`、`error.code="credit_exhausted"`、`error.bisheng_code=26121`。<br>2. 无令牌与审批预览试用均扣 `U-APP-OWNER` 所属租户的个人积分（不扣审批人）。<br>3. 过期/伪造令牌维持报错拒绝（错误码 `26504`），不降级扣负责人。 | 待执行 | — |
 | TC-CBE-016 | 统一账本守恒校验与故障恢复一致性 | P0 | `CFG-SWITCH=true`；`U-EMP` 当月同时产生了模型扣费与收费工具扣费 | 1. 查询 `U-EMP` 本月实时余额，并由管理员修改其配额规则（触发 `policy.lua` `install`）。<br>2. 清空该用户 Redis 账本键模拟 Redis 重建，再次发起模型调用与余额查询。<br>3. 核对 `dsh_monthly_usage` 的 `usage_type`（`MODEL`/`TOOL`）与重建后余额。 | 1. 查余额与改配额均成功，不触发 `incomplete_model_ledger`。<br>2. 自动恢复合并读取 `dsh_model_call` 与 `dsh_tool_call` 重建 `:models`、`:tools` 与 `:month.used`，恢复前后余额完全一致。<br>3. `dsh_monthly_usage` 按 `usage_type` 分别记录模型与工具月度汇总，历史仅含模型的月份兼容正常。 | 待执行 | — |
 | TC-CBE-017 | 全局「积分与计费总开关」关闭与重新开启 | P0 | 将 `CFG-SWITCH`（`credit_billing.enabled`）置 `false` 重启；`U-EMP` 此前额度已用完（`remaining = 0`） | 1. 检查 `GET /api/v1/dsh/browser-config`、管理后台页面、网页工作台侧边栏与桌面客户端登录/对话。<br>2. `U-EMP` 通过网页端、桌面端、助手、工作流、收费工具与托管应用发起调用。<br>3. 将 `credit_billing.enabled` 改回 `true` 重启，发起新调用并核对账本。 | 1. 桌面端仍可正常登录与调用平台可见模型；`browser-config` 返回 `credit_billing_enabled=false`；前端隐藏余额、倍率、后台积分设置/规则/用量与工具价格列/「设置价格」按钮。<br>2. 所有场景均不扣费、不拦截 `26121`，保留平台模型可见范围。<br>3. 重开后从开启时刻起恢复扣费，关闭期间调用不追溯补扣，存量账本连续可用。 | 待执行 | — |
 | TC-CBE-018 | 存量配置兼容、旧版桌面客户端与双库迁移校验 | P1 | 准备含旧 `dsh.enabled` 字段的 YAML 配置、旧版桌面客户端、MySQL 与 DM8（回归环境）数据库 | 1. 使用保留旧 `dsh.enabled` 字段的配置启动新版本服务端。<br>2. 在 MySQL 与 DM8 上执行 Alembic 升级迁移（含 `dsh_monthly_usage` 唯一键重建）。<br>3. 使用旧版桌面客户端连接新服务端发起普通对话。 | 1. 服务端平滑启动，不因旧字段报配置校验错误。<br>2. MySQL 与 DM8 迁移均成功，新表租户过滤生效。<br>3. 旧版桌面客户端原有功能不受影响。 | 待执行 | — |
+| TC-CBE-019 | 跨租户访问与超管管理预览扣个人账户 | P0 | 应用与访问人属于不同租户；两租户设置不同币种、积分单价和汇率；应用声明包含收费私有模型或 Root 共享模型 | 1. 普通访问人经有效令牌访问应用，分别执行普通和流式模型调用，调用前后查询 `/api/v1/dsh/me/credits`。<br>2. 全局超管管理预览同一应用并调用模型。<br>3. 核对模型金额价格快照、个人明细与月度汇总；使用 Root 共享模型时核对应用租户的价格副本。 | 1. 两类访问均扣访问人或管理预览人所属租户的个人积分，余额实时减少。<br>2. 金额价格取应用租户，积分换算取个人账户租户；应用租户无重复扣费。<br>3. 模型执行、声明与开放 API 调用记录仍属应用租户，不向个人租户开放模型配置。 | 待执行 | — |
+| TC-CBE-020 | 跨租户个人额度与失效归属拒绝 | P0 | 沿用 TC-CBE-019；可调整访问人/超管额度、当前成员关系及应用模型上线状态 | 1. 将个人额度设为 0，分别以普通访问人与超管调用。<br>2. 给有限额度，先实际用完再调用一次。<br>3. 禁用访问人/其所属租户，或使当前归属失效；另测撤回应用模型后再调。 | 1. 有限额度用完均在提供方执行前返回 429/26121，超管权限及继承的任务免拦截状态不能绕过。<br>2. 身份或模型失效不执行提供方、不生成扣费，不降级扣应用负责人，也不借个人租户权限放行应用模型。 | 待执行 | — |
+| TC-CBE-021 | 流式中断与调用中变更保持冻结账户 | P0 | 沿用 TC-CBE-019；模型能报告已消耗 usage，可控制流中断与设置变更 | 1. 收到已报告 usage 的流式片段后关闭或取消请求。<br>2. 流式调用进行中修改个人积分设置，完成后再发新请求。<br>3. 另一次流式调用进行中迁移访问人所属租户，完成后再调用。 | 1. 已报告消耗按冻结个人账户结算一次，调用记录为断开状态。<br>2. 进行中调用沿用原价格快照，新请求才采用新积分设置。<br>3. 进行中调用仍记原所属租户，新请求才记新归属；执行始终在应用租户。 | 待执行 | — |
+| TC-CBE-022 | 并发跨租户隔离、重复投影及个人账本恢复 | P0 | 两名已授权访问人属于不同租户；已产生可投影模型消耗；只能操作专用测试 Redis 键 | 1. 两名访问人并发发起普通/流式调用。<br>2. 对消费事件重复执行 SQL 投影。<br>3. 完成投影后仅移除专用测试用户的 Redis 键，再查询个人余额。 | 1. 两个人账户分别按各自租户积分设置扣分，互不串账。<br>2. 每个请求仅一条明细、一次月汇总扣费。<br>3. 自动恢复从个人租户的 SQL 用量重建相同余额，无应用租户重复扣费。 | 待执行 | — |
 
 ## 用例依据与待确认项
 
@@ -70,3 +75,7 @@
 | TC-CBE-016 | AC-25, AC-26 | `design.md §3 决策 1`、`design.md §5 坑 1/4`、`dsh/domain/repositories/usage.py`（拟实现） | 无 |
 | TC-CBE-017 | AC-27, AC-28, AC-29 | `design.md §3 决策 7`、`core/config/settings.py`、`dsh/api/endpoints/models.py`（拟实现） | 无 |
 | TC-CBE-018 | AC-30, AC-31 | `design.md §2`、`design.md §5 坑 6`、`alembic/versions/`（拟实现） | DM8 实库迁移验证依赖中央 Linux 回归环境 |
+| TC-CBE-019 | AC-23, AC-24 | `design.md §3 决策 5`、`chat_credits._start_hosted_app`、`test_e2e_vibe_personal_billing.py` | 隔离集成已覆盖；部署后核对真实身份链与页面余额 |
+| TC-CBE-020 | AC-23 | `read_current_person_records`、`read_personal_credit_policy`、`test_e2e_vibe_personal_billing.py` | 隔离集成已覆盖；真实 Gateway/OpenFGA 需部署验收 |
+| TC-CBE-021 | AC-23 | `chat_credits.finish`、`ModelGatewayService._stream`、`test_e2e_vibe_personal_billing.py` | 隔离集成已覆盖流式关闭与取消 |
+| TC-CBE-022 | AC-23, AC-26 | `DshUsageRepository.project_batch`、`AutomaticQuotaRecovery`、`test_e2e_vibe_personal_billing.py` | 真实 Redis + SQLite 已覆盖；MySQL/DM8 实库验收另行执行 |

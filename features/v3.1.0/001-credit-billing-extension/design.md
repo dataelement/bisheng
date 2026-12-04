@@ -8,7 +8,7 @@
 
 **关联**: [spec.md](./spec.md) · [release-contract.md](../release-contract.md) · [test-cases.md](./test-cases.md) · [tasks.md](./tasks.md)  
 **版本**: v3.1.0（F001-credit-billing-extension）  
-**最后更新**: 2026-12-01（补充已准入管理员用量的落库边界）
+**最后更新**: 2026-12-04（按用户确认将 Vibe 跨租户调用记入访问人所属租户的个人账户）
 
 ---
 
@@ -101,6 +101,12 @@
 - **原因**：防止恶意伪造/过期令牌将费用转嫁给应用负责人；同时复用 `open_api/api/exception_handlers.py` 的 `_OPENAI_ERROR_BY_CODE` 将 `26121` 直接渲染为 OpenAI 兼容 HTTP 429 (`credit_exhausted`)，无需新申请 `265xx` 错误码。
 - **何时该重新考虑**：若开放 API 后续上线商业化按调用方计费（服务账号配额池），再移除非 `hosted_app` 的 `open_api_unbilled` 豁免。
 
+**个人账户归属（2026-12-04 用户确认）**：有效访问人和管理预览人均扣其唯一当前所属租户的个人积分；审批预览和无访问人后台调用扣应用负责人的个人积分。复用人员应用层 `read_current_person_records` 解析当前归属，历史 `UserTenant.status=active` 行不作为依据；账号、当前成员关系或租户失效，以及归属不唯一时拒绝调用，不降级换人。全局超管也按个人额度规则实时校验，不能继承管理调用或任务模式的免拦截标记。
+
+**授权与定价边界**：模型声明、上线/共享状态、模型执行和开放 API 调用记录仍在应用租户；调用前在该租户直读有效模型金额单价（含 Root 共享模型的应用租户价格副本），再进入已有 `profile_scope(扣费人所属租户)`，读取个人额度以及该租户的币种、汇率、积分单价并生成冻结快照。`read_personal_credit_policy` 仅提供已有个人额度策略，不扩大应用模型范围，也不把应用私有模型加入访问人所属租户的可选模型。沿用统一 Redis/SQL 账本，按冻结的租户与用户键准入、结算、投影、恢复；流式调用退出和取消时关闭模型生成器，以事件捕获的租户结算。后续改价或人员迁移仅影响新调用。
+
+**选择原因**：原路径取得了正确用户 ID，但账记在应用租户；个人余额按账号所属租户查询，超管又走不比较个人额度的管理路径，无法满足个人扣分。直接把应用租户的微积分转记到个人租户会混用币种与积分单价，因此冻结应用金额价格，再按个人账户的积分设置换算。未来若提供应用赞助或租户共用额度池，再单独定义付款责任与预算规则；本次只对新调用生效，不重算历史账本。
+
 ### 决策 6：免登录运行身份多租户隔离
 
 - **备选**：
@@ -114,7 +120,7 @@
 
 **当前归属与默认账号围栏（2026-12-03）**：候选、保存和运行统一使用人员应用层的 `read_current_person_records`，要求有效账号的唯一当前租户与应用租户一致；`UserTenant.status=active` 的历史成员行不能证明当前归属。系统默认、历史已选与搜索保留项也必须先过此检查，不能补回跨租户超管或失效人员。保存启用状态时，即使账号未变更或恢复系统默认，也复核实际生效人员；关闭不合规旧配置仍允许。页面不显示失效人员 ID 为选中值，系统默认不在本租户时禁用恢复按钮，三语提示统一为该人员当前不可用。执行入口再次校验；不自动改写存量配置。Root 同租户既有默认及本租户有效管理员/成员保持原范围。
 
-**已准入用量的落库边界（2026-12-01）**：上述成员约束用于免登录入口的身份准入。已登录全局管理员沿现有 `require_model_operator`、模型归属/共享/上线校验和 `read_ledger_policy` 路径，在选中租户记录自己的模型调用；该路径不要求成为选中租户成员，也不分配成员积分额度。`DshUsageRepository.project_batch` 消费可信调用事件，只核对事件与 worker 租户一致并完成记账。没有用户策略或成员行可锁时，锁住仍保留的目标 `Tenant` 行，串行化首次明细/月汇总插入；不得因缺少成员关系阻断已准入事件落库。该处理同时支持 Redis 不可用时直接 SQL 记账，以及历史成员的存量用量。
+**已准入用量的落库边界（2026-12-01；2026-12-04 区分 Vibe）**：上述成员约束用于免登录入口的身份准入。非托管应用的已登录全局管理员沿现有 `require_model_operator`、模型归属/共享/上线校验和 `read_ledger_policy` 路径，在选中租户记录自己的模型调用；该路径不要求成为选中租户成员，也不分配成员积分额度。Vibe 托管应用改按决策 5 的个人账户归属准入，不走此管理员豁免。`DshUsageRepository.project_batch` 消费可信调用事件，只核对事件与 worker 租户一致并完成记账。没有用户策略或成员行可锁时，锁住仍保留的目标 `Tenant` 行，串行化首次明细/月汇总插入；不得因缺少成员关系阻断已准入事件落库。该处理同时支持 Redis 不可用时直接 SQL 记账，以及历史成员的存量用量。
 
 ### 决策 7：取消 `settings.dsh.enabled`，解耦全局「积分与计费总开关」
 
@@ -147,7 +153,7 @@
 
 4. **托管应用与开放 API 分流**：
    - `/api/v2` 入口根据 `OpenApiPrincipal.actor_kind` 分流：非 `hosted_app`（`service_account` / `natural_person`）设置 `open_api_unbilled=True`，透传至 Celery `OpenApiExecutionSnapshot` 与深度研究 `api_meta`（`channel == "open_api_v2"`），模型与工具扣费均跳过；
-   - `hosted_app` 调用 `ModelGatewayService`：`resolve_range_and_subject()` 维持令牌验签（过期/伪造抛 `26504`）；`_instantiate()` 置 `admin_selected=True`，扣费人按 `preview_session_id -> preview_capability_user_id`（管理预览为预览人，审批预览为应用负责人）、`subject.subject_kind == "user" -> subject.subject_id`、`app_self -> resource_owner_user_id` 取值。用量归属应用所在租户；全局超管跨租户管理预览仍以真实超管用户 ID 记在该应用租户，不转写 Root 个人账本。个人积分接口 `/dsh/me/credits` 及个人用量按账号归属租户查询，不能用 Root 个人页面的变化判断子租户是否已入账；`_invoke` / `_stream` 捕获 `DshMonthlyTokenLimitExceededError` 记 `RESULT_LIMIT_EXCEEDED` 并交由 `render_openai_error` 返回 HTTP 429 + `code: "credit_exhausted"` + `bisheng_code: 26121`。
+   - `hosted_app` 调用 `ModelGatewayService`：`resolve_range_and_subject()` 维持令牌验签（过期/伪造抛 `26504`）；`_instantiate()` 置 `admin_selected=True`，扣费人按 `preview_session_id -> preview_capability_user_id`（管理预览为预览人，审批预览为应用负责人）、`subject.subject_kind == "user" -> subject.subject_id`、`app_self -> resource_owner_user_id` 取值。`chat_credits._start_hosted_app` 在应用租户复核模型目录并读取有效金额单价，在扣费人当前所属租户读取个人额度及积分设置、冻结 `UsageEvent`；提供方调用仍回到应用租户执行。结算及投影按事件中的个人账户归属，`/dsh/me/credits` 能读取同一账户的实时消耗；`_invoke` / `_stream` 捕获 `DshMonthlyTokenLimitExceededError` 记 `RESULT_LIMIT_EXCEEDED` 并交由 `render_openai_error` 返回 HTTP 429 + `code: "credit_exhausted"` + `bisheng_code: 26121`。
 
 5. **总开关关闭流（`settings.credit_billing.enabled == False`）**：
    - `chat_credits.governed()` 返回 `False`，`ToolExecutor` 跳过读价与扣费；
@@ -198,7 +204,7 @@
 | 9 | **运行身份候选准入与管理员提示是不同判断** | 复用同一判断会排除已允许的本租户管理员，或在放开选择时丢失管理员权限提示 | `guest_link.py:_is_forbidden_operator` 仅拒绝新增全局超管；`_operator_is_admin` 保留管理员提示；`test_guest_tenant_admin_operator.py` 覆盖选择、保存、执行与成员失效拒绝 |
 | 10 | **工具价格列表与保存必须使用同一管理租户准入** | 列表若声明为 `identity`，超管切到子租户后仍读取根租户价格，而保存已写入子租户；表现为同一租户不同管理员看到不同价格 | `dsh/api/router.py` 将列表与保存统一声明为 `tenant`；`test_tool_pricing.py` 通过真实路由准入与租户过滤验证根租户、管理子租户和普通子租户用户读取 |
 | 11 | **历史 `UserTenant` 行的 status 仍可能为 active，默认与历史候选也可能来自其它租户** | 只检查旧成员行或强行补回保留项，会让子租户借用 Root 超管身份；只校验新选择还会漏掉未变更和恢复默认 | `guest_link.py`、`guest_policy.py` 复用 `read_current_person_records`，在候选、启用保存和执行检查唯一当前归属；`test_guest_operator_current_tenant.py` 用真实 SQL 覆盖历史行和默认账号 |
-| 12 | **全局超管管理预览子租户 Vibe 应用的用量属于应用租户，个人页面查询账号归属租户** | 只看 Root 个人积分会把已记在子租户、真实超管名下的消耗误判为漏扣；`unmetered` 仅跳过个人额度拦截，仍按模型价格结算 | `ModelGatewayService._instantiate`、`chat_credits.start/finish`、`DshSelfService`；定向回归见 `test_gateway_credit_billing.py` 和 `test_chat_credits.py` |
+| 12 | **Vibe 执行租户与个人付款租户可能不同** | 只传正确用户 ID 仍会把消耗记在应用租户；沿用超管 `unmetered` 会绕过个人额度；整段切换到个人租户又会混用模型目录与价格 | `chat_credits._start_hosted_app` 分别读取应用模型单价和个人积分设置，冻结个人账户；`finish` 按事件租户结算，网关关闭流时显式关闭模型生成器。真实 Redis/SQL 回归见 `test_e2e_vibe_personal_billing.py` |
 
 ---
 
@@ -262,4 +268,4 @@
 | 2026-12-02 | 允许有效的本租户管理员作为免登录运行身份，分离候选准入与管理员提示 | 用户确认允许本租户管理员作为运行身份；保留跨租户成员拒绝 |
 | 2026-12-03 | 工具价格列表与保存统一使用管理租户准入，补充跨身份读取隔离回归 | 修复超管切到子租户后价格列表仍显示根租户配置 |
 | 2026-12-03 | 免登录候选、启用保存及执行按唯一当前租户检查，系统默认和历史保留项不例外；限制无效默认恢复并同步三语提示 | 用户要求子租户不能跨租户选择超管；原保留候选及未变更账号路径会绕过归属检查，历史成员行不代表当前身份 |
-| 2026-12-04 | 按现行源码区分管理预览与审批预览的扣费人，说明跨租户超管记账和个人查询范围；补充回归，不改计费规则 | 排查管理预览后个人积分未变化，避免将租户查询范围差异误判为漏扣 |
+| 2026-12-04 | 按用户确认，Vibe 有效访问人及管理预览人扣唯一当前所属租户的个人积分，审批预览/无令牌扣负责人；应用模型单价结合个人积分设置换算，账户和价格按调用冻结 | 修复正确用户 ID 仍记在应用租户、超管个人余额不变和额度豁免的问题；补充真实 Redis/SQL、流式关闭/取消、并发和恢复验证 |

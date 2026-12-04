@@ -37,6 +37,7 @@ from bisheng.common.errcode.server import (
     LlmProviderDeletedError,
 )
 from bisheng.core.logger import trace_id_var
+from bisheng.dsh.domain.services import chat_credits
 from bisheng.llm.domain.services.model_catalog import (
     ResolvedModel,
     list_callable_chat_models,
@@ -61,7 +62,6 @@ from bisheng.open_api.domain.schemas.model_gateway import (
     ModelObject,
     new_request_id,
 )
-from bisheng.dsh.domain.services import chat_credits
 from bisheng.open_api.domain.services.model_call_record_writer import model_call_record_writer
 from bisheng.open_api.domain.services.model_range_policy import (
     HOSTED_APP_ACTOR_KIND,
@@ -286,11 +286,11 @@ class ModelGatewayService:
         include_usage = bool(req.stream_options and req.stream_options.include_usage)
 
         async def generate() -> AsyncIterator[str]:
-            yield assembler.role_prelude()
             result = RESULT_SUCCESS
             error: ModelFaceError | None = None
             usage = None
             try:
+                yield assembler.role_prelude()
                 if first_chunk is not None:
                     line = assembler.next(first_chunk)
                     if line:
@@ -310,8 +310,8 @@ class ModelGatewayService:
                     usage_line = assembler.usage(include_usage=include_usage)
                     if usage_line:
                         yield usage_line
-            except asyncio.CancelledError:
-                cls._finish_record(record, started, result=RESULT_CLIENT_DISCONNECTED, ttft_ms=ttft_ms)
+            except (asyncio.CancelledError, GeneratorExit):
+                result = RESULT_CLIENT_DISCONNECTED
                 raise
             except Exception as exc:
                 error = classify_stream_error(exc)
@@ -325,9 +325,14 @@ class ModelGatewayService:
                 # the code keeps the audit row honest.
                 if request is not None:
                     mark_open_api_error(request, error)
-                yield ChunkAssembler.error(error)
                 result = RESULT_UPSTREAM_FAILED
-            cls._finish_record(record, started, result=result, error=error, usage=usage, ttft_ms=ttft_ms)
+                yield ChunkAssembler.error(error)
+            finally:
+                # Closing the model stream settles consumed usage in the captured payer account.
+                try:
+                    await agen.aclose()
+                finally:
+                    cls._finish_record(record, started, result=result, error=error, usage=usage, ttft_ms=ttft_ms)
             yield SSE_DONE
 
         return StreamingResponse(generate(), media_type="text/event-stream", headers=dict(STREAM_HEADERS))
