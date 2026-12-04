@@ -1309,7 +1309,7 @@
     "documentKnowledgeBase": "Document Knowledge",
     "knowledgeSpace": "Knowledge Space",
     "userAuthVerification": "User knowledge permission check",
-    "userAuthVerificationTips": "When enabled, retrieval is filtered by the current user's own knowledge-base / knowledge-space permissions. When disabled, no permission check is applied — every bound knowledge base and space is searchable by all users.",
+    "userAuthVerificationTips": "When enabled, retrieval uses the runner’s current knowledge-base and knowledge-space permissions. When disabled, it uses the app creator’s current permissions. Knowledge is excluded after the creator loses access or their account is disabled.",
     "memory": "Memory",
     "assistantMemory": "Assistant Memory",
     "assistantMemoryDesc": "When on, key points from a user's conversations with this assistant are saved to that user's own memory, and the assistant uses the current user's memory when answering, so it may appear in answers. Each user's memory is their own; other users cannot see it.",

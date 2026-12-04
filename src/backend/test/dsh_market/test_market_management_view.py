@@ -51,20 +51,44 @@ async def test_market_management_lists_use_admitted_tenant_and_remove_operation_
                     "current_version": {"id": "v", "version": "1.0.0", "artifact_url": "/download"},
                     "workbench_key": "sample",
                     "legacy_id": None,
-                    "screenshots": [{"url": "/download"}],
+                    "screenshots": [{"id": "image", "url": "/download"}],
                 }
             ],
         }
 
     loader = Mock(side_effect=load)
+    reads = []
+
+    def detail(tenant, ident):
+        reads.append(tenant)
+        assert ident == "one"
+        return load(tenant)["data"][0]
+
+    def download(tenant, *ids):
+        reads.append(tenant)
+        assert get_current_tenant_id() == tenant
+        return b"bundle", "digest"
+
+    def screenshot(tenant, *ids):
+        data, _ = download(tenant, *ids)
+        return data, {"sha256": "digest", "media_type": "image/png"}
+
     app = FastAPI()
     app.include_router(router, prefix="/api/v1")
-    app.dependency_overrides[get_market_service] = lambda: SimpleNamespace(list_plugins=loader)
-    app.dependency_overrides[get_workbench_service] = lambda: SimpleNamespace(list=loader)
+    app.dependency_overrides[get_market_service] = lambda: SimpleNamespace(
+        list_plugins=loader, detail=detail, download=download
+    )
+    app.dependency_overrides[get_workbench_service] = lambda: SimpleNamespace(
+        list=loader, detail=detail, download=download, screenshot=screenshot
+    )
     app.add_exception_handler(BaseErrorCode, lambda req, exc: JSONResponse(exc.return_resp_instance().model_dump()))
     paths = ["/api/v1/dsh/market/admin/plugins", "/api/v1/dsh/market/admin/workbenches"]
+    detail_paths = [f"{path}/one" for path in paths]
+    binary_paths = [f"{path}/versions/v/artifact" for path in detail_paths] + [
+        f"{detail_paths[1]}/versions/v/screenshots/image"
+    ]
     for route in app.routes:
-        if route.path in paths:
+        if endpoint_scope(route.endpoint) == RequestScope.TENANT:
             kind = endpoint_scope(route.endpoint)
             assert kind == RequestScope.TENANT
             route.app = request_admission.ScopedEndpoint(route.app, kind)
@@ -78,10 +102,30 @@ async def test_market_management_lists_use_admitted_tenant_and_remove_operation_
             assert data["data"][0]["display_name"] == "tenant-7"
             assert "revision" not in data["data"][0]
             assert not any(x in str(data) for x in ("artifact_url", "screenshots", "services", "digest"))
+        for path in detail_paths:
+            response = await client.get(path, headers={"X-Management-Tenant": "7", "X-DSH-Market-Tenant": "1"})
+            assert response.json()["data"]["tenant_id"] == 7
+            assert response.headers["X-Management-Tenant"] == "7"
+        for path in binary_paths:
+            response = await client.get(path, headers={"X-Management-Tenant": "7", "X-DSH-Market-Tenant": "1"})
+            assert response.content == b"bundle"
+            assert response.headers["X-Management-Tenant"] == "7"
+        workbench = (await client.get(detail_paths[1], headers={"X-Management-Tenant": "7"})).json()["data"]
+        for url in (workbench["current_version"]["artifact_url"], workbench["screenshots"][0]["url"]):
+            assert url.endswith("management_tenant_id=7")
+            assert (await client.get(url)).content == b"bundle"
+        assert reads == [7] * 8
+        for path in detail_paths + binary_paths:
+            rejected = await client.get(path, headers={"X-Management-Tenant": "7", "X-DSH-Market-Tenant": "7"})
+            assert rejected.json()["status_code"] == 26204
+        assert reads == [7] * 8
         selected.return_value = EffectiveManagementScope(1, "selected", None)
         assert (await client.get(paths[0], headers={"X-Management-Tenant": "7"})).status_code == 409
         own = (await client.get(paths[0], headers={"X-Management-Tenant": "1"})).json()["data"]
         assert own["total"] == 1 and own["data"][0]["revision"] == 3
+        for path in detail_paths + binary_paths:
+            assert (await client.get(path, headers={"X-Management-Tenant": "1"})).status_code == 200
+        assert reads[-5:] == [1] * 5
         login.is_global_super = False
         assert (await client.get(paths[1], headers={"X-Management-Tenant": "7"})).status_code == 409
         assert (await client.get(paths[1], headers={"X-Management-Tenant": "1"})).json()["data"]["total"] == 1
@@ -90,3 +134,5 @@ async def test_market_management_lists_use_admitted_tenant_and_remove_operation_
         login._dsh_web_session_tenant_id = 7
         desktop = await client.get(paths[1], headers={"X-Management-Tenant": "7"})
         assert desktop.json()["status_code"] == 26204
+        for path in detail_paths + binary_paths:
+            assert (await client.get(path, headers={"X-Management-Tenant": "7"})).json()["status_code"] == 26204

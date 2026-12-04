@@ -164,6 +164,10 @@ async def test_assistant_knowledge_initialization_reuses_publication_transaction
     monkeypatch.setattr(model_reference_read, "get_async_db_session", refuse_second_connection)
     tool = Tool(name="knowledge_40", description="Knowledge retrieval", func=lambda value: value)
     monkeypatch.setattr(ToolExecutor, "_init_knowledge_rag_tool", Mock(return_value=tool))
+    monkeypatch.setattr(
+        "bisheng.knowledge.domain.services.workflow_knowledge_authorization.guard_knowledge_tool",
+        Mock(side_effect=lambda tool, **kwargs: tool),
+    )
     async with context.sessions() as session, session.begin():
         await session.execute(sa.select(Knowledge).where(Knowledge.id == 40).with_for_update())
         agent = AssistantAgent(

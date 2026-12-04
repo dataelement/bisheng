@@ -26,7 +26,7 @@ from bisheng.dsh_market.domain.workbench_repository import WorkbenchConflictErro
 from bisheng.dsh_market.domain.workbench_service import WorkbenchArtifactError
 from bisheng.dsh_market.infrastructure import get_market_service, get_workbench_service
 
-from .auth import MarketActor, market_actor, market_admin, market_list_tenant
+from .auth import MarketActor, market_actor, market_admin, market_read_tenant
 
 router = APIRouter(prefix="/dsh/market", tags=["DSH enterprise plugin market"])
 
@@ -202,7 +202,7 @@ async def plugins(
     actor: MarketActor = Depends(market_admin),
     service=Depends(get_market_service),
 ):
-    tenant_id = market_list_tenant(actor)
+    tenant_id = market_read_tenant(actor)
     with tenant_execution_scope(tenant_id):
         result = await call(service.list_plugins, tenant_id, q.strip(), status, page, size)
     return resp_200(_read_only_list(result) if tenant_id != actor.tenant_id else result)
@@ -214,8 +214,24 @@ async def admin_context(actor: MarketActor = Depends(market_admin)):
 
 
 @router.get("/admin/plugins/{plugin_id}")
-async def detail(plugin_id: str, actor: MarketActor = Depends(market_admin), service=Depends(get_market_service)):
-    return resp_200(await call(service.detail, actor.tenant_id, plugin_id))
+@request_scope(RequestScope.TENANT)
+async def detail(
+    plugin_id: str, response: Response, actor: MarketActor = Depends(market_admin), service=Depends(get_market_service)
+):
+    response.headers["Cache-Control"] = "no-store"
+    tenant_id = market_read_tenant(actor)
+    with tenant_execution_scope(tenant_id):
+        return resp_200(await call(service.detail, tenant_id, plugin_id))
+
+
+@router.get("/admin/plugins/{plugin_id}/versions/{version_id}/artifact")
+@request_scope(RequestScope.TENANT)
+async def admin_artifact(
+    plugin_id: str, version_id: str, actor: MarketActor = Depends(market_admin), service=Depends(get_market_service)
+):
+    tenant_id = market_read_tenant(actor)
+    with tenant_execution_scope(tenant_id):
+        return await artifact(plugin_id, version_id, MarketActor(tenant_id, actor.user_id), service)
 
 
 @router.delete("/admin/plugins/{plugin_id}")
@@ -325,7 +341,7 @@ async def admin_workbenches(
     actor: MarketActor = Depends(market_admin),
     service=Depends(get_workbench_service),
 ):
-    tenant_id = market_list_tenant(actor)
+    tenant_id = market_read_tenant(actor)
     with tenant_execution_scope(tenant_id):
         result = await call_workbench(service.list, tenant_id, page, size)
     return resp_200(_read_only_list(result, workbenches=True) if tenant_id != actor.tenant_id else result)
@@ -362,6 +378,27 @@ async def workbench_detail(
 ):
     response.headers["Cache-Control"] = "no-store"
     return resp_200(await call_workbench(service.detail, actor.tenant_id, workbench_id))
+
+
+@router.get("/admin/workbenches/{workbench_id}")
+@request_scope(RequestScope.TENANT)
+async def admin_workbench_detail(
+    workbench_id: str,
+    response: Response,
+    actor: MarketActor = Depends(market_admin),
+    service=Depends(get_workbench_service),
+):
+    tenant_id = market_read_tenant(actor)
+    response.headers["Cache-Control"] = "no-store"
+    with tenant_execution_scope(tenant_id):
+        result = await call_workbench(service.detail, tenant_id, workbench_id)
+    version = result["current_version"]
+    version_base = f"/api/v1/dsh/market/admin/workbenches/{workbench_id}/versions/{version['id']}"
+    version["artifact_url"] = f"{version_base}/artifact?management_tenant_id={tenant_id}"
+    for image in [*result.get("screenshots", []), result.get("cover")]:
+        if image:
+            image["url"] = f"{version_base}/screenshots/{image['id']}?management_tenant_id={tenant_id}"
+    return resp_200(result)
 
 
 @router.get("/workbenches/{workbench_id}/versions/{version_id}/screenshots/{image_id}")
@@ -402,3 +439,32 @@ async def workbench_artifact(
             "X-Content-Type-Options": "nosniff",
         },
     )
+
+
+@router.get("/admin/workbenches/{workbench_id}/versions/{version_id}/artifact")
+@request_scope(RequestScope.TENANT)
+async def admin_workbench_artifact(
+    workbench_id: str,
+    version_id: str,
+    actor: MarketActor = Depends(market_admin),
+    service=Depends(get_workbench_service),
+):
+    tenant_id = market_read_tenant(actor)
+    with tenant_execution_scope(tenant_id):
+        return await workbench_artifact(workbench_id, version_id, MarketActor(tenant_id, actor.user_id), service)
+
+
+@router.get("/admin/workbenches/{workbench_id}/versions/{version_id}/screenshots/{image_id}")
+@request_scope(RequestScope.TENANT)
+async def admin_workbench_screenshot(
+    workbench_id: str,
+    version_id: str,
+    image_id: str,
+    actor: MarketActor = Depends(market_admin),
+    service=Depends(get_workbench_service),
+):
+    tenant_id = market_read_tenant(actor)
+    with tenant_execution_scope(tenant_id):
+        return await workbench_screenshot(
+            workbench_id, version_id, image_id, MarketActor(tenant_id, actor.user_id), service
+        )

@@ -1298,7 +1298,7 @@
     "documentKnowledgeBase": "文档知识库",
     "knowledgeSpace": "知识空间",
     "userAuthVerification": "用户知识库权限校验",
-    "userAuthVerificationTips": "开启后，检索结果按当前使用者本人的知识库/知识空间权限过滤，每人只能检索到自己有权使用的内容；关闭后不做权限校验，绑定的知识库与知识空间均可被所有使用者检索。",
+    "userAuthVerificationTips": "开启后，按运行人当前的知识库和知识空间权限检索；关闭后，按应用创建者的当前权限检索。创建者被撤权或停用后，相应知识将不再参与检索。",
     "memory": "记忆",
     "assistantMemory": "助手记忆",
     "assistantMemoryDesc": "开启后，用户在这个助手里的对话要点会整理进自己的记忆；助手回答时会参考当前用户的记忆，记忆内容可能出现在回答里。每个用户的记忆只属于自己，其他用户看不到。",
