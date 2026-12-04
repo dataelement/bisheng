@@ -1,6 +1,6 @@
 """Search only active natural people with one proven eligible Home."""
 
-from sqlalchemy import func, or_
+from sqlalchemy import func
 from sqlmodel import select
 
 from bisheng.common.subject_search import normalize_keyword
@@ -13,14 +13,14 @@ from bisheng.user.domain.models.user import User
 
 class ApproverCandidateRepository:
     @staticmethod
-    async def search(tenant_id, *, keyword, page, limit, global_ids=(), excluded_ids=()):
+    async def search(tenant_id, *, keyword, page, limit, excluded_ids=()):
         keyword = normalize_keyword(keyword)
         homes = (
             select(UserTenant.user_id)
             .where(UserTenant.is_active == 1, UserTenant.status == "active")
             .group_by(UserTenant.user_id)
             .having(func.count(UserTenant.id) == 1)
-            .having(or_(func.max(UserTenant.tenant_id) == tenant_id, UserTenant.user_id.in_(global_ids)))
+            .having(func.max(UserTenant.tenant_id) == tenant_id)
         )
         filters = [User.delete == 0, User.user_id.in_(homes), User.user_id.not_in(excluded_ids)]
         if keyword:
@@ -32,7 +32,7 @@ class ApproverCandidateRepository:
             query = query.order_by(exact_id_priority(User.external_id, keyword))
         query = query.order_by(User.user_id.desc()).offset((page - 1) * limit).limit(limit)
         # UserTenant is global identity storage. The grouped Home proof above
-        # explicitly limits rows to this tenant or verified global administrators.
+        # explicitly limits rows to the instance's tenant, including global administrators.
         with bypass_tenant_filter():
             async with get_async_db_session() as session:
                 total = (await session.exec(select(func.count(User.user_id)).where(*filters))).one()

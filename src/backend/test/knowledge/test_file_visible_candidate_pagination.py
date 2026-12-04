@@ -48,20 +48,11 @@ async def test_candidate_batches_use_final_child_visible_not_parent_allow() -> N
     folder = _item(1, file_type=FileType.DIR.value)
     file_row = _item(2)
     actor = PermissionActor(user_id=41, current_tenant_id=7)
-    visible_check = AsyncMock(return_value={"1": False, "2": True})
+    visible_check = AsyncMock(return_value={"1": frozenset(), "2": frozenset({"visible"})})
     actor_resolver = AsyncMock(return_value=actor)
 
     with (
-        patch(
-            f"{_SERVICE}.batch_check_business_visible",
-            new=visible_check,
-            create=True,
-        ),
-        patch.object(
-            service,
-            "_batch_actions",
-            new=AsyncMock(side_effect=AssertionError("visible must use the no-admin-shortcut facade")),
-        ),
+        patch.object(service, "_batch_actions", new=visible_check),
         patch.object(service, "_permission_actor", new=actor_resolver),
     ):
         result = await service._filter_visible_child_items(
@@ -77,7 +68,7 @@ async def test_candidate_batches_use_final_child_visible_not_parent_allow() -> N
         "knowledge_file",
     }
     actor_resolver.assert_awaited_once()
-    assert all(call.kwargs["actor"] is actor for call in visible_check.await_args_list)
+    assert all(call.kwargs["actions"] == ("visible",) for call in visible_check.await_args_list)
 
 
 async def test_service_reuses_permission_actor_across_single_checks() -> None:
@@ -130,8 +121,8 @@ async def test_candidate_batch_builds_verified_targets_from_existing_rows() -> N
     adapter.resolve_permission_targets_from_rows = AsyncMock(return_value=targets)
     verified_visible = AsyncMock(
         return_value={
-            ("folder", "1"): False,
-            ("knowledge_file", "2"): True,
+            ("folder", "1"): frozenset(),
+            ("knowledge_file", "2"): frozenset({"visible"}),
         }
     )
     legacy_visible = AsyncMock(side_effect=AssertionError("verified rows must not resolve ids again"))
@@ -143,8 +134,8 @@ async def test_candidate_batch_builds_verified_targets_from_existing_rows() -> N
     with (
         patch.object(service, "_permission_actor", new=AsyncMock(return_value=actor)),
         patch.object(service, "_resource_adapter", new=AsyncMock(return_value=adapter)),
-        patch(f"{_SERVICE}.batch_check_verified_business_visible", new=verified_visible),
-        patch(f"{_SERVICE}.batch_check_business_visible", new=legacy_visible),
+        patch(f"{_SERVICE}.batch_check_verified_business_actions", new=verified_visible),
+        patch.object(service, "_batch_actions", new=legacy_visible),
     ):
         result = await service._filter_visible_child_items(
             [folder, file_row],
@@ -159,7 +150,7 @@ async def test_candidate_batch_builds_verified_targets_from_existing_rows() -> N
         actor=actor,
         action="visible",
     )
-    verified_visible.assert_awaited_once_with(actor=actor, targets=targets)
+    verified_visible.assert_awaited_once_with(actor=actor, targets=targets, actions=("visible",))
     legacy_visible.assert_not_awaited()
     assert context["performance"]["verified_target_count"] == 2
     assert context["performance"]["target_build_elapsed_ms"] >= 0
