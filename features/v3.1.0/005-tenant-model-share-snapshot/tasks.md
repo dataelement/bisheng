@@ -261,4 +261,5 @@
 - T052：DSH 测试替身里的模型没有 `tenant_id` 属性，读取分流按"自有模型"处理（`getattr`），不改测试替身。
 - T052：`initialize_shared_models` 通过模块属性调用可见范围初始化，保留现有测试对 `shared_model_visibility.initialize_shared_model_visibility` 的替换点。
 - T033：五个设置页保存后不再刷新 `system-model-settings*` 查询（诊断组件已删除，没有读取方）。
+- T042（2026-12-04 `/sdd-code-review`）：存量快照改为覆盖停用租户；副本首次编辑不再对不存在的行加锁；`update_llm_server` 先保存提供方字段再保存共享；`get_one_llm` 对子租户返回价格副本；挂载重试没有勾选提供方时不查共享；F118 e2e 清理改用空的 workbench 配置 → design 修订历史 2026-12-04。
 - T041（2026-12-03 test 116）：升级脚本原先复用 `repair_model_sharing.operator_identity` 自签 web token，在 `reject_legacy_web_tokens` 打开的环境被拒（`legacy_web_token_rejected`），改为 `UserPayload.init_login_user` 直接加载；脚本复制了部分设置项时漏报租户原有设置项里的空槽位，改为两部分合并报告。

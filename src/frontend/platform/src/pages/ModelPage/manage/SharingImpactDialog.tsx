@@ -87,10 +87,14 @@ interface SharingImpactDialogProps {
   onConfirm: () => void;
 }
 
-export function SharingImpactDialog({ view, onCancel, onConfirm }: SharingImpactDialogProps) {
+export function SharingImpactDialog({ view, ...props }: SharingImpactDialogProps) {
+  // The body unmounts on close, so the next confirmation starts with the details folded.
+  return view ? <SharingImpactBody view={view} {...props} /> : null;
+}
+
+function SharingImpactBody({ view, onCancel, onConfirm }: SharingImpactDialogProps & { view: SharingImpactView }) {
   const { t } = useTranslation("model");
   const [details, setDetails] = useState(false);
-  if (!view) return null;
   const { preview } = view;
   const removed = preview?.removed ?? [];
   return (

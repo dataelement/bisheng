@@ -1,8 +1,9 @@
-"""F005 upgrade step: give every active child tenant its own system model settings.
+"""F005 upgrade step: give every child tenant its own system model settings.
 
 From 3.1.0 a child tenant no longer reads Root's system model settings. Before
-the new version starts, this script copies Root's settings into each active
-child for every settings key the child has not configured itself, with the same
+the new version starts, this script copies Root's settings into each child
+that is not archived (active or disabled: a disabled child is enabled again
+later with the settings it has then) for every settings key the child has not configured itself, with the same
 rules as a new mount: keep the models the child can use, fill empty slots from
 those models, leave the rest empty. Keys a child already configured are not
 changed.
@@ -47,13 +48,31 @@ from bisheng.database.models.tenant import ROOT_TENANT_ID, TenantDao
 EXIT_FAILED_TENANTS = 2
 
 
+async def _child_ids():
+    """Root's children that are not archived; disabled children are included."""
+    from sqlmodel import select
+
+    from bisheng.core.database import get_async_db_session
+    from bisheng.database.models.tenant import Tenant
+
+    with bypass_tenant_filter():
+        async with get_async_db_session() as session:
+            return sorted(
+                (
+                    await session.exec(
+                        select(Tenant.id).where(Tenant.parent_tenant_id == ROOT_TENANT_ID, Tenant.status != "archived")
+                    )
+                ).all()
+            )
+
+
 def _require_root_super(identity):
     if not getattr(identity, "is_global_super", False) or getattr(identity, "tenant_id", None) != ROOT_TENANT_ID:
         raise ValueError("An active Root global-super operator is required")
 
 
 async def snapshot_all(*, identity, apply):
-    """Copy missing settings keys for every active child; return the report and the exit code."""
+    """Copy missing settings keys for every non-archived child; return the report and the exit code."""
     import bisheng.llm.domain.services.llm  # noqa: F401  (import order: breaks a known cycle)
     from bisheng.llm.application.child_model_snapshot import (
         amissing_model_keys,
@@ -64,7 +83,7 @@ async def snapshot_all(*, identity, apply):
 
     KEY_ORDER = list(MODEL_DEFAULT_SCHEMAS)
     _require_root_super(identity)
-    child_ids = sorted(await TenantDao.aget_children_ids_active(ROOT_TENANT_ID))
+    child_ids = await _child_ids()
     with bypass_tenant_filter():
         names = (
             {tenant.id: tenant.tenant_name for tenant in await TenantDao.aget_by_ids(child_ids)} if child_ids else {}
@@ -96,21 +115,9 @@ async def snapshot_all(*, identity, apply):
 
 async def backfill_prices(*, identity, apply):
     """Copy missing price copies for every non-archived child (F005 AC-30)."""
-    from sqlmodel import select
-
-    from bisheng.core.database import get_async_db_session
-    from bisheng.database.models.tenant import Tenant
     from bisheng.llm.domain.pricing.tenant_pricing import abackfill_child_pricing
 
-    with bypass_tenant_filter():
-        async with get_async_db_session() as session:
-            child_ids = sorted(
-                (
-                    await session.exec(
-                        select(Tenant.id).where(Tenant.parent_tenant_id == ROOT_TENANT_ID, Tenant.status != "archived")
-                    )
-                ).all()
-            )
+    child_ids = await _child_ids()
     rows = []
     for child_id in child_ids:
         row = {"tenant_id": child_id}

@@ -23,7 +23,7 @@
       ```bash
       python scripts/snapshot_child_model_defaults.py --operator-user-id <Root 超管的用户 ID>
       ```
-   2. 检查输出。`tenants` 中每个子租户一项：`copied_keys` 是将要复制的设置项，`pending` 是复制后仍为空的槽位。`prices` 中每个子租户一项：`copied` 是将要复制 Root 价格的模型 ID，`root_price_missing` 是 Root 本身没有价格、因此不复制的模型 ID。
+   2. 检查输出。`tenants` 中每个子租户一项：`copied_keys` 是将要复制的设置项，`pending` 是复制后仍为空的槽位。`prices` 只列出有内容的子租户：`copied` 是将要复制 Root 价格的模型 ID，`root_price_missing` 是 Root 本身没有价格、因此不复制的模型 ID。
    3. 写入：
       ```bash
       python scripts/snapshot_child_model_defaults.py --operator-user-id <Root 超管的用户 ID> --apply
@@ -37,7 +37,7 @@
 
 ## 3. 脚本的规则
 
-脚本对每个活跃子租户、每个它没有自己配置的设置项，执行和新挂载租户相同的三步：
+脚本对每个未归档的子租户（活跃和停用都处理）、每个它没有自己配置的设置项，执行和新挂载租户相同的三步：
 
 1. 保留 Root 当前配置中该子租户能使用的模型。能使用指：模型属于该子租户自己，或属于已共享给它的提供方，并且模型在线、类型匹配。
 2. 仍为空的槽位，按模型 ID 从小到大，从该子租户能使用的模型中自动填入。图片理解模型不自动填。

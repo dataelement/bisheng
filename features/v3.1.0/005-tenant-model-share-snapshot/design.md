@@ -40,12 +40,12 @@
 
 ### 决策 3：命令摘要和失败恢复怎么适配清单
 
-- **现状**：`_recover_previous` 拿 command digest 和 `{"enabled": True/False, "child_id": None}` 的哈希比对，以此反推这次是开还是关，再写 intent（`model_sharing.py:145-153`）。
+- **现状**：`_recover_previous` 拿 command digest 和 `{"enabled": True/False, "child_id": None}` 的哈希比对，以此反推这次是开还是关，再写 intent。
 - **选定**：清单命令的 digest 为 `{"operation", "server_id", "child_ids": sorted}`。恢复时不再反推，直接用冻结计划里的 `prepared.after` 计算 `intent_enabled = bool(prepared.after)`。
 - **原因**：清单有无数种取值，没法逐一比对哈希。冻结的 `after` 本身就是这次操作的结果，用它就够了。
 - **被否方案**：把清单原文存进计划 metadata 再比对。冻结的 `after` 已经包含同样的信息，再存一份是重复数据。
-- **兼容**：旧格式 `enabled=True/False` 的未完成计划仍按原逻辑恢复。升级时可能正好有一个开关命令执行到一半，这条兼容保证它能收尾。
-- **何时重新考虑**：确认线上不再有旧格式的未完成计划后（升级后一个版本），删除兼容分支。
+- **兼容**：旧格式 `enabled=True/False` 的未完成计划同样带冻结的 `after`，恢复走同一条代码，不需要单独的兼容分支。
+- **何时重新考虑**：计划不再冻结 `after` 时。
 
 ### 决策 4：取消共享后怎么清理子租户配置
 
@@ -118,8 +118,9 @@
 
 - **选定**：新增脚本 `src/backend/scripts/snapshot_child_model_defaults.py`。
   - 默认只预览，`--apply` 才写入。必须提供 `--operator-user-id`（一个 Root 超管），因为写路径要校验操作者身份。
-  - 遍历活跃子租户，对每个租户调用快照函数（`only_missing=True`），输出每个租户的待补充清单。
+  - 遍历未归档的子租户（活跃和停用都处理），对每个租户调用快照函数（`only_missing=True`），输出每个租户的待补充清单。
 - **上线顺序**：执行 alembic → 运行脚本 `--apply` → 启动新版服务。这样不会出现"新代码已经不读 Root，而子租户还没有自己的行"的空档。脚本由新版镜像运行，读写都不依赖旧代码。
+- **为什么包括停用租户**：停用租户同样不再读 Root，重新启用时也没有任何入口会补快照。只处理活跃租户的话，它启用后五个栏目全部为空。价格步骤（决策 14）用同一个租户范围。
 - **为什么不用 Alembic**：这是逐行读后写的数据迁移，按 `src/backend/AGENTS.md` 的规定只能用运维脚本。
 - **被否方案**：resolver 保留 Root 回落一个版本作为过渡。这样两种语义会并存，页面提示也得保留，用户明确要去掉。
 - **何时重新考虑**：如果客户环境不能在启动服务前运行脚本，改为在 API 启动钩子里单次执行，并加分布式锁防止多节点重复执行（C8）。
@@ -142,7 +143,7 @@
   1. 在同一个 session 里读 Root 模型行的 `config["pricing"]`。
   2. 对每个 `(child, model)`，已有副本就跳过（AC-24、AC-28）。
   3. Root 价格缺失或损坏时不写副本，交给 AC-29 处理。
-  4. 否则把 Root 价格原样写成副本，`revision` 从 1 开始。
+  4. 否则把 Root 价格原样写成副本，`revision` 沿用 Root 当时的值。revision 只在同一行内比较，所以沿用不会和 Root 的后续修改混淆。
 - 把这两个调用合成 `model_sharing_lifecycle.initialize_shared_models(...)`，替换现有的全部调用点，保证以后新增的初始化路径不会只做一半：
   - `ModelSharingApplication._finish_sharing`（清单新增子租户，包括挂载时勾选，AC-24）；
   - `initialize_sharing_update`（Root 带共享清单保存提供方，且同时新增模型，AC-25）；
@@ -172,7 +173,7 @@
 ### 决策 13：子租户编辑价格
 
 - **选定**：`PUT /api/v1/llm/models/{id}/pricing` 不改路径，也不改请求体。`save_model_pricing` 按模型的归属分流：
-  - Root 的模型、当前不是 Root：确认该模型的提供方在 `aget_shared_server_ids_for_leaf(tenant)` 里，否则抛 `LLMModelNotAccessibleError`。然后在副本行上加锁（`SELECT … FOR UPDATE`，没有行时插入）。用现有的 `resolve_model_pricing(server_type, model_name, incoming, existing=副本)` 计算新价格，`revision` 比对和来源判定（CATALOG / MANUAL / DEFAULT）都沿用原逻辑。
+  - Root 的模型、当前不是 Root：确认该模型的提供方在 `aget_shared_server_ids_for_leaf(tenant)` 里，否则抛 `LLMModelNotAccessibleError`。然后读副本行：有行时再用 `SELECT … FOR UPDATE` 加锁；没有行时直接插入，不加锁（见 §5 坑 9）。用现有的 `resolve_model_pricing(server_type, model_name, incoming, existing=副本)` 计算新价格，`revision` 比对和来源判定（CATALOG / MANUAL / DEFAULT）都沿用原逻辑。
   - 其他情况走原来的 `asave_model_pricing`。
 - 去掉子租户对 Root 模型的 `LLMModelSharedReadonlyError` 分支。`admin_model_pricing` 对能看到的行一律返回 `can_edit=true`。前端的 `PriceSummaryCell` 已经按 `can_edit` 显示「编辑价格」，不需要改；「Root 共享价格 · 只读」只在 `can_edit=false` 时出现，以后实际不会出现。
 - 两个管理员同时首次编辑同一个缺失副本时，后插入的一方撞唯一键，返回 `ModelPricingConflictError`，前端已有「价格已被修改，请刷新」的处理。
@@ -189,7 +190,7 @@
 
 ### 4.1 数据流
 
-- **保存共享**：`PUT /api/v1/llm`（带 `shared_child_ids`）→ `LLMService.update_llm_server` → `ModelSharingApplication.aset_sharing(child_ids=…)`。后续步骤：
+- **保存共享**：`PUT /api/v1/llm`（带 `shared_child_ids`）→ `LLMService.update_llm_server` 先保存提供方字段和模型，再调用 `LLMDao.aupdate_server_share` → `_ashare_with_children` → `ModelSharingApplication.aset_shared_children`。先保存字段的原因：整理失败时接口返回错误，但其余修改已经保存，重新保存只需补做共享和整理。后续步骤：
   1. 预留计划，读取 `before`。
   2. 计算 `after`（决策 2），然后 `aprepare`、`aexecute`、`_finish_sharing`（intent 写 `enabled = bool(after)`）。
   3. 计划完成后，对活跃且不在 `after` 里的子租户调用 `prune_unshared_model_defaults`。
@@ -238,6 +239,9 @@
 | 6 | 已有本地行但 `value` 为 NULL 的子租户，过去会继承 Root | 升级后这类租户突然变成空配置 | 迁移脚本把"value 为空"也当作没有本地行，同样做快照 |
 | 7 | 计费读价格有多处入口，有的读 `model.config` 字典，有的经 `read_model_pricing` 直读数据库 | 只改一处，子租户的对话按 Root 价格扣积分，价格表却显示副本价格 | 决策 12 的表列出全部入口；测试用 grep 守住 `config["pricing"]` 的读取点 |
 | 8 | 删除模型不清理价格副本 | 以为孤儿行会被新模型复用 | 模型 id 自增不复用，孤儿行不会被读到；不额外清理 |
+| 9 | MySQL 对不存在的唯一键执行 `SELECT … FOR UPDATE` 会加间隙锁，两个事务随后都插入时互相等待，结果是死锁（1213），不是唯一键冲突 | 两个管理员同时首次编辑同一个副本，一方收到 500，而不是"价格已被修改" | `asave_tenant_model_pricing` 只对已有的行加锁；没有行时直接插入，由唯一键决出先后 |
+| 10 | 共享先写 FGA，再在另一个事务里初始化可见范围和价格副本（沿用 F025 的顺序） | 收尾事务失败后，子租户已经能调用模型，但没有价格副本，这段时间按免费计费 | 下一次写这个提供方时恢复者补齐；升级脚本的价格步骤也会补缺失的副本。没有定时补偿 |
+| 11 | 提供方详情接口返回模型的 `config`，其中带 Root 的价格 | 子租户在详情页看到 Root 价格，和价格表的副本不一致 | `get_one_llm` 对子租户把 `config.pricing` 换成它的副本，没有副本时去掉 |
 
 ## 6. 对外契约与依赖
 
@@ -276,4 +280,5 @@
 | 2026-12-03 | 初版 | spec 确认 |
 | 2026-12-03 | 决策 2 允许选中集合包含当前已共享的停用子租户；`GET /api/v1/llm` 新增 `root_only`，供挂载弹窗列出全部 Root 提供方 | 前端回显清单时会带回停用租户的 id；挂载弹窗原来用的 `only_shared` 只列已共享的提供方 |
 | 2026-12-03 | 追加决策 10–14（共享模型的价格副本）；C2 允许新增 `llm_model_tenant_pricing` 表 | 追加需求 spec §2.5（AC-24–AC-30） |
+| 2026-12-04 | 决策 9 的存量快照改为覆盖停用租户；决策 11 的 revision 写法改为沿用 Root 的值；§4.1 写明保存顺序和真实调用链；坑 9–11 | `/sdd-code-review` 发现：停用租户升级后配置为空、首次编辑并发会死锁、整理失败会丢失提供方的其他修改、详情页显示 Root 价格 |
 | 2026-12-03 | 决策 4 改为只删不增的写入；决策 5 的披露风险改为读代码核对；§4.2 补充 `ModelSharingStatusService` 的保留范围 | 实现中发现 `asave` 会被下线模型拦住；`ModelSharingStatusService` 仍被 beta1 升级修复脚本使用 |
