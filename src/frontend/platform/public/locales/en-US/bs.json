@@ -4593,7 +4593,11 @@
       "switchCurrencyTitle": "Bill in {{currency}}?",
       "switchCurrencyDesc": "The credit value keeps its number: 1 credit = {{value}} {{from}} becomes 1 credit = {{value}} {{to}}. At the current rate (1 USD = {{rate}} CNY), each credit becomes worth {{times}} times as much, so what monthly allowances cover and how many credits each call costs both change. Click Save afterwards to apply it.",
       "switchCurrencyOk": "Switch",
-      "switchCurrencyCancel": "Not now"
+      "switchCurrencyCancel": "Not now",
+      "priceColumnHelp": "Input / output price per million tokens. Click a price to change it.",
+      "missingSummary": "{{count}} models have no price. Employees use them for free (0 credits) until you set one.",
+      "showMissingOnly": "Show unpriced only",
+      "showAll": "Show all"
     }
   },
   "request": {

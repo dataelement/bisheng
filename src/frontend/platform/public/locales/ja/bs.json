@@ -4538,7 +4538,11 @@
       "switchCurrencyTitle": "{{currency}}建てに切り替えますか？",
       "switchCurrencyDesc": "クレジット単価の数値はそのままです：1 クレジット = {{value}} {{from}} が 1 クレジット = {{value}} {{to}} になります。現在のレート（1 米ドル = {{rate}} 人民元）では、1 クレジットあたりの金額が {{times}} 倍になり、毎月の割り当てで使える量と 1 回の呼び出しで消費するクレジットも変わります。切り替えた後、「保存」をクリックすると反映されます。",
       "switchCurrencyOk": "切り替える",
-      "switchCurrencyCancel": "今はしない"
+      "switchCurrencyCancel": "今はしない",
+      "priceColumnHelp": "100 万トークンあたりの入力 / 出力価格です。価格をクリックすると変更できます。",
+      "missingSummary": "{{count}} 件のモデルに価格が設定されていません。設定するまで従業員の利用は無料（0 クレジット）です。",
+      "showMissingOnly": "価格未設定のみ表示",
+      "showAll": "すべて表示"
     }
   },
   "request": {
