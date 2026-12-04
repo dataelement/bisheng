@@ -190,6 +190,7 @@ it("keeps batch item names, skip reasons, and results in their respective rows",
   render(<BatchHarness />);
   fireEvent.click(screen.getByRole("button", { name: "Start batch" }));
   const available = await screen.findByRole("table", { name: "batch.valid" });
+  expect(screen.queryByRole("button", { name: "batch.review" })).not.toBeInTheDocument();
   expect(within(available).getByRole("rowheader", { name: "failed.txt" })).toBeVisible();
   const unavailable = screen.getByRole("table", { name: "batch.invalid" });
   expect(
@@ -227,4 +228,33 @@ it("shows the space tag permission reason and keeps authorized file names in a b
   expect(screen.queryByText("batch.unnamed")).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "batch.confirm" })).toBeDisabled();
   expect(api.confirmBatch).not.toHaveBeenCalled();
+});
+
+it("retires a changed plan and automatically checks again after closing and reopening", async () => {
+  vi.mocked(api.confirmBatch)
+    .mockRejectedValueOnce(Object.assign(new Error("plan changed"), { status_code: 18087 }))
+    .mockResolvedValueOnce({ ...outcome, confirmation_id: "plan-2" });
+  const { result } = renderHook(() => useKnowledgeBatch("scope"));
+  let first!: Promise<api.BatchResult | null>;
+  act(() => { first = result.current.open(command); });
+  await ready(result);
+  await act(async () => { await result.current.confirm(false); });
+  expect(result.current.view?.stale).toBe(true);
+  expect(result.current.view?.result).toBeUndefined();
+  await act(async () => { await result.current.confirm(false); });
+  expect(api.confirmBatch).toHaveBeenCalledTimes(1);
+  act(() => result.current.close());
+  expect(await first).toBeNull();
+  vi.mocked(api.precheckBatch).mockResolvedValueOnce({
+    ...plan, confirmation_id: "plan-2", plan_digest: "digest-2",
+  });
+  act(() => { void result.current.open(command); });
+  await ready(result);
+  expect(api.precheckBatch).toHaveBeenCalledTimes(2);
+  await act(async () => { await result.current.confirm(false); });
+  expect(api.confirmBatch).toHaveBeenLastCalledWith(
+    command,
+    { confirmation_id: "plan-2", plan_digest: "digest-2", idempotency_key: "batch:plan-2" },
+    "101",
+  );
 });
