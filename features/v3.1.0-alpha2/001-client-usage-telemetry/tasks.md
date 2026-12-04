@@ -653,3 +653,12 @@
 - [x] 109 临时采集复测结束后恢复原配置，未部署本次默认值代码。
 
 详细结果：docs/reviews/dsh109-client-usage-txt-fix-20261203.md。
+
+## 2026-12-04：模型名称来源修复（用户已确认方案）
+
+- [x] 基于最新 origin/feat/3.1.0-alpha2=9152bf82ef 创建独立修复分支；保持既有 AC-03/09/18/39/40。
+- [x] 原始 model_invoke 增单次 request_id；Chat 四种装饰器局部传递 ID，Native Responses 独立补齐同类事件。
+- [x] 原 T+1 按租户/request/user/model 分批关联调用时名称，保留 Token/null/缓存及日重读规则；不扩计量 SQL 表、不增加历史回填。
+- [x] 原实现 8 项红测确认问题；新增源读取、并发采集、Native SDK 与 HTTP 查询链路回归。
+- [x] design 决策/契约/已知坑、QA 参考及手动清单同步。
+- [x] 最终受影响选集457通过/10跳过；扩大回归与基线失败集合一致，新增23项通过。Ruff、架构检查与七维差异复核完成，报告见 docs/reviews/client-usage-model-names-fix-20261204.md。

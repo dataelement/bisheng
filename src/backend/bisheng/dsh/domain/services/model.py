@@ -4,6 +4,7 @@ import asyncio
 import json
 from datetime import UTC, datetime
 from inspect import isawaitable
+from time import monotonic, time
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
@@ -33,7 +34,7 @@ from bisheng.dsh.infrastructure.chat_adapter import DshChatAdapter
 from bisheng.dsh.infrastructure.model_errors import is_context_length_error, model_failure_code
 from bisheng.dsh.infrastructure.quota_redis import QuotaRejected
 from bisheng.dsh.infrastructure.responses_adapter import DshResponsesAdapter
-from bisheng.dsh.infrastructure.telemetry import record_settlement, request_trace
+from bisheng.dsh.infrastructure.telemetry import record_native_model_invoke, record_settlement, request_trace
 from bisheng.dsh.infrastructure.usage_contract import enforce_inclusive
 
 
@@ -215,6 +216,19 @@ class DshModelService:
                 if error.reason == "model_not_allowed":
                     raise DshModelNotAllowedError() from error
                 raise DshQuotaUnavailableError() from error
+            if native:
+                try:
+                    execution.model_telemetry = {
+                        "model_name": model.model_name or model.name,
+                        "model_type": model.model_type,
+                        "model_server_id": server.id,
+                        "model_server_name": server.name,
+                        "start_time": int(time()),
+                        "clock": monotonic(),
+                    }
+                except (AttributeError, TypeError):
+                    # Optional naming metadata never changes admission or execution.
+                    logger.warning("Native model telemetry metadata unavailable")
             if self.audit_factory is not None:
                 try:
                     execution.capture = await self.audit_factory(
@@ -278,6 +292,8 @@ class DshModelService:
         except DshUsageUnavailableError:
             execution.audit("usage", "UNCERTAIN")
             raise
+        finally:
+            record_native_model_invoke(event, execution, status)
         execution.audit("usage", "SETTLED" if terminal.total_tokens is not None else "USAGE_UNKNOWN")
 
     async def settle_usage(self, event, usage, status, error_code=None, *, provider_request_id=None):

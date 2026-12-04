@@ -2,6 +2,7 @@
 
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import create_engine
@@ -239,6 +240,7 @@ def test_model_sync_preserves_unknown_and_cache_facts():
     ]
     service = ClientUsageSyncService(
         table_factory=lambda index: table,
+        raw=SimpleNamespace(model_names=lambda *args: {}),
         calls=lambda *args: iter(facts),
         missing_started=lambda *args: 0,
         directory=lambda tenant: {"members": [], "departments": []},
@@ -298,6 +300,7 @@ def test_inconsistent_cache_does_not_change_actual_usage():
     }
     service = ClientUsageSyncService(
         table_factory=lambda index: table,
+        raw=SimpleNamespace(model_names=lambda *args: {}),
         calls=lambda *args: iter([fact]),
         missing_started=lambda *args: 0,
         directory=lambda tenant: {"members": [], "departments": []},

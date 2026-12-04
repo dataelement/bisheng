@@ -29,7 +29,7 @@ from bisheng.telemetry_search.domain.schemas.usage_analytics import (
     epoch_ms,
     timestamp_text,
 )
-from bisheng.telemetry_search.domain.services.usage_metrics import reduce_usage
+from bisheng.telemetry_search.domain.services.usage_metrics import model_name_for, reduce_usage
 
 
 @dataclass(frozen=True)
@@ -383,9 +383,9 @@ class UsageAnalyticsService:
         elif query.group_by == "model":
             for row in facts.get(MODEL_CALL_INDEX, []):
                 identifier = str(row.get("model_id", "unknown"))
-                groups.setdefault(
-                    identifier, _Group(identifier, row.get("model_name") or f"unknown_model:{identifier}")
-                )
+                group = groups.setdefault(identifier, _Group(identifier, f"unknown_model:{identifier}"))
+                if group.name == f"unknown_model:{identifier}":
+                    group.name = model_name_for(identifier, [row])
         else:
             by_department = defaultdict(set)
             for uid, member in members.items():

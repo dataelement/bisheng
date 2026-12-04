@@ -147,6 +147,18 @@ def _merge(target, incoming):
             target[key] = deepcopy(value)
 
 
+def _source_fields(document, fields):
+    """ES includes retain parent objects for dotted leaf selections."""
+    selected = {}
+    for key, value in document.items():
+        children = [field[len(key) + 1 :] for field in fields if field.startswith(key + ".")]
+        if key in fields:
+            selected[key] = deepcopy(value)
+        elif children and isinstance(value, dict):
+            selected[key] = _source_fields(value, children)
+    return selected
+
+
 class UsageWire:
     """Private, fresh test namespace; no shared storage and no external handles."""
 
@@ -238,7 +250,7 @@ class UsageWire:
             source = body.get("_source")
             for item in selected:
                 if isinstance(source, list):
-                    item["_source"] = {key: value for key, value in item["_source"].items() if key in source}
+                    item["_source"] = _source_fields(item["_source"], source)
                 elif isinstance(source, dict):
                     for key in source.get("excludes", []):
                         item["_source"].pop(key, None)

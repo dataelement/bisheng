@@ -56,6 +56,58 @@ async def usage(monkeypatch, tmp_path):
 
 
 class TestE2EClientUsage:
+    async def test_model_names_come_from_same_call_telemetry_without_billing_changes(self, usage):
+        """AC-09/18/40: scoped call-time labels survive T+1 and API replay."""
+        from bisheng.common.constants.enums.telemetry import ApplicationTypeEnum, BaseTelemetryTypeEnum
+        from bisheng.common.schemas.telemetry.base_telemetry_schema import BaseTelemetryEvent, UserContext
+        from bisheng.common.schemas.telemetry.event_data_schema import ModelInvokeEventData
+
+        usage.add_call(key="unlabelled", at=MS + 1_000)
+        usage.add_call(key="named")
+        before = usage.billing_snapshot()
+        await usage.ingest([capture()])
+        for tenant, name in [(6, "name-at-invocation"), (1, "foreign-name")]:
+            raw = BaseTelemetryEvent(
+                event_type=BaseTelemetryTypeEnum.MODEL_INVOKE,
+                user_context=UserContext(tenant_id=tenant, user_id=42, user_name=PREFIX + "member"),
+                # Receipt and end may be after the queried start-date partition.
+                timestamp=MS // 1000 + 2 * 86400,
+                trace_id="parent-trace-not-the-call-id",
+                event_data=ModelInvokeEventData(
+                    request_id=PREFIX + "named",
+                    model_id=8,
+                    model_name=name,
+                    model_type="llm",
+                    model_server_id=3,
+                    model_server_name="provider-at-call",
+                    app_id=PREFIX + "app",
+                    app_name="test",
+                    app_type=ApplicationTypeEnum.DSH_DESKTOP,
+                    start_time=MS // 1000 + 60,
+                    end_time=MS // 1000 + 86401,
+                    first_token_cost_time=1,
+                    status="success",
+                    is_stream=True,
+                    input_token=1000,
+                    output_token=200,
+                    cache_token=600,
+                    total_token=1200,
+                ),
+            )
+            usage.raw.index(index=RAW_INDEX, id=raw.event_id, document=raw.model_dump(mode="json"))
+        usage.sync_model_calls()
+        first = await usage.query(metrics=["tokens"], group_by="model")
+        assert first["totals"]["tokens"]["value"] == 2400
+        assert first["token_models"][0]["model_name"] == "name-at-invocation"
+        assert first["groups"][0]["name"] == "name-at-invocation"
+        ids = usage.document_ids(MODEL_CALL_INDEX)
+        usage.sync_model_calls()
+        assert usage.document_ids(MODEL_CALL_INDEX) == ids
+        assert (await usage.query(metrics=["tokens"], group_by="model"))["totals"] == first["totals"]
+        assert usage.billing_snapshot() == before
+        other = await usage.query(tenant=1, metrics=["tokens"], group_by="model")
+        assert other["token_models"] == []
+
     async def test_concurrent_roots_failed_tokens_and_replay(self, usage):
         """AC-01/02/05/12/13/15/18/20/21/24/25/35/40/41: full vertical chain."""
         events = [
