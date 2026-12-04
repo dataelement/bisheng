@@ -1,14 +1,16 @@
 import { Lock } from "lucide-react";
-import { Avatar, AvatarImage } from "~/components/ui/Avatar";
-import { Button } from "~/components/ui/Button";
-import { Card, CardContent } from "~/components/ui/Card";
+import { useId } from "react";
+import { Button } from "@bisheng/ui";
+import type { ChannelSourcePreview } from "~/api/channels";
 import { cn } from "~/utils";
 import { useLocalize } from "~/hooks";
+import { ChannelFlatCard, ChannelSourceAvatars } from "./Subscription/ChannelFlatCard";
 
 interface ChannelSquareCardProps {
+  channelId: string;
   title: string;
   description: string;
-  sourceIcons?: string[];
+  sources: ChannelSourcePreview[];
   articleCount: number;
   subscriberCount: number;
   /** A rejected application is not a state of its own — it maps back to "join",
@@ -21,120 +23,56 @@ interface ChannelSquareCardProps {
 }
 
 export function ChannelSquareCard({
-  title,
-  description,
-  sourceIcons,
-  articleCount,
-  subscriberCount,
-  status,
-  visibility,
-  isHighlighted = false,
-  onAction,
-  onPreview
+  channelId, title, description, sources, articleCount, subscriberCount, status, visibility,
+  isHighlighted = false, onAction, onPreview,
 }: ChannelSquareCardProps) {
   const localize = useLocalize();
+  const titleId = useId();
 
   const getButtonConfig = () => {
     switch (status) {
       case "joined":
-        return { text: localize("com_subscription.subscribed"), variant: "secondary" as const, disabled: true };
+        return { text: localize("com_subscription.subscribed"), disabled: true };
       case "pending":
-        return { text: localize("pending"), variant: "secondary" as const, disabled: true };
+        return { text: localize("pending"), disabled: true };
       case "private":
-        return { text: localize("private"), variant: "secondary" as const, disabled: true };
+        return { text: localize("private"), disabled: true };
       default:
-        return { text: localize("subscribe"), variant: "outline" as const, disabled: false };
+        return { text: localize("subscribe"), disabled: false };
     }
   };
 
   const buttonConfig = getButtonConfig();
   const isPrivateOrReview =
     visibility === "private" || visibility === "review" || status === "private";
+  const lock = isPrivateOrReview ? <Lock className="size-3.5 shrink-0 text-text-3" aria-hidden /> : null;
+  const counts = (
+    <>
+      <span className="whitespace-nowrap">{articleCount}{localize("com_subscription.articles")}</span>
+      <span className="whitespace-nowrap">{subscriberCount}{localize("com_ui_subscription")}</span>
+    </>
+  );
 
   return (
-    <Card
-      className={cn(
-        "group relative flex-1 min-w-0 gap-0 p-0 cursor-pointer rounded-lg border-[0.5px] border-solid border-border-base bg-[linear-gradient(135deg,rgb(var(--brand-500)/0.04)_0%,#FFF_50%,rgb(var(--brand-500)/0.04)_100%)] shadow-none transition-all",
-        "fine-pointer:hover:bg-[linear-gradient(0deg,#FFF_0%,#FFF_100%),linear-gradient(135deg,rgb(var(--brand-500)/0.04)_0%,#FFF_50%,rgb(var(--brand-500)/0.04)_100%)] fine-pointer:hover:shadow-[0_8px_20px_0_rgba(117,145,212,0.12)]",
-        "after:pointer-events-none after:absolute after:inset-0 after:rounded-lg after:border after:border-blue-500 after:opacity-0 after:transition-opacity fine-pointer:group-hover:after:opacity-100",
-        isHighlighted &&
-        "border-[1px] border-solid border-blue-500 bg-[linear-gradient(0deg,#FFF_0%,#FFF_100%),linear-gradient(135deg,rgb(var(--brand-500)/0.04)_0%,#FFF_50%,rgb(var(--brand-500)/0.04)_100%)] shadow-[0_8px_20px_0_rgba(117,145,212,0.12)]"
-      )}
-      onClick={onPreview}
-    >
-      <CardContent className="flex flex-col gap-3 p-[12px]">
-        {/* 标题和按钮 */}
-        <div className="flex items-center justify-between gap-2">
-          {/* 标题不要 flex-1：短标题时宽度跟内容走，锁才能紧贴文字；长标题靠 shrink+truncate */}
-          <div className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
-            <h3 className="m-0 min-w-0 shrink truncate text-[14px] font-bold leading-[20px] text-text-1">
-              {title}
-            </h3>
-            {isPrivateOrReview && (
-              <Lock className="size-3.5 shrink-0 text-text-3" aria-hidden />
-            )}
-          </div>
-          <Button
-            variant={buttonConfig.variant}
-            size="sm"
-            disabled={buttonConfig.disabled}
-            className={cn(
-              "h-[28px] min-h-[28px] px-2.5 text-[12px] font-normal rounded-md flex-shrink-0 ml-2 border",
-              buttonConfig.variant === "secondary" &&
-              "bg-fill-1 text-text-3 border-border-base fine-pointer:hover:bg-fill-2",
-              buttonConfig.variant === "outline" &&
-              "text-text-2 border-border-base fine-pointer:hover:text-blue-500 fine-pointer:hover:border-blue-500"
-            )}
-            onClick={(e) => {
-              e.stopPropagation();
-              onAction?.();
-            }}
-          >
-            {buttonConfig.text}
-          </Button>
+    <ChannelFlatCard channelId={channelId} tooltip={description || title} titleId={titleId} onOpen={onPreview}
+      className={isHighlighted ? "ring-1 ring-blue-500" : undefined}>
+      <div className="flex min-h-6 min-w-0 items-center gap-2">
+        <div className="flex min-w-0 flex-1 items-center gap-1">
+          <h3 id={titleId} className="min-w-0 truncate text-body font-medium text-text-1">{title}</h3>
+          {lock}
         </div>
-
-        {/* 描述：两行截断，hover 显示完整 tooltip */}
-        <p
-          className="m-0 line-clamp-2 truncate text-[14px] leading-[20px] text-[#A9AEB8]"
-          title={description}
-        >
-          {description}
-        </p>
-
-        {/* Sources and channel counts */}
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] leading-[18px] text-[#A9AEB8] touch-desktop:flex-nowrap touch-desktop:gap-2.5">
-          {/* Source icons. A channel can legitimately have none (freshly created,
-              or no favicon crawled) — render nothing rather than a placeholder
-              image, and let a single dead icon degrade to its neutral circle,
-              so neither case shows the browser's broken-image glyph. */}
-          {sourceIcons && sourceIcons.length > 0 && (
-            <div className="flex shrink-0 items-center gap-1.5">
-              <div className="flex -space-x-3">
-                {sourceIcons.slice(0, 3).map((src, idx) => (
-                  <Avatar
-                    key={idx}
-                    className="h-5 w-5 border border-white bg-[#F2F3F5]"
-                  >
-                    <AvatarImage
-                      src={src}
-                      alt=""
-                      className="object-cover"
-                      onError={(e) => {
-                        e.currentTarget.style.visibility = "hidden";
-                      }}
-                    />
-                  </Avatar>
-                ))}
-              </div>
-            </div>
-          )}
-          <span className="whitespace-nowrap">
-            {articleCount}{localize("com_subscription.articles")}
-          </span>
-          <span className="whitespace-nowrap">{subscriberCount}{localize("com_ui_subscription")}</span>
-        </div>
-      </CardContent>
-    </Card>
+        <Button type="button" color="default" variant={buttonConfig.disabled ? "filled" : "outlined"} size="small"
+          disabled={buttonConfig.disabled} className="z-[2] shrink-0" onClick={onAction}>
+          {buttonConfig.text}
+        </Button>
+      </div>
+      <p className={cn("line-clamp-2 min-h-[calc(2*var(--leading-body))] break-words text-body", description ? "text-text-3" : "text-text-4")}>
+        {description || localize("com_subscription.home_card_no_description")}
+      </p>
+      <footer className="mt-auto flex min-h-6 min-w-0 flex-wrap items-center gap-2 text-caption text-text-2">
+        <div className="flex min-w-0 grow basis-[min-content] flex-wrap items-center gap-x-2.5">{counts}</div>
+        <ChannelSourceAvatars sources={sources} className="ms-auto" />
+      </footer>
+    </ChannelFlatCard>
   );
 }

@@ -2,7 +2,7 @@
 
 from datetime import datetime
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, call
 
 import pytest
 
@@ -113,7 +113,12 @@ async def test_detail_square_and_followed_share_effective_access(monkeypatch, st
     assert [item.id for item in followed] == ([channel.id] if visible else [])
     assert detail.creator_name == "Creator"
     assert detail.creator_avatar == avatar
-    avatar_lookup.assert_awaited_once_with([creator_pair])
+    avatar_requests = [call([creator_pair])]
+    if visible:
+        assert followed[0].creator_name == "Creator"
+        assert followed[0].creator_avatar == avatar
+        avatar_requests.append(call({creator_pair}))
+    assert avatar_lookup.await_args_list == avatar_requests
 
 
 async def test_approval_permission_failure_keeps_pending_and_retry_activates():
