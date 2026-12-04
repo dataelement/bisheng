@@ -22,7 +22,7 @@ export function useSpaceFileDetail(scope: KnowledgeQueryScope, spaceId: number, 
   const [keyword, setKeyword] = useState("");
   const [busy, setBusy] = useState(false);
   const [drafts, setDrafts] = useState<Record<number, string>>({});
-  const [failedWrite, setFailedWrite] = useState<{ run: () => Promise<unknown> } | null>(null);
+  const [failedWrite, setFailedWrite] = useState<{ run: () => Promise<unknown>; message: string } | null>(null);
   const locked = useRef(false);
   const alive = useRef(true);
   const selectedChunkIndex = useKnowledgeStore((state) => state.selectedChunkIndex);
@@ -120,8 +120,8 @@ export function useSpaceFileDetail(scope: KnowledgeQueryScope, spaceId: number, 
         setPage((value) => Math.max(1, value - 1));
     } catch (failure) {
       if (alive.current) {
-        setFailedWrite({ run: operation });
-        showApiError(failure);
+        const error = showApiError(failure);
+        setFailedWrite({ run: operation, message: error.message });
       }
     } finally {
       locked.current = false;
@@ -157,6 +157,7 @@ export function useSpaceFileDetail(scope: KnowledgeQueryScope, spaceId: number, 
     busy,
     drafts,
     failed: Boolean(failedWrite),
+    failureMessage: failedWrite?.message,
     retryWrite: () => (failedWrite ? handleWrite(failedWrite.run) : undefined),
     setKeyword: (value: string) => {
       setPage(1);

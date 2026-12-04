@@ -169,7 +169,7 @@ export function SpaceFileDetail({ scope, spaceId, fileId, initialFile, onBack, o
       )}
       {model.failed && (
         <div role="alert" className="flex items-center gap-2">
-          <p>{t("detail.save_failed")}</p>
+          <p>{t("detail.save_failed")} {model.failureMessage}</p>
           <Button
             variant="text"
             disabled={model.busy}
