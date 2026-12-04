@@ -1,3 +1,4 @@
+import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -5,6 +6,7 @@ import pytest
 
 from bisheng.common.errcode.knowledge_space import (
     KnowledgeFileStaleMembershipRetryForbiddenError,
+    KnowledgeFileTerminalRetryForbiddenError,
     KnowledgeFileViolationRetryForbiddenError,
 )
 from bisheng.knowledge.domain.services.abnormal_upload_service import AbnormalUploadService
@@ -163,6 +165,70 @@ async def test_retry_rejects_stale_membership_without_dispatch(monkeypatch):
 
     assert dispatched == []
     repo.session.commit.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_retry_rejects_encrypted_file_without_dispatch():
+    dispatched: list[int] = []
+
+    async def _dispatch(**kwargs):
+        dispatched.append(int(kwargs["file_id"]))
+
+    repo = _Repo()
+    repo.remarks[6] = json.dumps({"status_code": 10958, "data": {"reason": "encrypted"}})
+    service = AbnormalUploadService(
+        login_user=SimpleNamespace(
+            user_id=3,
+            user_name="运营",
+            tenant_id=1,
+            role_names=["平台管理员"],
+            is_global_super=False,
+        ),
+        file_repository=repo,
+        space_service=SimpleNamespace(),
+        dispatcher=_dispatch,
+    )
+
+    with pytest.raises(KnowledgeFileTerminalRetryForbiddenError):
+        await service.retry(6)
+
+    assert dispatched == []
+    repo.session.commit.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_list_uploads_adds_failure_display():
+    repo = _Repo()
+
+    async def _list(**kwargs):
+        repo.listed = kwargs
+        return [
+            {
+                "file_id": 1,
+                "status": 3,
+                "remark": json.dumps({"status_code": 10953, "data": {"exception": "MinerU returned invalid response"}}),
+                "auto_delete_exempt": False,
+            }
+        ], 1
+
+    repo.list_abnormal_source_uploads = _list
+    service = AbnormalUploadService(
+        login_user=SimpleNamespace(
+            user_id=3,
+            user_name="运营",
+            tenant_id=1,
+            role_names=["平台管理员"],
+            is_global_super=False,
+        ),
+        file_repository=repo,
+        space_service=SimpleNamespace(),
+    )
+
+    result = await service.list_uploads(page=1, page_size=20)
+    item = result["data"][0]
+    assert item["failure_reason"] == "解析服务报错。"
+    assert item["error_message"] == "MinerU returned invalid response"
+    assert item["retryable"] is True
 
 
 @pytest.mark.asyncio

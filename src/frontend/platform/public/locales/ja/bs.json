@@ -1931,6 +1931,7 @@
     "abnormalOffice": "アップロード者の課室",
     "abnormalFileName": "ファイル名",
     "abnormalReason": "失敗理由",
+    "abnormalErrorMessage": "エラー情報",
     "abnormalUpdateTime": "更新日時",
     "abnormalFilterSearch": "検索",
     "abnormalActions": "操作",

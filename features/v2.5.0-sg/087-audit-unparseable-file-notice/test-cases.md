@@ -60,7 +60,7 @@
 
 | ID | 标题 | 优先级 | 类型 | 关联需求 | 前置条件 | 步骤 | 测试数据 | 预期结果 |
 |---|---|---|---|---|---|---|---|---|
-| TC-FE-01 | 类别 helper 只按结构化证据返回 | P0 | 功能 | REQ-01、INV-F087-1 | 引入 `terminalFailureReason` | 1. 输入 D-REMARK 各行；2. 断言返回值 | D-REMARK | encrypted／damaged／unsupported／violation 与 `null` 全部符合数据表；未知文本不产生类别 |
+| TC-FE-01 | 类别 helper 只按结构化证据返回 | P0 | 功能 | REQ-01、INV-F087-1 | 引入 `terminalFailureReason` | 1. 输入 D-REMARK 各行；2. 断言返回值 | D-REMARK | 本行是 2026-12-01 基线。`remark.ts` 已删除，当前预期改到 [F088 用例第 6 节](../088-abnormal-file-auto-delete/test-cases.md)，不要再跑本 helper |
 | TC-FE-02 | 弹窗按类别展示中文提示且不含内部异常 | P0 | 功能 | REQ-02、REQ-03、AC-02、AC-07 | 渲染 `AbnormalPreviewDialog`，行数据为 D-ROW-ENC／DAM／UNSUP／VIO | 1. 渲染；2. 读取提示文本 | D-ROW-* | 四类分别匹配中文模板；不包含 `remark.data.exception`、堆栈、路径或命中词 |
 | TC-FE-03 | 提示与正文／预览失败共存 | P0 | 功能 | REQ-02、AC-02 | 同上，预览请求分别返回可用源与失败 | 1. 打开弹窗；2. 检查提示与正文区域 | D-ROW-ENC | 有源时提示+正文；失败时提示+现有失败反馈；提示不消失 |
 | TC-FE-04 | 非终态记录不显示提示 | P0 | 异常 | REQ-02、AC-03 | 行数据为状态 3 的 10953、状态 6、状态 7 非 sensitive_check | 1. 渲染；2. 查询提示 | D-ROW-GENERIC、D-ROW-TIMEOUT、D-ROW-VIO-LEGACY | 无提示；原因展示与现状一致 |

@@ -114,7 +114,8 @@ sequenceDiagram
 - 不可重试记录的「重新解析」按钮增加 Radix Tooltip（不使用原生 `title`）：内容违规/归属已更新显示对应原因 + 1 个工作日删除说明 + 上传符合要求的文档；历史豁免只显示原因与上传建议；其他可重试记录不显示。
 - 禁用按钮放在可接收鼠标事件的 `<span>` 包装内作为 TooltipTrigger，保证悬停可触发；不改变禁用和点击行为。
 - 新增 `retryHintKey` helper 与中/英/日 `log.abnormalRetryHint*` 文案。
-- **设计取舍**：本次只覆盖当前被禁用（违规/归属已更新）的记录；encrypted/damaged/unsupported 仍按 F087 保持可重试，不显示禁用提示。
+- **v1 设计取舍**：当时只禁用违规和归属已更新，加密／损坏／格式不支持仍可重试。
+- **v2（2026-12-04）**：该取舍作废。审计页对加密、损坏、格式不支持、内容违规、归属已更新和没有可用文字都禁用重新解析。悬停用接口返回的 `failure_reason`。删除、认领和豁免仍按上文。规则见需求第 8 节。
 
 - 异常列表响应新增只读字段 `auto_delete_exempt`（来自豁免列），用于区分历史豁免记录。
 - 非豁免终态记录：列表/弹窗继续展示 1 个工作日删除说明；归属已更新类别新增 `stale` 与 `log.abnormalNoticeStale`。
@@ -154,3 +155,18 @@ sequenceDiagram
 | 版本 | 日期 | 变更 |
 |---|---|---|
 | v1 | 2026-12-03 | 按 D-01～D-04 形成设计；待用户确认后实施 |
+| v2 | 2026-12-04 | 失败原因改为列表读取时计算。不加列，不回写 `remark`。列表和审计重试共用 `describe_abnormal_failure`。新的 HTTP 415 仍写 10914，并把响应正文留在 `data.exception`。平台删除 `remark.ts` |
+
+## 11. 失败原因契约
+
+`list_uploads` 把 `describe_abnormal_failure` 的三个字段并进原字典：`failure_reason`、`error_message`、`retryable`。
+
+分类顺序：状态 7；`stale membership generation`；10958 仅 encrypted／damaged，以及 10913、10914、10911、10912、10915、10014～10018、10954；状态 6 或超时正则；连接失败正则；解析服务名正则（etl4lm、paddleocr、mineru、file partition）；最后「解析失败。」。
+
+诊断原文取值：`data.data.exception`、`data.exception`、`exception`、`message`、`status_message`。跳过字面量 `File parsing failed: {exception}`。
+
+审计 `retry` 在改状态前拒绝。不可重试且状态 7 返回 18057，含归属标记返回 18058，其余返回 18059。批量逐条调用，不回滚已派发的其他文件。
+
+平台在失败原因列后增加错误信息列。预览把两段非空文字叠在一起。列标题 `log.abnormalErrorMessage`。门户和 `auto_delete_category` 不调用这个函数。
+
+回滚必须前后端一起。只回滚后端，新页面会缺这三个字段。

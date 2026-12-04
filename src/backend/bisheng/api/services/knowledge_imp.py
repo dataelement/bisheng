@@ -107,8 +107,8 @@ async def async_images_to_minio(local_image_dir, knowledge_id, doc_id):
 def _etl_failure_remark(error: EtlException) -> str:
     """Normalize parser failures that have a deterministic business meaning."""
     if error.http_status == 415:
-        # The parser explicitly rejects the file format; retrying cannot help.
-        return KnowledgeFileNotSupportedError().to_json_str()
+        # 格式不支持仍用 10914。响应原文留在 data.exception，供审计页错误信息展示。
+        return KnowledgeFileNotSupportedError(exception=error).to_json_str()
     if "etl4lm server timeout" in str(error):
         return KnowledgeEtl4lmTimeoutError(exception=error).to_json_str()
     return KnowledgeFileFailedError(exception=error).to_json_str()

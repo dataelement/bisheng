@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { selectPreviewSource, type PreviewSource } from "./previewSource"
 import PreviewBody from "./AbnormalPreviewBody"
-import { terminalCauseKey, terminalFailureReason, terminalNoticeKey } from "./remark"
 
 interface Props {
     row: AbnormalUploadItem
@@ -29,13 +28,7 @@ export default function AbnormalPreviewDialog({ row, trigger, onClose }: Props) 
     const { t } = useTranslation()
     const [source, setSource] = useState<PreviewSource | null>(null)
     const [errorKey, setErrorKey] = useState("")
-    const terminalReason = terminalFailureReason(row.status, row.remark)
-    const causeKey = terminalReason === null ? null : terminalCauseKey(terminalReason)
-    const notice = terminalReason === null || row.auto_delete_exempt
-        ? ""
-        : causeKey
-            ? t(terminalNoticeKey(terminalReason), { reason: t(causeKey) })
-            : t(terminalNoticeKey(terminalReason))
+    const notice = [row.failure_reason, row.error_message].filter((item) => item && item.trim())
     const handleError = useCallback(() => setErrorKey("com_sop_preview_failed"), [])
     useEffect(() => {
         const request = new AbortController()
@@ -50,7 +43,7 @@ export default function AbnormalPreviewDialog({ row, trigger, onClose }: Props) 
             trigger.focus()
         }}>
             <DialogTitle className="break-all pr-8">{row.file_name}</DialogTitle>
-            {notice ? <p role="alert" className="shrink-0 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">{notice}</p> : null}
+            {notice.length ? <div role="alert" className="shrink-0 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">{notice.map((line) => <p key={line} className="break-all">{line}</p>)}</div> : null}
             <div className="relative min-h-0 flex-1 overflow-auto">
                 {errorKey ? <p role="alert">{t(errorKey, { defaultValue: t("com_sop_preview_failed") })}</p>
                     : source ? <PreviewBody source={source} onError={handleError} /> : loading}
