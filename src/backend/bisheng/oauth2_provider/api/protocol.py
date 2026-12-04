@@ -53,8 +53,11 @@ class OAuth2ProtocolRoute(APIRoute):
                 )
             except (RequestValidationError, JSONDecodeError):
                 response = JSONResponse(status_code=400, content={"error": "invalid_request"})
-            response.headers["Cache-Control"] = "no-store"
-            response.headers["Pragma"] = "no-cache"
+            if self.name == "jwks" and request.method == "GET" and response.status_code == 200:
+                response.headers["Cache-Control"] = "public, max-age=300"
+            else:
+                response.headers["Cache-Control"] = "no-store"
+                response.headers["Pragma"] = "no-cache"
             return response
 
         return protocol_handler

@@ -137,3 +137,11 @@ async def test_protocol_success_tokens_userinfo_and_revoke_are_not_cacheable(oau
     for response in (refreshed, info, revoked):
         assert response.headers["cache-control"] == "no-store"
         assert response.headers["pragma"] == "no-cache"
+
+
+def test_public_jwks_response_is_cacheable(protocol_http_client):
+    response = protocol_http_client.get("/api/v1/oauth2/jwks")
+    assert response.status_code == 200
+    assert response.json()["keys"]
+    assert response.headers["cache-control"] == "public, max-age=300"
+    assert "pragma" not in response.headers
