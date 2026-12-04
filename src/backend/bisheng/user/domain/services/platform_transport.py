@@ -4,7 +4,7 @@ import hmac
 import re
 
 from bisheng.common.errcode.platform_auth import PlatformAuthError
-from bisheng.user.domain.services.platform_origin import public_origin
+from bisheng.user.domain.services.platform_origin import browser_origin_allowed, public_origin
 
 
 def selected_sid(connection):
@@ -47,8 +47,7 @@ def refresh_credential(connection):
 
 
 def require_origin(request):
-    origin = public_origin(request)
-    if request.headers.get("origin") != origin or request.headers.get("sec-fetch-site") not in {
+    if not browser_origin_allowed(request) or request.headers.get("sec-fetch-site") not in {
         None,
         "same-origin",
         "none",
