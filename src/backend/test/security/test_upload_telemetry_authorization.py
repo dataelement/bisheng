@@ -133,9 +133,14 @@ async def test_no_workflow_permission_does_not_upload(upload_permissions, object
     assert not object_store[0]
 
 
-async def test_upload_tenant_mismatch_does_not_upload(upload_permissions, object_store):
-    with pytest.raises(HTTPException) as error:
-        await endpoints.create_upload_file(upload(), "flow-1", UserPayload.model_construct(user_id=8, tenant_id=9))
+@pytest.mark.parametrize("tenant_id", [None, 0, -1, True])
+async def test_upload_invalid_target_does_not_upload(upload_permissions, object_store, tenant_id):
+    token = current_tenant_id.set(tenant_id)
+    try:
+        with pytest.raises(HTTPException) as error:
+            await endpoints.create_upload_file(upload(), "flow-1", UserPayload.model_construct(user_id=8, tenant_id=7))
+    finally:
+        current_tenant_id.reset(token)
     assert error.value.status_code == 403
     assert not object_store[0]
 
@@ -311,6 +316,63 @@ def test_tenant_admin_can_read_editor_datasets_without_personal_menu_grant(telem
         assert response.json()["data"] == {"total": 2, "enums": ["Alice", "Bob"]}
         members.assert_awaited_once_with(7)
         assert es.search.await_args.kwargs["body"]["query"] == {"terms": {"user_id": [8, 9]}}
+
+
+@pytest.mark.parametrize("target", [1, 60])
+@pytest.mark.parametrize(
+    "path", ["/dashboard/dataset/list", "/dashboard/dataset/field/enums?index_name=mid_app_increment&field=user_name"]
+)
+def test_root_managed_datasets_use_selected_tenant(telemetry, monkeypatch, target, path):
+    from test.fixtures.managed_tenant import management_scope
+
+    service, _, members, es = telemetry
+    service.login_user = UserPayload(user_id=8, tenant_id=1, user_role=[], is_global_super=True)
+    actor = PermissionActor(user_id=8, tenant_id=1, super_admin=True)
+    monkeypatch.setattr(dashboard, "resolve_permission_actor", AsyncMock(return_value=actor))
+    menu = AsyncMock(return_value=False)
+    monkeypatch.setattr(UserPayload, "async_access_check", menu)
+    app = FastAPI()
+    app.include_router(dashboard_api.router)
+    app.dependency_overrides[UserPayload.get_login_user] = lambda: service.login_user
+    with management_scope(1, target), TestClient(app) as client:
+        response = client.get(path)
+    assert response.status_code == 200
+    assert response.json()["status_code"] == 200
+    menu.assert_not_awaited()
+    if path.endswith("/list"):
+        assert response.json()["data"][0]["dataset_code"] == "mid_app_increment"
+        es.search.assert_not_awaited()
+    else:
+        assert response.json()["data"] == {"total": 2, "enums": ["Alice", "Bob"]}
+        members.assert_awaited_once_with(target)
+        assert es.search.await_args.kwargs["body"]["query"] == {"terms": {"user_id": [8, 9]}}
+
+
+@pytest.mark.parametrize(
+    "actor",
+    [
+        PermissionActor(user_id=8, tenant_id=1),
+        PermissionActor(user_id=8, tenant_id=1, tenant_admin_tenant_ids=frozenset({1})),
+        PermissionActor(user_id=8, tenant_id=1, super_admin=True, data_scope="personal_only"),
+        PermissionActor(subject_type="service_account", subject_id=8, tenant_id=1, super_admin=True),
+    ],
+)
+async def test_managed_dataset_rejection_uses_verified_actor_despite_menu_or_stale_super_flag(
+    telemetry, monkeypatch, actor
+):
+    from test.fixtures.managed_tenant import management_scope
+
+    service, _, members, es = telemetry
+    service.login_user = UserPayload(user_id=8, tenant_id=1, user_role=[], is_global_super=True)
+    monkeypatch.setattr(dashboard, "resolve_permission_actor", AsyncMock(return_value=actor))
+    monkeypatch.setattr(UserPayload, "async_access_check", AsyncMock(return_value=True))
+    session = Mock(side_effect=AssertionError("Denied actors must not read datasets"))
+    monkeypatch.setattr(dashboard, "get_async_db_session", session)
+    with management_scope(1, 60), pytest.raises(UnAuthorizedError):
+        await service.get_dataset_options()
+    session.assert_not_called()
+    members.assert_not_awaited()
+    es.search.assert_not_awaited()
 
 
 @pytest.mark.parametrize(

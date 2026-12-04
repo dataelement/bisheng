@@ -9,7 +9,8 @@ from fastapi import HTTPException
 
 from bisheng.api.services import report_editor_security as security
 from bisheng.api.v1 import report
-from bisheng.core.context.tenant import get_current_tenant_id, tenant_execution_scope
+from bisheng.common.dependencies.user_deps import UserPayload
+from bisheng.core.context.tenant import current_tenant_id, get_current_tenant_id, tenant_execution_scope
 
 SECRET = "test-only-office-key-with-at-least-32-bytes"
 
@@ -72,13 +73,16 @@ def test_callback_accepts_distinct_outbox_tokens(trimmed):
     assert security.verify_callback({**body, "token": body_token}, SECRET, f"Bearer {header_token}") == body
 
 
-@pytest.mark.parametrize("field,value", [
-    ("status", 6),
-    ("key", "another_key"),
-    ("url", "http://office.local/cache/b"),
-    ("history", {"changes": ["different"]}),
-    ("changesurl", "http://office.local/cache/other-changes"),
-])
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("status", 6),
+        ("key", "another_key"),
+        ("url", "http://office.local/cache/b"),
+        ("history", {"changes": ["different"]}),
+        ("changesurl", "http://office.local/cache/other-changes"),
+    ],
+)
 def test_callback_requires_both_tokens_to_bind_the_save(field, value):
     body = {**_body(), "history": {"changes": []}, "changesurl": "http://office.local/cache/changes"}
     body_token = jwt.encode(body, SECRET, algorithm="HS256")
@@ -127,16 +131,30 @@ def editor_boundary(monkeypatch):
     monkeypatch.setattr(security.ReportRepository, "editor_is_active", Mock(return_value=True))
     monkeypatch.setattr(security, "get_redis_client", AsyncMock(return_value=redis))
     monkeypatch.setattr(security, "check_business_action", permission)
-    return SimpleNamespace(row=row, redis=redis, permission=permission)
+
+    async def current_identity(*, user_id, tenant_id, **kwargs):
+        return UserPayload(user_id=user_id, tenant_id=tenant_id, user_role=[])
+
+    identity = AsyncMock(side_effect=current_identity)
+    monkeypatch.setattr(UserPayload, "init_login_user", identity)
+    with tenant_execution_scope(2):
+        yield SimpleNamespace(row=row, redis=redis, permission=permission, identity=identity)
 
 
 async def test_report_issuer_grant_binds_actual_key_and_parent(editor_boundary):
     user = SimpleNamespace(user_id=7, tenant_id=2)
-    with tenant_execution_scope(99):
+    with tenant_execution_scope(2):
         await security.authorize_editor(_editor(), user)
-        assert get_current_tenant_id() == 99
+        assert get_current_tenant_id() == 2
     grant = editor_boundary.redis.aset.await_args.args[1]
-    assert grant == {"report_id": 5, "tenant_id": 2, "flow_id": "wf", "user_id": 7, "key": "valid_key"}
+    assert grant == {
+        "report_id": 5,
+        "tenant_id": 2,
+        "home_tenant_id": 2,
+        "flow_id": "wf",
+        "user_id": 7,
+        "key": "valid_key",
+    }
     assert editor_boundary.permission.await_args.kwargs["action"] == "edit"
 
 
@@ -189,6 +207,29 @@ async def test_callback_grant_scopes_and_rechecks_before_io(editor_boundary, rea
         result = await security.resolve_callback_report("valid_key")
         assert get_current_tenant_id() == 99
     assert (result is editor_boundary.row) == (reason == "valid")
+    if reason == "valid":
+        editor_boundary.identity.assert_awaited_once_with(
+            user_id=7, user_name="", tenant_id=2, require_current_super=True
+        )
+
+
+async def test_issuer_cannot_reset_selected_target_to_person_home(editor_boundary):
+    with tenant_execution_scope(99), pytest.raises(HTTPException) as error:
+        await security.authorize_editor(_editor(), SimpleNamespace(user_id=7, tenant_id=2))
+    assert error.value.status_code == 403
+    editor_boundary.redis.aset.assert_not_awaited()
+
+
+@pytest.mark.parametrize("target", [None, 0, -1, True])
+async def test_issuer_requires_valid_admitted_target(editor_boundary, target):
+    token = current_tenant_id.set(target)
+    try:
+        with pytest.raises(HTTPException) as error:
+            await security.authorize_editor(_editor(), SimpleNamespace(user_id=7, tenant_id=2))
+    finally:
+        current_tenant_id.reset(token)
+    assert error.value.status_code == 403
+    editor_boundary.redis.aset.assert_not_awaited()
 
 
 async def test_signed_unknown_key_never_fetches(monkeypatch):
@@ -289,14 +330,14 @@ def test_repository_editor_must_remain_active(report_db):
             session.add(repository.Tenant(id=2, tenant_code="t2", tenant_name="test"))
             session.add(repository.UserTenant(user_id=7, tenant_id=2, is_active=1))
             session.commit()
-        assert report_db.repo.editor_is_active(7, 2)
-        assert not report_db.repo.editor_is_active(7, 3)
+        assert report_db.repo.editor_is_active(7, 2, target_tenant_id=2)
+        assert not report_db.repo.editor_is_active(7, 3, target_tenant_id=3)
         with report_db.session() as session:
             user = session.get(repository.User, 7)
             user.delete = 1
             session.add(user)
             session.commit()
-        assert not report_db.repo.editor_is_active(7, 2)
+        assert not report_db.repo.editor_is_active(7, 2, target_tenant_id=2)
 
 
 async def test_viewer_cannot_mint_report_edit_version(monkeypatch):

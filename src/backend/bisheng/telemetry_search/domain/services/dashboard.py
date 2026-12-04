@@ -461,7 +461,7 @@ class DashboardService(BaseModel):
             actor.subject_type != "user"
             or actor.data_scope != DATA_SCOPE_ALL
             or tenant_id is None
-            or actor.tenant_id != tenant_id
+            or (actor.tenant_id != tenant_id and not actor.super_admin)
         ):
             raise UnAuthorizedError()
         if not await is_current_tenant_administrator(
