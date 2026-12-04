@@ -12,6 +12,7 @@ export interface AbnormalUploadItem {
     department_name: string
     office_name: string
     remark: string
+    auto_delete_exempt?: boolean
     update_time: string
 }
 

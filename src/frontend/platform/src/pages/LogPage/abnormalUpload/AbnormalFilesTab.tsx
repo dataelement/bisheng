@@ -19,7 +19,7 @@ import {
 import { ClearableFilterSelect } from "../ClearableFilterSelect"
 import { useCallback, useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { failureReason, partitionRetryableRows, retryBlocked, staleMembershipBlocked, violationRetryBlocked } from "./remark"
+import { failureReason, partitionRetryableRows, retryBlocked, retryHintKey, violationRetryBlocked } from "./remark"
 import UpdateTimeRange from "./UpdateTimeRange"
 import AbnormalPreviewDialog from "./AbnormalPreviewDialog"
 
@@ -458,7 +458,12 @@ export default function AbnormalFilesTab() {
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        {rows.map((row) => (
+                        {rows.map((row) => {
+                            const hintKey = retryHintKey(row.status, row.remark || "", Boolean(row.auto_delete_exempt))
+                            const retryButton = (
+                                <Button type="button" size="sm" variant="outline" className="mr-2 border-primary/20 bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary" disabled={busy || retryBlocked(row.status, row.remark || "")} onClick={() => void runRetry(row.file_id)}>{t("log.abnormalRetry")}</Button>
+                            )
+                            return (
                             <TableRow key={row.file_id}>
                                 <TableCell {...rc.getTdProps(0)}>
                                     <input
@@ -481,17 +486,25 @@ export default function AbnormalFilesTab() {
                                 <TruncatedTableCell tdProps={rc.getTdProps(3)} text={levelLabel(row.space_level)} />
                                 <TruncatedTableCell tdProps={rc.getTdProps(4)} text={statusLabel(row.status)} />
                                 <TruncatedTableCell tdProps={rc.getTdProps(5)} text={row.uploader_name || ""} />
-                                <TruncatedTableCell tdProps={rc.getTdProps(6)} text={failureReason(row.status, row.remark || "")} full />
+                                <TruncatedTableCell tdProps={rc.getTdProps(6)} text={failureReason(row.status, row.remark || "", Boolean(row.auto_delete_exempt))} full />
                                 <TruncatedTableCell tdProps={rc.getTdProps(7)} text={row.update_time ? row.update_time.replace("T", " ").slice(0, 19) : ""} />
                                 <TableCell {...rc.getTdProps(8)} className="whitespace-nowrap">
-                                    <Button type="button" size="sm" variant="outline" className="mr-2 border-primary/20 bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary" disabled={busy || retryBlocked(row.status, row.remark || "")} title={violationRetryBlocked(row.status) ? t("log.abnormalViolationRetryDisabled") : staleMembershipBlocked(row.remark || "") ? t("log.abnormalStaleMembershipRetryDisabled") : undefined} onClick={() => void runRetry(row.file_id)}>{t("log.abnormalRetry")}</Button>
+                                    {hintKey ? (
+                                        <Tooltip>
+                                            <TooltipTrigger asChild>
+                                                <span className="inline-block">{retryButton}</span>
+                                            </TooltipTrigger>
+                                            <TooltipContent className="max-w-sm">{t(hintKey)}</TooltipContent>
+                                        </Tooltip>
+                                    ) : retryButton}
                                     <Button type="button" size="sm" variant="outline" className="border-red-200 bg-red-50 text-red-600 hover:bg-red-100 hover:text-red-700" disabled={busy} onClick={() => void runDelete(row.file_id)}>{t("log.abnormalDelete")}</Button>
                                 </TableCell>
                                 <TruncatedTableCell tdProps={rc.getTdProps(9)} text={row.company_name || ""} />
                                 <TruncatedTableCell tdProps={rc.getTdProps(10)} text={row.department_name || ""} />
                                 <TruncatedTableCell tdProps={rc.getTdProps(11)} text={row.office_name || ""} />
                             </TableRow>
-                        ))}
+                            )
+                        })}
                     </TableBody>
                     {!rows.length && <TableFooter>
                         <TableRow>

@@ -7,6 +7,7 @@ import {
     failureReason,
     partitionRetryableRows,
     retryBlocked,
+    retryHintKey,
     terminalCauseKey,
     terminalFailureReason,
     terminalNoticeKey,
@@ -45,6 +46,7 @@ describe("terminal failure category", () => {
         [3, { status_code: 10958, data: { reason: "damaged" } }, "damaged"],
         [3, { status_code: 10913, data: { exception: "corrupt" } }, "damaged"],
         [3, { status_code: 10914, data: { exception: "unsupported" } }, "unsupported"],
+        [3, { status_code: 10953, data: { exception: "stale membership generation 2 < 3" } }, "stale"],
         [7, { reason: "sensitive_check", hits: [{ word: "secret" }] }, "violation"],
     ])("maps status %s and structured remark to %s", (status, payload, expected) => {
         expect(terminalFailureReason(status as number, JSON.stringify(payload))).toBe(expected)
@@ -69,10 +71,12 @@ describe("terminal failure category", () => {
 
     it("selects the notice and cause keys from the category", () => {
         expect(terminalNoticeKey("violation")).toBe("log.abnormalNoticeViolation")
+        expect(terminalNoticeKey("stale")).toBe("log.abnormalNoticeStale")
         expect(terminalNoticeKey("encrypted")).toBe("log.abnormalNoticeUnparseable")
         expect(terminalCauseKey("encrypted")).toBe("log.abnormalCauseEncrypted")
         expect(terminalCauseKey("damaged")).toBe("log.abnormalCauseDamaged")
         expect(terminalCauseKey("unsupported")).toBe("log.abnormalCauseUnsupported")
+        expect(terminalCauseKey("stale")).toBe("log.abnormalCauseStale")
         expect(terminalCauseKey("violation")).toBeNull()
     })
 })
@@ -114,11 +118,30 @@ describe("violation retry partition", () => {
         expect(result.skipped).toBe(2)
     })
 
+    it("selects the retry hover hint for blocked records", () => {
+        expect(retryHintKey(7, JSON.stringify({ reason: "sensitive_check" }))).toBe("log.abnormalRetryHintViolation")
+        expect(retryHintKey(7, "", true)).toBe("log.abnormalRetryHintViolationExempt")
+        const stale = JSON.stringify({ status_code: 10953, data: { exception: "stale membership generation 2 < 3" } })
+        expect(retryHintKey(3, stale)).toBe("log.abnormalRetryHintStale")
+        expect(retryHintKey(3, stale, true)).toBe("log.abnormalRetryHintStaleExempt")
+        expect(retryHintKey(3, "connection error")).toBeNull()
+        expect(retryHintKey(6, "")).toBeNull()
+    })
+
     it("does not tell auditors to retry a violation", () => {
         const reason = failureReason(7, JSON.stringify({ reason: "sensitive_check", hits: [{ word: "secret" }] }))
         expect(reason).toContain("secret")
         expect(reason).not.toContain("重试")
         expect(reason).toContain("请上传合规文档")
+    })
+
+    it("does not promise deletion for historical exempt records", () => {
+        expect(failureReason(3, JSON.stringify({ status_code: 10958, data: { reason: "encrypted" } }), true)).toBe(
+            "此文件因加密，无法解析，请上传合规文档。",
+        )
+        expect(failureReason(3, JSON.stringify({ status_code: 10953, data: { exception: "stale membership generation 2 < 3" } }), true)).toBe(
+            "此文件因归属已更新，无法重新解析，请上传合规文档。",
+        )
     })
 
     it("shows the saved failure in short Chinese", () => {
@@ -127,7 +150,9 @@ describe("violation retry partition", () => {
             status_message: "File parsing failed: {exception}",
             data: { exception: "[routing_version_mismatch] stale membership generation 2 < current 3" },
         })
-        expect(failureReason(3, stale)).toBe("文件归属已经更新，不能再用旧版本重新解析。请删除后重新上传。")
+        expect(failureReason(3, stale)).toBe(
+            "此文件因归属已更新，无法重新解析。平台将于1个工作日后自动删除文件，请上传合规文档。",
+        )
         expect(failureReason(3, JSON.stringify({ data: { exception: "connection error" } }))).toBe("服务连接失败，请稍后重新解析。")
         expect(failureReason(3, JSON.stringify({ data: { exception: "Read timed out" } }))).toBe("解析超时，请稍后重新解析。")
         expect(failureReason(6, "")).toBe("解析超时，请稍后重新解析。")
@@ -159,6 +184,24 @@ describe("abnormal preview notice", () => {
         expect(screen.getByRole("alert")).not.toHaveTextContent("secret")
     })
 
+    it("shows the stale membership notice", () => {
+        render(<AbnormalPreviewDialog
+            row={row(3, JSON.stringify({ status_code: 10953, data: { exception: "stale membership generation 2 < 3" } }))}
+            trigger={document.createElement("button")}
+            onClose={() => undefined}
+        />)
+        expect(screen.getByRole("alert")).toHaveTextContent("log.abnormalNoticeStale")
+    })
+
+    it("does not promise deletion in the dialog for historical exempt records", () => {
+        render(<AbnormalPreviewDialog
+            row={{ ...row(3, JSON.stringify({ status_code: 10958, data: { reason: "encrypted" } })), auto_delete_exempt: true }}
+            trigger={document.createElement("button")}
+            onClose={() => undefined}
+        />)
+        expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+    })
+
     it("does not show a notice for generic failures or unclassified history", () => {
         render(<AbnormalPreviewDialog
             row={row(3, JSON.stringify({ status_code: 10953, data: { exception: "service error" } }))}
@@ -174,9 +217,15 @@ describe("terminal notice locale text", () => {
         const log = locale("zh-Hans").log
         expect(log.abnormalNoticeUnparseable).toBe("此文件因{{reason}}，无法解析。平台将于1个工作日后自动删除文件，请上传合规文档。")
         expect(log.abnormalNoticeViolation).toBe("此文件因内容违规，无法使用。平台将于1个工作日后自动删除文件，请上传合规文档。")
+        expect(log.abnormalNoticeStale).toBe("此文件因归属已更新，无法重新解析。平台将于1个工作日后自动删除文件，请上传合规文档。")
         expect(log.abnormalCauseEncrypted).toBe("加密")
         expect(log.abnormalCauseDamaged).toBe("文件结构损坏")
         expect(log.abnormalCauseUnsupported).toBe("当前格式不支持")
+        expect(log.abnormalCauseStale).toBe("归属已更新")
+        expect(log.abnormalRetryHintViolation).toBe("此文件因内容违规，无法使用。平台将于1个工作日后自动删除文件，请上传符合要求的文档。")
+        expect(log.abnormalRetryHintStale).toBe("此文件因归属已更新，无法重新解析。平台将于1个工作日后自动删除文件，请上传符合要求的文档。")
+        expect(log.abnormalRetryHintViolationExempt).toBe("此文件因内容违规，无法使用，请上传符合要求的文档。")
+        expect(log.abnormalRetryHintStaleExempt).toBe("此文件因归属已更新，无法重新解析，请上传符合要求的文档。")
     })
 
     it.each(["en-US", "ja"])("provides every new key in %s", (language) => {
@@ -184,9 +233,15 @@ describe("terminal notice locale text", () => {
         for (const key of [
             "abnormalNoticeUnparseable",
             "abnormalNoticeViolation",
+            "abnormalNoticeStale",
             "abnormalCauseEncrypted",
             "abnormalCauseDamaged",
             "abnormalCauseUnsupported",
+            "abnormalCauseStale",
+            "abnormalRetryHintViolation",
+            "abnormalRetryHintStale",
+            "abnormalRetryHintViolationExempt",
+            "abnormalRetryHintStaleExempt",
             "abnormalViolationRetryDisabled",
             "abnormalStaleMembershipRetryDisabled",
             "abnormalBatchRetryAllBlocked",

@@ -86,6 +86,29 @@ class KnowledgeFileRepository(BaseRepository[KnowledgeFile, int], ABC):
         """锁定一条仍在库内的源文件. 分享、发布副本和不在范围内的行返回空."""
         ...
 
+    async def list_auto_delete_candidates(self, *, cutoff: datetime, limit: int) -> list[KnowledgeFile]:
+        """到期且未豁免的异常源文件; 类别由 service 按 remark 再判定."""
+        ...
+
+    async def has_document_version(self, file_id: int) -> bool:
+        """文件是否已有版本链; 有版本链的记录不走自动物理删除."""
+        ...
+
+    async def claim_auto_delete(
+        self,
+        file_id: int,
+        *,
+        now: datetime,
+        stale_before: datetime,
+        cutoff: datetime,
+    ) -> bool:
+        """原子认领到期记录; 并发任务只有一个能拿到."""
+        ...
+
+    async def release_auto_delete_claim(self, file_id: int) -> None:
+        """释放认领; 删除失败或跳过后允许下轮重试."""
+        ...
+
     async def set_parse_priority_if_unset(
         self,
         file_id: int,
