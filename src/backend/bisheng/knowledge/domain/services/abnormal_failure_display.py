@@ -1,6 +1,8 @@
 """Turn a stored abnormal-file remark into the audit-list display fields.
 
-The list and the retry guard share this. The original remark stays unchanged.
+New failures record the business sentence in the existing remark JSON.
+Old rows that only have the program text are classified here when the list opens.
+The original program text stays in the error message. The frontend does not map it.
 """
 # User-facing Chinese copy keeps fullwidth punctuation.
 # ruff: noqa: RUF001
@@ -12,9 +14,19 @@ import re
 from dataclasses import dataclass
 
 _FAILED = "解析失败。"
+_UNCLASSIFIED = "解析过程出现了还没归类的程序错误。"
 _PARSER_ERROR = "解析服务报错。"
 _TIMEOUT = "解析超时。"
 _CONNECTION = "解析服务连不上。"
+_VECTOR_DOWN = "向量库连不上。"
+_VECTOR_TIMEOUT = "向量库超时。"
+_VECTOR_SCHEMA = "向量库字段和当前版本不一致。"
+_VECTOR_ERROR = "向量库报错。"
+_MODEL_ARREARS = "模型服务账号欠费，结清后可以重新解析。"
+_MODEL_DOWN = "模型服务连不上。"
+_MODEL_TIMEOUT = "模型服务超时。"
+_MODEL_ERROR = "模型服务报错。"
+_CONFIG_UNUSABLE = "模型配置不可用，请重新配置后再解析。"
 _NO_TEXT = "文件里没有识别到可用文字。"
 _CHUNK_TOO_LONG = "文档有一段超过长度上限，需调整切分后再解析。"
 _FAILED_TEMPLATE = "File parsing failed: {exception}"
@@ -49,10 +61,33 @@ _TIMEOUT_RE = re.compile(r"timeout|timed out|time-out", re.IGNORECASE)
 _CONNECTION_RE = re.compile(
     r"connection error|connectionerror|connecterror|connection refused|connection reset|"
     r"failed to establish a new connection|name or service not known|"
-    r"temporary failure in name resolution|network is unreachable|max retries exceeded",
+    r"temporary failure in name resolution|network is unreachable|max retries exceeded|"
+    r"fail connecting|server unavailable|illegal connection|all connection attempts failed",
     re.IGNORECASE,
 )
 _PARSER_RE = re.compile(r"etl4lm|paddleocr|mineru|file partition", re.IGNORECASE)
+_VECTOR_RE = re.compile(r"milvusexception|\bmilvus\b", re.IGNORECASE)
+_FIELD_RE = re.compile(r"datanotmatchexception|missed an field|missed a field", re.IGNORECASE)
+_ARREARS_RE = re.compile(r"arrearage|overdue-payment", re.IGNORECASE)
+_CONFIG_RE = re.compile(
+    r"embeddingmodel|llmmodel|asrmodel|ttsmodel|reconfigure the model|not configured",
+    re.IGNORECASE,
+)
+_COMPONENT_KIND_REASON = {
+    ("vector", "connect"): _VECTOR_DOWN,
+    ("vector", "timeout"): _VECTOR_TIMEOUT,
+    ("vector", "field"): _VECTOR_SCHEMA,
+    ("vector", "other"): _VECTOR_ERROR,
+    ("parser", "connect"): _CONNECTION,
+    ("parser", "timeout"): _TIMEOUT,
+    ("parser", "other"): _PARSER_ERROR,
+    ("model", "arrears"): _MODEL_ARREARS,
+    ("model", "connect"): _MODEL_DOWN,
+    ("model", "timeout"): _MODEL_TIMEOUT,
+    ("model", "other"): _MODEL_ERROR,
+    ("config", "missing"): _CONFIG_UNUSABLE,
+    ("config", "other"): _CONFIG_UNUSABLE,
+}
 
 
 @dataclass(frozen=True)
@@ -78,6 +113,42 @@ def describe_abnormal_failure(
     """返回失败原因、错误信息和能否重新解析."""
     payload, raw_text = _load_remark(remark)
     diagnostic = _diagnostic_text(payload, raw_text)
+    classified = _classify(
+        status,
+        remark,
+        payload,
+        diagnostic,
+        auto_delete_exempt=auto_delete_exempt,
+    )
+    # Exempt organizations recompute so the auto-delete clause is omitted.
+    stored = "" if auto_delete_exempt else _stored_reason(payload)
+    if not stored:
+        return classified
+    return AbnormalFailureDisplay(stored, classified.error_message, classified.retryable)
+
+
+def record_failure_reason(remark: str, *, status: int) -> str:
+    """Store the business sentence in the existing remark. Leave the program text."""
+    display = describe_abnormal_failure(status, remark)
+    payload, _raw_text = _load_remark(remark)
+    if not payload:
+        return remark
+    data = payload.get("data")
+    if isinstance(data, dict):
+        data["failure_reason"] = display.failure_reason
+    else:
+        payload["failure_reason"] = display.failure_reason
+    return json.dumps(payload, ensure_ascii=False)
+
+
+def _classify(
+    status: int | None,
+    remark: str | None,
+    payload: dict,
+    diagnostic: str,
+    *,
+    auto_delete_exempt: bool,
+) -> AbnormalFailureDisplay:
     numeric_status = int(status or -1)
     if numeric_status == 7:
         return _result(_violation_reason(payload), "", retryable=False)
@@ -88,13 +159,60 @@ def describe_abnormal_failure(
     coded = _from_status_code(payload, diagnostic, auto_delete_exempt=auto_delete_exempt)
     if coded is not None:
         return coded
-    if numeric_status == 6 or _TIMEOUT_RE.search(diagnostic):
+    if numeric_status == 6:
+        return _result(_TIMEOUT, diagnostic, retryable=True)
+
+    component_reason = _component_reason(diagnostic)
+    if component_reason is not None:
+        return _result(component_reason, diagnostic, retryable=True)
+    if _TIMEOUT_RE.search(diagnostic):
         return _result(_TIMEOUT, diagnostic, retryable=True)
     if _CONNECTION_RE.search(diagnostic):
         return _result(_CONNECTION, diagnostic, retryable=True)
-    if _PARSER_RE.search(diagnostic):
-        return _result(_PARSER_ERROR, diagnostic, retryable=True)
+    if diagnostic.strip():
+        return _result(_UNCLASSIFIED, diagnostic, retryable=True)
     return _result(_FAILED, diagnostic, retryable=True)
+
+
+def _stored_reason(payload: dict) -> str:
+    data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
+    for value in (data.get("failure_reason"), payload.get("failure_reason")):
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return ""
+
+
+def _component_reason(diagnostic: str) -> str | None:
+    component = _component(diagnostic)
+    if component is None:
+        return None
+    return _COMPONENT_KIND_REASON.get((component, _failure_kind(diagnostic, component)))
+
+
+def _component(diagnostic: str) -> str | None:
+    if _FIELD_RE.search(diagnostic) or _VECTOR_RE.search(diagnostic):
+        return "vector"
+    if _PARSER_RE.search(diagnostic):
+        return "parser"
+    if _ARREARS_RE.search(diagnostic):
+        return "model"
+    if _CONFIG_RE.search(diagnostic):
+        return "config"
+    return None
+
+
+def _failure_kind(diagnostic: str, component: str) -> str:
+    if component == "vector" and _FIELD_RE.search(diagnostic):
+        return "field"
+    if component == "model" and _ARREARS_RE.search(diagnostic):
+        return "arrears"
+    if component == "config":
+        return "missing"
+    if _TIMEOUT_RE.search(diagnostic):
+        return "timeout"
+    if _CONNECTION_RE.search(diagnostic):
+        return "connect"
+    return "other"
 
 
 def _result(reason: str, diagnostic: str, *, retryable: bool, hide_stock: bool = False) -> AbnormalFailureDisplay:

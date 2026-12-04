@@ -79,3 +79,15 @@
 | TC-BE-23 | 加密审计重试返回 18059 | P0 | 异常 | AC-12 | 替身仓库锁定加密文件，派发可记录 | 1. 调用审计 `retry` | 加密源文件 | 抛 18059。无派发。状态与 remark 不变。违规仍 18057，归属已更新仍 18058 |
 | TC-BE-30 | 新的 HTTP 415 保留正文 | P0 | 功能 | REQ-10、AC-10 | 构造 http_status=415 | 1. 调用失败原因写入 | 正文 `unsupported media type` | status_code 为 10914，且 data.exception 等于该正文 |
 | TC-FE-10 | 预览展示接口两段文字 | P0 | 功能 | REQ-06 | 渲染预览 | 1. 打开弹窗 | 失败原因与错误信息都有值；另一行两段为空 | 有值时两段都出现。都空时无提示条。列标题中文为「错误信息」 |
+
+## 7. 2026-12-04 写入时归类
+
+第 6 节已在 171 验收的结论不重写。下表只覆盖第 9 节。开发期调用展示函数和失败写入函数，不连共享 MySQL，不开页面。
+
+| ID | 标题 | 优先级 | 类型 | 关联 | 前提 | 步骤 | 数据 | 预期结果 |
+|---|---|---|---|---|---|---|---|---|
+| TC-BE-40 | 向量库连不上和缺字段 | P0 | 功能 | REQ-12 | 调用展示函数 | 1. 看两种向量库原文 | MilvusException Fail connecting；DataNotMatchException | 前者「向量库连不上。」，后者「向量库字段和当前版本不一致。」。错误信息保留原文。都可重试 |
+| TC-BE-41 | 解析服务连不上不写成解析服务报错 | P0 | 功能 | REQ-12 | 调用展示函数 | 1. 看 file partition 连接失败 | `All connection attempts failed` | 失败原因「解析服务连不上。」，可重试 |
+| TC-BE-42 | 模型欠费和模型配置丢失 | P0 | 功能 | REQ-12 | 调用展示函数 | 1. 看欠费和 embedding 配置删除 | Arrearage；embeddingModel configuration has been deleted | 欠费写「模型服务账号欠费，结清后可以重新解析。」。配置丢失写「模型配置不可用，请重新配置后再解析。」。都可重试 |
+| TC-BE-43 | 未见过的程序错误 | P0 | 功能 | REQ-12 | 调用展示函数 | 1. 看 KeyError；2. 看空 remark | `KeyError: chunk`；空字符串 | 前者失败原因「解析过程出现了还没归类的程序错误。」，错误信息为原文，可重试。空 remark 仍是「解析失败。」 |
+| TC-BE-44 | 写入记下原因，旧记录和豁免仍可算 | P0 | 功能 | REQ-11 | 调用写入函数和展示函数 | 1. 解析服务 500 写入；2. 已有 failure_reason 的旧 JSON；3. 豁免加密 | file partition Processing failed；自带句子；加密且豁免 | 新记录 `data.failure_reason` 为「解析服务报错。」，`data.exception` 仍是原文。列表优先显示记下的句子。豁免记录不含自动删除说明 |

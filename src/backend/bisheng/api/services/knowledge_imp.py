@@ -48,6 +48,7 @@ from bisheng.knowledge.domain.models.knowledge_file import (
     QAStatus,
 )
 from bisheng.knowledge.domain.schemas.knowledge_rag_schema import QAKnowledgeMetadata
+from bisheng.knowledge.domain.services.abnormal_failure_display import record_failure_reason
 from bisheng.knowledge.domain.services.knowledge_fulltext_parse_hook import (
     persist_parse_result_with_fulltext_intent,
 )
@@ -108,10 +109,12 @@ def _etl_failure_remark(error: EtlException) -> str:
     """Normalize parser failures that have a deterministic business meaning."""
     if error.http_status == 415:
         # 格式不支持仍用 10914。响应原文留在 data.exception，供审计页错误信息展示。
-        return KnowledgeFileNotSupportedError(exception=error).to_json_str()
-    if "etl4lm server timeout" in str(error):
-        return KnowledgeEtl4lmTimeoutError(exception=error).to_json_str()
-    return KnowledgeFileFailedError(exception=error).to_json_str()
+        remark = KnowledgeFileNotSupportedError(exception=error).to_json_str()
+    elif "etl4lm server timeout" in str(error):
+        remark = KnowledgeEtl4lmTimeoutError(exception=error).to_json_str()
+    else:
+        remark = KnowledgeFileFailedError(exception=error).to_json_str()
+    return record_failure_reason(remark, status=KnowledgeFileStatus.FAILED.value)
 
 
 def process_file_task(
@@ -137,7 +140,10 @@ def process_file_task(
         for file in db_files:
             if new_files_map[file.id].status == KnowledgeFileStatus.PROCESSING.value:
                 file.status = KnowledgeFileStatus.FAILED.value
-                file.remark = KnowledgeFileFailedError(exception=e).to_json_str()
+                file.remark = record_failure_reason(
+                    KnowledgeFileFailedError(exception=e).to_json_str(),
+                    status=KnowledgeFileStatus.FAILED.value,
+                )
                 KnowledgeFileDao.update(file)
         logger.info("update files failed status over")
         raise e
@@ -411,16 +417,25 @@ def addEmbedding(
         except ContentSafetyViolation as e:
             logger.warning(f"process_file_sensitive_violation file_id={db_file.id} file_name={db_file.file_name}")
             db_file.status = KnowledgeFileStatus.VIOLATION.value
-            db_file.remark = json.dumps(e.to_remark(), ensure_ascii=False)
+            db_file.remark = record_failure_reason(
+                json.dumps(e.to_remark(), ensure_ascii=False),
+                status=KnowledgeFileStatus.VIOLATION.value,
+            )
             status = "failed"
         except BaseErrorCode as e:
             db_file.status = KnowledgeFileStatus.FAILED.value
-            db_file.remark = e.to_json_str()
+            db_file.remark = record_failure_reason(
+                e.to_json_str(),
+                status=KnowledgeFileStatus.FAILED.value,
+            )
             status = "failed"
         except Exception as e:
             logger.exception(f"process_file_fail file_id={db_file.id} file_name={db_file.file_name}")
             db_file.status = KnowledgeFileStatus.FAILED.value
-            db_file.remark = KnowledgeFileFailedError(exception=e).to_json_str()
+            db_file.remark = record_failure_reason(
+                KnowledgeFileFailedError(exception=e).to_json_str(),
+                status=KnowledgeFileStatus.FAILED.value,
+            )
             status = "failed"
         finally:
             logger.info(f"process_file_end file_id={db_file.id} file_name={db_file.file_name}")

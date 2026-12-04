@@ -99,9 +99,9 @@ def test_unclassified_parser_response_keeps_the_body():
     assert display.retryable is True
 
 
-def test_program_exception_is_generic_and_keeps_the_original():
+def test_program_exception_is_unclassified_and_keeps_the_original():
     display = describe_abnormal_failure(3, _remark(status_code=10953, data={"exception": "KeyError: chunk"}))
-    assert display.failure_reason == "解析失败。"
+    assert display.failure_reason == "解析过程出现了还没归类的程序错误。"
     assert display.error_message == "KeyError: chunk"
     assert display.retryable is True
 
@@ -140,3 +140,90 @@ def test_asr_configuration_and_empty_transcript():
     ffmpeg = describe_abnormal_failure(3, _remark(status_code=10954, data={"exception": "ffmpeg is not installed"}))
     assert "音频转换组件" in ffmpeg.failure_reason
     assert ffmpeg.retryable is True
+
+
+def test_component_and_kind_cover_new_wording_of_the_same_failure():
+    vector_down = describe_abnormal_failure(
+        3,
+        _remark(
+            status_code=10953,
+            data={
+                "exception": (
+                    "<MilvusException: (code=2, message=Fail connecting to server on milvus:19530: server unavailable)>"
+                )
+            },
+        ),
+    )
+    assert vector_down.failure_reason == "向量库连不上。"
+    assert "Fail connecting" in vector_down.error_message
+    assert vector_down.retryable is True
+
+    vector_schema = describe_abnormal_failure(
+        3,
+        _remark(
+            status_code=10953,
+            data={
+                "exception": (
+                    "<DataNotMatchException: (code=1, message=Attempt to insert an unexpected "
+                    "field `tenant_id` to collection without enabling dynamic field)>"
+                )
+            },
+        ),
+    )
+    assert vector_schema.failure_reason == "向量库字段和当前版本不一致。"
+    assert vector_schema.retryable is True
+
+    parser_down = describe_abnormal_failure(
+        3,
+        _remark(
+            status_code=10953,
+            data={"exception": "file partition a.pdf error resp=All connection attempts failed"},
+        ),
+    )
+    assert parser_down.failure_reason == "解析服务连不上。"
+    assert parser_down.retryable is True
+
+    arrears = describe_abnormal_failure(
+        3,
+        _remark(status_code=10953, data={"exception": '{"code":"Arrearage","message":"overdue-payment"}'}),
+    )
+    assert arrears.failure_reason == "模型服务账号欠费，结清后可以重新解析。"
+    assert arrears.retryable is True
+
+    missing_model = describe_abnormal_failure(
+        3,
+        _remark(
+            status_code=10953,
+            data={"exception": "embeddingModel configuration has been deleted, please reconfigure the model"},
+        ),
+    )
+    assert missing_model.failure_reason == "模型配置不可用，请重新配置后再解析。"
+    assert missing_model.error_message.startswith("embeddingModel")
+    assert missing_model.retryable is True
+
+
+def test_recorded_reason_is_shown_and_exempt_rows_drop_the_delete_sentence():
+    recorded = describe_abnormal_failure(
+        3,
+        _remark(
+            status_code=10953,
+            data={"exception": "KeyError: chunk", "failure_reason": "写入时记下的原因。"},
+        ),
+    )
+    assert recorded.failure_reason == "写入时记下的原因。"
+    assert recorded.error_message == "KeyError: chunk"
+
+    exempt = describe_abnormal_failure(
+        3,
+        _remark(
+            status_code=10958,
+            data={
+                "reason": "encrypted",
+                "exception": "原始文件已加密或结构损坏。无法读取。请检查后重新上传",
+                "failure_reason": "此文件因加密，无法解析。平台将于1个工作日后自动删除文件，请上传合规文档。",
+            },
+        ),
+        auto_delete_exempt=True,
+    )
+    assert "自动删除" not in exempt.failure_reason
+    assert exempt.retryable is False

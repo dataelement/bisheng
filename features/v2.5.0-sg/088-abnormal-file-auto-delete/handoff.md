@@ -76,6 +76,20 @@
 6. 门户空间文件列表与改动前一致。
 7. 新的解析服务 415 仍显示格式不支持，错误信息能看到响应正文。
 
+## 8. 2026-12-04 待验收：写入时记下失败原因
+
+第 7 节的页面验收已经通过，不要重测成未测，也不要把本节写进那次通过记录。本节没有新迁移，前端没有改。
+
+开发侧：2026-12-04 `uv run pytest test/knowledge/test_abnormal_failure_display.py test/knowledge/test_abnormal_upload_retry_batch.py test/knowledge/test_etl_failure_remark.py`，20 passed。未连共享 MySQL，没开页面。
+
+请按需求第 9 节和用例第 7 节看这些事：
+
+1. 新的解析失败在 `remark.data.failure_reason` 留下业务句子，`data.exception` 仍是程序原文。
+2. 向量库连不上、向量库字段不一致、解析服务连不上、模型欠费、模型配置不可用，各自有对应中文，按钮可点。
+3. 没见过的程序错误写「解析过程出现了还没归类的程序错误。」，错误信息是全文。空记录仍是「解析失败。」。
+4. 旧记录没有 `failure_reason` 时，打开列表用同一套规则补出，数据库里的 `remark` 不变。
+5. 六类不可重试和自动删除范围与第 7 节一致。门户文件列表不读这句。
+
 ## 交接结论
 
 171 复测通过两处阻塞（并发只一批回收/一条审计；全新 MySQL f125 保留 update_time）；其余上一轮通过项本轮未重跑。详见 [acceptance.md](acceptance.md)。
