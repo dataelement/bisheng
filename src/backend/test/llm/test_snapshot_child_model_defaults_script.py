@@ -17,7 +17,6 @@ ROOT_SUPER = SimpleNamespace(user_id=1, is_global_super=True, tenant_id=ROOT)
 
 @pytest.fixture
 def tenants(monkeypatch, priced):  # noqa: F811
-    monkeypatch.setattr(script.TenantDao, "aget_children_ids_active", AsyncMock(return_value=[CHILD]))
     monkeypatch.setattr(
         script.TenantDao, "aget_by_ids", AsyncMock(return_value=[SimpleNamespace(id=CHILD, tenant_name="Child")])
     )
@@ -117,3 +116,19 @@ async def test_the_script_also_copies_missing_prices_of_every_non_archived_child
     assert await copies(tenants) == {(CHILD, 101): ROOT_PRICE}
     again, _ = await script.snapshot_all(identity=ROOT_SUPER, apply=True)
     assert again["prices"] == []
+
+
+async def test_a_disabled_child_gets_its_settings_too(tenants):
+    """A disabled child no longer reads Root's settings either; it must have its own when enabled again."""
+    from sqlalchemy import update
+
+    from bisheng.core.context.tenant import bypass_tenant_filter
+    from bisheng.database.models.tenant import Tenant
+
+    await put(tenants, ROOT, "workflow_llm", {"model_id": 101})
+    async with tenants["sessions"]() as session, session.begin():
+        with bypass_tenant_filter():
+            await session.execute(update(Tenant).where(Tenant.id == CHILD).values(status="disabled"))
+    report, code = await script.snapshot_all(identity=ROOT_SUPER, apply=True)
+    assert code == 0 and [row["tenant_id"] for row in report["tenants"]] == [CHILD]
+    assert (await own(tenants, CHILD, "workflow_llm"))["model_id"] == 101

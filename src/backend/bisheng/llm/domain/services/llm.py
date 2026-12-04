@@ -591,6 +591,16 @@ class LLMService:
         with bypass_tenant_filter():
             models = await LLMDao.aget_model_by_server_ids([server_id])
         models = [LLMModelInfo(**one.model_dump()) for one in models]
+        if models and llm.tenant_id == ROOT_TENANT_ID and leaf_id != ROOT_TENANT_ID:
+            from bisheng.llm.domain.pricing.tenant_pricing import aread_price_copies
+
+            # F005 decision 12: a child sees its own price copy, never Root's price.
+            copies = await aread_price_copies(leaf_id, [one.id for one in models])
+            for one in models:
+                config = {key: value for key, value in (one.config or {}).items() if key != "pricing"}
+                if one.id in copies:
+                    config["pricing"] = copies[one.id]
+                one.config = config
         info = LLMServerInfo(**llm.model_dump(), models=models)
 
         # Only the global super in Root scope is allowed to flip the
@@ -1001,18 +1011,24 @@ class LLMService:
         exist_server.limit = server.limit
         exist_server.config = merged_config
 
-        # Reconcile every explicit command through the durable, idempotent plan.
-        # Actual tuples alone cannot represent enabled intent with no children.
-        if exist_server.tenant_id == ROOT_TENANT_ID and hasattr(server, "share_to_children"):
-            await LLMDao.aupdate_server_share(
-                exist_server.id, server.share_to_children, login_user, shared_child_ids=server.shared_child_ids
-            )
-
         db_server = await LLMDao.update_server_with_models(
             exist_server,
             list(model_dict.values()),
             operator=login_user,
         )
+        await _write_llm_audit(
+            login_user,
+            TenantAuditAction.LLM_SERVER_UPDATE.value,
+            db_server,
+        )
+        # Reconcile every explicit command through the durable, idempotent plan.
+        # Actual tuples alone cannot represent enabled intent with no children.
+        # F005: sharing runs after the provider fields are saved, so a failed
+        # settings prune (reported to the caller) does not lose the other edits.
+        if exist_server.tenant_id == ROOT_TENANT_ID and hasattr(server, "share_to_children"):
+            await LLMDao.aupdate_server_share(
+                exist_server.id, server.share_to_children, login_user, shared_child_ids=server.shared_child_ids
+            )
         new_server_info = await cls.get_one_llm(db_server.id, operator=login_user)
         if hasattr(server, "share_to_children") and exist_server.tenant_id == ROOT_TENANT_ID:
             await _write_llm_audit(
@@ -1024,11 +1040,6 @@ class LLMService:
                     "shared_child_ids": new_server_info.shared_child_ids,
                 },
             )
-        await _write_llm_audit(
-            login_user,
-            TenantAuditAction.LLM_SERVER_UPDATE.value,
-            db_server,
-        )
 
         # The probe below resolves the model and its server through the same 60s
         # in-process cache that no write invalidates, so a model renamed a moment

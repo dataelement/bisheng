@@ -155,14 +155,18 @@ async def asave_tenant_model_pricing(model_id: int, resolve, *, actor_user_id: i
             raise ModelPricingInvalidError()
         if server_id not in set(await LLMDao.aget_shared_server_ids_for_leaf(tenant_id, raise_on_error=True)):
             raise LLMModelNotAccessibleError()
+        query = select(ModelTenantPricing).where(
+            ModelTenantPricing.tenant_id == tenant_id, ModelTenantPricing.model_id == model_id
+        )
         with bypass_tenant_filter():
-            copy = (
-                await session.exec(
-                    select(ModelTenantPricing)
-                    .where(ModelTenantPricing.tenant_id == tenant_id, ModelTenantPricing.model_id == model_id)
-                    .with_for_update()
-                )
-            ).first()
+            # Lock only an existing copy. Locking a missing key takes a gap lock in
+            # MySQL, and two first edits would then deadlock instead of one of them
+            # hitting the unique key below.
+            copy = (await session.exec(query)).first()
+            if copy is not None:
+                copy = (
+                    await session.exec(query.with_for_update().execution_options(populate_existing=True))
+                ).first()
         pricing = resolve(server_type, model_name, copy.pricing if copy else None)
         if copy is not None and pricing == copy.pricing:
             return pricing
