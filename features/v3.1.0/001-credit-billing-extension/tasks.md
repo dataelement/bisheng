@@ -228,6 +228,15 @@
 
 ---
 
+## 2026-12-04 用户确认的跨租户计费修复
+
+- [x] **T026**: Vibe 跨租户调用扣访问人所属租户的个人积分
+  **文件**: `dsh/domain/services/chat_credits.py`、`dsh/runtime.py`、`open_api/domain/services/model_gateway_service.py`、`test/e2e/test_e2e_vibe_personal_billing.py`、托管应用开发文档与 F001 文档。
+  **逻辑**: 保留应用租户的模型声明、鉴权、执行和有效金额单价；解析责任人的唯一当前所属租户，在该租户按个人额度、币种、汇率与积分单价冻结调用快照。管理预览扣预览人，普通访问扣有效访问人，审批预览/无令牌扣负责人；超管不豁免个人额度。流式关闭/取消显式结算，后续改价或归属迁移只影响新调用。
+  **验证**: 隔离 ASGI + 真实 Redis Lua + SQLite 投影/恢复，覆盖个人余额变化、额度拒绝、失败、中断、价格冻结、共享价格副本及并发隔离；同一混合回归集合对照修复前基线，无新增失败。具体命令与结果见 `docs/reviews/tenant-space-vibe-credits-20261204.md`。真实 Gateway/OpenFGA、MySQL/DM8 与页面验收留待部署后。
+  **覆盖 AC**: AC-23, AC-24, AC-26, AC-32
+  **依赖**: T018, T024
+
 ## 实际偏差记录
 
 > 只留一行指针，论证写在 `design.md`（决策 / 坑）。
