@@ -3,6 +3,8 @@
 import json
 from copy import deepcopy
 
+from bisheng.tool.domain.const import ToolPresetType
+
 MASK = "********"
 _SECRET_KEYS = frozenset(
     {
@@ -42,6 +44,24 @@ def mask_configuration(value):
     return value
 
 
+def _child_identity_extra(child: dict) -> str | None:
+    """Desktop resolves custom tool invocation names from these public identifiers."""
+    field = {
+        ToolPresetType.API.value: "operationId",
+        ToolPresetType.MCP.value: "name",
+    }.get(child.get("is_preset"))
+    if field is None:
+        return None
+    extra = child.get("extra")
+    if isinstance(extra, str):
+        try:
+            extra = json.loads(extra)
+        except ValueError:
+            return None
+    name = extra.get(field) if isinstance(extra, dict) else None
+    return json.dumps({field: name}, ensure_ascii=False) if isinstance(name, str) and name else None
+
+
 def tool_read_view(model, *, include_configuration: bool):
     """The editor may inspect config shape; use-only callers only need metadata.
 
@@ -55,7 +75,9 @@ def tool_read_view(model, *, include_configuration: bool):
     data["openapi_schema"] = mask_configuration(data.get("openapi_schema")) if include_configuration else ""
     for child in data.get("children") or []:
         if isinstance(child, dict):
-            child["extra"] = mask_configuration(child.get("extra")) if include_configuration else None
+            child["extra"] = (
+                mask_configuration(child.get("extra")) if include_configuration else _child_identity_extra(child)
+            )
     return type(model).model_validate(data)
 
 
