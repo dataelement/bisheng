@@ -306,6 +306,7 @@ export function PermissionListTab({
       | { op: "REMOVE" },
   ) => {
     if (pendingAssigneeId !== null) return
+    if (change.op === "MOVE" && change.target_model_key === assignee.model.key) return
     setPendingAssigneeId(assignee.assignee_id)
     setFailed(false)
     try {

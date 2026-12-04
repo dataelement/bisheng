@@ -326,6 +326,17 @@ describe("F048 RolesAndPermissions", () => {
     })
   })
 
+  it.each([
+    [{ status_code: 25004, data: { reason: "projection_residual", reference_count: 0 } }, "model.deleteBlockedByResidual"],
+    [{ status_code: 25004, data: { exception: "custom model is still referenced by Grants, sources, or live tuples" } }, "model.deleteBlocked"],
+  ])("shows the deletion blocker for residual and older server responses", async (error, message) => {
+    vi.mocked(createPermissionCatalogDraftApi).mockRejectedValueOnce(error)
+    renderWithUser({ role: "admin", is_global_super: true })
+    openOperationPermissions()
+    fireEvent.click(within(await getReviewerRow()).getByRole("button", { name: "model.deleteNamed" }))
+    await waitFor(() => expect(childCalls.message).toHaveBeenCalledWith({ type: "error", message }))
+  })
+
   it("falls back to the plain failure when the server sends no reason", async () => {
     vi.mocked(createPermissionCatalogDraftApi).mockRejectedValueOnce(
       "some other failure",

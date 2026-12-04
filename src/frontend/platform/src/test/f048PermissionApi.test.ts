@@ -239,6 +239,7 @@ describe("F048 Platform permission API", () => {
     expect(requestMocks.get).toHaveBeenNthCalledWith(
       4,
       `${root}/my-permissions`,
+      undefined,
     );
     const mutationBody = requestMocks.post.mock.calls[0][1];
     expect(requestMocks.post).toHaveBeenCalledWith(

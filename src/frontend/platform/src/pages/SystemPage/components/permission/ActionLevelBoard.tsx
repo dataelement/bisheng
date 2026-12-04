@@ -29,6 +29,21 @@ interface ActionLevelBoardProps {
 }
 
 const LEVELS: PermissionActionLevel[] = [1, 2, 3, 4]
+// Built-in levels from permission/migration/f048_model_mapper.py.
+// Restore defaults independently of the currently published configuration.
+const DEFAULT_ACTION_LEVELS: Partial<Record<string, PermissionActionLevel>> = {
+  download: 1,
+  rename: 2,
+  edit: 2,
+  create_folder: 2,
+  upload_file: 2,
+  move: 2,
+  manage_permission: 3,
+  share: 3,
+  publish: 3,
+  unpublish: 3,
+  delete: 4,
+}
 // Keep legacy unassigned cards reachable without assuming a lower risk level.
 const UNASSIGNED_DISPLAY_LEVEL = 4
 
@@ -76,6 +91,25 @@ export function ActionLevelBoard({
   }
 
   useEffect(resetToRelease, [normalizedActions])
+
+  const canRestoreDefaults = normalizedActions.some((action) => {
+    const defaultLevel = DEFAULT_ACTION_LEVELS[action.code]
+    return defaultLevel !== undefined && (
+      levels[action.code] !== defaultLevel || activeStates[action.code] !== true
+    )
+  })
+
+  const handleRestoreDefaults = () => {
+    setLevels((current) => Object.fromEntries(normalizedActions.map((action) => [
+      action.code,
+      DEFAULT_ACTION_LEVELS[action.code] ?? current[action.code] ?? action.level,
+    ])))
+    setActiveStates((current) => Object.fromEntries(normalizedActions.map((action) => [
+      action.code,
+      DEFAULT_ACTION_LEVELS[action.code] === undefined ? (current[action.code] ?? action.active) : true,
+    ])))
+    setDraftErrorMessage(null)
+  }
 
   // Derived from the diff against the published release rather than accumulated
   // per edit, so moving a card back where it came from drops the change instead
@@ -277,8 +311,8 @@ export function ActionLevelBoard({
         </div>
 
         <DialogFooter className="shrink-0 flex-row flex-wrap items-center gap-3 sm:justify-between sm:space-x-0">
-          <Button type="button" color="default" variant="outlined" disabled={pendingChanges.length === 0 || submitting} onClick={resetToRelease}>
-            {t("actionLevel.discardChanges")}
+          <Button type="button" color="default" variant="outlined" disabled={disabled || !canRestoreDefaults || submitting} onClick={handleRestoreDefaults}>
+            {t("actionLevel.restoreDefaults")}
           </Button>
           <div className="flex items-center gap-3 max-sm:ml-auto">
             <Button type="button" color="default" variant="outlined" disabled={submitting} onClick={() => handleOpenChange(false)}>

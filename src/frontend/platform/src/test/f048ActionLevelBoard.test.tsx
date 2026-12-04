@@ -167,31 +167,58 @@ describe("ActionLevelBoard", () => {
     expect(confirm).toBeDisabled()
   })
 
-  it("discards every pending change back to the published release", () => {
+  it("restores built-in levels and activation even when the saved configuration differs", async () => {
     render(
       <OpenActionLevelBoard
-        actions={actions}
+        actions={[
+          { ...actions[1], level: 4, active: false },
+          { ...actions[3], level: 2 },
+        ]}
         onCreateDraft={onCreateDraft}
         onReviewImpact={onReviewImpact}
       />,
     )
 
-    moveAction("edit", "3")
-    fireEvent.click(screen.getByLabelText("actionLevel.active · actionName.delete"))
-    const restore = screen.getByRole("button", { name: "actionLevel.discardChanges" })
+    const restore = screen.getByRole("button", { name: "actionLevel.restoreDefaults" })
     expect(restore).toBeEnabled()
+    expect(screen.getByRole("button", { name: "actionLevel.publishChanges" })).toBeDisabled()
 
     fireEvent.click(restore)
 
     expect(restore).toBeDisabled()
     expect(onCreateDraft).not.toHaveBeenCalled()
     const card = screen.getByTestId("permission-action-edit")
-    expect(screen.getByTestId("action-level-zone-4")).toContainElement(card)
-    expect(card).toHaveTextContent("actionLevel.unassigned")
+    expect(screen.getByTestId("action-level-zone-2")).toContainElement(card)
+    expect(screen.getByTestId("action-level-zone-4")).toContainElement(screen.getByTestId("permission-action-delete"))
+    expect(card).not.toHaveTextContent("actionLevel.unassigned")
     const toggle = within(card).getByRole("switch", { name: "actionLevel.active · actionName.edit" })
-    expect(toggle).toBeDisabled()
-    expect(toggle).not.toBeChecked()
+    expect(toggle).toBeEnabled()
+    expect(toggle).toBeChecked()
+    expect(screen.getByRole("switch", { name: "actionLevel.active · actionName.delete" })).toBeChecked()
+
+    fireEvent.click(screen.getByRole("button", { name: "actionLevel.publishChanges" }))
+    await waitFor(() => expect(onCreateDraft).toHaveBeenCalledWith([
+      { type: "ASSIGN_ACTION_LEVEL", action_code: "edit", level: 2 },
+      { type: "SET_ACTION_ACTIVE", action_code: "edit", active: true },
+      { type: "ASSIGN_ACTION_LEVEL", action_code: "delete", level: 4 },
+      { type: "SET_ACTION_ACTIVE", action_code: "delete", active: true },
+    ]))
+  })
+
+  it("cancels restoring defaults without changing the saved configuration", () => {
+    const onOpenChange = vi.fn()
+    const props = { actions, onCreateDraft, onReviewImpact, onOpenChange }
+    const view = render(<ActionLevelBoard {...props} open />)
+    fireEvent.click(screen.getByRole("button", { name: "actionLevel.restoreDefaults" }))
+    fireEvent.click(screen.getByRole("button", { name: "impact.cancel" }))
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+    view.rerender(<ActionLevelBoard {...props} open={false} />)
+    view.rerender(<ActionLevelBoard {...props} open />)
+
+    expect(screen.getByTestId("action-level-zone-4")).toContainElement(screen.getByTestId("permission-action-edit"))
     expect(screen.getByRole("switch", { name: "actionLevel.active · actionName.delete" })).not.toBeChecked()
+    expect(screen.getByRole("button", { name: "actionLevel.publishChanges" })).toBeDisabled()
+    expect(onCreateDraft).not.toHaveBeenCalled()
   })
 
   it("changes an assigned action's active state without moving it to another level", async () => {

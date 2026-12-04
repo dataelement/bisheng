@@ -304,9 +304,14 @@ class CatalogService:
             try:
                 ensure_model_deletable(model, references=references)
             except ValueError as exc:
+                grant_count = (
+                    references.active_grant_count + references.pending_grant_count + references.failed_grant_count
+                )
                 raise PermissionModelStateConflictError(
                     exception=exc,
                     msg=str(exc),
+                    reason="referenced_by_grants" if grant_count else "projection_residual",
+                    reference_count=grant_count,
                 ) from exc
         custom_action_map = {
             model.model_key: frozenset(model.selected_action_codes)
