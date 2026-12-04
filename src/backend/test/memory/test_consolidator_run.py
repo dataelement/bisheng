@@ -228,6 +228,26 @@ async def test_ac93_clear_during_run_drops_its_results(memory_db, make_consolida
     assert await _items() == []
 
 
+async def test_ac93_clear_at_pre_commit_renew_drops_its_results(
+    memory_db, make_consolidator, service, make_ctx, kv, monkeypatch
+):
+    """AC-93: a clear that lands after the run's last check, at the renew before commit, still wins."""
+    _seed_chat(memory_db, "c1")
+    renew = kv.renew
+    calls = []
+
+    async def _clear_on_pre_commit_renew(key, token, ttl):
+        calls.append(key)
+        if len(calls) == 2:
+            await service.clear(make_ctx())
+        return await renew(key, token, ttl)
+
+    monkeypatch.setattr(kv, "renew", _clear_on_pre_commit_renew)
+    await make_consolidator(FakeContent()).consolidate_user(TENANT_A, USER_1)
+    assert len(calls) >= 2
+    assert await _items() == []
+
+
 async def test_ac39_truncated_backlog_moves_watermark_only_to_last_read(memory_db, make_consolidator):
     """AC-39: a run that read part of a long backlog leaves the rest for the next run."""
     ids = _seed_chat(memory_db, "c1", messages=4)
