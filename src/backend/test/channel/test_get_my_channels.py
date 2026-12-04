@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, call
 
 import pytest
 
@@ -36,17 +36,28 @@ def _async(value):
     return _inner
 
 
-def _channel(cid: str, name: str, user_id: int, *, create_time=None):
+def _channel(cid: str, name: str, user_id: int, *, description: str | None = None, create_time=None):
     return SimpleNamespace(
         id=cid,
         name=name,
         user_id=user_id,
+        tenant_id=1,
+        description=description,
         source_list=[],
         visibility=ChannelVisibilityEnum.PUBLIC,
         is_released=True,
         latest_article_update_time=None,
         create_time=create_time or datetime(2024, 1, 1),
     )
+
+
+@pytest.fixture(autouse=True)
+def creator_display(monkeypatch):
+    names = AsyncMock(return_value=[])
+    avatars = AsyncMock(return_value={})
+    monkeypatch.setattr(mod.UserDao, "aget_user_by_ids", names)
+    monkeypatch.setattr(mod, "read_visible_user_avatar_urls", avatars)
+    return names, avatars
 
 
 def _membership(business_id: str, *, create_time=None):
@@ -109,9 +120,13 @@ def _stub_visible_flow(monkeypatch, *, visible_ids: list[str]):
 
 # ─────────────────────────── created branch ───────────────────────────
 
-async def test_created_reads_channel_table_no_actions_no_unread(monkeypatch):
+
+async def test_created_reads_channel_table_no_actions_no_unread(monkeypatch, creator_display):
     _stub_pin_dao(monkeypatch, pinned={"c2"})
-    channels = [_channel("c1", "A", user_id=1), _channel("c2", "B", user_id=1)]
+    channels = [_channel("c1", "A", user_id=1, description="Daily reading"), _channel("c2", "B", user_id=1)]
+    names, avatars = creator_display
+    names.return_value = [SimpleNamespace(user_id=1, user_name="Creator")]
+    avatars.return_value = {(1, 1): "/avatar.png"}
     service = _service(channel_repo={"find_channels_by_user_id": _async(channels)})
 
     result = await service.get_my_channels(
@@ -119,16 +134,23 @@ async def test_created_reads_channel_table_no_actions_no_unread(monkeypatch):
         SimpleNamespace(user_id=1),
     )
 
-    assert {item.id for item in result} == {"c1", "c2"}
+    assert [item.id for item in result] == ["c2", "c1"]
     for item in result:
         assert item.actions == []  # no F048 actions on the list — lazy via detail
         assert item.user_role == UserRoleEnum.CREATOR.value
         assert item.relation == ChannelRelationEnum.OWNER.value
         assert item.subscribed_at == item.create_time  # created "added" time == creation
         assert "unread_count" not in item.model_dump()  # unread removed from the list
+        assert "source_previews" not in item.model_dump()
+        assert item.creator_name == "Creator"
+        assert item.creator_avatar == "/avatar.png"
     by_id = {item.id: item for item in result}
     assert by_id["c2"].is_pinned is True
     assert by_id["c1"].is_pinned is False
+    assert by_id["c1"].description == "Daily reading"
+    assert by_id["c2"].description is None
+    names.assert_awaited_once_with([1])
+    avatars.assert_awaited_once_with({(1, 1)})
 
 
 async def test_created_empty_returns_empty(monkeypatch):
@@ -143,7 +165,8 @@ async def test_created_empty_returns_empty(monkeypatch):
 
 # ─────────────────────────── followed branch ───────────────────────────
 
-async def test_followed_keeps_visible_excludes_own_and_invisible(monkeypatch):
+
+async def test_followed_keeps_visible_excludes_own_and_invisible(monkeypatch, creator_display):
     """FGA marks c1(own) + c2(visible other) visible; c3 not visible → not in list.
 
     The old code let batch_check_business_visible say True for all three and then
@@ -155,7 +178,10 @@ async def test_followed_keeps_visible_excludes_own_and_invisible(monkeypatch):
     _stub_visible_flow(monkeypatch, visible_ids=["c1", "c2"])
     # The DB layer honours ``exclude_creator_id=1``, so only c2 comes back even
     # though FGA said c1 is also visible (creators can always see their own).
-    followed_rows = _async([_channel("c2", "Visible", user_id=2)])
+    followed_rows = _async([_channel("c2", "Visible", user_id=2, description="Visible reading")])
+    names, avatars = creator_display
+    names.return_value = [SimpleNamespace(user_id=2, user_name="Follower's creator")]
+    avatars.return_value = {(9, 2): "/other-tenant.png"}
     service = _service(
         channel_repo={"find_followed_by_visible_ids": followed_rows},
         member_repo={"find_channel_memberships": _async([_membership("c2")])},
@@ -173,6 +199,11 @@ async def test_followed_keeps_visible_excludes_own_and_invisible(monkeypatch):
     assert item.relation == ChannelRelationEnum.VIEWER.value
     assert item.subscribed_at == datetime(2024, 2, 2)  # from membership row
     assert "unread_count" not in item.model_dump()
+    assert item.description == "Visible reading"
+    assert item.creator_name == "Follower's creator"
+    assert item.creator_avatar is None
+    names.assert_awaited_once_with([2])
+    avatars.assert_awaited_once_with({(1, 2)})
 
 
 async def test_followed_delegates_own_exclusion_to_db_layer(monkeypatch):
@@ -210,6 +241,43 @@ async def test_followed_delegates_own_exclusion_to_db_layer(monkeypatch):
     }
 
 
+async def test_followed_batches_unique_creators_across_visible_channel_batches(monkeypatch, creator_display):
+    monkeypatch.setattr(mod, "_CHANNEL_LIST_ID_BATCH_SIZE", 2)
+    _stub_pin_dao(monkeypatch, pinned=set())
+    _stub_visible_flow(monkeypatch, visible_ids=["c1", "c2", "c3", "c4"])
+    names, avatars = creator_display
+    names.side_effect = [
+        [SimpleNamespace(user_id=2, user_name="Writer Two")],
+        [SimpleNamespace(user_id=4, user_name="Writer Four")],
+    ]
+    avatars.side_effect = [{(1, 2): "/two.png"}, {(1, 4): "/four.png"}]
+    service = _service(
+        channel_repo={
+            "find_followed_by_visible_ids": AsyncMock(
+                side_effect=[
+                    [_channel("c1", "A", user_id=2), _channel("c2", "B", user_id=3)],
+                    [_channel("c3", "C", user_id=4), _channel("c4", "D", user_id=2)],
+                ]
+            ),
+        },
+        member_repo={"find_channel_memberships": _async([])},
+    )
+
+    result = await service.get_my_channels(
+        MyChannelQueryRequest(query_type=QueryTypeEnum.FOLLOWED),
+        SimpleNamespace(user_id=1, tenant_id=1),
+    )
+
+    assert names.await_args_list == [call([2, 3]), call([4])]
+    assert avatars.await_args_list == [call({(1, 2), (1, 3)}), call({(1, 4)})]
+    assert {item.id: (item.creator_name, item.creator_avatar) for item in result} == {
+        "c1": ("Writer Two", "/two.png"),
+        "c2": (None, None),
+        "c3": ("Writer Four", "/four.png"),
+        "c4": ("Writer Two", "/two.png"),
+    }
+
+
 async def test_followed_visible_without_membership_has_null_subscribed_at(monkeypatch):
     _stub_pin_dao(monkeypatch, pinned=set())
     _stub_visible_flow(monkeypatch, visible_ids=["c9"])
@@ -228,9 +296,51 @@ async def test_followed_visible_without_membership_has_null_subscribed_at(monkey
 
     assert [item.id for item in result] == ["c9"]
     assert result[0].subscribed_at is None
+    assert result[0].model_dump()["source_previews"] == []
 
 
-async def test_followed_no_visible_ids_skips_db_and_membership(monkeypatch):
+async def test_followed_batches_preview_sources_and_preserves_channel_order(monkeypatch):
+    monkeypatch.setattr(mod, "_CHANNEL_LIST_ID_BATCH_SIZE", 2)
+    _stub_pin_dao(monkeypatch, pinned=set())
+    _stub_visible_flow(monkeypatch, visible_ids=["c1", "c2"])
+    first = _channel("c1", "First", user_id=2)
+    first.source_list = ["s1", "s1", "s2", "missing", "beyond_limit"]
+    second = _channel("c2", "Second", user_id=3)
+    second.source_list = ["s3", "s2"]
+    service = _service(
+        channel_repo={"find_followed_by_visible_ids": _async([first, second])},
+        member_repo={"find_channel_memberships": _async([])},
+    )
+    find_sources = AsyncMock(
+        side_effect=[
+            [
+                SimpleNamespace(id="s2", source_name="Source Two", source_icon=None),
+                SimpleNamespace(id="s1", source_name="Source One", source_icon="/one.png"),
+            ],
+            [SimpleNamespace(id="s3", source_name="Source Three", source_icon="/three.png")],
+        ]
+    )
+    service.channel_info_source_repository.find_by_ids = find_sources
+
+    result = await service.get_my_channels(
+        MyChannelQueryRequest(query_type=QueryTypeEnum.FOLLOWED),
+        SimpleNamespace(user_id=1, tenant_id=1),
+    )
+
+    assert find_sources.await_args_list == [call(["s1", "s2"]), call(["missing", "s3"])]
+    assert {item.id: item.model_dump()["source_previews"] for item in result} == {
+        "c1": [
+            {"id": "s1", "source_name": "Source One", "source_icon": "/one.png"},
+            {"id": "s2", "source_name": "Source Two", "source_icon": None},
+        ],
+        "c2": [
+            {"id": "s3", "source_name": "Source Three", "source_icon": "/three.png"},
+            {"id": "s2", "source_name": "Source Two", "source_icon": None},
+        ],
+    }
+
+
+async def test_followed_no_visible_ids_skips_db_and_membership(monkeypatch, creator_display):
     """Empty visible id set → no DB read, no membership query, empty response.
 
     Locks in that both downstream calls are skipped so the endpoint costs one
@@ -254,6 +364,9 @@ async def test_followed_no_visible_ids_skips_db_and_membership(monkeypatch):
     assert result == []
     db_calls.assert_not_called()
     member_calls.assert_not_called()
+    names, avatars = creator_display
+    names.assert_not_called()
+    avatars.assert_not_called()
 
 
 async def test_followed_all_own_channels_skip_membership_query(monkeypatch):
@@ -282,16 +395,13 @@ async def test_followed_all_own_channels_skip_membership_query(monkeypatch):
 
 # ─────────────────────────── set_channel_pin ───────────────────────────
 
+
 async def test_set_pin_pins_after_visible_check(monkeypatch):
     dao = _stub_pin_dao(monkeypatch, pinned=set())
-    monkeypatch.setattr(
-        mod, "batch_check_business_visible", AsyncMock(return_value={"c1": True})
-    )
+    monkeypatch.setattr(mod, "batch_check_business_visible", AsyncMock(return_value={"c1": True}))
     service = _service(channel_repo={"find_channels_by_ids": _async([_channel("c1", "A", 1)])})
 
-    ok = await service.set_channel_pin(
-        SetPinRequest(channel_id="c1", is_pinned=True), SimpleNamespace(user_id=7)
-    )
+    ok = await service.set_channel_pin(SetPinRequest(channel_id="c1", is_pinned=True), SimpleNamespace(user_id=7))
 
     assert ok is True
     dao.pin.assert_awaited_once_with(user_id=7, channel_id="c1")
@@ -300,14 +410,10 @@ async def test_set_pin_pins_after_visible_check(monkeypatch):
 
 async def test_set_pin_unpins(monkeypatch):
     dao = _stub_pin_dao(monkeypatch, pinned=set())
-    monkeypatch.setattr(
-        mod, "batch_check_business_visible", AsyncMock(return_value={"c1": True})
-    )
+    monkeypatch.setattr(mod, "batch_check_business_visible", AsyncMock(return_value={"c1": True}))
     service = _service(channel_repo={"find_channels_by_ids": _async([_channel("c1", "A", 1)])})
 
-    ok = await service.set_channel_pin(
-        SetPinRequest(channel_id="c1", is_pinned=False), SimpleNamespace(user_id=7)
-    )
+    ok = await service.set_channel_pin(SetPinRequest(channel_id="c1", is_pinned=False), SimpleNamespace(user_id=7))
 
     assert ok is True
     dao.unpin.assert_awaited_once_with(user_id=7, channel_id="c1")
@@ -316,15 +422,11 @@ async def test_set_pin_unpins(monkeypatch):
 
 async def test_set_pin_rejects_when_not_visible(monkeypatch):
     dao = _stub_pin_dao(monkeypatch, pinned=set())
-    monkeypatch.setattr(
-        mod, "batch_check_business_visible", AsyncMock(return_value={"c1": False})
-    )
+    monkeypatch.setattr(mod, "batch_check_business_visible", AsyncMock(return_value={"c1": False}))
     service = _service(channel_repo={"find_channels_by_ids": _async([_channel("c1", "A", 1)])})
 
     with pytest.raises(ChannelNotFoundError):
-        await service.set_channel_pin(
-            SetPinRequest(channel_id="c1", is_pinned=True), SimpleNamespace(user_id=7)
-        )
+        await service.set_channel_pin(SetPinRequest(channel_id="c1", is_pinned=True), SimpleNamespace(user_id=7))
     dao.pin.assert_not_called()
     dao.unpin.assert_not_called()
 
@@ -336,8 +438,6 @@ async def test_set_pin_rejects_when_channel_missing(monkeypatch):
     service = _service(channel_repo={"find_channels_by_ids": _async([])})
 
     with pytest.raises(ChannelNotFoundError):
-        await service.set_channel_pin(
-            SetPinRequest(channel_id="c1", is_pinned=True), SimpleNamespace(user_id=7)
-        )
+        await service.set_channel_pin(SetPinRequest(channel_id="c1", is_pinned=True), SimpleNamespace(user_id=7))
     visible.assert_not_called()  # short-circuits before the visibility check
     dao.pin.assert_not_called()

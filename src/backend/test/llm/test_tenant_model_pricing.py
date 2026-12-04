@@ -102,6 +102,16 @@ async def test_every_new_receiver_path_initializes_visibility_and_price_together
     prices.assert_awaited_once_with("session", child_ids=[CHILD], model_ids=[101], actor_user_id=7)
 
 
+async def test_a_model_added_to_a_shared_provider_gives_each_receiver_a_copy(priced, monkeypatch):
+    """AC-25: the shared initialization, not only its wrapper, writes the copy."""
+    monkeypatch.setattr(lifecycle.shared_model_visibility, "initialize_shared_model_visibility", AsyncMock())
+    async with priced["sessions"]() as session, session.begin():
+        await lifecycle.initialize_shared_models(
+            session, child_ids=[CHILD], model_ids=[101], actor_user_id=7, plan_id="p", guard=lambda: None
+        )
+    assert await copies(priced) == {(CHILD, 101): ROOT_PRICE}
+
+
 async def test_each_tenant_reads_its_own_price_and_a_child_never_reads_roots(priced):
     """AC-27/29: Root and owners read the model row; a child reads its copy or nothing."""
     async with priced["sessions"]() as session:

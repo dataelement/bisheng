@@ -302,6 +302,33 @@ async def test_get_one_llm_child_root_shared_returns_readonly_info():
 
 
 @pytest.mark.asyncio
+async def test_get_one_llm_child_sees_its_price_copy_not_roots():
+    """F005 decision 12: a child reads its own price copy of a Root model, never Root's price."""
+    from types import SimpleNamespace
+
+    root = _mk_server(100, tenant_id=1, name='shared-root')
+    model = SimpleNamespace(model_dump=lambda: {
+        'id': 11, 'server_id': 100, 'model_name': 'm', 'model_type': 'llm', 'online': True,
+        'config': {'pricing': {'input': '2'}, 'max_tokens': 8},
+    })
+    unpriced = SimpleNamespace(model_dump=lambda: {
+        'id': 12, 'server_id': 100, 'model_name': 'n', 'model_type': 'llm', 'online': True,
+        'config': {'pricing': {'input': '2'}},
+    })
+    with patch(f'{CONTEXT}.get_current_tenant_id', return_value=5), \
+            patch(SUPER_CHECK, new=AsyncMock(return_value=False)), \
+            patch(f'{DAO}.aget_server_by_id', new=AsyncMock(return_value=root)), \
+            patch(f'{DAO}.aget_shared_server_ids_for_leaf', new=AsyncMock(return_value=[100])), \
+            patch(f'{DAO}.aget_model_by_server_ids', new=AsyncMock(return_value=[model, unpriced])), \
+            patch('bisheng.llm.domain.pricing.tenant_pricing.aread_price_copies',
+                  new=AsyncMock(return_value={11: {'input': '5'}})) as read_copies:
+        info = await LLMService.get_one_llm(100, operator=_mk_operator())
+
+    read_copies.assert_awaited_once_with(5, [11, 12])
+    assert [one.config for one in info.models] == [{'pricing': {'input': '5'}, 'max_tokens': 8}, {}]
+
+
+@pytest.mark.asyncio
 async def test_get_one_llm_root_regular_user_marks_root_readonly():
     """Root-tenant non-super caller opening a Root row in detail must
     receive ``is_root_shared_readonly=True`` and a default-False

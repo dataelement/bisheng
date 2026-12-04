@@ -1,9 +1,9 @@
 .card {
+  @apply rounded-3xl;
   position: relative;
   display: flex;
   min-width: 0;
   min-height: var(--vnext-card-min-height);
-  border-radius: var(--vnext-radius-card);
   background: var(--vnext-surface-card);
   box-shadow: var(--vnext-shadow-card);
 }
@@ -13,7 +13,7 @@
   flex: 1;
   flex-direction: column;
   min-width: 0;
-  padding: var(--vnext-card-padding-block) var(--vnext-card-padding-inline);
+  padding: var(--vnext-card-padding);
   border-radius: inherit;
   color: var(--vnext-text-primary);
   text-decoration: none;
@@ -92,8 +92,8 @@
 
 .pinButton {
   position: absolute;
-  top: calc(var(--vnext-card-padding-block) + (var(--vnext-space-icon-size) - var(--vnext-geometry-28)) / 2);
-  right: var(--vnext-card-padding-inline);
+  top: calc(var(--vnext-card-padding) + (var(--vnext-space-icon-size) - var(--vnext-geometry-28)) / 2);
+  right: var(--vnext-card-padding);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -130,8 +130,8 @@
 
 .cardMenu {
   position: absolute;
-  right: var(--vnext-card-padding-inline);
-  bottom: var(--vnext-card-padding-block);
+  right: var(--vnext-card-padding);
+  bottom: var(--vnext-card-padding);
   display: inline-flex;
 }
 

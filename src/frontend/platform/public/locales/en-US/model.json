@@ -594,6 +594,7 @@
     "localUploadSingleFile": "Choose one file at a time.",
     "localUploadFormatError": "Choose a file in {{formats}} format.",
     "localUploadReplace": "Choose another file",
-    "localUploadRemove": "Remove file"
+    "localUploadRemove": "Remove file",
+    "localUploadManifestFormats": "JSON or JSONL manifests up to 20 MiB."
   }
 }

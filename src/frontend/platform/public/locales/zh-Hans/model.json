@@ -592,6 +592,7 @@
     "localUploadSingleFile": "一次只能选择一个文件。",
     "localUploadFormatError": "请选择 {{formats}} 格式的文件。",
     "localUploadReplace": "重新选择",
-    "localUploadRemove": "移除文件"
+    "localUploadRemove": "移除文件",
+    "localUploadManifestFormats": "支持 JSON 或 JSONL 清单，最大 20 MiB。"
   }
 }

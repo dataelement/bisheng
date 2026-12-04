@@ -398,7 +398,7 @@ SUPPORTED_SHAREABLE_TYPES: set[str] = {'llm_server'}
 
 ### share_default_to_children 的真实语义
 
-字段名严重误导。它**已不再控制**业务资源分发或 llm_server 共享——后者由每请求的 `share_to_children` 标志独占控制，代码中有明确注释推翻（`llm_server.py:196-199`）。
+字段名严重误导。它**已不再控制**业务资源分发或 llm_server 共享——llm_server 由每个提供方的共享清单控制（见上一节）。
 
 v3.1.0 F005 起，子租户的系统模型设置**不再读时回落 Root**，这个字段对系统模型也没有效果了。它仍被 `source_read_target_repository`、`model_name_resolution_repository` 和 `resource_share_service` 读取，列保留。
 

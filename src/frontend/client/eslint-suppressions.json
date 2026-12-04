@@ -1969,7 +1969,7 @@
   },
   "src/pages/ChannelSquare.tsx": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 5
+      "count": 4
     },
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -2027,7 +2027,7 @@
   },
   "src/pages/Subscription/ChannelDiscoveryHome.tsx": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 6
+      "count": 5
     }
   },
   "src/pages/Subscription/ChannelLayout.tsx": {
