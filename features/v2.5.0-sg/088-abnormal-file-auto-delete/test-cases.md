@@ -91,3 +91,4 @@
 | TC-BE-42 | 模型欠费和模型配置丢失 | P0 | 功能 | REQ-12 | 调用展示函数 | 1. 看欠费和 embedding 配置删除 | Arrearage；embeddingModel configuration has been deleted | 欠费写「模型服务账号欠费，结清后可以重新解析。」。配置丢失写「模型配置不可用，请重新配置后再解析。」。都可重试 |
 | TC-BE-43 | 未见过的程序错误 | P0 | 功能 | REQ-12 | 调用展示函数 | 1. 看 KeyError；2. 看空 remark | `KeyError: chunk`；空字符串 | 前者失败原因「解析过程出现了还没归类的程序错误。」，错误信息为原文，可重试。空 remark 仍是「解析失败。」 |
 | TC-BE-44 | 写入记下原因，旧记录和豁免仍可算 | P0 | 功能 | REQ-11 | 调用写入函数和展示函数 | 1. 解析服务 500 写入；2. 已有 failure_reason 的旧 JSON；3. 豁免加密 | file partition Processing failed；自带句子；加密且豁免 | 新记录 `data.failure_reason` 为「解析服务报错。」，`data.exception` 仍是原文。列表优先显示记下的句子。豁免记录不含自动删除说明 |
+| TC-BE-45 | 见过但没有组件名的原文 | P0 | 功能 | REQ-12 | 调用展示函数 | 1. 看模型不存在、检索库磁盘满、写入失败、切分过长、转 docx 失败、不能转正式、死锁、拒绝新文件名；2. 看 `'request'` | 上列原文；`'request'` | 前者各有对应中文，可重试，错误信息保留不同的原文。拒绝新文件名的失败原因就是这句原文。`'request'` 仍是「解析过程出现了还没归类的程序错误。」 |
