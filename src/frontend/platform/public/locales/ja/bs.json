@@ -1447,7 +1447,7 @@
     "departmentKnowledgeSpaceClearAll": "選択を解除",
     "departmentKnowledgeSpaceSelectAll": "作成可能な部門をすべて選択",
     "departmentKnowledgeSpaceChangePreview": "変更プレビュー",
-    "departmentKnowledgeSpaceSelectedDesc": "既定で「部門のナレッジスペース」を作成します。スーパー管理者が所有者、部門管理者がマネージャーになります。",
+    "departmentKnowledgeSpaceSelectedDesc": "既定で「部門のナレッジスペース」を作成します。作成者が所有者となり、部門管理者には管理権限が付与されます。",
     "departmentKnowledgeSpaceNoChanges": "変更なし",
     "departmentKnowledgeSpacePendingCreate": "作成予定",
     "departmentKnowledgeSpacePendingRestore": "再表示予定",
