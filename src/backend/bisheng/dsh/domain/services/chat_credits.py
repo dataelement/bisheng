@@ -91,24 +91,13 @@ async def admit_round(model) -> None:
 
 
 async def start(model, *, mode: str = ""):
-    from loguru import logger
-    from redis.exceptions import RedisError
-
     from bisheng.common.errcode.dsh import (
         DshModelNotAllowedError,
-        DshMonthlyTokenLimitExceededError,
-        DshQuotaUnavailableError,
-        DshUsageUnavailableError,
         DshUserDisabledError,
     )
-    from bisheng.common.services.config_service import settings
     from bisheng.core.context.tenant import get_current_tenant_id
-    from bisheng.dsh.domain.schemas.contracts import DshTokenUsage
-    from bisheng.dsh.domain.schemas.unified_policy import UNLIMITED_TOKEN_LIMIT
-    from bisheng.dsh.domain.schemas.usage import UsageEvent
     from bisheng.dsh.domain.services.model_access import require_model_operator
     from bisheng.dsh.domain.services.pricing import billing_snapshot
-    from bisheng.dsh.infrastructure.quota_redis import QuotaRejected
     from bisheng.dsh.runtime import (
         read_credit_setting,
         read_ledger_policy,
@@ -119,6 +108,8 @@ async def start(model, *, mode: str = ""):
     tenant = get_current_tenant_id()
     if tenant is None:
         raise DshUserDisabledError()
+    if current_billing_source()[0] == "hosted_app":
+        return await _start_hosted_app(model, mode=mode)
     administrator = await require_model_operator(model.user_id)
     # Chat accepts string IDs; the loaded record provides the canonical ledger ID.
     model_id = model.model_info.id
@@ -140,9 +131,57 @@ async def start(model, *, mode: str = ""):
     # F016: read prices fresh (never from the cached model_info) and freeze them for this call.
     # A model without a usable price is billed as free (never refused).
     pricing = billing_snapshot(await read_model_pricing(model_id), await read_credit_setting(), model_id=model_id)
+    return await _admit_call(model, policy, pricing, mode=mode, administrator=administrator)
+
+
+async def _start_hosted_app(model, *, mode: str):
+    """Authorize models in the application tenant; debit the verified person's home account."""
+    from bisheng.common.errcode.dsh import DshModelNotAllowedError, DshUserDisabledError
+    from bisheng.dsh.domain.services.pricing import billing_snapshot
+    from bisheng.dsh.domain.services.profile import profile_scope
+    from bisheng.dsh.runtime import read_credit_setting, read_model_pricing, read_personal_credit_policy
+    from bisheng.llm.domain.services.llm import LLMService
+    from bisheng.user.application.runtime_identity import read_current_person_records
+
+    if getattr(model.app_type, "value", model.app_type) != "model_gateway":
+        raise DshModelNotAllowedError()
+    person, state, home = (await read_current_person_records([model.user_id])).get(
+        int(model.user_id), (None, "inactive", None)
+    )
+    if person is None or state != "active" or type(home) is not int or home < 1:
+        raise DshUserDisabledError()
+    model_id = model.model_info.id
+    snapshots = await LLMService.get_dsh_model_catalog_snapshots([model_id])
+    if model_id not in snapshots:
+        raise DshModelNotAllowedError()
+    # Freeze the application's effective price before entering the payer's scope.
+    model_pricing = await read_model_pricing(model_id)
+    with profile_scope(home):
+        policy = await read_personal_credit_policy(person.user_id)
+        pricing = billing_snapshot(model_pricing, await read_credit_setting(), model_id=model_id)
+        # Hosted-app calls are individually metered, including global administrators.
+        return await _admit_call(model, policy, pricing, mode="probe" if mode == "probe" else "")
+
+
+async def _admit_call(model, policy, pricing, *, mode: str, administrator: bool = False):
+    from loguru import logger
+    from redis.exceptions import RedisError
+
+    from bisheng.common.errcode.dsh import (
+        DshMonthlyTokenLimitExceededError,
+        DshQuotaUnavailableError,
+        DshUsageUnavailableError,
+    )
+    from bisheng.common.services.config_service import settings
+    from bisheng.core.context.tenant import get_current_tenant_id
+    from bisheng.dsh.domain.schemas.contracts import DshTokenUsage
+    from bisheng.dsh.domain.schemas.unified_policy import UNLIMITED_TOKEN_LIMIT
+    from bisheng.dsh.domain.schemas.usage import UsageEvent
+    from bisheng.dsh.infrastructure.quota_redis import QuotaRejected
+
     unlimited = policy.monthly_token_limit == UNLIMITED_TOKEN_LIMIT
     if mode == "probe" and unlimited and not (pricing.free or administrator):
-        # 不限额账号已完成身份与模型准入校验，round probe 无需走 Redis 额度检查
+        # Unlimited accounts have passed identity/model checks; a probe needs no Redis quota check.
         return None, None, None
     service = None
     try:
@@ -159,7 +198,7 @@ async def start(model, *, mode: str = ""):
         # a management operator does not consume a tenant member's allowance.
         mode = "unmetered"
     elif unlimited:
-        # 不限额账号按 unmetered 入账（不拦截额度），同时保留完整明细记账
+        # Unlimited accounts still record every charge without comparing the allowance.
         mode = "unmetered"
     now = datetime.now(UTC)
     request_id = str(uuid4())
@@ -171,10 +210,10 @@ async def start(model, *, mode: str = ""):
     event = UsageEvent(
         request_id=request_id,
         trace_id=request_id,
-        tenant_id=tenant,
+        tenant_id=get_current_tenant_id(),
         user_id=model.user_id,
         session_id=request_id,
-        model_id=model_id,
+        model_id=model.model_info.id,
         pricing=pricing,
         usage_month=now.astimezone(ZoneInfo(settings.dsh.billing_timezone)).strftime("%Y-%m"),
         billing_timezone=settings.dsh.billing_timezone,
@@ -189,7 +228,9 @@ async def start(model, *, mode: str = ""):
     admitted_in_redis = False
     if service is not None:
         try:
-            event = await service.usage.check_and_start(event, monthly_token_limit=policy.monthly_token_limit, mode=mode)
+            event = await service.usage.check_and_start(
+                event, monthly_token_limit=policy.monthly_token_limit, mode=mode
+            )
             admitted_in_redis = True
         except QuotaRejected as error:
             if not unlimited:
@@ -204,7 +245,9 @@ async def start(model, *, mode: str = ""):
     return (
         service.model if service else None,
         event,
-        SimpleNamespace(usage=DshTokenUsage(), provider_request_id=None, unlimited=unlimited, admitted_in_redis=admitted_in_redis),
+        SimpleNamespace(
+            usage=DshTokenUsage(), provider_request_id=None, unlimited=unlimited, admitted_in_redis=admitted_in_redis
+        ),
     )
 
 
@@ -220,6 +263,7 @@ def observe(execution, result):
 async def finish(state, succeeded: bool):
     from bisheng.dsh.domain.repositories.usage import project_usage_direct
     from bisheng.dsh.domain.services.model import build_terminal_usage_event
+    from bisheng.dsh.domain.services.profile import profile_scope
     from bisheng.dsh.infrastructure.telemetry import record_settlement
 
     service, event, execution = state
@@ -230,15 +274,17 @@ async def finish(state, succeeded: bool):
     unlimited = getattr(execution, "unlimited", False)
     admitted_in_redis = getattr(execution, "admitted_in_redis", True)
     if service is not None and (admitted_in_redis or not unlimited):
-        await service.settle_usage(
-            event,
-            execution.usage,
-            status,
-            error_code,
-            provider_request_id=execution.provider_request_id,
-            unlimited=unlimited,
-            admitted_in_redis=admitted_in_redis,
-        )
+        # Streams finish after the request's billing context has exited.
+        with profile_scope(event.tenant_id):
+            await service.settle_usage(
+                event,
+                execution.usage,
+                status,
+                error_code,
+                provider_request_id=execution.provider_request_id,
+                unlimited=unlimited,
+                admitted_in_redis=admitted_in_redis,
+            )
         return
     terminal = build_terminal_usage_event(
         event,

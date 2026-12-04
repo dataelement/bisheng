@@ -53,6 +53,19 @@ async def read_ledger_policy(user_id: int):
     return await asyncio.to_thread(read)
 
 
+async def read_personal_credit_policy(user_id: int):
+    """Read a verified person's home allowance without widening the application's model catalog."""
+
+    def read():
+        from bisheng.core.database import get_sync_db_session
+        from bisheng.dsh.domain.repositories.unified_policy import UnifiedPolicyRepository
+
+        with get_sync_db_session() as session:
+            return UnifiedPolicyRepository(session).effective(user_id)
+
+    return await asyncio.to_thread(read)
+
+
 async def read_credit_setting():
     """F016: current tenant's credit settings; defaults when the tenant has none."""
 
@@ -179,6 +192,7 @@ async def get_model_runtime(runtime) -> ModelRuntime:
     from bisheng.dsh.domain.services.model_display import read_display_names
 
     audit = ModelAuditRuntime(config, redis)
+
     async def read_visible_models(user_id: int) -> list[int]:
         from bisheng.dsh.domain.services.model_catalog import visible_workbench_models
 

@@ -1,54 +1,67 @@
-# 租户部门知识空间与 Vibe 预览积分修复记录
+# 租户部门知识空间与 Vibe 个人积分修复记录
 
-日期：2026-12-04。基线：`origin/feat/3.1.0`，`e4ed8d886ec365c687da16dc2f53b1bb6a86d2fb`。
+日期：2026-12-04。分支：`codex/fix-tenant-space-vibe-credits-20261204`；合入目标：`feat/3.1.0`。
 
-分支：`codex/fix-tenant-space-vibe-credits-20261204`。采用 SDD hotfix 流程，修复既有权限入口，无 API、数据库或计费契约变更。
+部门知识空间修复已由 `b805f6128f` 经 `ab15303ae8` 合入。后续积分修复基线为 `ec8c510fba`，按用户确认的方案更新现有 F001 spec、design、tasks、测试用例和版本契约。无新增接口参数、数据库字段或依赖。
 
-## 部门知识空间入口
+## 部门知识空间入口（已合入）
 
-实际入口为 `/build/client` → 知识空间 → 部门知识空间管理。路由挂载 `DialogueWork`，知识空间页签挂载 `KnowledgeSpace`，管理弹窗为 `DepartmentKnowledgeSpaceManagerDialog`。
+`KnowledgeSpace.tsx` 对绑定列表读取、管理区块和弹窗挂载均误用 `isGlobalSuperUser`；后端早已支持当前租户管理员。三处统一复用 `canManageWorkbenchConfig`，允许租户管理员创建；普通成员和仅部门管理员身份仍不显示管理入口。后端继续校验业务租户、目录边界和已有绑定，创建人仍为真实操作者。
 
-根因：`KnowledgeSpace.tsx` 对绑定列表读取、管理区块和弹窗挂载都使用 `isGlobalSuperUser`。同页工作台配置准入已使用 `canManageWorkbenchConfig`，支持 `is_child_admin`；后端 `DepartmentKnowledgeSpaceService._ensure_tenant_admin` 也已允许当前租户管理员。前端限制比后端更窄。
+前次验证：后端 21 项、前端 7 项通过，包含租户管理员从真实页签打开管理弹窗并提交创建、普通成员拒绝，以及基线失败对照。平台 lint、类型检查、i18n 和修改文件静态检查通过。此次未再修改前端。
 
-修复：三处统一复用 `canManageWorkbenchConfig`。普通成员和只有部门管理员身份的用户仍不显示入口；后端继续验证当前租户管理员、部门目录范围和已有绑定。创建人仍为真实操作者，三语提示同步改为“创建者为所有者”。管理租户切换继续沿用 `HeaderTenantScope` 的整页刷新，没有增加页面独立租户选择器。
+## Vibe 跨租户个人扣费
 
-## Vibe 管理预览积分
+根因：原实现取得了正确用户 ID，但 `chat_credits.start` 把账记在应用租户；全局超管还会走不比较个人额度的管理员路径。个人余额接口按账号所属租户读取，因而超管个人余额不减少。前次仅证明应用租户存在用量，未满足个人扣分要求；本次更正该结论和实现。
 
-技术结论：管理预览和审批预览有不同的责任人。管理预览按经过实时验证的预览人记账，审批预览按应用负责人记账。全局超管跨租户管理预览时，用量以真实超管用户 ID 记录在应用所属租户。
+| 场景 | 扣费责任人及账户 |
+| --- | --- |
+| 有效访问人令牌，包括跨租户访问 | 访问人唯一当前所属租户的个人账户 |
+| 管理预览，包括全局超管预览 | 预览人唯一当前所属租户的个人账户 |
+| 上线审批预览 | 应用负责人唯一当前所属租户的个人账户 |
+| 无访问人令牌的后台调用 | 应用负责人唯一当前所属租户的个人账户 |
 
-`ModelGatewayService._instantiate` 使用已验证的 `preview_capability_user_id`，`chat_credits.start/finish` 保留应用租户和真实用户。超管的 `unmetered` 只跳过个人额度比较，仍按价格和实际 token 结算。
+模型声明、授权、执行及开放 API 调用记录仍属于应用租户。先在应用租户直读有效模型金额单价（含 Root 共享模型的应用租户价格副本），再按个人账户租户的币种、汇率、积分单价换算；账户、额度版本和价格快照在准入时冻结。个人扣费路径不使用超管或任务模式的免拦截标记，有限额度用完在执行提供方前返回 HTTP 429 / 26121。
 
-`/api/v1/dsh/me/credits` 为 `IDENTITY` scope；`personal_credits` 和 `DshSelfService` 按账号归属租户查询。Root 个人页面不汇总其他租户的账本，因此不能只凭该页面未变化判断子租户调用漏记账。各租户积分单价也可不同，不能直接跨租户累加或转记微积分。
+复用 `read_current_person_records` 确认有效账号的唯一当前归属，历史成员行不能指定付款租户；归属失效、不唯一或应用模型不可用时拒绝，不改扣负责人。调用结束、流式关闭及取消按事件捕获的个人租户结算，明细、月汇总、重复投影和恢复沿用统一账本。非托管应用的管理调用与外部开放 API 计费行为保持原路径。
 
-本次保留计费逻辑，补充管理预览的用户路由与非零计费回归，修正 F001 设计文档把两类预览混为一谈的描述。
+## 验证证据
 
-## 验证
+新增 `test/e2e/test_e2e_vibe_personal_billing.py` 使用隔离 ASGI 路由、真实计费装饰器、独立 Redis 的生产 Lua 准入/结算/恢复、SQLite 明细和月度投影，以及真实 `/api/v1/dsh/me/credits` 接口。认证、应用授权及模型提供方为受控边界，未替换核心扣费、价格换算或账本逻辑。
 
-- 后端：`pytest test/department/test_managed_department_spaces.py test/open_api/test_gateway_credit_billing.py test/dsh/test_chat_credits.py -q`，21 passed。覆盖租户管理员创建的业务租户、目录边界、普通 OBO / 无令牌 / 审批预览 / 管理预览的计费用户路由，以及超管管理预览仍产生非零结算事件。
-- 前端：`vitest run src/test/departmentKnowledgeSpaceDialogs.test.tsx src/pages/BuildPage/bench/DialogueWork.test.tsx`，7 passed。覆盖真实页签入口、租户管理员打开弹窗并提交创建、普通成员和仅部门管理员身份隐藏入口，以及原有创建列表与隐藏操作。
-- 复现对照：同一新增“租户管理员创建”用例在基线 `KnowledgeSpace.tsx` 上因找不到管理按钮而失败，恢复修复后通过。
-- 平台 lint：0 errors；仅 `BatchTagDraftDialog.tsx` 一条既有 unused suppression warning。
-- 平台类型检查：1495 个严格检查文件通过。
-- `pnpm check-i18n`、修改文件的架构守卫、Python Ruff、`git diff --check` 均通过。
+- 基线复现：相同合成测试用例在修复前模型调用成功，个人余额仍为 `5`；修复后余额为 `4.6`，个人已用为 `0.4`，应用租户未重复扣费。该金额仅为测试夹具：应用模型输入/输出价为每百万 token `1.2/2.4 CNY`，usage 为 `1000/500`，个人账户为 `USD`、汇率 `6`、每积分 `0.001 USD`。
+- 新增集成测试 **22 passed**：普通/管理预览、普通/流式、普通访问人与超管、0 额度及实际耗尽后拦截、审批/无令牌负责人、身份和模型失效、提供方失败、流式关闭/取消及中途上游错误、改价与迁移冻结、并发隔离、共享价格副本、幂等投影及 Redis 重建。
+- 既有 10 个相关测试文件在基线和修复树分别执行，均为 **93 passed / 22 failed**，失败测试 ID 完全一致，无新增失败；集中在原有 `test_billing_scope.py`、`test_app_and_task_billing.py`、`test_model_gateway_hosted_app.py`。
+- 排除上述已确认的 22 项基线失败后，新旧用例混合执行 **115 passed / 22 deselected**，验证上下文不会因测试顺序串用。未将基线失败算作通过。
+- 修改 Python 文件的 Ruff format/check、架构守卫及 `git diff --check` 通过；无新增错误码和 UI 文案。
+
+集成测试运行方式（从 `src/backend`；Redis URL 必须指向专用测试实例）：
+
+```bash
+DSH_TEST_REDIS_ISOLATED=1 DSH_TEST_REDIS_URL=redis://127.0.0.1:16387/15 \
+  uv run pytest test/e2e/test_e2e_vibe_personal_billing.py -q
+```
+
+扩展回归文件：`test/dsh/{test_chat_credits,test_billing_scope,test_app_and_task_billing,test_unlimited_account_invocation,test_credit_billing_switch}.py`、`test/open_api/{test_gateway_credit_billing,test_model_gateway_stream,test_model_gateway_errors,test_model_gateway_hosted_app,test_model_gateway_switch}.py`。
 
 ## Code Review Report
 
-Review scope：本次 hotfix 的 9 个文件；目标分支 `feat/3.1.0`。按 `sdd-code-review` 七个维度检查，现有 F001 spec AC-23/AC-24 与设计为预览计费审查依据。
+Feature：F001 跨租户 Vibe 个人积分修复。Review scope：相对 `ec8c510fba` 的 12 个文件，目标分支 `feat/3.1.0`。审查依据为用户确认的 AC-23/AC-24、版本契约 INV-4、constitution C1–C8；采用 `sdd-code-review` 七维检查。
 
 | 维度 | High | Medium | Low | 结论 |
 | --- | --- | --- | --- | --- |
-| 边界条件 | 0 | 0 | 0 | PASS：沿用现有管理员判定及创建校验 |
-| 权限与认证 | 0 | 0 | 0 | PASS：前端与后端租户管理员准入对齐，普通成员及仅部门管理员身份不放开 |
-| 并发安全 | 0 | 0 | 0 | PASS：无新增写入链路，保留现有业务租户、目录围栏与绑定校验 |
-| 信息泄漏 | 0 | 0 | 0 | PASS：无凭据、新响应字段或权限范围扩大 |
-| 测试覆盖 | 0 | 0 | 0 | PASS：新增正反权限回归、基线复现和计费结算覆盖 |
-| 代码风格 | 0 | 0 | 0 | PASS：复用现有判定，无新依赖或抽象，三语及静态检查通过 |
-| 文档同步 | 0 | 0 | 0 | PASS：校正两种预览的扣费主体和个人查询范围，未修改 spec |
+| 边界条件 | 0 | 0 | 0 | PASS：失效/不唯一归属拒绝；额度用完、失败及流关闭/取消有回归 |
+| 权限与认证 | 0 | 0 | 0 | PASS：保留声明/OBO/预览验证链，应用目录在原租户复核；个人付款范围来自服务端当前归属，不以个人可选模型扩权 |
+| 并发安全 | 0 | 0 | 0 | PASS：沿用 ContextVar 与 Redis 原子账本，捕获调用账户；验证并发分账、重复投影、恢复与归属迁移 |
+| 信息泄漏 | 0 | 0 | 0 | PASS：无新响应字段、真实凭据或现场账单入库，测试数据均为合成数据 |
+| 测试覆盖 | 0 | 0 | 0 | PASS：核心扣费走真实 Redis/SQL，22 项集成及混合回归通过；22 项既有失败有同集合基线对照 |
+| 代码风格 | 0 | 0 | 0 | PASS：复用当前人员端口、profile_scope、价格及统一账本，不新增配置、表或依赖；静态门禁通过 |
+| 文档同步 | 0 | 0 | 0 | PASS：同步 spec、design、tasks、测试用例、版本契约及托管应用开发文档，移除原应用租户扣分结论 |
 
-Overall：**PASS**。部署后验收范围见下文。
+Overall：**PASS**。保留远端同期提交后合并，不修改其他工作区。
 
 ## 验收边界
 
-- 本地回归不能代替部署后的租户管理员真实页面创建和 OpenFGA 默认授权验收。
-- 现场排查仅做只读核对，未新增真实模型调用、修改账本或重新扣费。
-- 如果产品要求跨租户管理预览消耗 Root 个人额度，需另行确定计费租户、价格、配额和历史用量口径。本次不改变该契约。
+此次为本地隔离集成验证，未部署测试环境；真实 Gateway/OpenFGA、MySQL/DM8 与浏览器页面验收留待部署后执行。部署后按 TC-CBE-019～022 核对跨租户访问/管理预览的个人余额、耗尽拦截及流水账户。
+
+仅改变部署后的新调用；没有迁移、重算或补扣历史用量。
