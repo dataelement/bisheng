@@ -19,7 +19,6 @@ import {
 import { ClearableFilterSelect } from "../ClearableFilterSelect"
 import { useCallback, useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { failureReason, partitionRetryableRows, retryBlocked, retryHintKey, violationRetryBlocked } from "./remark"
 import UpdateTimeRange from "./UpdateTimeRange"
 import AbnormalPreviewDialog from "./AbnormalPreviewDialog"
 
@@ -31,6 +30,7 @@ const COLUMN_DEFS: ResizableColumnDef[] = [
     { defaultWidth: 100, minWidth: 80 },
     { defaultWidth: 120, minWidth: 90 },
     { defaultWidth: 220, minWidth: 140 },
+    { defaultWidth: 240, minWidth: 160 },
     { defaultWidth: 160, minWidth: 120 },
     { defaultWidth: 180, minWidth: 140 },
     { defaultWidth: 140, minWidth: 100 },
@@ -202,9 +202,10 @@ export default function AbnormalFilesTab() {
     async function runBatchRetry() {
         const selectedRows = rows.filter((row) => selected.has(row.file_id))
         if (!selectedRows.length || busy) return
-        const { retryable: retryableRows, skipped } = partitionRetryableRows(selectedRows)
+        const retryableRows = selectedRows.filter((row) => row.retryable !== false)
+        const skipped = selectedRows.length - retryableRows.length
         if (!retryableRows.length) {
-            const allViolation = selectedRows.every((row) => violationRetryBlocked(row.status))
+            const allViolation = selectedRows.every((row) => row.status === 7)
             notify(t(allViolation ? "log.abnormalBatchRetryAllViolation" : "log.abnormalBatchRetryAllBlocked"), "error")
             return
         }
@@ -313,6 +314,7 @@ export default function AbnormalFilesTab() {
         t("log.abnormalStatus"),
         t("log.abnormalUploader"),
         t("log.abnormalReason"),
+        t("log.abnormalErrorMessage"),
         t("log.abnormalUpdateTime"),
         t("log.abnormalActions"),
         t("log.abnormalCompany"),
@@ -459,9 +461,9 @@ export default function AbnormalFilesTab() {
                     </TableHeader>
                     <TableBody>
                         {rows.map((row) => {
-                            const hintKey = retryHintKey(row.status, row.remark || "", Boolean(row.auto_delete_exempt))
+                            const retryBlocked = row.retryable === false
                             const retryButton = (
-                                <Button type="button" size="sm" variant="outline" className="mr-2 border-primary/20 bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary" disabled={busy || retryBlocked(row.status, row.remark || "")} onClick={() => void runRetry(row.file_id)}>{t("log.abnormalRetry")}</Button>
+                                <Button type="button" size="sm" variant="outline" className="mr-2 border-primary/20 bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary" disabled={busy || retryBlocked} onClick={() => void runRetry(row.file_id)}>{t("log.abnormalRetry")}</Button>
                             )
                             return (
                             <TableRow key={row.file_id}>
@@ -486,29 +488,30 @@ export default function AbnormalFilesTab() {
                                 <TruncatedTableCell tdProps={rc.getTdProps(3)} text={levelLabel(row.space_level)} />
                                 <TruncatedTableCell tdProps={rc.getTdProps(4)} text={statusLabel(row.status)} />
                                 <TruncatedTableCell tdProps={rc.getTdProps(5)} text={row.uploader_name || ""} />
-                                <TruncatedTableCell tdProps={rc.getTdProps(6)} text={failureReason(row.status, row.remark || "", Boolean(row.auto_delete_exempt))} full />
-                                <TruncatedTableCell tdProps={rc.getTdProps(7)} text={row.update_time ? row.update_time.replace("T", " ").slice(0, 19) : ""} />
-                                <TableCell {...rc.getTdProps(8)} className="whitespace-nowrap">
-                                    {hintKey ? (
+                                <TruncatedTableCell tdProps={rc.getTdProps(6)} text={row.failure_reason || ""} full />
+                                <TruncatedTableCell tdProps={rc.getTdProps(7)} text={row.error_message || ""} full />
+                                <TruncatedTableCell tdProps={rc.getTdProps(8)} text={row.update_time ? row.update_time.replace("T", " ").slice(0, 19) : ""} />
+                                <TableCell {...rc.getTdProps(9)} className="whitespace-nowrap">
+                                    {retryBlocked && row.failure_reason ? (
                                         <Tooltip>
                                             <TooltipTrigger asChild>
                                                 <span className="inline-block">{retryButton}</span>
                                             </TooltipTrigger>
-                                            <TooltipContent className="max-w-sm">{t(hintKey)}</TooltipContent>
+                                            <TooltipContent className="max-w-sm">{row.failure_reason}</TooltipContent>
                                         </Tooltip>
                                     ) : retryButton}
                                     <Button type="button" size="sm" variant="outline" className="border-red-200 bg-red-50 text-red-600 hover:bg-red-100 hover:text-red-700" disabled={busy} onClick={() => void runDelete(row.file_id)}>{t("log.abnormalDelete")}</Button>
                                 </TableCell>
-                                <TruncatedTableCell tdProps={rc.getTdProps(9)} text={row.company_name || ""} />
-                                <TruncatedTableCell tdProps={rc.getTdProps(10)} text={row.department_name || ""} />
-                                <TruncatedTableCell tdProps={rc.getTdProps(11)} text={row.office_name || ""} />
+                                <TruncatedTableCell tdProps={rc.getTdProps(10)} text={row.company_name || ""} />
+                                <TruncatedTableCell tdProps={rc.getTdProps(11)} text={row.department_name || ""} />
+                                <TruncatedTableCell tdProps={rc.getTdProps(12)} text={row.office_name || ""} />
                             </TableRow>
                             )
                         })}
                     </TableBody>
                     {!rows.length && <TableFooter>
                         <TableRow>
-                            <TableCell colSpan={12} className="text-center text-gray-400">
+                            <TableCell colSpan={13} className="text-center text-gray-400">
                                 {hasFilter ? t("log.abnormalEmptyFiltered") : t("log.abnormalEmpty")}
                             </TableCell>
                         </TableRow>

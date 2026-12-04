@@ -13,6 +13,9 @@ export interface AbnormalUploadItem {
     office_name: string
     remark: string
     auto_delete_exempt?: boolean
+    failure_reason: string
+    error_message: string
+    retryable: boolean
     update_time: string
 }
 

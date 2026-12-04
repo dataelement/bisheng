@@ -397,6 +397,13 @@ class KnowledgeFileStaleMembershipRetryForbiddenError(BaseErrorCode):
     Msg: str = "文件归属已经更新，不能再用旧版本重新解析。请删除后重新上传。"
 
 
+class KnowledgeFileTerminalRetryForbiddenError(BaseErrorCode):
+    """Encrypted, damaged, unsupported, or textless files cannot be reparsed."""
+
+    Code: int = 18059
+    Msg: str = "该文件不能重新解析，请上传合规文档"
+
+
 class PortalManualRecommendationInvalidError(BaseErrorCode):
     Code: int = 18080
     Msg: str = "人工推荐知识无效，请检查知识库范围、文件状态及归属"

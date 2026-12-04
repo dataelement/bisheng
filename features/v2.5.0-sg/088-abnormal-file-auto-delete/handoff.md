@@ -1,6 +1,8 @@
 # F088 研发交接 · 2026-12-03
 
-对应 [需求 v1](requirements.md)、[设计 v1](design.md)、[开发用例](test-cases.md)、[状态](state.md)、[验收交接](acceptance-handoff.md)。代码位于分支 `feat/2.5.0-sg-088-abnormal-auto-delete`，基线 `origin/feat/2.5.0-sg` `35b6eebced`；当前工作区未提交、未构建、未部署，独立验收未执行。
+> 2026-12-04 增补在本文第 7 节。自动删除仍以第 1～5 节为准。171 已通过的删除复测不含这次展示改动。
+
+对应 [需求 v2](requirements.md)、[设计](design.md)、[开发用例](test-cases.md)、[状态](state.md)、[验收交接](acceptance-handoff.md)。代码位于分支 `feat/2.5.0-sg-088-abnormal-auto-delete`，基线 `origin/feat/2.5.0-sg` `35b6eebced`，展示改动仍在工作区未提交。
 
 ## 交付范围
 
@@ -19,7 +21,7 @@
 | 类别与删除服务 | `knowledge/domain/services/abnormal_auto_delete_service.py` |
 | 回收站语义 | 现有 `knowledge_recycle_service`（本特性不立即 purge） |
 | Beat/任务 | `worker/knowledge/abnormal_auto_delete.py`、`worker/__init__.py`、`core/config/settings.py` |
-| 前端提示 | `platform/.../remark.ts`、`AbnormalFilesTab.tsx`、`AbnormalPreviewDialog.tsx`、三语 `bs.json`、`API/abnormalUpload.ts` |
+| 前端提示 | `AbnormalFilesTab.tsx`、`AbnormalPreviewDialog.tsx`、`abnormal_failure_display.py`、三语 `bs.json`、`API/abnormalUpload.ts`。`remark.ts` 已删除 |
 
 ## 发布顺序与配置
 
@@ -55,6 +57,24 @@
 - 用户选择自然 24 小时，不跳过周末/节假日；界面仍按需求文案显示「1个工作日」，实际到期以 24 小时为准。
 - 真实 MySQL/DM8 迁移、查询计划、任务窗口、租户隔离与清理链未在开发期验证。
 - 171 已执行旧版 f125 的环境，历史异常行 `update_time` 已被改成部署时间；原值无备份时不可恢复（历史行已豁免，仅展示/排序受影响）。
+
+## 7. 2026-12-04 待验收：失败原因与重新解析
+
+待测版本是当前工作区，不是仅 HEAD `a5752ed32c`。无新迁移。
+
+页面：平台「审计管理 → 异常文件」。接口：列表、单条重试、批量重试。新字段 `failure_reason`、`error_message`、`retryable`。拒绝码 18057、18058、18059。
+
+开发侧：2026-12-04 `uv run pytest test/knowledge/test_abnormal_failure_display.py test/knowledge/test_abnormal_upload_retry_batch.py test/knowledge/test_etl_failure_remark.py`，18 passed。未连共享 MySQL，没开页面。平台组件测试未跑。
+
+请按需求第 8 节和用例第 6 节看这些事：
+
+1. 不能再归类的解析服务响应：失败原因「解析服务报错。」，错误信息是原文，按钮可点。
+2. 超时、连不上分别写明，不写「解析服务报错。」。
+3. 加密、损坏、格式不支持、违规、归属已更新、没有可用文字：按钮灰，悬停是失败原因。直接调重试得到对应错误码，记录不变。
+4. 没有可用文字的记录到期后也不要被自动删除。
+5. 批量混合时只派发可重试的。
+6. 门户空间文件列表与改动前一致。
+7. 新的解析服务 415 仍显示格式不支持，错误信息能看到响应正文。
 
 ## 交接结论
 

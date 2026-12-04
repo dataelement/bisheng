@@ -1948,6 +1948,7 @@
     "abnormalOffice": "Uploader office",
     "abnormalFileName": "File name",
     "abnormalReason": "Failure reason",
+    "abnormalErrorMessage": "Error message",
     "abnormalUpdateTime": "Updated at",
     "abnormalFilterSearch": "Search",
     "abnormalActions": "Actions",

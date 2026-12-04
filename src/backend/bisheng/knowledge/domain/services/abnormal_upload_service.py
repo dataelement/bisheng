@@ -13,6 +13,7 @@ from bisheng.common.errcode.knowledge_space import (
     AbnormalFileStateConflictError,
     AbnormalUploadRetryFailedError,
     KnowledgeFileStaleMembershipRetryForbiddenError,
+    KnowledgeFileTerminalRetryForbiddenError,
     KnowledgeFileViolationRetryForbiddenError,
     SpaceFileNotFoundError,
 )
@@ -20,6 +21,7 @@ from bisheng.database.models.audit_log import AuditLogDao
 from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFileStatus
 from bisheng.knowledge.domain.models.knowledge_space_scope import KnowledgeSpaceLevelEnum
 from bisheng.knowledge.domain.repositories.interfaces.knowledge_file_repository import KnowledgeFileRepository
+from bisheng.knowledge.domain.services.abnormal_failure_display import describe_abnormal_failure
 from bisheng.knowledge.domain.services.knowledge_parse_dispatch_service import (
     KnowledgeParseAttemptKind,
     dispatch_knowledge_parse_task,
@@ -108,7 +110,15 @@ class AbnormalUploadService:
             limit=page_size,
             **filters,
         )
-        return {"data": items, "total": total}
+        described = []
+        for item in items:
+            display = describe_abnormal_failure(
+                item.get("status"),
+                item.get("remark"),
+                auto_delete_exempt=bool(item.get("auto_delete_exempt")),
+            )
+            described.append({**item, **display.as_dict()})
+        return {"data": described, "total": total}
 
     async def list_org_options(self) -> dict[str, list[str]]:
         self._require_operator()
@@ -120,11 +130,18 @@ class AbnormalUploadService:
         if file_record is None:
             raise SpaceFileNotFoundError()
         previous_status = int(file_record.status or -1)
-        if previous_status == KnowledgeFileStatus.VIOLATION.value:
-            # Violation content cannot recover by re-parsing; keep the original reason and require re-upload.
-            raise KnowledgeFileViolationRetryForbiddenError()
-        if _stale_membership_retry_forbidden(file_record.remark):
-            raise KnowledgeFileStaleMembershipRetryForbiddenError()
+        display = describe_abnormal_failure(
+            previous_status,
+            file_record.remark,
+            auto_delete_exempt=bool(getattr(file_record, "abnormal_auto_delete_exempt", False)),
+        )
+        if not display.retryable:
+            if previous_status == KnowledgeFileStatus.VIOLATION.value:
+                # Violation content cannot recover by re-parsing; keep the original reason and require re-upload.
+                raise KnowledgeFileViolationRetryForbiddenError()
+            if _stale_membership_retry_forbidden(file_record.remark):
+                raise KnowledgeFileStaleMembershipRetryForbiddenError()
+            raise KnowledgeFileTerminalRetryForbiddenError()
         if previous_status not in RETRYABLE_UPLOAD_STATUSES:
             raise AbnormalFileStateConflictError()
         previous_remark = file_record.remark

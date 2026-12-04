@@ -1,5 +1,7 @@
 # F088 独立验收记录（171 复测）
 
+> 本记录只覆盖 2026-12-03 的自动删除复测。2026-12-04 的失败原因、错误信息和重试禁用还没验收，预期在本文同目录的 requirements.md 第 8 节和 handoff.md 第 7 节。
+
 - 来源：QA bot 对 PR #2877/#2880 的 171 复测回复（Orca orchestration），2026-12-03
 - 待测版本：`feat/2.5.0-sg` 合并 `8a0fe474b39ee8d4a72cc4f3d0bd01d64bd30769`（含 #2877 + #2880）；171 后端镜像 `bisheng-backend:2.5.0-sg` 于 2026-12-03T11:45:15Z 更新，服务/仓库/f125/f126 与合并提交一致
 - 数据库：Alembic `f126_abnormal_auto_delete_claim`；`knowledgefile.abnormal_auto_delete_claimed_at` 已存在且可空

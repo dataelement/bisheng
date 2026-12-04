@@ -1931,6 +1931,7 @@
     "abnormalOffice": "上传人所属科室",
     "abnormalFileName": "文件名",
     "abnormalReason": "失败原因",
+    "abnormalErrorMessage": "错误信息",
     "abnormalUpdateTime": "更新时间",
     "abnormalFilterSearch": "搜索",
     "abnormalActions": "操作",

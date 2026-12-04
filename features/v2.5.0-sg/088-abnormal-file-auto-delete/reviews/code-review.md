@@ -39,3 +39,9 @@
 
 - MySQL/DM8 实库迁移、真实 24h 任务窗口、回收站恢复/保留期与后续物理清理、多租户实库、版本/分发入口拒绝。
 - 独立评审为只读代码复核，不是测试工程师验收签字。
+
+## 2026-12-04 展示改动
+
+作者自查，不是独立评审。对照需求第 8 节：列表三字段、六类拒绝、415 留正文、前端不再映射，与当前代码一致。删除分类和门户不在这次 diff 里。
+
+没有阻塞缺陷。平台 `abnormalTerminalNotice.test.tsx` 已改，本工作区没有 `node_modules`，Vitest 未跑，记为未验证。后端 `test_abnormal_failure_display.py`、`test_abnormal_upload_retry_batch.py`、`test_etl_failure_remark.py` 于 2026-12-04 为 18 passed。
