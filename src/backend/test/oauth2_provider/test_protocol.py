@@ -112,7 +112,7 @@ def test_protocol_json_errors_and_platform_envelopes_stay_separate(protocol_http
     assert admin.json()["status_code"] == 28111
 
 
-async def test_protocol_success_tokens_userinfo_and_revoke_are_not_cacheable(oauth2_env, protocol_http_client):
+async def test_userinfo_is_privately_cacheable_and_token_and_revoke_are_not(oauth2_env, protocol_http_client):
     runtime, _ = oauth2_env
     tokens, secret = await _issue_security_tokens(runtime, client_type="confidential")
     refreshed = protocol_http_client.post(
@@ -129,12 +129,15 @@ async def test_protocol_success_tokens_userinfo_and_revoke_are_not_cacheable(oau
         "/api/v1/oauth2/userinfo", headers={"authorization": f"Bearer {refreshed.json()['access_token']}"}
     )
     assert info.status_code == 200 and info.json()["sub"] == "42"
+    assert info.headers["cache-control"] == "private, max-age=300, must-revalidate"
+    assert "authorization" in {name.strip().lower() for name in info.headers["vary"].split(",")}
+    assert "pragma" not in info.headers
     revoked = protocol_http_client.post(
         "/api/v1/oauth2/revoke",
         data={"token": refreshed.json()["refresh_token"], "client_id": "security-client", "client_secret": secret},
     )
     assert revoked.status_code == 200
-    for response in (refreshed, info, revoked):
+    for response in (refreshed, revoked):
         assert response.headers["cache-control"] == "no-store"
         assert response.headers["pragma"] == "no-cache"
 
