@@ -80,7 +80,7 @@
     "pendingChanges_one": "1 change is not published yet — it takes effect after publishing",
     "pendingChanges_other": "{{count}} changes are not published yet — they take effect after publishing",
     "publishChanges": "Confirm configuration",
-    "discardChanges": "Restore",
+    "restoreDefaults": "Restore defaults",
     "draftFailed": "Could not prepare the change draft. Try again.",
     "appliesTo": "Applies to",
     "descriptionMore": "To grant a template to someone else, your own template must include the Manage Permission operation and rank above the template you are granting. A template of the same level can only be granted when it has same-level granting turned on.",

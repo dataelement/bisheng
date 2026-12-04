@@ -10,7 +10,7 @@
 **关联**：[spec.md](./spec.md) · [产品说明](./product-authorization-model-and-migration-guide.md) · [release contract](../release-contract.md)
 **版本**：v3.0.0-beta1
 **功能分支**：`feat/v3.0.0-beta1/048-rebac-permission-model-grants`
-**最后更新**：2026-11-02
+**最后更新**：2026-12-04
 
 ---
 
@@ -1167,6 +1167,11 @@ domain 对业务 model/repository 的 import 必须由架构测试禁止。正�
 
 ## 5. 已知坑 / 反直觉事实
 
+- 权限模板的 SQL 行会随每次 Catalog 发布重建，不能用当前 release 的行时间或随机 `model_key` 表示模板创建顺序。`SqlCatalogState.model_creation_order` 在 CURRENT/RETIRED 发布记录中按各 key 最早 `create_time` 升序排列，同一时间按最小行 ID 稳定排序；仅调整目录响应的展示顺序，不改变规范化快照及 checksum，未发布草稿不参与。
+- 风险等级的“恢复默认”与取消编辑分开：`ActionLevelBoard` 用内置初始化等级（对应 `f048_model_mapper.INITIAL_ACTION_LEVELS`）和启用状态生成待确认差异，不以最近发布配置作为默认值；取消仍恢复最近发布配置。恢复后继续使用既有草稿、影响分析和发布校验，不直接写入。若调整内置初始化等级，须同步此按钮的默认映射。
+- 删除引用门禁继续返回 `25004`，但 `CatalogService.build_draft` 同时给出 `data.reason` 与 `reference_count`：存在 ACTIVE/PENDING/失败 Grant 时为 `referenced_by_grants`，计数只统计 Grant，避免与 source/tuple 重复累计；仅有投影或关系残留时为 `projection_residual`。前端据此展示对应提示，旧后端仅返回 `25004` 时显示删除受阻提示。
+- 权限列表重选当前模板在 `PermissionListTab` 中直接跳过请求；后端同模型 MOVE 在资源/Catalog/assignee 版本、受保护来源和管理范围校验后跳过来源迁移，不改变 source 版本或生成来源迁移 tuple。直接调用后端仍沿用既有资源版本及投影事务围栏，批量请求中的其他真实变更继续执行。
+
 - 构建页 `managed=true` 的租户管理员快捷查询须在 `strict_tenant_filter()` 中执行完整游标扫描；默认可读范围含根租户，直接跳过逐资源校验会把根租户应用当成本租户可管理应用返回，后续 `my-permissions` 再拒绝。使用既有过滤上下文可在 SQL 分页前收敛三类应用，结束或异常时恢复读取范围；普通用户、超管和非管理读取保留原路径。存量资源不迁移。
 - 权限旧错误码 `19001–19007` 与信息源冲突，现迁至 `25020–25026`（按原顺序一一映射），`19000` 不变。错误类名及 `PermissionFGAUnavailableError` 别名不变；三语文案从 locales 单一源生成。旧号只保留信息源含义，不能通过改 `19003` 文案兼容权限，否则信息源解析失败会显示成权限错误。
 
@@ -2006,6 +2011,7 @@ D3 已完成全部旧运行数据退役，D6 没有延后的 cleanup 窗口。�
 
 | 日期 | 改动 | 触发原因 |
 |---|---|---|
+| 2026-12-04 | 修复权限模板创建顺序、风险等级恢复内置默认、删除受阻原因提示及同模型 MOVE；补充 SQL/策略和前端交互回归 | 116 权限配置与知识空间权限管理五项缺陷；本次为代码修复，部署验收单独记录 |
 | 2026-10-23 | 工具预置身份仅依据 `is_preset=1`；统一运行时、清单、迁移和租户复制；显式补齐 CURRENT 存量工具缺失的 wildcard 系统授权，保留既有 Grant，并走版本围栏与投影账本 | 用户确认移除历史创建者限制，并修复被旧迁移按 USER 处理的预置工具；仅交付代码与回归，不执行线上数据变更 |
 | 2026-10-22 | 明确纯 RBAC 老环境先在 2.5.x 完成 F006 及验证，再升级到后续版本执行 F048；当前分支不恢复 F006 | 用户选择分阶段升级路径 |
 | 2026-10-22 | F048 迁移退役旧用户组管理员默认 manager 授权；旧 F006 入口已删除，不恢复；成员授权和创建者权限继续保留 | 用户明确新用户组只有成员与创建人，不再为管理员分别授予资源管理权限 |

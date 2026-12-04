@@ -80,7 +80,7 @@
     "pendingChanges_one": "有 1 项改动尚未发布，发布后才生效",
     "pendingChanges_other": "有 {{count}} 项改动尚未发布，发布后才生效",
     "publishChanges": "确认配置",
-    "discardChanges": "复原",
+    "restoreDefaults": "恢复默认",
     "draftFailed": "生成变更草案失败，请重试",
     "appliesTo": "适用资源",
     "descriptionMore": "把权限授予他人时：你自己的模板要包含「权限管理」操作，并且等级高于你要授出的模板；等级相同的模板，只有在它开启了「允许授予同等级」时才能授出。",

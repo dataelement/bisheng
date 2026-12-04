@@ -8,7 +8,7 @@ import {
 } from "@/controllers/API/permission"
 import { PermissionListTab } from "@/components/bs-comp/permission/PermissionListTab"
 import { bsConfirm } from "@/components/bs-ui/alertDialog/useConfirm"
-import { fireEvent, render, screen, waitFor, within } from "@/test/test-utils"
+import { fireEvent, render, screen, selectOption, waitFor, within } from "@/test/test-utils"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("@/controllers/API/permission", () => ({
@@ -215,6 +215,26 @@ describe("F048 PermissionListTab", () => {
       sources: [{ type: "DIRECT", include_children: false }],
       roster_complete: false,
     })
+  })
+
+  it("skips reselecting the current model and still allows a different model", async () => {
+    const onMutationSuccess = vi.fn()
+    vi.mocked(mutateResourceGrantsApi).mockResolvedValue({
+      resource_version: 8,
+      items: [directAssignee, { ...departmentAssignee, model: directAssignee.model }],
+    })
+    render(<PermissionListTab resourceType="knowledge_space" resourceId="space-1" context={customContext} onMutationSuccess={onMutationSuccess} />)
+    await screen.findByTestId("permission-assignee-102")
+    await selectOption("grant.model.102", "Manager")
+    expect(mutateResourceGrantsApi).not.toHaveBeenCalled()
+    expect(onMutationSuccess).not.toHaveBeenCalled()
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+
+    await selectOption("grant.model.102", "Editor")
+    await waitFor(() => expect(mutateResourceGrantsApi).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(mutateResourceGrantsApi).mock.calls[0][2].changes).toEqual([
+      { op: "MOVE", assignee_id: "102", expected_assignee_version: 4, target_model_key: "editor" },
+    ])
   })
 
   it("keeps direct and department sources as separate roster rows", async () => {
