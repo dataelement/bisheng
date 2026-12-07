@@ -28,13 +28,14 @@ from bisheng.common.errcode.http_error import NotFoundError, ServerError, UnAuth
 from bisheng.common.errcode.knowledge import (
     KnowledgeCPEmptyError,
     KnowledgeCPError,
+    KnowledgeFileFailedError,
     KnowledgeNotExistError,
     KnowledgeNotQAError,
     KnowledgePreviewError,
     KnowledgeQAError,
     KnowledgeTypeNotSupportedError,
 )
-from bisheng.common.schemas.api import UnifiedResponseModel, resp_200, resp_500
+from bisheng.common.schemas.api import UnifiedResponseModel, resp_200
 from bisheng.common.services import telemetry_service
 from bisheng.core.cache.redis_manager import get_redis_client
 from bisheng.core.cache.utils import save_uploaded_file
@@ -843,8 +844,11 @@ def qa_status_switch(
     if not new_qa_db:
         return resp_200()
     if new_qa_db.status != status:
-        # Description state switch failed
-        return resp_500(message=new_qa_db.remark)
+        try:
+            return UnifiedResponseModel.model_validate_json(new_qa_db.remark)
+        except ValueError:
+            logger.exception("Invalid ingestion failure record for qa={}", id)
+            return KnowledgeFileFailedError.return_resp()
     _audit_qa(
         login_user,
         "enable_qa" if status == QAStatus.ENABLED.value else "disable_qa",

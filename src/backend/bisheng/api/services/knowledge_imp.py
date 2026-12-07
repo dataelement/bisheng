@@ -539,11 +539,13 @@ def QA_save_knowledge(db_knowledge: Knowledge, QA: QAKnowledge):
         logger.info("qa_save_knowledge add es over")
 
         QA.status = QAStatus.ENABLED.value
+        QA.remark = ""
         KnowledgeFileDao.update(QA)
     except Exception as e:
-        logger.error(e)
+        logger.exception("QA ingestion failed for qa={}", QA.id)
         QA.status = QAStatus.FAILED.value
-        QA.remark = KnowledgeFileFailedError(exception=e).to_json_str()
+        error = e if isinstance(e, BaseErrorCode) else KnowledgeFileFailedError(exception=e)
+        QA.remark = error.to_json_str()
         KnowledgeFileDao.update(QA)
 
     return QA
