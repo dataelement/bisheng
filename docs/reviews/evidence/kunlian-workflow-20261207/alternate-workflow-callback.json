@@ -1,0 +1,149 @@
+{
+  "caller": "192.168.106.104/backend",
+  "selected_workflows_before_test": [
+    {
+      "check": "selected_workflow",
+      "workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
+      "found": true,
+      "name": "功能测试101",
+      "tenant_id": 2,
+      "owner_user_id": 2,
+      "status": 1,
+      "created_at": "2026-11-26 13:19:18",
+      "versions": [
+        {
+          "version_id": 22,
+          "name": "v0",
+          "is_current": 1
+        }
+      ],
+      "owner_kunlian_identities": [
+        {
+          "connection_id": "kunlian-workflow-test",
+          "issuer": "http://ai-idp.comlansh.com:30001",
+          "subject": "a190cff1-7ec7-4dd3-90c2-53f6a25deda7",
+          "external_tenant_id": "ce767a2d-e46a-4e11-bd1d-50c8ea4ef4b7"
+        }
+      ],
+      "snapshot_events": []
+    },
+    {
+      "check": "selected_workflow",
+      "workflow_id": "adf7417245304f7e839be985a7cd7a90",
+      "found": true,
+      "name": "e2e-kunlian-20261204-echo",
+      "tenant_id": 2,
+      "owner_user_id": 2,
+      "status": 2,
+      "created_at": "2026-12-04 17:20:20",
+      "versions": [
+        {
+          "version_id": 23,
+          "name": "v0",
+          "is_current": 1
+        }
+      ],
+      "owner_kunlian_identities": [
+        {
+          "connection_id": "kunlian-workflow-test",
+          "issuer": "http://ai-idp.comlansh.com:30001",
+          "subject": "a190cff1-7ec7-4dd3-90c2-53f6a25deda7",
+          "external_tenant_id": "ce767a2d-e46a-4e11-bd1d-50c8ea4ef4b7"
+        }
+      ],
+      "snapshot_events": [
+        {
+          "event_id": "workflow-sync-a26b50da36204517b012b425ae5f6eef",
+          "status": "FAILED",
+          "attempts": 1,
+          "last_http_status": 404,
+          "last_request_id": "0a1964aa2bca5def4b3cae5830cad3a9",
+          "created_at": "2026-12-04 17:20:21",
+          "payload_sha256": "fc34df50f678161ffbae4ba4dca0bfcb99f80369151c8c55ba3dae7a67456534",
+          "payload_fields": [
+            "event_id",
+            "workflow_id",
+            "actor_sub",
+            "occurred_at",
+            "current_version_id",
+            "current_version_name",
+            "status"
+          ]
+        }
+      ]
+    }
+  ],
+  "alternate_workflow_checks": [
+    {
+      "check": "alternate_workflow_current_permission",
+      "ok": true,
+      "workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
+      "tenant_id": 2,
+      "user_id": 2,
+      "action": "edit"
+    },
+    {
+      "check": "alternate_callback_request",
+      "origin": "CURRENT_STATE_EVENT_CREATED_THROUGH_EXISTING_SERVICE",
+      "method": "POST",
+      "endpoint": "http://ai-gateway.comlansh.com:30001/api/v1/integrations/bisheng-workflow/snapshots",
+      "key_id": "bisheng-workflow-test-20261117",
+      "event_id": "workflow-sync-6ba6de2e088f4a00bf9a461ac6bb160a",
+      "body": {
+        "event_id": "workflow-sync-6ba6de2e088f4a00bf9a461ac6bb160a",
+        "workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
+        "actor_sub": "a190cff1-7ec7-4dd3-90c2-53f6a25deda7",
+        "occurred_at": "2026-12-07T05:59:28Z",
+        "current_version_id": "22",
+        "current_version_name": "v0",
+        "status": 1
+      },
+      "utf8_bytes": 263,
+      "payload_sha256": "da770bf975121e6615c56cee54f0348eea4e0488f0d186edb14aea5bbfd8bbcb"
+    },
+    {
+      "check": "alternate_callback_outbox_result",
+      "event_id": "workflow-sync-6ba6de2e088f4a00bf9a461ac6bb160a",
+      "workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
+      "status": "DELIVERED",
+      "attempts": 1,
+      "http_status": 202,
+      "request_id": "e3feb185baf6589a37931e36bde5cb04",
+      "original_payload_preserved": true
+    },
+    {
+      "check": "alternate_callback_same_event_replay",
+      "event_id": "workflow-sync-6ba6de2e088f4a00bf9a461ac6bb160a",
+      "outcome": "delivered",
+      "http_status": 202,
+      "request_id": "ad31a265d8e54e118276071e1dff41c1",
+      "error": null
+    },
+    {
+      "check": "alternate_workflow_state_after_test",
+      "workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
+      "status": 1,
+      "current_version_ids": [
+        22
+      ],
+      "matches_before": true
+    }
+  ],
+  "original_workflow_comparison_after_success": [
+    {
+      "check": "original_workflow_comparison_after_alternate",
+      "checked_at": "2026-12-07T06:00:50.611476+00:00",
+      "workflow_id": "adf7417245304f7e839be985a7cd7a90",
+      "event_id": "workflow-sync-a26b50da36204517b012b425ae5f6eef",
+      "endpoint": "http://ai-gateway.comlansh.com:30001/api/v1/integrations/bisheng-workflow/snapshots",
+      "key_id": "bisheng-workflow-test-20261117",
+      "outcome": "failed",
+      "http_status": 404,
+      "request_id": "b8b54f866bb450ffcaadefc0d8f4f1f3",
+      "original_payload_preserved": true,
+      "error": "http_404"
+    }
+  ],
+  "counterparty_directory_materialization": "NOT_INDEPENDENTLY_VERIFIED",
+  "actual_workflow_execution": "NOT_RUN"
+}

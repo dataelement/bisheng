@@ -31,3 +31,5 @@
 重跑同一选定回归仍为 **280 passed / 1 failed**，唯一失败仍是原基线 `SkillPermissionAdapter._loader`；新增适配器测试 **67 项通过**。54 个 Python 文件 Ruff check、format 和架构守卫通过，详细结果见 [本轮本地验证](../../../docs/reviews/evidence/kunlian-redis-v1-20261207/local-validation.json)。真实接口复测另行记录；本地新代码尚未部署。
 
 代码已于 2026-12-07 推送，实现提交 `e8f9a11544`。104 使用显式密码认证重试后登录成功；实际后端目录、Redis mTLS/ACL、测试工作流固定发布版本及当前 F048 use 检查通过。原正文有效签名回调仍 HTTP 404，request_id 为 `09fb05d82ddc23b95281841bbeaf8a3c`；详见 [12 月 7 日联调记录](../../../docs/reviews/kunlian-workflow-integration-20261207.md)。真实委托运行仍待票据，新增适配器未部署。
+
+用户随后指定工作流 `7d51e7f9c84f4a2aac5decc77ff74456`：按当前下线状态及版本 22 通过既有资料回调链路投递，**202 ACCEPTED / Outbox DELIVERED**，同事件原正文重试仍 202。紧接着对照原测试 ID 仍 404，支持原记录或来源绑定未就绪的判断；详见上述联调记录。此次没有部署 Redis 适配器，也没有执行工作流，目录最终落地仍待对方核对。

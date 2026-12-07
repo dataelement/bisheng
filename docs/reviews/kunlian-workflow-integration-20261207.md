@@ -2,7 +2,25 @@
 
 代码已推送到 `feat/v3.0.0/118-kunlian-integration`，实现提交为 `e8f9a11544e6b593ddb76dc74c26000a24c0cf12`。新增 Redis 适配器默认关闭，104 实际后端尚无该模块，本轮没有部署或启用。
 
-## 当前结果
+## 用户指定工作流后的最新结论
+
+用户指定 `7d51e7f9c84f4a2aac5decc77ff74456` 后，已在 104 确认其属于同一内部租户 2 / 用户 2，名称「功能测试101」，当前版本为 `22 / v0`，状态为 **1（下线）**，此前没有本地 snapshots Outbox。先通过当前可信身份与 F048 `edit` 检查，再通过既有 SnapshotSyncService 发送当前真实资料；没有改动工作流定义、发布版本或上下线状态。
+
+| 项目 | 结果 |
+|---|---|
+| 新逻辑事件 | `workflow-sync-6ba6de2e088f4a00bf9a461ac6bb160a` |
+| 正文时间 | `2026-12-07T05:59:28Z` |
+| 当前资料 | workflow_id=`7d51e7f9c84f4a2aac5decc77ff74456`，version=`22`，version_name=`v0`，status=1 |
+| 正常 Outbox → Celery → 签名 HTTP 投递 | **202 ACCEPTED**，Outbox **DELIVERED**，attempts=1 |
+| 首次响应 request_id | `e3feb185baf6589a37931e36bde5cb04` |
+| 原事件、原正文重新签名重试 | **202 ACCEPTED**，`request_id=ad31a265d8e54e118276071e1dff41c1` |
+| 再次对照原测试工作流 | 同一地址、同一 Key ID，原事件与原正文仍 **404**；`request_id=b8b54f866bb450ffcaadefc0d8f4f1f3` |
+
+对照结果支持原测试 ID `adf7417245304f7e839be985a7cd7a90` 在第三方未登记、记录不完整或来源绑定未就绪的判断。它是毕昇侧新建的联调工作流，原发布事件虽已发送，但一直 FAILED / 404；不能说其资料已同步给对方。具体 404 分支仍由对方按请求标识核查。
+
+本次已验证已知工作流的资料回调持久接收及同事件重试。202 表示接收方持久收件，目录展示最终刷新仍需对方核对；新工作流当前下线，未执行实际委托运行。详见 [新旧工作流对照证据](./evidence/kunlian-workflow-20261207/alternate-workflow-callback.json)。
+
+## 原测试工作流及基础检查
 
 104 初次 SSH 连接被拒绝；用户确认凭据未变后，使用显式 password 认证成功连接。下列带凭据检查来自 **192.168.106.104 实际后端**，不再受 SSH 阻塞。此前本地工作站的公网预检另行保留。
 

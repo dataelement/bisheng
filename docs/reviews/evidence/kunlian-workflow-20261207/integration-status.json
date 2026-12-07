@@ -20,7 +20,7 @@
     "fixed_version": 23,
     "key_id": "bisheng-workflow-test-20261117",
     "http_status": 404,
-    "request_id": "09fb05d82ddc23b95281841bbeaf8a3c",
+    "request_id": "b8b54f866bb450ffcaadefc0d8f4f1f3",
     "invalid_signature_http_status": 401,
     "invalid_signature_request_id": "6916989e0916926056aef81f0e34deb5",
     "payload_fields_types_valid": true,
@@ -29,11 +29,14 @@
     "payload_sha256": "fc34df50f678161ffbae4ba4dca0bfcb99f80369151c8c55ba3dae7a67456534",
     "outbox_status": "FAILED",
     "outbox_attempts": 1,
-    "counterparty_business_materialization_unverified": true
+    "counterparty_business_materialization_unverified": true,
+    "request_id_before_alternate_test": "09fb05d82ddc23b95281841bbeaf8a3c",
+    "comparison_after_alternate_success": true
   },
   "native_workflow_execution": {
     "status": "NOT_RUN",
-    "reason": "NO_REGISTERED_WORKFLOW_EXECUTION_TICKET"
+    "reason": "NO_REGISTERED_WORKFLOW_EXECUTION_TICKET",
+    "alternate_workflow_online": false
   },
   "redis_v1_business": {
     "status": "NOT_RUN",
@@ -49,5 +52,34 @@
   },
   "test_workflow_current_identity_and_f048_use": "PASS",
   "test_workflow_fixed_published_version": 23,
-  "server_transport_checks": "PASS"
+  "server_transport_checks": "PASS",
+  "native_callback_alternate": {
+    "status": "PASS",
+    "workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
+    "fixed_version": 22,
+    "resource_status": 1,
+    "event_id": "workflow-sync-6ba6de2e088f4a00bf9a461ac6bb160a",
+    "endpoint": "http://ai-gateway.comlansh.com:30001/api/v1/integrations/bisheng-workflow/snapshots",
+    "key_id": "bisheng-workflow-test-20261117",
+    "request_body": {
+      "event_id": "workflow-sync-6ba6de2e088f4a00bf9a461ac6bb160a",
+      "workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
+      "actor_sub": "a190cff1-7ec7-4dd3-90c2-53f6a25deda7",
+      "occurred_at": "2026-12-07T05:59:28Z",
+      "current_version_id": "22",
+      "current_version_name": "v0",
+      "status": 1
+    },
+    "payload_sha256": "da770bf975121e6615c56cee54f0348eea4e0488f0d186edb14aea5bbfd8bbcb",
+    "utf8_bytes": 263,
+    "outbox_status": "DELIVERED",
+    "attempts": 1,
+    "http_status": 202,
+    "request_id": "e3feb185baf6589a37931e36bde5cb04",
+    "same_event_replay_http_status": 202,
+    "same_event_replay_request_id": "ad31a265d8e54e118276071e1dff41c1",
+    "workflow_publication_state_unchanged": true,
+    "counterparty_directory_materialization": "NOT_INDEPENDENTLY_VERIFIED"
+  },
+  "original_workflow_registration_diagnosis": "COMPARISON_SUPPORTS_MISSING_OR_INCOMPLETE_COUNTERPARTY_RECORD_OR_SOURCE_BINDING; COUNTERPARTY_LOG_CONFIRMATION_REQUIRED"
 }
