@@ -25,7 +25,8 @@ from bisheng.common.errcode.mcp_face import McpIdentityNotFoundError
 from bisheng.core.context.tenant import set_current_tenant_id
 from bisheng.database.models.department import Department, UserDepartment
 from bisheng.database.models.role import Role
-from bisheng.database.models.tenant import UserTenant
+from bisheng.database.models.role_access import RoleAccess
+from bisheng.database.models.tenant import Tenant, UserTenant
 from bisheng.department.domain.services.org_directory_service import OrgDirectoryService
 from bisheng.open_api.domain.context import OpenApiPrincipal
 from bisheng.open_mcp.registry import TOOL_REGISTRY, list_tools_for
@@ -43,6 +44,10 @@ _DAO_MODULES = (
     "bisheng.database.models.tenant",
     "bisheng.user.domain.models.user",
     "bisheng.user.domain.models.user_role",
+    "bisheng.department.domain.repositories.directory_repository",
+    "bisheng.department.domain.repositories.policy_scope_repository",
+    "bisheng.role.domain.repositories.effective_role_repository",
+    "bisheng.user.domain.repositories.policy_binding_repository",
 )
 
 
@@ -52,7 +57,7 @@ async def org(monkeypatch):
 
     engine = create_async_engine("sqlite+aiosqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     async with engine.begin() as connection:
-        for model in (Department, UserDepartment, User, UserTenant, Role):
+        for model in (Department, UserDepartment, User, UserTenant, Tenant, Role, RoleAccess):
             await connection.run_sync(model.__table__.create)
         # ``UserRole`` declares an autoincrement ``id`` alongside a composite
         # primary key, which SQLite refuses to compile. Hand-written DDL rather
@@ -84,6 +89,8 @@ async def org(monkeypatch):
     async with session_factory() as session:
         session.add_all(
             [
+                Tenant(id=TENANT, tenant_code="org", tenant_name="Org", root_dept_id=1),
+                Tenant(id=OTHER_TENANT, tenant_code="other", tenant_name="Other", root_dept_id=5),
                 Department(id=1, dept_id="BS@root", name="总部", parent_id=None, tenant_id=TENANT, path="/1/"),
                 Department(
                     id=2, dept_id="BS@rd", name="研发", parent_id=1, tenant_id=TENANT, path="/1/2/", sort_order=1
@@ -111,9 +118,9 @@ async def org(monkeypatch):
                 UserTenant(user_id=901, tenant_id=OTHER_TENANT, is_active=1),
                 # Explicit ids: ``user_department.id`` is a BigInteger, and
                 # SQLite only autoincrements a plain INTEGER primary key.
-                UserDepartment(id=1, user_id=101, department_id=2),
-                UserDepartment(id=2, user_id=102, department_id=3),
-                UserDepartment(id=3, user_id=103, department_id=2),
+                UserDepartment(id=1, user_id=101, department_id=2, is_primary=1),
+                UserDepartment(id=2, user_id=102, department_id=3, is_primary=1),
+                UserDepartment(id=3, user_id=103, department_id=2, is_primary=1),
                 Role(id=50, role_name="知识管理员", tenant_id=TENANT),
                 UserRole(user_id=101, role_id=50, tenant_id=TENANT),
             ]

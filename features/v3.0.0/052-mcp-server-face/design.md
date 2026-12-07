@@ -139,10 +139,11 @@
 - **原因**：AC-07 要求归属到工具名与目标；批量入库 `OpenApiCallAuditService`（`call_audit_service.py:18`）现成、有界；决议-12 高频分层留给 F056。
 - **何时该重新考虑**：审计写放大成瓶颈 → 与 F056 高频事件分层一并处理（口径不变）。
 
-### D8：身份 / 组织工具 = 租户全量 DAO 读（不经 `aget_tree(login_user)` 的可管范围计算），字段白名单，跨租户与不存在同响应
+### D8：身份 / 组织工具 = 业务租户全量目录读（不经 `aget_tree(login_user)` 的可管范围计算），字段白名单，范围外与不存在同响应
 
-- **备选**：A. 复用 `DepartmentService.aget_tree(login_user)`（`department/domain/services/department_service.py:1085`）— 它按 `login_user` 的部门管理员 / 租户管理员子树计算可见范围，服务账号无任何管理身份 → **空树**；B. **新建 `department/domain/services/org_directory_service.py: OrgDirectoryService`**（`atree() / amembers(dept_id, page, size, keyword) / aget_user(user_id)`），在 `current_tenant_id` 下走自动过滤的 DAO 全量读（`Department` / `UserDepartment` / `User` / `UserTenant`），**不做任何范围收窄**（AC-31）
-- **选定**：**B**。出参白名单：用户 = `{user_id, user_name, departments:[{dept_id,name,path}], roles:[name], status:"active"|"disabled"}`；部门 = `DepartmentTreeNode` 子集 `{dept_id, name, parent_id, path, sort_order, source, status}`（`department/domain/schemas/department_schema.py:85-99`），**去掉** `is_tenant_root / mounted_tenant_id`（租户拓扑不属组织信息）。凭据类字段（`password`、`token_version`、`external_id`、任何 token）**结构性不进 schema**。点查：`UserTenantDao.aget_active_user_tenant(user_id)` 租户 ≠ 当前 → 26306（与不存在同响应）；服务账号在独立 `service_account` 表（beta2）、无 `user` 行 → 组织结果天然不含（决议-11）。
+- **备选**：A. 复用 `DepartmentService.aget_tree(login_user)`（`department/domain/services/department_service.py:1085`）— 它按 `login_user` 的部门管理员 / 租户管理员子树计算可见范围，服务账号无任何管理身份 → **空树**；B. `department/domain/services/org_directory_service.py: OrgDirectoryService`（`atree() / amembers(dept_id, page, size, keyword) / aget_user(user_id)`）按凭据 `current_tenant_id` 解析业务目录，**不做部门管理范围收窄**（AC-31）。
+- **选定**：**B**。部门读复用 `DirectoryRepository.scope`：权威租户根部门、物理存储租户和路径共同约束，并排除嵌套挂载（含停用租户）。`active_departments` 省略 ID 时读完整目录，空 ID 集合仍为空；点查按同一条件查业务 `dept_id`。不能按 `Department.tenant_id == credential.tenant_id` 猜测归属。
+- 出参白名单不变：用户 = `{user_id, user_name, departments:[{dept_id,name,path}], roles:[name], status:"active"|"disabled"}`；部门 = `{dept_id, name, parent_id, path, sort_order, source, status}`，不输出 `is_tenant_root / mounted_tenant_id`。凭据类字段不进入 schema。用户主属为当前租户，或在本业务目录有有效部门关系时可点查；无任何当前目录关系的外租户用户仍与不存在同为 26306。跨主属兼职只返回本目录关系，角色为空；同主属启用用户的角色复用 `load_effective_roles`，保留跨存储租户的已有普通授权。禁用用户保留基本信息和目录关系、无有效角色。服务账号没有 `user` 行，不进入人员结果。
 - **原因**：spec AC-31「本租户全量、无收窄」与既有部门树接口的「按可管范围」语义正交，复用会得到错误的空结果；一个只读服务放在 department 模块是它的领域归属（C1）。
 - **何时该重新考虑**：产品决定从能力侧收窄（只允许点查、不给列举，PRD-1 DEV-02 ② 末句）→ 从注册表摘掉 `bisheng_org_tree` / `bisheng_dept_members` 即可。
 
@@ -334,6 +335,7 @@ await RetrievalFacadeService.check_reachable(identity, knowledge_ids, *, whiteli
 | 22 | `McpConf.enable_stdio`（`core/config/settings.py:671`，`initdb_config.yaml:166`）**与本面无关**——它是平台作为 MCP **客户端**时允不允许跑 stdio 传输的开关，唯一消费者是 `tool/domain/services/tool.py:393` | 排查「MCP 起不来」时去翻这个键、或以为要顺手把它打开 | 本面的开关只有 `settings.open_platform.enabled`（K1 / 坑 13）；两者不要混 |
 | 23 | **权限判定没有缓存**：门面每次检索对每种资源类型各发一次 `batch_check_business_actions`，其内部按候选 × action 逐个解析（`business_authorization.py:120-126` 的注释把这条成本写得很清楚，超管才有短路）；MCP 与托管运行期都是高频调用面 | 把「一次检索 = 一次 FGA 往返」当默认，上量后 p95 被权限判定吃掉；或者反过来，为了提速加一层带 TTL 的可见性缓存，撞碎 INV-28 的撤销 5 秒上界与 INV-30 的 fail-closed | 本版**不加缓存**（spec §3 边界：正确性优先）；只做批量化（一次 `aget_list_by_ids` + 每类型一次 batch check，D5）。要加缓存时先回答「撤销 5 秒怎么办」，答不上就别加 |
 | 24 | `KnowledgeRetrieverTool` 只会融合传入的两条召回排名；逐库调用后 `extend` 再 `[:top_k]` 不会得到跨库相关度前 K。候选还必须保留原始分数与源库标记，过滤后再交给 `MultiRetriever` | 前库弱相关 chunk 占满名额；或只比较每库 RRF 局部分数，仍与既有工作流结果不一致 | D5 多库排名；`test_retrieval_multi_ranking.py` 验证后库胜出、倒置库顺序、与真实现有工具链排序相等以及过滤、重试、每库限长 |
+| 25 | 业务租户的部门可能仍物理存放在另一租户；主属租户与兼职目录也不是同一个维度 | 子租户目录为空，存储租户混入挂载子租户节点；成员能列出但用户详情拒绝，或详情漏掉有效角色 | D8 统一业务目录读取，跨主属兼职仅投影本目录关系，同主属角色复用既有有效策略读取；`test_identity_directory_scope.py` 覆盖挂载边界与工具调用 |
 
 ---
 
@@ -392,3 +394,4 @@ await RetrievalFacadeService.check_reachable(identity, knowledge_ids, *, whiteli
 | 2026-09-16（`/sdd-review design` + `tasks` 独立审查后就地修订） | **4 条 high**：① **D1 `app.mount` → 精确 `Route`**——`Mount` 的正则是 `^/api/v2/mcp/(?P<path>.*)$`，裸路径会被 `redirect_slashes` 回 307，官方 SDK 因 `follow_redirects=True` 掩盖了它、非 SDK 客户端与网关不保证跟随（K5 / 坑 12 / §4.1 / §4.2 ① 同步改）；② **D4 补坑 19**——`Tool.run`（`fastmcp/tools/base.py:116-117`）把 handler 异常重包成 `ToolError(f"Error executing tool …: {e}")`，三要素 JSON 会被加前缀，必须在 `call_tool` 覆盖层按 `__cause__` 解包；③ **D6 显式定案两处受控收紧**——F066 `data_scope` 拒绝折叠进 26321（`test_data_scope_matrix.py:41` 的 `"raise"` 分类**必须改**，原文「必须仍绿」是错的）、`RetrieveReq.max_content` 补 `le=60000`（否则对 v2 是静默夹取）；④ **D9 按已实现但未合并的真实签名重写**（`get_table_schema` / `get_rows` / `key`、**无 `entry`**、owner-only 内建、16162 / 16163），来源与合并状态写进 §6.2。**medium**：D2 补拆分的 ContextVar 顺序风险；D3 补 `MCPTool` 组装字段；D4 补出参注解口径与坑 20；新增坑 21（`view_file` 只是口头名）/ 坑 22（`McpConf.enable_stdio` 与本面无关）/ 坑 23（权限判定无缓存与「别加缓存」的红线）——三条都是 spec §5 指针承诺过而初版漏写的。**low**：约 20 处行号 / 符号名订正（`router.py:140`、`open_platform.py:47-51`、`exception_handlers.py:56-69`、`server.py:177-183`、`streamable_http_manager.py:98-137`、`lowlevel/server.py:467`、`check-i18n.mjs:106`、`aretrieve_chunks` 的 400 在 `:749`、`permission_filter` 在 `:414/:466`、`deploy.py:206-211` 等），以及 SDK 行号口径改指主检出 `.venv` | `/sdd-review`（design 24 条 + tasks 21 条）独立审查 |
 
 | 2026-11-19 | 3.1.0-beta1 多库排序修复：D5、§4.1、坑 24、依赖与验证同步，复用 MultiRetriever 后统一 RRF，保留每库限长和过滤 | 用户明确要求修复 v2 按库顺序占满 top_k 的问题 |
+| 2026-12-07 | D8 改按业务租户目录读取，统一成员与用户点查范围、保护兼职主属角色并读取完整已有有效角色；AC-32 澄清业务目录口径 | 用户确认修复组织与用户详情的数据范围不一致；验证见 [修复记录](../../../docs/reviews/mcp-org-directory-scope-20261207.md) |
