@@ -304,7 +304,7 @@ export function MemberTableView({ controller }: MemberTableViewProps) {
                             <DropdownItem disabled={!canEditMember(m)} onSelect={() => handleEditUser(m)}>
                               {t("edit")}
                             </DropdownItem>
-                            {canResetPassword && (
+                            {canResetPassword && !m.is_global_super && !m.roles.some(role => role.id === 1) && (
                               <DropdownItem
                                 disabled={isArchivedMember(m)}
                                 onSelect={() => userPwdModalRef.current?.open(m.user_id)}
