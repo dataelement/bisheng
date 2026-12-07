@@ -421,6 +421,31 @@ class TestKnowledge:
         assert events
         assert events[0].step_type == "knowledge"
 
+    @staticmethod
+    def _end_step(mapper: StreamEventMapper, tool_name: str, output: str) -> ExecStep:
+        start = AIMessage(content="", tool_calls=[{"id": "kb1", "name": tool_name, "args": {"query": "x"}}])
+        mapper.normalize("messages", (start, {}))
+        events = mapper.normalize("messages", (ToolMessage(content=output, tool_call_id="kb1"), {}))
+        return next(e for e in events if isinstance(e, ExecStep) and e.status == "end")
+
+    def test_end_step_lists_every_hit_past_the_truncation(self, mapper: StreamEventMapper):
+        # The real search_knowledge_base output: an object whose 结果 holds chunk strings.
+        chunks = [
+            f"{{<file_title>{name}</file_title>\n<paragraph_content>{'正文' * 1500}</paragraph_content>}}"
+            for name in ("制度A.pdf", "制度B.docx", "制度A.pdf", "制度C.md")
+        ]
+        output = json.dumps({"状态": "成功", "结果": chunks}, ensure_ascii=False, indent=2)
+
+        end = self._end_step(mapper, "search_knowledge_base", output)
+
+        assert end.extra_info["truncated"] is True
+        assert "制度C.md" not in end.output
+        assert end.extra_info["hits"] == ["制度A.pdf", "制度B.docx", "制度C.md"]
+
+    def test_ordinary_tool_carries_no_hits(self, mapper: StreamEventMapper):
+        end = self._end_step(mapper, "read_file", "<file_title>x</file_title>")
+        assert "hits" not in end.extra_info
+
 
 # --------------------------------------------------------------------------
 # interrupt -> NeedUserInput (design §4.3)

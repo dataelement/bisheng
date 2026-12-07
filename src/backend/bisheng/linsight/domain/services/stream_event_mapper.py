@@ -102,6 +102,23 @@ def _truncate(text: str | None) -> tuple[str | None, bool]:
     return text[:_MAX_OUTPUT_CHARS] + "…", True
 
 
+_FILE_TITLE_RE = re.compile(r"<file_title>([^<]*)</file_title>")
+
+
+def _knowledge_hit_titles(text: str | None) -> list[str]:
+    """File titles a knowledge search hit, in order, without repeats.
+
+    Read from the complete output before ``_truncate``: the client lists the hits
+    from these titles, and a cut output would drop the hits past the cut.
+    """
+    titles: list[str] = []
+    for match in _FILE_TITLE_RE.finditer(text or ""):
+        title = match.group(1).strip()
+        if title and title not in titles:
+            titles.append(title)
+    return titles
+
+
 @dataclass
 class _TodoProjection:
     """One projected todo item kept across ``write_todos`` updates."""
@@ -741,6 +758,8 @@ class StreamEventMapper:
         if truncated and self.full_outputs is not None and not open_call.namespace:
             self.full_outputs[open_call.call_id] = payload["output"]
         extra_info: dict[str, Any] = {"truncated": truncated}
+        if open_call.step_type == "knowledge" and (hits := _knowledge_hit_titles(payload.get("output"))):
+            extra_info["hits"] = hits
         if info := FailureContextAdapter.from_payload(payload.get("output")):
             extra_info["failure_info"] = info
         if open_call.delegate_goal is not None:
