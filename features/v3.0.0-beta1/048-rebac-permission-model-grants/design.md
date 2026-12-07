@@ -475,6 +475,12 @@ reader 同时检查三个 marker scope：Catalog publish 用 global；tenant/dep
 
 ---
 
+### 决策 15：授权部门候选按目标资源的业务租户裁剪
+
+- **选定**：由已授权资源的 `tenant_id` 解析权威 `Tenant.root_dept_id`，保留其存储租户、根路径和部门空间绑定交集，并排除根下再次挂载的其他租户整棵子树。展开、搜索、定位、`has_children`、创建阶段候选及 ADD 主体校验共用 `GrantDepartmentRepository` 的条件；全局超管也不扩大授权对象范围。
+- **原因/备选**：部门的存储 `tenant_id` 可能仍是 Root，不能用存储租户等于资源租户代替业务边界；仅在前端隐藏不能阻止直接提交外租户部门 ID。排除路径沿用组织目录已有的挂载边界规则，不逐行查询部门或展开人员。停用租户和归档挂载仍不归父租户；异常挂载路径返回空候选并拒绝 ADD。
+- **存量与重审**：新增选取和 ADD 使用当前边界，原按 assignee ID 撤销的协议保留，不在候选查询中自动清理存量授权。若未来允许普通 Grant 跨租户，必须另行评审资源及主体身份协议，不以超管或组织树物理父子关系代替授权依据。
+
 ## 4. 系统现状与目标结构
 
 ### 4.1 迁移前旧执行链
@@ -1217,6 +1223,7 @@ domain 对业务 model/repository 的 import 必须由架构测试禁止。正�
 | 34 | 预置工具的历史 `user_id` 可以非空；预置身份只由 `GptsToolsType.is_preset=1` 决定；权限 mirror 为 `CURRENT` 也可能缺失系统 tuples | 把创建者为空作为额外条件会从工作台剔除预置工具，并错误地按 USER 迁移；只修分类或只检查 mirror 不能补齐存量系统授权 | 运行时、迁移、清单与租户复制统一判定；显式系统资源审计读取真实 wildcard `visible/system_use_marker`，仅为有效预置工具经版本围栏和 durable ledger 补缺，保留既有 Grant，拒绝 non-CURRENT；预置工具仍只支持 `visible/use` 并经实际动作鉴权 |
 | 35 | 成员退出使历史 assignee 版本递增；重新加入会复用稳定来源 ID，不能把来源版本重新设为 1 | SQL assignee 与 visible contribution 版本不一致，投影收尾把实际已写入的可见关系误标为 RETIRED；后续退出漏编译 visible 删除 | `sync_business_source_model` 在编译计划前读取同资源历史来源，按历史版本加 1；`_upsert_assignee` 在资源版本围栏内复核状态与版本，持久化同一版本。空间、频道连续加入/退出、角色移动后重新加入及重复操作由 `test_f048_membership_reactivation.py` 验证；存量孤儿关系经既有维护工具单独对账，不在普通请求中自动清理 |
 | 36 | 模型 inactive 只禁止新分配，既有 ACTIVE Grant/assignee 仍可提供 visible、具体动作和管理能力 | 名单、我的权限或审批当前授权摘要按 model.active 过滤，会出现“实际可访问但授权页无来源”；复用可分配模型列表管理旧绑定又会无法撤销 | `load_source_page`、`PermissionExplainService` 和 `read_effective_action_sources` 保留既有来源；名单返回真实 model.active；服务端按相同等级策略计算 editable，两套前端区分旧来源管理与新目标选择 |
+| 37 | 挂载子租户的部门仍可能与 Root 共用存储租户和物理路径前缀 | 父租户授权树混入其他租户，且提交校验复用查询后也会错误接受 | `GrantDepartmentRepository._boundary` 冻结嵌套挂载排除路径，`_departments` 在全部读取及主体校验处应用；停用/归档挂载仍排除，保留当前租户自己的挂载根 |
 
 ---
 
@@ -1226,6 +1233,8 @@ domain 对业务 model/repository 的 import 必须由架构测试禁止。正�
 
 所有响应继续使用 `UnifiedResponseModel`。旧 path 可复用，但 payload 在同版本升级；
 旧 `relation` / `permission_id` 字段在新模式返回 25001，不能 alias。
+
+两端资源授权部门树共用 `GET /resources/{type}/{id}/grant-subjects/departments/children`、`search`、`{dept_id}/path-tree`，创建知识空间与频道的候选通过同一主体目录处理。业务 Service 先验证目标资源的 `manage_permission`，再以目标资源租户建立 `DepartmentGrantBoundary(storage_tenant_id, path, excluded_paths)`；`excluded_paths` 仅为仓储内部事实，不增加 HTTP 字段。`TenantPermissionSubjectDirectory.canonical_source` 的部门 ADD 复用该边界，外租户部门在进入权限投影前返回既有 25022；前端无需维护另一套租户过滤。
 
 | API | 用途 | 权限 |
 |---|---|---|
@@ -2000,6 +2009,8 @@ D3 已完成全部旧运行数据退役，D6 没有延后的 cleanup 窗口。�
 ---
 
 ## 修订历史
+
+- 2026-12-07：修复资源授权部门候选遗漏嵌套租户挂载边界的问题，统一展开、搜索、定位及主体提交校验；覆盖 Root、子租户、嵌套子租户和超管切换目标，保留既有授权撤销。决策 15、已知坑 37 及[修复记录](../../../docs/reviews/resource-grant-department-tenant-20261207.md)同步说明业务/存储租户区别与验证边界。
 
 - 2026-11-02：新增 `scripts/repair_f048_membership_orphan.py`，定向处理成员重新加入版本错配遗留的孤儿 visible。按租户、资源、用户核验退出状态、历史版本证据及全部有效来源；默认只读，维护窗口凭 Store 与计划校验和经既有投影账本清理，保留历史记录并校验其他可见关系不变。操作方法见 scripts/README.md；不在请求、启动或迁移中自动修复。
 
