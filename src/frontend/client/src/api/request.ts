@@ -89,7 +89,8 @@ export async function serviceProbeSettled(): Promise<void> {
   await serviceProbe;
 }
 
-const browserScope = new BrowserScopeSession();
+// The workbench always acts in the account's own tenant; the admin view selection stays with the platform.
+const browserScope = new BrowserScopeSession(undefined, {home: true});
 const scopeSnapshots = new WeakMap<object, number>();
 window.addEventListener('bisheng:management-scope-changed', () => window.location.reload());
 
