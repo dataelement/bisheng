@@ -4562,7 +4562,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
             self._audit_space(
                 "upload_file",
                 str(knowledge_id),
-                "",
+                db_knowledge.name,
                 f"来源=知识空间；类型=文件夹；目录={len(dir_set)}；文件={len(results)}；结果=成功",  # noqa: RUF001
             )
         return results

@@ -6,9 +6,35 @@ from fastapi import APIRouter, Depends, Query
 from bisheng.api.services.audit_log import AuditLogService
 from bisheng.api.v1.schemas import resp_200
 from bisheng.common.dependencies.user_deps import UserPayload
+from bisheng.database.models.audit_log import EventType, ObjectType, SystemId
 from bisheng.department.domain.services.audit_dept_scope import DeptSelection
 
 router = APIRouter(prefix="/audit", tags=["AuditLog"])
+
+
+def _record_export(
+    login_user: UserPayload,
+    event_type: EventType,
+    count: int,
+    start: datetime | None,
+    end: datetime | None,
+    filters: dict,
+) -> None:
+    """F027: one audit row per export; the note lists the filters that were set."""
+    parts = [f"时间 {start or ''}~{end or ''}"] if start or end else []
+    parts += [
+        f"{k}={','.join(map(str, v)) if isinstance(v, list) else v}"
+        for k, v in filters.items()
+        if v not in (None, "", [])
+    ]
+    AuditLogService.record(
+        operator_id=login_user.user_id,
+        operator_name=login_user.user_name,
+        system_id=SystemId.SYSTEM.value,
+        event_type=event_type.value,
+        object_type=ObjectType.NONE.value,
+        note=f"筛选={', '.join(parts) or '无'};条数={count};结果=成功",
+    )
 
 
 @router.get("")
@@ -102,6 +128,23 @@ async def export_audit_logs(
         tenant_id=tenant_id,
         dept_selection=DeptSelection.of(dept_ids, include_descendants, include_none, include_unrecorded),
         note=note,
+    )
+    _record_export(
+        login_user,
+        EventType.EXPORT_AUDIT_LOG,
+        len(rows),
+        start_time,
+        end_time,
+        {
+            "操作人": operator_ids,
+            "用户组": group_ids,
+            "模块": system_id,
+            "行为": event_type,
+            "应用": target_app_id,
+            "租户": tenant_id,
+            "部门": dept_ids,
+            "备注包含": note,
+        },
     )
     return resp_200(data={"data": rows, "total": total})
 
@@ -205,6 +248,22 @@ async def get_session_messages(
         sensitive_status,
         dept_selection=DeptSelection.of(dept_ids, include_descendants, include_none, include_unrecorded),
         usage_type=usage_type,
+    )
+    _record_export(
+        login_user,
+        EventType.EXPORT_SESSION_LOG,
+        len(result),
+        start_date,
+        end_date,
+        {
+            "应用": flow_ids,
+            "用户": user_ids,
+            "用户组": group_ids,
+            "反馈": feedback,
+            "审核状态": sensitive_status,
+            "部门": dept_ids,
+            "类型": usage_type,
+        },
     )
     return resp_200(data={"data": result})
 

@@ -537,7 +537,7 @@ async def start_planned_relay(item: dict, messages: list[dict], *, redis: Any = 
         files=files or None,
     )
     login_user = await UserPayload.init_login_user(
-        user_id=int(item["user_id"]), user_name="", tenant_id=int(item["tenant_id"])
+        user_id=int(item["user_id"]), user_name="", require_current_super=True
     )
     # Before the run is queued: the worker that executes it reads this at ``run_started``.
     await run_message_persist.remember_relay_messages(

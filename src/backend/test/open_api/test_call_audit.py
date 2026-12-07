@@ -22,9 +22,7 @@ def principal(*, actor_kind: str = "service_account", mode: str = "S") -> OpenAp
         resource_owner_user_id=11 if is_service_account else 7,
         scopes=frozenset({"knowledge:read"}),
         mode=mode,
-        authorization_subject_type=(
-            "service_account" if is_service_account and mode == "S" else "user"
-        ),
+        authorization_subject_type=("service_account" if is_service_account and mode == "S" else "user"),
         authorization_subject_id=7 if mode == "S" else 21,
         effective_user_id=None if is_service_account and mode == "S" else 7,
         on_behalf_of_user_id=21 if mode == "D" else None,
@@ -44,6 +42,7 @@ def scope(*, connection_type: str = "http") -> dict:
         "endpoint": endpoint,
         "route": SimpleNamespace(path="/api/v2/filelib/retrieve"),
         "client": ("127.0.0.1", 3210),
+        "headers": [],
     }
     if connection_type == "http":
         result["method"] = "POST"
@@ -90,6 +89,21 @@ async def test_success_audit_maps_sa_actor_subject_and_route_without_sensitive_d
     serialized = entry.model_dump_json()
     assert "Authorization" not in serialized
     assert "secret response" not in serialized
+
+
+async def test_ip_behind_proxy_is_the_real_client_not_the_proxy_peer(monkeypatch):
+    """F027 AC-25: same rule as get_request_ip (X-Real-IP, then rightmost X-Forwarded-For)."""
+
+    async def app(connection_scope, _receive, send):
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+
+    real_ip = scope()
+    real_ip["headers"] = [(b"x-real-ip", b"10.1.2.3"), (b"x-forwarded-for", b"6.6.6.6, 10.9.9.9")]
+    forwarded = scope()
+    forwarded["headers"] = [(b"x-forwarded-for", b"6.6.6.6, 10.9.9.9")]
+
+    assert (await run_middleware(monkeypatch, app, real_ip))[0].ip_address == "10.1.2.3"
+    assert (await run_middleware(monkeypatch, app, forwarded))[0].ip_address == "10.9.9.9"
 
 
 async def test_pat_and_delegated_subject_audit_use_distinct_actor_and_subject(monkeypatch):
@@ -167,16 +181,20 @@ async def test_unhandled_exception_is_audited_and_propagated(monkeypatch):
 async def test_sse_final_result_and_business_error_are_audited(monkeypatch):
     async def app(connection_scope, _receive, send):
         connection_scope["open_api_principal"] = principal()
-        await send({
-            "type": "http.response.start",
-            "status": 200,
-            "headers": [(b"content-type", b"text/event-stream; charset=utf-8")],
-        })
-        await send({
-            "type": "http.response.body",
-            "body": b'data: {"data":{"event":"close","output_schema":{"message":{"status_code":18040}}}}\n\n',
-            "more_body": True,
-        })
+        await send(
+            {
+                "type": "http.response.start",
+                "status": 200,
+                "headers": [(b"content-type", b"text/event-stream; charset=utf-8")],
+            }
+        )
+        await send(
+            {
+                "type": "http.response.body",
+                "body": b'data: {"data":{"event":"close","output_schema":{"message":{"status_code":18040}}}}\n\n',
+                "more_body": True,
+            }
+        )
         await send({"type": "http.response.body", "body": b"data: [DONE]\n\n"})
 
     entries = await run_middleware(monkeypatch, app, scope())
@@ -212,8 +230,7 @@ async def test_batch_write_failure_is_best_effort_and_drains_queue(monkeypatch):
     service.enqueue(AuditLog(operator_id=0, action="open_api.call"))
     write = AsyncMock(side_effect=RuntimeError("database unavailable"))
     monkeypatch.setattr(
-        "bisheng.open_api.domain.services.call_audit_service."
-        "AuditLogDao.ainsert_audit_logs",
+        "bisheng.open_api.domain.services.call_audit_service.AuditLogDao.ainsert_audit_logs",
         write,
     )
 

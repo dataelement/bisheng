@@ -174,7 +174,7 @@ async def client(monkeypatch):
     app = FastAPI()
     app.include_router(endpoints.router, prefix="/api/v1")
     management = SimpleNamespace(authorize=AsyncMock(return_value=(None, 2)))
-    app.dependency_overrides[endpoints.admin_user] = lambda: SimpleNamespace(user_id=90)
+    app.dependency_overrides[endpoints.admin_user] = lambda: SimpleNamespace(user_id=90, user_name="admin")
     app.dependency_overrides[endpoints.get_management] = lambda: management
     view = {"version": 1, "currency": "CNY", "credit_value": "0.01", "usd_cny_rate": "7.2", "base_model_id": None}
     monkeypatch.setattr(endpoints, "credit_settings_view", AsyncMock(return_value=view))

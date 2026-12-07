@@ -153,7 +153,7 @@ class UserTenantSyncService:
             from bisheng.database.constants import DefaultRole
             from bisheng.user.application.policy_bindings import grant_policy_bindings
 
-            await grant_policy_bindings(user_id, new_leaf.id, {DefaultRole})
+            await grant_policy_bindings(user_id, new_leaf.id, {DefaultRole}, reason="DEFAULT_POLICY_SEED")
         await cls._rewrite_tenant_membership_permissions(
             user_id,
             old_tenant_id,

@@ -222,6 +222,14 @@ export type DepartmentMemberEditForm = {
     { id: number; role_name: string; role_type?: string; department_id?: number | null }[]
   >
   context_role_ids: number[]
+  assigned_roles?: {
+    id: number
+    role_name: string
+    scope: "global" | "tenant" | "other_tenant"
+    department_scoped: boolean
+    assignable: boolean
+    revocable: boolean
+  }[]
   manageable_groups: { id: number; group_name: string; visibility?: string }[]
   current_group_ids: number[]
   locked_group_ids: number[]
@@ -246,6 +254,7 @@ export async function applyDepartmentMemberEditApi(
     context_role_ids?: number[] | null
     primary_role_ids?: number[] | null
     affiliate_roles?: { dept_id: string; role_ids: number[] }[] | null
+    revoke_role_ids?: number[]
   }
 ): Promise<void> {
   await axios.post(

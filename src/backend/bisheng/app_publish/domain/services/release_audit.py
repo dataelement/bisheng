@@ -46,6 +46,10 @@ async def write_release_audit(
     service-account submission stays attributable on the audit page: the same
     ``operator_id=0`` + name convention beta2's ``OpenApiAuditMiddleware`` uses.
     """
+    if operator_id is None and operator_name is None:
+        # Defaulted to the submitter: name it the way app.release.submit did, from
+        # the actor captured at submission (a service account has operator 0).
+        operator_name = (getattr(deployment, "authorization_context", None) or {}).get("actor_name")
     payload: dict[str, Any] = {
         "app_id": deployment.app_id,
         "deployment_id": deployment.id,

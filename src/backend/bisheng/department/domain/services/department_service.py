@@ -40,6 +40,7 @@ from bisheng.common.services.config_service import settings
 from bisheng.common.subject_search import normalize_keyword
 from bisheng.core.context.tenant import get_current_tenant_id
 from bisheng.core.database import get_async_db_session
+from bisheng.database.models.audit_log import EventType
 from bisheng.database.models.department import (
     Department,
     DepartmentDao,
@@ -1194,6 +1195,13 @@ class DepartmentService:
                     DEPARTMENT_ADMIN_GRANT_SOURCE_MANUAL,
                 )
 
+        _audit_department(
+            login_user,
+            EventType.CREATE_DEPARTMENT.value,
+            object_id=str(dept.id),
+            object_name=dept.name,
+            note=f"部门={dept.name}；上级={data.parent_id}；结果=成功",
+        )
         return dept
 
     @classmethod
@@ -1475,6 +1483,7 @@ class DepartmentService:
                     raise DepartmentNameDuplicateError()
 
             old_default_roles = list(dept.default_role_ids or [])
+            old_name = dept.name
             # Apply updates (only non-None fields)
             if data.name is not None:
                 dept.name = data.name
@@ -1522,6 +1531,17 @@ class DepartmentService:
                 ),
             )
 
+        # Default roles and admins already write their own events; record only the basic fields here.
+        changed = [k for k in ("name", "sort_order") if getattr(data, k) is not None]
+        if changed:
+            rename = f"原名称={old_name}；" if old_name != dept.name else ""
+            _audit_department(
+                login_user,
+                EventType.UPDATE_DEPARTMENT.value,
+                object_id=str(dept.id),
+                object_name=dept.name,
+                note=f"部门={dept.name}；{rename}修改项={changed}；结果=成功",
+            )
         return dept
 
     @classmethod
@@ -1589,6 +1609,14 @@ class DepartmentService:
         except Exception:
             logger.warning("Failed to publish delete_department event for dept %s", dept.id)
 
+        _audit_department(
+            login_user,
+            EventType.DELETE_DEPARTMENT.value,
+            object_id=str(dept.id),
+            object_name=dept.name,
+            note=f"部门={dept.name}；结果=成功",
+        )
+
     @classmethod
     async def apurge_department(cls, dept_id: str, login_user) -> None:
         """Permanently delete an archived department and clean up all references."""
@@ -1637,6 +1665,13 @@ class DepartmentService:
         # Clean up OpenFGA tuples
         ops = DepartmentChangeHandler.on_purged(dept_internal_id, member_user_ids, admin_user_ids)
         await DepartmentChangeHandler.execute_async(ops)
+        _audit_department(
+            login_user,
+            EventType.PURGE_DEPARTMENT.value,
+            object_id=str(dept_internal_id),
+            object_name=dept.name,
+            note=f"部门={dept.name}；结果=成功",
+        )
 
     @classmethod
     async def arestore_department(cls, dept_id: str, login_user) -> None:
@@ -1683,6 +1718,13 @@ class DepartmentService:
         if projection is None and parent_id is not None:
             ops = DepartmentChangeHandler.on_created(dept.id, parent_id)
             await DepartmentChangeHandler.execute_async(ops)
+        _audit_department(
+            login_user,
+            EventType.RESTORE_DEPARTMENT.value,
+            object_id=str(dept.id),
+            object_name=dept.name,
+            note=f"部门={dept.name}；结果=成功",
+        )
 
     @classmethod
     async def amove_department(
@@ -2045,6 +2087,19 @@ class DepartmentService:
             default_role_ids_snapshot,
             login_user,
         )
+        from bisheng.user.domain.models.user import UserDao
+
+        users = await UserDao.aget_user_by_ids(list(data.user_ids)) or []
+        names = {int(u.user_id): u.user_name for u in users}
+        for uid in data.user_ids:
+            _audit_department(
+                login_user,
+                EventType.ADD_DEPT_MEMBER.value,
+                object_id=str(uid),
+                object_name=names.get(int(uid), ""),
+                object_type="user_conf",
+                note=f"部门={dept.name}；主部门={'是' if is_primary_add else '否'}；结果=成功",
+            )
 
     @classmethod
     async def aremove_member(
@@ -2129,6 +2184,17 @@ class DepartmentService:
             department_id=dept.id,
             added_user_ids=[],
             removed_user_ids=[user_id],
+        )
+        from bisheng.user.domain.models.user import UserDao
+
+        user = await UserDao.aget_user(user_id)
+        _audit_department(
+            login_user,
+            EventType.REMOVE_DEPT_MEMBER.value,
+            object_id=str(user_id),
+            object_name=user.user_name if user else "",
+            object_type="user_conf",
+            note=f"部门={dept.name}；结果=成功",
         )
 
     @classmethod
@@ -2814,7 +2880,12 @@ class DepartmentService:
                     await _bind_department_projection(session, projection)
                 from bisheng.user.application.policy_bindings import retire_invalid_policy_bindings
 
-                await retire_invalid_policy_bindings([user_id], session=session, derive_primary_home=True)
+                await retire_invalid_policy_bindings(
+                    [user_id],
+                    session=session,
+                    derive_primary_home=True,
+                    operator_id=login_user.user_id if login_user else None,
+                )
                 await session.commit()
                 business_committed = True
         except Exception as exc:
@@ -2870,11 +2941,14 @@ class DepartmentService:
             user_id,
             trigger=UserTenantSyncTrigger.DEPT_CHANGE,
         )
+        from bisheng.user.domain.models.user import UserDao
+
+        member = await UserDao.aget_user(user_id)
         _audit_department(
             login_user,
             "change_member_dept",
             object_id=str(user_id),
-            object_name="",
+            object_name=member.user_name if member else "",
             object_type="user_conf",
             note=f"用户={user_id}；原部门={old_dept_id_for_fga or '无'}；新部门={new_dept_id}；结果=成功",
         )
@@ -3013,7 +3087,9 @@ class DepartmentService:
                     await _bind_department_projection(session, projection)
                 from bisheng.user.application.policy_bindings import retire_invalid_policy_bindings
 
-                await retire_invalid_policy_bindings([user_id], session=session, derive_primary_home=True)
+                await retire_invalid_policy_bindings(
+                    [user_id], session=session, derive_primary_home=True, operator_id=login_user.user_id
+                )
                 await session.commit()
                 business_committed = True
         except Exception as exc:
@@ -3040,6 +3116,15 @@ class DepartmentService:
                     user_id,
                 )
                 await DepartmentChangeHandler.execute_async(ops)
+
+        _audit_department(
+            login_user,
+            EventType.DELETE_LOCAL_ACCOUNT.value,
+            object_id=str(user_id),
+            object_name=db_user.user_name if db_user else "",
+            object_type="user_conf",
+            note="来源=组织成员；结果=成功",
+        )
 
     @classmethod
     async def aget_member_edit_form(
@@ -3112,8 +3197,31 @@ class DepartmentService:
         catalog = await cls._aget_assignable_roles_catalog([d for d in depts if int(d.id) in applicable], login_user)
         catalog.update({d.dept_id: [] for d in depts if int(d.id) not in applicable})
         policy_editable = int(ctx_dept.id) in applicable
-
         primary_ud = next((x for x in all_uds if x.is_primary == 1), None)
+        can_manage_primary = primary_ud is not None and primary_ud.department_id in dept_by_id
+        editable_catalogs = [catalog.get(ctx_dept.dept_id, [])] if edit_mode == "affiliate" else catalog.values()
+        assignable_ids = {int(role["id"]) for options in editable_catalogs for role in options}
+        # Existing grants remain effective even when they cannot be assigned again.
+        assigned_roles = (
+            [
+                {
+                    "id": int(role.id),
+                    "role_name": role.role_name,
+                    "scope": "global"
+                    if role.role_type == "global"
+                    else "tenant"
+                    if role.tenant_id == subject.home_tenant_id
+                    else "other_tenant",
+                    "department_scoped": role.department_id is not None,
+                    "assignable": int(role.id) in assignable_ids,
+                    "revocable": can_manage_primary or int(role.id) in assignable_ids,
+                }
+                for role in effective.roles
+            ]
+            if policy_editable
+            else []
+        )
+
         primary_block = None
         primary_role_ids: list[int] = []
         if primary_ud:
@@ -3192,6 +3300,7 @@ class DepartmentService:
             "primary_department": primary_block,
             "affiliate_rows": affiliate_rows,
             "assignable_roles_catalog": catalog,
+            "assigned_roles": assigned_roles,
             "context_role_ids": context_role_ids,
             "manageable_groups": manageable_groups,
             "current_group_ids": current_group_ids,
@@ -3238,7 +3347,7 @@ class DepartmentService:
             raise DepartmentMemberNotFoundError()
 
         subject = await read_policy_subject(user_id)
-        old_role_ids = [int(row.role_id) for row in subject.bindings if row.tenant_id == subject.home_tenant_id]
+        old_role_ids = [int(row.role_id) for row in subject.bindings]
         if any(row.role_id == AdminRole for row in subject.bindings):
             raise DepartmentPermissionDeniedError()
 
@@ -3299,8 +3408,27 @@ class DepartmentService:
         from bisheng.department.application.business_scope import department_policy_facts, membership_policy_facts
 
         policy_requested = any(
-            value is not None for value in (data.context_role_ids, data.primary_role_ids, data.affiliate_roles)
+            value is not None
+            for value in (data.context_role_ids, data.primary_role_ids, data.affiliate_roles, data.revoke_role_ids)
         )
+        revoke_ids = set(data.revoke_role_ids or [])
+        if revoke_ids:
+            # The authorized department must belong to this person's current Home.
+            if (
+                AdminRole in revoke_ids
+                or not revoke_ids.issubset({int(row.role_id) for row in subject.bindings})
+                or await membership_policy_facts(int(ctx_dept.id), subject.home_tenant_id) is None
+            ):
+                raise DepartmentInvalidRolesError()
+            primary = next((member for member in subject.memberships if member.is_primary), None)
+            if primary is None or (
+                primary.department_id != ctx_dept.id
+                and not await _can_access_dept(login_user, int(primary.department_id))
+            ):
+                # An affiliate-only manager cannot revoke grants outside their own role catalog.
+                allowed_revoke = await cls._assignable_role_id_set(ctx_dept.dept_id, login_user)
+                if not revoke_ids.issubset(allowed_revoke):
+                    raise DepartmentPermissionDeniedError()
         if edit_mode == "affiliate" and policy_requested:
             if await membership_policy_facts(int(ctx_dept.id), subject.home_tenant_id) is None:
                 raise DepartmentInvalidRolesError()
@@ -3363,10 +3491,11 @@ class DepartmentService:
         if edit_mode == "affiliate":
             if data.primary_role_ids is not None or data.affiliate_roles is not None:
                 raise DepartmentInvalidRolesError()
-            replace_ids = await cls._assignable_role_id_set(ctx_dept.dept_id, login_user)
-            picked = {int(x) for x in data.context_role_ids or []}
-            if not picked.issubset(replace_ids):
-                raise DepartmentInvalidRolesError()
+            if data.context_role_ids is not None:
+                replace_ids = await cls._assignable_role_id_set(ctx_dept.dept_id, login_user)
+                picked = {int(x) for x in data.context_role_ids}
+                if not picked.issubset(replace_ids):
+                    raise DepartmentInvalidRolesError()
         else:
             if data.context_role_ids is not None:
                 raise DepartmentInvalidRolesError()
@@ -3402,6 +3531,9 @@ class DepartmentService:
                     raise DepartmentInvalidRolesError()
                 replace_ids |= allowed
                 picked |= requested
+        if picked & revoke_ids:
+            raise DepartmentInvalidRolesError()
+        replace_ids |= revoke_ids
         new_roles = (role_ids_user - replace_ids) | picked
 
         if AdminRole in new_roles:

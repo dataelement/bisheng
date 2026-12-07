@@ -7,6 +7,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends
 
+from bisheng.api.services.audit_log import AuditLogService
 from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.errcode.base import BaseErrorCode
 from bisheng.common.errcode.org_sync import (
@@ -14,6 +15,7 @@ from bisheng.common.errcode.org_sync import (
     OrgSyncInvalidConfigError,
 )
 from bisheng.common.schemas.api import resp_200
+from bisheng.database.models.audit_log import EventType, ObjectType
 from bisheng.org_sync.domain.models.org_sync import (
     OrgSyncConfig,
     OrgSyncConfigDao,
@@ -39,6 +41,19 @@ def _config_to_read(config: OrgSyncConfig) -> dict:
     data = config.model_dump()
     data['auth_config'] = mask_sensitive_fields(auth_dict)
     return OrgSyncConfigRead.model_validate(data).model_dump(mode='json')
+
+
+def _audit(login_user: UserPayload, event_type: EventType, config: OrgSyncConfig, note: str) -> None:
+    AuditLogService.record(
+        operator_id=login_user.user_id,
+        operator_name=login_user.user_name,
+        system_id='system',
+        event_type=event_type.value,
+        object_type=ObjectType.NONE.value,
+        object_id=str(config.id),
+        object_name=config.config_name,
+        note=note,
+    )
 
 
 async def _get_config_or_404(
@@ -72,6 +87,7 @@ async def create_config(
             create_user=login_user.user_id,
         )
         config = await OrgSyncConfigDao.acreate(config)
+        _audit(login_user, EventType.CREATE_ORG_SYNC_CONF, config, f'来源=组织同步；类型={config.provider}；结果=成功')
         return resp_200(_config_to_read(config))
     except BaseErrorCode as e:
         return e.return_resp_instance()
@@ -153,6 +169,9 @@ async def update_config(
             config.config_name = data.config_name
 
         config = await OrgSyncConfigDao.aupdate(config)
+        # Field names only; auth_config values are third-party credentials.
+        fields = ','.join(sorted(data.model_dump(exclude_unset=True)))
+        _audit(login_user, EventType.UPDATE_ORG_SYNC_CONF, config, f'来源=组织同步；项={fields}；结果=成功')
         return resp_200(_config_to_read(config))
     except BaseErrorCode as e:
         return e.return_resp_instance()
@@ -175,6 +194,7 @@ async def delete_config(
 
         config.status = 'deleted'
         await OrgSyncConfigDao.aupdate(config)
+        _audit(login_user, EventType.DELETE_ORG_SYNC_CONF, config, '来源=组织同步；结果=成功')
         return resp_200(None)
     except BaseErrorCode as e:
         return e.return_resp_instance()

@@ -51,7 +51,7 @@ async def role_db(managed_db, monkeypatch):
 @pytest.mark.parametrize("operation", ["update_role", "update_role_with_menu", "update_menu"])
 async def test_global_update_keeps_definition_and_menu_owner(role_db, operation):
     """AC-02: all save paths work when H=Root, M=Child and O=Root."""
-    actor = SimpleNamespace(user_id=7, tenant_id=1, is_admin=lambda: True)
+    actor = SimpleNamespace(user_id=7, user_name="admin", tenant_id=1, is_admin=lambda: True)
     with management_scope():
         if operation == "update_menu":
             await RoleService.update_menu(20, ["tool", "tool"], actor)
@@ -139,7 +139,7 @@ async def test_legacy_shared_definition_outside_root_keeps_menu_owner(role_db):
             session.add(Role(id=24, role_name="legacy-shared", role_type="global", tenant_id=3))
             session.add(RoleAccess(role_id=24, tenant_id=3, type=AccessType.WEB_MENU.value, third_id="build"))
             await session.commit()
-    actor = SimpleNamespace(user_id=7, tenant_id=1, is_admin=lambda: True)
+    actor = SimpleNamespace(user_id=7, user_name="admin", tenant_id=1, is_admin=lambda: True)
     with management_scope(home=1, target=2):
         await RoleService.update_menu(24, ["knowledge"], actor)
     with bypass_tenant_filter():

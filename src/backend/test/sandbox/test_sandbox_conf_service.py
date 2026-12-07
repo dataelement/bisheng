@@ -123,6 +123,25 @@ async def test_mask_keeps_ciphertext_and_empty_clears_it(saved):
     assert "kept-token" not in saved["writes"][-1][1]
 
 
+async def test_saved_token_can_be_tested_after_reopening(saved, monkeypatch):
+    async_client = httpx.AsyncClient
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/health":
+            return httpx.Response(200)
+        return httpx.Response(200 if request.headers.get("authorization") == "Bearer page-token" else 401)
+
+    def client(**kwargs):
+        return async_client(transport=httpx.MockTransport(handler), **kwargs)
+
+    monkeypatch.setattr("bisheng.tool.domain.services.sandbox_conf_service.httpx.AsyncClient", client)
+    await SandboxConfService.save(["http://h:8080"], "page-token", _USER, "10.0.0.1")
+    view = SandboxConfService.get()
+    assert view["token"] == "********"
+    result = await SandboxConfService.test(view["endpoints"], view["token"])
+    assert result == {"results": [{"url": "http://h:8080", "status": "ok"}]}
+
+
 async def test_cache_write_failure_still_saves(saved):
     saved["cache_error"] = RuntimeError("redis")
     await SandboxConfService.save(["http://h:8080"], "secret-token", _USER, "10.0.0.1")

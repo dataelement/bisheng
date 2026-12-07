@@ -88,3 +88,14 @@ it('does not open disabled accounts from a member row', async () => {
     await userEvent.click(within(row).getByRole('button', { name: `more ${member.user_name}` }));
     expect(screen.getByRole('menuitem', { name: 'edit' })).toHaveAttribute('aria-disabled', 'true');
 });
+
+it.each([
+    { is_global_super: true, roles: [] },
+    { is_global_super: false, roles: [{ id: 1, name: 'Super' }] },
+])('hides password reset for a global super identified by %j', async identity => {
+    mocks.members.mockResolvedValueOnce({ data: [{ ...member, ...identity }], total: 1 });
+    const row = await open();
+    await userEvent.click(within(row).getByRole('button', { name: `more ${member.user_name}` }));
+    expect(screen.queryByRole('menuitem', { name: 'system.resetPwd' })).not.toBeInTheDocument();
+    expect(mocks.reset).not.toHaveBeenCalled();
+});
