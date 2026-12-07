@@ -67,14 +67,18 @@ Content-Type: application/json
 {"model":"model-166f91d8-575b-4e08-aabe-2ab3fccd0f0b","model_source":"platform"}
 ```
 
-返回 **403 / PERMISSION_DENIED**，request_id=`c9e1d5b0baaa7d7af42395193e255d09`；没有测试 ID 或工作流会话。已有管理员会话包含 `workflow.create`、`tenant.agent.debug`，同一会话读取工作流及模型为 200。需对方按该标识核对服务端测试准备的权限判断，不能将这次拒绝计作毕昇引擎执行失败或端到端通过。
+现有管理员返回 **403 / PERMISSION_DENIED**，request_id=`c9e1d5b0baaa7d7af42395193e255d09`；没有测试 ID 或工作流会话。其会话包含 `workflow.create`、`tenant.agent.debug`，读取工作流及模型为 200。用户授权的新测试成员在临时获得两个开发动作及仅本工作流 edit 共享后，使用相同地址与正文、调用键 `e2e-kunlian-authorized-member-test-20261207-01`，仍返回 **403**，request_id=`2541baec99e48ec09b73af773cb33bee`。平台给该共享成员返回 can_edit_access=true、can_manage_access=false，前台仅显示登记信息编辑，未开放在线测试。
+
+现有管理员另行执行正常「同步调用定义」：`POST /tenant/api/studio/workflow-creations/0b99849647a24dc6b4912868480d538c/tool`，JSON 正文 `{}`、调用键 `e2e-kunlian-7d51-tool-definition-20261207-01`，返回 **409 / STATE_CONFLICT**，request_id=`c652b9983c7275141d6545e8e2d56892`。需对方核对这两处服务端状态与资格判断，不能将拒绝计作毕昇引擎执行失败或端到端通过。
+
+104 只读复核目标连接批次 7491 / 7491、PUBLISHED、有效期内，新测试成员已映射为用户 23、ACTIVE / SUCCEEDED，真实 Worker 就绪；版本 24 仍无正式运行记录。没有修改线上实现、适配器开关或原管理员权限。
 
 ## 已开通的测试统一账号
 
 用户确认管理员密码后，`bisheng-workflow-tenant` 已通过正式租户登录接口认证，未修改原管理员凭据。通过该管理员创建邀请并完成正式统一账号注册，已开通 `kunlian-e2e-20261207@example.invalid`，member_id=`43214aea-afb9-4cde-b662-12fb06704811`。注册后撤销了邀请；已在前台正常输入测试账号密码、进入目标租户工作台，再切换到开发中心工作流页。
 
-测试成员目前保留默认 MEMBER，另有仅含 `tenant.entry.studio`、`tenant.studio.menu.assets.workflows`、`asset.read` 的自定义联调角色。源工作流仍为原管理员私有资源，新成员列表为空。额外的 `workflow.create` 和指定工作流编辑授权因自动审批要求明确范围授权而未执行，已向用户申请确认；若使用 Agent 面板还需先确认实际所需的 `tenant.agent.debug`。没有授予平台管理员或租户管理员角色。
+用户明确授权后，已临时增加 `workflow.create`、`tenant.agent.debug` 和仅指定工作流的 edit 共享，真实前台确认可见该工作流，但在线测试仍受上述资源管理资格限制。复测结束后已撤回全部三项临时权限，撤回接口与读回均确认成功；前台再次刷新后工作流列表为空、新建按钮禁用。当前仅保留默认 MEMBER 及原有 `tenant.entry.studio`、`tenant.studio.menu.assets.workflows`、`asset.read` 三项自定义联调角色权限。没有授予平台管理员、租户管理员或资源所有者角色，也没有待用户再次确认的扩权动作。
 
 先前误建的同名 PLATFORM 员工是另一个账号域的记录，仍无平台角色或权限，不能与已登录的租户统一账号混淆。密码、邀请令牌及会话凭据均保留在运维侧 0600 私有文件中，不进入本登记文件。
 
-证据：[前台与测试身份核查](../reviews/evidence/kunlian-workflow-20261207/frontend-account-onboarding.json)、[正式测试准备拒绝](../reviews/evidence/kunlian-workflow-20261207/formal-test-preparation.json)。截至此次核查，前台真实工作流执行仍未完成。
+证据：[前台与测试身份核查](../reviews/evidence/kunlian-workflow-20261207/frontend-account-onboarding.json)、[正式测试准备拒绝](../reviews/evidence/kunlian-workflow-20261207/formal-test-preparation.json)、[本轮授权、复测和撤回](../reviews/evidence/kunlian-workflow-20261207/authorized-test-and-revocation.json)。截至此次核查，前台真实工作流执行仍未完成。

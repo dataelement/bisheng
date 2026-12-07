@@ -38,7 +38,7 @@
     "tenant_admin_session_domain": "TENANT",
     "tenant_admin_credentials_changed": false
   },
-  "diagnosis": "FRONTEND_LOGIN_AND_TENANT_MEMBERSHIP_CONFIRMED; TEST_ACCOUNT_LACKS_WORKFLOW_TEST_ACCESS; EXISTING_ADMIN_FORMAL_TEST_PREPARATION_HTTP_403",
+  "diagnosis": "TEMPORARY_ACCESS_APPROVED_APPLIED_AND_REVOKED; SHARED_EDIT_IS_REGISTRATION_ONLY; TEST_PREPARATION_HTTP_403; TOOL_DEFINITION_SYNC_HTTP_409",
   "workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
   "published_version_id": 24,
   "actual_ui_execution": "NOT_RUN",
@@ -70,14 +70,21 @@
     ],
     "workflow_create_granted": false,
     "target_workflow_edit_granted": false,
-    "password_omitted": true
+    "password_omitted": true,
+    "target_workflow_visible_during_trial": true,
+    "agent_debug_granted": false,
+    "temporary_privileges_revoked": true
   },
   "pending_access_change": {
     "workflow_create": true,
     "target_workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
     "target_workflow_permission": "edit",
-    "executed": false,
-    "approval": "AUTO_REVIEW_REJECTED_EXPLICIT_SCOPE_AUTHORIZATION_PENDING",
-    "agent_test_panel_additionally_requires": "tenant.agent.debug"
-  }
+    "executed": true,
+    "approval": "EXPLICIT_USER_APPROVED",
+    "agent_test_panel_additionally_requires": "tenant.agent.debug",
+    "revoked_after_trial": true,
+    "agent_debug_executed": true,
+    "confirmation_still_pending": false
+  },
+  "temporary_access_trial_evidence": "authorized-test-and-revocation.json"
 }

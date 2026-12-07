@@ -38,6 +38,10 @@
 
 前台入口后续已通过用户提供的 `/tenant/login` 及正确 `/tenant/t/...` 路径解决。用户确认原租户管理员 `bisheng-workflow-tenant` 使用与平台管理员相同的密码后，正式租户登录成功。已通过正常邀请／注册流程开通测试统一账号及目标租户成员，注册后撤销邀请；真实前台登录成功，已从工作台切换至开发中心工作流页。原先误建的无角色 PLATFORM 员工属于另一账号域，不与新租户成员混淆。
 
-测试成员目前只有默认 MEMBER 及含入口、工作流菜单、资产读取三项权限的自定义角色，目标私有工作流列表为空。拟增加 `workflow.create` 及仅指定工作流编辑授权时，自动审批因尚无这两项具体权限的明确授权而拒绝，未执行并已向用户申请确认；Agent 测试面板还要求 `tenant.agent.debug`，需按实际执行路径明确授权。
+用户明确授权后，已临时给测试成员增加 `workflow.create`、`tenant.agent.debug` 和仅目标工作流的 edit 共享，写入／读回与真实前台显示均已确认。平台返回 can_edit_access=true、can_manage_access=false，前台只有登记信息编辑、没有在线测试。使用该真实成员会话及实际可用模型提交正式测试准备，仍为 **403 / PERMISSION_DENIED**，request_id=`2541baec99e48ec09b73af773cb33bee`。现有管理员正常同步该工作流调用定义也为 **409 / STATE_CONFLICT**，request_id=`c652b9983c7275141d6545e8e2d56892`。
+
+本轮已按约定撤回上述全部三项临时权限，两次撤回接口为 200，读回确认工作流 private、无共享授权，仅保留测试账号原有 MEMBER 及入口、菜单、资产读取权限。真实前台刷新后新建按钮禁用、列表为空。先前审批阻塞已由用户明确授权解决，目前无再次扩权待确认。
 
 已使用现有租户管理员及其既有权限发起正式工作流在线测试准备：`POST /tenant/console/studio/workflow-creations/0b99849647a24dc6b4912868480d538c/tests`，按当前前端形状提供实际可用 `model` 与 `model_source=platform`，返回 **403 / PERMISSION_DENIED**，request_id=`c9e1d5b0baaa7d7af42395193e255d09`。同一管理员读取工作流、资源授权与模型均为 200，会话包含 `workflow.create` 与 `tenant.agent.debug`。未返回测试 ID 或正式工作流会话，跨平台委托与结果返回仍 **NOT_RUN**，需要对方核查测试准备的服务端权限判断。密码、Cookie、邀请令牌和票据未进入仓库；未改变原管理员凭据或权限，新增 Redis 适配器仍未部署／启用。
+
+104 最新只读复核为目标连接批次 7491 / 7491、PUBLISHED、约 125 秒，小于 600 秒有效期；新测试成员本地用户 23，ACTIVE / SUCCEEDED。真实 Worker 仍就绪，版本 24 正式运行记录仍为 0。完整入参、资源响应与撤权证据见 [授权后复测](../../../docs/reviews/evidence/kunlian-workflow-20261207/authorized-test-and-revocation.json)。本轮只有联调记录更新，没有修改或部署项目实现。

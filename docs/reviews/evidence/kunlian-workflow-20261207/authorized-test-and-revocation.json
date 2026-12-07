@@ -1,0 +1,175 @@
+{
+  "date": "2026-12-07",
+  "user_explicitly_authorized_temporary_access": true,
+  "workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
+  "version_id": 24,
+  "member_id": "43214aea-afb9-4cde-b662-12fb06704811",
+  "temporary_access": {
+    "development_permissions": [
+      "workflow.create",
+      "tenant.agent.debug"
+    ],
+    "resource_permission": "edit",
+    "target_resource_operation_id": "0b99849647a24dc6b4912868480d538c",
+    "role_update_http_status": 200,
+    "target_resource_share_http_status": 200,
+    "test_session_permissions_during_trial": [
+      "asset.read",
+      "tenant.agent.debug",
+      "tenant.agent.use",
+      "tenant.entry.studio",
+      "tenant.entry.workbench",
+      "tenant.studio.menu.assets.workflows",
+      "workflow.create"
+    ]
+  },
+  "frontend_trial": {
+    "login": "PASS",
+    "target_workflow_visible": true,
+    "target_workflow_name": "功能测试101",
+    "current_version_name": "e2e-echo-20261207",
+    "publication_status": "ONLINE",
+    "visible_menu_actions": [
+      "编辑登记信息",
+      "更换图标"
+    ],
+    "online_test_action_visible": false
+  },
+  "workflow_api_during_trial": {
+    "operation_id": "0b99849647a24dc6b4912868480d538c",
+    "status": "SUCCEEDED",
+    "workflow_id": "",
+    "version_id": "",
+    "error_code": "",
+    "source_origin": "",
+    "name": "功能测试101",
+    "description": "",
+    "created_at": "2026-11-26T05:17:04.470839Z",
+    "metadata_ready": true,
+    "publication_status": "ONLINE",
+    "current_version_id": "24",
+    "verified_at": "2026-12-07T06:15:05.895761Z",
+    "refresh_pending": false,
+    "current_version_name": "e2e-echo-20261207",
+    "pending_delete_management_id": "",
+    "can_manage_access": false,
+    "can_edit_access": true,
+    "icon_key": ""
+  },
+  "model_catalogue_http_status": 200,
+  "authorized_member_test_preparation": {
+    "actor_identity_id": "43214aea-afb9-4cde-b662-12fb06704811",
+    "method": "POST",
+    "url": "http://ai-gateway.comlansh.com:30001/tenant/console/studio/workflow-creations/0b99849647a24dc6b4912868480d538c/tests",
+    "idempotency_key": "e2e-kunlian-authorized-member-test-20261207-01",
+    "http_status": 403,
+    "request_body": {
+      "model": "model-166f91d8-575b-4e08-aabe-2ab3fccd0f0b",
+      "model_source": "platform"
+    },
+    "response": {
+      "code": "PERMISSION_DENIED",
+      "message": "PERMISSION_DENIED",
+      "data": null,
+      "request_id": "2541baec99e48ec09b73af773cb33bee"
+    }
+  },
+  "existing_admin_tool_definition_sync": {
+    "actor": "EXISTING_TENANT_ADMIN",
+    "method": "POST",
+    "url": "http://ai-gateway.comlansh.com:30001/tenant/api/studio/workflow-creations/0b99849647a24dc6b4912868480d538c/tool",
+    "idempotency_key": "e2e-kunlian-7d51-tool-definition-20261207-01",
+    "body": {},
+    "http_status": 409,
+    "response": {
+      "code": "STATE_CONFLICT",
+      "message": "STATE_CONFLICT",
+      "data": null,
+      "request_id": "c652b9983c7275141d6545e8e2d56892"
+    }
+  },
+  "native_directory_readonly_check": {
+    "checked_at_utc": "2026-12-07T10:15:36.876930",
+    "configured_policy_revision": 4,
+    "max_directory_age_seconds": 600,
+    "connection_id": "kunlian-workflow-test",
+    "connection": {
+      "enabled": true,
+      "policy_revision": 4,
+      "active_batch_id": "0a764aba-f0f5-4a48-80d6-ecdace621ce2",
+      "sync_requested_version": 7491,
+      "sync_completed_version": 7491
+    },
+    "active_batch": {
+      "batch_id": "0a764aba-f0f5-4a48-80d6-ecdace621ce2",
+      "status": "PUBLISHED",
+      "requested_version": 7491,
+      "completed_at": "2026-12-07 10:13:32",
+      "reason_code": null,
+      "age_seconds": 124.87693
+    },
+    "recent_batches": [
+      {
+        "batch_id": "0a764aba-f0f5-4a48-80d6-ecdace621ce2",
+        "status": "PUBLISHED",
+        "requested_version": 7491,
+        "started_at": "2026-12-07 10:13:31",
+        "completed_at": "2026-12-07 10:13:32",
+        "reason_code": null,
+        "last_request_id": "db65574ebdf706405bb84f03aa01f562"
+      },
+      {
+        "batch_id": "47e15777-6c9d-49f2-9b9b-b9546d353783",
+        "status": "PUBLISHED",
+        "requested_version": 7490,
+        "started_at": "2026-12-07 10:08:31",
+        "completed_at": "2026-12-07 10:08:32",
+        "reason_code": null,
+        "last_request_id": "37c769b1ebd4a2bcdd7459fcef1d8d56"
+      },
+      {
+        "batch_id": "a01b95e7-9310-4272-a5fe-01e2edc1eb4d",
+        "status": "PUBLISHED",
+        "requested_version": 7489,
+        "started_at": "2026-12-07 10:03:31",
+        "completed_at": "2026-12-07 10:03:32",
+        "reason_code": null,
+        "last_request_id": "15d663b66af5399bbc59de953324204b"
+      }
+    ],
+    "new_test_member_bindings": [
+      {
+        "local_user_id": 23,
+        "admission_status": "ACTIVE",
+        "projection_status": "SUCCEEDED"
+      }
+    ]
+  },
+  "native_worker_readiness": "PASS",
+  "native_version_24_formal_run_records": 0,
+  "actual_cross_platform_execution": "NOT_RUN",
+  "cleanup": {
+    "member_id": "43214aea-afb9-4cde-b662-12fb06704811",
+    "role_id": "6b9866cf-5762-471a-82c1-beed74c2b7a9",
+    "remaining_custom_role_permissions": [
+      "asset.read",
+      "tenant.entry.studio",
+      "tenant.studio.menu.assets.workflows"
+    ],
+    "workflow_visibility": "private",
+    "workflow_grants_count": 0,
+    "temporary_workflow_create_revoked": true,
+    "temporary_agent_debug_revoked": true,
+    "temporary_target_workflow_edit_revoked": true,
+    "unrelated_grants_preserved": true,
+    "workflow_share_revoke_http_status": 200,
+    "development_action_revoke_http_status": 200,
+    "frontend_reloaded_after_revocation": true,
+    "frontend_new_workflow_button_disabled": true,
+    "frontend_workflow_list_empty": true
+  },
+  "authentication_material_omitted": true,
+  "existing_admin_credentials_or_permissions_changed": false,
+  "runtime_implementation_or_configuration_changed": false,
+  "redis_v1_adapter_deployed": false
+}

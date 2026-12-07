@@ -10,9 +10,13 @@
 
 已使用该租户管理员创建短期邀请，通过匿名注册正式创建测试统一账号 `kunlian-e2e-20261207@example.invalid`，加入「毕昇-Workflow」租户；邀请注册后已撤销。统一账号 ID 为 `085d98a1-e30e-48b6-8346-ed07161561d3`，租户成员／身份 ID 为 `43214aea-afb9-4cde-b662-12fb06704811`。已从公网前台输入该测试账号凭据登录，进入工作台，再从用户菜单切换到开发中心，页面与租户身份均已确认。
 
-测试成员保留默认 MEMBER 角色，另有自定义角色「工作流联调20261207」，仅包含 `tenant.entry.studio`、`tenant.studio.menu.assets.workflows`、`asset.read`。当前工作流列表为空；源工作流仍为原管理员私有资源。前台源码明确“在线测试”入口要求 `workflow.create` 及资源管理资格，测试面板实际提交还要求 `tenant.agent.debug` 和可用模型；当前未为测试成员增加这些开发动作或工作流编辑授权。
+用户明确授权后，已临时增加 `workflow.create`、`tenant.agent.debug`，并仅对本工作流增加测试成员的 edit 共享，三项写入及读回均成功。测试账号刷新前台后已看到「功能测试101」、已上线及版本 e2e-echo-20261207；但菜单只有「编辑登记信息」「更换图标」，没有「在线测试」。正式资源响应为 can_edit_access=true、can_manage_access=false，且隐藏了源 workflow_id、version_id 与 source_origin。可确认该共享只给到登记编辑资格，未给到在线测试所要求的资源管理资格。
 
-尝试用现有租户管理员、其既有权限发起正式工作流在线测试准备，返回 **403 / PERMISSION_DENIED**：
+用该测试成员的真实会话，确认其包含上述两个开发动作、可读取实际可用模型后，提交与当前前端一致的测试准备入参，仍返回 **403 / PERMISSION_DENIED**，request_id=`2541baec99e48ec09b73af773cb33bee`，调用键为 `e2e-kunlian-authorized-member-test-20261207-01`。未返回测试 ID、票据或工作流会话。
+
+本轮联调结束已撤回这三项临时权限，两次撤回接口均为 200，读回确认 workflow.create、tenant.agent.debug 均不存在，工作流 visibility=private、grants=[]。测试成员保留默认 MEMBER 及原有的入口、工作流菜单、资产读取三项自定义角色权限；前台再次刷新后「新建工作流」禁用、列表为空。没有给测试账号授予平台管理员、租户管理员或资源所有者角色。
+
+此前用现有租户管理员及其既有权限发起同一正式工作流在线测试准备，也返回 **403 / PERMISSION_DENIED**：
 
 ```http
 POST http://ai-gateway.comlansh.com:30001/tenant/console/studio/workflow-creations/0b99849647a24dc6b4912868480d538c/tests
@@ -26,11 +30,27 @@ Idempotency-Key: e2e-kunlian-admin-workflow-test-20261207-01
 
 `request_id=c9e1d5b0baaa7d7af42395193e255d09`。同一管理员读取工作流列表、目标资源授权及模型列表均为 200；会话已有 `workflow.create` 和 `tenant.agent.debug`。目标条目显示 ONLINE、当前版本 24、can_manage_access=true，且模型来自该租户实际可用列表。请求未返回测试 ID 或正式工作流会话，不能把此结果解释为运行引擎失败；需对方按请求标识核对测试准备的服务端权限判断。
 
-额外申请给新测试账号增加 `workflow.create`、仅对指定工作流授予编辑权限时，自动审批因缺少这两项具体权限的明确授权而拒绝，未执行该变更，已向用户请求范围确认。若继续走 Agent 测试面板，还需先确认实际所需的 `tenant.agent.debug`，不能以已申请的两项代替完整授权。原先误在 PLATFORM 域创建的同名测试员工仍无平台角色或权限，不能与已创建的租户统一账号混淆。
+还使用现有租户管理员执行前台正常的「同步调用定义」动作：
+
+```http
+POST http://ai-gateway.comlansh.com:30001/tenant/api/studio/workflow-creations/0b99849647a24dc6b4912868480d538c/tool
+Content-Type: application/json
+Idempotency-Key: e2e-kunlian-7d51-tool-definition-20261207-01
+```
+
+```json
+{}
+```
+
+返回 **409 / STATE_CONFLICT**，request_id=`c652b9983c7275141d6545e8e2d56892`，未返回工具或资源定义。需对方核对当前版本 24 的调用定义状态及测试准备的服务端权限判断。仅增加登记编辑权限不能解决这两处拒绝，后续没有继续扩大账号权限。
+
+104 的只读复核显示目标连接批次 7491 / 7491、PUBLISHED，检查时距完成约 125 秒，小于 600 秒有效期；新测试成员已映射为本地用户 23，admission=ACTIVE、projection=SUCCEEDED。真实工作流 Worker 就绪，版本 24 的正式运行记录仍为 0。日志中另有目录未就绪告警，但本次目标连接的批次和映射已核验，不据此直接归因为这两次平台接口拒绝，也不以日志缺少访问行断言请求未到达。
+
+先前自动审批拒绝的权限变更，在本轮用户明确授权后已获准、执行并撤回，已无该项待确认。原先误在 PLATFORM 域创建的同名测试员工仍无平台角色或权限，不能与已创建的租户统一账号混淆。
 
 版本 24 保持上线；当前完成了真实账号开通与前台登录，直接引擎回显通过，第三方正式调用和结果返回仍未完成。
 
-证据：[账号与前台核查](./evidence/kunlian-workflow-20261207/frontend-account-onboarding.json)。
+证据：[账号与前台核查](./evidence/kunlian-workflow-20261207/frontend-account-onboarding.json)、[正式测试准备](./evidence/kunlian-workflow-20261207/formal-test-preparation.json)、[本轮授权、复测和撤回](./evidence/kunlian-workflow-20261207/authorized-test-and-revocation.json)。
 
 ## 上线与实际引擎执行
 

@@ -35,5 +35,37 @@
   "execution_ticket_obtained": false,
   "actual_workflow_execution": "NOT_RUN",
   "existing_admin_permissions_changed": false,
-  "authentication_material_omitted": true
+  "authentication_material_omitted": true,
+  "authorized_member_attempt": {
+    "actor_identity_id": "43214aea-afb9-4cde-b662-12fb06704811",
+    "method": "POST",
+    "url": "http://ai-gateway.comlansh.com:30001/tenant/console/studio/workflow-creations/0b99849647a24dc6b4912868480d538c/tests",
+    "idempotency_key": "e2e-kunlian-authorized-member-test-20261207-01",
+    "http_status": 403,
+    "request_body": {
+      "model": "model-166f91d8-575b-4e08-aabe-2ab3fccd0f0b",
+      "model_source": "platform"
+    },
+    "response": {
+      "code": "PERMISSION_DENIED",
+      "message": "PERMISSION_DENIED",
+      "data": null,
+      "request_id": "2541baec99e48ec09b73af773cb33bee"
+    }
+  },
+  "tool_definition_sync": {
+    "actor": "EXISTING_TENANT_ADMIN",
+    "method": "POST",
+    "url": "http://ai-gateway.comlansh.com:30001/tenant/api/studio/workflow-creations/0b99849647a24dc6b4912868480d538c/tool",
+    "idempotency_key": "e2e-kunlian-7d51-tool-definition-20261207-01",
+    "body": {},
+    "http_status": 409,
+    "response": {
+      "code": "STATE_CONFLICT",
+      "message": "STATE_CONFLICT",
+      "data": null,
+      "request_id": "c652b9983c7275141d6545e8e2d56892"
+    }
+  },
+  "temporary_access_revoked": true
 }
