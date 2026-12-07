@@ -1,19 +1,19 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { Content, Root, Trigger } from '@radix-ui/react-dropdown-menu';
+import { useState } from 'react';
 import { KnowledgeSpaceDialog } from './KnowledgeSpaceDialog';
+import type { KnowledgeItem } from './knowledgeTypes';
 
-const spaces = [{ id: '1', name: 'Policy' }, { id: '2', name: 'Product' }];
+const spaces = [
+  { id: '1', name: 'Policy' },
+  { id: '2', name: 'Product', description: '  Product specifications and release notes  ' },
+  { id: '41', name: 'Empty', description: ' \n ' },
+  { id: '42', name: 'Unconfigured', description: null },
+];
 let mockError = false;
-let mockRevoked = false;
-jest.mock('~/hooks/useKnowledgeSpaceAccess', () => ({
-  useKnowledgeSpaceAccess: (selection) => ({
-    available: mockRevoked ? selection.filter((item) => item.id !== '14') : selection,
-    message: mockRevoked ? 'knowledgeAccess.revoked' : '', checking: false, failed: false,
-  }),
-}));
 const mockRetry = jest.fn();
 jest.mock('~/hooks', () => ({
-  useLocalize: () => (key: string, args?: { count: number }) => args ? `${key}:${args.count}` : key,
-
+  useLocalize: () => (key: string) => key,
 }));
 let mockHasMore = false;
 const mockLoadMore = jest.fn();
@@ -24,84 +24,104 @@ jest.mock('~/hooks/useVisibleKnowledgeSpaces', () => ({
     hasMore: mockHasMore, loadMore: mockLoadMore,
   }),
 }));
-jest.mock('@bisheng/ui', () => ({
-  Modal: ({ children, footer, onOpenChange }) => <div role="dialog" onKeyDown={(event) => { if (event.key === 'Escape') onOpenChange(false); }}>{children}{footer}</div>,
-  SearchInput: ({ clearLabel, ...props }) => { void clearLabel; return <input {...props} />; },
-  Button: ({ color, variant, loading, ...props }) => { void color; void variant; void loading; return <button {...props} />; },
-  Checkbox: ({ onCheckedChange, ...props }) => <input type="checkbox" {...props} onChange={onCheckedChange} />,
-}));
+
+function renderPicker(initialValue: KnowledgeItem[], onChange = jest.fn()) {
+  function ControlledPicker() {
+    const [value, setValue] = useState(initialValue);
+    return <KnowledgeSpaceDialog value={value} onChange={(next) => {
+      setValue(next);
+      onChange(next);
+    }} />;
+  }
+  render(
+    <Root defaultOpen modal={false}>
+      <Trigger>Resources</Trigger>
+      <Content><ControlledPicker /></Content>
+    </Root>,
+  );
+  return onChange;
+}
+
 const original = [{ id: 'org', name: 'Enterprise', type: 'org' as const }, { id: '1', name: 'Policy', type: 'space' as const }];
-beforeEach(() => { mockRevoked = false; mockError = false; mockHasMore = false; mockRetry.mockClear(); mockLoadMore.mockClear(); });
+beforeEach(() => { mockError = false; mockHasMore = false; mockRetry.mockClear(); mockLoadMore.mockClear(); });
 
-test('an empty initial selection enables confirmation only after selecting a space', () => {
-  const onConfirm = jest.fn();
-  render(<KnowledgeSpaceDialog value={[original[0]]} onConfirm={onConfirm} onClose={jest.fn()} />);
-  expect(screen.getByRole('button', { name: 'dshChat.confirmKnowledge' })).toBeDisabled();
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Product' }));
-  expect(screen.getByRole('button', { name: 'dshChat.confirmKnowledge' })).toBeEnabled();
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Product' }));
-  expect(screen.getByRole('button', { name: 'dshChat.confirmKnowledge' })).toBeDisabled();
-  expect(onConfirm).not.toHaveBeenCalled();
+test('shows configured descriptions alongside names and omits blank descriptions', () => {
+  renderPicker([]);
+  const product = screen.getByRole('menuitemcheckbox', { name: 'Product' });
+  const name = within(product).getByText('Product');
+  const description = within(product).getByText('Product specifications and release notes');
+  expect(name.nextElementSibling).toBe(description);
+  expect(product).toHaveAttribute('aria-description', 'Product specifications and release notes');
+  for (const spaceName of ['Policy', 'Empty', 'Unconfigured']) {
+    const row = screen.getByRole('menuitemcheckbox', { name: spaceName });
+    expect(within(row).getByText(spaceName).nextElementSibling).toBeNull();
+    expect(row).not.toHaveAttribute('aria-description');
+  }
 });
 
-test('selection is a draft across search and commits once, preserving organization knowledge', () => {
-  const onConfirm = jest.fn(); const onClose = jest.fn();
-  render(<KnowledgeSpaceDialog value={original} onConfirm={onConfirm} onClose={onClose} />);
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Product' }));
-  expect(onConfirm).not.toHaveBeenCalled();
-  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Policy' } });
-  expect(screen.queryByRole('checkbox', { name: 'Product' })).toBeNull();
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Policy' }));
-  fireEvent.click(screen.getByText('dshChat.confirmKnowledge'));
-  expect(onConfirm).toHaveBeenCalledWith([original[0], { id: '2', name: 'Product', type: 'space' }]);
-  expect(onClose).toHaveBeenCalledTimes(1);
+test('checking and unchecking a row updates the controlled selection without closing', () => {
+  const onChange = renderPicker([original[0]]);
+  const product = screen.getByRole('menuitemcheckbox', { name: 'Product' });
+  expect(product).not.toBeChecked();
+  fireEvent.click(product);
+  expect(product).toBeChecked();
+  expect(onChange).toHaveBeenNthCalledWith(1, [original[0], { id: '2', name: 'Product', type: 'space' }]);
+  expect(screen.getByRole('menu')).toContainElement(product);
+
+  fireEvent.click(product);
+  expect(product).not.toBeChecked();
+  expect(onChange).toHaveBeenNthCalledWith(2, [original[0]]);
+  expect(screen.getByRole('menu')).toContainElement(product);
 });
 
-test.each(['cancel', 'escape'])('%s discards pending changes', (exit) => {
-  const onConfirm = jest.fn(); const onClose = jest.fn();
-  render(<KnowledgeSpaceDialog value={original} onConfirm={onConfirm} onClose={onClose} />);
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Product' }));
-  if (exit === 'cancel') fireEvent.click(screen.getByText('com_ui_cancel'));
-  else fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
-  expect(onConfirm).not.toHaveBeenCalled(); expect(onClose).toHaveBeenCalledTimes(1);
+test('search preserves the applied selection and organization knowledge', () => {
+  const onChange = renderPicker(original);
+  const added = { id: '2', name: 'Product', type: 'space' };
+  fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Product' }));
+  expect(onChange).toHaveBeenNthCalledWith(1, [...original, added]);
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Policy' } });
+  expect(screen.queryByRole('menuitemcheckbox', { name: 'Product' })).toBeNull();
+  fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Policy' }));
+  expect(onChange).toHaveBeenNthCalledWith(2, [original[0], added]);
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: '' } });
+  expect(screen.getByRole('menuitemcheckbox', { name: 'Product' })).toBeChecked();
+  expect(screen.getByRole('menuitemcheckbox', { name: 'Policy' })).not.toBeChecked();
 });
 
-test('loading failures offer retry and prevent applying an incomplete result', () => {
+test('catalog failures offer retry without changing the selection', () => {
   mockError = true;
-  render(<KnowledgeSpaceDialog value={original} onConfirm={jest.fn()} onClose={jest.fn()} />);
+  const onChange = renderPicker(original);
   expect(screen.getByRole('alert')).toBeInTheDocument();
-  expect(screen.getByText('dshChat.confirmKnowledge')).toBeDisabled();
+  expect(screen.queryByRole('menuitemcheckbox')).toBeNull();
   fireEvent.click(screen.getByText('dshChat.retryKnowledge'));
   expect(mockRetry).toHaveBeenCalledTimes(1);
+  expect(onChange).not.toHaveBeenCalled();
+  expect(screen.getByRole('menu')).toBeInTheDocument();
 });
 
-test('selection limit prevents adding more spaces', () => {
-  const value = Array.from({ length: 50 }, (_, index) => ({ id: String(index + 3), name: String(index), type: 'space' as const }));
-  render(<KnowledgeSpaceDialog value={value} onConfirm={jest.fn()} onClose={jest.fn()} />);
-  expect(screen.getByRole('checkbox', { name: 'Product' })).toBeDisabled();
-});
-
-
-test('revoked draft counts zero and confirmation explicitly removes the old binding', () => {
-  mockRevoked = true;
-  const onConfirm = jest.fn();
-  render(<KnowledgeSpaceDialog value={[{ id: '14', name: 'Exited space', type: 'space' }]}
-    onConfirm={onConfirm} onClose={jest.fn()} />);
-  expect(screen.getByText('dshChat.selectedKnowledge:0')).toBeInTheDocument();
-  expect(screen.getByText('knowledgeAccess.revoked')).toBeInTheDocument();
-  fireEvent.click(screen.getByText('dshChat.confirmKnowledge'));
-  expect(onConfirm).toHaveBeenCalledWith([]);
+test('selection limit blocks adding a new space but permits removing a selected one', () => {
+  const other = Array.from({ length: 49 }, (_, index) => ({ id: String(index + 3), name: String(index), type: 'space' as const }));
+  const onChange = renderPicker([original[1], ...other]);
+  const product = screen.getByRole('menuitemcheckbox', { name: 'Product' });
+  expect(product).toHaveAttribute('aria-disabled', 'true');
+  fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Policy' }));
+  expect(onChange).toHaveBeenNthCalledWith(1, other);
+  expect(product).not.toHaveAttribute('aria-disabled');
+  fireEvent.click(product);
+  expect(product).toBeChecked();
+  expect(onChange).toHaveBeenNthCalledWith(2, [...other, { id: '2', name: 'Product', type: 'space' }]);
 });
 
 test('blank candidate page continues and preserves a saved selection absent from that page', () => {
   mockHasMore = true;
-  const onConfirm = jest.fn();
   const saved = { id: '999', name: 'Saved direct grant', type: 'space' as const };
-  render(<KnowledgeSpaceDialog value={[saved]} onConfirm={onConfirm} onClose={jest.fn()} />);
-  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'no match yet' } });
+  const onChange = renderPicker([saved]);
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'no match yet' } });
   fireEvent.click(screen.getByText('dshChat.loadMoreKnowledge'));
   expect(mockLoadMore).toHaveBeenCalledTimes(1);
   expect(screen.queryByText('dshChat.noKnowledgeMatch')).not.toBeInTheDocument();
-  fireEvent.click(screen.getByText('dshChat.confirmKnowledge'));
-  expect(onConfirm).toHaveBeenCalledWith([saved]);
+  expect(onChange).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: '' } });
+  fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Product' }));
+  expect(onChange).toHaveBeenCalledWith([saved, { id: '2', name: 'Product', type: 'space' }]);
 });

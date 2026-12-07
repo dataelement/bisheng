@@ -5,16 +5,16 @@ let mockChannel = "web";
 let mockPathname = "/c/123";
 let mockHostChatHeader = false;
 let mockNarrowViewport = true;
+let mockCompactViewport = true;
 jest.mock("~/hooks/useClientEnvironment", () => ({
   useClientEnvironment: () => ({
     channel: mockChannel,
     capabilities: { hasHostChatHeader: mockHostChatHeader },
-    layout: { isNarrowViewport: mockNarrowViewport },
+    layout: { isNarrowViewport: mockNarrowViewport, isCompactViewport: mockCompactViewport },
   }),
 }));
 jest.mock("~/hooks", () => ({
   useLocalize: () => (key: string) => key,
-  useMediaQuery: () => true,
 }));
 jest.mock("react-router-dom", () => ({
   useLocation: () => ({ pathname: mockPathname }),
@@ -32,6 +32,7 @@ beforeEach(() => {
   mockPathname = "/c/123";
   mockHostChatHeader = false;
   mockNarrowViewport = true;
+  mockCompactViewport = true;
 });
 
 it("keeps title/share in narrow desktop chat where the web global top bar is absent", () => {
@@ -40,13 +41,19 @@ it("keeps title/share in narrow desktop chat where the web global top bar is abs
   expect(screen.getByText("Current chat")).toBeVisible();
   expect(screen.getByRole("button", { name: "Share" })).toBeVisible();
 });
-it("lets the visible web or app compact top bar own the title/share", () => {
-  mockChannel = "web";
-  const view = render(<HeaderTitle conversation={{ title: "Current chat" }} />);
-  expect(screen.queryByText("Current chat")).toBeNull();
+it.each([true, false])("keeps the app title in a compact desktop view (narrow: %s)", (narrow) => {
   mockChannel = "desktop";
+  mockNarrowViewport = narrow;
   mockPathname = "/app/123/456/5";
-  view.rerender(<HeaderTitle conversation={{ title: "Current chat" }} />);
+  render(<HeaderTitle conversation={{ title: "Current chat" }} />);
+  expect(screen.getByText("Current chat")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Share" })).toBeVisible();
+});
+
+it.each(["/c/123", "/app/123/456/5"])("lets the compact web top bar own the title on %s", (pathname) => {
+  mockPathname = pathname;
+  mockNarrowViewport = pathname.startsWith("/c/");
+  render(<HeaderTitle conversation={{ title: "Current chat" }} />);
   expect(screen.queryByText("Current chat")).toBeNull();
 });
 

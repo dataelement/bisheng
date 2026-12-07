@@ -44,7 +44,7 @@ jest.mock("~/api/memory", () => ({
   getMemoryFlagsApi: () => Promise.resolve({}),
   mergeMemoryFlags: (messages: unknown) => messages,
 }));
-jest.mock('~/api/request', () => ({ __esModule: true, default: {}, translateApiErrorMessage: () => '' }));
+jest.mock('~/api/request', () => ({ __esModule: true, default: {}, translateApiErrorMessage: () => '', prepareBrowserHeaders: jest.fn().mockResolvedValue({}) }));
 
 // Recoil atoms are read-only fixtures here: `~/store` hands out tagged objects
 // and the mocked `useRecoilState` unwraps whatever value each one carries.
@@ -652,6 +652,7 @@ describe('revoked knowledge scope submission gate', () => {
         expect(mockSendRunMessage).not.toHaveBeenCalled();
         expect(result.current.messages).toEqual(originalMessages);
         expect(result.current.knowledgeAccessMessage).toBe('knowledgeAccess.revoked');
+        expect(mockToast).toHaveBeenCalledWith({ message: 'knowledgeAccess.revoked', status: 'warning' });
     });
 });
 

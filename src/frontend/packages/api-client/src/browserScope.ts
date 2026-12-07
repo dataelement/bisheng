@@ -62,6 +62,8 @@ export function needsBrowserScope(method: string, raw: string, origin: string, b
   if (/^\/api\/v1\/(?:auth|public|internal|share_link)(?:\/|$)/.test(path)) return false;
   if (method.toUpperCase() === 'GET' &&
       /^\/api\/v1\/dsh\/market\/admin\/(?:plugins|workbenches)(?:\/(?!imports(?:\/|$))[^/]+(?:\/versions\/[^/]+\/(?:artifact|screenshots\/[^/]+))?)?$/.test(path)) return true;
+  if (method.toUpperCase() === 'POST' &&
+      (path === '/api/v1/dsh/usage-analytics/query' || path === '/api/v1/dsh/usage-analytics/submissions/query')) return true;
   if (/^\/api\/v1\/dsh(?:\/|$)/.test(path) && !/^\/api\/v1\/dsh\/admin(?:\/|$)/.test(path)) return false;
   return true;
 }

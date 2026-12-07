@@ -317,12 +317,20 @@ def _call_mode() -> str:
     return "unmetered" if _round_admitted.get() else ""
 
 
+def _capture_usage_request(capture, state):
+    """Pass only this invocation ID back to the outer telemetry decorator."""
+    if capture is not None and state[1] is not None:
+        capture["request_id"] = state[1].request_id
+
+
 def account_async(function):
     @wraps(function)
     async def wrapped(model, *args, **kwargs):
+        capture = kwargs.pop("_usage_telemetry", None)
         if not governed(model):
             return await function(model, *args, **kwargs)
         state = await start(model, mode=_call_mode())
+        _capture_usage_request(capture, state)
         succeeded = False
         try:
             result = await function(model, *args, **kwargs)
@@ -332,6 +340,7 @@ def account_async(function):
         finally:
             await asyncio.shield(finish(state, succeeded))
 
+    wrapped._captures_usage_request = True
     return wrapped
 
 
@@ -340,10 +349,12 @@ def account_sync(function):
     def wrapped(model, *args, **kwargs):
         from bisheng.utils.async_utils import run_async_safe
 
+        capture = kwargs.pop("_usage_telemetry", None)
         if not governed(model):
             return function(model, *args, **kwargs)
         # Read the round flag here: run_async_safe may run start() on another loop.
         state = run_async_safe(start(model, mode=_call_mode()))
+        _capture_usage_request(capture, state)
         succeeded = False
         try:
             result = function(model, *args, **kwargs)
@@ -353,17 +364,20 @@ def account_sync(function):
         finally:
             run_async_safe(finish(state, succeeded))
 
+    wrapped._captures_usage_request = True
     return wrapped
 
 
 def account_async_stream(function):
     @wraps(function)
     async def wrapped(model, *args, **kwargs):
+        capture = kwargs.pop("_usage_telemetry", None)
         if not governed(model):
             async for chunk in function(model, *args, **kwargs):
                 yield chunk
             return
         state = await start(model, mode=_call_mode())
+        _capture_usage_request(capture, state)
         succeeded = False
         source = function(model, *args, **kwargs)
         try:
@@ -377,6 +391,7 @@ def account_async_stream(function):
             finally:
                 await asyncio.shield(finish(state, succeeded))
 
+    wrapped._captures_usage_request = True
     return wrapped
 
 
@@ -385,10 +400,12 @@ def account_sync_stream(function):
     def wrapped(model, *args, **kwargs):
         from bisheng.utils.async_utils import run_async_safe
 
+        capture = kwargs.pop("_usage_telemetry", None)
         if not governed(model):
             yield from function(model, *args, **kwargs)
             return
         state = run_async_safe(start(model, mode=_call_mode()))
+        _capture_usage_request(capture, state)
         succeeded = False
         source = function(model, *args, **kwargs)
         try:
@@ -402,4 +419,5 @@ def account_sync_stream(function):
             finally:
                 run_async_safe(finish(state, succeeded))
 
+    wrapped._captures_usage_request = True
     return wrapped

@@ -12,7 +12,6 @@ vi.mock('@/controllers/API/dshSettings', () => ({ getDshBrowserConfig: vi.fn(), 
 vi.mock('@/contexts/userContext', async () => ({ userContext: (await import('react')).createContext({ user: { role: 'admin' } }) }))
 vi.mock('./CreditRulesView', () => ({ CreditRulesView: () => <p>credit-content</p> }))
 vi.mock('./CreditSettingsPanel', () => ({ CreditSettingsPanel: () => <p>credit-settings</p> }))
-vi.mock('./PolicyView', () => ({ PolicyView: () => <p>usage-content</p> }))
 vi.mock('./OperationStatus', () => ({ OperationStatus: () => null }))
 
 let queryClient: QueryClient
@@ -30,13 +29,13 @@ beforeEach(() => {
 })
 
 describe('DSH deployment and business settings', () => {
-    it('opens credit settings by default and displays usage in its own section', async () => {
+    it('opens credit settings by default and keeps access settings in their own section', async () => {
         vi.mocked(getDshBrowserConfig).mockResolvedValue({ management_enabled: true, enabled: true, download_url: null, launch_url: 'dsh-desktop://login' })
         const { rerender } = renderManagement()
         expect(await screen.findByText('credit-content')).toBeInTheDocument()
-        expect(screen.queryByText('usage-content')).toBeNull()
-        rerender(<QueryClientProvider client={queryClient}><DshManagement section="usage" /></QueryClientProvider>)
-        expect(screen.getByText('usage-content')).toBeInTheDocument()
+        expect(screen.queryByRole('textbox', { name: /dsh.launchAddress/ })).toBeNull()
+        rerender(<QueryClientProvider client={queryClient}><DshManagement section="access" /></QueryClientProvider>)
+        expect(screen.getByRole('textbox', { name: /dsh.launchAddress/ })).toBeInTheDocument()
         expect(screen.queryByText('credit-content')).toBeNull()
     })
     it('keeps settings accessible while business is disabled and avoids license/seat calls', async () => {

@@ -26,18 +26,28 @@ def preset_child_identity_boundary(monkeypatch):
 
 @pytest.mark.parametrize("action", ["use", "visible"])
 @pytest.mark.parametrize("editable", [False, True])
-async def test_tool_list_masks_api_key_on_response_copy(monkeypatch, editable, action):
+@pytest.mark.parametrize("kind,identity_key", [(ToolPresetType.API, "operationId"), (ToolPresetType.MCP, "name")])
+async def test_tool_list_masks_api_key_on_response_copy(monkeypatch, editable, action, kind, identity_key):
+    from bisheng.dsh.domain.services.work_capabilities import WorkCapabilitiesService
+
     row = GptsToolsType(
         id=11,
         name="Shared tool",
         user_id=8,
         tenant_id=1,
-        is_preset=ToolPresetType.API.value,
+        is_preset=kind.value,
         api_key=CANARY,
         extra=json.dumps({"api_key": CANARY}),
         openapi_schema=json.dumps({"mcpServers": {"x": {"headers": {"Authorization": CANARY}}}}),
     )
-    child = GptsTools(id=12, type=11, name="call", tool_key="call", extra=json.dumps({"api_key": CANARY}))
+    child = GptsTools(
+        id=12,
+        type=11,
+        name="显示名称",
+        tool_key="0" * 32,
+        is_preset=kind.value,
+        extra=json.dumps({identity_key: "lookupRecord", "api_key": CANARY, "internal": "hidden"}),
+    )
     before = deepcopy(row.model_dump()), deepcopy(child.model_dump())
     monkeypatch.setattr(tool.GptsToolsDao, "aget_tenant_tool_type", AsyncMock(return_value=[row]))
     monkeypatch.setattr(tool.GptsToolsDao, "aget_list_by_type", AsyncMock(return_value=[child]))
@@ -62,6 +72,7 @@ async def test_tool_list_masks_api_key_on_response_copy(monkeypatch, editable, a
         login_user=UserPayload(user_id=4, user_name="reader", tenant_id=1, user_role=[])
     ).get_tool_list(action=action)
     assert CANARY not in json.dumps([x.model_dump() for x in result], default=str)
+    assert WorkCapabilitiesService._named_tools({12: result[0].children[0]}) == {"lookuprecord": [12]}
     assert result[0].api_key == "********"
     assert row.model_dump() == before[0]
     assert child.model_dump() == before[1]
@@ -71,6 +82,7 @@ async def test_tool_list_masks_api_key_on_response_copy(monkeypatch, editable, a
     else:
         assert result[0].openapi_schema == ""
         assert result[0].extra == "{}"
+        assert json.loads(result[0].children[0].extra) == {identity_key: "lookupRecord"}
 
 
 @pytest.mark.parametrize("submitted,expected", [("********", CANARY), ("replacement-key", "replacement-key"), ("", "")])

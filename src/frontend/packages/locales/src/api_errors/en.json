@@ -909,5 +909,11 @@
   "10661": "Conflicting credentials. Please sign in again.",
   "10662": "Please upgrade your client to continue.",
   "10663": "Invalid authentication request. Please try again.",
-  "10664": "Sign-in binding is complete. Please reload and try again."
+  "10664": "Sign-in binding is complete. Please reload and try again.",
+  "17020": "Invalid usage telemetry events.",
+  "17021": "Usage telemetry payload is too large.",
+  "17022": "Usage statistics are outside the authorized scope.",
+  "17023": "Unsupported usage statistics query.",
+  "17024": "Usage query exceeds the supported budget. Reduce the range or groups.",
+  "17025": "Usage statistics are temporarily unavailable."
 }
