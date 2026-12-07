@@ -29,3 +29,5 @@
 用户授权提交、推送该分支并继续真实联调。原临时工作区的 Git 入口及 8757 个未改动基线文件缺失；先完整备份保留文件，再迁移到仓库内独立工作区 `.worktrees/kunlian-integration-20261207`，按原 HEAD 恢复缺失基线文件，没有覆盖开发文件或主工作区。
 
 重跑同一选定回归仍为 **280 passed / 1 failed**，唯一失败仍是原基线 `SkillPermissionAdapter._loader`；新增适配器测试 **67 项通过**。54 个 Python 文件 Ruff check、format 和架构守卫通过，详细结果见 [本轮本地验证](../../../docs/reviews/evidence/kunlian-redis-v1-20261207/local-validation.json)。真实接口复测另行记录；本地新代码尚未部署。
+
+代码已于 2026-12-07 推送，实现提交 `e8f9a11544`。公网复测及 104 访问阻塞见 [12 月 7 日联调记录](../../../docs/reviews/kunlian-workflow-integration-20261207.md)；第三方有效签名回调及完整运行尚未验收，新增适配器未部署。

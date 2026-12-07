@@ -1,0 +1,37 @@
+{
+  "date": "2026-12-07",
+  "branch": "feat/v3.0.0/118-kunlian-integration",
+  "implementation_commit": "e8f9a11544e6b593ddb76dc74c26000a24c0cf12",
+  "implementation_remote_sha_verified": true,
+  "target_server": "192.168.106.104",
+  "ssh": {
+    "status": "BLOCKED",
+    "reason": "PREVIOUSLY_PROVIDED_ACCESS_REJECTED",
+    "no_runtime_changes": true
+  },
+  "native_callback": {
+    "status": "NOT_RUN",
+    "reason": "SERVER_ACCESS_REQUIRED_FOR_EXISTING_SIGNING_CONFIGURATION_AND_OUTBOX",
+    "endpoint": "http://ai-gateway.comlansh.com:30001/api/v1/integrations/bisheng-workflow/snapshots",
+    "event_id": "workflow-sync-a26b50da36204517b012b425ae5f6eef",
+    "workflow_id": "adf7417245304f7e839be985a7cd7a90",
+    "fixed_version": 23,
+    "counterparty_fix_unverified": true
+  },
+  "native_workflow_execution": {
+    "status": "NOT_RUN",
+    "reason": "NO_REGISTERED_WORKFLOW_EXECUTION_TICKET"
+  },
+  "redis_v1_business": {
+    "status": "NOT_RUN",
+    "shared_stream_messages_consumed": false,
+    "business_grants_changed": false,
+    "adapter_deployed": false
+  },
+  "local_regression": {
+    "passed": 280,
+    "failed": 1,
+    "known_baseline_failure": "SkillPermissionAdapter._loader",
+    "new_adapter_tests_passed": 67
+  }
+}
