@@ -4,7 +4,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { LocationProvider } from '@/contexts/locationContext'
 import DailyChatDetail from './dailyChatDetail'
 
-const mock = vi.hoisted(() => ({ history: vi.fn(), source: vi.fn(), resolve: vi.fn(), workstation: vi.fn() }))
+const mock = vi.hoisted(() => ({ history: vi.fn(), source: vi.fn(), resolve: vi.fn(), workstation: vi.fn(), error: vi.fn() }))
+vi.mock('@/controllers/request', async original => ({ ...await original<typeof import('@/controllers/request')>(), showApiError: mock.error }))
 vi.mock('@/controllers/API', () => ({
     getChatHistoryApi: mock.history,
     getAppConfig: vi.fn().mockResolvedValue({}),
@@ -17,7 +18,28 @@ vi.mock('@/pages/ChatAppPage/components/ResouceModal', async () => {
     const React = await import('react')
     return { default: React.forwardRef((_, ref) => { React.useImperativeHandle(ref, () => ({ openModal: mock.source })); return null }) }
 })
-afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); mock.history.mockReset(); vi.clearAllMocks(); vi.unstubAllGlobals() })
+
+it('shows an empty conversation after a successful history read', async () => {
+    mock.history.mockResolvedValue([])
+    render(<MemoryRouter initialEntries={['/log/chatlog/chat-1']}><Routes><Route path="/log/chatlog/:cid" element={<DailyChatDetail />} /></Routes></MemoryRouter>)
+    expect(await screen.findByText('log.sessionNoMessages')).toBeVisible()
+    expect(screen.queryByText('log.sessionMessagesLoadFailed')).not.toBeInTheDocument()
+    expect(mock.error).not.toHaveBeenCalled()
+})
+
+it('distinguishes a failed request from an empty conversation and allows retry', async () => {
+    const failure = new Error('history unavailable')
+    mock.history.mockRejectedValueOnce(failure).mockResolvedValueOnce([])
+    render(<MemoryRouter initialEntries={['/log/chatlog/chat-1']}><Routes><Route path="/log/chatlog/:cid" element={<DailyChatDetail />} /></Routes></MemoryRouter>)
+    expect(await screen.findByText('log.sessionMessagesLoadFailed')).toBeVisible()
+    expect(screen.queryByText('log.sessionNoMessages')).not.toBeInTheDocument()
+    expect(mock.error).toHaveBeenCalledOnce()
+    expect(mock.error).toHaveBeenCalledWith(failure)
+    fireEvent.click(screen.getByRole('button', { name: 'log.retryMessages' }))
+    expect(await screen.findByText('log.sessionNoMessages')).toBeVisible()
+    expect(mock.history).toHaveBeenCalledTimes(2)
+})
 
 it.each([
     ['https://files.example/icon.png', 'https://files.example/icon.png'],

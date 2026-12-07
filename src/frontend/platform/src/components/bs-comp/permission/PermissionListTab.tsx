@@ -179,12 +179,14 @@ export function PermissionListTab({
   const [models, setModels] = useState<GrantablePermissionModel[]>([])
   const [summary, setSummary] = useState<MyResourcePermissions | null>(null)
   const [searchQuery, setSearchQuery] = useState("")
+  const [searchComposing, setSearchComposing] = useState(false)
   const [rosterKeyword, setRosterKeyword] = useState("")
   const rosterRevision = useRef(0)
   useEffect(() => {
+    if (searchComposing) return
     const timer = setTimeout(() => setRosterKeyword(searchQuery.trim()), 300)
     return () => clearTimeout(timer)
-  }, [searchQuery])
+  }, [searchQuery, searchComposing])
   const [nextCursor, setNextCursor] = useState<string | null>(null)
   const [hasMore, setHasMore] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -198,6 +200,7 @@ export function PermissionListTab({
 
   useEffect(() => {
     setSearchQuery("")
+    setSearchComposing(false)
   }, [fixedSubjectType, resourceId])
 
   useEffect(() => {
@@ -365,7 +368,7 @@ export function PermissionListTab({
       ? t("search.userGroup")
       : t(`search.${fixedSubjectType}`)
 
-  if (loading) {
+  if (loading && !context.can_manage_permission) {
     return (
       <LoadingState className="min-h-40" label={t("roster.loading")} />
     )
@@ -381,6 +384,11 @@ export function PermissionListTab({
           type="search"
           value={searchQuery}
           onChange={(event) => setSearchQuery(event.target.value)}
+          onCompositionStart={() => setSearchComposing(true)}
+          onCompositionEnd={(event) => {
+            setSearchComposing(false)
+            setSearchQuery(event.currentTarget.value)
+          }}
           placeholder={searchPlaceholder}
           aria-label={searchPlaceholder}
           className="h-9 w-full rounded-[6px] border border-[#EBECF0] bg-white pl-9 pr-3 text-sm text-[#212121] outline-none transition-colors placeholder:text-[#999999] focus:border-primary focus:ring-2 focus:ring-primary/10"
@@ -396,8 +404,9 @@ export function PermissionListTab({
         />
       )}
 
-      <div className="mt-3 min-h-0 flex-1 overflow-y-auto">
-        {visibleAssignees.map((assignee) => (
+      <div className="mt-3 min-h-0 flex-1 overflow-y-auto" aria-busy={loading || loadingMore}>
+        {loading && <LoadingState className="min-h-40" label={t("roster.loading")} />}
+        {!loading && visibleAssignees.map((assignee) => (
           <RosterRow
             key={assignee.assignee_id}
             assignee={assignee}
@@ -413,14 +422,14 @@ export function PermissionListTab({
             onRemove={handleRemove}
           />
         ))}
-        {visibleAssignees.length === 0 && (
+        {!loading && visibleAssignees.length === 0 && (
           <p className="py-10 text-center text-sm text-muted-foreground">
             {searchQuery.trim()
               ? t("empty.searchResults")
               : t("list.emptyForSubject")}
           </p>
         )}
-        {hasMore && (
+        {!loading && hasMore && (
           <Button type="button" variant="outlined" className="mx-auto mt-3 flex min-h-9" loading={loadingMore} onClick={() => void handleLoadMore()} color="default">
             {t("roster.loadMore")}
           </Button>
