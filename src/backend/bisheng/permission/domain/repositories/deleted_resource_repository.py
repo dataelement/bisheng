@@ -7,6 +7,7 @@ from bisheng.common.errcode.permission import PermissionVersionConflictError
 from bisheng.permission.domain.models import (
     PermissionGrant,
     PermissionGrantAssignee,
+    PermissionProjectionOperation,
     PermissionVisibleSourceProjection,
     ResourcePermissionMode,
 )
@@ -47,7 +48,27 @@ class DeletedResourceRepository(ProjectionRepository):
                 raise PermissionVersionConflictError(msg="Deleted resource has mirrors without a permission fence")
             return mode, grants
 
-    async def purge(self, target, operation):
+    async def finalized_successors(self, target, version):
+        """Two rows suffice to reject an ambiguous next version."""
+        async with self._session() as session:
+            return tuple(
+                (
+                    await session.exec(
+                        select(PermissionProjectionOperation)
+                        .where(
+                            PermissionProjectionOperation.tenant_id == target.tenant_id,
+                            PermissionProjectionOperation.scope_type == "resource",
+                            PermissionProjectionOperation.scope_key == f"{target.resource_type}:{target.resource_id}",
+                            PermissionProjectionOperation.expected_version == version,
+                            PermissionProjectionOperation.status == "FINALIZED",
+                        )
+                        .order_by(PermissionProjectionOperation.id)
+                        .limit(2)
+                    )
+                ).all()
+            )
+
+    async def purge(self, target, operation, *, fence=None):
         """The owner has committed business deletion and verified FGA is empty."""
         if (
             operation.tenant_id != target.tenant_id
@@ -57,6 +78,20 @@ class DeletedResourceRepository(ProjectionRepository):
             or operation.status != "FINALIZED"
         ):
             raise PermissionVersionConflictError(msg="A finalized deletion receipt is required")
+        # A proven DELETE-only successor can own the fence after post-cutover
+        # revocation; the original deletion receipt is still mandatory.
+        fence = fence or operation
+        if (
+            (fence.tenant_id, fence.scope_type, fence.scope_key, fence.store_id, fence.model_id)
+            != (operation.tenant_id, operation.scope_type, operation.scope_key, operation.store_id, operation.model_id)
+            or fence.status != "FINALIZED"
+            or fence.target_version < operation.target_version
+            or (
+                fence.id != operation.id
+                and (fence.operation_type != "GRANT_MUTATION" or fence.target_version == operation.target_version)
+            )
+        ):
+            raise PermissionVersionConflictError(msg="Deletion cleanup fence changed")
         async with self._session(write=True) as session:
             mode = (
                 await session.exec(
@@ -71,8 +106,8 @@ class DeletedResourceRepository(ProjectionRepository):
                         raise PermissionVersionConflictError(msg="Deleted-resource mirrors lost their permission fence")
                 return
             if (
-                mode.operation_id != operation.id
-                or mode.version != operation.target_version
+                mode.operation_id != fence.id
+                or mode.version != fence.target_version
                 or mode.projection_state != "CURRENT"
             ):
                 raise PermissionVersionConflictError(msg="Deleted resource permission intent changed")
