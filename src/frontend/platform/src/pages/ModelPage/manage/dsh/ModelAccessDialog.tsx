@@ -8,7 +8,8 @@ import {
     type ModelVisibility, type PolicySubjectOption,
 } from '@/controllers/API/dshUnified'
 import { getDshRequestErrorKey } from '@/utils/dshRequestError'
-import { useEffect, useState } from 'react'
+import { locationContext } from '@/contexts/locationContext'
+import { useContext, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ModelPermissionRoster } from './ModelPermissionRoster'
 
@@ -20,6 +21,7 @@ interface ModelAccessDialogProps {
 
 export function ModelAccessDialog({ model, onClose }: ModelAccessDialogProps) {
     const { t } = useTranslation()
+    const { multiTenantEnabled } = useContext(locationContext).appConfig
     const [value, setValue] = useState<ModelVisibility | null>(null)
     const [options, setOptions] = useState<PolicySubjectOption[]>([])
     const [dirty, setDirty] = useState(false)
@@ -74,10 +76,10 @@ export function ModelAccessDialog({ model, onClose }: ModelAccessDialogProps) {
             {!value ? <Button variant="outlined" onClick={() => setRevision(old => old + 1)}>
                 {error ? t('dsh.refresh') : <LoadingState size="inline" label={t('dsh.loading')} />}
             </Button> : <>
-                <p className="text-xs text-muted-foreground">{t('model:model.visibilityTenantHelp')}</p>
+                {multiTenantEnabled && <p className="text-xs text-muted-foreground">{t('model:model.visibilityTenantHelp')}</p>}
                 <div className="flex shrink-0 items-center justify-between gap-4 rounded-lg border px-4 py-3">
                     <div className="min-w-0 space-y-1">
-                        <label htmlFor="model-visible-to-everyone" className="cursor-pointer text-sm font-medium">{t('model:model.currentTenantEveryone')}</label>
+                        <label htmlFor="model-visible-to-everyone" className="cursor-pointer text-sm font-medium">{t(multiTenantEnabled ? 'model:model.currentTenantEveryone' : 'model:model.everyoneVisible')}</label>
                         <p id="model-visibility-description" className="text-xs text-muted-foreground">
                             {t(value.everyone ? 'dsh.unified.everyoneVisibleHelp' : 'dsh.unified.selectedVisibleHelp')}
                         </p>
@@ -92,7 +94,7 @@ export function ModelAccessDialog({ model, onClose }: ModelAccessDialogProps) {
                         options={options} disabled={saving}
                         onChange={next => { setValue(next); setDirty(true) }} />
                 </section>}
-                {emptyGrant && <p role="note" className="mt-3 text-xs text-muted-foreground">{t('dsh.unified.selectedVisibleEmpty')}</p>}
+                {emptyGrant && <p role="note" className="mt-3 text-xs text-muted-foreground">{t(multiTenantEnabled ? 'dsh.unified.selectedVisibleEmpty' : 'dsh.unified.selectedVisibleEmptySingle')}</p>}
                 <div className="mt-4 flex shrink-0 justify-end gap-2">
                     <Button variant="outlined" onClick={close} disabled={saving}>{t('dsh.unified.cancel')}</Button>
                     <Button onClick={save} disabled={saving || !dirty}>
