@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from asyncio import to_thread
-from datetime import datetime, timezone
 import json
 import re
+from asyncio import to_thread
+from datetime import UTC, datetime
 from uuid import uuid4
 
 from loguru import logger
@@ -21,8 +21,16 @@ from bisheng.workflow.domain.repositories.kunlian_snapshot_outbox import (
     KunlianSnapshotOutboxRepository,
 )
 
-# 文档建议的退避重试间隔（秒）：1、5、30、120、600
+# 文档建议的退避重试间隔(秒):1、5、30、120、600
 RETRY_BACKOFF_SECONDS = (1, 5, 30, 120, 600)
+
+
+def _redis_owns_workflow(workflow_id: str) -> bool:
+    from bisheng.common.services.config_service import settings
+
+    conf = settings.sso_sync.kunlian.redis_v1
+    return conf.mode == "managed" and any(b.workflow_id == workflow_id for b in conf.workflows)
+
 
 _WORKFLOW_ID_RE = re.compile(r"^[0-9a-f]{32}$")
 _CONTROL_CHAR_RE = re.compile(r"[\x00-\x1f\x7f]")
@@ -30,11 +38,11 @@ _MAX_DESCRIPTION_BYTES = 65536
 
 
 def _format_occurred_at(dt: datetime | None = None) -> str:
-    target = dt or datetime.now(timezone.utc)
+    target = dt or datetime.now(UTC)
     if target.tzinfo is None:
-        target = target.replace(tzinfo=timezone.utc)
+        target = target.replace(tzinfo=UTC)
     else:
-        target = target.astimezone(timezone.utc)
+        target = target.astimezone(UTC)
     return target.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
@@ -77,7 +85,7 @@ def build_snapshot_event(
     include_status: bool = False,
     status: int | None = None,
 ) -> dict | None:
-    """按昆联接口契约构造快照同步事件正文，不输出 null 或额外字段。"""
+    """按昆联接口契约构造快照同步事件正文,不输出 null 或额外字段。"""
     normalized_workflow_id = str(workflow_id or "").strip().lower()
     normalized_actor_sub = str(actor_sub or "").strip()
     if not _WORKFLOW_ID_RE.match(normalized_workflow_id) or not normalized_actor_sub:
@@ -110,14 +118,14 @@ def build_snapshot_event(
             payload["current_version_name"] = version_name_clean
             has_optional = True
         else:
-            # 无当前版本时，版本 ID 与名称同时传空串，并同时传 status=1
+            # 无当前版本时,版本 ID 与名称同时传空串,并同时传 status=1
             payload["current_version_id"] = ""
             payload["current_version_name"] = ""
             payload["status"] = 1
             has_optional = True
 
     if include_status and status in (1, 2):
-        # 若上面已因无当前版本强制 status=1，则保持 status=1
+        # 若上面已因无当前版本强制 status=1,则保持 status=1
         if "status" not in payload:
             payload["status"] = int(status)
             has_optional = True
@@ -128,12 +136,12 @@ def build_snapshot_event(
 
 
 def serialize_snapshot_event(event: dict) -> str:
-    """按规范序列化一次，保证签名与重试发送字节完全一致。"""
+    """按规范序列化一次,保证签名与重试发送字节完全一致。"""
     return json.dumps(event, ensure_ascii=False, separators=(",", ":"))
 
 
 def compute_retry_delay(attempts_completed: int) -> int:
-    """根据已完成尝试次数计算退避间隔（1, 5, 30, 120, 600 秒）。"""
+    """根据已完成尝试次数计算退避间隔(1, 5, 30, 120, 600 秒)。"""
     index = max(0, min(int(attempts_completed), len(RETRY_BACKOFF_SECONDS) - 1))
     return RETRY_BACKOFF_SECONDS[index]
 
@@ -202,9 +210,9 @@ class KunlianWorkflowSnapshotSyncService:
         status: int | None = None,
         occurred_at: datetime | None = None,
     ) -> str | None:
-        """构造事件并写入持久 Outbox，随后触发异步派发。
+        """构造事件并写入持久 Outbox,随后触发异步派发。
 
-        未配置回调环境变量或操作者无昆联 OIDC 绑定时静默跳过，不阻断业务保存。
+        未配置回调环境变量或操作者无昆联 OIDC 绑定时静默跳过,不阻断业务保存。
         """
         config = self._config_loader()
         if config is None:
@@ -216,6 +224,8 @@ class KunlianWorkflowSnapshotSyncService:
         if not actor_sub:
             return None
 
+        if _redis_owns_workflow(workflow_id):
+            return None
         event = build_snapshot_event(
             workflow_id=workflow_id,
             actor_sub=actor_sub,
@@ -251,7 +261,7 @@ class KunlianWorkflowSnapshotSyncService:
         try:
             self._dispatcher(int(tenant_id), event_id)
         except Exception as exc:
-            # 持久表已落盘，Broker 异常时交由 Beat 兜底扫表重试
+            # 持久表已落盘,Broker 异常时交由 Beat 兜底扫表重试
             logger.warning(
                 "kunlian_snapshot_dispatch_deferred event_id={} workflow_id={} error={}",
                 event_id,
@@ -267,7 +277,7 @@ class KunlianWorkflowSnapshotSyncService:
         *,
         ignore_schedule: bool = False,
     ) -> str | None:
-        """认领并投递单条持久化事件，按 HTTP 响应分类更新状态。"""
+        """认领并投递单条持久化事件,按 HTTP 响应分类更新状态。"""
         config = self._config_loader()
         if config is None:
             return None
@@ -279,6 +289,10 @@ class KunlianWorkflowSnapshotSyncService:
         )
         if claimed is None:
             return None
+
+        if _redis_owns_workflow(claimed.workflow_id):
+            await self.repository.mark_failed(tenant_id, event_id, error="REDIS_MANAGED")
+            return "redis_managed"
 
         client = self._client_factory(config)
         result = await to_thread(
@@ -369,7 +383,7 @@ def get_kunlian_snapshot_sync_service() -> KunlianWorkflowSnapshotSyncService:
 
 
 async def notify_kunlian_workflow_snapshot_safe(**kwargs) -> str | None:
-    """安全触发入口：异常隔离，确保任何回调入队异常不阻断工作流主保存流程。"""
+    """安全触发入口:异常隔离,确保任何回调入队异常不阻断工作流主保存流程。"""
     try:
         return await get_kunlian_snapshot_sync_service().enqueue_snapshot(**kwargs)
     except Exception as exc:

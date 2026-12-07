@@ -27,6 +27,8 @@ async def run_control_operation(operation: str, *, connection_id: str | None = N
     from bisheng.common.services.config_service import settings
 
     config = settings.sso_sync.kunlian
+    if config.redis_v1.mode == "managed":
+        return {"status": "REDIS_MANAGED"}
     if not config.directory_enabled:
         return {"status": "DISABLED"}
     if not config.connection_id or (connection_id is not None and connection_id != config.connection_id):

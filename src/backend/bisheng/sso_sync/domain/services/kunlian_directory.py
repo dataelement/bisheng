@@ -190,6 +190,8 @@ class KunlianDirectoryService:
             logger.warning("kunlian sync failure receipt fenced out batch={} reason={}", lease.batch_id, reason)
 
     async def run_sync(self, connection_id: str, owner: str) -> DirectorySyncOutcome:
+        if self.config.redis_v1.mode == "managed":
+            raise KunlianDirectoryNotReadyError()
         self._check(connection_id)
         config = self.config.model_copy(deep=True)
         if not config.issuer or not config.sync_key_reference:

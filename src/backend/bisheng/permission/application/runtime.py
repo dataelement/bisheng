@@ -148,6 +148,10 @@ class F048PermissionRuntime:
         target: VerifiedPermissionTarget,
         action: str,
     ) -> bool:
+        from bisheng.permission.application.business_constraints import business_constraints_allow
+
+        if not await business_constraints_allow(actor, target.resource_type, target.resource_id, action):
+            return False
         if action == "visible":
             return await self._decision.check_visible(actor, target)
         allowed = await self._decision.check_action(actor, target, action)
@@ -162,6 +166,21 @@ class F048PermissionRuntime:
         targets: tuple[VerifiedPermissionTarget, ...],
         action: str,
     ) -> tuple[bool, ...]:
+        from bisheng.permission.application.business_constraints import business_constraints_allow
+
+        constraints = tuple(
+            [
+                await business_constraints_allow(actor, target.resource_type, target.resource_id, action)
+                for target in targets
+            ]
+        )
+        if not all(constraints):
+            return tuple(
+                [
+                    await self.check_action(actor, target, action) if allowed else False
+                    for target, allowed in zip(targets, constraints, strict=True)
+                ]
+            )
         if action != "visible":
             results = await self._decision.batch_check_actions(
                 actor,
@@ -1521,6 +1540,12 @@ class F048PermissionRuntime:
         actor: PermissionActor,
         target: VerifiedPermissionTarget,
     ) -> None:
+        from bisheng.permission.application.business_constraints import business_constraints_allow
+
+        if not await business_constraints_allow(actor, target.resource_type, target.resource_id, "manage_permission"):
+            from bisheng.common.errcode.permission import PermissionDeniedError
+
+            raise PermissionDeniedError()
         if self._system_authorized(actor, target):
             return
         if not await self.check_action(

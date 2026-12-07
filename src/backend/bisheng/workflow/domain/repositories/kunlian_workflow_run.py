@@ -176,6 +176,11 @@ class RunRepository:
                     graph, descriptor = self.registration.invocation_version(
                         session, scope, flow, body.workflow_version_id
                     )
+                    if isinstance(extra_material, dict) and "kunlian_execution_v1" in extra_material:
+                        from bisheng.workflow.domain.schemas.kunlian_workflow_invocation import is_plain_text_capability
+
+                        if not is_plain_text_capability(graph):
+                            raise RunError("VERSION_UNAVAILABLE")
                     material = execution_material(
                         graph,
                         descriptor,
@@ -265,13 +270,19 @@ class RunRepository:
             for key in ("interaction_id", "receipt", "kunlian_identity", "runtime_contract")
             if isinstance(material, dict) and key in material
         }
+        retention = self.retain_seconds
+        if isinstance(material, dict) and "kunlian_execution_v1" in material:
+            kept.update(
+                {k: material[k] for k in ("kunlian_execution_v1", "kunlian_protocol", "context_id") if k in material}
+            )
+            retention = max(retention, 30 * 86400)
         return {
             "status": "FAILED" if error else "SUCCEEDED",
             "output": output if output is not None else null(),
             "error": error,
             "material": kept or null(),
             "finished_at": now,
-            "expires_at": now + self.retain_seconds,
+            "expires_at": now + retention,
         }
 
     def finish(self, tenant_id, session_id, claim_id, *, output=None, error=None):

@@ -282,3 +282,54 @@ def _text_material(graph, descriptor, inputs, mode, nodes):
     else:
         validate_text_input(input_schema, inputs)
     return material
+
+
+def is_plain_text_capability(graph) -> bool:
+    """Prove the narrow Redis v1 READ_ONLY/NONE operation.
+
+    StartNode also exposes the creator's user_info and custom variables. Merely
+    checking node kinds would therefore mislabel a data-bearing graph as NONE.
+    Only a linear text form and a static/input-only text result qualify.
+    """
+    from bisheng.workflow.nodes.prompt_template import PromptTemplateParser
+
+    try:
+        nodes = _published_nodes(graph, None)
+        expected = ["start", "input", "output", "end"] if "input" in nodes else ["start", "output", "end"]
+        if set(nodes) != set(expected):
+            return False
+        ids = [nodes[k]["id"] for k in expected]
+        actual_nodes = [n for n in graph["nodes"] if n["data"]["type"] != "note"]
+        if len(actual_nodes) != len(ids) or len(graph["edges"]) != len(ids) - 1:
+            return False
+        if {(e["source"], e["target"]) for e in graph["edges"]} != set(pairwise(ids)):
+            return False
+        fields = _params(nodes["input"])["form_input"] if "input" in nodes else []
+        schema = {
+            "type": "object",
+            "properties": {f["key"]: {"type": "string"} for f in fields},
+            "required": [f["key"] for f in fields if f.get("required")],
+            "additionalProperties": False,
+        }
+        output_schema = {"type": "object", "properties": {"result": {"type": "string"}}, "required": ["result"]}
+        _validate_text_contract(nodes, schema, output_schema)
+        if _params(nodes["start"]).get("custom_variables"):
+            return False
+        output = _params(nodes["output"])
+        message = output.get("output_msg") or output.get("message")
+        allowed = {nodes["input"]["id"] + "." + f["key"] for f in fields} if fields else set()
+        if not set(PromptTemplateParser(message["msg"]).extract()) <= allowed:
+            return False
+        # Input defaults and start guides cannot pull creator/context variables.
+        stack = [nodes["start"]["data"]["group_params"], nodes.get("input", {}).get("data", {}).get("group_params", [])]
+        while stack:
+            item = stack.pop()
+            if isinstance(item, str) and PromptTemplateParser(item).extract():
+                return False
+            if isinstance(item, list):
+                stack.extend(item)
+            elif isinstance(item, dict):
+                stack.extend(item.values())
+        return True
+    except (KeyError, TypeError, ValueError, RunError):
+        return False

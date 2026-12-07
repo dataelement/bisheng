@@ -35,6 +35,7 @@ from bisheng.worker.knowledge.space_delete import dispatch_pending_deletes, purg
 from bisheng.worker.knowledge.stale_projection_reconciler import (
     reconcile_stale_parent_projections as reconcile_stale_parent_projections,
 )
+from bisheng.worker.kunlian_integration.tasks import redis_v1_tick
 from bisheng.worker.linsight.personal_skill_sweep import (
     dispatch_personal_skill_orphan_sweep,
     sweep_personal_skill_orphans,
@@ -83,7 +84,6 @@ __all__ = [
     "dispatch_sync",
     "execute_approval_outbox",
     "execute_workflow",
-    "reconcile_workflow_snapshots",
     "file_copy_celery",
     "insert_qa_celery",
     "migrate_file_vectors",
@@ -94,7 +94,9 @@ __all__ = [
     "reconcile_file_scheduler_task",
     "reconcile_information_subscriptions",
     "reconcile_user_tenant_assignments",
+    "reconcile_workflow_snapshots",
     "recover_projection",
+    "redis_v1_tick",
     "retry_approval_outbox",
     "retry_failed_tuples",
     "retry_knowledge_file_celery",

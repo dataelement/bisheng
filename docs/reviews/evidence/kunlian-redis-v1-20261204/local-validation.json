@@ -1,0 +1,48 @@
+{
+  "branch": "feat/v3.0.0/118-kunlian-integration",
+  "base_head": "778817048d79cd6b0c40fa119dd0df5f3d9e2113",
+  "python": "3.11.13",
+  "pytest_exit_code": 1,
+  "total": 281,
+  "passed": 280,
+  "new_contract_tests": 67,
+  "failures": [
+    {
+      "name": "test_api_runtime_injects_facade_into_business_loaders",
+      "classname": "test.permission.test_f048_api_process_runtime",
+      "message": "AttributeError: 'SkillPermissionAdapter' object has no attribute '_loader'"
+    }
+  ],
+  "errors": [],
+  "skipped": [],
+  "baseline_failure_reproduced": true,
+  "selection": [
+    "test/kunlian_integration",
+    "test/workflow/test_kunlian_runtime.py",
+    "test/workflow/test_kunlian_snapshot_sync.py",
+    "test/workflow/test_kunlian_integration_tool.py",
+    "test/workflow/test_kunlian_workflow_candidate_interaction.py",
+    "test/workflow/test_kunlian_workflow_authorization_changes.py",
+    "test/sso/test_kunlian_api_identity.py",
+    "test/sso/test_kunlian_login_contract.py",
+    "test/sso/test_kunlian_onboarding_login.py",
+    "test/sso/test_kunlian_session_store.py",
+    "test/sso/test_kunlian_directory_client.py",
+    "test/permission/test_f048_resource_api.py",
+    "test/permission/test_f048_worker_runtime.py",
+    "test/permission/test_f048_decision_api.py",
+    "test/permission/test_f048_list_action_cost.py",
+    "test/permission/test_disabled_catalog_action_listing.py",
+    "test/permission/test_f048_api_process_runtime.py",
+    "test/open_api/test_identity_e2e.py",
+    "test/open_api/test_identity_headers.py"
+  ],
+  "ruff": "PASS",
+  "architecture_guard": {
+    "files": 54,
+    "violations": 0,
+    "warnings": 0
+  },
+  "live_redis_fga_gateway_end_to_end": "NOT_RUN",
+  "deployed": false
+}

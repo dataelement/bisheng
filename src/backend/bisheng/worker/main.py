@@ -51,6 +51,9 @@ def worker_alive_beat(all_queues: list[str]):
 def _register_worker_permission_contexts() -> None:
     """Register lazy permission contexts for Celery task execution."""
 
+    from bisheng.kunlian_integration.application.composition import register as register_kunlian_redis
+
+    register_kunlian_redis()
     if not settings.openfga.enabled:
         return
 

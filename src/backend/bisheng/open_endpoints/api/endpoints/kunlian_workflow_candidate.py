@@ -1,7 +1,8 @@
-"""昆联 Workflow 反向调用受信协议端点（kunlian-workflow-candidate-v1）。"""
+"""昆联 Workflow 反向调用受信协议端点(kunlian-workflow-candidate-v1)。"""
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from typing import Any
 from uuid import uuid4
 
@@ -10,9 +11,16 @@ from fastapi.responses import JSONResponse
 from loguru import logger
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from bisheng.common.errcode.open_api import OpenApiAuthError, OpenApiRemovedIdentityInputError
 from bisheng.common.schemas.api import resp_200
 from bisheng.common.services.config_service import settings
-from bisheng.open_api.api.dependencies import open_api_access_context
+from bisheng.kunlian_integration.application.execution import (
+    candidate_lookup_subject,
+    execution_admission,
+    v1_run_subject,
+)
+from bisheng.kunlian_integration.domain.schemas.protocol import MAX_BYTES, ProtocolError, parse_json
+from bisheng.open_api.application.access_context import get_open_api_scope_marker, open_api_access_context
 from bisheng.open_endpoints.api.endpoints.workflow import invoke_workflow as legacy_invoke_workflow
 from bisheng.open_endpoints.domain.schemas.workflow import OpenWorkflowInvokeRequest
 from bisheng.sso_sync.application.kunlian import resolve_kunlian_client_credentials_material
@@ -72,6 +80,31 @@ def _extract_bearer_token(request: Request) -> str:
     return token
 
 
+@asynccontextmanager
+async def _legacy_open_api_context(request, raw_body):
+    """HTTP adaptation of the public application port, preserving old identity checks."""
+
+    async def identity_input_check():
+        if "user_id" in request.query_params or (isinstance(raw_body, dict) and "user_id" in raw_body):
+            raise OpenApiRemovedIdentityInputError()
+
+    try:
+        async with open_api_access_context(
+            authorization=request.headers.get("Authorization"),
+            headers=request.headers.items(),
+            marker=get_open_api_scope_marker(request.scope.get("endpoint")),
+            on_behalf_of=request.headers.get("X-On-Behalf-Of"),
+            end_user=request.headers.get("X-End-User"),
+            connection_scope=request.scope,
+            before_identity_check=identity_input_check,
+            settings_obj=settings,
+        ) as principal:
+            yield principal
+    except OpenApiAuthError as exc:
+        request.scope["open_api_error_code"] = exc.code
+        raise
+
+
 async def _resolve_candidate_user(app, introspected: WorkflowExecutionIntrospection):
     config = settings.sso_sync.kunlian
     connection_id = config.connection_id or "kunlian"
@@ -123,12 +156,18 @@ async def _authenticate_candidate(
     creds = await resolve_kunlian_client_credentials_material(
         oidc_token_url=wf_conf.platform_agent.oidc_token_url,
     )
+    redis_conf = settings.sso_sync.kunlian.redis_v1
+    native_audience = (
+        redis_conf.native_audience or creds.client_id
+        if redis_conf.mode == "managed"
+        else wf_conf.platform_agent.resource_audience or creds.client_id
+    )
     introspected = await introspect_workflow_execution_token(
         oidc_token_url=creds.oidc_token_url,
         client_id=creds.client_id,
         client_secret=creds.client_secret,
         token=token,
-        expected_audience=wf_conf.platform_agent.resource_audience or creds.client_id,
+        expected_audience=native_audience,
         expected_workflow_version_id=expected_workflow_version_id,
         timeout_seconds=wf_conf.platform_agent.list_timeout_seconds,
     )
@@ -168,6 +207,17 @@ def _format_session_payload(row) -> dict[str, Any]:
     return data
 
 
+async def _candidate_session_operation(service, subject, session_id, operation):
+    method = getattr(service, operation)
+    try:
+        return await method(subject, session_id)
+    except RunError as exc:
+        conf = settings.sso_sync.kunlian.redis_v1
+        if str(exc) != "SESSION_NOT_FOUND" or not conf.enabled or conf.mode != "managed":
+            raise
+        return await method(v1_run_subject(subject), session_id)
+
+
 @router.get("/capabilities")
 async def workflow_capabilities():
     return resp_200(
@@ -182,7 +232,15 @@ async def workflow_capabilities():
 @router.post("/invoke")
 async def candidate_or_legacy_invoke(request: Request, response: Response):
     try:
-        raw_body = await request.json()
+        if "X-Kunlian-Execution-Token" in request.headers:
+            body_bytes = bytearray()
+            async for chunk in request.stream():
+                if len(body_bytes) + len(chunk) > MAX_BYTES:
+                    return _error_response(413, "INVALID_INPUT", "Execution request too large")
+                body_bytes.extend(chunk)
+            raw_body = parse_json(bytes(body_bytes))
+        else:
+            raw_body = await request.json()
     except Exception:
         return _error_response(422, "INVALID_INPUT", "Invalid JSON payload")
 
@@ -192,11 +250,15 @@ async def candidate_or_legacy_invoke(request: Request, response: Response):
         or request.headers.get("Idempotency-Key")
         or ""
     ).strip()
-    is_candidate = bool(idem_key) or (isinstance(raw_body, dict) and "workflow_version_id" in raw_body)
+    is_candidate = (
+        bool(idem_key)
+        or "X-Kunlian-Execution-Token" in request.headers
+        or (isinstance(raw_body, dict) and "workflow_version_id" in raw_body)
+    )
 
     if not is_candidate:
         request.scope["endpoint"] = legacy_invoke_workflow
-        async with open_api_access_context(request):
+        async with _legacy_open_api_context(request, raw_body):
             try:
                 legacy_body = OpenWorkflowInvokeRequest.model_validate(raw_body)
             except ValidationError:
@@ -231,25 +293,53 @@ async def candidate_or_legacy_invoke(request: Request, response: Response):
         return _error_response(403, "FORBIDDEN", "Execution subject resolution failed")
 
     operation_key = idem_key or uuid4().hex
+    v1, call_record_id, prior_session_id = None, None, None
+    extra_material = {
+        "kunlian_protocol": "kunlian-workflow-candidate-v1",
+        "context_id": introspected.context_id,
+        "operation_key": operation_key,
+    }
+    if "X-Kunlian-Execution-Token" in request.headers:
+        try:
+            if getattr(introspected, "workflow_id", None) not in (None, run_req.workflow_id):
+                raise ProtocolError("PERMISSION_DENIED")
+            v1 = execution_admission()
+            creds = await resolve_kunlian_client_credentials_material(
+                oidc_token_url=settings.get_workflow_conf().platform_agent.oidc_token_url,
+            )
+            claims, call_record_id, prior_session_id, _ = await v1.admit(request, subject, raw_body, idem_key, creds)
+            subject = v1_run_subject(subject)
+            operation_key = claims.call_id
+            extra_material.update({"kunlian_execution_v1": claims.model_dump(), "operation_key": operation_key})
+        except ProtocolError as exc:
+            status = (
+                503
+                if str(exc) in {"DEPENDENCY_UNAVAILABLE", "SEQUENCE_GAP"}
+                else 409
+                if str(exc) == "EVENT_CONFLICT"
+                else 403
+            )
+            return _error_response(status, str(exc), "Execution admission rejected")
     try:
         service = await _build_candidate_runtime_service(request.app)
-        row, created = await service.submit(
-            subject,
-            operation_key,
-            run_req,
-            allow_platform_agent=True,
-            extra_material={
-                "kunlian_protocol": "kunlian-workflow-candidate-v1",
-                "context_id": introspected.context_id,
-                "operation_key": operation_key,
-            },
-        )
+        if prior_session_id:
+            row, created = await service.query(subject, prior_session_id), False
+        else:
+            row, created = await service.submit(
+                subject,
+                operation_key,
+                run_req,
+                allow_platform_agent=True,
+                extra_material=extra_material,
+            )
     except RunError as exc:
         return _map_run_error(exc)
 
     response.status_code = 202 if created else 200
     payload = _format_session_payload(row)
     payload["operation_key"] = operation_key
+    if v1:
+        await v1.repository.complete_call(call_record_id, row.session_id)
     logger.info(
         "kunlian candidate workflow invoked session_id={} version_id={} replay={} context_id={}",
         sanitize_log_field(row.session_id),
@@ -262,6 +352,8 @@ async def candidate_or_legacy_invoke(request: Request, response: Response):
 
 @router.get("/invocations/{operation_key}")
 async def lookup_invocation(request: Request, operation_key: str):
+    if "X-Kunlian-Execution-Token" in request.headers:
+        return _error_response(403, "PERMISSION_DENIED", "INVOKE credentials cannot query operations")
     try:
         subject, _ = await _authenticate_candidate(request)
     except KunlianInvalidTokenError:
@@ -273,6 +365,7 @@ async def lookup_invocation(request: Request, operation_key: str):
 
     try:
         service = await _build_candidate_runtime_service(request.app)
+        subject = await candidate_lookup_subject(subject, operation_key)
         row = await service.lookup_operation(subject, operation_key)
     except RunError as exc:
         return _map_run_error(exc)
@@ -284,6 +377,8 @@ async def lookup_invocation(request: Request, operation_key: str):
 
 @router.get("/sessions/{session_id}")
 async def get_session(request: Request, session_id: str):
+    if "X-Kunlian-Execution-Token" in request.headers:
+        return _error_response(403, "PERMISSION_DENIED", "INVOKE credentials cannot query sessions")
     try:
         subject, _ = await _authenticate_candidate(request)
     except KunlianInvalidTokenError:
@@ -295,7 +390,7 @@ async def get_session(request: Request, session_id: str):
 
     try:
         service = await _build_candidate_runtime_service(request.app)
-        row = await service.query(subject, session_id)
+        row = await _candidate_session_operation(service, subject, session_id, "query")
     except RunError as exc:
         return _map_run_error(exc)
 
@@ -304,6 +399,8 @@ async def get_session(request: Request, session_id: str):
 
 @router.post("/sessions/{session_id}/cancel")
 async def cancel_session(request: Request, session_id: str, response: Response):
+    if "X-Kunlian-Execution-Token" in request.headers:
+        return _error_response(403, "PERMISSION_DENIED", "INVOKE credentials cannot cancel sessions")
     try:
         subject, _ = await _authenticate_candidate(request)
     except KunlianInvalidTokenError:
@@ -315,7 +412,7 @@ async def cancel_session(request: Request, session_id: str, response: Response):
 
     try:
         service = await _build_candidate_runtime_service(request.app)
-        row = await service.cancel(subject, session_id)
+        row = await _candidate_session_operation(service, subject, session_id, "cancel")
     except RunError as exc:
         return _map_run_error(exc)
 

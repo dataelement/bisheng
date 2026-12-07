@@ -1,0 +1,74 @@
+{
+  "recorded_at": "2026-12-04T09:27:18.743989+00:00",
+  "server": "192.168.106.104",
+  "hostname": "shanghang-node104",
+  "public_origin": "http://110.16.193.170:50055",
+  "ssh": "VERIFIED_WITH_USER_PROVIDED_ACCESS",
+  "redis_from_backend": {
+    "mtls_auth_ping": true,
+    "inbound_pending_count": 0,
+    "cross_application_read": "NOPERM",
+    "reverse_direction_read": "NOPERM"
+  },
+  "oidc_authenticated_invalid_token": {
+    "http_status": 200,
+    "active": false
+  },
+  "directory_authenticated_schema": {
+    "ok": true,
+    "first_page_members": 20,
+    "has_next": true,
+    "request_id": "d0f7b13e9724443717f3c662cf2718e8"
+  },
+  "directory_batch_observed": {
+    "status": "PUBLISHED",
+    "requested_version": 6615,
+    "completed_version": 6615
+  },
+  "test_user_identity_and_f048_use": {
+    "ok": true,
+    "tenant_id": 2,
+    "user_id": 2
+  },
+  "dedicated_workflow": {
+    "workflow_id": "adf7417245304f7e839be985a7cd7a90",
+    "version_id": 23,
+    "name": "e2e-kunlian-20261204-echo",
+    "status": "PUBLISHED",
+    "node_types": [
+      "start",
+      "input",
+      "output",
+      "end"
+    ],
+    "input_keys": [
+      "question"
+    ],
+    "output_keys": [
+      "result"
+    ],
+    "contract_validated": true
+  },
+  "automatic_callback": {
+    "event_id": "workflow-sync-a26b50da36204517b012b425ae5f6eef",
+    "outbox_status": "FAILED",
+    "attempts": 1,
+    "last_http_status": 404
+  },
+  "callback_diagnostic": {
+    "invalid_signature": {
+      "http_status": 401,
+      "request_id": "31918ffc389970f36ec08e9d7ca8fa6e"
+    },
+    "valid_signature": {
+      "http_status": 404,
+      "request_id": "4cb53c3725476641db3f40423aa91c53"
+    },
+    "known_test_event_replay": "NOT_RUN_NO_MATCHING_TEST_EVENT"
+  },
+  "source_hashes_match_local": {
+    "open_endpoints/api/endpoints/kunlian_workflow_candidate.py": "c351e18f0f45968b3b442476a74560dcacddd9c36480d792bd80a8d62f2d70ef",
+    "workflow/domain/clients/kunlian_resources.py": "4b81b395bfb3cbef3648a73e1b03db3194464653448b2314eb43bc726f668eca"
+  },
+  "workflow_execution": "NOT_RUN_WAITING_FOR_KUNLIAN_EXECUTION_TICKET"
+}

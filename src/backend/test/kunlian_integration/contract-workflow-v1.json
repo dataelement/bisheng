@@ -1,0 +1,138 @@
+[
+  {
+    "schema_version": "1.0",
+    "event_id": "10000000-0000-4000-8000-000000000040",
+    "event_type": "identity.tenant.changed",
+    "integration_id": "bisheng-workflow",
+    "producer": "kunlian",
+    "recipient": "bisheng-workflow",
+    "tenant_id": "demo-tenant",
+    "sequence": "1",
+    "occurred_at": "2026-11-27T02:00:00.000Z",
+    "correlation_id": "10000000-0000-4000-8000-000000000040",
+    "causation_id": null,
+    "payload": {
+      "revision": "1",
+      "code": "demo-tenant",
+      "display_name": "联调租户",
+      "status": "ACTIVE"
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "event_id": "10000000-0000-4000-8000-000000000041",
+    "event_type": "processing.result",
+    "integration_id": "bisheng-workflow",
+    "producer": "bisheng-workflow",
+    "recipient": "kunlian",
+    "tenant_id": "demo-tenant",
+    "sequence": "1",
+    "occurred_at": "2026-11-27T02:00:00.000Z",
+    "correlation_id": "10000000-0000-4000-8000-000000000040",
+    "causation_id": "10000000-0000-4000-8000-000000000040",
+    "payload": {
+      "request_event_id": "10000000-0000-4000-8000-000000000040",
+      "result_revision": "1",
+      "status": "APPLIED",
+      "code": "OK",
+      "references": {
+        "external_tenant_id": "demo-tenant-workflow"
+      }
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "event_id": "10000000-0000-4000-8000-000000000042",
+    "event_type": "catalog.resource.changed",
+    "integration_id": "bisheng-workflow",
+    "producer": "bisheng-workflow",
+    "recipient": "kunlian",
+    "tenant_id": "demo-tenant",
+    "sequence": "2",
+    "occurred_at": "2026-11-27T02:00:00.000Z",
+    "correlation_id": "10000000-0000-4000-8000-000000000042",
+    "causation_id": null,
+    "payload": {
+      "resource_type": "WORKFLOW",
+      "resource_id": "demo-workflow",
+      "version_id": "v1",
+      "revision": "1",
+      "display_name": "设备查询本体",
+      "status": "PUBLISHED",
+      "supported_actions": [
+        "VIEW",
+        "EDIT",
+        "EXECUTE"
+      ],
+      "data_mode": "SCOPED",
+      "data_scopes": [
+        {
+          "scope_id": "factory-a-v1",
+          "display_name": "A 工厂设备"
+        }
+      ],
+      "operations": [
+        {
+          "operation_id": "read-workflow",
+          "effect": "READ_ONLY",
+          "execution_modes": [
+            "USER",
+            "AGENT"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "event_id": "10000000-0000-4000-8000-000000000043",
+    "event_type": "processing.result",
+    "integration_id": "bisheng-workflow",
+    "producer": "kunlian",
+    "recipient": "bisheng-workflow",
+    "tenant_id": "demo-tenant",
+    "sequence": "2",
+    "occurred_at": "2026-11-27T02:00:00.000Z",
+    "correlation_id": "10000000-0000-4000-8000-000000000042",
+    "causation_id": "10000000-0000-4000-8000-000000000042",
+    "payload": {
+      "request_event_id": "10000000-0000-4000-8000-000000000042",
+      "result_revision": "1",
+      "status": "APPLIED",
+      "code": "OK",
+      "references": {}
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "event_id": "10000000-0000-4000-8000-000000008102",
+    "event_type": "sync.checkpoint",
+    "integration_id": "bisheng-workflow",
+    "producer": "kunlian",
+    "recipient": "bisheng-workflow",
+    "tenant_id": "demo-tenant",
+    "sequence": "3",
+    "occurred_at": "2026-11-27T02:01:00.000Z",
+    "correlation_id": "10000000-0000-4000-8000-000000008102",
+    "causation_id": null,
+    "payload": {
+      "received_through": "2"
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "event_id": "10000000-0000-4000-8000-000000008103",
+    "event_type": "sync.checkpoint",
+    "integration_id": "bisheng-workflow",
+    "producer": "bisheng-workflow",
+    "recipient": "kunlian",
+    "tenant_id": "demo-tenant",
+    "sequence": "3",
+    "occurred_at": "2026-11-27T02:01:00.000Z",
+    "correlation_id": "10000000-0000-4000-8000-000000008103",
+    "causation_id": null,
+    "payload": {
+      "received_through": "3"
+    }
+  }
+]

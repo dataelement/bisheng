@@ -1,0 +1,32 @@
+{
+  "endpoint": "http://ai-gateway.comlansh.com:30001/api/v1/integrations/bisheng-workflow/snapshots",
+  "method": "POST",
+  "content_type": "application/json",
+  "body": {
+    "event_id": "workflow-sync-a26b50da36204517b012b425ae5f6eef",
+    "workflow_id": "adf7417245304f7e839be985a7cd7a90",
+    "actor_sub": "a190cff1-7ec7-4dd3-90c2-53f6a25deda7",
+    "occurred_at": "2026-12-04T09:20:21Z",
+    "current_version_id": "23",
+    "current_version_name": "v0",
+    "status": 2
+  },
+  "utf8_bytes": 263,
+  "last_http_status": 404,
+  "checks": {
+    "required_fields_present": true,
+    "has_change_field": true,
+    "no_unknown_fields": true,
+    "no_null_values": true,
+    "workflow_id_lower_hex32": true,
+    "occurred_at_utc_seconds": true,
+    "version_pair_present": true,
+    "version_id_string": true,
+    "version_name_nonempty": true,
+    "status_integer_online": true,
+    "under_512_kib": true,
+    "callback_key_id_configured": true,
+    "hmac_key_hex_decodes_32_bytes": true
+  },
+  "all_checks_pass": true
+}

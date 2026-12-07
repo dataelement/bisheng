@@ -80,6 +80,9 @@ _EXCEPTION_HANDLERS = {
 
 
 def _register_permission_runtime_contexts() -> None:
+    from bisheng.kunlian_integration.application.composition import register as register_kunlian_redis
+
+    register_kunlian_redis()
     if not settings.openfga.enabled:
         return
     from bisheng.api.services.f048_permission_runtime import (

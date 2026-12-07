@@ -6,6 +6,7 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field
 
+from bisheng.core.config.kunlian_redis import KunlianRedisConf
 from bisheng.core.config.kunlian_scope import allows_scope_claims, resolve_scope_pairs
 
 
@@ -13,6 +14,7 @@ class KunlianConf(BaseModel):
     """只声明受控配置。未就绪不允许开启昆联登录。"""
 
     directory_enabled: bool = False
+    redis_v1: KunlianRedisConf = Field(default_factory=KunlianRedisConf)
     login_enabled: bool = False
     connection_id: str = ""
     policy_revision: int = Field(default=1, ge=1, strict=True)

@@ -41,6 +41,7 @@ class KunlianIdentityApplication:
         multi_tenant_enabled: bool,
         onboarding=None,
         timeout_seconds: float = 10,
+        admission_reader=None,
     ):
         self.repository = repository
         self.config = config
@@ -49,6 +50,7 @@ class KunlianIdentityApplication:
         self.multi_tenant_enabled = multi_tenant_enabled
         self.onboarding = onboarding
         self.timeout_seconds = timeout_seconds
+        self.admission_reader = admission_reader
 
     async def resolve(self, connection_id: str, external_tenant_id: str, external_user_id: str) -> UserPayload:
         if (
@@ -106,20 +108,27 @@ class KunlianIdentityApplication:
         ) != (connection_id, external_tenant_id):
             raise KunlianBindingConflictError()
         batch = facts.published_batch
+        if self.admission_reader is not None:
+            uid = await self.admission_reader(external_tenant_id, self.config.issuer, external_user_id)
+            if uid != facts.binding.local_user_id:
+                raise KunlianIdentityUnavailableError()
         now = self.repository.clock()
         if (
             batch is None
             or batch.status != "PUBLISHED"
             or batch.completed_at is None
             or batch.completed_at > now
-            or (now - batch.completed_at).total_seconds() > self.config.max_directory_age_seconds
+            or (
+                self.admission_reader is None
+                and (now - batch.completed_at).total_seconds() > self.config.max_directory_age_seconds
+            )
             or facts.binding.local_user_id is None
             or not facts.mapping.materialized
             or facts.binding.projection_status != "SUCCEEDED"
             or facts.binding.projected_revision != facts.binding.source_revision
         ):
             raise KunlianDirectoryNotReadyError()
-        if self.onboarding is not None:
+        if self.onboarding is not None and self.admission_reader is None:
             # Only the read-side qualification method; never run/provision/recover.
             current = await self.onboarding.current_qualification(facts.binding)
         else:
@@ -150,6 +159,7 @@ async def get_kunlian_identity_application(app) -> KunlianIdentityApplication:
     services. It intentionally does not require runtime.api_bindings().login.
     """
     from bisheng.common.services.config_service import settings
+    from bisheng.kunlian_integration.application.composition import identity_admission
     from bisheng.sso_sync.application.runtime import get_runtime_provider
 
     services = await get_runtime_provider(app).worker_services()
@@ -160,4 +170,5 @@ async def get_kunlian_identity_application(app) -> KunlianIdentityApplication:
         tenant_owner=services.projection.tenant_owner,
         multi_tenant_enabled=settings.multi_tenant.enabled,
         onboarding=services.onboarding,
+        admission_reader=identity_admission(services.config),
     )

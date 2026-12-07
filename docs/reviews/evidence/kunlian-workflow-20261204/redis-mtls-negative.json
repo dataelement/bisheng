@@ -1,0 +1,5 @@
+{
+  "check": "redis_without_client_certificate",
+  "status": "PASS",
+  "outcome": "TLS_REJECTED_MISSING_CLIENT_CERTIFICATE"
+}

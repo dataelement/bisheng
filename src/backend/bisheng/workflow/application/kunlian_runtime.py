@@ -43,6 +43,12 @@ class KunlianRuntimeService(WorkflowInvocationService):
         allow_platform_agent: bool = False,
         extra_material: dict | None = None,
     ):
+        from bisheng.common.services.config_service import settings
+
+        redis_conf = settings.sso_sync.kunlian.redis_v1
+        if redis_conf.mode == "managed" and any(b.workflow_id == body.workflow_id for b in redis_conf.workflows):
+            if not isinstance(extra_material, dict) or "kunlian_execution_v1" not in extra_material:
+                raise RunError("FORBIDDEN")
         await self.authorize(subject, body.workflow_id)
         record, created = await to_thread(
             self.repository.admit,
@@ -69,7 +75,27 @@ class KunlianRuntimeService(WorkflowInvocationService):
         if row is None:
             raise RunError("SESSION_NOT_FOUND")
         await self.authorize(subject, row.workflow_id)
+        await self._revalidate_v1(row)
         return row
+
+    async def _authorized_row(self, subject, session_id):
+        row = await super()._authorized_row(subject, session_id)
+        await self._revalidate_v1(row)
+        return row
+
+    @staticmethod
+    async def _revalidate_v1(row, *, executing=False):
+        if not isinstance(row.material, dict) or "kunlian_execution_v1" not in row.material:
+            return
+        from bisheng.kunlian_integration.application.execution import revalidate_execution_material
+        from bisheng.kunlian_integration.domain.schemas.protocol import ProtocolError
+
+        try:
+            await revalidate_execution_material(row.material, require_unexpired=executing)
+        except ProtocolError as exc:
+            raise RunError(
+                "UNAVAILABLE" if str(exc) in {"SEQUENCE_GAP", "DEPENDENCY_UNAVAILABLE"} else "FORBIDDEN"
+            ) from exc
 
     async def answer(self, subject, session_id, interaction_id, key, body):
         row = await self._authorized_row(subject, session_id)
@@ -80,6 +106,13 @@ class KunlianRuntimeService(WorkflowInvocationService):
         return await super().answer(subject, session_id, interaction_id, key, body)
 
     async def authorize_run(self, row):
+        from bisheng.common.services.config_service import settings
+
+        conf = settings.sso_sync.kunlian.redis_v1
+        if conf.mode == "managed" and any(b.workflow_id == row.workflow_id for b in conf.workflows):
+            if not isinstance(row.material, dict) or "kunlian_execution_v1" not in row.material:
+                raise RunError("FORBIDDEN")
+        await self._revalidate_v1(row, executing=True)
         identity = (row.material or {}).get("kunlian_identity")
         if not isinstance(identity, dict):
             raise RunError("FORBIDDEN")
@@ -112,9 +145,7 @@ class KunlianRuntimeService(WorkflowInvocationService):
         run_async_task(lambda: self.authorize_run(row))
 
 
-def create_kunlian_runtime_service(
-    *, resolve_user, dispatch, repository=None, resolve_candidate_user=None
-):
+def create_kunlian_runtime_service(*, resolve_user, dispatch, repository=None, resolve_candidate_user=None):
     """Explicit composition port also usable by independent workers/tests."""
 
     async def allow_operation(subject, workflow_id, operation):
@@ -162,7 +193,7 @@ async def get_kunlian_runtime_service(app=None):
             raise RunError("UNAVAILABLE" if exc.http_status >= 500 else "FORBIDDEN") from exc
 
     async def resolve_candidate(subject):
-        # 候选 OIDC 协议运行使用 introspect 返回的 context_id，没有 API Key credential_id
+        # 候选 OIDC 协议运行使用 introspect 返回的 context_id,没有 API Key credential_id
         facts = (await read_current_person_facts([subject.user_id])).get(subject.user_id, {})
         if facts.get("state") != "active" or facts.get("tenant_id") != subject.tenant_id:
             raise RunError("FORBIDDEN")

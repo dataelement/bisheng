@@ -1,0 +1,72 @@
+{
+  "checked_at": "2026-12-04T04:43:30.631423+00:00",
+  "application": "bisheng-workflow",
+  "checks": [
+    {
+      "check": "oidc_discovery",
+      "status": "PASS",
+      "http_status": 200
+    },
+    {
+      "check": "oidc_jwks",
+      "status": "PASS",
+      "http_status": 200
+    },
+    {
+      "check": "user_directory_without_key",
+      "status": "PASS",
+      "http_status": 400
+    },
+    {
+      "check": "workflow_capabilities",
+      "status": "PASS",
+      "http_status": 200
+    },
+    {
+      "check": "workflow_health",
+      "status": "PASS",
+      "http_status": 200
+    },
+    {
+      "check": "workflow_lookup_without_token",
+      "status": "PASS",
+      "http_status": 401
+    },
+    {
+      "check": "workflow_session_without_token",
+      "status": "PASS",
+      "http_status": 401
+    },
+    {
+      "check": "redis_v1_identity_query",
+      "status": "BLOCKED",
+      "http_status": 404,
+      "outcome": "NOT_DEPLOYED"
+    },
+    {
+      "check": "redis_v1_gateway_query",
+      "status": "BLOCKED",
+      "http_status": 404,
+      "outcome": "NOT_DEPLOYED"
+    },
+    {
+      "check": "redis_mtls_auth_ping",
+      "status": "PASS"
+    },
+    {
+      "check": "redis_inbound_group",
+      "status": "PASS",
+      "pending_count": 0
+    },
+    {
+      "check": "redis_cross_application_acl",
+      "status": "PASS",
+      "outcome": "NOPERM"
+    },
+    {
+      "check": "redis_reverse_direction_acl",
+      "status": "PASS",
+      "outcome": "NOPERM"
+    }
+  ]
+}

@@ -43,6 +43,7 @@ class KunlianSessionService:
         csrf_secret: SecretStr | None = None,
         clock=None,
         onboarding=None,
+        admission_reader=None,
     ):
         self.repository = repository
         self.config = config
@@ -53,6 +54,7 @@ class KunlianSessionService:
         self.csrf_secret = csrf_secret
         self.clock = clock or repository.clock
         self.onboarding = onboarding
+        self.admission_reader = admission_reader
 
     def _policy(self, facts):
         if self.config.readiness_reasons(multi_tenant_enabled=self.multi_tenant_enabled):
@@ -68,7 +70,10 @@ class KunlianSessionService:
             or batch.batch_id != facts.connection.active_batch_id
             or batch.completed_at is None
             or batch.completed_at > self.clock()
-            or (self.clock() - batch.completed_at).total_seconds() > self.config.max_directory_age_seconds
+            or (
+                self.admission_reader is None
+                and (self.clock() - batch.completed_at).total_seconds() > self.config.max_directory_age_seconds
+            )
         ):
             raise KunlianDirectoryNotReadyError()
         if (
@@ -137,7 +142,7 @@ class KunlianSessionService:
                     current_tenant = await self.tenant_owner.read_current_tenant(user.user_id, mapping)
                 if current_tenant != tenant_id:
                     raise KunlianIdentityUnavailableError()
-                if self.onboarding is not None:
+                if self.onboarding is not None or self.admission_reader is not None:
                     from bisheng.common.errcode.user import UserNoRoleForLoginError, UserNoWebMenuForLoginError
 
                     try:
@@ -173,7 +178,13 @@ class KunlianSessionService:
             raise KunlianDependencyUnavailableError() from None
 
     async def _current_user(self, facts):
-        if self.onboarding is not None:
+        if self.admission_reader is not None:
+            uid = await self.admission_reader(
+                facts.binding.external_tenant_id, facts.binding.issuer, facts.binding.subject
+            )
+            if uid != facts.binding.local_user_id:
+                raise KunlianIdentityUnavailableError()
+        if self.onboarding is not None and self.admission_reader is None:
             return await self.onboarding.current_qualification(facts.binding)
         return await self.user_owner.read_current_qualification(
             facts.binding.local_user_id, identity_key=facts.binding.identity_key

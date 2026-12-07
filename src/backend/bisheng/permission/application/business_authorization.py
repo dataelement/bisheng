@@ -16,6 +16,7 @@ from bisheng.permission.application.access import (
     get_f048_resource_registry,
     get_f048_runtime,
 )
+from bisheng.permission.application.business_constraints import business_constraints_allow
 from bisheng.permission.application.identity import (
     LoginPermissionIdentity,
     resolve_permission_actor,
@@ -39,6 +40,8 @@ async def check_business_action(
     """Check one business-verified resource through the sole F048 facade."""
 
     actor = actor or await resolve_permission_actor(login_user)
+    if not await business_constraints_allow(actor, resource_type, str(resource_id), action):
+        return False
     if action in {"visible", "use"} and resource_type in {"workflow", "assistant"}:
         from bisheng.public_endpoints.domain.services.guest_policy import (
             ensure_guest_link_enabled,
@@ -134,7 +137,16 @@ async def batch_check_business_actions(
         # therefore paid 500 resolutions to reach a foregone conclusion.
         # F066: a narrowed token pays the full path instead — the runtime is
         # where the data-scope denial lives, and it must not be skipped.
-        return {resource_id: frozenset(normalized_actions) for resource_id in normalized_ids}
+        return {
+            resource_id: frozenset(
+                [
+                    action
+                    for action in normalized_actions
+                    if await business_constraints_allow(actor, resource_type, resource_id, action)
+                ]
+            )
+            for resource_id in normalized_ids
+        }
 
     registry = await get_f048_resource_registry()
     result: dict[str, set[str]] = {resource_id: set() for resource_id in normalized_ids}

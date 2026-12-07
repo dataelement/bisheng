@@ -248,6 +248,9 @@ class KunlianRuntimeProvider:
                 )
             if not config.readiness_reasons(multi_tenant_enabled=multi_tenant_enabled) and not secret_readiness():
                 self._idp = KunlianOidcClient(config, client_secret=secrets["client_secret_reference"])
+                from bisheng.kunlian_integration.application.composition import identity_admission
+
+                redis_admission = identity_admission(config)
                 sessions = KunlianSessionApplication(
                     KunlianSessionService(
                         repository,
@@ -258,6 +261,7 @@ class KunlianRuntimeProvider:
                         multi_tenant_enabled=multi_tenant_enabled,
                         csrf_secret=secrets["csrf_secret_reference"],
                         onboarding=onboarding,
+                        admission_reader=redis_admission,
                     )
                 )
                 trust = KunlianInternalTrust(
@@ -278,6 +282,7 @@ class KunlianRuntimeProvider:
                         multi_tenant_enabled=multi_tenant_enabled,
                         allow_multi_login=allow_multi_login is True,
                         onboarding=onboarding,
+                        admission_reader=redis_admission,
                     )
                 )
             self.directory_service = directory

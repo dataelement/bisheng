@@ -47,6 +47,36 @@ acceptance are separate delivery states.
 
 ## Diagnostic Scripts
 
+### `kunlian_workflow_integration.py`
+
+Runs the registered Kunlian workflow interfaces from an external caller. It does
+not load application settings or open business databases. `preflight` checks OIDC,
+workflow capabilities, authentication refusal, Redis mTLS/PING and the workflow
+consumer group's pending count. It does not publish, consume, claim or acknowledge
+shared Stream messages. The future Redis v1 query endpoints returning 404 are
+reported as blocked, separately from existing interfaces.
+
+Run from `src/backend`, with private JSON credential files owned by the current
+user and mode 0600:
+
+```bash
+python scripts/kunlian_workflow_integration.py --output /tmp/kunlian-preflight.json preflight \
+  --redis-credentials-file /run/secrets/kunlian-workflow-redis.json \
+  --idp-origin http://ai-idp.comlansh.com:30001 \
+  --gateway-origin http://ai-gateway.comlansh.com:30001 \
+  --workflow-origin http://110.16.193.170:50055
+```
+
+`run --manifest /run/secrets/kunlian-workflow-run.json` uses an explicit test
+workflow, fixed version, input, token-file path and stable `e2e-kunlian-` operation
+key. It checks the original operation, submits the same key for the server's
+parameter-conflict check, and polls the original operation. A lost response is
+reported as pending; resume with the same manifest, never a new operation key.
+Evidence excludes credentials, inputs and business results. Exit 0 means checks
+passed, 1 means a failed check, and 2 means blocked/pending work. See
+`docs/deployment-kunlian/workflow-integration-20261204.md` for the manifest format
+and actual integration status.
+
 ### `measure_dsh_model_audit.py`
 
 Post-development DSH audit timing probe for the **disposable loopback fixture only**.

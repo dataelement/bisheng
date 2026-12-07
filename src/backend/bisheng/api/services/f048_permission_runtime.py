@@ -151,6 +151,9 @@ def build_f048_resource_composition(
     which every Linsight/Celery task does.
     """
 
+    from bisheng.kunlian_integration.application.composition import register as register_kunlian_redis
+
+    register_kunlian_redis()
     application = F048ApplicationPermissionAdapter(
         loader=ApplicationDaoPermissionLoader(runtime),
         permission=runtime,

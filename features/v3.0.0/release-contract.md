@@ -462,3 +462,11 @@ Mock 优先交付，保留 `TODO [F119][EXT-NN]`。真实协议适配 T041—T04
 - 新错误码 **26074**：OpenApiKunlianRateLimitedError，昆联专用请求速率超限HTTP429；已核对原Owner未占用并补三语，不复用模型服务限流错误。
 - 本地联合回归checkpoint205项通过，Python实际3.14；3.11、MySQL/DM8、真实权限/Broker与昆联联调未执行，不计完整交付。
 
+## F134 昆联 Workflow Redis v1（2026-12-04；本地代码，未部署）
+
+- 用户要求按 2026-12-03 接口契约先开发，环境问题后续协调；只覆盖当前分支的 bisheng-workflow。
+- [规格](./134-kunlian-redis-v1/spec.md)、[设计](./134-kunlian-redis-v1/design.md)、[任务](./134-kunlian-redis-v1/tasks.md)、[QA 用例](./134-kunlian-redis-v1/test-cases.md)和[验证](./134-kunlian-redis-v1/verification.md)记录真实边界。
+- 新领域拥有 kl_v1_* 控制面对象和调用墓碑；身份账户仍归原 Owner，资源仍归 Workflow，授权与最终生效仍归 F048。未新增全局业务错误码或改旧表。
+- 默认关闭。Shadow 仅隔离对比；managed 需显式冻结旧源、建立身份/目录基线和登记授权执行者。首版仅 USER、固定版本、可验证无数据来源的纯文本调用；EDIT/AGENT/SCOPED 明确不公布。
+- 未完成真实 Redis/MySQL/DM8/OpenFGA/网关/昆联 v1 端到端验收，不能据本地测试计为上线就绪。
+

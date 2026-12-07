@@ -1,0 +1,41 @@
+# Merge into the existing sso_sync.kunlian section. All native SSO registration
+# remains required. This example contains NO delivered credentials.
+sso_sync:
+  kunlian:
+    redis_v1:
+      enabled: false
+      mode: shadow
+      host: redis.example.test
+      port: 30000
+      username: kl-int-bisheng-workflow
+      password_reference: env:KUNLIAN_REDIS_PASSWORD
+      ca_file: /run/secrets/kunlian/ca.crt
+      cert_file: /run/secrets/kunlian/workflow.crt
+      key_file: /run/secrets/kunlian/workflow.key
+      stream_prefix: "kl:integration:v1:test:"
+      control_tenant_id: demo-tenant
+      tenant_bindings:
+        demo-tenant: 2 # Example only: replace with a verified local test tenant.
+      user_bindings:
+        - tenant_id: demo-tenant
+          issuer: https://identity.example
+          subject: demo-user
+          local_user_id: 5 # Existing mapped account, never inferred from its name.
+      role_bindings:
+        demo-member: [workflow.read]
+      workflows:
+        - tenant_id: demo-tenant
+          workflow_id: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          operation_id: invoke
+          # Existing non-global account authorized by F048 to manage THIS flow.
+          # Required before selecting managed mode; never used as the run user.
+          projection_user_id: null
+          grant_models:
+            "EXECUTE|VIEW": replace-with-reviewed-f048-model
+      legacy_identity_writes_frozen: false
+      execution_enabled: false
+      native_audience: "" # Default to this workflow OIDC client_id in managed mode.
+      execution_audience: ""
+      execution_sender_thumbprints: {}
+      gateway_networks: []
+      gateway_proof_secret_reference: env:KUNLIAN_GATEWAY_PROOF_SECRET

@@ -40,6 +40,7 @@ _EXCLUDED_TABLES: set[str] = {"user_tenant", "channel_info_source"}
 # exactly how knowledgefile / flowversion / roleaccess / userrole / ...
 # kept writing child-tenant resources to root in v2.5.
 _TENANT_AWARE_MODEL_MODULES = (
+    "bisheng.kunlian_integration.domain.models.redis_v1",
     "bisheng.workflow.domain.models.platform_agent_execution",
     "bisheng.workflow.domain.models.kunlian_registration",
     "bisheng.sso_sync.domain.models.kunlian",

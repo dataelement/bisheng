@@ -1,0 +1,29 @@
+{
+  "date": "2026-12-07",
+  "branch": "feat/v3.0.0/118-kunlian-integration",
+  "base_commit": "778817048d79cd6b0c40fa119dd0df5f3d9e2113",
+  "workspace": "/Users/zhangguoqing/works/bisheng/.worktrees/kunlian-integration-20261207",
+  "recovered_from": "/private/tmp/bisheng-kunlian-review-20261202",
+  "recovered_missing_baseline_paths": 8757,
+  "pytest": {
+    "total": 281,
+    "passed": 280,
+    "failed": 1,
+    "exit_code": 1,
+    "failures": [
+      {
+        "test": "test.permission.test_f048_api_process_runtime.test_api_runtime_injects_facade_into_business_loaders",
+        "error": "AttributeError: 'SkillPermissionAdapter' object has no attribute '_loader'"
+      }
+    ],
+    "new_adapter_tests_passed": 67
+  },
+  "ruff_check": "PASS",
+  "ruff_format": "PASS",
+  "arch_guard": {
+    "files": 54,
+    "violations": 0,
+    "warnings": 0
+  },
+  "new_code_deployed": false
+}

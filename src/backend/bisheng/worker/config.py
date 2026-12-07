@@ -21,6 +21,15 @@ task_routes.setdefault("bisheng.worker.sso_sync.tasks.*", {"queue": "celery"})
 redis_backend_health_check_interval = 5
 
 beat_schedule = dict(settings.celery_task.beat_schedule)
+if settings.sso_sync.kunlian.redis_v1.enabled:
+    beat_schedule.setdefault(
+        "kunlian-redis-v1",
+        {
+            "task": "kunlian.redis_v1.tick",
+            "schedule": 5.0,
+            "options": {"queue": "celery", "headers": {"tenant_id": 1}},
+        },
+    )
 beat_schedule.setdefault(
     "kunlian-formal-run-recovery",
     {
@@ -46,7 +55,7 @@ if settings.sso_sync.kunlian.connection_id:
             "options": {"queue": "celery", "headers": {"tenant_id": 1}},
         },
     )
-if settings.sso_sync.kunlian.directory_enabled:
+if settings.sso_sync.kunlian.directory_enabled and settings.sso_sync.kunlian.redis_v1.mode != "managed":
     beat_schedule.setdefault(
         "kunlian-directory-recovery",
         {

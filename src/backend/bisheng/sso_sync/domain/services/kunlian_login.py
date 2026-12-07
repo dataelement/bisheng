@@ -132,6 +132,7 @@ class KunlianLoginService:
         clock=None,
         timeout_seconds=15,
         onboarding=None,
+        admission_reader=None,
     ):
         self.repository = repository
         self.config = config
@@ -146,6 +147,7 @@ class KunlianLoginService:
         self.clock = clock or repository.clock
         self.timeout_seconds = timeout_seconds
         self.onboarding = onboarding
+        self.admission_reader = admission_reader
 
     async def _login_qualification(self, identity):
         from bisheng.common.errcode.sso_sync import (
@@ -173,19 +175,26 @@ class KunlianLoginService:
         if facts.mapping is None:
             raise KunlianDirectoryNotReadyError()
         batch = facts.published_batch
+        if self.admission_reader is not None:
+            uid = await self.admission_reader(identity.tenant_id, identity.issuer, identity.subject)
+            if uid != facts.binding.local_user_id:
+                raise KunlianIdentityUnavailableError()
         if (
             batch is None
             or batch.status != "PUBLISHED"
             or batch.completed_at is None
             or batch.completed_at > self.clock()
-            or (self.clock() - batch.completed_at).total_seconds() > self.config.max_directory_age_seconds
+            or (
+                self.admission_reader is None
+                and (self.clock() - batch.completed_at).total_seconds() > self.config.max_directory_age_seconds
+            )
             or facts.binding.local_user_id is None
             or not facts.mapping.materialized
             or facts.binding.projection_status != "SUCCEEDED"
             or facts.binding.projected_revision != facts.binding.source_revision
         ):
             raise KunlianDirectoryNotReadyError()
-        if self.onboarding is not None:
+        if self.onboarding is not None and self.admission_reader is None:
             current = await self.onboarding.current_qualification(facts.binding)
         else:
             current = await self.user_owner.read_current_qualification(
