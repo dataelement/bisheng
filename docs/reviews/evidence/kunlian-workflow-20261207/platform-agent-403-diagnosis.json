@@ -1,0 +1,408 @@
+{
+  "checked_at": "2026-12-07T12:08:52.627310+00:00",
+  "date": "2026-12-07",
+  "workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
+  "operation_id": "0b99849647a24dc6b4912868480d538c",
+  "scope": "EXISTING_NATIVE_HTTP_AND_PLATFORM_AGENT_PREPARATION; NOT_REDIS_V1",
+  "changes": {
+    "business_code": false,
+    "runtime_configuration": false,
+    "roles_or_grants": false,
+    "new_workflow_version": false,
+    "packet_capture": "40 seconds of method/path/status metadata only; no raw packets or credentials saved"
+  },
+  "platform_admin": {
+    "domain": "TENANT",
+    "identity_id": "a190cff1-7ec7-4dd3-90c2-53f6a25deda7",
+    "roles": [
+      {
+        "code": "TENANT_ADMIN",
+        "status": "ACTIVE"
+      }
+    ],
+    "permissions_count": 158,
+    "relevant_permission_scopes": {
+      "asset.read": [
+        "TENANT_ALL"
+      ],
+      "tenant.agent.debug": [
+        "TENANT_ALL"
+      ],
+      "tenant.agent.use": [
+        "TENANT_ALL"
+      ],
+      "workflow.create": [
+        "TENANT_ALL"
+      ]
+    }
+  },
+  "workflow_creation": {
+    "operation_id": "0b99849647a24dc6b4912868480d538c",
+    "status": "SUCCEEDED",
+    "workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
+    "version_id": "22",
+    "source_origin": "http://110.16.193.170:50055",
+    "publication_status": "ONLINE",
+    "current_version_id": "25",
+    "current_version_name": "e2e-echo-ui-20261207",
+    "metadata_ready": true,
+    "refresh_pending": false,
+    "can_manage_access": true,
+    "can_edit_access": true
+  },
+  "model": {
+    "code": "model-166f91d8-575b-4e08-aabe-2ab3fccd0f0b",
+    "name": "Qwen3.8 191 开发模型",
+    "model_version_id": "72fcfbb1-8cfb-46f8-90e8-3bde5947746f",
+    "context_tokens": 32768,
+    "output_tokens": 8192,
+    "source": "platform",
+    "model_id": "166f91d8-575b-4e08-aabe-2ab3fccd0f0b",
+    "unavailable_reason": ""
+  },
+  "formal_test_prepare": {
+    "path": "/tenant/console/studio/workflow-creations/0b99849647a24dc6b4912868480d538c/tests",
+    "idempotency_key": "e2e-kunlian-final-trace-test25-20261207-01",
+    "request_body": {
+      "model": "model-166f91d8-575b-4e08-aabe-2ab3fccd0f0b",
+      "model_source": "platform"
+    },
+    "http_status": 403,
+    "body": {
+      "code": "PERMISSION_DENIED",
+      "message": "PERMISSION_DENIED",
+      "data": null,
+      "request_id": "a362a1a40c40e22ae581f836ffe4511d"
+    }
+  },
+  "tool_definition_sync": {
+    "path": "/tenant/api/studio/workflow-creations/0b99849647a24dc6b4912868480d538c/tool",
+    "idempotency_key": "e2e-kunlian-final-trace-tool25-20261207-01",
+    "request_body": {},
+    "http_status": 409,
+    "body": {
+      "code": "STATE_CONFLICT",
+      "message": "STATE_CONFLICT",
+      "data": null,
+      "request_id": "02c19377ed4ae883389b00bb24236113"
+    }
+  },
+  "control_management": {
+    "path": "/tenant/api/studio/workflow-creations/0b99849647a24dc6b4912868480d538c/management",
+    "idempotency_key": null,
+    "request_body": null,
+    "http_status": 200,
+    "body": {
+      "code": "OK",
+      "message": "success",
+      "data": {
+        "management_id": "",
+        "status": "",
+        "error_code": "",
+        "publication_status": "ONLINE",
+        "current_version_id": "25",
+        "verified_at": "2026-12-07T11:39:42.126571Z",
+        "versions": [
+          {
+            "id": "25",
+            "name": "e2e-echo-ui-20261207",
+            "current": true
+          },
+          {
+            "id": "24",
+            "name": "e2e-echo-20261207",
+            "current": false
+          },
+          {
+            "id": "22",
+            "name": "v0",
+            "current": false
+          }
+        ],
+        "current_version_name": "e2e-echo-ui-20261207"
+      },
+      "request_id": "a12b41c3998bbef8c6128d1e6501094b"
+    }
+  },
+  "request_shape_check": {
+    "matches_loaded_frontend": true,
+    "frontend_asset": "0bass9623nd66.js",
+    "module": 722407,
+    "body_fields": [
+      "model",
+      "model_source"
+    ],
+    "workflow_id_and_version_not_sent_in_prepare_body": true,
+    "csrf_response_header_matches_cookie_and_session_body": true,
+    "csrf_refresh_immediate_prepare_also_denied": {
+      "http_status": 403,
+      "request_id": "1c83ba879a42dfff97bedb9502981a19"
+    }
+  },
+  "console_route_reads": [
+    {
+      "path": "/tenant/console/studio/agents?page_size=1",
+      "http_status": 200,
+      "code": "OK",
+      "request_id": "4ed88913a0485c7caf7e069e5fc46ab5",
+      "data_keys": [
+        "items",
+        "next_page_token"
+      ],
+      "items_count": 1
+    },
+    {
+      "path": "/tenant/console/studio/workflow-creations?page_size=1",
+      "http_status": 200,
+      "code": "OK",
+      "request_id": "50a3ef0e02045d740b09877915d426a2",
+      "data_keys": [
+        "items",
+        "next_page_token"
+      ],
+      "items_count": 1
+    }
+  ],
+  "same_test_body_at_management_api_prefix": {
+    "path": "/tenant/api/studio/workflow-creations/0b99849647a24dc6b4912868480d538c/tests",
+    "http_status": 404,
+    "code": "NOT_FOUND",
+    "request_id": "41df7142a6f04c4b40c1e0cb1b986177"
+  },
+  "native_metadata_trace": [
+    {
+      "step": "metadata_capture",
+      "ready": true,
+      "duration_seconds": 40,
+      "scope": "api-v2-method-path-status-only-no-credentials-or-raw-packets"
+    },
+    {
+      "step": "http_request",
+      "method": "GET",
+      "path": "/api/v2/kunlian/workflows/7d51e7f9c84f4a2aac5decc77ff74456/versions",
+      "query_keys": [
+        "user_account"
+      ],
+      "query": {
+        "user_account": [
+          "毕昇-WORKFLOW"
+        ]
+      },
+      "trace": {},
+      "at_epoch": 1796645347.7017016
+    },
+    {
+      "step": "http_response",
+      "path": "/api/v2/kunlian/workflows/7d51e7f9c84f4a2aac5decc77ff74456/versions",
+      "status_line": "HTTP/1.1 200 OK",
+      "at_epoch": 1796645347.9291048
+    },
+    {
+      "step": "metadata_capture",
+      "completed": true,
+      "matched_connections": 1
+    }
+  ],
+  "trace_limitations": [
+    "Captures the target backend container v2 ingress and egress for this 40 second window only.",
+    "Does not inspect the platform backend, other execution destinations, or its internal permission/configuration decisions.",
+    "Host clocks differ; sequential positive control and capture window were used instead of equating absolute timestamps."
+  ],
+  "native_identity_permissions_schema_and_audit": [
+    {
+      "step": "current_identity",
+      "actor": "existing_admin",
+      "local_user_id": 2,
+      "local_tenant_id": 2
+    },
+    {
+      "step": "f048_business_action",
+      "actor": "existing_admin",
+      "action": "visible",
+      "allowed": true
+    },
+    {
+      "step": "f048_business_action",
+      "actor": "existing_admin",
+      "action": "edit",
+      "allowed": true
+    },
+    {
+      "step": "f048_business_action",
+      "actor": "existing_admin",
+      "action": "use",
+      "allowed": true
+    },
+    {
+      "step": "published_schema",
+      "actor": "existing_admin",
+      "requested_version": null,
+      "ok": true,
+      "descriptor": {
+        "workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
+        "workflow_version_id": "25",
+        "name": "功能测试101",
+        "description": "UI-compatible text echo integration smoke; only input tab metadata added.",
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "question": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "question"
+          ],
+          "additionalProperties": false
+        },
+        "output_schema": {
+          "type": "object",
+          "properties": {
+            "result": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "result"
+          ]
+        }
+      }
+    },
+    {
+      "step": "published_schema",
+      "actor": "existing_admin",
+      "requested_version": 25,
+      "ok": true,
+      "descriptor": {
+        "workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
+        "workflow_version_id": "25",
+        "name": "功能测试101",
+        "description": "UI-compatible text echo integration smoke; only input tab metadata added.",
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "question": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "question"
+          ],
+          "additionalProperties": false
+        },
+        "output_schema": {
+          "type": "object",
+          "properties": {
+            "result": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "result"
+          ]
+        }
+      }
+    },
+    {
+      "step": "published_schema",
+      "actor": "existing_admin",
+      "requested_version": 22,
+      "ok": false,
+      "error_type": "WorkflowRegistrationConflict",
+      "error_code": 10571,
+      "http_status": 409
+    },
+    {
+      "step": "current_identity",
+      "actor": "test_member",
+      "local_user_id": 23,
+      "local_tenant_id": 2
+    },
+    {
+      "step": "f048_business_action",
+      "actor": "test_member",
+      "action": "visible",
+      "allowed": true
+    },
+    {
+      "step": "f048_business_action",
+      "actor": "test_member",
+      "action": "edit",
+      "allowed": true
+    },
+    {
+      "step": "f048_business_action",
+      "actor": "test_member",
+      "action": "use",
+      "allowed": true
+    },
+    {
+      "step": "native_http_audits",
+      "count": 10,
+      "rows": [
+        {
+          "audit_id": "84daf6c72c504c749111234f4300c377",
+          "create_time": "2026-12-07 20:09:07",
+          "operator_id": 2,
+          "metadata": {
+            "method": "GET",
+            "route": "/api/v2/kunlian/workflows/{workflow_id}/versions",
+            "target_id": "7d51e7f9c84f4a2aac5decc77ff74456",
+            "trace_id": "47b6f8e7127f458e8b0e32d97f3805d9",
+            "state": "FINISHED",
+            "http_status": 200
+          }
+        },
+        {
+          "audit_id": "369aa355239a403d82f9e0e1571d69ef",
+          "create_time": "2026-12-07 20:01:44",
+          "operator_id": 2,
+          "metadata": {
+            "method": "GET",
+            "route": "/api/v2/kunlian/workflows/{workflow_id}/versions",
+            "target_id": "7d51e7f9c84f4a2aac5decc77ff74456",
+            "trace_id": "844363be53ed430b97255b2409beb0b5",
+            "state": "FINISHED",
+            "http_status": 200
+          }
+        },
+        {
+          "audit_id": "ab63cb47e7a54170ba1f46dadcf05656",
+          "create_time": "2026-12-07 20:00:18",
+          "operator_id": 2,
+          "metadata": {
+            "method": "GET",
+            "route": "/api/v2/kunlian/workflows/{workflow_id}/versions",
+            "target_id": "7d51e7f9c84f4a2aac5decc77ff74456",
+            "trace_id": "9d36fd4dcac04783bc56870b2f967ffe",
+            "state": "FINISHED",
+            "http_status": 200
+          }
+        }
+      ]
+    }
+  ],
+  "platform_audit": {
+    "platform_endpoint_status": 200,
+    "tenant_endpoint_status": 200,
+    "workflow_test_or_tool_denial_details_found": false,
+    "only_returned_pages_checked": true
+  },
+  "diagnosis": {
+    "confirmed_boundary": "PLATFORM_TEST_PREPARATION_RETURNED_403_BEFORE_ANY_OBSERVED_TARGET_104_SCHEMA_OR_EXECUTION_REQUEST",
+    "native_owner_missing_supported": false,
+    "csrf_mismatch_supported": false,
+    "test_prepare_parameter_mismatch_supported": false,
+    "precise_platform_deny_condition": "UNKNOWN_WITHOUT_PLATFORM_BACKEND_LOG_OR_CODE",
+    "old_version_22_risk": "SOURCE_RETAINS_INITIAL_22_AND_CURRENT_25; NO_NATIVE_SCHEMA_REQUEST_OBSERVED; SERVER_VERSION_CHOICE_NOT_PROVEN"
+  },
+  "actual_http_execution": {
+    "status": "NOT_RUN",
+    "test_id_returned": false,
+    "workflow_session_id_returned": false,
+    "workflow_execution_token_obtained": false,
+    "result_query_status": "NOT_RUN_NO_ACCEPTED_EXECUTION",
+    "prior_ui_preview_pass_is_separate": true
+  },
+  "remaining_dependency": "Counterparty must resolve the test-preparation permission/binding/configuration rejection and tool STATE_CONFLICT, or provide a real supported execution entry with issued credentials for the actual caller."
+}

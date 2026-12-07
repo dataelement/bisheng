@@ -57,3 +57,11 @@
 新 Owner 用户 23 的发布通知被第三方以 403 拒收，原事件保留；原登记所有者用户 2 通过正常服务另行同步当前状态，202 / DELIVERED，request_id=`a277f6bf89803f14bac98ca4ebddf121`，第三方查询确认 current_version_id=25、ONLINE、refresh_pending=false。Native Owner 和已明确授权的平台开发/登记权限齐全时，平台 Agent 测试准备仍 403，request_id=`c04c10207794b9a1b077ece1d6bd0806`。平台临时两项开发动作与登记 edit 共享复测后均撤回，毕昇单工作流 Owner 保留。新增 Redis v1 模块与配置在 104 仍不存在，未启用。
 
 证据：[Owner 与界面执行](../../../docs/reviews/evidence/kunlian-workflow-20261207/owner-ui-execution.json)、[界面兼容图](../../../docs/deployment-kunlian/fixtures/workflow-7d51-echo-ui-20261207.json)。本轮验证为实际界面操作、F048 读回及发布/目录对账；没有实现代码变化，不重复运行无关本地回归。
+
+## 2026-12-07 平台 Agent 委托准备拒绝的后续定位
+
+以现有 TENANT_ADMIN、相关权限 TENANT_ALL、can_manage_access=true 及已同步的当前版本 25 复测，tests 仍 403，request_id=`a362a1a40c40e22ae581f836ffe4511d`；tool 仍 409，request_id=`02c19377ed4ae883389b00bb24236113`。请求正文与实际前端一致，CSRF 一致性通过。104 后端 40 秒只读 v2 HTTP 元数据追踪只捕获到同窗口的版本读取 200，没有目标 schema、invoke 或 workflow-runs 受理；实际审计正例 trace_id=`47b6f8e7127f458e8b0e32d97f3805d9`。管理员与测试 Owner 的真实身份解析及 visible/edit/use 均通过，当前版本 25 schema 应用服务通过。
+
+失败边界为平台测试准备链路，具体内部权限、绑定或配置条件仍无法从现有访问权限判定。用户没有第三方后端日志/服务器访问方式。正式受理、票据及结果查询保持 NOT_RUN；既有界面回显 PASS 不替代此项，Redis v1 部署及业务验收仍未完成。本轮没有修改实现、配置或权限；仅校验脱敏 JSON、文档链接和差异，不重复无关回归。
+
+证据：[平台 403 定位](../../../docs/reviews/evidence/kunlian-workflow-20261207/platform-agent-403-diagnosis.json)，可转交对方的参数和具体核查项见 [最小复现](../../../docs/deployment-kunlian/platform-agent-403-handoff-20261207.md)。

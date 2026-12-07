@@ -2,6 +2,18 @@
 
 代码已推送到 `feat/v3.0.0/118-kunlian-integration`，实现提交为 `e8f9a11544e6b593ddb76dc74c26000a24c0cf12`。新增 Redis 适配器默认关闭，104 实际后端尚无该模块，本轮没有部署或启用。
 
+## 平台 Agent 403 的后续定位（最新）
+
+使用现有租户管理员和当前发布版本 25 复测，测试准备仍 **403 / PERMISSION_DENIED**，最新 request_id=`a362a1a40c40e22ae581f836ffe4511d`；同步调用定义仍 **409 / STATE_CONFLICT**，request_id=`02c19377ed4ae883389b00bb24236113`。管理员 ACTIVE / TENANT_ADMIN，相关开发、调试、使用和资产读取权限范围均为 TENANT_ALL，平台 can_manage_access=true。正文、路径与实际前端一致，可用模型及 CSRF 一致性已验证；整个 console 工作流/Agent 列表均可读取，改用管理 API 前缀发起 tests 则 404。
+
+本轮在 104 后端做 40 秒只读 v2 HTTP 元数据追踪，在同一窗口顺序发起管理读取、同步定义及测试准备。实际只捕获到平台 GET versions / **200**，user_account=毕昇-WORKFLOW；毕昇审计 trace_id=`47b6f8e7127f458e8b0e32d97f3805d9` 与之对应。未观察到目标 schema、候选 invoke 或正式 workflow-runs 请求。追踪不保存凭据或原始报文，覆盖认证前入口，但只代表该容器与该窗口，不能排除平台配置了其他下游地址。
+
+真实身份解析得到管理员用户 2 和测试 Owner 用户 23，visible/edit/use 均通过；正常 schema 应用服务对当前版本 25 成功。旧版本 22 的服务检查仍为 10571 / 409，平台同时保留初始 22 与当前 25，但没有观察到实际 schema 调用，不能把 tool 的 409 直接归因为传了 22。
+
+现有证据将失败定位到**平台测试准备链路，尚未进入目标 104 的正式执行接口**；没有证据支持“再给毕昇 Owner 权限即可修复”或“回显引擎有故障”。平台内部具体门禁、资源绑定或执行配置仍需其后端日志/代码判定，用户暂无此访问方式。未返回 test_id、执行票据或 session_id，实际接口受理及结果查询继续为 **NOT_RUN**，没有扩大权限或部署代码。
+
+对方可直接复现的请求与处理项见 [403 最小复现与交接](../deployment-kunlian/platform-agent-403-handoff-20261207.md)，机器证据见 [platform-agent-403-diagnosis.json](./evidence/kunlian-workflow-20261207/platform-agent-403-diagnosis.json)。
+
 ## Owner 授权后的真实界面运行（最新）
 
 按用户要求，通过正常 F048 资源授权应用服务，由现有 Owner 用户 2 为测试用户 **23 / 租户 2** 增加仅工作流 `7d51e7f9c84f4a2aac5decc77ff74456` 的 **owner** 模型。授权行 `1641319359378507145`、resource_version=2、projection_state=CURRENT；原创建者用户 2 的受保护 Owner 授权保留。测试用户 visible / edit / use 检查均通过，没有提升为租户或平台管理员。该单工作流 Owner 授权按本轮要求保留。
