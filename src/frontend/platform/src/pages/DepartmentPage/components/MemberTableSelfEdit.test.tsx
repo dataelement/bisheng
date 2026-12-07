@@ -10,7 +10,7 @@ vi.mock('./CreateLocalMemberDialog', () => ({ CreateLocalMemberDialog: () => nul
 vi.mock('./OrganizationMemberEditDialog', () => ({ OrganizationMemberEditDialog: () => null }));
 afterEach(cleanup);
 
-function setup(identity: 'is_child_admin' | 'is_department_admin', changes: Partial<DepartmentMember> = {}) {
+function setup(identity: 'is_child_admin' | 'is_department_admin' | 'is_global_super' | 'role_super', changes: Partial<DepartmentMember> = {}, operatorId = 82) {
     const member: DepartmentMember = {
         user_id: 82, user_name: 'Self', external_id: 'self-admin', department_id: 31,
         is_primary: 1, source: 'local', create_time: '2026-11-25', enabled: true,
@@ -21,7 +21,7 @@ function setup(identity: 'is_child_admin' | 'is_department_admin', changes: Part
         deptId: 'experience', departmentId: 31, deptName: 'Experience', isPrimaryFilter: 'all',
         isArchived: false, directOnly: true, t: (key: string) => key,
         directAdmins: [], inheritedAdmins: [], members: [member], memberDisplayNames: new Map(),
-        page: 1, total: 1, directTotal: 1, user: { user_id: 82, role: 'user', [identity]: true },
+        page: 1, total: 1, directTotal: 1, user: { user_id: operatorId, role: identity === 'role_super' ? 'admin' : 'user', [identity]: true },
         fmtTime: (value: string) => value, handleEditUser,
     } as unknown as ReturnType<typeof useMemberTableController>;
     render(<MemberTableView controller={controller} />);
@@ -53,4 +53,27 @@ it.each([
     expect(handleEditUser).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'more Self' }));
     expect(await screen.findByRole('menuitem', { name: 'edit' })).toHaveAttribute('aria-disabled', 'true');
+});
+
+it.each([
+    { is_global_super: true, roles: [] },
+    { roles: [{ id: 1, role_name: 'System administrator' }] },
+])('allows a super to edit their own member row but not another super: %j', async changes => {
+    const user = userEvent.setup();
+    for (const identity of ['is_global_super', 'role_super'] as const) {
+        const { member, handleEditUser } = setup(identity, changes);
+        await user.click(screen.getByText('Self'));
+        expect(handleEditUser).toHaveBeenLastCalledWith(member);
+        handleEditUser.mockClear();
+        await user.click(screen.getByRole('button', { name: 'more Self' }));
+        await user.click(screen.getByRole('menuitem', { name: 'edit' }));
+        expect(handleEditUser).toHaveBeenCalledExactlyOnceWith(member);
+        cleanup();
+        const other = setup(identity, changes, 99);
+        await user.click(screen.getByText('Self'));
+        expect(other.handleEditUser).not.toHaveBeenCalled();
+        await user.click(screen.getByRole('button', { name: 'more Self' }));
+        expect(screen.getByRole('menuitem', { name: 'edit' })).toHaveAttribute('aria-disabled', 'true');
+        cleanup();
+    }
 });

@@ -127,6 +127,15 @@ def _is_admin(login_user) -> bool:
     return False
 
 
+async def _require_editable_member_target(login_user, user_id: int, role_ids: set[int]) -> None:
+    if user_id == login_user.user_id and _is_admin(login_user):
+        return
+    from bisheng.utils.http_middleware import _check_is_global_super
+
+    if _ADMIN_ROLE_ID in role_ids or await _check_is_global_super(user_id, role_ids=role_ids, force_refresh=True):
+        raise DepartmentPermissionDeniedError()
+
+
 async def _check_permission(
     login_user,
     dept_internal_id: int | None = None,
@@ -3134,7 +3143,6 @@ class DepartmentService:
         login_user,
     ) -> dict:
         """PRD 3.2.2：编辑人员弹窗数据（区分主属本地/第三方/兼职）。"""
-        from bisheng.database.constants import AdminRole
         from bisheng.database.models.group import GroupDao
         from bisheng.database.models.user_group import UserGroupDao
         from bisheng.user.application.policy_bindings import read_policy_subject
@@ -3160,8 +3168,7 @@ class DepartmentService:
             raise DepartmentMemberNotFoundError()
 
         subject = await read_policy_subject(user_id)
-        if any(row.role_id == AdminRole for row in subject.bindings):
-            raise DepartmentPermissionDeniedError()
+        await _require_editable_member_target(login_user, user_id, {int(row.role_id) for row in subject.bindings})
         from bisheng.role.application.effective_roles import load_effective_roles
 
         # A stale primary/home projection must not look like an editable policy.
@@ -3347,11 +3354,10 @@ class DepartmentService:
             raise DepartmentMemberNotFoundError()
 
         subject = await read_policy_subject(user_id)
-        old_role_ids = [int(row.role_id) for row in subject.bindings]
-        if any(row.role_id == AdminRole for row in subject.bindings):
-            raise DepartmentPermissionDeniedError()
-
-        role_ids_user = set(old_role_ids)
+        role_ids_user = {int(row.role_id) for row in subject.bindings}
+        await _require_editable_member_target(login_user, user_id, role_ids_user)
+        # Administrator identity is retained outside ordinary role replacement.
+        role_ids_user.discard(AdminRole)
 
         if mem.is_primary == 0:
             edit_mode = "affiliate"
