@@ -26,6 +26,7 @@ from bisheng.knowledge.domain.repositories.source_move_input_repository import S
 from bisheng.knowledge.domain.repositories.space_delete_scope_repository import SpaceDeleteScopeRepository
 from bisheng.knowledge.domain.schemas.direct_delete_scope import DeleteSelection, deletion_scope_payload
 from bisheng.knowledge.domain.schemas.direct_delete_scope import select_delete_scope as _selected
+from bisheng.knowledge.domain.schemas.processing_actor_subject import processing_actor_subject
 from bisheng.knowledge.domain.schemas.processing_job import (
     ProcessingCreateRequest,
 )
@@ -522,6 +523,16 @@ class KnowledgeDeletionApplication:
             await self._finalize(job)
         if job.business_phase != "finalized":
             raise KnowledgeOperationPlanConflictError(reason="knowledge_delete_phase_invalid")
+        try:
+            subject = processing_actor_subject(
+                job.manifest["execution"]["actor_reference"],
+                tenant_id=job.tenant_id,
+                actor_user_id=job.applicant_user_id,
+                source_space_id=job.space_id,
+                required_action="delete",
+            )
+        except ValueError as error:
+            raise KnowledgeOperationPlanConflictError(reason="knowledge_delete_actor_invalid") from error
         # The business transaction above still needs the original mode and
         # RESOURCE_DELETE receipt. Purge mirrors only after that cutover.
         for raw in job.manifest["projection_targets"]:
@@ -531,7 +542,11 @@ class KnowledgeDeletionApplication:
             # Personal ownership was checked before cutover: the deleted
             # row cannot now satisfy a fresh live filter_owned query.
             await self.permission_cleanup(
-                actor=PermissionActor(user_id=job.applicant_user_id, current_tenant_id=job.tenant_id),
+                actor=PermissionActor(
+                    subject_type=subject.subject_type,
+                    subject_id=subject.subject_id,
+                    tenant_id=job.tenant_id,
+                ),
                 target=target,
                 delete_idempotency_key=delete_key(job.id, target),
             )

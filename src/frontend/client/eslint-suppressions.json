@@ -824,11 +824,6 @@
       "count": 1
     }
   },
-  "src/components/Linsight/Execution/KnowledgeRow.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
   "src/components/Linsight/Execution/PinnedTaskPanel.tsx": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2

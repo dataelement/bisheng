@@ -1120,6 +1120,8 @@ F118PermissionTupleBuilder在目标端点guard前识别封闭重复父边：仅k
 
 删除接缝：`KnowledgeDeletionApplication.apurge_claimed`保留原fga→业务cutover顺序，cutover后调用permission.application.DeletedResourceCleanup。它验证原RESOURCE_DELETE的完整台账、操作者和pin，新增RESOURCE_DELETE_PURGE固化残留键，STAGE分批、COMMIT至多90条且使用真实原键。FGA核验空后，DeletedResourceRepository锁mode并校验当前operation/version/CURRENT，再在同事务删所属assignee、visible_source、Grant及mode；不删操作/tuple账本。SQL清理失败重放原计划，不按剩余图生成另一个请求。后续清理依赖已验证job/原回执，不对已删业务行重新做filter_owned；既有动作/个人范围准入已在cutover前完成。该应用只接在原确认删除的后续清理，不新增HTTP写入口，未把其他业务Owner删除流程整体改造。
 
+2026-12-08 删除清理修订：post-cutover actor 从冻结 actor_reference 的 typed subject 读取，不能把 applicant_user_id 当成服务账号主体。合法的后续撤权可以推进 mode；清理只接受从原删除版本到当前版本连续、唯一、FINALIZED、同租户/资源/Store/model 且 DELETE-only 的 GRANT_MUTATION 回执，再以最新 fence 预留和清理。空图仍需原删除证明和最新 fence 的锁行核对；已有清理计划继续原键和冻结版本。新增权限、缺口/歧义、pin 漂移、并发版本变化仍阻断。保留原始回执及审计，不恢复过期凭证或放宽业务删除准入。方案、实测与部署边界见[修复记录](../../../docs/reviews/deletion-cleanup-receipt-fix-20261208.md)。
+
 已知坑：旧process_retry_files曾在覆盖时写新path但不改level、文档或FGA父关系；当前真实helper整批先拒绝变父，重试保留目录。SQLModelSerializable.model_dump的时间是字符串，备份比较按canonical JSON进行；KnowledgeDocument不自带tenant列。清理早于业务事务的回执核验会导致删除永远无法完成；清理晚于cutover又不能重新查询已删行的个人归属。迟到失败标记采用原operation/版本CAS，逆向STAGE补偿先重验原围栏；这不代表此前owner专用补偿/无变化撤权等所有竞态已解决。
 
 职责收敛：新preflight只读迁移所需成员、部门与配额事实，不枚举/强校验Role/UserRole；旧冻结codec不删。正式CLI不接QueuedTaskInventoryReader/RedisBrokerInventoryReader；不读取或消费Celery/Kombu数据。原SQL删除prepared阶段与deleting tombstone仍验证，因其影响业务快照而非消费状态。索引/对象原绑定保留，第14项SQL/向量生命周期偏差不在本轮纠偏。对外部署依赖仅为已有DB/Redis及原pin FGA，不新增服务；OpenFGA索引变更由[独立交接](../../../docs/reviews/openfga-mysql-read-index-handoff-20261112.md)承接。

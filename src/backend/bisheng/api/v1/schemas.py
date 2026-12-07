@@ -508,7 +508,8 @@ class WorkstationConfig(BaseModel):
     model_config = ConfigDict(validate_by_alias=True, validate_by_name=True, validate_assignment=True)
 
     tabDisplayName: str | None = Field(default="", alias="tabDisplayName", description="Tab Display Name")
-    maxTokens: int | None = Field(default=15000, description="Max chunk size for knowledge rag or web search")
+    # F028: no longer read; kept so saved workbench settings still load.
+    maxTokens: int | None = Field(default=15000, description="Deprecated, unused (F028)")
     sidebarIcon: Icon | None = None
     assistantIcon: Icon | None = None
     welcomeMessage: str | None = Field(default="")
