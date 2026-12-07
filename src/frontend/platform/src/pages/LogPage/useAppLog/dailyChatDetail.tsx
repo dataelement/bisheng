@@ -92,7 +92,9 @@ export default function DailyChatDetail() {
     const { cid } = useParams()
     const [messages, setMessages] = useState<Message[]>([])
     const [loading, setLoading] = useState(true)
+    const [failedAssistantAvatar, setFailedAssistantAvatar] = useState<string>()
     const { appConfig } = useContext(locationContext)
+    const assistantAvatar = resolveUserAvatarUrl(appConfig?.worksapceIcon, __APP_ENV__.BASE_URL)
 
     const { t } = useTranslation()
     // Read t through a ref so the history request does not re-run when t changes identity
@@ -160,8 +162,8 @@ export default function DailyChatDetail() {
                                             src={resolveUserAvatarUrl(msg.user_avatar, __APP_ENV__.BASE_URL)} />
                                     ) : (
                                         <div className="w-7 h-7 rounded-full flex items-center justify-center bg-gray-100 dark:bg-zinc-800 overflow-hidden">
-                                            {appConfig?.worksapceIcon
-                                                ? <img src={__APP_ENV__.BASE_URL + appConfig.worksapceIcon} alt="" className="w-full h-full object-cover" />
+                                            {assistantAvatar && assistantAvatar !== failedAssistantAvatar
+                                                ? <img src={assistantAvatar} alt="" className="w-full h-full object-cover" onError={() => setFailedAssistantAvatar(assistantAvatar)} />
                                                 : <Bot size={16} className="text-gray-500" />}
                                         </div>
                                     )}

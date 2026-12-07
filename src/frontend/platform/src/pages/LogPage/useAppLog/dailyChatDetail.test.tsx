@@ -1,11 +1,14 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
+import { LocationProvider } from '@/contexts/locationContext'
 import DailyChatDetail from './dailyChatDetail'
 
-const mock = vi.hoisted(() => ({ history: vi.fn(), source: vi.fn(), resolve: vi.fn() }))
+const mock = vi.hoisted(() => ({ history: vi.fn(), source: vi.fn(), resolve: vi.fn(), workstation: vi.fn() }))
 vi.mock('@/controllers/API', () => ({
     getChatHistoryApi: mock.history,
+    getAppConfig: vi.fn().mockResolvedValue({}),
+    getWorkstationConfigApi: mock.workstation,
     resolveCitationDetails: mock.resolve,
     getCitationDetail: vi.fn().mockResolvedValue(null),
     getCitationUnresolvedReason: vi.fn(),
@@ -14,7 +17,35 @@ vi.mock('@/pages/ChatAppPage/components/ResouceModal', async () => {
     const React = await import('react')
     return { default: React.forwardRef((_, ref) => { React.useImperativeHandle(ref, () => ({ openModal: mock.source })); return null }) }
 })
-afterEach(() => { cleanup(); vi.clearAllMocks() })
+afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals() })
+
+it.each([
+    ['https://files.example/icon.png', 'https://files.example/icon.png'],
+    ['object/public/icon.png?X-Amz-Signature=a%2Bb', '/console/object/public/icon.png?X-Amz-Signature=a%2Bb'],
+    ['/console/object/public/icon.png', '/console/object/public/icon.png'],
+])('resolves assistant avatar %s and falls back when it fails to load', async (image, expectedSrc) => {
+    vi.stubGlobal('__APP_ENV__', { BASE_URL: '/console' })
+    mock.workstation.mockResolvedValue({ assistantIcon: { enabled: true, image } })
+    mock.history.mockResolvedValue([
+        { messageId: 'a1', isCreatedByUser: false, sender: 'Assistant', text: 'Final answer' },
+        { messageId: 'a2', isCreatedByUser: false, sender: 'Assistant', text: 'Second answer' },
+    ])
+    const { container } = render(
+        <LocationProvider>
+            <MemoryRouter initialEntries={['/log/chatlog/chat-1']}>
+                <Routes><Route path="/log/chatlog/:cid" element={<DailyChatDetail />} /></Routes>
+            </MemoryRouter>
+        </LocationProvider>,
+    )
+
+    const images = await screen.findAllByAltText('')
+    expect(images).toHaveLength(2)
+    for (const avatar of images) expect(avatar).toHaveAttribute('src', expectedSrc)
+    fireEvent.error(images[0])
+    expect(screen.queryByAltText('')).not.toBeInTheDocument()
+    expect(container.querySelectorAll('svg.lucide-bot')).toHaveLength(2)
+})
+
 it('keeps daily JSON history, reasoning toggle, errors and source-modal payloads', async () => {
     const avatar = '/object/public/avatar/14/history.png?signature=example'
     mock.history.mockResolvedValue([

@@ -47,7 +47,7 @@ interface TabToolsProps {
 }
 
 const TabTools = ({ select = null, onSelect }: TabToolsProps) => {
-    const [keyword, setKeyword] = useState(" ");
+    const [keyword, setKeyword] = useState("");
     const [allData, setAllData] = useState([]);
     const { t } = useTranslation()
 
@@ -158,6 +158,7 @@ const TabTools = ({ select = null, onSelect }: TabToolsProps) => {
                     {type !== 'skill' && <SearchInput
                         className="shrink-0"
                         placeholder={t("tools.search")}
+                        value={keyword}
                         onChange={(e) => setKeyword(e.target.value)}
                     />}
                     <div className="mt-4 shrink-0">

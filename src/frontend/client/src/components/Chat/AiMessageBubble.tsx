@@ -20,6 +20,7 @@ import { TaskTurnPanel } from "~/components/Linsight/Execution/TaskTurnPanel";
 import { useRunQueuePosition } from "~/hooks/useRunQueuePosition";
 import type { ArtifactFile } from "~/components/Linsight/Artifacts/artifactUtils";
 import { UserAvatar } from "@bisheng/ui";
+import { resolveUserAvatarUrl } from "@bisheng/identity";
 import { useShareContext } from "~/Providers/ShareContext";
 import { resolveChatAuthor } from "~/utils/chatAuthor";
 import { TextToSpeechButton } from "~/components/Voice/TextToSpeechButton";
@@ -596,6 +597,7 @@ function AssistantBubble({
     const isPlainFailure = !hasAnswerBody && !message.errorType && !message.errorDetail;
 
     const { data: bsConfig } = useGetBsConfig()
+    const assistantAvatar = resolveUserAvatarUrl(bsConfig?.assistantIcon?.image, __APP_ENV__.BASE_URL);
 
     const generatedFiles = useMemo(
         () => (message.files || []).filter((file) => file?.source === GENERATED_FILE_SOURCE),
@@ -680,7 +682,7 @@ function AssistantBubble({
                 {/* Avatar + name kept but hidden via style only */}
                 <div className="hidden gap-3">
                     <div className="shrink-0 w-6 h-6 rounded-full flex items-center justify-center">
-                        {bsConfig?.assistantIcon.image ? <img src={__APP_ENV__.BASE_URL + bsConfig?.assistantIcon.image} alt="" />
+                        {assistantAvatar ? <img src={assistantAvatar} alt="" />
                             : <BotIcon size={16} className="text-black" />}
                     </div>
                     <div className="model-name select-none font-semibold text-base">{modelName}</div>
