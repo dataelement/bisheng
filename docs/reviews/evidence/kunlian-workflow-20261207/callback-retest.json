@@ -1,0 +1,26 @@
+{
+  "caller": "192.168.106.104/backend",
+  "results": [
+    {
+      "check": "tenant_callback_delivery_summary",
+      "counts": {
+        "('DELIVERED', 202)": 4,
+        "('FAILED', 404)": 1
+      }
+    },
+    {
+      "check": "callback_invalid_signature",
+      "http_status": 401,
+      "content_type": "text/plain; charset=utf-8",
+      "server": "nginx/1.24.0 (Ubuntu)",
+      "request_id": "6916989e0916926056aef81f0e34deb5"
+    },
+    {
+      "check": "callback_signed_diagnostic",
+      "http_status": 404,
+      "content_type": "text/plain; charset=utf-8",
+      "server": "nginx/1.24.0 (Ubuntu)",
+      "request_id": "09fb05d82ddc23b95281841bbeaf8a3c"
+    }
+  ]
+}

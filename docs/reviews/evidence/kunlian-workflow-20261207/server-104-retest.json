@@ -1,0 +1,114 @@
+{
+  "caller": "192.168.106.104/backend",
+  "business": [
+    {
+      "check": "oidc_authenticated_invalid_token",
+      "http_status": 200,
+      "active": false
+    },
+    {
+      "check": "directory_authenticated_schema",
+      "ok": true,
+      "first_page_members": 20,
+      "has_next": true,
+      "request_id": "627803f29d95ba7b7bbf0558f66667a2"
+    },
+    {
+      "check": "local_directory_state",
+      "present": true,
+      "enabled": true,
+      "policy_revision": 4,
+      "requested": 7404,
+      "completed": 7404,
+      "batch_status": "PUBLISHED",
+      "batch_completed_at": "2026-12-07 02:58:32"
+    }
+  ],
+  "workflow_readiness": [
+    {
+      "check": "current_test_identity_and_f048_use",
+      "ok": true,
+      "local_tenant_id": 2,
+      "local_user_id": 2
+    },
+    {
+      "check": "fixed_published_test_workflow",
+      "ok": true,
+      "workflow_id": "adf7417245304f7e839be985a7cd7a90",
+      "version_id": 23,
+      "status": 2,
+      "node_types": [
+        "start",
+        "input",
+        "output",
+        "end"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "result"
+        ]
+      }
+    },
+    {
+      "check": "original_outbox_unchanged",
+      "event_id": "workflow-sync-a26b50da36204517b012b425ae5f6eef",
+      "status": "FAILED",
+      "attempts": 1,
+      "last_http_status": 404,
+      "utf8_bytes": 263,
+      "payload_sha256": "fc34df50f678161ffbae4ba4dca0bfcb99f80369151c8c55ba3dae7a67456534"
+    },
+    {
+      "check": "registered_endpoint_summary",
+      "callback_url": "http://ai-gateway.comlansh.com:30001/api/v1/integrations/bisheng-workflow/snapshots",
+      "callback_key_id": "bisheng-workflow-test-20261117",
+      "oidc_issuer": "http://ai-idp.comlansh.com:30001",
+      "oidc_client_id": "bisheng-workflow-test",
+      "connection_id": "kunlian-workflow-test",
+      "resource_audience": "moduvela-platform-resources",
+      "redis_adapter_module_present": false
+    }
+  ],
+  "redis": [
+    {
+      "caller": "192.168.106.104/backend",
+      "checks": [
+        {
+          "check": "redis_mtls_auth_ping",
+          "ok": true
+        },
+        {
+          "check": "redis_inbound_group",
+          "ok": true,
+          "pending_count": 0
+        },
+        {
+          "check": "cross_application_acl",
+          "ok": true,
+          "outcome": "NOPERM"
+        },
+        {
+          "check": "reverse_direction_acl",
+          "ok": true,
+          "outcome": "NOPERM"
+        }
+      ]
+    }
+  ]
+}

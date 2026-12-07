@@ -5,18 +5,31 @@
   "implementation_remote_sha_verified": true,
   "target_server": "192.168.106.104",
   "ssh": {
-    "status": "BLOCKED",
-    "reason": "PREVIOUSLY_PROVIDED_ACCESS_REJECTED",
-    "no_runtime_changes": true
+    "status": "PASS",
+    "authentication": "explicit_password",
+    "initial_attempt_rejected": true,
+    "credentials_unchanged": true,
+    "runtime_code_or_configuration_changed": false
   },
   "native_callback": {
-    "status": "NOT_RUN",
-    "reason": "SERVER_ACCESS_REQUIRED_FOR_EXISTING_SIGNING_CONFIGURATION_AND_OUTBOX",
+    "status": "FAIL",
+    "reason": "SIGNED_REQUEST_STILL_HTTP_404",
     "endpoint": "http://ai-gateway.comlansh.com:30001/api/v1/integrations/bisheng-workflow/snapshots",
     "event_id": "workflow-sync-a26b50da36204517b012b425ae5f6eef",
     "workflow_id": "adf7417245304f7e839be985a7cd7a90",
     "fixed_version": 23,
-    "counterparty_fix_unverified": true
+    "key_id": "bisheng-workflow-test-20261117",
+    "http_status": 404,
+    "request_id": "09fb05d82ddc23b95281841bbeaf8a3c",
+    "invalid_signature_http_status": 401,
+    "invalid_signature_request_id": "6916989e0916926056aef81f0e34deb5",
+    "payload_fields_types_valid": true,
+    "original_payload_preserved": true,
+    "utf8_bytes": 263,
+    "payload_sha256": "fc34df50f678161ffbae4ba4dca0bfcb99f80369151c8c55ba3dae7a67456534",
+    "outbox_status": "FAILED",
+    "outbox_attempts": 1,
+    "counterparty_business_materialization_unverified": true
   },
   "native_workflow_execution": {
     "status": "NOT_RUN",
@@ -33,5 +46,8 @@
     "failed": 1,
     "known_baseline_failure": "SkillPermissionAdapter._loader",
     "new_adapter_tests_passed": 67
-  }
+  },
+  "test_workflow_current_identity_and_f048_use": "PASS",
+  "test_workflow_fixed_published_version": 23,
+  "server_transport_checks": "PASS"
 }

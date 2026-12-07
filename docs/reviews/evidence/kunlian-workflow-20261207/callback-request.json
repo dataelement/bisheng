@@ -1,0 +1,25 @@
+{
+  "method": "POST",
+  "endpoint": "http://ai-gateway.comlansh.com:30001/api/v1/integrations/bisheng-workflow/snapshots",
+  "headers": {
+    "Content-Type": "application/json",
+    "X-Request-ID": "workflow-sync-a26b50da36204517b012b425ae5f6eef",
+    "X-Workflow-Key-Id": "bisheng-workflow-test-20261117"
+  },
+  "generated_headers": {
+    "X-Workflow-Timestamp": "Fresh ten-digit Unix seconds at send time",
+    "X-Workflow-Signature": "HMAC-SHA256(hex_decoded_32_byte_key, timestamp + dot + raw_body), lowercase hex; value omitted"
+  },
+  "body": {
+    "event_id": "workflow-sync-a26b50da36204517b012b425ae5f6eef",
+    "workflow_id": "adf7417245304f7e839be985a7cd7a90",
+    "actor_sub": "a190cff1-7ec7-4dd3-90c2-53f6a25deda7",
+    "occurred_at": "2026-12-04T09:20:21Z",
+    "current_version_id": "23",
+    "current_version_name": "v0",
+    "status": 2
+  },
+  "utf8_bytes": 263,
+  "response_http_status": 404,
+  "response_request_id": "09fb05d82ddc23b95281841bbeaf8a3c"
+}
