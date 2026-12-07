@@ -3,6 +3,7 @@ import json
 import os
 import re
 import ssl
+from datetime import date
 from typing import Union
 from urllib.parse import quote, urlparse, urlunparse
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -1189,12 +1190,19 @@ class PlatformAuthSettings(BaseModel):
         return self
 
 
+class ClientUsageTelemetryConf(BaseModel):
+    enabled: bool = True
+    start_date: date | None = None
+
+
 class Settings(BaseModel):
     """Application Settings"""
 
     model_config = ConfigDict(
         validate_assignment=True, arbitrary_types_allowed=True, extra="ignore", hide_input_in_errors=True
     )
+
+    client_usage_telemetry: ClientUsageTelemetryConf = Field(default_factory=ClientUsageTelemetryConf)
 
     chains: dict = {}
     agents: dict = {}

@@ -102,7 +102,7 @@ const DropdownMenuCheckboxItem = React.forwardRef<
   React.ElementRef<typeof DropdownMenuPrimitive.CheckboxItem>,
   React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.CheckboxItem> & {
     /** Where the check sits. "left" indents every label to keep them aligned;
-     *  "right" keeps labels flush and puts the check in a trailing slot. */
+     *  "right" adds the trailing indicator only when visible. */
     indicatorSide?: 'left' | 'right';
   }
 >(({ className = '', children, checked, indicatorSide = 'left', ...props }, ref) => (
@@ -125,11 +125,11 @@ const DropdownMenuCheckboxItem = React.forwardRef<
     )}
     {children}
     {indicatorSide === 'right' && (
-      <span className="ml-auto flex size-4 shrink-0 items-center justify-center">
-        <DropdownMenuPrimitive.ItemIndicator>
+      <DropdownMenuPrimitive.ItemIndicator asChild>
+        <span className="ml-auto flex size-4 shrink-0 items-center justify-center">
           <Check className="size-4 text-primary" />
-        </DropdownMenuPrimitive.ItemIndicator>
-      </span>
+        </span>
+      </DropdownMenuPrimitive.ItemIndicator>
     )}
   </DropdownMenuPrimitive.CheckboxItem>
 ));

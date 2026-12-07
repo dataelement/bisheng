@@ -32,6 +32,16 @@ it('keeps session establishment and independent namespaces out of the bootstrap 
   expect(needsBrowserScope('GET', 'http://localhost/base/api/v1/new', 'http://localhost', '/base/')).toBe(true);
 });
 
+it.each(['/api/v1/dsh/usage-analytics/query', '/api/v1/dsh/usage-analytics/submissions/query'])(
+  'usage management reads use the selected tenant scope: %s', path => {
+    expect(needsBrowserScope('POST', path, 'http://localhost')).toBe(true);
+    expect(needsBrowserScope('POST', '/workspace' + path, 'http://localhost')).toBe(true);
+    expect(needsBrowserScope('GET', path, 'http://localhost')).toBe(false);
+    expect(needsBrowserScope('POST', 'https://other.test' + path, 'http://localhost')).toBe(false);
+    expect(needsBrowserScope('POST', '/api/v1/dsh/telemetry/events', 'http://localhost')).toBe(false);
+  },
+);
+
 it('one bootstrap admits concurrent requests and pauses on failure', async () => {
   const session = new BrowserScopeSession();
   const load = vi.fn().mockResolvedValue({ scope_tenant_id: 60 });

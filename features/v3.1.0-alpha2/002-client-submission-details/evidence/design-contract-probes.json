@@ -1,0 +1,19 @@
+{
+  "date": "2026-12-03",
+  "kind": "baseline_contract_probes",
+  "feature_implemented": false,
+  "bisheng_ref": "017c8976c053a2cad10c6a6709fccae1f932a0e3",
+  "client_ref": "e2141da3245032affd99897edd75e05932d98fdd",
+  "new_two_fields_rejected_by_current_client_allowlist": true,
+  "naive_32_text_events_json_bytes": 2102574,
+  "existing_batch_limit_bytes": 262144,
+  "control_text_65536_bytes_json_bytes": 393218,
+  "existing_common_cursor_three_part_roundtrip": true,
+  "existing_common_cursor_different_context_rejected": true,
+  "common_cursor_is_authorization_credential": false,
+  "installed_session_controller_version": "0.2.2-rc.5",
+  "installed_session_controller_matches_lock_version": true,
+  "public_user_content_types_verified": ["text", "file", "image"],
+  "new_feature_tests_run": false,
+  "real_middleware_e2e_run": false
+}

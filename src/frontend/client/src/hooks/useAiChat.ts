@@ -35,6 +35,7 @@ import { bindProjectChatCreation, captureProjectChatDraft } from "~/layouts/Work
 import type { PreparedMobileHostSend } from "~/utils/mobileHostBridge";
 import { useUnifiedRun } from "~/hooks/useUnifiedRun";
 import type { SentComposerReference } from "~/components/Chat/Input/composerReferences";
+import { useProjectConversationCache } from './useChatProjects';
 
 const EMPTY_MESSAGES: ChatMessage[] = [];
 
@@ -227,6 +228,7 @@ export default function useAiChat(
     } = useKnowledgeSpaceAccess(savedKnowledge, `chat:${conversationId}`, !shareToken);
 
     const queryClient = useQueryClient();
+    const { created: cacheProjectCreated, titleChanged: cacheProjectTitle } = useProjectConversationCache();
 
     // Stored deep-research turns hydrate into the linsight store; its running
     // entries feed the desktop host's activity list below.
@@ -644,23 +646,30 @@ export default function useAiChat(
             if (taskMode) refreshInviteQuota();
             const sentConvoId = sent.conversationId;
             if (wasNewConvo && sentConvoId) {
-                queryClient.setQueryData<ConversationData>([QueryKeys.allConversations], (convoData) =>
-                    convoData ? addConversation(convoData, {
-                        conversationId: sentConvoId,
-                        title: localize('com_ui_new_chat'),
-                        createdAt: new Date().toISOString(),
-                        updatedAt: new Date().toISOString(),
-                        model: turnModel.name || '',
-                        endpoint: '',
-                        endpointType: 'custom',
-                        isArchived: false,
-                        tags: [],
-                    } as unknown as TConversation) : convoData);
+                const placeholderConvo = {
+                    conversationId: sentConvoId,
+                    title: localize('com_ui_new_chat'),
+                    createdAt: new Date().toISOString(),
+                    updatedAt: new Date().toISOString(),
+                    model: turnModel.name || '',
+                    endpoint: '',
+                    endpointType: 'custom',
+                    isArchived: false,
+                    tags: [],
+                } as unknown as TConversation;
+                // Publish a project draft into the project history right away; it
+                // belongs there, never in the ordinary conversation list.
+                cacheProjectCreated(projectDraft, placeholderConvo);
+                if (!projectDraft) {
+                    queryClient.setQueryData<ConversationData>([QueryKeys.allConversations], (convoData) =>
+                        convoData ? addConversation(convoData, placeholderConvo) : convoData);
+                }
                 // The endpoint waits until the backend has stored a real name.
                 dataService.genTitle({ conversationId: sentConvoId })
                     .then((res: { title?: string }) => {
                         if (!res?.title) return;
                         setTitle(res.title);
+                        cacheProjectTitle(sentConvoId, res.title);
                         queryClient.setQueryData<ConversationData>([QueryKeys.allConversations], (convoData) =>
                             convoData ? updateConvoFields(convoData, {
                                 conversationId: sentConvoId,
@@ -671,7 +680,7 @@ export default function useAiChat(
             }
             return true;
         },
-        [shareToken, knowledgeAccessBlocked, knowledgeAccessMessage, knowledgeAccessVerifying, conversationId, activeBucketId, isStreaming, chatModel, selectedOrgKbs, setSelectedOrgKbs, bsConfig, adoptConversationId, selectedAgentTools, dailyTaskSkills, localize, showToast, queryClient, finishMediaParsing, ensureFlowLeaseId, unified.isBusy, unified.send]
+        [shareToken, knowledgeAccessBlocked, knowledgeAccessMessage, knowledgeAccessVerifying, conversationId, activeBucketId, isStreaming, chatModel, selectedOrgKbs, setSelectedOrgKbs, bsConfig, adoptConversationId, selectedAgentTools, dailyTaskSkills, localize, showToast, queryClient, cacheProjectCreated, cacheProjectTitle, finishMediaParsing, ensureFlowLeaseId, unified.isBusy, unified.send]
     );
 
     // --- Stop generating ---

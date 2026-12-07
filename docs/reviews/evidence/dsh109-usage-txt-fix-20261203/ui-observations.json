@@ -1,0 +1,21 @@
+{
+  "source": "Native Electron UI via cua_repl; built from the dedicated V1.4.0 fix worktree",
+  "profile": "e2e-dsh109-usage-20261203",
+  "server": "http://192.168.106.109:13001",
+  "fixture_used": "/private/tmp/e2e-usage109-20261203-fixtures/e2e-usage109-U07.txt",
+  "session_id": "session-b57ccdd4-52aa-465f-b8bf-f1efca2f2c3d",
+  "pure_file": {
+    "composer": "Only the TXT reference chip; the previous unsent draft was cleared and Send was disabled before attaching.",
+    "accepted": true,
+    "execution": "Completed in 12 seconds; model read the synthetic TXT."
+  },
+  "mixed": {
+    "composer": "The U09-FINAL regression text plus the synthetic TXT reference chip, confirmed before sending.",
+    "accepted": true,
+    "execution": "Completed in 4 seconds; reply FINAL-MIXED-OK."
+  },
+  "native_automation": "The file dialog initially had delayed focus/input. Rebinding the app and raising the native sheet allowed completion; no product change was used to work around automation.",
+  "no_model_or_business_input_rewrite": true,
+  "telemetry_source_sha256": "9950e4ea383d2f329730846d53b0de103f6f255f35f027ef3ca14633db3cd9ec",
+  "final_round_retest": true
+}

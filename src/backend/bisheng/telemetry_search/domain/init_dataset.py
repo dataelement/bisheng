@@ -1,4 +1,4 @@
-from bisheng.core.context.tenant import bypass_tenant_filter
+from bisheng.core.context.tenant import strict_tenant_filter, tenant_execution_scope
 from bisheng.core.database import get_async_db_session, get_database_connection
 from bisheng.telemetry_search.domain.models.dashboard import DashboardType
 from bisheng.telemetry_search.domain.models.dashboard_dao import DashboardDao
@@ -19,6 +19,11 @@ from bisheng.telemetry_search.domain.schemas.query_builder import (
     MatchAllOp,
     PipelineTypeEnum,
     TermOp,
+)
+from bisheng.telemetry_search.domain.schemas.usage_analytics import (
+    ACTIVITY_INDEX,
+    INTERVAL_INDEX,
+    MODEL_CALL_INDEX,
 )
 
 DASHBOARD_DATASET = [
@@ -788,6 +793,64 @@ INSERT INTO dashboard_component (dashboard_id, title, type, dataset_code, data_c
 """
 
 
+def _client_usage_dataset(code: str, title: str, metrics: list[tuple[str, str]], *, interval: bool = False):
+    dimensions = [
+        DimensionConfig(
+            name="时间",
+            field="stat_date" if interval else "event_time_ms",
+            field_type="date",
+            time_granularitys=["day", "hour"],
+        ),
+        DimensionConfig(name="成员ID", field="user_id"),
+        DimensionConfig(name="成员名称", field="user_name"),
+        DimensionConfig(name="部门ID", field="user_department_infos.department_id"),
+        DimensionConfig(name="部门名称", field="user_department_infos.department_name"),
+    ]
+    if code == MODEL_CALL_INDEX:
+        dimensions.extend(
+            [DimensionConfig(name="模型ID", field="model_id"), DimensionConfig(name="模型名称", field="model_name")]
+        )
+    return DashboardDataset(
+        dataset_name=title,
+        dataset_code=code,
+        es_index_name=code,
+        description=title,
+        is_commercial_only=False,
+        schema_config=SchemaConfig(
+            metrics=[
+                MetricConfig(
+                    field=field,
+                    name=name,
+                    is_virtual=interval,
+                    aggregations=[]
+                    if interval
+                    else [AggregationExpression(name=field, field=field, type=AggsTypeEnum.SUM)],
+                )
+                for field, name in metrics
+            ],
+            dimensions=dimensions,
+        ).model_dump(),
+    )
+
+
+CLIENT_USAGE_DATASETS = [
+    _client_usage_dataset(MODEL_CALL_INDEX, "客户端实际模型用量", [("tokens", "实际Token")]),
+    _client_usage_dataset(ACTIVITY_INDEX, "客户端主动提交", [("active_submissions", "原始主动轮数")]),
+    _client_usage_dataset(
+        INTERVAL_INDEX,
+        "客户端活跃时长",
+        [("absolute_active_seconds", "绝对活跃时长(秒)"), ("relative_active_seconds", "相对活跃时长(秒)")],
+        interval=True,
+    ),
+]
+DASHBOARD_DATASET.extend(CLIENT_USAGE_DATASETS)
+
+
+async def _upgrade_datasets_add_client_usage(repository):
+    for dataset in CLIENT_USAGE_DATASETS:
+        await repository.ensure_builtin(DashboardDataset(**dataset.model_dump(exclude={"id"})))
+
+
 DEPARTMENT_DIMENSIONS = [
     DimensionConfig(name="部门ID", field="user_department_infos.department_id"),
     DimensionConfig(name="部门名称", field="user_department_infos.department_name"),
@@ -827,6 +890,11 @@ async def _upgrade_datasets_add_department_dimensions(
 
 
 async def init_dashboard_datasets():
+    with tenant_execution_scope(1), strict_tenant_filter():
+        await _initialize_dashboard_datasets()
+
+
+async def _initialize_dashboard_datasets():
     db_manager = await get_database_connection()
     await db_manager.create_db_and_tables()
     async with get_async_db_session() as session:
@@ -836,11 +904,11 @@ async def init_dashboard_datasets():
         else:
             # Upgrade path: add department dimensions to existing datasets
             await _upgrade_datasets_add_department_dimensions(dashboard_dataset_repository)
-    with bypass_tenant_filter():
-        preset_dashboard = await DashboardDao.get_dashboards(dashboard_type=[DashboardType.PRESET_OSS])
-        if not preset_dashboard:
-            await DashboardDao.exec_sql_str(preset_oss_dashboard_sql)
-            await DashboardDao.exec_sql_str(preset_commercial_dashboard_sql)
+        await _upgrade_datasets_add_client_usage(dashboard_dataset_repository)
+    preset_dashboard = await DashboardDao.get_dashboards(dashboard_type=[DashboardType.PRESET_OSS])
+    if not preset_dashboard:
+        await DashboardDao.exec_sql_str(preset_oss_dashboard_sql)
+        await DashboardDao.exec_sql_str(preset_commercial_dashboard_sql)
 
 
 if __name__ == "__main__":

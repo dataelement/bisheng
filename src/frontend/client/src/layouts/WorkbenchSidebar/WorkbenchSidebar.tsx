@@ -161,7 +161,10 @@ export function WorkbenchSidebar({ hidden = false, mobile = false, open = false,
           />
         ))}
         {moreEntries.length > 0 && (
-          <Dropdown  align="start" menu={<>
+          <Dropdown
+            align="start"
+            panelClassName="w-[var(--radix-dropdown-menu-trigger-width)] min-w-0 max-w-none"
+            menu={<>
               {moreEntries.map((entry) => (
                 <DropdownItem
                   key={entry.id}

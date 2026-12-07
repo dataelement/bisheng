@@ -151,7 +151,9 @@ async def _prepare_native_reference_permissions() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     from bisheng.admin.application.request_admission import install_request_admission
+    from bisheng.telemetry.composition import register as register_telemetry
 
+    register_telemetry()
     install_request_admission(app)
     async with AsyncExitStack() as stack:
         await stack.enter_async_context(app.state.open_mcp_runtime.lifespan())

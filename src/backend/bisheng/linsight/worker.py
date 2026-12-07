@@ -710,10 +710,9 @@ class ScheduleCenterProcess(Process):
         redis, conversation_id: str, run_id: str, error: BaseException, unread: list[dict]
     ) -> None:
         """``run_started`` + ``run_failed`` of a planned relay run that was never created."""
+        from bisheng.common.services.failure_context import FailureContextAdapter
         from bisheng.common.services.llm_error_classifier import classify_for_event
         from bisheng.linsight.domain.services.run_event_stream import RunEventStream
-
-        from bisheng.common.services.failure_context import FailureContextAdapter
 
         classified = classify_for_event(error)
         # Same redaction as ``UnifiedEventOutput.run_failed``: this event is shown
@@ -785,6 +784,10 @@ class ScheduleCenterProcess(Process):
         """
 
         set_logger_config(settings.logger_conf)
+
+        from bisheng.telemetry.composition import register as register_telemetry
+
+        register_telemetry()
 
         if self.max_concurrency is not None:
             self.max_concurrency = self.max_concurrency.value  # Dapatkan ValueProxy Actual value

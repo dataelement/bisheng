@@ -1,0 +1,20 @@
+{
+  "input": "@[x repeated to the listed byte size; actual createUsageHarness accepted-input callback",
+  "runtime": "Node 24.15.0, macOS arm64",
+  "regex_candidate_sync_ms": {
+    "4096": 9.28,
+    "16384": 62.17,
+    "65536": 946.99
+  },
+  "sequential_scanner_sync_ms": {
+    "4096": 3.66,
+    "16384": 1.28,
+    "65536": 2.75
+  },
+  "interpretation": "Single local diagnostic run, including warmup; not an SLA. Scanner caches failed closing boundaries and skips complete session tokens, avoiding repeated scans.",
+  "new_behavior_cases": [
+    "nested/escaped session label brackets",
+    "quote in session label followed by a real file",
+    "many unfinished session markers"
+  ]
+}
