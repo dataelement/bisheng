@@ -101,7 +101,6 @@ export default function EditUserGroup({ data, onBeforeChange, onChange }: EditPr
         }
         const dup = onBeforeChange(form.groupName)
         if (dup) {
-            setForm({ ...form, groupName: '' })
             notification.open({ type: 'error', title: String(t('prompt') ?? ''), description: String(t('system.groupNameExists') ?? '') });
             return
         }
@@ -194,8 +193,9 @@ export default function EditUserGroup({ data, onBeforeChange, onChange }: EditPr
     }
 
     return (
-        <div className="mx-auto flex h-[calc(100vh-128px-var(--license-banner-h,0px))] max-w-[800px] flex-col">
-        <div className="min-h-0 flex-1 overflow-y-auto px-1 pt-4 pb-4">
+        <div className="flex h-full flex-col">
+        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto max-w-[800px] px-1 py-4">
         <div className="font-bold mt-4">
             <p className="text-xl mb-4">{t('system.groupName')}</p>
             <Input placeholder={t('system.userGroupName')} required value={form.groupName} onChange={(e) => setForm({ ...form, groupName: e.target.value })}></Input>
@@ -235,7 +235,7 @@ export default function EditUserGroup({ data, onBeforeChange, onChange }: EditPr
                 onChange={onMembersPickChange}
             />
             {memberDisplayRows.length > 0 && (
-                <div className="mt-4 max-h-96 overflow-y-auto rounded-md border">
+                <div className="mt-4 rounded-md border">
                     <Table>
                         <TableHeader>
                             <TableRow>
@@ -269,7 +269,8 @@ export default function EditUserGroup({ data, onBeforeChange, onChange }: EditPr
         </div>
 
         </div>
-        <div className="flex shrink-0 items-center justify-center gap-4 border-t bg-background-login py-3">
+        </div>
+        <div className="mx-auto flex w-full max-w-[800px] shrink-0 items-center justify-center gap-4 border-t bg-background-login py-3">
             <Button variant="outlined" onClick={() => onChange()} color="default">{t('cancel')}</Button>
             <Button onClick={() => { void handleSave(); }}>{t('save')}</Button>
         </div>
