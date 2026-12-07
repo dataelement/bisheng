@@ -35,8 +35,13 @@
   },
   "native_workflow_execution": {
     "status": "NOT_RUN",
-    "reason": "NO_REGISTERED_WORKFLOW_EXECUTION_TICKET",
-    "alternate_workflow_online": false
+    "reason": "REGISTERED_WORKFLOW_EXECUTION_TICKET_REQUIRED; REGISTERED_TENANT_ENTRY_UNREACHABLE",
+    "workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
+    "version_id": 24,
+    "workflow_online": true,
+    "operation_key": "e2e-kunlian-20261207-7d51-smoke-01",
+    "platform_login": "PASS",
+    "registered_version_24_run_records_observed": 0
   },
   "redis_v1_business": {
     "status": "NOT_RUN",
@@ -81,5 +86,25 @@
     "workflow_publication_state_unchanged": true,
     "counterparty_directory_materialization": "NOT_INDEPENDENTLY_VERIFIED"
   },
-  "original_workflow_registration_diagnosis": "COMPARISON_SUPPORTS_MISSING_OR_INCOMPLETE_COUNTERPARTY_RECORD_OR_SOURCE_BINDING; COUNTERPARTY_LOG_CONFIRMATION_REQUIRED"
+  "original_workflow_registration_diagnosis": "COMPARISON_SUPPORTS_MISSING_OR_INCOMPLETE_COUNTERPARTY_RECORD_OR_SOURCE_BINDING; COUNTERPARTY_LOG_CONFIRMATION_REQUIRED",
+  "current_workflow_publication": {
+    "workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
+    "version_id": 24,
+    "version_name": "e2e-echo-20261207",
+    "status": 2,
+    "original_empty_version_preserved": 22,
+    "online_callback_http_status": 202,
+    "online_callback_request_id": "74489ffe6135e0cb29498abd93841f5b"
+  },
+  "native_engine_operator_probe": {
+    "status": "PASS",
+    "input": {
+      "question": "e2e-kunlian-20261207-7d51-smoke"
+    },
+    "output": {
+      "result": "e2e-kunlian-20261207-ok: e2e-kunlian-20261207-7d51-smoke"
+    },
+    "official_http_run": false,
+    "run_session_created": false
+  }
 }

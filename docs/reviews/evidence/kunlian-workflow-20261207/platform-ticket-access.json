@@ -1,0 +1,49 @@
+{
+  "date": "2026-12-07",
+  "platform_origin": "http://ai-gateway.comlansh.com:30001/platform",
+  "login_name": "platform-admin",
+  "browser_login": "PASS",
+  "api_login_http_status": 200,
+  "session_http_status": 200,
+  "context_domain": "PLATFORM",
+  "identity_id": "091d7dbc-fcc0-4180-ac7d-5eb42d36697f",
+  "workflow_connection_permissions": [
+    "platform.workflow_connection.create",
+    "platform.workflow_connection.read",
+    "platform.workflow_connection.rotate",
+    "platform.workflow_connection.update"
+  ],
+  "registered_platform_workflow_connection_count": 0,
+  "target_tenant": {
+    "id": "ce767a2d-e46a-4e11-bd1d-50c8ea4ef4b7",
+    "code": "bisheng-workflow",
+    "workspace_id": "94b78176-c34d-4ef1-9b8f-1722210910f3",
+    "registered_entry_url": "http://172.16.1.191:30080/t/ec422b55dc3944b59420a5f29d32f49c"
+  },
+  "registered_entry_browser_result": "ERR_EMPTY_RESPONSE",
+  "registered_entry_local_http_result": "RemoteProtocolError",
+  "registered_entry_104_http_result": [
+    {
+      "check": "registered_tenant_entry_from_104",
+      "error": "ConnectTimeout"
+    }
+  ],
+  "same_path_on_public_gateway_http_status": 404,
+  "workflow_execution_ticket_obtained": false,
+  "permission_or_role_changes": false,
+  "cookies_csrf_passwords_omitted": true,
+  "ui_execution_attempt": {
+    "platform_tenant_page": "http://ai-gateway.comlansh.com:30001/platform/tenants",
+    "selected_tenant_visible": true,
+    "selected_tenant_name": "毕昇-Workflow",
+    "detail_registered_entry_url_verified": true,
+    "available_tenant_menu_actions": [
+      "配置 / 续期",
+      "冻结租户"
+    ],
+    "workflow_run_control_found_on_provided_management_page": false,
+    "requested_alternative": "START_FROM_ACTUAL_WORKFLOW_RUN_UI; NO_MANUAL_TOKEN_HANDOFF_REQUIRED_IF_UI_GENERATES_VALID_DELEGATION",
+    "ui_workflow_execution": "NOT_RUN",
+    "remaining_input": "REACHABLE_WORKFLOW_RUN_PAGE_URL"
+  }
+}

@@ -1,0 +1,179 @@
+{
+  "nodes": [
+    {
+      "id": "start_example",
+      "type": "flowNode",
+      "position": {
+        "x": 0,
+        "y": 100
+      },
+      "data": {
+        "id": "start_example",
+        "type": "start",
+        "name": "开始",
+        "description": "Kunlian text echo integration smoke 2026-12-07",
+        "v": 3,
+        "group_params": [
+          {
+            "name": "",
+            "params": [
+              {
+                "key": "guide_word",
+                "value": "",
+                "type": "textarea"
+              },
+              {
+                "key": "guide_question",
+                "value": [],
+                "type": "input_list"
+              },
+              {
+                "key": "preset_question",
+                "value": [],
+                "type": "input_list",
+                "global": "item:input_list"
+              },
+              {
+                "key": "chat_history",
+                "value": 10,
+                "type": "chat_history_num"
+              },
+              {
+                "key": "custom_variables",
+                "value": [],
+                "type": "global_var"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "input_example",
+      "type": "flowNode",
+      "data": {
+        "id": "input_example",
+        "name": "用户问题",
+        "description": "Kunlian text echo integration smoke 2026-12-07",
+        "type": "input",
+        "v": 3,
+        "tab": {
+          "value": "form_input"
+        },
+        "group_params": [
+          {
+            "name": "",
+            "params": [
+              {
+                "key": "form_input",
+                "type": "form",
+                "tab": "form_input",
+                "global": "item:form_input",
+                "value": [
+                  {
+                    "key": "question",
+                    "type": "text",
+                    "value": "用户问题",
+                    "label": "用户问题",
+                    "required": true
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "position": {
+        "x": 300,
+        "y": 100
+      }
+    },
+    {
+      "id": "output_example",
+      "type": "flowNode",
+      "position": {
+        "x": 900,
+        "y": 100
+      },
+      "data": {
+        "id": "output_example",
+        "type": "output",
+        "name": "输出",
+        "description": "Kunlian text echo integration smoke 2026-12-07",
+        "v": 2,
+        "group_params": [
+          {
+            "name": "",
+            "params": [
+              {
+                "key": "output_result",
+                "value": {
+                  "type": "",
+                  "value": ""
+                },
+                "type": "output_form",
+                "options": []
+              },
+              {
+                "key": "message",
+                "value": {
+                  "msg": "e2e-kunlian-20261207-ok: {{#input_example.question#}}",
+                  "files": []
+                },
+                "type": "var_textarea_file",
+                "global": "key"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "end_example",
+      "type": "flowNode",
+      "position": {
+        "x": 1200,
+        "y": 100
+      },
+      "data": {
+        "id": "end_example",
+        "type": "end",
+        "name": "结束",
+        "description": "Kunlian text echo integration smoke 2026-12-07",
+        "v": 3,
+        "group_params": []
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge_0",
+      "source": "start_example",
+      "sourceHandle": "right_handle",
+      "target": "input_example",
+      "targetHandle": "left_handle",
+      "type": "customEdge"
+    },
+    {
+      "id": "edge_1",
+      "source": "input_example",
+      "sourceHandle": "right_handle",
+      "target": "output_example",
+      "targetHandle": "left_handle",
+      "type": "customEdge"
+    },
+    {
+      "id": "edge_3",
+      "source": "output_example",
+      "sourceHandle": "right_handle",
+      "target": "end_example",
+      "targetHandle": "left_handle",
+      "type": "customEdge"
+    }
+  ],
+  "viewport": {
+    "x": 0,
+    "y": 0,
+    "zoom": 0.8
+  }
+}

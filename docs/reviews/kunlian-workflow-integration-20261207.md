@@ -2,7 +2,19 @@
 
 代码已推送到 `feat/v3.0.0/118-kunlian-integration`，实现提交为 `e8f9a11544e6b593ddb76dc74c26000a24c0cf12`。新增 Redis 适配器默认关闭，104 实际后端尚无该模块，本轮没有部署或启用。
 
-## 用户指定工作流后的最新结论
+## 上线与实际引擎执行（最新）
+
+用户随后授权上线 `7d51e7f9c84f4a2aac5decc77ff74456` 并继续实际执行。发现原版本 22 为无节点、无连线的空定义；原空白版本保留，在同一工作流下通过正常管理服务创建并上线 **24 / e2e-echo-20261207**。当前工作流状态为 2，当前版本 24。
+
+已从 104 后端实际原生引擎运行该发布图，输入 `e2e-kunlian-20261207-7d51-smoke`，得到精确回显 `e2e-kunlian-20261207-ok: e2e-kunlian-20261207-7d51-smoke`。此为运维侧直接引擎探测，未经过昆联签票、HTTP 受理与正式运行会话；不能记为完整外部端到端通过。
+
+正常上线通知已 **202 ACCEPTED / DELIVERED**，event_id=`workflow-sync-3ef9dc8c1e8e4da98ceda1abbedaabf9`，request_id=`74489ffe6135e0cb29498abd93841f5b`。真实 Worker 的运行任务及 workflow_celery 队列已核对就绪。
+
+用户提供的平台账号已成功登录，但当前为 platform 管理域身份。后台登记的目标租户入口是不可达的 `172.16.1.191:30080`，本机无有效响应、104 连接超时；同一路径的公网网关入口为 404。当前尚未取得 workflow_execution 票据，版本 24 正式运行记录为 0。用户优先选择界面直接运行。已从平台租户界面核对专属链接，当前提供的管理页面未见工作流运行入口；可达的实际运行页即可继续正常界面发起，无需手工交付票据。正式请求、固定调用键、预期输出及交接资料见 [执行联调登记](../deployment-kunlian/kunlian-7d51-execution-handoff-20261207.md)。
+
+证据：[上线和引擎结果](./evidence/kunlian-workflow-20261207/workflow-online-native-probe.json)、[平台与租户入口](./evidence/kunlian-workflow-20261207/platform-ticket-access.json)。没有修改平台账号权限或工作流服务连接。
+
+## 替换工作流 ID 后的资料回调验证（上线前）
 
 用户指定 `7d51e7f9c84f4a2aac5decc77ff74456` 后，已在 104 确认其属于同一内部租户 2 / 用户 2，名称「功能测试101」，当前版本为 `22 / v0`，状态为 **1（下线）**，此前没有本地 snapshots Outbox。先通过当前可信身份与 F048 `edit` 检查，再通过既有 SnapshotSyncService 发送当前真实资料；没有改动工作流定义、发布版本或上下线状态。
 

@@ -1,0 +1,156 @@
+{
+  "caller": "192.168.106.104/backend",
+  "date": "2026-12-07",
+  "publication_and_direct_native_engine_checks": [
+    {
+      "check": "target_current_permissions",
+      "ok": true,
+      "workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
+      "tenant_id": 2,
+      "user_id": 2,
+      "actions": [
+        "edit",
+        "publish",
+        "use"
+      ]
+    },
+    {
+      "check": "smoke_version_created",
+      "workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
+      "version_id": 24,
+      "version_name": "e2e-echo-20261207",
+      "original_draft_version_id": 22,
+      "graph_sha256": "ef96c39cdb39eaf179aabf4b46854412e749ebef618d95fe3155d174715af041"
+    },
+    {
+      "check": "target_publication_verified",
+      "ok": true,
+      "workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
+      "status": 2,
+      "version_id": 24,
+      "version_name": "e2e-echo-20261207",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "question"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "result"
+        ]
+      },
+      "nodes": [
+        "start",
+        "input",
+        "output",
+        "end"
+      ]
+    },
+    {
+      "check": "original_empty_draft_preserved",
+      "version_id": 22,
+      "data_digest_unchanged": true,
+      "is_current": 0
+    },
+    {
+      "check": "native_engine_operator_probe",
+      "ok": true,
+      "probe_id": "4dc0198977be4ff0887bd016a858538c",
+      "workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
+      "version_id": 24,
+      "input": {
+        "question": "e2e-kunlian-20261207-7d51-smoke"
+      },
+      "output": {
+        "result": "e2e-kunlian-20261207-ok: e2e-kunlian-20261207-7d51-smoke"
+      },
+      "expected_output": {
+        "result": "e2e-kunlian-20261207-ok: e2e-kunlian-20261207-7d51-smoke"
+      },
+      "delegated_http_execution": false,
+      "official_run_session_created": false
+    },
+    {
+      "check": "online_status_callback",
+      "workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
+      "version_id": 24,
+      "events": [
+        {
+          "event_id": "workflow-sync-3ef9dc8c1e8e4da98ceda1abbedaabf9",
+          "status": "DELIVERED",
+          "attempts": 1,
+          "http_status": 202,
+          "request_id": "74489ffe6135e0cb29498abd93841f5b",
+          "body": {
+            "event_id": "workflow-sync-3ef9dc8c1e8e4da98ceda1abbedaabf9",
+            "workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
+            "actor_sub": "a190cff1-7ec7-4dd3-90c2-53f6a25deda7",
+            "occurred_at": "2026-12-07T06:17:31Z",
+            "current_version_id": "24",
+            "current_version_name": "e2e-echo-20261207",
+            "status": 2
+          }
+        }
+      ]
+    },
+    {
+      "check": "delegated_execution_pending",
+      "workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
+      "version_id": 24,
+      "reason": "REGISTERED_WORKFLOW_EXECUTION_TICKET_REQUIRED",
+      "operation_key": "e2e-kunlian-20261207-7d51-smoke-01",
+      "input": {
+        "question": "e2e-kunlian-20261207-7d51-smoke"
+      },
+      "expected_output": {
+        "result": "e2e-kunlian-20261207-ok: e2e-kunlian-20261207-7d51-smoke"
+      }
+    }
+  ],
+  "worker_and_persistent_run_checks": [
+    {
+      "check": "workflow_worker_readiness",
+      "workers": [
+        {
+          "worker": "min_worker@58667480f73a",
+          "registered_kunlian_tasks": [
+            "kunlian.formal_workflow_cleanup",
+            "kunlian.formal_workflow_reconcile",
+            "kunlian.formal_workflow_run",
+            "kunlian.workflow_snapshot_deliver",
+            "kunlian.workflow_snapshot_reconcile"
+          ],
+          "queues": [
+            "knowledge_celery",
+            "ocr_celery",
+            "workflow_celery",
+            "celery"
+          ]
+        }
+      ]
+    },
+    {
+      "check": "published_version_run_records",
+      "workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
+      "version_id": 24,
+      "count": 0,
+      "runs": []
+    }
+  ],
+  "delegated_http_execution": "NOT_RUN",
+  "official_run_session_created_by_operator_probe": false,
+  "backend_code_deployed": false
+}
