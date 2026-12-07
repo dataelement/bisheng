@@ -210,6 +210,24 @@ def test_valid_batch_deletion_uses_exact_ids_and_explicit_scope(monkeypatch, act
     delete.assert_called_once_with([101, 102], knowledge_id=11, tenant_id=3)
 
 
+def test_qa_audit_rows_name_the_knowledge_base(monkeypatch, actor):
+    """F027 AC-21 — QA audit rows carry the knowledge base name, not only its id."""
+    from bisheng.api.services.audit_log import AuditLogService
+
+    rows = [SimpleNamespace(id=101, knowledge_id=11, tenant_id=3)]
+    monkeypatch.setattr(endpoint.QAKnoweldgeDao, "select_list", Mock(return_value=rows))
+    knowledge = SimpleNamespace(id=11, name="FAQ", tenant_id=3)
+    monkeypatch.setattr(endpoint.KnowledgeService, "judge_qa_knowledge_write", Mock(return_value=knowledge))
+    monkeypatch.setattr(endpoint.QAKnoweldgeDao, "delete_batch", Mock())
+    monkeypatch.setattr(endpoint.knowledge_imp, "delete_vector_data", Mock())
+    monkeypatch.setattr(endpoint.telemetry_service, "log_event_sync", Mock())
+    record = Mock()
+    monkeypatch.setattr(AuditLogService, "record", record)
+    endpoint.qa_delete(ids=[101], login_user=actor)
+    assert record.call_args.kwargs["object_id"] == "11"
+    assert record.call_args.kwargs["object_name"] == "FAQ"
+
+
 def test_root_add_qa_rejects_foreign_parent(monkeypatch, actor):
     monkeypatch.setattr(
         endpoint.QAKnoweldgeDao,

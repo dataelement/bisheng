@@ -633,7 +633,9 @@ class TenantMountService:
                 )
 
                 affected = await affected_policy_users(session=session, subtree_path=dept.path)
-                await retire_invalid_policy_bindings(affected, session=session, derive_primary_home=True)
+                await retire_invalid_policy_bindings(
+                    affected, session=session, derive_primary_home=True, operator_id=operator.user_id
+                )
                 await session.commit()
 
         # F017 hook: revoke the ``tenant:{child}#shared_to → tenant:{root}``

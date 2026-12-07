@@ -238,13 +238,15 @@ async def test_delete_local_account_audits_deleted_user(audits):
             patch.object(m.DepartmentService, "_count_user_owned_data_assets", AsyncMock(return_value={}))
         )
         stack.enter_context(patch.object(m.UserDepartmentDao, "aget_user_departments", AsyncMock(return_value=[])))
-        stack.enter_context(
+        retire = stack.enter_context(
             patch("bisheng.user.application.policy_bindings.retire_invalid_policy_bindings", AsyncMock())
         )
         stack.enter_context(
             patch("bisheng.user.domain.services.user.UserService.ainvalidate_jwt_after_account_disabled", AsyncMock())
         )
         await m.DepartmentService.adelete_local_organization_member("BS@d", 5, LOGIN)
+    # F027 AC-20: the role-binding audit row names the administrator, not "system".
+    assert retire.await_args.kwargs["operator_id"] == 7
     assert len(audits) == 1
     row = audits[0]
     assert row["event_type"] == EventType.DELETE_LOCAL_ACCOUNT.value
@@ -347,3 +349,42 @@ async def test_create_department_duplicate_writes_nothing(audits):
         with pytest.raises(DepartmentNameDuplicateError):
             await m.DepartmentService.acreate_department(DepartmentCreate(name="研发部", parent_id=1), LOGIN)
     assert audits == []
+
+
+async def test_change_primary_department_audits_user_name_and_operator(audits):
+    """F027 AC-22 / AC-20: change_member_dept names the moved user; bindings record the admin."""
+    old_primary = SimpleNamespace(user_id=5, department_id=10, is_primary=1)
+    _, fake = _session([old_primary])
+    with ExitStack() as stack:
+        _common(stack, fake, _dept())
+        stack.enter_context(patch.object(m, "_uses_f048_department_projection", return_value=False))
+        retire = stack.enter_context(
+            patch("bisheng.user.application.policy_bindings.retire_invalid_policy_bindings", AsyncMock())
+        )
+        stack.enter_context(patch.object(m.DepartmentAdminGrantDao, "adelete", AsyncMock()))
+        stack.enter_context(
+            patch(
+                "bisheng.knowledge.domain.services.department_knowledge_space_service."
+                "DepartmentKnowledgeSpaceService.cleanup_removed_department_admins",
+                AsyncMock(),
+            )
+        )
+        stack.enter_context(
+            patch(
+                "bisheng.tenant.domain.services.user_tenant_sync_service.UserTenantSyncService.sync_user",
+                AsyncMock(),
+            )
+        )
+        stack.enter_context(
+            patch(
+                "bisheng.user.domain.models.user.UserDao.aget_user",
+                AsyncMock(return_value=SimpleNamespace(user_name="张三")),
+            )
+        )
+        await m.DepartmentService._apply_local_primary_department_change(5, 20, LOGIN)
+    assert [call.kwargs["operator_id"] for call in retire.await_args_list] == [7, 7]
+    assert len(audits) == 1
+    row = audits[0]
+    assert row["event_type"] == EventType.CHANGE_MEMBER_DEPT.value
+    assert (row["object_type"], row["object_id"], row["object_name"]) == ("user_conf", "5", "张三")
+    assert row["operator"] == 7

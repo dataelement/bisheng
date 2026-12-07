@@ -222,15 +222,18 @@ class PolicyBindingRepository:
     async def _audit(session, subject, removed, added, *, operator_id=None, reason="EXPLICIT_BINDING_CHANGE"):
         if not removed and not added:
             return
+        with bypass_tenant_filter():
+            user_name = (await session.exec(select(User.user_name).where(User.user_id == subject.user_id))).first()
         row = AuditLog(
-            operator_id=operator_id if operator_id is not None else -1,
-            operator_name=None,
+            # No operator means a system trigger (default seeding, relocation, SSO sync).
+            operator_id=operator_id or 0,
+            operator_name=None if operator_id else "system",
             group_ids=None,
             system_id="system",
             event_type="update_user",
             object_type="user_conf",
             object_id=str(subject.user_id),
-            object_name=None,
+            object_name=user_name,
             note="Managed tenant role bindings changed",
             ip_address=None,
             tenant_id=subject.home_tenant_id,
@@ -243,7 +246,9 @@ class PolicyBindingRepository:
         session.add(row)
 
     @classmethod
-    async def replace(cls, user_id, expected_home, replace_ids, picked, *, operator_id=None):
+    async def replace(
+        cls, user_id, expected_home, replace_ids, picked, *, operator_id=None, reason="EXPLICIT_BINDING_CHANGE"
+    ):
         from bisheng.role.application.effective_roles import eligible_role, lock_binding_definitions
 
         if AdminRole in picked or AdminRole in replace_ids:
@@ -271,7 +276,7 @@ class PolicyBindingRepository:
                         await session.delete(row)
                 added = set(picked) - existing
                 session.add_all([UserRole(user_id=user_id, role_id=rid, tenant_id=home) for rid in sorted(added)])
-                await cls._audit(session, subject, removed, added, operator_id=operator_id)
+                await cls._audit(session, subject, removed, added, operator_id=operator_id, reason=reason)
                 await session.commit()
 
     @classmethod

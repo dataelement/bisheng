@@ -2880,7 +2880,12 @@ class DepartmentService:
                     await _bind_department_projection(session, projection)
                 from bisheng.user.application.policy_bindings import retire_invalid_policy_bindings
 
-                await retire_invalid_policy_bindings([user_id], session=session, derive_primary_home=True)
+                await retire_invalid_policy_bindings(
+                    [user_id],
+                    session=session,
+                    derive_primary_home=True,
+                    operator_id=login_user.user_id if login_user else None,
+                )
                 await session.commit()
                 business_committed = True
         except Exception as exc:
@@ -2936,11 +2941,14 @@ class DepartmentService:
             user_id,
             trigger=UserTenantSyncTrigger.DEPT_CHANGE,
         )
+        from bisheng.user.domain.models.user import UserDao
+
+        member = await UserDao.aget_user(user_id)
         _audit_department(
             login_user,
             "change_member_dept",
             object_id=str(user_id),
-            object_name="",
+            object_name=member.user_name if member else "",
             object_type="user_conf",
             note=f"用户={user_id}；原部门={old_dept_id_for_fga or '无'}；新部门={new_dept_id}；结果=成功",
         )
@@ -3079,7 +3087,9 @@ class DepartmentService:
                     await _bind_department_projection(session, projection)
                 from bisheng.user.application.policy_bindings import retire_invalid_policy_bindings
 
-                await retire_invalid_policy_bindings([user_id], session=session, derive_primary_home=True)
+                await retire_invalid_policy_bindings(
+                    [user_id], session=session, derive_primary_home=True, operator_id=login_user.user_id
+                )
                 await session.commit()
                 business_committed = True
         except Exception as exc:

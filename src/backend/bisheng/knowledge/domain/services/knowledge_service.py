@@ -1933,12 +1933,10 @@ class KnowledgeService(KnowledgeUtils):
         file_list: list[KnowledgeFile],
     ):
         logger.info(f"act=upload_knowledge_file_hook user={login_user.user_name} knowledge_id={knowledge.id}")
-        if file_list:
-            KnowledgeDao.update_knowledge_update_time(knowledge)
-        # Log Audit Logs
-        file_name = ""
-        for one in file_list:
-            file_name += "\n\n" + one.file_name
+        # Nothing uploaded (empty retry, every file failed): no update-time bump and no audit row.
+        if not file_list:
+            return
+        KnowledgeDao.update_knowledge_update_time(knowledge)
         cls.audit_telemetry_service.audit_upload_knowledge_file(login_user, request, knowledge, file_list)
 
     @classmethod
