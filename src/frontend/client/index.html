@@ -142,7 +142,13 @@
 </head>
 
 <body>
-  <div id="root"></div>
+  <div id="root">
+    <!-- Shown while the bundle downloads; React replaces it on mount. -->
+    <style>@keyframes bs-boot-spin{to{transform:rotate(360deg)}}</style>
+    <div style="height:100vh;display:flex;align-items:center;justify-content:center">
+      <div style="width:40px;height:40px;border:4px solid rgba(128,128,128,.25);border-top-color:hsl(var(--primary, 221.51 100% 54.22%));border-radius:50%;animation:bs-boot-spin .8s linear infinite"></div>
+    </div>
+  </div>
 </body>
 
 </html>
