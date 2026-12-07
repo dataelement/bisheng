@@ -2,7 +2,37 @@
 
 代码已推送到 `feat/v3.0.0/118-kunlian-integration`，实现提交为 `e8f9a11544e6b593ddb76dc74c26000a24c0cf12`。新增 Redis 适配器默认关闭，104 实际后端尚无该模块，本轮没有部署或启用。
 
-## 上线与实际引擎执行（最新）
+## 前台账号与正式执行（最新）
+
+公网前台 `/tenant/login` 已验证可访问，目标租户入口为 `/tenant/t/ec422b55dc3944b59420a5f29d32f49c`，已看到「登录 毕昇-Workflow」。原根路径 `/t/...` 的 404 不再作为当前联调阻塞。
+
+用户确认租户管理员与所提供平台管理员使用同一密码后，`bisheng-workflow-tenant` 已通过正式租户登录接口认证，随后刷新会话确认 TENANT 域及租户管理员角色。没有重置或升级现有管理员账号。
+
+已使用该租户管理员创建短期邀请，通过匿名注册正式创建测试统一账号 `kunlian-e2e-20261207@example.invalid`，加入「毕昇-Workflow」租户；邀请注册后已撤销。统一账号 ID 为 `085d98a1-e30e-48b6-8346-ed07161561d3`，租户成员／身份 ID 为 `43214aea-afb9-4cde-b662-12fb06704811`。已从公网前台输入该测试账号凭据登录，进入工作台，再从用户菜单切换到开发中心，页面与租户身份均已确认。
+
+测试成员保留默认 MEMBER 角色，另有自定义角色「工作流联调20261207」，仅包含 `tenant.entry.studio`、`tenant.studio.menu.assets.workflows`、`asset.read`。当前工作流列表为空；源工作流仍为原管理员私有资源。前台源码明确“在线测试”入口要求 `workflow.create` 及资源管理资格，测试面板实际提交还要求 `tenant.agent.debug` 和可用模型；当前未为测试成员增加这些开发动作或工作流编辑授权。
+
+尝试用现有租户管理员、其既有权限发起正式工作流在线测试准备，返回 **403 / PERMISSION_DENIED**：
+
+```http
+POST http://ai-gateway.comlansh.com:30001/tenant/console/studio/workflow-creations/0b99849647a24dc6b4912868480d538c/tests
+Content-Type: application/json
+Idempotency-Key: e2e-kunlian-admin-workflow-test-20261207-01
+```
+
+```json
+{"model":"model-166f91d8-575b-4e08-aabe-2ab3fccd0f0b","model_source":"platform"}
+```
+
+`request_id=c9e1d5b0baaa7d7af42395193e255d09`。同一管理员读取工作流列表、目标资源授权及模型列表均为 200；会话已有 `workflow.create` 和 `tenant.agent.debug`。目标条目显示 ONLINE、当前版本 24、can_manage_access=true，且模型来自该租户实际可用列表。请求未返回测试 ID 或正式工作流会话，不能把此结果解释为运行引擎失败；需对方按请求标识核对测试准备的服务端权限判断。
+
+额外申请给新测试账号增加 `workflow.create`、仅对指定工作流授予编辑权限时，自动审批因缺少这两项具体权限的明确授权而拒绝，未执行该变更，已向用户请求范围确认。若继续走 Agent 测试面板，还需先确认实际所需的 `tenant.agent.debug`，不能以已申请的两项代替完整授权。原先误在 PLATFORM 域创建的同名测试员工仍无平台角色或权限，不能与已创建的租户统一账号混淆。
+
+版本 24 保持上线；当前完成了真实账号开通与前台登录，直接引擎回显通过，第三方正式调用和结果返回仍未完成。
+
+证据：[账号与前台核查](./evidence/kunlian-workflow-20261207/frontend-account-onboarding.json)。
+
+## 上线与实际引擎执行
 
 用户随后授权上线 `7d51e7f9c84f4a2aac5decc77ff74456` 并继续实际执行。发现原版本 22 为无节点、无连线的空定义；原空白版本保留，在同一工作流下通过正常管理服务创建并上线 **24 / e2e-echo-20261207**。当前工作流状态为 2，当前版本 24。
 
@@ -10,7 +40,7 @@
 
 正常上线通知已 **202 ACCEPTED / DELIVERED**，event_id=`workflow-sync-3ef9dc8c1e8e4da98ceda1abbedaabf9`，request_id=`74489ffe6135e0cb29498abd93841f5b`。真实 Worker 的运行任务及 workflow_celery 队列已核对就绪。
 
-用户提供的平台账号已成功登录，但当前为 platform 管理域身份。后台登记的目标租户入口是不可达的 `172.16.1.191:30080`，本机无有效响应、104 连接超时；同一路径的公网网关入口为 404。当前尚未取得 workflow_execution 票据，版本 24 正式运行记录为 0。用户优先选择界面直接运行。已从平台租户界面核对专属链接，当前提供的管理页面未见工作流运行入口；可达的实际运行页即可继续正常界面发起，无需手工交付票据。正式请求、固定调用键、预期输出及交接资料见 [执行联调登记](../deployment-kunlian/kunlian-7d51-execution-handoff-20261207.md)。
+用户提供的平台账号已成功登录，身份为 platform 管理域。最初后台登记的内网入口不可达；后续用户提供 `/tenant/login` 后，正确的公网目标租户入口及测试账号登录均已验证。用户优先选择界面运行，由平台处理签票，无需手工交付票据；当前正式测试准备的 403 及测试账号权限限制见上文。正式请求、固定调用键、预期输出及交接资料见 [执行联调登记](../deployment-kunlian/kunlian-7d51-execution-handoff-20261207.md)。
 
 证据：[上线和引擎结果](./evidence/kunlian-workflow-20261207/workflow-online-native-probe.json)、[平台与租户入口](./evidence/kunlian-workflow-20261207/platform-ticket-access.json)。没有修改平台账号权限或工作流服务连接。
 

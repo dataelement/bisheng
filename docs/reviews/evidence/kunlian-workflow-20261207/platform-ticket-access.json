@@ -30,7 +30,7 @@
   ],
   "same_path_on_public_gateway_http_status": 404,
   "workflow_execution_ticket_obtained": false,
-  "permission_or_role_changes": false,
+  "permission_or_role_changes": true,
   "cookies_csrf_passwords_omitted": true,
   "ui_execution_attempt": {
     "platform_tenant_page": "http://ai-gateway.comlansh.com:30001/platform/tenants",
@@ -44,6 +44,17 @@
     "workflow_run_control_found_on_provided_management_page": false,
     "requested_alternative": "START_FROM_ACTUAL_WORKFLOW_RUN_UI; NO_MANUAL_TOKEN_HANDOFF_REQUIRED_IF_UI_GENERATES_VALID_DELEGATION",
     "ui_workflow_execution": "NOT_RUN",
-    "remaining_input": "REACHABLE_WORKFLOW_RUN_PAGE_URL"
-  }
+    "remaining_input": "TARGET_WORKFLOW_TEST_ACCESS_APPROVAL; COUNTERPARTY_FORMAL_TEST_PREPARATION_403"
+  },
+  "resolved_frontend_route": {
+    "user_provided_url": "http://ai-gateway.comlansh.com:30001/tenant/login",
+    "working_tenant_login_url": "http://ai-gateway.comlansh.com:30001/tenant/t/ec422b55dc3944b59420a5f29d32f49c",
+    "target_tenant_visible": true,
+    "earlier_internal_entry_url_not_required_for_public_frontend": true
+  },
+  "permission_change_scope": "NEW_TEST_MEMBER_ONLY; NO_PLATFORM_ADMIN_OR_TENANT_ADMIN_ROLE_GRANTED",
+  "frontend_test_account_login": "PASS",
+  "tenant_admin_login": "PASS",
+  "formal_test_preparation_http_status": 403,
+  "formal_test_preparation_request_id": "c9e1d5b0baaa7d7af42395193e255d09"
 }

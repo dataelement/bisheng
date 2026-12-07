@@ -1,0 +1,83 @@
+{
+  "date": "2026-12-07",
+  "user_authorized_test_account_creation": true,
+  "frontend_login_url": "http://ai-gateway.comlansh.com:30001/tenant/login",
+  "working_tenant_login_url": "http://ai-gateway.comlansh.com:30001/tenant/t/ec422b55dc3944b59420a5f29d32f49c",
+  "working_tenant_login_heading": "登录 毕昇-Workflow",
+  "tenant_login_modes": [
+    "邮箱登录",
+    "旧账号升级"
+  ],
+  "tenant_login_notice": "没有账号？请联系所在组织的管理员发送邀请。",
+  "legacy_upgrade_notice": "验证原租户账号后，创建或绑定统一账号。原角色与历史记录保留。",
+  "platform_test_identity": {
+    "login_name": "kunlian-e2e-20261207@example.invalid",
+    "email": "kunlian-e2e-20261207@example.invalid",
+    "display_name": "昆联工作流联调20261207",
+    "platform_member_id": "aacb5a00-feed-4010-8734-360e9abb1f3f",
+    "created_via": "platform/system/employees UI",
+    "roles": [],
+    "status": "ENABLED",
+    "credential_validation_http_status": 200,
+    "credential_validation_domain": "PLATFORM",
+    "must_change": true,
+    "permission_count": 0,
+    "frontend_ui_login": "REJECTED_ACCOUNT_OR_PASSWORD",
+    "frontend_tenant_membership_created": false,
+    "password_omitted": true
+  },
+  "target_tenant": {
+    "id": "ce767a2d-e46a-4e11-bd1d-50c8ea4ef4b7",
+    "code": "bisheng-workflow",
+    "legacy_admin_login_name": "bisheng-workflow-tenant",
+    "provisioning_options_http_status": 200,
+    "identity_created": true,
+    "can_edit_admin": false,
+    "requires_password": false,
+    "tenant_admin_login_http_status": 200,
+    "tenant_admin_session_domain": "TENANT",
+    "tenant_admin_credentials_changed": false
+  },
+  "diagnosis": "FRONTEND_LOGIN_AND_TENANT_MEMBERSHIP_CONFIRMED; TEST_ACCOUNT_LACKS_WORKFLOW_TEST_ACCESS; EXISTING_ADMIN_FORMAL_TEST_PREPARATION_HTTP_403",
+  "workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
+  "published_version_id": 24,
+  "actual_ui_execution": "NOT_RUN",
+  "existing_admin_credentials_changed": false,
+  "platform_admin_role_granted": false,
+  "tenant_unified_test_account": {
+    "login_name": "kunlian-e2e-20261207@example.invalid",
+    "display_name": "昆联工作流联调20261207",
+    "account_id": "085d98a1-e30e-48b6-8346-ed07161561d3",
+    "member_id": "43214aea-afb9-4cde-b662-12fb06704811",
+    "identity_id": "43214aea-afb9-4cde-b662-12fb06704811",
+    "registration_http_status": 200,
+    "invitation_revocation_http_status": 200,
+    "frontend_login": "PASS",
+    "frontend_tenant_visible": true,
+    "workbench_url": "http://ai-gateway.comlansh.com:30001/tenant/workbench/tools",
+    "workflow_studio_url": "http://ai-gateway.comlansh.com:30001/tenant/studio/assets/workflows",
+    "workflow_studio_entered": true,
+    "workflow_list_empty": true,
+    "roles": [
+      "TENANT_MEMBER",
+      "KUNLIAN_WORKFLOW_E2E_20261207"
+    ],
+    "custom_role_id": "6b9866cf-5762-471a-82c1-beed74c2b7a9",
+    "custom_role_permissions": [
+      "tenant.entry.studio",
+      "tenant.studio.menu.assets.workflows",
+      "asset.read"
+    ],
+    "workflow_create_granted": false,
+    "target_workflow_edit_granted": false,
+    "password_omitted": true
+  },
+  "pending_access_change": {
+    "workflow_create": true,
+    "target_workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
+    "target_workflow_permission": "edit",
+    "executed": false,
+    "approval": "AUTO_REVIEW_REJECTED_EXPLICIT_SCOPE_AUTHORIZATION_PENDING",
+    "agent_test_panel_additionally_requires": "tenant.agent.debug"
+  }
+}
