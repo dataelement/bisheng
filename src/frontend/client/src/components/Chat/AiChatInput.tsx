@@ -25,7 +25,7 @@ import { getSelectableSkills } from '~/api/linsight';
 import { ChatSkillSelector } from "./Input/ChatSkillSelector";
 import { ChatResourceMenu } from "~/components/Chat/Input/ChatResourceMenu";
 
-import { ComposerEditor, insertComposerPrompt, readSentComposerReferences } from "./Input/ComposerEditor";
+import { ComposerEditor, readSentComposerReferences, type ComposerEditorActions } from "./Input/ComposerEditor";
 import { ComposerSendIcon } from "./Input/ComposerSendIcon";
 import type { SentComposerReference } from "./Input/composerReferences";
 import { splitComposerKnowledge } from './Input/composerKnowledge';
@@ -244,6 +244,7 @@ const AiChatInput = memo(
             [isControlled, onExternalChange]
         );
         const textAreaRef = useRef<HTMLDivElement>(null);
+        const editorActions = useRef<ComposerEditorActions>(null);
         const voice = useVoiceDraft(textAreaRef, text, setText);
         const [isTextareaScrollable, setIsTextareaScrollable] = useState(false);
         /** True only while user is actively scrolling — drives .scroll-on-scroll (see style.css). */
@@ -544,14 +545,14 @@ const AiChatInput = memo(
                 sendPendingRef.current?.identity === composerIdentity || attachmentAsk) return 'unavailable';
             const changesMode = taskMode !== example.deepResearch;
             if (changesMode && (!taskModeEntry || !onToggleTaskMode)) return 'researchUnavailable';
-            if (taskMode && changesMode && (references.length || hasInlineAttachments || fileUploading)) {
+            if (taskMode && changesMode && (hasInlineAttachments || fileUploading)) {
                 return 'keepAttachments';
             }
-            if (!insertComposerPrompt(editor, example.prompt)) return 'unavailable';
+            if (!editorActions.current?.replacePrompt(example.prompt)) return 'unavailable';
             if (changesMode) onToggleTaskMode?.();
             editor.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         }, [attachmentAsk, composerIdentity, disabled, fileUploading, hasInlineAttachments, isStreaming,
-            onToggleTaskMode, references.length, taskMode, taskModeEntry]);
+            onToggleTaskMode, taskMode, taskModeEntry]);
 
         // Tell the landing page whether the attachment bar is present so it can
         // hide/show the welcome subtitle without shifting the title or input box.
@@ -707,6 +708,7 @@ const AiChatInput = memo(
                     <div className="dsh-composer-writing">
                         <ComposerEditor
                             ref={textAreaRef}
+                            actionsRef={editorActions}
                             value={text}
                             references={references}
                             onReferencesChange={onReferencesChange}
@@ -729,6 +731,7 @@ const AiChatInput = memo(
                             {/* Add files and knowledge spaces to the conversation context. */}
                             {!isLingsi && onSelectedOrgKbsChange && (
                                 <ChatResourceMenu
+                                    onReturnEditorFocus={() => editorActions.current?.focusAtSelection()}
                                     availableTools={agentMode ? bsConfig.tools : undefined}
                                     showTools={!!showToolPicker && agentMode}
                                     showWebSearch={!!showToolPicker && !agentMode}

@@ -27,7 +27,13 @@
 }
 
 @media (hover: hover) {
-  .dsh-inline-reference:hover {
-    background: rgb(var(--brand-500) / 7%);
-  }
+  .dsh-inline-reference:hover { background: rgb(var(--brand-500) / 7%); }
+}
+
+.dsh-inline-reference[data-selected] {
+  background: rgb(var(--brand-500) / 7%);
+}
+
+:is(.dsh-composer-editor, textarea)[data-composer-chip-selected] {
+  caret-color: transparent;
 }

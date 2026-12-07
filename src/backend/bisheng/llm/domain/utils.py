@@ -2,7 +2,7 @@ import asyncio
 import functools
 import time
 from datetime import datetime
-from typing import Any, Union
+from typing import TYPE_CHECKING, Any, Union
 from uuid import UUID
 
 from langchain_core.callbacks import BaseCallbackHandler
@@ -10,7 +10,7 @@ from langchain_core.exceptions import ContextOverflowError
 from langchain_core.outputs import ChatGenerationChunk, ChatResult, GenerationChunk
 from loguru import logger
 
-from bisheng.common.constants.enums.telemetry import BaseTelemetryTypeEnum, StatusEnum
+from bisheng.common.constants.enums.telemetry import ApplicationTypeEnum, BaseTelemetryTypeEnum, StatusEnum
 from bisheng.common.errcode.base import BaseErrorCode
 from bisheng.common.errcode.dsh import (
     DshModelNotAllowedError,
@@ -25,6 +25,9 @@ from bisheng.common.services.metric_log import emit_metric
 from bisheng.core.cache.redis_manager import get_redis_client, get_redis_client_sync
 from bisheng.core.logger import trace_id_var
 from bisheng.llm.domain.const import LLM_CACHE, LLMModelStatus
+
+if TYPE_CHECKING:
+    from bisheng.llm.domain.llm.base import BishengBase
 
 # httpx / langchain reject values without a scheme (``URL('admin')``).
 _PROXY_URL_SCHEMES = ("http://", "https://", "socks://", "socks4://", "socks5://", "socks5h://")
@@ -341,6 +344,7 @@ def upload_telemetry_log(
     status: StatusEnum,
     is_stream: bool = False,
     result: Any = None,
+    request_id: str | None = None,
 ):
     """
     Upload Buried Point Log
@@ -359,6 +363,8 @@ def upload_telemetry_log(
             event_type=BaseTelemetryTypeEnum.MODEL_INVOKE,
             trace_id=trace_id_var.get(),
             event_data=ModelInvokeEventData(
+                request_id=request_id
+                or (trace_id_var.get() if self.app_type == ApplicationTypeEnum.DSH_DESKTOP else None),
                 model_id=self.model_id,
                 model_name=self.model_name,
                 model_type=self.model_info.model_type,
@@ -407,6 +413,10 @@ def wrapper_bisheng_model_limit_check(func):
         sync_bisheng_model_limit_check(self)
         status = LLMModelStatus.NORMAL.value
         remark = ""
+        # A per-invocation object survives inner settlement without shared model state.
+        capture = {}
+        if getattr(func, "_captures_usage_request", False):
+            kwargs["_usage_telemetry"] = capture
         start_time = time.time()
         result = None
         telemetry_status = StatusEnum.SUCCESS
@@ -434,7 +444,15 @@ def wrapper_bisheng_model_limit_check(func):
             end_time = time.time()
             # Avoid blocking the main thread by uploading logs asynchronously using the thread pool
             first_token_cost_time = telemetry_callback.first_token_time if telemetry_callback else 0
-            upload_telemetry_log(self, start_time, end_time, first_token_cost_time, telemetry_status, result=result)
+            upload_telemetry_log(
+                self,
+                start_time,
+                end_time,
+                first_token_cost_time,
+                telemetry_status,
+                result=result,
+                request_id=capture.get("request_id"),
+            )
             if status is not None:
                 self.sync_update_model_status(status, remark)
 
@@ -453,6 +471,10 @@ def wrapper_bisheng_model_limit_check_async(func):
         await bisheng_model_limit_check(self)
         status = LLMModelStatus.NORMAL.value
         remark = ""
+        # A per-invocation object survives inner settlement without shared model state.
+        capture = {}
+        if getattr(func, "_captures_usage_request", False):
+            kwargs["_usage_telemetry"] = capture
         start_time = time.time()
         telemetry_status = StatusEnum.SUCCESS
         result = None
@@ -485,7 +507,15 @@ def wrapper_bisheng_model_limit_check_async(func):
         finally:
             end_time = time.time()
             first_token_cost_time = telemetry_callback.first_token_time if telemetry_callback else 0
-            upload_telemetry_log(self, start_time, end_time, first_token_cost_time, telemetry_status, result=result)
+            upload_telemetry_log(
+                self,
+                start_time,
+                end_time,
+                first_token_cost_time,
+                telemetry_status,
+                result=result,
+                request_id=capture.get("request_id"),
+            )
             if status is not None:
                 await args[0].update_model_status(status, remark)
 
@@ -505,6 +535,10 @@ def wrapper_bisheng_model_generator(func):
 
         status = LLMModelStatus.NORMAL.value
         remark = ""
+        # A per-invocation object survives inner settlement without shared model state.
+        capture = {}
+        if getattr(func, "_captures_usage_request", False):
+            kwargs["_usage_telemetry"] = capture
         start_time = time.time()
         first_token_cost_time = 0
         telemetry_status = StatusEnum.SUCCESS
@@ -527,7 +561,16 @@ def wrapper_bisheng_model_generator(func):
             raise
         finally:
             end_time = time.time()
-            upload_telemetry_log(self, start_time, end_time, first_token_cost_time, telemetry_status, True, result=item)
+            upload_telemetry_log(
+                self,
+                start_time,
+                end_time,
+                first_token_cost_time,
+                telemetry_status,
+                True,
+                result=item,
+                request_id=capture.get("request_id"),
+            )
             if status is not None:
                 self.sync_update_model_status(status, remark)
 
@@ -546,6 +589,10 @@ def wrapper_bisheng_model_generator_async(func):
         await bisheng_model_limit_check(self)
         status = LLMModelStatus.NORMAL.value
         remark = ""
+        # A per-invocation object survives inner settlement without shared model state.
+        capture = {}
+        if getattr(func, "_captures_usage_request", False):
+            kwargs["_usage_telemetry"] = capture
         start_time = time.time()
         first_token_cost_time = 0
         telemetry_status = StatusEnum.SUCCESS
@@ -568,7 +615,16 @@ def wrapper_bisheng_model_generator_async(func):
             raise
         finally:
             end_time = time.time()
-            upload_telemetry_log(self, start_time, end_time, first_token_cost_time, telemetry_status, True, result=item)
+            upload_telemetry_log(
+                self,
+                start_time,
+                end_time,
+                first_token_cost_time,
+                telemetry_status,
+                True,
+                result=item,
+                request_id=capture.get("request_id"),
+            )
             if status is not None:
                 await self.update_model_status(status, remark)
 

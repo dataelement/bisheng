@@ -3062,7 +3062,6 @@
   },
   "dshChat": {
     "loadMoreKnowledge": "Load more",
-    "backToCapabilities": "Back to capabilities",
     "uploadDescription": "Add local files to this conversation",
     "knowledgeDescription": "Choose knowledge spaces for context",
     "searchDescription": "Search the web for current information",
@@ -3072,8 +3071,6 @@
     "addContext": "Add context",
     "selectKnowledge": "Select knowledge spaces",
     "searchKnowledge": "Search knowledge spaces",
-    "selectedKnowledge": "{{count}} knowledge spaces selected",
-    "confirmKnowledge": "Confirm",
     "knowledgeLoadError": "Could not load knowledge spaces",
     "retryKnowledge": "Retry",
     "loadingKnowledge": "Loading knowledge spaces…",
@@ -3098,7 +3095,7 @@
     "welcome": "Let's Create Together",
     "welcomeExamples": {
       "heading": "Start with an example",
-      "keepAttachments": "This draft contains attachments or references. Turn off deep research manually after reviewing them.",
+      "keepAttachments": "This draft contains attachments. Turn off deep research manually after reviewing them.",
       "next": "Try another set",
       "researchUnavailable": "Deep research is unavailable for this account.",
       "titles": {
@@ -3132,6 +3129,14 @@
     "move_out_of_project": "Remove from project",
     "project_none": "No projects yet",
     "project_empty": "No conversations yet",
+    "conversation_age": {
+      "days": "{{n}}d",
+      "hours": "{{n}}h",
+      "minutes": "{{n}}min",
+      "months": "{{n}}mo",
+      "now": "now",
+      "years": "{{n}}y"
+    },
     "demo": {
       "project_travel": "Travel guides",
       "project_files": "File organizing",

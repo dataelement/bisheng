@@ -150,6 +150,8 @@ grep -rhoE "Code(:\s*int)?\s*=\s*[0-9]{5}" src/backend/bisheng/common/errcode/*.
 
 - **F113 allocations (2026-10-28)**: 26071 owner/account tenant mismatch (403), 26072 owner current tenant unresolved (403), 26073 service-account management scope changed (409), in `common/errcode/open_api.py`. These continue the occupied 26070 management band; they do not allocate a new module.
 
+- **170 allocations (alpha2 F001, 2026-12-02)**: 17020 invalid usage events (400), 17021 payload too large (413), 17022 statistics scope denied (403), 17023 unsupported query (400), 17024 query budget exceeded (422), 17025 dependency unavailable (503). Owned by `common/errcode/telemetry.py`; these extend the existing telemetry module, with copy in all three api_errors locales.
+
 ## C6. No Hardcoded Secrets (RULE-7)
 
 No `password` / `secret_key` / `api_key` / `access_token` literals in code. Use config + Fernet encryption (passwords in `config.yaml` are Fernet-encrypted; never write plaintext).

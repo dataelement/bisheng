@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider, focusManager } from '@tanstack/react-query';
 import { useState } from 'react';
+import { Content, Root, Trigger } from '@radix-ui/react-dropdown-menu';
 import { checkResourceAction } from '~/api/permission';
 import { getVisibleSpacesPageApi, getVisibleSpacesTenant } from '~/api/knowledgeVisible';
 import { useConversationKnowledge } from '~/hooks/useConversationKnowledge';
@@ -24,7 +25,7 @@ jest.mock('@bisheng/ui', () => ({
 }));
 
 function ChatSelection({ openInitially = true, conversation = 'new' }) {
-  const [open, setOpen] = useState(openInitially);
+  const [open] = useState(openInitially);
   const saved = useConversationKnowledge(mockIdentity.user.id, conversation);
   const access = useKnowledgeSpaceAccess(saved.selectedOrgKbs, `chat:${conversation}`);
   return <>
@@ -33,8 +34,10 @@ function ChatSelection({ openInitially = true, conversation = 'new' }) {
     <output aria-label="verifying">{String(access.verifying)}</output>
     <output aria-label="access-message">{access.message}</output>
     <button onClick={() => saved.setSelectedOrgKbs((current) => current.slice(0, 1))}>retain-first</button>
-    {open && <KnowledgeSpaceDialog value={saved.selectedOrgKbs as KnowledgeItem[]} onConfirm={saved.setSelectedOrgKbs}
-      onClose={() => setOpen(false)} />}
+    {open && <Root defaultOpen modal={false}>
+      <Trigger>Resources</Trigger>
+      <Content><KnowledgeSpaceDialog value={saved.selectedOrgKbs as KnowledgeItem[]} onChange={saved.setSelectedOrgKbs} /></Content>
+    </Root>}
   </>;
 }
 
@@ -61,15 +64,13 @@ beforeEach(() => {
 afterEach(() => focusManager.setFocused(undefined));
 
 async function selectListedSpaces() {
-  fireEvent.click(await screen.findByRole('checkbox', { name: 'Policy' }));
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Product' }));
-  expect(screen.getByRole('button', { name: 'dshChat.confirmKnowledge' })).toBeEnabled();
+  fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Policy' }));
+  fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Product' }));
   expect(screen.queryByText('knowledgeAccess.checking')).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'dshChat.confirmKnowledge' }));
   expect(screen.getByLabelText('selected')).toHaveTextContent('Policy,Product');
 }
 
-test('the real visible-list picker confirms into the composer without a second permission request', async () => {
+test('the real visible-list picker applies selections without a second permission request', async () => {
   const { client } = setup();
   await selectListedSpaces();
   expect(screen.getByLabelText('blocked')).toHaveTextContent('false');
@@ -95,12 +96,12 @@ test('JSON-restored selections still check access and exclude revoked spaces', a
 
 test('an identical list refreshed on focus renews expired hints on the displayed items', async () => {
   setup();
-  await screen.findByRole('checkbox', { name: 'Policy' });
+  await screen.findByRole('menuitemcheckbox', { name: 'Policy' });
   const refreshedAt = Date.now() + 31_000;
   jest.spyOn(Date, 'now').mockReturnValue(refreshedAt);
   act(() => { focusManager.setFocused(false); focusManager.setFocused(true); });
   await waitFor(() => expect(getVisibleSpacesPageApi).toHaveBeenCalledTimes(2));
-  await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Policy' }).closest('div[aria-busy]'))
+  await waitFor(() => expect(screen.getByRole('menuitemcheckbox', { name: 'Policy' }).closest('div[aria-busy]'))
     .toHaveAttribute('aria-busy', 'false'));
   await selectListedSpaces();
   expect(screen.getByLabelText('blocked')).toHaveTextContent('false');

@@ -41,6 +41,7 @@ test("uses the real cursor, maps direct grants and preserves an empty nontermina
         {
           id: 41,
           name: "Direct grant",
+          description: "Notes shared with this user",
           user_role: null,
           actions: ["visible"],
           state: 1,
@@ -54,6 +55,7 @@ test("uses the real cursor, maps direct grants and preserves an empty nontermina
   expect((await getVisibleSpacesPageApi()).data[0]).toMatchObject({
     id: "41",
     name: "Direct grant",
+    description: "Notes shared with this user",
     actions: ["visible"],
   });
 });

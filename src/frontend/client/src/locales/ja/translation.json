@@ -2986,7 +2986,6 @@
   },
   "dshChat": {
     "loadMoreKnowledge": "さらに読み込む",
-    "backToCapabilities": "追加メニューに戻る",
     "uploadDescription": "ローカルファイルを会話に追加",
     "knowledgeDescription": "コンテキストに使うナレッジスペースを選択",
     "searchDescription": "ウェブで最新情報を検索",
@@ -2996,8 +2995,6 @@
     "addContext": "コンテキストを追加",
     "selectKnowledge": "ナレッジスペースを選択",
     "searchKnowledge": "ナレッジスペースを検索",
-    "selectedKnowledge": "{{count}} 件のナレッジスペースを選択中",
-    "confirmKnowledge": "追加を確定",
     "knowledgeLoadError": "ナレッジスペースを読み込めませんでした",
     "retryKnowledge": "再試行",
     "loadingKnowledge": "ナレッジスペースを読み込み中…",
@@ -3022,7 +3019,7 @@
     "welcome": "一緒につくりましょう",
     "welcomeExamples": {
       "heading": "例から始める",
-      "keepAttachments": "下書きに添付ファイルや参照があります。内容を確認してから、詳細リサーチを手動で終了してください。",
+      "keepAttachments": "下書きに添付ファイルがあります。内容を確認してから、詳細リサーチを手動で終了してください。",
       "next": "別の例を表示",
       "researchUnavailable": "このアカウントでは詳細リサーチを利用できません。",
       "titles": {
@@ -3056,6 +3053,14 @@
     "move_out_of_project": "プロジェクトから外す",
     "project_none": "プロジェクトがありません",
     "project_empty": "会話はまだありません",
+    "conversation_age": {
+      "days": "{{n}}日",
+      "hours": "{{n}}時間",
+      "minutes": "{{n}}分",
+      "months": "{{n}}か月",
+      "now": "たった今",
+      "years": "{{n}}年"
+    },
     "demo": {
       "project_travel": "旅行ガイド",
       "project_files": "ファイル整理",

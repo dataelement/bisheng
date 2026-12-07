@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { SidebarSectionLabel } from '~/layouts/WorkbenchSidebar/SidebarSectionLabel';
 
 import { useLocalize } from '~/hooks';
 import { useAppSidebar } from '~/pages/appChat/hooks/useAppSidebar';
@@ -16,15 +17,11 @@ interface MobileAppHistoryDropdownProps {
     topOffset?: string;
 }
 
-function formatConversationTimeGroupLabel(label: string, localize: (key: string) => string) {
-    return label.startsWith('com_ui_date_') || label.startsWith('com_') ? localize(label) : label;
-}
-
 /**
  * H5 app-chat history dropdown — anchored under MobileNav's title row when in /app/* surface.
  *
  * Replaces the old right-side sidebar drawer on mobile: same data hook (`useAppSidebar`),
- * same app card + grouped conversation list, just laid out as a portal dropdown matching
+ * same app card and conversation list, laid out as a portal dropdown matching
  * the channel / knowledge / main-chat dropdowns.
  */
 export function MobileAppHistoryDropdown({
@@ -37,12 +34,13 @@ export function MobileAppHistoryDropdown({
     const navigate = useNavigate();
     const { fid: flowId, type: flowType } = useParams();
     const {
-        groups,
+        conversations,
         activeConversationId,
         switchConversation,
         createNewChat,
         shareApp,
         fetchConversations,
+        refreshRenamedConversation,
         currentApp,
     } = useAppSidebar();
     const chatState = useRecoilValue(currentChatState);
@@ -93,53 +91,47 @@ export function MobileAppHistoryDropdown({
 
             {/* Conversation list */}
             <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pb-[max(12px,env(safe-area-inset-bottom))] pt-3">
-                {groups.length === 0 ? (
+                {conversations.length === 0 ? (
                     <div className="flex flex-1 items-center justify-center px-0 py-6">
                         <p className="text-center text-[14px] leading-[19.5px] text-text-3">
                             {localize('com_app_chat_sidebar_empty')}
                         </p>
                     </div>
                 ) : (
-                    groups.map((group, groupIdx) => (
-                        <div key={groupIdx} className="flex flex-col">
-                            <div className="mb-1 pt-4 text-caption text-text-3">
-                                {formatConversationTimeGroupLabel(group.label, localize)}
-                            </div>
-                            <div className="flex flex-col">
-                                {group.conversations.map((conv) => {
-                                    const isActive = conv.id === activeConversationId;
-                                    return (
-                                        <AppSidebarConvoItem
-                                            key={conv.id}
-                                            conv={conv}
-                                            isActive={isActive}
-                                            onClick={() => {
-                                                switchConversation(conv);
-                                                onClose();
-                                            }}
-                                            onRenameSuccess={() => fetchConversations()}
-                                            onDeleteSuccess={async () => {
-                                                const list = await fetchConversations();
-                                                if (!isActive) return;
-                                                if (list.length > 0) {
-                                                    switchConversation(list[0]);
-                                                } else if (flowId && flowType) {
-                                                    navigate(`/app/${flowId}/${flowType}`, {
-                                                        state: {
-                                                            ...(location.state as object | null),
-                                                            fromDelete: true,
-                                                        },
-                                                    });
-                                                    onClose();
-                                                }
-                                            }}
-                                        />
-                                    );
-                                })}
-                            </div>
-                            <div style={{ marginTop: '5px', marginBottom: '5px' }} />
-                        </div>
-                    ))
+                    <>
+                        <SidebarSectionLabel>{localize('com_workbench_sidebar.conversations')}</SidebarSectionLabel>
+                        {conversations.map((conv) => {
+                            const isActive = conv.id === activeConversationId;
+                            return (
+                                <AppSidebarConvoItem
+                                    key={conv.id}
+                                    conv={conv}
+                                    isActive={isActive}
+                                    compact
+                                    onClick={() => {
+                                        switchConversation(conv);
+                                        onClose();
+                                    }}
+                                    onRenameSuccess={refreshRenamedConversation}
+                                    onDeleteSuccess={async () => {
+                                        const list = await fetchConversations();
+                                        if (!isActive) return;
+                                        if (list.length > 0) {
+                                            switchConversation(list[0]);
+                                        } else if (flowId && flowType) {
+                                            navigate(`/app/${flowId}/${flowType}`, {
+                                                state: {
+                                                    ...(location.state as object | null),
+                                                    fromDelete: true,
+                                                },
+                                            });
+                                            onClose();
+                                        }
+                                    }}
+                                />
+                            );
+                        })}
+                    </>
                 )}
             </div>
         </div>,

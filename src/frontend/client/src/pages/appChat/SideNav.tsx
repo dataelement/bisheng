@@ -7,6 +7,7 @@ import { MobileSidebarHeader } from '~/components/Nav/MobileSidebarHeaderTabs';
 import { useLocalize, usePrefersMobileLayout } from '~/hooks';
 import { useGetBsConfig } from '~/hooks/queries/data-provider';
 import { UserPopMenu } from '~/layouts/UserPopMenu';
+import { SidebarSectionLabel } from '~/layouts/WorkbenchSidebar/SidebarSectionLabel';
 import { AppInfoCard } from '~/pages/appChat/components/AppInfoCard';
 import { AppSidebarConvoItem } from '~/pages/appChat/components/AppSidebarConvoItem';
 import { useAppSidebar } from '~/pages/appChat/hooks/useAppSidebar';
@@ -15,11 +16,12 @@ import { currentChatState } from '~/pages/appChat/store/atoms';
 import { resolveAppChatExitNavigateTarget } from '~/pages/appChat/appChatOrigin';
 import { cn } from '~/utils';
 
-function formatConversationTimeGroupLabel(label: string, localize: (key: string) => string) {
-    return label.startsWith('com_ui_date_') || label.startsWith('com_') ? localize(label) : label;
+interface SideNavProps {
+    compactHeader: boolean;
+    onOpenConversation?: () => void;
 }
 
-export function SideNav() {
+export function SideNav({ compactHeader, onOpenConversation }: SideNavProps) {
     const location = useLocation();
     const navigate = useNavigate();
     const { conversationId, fid: flowId, type: flowType } = useParams();
@@ -42,12 +44,13 @@ export function SideNav() {
         listError,
         retryConversations,
         loading,
-        groups,
+        conversations,
         activeConversationId,
         switchConversation,
         createNewChat,
         shareApp,
         fetchConversations,
+        refreshRenamedConversation,
         currentApp,
     } = useAppSidebar();
 
@@ -65,101 +68,94 @@ export function SideNav() {
                     : "border-r border-border-base px-3 pb-2 pt-3 gap-4",
             )}
         >
-            <div className="hidden touch-mobile:block">
+            {compactHeader ? (
                 <MobileSidebarHeader
                     logoSrc={bsConfig?.sidebarIcon?.image ? __APP_ENV__.BASE_URL + bsConfig.sidebarIcon.image : undefined}
                     onClose={() => setSidebarVisible(false)}
                 />
-            </div>
-
-            {/* PC: back + title — original desktop sidebar chrome */}
-            <div className="hidden touch-desktop:flex shrink-0 items-center gap-2">
-                <button
-                    type="button"
-                    onClick={handleGoBack}
-                    className="flex size-8 shrink-0 items-center justify-center rounded-lg text-text-1 transition-colors fine-pointer:hover:bg-fill-1"
-                    aria-label={localize('com_ui_go_back')}
-                >
-                    <ChevronLeft size={16} className="shrink-0" />
-                </button>
-                <span aria-hidden="true" className="h-4 w-px shrink-0 bg-fill-3" />
-                <span className="min-w-0 truncate text-[14px] font-medium leading-[22px] text-text-1">
-                    {localize('com_app_chat_sidebar_title')}
-                </span>
-            </div>
+            ) : (
+                <div className="flex shrink-0 items-center gap-2">
+                    <button
+                        type="button"
+                        onClick={handleGoBack}
+                        className="flex size-8 shrink-0 items-center justify-center rounded-lg text-text-1 transition-colors hover:bg-fill-1"
+                        aria-label={localize('com_ui_go_back')}
+                    >
+                        <ChevronLeft size={16} className="shrink-0" />
+                    </button>
+                    <span aria-hidden="true" className="h-4 w-px shrink-0 bg-fill-3" />
+                    <span className="min-w-0 truncate text-body font-medium text-text-1">
+                        {localize('com_app_chat_sidebar_title')}
+                    </span>
+                </div>
+            )}
 
             {/* App card */}
-            <div className="shrink-0 touch-mobile:px-2 touch-mobile:pt-4 touch-mobile:pb-6">
-                <AppInfoCard app={flowData} actionSize="small" onShare={shareApp} onNewChat={createNewChat} />
+            <div className={cn('shrink-0', compactHeader && 'px-2 pt-4 pb-6')}>
+                <AppInfoCard app={flowData} actionSize="small" onShare={shareApp} onNewChat={() => {
+                    createNewChat();
+                    onOpenConversation?.();
+                }} />
             </div>
 
             {/* Conversation list */}
             <div
                 className={cn(
-                    'flex-1 overflow-y-auto pb-[20px] flex flex-col min-h-0 px-2',
-                    'touch-mobile:pt-3',
+                    '-mx-1 flex min-h-0 flex-1 flex-col overflow-y-auto px-1 pb-5',
+                    compactHeader && 'pt-3',
                 )}
             >
                 {listError ? <ApiRequestFailure error={listError} onRetry={retryConversations} /> : null}
-                {groups.length === 0 ? (!listError && !loading && (
+                {conversations.length === 0 ? (!listError && !loading && (
                     <div className="flex flex-1 items-center justify-center min-h-[120px] px-0 py-6">
                         <p className="text-center text-[14px] leading-[19.5px] text-text-3">
                             {localize('com_app_chat_sidebar_empty')}
                         </p>
                     </div>
                 )) : (
-                    groups.map((group, groupIdx) => (
-                        <div key={groupIdx} className="flex flex-col">
-                            {/* Time label */}
-                            <div className="mb-1 pt-4 text-caption text-text-3">
-                                {formatConversationTimeGroupLabel(group.label, localize)}
-                            </div>
-                            {/* Items */}
-                            <div className="flex flex-col">
-                                {group.conversations.map((conv) => {
-                                    const isActive = conv.id === activeConversationId;
-                                    return (
-                                        <AppSidebarConvoItem
-                                            key={conv.id}
-                                            conv={conv}
-                                            isActive={isActive}
-                                            onClick={() => {
-                                                switchConversation(conv);
-                                                if (isTabletOrMobile) {
-                                                    setSidebarVisible(false);
-                                                }
-                                            }}
-                                            onRenameSuccess={() => { void fetchConversations().catch(() => { /* The list keeps its retry state. */ }); }}
-                                            onDeleteSuccess={async () => {
-                                                const list = await fetchConversations().catch(() => null);
-                                                if (!list) return;
-                                                if (!isActive) return;
-                                                if (list.length > 0) {
-                                                    // Jump to the now-most-recent conversation
-                                                    switchConversation(list[0]);
-                                                } else if (flowId && flowType) {
-                                                    // Last conversation deleted — land on empty state, don't auto-create
-                                                    navigate(`/app/${flowId}/${flowType}`, {
-                                                        state: { ...(location.state as object | null), fromDelete: true },
-                                                    });
-                                                }
-                                            }}
-                                        />
-                                    );
-                                })}
-                            </div>
-
-                            {/* Spacer */}
-                            <div style={{ marginTop: '5px', marginBottom: '5px' }} />
-                        </div>
-                    ))
+                    <>
+                        <SidebarSectionLabel>{localize('com_workbench_sidebar.conversations')}</SidebarSectionLabel>
+                        {conversations.map((conv) => {
+                            const isActive = conv.id === activeConversationId;
+                            return (
+                                <AppSidebarConvoItem
+                                    key={conv.id}
+                                    conv={conv}
+                                    isActive={isActive}
+                                    compact
+                                    onClick={() => {
+                                        switchConversation(conv);
+                                        onOpenConversation?.();
+                                        if (isTabletOrMobile) {
+                                            setSidebarVisible(false);
+                                        }
+                                    }}
+                                    onRenameSuccess={refreshRenamedConversation}
+                                    onDeleteSuccess={async () => {
+                                        const list = await fetchConversations().catch(() => null);
+                                        if (!list || !isActive) return;
+                                        if (list.length > 0) {
+                                            switchConversation(list[0]);
+                                        } else if (flowId && flowType) {
+                                            // Land on the empty state after deleting the last conversation.
+                                            navigate(`/app/${flowId}/${flowType}`, {
+                                                state: { ...(location.state as object | null), fromDelete: true },
+                                            });
+                                        }
+                                    }}
+                                />
+                            );
+                        })}
+                    </>
                 )}
             </div>
 
             {/* Footer user panel: mobile only (<768px) */}
-            <div className="shrink-0 border-t border-border-base px-2 pb-2 pt-1 hidden max-[768px]:block">
-                <UserPopMenu variant="drawer" />
-            </div>
+            {compactHeader && (
+                <div className="shrink-0 border-t border-border-base px-2 pb-2 pt-1 hidden max-[768px]:block">
+                    <UserPopMenu variant="drawer" />
+                </div>
+            )}
         </div>
     );
 }

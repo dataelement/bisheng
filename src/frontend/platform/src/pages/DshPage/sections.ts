@@ -1,6 +1,6 @@
 const DSH_SECTION_DEFINITIONS = [
     { value: 'credits', labelKey: 'dsh.unified.credits', visible: true },
-    { value: 'usage', labelKey: 'dsh.unified.usage', visible: true },
+    { value: 'usage-analysis', labelKey: 'dsh.unified.usageAnalysis', visible: true },
     { value: 'model-audit', labelKey: 'dsh.auditTab', visible: true },
     { value: 'content-safety', labelKey: 'dsh.contentSafety.title', visible: true },
     // Keep the audit implementation available for the upcoming design revision.
@@ -16,7 +16,8 @@ export function resolveDshSection(
     search: string,
     availableSections: readonly DshSection[] = DSH_SECTIONS.map(({ value }) => value),
 ): DshSection {
-    const requestedSection = new URLSearchParams(search).get('tab') as DshSection | null
+    const tab = new URLSearchParams(search).get('tab')
+    const requestedSection = (tab === 'usage' ? 'usage-analysis' : tab) as DshSection | null
     return requestedSection && availableSections.includes(requestedSection)
         ? requestedSection
         : availableSections[0] ?? 'credits'

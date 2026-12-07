@@ -1,196 +1,241 @@
-"""Regression: telemetry ``log_event_sync`` must propagate the tenant
-ContextVar into its worker thread.
+"""AC-03, AC-05, AC-07, AC-21: best-effort context and indexed identity."""
 
-Without ``copy_context()`` at submit time, ``ThreadPoolExecutor`` workers
-inherit no Context, and the SQLAlchemy ``tenant_filter`` raises
-``NoTenantContextError`` under ``multi_tenant.enabled=True`` (observed in
-the field when querying the user-with-groups eager load).
-
-This test bypasses ``conftest.premock_import_chain``'s blanket mock of
-the telemetry module so we can exercise the real ``log_event_sync`` code
-path. Optional native deps (elasticsearch) are stubbed in ``sys.modules``
-before the real module is loaded.
-"""
-
+import importlib
 import sys
-from unittest.mock import MagicMock
+from contextlib import contextmanager
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-# Stub native deps the real telemetry module imports at top level. Must run
-# before we drop the conftest pre-mock and reload the real module.
-for _mod in ('elasticsearch', 'elasticsearch.exceptions'):
-    if _mod not in sys.modules or isinstance(sys.modules[_mod], MagicMock):
-        sys.modules.setdefault(_mod, MagicMock())
-
-# Drop the conftest pre-mock so the real module gets loaded by the import
-# below. Both the parent package and the leaf module are pre-mocked.
-for _mod in (
-    'bisheng.common.services.telemetry.telemetry_service',
-    'bisheng.common.services.telemetry',
-    'bisheng.common.services',
-):
-    sys.modules.pop(_mod, None)
-
-import threading  # noqa: E402
-
-from bisheng.common.constants.enums.telemetry import (  # noqa: E402
-    BaseTelemetryTypeEnum,
-)
-from bisheng.common.schemas.telemetry.base_telemetry_schema import (  # noqa: E402
-    UserContext,
-)
-from bisheng.common.errcode.tenant import NoTenantContextError  # noqa: E402
-from bisheng.common.services.telemetry.telemetry_service import (  # noqa: E402
-    BaseTelemetryService,
-)
-from bisheng.core.context.tenant import (  # noqa: E402
+from bisheng.common.constants.enums.telemetry import BaseTelemetryTypeEnum
+from bisheng.common.errcode.telemetry import UsageScopeDeniedError
+from bisheng.common.schemas.telemetry.base_telemetry_schema import UserContext
+from bisheng.common.schemas.telemetry.client_usage import UserSubmissionEventData
+from bisheng.core.context.tenant import (
+    bypass_tenant_filter,
     current_tenant_id,
+    get_current_tenant_id,
     set_current_tenant_id,
+    tenant_execution_scope,
 )
 
-
-def _build_service() -> BaseTelemetryService:
-    """Service with ES short-circuited so ``log_event_sync`` skips network
-    IO and exercises only the threading + ContextVar path."""
-    service = BaseTelemetryService()
-    service._es_client_sync = MagicMock()
-    service._index_initialized = True
-    return service
-
-
-def _capture_futures(service):
-    """Wrap ``thread_pool.submit`` so the test can ``future.result(...)``
-    and surface worker exceptions (otherwise swallowed by the worker's
-    own try/except)."""
-    captured = []
-    real_submit = service.thread_pool.submit
-
-    def tracking_submit(*args, **kwargs):
-        f = real_submit(*args, **kwargs)
-        captured.append(f)
-        return f
-
-    service.thread_pool.submit = tracking_submit
-    return captured
+for name in (
+    "bisheng.common.services.telemetry.telemetry_service",
+    "bisheng.common.services.telemetry",
+    "bisheng.common.services",
+):
+    if isinstance(sys.modules.get(name), MagicMock):
+        sys.modules.pop(name)
+ts = importlib.import_module("bisheng.common.services.telemetry.telemetry_service")
+Service = ts.BaseTelemetryService
 
 
-def test_log_event_sync_propagates_tenant_to_worker_thread():
-    """Worker thread must observe the caller's tenant_id ContextVar."""
-    captured = {}
-
-    def fake_init(user_id):
-        captured['tenant_id'] = current_tenant_id.get()
-        captured['thread_name'] = threading.current_thread().name
-        return UserContext(user_id=user_id, user_name=str(user_id))
-
-    service = _build_service()
-    service._init_user_context_sync = fake_init
-    futures = _capture_futures(service)
-    main_thread_name = threading.current_thread().name
-
-    token = set_current_tenant_id(42)
-    try:
-        service.log_event_sync(
-            user_id=1,
-            event_type=BaseTelemetryTypeEnum.USER_LOGIN,
-            trace_id='trace-propagate',
-        )
-    finally:
-        current_tenant_id.reset(token)
-
-    assert futures, 'log_event_sync did not submit to thread_pool'
-    futures[0].result(timeout=5)  # surfaces worker exceptions
-
-    assert captured.get('tenant_id') == 42, (
-        f"worker saw tenant_id={captured.get('tenant_id')}, expected 42 — "
-        'copy_context propagation is broken'
-    )
-    assert captured.get('thread_name') != main_thread_name, (
-        'worker ran on the main thread; cross-thread propagation untested'
-    )
+def service():
+    value = Service()
+    value._es_client_sync = MagicMock()
+    value._index_initialized = True
+    return value
 
 
-def test_log_event_sync_isolates_worker_context_mutations():
-    """ContextVar writes inside the worker must not leak back to the caller.
-
-    ``copy_context()`` returns a Context snapshot; ``ctx.run`` operates on
-    that snapshot. A worker that ``set_current_tenant_id(...)`` mutates
-    only the snapshot, leaving the calling thread's ContextVar untouched.
-    """
-    def fake_init(user_id):
-        set_current_tenant_id(999)  # tamper inside the worker thread
-        return UserContext(user_id=user_id, user_name=str(user_id))
-
-    service = _build_service()
-    service._init_user_context_sync = fake_init
-    futures = _capture_futures(service)
-
-    token = set_current_tenant_id(7)
-    try:
-        service.log_event_sync(
-            user_id=1,
-            event_type=BaseTelemetryTypeEnum.USER_LOGIN,
-            trace_id='trace-isolate',
-        )
-        assert futures, 'log_event_sync did not submit to thread_pool'
-        futures[0].result(timeout=5)
-        assert current_tenant_id.get() == 7, (
-            'worker mutation leaked into calling thread ContextVar'
-        )
-    finally:
-        current_tenant_id.reset(token)
+@pytest.fixture(autouse=True)
+def reset_provider():
+    Service.configure_context_provider(None)
+    yield
+    Service.configure_context_provider(None)
 
 
-@pytest.mark.asyncio
-async def test_init_user_context_retries_without_tenant_context(monkeypatch):
-    """Async telemetry lookup should fall back to bypass_tenant_filter().
+def test_sync_propagates_captured_tenant_without_leaking_thread_mutation():
+    observed = []
 
-    Startup/background tasks can call telemetry with no request tenant
-    context at all. In that case the first ORM query raises
-    ``NoTenantContextError`` and the service should retry in bypass mode
-    instead of bubbling the exception into the caller.
-    """
+    class Provider:
+        def load_sync(self, tenant_id, user_id):
+            observed.append((tenant_id, current_tenant_id.get()))
+            set_current_tenant_id(999)
+            return UserContext(tenant_id=tenant_id, user_id=user_id, user_name="test")
 
-    class _FakeSession:
-        async def __aenter__(self):
-            return object()
+    Service.configure_context_provider(Provider())
+    value = service()
+    pending = []
+    submit = value.thread_pool.submit
 
-        async def __aexit__(self, exc_type, exc, tb):
-            return False
+    def capture(*args, **kwargs):
+        future = submit(*args, **kwargs)
+        pending.append(future)
+        return future
 
-    class _FakeUser:
-        user_id = 123
-        user_name = 'alice'
-        groups = []
-        roles = []
-        departments = []
+    value.thread_pool.submit = capture
+    with tenant_execution_scope(7):
+        assert value.log_event_sync(42, BaseTelemetryTypeEnum.USER_LOGIN, "test")
+        pending[0].result(timeout=5)
+        assert current_tenant_id.get() == 7
+    assert observed == [(7, 7)]
+    document = value._es_client_sync.index.call_args.kwargs["document"]
+    assert document["user_context"]["tenant_id"] == 7
+    value.thread_pool.shutdown()
 
-    call_count = {'count': 0}
 
-    def fake_get_async_db_session():
-        return _FakeSession()
+def test_context_provider_cannot_relabel_a_verified_tenant():
+    class Provider:
+        def load_sync(self, tenant_id, user_id):
+            return UserContext(tenant_id=1, user_id=user_id, user_name="wrong")
 
-    class _FakeRepository:
+    Service.configure_context_provider(Provider())
+    with pytest.raises(UsageScopeDeniedError):
+        Service._init_user_context_sync(42, tenant_id=6)
+
+
+def test_explicit_invalid_identity_never_defaults_to_one():
+    with pytest.raises(UsageScopeDeniedError):
+        Service._init_user_context_sync(42, tenant_id=0)
+
+
+def test_cross_tenant_job_needs_an_explicit_source_tenant():
+    with tenant_execution_scope(1), bypass_tenant_filter():
+        with pytest.raises(UsageScopeDeniedError):
+            Service._resolve_tenant()
+        assert Service._resolve_tenant(6) == 6
+
+
+def test_user_owned_loader_restores_strict_source_context(monkeypatch):
+    from bisheng.core.context.tenant import is_strict_tenant_filter, is_tenant_filter_bypassed
+    from bisheng.user.application import telemetry_context as owner
+
+    closed = False
+
+    @contextmanager
+    def session():
+        nonlocal closed
+        yield object()
+        closed = True
+
+    class Repository:
         def __init__(self, session):
-            self.session = session
+            pass
 
-        async def get_user_with_groups_and_roles_by_user_id(self, user_id):
-            call_count['count'] += 1
-            if call_count['count'] == 1:
-                raise NoTenantContextError()
-            return _FakeUser()
+        def get_user_with_groups_and_roles_by_user_id_sync(self, user_id):
+            assert get_current_tenant_id() == 6
+            assert is_strict_tenant_filter() and not is_tenant_filter_bypassed()
+            return SimpleNamespace(user_id=user_id, user_name="member", groups=[], roles=[], departments=[])
 
-    monkeypatch.setattr(
-        'bisheng.common.services.telemetry.telemetry_service.get_async_db_session',
-        fake_get_async_db_session,
+    monkeypatch.setattr(owner, "get_sync_db_session", session)
+    monkeypatch.setattr(owner, "UserRepositoryImpl", Repository)
+
+    def mounted_departments(tenant_id, user_id):
+        assert closed, "Do not hold the user session while acquiring another connection"
+        assert (tenant_id, user_id) == (6, 42)
+        assert get_current_tenant_id() == 6
+        return [{"department_id": "10", "department_name": "mounted-root-department"}]
+
+    monkeypatch.setattr(owner, "statistics_member_departments_sync", mounted_departments)
+    with tenant_execution_scope(1), bypass_tenant_filter():
+        result = owner.UserTelemetryContextProvider().load_sync(6, 42)
+        assert get_current_tenant_id() == 1 and is_tenant_filter_bypassed()
+    assert result.tenant_id == 6 and result.user_id == 42
+    assert result.user_department_infos[0].department_id == 10
+
+
+def test_mapping_failure_does_not_mark_ready():
+    value = service()
+    value._index_initialized = False
+    value._es_client_sync.indices.exists.return_value = True
+    value._es_client_sync.indices.put_mapping.side_effect = RuntimeError("mapping rejected")
+    with pytest.raises(RuntimeError):
+        value._ensure_index_sync()
+    assert not value._index_initialized
+    value.thread_pool.shutdown()
+
+
+@pytest.mark.parametrize(
+    "mapping",
+    [
+        {"dynamic": False, "properties": {"user_context": {}}},
+        {"properties": {"user_context": {"dynamic": "false"}}},
+    ],
+)
+def test_logger_checks_legacy_dynamic_before_put_mapping(mapping):
+    value = service()
+    value._index_initialized = False
+    value._es_client_sync.indices.exists.return_value = True
+    value._es_client_sync.indices.get_mapping.return_value = SimpleNamespace(body={"events": {"mappings": mapping}})
+    with pytest.raises(RuntimeError):
+        value._ensure_index_sync()
+    value._es_client_sync.indices.put_mapping.assert_not_called()
+    assert not value._index_initialized
+    value.thread_pool.shutdown()
+
+
+@pytest.mark.parametrize("first", ["async", "sync"])
+async def test_mixed_async_and_sync_writers_initialize_both_clients(monkeypatch, first):
+    class Provider:
+        def load_sync(self, tenant_id, user_id):
+            return UserContext(tenant_id=tenant_id, user_id=user_id, user_name="test")
+
+        async def load(self, tenant_id, user_id):
+            return self.load_sync(tenant_id, user_id)
+
+    mapping = {
+        "events": {
+            "mappings": {
+                "properties": {"user_context": {"type": "object", "properties": {"tenant_id": {"type": "long"}}}}
+            }
+        }
+    }
+    async_es = SimpleNamespace(
+        index=AsyncMock(),
+        indices=SimpleNamespace(
+            exists=AsyncMock(return_value=True), put_mapping=AsyncMock(), get_mapping=AsyncMock(return_value=mapping)
+        ),
     )
-    monkeypatch.setattr(
-        'bisheng.common.services.telemetry.telemetry_service.UserRepositoryImpl',
-        _FakeRepository,
+    sync_es = MagicMock()
+    sync_es.indices.exists.return_value = True
+    sync_es.indices.get_mapping.return_value = mapping
+    async_factory = AsyncMock(return_value=async_es)
+    sync_factory = MagicMock(return_value=sync_es)
+    monkeypatch.setattr(ts, "get_statistics_es_connection", async_factory)
+    monkeypatch.setattr(ts, "get_statistics_es_connection_sync", sync_factory)
+    Service.configure_context_provider(Provider())
+    value = Service()
+    if first == "async":
+        await value._record_event_task(42, BaseTelemetryTypeEnum.USER_LOGIN, None, tenant_id=6)
+        value._record_event_task_sync(42, BaseTelemetryTypeEnum.USER_LOGIN, None, tenant_id=6)
+    else:
+        value._record_event_task_sync(42, BaseTelemetryTypeEnum.USER_LOGIN, None, tenant_id=6)
+        await value._record_event_task(42, BaseTelemetryTypeEnum.USER_LOGIN, None, tenant_id=6)
+    async_factory.assert_awaited_once()
+    sync_factory.assert_called_once()
+    async_es.index.assert_awaited_once()
+    sync_es.index.assert_called_once()
+    value.thread_pool.shutdown()
+
+
+def test_duplicate_submission_uses_create_with_namespaced_source_event_id():
+    class Provider:
+        def load_sync(self, tenant_id, user_id):
+            return UserContext(tenant_id=tenant_id, user_id=user_id, user_name="test")
+
+    Service.configure_context_provider(Provider())
+    value = service()
+    event = UserSubmissionEventData(
+        submission_id="req-1",
+        agent_session_id="a",
+        accepted_at_ms=1000,
+        query_text="本次输入",
+        has_attachment=False,
     )
-
-    user_context = await BaseTelemetryService._init_user_context(123)
-
-    assert call_count['count'] == 2
-    assert user_context == UserContext(user_id=123, user_name='alice')
+    key = event.storage_id(6, 42)
+    for _ in range(2):
+        value._record_event_task_sync(
+            42, event.event_name, "test", event, tenant_id=6, event_id=key, occurred_at_ms=1000
+        )
+    calls = value._es_client_sync.create.call_args_list
+    assert len(calls) == 2
+    assert all(c.kwargs["id"] == key and c.kwargs["document"]["event_id"] == key for c in calls)
+    assert calls[0].kwargs["document"]["timestamp"] == 1
+    payload = calls[0].kwargs["document"]["event_data"]
+    assert payload["dsh_user_submission_submission_id"] == "req-1"
+    assert payload["dsh_user_submission_accepted_at_ms"] == 1000
+    assert payload["dsh_user_submission_event_name"] == "dsh_user_submission"
+    assert payload["dsh_user_submission_query_text"] == "本次输入"
+    assert payload["dsh_user_submission_has_attachment"] is False
+    value.thread_pool.shutdown()

@@ -4,6 +4,7 @@ Mounted tenants share the original organisation tree: a department's storage
 tenant and physical parent do not identify the tenant it is grantable within.
 All reads bypass the automatic storage-tenant filter and apply the verified
 root pointer, mount metadata, storage tenant, and optional resource binding.
+Descendant tenant mounts and their subtrees are excluded from that boundary.
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ _BATCH_SIZE = 100
 class DepartmentGrantBoundary:
     storage_tenant_id: int
     path: str
+    excluded_paths: tuple[str, ...]
 
 
 def _valid_path(path: str) -> bool:
@@ -64,15 +66,33 @@ class GrantDepartmentRepository:
                 path = confined
             elif not path.startswith(confined):
                 return None
-        return DepartmentGrantBoundary(storage_tenant_id=int(root.tenant_id), path=path)
+        excluded_paths = tuple(
+            (
+                await session.exec(
+                    select(Department.path).where(
+                        Department.tenant_id == root.tenant_id,
+                        col(Department.path).like(f"{root.path}%"),
+                        Department.is_tenant_root == 1,
+                        Department.id != root.id,
+                    )
+                )
+            ).all()
+        )
+        # A disabled/archived child tenant still does not belong to its parent.
+        if any(not _valid_path(excluded) for excluded in excluded_paths):
+            return None
+        return DepartmentGrantBoundary(storage_tenant_id=int(root.tenant_id), path=path, excluded_paths=excluded_paths)
 
     @staticmethod
     def _departments(boundary: DepartmentGrantBoundary):
-        return select(Department).where(
+        statement = select(Department).where(
             Department.tenant_id == boundary.storage_tenant_id,
             Department.status == "active",
             col(Department.path).like(f"{boundary.path}%"),
         )
+        for excluded in boundary.excluded_paths:
+            statement = statement.where(~col(Department.path).like(f"{excluded}%"))
+        return statement
 
     @classmethod
     async def _children_existence(cls, session, boundary, department_ids: list[int]) -> set[int]:

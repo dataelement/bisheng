@@ -4,6 +4,7 @@ import { getSpaceTagsApi } from '~/api/knowledge';
 import { fireEvent, render as renderUI, screen, waitFor } from '@testing-library/react';
 import { KnowledgeAskBar } from './KnowledgeAskBar';
 import { KnowledgeAiBottomDock } from './KnowledgeAiBottomDock';
+import { KnowledgeAiInput } from './KnowledgeAiInput';
 import { parkChatAsk } from '~/components/Chat/chatAskHandoff';
 
 jest.mock('~/api/knowledge', () => ({ getSpaceTagsApi: jest.fn() }));
@@ -94,6 +95,106 @@ test('loads real space tags and transfers the selected tag when asking', async (
   fireEvent.click(screen.getByTestId('send-button'));
   expect(getSpaceTagsApi).toHaveBeenCalledWith('12');
   expect(parkChatAsk).toHaveBeenCalledWith(expect.objectContaining({ space: { id: '12', name: 'Knowledge', tag: { id: 7, name: 'Report' } } }));
+});
+
+function renderTagInput() {
+  const onSend = jest.fn();
+  render(<KnowledgeAiInput availableTags={[{ id: 7, name: 'Report' }, { id: 8, name: 'Manual' }]}
+    onSend={onSend} onStop={jest.fn()} isStreaming={false} />);
+  const input = screen.getByTestId('knowledge-ai-input') as HTMLTextAreaElement;
+  return { input, onSend };
+}
+
+test.each(['mouse', 'keyboard'])('selecting a tag by %s preserves the draft and puts the caret after the tag', (method) => {
+  const { input, onSend } = renderTagInput();
+  fireEvent.change(input, { target: { value: 'Ask #Repabout this', selectionStart: 8, selectionEnd: 8 } });
+  const option = screen.getByRole('button', { name: /#\s*Report/ });
+  expect(screen.queryByRole('button', { name: /#\s*Manual/ })).not.toBeInTheDocument();
+  fireEvent.keyDown(input, { key: 'Enter', isComposing: true, keyCode: 229 });
+  expect(option).toBeInTheDocument();
+  if (method === 'mouse') fireEvent.click(option);
+  else fireEvent.keyDown(input, { key: 'Enter' });
+  const tag = screen.getByText('#Report').closest<HTMLElement>('.dsh-inline-reference');
+  expect(tag).toHaveAttribute('data-reference-kind', 'tag');
+  expect(tag?.querySelector('svg')).toBeNull();
+  expect(input).toHaveFocus();
+  expect(input).toHaveValue('Ask about this');
+  expect(input.selectionStart).toBe(0);
+  expect(input.selectionEnd).toBe(0);
+  expect(onSend).not.toHaveBeenCalled();
+  fireEvent.keyDown(input, { key: 'Enter' });
+  expect(onSend).toHaveBeenCalledWith('Ask about this', null, { id: 7, name: 'Report' });
+});
+
+test('Backspace reaches the tag only at the start, highlights it once, then removes it without editing the question', () => {
+  const { input, onSend } = renderTagInput();
+  fireEvent.change(input, { target: { value: '#ReportQuestion', selectionStart: 7, selectionEnd: 7 } });
+  fireEvent.click(screen.getByRole('button', { name: /#\s*Report/ }));
+  const tag = screen.getByText('#Report').closest<HTMLElement>('.dsh-inline-reference');
+  const backspace = () => fireEvent.keyDown(input, { key: 'Backspace' });
+  input.setSelectionRange(1, 1);
+  expect(backspace()).toBe(true);
+  expect(tag).not.toHaveAttribute('data-selected');
+  input.setSelectionRange(0, 1);
+  expect(backspace()).toBe(true);
+  input.setSelectionRange(0, 0);
+
+  expect(backspace()).toBe(false);
+  expect(tag).toHaveAttribute('data-selected');
+  expect(input).toHaveAttribute('data-composer-chip-selected');
+  fireEvent.keyDown(input, { key: 'ArrowRight' });
+  expect(tag).not.toHaveAttribute('data-selected');
+  expect(backspace()).toBe(false);
+  fireEvent.pointerDown(input);
+  expect(tag).not.toHaveAttribute('data-selected');
+  expect(backspace()).toBe(false);
+  fireEvent.blur(input);
+  expect(tag).not.toHaveAttribute('data-selected');
+  expect(backspace()).toBe(false);
+  fireEvent.compositionStart(input);
+  expect(tag).not.toHaveAttribute('data-selected');
+  expect(backspace()).toBe(true);
+  fireEvent.compositionEnd(input);
+
+  expect(backspace()).toBe(false);
+  expect(tag).toBeInTheDocument();
+  expect(backspace()).toBe(false);
+  expect(tag).not.toBeInTheDocument();
+  expect(input).toHaveValue('Question');
+  fireEvent.keyDown(input, { key: 'Enter' });
+  expect(onSend).toHaveBeenCalledWith('Question', null, undefined);
+});
+
+test('Delete keeps the empty-tag action and leaves whitespace to normal editing', () => {
+  const { input } = renderTagInput();
+  fireEvent.change(input, { target: { value: '#Rep' } });
+  fireEvent.click(screen.getByRole('button', { name: /#\s*Report/ }));
+  const tag = screen.getByText('#Report').closest<HTMLElement>('.dsh-inline-reference');
+  const deleteForward = () => fireEvent.keyDown(input, { key: 'Delete' });
+  fireEvent.change(input, { target: { value: ' ', selectionStart: 0, selectionEnd: 0 } });
+  expect(deleteForward()).toBe(true);
+  expect(tag).not.toHaveAttribute('data-selected');
+  fireEvent.change(input, { target: { value: '' } });
+  expect(deleteForward()).toBe(false);
+  expect(tag).toHaveAttribute('data-selected');
+  expect(deleteForward()).toBe(false);
+  expect(tag).not.toBeInTheDocument();
+});
+
+test('native backward deletion without keydown follows the same two-step action outside IME composition', () => {
+  const { input } = renderTagInput();
+  fireEvent.change(input, { target: { value: '#Rep' } });
+  fireEvent.click(screen.getByRole('button', { name: /#\s*Report/ }));
+  const tag = screen.getByText('#Report').closest<HTMLElement>('.dsh-inline-reference');
+  const deleteBackward = (isComposing = false) => fireEvent(input, new InputEvent('beforeinput', {
+    bubbles: true, cancelable: true, inputType: 'deleteContentBackward', isComposing,
+  }));
+  expect(deleteBackward(true)).toBe(true);
+  expect(tag).not.toHaveAttribute('data-selected');
+  expect(deleteBackward()).toBe(false);
+  expect(tag).toHaveAttribute('data-selected');
+  expect(deleteBackward()).toBe(false);
+  expect(tag).not.toBeInTheDocument();
 });
 
 test('shows loading instead of an empty tag list while the request is pending', async () => {

@@ -1,6 +1,6 @@
 import React, { useCallback as mockUseCallback, useState as mockUseState } from 'react';
 import { Toaster } from '@bisheng/ui';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import ChatView from './ChatView';
 import { parkChatAsk } from './chatAskHandoff';
@@ -176,17 +176,17 @@ test('the permission loading toast closes after verification and when leaving th
   const { container, rerender } = render(<><View /><Toaster /></>);
   const notice = document.querySelector('[data-bisheng-notice]')!;
   expect(notice.querySelector('svg')).toHaveClass('motion-safe:animate-spin');
-  expect(screen.getByRole('status')).toHaveTextContent(label);
+  expect(within(notice as HTMLElement).getByRole('status')).toHaveTextContent(label);
   expect(container).not.toHaveTextContent(label);
 
   mockKnowledgeAccessVerifying = false;
   rerender(<><View revision={1} /><Toaster /></>);
-  expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  expect(within(notice as HTMLElement).getByRole('status')).toBeEmptyDOMElement();
   await waitFor(() => expect(screen.queryByText(label)).not.toBeInTheDocument());
 
   mockKnowledgeAccessVerifying = true;
   rerender(<><View revision={2} /><Toaster /></>);
-  expect(screen.getByRole('status')).toHaveTextContent(label);
+  expect(within(notice as HTMLElement).getByRole('status')).toHaveTextContent(label);
   act(() => mockDeactivationCallbacks.forEach(callback => callback()));
   await waitFor(() => expect(screen.queryByText(label)).not.toBeInTheDocument());
 });

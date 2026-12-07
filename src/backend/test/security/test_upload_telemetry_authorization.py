@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from bisheng.api.v1 import endpoints
 from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.errcode.http_error import NotFoundError, UnAuthorizedError
+from bisheng.common.telemetry.tenant_scope import TelemetryReadScope
 from bisheng.core.cache import utils
 from bisheng.core.context.tenant import current_tenant_id
 from bisheng.knowledge.api.endpoints import knowledge
@@ -263,6 +264,11 @@ def telemetry(monkeypatch):
     members = AsyncMock(return_value=[8, 9])
     monkeypatch.setattr(UserTenantDao, "aget_active_user_ids_by_tenant", members)
     es = SimpleNamespace(
+        indices=SimpleNamespace(
+            get_mapping=AsyncMock(
+                return_value={"mid_app_increment": {"mappings": {"properties": {"tenant_id": {"type": "keyword"}}}}}
+            )
+        ),
         search=AsyncMock(
             return_value={
                 "aggregations": {
@@ -270,7 +276,7 @@ def telemetry(monkeypatch):
                     "enum_values": {"buckets": [{"key": "Alice"}, {"key": "Bob"}]},
                 }
             }
-        )
+        ),
     )
     monkeypatch.setattr(dashboard, "get_es_connection", AsyncMock(return_value=es))
     return service, actor, members, es
@@ -314,8 +320,8 @@ def test_tenant_admin_can_read_editor_datasets_without_personal_menu_grant(telem
         es.search.assert_not_awaited()
     else:
         assert response.json()["data"] == {"total": 2, "enums": ["Alice", "Bob"]}
-        members.assert_awaited_once_with(7)
-        assert es.search.await_args.kwargs["body"]["query"] == {"terms": {"user_id": [8, 9]}}
+        members.assert_not_awaited()
+        assert es.search.await_args.kwargs["body"]["query"] == TelemetryReadScope(7).es_filter()
 
 
 @pytest.mark.parametrize("target", [1, 60])
@@ -344,8 +350,8 @@ def test_root_managed_datasets_use_selected_tenant(telemetry, monkeypatch, targe
         es.search.assert_not_awaited()
     else:
         assert response.json()["data"] == {"total": 2, "enums": ["Alice", "Bob"]}
-        members.assert_awaited_once_with(target)
-        assert es.search.await_args.kwargs["body"]["query"] == {"terms": {"user_id": [8, 9]}}
+        members.assert_not_awaited()
+        assert es.search.await_args.kwargs["body"]["query"] == TelemetryReadScope(target).es_filter()
 
 
 @pytest.mark.parametrize(
@@ -422,9 +428,9 @@ async def test_authorized_enum_preserves_tenant_wide_results(telemetry, admin):
     actor.super_admin = admin
     result = await service.get_dataset_field_enums("mid_app_increment", "user_name")
     assert result == {"total": 2, "enums": ["Alice", "Bob"]}
-    members.assert_awaited_once_with(7)
+    members.assert_not_awaited()
     assert es.search.await_args.kwargs["index"] == "mid_app_increment"
-    assert es.search.await_args.kwargs["body"]["query"] == {"terms": {"user_id": [8, 9]}}
+    assert es.search.await_args.kwargs["body"]["query"] == {"term": {"tenant_id": "7"}}
 
 
 async def test_nested_enums_keep_tenant_filter_and_keyword(telemetry):
@@ -441,7 +447,7 @@ async def test_nested_enums_keep_tenant_filter_and_keyword(telemetry):
     )
     assert result == {"total": 1, "enums": ["Team"]}
     body = es.search.await_args.kwargs["body"]
-    assert body["query"] == {"terms": {"user_id": [8, 9]}}
+    assert body["query"] == {"term": {"tenant_id": "7"}}
     nested = body["aggs"]["nested_agg"]
     assert nested["nested"] == {"path": "user_group_infos"}
     wrapper = nested["aggs"]["filter_wrapper"]
@@ -449,11 +455,11 @@ async def test_nested_enums_keep_tenant_filter_and_keyword(telemetry):
     assert wrapper["aggs"]["enum_values"]["aggs"]["pagination"]["bucket_sort"] == {"from": 10, "size": 10}
 
 
-async def test_empty_tenant_does_not_fall_back_to_global(telemetry):
+async def test_empty_current_membership_does_not_reclassify_historical_tenant(telemetry):
     service, _, members, es = telemetry
     members.return_value = []
     await service.get_dataset_field_enums("mid_app_increment", "user_name")
-    assert es.search.await_args.kwargs["body"]["query"] == {"terms": {"user_id": []}}
+    assert es.search.await_args.kwargs["body"]["query"] == {"term": {"tenant_id": "7"}}
 
 
 async def test_unauthorized_board_actor_never_reaches_es(telemetry, monkeypatch):
