@@ -1,3 +1,4 @@
+import itertools
 import json
 from hashlib import sha256
 from typing import Any
@@ -1397,7 +1398,7 @@ class WorkStationService(BaseService):
         cls,
         question: str,
         use_knowledge_param: UseKnowledgeBaseParam,
-        max_token: int,
+        max_token: int | None,
         login_user: UserPayload,
         sort_by_source_and_index: bool = True,
     ) -> tuple[list[str], list[dict] | None, list[dict]]:
@@ -1508,13 +1509,13 @@ class WorkStationService(BaseService):
             # whole batch. Run each KB's retriever independently; record
             # failures so the caller can render them in the UI as failed KB
             # chips instead of silently dropping them.
-            finally_docs: list = []
+            # One ranked list per KB, merged rank by rank below so that without a
+            # per-KB character cap the first KB cannot take every slot.
+            per_kb_docs: list[list] = []
             kb_succeed: list = []
             max_total_docs = 100  # parity with old MultiRetriever finally_k
 
             for kb_id, vectorstore_info in knowledge_vector_list.items():
-                if len(finally_docs) >= max_total_docs:
-                    break
                 if kb_id in space_kb_id_set:
                     try:
                         from bisheng.knowledge.domain.services.space_flow_retrieval import aretrieve_space_documents
@@ -1545,7 +1546,7 @@ class WorkStationService(BaseService):
                             access_scope="per_user",
                             retrieval_multipliers=(1,),
                         )
-                        finally_docs.extend(kb_docs)
+                        per_kb_docs.append(kb_docs)
                         if kb_docs:
                             kb_succeed.append(kb_id)
                     except Exception as exc:
@@ -1633,7 +1634,7 @@ class WorkStationService(BaseService):
                             f"post_filter_dropped_count={dropped}"
                         )
                         continue
-                    finally_docs.extend(kb_docs)
+                    per_kb_docs.append(kb_docs)
                     kb_succeed.append(kb_id)
                     logger.info(
                         f"[queryChunksFromDB] kb={kb_id} ok docs={docs_count} "
@@ -1658,12 +1659,12 @@ class WorkStationService(BaseService):
                     f"[queryChunksFromDB] partial failure: succeed={kb_succeed} failed={[f['id'] for f in failures]}"
                 )
 
+            finally_docs = [doc for rank in itertools.zip_longest(*per_kb_docs) for doc in rank if doc is not None]
             if not finally_docs:
                 return [], [], failures
 
             # Cap to match old MultiRetriever finally_k=100 ceiling.
-            if len(finally_docs) > max_total_docs:
-                finally_docs = finally_docs[:max_total_docs]
+            finally_docs = finally_docs[:max_total_docs]
 
             formatted_results = []
             for doc in finally_docs:

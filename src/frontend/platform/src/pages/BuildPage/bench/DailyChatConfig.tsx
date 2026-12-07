@@ -177,15 +177,6 @@ export function DailyChatConfig({ scopeVersion = 0 }: DailyChatConfigProps) {
                         {/* F035: 应用中心欢迎语/描述 moved to the 应用 tab (AppCenter.tsx);
                             their values still round-trip through dataToSave below. */}
                         <div className="mb-6" ref={modelManagementContainerRef}>
-                            <FormInput
-                                label={<Label className="bisheng-label block pt-2">{t("chatConfig.maxTokens")}</Label>}
-                                type="number"
-                                value={formData.maxTokens}
-                                error={""}
-                                placeholder={t("chatConfig.maxTokensPlaceholder")}
-                                maxLength={1000}
-                                onChange={(v) => handleInputChange("maxTokens", v, 100)}
-                            />
                             <div ref={customSystemPromptRef}>
                                 <FormInput
                                     label={

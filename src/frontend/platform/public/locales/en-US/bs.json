@@ -834,8 +834,6 @@
     "appCenterDescription": "App Center Description",
     "appCenterDescriptionPlaceholder": "You can select the required agents here for production and work",
     "modelManagement": "Dialogue Model Management",
-    "maxTokens": "Knowledge Base/Web Search/Uploaded File Result Max Characters",
-    "maxTokensPlaceholder": "Maximum characters supported by the model",
     "customSystemPrompt": "Custom System Prompt",
     "customSystemPromptHint": "Set the assistant's name, identity, answer style and business requirements. Used by daily chat and deep research. Platform abilities are built in and need not be written here: answering in the user's language, source numbers, the current time, not answering without supporting results, and chart rendering.",
     "customSystemPromptPlaceholder": "For example: You are the assistant of XX Company. Use a formal and concise tone.",

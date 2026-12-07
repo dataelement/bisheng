@@ -1,5 +1,5 @@
 import json
-from typing import Any
+from typing import Any, Literal
 
 from langchain_core.tools import BaseTool
 from loguru import logger
@@ -12,10 +12,6 @@ from bisheng.citation.domain.services.citation_prompt_helper import (
 )
 from bisheng.common.services.failure_context import FailureContextAdapter
 from bisheng.knowledge.domain.services.knowledge_utils import KnowledgeUtils
-
-# Content budget of one search before the first ``limit`` chunks are taken. It
-# matches the daily-chat default, so both modes fuse and cut the same candidates.
-SEARCH_MAX_CONTENT = 15000
 
 
 class ToolInput(BaseModel):
@@ -39,6 +35,9 @@ class SearchKnowledgeBase(BaseTool):
         Returns:
             包含搜索结果(chunk 列表)的字典"""
     args_schema: type[BaseModel] = ToolInput
+    # F028: the artifact keeps the full result for the UI and step history after
+    # ToolResultBudgetMiddleware has offloaded an oversized content.
+    response_format: Literal["content", "content_and_artifact"] = "content_and_artifact"
 
     # C4 permission isolation: the whitelist of knowledge ids the model may
     # search — the user-visible KB ids plus this session's uploaded file ids,
@@ -57,11 +56,16 @@ class SearchKnowledgeBase(BaseTool):
     # knowledge spaces get the same view_space / view_file checks.
     login_user: Any | None = None
 
-    def _run(self, query: str, knowledge_id: str | None = None, **kwargs) -> str:
+    def _run(self, query: str, knowledge_id: str | None = None, **kwargs) -> tuple[str, str]:
         """Use the tool."""
-        return "not supported in sync mode, please use async version"
+        text = "not supported in sync mode, please use async version"
+        return text, text
 
-    async def _arun(self, query: str, knowledge_id: str | None = None, **kwargs) -> str:
+    async def _arun(self, query: str, knowledge_id: str | None = None, **kwargs) -> tuple[str, str]:
+        text = await self._search_text(query, knowledge_id, **kwargs)
+        return text, text
+
+    async def _search_text(self, query: str, knowledge_id: str | None = None, **kwargs) -> str:
         limit = kwargs.get("limit", None) or 2
         if not query:
             return '{"状态": "失败", "错误信息": "检索关键词不能为空"}'
@@ -160,7 +164,9 @@ class SearchKnowledgeBase(BaseTool):
         _, documents, failures = await WorkStationService.queryChunksFromDB(
             query,
             UseKnowledgeBaseParam(organization_knowledge_ids=[knowledge_id]),
-            SEARCH_MAX_CONTENT,
+            # No character cap (F028): ``limit`` bounds the result, and an
+            # oversized one is offloaded to the workspace.
+            None,
             self.login_user,
             sort_by_source_and_index=False,
         )

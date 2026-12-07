@@ -138,7 +138,6 @@ async def test_daily_tool_freezes_user_tag_and_drops_it_for_unselected_subset(mo
     tool = await module._build_knowledge_search_tool(
         [{"id": 7, "source": "space", "selected_tag_id": 11}, {"id": 8, "source": "space"}],
         SimpleNamespace(user_id=42),
-        1000,
         CitationRegistryCollector(),
     )
     await tool.ainvoke(

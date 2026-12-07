@@ -59,7 +59,6 @@ export interface ChatConfigForm {
   applicationCenterWelcomeMessage: string;
   applicationCenterDescription: string;
   models: Model[];
-  maxTokens: number;
   voiceInput: {
     enabled: boolean;
     model: string;
@@ -126,7 +125,6 @@ export const useChatConfig = (
     applicationCenterWelcomeMessage: "",
     applicationCenterDescription: "",
     models: [{ key: generateUUID(4), id: null, name: "", displayName: "", visual: false }],
-    maxTokens: 15000,
     voiceInput: { enabled: false, model: "" },
     knowledgeBase: {
       enabled: true,
@@ -256,7 +254,6 @@ export const useChatConfig = (
               cfg.applicationCenterWelcomeMessage ?? prev.applicationCenterWelcomeMessage,
             applicationCenterDescription:
               cfg.applicationCenterDescription ?? prev.applicationCenterDescription,
-            maxTokens: typeof cfg.maxTokens === "number" ? cfg.maxTokens : prev.maxTokens,
             customSystemPrompt: cfgCustomSystemPrompt,
             sidebarIcon: mergeObj(prev.sidebarIcon, cfg.sidebarIcon),
             assistantIcon: mergeObj(prev.assistantIcon, cfg.assistantIcon),
@@ -297,8 +294,6 @@ export const useChatConfig = (
   const [configMeta, setConfigMeta] = useState<any>(null);
 
   const handleInputChange = (field: keyof ChatConfigForm, value: string, maxLength: number) => {
-    if (field === "maxTokens" && value !== "" && (!Number.isFinite(Number(value)) || Number(value) < 0))
-      return;
     setFormData((prev) => ({ ...prev, [field]: value }));
 
     if (value.length >= maxLength) {
@@ -335,16 +330,9 @@ export const useChatConfig = (
   const validateForm = (): {
     isValid: boolean;
     firstErrorRef: React.RefObject<HTMLDivElement> | null;
-    modelErrorMessages: string[];
   } => {
     let isValid = true;
     let firstErrorRef: React.RefObject<HTMLDivElement> | null = null;
-    const modelErrorMessages: string[] = [];
-    if (!Number.isFinite(Number(formData.maxTokens)) || Number(formData.maxTokens) < 0) {
-      isValid = false;
-      modelErrorMessages.push(t("sharedUi.minimum", { min: 0 }));
-      if (!firstErrorRef) firstErrorRef = refs.modelManagementContainerRef;
-    }
     const newErrors: FormErrors = {
       homeMenuDisplayName: "",
       welcomeMessage: "",
@@ -413,11 +401,7 @@ export const useChatConfig = (
     newErrors.modelNames = [];
     setErrors(newErrors);
 
-    return {
-      isValid,
-      firstErrorRef,
-      modelErrorMessages: Array.from(new Set(modelErrorMessages)),
-    };
+    return { isValid, firstErrorRef };
   };
 
   const { reloadConfig } = useContext(locationContext);
@@ -453,11 +437,8 @@ export const useChatConfig = (
     });
 
   const handleSave = async () => {
-    const { isValid, firstErrorRef, modelErrorMessages } = validateForm();
+    const { isValid, firstErrorRef } = validateForm();
     if (!isValid) {
-      if (modelErrorMessages.length > 0) {
-        notification.open({ type: "error", description: String(modelErrorMessages.join("; ") ?? "") });
-      }
       if (firstErrorRef?.current) {
         firstErrorRef.current.scrollIntoView({
           behavior: "smooth",
@@ -496,7 +477,6 @@ export const useChatConfig = (
         formData.applicationCenterWelcomeMessage.trim() || t("chatConfig.appCenterWelcomePlaceholder"),
       applicationCenterDescription:
         formData.applicationCenterDescription.trim() || t("chatConfig.appCenterDescriptionPlaceholder"),
-      maxTokens: formData.maxTokens || 15000,
       customSystemPrompt: formData.customSystemPrompt,
       knowledgeBase: formData.knowledgeBase,
       fileUpload: formData.fileUpload,

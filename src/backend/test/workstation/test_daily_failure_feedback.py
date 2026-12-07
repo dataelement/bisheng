@@ -5,6 +5,7 @@ only external collaborators are replaced. The function bodies are production cod
 """
 
 import ast
+import itertools
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -31,7 +32,12 @@ def _load(path, names, namespace):
 def _namespace():
     from bisheng.common.utils.think_tags import ThinkBlockStreamFilter
 
-    namespace = {"json": json, "logger": logger, "ThinkBlockStreamFilter": ThinkBlockStreamFilter}
+    namespace = {
+        "itertools": itertools,
+        "json": json,
+        "logger": logger,
+        "ThinkBlockStreamFilter": ThinkBlockStreamFilter,
+    }
     # Before the production adapter exists, old bodies execute without it.
     try:
         from bisheng.common.services.failure_context import FailureContextAdapter
@@ -100,7 +106,7 @@ async def test_partial_knowledge_failure_preserves_docs_and_safe_source():
 
 
 async def test_task_knowledge_technical_failure_remains_soft_but_not_no_hit():
-    method = _method("tool/domain/langchain/linsight_knowledge.py", "SearchKnowledgeBase", "_arun", _namespace())
+    method = _method("tool/domain/langchain/linsight_knowledge.py", "SearchKnowledgeBase", "_search_text", _namespace())
     tool = SimpleNamespace(
         allowed_knowledge_ids=None, search_knowledge=AsyncMock(side_effect=RedisConnectionError(SECRET))
     )

@@ -29,7 +29,7 @@ async def test_rejects_knowledge_id_outside_whitelist(monkeypatch: pytest.Monkey
     search_kb = AsyncMock(return_value="should-not-be-called")
     monkeypatch.setattr(SearchKnowledgeBase, "search_knowledge", search_kb)
 
-    result = await tool._arun(query="机密", knowledge_id="999")
+    result, _ = await tool._arun(query="机密", knowledge_id="999")
 
     payload = json.loads(result)
     assert payload["状态"] in {"无权限", "无结果"}
@@ -43,7 +43,7 @@ async def test_allows_whitelisted_numeric_kb_id(monkeypatch: pytest.MonkeyPatch)
     search_kb = AsyncMock(return_value='{"状态": "成功"}')
     monkeypatch.setattr(SearchKnowledgeBase, "search_knowledge", search_kb)
 
-    result = await tool._arun(query="问题", knowledge_id="287", limit=3)
+    result, _ = await tool._arun(query="问题", knowledge_id="287", limit=3)
 
     search_kb.assert_awaited_once()
     assert search_kb.await_args.args[1] == 287  # knowledge_id coerced to int
@@ -60,7 +60,7 @@ async def test_file_search_branch_removed():
     assert not hasattr(SearchKnowledgeBase, "search_linsight_file")
 
     tool = SearchKnowledgeBase()  # ungated, so no whitelist short-circuit
-    result = await tool._arun(query="问题", knowledge_id="abcd1234")
+    result, _ = await tool._arun(query="问题", knowledge_id="abcd1234")
 
     payload = json.loads(result)
     assert payload["状态"] in {"无结果", "失败"}

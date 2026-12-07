@@ -1109,8 +1109,6 @@
     "appCenterDescription": "应用中心描述",
     "appCenterDescriptionPlaceholder": "您可以在这里选择需要的智能体来进行生产与工作~",
     "modelManagement": "对话模型管理",
-    "maxTokens": "知识库/联网检索结果/上传文件最大字符数",
-    "maxTokensPlaceholder": "模型支持的最大字符数",
     "customSystemPrompt": "自定义系统提示词",
     "customSystemPromptHint": "设定助手的名称、身份、回答风格和业务要求，日常对话和深度研究都会使用。使用用户的语言、标注来源编号、当前时间、检索不到时不强答、图表渲染等平台能力已内置，无需填写。",
     "customSystemPromptPlaceholder": "例如：你是 XX 公司的智能助手，回答时使用正式、简洁的语气。",

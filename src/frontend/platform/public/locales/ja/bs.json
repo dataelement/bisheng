@@ -1103,8 +1103,6 @@
     "appCenterWelcomePlaceholder": "$t(bisheng) のエージェントを探索しましょう",
     "appCenterDescription": "ここで必要なエージェントを選び、業務や生産に活用できます。",
     "modelManagement": "対話モデル管理",
-    "maxTokens": "ナレッジベース / Web 検索 / アップロードファイル結果の最大文字数",
-    "maxTokensPlaceholder": "モデルがサポートする最大文字数",
     "customSystemPrompt": "カスタムシステムプロンプト",
     "customSystemPromptHint": "アシスタントの名前、役割、回答スタイル、業務上の要件を設定します。日常の対話とディープリサーチの両方で使われます。ユーザーの言語での回答、出典番号、現在時刻、根拠がない場合に回答しないこと、グラフ表示などのプラットフォーム機能は組み込み済みのため、記入は不要です。",
     "customSystemPromptPlaceholder": "例：あなたは XX 社のアシスタントです。丁寧で簡潔な口調で回答してください。",

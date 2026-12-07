@@ -219,6 +219,20 @@ class TestCallIdMerge:
         assert end_events[0].name == "search"
         assert end_events[0].params == {"q": "abc"}
 
+    def test_string_artifact_is_the_displayed_output(self, mapper: StreamEventMapper):
+        # F028: the knowledge tool's content may be an offloaded preview; the UI
+        # and history read the full result from the artifact.
+        start_msg = AIMessage(content="", tool_calls=[{"id": "call_k", "name": "search_knowledge_bases", "args": {}}])
+        list(mapper.normalize("messages", (start_msg, {})))
+        end_msg = ToolMessage(
+            content="预览，完整结果见 /large_tool_results/call_k",
+            artifact='["完整结果"]',
+            tool_call_id="call_k",
+            name="search_knowledge_bases",
+        )
+        end = [e for e in mapper.normalize("messages", (end_msg, {})) if isinstance(e, ExecStep)]
+        assert end[0].output == '["完整结果"]'
+
     def test_orphan_end_frame_buffered_then_merged(self, mapper: StreamEventMapper):
         # end frame arrives BEFORE start (event reordering, design §3.7)
         end_msg = ToolMessage(content="先到的结果", tool_call_id="call_y", name="search")

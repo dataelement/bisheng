@@ -733,7 +733,10 @@ class StreamEventMapper:
         it. The emitted frame's id comes from ``open_call.call_id`` (the minted,
         globally-unique one), so start and end still merge into a single history row.
         """
-        output = self._message_text(message)
+        # A string artifact is the tool's full output for display (F028: the
+        # knowledge tool); the content may be an offloaded preview by now.
+        artifact = getattr(message, "artifact", None)
+        output = artifact if isinstance(artifact, str) else self._message_text(message)
         payload = {"output": output}
 
         open_call = self.ctx.open_calls.pop(raw_call_id, None)

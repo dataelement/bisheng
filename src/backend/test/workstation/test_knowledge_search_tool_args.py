@@ -18,7 +18,6 @@ async def _search_tool():
             {"id": 102, "name": "two", "source": "organization"},
         ],
         login_user=None,  # type: ignore[arg-type] -- validation does not execute the tool closure
-        max_token=1000,
         citation_collector=CitationRegistryCollector(),
     )
     assert tool is not None
