@@ -2460,11 +2460,15 @@ def _subagent_middleware(
 
 
 def _result_budget(backend, context_window: dict) -> list:
+    from bisheng.linsight.domain.services.context_budget import (
+        KnowledgeResultBudgetMiddleware,
+        ToolResultBudgetMiddleware,
+    )
+
     usable_input = context_window.get("usable_input")
     if not usable_input:
-        return []
-    from bisheng.linsight.domain.services.context_budget import ToolResultBudgetMiddleware
-
+        # F028: the knowledge result still shows its top chunks inline.
+        return [KnowledgeResultBudgetMiddleware(backend)]
     return [ToolResultBudgetMiddleware(backend, usable_input)]
 
 

@@ -116,12 +116,15 @@ def test_write_file_result_is_never_touched():
     assert middleware.wrap_tool_call(request, lambda r: message) is message
 
 
-def test_factory_mounts_the_budget_only_for_a_known_window():
+def test_factory_mounts_the_full_budget_only_for_a_known_window():
     from bisheng.linsight.domain.services.agent_factory import _result_budget
+    from bisheng.linsight.domain.services.context_budget import KnowledgeResultBudgetMiddleware
 
-    assert _result_budget(StateBackend(), {"usable_input": None}) == []
+    # Unknown window: only the knowledge result is handled (F028).
+    (unknown,) = _result_budget(StateBackend(), {"usable_input": None})
+    assert isinstance(unknown, KnowledgeResultBudgetMiddleware)
     (mounted,) = _result_budget(StateBackend(), {"usable_input": 50_000})
-    assert isinstance(mounted, ToolResultBudgetMiddleware)
+    assert type(mounted) is ToolResultBudgetMiddleware
 
 
 def test_grep_output_is_clipped_with_a_narrowing_hint():
@@ -210,3 +213,27 @@ def test_kb_result_within_budget_is_untouched():
 
     assert message.content == json_array_lines(items)
     assert message.artifact == message.content
+
+
+def test_unknown_window_shows_kb_top_chunks_and_leaves_other_tools_alone(tmp_path):
+    from deepagents.backends import FilesystemBackend
+
+    from bisheng.linsight.domain.services.context_budget import KnowledgeResultBudgetMiddleware, json_array_lines
+
+    # ~45000 tokens of CJK: over the framework's 20000-token threshold.
+    items = [f"<chunk_id>{i}</chunk_id>" + "段落内容" * 250 for i in range(45)]
+    backend = FilesystemBackend(root_dir=tmp_path, virtual_mode=True)
+    mw = KnowledgeResultBudgetMiddleware(backend)
+    text = json_array_lines(items)
+    kb = ToolMessage(content=text, artifact=text, tool_call_id="k1", name="search_knowledge_bases")
+    kb_request = SimpleNamespace(tool_call={"name": "search_knowledge_bases", "id": "k1"})
+    other = ToolMessage(content="检索结果" * 30000, tool_call_id="o1", name="big_search")
+    other_request = SimpleNamespace(tool_call={"name": "big_search", "id": "o1"})
+
+    out = mw.wrap_tool_call(kb_request, lambda _: kb)
+    assert "/large_tool_results/k1" in out.content and "offset=" in out.content
+    assert out.content.startswith("[\n" + '"<chunk_id>0</chunk_id>')
+    assert estimate_text_tokens(out.content) <= 20000
+    assert out.artifact == text
+    assert (tmp_path / "large_tool_results" / "k1").read_text() == text
+    assert mw.wrap_tool_call(other_request, lambda _: other) is other
