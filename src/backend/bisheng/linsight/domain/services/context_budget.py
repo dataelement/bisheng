@@ -604,3 +604,26 @@ class ToolResultBudgetMiddleware(AgentMiddleware):
         if name in TOOLS_EXCLUDED_FROM_EVICTION:
             return result
         return await self._evictor._aintercept_large_tool_result(result)
+
+
+# The framework's own eviction threshold (FilesystemMiddleware tool_token_limit_before_evict).
+_FRAMEWORK_EVICT_TOKENS = 20000
+
+
+class KnowledgeResultBudgetMiddleware(ToolResultBudgetMiddleware):
+    """Unknown context window (F028): only the knowledge result gets the top-chunk
+    preview, at the framework's own eviction size. Every other tool keeps the
+    framework's behaviour, as before."""
+
+    def __init__(self, backend: Any):
+        super().__init__(backend, int(_FRAMEWORK_EVICT_TOKENS / RESULT_SHARE))
+
+    def wrap_tool_call(self, request, handler):
+        if (request.tool_call or {}).get("name") != _KB_TOOL:
+            return handler(request)
+        return super().wrap_tool_call(request, handler)
+
+    async def awrap_tool_call(self, request, handler):
+        if (request.tool_call or {}).get("name") != _KB_TOOL:
+            return await handler(request)
+        return await super().awrap_tool_call(request, handler)
