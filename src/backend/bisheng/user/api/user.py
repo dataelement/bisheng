@@ -41,7 +41,7 @@ from bisheng.utils import generate_uuid, get_request_ip
 from bisheng.utils.constants import CAPTCHA_PREFIX, RSA_KEY, USER_PASSWORD_ERROR
 
 from ..domain.models.user import User, UserCreate, UserDao, UserLogin, UserUpdate
-from ..domain.models.user_role import UserRole, UserRoleCreate, UserRoleDao
+from ..domain.models.user_role import UserRoleCreate, UserRoleDao
 from ..domain.services.auth import AuthJwt, LoginUser
 from ..domain.services.user import UserService
 
@@ -562,45 +562,15 @@ async def _tenant_admin_can_manage_member_account_status(
     login_user: LoginUser,
     target_user_id: int,
 ) -> bool:
-    """子租户管理员是否管辖目标用户:操作者持有 tenant#admin,且目标用户的任一部门
-    位于操作者租户挂载子树内。Root 租户由 super_admin 走 ``is_admin()`` 快速通过,
-    不进入此路径。
-    """
-    from bisheng.database.models.department import Department
-    from bisheng.database.models.tenant import ROOT_TENANT_ID, TenantDao
-    from bisheng.permission.application import is_tenant_admin
+    """A tenant admin manages accounts whose verified Home is the current business tenant."""
+    from bisheng.core.context.tenant import get_current_tenant_id
+    from bisheng.permission.application.identity import is_current_tenant_administrator
+    from bisheng.user.application.policy_bindings import read_management_home
 
-    tenant_id = getattr(login_user, "tenant_id", None)
-    if tenant_id is None or int(tenant_id) == ROOT_TENANT_ID:
+    if not await is_current_tenant_administrator(login_user):
         return False
-    try:
-        tenant_admin = await is_tenant_admin(login_user.user_id, int(tenant_id))
-    except Exception:
-        logger.exception(
-            "tenant admin check failed user=%s tenant=%s",
-            getattr(login_user, "user_id", None),
-            tenant_id,
-        )
-        return False
-    if not tenant_admin:
-        return False
-
-    tenant = await TenantDao.aget_by_id(int(tenant_id))
-    if tenant is None or tenant.root_dept_id is None:
-        return False
-    mount = await DepartmentDao.aget_by_id(int(tenant.root_dept_id))
-    if mount is None or not mount.path:
-        return False
-    mount_path = mount.path
-
-    async with get_async_db_session() as session:
-        rows = (await session.exec(select(UserDepartment).where(UserDepartment.user_id == target_user_id))).all()
-    target_dept_ids = {int(r.department_id) for r in rows if r.department_id is not None}
-    if not target_dept_ids:
-        return False
-    async with get_async_db_session() as session:
-        depts = (await session.exec(select(Department).where(col(Department.id).in_(list(target_dept_ids))))).all()
-    return any(d.path and d.path.startswith(mount_path) for d in depts)
+    # Organization rows may be stored in Root; account ownership is a separate verified fact.
+    return await read_management_home(target_user_id) == get_current_tenant_id()
 
 
 async def _can_manage_member_account_status(
@@ -639,18 +609,17 @@ async def update(*, request: Request, user: UserUpdate, login_user: LoginUser = 
                 )
             )
             if not allow_org_admin:
-                raise HTTPException(status_code=500, detail="Quit that! You don't have rights to view this.")
+                raise UnAuthorizedError.http_exception()
 
     # check if user already exist
     disabled_just_now = False
     if db_user and user.delete is not None:
-        # Determine if it's an admin
-        with get_sync_db_session() as session:
-            admin = session.exec(
-                select(UserRole).where(UserRole.role_id == 1, UserRole.user_id == user.user_id)
-            ).first()
-        if admin:
-            raise HTTPException(status_code=500, detail="Cannot operate admin")
+        from bisheng.user.application.policy_bindings import read_management_role_ids
+        from bisheng.utils.http_middleware import _check_is_global_super
+
+        role_ids = await read_management_role_ids(user.user_id)
+        if await _check_is_global_super(user.user_id, role_ids=role_ids, force_refresh=True):
+            raise UnAuthorizedError.http_exception()
         if (
             user.delete == 0
             and int(getattr(db_user, "delete", 0) or 0) == 1
