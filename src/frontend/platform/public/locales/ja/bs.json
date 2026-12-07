@@ -2522,7 +2522,7 @@
   "department.confirmPermanentDelete": "この部門を完全に削除してよろしいですか？関連するナレッジスペース、アプリケーションなどもすべて削除されます。この操作は元に戻せません。",
   "department.restore": "部門を復元",
   "department.confirmRestore": "この部門を復元しますか？復元後は再び編集可能になります。",
-  "department.archivedNotice": "この部門はアーカイブ済みのため編集できません。完全に削除することができます。",
+  "department.archivedNotice": "この部署はアーカイブ済みで、現在は閲覧のみ可能です。復元すると編集できます。完全に削除することもできます。",
   "department.archivedTag": "（アーカイブ済み）",
   "department.sectionBasic": "基本情報",
   "department.sectionPermissions": "権限とロール",

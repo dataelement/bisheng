@@ -2572,7 +2572,7 @@
   "department.confirmPermanentDelete": "Are you sure you want to permanently delete this department? All associated knowledge spaces, applications, etc. will be deleted. This action cannot be undone.",
   "department.restore": "Restore Department",
   "department.confirmRestore": "Are you sure you want to restore this department? It will become editable again.",
-  "department.archivedNotice": "This department has been archived and cannot be edited. You may permanently delete it.",
+  "department.archivedNotice": "This department is archived and is read-only. Restore it to edit, or permanently delete it.",
   "department.archivedTag": "(Archived)",
   "department.sectionBasic": "Basic information",
   "department.sectionPermissions": "Permissions & roles",

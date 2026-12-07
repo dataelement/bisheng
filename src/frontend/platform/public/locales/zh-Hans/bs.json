@@ -2522,7 +2522,7 @@
   "department.confirmPermanentDelete": "确认永久删除该部门？部门相关的知识空间、应用等将会同步删除，此操作不可恢复。",
   "department.restore": "还原部门",
   "department.confirmRestore": "确认还原该部门？还原后该部门将恢复为可编辑状态。",
-  "department.archivedNotice": "该部门已归档，无法编辑。可选择永久删除。",
+  "department.archivedNotice": "该部门已归档，当前仅可查看。还原后可编辑，也可永久删除。",
   "department.archivedTag": "（已归档）",
   "department.sectionBasic": "基础信息",
   "department.sectionPermissions": "权限与角色",
