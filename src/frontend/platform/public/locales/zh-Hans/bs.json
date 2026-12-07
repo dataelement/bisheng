@@ -4618,7 +4618,21 @@
     "searchUsersPlaceholder": "搜索用户名称或 ID",
     "searchMember": "搜索用户名称或 ID",
     "foreignMembershipPolicyHint": "跨租户兼属仅保留组织关系，不在此部门授予角色、菜单或配额。",
-    "personRoleBindingHint": "角色绑定到人员在归属租户的身份。同租户各部门显示的是同一份绑定，修改会共同生效。"
+    "personRoleBindingHint": "角色授予人员后，在同租户的各部门共同生效；从任一部门移除角色授权，其他部门也会同步生效。",
+    "otherAssignedRoles": "其他已授予角色",
+    "retainedRolesHint": "以下角色已授予，但不能在当前范围重新分配。修改昵称或用户组会保留这些授权；移除将在保存后生效。",
+    "assignedRoleScope": {
+      "global": "全局角色",
+      "tenant": "当前租户角色",
+      "other_tenant": "其他租户角色"
+    },
+    "assignedRoleDepartmentScoped": "限定部门范围",
+    "assignedRoleNotAssignable": "已授予，当前不可再分配",
+    "assignedRoleRevokeReadonly": "需由有权管理该人员主部门的管理员移除此授权。",
+    "assignedRolePendingRemoval": "保存后移除",
+    "removeAssignedRole": "移除",
+    "undoAssignedRoleRemoval": "撤销移除",
+    "revokeAssignedRolesConfirm": "保存后将移除以下角色授权：{{roles}}。这些角色当前不可重新分配，请确认。"
   },
   "tenant": {
     "searchUser": "搜索用户名称或 ID",

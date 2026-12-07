@@ -4673,7 +4673,21 @@
     "searchUsersPlaceholder": "Search user name or ID",
     "searchMember": "Search user name or ID",
     "foreignMembershipPolicyHint": "Cross-tenant membership keeps organization relationships only. Roles, menus and quotas do not apply here.",
-    "personRoleBindingHint": "Roles belong to the person in their home tenant. Departments in that tenant share the same bindings; changes apply to all of them."
+    "personRoleBindingHint": "A person's roles apply across departments in the same tenant. Revoking a role from any department affects all of them.",
+    "otherAssignedRoles": "Other granted roles",
+    "retainedRolesHint": "These roles are already granted but cannot be assigned again in the current scope. Changing the nickname or user groups preserves them. Removals take effect when saved.",
+    "assignedRoleScope": {
+      "global": "Global role",
+      "tenant": "Current tenant role",
+      "other_tenant": "Other tenant role"
+    },
+    "assignedRoleDepartmentScoped": "Department scope applies",
+    "assignedRoleNotAssignable": "Granted; cannot be assigned again here",
+    "assignedRoleRevokeReadonly": "An administrator who manages this person's primary department must revoke this role.",
+    "assignedRolePendingRemoval": "Removed when saved",
+    "removeAssignedRole": "Remove",
+    "undoAssignedRoleRemoval": "Undo removal",
+    "revokeAssignedRolesConfirm": "Saving will revoke these roles: {{roles}}. They cannot be assigned again in the current scope. Please confirm."
   },
   "tenant": {
     "searchUser": "Search user name or ID",

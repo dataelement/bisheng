@@ -4618,7 +4618,21 @@
     "searchUsersPlaceholder": "ユーザー名または ID で検索",
     "searchMember": "ユーザー名または ID で検索",
     "foreignMembershipPolicyHint": "他テナントへの兼属は組織上の関係のみです。この部署のロール、メニュー、クォータは適用されません。",
-    "personRoleBindingHint": "ロールは所属テナント内の個人に紐付きます。同じテナントの部署は同じ紐付けを表示し、変更は共通して適用されます。"
+    "personRoleBindingHint": "付与されたロールは、同じテナント内の各部署で共通して適用されます。いずれかの部署で付与を取り消すと、他の部署にも反映されます。",
+    "otherAssignedRoles": "その他の付与済みロール",
+    "retainedRolesHint": "以下のロールは付与済みですが、現在の範囲では再割り当てできません。ニックネームやユーザーグループを変更しても保持されます。削除は保存後に反映されます。",
+    "assignedRoleScope": {
+      "global": "グローバルロール",
+      "tenant": "現在のテナントのロール",
+      "other_tenant": "他のテナントのロール"
+    },
+    "assignedRoleDepartmentScoped": "部署範囲の制限あり",
+    "assignedRoleNotAssignable": "付与済み・現在の範囲では再割り当て不可",
+    "assignedRoleRevokeReadonly": "この付与の取り消しは、対象者の主所属部署を管理できる管理者が行ってください。",
+    "assignedRolePendingRemoval": "保存後に削除",
+    "removeAssignedRole": "削除",
+    "undoAssignedRoleRemoval": "削除を取り消す",
+    "revokeAssignedRolesConfirm": "保存すると、次のロールの付与が取り消されます：{{roles}}。現在の範囲では再割り当てできません。よろしいですか？"
   },
   "tenant": {
     "searchUser": "ユーザー名または ID で検索",
