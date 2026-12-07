@@ -1156,6 +1156,21 @@ class LLMService:
             server_id=exist_model.server_id,
         )
         exist_model.online = online
+        try:
+            await AuditLogDao.ainsert_v2(
+                tenant_id=exist_model.tenant_id or ROOT_TENANT_ID,
+                operator_id=login_user.user_id,
+                operator_tenant_id=get_current_tenant_id() or ROOT_TENANT_ID,
+                action="llm.model.online",
+                target_type="llm_model",
+                target_id=str(exist_model.id),
+                metadata={"server_id": exist_model.server_id, "model_name": exist_model.model_name, "online": online},
+                operator_name=login_user.user_name,
+                object_name=exist_model.name or exist_model.model_name,
+                note="上线" if online else "下线",
+            )
+        except Exception:
+            logger.exception("audit_log write failed action=llm.model.online target_id={}", exist_model.id)
         return LLMModelInfo(**exist_model.model_dump())
 
     @classmethod

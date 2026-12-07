@@ -475,6 +475,19 @@ class UserService:
 
                 await UserTenantSyncService.sync_user(db_user.user_id)
             await cls.areconcile_first_user_dashboard_permissions(db_user.user_id)
+            from bisheng.api.services.audit_log import AuditLogService
+
+            # Inside the tenant scope so the row lands in the new user's tenant.
+            AuditLogService.record(
+                operator_id=db_user.user_id,
+                operator_name=db_user.user_name,
+                system_id="system",
+                event_type="register_user",
+                object_type="user_conf",
+                object_id=str(db_user.user_id),
+                object_name=db_user.user_name,
+                note="来源=自助注册；结果=成功",
+            )
             return db_user
         finally:
             if tenant_token is not None:

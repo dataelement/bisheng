@@ -110,6 +110,27 @@ class EventType(Enum):
     PERSONAL_SKILL_DELETE = "personal_skill_delete"
     PERSONAL_SKILL_OVERWRITE = "personal_skill_overwrite"
 
+    # F027 audit coverage: sensitive writes that used to leave no record.
+    UPDATE_SYSTEM_SETTINGS = "update_system_settings"
+    UPDATE_WEB_CONFIG = "update_web_config"
+    UPDATE_WORKSTATION_CONF = "update_workstation_conf"
+    UPDATE_CREDIT_SETTINGS = "update_credit_settings"
+    CREATE_ORG_SYNC_CONF = "create_org_sync_conf"
+    UPDATE_ORG_SYNC_CONF = "update_org_sync_conf"
+    DELETE_ORG_SYNC_CONF = "delete_org_sync_conf"
+    CREATE_DEPARTMENT = "create_department"
+    UPDATE_DEPARTMENT = "update_department"
+    DELETE_DEPARTMENT = "delete_department"
+    PURGE_DEPARTMENT = "purge_department"
+    RESTORE_DEPARTMENT = "restore_department"
+    ADD_DEPT_MEMBER = "add_dept_member"
+    REMOVE_DEPT_MEMBER = "remove_dept_member"
+    DELETE_LOCAL_ACCOUNT = "delete_local_account"
+    REGISTER_USER = "register_user"
+    EXPORT_AUDIT_LOG = "export_audit_log"
+    EXPORT_SESSION_LOG = "export_session_log"
+    EXPORT_CHAT = "export_chat"
+
 
 # Action object type enumeration
 class ObjectType(Enum):
@@ -345,6 +366,21 @@ _UI_VISIBLE_V2_ACTIONS: tuple[str, ...] = (
     "open_api.pat.tenant_migrate",
     "open_api.pat.settings.update",
     "llm.system_config.update",
+    # F027 audit coverage.
+    "tenant.update",
+    "tenant.quota_update",
+    "tenant.delete",
+    "tenant.enable",
+    "tenant.admin_grant",
+    "tenant.admin_revoke",
+    "llm.model.online",
+    "approval.route.create",
+    "approval.route.update",
+    "approval.route.delete",
+    "approval.route.reorder",
+    "approval.flow.create",
+    "approval.flow.delete",
+    "approval.scenario.delete",
 )
 
 # Synthetic system_id namespace → action prefix. The frontend `getModulesApi`

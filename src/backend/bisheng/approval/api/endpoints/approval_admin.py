@@ -158,6 +158,8 @@ async def create_route(
             tenant_id=_tenant(login_user),
             scenario_id=scenario_id,
             payload=req.model_dump(),
+            operator_user_id=login_user.user_id,
+            operator_user_name=login_user.user_name,
         )
     )
 
@@ -174,6 +176,8 @@ async def update_route(
             tenant_id=_tenant(login_user),
             route_rule_id=route_rule_id,
             payload=req.model_dump(exclude_none=True),
+            operator_user_id=login_user.user_id,
+            operator_user_name=login_user.user_name,
         )
     )
 
@@ -200,6 +204,8 @@ async def create_flow(
             tenant_id=_tenant(login_user),
             scenario_id=scenario_id,
             payload=req.model_dump(),
+            operator_user_id=login_user.user_id,
+            operator_user_name=login_user.user_name,
         )
     )
 
@@ -237,14 +243,24 @@ async def list_nodes(flow_definition_id: int, login_user: UserPayload = Depends(
 @router.delete("/scenarios/{scenario_id}")
 async def delete_scenario(scenario_id: int, login_user: UserPayload = Depends(UserPayload.get_login_user)):
     await _ensure_admin(login_user)
-    await ApprovalScenarioAdminService.delete_scenario(tenant_id=_tenant(login_user), scenario_id=scenario_id)
+    await ApprovalScenarioAdminService.delete_scenario(
+        tenant_id=_tenant(login_user),
+        scenario_id=scenario_id,
+        operator_user_id=login_user.user_id,
+        operator_user_name=login_user.user_name,
+    )
     return resp_200({"deleted": scenario_id})
 
 
 @router.delete("/routes/{route_rule_id}")
 async def delete_route(route_rule_id: int, login_user: UserPayload = Depends(UserPayload.get_login_user)):
     await _ensure_admin(login_user)
-    await ApprovalScenarioAdminService.delete_route(tenant_id=_tenant(login_user), route_rule_id=route_rule_id)
+    await ApprovalScenarioAdminService.delete_route(
+        tenant_id=_tenant(login_user),
+        route_rule_id=route_rule_id,
+        operator_user_id=login_user.user_id,
+        operator_user_name=login_user.user_name,
+    )
     return resp_200({"deleted": route_rule_id})
 
 
@@ -259,6 +275,8 @@ async def reorder_routes(
         tenant_id=_tenant(login_user),
         scenario_id=scenario_id,
         ordered_route_ids=req.ordered_route_ids,
+        operator_user_id=login_user.user_id,
+        operator_user_name=login_user.user_name,
     )
     return resp_200({"reordered": req.ordered_route_ids})
 
@@ -266,7 +284,12 @@ async def reorder_routes(
 @router.delete("/flows/{flow_definition_id}")
 async def delete_flow(flow_definition_id: int, login_user: UserPayload = Depends(UserPayload.get_login_user)):
     await _ensure_admin(login_user)
-    await ApprovalScenarioAdminService.delete_flow(tenant_id=_tenant(login_user), flow_definition_id=flow_definition_id)
+    await ApprovalScenarioAdminService.delete_flow(
+        tenant_id=_tenant(login_user),
+        flow_definition_id=flow_definition_id,
+        operator_user_id=login_user.user_id,
+        operator_user_name=login_user.user_name,
+    )
     return resp_200({"deleted": flow_definition_id})
 
 

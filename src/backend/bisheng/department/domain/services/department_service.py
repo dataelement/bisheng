@@ -40,6 +40,7 @@ from bisheng.common.services.config_service import settings
 from bisheng.common.subject_search import normalize_keyword
 from bisheng.core.context.tenant import get_current_tenant_id
 from bisheng.core.database import get_async_db_session
+from bisheng.database.models.audit_log import EventType
 from bisheng.database.models.department import (
     Department,
     DepartmentDao,
@@ -1194,6 +1195,13 @@ class DepartmentService:
                     DEPARTMENT_ADMIN_GRANT_SOURCE_MANUAL,
                 )
 
+        _audit_department(
+            login_user,
+            EventType.CREATE_DEPARTMENT.value,
+            object_id=str(dept.id),
+            object_name=dept.name,
+            note=f"部门={dept.name}；上级={data.parent_id}；结果=成功",
+        )
         return dept
 
     @classmethod
@@ -1475,6 +1483,7 @@ class DepartmentService:
                     raise DepartmentNameDuplicateError()
 
             old_default_roles = list(dept.default_role_ids or [])
+            old_name = dept.name
             # Apply updates (only non-None fields)
             if data.name is not None:
                 dept.name = data.name
@@ -1522,6 +1531,17 @@ class DepartmentService:
                 ),
             )
 
+        # Default roles and admins already write their own events; record only the basic fields here.
+        changed = [k for k in ("name", "sort_order") if getattr(data, k) is not None]
+        if changed:
+            rename = f"原名称={old_name}；" if old_name != dept.name else ""
+            _audit_department(
+                login_user,
+                EventType.UPDATE_DEPARTMENT.value,
+                object_id=str(dept.id),
+                object_name=dept.name,
+                note=f"部门={dept.name}；{rename}修改项={changed}；结果=成功",
+            )
         return dept
 
     @classmethod
@@ -1589,6 +1609,14 @@ class DepartmentService:
         except Exception:
             logger.warning("Failed to publish delete_department event for dept %s", dept.id)
 
+        _audit_department(
+            login_user,
+            EventType.DELETE_DEPARTMENT.value,
+            object_id=str(dept.id),
+            object_name=dept.name,
+            note=f"部门={dept.name}；结果=成功",
+        )
+
     @classmethod
     async def apurge_department(cls, dept_id: str, login_user) -> None:
         """Permanently delete an archived department and clean up all references."""
@@ -1637,6 +1665,13 @@ class DepartmentService:
         # Clean up OpenFGA tuples
         ops = DepartmentChangeHandler.on_purged(dept_internal_id, member_user_ids, admin_user_ids)
         await DepartmentChangeHandler.execute_async(ops)
+        _audit_department(
+            login_user,
+            EventType.PURGE_DEPARTMENT.value,
+            object_id=str(dept_internal_id),
+            object_name=dept.name,
+            note=f"部门={dept.name}；结果=成功",
+        )
 
     @classmethod
     async def arestore_department(cls, dept_id: str, login_user) -> None:
@@ -1683,6 +1718,13 @@ class DepartmentService:
         if projection is None and parent_id is not None:
             ops = DepartmentChangeHandler.on_created(dept.id, parent_id)
             await DepartmentChangeHandler.execute_async(ops)
+        _audit_department(
+            login_user,
+            EventType.RESTORE_DEPARTMENT.value,
+            object_id=str(dept.id),
+            object_name=dept.name,
+            note=f"部门={dept.name}；结果=成功",
+        )
 
     @classmethod
     async def amove_department(
@@ -2045,6 +2087,19 @@ class DepartmentService:
             default_role_ids_snapshot,
             login_user,
         )
+        from bisheng.user.domain.models.user import UserDao
+
+        users = await UserDao.aget_user_by_ids(list(data.user_ids)) or []
+        names = {int(u.user_id): u.user_name for u in users}
+        for uid in data.user_ids:
+            _audit_department(
+                login_user,
+                EventType.ADD_DEPT_MEMBER.value,
+                object_id=str(uid),
+                object_name=names.get(int(uid), ""),
+                object_type="user_conf",
+                note=f"部门={dept.name}；主部门={'是' if is_primary_add else '否'}；结果=成功",
+            )
 
     @classmethod
     async def aremove_member(
@@ -2129,6 +2184,17 @@ class DepartmentService:
             department_id=dept.id,
             added_user_ids=[],
             removed_user_ids=[user_id],
+        )
+        from bisheng.user.domain.models.user import UserDao
+
+        user = await UserDao.aget_user(user_id)
+        _audit_department(
+            login_user,
+            EventType.REMOVE_DEPT_MEMBER.value,
+            object_id=str(user_id),
+            object_name=user.user_name if user else "",
+            object_type="user_conf",
+            note=f"部门={dept.name}；结果=成功",
         )
 
     @classmethod
@@ -3040,6 +3106,15 @@ class DepartmentService:
                     user_id,
                 )
                 await DepartmentChangeHandler.execute_async(ops)
+
+        _audit_department(
+            login_user,
+            EventType.DELETE_LOCAL_ACCOUNT.value,
+            object_id=str(user_id),
+            object_name=db_user.user_name if db_user else "",
+            object_type="user_conf",
+            note="来源=组织成员；结果=成功",
+        )
 
     @classmethod
     async def aget_member_edit_form(
