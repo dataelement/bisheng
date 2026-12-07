@@ -1,11 +1,12 @@
 // @ts-strict-ignore
 import { resolveUserAvatarUrl } from '@bisheng/identity';
-import { Button, Tooltip, UserAvatar } from '@bisheng/ui';
+import { Alert as SharedAlert, Button, Tooltip, UserAvatar } from '@bisheng/ui';
 import { LoadingIcon } from "@/components/bs-icons/loading"
 import { Alert, AlertDescription } from "@/components/bs-ui/alert"
 
 import { Outlined } from "bisheng-icons"
 import { getChatHistoryApi } from "@/controllers/API"
+import { showApiError } from "@/controllers/request"
 import ResouceModal from "@/pages/ChatAppPage/components/ResouceModal"
 import { Bot } from "lucide-react"
 import { useContext, useEffect, useRef, useState } from "react"
@@ -92,6 +93,8 @@ export default function DailyChatDetail() {
     const { cid } = useParams()
     const [messages, setMessages] = useState<Message[]>([])
     const [loading, setLoading] = useState(true)
+    const [loadFailed, setLoadFailed] = useState(false)
+    const [retryKey, setRetryKey] = useState(0)
     const [failedAssistantAvatar, setFailedAssistantAvatar] = useState<string>()
     const { appConfig } = useContext(locationContext)
     const assistantAvatar = resolveUserAvatarUrl(appConfig?.worksapceIcon, __APP_ENV__.BASE_URL)
@@ -106,6 +109,7 @@ export default function DailyChatDetail() {
         let active = true;
         setMessages([]);
         setLoading(true);
+        setLoadFailed(false);
         getChatHistoryApi(cid).then((res: any) => {
             if (!active) return;
             const items = Array.isArray(res) ? res : []
@@ -121,9 +125,14 @@ export default function DailyChatDetail() {
             }))
             setMessages(normalised)
             setLoading(false)
-        }).catch(() => { if (active) setLoading(false); });
+        }).catch((error: unknown) => {
+            if (!active) return;
+            setLoadFailed(true);
+            setLoading(false);
+            showApiError(error);
+        });
         return () => { active = false; };
-    }, [cid])
+    }, [cid, retryKey])
 
     const sourceRef = useRef(null)
     const showResouce = (msgId, msg) => {
@@ -153,6 +162,11 @@ export default function DailyChatDetail() {
                 {/* messages */}
                 <div className="min-h-0 flex-1 overflow-y-auto">
                     <div className="max-w-4xl mx-auto px-4 py-8">
+                        {!loading && loadFailed && <SharedAlert type="error" description={t('log.sessionMessagesLoadFailed')}
+                            actions={[{ label: t('log.retryMessages'), onClick: () => setRetryKey(value => value + 1) }]} />}
+                        {!loading && !loadFailed && messages.length === 0 && (
+                            <p role="status" className="py-10 text-center text-sm text-muted-foreground">{t('log.sessionNoMessages')}</p>
+                        )}
                         {messages.map((msg) => (
                             <div key={msg.messageId} className="mb-8 flex items-start gap-4">
                                 {/* avatar */}

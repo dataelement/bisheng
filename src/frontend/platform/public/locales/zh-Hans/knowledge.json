@@ -425,6 +425,7 @@
     "unknownKnowledgeBase": "未知知识库",
     "processing": "处理中",
     "notEnabled": "未启用，请重试",
+    "qaEnableFailedHint": "部分 QA 未启用，仍可编辑内容。请检查知识库的嵌入模型配置后重试，或联系管理员。",
     "successfullyEnabled": "成功启用 {{count}} 个项目",
     "successfullyDisabled": "成功禁用 {{count}} 个项目",
     "theSelectedItemsAlreadyEnabled": "所选项目已经是启用状态",

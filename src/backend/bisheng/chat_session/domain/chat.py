@@ -124,7 +124,8 @@ class ChatSessionService:
 
         messages = await ChatMessageDao.aget_messages_by_chat_id(chat_id=chat_id, limit=1000)
         if not messages:
-            raise NotFoundError()
+            # The audit endpoint already verifies that this session exists and is in scope.
+            return []
         authors = [_message_author(message) for message in messages]
         avatars = await read_visible_user_avatar_urls(author for author in authors if author)
         return [

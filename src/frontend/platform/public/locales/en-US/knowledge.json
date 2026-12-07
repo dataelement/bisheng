@@ -390,6 +390,7 @@
     "unknownKnowledgeBase": "Unknown Knowledge Base",
     "processing": "Processing",
     "notEnabled": "Not enabled, please try again",
+    "qaEnableFailedHint": "Some QA entries are not enabled, but you can still edit their content. Check the knowledge base's embedding model and retry, or contact an administrator.",
     "successfullyEnabled": "Successfully enabled {{count}} items",
     "successfullyDisabled": "Successfully disabled {{count}} items",
     "theSelectedItemsAlreadyDisabled": "The selected items are already disabled",
