@@ -30,8 +30,9 @@ import {
   type DepartmentMemberEditForm,
 } from "@/controllers/API/department"
 import { handleUiRequest, showApiError } from "@/controllers/request"
+import { userContext } from "@/contexts/userContext"
 import type { DepartmentMember, DepartmentTreeNode } from "@/types/api/department"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 interface OrganizationMemberEditDialogProps {
@@ -50,6 +51,9 @@ export function OrganizationMemberEditDialog({
   onSaved,
 }: OrganizationMemberEditDialogProps) {
   const { t } = useTranslation()
+  const { user: operator } = useContext(userContext)
+  const isSuperMember = member?.is_global_super || member?.roles.some(role => role.id === 1) ||
+    (member?.user_id === operator?.user_id && (operator?.is_global_super || operator?.role === "admin"))
   const selectLabels = useSelectLabels()
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -539,7 +543,7 @@ export function OrganizationMemberEditDialog({
         )}
         <DialogFooter className="flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            {form?.edit_mode === "local_primary" && (
+            {form?.edit_mode === "local_primary" && !isSuperMember && (
               <Button type="button" variant="solid" disabled={saving || loading} onClick={() => handleDeleteLocalMember()} color="danger">
                 {t("bs:department.deleteLocalMember")}
               </Button>

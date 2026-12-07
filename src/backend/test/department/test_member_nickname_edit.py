@@ -58,7 +58,9 @@ def personnel(nickname_store, monkeypatch, tmp_path):  # noqa: F811
     )
     # Identity tests isolate policy qualification through its public ports;
     # real role SQL writes remain separate from the real nickname transaction.
+    from bisheng.core.cache import redis_manager
     from bisheng.department.application import business_scope
+    from bisheng.permission import application
     from bisheng.role.application import effective_roles
     from bisheng.user.application import policy_bindings
 
@@ -82,6 +84,14 @@ def personnel(nickname_store, monkeypatch, tmp_path):  # noqa: F811
     monkeypatch.setattr(policy_bindings, "read_policy_subject", policy_subject)
     monkeypatch.setattr(policy_bindings, "replace_policy_bindings", replace_bindings)
     monkeypatch.setattr(effective_roles, "load_effective_roles", AsyncMock(return_value=SimpleNamespace(role_ids=(2,))))
+    monkeypatch.setattr(
+        application,
+        "get_permission_relation_api",
+        AsyncMock(return_value=SimpleNamespace(check=AsyncMock(return_value=False))),
+    )
+    monkeypatch.setattr(
+        redis_manager, "get_redis_client", AsyncMock(return_value=SimpleNamespace(aget=AsyncMock(), aset=AsyncMock()))
+    )
     monkeypatch.setattr(
         business_scope, "membership_policy_facts", AsyncMock(return_value=SimpleNamespace(business_tenant_id=1))
     )
@@ -277,6 +287,18 @@ async def test_super_admin_target_does_not_gain_a_management_rename_path(personn
     with pytest.raises(DepartmentPermissionDeniedError):
         await personnel.edit(user_name="RequestedNickname")
     assert snapshot(personnel) == ("OriginalNickname", False, 0, 0)
+
+
+async def test_super_can_rename_self_while_retaining_identity(personnel):
+    with Session(personnel.engine) as session:
+        session.add(UserRole(user_id=personnel.target.user_id, role_id=1))
+        session.commit()
+    personnel.actor.user_id = personnel.target.user_id
+    personnel.actor.user_role = [1]
+    personnel.actor.is_global_super = True
+    await personnel.edit(user_name="SelfNickname", group_ids=[])
+    assert snapshot(personnel) == ("SelfNickname", True, 1, 0)
+    assert {row.role_id for row in UserRoleDao.get_user_roles(personnel.target.user_id)} == {1, 2}
 
 
 @pytest.mark.parametrize("proposed, expected_code", [("NicknameFromHttp", 200), ("x" * 33, 10614)])

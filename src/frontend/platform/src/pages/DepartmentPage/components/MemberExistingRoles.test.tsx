@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { createContext } from 'react';
 import type { DepartmentMemberEditForm } from '@/controllers/API/department';
 import type { DepartmentMember } from '@/types/api/department';
 import { OrganizationMemberEditDialog } from './OrganizationMemberEditDialog';
@@ -7,7 +8,9 @@ import { OrganizationMemberEditDialog } from './OrganizationMemberEditDialog';
 const mocks = vi.hoisted(() => ({
   load: vi.fn(), edit: vi.fn(), confirm: vi.fn(), error: vi.fn(), notify: vi.fn(),
   t: (key: string) => key,
+  operator: { user_id: 0, role: 'user', is_global_super: false },
 }));
+vi.mock('@/contexts/userContext', () => ({ userContext: createContext({ user: mocks.operator }) }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: mocks.t }) }));
 vi.mock('@/controllers/API/department', () => ({
   getDepartmentMemberEditFormApi: mocks.load,
@@ -41,9 +44,9 @@ const form = (): DepartmentMemberEditForm => ({
   context_role_ids: [170], manageable_groups: [], current_group_ids: [], locked_group_ids: [],
 });
 type Confirmation = { onOk: (close: () => void) => Promise<unknown>; signal: AbortSignal };
-const open = async () => {
+const open = async (changes: Partial<DepartmentMember> = {}) => {
   const callbacks = { onClose: vi.fn(), onSaved: vi.fn() };
-  const rendered = render(<OrganizationMemberEditDialog open deptId="dept-314" member={member} {...callbacks} />);
+  const rendered = render(<OrganizationMemberEditDialog open deptId="dept-314" member={{ ...member, ...changes }} {...callbacks} />);
   await screen.findByText('0223');
   return { ...callbacks, ...rendered };
 };
@@ -52,10 +55,24 @@ const save = () => fireEvent.click(screen.getByRole('button', { name: 'save' }))
 
 beforeEach(() => {
   vi.clearAllMocks();
+  Object.assign(mocks.operator, { user_id: 0, role: 'user', is_global_super: false });
   mocks.load.mockResolvedValue(form());
   mocks.edit.mockResolvedValue(undefined);
 });
 afterEach(cleanup);
+
+it.each([
+  { is_global_super: true },
+  { roles: [{ id: 1, role_name: 'Super' }] },
+  {},
+])('keeps deletion unavailable while a super edits themselves: %j', async changes => {
+  Object.assign(mocks.operator, { user_id: 887, role: 'admin', is_global_super: true });
+  await open(changes);
+  expect(screen.queryByRole('button', { name: 'bs:department.deleteLocalMember' })).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('accountIdentity.nickname'), { target: { value: 'SelfName' } });
+  save();
+  await waitFor(() => expect(mocks.edit).toHaveBeenCalledWith('dept-314', 887, expect.objectContaining({ user_name: 'SelfName' })));
+});
 
 it('shows the existing private role and preserves it when saving other fields', async () => {
   await open();

@@ -66,7 +66,7 @@ def actor():
 
 @asynccontextmanager
 async def organization_view(tenant_id=2):
-    token = admitted_request_scope.set(SimpleNamespace(tenant_id=tenant_id, kind="tenant"))
+    token = admitted_request_scope.set(SimpleNamespace(user_id=8, is_super=False, tenant_id=tenant_id, kind="tenant"))
     try:
         with tenant_execution_scope(tenant_id):
             async with organization_directory_scope():
@@ -247,7 +247,9 @@ async def test_foreign_affiliate_does_not_disclose_or_revoke_home_roles(existing
     monkeypatch.setattr(
         application,
         "get_permission_relation_api",
-        AsyncMock(return_value=SimpleNamespace(check=AsyncMock(return_value=True))),
+        AsyncMock(
+            return_value=SimpleNamespace(check=AsyncMock(side_effect=lambda **query: query["relation"] == "admin"))
+        ),
     )
     before = await bindings(existing_roles)
     async with organization_view(3):
@@ -285,7 +287,11 @@ async def test_http_edit_requires_management_and_round_trips_revocation(existing
             monkeypatch.setattr(
                 application,
                 "get_permission_relation_api",
-                AsyncMock(return_value=SimpleNamespace(check=AsyncMock(return_value=True))),
+                AsyncMock(
+                    return_value=SimpleNamespace(
+                        check=AsyncMock(side_effect=lambda **query: query["relation"] == "admin")
+                    )
+                ),
             )
             response = (await client.post(endpoint + "/apply-edit", json={"revoke_role_ids": [7]})).json()
             assert response["status_code"] == 200

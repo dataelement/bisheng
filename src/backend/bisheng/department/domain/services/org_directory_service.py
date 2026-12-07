@@ -10,8 +10,9 @@ permission bug rather than the wrong question.
 AC-31 / AC-32): granting the scope means the whole tenant's org chart is
 readable, and there is deliberately no mechanism to narrow it to some
 departments — the decision is "give the scope or don't". Everything here
-therefore runs under the tenant ContextVar and its automatic filter (C3) with no
-further narrowing.
+therefore resolves the credential tenant's business directory, including its
+physical storage owner and excluding descendant tenant mounts (C3), without
+applying the caller's department-management scope.
 
 Two shapes are structural rather than incidental:
 
@@ -29,11 +30,11 @@ from __future__ import annotations
 from typing import Any
 
 from bisheng.core.context.tenant import get_current_tenant_id
-from bisheng.database.models.department import Department, DepartmentDao, UserDepartmentDao
-from bisheng.database.models.role import RoleDao
+from bisheng.database.models.department import Department, UserDepartmentDao
 from bisheng.database.models.tenant import UserTenantDao
+from bisheng.department.domain.repositories.directory_repository import DirectoryRepository
+from bisheng.role.application.effective_roles import load_effective_roles
 from bisheng.user.domain.models.user import UserDao
-from bisheng.user.domain.models.user_role import UserRoleDao
 
 #: Hard ceiling on one page of department members.
 MAX_MEMBER_PAGE_SIZE = 200
@@ -47,7 +48,7 @@ class OrgDirectoryService:
         """The active departments of the current tenant, as a nested tree."""
 
         tenant_id = get_current_tenant_id()
-        rows = await DepartmentDao.aget_active_by_tenant(int(tenant_id or 0))
+        rows = await DirectoryRepository.active_departments(int(tenant_id or 0))
         return cls._build_tree(rows)
 
     @classmethod
@@ -101,15 +102,17 @@ class OrgDirectoryService:
         # and would leave ``status`` a field that can only ever say "active".
         membership = await UserTenantDao.aget_active_user_tenant(int(user_id))
         tenant_id = int(get_current_tenant_id() or 0)
-        if membership is None or int(membership.tenant_id or 0) != tenant_id:
+        departments = await cls._departments_of(int(user_id))
+        same_home = membership is not None and int(membership.tenant_id or 0) == tenant_id
+        if not same_home and not departments:
             return None
 
         return {
             "user_id": int(user.user_id),
             "user_name": user.user_name,
             "status": cls._status(user),
-            "departments": await cls._departments_of(int(user_id)),
-            "roles": await cls._role_names_of(int(user_id)),
+            "departments": departments,
+            "roles": await cls._role_names_of(int(user_id)) if same_home and cls._status(user) == "active" else [],
         }
 
     # -- internals ------------------------------------------------------
@@ -122,15 +125,7 @@ class OrgDirectoryService:
 
     @classmethod
     async def _load_department(cls, dept_id: str) -> Department | None:
-        department = await DepartmentDao.aget_by_dept_id(str(dept_id))
-        if department is None or department.status != "active":
-            return None
-        # ``aget_by_dept_id`` runs under the automatic tenant filter, but the
-        # comparison is repeated explicitly: the filter admits Root-tenant rows
-        # through the IN-list, and an org chart is not a shared resource.
-        if int(department.tenant_id or 0) != int(get_current_tenant_id() or 0):
-            return None
-        return department
+        return await DirectoryRepository.active_department(int(get_current_tenant_id() or 0), str(dept_id))
 
     @classmethod
     async def _departments_of(cls, user_id: int) -> list[dict[str, Any]]:
@@ -138,22 +133,13 @@ class OrgDirectoryService:
         department_ids = [int(item.department_id) for item in memberships or []]
         if not department_ids:
             return []
-        rows = await DepartmentDao.aget_by_ids(department_ids)
-        tenant_id = int(get_current_tenant_id() or 0)
-        return [
-            {"dept_id": row.dept_id, "name": row.name, "path": row.path}
-            for row in rows or []
-            if int(row.tenant_id or 0) == tenant_id
-        ]
+        rows = await DirectoryRepository.active_departments(int(get_current_tenant_id() or 0), department_ids)
+        return [{"dept_id": row.dept_id, "name": row.name, "path": row.path} for row in rows or []]
 
     @staticmethod
     async def _role_names_of(user_id: int) -> list[str]:
-        user_roles = await UserRoleDao.aget_user_roles(user_id)
-        role_ids = [int(item.role_id) for item in user_roles or []]
-        if not role_ids:
-            return []
-        roles = await RoleDao.aget_role_by_ids(role_ids)
-        return [role.role_name for role in roles or []]
+        policy = await load_effective_roles(user_id, expected_home_tenant_id=int(get_current_tenant_id() or 0))
+        return [role.role_name for role in policy.roles]
 
     @staticmethod
     def _build_tree(rows: list[Department]) -> list[dict[str, Any]]:

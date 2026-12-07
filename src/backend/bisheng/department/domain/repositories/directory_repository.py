@@ -11,8 +11,9 @@ from bisheng.department.domain.repositories.policy_scope_repository import Polic
 from bisheng.department.domain.schemas.directory_scope import DirectoryScope, current_directory_scope
 
 
-def directory_condition():
-    scope = current_directory_scope.get()
+def directory_condition(scope=None):
+    if scope is None:
+        scope = current_directory_scope.get()
     if scope is None:
         return True
     condition = (Department.tenant_id == scope.storage_tenant_id) & Department.path.like(f"{scope.root_path}%")
@@ -190,32 +191,42 @@ class DirectoryRepository:
         return records
 
     @staticmethod
-    async def active_departments(tenant_id, department_ids):
+    async def active_departments(tenant_id, department_ids=None):
         """Active departments inside one business tenant's organization directory.
 
         Department rows stay on the directory storage tenant. A query filtered by
         the business tenant id misses a department the organization picker shows.
+        Omitted IDs read the whole directory; an empty selection reads nothing.
         """
-        if not department_ids:
+        if department_ids is not None and not department_ids:
             return []
         scope = await DirectoryRepository.scope(tenant_id)
-        condition = (Department.tenant_id == scope.storage_tenant_id) & Department.path.like(f"{scope.root_path}%")
-        for excluded in scope.excluded_paths:
-            condition &= ~Department.path.like(f"{excluded}%")
-        ids = list(dict.fromkeys(int(department_id) for department_id in department_ids))
+        statement = select(Department).where(
+            directory_condition(scope), Department.status == "active", Department.is_deleted == 0
+        )
         found = []
         with bypass_tenant_filter():
             async with get_async_db_session() as session:
+                if department_ids is None:
+                    return (await session.exec(statement)).all()
+                ids = list(dict.fromkeys(int(department_id) for department_id in department_ids))
                 for offset in range(0, len(ids), 500):
-                    rows = (
-                        await session.exec(
-                            select(Department).where(
-                                Department.id.in_(ids[offset : offset + 500]),
-                                condition,
-                                Department.status == "active",
-                                Department.is_deleted == 0,
-                            )
-                        )
-                    ).all()
+                    rows = (await session.exec(statement.where(Department.id.in_(ids[offset : offset + 500])))).all()
                     found.extend(rows)
         return found
+
+    @staticmethod
+    async def active_department(tenant_id, dept_id):
+        scope = await DirectoryRepository.scope(tenant_id)
+        with bypass_tenant_filter():
+            async with get_async_db_session() as session:
+                return (
+                    await session.exec(
+                        select(Department).where(
+                            Department.dept_id == dept_id,
+                            directory_condition(scope),
+                            Department.status == "active",
+                            Department.is_deleted == 0,
+                        )
+                    )
+                ).first()

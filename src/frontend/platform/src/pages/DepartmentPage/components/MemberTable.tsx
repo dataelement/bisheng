@@ -247,8 +247,9 @@ export function useMemberTableController({
     onChanged();
   };
   const handleEditUser = (member: DepartmentMember) => {
-    if (isArchived || member.department?.status === "archived" || member.is_global_super ||
-      member.roles.some(role => role.id === 1)) return;
+    const isOwnSuper = member.user_id === user?.user_id && (user?.is_global_super || user?.role === "admin");
+    const isSuper = member.is_global_super || member.roles.some(role => role.id === 1);
+    if (isArchived || !member.enabled || member.department?.status === "archived" || (isSuper && !isOwnSuper)) return;
     setEditMember(member);
   };
   const handleEditClose = () => setEditMember(null);
