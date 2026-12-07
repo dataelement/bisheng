@@ -67,5 +67,18 @@
       "request_id": "c652b9983c7275141d6545e8e2d56892"
     }
   },
-  "temporary_access_revoked": true
+  "temporary_access_revoked": true,
+  "owner_grant_followup": {
+    "native_workflow_version_id": 25,
+    "native_owner_user_id": 23,
+    "native_ui_execution": "PASS",
+    "platform_test_preparation_http_status": 403,
+    "platform_test_preparation_request_id": "c04c10207794b9a1b077ece1d6bd0806",
+    "idempotency_key": "e2e-kunlian-owner25-formal-prepare-20261207-01",
+    "current_state_refresh_original_owner_http_status": 202,
+    "current_state_refresh_original_owner_request_id": "a277f6bf89803f14bac98ca4ebddf121",
+    "native_owner_grant_retained": true,
+    "temporary_platform_actions_revoked": true
+  },
+  "latest_evidence": "owner-ui-execution.json"
 }

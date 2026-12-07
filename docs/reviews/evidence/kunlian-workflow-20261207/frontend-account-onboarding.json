@@ -38,10 +38,10 @@
     "tenant_admin_session_domain": "TENANT",
     "tenant_admin_credentials_changed": false
   },
-  "diagnosis": "TEMPORARY_ACCESS_APPROVED_APPLIED_AND_REVOKED; SHARED_EDIT_IS_REGISTRATION_ONLY; TEST_PREPARATION_HTTP_403; TOOL_DEFINITION_SYNC_HTTP_409",
+  "diagnosis": "SCOPED_NATIVE_OWNER_AND_SSO_UI_EXECUTION_CONFIRMED; THIRD_PARTY_AGENT_PREPARATION_403_REMAINS",
   "workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
-  "published_version_id": 24,
-  "actual_ui_execution": "NOT_RUN",
+  "published_version_id": 25,
+  "actual_ui_execution": "PASS_NATIVE_WORKFLOW_PREVIEW_VIA_PLATFORM_SSO",
   "existing_admin_credentials_changed": false,
   "platform_admin_role_granted": false,
   "tenant_unified_test_account": {
@@ -86,5 +86,12 @@
     "agent_debug_executed": true,
     "confirmation_still_pending": false
   },
-  "temporary_access_trial_evidence": "authorized-test-and-revocation.json"
+  "temporary_access_trial_evidence": "authorized-test-and-revocation.json",
+  "native_owner_grant": {
+    "workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
+    "local_user_id": 23,
+    "model_key": "owner",
+    "retained": true
+  },
+  "latest_evidence": "owner-ui-execution.json"
 }

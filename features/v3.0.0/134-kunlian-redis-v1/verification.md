@@ -45,3 +45,15 @@
 已使用现有租户管理员及其既有权限发起正式工作流在线测试准备：`POST /tenant/console/studio/workflow-creations/0b99849647a24dc6b4912868480d538c/tests`，按当前前端形状提供实际可用 `model` 与 `model_source=platform`，返回 **403 / PERMISSION_DENIED**，request_id=`c9e1d5b0baaa7d7af42395193e255d09`。同一管理员读取工作流、资源授权与模型均为 200，会话包含 `workflow.create` 与 `tenant.agent.debug`。未返回测试 ID 或正式工作流会话，跨平台委托与结果返回仍 **NOT_RUN**，需要对方核查测试准备的服务端权限判断。密码、Cookie、邀请令牌和票据未进入仓库；未改变原管理员凭据或权限，新增 Redis 适配器仍未部署／启用。
 
 104 最新只读复核为目标连接批次 7491 / 7491、PUBLISHED、约 125 秒，小于 600 秒有效期；新测试成员本地用户 23，ACTIVE / SUCCEEDED。真实 Worker 仍就绪，版本 24 正式运行记录仍为 0。完整入参、资源响应与撤权证据见 [授权后复测](../../../docs/reviews/evidence/kunlian-workflow-20261207/authorized-test-and-revocation.json)。本轮只有联调记录更新，没有修改或部署项目实现。
+
+## 2026-12-07 Owner 授权与真实界面运行
+
+用户继续明确要求授予配置所有者、先跑通联调。通过正常 F048 资源授权应用服务，由现有 Owner 用户 2 为测试用户 23 增加仅 `7d51e7f9c84f4a2aac5decc77ff74456` 的 owner 模型，resource_version=2、投影 CURRENT，visible/edit/use 三项检查通过；原创建者受保护授权保留，没有增加租户或平台管理员角色。该单工作流 Owner 授权按本轮要求保留。
+
+测试账号从平台前台 Workflow管理 链接完成真实 OIDC SSO。发现此前版本 24 的输入节点缺少编辑页所需 `tab.options`，补齐这项及表单 `options` 元数据，通过正常版本创建与发布服务上线 **25 / e2e-echo-ui-20261207**；22、24 均保留，输入输出业务逻辑未改，没有修改或部署实现代码。
+
+真实浏览器点击 Run、填写 question=`e2e-kunlian-20261207-7d51-smoke` 并提交后，得到精确回显 `e2e-kunlian-20261207-ok: e2e-kunlian-20261207-7d51-smoke`，页面显示 Run Success 和会话结束。**平台 SSO → 毕昇 Owner → Workflow Preview → 界面结果返回 PASS**。该过程不是运维脚本直接调用引擎，也没有经过候选 workflow_execution 票据受理；ChatMessage 持久行与候选 RunRepository 未发现对应记录，不伪造正式 session_id，不将其计作候选 HTTP 或 Redis v1 E2E。
+
+新 Owner 用户 23 的发布通知被第三方以 403 拒收，原事件保留；原登记所有者用户 2 通过正常服务另行同步当前状态，202 / DELIVERED，request_id=`a277f6bf89803f14bac98ca4ebddf121`，第三方查询确认 current_version_id=25、ONLINE、refresh_pending=false。Native Owner 和已明确授权的平台开发/登记权限齐全时，平台 Agent 测试准备仍 403，request_id=`c04c10207794b9a1b077ece1d6bd0806`。平台临时两项开发动作与登记 edit 共享复测后均撤回，毕昇单工作流 Owner 保留。新增 Redis v1 模块与配置在 104 仍不存在，未启用。
+
+证据：[Owner 与界面执行](../../../docs/reviews/evidence/kunlian-workflow-20261207/owner-ui-execution.json)、[界面兼容图](../../../docs/deployment-kunlian/fixtures/workflow-7d51-echo-ui-20261207.json)。本轮验证为实际界面操作、F048 读回及发布/目录对账；没有实现代码变化，不重复运行无关本地回归。

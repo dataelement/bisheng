@@ -35,15 +35,20 @@
   },
   "native_workflow_execution": {
     "status": "NOT_RUN",
-    "reason": "AUTHORIZED_TEST_MEMBER_HAS_REGISTRATION_EDIT_BUT_NO_MANAGE_QUALIFICATION; FORMAL_TEST_PREPARATION_HTTP_403; ADMIN_TOOL_DEFINITION_SYNC_HTTP_409",
+    "reason": "OWNER_UI_PREVIEW_PASSED; CANDIDATE_HTTP_AGENT_PREPARATION_STILL_403",
     "workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
-    "version_id": 24,
+    "version_id": 25,
     "workflow_online": true,
-    "operation_key": "e2e-kunlian-20261207-7d51-smoke-01",
+    "operation_key": "e2e-kunlian-20261207-7d51-ui25-01",
     "platform_login": "PASS",
     "registered_version_24_run_records_observed": 0,
     "working_frontend_login_url": "http://ai-gateway.comlansh.com:30001/tenant/t/ec422b55dc3944b59420a5f29d32f49c",
-    "formal_test_preparation_request_id": "2541baec99e48ec09b73af773cb33bee"
+    "formal_test_preparation_request_id": "c04c10207794b9a1b077ece1d6bd0806",
+    "previous_intent": {
+      "version_id": 24,
+      "operation_key": "e2e-kunlian-20261207-7d51-smoke-01",
+      "status": "NOT_RUN"
+    }
   },
   "redis_v1_business": {
     "status": "NOT_RUN",
@@ -91,12 +96,18 @@
   "original_workflow_registration_diagnosis": "COMPARISON_SUPPORTS_MISSING_OR_INCOMPLETE_COUNTERPARTY_RECORD_OR_SOURCE_BINDING; COUNTERPARTY_LOG_CONFIRMATION_REQUIRED",
   "current_workflow_publication": {
     "workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
-    "version_id": 24,
-    "version_name": "e2e-echo-20261207",
+    "version_id": 25,
+    "version_name": "e2e-echo-ui-20261207",
     "status": 2,
     "original_empty_version_preserved": 22,
-    "online_callback_http_status": 202,
-    "online_callback_request_id": "74489ffe6135e0cb29498abd93841f5b"
+    "online_callback_http_status": 403,
+    "online_callback_request_id": "dbffb217b15a69ef9272bf02d28af0ec",
+    "prior_echo_version_preserved": 24,
+    "new_owner_original_callback_http_status": 403,
+    "new_owner_original_callback_request_id": "dbffb217b15a69ef9272bf02d28af0ec",
+    "current_state_refresh_http_status": 202,
+    "current_state_refresh_request_id": "a277f6bf89803f14bac98ca4ebddf121",
+    "counterparty_current_version_id_verified": 25
   },
   "native_engine_operator_probe": {
     "status": "PASS",
@@ -116,7 +127,7 @@
     "tenant_unified_account_created": true,
     "tenant_membership_created": true,
     "frontend_login_result": "PASS",
-    "pending": "COUNTERPARTY_TEST_PREPARATION_PERMISSION_AND_TOOL_DEFINITION_STATE",
+    "pending": "THIRD_PARTY_AGENT_PREPARATION_403; REDIS_V1_DEPLOYMENT_AND_BUSINESS_ACCEPTANCE",
     "tenant_member_id": "43214aea-afb9-4cde-b662-12fb06704811",
     "test_role_permissions": [
       "tenant.entry.studio",
@@ -125,15 +136,17 @@
     ],
     "temporary_development_and_target_edit_permissions_applied": true,
     "temporary_development_and_target_edit_permissions_revoked": true,
-    "authorization_confirmation_pending": false
+    "authorization_confirmation_pending": false,
+    "native_workflow_owner_granted": true,
+    "native_workflow_owner_retained": true
   },
   "formal_test_preparation": {
     "status": "FAIL",
     "http_status": 403,
-    "request_id": "2541baec99e48ec09b73af773cb33bee",
+    "request_id": "c04c10207794b9a1b077ece1d6bd0806",
     "test_id_returned": false,
     "workflow_session_id_returned": false,
-    "actor": "AUTHORIZED_TEST_MEMBER"
+    "actor": "TEST_MEMBER_WITH_NATIVE_OWNER_AND_AUTHORIZED_PLATFORM_ACTIONS"
   },
   "tool_definition_sync": {
     "status": "FAIL",
@@ -148,5 +161,33 @@
     "directory_batch_status": "PUBLISHED",
     "directory_age_seconds_at_check": 124.87693,
     "max_directory_age_seconds": 600
-  }
+  },
+  "native_owner_ui_execution": {
+    "status": "PASS",
+    "local_user_id": 23,
+    "version_id": 25,
+    "input": {
+      "question": "e2e-kunlian-20261207-7d51-smoke"
+    },
+    "output": {
+      "result": "e2e-kunlian-20261207-ok: e2e-kunlian-20261207-7d51-smoke"
+    },
+    "exact_match": true,
+    "normal_platform_sso": true,
+    "candidate_http_delegation_verified": false
+  },
+  "scoped_native_owner_grant": {
+    "status": "PASS",
+    "local_user_id": 23,
+    "workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
+    "model_key": "owner",
+    "resource_version": 2,
+    "assignee_id": "1641319359378507145",
+    "retained": true,
+    "original_creator_user_id": 2,
+    "original_creator_protected_grant_retained": true
+  },
+  "latest_evidence": "owner-ui-execution.json",
+  "native_manual_scoped_owner_grant_changed": true,
+  "native_workflow_ui_metadata_version_created": 25
 }

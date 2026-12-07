@@ -2,7 +2,28 @@
 
 代码已推送到 `feat/v3.0.0/118-kunlian-integration`，实现提交为 `e8f9a11544e6b593ddb76dc74c26000a24c0cf12`。新增 Redis 适配器默认关闭，104 实际后端尚无该模块，本轮没有部署或启用。
 
-## 前台账号与正式执行（最新）
+## Owner 授权后的真实界面运行（最新）
+
+按用户要求，通过正常 F048 资源授权应用服务，由现有 Owner 用户 2 为测试用户 **23 / 租户 2** 增加仅工作流 `7d51e7f9c84f4a2aac5decc77ff74456` 的 **owner** 模型。授权行 `1641319359378507145`、resource_version=2、projection_state=CURRENT；原创建者用户 2 的受保护 Owner 授权保留。测试用户 visible / edit / use 检查均通过，没有提升为租户或平台管理员。该单工作流 Owner 授权按本轮要求保留。
+
+测试账号已从第三方前台「开发中心 → 工作流 → Workflow管理」完成正常 OIDC SSO，毕昇页面显示真实测试账号，并能看到该工作流。首次打开编辑页发现此前构造的版本 24 缺少输入节点 `tab.options`，导致 NodeTabs 的 map 调用报错。这是联调图缺失界面元数据；通过正常创建版本和发布服务补齐 `tab.options` 及表单项 `options`，生成并上线 **25 / e2e-echo-ui-20261207**，版本 22、24 均保留，回显业务逻辑未改，未修改或部署项目实现。新定义见 [界面兼容回显图](../deployment-kunlian/fixtures/workflow-7d51-echo-ui-20261207.json)。
+
+本轮通过测试用户的真实浏览器会话点击 **Run**，填写并提交表单，页面实际返回：
+
+```text
+输入 question: e2e-kunlian-20261207-7d51-smoke
+输出: e2e-kunlian-20261207-ok: e2e-kunlian-20261207-7d51-smoke
+```
+
+输出与预期完全一致，界面显示 Run Success 及 This chat has ended，成功结果页面已保留。**平台 SSO → 毕昇 Owner 权限 → 界面试运行 → 结果显示链路 PASS**。这不是此前的运维脚本直接调用引擎；也没有经过候选 `/api/v2/workflow/invoke` 的 workflow_execution 票据受理。本次为原生 Workflow Preview，服务端查询未发现对应 ChatMessage 持久行，候选 RunRepository 仍无记录，不编造正式委托 session_id。
+
+用新 Owner 用户 23 发布版本 25 的原始通知被第三方拒绝：403，request_id=`dbffb217b15a69ef9272bf02d28af0ec`，原 Outbox FAILED 事实保留。随后使用原登记所有者用户 2 的真实身份，通过正常服务发送一次新的当前状态同步，event_id=`workflow-sync-ba7c96334f6b495baecf45696bf0b549`，**202 / DELIVERED**，request_id=`a277f6bf89803f14bac98ca4ebddf121`。没有重写原失败事件的 actor 或正文。第三方查询已确认 ONLINE、current_version_id=25、refresh_pending=false。
+
+另在 Native Owner、平台 workflow.create / tenant.agent.debug 和该条登记 edit 共享都生效后，使用测试账号真实会话再次发起 Agent 测试准备，仍返回 **403 / PERMISSION_DENIED**，request_id=`c04c10207794b9a1b077ece1d6bd0806`。此接口没有返回测试 ID 或候选执行会话。平台临时的两个开发动作及登记 edit 共享在复测后已撤回，均读回确认；毕昇单工作流 Owner 保留。平台 Agent 委托接口和 Redis v1 业务链路不能计为通过。
+
+完整证据：[Owner、界面运行及版本同步](./evidence/kunlian-workflow-20261207/owner-ui-execution.json)。
+
+## 此前账号与候选 HTTP 准备（Owner 授权前）
 
 公网前台 `/tenant/login` 已验证可访问，目标租户入口为 `/tenant/t/ec422b55dc3944b59420a5f29d32f49c`，已看到「登录 毕昇-Workflow」。原根路径 `/t/...` 的 404 不再作为当前联调阻塞。
 
@@ -42,19 +63,19 @@ Idempotency-Key: e2e-kunlian-7d51-tool-definition-20261207-01
 {}
 ```
 
-返回 **409 / STATE_CONFLICT**，request_id=`c652b9983c7275141d6545e8e2d56892`，未返回工具或资源定义。需对方核对当前版本 24 的调用定义状态及测试准备的服务端权限判断。仅增加登记编辑权限不能解决这两处拒绝，后续没有继续扩大账号权限。
+返回 **409 / STATE_CONFLICT**，request_id=`c652b9983c7275141d6545e8e2d56892`，未返回工具或资源定义。该阶段需要对方核对当时版本 24 的调用定义状态及测试准备的服务端权限判断；当时仅增加登记编辑权限未解决拒绝，没有继续扩大账号权限。
 
 104 的只读复核显示目标连接批次 7491 / 7491、PUBLISHED，检查时距完成约 125 秒，小于 600 秒有效期；新测试成员已映射为本地用户 23，admission=ACTIVE、projection=SUCCEEDED。真实工作流 Worker 就绪，版本 24 的正式运行记录仍为 0。日志中另有目录未就绪告警，但本次目标连接的批次和映射已核验，不据此直接归因为这两次平台接口拒绝，也不以日志缺少访问行断言请求未到达。
 
 先前自动审批拒绝的权限变更，在本轮用户明确授权后已获准、执行并撤回，已无该项待确认。原先误在 PLATFORM 域创建的同名测试员工仍无平台角色或权限，不能与已创建的租户统一账号混淆。
 
-版本 24 保持上线；当前完成了真实账号开通与前台登录，直接引擎回显通过，第三方正式调用和结果返回仍未完成。
+该阶段版本 24 保持上线，完成了真实账号开通、前台登录和直接引擎回显，尚未完成实际界面运行。后续 Owner 授权及版本 25 的界面成功结果见本文最新章节。
 
 证据：[账号与前台核查](./evidence/kunlian-workflow-20261207/frontend-account-onboarding.json)、[正式测试准备](./evidence/kunlian-workflow-20261207/formal-test-preparation.json)、[本轮授权、复测和撤回](./evidence/kunlian-workflow-20261207/authorized-test-and-revocation.json)。
 
-## 上线与实际引擎执行
+## 历史：版本 24 上线与直接引擎执行
 
-用户随后授权上线 `7d51e7f9c84f4a2aac5decc77ff74456` 并继续实际执行。发现原版本 22 为无节点、无连线的空定义；原空白版本保留，在同一工作流下通过正常管理服务创建并上线 **24 / e2e-echo-20261207**。当前工作流状态为 2，当前版本 24。
+用户随后授权上线 `7d51e7f9c84f4a2aac5decc77ff74456` 并继续实际执行。发现原版本 22 为无节点、无连线的空定义；原空白版本保留，在同一工作流下通过正常管理服务创建并上线 **24 / e2e-echo-20261207**。该阶段工作流状态为 2、当前版本为 24。
 
 已从 104 后端实际原生引擎运行该发布图，输入 `e2e-kunlian-20261207-7d51-smoke`，得到精确回显 `e2e-kunlian-20261207-ok: e2e-kunlian-20261207-7d51-smoke`。此为运维侧直接引擎探测，未经过昆联签票、HTTP 受理与正式运行会话；不能记为完整外部端到端通过。
 

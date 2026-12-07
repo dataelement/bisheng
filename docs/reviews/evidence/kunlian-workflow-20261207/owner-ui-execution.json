@@ -1,0 +1,536 @@
+{
+  "date": "2026-12-07",
+  "workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
+  "workflow_name": "功能测试101",
+  "published_version_id": 25,
+  "published_version_name": "e2e-echo-ui-20261207",
+  "user_authorized_scoped_owner_grant": true,
+  "test_account": "kunlian-e2e-20261207@example.invalid",
+  "external_subject": "43214aea-afb9-4cde-b662-12fb06704811",
+  "local_user_id": 23,
+  "local_tenant_id": 2,
+  "owner_authorization": {
+    "method": "NORMAL_F048_RESOURCE_PERMISSION_APPLICATION_PORT",
+    "operator_user_id": 2,
+    "scope": "ONLY_THIS_WORKFLOW",
+    "grant_results": [
+      {
+        "step": "target_owner_grant_context",
+        "actor_user_id": 2,
+        "target_user_id": 23,
+        "context": {
+          "mode": "CUSTOM",
+          "parent_type": null,
+          "parent_id": null,
+          "resource_version": 1,
+          "catalog_release_id": 1,
+          "projection_state": "CURRENT",
+          "can_manage_permission": true
+        },
+        "grantable_models": [
+          {
+            "key": "viewer",
+            "name": "查看者",
+            "level": 1,
+            "active": true
+          },
+          {
+            "key": "editor",
+            "name": "编辑者",
+            "level": 2,
+            "active": true
+          },
+          {
+            "key": "manager",
+            "name": "管理者",
+            "level": 3,
+            "active": true
+          },
+          {
+            "key": "owner",
+            "name": "所有者",
+            "level": 4,
+            "active": true
+          }
+        ],
+        "grants": {
+          "data": [
+            {
+              "assignee_id": "267677899457251194",
+              "assignee_version": 1,
+              "subject": {
+                "type": "user",
+                "id": "2",
+                "name": "毕昇-WORKFLOW"
+              },
+              "model": {
+                "key": "owner",
+                "name": "所有者",
+                "level": 4,
+                "active": true
+              },
+              "source": {
+                "type": "CREATOR",
+                "include_children": false,
+                "userset_relation": null
+              },
+              "scope": "LOCAL",
+              "inherited_from": null,
+              "inherited_from_name": null,
+              "protected": true,
+              "editable": false
+            }
+          ],
+          "page_size": 100,
+          "has_more": false,
+          "next_cursor": null
+        }
+      },
+      {
+        "step": "scoped_workflow_owner_granted",
+        "result": {
+          "resource_version": 2,
+          "items": [
+            {
+              "assignee_id": "267677899457251194",
+              "assignee_version": 1,
+              "subject": {
+                "type": "user",
+                "id": "2",
+                "name": null
+              },
+              "model": {
+                "key": "owner",
+                "name": "owner",
+                "level": 4,
+                "active": true
+              },
+              "source": {
+                "type": "CREATOR",
+                "include_children": false
+              },
+              "scope": "LOCAL",
+              "inherited_from": null,
+              "protected": true,
+              "editable": false
+            },
+            {
+              "assignee_id": "1641319359378507145",
+              "assignee_version": 1,
+              "subject": {
+                "type": "user",
+                "id": "23",
+                "name": null
+              },
+              "model": {
+                "key": "owner",
+                "name": "owner",
+                "level": 4,
+                "active": true
+              },
+              "source": {
+                "type": "DIRECT",
+                "include_children": false
+              },
+              "scope": "LOCAL",
+              "inherited_from": null,
+              "protected": false,
+              "editable": true
+            }
+          ]
+        }
+      },
+      {
+        "step": "owner_grant_verified",
+        "grants": {
+          "data": [
+            {
+              "assignee_id": "267677899457251194",
+              "assignee_version": 1,
+              "subject": {
+                "type": "user",
+                "id": "2",
+                "name": "毕昇-WORKFLOW"
+              },
+              "model": {
+                "key": "owner",
+                "name": "所有者",
+                "level": 4,
+                "active": true
+              },
+              "source": {
+                "type": "CREATOR",
+                "include_children": false,
+                "userset_relation": null
+              },
+              "scope": "LOCAL",
+              "inherited_from": null,
+              "inherited_from_name": null,
+              "protected": true,
+              "editable": false
+            },
+            {
+              "assignee_id": "1641319359378507145",
+              "assignee_version": 1,
+              "subject": {
+                "type": "user",
+                "id": "23",
+                "name": "昆联工作流联调20261207"
+              },
+              "model": {
+                "key": "owner",
+                "name": "所有者",
+                "level": 4,
+                "active": true
+              },
+              "source": {
+                "type": "DIRECT",
+                "include_children": false,
+                "userset_relation": null
+              },
+              "scope": "LOCAL",
+              "inherited_from": null,
+              "inherited_from_name": null,
+              "protected": false,
+              "editable": true
+            }
+          ],
+          "page_size": 100,
+          "has_more": false,
+          "next_cursor": null
+        },
+        "context": {
+          "mode": "CUSTOM",
+          "parent_type": null,
+          "parent_id": null,
+          "resource_version": 2,
+          "catalog_release_id": 1,
+          "projection_state": "CURRENT",
+          "can_manage_permission": true
+        }
+      },
+      {
+        "step": "target_current_business_action",
+        "local_user_id": 23,
+        "action": "visible",
+        "allowed": true
+      },
+      {
+        "step": "target_current_business_action",
+        "local_user_id": 23,
+        "action": "edit",
+        "allowed": true
+      },
+      {
+        "step": "target_current_business_action",
+        "local_user_id": 23,
+        "action": "use",
+        "allowed": true
+      }
+    ],
+    "original_creator_user_id": 2,
+    "original_creator_grant_preserved": true,
+    "tenant_or_platform_admin_role_granted": false,
+    "retained_after_test": true
+  },
+  "ui_compatibility_correction": {
+    "source_version_id": 24,
+    "source_version_preserved": true,
+    "missing_field": "input_node.data.tab.options",
+    "additional_display_field": "input_form_item.options",
+    "runtime_business_logic_changed": false,
+    "publication_results": [
+      {
+        "step": "ui_compatible_echo_version_created",
+        "workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
+        "version_id": 25,
+        "source_version_id": 24,
+        "creator_user_id": 23,
+        "graph_sha256": "ad27d87eb3fc34a7fa16e206d32eeeb5b57077e2cab701a5dadb4392c1c9be03"
+      },
+      {
+        "step": "ui_compatible_echo_publication_verified",
+        "workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
+        "version_id": 25,
+        "version_name": "e2e-echo-ui-20261207",
+        "workflow_business_creator_preserved": 2,
+        "original_version_24_unchanged": true,
+        "descriptor": {
+          "workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
+          "workflow_version_id": "25",
+          "name": "功能测试101",
+          "description": "UI-compatible text echo integration smoke; only input tab metadata added.",
+          "input_schema": {
+            "type": "object",
+            "properties": {
+              "question": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "question"
+            ],
+            "additionalProperties": false
+          },
+          "output_schema": {
+            "type": "object",
+            "properties": {
+              "result": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "result"
+            ]
+          }
+        }
+      }
+    ],
+    "fixture": "../../../deployment-kunlian/fixtures/workflow-7d51-echo-ui-20261207.json"
+  },
+  "browser_ui_execution": {
+    "status": "PASS",
+    "actor": "REAL_TEST_ACCOUNT",
+    "login_flow": "TENANT_FRONTEND_TO_BISHENG_REGISTERED_OIDC_SSO",
+    "tenant_frontend_url": "http://ai-gateway.comlansh.com:30001/tenant/studio/assets/workflows",
+    "entry_link": "Workflow管理",
+    "native_workflow_url": "http://110.16.193.170:50055/flow/7d51e7f9c84f4a2aac5decc77ff74456?from=workflow-management",
+    "mode": "WORKFLOW_PREVIEW_TRIAL_RUN",
+    "current_version_visible": "e2e-echo-ui-20261207",
+    "input": {
+      "question": "e2e-kunlian-20261207-7d51-smoke"
+    },
+    "visible_output": "e2e-kunlian-20261207-ok: e2e-kunlian-20261207-7d51-smoke",
+    "expected_output": "e2e-kunlian-20261207-ok: e2e-kunlian-20261207-7d51-smoke",
+    "output_exact_match": true,
+    "terminal_ui_text": "This chat has ended",
+    "node_run_success_visible": true,
+    "result_tab_retained": true,
+    "direct_engine_operator_probe": false,
+    "candidate_workflow_execution_token_used": false,
+    "candidate_run_repository_session_created": false,
+    "chat_message_rows_observed": 0
+  },
+  "server_state_readonly_evidence": {
+    "step": "owner_ui_run_server_evidence",
+    "workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
+    "business_creator_user_id": 2,
+    "status": 2,
+    "versions": [
+      {
+        "id": 22,
+        "name": "v0",
+        "is_current": 0
+      },
+      {
+        "id": 24,
+        "name": "e2e-echo-20261207",
+        "is_current": 0
+      },
+      {
+        "id": 25,
+        "name": "e2e-echo-ui-20261207",
+        "is_current": 1
+      }
+    ],
+    "ui_user_messages": [],
+    "publication_callbacks": [
+      {
+        "event_id": "workflow-sync-36db0e2b5b324527bd4cc15a9dd09a8c",
+        "status": "FAILED",
+        "attempts": 1,
+        "http_status": 403,
+        "request_id": "dbffb217b15a69ef9272bf02d28af0ec",
+        "payload": {
+          "event_id": "workflow-sync-36db0e2b5b324527bd4cc15a9dd09a8c",
+          "workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
+          "actor_sub": "43214aea-afb9-4cde-b662-12fb06704811",
+          "occurred_at": "2026-12-07T11:32:20Z",
+          "current_version_id": "25",
+          "current_version_name": "e2e-echo-ui-20261207",
+          "status": 2
+        }
+      }
+    ],
+    "candidate_formal_runs": []
+  },
+  "current_state_refresh_by_original_registered_owner": [
+    {
+      "step": "original_owner_current_state_refresh_enqueued",
+      "event_id": "workflow-sync-ba7c96334f6b495baecf45696bf0b549",
+      "original_new_owner_failed_event_preserved": true
+    },
+    {
+      "step": "original_owner_current_state_refresh_result",
+      "event_id": "workflow-sync-ba7c96334f6b495baecf45696bf0b549",
+      "status": "DELIVERED",
+      "attempts": 1,
+      "http_status": 202,
+      "request_id": "a277f6bf89803f14bac98ca4ebddf121",
+      "payload": {
+        "event_id": "workflow-sync-ba7c96334f6b495baecf45696bf0b549",
+        "workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
+        "actor_sub": "a190cff1-7ec7-4dd3-90c2-53f6a25deda7",
+        "occurred_at": "2026-12-07T11:42:08Z",
+        "current_version_id": "25",
+        "current_version_name": "e2e-echo-ui-20261207",
+        "status": 2
+      }
+    }
+  ],
+  "counterparty_metadata_after_refresh": {
+    "http_status": 200,
+    "code": "OK",
+    "request_id": "b4ebaebe80a3671ea797309f333f6ba6",
+    "target": {
+      "operation_id": "0b99849647a24dc6b4912868480d538c",
+      "status": "SUCCEEDED",
+      "workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
+      "version_id": "22",
+      "error_code": "",
+      "source_origin": "http://110.16.193.170:50055",
+      "name": "功能测试101",
+      "description": "",
+      "created_at": "2026-11-26T05:17:04.470839Z",
+      "metadata_ready": true,
+      "publication_status": "ONLINE",
+      "current_version_id": "25",
+      "verified_at": "2026-12-07T11:39:42.126571Z",
+      "refresh_pending": false,
+      "current_version_name": "e2e-echo-ui-20261207",
+      "pending_delete_management_id": "",
+      "can_manage_access": true,
+      "can_edit_access": true,
+      "icon_key": ""
+    }
+  },
+  "platform_agent_preparation_after_native_owner_grant": {
+    "http_status": 403,
+    "response": {
+      "code": "PERMISSION_DENIED",
+      "message": "PERMISSION_DENIED",
+      "data": null,
+      "request_id": "c04c10207794b9a1b077ece1d6bd0806"
+    },
+    "idempotency_key": "e2e-kunlian-owner25-formal-prepare-20261207-01",
+    "temporary_workflow_create_and_agent_debug_present": true,
+    "temporary_registration_edit_present": true,
+    "native_workflow_owner_present": true,
+    "candidate_execution": "NOT_RUN"
+  },
+  "temporary_platform_permission_cleanup": {
+    "member_id": "43214aea-afb9-4cde-b662-12fb06704811",
+    "role_id": "6b9866cf-5762-471a-82c1-beed74c2b7a9",
+    "remaining_custom_role_permissions": [
+      "asset.read",
+      "tenant.entry.studio",
+      "tenant.studio.menu.assets.workflows"
+    ],
+    "workflow_visibility": "private",
+    "workflow_grants_count": 0,
+    "temporary_workflow_create_revoked": true,
+    "temporary_agent_debug_revoked": true,
+    "temporary_target_workflow_edit_revoked": true,
+    "unrelated_grants_preserved": true
+  },
+  "redis_v1_adapter_deployed": false,
+  "runtime_implementation_or_service_configuration_changed": false,
+  "passwords_tokens_cookies_signatures_omitted": true,
+  "native_owner_readback_after_platform_cleanup": {
+    "step": "target_owner_grant_context",
+    "actor_user_id": 2,
+    "target_user_id": 23,
+    "context": {
+      "mode": "CUSTOM",
+      "parent_type": null,
+      "parent_id": null,
+      "resource_version": 2,
+      "catalog_release_id": 1,
+      "projection_state": "CURRENT",
+      "can_manage_permission": true
+    },
+    "grantable_models": [
+      {
+        "key": "viewer",
+        "name": "查看者",
+        "level": 1,
+        "active": true
+      },
+      {
+        "key": "editor",
+        "name": "编辑者",
+        "level": 2,
+        "active": true
+      },
+      {
+        "key": "manager",
+        "name": "管理者",
+        "level": 3,
+        "active": true
+      },
+      {
+        "key": "owner",
+        "name": "所有者",
+        "level": 4,
+        "active": true
+      }
+    ],
+    "grants": {
+      "data": [
+        {
+          "assignee_id": "267677899457251194",
+          "assignee_version": 1,
+          "subject": {
+            "type": "user",
+            "id": "2",
+            "name": "毕昇-WORKFLOW"
+          },
+          "model": {
+            "key": "owner",
+            "name": "所有者",
+            "level": 4,
+            "active": true
+          },
+          "source": {
+            "type": "CREATOR",
+            "include_children": false,
+            "userset_relation": null
+          },
+          "scope": "LOCAL",
+          "inherited_from": null,
+          "inherited_from_name": null,
+          "protected": true,
+          "editable": false
+        },
+        {
+          "assignee_id": "1641319359378507145",
+          "assignee_version": 1,
+          "subject": {
+            "type": "user",
+            "id": "23",
+            "name": "昆联工作流联调20261207"
+          },
+          "model": {
+            "key": "owner",
+            "name": "所有者",
+            "level": 4,
+            "active": true
+          },
+          "source": {
+            "type": "DIRECT",
+            "include_children": false,
+            "userset_relation": null
+          },
+          "scope": "LOCAL",
+          "inherited_from": null,
+          "inherited_from_name": null,
+          "protected": false,
+          "editable": true
+        }
+      ],
+      "page_size": 100,
+      "has_more": false,
+      "next_cursor": null
+    }
+  }
+}

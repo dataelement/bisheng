@@ -43,8 +43,8 @@
     ],
     "workflow_run_control_found_on_provided_management_page": false,
     "requested_alternative": "START_FROM_ACTUAL_WORKFLOW_RUN_UI; NO_MANUAL_TOKEN_HANDOFF_REQUIRED_IF_UI_GENERATES_VALID_DELEGATION",
-    "ui_workflow_execution": "NOT_RUN",
-    "remaining_input": "COUNTERPARTY_TEST_PREPARATION_HTTP_403_AND_TOOL_DEFINITION_SYNC_HTTP_409"
+    "ui_workflow_execution": "PASS_NATIVE_WORKFLOW_PREVIEW_VIA_PLATFORM_SSO",
+    "remaining_input": "THIRD_PARTY_AGENT_PREPARATION_403_AND_REDIS_V1_DEPLOYMENT"
   },
   "resolved_frontend_route": {
     "user_provided_url": "http://ai-gateway.comlansh.com:30001/tenant/login",
@@ -56,9 +56,12 @@
   "frontend_test_account_login": "PASS",
   "tenant_admin_login": "PASS",
   "formal_test_preparation_http_status": 403,
-  "formal_test_preparation_request_id": "2541baec99e48ec09b73af773cb33bee",
+  "formal_test_preparation_request_id": "c04c10207794b9a1b077ece1d6bd0806",
   "tool_definition_sync_http_status": 409,
   "tool_definition_sync_request_id": "c652b9983c7275141d6545e8e2d56892",
   "temporary_development_and_target_edit_permissions_revoked": true,
-  "authorization_confirmation_pending": false
+  "authorization_confirmation_pending": false,
+  "native_workflow_owner_granted": true,
+  "native_workflow_owner_retained": true,
+  "latest_evidence": "owner-ui-execution.json"
 }
