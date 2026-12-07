@@ -25,8 +25,9 @@ def _install(monkeypatch, *, visible, documents=None, knowledge_type=KnowledgeTy
     def allow_space(*_args, **_kwargs):
         return SimpleNamespace(id=10, type=knowledge_type)
 
-    async def decide(_self, space_id, file_ids):
+    async def decide(_self, space_id, file_ids, *, business_read=False):
         assert space_id == 10
+        assert business_read
         decisions.append({int(item) for item in file_ids})
         return {int(one) for one in visible if int(one) in {int(item) for item in file_ids}}
 

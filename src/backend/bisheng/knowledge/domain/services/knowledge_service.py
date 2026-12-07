@@ -2689,7 +2689,9 @@ class KnowledgeService(KnowledgeUtils):
         if not candidates:
             return []
         visible = run_async_safe(
-            KnowledgeFileVisibilityService(request, login_user).post_filter_visible_files(knowledge.id, candidates),
+            KnowledgeFileVisibilityService(request, login_user).post_filter_visible_files(
+                knowledge.id, candidates, business_read=True
+            ),
             timeout=60,
         )
         allowed = {int(one) for one in visible}

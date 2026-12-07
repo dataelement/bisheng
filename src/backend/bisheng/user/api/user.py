@@ -978,10 +978,12 @@ async def reset_password(
     user_info = UserDao.get_user(user_id)
     if not user_info:
         raise HTTPException(status_code=404, detail="Pengguna tidak ada")
-    user_payload = LoginUser(**{"user_id": user_info.user_id, "user_name": user_info.user_name, "role": ""})
-    # If the user being modified is a system administrator, Need to determine if it's me
-    if user_payload.is_admin() and login_user.user_id != user_id:
-        raise HTTPException(status_code=500, detail="System administrators can only reset passwords themselves")
+    from bisheng.user.application.policy_bindings import read_management_role_ids
+    from bisheng.utils.http_middleware import _check_is_global_super
+
+    role_ids = await read_management_role_ids(user_id)
+    if await _check_is_global_super(user_id, role_ids=role_ids, force_refresh=True):
+        raise UnAuthorizedError.http_exception()
 
     # Query the user group the user belongs to
     user_groups = UserGroupDao.get_user_group(user_info.user_id)

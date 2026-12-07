@@ -47,6 +47,13 @@ def _memberships(user_id: int):
 
 class PolicyBindingRepository:
     @staticmethod
+    async def management_role_ids(user_id: int) -> tuple[int, ...]:
+        """Read one authorized management subject, including disabled accounts."""
+        async with get_async_db_session() as session:
+            with bypass_tenant_filter():
+                return tuple((await session.exec(select(UserRole.role_id).where(UserRole.user_id == user_id))).all())
+
+    @staticmethod
     async def management_home(user_id: int) -> int:
         """Prove ownership for account administration, including disabled accounts.
 

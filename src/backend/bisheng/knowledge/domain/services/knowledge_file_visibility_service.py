@@ -26,6 +26,7 @@ from bisheng.knowledge.domain.services.knowledge_processing_guard import require
 from bisheng.permission.application.access import get_f048_resource_adapter
 from bisheng.permission.application.business_authorization import (
     batch_check_business_actions,
+    batch_check_verified_business_actions,
     batch_check_verified_business_visible,
 )
 from bisheng.permission.application.identity import resolve_permission_actor
@@ -212,6 +213,8 @@ class KnowledgeFileVisibilityService:
         self,
         space_id: int,
         file_ids: Iterable[int],
+        *,
+        business_read: bool = False,
     ) -> set[int]:
         """Return the subset of ``file_ids`` allowing F048 ``visible``.
 
@@ -219,13 +222,17 @@ class KnowledgeFileVisibilityService:
         Business rows and permission snapshots are loaded in bounded batches.
         Ordinary and data-scope-narrowed actors reach the exact F048 ``visible``
         decision; full-scope super administrators retain the facade shortcut.
+        Detail reads opt into business visibility for same-tenant administrators;
+        retrieval and personal membership consumers retain exact visibility.
         """
-        return await self._batch_visible_file_ids(space_id, file_ids)
+        return await self._batch_visible_file_ids(space_id, file_ids, business_read=business_read)
 
     async def _batch_visible_file_ids(
         self,
         space_id: int,
         file_ids: Iterable[int],
+        *,
+        business_read: bool = False,
     ) -> set[int]:
         """Load bounded business batches and permission snapshots for both filters."""
 
@@ -273,7 +280,13 @@ class KnowledgeFileVisibilityService:
                 action="visible",
             )
             try:
-                visible_map = await batch_check_verified_business_visible(actor=actor, targets=targets)
+                if business_read:
+                    actions = await batch_check_verified_business_actions(
+                        actor=actor, targets=targets, actions=("visible",)
+                    )
+                    visible_map = {key: "visible" in codes for key, codes in actions.items()}
+                else:
+                    visible_map = await batch_check_verified_business_visible(actor=actor, targets=targets)
             except InvalidCatalogActionError:
                 # Match the action-list facade: a disabled action adds no access.
                 break

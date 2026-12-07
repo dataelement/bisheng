@@ -1421,7 +1421,10 @@ class DirectRunner:
         if ctx.knowledge:
             from bisheng.common.dependencies.user_deps import UserPayload
 
-            login_user = await UserPayload.init_login_user(user_id=ctx.user_id, user_name="", tenant_id=ctx.tenant_id)
+            # The conversation tenant is an execution scope, not the person's Home.
+            login_user = await UserPayload.init_login_user(
+                user_id=ctx.user_id, user_name="", require_current_super=True
+            )
         return await assemble_tools(
             ToolAssemblyRequest(
                 user_id=ctx.user_id,
