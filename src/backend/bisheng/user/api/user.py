@@ -16,7 +16,13 @@ from sqlmodel import col, select
 from bisheng.api.services.audit_log import AuditLogService
 from bisheng.api.v1.schemas import CreateUserReq, resp_200
 from bisheng.common.errcode.http_error import NotFoundError, UnAuthorizedError
-from bisheng.common.errcode.user import UserNotPasswordError, UserPasswordError, UserValidateError
+from bisheng.common.errcode.user import (
+    UserNotPasswordError,
+    UserPasswordError,
+    UserPasswordExpireError,
+    UserPasswordMaxTryError,
+    UserValidateError,
+)
 from bisheng.common.services.config_service import settings
 from bisheng.core.cache.redis_manager import get_redis_client, get_redis_client_sync
 from bisheng.core.database import get_async_db_session, get_sync_db_session
@@ -1047,17 +1053,36 @@ async def change_password(
 
 @router.post("/user/change_password_public", status_code=200)
 async def change_password_public(
-    *, person_id: str = Body(embed=True), password: str = Body(embed=True), new_password: str = Body(embed=True)
+    *,
+    request: Request,
+    person_id: str = Body(embed=True),
+    password: str = Body(embed=True),
+    new_password: str = Body(embed=True),
 ):
     """
     Not Logged-In Users Change my password
     """
 
     user_info = await UserDao.aget_by_external_id((person_id or "").strip())
-    if not user_info.password:
+    if not user_info or user_info.delete == 1 or not user_info.password:
         return UserValidateError.return_resp()
 
-    if user_info.password != UserService.decrypt_md5_password(password):
+    # Same failure counter and lockout as login; otherwise this endpoint is an unlimited password oracle.
+    source = "公共修改密码"
+    try:
+        await UserService.judge_user_password(user_info, UserService.decrypt_md5_password(password))
+    except UserPasswordExpireError:
+        pass  # Replacing an expired password is what this endpoint is for.
+    except UserPasswordMaxTryError:
+        UserService._audit_login_failure(
+            request, account=user_info.user_name, reason="连续密码错误", user_id=user_info.user_id, source=source
+        )
+        UserService._audit_auto_forbid(request, user_info)
+        raise
+    except UserValidateError:
+        UserService._audit_login_failure(
+            request, account=user_info.user_name, reason="密码错误", user_id=user_info.user_id, source=source
+        )
         return UserValidateError.return_resp()
 
     user_info.password = UserService.decrypt_md5_password_strict(new_password)

@@ -2,7 +2,7 @@ from datetime import datetime
 from enum import Enum
 from typing import Any
 
-from sqlalchemy import Integer, String
+from sqlalchemy import Integer, String, event
 from sqlmodel import Column, DateTime, Field, Text, and_, col, func, or_, select, text
 
 from bisheng.common.models.base import SQLModelSerializable
@@ -14,6 +14,7 @@ from bisheng.core.database.dialect_helpers import (
     json_array_contains,
     json_object_field_equals,
 )
+from bisheng.core.logger import client_ip_var
 from bisheng.database.models.org_snapshot import astamp_audit_logs, stamp_audit_logs
 from bisheng.utils import generate_uuid
 
@@ -224,6 +225,13 @@ class AuditLogBase(SQLModelSerializable):
 
 class AuditLog(AuditLogBase, table=True):
     id: str = Field(default_factory=generate_uuid, primary_key=True, index=True, description="primary keyuuidFormat")
+
+
+@event.listens_for(AuditLog, "before_insert")
+def _fill_request_ip(_mapper, _connection, row: AuditLog) -> None:
+    # Most writers never pass an IP; the request that caused the row knows it.
+    if not row.ip_address:
+        row.ip_address = client_ip_var.get() or row.ip_address
 
 
 # v2.5.1 product decision (2026-05-06): the legacy "系统操作" page surfaces
