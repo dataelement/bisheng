@@ -35,6 +35,10 @@ vi.mock("@/hooks/useDshBrowserConfig", () => ({
   useDshBrowserConfig: () => ({ config: null }),
 }))
 
+vi.mock("@/components/LinSight/skill/SkillManagement", () => ({
+  SkillManagement: () => null,
+}))
+
 vi.mock("@/controllers/request", async (importOriginal) => ({
   ...await importOriginal<typeof import('@/controllers/request')>(),
   captureAndAlertRequestErrorHoc: (promise: Promise<unknown>) => promise,
@@ -118,6 +122,32 @@ function renderToolPage(userId = 7, isGlobalSuper = false) {
     </QueryClientProvider>,
   )
 }
+
+it("keeps the tool keyword and filtered results after switching to skills and back", async () => {
+  vi.mocked(getToolsApi).mockResolvedValue([
+    { id: 80, name: "Web Search", description: "", is_preset: 1, children: [] },
+    { id: 81, name: "Calculator", description: "", is_preset: 1, children: [] },
+  ])
+  const user = userEvent.setup()
+  renderToolPage(7, true)
+  const otherTool = "categories.Calculator.name"
+  await screen.findByText(otherTool)
+
+  await user.type(screen.getByRole("searchbox"), "Web Search")
+  expect(screen.queryByText(otherTool)).not.toBeInTheDocument()
+
+  await user.click(screen.getByRole("button", { name: "tools.skills" }))
+  expect(screen.queryByRole("searchbox")).not.toBeInTheDocument()
+  await user.click(screen.getByText("tools.builtinTools"))
+
+  expect(await screen.findByText("categories.Web Search.name")).toBeInTheDocument()
+  const search = screen.getByRole("searchbox")
+  expect(search).toHaveValue("Web Search")
+  expect(screen.queryByText(otherTool)).not.toBeInTheDocument()
+
+  await user.clear(search)
+  expect(await screen.findByText(otherTool)).toBeInTheDocument()
+})
 
 describe("tool list lazy permissions", () => {
   beforeEach(() => {
