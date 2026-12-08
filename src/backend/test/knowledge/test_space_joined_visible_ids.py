@@ -59,8 +59,9 @@ def _visible(*object_ids: str) -> VisibleObjectEnumerationResult:
     )
 
 
-def _actor() -> SimpleNamespace:
+def _actor(subject_type: str = "user") -> SimpleNamespace:
     return SimpleNamespace(
+        subject_type=subject_type,
         user_id=_User.user_id,
         current_tenant_id=_User.tenant_id,
         super_admin=False,
@@ -118,11 +119,7 @@ async def test_joined_uses_all_visible_sources_and_only_lightweight_db_results()
     """The source kind is irrelevant once every source projects canonical visible."""
 
     service = KnowledgeSpaceService(request=None, login_user=_User())
-    runtime = SimpleNamespace(
-        list_visible_objects=AsyncMock(
-            return_value=_visible("101", "102", "103", "104", "105")
-        )
-    )
+    runtime = SimpleNamespace(list_visible_objects=AsyncMock(return_value=_visible("101", "102", "103", "104", "105")))
     rows = [
         _space(105, creator=99, minutes=5),  # another valid projected source
         _space(104, creator=99, minutes=4),  # manual subscription
@@ -269,3 +266,63 @@ async def test_joined_propagates_incomplete_visible_enumeration_as_25014(reason:
             await service.get_my_followed_spaces()
 
     assert exc_info.value.Code == 25014
+
+
+async def test_joined_repository_keeps_every_creator_without_an_exclusion(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured = None
+
+    class _Rows:
+        @staticmethod
+        def all() -> list[Knowledge]:
+            return []
+
+    async def _exec(statement):
+        nonlocal captured
+        captured = statement
+        return _Rows()
+
+    @asynccontextmanager
+    async def _session_context():
+        yield SimpleNamespace(exec=_exec)
+
+    monkeypatch.setattr(knowledge_module, "get_async_db_session", _session_context)
+    await KnowledgeDao.async_get_joined_spaces_by_visible_ids([10], tenant_id=7, exclude_creator_id=None)
+
+    sql = str(captured.compile(dialect=sqlite.dialect(), compile_kwargs={"literal_binds": True})).lower()
+    assert "knowledge.user_id !=" not in sql
+
+
+async def test_service_account_lists_only_granted_spaces_not_the_owners() -> None:
+    """Mode S: the owner's created spaces are not the account's (F049 AC-32)."""
+
+    service = KnowledgeSpaceService(request=None, login_user=_User())
+    runtime = SimpleNamespace(list_visible_objects=AsyncMock(return_value=_visible("4473")))
+    # The owner (user 41) created the granted space; the account id equals no creator filter.
+    granted = _space(4473, creator=_User.user_id, minutes=1)
+
+    with (
+        patch.object(service, "_permission_actor", new=AsyncMock(return_value=_actor("service_account"))),
+        patch(f"{_SERVICE}.get_f048_runtime", new=AsyncMock(return_value=runtime)),
+        patch(
+            f"{_SERVICE}.KnowledgeDao.async_get_joined_spaces_by_visible_ids",
+            new=AsyncMock(return_value=[granted]),
+        ) as list_rows,
+        patch(
+            f"{_SERVICE}.KnowledgeSpaceUserPinDao.list_pinned_space_ids",
+            new=AsyncMock(return_value=set()),
+        ),
+        patch.object(
+            service,
+            "get_my_created_spaces",
+            new=AsyncMock(side_effect=AssertionError("mode S must not list the owner's spaces")),
+        ),
+        patch(f"{_SERVICE}.UserDao.aget_user_by_ids", new=AsyncMock(return_value=[])),
+        patch.object(service, "_get_effective_actions", new=AsyncMock(return_value={"view"})),
+    ):
+        page = await service.alist_mine_and_joined_cursor(page_size=10)
+
+    assert list_rows.await_args.kwargs["exclude_creator_id"] is None
+    assert [item.id for item in page.data] == [4473]
+    assert page.has_more is False
