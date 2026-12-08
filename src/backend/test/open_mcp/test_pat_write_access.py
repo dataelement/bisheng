@@ -101,3 +101,29 @@ async def test_the_switch_does_not_touch_service_accounts():
     principal = _principal(actor_kind="service_account")
     async with _context(principal, _marker(WRITE), write_enabled=False) as active:
         assert active.has_scope(WRITE)
+
+
+@pytest.mark.asyncio
+async def test_a_policy_object_without_the_write_field_reads_as_off(monkeypatch):
+    """老进程或老调用方构造的策略对象没有 write_enabled 字段，必须按关处理，不能按开。"""
+
+    async def get_policy(_tenant_id):
+        return SimpleNamespace(enabled=True, data_scope="all_visible")
+
+    service = SimpleNamespace(get_policy=get_policy)
+
+    async def validate(_authorization):
+        return _principal()
+
+    with pytest.raises(OpenApiScopeMissingError):
+        async with open_api_access_context(
+            authorization="Bearer x",
+            headers=[],
+            marker=_marker(WRITE),
+            on_behalf_of=None,
+            end_user=None,
+            credential_validator=validate,
+            settings_obj=SimpleNamespace(open_api=SimpleNamespace(pat_enabled=True)),
+            tenant_setting_service=service,
+        ):
+            pass

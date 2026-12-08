@@ -115,16 +115,35 @@ async def test_self_signed_slot_stays_read_only_even_when_the_switch_is_on(open_
 # ── 校验：自然人令牌只允许 读 或 读加写，不允许别的组合 ──
 
 
+MCP_NAME = "MCP access token"
+SELF_NAME = "Personal access token"
+
+
 @pytest.mark.parametrize(
-    "scopes",
-    [[READ], [READ, WRITE]],
+    ("scopes", "name"),
+    [([READ], SELF_NAME), ([READ], MCP_NAME), ([READ, WRITE], MCP_NAME), ([READ], None)],
 )
-async def test_personal_token_validation_accepts_read_and_read_plus_write(open_api_db, fake_redis, scopes):
+async def test_personal_token_validation_accepts_read_everywhere_and_write_only_on_the_mcp_slot(
+    open_api_db, fake_redis, scopes, name
+):
     from datetime import datetime, timedelta
 
     await CredentialService._validate_personal_token(
-        scopes=scopes, expires_at=datetime.now() + timedelta(days=30), tenant_id=1
+        scopes=scopes, expires_at=datetime.now() + timedelta(days=30), tenant_id=1, name=name
     )
+
+
+@pytest.mark.parametrize("name", [SELF_NAME, "Anything else", None])
+async def test_personal_token_validation_refuses_write_outside_the_mcp_slot(open_api_db, fake_redis, name):
+    """「只有 MCP 专用位能带写权限」这条规则在凭据层也要守住，不能只靠签发服务。"""
+    from datetime import datetime, timedelta
+
+    from bisheng.common.errcode.open_api import PersonalTokenScopeInvalidError
+
+    with pytest.raises(PersonalTokenScopeInvalidError):
+        await CredentialService._validate_personal_token(
+            scopes=[READ, WRITE], expires_at=datetime.now() + timedelta(days=30), tenant_id=1, name=name
+        )
 
 
 @pytest.mark.parametrize(

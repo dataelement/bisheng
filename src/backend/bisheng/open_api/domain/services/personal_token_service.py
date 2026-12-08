@@ -24,7 +24,7 @@ from bisheng.open_api.domain.schemas.personal_token import (
     PersonalTokenLedgerPage,
     PersonalTokenStatus,
 )
-from bisheng.open_api.domain.services.credential_service import CredentialService
+from bisheng.open_api.domain.services.credential_service import MCP_TOKEN_NAME, CredentialService
 from bisheng.open_api.domain.services.tenant_setting_service import TenantSettingService
 
 PERSONAL_TOKEN_SCOPE = "knowledge:read"
@@ -45,7 +45,7 @@ TOKEN_PURPOSE_MCP: TokenPurpose = "mcp"
 # ``bs-pat-`` prefix.
 PURPOSE_TOKEN_NAMES: dict[TokenPurpose, str] = {
     TOKEN_PURPOSE_SELF: PERSONAL_TOKEN_NAME,
-    TOKEN_PURPOSE_MCP: "MCP access token",
+    TOKEN_PURPOSE_MCP: MCP_TOKEN_NAME,
 }
 
 # Audit action prefixes per purpose. The self-signed slot keeps its historical

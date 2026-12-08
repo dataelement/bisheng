@@ -19,15 +19,30 @@ from bisheng.open_mcp.registry import TOOL_DEFINITIONS, TOOL_REGISTRY, list_tool
 API_PREFIX = "/api/v2"
 
 
+def _all_endpoint_modules():
+    """open_endpoints 下所有带 router 的模块，不只是 MCP 工具对应的三个，免得别处新增 pat=True 逃过检查。"""
+    import importlib
+    import pkgutil
+
+    from bisheng.open_endpoints.api import endpoints as package
+
+    modules = []
+    for info in pkgutil.iter_modules(package.__path__):
+        module = importlib.import_module(f"{package.__name__}.{info.name}")
+        if hasattr(module, "router"):
+            modules.append(module)
+    return modules
+
+
 def _http_endpoints():
     """(method, path) -> marker for every v2 endpoint that carries an open API marker."""
     found = {}
-    for module in (filelib, knowledge, knowledge_answer):
+    for module in _all_endpoint_modules():
         for route in module.router.routes:
-            marker = get_open_api_scope_marker(route.endpoint)
+            marker = get_open_api_scope_marker(getattr(route, "endpoint", None))
             if marker is None:
                 continue
-            for method in route.methods - {"HEAD", "OPTIONS"}:
+            for method in (getattr(route, "methods", None) or set()) - {"HEAD", "OPTIONS"}:
                 found[(method, API_PREFIX + route.path)] = marker
     return found
 
@@ -153,3 +168,22 @@ async def test_calling_a_hidden_tool_with_a_personal_token_never_executes_it(mon
     assert result.root.isError is True
     assert "PERMISSION_DENIED" in result.root.content[0].text
     execute.assert_not_awaited()
+
+
+def test_the_parity_scan_covers_every_router_module_not_just_the_three_that_mcp_tools_use():
+    scanned = {module.__name__.rsplit(".", 1)[-1] for module in _all_endpoint_modules()}
+
+    assert {"filelib", "knowledge", "knowledge_answer"} <= scanned
+    assert len(scanned) > 3
+
+
+def test_no_endpoint_outside_the_three_filelib_write_routes_lets_a_personal_token_write():
+    write_allowed = {
+        key for key, marker in _http_endpoints().items() if marker.pat_allowed and marker.scope == "knowledge:write"
+    }
+
+    assert write_allowed == {
+        ("POST", "/api/v2/filelib/"),
+        ("PUT", "/api/v2/filelib/"),
+        ("POST", "/api/v2/filelib/file/{knowledge_id}"),
+    }

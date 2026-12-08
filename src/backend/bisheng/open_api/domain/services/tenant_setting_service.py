@@ -131,7 +131,7 @@ class TenantSettingService:
             "pat_enabled": bool(row.pat_enabled),
             "pat_ttl_days": int(row.pat_ttl_days),
             "pat_data_scope": _scope_from_store(row.pat_data_scope),
-            "pat_write_enabled": bool(row.pat_write_enabled),
+            "pat_write_enabled": bool(getattr(row, "pat_write_enabled", False)),
         }
         row.pat_enabled = request.pat_enabled
         row.pat_ttl_days = request.pat_ttl_days
@@ -145,7 +145,7 @@ class TenantSettingService:
             "pat_enabled": bool(row.pat_enabled),
             "pat_ttl_days": int(row.pat_ttl_days),
             "pat_data_scope": _scope_from_store(row.pat_data_scope),
-            "pat_write_enabled": bool(row.pat_write_enabled),
+            "pat_write_enabled": bool(getattr(row, "pat_write_enabled", False)),
         }
         await TenantSettingRepository.save(row)
         await cls.invalidate(tenant_id)
