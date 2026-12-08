@@ -70,7 +70,9 @@ async def test_write_switch_round_trips_and_is_part_of_the_audited_fields(open_a
 
 
 async def test_an_update_that_omits_the_switch_keeps_the_stored_value(open_api_db, fake_redis):
-    await TenantSettingService.update(1, PersonalTokenSettingUpdate(pat_enabled=True, pat_ttl_days=30, write_enabled=True))
+    await TenantSettingService.update(
+        1, PersonalTokenSettingUpdate(pat_enabled=True, pat_ttl_days=30, write_enabled=True)
+    )
     await TenantSettingService.update(1, PersonalTokenSettingUpdate(pat_enabled=True, pat_ttl_days=60))
 
     assert (await TenantSettingService.get_policy(1)).write_enabled is True

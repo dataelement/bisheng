@@ -165,4 +165,3 @@ class TenantSettingService:
     async def invalidate(tenant_id: int) -> None:
         redis = await get_redis_client()
         await redis.adelete(TENANT_PAT_CACHE_KEY.format(tenant_id=tenant_id))
-

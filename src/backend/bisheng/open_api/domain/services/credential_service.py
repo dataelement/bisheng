@@ -61,6 +61,7 @@ def credential_prefix(subject_kind: str) -> str:
 # 个人令牌里 MCP 专用位的凭据名称；personal_token_service 用同一个常量，避免两边写成不一致
 MCP_TOKEN_NAME = "MCP access token"
 
+
 class CredentialService:
     @classmethod
     def validate_scopes(cls, scopes: list[str]) -> list[str]:

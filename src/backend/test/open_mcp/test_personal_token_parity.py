@@ -12,7 +12,6 @@ from mcp import types
 
 from bisheng.open_api.domain.context import OpenApiPrincipal
 from bisheng.open_api.domain.scopes import get_open_api_scope_marker
-from bisheng.open_endpoints.api.endpoints import filelib, knowledge, knowledge_answer
 from bisheng.open_mcp import server as mcp_server
 from bisheng.open_mcp.registry import TOOL_DEFINITIONS, TOOL_REGISTRY, list_tools_for
 
@@ -107,9 +106,7 @@ def test_personal_token_write_surface_is_exactly_create_update_upload_on_both_pa
     for tool in TOOL_DEFINITIONS:
         if tool.name in NEVER_FOR_PAT:
             assert not tool.allow_pat, tool.name
-    delete_routes = {
-        (TOOL_REGISTRY[name].source_method, TOOL_REGISTRY[name].source_route) for name in NEVER_FOR_PAT
-    }
+    delete_routes = {(TOOL_REGISTRY[name].source_method, TOOL_REGISTRY[name].source_route) for name in NEVER_FOR_PAT}
     endpoints = _http_endpoints()
     for key in delete_routes:
         assert not endpoints[key].pat_allowed, key
@@ -126,7 +123,10 @@ def test_personal_token_with_write_discovers_only_what_http_allows():
 
 
 def test_read_only_personal_token_still_sees_only_the_read_tools():
-    names = {tool.name for tool in list_tools_for(_principal(actor_kind="natural_person", scopes=frozenset({"knowledge:read"})))}
+    names = {
+        tool.name
+        for tool in list_tools_for(_principal(actor_kind="natural_person", scopes=frozenset({"knowledge:read"})))
+    }
 
     assert names == {tool.name for tool in TOOL_DEFINITIONS if tool.allow_pat and tool.scope == "knowledge:read"}
     assert not names & PAT_WRITE_TOOLS
@@ -153,7 +153,9 @@ async def test_calling_a_hidden_tool_with_a_personal_token_never_executes_it(mon
     runtime = mcp_server.create_open_mcp_runtime()
     execute = AsyncMock()
     monkeypatch.setattr(mcp_server, "execute_tool", execute)
-    token = set_current_open_api_principal(_principal(actor_kind="natural_person", scopes=frozenset({"knowledge:read"})))
+    token = set_current_open_api_principal(
+        _principal(actor_kind="natural_person", scopes=frozenset({"knowledge:read"}))
+    )
     try:
         handler = runtime.manager.app.request_handlers[types.CallToolRequest]
         result = await handler(

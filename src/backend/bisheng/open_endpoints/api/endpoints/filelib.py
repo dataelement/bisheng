@@ -138,7 +138,10 @@ def _reject_remote_sources_for_personal_token(*, file_url: str | None, callback_
     if principal is None or principal.actor_kind != "natural_person":
         return
     if file_url or callback_url:
-        raise HTTPException(status_code=400, detail="personal tokens may only upload the file itself; file_url and callback_url are not accepted")
+        raise HTTPException(
+            status_code=400,
+            detail="personal tokens may only upload the file itself; file_url and callback_url are not accepted",
+        )
 
 
 def _build_space_service(
