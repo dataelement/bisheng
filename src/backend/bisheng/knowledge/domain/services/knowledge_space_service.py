@@ -3716,14 +3716,31 @@ class KnowledgeSpaceService(KnowledgeUtils):
         operation, _ = await application.acompletion_details(
             identity=self.login_user, space_id=space_id, request=change
         )
-        space, recipients = None, set()
+        space, notice = None, None
         if operation == "knowledge_space_delete":
             space = await KnowledgeDao.aquery_by_id(space_id)
             if space is not None:
+                # Resolve recipients now: the deletion removes the grants before it
+                # finalizes, and a parsing space finalizes later in the worker.
                 members = await SpaceChannelMemberDao.async_get_members_by_space(space_id)
                 recipients = {member.user_id for member in members}
                 recipients.update(await self._authorized_space_user_ids(space_id))
-        result = await application.aconfirm(identity=self.login_user, space_id=space_id, request=change)
+                if recipients:
+                    notice = {
+                        "sender": self.login_user.user_id,
+                        "receiver_user_ids": sorted(recipients),
+                        "content_item_list": build_notify_content(
+                            action_code=SPACE_DELETED_MESSAGE,
+                            target_name=space.name,
+                            business_type="knowledge_space_id",
+                            business_id=space_id,
+                            actor_user_id=self.login_user.user_id,
+                            actor_user_name=getattr(self.login_user, "user_name", None),
+                            navigable=False,
+                        ),
+                        "action_code": SPACE_DELETED_MESSAGE,
+                    }
+        result = await application.aconfirm(identity=self.login_user, space_id=space_id, request=change, notice=notice)
         if result["state"] != "succeeded" or result.get("reused"):
             return result
         _, manifest = await application.acompletion_details(
@@ -3731,13 +3748,6 @@ class KnowledgeSpaceService(KnowledgeUtils):
         )
         if operation == "knowledge_space_delete":
             if space is not None:
-                await self._send_space_event_notification(
-                    action_code=SPACE_DELETED_MESSAGE,
-                    receiver_user_ids=sorted(recipients),
-                    space_id=space_id,
-                    space_name=space.name,
-                    navigable=False,
-                )
                 await KnowledgeAuditTelemetryService.audit_delete_knowledge_space(self.login_user, self.request, space)
                 KnowledgeAuditTelemetryService.telemetry_delete_knowledge(self.login_user)
         else:
