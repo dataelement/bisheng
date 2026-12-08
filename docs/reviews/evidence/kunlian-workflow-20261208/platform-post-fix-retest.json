@@ -1,0 +1,291 @@
+{
+  "date": "2026-12-08",
+  "workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
+  "operation_id": "0b99849647a24dc6b4912868480d538c",
+  "normal_session_refresh": "PASS_AFTER_EXISTING_COOKIE_EXPIRED",
+  "caller": "EXISTING_TENANT_ADMIN_A190",
+  "management": {
+    "http_status": 200,
+    "request_id": "1defffa9608ce19701dd817c5159ac82",
+    "data": {
+      "publication_status": "ONLINE",
+      "current_version_id": "25",
+      "verified_at": "2026-12-07T11:39:42.126571Z",
+      "current_version_name": "e2e-echo-ui-20261207"
+    }
+  },
+  "model": {
+    "code": "model-166f91d8-575b-4e08-aabe-2ab3fccd0f0b",
+    "source": "platform",
+    "unavailable_reason": ""
+  },
+  "readonly_session_access_options": [
+    {
+      "step": "session",
+      "http_status": 200,
+      "code": null,
+      "request_id": null,
+      "domain": "TENANT",
+      "identity_id": "a190cff1-7ec7-4dd3-90c2-53f6a25deda7",
+      "tenant_id": "ce767a2d-e46a-4e11-bd1d-50c8ea4ef4b7",
+      "roles": [
+        {
+          "code": "TENANT_ADMIN",
+          "status": "ACTIVE"
+        }
+      ],
+      "permission_scopes": {
+        "asset.read": [
+          "TENANT_ALL"
+        ],
+        "tenant.agent.debug": [
+          "TENANT_ALL"
+        ],
+        "tenant.agent.use": [
+          "TENANT_ALL"
+        ],
+        "workflow.create": [
+          "TENANT_ALL"
+        ]
+      }
+    },
+    {
+      "step": "access",
+      "http_status": 200,
+      "code": "OK",
+      "request_id": "b86084908bf8c4279ae1fcdde726d48c",
+      "data": {
+        "version": "5c3a5e120e2e4bada79f7a08a259b2c8935e6d5b15389b4c600436008f9c4fb9",
+        "visibility": "private",
+        "can_manage": true,
+        "can_edit": true,
+        "source_version": "25"
+      }
+    },
+    {
+      "step": "options",
+      "http_status": 200,
+      "code": "OK",
+      "request_id": "d29d52cab0f6223f90db425e2e6df975",
+      "data": {
+        "available": true,
+        "reason_code": ""
+      }
+    }
+  ],
+  "tool_definition_sync": {
+    "checked_at": "2026-12-08T11:50:56.123396+00:00",
+    "path": "/tenant/api/studio/workflow-creations/0b99849647a24dc6b4912868480d538c/tool",
+    "http_status": 403,
+    "idempotency_key": "e2e-kunlian-tool25-retest-20261208-01",
+    "request_body": {},
+    "body": {
+      "code": "PERMISSION_DENIED",
+      "message": "PERMISSION_DENIED",
+      "data": null,
+      "request_id": "94c9c641d632e757d0d4bcf9b35626f7"
+    }
+  },
+  "test_prepare": {
+    "checked_at": "2026-12-08T11:50:56.882322+00:00",
+    "path": "/tenant/console/studio/workflow-creations/0b99849647a24dc6b4912868480d538c/tests",
+    "http_status": 403,
+    "idempotency_key": "e2e-kunlian-prepare25-retest-20261208-01",
+    "request_body": {
+      "model": "model-166f91d8-575b-4e08-aabe-2ab3fccd0f0b",
+      "model_source": "platform"
+    },
+    "body": {
+      "code": "PERMISSION_DENIED",
+      "message": "PERMISSION_DENIED",
+      "data": null,
+      "request_id": "570b574fcbd599f7855ef01291162f6c"
+    }
+  },
+  "native_readonly_check": {
+    "checked_at_utc": "2026-12-08T11:55:10.774797+00:00",
+    "client_id": "bisheng-workflow-test",
+    "expected_audience": "moduvela-platform-resources",
+    "credential_scope_checks": [
+      {
+        "id": 1,
+        "integration_id": "kunlian-partner-test-20261116",
+        "has_read": true,
+        "has_invoke": true,
+        "allows_target_tenant": true,
+        "revoked": false,
+        "expired": false
+      },
+      {
+        "id": 2,
+        "integration_id": "kunlian",
+        "has_read": true,
+        "has_invoke": true,
+        "allows_target_tenant": true,
+        "revoked": false,
+        "expired": false
+      }
+    ],
+    "workflow": {
+      "id": "7d51e7f9c84f4a2aac5decc77ff74456",
+      "status": 2,
+      "creator_user_id": 2,
+      "current_versions": [
+        {
+          "id": 25,
+          "name": "e2e-echo-ui-20261207"
+        }
+      ]
+    },
+    "http_audits": [
+      {
+        "create_time": "2026-12-08 19:53:26",
+        "operator_id": 2,
+        "credential_id": 1,
+        "integration_id": "kunlian-partner-test-20261116",
+        "method": "GET",
+        "route": "/api/v2/kunlian/workflows/{workflow_id}/schema",
+        "http_status": 200,
+        "state": "FINISHED",
+        "trace_id": "26df0397a0e3431792180397644b1f17"
+      },
+      {
+        "create_time": "2026-12-08 19:53:25",
+        "operator_id": 2,
+        "credential_id": 1,
+        "integration_id": "kunlian-partner-test-20261116",
+        "method": "GET",
+        "route": "/api/v2/kunlian/workflows/{workflow_id}/schema",
+        "http_status": 200,
+        "state": "FINISHED",
+        "trace_id": "48e7140c955b4b66acfd8e8468bbbad5"
+      },
+      {
+        "create_time": "2026-12-08 19:53:24",
+        "operator_id": 2,
+        "credential_id": 1,
+        "integration_id": "kunlian-partner-test-20261116",
+        "method": "GET",
+        "route": "/api/v2/kunlian/workflows/{workflow_id}/versions",
+        "http_status": 200,
+        "state": "FINISHED",
+        "trace_id": "a0d11bf45001422c92c1da71538a5672"
+      },
+      {
+        "create_time": "2026-12-08 19:23:46",
+        "operator_id": 2,
+        "credential_id": 1,
+        "integration_id": "kunlian-partner-test-20261116",
+        "method": "GET",
+        "route": "/api/v2/kunlian/workflows/{workflow_id}/schema",
+        "http_status": 200,
+        "state": "FINISHED",
+        "trace_id": "0c5f730b57254854988b1a2256fc9c57"
+      },
+      {
+        "create_time": "2026-12-07 20:09:07",
+        "operator_id": 2,
+        "credential_id": 1,
+        "integration_id": "kunlian-partner-test-20261116",
+        "method": "GET",
+        "route": "/api/v2/kunlian/workflows/{workflow_id}/versions",
+        "http_status": 200,
+        "state": "FINISHED",
+        "trace_id": "47b6f8e7127f458e8b0e32d97f3805d9"
+      },
+      {
+        "create_time": "2026-12-07 20:01:44",
+        "operator_id": 2,
+        "credential_id": 1,
+        "integration_id": "kunlian-partner-test-20261116",
+        "method": "GET",
+        "route": "/api/v2/kunlian/workflows/{workflow_id}/versions",
+        "http_status": 200,
+        "state": "FINISHED",
+        "trace_id": "844363be53ed430b97255b2409beb0b5"
+      },
+      {
+        "create_time": "2026-12-07 20:00:18",
+        "operator_id": 2,
+        "credential_id": 1,
+        "integration_id": "kunlian-partner-test-20261116",
+        "method": "GET",
+        "route": "/api/v2/kunlian/workflows/{workflow_id}/versions",
+        "http_status": 200,
+        "state": "FINISHED",
+        "trace_id": "9d36fd4dcac04783bc56870b2f967ffe"
+      },
+      {
+        "create_time": "2026-12-07 19:42:10",
+        "operator_id": 2,
+        "credential_id": 1,
+        "integration_id": "kunlian-partner-test-20261116",
+        "method": "GET",
+        "route": "/api/v2/kunlian/workflows/{workflow_id}/versions",
+        "http_status": 200,
+        "state": "FINISHED",
+        "trace_id": "2dbfbc8f44624fff999420d06db5a170"
+      },
+      {
+        "create_time": "2026-12-07 19:42:10",
+        "operator_id": 2,
+        "credential_id": 1,
+        "integration_id": "kunlian-partner-test-20261116",
+        "method": "GET",
+        "route": "/api/v2/kunlian/workflows/{workflow_id}",
+        "http_status": 200,
+        "state": "FINISHED",
+        "trace_id": "8f75461787224d3b80db8d7b35fb6de1"
+      },
+      {
+        "create_time": "2026-12-07 18:25:48",
+        "operator_id": 2,
+        "credential_id": 1,
+        "integration_id": "kunlian-partner-test-20261116",
+        "method": "GET",
+        "route": "/api/v2/kunlian/workflows/{workflow_id}/versions",
+        "http_status": 200,
+        "state": "FINISHED",
+        "trace_id": "0732b2361f9149fd8e78cfd02c753a84"
+      },
+      {
+        "create_time": "2026-12-07 14:17:34",
+        "operator_id": 2,
+        "credential_id": 1,
+        "integration_id": "kunlian-partner-test-20261116",
+        "method": "GET",
+        "route": "/api/v2/kunlian/workflows/{workflow_id}/versions",
+        "http_status": 200,
+        "state": "FINISHED",
+        "trace_id": "a374471b6e9b43f6a931b569ae748fef"
+      },
+      {
+        "create_time": "2026-12-07 14:17:33",
+        "operator_id": 2,
+        "credential_id": 1,
+        "integration_id": "kunlian-partner-test-20261116",
+        "method": "GET",
+        "route": "/api/v2/kunlian/workflows/{workflow_id}",
+        "http_status": 200,
+        "state": "FINISHED",
+        "trace_id": "f9ec06646ac54bea90e8e2df3e1f8028"
+      }
+    ],
+    "formal_runs": []
+  },
+  "audit_correlation_limit": "The two new schema 200 rows occur in the sequential retest window. Platform request_ids and native trace_ids differ; no one-to-one trace propagation is claimed. Native and client clocks differ.",
+  "outcome": {
+    "tool_http_status": 403,
+    "previous_tool_http_status": 409,
+    "prepare_http_status": 403,
+    "test_id_returned": false,
+    "workflow_session_id_returned": false,
+    "workflow_execution_token_obtained": false,
+    "formal_runs_observed": 0,
+    "actual_execution": "NOT_RUN",
+    "result_query": "NOT_RUN_NO_ACCEPTED_EXECUTION",
+    "runtime_code_or_configuration_changed": false,
+    "permission_or_binding_mutation_performed": false
+  },
+  "remaining_dependency": "Platform must identify the new 403 after successful schema reads. The note requires client scopes/execution ticket issuance and workflow first binding; exact failed condition remains unconfirmed. Binding JSON/scope/response contract is not supplied, so no guessed binding POST was issued."
+}

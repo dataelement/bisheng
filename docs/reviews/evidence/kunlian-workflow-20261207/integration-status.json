@@ -35,7 +35,7 @@
   },
   "native_workflow_execution": {
     "status": "NOT_RUN",
-    "reason": "OWNER_UI_PREVIEW_PASSED; CANDIDATE_HTTP_AGENT_PREPARATION_STILL_403",
+    "reason": "PLATFORM_PREPARATION_STILL_403_AFTER_SCHEMA_HTTP_200; NO_FORMAL_RUN",
     "workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
     "version_id": 25,
     "workflow_online": true,
@@ -43,7 +43,7 @@
     "platform_login": "PASS",
     "registered_version_24_run_records_observed": 0,
     "working_frontend_login_url": "http://ai-gateway.comlansh.com:30001/tenant/t/ec422b55dc3944b59420a5f29d32f49c",
-    "formal_test_preparation_request_id": "a362a1a40c40e22ae581f836ffe4511d",
+    "formal_test_preparation_request_id": "570b574fcbd599f7855ef01291162f6c",
     "previous_intent": {
       "version_id": 24,
       "operation_key": "e2e-kunlian-20261207-7d51-smoke-01",
@@ -143,28 +143,44 @@
   "formal_test_preparation": {
     "status": "FAIL",
     "http_status": 403,
-    "request_id": "a362a1a40c40e22ae581f836ffe4511d",
+    "request_id": "570b574fcbd599f7855ef01291162f6c",
     "test_id_returned": false,
     "workflow_session_id_returned": false,
     "actor": "EXISTING_TENANT_ADMIN_WITH_TENANT_ALL_SCOPES",
-    "previous_owner_test": {
+    "checked_date": "2026-12-08",
+    "previous_attempt": {
       "status": "FAIL",
       "http_status": 403,
-      "request_id": "c04c10207794b9a1b077ece1d6bd0806",
+      "request_id": "a362a1a40c40e22ae581f836ffe4511d",
       "test_id_returned": false,
       "workflow_session_id_returned": false,
-      "actor": "TEST_MEMBER_WITH_NATIVE_OWNER_AND_AUTHORIZED_PLATFORM_ACTIONS"
+      "actor": "EXISTING_TENANT_ADMIN_WITH_TENANT_ALL_SCOPES",
+      "previous_owner_test": {
+        "status": "FAIL",
+        "http_status": 403,
+        "request_id": "c04c10207794b9a1b077ece1d6bd0806",
+        "test_id_returned": false,
+        "workflow_session_id_returned": false,
+        "actor": "TEST_MEMBER_WITH_NATIVE_OWNER_AND_AUTHORIZED_PLATFORM_ACTIONS"
+      }
     }
   },
   "tool_definition_sync": {
     "status": "FAIL",
-    "http_status": 409,
-    "request_id": "02c19377ed4ae883389b00bb24236113",
+    "http_status": 403,
+    "request_id": "94c9c641d632e757d0d4bcf9b35626f7",
+    "checked_date": "2026-12-08",
     "current_version_id_verified": 25,
     "previous_attempt": {
       "status": "FAIL",
       "http_status": 409,
-      "request_id": "c652b9983c7275141d6545e8e2d56892"
+      "request_id": "02c19377ed4ae883389b00bb24236113",
+      "current_version_id_verified": 25,
+      "previous_attempt": {
+        "status": "FAIL",
+        "http_status": 409,
+        "request_id": "c652b9983c7275141d6545e8e2d56892"
+      }
     }
   },
   "native_test_member_mapping": {
@@ -201,7 +217,7 @@
     "original_creator_user_id": 2,
     "original_creator_protected_grant_retained": true
   },
-  "latest_evidence": "platform-agent-403-diagnosis.json",
+  "latest_evidence": "../kunlian-workflow-20261208/platform-post-fix-retest.json",
   "native_manual_scoped_owner_grant_changed": true,
   "native_workflow_ui_metadata_version_created": 25,
   "platform_agent_403_diagnosis": {
@@ -211,6 +227,22 @@
     "native_schema_or_execution_observed_in_capture": false,
     "native_current_version_25_schema_service": "PASS",
     "native_existing_admin_and_test_owner_f048": "PASS",
-    "precise_platform_deny_condition": "UNCONFIRMED_NO_BACKEND_ACCESS"
-  }
+    "precise_platform_deny_condition": "UNCONFIRMED_NO_BACKEND_ACCESS",
+    "checked_date": "2026-12-07"
+  },
+  "last_retest_date": "2026-12-08",
+  "platform_post_fix_retest": {
+    "checked_date": "2026-12-08",
+    "status": "PREPARATION_BLOCKED_AFTER_SCHEMA_READ",
+    "schema_http_200_observed": true,
+    "new_schema_success_trace_ids": [
+      "48e7140c955b4b66acfd8e8468bbbad5",
+      "26df0397a0e3431792180397644b1f17"
+    ],
+    "tool_http_status": 403,
+    "test_prepare_http_status": 403,
+    "formal_runs_observed": 0,
+    "precise_platform_deny_condition": "UNCONFIRMED_GENERIC_PERMISSION_DENIED"
+  },
+  "previous_latest_evidence": "platform-agent-403-diagnosis.json"
 }
