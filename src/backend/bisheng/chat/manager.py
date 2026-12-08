@@ -1,12 +1,19 @@
 import asyncio
+import concurrent.futures
 import json
 import time
 import uuid
 from collections import defaultdict
 from typing import Any, Dict, List
 from uuid import UUID
+from queue import Queue
 
-from bisheng.api.utils import build_flow_no_yield
+from loguru import logger
+from fastapi import WebSocket, WebSocketDisconnect, status, Request
+
+from bisheng.api.services.audit_log import AuditLogService
+from bisheng.api.services.user_service import UserPayload
+from bisheng.api.utils import build_flow_no_yield, get_request_ip
 from bisheng.api.v1.schemas import ChatMessage, ChatResponse, FileResponse
 from bisheng.cache import cache_manager
 from bisheng.cache.flow import InMemoryCache
@@ -16,13 +23,12 @@ from bisheng.chat.types import IgnoreException, WorkType
 from bisheng.chat.utils import process_node_data
 from bisheng.database.base import session_getter
 from bisheng.database.models.flow import Flow
-from bisheng.database.models.user import User
+from bisheng.database.models.message import ChatMessageDao
+from bisheng.database.models.user import User, UserDao
 from bisheng.processing.process import process_tweaks
 from bisheng.utils.threadpool import ThreadPoolManager, thread_pool
 from bisheng.utils.util import get_cache_key
 from bisheng_langchain.input_output.output import Report
-from fastapi import WebSocket, WebSocketDisconnect, status
-from loguru import logger
 
 
 class ChatHistory(Subject):
@@ -32,10 +38,10 @@ class ChatHistory(Subject):
         self.history: Dict[str, List[ChatMessage]] = defaultdict(list)
 
     def add_message(
-        self,
-        client_id: str,
-        chat_id: str,
-        message: ChatMessage,
+            self,
+            client_id: str,
+            chat_id: str,
+            message: ChatMessage,
     ):
         """Add a message to the chat history."""
         t1 = time.time()
@@ -76,6 +82,9 @@ class ChatManager:
         # 已连接的客户端
         self.active_clients: Dict[str, ChatClient] = {}
 
+        # 记录流式输出结果
+        self.stream_queue: Dict[str, Queue] = {}
+
     def update(self):
         if self.cache_manager.current_client_id in self.active_connections:
             self.last_cached_object_dict = self.cache_manager.get_last()
@@ -93,9 +102,11 @@ class ChatManager:
     async def connect(self, client_id: str, chat_id: str, websocket: WebSocket):
         await websocket.accept()
         self.active_connections[get_cache_key(client_id, chat_id)] = websocket
+        self.stream_queue[get_cache_key(client_id, chat_id)] = Queue()
 
     def reuse_connect(self, client_id: str, chat_id: str, websocket: WebSocket):
         self.active_connections[get_cache_key(client_id, chat_id)] = websocket
+        self.stream_queue[get_cache_key(client_id, chat_id)] = Queue()
 
     def disconnect(self, client_id: str, chat_id: str, key: str = None):
         if key:
@@ -177,17 +188,20 @@ class ChatManager:
                     logger.error(exc)
 
     async def dispatch_client(self,
+                              request: Request,  # 原始请求体
                               client_id: str,
                               chat_id: str,
-                              user_id: int,
+                              login_user: UserPayload,
                               work_type: WorkType,
                               websocket: WebSocket,
                               graph_data: dict = None):
         client_key = uuid.uuid4().hex
-        chat_client = ChatClient(client_key,
+        chat_client = ChatClient(request,
+                                 client_key,
                                  client_id,
                                  chat_id,
-                                 user_id,
+                                 login_user.user_id,
+                                 login_user,
                                  work_type,
                                  websocket,
                                  graph_data=graph_data)
@@ -229,12 +243,12 @@ class ChatManager:
             self.clear_client(client_key)
 
     async def handle_websocket(
-        self,
-        flow_id: str,
-        chat_id: str,
-        websocket: WebSocket,
-        user_id: int,
-        gragh_data: dict = None,
+            self,
+            flow_id: str,
+            chat_id: str,
+            websocket: WebSocket,
+            user_id: int,
+            gragh_data: dict = None,
     ):
         # 建立连接，并存储映射，兼容不复用ws 场景
         key_list = set([get_cache_key(flow_id, chat_id)])
@@ -297,7 +311,7 @@ class ChatManager:
 
                 # 判断当前是否是空循环
                 process_param = {
-                    'autogen_pool': autogen_pool,
+                    'autogen_pool': thread_pool,
                     'user_id': user_id,
                     'payload': payload,
                     'graph_data': gragh_data,
@@ -313,8 +327,7 @@ class ChatManager:
 
                 # 处理任务状态
                 complete_normal = await thread_pool.as_completed(key_list)
-                autoComplete = await autogen_pool.as_completed(key_list)
-                complete = complete_normal + autoComplete
+                complete = complete_normal
                 # if async_task and async_task.done():
                 #     logger.debug(f'async_task_complete result={async_task.result}')
                 if complete:
@@ -323,13 +336,15 @@ class ChatManager:
                             future.result()
                             logger.debug('task_complete key={}', future_key)
                         except Exception as e:
+                            if isinstance(e, concurrent.futures.CancelledError):
+                                continue
                             logger.exception('feature_key={} {}', future_key, e)
                             erro_resp = ChatResponse(**base_param)
                             context = context_dict.get(future_key)
                             if context.get('status') == 'init':
                                 erro_resp.intermediate_steps = f'LLM 技能执行错误. error={str(e)}'
                             elif context.get('has_file'):
-                                erro_resp.intermediate_steps = f'File is parsed fail. error={str(e)}'
+                                erro_resp.intermediate_steps = f'文档解析失败，点击输入框上传按钮重新上传\n\n{str(e)}'
                             else:
                                 erro_resp.intermediate_steps = f'Input data is parsed fail. error={str(e)}'
                             context['status'] = 'init'
@@ -386,6 +401,16 @@ class ChatManager:
         start_resp = ChatResponse(type='begin', category='system', **base_param)
         if is_begin:
             await self.send_json(flow_id, chat_id, start_resp)
+            # 判断下是否是首次创建会话
+            if chat_id:
+                res = ChatMessageDao.get_messages_by_chat_id(chat_id=chat_id)
+                if len(res) <= 1:  # 说明是新建会话
+                    websocket = self.active_connections[key]
+                    login_user = UserPayload(**{
+                        "user_id": user_id,
+                        "user_name": UserDao.get_user(user_id).user_name,
+                    })
+                    AuditLogService.create_chat_flow(login_user, get_request_ip(websocket), flow_id)
         start_resp.type = 'start'
 
         # should input data
@@ -436,9 +461,9 @@ class ChatManager:
                 if isinstance(self.in_memory_cache.get(langchain_obj_key), AutoGenChain):
                     # autogen chain
                     logger.info(f'autogen_submit {langchain_obj_key}')
-                    autogen_pool.submit(key, Handler().dispatch_task, **params)
+                    autogen_pool.submit(key, Handler(stream_queue=self.stream_queue[key]).dispatch_task, **params)
                 else:
-                    thread_pool.submit(key, Handler().dispatch_task, **params)
+                    thread_pool.submit(key, Handler(stream_queue=self.stream_queue[key]).dispatch_task, **params)
             status_ = 'init'
             context.update({'status': status_})
             context.update({'payload': {}})  # clean message
@@ -459,18 +484,24 @@ class ChatManager:
     async def preper_payload(self, payload, graph_data, langchain_obj_key, client_id, chat_id,
                              start_resp: ChatResponse, step_resp: ChatResponse):
         has_file = False
+        has_variable = False
         if 'inputs' in payload and ('data' in payload['inputs']
                                     or 'file_path' in payload['inputs']):
             node_data = payload['inputs'].get('data', '') or [payload['inputs']]
             graph_data = self.refresh_graph_data(graph_data, node_data)
             self.set_cache(langchain_obj_key, None)  # rebuild object
             has_file = any(['InputFile' in nd.get('id', '') for nd in node_data])
+            has_variable = any(['VariableNode' in nd.get('id', '') for nd in node_data])
         if has_file:
-            step_resp.intermediate_steps = 'File upload complete and begin to parse'
+            step_resp.intermediate_steps = '文件上传完成，开始解析'
             await self.send_json(client_id, chat_id, start_resp)
             await self.send_json(client_id, chat_id, step_resp, add=False)
             await self.send_json(client_id, chat_id, start_resp)
             logger.info('input_file start_log')
+            await asyncio.sleep(-1)  # 快速的跳过
+        elif has_variable:
+            await self.send_json(client_id, chat_id, start_resp)
+            logger.info('input_variable start_log')
             await asyncio.sleep(-1)  # 快速的跳过
         return has_file, graph_data
 
@@ -482,8 +513,10 @@ class ChatManager:
         over = False
         if isinstance(langchain_obj, Report):
             action = 'report'
-            step_resp.intermediate_steps = 'File parsing complete, generate begin'
+            step_resp.intermediate_steps = '文件解析完成，开始生成报告'
             await self.send_json(client_id, chat_id, step_resp)
+        elif payload.get('action') == 'stop':
+            action = 'stop'
         elif 'action' in payload:
             action = 'autogen'
         elif 'clear_history' in payload and payload['clear_history']:
@@ -507,13 +540,13 @@ class ChatManager:
                                    user_id=step_resp.user_id)
                 self.chat_history.add_message(client_id, chat_id, file)
                 step_resp.message = ''
-                step_resp.intermediate_steps = 'File parsing complete'
+                step_resp.intermediate_steps = '文件解析完成'
                 await self.send_json(client_id, chat_id, step_resp)
                 start_resp.type = 'close'
                 await self.send_json(client_id, chat_id, start_resp)
                 over = True
             else:
-                step_resp.intermediate_steps = 'File parsing complete. Analysis starting'
+                step_resp.intermediate_steps = '文件解析完成，开始执行'
                 await self.send_json(client_id, chat_id, step_resp, add=False)
         await asyncio.sleep(-1)  # 快速的跳过
         return action, over

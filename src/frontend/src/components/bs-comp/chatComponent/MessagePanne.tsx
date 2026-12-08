@@ -10,9 +10,9 @@ import RunLog from "./RunLog";
 import Separator from "./Separator";
 import { useMessageStore } from "./messageStore";
 
-export default function MessagePanne({ useName, guideWord, loadMore }) {
+export default function MessagePanne({ logo, useName, guideWord, loadMore }) {
     const { t } = useTranslation()
-    const { chatId, messages } = useMessageStore()
+    const { chatId, messages, hisMessages } = useMessageStore()
 
     // 反馈
     const thumbRef = useRef(null)
@@ -61,7 +61,7 @@ export default function MessagePanne({ useName, guideWord, loadMore }) {
             key={9999}
             data={{ message: guideWord, isSend: false, chatKey: '', end: true, user_name: '' }} />}
         {
-            messages.map(msg => {
+            [...hisMessages, ...messages].map(msg => {
                 // 工厂
                 let type = 'llm'
                 if (msg.isSend) {
@@ -70,7 +70,9 @@ export default function MessagePanne({ useName, guideWord, loadMore }) {
                     type = 'separator'
                 } else if (msg.files?.length) {
                     type = 'file'
-                } else if (['tool', 'flow', 'knowledge'].includes(msg.category)) {
+                } else if (['tool', 'flow', 'knowledge'].includes(msg.category)
+                    // || (msg.category === 'processing' && msg.thought.indexOf(`status_code`) === -1)
+                ) { // 项目演示？
                     type = 'runLog'
                 } else if (msg.thought) {
                     type = 'system'
@@ -81,6 +83,7 @@ export default function MessagePanne({ useName, guideWord, loadMore }) {
                         return <MessageUser key={msg.id} useName={useName} data={msg} />;
                     case 'llm':
                         return <MessageBs
+                            logo={logo}
                             key={msg.id}
                             data={msg}
                             onUnlike={(chatId) => { thumbRef.current?.openModal(chatId) }}
@@ -95,7 +98,7 @@ export default function MessagePanne({ useName, guideWord, loadMore }) {
                     case 'runLog':
                         return <RunLog key={msg.id} data={msg} />;
                     default:
-                        return <div className="text-sm mt-2 border rounded-md p-2" key={msg.id}>未知消息类型</div>;
+                        return <div className="text-sm mt-2 border rounded-md p-2" key={msg.id}>Unknown message type</div>;
                 }
             })
         }

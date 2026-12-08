@@ -13,12 +13,12 @@ type State = {
 
 type Actions = {
   dispatchAssistant: (action: Action, assistantState: Partial<AssistantDetail>) => void,
-  loadAssistantState: (id: string) => Promise<any>
+  loadAssistantState: (id: string, version: string) => Promise<any>
   saveAfter: () => void
   destroy: () => void
 }
 
-type Action = 'setBaseInfo' | 'setting' | 'setPrompt' | 'setGuideword' | 'setTools' | 'setFlows' | 'setQuestion'
+type Action = 'setBaseInfo' | 'setting' | 'setPrompt' | 'setGuideword' | 'setTools' | 'setFlows' | 'setQuestion' | 'setContentSecurity'
 
 const assistantReducer = (state: State, action: Action, data: Partial<AssistantDetail>) => {
   console.log('action :>> ', action, data);
@@ -56,8 +56,8 @@ export const useAssistantStore = create<State & Actions>((set) => ({
   assistantState: { ...assistantTemp },
   dispatchAssistant: (action: Action, data: Partial<AssistantDetail>) => set((state) => assistantReducer(state, action, data)),
   // 加载助手状态
-  loadAssistantState: (id) => {
-    return getAssistantDetailApi(id).then(data => {
+  loadAssistantState: (id, version) => {
+    return getAssistantDetailApi(id, version).then(data => {
       set({
         assistantState: {
           ...data,

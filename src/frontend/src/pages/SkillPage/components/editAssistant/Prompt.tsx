@@ -23,7 +23,7 @@ export default function Prompt() {
         }
     }, [assistantState.prompt])
 
-    return <div className="w-[50%] h-full bg-[#fff] shadow-sm p-4 overflow-y-auto scrollbar-hide">
+    return <div className="w-[50%] h-full bg-background-login shadow-sm p-4 overflow-y-auto scrollbar-hide">
         <div className="flex-between-center">
             <span className="text-sm font-medium leading-none">{t('build.assistantPortrait')}</span>
             <Dialog open={open} onOpenChange={setOpen}>
@@ -37,7 +37,7 @@ export default function Prompt() {
             <Textarea
                 className="border-none bg-transparent scrollbar-hide h-full focus-visible:ring-0 resize-none text-sm text-muted-foreground"
                 value={assistantState.prompt}
-                placeholder={t('build.prompt')}
+                placeholder={t('prompt')}
                 onInput={(e => dispatchAssistant('setPrompt', { prompt: e.target.value }))}
             ></Textarea>
         </div>

@@ -42,7 +42,8 @@ def python_function(text: str) -> str:
 PYTHON_BASIC_TYPES = [str, bool, int, float, tuple, list, dict, set]
 
 DIRECT_TYPES = [
-    'str', 'bool', 'dict', 'int', 'float', 'Any', 'prompt', 'code', 'NestedDict', 'variable'
+    'str', 'bool', 'dict', 'int', 'float', 'Any', 'prompt', 'code', 'NestedDict', 'variable', 'knowledge_list',
+    'knowledge_one'
 ]
 
 # 新增用来记录node_id 和 对象之间关系的key
@@ -54,6 +55,10 @@ PRESET_QUESTION = 'preset_question'
 # redis key
 CAPTCHA_PREFIX = 'cap_'
 RSA_KEY = 'rsa_'
+# 存储用户的密码错误次数，key为username
+USER_PASSWORD_ERROR = 'user_password_error:{}'
+# 存储当前用户登录的cookie, key为用户id
+USER_CURRENT_SESSION = 'user_current_session:{}'
 
 LOADERS_INFO: List[Dict[str, Any]] = [
     {

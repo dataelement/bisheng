@@ -232,6 +232,7 @@ def initial_milvus(class_object: Type[Milvus], params: dict, search_kwargs: dict
         params['embedding'] = decide_embeddings(knowledge.model)
         if knowledge.collection_name.startswith('partition'):
             search_kwargs.update({'partition_key': knowledge.id})
+            params['partition_key'] = knowledge.id
     logger.info('init_milvus collection_name={} partition={}', params['collection_name'],
                 search_kwargs)
     return class_object.from_documents(**params)
@@ -286,8 +287,10 @@ vecstore_initializer: Dict[str, Callable[[Type[Any], dict], Any]] = {
     'Weaviate': initialize_weaviate,
     'FAISS': initialize_faiss,
     'Milvus': initial_milvus,
+    'MilvusWithPermissionCheck': initial_milvus,
     'ElasticsearchStore': initial_elastic_vector,
     'ElasticKeywordsSearch': initial_elastic,
+    'ElasticsearchWithPermissionCheck': initial_elastic,
     'SupabaseVectorStore': initialize_supabase,
     'MongoDBAtlasVectorSearch': initialize_mongodb,
 }

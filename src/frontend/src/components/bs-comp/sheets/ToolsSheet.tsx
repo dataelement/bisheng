@@ -23,10 +23,11 @@ export default function ToolsSheet({ select, onSelect, children }) {
     }, [type])
 
     const options = useMemo(() => {
-        return allData.filter(el => 
-            el.name.toLowerCase().includes(keyword.toLowerCase())
-            || el.description.toLowerCase().includes(keyword.toLowerCase())
-        )
+        return allData.filter((el) => {
+            // 搜索范围：工具名称、工具描述、工具api名称、工具api描述
+            const targetStr = `${el.name}-${el.description}-${el.children?.map((el) => el.name + el.desc).join("-") || ''}`
+            return targetStr.toLowerCase().includes(keyword.toLowerCase());
+          });
     }, [keyword, allData])
 
     return (
@@ -34,14 +35,14 @@ export default function ToolsSheet({ select, onSelect, children }) {
             <SheetTrigger asChild>
                 {children}
             </SheetTrigger>
-            <SheetContent className="w-[1000px] sm:max-w-[1000px] bg-gray-100">
+            <SheetContent className="w-[1000px] sm:max-w-[1000px]">
                 <div className="flex h-full" onClick={e => e.stopPropagation()}>
                     <div className="w-fit p-6">
                         <SheetTitle>{t('build.addTool')}</SheetTitle>
                         <SearchInput placeholder={t('build.search')} className="mt-6" onChange={(e) => setKeyword(e.target.value)} />
                         <Button
                             className="mt-4 w-full"
-                            onClick={() => window.open("/build/tools")}
+                            onClick={() => window.open(__APP_ENV__.BASE_URL + "/build/tools")}
                         >
                             {t('create')}{t("tools.createCustomTool")}
                         </Button>
@@ -62,7 +63,7 @@ export default function ToolsSheet({ select, onSelect, children }) {
                             </div>
                         </div>
                     </div>
-                    <div className="flex-1 bg-[#fff] p-5 pt-12 h-full overflow-auto scrollbar-hide">
+                    <div className="flex-1 bg-background-main p-5 pt-12 h-full overflow-auto scrollbar-hide">
                         <Accordion type="single" collapsible className="w-full">
                             {
                                 options.length ? options.map(el => (

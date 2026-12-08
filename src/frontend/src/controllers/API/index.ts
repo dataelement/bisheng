@@ -62,7 +62,12 @@ export async function delComponentApi(name): Promise<any> {
 export async function getAppConfig(): Promise<AppConfig> {
   return await axios.get(`/api/v1/env`);
 }
-
+/**
+ * 获取平台配置
+ */
+export async function saveThemeApi(data: string): Promise<any> {
+  return await axios.post(`/api/v1/web/config`, { value: data });
+}
 /**
  * Reads all templates from the database.
  *
@@ -139,8 +144,12 @@ export async function retryKnowledgeFileApi(objs) {
 /**
  * 上传文件
  */
-export async function uploadLibFile(data, config) {
-  return await axios.post(`/api/v1/knowledge/upload`, data, config);
+export async function uploadLibFile(data, config, type: 'knowledge' | 'icon') {
+  const urls = {
+    knowledge: '/api/v1/knowledge/upload',
+    icon: '/api/v1/upload/icon',
+  }
+  return await axios.post(urls[type], data, config);
 }
 
 /**
@@ -248,14 +257,14 @@ export async function postValidatePrompt(
 /**
  * 获取会话列表
  */
-export const getChatsApi = () => {
-  return (axios.get(`/api/v1/chat/list`) as Promise<any[]>).then(res =>
-    res?.filter(el => el.chat_id) || []
+export const getChatsApi = (page) => {
+  return (axios.get(`/api/v1/chat/list?page=${page}&limit=40`) as Promise<any[]>).then(res =>
+    res?.filter((el, i) => el.chat_id) || []
   )
 };
 
 /**
- * 获取会话列表
+ * 删除会话
  */
 export const deleteChatApi = (chatId) => {
   return axios.delete(`/api/v1/chat/${chatId}`)
@@ -417,13 +426,17 @@ export async function GPUlistByFinetuneApi(): Promise<any> {
  */
 // 分词
 export async function splitWordApi(word: string, messageId: string): Promise<string[]> {
-  return await axios.get(`/api/v1/qa/keyword?answer=${encodeURIComponent(word)}&message_id=${messageId}`)
+  return await axios.get(`/api/v1/qa/keyword?message_id=${messageId}`)
 }
 
 // 获取 chunks
 export async function getSourceChunksApi(chatId: string, messageId: number, keys: string) {
   try {
-    let chunks: any[] = await axios.get(`/api/v1/qa/chunk?chat_id=${chatId}&message_id=${messageId}&keys=${keys}`)
+    let chunks: any[] = await axios.post(`/api/v1/qa/chunk`, {
+      chat_id: chatId,
+      message_id: messageId,
+      keys,
+    })
 
     const fileMap = {}
     chunks.forEach(chunk => {
