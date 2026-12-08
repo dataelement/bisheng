@@ -2437,7 +2437,8 @@ class KnowledgeSpaceService(KnowledgeUtils):
                 await KnowledgeDao.async_get_joined_spaces_by_visible_ids(
                     visible_ids[offset : offset + _JOINED_DB_ID_BATCH_SIZE],
                     tenant_id=actor.current_tenant_id,
-                    exclude_creator_id=actor.user_id,
+                    # A service account creates nothing itself; its id is not a creator user id.
+                    exclude_creator_id=actor.user_id if actor.subject_type == "user" else None,
                     order_by=order_by,
                 )
             )
@@ -2489,7 +2490,10 @@ class KnowledgeSpaceService(KnowledgeUtils):
         if not isinstance(page_num, int) or page_num < 1:
             raise KnowledgeSpaceInvalidCursorError()
 
-        created = await self.get_my_created_spaces()
+        # A service account (mode S) sees only what it was granted: spaces the
+        # resource owner created are the owner's, not the account's (F049 AC-32).
+        actor = await self._permission_actor()
+        created = await self.get_my_created_spaces() if actor.subject_type == "user" else []
         # exclude_created=True inside get_my_followed_spaces guarantees no overlap.
         joined = await self.get_my_followed_spaces()
 
