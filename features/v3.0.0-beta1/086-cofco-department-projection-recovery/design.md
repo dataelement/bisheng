@@ -26,6 +26,8 @@ DepartmentProjectionExecutor取得共享每部门Redis租约，锁Catalog、D及
 
 FGA不参与SQL事务。FGA已AFTER而SQL失败时保留持久D门禁，续跑重新证明而不盲写。SQL故障后的独立失败事务只按同tenant/D/op/expected-version关闭原PROJECTING，不修改后继绑定。失租在写前及收口前远端核验；Redis不是FGA服务端CAS，SQL锁/CAS与全部写入者同版是必要前提。
 
+2026-11-30 MOVE热修：显式业务MOVE在通用投影层报出`projection commit state is MIXED`后，先完整退出原UOW并持久化失败门禁，再在原租户上下文同步进入一次原操作Owner恢复。重新取得租约和SQL锁，重新证明模型、绑定、版本、祖先、业务目标及全部拥有域；只有原效果内最小修正和AFTER核验成功才收口。恢复失败直接向上传播，仍保留异步派发/周期兜底，不循环重试。不改变通用MIXED门禁，不设置全局忽略缺失删除/重复写；其他操作、其他错误和后台恢复不新增同步尝试。健康MOVE仍走原一次原子写，无新增恢复模型探测或限速。
+
 R1细化：原FAILED恢复已有持久业务门禁与原ledger，不再额外提交一份自动T1。PROJECTING切换仅在执行UOW内，事务失败恢复原FAILED；成功一次收口。人工业务重挂/归档仍使用持久T1与T2，因其业务目标必须先封存并建立新维护门禁。
 
 ### 3.2 读取范围与成本

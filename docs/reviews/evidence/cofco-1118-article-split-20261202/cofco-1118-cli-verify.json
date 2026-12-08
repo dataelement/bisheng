@@ -1,0 +1,1 @@
+{"mode": "cli_crud_passed", "documents": 5, "shards": 3, "verification": "native", "separate_telemetry": true, "database_driver": "dm+dmpython"}

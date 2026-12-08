@@ -102,9 +102,10 @@
 | F045 部门空间显示管理员而非创建者 | `grep -c "never surfaces on a" src/backend/bisheng/knowledge/domain/services/knowledge_space_service.py` |
 | F045 无管理员时拦住申请加入 | `grep -c "ensure_space_not_pending_admin(space.id)" src/backend/bisheng/knowledge/domain/services/knowledge_space_service.py` |
 | F045 指定负责人实际授权 | 运行 `test/knowledge/test_department_space_admin.py`；主线 F048 会更新通用部门管理员路径，中粮指定负责人也必须通过 `sync_direct_space_user_permissions` 同步授权，不能保留旧 `PermissionService.authorize` 调用；更换时同步撤权或恢复原成员权限 |
-| 技能说明气泡限高(字号-大 的 110% 缩放) | `grep -c "bs-dvh" src/frontend/client/src/components/Linsight/Input/SkillSelector.tsx` |
+| 技能说明气泡限高(字号-大 的 110% 缩放) | `grep -c "maxHeight: tooltipBounds.maxHeight" src/frontend/client/src/components/Linsight/Input/SkillSelector.tsx`，`useScaledMenuBounds` 按页面缩放换算可见高度，企业微信菜单和技能说明共用该视口计算 |
 | F074 知识空间问答开放入口 | `grep -c "include_router(knowledge_answer_router_rpc)" src/backend/bisheng/api/router.py`；并运行 `test/open_api/test_knowledge_answer_auth.py` 的生产路由/scope登记守卫，避免同时丢掉路由和权限登记时旧矩阵静默通过 |
 | F075 机器人调试入口与独立进程 | `rg -c 'robot-debug' src/frontend/platform/src/routes/index.tsx`；保留 `bisheng/eplus/debug_app.py` 和前后端显式启用开关；运行 `test/eplus/test_eplus_debug_app.py` 验证默认关闭、独立进程仅挂载调试路由、权限发现禁止 bootstrap，不能为了合并方便注册进正式 API |
+| F086 部门 MOVE 的 MIXED 门禁与同步恢复 | 运行 `test/department/test_f086_move_mixed_recovery.py` 和 `test/permission/test_f086_move_mixed_gate.py`（2026-11-30 共25项通过）；保留先持久化失败门禁、再完整Owner校验恢复的顺序，不能用忽略FGA冲突代替校验；健康移动仍不增加恢复查询或限速 |
 
 守卫测试:`src/backend/test/cofco/test_cofco_department_space_admin.py`(这两处调用)、
 `src/backend/test/cofco/test_cofco_config_customizations.py`(配置)。
@@ -218,6 +219,13 @@ diff <(git ls-tree -r --name-only <合并前的中粮tip>) <(git ls-tree -r --na
 也可能被自动合并成重复声明。保留两侧功能，但同一作用域的绑定只保留一份。
 
 **② 后端:比较失败集合,不要只看失败数量**
+
+涉及 F078 频道文章分片维护脚本时，须连同 helper、测试与配置依赖一起核对：
+`Settings.channel_article_index`、维护角色初始化和 search ES 注册不能丢失。
+运行 `test/channel/test_article_reshard_*.py`、`test/channel/test_repartition_channel_articles.py`
+及隔离 ES 的 `test/e2e/test_e2e_cofco_article_shards.py`；真实容器还须验证 CLI。
+clone/split 预检必须遵循 ES **low watermark** 及其百分比 `max_headroom`，只检查
+high watermark 会在源停写后才遇到恢复分片无法分配（2026-12-02 在 109 实际复现）。
 
 仓库里有大量依赖环境的既有失败,所以只能比较集合。基线用 worktree 建,
 **合并中途不要用 `git stash`**:有未解决的冲突时会失败,还可能留下半截 stash。

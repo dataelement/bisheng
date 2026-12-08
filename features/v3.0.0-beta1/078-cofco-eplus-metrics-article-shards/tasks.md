@@ -146,3 +146,10 @@
 - [x] 源 UUID 独立预留锁、resize 派发前阶段落盘、等待恢复、未知结果只读 status、保留备份与禁止重放；增加分片兼容及节点级临时空间检查。
 - [x] 59 项定向测试 + 11 项 109 真实 ES 用例通过；直接 CLI 的 dry-run/apply/status/noop 与迁移后 CRUD 通过。合成 ngram 大文章场景默认 native 不搜索全文，迁移后由测试逐篇独立确认内容。
 - [x] Ruff、arch-guard、diff 检查通过；证据与边界见 [validation.md](./validation.md#2026-11-271125-线-clonesplit-与默认原生校验)。
+
+## 2026-12-02：回移 1118 并核验环境
+
+- [x] 从 1125 的 `1d4a957544` 无冲突 cherry-pick 到最新 1118 基线，保留来源记录；未合入整条 1125 分支。
+- [x] 比较配置模型、app context、ES 管理器及初始化依赖、pyproject/uv.lock/部署模板，确认相关版本一致。
+- [x] 109 复现 low=85%～high=90% 区间导致 resize 无法分配；补齐阻写前 low watermark/max_headroom 预检与单元/真实 ES 回归。
+- [x] 63 项定向、28 项合并守卫、12 项中粮容器内真实 ES 测试通过；直接 CLI 检查及配置差异记录见 [兼容报告](../../../docs/reviews/cofco-1118-article-split-compatibility-20261202.md)。
