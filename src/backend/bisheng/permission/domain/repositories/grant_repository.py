@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import func, update
-from sqlmodel import select
+from sqlalchemy import and_, func, or_, update
+from sqlmodel import col, select
 
 from bisheng.common.errcode.permission import PermissionVersionConflictError
+from bisheng.common.subject_search import escape_like
 from bisheng.core.database import get_async_db_session
 from bisheng.permission.domain.models import (
     PermissionGrant,
@@ -271,18 +272,42 @@ class ResourcePermissionModeRepository(
         *,
         tenant_id: int,
         resource_type: str | None = None,
+        exclude_types: tuple[str, ...] = (),
+        keyword: str | None = None,
+        name_matches: tuple[tuple[str, str], ...] = (),
         limit: int = 500,
     ) -> list[ResourcePermissionMode]:
+        """List current modes, newest first.
+
+        With ``keyword`` only rows whose id contains it or whose key is in
+        ``name_matches`` (resolved by the business side) are returned, so the
+        filter runs before ``limit``.
+        """
         async with self._session() as session:
             statement = select(ResourcePermissionMode).where(
                 ResourcePermissionMode.tenant_id == tenant_id, ResourcePermissionMode.projection_state == "CURRENT"
             )
             if resource_type is not None:
                 statement = statement.where(ResourcePermissionMode.resource_type == resource_type)
-            statement = statement.order_by(
-                ResourcePermissionMode.resource_type,
-                ResourcePermissionMode.resource_id,
-            ).limit(limit)
+            if exclude_types:
+                statement = statement.where(col(ResourcePermissionMode.resource_type).not_in(exclude_types))
+            if keyword:
+                ids_by_type: dict[str, list[str]] = {}
+                for match_type, match_id in name_matches:
+                    ids_by_type.setdefault(match_type, []).append(match_id)
+                statement = statement.where(
+                    or_(
+                        col(ResourcePermissionMode.resource_id).like(f"%{escape_like(keyword)}%", escape="/"),
+                        *(
+                            and_(
+                                ResourcePermissionMode.resource_type == match_type,
+                                col(ResourcePermissionMode.resource_id).in_(ids),
+                            )
+                            for match_type, ids in ids_by_type.items()
+                        ),
+                    )
+                )
+            statement = statement.order_by(col(ResourcePermissionMode.id).desc()).limit(limit)
             return list((await session.execute(statement)).scalars().all())
 
     async def acreate_mode(

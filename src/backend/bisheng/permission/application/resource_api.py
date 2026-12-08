@@ -81,6 +81,14 @@ class PermissionSubjectDirectoryPort(Protocol):
         resources: tuple[tuple[str, str], ...],
     ) -> dict[tuple[str, str], str]: ...
 
+    async def search_resource_names(
+        self,
+        *,
+        keyword: str,
+        resource_type: str | None,
+        limit: int,
+    ) -> tuple[tuple[str, str], ...]: ...
+
 
 def _split_resource_key(resource_key: str) -> tuple[str, str]:
     """Split "knowledge_space:3377" into its type and id."""
@@ -354,20 +362,27 @@ class F048ResourcePermissionApi:
         resource_type: str | None,
         keyword: str | None,
     ) -> list[dict]:
+        # Filter in SQL before the limit; filtering after it hid every resource past the first page.
+        # shortcut: a keyword matching >500 names of one type only searches the newest 500; page if that bites.
+        keyword = (keyword or "").strip()
+        name_matches = (
+            await self._subjects.search_resource_names(keyword=keyword, resource_type=resource_type, limit=500)
+            if keyword
+            else ()
+        )
         rows = await ResourcePermissionModeRepository().alist_current_resources(
             tenant_id=tenant_id,
             resource_type=resource_type,
+            exclude_types=("folder", "knowledge_file"),
+            keyword=keyword or None,
+            name_matches=name_matches,
         )
-        rows = [row for row in rows if row.resource_type not in {"folder", "knowledge_file"}]
         resources = tuple((row.resource_type, row.resource_id) for row in rows)
         names = await self._subjects.resource_display_names(resources) if resources else {}
-        normalized = (keyword or "").strip().casefold()
         result = []
         for row in rows:
             name = names.get((row.resource_type, row.resource_id))
             if name is None:
-                continue
-            if normalized and normalized not in name.casefold() and normalized not in row.resource_id.casefold():
                 continue
             result.append(
                 {
