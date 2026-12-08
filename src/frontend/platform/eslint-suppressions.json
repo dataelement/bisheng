@@ -614,7 +614,7 @@
   },
   "src/controllers/API/index.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 51
+      "count": 50
     },
     "@typescript-eslint/no-unused-expressions": {
       "count": 2

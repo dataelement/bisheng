@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useActivate } from 'react-activation';
 import { getCaseDetail, getLinsightSessionVersionList, getLinsightTaskList } from '~/api/linsight';
-import { useGetLinsightToolList, useGetOrgToolList, useGetPersonalToolList } from '~/hooks/queries/data-provider';
+import { useGetLinsightToolList } from '~/hooks/queries/data-provider';
 import { useLinsightManager } from '~/hooks/useLinsightManager';
 import { useOpenDeepResearchChat } from '~/components/Nav/NewChat';
 import { formatTime } from '~/utils';
@@ -70,8 +70,6 @@ export const useLinsightData = ({ vid, sopId, conversationId, shareToken }
     : { conversationId: string | undefined, sopId?: string, vid?: string, shareToken?: string }) => {
     // 获取工具列表
     const { data: linsightTools } = useGetLinsightToolList();
-    const { data: PersonalTool } = useGetPersonalToolList();
-    const { data: orgTools } = useGetOrgToolList({ page: 1 });
 
     const [loading, setLoading] = useState(false);
 
@@ -114,13 +112,12 @@ export const useLinsightData = ({ vid, sopId, conversationId, shareToken }
 
     // 加载会话版本和任务
     useEffect(() => {
-        // if (!conversationId || conversationId === 'new' || !(linsightTools && PersonalTool && orgTools)) {
-        if (!conversationId || conversationId === 'new' || !(linsightTools && orgTools)) {
+        if (!conversationId || conversationId === 'new' || !linsightTools) {
             return;
         }
 
         loadSessionVersionsAndTasks(conversationId);
-    }, [conversationId, linsightTools, PersonalTool, orgTools]);
+    }, [conversationId, linsightTools]);
 
     // Get details using sop ID
     useEffect(() => {
@@ -146,8 +143,6 @@ export const useLinsightData = ({ vid, sopId, conversationId, shareToken }
     return {
         loading,
         linsightTools,
-        PersonalTool,
-        orgTools,
         versions,
         versionId,
         setVersionId,

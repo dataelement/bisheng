@@ -198,13 +198,12 @@ async def test_prepare_knowledge_list_clean_format_exposes_id():
 
     kbs = [
         SimpleNamespace(type=KnowledgeTypeEnum.NORMAL.value, id=45, name="财报库", description="历年财报"),
-        SimpleNamespace(type=KnowledgeTypeEnum.PRIVATE.value, id=7, name="某私有库", description="x"),
+        SimpleNamespace(type=KnowledgeTypeEnum.SPACE.value, id=7, name="制度空间", description=""),
     ]
     lines = await LinsightWorkbenchImpl.prepare_knowledge_list(kbs)
 
     assert lines[0] == "- 财报库 (knowledge_id: 45): 历年财报"
-    # private KB: generic name (no title leak), id still exposed, no description
-    assert lines[1] == "- 个人知识库 (knowledge_id: 7)"
+    assert lines[1] == "- 制度空间 (knowledge_id: 7)"
     # no leftover machine-translation garble
     joined = "\n".join(lines)
     assert "Stored information for" not in joined and "Personal Knowledge Base" not in joined
