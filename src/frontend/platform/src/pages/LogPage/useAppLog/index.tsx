@@ -24,6 +24,7 @@ import { orgLabel } from "../components/OrgFilter/orgLabel";
 import { OrgPathText } from "../components/OrgPathText";
 import { useTable } from "@/util/hook";
 import { exportCsv, formatDate } from "@/util/utils";
+import { stripCitationHandles, stripCitationMarkers } from "@/components/bs-comp/chatComponent/citationUtils";
 import { useContext, useEffect, useMemo, useReducer, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
@@ -67,8 +68,8 @@ const appNameOf = (row, t) => (row.flow_type === 15 ? t('log.workbench_daily') :
 const usageTypeOf = (row, t) => (row.usage_type ? t(`log.usageType.${row.usage_type}`) : '');
 
 // User candidates come from the audit scope, not the shared user directory (F003 decision 6).
-const useSessionUsers = () => {
-    const [options, setOptions] = useState<{ value: number, label: string }[]>([]);
+const useSessionUsers = (initial: { value: number, label: string }[] = []) => {
+    const [options, setOptions] = useState(initial);
     const load = (keyword = '') => {
         getAuditSessionUsersApi(keyword).then(res => setOptions(
             (res || []).filter(u => u.user_id != null).map(u => ({ value: u.user_id, label: u.user_name })),
@@ -101,9 +102,12 @@ export default function AppUseLog() {
     const datePickerLocale = useDatePickerLocale();
     const selectLabels = useSelectLabels()
     const { appConfig } = useContext(locationContext)
+    // List state cached before opening a detail page, so going back keeps page and filters.
+    const [cached] = useState(() => window.LogPage)
+    const [appliedFilters, setAppliedFilters] = useState<FilterState>(cached?.filters ?? INITIAL_FILTERS)
 
     // 20 items per page
-    const { page, pageSize, data: datalist, total, loading, loaded, setPage, filterData } = useTable({}, (param) => {
+    const { page, pageSize, data: datalist, total, loading, loaded, setPage, filterData: loadFiltered } = useTable({ ...cached?.filters }, (param) => {
         return getAuditAppListApi({
             page: page,
             page_size: param.pageSize,
@@ -117,7 +121,11 @@ export default function AppUseLog() {
             usage_type: usageTypeParam(param.usageType),
         })
     });
-    const sessionUsers = useSessionUsers();
+    const sessionUsers = useSessionUsers(cached?.userOptions);
+    const filterData = (next: FilterState) => {
+        setAppliedFilters(next)
+        loadFiltered(next)
+    }
     const processedData = useMemo(() =>
         datalist.map(el => ({
             ...el,
@@ -126,7 +134,7 @@ export default function AppUseLog() {
         [datalist] // Dependency: datalist
     );
 
-    const [filters, dispatch] = useReducer(filterReducer, { ...INITIAL_FILTERS });
+    const [filters, dispatch] = useReducer(filterReducer, { ...appliedFilters });
     const [dateError, setDateError] = useState<DatePickerError | null>(null);
     const [datePickerVersion, setDatePickerVersion] = useState(0);
 
@@ -136,14 +144,13 @@ export default function AppUseLog() {
         setDatePickerVersion(version => version + 1);
         filterData({ ...INITIAL_FILTERS })
     }
-    // Cache page before entering detail page, temporary solution
+    // Cache list state before entering detail page, temporary solution
     const handleCachePage = () => {
-        window.LogPage = page
+        window.LogPage = { page, filters: appliedFilters, userOptions: sessionUsers.options }
     }
     useEffect(() => {
-        const _page = window.LogPage
-        if (_page) {
-            setPage(_page);
+        if (cached) {
+            setPage(cached.page);
             delete window.LogPage
         } else {
             setPage(1);
@@ -163,7 +170,8 @@ export default function AppUseLog() {
             return `Export_${str}${userName}_${formatDate(new Date(), 'yyyy-MM-dd_HH-mm-ss')}.csv`;
         };
 
-        const [startDay, endDay] = filters.dateRange ?? [null, null];
+        // Export what the list shows: the applied filters, not unsearched form edits.
+        const [startDay, endDay] = appliedFilters.dateRange ?? [null, null];
         const selectedStart = startDay ? parseISO(startDay) : null;
         const selectedEnd = endDay ? parseISO(endDay) : null;
         if (selectedStart && selectedEnd && differenceInCalendarDays(selectedEnd, selectedStart) >= 60) {
@@ -186,15 +194,15 @@ export default function AppUseLog() {
         setAuditing(true);
 
         exportCsvDataApi({
-            flow_ids: filters.appName?.length ? filters.appName : undefined,
-            user_ids: filters.userId || undefined,
-            group_ids: filters.userGroup || undefined,
+            flow_ids: appliedFilters.appName?.length ? appliedFilters.appName : undefined,
+            user_ids: appliedFilters.userId || undefined,
+            group_ids: appliedFilters.userGroup || undefined,
             start_date,
             end_date,
-            feedback: filters.feedback || undefined,
-            sensitive_status: filters.sensitive_status || undefined,
-            org: filters.org,
-            usage_type: usageTypeParam(filters.usageType),
+            feedback: appliedFilters.feedback || undefined,
+            sensitive_status: appliedFilters.sensitive_status || undefined,
+            org: appliedFilters.org,
+            usage_type: usageTypeParam(appliedFilters.usageType),
         }).then(async res => {
             const data = [
                 [
@@ -224,7 +232,9 @@ export default function AppUseLog() {
                 // output
                 if ('output_with_input_msg' === category) return `${msg.msg} :${msg.hisValue}`
                 if ('output_with_choose_msg' === category) return `${msg.msg} :${msg.options.find(el => el.id === msg.hisValue)?.label}`
-                const newMsg = typeof msg === 'string' ? msg : (msg.input || msg.msg)
+                let newMsg = typeof msg === 'string' ? msg : (msg.input || msg.msg)
+                // Answers carry hidden citation spans and [Sn] handles; a user may type [S1] on purpose.
+                if (category !== 'question' && typeof newMsg === 'string') newMsg = stripCitationHandles(stripCitationMarkers(newMsg))
                 return /^[=+\-@]/.test(newMsg) ? "'" + newMsg : newMsg
             }
 

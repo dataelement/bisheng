@@ -40,3 +40,14 @@ it('loads the next page on scroll and stops after the final page', async () => {
     await waitFor(() => expect(getApps).toHaveBeenCalledTimes(2));
     expect(getApps).toHaveBeenLastCalledWith({ keyword: '', page: 2, page_size: 10 }, expect.anything());
 });
+it('keeps the label of a selection restored after remounting outside the first page', async () => {
+    getApps.mockImplementation(({ keyword }: { keyword: string }) => Promise.resolve({ data: keyword ? [{ id: 'far', name: 'Far app' }] : [{ id: 'a', name: 'Alpha' }] }));
+    const first = render(<Picker />);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Applications' }), { target: { value: 'Far' } });
+    fireEvent.click(await screen.findByRole('option', { name: 'Far app' }));
+    first.unmount();
+    render(<FilterByApp value={['far']} onChange={() => {}} placeholder="Applications" />);
+    await waitFor(() => expect(getApps).toHaveBeenCalledWith({ keyword: '', page: 1, page_size: 10 }, expect.anything()));
+    expect(screen.getAllByText('Far app', { exact: true })[0]).toBeInTheDocument();
+    expect(screen.queryByText('far', { exact: true })).not.toBeInTheDocument();
+});
