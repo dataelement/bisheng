@@ -294,7 +294,7 @@ class CredentialService:
         expires_at: datetime | None,
         tenant_id: int,
     ) -> None:
-        if scopes != ["knowledge:read"]:
+        if sorted(scopes) not in (["knowledge:read"], ["knowledge:read", "knowledge:write"]):
             raise PersonalTokenScopeInvalidError()
         from datetime import timedelta
 

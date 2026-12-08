@@ -22,7 +22,7 @@ TENANT_PAT_CACHE_KEY = "oapi:tenant:{tenant_id}:pat"
 TENANT_PAT_CACHE_TTL_SECONDS = 5
 
 AUDIT_ACTION_SETTINGS_UPDATE = "open_api.pat.settings.update"
-_AUDITED_FIELDS = ("pat_enabled", "pat_ttl_days", "pat_data_scope")
+_AUDITED_FIELDS = ("pat_enabled", "pat_ttl_days", "pat_data_scope", "pat_write_enabled")
 
 
 def _scope_from_store(value: object) -> str:
@@ -56,6 +56,9 @@ class TenantPatPolicy:
     enabled: bool
     ttl_days: int
     data_scope: str = DATA_SCOPE_ALL
+    # Fails closed everywhere: a missing cache key, a missing row and any
+    # unreadable value all mean "off".
+    write_enabled: bool = False
 
 
 class TenantSettingService:
@@ -69,6 +72,7 @@ class TenantSettingService:
                 enabled=bool(cached["enabled"]),
                 ttl_days=int(cached["ttl_days"]),
                 data_scope=_scope_from_cache(cached),
+                write_enabled=bool(cached.get("write_enabled", False)),
             )
 
         row = await TenantSettingRepository.get(tenant_id)
@@ -76,10 +80,16 @@ class TenantSettingService:
             enabled=bool(row.pat_enabled) if row is not None else False,
             ttl_days=int(row.pat_ttl_days) if row is not None else DEFAULT_PAT_TTL_DAYS,
             data_scope=_scope_from_store(row.pat_data_scope) if row is not None else DATA_SCOPE_ALL,
+            write_enabled=bool(getattr(row, "pat_write_enabled", False)) if row is not None else False,
         )
         await redis.aset(
             key,
-            {"enabled": policy.enabled, "ttl_days": policy.ttl_days, "data_scope": policy.data_scope},
+            {
+                "enabled": policy.enabled,
+                "ttl_days": policy.ttl_days,
+                "data_scope": policy.data_scope,
+                "write_enabled": policy.write_enabled,
+            },
             expiration=TENANT_PAT_CACHE_TTL_SECONDS,
         )
         return policy
@@ -91,6 +101,7 @@ class TenantSettingService:
             enabled=bool(row.pat_enabled) if row is not None else False,
             ttl_days=int(row.pat_ttl_days) if row is not None else DEFAULT_PAT_TTL_DAYS,
             data_scope=_scope_from_store(row.pat_data_scope) if row is not None else DATA_SCOPE_ALL,
+            write_enabled=bool(getattr(row, "pat_write_enabled", False)) if row is not None else False,
         )
 
     @classmethod
@@ -103,6 +114,7 @@ class TenantSettingService:
             effective_enabled=deployment_enabled and policy.enabled,
             pat_ttl_days=policy.ttl_days,
             data_scope=policy.data_scope,
+            pat_write_enabled=policy.write_enabled,
         )
 
     @classmethod
@@ -119,6 +131,7 @@ class TenantSettingService:
             "pat_enabled": bool(row.pat_enabled),
             "pat_ttl_days": int(row.pat_ttl_days),
             "pat_data_scope": _scope_from_store(row.pat_data_scope),
+            "pat_write_enabled": bool(row.pat_write_enabled),
         }
         row.pat_enabled = request.pat_enabled
         row.pat_ttl_days = request.pat_ttl_days
@@ -126,10 +139,13 @@ class TenantSettingService:
             # Absent means "keep the stored value" — never substitute a default
             # here, or a stale admin console would silently widen the scope.
             row.pat_data_scope = request.data_scope
+        if request.write_enabled is not None:
+            row.pat_write_enabled = request.write_enabled
         after = {
             "pat_enabled": bool(row.pat_enabled),
             "pat_ttl_days": int(row.pat_ttl_days),
             "pat_data_scope": _scope_from_store(row.pat_data_scope),
+            "pat_write_enabled": bool(row.pat_write_enabled),
         }
         await TenantSettingRepository.save(row)
         await cls.invalidate(tenant_id)

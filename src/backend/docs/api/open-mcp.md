@@ -26,7 +26,7 @@ scope、租户、数据范围和资源权限判定。`tools/list` 只返回当�
 |---|---|---|
 | 服务账号自身身份（S） | `Authorization: Bearer <API_KEY>` | 由 API Key 的 `knowledge:read` / `knowledge:write` scope 决定 |
 | 服务账号委托身份（D） | 上述 header + `X-On-Behalf-Of: <BISHENG_PLATFORM_USER_ID>` | 另需凭据允许委托，按被代表用户执行 |
-| PAT | `Authorization: Bearer <PAT>` | 仅可发现和调用 3 个 `knowledge:read` 工具 |
+| PAT | `Authorization: Bearer <PAT>` | 默认只可发现和调用 3 个 `knowledge:read` 工具；租户打开写开关（`pat_write_enabled`）后，**MCP 专用令牌位**签发的令牌还带 `knowledge:write`，可再调用创建、更新、上传 3 个工具；删除类始终不开放 |
 
 PAT 直接调用开放 API 的 HTTP 接口时同样只能调用 3 个：`GET /api/v2/filelib/`（知识库列表）、`GET /api/v2/filelib/file/list`（文件列表）、`POST /api/v2/filelib/retrieve`（检索）。调用其他接口（服务端作答、问答查询、问答详情、引用查询、下载统计文件、全部写入类接口）返回 HTTP 403、错误码 26050，不执行业务逻辑；服务账号和委托身份不受影响。
 
@@ -215,7 +215,8 @@ export BISHENG_API_KEY='<full-scope-api-key>'
   --arguments-json '{"type":0,"page_size":1}'
 ```
 
-PAT 预期只看到 `bisheng_knowledge_list`、`bisheng_knowledge_retrieve` 和
-`bisheng_knowledge_file_list`，验证时显式传 `--expected-profile pat`。对于有意收窄 scope
+PAT 默认只看到 `bisheng_knowledge_list`、`bisheng_knowledge_retrieve` 和
+`bisheng_knowledge_file_list`，验证时显式传 `--expected-profile pat`；租户写开关打开且令牌带写权限时，
+另外看到 `bisheng_knowledge_create`、`bisheng_knowledge_update`、`bisheng_knowledge_file_upload`，传 `--expected-profile pat-write`。对于有意收窄 scope
 的 API Key，可使用 `--expected-profile scope-filtered` 仅做诊断；该模式不构成 10 工具
 发布验收证据。验收写入工具时必须使用专用测试租户和可清理数据，不要用本脚本扩展写操作。

@@ -28,6 +28,7 @@ from bisheng.open_api.domain.services.credential_service import CredentialServic
 from bisheng.open_api.domain.services.tenant_setting_service import TenantSettingService
 
 PERSONAL_TOKEN_SCOPE = "knowledge:read"
+PERSONAL_TOKEN_WRITE_SCOPE = "knowledge:write"
 PERSONAL_TOKEN_NAME = "Personal access token"
 
 # A personal token occupies one slot per purpose. Issuing one purpose revokes
@@ -85,6 +86,17 @@ class PersonalTokenService:
             ttl_days=ttl_days,
         )
 
+    @staticmethod
+    def _scopes_for(purpose: TokenPurpose, *, write_enabled: bool) -> list[str]:
+        """Only the MCP slot can carry write, and only while the tenant switch is on.
+
+        The self-signed slot is handed to whatever tool the employee pastes it
+        into, so it stays read-only no matter what the switch says.
+        """
+        if purpose == TOKEN_PURPOSE_MCP and write_enabled:
+            return [PERSONAL_TOKEN_SCOPE, PERSONAL_TOKEN_WRITE_SCOPE]
+        return [PERSONAL_TOKEN_SCOPE]
+
     @classmethod
     async def issue(
         cls,
@@ -118,7 +130,7 @@ class PersonalTokenService:
             subject_id=user_id,
             request=KeyIssueRequest(
                 name=PURPOSE_TOKEN_NAMES[purpose],
-                scopes=[PERSONAL_TOKEN_SCOPE],
+                scopes=cls._scopes_for(purpose, write_enabled=setting.pat_write_enabled),
                 expires_at=datetime.now() + timedelta(days=ttl_days),
             ),
             created_by=operator.user_id,

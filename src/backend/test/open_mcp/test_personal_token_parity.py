@@ -69,23 +69,59 @@ def test_personal_token_tools_and_endpoints_require_the_same_scope_and_modes():
         assert marker.modes == tool.modes, tool.name
 
 
-def test_personal_token_is_read_only_on_both_paths():
+PAT_WRITE_TOOLS = {
+    "bisheng_knowledge_create",
+    "bisheng_knowledge_update",
+    "bisheng_knowledge_file_upload",
+}
+NEVER_FOR_PAT = {
+    "bisheng_knowledge_delete",
+    "bisheng_knowledge_clear",
+    "bisheng_knowledge_file_delete",
+    "bisheng_knowledge_files_delete",
+}
+
+
+def test_personal_token_write_surface_is_exactly_create_update_upload_on_both_paths():
+    """写权限只开 3 个，两条路径一致；删除类 4 个无论令牌带什么权限位都不开。"""
     for key, marker in _http_endpoints().items():
-        if marker.pat_allowed:
-            assert marker.scope == "knowledge:read", key
+        if marker.pat_allowed and marker.scope != "knowledge:read":
+            assert marker.scope == "knowledge:write", key
+    mcp_write = {tool.name for tool in TOOL_DEFINITIONS if tool.allow_pat and tool.scope == "knowledge:write"}
+    assert mcp_write == PAT_WRITE_TOOLS
     for tool in TOOL_DEFINITIONS:
-        if tool.allow_pat:
-            assert tool.scope == "knowledge:read", tool.name
+        if tool.name in NEVER_FOR_PAT:
+            assert not tool.allow_pat, tool.name
+    delete_routes = {
+        (TOOL_REGISTRY[name].source_method, TOOL_REGISTRY[name].source_route) for name in NEVER_FOR_PAT
+    }
+    endpoints = _http_endpoints()
+    for key in delete_routes:
+        assert not endpoints[key].pat_allowed, key
 
 
-def test_personal_token_discovers_only_what_http_allows():
+def test_personal_token_with_write_discovers_only_what_http_allows():
     http_allowed = {key for key, marker in _http_endpoints().items() if marker.pat_allowed}
     visible = {
         (TOOL_REGISTRY[tool.name].source_method, TOOL_REGISTRY[tool.name].source_route)
-        for tool in list_tools_for(_principal(actor_kind="natural_person", scopes=frozenset({"knowledge:read"})))
+        for tool in list_tools_for(_principal(actor_kind="natural_person"))
     }
 
     assert visible == http_allowed
+
+
+def test_read_only_personal_token_still_sees_only_the_read_tools():
+    names = {tool.name for tool in list_tools_for(_principal(actor_kind="natural_person", scopes=frozenset({"knowledge:read"})))}
+
+    assert names == {tool.name for tool in TOOL_DEFINITIONS if tool.allow_pat and tool.scope == "knowledge:read"}
+    assert not names & PAT_WRITE_TOOLS
+
+
+def test_personal_token_with_write_sees_the_three_write_tools_and_no_delete_tool():
+    names = {tool.name for tool in list_tools_for(_principal(actor_kind="natural_person"))}
+
+    assert PAT_WRITE_TOOLS <= names
+    assert not names & NEVER_FOR_PAT
 
 
 @pytest.mark.parametrize("tool_name", sorted(tool.name for tool in TOOL_DEFINITIONS if not tool.allow_pat))
