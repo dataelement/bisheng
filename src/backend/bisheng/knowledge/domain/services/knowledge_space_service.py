@@ -75,6 +75,7 @@ from bisheng.core.storage.minio.minio_manager import get_minio_storage_sync
 from bisheng.database.models.department import DepartmentDao, UserDepartmentDao
 from bisheng.database.models.group_resource import ResourceTypeEnum
 from bisheng.database.models.tag import Tag, TagBusinessTypeEnum, TagDao
+from bisheng.database.models.user_group import UserGroupDao
 from bisheng.knowledge.application.model_reference import KnowledgeModelReferenceApplication
 from bisheng.knowledge.domain.knowledge_rag import KnowledgeRag
 from bisheng.knowledge.domain.models.department_knowledge_space import (
@@ -1983,7 +1984,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
             removed_user_ids = {
                 member.user_id for member in removed_members if member.user_role != UserRoleEnum.CREATOR
             }
-            removed_user_ids.update(await self._authorized_space_user_ids(space_id))
+            removed_user_ids.update(await self._authorized_space_user_ids(space_id, ordinary_only=True))
             child_resources = await self._list_space_child_resources(space_id)
             await self.__class__.clear_space_authorization_for_private(
                 space=space,
@@ -2803,10 +2804,57 @@ class KnowledgeSpaceService(KnowledgeUtils):
                 space_id,
             )
 
-    @staticmethod
-    async def _authorized_space_user_ids(space_id: int) -> set[int]:
-        del space_id
-        return set()
+    async def _authorized_space_user_ids(self, space_id: int, *, ordinary_only: bool = False) -> set[int]:
+        """Users who can see the space through its Grant roster, for best-effort notices.
+
+        Call before deletion/privatization clears the roster. ``ordinary_only`` keeps
+        only the sources a private switch removes. Tenant-wide sources are not
+        expanded, so a whole-tenant grant never fans out to every user.
+        """
+        try:
+            adapter = await get_f048_resource_adapter("knowledge_space")
+            target = await adapter.resolve_permission_target(
+                resource_type="knowledge_space",
+                resource_id=str(space_id),
+                actor=await self._permission_actor(),
+                action="visible",
+            )
+            runtime = await get_f048_runtime()
+            sources = await runtime.read_effective_action_sources(target=target, action="visible")
+
+            user_ids: set[int] = set()
+            exact_dept_ids: set[int] = set()
+            subtree_dept_ids: set[int] = set()
+            group_keys: set[tuple[int, bool]] = set()  # (group_id, admins rather than members)
+            for source in sources:
+                if (ordinary_only and source.protected) or not source.subject_id.isdigit():
+                    continue
+                subject_id = int(source.subject_id)
+                if source.subject_type == "user":
+                    user_ids.add(subject_id)
+                elif source.subject_type == "department":
+                    if source.include_children or source.userset_relation == "subtree_member":
+                        subtree_dept_ids.add(subject_id)
+                    else:
+                        exact_dept_ids.add(subject_id)
+                elif source.subject_type == "user_group":
+                    group_keys.add((subject_id, source.userset_relation == "admin"))
+
+            for department in await DepartmentDao.aget_by_ids(sorted(subtree_dept_ids)):
+                exact_dept_ids.add(int(department.id))
+                if department.path:
+                    exact_dept_ids.update(await DepartmentDao.aget_subtree_ids(department.path))
+            if exact_dept_ids:
+                user_ids.update(await UserDepartmentDao.aget_user_ids_by_department_ids(sorted(exact_dept_ids)))
+            if group_keys:
+                for row in await UserGroupDao.aget_group_users(sorted({group_id for group_id, _ in group_keys})):
+                    if row.user_id is not None and (int(row.group_id), bool(row.is_group_admin)) in group_keys:
+                        user_ids.add(int(row.user_id))
+            return user_ids
+        except Exception:
+            # A notice must never block the delete/private operation itself.
+            _logger.exception("failed to resolve knowledge-space grant users for notices: space_id=%s", space_id)
+            return set()
 
     async def _enrich_with_version_info(self, items: list[KnowledgeFile]) -> list[KnowledgeFile]:
         """Attach version_no / is_multi_version / has_similar to file items in-place.

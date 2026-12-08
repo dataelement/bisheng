@@ -1405,6 +1405,20 @@ class UserDepartmentDao:
             return result.all()
 
     @classmethod
+    async def aget_user_ids_by_department_ids(cls, department_ids: list[int]) -> set[int]:
+        """Distinct members (any primary flag) of the given departments, one query per 500 ids."""
+        user_ids: set[int] = set()
+        async with get_async_db_session() as session:
+            for start in range(0, len(department_ids), 500):
+                result = await session.exec(
+                    select(UserDepartment.user_id)
+                    .where(UserDepartment.department_id.in_(department_ids[start : start + 500]))
+                    .distinct()
+                )
+                user_ids.update(_normalize_id_scalar_rows(result.all()))
+        return user_ids
+
+    @classmethod
     async def aget_primary_department_paths_by_user_ids(
         cls,
         user_ids: list[int],
