@@ -364,6 +364,20 @@ class UserService:
     def get_error_password_key(user_id: int) -> str:
         return USER_PASSWORD_ERROR.format(int(user_id))
 
+    @staticmethod
+    def _home_tenant_id(user_id: int) -> int | None:
+        """Home tenant for login-time audit rows, which are written before any tenant context exists."""
+        if not user_id:
+            return None
+        from bisheng.database.models.tenant import UserTenantDao
+
+        try:
+            active = UserTenantDao.get_active_user_tenant(user_id)
+        except Exception:
+            logger.opt(exception=True).warning("login audit home tenant lookup failed user_id={}", user_id)
+            return None
+        return active.tenant_id if active else None
+
     @classmethod
     def _audit_login_failure(
         cls, request, *, account: str, reason: str, user_id: int = 0, source: str = "密码登录"
@@ -371,7 +385,10 @@ class UserService:
         from bisheng.api.services.audit_log import AuditLogService
         from bisheng.utils import get_request_ip
 
+        home_tenant_id = cls._home_tenant_id(user_id)
         AuditLogService.record(
+            tenant_id=home_tenant_id,
+            operator_tenant_id=home_tenant_id,
             operator_id=user_id,
             operator_name=account if user_id else "system",
             system_id="system",
@@ -388,6 +405,8 @@ class UserService:
         from bisheng.utils import get_request_ip
 
         AuditLogService.record(
+            tenant_id=cls._home_tenant_id(db_user.user_id),
+            operator_tenant_id=DEFAULT_TENANT_ID,  # system trigger, spec §5.4
             operator_id=0,
             operator_name="system",
             system_id="system",

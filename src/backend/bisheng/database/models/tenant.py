@@ -782,6 +782,14 @@ class UserTenantDao:
     # -----------------------------------------------------------------------
 
     @classmethod
+    def get_active_user_tenant(cls, user_id: int) -> UserTenant | None:
+        """Sync form of ``aget_active_user_tenant``."""
+        with bypass_tenant_filter(), get_sync_db_session() as session:
+            return session.exec(
+                select(UserTenant).where(UserTenant.user_id == user_id, UserTenant.is_active == 1)
+            ).first()
+
+    @classmethod
     async def aget_active_user_tenant(cls, user_id: int) -> UserTenant | None:
         """Return the user's current active leaf UserTenant, or None."""
         with bypass_tenant_filter():

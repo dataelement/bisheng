@@ -1063,7 +1063,10 @@ async def change_password_public(
     clear_error_password_key(user_info.user_id)
     from bisheng.api.services.audit_log import AuditLogService
 
+    home_tenant_id = UserService._home_tenant_id(user_info.user_id)  # unauthenticated: no tenant context
     AuditLogService.record(
+        tenant_id=home_tenant_id,
+        operator_tenant_id=home_tenant_id,
         operator_id=user_info.user_id,
         operator_name=user_info.user_name,
         system_id="system",
