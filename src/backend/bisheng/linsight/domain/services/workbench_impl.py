@@ -2555,7 +2555,7 @@ class LinsightWorkbenchImpl:
             return []
         code_config = ToolExecutor.parse_preset_extra(bisheng_code_tool, tool_type)
         executor_type = code_config.get("type") or "local"
-        if executor_type not in {"local", "container", "e2b"}:
+        if executor_type not in {"local", "container", "e2b", "boxd"}:
             raise SandboxConfigurationError()
         # Normalize the default before the factory selects config[executor_type].
         code_config["type"] = executor_type
@@ -2571,11 +2571,11 @@ class LinsightWorkbenchImpl:
         elif executor_type == "container":
             executor_config["keep_session"] = True
             executor_config["timeout"] = 3600
-        elif executor_type == "e2b":
+        elif executor_type in ("e2b", "boxd"):
             executor_config["timeout"] = 3600
             executor_config["keep_sandbox"] = True
-            # E2B eagerly reads this copy-in set. Local uses the task directory
-            # directly; container copies its working set at run().
+            # E2B and boxd eagerly read this copy-in set. Local uses the task
+            # directory directly; container copies its working set at run().
             executor_config["file_list"] = build_e2b_file_list(file_dir)
 
         bisheng_code_tool = GptsTools(**bisheng_code_tool.model_dump())

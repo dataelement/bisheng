@@ -780,7 +780,7 @@
   "28007": "The code node's return value is larger than 4 MB. Return less data.",
   "28008": "The code node ran but returned no result. Check that main returns normally instead of exiting the process.",
   "28009": "A sandbox address must be http or https, include a hostname and a legal port. Empty addresses are not allowed. After a trailing slash is removed, addresses cannot repeat. At most 32 addresses are allowed.",
-  "28010": "The deep research code executor configuration is invalid. Contact your administrator to check the local, container, or e2b configuration, then try again.",
+  "28010": "The deep research code executor configuration is invalid. Contact your administrator to check the local, container, e2b, or boxd configuration, then try again.",
   "28101": "Invalid OAuth2 request parameters.",
   "28102": "OAuth2 client not found.",
   "28103": "This OAuth2 client is currently disabled.",

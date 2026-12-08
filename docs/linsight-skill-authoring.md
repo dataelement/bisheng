@@ -154,8 +154,8 @@ Root 租户的技能不会下放给子租户，每个租户都要各导一份。
 - 最后两轮工具会收窄到 `write_file`/`edit_file`/`export_*`（`resilience_middleware`），
   代码执行器被拦掉 —— 交付物要尽早产出，不要拖到收尾。
 
-> ⚠️ **E2B 沙箱模式下技能包结构性不可见 —— 三个内置包共同的失效前提。**
-> copy-in 的文件清单在工具初始化时快照，早于技能物化（`e2b_executor.py` 的
+> ⚠️ **E2B / boxd 沙箱模式下技能包结构性不可见 —— 三个内置包共同的失效前提。**
+> copy-in 的文件清单在工具初始化时快照，早于技能物化（`e2b_executor.py`、`boxd_executor.py` 的
 > `path_namespace_rules(include_skills=False)`），且 `_materialize_working_set` 目前直接返回空。
 > 结果是沙箱里 `skills/` 整个不存在，调包内脚本必 `FileNotFoundError`；单次执行上限也从本地的
 > 600 秒（`local_executor.py:25`）降到 **300 秒**（`e2b_executor.py:32`）。
