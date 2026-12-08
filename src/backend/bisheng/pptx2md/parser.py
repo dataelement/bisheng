@@ -131,12 +131,26 @@ def has_meaningful_shape_text(text: str) -> bool:
     return True
 
 
+# Content placeholders hold the slide body; an empty <p:ph idx="1"/> resolves to OBJECT.
+BODY_PLACEHOLDER_TYPES = {
+    PP_PLACEHOLDER.BODY,
+    PP_PLACEHOLDER.OBJECT,
+    PP_PLACEHOLDER.VERTICAL_BODY,
+    PP_PLACEHOLDER.VERTICAL_OBJECT,
+}
+# Footer, slide number and date repeat on every slide and carry no knowledge content.
+DECORATIVE_PLACEHOLDER_TYPES = {PP_PLACEHOLDER.FOOTER, PP_PLACEHOLDER.SLIDE_NUMBER, PP_PLACEHOLDER.DATE}
+
+
 def is_text_block(config: ConversionConfig, shape):
     if shape.has_text_frame and has_meaningful_shape_text(shape.text):
         if shape.shape_type == MSO_SHAPE_TYPE.TEXT_BOX:
             return True
-        if shape.is_placeholder and shape.placeholder_format.type == PP_PLACEHOLDER.BODY:
-            return True
+        if shape.is_placeholder:
+            if shape.placeholder_format.type in BODY_PLACEHOLDER_TYPES:
+                return True
+            if shape.placeholder_format.type in DECORATIVE_PLACEHOLDER_TYPES:
+                return False
         if len(shape.text) > config.min_block_size:
             return True
         if shape.shape_type in {MSO_SHAPE_TYPE.AUTO_SHAPE, MSO_SHAPE_TYPE.FREEFORM}:
