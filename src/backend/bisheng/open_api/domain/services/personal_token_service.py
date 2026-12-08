@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from typing import Literal
 
 from bisheng.common.errcode.open_api import PersonalTokenDisabledError, PersonalTokenHolderInvalidError
 from bisheng.common.services.config_service import settings
@@ -29,12 +30,47 @@ from bisheng.open_api.domain.services.tenant_setting_service import TenantSettin
 PERSONAL_TOKEN_SCOPE = "knowledge:read"
 PERSONAL_TOKEN_NAME = "Personal access token"
 
+# A personal token occupies one slot per purpose. Issuing one purpose revokes
+# only the previous token of that purpose, so the token the employee signs for
+# the AI assistant and the one an external service issues on their behalf can
+# coexist instead of overwriting each other.
+TokenPurpose = Literal["self", "mcp"]
+
+TOKEN_PURPOSE_SELF: TokenPurpose = "self"
+TOKEN_PURPOSE_MCP: TokenPurpose = "mcp"
+
+# The purpose travels in ``api_credential.name`` — no schema change, and no
+# new credential kind: both slots stay ``natural_person`` credentials with the
+# ``bs-pat-`` prefix.
+PURPOSE_TOKEN_NAMES: dict[TokenPurpose, str] = {
+    TOKEN_PURPOSE_SELF: PERSONAL_TOKEN_NAME,
+    TOKEN_PURPOSE_MCP: "MCP access token",
+}
+
+# Audit action prefixes per purpose. The self-signed slot keeps its historical
+# action names so existing audit queries keep working.
+PURPOSE_AUDIT_PREFIXES: dict[TokenPurpose, str] = {
+    TOKEN_PURPOSE_SELF: "open_api.pat",
+    TOKEN_PURPOSE_MCP: "open_api.mcp_token",
+}
+
+# Reverse lookup: which purpose a stored credential belongs to. A credential
+# created before the split — or one outside these two slots — has no purpose
+# and keeps the generic audit action.
+TOKEN_NAME_PURPOSES: dict[str, TokenPurpose] = {name: purpose for purpose, name in PURPOSE_TOKEN_NAMES.items()}
+
 
 class PersonalTokenService:
     @classmethod
-    async def status(cls, *, tenant_id: int, user_id: int) -> PersonalTokenStatus:
+    async def status(
+        cls,
+        *,
+        tenant_id: int,
+        user_id: int,
+        purpose: TokenPurpose = TOKEN_PURPOSE_SELF,
+    ) -> PersonalTokenStatus:
         setting = await TenantSettingService.get_response(tenant_id)
-        token = await cls._current_item(tenant_id=tenant_id, user_id=user_id)
+        token = await cls._current_item(tenant_id=tenant_id, user_id=user_id, purpose=purpose)
         holder_is_admin = await cls._is_admin(user_id, tenant_id)
         ttl_days = setting.pat_ttl_days
         if holder_is_admin:
@@ -50,7 +86,14 @@ class PersonalTokenService:
         )
 
     @classmethod
-    async def issue(cls, *, tenant_id: int, user_id: int, operator) -> PersonalTokenIssued:
+    async def issue(
+        cls,
+        *,
+        tenant_id: int,
+        user_id: int,
+        operator,
+        purpose: TokenPurpose = TOKEN_PURPOSE_SELF,
+    ) -> PersonalTokenIssued:
         setting = await TenantSettingService.get_response(tenant_id)
         if not setting.effective_enabled:
             raise PersonalTokenDisabledError()
@@ -60,19 +103,21 @@ class PersonalTokenService:
         if holder_is_admin:
             ttl_days = min(ttl_days, settings.open_api.pat_admin_ttl_days)
 
+        audit_prefix = PURPOSE_AUDIT_PREFIXES[purpose]
         await cls._revoke_active(
             tenant_id=tenant_id,
             user_id=user_id,
             reason=REVOKE_REASON_REGENERATED,
             operator=operator,
-            action="open_api.pat.regenerate",
+            action=f"{audit_prefix}.regenerate",
+            purpose=purpose,
         )
         issued = await CredentialService.issue(
             tenant_id=tenant_id,
             subject_kind=SUBJECT_KIND_NATURAL_PERSON,
             subject_id=user_id,
             request=KeyIssueRequest(
-                name=PERSONAL_TOKEN_NAME,
+                name=PURPOSE_TOKEN_NAMES[purpose],
                 scopes=[PERSONAL_TOKEN_SCOPE],
                 expires_at=datetime.now() + timedelta(days=ttl_days),
             ),
@@ -80,21 +125,31 @@ class PersonalTokenService:
         )
         await cls._audit(
             operator,
-            "open_api.pat.create",
+            f"{audit_prefix}.create",
             credential_id=issued.id,
             holder=holder,
             key_mask=issued.key_mask,
+            purpose=purpose,
         )
         return PersonalTokenIssued(**issued.model_dump(), holder_is_admin=holder_is_admin)
 
     @classmethod
-    async def revoke_self(cls, *, tenant_id: int, user_id: int, operator) -> int:
+    async def revoke_self(
+        cls,
+        *,
+        tenant_id: int,
+        user_id: int,
+        operator,
+        purpose: TokenPurpose = TOKEN_PURPOSE_SELF,
+    ) -> int:
+        audit_prefix = PURPOSE_AUDIT_PREFIXES[purpose]
         return await cls._revoke_active(
             tenant_id=tenant_id,
             user_id=user_id,
             reason=REVOKE_REASON_MANUAL,
             operator=operator,
-            action="open_api.pat.delete",
+            action=f"{audit_prefix}.delete",
+            purpose=purpose,
         )
 
     @classmethod
@@ -112,6 +167,7 @@ class PersonalTokenService:
             reason=REVOKE_REASON_MANUAL,
             operator=operator,
             action="open_api.pat.revoke_holder",
+            purpose=None,
         )
 
     @classmethod
@@ -123,11 +179,7 @@ class PersonalTokenService:
         operator,
     ) -> KeyItem:
         row = await CredentialRepository.get(credential_id)
-        if (
-            row is None
-            or row.tenant_id != tenant_id
-            or row.subject_kind != SUBJECT_KIND_NATURAL_PERSON
-        ):
+        if row is None or row.tenant_id != tenant_id or row.subject_kind != SUBJECT_KIND_NATURAL_PERSON:
             from bisheng.common.errcode.open_api import ApiCredentialNotFoundError
 
             raise ApiCredentialNotFoundError()
@@ -137,12 +189,17 @@ class PersonalTokenService:
             credential_id,
             reason=REVOKE_REASON_MANUAL,
         )
+        # The admin path knows which slot it revoked from the stored name, so
+        # the audit lands under the same action prefix the slot itself uses.
+        purpose = TOKEN_NAME_PURPOSES.get(row.name)
+        audit_prefix = PURPOSE_AUDIT_PREFIXES.get(purpose, PURPOSE_AUDIT_PREFIXES[TOKEN_PURPOSE_SELF])
         await cls._audit(
             operator,
-            "open_api.pat.revoke",
+            f"{audit_prefix}.revoke",
             credential_id=row.id,
             holder=await cls._holder_record(row.subject_id),
             key_mask=row.key_mask,
+            purpose=purpose,
         )
         return item
 
@@ -176,11 +233,13 @@ class PersonalTokenService:
         )
         await CredentialService.invalidate_cache(row.token_hash for row, _old in migrated)
         for row, old_tenant_id in migrated:
+            purpose = TOKEN_NAME_PURPOSES.get(row.name)
+            audit_prefix = PURPOSE_AUDIT_PREFIXES.get(purpose, PURPOSE_AUDIT_PREFIXES[TOKEN_PURPOSE_SELF])
             await AuditLogDao.ainsert_v2(
                 tenant_id=tenant_id,
                 operator_id=user_id,
                 operator_tenant_id=tenant_id,
-                action="open_api.pat.tenant_migrate",
+                action=f"{audit_prefix}.tenant_migrate",
                 target_type="api_credential",
                 target_id=str(row.id),
                 metadata={
@@ -190,6 +249,7 @@ class PersonalTokenService:
                     "old_tenant_id": old_tenant_id,
                     "new_tenant_id": tenant_id,
                     "key_mask": row.key_mask,
+                    "purpose": purpose,
                 },
             )
         return len(migrated)
@@ -203,11 +263,19 @@ class PersonalTokenService:
         reason: str,
         operator,
         action: str,
+        purpose: TokenPurpose | None = None,
     ) -> int:
+        """Revoke the holder's active tokens.
+
+        ``purpose`` narrows the revocation to one slot; ``None`` revokes every
+        personal token of the holder (admin-side revocation).
+        """
+
         rows = await CredentialRepository.revoke_natural_person(
             tenant_id=tenant_id,
             user_id=user_id,
             reason=reason,
+            name=PURPOSE_TOKEN_NAMES[purpose] if purpose else None,
         )
         await CredentialService.invalidate_cache(row.token_hash for row in rows)
         for row in rows:
@@ -217,6 +285,7 @@ class PersonalTokenService:
                 credential_id=row.id,
                 holder=await cls._holder_record(user_id),
                 key_mask=row.key_mask,
+                purpose=purpose,
             )
         return len(rows)
 
@@ -242,11 +311,18 @@ class PersonalTokenService:
         return await _check_is_global_super(user_id) or await is_tenant_admin(user_id, tenant_id)
 
     @classmethod
-    async def _current_item(cls, *, tenant_id: int, user_id: int) -> KeyItem | None:
+    async def _current_item(
+        cls,
+        *,
+        tenant_id: int,
+        user_id: int,
+        purpose: TokenPurpose = TOKEN_PURPOSE_SELF,
+    ) -> KeyItem | None:
         rows = await CredentialRepository.list_by_subject(
             SUBJECT_KIND_NATURAL_PERSON,
             user_id,
             include_revoked=False,
+            name=PURPOSE_TOKEN_NAMES[purpose],
         )
         row = next((item for item in rows if item.tenant_id == tenant_id), None)
         return KeyItem.from_row(row) if row is not None else None
@@ -267,6 +343,8 @@ class PersonalTokenService:
             is_valid=row.is_valid_at(datetime.now()),
             holder_is_admin=await cls._is_admin(row.subject_id, row.tenant_id),
             create_time=row.create_time,
+            purpose=TOKEN_NAME_PURPOSES.get(row.name),
+            name=row.name,
         )
 
     @staticmethod
@@ -277,6 +355,7 @@ class PersonalTokenService:
         credential_id: int,
         holder: NaturalPersonRecord,
         key_mask: str,
+        purpose: TokenPurpose | None = None,
     ) -> None:
         tenant_id = get_current_tenant_id() or operator.tenant_id
         await AuditLogDao.ainsert_v2(
@@ -292,5 +371,6 @@ class PersonalTokenService:
                 "subject_kind": SUBJECT_KIND_NATURAL_PERSON,
                 "subject_id": holder.user_id,
                 "key_mask": key_mask,
+                "purpose": purpose,
             },
         )

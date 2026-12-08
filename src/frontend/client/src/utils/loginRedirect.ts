@@ -1,4 +1,5 @@
 import { getPlatformAdminPanelUrl } from './platformAdminUrl';
+import { isQwenWorkClient } from './qwenworkBridge';
 
 /**
  * Single implementation of "send this browser to the login page, and bring it
@@ -22,8 +23,8 @@ export const LOGIN_PATHNAME_AT_KEY = 'LOGIN_PATHNAME_AT';
 /** Auth-state sentinel dropped on the way out, mirroring the 401 interceptor. */
 const AUTH_STATE_KEY = 'bs:auth-state';
 
-/** Set once we hand the document over, so concurrent 401s can't double-navigate. */
-let redirecting = false;
+/** One check or navigation per document, even when many requests fail together. */
+let loginHandoff: 'idle' | 'checking-qwenwork' | 'navigating' = 'idle';
 
 /**
  * The full location to come back to: pathname + query + hash.
@@ -88,10 +89,24 @@ export function redirectToLogin(
   returnTo: string = buildReturnTo(),
   { force = false }: { force?: boolean } = {},
 ): void {
-  if (redirecting && !force) {
+  if (loginHandoff !== 'idle' && !force) {
     return;
   }
-  redirecting = true;
+  if (!force && isQwenWorkClient()) {
+    loginHandoff = 'checking-qwenwork';
+    void import('~/api/qwenworkProbe')
+      .then(({ sendQwenWorkProbe }) => sendQwenWorkProbe('check'))
+      .catch(() => console.warn('QwenWork SSO probe could not start'))
+      .finally(() => {
+        if (loginHandoff === 'checking-qwenwork') navigateToLogin(returnTo);
+      });
+    return;
+  }
+  navigateToLogin(returnTo);
+}
+
+function navigateToLogin(returnTo: string): void {
+  loginHandoff = 'navigating';
 
   // Drop the auth-state sentinel so the next successful /user/info is treated
   // as a fresh session and re-applies admin-configured chat defaults.
@@ -107,5 +122,5 @@ export function redirectToLogin(
 
 /** Test-only: reset the one-shot guard between cases. */
 export function __resetRedirectGuardForTests(): void {
-  redirecting = false;
+  loginHandoff = 'idle';
 }

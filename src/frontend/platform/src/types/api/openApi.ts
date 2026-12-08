@@ -159,6 +159,11 @@ export interface PersonalTokenLedgerItem {
   is_valid: boolean
   holder_is_admin: boolean
   create_time: string | null
+  // Which slot the token belongs to: "self" for the token the employee signs
+  // for their own AI assistant, "mcp" for the one an external connector
+  // issues on their behalf. Null for a credential created before the split.
+  purpose: string | null
+  name: string
 }
 
 export interface PersonalTokenLedgerPage {

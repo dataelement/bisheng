@@ -10,6 +10,7 @@ import type * as t from '~/types/chat/types';
 // 报错的时候是否弹窗
 type ErrorOptions = {
   showError?: boolean;
+  skip401Redirect?: boolean;
   /** When true, the interceptor will NOT auto-redirect on 403. The caller handles it. */
   skip403Redirect?: boolean;
   /** Best-effort requests may fail without covering the entire workbench. */
@@ -232,7 +233,7 @@ customAxios.interceptors.response.use(
       return Promise.reject(error);
     }
 
-    if (error.response.status === 401 && !originalRequest._retry) {
+    if (error.response.status === 401 && !originalRequest._retry && !originalRequest.skip401Redirect) {
       console.warn('401 error, refreshing token');
       originalRequest._retry = true;
 
