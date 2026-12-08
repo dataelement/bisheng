@@ -1,5 +1,6 @@
 import type { TaskModeSkill } from "~/store/linsight";
 import type { SelectedAgentTool, SelectedOrgKb } from "~/store/modeltype";
+import { asKnowledgeSpaces } from "~/utils/knowledgeTagSelection";
 
 /** Draft the phone hands to a page that is already on blank `/c/new`. */
 export type PreparedMobileHostSend = {
@@ -86,10 +87,10 @@ export function prepareMobileHostSend(draft: unknown): PreparedMobileHostSend {
       return [{ id, tool_key: toolKey, name: textOf(tool.name) || undefined }];
     }),
   }].filter((group) => group.children.length > 0);
-  const knowledge: SelectedOrgKb[] = [
-    ...stringList(data.orgIds).map((id) => ({ id, name: "", type: "org" })),
-    ...stringList(data.spaceIds).map((id) => ({ id, name: "", type: "space" })),
-  ];
+  // The host may still send orgIds; they are knowledge spaces since F118.
+  const knowledge: SelectedOrgKb[] = asKnowledgeSpaces(
+    [...stringList(data.orgIds), ...stringList(data.spaceIds)].map((id) => ({ id, name: "", type: "space" })),
+  );
   return {
     text: textOf(data.text),
     files: recordList(data.files),

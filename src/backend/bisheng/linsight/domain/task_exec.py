@@ -2599,7 +2599,11 @@ class LinsightWorkflowTask:
         if not ids:
             return []
         try:
-            return list(await KnowledgeDao.aget_list_by_ids(ids))
+            from bisheng.knowledge.domain.models.knowledge import KnowledgeTypeEnum
+
+            # The retired personal knowledge base (type=2) is never searchable, as in daily mode.
+            rows = await KnowledgeDao.aget_list_by_ids(ids)
+            return [kb for kb in rows if kb.type != KnowledgeTypeEnum.PRIVATE.value]
         except Exception as e:
             logger.warning(f"Failed to load selected knowledge bases {ids}: {e}")
             return []

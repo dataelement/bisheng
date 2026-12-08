@@ -50,9 +50,3 @@ export interface UseTaskModeNavigationOptions {
   canUseTaskMode: boolean;
   isTaskConversation: boolean;
 }
-
-export interface UseVisibleKnowledgeSelectionsOptions {
-  user: ReturnType<typeof useAuthContext>["user"];
-  selectedOrgKbs: ReturnType<typeof useAiChat>["selectedOrgKbs"];
-  setSelectedOrgKbs: ReturnType<typeof useAiChat>["setSelectedOrgKbs"];
-}
