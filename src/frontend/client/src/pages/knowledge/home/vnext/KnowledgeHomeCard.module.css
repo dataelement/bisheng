@@ -50,7 +50,7 @@
 
 .description {
   min-height: var(--vnext-body-line-height);
-  margin: var(--vnext-card-description-gap-start) 0 var(--vnext-card-description-gap-end);
+  margin: theme('spacing.3') 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
