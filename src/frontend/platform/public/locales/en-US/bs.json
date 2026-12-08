@@ -1431,7 +1431,7 @@
     "availableTools": "Available Tools",
     "addTool": "Add Tool",
     "showInComposer": "Show in input box",
-    "showInComposerHint": "Configured knowledge spaces are added to every new conversation. A space not shown in the input box is still used; only its tag is hidden.",
+    "showInComposerHint": "New chats select these knowledge spaces by default. Unchecking \"Show in input box\" only hides them; they are still searched.",
     "toolUsage": {
       "title": "Usage",
       "optional": "User picks",
@@ -1475,7 +1475,6 @@
     "departmentKnowledgeSpaceCreatedEmpty": "No department knowledge spaces yet",
     "departmentKnowledgeSpaceDepartmentLabel": "Department",
     "knowledgeSpaceContentSecurityDesc": "Review parsed knowledge space files for sensitive words and block matched content from entering the vector store.",
-    "configureOrgKbs": "Configure default knowledge spaces",
     "knowledgeBaseCol": "Knowledge space",
     "noOrgKbConfigured": "No default knowledge spaces configured",
     "pickFromRight": "Select from the knowledge spaces on the right",

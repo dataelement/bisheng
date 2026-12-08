@@ -1414,7 +1414,7 @@
     "availableTools": "利用可能なツール",
     "addTool": "ツールを追加",
     "showInComposer": "入力欄に表示",
-    "showInComposerHint": "設定した知識空間は新しい会話に自動で追加されます。「入力欄に表示」をオフにしても使用されます。入力欄にタグが表示されないだけです。",
+    "showInComposerHint": "新しい会話ではこれらの知識空間が既定で選択されます。「入力欄に表示」をオフにしても非表示になるだけで、検索には使われます。",
     "toolUsage": {
       "title": "利用方法",
       "optional": "ユーザーが選択",
@@ -1458,7 +1458,6 @@
     "departmentKnowledgeSpaceCreatedEmpty": "作成済みの部門ナレッジスペースはありません",
     "departmentKnowledgeSpaceDepartmentLabel": "所属部門",
     "knowledgeSpaceContentSecurityDesc": "ナレッジスペースの解析結果を審査し、機密語がある場合はベクトルストアへの登録を停止します。",
-    "configureOrgKbs": "デフォルトの知識空間を設定",
     "knowledgeBaseCol": "知識空間",
     "noOrgKbConfigured": "デフォルトの知識空間は未設定です",
     "pickFromRight": "右側の一覧から知識空間を選択してください",
