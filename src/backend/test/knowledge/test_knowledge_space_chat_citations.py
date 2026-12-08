@@ -33,6 +33,11 @@ async def test_prepare_rag_citation_context_contains_real_chunk_id(monkeypatch):
         classmethod(lambda cls, documents: {10: "Test Space"}),
     )
     monkeypatch.setattr(
+        CitationRegistryService,
+        "_load_folder_paths",
+        classmethod(lambda cls, documents: {}),
+    )
+    monkeypatch.setattr(
         "bisheng.knowledge.domain.services.knowledge_space_chat_service.cache_citation_registry_items",
         cache_mock,
     )

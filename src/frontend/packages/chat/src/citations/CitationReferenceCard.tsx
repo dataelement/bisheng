@@ -53,7 +53,8 @@ export function CitationReferenceCard({
   onOpenDocumentPreview: (item: CitationReferenceItem, detail: ChatCitation) => void;
 }) {
   const renderIndicator = useLoadingIndicatorRenderer();
-  const {buildCitationDocumentPreview,isFilePreviewCitation}=createCitationUtilities(localize);
+  const {buildCitationDocumentPreview,isFilePreviewCitation,getCitationFolderPath,getCitationLocationText}=createCitationUtilities(localize);
+  const folders = detail?.sourcePayload?.knowledgeName ? getCitationFolderPath(detail) : [];
   const preview = item.legacyPreview ?? buildCitationDocumentPreview(detail, item.data);
   const type = preview?.type || item.data.type;
   const isWeb = normalizeCitationType(type) === 'web';
@@ -145,7 +146,17 @@ export function CitationReferenceCard({
         ) : (
           <>
             <CitationSourceIcon localize={localize} detail={detail} preview={preview} type={type} ragIconVariant="knowledge" clipAsCircle={false} />
-            <span className="truncate">{preview?.sourceName || localize('com_message.source_name_fallback_document')}</span>
+            {folders.length ? (
+              // Folded to "knowledge / … / last folder" so same-named files stay tellable apart.
+              <span className="flex min-w-0 items-center gap-1" title={getCitationLocationText(detail)}>
+                <span className="max-w-[50%] shrink-0 truncate">{preview?.sourceName}</span>
+                <span className="shrink-0">/</span>
+                {folders.length > 1 ? <span className="shrink-0">… /</span> : null}
+                <span className="min-w-0 truncate">{folders[folders.length - 1]}</span>
+              </span>
+            ) : (
+              <span className="truncate">{preview?.sourceName || localize('com_message.source_name_fallback_document')}</span>
+            )}
           </>
         )}
       </div>

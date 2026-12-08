@@ -54,7 +54,10 @@ def test_collect_temp_registry_is_temp_type():
 
 def test_mix_integer_goes_rag_uuid_goes_temp():
     mixed = [_rag_doc(), _temp_doc()]
-    with patch.object(CitationRegistryService, "_load_knowledge_names", return_value={}):
+    with (
+        patch.object(CitationRegistryService, "_load_knowledge_names", return_value={}),
+        patch.object(CitationRegistryService, "_load_folder_paths", return_value={}),
+    ):
         rag_annotated = annotate_rag_documents_with_citations(mixed)
         rag_items = collect_rag_citation_registry_items(rag_annotated)
     temp_annotated = annotate_temp_documents_with_citations(mixed)

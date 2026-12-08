@@ -326,6 +326,17 @@ function buildCitationDocumentPreview(detail: ChatCitation | null, data: Partial
   };
 }
 
+/** Folders between the knowledge base and the file; empty for root files and older answers. */
+function getCitationFolderPath(detail?: ChatCitation | null): string[] {
+  if (!detail || normalizeCitationType(detail.type) !== 'rag') return [];
+  const folders = detail.sourcePayload?.folderPath;
+  return Array.isArray(folders) ? folders.filter(name => typeof name === 'string' && name) : [];
+}
+/** "Knowledge / folder / folder" for files inside folders, otherwise ''. */
+function getCitationLocationText(detail?: ChatCitation | null) {
+  const folders = getCitationFolderPath(detail);
+  return folders.length ? [detail?.sourcePayload?.knowledgeName, ...folders].filter(Boolean).join(' / ') : '';
+}
 function getCitationDocumentDownloadUrl(detail?: ChatCitation | null) {
   return detail?.sourcePayload?.downloadUrl || (isTempCitation(detail) ? detail?.sourcePayload?.sourceUrl || '' : '');
 }
@@ -335,5 +346,5 @@ function isRagCitationMissingPreviewUrl(detail?: ChatCitation | null) {
 function isMediaCitation(detail?: ChatCitation | null) {
   return new Set(['mp3','wav','m4a','aac','flac','ogg','mp4','mov','avi','mkv','webm']).has(getCitationDocumentFileType(detail));
 }
-return { buildCitationPreview, getLegacyCitationPreview, getCitationDocumentUrl, getCitationArticleUrl, isArticleCitation, isFilePreviewCitation, normalizeCitationType, getCitationSourceLabelKey, createCitationDetailMap, isRagCitation, isTempCitation, getCitationDocumentName, getCitationDocumentFileType, getCitationItem, getCitationItemBBoxes, parseCitationBBoxes, formatCitationWebDate, formatCitationLocation, getCitationKnowledgeFileId, getCitationDocumentPreviewUrl, getCitationDocumentDownloadUrl, isRagCitationMissingPreviewUrl, isMediaCitation, buildCitationDocumentPreview, ...createReferenceUtilities({createCitationDetailMap,getLegacyCitationPreview}), ...createExportUtilities({normalizeCitationType,getCitationDocumentName,getCitationItem,formatCitationLocation}) };
+return { buildCitationPreview, getLegacyCitationPreview, getCitationDocumentUrl, getCitationArticleUrl, isArticleCitation, isFilePreviewCitation, normalizeCitationType, getCitationSourceLabelKey, createCitationDetailMap, isRagCitation, isTempCitation, getCitationDocumentName, getCitationDocumentFileType, getCitationItem, getCitationItemBBoxes, parseCitationBBoxes, formatCitationWebDate, formatCitationLocation, getCitationKnowledgeFileId, getCitationDocumentPreviewUrl, getCitationDocumentDownloadUrl, getCitationFolderPath, getCitationLocationText, isRagCitationMissingPreviewUrl, isMediaCitation, buildCitationDocumentPreview, ...createReferenceUtilities({createCitationDetailMap,getLegacyCitationPreview}), ...createExportUtilities({normalizeCitationType,getCitationDocumentName,getCitationItem,formatCitationLocation}) };
 }

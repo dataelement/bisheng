@@ -48,3 +48,12 @@ it('deduplicates only in-flight requests within one access scope and never falls
  const denied=createCitationResourceResolver(vi.fn().mockRejectedValue(Object.assign(new Error('denied'),{status:403})));
  await expect(denied({...detail,sourcePayload:{...detail.sourcePayload,downloadUrl:'old'}},'A')).rejects.toMatchObject({status:403});
 });
+it('names the folders of a knowledge file so same-named files can be told apart',()=>{
+ const nested:ChatCitation={citationId:'knowledgesearch_n',type:'rag',sourcePayload:{knowledgeName:'Team space',documentName:'fridge-manual.pdf',folderPath:['Products','Appliances']}};
+ expect(utils.getCitationFolderPath(nested)).toEqual(['Products','Appliances']);
+ expect(utils.getCitationLocationText(nested)).toBe('Team space / Products / Appliances');
+ // Root files and answers written before folderPath existed show no location line.
+ expect(utils.getCitationLocationText({...nested,sourcePayload:{...nested.sourcePayload,folderPath:[]}})).toBe('');
+ expect(utils.getCitationLocationText(detail)).toBe('');
+ expect(utils.getCitationFolderPath({...nested,type:'websearch'})).toEqual([]);
+});
