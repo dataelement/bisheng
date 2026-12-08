@@ -1953,6 +1953,11 @@
     }
   },
   "com_subscription": {
+    "setup_guide_title": "开通频道订阅",
+    "setup_guide_desc": "添加公众号和网站信息源需要订阅服务密钥。开通说明里有获取和配置密钥的步骤。",
+    "setup_guide_scan": "用手机扫码查看开通说明",
+    "setup_guide_open": "查看开通说明",
+    "setup_guide_banner": "频道订阅未开通，成员暂时无法添加公众号和网站信息源",
     "tab_channel": "频道",
     "tab_square": "广场",
     "add": "加入",

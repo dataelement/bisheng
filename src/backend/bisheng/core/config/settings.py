@@ -923,6 +923,13 @@ class IntelligenceCenterConf(BaseModel):
     information_subscription_auto_unsubscribe_enabled: bool = Field(default=True)
     information_knowledge_delivery_enabled: bool = Field(default=True)
     information_business_timezone: str = Field(default="Asia/Shanghai")
+    setup_guide_url: str = Field(
+        default="https://dataelem.feishu.cn/wiki/BWSMwdc2Ciwif4kfe5HcyGHgn3b#share-KqRwd00liojd8WxAbMeclj1onsd",
+        description="Setup guide shown to system admins while the key is missing; empty hides the guide",
+    )
+
+    def is_configured(self) -> bool:
+        return bool(self.api_key and self.base_url)
 
     @field_validator("information_business_timezone")
     @classmethod

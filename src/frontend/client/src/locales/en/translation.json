@@ -2025,6 +2025,11 @@
     }
   },
   "com_subscription": {
+    "setup_guide_title": "Turn on channel subscriptions",
+    "setup_guide_desc": "Adding official accounts and websites as sources needs a subscription service key. The setup guide shows how to get and configure one.",
+    "setup_guide_scan": "Scan with your phone to open the setup guide",
+    "setup_guide_open": "Open setup guide",
+    "setup_guide_banner": "Channel subscriptions are not turned on, so members cannot add official accounts or websites as sources",
     "tab_channel": "Channels",
     "tab_square": "Square",
     "add": "Add",

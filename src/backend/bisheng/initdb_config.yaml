@@ -247,6 +247,8 @@ information_conf:
   information_subscription_auto_unsubscribe_enabled: true
   information_knowledge_delivery_enabled: true
   information_business_timezone: Asia/Shanghai
+  # 未配置 api_key 时向系统管理员展示的开通说明链接；置空则不展示开通引导
+  # setup_guide_url: ""
 
 # 中粮 E+ 站内信转发的系统配置默认值。按需整体取消注释。
 # 此块非空时优先于部署配置；保留注释可继续使用已有部署配置的回退值。
