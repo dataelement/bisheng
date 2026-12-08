@@ -2,6 +2,7 @@ import { act,cleanup,fireEvent,render,waitFor } from '@testing-library/react';
 import { afterEach,expect,it,vi } from 'vitest';
 import { CitationDocumentPreview } from './CitationDocumentPreview';
 import { CitationReferences } from './CitationReferences';
+import { CitationReferenceCard } from './CitationReferenceCard';
 import type { CitationServices,ChatCitation } from './types';
 import type { CitationFileProps } from './viewTypes';
 const detail:ChatCitation={citationId:'knowledgeSearch_doc',type:'knowledgeSearch',sourcePayload:{documentName:'test.mp4',fileType:'mp4',items:[{itemId:'a',content:'cited passage'}]}};
@@ -78,4 +79,11 @@ it.each(['close','unmount','scope'])('ignores a source request failure after %s'
  else view.rerender(<CitationReferences {...props} services={{...api,scopeKey:'B'}}/>);
  await act(async()=>fail(new Error('Old source failed')));
  expect(unavailable).not.toHaveBeenCalled();
+});
+it('folds a deep folder path on the source card to knowledge, ellipsis and the last folder',()=>{
+ const nested:ChatCitation={citationId:'knowledgesearch_n',type:'rag',sourcePayload:{knowledgeName:'Team space',documentName:'fridge-manual.pdf',fileType:'pdf',folderPath:['Products','Appliances','Fridges']}};
+ const item={key:'private:knowledgesearch_n',data:{label:1,ref:'knowledgesearch_n:0',type:'rag',groupKey:'knowledgesearch_n',chunkId:'0',citationId:'knowledgesearch_n',itemId:'0'},detail:nested};
+ const view=render(<CitationReferenceCard item={item} localize={key=>key} detail={nested} isLoading={false} hasError={false} onOpenDocumentPreview={vi.fn()}/>);
+ const location=view.getByTitle('Team space / Products / Appliances / Fridges');
+ expect(location.textContent).toBe('Team space/… /Fridges');
 });

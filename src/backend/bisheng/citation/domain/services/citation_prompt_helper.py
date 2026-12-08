@@ -539,11 +539,13 @@ def collect_rag_citation_registry_items(documents: list[Document]) -> list[Citat
         grouped_documents.setdefault(citation_id, []).append(_clean_document_for_citation(document))
 
     registry_items: list[CitationRegistryItemSchema] = []
-    knowledge_names = CitationRegistryService._load_knowledge_names(
-        [document for grouped_docs in grouped_documents.values() for document in grouped_docs]
-    )
+    all_documents = [document for grouped_docs in grouped_documents.values() for document in grouped_docs]
+    knowledge_names = CitationRegistryService._load_knowledge_names(all_documents)
+    folder_paths = CitationRegistryService._load_folder_paths(all_documents)
     for citation_id, grouped_docs in grouped_documents.items():
-        payload = CitationRegistryService._build_rag_payload_with_knowledge_names(grouped_docs, knowledge_names)
+        payload = CitationRegistryService._build_rag_payload_with_knowledge_names(
+            grouped_docs, knowledge_names, folder_paths
+        )
         registry_items.extend(
             CitationRegistryService._flatten_rag_payload(
                 citation_id, payload, access_scope=access_scope_by_citation.get(citation_id, "per_user")

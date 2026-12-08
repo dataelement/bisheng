@@ -9,6 +9,8 @@ export interface ChatCitationPayload {
   previewUrl?: string; downloadUrl?: string; knowledgeName?: string; documentName?: string;
   fileName?: string; filename?: string; file_name?: string; fileType?: string; datePublished?: string; articleDocId?: string; siteIcon?: string;
   date?: string; documentId?: string | number; page?: number; items?: ChatCitationItem[];
+  /** Folder names from the knowledge root down to the file, recorded when the answer was written. */
+  folderPath?: string[];
   [key: string]: unknown;
 }
 export interface ChatCitation { citationId: string; type: string; itemId?: string | null; sourcePayload?: ChatCitationPayload }

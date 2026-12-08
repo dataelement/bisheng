@@ -58,6 +58,9 @@ class RagCitationPayloadSchema(CitationSchemaBase):
     fileType: str | None = Field(default=None, description="Knowledge file type")
     documentId: int | None = Field(default=None, description="Document identifier")
     documentName: str | None = Field(default=None, description="Document display name")
+    folderPath: list[str] | None = Field(
+        default=None, description="Folder names from the knowledge root down to the file, at answer time"
+    )
     snippet: str | None = Field(default=None, description="Matched chunk text snippet")
     previewUrl: str | None = Field(default=None, description="Document preview URL")
     downloadUrl: str | None = Field(default=None, description="Document download URL")
