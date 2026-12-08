@@ -1021,9 +1021,6 @@ export function verifyTwoFactorTemp(
 export function knowledgeUpload(data: any): Promise<t.TRegenerateBackupCodesResponse> {
   return request.postMultiPart(endpoints.knowledgeUpload(), data);
 }
-export async function getUserInfo() {
-  return await request.get(`/api/v1/knowledge/personal_knowledge_info`);
-}
 export async function repeatUpload(data: any, id: string) {
   return await request.postMultiPart(`/api/v1/knowledge/upload/${id}`, data);
 }

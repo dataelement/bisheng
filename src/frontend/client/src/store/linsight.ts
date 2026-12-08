@@ -258,7 +258,7 @@ export const filesByIndex = atomFamily<Map<string, ExtendedFile>, string | numbe
 export type TaskModeKnowledgeItem = {
     id: string;
     name: string;
-    /** 'space' = personal knowledge space, 'org' = organization knowledge base */
+    /** Since F118 every document knowledge base is a space; 'org' is a legacy kind. */
     type: 'space' | 'org';
 };
 

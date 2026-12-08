@@ -43,7 +43,7 @@ from bisheng.core.storage.chat_attachment import promote_chat_attachments
 from bisheng.core.storage.minio.minio_manager import get_minio_storage
 from bisheng.database.models.flow import FlowType
 from bisheng.database.models.session import MessageSession, MessageSessionDao
-from bisheng.knowledge.domain.models.knowledge import KnowledgeRead, KnowledgeTypeEnum
+from bisheng.knowledge.domain.models.knowledge import KnowledgeRead
 from bisheng.linsight.domain import utils as linsight_execute_utils
 from bisheng.linsight.domain.models.linsight_execute_task import LinsightExecuteTaskDao
 from bisheng.linsight.domain.models.linsight_session_version import (
@@ -2125,15 +2125,13 @@ class LinsightWorkbenchImpl:
     async def prepare_knowledge_list(cls, knowledge_list: list[KnowledgeRead]) -> list[str]:
         """Render each available KB as a clean, readable prompt line that clearly
         exposes its ``knowledge_id`` so the agent's ``search_knowledge_base`` tool
-        can target a real id. One item per KB: name + id (+ optional description).
-        Private KBs use a generic name to avoid leaking their titles."""
+        can target a real id. One item per KB: name + id (+ optional description)."""
         res = []
         if not knowledge_list:
             return res
         for one in knowledge_list:
-            name = "个人知识库" if one.type == KnowledgeTypeEnum.PRIVATE.value else one.name
-            line = f"- {name} (knowledge_id: {one.id})"
-            if one.type != KnowledgeTypeEnum.PRIVATE.value and one.description:
+            line = f"- {one.name} (knowledge_id: {one.id})"
+            if one.description:
                 line += f": {one.description}"
             res.append(line)
         return res

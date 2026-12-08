@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { SetStateAction } from 'react';
 import type { SelectedOrgKb } from '~/store/modeltype';
+import { asKnowledgeSpaces } from '~/utils/knowledgeTagSelection';
 
 const EMPTY: SelectedOrgKb[] = [];
 const selectionKey = (userId: string, conversationId: string) =>
@@ -10,7 +11,7 @@ function readSelection(key: string): SelectedOrgKb[] | undefined {
   try {
     const raw: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
     if (Array.isArray(raw) && raw.every((item) => item && typeof item.id === 'string'
-      && typeof item.name === 'string' && ['org', 'space'].includes(item.type))) return raw;
+      && typeof item.name === 'string' && ['org', 'space'].includes(item.type))) return asKnowledgeSpaces(raw);
   } catch { /* An unavailable record resolves to the conversation's initial scope. */ }
 }
 
@@ -24,7 +25,6 @@ export function useConversationKnowledge(
   userId: string | undefined,
   conversationId: string,
   defaults: SelectedOrgKb[] = EMPTY,
-  orgEnabled = true,
   draftScope = 'chat',
 ) {
   const recordsRef = useRef(new Map<string, SelectedOrgKb[]>());
@@ -34,9 +34,8 @@ export function useConversationKnowledge(
   const initial = conversationId === 'new' ? defaults : EMPTY;
   const selected = useMemo(() => {
     if (!userId) return EMPTY;
-    const saved = records.get(key) ?? readSelection(key) ?? initial;
-    return orgEnabled ? saved : saved.filter((item) => item.type === 'space');
-  }, [userId, key, initial, records, orgEnabled]);
+    return records.get(key) ?? readSelection(key) ?? initial;
+  }, [userId, key, initial, records]);
 
   const setSelected = useCallback((update: SetStateAction<SelectedOrgKb[]>) => {
     if (!userId) return;
