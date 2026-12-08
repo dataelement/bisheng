@@ -1420,7 +1420,7 @@
     "availableTools": "可用工具",
     "addTool": "添加工具",
     "showInComposer": "展示在输入框",
-    "showInComposerHint": "配置的知识空间会自动带入用户的新会话。不勾选「展示在输入框」的知识空间仍会被使用，只是输入框里不显示它。",
+    "showInComposerHint": "新会话会默认选中这些知识空间。取消「展示在输入框」只是不显示，仍会检索。",
     "toolUsage": {
       "title": "使用方式",
       "optional": "用户自选",
@@ -1464,7 +1464,6 @@
     "departmentKnowledgeSpaceCreatedEmpty": "暂无已创建的部门知识空间",
     "departmentKnowledgeSpaceDepartmentLabel": "所属部门",
     "knowledgeSpaceContentSecurityDesc": "对知识空间文件解析结果进行敏感词审查，命中后阻止写入向量库。",
-    "configureOrgKbs": "配置默认知识空间",
     "knowledgeBaseCol": "知识空间",
     "noOrgKbConfigured": "暂未配置默认知识空间",
     "pickFromRight": "请在右侧全部知识空间中选择",
