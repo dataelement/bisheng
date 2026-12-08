@@ -148,7 +148,7 @@ export function CitationReferenceCard({
             <CitationSourceIcon localize={localize} detail={detail} preview={preview} type={type} ragIconVariant="knowledge" clipAsCircle={false} />
             {folders.length ? (
               // Folded to "knowledge / … / last folder" so same-named files stay tellable apart.
-              <span className="flex min-w-0 items-center gap-1" title={getCitationLocationText(detail)}>
+              <span className="flex min-w-0 flex-1 items-center gap-1" title={getCitationLocationText(detail)}>
                 <span className="max-w-[50%] shrink-0 truncate">{preview?.sourceName}</span>
                 <span className="shrink-0">/</span>
                 {folders.length > 1 ? <span className="shrink-0">… /</span> : null}
