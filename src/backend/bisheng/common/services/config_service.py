@@ -1,5 +1,6 @@
 import json
 import os
+import re
 
 import yaml
 from cryptography.fernet import InvalidToken
@@ -140,6 +141,13 @@ def _apply_linsight_overrides(conf: LinsightConf, overrides: dict) -> None:
             setattr(conf, k, v)
 
 
+# Keys whose shipped `true` is for fresh installs only. An upgraded install may
+# still run the code interpreter on the backend host (type=local), so a backfilled
+# `true` would silently give every workflow editor code execution on that host.
+# The upgrade backfill writes `false` for them instead.
+_FRESH_INSTALL_ONLY_TRUE = re.compile(r"^(\s+code_node_enabled:\s*)true\b", re.MULTILINE)
+
+
 class ConfigService(Settings):
     """Configure service classes, inherited fromSettingsto provide configuration access"""
 
@@ -234,7 +242,8 @@ class ConfigService(Settings):
             db_row = next((conf for conf in config if conf.key == all_config_key), None)
             if db_row is None or not db_row.value:
                 return
-            merged, added = self.merge_missing_config(config_content, db_row.value)
+            upgrade_content = _FRESH_INSTALL_ONLY_TRUE.sub(r"\1false", config_content)
+            merged, added = self.merge_missing_config(upgrade_content, db_row.value)
             if not added:
                 return
             # Re-parse before writing: a malformed merge must never replace a

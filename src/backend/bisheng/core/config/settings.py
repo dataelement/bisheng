@@ -312,9 +312,10 @@ class WorkflowConf(BaseModel):
     code_node_enabled: bool = Field(
         default=False,
         description=(
-            "Whether workflows may run their Code node. Off unless an operator turns it on. "
-            "User code is not executed in this process: the backend-host local executor is rejected, "
-            "and a run uses only a configured external container or e2b interpreter."
+            "Whether workflows may run their Code node. Off when the key is absent; fresh installs "
+            "ship it on via initdb_config.yaml. User code does not run in this process: it runs "
+            "through the built-in code interpreter's configured type (local, container or e2b). "
+            "With type=local the code runs on the backend host in a child process."
         ),
     )
 

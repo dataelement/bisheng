@@ -5,9 +5,13 @@ a deployment must not be exposed by default. The gate sits where the node is
 *built*, before any executor lookup.
 """
 
-from unittest.mock import MagicMock, patch
+import asyncio
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+import yaml
 
 from bisheng.core.config.settings import WorkflowConf
 from bisheng.utils.exceptions import IgnoreException
@@ -71,3 +75,38 @@ def test_the_gate_runs_before_the_code_is_parsed(bare_base_node):
             code_node.CodeNode()
 
     parser.assert_not_called()
+
+
+def test_fresh_installs_ship_the_node_on():
+    shipped = yaml.safe_load((Path(__file__).parents[2] / "bisheng" / "initdb_config.yaml").read_text(encoding="utf-8"))
+
+    assert shipped["workflow"]["code_node_enabled"] is True
+
+
+@pytest.mark.parametrize(
+    "db_config",
+    [
+        "workflow:\n  max_steps: 50\n",  # section present, key missing
+        "linsight:\n  max_steps: 200\n",  # whole workflow section missing
+    ],
+)
+def test_upgrade_backfill_never_turns_the_node_on(db_config, monkeypatch):
+    """An upgraded install may still run code on the backend host (type=local).
+
+    The boot-time backfill must add the key as ``false`` there, not the shipped ``true``.
+    """
+    from bisheng.common.services import config_service
+
+    monkeypatch.setattr(config_service, "get_redis_client_sync", MagicMock())
+    shipped = (Path(__file__).parents[2] / "bisheng" / "initdb_config.yaml").read_text(encoding="utf-8")
+    row = SimpleNamespace(key="initdb_config", value=db_config)
+    session = MagicMock(commit=AsyncMock(), rollback=AsyncMock())
+    service = SimpleNamespace(merge_missing_config=config_service.ConfigService.merge_missing_config)
+
+    asyncio.run(
+        config_service.ConfigService._backfill_missing_config(service, session, [row], shipped, "initdb_config")
+    )
+
+    stored = yaml.safe_load(row.value)
+    assert stored["workflow"]["code_node_enabled"] is False
+    assert "# 是否允许工作流运行「代码节点」" in row.value
