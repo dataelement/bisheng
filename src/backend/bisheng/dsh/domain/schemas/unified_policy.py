@@ -23,7 +23,8 @@ def credits_from_tokens(tokens: int, *, allow_negative: bool = False) -> str:
 
 class PolicySubject(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
-    kind: Literal["DEPARTMENT", "ROLE", "USER"]
+    # F030: ROLE was retired; legacy ROLE rows stay in storage but are never read.
+    kind: Literal["DEPARTMENT", "GROUP", "USER"]
     id: int = Field(gt=0, le=MAX_TOKEN_LIMIT)
 
 
@@ -44,8 +45,8 @@ class ModelVisibilityInput(BaseModel):
             raise ValueError("Visibility subjects must be unique")
         return self
 
-    def permits(self, *, user_id: int, departments: set[int], roles: set[int]) -> bool:
-        memberships = {"USER": {user_id}, "DEPARTMENT": departments, "ROLE": roles}
+    def permits(self, *, user_id: int, departments: set[int], groups: set[int]) -> bool:
+        memberships = {"USER": {user_id}, "DEPARTMENT": departments, "GROUP": groups}
         return self.everyone or any(subject.id in memberships[subject.kind] for subject in self.subjects)
 
 
@@ -81,14 +82,14 @@ class CreditRuleInput(CreditRuleValue):
         return self
 
 
-def effective_token_limit(*, user_id: int, departments: set[int], roles: set[int], rules: list[dict]) -> int:
-    """Use the highest enabled allowance across matching users, departments and roles.
+def effective_token_limit(*, user_id: int, departments: set[int], groups: set[int], rules: list[dict]) -> int:
+    """Use the highest enabled allowance across matching users, departments and user groups.
 
     No matching enabled rule means no cap: enabling the client module must not
     cut off daily chat and task mode for everyone the admin has not configured.
     Once any rule matches it applies as written, including an explicit zero.
     """
-    memberships = {"USER": {user_id}, "DEPARTMENT": departments, "ROLE": roles}
+    memberships = {"USER": {user_id}, "DEPARTMENT": departments, "GROUP": groups}
     matching = [
         rule for rule in rules if rule["enabled"] and rule["subject_id"] in memberships.get(rule["subject_type"], set())
     ]

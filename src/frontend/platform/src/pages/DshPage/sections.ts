@@ -1,5 +1,4 @@
 const DSH_SECTION_DEFINITIONS = [
-    { value: 'credits', labelKey: 'dsh.unified.credits', visible: true },
     { value: 'usage-analysis', labelKey: 'dsh.unified.usageAnalysis', visible: true },
     { value: 'model-audit', labelKey: 'dsh.auditTab', visible: true },
     { value: 'content-safety', labelKey: 'dsh.contentSafety.title', visible: true },
@@ -20,5 +19,5 @@ export function resolveDshSection(
     const requestedSection = (tab === 'usage' ? 'usage-analysis' : tab) as DshSection | null
     return requestedSection && availableSections.includes(requestedSection)
         ? requestedSection
-        : availableSections[0] ?? 'credits'
+        : availableSections[0] ?? 'access'
 }

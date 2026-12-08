@@ -37,7 +37,8 @@ database:
     existingSecret: ''
     passwordKey: password
     password: bisheng-change-me
-# null uses enabled: true; set bs_client.enabled: false to disable.
+# Desktop client settings. The backend ignores bs_client.enabled since 3.1: desktop access is always on.
+# Credit billing is switched by credit_billing.enabled (default true) or BS_CREDIT_BILLING__ENABLED.
 # Legacy dsh input remains supported when bs_client is null.
 bs_client: null
 openPlatform:
