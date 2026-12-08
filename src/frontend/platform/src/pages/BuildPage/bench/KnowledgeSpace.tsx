@@ -13,7 +13,7 @@ import {
     type DepartmentKnowledgeSpaceSummary,
 } from "@/controllers/API/departmentKnowledgeSpace";
 import { handleUiRequest, showApiError } from "@/controllers/request";
-import { canManageWorkbenchConfig, isGlobalSuperUser } from "@/pages/ModelPage/manage/permissions";
+import { canManageWorkbenchConfig } from "@/pages/ModelPage/manage/permissions";
 import { useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
@@ -60,7 +60,6 @@ export default function KnowledgeSpace({ scopeVersion = 0 }: { scopeVersion?: nu
     const { user } = useContext(userContext);
     const navigate = useNavigate();
     const canManageWorkbench = canManageWorkbenchConfig(user);
-    const isGlobalSuper = isGlobalSuperUser(user);
 
     const loadDepartmentSpaces = async () => {
         setDepartmentSpacesLoading(true);
@@ -81,10 +80,10 @@ export default function KnowledgeSpace({ scopeVersion = 0 }: { scopeVersion?: nu
     }, [canManageWorkbench, navigate, user.user_id]);
 
     useEffect(() => {
-        if (user.user_id && isGlobalSuper) {
+        if (user.user_id && canManageWorkbench) {
             void loadDepartmentSpaces().catch(showApiError);
         }
-    }, [isGlobalSuper, user.user_id]);
+    }, [canManageWorkbench, user.user_id]);
 
     const handleSave = async () => {
         if (!configMeta) return false;
@@ -201,7 +200,7 @@ export default function KnowledgeSpace({ scopeVersion = 0 }: { scopeVersion?: nu
 
                             <KnowledgeSpaceSensitivePolicy ref={sensitivePolicyRef} />
 
-                            {isGlobalSuper && (
+                            {canManageWorkbench && (
                                 <div className="p-5 rounded-lg">
                                     <div className="mt-8 border-t border-[#ECECEC] pt-6">
                                         <div className="flex items-center justify-between gap-4">
@@ -279,7 +278,7 @@ export default function KnowledgeSpace({ scopeVersion = 0 }: { scopeVersion?: nu
                 </CardContent>
             </div>
 
-            {isGlobalSuper && (
+            {canManageWorkbench && (
                 <>
                     <DepartmentKnowledgeSpaceManagerDialog
                         open={managerOpen}

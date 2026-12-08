@@ -228,6 +228,26 @@ async def test_ac93_clear_during_run_drops_its_results(memory_db, make_consolida
     assert await _items() == []
 
 
+async def test_ac93_clear_at_pre_commit_renew_drops_its_results(
+    memory_db, make_consolidator, service, make_ctx, kv, monkeypatch
+):
+    """AC-93: a clear that lands after the run's last check, at the renew before commit, still wins."""
+    _seed_chat(memory_db, "c1")
+    renew = kv.renew
+    calls = []
+
+    async def _clear_on_pre_commit_renew(key, token, ttl):
+        calls.append(key)
+        if len(calls) == 2:
+            await service.clear(make_ctx())
+        return await renew(key, token, ttl)
+
+    monkeypatch.setattr(kv, "renew", _clear_on_pre_commit_renew)
+    await make_consolidator(FakeContent()).consolidate_user(TENANT_A, USER_1)
+    assert len(calls) >= 2
+    assert await _items() == []
+
+
 async def test_ac39_truncated_backlog_moves_watermark_only_to_last_read(memory_db, make_consolidator):
     """AC-39: a run that read part of a long backlog leaves the rest for the next run."""
     ids = _seed_chat(memory_db, "c1", messages=4)
@@ -240,3 +260,34 @@ async def test_ac39_truncated_backlog_moves_watermark_only_to_last_read(memory_d
     await make_consolidator(PartialContent()).consolidate_user(TENANT_A, USER_1)
     row = _cursor(memory_db, "c1")
     assert row.watermark_message_id == ids[1] and row.state == "pending"
+
+
+async def test_lock_lost_during_model_call_commits_nothing(memory_db, make_consolidator, kv, monkeypatch):
+    """A run whose lock expired while the model was working must not commit (another node may)."""
+    _seed_chat(memory_db, "c1")
+    renew = kv.renew
+    calls = []
+
+    async def _expires_after_first(key, token, ttl):
+        calls.append(key)
+        return await renew(key, token, ttl) if len(calls) == 1 else False
+
+    monkeypatch.setattr(kv, "renew", _expires_after_first)
+    content = FakeContent()
+    await make_consolidator(content).consolidate_user(TENANT_A, USER_1)
+    assert len(content.calls) == 1
+    assert await _items() == []
+    row = _cursor(memory_db, "c1")
+    assert row.state == "pending" and row.watermark_message_id == 0
+
+
+async def test_turn_still_being_answered_is_left_for_later(memory_db, make_consolidator):
+    """A question stored after the last finished turn is not read until its turn ends."""
+    ids = _seed_chat(memory_db, "c1")
+    with memory_db.session() as s:
+        s.add(make_message("c1", USER_1, "新问题 回答还没出来"))
+        s.commit()
+    content = FakeContent()
+    await make_consolidator(content).consolidate_user(TENANT_A, USER_1)
+    assert content.calls == [("c1", 0, ids[-1])]
+    assert _cursor(memory_db, "c1").watermark_message_id == ids[-1]

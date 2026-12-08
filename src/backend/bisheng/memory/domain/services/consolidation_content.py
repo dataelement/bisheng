@@ -51,7 +51,8 @@ def message_text(raw) -> str:
     except (ValueError, TypeError):
         return text
     if isinstance(obj, dict):
-        for key in ("msg", "message", "text", "content", "input", "output"):
+        # "query": workbench user questions (serialize_user_question).
+        for key in ("msg", "message", "text", "content", "input", "output", "query"):
             value = obj.get(key)
             if isinstance(value, str) and value.strip():
                 return value
@@ -191,13 +192,19 @@ class ExpiredEventRewrite:
         self.llm = llm
         self.max_items = max_items
 
-    async def __call__(self, tenant_id: int, user_id: int) -> None:
+    async def __call__(self, tenant_id: int, user_id: int, keep_lock=None) -> None:
         from bisheng.memory.domain.models.memory_item import STATUS_ACTIVE, MemoryItem
         from bisheng.memory.domain.repositories.setting_repository import SettingRepository
+        from bisheng.user.domain.models.user import User
 
         config = await aget_memory_config()
         probe = MemoryContext(tenant_id=tenant_id, user_id=user_id)
         setting = await SettingRepository.get(probe)
+        async with _db.async_session() as s:
+            user = await s.get(User, user_id)
+        # Same enablement as MemoryGate: a disabled account or "my memory" off leaves items untouched.
+        if user is None or int(user.delete or 0) == 1 or (setting is not None and not setting.enabled):
+            return
         ctx = MemoryContext(
             tenant_id=tenant_id,
             user_id=user_id,
@@ -243,6 +250,8 @@ class ExpiredEventRewrite:
             )
         from bisheng.memory.domain.repositories.item_repository import ItemRepository
 
+        if keep_lock:
+            await keep_lock()
         async with _db.async_session() as s:
             new_items = await self.service.apply_operations(s, ctx, ops) if ops else []
             # One attempt per item: those the model skipped or whose rewrite was rejected

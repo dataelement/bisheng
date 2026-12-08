@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { getVoiceModels, transcribeVoice, type VoiceTarget } from '~/api/voice';
 import { useVoiceTarget } from '~/hooks/useVoice';
+import { managementStreamUrl } from '~/api/request';
 import { VoiceSession } from '../../../../shared/voice/session';
 import { SpeechToTextComponent } from './SpeechToText';
 
@@ -14,6 +15,7 @@ jest.mock('~/api/voice', () => ({
   selectVoiceModels: (response: { data: unknown }) => response.data,
 }));
 jest.mock('~/hooks/useVoice', () => ({ useVoiceTarget: jest.fn() }));
+jest.mock('~/api/request', () => ({ ...jest.requireActual('~/api/request'), managementStreamUrl: jest.fn((url: string) => url) }));
 jest.mock('~/hooks', () => ({ useLocalize: () => (key: string) => key }));
 jest.mock('~/Providers', () => ({ useToastContext: () => ({ showToast: jest.fn() }) }));
 jest.mock('@bisheng/ui', () => ({
@@ -51,6 +53,7 @@ test.each<[VoiceTarget, boolean, boolean]>([
   [{ version: 'v3', flowId: 'published-app' }, true, false],
 ])('routes voice for %j with realtime=%s', async (target, realtime, expectedRealtime) => {
   jest.mocked(VoiceSession).mockClear();
+  jest.mocked(managementStreamUrl).mockClear();
   jest.mocked(useVoiceTarget).mockReturnValue(target);
   jest.mocked(transcribeVoice).mockResolvedValue({ data: 'recognized text' });
   jest.mocked(getVoiceModels).mockResolvedValue({
@@ -63,6 +66,7 @@ test.each<[VoiceTarget, boolean, boolean]>([
   await waitFor(() => expect(VoiceSession).toHaveBeenCalled());
   const options = jest.mocked(VoiceSession).mock.calls[0][0];
   expect(options.realtime).toBe(expectedRealtime);
+  expect(managementStreamUrl).toHaveBeenCalledTimes(expectedRealtime ? 1 : 0);
   expect(options.modelId).toBe('current-asr');
   expect(getVoiceModels).toHaveBeenCalledWith(target);
   const audio = new FormData();

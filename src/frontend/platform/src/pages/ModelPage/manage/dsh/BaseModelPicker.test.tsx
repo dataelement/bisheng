@@ -3,6 +3,8 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import {
     getCreditSettings, saveCreditSettings, type CreditSettings, type ModelPricingRow,
 } from '@/controllers/API/modelPricing'
+import { locationContext } from '@/contexts/locationContext'
+import userEvent from '@testing-library/user-event'
 import { BaseModelPicker } from './BaseModelPicker'
 
 vi.mock('react-i18next', () => ({
@@ -35,16 +37,45 @@ it('saves the chosen base model with the loaded version', async () => {
     const rows = new Map([[46, row(46, { ratio: '1.00', base: true, free: false })], [47, row(47, { ratio: '0.50', base: false, free: false })]])
     render(<BaseModelPicker models={models} rows={rows} />)
     await waitFor(() => expect(getCreditSettings).toHaveBeenCalled())
-    expect(screen.queryByText('dsh.pricing.baseUnavailable')).toBeNull()
+    expect(screen.queryByRole('status')).toBeNull()
     await selectOption('dsh.pricing.baseModel', 'Local model (Ollama)')
     await waitFor(() => expect(saveCreditSettings).toHaveBeenCalledWith(expect.objectContaining({ version: 3, base_model_id: 47 })))
     expect(await screen.findByLabelText('dsh.pricing.saved')).toBeInTheDocument()
 })
 
-it('says so when the base model cannot anchor the ratios', async () => {
+it('explains a free base model in one neutral line', async () => {
     const rows = new Map([[46, row(46, { ratio: null, base: true, free: true })]])
     render(<BaseModelPicker models={models} rows={rows} />)
-    expect(await screen.findByText('dsh.pricing.baseUnavailable')).toBeVisible()
+    expect(await screen.findByRole('status')).toHaveTextContent('dsh.pricing.baseNoPrice')
+    expect(screen.queryByRole('alert')).toBeNull()
+})
+
+it('does not offer a model without a price as the base', async () => {
+    const user = userEvent.setup()
+    const rows = new Map([[46, row(46, { ratio: '1.00', base: true, free: false })], [47, row(47, { ratio: null, base: false, free: true })]])
+    render(<BaseModelPicker models={models} rows={rows} />)
+    await waitFor(() => expect(getCreditSettings).toHaveBeenCalled())
+    await user.click(screen.getByLabelText('dsh.pricing.baseModel'))
+    expect(await screen.findByRole('option', { name: /Local model \(Ollama\)/ })).toHaveAttribute('aria-disabled', 'true')
+})
+
+it('explains a rejected base model instead of "invalid request"', async () => {
+    vi.mocked(saveCreditSettings).mockRejectedValue({ status_code: 26101 })
+    render(<BaseModelPicker models={models} rows={new Map()} />)
+    await waitFor(() => expect(getCreditSettings).toHaveBeenCalled())
+    await selectOption('dsh.pricing.baseModel', 'Local model (Ollama)')
+    expect(await screen.findByRole('alert')).toHaveTextContent('dsh.pricing.baseNeedsPrice')
+})
+
+it('names the owner tenant only on a multi-tenant deployment', async () => {
+    vi.mocked(getCreditSettings).mockResolvedValue({ ...SAVED, base_reason: 'base_price_missing' })
+    const { unmount } = render(<BaseModelPicker models={models} rows={new Map()} />)
+    expect(await screen.findByRole('status')).toHaveTextContent('dsh.pricing.baseNoPrice')
+    unmount()
+    render(<locationContext.Provider value={{ appConfig: { multiTenantEnabled: true } } as never}>
+        <BaseModelPicker models={models} rows={new Map()} />
+    </locationContext.Provider>)
+    expect(await screen.findByRole('status')).toHaveTextContent('model:model.basePriceMissing')
 })
 
 it('shows a conflict without changing the selection', async () => {

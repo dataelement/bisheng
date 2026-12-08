@@ -73,6 +73,8 @@ export interface DepartmentMember {
   disable_source?: string | null
   user_groups: { id: number; group_name: string }[]
   roles: { id: number; role_name: string }[]
+  /** System administrator identity is separate from the displayed ordinary roles. */
+  is_global_super?: boolean
   role_binding_issues?: RoleBindingIssue[]
   /** 当前部门 OpenFGA admin；用于在角色列最前展示「部门管理员」 */
   is_department_admin?: boolean

@@ -227,6 +227,17 @@ export interface IntentNode {
 }
 
 /**
+ * A message the user sent into the run, at the point the run read it (backend
+ * `user_message` step). Like an intent node it cuts the episode, so the run's
+ * next work starts a new one below the message.
+ */
+export interface UserMessageNode {
+    kind: 'user_message';
+    text: string;
+    startedAt?: number;
+}
+
+/**
  * The Wave2 timeline node union consumed by ExecutionTimeline. A `subagent_group`
  * is the same shape buildFlowNodes already emits (preserved verbatim; the render
  * layer explodes it into per-subagent segments — see explodeSubagentGroup); a
@@ -237,4 +248,9 @@ export interface IntentNode {
  * `step` — every top-level step is wrapped in a deep_step_group for uniform
  * rendering (decision pinned in stepUtils.test.ts).
  */
-export type TimelineNode = DeepStepGroup | SubagentGroup | IntentNode | { kind: 'step'; step: MergedStep };
+export type TimelineNode =
+    | DeepStepGroup
+    | SubagentGroup
+    | IntentNode
+    | UserMessageNode
+    | { kind: 'step'; step: MergedStep };

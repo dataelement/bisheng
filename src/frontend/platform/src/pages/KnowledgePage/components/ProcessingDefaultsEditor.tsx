@@ -5,8 +5,10 @@ import FileUploadSplitStrategy, {
   ruleI18nMap,
 } from "./FileUploadSplitStrategy";
 import type {
+  DocumentProcessingRule,
   ProcessingDefaults,
   SeparatorRule,
+  TableProcessingRule,
 } from "@/controllers/API/knowledgeSpace";
 import {
   DocumentProcessingDefaultsFields,
@@ -34,7 +36,23 @@ interface ProcessingDefaultsEditorProps {
 }
 type DraftValidation =
   | { ok: true; value: ProcessingDefaults }
-  | { ok: false; reason: "invalid_defaults" | "pending_separator" };
+  | {
+      ok: false;
+      reason: "invalid_defaults" | "pending_separator";
+      field?: InvalidRuleField;
+    };
+/** The first field that failed, so callers can name it in their message. */
+export type InvalidRuleField =
+  | "chunk_size"
+  | "chunk_overlap"
+  | "overlap_exceeds_chunk"
+  | "hierarchy_level"
+  | "max_chunk_size"
+  | "separator"
+  | "slice_length"
+  | "header_start_row"
+  | "header_end_row"
+  | "header_range";
 
 export function processingDefaultsToDraft(
   value: ProcessingDefaults,
@@ -70,37 +88,50 @@ export function validateProcessingDefaultsDraft(
     t = draft.table;
   if (draft.pendingPattern !== "")
     return { ok: false, reason: "pending_separator" };
-  if (
-    draft.schema_version !== 1 ||
-    !["auto", "custom", "hierarchical"].includes(d.split_mode) ||
-    !integer(d.chunk_size, 1) ||
-    !integer(d.chunk_overlap, 0) ||
-    d.chunk_overlap > d.chunk_size ||
-    !integer(d.hierarchy_level, 1, 6) ||
-    !integer(d.max_chunk_size, 1) ||
-    !integer(t.slice_length, 1) ||
-    !integer(t.header_start_row, 1) ||
-    !integer(t.header_end_row, 1) ||
-    t.header_start_row > t.header_end_row ||
-    typeof d.append_title !== "boolean" ||
-    ![
-      d.retain_images,
-      d.force_ocr,
-      d.enable_formula,
-      d.filter_page_header_footer,
-      t.append_header,
-    ].every((flag) => flag === 0 || flag === 1) ||
-    !Array.isArray(d.separator) ||
-    !d.separator.length ||
-    !d.separator.every((token) => typeof token === "string") ||
-    !Array.isArray(d.separator_rule) ||
-    d.separator.length !== d.separator_rule.length ||
-    !d.separator_rule.every(
-      (position) => position === "before" || position === "after",
-    )
-  ) {
-    return { ok: false, reason: "invalid_defaults" };
-  }
+  const checks: [InvalidRuleField | undefined, boolean][] = [
+    [undefined, draft.schema_version === 1],
+    [undefined, ["auto", "custom", "hierarchical"].includes(d.split_mode)],
+    ["chunk_size", integer(d.chunk_size, 1)],
+    ["chunk_overlap", integer(d.chunk_overlap, 0)],
+    ["overlap_exceeds_chunk", Number(d.chunk_overlap) <= Number(d.chunk_size)],
+    ["hierarchy_level", integer(d.hierarchy_level, 1, 6)],
+    ["max_chunk_size", integer(d.max_chunk_size, 1)],
+    ["slice_length", integer(t.slice_length, 1)],
+    ["header_start_row", integer(t.header_start_row, 1)],
+    ["header_end_row", integer(t.header_end_row, 1)],
+    ["header_range", Number(t.header_start_row) <= Number(t.header_end_row)],
+    [undefined, typeof d.append_title === "boolean"],
+    [
+      undefined,
+      [
+        d.retain_images,
+        d.force_ocr,
+        d.enable_formula,
+        d.filter_page_header_footer,
+        t.append_header,
+      ].every((flag) => flag === 0 || flag === 1),
+    ],
+    [
+      "separator",
+      Array.isArray(d.separator) &&
+        d.separator.length > 0 &&
+        d.separator.every((token) => typeof token === "string"),
+    ],
+    [
+      undefined,
+      Array.isArray(d.separator) &&
+        Array.isArray(d.separator_rule) &&
+        d.separator.length === d.separator_rule.length &&
+        d.separator_rule.every(
+          (position) => position === "before" || position === "after",
+        ),
+    ],
+  ];
+  const failed = checks.find(([, ok]) => !ok);
+  if (failed) return { ok: false, reason: "invalid_defaults", field: failed[0] };
+  // Every number was checked above; the list form just loses TS narrowing.
+  const doc = d as DocumentProcessingRule,
+    tab = t as TableProcessingRule;
   return {
     ok: true,
     value: {
@@ -109,20 +140,20 @@ export function validateProcessingDefaultsDraft(
         split_mode: d.split_mode,
         separator: d.separator.slice(),
         separator_rule: d.separator_rule.slice(),
-        chunk_size: d.chunk_size,
-        chunk_overlap: d.chunk_overlap,
-        hierarchy_level: d.hierarchy_level,
+        chunk_size: doc.chunk_size,
+        chunk_overlap: doc.chunk_overlap,
+        hierarchy_level: doc.hierarchy_level,
         append_title: d.append_title,
-        max_chunk_size: d.max_chunk_size,
+        max_chunk_size: doc.max_chunk_size,
         retain_images: d.retain_images,
         force_ocr: d.force_ocr,
         enable_formula: d.enable_formula,
         filter_page_header_footer: d.filter_page_header_footer,
       },
       table: {
-        slice_length: t.slice_length,
-        header_start_row: t.header_start_row,
-        header_end_row: t.header_end_row,
+        slice_length: tab.slice_length,
+        header_start_row: tab.header_start_row,
+        header_end_row: tab.header_end_row,
         append_header: t.append_header,
       },
     },

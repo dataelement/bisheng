@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Outlined } from 'bisheng-icons';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuCheckboxItem } from '~/components/ui';
 import { useLocalize } from '~/hooks';
@@ -96,8 +96,9 @@ export function ChatResourceMenu({ disabled, showKnowledgeSelection, showFileUpl
           </svg>
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent side="top" align="start" sideOffset={anchor.sideOffset} alignOffset={anchor.alignOffset} collisionPadding={12}
-        style={{ width: anchor.width }}
+      <DropdownMenuContent side="top" align="start" alignOffset={anchor.alignOffset}
+        collisionPadding={{ top: 12 + anchor.composerTopOffset, right: 12, bottom: 12, left: 12 }}
+        style={{ width: anchor.width, '--dsh-composer-menu-top-offset': `${anchor.composerTopOffset}px` } as CSSProperties}
         onEscapeKeyDown={(event) => {
           if (event.isComposing && document.activeElement?.matches('[data-composer-picker-search]')) {
             event.preventDefault();

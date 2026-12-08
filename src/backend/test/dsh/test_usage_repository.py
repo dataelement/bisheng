@@ -5,7 +5,7 @@ from datetime import datetime
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import Column, DateTime, Integer, MetaData, Table, create_engine, inspect, select
+from sqlalchemy import Column, DateTime, Integer, MetaData, Table, create_engine, delete, inspect, select
 from sqlalchemy.engine import make_url
 from sqlmodel import Session, SQLModel
 
@@ -17,6 +17,7 @@ from bisheng.database.models.tenant import Tenant, UserTenant
 from bisheng.dsh.domain.models.model_call import DshModelCall
 from bisheng.dsh.domain.models.monthly_usage import DshMonthlyUsage
 from bisheng.dsh.domain.models.subject_policy import DshSubjectPolicy, DshSubjectPolicyAudit
+from bisheng.dsh.domain.models.tool_call import DshToolCall
 from bisheng.dsh.domain.models.unified_policy import CreditRule, ModelVisibility, PersonalLedgerState
 from bisheng.dsh.domain.models.user_policy import DshUserPolicy
 from bisheng.dsh.domain.repositories.usage import DshUsageRepository, UsageEvent
@@ -78,6 +79,7 @@ def usage_db():
         DshSubjectPolicy.__table__,
         DshSubjectPolicyAudit.__table__,
         DshModelCall.__table__,
+        DshToolCall.__table__,
         DshMonthlyUsage.__table__,
     ]
     if url == "sqlite://":
@@ -102,6 +104,8 @@ def usage_db():
         session.add(Department(id=10, dept_id="root", name="Root", tenant_id=2, path="/10/"))
         for user_id in (20, 21):
             session.add(User(user_id=user_id, user_name=f"user-{user_id}", password=str(uuid4())))
+        session.flush()
+        for user_id in (20, 21):
             session.add(UserTenant(id=user_id, tenant_id=2, user_id=user_id, is_active=1, status="active"))
             session.add(UserDepartment(id=user_id, department_id=10, user_id=user_id, is_primary=1))
         session.add(ModelVisibility(tenant_id=2, model_id=4, everyone=True, subjects=[], updated_by=1))
@@ -178,12 +182,48 @@ def test_batch_transaction_rolls_back_and_tenant_is_verified(usage_db):
         assert session.get(DshModelCall, first.request_id) is None
 
 
-def test_concurrent_first_month_is_serialized_by_existing_policy(usage_db):
+@pytest.mark.parametrize("has_ledger", [True, False])
+def test_operator_usage_without_tenant_membership_is_projected_idempotently(usage_db, has_ledger):
+    # Operator identity and model authorization happen before the trusted usage event is emitted.
+    # Accounting must also work when Redis is unavailable and no personal ledger has been created.
+    call = event(99, status="SUCCEEDED", input_tokens=3, output_tokens=7, total_tokens=10, usage_source="PROVIDER")
+    with Session(usage_db) as session, session.begin():
+        session.add(User(user_id=99, user_name="root-operator", password=str(uuid4())))
+        if has_ledger:
+            session.add(PersonalLedgerState(tenant_id=2, user_id=99))
+
+    with Session(usage_db) as session, session.begin():
+        assert DshUsageRepository(session).project_batch([call]) == 1
+    with Session(usage_db) as session, session.begin():
+        assert DshUsageRepository(session).project_batch([call]) == 0
+        row = session.scalar(select(DshMonthlyUsage).where(DshMonthlyUsage.user_id == 99))
+        assert (row.tenant_id, row.used_tokens) == (2, 10)
+        assert session.scalar(select(UserTenant).where(UserTenant.user_id == 99)) is None
+        assert session.scalar(select(DshUserPolicy).where(DshUserPolicy.user_id == 99)) is None
+        assert session.scalar(select(CreditRule).where(CreditRule.subject_id == 99)) is None
+
+
+def test_projection_without_membership_requires_a_retained_tenant(usage_db):
+    call = event(99)
+    with Session(usage_db) as session, session.begin():
+        session.execute(delete(Tenant).where(Tenant.id == 2))
+    with pytest.raises(ValueError, match="retained tenant"), Session(usage_db) as session, session.begin():
+        DshUsageRepository(session).project_batch([call])
+    with Session(usage_db) as session:
+        assert session.get(DshModelCall, call.request_id) is None
+
+
+@pytest.mark.parametrize("has_membership", [True, False])
+def test_concurrent_first_month_is_serialized_for_members_and_operators(usage_db, has_membership):
     if usage_db.dialect.name == "sqlite":
         pytest.skip("Row-lock concurrency is exercised on the isolated MySQL database")
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
 
+    if not has_membership:
+        with Session(usage_db) as session, session.begin():
+            session.execute(delete(DshUserPolicy).where(DshUserPolicy.tenant_id == 2, DshUserPolicy.user_id == 20))
+            session.execute(delete(UserTenant).where(UserTenant.tenant_id == 2, UserTenant.user_id == 20))
     barrier = Barrier(2)
     events = [
         event(status="SUCCEEDED", input_tokens=3, output_tokens=7, total_tokens=10, usage_source="PROVIDER")

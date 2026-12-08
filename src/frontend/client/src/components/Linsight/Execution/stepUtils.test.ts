@@ -3,6 +3,7 @@ import {
     buildFlowNodes,
     buildTimelineGroups,
     CLARIFY_SKIP_SIGNAL,
+    composeClarifyAnswer,
     explodeSubagentGroup,
     extractNarration,
     findPendingUserInput,
@@ -12,6 +13,7 @@ import {
     narrationFromSteps,
     parseClarifyRequest,
     summarizeActivity,
+    visibleClarifyQuestions,
 } from './stepUtils';
 import type { DeepStepGroup, ExecStepEventData, IntentNode, MergedStep, SubagentGroup } from './stepUtils';
 
@@ -532,6 +534,27 @@ describe('stepUtils — call_user_input inline IntentRow (时序内联)', () => 
     });
 });
 
+describe('stepUtils — a message sent into the run (user_message step)', () => {
+    const history: ExecStepEventData[] = [
+        frame({ call_id: 'tA', name: 'thinking', step_type: 'thinking', output: 'Write the body first.', timestamp: 1 }),
+        frame({ call_id: 'steer-m1', name: 'user_message', step_type: 'user_message', output: 'Add a risk note at the end', timestamp: 2 }),
+        frame({ call_id: 'tB', name: 'thinking', step_type: 'thinking', output: 'Got it, adding a risk note.', timestamp: 2 }),
+    ];
+
+    it('cuts the timeline: thinking before, the message, thinking after, never merged', () => {
+        const nodes = buildTimelineGroups(mergeStepFrames(history));
+        expect(nodes.map((n) => n.kind)).toEqual(['deep_step_group', 'user_message', 'deep_step_group']);
+        expect(nodes[1]).toMatchObject({ kind: 'user_message', text: 'Add a risk note at the end' });
+        expect((nodes[0] as DeepStepGroup).steps.map((s) => s.output)).toEqual(['Write the body first.']);
+        expect((nodes[2] as DeepStepGroup).steps.map((s) => s.output)).toEqual(['Got it, adding a risk note.']);
+    });
+
+    it('activeFlowNode never surfaces the message as a collapsed-task header', () => {
+        const node = activeFlowNode(history.slice(0, 2));
+        expect(node!.kind === 'step' && node!.step.stepType === 'user_message').toBe(false);
+    });
+});
+
 describe('stepUtils — hasRenderableTimeline (suppress 正在规划任务 once thinking streams)', () => {
     it('returns false for empty / nullish history (启动空窗 — planning row may show)', () => {
         expect(hasRenderableTimeline([])).toBe(false);
@@ -966,5 +989,49 @@ describe('stepUtils — clarify fallback routing contract (ClarifyCard dispatche
     it('CLARIFY_SKIP_SIGNAL is a stable non-empty control phrase (skip -> proceed with defaults)', () => {
         expect(typeof CLARIFY_SKIP_SIGNAL).toBe('string');
         expect(CLARIFY_SKIP_SIGNAL.trim().length).toBeGreaterThan(0);
+    });
+});
+
+describe('clarify — follow-up questions (when)', () => {
+    const qs = [
+        { id: 'kind', question: 'Kind?', options: ['Report', 'Notice'], multiple: false },
+        { id: 'aud', question: 'Audience?', options: ['A', 'B'], multiple: true, when: { id: 'kind', option: 'Report' } },
+        { id: 'len', question: 'Length?', options: ['S', 'L'], multiple: false, when: { id: 'aud', option: 'B' } },
+    ];
+    const ids = (answers: Record<string, string[]>) => visibleClarifyQuestions(qs, answers).map((q) => q.id);
+
+    it('shows a follow-up only when its condition option was chosen', () => {
+        expect(ids({})).toEqual(['kind']);
+        expect(ids({ kind: ['Notice'] })).toEqual(['kind']);
+        expect(ids({ kind: ['Report'] })).toEqual(['kind', 'aud']);
+        // multi-select: any chosen option that matches counts
+        expect(ids({ kind: ['Report'], aud: ['A', 'B'] })).toEqual(['kind', 'aud', 'len']);
+    });
+
+    it('hides the whole chain when an earlier answer changes', () => {
+        // a stale answer for `aud` must not keep `len` visible once `aud` is hidden
+        expect(ids({ kind: ['Notice'], aud: ['B'] })).toEqual(['kind']);
+    });
+
+    it('composes only the shown questions, keeping the question prefix', () => {
+        expect(composeClarifyAnswer(qs, { kind: ['Notice'], aud: ['B'], len: ['S'] }, 'skipped')).toBe('Kind?: Notice');
+        expect(composeClarifyAnswer(qs, { kind: ['Report'], aud: [] }, 'skipped')).toBe(
+            'Kind?: Report\nAudience?: skipped',
+        );
+    });
+
+    it('parses when from the tool call args and ignores a malformed one', () => {
+        const req = parseClarifyRequest({
+            step_type: 'call_user_input',
+            params: {
+                tool_calls: [
+                    { id: 'kind', args: { question: 'Kind?', options: ['x'] } },
+                    { id: 'aud', args: { question: 'Aud?', options: ['y'], when: { id: 'kind', option: 'x' } } },
+                    { id: 'bad', args: { question: 'Bad?', options: ['z'], when: 'kind' } },
+                ],
+            },
+        } as unknown as ExecStepEventData);
+        expect(req.questions[1].when).toEqual({ id: 'kind', option: 'x' });
+        expect(req.questions[2].when).toBeUndefined();
     });
 });

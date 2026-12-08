@@ -20,7 +20,6 @@ const UsageAnalysisLive = lazy(async () => ({ default: (await import("./usage-an
 const SECTION_ICONS: Record<DshSection, ReactNode> = {
   credits: <Coins aria-hidden="true" />,
   "usage-analysis": <Outlined.Dashboard aria-hidden="true" />,
-  models: <Outlined.BlocksAndArrows aria-hidden="true" />,
   "model-audit": <Outlined.FileSearch aria-hidden="true" />,
   "content-safety": <ShieldAlert aria-hidden="true" />,
   operations: <Outlined.History aria-hidden="true" />,
@@ -39,10 +38,13 @@ export function DshPage() {
   const canManageDsh = user?.role === "admin" || !!user?.is_global_super || !!user?.is_child_admin;
   const canViewUsageAnalysis = user?.role === "admin" || user?.is_global_super === true;
   const canManageSafety = canManageDsh && appConfig.isPro === true;
-  const sections = DSH_SECTIONS.filter(({ value }) =>
-    config?.enabled === false ? value === "access" :
-      (value !== "content-safety" || canManageSafety) && (value !== "usage-analysis" || canViewUsageAnalysis),
-  );
+  const creditBillingEnabled = config?.credit_billing_enabled ?? config?.enabled ?? true;
+  const sections = DSH_SECTIONS.filter(({ value }) => {
+    if (!creditBillingEnabled && value === "credits") {
+      return false;
+    }
+    return (value !== "content-safety" || canManageSafety) && (value !== "usage-analysis" || canViewUsageAnalysis);
+  });
   const section = resolveDshSection(
     location.search,
     sections.map(({ value }) => value satisfies DshSection),
@@ -52,12 +54,11 @@ export function DshPage() {
   useEffect(() => {
     if (
       !canManageSafety ||
-      config?.enabled === false ||
       config?.management_enabled === false
     )
       setSafetyVisited(false);
     else if (section === "content-safety") setSafetyVisited(true);
-  }, [section, canManageSafety, config?.enabled, config?.management_enabled]);
+  }, [section, canManageSafety, config?.management_enabled]);
 
   if (!canManageDsh) return <Navigate to="/403" replace />;
   const requestedTab = new URLSearchParams(location.search).get("tab");
@@ -84,8 +85,7 @@ export function DshPage() {
         )}
         <div className="min-h-0 flex-1 overflow-hidden">
           {canManageSafety &&
-            (section === "content-safety" || safetyVisited) &&
-            config?.enabled !== false && (
+            (section === "content-safety" || safetyVisited) && (
               <div
                 hidden={section !== "content-safety"}
                 className="h-full min-h-0 overflow-y-auto px-6 py-5"

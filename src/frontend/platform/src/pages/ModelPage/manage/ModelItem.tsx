@@ -54,7 +54,10 @@ export function ModelItem({
   const selectLabels = useSelectLabels();
   const { t: tModel } = useTranslation("model");
   const controlId = useId();
-  const [expanded, setExpanded] = useState(!data.model_name);
+  const [configurationState, setConfigurationState] = useState<"unopened" | "expanded" | "collapsed">(
+    data.model_name ? "unopened" : "expanded",
+  );
+  const expanded = configurationState === "expanded";
   const [model, setModel] = useState({
     ...data,
     voice: data.config?.voice || "",
@@ -194,7 +197,7 @@ export function ModelItem({
           color="default"
           aria-expanded={expanded}
           aria-controls={controlId}
-          onClick={() => setExpanded((previous) => !previous)}
+          onClick={() => setConfigurationState((previous) => previous === "expanded" ? "collapsed" : "expanded")}
         >
           {expanded ? (
             <ChevronUp className="mr-1 size-4" />
@@ -218,8 +221,9 @@ export function ModelItem({
           <Trash2Icon className="size-4 text-muted-foreground" />
         </Button>
       </div>
-      {expanded && (
-        <div id={controlId} className="space-y-3 border-t bg-muted/20 p-3">
+      {/* Mount on first opening, then retain drafts and currency-conversion snapshots while collapsed. */}
+      {configurationState !== "unopened" && (
+        <div id={controlId} hidden={!expanded} className="space-y-3 border-t bg-muted/20 p-3">
           <div className="flex flex-wrap items-start gap-3">
             <div className="min-w-0 flex-[1_1_16rem] space-y-2">
               <Label

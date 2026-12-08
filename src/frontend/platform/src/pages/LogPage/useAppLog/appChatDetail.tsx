@@ -1,5 +1,6 @@
 // @ts-strict-ignore
 import { Button } from '@bisheng/ui';
+import { asRecord, displayText } from '@bisheng/chat/core';
 import AppAvator from "@/components/bs-comp/cardComponent/avatar";
 import MessagePanne from "@/components/bs-comp/chatComponent/MessagePanne";
 import { MessageStoreProvider as AssistantMessageStoreProvider, useMessageStore } from "@/components/bs-comp/chatComponent/messageStore";
@@ -7,7 +8,6 @@ import { LoadingIcon } from "@/components/bs-icons/loading";
 
 import { Tooltip } from "@bisheng/ui";
 import { Outlined } from "bisheng-icons";
-import { getAssistantDetailApi } from "@/controllers/API/assistant";
 import { getDeleteFlowApi } from "@/controllers/API/flow";
 import { showApiError } from "@/controllers/request";
 import ChatMessages from "@/pages/BuildPage/flow/FlowChat/ChatMessages";
@@ -25,7 +25,7 @@ function AppChatDetailContent() {
 
     const loading = false;
     const title = t('log.detailedSession');
-    const [assistantState, setAssistantDetail] = useState({ name: '', logo: '' })
+    const [appInfo, setAppInfo] = useState({ name: '', logo: '' })
     const { loadHistoryMsg, loadMoreHistoryMsg, changeChatId, clearMsgs } = useMessageStore()
     const {
         loadHistoryMsg: loadFlowHistoryMsg,
@@ -35,7 +35,12 @@ function AppChatDetailContent() {
 
     useEffect(() => {
         let active = true
-        if (type === AppNumType.ASSISTANT) void getAssistantDetailApi(fid, 'v1').then(detail => { if (active) setAssistantDetail(detail) }).catch(showApiError)
+        // Audit history uses retained session metadata, independent of the live application.
+        void getDeleteFlowApi(cid).then(detail => {
+            if (!active) return
+            const info = asRecord(detail)
+            setAppInfo({ name: displayText(info.flow_name), logo: displayText(info.flow_logo) })
+        }).catch(showApiError)
 
         type === AppNumType.FLOW ? loadFlowHistoryMsg(fid, cid, {
             appendHistory: true,
@@ -53,7 +58,7 @@ function AppChatDetailContent() {
         }
     }, [fid, cid, type])
 
-    const logo = useAppAvatar(cid, type, assistantState)
+    const logo = <AppAvator id={appInfo.name || fid} flowType={type} url={appInfo.logo} className="size-5 min-w-5" />
 
     return <div className="relative h-full">
         {loading && <div className="absolute w-full h-full top-0 left-0 flex justify-center items-center z-10 bg-[rgba(255,255,255,0.6)] dark:bg-blur-shared">
@@ -71,7 +76,7 @@ function AppChatDetailContent() {
             <div className="min-h-0 flex-1">
                 {type === AppNumType.FLOW
                     ? <ChatMessages logo={logo} debug useName={''} guideWord={''} loadMore={() => loadMoreFlowHistoryMsg(fid, true)} onMarkClick={null}></ChatMessages>
-                    : <MessagePanne chat={assistantState} logo={logo} debug useName='' guideWord=''
+                    : <MessagePanne chat={appInfo} logo={logo} debug useName='' guideWord=''
                         loadMore={() => loadMoreHistoryMsg(fid, true)}
                     ></MessagePanne>
                 }
@@ -80,26 +85,6 @@ function AppChatDetailContent() {
     </div >
 };
 
-
-const useAppAvatar = (cid, flowType, assistantState) => {
-    const [logo, setLogo] = useState('')
-    const [title, setTitle] = useState('')
-    const loadAppDetail = async () => {
-        const lostflow = await getDeleteFlowApi(cid)
-        setLogo(lostflow.flow_logo)
-        setTitle(lostflow.flow_name)
-    }
-
-    useEffect(() => {
-        if (flowType !== AppNumType.ASSISTANT) {
-            loadAppDetail()
-        }
-    }, [])
-
-    return flowType === AppNumType.ASSISTANT ?
-        <AppAvator id={assistantState.name} flowType={flowType} url={assistantState.logo} className="size-5 min-w-5"></AppAvator> :
-        <AppAvator id={title} flowType={flowType} url={logo} className="size-5 min-w-5"></AppAvator>
-}
 export default function AppChatDetail() {
     const { fid, cid, type } = useParams();
     return <AssistantMessageStoreProvider key={`${fid}:${cid}:${type}`}><WorkflowMessageStoreProvider><AppChatDetailContent /></WorkflowMessageStoreProvider></AssistantMessageStoreProvider>;

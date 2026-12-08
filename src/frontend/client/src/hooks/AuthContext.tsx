@@ -12,7 +12,6 @@ import { useRecoilState } from 'recoil';
 import { setTokenHeader, SystemRoles } from '~/types/chat';
 import type * as t from '~/types/chat';
 import {
-  useGetBsConfig,
   useGetRole,
   useGetUserQuery,
   useLoginUserMutation,
@@ -25,6 +24,7 @@ import { useTranslation } from 'react-i18next';
 import { platformAuth } from '~/api/request';
 import store from '~/store';
 import { getPlatformAdminPanelUrl } from '~/utils/platformAdminUrl';
+import { LoadingIcon } from '~/components/ui/icon/Loading';
 
 const AuthContext = createContext<TAuthContext | undefined>(undefined);
 
@@ -39,6 +39,7 @@ const AuthContextProvider = ({
   const { t: translate } = useTranslation();
   const [hostPending, setHostPending] = useState(false);
   const [startupFailed, setStartupFailed] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [user, setUser] = useRecoilState(store.user);
   const [token, setToken] = useState<string | undefined>(undefined);
   const [error, setError] = useState<string | undefined>(undefined);
@@ -54,7 +55,6 @@ const AuthContextProvider = ({
   }, [user])
 
   const navigate = useNavigate();
-  const { data: bsConfig } = useGetBsConfig()
 
   const setUserContext = useCallback(
     (userContext: TUserContext) => {
@@ -127,7 +127,7 @@ const AuthContextProvider = ({
         token: undefined,
         isAuthenticated: false,
         user: undefined,
-        redirect: bsConfig?.host,
+        redirect: getPlatformAdminPanelUrl(),
       });
     },
   });
@@ -155,8 +155,14 @@ const AuthContextProvider = ({
     });
     return () => { active = false; unsubscribe(); window.removeEventListener('online', initialize); };
   }, [setUser, queryClient, doSetError, translate]);
-  const logout = useCallback(() => logoutUser.mutate(undefined), [logoutUser]);
-  const userQuery = useGetUserQuery({ enabled: authReady });
+  const mutateLogout = logoutUser.mutate;
+  const logout = useCallback(() => {
+    // Stop protected query observers before local logout clears their cache.
+    // A late 401 must not navigate away while revocation still owns the auth lock.
+    setSigningOut(true);
+    mutateLogout(undefined);
+  }, [mutateLogout]);
+  const userQuery = useGetUserQuery({ enabled: authReady && Boolean(platformAuth.snapshot) });
   const mutateLogin = loginUser.mutate;
   const login = useCallback((data: t.TLoginUser) => { mutateLogin(data); }, [mutateLogin]);
   const silentRefresh = useCallback(() => {
@@ -166,7 +172,7 @@ const AuthContextProvider = ({
   }, [authConfig?.test, doSetError, translate]);
 
   useEffect(() => {
-    if (userQuery.data) {
+    if (platformAuth.snapshot && userQuery.data) {
       setUser(userQuery.data);
       setIsAuthenticated(true);
       // Keep a non-secret identity marker; authentication never clears user preferences.
@@ -228,7 +234,9 @@ const AuthContextProvider = ({
   // 1. The query hasn't completed yet (!isFetched)
   // 2. The query succeeded with data, but the useEffect that syncs
   //    userQuery.data → Recoil `user` atom hasn't fired yet (render gap)
-  const isUserLoading = !authReady || (platformAuth.snapshot?.refresh_mode === 'host' && userQuery.isError) || !userQuery.isFetched || (userQuery.isSuccess && !user);
+  const isUserLoading = signingOut || !authReady || (Boolean(platformAuth.snapshot) && (
+    (platformAuth.snapshot?.refresh_mode === 'host' && userQuery.isError) || !userQuery.isFetched || (userQuery.isSuccess && !user)
+  ));
 
   // Make the provider update only when it should
   const memoedValue = useMemo(
@@ -250,7 +258,9 @@ const AuthContextProvider = ({
     [user, error, isAuthenticated, token, userRole, adminRole, isUserLoading, login, logout],
   );
 
-  return <AuthContext.Provider value={memoedValue}>{authReady ? children : (startupFailed || hostPending) ? <div role="status">
+  return <AuthContext.Provider value={memoedValue}>{signingOut ? <div className="dsh-chat-startup flex h-full w-full items-center justify-center">
+    <LoadingIcon className="w-48 text-primary" />
+  </div> : authReady ? children : (startupFailed || hostPending) ? <div role="status">
     {translate(hostPending ? 'platformAuth.hostReconnect' : 'platformAuth.serviceUnavailable')}
     <button type="button" onClick={() => hostPending ? requestHostAuthRenewal() : location.reload()}>{translate('platformAuth.retry')}</button>
   </div> : null}</AuthContext.Provider>;

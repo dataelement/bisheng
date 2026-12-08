@@ -1,9 +1,11 @@
-import { Switch, Tag } from '@bisheng/ui'
-import { useState } from 'react'
+import { Switch } from '@bisheng/ui'
+import { useContext, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { saveModelVision } from '@/controllers/API/systemModelSettings'
 import type { ModelVisionRow } from '@/controllers/API/modelPricing'
 import { showApiError } from '@/controllers/request'
+import { locationContext } from '@/contexts/locationContext'
+import { ModelFieldHint } from '../ModelFieldHint'
 
 interface ModelVisionSwitchProps {
     modelId: number
@@ -13,6 +15,7 @@ interface ModelVisionSwitchProps {
 
 export function ModelVisionSwitch({ modelId, row, onSaved }: ModelVisionSwitchProps) {
     const { t } = useTranslation('model')
+    const { appConfig } = useContext(locationContext)
     const [saving, setSaving] = useState(false)
     const handleSave = async (vision: boolean) => {
         if (saving || !row?.can_edit || row.status !== 'available') return
@@ -26,11 +29,16 @@ export function ModelVisionSwitch({ modelId, row, onSaved }: ModelVisionSwitchPr
             setSaving(false)
         }
     }
-    return <div className="flex items-center gap-2">
+    // The off switch already says "no images"; only the reason is extra, so it goes in a hint to keep the cell on one line.
+    const reason = row?.status !== 'available' ? null
+        // can_edit is false only for a model shared in from another tenant whose owner has images off.
+        : !row.owner_vision && !row.can_edit ? t('model.visionOwnerDisabled')
+            // With one tenant, "turned off for this tenant" says no more than the off switch.
+            : row.source === 'local_restriction' && appConfig.multiTenantEnabled ? t('model.visionLocalRestriction') : null
+    return <div className="inline-flex items-center gap-1 whitespace-nowrap">
         <Switch checked={row?.effective ?? false} loading={saving}
             disabled={saving || !row || !row.can_edit || row.status !== 'available'}
             aria-label={t('model.supportsImages')} onCheckedChange={handleSave} />
-        {row?.source === 'local_restriction' && <Tag>{t('model.visionLocalRestriction')}</Tag>}
-        {row?.status === 'available' && !row.owner_vision && <span className="text-xs text-muted-foreground">{t('model.visionOwnerDisabled')}</span>}
+        {reason && <ModelFieldHint content={reason} />}
     </div>
 }

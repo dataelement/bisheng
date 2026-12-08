@@ -313,6 +313,21 @@ class HostedAppReferenceSourceOwner:
         ):
             raise _invalid("app_preview_qualification_invalid")
         if q.purpose == "management":
+            if isinstance(identity, OpenApiPrincipal) and identity.actor_kind == "hosted_app":
+                from bisheng.app_publish.application.preview_access import resolve_preview_context
+
+                # Reauthorize the current viewer without elevating the app's execution actor.
+                current = await resolve_preview_context(credential_id=identity.credential_id, viewer_user_id=viewer_id)
+                if current is None or (
+                    current.tenant_id,
+                    current.app_id,
+                    current.version_id,
+                    current.session_id,
+                    current.purpose,
+                    current.capability_user_id,
+                ) != (q.tenant_id, q.app_id, q.version_id, identity.preview_session_id, q.purpose, viewer_id):
+                    raise _invalid("app_preview_qualification_invalid")
+                return current.capability_user_id
             await authorize_loaded_app(identity, SimpleNamespace(**root), "management_preview")
             return viewer_id
         if q.purpose != "approval" or version["terminal_state"]:

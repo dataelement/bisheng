@@ -166,3 +166,32 @@ it("accepted result remains visible until acknowledged and is not worker complet
   expect(result.current.view?.outcome?.items[0].state).toBe("accepted");
   expect(result.current.view).not.toBeNull();
 });
+
+it("retires a changed plan and automatically checks again after closing and reopening", async () => {
+  jest.mocked(api.confirmBatch)
+    .mockRejectedValueOnce(Object.assign(new Error("plan changed"), { status_code: 18087 }))
+    .mockResolvedValueOnce({ ...outcome, confirmation_id: "plan-2" });
+  const { result } = renderHook(() => useKnowledgeBatch("scope"));
+  let first!: Promise<api.BatchResult | null>;
+  act(() => { first = result.current.open(command); });
+  await ready(result);
+  await act(async () => { await result.current.confirm(false); });
+  expect(result.current.view?.stale).toBe(true);
+  expect(result.current.view?.result).toBeUndefined();
+  await act(async () => { await result.current.confirm(false); });
+  expect(api.confirmBatch).toHaveBeenCalledTimes(1);
+  act(() => result.current.close());
+  expect(await first).toBeNull();
+  jest.mocked(api.precheckBatch).mockResolvedValueOnce({
+    ...plan, confirmation_id: "plan-2", plan_digest: "digest-2",
+  });
+  act(() => { void result.current.open(command); });
+  await ready(result);
+  expect(api.precheckBatch).toHaveBeenCalledTimes(2);
+  await act(async () => { await result.current.confirm(false); });
+  expect(api.confirmBatch).toHaveBeenLastCalledWith(
+    command,
+    { confirmation_id: "plan-2", plan_digest: "digest-2", idempotency_key: "batch:plan-2" },
+    "101",
+  );
+});

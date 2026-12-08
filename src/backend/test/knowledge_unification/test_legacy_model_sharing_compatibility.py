@@ -6,7 +6,6 @@ import sqlalchemy as sa
 from bisheng.common.errcode.knowledge import KnowledgeOperationPlanChangedError
 from bisheng.core.context.tenant import bypass_tenant_filter, management_tenant_scope
 from bisheng.dsh.domain.models.unified_policy import ModelVisibility
-from bisheng.llm.application.model_mount_sharing import ModelMountSharingApplication
 from bisheng.llm.application.model_sharing_status import ModelSharingStatusService
 from bisheng.llm.domain.models.model_sharing_intent import ModelSharingIntent
 from test.knowledge_unification import test_model_delete_plan_application as actual
@@ -21,7 +20,7 @@ ready = actual.ready
 removal_session = actual.removal_session
 
 
-async def test_legacy_on_is_visible_to_coverage_and_mount_without_get_backfill(business, monkeypatch):
+async def test_legacy_on_is_visible_to_coverage_without_get_backfill(business, monkeypatch):
     factory, _, _, _, client = business
     share = await install_sharing(business, monkeypatch)
     client.rows = {("tenant:101", "shared_with", "llm_server:2")}
@@ -30,35 +29,18 @@ async def test_legacy_on_is_visible_to_coverage_and_mount_without_get_backfill(b
         status = await ModelSharingStatusService(share).aget(identity=user, server_id=2)
         assert status["enabled"] is True and status["stored_enabled"] is None
         assert status["expected_child_ids"] == [101, 202] and status["missing_child_ids"] == [202]
-        assert await ModelMountSharingApplication(share).aenabled_server_ids(identity=user) == (2,)
         async with factory() as session:
             with bypass_tenant_filter():
                 assert not (await session.execute(sa.select(ModelSharingIntent))).scalars().all()
 
 
-async def test_legacy_mount_promotes_intent_and_initializes_only_new_child(business, monkeypatch):
-    factory, _, _, _, client = business
-    share = await install_sharing(business, monkeypatch)
-    client.rows = {("tenant:101", "shared_with", "llm_server:2")}
-    with management_tenant_scope(1), actual.native.actor(super_admin=True) as user:
-        actual.web(user)
-        await ModelMountSharingApplication(share).areconcile_child(identity=user, child_id=202)
-        state = await ModelSharingStatusService(share).aget(identity=user, server_id=2)
-        assert state["stored_enabled"] is True and state["version"] == 1
-        assert state["shared_child_ids"] == [101, 202]
-        assert await policies(factory) == {(202, 22): True}
-
-
-async def test_never_shared_and_explicit_off_with_stale_grant_are_not_on(business, monkeypatch):
+async def test_explicit_off_with_stale_grant_does_not_admit_a_child_command(business, monkeypatch):
     _, _, _, _, client = business
     share = await install_sharing(business, monkeypatch)
-    mount = ModelMountSharingApplication(share)
     with management_tenant_scope(1), actual.native.actor(super_admin=True) as user:
         actual.web(user)
-        assert await mount.aenabled_server_ids(identity=user) == ()
         await share.aset_sharing(identity=user, server_id=2, enabled=False)
         client.rows = {("tenant:101", "shared_with", "llm_server:2")}
-        assert await mount.aenabled_server_ids(identity=user) == ()
         with pytest.raises(KnowledgeOperationPlanChangedError):
             await share.aset_sharing(identity=user, server_id=2, enabled=True, child_id=202)
         assert client.rows == {("tenant:101", "shared_with", "llm_server:2")}

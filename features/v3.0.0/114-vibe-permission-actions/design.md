@@ -59,6 +59,7 @@
 
 - **备选**：按用户是否有 admin/edit 自动启用审批例外；两类预览共用同一会话/凭据；显式区分 management 与 approval。
 - **选定**：在现有预览会话增加用途和审批绑定；管理预览要求 edit，使用本人；审批预览校验当前有效任务，使用本人身份、归属人能力例外。会话、数据库/附件空间和凭据按用途隔离；同一人双重身份也不能混用。
+- 管理预览的模型/知识声明读取与调用绑定复核，复用 `resolve_preview_context` 重新确认当前观看者的真实资格，并精确匹配应用租户、应用、版本、会话、用途和能力主体。Root 超管仍以原本人实时鉴权；Open API 的应用调用身份及其权限上下文原样恢复，模型范围继续受应用声明和租户目录约束。该路径集中在 `HostedAppReferenceSourceOwner._qualification`，不将超管标志赋给应用凭据。
 - **事务取舍**：否决先独立提交 running 会话/凭据再提交 operation。复用同一 SQL session/RuntimeDeliveryRepository UoW，以 AppVersion 行锁串行同版本的短期预览登记，会话、独立 credential、operation、sealed_env 及必要审计同事务提交；提交后才 wakeup。仅扩展既有状态/字段和 application 端口，不新增表、锁服务或补偿框架。
 - **原因**：当前 `AccessSubject` 只保留 user_id，不能让能力层区分审批例外；只在页面判断角色不能闭合 INV-36。扩展已签名 OBO 的解析投影及现有组合根注册端口，以可信会话解析能力上下文，不信任应用自带的用途字段。
 - **何时重审**：若产品取消审批预览例外，可将两类能力来源合并；若这些控制表迁出同一数据库，则另行评审跨库一致性。当前采用现有单库事务，不提前建设跨库机制。
@@ -224,8 +225,8 @@
 已知坑：直接把新增字段设为必填会使旧审批对所有人员返回空候选；直接用 owner 做缺省值又会漏排代提交方。历史记录应先由原发布证据证明旧合同，再恢复排除身份。SQL 候选搜索在分页和 COUNT 前过滤资格；保存仍重读人员与管理员当前性。真实单管理员例外在 UI 互斥选择，管理租户变更会清空选择并退休旧请求；具体记录、基线差异及现场限制见 [热修复记录](../../../docs/reviews/beta1-approval-candidates-20261119.md)。
 
 - 发布 payload 含 `submission_actor` 与 `self_review_user_id`，由发布冻结记录投影；申请人仍是 app owner。多节点运行时 handler 从同一冻结来源重建这些信息，服务账号改绑不改写历史。
-- 应用场景 handler 排除 `{app.owner_user_id, self_review_user_id}`，候选先经过现有有效人员/租户条件，重复 ID 去重。
-- 单管理员例外需要从租户管理身份的可信端口确认实际管理员数量和候选，不用过滤结果或人工配置候选数代替。Root 的既有平台超管来源按原产品口径统计；无法确认时不启用例外。无合格候选沿现有 approver_empty 异常路径通知处理，不伪造任务或自动通过。
+- 应用场景 handler 排除 `{app.owner_user_id, self_review_user_id}`，候选须有效且唯一当前主属租户等于审批租户，重复 ID 去重。2026-12-04 用户确认取消全局管理员跨租户候选例外；SQL 搜索在分页和 COUNT 前执行相同主属约束，异常提交、正常节点与同意任务复核共用该资格，不因旧成员行或全局角色放行。超管管理异常的权限及其它审批场景保持原范围。
+- 单管理员例外需要从租户管理身份的可信端口确认实际管理员数量和候选，不用过滤结果或人工配置候选数代替。Root 仍读取既有平台超管来源，但仅统计唯一当前主属 Root 的有效人员；无法确认时不启用例外。无合格候选沿现有 approver_empty 异常路径通知处理，不伪造任务或自动通过。
 - 异常重试、指定审批人和后续节点调用同一应用场景资格钩子；明确候选不合格时拒绝指定。现有合法审批运维处理权仍存在，但不能把指定已排除者包装成正常审批。其它场景钩子为空保持原行为。
 - 主动撤回由 app publish 资格授权。新增审批 application 层的应用发布业务撤回端口，验证可信 app/deployment/instance 对应、场景及可撤回状态，再复用引擎的 withdrawn 流程与真实操作者审计。保留 withdrawn 与 deleted/cancelled 的区别；公共用户撤回入口的 applicant 检查及其它场景不放宽。
 
@@ -238,6 +239,7 @@
 
 - 扩展预览 GET/POST 的 `purpose=management|approval`；管理页显式传 management，审批页显式传 approval。客户端提交 purpose 是选择用途，服务器仍查 edit 或任务。省略时仅在恰好一种资格成立时推导用途：仅审批资格为 approval，仅 edit 为 management；两种资格同时成立则拒绝并要求显式选择，响应返回实际 purpose。DELETE 按服务器会话用途校验且仅限会话对应人。
 - management 请求仍绑定当前具体管理租户；approval 请求使用可信任务的 tenant/app/version，属于个人审批业务授权，不因超管切换页面范围而改成另一租户任务，也不能凭 purpose 跳过任务校验。
+- `preview_access_service.qualified_scope` 先按上述规则校验资格，再以 `tenant_execution_scope` 隔离 SQL 上下文；仅 management 用途同时恢复已验证目标的 `management_tenant_scope`，供引用准入、事务内重复资格校验及运行授权快照重新鉴权。超管的真实主属租户和 actor 不变，不能从应用编号自行获得管理范围。approval 用途只绑定任务目标的执行租户，不提升为管理请求；退出后恢复外层请求上下文。
 - 沿用现有 `approver_user_id` 字段保存唯一预览者，避免重命名破坏旧读取；新增 purpose 和审批 instance/task 绑定。查询复用键含 version/viewer/purpose/任务，不把同一用户不同用途共用。
 - 入口每次打开与能力调用都确认会话未过期/未回收、viewer 相同、用途资格仍有效、tenant/app/version 一致。OBO 签名携带 preview_session；签名通过后仍从可信会话解析用途和能力主体，不信任原始请求头中的 owner/purpose。
 - 新增 `CapabilityAccessContext` 端口：返回真实 viewer、实际能力主体、tenant/app/version、purpose 和会话/任务绑定。模型面与检索/附件入口共用端口；组合根在 API 与 worker 所需进程均注册，默认未注册拒绝。OpenAPI 域只依赖端口/值对象，不直接读取 F055 ORM。
@@ -364,6 +366,9 @@
 | 16 | recover 与配置确认重建都用 deploy/auto_commit，但只有前者是系统恢复 | 按通用标志豁免用户请求，或因历史发布人撤权阻断正常自愈 | D6、§4.5/§6.2：受信 origin_kind、原 route/version 来源与当前意图复核 |
 | 17 | maintenance fact 会先阻断正式 route/出站策略，manager 随后停旧 writer，早于迁移 | 把授权放在迁移前仍会先影响旧服务 | §4.5：维护准入先于投影/停写，记录精确转换，后续步骤分别准入 |
 | 18 | 预览原先先提交会话再建 operation；新签发凭据若独立提交会加大部分失败窗口 | 并发双启动、孤立凭据，或未知结果时误吊销已启动预览 | D5、§4.7/§4.9：Version 串行点、同 repo UoW、starting 完整绑定、提交后 wakeup 与单凭据回收 |
+| 19 | `tenant_execution_scope` 会清空外层管理标记与管理租户，超管 actor 仍属于 Root | 已通过资格校验的子租户管理预览在后续重新鉴权时报应用不存在 | `preview_access_service.qualified_scope` 只为已授权 management 用途恢复目标管理范围；`test_f114_preview_access.py` 覆盖跨租户超管、无选择/错误目标/普通人员拒绝及 approval 不提升 |
+| 20 | backend 支持平台会话不代表独立部署的 app-proxy 已识别新 Cookie | 预览入口读不到有效平台凭据并反复跳转登录 | 配套部署支持 `platform_session_hint` / `platform_access_{sid}` 的 app-proxy；`tests/test_platform_sessions.py` 覆盖正式/预览入口、会话选择与 Cookie 不透传 |
+| 21 | 管理预览的应用调用身份刻意不继承观看者的全局超管标志 | 入口允许 Root 超管预览子租户应用，声明读取却用无超管标志的应用身份再次检查 edit，被包装为模型目录 26516/503 | `HostedAppReferenceSourceOwner._qualification` 复用实时预览绑定与原观看者资格校验，匹配固定上下文后恢复原应用身份；不扩大模型声明范围 |
 
 新增实现护栏：PreviewRuntimeRepository 负责预览查询及行状态，CredentialRepository 负责精确单凭据吊销/审计和可用性；公开端口只传调用方 session 与不可变引用，不独立提交。应用候选 ID 读取单批 500 以兼容 DM8。预览 UTC 截止时间转 Unix 秒时显式使用 UTC，避免本机时区使有效期漂移；ready 同事务延长 operation、附件和 egress 到会话截止时间。旧控制 HTTP fixture 明确 retired skip，共用构建/SQLite工具测试继续保留，不能把 skipped 算作 v2 成功证据。
 
@@ -458,6 +463,8 @@ owner 仍取 app 的自然人归属字段，示例 actor 不是资源 owner。�
 
 实施遵循 §4.11 的盘点、v1 测试资产处置和公共能力提取顺序，再执行本次 additive DDL。暂停新受理，统一更新 backend/worker/manager/proxies 的 v2 配置；阶段授权 capability 对齐后恢复新受理。登记的专用管理写旧表单需刷新，共用读取/调用保持原格式。
 
+平台会话登录后的正式及预览入口还要求 app-proxy 与 backend 同步支持平台会话：代理按 `platform_session_hint` 读取对应 `platform_access_{sid}`，backend 使用平台会话服务检查有效性，不能回落到其它账号或旧单登录记录。只更新 backend/frontend 不满足此前提。2026-12-03 对 116 的只读检查确认 backend 已有平台会话校验，而运行中的 app-proxy 尚无上述 Cookie 选择逻辑；本次本地回归通过不代表该环境代理已升级或预览页面已验收。
+
 经盘点确认控制记录、真实执行体标签和存储绑定均为原生 v2 的在线实例及正式凭据，不因协议清理被主动重建；旧导入绑定仍按 §4.11 单独处置。自愈按 §4.5 从现存批准路由/版本与真实 observation 生成系统来源；缺新用户上下文的在途记录按 §4.9 拒绝用户新增效果。预览新事务/状态与 lifecycle 端口应在所有 API/worker 和 v2 回调同时启用；旧 purpose=NULL 会话不升级或收养；部署前必须由旧版本完成回收并确认旧写入者已停止，再切新代码，历史行保留。新过期扫描只处理已有明确用途的新合同记录，避免无法识别的历史行占满每批200条。无法确认旧预览停止时不推进部署；不通过SQL补绑定或删除数据放行。必要清理沿原围栏。v1 实例不能套用这条“不重建”承诺，须先完成 §4.11 的精确处置。
 
 回退只使用兼容 v2 及当前身份/用途字段的构建，先停新受理与临时预览；DDL 留存，不回退到 v1 控制或覆盖业务数据库。本文不授权本轮更新 116/189、改权限、迁移数据或公开推送。
@@ -543,3 +550,6 @@ VIBE_E2E_BASE_URL=http://192.168.106.116:3001 uv run pytest test/e2e/test_f114_p
 
 | 2026-10-30 | 已确认设计实施快照：六动作/具体租户/真实主体、预览事务与阶段许可完成本地接线；补齐私有补包遗留门槛及工具范围头，新增SQL回滚与凭据配对验证 | task-review发现C1新增查询分层与唯一遗留选择器；无产品边界变化。真实E2E及最终L2待完成，未推送部署 |
 | 2026-11-19 | 旧 CLI 审批通过精确发布记录恢复原排除身份；异常指派新增合格候选只读接口、管理租户围栏及前端互斥/请求退休 | 116 实例436原快照缺少F114新增字段，人员895同租户且有效；只读重放证实旧资格为空、修复后通过，不重开已处理异常或恢复执行授权 |
+| 2026-12-03 | 管理预览资格通过后保留已验证目标管理范围，approval 仍仅按任务执行；补平台会话入口的 app-proxy 部署前提 | 子租户管理预览在 execution scope 中重新鉴权丢失管理视图；116 代理与 backend 的平台会话支持存在部署差异，修复及代理定向回归已本地通过，未部署验收 |
+| 2026-12-03 | 管理预览声明读取及调用绑定复核原观看者的当前资格，保留固定租户/应用/版本/会话/用途/能力主体绑定，调用 actor 不继承全局超管标志 | 116 Root 超管的预览入口允许、模型目录却因第二次 edit 判定失去超管资格返回 503；新增身份保留、撤权、绑定变化及模型声明范围回归 |
+| 2026-12-04 | 应用发布候选、提交及同意任务统一要求唯一当前主属等于审批租户；Root 超管无跨租户例外，管理异常权限保持原范围 | 用户确认仅限同租户；候选分页和真实 SQL 提交回归通过，存量待办按既有业务撤回后重提，见[修复验证](../../../docs/reviews/tenant-approval-space-access-20261204.md) |

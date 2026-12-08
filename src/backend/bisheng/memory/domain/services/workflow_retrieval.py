@@ -1,6 +1,7 @@
 """Memory retrieval for the workflow ``memory_retriever`` node (design §4.2, AC-81–AC-84).
 
-Output items are ``{text, metadata{type, recorded_at, event_time, source}}``.
+Output items are ``{text, metadata{type, recorded_at, event_time, source}}``; ``source``
+is a readable label (scene and app name), never internal ids.
 ``text`` always starts with the background prefix and the recorded date, so the
 note travels with the content however a downstream node references it (AC-57).
 Items that have a detail object carry the full detail text (AC-82). A search
@@ -17,6 +18,15 @@ from bisheng.memory.domain.services import metrics as m
 from bisheng.memory.domain.services.search import SearchHit, SearchService
 
 BACKGROUND_PREFIX = "［背景信息，记录于 {date}］"
+# Same wording as the client's memory page (memoryLabels.ts); ids stay internal.
+SCENE_LABELS = {"daily": "日常对话", "linsight": "深度研究", "assistant": "助手", "workflow": "工作流"}
+
+
+def source_label(source: dict | None) -> str:
+    if not source or source.get("scene") == "manual":
+        return "手动添加"
+    scene = SCENE_LABELS.get(source.get("scene"), "对话")
+    return f"{scene} · {source['app_name']}" if source.get("app_name") else scene
 
 
 def to_node_item(hit: SearchHit) -> dict:
@@ -28,7 +38,7 @@ def to_node_item(hit: SearchHit) -> dict:
             "type": data["type"],
             "recorded_at": data["recorded_at"],
             "event_time": data["event_time"],
-            "source": data["source"],
+            "source": source_label(data["source"]),
         },
     }
 

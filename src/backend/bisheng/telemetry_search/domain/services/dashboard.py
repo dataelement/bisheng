@@ -21,7 +21,7 @@ from bisheng.permission.application.business_authorization import (
     batch_check_business_actions,
     require_business_action,
 )
-from bisheng.permission.application.identity import resolve_permission_actor
+from bisheng.permission.application.identity import is_current_tenant_administrator, resolve_permission_actor
 from bisheng.telemetry_search.domain.models.dashboard import (
     Dashboard,
     DashboardComponent,
@@ -170,8 +170,6 @@ class DashboardService(BaseModel):
         """
         if not is_commercial():
             raise UnAuthorizedError()
-        from bisheng.permission.application.identity import is_current_tenant_administrator
-
         actor = await resolve_permission_actor(self.login_user)
         if not await is_current_tenant_administrator(
             self.login_user, actor=actor
@@ -454,12 +452,13 @@ class DashboardService(BaseModel):
         ).query_telemetry_data()
         return res
 
-    async def _statistics_scope(self) -> TelemetryReadScope:
+    async def _statistics_scope(self, *, actor=None) -> TelemetryReadScope:
         from bisheng.permission.application.data_scope import DATA_SCOPE_ALL
 
         if self.login_user is None:
             raise UnAuthorizedError()
-        actor = await resolve_permission_actor(self.login_user)
+        if actor is None:
+            actor = await resolve_permission_actor(self.login_user)
         scope = TelemetryReadScope.from_current()
         if (
             actor.subject_type != "user"
@@ -470,8 +469,13 @@ class DashboardService(BaseModel):
         return scope
 
     async def _require_dataset_access(self) -> None:
-        await self._statistics_scope()
-        if not await self.login_user.async_access_check(
+        if self.login_user is None:
+            raise UnAuthorizedError()
+        actor = await resolve_permission_actor(self.login_user)
+        await self._statistics_scope(actor=actor)
+        if not await is_current_tenant_administrator(
+            self.login_user, actor=actor
+        ) and not await self.login_user.async_access_check(
             -1, target_id=WebMenuResource.BOARD.value, access_type=AccessType.WEB_MENU
         ):
             raise UnAuthorizedError()

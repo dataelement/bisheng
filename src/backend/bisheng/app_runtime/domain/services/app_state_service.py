@@ -752,7 +752,7 @@ class AppStateService:
             tenant_id=int(app.tenant_id or 0),
             operator_id=_audit_operator_id(actor),
             operator_tenant_id=int(getattr(actor, "tenant_id", 0) or app.tenant_id or 0),
-            operator_name=getattr(actor, "user_name", None),
+            operator_name=_audit_operator_name(actor),
             action=action.value,
             target_type="app",
             target_id=app.id,
@@ -775,6 +775,12 @@ def _audit_operator_id(actor) -> int:
         subject = context.get("actor") or {}
         return int(subject.get("subject_id", 0)) if subject.get("subject_type") == "user" else 0
     return int(getattr(actor, "user_id", 0) or 0)
+
+
+def _audit_operator_name(actor) -> str | None:
+    if isinstance(actor, ApprovedReleaseSource):
+        return (actor.authorization_context or {}).get("actor_name")
+    return getattr(actor, "user_name", None)
 
 
 def _audit_source(actor) -> dict:

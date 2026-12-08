@@ -51,7 +51,7 @@ from bisheng.llm.application.model_default import ModelDefaultApplication, curre
 from bisheng.llm.application.model_default_read import get_model_default_read_runtime
 from bisheng.llm.domain.const import LLMModelStatus, LLMModelType, LLMServerType
 from bisheng.llm.domain.models import LLMDao, LLMModel, LLMServer
-from bisheng.llm.domain.pricing.service import apply_pricing_on_save
+from bisheng.llm.domain.pricing.service import apply_pricing_on_save, discovered_model_prices
 from bisheng.llm.domain.repositories.model_default_repository import ModelDefaultRepository
 from bisheng.llm.domain.schemas import (
     AssistantLLMConfig,
@@ -64,7 +64,7 @@ from bisheng.llm.domain.schemas import (
     WorkbenchModelConfig,
 )
 from bisheng.llm.domain.services.context_window import ContextWindowService
-from bisheng.llm.domain.utils import invalidate_llm_info_cache, to_llm_invoke_error, usable_proxy_url
+from bisheng.llm.domain.utils import invalidate_llm_info_cache, usable_proxy_url
 from bisheng.resource_reference.application.contracts import canonical_target_id
 from bisheng.resource_reference.application.source_sync import notify_reference_sync
 from bisheng.tenant.domain.constants import TenantAuditAction
@@ -274,6 +274,7 @@ class LLMService:
         cls,
         only_shared: bool = False,
         operator: Optional["UserPayload"] = None,
+        root_only: bool = False,
     ) -> list[LLMServerInfo]:
         """Get all the model data, Exclusion:keyand other sensitive information
 
@@ -285,11 +286,15 @@ class LLMService:
         ``only_shared=True`` (super-admin only) previews the set of Root
         servers currently distributed to ≥1 Child — backing the mount-
         Child dialog.
+
+        ``root_only=True`` (super-admin only, F005) lists every Root server,
+        whatever the current admin scope, for the mount dialog's provider
+        selection.
         """
-        if only_shared:
+        if only_shared or root_only:
             if operator is None or not await _check_is_global_super(operator.user_id):
                 raise LLMSystemConfigForbiddenError.http_exception()
-            return await cls._list_shared_root_servers()
+            return await cls._list_shared_root_servers(shared_only=not root_only)
 
         leaf_id = get_current_tenant_id() or ROOT_TENANT_ID
         llm_servers = await cls.acollect_visible_servers(leaf_id)
@@ -347,7 +352,7 @@ class LLMService:
         return ret
 
     @classmethod
-    async def _list_shared_root_servers(cls) -> list[LLMServerInfo]:
+    async def _list_shared_root_servers(cls, shared_only: bool = True) -> list[LLMServerInfo]:
         """Root servers currently shared to ≥1 Child. Hydrates
         ``LLMServerInfo`` rows for the mount-Child preview dialog.
 
@@ -361,8 +366,8 @@ class LLMService:
         if not root_servers:
             return []
 
-        servers: list[LLMServer] = []
-        for s in root_servers:
+        servers: list[LLMServer] = [] if shared_only else root_servers
+        for s in root_servers if shared_only else ():
             children = await ResourceShareService.list_sharing_children(
                 "llm_server",
                 str(s.id),
@@ -426,12 +431,15 @@ class LLMService:
     @classmethod
     async def read_model_pricing(cls, model_id: int) -> dict | None:
         """F016: uncached price config of an already-authorized model, read at call start."""
+        from bisheng.core.context.tenant import get_current_tenant_id
         from bisheng.core.database import get_sync_db_session
         from bisheng.llm.domain.repositories.model_pricing_repository import ModelPricingRepository
 
+        tenant_id = get_current_tenant_id()
+
         def read():
             with get_sync_db_session() as session:
-                return ModelPricingRepository(session).read(model_id)
+                return ModelPricingRepository(session).read(model_id, tenant_id)
 
         return await asyncio.to_thread(read)
 
@@ -544,9 +552,10 @@ class LLMService:
             if stored is None:
                 raise NotFoundError.http_exception()
             config = JsonFieldMasker().update_json_with_masked(stored.config or {}, config)
-        return await ModelDiscoveryService.discover(
+        result = await ModelDiscoveryService.discover(
             data.provider, cls.strip_config_whitespace(config), source=data.source, options=data.options
         )
+        return discovered_model_prices(data.provider, result)
 
     @classmethod
     async def get_one_llm(
@@ -582,6 +591,16 @@ class LLMService:
         with bypass_tenant_filter():
             models = await LLMDao.aget_model_by_server_ids([server_id])
         models = [LLMModelInfo(**one.model_dump()) for one in models]
+        if models and llm.tenant_id == ROOT_TENANT_ID and leaf_id != ROOT_TENANT_ID:
+            from bisheng.llm.domain.pricing.tenant_pricing import aread_price_copies
+
+            # F005 decision 12: a child sees its own price copy, never Root's price.
+            copies = await aread_price_copies(leaf_id, [one.id for one in models])
+            for one in models:
+                config = {key: value for key, value in (one.config or {}).items() if key != "pricing"}
+                if one.id in copies:
+                    config["pricing"] = copies[one.id]
+                one.config = config
         info = LLMServerInfo(**llm.model_dump(), models=models)
 
         # Only the global super in Root scope is allowed to flip the
@@ -591,16 +610,14 @@ class LLMService:
         # ``False`` — they cannot write the field anyway.
         is_super = operator is not None and await _check_is_global_super(operator.user_id)
         if llm.tenant_id == ROOT_TENANT_ID and leaf_id == ROOT_TENANT_ID and is_super:
-            shared_children = await ResourceShareService.list_sharing_children(
-                "llm_server",
-                str(server_id),
-            )
-            from bisheng.llm.application.model_sharing_status import ModelSharingStatusService
+            from bisheng.llm.application.model_sharing import get_model_sharing_application
 
-            status = await ModelSharingStatusService().aget(
-                identity=operator, server_id=server_id, include_coverage=False
-            )
-            info.share_to_children = bool(shared_children) if status["enabled"] is None else status["enabled"]
+            # F005: the share list is the actual receiver set.
+            shared_children = await ResourceShareService.list_sharing_children("llm_server", str(server_id))
+            info.shared_child_ids = sorted(shared_children)
+            info.share_to_children = bool(shared_children)
+            sharing = await get_model_sharing_application()
+            info.sharing_pending_plan = await sharing.apending_plan(identity=operator, server_id=server_id)
         info.is_root_shared_readonly = llm.tenant_id == ROOT_TENANT_ID and not (leaf_id == ROOT_TENANT_ID and is_super)
         if llm.tenant_id == ROOT_TENANT_ID:
             from bisheng.database.models.tenant import TenantDao
@@ -649,7 +666,7 @@ class LLMService:
         # F016: every LLM model is saved with a price (catalog match, or 0 = free).
         apply_pricing_on_save(server.type, model_dict.values(), {})
 
-        db_server = LLMServer(**server.model_dump(exclude={"models", "share_to_children"}))
+        db_server = LLMServer(**server.model_dump(exclude={"models", "share_to_children", "shared_child_ids"}))
         db_server.config = cls.strip_config_whitespace(db_server.config)
         db_server.user_id = login_user.user_id
         await cls._ensure_volcengine_speech(db_server.type, db_server.config, model_dict.values())
@@ -658,6 +675,7 @@ class LLMService:
             db_server,
             list(model_dict.values()),
             share_to_children=server.share_to_children,
+            shared_child_ids=server.shared_child_ids,
             operator=login_user,
         )
 
@@ -717,12 +735,15 @@ class LLMService:
         # Root-owned, and a super admin creating under a child-tenant admin
         # scope lands in that child. Logging the raw request value there would
         # claim a share that never happened.
-        shared_to_children = bool(getattr(server, "share_to_children", True)) and db_server.tenant_id == ROOT_TENANT_ID
+        is_root = db_server.tenant_id == ROOT_TENANT_ID
         await _write_llm_audit(
             login_user,
             TenantAuditAction.LLM_SERVER_CREATE.value,
             ret,
-            extra={"share_to_children": shared_to_children},
+            extra={
+                "share_to_children": bool(ret.share_to_children) and is_root,
+                "shared_child_ids": list(ret.shared_child_ids) if is_root else [],
+            },
         )
         return ret
 
@@ -890,10 +911,6 @@ class LLMService:
         async def original(key, schema):
             async with get_async_db_session() as active:
                 resolved = await ModelDefaultRepository().aresolve(active, key.value)
-            # Adding a provider does not convert an active inherited default
-            # into a partial Child override or copy Root's configured IDs.
-            if resolved.inherited_from_root:
-                return None
             return schema.model_validate_json(resolved.own.payload_json) if resolved.own is not None else schema()
 
         # Every setting that takes a model is registered in system_model_autofill.SLOTS;
@@ -994,29 +1011,35 @@ class LLMService:
         exist_server.limit = server.limit
         exist_server.config = merged_config
 
-        # Reconcile every explicit command through the durable, idempotent plan.
-        # Actual tuples alone cannot represent enabled intent with no children.
-        if exist_server.tenant_id == ROOT_TENANT_ID and hasattr(server, "share_to_children"):
-            await LLMDao.aupdate_server_share(exist_server.id, server.share_to_children, login_user)
-
         db_server = await LLMDao.update_server_with_models(
             exist_server,
             list(model_dict.values()),
             operator=login_user,
         )
+        await _write_llm_audit(
+            login_user,
+            TenantAuditAction.LLM_SERVER_UPDATE.value,
+            db_server,
+        )
+        # Reconcile every explicit command through the durable, idempotent plan.
+        # Actual tuples alone cannot represent enabled intent with no children.
+        # F005: sharing runs after the provider fields are saved, so a failed
+        # settings prune (reported to the caller) does not lose the other edits.
+        if exist_server.tenant_id == ROOT_TENANT_ID and hasattr(server, "share_to_children"):
+            await LLMDao.aupdate_server_share(
+                exist_server.id, server.share_to_children, login_user, shared_child_ids=server.shared_child_ids
+            )
         new_server_info = await cls.get_one_llm(db_server.id, operator=login_user)
         if hasattr(server, "share_to_children") and exist_server.tenant_id == ROOT_TENANT_ID:
             await _write_llm_audit(
                 login_user,
                 TenantAuditAction.LLM_SERVER_TOGGLE_SHARE.value,
                 db_server,
-                extra={"share_to_children": server.share_to_children},
+                extra={
+                    "share_to_children": new_server_info.share_to_children,
+                    "shared_child_ids": new_server_info.shared_child_ids,
+                },
             )
-        await _write_llm_audit(
-            login_user,
-            TenantAuditAction.LLM_SERVER_UPDATE.value,
-            db_server,
-        )
 
         # The probe below resolves the model and its server through the same 60s
         # in-process cache that no write invalidates, so a model renamed a moment
@@ -1050,11 +1073,16 @@ class LLMService:
     @classmethod
     async def _after_protected_server_update(cls, login_user, info, old_server, old_models, request_data):
         if old_server.tenant_id == ROOT_TENANT_ID:
+            from bisheng.llm.application.model_sharing import get_model_sharing_application
+
+            # F005: children that lost this provider drop it from their settings.
+            sharing = await get_model_sharing_application()
+            await sharing.aprune_unshared_children(identity=login_user, server_id=old_server.id)
             await _write_llm_audit(
                 login_user,
                 TenantAuditAction.LLM_SERVER_TOGGLE_SHARE.value,
                 info,
-                extra={"share_to_children": request_data.share_to_children},
+                extra={"share_to_children": info.share_to_children, "shared_child_ids": info.shared_child_ids},
             )
         await _write_llm_audit(login_user, TenantAuditAction.LLM_SERVER_UPDATE.value, info)
         invalidate_llm_info_cache(server_id=info.id)
@@ -1128,6 +1156,21 @@ class LLMService:
             server_id=exist_model.server_id,
         )
         exist_model.online = online
+        try:
+            await AuditLogDao.ainsert_v2(
+                tenant_id=exist_model.tenant_id or ROOT_TENANT_ID,
+                operator_id=login_user.user_id,
+                operator_tenant_id=get_current_tenant_id() or ROOT_TENANT_ID,
+                action="llm.model.online",
+                target_type="llm_model",
+                target_id=str(exist_model.id),
+                metadata={"server_id": exist_model.server_id, "model_name": exist_model.model_name, "online": online},
+                operator_name=login_user.user_name,
+                object_name=exist_model.name or exist_model.model_name,
+                note="上线" if online else "下线",
+            )
+        except Exception:
+            logger.exception("audit_log write failed action=llm.model.online target_id={}", exist_model.id)
         return LLMModelInfo(**exist_model.model_dump())
 
     @classmethod
@@ -1170,50 +1213,6 @@ class LLMService:
             ConfigKeyEnum.KNOWLEDGE_LLM,
             KnowledgeLLMConfig,
             tenant_id,
-        )
-
-    @classmethod
-    def get_knowledge_source_llm(
-        cls,
-        invoke_user_id: int,
-        tenant_id: int | None = None,
-        app_type: ApplicationTypeEnum = ApplicationTypeEnum.RAG_TRACEABILITY,
-    ) -> BaseChatModel | None:
-        """Get the default model configuration for Knowledge Base Traceability"""
-        knowledge_llm = cls.get_knowledge_llm(tenant_id=tenant_id, slots=("source_model_id",))
-        # If no model is configured, usejieba
-        if not knowledge_llm.source_model_id:
-            return None
-        return cls.get_bisheng_llm_sync(
-            model_id=knowledge_llm.source_model_id,
-            app_id=app_type.value,
-            app_name=app_type.value,
-            app_type=app_type,
-            user_id=invoke_user_id,
-            # F016: the workbench bills traceability as daily chat on this admin-chosen model.
-            admin_selected=True,
-        )
-
-    @classmethod
-    async def get_knowledge_source_llm_async(
-        cls,
-        invoke_user_id: int,
-        tenant_id: int | None = None,
-        app_type: ApplicationTypeEnum = ApplicationTypeEnum.RAG_TRACEABILITY,
-    ) -> BaseChatModel | None:
-        """Get the default model configuration for Knowledge Base Traceability"""
-        knowledge_llm = await cls.aget_knowledge_llm(tenant_id=tenant_id, slots=("source_model_id",))
-        # If no model is configured, usejieba
-        if not knowledge_llm.source_model_id:
-            return None
-        return await cls.get_bisheng_llm(
-            model_id=knowledge_llm.source_model_id,
-            app_id=app_type.value,
-            app_name=app_type.value,
-            app_type=app_type,
-            user_id=invoke_user_id,
-            # F016: the workbench bills traceability as daily chat on this admin-chosen model.
-            admin_selected=True,
         )
 
     @classmethod
@@ -1260,30 +1259,13 @@ class LLMService:
     async def _save_model_default(cls, key, data, *, tenant_id=None, login_user=None, session=None):
         current_model_default_tenant(tenant_id)
 
-        async def save(active):
-            result = await ModelDefaultApplication._asave(active, key, data, login_user=login_user)
-            if result.embedding_changed:
-                embeddings = await cls.get_bisheng_embedding(
-                    model_id=result.config.embedding_model.id,
-                    app_id=ApplicationTypeEnum.LINSIGHT.value,
-                    app_name=ApplicationTypeEnum.LINSIGHT.value,
-                    app_type=ApplicationTypeEnum.LINSIGHT,
-                    user_id=login_user.user_id,
-                )
-                try:
-                    await embeddings.aembed_query("test")
-                except Exception as error:
-                    logger.exception("workbench embedding model probe failed")
-                    raise to_llm_invoke_error(embeddings, error) from error
-            return result
-
         if session is not None:
-            return (await save(session)).config
+            return await ModelDefaultApplication.asave(session, key, data, login_user=login_user)
         async with get_async_db_session() as active:
-            result = await save(active)
+            result = await ModelDefaultApplication.asave(active, key, data, login_user=login_user)
             await active.commit()
         await notify_reference_sync(current_model_default_tenant(tenant_id), "model_default", key)
-        return result.config
+        return result
 
     @classmethod
     async def update_knowledge_llm(
@@ -1674,6 +1656,9 @@ class LLMService:
             try:
                 await runtime.arequire_default_slot(key, reference.slot_key, login_user=login_user, session=session)
             except ResourceReferenceInvalidError as error:
+                if key == "assistant_llm" and error.kwargs.get("reason") == "model_default_models_unavailable":
+                    logger.warning("Ignoring unavailable assistant candidate model {}", reference.target.target_id)
+                    continue
                 if (
                     key == "linsight_llm"
                     and reference.slot_key == "chat_title_llm.id"

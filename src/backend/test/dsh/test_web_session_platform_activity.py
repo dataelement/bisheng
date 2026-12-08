@@ -78,7 +78,7 @@ async def issue(desktop, kind):
 async def last_activity(desktop, kind, issued):
     sid = issued["session_id"]
     if kind == "platform":
-        return await desktop.platform.run(lambda repo: repo.get(sid).last_activity_at, read_only=True)
+        return await desktop.platform.run(lambda repo: repo.get(sid).last_activity_at)
     with principal_scope(DshPrincipal(tenant_id="9", user_id="7", session_id=sid)):
         return await desktop.runtime.sessions.run(lambda repo: repo.get(sid).last_activity_at)
 

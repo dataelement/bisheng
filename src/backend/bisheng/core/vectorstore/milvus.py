@@ -23,7 +23,6 @@ from collections.abc import Callable
 from typing import Any
 
 from langchain_milvus import Milvus as _LangchainMilvus
-from loguru import logger
 from pymilvus import connections
 
 _ORM_CONNECT_KEYS = ("uri", "host", "port", "user", "password", "token", "db_name", "secure")
@@ -68,37 +67,20 @@ class Milvus(_LangchainMilvus):
         ``self.fields`` are silently dropped). langchain-milvus only re-extracts the
         snapshot inside ``_init``, which runs *only when the collection is absent*.
 
-        Under concurrent first-time uploads to a new knowledge base, every worker
-        except the one that wins the schema-creation race constructs its instance
-        while the collection still does not exist, leaving ``self.fields`` empty.
-        Once a peer creates the collection, those waiting instances never refresh —
-        so their inserts drop every metadata field (including the non-nullable
-        ``document_id``), fail, and strand the file in a terminal FAILED state.
-
-        Refresh the snapshot here whenever it is empty but the collection now
-        exists. Best-effort: a failure to read the schema must not block the insert
-        (the absent collection / genuine error paths are handled downstream).
+        A peer may create the collection while this worker computes embeddings.
+        Refresh immediately before metadata serialization, after the parent's
+        collection initialization check, so required ``file_id``/``document_id``
+        fields cannot be discarded. Schema-read failures propagate before insert.
         """
         if self.fields:
             return
-        try:
-            if self.client.has_collection(self.collection_name):
-                self._extract_fields()
-        except Exception:
-            # Non-critical: leave fields as-is and let the normal insert path
-            # surface any real schema/connection error.
-            logger.opt(exception=True).warning(
-                "milvus _ensure_fields_loaded failed for collection={}; proceeding without field refresh",
-                self.collection_name,
-            )
+        if self.client.has_collection(self.collection_name):
+            self._extract_fields()
 
-    def add_texts(self, *args: Any, **kwargs: Any) -> list[str]:
+    def _prepare_insert_list(self, *args: Any, **kwargs: Any) -> list[dict]:
+        # Shared by sync/async writes, including callers with precomputed embeddings.
         self._ensure_fields_loaded()
-        return super().add_texts(*args, **kwargs)
-
-    async def aadd_texts(self, *args: Any, **kwargs: Any) -> list[str]:
-        self._ensure_fields_loaded()
-        return await super().aadd_texts(*args, **kwargs)
+        return super()._prepare_insert_list(*args, **kwargs)
 
     @staticmethod
     def _ensure_ef_covers_k(param: dict | None, k: int) -> dict | None:

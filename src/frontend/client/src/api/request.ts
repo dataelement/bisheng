@@ -1,7 +1,7 @@
 // @ts-strict-ignore
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {
-  BrowserAuthSession, requestHostAuthRenewal,
+  BrowserAuthSession, withManagementTenant, requestHostAuthRenewal,
   isPlatformAuthPath,
   isAccessExpired, isDefinitiveAuthFailure,
   AuthSessionError,
@@ -43,6 +43,12 @@ export const platformAuth = new BrowserAuthSession(async (method, path, data, he
     platformAuthTransport: true, timeout: 15000, validateStatus: () => true });
 });
 
+let logoutRequest: Promise<void> | null = null;
+export function logoutBrowserSession(): Promise<void> {
+  logoutRequest ??= platformAuth.logout().finally(() => { logoutRequest = null; });
+  return logoutRequest;
+}
+
 export const SERVICE_MAINTENANCE_EVENT = "bs:service-maintenance";
 
 // Keep the public probe on the same gateway without auth redirects or recursive failure checks.
@@ -83,19 +89,17 @@ export async function serviceProbeSettled(): Promise<void> {
   await serviceProbe;
 }
 
-const browserScope = new BrowserScopeSession();
+// The workbench always acts in the account's own tenant; the admin view selection stays with the platform.
+const browserScope = new BrowserScopeSession(undefined, {home: true});
 const scopeSnapshots = new WeakMap<object, number>();
-window.addEventListener('storage', event => {
-  if (event.key === 'bs:management-scope' && event.oldValue !== event.newValue && browserScope.source !== 'credential') window.location.reload();
-});
 window.addEventListener('bisheng:management-scope-changed', () => window.location.reload());
 
 export async function prepareBrowserHeaders(method: string, url: string, headers?: object, baseURL?: string): Promise<Record<string, string>> {
   if (hasIndependentScope(headers) || !needsBrowserScope(method, url, window.location.origin, baseURL)) return {};
   if (browserScope.isPaused) {
     try {
-      await browserScope.reconfirm(async () => {
-        const response = await customAxios.get('/api/v1/admin/request-scope');
+      await browserScope.reconfirm(async (tenant) => {
+        const response = await customAxios.get('/api/v1/admin/request-scope', {headers: tenant === undefined ? {} : {'X-Management-Tenant': String(tenant)}});
         return response.data.data;
       });
     } catch (error) {
@@ -103,12 +107,26 @@ export async function prepareBrowserHeaders(method: string, url: string, headers
       throw error;
     }
   }
-  else await browserScope.ensure(async () => {
-    const response = await customAxios.post('/api/v1/admin/request-scope/bootstrap');
+  else await browserScope.ensure(async (tenant) => {
+    const response = await customAxios.post('/api/v1/admin/request-scope/bootstrap', undefined, {headers: tenant === undefined ? {} : {'X-Management-Tenant': String(tenant)}});
     return response.data.data;
   });
+  const pinned = Object.entries(headers ?? {}).find(([name]) => name.toLowerCase() === 'x-management-tenant')?.[1];
+  if (pinned != null && String(pinned) !== String(browserScope.tenant))
+    throw Object.assign(new Error('management_scope_changed'), {status_code: 19704});
   return browserScope.tenant === null ? {} : {'X-Management-Tenant': String(browserScope.tenant)};
 }
+
+export function managementStreamUrl(url: string): string {
+  const target = new URL(url, window.location.origin);
+  if (!needsBrowserScope('GET', target.pathname, window.location.origin)) return url;
+  if (browserScope.tenant === null) throw new Error('management_scope_unavailable');
+  return withManagementTenant(target.toString(), browserScope.tenant);
+}
+
+platformAuth.subscribe(event => {
+  if (event?.type === 'logout' || event?.type === 'login') browserScope.reset();
+});
 
 customAxios.interceptors.request.use(async config => {
   if (config.platformAuthTransport || isPlatformAuthPath(config.url || '')) return config;
@@ -302,6 +320,10 @@ const responsePresentation = new WeakMap<object, ErrorPresentation>();
 customAxios.interceptors.response.use(
   async (response) => {
     if (response.config?.platformAuthTransport) return response;
+    if (logoutRequest && (isAccessExpired(response.data) || isDefinitiveAuthFailure(response.data))) {
+      responsePresentation.set(response, 'global');
+      return Promise.reject(await normalizeRequestFailure(response.data, response));
+    }
     if (isAccessExpired(response.data) && !response.config?.platformAuthRetry) {
       if (await platformAuth.refresh()) return customAxios.request({ ...response.config, platformAuthRetry: true });
       requestHostAuthRenewal();
@@ -396,6 +418,11 @@ customAxios.interceptors.response.use(
   },
   async (error) => {
     if (error?.config?.platformAuthTransport || error instanceof AuthSessionError) return Promise.reject(error);
+    if (logoutRequest && error?.response?.status === 401) {
+      // Revocation owns navigation; old requests must not abandon its auth lock.
+      responsePresentation.set(error.response, 'global');
+      return Promise.reject(error);
+    }
     if (isAccessExpired(error) && !error?.config?.platformAuthRetry) {
       if (await platformAuth.refresh()) return customAxios.request({ ...error.config, platformAuthRetry: true });
       requestHostAuthRenewal();

@@ -34,6 +34,14 @@ export function IntentRow({ data }: { data: ExecStepEventData }) {
         }
         return line;
     };
+    // A card with follow-up questions (`when`) answers only the questions that were
+    // shown, so pair lines by question text and leave out the ones never asked.
+    const items = request.questions.some((q) => q.when)
+        ? request.questions.flatMap((q) => {
+              const line = answerLines.find((l) => l.startsWith(`${q.question}:`));
+              return line === undefined ? [] : [{ q, ans: line.slice(q.question.length + 1).trim() }];
+          })
+        : request.questions.map((q, i) => ({ q, ans: answerFor(q, i) }));
 
     return (
         <div className="w-full min-w-0 pb-3 animate-thinking-appear">
@@ -72,10 +80,9 @@ export function IntentRow({ data }: { data: ExecStepEventData }) {
             >
                 <div className="min-h-0 overflow-hidden">
                     <div className="pl-6">
-                        {request.questions.length > 0 ? (
+                        {items.length > 0 ? (
                             <ol className="space-y-2">
-                                {request.questions.map((q, i) => {
-                                    const ans = answerFor(q, i);
+                                {items.map(({ q, ans }, i) => {
                                     return (
                                         <li key={q.id} className="text-xs leading-5">
                                             {/* question: Ink, shown once; answer: Muted, trailing (§2.4 color regime) */}

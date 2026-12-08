@@ -51,7 +51,6 @@ class ApprovalExceptionService:
             keyword=keyword,
             page=page,
             limit=limit,
-            global_ids=policy.global_ids if policy else (),
             excluded_ids=policy.search_excluded_ids if policy else (),
         )
         for row in rows:

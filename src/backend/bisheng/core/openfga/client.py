@@ -74,6 +74,9 @@ class FGAClient:
             base_url=self._api_url,
             timeout=httpx.Timeout(timeout),
             event_hooks={"response": [self._log_response]},
+            # Same as discovery: OpenFGA lives on the LAN, so permission checks
+            # must never be routed through a system HTTP proxy.
+            trust_env=False,
         )
 
     @property

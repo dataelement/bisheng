@@ -50,7 +50,6 @@ from bisheng.tool.domain.services.executor import ToolExecutor
 from bisheng_langchain.gpts.assistant import ConfigurableAssistant
 from bisheng_langchain.gpts.auto_optimization import (
     generate_opening_dialog,
-    optimize_assistant_prompt,
 )
 from bisheng_langchain.gpts.auto_tool_selected import ToolInfo, ToolSelector
 from bisheng_langchain.gpts.prompts import ASSISTANT_PROMPT_OPT, BREIF_DES_PROMPT
@@ -235,6 +234,8 @@ class AssistantAgent(AssistantUtils):
         # F132: set True by ChatClient only on logged-in connections; guest-link
         # and open-API connections never get memory, whatever chat_id they send.
         self.memory_allowed = False
+        # debug run of a logged-in connection (no chat_id): read-only memory, AC-109
+        self.memory_debug = False
 
         self.chat_id = chat_id
         self.tools: list[BaseTool] = []
@@ -331,6 +332,7 @@ class AssistantAgent(AssistantUtils):
             app_name=self.assistant.name,
             app_type=ApplicationTypeEnum.ASSISTANT,
             user_id=self.invoke_user_id,
+            admin_selected=True,
         )
 
     async def init_auto_update_llm(self):
@@ -349,6 +351,7 @@ class AssistantAgent(AssistantUtils):
             app_name=self.assistant.name,
             app_type=ApplicationTypeEnum.ASSISTANT,
             user_id=self.invoke_user_id,
+            admin_selected=True,
         )
 
     async def init_tools(self, callbacks: Callbacks = None):
@@ -386,9 +389,11 @@ class AssistantAgent(AssistantUtils):
         if link_knowledge_ids:
             from bisheng.assistant.domain.services.assistant_boundary_service import AssistantBoundaryService
             from bisheng.core.context.tenant import get_current_tenant_id
-            from bisheng.knowledge.domain.knowledge_rag import KnowledgeRag
             from bisheng.knowledge.domain.models.knowledge import KnowledgeDao, KnowledgeTypeEnum
-            from bisheng.knowledge.domain.services.space_flow_retrieval import abuild_scoped_login_user
+            from bisheng.knowledge.domain.services.workflow_knowledge_authorization import (
+                aauthorized_knowledge_ids,
+                guard_knowledge_tool,
+            )
 
             tenant_id = get_current_tenant_id()
             type_by_id = {
@@ -398,18 +403,22 @@ class AssistantAgent(AssistantUtils):
             }
             link_knowledge_ids = [item for item in link_knowledge_ids if item in type_by_id]
 
-            # ON: filter by the runtime user's entitlement. OFF: no permission
-            # check — every tenant-visible binding is usable (product alignment).
+            # Recheck the runner (ON) or creator (OFF), including cached-agent rounds.
             ordinary_ids = [
                 knowledge_id
                 for knowledge_id in link_knowledge_ids
                 if type_by_id.get(knowledge_id) != KnowledgeTypeEnum.SPACE.value
             ]
-            if self.assistant.knowledge_auth:
-                identity_user = await abuild_scoped_login_user(self.invoke_user_id, self.assistant.tenant_id)
-                allowed_kb_ids = await KnowledgeRag.afilter_usable_knowledge_ids(identity_user, ordinary_ids)
-            else:
-                allowed_kb_ids = set(ordinary_ids)
+            # Publication validates models while holding source locks. Defer data
+            # checks to the guarded retriever instead of opening another transaction.
+            allowed_kb_ids = ordinary_ids
+            if self.reference_session is None:
+                allowed_kb_ids = await aauthorized_knowledge_ids(
+                    identity_user_id=self.invoke_user_id if self.assistant.knowledge_auth else self.assistant.user_id,
+                    tenant_id=self.assistant.tenant_id,
+                    knowledge_ids=ordinary_ids,
+                    access_scope="per_user" if self.assistant.knowledge_auth else "shared",
+                )
 
             for knowledge_id in link_knowledge_ids:
                 if type_by_id.get(knowledge_id) == KnowledgeTypeEnum.SPACE.value:
@@ -430,10 +439,20 @@ class AssistantAgent(AssistantUtils):
                         callbacks=callbacks,
                         **self.knowledge_retriever,
                     )
-                    tools.append(knowledge_tool)
+                    tools.append(
+                        guard_knowledge_tool(
+                            knowledge_tool,
+                            knowledge_id=knowledge_id,
+                            identity_user_id=self.invoke_user_id
+                            if self.assistant.knowledge_auth
+                            else self.assistant.user_id,
+                            tenant_id=self.assistant.tenant_id,
+                            invoke_user_id=self.invoke_user_id,
+                            access_scope="per_user" if self.assistant.knowledge_auth else "shared",
+                        )
+                    )
         if space_ids:
-            # One tool over all selected spaces. ON → runtime user file filter;
-            # OFF → no file permission filter (product alignment).
+            # File authorization is refreshed on every tool retrieval.
             from bisheng.knowledge.domain.services.space_flow_retrieval import build_space_knowledge_tool
 
             tools.append(
@@ -442,7 +461,8 @@ class AssistantAgent(AssistantUtils):
                     description="在知识空间中检索与查询相关的文档内容。",
                     llm=self.llm,
                     space_ids=space_ids,
-                    identity_user_id=self.invoke_user_id if self.assistant.knowledge_auth else None,
+                    identity_user_id=self.invoke_user_id if self.assistant.knowledge_auth else self.assistant.user_id,
+                    invoke_user_id=self.invoke_user_id,
                     tenant_id=self.assistant.tenant_id,
                     max_content=self.knowledge_retriever.get("max_content", 15000),
                     access_scope="per_user" if self.assistant.knowledge_auth else "shared",
@@ -554,13 +574,10 @@ class AssistantAgent(AssistantUtils):
             logger.exception("assistant prompt optimization failed")
             raise to_llm_invoke_error(self.llm, e) from e
 
-    def sync_optimize_assistant_prompt(self):
-        return optimize_assistant_prompt(self.llm, self.assistant.name, self.assistant.desc)
-
-    def generate_guide(self, prompt: str):
+    async def generate_guide(self, prompt: str):
         """Generate opening dialogue and opening questions"""
         try:
-            return generate_opening_dialog(self.llm, prompt)
+            return await generate_opening_dialog(self.llm, prompt)
         except Exception as e:
             logger.exception("assistant guide generation failed")
             raise to_llm_invoke_error(self.llm, e) from e
@@ -575,7 +592,7 @@ class AssistantAgent(AssistantUtils):
             logger.exception("assistant description generation failed")
             raise to_llm_invoke_error(self.llm, e) from e
 
-    def choose_tools(self, tool_list: list[dict[str, str]], prompt: str) -> list[str]:
+    async def choose_tools(self, tool_list: list[dict[str, str]], prompt: str) -> list[str]:
         """
         Choose A Tool
         tool_list: [{name: xxx, description: xxx}]
@@ -583,7 +600,7 @@ class AssistantAgent(AssistantUtils):
         tool_list = [ToolInfo(tool_name=one["name"], tool_description=one["description"]) for one in tool_list]
         tool_selector = ToolSelector(llm=self.llm, tools=tool_list)
         try:
-            return tool_selector.select(self.assistant.name, prompt)
+            return await tool_selector.select(self.assistant.name, prompt)
         except Exception as e:
             logger.exception("assistant tool selection failed")
             raise to_llm_invoke_error(self.llm, e) from e
@@ -697,11 +714,17 @@ class AssistantAgent(AssistantUtils):
         """Re-read the memory switch and rebuild the agent when the tool set changes (decision 11)."""
         if self.author_tools is None:
             self.author_tools = list(self.tools)
+        debug_tenant_id = None
+        if self.memory_debug and not self.chat_id:
+            from bisheng.core.context.tenant import get_current_tenant_id
+
+            debug_tenant_id = get_current_tenant_id() or getattr(self.login_user, "tenant_id", None)
         turn = await assistant_memory.begin_turn(
             self.assistant,
             self.chat_id if self.memory_allowed else None,
             callback,
             actor_user_id=self.invoke_user_id,
+            debug_tenant_id=debug_tenant_id,
         )
         self.memory_turn = turn
         if turn.enabled or self.memory_tools_on:

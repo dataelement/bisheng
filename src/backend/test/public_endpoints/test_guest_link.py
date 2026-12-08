@@ -128,8 +128,21 @@ def operator_lookups(monkeypatch):
     async def aget_user_tenant(user_id, tenant_id):
         return state.memberships.get((user_id, tenant_id))
 
-    async def aget_by_id(_tenant_id):
-        return state.tenant
+    async def current_people(user_ids):
+        result = {}
+        for user_id in user_ids:
+            person = state.users.get(user_id)
+            member = state.memberships.get((user_id, 23))
+            live = (
+                person is not None
+                and not person.delete
+                and member is not None
+                and member.status == "active"
+                and state.tenant is not None
+                and state.tenant.status == "active"
+            )
+            result[user_id] = (person, "active" if live else "inactive", 23 if live else None)
+        return result
 
     async def load_resource(_resource_type, _resource_id):
         return SimpleNamespace(tenant_id=23), 23, "Demo", "flow-1"
@@ -160,20 +173,23 @@ def operator_lookups(monkeypatch):
     async def system_default():
         return state.enable_guest_access, state.default_user
 
+    async def effective_roles(user_id, *, expected_home_tenant_id):
+        return SimpleNamespace(is_identity_admin=False, role_ids=[], home_tenant_id=expected_home_tenant_id)
+
     monkeypatch.setattr(guest_policy, "settings", SimpleNamespace(aget_from_db=config))
-    monkeypatch.setattr(guest_policy.UserDao, "aget_user", aget_user)
-    monkeypatch.setattr(guest_policy.UserTenantDao, "aget_user_tenant", aget_user_tenant)
-    monkeypatch.setattr(guest_policy.TenantDao, "aget_by_id", aget_by_id)
+    monkeypatch.setattr(guest_policy, "read_current_person_records", current_people)
+    monkeypatch.setattr("bisheng.role.application.effective_roles.load_effective_roles", effective_roles)
     monkeypatch.setattr(guest_link, "load_app_guest_link", load_row)
     monkeypatch.setattr(guest_link, "save_app_guest_link", save_row)
     monkeypatch.setattr(guest_link, "_load_resource", load_resource)
     monkeypatch.setattr(guest_link, "check_business_action", check_action)
     monkeypatch.setattr(guest_link, "_is_forbidden_operator", forbidden)
+    monkeypatch.setattr(guest_link, "_operator_is_admin", forbidden)
     monkeypatch.setattr(guest_link, "_candidate_users", candidates)
     monkeypatch.setattr(guest_link.UserDao, "aget_user", aget_user)
     monkeypatch.setattr(guest_link.UserDao, "aget_user_by_ids", aget_user_by_ids)
     monkeypatch.setattr(guest_link.UserTenantDao, "aget_user_tenant", aget_user_tenant)
-    monkeypatch.setattr(guest_link.TenantDao, "aget_by_id", aget_by_id)
+    monkeypatch.setattr(guest_link, "read_current_person_records", current_people)
     monkeypatch.setattr(guest_link, "_system_default_operator", system_default)
     return state
 
@@ -400,8 +416,8 @@ async def test_candidate_users_forwards_keyword(monkeypatch) -> None:
         captured.update(tenant_id=tenant_id, page=page, page_size=page_size, keyword=keyword)
         return [{"user_id": 13, "user_name": "shiyao"}], 1
 
-    async def users_by_ids(ids):
-        return [SimpleNamespace(user_id=i, user_name="shiyao", delete=0) for i in ids]
+    async def current_people(ids):
+        return {i: (SimpleNamespace(user_id=i, user_name="shiyao", delete=0), "active", 23) for i in ids}
 
     async def roles(_ids):
         return []
@@ -410,7 +426,7 @@ async def test_candidate_users_forwards_keyword(monkeypatch) -> None:
         return False
 
     monkeypatch.setattr(guest_link.UserTenantDao, "aget_tenant_users", tenant_users)
-    monkeypatch.setattr(guest_link.UserDao, "aget_user_by_ids", users_by_ids)
+    monkeypatch.setattr(guest_link, "read_current_person_records", current_people)
     monkeypatch.setattr(guest_link.UserRoleDao, "aget_roles_user", roles)
     monkeypatch.setattr(guest_link, "_is_forbidden_operator", forbidden)
     result = await guest_link._candidate_users(23, pinned_ids=set(), keyword="  shiyao ")

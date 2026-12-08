@@ -16,6 +16,13 @@ const mocks = vi.hoisted(() => ({
   error: vi.fn(),
   confirm: vi.fn(),
   notify: vi.fn(),
+  admins: vi.fn(),
+  detail: vi.fn(),
+  roles: vi.fn(),
+  children: vi.fn(),
+  path: vi.fn(),
+  restore: vi.fn(),
+  purge: vi.fn(),
 }));
 const department = {
   id: 2,
@@ -31,19 +38,16 @@ const department = {
   children: [],
 };
 vi.mock("@/controllers/API/department", () => ({
-  getDepartmentAdminsApi: vi.fn(async () => []),
-  getDepartmentApi: vi.fn(async () => ({
-    ...department,
-    default_role_ids: [],
-  })),
-  getDepartmentAssignableRolesApi: vi.fn(async () => []),
-  getDepartmentChildrenApi: vi.fn(async () => [{ id: 1 }]),
-  getDepartmentPathTreeApi: vi.fn(async () => ({ roots: [] })),
+  getDepartmentAdminsApi: mocks.admins,
+  getDepartmentApi: mocks.detail,
+  getDepartmentAssignableRolesApi: mocks.roles,
+  getDepartmentChildrenApi: mocks.children,
+  getDepartmentPathTreeApi: mocks.path,
   updateDepartmentApi: mocks.update,
   moveDepartmentApi: mocks.move,
   deleteDepartmentApi: vi.fn(),
-  purgeDepartmentApi: vi.fn(),
-  restoreDepartmentApi: vi.fn(),
+  purgeDepartmentApi: mocks.purge,
+  restoreDepartmentApi: mocks.restore,
   unmountTenantApi: vi.fn(),
 }));
 vi.mock("@/controllers/API/pro", () => ({
@@ -77,8 +81,63 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.update.mockResolvedValue({});
   mocks.saveTraffic.mockResolvedValue({});
+  mocks.admins.mockReset().mockResolvedValue([]);
+  mocks.detail.mockReset().mockResolvedValue({ ...department, default_role_ids: [] });
+  mocks.roles.mockReset().mockResolvedValue([]);
+  mocks.children.mockReset().mockResolvedValue([{ id: 1 }]);
+  mocks.path.mockReset().mockResolvedValue({ roots: [] });
+  mocks.restore.mockResolvedValue(undefined);
+  mocks.purge.mockResolvedValue(undefined);
 });
 afterEach(cleanup);
+
+it("opens archived settings without loading write-only policy data and keeps restore available", async () => {
+  const archived = { ...department, status: "archived" };
+  mocks.detail.mockResolvedValue({ ...archived, default_role_ids: [7] });
+  mocks.roles.mockRejectedValue(new Error("Archived department has no assignable role policy"));
+  mocks.admins.mockRejectedValue(new Error("Permission editor must stay unloaded"));
+  const onChanged = vi.fn();
+  render(<DepartmentSettingsDialog dept={archived} showTrafficControl onChanged={onChanged} onClose={vi.fn()} />);
+  await waitFor(() => expect(mocks.detail).toHaveBeenCalledWith("product"));
+  expect(screen.getByText("bs:department.archivedNotice")).toBeVisible();
+  expect(screen.getByDisplayValue("Product")).toBeDisabled();
+  expect(mocks.roles).not.toHaveBeenCalled();
+  expect(mocks.admins).not.toHaveBeenCalled();
+  expect(mocks.error).not.toHaveBeenCalled();
+  expect(screen.queryByRole("button", { name: "save" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "bs:department.permanentDelete" })).toBeEnabled();
+  fireEvent.click(screen.getByRole("button", { name: "bs:department.restore" }));
+  const confirmation = mocks.confirm.mock.calls[0][0] as { onOk: (close: () => void) => Promise<void> };
+  await act(async () => { await confirmation.onOk(vi.fn()); });
+  expect(mocks.restore).toHaveBeenCalledWith("product");
+  expect(onChanged).toHaveBeenCalledOnce();
+});
+
+it("recognizes an archived visible root without requesting its out-of-scope parent", async () => {
+  const archived = { ...department, status: "archived" };
+  mocks.detail.mockResolvedValue({ ...archived, default_role_ids: [] });
+  mocks.children.mockImplementation(async (_parent: number | null, includeArchived: boolean) => includeArchived ? [archived] : []);
+  mocks.path.mockRejectedValue(new Error("Parent is outside management scope"));
+  render(<DepartmentSettingsDialog dept={archived} showTrafficControl={false} onChanged={vi.fn()} onClose={vi.fn()} />);
+  await waitFor(() => expect(mocks.children).toHaveBeenCalledWith(null, true));
+  await waitFor(() => expect(screen.queryByText("bs:department.parentDept")).not.toBeInTheDocument());
+  expect(mocks.path).not.toHaveBeenCalled();
+  expect(mocks.error).not.toHaveBeenCalled();
+});
+
+it("loads role options again after an archived department is restored in the same dialog", async () => {
+  const archived = { ...department, status: "archived" };
+  mocks.detail.mockResolvedValue({ ...archived, default_role_ids: [] });
+  const callbacks = { showTrafficControl: false, onChanged: vi.fn(), onClose: vi.fn() };
+  const rendered = render(<DepartmentSettingsDialog dept={archived} {...callbacks} />);
+  await waitFor(() => expect(mocks.detail).toHaveBeenCalledTimes(1));
+  expect(mocks.roles).not.toHaveBeenCalled();
+  mocks.detail.mockResolvedValue({ ...department, default_role_ids: [] });
+  rendered.rerender(<DepartmentSettingsDialog dept={department} {...callbacks} />);
+  await waitFor(() => expect(mocks.roles).toHaveBeenCalledWith("product"));
+  expect(mocks.admins).toHaveBeenCalledWith("product");
+  expect(screen.queryByText("bs:department.archivedNotice")).not.toBeInTheDocument();
+});
 
 it("does not move the department twice when another basic setting fails after the move", async () => {
   mocks.update.mockRejectedValueOnce(new Error("Name update rejected"));

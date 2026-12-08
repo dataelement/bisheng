@@ -128,6 +128,56 @@ describe('RunClarifyCard', () => {
     });
 });
 
+describe('RunClarifyCard — follow-up questions (when)', () => {
+    function askBranching() {
+        act(() => {
+            useRunStore.getState().applyEvent(CID, ev('run_started', {}, '1-0'));
+            useRunStore.getState().applyEvent(
+                CID,
+                ev(
+                    'ask_user',
+                    {
+                        call_id: 'call-b',
+                        reason: 'r',
+                        questions: [
+                            { id: 'kind', question: 'Kind?', options: ['Report', 'Notice'] },
+                            { id: 'aud', question: 'Audience?', options: ['Leaders', 'Peers'], when: { id: 'kind', option: 'Report' } },
+                            { id: 'fmt', question: 'Format?', options: ['md', 'docx'] },
+                        ],
+                    },
+                    `${Date.now()}-1`,
+                ),
+            );
+        });
+    }
+
+    it('asks the follow-up only on its branch and answers only the questions shown', async () => {
+        const onSend = jest.fn().mockResolvedValue(true);
+        render(<RunClarifyCard conversationId={CID} onSend={onSend} />);
+        askBranching();
+        expect(screen.getByText('1/2')).toBeTruthy();
+
+        fireEvent.click(screen.getByText('Report'));
+        expect(screen.getByText('Audience?')).toBeTruthy();
+        expect(screen.getByText('2/3')).toBeTruthy();
+        fireEvent.click(screen.getByText('Leaders'));
+        fireEvent.click(screen.getByText('md'));
+        await waitFor(() => expect(onSend).toHaveBeenCalledTimes(1));
+        expect(onSend).toHaveBeenCalledWith('Kind?: Report\nAudience?: Leaders\nFormat?: md');
+    });
+
+    it('skips the follow-up on the other branch', async () => {
+        const onSend = jest.fn().mockResolvedValue(true);
+        render(<RunClarifyCard conversationId={CID} onSend={onSend} />);
+        askBranching();
+        fireEvent.click(screen.getByText('Notice'));
+        expect(screen.getByText('Format?')).toBeTruthy();
+        fireEvent.click(screen.getByText('docx'));
+        await waitFor(() => expect(onSend).toHaveBeenCalledTimes(1));
+        expect(onSend).toHaveBeenCalledWith('Kind?: Notice\nFormat?: docx');
+    });
+});
+
 describe('useRunAwaitingAnswer', () => {
     it('is true only while the run waits for an answer', () => {
         const { result } = renderHook(() => useRunAwaitingAnswer(CID));

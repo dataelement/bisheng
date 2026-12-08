@@ -85,8 +85,8 @@ export const deleteMarketWorkbench = (id: string, revision: number, tenant: numb
 export const listWorkbenchImports = (tenant: number) =>
     request.get<unknown, WorkbenchImport[]>(`${base}/imports`, { headers: tenantHeaders(tenant) });
 
-export const getMarketWorkbench = (id: string) =>
-    request.get<unknown, MarketWorkbenchDetail>(`/api/v1/dsh/market/workbenches/${id}`);
+export const getMarketWorkbench = (id: string, tenant: number) =>
+    request.get<unknown, MarketWorkbenchDetail>(`${base}/${id}`, { headers: tenantHeaders(tenant) });
 
 export const previewWorkbenchBundle = (file: File, tenant: number, signal: AbortSignal) => {
     const body = new FormData();

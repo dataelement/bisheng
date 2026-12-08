@@ -6,11 +6,14 @@ import json
 import time
 from typing import Any
 
+from starlette.requests import HTTPConnection
+
 from bisheng.core.logger import trace_id_var
 from bisheng.database.models.audit_log import AuditLog
 from bisheng.open_api.domain.context import OpenApiPrincipal
 from bisheng.open_api.domain.scopes import get_open_api_scope_marker
 from bisheng.open_api.domain.services.call_audit_service import open_api_call_audit_service
+from bisheng.utils import get_request_ip
 
 OPEN_API_V2_PREFIX = "/api/v2"
 OPEN_MCP_PATH = "/api/v2/mcp"
@@ -108,8 +111,8 @@ class OpenApiAuditMiddleware:
         method = scope.get("method") or ("WS" if scope.get("type") == "websocket" else "")
         target_id = f"{method} {route_path}".strip()
         marker = get_open_api_scope_marker(scope.get("endpoint"))
-        client = scope.get("client")
-        ip_address = client[0] if isinstance(client, (tuple, list)) and client else None
+        # Same rule as every other audit row: real client behind nginx, not the proxy peer.
+        ip_address = get_request_ip(HTTPConnection(scope)) or None
         latency_ms = max(0, round((time.perf_counter() - started_at) * 1000))
         error_code = scope.get("open_api_error_code")
         if error_code is None and result_status >= 400:

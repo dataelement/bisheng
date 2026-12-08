@@ -106,11 +106,14 @@ export function Select(props: SelectProps) {
     openRef.current = next;
     if (openProp === undefined) setInnerOpen(next);
     onOpenChange?.(next);
-    if (!next && keyword) {
+  };
+
+  React.useEffect(() => {
+    if (!isOpen && keyword) {
       setKeyword('');
       search('');
     }
-  };
+  }, [isOpen, keyword, search]);
 
   // ---- value ---------------------------------------------------------------
   const { selected, commit } = useSelectedValues(props);

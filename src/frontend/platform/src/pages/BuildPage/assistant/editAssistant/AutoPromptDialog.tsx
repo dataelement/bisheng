@@ -1,4 +1,5 @@
 // @ts-strict-ignore
+import { managementStreamUrl } from "@/controllers/request";
 import { LoadingState } from "@/components/bs-icons/loading/LoadingState";
 import { Button, Textarea, notification, toast } from '@bisheng/ui';
 import { TitleIconBg } from "@/components/bs-comp/cardComponent";
@@ -38,7 +39,7 @@ export default function AutoPromptDialog({ onOpenChange }) {
         const prompt = areaRef.current?.value || assistantState.prompt
         const res = await getAssistantOptimizeTaskApi(id, prompt)
         const apiUrl = `${__APP_ENV__.BASE_URL}/api/v1/assistant/auto?task_id=${res.task_id}`;
-        const eventSource = new EventSource(apiUrl);
+        const eventSource = new EventSource(managementStreamUrl(apiUrl));
         eventSourceRef.current = eventSource
         setStoppedAt(0)
         if (areaRef.current) areaRef.current.value = ''

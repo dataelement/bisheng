@@ -269,6 +269,7 @@ export default () => {
 | `maskClosable` / `escClosable` | `boolean` | `true` | 关掉其中一条关闭路径 |
 | `submitting` | `boolean` | `false` | 提交中：三条路径全部禁用 |
 | `beforeClose` | `(source) => boolean \| void` | — | 返回 `false` 留住弹窗；`source` 为 `'close-button' \| 'overlay' \| 'esc'` |
+| `onCloseAutoFocus` | `(event: Event) => void` | — | 受控弹窗没有 `trigger` 时，可调用 `event.preventDefault()` 并将焦点还给业务入口 |
 | `className` / `bodyClassName` / `footerClassName` / `overlayClassName` | `string` | — | 局部覆盖；`overlayClassName` 是遮罩的特例口子（如单独调浅某一层），嵌套时不需要动它 |
 | `container` | `HTMLElement` | `document.body` | portal 挂载点 |
 

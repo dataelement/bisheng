@@ -67,6 +67,7 @@ async def directory(monkeypatch):
         db.add_all(
             [
                 dept(1, None, "/1/"),
+                dept(10, 1, "/1/10/"),
                 dept(20, 1, "/1/20/", is_tenant_root=1, mounted_tenant_id=11),
                 dept(21, 20, "/1/20/21/"),
                 dept(22, 21, "/1/20/21/22/"),
@@ -75,13 +76,28 @@ async def directory(monkeypatch):
                 dept(25, 23, "/1/20/23/25/", tenant=12),
                 dept(30, 1, "/1/30/", is_tenant_root=1, mounted_tenant_id=12),
                 dept(31, 30, "/1/30/31/"),
+                dept(40, 21, "/1/20/21/40/", is_tenant_root=1, mounted_tenant_id=13),
+                dept(41, 40, "/1/20/21/40/41/"),
+                dept(50, 23, "/1/20/23/50/", is_tenant_root=1, mounted_tenant_id=14),
+                dept(51, 50, "/1/20/23/50/51/"),
                 dept(100, None, "/100/", tenant=15),
                 dept(101, 100, "/100/101/", tenant=15),
                 dept(200, 1, "/1/200/", tenant=18, is_tenant_root=1, mounted_tenant_id=18),
                 dept(201, 200, "/1/200/201/", tenant=18),
             ]
         )
-        for identifier, root_id in [(1, 1), (11, 20), (12, 30), (15, 100), (18, 200), (21, 999), (22, 20), (23, None)]:
+        for identifier, root_id in [
+            (1, 1),
+            (11, 20),
+            (12, 30),
+            (13, 40),
+            (14, 50),
+            (15, 100),
+            (18, 200),
+            (21, 999),
+            (22, 20),
+            (23, None),
+        ]:
             db.add(
                 Tenant(
                     id=identifier,
@@ -99,12 +115,77 @@ async def directory(monkeypatch):
     await engine.dispose()
 
 
-@pytest.mark.parametrize(("tenant_id", "root_id"), [(1, 1), (11, 20), (15, 100), (18, 200)])
+@pytest.mark.parametrize(("tenant_id", "root_id"), [(1, 1), (11, 20), (13, 40), (15, 100), (18, 200)])
 async def test_first_layer_uses_authoritative_tenant_root(directory, tenant_id, root_id):
     nodes = await grant_subject_service.list_candidate_department_layer(scope(tenant_id), parent_id=None)
     assert ids(nodes) == [root_id]
     assert nodes[0]["has_children"] is True
     assert nodes[0]["children"] == []
+
+
+@pytest.mark.parametrize(
+    ("tenant_id", "expected"),
+    [(1, [1, 10]), (11, [20, 21, 22, 23]), (13, [40, 41])],
+)
+async def test_search_never_includes_other_tenants_mounted_subtrees(directory, tenant_id, expected):
+    result = await grant_subject_service.search_candidate_departments(scope(tenant_id), keyword="Team", limit=50)
+    assert ids(result["roots"]) == expected
+    assert result["total_matches"] == len(expected)
+    assert result["truncated"] is False
+
+
+async def test_root_tree_cannot_expand_other_tenants_and_has_no_false_child_arrows(directory):
+    assert ids(await grant_subject_service.list_candidate_department_layer(scope(1), parent_id=1)) == [10]
+    assert await grant_subject_service.list_candidate_department_layer(scope(1), parent_id=20) == []
+    assert await grant_subject_service.list_candidate_department_layer(scope(1), parent_id=21) == []
+    assert await grant_subject_service.list_candidate_department_layer(scope(), parent_id=40) == []
+    assert ids(await grant_subject_service.list_candidate_department_layer(scope(13), parent_id=40)) == [41]
+    layer = await grant_subject_service.list_candidate_department_layer(scope(), parent_id=20)
+    assert {node["id"]: node["has_children"] for node in layer} == {21: True, 23: False}
+
+
+@pytest.mark.parametrize(
+    ("tenant_id", "dept_id"), [(1, 20), (1, 21), (1, 40), (11, 40), (11, 41), (11, 50), (11, 51), (13, 20), (13, 22)]
+)
+@pytest.mark.parametrize("include_children", [False, True])
+async def test_foreign_mounted_departments_cannot_be_located_or_granted(
+    directory, tenant_id, dept_id, include_children
+):
+    own = scope(tenant_id)
+    assert await grant_subject_service.get_candidate_department_path(own, dept_id=dept_id) == {
+        "roots": [],
+        "total_matches": 0,
+        "truncated": False,
+    }
+    with pytest.raises(PermissionInvalidResourceError):
+        await directory.canonical_source(
+            tenant_id=tenant_id,
+            source_id=7,
+            subject_type="department",
+            subject_id=str(dept_id),
+            userset_relation=None,
+            include_children=include_children,
+        )
+
+
+@pytest.mark.parametrize("path", ["/1/20/21/40/", "/1/20/21/40/41/"])
+async def test_space_binding_cannot_widen_into_a_nested_tenant(directory, path):
+    confined = scope(path=path)
+    assert await grant_subject_service.list_candidate_department_layer(confined, parent_id=None) == []
+    assert (await grant_subject_service.search_candidate_departments(confined, keyword="Team", limit=50))["roots"] == []
+    assert (await grant_subject_service.get_candidate_department_path(confined, dept_id=41))["roots"] == []
+
+
+@pytest.mark.parametrize("state", ["disabled_tenant", "archived_mount"])
+async def test_inactive_nested_mount_does_not_reenter_the_parent_picker(directory, state):
+    async with queries.get_async_db_session() as db:
+        if state == "disabled_tenant":
+            (await db.get(Tenant, 14)).status = "disabled"
+        else:
+            (await db.get(Department, 50)).status = "archived"
+        await db.commit()
+    assert await directory.candidate_departments(scope(), keyword="org-51", limit=50) == []
+    assert (await grant_subject_service.get_candidate_department_path(scope(), dept_id=51))["roots"] == []
 
 
 @pytest.mark.parametrize(
@@ -215,27 +296,47 @@ async def test_invalid_root_status_or_path_does_not_widen_candidates(directory, 
     assert (await grant_subject_service.search_candidate_departments(scope(), keyword="Team", limit=50))["roots"] == []
 
 
-async def test_non_admin_workflow_owner_can_use_picker_but_non_manager_is_denied(directory, monkeypatch):
-    user = UserPayload(user_id=42, user_name="owner", user_role=[], tenant_id=11)
-    registry = SimpleNamespace(resolve=AsyncMock(return_value=SimpleNamespace(tenant_id=11)))
+@pytest.mark.parametrize(
+    ("home", "target", "super_admin"), [(11, 11, False), (1, 1, True), (1, 11, True), (1, 13, True)]
+)
+async def test_resource_picker_uses_target_tenant_and_still_requires_manage_permission(
+    directory, monkeypatch, home, target, super_admin
+):
+    user = UserPayload(user_id=42, user_name="owner", user_role=[], tenant_id=home, is_global_super=super_admin)
+    registry = SimpleNamespace(resolve=AsyncMock(return_value=SimpleNamespace(tenant_id=target)))
     allowed = AsyncMock(return_value=True)
-    monkeypatch.setattr(grant_subjects, "resolve_permission_actor", AsyncMock(return_value=object()))
+    monkeypatch.setattr(
+        grant_subjects,
+        "resolve_permission_actor",
+        AsyncMock(return_value=PermissionActor(user_id=42, tenant_id=home, super_admin=super_admin)),
+    )
     monkeypatch.setattr(grant_subjects, "get_f048_resource_registry", AsyncMock(return_value=registry))
     monkeypatch.setattr(grant_subjects, "check_business_action", allowed)
     app = FastAPI()
     app.include_router(grant_subjects.router, prefix="/api/v1/permissions")
     app.dependency_overrides[UserPayload.get_login_user] = lambda: user
     root = "/api/v1/permissions/resources/workflow/owned-workflow/grant-subjects/departments"
+    own_root, descendant, chain, foreign = {
+        1: (1, 10, [1, 10], 21),
+        11: (20, 22, [20, 21, 22], 41),
+        13: (40, 41, [40, 41], 22),
+    }[target]
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
         response = await client.get(f"{root}/children")
         assert response.status_code == 200
-        assert ids(response.json()["data"]) == [20]
-        response = await client.get(f"{root}/search", params={"keyword": "org-22"})
-        assert ids(response.json()["data"]["roots"]) == [20, 21, 22]
-        response = await client.get(f"{root}/22/path-tree")
-        assert ids(response.json()["data"]["roots"]) == [20, 21, 22]
+        assert ids(response.json()["data"]) == [own_root]
+        response = await client.get(f"{root}/search", params={"keyword": f"org-{descendant}"})
+        assert ids(response.json()["data"]["roots"]) == chain
+        response = await client.get(f"{root}/{descendant}/path-tree")
+        assert ids(response.json()["data"]["roots"]) == chain
+        response = await client.get(f"{root}/children", params={"parent_id": foreign})
+        assert response.json()["data"] == []
+        response = await client.get(f"{root}/search", params={"keyword": f"org-{foreign}"})
+        assert response.json()["data"] == {"roots": [], "total_matches": 0, "truncated": False}
+        response = await client.get(f"{root}/{foreign}/path-tree")
+        assert response.json()["data"] == {"roots": [], "total_matches": 0, "truncated": False}
         allowed.return_value = False
-        for path in ["children", "search?keyword=Team", "22/path-tree"]:
+        for path in ["children", "search?keyword=Team", f"{descendant}/path-tree"]:
             response = await client.get(f"{root}/{path}")
             assert response.json()["status_code"] == PermissionDeniedError.Code
     assert all(call.kwargs["action"] == "manage_permission" for call in allowed.await_args_list)
@@ -243,9 +344,26 @@ async def test_non_admin_workflow_owner_can_use_picker_but_non_manager_is_denied
 
 @pytest.mark.parametrize(
     ("tenant_id", "dept_id", "valid"),
-    [(11, 20, True), (11, 22, True), (15, 100, True), (18, 200, True), (11, 31, False), (11, 1, False)],
+    [
+        (1, 10, True),
+        (11, 20, True),
+        (11, 22, True),
+        (13, 40, True),
+        (13, 41, True),
+        (15, 100, True),
+        (18, 200, True),
+        (11, 31, False),
+        (11, 1, False),
+        (1, 20, False),
+        (1, 41, False),
+        (11, 40, False),
+        (11, 51, False),
+    ],
 )
-async def test_grant_mutation_validates_department_before_entering_projection(directory, tenant_id, dept_id, valid):
+@pytest.mark.parametrize("super_admin", [False, True])
+async def test_grant_mutation_validates_department_before_entering_projection(
+    directory, tenant_id, dept_id, valid, super_admin
+):
     target = VerifiedPermissionTarget.from_business_service(
         tenant_id=tenant_id,
         resource_type="workflow",
@@ -256,6 +374,7 @@ async def test_grant_mutation_validates_department_before_entering_projection(di
     resources = SimpleNamespace(resolve=AsyncMock(return_value=target))
     runtime = SimpleNamespace(
         allocate_source_ids=AsyncMock(return_value=(7,)),
+        manageable_model_keys=AsyncMock(return_value=frozenset({"viewer"})),
         mutate_grants=AsyncMock(return_value=SimpleNamespace(resource_version=2, grants=())),
     )
     api = F048ResourcePermissionApi(resources=resources, runtime=runtime, subjects=directory)
@@ -274,7 +393,7 @@ async def test_grant_mutation_validates_department_before_entering_projection(di
     kwargs = {
         "resource_type": "workflow",
         "resource_id": "owned-workflow",
-        "actor": PermissionActor(user_id=42, current_tenant_id=tenant_id),
+        "actor": PermissionActor(user_id=42, tenant_id=1 if super_admin else tenant_id, super_admin=super_admin),
         "request": request,
     }
     if valid:
@@ -286,7 +405,39 @@ async def test_grant_mutation_validates_department_before_entering_projection(di
     else:
         with pytest.raises(PermissionInvalidResourceError):
             await api.mutate_grants(**kwargs)
+        runtime.manageable_model_keys.assert_not_awaited()
         runtime.mutate_grants.assert_not_awaited()
+
+
+async def test_removing_an_existing_foreign_grant_does_not_require_a_new_candidate(directory, monkeypatch):
+    target = VerifiedPermissionTarget.from_business_service(
+        tenant_id=1, resource_type="workflow", resource_id="owned-workflow", resource_version=1, context_version="v1"
+    )
+    runtime = SimpleNamespace(
+        allocate_source_ids=AsyncMock(return_value=()),
+        manageable_model_keys=AsyncMock(return_value=frozenset({"viewer"})),
+        mutate_grants=AsyncMock(return_value=SimpleNamespace(resource_version=2, grants=())),
+    )
+    canonical = AsyncMock(wraps=directory.canonical_source)
+    monkeypatch.setattr(directory, "canonical_source", canonical)
+    api = F048ResourcePermissionApi(
+        resources=SimpleNamespace(resolve=AsyncMock(return_value=target)), runtime=runtime, subjects=directory
+    )
+    result = await api.mutate_grants(
+        resource_type="workflow",
+        resource_id="owned-workflow",
+        actor=PermissionActor(user_id=42, tenant_id=1),
+        request=GrantMutationRequest(
+            idempotency_key="remove-old-foreign-grant",
+            expected_resource_version=1,
+            expected_catalog_release_id=12,
+            changes=[{"op": "REMOVE", "assignee_id": "99", "expected_assignee_version": 1}],
+        ),
+    )
+    assert result["resource_version"] == 2
+    canonical.assert_not_awaited()
+    change = runtime.mutate_grants.await_args.kwargs["changes"][0]
+    assert change.operation == "REMOVE" and change.source is None
 
 
 @pytest.mark.parametrize("resource_type", ["knowledge_space", "channel"])
@@ -298,6 +449,28 @@ async def test_creation_picker_uses_the_same_mounted_department_boundary(directo
     assert ids(result["roots"]) == [20, 21, 22]
     result = await directory.get_department_path(tenant_id=11, resource_type=resource_type, department_id=31)
     assert result["roots"] == []
+    for tenant_id, expected in [(1, [1, 10]), (11, [20, 21, 22, 23]), (13, [40, 41])]:
+        result = await directory.search_departments(
+            tenant_id=tenant_id, resource_type=resource_type, keyword="Team", limit=50
+        )
+        assert ids(result["roots"]) == expected
+
+
+async def test_malformed_nested_mount_path_fails_closed(directory):
+    async with queries.get_async_db_session() as db:
+        (await db.get(Department, 50)).path = "/1/20/23/%/"
+        await db.commit()
+    assert await grant_subject_service.list_candidate_department_layer(scope(), parent_id=None) == []
+    assert (await grant_subject_service.search_candidate_departments(scope(), keyword="Team", limit=50))["roots"] == []
+    with pytest.raises(PermissionInvalidResourceError):
+        await directory.canonical_source(
+            tenant_id=11,
+            source_id=7,
+            subject_type="department",
+            subject_id="22",
+            userset_relation=None,
+            include_children=False,
+        )
 
 
 async def test_large_search_batches_ancestor_and_child_existence_reads(directory):
@@ -331,5 +504,5 @@ async def test_large_search_batches_ancestor_and_child_existence_reads(directory
     assert set(ids(result["roots"])) == {20, 21, 22, 23, *range(1000, 1201)}
     assert result["truncated"] is False
     assert len(reads) <= 10
-    # Each batch binds at most 100 IDs plus storage tenant, active status and path.
-    assert all(len(parameters) <= 103 for statement, parameters in reads if " IN (" in statement)
+    # Each batch binds at most 100 IDs plus the scope and two excluded mounts.
+    assert all(len(parameters) <= 105 for statement, parameters in reads if " IN (" in statement)

@@ -19,7 +19,7 @@ from bisheng.common.errcode.memory import MemorySearchUnavailableError
 from bisheng.memory.domain.ports import MemoryContext
 from bisheng.memory.domain.services.redaction import WRITE_OUTPUT_KEY
 from bisheng.memory.domain.services.resident import local_today
-from bisheng.memory.domain.services.search import render_hits
+from bisheng.memory.domain.services.search import SEARCH_NEEDS_QUERY, render_hits
 from bisheng.memory.domain.services.turn_record import TurnRecordService
 
 MAX_SEARCH_OUTPUT_CHARS = 8000
@@ -114,7 +114,7 @@ def build_memory_tools(ctx: MemoryContext, service=None, search=None, on_write=N
 
     async def _search(query=None, limit=10, detail_ids=None):
         if not detail_ids and not (query or "").strip():
-            return "请传 query 检索，或传 detail_ids 取回条目详情。"
+            return SEARCH_NEEDS_QUERY
         try:
             # detail_ids: read those items' full text by id; a query is not needed for that.
             hits = (

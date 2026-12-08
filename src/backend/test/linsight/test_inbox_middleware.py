@@ -140,11 +140,16 @@ class _Env:
         self.dispatch = RunDispatchService(self.redis, clock=self.clock)
         self.events: list[dict] = []
         self.waits: list[float] = []
+        # (message_id, text, number of events written before the call)
+        self.reads: list[tuple[str, str, int]] = []
         self.checkpointer = InMemorySaver()
         self.run_id = ""
 
     async def emit(self, event: dict) -> None:
         self.events.append(event)
+
+    async def on_read(self, message_id: str, text: str) -> None:
+        self.reads.append((message_id, text, len(self.events)))
 
     def message(self, text: str, **extra: Any) -> dict:
         return {"text": text, "task_mode": False, "user_id": USER, "tenant_id": TENANT, **extra}
@@ -169,6 +174,7 @@ class _Env:
             emit=self.emit,
             clock=self.clock,
             record_wait=self.waits.append,
+            on_read=self.on_read,
         )
 
     def session(self, api_meta: dict | None = None) -> SimpleNamespace:
@@ -343,6 +349,43 @@ async def test_steer_read_event(env: _Env):
     assert env.waits == [pytest.approx(5000.0), pytest.approx(3000.0)]
 
 
+async def test_on_read_follows_each_steer_read(env: _Env):
+    """``on_read`` gets each message's text right after its ``steer_read``, before the next model call."""
+    await env.start()
+    ids: list[str] = []
+
+    async def on_call(index: int) -> None:
+        if index == 0:
+            ids.append(await env.steer("甲"))
+            ids.append(await env.steer("乙"))
+
+    env.model.on_call = on_call
+    await env.run(await env.build())
+
+    assert env.reads == [(ids[0], "甲", 1), (ids[1], "乙", 2)]
+    # Both reads happened before the model call that sees the messages.
+    assert _steer_texts(env.model.inputs[1]) == ["甲", "乙"]
+
+
+async def test_on_read_failure_does_not_lose_the_message(env: _Env):
+    """A failing ``on_read`` is logged; the message still reaches the model."""
+    await env.start()
+
+    async def broken(message_id: str, text: str) -> None:
+        raise RuntimeError("history is away")
+
+    env.on_read = broken  # type: ignore[method-assign]
+
+    async def on_call(index: int) -> None:
+        if index == 0:
+            await env.steer("仍然要送达")
+
+    env.model.on_call = on_call
+    final = await env.run(await env.build())
+
+    assert _steer_texts(final["messages"]) == ["仍然要送达"]
+
+
 async def test_steer_read_failure_does_not_lose_the_message(env: _Env):
     """The message already left the inbox, so a failing event sink must not stop the injection."""
     await env.start()
@@ -487,6 +530,15 @@ async def test_works_in_direct_profile(env: _Env, monkeypatch: pytest.MonkeyPatc
     read = [event for event in stream_events if event["type"] == "steer_read"]
     assert [event["data"] for event in read] == [{"message_id": ids[0]}]
     assert [event["data"] for event in hook_events if event["type"] == "steer_read"] == [{"message_id": ids[0]}]
+    # Right after the read, the message is on the answer's timeline: a user_message
+    # tool call (start + end) that the client splits the answer at.
+    at = stream_events.index(read[0])
+    sent = stream_events[at + 1 : at + 3]
+    assert [(e["type"], e["data"]["status"]) for e in sent] == [("tool_call", "start"), ("tool_call", "end")]
+    assert {e["data"]["call_id"] for e in sent} == {f"steer-{ids[0]}"}
+    assert sent[1]["data"]["step_type"] == "user_message"
+    assert sent[1]["data"]["params"] == {"text": "顺便用英文回答"}
+    assert sent[1]["data"]["extra_info"]["tool_type"] == "user_message"
     # The user's own words are not part of the answer text.
     text = "".join(str(event["data"].get("text", "")) for event in stream_events if event["type"] == "text")
     assert "顺便用英文回答" not in text

@@ -6,15 +6,13 @@
  * Every call acts on the signed-in user in the current tenant only.
  */
 import {
-  Button,
-  EmptyStateIllustration,
-  Modal,
-  StateView,
-  Switch,
+  Badge, Button, cn, EmptyStateIllustration, SEARCH_RESULT_HIGHLIGHT_CLASS_NAME,
+  SEARCH_RESULT_HIGHLIGHT_DURATION_MS, SEARCH_RESULT_HIGHLIGHT_STYLE, SearchInput, Select, StateView, Switch,
   SystemMaintenanceIllustration,
 } from "@bisheng/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { Outlined } from "bisheng-icons";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import {
   addMemoryItemApi,
   clearMemoryItemsApi,
@@ -27,33 +25,86 @@ import {
   type MemoryItemInput,
   type MemorySetting,
 } from "~/api/memory";
-import { groupMemoryItems, memoryDate, memoryGroupLabel } from "~/components/Memory/memoryLabels";
+import { groupMemoryItems, MEMORY_ITEM_TYPES, memoryDate, memoryTypeLabel } from "~/components/Memory/memoryLabels";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/Table";
 import { LoadingIcon } from "~/components/ui/icon/Loading";
 import { useLocalize } from "~/hooks";
+import { useElementSize } from "~/hooks/useElementSize";
+import { useConfirm } from "~/Providers/ConfirmContext";
 import { MemoryDetailView } from "./MemoryDetailView";
 import { MemoryItemEditor } from "./MemoryItemEditor";
 
 export const MEMORY_ITEMS_QUERY_KEY = ["memory", "items"] as const;
 const SETTING_QUERY_KEY = ["memory", "setting"] as const;
+const ALL_CATEGORIES = 0;
 
-export function MemoryPane() {
+function MemoryEmptyState({ title }: { title: string }) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const { width, height } = useElementSize(containerRef);
+  const size = width < 320 || height < 200 ? "inline" : height < 320 ? "panel" : "page";
+
+  // Measure the available space independently of the state view's minimum height.
+  return (
+    <div ref={containerRef} className="flex min-h-12 flex-1 flex-col [container-type:size]">
+      {size === "inline" ? (
+        <StateView size="inline" className="flex-1" title={title} />
+      ) : (
+        <StateView size={size} className="h-auto flex-1" image={<EmptyStateIllustration />} title={title} />
+      )}
+    </div>
+  );
+}
+
+interface MemoryPaneProps {
+  highlightItemId?: string;
+}
+
+export function MemoryPane({ highlightItemId }: MemoryPaneProps) {
   const localize = useLocalize();
+  const confirm = useConfirm();
   const queryClient = useQueryClient();
   const [editorOpen, setEditorOpen] = useState(false);
-  const [confirmClear, setConfirmClear] = useState(false);
   const [actionError, setActionError] = useState("");
-  /** The memory opened in its own view; null shows the list. */
+  const [selectedType, setSelectedType] = useState<string | null>(null);
+  /** Filters rows by content as the user types; the full list is already loaded, so this stays client-side. */
+  const [keyword, setKeyword] = useState("");
+  const [highlightedItemId, setHighlightedItemId] = useState(highlightItemId);
+  const highlightedRow = useRef<HTMLTableRowElement>(null);
+  /** The memory shown in the detail dialog. */
   const [openedId, setOpenedId] = useState<string | null>(null);
   /** While an opened memory is being replaced by its new version, keep showing the old one. */
   const [replacing, setReplacing] = useState(false);
   const lastOpened = useRef<MemoryItem | null>(null);
+  const detailTrigger = useRef<HTMLButtonElement | null>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
 
   const itemsQuery = useQuery({ queryKey: MEMORY_ITEMS_QUERY_KEY, queryFn: listMemoryItemsApi });
   const settingQuery = useQuery({ queryKey: SETTING_QUERY_KEY, queryFn: getMemorySettingApi });
   const items = itemsQuery.data ?? [];
+  const groups = groupMemoryItems(items);
+  const query = keyword.trim().toLowerCase();
+  const visibleItems = groups
+    .filter(({ type }) => selectedType === null || type === selectedType)
+    .flatMap((group) => group.items)
+    .filter((item) => !query || item.content.toLowerCase().includes(query));
+  const hasNoMatches = (selectedType !== null || query !== "") && visibleItems.length === 0;
   const itemsLoading = itemsQuery.isLoading || (itemsQuery.isError && itemsQuery.isFetching);
   // No setting row means on (AC-68 default); the switch shows that until loaded.
   const enabled = settingQuery.data?.enabled ?? true;
+  const hasHighlightedItem = !itemsQuery.isError && visibleItems.some((item) => item.id === highlightedItemId);
+
+  useEffect(() => {
+    if (!hasHighlightedItem) return;
+    let timer: number | undefined;
+    const frame = window.requestAnimationFrame(() => {
+      highlightedRow.current?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+      timer = window.setTimeout(() => setHighlightedItemId(undefined), SEARCH_RESULT_HIGHLIGHT_DURATION_MS);
+    });
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+    };
+  }, [hasHighlightedItem]);
 
   const refreshItems = () => queryClient.invalidateQueries({ queryKey: MEMORY_ITEMS_QUERY_KEY });
 
@@ -66,8 +117,12 @@ export function MemoryPane() {
   const deleteMutation = useMutation({
     mutationFn: deleteMemoryItemApi,
     onSuccess: (_result, itemId) => {
+      queryClient.setQueryData<MemoryItem[]>(
+        MEMORY_ITEMS_QUERY_KEY,
+        (current) => current?.filter((item) => item.id !== itemId),
+      );
       setOpenedId((current) => (current === itemId ? null : current));
-      return refreshItems();
+      void refreshItems();
     },
     onError: (err) => setActionError(memoryErrorMessage(err, localize("memory.delete_failed"))),
   });
@@ -75,21 +130,34 @@ export function MemoryPane() {
   const clearMutation = useMutation({
     mutationFn: clearMemoryItemsApi,
     onSuccess: () => {
-      setConfirmClear(false);
-      return refreshItems();
+      queryClient.setQueryData<MemoryItem[]>(MEMORY_ITEMS_QUERY_KEY, []);
+      void refreshItems();
     },
-    onError: (err) => {
-      setConfirmClear(false);
-      setActionError(memoryErrorMessage(err, localize("memory.clear_failed")));
-    },
+    onError: (err) => setActionError(memoryErrorMessage(err, localize("memory.clear_failed"))),
   });
+
+  const handleClear = (event: MouseEvent<HTMLButtonElement>) => {
+    const trigger = event.currentTarget;
+    void confirm({
+      variant: "destructive",
+      title: localize("memory.clear_confirm_title"),
+      description: localize("memory.clear_confirm_desc"),
+      confirmText: localize("memory.clear_confirm_ok"),
+      trigger,
+      onConfirm: async () => {
+        if (!trigger.isConnected) return;
+        setActionError("");
+        await clearMutation.mutateAsync();
+      },
+    });
+  };
 
   const openEditor = () => {
     setActionError("");
     setEditorOpen(true);
   };
 
-  // Only adding is by hand; an existing memory is changed by asking the AI on its own view.
+  // Only adding is by hand; an existing memory is changed by asking the AI in its details.
   const handleSubmit = async (input: MemoryItemInput) => {
     await addMemoryItemApi(input);
     await refreshItems();
@@ -100,42 +168,24 @@ export function MemoryPane() {
   // The new version only appears once the list reloads; until then the view stays mounted
   // on the old one, so its state (the "changed · undo" note) survives the switch.
   const opened = found ?? (openedId && replacing ? (lastOpened.current ?? undefined) : undefined);
-  const dialogs = (
-    <MemoryItemEditor open={editorOpen} onOpenChange={setEditorOpen} onSubmit={handleSubmit} />
-  );
+  // Retain the last item while the dialog plays its closing animation.
+  const detailItem = opened ?? lastOpened.current;
 
-  if (opened) {
-    return (
-      <>
-        {actionError && (
-          <p role="alert" className="mb-3 text-body-sm text-danger">
-            {actionError}
-          </p>
-        )}
-        <MemoryDetailView
-          item={opened}
-          onBack={() => setOpenedId(null)}
-          onDelete={(item) => {
-            setActionError("");
-            deleteMutation.mutate(item.id);
-          }}
-          onReplaced={async (newItemId) => {
-            setReplacing(true);
-            setOpenedId(newItemId);
-            try {
-              await refreshItems();
-            } finally {
-              setReplacing(false);
-            }
-          }}
-        />
-        {dialogs}
-      </>
-    );
-  }
+  const allCategoriesLabel = localize("memory.filter_all");
+  const selectedTypeLabel = selectedType === null ? allCategoriesLabel : memoryTypeLabel(selectedType, localize);
+  const categoryFilterLabel = `${localize("memory.filter_type")} · ${selectedTypeLabel}`;
+  const categoryTypes = new Set([...MEMORY_ITEM_TYPES, ...groups.map(({ type }) => type)]);
+  if (selectedType !== null) categoryTypes.add(selectedType);
+  const categoryOptions = [
+    { value: ALL_CATEGORIES, label: allCategoriesLabel },
+    ...Array.from(categoryTypes).filter((type) => type.trim()).map((type) => ({
+      value: type,
+      label: memoryTypeLabel(type, localize),
+    })),
+  ];
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-1 flex-col gap-5">
       <section className="flex items-start justify-between gap-4 rounded-xl border border-border-base px-4 py-3">
         <div className="min-w-0">
           <div id="memory-switch-label" className="text-body font-medium text-text-1">
@@ -154,29 +204,43 @@ export function MemoryPane() {
         />
       </section>
 
-      <section className="flex flex-col gap-3" aria-busy={itemsLoading}>
+      <section className="flex flex-1 flex-col gap-3" aria-busy={itemsLoading}>
         <div className="flex items-center justify-between gap-2">
-          <h3 className="text-body font-medium text-text-1">
+          <h3 id="saved-memories-title" className="flex items-center gap-2 text-body font-medium text-text-1">
             {localize("memory.list_title")}
-            {items.length > 0 && <span className="ml-1 text-text-3">{items.length}</span>}
+            <Badge count={items.length} className="bg-text-1/5 text-text-1" />
           </h3>
           <div className="flex items-center gap-2">
+            {items.length > 0 && (
+              <SearchInput
+                size="small"
+                className="w-48"
+                value={keyword}
+                onChange={(e) => {
+                  setKeyword(e.target.value);
+                  setHighlightedItemId(undefined);
+                }}
+                placeholder={localize("memory.search_placeholder")}
+                aria-label={localize("memory.search_placeholder")}
+                clearLabel={localize("com_ui_clear")}
+              />
+            )}
             <Button
               size="small"
-              variant="text"
+              variant="outlined"
               color="danger"
               disabled={!items.length}
-              onClick={() => setConfirmClear(true)}
+              onClick={handleClear}
             >
               {localize("memory.clear")}
             </Button>
-            <Button size="small" variant="outlined" onClick={openEditor}>
+            <Button ref={addButton} size="small" variant="outlined" onClick={openEditor}>
               {localize("memory.add")}
             </Button>
           </div>
         </div>
 
-        {actionError && (
+        {!opened && actionError && (
           <p role="alert" className="text-body-sm text-danger">
             {actionError}
           </p>
@@ -194,64 +258,127 @@ export function MemoryPane() {
             title={localize("memory.load_failed")}
             action={<Button onClick={() => void itemsQuery.refetch()}>{localize("memory.retry")}</Button>}
           />
-        ) : items.length === 0 ? (
-          <StateView size="page" image={<EmptyStateIllustration />} title={localize("memory.empty")} />
+        ) : items.length === 0 && selectedType === null ? (
+          <MemoryEmptyState title={localize("memory.empty")} />
         ) : (
-          // Grouped by type, like Claude's memory page: a quiet heading per group, then one
-          // row per memory with its summary and the date it was last saved. Delete lives on
-          // the memory's own page.
-          <div className="flex flex-col gap-6">
-            {groupMemoryItems(items).map((group) => (
-              <section key={group.type} aria-labelledby={`memory-group-${group.type}`}>
-                <h4 id={`memory-group-${group.type}`} className="mb-1 px-3 text-body-sm font-medium text-text-2">
-                  {memoryGroupLabel(group.type, localize)}
-                </h4>
-                <ul className="flex flex-col divide-y divide-border-base border-y border-border-base">
-                  {group.items.map((item) => (
-                    <li key={item.id} data-memory-item>
+          <div className="flex flex-1 flex-col">
+            <Table
+              aria-labelledby="saved-memories-title"
+              aria-describedby={hasNoMatches ? "filtered-memory-status" : undefined}
+              className="min-w-[320px] table-fixed border-separate border-spacing-0 text-body text-text-1 [&_tr>:first-child]:rounded-l-md [&_tr>:last-child]:rounded-r-md"
+              style={SEARCH_RESULT_HIGHLIGHT_STYLE}
+              wrapperClassName="scrollbar-os shrink-0"
+            >
+              <TableHeader className="[&_th]:bg-fill-1 [&_tr]:border-0">
+                <TableRow className="border-0 hover:bg-transparent">
+                  <TableHead scope="col" className="h-11 px-2 text-text-2/85 md:px-4">
+                    {localize("memory.field.content")}
+                  </TableHead>
+                  <TableHead scope="col" className="h-11 w-28 px-2 text-text-2/85 md:px-4">
+                    <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                      {localize("memory.field.type")}
+                      <Select
+                        aria-label={categoryFilterLabel}
+                        size="small"
+                        variant="icon"
+                        options={categoryOptions}
+                        value={selectedType ?? ALL_CATEGORIES}
+                        onChange={(value) => {
+                          setSelectedType(typeof value === "string" ? value : null);
+                          setHighlightedItemId(undefined);
+                        }}
+                        trigger={
+                          <Button
+                            type="button"
+                            size="small"
+                            variant="text"
+                            color={selectedType === null ? "default" : "primary"}
+                            iconOnly
+                            aria-label={categoryFilterLabel}
+                          >
+                            <Outlined.Filter aria-hidden className={selectedType === null ? "text-text-3" : undefined} />
+                          </Button>
+                        }
+                      />
+                    </span>
+                  </TableHead>
+                  <TableHead scope="col" className="h-11 w-32 whitespace-nowrap px-2 text-text-2/85 md:px-4">
+                    {localize("memory.updated_at")}
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {visibleItems.map((item) => (
+                  <TableRow
+                    key={item.id}
+                    ref={item.id === highlightedItemId ? highlightedRow : undefined}
+                    className={cn(
+                      "border-0 hover:bg-transparent [&>td]:transition-colors [&>td]:even:bg-fill-1/60 [&>td]:hover:bg-fill-2",
+                      item.id === highlightedItemId && SEARCH_RESULT_HIGHLIGHT_CLASS_NAME,
+                    )}
+                  >
+                    <TableCell className="px-2 py-0 md:px-4">
                       <button
                         type="button"
-                        className="flex w-full cursor-pointer items-baseline gap-4 rounded-md px-3 py-3 text-left transition-colors hover:bg-fill-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-blue-500"
-                        onClick={() => {
+                        className="block min-h-11 w-full cursor-pointer truncate rounded-sm text-left hover:text-blue-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500"
+                        onClick={(event) => {
                           setActionError("");
+                          detailTrigger.current = event.currentTarget;
                           setOpenedId(item.id);
                         }}
                       >
-                        <span className="min-w-0 flex-1 truncate text-body text-text-1">{item.content}</span>
-                        <span className="shrink-0 text-caption tabular-nums text-text-3">
-                          {memoryDate(item.recorded_at)}
-                        </span>
+                        {item.content}
                       </button>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))}
+                    </TableCell>
+                    <TableCell className="truncate px-2 py-0 md:px-4">
+                      {memoryTypeLabel(item.type, localize)}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap px-2 py-0 tabular-nums md:px-4">
+                      {memoryDate(item.recorded_at) || "—"}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+            <div
+              id="filtered-memory-status"
+              role="status"
+              className={hasNoMatches ? "flex flex-1 flex-col" : undefined}
+            >
+              {hasNoMatches && <MemoryEmptyState title={localize("memory.filter_empty")} />}
+            </div>
           </div>
         )}
       </section>
 
-      {dialogs}
+      {detailItem && (
+        <MemoryDetailView
+          open={Boolean(opened)}
+          item={detailItem}
+          onClose={() => setOpenedId(null)}
+          onRestoreFocus={() => {
+            const trigger = detailTrigger.current;
+            (trigger?.isConnected ? trigger : addButton.current)?.focus({ preventScroll: true });
+          }}
+          deleting={deleteMutation.isLoading}
+          deleteError={actionError}
+          onDelete={(item) => {
+            setActionError("");
+            deleteMutation.mutate(item.id);
+          }}
+          onReplaced={async (newItemId) => {
+            setReplacing(true);
+            setOpenedId(newItemId);
+            try {
+              await refreshItems();
+            } finally {
+              setReplacing(false);
+            }
+          }}
+        />
+      )}
 
-      <Modal
-        open={confirmClear}
-        onOpenChange={setConfirmClear}
-        size="small"
-        closable={false}
-        title={localize("memory.clear_confirm_title")}
-        description={localize("memory.clear_confirm_desc")}
-        submitting={clearMutation.isLoading}
-        footer={
-          <>
-            <Button variant="outlined" onClick={() => setConfirmClear(false)} disabled={clearMutation.isLoading}>
-              {localize("memory.cancel")}
-            </Button>
-            <Button color="danger" loading={clearMutation.isLoading} onClick={() => clearMutation.mutate()}>
-              {localize("memory.clear_confirm_ok")}
-            </Button>
-          </>
-        }
-      />
+      <MemoryItemEditor open={editorOpen} onOpenChange={setEditorOpen} onSubmit={handleSubmit} />
     </div>
   );
 }

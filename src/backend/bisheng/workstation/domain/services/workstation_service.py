@@ -1,3 +1,4 @@
+import itertools
 import json
 from hashlib import sha256
 from typing import Any
@@ -1197,6 +1198,7 @@ class WorkStationService(BaseService):
                     result["created_types"] += 1
                     child_type_by_name[child_type.name] = child_type
                 type_map[root_type.id] = child_type
+            created_pairs: list[tuple[int, int]] = []
             for root_tool in root_tools:
                 if root_tool.tool_key in child_tool_by_key:
                     result["skipped_tools"] += 1
@@ -1219,7 +1221,19 @@ class WorkStationService(BaseService):
                     extra=root_tool.extra,
                 )
                 session.add(new_tool)
+                await session.flush()
+                created_pairs.append((int(root_tool.id), int(new_tool.id)))
                 result["created_tools"] += 1
+            if created_pairs:
+                from bisheng.dsh.domain.repositories.tool_pricing import ToolPricingRepository
+
+                await ToolPricingRepository.acopy_for_child_tools(
+                    session,
+                    source_tenant_id=DEFAULT_TENANT_ID,
+                    target_tenant_id=tenant_id,
+                    tool_id_pairs=created_pairs,
+                    actor_user_id=SYSTEM_RESOURCE_BOOTSTRAP_OPERATOR_ID,
+                )
             await session.commit()
             system_types = tuple(child_type_by_name.values())
         if not settings.openfga.enabled:
@@ -1384,7 +1398,7 @@ class WorkStationService(BaseService):
         cls,
         question: str,
         use_knowledge_param: UseKnowledgeBaseParam,
-        max_token: int,
+        max_token: int | None,
         login_user: UserPayload,
         sort_by_source_and_index: bool = True,
     ) -> tuple[list[str], list[dict] | None, list[dict]]:
@@ -1495,13 +1509,13 @@ class WorkStationService(BaseService):
             # whole batch. Run each KB's retriever independently; record
             # failures so the caller can render them in the UI as failed KB
             # chips instead of silently dropping them.
-            finally_docs: list = []
+            # One ranked list per KB, merged rank by rank below so that without a
+            # per-KB character cap the first KB cannot take every slot.
+            per_kb_docs: list[list] = []
             kb_succeed: list = []
             max_total_docs = 100  # parity with old MultiRetriever finally_k
 
             for kb_id, vectorstore_info in knowledge_vector_list.items():
-                if len(finally_docs) >= max_total_docs:
-                    break
                 if kb_id in space_kb_id_set:
                     try:
                         from bisheng.knowledge.domain.services.space_flow_retrieval import aretrieve_space_documents
@@ -1532,7 +1546,7 @@ class WorkStationService(BaseService):
                             access_scope="per_user",
                             retrieval_multipliers=(1,),
                         )
-                        finally_docs.extend(kb_docs)
+                        per_kb_docs.append(kb_docs)
                         if kb_docs:
                             kb_succeed.append(kb_id)
                     except Exception as exc:
@@ -1620,7 +1634,7 @@ class WorkStationService(BaseService):
                             f"post_filter_dropped_count={dropped}"
                         )
                         continue
-                    finally_docs.extend(kb_docs)
+                    per_kb_docs.append(kb_docs)
                     kb_succeed.append(kb_id)
                     logger.info(
                         f"[queryChunksFromDB] kb={kb_id} ok docs={docs_count} "
@@ -1645,12 +1659,12 @@ class WorkStationService(BaseService):
                     f"[queryChunksFromDB] partial failure: succeed={kb_succeed} failed={[f['id'] for f in failures]}"
                 )
 
+            finally_docs = [doc for rank in itertools.zip_longest(*per_kb_docs) for doc in rank if doc is not None]
             if not finally_docs:
                 return [], [], failures
 
             # Cap to match old MultiRetriever finally_k=100 ceiling.
-            if len(finally_docs) > max_total_docs:
-                finally_docs = finally_docs[:max_total_docs]
+            finally_docs = finally_docs[:max_total_docs]
 
             formatted_results = []
             for doc in finally_docs:

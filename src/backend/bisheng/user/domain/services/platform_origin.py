@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 from bisheng.common.errcode.platform_auth import PlatformAuthError
 
 
-def public_origin(request):
+def _origin_settings(request):
     conf = getattr(request.app.state, "platform_auth_settings", None)
     if conf is None:
         from bisheng.common.services.config_service import settings
@@ -15,6 +15,11 @@ def public_origin(request):
         configured = conf.public_origin or settings.bs_client.platform_public_url
     else:
         configured = conf.public_origin
+    return conf, configured
+
+
+def public_origin(request):
+    conf, configured = _origin_settings(request)
     if configured:
         return configured.rstrip("/")
     peer = request.client.host if request.client else ""
@@ -42,3 +47,11 @@ def public_origin(request):
     ):
         raise PlatformAuthError("invalid_auth_request")
     return candidate
+
+
+def browser_origin_allowed(request):
+    origin = request.headers.get("origin")
+    if origin == public_origin(request):
+        return True
+    conf, _ = _origin_settings(request)
+    return origin in getattr(conf, "allowed_browser_origins", ())

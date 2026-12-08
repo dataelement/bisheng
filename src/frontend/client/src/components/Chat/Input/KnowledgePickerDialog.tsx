@@ -3,6 +3,7 @@ import { Item as MenuItem } from "@radix-ui/react-dropdown-menu";
 import { Outlined } from "bisheng-icons";
 import { Button } from "@bisheng/ui";
 import { useLocalize } from "~/hooks";
+import { selectVisibleKnowledgeSpace } from "~/hooks/visibleKnowledgeAccess";
 import { useScrollRevealRef } from "~/hooks/useScrollRevealRef";
 import { ComposerMenuText } from "~/components/ui/ComposerMenuText";
 import { DropdownMenuItem } from "~/components/ui/DropdownMenu";
@@ -58,11 +59,12 @@ export function KnowledgePickerDialog({
   const limitReached = selectedIds.size >= MAX_SELECTED;
   const searchLabel = localize("dshChat.searchKnowledge");
 
-  const handleToggle = (id: string, name: string) => {
+  const handleToggle = (space: KnowledgePickerDialogProps["spaces"][number]) => {
+    const id = String(space.id);
     if (selectedIds.has(id)) {
       onChange(value.filter((item) => item.type !== "space" || String(item.id) !== id));
     } else if (!limitReached) {
-      onChange([...value, { id, name, type: "space" }]);
+      onChange([...value, selectVisibleKnowledgeSpace(space)]);
     }
   };
 
@@ -135,7 +137,7 @@ export function KnowledgePickerDialog({
                   disabled={!checked && limitReached}
                   onSelect={(event) => {
                     event.preventDefault();
-                    handleToggle(id, item.name);
+                    handleToggle(item);
                   }}
                 >
                   <ComposerMenuText name={item.name} description={description} showNameTitle />

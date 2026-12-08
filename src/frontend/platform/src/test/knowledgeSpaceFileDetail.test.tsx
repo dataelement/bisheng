@@ -18,9 +18,10 @@ const mock = vi.hoisted(() => ({
   metadata: vi.fn(),
   schema: vi.fn(),
   confirm: vi.fn(),
+  error: vi.fn(),
   callbacks: [] as ((index: number, text: string) => unknown)[],
 }));
-vi.mock("@/controllers/request", () => ({ default: {}, showApiError: vi.fn() }));
+vi.mock("@/controllers/request", () => ({ default: {}, showApiError: mock.error }));
 vi.mock("@/controllers/API/knowledgeFiles", () => ({
   knowledgeFilesApi: { getSpaceFilePreview: mock.preview },
 }));
@@ -132,6 +133,7 @@ function deferred<T>() {
 }
 beforeEach(() => {
   vi.resetAllMocks();
+  mock.error.mockImplementation((failure: Error) => ({ message: failure.message }));
   mock.callbacks.length = 0;
   mock.preview.mockResolvedValue({ original_url: "/Manual.pdf", preview_url: "" });
   mock.info.mockResolvedValue(info);
@@ -315,18 +317,21 @@ it("does not request file info or chunks before the scoped preview succeeds, and
 });
 
 it("retains an unsaved chunk after a failed write and retries the same physical target", async () => {
-  mock.save.mockRejectedValueOnce(new Error("save failed")).mockResolvedValueOnce({});
+  const reason = "Embedding provider's example-embedding model is offline. Ask an administrator to bring it online.";
+  mock.save.mockRejectedValueOnce(new Error(reason)).mockResolvedValueOnce({});
   const f = setup();
   render(f.draw());
   const input = await screen.findByRole("textbox", { name: "chunk-0" });
   fireEvent.change(input, { target: { value: "Unsaved draft" } });
   fireEvent.blur(input);
-  expect(await screen.findByText("detail.save_failed")).toBeVisible();
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("detail.save_failed");
+  expect(alert).toHaveTextContent(reason);
   expect(screen.getByText("Unsaved draft")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "retry" }));
   await waitFor(() => expect(mock.save).toHaveBeenCalledTimes(2));
   expect(mock.save.mock.calls[1]).toEqual(mock.save.mock.calls[0]);
-  await waitFor(() => expect(screen.queryByText("detail.save_failed")).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
 });
 
 it("does not refresh or write into the next file after an earlier save completes late", async () => {

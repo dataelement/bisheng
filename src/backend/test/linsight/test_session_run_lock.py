@@ -12,6 +12,7 @@ covered by ``test_planned_run_unified.py``; this file covers the status handling
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -100,3 +101,79 @@ async def test_async_continue_swallows_in_progress_and_does_not_fail_session(
     await task.async_continue("sv-lock", "追问", tenant_id=3)
 
     task._handle_execution_error.assert_not_awaited()
+
+
+def _resume_lock(task: LinsightWorkflowTask, outcomes: list) -> list[str]:
+    """``_managed_resume`` that raises the queued errors in order, then enters."""
+    entered: list[str] = []
+
+    @asynccontextmanager
+    async def _managed_resume():
+        if outcomes:
+            raise outcomes.pop(0)
+        entered.append("resume")
+        yield _session(status=SessionVersionStatusEnum.WAITING_FOR_USER_INPUT)
+
+    task._managed_resume = _managed_resume
+    task._resume_workflow = AsyncMock()
+    return entered
+
+
+@pytest.fixture
+def no_wait(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(te, "_RESUME_LOCK_RETRY_SECONDS", 0)
+
+
+async def test_resume_waits_for_the_parking_run_to_drop_its_lock(monkeypatch: pytest.MonkeyPatch, no_wait):
+    # The answer lands while the run that asked is still closing: the resume must
+    # run once the lock is free instead of being discarded (task stuck forever).
+    task, _ = _task(_session(status=SessionVersionStatusEnum.WAITING_FOR_USER_INPUT))
+    monkeypatch.setattr(
+        te.LinsightSessionVersionDao,
+        "get_by_id",
+        AsyncMock(return_value=_session(status=SessionVersionStatusEnum.WAITING_FOR_USER_INPUT)),
+    )
+    entered = _resume_lock(task, [TaskAlreadyInProgressError("held"), TaskAlreadyInProgressError("held")])
+
+    await task._resume_after_park_closes("答案")
+
+    assert entered == ["resume"]
+    task._resume_workflow.assert_awaited_once()
+
+
+@pytest.mark.parametrize("status", [SessionVersionStatusEnum.IN_PROGRESS, SessionVersionStatusEnum.TERMINATED])
+async def test_resume_gives_up_when_the_record_no_longer_waits(monkeypatch: pytest.MonkeyPatch, no_wait, status):
+    # IN_PROGRESS: another worker is already driving this run; TERMINATED: the user stopped it.
+    task, _ = _task(_session(status=status))
+    monkeypatch.setattr(te.LinsightSessionVersionDao, "get_by_id", AsyncMock(return_value=_session(status=status)))
+    entered = _resume_lock(task, [TaskAlreadyInProgressError("held")])
+
+    with pytest.raises(TaskAlreadyInProgressError):
+        await task._resume_after_park_closes("答案")
+    assert entered == []
+
+
+async def test_resume_does_not_retry_a_busy_conversation(no_wait):
+    # The busy conversation already stored the item in its pending list.
+    task, _ = _task(_session(status=SessionVersionStatusEnum.WAITING_FOR_USER_INPUT))
+    entered = _resume_lock(task, [te.ConversationBusyError("busy"), TaskAlreadyInProgressError("x")])
+
+    with pytest.raises(te.ConversationBusyError):
+        await task._resume_after_park_closes("答案")
+    assert entered == []
+
+
+async def test_resume_stops_retrying_after_one_lease(monkeypatch: pytest.MonkeyPatch, no_wait):
+    task, _ = _task(_session(status=SessionVersionStatusEnum.WAITING_FOR_USER_INPUT))
+    monkeypatch.setattr(
+        te.LinsightSessionVersionDao,
+        "get_by_id",
+        AsyncMock(return_value=_session(status=SessionVersionStatusEnum.WAITING_FOR_USER_INPUT)),
+    )
+    clock = iter([0.0, 10.0])
+    monkeypatch.setattr(te, "time", SimpleNamespace(monotonic=lambda: next(clock, 999.0)))
+    entered = _resume_lock(task, [TaskAlreadyInProgressError("held")] * 5)
+
+    with pytest.raises(TaskAlreadyInProgressError):
+        await task._resume_after_park_closes("答案")
+    assert entered == []

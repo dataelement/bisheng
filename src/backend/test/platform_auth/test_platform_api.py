@@ -28,6 +28,33 @@ def app_for(service):
     return app
 
 
+async def test_legacy_logout_clears_the_rejected_httponly_cookie_without_platform_csrf(monkeypatch):
+    """AC-15/19: A rejected old browser cookie can still be removed by its logout adapter."""
+    import secrets
+
+    from bisheng.common.services.config_service import settings
+    from bisheng.core.config.settings import PlatformAuthSettings
+    from bisheng.user.api.user import logout
+    from bisheng.user.domain.services import jwt_secret
+    from bisheng.user.domain.services.auth import AuthJwt
+
+    signing_key = secrets.token_hex(32)
+    monkeypatch.setattr(jwt_secret, "resolve_jwt_secret", lambda: signing_key)
+    monkeypatch.setattr(settings, "platform_auth", PlatformAuthSettings())
+    token = AuthJwt().create_access_token({"user_id": 7, "user_name": "legacy", "tenant_id": 9})
+    app = FastAPI()
+    app.add_api_route("/api/v1/user/logout", logout, methods=["POST"], status_code=201)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="https://platform.test") as client:
+        client.cookies.set("access_token_cookie", token, domain="platform.test", path="/")
+        response = await client.post("/api/v1/user/logout")
+        assert response.status_code == 201 and response.json()["status_code"] == 200
+        assert any(
+            cookie.startswith('access_token_cookie="";') and "Max-Age=0" in cookie
+            for cookie in response.headers.get_list("set-cookie")
+        )
+        assert "access_token_cookie" not in client.cookies
+
+
 @pytest.mark.parametrize("native_client", ["bisheng-mobile", "bisheng-desktop"])
 async def test_native_http_rotate_and_logout(runtime, native_client):
     """AC-01/08/15: Native wire tokens rotate and logout is authoritative."""

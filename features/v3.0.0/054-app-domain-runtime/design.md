@@ -76,6 +76,8 @@ Docker 绑定本地持久目录，K8s 用已验收独占 PVC；manager 执行本
 
 现有 `runtime_manager.egress` 已有规则渲染和 CLI，扩展同一规则模型，不另写两套白名单。具体安装、报告和准入合同见 §4.4。已建立连接也不能用宽泛 `ESTABLISHED` 一律放过，必须区分应用响应与应用主动发起。真实宿主配对探测是依据，命令存在不等于隔离成立。若后续采用经过验证的 eBPF/专用网络插件，可替换证明生产方，不能取消拒绝边界。
 
+2026-12-03 修订：复用 timer 自动刷新已登记控制容器的 IP，仅容许地址变化，保留其他拓扑绑定与 manager 的实际摘要核对。正常重启期间在限制规则读回及宿主拒绝探测通过后等待恢复，不把控制服务暂不可用当作隔离失效；真实隔离失败仍停止本节点应用。只有控制身份或网络策略模型改变时才重审此边界。
+
 ### D13：详情页扩展点
 
 保留发布 / 版本 / 数据 / 日志页壳与命名 slot。F055 密钥管理放既有 settingsSlot，不为安全项新增管理菜单。壳变更时需检查三个 Feature 消费者。
@@ -149,12 +151,12 @@ flowchart LR
 | iptables | 自有 `BISHENG_APP_INPUT` / `BISHENG_APP_FORWARD` 链。宿主 INPUT 在其他宽泛 accept 之前跳转；FORWARD 由 DOCKER-USER 首部跳转。跳转匹配实际 app bridge 与源子网；自有链内只允许固定 egress IP/3128 的 ORIGINAL，以及源 app、`ctdir REPLY`、ESTABLISHED 的合法入口/探活响应，其余 DROP。`RELATED` 不宽泛放行 |
 | nftables | 自有 `inet bisheng_egress`，同时具有 input / forward hook，优先级先于普通 filter 接受；匹配 bridge/源子网，允许条件与 iptables 同源生成。nft accept 仍需通过后续链，不能承诺绕过已有宿主拒绝策略 |
 | 更新 | root 安装工具获取独占锁，先构建新规则并 dry-run 校验，再以 iptables-restore `--noflush` 或 nft 单事务切换；初始化跳转失败保持/恢复拒绝态，不先删全部规则再逐条添加。重跑不重复，卸载只移除有标识的跳转/自有链表 |
-| 动态地址 | installer 通过 Engine 网络检查冻结 network ID / bridge / 子网 / egress IP、端口、宿主网关/发布地址。代理 IP 变化立即使旧配置证明不匹配，重新安装校验；不在 L3 中放行 hostname 或不受限端口 |
+| 动态地址 | 管理员登记 Engine / network ID / bridge / 子网 / 网关、控制容器名、端口与宿主目标；现有 timer 通过 Engine 自动发现当前 proxy/ingress IP，重建自有规则并完成 canary 后签名上报。backend 只允许登记拓扑中的 IP 字段变化，保存当前 descriptor；manager 创建/启动仍按实际完整摘要核对。不在 L3 中放行 hostname、整个子网或不受限端口 |
 | 不支持 | IPv6/未知 family、Docker rootless/不可确认 bridge、不可识别防火墙后端先报告缺能力；不静默省略一部分网络。K8s 使用 F059 的 CNI 证明，不套用宿主 Docker 规则 |
 
-**④ 隔离证明与持续收敛（拟新增）**：安装工具与 systemd oneshot/timer 位于宿主，30 秒刷新，60 秒过期；首次安装、宿主重启、dockerd 重启后先验证再放行新部署。定时 unit 不仅验证：发现自有规则漂移后，在同一宿主独占锁下重建自有规则、读回并执行允许/拒绝 canary 配对；仅完全通过才重新签发 pass。恢复失败时由宿主工具针对该 node/network 的受管应用执行网络隔离；不能确认隔离时，通过受控 Engine API 停止这些应用执行体并读回状态，报告失败及资源 ID。禁止扩大到无本模块标签的业务容器，禁止因停止请求已发出就记录停止证明。backend 消费失败证明阻止新执行/路由，manager 沿原生命周期协议确认已停止或隔离的旧实例；未知 writer 不释放容量或删除 PVC/数据。manager 不获得 root/NET_ADMIN，宿主修复不运行在 backend。工具复用现有 Python Engine HTTP 客户端；需要宿主 root、相应 iptables/nft 二进制与受控 Engine API，不要求 docker CLI。
+**④ 隔离证明与持续收敛**：安装工具与 systemd oneshot/timer 位于宿主，30 秒刷新，60 秒过期；首次安装、宿主重启、dockerd 重启后先验证再放行新部署。定时 unit 发现自有规则漂移后，在同一宿主独占锁下重建自有规则、读回并执行允许/拒绝 canary 配对；仅完全通过才重新签发 pass。控制服务正常重启或暂未就绪时，撤销缺席地址的例外，在限制规则读回与宿主拒绝探测通过后上报 failed 并等待下一轮，不停止已有应用。规则无法应用/读回、宿主拒绝探测失败或控制身份/网络异常时，通过受控 Engine API 停止该 node/network 的受管执行体并读回状态。禁止扩大到无本模块标签的业务容器，禁止因停止请求已发出就记录停止证明。backend 消费失败证明阻止新执行/路由，manager 沿原生命周期协议确认已停止或隔离的旧实例；未知 writer 不释放容量或删除 PVC/数据。manager 不获得 root/NET_ADMIN，宿主修复不运行在 backend。工具复用现有 Python Engine HTTP 客户端；需要宿主 root、相应 iptables/nft 二进制与受控 Engine API，不要求 docker CLI。
 
-新增 `RuntimeHostIsolationReport`（F054 所有，平台级节点表）：`id,node_id,engine_id,network_id,config_digest,rule_digest,revision,checked_at,valid_until,status,checks`，通用 JsonType；checks 仅结构与探测结果，不能含环境/用户流量。`POST /api/v1/internal/app-runtime/host-isolation-reports` 只接受独立、限定 node 的 `host-isolation` 服务角色；manager/entry/egress 无上报权。服务端分配接收时间、限制 TTL、递增 revision/nonce、验证节点与 engine/config 绑定，不信客户端自报无限有效期；重放/倒退拒绝。独立报告表避免 manager heartbeat 覆盖证明；不改 F059 现有摘要算法。
+新增 `RuntimeHostIsolationReport`（F054 所有，平台级节点表）：`id,engine_id,network_id,config_digest,rule_digest,revision,checked_at,valid_until,status,checks,descriptor`，id 即 node_id，checks/descriptor 使用通用 JsonType；只保存隔离拓扑与探测结果，不能含环境/用户流量。`POST /api/v1/internal/app-runtime/host-isolation-reports` 只接受独立、限定 node 的 `host-isolation` 服务角色；manager/entry/egress 无上报权。服务端分配接收时间、限制 TTL、递增 revision/nonce、验证节点与 engine/config 绑定，不信客户端自报无限有效期；重放/倒退拒绝。独立报告表避免 manager heartbeat 覆盖证明；不改 F059 现有摘要算法。descriptor 为 nullable 增量字段，旧报告仍须精确匹配登记摘要；新报告的当前地址必须位于登记子网且无重复、网关或代理冲突，其他拓扑字段保持一致。
 
 生产方为 root 安装脚本，信任边界是客户宿主管理员；不声称防住 root 伪造。报告只在**规则读回匹配 + 实际 canary 允许/拒绝配对**均成功后标 pass：无业务凭据/PVC 的受限 canary 在 app 网络，测试直连宿主网关、宿主服务地址、published address 被拒绝，同时入口 HTTP/WS/探活响应与经 egress 的平台 API 可达。所有探测端点由管理员固定，拒绝把请求参数当任意扫描目标；canary 有 UID/ID、期限和自有标签，未知资源不强删。
 
@@ -167,6 +169,7 @@ backend 在新 prepare/probe/preview/deploy/restore（含恢复和 F055 用户�
 |---|---|---|
 | DOCKER-USER 不覆盖宿主 INPUT；internal 网络仍需实际验证 | 应用绕过代理直连数据库或管理端口 | `egress.py` INPUT+FORWARD 与 host verifier |
 | 容器内 iptables 成功不等于宿主规则生效 | 假阳性准入 | 宿主 CLI / 独立报告角色 |
+| 控制容器重建可更换 IP，停止期间也可能没有网络地址 | 静态摘要拒绝恢复、旧源 IP 例外残留，或 timer 误停正常应用 | host_isolation 自动发现/限制规则/负向探测；backend 保存当前 descriptor，manager 按实际摘要核对 |
 | 应用发出的入口响应源地址仍是应用子网 | 无 REPLY 例外会把正常 HTTP/WS/探活阻断 | 同源规则模型和真实配对测试 |
 | 宽泛 ESTABLISHED 也包含以前建立的恶意 ORIGINAL | 新规则看似生效、既有绕过仍通 | ctdir 与连接方向断言 |
 | `_issue_obo_token` 当前返回空仍 allow；现在已有 OBO 消费者 | 登录身份失效但请求被放行 | 正式/预览统一检查和签发器兜底 |
@@ -214,6 +217,7 @@ backend 在新 prepare/probe/preview/deploy/restore（含恢复和 F055 用户�
 
 | 日期 | 变化 | 依据 |
 |---|---|---|
+| 2026-12-03 | 已登记控制服务 IP 自动刷新；正常重启等待恢复，隔离故障仍停应用；增加当前 descriptor 持久化 | 用户确认简化修复方案，定向证据见本次修复记录；未部署生产 |
 | 2026-10-23（二次修订） | 按 AC-70 修正 OBO 配置不完整提示；保持原授权顺序和正式/预览同源 | 用户要求修订后复审，尚待设计确认 |
 | 2026-10-23（简化协议同步） | F055保存不重启；消费用户确认重建与当前运行快照协议，不增加F055结果双写 | 用户已确认F055修订规格；F054自身设计未确认，B1仍待修 |
 | 2026-10-23 | 刷新 F086/F059 后的当前快照；补 INPUT 隔离证明、OBO 拒绝设计；保持 D1–D15 与 §1–§8 编号 | 用户确认增量规格；静态核对基线代码，尚未实现/部署 |
@@ -240,7 +244,7 @@ F054-B1 修订：宿主 unit 为规则漂移的实际消费者，先修复并配
 
 ### 2026-10-26 Docker 控制入口热修
 
-116 实测同一 canary 的 host HTTP200，而 manager/app-proxy 都 ConnectTimeout。根因：按应用 bridge 整段源地址执行出口拒绝时，也误拦在该 bridge 上的控制服务主动访问应用。host 工具新增可选 root-only ingress_containers；检查非托管、运行中的真实控制服务，将服务名和逐网络实际 IP 纳入既有签名 descriptor，只在 FORWARD 允许精确源 IP 到本子网的 ORIGINAL TCP。INPUT 拒绝和应用出口规则不变；canary 增加从已声明控制容器访问测试应用的实际验证。同地址的合法控制进程重建不改变绑定；地址变化、进程停止、替换为托管应用或网络变化均拒绝，重新生成期望 descriptor 后才准入。宿主与 manager 包须同时升级；这是既有控制入口合同的修复，不新增用户授权能力。
+116 实测同一 canary 的 host HTTP200，而 manager/app-proxy 都 ConnectTimeout。根因：按应用 bridge 整段源地址执行出口拒绝时，也误拦在该 bridge 上的控制服务主动访问应用。host 工具新增可选 root-only ingress_containers；检查非托管、运行中的真实控制服务，将服务名和逐网络实际 IP 纳入既有签名 descriptor，只在 FORWARD 允许精确源 IP 到本子网的 ORIGINAL TCP。INPUT 拒绝和应用出口规则不变；canary 增加从已声明控制容器访问测试应用的实际验证。此时的静态地址绑定由下述 2026-12-03 修订替代；替换为托管应用或改变登记网络仍拒绝，不新增用户授权能力。
 
 ### 2026-10-27 浏览器应用入口跟随当前访问地址
 
@@ -263,3 +267,14 @@ F054-B1 修订：宿主 unit 为规则漂移的实际消费者，先修复并配
 构建列表以已有批量用户查询投射 `owner_active`，不新增逐卡查询。托管应用卡片删除入口同时检查 F048 grant 与业务资格：创建人、平台超管可删除；创建人停用/移除时，租户管理员可沿既有清理逻辑删除。2026-10-30 用户确认超管可删除有效创建人的应用。详情危险操作区开放原创建人和平台超管，复用既有删除确认 hook。后端加载目标仍受当前租户管理视角过滤，`_require_deleter` 仅新增全局超管放行；不扩大租户管理员和普通授权用户资格。二次确认、线上不可删除、资产清理及权限投影继续生效。审计使用应用租户、实际操作者及其租户，原因明确区分 owner、平台超管、失效 owner 的管理员清理。
 
 已知坑：部署结束后 RuntimeOperation.stage 会变成 completed，仍被 serving 路由引用；仅接受 serving 会误报无法比较环境变量。运行配置只读关联现在接受合法 serving/completed 组合，并继续校验实例、路由、version、generation、owner_epoch 和密文存在；失败终态不接受。116 一次性只读进程验证旧关联失败、新关联成功，不代表线上服务已更新。
+
+### 2026-12-03 控制服务 IP 自动刷新与重启恢复
+
+按用户确认的简化方案修复到 `feat/3.1.0`，复用现有 timer、签名报告和准入校验，不新增服务或恢复框架。
+
+- 每轮从实际 Engine 读取 manager、app-proxy、egress 的当前网络地址，应用/读回规则并完成 canary 后，把实际 descriptor 与原始摘要存入现有报告表。backend 只容许登记拓扑的 `proxy_ip` / `ingress[].ip` 变化，其他身份与网络字段仍精确核对。初始配置中的 IP 是登记快照，不再因正常重启反复编辑。
+- 控制服务暂时缺席或入口/出口未就绪时，移除缺席地址的例外、保留 INPUT/FORWARD 拒绝规则，并继续执行应用到宿主的负向探测；成功后只上报失败状态等待下一轮，不停止已有应用。若规则应用/读回失败、负向探测发现宿主可达或身份/网络异常，仍停止本节点受管应用。
+- 新增/启动应用前，manager 仍比较实际完整 descriptor 与最新有效报告的摘要。IP 变化但宿主尚未刷新、探测中再次变址、报告过期或等待恢复，均不能授权新执行；停止与清理仍可操作。已有应用自身 IP 继续沿原生命周期/路由刷新，不加入控制入口白名单。
+- 增量迁移 `v310_host_isolation_descriptor` 只为已有表添加 nullable JsonType 字段，不回填旧报告。升级顺序为 backend/schema → 宿主工具与匹配的 manager；没有 descriptor 的旧报告继续按登记摘要精确验证。
+
+验证与未覆盖范围见 [本次修复记录](../../../docs/reviews/runtime-host-isolation-ip-refresh-20261203.md)。本次不部署生产。

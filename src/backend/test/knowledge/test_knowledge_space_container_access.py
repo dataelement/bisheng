@@ -131,11 +131,12 @@ async def test_v2_list_returns_inherited_children_and_filters_custom_children(fo
             for row in rows
         ]
 
-    async def check_visible(*, actor, targets):
+    async def check_visible(*, actor, targets, actions):
+        assert actions == ("visible",)
         return {
-            (target.resource_type, target.resource_id): evaluator.check(
-                actor.fga_subject, "visible", f"{target.resource_type}:{target.resource_id}"
-            )
+            (target.resource_type, target.resource_id): frozenset({"visible"})
+            if evaluator.check(actor.fga_subject, "visible", f"{target.resource_type}:{target.resource_id}")
+            else frozenset()
             for target in targets
         }
 
@@ -156,7 +157,7 @@ async def test_v2_list_returns_inherited_children_and_filters_custom_children(fo
             )
         ),
     )
-    monkeypatch.setattr(module, "batch_check_verified_business_visible", check_visible)
+    monkeypatch.setattr(module, "batch_check_verified_business_actions", check_visible)
     monkeypatch.setattr(module.SpaceFileDao, "async_list_children", AsyncMock(return_value=children))
     monkeypatch.setattr(service, "_handle_file_folder_extra_info", enrich)
 

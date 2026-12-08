@@ -460,7 +460,8 @@ class F118Environment:
         assert server["tenant_id"] == self.tenant_id and server["user_id"] == self.owner_id
         # Only this suite's own default row is released; never edit Root defaults.
         if server["name"] == self.prefix + "provider":
-            await self.ok("POST", "/llm/settings/defaults/linsight_llm/inheritance")
+            # F005 removed "restore inheritance"; an empty own row releases the references.
+            await self.ok("POST", "/llm/workbench", json={"models": []})
         plan = await self.ok("POST", "/llm/server-removal-plan", json={"server_id": server["id"]})
         assert plan["inspection"]["check_complete"] is True and plan["inspection"]["blocked"] is False
         confirmation = plan["confirmation"]

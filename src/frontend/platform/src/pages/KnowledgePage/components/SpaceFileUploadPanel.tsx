@@ -19,6 +19,7 @@ import { SpaceUploadPreview, type PreviewBook } from "./SpaceUploadPreview";
 import { SpaceUploadProgress } from "./SpaceUploadProgress";
 import {
   initialWizardStrategy,
+  invalidUploadRulesMessage,
   wizardOverrides,
   type WizardFile,
   type WizardStrategy,
@@ -121,11 +122,13 @@ function UploadWizard({
     [files],
   );
   const handleStrategy = useCallback(
-    (value: Step2PersistState) => setStrategy(value as WizardStrategy),
+    // Step 2 reports only its own fields; keep the space defaults.
+    (value: Step2PersistState) =>
+      setStrategy((previous) => ({ ...previous, ...value }) as WizardStrategy),
     [],
   );
-  const invalidRules = () =>
-    toast.show({ type: "warning", message: t("f118.invalid_defaults") });
+  const invalidRules = (error: unknown) =>
+    toast.show({ type: "warning", message: invalidUploadRulesMessage(t, error) });
   const openExisting = (parentId: number | null) => {
     const next = new URLSearchParams(params);
     if (parentId === null) next.delete("parent_id");
@@ -195,7 +198,7 @@ function UploadWizard({
                 JSON.stringify(rules[file.file_path])),
         )
       ) {
-        invalidRules();
+        toast.show({ type: "warning", message: t("f118.preview_outdated") });
         return;
       }
       if (
@@ -206,8 +209,8 @@ function UploadWizard({
         )
       )
         setStep(4);
-    } catch {
-      invalidRules();
+    } catch (error) {
+      invalidRules(error);
     }
   };
   const handleDirectUpload = () => handleCommit(true);
@@ -297,8 +300,8 @@ function UploadWizard({
                   wizardOverrides(strategy, file.file_path),
                 );
                 setStep(3);
-              } catch {
-                invalidRules();
+              } catch (error) {
+                invalidRules(error);
               }
             }}
             previewRenderer={(value) => (

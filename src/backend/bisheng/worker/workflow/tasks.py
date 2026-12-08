@@ -5,15 +5,17 @@ from loguru import logger
 from bisheng.api.services.workflow import WorkFlowService
 from bisheng.common.constants.enums.telemetry import ApplicationTypeEnum, BaseTelemetryTypeEnum
 from bisheng.common.dependencies.user_deps import UserPayload
+from bisheng.common.errcode.base import BaseErrorCode, encode_workflow_error
 from bisheng.common.schemas.telemetry.event_data_schema import ApplicationProcessEventData
 from bisheng.common.services import telemetry_service
 from bisheng.common.services.config_service import settings
 from bisheng.core.context.tenant import get_current_tenant_id
 from bisheng.core.logger import trace_id_var
 from bisheng.database.models.flow import FlowDao
+from bisheng.dsh.domain.services import chat_credits
 from bisheng.memory.domain.ports import SCENE_WORKFLOW
 from bisheng.memory.domain.services.activity import MemoryActivity
-from bisheng.memory.domain.services.app_switch import workflow_memory_enabled_sync
+from bisheng.memory.domain.services.app_switch import start_node_memory_enabled, workflow_memory_enabled_sync
 from bisheng.memory.domain.services.gate import MemoryGate
 from bisheng.open_api.domain.services.execution_context import restore_execution_context
 from bisheng.permission.application.business_authorization import require_business_action
@@ -100,7 +102,9 @@ def _end_memory_turn(chat_id: str, memory_enabled: bool | None, user_id: int | N
         logger.exception("memory end_turn failed chat_id={}", chat_id)
 
 
-def _execute_workflow(unique_id: str, workflow_id: str, chat_id: str, user_id: int, source: str = "platform"):
+def _execute_workflow(
+    unique_id: str, workflow_id: str, chat_id: str, user_id: int, source: str = "platform", memory_debug: bool = False
+):
     # F022 INV-T18: resolve Flow.tenant_id once; reuse for both Workflow
     # node tenant threading and RedisCallback's sync workbench reads.
     workflow_info = FlowDao.get_flow_by_id(workflow_id)
@@ -124,30 +128,38 @@ def _execute_workflow(unique_id: str, workflow_id: str, chat_id: str, user_id: i
         workflow_data = redis_callback.get_workflow_data()
         if not workflow_data:
             raise Exception("workflow data not found maybe data is expired")
+        if memory_debug and not chat_id and source == "platform":
+            # canvas debug (R12, AC-109): the draft's own switch; read-only, no turn is ended
+            memory_enabled = start_node_memory_enabled(workflow_data)
 
         # init workflow
         workflow_conf = settings.get_workflow_conf()
         workflow_name = workflow_info.name if workflow_info else workflow_id
-        workflow = Workflow(
-            workflow_id,
-            workflow_name,
-            user_id,
-            workflow_data,
-            False,
-            workflow_conf.max_steps,
-            workflow_conf.timeout,
-            redis_callback,
-            tenant_id=flow_tenant_id,
-            flow_user_id=flow_user_id,
-            chat_id=chat_id or "",
-            memory_enabled=memory_enabled,
-        )
-        redis_callback.workflow = workflow
-        _status, _reason = workflow.run()
+        with chat_credits.billing_context(source_type="workflow", source_id=str(workflow_id)):
+            workflow = Workflow(
+                workflow_id,
+                workflow_name,
+                user_id,
+                workflow_data,
+                False,
+                workflow_conf.max_steps,
+                workflow_conf.timeout,
+                redis_callback,
+                tenant_id=flow_tenant_id,
+                flow_user_id=flow_user_id,
+                chat_id=chat_id or "",
+                memory_enabled=memory_enabled,
+            )
+            redis_callback.workflow = workflow
+            _status, _reason = workflow.run()
         _judge_workflow_status(redis_callback, workflow)
     except IgnoreException as e:
         logger.warning(f"execute_workflow ignore error: {e}")
         redis_callback.set_workflow_status(WorkflowStatus.FAILED.value, str(e))
+        _clear_workflow_obj(redis_callback.unique_id)
+    except BaseErrorCode as e:
+        logger.warning(f"execute_workflow error code {e.code}: {e.message}")
+        redis_callback.set_workflow_status(WorkflowStatus.FAILED.value, encode_workflow_error(e))
         _clear_workflow_obj(redis_callback.unique_id)
     except Exception as e:
         logger.exception("execute_workflow error")
@@ -209,6 +221,7 @@ def execute_workflow(
     user_id: int,
     source: str = "platform",
     execution_snapshot: dict | None = None,
+    memory_debug: bool = False,
 ):
     """Implementationworkflow"""
     trace_id_var.set(unique_id)
@@ -220,7 +233,7 @@ def execute_workflow(
                     raise PermissionTaskTenantContextError("execution snapshot disagrees with workflow target")
                 # Guest runs skip `use` only when session.flow_id matches this workflow.
                 _authorize_workflow_use(snapshot, user_id, workflow_id, chat_id)
-                _execute_workflow(unique_id, workflow_id, chat_id, user_id, source)
+                _execute_workflow(unique_id, workflow_id, chat_id, user_id, source, memory_debug)
     finally:
         _log_workflow_telemetry(workflow_id, chat_id, user_id, start_time)
 
@@ -244,11 +257,16 @@ def _continue_workflow(unique_id: str, workflow_id: str, chat_id: str, user_id: 
         if not user_input:
             raise IgnoreException("workflow continue not found user input")
         redis_callback.set_workflow_status(WorkflowStatus.RUNNING.value)
-        _status, _reason = workflow.run(user_input)
+        with chat_credits.billing_context(source_type="workflow", source_id=str(workflow_id)):
+            _status, _reason = workflow.run(user_input)
         _judge_workflow_status(redis_callback, workflow)
     except IgnoreException as e:
         logger.warning(f"continue_workflow ignore error: {e}")
         redis_callback.set_workflow_status(WorkflowStatus.FAILED.value, str(e))
+        _clear_workflow_obj(redis_callback.unique_id)
+    except BaseErrorCode as e:
+        logger.warning(f"continue_workflow error code {e.code}: {e.message}")
+        redis_callback.set_workflow_status(WorkflowStatus.FAILED.value, encode_workflow_error(e))
         _clear_workflow_obj(redis_callback.unique_id)
     except Exception as e:
         logger.exception("continue_workflow error")

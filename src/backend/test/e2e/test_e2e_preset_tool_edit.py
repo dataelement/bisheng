@@ -115,14 +115,15 @@ async def api(monkeypatch):
 async def test_edit_grant_save_read_and_revoke(api):
     """AC-01/02/05: exact edit permission permits saving; revoke blocks writes."""
     client, fga = api
-    assert (
-        assert_resp_200(
-            await client.post(
-                "/api/v1/tool/config", json={"tool_id": 201, "extra": {"api_key": "********", "endpoint": "updated"}}
-            )
+    saved = assert_resp_200(
+        await client.post(
+            "/api/v1/tool/config", json={"tool_id": 201, "extra": {"api_key": "********", "endpoint": "updated"}}
         )
-        is True
     )
+    # The editor patches its cached row from this echo, so it must carry the
+    # stored configuration with the secret still masked.
+    assert json.loads(saved["extra"]) == {"api_key": "********", "endpoint": "updated"}
+    assert "synthetic-secret" not in json.dumps(saved)
     assert ("user:42", "can_edit", "tool:201", None) in fga.checks
     result = assert_resp_200(await client.get("/api/v1/tool", params={"is_preset": 1}))
     row = next(item for item in result if item["id"] == 201)

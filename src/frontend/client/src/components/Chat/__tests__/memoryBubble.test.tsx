@@ -32,10 +32,6 @@ jest.mock("~/components/Chat/attachments/MediaAttachmentChip", () => ({
   isMediaChipFile: () => false,
 }));
 jest.mock("~/components/Chat/Messages/Content/MessageImage", () => ({ MessageImage: () => null }));
-jest.mock("~/components/Chat/MemoryNotice", () => ({
-  MemoryNotice: ({ flags, messageId }: { flags?: { turn_id: string }; messageId?: string }) =>
-    flags ? <div data-testid="memory-notice">{`${flags.turn_id}:${messageId}`}</div> : null,
-}));
 
 const answer = (overrides: Partial<ChatMessage>): ChatMessage => ({
   messageId: "101",
@@ -48,25 +44,14 @@ const answer = (overrides: Partial<ChatMessage>): ChatMessage => ({
   ...overrides,
 });
 
-it("mounts the memory notice on an answer that carries memory flags (AC-21, AC-87)", () => {
-  render(<AiMessageBubble message={answer({ memory: { turn_id: "t-9", has_write: true, has_attribution: true } })} />);
-  expect(screen.getByTestId("memory-notice")).toHaveTextContent("t-9:101");
-});
-
-it("mounts no memory notice on an answer without flags (AC-21)", () => {
-  render(<AiMessageBubble message={answer({})} />);
-  expect(screen.queryByTestId("memory-notice")).toBeNull();
-});
-
-it("holds the notice back while the answer is still streaming (AC-21)", () => {
-  render(
-    <AiMessageBubble
-      isLatest
-      isStreaming
-      message={answer({ memory: { turn_id: "t-9", has_write: true, has_attribution: false } })}
-    />,
-  );
-  expect(screen.queryByTestId("memory-notice")).toBeNull();
+it("keeps the reply timestamp without a separate memory footer", () => {
+  const createdAt = "2026-12-01T01:59:00.000Z";
+  const { container } = render(<AiMessageBubble message={answer({
+    createdAt,
+    memory: { turn_id: "t-9", has_write: true, has_attribution: true },
+  })} />);
+  expect(container.querySelector(".dsh-response-actions")?.lastElementChild).toHaveAttribute("datetime", createdAt);
+  expect(container.querySelector('[data-slot^="memory-notice"]')).toBeNull();
 });
 
 it("renders a redacted memory tool event as a placeholder without its raw structure (AC-87)", () => {

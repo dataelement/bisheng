@@ -24,7 +24,7 @@ from bisheng.open_api.domain.context import get_current_open_api_principal
 from bisheng.permission.application.access import get_f048_resource_adapter
 from bisheng.permission.application.business_authorization import (
     batch_check_business_actions,
-    batch_check_verified_business_visible,
+    batch_check_verified_business_actions,
 )
 from bisheng.permission.application.identity import resolve_permission_actor
 from bisheng.permission.domain.services.data_scope import DATA_SCOPE_ALL
@@ -75,9 +75,11 @@ class KnowledgeVersionReadService:
                 actions=("visible",),
             )
             return {int(ident) for ident, codes in actions.items() if "visible" in codes}
-        visible = await batch_check_verified_business_visible(actor=actor, targets=targets)
+        actions = await batch_check_verified_business_actions(actor=actor, targets=targets, actions=("visible",))
         return {
-            int(target.resource_id) for target in targets if visible.get(("knowledge_file", target.resource_id), False)
+            int(target.resource_id)
+            for target in targets
+            if "visible" in actions.get(("knowledge_file", target.resource_id), ())
         }
 
     async def _anchor(self, file_id, knowledge_id=None):

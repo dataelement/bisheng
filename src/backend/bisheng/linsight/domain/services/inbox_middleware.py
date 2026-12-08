@@ -23,6 +23,8 @@ Contract
   BEFORE the messages are returned to the graph.
 * The wait of each message (``now - ts``) goes to ``record_wait`` in
   milliseconds (``run_metrics``).
+* After its ``steer_read``, each message with text goes to ``on_read(message_id,
+  text)`` when given: the planned run records it on its timeline at this point.
 * A message that arrives during the LAST model call is not read: no model call
   follows. It stays in the inbox and ``on_run_finished`` starts a relay run.
 
@@ -47,6 +49,39 @@ from loguru import logger
 from bisheng.linsight.domain.schemas import run_events
 from bisheng.linsight.domain.services import run_metrics
 
+# A message sent into a run, recorded on the run's timeline where the run read it
+# (``on_read``). The client splits the timeline at this step: it matches the
+# step type and reads the inbox id from the call id (``steerRows.ts``).
+USER_MESSAGE_STEP_TYPE = "user_message"
+USER_MESSAGE_CALL_ID_PREFIX = "steer-"
+
+
+def user_message_call_id(message_id: str) -> str:
+    return f"{USER_MESSAGE_CALL_ID_PREFIX}{message_id}"
+
+
+def user_message_events(message_id: str, text: str, *, run_id: str | None) -> list[dict]:
+    """The ``tool_call`` start and end frames of a message read by a direct run.
+
+    The start frame closes the thinking segment before the message, so a stored
+    answer keeps the thinking before and after it apart. The text is in
+    ``params`` because the stored ``results`` are parsed and may not stay a string.
+    """
+    data = {
+        "call_id": user_message_call_id(message_id),
+        "name": USER_MESSAGE_STEP_TYPE,
+        "step_type": USER_MESSAGE_STEP_TYPE,
+        "params": {"text": text},
+        "extra_info": {"tool_type": USER_MESSAGE_STEP_TYPE, "message_id": message_id},
+    }
+    return [
+        run_events.make_event(run_events.TOOL_CALL, run_events.ToolCallData(status="start", **data), run_id=run_id),
+        run_events.make_event(
+            run_events.TOOL_CALL, run_events.ToolCallData(status="end", output=text, **data), run_id=run_id
+        ),
+    ]
+
+
 # ``additional_kwargs["source"]`` of an injected message.
 INBOX_SOURCE = "inbox"
 # Prefix of the id of an injected message. The id is stable per inbox message,
@@ -56,6 +91,7 @@ STEER_MESSAGE_ID_PREFIX = "steer-"
 
 Drain = Callable[[str], Awaitable[list[dict]]]
 Emit = Callable[[dict], Awaitable[None]]
+OnRead = Callable[[str, str], Awaitable[None]]
 
 
 class InboxMiddleware(AgentMiddleware):
@@ -67,6 +103,7 @@ class InboxMiddleware(AgentMiddleware):
     ``run_id``           written into the ``steer_read`` events.
     ``clock``            epoch seconds; must be the clock ``submit`` stamps ``ts`` with.
     ``record_wait``      ``(wait_ms) -> None``; default ``run_metrics.record_steer_wait``.
+    ``on_read``          ``async (message_id, text) -> None``; called after the ``steer_read``.
     """
 
     def __init__(
@@ -78,6 +115,7 @@ class InboxMiddleware(AgentMiddleware):
         run_id: str | None = None,
         clock: Callable[[], float] = time.time,
         record_wait: Callable[[float], None] | None = None,
+        on_read: OnRead | None = None,
     ) -> None:
         super().__init__()
         if not conversation_id:
@@ -88,6 +126,7 @@ class InboxMiddleware(AgentMiddleware):
         self._emit = emit
         self._clock = clock
         self._record_wait = record_wait or run_metrics.record_steer_wait
+        self._on_read = on_read
 
     def before_model(self, state: Any, runtime: Any) -> dict[str, Any] | None:
         # The inbox is read through an async Redis client; a sync run cannot read it.
@@ -117,6 +156,8 @@ class InboxMiddleware(AgentMiddleware):
                     self.conversation_id,
                 )
             await self._mark_read(message_id, message.get("ts"), now_ms)
+            if message_id and isinstance(text, str) and text.strip():
+                await self._notify_read(message_id, text)
         logger.info(
             "run={} conversation={}: {} inbox message(s) read before the next model call",
             self.run_id,
@@ -153,5 +194,23 @@ class InboxMiddleware(AgentMiddleware):
                 message_id,
             )
 
+    async def _notify_read(self, message_id: str, text: str) -> None:
+        """Call ``on_read``. Never raises: the message must still reach the model."""
+        if self._on_read is None:
+            return
+        try:
+            await self._on_read(message_id, text)
+        except Exception:
+            logger.exception(
+                "run={} conversation={}: on_read failed for message {}", self.run_id, self.conversation_id, message_id
+            )
 
-__all__ = ["INBOX_SOURCE", "STEER_MESSAGE_ID_PREFIX", "InboxMiddleware"]
+
+__all__ = [
+    "INBOX_SOURCE",
+    "STEER_MESSAGE_ID_PREFIX",
+    "USER_MESSAGE_STEP_TYPE",
+    "InboxMiddleware",
+    "user_message_call_id",
+    "user_message_events",
+]

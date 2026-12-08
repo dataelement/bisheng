@@ -2,7 +2,23 @@ function scopeError(message: string) {
   return Object.assign(new Error(message), {status_code: message === 'management_scope_changed' ? 19704 : 19705});
 }
 
-type ScopeProof = { scope_tenant_id: number; source?: string };
+type ScopeProof = {
+  scope_tenant_id: number;
+  source?: string;
+  user_id?: number;
+  home_tenant_id?: number;
+  is_global_super?: boolean;
+  can_select_tenant?: boolean;
+};
+
+const STORAGE_PREFIX = 'bs:management-tenant:';
+
+export function withManagementTenant(url: string, tenant: number): string {
+  if (!Number.isSafeInteger(tenant) || tenant < 1) throw scopeError('management_scope_unavailable');
+  const target = new URL(url);
+  target.searchParams.set('management_tenant_id', String(tenant));
+  return target.toString();
+}
 
 function validateProof(proof: ScopeProof): void {
   if (!proof || !Number.isSafeInteger(proof.scope_tenant_id) || proof.scope_tenant_id < 1)
@@ -45,7 +61,7 @@ export function needsBrowserScope(method: string, raw: string, origin: string, b
   if (/^\/api\/(?:auth|oauth2|share|dsh|v2|v3)(?:\/|$)/.test(path)) return false;
   if (/^\/api\/v1\/(?:auth|public|internal|share_link)(?:\/|$)/.test(path)) return false;
   if (method.toUpperCase() === 'GET' &&
-      (path === '/api/v1/dsh/market/admin/plugins' || path === '/api/v1/dsh/market/admin/workbenches')) return true;
+      /^\/api\/v1\/dsh\/market\/admin\/(?:plugins|workbenches)(?:\/(?!imports(?:\/|$))[^/]+(?:\/versions\/[^/]+\/(?:artifact|screenshots\/[^/]+))?)?$/.test(path)) return true;
   if (method.toUpperCase() === 'POST' &&
       (path === '/api/v1/dsh/usage-analytics/query' || path === '/api/v1/dsh/usage-analytics/submissions/query')) return true;
   if (/^\/api\/v1\/dsh(?:\/|$)/.test(path) && !/^\/api\/v1\/dsh\/admin(?:\/|$)/.test(path)) return false;
@@ -62,7 +78,7 @@ export function isScopeReconfirmationChange(error: unknown): boolean {
     'scopeReconfirmationChanged' in error && error.scopeReconfirmationChanged === true;
 }
 
-/** In-memory confirmed preference only; storage is a change notification, never authority. */
+/** Each tab stores a preference per authenticated account; the server verifies every target. */
 export class BrowserScopeSession {
   tenant: number | null = null;
   source: string | null = null;
@@ -70,7 +86,24 @@ export class BrowserScopeSession {
   private recovery: Promise<ScopeProof> | null = null;
   private paused = false;
   private switching = 0;
+  private identityEpoch = 0;
   private lastTenant: number | null = null;
+  private userId: number | null = null;
+  private storage: Storage | undefined;
+  // Home mode (workbench): always the account's own tenant; never read or write the tab's selection.
+  private readonly home: boolean;
+
+  constructor(storage?: Storage, options: {home?: boolean} = {}) {
+    this.home = options.home === true;
+    try { this.storage = storage ?? globalThis.sessionStorage; }
+    catch { /* Disabled storage only prevents restoring this tab after reload. */ }
+  }
+
+  private save() {
+    if (this.home || this.userId === null || this.tenant === null || this.source === 'credential') return;
+    try { this.storage?.setItem(STORAGE_PREFIX + this.userId, String(this.tenant)); }
+    catch { /* The current tab's confirmed in-memory scope is still usable. */ }
+  }
 
   get isPaused() { return this.paused; }
 
@@ -80,7 +113,9 @@ export class BrowserScopeSession {
     this.recovery = null;
     this.tenant = proof.scope_tenant_id;
     this.lastTenant = proof.scope_tenant_id;
-    this.source = proof.source ?? null;
+    this.source = proof.source ?? this.source;
+    if (Number.isSafeInteger(proof.user_id) && Number(proof.user_id) > 0) this.userId = proof.user_id!;
+    this.save();
     this.paused = false;
     return proof;
   }
@@ -92,21 +127,29 @@ export class BrowserScopeSession {
     this.recovery = null;
   }
 
-  beginSwitch(): () => void {
+  beginSwitch() {
+    const epoch = this.identityEpoch;
     this.switching++;
     this.pause();
     let finished = false;
-    return () => { if (!finished) { finished = true; this.switching--; } };
+    return Object.assign(() => {
+      if (!finished) {
+        finished = true;
+        if (epoch === this.identityEpoch) this.switching--;
+      }
+    }, {isCurrent: () => epoch === this.identityEpoch});
   }
 
   /** Only an explicit, authenticated server confirmation may recover a pause. */
-  async reconfirm(load: () => Promise<ScopeProof>): Promise<ScopeProof> {
+  async reconfirm(load: (tenant?: number) => Promise<ScopeProof>): Promise<ScopeProof> {
     if (this.switching) throw scopeError('management_scope_unavailable');
     if (!this.recovery) {
       this.pause();
-      const recovery = Promise.resolve().then(load).then(proof => {
+      const recovery = Promise.resolve().then(() => load(this.lastTenant ?? undefined)).then(proof => {
         if (this.recovery !== recovery) throw scopeError('management_scope_changed');
         validateProof(proof);
+        if (this.userId !== null && proof.user_id !== undefined && proof.user_id !== this.userId)
+          throw scopeError('management_scope_changed');
         if (this.lastTenant !== null && proof.scope_tenant_id !== this.lastTenant) {
           // Never submit an old page's action against a newly selected tenant.
           throw Object.assign(scopeError('management_scope_changed'), {scopeReconfirmationChanged: true});
@@ -122,17 +165,45 @@ export class BrowserScopeSession {
   }
 
   reset() {
+    this.identityEpoch++;
+    this.switching = 0;
+    if (this.userId !== null) {
+      try { this.storage?.removeItem(STORAGE_PREFIX + this.userId); }
+      catch { /* Logout also clears the in-memory selection. */ }
+    }
+    this.userId = null;
     this.pause();
     this.paused = false;
     this.source = null;
     this.lastTenant = null;
   }
 
-  async ensure(load: () => Promise<ScopeProof>): Promise<ScopeProof> {
+  async ensure(load: (tenant?: number) => Promise<ScopeProof>): Promise<ScopeProof> {
     if (this.paused) throw scopeError('management_scope_unavailable');
     if (this.tenant !== null) return { scope_tenant_id: this.tenant, source: this.source ?? undefined };
     if (!this.pending) {
-      const pending = Promise.resolve().then(load).then(proof => {
+      const pending = Promise.resolve().then(async () => {
+        let proof = await load();
+        if (this.paused || this.pending !== pending) throw scopeError('management_scope_changed');
+        validateProof(proof);
+        if (Number.isSafeInteger(proof.user_id) && Number(proof.user_id) > 0) {
+          this.userId = proof.user_id!;
+          let stored: string | null = null;
+          try { stored = this.storage?.getItem(STORAGE_PREFIX + this.userId) ?? null; }
+          catch { /* Storage is optional, server validation is not. */ }
+          if (!this.home && proof.source !== 'credential' && proof.is_global_super && proof.can_select_tenant !== false && stored !== null) {
+            const tenant = Number(stored);
+            if (!/^[0-9]+$/.test(stored) || !Number.isSafeInteger(tenant) || tenant < 1)
+              throw scopeError('management_scope_unavailable');
+            if (tenant !== proof.scope_tenant_id) {
+              proof = await load(tenant);
+              if (proof.user_id !== this.userId || proof.scope_tenant_id !== tenant)
+                throw scopeError('management_scope_changed');
+            }
+          }
+        }
+        return proof;
+      }).then(proof => {
         if (this.paused || this.pending !== pending) throw scopeError('management_scope_changed');
         return this.accept(proof);
       }).catch((error: unknown) => {

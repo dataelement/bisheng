@@ -109,6 +109,29 @@ def test_policy_configuration_validation(settings_env):
     assert conf.minimum_client_version == "1.1.0" and conf.access_ttl_seconds == 2592000
 
 
+def test_ordinary_legacy_jwt_is_rejected_by_default_but_dsh_bridge_keeps_its_codec(settings_env, monkeypatch):
+    """AC-19/20/25: Default cutover rejects old web JWTs without retiring the DSH bridge."""
+    from bisheng.common.services.config_service import settings
+    from bisheng.core.config.settings import PlatformAuthSettings
+    from bisheng.user.domain.services import jwt_secret
+    from bisheng.user.domain.services.auth import AuthJwt
+
+    defaults = PlatformAuthSettings()
+    assert defaults.reject_legacy_web_tokens and defaults.mobile_cutover_ready
+    legacy = PlatformAuthSettings(reject_legacy_web_tokens=False, mobile_cutover_ready=False)
+    assert not legacy.reject_legacy_web_tokens and not legacy.mobile_cutover_ready
+    monkeypatch.setattr(settings, "platform_auth", defaults)
+    signing_key = secrets.token_hex(32)
+    monkeypatch.setattr(jwt_secret, "resolve_jwt_secret", lambda: signing_key)
+    auth = AuthJwt()
+    subject = {"user_id": 7, "user_name": "legacy", "tenant_id": 9}
+    with pytest.raises(PlatformAuthError) as failure:
+        auth.decode_jwt_token(auth.create_access_token(subject))
+    assert failure.value.code == 10656
+    bridge = {**subject, "dsh_web_session": "old-dsh-browser-binding"}
+    assert auth.decode_jwt_token(auth.create_access_token(bridge)) == bridge
+
+
 def test_model_delete_consumer_accepts_closed_platform_reference(settings_env):
     """AC-26: Model confirmation queues retain the platform Session authority."""
     from bisheng.llm.domain.repositories.model_delete_plan_repository import ModelDeletePlanRepository
@@ -170,6 +193,56 @@ def test_origin_only_honors_trusted_proxy(peer, forwarded, allowed):
     else:
         with pytest.raises(PlatformAuthError, match="csrf_rejected"):
             require_origin(request)
+
+
+@pytest.mark.parametrize(
+    ("origin", "fetch_site", "configured", "allowed"),
+    [
+        ("http://116.test:3001", "same-origin", False, True),
+        ("http://localhost:3001", "same-origin", True, True),
+        ("http://127.0.0.1:3001", "same-origin", True, True),
+        ("http://localhost:3001", "same-origin", False, False),
+        ("http://localhost:3002", "same-origin", True, False),
+        ("http://localhost:3001", "cross-site", True, False),
+    ],
+)
+def test_configured_browser_origins_are_exact_and_keep_csrf_checks(origin, fetch_site, configured, allowed):
+    from fastapi import FastAPI
+    from starlette.requests import Request
+
+    from bisheng.core.config.settings import PlatformAuthSettings
+    from bisheng.user.domain.services.platform_transport import require_csrf
+
+    app = FastAPI()
+    additional_origins = ["http://localhost:3001", "http://127.0.0.1:3001"] if configured else []
+    app.state.platform_auth_settings = PlatformAuthSettings(
+        public_origin="http://116.test:3001", allowed_browser_origins=additional_origins
+    )
+    request = Request(
+        {
+            "type": "http",
+            "app": app,
+            "headers": [(b"origin", origin.encode()), (b"sec-fetch-site", fetch_site.encode())],
+        }
+    )
+    if allowed:
+        require_origin(request)
+        assert public_origin(request) == "http://116.test:3001"
+        with pytest.raises(PlatformAuthError, match="csrf_rejected"):
+            require_csrf(request, {"csrf_token": "required-unit-token"})
+    else:
+        with pytest.raises(PlatformAuthError, match="csrf_rejected"):
+            require_origin(request)
+
+
+def test_browser_origin_configuration_rejects_wildcards_and_paths():
+    from pydantic import ValidationError
+
+    from bisheng.core.config.settings import PlatformAuthSettings
+
+    for origin in ("http://*", "http://localhost:*", "http://localhost:3001/login"):
+        with pytest.raises(ValidationError):
+            PlatformAuthSettings(allowed_browser_origins=[origin])
 
 
 async def test_disabled_issuance_keeps_existing_refresh_and_revocation(actual_identity_service):

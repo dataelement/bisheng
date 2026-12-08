@@ -94,12 +94,24 @@ export interface MountTenantPayload {
   // Optional: backend auto-generates ``t{dept_id}`` when omitted.
   tenant_code?: string
   tenant_name: string
+  // Root model providers to share with the new tenant. A retry sends the same list.
+  shared_server_ids?: number[]
+}
+
+export interface MountTenantResult {
+  id: number
+  tenant_code: string
+  tenant_name: string
+  parent_tenant_id: number
+  status: string
+  // System model settings slots that are still empty after the mount.
+  model_settings_pending?: Array<{ key: string; slots: string[] }>
 }
 
 export async function mountTenantApi(
   deptIdInt: number,
   data: MountTenantPayload
-): Promise<{ id: number; tenant_code: string; tenant_name: string; parent_tenant_id: number; status: string }> {
+): Promise<MountTenantResult> {
   return await axios.post(`/api/v1/departments/${deptIdInt}/mount-tenant`, data)
 }
 
@@ -210,6 +222,14 @@ export type DepartmentMemberEditForm = {
     { id: number; role_name: string; role_type?: string; department_id?: number | null }[]
   >
   context_role_ids: number[]
+  assigned_roles?: {
+    id: number
+    role_name: string
+    scope: "global" | "tenant" | "other_tenant"
+    department_scoped: boolean
+    assignable: boolean
+    revocable: boolean
+  }[]
   manageable_groups: { id: number; group_name: string; visibility?: string }[]
   current_group_ids: number[]
   locked_group_ids: number[]
@@ -234,6 +254,7 @@ export async function applyDepartmentMemberEditApi(
     context_role_ids?: number[] | null
     primary_role_ids?: number[] | null
     affiliate_roles?: { dept_id: string; role_ids: number[] }[] | null
+    revoke_role_ids?: number[]
   }
 ): Promise<void> {
   await axios.post(

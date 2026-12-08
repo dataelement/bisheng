@@ -13,7 +13,9 @@ import pytest
 from langchain_core.messages import AIMessage
 
 from bisheng.api.v1.schemas import KnowledgeSpaceConfig
+from bisheng.core.context.tenant import get_current_tenant_id, management_tenant_scope, tenant_execution_scope
 from bisheng.knowledge.domain.services.knowledge_space_chat_service import KnowledgeSpaceChatService
+from bisheng.llm.application.model_default import current_model_default_tenant
 
 _YAML = Path(__file__).resolve().parents[2] / "bisheng" / "core" / "prompts" / "yaml" / "knowledge_space.yaml"
 _IMG = "![chart](/bisheng/knowledge/images/1/2/chart.png)"
@@ -62,6 +64,23 @@ async def test_resolve_workbench_visual_follows_image_view_tool(monkeypatch):
     configured.return_value = False
     assert await service._resolve_workbench_visual(2) is False
     assert configured.await_count == 2
+
+
+@pytest.mark.parametrize("execution_tenant", [1, 60])
+async def test_image_capability_uses_execution_tenant_without_rewriting_home(monkeypatch, execution_tenant):
+    service = _service()
+    tenants = []
+
+    async def configured(tenant_id=None):
+        tenants.append(current_model_default_tenant(tenant_id))
+        return True
+
+    monkeypatch.setattr("bisheng.common.image_view.loop.image_view_configured", configured)
+    with tenant_execution_scope(1), management_tenant_scope(execution_tenant):
+        assert await service._resolve_workbench_visual(1251) is True
+        assert get_current_tenant_id() == execution_tenant
+        assert service.login_user.tenant_id == 1
+    assert tenants == [execution_tenant]
 
 
 @pytest.mark.asyncio

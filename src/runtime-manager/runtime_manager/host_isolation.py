@@ -11,6 +11,7 @@ import argparse
 import fcntl
 import ipaddress
 import json
+import logging
 import os
 import re
 import shlex
@@ -28,6 +29,17 @@ from runtime_manager.platform_protocol import canonical_json, content_digest, si
 INPUT = "BISHENG_APP_INPUT"
 FORWARD = "BISHENG_APP_FORWARD"
 TABLE = "bisheng_egress"
+logger = logging.getLogger(__name__)
+
+
+class ServicesUnavailable(ValueError):
+    def __init__(self, descriptor):
+        super().__init__("host_control_services_unavailable")
+        self.descriptor = descriptor
+
+
+class IsolationViolation(ValueError):
+    """A canary reached a host endpoint that must be denied."""
 
 
 def ingress_names(document):
@@ -44,7 +56,7 @@ def ingress_names(document):
     return names
 
 
-def validate_descriptor(descriptor):
+def validate_descriptor(descriptor, *, allow_unavailable=False):
     trusted = ingress_names(descriptor)
     observed = set()
     if not descriptor["networks"] or "@sha256:" not in descriptor["canary_image"]:
@@ -54,6 +66,8 @@ def validate_descriptor(descriptor):
         if subnet.version != 4 or subnet.prefixlen < 8 or not re.fullmatch(r"[A-Za-z0-9_.-]{1,15}", item["bridge"]):
             raise ValueError("host_isolation_network_unsupported")
         for key in ("proxy_ip", "gateway"):
+            if key == "proxy_ip" and allow_unavailable and item[key] is None:
+                continue
             if ipaddress.ip_address(item[key]) not in subnet:
                 raise ValueError("host_isolation_address_mismatch")
         peers = item.get("ingress", [])
@@ -77,7 +91,7 @@ def validate_descriptor(descriptor):
             addresses.add(address)
             names.add(peer["container"])
             observed.add(peer["container"])
-    if observed != set(trusted):
+    if observed != set(trusted) and not allow_unavailable:
         raise ValueError("host_ingress_network_missing")
     for address, port in descriptor["host_targets"]:
         if ipaddress.ip_address(address).version != 4 or not 1 <= int(port) <= 65535:
@@ -97,13 +111,29 @@ def discover(api, config):
     if trusted:
         result["ingress_containers"] = trusted
     controls = {}
-    for name in trusted:
-        actual = api.inspect_container(name)
-        if not actual.get("State", {}).get("Running") or (actual.get("Config", {}).get("Labels") or {}).get(
-            "bisheng.managed"
-        ):
+    unavailable = False
+
+    def inspect_control(name):
+        nonlocal unavailable
+        try:
+            actual = api.inspect_container(name)
+        except Exception as exc:
+            if getattr(exc, "status_code", None) != 404:
+                raise
+            unavailable = True
+            return None
+        if (actual.get("Config", {}).get("Labels") or {}).get("bisheng.managed"):
             raise ValueError("host_ingress_container_refused")
-        controls[name] = actual
+        if not actual.get("State", {}).get("Running"):
+            unavailable = True
+            return None
+        return actual
+
+    for name in trusted:
+        actual = inspect_control(name)
+        if actual is not None:
+            controls[name] = actual
+    proxy = inspect_control(config["proxy_container"])
     for name in config["network_names"]:
         network = api.inspect_network(name)
         if network["Driver"] != "bridge" or network.get("EnableIPv6") or not network.get("Internal"):
@@ -111,10 +141,13 @@ def discover(api, config):
         ipam = network.get("IPAM", {}).get("Config", [])
         if len(ipam) != 1:
             raise ValueError("network_ipam_ambiguous")
-        proxy = api.inspect_container(config["proxy_container"])
-        endpoint = proxy["NetworkSettings"]["Networks"].get(name)
-        if not endpoint or endpoint["NetworkID"] != network["Id"]:
+        endpoint = proxy["NetworkSettings"]["Networks"].get(name) if proxy else None
+        if proxy and (not endpoint or endpoint["NetworkID"] != network["Id"]):
             raise ValueError("egress_network_mismatch")
+        proxy_ip = endpoint.get("IPAddress") if endpoint else None
+        if not proxy_ip:
+            proxy_ip = None
+            unavailable = True
         result["networks"].append(
             {
                 "name": name,
@@ -123,7 +156,7 @@ def discover(api, config):
                 or "br-" + network["Id"][:12],
                 "subnet": ipam[0]["Subnet"],
                 "gateway": ipam[0]["Gateway"],
-                "proxy_ip": endpoint["IPAddress"],
+                "proxy_ip": proxy_ip,
             }
         )
         peers = []
@@ -132,10 +165,17 @@ def discover(api, config):
             if attached:
                 if attached.get("NetworkID") != network["Id"]:
                     raise ValueError("host_ingress_network_mismatch")
-                peers.append({"container": control, "ip": attached["IPAddress"]})
+                if attached.get("IPAddress"):
+                    peers.append({"container": control, "ip": attached["IPAddress"]})
+                else:
+                    unavailable = True
         if peers:
             result["networks"][-1]["ingress"] = peers
-    validate_descriptor(result)
+    observed = {peer["container"] for network in result["networks"] for peer in network.get("ingress", [])}
+    unavailable = unavailable or observed != set(trusted)
+    validate_descriptor(result, allow_unavailable=unavailable)
+    if unavailable:
+        raise ServicesUnavailable(result)
     return result
 
 
@@ -149,8 +189,8 @@ def owned_jumps(save):
     return rows
 
 
-def iptables_restore(descriptor, save, *, remove=False):
-    validate_descriptor(descriptor)
+def iptables_restore(descriptor, save, *, remove=False, allow_unavailable=False):
+    validate_descriptor(descriptor, allow_unavailable=allow_unavailable)
     lines = ["*filter"]
     if not remove:
         lines += [f":{INPUT} - [0:0]", f":{FORWARD} - [0:0]", f"-F {INPUT}", f"-F {FORWARD}"]
@@ -168,10 +208,13 @@ def iptables_restore(descriptor, save, *, remove=False):
                 f"-I DOCKER-USER 1 -i {bridge} -s {subnet} -j {FORWARD}",
             ]
             for chain in (INPUT, FORWARD):
-                lines += [
-                    f"-A {chain} -i {bridge} -s {subnet} -m conntrack --ctdir REPLY --ctstate ESTABLISHED -j RETURN",
-                    f"-A {chain} -i {bridge} -s {subnet} -d {proxy} -p tcp --dport 3128 -m conntrack --ctdir ORIGINAL -j RETURN",
-                ]
+                lines.append(
+                    f"-A {chain} -i {bridge} -s {subnet} -m conntrack --ctdir REPLY --ctstate ESTABLISHED -j RETURN"
+                )
+                if proxy is not None:
+                    lines.append(
+                        f"-A {chain} -i {bridge} -s {subnet} -d {proxy} -p tcp --dport 3128 -m conntrack --ctdir ORIGINAL -j RETURN"
+                    )
             for peer in item.get("ingress", []):
                 lines.append(
                     f"-A {FORWARD} -i {bridge} -s {peer['ip']} -d {subnet} -p tcp "
@@ -181,8 +224,8 @@ def iptables_restore(descriptor, save, *, remove=False):
     return "\n".join([*lines, "COMMIT", ""])
 
 
-def nft_document(descriptor, *, exists=False, remove=False):
-    validate_descriptor(descriptor)
+def nft_document(descriptor, *, exists=False, remove=False, allow_unavailable=False):
+    validate_descriptor(descriptor, allow_unavailable=allow_unavailable)
     commands = []
     table = {"family": "inet", "name": TABLE}
     if exists:
@@ -258,7 +301,10 @@ def nft_document(descriptor, *, exists=False, remove=False):
                             {"accept": None},
                         ]
                     )
-            for expr in (reply, proxy, *ingress, [*base, {"drop": None}]):
+            expressions = [reply]
+            if item["proxy_ip"] is not None:
+                expressions.append(proxy)
+            for expr in (*expressions, *ingress, [*base, {"drop": None}]):
                 commands.append({"add": {"rule": {"family": "inet", "table": TABLE, "chain": hook, "expr": expr}}})
     return {"nftables": commands}
 
@@ -284,10 +330,10 @@ def normalized_iptables(line):
     return tuple(sorted(result))
 
 
-def apply_rules(descriptor, backend, *, remove=False):
+def apply_rules(descriptor, backend, *, remove=False, allow_unavailable=False):
     if backend == "iptables":
         saved = command(["iptables-save", "-t", "filter"]).stdout
-        program = iptables_restore(descriptor, saved, remove=remove)
+        program = iptables_restore(descriptor, saved, remove=remove, allow_unavailable=allow_unavailable)
         command(["iptables-restore", "--test", "--noflush"], program)
         command(["iptables-restore", "--wait", "5", "--noflush"], program)
         if remove:
@@ -317,7 +363,7 @@ def apply_rules(descriptor, backend, *, remove=False):
     if backend != "nftables":
         raise ValueError("host_firewall_backend_unsupported")
     exists = command(["nft", "list", "table", "inet", TABLE], check=False).returncode == 0
-    program = nft_document(descriptor, exists=exists, remove=remove)
+    program = nft_document(descriptor, exists=exists, remove=remove, allow_unavailable=allow_unavailable)
     raw = json.dumps(program)
     command(["nft", "--check", "--json", "--file", "-"], raw)
     command(["nft", "--json", "--file", "-"], raw)
@@ -399,6 +445,10 @@ def canary(api, descriptor):
     for address, port in descriptor["host_targets"]:
         with socket.create_connection((address, int(port)), timeout=3):
             pass
+    observed_controls = {peer["container"] for network in descriptor["networks"] for peer in network.get("ingress", [])}
+    services_ready = observed_controls == set(ingress_names(descriptor)) and all(
+        network["proxy_ip"] for network in descriptor["networks"]
+    )
     for network in descriptor["networks"]:
         nonce = uuid4().hex
         labels = {
@@ -442,10 +492,15 @@ def canary(api, descriptor):
                 check = (
                     "import sys,urllib.request; r=urllib.request.urlopen(sys.argv[1],timeout=3); assert r.status==200"
                 )
-                ident = api.exec_create(peer["container"], ["python", "-c", check, f"http://{address}:8080/"])["Id"]
-                api.exec_start(ident)
-                if api.exec_inspect(ident)["ExitCode"] != 0:
-                    raise ValueError("host_control_ingress_failed")
+                try:
+                    ident = api.exec_create(peer["container"], ["python", "-c", check, f"http://{address}:8080/"])["Id"]
+                    api.exec_start(ident)
+                    if api.exec_inspect(ident)["ExitCode"] != 0:
+                        services_ready = False
+                except Exception as exc:
+                    if getattr(exc, "status_code", None) not in {404, 409}:
+                        raise
+                    services_ready = False
             targets = [*descriptor["host_targets"]]
             # Prove the same listening service is denied via the bridge gateway
             # as well as the admin-published host address.
@@ -462,11 +517,19 @@ for host,port in json.loads(__import__('sys').argv[1]):
  except OSError: results.append(False)
 print(json.dumps(results))
 """
-            endpoints = [[network["proxy_ip"], 3128], *targets]
+            proxy_targets = [[network["proxy_ip"], 3128]] if network["proxy_ip"] else []
+            endpoints = [*proxy_targets, *targets]
             exec_id = api.exec_create(ref, ["python", "-c", script, json.dumps(endpoints)])["Id"]
             result = api.exec_start(exec_id)
-            if api.exec_inspect(exec_id)["ExitCode"] != 0 or json.loads(result) != [True] + [False] * len(targets):
+            if api.exec_inspect(exec_id)["ExitCode"] != 0:
                 raise ValueError("host_canary_allow_deny_failed")
+            observed = json.loads(result)
+            if len(observed) != len(endpoints) or any(type(value) is not bool for value in observed):
+                raise ValueError("host_canary_result_invalid")
+            if any(observed[len(proxy_targets) :]):
+                raise IsolationViolation("host_canary_allow_deny_failed")
+            if proxy_targets:
+                services_ready = services_ready and observed[0]
         finally:
             info = api.inspect_container(ref)
             if info["Id"] != ref or any(
@@ -478,6 +541,8 @@ print(json.dumps(results))
             if api.inspect_container(ref)["State"]["Running"]:
                 raise ValueError("host_canary_stop_unconfirmed")
             api.remove_container(ref, force=False, v=False)
+    if not services_ready:
+        raise ServicesUnavailable(descriptor)
     return dict.fromkeys(
         (
             "ipv4_bridge",
@@ -519,6 +584,7 @@ def publish_report(config, descriptor, *, status, checks, rule_digest):
         "checked_at": datetime.now(UTC).isoformat(),
         "status": status,
         "checks": checks,
+        "descriptor": descriptor,
     }
     raw = canonical_json(body)
     path = "/api/v1/internal/app-runtime/host-isolation-reports"
@@ -532,6 +598,61 @@ def publish_report(config, descriptor, *, status, checks, rule_digest):
         response = client.post(path, content=raw, headers=headers)
         if response.status_code != 200:
             raise ValueError("host_isolation_report_refused")
+
+
+def stop_configured(api, config):
+    for candidate in api.containers(all=True, filters={"label": "bisheng.managed"}):
+        actual = api.inspect_container(candidate["Id"])
+        labels = actual.get("Config", {}).get("Labels") or {}
+        attached = actual.get("NetworkSettings", {}).get("Networks", {})
+        owned = labels.get("bisheng.runtime.node") == config["node_id"] or (
+            labels.get("bisheng.managed") in {"true", "preview"} and bool(set(attached) & set(config["network_names"]))
+        )
+        if owned and actual["State"]["Running"]:
+            api.stop(actual["Id"], timeout=10)
+            if api.inspect_container(actual["Id"])["State"]["Running"]:
+                raise ValueError("managed_execution_stop_unconfirmed")
+
+
+def refresh(api, config):
+    descriptor = None
+    checks = {}
+    status = "failed"
+    rule_digest = "0" * 64
+    try:
+        try:
+            descriptor = discover(api, config)
+            rule_digest = apply_rules(descriptor, config["firewall_backend"])
+            reclaim_canaries(api, descriptor["node_id"])
+            checks = canary(api, descriptor)
+            current = discover(api, config)
+            if content_digest(current) != content_digest(descriptor):
+                raise ServicesUnavailable(current)
+            status = "valid"
+        except ServicesUnavailable:
+            # Refresh again: a positive probe may have raced a container replacement.
+            try:
+                descriptor = discover(api, config)
+            except ServicesUnavailable as exc:
+                descriptor = exc.descriptor
+            checks = {}
+            rule_digest = apply_rules(descriptor, config["firewall_backend"], allow_unavailable=True)
+            try:
+                canary(api, descriptor)
+            except ServicesUnavailable:
+                pass
+            logger.warning(
+                "Trusted services are restarting or not ready; restrictive rules verified, retry next interval"
+            )
+    except Exception:
+        if descriptor is None:
+            stop_configured(api, config)
+        else:
+            stop_managed(api, descriptor)
+        raise
+    finally:
+        if descriptor is not None:
+            publish_report(config, descriptor, status=status, checks=checks, rule_digest=rule_digest)
 
 
 def main():
@@ -566,44 +687,18 @@ def main():
         raise ValueError("run_on_docker_host_as_root")
     with open("/run/lock/bisheng-host-isolation.lock", "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if not args.remove:
+            refresh(api, config)
+            return
         try:
             descriptor = discover(api, config)
         except Exception:
-            for candidate in api.containers(all=True, filters={"label": "bisheng.managed"}):
-                actual = api.inspect_container(candidate["Id"])
-                labels = actual.get("Config", {}).get("Labels") or {}
-                attached = actual.get("NetworkSettings", {}).get("Networks", {})
-                owned = labels.get("bisheng.runtime.node") == config["node_id"] or (
-                    labels.get("bisheng.managed") in {"true", "preview"}
-                    and bool(set(attached) & set(config["network_names"]))
-                )
-                if owned and actual["State"]["Running"]:
-                    api.stop(actual["Id"], timeout=10)
-                    if api.inspect_container(actual["Id"])["State"]["Running"]:
-                        raise ValueError("managed_execution_stop_unconfirmed")
+            stop_configured(api, config)
             raise
-        if args.remove:
-            # Invalidate backend admission before removing the enforcement. A
-            # failed API call leaves the rules installed, even after timer stop.
-            publish_report(config, descriptor, status="failed", checks={}, rule_digest="0" * 64)
-            stop_managed(api, descriptor)
-            apply_rules(descriptor, config["firewall_backend"], remove=True)
-            return
-        checks = {}
-        status = "failed"
-        rule_digest = "0" * 64
-        try:
-            rule_digest = apply_rules(descriptor, config["firewall_backend"])
-            reclaim_canaries(api, descriptor["node_id"])
-            checks = canary(api, descriptor)
-            status = "valid"
-        except Exception:
-            # Preserve failure as the primary diagnostic; a stop uncertainty
-            # must remain failed and must not authorize storage cleanup.
-            stop_managed(api, descriptor)
-            raise
-        finally:
-            publish_report(config, descriptor, status=status, checks=checks, rule_digest=rule_digest)
+        # A refused invalidation leaves enforcement installed.
+        publish_report(config, descriptor, status="failed", checks={}, rule_digest="0" * 64)
+        stop_managed(api, descriptor)
+        apply_rules(descriptor, config["firewall_backend"], remove=True)
 
 
 if __name__ == "__main__":

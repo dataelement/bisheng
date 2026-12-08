@@ -54,14 +54,13 @@ jobs:
         run: |
           bash docker/install.sh --prepare-only
           printf '%s\n' 'ci-configuration-check-only' > "$RUNNER_TEMP/gateway-license.txt"
-          set +e
+          # Since 76a062ac89 the installer prepares Gateway instead of refusing it.
           bash docker/install.sh --prepare-only --gateway \
-            --license-file "$RUNNER_TEMP/gateway-license.txt" --public-url https://example.invalid \
-            >"$RUNNER_TEMP/gateway.out" 2>"$RUNNER_TEMP/gateway.err"
-          status=$?
-          set -e
-          [[ "$status" -ne 0 ]]
-          grep -F '尚未完成Gateway' "$RUNNER_TEMP/gateway.err"
+            --license-file "$RUNNER_TEMP/gateway-license.txt" --public-url https://example.invalid
+          env_get() { awk -v MODE=get -v KEY="$1" -f docker/lib/env.awk docker/.env; }
+          [[ ",$(env_get COMPOSE_PROFILES)," == *,gateway,* ]]
+          [[ "$(env_get BISHENG_PUBLIC_URL)" == https://example.invalid ]]
+          [[ -n "$(env_get BISHENG_NGINX_CONF_DIR)" ]]
 
   compose-contract:
     name: Compose ↔ config.py contract

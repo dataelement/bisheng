@@ -39,6 +39,13 @@ class InformationSourceSubscriptionLimitError(BaseErrorCode):
     Msg: str = "订阅信息源数量超过当前 API key 限制"
 
 
+class BishengInformationNotConfiguredError(BaseErrorCode):
+    Code: int = 19009
+    Msg: str = (
+        "Channel subscription is not enabled. Ask a system administrator to configure the subscription service key"
+    )
+
+
 class InformationSourceWechatSearchLimitError(BaseErrorCode):
     Code: int = 19008
     Msg: str = "公众号检索次数超过当前 API key 限制"

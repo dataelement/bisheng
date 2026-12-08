@@ -56,7 +56,7 @@ async def test_notification_list_adds_current_visible_sender_avatar_without_muta
 
     monkeypatch.setattr(message_service, "read_visible_user_avatar_urls", read_avatars)
     # The recipient's own tenant differs from the notification tenants.
-    recipient = SimpleNamespace(user_id=40, tenant_id=99)
+    recipient = SimpleNamespace(user_id=40, tenant_id=99, is_global_super=False)
 
     first = (await service.get_message_list(recipient, tab=TabTypeEnum.NOTIFY)).model_dump()
     reopened = (await service.get_message_list(recipient, tab=TabTypeEnum.NOTIFY)).model_dump()

@@ -635,7 +635,6 @@ def _parse_model_tool_argument(value: Any) -> Any:
 async def _build_knowledge_search_tool(
     knowledge_bases_info: list[dict],
     login_user: UserPayload,
-    max_token: int,
     citation_collector: CitationRegistryCollector,
     image_registry: ImageRegistry | None = None,
     citation_scope: DailyCitationScope | None = None,
@@ -869,7 +868,7 @@ async def _build_knowledge_search_tool(
         # runs get_type_hints(func) and would raise NameError if we annotate it.
         # Runtime type still comes from args_schema=_SearchKbArgs.
         filters: Any = None,
-    ) -> str:
+    ) -> tuple[str, str]:
         from bisheng.workstation.domain.schemas.chat import UseKnowledgeBaseParam
 
         logger.info(
@@ -925,12 +924,17 @@ async def _build_knowledge_search_tool(
                         if space_id in selected_tag_filters
                     },
                 ),
-                max_token=max_token,
+                # No character cap: an oversized result is offloaded to the
+                # workspace by ToolResultBudgetMiddleware instead (F028).
+                max_token=None,
                 login_user=login_user,
+                # Fused rank order, so the chunks shown inline are the best ones.
+                sort_by_source_and_index=False,
             )
         except Exception as exc:
             logger.exception(f"[search_kb] queryChunksFromDB failed: {exc}")
-            return _handle_agent_tool_error(exc)
+            error = _handle_agent_tool_error(exc)
+            return error, error
 
         docs = list(finally_docs or [])
         if file_filter:
@@ -966,13 +970,15 @@ async def _build_knowledge_search_tool(
         # <retrieval_error>. The frontend detects these and renders the KB
         # chip in an error state with the error message, so users see which
         # KB failed and why instead of the tool silently dropping them.
+        # They go first: an oversized result shows the model only its head.
+        failed: list = []
         for f in failures or []:
             kb_name = f.get("name") or ""
             if not kb_name:
                 # fall back to the name we resolved earlier
                 kb_name = kb_name_by_id.get(str(f.get("id", "")), "")
             err_text = str(f.get("error") or "").replace("</retrieval_error>", "")
-            results.append(
+            failed.append(
                 "{"
                 f"<knowledge_base_id>{f.get('id', '')}</knowledge_base_id>\n"
                 f"<knowledge_base_name>{kb_name}</knowledge_base_name>\n"
@@ -980,14 +986,21 @@ async def _build_knowledge_search_tool(
                 "}"
             )
             if info := FailureContextAdapter.validate(f.get("failure_info")):
-                results.append({"error": "Knowledge retrieval failed.", "failure_info": info})
+                failed.append({"error": "Knowledge retrieval failed.", "failure_info": info})
+        results = failed + results
 
         logger.info(
             f"[search_kb] returning {len(results)} chunks"
             f" (ok={len(results) - len(failures or [])} failed={len(failures or [])})"
             f" total_chars={sum(len(r) for r in results)}"
         )
-        return json.dumps(results, ensure_ascii=False)
+        # A JSON array with one item per line, so an offloaded copy pages by line.
+        # The artifact keeps the full text for the UI and history after the
+        # model-facing content has been offloaded (ToolResultBudgetMiddleware).
+        from bisheng.linsight.domain.services.context_budget import json_array_lines
+
+        text = json_array_lines(results)
+        return text, text
 
     return StructuredTool.from_function(
         func=None,
@@ -995,6 +1008,7 @@ async def _build_knowledge_search_tool(
         name="search_knowledge_bases",
         description=description,
         args_schema=_SearchKbArgs,
+        response_format="content_and_artifact",
     )
 
 
@@ -1102,7 +1116,6 @@ async def _resolve_user_kb_selection(data: APIChatCompletion) -> list[dict]:
 async def _prepare_tools(
     tool_payloads: list[dict] | None,
     login_user: UserPayload,
-    ws_config,  # WorkstationConfig; kept untyped to avoid circular import cost
     citation_collector: CitationRegistryCollector,
     knowledge_bases_info: list[dict] | None = None,
     image_registry: ImageRegistry | None = None,
@@ -1124,7 +1137,6 @@ async def _prepare_tools(
     return await assemble_daily_tools(
         tool_payloads,
         login_user,
-        ws_config,
         citation_collector,
         knowledge_bases_info=knowledge_bases_info,
         image_registry=image_registry,

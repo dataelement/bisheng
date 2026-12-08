@@ -10,7 +10,7 @@
 **关联**：[spec.md](./spec.md) · [产品说明](./product-authorization-model-and-migration-guide.md) · [release contract](../release-contract.md)
 **版本**：v3.0.0-beta1
 **功能分支**：`feat/v3.0.0-beta1/048-rebac-permission-model-grants`
-**最后更新**：2026-11-02
+**最后更新**：2026-12-04
 
 ---
 
@@ -474,6 +474,12 @@ reader 同时检查三个 marker scope：Catalog publish 用 global；tenant/dep
   区间，或另一条路径连续三次同口径基准的 P95 总体成本低 20% 以上时，重新评审入口登记。
 
 ---
+
+### 决策 15：授权部门候选按目标资源的业务租户裁剪
+
+- **选定**：由已授权资源的 `tenant_id` 解析权威 `Tenant.root_dept_id`，保留其存储租户、根路径和部门空间绑定交集，并排除根下再次挂载的其他租户整棵子树。展开、搜索、定位、`has_children`、创建阶段候选及 ADD 主体校验共用 `GrantDepartmentRepository` 的条件；全局超管也不扩大授权对象范围。
+- **原因/备选**：部门的存储 `tenant_id` 可能仍是 Root，不能用存储租户等于资源租户代替业务边界；仅在前端隐藏不能阻止直接提交外租户部门 ID。排除路径沿用组织目录已有的挂载边界规则，不逐行查询部门或展开人员。停用租户和归档挂载仍不归父租户；异常挂载路径返回空候选并拒绝 ADD。
+- **存量与重审**：新增选取和 ADD 使用当前边界，原按 assignee ID 撤销的协议保留，不在候选查询中自动清理存量授权。若未来允许普通 Grant 跨租户，必须另行评审资源及主体身份协议，不以超管或组织树物理父子关系代替授权依据。
 
 ## 4. 系统现状与目标结构
 
@@ -1167,6 +1173,12 @@ domain 对业务 model/repository 的 import 必须由架构测试禁止。正�
 
 ## 5. 已知坑 / 反直觉事实
 
+- 权限模板的 SQL 行会随每次 Catalog 发布重建，不能用当前 release 的行时间或随机 `model_key` 表示模板创建顺序。`SqlCatalogState.model_creation_order` 在 CURRENT/RETIRED 发布记录中按各 key 最早 `create_time` 升序排列，同一时间按最小行 ID 稳定排序；仅调整目录响应的展示顺序，不改变规范化快照及 checksum，未发布草稿不参与。
+- 风险等级的“恢复默认”与取消编辑分开：`ActionLevelBoard` 用内置初始化等级（对应 `f048_model_mapper.INITIAL_ACTION_LEVELS`）和启用状态生成待确认差异，不以最近发布配置作为默认值；取消仍恢复最近发布配置。恢复后继续使用既有草稿、影响分析和发布校验，不直接写入。若调整内置初始化等级，须同步此按钮的默认映射。
+- 删除引用门禁继续返回 `25004`，但 `CatalogService.build_draft` 同时给出 `data.reason` 与 `reference_count`：存在 ACTIVE/PENDING/失败 Grant 时为 `referenced_by_grants`，计数只统计 Grant，避免与 source/tuple 重复累计；仅有投影或关系残留时为 `projection_residual`。前端据此展示对应提示，旧后端仅返回 `25004` 时显示删除受阻提示。
+- 权限列表重选当前模板在 `PermissionListTab` 中直接跳过请求；后端同模型 MOVE 在资源/Catalog/assignee 版本、受保护来源和管理范围校验后跳过来源迁移，不改变 source 版本或生成来源迁移 tuple。直接调用后端仍沿用既有资源版本及投影事务围栏，批量请求中的其他真实变更继续执行。
+- Platform 已赋予权限名单的搜索框在查询期间保持挂载；中文输入法 composition 期间暂停 300ms 防抖，选字完成后再提交完整关键词。否则 loading 分支卸载输入框，会中断选字并丢失焦点。只调整查询交互，不改变候选主体、授权写入或版本校验。
+
 - 构建页 `managed=true` 的租户管理员快捷查询须在 `strict_tenant_filter()` 中执行完整游标扫描；默认可读范围含根租户，直接跳过逐资源校验会把根租户应用当成本租户可管理应用返回，后续 `my-permissions` 再拒绝。使用既有过滤上下文可在 SQL 分页前收敛三类应用，结束或异常时恢复读取范围；普通用户、超管和非管理读取保留原路径。存量资源不迁移。
 - 权限旧错误码 `19001–19007` 与信息源冲突，现迁至 `25020–25026`（按原顺序一一映射），`19000` 不变。错误类名及 `PermissionFGAUnavailableError` 别名不变；三语文案从 locales 单一源生成。旧号只保留信息源含义，不能通过改 `19003` 文案兼容权限，否则信息源解析失败会显示成权限错误。
 
@@ -1212,6 +1224,7 @@ domain 对业务 model/repository 的 import 必须由架构测试禁止。正�
 | 34 | 预置工具的历史 `user_id` 可以非空；预置身份只由 `GptsToolsType.is_preset=1` 决定；权限 mirror 为 `CURRENT` 也可能缺失系统 tuples | 把创建者为空作为额外条件会从工作台剔除预置工具，并错误地按 USER 迁移；只修分类或只检查 mirror 不能补齐存量系统授权 | 运行时、迁移、清单与租户复制统一判定；显式系统资源审计读取真实 wildcard `visible/system_use_marker`，仅为有效预置工具经版本围栏和 durable ledger 补缺，保留既有 Grant，拒绝 non-CURRENT；预置工具仍只支持 `visible/use` 并经实际动作鉴权 |
 | 35 | 成员退出使历史 assignee 版本递增；重新加入会复用稳定来源 ID，不能把来源版本重新设为 1 | SQL assignee 与 visible contribution 版本不一致，投影收尾把实际已写入的可见关系误标为 RETIRED；后续退出漏编译 visible 删除 | `sync_business_source_model` 在编译计划前读取同资源历史来源，按历史版本加 1；`_upsert_assignee` 在资源版本围栏内复核状态与版本，持久化同一版本。空间、频道连续加入/退出、角色移动后重新加入及重复操作由 `test_f048_membership_reactivation.py` 验证；存量孤儿关系经既有维护工具单独对账，不在普通请求中自动清理 |
 | 36 | 模型 inactive 只禁止新分配，既有 ACTIVE Grant/assignee 仍可提供 visible、具体动作和管理能力 | 名单、我的权限或审批当前授权摘要按 model.active 过滤，会出现“实际可访问但授权页无来源”；复用可分配模型列表管理旧绑定又会无法撤销 | `load_source_page`、`PermissionExplainService` 和 `read_effective_action_sources` 保留既有来源；名单返回真实 model.active；服务端按相同等级策略计算 editable，两套前端区分旧来源管理与新目标选择 |
+| 37 | 挂载子租户的部门仍可能与 Root 共用存储租户和物理路径前缀 | 父租户授权树混入其他租户，且提交校验复用查询后也会错误接受 | `GrantDepartmentRepository._boundary` 冻结嵌套挂载排除路径，`_departments` 在全部读取及主体校验处应用；停用/归档挂载仍排除，保留当前租户自己的挂载根 |
 
 ---
 
@@ -1221,6 +1234,8 @@ domain 对业务 model/repository 的 import 必须由架构测试禁止。正�
 
 所有响应继续使用 `UnifiedResponseModel`。旧 path 可复用，但 payload 在同版本升级；
 旧 `relation` / `permission_id` 字段在新模式返回 25001，不能 alias。
+
+两端资源授权部门树共用 `GET /resources/{type}/{id}/grant-subjects/departments/children`、`search`、`{dept_id}/path-tree`，创建知识空间与频道的候选通过同一主体目录处理。业务 Service 先验证目标资源的 `manage_permission`，再以目标资源租户建立 `DepartmentGrantBoundary(storage_tenant_id, path, excluded_paths)`；`excluded_paths` 仅为仓储内部事实，不增加 HTTP 字段。`TenantPermissionSubjectDirectory.canonical_source` 的部门 ADD 复用该边界，外租户部门在进入权限投影前返回既有 25022；前端无需维护另一套租户过滤。
 
 | API | 用途 | 权限 |
 |---|---|---|
@@ -1996,6 +2011,10 @@ D3 已完成全部旧运行数据退役，D6 没有延后的 cleanup 窗口。�
 
 ## 修订历史
 
+- 2026-12-07：修复 Platform 已赋予权限名单搜索打断中文输入；查询时保留搜索框及焦点，composition 完成后再搜索。覆盖中文选字、未完成防抖取消、慢请求、失败后继续输入及主体页签切换，见 [修复记录](../../../docs/reviews/audit-detail-permission-search-20261207.md)。
+
+- 2026-12-07：修复资源授权部门候选遗漏嵌套租户挂载边界的问题，统一展开、搜索、定位及主体提交校验；覆盖 Root、子租户、嵌套子租户和超管切换目标，保留既有授权撤销。决策 15、已知坑 37 及[修复记录](../../../docs/reviews/resource-grant-department-tenant-20261207.md)同步说明业务/存储租户区别与验证边界。
+
 - 2026-11-02：新增 `scripts/repair_f048_membership_orphan.py`，定向处理成员重新加入版本错配遗留的孤儿 visible。按租户、资源、用户核验退出状态、历史版本证据及全部有效来源；默认只读，维护窗口凭 Store 与计划校验和经既有投影账本清理，保留历史记录并校验其他可见关系不变。操作方法见 scripts/README.md；不在请求、启动或迁移中自动修复。
 
 - 2026-11-02：修复业务成员来源重新激活时的历史版本同步，写 OpenFGA 前校验版本，保持稳定来源 ID；新增连续加入/退出与角色移动回归。无表结构、公开 API 或权限语义变更，存量孤儿关系仍走独立运维对账。
@@ -2006,6 +2025,7 @@ D3 已完成全部旧运行数据退役，D6 没有延后的 cleanup 窗口。�
 
 | 日期 | 改动 | 触发原因 |
 |---|---|---|
+| 2026-12-04 | 修复权限模板创建顺序、风险等级恢复内置默认、删除受阻原因提示及同模型 MOVE；补充 SQL/策略和前端交互回归 | 116 权限配置与知识空间权限管理五项缺陷；本次为代码修复，部署验收单独记录 |
 | 2026-10-23 | 工具预置身份仅依据 `is_preset=1`；统一运行时、清单、迁移和租户复制；显式补齐 CURRENT 存量工具缺失的 wildcard 系统授权，保留既有 Grant，并走版本围栏与投影账本 | 用户确认移除历史创建者限制，并修复被旧迁移按 USER 处理的预置工具；仅交付代码与回归，不执行线上数据变更 |
 | 2026-10-22 | 明确纯 RBAC 老环境先在 2.5.x 完成 F006 及验证，再升级到后续版本执行 F048；当前分支不恢复 F006 | 用户选择分阶段升级路径 |
 | 2026-10-22 | F048 迁移退役旧用户组管理员默认 manager 授权；旧 F006 入口已删除，不恢复；成员授权和创建者权限继续保留 | 用户明确新用户组只有成员与创建人，不再为管理员分别授予资源管理权限 |

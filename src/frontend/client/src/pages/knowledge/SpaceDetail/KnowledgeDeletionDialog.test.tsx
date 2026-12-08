@@ -117,7 +117,7 @@ it("shows zero counts and types present only in reference slots in the read-only
   expect(workflow.getByRole("cell", { name: "3" })).toBeVisible();
   expect(screen.queryByText("com_knowledge.deletion.confirm")).toBeNull();
   expect(screen.queryByRole("button", { name: "com_knowledge.deletion.close" })).toBeNull();
-  expect(screen.getByRole("button", { name: "com_knowledge.deletion.review" })).toBeEnabled();
+  expect(screen.queryByRole("button", { name: "com_knowledge.deletion.review" })).toBeNull();
 });
 
 it("shows restricted counts without inventing a source name, and keeps incomplete checks blocked", async () => {

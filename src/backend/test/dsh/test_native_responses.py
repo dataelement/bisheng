@@ -72,9 +72,11 @@ def test_reject_ungoverned_fields(extra):
 @pytest.mark.parametrize("stream", [False, True])
 @pytest.mark.parametrize("status", ["completed", "incomplete", "failed"])
 @pytest.mark.parametrize("known_usage", [False, True])
-async def test_sdk_wire_and_shared_settlement(app_setup, stream, status, known_usage, monkeypatch):  # noqa: F811
+@pytest.mark.parametrize("billing_enabled", [False, True])
+async def test_sdk_wire_and_shared_settlement(app_setup, stream, status, known_usage, billing_enabled, monkeypatch):  # noqa: F811
     app, _, runtime, _, ledger = app_setup
     service = runtime.model
+    service.billing_enabled = billing_enabled
     captured = []
     model_events, loaded_models = [], []
     from bisheng.common.services import telemetry_service
@@ -140,11 +142,18 @@ async def test_sdk_wire_and_shared_settlement(app_setup, stream, status, known_u
     assert response.status_code == 200
     audit.entered.assert_called_once()
     audit.terminal.assert_called_once_with("FAILED" if status == "failed" else "SUCCEEDED")
-    audit.usage.assert_called_once_with("SETTLED" if known_usage else "USAGE_UNKNOWN")
+    if billing_enabled:
+        audit.usage.assert_called_once_with("SETTLED" if known_usage else "USAGE_UNKNOWN")
+    else:
+        audit.usage.assert_not_called()
     audit.response.assert_called_once_with("COMPLETED")
     assert audit.output.called
     request_id, context = audit_contexts[0]
-    assert request_id == response.headers["X-Request-ID"] == ledger.events[-1].request_id
+    assert request_id == response.headers["X-Request-ID"]
+    if billing_enabled:
+        assert request_id == ledger.events[-1].request_id
+    else:
+        assert not ledger.events
     assert context.conversation_id == "conv-1" and context.request_kind == "chat"
     headers, payload, path = captured[0]
     assert "audit_context" not in payload
@@ -162,14 +171,16 @@ async def test_sdk_wire_and_shared_settlement(app_setup, stream, status, known_u
     else:
         assert response.json()["output"] == final["output"]
         assert response.json()["model"] == "bisheng:42"
-    assert ledger.events[-1].status == (
-        "USAGE_UNKNOWN" if not known_usage else "FAILED" if status == "failed" else "SUCCEEDED"
-    )
+    if billing_enabled:
+        assert ledger.events[-1].status == (
+            "USAGE_UNKNOWN" if not known_usage else "FAILED" if status == "failed" else "SUCCEEDED"
+        )
+        assert ledger.events[-1].total_tokens == (12 if known_usage else None)
+        assert ledger.events[-1].cache_read_tokens == (8 if known_usage else None)
     if status == "failed":
-        assert ledger.events[-1].error_code == "upstream_rate_limited"
+        if billing_enabled:
+            assert ledger.events[-1].error_code == "upstream_rate_limited"
         assert "private-provider-body" not in response.text
-    assert ledger.events[-1].total_tokens == (12 if known_usage else None)
-    assert ledger.events[-1].cache_read_tokens == (8 if known_usage else None)
     assert len(model_events) == 1
     metadata = model_events[0]["event_data"]
     assert metadata.request_id == request_id

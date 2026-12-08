@@ -66,7 +66,7 @@ async def business(model_owner_tenant, monkeypatch):
 @pytest.mark.parametrize(
     "key,payload,count",
     [
-        ("knowledge_llm", {"source_model_id": 11}, 1),
+        ("knowledge_llm", {"qa_similar_model_id": 11}, 1),
         ("assistant_llm", {"auto_llm": {"model_id": 11}, "llm_list": [{"model_id": 12}]}, 2),
         ("evaluation_llm", {"model_id": 11}, 1),
         ("workflow_llm", {"model_id": 12}, 1),
@@ -127,7 +127,9 @@ async def test_stale_auxiliary_index_does_not_block_default_replacement(business
 @pytest.mark.parametrize("stage", ["deleted", "deleting"])
 async def test_auxiliary_model_deletion_marker_does_not_block_default_repair(business, stage):
     async with AsyncSession(business.engine) as session, session.begin():
-        await ModelDefaultApplication.asave(session, "knowledge_llm", {"source_model_id": 11}, login_user=business.user)
+        await ModelDefaultApplication.asave(
+            session, "knowledge_llm", {"qa_similar_model_id": 11}, login_user=business.user
+        )
         session.add(
             ResourceReferenceTombstone(
                 tenant_id=101,
@@ -145,7 +147,10 @@ async def test_auxiliary_model_deletion_marker_does_not_block_default_repair(bus
             await session.execute(delete(LLMModel).where(LLMModel.tenant_id == 101, LLMModel.id == 11))
     async with AsyncSession(business.engine) as session:
         await ModelDefaultApplication.asave(
-            session, "knowledge_llm", {"source_model_id": 11, "extract_title_model_id": 12}, login_user=business.user
+            session,
+            "knowledge_llm",
+            {"qa_similar_model_id": 11, "extract_title_model_id": 12},
+            login_user=business.user,
         )
         assert not await business.runtime.repository.alist_source_references(
             session, SourceKey(101, "model_default", "knowledge_llm", "current")
@@ -173,7 +178,8 @@ async def test_only_original_super_or_tenant_admin_can_write(business, case):
         assert not session.new and not session.dirty
 
 
-async def test_passive_model_creation_does_not_materialize_inherited_root_defaults(business, monkeypatch):
+async def test_passive_model_creation_never_copies_roots_defaults_into_a_child(business, monkeypatch):
+    """F005 AC-20: autofill may fill the child's own empty slots, but Root's values are never copied."""
     from contextlib import asynccontextmanager
 
     from bisheng.llm.domain.const import LLMModelType
@@ -184,7 +190,7 @@ async def test_passive_model_creation_does_not_materialize_inherited_root_defaul
             [
                 TenantSystemModelConfig(tenant_id=1, key=key, value=value)
                 for key, value in [
-                    ("knowledge_llm", '{"source_model_id":22,"extract_title_model_id":22,"qa_similar_model_id":22}'),
+                    ("knowledge_llm", '{"qa_similar_model_id":22,"extract_title_model_id":22}'),
                     ("evaluation_llm", '{"model_id":22}'),
                     ("workflow_llm", '{"model_id":22}'),
                     ("assistant_llm", '{"auto_llm":{"model_id":22},"llm_list":[{"model_id":22}]}'),
@@ -210,8 +216,7 @@ async def test_passive_model_creation_does_not_materialize_inherited_root_defaul
             await ModelDefaultRepository().aget_own(check, key)
             for key in ("knowledge_llm", "evaluation_llm", "workflow_llm", "assistant_llm", "linsight_llm")
         ]
-        assert all(row is None for row in rows)
-        assert not (await check.execute(select(BusinessReferenceSet))).all()
+        assert all(row is None or "22" not in row.payload_json for row in rows)
 
 
 async def test_first_llm_fills_settings_added_after_the_first_model_logic(business, monkeypatch):

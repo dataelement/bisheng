@@ -191,8 +191,7 @@ async def test_ac81_own_memory_any_scene_ranked_and_limited(memory_db, wired):
     out = await _run(_node(query="喜欢川菜火锅"))
     bodies = [_body(o) for o in out]
     assert bodies == ["用户喜欢川菜和火锅川菜", "用户喜欢川菜", "用户喜欢喝茶"]
-    assert out[1]["metadata"]["source"]["app_name"] == "差旅助手"
-    assert all(o["metadata"]["source"]["scene"] in (SCENE_DAILY, SCENE_ASSISTANT) for o in out)
+    assert [o["metadata"]["source"] for o in out][1] == "助手 · 差旅助手"
     assert "乙喜欢川菜" not in str(out)
 
     out = await _run(_node(query="喜欢川菜火锅", limit=1, node_id="mr_2"))
@@ -238,7 +237,7 @@ async def test_ac82_ac57_output_fields_prefix_and_detail(memory_db, wired):
         assert set(meta) >= {"type", "recorded_at", "event_time", "source"}
         assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", meta["recorded_at"])
         assert o["text"].startswith(f"［背景信息，记录于 {meta['recorded_at']}］")
-        assert meta["source"]["scene"] == SCENE_DAILY and meta["source"]["origin"] == "explicit"
+        assert meta["source"] == "日常对话"  # readable label, no internal ids (chat_id, app_id, origin)
 
     d = out["detail"]
     assert d["text"].endswith("季度复盘全文：第一，先对齐口径；第二，再拆目标。")
@@ -294,10 +293,51 @@ async def test_ac83_not_enabled_gives_empty_list(memory_db, wired, case):
     if case == "workflow_switch_off":
         enabled = False
     if case == "no_chat_id":
-        chat_id = ""
+        # evaluation run: no session and the task never turns the switch on
+        chat_id, enabled = "", False
     cb = RecordingCallback()
     assert await _run(_node(chat_id=chat_id, enabled=enabled, callback=cb)) == []
     assert cb.ends[-1].reason is None
+
+
+# ---- AC-109 canvas debug: no session, debugger's own memory, read-only --------------------
+
+
+@pytest.fixture
+def in_tenant_a():
+    from bisheng.core.context.tenant import current_tenant_id, set_current_tenant_id
+
+    token = set_current_tenant_id(TENANT_A)
+    yield
+    current_tenant_id.reset(token)
+
+
+async def test_ac109_debug_run_reads_debuggers_own_memory_without_writing(memory_db, wired, in_tenant_a):
+    """AC-109: no chat_id + switch on (canvas debug) -> the runner's own memory, no turn record."""
+    from test.workflow.memory_fixtures import seed_user
+
+    seed_user(memory_db, USER_1)
+    seed_user(memory_db, USER_2)
+    await wired.service.write(_ctx(), "remember", content="用户喜欢川菜", type="preference")
+    await wired.service.write(_ctx(user_id=USER_2), "remember", content="用户喜欢川菜和粤菜", type="preference")
+    with memory_db.session() as s:
+        before = len(s.exec(select(MemoryTurnRecord)).all())
+
+    out = await _run(_node(chat_id="", enabled=True))
+
+    assert [_body(i) for i in out] == ["用户喜欢川菜"]
+    with memory_db.session() as s:
+        assert len(s.exec(select(MemoryTurnRecord)).all()) == before
+
+
+async def test_ac109_debug_run_respects_my_memory_off(memory_db, wired, in_tenant_a):
+    """AC-109: "my memory" off still wins in a debug run."""
+    from test.workflow.memory_fixtures import seed_user
+
+    seed_user(memory_db, USER_1)
+    await wired.service.write(_ctx(), "remember", content="用户喜欢川菜", type="preference")
+    await SettingRepository.set_enabled(_ctx(), False)
+    assert await _run(_node(chat_id="", enabled=True)) == []
 
 
 # ---- AC-84 failure ----------------------------------------------------------------------
@@ -319,8 +359,8 @@ async def test_ac84_search_unavailable_fails_the_node(memory_db, wired):
 # ---- AC-86 log --------------------------------------------------------------------------
 
 
-async def test_ac86_log_has_query_and_count_but_no_content(memory_db, wired):
-    """AC-86: the run log records the query and the number of items, never item text."""
+async def test_ac86_log_has_query_and_retrieved_items(memory_db, wired):
+    """AC-86: the run log shows the query and the retrieved items, under bare keys with labels."""
     register_chat(memory_db, CHAT)
     await wired.service.write(_ctx(), "remember", content="用户喜欢川菜", type="preference")
     await wired.service.write(_ctx(), "remember", content="用户喜欢川菜馆子", type="preference")
@@ -329,8 +369,7 @@ async def test_ac86_log_has_query_and_count_but_no_content(memory_db, wired):
     log = cb.ends[-1].log_data
     flat = {entry["key"]: entry["value"] for round_ in log for entry in round_}
     assert len(out) == 2
-    assert flat == {"mr_1.query": "喜欢川菜", "mr_1.retrieved_count": 2}
-    assert "用户喜欢川菜" not in str(log)
+    assert flat == {"query": "喜欢川菜", "retrieved_memory": out}
 
 
 # ---- no turn records, no resident injection, no write ability -----------------------------
@@ -346,6 +385,16 @@ async def test_node_writes_no_turn_record(memory_db, wired):
     assert out
     with memory_db.session() as s:
         assert len(s.exec(select(MemoryTurnRecord)).all()) == before
+
+
+def test_ac82_source_label_wording():
+    from bisheng.memory.domain.services.workflow_retrieval import source_label
+
+    assert source_label({"scene": "manual", "app_name": None}) == "手动添加"
+    assert source_label(None) == "手动添加"
+    assert source_label({"scene": "linsight", "app_name": None, "chat_id": "c1"}) == "深度研究"
+    assert source_label({"scene": "workflow", "app_name": "报销流程", "app_id": "w1"}) == "工作流 · 报销流程"
+    assert source_label({"scene": "odd"}) == "对话"
 
 
 def _workflow_sources() -> list[pathlib.Path]:

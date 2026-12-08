@@ -23,9 +23,7 @@ import { showApiError } from "@/controllers/request";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useQueryClient } from "@tanstack/react-query";
 import { defalutPrompt } from "./WorkbenchModel";
-import { FallbackBlockedBanner, InheritedBadge } from "../SystemConfigBanners";
 import { useSystemConfigEnvelope } from "../useSystemConfigEnvelope";
 import {
     normalizeKnowledgeModelIds,
@@ -135,11 +133,9 @@ export const PromptDialog = ({ value, onChange, onSave, label, children }) => {
 export function KnowledgeModel({ llmOptions, embeddings, asrModel = [], onBack }) {
     const { t } = useTranslation('model')
     const defaultAutoTagPrompt = t('model.defaultAutoTagPrompt')
-    const queryClient = useQueryClient()
 
     const [form, setForm] = useState({
         embeddingModelId: null,
-        sourceModelId: null,
         extractModelId: null,
         qaSimilarModelId: null,
         asrModelId: null,
@@ -151,12 +147,12 @@ export function KnowledgeModel({ llmOptions, embeddings, asrModel = [], onBack }
     const lastSaveFormDataRef = useRef(null)
     const hydratedConfig = useRef<unknown>(null)
     const unavailableModelFields = useMemo(() => normalizeKnowledgeModelIds({
-        embedding_model_id: form.embeddingModelId, source_model_id: form.sourceModelId,
+        embedding_model_id: form.embeddingModelId,
         extract_title_model_id: form.extractModelId, qa_similar_model_id: form.qaSimilarModelId,
         asr_model_id: form.asrModelId,
     }, { llmOptions, embeddings, asrModels: asrModel }).unavailableFields, [form, llmOptions, embeddings, asrModel])
 
-    const { config, loading, inheritedFromRoot, fallbackBlocked, reload } =
+    const { config, loading, reload } =
         useSystemConfigEnvelope<any>(getKnowledgeModelEnvelope)
 
     useEffect(() => {
@@ -167,7 +163,6 @@ export function KnowledgeModel({ llmOptions, embeddings, asrModel = [], onBack }
             extract_title_model_id,
             qa_similar_model_id,
             asr_model_id,
-            source_model_id,
             abstract_enabled,
             auto_tag_enabled,
             abstract_prompt,
@@ -176,7 +171,6 @@ export function KnowledgeModel({ llmOptions, embeddings, asrModel = [], onBack }
         const { modelIds } = normalizeKnowledgeModelIds(
             {
                 embedding_model_id,
-                source_model_id,
                 extract_title_model_id,
                 qa_similar_model_id,
                 asr_model_id,
@@ -185,7 +179,6 @@ export function KnowledgeModel({ llmOptions, embeddings, asrModel = [], onBack }
         )
         setForm({
             embeddingModelId: modelIds.embedding_model_id,
-            sourceModelId: modelIds.source_model_id,
             extractModelId: modelIds.extract_title_model_id,
             qaSimilarModelId: modelIds.qa_similar_model_id,
             asrModelId: modelIds.asr_model_id,
@@ -200,6 +193,7 @@ export function KnowledgeModel({ llmOptions, embeddings, asrModel = [], onBack }
             abstract_prompt: abstract_prompt || defalutPrompt,
             auto_tag_prompt: auto_tag_prompt || defaultAutoTagPrompt,
         }
+        delete lastSaveFormDataRef.current.source_model_id
     }, [asrModel, config, defaultAutoTagPrompt, embeddings, llmOptions]);
 
     // Draft edits retain the saved configuration provenance until persistence.
@@ -214,7 +208,6 @@ export function KnowledgeModel({ llmOptions, embeddings, asrModel = [], onBack }
             extractModelId,
             qaSimilarModelId,
             asrModelId,
-            sourceModelId,
             abstractEnabled,
             autoTagEnabled,
             abstractPrompt,
@@ -237,7 +230,6 @@ export function KnowledgeModel({ llmOptions, embeddings, asrModel = [], onBack }
             extract_title_model_id: extractModelId,
             qa_similar_model_id: qaSimilarModelId,
             asr_model_id: asrModelId || null,
-            source_model_id: sourceModelId,
             abstract_enabled: abstractEnabled,
             auto_tag_enabled: autoTagEnabled,
             abstract_prompt: abstractPrompt,
@@ -248,8 +240,6 @@ export function KnowledgeModel({ llmOptions, embeddings, asrModel = [], onBack }
             await updateKnowledgeModelConfig(data);
             lastSaveFormDataRef.current = data;
             toast.show({ type: 'success', message: String(t('model.saveSuccess') ?? '') });
-            await queryClient.invalidateQueries({ queryKey: ['system-model-settings'] });
-            await queryClient.invalidateQueries({ queryKey: ['system-model-settings-impact'] });
             await reload();
         } catch (error) {
             showApiError(error);
@@ -268,8 +258,6 @@ export function KnowledgeModel({ llmOptions, embeddings, asrModel = [], onBack }
         }).then(async () => {
             lastSaveFormDataRef.current = { ...lastSaveFormDataRef.current, ...patch }
             toast.show({ type: 'success', message: String(t('model.promptSaved') ?? '') })
-            await queryClient.invalidateQueries({ queryKey: ['system-model-settings'] });
-            await queryClient.invalidateQueries({ queryKey: ['system-model-settings-impact'] });
             await reload({ updateConfig: false });
         })
     }
@@ -280,7 +268,6 @@ export function KnowledgeModel({ llmOptions, embeddings, asrModel = [], onBack }
 
     return (
         <div className="max-w-[520px] mx-auto gap-y-4 flex flex-col mt-16 relative">
-            <FallbackBlockedBanner visible={fallbackBlocked} />
             {unavailableModelFields.length > 0 && (
                 <Alert
                     type="warning"
@@ -288,26 +275,14 @@ export function KnowledgeModel({ llmOptions, embeddings, asrModel = [], onBack }
                     live
                 />
             )}
-            {inheritedFromRoot && (
-                <div className="-mb-2 text-xs text-muted-foreground flex items-center">
-                    <InheritedBadge visible={true} />
-                </div>
-            )}
             <ModelSelect
                 close
                 required
                 label={t('model.defaultEmbeddingModel')}
+                tooltipText={t('model.defaultEmbeddingModelTooltip')}
                 value={form.embeddingModelId}
                 options={embeddings}
                 onChange={(val) => setFormDraft({ ...form, embeddingModelId: val })}
-            />
-            <ModelSelect
-                close
-                label={t('model.sourceTracingModel')}
-                tooltipText={t('model.sourceTracingModelTooltip')}
-                value={form.sourceModelId}
-                options={llmOptions}
-                onChange={(val) => setFormDraft({ ...form, sourceModelId: val })}
             />
             <ModelSelect
                 close
@@ -382,11 +357,10 @@ export function KnowledgeModel({ llmOptions, embeddings, asrModel = [], onBack }
                 options={asrModel}
                 onChange={(val) => setFormDraft({ ...form, asrModelId: val })}
             />
-            {inheritedFromRoot && <p className="mt-4 text-xs text-muted-foreground">{t('model.draftSourceHelp')}</p>}
             <div className="mt-10 text-center space-x-6">
                 <Button variant="outlined" onClick={onBack} color="default">{t('model.cancel')}</Button>
                 <Button disabled={saveload || !config} onClick={handleSave} loading={saveload}>
-                    {t(inheritedFromRoot ? 'model.saveLocalConfiguration' : 'model.save')}
+                    {t('model.save')}
                 </Button>
             </div>
         </div>

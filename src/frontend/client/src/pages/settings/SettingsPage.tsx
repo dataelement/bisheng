@@ -80,7 +80,7 @@ export default function SettingsPage() {
   const isMenu = isMobile && rawSection == null;
 
   /** The entry source is captured once; all navigation inside settings only carries it. */
-  const settingsRouteState = readSettingsRouteState(location.state);
+  const { memoryItemId, ...settingsRouteState } = readSettingsRouteState(location.state);
   const cameFromMenu = settingsRouteState.fromSettingsMenu === true;
 
   const section: SettingsPageSection = isSettingsPageSection(rawSection)
@@ -305,13 +305,20 @@ export default function SettingsPage() {
     </div>
   ) : (
     <div className="scrollbar-os min-h-0 flex-1 overflow-y-auto px-5 pb-5 pt-4 md:pt-5">
-      <div className="mx-auto w-full max-w-[720px]">
+      <div
+        className={cn(
+          "mx-auto w-full max-w-[720px]",
+          section === "memory" && "flex min-h-full flex-col",
+        )}
+      >
         <h2 className={cn("hidden pb-3 md:block", paneTitleClass)}>
           {sectionTitle}
         </h2>
         {section === "account" && <AccountPane />}
         {section === "ai-access" && <AiAccessPane />}
-        {section === "memory" && <MemoryPane />}
+        {section === "memory" && (
+          <MemoryPane key={memoryItemId ? location.key : undefined} highlightItemId={memoryItemId} />
+        )}
         {section === "desktop" && <DshDesktopPane />}
         {section === "general" && <GeneralSection />}
       </div>

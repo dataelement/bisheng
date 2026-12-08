@@ -7,12 +7,10 @@ import pytest
 
 
 @pytest.mark.parametrize(
-    "toggle,expected_user,check_permission",
-    [(True, 7, True), (False, 22, False)],
+    "toggle,expected_user",
+    [(True, 7), (False, 22)],
 )
-def test_rag_filters_references_before_constructing_vector_clients(
-    monkeypatch, toggle, expected_user, check_permission
-):
+def test_rag_filters_references_before_constructing_vector_clients(monkeypatch, toggle, expected_user):
     from bisheng.knowledge.domain.services import workflow_knowledge_authorization as auth
     from bisheng.workflow.common.knowledge import RagUtils
 
@@ -37,7 +35,7 @@ def test_rag_filters_references_before_constructing_vector_clients(
         identity_user_id=expected_user,
         tenant_id=1,
         knowledge_ids=[11, 99],
-        check_permission=check_permission,
+        access_scope="per_user" if toggle else "shared",
     )
     assert vector.call_args.kwargs["knowledge_ids"] == [11]
     node._knowledge_vector_list = {99: {"knowledge": object()}}
@@ -88,12 +86,94 @@ async def test_authority_helper_never_returns_unpermitted_ids(monkeypatch, ident
     try:
         result = await auth.aauthorized_knowledge_ids(identity_user_id=7, tenant_id=1, knowledge_ids=[11, 99])
         assert result == ([] if identity is None else [11])
-        open_result = await auth.aauthorized_knowledge_ids(
-            identity_user_id=7, tenant_id=1, knowledge_ids=[11, 99], check_permission=False
-        )
-        assert open_result == [11, 99]
     finally:
         current_tenant_id.reset(token)
+
+
+@pytest.mark.parametrize("scope,expected_actor,expected", [("shared", 22, []), ("per_user", 7, [11])])
+async def test_creator_check_cannot_be_replaced_by_the_ambient_api_actor(monkeypatch, scope, expected_actor, expected):
+    from bisheng.core.context.tenant import tenant_execution_scope
+    from bisheng.knowledge.domain.services import workflow_knowledge_authorization as auth
+    from bisheng.permission.application.identity import (
+        PermissionActor,
+        get_current_permission_actor,
+        reset_current_permission_actor,
+        resolve_permission_actor,
+        set_current_permission_actor,
+    )
+
+    identity = SimpleNamespace(user_id=22, tenant_id=1, is_global_super=False)
+    monkeypatch.setattr(auth, "abuild_scoped_login_user", AsyncMock(return_value=identity))
+    monkeypatch.setattr(
+        auth.KnowledgeDao, "aget_list_by_ids", AsyncMock(return_value=[SimpleNamespace(id=11, tenant_id=1)])
+    )
+    checked = []
+
+    async def current_rights(user, ids):
+        actor = await resolve_permission_actor(user)
+        checked.append(actor.subject_id)
+        return set(ids) if actor.super_admin else set()
+
+    monkeypatch.setattr(auth.KnowledgeRag, "afilter_usable_knowledge_ids", current_rights)
+    caller = PermissionActor(user_id=7, tenant_id=1, super_admin=True)
+    token = set_current_permission_actor(caller)
+    try:
+        with tenant_execution_scope(1):
+            result = await auth.aauthorized_knowledge_ids(
+                identity_user_id=22, tenant_id=1, knowledge_ids=[11], access_scope=scope
+            )
+        assert result == expected and checked == [expected_actor]
+        assert get_current_permission_actor() is caller
+        monkeypatch.setattr(
+            auth.KnowledgeRag, "afilter_usable_knowledge_ids", AsyncMock(side_effect=RuntimeError("unavailable"))
+        )
+        with tenant_execution_scope(1), pytest.raises(RuntimeError, match="unavailable"):
+            await auth.aauthorized_knowledge_ids(
+                identity_user_id=22, tenant_id=1, knowledge_ids=[11], access_scope=scope
+            )
+        assert get_current_permission_actor() is caller
+    finally:
+        reset_current_permission_actor(token)
+
+
+async def test_creator_sharing_preserves_the_callers_personal_data_scope(monkeypatch):
+    from bisheng.core.context.tenant import tenant_execution_scope
+    from bisheng.knowledge.domain.services import workflow_knowledge_authorization as auth
+    from bisheng.permission.application.data_scope import DATA_SCOPE_PERSONAL
+    from bisheng.permission.application.identity import (
+        PermissionActor,
+        get_current_permission_actor,
+        reset_current_permission_actor,
+        resolve_permission_actor,
+        set_current_permission_actor,
+    )
+
+    identity = SimpleNamespace(user_id=22, tenant_id=1, is_global_super=False)
+    monkeypatch.setattr(auth, "abuild_scoped_login_user", AsyncMock(return_value=identity))
+    monkeypatch.setattr(
+        auth.KnowledgeDao,
+        "aget_list_by_ids",
+        AsyncMock(return_value=[SimpleNamespace(id=ident, tenant_id=1) for ident in (11, 99)]),
+    )
+    checked = []
+
+    async def current_rights(user, ids):
+        actor = await resolve_permission_actor(user)
+        checked.append((actor.subject_id, actor.data_scope))
+        return {11} if actor.data_scope == DATA_SCOPE_PERSONAL else set(ids)
+
+    monkeypatch.setattr(auth.KnowledgeRag, "afilter_usable_knowledge_ids", current_rights)
+    caller = PermissionActor(user_id=7, tenant_id=1, data_scope=DATA_SCOPE_PERSONAL)
+    token = set_current_permission_actor(caller)
+    try:
+        with tenant_execution_scope(1):
+            assert await auth.aauthorized_knowledge_ids(
+                identity_user_id=22, tenant_id=1, knowledge_ids=[11, 99], access_scope="shared"
+            ) == [11]
+        assert [actor for actor, _ in checked] == [7, 22]
+        assert get_current_permission_actor() is caller
+    finally:
+        reset_current_permission_actor(token)
 
 
 async def test_foreign_rows_cannot_pass_even_when_policy_stub_allows(monkeypatch):

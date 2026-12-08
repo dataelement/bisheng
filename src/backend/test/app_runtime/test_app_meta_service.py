@@ -118,3 +118,51 @@ class TestSingleImplementation:
         app, _ = await app_factory()
         await AppMetaService.update_meta(app_id=app.id, name="From pipeline", description="d", logo="apps/a/icon.png")
         assert (await _row(app_db, app.id)).logo == "apps/a/icon.png"
+
+
+class TestReleaseAttribution:
+    async def test_release_meta_update_names_the_service_account_submitter(
+        self, app_db, app_factory, audit_sink, monkeypatch
+    ):
+        """F027 AC-24 — the pipeline's ``app.meta_update`` row says who submitted.
+
+        A service account is not a user: operator stays 0, the name identifies it.
+        """
+        from types import SimpleNamespace
+
+        from bisheng.app_publish.application import release_tenancy
+        from bisheng.app_runtime.domain.services.app_meta_service import AppMetaService
+
+        app, _ = await app_factory()
+        deployment = SimpleNamespace(
+            submitted_by_user_id=0,
+            tenant_id=app.tenant_id,
+            authorization_context={"actor": {"subject_type": "service_account"}, "actor_name": "ci-bot"},
+        )
+
+        async def _eligible(app_id, *, deployment_id=None, version_id=None):
+            return SimpleNamespace(app=await _row(app_db, app_id), deployment=deployment)
+
+        monkeypatch.setattr(release_tenancy, "require_release_eligible", _eligible)
+        await AppMetaService.update_meta_for_release("dep-1", app_id=app.id, name="From pipeline")
+
+        rows = [row for row in audit_sink if row["action"] == AppAuditAction.META_UPDATE.value]
+        assert len(rows) == 1
+        assert rows[0]["operator_id"] == 0
+        assert rows[0]["operator_name"] == "ci-bot"
+
+    def test_approved_publish_names_the_submitter(self):
+        """F027 AC-24 — ``app.publish`` from the approval outbox has no user actor."""
+        from bisheng.app_publish.application.release_tenancy import ApprovedReleaseSource
+        from bisheng.app_runtime.domain.services.app_state_service import _audit_operator_name
+
+        source = ApprovedReleaseSource(
+            approval_instance_id=1,
+            deployment_id="dep-1",
+            app_id="app",
+            version_id="v1",
+            tenant_id=1,
+            owner_user_id=11,
+            authorization_context={"actor": {"subject_type": "service_account"}, "actor_name": "ci-bot"},
+        )
+        assert _audit_operator_name(source) == "ci-bot"

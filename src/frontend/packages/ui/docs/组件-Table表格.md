@@ -160,8 +160,8 @@
 | `src/frontend/client/src/components/ui/Table.tsx` | 原生表格结构，封装滚动容器；表头 `h-12`，单元格 `p-4`，行用横向分隔线 |
 | `src/frontend/client/src/components/ui/DataTable.tsx` · `DataTableColumnHeader.tsx` | TanStack 表格封装，包含排序、勾选、固定表头等能力；另有滚动取下一批记录的路径 |
 | `src/frontend/client/src/components/Files/FileList/FileTableColumns.tsx` | 已有当前页全选、半选、文件名截断与末尾操作列 |
-| `src/frontend/platform/src/components/bs-ui/table/index.tsx` · `useResizableColumns.tsx` | 独立表格结构；使用行间距、圆角和斑马纹；另有调节列宽能力 |
-| `src/frontend/platform/src/pages/DepartmentPage/components/MemberTableView.tsx` | 成员表组合查询、选择器、分页和列宽调节，适合做管理表格的对照样稿 |
+| `src/frontend/platform/src/components/bs-ui/table/index.tsx` | 独立表格结构，使用行间距、圆角和斑马纹，封装滚动容器 |
+| `src/frontend/platform/src/pages/DepartmentPage/components/MemberTableView.tsx` | 成员表组合查询、选择器、分页和预设列宽，适合做管理表格的对照样稿 |
 | `src/frontend/packages/ui/src/index.ts` | 未导出共享 `Table` 或 `DataTable`。本草稿不表示组件已迁库 |
 
 ### 样式映射提案

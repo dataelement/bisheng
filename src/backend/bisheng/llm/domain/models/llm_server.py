@@ -156,6 +156,7 @@ class LLMDao:
         models: list[LLMModel],
         *,
         share_to_children: bool = True,
+        shared_child_ids: list[int] | None = None,
         operator=None,
     ):
         """Insert a server + its models. When ``operator`` is set the
@@ -192,7 +193,7 @@ class LLMDao:
                     should_record_new_model_visibility,
                 )
 
-                if should_record_new_model_visibility(settings.dsh.enabled):
+                if should_record_new_model_visibility(settings.credit_billing.enabled):
                     await initialize_new_model_visibility(session, models, server.user_id)
             await session.commit()
             await session.refresh(server)
@@ -207,10 +208,15 @@ class LLMDao:
             # the per-request ``share_to_children`` flag — the ModelConfig UI
             # is the source of truth for super admins.
             try:
-                writer = (
-                    ResourceShareService.enable_sharing if share_to_children else ResourceShareService.disable_sharing
-                )
-                await writer("llm_server", str(server.id), operator=operator)
+                if shared_child_ids is not None:
+                    await cls._ashare_with_children(server.id, shared_child_ids, operator)
+                else:
+                    writer = (
+                        ResourceShareService.enable_sharing
+                        if share_to_children
+                        else ResourceShareService.disable_sharing
+                    )
+                    await writer("llm_server", str(server.id), operator=operator)
             except Exception:
                 _LOG.exception("set_sharing llm_server=%s failed", server.id)
                 raise
@@ -218,7 +224,17 @@ class LLMDao:
         return server
 
     @classmethod
-    async def aupdate_server_share(cls, server_id: int, share_to_children: bool, operator):
+    async def _ashare_with_children(cls, server_id: int, child_ids: list[int], operator):
+        """F005: share a Root provider with exactly the chosen active children."""
+        from bisheng.llm.application.model_sharing import get_model_sharing_application
+
+        application = await get_model_sharing_application()
+        return await application.aset_shared_children(identity=operator, server_id=server_id, child_ids=child_ids)
+
+    @classmethod
+    async def aupdate_server_share(
+        cls, server_id: int, share_to_children: bool, operator, shared_child_ids: list[int] | None = None
+    ):
         """Toggle Root→Child sharing. Only super admins may flip, only
         Root-owned servers participate. Mirrors the Router-layer guard
         so DAO stays safe even if called directly.
@@ -234,7 +250,9 @@ class LLMDao:
         if not await _check_is_global_super(operator.user_id):
             raise LLMModelSharedReadonlyError.http_exception()
 
-        if share_to_children:
+        if shared_child_ids is not None:
+            await cls._ashare_with_children(server_id, shared_child_ids, operator)
+        elif share_to_children:
             await ResourceShareService.enable_sharing("llm_server", str(server_id), operator=operator)
         else:
             await ResourceShareService.disable_sharing("llm_server", str(server_id), operator=operator)
@@ -307,7 +325,7 @@ class LLMDao:
                     should_record_new_model_visibility,
                 )
 
-                if should_record_new_model_visibility(settings.dsh.enabled):
+                if should_record_new_model_visibility(settings.credit_billing.enabled):
                     await initialize_new_model_visibility(
                         session, add_models, operator.user_id if operator else server.user_id
                     )
@@ -472,11 +490,11 @@ class LLMDao:
         *,
         tenant_id: int | None = None,
         server_id: int | None = None,
-    ):
+    ) -> bool:
         """Update model status and stamp when it was decided.
 
-        An explicit tenant/server pair is the verified management scope. It is
-        applied on top of the idle-model lock so a probe cannot stamp another row.
+        The verified tenant/server pair and idle-model lock prevent a probe or
+        completed invocation from stamping another target. Return whether it still matched.
         """
         from bisheng.llm.domain.repositories.model_provider_write_guard import check_idle_model_write, lock_idle_model
 
@@ -485,13 +503,14 @@ class LLMDao:
             tenant, locked_server_id, transaction = lock_idle_model(session, model_id)
             bound_tenant = tenant if tenant_id is None else tenant_id
             bound_server = locked_server_id if server_id is None else server_id
-            session.exec(
+            result = session.exec(
                 update(LLMModel)
                 .where(LLMModel.id == model_id, LLMModel.tenant_id == bound_tenant, LLMModel.server_id == bound_server)
                 .values(status=status, remark=remark, status_update_time=datetime.now())
             )
             check_idle_model_write(session, tenant, transaction)
             session.commit()
+            return result.rowcount == 1
 
     @classmethod
     async def aupdate_model_status(
@@ -502,8 +521,8 @@ class LLMDao:
         *,
         tenant_id: int | None = None,
         server_id: int | None = None,
-    ):
-        """Asynchronously update model status and stamp when it was decided."""
+    ) -> bool:
+        """Update the verified target's status and return whether it still matched."""
         from bisheng.llm.domain.repositories.model_provider_write_guard import alock_idle_model, check_idle_model_write
 
         async with get_async_db_session() as session:
@@ -511,13 +530,14 @@ class LLMDao:
             tenant, locked_server_id, transaction = await alock_idle_model(session, model_id)
             bound_tenant = tenant if tenant_id is None else tenant_id
             bound_server = locked_server_id if server_id is None else server_id
-            await session.exec(
+            result = await session.exec(
                 update(LLMModel)
                 .where(LLMModel.id == model_id, LLMModel.tenant_id == bound_tenant, LLMModel.server_id == bound_server)
                 .values(status=status, remark=remark, status_update_time=datetime.now())
             )
             check_idle_model_write(session, tenant, transaction)
             await session.commit()
+            return result.rowcount == 1
 
     @classmethod
     def update_model_online(cls, model_id: int, online: bool):

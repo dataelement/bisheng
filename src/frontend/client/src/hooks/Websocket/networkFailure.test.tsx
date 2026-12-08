@@ -14,6 +14,7 @@ jest.mock('../useLinsightManager', () => ({
     }),
 }));
 jest.mock('~/api/linsight', () => ({ userInputLinsightEvent: jest.fn(), userStopLinsightEvent: jest.fn() }));
+jest.mock('~/api/request', () => ({ ...jest.requireActual('~/api/request'), managementStreamUrl: (url: string) => url }));
 jest.mock('~/Providers', () => ({ useToastContext: () => ({ showToast: jest.fn() }) }));
 jest.mock('~/utils', () => ({ toggleNav: jest.fn() }));
 jest.mock('~/store/linsight', () => ({ SopStatus: { Running: 'running', Stoped: 'stoped', completed: 'completed' } }));

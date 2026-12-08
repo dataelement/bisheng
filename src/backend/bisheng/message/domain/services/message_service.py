@@ -10,6 +10,11 @@ from bisheng.common.errcode.message import (
     MessageNotFoundError,
     MessagePermissionDeniedError,
 )
+from bisheng.core.context.tenant import (
+    bypass_tenant_filter_if,
+    management_tenant_scope,
+    tenant_execution_scope,
+)
 from bisheng.database.models.user_group import UserGroupDao
 from bisheng.message.domain.models.inbox_message import InboxMessage, MessageStatusEnum, MessageTypeEnum
 from bisheng.message.domain.repositories.interfaces.inbox_message_read_repository import InboxMessageReadRepository
@@ -113,7 +118,45 @@ class MessageService:
 
         return saved_message
 
-    async def get_message_list(
+    # A global super's workbench runs in the home tenant, yet notifications from other
+    # tenants are addressed to them too. The receiver check is the grant (see F007 design §3).
+    async def get_message_list(self, login_user: UserPayload, *args, **kwargs) -> MessagePageResponse:
+        with bypass_tenant_filter_if(login_user.is_global_super):
+            return await self._get_message_list(login_user, *args, **kwargs)
+
+    async def get_unread_count(self, login_user: UserPayload) -> UnreadCountResponse:
+        with bypass_tenant_filter_if(login_user.is_global_super):
+            return await self._get_unread_count(login_user)
+
+    async def mark_as_read(self, message_ids: list[int], login_user: UserPayload) -> int:
+        with bypass_tenant_filter_if(login_user.is_global_super):
+            return await self._mark_as_read(message_ids, login_user)
+
+    async def mark_all_as_read(self, login_user: UserPayload) -> int:
+        with bypass_tenant_filter_if(login_user.is_global_super):
+            return await self._mark_all_as_read(login_user)
+
+    async def delete_message(self, message_id: int, login_user: UserPayload) -> bool:
+        with bypass_tenant_filter_if(login_user.is_global_super):
+            return await self._delete_message(message_id, login_user)
+
+    async def handle_approval(
+        self,
+        message_id: int,
+        action: ApprovalActionEnum,
+        login_user: UserPayload,
+    ) -> InboxMessage:
+        """Run the approval in the tenant the notification belongs to."""
+        if not login_user.is_global_super:
+            return await self._handle_approval(message_id, action, login_user)
+        with bypass_tenant_filter_if(True):
+            message = await self.message_repository.find_by_id(message_id)
+        if not message or login_user.user_id not in message.receiver or not message.tenant_id:
+            return await self._handle_approval(message_id, action, login_user)
+        with tenant_execution_scope(message.tenant_id), management_tenant_scope(message.tenant_id):
+            return await self._handle_approval(message_id, action, login_user)
+
+    async def _get_message_list(
         self,
         login_user: UserPayload,
         tab: TabTypeEnum = TabTypeEnum.ALL,
@@ -261,7 +304,7 @@ class MessageService:
 
         return enriched_content
 
-    async def get_unread_count(self, login_user: UserPayload) -> UnreadCountResponse:
+    async def _get_unread_count(self, login_user: UserPayload) -> UnreadCountResponse:
         """Get unread message counts grouped by type."""
         read_message_ids = await self.message_read_repository.get_read_message_ids(login_user.user_id)
 
@@ -286,11 +329,11 @@ class MessageService:
 
         return UnreadCountResponse(total=total, notify=notify_count, approve=approve_count)
 
-    async def mark_as_read(self, message_ids: list[int], login_user: UserPayload) -> int:
+    async def _mark_as_read(self, message_ids: list[int], login_user: UserPayload) -> int:
         """Mark specific messages as read for the current user."""
         return await self.message_read_repository.batch_mark_as_read(message_ids, login_user.user_id)
 
-    async def mark_all_as_read(self, login_user: UserPayload) -> int:
+    async def _mark_all_as_read(self, login_user: UserPayload) -> int:
         """Mark all messages as read for the current user."""
         read_message_ids = await self.message_read_repository.get_read_message_ids(login_user.user_id)
         read_set = set(read_message_ids)
@@ -309,7 +352,7 @@ class MessageService:
 
         return await self.message_read_repository.batch_mark_as_read(unread_ids, login_user.user_id)
 
-    async def handle_approval(
+    async def _handle_approval(
         self,
         message_id: int,
         action: ApprovalActionEnum,
@@ -413,7 +456,7 @@ class MessageService:
 
         return updated
 
-    async def delete_message(self, message_id: int, login_user: UserPayload) -> bool:
+    async def _delete_message(self, message_id: int, login_user: UserPayload) -> bool:
         """Delete (soft or hard) a message for the current user."""
         message = await self.message_repository.find_by_id(message_id)
         if not message:

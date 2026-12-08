@@ -9,6 +9,8 @@ import { chatIdState, chatsState, currentChatState, currentRunningState, running
 import useChatHelpers from './useChatHelpers';
 import { closeAppChatWebSocket, useWebSocket } from './useWebsocket';
 
+// Lifecycle fixtures start after the real page has confirmed its request scope.
+jest.mock('~/api/request', () => ({...jest.requireActual('~/api/request'), managementStreamUrl: (url: string) => url}));
 jest.mock('~/hooks', () => ({ useLocalize: () => (key: string) => key, useToast: () => ({ showToast: jest.fn() }) }));
 jest.mock('~/api/apps', () => ({ baseMsgItem: { message: '', files: [], thought: '' } }));
 jest.mock('~/api/chat/data-service', () => ({ genTitle: jest.fn() }));

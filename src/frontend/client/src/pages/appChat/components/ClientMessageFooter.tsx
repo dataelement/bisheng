@@ -1,12 +1,9 @@
 import { CopyMessageAction } from '@bisheng/chat';
-import { useQuery } from '@tanstack/react-query';
 import { useLocalize } from '~/hooks';
 import { splitMessageContent, type ChatMessage } from '@bisheng/chat/core';
 import type { RefObject } from 'react';
 import { useParams } from 'react-router-dom';
 import type { ChatMessageType } from '~/@types/chat';
-import { getMemoryFlagsApi, type MemoryFlags } from '~/api/memory';
-import { MemoryNotice } from '~/components/Chat/MemoryNotice';
 import CitationReferencesDrawer, { type CitationReferencesDesktopPayload } from '~/components/Chat/Messages/Content/CitationReferencesDrawer';
 import { ExportSelectionButton } from '~/components/Chat/MessageSelection';
 import { TextToSpeechButton } from '~/components/Voice/TextToSpeechButton';
@@ -21,24 +18,11 @@ interface ClientMessageFooterProps {
     hideFeedback?: boolean;
     onOpenCitationPanel?: (payload: CitationReferencesDesktopPayload) => void;
     activeCitationMessageId?: string | null;
-    /** F132: memory notice (what the answer remembered) — signed-in assistant chats only (never workflow). */
-    memoryEnabled?: boolean;
-}
-
-/** Live flags ride on the answer row; after a reload they come from the chat's flags. */
-function AppMemoryNotice({ chatId, messageId, live }: { chatId: string; messageId?: string; live?: MemoryFlags }) {
-    const { data: history } = useQuery({
-        queryKey: ['memory', 'flags', chatId],
-        queryFn: () => getMemoryFlagsApi(chatId),
-        enabled: !!chatId && !live,
-        staleTime: 60_000,
-    });
-    const flags = live ?? (messageId ? history?.[messageId] : undefined);
-    return <MemoryNotice inline divider={false} flags={flags} messageId={messageId} />;
+    alignActionsRight?: boolean;
 }
 
 /** Resource and business operations remain in the client boundary. */
-export function ClientMessageFooter({ message, contentRef, readOnly, hideFeedback = false, onOpenCitationPanel, activeCitationMessageId, memoryEnabled = false }: ClientMessageFooterProps) {
+export function ClientMessageFooter({ message, contentRef, readOnly, hideFeedback = false, onOpenCitationPanel, activeCitationMessageId, alignActionsRight = false }: ClientMessageFooterProps) {
     const localize = useLocalize();
     const raw = message.raw as unknown as ChatMessageType;
     const { conversationId = '' } = useParams();
@@ -53,16 +37,13 @@ export function ClientMessageFooter({ message, contentRef, readOnly, hideFeedbac
             onDesktopOpen={onOpenCitationPanel} buttonClassName="ml-4" />;
     const buttons = <>
         {(readOnly || message.kind !== 'answer' || !id) && <div className="ml-auto opacity-0 group-hover:opacity-100 transition-opacity"><CopyMessageAction label={localize('com_ui_copy')} copiedLabel={localize('com_ui_copied')} onCopy={() => copyText(contentRef.current ?? message.text)} /></div>}
-        {!readOnly && id && message.kind === 'answer' && <MessageButtons id={raw.id ?? id} data={raw.liked} text={message.text} hideFeedback={hideFeedback} onCopy={() => copyText(contentRef.current ?? message.text)}>
-            {raw.create_time && <span className="text-slate-400 text-sm pt-0.5">{formatStrTime(raw.create_time, localize('shared:app_chat.timestamp_format'))}</span>}
-            {conversationId && <ExportSelectionButton chatId={conversationId} messageId={id} />}
+        {!readOnly && id && message.kind === 'answer' && <MessageButtons id={raw.id ?? id} data={raw.liked} text={message.text} hideFeedback={hideFeedback} onCopy={() => copyText(contentRef.current ?? message.text)}
+            leading={raw.create_time && <span className="text-slate-400 text-sm">{formatStrTime(raw.create_time, localize('shared:app_chat.timestamp_format'))}</span>}>
+            {conversationId && <ExportSelectionButton className="dsh-message-action" chatId={conversationId} messageId={id} />}
         </MessageButtons>}
     </>;
-    if (!memoryEnabled || readOnly || message.kind !== 'answer') return <>{citations}{buttons}</>;
-    const live = (raw as unknown as { memory?: MemoryFlags }).memory;
-    // F132: what this answer remembered leads the answer's own row; the actions keep the right edge.
+    if (!alignActionsRight || readOnly || message.kind !== 'answer') return <>{citations}{buttons}</>;
     return <div className="flex w-full flex-wrap items-center">
-        <AppMemoryNotice chatId={conversationId} messageId={id} live={live} />
         {citations}
         <div className="ml-auto flex items-center">{buttons}</div>
     </div>;

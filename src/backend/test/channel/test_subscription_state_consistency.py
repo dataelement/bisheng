@@ -2,7 +2,7 @@
 
 from datetime import datetime
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, call
 
 import pytest
 
@@ -17,6 +17,7 @@ from bisheng.channel.domain.schemas.channel_manager_schema import (
 )
 from bisheng.channel.domain.services.channel_service import ChannelService
 from bisheng.common.models.space_channel_member import MembershipStatusEnum, SpaceChannelMember, UserRoleEnum
+from bisheng.core.context.tenant import tenant_execution_scope
 from test.knowledge_unification import test_ch_bindings as sql_fixtures
 
 store = sql_fixtures.store
@@ -104,16 +105,22 @@ async def test_detail_square_and_followed_share_effective_access(monkeypatch, st
     monkeypatch.setattr(mod, "get_f048_runtime", AsyncMock(return_value=runtime))
     user = SimpleNamespace(user_id=42, tenant_id=7, super_admin=super_admin)
 
-    detail = await service.get_channel_detail(channel.id, user)
-    square = await service._build_square_items([(channel, status, now, 1)], user)
-    followed = await service._get_followed_channels(user, set())
+    with tenant_execution_scope(7):
+        detail = await service.get_channel_detail(channel.id, user)
+        square = await service._build_square_items([(channel, status, now, 1)], user)
+        followed = await service._get_followed_channels(user, set())
 
     assert detail.subscription_status == square[0].subscription_status == expected
     assert ("visible" in detail.actions) == (visible or super_admin)
     assert [item.id for item in followed] == ([channel.id] if visible else [])
     assert detail.creator_name == "Creator"
     assert detail.creator_avatar == avatar
-    avatar_lookup.assert_awaited_once_with([creator_pair])
+    avatar_requests = [call([creator_pair])]
+    if visible:
+        assert followed[0].creator_name == "Creator"
+        assert followed[0].creator_avatar == avatar
+        avatar_requests.append(call({creator_pair}))
+    assert avatar_lookup.await_args_list == avatar_requests
 
 
 async def test_approval_permission_failure_keeps_pending_and_retry_activates():

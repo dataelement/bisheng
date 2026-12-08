@@ -254,3 +254,61 @@ def ordinary_model_operator(monkeypatch):
     from bisheng.dsh.domain.services import model_access
 
     monkeypatch.setattr(model_access, "require_model_operator", AsyncMock(return_value=False))
+
+
+async def test_non_hosted_admin_keeps_existing_execution_tenant_accounting(monkeypatch):
+    from datetime import UTC, datetime
+
+    from bisheng.common.constants.enums.telemetry import ApplicationTypeEnum
+    from bisheng.common.services.config_service import settings
+    from bisheng.core.context.tenant import get_current_tenant_id, tenant_execution_scope
+    from bisheng.dsh import runtime
+    from bisheng.dsh.domain.schemas.model_policy import DshPolicySnapshot
+    from bisheng.dsh.domain.services.model import DshModelService
+    from bisheng.llm.domain.services.llm import LLMService
+
+    monkeypatch.setattr(settings.credit_billing, "enabled", True)
+    monkeypatch.setattr("bisheng.dsh.domain.services.model_access.require_model_operator", AsyncMock(return_value=True))
+    monkeypatch.setattr(LLMService, "get_dsh_model_catalog_snapshots", AsyncMock(return_value={7: object()}))
+    policy = DshPolicySnapshot(tenant_id=69, user_id=3, rows=[], shared_token_limit=0)
+    ledger_policy = AsyncMock(return_value=policy)
+    monkeypatch.setattr(runtime, "read_ledger_policy", ledger_policy)
+    monkeypatch.setattr(runtime, "read_model_pricing", AsyncMock(return_value=LEGACY_EQUIVALENT_PRICING))
+    monkeypatch.setattr(runtime, "read_credit_setting", AsyncMock(return_value=CreditSettingState()))
+    usage = SimpleNamespace(
+        check_and_start=AsyncMock(side_effect=lambda event, **kwargs: event), record_usage=AsyncMock()
+    )
+    settlement = DshModelService(
+        policy_reader=None,
+        model_loader=None,
+        llm_builder=None,
+        capabilities_for=None,
+        usage=usage,
+        now=lambda: datetime.now(UTC),
+    )
+    monkeypatch.setattr(
+        chat_credits, "get_billing_runtime", AsyncMock(return_value=SimpleNamespace(model=settlement, usage=usage))
+    )
+    model = SimpleNamespace(user_id=3, model_info=SimpleNamespace(id=7), app_type=ApplicationTypeEnum.ASSISTANT)
+
+    with (
+        tenant_execution_scope(69),
+        chat_credits.billing_context(source_type="assistant", source_id="child-assistant", open_api_unbilled=False),
+    ):
+        assert chat_credits.governed(model)
+        state = await chat_credits.start(model)
+        chat_credits.observe(
+            state[2],
+            AIMessage(content="ok", usage_metadata={"input_tokens": 500, "output_tokens": 6, "total_tokens": 506}),
+        )
+        await chat_credits.finish(state, True)
+        assert get_current_tenant_id() == 69
+
+    ledger_policy.assert_awaited_once_with(3)
+    assert usage.check_and_start.await_args.kwargs["mode"] == "unmetered"
+    usage.record_usage.assert_awaited_once()
+    event = usage.record_usage.await_args.args[0]
+    assert (event.tenant_id, event.user_id) == (69, 3)
+    assert (event.source_type, event.source_id) == ("assistant", "child-assistant")
+    assert event.status == "SUCCEEDED" and event.total_tokens == 506
+    assert event.billed_tokens == 506

@@ -37,19 +37,18 @@ if getattr(getattr(settings, "client_usage_telemetry", None), "enabled", False) 
             f"client-usage-{_usage_job}",
             {"task": f"bisheng.worker.telemetry.client_usage.{_usage_job}", "schedule": crontab(hour=0, minute=30)},
         )
-if settings.dsh.enabled:
-    beat_schedule.setdefault(
-        "dsh-content-safety-projection",
-        {"task": "dsh.scan_content_safety", "schedule": settings.dsh.audit_state_scan_interval_seconds},
-    )
-    beat_schedule.setdefault(
-        "dsh-audit-tree-preparation",
-        {"task": "dsh.scan_audit_trees", "schedule": settings.dsh.audit_state_scan_interval_seconds},
-    )
-    beat_schedule.setdefault(
-        "dsh-model-audit-inspection",
-        {"task": "dsh.scan_model_audit", "schedule": settings.dsh.audit_state_scan_interval_seconds},
-    )
-    beat_schedule.setdefault("dsh-usage-projection", {"task": "dsh.dispatch_usage", "schedule": 2.0})
-    beat_schedule.setdefault("dsh-usage-inspection", {"task": "dsh.scan_usage", "schedule": 60.0})
-    beat_schedule.setdefault("dsh-operation-recovery", {"task": "dsh.scan_operations", "schedule": 5.0})
+beat_schedule.setdefault(
+    "dsh-content-safety-projection",
+    {"task": "dsh.scan_content_safety", "schedule": settings.dsh.audit_state_scan_interval_seconds},
+)
+beat_schedule.setdefault(
+    "dsh-audit-tree-preparation",
+    {"task": "dsh.scan_audit_trees", "schedule": settings.dsh.audit_state_scan_interval_seconds},
+)
+beat_schedule.setdefault(
+    "dsh-model-audit-inspection",
+    {"task": "dsh.scan_model_audit", "schedule": settings.dsh.audit_state_scan_interval_seconds},
+)
+beat_schedule.setdefault("dsh-usage-projection", {"task": "dsh.dispatch_usage", "schedule": 2.0})
+beat_schedule.setdefault("dsh-usage-inspection", {"task": "dsh.scan_usage", "schedule": 60.0})
+beat_schedule.setdefault("dsh-operation-recovery", {"task": "dsh.scan_operations", "schedule": 5.0})

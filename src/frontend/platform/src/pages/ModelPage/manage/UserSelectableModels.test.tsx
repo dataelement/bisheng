@@ -121,3 +121,12 @@ it('offers visibility without the desktop module but no credit multiplier', () =
     fireEvent.click(screen.getByRole('button', { name: 'model.configureVisibility' }))
     expect(screen.getByRole('dialog')).toHaveTextContent('vendor-model')
 })
+
+it('counts unpriced models once and filters the table down to them', async () => {
+    render(<UserSelectableModels data={servers} configuredModels={[]} enterpriseEnabled disabled={false} onMetadataChange={vi.fn()} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'dsh.pricing.showMissingOnly' }))
+    expect(screen.getByText('unpriced')).toBeVisible()
+    expect(screen.queryByText('vendor-model')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'dsh.pricing.showAll' }))
+    expect(screen.getByText('vendor-model')).toBeVisible()
+})

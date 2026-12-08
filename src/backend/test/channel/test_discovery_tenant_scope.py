@@ -15,7 +15,7 @@ def _service(method):
     path = Path(__file__).resolve().parents[2] / "bisheng/channel/domain/services/channel_service.py"
     tree = ast.parse(path.read_text())
     cls = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "ChannelService")
-    cls.body = [node for node in cls.body if getattr(node, "name", None) == method]
+    cls.body = [node for node in cls.body if getattr(node, "name", None) in {method, "_current_tenant_id"}]
     module = ast.Module(
         body=[ast.ImportFrom(module="__future__", names=[ast.alias(name="annotations")], level=0), cls],
         type_ignores=[],

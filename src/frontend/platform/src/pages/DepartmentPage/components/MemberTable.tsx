@@ -1,4 +1,4 @@
-import { notification } from "@bisheng/ui";
+import { notification, SEARCH_RESULT_HIGHLIGHT_DURATION_MS } from "@bisheng/ui";
 import {
   useCallback,
   useContext,
@@ -9,7 +9,6 @@ import {
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { useResizableColumns } from "@/components/bs-ui/table/useResizableColumns";
 import { userContext } from "@/contexts/userContext";
 import {
   getDepartmentAdminsApi,
@@ -189,7 +188,7 @@ export function useMemberTableController({
           `[data-member-row="${highlightUserId}"][data-member-department="${dept.id}"]`
         )
         ?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
-      timer = window.setTimeout(() => setHighlightUserId(null), 3000);
+      timer = window.setTimeout(() => setHighlightUserId(null), SEARCH_RESULT_HIGHLIGHT_DURATION_MS);
     });
     return () => {
       window.cancelAnimationFrame(frame);
@@ -248,7 +247,10 @@ export function useMemberTableController({
     onChanged();
   };
   const handleEditUser = (member: DepartmentMember) => {
-    if (!isArchived && member.department?.status !== "archived") setEditMember(member);
+    const isOwnSuper = member.user_id === user?.user_id && (user?.is_global_super || user?.role === "admin");
+    const isSuper = member.is_global_super || member.roles.some(role => role.id === 1);
+    if (isArchived || !member.enabled || member.department?.status === "archived" || (isSuper && !isOwnSuper)) return;
+    setEditMember(member);
   };
   const handleEditClose = () => setEditMember(null);
   const handleEditSaved = () => {
@@ -258,22 +260,7 @@ export function useMemberTableController({
   };
   const fmtTime = (value?: string | Date | null) =>
     value ? String(value).replace("T", " ").slice(0, 19) : "-";
-  const memberCols = useMemo(
-    () => [
-      { defaultWidth: 140, minWidth: 100 },
-      { defaultWidth: 200, minWidth: 140 },
-      { defaultWidth: 144, minWidth: 120 },
-      { defaultWidth: 160, minWidth: 120 },
-      { defaultWidth: 140, minWidth: 100 },
-      { defaultWidth: 160, minWidth: 120 },
-      { defaultWidth: 56, minWidth: 52 },
-      { defaultWidth: 48, minWidth: 48 },
-    ],
-    []
-  );
-  const mrc = useResizableColumns(memberCols);
   return {
-    memberLastCol: memberCols.length - 1,
     t,
     isPrimaryFilter,
     setIsPrimaryFilter: onFilterChange,
@@ -281,7 +268,6 @@ export function useMemberTableController({
     setAddOpen,
     directAdmins,
     inheritedAdmins,
-    mrc,
     members,
     loading,
     highlightUserId,

@@ -102,6 +102,34 @@ def test_get_file_by_condition_returns_all_target_files_for_copy(monkeypatch):
     assert "knowledgefile.status" not in sql.split("WHERE", 1)[1]
 
 
+def test_get_file_by_condition_current_versions_only_hides_non_primary_revisions(monkeypatch):
+    session = _SyncSession()
+    monkeypatch.setattr(
+        "bisheng.knowledge.domain.models.knowledge_file.get_sync_db_session",
+        lambda: _SyncSessionCtx(session),
+    )
+
+    KnowledgeFileDao.get_file_by_condition(
+        knowledge_id=1, file_name="report.pdf", md5_="abc123", current_versions_only=True
+    )
+
+    where = _compile_sql(session.statement).split("WHERE", 1)[1]
+    assert "knowledge_document_version.is_primary = 1" in where
+    assert "NOT (EXISTS" in where
+
+
+def test_get_file_by_condition_default_keeps_every_row_for_copy(monkeypatch):
+    session = _SyncSession()
+    monkeypatch.setattr(
+        "bisheng.knowledge.domain.models.knowledge_file.get_sync_db_session",
+        lambda: _SyncSessionCtx(session),
+    )
+
+    KnowledgeFileDao.get_file_by_condition(knowledge_id=1)
+
+    assert "knowledge_document_version" not in _compile_sql(session.statement)
+
+
 def test_process_one_file_uses_one_query_and_preserves_md5_precedence(monkeypatch, tmp_path):
     uploaded_file = tmp_path / "abc123.pdf"
     uploaded_file.write_bytes(b"duplicate content")
@@ -134,6 +162,7 @@ def test_process_one_file_uses_one_query_and_preserves_md5_precedence(monkeypatc
         knowledge_id=1,
         md5_="abc123",
         file_name="report.pdf",
+        current_versions_only=True,
     )
     assert result is content_duplicate
     minio_client.put_object_tmp_sync.assert_called_once()

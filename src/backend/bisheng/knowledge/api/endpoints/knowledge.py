@@ -28,13 +28,14 @@ from bisheng.common.errcode.http_error import NotFoundError, ServerError, UnAuth
 from bisheng.common.errcode.knowledge import (
     KnowledgeCPEmptyError,
     KnowledgeCPError,
+    KnowledgeFileFailedError,
     KnowledgeNotExistError,
     KnowledgeNotQAError,
     KnowledgePreviewError,
     KnowledgeQAError,
     KnowledgeTypeNotSupportedError,
 )
-from bisheng.common.schemas.api import UnifiedResponseModel, resp_200, resp_500
+from bisheng.common.schemas.api import UnifiedResponseModel, resp_200
 from bisheng.common.services import telemetry_service
 from bisheng.core.cache.redis_manager import get_redis_client
 from bisheng.core.cache.utils import save_uploaded_file
@@ -785,7 +786,7 @@ async def get_file_bbox(
     return resp_200(data=res)
 
 
-def _audit_qa(login_user: UserPayload, event_type: str, knowledge_id: int, note: str) -> None:
+def _audit_qa(login_user: UserPayload, event_type: str, knowledge, note: str) -> None:
     from bisheng.api.services.audit_log import AuditLogService
 
     AuditLogService.record(
@@ -794,7 +795,8 @@ def _audit_qa(login_user: UserPayload, event_type: str, knowledge_id: int, note:
         system_id="knowledge",
         event_type=event_type,
         object_type="knowledge",
-        object_id=str(knowledge_id),
+        object_id=str(knowledge.id),
+        object_name=knowledge.name,
         note=note,
     )
 
@@ -818,7 +820,7 @@ def qa_add(*, QACreate: QAKnowledgeUpsert, login_user: UserPayload = Depends(Use
     _audit_qa(
         login_user,
         "update_qa" if QACreate.id else "create_qa",
-        db_knowledge.id,
+        db_knowledge,
         f"库={db_knowledge.id};条目={getattr(saved, 'id', QACreate.id)};来源=页面;结果=成功",
     )
     return resp_200()
@@ -842,12 +844,15 @@ def qa_status_switch(
     if not new_qa_db:
         return resp_200()
     if new_qa_db.status != status:
-        # Description state switch failed
-        return resp_500(message=new_qa_db.remark)
+        try:
+            return UnifiedResponseModel.model_validate_json(new_qa_db.remark)
+        except ValueError:
+            logger.exception("Invalid ingestion failure record for qa={}", id)
+            return KnowledgeFileFailedError.return_resp()
     _audit_qa(
         login_user,
         "enable_qa" if status == QAStatus.ENABLED.value else "disable_qa",
-        qa_db.knowledge_id,
+        db_knowledge,
         f"库={qa_db.knowledge_id};条目={id};原状态={previous_status};目标状态={status};结果=成功",
     )
     return resp_200()
@@ -884,7 +889,7 @@ def qa_append(
     _audit_qa(
         login_user,
         "update_qa",
-        knowledge.id,
+        knowledge,
         f"库={knowledge.id};数量={len(qa_list)};来源=相似问;字段=问题;结果=成功",
     )
     return resp_200()
@@ -900,7 +905,7 @@ def qa_delete(*, ids: list[int] = Body(embed=True), login_user: UserPayload = De
 
     knowledge_imp.delete_vector_data(knowledge, validated_ids)
     QAKnoweldgeDao.delete_batch(validated_ids, knowledge_id=knowledge.id, tenant_id=knowledge.tenant_id)
-    _audit_qa(login_user, "delete_qa", knowledge.id, f"库={knowledge.id};数量={len(ids)};来源=页面;结果=成功")
+    _audit_qa(login_user, "delete_qa", knowledge, f"库={knowledge.id};数量={len(ids)};来源=页面;结果=成功")
     telemetry_service.log_event_sync(
         user_id=login_user.user_id, event_type=BaseTelemetryTypeEnum.DELETE_KNOWLEDGE_FILE, trace_id=trace_id_var.get()
     )
@@ -947,7 +952,7 @@ async def get_qa_export_url(
     login_user: UserPayload = Depends(UserPayload.get_login_user),
 ):
     # Query the current knowledge base, whether there are write permissions
-    await KnowledgeService.ajudge_qa_knowledge_write(login_user, qa_knowledge_id)
+    db_knowledge = await KnowledgeService.ajudge_qa_knowledge_write(login_user, qa_knowledge_id)
 
     if keyword:
         question = keyword
@@ -999,7 +1004,7 @@ async def get_qa_export_url(
     _audit_qa(
         login_user,
         "export_qa",
-        qa_knowledge_id,
+        db_knowledge,
         f"库={qa_knowledge_id};数量={total_num};筛选={filtered};结果=成功",
     )
     return resp_200({"file_list": file_list})
@@ -1068,7 +1073,7 @@ async def post_import_file(
     login_user: UserPayload = Depends(UserPayload.get_login_user),
 ):
     # Query the current knowledge base, whether there are write permissions
-    await KnowledgeService.ajudge_qa_knowledge_write(login_user, qa_knowledge_id)
+    db_knowledge = await KnowledgeService.ajudge_qa_knowledge_write(login_user, qa_knowledge_id)
     if not preview_upload_refs or len(file_list) != len(preview_upload_refs):
         raise NotFoundError()
     # Resolve the entire capability set before parsing or importing any file.
@@ -1132,7 +1137,7 @@ async def post_import_file(
     _audit_qa(
         login_user,
         "create_qa",
-        qa_knowledge_id,
+        db_knowledge,
         f"库={qa_knowledge_id};数量={imported_count};来源=导入;结果=成功",
     )
     return resp_200({"errors": error_result})

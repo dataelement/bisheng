@@ -11,6 +11,10 @@ async def read_management_home(user_id: int) -> int:
     return await PolicyBindingRepository.management_home(user_id)
 
 
+async def read_management_role_ids(user_id: int) -> tuple[int, ...]:
+    return await PolicyBindingRepository.management_role_ids(user_id)
+
+
 async def read_directory_policy_subjects(user_ids: set[int]) -> dict[int, PolicySubjectFacts]:
     """Exact user IDs come from an authorized, bounded organization page."""
     return await PolicyBindingRepository.directory_subjects(user_ids)
@@ -20,14 +24,16 @@ def read_policy_subject_sync(user_id: int, *, session=None) -> PolicySubjectFact
     return PolicyBindingRepository.subject_sync(user_id, session=session)
 
 
-async def replace_policy_bindings(user_id, expected_home, replace_ids, picked, *, operator_id=None):
+async def replace_policy_bindings(
+    user_id, expected_home, replace_ids, picked, *, operator_id=None, reason="EXPLICIT_BINDING_CHANGE"
+):
     return await PolicyBindingRepository.replace(
-        user_id, expected_home, set(replace_ids), set(picked), operator_id=operator_id
+        user_id, expected_home, set(replace_ids), set(picked), operator_id=operator_id, reason=reason
     )
 
 
-async def grant_policy_bindings(user_id, expected_home, picked, *, operator_id=None):
-    return await replace_policy_bindings(user_id, expected_home, set(), picked, operator_id=operator_id)
+async def grant_policy_bindings(user_id, expected_home, picked, *, operator_id=None, reason="EXPLICIT_BINDING_CHANGE"):
+    return await replace_policy_bindings(user_id, expected_home, set(), picked, operator_id=operator_id, reason=reason)
 
 
 async def retire_invalid_policy_bindings(
@@ -65,7 +71,7 @@ async def seed_policy_defaults(user_id, department_ids=None):
     defaults = await policy_default_role_ids([fact.department_id for fact in facts])
     picked = {role.id for did, roles in catalog.items() for role in roles if role.id in defaults.get(did, [])}
     if picked:
-        await grant_policy_bindings(user_id, subject.home_tenant_id, picked)
+        await grant_policy_bindings(user_id, subject.home_tenant_id, picked, reason="DEFAULT_POLICY_SEED")
 
 
 async def retire_current_policy_bindings(user_id):

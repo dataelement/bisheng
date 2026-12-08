@@ -19,7 +19,7 @@ import {
   runningState,
   tabsState,
 } from "./store/atoms";
-import { showApiError } from "~/api/request";
+import { managementStreamUrl, showApiError } from "~/api/request";
 import { Button } from "@bisheng/ui";
 
 const API_VERSION = "v1";
@@ -283,7 +283,7 @@ const useBuild = () => {
     let finished = false;
     let buildEnd = false;
     const apiUrl = `${__APP_ENV__.BASE_URL}/api/v1/build/stream/${flowId}?chat_id=${chatId}`;
-    const eventSource = new EventSource(apiUrl);
+    const eventSource = new EventSource(managementStreamUrl(apiUrl));
 
     eventSource.onmessage = (event) => {
       // If the event is parseable, return

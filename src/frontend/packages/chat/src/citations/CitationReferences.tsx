@@ -57,7 +57,7 @@ export function CitationReferences({
   onDesktopViewChange,
 }: CitationReferencesProps) {
   const localize=(key:string,options?:Record<string,unknown>)=>services.localize(key.startsWith('shared:')?key:'shared:citations.'+key,options);
-  const {getCitationDocumentName,getCitationDocumentPreviewUrl}=createCitationUtilities(localize);
+  const {getCitationDocumentName,getCitationDocumentPreviewUrl,getCitationLocationText}=createCitationUtilities(localize);
   // <=768: use the drawer (no inline split); <=576: drawer covers full screen
   const isPhoneViewport = useCitationMediaQuery('(max-width: 576px)');
   const isFullBleedMobile = isPhoneViewport;
@@ -201,6 +201,7 @@ export function CitationReferences({
     if(!selectedDocument.originalUrl){onUnavailable?.(localize('com_citation.no_download_url'));return;}
     try{await selectedDocument.download();}catch{onUnavailable?.(localize('com_citation.no_download_url'));}
   };
+  const documentLocation = getCitationLocationText(documentPreview?.detail);
   const documentHeaderTitle = documentPreview
     ? splitDocumentTitle(
       getCitationDocumentName(documentPreview.detail),
@@ -313,17 +314,22 @@ export function CitationReferences({
         >
           <Outlined.ArrowLeft className="size-4" />
         </button>
-        <div className="flex min-w-0 flex-1 items-center">
-          <h2
-            className="truncate text-sm font-medium leading-[22px] text-text-1"
-            title={documentPreview ? getCitationDocumentName(documentPreview.detail) : ''}
-          >
-            {documentHeaderTitle.name}
-          </h2>
-          {documentHeaderTitle.extension ? (
-            <span className="shrink-0 text-sm font-medium leading-[22px] text-text-1">
-              {documentHeaderTitle.extension}
-            </span>
+        <div className="flex min-w-0 flex-1 flex-col justify-center">
+          <div className="flex min-w-0 items-center">
+            <h2
+              className="truncate text-sm font-medium leading-[22px] text-text-1"
+              title={documentPreview ? getCitationDocumentName(documentPreview.detail) : ''}
+            >
+              {documentHeaderTitle.name}
+            </h2>
+            {documentHeaderTitle.extension ? (
+              <span className="shrink-0 text-sm font-medium leading-[22px] text-text-1">
+                {documentHeaderTitle.extension}
+              </span>
+            ) : null}
+          </div>
+          {documentLocation ? (
+            <p className="truncate text-caption leading-[18px] text-text-3" title={documentLocation}>{documentLocation}</p>
           ) : null}
         </div>
         <button

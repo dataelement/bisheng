@@ -61,12 +61,13 @@ async def test_aget_knowledge_llm_keeps_typed_values_after_full_source_admission
     assert isinstance(cfg, KnowledgeLLMConfig) and cfg.embedding_model_id == 11
 
 
-async def test_aget_knowledge_llm_with_meta_keeps_inherited_envelope(configured):
+async def test_aget_knowledge_llm_with_meta_never_reads_root_for_a_child(configured):
+    # F005 AC-20: a child reads only its own settings; the envelope flags stay False.
     with Session(configured.engine) as session, session.begin():
         native.seed_default(session, tenant_id=1, key="knowledge_llm", payload={"embedding_model_id": 22})
     cfg, inherited, blocked = await LLMService.aget_knowledge_llm_with_meta(tenant_id=101)
-    assert isinstance(cfg, KnowledgeLLMConfig) and cfg.embedding_model_id == 22
-    assert inherited is True and blocked is False
+    assert isinstance(cfg, KnowledgeLLMConfig) and cfg.embedding_model_id is None
+    assert inherited is False and blocked is False
 
 
 async def test_get_assistant_llm_returns_typed_empty_config_when_no_source_exists(configured):
@@ -74,13 +75,13 @@ async def test_get_assistant_llm_returns_typed_empty_config_when_no_source_exist
     assert isinstance(cfg, AssistantLLMConfig) and cfg.llm_list == []
 
 
-async def test_aget_workflow_llm_with_meta_preserves_blocked_root_flag(configured):
+async def test_aget_workflow_llm_with_meta_ignores_the_root_sharing_flag(configured):
     with Session(configured.engine) as session, session.begin():
         native.seed_default(session, tenant_id=1, key="workflow_llm", payload={"model_id": 22})
         session.execute(update(Tenant).where(Tenant.id == 1).values(share_default_to_children=0))
     cfg, inherited, blocked = await LLMService.aget_workflow_llm_with_meta(tenant_id=101)
     assert isinstance(cfg, EvaluationLLMConfig) and cfg.model_id is None
-    assert inherited is False and blocked is True
+    assert inherited is False and blocked is False
 
 
 async def test_sync_get_assistant_llm_uses_native_session_and_typed_empty_config(configured):

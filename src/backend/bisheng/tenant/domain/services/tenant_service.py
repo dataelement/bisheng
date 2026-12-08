@@ -80,6 +80,56 @@ def _safe_tenant_dump(tenant: Tenant) -> dict:
     return tenant.model_dump(include=_TENANT_RESPONSE_FIELDS)
 
 
+async def aaudit_tenant_action(
+    login_user,
+    action: TenantAuditAction,
+    *,
+    tenant_id: int,
+    object_name: str | None,
+    target_type: str = "tenant",
+    target_id: str | None = None,
+    metadata: dict | None = None,
+) -> None:
+    """Write one v2 audit row after a successful tenant operation; a write failure only logs."""
+    try:
+        await AuditLogDao.ainsert_v2(
+            tenant_id=tenant_id,
+            operator_id=int(getattr(login_user, "user_id", 0) or 0),
+            operator_tenant_id=ROOT_TENANT_ID,
+            action=action.value,
+            target_type=target_type,
+            target_id=target_id or str(tenant_id),
+            metadata=metadata,
+            operator_name=getattr(login_user, "user_name", None),
+            object_name=object_name,
+        )
+    except Exception as exc:
+        logger.warning("audit log failed for %s tenant_id=%s: %s", action.value, tenant_id, exc)
+
+
+async def aaudit_tenant_admin_change(login_user, action: TenantAuditAction, tenant_id: int, user_id: int) -> None:
+    """Audit a Child Admin grant/revoke; the object is the affected user."""
+    from bisheng.user.domain.models.user import UserDao
+
+    user = tenant = None
+    try:
+        user = await UserDao.aget_user(user_id)
+        with bypass_tenant_filter():
+            tenant = await TenantDao.aget_by_id(tenant_id)
+    except Exception as exc:
+        # The grant/revoke already succeeded; still write the row, only without display names.
+        logger.warning("audit name lookup failed for %s user_id=%s: %s", action.value, user_id, exc)
+    await aaudit_tenant_action(
+        login_user,
+        action,
+        tenant_id=tenant_id,
+        object_name=user.user_name if user else None,
+        target_type="user",
+        target_id=str(user_id),
+        metadata={"tenant_id": tenant_id, "tenant_name": tenant.tenant_name if tenant else None},
+    )
+
+
 class TenantService:
     """Stateless service for tenant lifecycle management."""
 
@@ -276,6 +326,13 @@ class TenantService:
         tenant = await TenantDao.aupdate_tenant(tenant_id, **fields)
         if not tenant:
             raise TenantNotFoundError()
+        await aaudit_tenant_action(
+            login_user,
+            TenantAuditAction.UPDATE,
+            tenant_id=tenant_id,
+            object_name=tenant.tenant_name,
+            metadata={"fields": sorted(fields)},
+        )
         return _safe_tenant_dump(tenant)
 
     @classmethod
@@ -304,6 +361,7 @@ class TenantService:
         if prior.status == "archived" and data.status != "archived":
             raise TenantArchivedNotResumableError()
         became_disabled = prior.status != "disabled" and data.status == "disabled"
+        became_enabled = prior.status == "disabled" and data.status == "active"
 
         tenant = await TenantDao.aupdate_tenant(tenant_id, status=data.status)
         if not tenant:
@@ -316,19 +374,17 @@ class TenantService:
         else:
             await redis_client.adelete(key)
 
-        if data.status == "active" and getattr(tenant, "parent_tenant_id", None) == ROOT_TENANT_ID:
-            from bisheng.core.context.tenant import management_tenant_scope
-            from bisheng.llm.application.model_mount_sharing import get_model_mount_sharing_application
-
-            # Also handles a retry after the status committed but fanout failed.
-            with management_tenant_scope(ROOT_TENANT_ID):
-                application = await get_model_mount_sharing_application()
-                await application.areconcile_child(identity=login_user, child_id=tenant_id)
+        # F005: disabling a Child keeps its model shares, so enabling it again
+        # restores them as they were; nothing is re-shared here.
 
         if became_disabled:
             await cls._revoke_active_jwts_for_tenant(
                 tenant_id,
                 operator_id=getattr(login_user, "user_id", 0),
+            )
+        if became_enabled:
+            await aaudit_tenant_action(
+                login_user, TenantAuditAction.ENABLE, tenant_id=tenant_id, object_name=tenant.tenant_name
             )
 
         return _safe_tenant_dump(tenant)
@@ -418,6 +474,9 @@ class TenantService:
 
         # Delete tenant record
         await TenantDao.adelete_tenant(tenant_id)
+        await aaudit_tenant_action(
+            login_user, TenantAuditAction.DELETE, tenant_id=tenant_id, object_name=tenant.tenant_name
+        )
 
     # ── Quota ──────────────────────────────────────────────────
 
@@ -452,9 +511,19 @@ class TenantService:
 
         QuotaService.validate_quota_config(data.quota_config)
 
+        with bypass_tenant_filter():
+            prior = await TenantDao.aget_by_id(tenant_id)
+        old_quota = prior.quota_config if prior else None
         tenant = await TenantDao.aupdate_tenant(tenant_id, quota_config=data.quota_config)
         if not tenant:
             raise TenantNotFoundError()
+        await aaudit_tenant_action(
+            login_user,
+            TenantAuditAction.QUOTA_UPDATE,
+            tenant_id=tenant_id,
+            object_name=tenant.tenant_name,
+            metadata={"old_quota": old_quota, "new_quota": data.quota_config},
+        )
         return _safe_tenant_dump(tenant)
 
     # F016 AC-06: tenant quota tree (global super admin only).

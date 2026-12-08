@@ -24,8 +24,8 @@ const AlertDialogTrigger = AlertDialogPrimitive.Trigger;
 type AlertPortalProps = AlertDialogPrimitive.AlertDialogPortalProps & { className?: string };
 
 const AlertDialogPortal = ({ className = '', children, ...props }: AlertPortalProps) => (
-  <AlertDialogPrimitive.Portal className={cn(className)} {...(props as AlertPortalProps)}>
-    <div className="fixed inset-0 z-[110] flex items-end justify-center sm:items-center">
+  <AlertDialogPrimitive.Portal {...props}>
+    <div className={cn('fixed inset-0 z-[110] flex items-end justify-center sm:items-center', className)}>
       {children}
     </div>
   </AlertDialogPrimitive.Portal>
@@ -50,14 +50,14 @@ AlertDialogOverlay.displayName = AlertDialogPrimitive.Overlay.displayName;
 
 const AlertDialogContent = React.forwardRef<
   React.ElementRef<typeof AlertDialogPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Content>
->(({ className = '', ...props }, ref) => (
-  <AlertDialogPortal>
-    <AlertDialogOverlay />
+  React.ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Content> & { modalLayer?: boolean }
+>(({ className = '', modalLayer, ...props }, ref) => (
+  <AlertDialogPortal className={modalLayer ? '!z-modal' : undefined}>
+    <AlertDialogOverlay className={modalLayer ? 'bg-black/40 dark:bg-black/60' : undefined} />
     <AlertDialogPrimitive.Content
       ref={ref}
       className={cn(
-        'alert-dialog fixed z-[110] grid w-full max-w-lg scale-100 gap-4 bg-bg-page p-6 opacity-100 animate-in fade-in-90 slide-in-from-bottom-10 sm:rounded-lg sm:zoom-in-90 sm:slide-in-from-bottom-0 touch-desktop:w-full',
+        'alert-dialog fixed z-[110] grid w-full grid-cols-1 max-w-lg scale-100 gap-4 bg-bg-page p-6 opacity-100 animate-in fade-in-90 slide-in-from-bottom-10 sm:rounded-lg sm:zoom-in-90 sm:slide-in-from-bottom-0 touch-desktop:w-full',
         className,
       )}
       {...props}

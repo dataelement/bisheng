@@ -1,5 +1,5 @@
 // @ts-strict-ignore
-import { Pagination, Button, SearchInput, notification } from '@bisheng/ui';
+import { Alert, Pagination, Button, SearchInput, notification } from '@bisheng/ui';
 import { checkSassUrl } from "@/components/bs-comp/FileView";
 import { Outlined } from "bisheng-icons";
 import { EditQa } from "./components/EditQa";
@@ -287,6 +287,9 @@ export default function QasPage() {
     return (
         <div className="relative px-2 pt-4 size-full">
             <div className="h-full bg-background-login">
+                {canEditKb && datalist.some((item: { status: number }) => item.status === 3) && (
+                    <Alert type="warning" description={t('qaEnableFailedHint')} />
+                )}
                 <div className="flex justify-between">
                     <div className="flex justify-between items-center mb-4">
                         <div className="flex items-center">

@@ -83,8 +83,20 @@ class ChatSessionService:
             chat_id=chat_id, flow_id=flow_id, message_id=message_id, page_size=page_size
         )
         if history:
+            from bisheng.citation.domain.repositories.implementations.message_citation_repository_impl import (
+                MessageCitationRepositoryImpl,
+            )
+            from bisheng.citation.domain.services.citation_prompt_helper import serialize_citation_items_for_page
+            from bisheng.citation.domain.services.citation_registry_service import CitationRegistryService
+            from bisheng.core.database import get_async_db_session
+
             user_info = await UserDao.aget_user(user_id=session_info.user_id)
             response = ChatMessageHistoryResponse.from_chat_message_objs(history, user_info, session_info)
+            async with get_async_db_session() as session:
+                registry = CitationRegistryService(MessageCitationRepositoryImpl(session))
+                citations = await registry.list_message_citations_grouped([message.id for message in history])
+            for entry in response:
+                entry.citations = serialize_citation_items_for_page(citations.get(entry.id, []))
             if include_audit_avatars:
                 authors = [
                     _message_author(message) if message.tenant_id == session_info.tenant_id else None
@@ -112,7 +124,8 @@ class ChatSessionService:
 
         messages = await ChatMessageDao.aget_messages_by_chat_id(chat_id=chat_id, limit=1000)
         if not messages:
-            raise NotFoundError()
+            # The audit endpoint already verifies that this session exists and is in scope.
+            return []
         authors = [_message_author(message) for message in messages]
         avatars = await read_visible_user_avatar_urls(author for author in authors if author)
         return [

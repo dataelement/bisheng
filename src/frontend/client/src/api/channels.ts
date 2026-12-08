@@ -65,12 +65,19 @@ export interface SubChannel {
     articleCount: number;
 }
 
+export interface ChannelSourcePreview {
+    id: string;
+    source_name: string;
+    source_icon?: string | null;
+}
+
 // 频道接口
 export interface Channel {
     id: string;
     name: string;
     description?: string;
     creator: string;           // 创建者用户名
+    creatorAvatar?: string;
     creatorId: string;         // 创建者ID
     subscriberCount: number;   // 订阅人数
     articleCount: number;      // 文章数量
@@ -82,6 +89,7 @@ export interface Channel {
     updatedAt: string;         // 最近更新时间
     subChannels: SubChannel[]; // 子频道列表
     source_list?: string[];    // 信息源 ID 列表（后端返回）
+    sourcePreviews?: ChannelSourcePreview[];
 }
 
 // 文章接口（前端展示用，兼容旧字段）
@@ -156,7 +164,11 @@ export interface ArticleSearchPageResponse {
 export interface ChannelItemResponse {
     id: string;
     name: string;
+    description?: string | null;
+    creator_name?: string | null;
+    creator_avatar?: string | null;
     source_list: string[];
+    source_previews?: ChannelSourcePreview[];
     visibility: "public" | "private" | "review";
     is_released: boolean;
     latest_article_update_time?: string;
@@ -218,8 +230,9 @@ export async function getChannelsApi(params: {
     return (Array.isArray(data) ? data : []).map((item: any) => ({
         id: item.id,
         name: item.name,
-        description: item.description,
+        description: item.description ?? undefined,
         creator: item.creator_name ?? "",
+        creatorAvatar: resolveUserAvatarUrl(typeof item.creator_avatar === "string" ? item.creator_avatar : undefined, __APP_ENV__.BASE_URL),
         creatorId: String(item.creator_id ?? ""),
         subscriberCount: Number(item.subscriber_count ?? 0),
         articleCount: Number(item.article_count ?? 0),
@@ -231,6 +244,7 @@ export async function getChannelsApi(params: {
         updatedAt: item.latest_article_update_time || item.update_time,
         subChannels: [],
         source_list: item.source_list,
+        sourcePreviews: Array.isArray(item.source_previews) ? item.source_previews : undefined,
     }));
 }
 
@@ -336,8 +350,8 @@ export async function getArticleDetailApi(articleId: string, channelId: string):
  * 获取频道详情
  * GET /api/v1/channel/manager/{channel_id}
  */
-export async function getChannelDetailApi(channelId: string): Promise<ChannelDetailResponse> {
-    const res: any = await request.get(`/api/v1/channel/manager/${channelId}`);
+export async function getChannelDetailApi(channelId: string, options?: Parameters<typeof request.get>[1]): Promise<ChannelDetailResponse> {
+    const res: any = await request.get(`/api/v1/channel/manager/${channelId}`, options);
     return res?.data ?? res;
 }
 

@@ -1,7 +1,7 @@
-import { Button } from "@bisheng/ui";
+import { Alert, Button } from "@bisheng/ui";
 import { Input } from "@bisheng/ui";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/bs-ui/table'
-import { useMemo, useState } from 'react'
+import { useContext, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { BaseModelPicker } from './dsh/BaseModelPicker'
@@ -14,6 +14,7 @@ import { ModelFieldHint } from './ModelFieldHint'
 import type { ConfiguredUserModel, ModelServer } from './userModelMetadata'
 import { getModelVisionRows, type ModelVisionRow } from '@/controllers/API/modelPricing'
 import { managementRequestScope } from '@/controllers/managementScope'
+import { locationContext } from '@/contexts/locationContext'
 
 interface UserSelectableModelsProps {
     data: ModelServer[]
@@ -25,8 +26,10 @@ interface UserSelectableModelsProps {
 
 export function UserSelectableModels({ data, configuredModels, enterpriseEnabled, disabled, onMetadataChange }: UserSelectableModelsProps) {
     const { t } = useTranslation('model')
+    const { appConfig } = useContext(locationContext)
     const [selected, setSelected] = useState<DshAccessModel | null>(null)
     const [priced, setPriced] = useState<PricedModel | null>(null)
+    const [onlyMissing, setOnlyMissing] = useState(false)
     const pricing = useModelPricingRows(enterpriseEnabled)
     const { settings } = useCreditSettings(enterpriseEnabled)
     const models = useMemo(() => data.flatMap(server => server.models
@@ -35,6 +38,14 @@ export function UserSelectableModels({ data, configuredModels, enterpriseEnabled
             const config = configuredModels.find(row => String(row.id) === String(model.id))
             return { ...model, provider: server.name, providerType: server.type, config, label: config?.displayName?.trim() || model.model_name }
         })), [data, configuredModels])
+    // Unpriced models bill as free, so surface them once instead of making admins scan every row.
+    const missingIds = useMemo(() => new Set(enterpriseEnabled ? models.filter(model => {
+        const row = pricing.data?.get(model.id)
+        return row && (row.missing || !row.effective)
+    }).map(model => model.id) : []), [enterpriseEnabled, models, pricing.data])
+    // Fixing the last unpriced model drops the filter by itself, so the table never goes empty.
+    const filtering = onlyMissing && missingIds.size > 0
+    const rows = filtering ? models.filter(model => missingIds.has(model.id)) : models
     const modelIds = useMemo(() => models.map(model => model.id), [models])
     const vision = useQuery({
         queryKey: ['model-vision-settings', managementRequestScope(), modelIds],
@@ -53,7 +64,8 @@ export function UserSelectableModels({ data, configuredModels, enterpriseEnabled
         <div>
             <h3 className="text-sm font-medium">{t('model.userSelectableModels')}</h3>
             {/* Visibility is a platform setting; only credits need the desktop module. */}
-            <p className="mt-1 text-xs text-muted-foreground">{t(enterpriseEnabled ? 'model.userSelectableModelsHelp' : 'model.userSelectableModelsHelpBasic')}</p>
+            <p className="mt-1 text-xs text-muted-foreground">{t(!enterpriseEnabled ? 'model.userSelectableModelsHelpBasic'
+                : appConfig.multiTenantEnabled ? 'model.userSelectableModelsHelp' : 'model.userSelectableModelsHelpSingle')}</p>
         </div>
         {enterpriseEnabled && <BaseModelPicker models={models} rows={pricing.data} />}
         {vision.isError && <p role="alert" className="text-sm">
@@ -66,23 +78,34 @@ export function UserSelectableModels({ data, configuredModels, enterpriseEnabled
                 {t('dsh.pricing.refresh', { ns: 'bs' })}
             </Button>
         </p>}
+        {missingIds.size > 0 && <Alert type="warning"
+            description={t('dsh.pricing.missingSummary', { ns: 'bs', count: missingIds.size })}
+            actions={[{
+                label: t(filtering ? 'dsh.pricing.showAll' : 'dsh.pricing.showMissingOnly', { ns: 'bs' }),
+                onClick: () => setOnlyMissing(!filtering),
+            }]} />}
         <div className="overflow-x-auto rounded-lg border bg-background">
             <Table className={`${enterpriseEnabled ? 'min-w-[1120px]' : 'min-w-[900px]'} table-fixed`}>
                 <TableHeader><TableRow>
                     <TableHead className="w-[22%]">{t('model.modelName')}</TableHead>
                     <TableHead className="w-[12%]">{t('model.serviceProvider')}</TableHead>
                     <TableHead>{t('model.displayName')}</TableHead>
-                    <TableHead className="w-28">{t('model.supportsImages')}</TableHead>
+                    <TableHead className="w-28 whitespace-nowrap">{t('model.supportsImages')}</TableHead>
                     {enterpriseEnabled && <TableHead className="w-32">
                         <span className="inline-flex items-center">
                             {t('dsh.pricing.ratio', { ns: 'bs' })}
                             <ModelFieldHint className="ml-1" content={t('dsh.pricing.ratioHelp', { ns: 'bs' })} />
                         </span>
                     </TableHead>}
-                    {enterpriseEnabled && <TableHead className="w-52">{t('dsh.pricing.price', { ns: 'bs' })}</TableHead>}
-                    <TableHead className="w-28 text-left">{t('model.visibilityScope')}</TableHead>
+                    {enterpriseEnabled && <TableHead className="w-52">
+                        <span className="inline-flex items-center">
+                            {t('dsh.pricing.price', { ns: 'bs' })}
+                            <ModelFieldHint className="ml-1" content={t('dsh.pricing.priceColumnHelp', { ns: 'bs' })} />
+                        </span>
+                    </TableHead>}
+                    <TableHead className="w-32 text-right">{t('model.visibilityScope')}</TableHead>
                 </TableRow></TableHeader>
-                <TableBody>{models.map(model => {
+                <TableBody>{rows.map(model => {
                     const row = pricing.data?.get(model.id)
                     return <TableRow key={model.id}>
                         <TableCell className="min-w-40 max-w-72 break-words font-medium">{model.model_name}</TableCell>
@@ -100,7 +123,7 @@ export function UserSelectableModels({ data, configuredModels, enterpriseEnabled
                                 if (row) setPriced({ id: model.id, name: model.label, modelName: model.model_name, providerType: model.providerType, row })
                             }} />
                         </TableCell>}
-                        <TableCell className="text-left">
+                        <TableCell className="text-right">
                             <Button variant="link" className="whitespace-nowrap px-0"
                                 onClick={() => setSelected({ id: model.id, name: model.label })}>
                                 {t('model.configureVisibility')}

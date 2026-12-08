@@ -108,6 +108,8 @@ const DeepThinkingGroup: FC<DeepThinkingGroupProps> = memo(
                         out.push({ kind: "thinking", key: `think-${i}`, content: ev.content });
                     }
                 } else if (ev.type === "tool_call") {
+                    // A memory search called without a query searched nothing: no row.
+                    if (isMemoryToolEvent(ev) && describeMemoryStep(ev).state === "skipped") return;
                     // F132: memory searches fired back to back (often in parallel)
                     // read as one step, so the same "found N" row does not repeat.
                     const last = out[out.length - 1];

@@ -1,15 +1,14 @@
 /**
  * One memory, opened from the memory list (F132, AC-88 / AC-107).
  *
- * Laid out like Claude's memory page: the memory as the title, its category, source and
- * last update, then the details (markdown). It is changed only by telling the AI how (the
- * box pinned at the bottom), or deleted. An AI change applies at once and can be undone,
- * which edits the item back to the version before.
+ * Shows the memory, metadata and Markdown details in a dialog. AI changes and undo
+ * replace the current version without closing the dialog.
  */
-import { Button } from "@bisheng/ui";
+import { isApiError } from "@bisheng/api-client";
+import { Button, Modal, ModalClose, notification } from "@bisheng/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Outlined } from "bisheng-icons";
-import { lazy, Suspense, useState, type KeyboardEvent } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import TextareaAutosize from "react-textarea-autosize";
 import {
   editMemoryItemApi,
   getMemoryItemDetailApi,
@@ -18,15 +17,23 @@ import {
   type MemoryItem,
   type MemoryItemVersion,
 } from "~/api/memory";
+import { ComposerSendIcon } from "~/components/Chat/Input/ComposerSendIcon";
+import "~/components/Chat/chat-composer.css";
 import { memorySourceLabel, memoryTypeLabel } from "~/components/Memory/memoryLabels";
 import { useLocalize } from "~/hooks";
+import { useLiveAnnouncer } from "~/Providers/AnnouncerContext";
+import { useConfirm } from "~/Providers/ConfirmContext";
 
 // Loaded on demand: the markdown stack is heavy and only an opened memory needs it.
 const MarkdownLite = lazy(() => import("~/components/Chat/Messages/Content/MarkdownLite"));
 
 export interface MemoryDetailViewProps {
+  open: boolean;
   item: MemoryItem;
-  onBack: () => void;
+  onClose: () => void;
+  onRestoreFocus: () => void;
+  deleting: boolean;
+  deleteError: string;
   onDelete: (item: MemoryItem) => void;
   /** The item was replaced by a new version (AI change or its undo): follow the new id. */
   onReplaced: (newItemId: string) => Promise<void>;
@@ -34,16 +41,32 @@ export interface MemoryDetailViewProps {
 
 type Notice = { kind: "revised"; previous: MemoryItemVersion } | { kind: "unchanged" } | null;
 
-export function MemoryDetailView({ item, onBack, onDelete, onReplaced }: MemoryDetailViewProps) {
+export function MemoryDetailView({
+  open, item, onClose, onRestoreFocus, deleting, deleteError, onDelete, onReplaced,
+}: MemoryDetailViewProps) {
   const localize = useLocalize();
+  const { announcePolite } = useLiveAnnouncer();
+  const confirm = useConfirm();
   const [instruction, setInstruction] = useState("");
   const [notice, setNotice] = useState<Notice>(null);
   const [error, setError] = useState("");
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const instructionInput = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (!open) {
+      setConfirmDiscard(false);
+      return;
+    }
+    setInstruction("");
+    setNotice(null);
+    setError("");
+  }, [open]);
 
   const detailQuery = useQuery({
     queryKey: ["memory", "detail", item.id],
     queryFn: () => getMemoryItemDetailApi(item.id),
-    enabled: item.has_detail,
+    enabled: open && item.has_detail,
   });
 
   const revise = useMutation({
@@ -58,7 +81,13 @@ export function MemoryDetailView({ item, onBack, onDelete, onReplaced }: MemoryD
       await onReplaced(result.item_id);
       setNotice({ kind: "revised", previous: result.previous });
     },
-    onError: (err) => setError(memoryErrorMessage(err, localize("memory.revise_failed"))),
+    onError: (err) => {
+      if (isApiError(err) && (err.kind === "canceled" || err.presentation !== "none")) return;
+      const message = memoryErrorMessage(err, localize("memory.revise_failed"));
+      notification.error(message);
+      // Radix hides the notification portal from assistive technology while this dialog is open.
+      announcePolite({ message, isStatus: true });
+    },
   });
 
   const undo = useMutation({
@@ -77,9 +106,20 @@ export function MemoryDetailView({ item, onBack, onDelete, onReplaced }: MemoryD
     onError: (err) => setError(memoryErrorMessage(err, localize("memory.save_failed"))),
   });
 
+  const submitting = revise.isLoading || undo.isLoading || deleting;
+  const handleDelete = async (event: MouseEvent<HTMLButtonElement>) => {
+    const trigger = event.currentTarget;
+    const confirmed = await confirm({
+      variant: "destructive",
+      title: localize("memory.delete_confirm_title"),
+      description: localize("memory.delete_confirm_desc"),
+      trigger,
+    });
+    if (confirmed && trigger.isConnected) onDelete(item);
+  };
   const submit = () => {
     const text = instruction.trim();
-    if (!text || revise.isLoading) return;
+    if (!text || submitting) return;
     setNotice(null);
     revise.mutate(text);
   };
@@ -114,94 +154,145 @@ export function MemoryDetailView({ item, onBack, onDelete, onReplaced }: MemoryD
     );
   };
 
-  return (
-    // Tall enough that the AI box sits at the bottom of the window, like a chat composer.
-    <div className="flex min-h-[calc(100dvh-148px)] flex-col" data-memory-detail={item.id}>
-      <div className="flex items-center justify-between gap-2">
-        <Button size="small" variant="text" color="default" onClick={onBack}>
-          <Outlined.ArrowLeft />
-          {localize("memory.back")}
-        </Button>
-        <Button size="small" variant="outlined" color="danger" onClick={() => onDelete(item)}>
-          {localize("memory.delete")}
-        </Button>
-      </div>
-
-      {/* Three levels, top to bottom: the memory itself as the title, a few facts about it
-          (category, where it was learned, when it last changed), then the details. */}
-      <article className="mt-5 flex flex-col">
-        <h3 className="whitespace-pre-wrap break-words text-h3 text-text-1">{item.content}</h3>
-        <dl className="mt-4 grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-body-sm">
-          <dt className="text-text-3">{localize("memory.field.type")}</dt>
-          <dd className="text-text-1">{memoryTypeLabel(item.type, localize)}</dd>
-          <dt className="text-text-3">{localize("memory.field.source")}</dt>
-          <dd className="text-text-1">{memorySourceLabel(item.source, localize)}</dd>
-          <dt className="text-text-3">{localize("memory.updated_at")}</dt>
-          <dd className="tabular-nums text-text-1">{item.recorded_at ?? ""}</dd>
-        </dl>
-        <section className="mt-6 flex flex-col gap-2 border-t border-border-base pt-6">
-          <h4 className="text-body-sm font-medium text-text-2">{localize("memory.detail_label")}</h4>
-          {detailBody()}
-        </section>
-      </article>
-
-      {/* Tell the AI how to change this memory: pinned to the bottom of the pane. */}
-      <div className="sticky bottom-0 mt-auto bg-white pb-2 pt-6">
-        {revise.isLoading && (
-          <p className="mb-2 text-body-sm text-text-3" role="status">
-            {localize("memory.revising")}
-          </p>
-        )}
-        {notice && (
-          <div className="mb-2 flex items-center gap-2 text-body-sm text-text-2" role="status">
-            {notice.kind === "revised" ? (
-              <>
-                <span>{localize("memory.revised")}</span>
-                <Button
-                  size="small"
-                  variant="text"
-                  color="default"
-                  loading={undo.isLoading}
-                  onClick={() => undo.mutate(notice.previous)}
-                >
-                  {localize("memory.undo")}
-                </Button>
-              </>
-            ) : (
-              <span>{localize("memory.revise_unchanged")}</span>
-            )}
+  const footer = (
+    <div className="w-full">
+      {revise.isLoading && (
+        <p className="mb-2 text-body-sm text-text-3" role="status">
+          {localize("memory.revising")}
+        </p>
+      )}
+      {notice && (
+        <div className="mb-2 flex items-center gap-2 text-body-sm text-text-2" role="status">
+          {notice.kind === "revised" ? (
+            <>
+              <span>{localize("memory.revised")}</span>
+              <Button
+                size="small"
+                variant="text"
+                color="default"
+                loading={undo.isLoading}
+                disabled={submitting}
+                onClick={() => undo.mutate(notice.previous)}
+              >
+                {localize("memory.undo")}
+              </Button>
+            </>
+          ) : (
+            <span>{localize("memory.revise_unchanged")}</span>
+          )}
+        </div>
+      )}
+      {(deleteError || error) && (
+        <p role="alert" className="mb-2 text-body-sm text-danger">
+          {deleteError || error}
+        </p>
+      )}
+      <div className="memory-composer">
+        <div className="dsh-chat-composer flex w-full flex-col items-start overflow-hidden">
+          <div className="dsh-composer-writing">
+            <TextareaAutosize
+              ref={instructionInput}
+              aria-label={localize("memory.revise_label")}
+              value={instruction}
+              onChange={(e) => setInstruction(e.target.value)}
+              onKeyDown={handleKeyDown}
+              disabled={submitting}
+              maxLength={2000}
+              placeholder={localize("memory.revise_placeholder")}
+              className="dsh-composer-editor block resize-none disabled:text-text-3"
+            />
           </div>
-        )}
-        {error && (
-          <p role="alert" className="mb-2 text-body-sm text-danger">
-            {error}
-          </p>
-        )}
-        <div className="flex items-end gap-2 rounded-2xl border border-border-base bg-white px-4 py-3 shadow-sm focus-within:border-border-deep">
-          <textarea
-            aria-label={localize("memory.revise_label")}
-            value={instruction}
-            onChange={(e) => setInstruction(e.target.value)}
-            onKeyDown={handleKeyDown}
-            disabled={revise.isLoading}
-            rows={2}
-            maxLength={2000}
-            placeholder={localize("memory.revise_placeholder")}
-            className="max-h-40 min-h-[48px] flex-1 resize-none bg-transparent text-body text-text-1 outline-none placeholder:text-text-3 disabled:text-text-3"
-          />
-          <Button
-            size="small"
-            iconOnly
-            aria-label={localize("memory.revise_send")}
-            title={localize("memory.revise_send")}
-            // The arrow goes in `icon`: the button swaps that slot for its spinner while loading.
-            icon={<Outlined.ArrowUp />}
-            loading={revise.isLoading}
-            disabled={!instruction.trim()}
-            onClick={submit}
-          />
+          <div className="dsh-composer-toolbar flex w-full min-w-0 items-center justify-end">
+            <Button
+              type="button"
+              shape="circle"
+              iconOnly
+              className="dsh-composer-submit dsh-composer-send disabled:!bg-fill-3 disabled:!text-text-3 [&_.dsh-composer-web-send-icon]:size-[18px]"
+              aria-label={localize("memory.revise_send")}
+              title={localize("memory.revise_send")}
+              icon={<ComposerSendIcon />}
+              loading={revise.isLoading}
+              disabled={submitting || !instruction.trim()}
+              onClick={submit}
+            />
+          </div>
         </div>
       </div>
     </div>
+  );
+
+  const detail = (
+    <Modal
+      open={open}
+      title={localize("memory.detail_label")}
+      closeLabel={localize("memory.close")}
+      className="min-[576px]:h-[80dvh] min-[576px]:max-h-[min(600px,calc(100dvh-64px))]"
+      submitting={submitting}
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+      beforeClose={(source) => {
+        if (source === "close-button" || !instruction.trim()) return;
+        setConfirmDiscard(true);
+        return false;
+      }}
+      onCloseAutoFocus={(event) => {
+        event.preventDefault();
+        onRestoreFocus();
+      }}
+      footer={footer}
+    >
+      <article data-memory-detail={item.id}>
+        <div className="flex items-start justify-between gap-3">
+          <h3 className="min-w-0 whitespace-pre-wrap break-words text-h3 text-text-1">{item.content}</h3>
+          <Button size="small" variant="outlined" color="danger" loading={deleting} disabled={submitting} onClick={handleDelete}>
+            {localize("memory.delete")}
+          </Button>
+        </div>
+        <dl className="mt-4 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-6 gap-y-2 text-body-sm">
+          <dt className="text-text-3">{localize("memory.field.type")}</dt>
+          <dd className="text-text-1">{memoryTypeLabel(item.type, localize)}</dd>
+          <dt className="text-text-3">{localize("memory.field.source")}</dt>
+          <dd className="break-words text-text-1">{memorySourceLabel(item.source, localize)}</dd>
+          <dt className="text-text-3">{localize("memory.updated_at")}</dt>
+          <dd className="tabular-nums text-text-1">{item.recorded_at ?? ""}</dd>
+        </dl>
+        <section className="mt-4 border-t border-border-base pt-4" aria-label={localize("memory.detail_label")}>
+          {detailBody()}
+        </section>
+      </article>
+    </Modal>
+  );
+
+  return (
+    <>
+      {detail}
+      <Modal
+        open={open && confirmDiscard}
+        onOpenChange={setConfirmDiscard}
+        size="small"
+        closable={false}
+        title={localize("com_subscription.unsaved_edits_confirm_close")}
+        onCloseAutoFocus={(event) => {
+          if (open) {
+            event.preventDefault();
+            instructionInput.current?.focus({ preventScroll: true });
+          }
+        }}
+        footer={
+          <>
+            <ModalClose asChild>
+              <Button color="default" variant="outlined">{localize("memory.cancel")}</Button>
+            </ModalClose>
+            <Button onClick={() => {
+              setConfirmDiscard(false);
+              onClose();
+            }}>
+              {localize("memory.close")}
+            </Button>
+          </>
+        }
+      />
+    </>
   );
 }

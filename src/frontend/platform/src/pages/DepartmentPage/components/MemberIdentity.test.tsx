@@ -88,3 +88,27 @@ it('does not open disabled accounts from a member row', async () => {
     await userEvent.click(within(row).getByRole('button', { name: `more ${member.user_name}` }));
     expect(screen.getByRole('menuitem', { name: 'edit' })).toHaveAttribute('aria-disabled', 'true');
 });
+
+it.each([
+    { is_global_super: true, roles: [] },
+    { is_global_super: false, roles: [{ id: 1, name: 'Super' }] },
+])('hides password reset for a global super identified by %j', async identity => {
+    mocks.members.mockResolvedValueOnce({ data: [{ ...member, ...identity }], total: 1 });
+    const row = await open();
+    fireEvent.click(within(row).getByText(member.user_name));
+    expect(screen.queryByTestId('identity-editor')).not.toBeInTheDocument();
+    await userEvent.click(within(row).getByRole('button', { name: `more ${member.user_name}` }));
+    expect(screen.getByRole('menuitem', { name: 'edit' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.queryByRole('menuitem', { name: 'system.resetPwd' })).not.toBeInTheDocument();
+    expect(mocks.reset).not.toHaveBeenCalled();
+});
+
+it.each([
+    { is_global_super: true, roles: [] },
+    { roles: [{ id: 1, role_name: 'Super' }] },
+])('opens the actual controller editor for the current super: %j', async identity => {
+    mocks.members.mockResolvedValueOnce({ data: [{ ...member, user_id: 1, ...identity }], total: 1 });
+    render(<MemberTable {...props} />);
+    fireEvent.click(await screen.findByText(member.user_name));
+    expect(screen.getByTestId('identity-editor')).toHaveTextContent('1');
+});

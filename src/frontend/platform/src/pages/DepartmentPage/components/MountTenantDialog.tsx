@@ -1,4 +1,4 @@
-import { Alert, Button, Input, notification } from '@bisheng/ui';
+import { Alert, Button, Checkbox, Input, notification } from '@bisheng/ui';
 
 import {
   Dialog,
@@ -13,11 +13,25 @@ import DepartmentUsersSelect, {
   type DepartmentUserOption,
 } from "@/components/bs-comp/selectComponent/DepartmentUsersSelect"
 
-import { mountTenantApi } from "@/controllers/API/department"
+import { setTenantScope } from "@/controllers/API/admin"
+import { mountTenantApi, type MountTenantResult } from "@/controllers/API/department"
+import { listRootLLMServers } from "@/controllers/API/llm"
 import { grantTenantAdminApi } from "@/controllers/API/tenant"
 import { showApiError } from "@/controllers/request"
+import { SETTINGS_SECTION_LABELS } from "@/pages/ModelPage/manage/SharingImpactDialog"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
+import { useNavigate } from "react-router-dom"
+
+// System model settings page tab for each settings key.
+const SETTINGS_TABS: Record<string, string> = {
+  linsight_llm: "workbench",
+  knowledge_llm: "knowledge",
+  assistant_llm: "assis",
+  evaluation_llm: "evaluation",
+  workflow_llm: "workflow",
+}
 
 interface MountTenantDialogProps {
   deptId: number
@@ -32,10 +46,42 @@ export function MountTenantDialog({
   onMounted,
   onClose,
 }: MountTenantDialogProps) {
-  const { t } = useTranslation()
+  const { t } = useTranslation(["bs", "model"])
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const [tenantName, setTenantName] = useState(deptName)
   const [selectedAdmins, setSelectedAdmins] = useState<DepartmentUserOption[]>([])
+  // Kept when the mount fails, so a retry sends the same providers.
+  const [serverIds, setServerIds] = useState<number[]>([])
   const [loading, setLoading] = useState(false)
+  const providers = useQuery({ queryKey: ["mount-root-providers"], queryFn: listRootLLMServers, retry: false })
+
+  const handleToggleServer = (id: number, checked: boolean) =>
+    setServerIds((ids) => (checked ? [...ids.filter((item) => item !== id), id] : ids.filter((item) => item !== id)))
+
+  // Open the new tenant's system model settings on the first section that needs filling.
+  const handleOpenSettings = async (tenantId: number, key: string) => {
+    await setTenantScope(tenantId)
+    queryClient.clear()
+    navigate(`/model/management?systemModel=${SETTINGS_TABS[key] ?? "workbench"}`)
+  }
+
+  const notifyPending = (mounted: MountTenantResult) => {
+    const pending = mounted.model_settings_pending ?? []
+    if (!pending.length) return
+    notification.open({
+      type: "warning",
+      title: String(t("bs:tenant.modelSettingsPendingTitle")),
+      description: String(t("bs:tenant.modelSettingsPending", {
+        sections: pending.map((item) => t(SETTINGS_SECTION_LABELS[item.key] ?? item.key, { ns: "model" })).join(t("model.sharingImpactSeparator", { ns: "model" })),
+      })),
+      duration: 0,
+      actions: [{
+        label: String(t("bs:tenant.modelSettingsPendingAction")),
+        onClick: () => void handleOpenSettings(mounted.id, pending[0].key).catch(showApiError),
+      }],
+    })
+  }
 
   const canSubmit =
     tenantName.trim().length > 0 &&
@@ -50,6 +96,7 @@ export function MountTenantDialog({
     try {
       const mounted = await mountTenantApi(deptId, {
           tenant_name: tenantName.trim(),
+          shared_server_ids: serverIds,
         })
       if (!mounted) return
 
@@ -73,6 +120,7 @@ export function MountTenantDialog({
             names: failed.join(", "),
           }) ?? '') })
       }
+      notifyPending(mounted)
       onMounted()
     } catch (error) {
       showApiError(error)
@@ -139,6 +187,31 @@ export function MountTenantDialog({
                 {t("bs:tenant.initialAdminRequired")}
               </p>
             )}
+          </div>
+
+          <div>
+            <Label className="text-sm">{t("bs:tenant.mountProviders")}</Label>
+            <div className="mt-1 max-h-40 space-y-2 overflow-auto rounded border p-3">
+              {providers.isError && (
+                <Button variant="link" size="small" onClick={() => void providers.refetch()}>
+                  {t("bs:tenant.mountProvidersLoadFailed")}
+                </Button>
+              )}
+              {providers.isSuccess && !providers.data.length && (
+                <p className="text-sm text-muted-foreground">{t("bs:tenant.mountProvidersEmpty")}</p>
+              )}
+              {providers.data?.map((server) => (
+                <label key={server.id} className="flex items-center gap-2 text-sm">
+                  <Checkbox
+                    disabled={loading}
+                    checked={serverIds.includes(server.id)}
+                    onCheckedChange={(checked) => handleToggleServer(server.id, checked === true)}
+                  />
+                  {server.name}
+                </label>
+              ))}
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">{t("bs:tenant.mountProvidersHint")}</p>
           </div>
         </div>
 

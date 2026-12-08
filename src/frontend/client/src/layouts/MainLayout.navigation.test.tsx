@@ -7,18 +7,21 @@ import Subscription from '~/pages/Subscription';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 let mockMobile = false;
 let mockEmbedded = true;
-const mockUser = { id: 'test-user', username: 'tester' };
+let mockUser: { id: string; username: string } | undefined = { id: 'test-user', username: 'tester' };
+let mockUserLoading = false;
+const mockGetConfig = jest.fn().mockResolvedValue({});
 const mockSetRecoil = jest.fn();
 const mockLogout = jest.fn();
 jest.mock('~/hooks', () => ({
-  useAuthContext: () => ({ user: mockUser, logout: mockLogout, isUserLoading: false }),
+  useAuthContext: () => ({ user: mockUser, logout: mockLogout, isUserLoading: mockUserLoading }),
   useLocalize: () => (key: string) => key,
   useWorkbenchMenuNames: () => ({ channel: 'Channel', apps: 'Apps' }),
   usePrefersMobileLayout: () => mockMobile,
   useScrollRevealRef: () => ({ current: null }),
 }));
 jest.mock('~/components/Chat/desktopEmbedding', () => ({ isDesktopEmbedded: () => mockEmbedded }));
-jest.mock('~/hooks/queries/data-provider', () => ({ useGetBsConfig: () => ({ data: {} }) }));
+jest.mock('~/hooks/queries/data-provider', () => ({ useGetBsConfig: (options?: { enabled?: boolean }) =>
+  jest.requireActual('@tanstack/react-query').useQuery(['bishengConfig'], () => mockGetConfig(), { retry: false, ...options }) }));
 jest.mock('~/api/apps', () => ({ getBysConfigApi: async () => ({ data: {} }) }));
 jest.mock('~/pages/appChat/store/atoms', () => ({ bishengConfState: 'config' }));
 jest.mock('~/store', () => ({ __esModule: true, default: { mobileSystemMenuOpenState: 'mobile' } }));
@@ -103,7 +106,14 @@ async function go(path: string, title: string) {
   await waitFor(() => expect(screen.getByTestId('address')).toHaveTextContent(path));
   await waitFor(() => expect(screen.getByRole('heading', { name: title })).toBeVisible());
 }
-beforeEach(() => { mockMobile = false; mockEmbedded = true; });
+beforeEach(() => { mockMobile = false; mockEmbedded = true; mockUser = { id: 'test-user', username: 'tester' }; mockUserLoading = false; mockGetConfig.mockClear(); });
+it.each(['anonymous', 'loading'])('does not request protected configuration while %s', async phase => {
+  if (phase === 'anonymous') mockUser = undefined;
+  mockUserLoading = phase === 'loading';
+  open('/c/new');
+  await act(async () => { await Promise.resolve(); });
+  expect(mockGetConfig).not.toHaveBeenCalled();
+});
 it.each([[false, true], [false, false], [true, false]])('follows list/detail/settings navigation (mobile=%s, embedded=%s)', async (mobile, embedded) => {
   mockMobile = mobile; mockEmbedded = embedded; open();
   await screen.findByRole('heading', { name: 'Channel home' });

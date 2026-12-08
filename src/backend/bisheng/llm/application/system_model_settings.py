@@ -37,7 +37,7 @@ def diagnose_model_reference(reference, model, server, *, tenant_id, shared_serv
     }
 
 
-async def read_system_model_settings(login_user, *, include_impact=False):
+async def read_system_model_settings(login_user):
     tenant = current_model_default_tenant()
     await ModelDefaultApplication._authorize(login_user, tenant)
     runtime = get_model_default_read_runtime()
@@ -86,29 +86,4 @@ async def read_system_model_settings(login_user, *, include_impact=False):
             for key, raw, references in sections
         ],
     }
-    if include_impact and tenant == ROOT_TENANT_ID:
-        from bisheng.llm.application.model_sharing_status import ModelSharingStatusService
-        from bisheng.llm.domain.repositories.system_model_settings_repository import inheriting_children
-
-        async with get_async_db_session() as session:
-            children = await inheriting_children(session, tuple(MODEL_DEFAULT_SCHEMAS))
-        coverage = {}
-        service = ModelSharingStatusService()
-        for server_id in server_ids:
-            if servers[server_id].tenant_id == ROOT_TENANT_ID:
-                status = await service.aget(identity=login_user, server_id=server_id)
-                coverage[server_id] = frozenset(status["shared_child_ids"])
-        for section in result["sections"]:
-            section["inheritance_impact"] = [
-                {
-                    "slot_key": ref["slot_key"],
-                    "model_id": ref["model_id"],
-                    "missing_tenant_ids": [
-                        child
-                        for child in children[section["key"]]
-                        if child not in coverage.get(getattr(models.get(ref["model_id"]), "server_id", None), ())
-                    ],
-                }
-                for ref in section["references"]
-            ]
     return result

@@ -22,7 +22,9 @@ export function CitationDocumentPreviewDrawer({
   const state=useCitationPreview(preview,services);
   const fileName = state.fileName;
   const fileUrl=state.originalUrl;
-  const canRenderPreview = !!preview && createCitationUtilities(services.localize).isFilePreviewCitation(preview.detail);
+  const citationUtilities = createCitationUtilities(services.localize);
+  const canRenderPreview = !!preview && citationUtilities.isFilePreviewCitation(preview.detail);
+  const location = citationUtilities.getCitationLocationText(preview?.detail);
 
   useEffect(() => {
     if (!canRenderPreview || !isFullBleedMobile) return;
@@ -96,15 +98,19 @@ export function CitationDocumentPreviewDrawer({
       >
         <div className="flex min-w-0 items-center gap-2">
           {(!isNarrowLayout || isFullBleedMobile) && <Outlined.File className="size-4 shrink-0 text-blue-500" />}
-          <h2
-            className={cn(
-              'min-w-0 truncate font-semibold text-text-1',
-              isNarrowLayout ? 'text-[14px] leading-5' : 'text-[16px] leading-6',
-            )}
-            title={fileName}
-          >
-            {fileName}
-          </h2>
+          <div className="min-w-0">
+            <h2
+              className={cn(
+                'min-w-0 truncate font-semibold text-text-1',
+                isNarrowLayout ? 'text-[14px] leading-5' : 'text-[16px] leading-6',
+              )}
+              title={fileName}
+            >
+              {fileName}
+            </h2>
+            {/* Touch has no tooltip, so the full folder path the card folds lives here. */}
+            {location ? <p className="truncate text-caption leading-[18px] text-text-3" title={location}>{location}</p> : null}
+          </div>
           {(isNarrowLayout || showDesktopDownload) && (
             <button
               type="button"

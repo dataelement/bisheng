@@ -164,12 +164,26 @@ class SetPinRequest(BaseModel):
     is_pinned: bool = Field(..., description="Whether to pin the channel")
 
 
+class ChannelSourcePreviewResponse(BaseModel):
+    id: str
+    source_name: str
+    source_icon: str | None = None
+
+
 class ChannelItemResponse(BaseModel):
     """Channel List Item Response"""
 
     id: str = Field(..., description="Channel ID")
     name: str = Field(..., description="Channel Name")
+    description: str | None = Field(None, description="Channel Description/Brief")
+    creator_name: str | None = Field(None, description="Channel Creator Name")
+    creator_avatar: str | None = Field(None, description="Current avatar URL of the channel creator")
     source_list: list[str] = Field(default_factory=list, description="Data Source List")
+    source_previews: list[ChannelSourcePreviewResponse] | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Display metadata for the first three distinct sources of a followed channel",
+    )
     visibility: ChannelVisibilityEnum = Field(..., description="Channel Visibility")
     is_released: bool = Field(default=False, description="Whether the channel is released")
     latest_article_update_time: datetime | None = Field(None, description="Channel Latest Article Update Time")
