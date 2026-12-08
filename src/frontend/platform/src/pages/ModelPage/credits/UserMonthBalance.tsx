@@ -1,7 +1,7 @@
 import { getUserCredits } from "@/controllers/API/modelPricing";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { USER_CREDITS_QUERY_KEY } from "./UserCreditsCard";
+import { USER_CREDITS_QUERY_KEY } from "@/pages/SystemPage/dsh/UserCreditsCard";
 
 interface UserMonthBalanceProps {
   userId: number;
@@ -27,8 +27,8 @@ export function UserMonthBalance({ userId, ruleCredits, ruleEnabled }: UserMonth
     const placeholder = query.isLoading ? "…" : "—";
     return (
       <>
-        <td className="tabular-nums text-muted-foreground">{placeholder}</td>
-        <td className="tabular-nums text-muted-foreground">{placeholder}</td>
+        <td className="pr-6 text-right tabular-nums text-muted-foreground">{placeholder}</td>
+        <td className="pr-6 text-right tabular-nums text-muted-foreground">{placeholder}</td>
       </>
     );
   }
@@ -38,8 +38,8 @@ export function UserMonthBalance({ userId, ruleCredits, ruleEnabled }: UserMonth
   const overdrawn = !credits.unlimited && used > limit;
   return (
     <>
-      <td className="tabular-nums">{number.format(used)}</td>
-      <td className="tabular-nums">
+      <td className="pr-6 text-right tabular-nums">{number.format(used)}</td>
+      <td className="pr-6 text-right tabular-nums">
         {credits.unlimited ? t("dsh.unified.creditsUnlimited") : number.format(Number(credits.remaining))}
         {overdrawn && (
           <span className="block text-xs text-amber-600">

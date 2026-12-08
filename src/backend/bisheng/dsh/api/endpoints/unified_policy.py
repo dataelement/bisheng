@@ -113,7 +113,7 @@ async def policy_subjects(
 
 @router.put("/admin/credit-rules/{subject_type}/{subject_id}")
 async def save_credit_rule(
-    subject_type: Literal["DEPARTMENT", "ROLE", "USER"],
+    subject_type: Literal["DEPARTMENT", "GROUP", "USER"],
     subject_id: UserId,
     body: CreditRuleInput,
     user=Depends(admin_user),
