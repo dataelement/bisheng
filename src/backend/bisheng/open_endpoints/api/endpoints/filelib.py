@@ -42,6 +42,7 @@ from bisheng.knowledge.domain.repositories.interfaces.knowledge_file_repository 
 from bisheng.knowledge.domain.services.knowledge_service import KnowledgeService
 from bisheng.knowledge.domain.services.knowledge_space_chat_service import KnowledgeSpaceChatService
 from bisheng.knowledge.domain.services.knowledge_space_service import KnowledgeSpaceService
+from bisheng.open_api.domain.context import get_current_open_api_principal
 from bisheng.open_api.domain.scopes import open_api_scope
 from bisheng.open_endpoints.domain.schemas.filelib import (
     APIAddQAParam,
@@ -126,6 +127,23 @@ def _decode_qa_answers(value: object) -> list[str] | None:
     return answers
 
 
+def _reject_remote_sources_for_personal_token(*, file_url: str | None, callback_url: str | None) -> None:
+    """个人令牌只能上传文件本身。
+
+    ``file_url`` 会让服务器去请求任意网址、甚至读服务器本地路径，``callback_url`` 会让工作进程向任意地址回发请求；
+    这两个能力在 MCP 路径上有域名白名单和公网地址检查，HTTP 路径没有。个人令牌是最低信任的凭据，不给这两个能力。
+    服务账号保持原有行为。
+    """
+    principal = get_current_open_api_principal()
+    if principal is None or principal.actor_kind != "natural_person":
+        return
+    if file_url or callback_url:
+        raise HTTPException(
+            status_code=400,
+            detail="personal tokens may only upload the file itself; file_url and callback_url are not accepted",
+        )
+
+
 def _build_space_service(
     request: Request,
     login_user,
@@ -149,7 +167,7 @@ def _build_space_service(
 
 
 @router.post("/", status_code=200)
-@open_api_scope("knowledge:write")
+@open_api_scope("knowledge:write", pat=True)
 async def create(
     request: Request,
     knowledge: KnowledgeCreate,
@@ -198,7 +216,7 @@ async def create(
 
 
 @router.put("/", status_code=200)
-@open_api_scope("knowledge:write")
+@open_api_scope("knowledge:write", pat=True)
 async def update_knowledge(
     *,
     request: Request,
@@ -232,7 +250,7 @@ async def update_knowledge(
 
 
 @router.get("/", status_code=200)
-@open_api_scope("knowledge:read")
+@open_api_scope("knowledge:read", pat=True)
 async def get_knowledge(
     *,
     request: Request,
@@ -332,7 +350,7 @@ async def clear_knowledge_files(
 
 
 @router.post("/file/{knowledge_id}")
-@open_api_scope("knowledge:write")
+@open_api_scope("knowledge:write", pat=True)
 async def upload_file(
     request: Request,
     knowledge_id: int,
@@ -369,6 +387,7 @@ async def upload_file(
     ignored). Knowledge space (3) → ``KnowledgeSpaceService.add_file`` which
     natively places the file under ``parent_id`` (must exist, else 18010).
     """
+    _reject_remote_sources_for_personal_token(file_url=file_url, callback_url=callback_url)
     if file:
         file_name = file.filename
         if not file_name:
@@ -446,7 +465,7 @@ def delete_file_batch_api(request: Request, file_ids: list[int]):
 
 
 @router.get("/file/list", status_code=200)
-@open_api_scope("knowledge:read")
+@open_api_scope("knowledge:read", pat=True)
 async def get_filelist(
     request: Request,
     knowledge_id: int,
@@ -718,7 +737,7 @@ def detail_qa(*, id: int):
 
 
 @router.post("/retrieve")
-@open_api_scope("knowledge:read")
+@open_api_scope("knowledge:read", pat=True)
 async def retrieve_chunks(
     request: Request,
     req: RetrieveReq,

@@ -33,6 +33,13 @@ class OpenApiTenantSetting(SQLModelSerializable, table=True):
         default=DEFAULT_PAT_DATA_SCOPE,
         sa_column=Column(String(32), nullable=False, server_default=text("'all_visible'")),
     )
+    # 279.5.2: whether the MCP slot may carry ``knowledge:write``. Default off:
+    # a leaked token must not be able to change a knowledge base until the
+    # tenant admin opts in.
+    pat_write_enabled: bool = Field(
+        default=False,
+        sa_column=Column(Boolean, nullable=False, server_default=text("0")),
+    )
     update_time: datetime | None = Field(
         default=None,
         sa_column=Column(DateTime, nullable=False, server_default=UPDATE_TIME_SERVER_DEFAULT),

@@ -11,6 +11,7 @@ import { AppNumType } from "../types/app";
 import RouteErrorBoundary from "./RouteErrorBoundary";
 import EditorPage from "@/pages/Dashboard/editor";
 import SharePage from "@/pages/Dashboard/share";
+import McpAuthorized from "@/pages/McpAuthorized";
 
 // 异步加载页面组件
 const Templates = lazy(() => import("@/pages/BuildPage/appTemps"));
@@ -70,6 +71,8 @@ const RedirectToClient = () => {
 
 const privateRouter = [
   { path: "/robot-debug", element: <RobotDebugPage />, errorElement: <RouteErrorBoundary /> },
+  // 千问办公「连接」授权完成页：网关把授权标签带到这里，页面把授权码交给千问本地回调
+  { path: "/mcp-authorized", element: <McpAuthorized />, errorElement: <RouteErrorBoundary /> },
   { path: "/", element: <RedirectToExternalLink /> },
   {
     path: "/",

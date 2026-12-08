@@ -13,6 +13,7 @@ from bisheng.common.errcode.open_api import (
     OpenApiEndpointUnregisteredError,
     OpenApiScopeMissingError,
     PersonalTokenDisabledError,
+    PersonalTokenEndpointNotAllowedError,
 )
 from bisheng.common.services.config_service import settings
 from bisheng.core.context.tenant import DEFAULT_TENANT_ID, current_tenant_id, visible_tenant_ids
@@ -36,6 +37,7 @@ from bisheng.permission.application.identity import (
 from bisheng.permission.domain.services.permission_action_service import PermissionActor
 
 OPEN_API_PRINCIPAL_SCOPE_KEY = "open_api_principal"
+PERSONAL_TOKEN_WRITE_SCOPE = "knowledge:write"
 BeforeIdentityCheck = Callable[[], Awaitable[None]]
 CredentialValidator = Callable[[str | None], Awaitable[OpenApiPrincipal]]
 
@@ -77,6 +79,15 @@ async def open_api_access_context(
             if not tenant_policy.enabled:
                 raise PersonalTokenDisabledError()
             pat_data_scope = tenant_policy.data_scope
+            if marker is not None and not marker.pat_allowed:
+                raise PersonalTokenEndpointNotAllowedError()
+            # 279.5.2: the tenant switch decides whether a personal token may write. It is checked on every
+            # call, so turning it off takes effect for tokens that were already issued with the write scope.
+            # ``getattr``: policy objects built by older callers carry no such field, which reads as off.
+            if not getattr(tenant_policy, "write_enabled", False) and principal.has_scope(PERSONAL_TOKEN_WRITE_SCOPE):
+                principal = principal.model_copy(update={"scopes": principal.scopes - {PERSONAL_TOKEN_WRITE_SCOPE}})
+                if connection_scope is not None:
+                    connection_scope[OPEN_API_PRINCIPAL_SCOPE_KEY] = principal
 
         if marker is None:
             raise OpenApiEndpointUnregisteredError()

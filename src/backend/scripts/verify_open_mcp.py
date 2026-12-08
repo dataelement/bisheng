@@ -52,9 +52,19 @@ READ_ONLY_TOOL_NAMES = frozenset(
         "bisheng_knowledge_file_list",
     }
 )
+# 个人令牌在租户写开关打开、令牌带写权限时可见的工具：3 个读 + 创建、更新、上传；删除类始终不开放
+PERSONAL_TOKEN_WRITE_TOOL_NAMES = READ_ONLY_TOOL_NAMES | frozenset(
+    {
+        "bisheng_knowledge_create",
+        "bisheng_knowledge_update",
+        "bisheng_knowledge_file_upload",
+    }
+)
+
 EXPECTED_PROFILES = {
     "full": EXPECTED_TOOL_NAMES,
     "pat": READ_ONLY_TOOL_NAMES,
+    "pat-write": PERSONAL_TOKEN_WRITE_TOOL_NAMES,
     "scope-filtered": None,
 }
 
