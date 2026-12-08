@@ -10,8 +10,6 @@ import { DshManagement } from './index'
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, values?: Record<string, unknown>) => key === 'dsh.seatSummary' ? `Seats ${values?.assigned} / ${values?.limit}` : key }) }))
 vi.mock('@/controllers/API/dshSettings', () => ({ getDshBrowserConfig: vi.fn(), saveDshManagementSettings: vi.fn() }))
 vi.mock('@/contexts/userContext', async () => ({ userContext: (await import('react')).createContext({ user: { role: 'admin' } }) }))
-vi.mock('./CreditRulesView', () => ({ CreditRulesView: () => <p>credit-content</p> }))
-vi.mock('./CreditSettingsPanel', () => ({ CreditSettingsPanel: () => <p>credit-settings</p> }))
 vi.mock('./OperationStatus', () => ({ OperationStatus: () => null }))
 
 let queryClient: QueryClient
@@ -29,20 +27,16 @@ beforeEach(() => {
 })
 
 describe('DSH deployment and business settings', () => {
-    it('opens credit settings by default and keeps access settings in their own section', async () => {
+    it('opens access settings by default; credit settings moved to the model menu (F030)', async () => {
         vi.mocked(getDshBrowserConfig).mockResolvedValue({ management_enabled: true, enabled: true, download_url: null, launch_url: 'dsh-desktop://login' })
-        const { rerender } = renderManagement()
-        expect(await screen.findByText('credit-content')).toBeInTheDocument()
-        expect(screen.queryByRole('textbox', { name: /dsh.launchAddress/ })).toBeNull()
-        rerender(<QueryClientProvider client={queryClient}><DshManagement section="access" /></QueryClientProvider>)
-        expect(screen.getByRole('textbox', { name: /dsh.launchAddress/ })).toBeInTheDocument()
-        expect(screen.queryByText('credit-content')).toBeNull()
+        renderManagement()
+        expect(await screen.findByRole('textbox', { name: /dsh.launchAddress/ })).toBeInTheDocument()
+        expect(screen.queryByText('dsh.pricing.settings')).toBeNull()
     })
     it('keeps settings accessible while business is disabled and avoids license/seat calls', async () => {
         renderManagement()
         await screen.findByRole('textbox', { name: /dsh.launchAddress/ })
         expect(screen.queryByRole('switch')).toBeNull()
-        expect(screen.queryByText('credit-content')).toBeNull()
     })
     it('does not render management when deployment is disabled', async () => {
         vi.mocked(getDshBrowserConfig).mockResolvedValue({ management_enabled: false, enabled: false, download_url: null, launch_url: 'dsh-desktop://login' })
@@ -89,10 +83,11 @@ describe('DSH deployment and business settings', () => {
     })
     it('removes active management content on a fresh disabled response', async () => {
         vi.mocked(getDshBrowserConfig).mockResolvedValueOnce({ management_enabled: true, enabled: true, download_url: null, launch_url: 'dsh-desktop://login' })
+            .mockResolvedValue({ management_enabled: false, enabled: false, download_url: null, launch_url: 'dsh-desktop://login' })
         renderManagement()
-        await screen.findByText('credit-content')
+        await screen.findByRole('textbox', { name: /dsh.launchAddress/ })
         await act(async () => { notifyDshBrowserConfigChanged() })
-        await waitFor(() => expect(screen.queryByText('credit-content')).toBeNull())
-        expect(screen.getByRole('textbox', { name: /dsh.launchAddress/ })).toBeTruthy()
+        await waitFor(() => expect(screen.queryByRole('textbox', { name: /dsh.launchAddress/ })).toBeNull())
+        expect(screen.getByText('dsh.managementUnavailable')).toBeInTheDocument()
     })
 })

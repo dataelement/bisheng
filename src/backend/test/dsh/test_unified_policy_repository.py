@@ -1,8 +1,10 @@
 import pytest
+from sqlalchemy import text
 from sqlmodel import Session, select
 
 from bisheng.common.errcode.dsh import DshOperationConflictError
 from bisheng.core.context.tenant import current_tenant_id, set_current_tenant_id
+from bisheng.database.models.group import Group
 from bisheng.database.models.tenant import Tenant
 from bisheng.dsh.domain.models.unified_policy import (
     CreditRule,
@@ -20,25 +22,33 @@ from bisheng.dsh.domain.schemas.unified_policy import (
 )
 from bisheng.dsh.domain.services.legacy_credit_migration import migrate_legacy_credits
 from test.dsh.test_subject_policy import subject_store as subject_store
+from test.fixtures.table_definitions import TABLE_USERGROUP
 
 
 @pytest.fixture
 def store(subject_store):
-    for model in (CreditRule, ModelVisibility, PersonalLedgerState, UnifiedPolicyAudit):
+    for model in (CreditRule, ModelVisibility, PersonalLedgerState, UnifiedPolicyAudit, Group):
         model.__table__.create(subject_store)
+    # The ORM table has a composite primary key with autoincrement, which SQLite cannot create.
+    with subject_store.begin() as connection:
+        connection.exec_driver_sql(TABLE_USERGROUP)
     from bisheng.core.database.tenant_filter import register_tenant_filter_events
 
     register_tenant_filter_events()
     return subject_store
 
 
-def test_nested_department_and_role_use_one_personal_allowance(store):
+def test_nested_department_and_group_use_one_personal_allowance(store):
     with Session(store) as session, session.begin():
+        session.add(Group(id=41, group_name="试点组", tenant_id=2))
+        session.flush()
+        session.execute(text("INSERT INTO usergroup (user_id, group_id, tenant_id) VALUES (20, 41, 2)"))
+        session.flush()
         repo = UnifiedPolicyRepository(session)
         repo.save_visibility(7, 20, ModelVisibilityInput(version=0, subjects=[PolicySubject(kind="DEPARTMENT", id=10)]))
         repo.save_visibility(8, 20, ModelVisibilityInput(version=0, everyone=True))
         repo.save_rule(PolicySubject(kind="DEPARTMENT", id=10), 20, CreditRuleInput(version=0, monthly_credits="500"))
-        repo.save_rule(PolicySubject(kind="ROLE", id=41), 20, CreditRuleInput(version=0, monthly_credits="800"))
+        repo.save_rule(PolicySubject(kind="GROUP", id=41), 20, CreditRuleInput(version=0, monthly_credits="800"))
         policy = repo.effective(20)
         assert policy.allowed_model_ids == [7, 8]
         assert policy.monthly_token_limit == 800_000_000

@@ -14,6 +14,7 @@ from sqlmodel import Session, SQLModel
 
 from bisheng.core.context.tenant import current_tenant_id
 from bisheng.database.models.department import Department, UserDepartment
+from bisheng.database.models.group import Group
 from bisheng.database.models.role import Role
 from bisheng.database.models.tenant import Tenant, UserTenant
 from bisheng.dsh.domain.models.admin_operation import DshAdminOperation
@@ -109,6 +110,18 @@ def ledger_db(tmp_path):
         Column("create_time", DateTime),
         Column("update_time", DateTime),
     )
+    # F030: allowances follow user groups, so the policy reads group membership.
+    group_member_table = Table(
+        "usergroup",
+        MetaData(),
+        Column("id", Integer, primary_key=True),
+        Column("user_id", Integer),
+        Column("group_id", Integer),
+        Column("is_group_admin", Integer, default=0),
+        Column("tenant_id", Integer),
+        Column("create_time", DateTime),
+        Column("update_time", DateTime),
+    )
     tables = [
         Tenant.__table__,
         User.__table__,
@@ -117,6 +130,8 @@ def ledger_db(tmp_path):
         UserDepartment.__table__,
         Role.__table__,
         role_table,
+        Group.__table__,
+        group_member_table,
         CreditRule.__table__,
         ModelVisibility.__table__,
         PersonalLedgerState.__table__,
