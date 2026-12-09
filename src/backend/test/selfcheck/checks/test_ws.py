@@ -620,6 +620,8 @@ class FakeMemory:
         self.items = {}
         self.index_state = "ok"
         self.cleared = 0
+        self.indexed = 0
+        self.index_ok_after = None
 
     async def add_manual(self, mctx, content):
         self.items["m1"] = content
@@ -630,6 +632,11 @@ class FakeMemory:
 
     async def get_items(self, mctx, ids):
         return [SimpleNamespace(id=i, index_state=self.index_state) for i in ids if i in self.items]
+
+    async def index_items(self, mctx, items):
+        self.indexed += 1
+        if self.index_ok_after is not None and self.indexed >= self.index_ok_after:
+            self.index_state = "ok"
 
     async def search(self, mctx, query):
         return [SimpleNamespace(item_id=i) for i, text in self.items.items() if query in text]
@@ -645,6 +652,7 @@ def mem(monkeypatch):
     monkeypatch.setattr(memory, "memory_ctx", lambda bot: SimpleNamespace(tenant_id=1))
     monkeypatch.setattr(memory, "memory_service", lambda: fake)
     monkeypatch.setattr(memory, "search_service", lambda: fake)
+    monkeypatch.setattr(memory, "INDEX_RETRY_PAUSE", 0)
     return fake
 
 
@@ -654,9 +662,18 @@ async def test_ws008_writes_indexes_and_finds_a_memory(mem, ctx):
     assert mem.cleared == 1
 
 
+async def test_ws008_indexes_a_pending_memory_again_as_reconcile_does(mem, ctx):
+    # Fresh install: the first write also creates the ES index and Milvus collection and times out.
+    mem.index_state = "pending"
+    mem.index_ok_after = 2
+    assert await memory.ws_008_memory_write(ctx) is None
+    assert mem.indexed == 2
+
+
 async def test_ws008_failures(mem, monkeypatch, ctx):
     mem.index_state = "pending"
     assert (await memory.ws_008_memory_write(ctx)).failed_step == "建索引"
+    assert mem.indexed == memory.INDEX_RETRIES
     monkeypatch.setattr(memory, "embedding_model_id", returns(None))
     assert (await memory.ws_008_memory_write(ctx)).failed_step == "准备"
 

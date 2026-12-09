@@ -7,6 +7,7 @@ Every object is named ``selfcheck_<run_no>_...`` and gets a cleanup; the sweeper
 
 import asyncio
 import uuid
+from collections.abc import Callable
 from functools import partial
 
 from bisheng.selfcheck.domain.checks.app import graphs
@@ -179,9 +180,11 @@ def _answer(events) -> str:
     return "\n".join(parts)
 
 
-async def run_workflow(graph: dict, workflow_id: str, user_id: int, user_input: dict) -> str:
+async def run_workflow(graph: dict, workflow_id: str, user_id: int, user_input: dict | Callable[[dict], dict]) -> str:
     """Run a graph on the workflow worker like the evaluation module does (no chat session), answer the first
-    input node with ``user_input`` and return the text the workflow showed the user."""
+    input node with ``user_input`` and return the text the workflow showed the user.
+
+    ``user_input`` may be a function of the node's input schema: a form renames its file fields at run time."""
     from bisheng.worker.workflow.redis_callback import RedisCallback
     from bisheng.worker.workflow.tasks import continue_workflow, execute_workflow, workflow_stateful_worker
     from bisheng.workflow.common.workflow import WorkflowStatus
@@ -196,8 +199,9 @@ async def run_workflow(graph: dict, workflow_id: str, user_id: int, user_input: 
         events = [event async for event in callback.get_response_until_break()]
         status = await callback.async_get_workflow_status() or {}
         if status.get("status") == WorkflowStatus.INPUT.value:
-            node_id = next(e.message.get("node_id") for e in reversed(events) if (e.message or {}).get("node_id"))
-            await callback.async_set_user_input({node_id: user_input})
+            message = next(e.message for e in reversed(events) if (e.message or {}).get("node_id"))
+            answer = user_input(message.get("input_schema") or {}) if callable(user_input) else user_input
+            await callback.async_set_user_input({message["node_id"]: answer})
             await callback.async_set_workflow_status(WorkflowStatus.INPUT_OVER.value)
             continue_workflow.apply_async(args, queue=await workflow_stateful_worker.find_task_node(hash_key))
             events = [event async for event in callback.get_response_until_break()]
@@ -377,14 +381,14 @@ async def input_file_temp_knowledge(ctx):
     async def retained() -> str:
         return TEMP_VECTORS_RETAINED
 
+    def fill_form(schema: dict) -> dict:
+        # The input node renames the file field (file_<random>) and lists the new key in its schema.
+        file_key = next(item["key"] for item in schema.get("value") or [] if item.get("type") == "file")
+        return {graphs.FORM_QUESTION: "自检口令是什么？只回答口令。", file_key: [url]}
+
     ctx.register_cleanup("temp_vectors", workflow_id, retained)
     prepared = await prepare_preview(ctx.bot, workflow_id, graphs.temp_kb_graph(model_id))
-    answer = await run_workflow(
-        prepared.graph,
-        workflow_id,
-        ctx.bot.user_id,
-        {"user_input": "自检口令是什么？只回答口令。", "dialog_files_content": [url]},
-    )
+    answer = await run_workflow(prepared.graph, workflow_id, ctx.bot.user_id, fill_form)
     if code not in answer:
         return Outcome("fail", f"临时知识库没有检索到上传文件的内容，回复是: {answer[:100]!r}", failed_step="检索")
     return None

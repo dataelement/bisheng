@@ -320,6 +320,15 @@ async def test_kb014_fails_when_retry_leaves_the_file_untouched(ctx, world, monk
     assert outcome.status == "fail" and outcome.failed_step == "重试"
 
 
+def test_kb014_broken_file_is_a_zip_without_a_word_part():
+    # Random bytes parse as plain text through LibreOffice; a ZIP with no word/document.xml fails both converters.
+    import zipfile
+    from io import BytesIO
+
+    names = zipfile.ZipFile(BytesIO(space._zip_named_docx())).namelist()
+    assert names and "word/document.xml" not in names
+
+
 async def test_kb014_fails_when_the_broken_file_parses(ctx, world):
     await run("KB-009", ctx)
     outcome = await run("KB-014", ctx)
