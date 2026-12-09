@@ -54,7 +54,7 @@ from bisheng.worker.permission.retry_failed_tuples import (
 )
 from bisheng.worker.resource_reference import sync_reference_root
 from bisheng.worker.runtime_audit.tasks import runtime_audit_export, runtime_audit_reconcile
-from bisheng.worker.selfcheck import selfcheck_probe, write_beat_heartbeat
+from bisheng.worker.selfcheck import execute_selfcheck_run, selfcheck_probe, write_beat_heartbeat
 from bisheng.worker.telemetry.client_usage import sync_active_intervals, sync_client_activity, sync_model_calls
 from bisheng.worker.telemetry.mid_table import (
     sync_mid_app_increment,

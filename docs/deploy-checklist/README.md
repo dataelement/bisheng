@@ -39,6 +39,7 @@
 3. 研发在 `checks.json` 中同步新增或删除的条目，填写 `tier`、`group`、`needs`、`est_seconds`、`ops_key`、`fix_hint` 和实现说明。
 4. 运行 `python3 docs/deploy-checklist/validate.py v3.3.0`，直到输出 `OK`。
 5. 如果后端检查项注册有变化，运行后端的清单双向校验测试 `test/selfcheck/test_registry_matches_checklist.py`（F001 T008）。它要求每个必备、非 `ops` 的条目都已注册。
+6. 把当前版本的 `checks.json` 复制到 `src/backend/bisheng/selfcheck/checks.json`。后端镜像只打包 `src/backend/`，运行时读这份副本；`test/selfcheck/test_runs_api.py` 在两份内容不一致时失败。
 
 ## v3.2.0 的来源
 
