@@ -58,7 +58,8 @@ def test_selection_on_the_real_checklist():
     selected = env_checks.select_env_items(checklist.items(), {spec.id for spec in registry.all_checks()})
     assert selected == [
         "INF-001", "INF-002", "INF-003", "INF-004", "INF-005", "INF-006", "INF-009", "INF-010", "INF-011",
-        "INF-013", "INF-014", "INF-023", "INF-025", "INF-026", "INF-044", "IAM-005", "OPN-002",
+        "INF-012", "INF-013", "INF-014", "INF-023", "INF-025", "INF-026", "INF-030", "INF-044", "IAM-005",
+        "OPN-002",
     ]  # fmt: skip
 
 
