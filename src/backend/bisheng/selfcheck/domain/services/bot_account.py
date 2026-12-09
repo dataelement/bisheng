@@ -7,13 +7,14 @@ in with it, so the password error limit (design §5 pitfall 4) is never exercise
 """
 
 import secrets
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from loguru import logger
 
 from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.errcode.selfcheck import SelfcheckBotNameTakenError
 from bisheng.common.errcode.user import AccountAlreadyExistsError
+from bisheng.common.services.config_service import settings
 from bisheng.core.context.tenant import strict_tenant_filter, tenant_execution_scope
 from bisheng.database.constants import DefaultRole
 from bisheng.open_api.domain.models.api_credential import SUBJECT_KIND_SERVICE_ACCOUNT
@@ -95,7 +96,19 @@ class BotAccount:
         await UserService.clear_error_password_key(user.user_id)
         await _revoke_extra_roles(user.user_id)
         logger.info("[selfcheck run={}] {} enabled user_id={}", run_id, BOT_NAME, user.user_id)
-        return await UserPayload.init_login_user(user.user_id, user.user_name)
+        payload = await UserPayload.init_login_user(user.user_id, user.user_name)
+        # The same web-session reference UserPayload.get_login_user attaches to a browser login.
+        # Queued work (knowledge processing jobs) refuses a web identity without it; release()
+        # bumps token_version, so the reference dies with the run.
+        expires = datetime.now(UTC).replace(tzinfo=None) + timedelta(seconds=settings.cookie_conf.jwt_token_expire_time)
+        payload._runtime_credential_reference = {
+            "kind": "web_session",
+            "user_id": payload.user_id,
+            "tenant_id": payload.tenant_id,
+            "token_version": payload.token_version,
+            "expires_at": expires.isoformat(),
+        }
+        return payload
 
     @classmethod
     async def release(cls, run_id: int) -> list[Retained]:

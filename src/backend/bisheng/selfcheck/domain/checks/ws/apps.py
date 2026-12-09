@@ -141,7 +141,8 @@ async def ws_022_inbox(ctx):
 async def ws_024_app_center(ctx):
     await app_lists(ctx.bot)
     model, _ = await c.default_models()
-    name = f"{ctx.prefix}_assistant"
+    # APP-013 already creates "<prefix>_assistant" in this run; the product refuses a repeated name per owner.
+    name = f"{ctx.prefix}_ws_assistant"
     assistant_id = await create_assistant(ctx.bot, name, model or "")
 
     async def remove() -> None:

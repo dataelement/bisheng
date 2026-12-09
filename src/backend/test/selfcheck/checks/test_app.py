@@ -481,6 +481,44 @@ async def test_assistant_knowledge_without_kb(monkeypatch):
     assert outcome.status == "pass" and "没有验证" in outcome.reason
 
 
+@pytest.mark.asyncio
+async def test_assistant_knowledge_edits_offline(monkeypatch):
+    """The product raises AssistantNotEditError for an online assistant; the check must take it offline first."""
+    from bisheng.api.services.assistant import AssistantService
+    from bisheng.common.errcode.assistant import AssistantNotEditError
+    from bisheng.llm.domain.services import LLMService
+
+    embedding = SimpleNamespace(embed_query=lambda text: [0.1])
+    monkeypatch.setattr(LLMService, "get_knowledge_default_embedding", staticmethod(lambda uid: embedding))
+
+    async def kb(ctx):
+        return SimpleNamespace(id=3)
+
+    live = {"status": 2}
+    calls = []
+
+    async def update_status(request, user, assistant_id, value):
+        live["status"] = value
+        calls.append(("status", value))
+
+    async def update(request, user, req):
+        if live["status"] == 2:
+            raise AssistantNotEditError()
+        calls.append(("update", req.knowledge_list))
+
+    async def ask(*args):
+        assert live["status"] == 2
+        return "文档讲了系统自检"
+
+    monkeypatch.setattr(apps, "_selfcheck_knowledge", kb)
+    monkeypatch.setattr(AssistantService, "update_status", update_status)
+    monkeypatch.setattr(AssistantService, "update_assistant", update)
+    monkeypatch.setattr(apps, "_ask_assistant", ask)
+    common._STATE[1] = {"assistant_id": "a1", "assistant_model": "m1"}
+    assert await run("APP-014") is None
+    assert calls == [("status", 1), ("update", [3]), ("status", 2)]
+
+
 def _patch_workflow_create(monkeypatch, model_id=11, online=2):
     from bisheng.api.services.flow import FlowService
     from bisheng.api.services.workflow import WorkFlowService

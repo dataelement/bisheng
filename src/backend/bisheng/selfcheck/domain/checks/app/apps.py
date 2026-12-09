@@ -251,6 +251,7 @@ async def assistant_chat(ctx):
 async def assistant_knowledge(ctx):
     from bisheng.api.services.assistant import AssistantService
     from bisheng.api.v1.schemas import AssistantUpdateReq
+    from bisheng.database.models.assistant import AssistantStatus
     from bisheng.llm.domain.services import LLMService
 
     bot = ctx.bot
@@ -263,6 +264,8 @@ async def assistant_knowledge(ctx):
     if knowledge is None:
         return Outcome("pass", "embedding 模型可用；本次自检没有解析好的知识库，没有验证助手检索知识库")
     state = run_state(ctx)
+    # The product refuses to edit an online assistant; the UI takes it offline first, then republishes.
+    await AssistantService.update_status(fake_request(), bot, state["assistant_id"], AssistantStatus.OFFLINE.value)
     await AssistantService.update_assistant(
         fake_request(),
         bot,
@@ -274,6 +277,7 @@ async def assistant_knowledge(ctx):
             knowledge_list=[knowledge.id],
         ),
     )
+    await AssistantService.update_status(fake_request(), bot, state["assistant_id"], AssistantStatus.ONLINE.value)
     answer = await _ask_assistant(
         state["assistant_id"], state["assistant_model"], "请根据知识库简要说明文档讲了什么。", bot
     )
