@@ -641,6 +641,35 @@ command from an independent maintenance process/container using the same live
 configuration. If canonical Grant visible projections also need rebuilding,
 use `reconcile_f048_visible_projection.py` instead.
 
+Verification and repeat deployments:
+
+```bash
+PYTHONPATH=./ .venv/bin/python scripts/publish_authorization_model_change.py --verify
+```
+
+The publisher adds code-defined scopes only for resource types the Catalog
+has never scoped, preserving existing narrowed scopes, action policy, standard
+model selections and custom visibility provenance. It publishes through
+CatalogService so SQL actions/models, the full publication checksum, staged
+OpenFGA model tuples and CURRENT markers agree. A matching model with missing
+scopes or an invalid Catalog still requires publication. `--verify` is read-only
+and runs the actual SQL startup checker plus physical OpenFGA discovery; it
+must pass before services restart. Every successful apply also runs this check.
+
+Interrupted PROJECTING/COMMITTED publication resumes with the same code,
+operator and base Catalog; another operator's fence and FAILED_CLOSED remain
+blocked. Expired drafts and changed impact bindings require a new reviewed
+publication, not an overwritten checksum. Publication keys include the base
+Catalog, so repairing a later Catalog under the same model does not reuse an
+older completed draft.
+
+Cost: build and the two pre-commit checks each scan candidate Grants in pages
+of at most 200; their model-impact bindings also read current Grant references.
+No user-by-resource product is enumerated. A no-op checks the small Catalog and
+existing service-account marker sets without scanning Grant impact again.
+The 200/400-Grant regression records scan rows, SQL calls, tuple writes, memory
+and time; local SQLite/in-memory transport timings are not a production window.
+
 ### `cleanup_f048_public_reader_tuples.py`
 
 Audit and delete stale `user:* public_reader -> knowledge_space:<id>` OpenFGA
@@ -1055,51 +1084,32 @@ Exit codes:
 
 ### `upgrade_f048_authorization_model.py` / `.sh`
 
-Makes the F054 **`app`** resource type effective on an environment that has
-**already** run the F048 migration. A fresh install needs nothing — the model is
-built from the constants at first boot — but an existing one needs this, for two
-independent reasons:
-
-- adding `app` changes the authorization-model checksum, so every process boots
-  into `migration_required` and answers 503 for **all** permission checks until
-  the SQL pin is moved deliberately;
-- `permission_action_resource_scope` is written only by the first migration and
-  by a Catalog draft publish, and no `CatalogChangeType` can change an action's
-  `resource_types` — so without a backfill `is_action_effective("app", …)` is
-  false forever and every check raises `InvalidCatalogActionError`.
-
-Four steps: publish (or adopt) the model in the store, insert the new ACTIVE
-`authorization_model_release` and retire the old one, re-point the CURRENT
-`permission_catalog_release`, backfill the `app` scope rows. Steps 2-4 share one
-transaction; step 1 is an HTTP write and cannot join it.
+Compatibility entry point for `publish_authorization_model_change.py` above.
+`plan`, `apply`, and `verify` delegate to the same complete Catalog publisher.
+The old direct SQL update was unsafe: it stored the action checksum as the full
+Catalog checksum, omitted model tuple publication, and verified only the `app`
+action joins. A matching authorization model did not imply a usable Catalog.
 
 ```bash
 cd src/backend/
-export config=config.yaml            # same value the live service runs with
-
-bash scripts/upgrade_f048_authorization_model.sh              # plan — writes nothing
-bash scripts/upgrade_f048_authorization_model.sh apply
+export config=config.yaml
+bash scripts/upgrade_f048_authorization_model.sh plan
+bash scripts/upgrade_f048_authorization_model.sh apply \
+  --confirm-store-id STORE_ID \
+  --confirm-target-model-checksum TARGET_CHECKSUM \
+  --operator-id OPERATOR_USER_ID
 bash scripts/upgrade_f048_authorization_model.sh verify
-bash scripts/upgrade_f048_authorization_model.sh rollback     # re-point SQL back
 ```
 
-Operational notes:
+Copy the Store ID and target checksum from the preceding plan. Stop ingress
+and all API/Worker/Linsight processes and wait for their runtime heartbeats to
+expire before applying. `rollback` and `--allow-live` now fail before any write:
+changing a SQL pin alone cannot roll back the immutable model selected by
+runtime discovery. Use a reviewed forward publication for recovery; do not
+manually edit CURRENT checksums or pointers.
 
-- **Restart every process after `apply` or `rollback`** — API, celery x3, beat,
-  linsight worker. Heartbeats are re-checked every 15 s (TTL 45 s): a process
-  left running fails closed rather than continuing to serve.
-- **Ship the code before adding a new `config.yaml` key.** `load_settings_from_yaml`
-  raises `KeyError` on an unknown top-level key, so adding `app_runtime:` ahead
-  of the code stops the backend from starting.
-- `apply` is idempotent — it locates an existing model by canonical checksum, so
-  a re-run reports `noop` instead of publishing a duplicate. It refuses to run
-  while permission runtime heartbeats are live unless `--allow-live` is given.
-- `rollback` re-points SQL and removes the `app` scope rows. The published model
-  **stays in the store** (OpenFGA models are immutable); it becomes an orphan
-  nobody pins, which is harmless exactly because `apply` matches by checksum.
-
-Exit codes: `0` success, `3` a safety gate blocked progress, `4` unexpected
-runtime failure.
+Exit codes: `0` success, `2` invalid arguments, `3` a safety gate blocked
+progress, `4` unexpected runtime failure.
 
 ### `benchmark_f048_permission_paths.py`
 

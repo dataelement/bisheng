@@ -623,44 +623,38 @@ model A/B 或第二次迁移。迁移失败时保持应用迁移门禁和 F048 r
    `resource_types`**。不补这批行，`is_action_effective(<新类型>, …)` 的 SQL join 永远为假，
    任何 `check_business_action` 都抛 `InvalidCatalogActionError`。
 
-因此存量生效是一个**四步**过程，入口只有一个脚本：
+存量升级统一使用 `scripts/publish_authorization_model_change.py`。
+`upgrade_f048_authorization_model.py` / `.sh` 仅保留 plan/apply/verify 兼容入口，
+不再直接修改 CURRENT 行或原地补 scope。
 
-```text
-src/backend/scripts/upgrade_f048_authorization_model.py   （包装器 .sh，默认 dry-run）
-```
-
-1. **（控制面 HTTP，事务外）** 在同一 Store 内按 canonical checksum 查重后发布新模型 M2；
-   已存在同 checksum 的模型则直接沿用（这也是重跑幂等的根据）。
-2. `authorization_model_release` 插入新 ACTIVE 行（`model_version=f048-v2`、
-   `predecessor_model_id=M1`、重算 `required_relations_checksum`），M1 行置 RETIRED。
-3. CURRENT `permission_catalog_release.required_authorization_model_release_id` 指向新行。
-4. 对目标 action 补 `permission_action_resource_scope(action_id, <新类型>)` 并重算 release checksum。
-
-**步骤 2–4 在同一个 SQL 事务**，中途异常整体回滚；步骤 1 是一次 HTTP 写、进不了 SQL 事务。
-这条边界不是洁癖：只要「指针已改、scope 行没补」这个中间态落了地，所有进程都会加载一份
-「新类型下没有任何 action 生效」的 Catalog，而且这个状态在任何日志里都读起来像"升级成功"。
+发布器按 canonical checksum 发布或沿用不可变模型，为完整 Catalog 建立新草稿，
+保留标准模型的显式动作选择、自定义模型的 F118 可见性来源和既有动作策略；
+仅对目录从未出现的资源类型补齐代码定义的动作范围。随后通过既有 CatalogService
+执行影响核对、SQL 写入 fence、tuple 暂存、模型测试、原子 active 指针切换和 SQL
+完成确认，再退休旧授权模型发布。模型已匹配但 Catalog 缺失范围或完整性失败时，
+也必须完成目录发布，不能直接报告 no-op。
 
 ```bash
 cd src/backend/
-export config=config.yaml     # 必须与线上服务同一个值
-
-bash scripts/upgrade_f048_authorization_model.sh              # plan：只读，什么都不写
-bash scripts/upgrade_f048_authorization_model.sh apply
+export config=config.yaml
+bash scripts/upgrade_f048_authorization_model.sh plan
+bash scripts/upgrade_f048_authorization_model.sh apply \
+  --confirm-store-id STORE_ID \
+  --confirm-target-model-checksum TARGET_CHECKSUM \
+  --operator-id OPERATOR_USER_ID
 bash scripts/upgrade_f048_authorization_model.sh verify
 ```
 
-**三件必须写死的事**：
+apply 前由部署层停止流量及全部 API/Celery/Beat/Linsight 进程，等待旧 ready 心跳
+过期；verify 通过后再启动。verify 使用生产相同的完整 Catalog 派生校验及物理
+OpenFGA 最新模型发现，不能只查动作 join。自己的未过期 PROJECTING/COMMITTED
+操作可沿同一草稿恢复；其他操作的 fence 或 FAILED_CLOSED 不会自动清除。
 
-- **跑完必须重启全部进程**（API / celery×3 / beat / linsight worker）。心跳 15s 复核、TTL 45s，
-  没重启的旧进程不是"还能用"，而是会自行 fail-closed。
-- **先发代码、后往 `config.yaml` 加新键**。旧镜像遇未知顶层键可能直接 `KeyError`
-  拒绝启动；包含未知字段兼容修复的新镜像会警告并忽略，但对应功能仍不会生效。
-- **存量环境先 `plan` 再 `apply`**。
-
-**回滚语义**（别被"事务"两字误导）：`rollback` 子命令把 ACTIVE 指针指回 M1 行、撤掉新类型的
-scope 行，然后同样要重启全部进程。**步骤 1 写进 Store 的 M2 回滚不掉**——OpenFGA 的授权模型
-不可变、不可删，M2 会变成一个没人 pin 的孤儿。这无害，恰恰是因为步骤 1 按 checksum 查重：
-下一次 `apply` 会认领这个孤儿，而不是再发一个。
+已知坑（2026-12-09，109 复现及 `test_authorization_upgrade_catalog.py` 回归）：
+旧脚本把动作 checksum 当成 Catalog 发布 checksum 写回，且漏发模型 tuple，
+造成 verify 成功而 API 启动失败。完整发布 checksum 包含动作、模型和发布来源；
+修复使用正式目录发布，不通过改写校验和绕过启动检查。旧 rollback / --allow-live
+入口已拒绝执行；单改 SQL 指针不能逆转 runtime 发现的不可变模型。
 
 **不要用 `force_write_model`**：它只写 OpenFGA 不写 SQL、不查重（每次重启多一个重复 model）、
 且生产环境禁用——三条各自都足以让它当不了升级手段。

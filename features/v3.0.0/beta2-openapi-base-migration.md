@@ -88,16 +88,16 @@
 4. **手工发代码**（不直接跑 deploy.sh：它先重启再冒烟，此时模型还没发布；且它的 alembic 那行在迁移失败时也打印 `(already at head)`）：`git fetch origin 3.0-vibe && git reset --hard FETCH_HEAD`；`uv.lock` 有依赖变化则 `uv sync --frozen`；`LC_ALL=C .venv/bin/alembic upgrade head` 并**人工看完整输出**，确认到达 `merge_app_factory_beta2_heads`。
 5. **写 `config.yaml`**（先发代码再写键）：加 `open_api:` 块并显式写 `management_ui_enabled: true`；保留 `open_platform.enabled: true` 与 `app_runtime`；删掉 `app_runtime` 里已退役的五个容量键（只告警不拒启，但会误导排障）。
 6. **发布当前代码的 OpenFGA 模型**（执行时为 `f048-v6`，2026-09-16 起同一模型改名 `f048-v5-app`；以 dry-run 的目标 checksum 为准；服务全停、等 45s 心跳过期）：
-   - 两个 dry-run 的目标 checksum 必须一致：`scripts/upgrade_f048_authorization_model.sh plan` 与 `PYTHONPATH=. python scripts/publish_authorization_model_change.py`（后者同时扫描持久 `department:*#subtree_member`，必须为空）；不一致或扫描有命中就停下。
-   - `upgrade_f048_authorization_model.sh apply` → `verify`（发布模型、切 release、回填 `app` 的 action scope；verify 只核 SQL 侧，不依赖部门上下文）。
-   - `publish_authorization_model_change.py --apply --confirm-store-id <id> --confirm-target-model-checksum <sum> --operator-id <id>`，补 `service_account:*` 资源标记（预期 already_current 或完成补齐）。
+   - 运行 `scripts/upgrade_f048_authorization_model.sh plan`（现委托正式发布器，同时扫描持久 `department:*#subtree_member`，必须为空），记录 Store ID 与目标 checksum；扫描有命中就停下。
+   - `upgrade_f048_authorization_model.sh apply --confirm-store-id <id> --confirm-target-model-checksum <sum> --operator-id <id>` → `verify`（兼容入口复用正式发布器，发布完整 Catalog、补新类型 scope，并校验 SQL 完整性及物理 OpenFGA 模型）。
+   - 兼容入口已同时补齐并验证 `service_account:*` 资源与 Catalog 标记，无需重复调用另一脚本。
    - ⚠️ 不是 `--allow-model-upgrade`（那是 `reconcile_f048_visible_projection.py` 的参数）。v4 与两个 v5 各缺一块：缺 `app` 则托管应用 ReBAC 全部失效，缺 contextual 部门成员则注入的临时 tuple 被拒、依赖部门的判定全部 19002。
 7. **前端**：`pnpm install --frozen-lockfile` → `bash /opt/bisheng-ops/rebuild-web-13000.sh`（client 与 platform 都建，先建 `build.new` 再原子 mv）→ 重启手工起的 vite dev（4102 / 4103，pgrep pattern 写进脚本文件）。
 8. **起服务**：`bash /opt/bisheng-ops/deploy.sh`——fetch 与 alembic 都是 no-op，重启 8 个服务（**已包含 runtime-manager 与 app-proxy**）并跑 smoke；smoke 跑早了就等 API active 后单独重跑。
 9. **恢复服务账号与密钥（持有人无感）**：两套实现的密钥存法完全一致（`sha256(明文)`、`bs-sak-` 前缀、43 位密钥体），所以**不要重签**。先在管理面按快照建出 11 个账号（名称 / 描述 / 归属人），再在一个事务里：把 `service_account.id` / `create_time` / `update_time` 改回旧值（id = 旧 `user_id`，新表无外键引用）→ 把备份里的 `api_credential` 行原样插回（原 id、哈希、`last4`、名称、scopes、`last_used_at`、`create_time`，列名显式列出）。存量 scopes 只在签发 / 编辑时校验，保留 `model:invoke` / `identity:read` 不影响调用。脚本见 114 备份目录 `restore_original_sa_114.py`。
 10. **验收**：`/api/v1/env` 三个开关为 true、`runtime-status` 正常、在线容器仍 healthy；**非管理员**经部门授权打开托管应用（验 v6 部门成员语义），无权限者被拒；CLI `login → deploy → client 审批 → 非管理员访问新版本 → logs`。
 
-**回滚**：停服 → `upgrade_f048_authorization_model.sh rollback` → 用两份 dump 恢复两个库 → 代码回 `969897df5` 并恢复原 `config.yaml` → 恢复前端 `build` 备份 → 重启。
+**回滚**：停服 → 用两份配对 dump 恢复两个库（旧脚本的原地 rollback 已拒绝，不能仅回退 SQL pin） → 代码回 `969897df5` 并恢复原 `config.yaml` → 恢复前端 `build` 备份 → 重启。
 
 ---
 

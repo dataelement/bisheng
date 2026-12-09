@@ -278,3 +278,15 @@ F054-B1 修订：宿主 unit 为规则漂移的实际消费者，先修复并配
 - 增量迁移 `v310_host_isolation_descriptor` 只为已有表添加 nullable JsonType 字段，不回填旧报告。升级顺序为 backend/schema → 宿主工具与匹配的 manager；没有 descriptor 的旧报告继续按登记摘要精确验证。
 
 验证与未覆盖范围见 [本次修复记录](../../../docs/reviews/runtime-host-isolation-ip-refresh-20261203.md)。本次不部署生产。
+
+
+### 2026-12-09 存量授权模型升级入口修复
+
+T017 的旧脚本不再原地改 CURRENT 校验和、授权模型指针或 action scope；兼容入口
+委托 `publish_authorization_model_change.py` 的正式 Catalog 发布流程。动作和完整目录
+checksum 不同，且新增资源类型可能改变模型派生结果；只补 SQL 后报告 verify 成功
+不能证明 API 可启动。现保留原动作策略、标准模型选择和自定义可见性来源，发布新
+Catalog 后验证完整 SQL 状态和物理 OpenFGA 发现。命令、停服与恢复要求见
+[权限架构](../../../docs/architecture/10-permission-rbac.md)及
+[脚本说明](../../../src/backend/scripts/README.md)。回归使用真实 SQLite Catalog
+发布器和内存模型语义执行器；不代表真实 MySQL/DM8/OpenFGA 验收。

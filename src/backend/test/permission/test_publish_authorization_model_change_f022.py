@@ -129,10 +129,20 @@ async def test_verify_reads_the_runtime_catalog_and_writes_nothing(monkeypatch, 
     monkeypatch.setattr(
         cli, "SqlPermissionControlState", lambda: SimpleNamespace(current_catalog=AsyncMock(return_value=catalog))
     )
+    catalog.store_id = "test-store"
+    catalog.model_id = "test-model"
+    monkeypatch.setattr(
+        cli,
+        "discover_openfga_runtime",
+        AsyncMock(return_value=SimpleNamespace(model_id=catalog.model_id, model_checksum=catalog.model_checksum)),
+    )
     publish = AsyncMock()
     monkeypatch.setattr(cli, "_publish_catalog_cutover", publish)
     monkeypatch.setattr(cli, "_activate_model_release", publish)
-    assert await cli.execute(cli.parse_args(["--verify"]), live_settings=SimpleNamespace()) == cli.EXIT_OK
+    assert (
+        await cli.execute(cli.parse_args(["--verify"]), live_settings=SimpleNamespace(openfga=SimpleNamespace()))
+        == cli.EXIT_OK
+    )
     assert '"verified": true' in capsys.readouterr().out
     publish.assert_not_awaited()
 

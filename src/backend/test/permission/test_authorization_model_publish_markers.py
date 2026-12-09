@@ -155,6 +155,11 @@ def publication(monkeypatch):
         cli, "load_service_account_catalog_markers", AsyncMock(side_effect=lambda: state.catalog_markers)
     )
     monkeypatch.setattr(cli, "_assert_apply_window", state.window)
+    monkeypatch.setattr(cli, "_catalog_problems", AsyncMock(return_value=[]))
+    monkeypatch.setattr(cli, "_verify", AsyncMock(return_value=cli.EXIT_OK))
+    monkeypatch.setattr(
+        cli, "SqlCatalogState", lambda: SimpleNamespace(release_for_idempotency=AsyncMock(return_value=None))
+    )
     monkeypatch.setattr(cli, "_authorization_release_id", AsyncMock(return_value=5))
     monkeypatch.setattr(cli, "_activate_model_release", state.activate)
     monkeypatch.setattr(cli, "_publish_catalog_cutover", state.cutover)
