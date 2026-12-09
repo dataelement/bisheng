@@ -31,6 +31,13 @@ def find_in_build_list(page, ui, name: str) -> None:
     page.get_by_test_id("build-app-card").filter(has_text=name).wait_for()
 
 
+def _open_section(page, testid: str) -> None:
+    """Expand a collapsed section of the settings column; its content is not rendered while closed."""
+    trigger = page.get_by_test_id(testid)
+    if trigger.get_attribute("data-state") != "open":
+        trigger.click()
+
+
 def _add_time_tool(page) -> None:
     sheet = page.get_by_test_id("tools-sheet")
     sheet.wait_for()
@@ -61,11 +68,16 @@ def assistant_build_and_publish(ui):
     with ui.step("等待助手画像生成"):
         page.get_by_test_id("assistant-prompt").wait_for()
         page.get_by_test_id("assistant-prompt-generating").wait_for(state="hidden", timeout=PORTRAIT_TIMEOUT_MS)
-        if not page.get_by_test_id("assistant-model-select").inner_text().strip():
-            raise CaseFailed("助手没有默认选中模型, 请在系统模型设置中设置助手默认模型")
+    with ui.step("确认模型已默认选中"):
+        _open_section(page, "assistant-model-section")
+        try:
+            expect(page.get_by_test_id("assistant-model-select")).to_have_attribute("data-selected", "true")
+        except AssertionError:
+            raise CaseFailed("助手没有默认选中模型, 请在系统模型设置中设置助手默认模型") from None
     with ui.step("挂载时间工具"):
         page.get_by_test_id("assistant-tool-add").click()
         _add_time_tool(page)
+        _open_section(page, "assistant-tool-section")
         expect(page.get_by_test_id("assistant-tool-row")).not_to_have_count(0)
     with ui.step("调试对话"):
         messages = page.get_by_test_id("chat-message-list")

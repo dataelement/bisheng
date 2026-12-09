@@ -1,7 +1,9 @@
 """E2E-065: the super administrator builds the smallest workflow on the canvas, debugs the LLM node, runs it and takes it online.
 
-Acts as the admin who started the run. Nodes are dragged from the palette and wired
-start → input → LLM → output → end; variables are inserted through the "{x}" picker. The workflow
+Acts as the admin who started the run. A blank workflow holds only the start node, so input, LLM,
+output and end are dragged from the palette and wired start → input → LLM → output → end;
+variables are inserted through the "{x}" picker. The canvas is zoomed out first so that the five
+nodes fit side by side in one row of the 1440 px viewport without covering each other's handles. The workflow
 is named ``<prefix>_ui_workflow`` and deleted at run end. Node ids are ``<type>_<random>``,
 so the variable picker is matched by testid prefix.
 """
@@ -13,8 +15,13 @@ from bisheng.selfcheck.ui_checks._common import REPLY_TIMEOUT, by_prefix, track_
 from bisheng.selfcheck.ui_checks.ctx import CaseFailed
 from bisheng.selfcheck.ui_checks.round1_assistant_build import find_in_build_list, open_template
 
-NEW_NODES = ("input", "llm", "output")
 CHAIN = ("start", "input", "llm", "output", "end")
+# Slot of each new node, in node widths from the start node: output and end left of it, input and LLM right.
+SLOTS = {"output": -2, "end": -1, "input": 1, "llm": 2}
+SLOT_STEP = 1.6
+# Zoomed-out node width that lets four slots fit around the start node.
+MAX_NODE_WIDTH = 150
+MAX_ZOOM_CLICKS = 6
 RUN_TIMEOUT_MS = 120_000
 
 
@@ -31,6 +38,34 @@ def _connect(page, source: str, target: str) -> None:
     page.mouse.down()
     page.mouse.move(end["x"] + end["width"] / 2, end["y"] + end["height"] / 2, steps=10)
     page.mouse.up()
+
+
+def _zoom_out(page) -> dict:
+    """Click "zoom out" until the start node is narrow enough; return its box."""
+    start = _node(page, "start")
+    box = start.bounding_box()
+    for _ in range(MAX_ZOOM_CLICKS):
+        if box and box["width"] <= MAX_NODE_WIDTH:
+            break
+        page.get_by_test_id("flow-zoom-out").click()
+        page.wait_for_timeout(500)  # the zoom animates for 300 ms
+        box = start.bounding_box()
+    if not box or box["width"] > MAX_NODE_WIDTH:
+        raise CaseFailed("画布缩小后开始节点仍然过宽, 无法放下新节点")
+    return box
+
+
+def _drop_nodes(page) -> None:
+    start = _zoom_out(page)
+    canvas = page.get_by_test_id("flow-canvas")
+    frame = canvas.bounding_box()
+    step = start["width"] * SLOT_STEP
+    # Below the node headers, clear of the palette tooltips at the top of the sidebar.
+    y = start["y"] + start["height"] * 0.4 - frame["y"]
+    for node_type, slot in SLOTS.items():
+        x = start["x"] + slot * step - frame["x"]
+        page.get_by_test_id(f"flow-palette-{node_type}").drag_to(canvas, target_position={"x": x, "y": y})
+        _node(page, node_type).wait_for()
 
 
 def _insert_var(page, node_type: str, param: str, from_type: str, var: str) -> None:
@@ -51,13 +86,8 @@ def workflow_build_and_publish(ui):
         track_admin_app(ui, "workflow", name)
         page.get_by_test_id("app-create-submit").click()
         _node(page, "start").wait_for()
-    with ui.step("拖入输入、大模型、输出节点"):
-        anchor = _node(page, "start")
-        for i, node_type in enumerate(NEW_NODES):
-            page.get_by_test_id(f"flow-palette-{node_type}").drag_to(
-                anchor, target_position={"x": 420 * (i + 1), "y": 40}
-            )
-            _node(page, node_type).wait_for()
+    with ui.step("拖入输入、大模型、输出、结束节点"):
+        _drop_nodes(page)
     with ui.step("连线"):
         for source, target in pairwise(CHAIN):
             _connect(page, source, target)

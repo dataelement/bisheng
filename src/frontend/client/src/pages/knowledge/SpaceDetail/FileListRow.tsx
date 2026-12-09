@@ -456,6 +456,7 @@ export function FileListRow({
                   </Tag>
                 )}
               <FileName
+                data-testid="kspace-file-name"
                 type={embeddedPreview ? "button" : undefined}
                 className={cn(
                   "min-w-0 truncate text-sm leading-[22px]",

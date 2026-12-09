@@ -35,7 +35,7 @@ GRANT_WAIT = 10.0
 # ---- seams the tests replace ----------------------------------------------------
 
 
-async def _create_space(admin, name: str, auth_type: AuthTypeEnum) -> int:
+async def _create_space(admin, name: str, auth_type: AuthTypeEnum, is_released: bool = False) -> int:
     from bisheng.selfcheck.domain.checks.kb import _support as kb
 
     async with kb.space_service(admin) as svc:
@@ -43,6 +43,7 @@ async def _create_space(admin, name: str, auth_type: AuthTypeEnum) -> int:
             name=name,
             description="系统自检临时数据, 自检结束自动删除",
             auth_type=auth_type,
+            is_released=is_released,  # "publish to the square"; only a released space is listed there
             skip_user_limit=True,  # the administrator's own space quota stays untouched
         )
     return space.id

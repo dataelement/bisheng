@@ -16,7 +16,8 @@ export default function ModelSelect({ type = 'assistant', modelType = 'llm', val
         [modelType, llmOptions, embeddings, value, t],
     )
 
-    return <Select
+    // The wrapper carries the testid so the selfcheck can read whether a model is selected.
+    return <div data-testid="assistant-model-select" data-selected={value != null && value !== '' ? 'true' : 'false'}><Select
         {...selectLabels}
         className="w-full"
         options={options}
@@ -26,6 +27,5 @@ export default function ModelSelect({ type = 'assistant', modelType = 'llm', val
         onChange={(v) => onChange(v == null ? null : String(v))}
         placeholder={t('build.selectModel')}
         aria-label={t('build.selectModel')}
-        data-testid="assistant-model-select"
-    />
+    /></div>
 };

@@ -45,7 +45,7 @@ export default function Setting() {
       <Accordion type="multiple" className="w-full">
         {/* Basic configuration */}
         <AccordionItem value="item-1">
-          <AccordionTrigger>
+          <AccordionTrigger data-testid="assistant-model-section">
             <span>{t("build.modelConfiguration")}</span>
           </AccordionTrigger>
           <AccordionContent className="py-2">
@@ -214,7 +214,7 @@ export default function Setting() {
       >
         {/* Tools */}
         <AccordionItem value="item-1">
-          <AccordionTrigger>
+          <AccordionTrigger data-testid="assistant-tool-section">
             <div className="flex flex-1 items-center justify-between">
               <span>{t("build.tools")}</span>
               <ToolsSheet

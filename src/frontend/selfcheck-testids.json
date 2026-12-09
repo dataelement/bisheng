@@ -294,6 +294,16 @@
           "id": "sandbox-test-results",
           "app": "platform",
           "file": "platform/src/pages/BuildPage/tools/builtInTool/SandboxEndpointFields.tsx"
+        },
+        {
+          "id": "sandbox-test-empty",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/tools/builtInTool/SandboxEndpointFields.tsx"
+        },
+        {
+          "id": "sandbox-test-error",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/tools/builtInTool/SandboxEndpointFields.tsx"
         }
       ]
     },
@@ -552,6 +562,11 @@
           "id": "kspace-file",
           "app": "client",
           "file": "client/src/pages/knowledge/SpaceDetail/FileCard.tsx"
+        },
+        {
+          "id": "kspace-file-name",
+          "app": "client",
+          "file": "client/src/pages/knowledge/SpaceDetail/FileListRow.tsx"
         },
         {
           "id": "kspace-tab-created",
@@ -863,9 +878,19 @@
           "file": "platform/src/pages/BuildPage/assistant/editAssistant/Prompt.tsx"
         },
         {
+          "id": "assistant-model-section",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/assistant/editAssistant/Setting.tsx"
+        },
+        {
           "id": "assistant-model-select",
           "app": "platform",
           "file": "platform/src/pages/BuildPage/assistant/editAssistant/ModelSelect.tsx"
+        },
+        {
+          "id": "assistant-tool-section",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/assistant/editAssistant/Setting.tsx"
         },
         {
           "id": "assistant-tool-add",
@@ -960,6 +985,16 @@
           "id": "app-create-submit",
           "app": "platform",
           "file": "platform/src/pages/BuildPage/CreateApp.tsx"
+        },
+        {
+          "id": "flow-canvas",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/flow/Panne.tsx"
+        },
+        {
+          "id": "flow-zoom-out",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/flow/Controls.tsx"
         },
         {
           "id": "flow-palette-{node_type}",

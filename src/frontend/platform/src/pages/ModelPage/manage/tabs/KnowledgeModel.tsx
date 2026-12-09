@@ -122,7 +122,7 @@ export const PromptDialog = ({ value, onChange, onSave, label, children }) => {
             </div>
             <DialogFooter>
                 <Button disabled={saving} variant="outlined" type="button" onClick={handleCancel} color="default">{t('model.cancel')}</Button>
-                <Button disabled={saving} type="submit" onClick={() => { void handleSave(); }} data-testid="system-model-save-knowledge">
+                <Button disabled={saving} type="submit" onClick={() => { void handleSave(); }}>
                     {t('model.save')}
                 </Button>
             </DialogFooter>
@@ -359,7 +359,7 @@ export function KnowledgeModel({ llmOptions, embeddings, asrModel = [], onBack }
             />
             <div className="mt-10 text-center space-x-6">
                 <Button variant="outlined" onClick={onBack} color="default">{t('model.cancel')}</Button>
-                <Button disabled={saveload || !config} onClick={handleSave} loading={saveload}>
+                <Button disabled={saveload || !config} onClick={handleSave} loading={saveload} data-testid="system-model-save-knowledge">
                     {t('model.save')}
                 </Button>
             </div>
