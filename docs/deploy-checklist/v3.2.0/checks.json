@@ -3814,13 +3814,17 @@
       ],
       "est_seconds": 1,
       "ops_key": null,
-      "fix_hint": "数据集创建失败通常是数据库问题，请检查 MySQL 连接和迁移是否完整。",
-      "check": "以自检账号调用 DatasetService.create_dataset(user_id, CreateDatasetParam(name='__selfcheck__ds_<ts>', file_url=None, qa_list=[]))，再查 /dataset/list 能看到。",
-      "writes": "1 条数据集记录；结束时 DELETE /api/v1/dataset/del?dataset_id= 删除。",
+      "fix_hint": "数据集导入失败时，检查 MinIO 和 MySQL 连接，以及数据库迁移是否完整。",
+      "check": "以自检账号走平台「数据集」页的本地导入：FinetuneFileService.upload_file 上传一个只有一组问答的 messages 格式 JSONL 文件（数据类型 text，名称 <run 前缀>_ds，即 POST /api/v1/finetune/dataset-catalog/files），再用 DatasetService.list_catalog(keyword=名称)（即 GET /api/v1/finetune/dataset-catalog）确认列表里有这条记录，且校验结果为通过、样本数为 1。开始前先清掉自检账号遗留的同前缀数据集。旧接口 /api/v1/dataset 前端没有调用，不再检查。",
+      "writes": "1 条数据集目录记录和 1 条数据集版本记录，MinIO 中 1 个 JSONL 文件和 1 个预览包；结束时按 DELETE /api/v1/finetune/dataset-catalog/{id} 删除目录记录。产品的删除是软删除，版本记录和 MinIO 对象按产品逻辑保留。",
       "reason": "",
       "code_refs": [
-        "src/backend/bisheng/api/v1/dataset.py:26",
-        "src/backend/bisheng/api/v1/dataset.py:40"
+        "src/backend/bisheng/finetune/api/finetune.py:327",
+        "src/backend/bisheng/finetune/api/finetune.py:339",
+        "src/backend/bisheng/finetune/api/finetune.py:374",
+        "src/backend/bisheng/finetune/domain/services/finetune_file.py:52",
+        "src/backend/bisheng/finetune/domain/services/finetune_file.py:474",
+        "src/backend/bisheng/finetune/domain/services/datasets.py:162"
       ]
     },
     {

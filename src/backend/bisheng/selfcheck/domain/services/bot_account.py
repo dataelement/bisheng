@@ -96,10 +96,12 @@ class BotAccount:
         await UserService.clear_error_password_key(user.user_id)
         await _revoke_extra_roles(user.user_id)
         logger.info("[selfcheck run={}] {} enabled user_id={}", run_id, BOT_NAME, user.user_id)
-        payload = await UserPayload.init_login_user(user.user_id, user.user_name)
+        # release() bumps token_version, so the reference dies with the run. Read the current
+        # value: queued work (knowledge processing jobs, space deletion) compares it with the row.
+        current = await UserDao.aget_user(user.user_id)
+        payload = await UserPayload.init_login_user(user.user_id, user.user_name, token_version=current.token_version)
         # The same web-session reference UserPayload.get_login_user attaches to a browser login.
-        # Queued work (knowledge processing jobs) refuses a web identity without it; release()
-        # bumps token_version, so the reference dies with the run.
+        # Queued work refuses a web identity without it.
         expires = datetime.now(UTC).replace(tzinfo=None) + timedelta(seconds=settings.cookie_conf.jwt_token_expire_time)
         payload._runtime_credential_reference = {
             "kind": "web_session",

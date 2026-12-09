@@ -67,7 +67,12 @@ def world(monkeypatch):
         return changed
 
     async def invalidate(user_id):
+        # Like the real one: disabling bumps token_version, which kills every earlier session.
         w.jwt_invalidated.append(user_id)
+        w.users[user_id].token_version += 1
+
+    async def get_user(user_id):
+        return w.users[user_id].model_copy()
 
     async def clear_errors(user_id):
         w.error_counter_cleared.append(user_id)
@@ -92,13 +97,15 @@ def world(monkeypatch):
         w.binding_calls.append(("replace", user_id, set(replace_ids), set(picked)))
         w.bindings[user_id] = (w.bindings[user_id] - set(replace_ids)) | set(picked)
 
-    async def init_login_user(user_id, user_name, **kwargs):
+    async def init_login_user(user_id, user_name, tenant_id=None, token_version=0, **kwargs):
+        # The real one also takes token_version from the caller and defaults it to 0.
         return SimpleNamespace(
-            user_id=user_id, user_name=user_name, tenant_id=1, token_version=0, is_global_super=False
+            user_id=user_id, user_name=user_name, tenant_id=1, token_version=token_version, is_global_super=False
         )
 
     monkeypatch.setattr(mod.UserDao, "aget_users_by_username", by_username)
     monkeypatch.setattr(mod.UserDao, "aget_login_candidates_by_account", login_candidates)
+    monkeypatch.setattr(mod.UserDao, "aget_user", get_user)
     monkeypatch.setattr(mod.AccountIdentityService, "acreate_local", acreate_local)
     monkeypatch.setattr(mod.UserService, "apersist_profile_update", persist)
     monkeypatch.setattr(mod.UserService, "ainvalidate_jwt_after_account_disabled", invalidate)
@@ -190,6 +197,18 @@ async def test_acquired_bot_carries_a_web_session_reference(world):
     user = await BotAccount.acquire(RUN_ID)
 
     assert _web_reference(user._runtime_credential_reference, user)["kind"] == "web_session"
+
+
+async def test_reference_carries_the_current_token_version_after_an_earlier_run(world):
+    """Run 2 KB-024: release() of run 1 bumped token_version; a stale 0 made the worker answer 19000."""
+    await BotAccount.acquire(RUN_ID)
+    await BotAccount.release(RUN_ID)
+
+    user = await BotAccount.acquire(RUN_ID + 1)
+
+    assert _bot(world).token_version == 1
+    assert user.token_version == 1
+    assert user._runtime_credential_reference["token_version"] == 1
 
 
 async def test_two_creations_use_different_passwords(world):
