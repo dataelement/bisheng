@@ -81,7 +81,7 @@
 
 | 用例 ID | 需求依据 | 设计或代码依据 | 待确认项或差异 |
 | --- | --- | --- | --- |
-| TC-ONB-001 | AC-01 | 决策 10，`onboarding_state` 迁移写入初值（拟实现） | — |
+| TC-ONB-001 | AC-01 | 决策 10，首次读取时写入初值（`OnboardingStateDao.get_or_init`） | — |
 | TC-ONB-002 | AC-01 | 决策 10，client 登录后跳转（拟实现） | client 与 platform 跨域部署时的跳转地址待实现确认 |
 | TC-ONB-003 | AC-02 | 决策 10 | 「老环境一个模型都没有」会进入引导，属设计接受的边界 |
 | TC-ONB-004 | AC-03、AC-04 | 决策 2 §2 约束 C4，`UserPayload.is_global_super` | 错误码 28202 拟分配 |

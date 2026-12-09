@@ -1,11 +1,7 @@
 """F001: onboarding guide state, self-check runs/results, and ``user.system_purpose``.
 
-Exception to the DDL-only rule (alembic/AGENTS.md §5), required by design decision 10:
-``upgrade`` writes the single ``onboarding_state`` row. It is ``completed`` if the
-database already holds a model provider or an app (an upgraded environment, AC-02),
-otherwise ``pending`` (a fresh install starts the guide, AC-01). The read is bounded:
-three ``SELECT ... LIMIT 1`` existence checks and at most one INSERT, and the INSERT
-runs only while the table is empty, so a replay never overwrites the admin's choice.
+DDL only. The guide-state row is written on first read by ``OnboardingStateDao``
+(design decision 10), not here.
 """
 
 from types import SimpleNamespace
@@ -20,9 +16,6 @@ revision = "v320b1_f001_onboarding_selfcheck"
 down_revision = "v310_group_name_index"
 branch_labels = None
 depends_on = None
-
-# A provider or an app in any of these tables marks an upgraded environment.
-_EXISTING_SETUP_TABLES = ("llm_server", "flow", "assistant")
 
 
 def update_default_for(dialect_name: str):
@@ -99,16 +92,6 @@ def system_purpose_column() -> sa.Column:
     return sa.Column("system_purpose", sa.String(32), nullable=True)
 
 
-def _initial_status(conn) -> str:
-    for name in _EXISTING_SETUP_TABLES:
-        if not table_exists(name):
-            continue
-        probe = sa.select(sa.literal(1)).select_from(sa.table(name)).limit(1)
-        if conn.execute(probe).first() is not None:
-            return "completed"
-    return "pending"
-
-
 def upgrade() -> None:
     conn = op.get_bind()
     update_default = update_default_for(conn.dialect.name)
@@ -119,10 +102,6 @@ def upgrade() -> None:
 
     if table_exists("user") and not column_exists("user", "system_purpose"):
         op.add_column("user", system_purpose_column())
-
-    state = sa.table("onboarding_state", sa.column("id"), sa.column("status"))
-    if conn.execute(sa.select(state.c.id).limit(1)).first() is None:
-        conn.execute(sa.insert(state).values(status=_initial_status(conn)))
 
 
 def downgrade() -> None:

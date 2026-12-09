@@ -50,10 +50,10 @@
 
 - [x] **T003**: 数据表与迁移
   **文件**: `src/backend/bisheng/onboarding/domain/models/onboarding_state.py`, `src/backend/bisheng/selfcheck/domain/models/{run,result}.py`, `src/backend/bisheng/core/database/alembic/versions/v3_2_0b1_f001_onboarding_selfcheck.py`, 用户模型加列
-  **逻辑**: 建 `onboarding_state`、`selfcheck_run`、`selfcheck_result`（字段见 design §4.2）；用户表加 `system_purpose`（可空字符串）。迁移建表时写入引导初值：已有模型服务商或应用则 `completed`，否则 `pending`（design 决策 10）。DAO 提供同步和异步读写。
+  **逻辑**: 建 `onboarding_state`、`selfcheck_run`、`selfcheck_result`（字段见 design §4.2）；用户表加 `system_purpose`（可空字符串）。迁移只做 DDL；DAO 的 `get_or_init` 首次读取时写入引导初值：已有模型服务商或应用则 `completed`，否则 `pending`（design 决策 10）。DAO 提供同步和异步读写。
   **回滚**: downgrade 删除三张新表和 `system_purpose` 列；新表只存自检和引导数据，删除不影响其他功能。
   **跨 Feature 影响**: 用户表属于 user 领域，只加一个可空列，不改现有读写；`selfcheck_bot` 的识别只读这个列。
-  **测试**: `test/onboarding/test_migration_initial_state.py`：空库得 `pending`，有服务商得 `completed`；DM8 方言下 DDL 生成成功；downgrade 后表和列都不存在。
+  **测试**: `test/onboarding/test_migration_ddl.py`：迁移不写数据、可重复执行；DM8 方言下 DDL 生成成功；downgrade 后表和列都不存在。`test/onboarding/test_onboarding_initial_state.py`：首次读取时空库得 `pending`，有服务商或应用得 `completed`，之后读取不覆盖已存状态。
   **覆盖 AC**: AC-01, AC-02, AC-26, AC-36
   **依赖**: 无
 
@@ -304,4 +304,4 @@
 
 > 只留一行指针，论证在 design.md。推翻已确认的决策时，先停下与用户重新确认。
 
-（暂无）
+- 2026-12-09 决策 10：引导初值从「迁移写入」改为「首次读取写入」（用户确认），见 design 决策 10。

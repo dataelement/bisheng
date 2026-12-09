@@ -1,8 +1,7 @@
-"""F001 T003: onboarding/selfcheck tables, ``user.system_purpose`` and the initial guide state.
+"""F001 T003: onboarding/selfcheck tables and ``user.system_purpose``.
 
-Decision 10: the revision writes one ``onboarding_state`` row. A database that already
-holds a model provider or an app is an upgraded environment (``completed``, AC-02);
-otherwise the super admin is sent to the guide on first login (``pending``, AC-01).
+The revision is DDL-only (alembic/AGENTS.md §5). The initial guide state is written on
+first read by the DAO (decision 10), see test_onboarding_initial_state.py.
 """
 
 from importlib import import_module
@@ -49,52 +48,24 @@ def test_revision_is_chained_to_the_previous_head():
     assert migration.down_revision == "v310_group_name_index"
 
 
-def test_empty_database_starts_the_guide():
+def test_upgrade_creates_tables_and_column_without_writing_rows():
     engine = create_engine("sqlite://")
     with engine.begin() as connection:
         _legacy_schema(connection)
+        connection.exec_driver_sql("INSERT INTO llm_server (id, name) VALUES (1, 'openai')")
         _upgrade(connection)
-        assert _states(connection) == ["pending"]
+        assert _states(connection) == []
         tables = set(inspect(connection).get_table_names())
         assert set(NEW_TABLES) <= tables
         assert "system_purpose" in {c["name"] for c in inspect(connection).get_columns("user")}
 
 
-@pytest.mark.parametrize(
-    "seed",
-    [
-        "INSERT INTO llm_server (id, name) VALUES (1, 'openai')",
-        "INSERT INTO flow (id, name) VALUES ('f1', 'wf')",
-        "INSERT INTO assistant (id, name) VALUES ('a1', 'helper')",
-    ],
-    ids=["provider", "flow", "assistant"],
-)
-def test_existing_provider_or_app_marks_the_guide_completed(seed):
-    engine = create_engine("sqlite://")
-    with engine.begin() as connection:
-        _legacy_schema(connection)
-        connection.exec_driver_sql(seed)
-        _upgrade(connection)
-        assert _states(connection) == ["completed"]
-
-
-def test_upgrade_is_idempotent_and_keeps_a_single_state_row():
+def test_upgrade_is_idempotent():
     engine = create_engine("sqlite://")
     with engine.begin() as connection:
         _legacy_schema(connection)
         _upgrade(connection, times=2)
-        assert _states(connection) == ["pending"]
-
-
-def test_fresh_install_tables_from_create_all_still_get_the_initial_row():
-    # Online upgrades run create_all() for missing model tables before any revision.
-    engine = create_engine("sqlite://")
-    with engine.begin() as connection:
-        _legacy_schema(connection)
-        for model in (OnboardingState, SelfcheckRun, SelfcheckResult):
-            model.__table__.create(connection)
-        _upgrade(connection)
-        assert _states(connection) == ["pending"]
+        assert _states(connection) == []
 
 
 def test_downgrade_removes_tables_and_column():
