@@ -45,7 +45,7 @@ function useBrowserChecks(progress: RunProgress) {
                 postBrowserResultApi(runId, {
                     item_id: itemId,
                     status: result.ok ? "pass" : "fail",
-                    reason: result.ok ? undefined : t(`browserReason.${ITEM_PROBES[itemId]}`, { detail: result.detail ?? "" }),
+                    reason: result.ok ? undefined : t(`browserReason.${result.reason ?? ITEM_PROBES[itemId]}`, { detail: result.detail ?? "" }),
                 }),
         })
     }

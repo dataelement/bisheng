@@ -560,7 +560,7 @@ def catalog(monkeypatch, error=None):
     async def get_runtime():
         return Runtime()
 
-    monkeypatch.setattr(mod, "get_f048_process_runtime", get_runtime)
+    monkeypatch.setattr(mod, "get_f048_runtime", get_runtime)
 
 
 async def test_iam021_pass(monkeypatch):

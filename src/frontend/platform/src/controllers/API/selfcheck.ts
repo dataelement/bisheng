@@ -132,6 +132,8 @@ export interface ProbeResult {
     ok: boolean
     /** What the browser saw, for the reason line when the check fails. */
     detail?: string
+    /** A more specific reason key under `browserReason`, used instead of the item's own key. */
+    reason?: string
 }
 
 const PROBE_TIMEOUT_MS = 15000
@@ -154,7 +156,10 @@ export async function probeDownload(url: string, expectedSize: number): Promise<
         const response = await probeFetch(url)
         if (!response.ok) return { ok: false, detail: `HTTP ${response.status}` }
         const size = (await response.blob()).size
-        return size === expectedSize ? { ok: true } : { ok: false, detail: `size ${size} != ${expectedSize}` }
+        if (size === expectedSize) return { ok: true }
+        // nginx without the /object/ route falls back to the app's index.html.
+        if (response.headers.get("content-type")?.includes("text/html")) return { ok: false, reason: "downloadHtml" }
+        return { ok: false, detail: `size ${size} != ${expectedSize}` }
     } catch (error) {
         return { ok: false, detail: describeError(error) }
     }

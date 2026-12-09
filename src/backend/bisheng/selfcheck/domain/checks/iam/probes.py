@@ -28,7 +28,7 @@ from bisheng.oauth2_provider.infrastructure.key_service import OAuth2KeyService
 from bisheng.org_sync.domain.models.org_sync import OrgSyncConfigDao, OrgSyncLogDao, decrypt_auth_config
 from bisheng.org_sync.domain.providers.base import get_provider
 from bisheng.permission.application import PermissionObject, PermissionSubject, get_permission_relation_api
-from bisheng.permission.application.process_runtime import get_f048_process_runtime
+from bisheng.permission.application.access import get_f048_runtime
 from bisheng.role.domain.services.quota_service import DEFAULT_ROLE_QUOTA, QuotaService
 from bisheng.selfcheck.domain.checks.iam.common import iam_check, run_admin, web_menu
 from bisheng.selfcheck.domain.registry import Outcome
@@ -357,7 +357,7 @@ async def admin_info_and_menu(ctx):
 
 @iam_check("IAM-021", "probe")
 async def permission_catalog_and_decision(ctx):
-    runtime = await get_f048_process_runtime()
+    runtime = await get_f048_runtime()
     catalog = await runtime.current_catalog()
     admin = await run_admin(ctx)
     permissions = await get_permission_relation_api()

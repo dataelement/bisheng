@@ -71,6 +71,7 @@
   },
   "browserReason": {
     "download": "浏览器下载对话文件的链接失败（{{detail}}）。",
+    "downloadHtml": "浏览器打开文件链接拿到的是网页，不是文件：nginx 没有转发 /object/ 路径。请运维按当前版本的 nginx 配置补上 /object/ 的转发。",
     "clientPage": "浏览器打开用户端页面文件失败（{{detail}}）。",
     "websocket": "浏览器建立实时连接失败（{{detail}}）。",
     "configApi": "浏览器请求路径里带 config 的平台接口失败（{{detail}}），可能被防火墙（WAF）拦截。"

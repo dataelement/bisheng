@@ -71,6 +71,7 @@
   },
   "browserReason": {
     "download": "The browser could not download the conversation file link ({{detail}}).",
+    "downloadHtml": "The browser got a web page instead of the file: nginx does not forward the /object/ path. Ask ops to add the /object/ route from the current nginx config.",
     "clientPage": "The browser could not open a file of the user app ({{detail}}).",
     "websocket": "The browser could not open a live connection ({{detail}}).",
     "configApi": "The browser request to a platform API with \"config\" in its path failed ({{detail}}). A firewall (WAF) may block it."
