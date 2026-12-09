@@ -21,6 +21,8 @@ from bisheng.dsh.api.endpoints.skills import router as skill_center_router
 from bisheng.dsh.api.endpoints.tool_pricing import router as tool_pricing_router
 from bisheng.dsh.api.endpoints.tools import router as tool_router
 from bisheng.dsh.api.endpoints.unified_policy import router as unified_policy_router
+from bisheng.dsh.api.endpoints.usage_analytics import router as usage_analytics_router
+from bisheng.dsh.api.endpoints.usage_telemetry import router as usage_telemetry_router
 from bisheng.dsh.api.endpoints.web_session import router as web_session_router
 from bisheng.dsh.api.endpoints.work import router as work_router
 
@@ -37,6 +39,8 @@ router.include_router(credit_pricing_router, request_scope=S.TENANT)
 router.include_router(tool_pricing_router, request_scope=S.TENANT)
 router.include_router(web_session_router, request_scope=S.CREDENTIAL)
 router.include_router(content_safety_router, request_scope=S.CREDENTIAL)
+router.include_router(usage_telemetry_router, request_scope=S.CREDENTIAL)
+router.include_router(usage_analytics_router, request_scope=S.TENANT)
 
 compatibility_router = APIRouter(prefix="/api")
 compatibility_router.include_router(local_auth_router, request_scope=S.CREDENTIAL)

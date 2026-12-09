@@ -162,7 +162,8 @@ class SandboxConfService:
 
 def _probe_token(token: str) -> str:
     if token != SANDBOX_TOKEN_MASK:
-        return token
+        # A blank input previews the deployment token, as saving it clears the page override.
+        return token or settings.sandbox_conf.token or ""
     stored = _read_stored_payload()
     if stored and stored["token_enc"]:
         try:

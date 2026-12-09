@@ -18,7 +18,7 @@ class AppCandidateRepository:
                 return tuple((await session.exec(select(UserRole.user_id).where(UserRole.role_id == AdminRole))).all())
 
     @staticmethod
-    async def eligible_ids(tenant_id, user_ids, *, global_ids=()):
+    async def eligible_ids(tenant_id, user_ids):
         people = {}
         values = tuple(dict.fromkeys(user_ids))
         with bypass_tenant_filter():
@@ -38,8 +38,4 @@ class AppCandidateRepository:
                     ).all()
                     for uid, tid in rows:
                         people.setdefault(uid, []).append(tid)
-        return tuple(
-            uid
-            for uid in values
-            if len(people.get(uid, ())) == 1 and (people[uid][0] == tenant_id or uid in global_ids)
-        )
+        return tuple(uid for uid in values if len(people.get(uid, ())) == 1 and people[uid][0] == tenant_id)

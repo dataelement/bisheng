@@ -81,6 +81,14 @@ class PermissionSubjectDirectoryPort(Protocol):
         resources: tuple[tuple[str, str], ...],
     ) -> dict[tuple[str, str], str]: ...
 
+    async def search_resource_names(
+        self,
+        *,
+        keyword: str,
+        resource_type: str | None,
+        limit: int,
+    ) -> tuple[tuple[str, str], ...]: ...
+
 
 def _split_resource_key(resource_key: str) -> tuple[str, str]:
     """Split "knowledge_space:3377" into its type and id."""
@@ -354,20 +362,27 @@ class F048ResourcePermissionApi:
         resource_type: str | None,
         keyword: str | None,
     ) -> list[dict]:
+        # Filter in SQL before the limit; filtering after it hid every resource past the first page.
+        # shortcut: a keyword matching >500 names of one type only searches the newest 500; page if that bites.
+        keyword = (keyword or "").strip()
+        name_matches = (
+            await self._subjects.search_resource_names(keyword=keyword, resource_type=resource_type, limit=500)
+            if keyword
+            else ()
+        )
         rows = await ResourcePermissionModeRepository().alist_current_resources(
             tenant_id=tenant_id,
             resource_type=resource_type,
+            exclude_types=("folder", "knowledge_file"),
+            keyword=keyword or None,
+            name_matches=name_matches,
         )
-        rows = [row for row in rows if row.resource_type not in {"folder", "knowledge_file"}]
         resources = tuple((row.resource_type, row.resource_id) for row in rows)
         names = await self._subjects.resource_display_names(resources) if resources else {}
-        normalized = (keyword or "").strip().casefold()
         result = []
         for row in rows:
             name = names.get((row.resource_type, row.resource_id))
             if name is None:
-                continue
-            if normalized and normalized not in name.casefold() and normalized not in row.resource_id.casefold():
                 continue
             result.append(
                 {
@@ -732,11 +747,21 @@ class F048ResourcePermissionApi:
                 request,
                 roster_before,
                 roster_complete=roster_complete,
+                object_name=await self._audit_object_name(resource_type, resource_id),
             )
         return {
             "resource_version": result.resource_version,
             "items": items,
         }
+
+    async def _audit_object_name(self, resource_type: str, resource_id: str) -> str:
+        key = (resource_type, resource_id)
+        try:
+            return (await self._subjects.resource_display_names((key,))).get(key, "")
+        except Exception:
+            # The change is already committed; a missing label must not fail it.
+            logger.exception("audit object name lookup failed resource={}/{}", resource_type, resource_id)
+            return ""
 
     async def _roster_snapshot(
         self,
@@ -830,7 +855,13 @@ class F048ResourcePermissionApi:
             request=request,
         )
         if resource_type != "app" and result.applied and not getattr(result.projection, "idempotent", False):
-            _audit_resource_mode(actor, resource_type, resource_id, result.mode)
+            _audit_resource_mode(
+                actor,
+                resource_type,
+                resource_id,
+                result.mode,
+                object_name=await self._audit_object_name(resource_type, resource_id),
+            )
         return {
             "applied": result.applied,
             "mode": result.mode,
@@ -952,6 +983,7 @@ def _audit_resource_grant_change(
     roster_before: dict | None = None,
     *,
     roster_complete: bool = True,
+    object_name: str = "",
 ) -> None:
     from bisheng.api.services.audit_log import AuditLogService
 
@@ -980,6 +1012,7 @@ def _audit_resource_grant_change(
             event_type="grant_resource",
             object_type=resource_type,
             object_id=resource_id,
+            object_name=object_name,
             note=(
                 f"资源={resource_type}/{resource_id}；范围={_audit_scope_brief(granted)}；"
                 f"调整={_audit_scope_brief(adjusted)}；结果=成功{incomplete}"
@@ -993,11 +1026,12 @@ def _audit_resource_grant_change(
             event_type="revoke_resource",
             object_type=resource_type,
             object_id=resource_id,
+            object_name=object_name,
             note=f"资源={resource_type}/{resource_id}；范围={_audit_scope_brief(revoked)}；结果=成功{incomplete}",
         )
 
 
-def _audit_resource_mode(actor, resource_type: str, resource_id: str, mode: str) -> None:
+def _audit_resource_mode(actor, resource_type: str, resource_id: str, mode: str, *, object_name: str = "") -> None:
     from bisheng.api.services.audit_log import AuditLogService
 
     AuditLogService.record(
@@ -1007,5 +1041,6 @@ def _audit_resource_mode(actor, resource_type: str, resource_id: str, mode: str)
         event_type="update_resource_mode",
         object_type=resource_type,
         object_id=resource_id,
+        object_name=object_name,
         note=f"资源={resource_type}/{resource_id}；模式={mode}；结果=成功",
     )

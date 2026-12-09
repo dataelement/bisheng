@@ -75,6 +75,7 @@ from bisheng.core.storage.minio.minio_manager import get_minio_storage_sync
 from bisheng.database.models.department import DepartmentDao, UserDepartmentDao
 from bisheng.database.models.group_resource import ResourceTypeEnum
 from bisheng.database.models.tag import Tag, TagBusinessTypeEnum, TagDao
+from bisheng.database.models.user_group import UserGroupDao
 from bisheng.knowledge.application.model_reference import KnowledgeModelReferenceApplication
 from bisheng.knowledge.domain.knowledge_rag import KnowledgeRag
 from bisheng.knowledge.domain.models.department_knowledge_space import (
@@ -1970,7 +1971,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
                 auto_tag_library_id=desired_library_id,
                 auto_tag_custom_tags=desired_custom_tags,
                 user_id=self.login_user.user_id,
-                tenant_id=self.login_user.tenant_id,
+                tenant_id=space.tenant_id,
             )
             space.auto_tag_enabled = resolved_enabled
             space.auto_tag_library_id = resolved_library_id
@@ -1983,7 +1984,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
             removed_user_ids = {
                 member.user_id for member in removed_members if member.user_role != UserRoleEnum.CREATOR
             }
-            removed_user_ids.update(await self._authorized_space_user_ids(space_id))
+            removed_user_ids.update(await self._authorized_space_user_ids(space_id, ordinary_only=True))
             child_resources = await self._list_space_child_resources(space_id)
             await self.__class__.clear_space_authorization_for_private(
                 space=space,
@@ -2437,7 +2438,8 @@ class KnowledgeSpaceService(KnowledgeUtils):
                 await KnowledgeDao.async_get_joined_spaces_by_visible_ids(
                     visible_ids[offset : offset + _JOINED_DB_ID_BATCH_SIZE],
                     tenant_id=actor.current_tenant_id,
-                    exclude_creator_id=actor.user_id,
+                    # A service account creates nothing itself; its id is not a creator user id.
+                    exclude_creator_id=actor.user_id if actor.subject_type == "user" else None,
                     order_by=order_by,
                 )
             )
@@ -2489,7 +2491,10 @@ class KnowledgeSpaceService(KnowledgeUtils):
         if not isinstance(page_num, int) or page_num < 1:
             raise KnowledgeSpaceInvalidCursorError()
 
-        created = await self.get_my_created_spaces()
+        # A service account (mode S) sees only what it was granted: spaces the
+        # resource owner created are the owner's, not the account's (F049 AC-32).
+        actor = await self._permission_actor()
+        created = await self.get_my_created_spaces() if actor.subject_type == "user" else []
         # exclude_created=True inside get_my_followed_spaces guarantees no overlap.
         joined = await self.get_my_followed_spaces()
 
@@ -2799,10 +2804,57 @@ class KnowledgeSpaceService(KnowledgeUtils):
                 space_id,
             )
 
-    @staticmethod
-    async def _authorized_space_user_ids(space_id: int) -> set[int]:
-        del space_id
-        return set()
+    async def _authorized_space_user_ids(self, space_id: int, *, ordinary_only: bool = False) -> set[int]:
+        """Users who can see the space through its Grant roster, for best-effort notices.
+
+        Call before deletion/privatization clears the roster. ``ordinary_only`` keeps
+        only the sources a private switch removes. Tenant-wide sources are not
+        expanded, so a whole-tenant grant never fans out to every user.
+        """
+        try:
+            adapter = await get_f048_resource_adapter("knowledge_space")
+            target = await adapter.resolve_permission_target(
+                resource_type="knowledge_space",
+                resource_id=str(space_id),
+                actor=await self._permission_actor(),
+                action="visible",
+            )
+            runtime = await get_f048_runtime()
+            sources = await runtime.read_effective_action_sources(target=target, action="visible")
+
+            user_ids: set[int] = set()
+            exact_dept_ids: set[int] = set()
+            subtree_dept_ids: set[int] = set()
+            group_keys: set[tuple[int, bool]] = set()  # (group_id, admins rather than members)
+            for source in sources:
+                if (ordinary_only and source.protected) or not source.subject_id.isdigit():
+                    continue
+                subject_id = int(source.subject_id)
+                if source.subject_type == "user":
+                    user_ids.add(subject_id)
+                elif source.subject_type == "department":
+                    if source.include_children or source.userset_relation == "subtree_member":
+                        subtree_dept_ids.add(subject_id)
+                    else:
+                        exact_dept_ids.add(subject_id)
+                elif source.subject_type == "user_group":
+                    group_keys.add((subject_id, source.userset_relation == "admin"))
+
+            for department in await DepartmentDao.aget_by_ids(sorted(subtree_dept_ids)):
+                exact_dept_ids.add(int(department.id))
+                if department.path:
+                    exact_dept_ids.update(await DepartmentDao.aget_subtree_ids(department.path))
+            if exact_dept_ids:
+                user_ids.update(await UserDepartmentDao.aget_user_ids_by_department_ids(sorted(exact_dept_ids)))
+            if group_keys:
+                for row in await UserGroupDao.aget_group_users(sorted({group_id for group_id, _ in group_keys})):
+                    if row.user_id is not None and (int(row.group_id), bool(row.is_group_admin)) in group_keys:
+                        user_ids.add(int(row.user_id))
+            return user_ids
+        except Exception:
+            # A notice must never block the delete/private operation itself.
+            _logger.exception("failed to resolve knowledge-space grant users for notices: space_id=%s", space_id)
+            return set()
 
     async def _enrich_with_version_info(self, items: list[KnowledgeFile]) -> list[KnowledgeFile]:
         """Attach version_no / is_multi_version / has_similar to file items in-place.
@@ -2990,9 +3042,10 @@ class KnowledgeSpaceService(KnowledgeUtils):
             ) + len(targets)
 
             decision_started_at = perf_counter()
-            visible_map = await batch_check_verified_business_visible(
+            action_map = await batch_check_verified_business_actions(
                 actor=actor,
                 targets=targets,
+                actions=("visible",),
             )
             performance["decision_elapsed_ms"] = (
                 performance.get(
@@ -3004,7 +3057,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
             for resource_type, resource_ids in by_type.items():
                 for resource_id in resource_ids:
                     permissions[(resource_type, str(resource_id))] = (
-                        {"visible"} if visible_map.get((resource_type, str(resource_id)), False) else set()
+                        {"visible"} if "visible" in action_map.get((resource_type, str(resource_id)), ()) else set()
                     )
         else:
             # Compatibility path for callers that have only ids. The children
@@ -3012,15 +3065,14 @@ class KnowledgeSpaceService(KnowledgeUtils):
             for resource_type, resource_ids in by_type.items():
                 if not resource_ids:
                     continue
-                visible_map = await batch_check_business_visible(
-                    self.login_user,
+                action_map = await self._batch_actions(
                     resource_type=resource_type,
                     resource_ids=resource_ids,
-                    actor=actor,
+                    actions=("visible",),
                 )
                 for resource_id in resource_ids:
                     permissions[(resource_type, str(resource_id))] = (
-                        {"visible"} if visible_map.get(str(resource_id), False) else set()
+                        {"visible"} if "visible" in action_map.get(str(resource_id), ()) else set()
                     )
         visible_keys = {key for key, value in permissions.items() if value}
         visible = [
@@ -3664,14 +3716,31 @@ class KnowledgeSpaceService(KnowledgeUtils):
         operation, _ = await application.acompletion_details(
             identity=self.login_user, space_id=space_id, request=change
         )
-        space, recipients = None, set()
+        space, notice = None, None
         if operation == "knowledge_space_delete":
             space = await KnowledgeDao.aquery_by_id(space_id)
             if space is not None:
+                # Resolve recipients now: the deletion removes the grants before it
+                # finalizes, and a parsing space finalizes later in the worker.
                 members = await SpaceChannelMemberDao.async_get_members_by_space(space_id)
                 recipients = {member.user_id for member in members}
                 recipients.update(await self._authorized_space_user_ids(space_id))
-        result = await application.aconfirm(identity=self.login_user, space_id=space_id, request=change)
+                if recipients:
+                    notice = {
+                        "sender": self.login_user.user_id,
+                        "receiver_user_ids": sorted(recipients),
+                        "content_item_list": build_notify_content(
+                            action_code=SPACE_DELETED_MESSAGE,
+                            target_name=space.name,
+                            business_type="knowledge_space_id",
+                            business_id=space_id,
+                            actor_user_id=self.login_user.user_id,
+                            actor_user_name=getattr(self.login_user, "user_name", None),
+                            navigable=False,
+                        ),
+                        "action_code": SPACE_DELETED_MESSAGE,
+                    }
+        result = await application.aconfirm(identity=self.login_user, space_id=space_id, request=change, notice=notice)
         if result["state"] != "succeeded" or result.get("reused"):
             return result
         _, manifest = await application.acompletion_details(
@@ -3679,13 +3748,6 @@ class KnowledgeSpaceService(KnowledgeUtils):
         )
         if operation == "knowledge_space_delete":
             if space is not None:
-                await self._send_space_event_notification(
-                    action_code=SPACE_DELETED_MESSAGE,
-                    receiver_user_ids=sorted(recipients),
-                    space_id=space_id,
-                    space_name=space.name,
-                    navigable=False,
-                )
                 await KnowledgeAuditTelemetryService.audit_delete_knowledge_space(self.login_user, self.request, space)
                 KnowledgeAuditTelemetryService.telemetry_delete_knowledge(self.login_user)
         else:
@@ -4562,7 +4624,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
             self._audit_space(
                 "upload_file",
                 str(knowledge_id),
-                "",
+                db_knowledge.name,
                 f"来源=知识空间；类型=文件夹；目录={len(dir_set)}；文件={len(results)}；结果=成功",  # noqa: RUF001
             )
         return results

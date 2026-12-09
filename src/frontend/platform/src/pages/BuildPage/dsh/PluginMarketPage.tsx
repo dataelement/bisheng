@@ -24,6 +24,7 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
 import { InstallPolicySettings } from "./InstallPolicySettings";
+import { MarketArtifactDownload } from "./MarketArtifactDownload";
 import { WorkbenchMarketSection } from "./WorkbenchMarketSection";
 
 const MAX_UPLOAD = 512 * 1024 * 1024;
@@ -184,7 +185,7 @@ function TenantPluginMarket() {
       const result = await getMarketPlugin(id, tenant!);
       if (mounted.current) setDetail(result);
     } catch {
-      setError(true);
+      if (mounted.current) setError(true);
     }
   }
 
@@ -258,6 +259,7 @@ function TenantPluginMarket() {
         </Button>}
       </header>
       {canManage && tenant !== null && <InstallPolicySettings tenant={tenant} />}
+      {data?.read_only && <p className="text-sm text-muted-foreground">{t("readOnlyHint")}</p>}
       {error && (
         <div role="alert" className="text-red-600 flex items-center gap-3">
           {t("loadFailed")}
@@ -273,7 +275,7 @@ function TenantPluginMarket() {
           <table className="w-full text-sm text-left">
             <thead className="bg-muted">
               <tr>
-                {["name", "version", "platform", "updated", ...(canManage ? ["actions"] : [])].map((key) => (
+                {["name", "version", "platform", "updated", "actions"].map((key) => (
                   <th className="p-4" key={key}>
                     {t(key)}
                   </th>
@@ -293,16 +295,16 @@ function TenantPluginMarket() {
                     <td className="p-4">{shownVersion?.version || "—"}</td>
                     <td className="p-4">{Object.keys(shownVersion?.manifest.targets || {}).join(", ")}</td>
                     <td className="p-4">{new Date(`${plugin.updated_at}Z`).toLocaleString()}</td>
-                    {canManage && "revision" in plugin && <td className="p-4">
+                    <td className="p-4">
                       <div className="flex gap-2">
                         <Button variant="outlined" disabled={busy} onClick={() => void openDetail(plugin.id)} color="default">
                           {t("details")}
                         </Button>
-                        <Button variant="outlined" color="danger" disabled={busy} onClick={() => remove(plugin)}>
+                        {canManage && "revision" in plugin && <Button variant="outlined" color="danger" disabled={busy} onClick={() => remove(plugin)}>
                           {t("delete")}
-                        </Button>
+                        </Button>}
                       </div>
-                    </td>}
+                    </td>
                   </tr>
                 );
               })}
@@ -412,7 +414,7 @@ function TenantPluginMarket() {
         </DialogContent>
       </Dialog>
       <Dialog
-        open={canManage && Boolean(detail)}
+        open={Boolean(detail)}
         onOpenChange={(open) => {
           if (!open && !busy) setDetail(null);
         }}
@@ -444,6 +446,8 @@ function TenantPluginMarket() {
                   </p>
                   <p className="whitespace-pre-wrap">{version.manifest.plugin.changelog}</p>
                   <p className="text-xs break-all">SHA-256: {version.digest}</p>
+                  {tenant !== null && !detail.disabled && detail.current_version_id === version.id &&
+                    <MarketArtifactDownload resource="plugins" id={detail.id} versionId={version.id} tenant={tenant} />}
                 </section>
               ))}
             </>

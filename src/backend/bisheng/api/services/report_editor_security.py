@@ -15,9 +15,11 @@ from loguru import logger
 
 from bisheng.api.services import report_template
 from bisheng.api.services.report_repository import ReportRepository
+from bisheng.common.dependencies.user_deps import UserPayload
+from bisheng.common.errcode.permission import PermissionInvalidResourceError
 from bisheng.common.services.config_service import settings
 from bisheng.core.cache.redis_manager import get_redis_client
-from bisheng.core.context.tenant import tenant_execution_scope
+from bisheng.core.context.tenant import get_current_tenant_id, management_tenant_scope, tenant_execution_scope
 from bisheng.core.external.safe_download import same_origin
 from bisheng.core.storage.minio.minio_manager import get_minio_storage
 from bisheng.core.storage.minio.signed_reference import verify_signed_reference
@@ -185,7 +187,7 @@ async def _canonical_source(payload: dict, login_user, object_name: str | None) 
         document = Document()
         document.add_paragraph("")
         document.save(output)
-        key = f"office/empty/{login_user.tenant_id}/{login_user.user_id}/{uuid4().hex}.docx"
+        key = f"office/empty/{get_current_tenant_id()}/{login_user.user_id}/{uuid4().hex}.docx"
         await minio.put_object(
             bucket_name=minio.tmp_bucket,
             object_name=key,
@@ -220,45 +222,46 @@ async def _canonical_source(payload: dict, login_user, object_name: str | None) 
 
 async def authorize_editor(payload: dict, login_user) -> dict:
     key, url, callback_path = _validate_editor_shape(payload)
-    tenant_id = login_user.tenant_id
-    if type(tenant_id) is not int or tenant_id <= 0:  # exact type, bool must not pass as int
+    tenant_id = get_current_tenant_id()
+    home_tenant_id = login_user.tenant_id
+    if any(type(value) is not int or value <= 0 for value in (tenant_id, home_tenant_id)):
         raise HTTPException(403, "Report editor access denied")
-    with tenant_execution_scope(tenant_id):
-        if callback_path == "/api/v1/report/callback":
-            row = ReportRepository.find_by_key(key)
-            if row is None or row.tenant_id != tenant_id:
-                raise HTTPException(403, "Report editor access denied")
-            flow_id = row.flow_id
-            object_name = row.object_name
-        else:
-            session = await report_template.aget_edit_session(key)
-            flow_id = session.get("workflow_id") if isinstance(session, dict) else None
-            if not flow_id or not session.get("can_edit") or report_template.owner_workflow_id(key) != flow_id:
-                raise HTTPException(403, "Report editor access denied")
-            object_name = f"workflow/report/{report_template.storage_key(key)}.docx" if url else None
-        if not await check_business_action(login_user, resource_type="workflow", resource_id=flow_id, action="edit"):
+    if callback_path == "/api/v1/report/callback":
+        row = ReportRepository.find_by_key(key)
+        if row is None or row.tenant_id != tenant_id:
             raise HTTPException(403, "Report editor access denied")
-        canonical_url, file_type = await _canonical_source(payload, login_user, object_name)
-        config = copy.deepcopy(payload)
-        config.pop("source_kind", None)
-        config.pop("preview_upload_ref", None)
-        config["document"]["url"] = canonical_url
-        config["document"]["fileType"] = file_type
-        config["editorConfig"]["callbackUrl"] = _public_base() + callback_path
-        if callback_path == "/api/v1/report/callback":
-            redis = await get_redis_client()
-            await redis.aset(
-                _grant_key(key),
-                {
-                    "report_id": row.id,
-                    "tenant_id": tenant_id,
-                    "flow_id": flow_id,
-                    "user_id": login_user.user_id,
-                    "key": key,
-                },
-                expiration=EDIT_GRANT_TTL,
-            )
-        return config
+        flow_id = row.flow_id
+        object_name = row.object_name
+    else:
+        session = await report_template.aget_edit_session(key)
+        flow_id = session.get("workflow_id") if isinstance(session, dict) else None
+        if not flow_id or not session.get("can_edit") or report_template.owner_workflow_id(key) != flow_id:
+            raise HTTPException(403, "Report editor access denied")
+        object_name = f"workflow/report/{report_template.storage_key(key)}.docx" if url else None
+    if not await check_business_action(login_user, resource_type="workflow", resource_id=flow_id, action="edit"):
+        raise HTTPException(403, "Report editor access denied")
+    canonical_url, file_type = await _canonical_source(payload, login_user, object_name)
+    config = copy.deepcopy(payload)
+    config.pop("source_kind", None)
+    config.pop("preview_upload_ref", None)
+    config["document"]["url"] = canonical_url
+    config["document"]["fileType"] = file_type
+    config["editorConfig"]["callbackUrl"] = _public_base() + callback_path
+    if callback_path == "/api/v1/report/callback":
+        redis = await get_redis_client()
+        await redis.aset(
+            _grant_key(key),
+            {
+                "report_id": row.id,
+                "tenant_id": tenant_id,
+                "home_tenant_id": home_tenant_id,
+                "flow_id": flow_id,
+                "user_id": login_user.user_id,
+                "key": key,
+            },
+            expiration=EDIT_GRANT_TTL,
+        )
+    return config
 
 
 async def resolve_callback_report(key: str):
@@ -271,7 +274,11 @@ async def resolve_callback_report(key: str):
         type(grant.get(field)) is not int or grant[field] <= 0 for field in ("tenant_id", "report_id", "user_id")
     ):  # exact type, bool must not pass as int
         return None
-    with tenant_execution_scope(grant["tenant_id"]):
+    # Legacy grants were issued only in the person's Home tenant.
+    home_tenant_id = grant.get("home_tenant_id", grant["tenant_id"])
+    if type(home_tenant_id) is not int or home_tenant_id <= 0:
+        return None
+    with tenant_execution_scope(grant["tenant_id"]), management_tenant_scope(grant["tenant_id"]):
         row = ReportRepository.find_by_key(key)
         if row is None or (row.id, row.tenant_id, row.flow_id) != (
             grant["report_id"],
@@ -279,16 +286,25 @@ async def resolve_callback_report(key: str):
             grant.get("flow_id"),
         ):
             return None
-        if not ReportRepository.editor_is_active(grant["user_id"], grant["tenant_id"]):
+        if not ReportRepository.editor_is_active(grant["user_id"], home_tenant_id, target_tenant_id=grant["tenant_id"]):
             return None
-        actor = SimpleNamespace(user_id=grant["user_id"], tenant_id=grant["tenant_id"], is_global_super=False)
         # A callback may carry an unrelated browser cookie; never inherit its
         # contextual permission actor instead of the server-issued grant actor.
         token = set_current_permission_actor(None)
         try:
+            actor = await UserPayload.init_login_user(
+                user_id=grant["user_id"], user_name="", tenant_id=home_tenant_id, require_current_super=True
+            )
+            if (actor.user_id, actor.tenant_id) != (grant["user_id"], home_tenant_id) or (
+                home_tenant_id != grant["tenant_id"] and not actor.is_global_super
+            ):
+                return None
             allowed = await check_business_action(
                 actor, resource_type="workflow", resource_id=row.flow_id, action="edit"
             )
+        except PermissionInvalidResourceError:
+            logger.warning("Report callback denied after workflow target changed")
+            return None
         finally:
             reset_current_permission_actor(token)
         if not allowed:

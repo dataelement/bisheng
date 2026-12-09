@@ -10,6 +10,8 @@ from loguru import logger
 from bisheng.core.config.settings import LoggerConf
 
 trace_id_var: ContextVar[Optional[str]] = ContextVar("trace_id", default=None)
+# Client address of the current HTTP/WebSocket request; audit rows fall back to it.
+client_ip_var: ContextVar[Optional[str]] = ContextVar("client_ip", default=None)
 
 
 def trace_id_generator() -> str:
@@ -82,16 +84,14 @@ def set_logger_config(logger_config: LoggerConf):
         filter=TraceIdFilter(),
         enqueue=True,
         backtrace=True,
-        diagnose=False
+        diagnose=False,
     )
 
     # Add additional log processors
     for handler in logger_config.handlers:
-        log_file = Path(handler['sink'])
+        log_file = Path(handler["sink"])
         log_file.parent.mkdir(parents=True, exist_ok=True)
-        filter_func = handler.pop('filter', None)
+        filter_func = handler.pop("filter", None)
         logger.add(**handler, filter=TraceIdFilter(filter_func))
 
-
-
-    logger.debug(f'Logger set up with log level: {logger_config.level}')
+    logger.debug(f"Logger set up with log level: {logger_config.level}")

@@ -284,8 +284,8 @@ export function SkillManagement({ scopeVersion = 0 }: SkillManagementProps) {
                     </Button>
                   )}
                 </TableCell>
-                {/* chevron nudges right + turns brand-blue on row hover — a quiet "clickable" cue */}
-                <TableCell className="text-[#C4C9D4] transition-all duration-150 group-hover:translate-x-0.5 group-hover:text-primary">
+                {/* Keep the hover cue within the table's scrollable width. */}
+                <TableCell className="text-[#C4C9D4] transition-colors duration-150 group-hover:text-primary">
                   <ChevronRight className="size-4" />
                 </TableCell>
               </TableRow>

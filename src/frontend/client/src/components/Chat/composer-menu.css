@@ -1,0 +1,50 @@
+/* Shared composer menu surface, including panels loaded outside the chat route. */
+body[data-dsh-chat-theme] .dsh-chat-menu {
+  --bg-page: 255 255 255;
+  --fill-1: 248 249 250;
+  --fill-2: 242 242 244;
+  --text-1: 15 17 21;
+  --dsh-composer-bg: 255 255 255;
+  --dsh-bubble-bg: 237 243 254;
+  --dsh-menu-bg: 248 249 250;
+  --text-2: 88 90 94;
+  --text-3: 129 133 140;
+  --border-base: 232 233 235;
+}
+body[data-dsh-chat-theme=dark] .dsh-chat-menu {
+  --bg-page: 20 20 22;
+  --fill-1: 27 27 28;
+  --fill-2: 44 44 46;
+  --text-1: 249 250 251;
+  --dsh-composer-bg: 44 44 46;
+  --dsh-bubble-bg: 44 44 46;
+  --dsh-menu-bg: 48 49 54;
+  --text-2: 182 184 190;
+  --text-3: 129 133 140;
+  --border-base: 51 51 54;
+  --border-deep: 83 85 91;
+  color: rgb(var(--text-1));
+  color-scheme: dark;
+}
+
+body[data-dsh-chat-theme] .dsh-chat-menu,
+.dsh-chat-menu.dsh-tag-picker {
+  background:rgb(var(--dsh-menu-bg, var(--fill-1))); color:rgb(var(--text-1));
+  border:1px solid rgb(var(--border-base)); border-radius:12px;
+  box-shadow:0 8px 28px rgb(0 0 0 / 16%);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei","Helvetica Neue",Helvetica,Arial,sans-serif;
+}
+
+.dsh-command-panel {
+  --dsh-command-name-size:13px; --dsh-command-description-size:12px;
+  padding:4px; overflow:hidden;
+}
+
+body[data-dsh-chat-theme] .dsh-add-menu [role^="menuitem"]:not(.dsh-command-picker-row, [data-knowledge-action]),
+.dsh-tag-picker-option {
+  min-height:34px; padding:6px 8px; border-radius:8px; font-size:13px; line-height:20px;
+  color:rgb(var(--text-1));
+}
+.dsh-chat-menu [data-highlighted]:not([data-knowledge-action]) { background:rgb(var(--fill-2)); color:rgb(var(--text-1)); }
+.dsh-command-name { font-size:var(--dsh-command-name-size); font-weight:400; line-height:20px; flex:0 0 auto; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.dsh-tag-picker-option .dsh-command-name { min-width:0; flex-shrink:1; }

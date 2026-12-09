@@ -140,6 +140,20 @@ async def test_empty_addresses_probe_deployment(monkeypatch):
     assert result["results"][0]["url"] == "http://dep:8080"
 
 
+@pytest.mark.parametrize("has_saved_token", [False, True])
+async def test_blank_token_probes_with_deployment_credential(monkeypatch, has_saved_token):
+    stored = json.dumps({"endpoints": [], "token_enc": _enc("saved-token")}) if has_saved_token else None
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/health":
+            return httpx.Response(200)
+        return httpx.Response(200 if request.headers.get("authorization") == "Bearer dep-token" else 401)
+
+    _install(monkeypatch, handler, rows=stored)
+    result = await SandboxConfService.test(["http://host:8080"], "")
+    assert result == {"results": [{"url": "http://host:8080", "status": "ok"}]}
+
+
 async def test_empty_everywhere_returns_no_results(monkeypatch):
     requests, _timeouts = _install(monkeypatch, lambda request: httpx.Response(200), deployment=SandboxConf())
     result = await SandboxConfService.test([], "")

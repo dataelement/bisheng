@@ -10,7 +10,7 @@ from bisheng.workflow.nodes.code.code_parse import make_code_parser
 # to name the setting an administrator would have to change.
 CODE_NODE_DISABLED_MESSAGE = (
     "The Code node is disabled. An administrator can enable it under "
-    "workflow.code_node_enabled in the system settings. It is off by default because, "
+    "workflow.code_node_enabled in the system settings. It stays off until turned on because, "
     "while it is on, everyone who can edit a workflow can run Python through the "
     "configured code interpreter."
 )

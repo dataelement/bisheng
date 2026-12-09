@@ -107,6 +107,8 @@ export interface ModalProps {
   container?: HTMLElement | null;
   /** Extra classes on the card. */
   className?: string;
+  /** Extra classes on the header. */
+  headerClassName?: string;
   /** Extra classes on the body — e.g. `p-0` for a preview that bleeds to the edge. */
   bodyClassName?: string;
   /** Extra classes on the footer. */
@@ -135,6 +137,7 @@ export function Modal({
   onCloseAutoFocus,
   container,
   className,
+  headerClassName,
   bodyClassName,
   footerClassName,
   overlayClassName,
@@ -175,7 +178,7 @@ export function Modal({
           {/* §4 — header and footer never scroll; only the body does. Same
            * arrangement at every size, 全屏档 and phone included: title left,
            *「×」right, actions in the footer (§2). */}
-          <div className="flex h-14 shrink-0 items-center gap-3 px-4">
+          <div className={cn('flex h-14 shrink-0 items-center gap-3 px-4', headerClassName)}>
             <DialogPrimitive.Title className="min-w-0 flex-1 truncate text-h4 text-text-1">
               {title}
             </DialogPrimitive.Title>

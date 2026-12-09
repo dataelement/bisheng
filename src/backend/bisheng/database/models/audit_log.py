@@ -2,7 +2,12 @@ from datetime import datetime
 from enum import Enum
 from typing import Any
 
-from sqlalchemy import Integer, String
+from loguru import logger
+from sqlalchemy import Integer, String, event
+from sqlalchemy import column as sa_column
+from sqlalchemy import select as sa_select
+from sqlalchemy import table as sa_table
+from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import Column, DateTime, Field, Text, and_, col, func, or_, select, text
 
 from bisheng.common.models.base import SQLModelSerializable
@@ -14,6 +19,7 @@ from bisheng.core.database.dialect_helpers import (
     json_array_contains,
     json_object_field_equals,
 )
+from bisheng.core.logger import client_ip_var
 from bisheng.database.models.org_snapshot import astamp_audit_logs, stamp_audit_logs
 from bisheng.utils import generate_uuid
 
@@ -108,6 +114,27 @@ class EventType(Enum):
     PERSONAL_SKILL_STATUS = "personal_skill_status"
     PERSONAL_SKILL_DELETE = "personal_skill_delete"
     PERSONAL_SKILL_OVERWRITE = "personal_skill_overwrite"
+
+    # F027 audit coverage: sensitive writes that used to leave no record.
+    UPDATE_SYSTEM_SETTINGS = "update_system_settings"
+    UPDATE_WEB_CONFIG = "update_web_config"
+    UPDATE_WORKSTATION_CONF = "update_workstation_conf"
+    UPDATE_CREDIT_SETTINGS = "update_credit_settings"
+    CREATE_ORG_SYNC_CONF = "create_org_sync_conf"
+    UPDATE_ORG_SYNC_CONF = "update_org_sync_conf"
+    DELETE_ORG_SYNC_CONF = "delete_org_sync_conf"
+    CREATE_DEPARTMENT = "create_department"
+    UPDATE_DEPARTMENT = "update_department"
+    DELETE_DEPARTMENT = "delete_department"
+    PURGE_DEPARTMENT = "purge_department"
+    RESTORE_DEPARTMENT = "restore_department"
+    ADD_DEPT_MEMBER = "add_dept_member"
+    REMOVE_DEPT_MEMBER = "remove_dept_member"
+    DELETE_LOCAL_ACCOUNT = "delete_local_account"
+    REGISTER_USER = "register_user"
+    EXPORT_AUDIT_LOG = "export_audit_log"
+    EXPORT_SESSION_LOG = "export_session_log"
+    EXPORT_CHAT = "export_chat"
 
 
 # Action object type enumeration
@@ -226,6 +253,30 @@ class AuditLog(AuditLogBase, table=True):
     id: str = Field(default_factory=generate_uuid, primary_key=True, index=True, description="primary keyuuidFormat")
 
 
+@event.listens_for(AuditLog, "before_insert")
+def _fill_request_ip(_mapper, _connection, row: AuditLog) -> None:
+    # Most writers never pass an IP; the request that caused the row knows it.
+    if not row.ip_address:
+        row.ip_address = client_ip_var.get() or row.ip_address
+
+
+_USER_TABLE = sa_table("user", sa_column("user_id"), sa_column("user_name"))
+
+
+@event.listens_for(AuditLog, "before_insert")
+def _fill_operator_name(_mapper, connection, row: AuditLog) -> None:
+    # Many writers pass only the operator id; without a name the audit page shows an empty operator.
+    if row.operator_name or (row.operator_id or 0) <= 0:
+        return
+    try:
+        row.operator_name = connection.scalar(
+            sa_select(_USER_TABLE.c.user_name).where(_USER_TABLE.c.user_id == row.operator_id)
+        )
+    except SQLAlchemyError:
+        # The row still keeps operator_id, which identifies the person.
+        logger.opt(exception=True).warning("audit operator name lookup failed operator_id={}", row.operator_id)
+
+
 # v2.5.1 product decision (2026-05-06): the legacy "系统操作" page surfaces
 # only a curated subset of structured actions to operators. Other v2 actions
 # (admin.scope_switch, resource.*, user.*, dept.*, llm.server.toggle_share,
@@ -337,6 +388,21 @@ _UI_VISIBLE_V2_ACTIONS: tuple[str, ...] = (
     "open_api.pat.tenant_migrate",
     "open_api.pat.settings.update",
     "llm.system_config.update",
+    # F027 audit coverage.
+    "tenant.update",
+    "tenant.quota_update",
+    "tenant.delete",
+    "tenant.enable",
+    "tenant.admin_grant",
+    "tenant.admin_revoke",
+    "llm.model.online",
+    "approval.route.create",
+    "approval.route.update",
+    "approval.route.delete",
+    "approval.route.reorder",
+    "approval.flow.create",
+    "approval.flow.delete",
+    "approval.scenario.delete",
 )
 
 # Synthetic system_id namespace → action prefix. The frontend `getModulesApi`

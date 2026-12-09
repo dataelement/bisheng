@@ -1873,7 +1873,7 @@ class ChannelService:
         if not channels:
             raise ChannelNotFoundError()
         channel = channels[0]
-        if channel.tenant_id != login_user.tenant_id:
+        if channel.tenant_id != self._current_tenant_id(login_user):
             raise ChannelNotFoundError()
 
         # 2. Verify current user permission.

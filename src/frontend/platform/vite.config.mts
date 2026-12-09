@@ -1,8 +1,8 @@
 import { diagramAssetTargets } from '../config/diagramAssets';
+import { browserObjectProxy } from '../config/browserObjectProxy';
 import { createFrontendProxy, frontendEnvDefinitions, legacyImageProxy, loadFrontendEnv, resolveApiTarget } from '../config/vite';
 import react from "@vitejs/plugin-react";
 import fs from "fs";
-import http from "node:http";
 import path from "path";
 import { createRequire } from "node:module";
 import postcss from "postcss";
@@ -140,63 +140,6 @@ const createProxyConfig = (target: string, rewrite = true, isMinio = false, verb
 
 const apiRoutes = ["/api/", "/health"];
 const fileServiceRoutes = ["/object"];
-
-function objectBucketAllowed(apiTarget: string, bucket: string): Promise<boolean> {
-  return new Promise((resolve) => {
-    let target: URL;
-    try {
-      target = new URL("/api/v1/storage/browser-bucket", apiTarget.endsWith("/") ? apiTarget : `${apiTarget}/`);
-    } catch {
-      resolve(false);
-      return;
-    }
-    const check = http.request(
-      {
-        protocol: target.protocol,
-        hostname: target.hostname,
-        port: target.port,
-        method: "GET",
-        path: `${target.pathname}${target.search}`,
-        headers: { "X-Object-Bucket": bucket },
-      },
-      (response) => {
-        response.resume();
-        resolve(response.statusCode === 204);
-      },
-    );
-    check.on("error", () => resolve(false));
-    check.setTimeout(3000, () => {
-      check.destroy();
-      resolve(false);
-    });
-    check.end();
-  });
-}
-
-function objectBucketGate(apiTarget: string): Plugin {
-  return {
-    name: "bisheng:object-bucket-gate",
-    apply: "serve",
-    configureServer(server) {
-      const gate = async (req, res, next) => {
-        const requestUrl = req.url || "";
-        if (!requestUrl.startsWith("/object/") && requestUrl !== "/object") {
-          next();
-          return;
-        }
-        const bucket = decodeURIComponent(requestUrl.match(/^\/object\/([^/?#]+)/)?.[1] || "");
-        const allowed = bucket ? await objectBucketAllowed(apiTarget, bucket) : false;
-        if (!allowed) {
-          res.writeHead(403, { "Content-Type": "text/plain" });
-          res.end("object bucket is not allowed");
-          return;
-        }
-        next();
-      };
-      server.middlewares.stack.unshift({ route: "", handle: gate });
-    },
-  };
-}
 
 function resolveMinioProxyTarget(env: Record<string, string>): string {
   if (env.VITE_MINIO_PROXY_TARGET) {
@@ -341,7 +284,7 @@ export default defineConfig(({ command, mode }) => {
       }
     },
     plugins: [
-      objectBucketGate(target),
+      browserObjectProxy(fileServiceTarget, target, app_env.BASE_URL),
       legacyImageProxy(fileServiceTarget, app_env.BASE_URL, env.DEV_LEGACY_IMAGE_BUCKET),
       dshContentSafetyStyles(),
       react(),

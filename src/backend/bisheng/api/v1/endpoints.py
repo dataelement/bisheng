@@ -5,6 +5,7 @@ import yaml
 from fastapi import APIRouter, Body, Depends, HTTPException, Path, Request, UploadFile
 from loguru import logger
 
+from bisheng.api.services.audit_log import AuditLogService
 from bisheng.api.v1.schemas import UploadFileResponse, resp_200
 from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.errcode.server import (
@@ -17,6 +18,7 @@ from bisheng.common.models.config import Config, ConfigDao, ConfigKeyEnum
 from bisheng.common.services.config_service import settings as bisheng_settings
 from bisheng.core.cache.redis_manager import get_redis_client_sync
 from bisheng.core.cache.utils import save_uploaded_file, upload_file_to_minio
+from bisheng.database.models.audit_log import EventType, ObjectType
 from bisheng.utils import generate_uuid, get_request_ip
 
 # build router
@@ -172,12 +174,30 @@ def save_config(data: dict, admin_user: UserPayload = Depends(UserPayload.get_ad
                 raise ValueError("memory config has invalid values")
 
         db_config = ConfigDao.get_config(ConfigKeyEnum.INIT_DB)
+        old_value = db_config.value
         db_config.value = data.get("data")
         ConfigDao.insert_config(db_config)
         get_redis_client_sync().delete("config:initdb_config")
     except Exception:
         raise SystemConfigInvalidError()
 
+    # Key names only: config values may hold secrets.
+    try:
+        old_conf = yaml.safe_load(old_value or "")
+    except yaml.YAMLError:
+        logger.warning("previous system config is not valid yaml; audit lists every submitted key")
+        old_conf = None
+    new_conf = config if isinstance(config, dict) else {}
+    old_conf = old_conf if isinstance(old_conf, dict) else {}
+    changed = sorted(k for k in new_conf.keys() | old_conf.keys() if new_conf.get(k) != old_conf.get(k))
+    AuditLogService.record(
+        operator_id=admin_user.user_id,
+        operator_name=admin_user.user_name,
+        system_id="system",
+        event_type=EventType.UPDATE_SYSTEM_SETTINGS.value,
+        object_type=ObjectType.NONE.value,
+        note=f"来源=系统管理；项={','.join(map(str, changed)) or '无'}；结果=成功",
+    )
     return resp_200()
 
 
@@ -202,6 +222,14 @@ async def update_web_config(
     else:
         web_conf.value = value
     ConfigDao.insert_config(web_conf)
+    AuditLogService.record(
+        operator_id=admin_user.user_id,
+        operator_name=admin_user.user_name,
+        system_id="system",
+        event_type=EventType.UPDATE_WEB_CONFIG.value,
+        object_type=ObjectType.NONE.value,
+        note="来源=系统管理；项=前端全局配置；结果=成功",
+    )
     return resp_200(data={"value": web_conf.value})
 
 
@@ -276,7 +304,7 @@ async def create_upload_file(
         if not await check_business_action(login_user, resource_type="workflow", resource_id=flow_id, action="visible"):
             await require_business_action(login_user, resource_type="workflow", resource_id=flow_id, action="edit")
         tenant_id = get_current_tenant_id()
-        if tenant_id is None or tenant_id != login_user.tenant_id:
+        if type(tenant_id) is not int or tenant_id <= 0:
             raise HTTPException(status_code=403, detail="Invalid upload tenant")
         file_name = PurePath((file.filename or "upload").replace("\\", "/")).name[-80:]
         validate_knowledge_upload_file_size(file_name, file.size)

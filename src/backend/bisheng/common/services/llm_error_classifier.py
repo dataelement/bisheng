@@ -358,7 +358,8 @@ def unwrap(error: BaseException) -> BaseException:
     classification should skip that wrapper. Stop at recognised SDK or transport
     exceptions before their lower-level causes lose the useful error type.
     Context overflow and compression failures also keep their classified form
-    rather than the plain SDK 400 they may chain to.
+    rather than the plain SDK 400 they may chain to. A credit rejection keeps its
+    form too: the DSH admission raises it ``from`` the internal ``QuotaRejected``.
     """
     current = error
     depth = 0
@@ -367,6 +368,7 @@ def unwrap(error: BaseException) -> BaseException:
         if (
             _is_context_overflow(current)
             or _is_context_compress_failed(current)
+            or _is_credit_exhausted(current)
             or isinstance(
                 current,
                 (

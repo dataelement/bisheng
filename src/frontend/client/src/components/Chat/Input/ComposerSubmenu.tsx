@@ -1,7 +1,5 @@
-import { createContext, useContext, useId, useLayoutEffect, useRef, type ReactNode } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { createContext, useContext, useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { DropdownMenuItem } from '~/components/ui';
-import { useLocalize } from '~/hooks';
 
 export const ComposerMenuContext = createContext<{
   page: string | null;
@@ -9,30 +7,45 @@ export const ComposerMenuContext = createContext<{
 }>({ page: null, setPage: () => {} });
 
 /** A clicked category opens its own page within the composer-anchored menu. */
-export function ComposerSubmenu({ label, icon, disabled, children }: {
-  label: string; icon: ReactNode; disabled?: boolean; children: ReactNode;
+export function ComposerSubmenu({ label, icon, description, disabled, children }: {
+  label: string; icon: ReactNode; description?: string; disabled?: boolean; children: ReactNode;
 }) {
   const { page, setPage } = useContext(ComposerMenuContext);
   const id = useId();
-  const localize = useLocalize();
   const active = page === id;
   const panel = useRef<HTMLDivElement>(null);
-  const trigger = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    if (active) panel.current?.querySelector<HTMLInputElement>('input')?.focus();
+    if (active) panel.current?.querySelector<HTMLInputElement>('[data-composer-picker-search]')?.focus();
   }, [active]);
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const search = panel.current?.querySelector<HTMLInputElement>('[data-composer-picker-search]');
+    if (!search || event.key === 'Escape') return;
+    const firstItem = panel.current?.querySelector<HTMLElement>('[role^="menuitem"]:not([data-disabled])');
+    if (event.target === search) {
+      // Keep typing and IME input out of Radix's menu typeahead.
+      event.stopPropagation();
+      if (event.nativeEvent.isComposing) return;
+      if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        firstItem?.focus();
+      } else if (event.key === 'Enter') {
+        event.preventDefault();
+        firstItem?.click();
+      }
+    } else if (event.key === 'ArrowUp' && event.target === firstItem) {
+      event.preventDefault();
+      search.focus();
+    }
+  };
+
   if (page && !active) return null;
-  if (active) return <div ref={panel} className="dsh-command-submenu">
-    <DropdownMenuItem aria-label={localize('dshChat.backToCapabilities')} className="gap-2" onSelect={(event) => {
-      event.preventDefault(); setPage(null);
-      requestAnimationFrame(() => trigger.current?.focus());
-    }}>
-      <ChevronLeft size={16} /><span>{label}</span>
-    </DropdownMenuItem>
-    <div className="dsh-command-skills">{children}</div>
+  if (active) return <div ref={panel} className="dsh-command-submenu" onKeyDownCapture={handleKeyDown}>
+    {children}
   </div>;
-  return <DropdownMenuItem ref={trigger} disabled={disabled} aria-haspopup="menu" className="gap-2"
+  return <DropdownMenuItem disabled={disabled} aria-label={description ? label : undefined} aria-haspopup="menu" className="gap-2"
     onSelect={(event) => { event.preventDefault(); setPage(id); }}>
-    {icon}<span className="dsh-command-name">{label}</span><ChevronRight size={14} className="ml-auto shrink-0" />
+    {icon}<span className="dsh-command-name">{label}</span>
+    {description && <span className="dsh-command-description">{description}</span>}
   </DropdownMenuItem>;
 }

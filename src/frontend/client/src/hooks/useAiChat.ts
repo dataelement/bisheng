@@ -35,6 +35,7 @@ import { bindProjectChatCreation, captureProjectChatDraft } from "~/layouts/Work
 import type { PreparedMobileHostSend } from "~/utils/mobileHostBridge";
 import { useUnifiedRun } from "~/hooks/useUnifiedRun";
 import type { SentComposerReference } from "~/components/Chat/Input/composerReferences";
+import { useProjectConversationCache } from './useChatProjects';
 
 const EMPTY_MESSAGES: ChatMessage[] = [];
 
@@ -216,7 +217,6 @@ export default function useAiChat(
     const knowledgeDefaults = useMemo<SelectedOrgKb[]>(() => configuredKnowledgeDefaults(bsConfig), [bsConfig]);
     const { selectedOrgKbs: savedKnowledge, setSelectedOrgKbs, promoteSelection } = useConversationKnowledge(
         user?.id == null ? undefined : String(user.id), conversationId, knowledgeDefaults,
-        bsConfig?.knowledgeBase?.enabled !== false,
     );
 
     const {
@@ -227,6 +227,7 @@ export default function useAiChat(
     } = useKnowledgeSpaceAccess(savedKnowledge, `chat:${conversationId}`, !shareToken);
 
     const queryClient = useQueryClient();
+    const { created: cacheProjectCreated, titleChanged: cacheProjectTitle } = useProjectConversationCache();
 
     // Stored deep-research turns hydrate into the linsight store; its running
     // entries feed the desktop host's activity list below.
@@ -575,13 +576,8 @@ export default function useAiChat(
             // Build the send payload (same structure as useChatFunctions.ask).
             // Backend expects List[int] for both id fields; selections hold strings
             // so we coerce via Number here.
-            const orgKbDisabled = (bsConfig as any)?.knowledgeBase?.enabled === false;
-            const orgKbs = orgKbDisabled
-                ? []
-                : turnKnowledge.filter((kb) => kb.type === 'org').map((kb) => Number(kb.id));
-            const spaceKbs = turnKnowledge
-                .filter((kb) => kb.type === 'space')
-                .map((kb) => Number(kb.id));
+            // Every selection is a knowledge space since F118.
+            const spaceKbs = turnKnowledge.map((kb) => Number(kb.id));
             const payload = {
                 text: userMessage.text,
                 clientTimestamp: userMessage.clientTimestamp,
@@ -593,7 +589,7 @@ export default function useAiChat(
                 model: turnModel.id + "",
                 use_knowledge_base: {
                     personal_knowledge_enabled: false,
-                    organization_knowledge_ids: orgKbs,
+                    organization_knowledge_ids: [],
                     knowledge_space_ids: spaceKbs,
                     knowledge_space_tag_filters: knowledgeSpaceTagFilters(turnKnowledge),
                 },
@@ -644,23 +640,30 @@ export default function useAiChat(
             if (taskMode) refreshInviteQuota();
             const sentConvoId = sent.conversationId;
             if (wasNewConvo && sentConvoId) {
-                queryClient.setQueryData<ConversationData>([QueryKeys.allConversations], (convoData) =>
-                    convoData ? addConversation(convoData, {
-                        conversationId: sentConvoId,
-                        title: localize('com_ui_new_chat'),
-                        createdAt: new Date().toISOString(),
-                        updatedAt: new Date().toISOString(),
-                        model: turnModel.name || '',
-                        endpoint: '',
-                        endpointType: 'custom',
-                        isArchived: false,
-                        tags: [],
-                    } as unknown as TConversation) : convoData);
+                const placeholderConvo = {
+                    conversationId: sentConvoId,
+                    title: localize('com_ui_new_chat'),
+                    createdAt: new Date().toISOString(),
+                    updatedAt: new Date().toISOString(),
+                    model: turnModel.name || '',
+                    endpoint: '',
+                    endpointType: 'custom',
+                    isArchived: false,
+                    tags: [],
+                } as unknown as TConversation;
+                // Publish a project draft into the project history right away; it
+                // belongs there, never in the ordinary conversation list.
+                cacheProjectCreated(projectDraft, placeholderConvo);
+                if (!projectDraft) {
+                    queryClient.setQueryData<ConversationData>([QueryKeys.allConversations], (convoData) =>
+                        convoData ? addConversation(convoData, placeholderConvo) : convoData);
+                }
                 // The endpoint waits until the backend has stored a real name.
                 dataService.genTitle({ conversationId: sentConvoId })
                     .then((res: { title?: string }) => {
                         if (!res?.title) return;
                         setTitle(res.title);
+                        cacheProjectTitle(sentConvoId, res.title);
                         queryClient.setQueryData<ConversationData>([QueryKeys.allConversations], (convoData) =>
                             convoData ? updateConvoFields(convoData, {
                                 conversationId: sentConvoId,
@@ -671,7 +674,7 @@ export default function useAiChat(
             }
             return true;
         },
-        [shareToken, knowledgeAccessBlocked, knowledgeAccessMessage, knowledgeAccessVerifying, conversationId, activeBucketId, isStreaming, chatModel, selectedOrgKbs, setSelectedOrgKbs, bsConfig, adoptConversationId, selectedAgentTools, dailyTaskSkills, localize, showToast, queryClient, finishMediaParsing, ensureFlowLeaseId, unified.isBusy, unified.send]
+        [shareToken, knowledgeAccessBlocked, knowledgeAccessMessage, knowledgeAccessVerifying, conversationId, activeBucketId, isStreaming, chatModel, selectedOrgKbs, setSelectedOrgKbs, bsConfig, adoptConversationId, selectedAgentTools, dailyTaskSkills, localize, showToast, queryClient, cacheProjectCreated, cacheProjectTitle, finishMediaParsing, ensureFlowLeaseId, unified.isBusy, unified.send]
     );
 
     // --- Stop generating ---

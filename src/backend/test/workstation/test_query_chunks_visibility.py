@@ -365,3 +365,59 @@ async def test_query_chunks_org_kb_init_failure_is_reported(monkeypatch, legacy_
             "error": "embedding init failed",
         }
     ]
+
+
+@pytest.mark.asyncio
+async def test_query_chunks_merges_kbs_rank_by_rank_without_a_char_cap(monkeypatch, legacy_org_types):
+    """F028: with no per-KB character cap the first KB must not take all 100 slots."""
+    from bisheng.knowledge.domain.repositories.retrieval_file_repository import KnowledgeRetrievalFileRepository
+
+    monkeypatch.setattr(
+        KnowledgeRetrievalFileRepository, "aload_actual_types", AsyncMock(return_value={100: 0, 200: 0})
+    )
+
+    async def fake_filter_ids(self, login_user, knowledge_ids, action):
+        return [100, 200]
+
+    async def fake_get_vectorstore(**kwargs):
+        return {
+            kb: {"knowledge": SimpleNamespace(id=kb, name=f"kb-{kb}"), "milvus": kb, "es": None} for kb in (100, 200)
+        }
+
+    class FakeMultiRetriever:
+        def __init__(self, vectors, **kwargs):
+            self.kb = vectors[0]
+
+    max_contents = []
+
+    class FakeKnowledgeRetrieverTool:
+        def __init__(self, vector_retriever, max_content, **kwargs):
+            self.kb = vector_retriever.kb
+            max_contents.append(max_content)
+
+        async def ainvoke(self, payload):
+            return [Document(page_content=f"{self.kb}-{rank}", metadata={}) for rank in range(100)]
+
+    prefix = "bisheng.workstation.domain.services.workstation_service."
+    monkeypatch.setattr(prefix + "KnowledgePermissionService.filter_knowledge_ids_by_action_async", fake_filter_ids)
+    monkeypatch.setattr(prefix + "KnowledgeRag.get_multi_knowledge_vectorstore", fake_get_vectorstore)
+    monkeypatch.setattr(prefix + "KnowledgeRetrieverTool", FakeKnowledgeRetrieverTool)
+    monkeypatch.setattr(prefix + "MultiRetriever", FakeMultiRetriever)
+    monkeypatch.setattr(
+        WorkStationService, "_post_filter_kb_docs_by_view_file", AsyncMock(side_effect=lambda **kw: kw["docs"])
+    )
+    login_user = MagicMock(user_id=42)
+    login_user.is_admin = MagicMock(return_value=False)
+
+    _, docs, failures = await WorkStationService.queryChunksFromDB(
+        question="q",
+        use_knowledge_param=UseKnowledgeBaseParam(organization_knowledge_ids=[100, 200]),
+        max_token=None,
+        login_user=login_user,
+    )
+
+    assert failures == []
+    assert max_contents == [None, None]
+    assert len(docs) == 100
+    assert [d.page_content for d in docs[:4]] == ["100-0", "200-0", "100-1", "200-1"]
+    assert sum(d.page_content.startswith("200-") for d in docs) == 50

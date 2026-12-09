@@ -134,7 +134,7 @@ export function useDepartmentSettingsController({
       setVisibleRootResolved(true);
       return;
     }
-    getDepartmentChildrenApi(null)
+    (isArchived ? getDepartmentChildrenApi(null, true) : getDepartmentChildrenApi(null))
       .then((roots) => {
         if (cancelled) return;
         const visibleRoot =
@@ -150,7 +150,7 @@ export function useDepartmentSettingsController({
           setParentDisplayName("-");
           return;
         }
-        return getDepartmentPathTreeApi(dept.parent_id!).then((res) => {
+        return (isArchived ? getDepartmentPathTreeApi(dept.parent_id!, true) : getDepartmentPathTreeApi(dept.parent_id!)).then((res) => {
           if (cancelled) return;
           const pruned = (res as DepartmentSearchResult | null) ?? null;
           let cur = pruned?.roots?.[0];
@@ -166,7 +166,7 @@ export function useDepartmentSettingsController({
     return () => {
       cancelled = true;
     };
-  }, [dept.id, dept.parent_id, dept.is_tenant_root]);
+  }, [dept.id, dept.parent_id, dept.is_tenant_root, isArchived]);
 
   useEffect(() => {
     let cancelled = false;
@@ -174,9 +174,9 @@ export function useDepartmentSettingsController({
     baselineRef.current = null;
     setApplyDefaultRolesToExisting(false);
     Promise.all([
-      getDepartmentAdminsApi(dept.dept_id),
+      isArchived ? Promise.resolve([]) : getDepartmentAdminsApi(dept.dept_id),
       getDepartmentApi(dept.dept_id),
-      getDepartmentAssignableRolesApi(dept.dept_id),
+      isArchived ? Promise.resolve([]) : getDepartmentAssignableRolesApi(dept.dept_id),
     ])
       .then(([adminsRes, detailRes, rolesRes]) => {
         if (cancelled) return;
@@ -211,7 +211,7 @@ export function useDepartmentSettingsController({
     return () => {
       cancelled = true;
     };
-  }, [dept.dept_id, dept.name, dept.parent_id]);
+  }, [dept.dept_id, dept.name, dept.parent_id, isArchived]);
 
   const hasUnsavedSettingsChanges = useCallback(() => {
     const b = baselineRef.current;

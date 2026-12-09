@@ -21,6 +21,13 @@ jest.mock('~/hooks', () => ({
   useScrollRevealRef: () => ({ current: null }),
 }));
 jest.mock('~/hooks/queries/data-provider', () => ({ useGetBsConfig: () => ({ data: {} }) }));
+jest.mock('~/hooks/useClientEnvironment', () => ({
+  ...jest.requireActual('~/hooks/useClientEnvironment'),
+  useClientEnvironment: () => ({
+    channel: mockMobile ? 'web' : 'desktop',
+    layout: { isNarrowViewport: mockMobile, isCompactViewport: mockMobile },
+  }),
+}));
 jest.mock('~/components/Chat/desktopEmbedding', () => ({ isDesktopEmbedded: () => true }));
 jest.mock('~/api/apps', () => ({
   getBysConfigApi: async () => ({ data: {} }),
@@ -35,7 +42,7 @@ jest.mock('recoil', () => ({
 jest.mock('~/store', () => ({ __esModule: true, default: { mobileSystemMenuOpenState: 'menu' } }));
 jest.mock('~/pages/appChat/store/atoms', () => ({ bishengConfState: 'config', currentChatState: 'chat' }));
 jest.mock('~/pages/appChat/store/appSidebarAtoms', () => ({ sidebarVisibleState: 'sidebar', appConversationsState: 'conversations' }));
-jest.mock('~/pages/appChat/hooks/useAppSidebar', () => ({ useAppSidebar: () => ({ groups: [], currentApp: { name: 'Assistant' } }) }));
+jest.mock('~/pages/appChat/hooks/useAppSidebar', () => ({ useAppSidebar: () => ({ conversations: [], currentApp: { name: 'Assistant' } }) }));
 jest.mock('~/pages/appChat/components/AppSwitcherDropdown', () => ({ AppSwitcherDropdown: () => null }));
 jest.mock('~/pages/appChat/components/AppSidebarConvoItem', () => ({ AppSidebarConvoItem: () => null }));
 jest.mock('~/pages/appChat/components/ChatEmptyState', () => ({ ChatEmptyState: () => null }));

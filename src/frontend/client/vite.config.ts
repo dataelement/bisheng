@@ -1,9 +1,9 @@
 import { diagramAssetTargets } from '../config/diagramAssets';
-import { createFrontendProxy, frontendEnvDefinitions, createMinioWarning, legacyImageProxy, loadFrontendEnv, resolveApiTarget } from '../config/vite';
+import { browserObjectProxy } from '../config/browserObjectProxy';
+import { createFrontendProxy, frontendEnvDefinitions, legacyImageProxy, loadFrontendEnv, resolveApiTarget } from '../config/vite';
 import react from '@vitejs/plugin-react';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import * as http from 'node:http';
 import path from 'path';
 import { visualizer } from "rollup-plugin-visualizer";
 import type { Plugin } from 'vite';
@@ -32,108 +32,6 @@ function buildVersion(): string {
 const app_env = {
   BASE_URL: '/workspace',
   BISHENG_HOST: '/admin'
-}
-
-const minioPathRE = /^\/(?:workspace\/)?object(?:\/|$)/;
-const objectBucketRE = /^(?:\/workspace)?\/object\/([^/?#]+)/;
-
-function objectBucketAllowed(apiTarget: string, bucket: string): Promise<boolean> {
-  return new Promise((resolve) => {
-    let target: URL;
-    try {
-      target = new URL('/api/v1/storage/browser-bucket', apiTarget.endsWith('/') ? apiTarget : `${apiTarget}/`);
-    } catch {
-      resolve(false);
-      return;
-    }
-    const check = http.request(
-      {
-        protocol: target.protocol,
-        hostname: target.hostname,
-        port: target.port,
-        method: 'GET',
-        path: `${target.pathname}${target.search}`,
-        headers: { 'X-Object-Bucket': bucket },
-      },
-      (response) => {
-        response.resume();
-        resolve(response.statusCode === 204);
-      },
-    );
-    check.on('error', () => resolve(false));
-    check.setTimeout(3000, () => {
-      check.destroy();
-      resolve(false);
-    });
-    check.end();
-  });
-}
-
-function minioFileProxyPlugin(minioTarget: string, apiTarget: string): Plugin {
-  const warnMinio = createMinioWarning('VITE_MINIO_PROXY_TARGET', minioTarget);
-  return {
-    name: 'bisheng:minio-file-proxy',
-    apply: 'serve',
-    configureServer(server) {
-      console.log(
-        `[bisheng:minio-proxy] dev object proxy -> ${minioTarget} ` +
-        `(host must equal backend sharepoint; 127.0.0.1 ≠ localhost)`,
-      );
-      const minioProxyMiddleware = async (req, res, next) => {
-        const requestUrl = req.url || '';
-
-        if (!minioPathRE.test(requestUrl)) {
-          next();
-          return;
-        }
-
-        const bucket = decodeURIComponent(requestUrl.match(objectBucketRE)?.[1] || '');
-        const allowed = bucket ? await objectBucketAllowed(apiTarget, bucket) : false;
-        if (!allowed) {
-          res.writeHead(403, { 'Content-Type': 'text/plain' });
-          res.end('object bucket is not allowed');
-          return;
-        }
-
-        const rewrittenUrl = requestUrl.replace(/^\/workspace(?=\/object(?:\/|$))/, '').replace(/^\/object/, '');
-        const targetUrl = new URL(rewrittenUrl, minioTarget);
-        const proxyReq = http.request(
-          {
-            protocol: targetUrl.protocol,
-            hostname: targetUrl.hostname,
-            port: targetUrl.port,
-            method: req.method,
-            path: `${targetUrl.pathname}${targetUrl.search}`,
-            headers: {
-              ...req.headers,
-              host: targetUrl.host,
-            },
-          },
-          (proxyRes) => {
-            if (proxyRes.statusCode === 403) {
-              warnMinio(requestUrl.split('?', 1)[0]);
-            }
-            res.writeHead(proxyRes.statusCode || 502, proxyRes.headers);
-            proxyRes.pipe(res);
-          },
-        );
-
-        proxyReq.on('error', (error) => {
-          if (!res.headersSent) {
-            res.writeHead(502, { 'Content-Type': 'text/plain' });
-          }
-          res.end(`MinIO proxy error: ${error.message}`);
-        });
-
-        req.pipe(proxyReq);
-      };
-
-      server.middlewares.stack.unshift({
-        route: '',
-        handle: minioProxyMiddleware,
-      });
-    },
-  };
 }
 
 // https://vitejs.dev/config/
@@ -192,7 +90,7 @@ export default defineConfig(({ command, mode }) => {
     envDir: '../',
     envPrefix: ['VITE_', 'SCRIPT_', 'DOMAIN_', 'ALLOW_'],
     plugins: [
-      minioFileProxyPlugin(minioTarget, apiTarget),
+      browserObjectProxy(minioTarget, apiTarget, app_env.BASE_URL),
       legacyImageProxy(minioTarget, app_env.BASE_URL, env.DEV_LEGACY_IMAGE_BUCKET),
       react(),
       nodePolyfills(),

@@ -1,7 +1,7 @@
 import { Alert, Button } from "@bisheng/ui";
 import { Input } from "@bisheng/ui";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/bs-ui/table'
-import { useMemo, useState } from 'react'
+import { useContext, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { BaseModelPicker } from './dsh/BaseModelPicker'
@@ -14,6 +14,7 @@ import { ModelFieldHint } from './ModelFieldHint'
 import type { ConfiguredUserModel, ModelServer } from './userModelMetadata'
 import { getModelVisionRows, type ModelVisionRow } from '@/controllers/API/modelPricing'
 import { managementRequestScope } from '@/controllers/managementScope'
+import { locationContext } from '@/contexts/locationContext'
 
 interface UserSelectableModelsProps {
     data: ModelServer[]
@@ -25,6 +26,7 @@ interface UserSelectableModelsProps {
 
 export function UserSelectableModels({ data, configuredModels, enterpriseEnabled, disabled, onMetadataChange }: UserSelectableModelsProps) {
     const { t } = useTranslation('model')
+    const { appConfig } = useContext(locationContext)
     const [selected, setSelected] = useState<DshAccessModel | null>(null)
     const [priced, setPriced] = useState<PricedModel | null>(null)
     const [onlyMissing, setOnlyMissing] = useState(false)
@@ -62,7 +64,8 @@ export function UserSelectableModels({ data, configuredModels, enterpriseEnabled
         <div>
             <h3 className="text-sm font-medium">{t('model.userSelectableModels')}</h3>
             {/* Visibility is a platform setting; only credits need the desktop module. */}
-            <p className="mt-1 text-xs text-muted-foreground">{t(enterpriseEnabled ? 'model.userSelectableModelsHelp' : 'model.userSelectableModelsHelpBasic')}</p>
+            <p className="mt-1 text-xs text-muted-foreground">{t(!enterpriseEnabled ? 'model.userSelectableModelsHelpBasic'
+                : appConfig.multiTenantEnabled ? 'model.userSelectableModelsHelp' : 'model.userSelectableModelsHelpSingle')}</p>
         </div>
         {enterpriseEnabled && <BaseModelPicker models={models} rows={pricing.data} />}
         {vision.isError && <p role="alert" className="text-sm">

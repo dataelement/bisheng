@@ -121,3 +121,23 @@ it('retires old identity switch barriers without releasing a new account switch'
   await session.reconfirm(async () => ({...identity(192), scope_tenant_id: 65}));
   expect(session.tenant).toBe(65);
 });
+
+it('home mode ignores and preserves the tab selection, but logout still clears it', async () => {
+  const state = tab({'bs:management-tenant:191': '65'});
+  const session = new BrowserScopeSession(state.storage, {home: true});
+  const load = vi.fn(async (requested?: number) => ({...identity(), scope_tenant_id: requested ?? 1}));
+  expect((await session.ensure(load)).scope_tenant_id).toBe(1);
+  expect(load.mock.calls).toEqual([[]]);
+  expect(session.tenant).toBe(1);
+  expect(state.values.get('bs:management-tenant:191')).toBe('65');
+  session.reset();
+  expect(state.values.has('bs:management-tenant:191')).toBe(false);
+});
+
+it('home mode never writes a confirmed scope into the tab selection', async () => {
+  const state = tab();
+  const session = new BrowserScopeSession(state.storage, {home: true});
+  await session.ensure(async () => identity());
+  session.accept({...identity(), scope_tenant_id: 1});
+  expect(state.values.size).toBe(0);
+});

@@ -17,7 +17,6 @@ class AppCandidatePolicy:
     tenant_id: int
     excluded_ids: frozenset[int]
     actual_admins: frozenset[int]
-    global_ids: tuple[int, ...]
     configured_admins: tuple[int, ...]
 
     @property
@@ -37,11 +36,7 @@ class AppCandidatePolicy:
         values = tuple(dict.fromkeys(int(uid) for uid in candidates if str(uid).isdigit() and int(uid) > 0))
         # Candidate and administrator liveness must come from the same SQL read,
         # so an administrator activated after policy construction blocks self-review.
-        active = set(
-            await AppCandidateRepository.eligible_ids(
-                self.tenant_id, (*values, *self.configured_admins), global_ids=self.global_ids
-            )
-        )
+        active = set(await AppCandidateRepository.eligible_ids(self.tenant_id, (*values, *self.configured_admins)))
         eligible = tuple(uid for uid in values if uid in active)
         actual_admins = set(self.configured_admins).intersection(active)
         result = tuple(uid for uid in eligible if uid not in self.excluded_ids)
@@ -74,13 +69,11 @@ async def app_candidate_policy(tenant_id, owner_user_id, self_review_user_id) ->
     ):
         return None
     admins = await administrator_ids(tenant_id)
-    global_ids = admins if tenant_id == 1 else await administrator_ids(1)
-    actual_admins = await AppCandidateRepository.eligible_ids(tenant_id, admins, global_ids=global_ids)
+    actual_admins = await AppCandidateRepository.eligible_ids(tenant_id, admins)
     return AppCandidatePolicy(
         tenant_id,
         frozenset({owner_user_id, self_review_user_id}),
         frozenset(actual_admins),
-        tuple(global_ids),
         tuple(admins),
     )
 

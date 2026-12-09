@@ -20,6 +20,12 @@ const onDesktop = () => getClientEnvironment().channel === "desktop";
 const reportsRunning = () =>
   onDesktop() || getClientEnvironment().capabilities.hasHostChatHeader;
 
+/** The native sidebar owns a separate project cache; creation must reach it before the answer ends. */
+export function reportProjectConversationCreated(conversationId: string, projectId: string): void {
+  if (!onDesktop() || !conversationId || conversationId === 'new') return;
+  readDesktopPresentation().reportProjectConversationCreated?.({ conversationId, projectId });
+}
+
 function flush(force = false): void {
   if (!reportsRunning()) return;
   const ids = [...new Set([...activityByOwner.values()].flat())].sort().slice(0, MAX_REPORTED);

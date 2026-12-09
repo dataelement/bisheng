@@ -138,7 +138,6 @@ async def test_daily_tool_freezes_user_tag_and_drops_it_for_unselected_subset(mo
     tool = await module._build_knowledge_search_tool(
         [{"id": 7, "source": "space", "selected_tag_id": 11}, {"id": 8, "source": "space"}],
         SimpleNamespace(user_id=42),
-        1000,
         CitationRegistryCollector(),
     )
     await tool.ainvoke(
@@ -211,7 +210,7 @@ async def test_daily_selection_preserves_fixed_tag_metadata(monkeypatch):
     monkeypatch.setattr(
         module.KnowledgeDao,
         "aget_list_by_ids",
-        AsyncMock(return_value=[SimpleNamespace(id=7, name="space", description="")]),
+        AsyncMock(return_value=[SimpleNamespace(id=7, name="space", description="", type=3)]),
     )
     monkeypatch.setattr(KnowledgeFileDao, "aget_file_by_filters", AsyncMock(return_value=[]))
     result = await module._resolve_user_kb_selection(
@@ -221,3 +220,35 @@ async def test_daily_selection_preserves_fixed_tag_metadata(monkeypatch):
     )
     assert result[0]["selected_tag_id"] == 11 and result[0]["source"] == "space"
     validate.assert_awaited_once_with({7: 11})
+
+
+async def test_daily_selection_routes_by_actual_type_not_request_list(monkeypatch):
+    from bisheng.database.models.group_resource import ResourceTypeEnum
+    from bisheng.database.models.tag import TagDao
+    from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFileDao
+    from bisheng.knowledge.domain.services.knowledge_space_tag_filter_service import KnowledgeSpaceTagFilterService
+    from bisheng.workstation.domain.services import chat_service as module
+
+    monkeypatch.setattr(KnowledgeSpaceTagFilterService, "validate_selection", AsyncMock())
+    monkeypatch.setattr(
+        module.KnowledgeDao,
+        "aget_list_by_ids",
+        AsyncMock(
+            return_value=[
+                SimpleNamespace(id=7, name="space", description="", type=3),
+                SimpleNamespace(id=8, name="retired personal", description="", type=2),
+            ]
+        ),
+    )
+    monkeypatch.setattr(KnowledgeFileDao, "aget_file_by_filters", AsyncMock(return_value=[SimpleNamespace(id=40)]))
+    seen_types = []
+    monkeypatch.setattr(
+        TagDao, "get_tags_by_resource", lambda resource_type, ids: seen_types.append(resource_type) or {}
+    )
+    # A space picked from the legacy "organization" list is still a space.
+    result = await module._resolve_user_kb_selection(
+        SimpleNamespace(use_knowledge_base=UseKnowledgeBaseParam(organization_knowledge_ids=[7, 8]))
+    )
+    assert [kb["id"] for kb in result] == [7]
+    assert result[0]["source"] == "space"
+    assert seen_types == [ResourceTypeEnum.SPACE_FILE]

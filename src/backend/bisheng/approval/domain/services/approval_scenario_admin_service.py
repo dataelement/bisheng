@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from uuid import uuid4
 
+from loguru import logger
+
 from bisheng.approval.domain.models.approval_scenario import (
     ApprovalFlowDefinition,
     ApprovalFlowVersion,
@@ -17,6 +19,45 @@ from bisheng.database.models.audit_log import AuditLogDao
 
 
 class ApprovalScenarioAdminService:
+    @classmethod
+    async def _audit(
+        cls,
+        *,
+        tenant_id: int,
+        operator_user_id: int | None,
+        operator_user_name: str | None,
+        action: str,
+        target_type: str,
+        target_id: int,
+        object_name: str | None,
+        scenario_id: int | None,
+        metadata: dict | None = None,
+        note: str | None = None,
+    ) -> None:
+        """Write one admin-change audit row; a failed write never fails the change (F027).
+
+        ``note`` (and a missing ``object_name``) default to the scenario name, as the
+        other approval writers do.
+        """
+        if operator_user_id is None:
+            return
+        try:
+            scenario = await ApprovalScenarioRepository.get_scenario(scenario_id) if scenario_id else None
+            await AuditLogDao.ainsert_v2(
+                tenant_id=tenant_id,
+                operator_id=operator_user_id,
+                operator_tenant_id=tenant_id,
+                action=action,
+                target_type=target_type,
+                target_id=str(target_id),
+                metadata={"scenario_code": scenario.scenario_code if scenario else None, **(metadata or {})},
+                operator_name=operator_user_name,
+                object_name=object_name or (scenario.scenario_name if scenario else None),
+                note=note or (scenario.scenario_name if scenario else None),
+            )
+        except Exception:
+            logger.exception("approval audit write failed action={} target_id={}", action, target_id)
+
     @classmethod
     async def list_presets(cls):
         return [item.model_dump() for item in ApprovalRegistry.with_default_presets().list_presets()]
@@ -137,6 +178,8 @@ class ApprovalScenarioAdminService:
         tenant_id: int,
         scenario_id: int,
         payload: dict,
+        operator_user_id: int | None = None,
+        operator_user_name: str | None = None,
     ):
         await cls._assert_route_type_allowed(scenario_id=scenario_id, route_type=payload.get("route_type"))
         row = await ApprovalScenarioRepository.create_route_rule(
@@ -150,6 +193,17 @@ class ApprovalScenarioAdminService:
                 match_config=payload.get("match_config") or {},
             )
         )
+        await cls._audit(
+            tenant_id=tenant_id,
+            operator_user_id=operator_user_id,
+            operator_user_name=operator_user_name,
+            action="approval.route.create",
+            target_type="approval_route",
+            target_id=row.id,
+            object_name=row.route_name,
+            scenario_id=scenario_id,
+            metadata={"route_type": row.route_type, "flow_definition_id": row.flow_definition_id},
+        )
         return row.model_dump()
 
     @classmethod
@@ -159,6 +213,8 @@ class ApprovalScenarioAdminService:
         tenant_id: int,
         route_rule_id: int,
         payload: dict,
+        operator_user_id: int | None = None,
+        operator_user_name: str | None = None,
     ):
         row = await ApprovalScenarioRepository.get_route_rule(route_rule_id)
         if row is None or row.tenant_id != tenant_id:
@@ -177,6 +233,17 @@ class ApprovalScenarioAdminService:
         if "enabled" in payload:
             row.enabled = bool(payload["enabled"])
         updated = await ApprovalScenarioRepository.update_route_rule(row)
+        await cls._audit(
+            tenant_id=tenant_id,
+            operator_user_id=operator_user_id,
+            operator_user_name=operator_user_name,
+            action="approval.route.update",
+            target_type="approval_route",
+            target_id=updated.id,
+            object_name=updated.route_name,
+            scenario_id=updated.scenario_id,
+            metadata={"changed_fields": sorted(payload)},
+        )
         return updated.model_dump()
 
     @classmethod
@@ -191,6 +258,8 @@ class ApprovalScenarioAdminService:
         tenant_id: int,
         scenario_id: int,
         payload: dict,
+        operator_user_id: int | None = None,
+        operator_user_name: str | None = None,
     ):
         flow = await ApprovalScenarioRepository.create_flow_definition(
             ApprovalFlowDefinition(
@@ -209,6 +278,16 @@ class ApprovalScenarioAdminService:
                 is_active=True,
                 definition_snapshot={},
             )
+        )
+        await cls._audit(
+            tenant_id=tenant_id,
+            operator_user_id=operator_user_id,
+            operator_user_name=operator_user_name,
+            action="approval.flow.create",
+            target_type="approval_flow",
+            target_id=flow.id,
+            object_name=flow.flow_name,
+            scenario_id=scenario_id,
         )
         return flow.model_dump()
 
@@ -243,30 +322,95 @@ class ApprovalScenarioAdminService:
         return [row.model_dump() for row in rows]
 
     @classmethod
-    async def delete_scenario(cls, *, tenant_id: int, scenario_id: int) -> None:
+    async def delete_scenario(
+        cls,
+        *,
+        tenant_id: int,
+        scenario_id: int,
+        operator_user_id: int | None = None,
+        operator_user_name: str | None = None,
+    ) -> None:
         row = await ApprovalScenarioRepository.get_scenario(scenario_id)
         if row is None or row.tenant_id != tenant_id:
             raise ValueError(f"scenario not found: {scenario_id}")
         await ApprovalScenarioRepository.delete_scenario(scenario_id)
+        # The scenario row is gone now, so pass its code and name directly.
+        await cls._audit(
+            tenant_id=tenant_id,
+            operator_user_id=operator_user_id,
+            operator_user_name=operator_user_name,
+            action="approval.scenario.delete",
+            target_type="approval_scenario",
+            target_id=scenario_id,
+            object_name=row.scenario_name,
+            scenario_id=None,
+            metadata={"scenario_code": row.scenario_code},
+            note=row.scenario_name,
+        )
 
     @classmethod
-    async def delete_route(cls, *, tenant_id: int, route_rule_id: int) -> None:
+    async def delete_route(
+        cls,
+        *,
+        tenant_id: int,
+        route_rule_id: int,
+        operator_user_id: int | None = None,
+        operator_user_name: str | None = None,
+    ) -> None:
         row = await ApprovalScenarioRepository.get_route_rule(route_rule_id)
         if row is None or row.tenant_id != tenant_id:
             raise ValueError(f"route not found: {route_rule_id}")
         await ApprovalScenarioRepository.delete_route_rule(route_rule_id)
+        await cls._audit(
+            tenant_id=tenant_id,
+            operator_user_id=operator_user_id,
+            operator_user_name=operator_user_name,
+            action="approval.route.delete",
+            target_type="approval_route",
+            target_id=route_rule_id,
+            object_name=row.route_name,
+            scenario_id=row.scenario_id,
+        )
 
     @classmethod
-    async def reorder_routes(cls, *, tenant_id: int, scenario_id: int, ordered_route_ids: list[int]) -> None:
+    async def reorder_routes(
+        cls,
+        *,
+        tenant_id: int,
+        scenario_id: int,
+        ordered_route_ids: list[int],
+        operator_user_id: int | None = None,
+        operator_user_name: str | None = None,
+    ) -> None:
         existing = await ApprovalScenarioRepository.list_route_rules(tenant_id, scenario_id)
         existing_ids = {r.id for r in existing}
         for rid in ordered_route_ids:
             if rid not in existing_ids:
                 raise ValueError(f"route {rid} does not belong to scenario {scenario_id}")
         await ApprovalScenarioRepository.bulk_update_route_sort_order(ordered_route_ids)
+        route_names = {r.id: r.route_name for r in existing}
+        await cls._audit(
+            tenant_id=tenant_id,
+            operator_user_id=operator_user_id,
+            operator_user_name=operator_user_name,
+            action="approval.route.reorder",
+            target_type="approval_scenario",
+            target_id=scenario_id,
+            object_name=None,
+            scenario_id=scenario_id,
+            metadata={"ordered_route_ids": ordered_route_ids},
+            note="新顺序=" + " > ".join(route_names[rid] for rid in ordered_route_ids),
+        )
 
     @classmethod
-    async def delete_flow(cls, *, tenant_id: int, flow_definition_id: int) -> None:
+    async def delete_flow(
+        cls,
+        *,
+        tenant_id: int,
+        flow_definition_id: int,
+        operator_user_id: int | None = None,
+        operator_user_name: str | None = None,
+    ) -> None:
         row = await ApprovalScenarioRepository.get_flow_definition(flow_definition_id)
         if row is None or row.tenant_id != tenant_id:
             raise ValueError(f"flow not found: {flow_definition_id}")
@@ -276,6 +420,16 @@ class ApprovalScenarioAdminService:
         if referencing_routes:
             raise ApprovalFlowInUseByRoutesError()
         await ApprovalScenarioRepository.delete_flow_definition(flow_definition_id)
+        await cls._audit(
+            tenant_id=tenant_id,
+            operator_user_id=operator_user_id,
+            operator_user_name=operator_user_name,
+            action="approval.flow.delete",
+            target_type="approval_flow",
+            target_id=flow_definition_id,
+            object_name=row.flow_name,
+            scenario_id=row.scenario_id,
+        )
 
     @classmethod
     async def get_flow_version(cls, *, tenant_id: int, flow_definition_id: int, flow_version_id: int):

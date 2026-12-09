@@ -118,15 +118,6 @@ export function BatchOperationDialog({ operation }: BatchOperationDialogProps) {
           <Button variant="outlined" disabled={blockedClose} onClick={operation.close}>
             {tr(view.outcome ? "done" : "cancel")}
           </Button>
-          {!view.dispatched && (
-            <Button
-              variant="outlined"
-              disabled={view.busy || !view.command.items.length}
-              onClick={operation.review}
-            >
-              {tr("review")}
-            </Button>
-          )}
           {(!view.outcome ||
             pending ||
             (view.command.operation === "download" && view.outcome.items.some((item) => item.state === "failed"))) && (

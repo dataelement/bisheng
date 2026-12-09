@@ -83,7 +83,7 @@
   },
   "src/api/linsight.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 12
+      "count": 11
     },
     "no-console": {
       "count": 1
@@ -314,56 +314,12 @@
       "count": 2
     }
   },
-  "src/components/Chat/Input/Files/MyKnowledgeView.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "no-console": {
-      "count": 1
-    },
-    "no-restricted-imports": {
-      "count": 1
-    },
-    "react-hooks/rules-of-hooks": {
-      "count": 1
-    }
-  },
-  "src/components/Chat/Input/Files/Table/AttachFileButton.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "src/components/Chat/Input/Files/Table/Columns.tsx": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
     },
     "react-hooks/rules-of-hooks": {
       "count": 8
-    }
-  },
-  "src/components/Chat/Input/Files/Table/DataTableKnowledge.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 6
-    },
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
-  "src/components/Chat/Input/Files/Table/KnowledgeColumns.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 3
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 19
-    },
-    "react-hooks/rules-of-hooks": {
-      "count": 1
     }
   },
   "src/components/Chat/Input/Files/Table/SortFilterHeader.tsx": {
@@ -824,11 +780,6 @@
       "count": 1
     }
   },
-  "src/components/Linsight/Execution/KnowledgeRow.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
   "src/components/Linsight/Execution/PinnedTaskPanel.tsx": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
@@ -908,14 +859,6 @@
   },
   "src/components/Messages/MessageContent.tsx": {
     "import/no-cycle": {
-      "count": 1
-    }
-  },
-  "src/components/Nav/AccountSettings.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 4
-    },
-    "no-restricted-imports": {
       "count": 1
     }
   },
@@ -1834,7 +1777,7 @@
   },
   "src/hooks/useAiChat.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 2
+      "count": 1
     },
     "@typescript-eslint/no-unused-vars": {
       "count": 4
@@ -2173,9 +2116,6 @@
     }
   },
   "src/pages/appChat/components/AppSidebarConvoItem.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
-    },
     "no-restricted-imports": {
       "count": 1
     }

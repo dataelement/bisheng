@@ -22,7 +22,11 @@ import {
   buildMediaUploadPreviewData,
   isMediaUploadSuffix,
 } from "./RichPreviewFile";
-import { wizardOverrides, type WizardStrategy } from "./uploadWizardRules";
+import {
+  invalidUploadRulesMessage,
+  wizardOverrides,
+  type WizardStrategy,
+} from "./uploadWizardRules";
 
 export type PreviewBook = Record<
   string,
@@ -91,8 +95,8 @@ function ValidatedPane(
     fingerprint = JSON.stringify(
       wizardOverrides(props.strategy, props.file.filePath),
     );
-  } catch {
-    return <p role="alert">{t("f118.invalid_defaults")}</p>;
+  } catch (error) {
+    return <p role="alert">{invalidUploadRulesMessage(t, error)}</p>;
   }
   return (
     <PreviewPane

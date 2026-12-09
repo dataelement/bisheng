@@ -7,6 +7,7 @@ import type { Channel } from "~/api/channels";
 import { MODULE_HOME_BODY, MODULE_HOME_COLUMN, MODULE_HOME_FRAME, MODULE_HOME_GROUPS, ModuleHomeHeader } from "~/components/ModuleHome";
 import { useLocalize, usePrefersMobileLayout, useWorkbenchMenuNames } from "~/hooks";
 import { useAuthContext } from "~/hooks/AuthContext";
+import { useGetBsConfig } from "~/hooks/queries/data-provider";
 import useMediaQuery from "~/hooks/useMediaQuery";
 import { DemoTag } from "~/mock/demo/DemoTag";
 import { isDemoId } from "~/mock/demo/ids";
@@ -14,6 +15,7 @@ import { cn } from "~/utils";
 import { ChannelCoverTexture } from "./ChannelCoverTexture";
 import { ChannelHomeCreator } from "./ChannelHomeCreator";
 import { FollowedChannelCard } from "./FollowedChannelCard";
+import { SetupGuideBanner } from "./SubscriptionSetupGuide";
 import styles from "./ChannelHomePage.module.css";
 
 interface ChannelHomePageProps {
@@ -79,6 +81,7 @@ export function ChannelHomePage({
 }: ChannelHomePageProps) {
     const localize = useLocalize();
     const menuNames = useWorkbenchMenuNames();
+    const { data: bsConfig } = useGetBsConfig();
     const isMobile = usePrefersMobileLayout();
     const { user } = useAuthContext();
     const { capabilities } = useClientEnvironment();
@@ -147,6 +150,7 @@ export function ChannelHomePage({
                     MODULE_HOME_COLUMN, MODULE_HOME_GROUPS, "flex min-w-0 flex-col gap-8 pt-4",
                     isMobile ? "px-4 pb-[calc(env(safe-area-inset-bottom,0px)+12px)]" : "pb-3",
                 )}>
+                    <SetupGuideBanner url={bsConfig?.subscription?.setup_guide_url} />
                     {sections.map((section) => (
                         <section key={section.key} className="flex flex-col gap-3">
                             <header className="flex min-w-0 items-center justify-between gap-2">

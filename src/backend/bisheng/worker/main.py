@@ -116,8 +116,10 @@ def _register_resource_reference_composition() -> None:
 def on_worker_init(*args, **kwargs):
     global _WORKER_START
     """Worker initialization signal handler."""
+    from bisheng.telemetry.composition import register as register_telemetry
     from bisheng.worker._asyncio_utils import get_worker_loop, run_async_task
 
+    register_telemetry()
     get_worker_loop()  # start the persistent loop thread before any task arrives
     run_async_task(lambda: initialize_app_context(settings, instance_role="celery"))
     _register_worker_permission_contexts()

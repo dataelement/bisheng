@@ -39,6 +39,24 @@ async def test_binding_uses_subject_home_not_management_target(binding_db):
             audit = (await session.exec(select(AuditLog))).one()
             assert audit.audit_metadata["added"] == [9]
             assert audit.audit_metadata["reason"] == "EXPLICIT_BINDING_CHANGE"
+            # F027 AC-20: no operator means a system trigger; the object is the person.
+            assert (audit.operator_id, audit.operator_name, audit.object_name) == (0, "system", "policy")
+
+
+async def test_binding_audit_records_admin_operator_and_seed_reason(binding_db):
+    with bypass_tenant_filter():
+        async with binding_db.sessions() as session:
+            session.add(Role(id=9, role_name="new global", role_type="global", tenant_id=1))
+            await session.commit()
+    with management_scope(home=1, target=3):
+        await grant_policy_bindings(77, 2, {9}, operator_id=78, reason="DEFAULT_POLICY_SEED")
+    with bypass_tenant_filter():
+        async with binding_db.sessions() as session:
+            audit = (await session.exec(select(AuditLog))).one()
+            assert audit.operator_id == 78
+            assert audit.operator_name == "empty"  # filled from the user table by the AuditLog hook
+            assert audit.object_name == "policy"
+            assert audit.audit_metadata["reason"] == "DEFAULT_POLICY_SEED"
 
 
 async def test_foreign_role_cannot_be_granted_even_with_secondary_membership(binding_db):

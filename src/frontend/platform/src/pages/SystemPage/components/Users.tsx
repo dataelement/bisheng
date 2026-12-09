@@ -156,11 +156,10 @@ export default function Users(params) {
     }, [])
 
     const operations = (el) => {
-        const isSuperAdmin = el.roles.some(role => role.id === 1)
+        const isSuperAdmin = el.is_global_super || el.roles.some(role => role.id === 1)
         // 禁止编辑admin用户
         if (isSuperAdmin) return <div className="flex justify-end gap-2">
             <Button size="small" variant="link" disabled>{t('edit')}</Button>
-            <Button size="small" variant="link" onClick={() => userPwdModalRef.current.open(el.user_id)}>{t('system.resetPwd')}</Button>
             <Button size="small" variant="link" color="danger" disabled>{t('disable')}</Button>
         </div>
 

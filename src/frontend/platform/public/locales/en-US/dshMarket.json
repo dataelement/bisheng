@@ -102,5 +102,7 @@
   },
   "overwriteVersion": "This version already exists. Importing will replace its package contents with this archive.",
   "workbenchDeleteConfirm": "Delete {{name}}? It will be removed from the market and can no longer be browsed or downloaded. Workbenches already installed in clients are not affected. You can import it again later.",
-  "workbenchDeleted": "Workbench deleted"
+  "workbenchDeleted": "Workbench deleted",
+  "readOnlyHint": "This tenant is read only. You can view details and download packages. Import, deletion and installation settings are available only in your home tenant.",
+  "download": "Download package"
 }

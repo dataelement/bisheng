@@ -12,6 +12,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { useQuery } from '@tanstack/react-query';
 import { getSelectableSkills } from '~/api/linsight';
 import { DropdownMenuItem } from '~/components/ui';
+import { ComposerMenuText } from '~/components/ui/ComposerMenuText';
 import { SearchInput, StateView } from '@bisheng/ui';
 
 import { useLocalize } from '~/hooks';
@@ -88,39 +89,20 @@ function SkillRow({ skill, isChecked, onToggle }: SkillRowProps) {
     );
 }
 
-/**
- * Command-layout row: name and description share one line, so the description
- * is the part that usually clips. Same rule as SkillRow — the tooltip with the
- * full text mounts only when something actually overflows.
- */
 function CommandSkillRow({ skill, isChecked, onToggle }: SkillRowProps) {
-    const [nameRef, nameClipped] = useIsClipped<HTMLSpanElement>(skill.display_name);
-    const [descRef, descClipped] = useIsClipped<HTMLSpanElement>(skill.description);
-
     return (
-        <SharedTooltip
-            disabled={!(nameClipped || descClipped)}
-            content={<SkillTooltipContent skill={skill} />}
-            side="right"
-            align="start"
-            contentClassName="max-w-[min(400px,calc(var(--radix-tooltip-content-available-width,152px)_-_8px))] [overflow-wrap:anywhere]"
+        <DropdownMenuItem
+            className="dsh-command-picker-row"
+            role="menuitemcheckbox"
+            aria-checked={isChecked}
+            onSelect={(event) => {
+                event.preventDefault();
+                onToggle(skill);
+            }}
         >
-            <DropdownMenuItem
-                className="dsh-command-skill-row"
-                role="menuitemcheckbox"
-                aria-checked={isChecked}
-                onSelect={(event) => {
-                    event.preventDefault();
-                    onToggle(skill);
-                }}
-            >
-                <span ref={nameRef} className="dsh-command-name">{skill.display_name}</span>
-                {skill.description && (
-                    <span ref={descRef} className="dsh-command-description">{skill.description}</span>
-                )}
-                {isChecked && <Outlined.Check size={14} className="shrink-0 text-blue-500" />}
-            </DropdownMenuItem>
-        </SharedTooltip>
+            <ComposerMenuText name={skill.display_name} description={skill.description} />
+            {isChecked && <Outlined.Check size={14} className="ml-auto shrink-0 text-text-1" aria-hidden />}
+        </DropdownMenuItem>
     );
 }
 
@@ -192,17 +174,17 @@ export function SkillSelector({ selected, onChange, layout }: SkillSelectorProps
     // retains the standard page layout. Both use the same filtering and selection.
     if (layout === 'command') {
         return (
-            <div className="dsh-skill-picker">
+            <div className="dsh-command-picker">
                 <input
-                    className="dsh-skill-picker-search"
+                    className="dsh-command-picker-search"
+                    role="searchbox"
+                    data-composer-picker-search
                     aria-label={localize('com_linsight_skill_search')}
                     placeholder={localize('com_linsight_skill_search')}
                     value={keyword}
                     onChange={(event) => setKeyword(event.target.value)}
-                    onClick={(event) => event.stopPropagation()}
-                    onKeyDown={(event) => event.stopPropagation()}
                 />
-                <div ref={listAreaRef} style={keyword ? { minHeight: unfilteredHeight } : undefined}>
+                <div className="dsh-command-picker-list">
                     {isFetching && skills.length === 0 ? (
                         <div className="flex justify-center py-4">
                             <Loader2 size={16} className="animate-spin text-text-3" />

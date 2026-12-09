@@ -68,7 +68,7 @@ def validate(image_set, catalog_raw, catalog_lock, *, version):
         raise ValueError("image_set_release_or_source_invalid")
     if (
         image_set.get("runtime_contract") != 2
-        or image_set.get("gateway_sql_contract") != "1.8.0"
+        or image_set.get("gateway_sql_contract") != "2.0.0"
     ):
         raise ValueError("image_set_contract_mismatch")
     images = image_set.get("images", {})

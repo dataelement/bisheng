@@ -51,7 +51,8 @@ def message_text(raw) -> str:
     except (ValueError, TypeError):
         return text
     if isinstance(obj, dict):
-        for key in ("msg", "message", "text", "content", "input", "output"):
+        # "query": workbench user questions (serialize_user_question).
+        for key in ("msg", "message", "text", "content", "input", "output", "query"):
             value = obj.get(key)
             if isinstance(value, str) and value.strip():
                 return value

@@ -3,7 +3,7 @@
 from contextlib import asynccontextmanager
 from io import BytesIO
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from fastapi import FastAPI, HTTPException, UploadFile
@@ -12,12 +12,15 @@ from fastapi.testclient import TestClient
 from bisheng.api.v1 import endpoints
 from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.errcode.http_error import NotFoundError, UnAuthorizedError
+from bisheng.common.telemetry.tenant_scope import TelemetryReadScope
 from bisheng.core.cache import utils
 from bisheng.core.context.tenant import current_tenant_id
 from bisheng.knowledge.api.endpoints import knowledge
 from bisheng.knowledge.domain.services.preview_source_service import PreviewSourceService
 from bisheng.permission.application import business_authorization
+from bisheng.permission.domain.services.permission_action_service import PermissionActor
 from bisheng.telemetry_search.api.endpoints import dashboard as dashboard_api
+from bisheng.telemetry_search.domain.models.dashboard_dataset import DashboardDataset
 from bisheng.telemetry_search.domain.services import dashboard
 
 
@@ -131,9 +134,14 @@ async def test_no_workflow_permission_does_not_upload(upload_permissions, object
     assert not object_store[0]
 
 
-async def test_upload_tenant_mismatch_does_not_upload(upload_permissions, object_store):
-    with pytest.raises(HTTPException) as error:
-        await endpoints.create_upload_file(upload(), "flow-1", UserPayload.model_construct(user_id=8, tenant_id=9))
+@pytest.mark.parametrize("tenant_id", [None, 0, -1, True])
+async def test_upload_invalid_target_does_not_upload(upload_permissions, object_store, tenant_id):
+    token = current_tenant_id.set(tenant_id)
+    try:
+        with pytest.raises(HTTPException) as error:
+            await endpoints.create_upload_file(upload(), "flow-1", UserPayload.model_construct(user_id=8, tenant_id=7))
+    finally:
+        current_tenant_id.reset(token)
     assert error.value.status_code == 403
     assert not object_store[0]
 
@@ -221,10 +229,19 @@ def telemetry(monkeypatch):
     monkeypatch.setattr(dashboard, "is_commercial", lambda: False)
     user = UserPayload.model_construct(user_id=8, tenant_id=7)
     service = dashboard.DashboardService(login_user=user)
-    actor = SimpleNamespace(subject_type="user", data_scope="all_visible", tenant_id=7, super_admin=False)
+    actor = SimpleNamespace(
+        subject_type="user",
+        data_scope="all_visible",
+        tenant_id=7,
+        current_tenant_id=7,
+        tenant_admin_tenant_ids=frozenset(),
+        super_admin=False,
+    )
     monkeypatch.setattr(dashboard, "resolve_permission_actor", AsyncMock(return_value=actor))
     monkeypatch.setattr(UserPayload, "async_access_check", AsyncMock(return_value=True))
-    dataset = SimpleNamespace(
+    dataset = DashboardDataset(
+        dataset_name="Applications",
+        dataset_code="mid_app_increment",
         es_index_name="mid_app_increment",
         schema_config={
             "metrics": [],
@@ -247,6 +264,11 @@ def telemetry(monkeypatch):
     members = AsyncMock(return_value=[8, 9])
     monkeypatch.setattr(UserTenantDao, "aget_active_user_ids_by_tenant", members)
     es = SimpleNamespace(
+        indices=SimpleNamespace(
+            get_mapping=AsyncMock(
+                return_value={"mid_app_increment": {"mappings": {"properties": {"tenant_id": {"type": "keyword"}}}}}
+            )
+        ),
         search=AsyncMock(
             return_value={
                 "aggregations": {
@@ -254,7 +276,7 @@ def telemetry(monkeypatch):
                     "enum_values": {"buckets": [{"key": "Alice"}, {"key": "Bob"}]},
                 }
             }
-        )
+        ),
     )
     monkeypatch.setattr(dashboard, "get_es_connection", AsyncMock(return_value=es))
     return service, actor, members, es
@@ -273,6 +295,114 @@ def test_telemetry_dataset_routes_require_login(path):
     with TestClient(app) as client:
         response = client.get(path)
     assert response.status_code == 401
+
+
+@pytest.mark.parametrize(
+    "path", ["/dashboard/dataset/list", "/dashboard/dataset/field/enums?index_name=mid_app_increment&field=user_name"]
+)
+def test_tenant_admin_can_read_editor_datasets_without_personal_menu_grant(telemetry, monkeypatch, path):
+    service, _, members, es = telemetry
+    actor = PermissionActor(user_id=8, tenant_id=7, tenant_admin_tenant_ids=frozenset({7}))
+    monkeypatch.setattr(dashboard, "resolve_permission_actor", AsyncMock(return_value=actor))
+    menu = AsyncMock(return_value=False)
+    monkeypatch.setattr(UserPayload, "async_access_check", menu)
+
+    app = FastAPI()
+    app.include_router(dashboard_api.router)
+    app.dependency_overrides[UserPayload.get_login_user] = lambda: service.login_user
+    with TestClient(app) as client:
+        response = client.get(path)
+    assert response.status_code == 200
+    assert response.json()["status_code"] == 200
+    menu.assert_not_awaited()
+    if path.endswith("/list"):
+        assert [row["dataset_code"] for row in response.json()["data"]] == ["mid_app_increment"]
+        es.search.assert_not_awaited()
+    else:
+        assert response.json()["data"] == {"total": 2, "enums": ["Alice", "Bob"]}
+        members.assert_not_awaited()
+        assert es.search.await_args.kwargs["body"]["query"] == TelemetryReadScope(7).es_filter()
+
+
+@pytest.mark.parametrize("target", [1, 60])
+@pytest.mark.parametrize(
+    "path", ["/dashboard/dataset/list", "/dashboard/dataset/field/enums?index_name=mid_app_increment&field=user_name"]
+)
+def test_root_managed_datasets_use_selected_tenant(telemetry, monkeypatch, target, path):
+    from test.fixtures.managed_tenant import management_scope
+
+    service, _, members, es = telemetry
+    service.login_user = UserPayload(user_id=8, tenant_id=1, user_role=[], is_global_super=True)
+    actor = PermissionActor(user_id=8, tenant_id=1, super_admin=True)
+    monkeypatch.setattr(dashboard, "resolve_permission_actor", AsyncMock(return_value=actor))
+    menu = AsyncMock(return_value=False)
+    monkeypatch.setattr(UserPayload, "async_access_check", menu)
+    app = FastAPI()
+    app.include_router(dashboard_api.router)
+    app.dependency_overrides[UserPayload.get_login_user] = lambda: service.login_user
+    with management_scope(1, target), TestClient(app) as client:
+        response = client.get(path)
+    assert response.status_code == 200
+    assert response.json()["status_code"] == 200
+    menu.assert_not_awaited()
+    if path.endswith("/list"):
+        assert response.json()["data"][0]["dataset_code"] == "mid_app_increment"
+        es.search.assert_not_awaited()
+    else:
+        assert response.json()["data"] == {"total": 2, "enums": ["Alice", "Bob"]}
+        members.assert_not_awaited()
+        assert es.search.await_args.kwargs["body"]["query"] == TelemetryReadScope(target).es_filter()
+
+
+@pytest.mark.parametrize(
+    "actor",
+    [
+        PermissionActor(user_id=8, tenant_id=1),
+        PermissionActor(user_id=8, tenant_id=1, tenant_admin_tenant_ids=frozenset({1})),
+        PermissionActor(user_id=8, tenant_id=1, super_admin=True, data_scope="personal_only"),
+        PermissionActor(subject_type="service_account", subject_id=8, tenant_id=1, super_admin=True),
+    ],
+)
+async def test_managed_dataset_rejection_uses_verified_actor_despite_menu_or_stale_super_flag(
+    telemetry, monkeypatch, actor
+):
+    from test.fixtures.managed_tenant import management_scope
+
+    service, _, members, es = telemetry
+    service.login_user = UserPayload(user_id=8, tenant_id=1, user_role=[], is_global_super=True)
+    monkeypatch.setattr(dashboard, "resolve_permission_actor", AsyncMock(return_value=actor))
+    monkeypatch.setattr(UserPayload, "async_access_check", AsyncMock(return_value=True))
+    session = Mock(side_effect=AssertionError("Denied actors must not read datasets"))
+    monkeypatch.setattr(dashboard, "get_async_db_session", session)
+    with management_scope(1, 60), pytest.raises(UnAuthorizedError):
+        await service.get_dataset_options()
+    session.assert_not_called()
+    members.assert_not_awaited()
+    es.search.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "actor",
+    [
+        PermissionActor(user_id=8, tenant_id=7),
+        PermissionActor(user_id=8, tenant_id=9, tenant_admin_tenant_ids=frozenset({9})),
+        PermissionActor(user_id=8, tenant_id=7, tenant_admin_tenant_ids=frozenset({9})),
+        PermissionActor(user_id=8, tenant_id=7, tenant_admin_tenant_ids=frozenset({7}), data_scope="personal_only"),
+        PermissionActor(user_id=8, tenant_id=7, super_admin=True, data_scope="personal_only"),
+        PermissionActor(subject_type="service_account", subject_id=8, tenant_id=7),
+    ],
+)
+async def test_dataset_denials_happen_before_repository_or_telemetry_queries(telemetry, monkeypatch, actor):
+    service, _, members, es = telemetry
+    monkeypatch.setattr(dashboard, "resolve_permission_actor", AsyncMock(return_value=actor))
+    monkeypatch.setattr(UserPayload, "async_access_check", AsyncMock(return_value=False))
+    session = Mock(side_effect=AssertionError("Denied actors must not read datasets"))
+    monkeypatch.setattr(dashboard, "get_async_db_session", session)
+    with pytest.raises(UnAuthorizedError):
+        await service.get_dataset_options()
+    session.assert_not_called()
+    members.assert_not_awaited()
+    es.search.assert_not_awaited()
 
 
 @pytest.mark.parametrize(
@@ -298,9 +428,9 @@ async def test_authorized_enum_preserves_tenant_wide_results(telemetry, admin):
     actor.super_admin = admin
     result = await service.get_dataset_field_enums("mid_app_increment", "user_name")
     assert result == {"total": 2, "enums": ["Alice", "Bob"]}
-    members.assert_awaited_once_with(7)
+    members.assert_not_awaited()
     assert es.search.await_args.kwargs["index"] == "mid_app_increment"
-    assert es.search.await_args.kwargs["body"]["query"] == {"terms": {"user_id": [8, 9]}}
+    assert es.search.await_args.kwargs["body"]["query"] == {"term": {"tenant_id": "7"}}
 
 
 async def test_nested_enums_keep_tenant_filter_and_keyword(telemetry):
@@ -317,7 +447,7 @@ async def test_nested_enums_keep_tenant_filter_and_keyword(telemetry):
     )
     assert result == {"total": 1, "enums": ["Team"]}
     body = es.search.await_args.kwargs["body"]
-    assert body["query"] == {"terms": {"user_id": [8, 9]}}
+    assert body["query"] == {"term": {"tenant_id": "7"}}
     nested = body["aggs"]["nested_agg"]
     assert nested["nested"] == {"path": "user_group_infos"}
     wrapper = nested["aggs"]["filter_wrapper"]
@@ -325,11 +455,11 @@ async def test_nested_enums_keep_tenant_filter_and_keyword(telemetry):
     assert wrapper["aggs"]["enum_values"]["aggs"]["pagination"]["bucket_sort"] == {"from": 10, "size": 10}
 
 
-async def test_empty_tenant_does_not_fall_back_to_global(telemetry):
+async def test_empty_current_membership_does_not_reclassify_historical_tenant(telemetry):
     service, _, members, es = telemetry
     members.return_value = []
     await service.get_dataset_field_enums("mid_app_increment", "user_name")
-    assert es.search.await_args.kwargs["body"]["query"] == {"terms": {"user_id": []}}
+    assert es.search.await_args.kwargs["body"]["query"] == {"term": {"tenant_id": "7"}}
 
 
 async def test_unauthorized_board_actor_never_reaches_es(telemetry, monkeypatch):

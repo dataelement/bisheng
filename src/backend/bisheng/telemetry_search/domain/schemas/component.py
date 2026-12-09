@@ -1,8 +1,8 @@
 from datetime import datetime, timedelta
 from enum import Enum
-from typing import Optional, Dict, Any, List, Literal
+from typing import Any, Dict, List, Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_serializer
 
 
 class OperatorType(str, Enum):
@@ -45,52 +45,57 @@ class TimeRangeMode(str, Enum):
 
 
 class DimensionField(BaseModel):
-    field_id: str = Field(alias='fieldId')
-    field_name: Optional[str] = Field(default="", alias='fieldName')
-    display_name: Optional[str] = Field(default="", alias='displayName')
+    field_id: str = Field(alias="fieldId")
+    field_name: Optional[str] = Field(default="", alias="fieldName")
+    display_name: Optional[str] = Field(default="", alias="displayName")
     sort: Optional[str] = Field(default=None, description="asc or desc")
-    time_granularity: Optional[Literal['year', 'month', 'week', 'day', 'hour']] = Field(default=None,
-                                                                                        alias='timeGranularity',
-                                                                                        description="timeGranularity")
+    time_granularity: Optional[Literal["year", "month", "week", "day", "hour"]] = Field(
+        default=None, alias="timeGranularity", description="timeGranularity"
+    )
 
 
 class MetricField(BaseModel):
-    field_id: str = Field(alias='fieldId')
-    field_name: Optional[str] = Field(default="", alias='fieldName')
-    display_name: Optional[str] = Field(default="", alias='displayName')
-    aggregation: Optional[AggregationType] = Field(default="", alias='aggregation', description="aggregation type")
-    is_virtual: Optional[bool] = Field(default=False, alias='isVirtual')
+    field_id: str = Field(alias="fieldId")
+    field_name: Optional[str] = Field(default="", alias="fieldName")
+    display_name: Optional[str] = Field(default="", alias="displayName")
+    aggregation: Optional[AggregationType] = Field(default="", alias="aggregation", description="aggregation type")
+    is_virtual: Optional[bool] = Field(default=False, alias="isVirtual")
     sort: Optional[str] = Field(default=None, description="asc or desc")
-    numberFormat: Optional[Dict] = Field(default_factory=dict, alias='numberFormat')
+    numberFormat: Optional[Dict] = Field(default_factory=dict, alias="numberFormat")
 
 
 class FilterCondition(BaseModel):
-    id: Optional[str] = Field(default="", alias='id')
-    field_id: str = Field(alias='fieldId')
-    field_name: Optional[str] = Field(default="", alias='fieldName')
-    filter_type: str = Field(alias='filterType')
-    operator: OperatorType = Field(alias='operator')
-    value: Any = Field(default=None, alias='value')
+    id: Optional[str] = Field(default="", alias="id")
+    field_id: str = Field(alias="fieldId")
+    field_name: Optional[str] = Field(default="", alias="fieldName")
+    filter_type: str = Field(alias="filterType")
+    operator: OperatorType = Field(alias="operator")
+    value: Any = Field(default=None, alias="value")
 
 
 class FieldOrder(BaseModel):
-    field_id: str = Field(alias='fieldId')
-    field_type: str = Field(alias='fieldType',
-                            description="dimension、stack_dimension、metric")  # 'dimension' or 'metric'
+    field_id: str = Field(alias="fieldId")
+    field_type: str = Field(
+        alias="fieldType", description="dimension、stack_dimension、metric"
+    )  # 'dimension' or 'metric'
 
 
 class TimeFilter(BaseModel):
     type: Optional[TimeRangeType] = Field(default=None, description="time range type")
     mode: TimeRangeMode = Field(default=None, description="time range mode")
-    recent_days: Optional[int] = Field(default=None, alias='recentDays')
-    start_date: Optional[int] = Field(default=None, alias='startDate', description="start timestamp(s)")
-    end_date: Optional[int] = Field(default=None, alias='endDate', description="end timestamp(s)")
+    recent_days: Optional[int] = Field(default=None, alias="recentDays")
+    start_date: Optional[int] = Field(default=None, alias="startDate", description="start timestamp(s)")
+    end_date: Optional[int] = Field(default=None, alias="endDate", description="end timestamp(s)")
 
     def get_start_end_date(self) -> (Optional[int], Optional[int]):
         if self.mode == TimeRangeMode.DYNAMIC:
             end_date = datetime.now() - timedelta(days=1)
-            end_date = int(datetime(year=end_date.year, month=end_date.month, day=end_date.day, hour=23, minute=59,
-                                    second=59).timestamp() * 1000)
+            end_date = int(
+                datetime(
+                    year=end_date.year, month=end_date.month, day=end_date.day, hour=23, minute=59, second=59
+                ).timestamp()
+                * 1000
+            )
             start_date = int((datetime.now() - timedelta(days=self.recent_days)).timestamp() * 1000)
         else:
             if not self.start_date or not self.end_date:
@@ -101,28 +106,40 @@ class TimeFilter(BaseModel):
 
 
 class ResultLimit(BaseModel):
-    limit_type: str = Field(alias='limitType', description="all or limited")
-    limit: int = Field(default=0, alias='limit', description="number of results to limit")
+    limit_type: str = Field(alias="limitType", description="all or limited")
+    limit: int = Field(default=0, alias="limit", description="number of results to limit")
 
     def get_limit_number(self) -> Optional[int]:
-        if self.limit_type == 'limited':
+        if self.limit_type == "limited":
             return self.limit
         return 0
 
 
 class ComponentDataConfig(BaseModel):
     dimensions: List[DimensionField] = Field(default_factory=list, description="list of dimension fields")
-    stack_dimension: Optional[DimensionField] = Field(default=None, alias="stackDimension",
-                                                      description="list of stack dimension fields")
+    stack_dimension: Optional[DimensionField] = Field(
+        default=None, alias="stackDimension", description="list of stack dimension fields"
+    )
     metrics: List[MetricField] = Field(default_factory=list, description="list of metric fields")
     field_order: List[FieldOrder] = Field(default_factory=list, alias="fieldOrder", description="list of field order")
     filters: List[FilterCondition] = Field(default_factory=list, description="list of filter conditions")
-    filters_logic: Optional[str] = Field(default=LogicType.AND, alias='filtersLogic', description="logic for filters")
-    time_filter: Optional[TimeFilter] = Field(default=None, alias='timeFilter')
-    result_limit: Optional[ResultLimit] = Field(default=None, alias='resultLimit')
+    filters_logic: Optional[str] = Field(default=LogicType.AND, alias="filtersLogic", description="logic for filters")
+    time_filter: Optional[TimeFilter] = Field(default=None, alias="timeFilter")
+    result_limit: Optional[ResultLimit] = Field(default=None, alias="resultLimit")
 
 
 class DataQueryResult(BaseModel):
     value: List[List] = Field(default_factory=list, description="metrics value list", examples=[[1], [2], [3]])
-    dimensions: List[List] = Field(default_factory=list, description="metrics dimensions list",
-                                   examples=[["flow_1"], ["flow_2"], ["flow_3"]])
+    dimensions: List[List] = Field(
+        default_factory=list, description="metrics dimensions list", examples=[["flow_1"], ["flow_2"], ["flow_3"]]
+    )
+    availability: dict[str, Any] | None = None
+    freshness: dict[str, Any] | None = None
+
+    @model_serializer(mode="wrap")
+    def serialize_optional_metadata(self, handler):
+        data = handler(self)
+        for field in ("availability", "freshness"):
+            if data.get(field) is None:
+                data.pop(field, None)
+        return data

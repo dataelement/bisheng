@@ -236,6 +236,8 @@ services:
       BS_CREDENTIAL_REVISION: ${BISHENG_CREDENTIAL_REVISION:?set checked revision}
       BISHENG_PRO: ${BISHENG_PRO:-false}
       BISHENG_GATEWAY_HMAC_SECRET: ${BISHENG_GATEWAY_HMAC_SECRET:-}
+      # MinerU 4.0 provider reads its key from the env var named by mineru_v4.api_key_env.
+      MINERU_V4_API_KEY: ${MINERU_V4_API_KEY:-}
       # Topology !env left in the prepared config.yaml (compose --env-file does not
       # inject host .env into the container unless listed here).
       BS_MILVUS_IS_PARTITION: ${BS_MILVUS_IS_PARTITION:-true}
@@ -293,6 +295,8 @@ services:
       BS_CREDENTIAL_REVISION: ${BISHENG_CREDENTIAL_REVISION:?set checked revision}
       BISHENG_PRO: ${BISHENG_PRO:-false}
       BISHENG_GATEWAY_HMAC_SECRET: ${BISHENG_GATEWAY_HMAC_SECRET:-}
+      # MinerU 4.0 provider reads its key from the env var named by mineru_v4.api_key_env.
+      MINERU_V4_API_KEY: ${MINERU_V4_API_KEY:-}
       # Same topology !env injection as backend (prepared config.yaml keeps these live).
       BS_MILVUS_IS_PARTITION: ${BS_MILVUS_IS_PARTITION:-true}
       BS_MILVUS_PARTITION_SUFFIX: ${BS_MILVUS_PARTITION_SUFFIX:-1}

@@ -116,12 +116,15 @@ def test_write_file_result_is_never_touched():
     assert middleware.wrap_tool_call(request, lambda r: message) is message
 
 
-def test_factory_mounts_the_budget_only_for_a_known_window():
+def test_factory_mounts_the_full_budget_only_for_a_known_window():
     from bisheng.linsight.domain.services.agent_factory import _result_budget
+    from bisheng.linsight.domain.services.context_budget import KnowledgeResultBudgetMiddleware
 
-    assert _result_budget(StateBackend(), {"usable_input": None}) == []
+    # Unknown window: only the knowledge result is handled (F028).
+    (unknown,) = _result_budget(StateBackend(), {"usable_input": None})
+    assert isinstance(unknown, KnowledgeResultBudgetMiddleware)
     (mounted,) = _result_budget(StateBackend(), {"usable_input": 50_000})
-    assert isinstance(mounted, ToolResultBudgetMiddleware)
+    assert type(mounted) is ToolResultBudgetMiddleware
 
 
 def test_grep_output_is_clipped_with_a_narrowing_hint():
@@ -133,3 +136,104 @@ def test_grep_output_is_clipped_with_a_narrowing_hint():
 
     assert estimate_text_tokens(clipped.content) <= 2000
     assert "缩小" in clipped.content
+
+
+# ---------------------------------------------------------------------------
+# F028: an oversized knowledge result shows its top chunks inline
+# ---------------------------------------------------------------------------
+
+_KB_ERROR = "{<knowledge_base_id>9</knowledge_base_id><retrieval_error>timeout</retrieval_error>}"
+_KB_ITEMS = [_KB_ERROR] + [f"<chunk_id>{i}</chunk_id>" + "段落内容" * 25 for i in range(40)]
+
+
+def _kb_tool(items):
+    from bisheng.linsight.domain.services.context_budget import json_array_lines
+
+    @tool("search_knowledge_bases", response_format="content_and_artifact")
+    def search_knowledge_bases(query: str) -> tuple[str, str]:
+        """Knowledge search returning one item per line."""
+        text = json_array_lines(items)
+        return text, text
+
+    return search_knowledge_bases
+
+
+def _run_kb(items):
+    backend = StateBackend()
+    model = _Scripted(
+        replies=iter(
+            [
+                AIMessage("", tool_calls=[{"name": "search_knowledge_bases", "args": {"query": "q"}, "id": "c1"}]),
+                AIMessage("done"),
+            ]
+        )
+    )
+    agent = create_deep_agent(
+        model=model,
+        tools=[_kb_tool(items)],
+        middleware=[ToolResultBudgetMiddleware(backend, USABLE_INPUT)],
+        state_schema=DeepAgentState,
+        backend=backend,
+        checkpointer=InMemorySaver(),
+    )
+    return agent.invoke({"messages": [{"role": "user", "content": "go"}]}, {"configurable": {"thread_id": "t"}})
+
+
+def test_kb_result_over_budget_shows_top_chunks_and_offloads_the_rest():
+    import json
+    import re
+
+    from bisheng.linsight.domain.services.context_budget import json_array_lines
+
+    result = _run_kb(_KB_ITEMS)
+    message = _tool_message(result)
+    full = json_array_lines(_KB_ITEMS)
+
+    # The UI copy is untouched; the full result is in the workspace.
+    assert message.artifact == full
+    assert "/large_tool_results/c1" in result["files"]
+    # The model sees a budget-sized head, failure first, then where the rest is.
+    assert estimate_text_tokens(message.content) <= USABLE_INPUT // 10
+    head, note = message.content.split("\n\n[", 1)
+    shown = json.loads(head)
+    assert shown[0] == _KB_ERROR
+    assert shown == _KB_ITEMS[: len(shown)]
+    assert 1 < len(shown) < len(_KB_ITEMS)
+    assert f"共 {len(_KB_ITEMS)} 条结果" in note and "/large_tool_results/c1" in note
+    # read_file offset is 0-indexed: that line of the file is the first unseen item.
+    offset = int(re.search(r"offset=(\d+)", note).group(1))
+    assert full.split("\n")[offset].rstrip(",") == json.dumps(_KB_ITEMS[len(shown)], ensure_ascii=False)
+
+
+def test_kb_result_within_budget_is_untouched():
+    from bisheng.linsight.domain.services.context_budget import json_array_lines
+
+    items = _KB_ITEMS[:3]
+    message = _tool_message(_run_kb(items))
+
+    assert message.content == json_array_lines(items)
+    assert message.artifact == message.content
+
+
+def test_unknown_window_shows_kb_top_chunks_and_leaves_other_tools_alone(tmp_path):
+    from deepagents.backends import FilesystemBackend
+
+    from bisheng.linsight.domain.services.context_budget import KnowledgeResultBudgetMiddleware, json_array_lines
+
+    # ~45000 tokens of CJK: over the framework's 20000-token threshold.
+    items = [f"<chunk_id>{i}</chunk_id>" + "段落内容" * 250 for i in range(45)]
+    backend = FilesystemBackend(root_dir=tmp_path, virtual_mode=True)
+    mw = KnowledgeResultBudgetMiddleware(backend)
+    text = json_array_lines(items)
+    kb = ToolMessage(content=text, artifact=text, tool_call_id="k1", name="search_knowledge_bases")
+    kb_request = SimpleNamespace(tool_call={"name": "search_knowledge_bases", "id": "k1"})
+    other = ToolMessage(content="检索结果" * 30000, tool_call_id="o1", name="big_search")
+    other_request = SimpleNamespace(tool_call={"name": "big_search", "id": "o1"})
+
+    out = mw.wrap_tool_call(kb_request, lambda _: kb)
+    assert "/large_tool_results/k1" in out.content and "offset=" in out.content
+    assert out.content.startswith("[\n" + '"<chunk_id>0</chunk_id>')
+    assert estimate_text_tokens(out.content) <= 20000
+    assert out.artifact == text
+    assert (tmp_path / "large_tool_results" / "k1").read_text() == text
+    assert mw.wrap_tool_call(other_request, lambda _: other) is other

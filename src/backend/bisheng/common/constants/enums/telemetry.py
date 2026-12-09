@@ -45,6 +45,10 @@ class ApplicationTypeEnum(str, Enum):
 class BaseTelemetryTypeEnum(str, Enum):
     """Basic Telemetry Event Type Enumeration"""
 
+    DSH_USER_SUBMISSION = "dsh_user_submission"
+    DSH_AGENT_SPAN = "dsh_agent_span"
+    DSH_CLIENT_CAPTURE = "dsh_client_capture"
+
     # User Login Events
     USER_LOGIN = "user_login"
 

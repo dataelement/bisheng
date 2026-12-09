@@ -81,6 +81,21 @@ async def policy_db(managed_db, monkeypatch):
     return managed_db
 
 
+async def test_management_role_identity_includes_root_bindings_of_disabled_subject(policy_db):
+    from bisheng.core.context.tenant import get_current_tenant_id, management_tenant_scope, tenant_execution_scope
+    from bisheng.user.application.policy_bindings import read_management_role_ids
+
+    with bypass_tenant_filter():
+        async with policy_db.sessions() as session:
+            user = await session.get(User, 77)
+            user.delete = 1
+            await session.commit()
+    with tenant_execution_scope(1), management_tenant_scope(3):
+        assert set(await read_management_role_ids(77)) == {1, 2, 3, 4, 5}
+        assert await read_management_role_ids(78) == ()
+        assert get_current_tenant_id() == 3
+
+
 async def test_original_person_bindings_survive_storage_tenant_and_definition_scope(policy_db):
     """Existing v3.0.0 grants survive Home changes; M cannot add roles."""
     from bisheng.role.application.effective_roles import load_effective_roles, load_effective_roles_sync

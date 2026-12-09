@@ -6,11 +6,13 @@ import { I18nextProvider } from "react-i18next";
 import request from "@/controllers/request";
 import en from "../../../../public/locales/en-US/dshMarket.json";
 import errors from "../../../../../packages/locales/src/api_errors/en.json";
+import { acceptManagementScope } from "@/controllers/managementScope";
 import { WorkbenchMarketSection } from "./WorkbenchMarketSection";
 import userEvent from "@testing-library/user-event";
 
 vi.unmock("react-i18next");
 vi.mock("@bisheng/ui", () => ({
+    LoadingIndicatorProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
     buttonVariants: () => "",
     Button: ({ children, disabled, onClick }: ComponentProps<"button">) => <button disabled={disabled} onClick={onClick}>{children}</button>,
     Input: (props: ComponentProps<"input">) => <input {...props} />,
@@ -29,6 +31,7 @@ const originalAdapter = request.defaults.adapter;
 let diagnostic: { code: string; rule: string; field: string; message: string };
 let previewCalls: number;
 beforeEach(() => {
+    acceptManagementScope(7);
     previewCalls = 0;
     diagnostic = { code: "WORKBENCH_CONFIG_INVALID", rule: "WB09", field: "config.model", message: "Expected an object" };
     request.defaults.adapter = async config => {
@@ -51,7 +54,7 @@ async function openSection() {
 
 async function openUpload() {
     await openSection();
-    const openButton = screen.getByRole("button", { name: en.workbenchImport });
+    const openButton = await screen.findByRole("button", { name: en.workbenchImport });
     await waitFor(() => expect(openButton).toBeEnabled());
     fireEvent.click(openButton);
     return screen.getByLabelText(en.workbenchImport);

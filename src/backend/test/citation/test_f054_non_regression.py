@@ -54,9 +54,13 @@ def _kb_doc() -> Document:
     )
 
 
-# Knowledge display names are a DB read behind a tenant ContextVar; these tests
+# Knowledge display names and folder paths are DB reads behind a tenant ContextVar; these tests
 # assert marker plumbing, not naming, so the batch lookup is stubbed out.
-_no_knowledge_names = patch.object(CitationRegistryService, "_load_knowledge_names", return_value={})
+_no_knowledge_names = patch.multiple(
+    CitationRegistryService,
+    _load_knowledge_names=MagicMock(return_value={}),
+    _load_folder_paths=MagicMock(return_value={}),
+)
 
 
 def _rag_item(citation_id: str, document_id: int = 7) -> CitationRegistryItemSchema:

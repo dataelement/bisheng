@@ -9,7 +9,7 @@ from langchain_core.documents import Document
 
 from bisheng.knowledge.domain.models.knowledge import KnowledgeDao
 from bisheng.tool.domain.langchain import linsight_knowledge as knowledge_tool
-from bisheng.tool.domain.langchain.linsight_knowledge import SEARCH_MAX_CONTENT, SearchKnowledgeBase
+from bisheng.tool.domain.langchain.linsight_knowledge import SearchKnowledgeBase
 from bisheng.workstation.domain.services.workstation_service import WorkStationService
 
 USER = SimpleNamespace(user_id=7)
@@ -38,7 +38,7 @@ async def test_search_runs_daily_retrieval_in_rank_order(query_chunks):
     args, kwargs = mock.await_args
     assert args[0] == "GB/T 9704"
     assert args[1].organization_knowledge_ids == [42]
-    assert args[2] == SEARCH_MAX_CONTENT
+    assert args[2] is None
     assert args[3] is USER
     assert kwargs == {"sort_by_source_and_index": False}
     docs = formatted.await_args.args[0]

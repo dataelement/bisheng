@@ -42,6 +42,11 @@ def lifecycle(monkeypatch):
         api_subject_type=None,
     )
     state = SimpleNamespace(session=row, share=None)
+    monkeypatch.setattr("bisheng.core.database.get_async_db_session", lambda: nullcontext(object()))
+    monkeypatch.setattr(
+        "bisheng.citation.domain.services.citation_registry_service.CitationRegistryService.list_message_citations_grouped",
+        AsyncMock(return_value={}),
+    )
     dao = SimpleNamespace(async_get_one=AsyncMock(side_effect=lambda *a, **kw: state.session))
 
     async def soft_delete(chat_id, **kwargs):

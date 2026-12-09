@@ -81,8 +81,8 @@ export function MemberTableView({ controller }: MemberTableViewProps) {
     isArchived || member.department?.status === "archived";
   const canEditMember = (member: DepartmentMember) =>
     !isArchivedMember(member) && member.enabled &&
-    !member.is_global_super &&
-    !member.roles.some(role => role.id === 1);
+    ((!member.is_global_super && !member.roles.some(role => role.id === 1)) ||
+      (member.user_id === user?.user_id && (user?.is_global_super || user?.role === "admin")));
   const canResetPassword = user?.role === "admin";
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col">
@@ -304,7 +304,7 @@ export function MemberTableView({ controller }: MemberTableViewProps) {
                             <DropdownItem disabled={!canEditMember(m)} onSelect={() => handleEditUser(m)}>
                               {t("edit")}
                             </DropdownItem>
-                            {canResetPassword && (
+                            {canResetPassword && !m.is_global_super && !m.roles.some(role => role.id === 1) && (
                               <DropdownItem
                                 disabled={isArchivedMember(m)}
                                 onSelect={() => userPwdModalRef.current?.open(m.user_id)}

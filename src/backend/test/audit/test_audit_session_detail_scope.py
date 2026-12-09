@@ -87,11 +87,9 @@ async def _history(user, chat_id):
 
 class TestMessages:
     async def test_in_scope_passes_the_check(self, db, menu_role_of_dept_3):
-        # Messages are empty in this fixture, so passing the check surfaces as NotFound.
-        from bisheng.common.errcode.http_error import NotFoundError
-
-        with pytest.raises(NotFoundError):
-            await _messages(_user(), "in-scope")
+        # A visible session may have been created without any persisted messages.
+        response = await _messages(_user(), "in-scope")
+        assert response.status_code == 200 and response.data == []
 
     async def test_out_of_scope_refused(self, db, menu_role_of_dept_3):
         with pytest.raises(HTTPException):

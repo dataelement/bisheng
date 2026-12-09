@@ -92,7 +92,6 @@ async def test_prepare_tools_does_not_include_view_image(monkeypatch):
     tools, _ = await _prepare_tools(
         tool_payloads=[{"type": "tool", "tool_key": "web_search", "id": 1}],
         login_user=MagicMock(),
-        ws_config=SimpleNamespace(maxTokens=1000),
         citation_collector=CitationRegistryCollector(),
         knowledge_bases_info=[{"id": 1, "name": "kb"}],
         image_registry=ImageRegistry(),
@@ -114,7 +113,6 @@ async def test_prepare_tools_skips_image_view_config_row(monkeypatch):
     tools, failures = await _prepare_tools(
         tool_payloads=[{"type": "tool", "tool_key": "image_view", "id": 39}],
         login_user=MagicMock(),
-        ws_config=SimpleNamespace(maxTokens=1000),
         citation_collector=CitationRegistryCollector(),
     )
 

@@ -416,6 +416,8 @@ async def batch_check_verified_business_actions(
     Disabled Catalog actions are absent from a listing's capability set, just
     as in ``batch_check_business_actions``. Runtime and transport failures
     continue to propagate; the caller cannot substitute membership roles.
+    Business visibility admits same-tenant administrators; membership queries
+    retain ``batch_check_verified_business_visible`` and its exact grants.
     """
     normalized_targets = tuple({(target.resource_type, target.resource_id): target for target in targets}.values())
     normalized_actions = tuple(dict.fromkeys(actions))
@@ -426,15 +428,21 @@ async def batch_check_verified_business_actions(
         return {key: frozenset() for key in result}
     runtime = await get_f048_runtime()
     for action in normalized_actions:
-        for offset in range(0, len(normalized_targets), _MAX_BATCH_CHECKS):
-            batch = normalized_targets[offset : offset + _MAX_BATCH_CHECKS]
+        action_targets = []
+        for target in normalized_targets:
+            if _tenant_admin_business_visibility(actor, target, action):
+                result[(target.resource_type, target.resource_id)].add(action)
+            else:
+                action_targets.append(target)
+        for offset in range(0, len(action_targets), _MAX_BATCH_CHECKS):
+            batch = action_targets[offset : offset + _MAX_BATCH_CHECKS]
             try:
                 allowed = await runtime.batch_check_actions(actor, batch, action)
             except InvalidCatalogActionError:
                 # A Catalog change during a multi-batch list must not retain
                 # grants collected earlier for an action now unavailable.
-                for granted_actions in result.values():
-                    granted_actions.discard(action)
+                for target in action_targets:
+                    result[(target.resource_type, target.resource_id)].discard(action)
                 break
             if len(allowed) != len(batch):
                 raise PermissionPublishNotReadyError(msg="Permission batch returned an incomplete result")

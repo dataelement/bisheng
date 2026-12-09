@@ -60,7 +60,7 @@ from bisheng.core.storage.chat_attachment import promote_chat_attachments
 from bisheng.database.models.flow import FlowType
 from bisheng.database.models.message import ChatMessage, ChatMessageDao
 from bisheng.database.models.session import MessageSession, MessageSessionDao, SensitiveStatus
-from bisheng.knowledge.domain.models.knowledge import KnowledgeDao
+from bisheng.knowledge.domain.models.knowledge import KnowledgeDao, KnowledgeTypeEnum
 from bisheng.llm.domain import LLMService
 from bisheng.memory.domain.services.activity import MemoryActivity
 from bisheng.tool.domain.models.gpts_tools import GptsToolsDao
@@ -635,7 +635,6 @@ def _parse_model_tool_argument(value: Any) -> Any:
 async def _build_knowledge_search_tool(
     knowledge_bases_info: list[dict],
     login_user: UserPayload,
-    max_token: int,
     citation_collector: CitationRegistryCollector,
     image_registry: ImageRegistry | None = None,
     citation_scope: DailyCitationScope | None = None,
@@ -664,10 +663,8 @@ async def _build_knowledge_search_tool(
         if kb.get("source") == "space" and kb.get("selected_tag_id") is not None
     }
     kb_id_whitelist = [str(kb["id"]) for kb in knowledge_bases_info]
-    # Space-type KBs skip auth check in queryChunksFromDB; org-type go
-    # through KnowledgeDao.ajudge_knowledge_permission. Preserve the
-    # distinction the caller captured in `source` so a single LLM-chosen
-    # subset still routes each id through the correct path.
+    # `source` comes from the row's actual type (see _resolve_user_kb_selection):
+    # space files carry SPACE_FILE tags and accept a tag filter.
     space_id_set: set[int] = {int(kb["id"]) for kb in knowledge_bases_info if kb.get("source") == "space"}
     # kb_id (str) → display name. Used by _format_chunk to embed the source KB
     # name on every chunk, so the frontend can group/dedupe by KB instead of
@@ -869,7 +866,7 @@ async def _build_knowledge_search_tool(
         # runs get_type_hints(func) and would raise NameError if we annotate it.
         # Runtime type still comes from args_schema=_SearchKbArgs.
         filters: Any = None,
-    ) -> str:
+    ) -> tuple[str, str]:
         from bisheng.workstation.domain.schemas.chat import UseKnowledgeBaseParam
 
         logger.info(
@@ -925,12 +922,17 @@ async def _build_knowledge_search_tool(
                         if space_id in selected_tag_filters
                     },
                 ),
-                max_token=max_token,
+                # No character cap: an oversized result is offloaded to the
+                # workspace by ToolResultBudgetMiddleware instead (F028).
+                max_token=None,
                 login_user=login_user,
+                # Fused rank order, so the chunks shown inline are the best ones.
+                sort_by_source_and_index=False,
             )
         except Exception as exc:
             logger.exception(f"[search_kb] queryChunksFromDB failed: {exc}")
-            return _handle_agent_tool_error(exc)
+            error = _handle_agent_tool_error(exc)
+            return error, error
 
         docs = list(finally_docs or [])
         if file_filter:
@@ -966,13 +968,15 @@ async def _build_knowledge_search_tool(
         # <retrieval_error>. The frontend detects these and renders the KB
         # chip in an error state with the error message, so users see which
         # KB failed and why instead of the tool silently dropping them.
+        # They go first: an oversized result shows the model only its head.
+        failed: list = []
         for f in failures or []:
             kb_name = f.get("name") or ""
             if not kb_name:
                 # fall back to the name we resolved earlier
                 kb_name = kb_name_by_id.get(str(f.get("id", "")), "")
             err_text = str(f.get("error") or "").replace("</retrieval_error>", "")
-            results.append(
+            failed.append(
                 "{"
                 f"<knowledge_base_id>{f.get('id', '')}</knowledge_base_id>\n"
                 f"<knowledge_base_name>{kb_name}</knowledge_base_name>\n"
@@ -980,14 +984,21 @@ async def _build_knowledge_search_tool(
                 "}"
             )
             if info := FailureContextAdapter.validate(f.get("failure_info")):
-                results.append({"error": "Knowledge retrieval failed.", "failure_info": info})
+                failed.append({"error": "Knowledge retrieval failed.", "failure_info": info})
+        results = failed + results
 
         logger.info(
             f"[search_kb] returning {len(results)} chunks"
             f" (ok={len(results) - len(failures or [])} failed={len(failures or [])})"
             f" total_chars={sum(len(r) for r in results)}"
         )
-        return json.dumps(results, ensure_ascii=False)
+        # A JSON array with one item per line, so an offloaded copy pages by line.
+        # The artifact keeps the full text for the UI and history after the
+        # model-facing content has been offloaded (ToolResultBudgetMiddleware).
+        from bisheng.linsight.domain.services.context_budget import json_array_lines
+
+        text = json_array_lines(results)
+        return text, text
 
     return StructuredTool.from_function(
         func=None,
@@ -995,6 +1006,7 @@ async def _build_knowledge_search_tool(
         name="search_knowledge_bases",
         description=description,
         args_schema=_SearchKbArgs,
+        response_format="content_and_artifact",
     )
 
 
@@ -1018,15 +1030,16 @@ async def _resolve_user_kb_selection(data: APIChatCompletion) -> list[dict]:
     ids = org_ids + space_ids
     if not ids:
         return []
-    # Preserve the bucket each ID came from so `queryChunksFromDB` can route
-    # space-type KBs past the auth check (they're personal) while org-type
-    # still enforce permissions.
-    space_id_set = set(space_ids)
+    # The request's two id lists are only a legacy selector shape: since F118
+    # every document knowledge base is a space (type=3), so routing follows the
+    # row's actual type, never the list an id arrived in.
     try:
         kbs = await KnowledgeDao.aget_list_by_ids(ids)
     except Exception as exc:
         logger.warning(f"Failed to load Knowledge rows for {ids}: {exc}")
         return []
+    # The retired personal knowledge base (type=2) is never searchable; do not advertise it.
+    kbs = [kb for kb in kbs if kb.type != KnowledgeTypeEnum.PRIVATE.value]
 
     # Best-effort aggregation of file-level tags per KB. A KB with many files
     # can have a large tag set; we cap the total tags advertised per KB at 50
@@ -1051,11 +1064,11 @@ async def _resolve_user_kb_selection(data: APIChatCompletion) -> list[dict]:
                 tags_by_kb[kb.id] = []
                 continue
             try:
-                # Route by KB source: knowledge space files use SPACE_FILE,
-                # organization knowledge base files use KNOWLEDGE_FILE. Without
-                # this, tags on org-KB files never reach the prompt.
+                # Space files keep their tags under SPACE_FILE, others under KNOWLEDGE_FILE.
                 resource_type = (
-                    ResourceTypeEnum.SPACE_FILE if kb.id in space_id_set else ResourceTypeEnum.KNOWLEDGE_FILE
+                    ResourceTypeEnum.SPACE_FILE
+                    if kb.type == KnowledgeTypeEnum.SPACE.value
+                    else ResourceTypeEnum.KNOWLEDGE_FILE
                 )
                 tag_map = TagDao.get_tags_by_resource(resource_type, file_ids)
                 seen: set[str] = set()
@@ -1082,7 +1095,7 @@ async def _resolve_user_kb_selection(data: APIChatCompletion) -> list[dict]:
             "name": kb.name,
             "description": kb.description or "",
             "tags": tags_by_kb.get(kb.id, []),
-            "source": "space" if kb.id in space_id_set else "organization",
+            "source": "space" if kb.type == KnowledgeTypeEnum.SPACE.value else "organization",
             **(
                 {"selected_tag_id": ukb.knowledge_space_tag_filters[kb.id]}
                 if kb.id in ukb.knowledge_space_tag_filters
@@ -1102,7 +1115,6 @@ async def _resolve_user_kb_selection(data: APIChatCompletion) -> list[dict]:
 async def _prepare_tools(
     tool_payloads: list[dict] | None,
     login_user: UserPayload,
-    ws_config,  # WorkstationConfig; kept untyped to avoid circular import cost
     citation_collector: CitationRegistryCollector,
     knowledge_bases_info: list[dict] | None = None,
     image_registry: ImageRegistry | None = None,
@@ -1124,7 +1136,6 @@ async def _prepare_tools(
     return await assemble_daily_tools(
         tool_payloads,
         login_user,
-        ws_config,
         citation_collector,
         knowledge_bases_info=knowledge_bases_info,
         image_registry=image_registry,

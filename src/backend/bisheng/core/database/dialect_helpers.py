@@ -496,6 +496,15 @@ def get_indexes_for_column(conn, table_name: str, column_name: str) -> list[dict
     return [i for i in _reflect(conn, "get_indexes", table_name) if column_name in i.get("column_names", [])]
 
 
+def get_unique_constraints_for_column(conn, table_name: str, column_name: str) -> list[dict]:
+    """Return UNIQUE constraints containing a column, including DM8 case folding."""
+    return [
+        item
+        for item in _reflect(conn, "get_unique_constraints", table_name)
+        if column_name.casefold() in {column.casefold() for column in item.get("column_names", []) if column}
+    ]
+
+
 def name_sort_clauses(dialect_name: str, col: str = "name") -> list:
     """Return ORDER BY text clauses for locale-aware name sorting.
 

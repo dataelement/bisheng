@@ -37,7 +37,8 @@ database:
     existingSecret: ''
     passwordKey: password
     password: bisheng-change-me
-# null uses enabled: true; set bs_client.enabled: false to disable.
+# Desktop client settings. The backend ignores bs_client.enabled since 3.1: desktop access is always on.
+# Credit billing is switched by credit_billing.enabled (default true) or BS_CREDIT_BILLING__ENABLED.
 # Legacy dsh input remains supported when bs_client is null.
 bs_client: null
 openPlatform:
@@ -70,7 +71,7 @@ backend:
   replicaCount: 1
   image:
     repository: dataelement/bisheng-backend
-    tag: v3.1.0-alpha1-fix2
+    tag: v3.1.0
     digest: ''
     pullPolicy: IfNotPresent
   resources:
@@ -116,7 +117,7 @@ worker:
   replicaCount: 1
   image:
     repository: dataelement/bisheng-backend
-    tag: v3.1.0-alpha1-fix2
+    tag: v3.1.0
     digest: ''
     pullPolicy: IfNotPresent
   resources:
@@ -145,7 +146,7 @@ linsight:
   replicaCount: 1
   image:
     repository: dataelement/bisheng-backend
-    tag: v3.1.0-alpha1-fix2
+    tag: v3.1.0
     digest: ''
     pullPolicy: IfNotPresent
   resources:
@@ -175,7 +176,7 @@ beat:
   replicaCount: 1
   image:
     repository: dataelement/bisheng-backend
-    tag: v3.1.0-alpha1-fix2
+    tag: v3.1.0
     digest: ''
     pullPolicy: IfNotPresent
   resources:
@@ -203,7 +204,7 @@ frontend:
   replicaCount: 1
   image:
     repository: dataelement/bisheng-frontend
-    tag: v3.1.0-alpha1-fix2
+    tag: v3.1.0
     digest: ''
     pullPolicy: IfNotPresent
   resources:
@@ -633,7 +634,7 @@ gateway:
   enabled: false
   image:
     repository: cr.dataelem.com/dataelement/gateway
-    tag: v1.8.0
+    tag: v2.0.0
     digest: ''
     pullPolicy: IfNotPresent
   service:
@@ -641,7 +642,7 @@ gateway:
   license:
     existingSecret: ''
     key: license
-  contractVersion: 1.8.0
+  contractVersion: 2.0.0
   config:
     existingConfigMap: ''
   database:
@@ -674,7 +675,7 @@ sandbox:
   nameOverride: code-runner
   image:
     repository: dataelement/bisheng-sandbox
-    tag: v3.1.0-alpha1-fix2
+    tag: v3.1.0
     pullPolicy: IfNotPresent
     digest: ''
   imagePullSecrets: []

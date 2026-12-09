@@ -29,7 +29,7 @@ async def test_rejects_knowledge_id_outside_whitelist(monkeypatch: pytest.Monkey
     search_kb = AsyncMock(return_value="should-not-be-called")
     monkeypatch.setattr(SearchKnowledgeBase, "search_knowledge", search_kb)
 
-    result = await tool._arun(query="机密", knowledge_id="999")
+    result, _ = await tool._arun(query="机密", knowledge_id="999")
 
     payload = json.loads(result)
     assert payload["状态"] in {"无权限", "无结果"}
@@ -43,7 +43,7 @@ async def test_allows_whitelisted_numeric_kb_id(monkeypatch: pytest.MonkeyPatch)
     search_kb = AsyncMock(return_value='{"状态": "成功"}')
     monkeypatch.setattr(SearchKnowledgeBase, "search_knowledge", search_kb)
 
-    result = await tool._arun(query="问题", knowledge_id="287", limit=3)
+    result, _ = await tool._arun(query="问题", knowledge_id="287", limit=3)
 
     search_kb.assert_awaited_once()
     assert search_kb.await_args.args[1] == 287  # knowledge_id coerced to int
@@ -60,7 +60,7 @@ async def test_file_search_branch_removed():
     assert not hasattr(SearchKnowledgeBase, "search_linsight_file")
 
     tool = SearchKnowledgeBase()  # ungated, so no whitelist short-circuit
-    result = await tool._arun(query="问题", knowledge_id="abcd1234")
+    result, _ = await tool._arun(query="问题", knowledge_id="abcd1234")
 
     payload = json.loads(result)
     assert payload["状态"] in {"无结果", "失败"}
@@ -124,14 +124,21 @@ async def test_resolve_kbs_uses_exact_ids_not_coarse_all(monkeypatch: pytest.Mon
     from bisheng.linsight.domain.task_exec import LinsightWorkflowTask
 
     sv = SimpleNamespace(
-        organization_knowledge_ids=[2745],
+        organization_knowledge_ids=[2745, 7],
         knowledge_space_ids=[3124],
         # Booleans are deliberately True to prove they are ignored now.
         org_knowledge_enabled=True,
         personal_knowledge_enabled=True,
         user_id=1,
     )
-    by_ids = AsyncMock(return_value=[SimpleNamespace(id=2745), SimpleNamespace(id=3124)])
+    # 7 is a retired personal knowledge base (type=2): never advertised or searchable.
+    by_ids = AsyncMock(
+        return_value=[
+            SimpleNamespace(id=2745, type=3),
+            SimpleNamespace(id=7, type=2),
+            SimpleNamespace(id=3124, type=3),
+        ]
+    )
     all_kbs = AsyncMock(return_value=[SimpleNamespace(id=i) for i in range(20)])
     monkeypatch.setattr(KnowledgeDao, "aget_list_by_ids", by_ids)
     monkeypatch.setattr(KnowledgeDao, "aget_user_knowledge", all_kbs)
@@ -140,7 +147,7 @@ async def test_resolve_kbs_uses_exact_ids_not_coarse_all(monkeypatch: pytest.Mon
     result = await task._resolve_user_knowledge_bases(sv)
 
     assert sorted(kb.id for kb in result) == [2745, 3124]
-    by_ids.assert_awaited_once_with([2745, 3124])
+    by_ids.assert_awaited_once_with([2745, 7, 3124])
     all_kbs.assert_not_awaited()
 
 

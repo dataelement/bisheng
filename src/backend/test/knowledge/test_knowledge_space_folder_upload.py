@@ -217,3 +217,18 @@ async def test_file_dup_failed_entries_aggregate_without_raise(folder_upload):
     assert [row.status for row in result] == [5, 3, 5]
     assert result[0].id == result[1].id and result[2].id != result[0].id
     assert upload.publish.call_count == 2
+
+
+async def test_folder_upload_audit_names_the_space(folder_upload):
+    """F027 AC-23 — the folder upload row carries the knowledge space name."""
+    from unittest.mock import Mock
+
+    upload = folder_upload.upload
+    svc = upload.service
+    svc._audit_space = Mock()
+    await svc.upload_folder_items(40, _items("Root/a.pdf"))
+    async with upload.context.sessions() as session:
+        space = await session.get(Knowledge, 40)
+    svc._audit_space.assert_called_once()
+    assert svc._audit_space.call_args.args[:3] == ("upload_file", "40", space.name)
+    assert space.name

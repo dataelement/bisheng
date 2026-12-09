@@ -150,7 +150,10 @@ class TestTenantDisableJwtRevocation:
         )
 
         patched_status_flow['invalidate_jwt'].assert_not_awaited()
-        patched_status_flow['audit_insert'].assert_not_awaited()
+        # F027 AC-13: re-enabling writes exactly one tenant.enable row.
+        audit = patched_status_flow['audit_insert']
+        audit.assert_awaited_once()
+        assert audit.await_args.kwargs['action'] == 'tenant.enable'
 
     async def test_disable_writes_audit_log_with_revoked_ids(
         self, patched_status_flow, fake_super_admin,

@@ -43,12 +43,22 @@ it("keeps a cleared document number null after blur and preserves all other actu
 
 it("shows existing PDF options without a file list and writes exact binary flags", () => {
   render(<DocumentHarness />);
-  expect(screen.getByText("pdfOptionsHint")).toBeVisible();
+  // No file is known here, so nothing was "detected" as PDF.
+  expect(screen.queryByText("pdfOptionsHint")).toBeNull();
   fireEvent.click(screen.getByRole("checkbox", { name: "ocrForce" }));
   fireEvent.click(screen.getByRole("checkbox", { name: "enableRec" }));
   fireEvent.click(screen.getByRole("checkbox", { name: "hfFilter" }));
   fireEvent.click(screen.getByRole("checkbox", { name: "keepImages" }));
   expect(draft()).toMatchObject({ force_ocr: 0, enable_formula: 1, filter_page_header_footer: 0, retain_images: 0 });
+});
+
+it("shows the PDF-detected hint only when the adjusted file is a PDF", () => {
+  const view = render(<DocumentProcessingDefaultsFields value={document} onChange={vi.fn()} fileSuffix="docx" />);
+  expect(screen.queryByText("pdfOptionsHint")).toBeNull();
+  expect(screen.queryByRole("checkbox", { name: "ocrForce" })).toBeNull();
+  view.rerender(<DocumentProcessingDefaultsFields value={document} onChange={vi.fn()} fileSuffix="pdf" />);
+  expect(screen.getByText("pdfOptionsHint")).toBeVisible();
+  expect(screen.getByRole("checkbox", { name: "ocrForce" })).toBeVisible();
 });
 
 it("accepts hierarchy six and preserves fractional/cleared drafts instead of coercing", () => {

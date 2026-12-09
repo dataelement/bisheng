@@ -61,7 +61,9 @@ export function needsBrowserScope(method: string, raw: string, origin: string, b
   if (/^\/api\/(?:auth|oauth2|share|dsh|v2|v3)(?:\/|$)/.test(path)) return false;
   if (/^\/api\/v1\/(?:auth|public|internal|share_link)(?:\/|$)/.test(path)) return false;
   if (method.toUpperCase() === 'GET' &&
-      (path === '/api/v1/dsh/market/admin/plugins' || path === '/api/v1/dsh/market/admin/workbenches')) return true;
+      /^\/api\/v1\/dsh\/market\/admin\/(?:plugins|workbenches)(?:\/(?!imports(?:\/|$))[^/]+(?:\/versions\/[^/]+\/(?:artifact|screenshots\/[^/]+))?)?$/.test(path)) return true;
+  if (method.toUpperCase() === 'POST' &&
+      (path === '/api/v1/dsh/usage-analytics/query' || path === '/api/v1/dsh/usage-analytics/submissions/query')) return true;
   if (/^\/api\/v1\/dsh(?:\/|$)/.test(path) && !/^\/api\/v1\/dsh\/admin(?:\/|$)/.test(path)) return false;
   return true;
 }
@@ -88,14 +90,17 @@ export class BrowserScopeSession {
   private lastTenant: number | null = null;
   private userId: number | null = null;
   private storage: Storage | undefined;
+  // Home mode (workbench): always the account's own tenant; never read or write the tab's selection.
+  private readonly home: boolean;
 
-  constructor(storage?: Storage) {
+  constructor(storage?: Storage, options: {home?: boolean} = {}) {
+    this.home = options.home === true;
     try { this.storage = storage ?? globalThis.sessionStorage; }
     catch { /* Disabled storage only prevents restoring this tab after reload. */ }
   }
 
   private save() {
-    if (this.userId === null || this.tenant === null || this.source === 'credential') return;
+    if (this.home || this.userId === null || this.tenant === null || this.source === 'credential') return;
     try { this.storage?.setItem(STORAGE_PREFIX + this.userId, String(this.tenant)); }
     catch { /* The current tab's confirmed in-memory scope is still usable. */ }
   }
@@ -186,7 +191,7 @@ export class BrowserScopeSession {
           let stored: string | null = null;
           try { stored = this.storage?.getItem(STORAGE_PREFIX + this.userId) ?? null; }
           catch { /* Storage is optional, server validation is not. */ }
-          if (proof.source !== 'credential' && proof.is_global_super && proof.can_select_tenant !== false && stored !== null) {
+          if (!this.home && proof.source !== 'credential' && proof.is_global_super && proof.can_select_tenant !== false && stored !== null) {
             const tenant = Number(stored);
             if (!/^[0-9]+$/.test(stored) || !Number.isSafeInteger(tenant) || tenant < 1)
               throw scopeError('management_scope_unavailable');

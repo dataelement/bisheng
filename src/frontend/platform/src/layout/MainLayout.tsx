@@ -38,6 +38,7 @@ const INSET_PAGE_PATHS = new Set([
     "/dataset",
     "/model/management",
     "/model/finetune",
+    "/model/credits",
     "/dsh",
     "/evaluation",
     "/label",

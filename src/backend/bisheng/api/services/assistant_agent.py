@@ -389,9 +389,11 @@ class AssistantAgent(AssistantUtils):
         if link_knowledge_ids:
             from bisheng.assistant.domain.services.assistant_boundary_service import AssistantBoundaryService
             from bisheng.core.context.tenant import get_current_tenant_id
-            from bisheng.knowledge.domain.knowledge_rag import KnowledgeRag
             from bisheng.knowledge.domain.models.knowledge import KnowledgeDao, KnowledgeTypeEnum
-            from bisheng.knowledge.domain.services.space_flow_retrieval import abuild_scoped_login_user
+            from bisheng.knowledge.domain.services.workflow_knowledge_authorization import (
+                aauthorized_knowledge_ids,
+                guard_knowledge_tool,
+            )
 
             tenant_id = get_current_tenant_id()
             type_by_id = {
@@ -401,18 +403,22 @@ class AssistantAgent(AssistantUtils):
             }
             link_knowledge_ids = [item for item in link_knowledge_ids if item in type_by_id]
 
-            # ON: filter by the runtime user's entitlement. OFF: no permission
-            # check — every tenant-visible binding is usable (product alignment).
+            # Recheck the runner (ON) or creator (OFF), including cached-agent rounds.
             ordinary_ids = [
                 knowledge_id
                 for knowledge_id in link_knowledge_ids
                 if type_by_id.get(knowledge_id) != KnowledgeTypeEnum.SPACE.value
             ]
-            if self.assistant.knowledge_auth:
-                identity_user = await abuild_scoped_login_user(self.invoke_user_id, self.assistant.tenant_id)
-                allowed_kb_ids = await KnowledgeRag.afilter_usable_knowledge_ids(identity_user, ordinary_ids)
-            else:
-                allowed_kb_ids = set(ordinary_ids)
+            # Publication validates models while holding source locks. Defer data
+            # checks to the guarded retriever instead of opening another transaction.
+            allowed_kb_ids = ordinary_ids
+            if self.reference_session is None:
+                allowed_kb_ids = await aauthorized_knowledge_ids(
+                    identity_user_id=self.invoke_user_id if self.assistant.knowledge_auth else self.assistant.user_id,
+                    tenant_id=self.assistant.tenant_id,
+                    knowledge_ids=ordinary_ids,
+                    access_scope="per_user" if self.assistant.knowledge_auth else "shared",
+                )
 
             for knowledge_id in link_knowledge_ids:
                 if type_by_id.get(knowledge_id) == KnowledgeTypeEnum.SPACE.value:
@@ -433,10 +439,20 @@ class AssistantAgent(AssistantUtils):
                         callbacks=callbacks,
                         **self.knowledge_retriever,
                     )
-                    tools.append(knowledge_tool)
+                    tools.append(
+                        guard_knowledge_tool(
+                            knowledge_tool,
+                            knowledge_id=knowledge_id,
+                            identity_user_id=self.invoke_user_id
+                            if self.assistant.knowledge_auth
+                            else self.assistant.user_id,
+                            tenant_id=self.assistant.tenant_id,
+                            invoke_user_id=self.invoke_user_id,
+                            access_scope="per_user" if self.assistant.knowledge_auth else "shared",
+                        )
+                    )
         if space_ids:
-            # One tool over all selected spaces. ON → runtime user file filter;
-            # OFF → no file permission filter (product alignment).
+            # File authorization is refreshed on every tool retrieval.
             from bisheng.knowledge.domain.services.space_flow_retrieval import build_space_knowledge_tool
 
             tools.append(
@@ -445,7 +461,8 @@ class AssistantAgent(AssistantUtils):
                     description="在知识空间中检索与查询相关的文档内容。",
                     llm=self.llm,
                     space_ids=space_ids,
-                    identity_user_id=self.invoke_user_id if self.assistant.knowledge_auth else None,
+                    identity_user_id=self.invoke_user_id if self.assistant.knowledge_auth else self.assistant.user_id,
+                    invoke_user_id=self.invoke_user_id,
                     tenant_id=self.assistant.tenant_id,
                     max_content=self.knowledge_retriever.get("max_content", 15000),
                     access_scope="per_user" if self.assistant.knowledge_auth else "shared",

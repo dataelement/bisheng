@@ -1,4 +1,4 @@
-# Deployment target: bisheng-gateway v1.9.3 (3674032d); Docker-only addresses.
+# Deployment target: bisheng-gateway v2.0.0 (169daec0); Docker-only addresses.
 server:
   port: 8080
 spring:
@@ -83,3 +83,11 @@ bisheng:
       - /api/v3/workflow/chat
       # Backend validates desktopId/attachSecret; this is not browser Cookie login.
       - /api/v1/dsh/mobile/attach
+
+# Keep the existing opt-in behavior when upgrading the Gateway image.
+# To enable, set stable deployment identifiers and the shared HMAC first.
+bs_client:
+  content-safety:
+    enabled: false
+    backend-namespace: ""
+    source-id: ""

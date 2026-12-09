@@ -1,0 +1,240 @@
+{
+  "host": "43.134.27.153",
+  "captured_at_utc": "2026-12-01T11:46:26.562835+00:00",
+  "backend_image": "dataelement/bisheng-backend:v3.1.0-alpha1-fix",
+  "read_only": true,
+  "method": "ES size=0 / track_total_hits=true aggregates, _cat index storage, aliases; root documents exclude nested children",
+  "active_alias": [
+    {
+      "alias": "base_telemetry_events",
+      "index": "base_telemetry_events_v1",
+      "is_write_index": "-"
+    }
+  ],
+  "indices": [
+    {
+      "index": "mid_session_run_dtl",
+      "root_documents": 1895630,
+      "tenant_missing": 1895630,
+      "primary_store_bytes": 370290497,
+      "lucene_documents": 5636381,
+      "min_timestamp": {
+        "value": 1765797822000,
+        "value_as_string": "1765797822"
+      },
+      "max_timestamp": {
+        "value": 1796050905000,
+        "value_as_string": "1796050905"
+      },
+      "timed_out": false,
+      "shard_failures": 0
+    },
+    {
+      "index": "mid_knowledge_file_increment",
+      "root_documents": 1016851,
+      "tenant_missing": 1016851,
+      "primary_store_bytes": 265124033,
+      "lucene_documents": 3036850,
+      "min_timestamp": {
+        "value": 1694056240000,
+        "value_as_string": "1694056240"
+      },
+      "max_timestamp": {
+        "value": 1796050394000,
+        "value_as_string": "1796050394"
+      },
+      "timed_out": false,
+      "shard_failures": 0
+    },
+    {
+      "index": "base_telemetry_events_v1",
+      "root_documents": 988713,
+      "tenant_missing": 988713,
+      "primary_store_bytes": 362353362,
+      "lucene_documents": 988711,
+      "min_timestamp": {
+        "value": 1765797806000,
+        "value_as_string": "2025-12-15T11:23:26.000Z"
+      },
+      "max_timestamp": {
+        "value": 1796125506000,
+        "value_as_string": "2026-12-01T11:45:06.000Z"
+      },
+      "timed_out": false,
+      "shard_failures": 0
+    },
+    {
+      "index": "mid_model_call_dtl",
+      "root_documents": 644766,
+      "tenant_missing": 644766,
+      "primary_store_bytes": 254784409,
+      "lucene_documents": 1928484,
+      "min_timestamp": {
+        "value": 1765797842000,
+        "value_as_string": "1765797842"
+      },
+      "max_timestamp": {
+        "value": 1796054028000,
+        "value_as_string": "1796054028"
+      },
+      "timed_out": false,
+      "shard_failures": 0
+    },
+    {
+      "index": "mid_app_increment",
+      "root_documents": 66221,
+      "tenant_missing": 66221,
+      "primary_store_bytes": 25834219,
+      "lucene_documents": 198838,
+      "min_timestamp": {
+        "value": 1690868389000,
+        "value_as_string": "2023-08-01T05:39:49.000Z"
+      },
+      "max_timestamp": {
+        "value": 1796042807000,
+        "value_as_string": "2026-11-30T12:46:47.000Z"
+      },
+      "timed_out": false,
+      "shard_failures": 0
+    },
+    {
+      "index": "mid_tool_call_dtl",
+      "root_documents": 36116,
+      "tenant_missing": 36116,
+      "primary_store_bytes": 11680899,
+      "lucene_documents": 102689,
+      "min_timestamp": {
+        "value": 1765806022000,
+        "value_as_string": "1765806022"
+      },
+      "max_timestamp": {
+        "value": 1796050638000,
+        "value_as_string": "1796050638"
+      },
+      "timed_out": false,
+      "shard_failures": 0
+    },
+    {
+      "index": "mid_user_increment",
+      "root_documents": 34742,
+      "tenant_missing": 34742,
+      "primary_store_bytes": 5317346,
+      "lucene_documents": 101132,
+      "min_timestamp": {
+        "value": 1693994568000,
+        "value_as_string": "2023-09-06T10:02:48.000Z"
+      },
+      "max_timestamp": {
+        "value": 1796050491000,
+        "value_as_string": "2026-11-30T14:54:51.000Z"
+      },
+      "timed_out": false,
+      "shard_failures": 0
+    },
+    {
+      "index": "mid_doc_parse_dtl",
+      "root_documents": 28579,
+      "tenant_missing": 28579,
+      "primary_store_bytes": 7223880,
+      "lucene_documents": 81525,
+      "min_timestamp": {
+        "value": 1765800208000,
+        "value_as_string": "1765800208"
+      },
+      "max_timestamp": {
+        "value": 1796050417000,
+        "value_as_string": "1796050417"
+      },
+      "timed_out": false,
+      "shard_failures": 0
+    },
+    {
+      "index": "mid_active_user",
+      "root_documents": 19916,
+      "tenant_missing": 19916,
+      "primary_store_bytes": 3435758,
+      "lucene_documents": 56465,
+      "min_timestamp": {
+        "value": 1769640181000,
+        "value_as_string": "1769640181"
+      },
+      "max_timestamp": {
+        "value": 1796050567000,
+        "value_as_string": "1796050567"
+      },
+      "timed_out": false,
+      "shard_failures": 0
+    },
+    {
+      "index": "mid_knowledge_increment",
+      "root_documents": 16026,
+      "tenant_missing": 16026,
+      "primary_store_bytes": 3766414,
+      "lucene_documents": 47611,
+      "min_timestamp": {
+        "value": 1693811592000,
+        "value_as_string": "2023-09-04T07:13:12.000Z"
+      },
+      "max_timestamp": {
+        "value": 1796050376000,
+        "value_as_string": "2026-11-30T14:52:56.000Z"
+      },
+      "timed_out": false,
+      "shard_failures": 0
+    },
+    {
+      "index": "mid_sessions_increment",
+      "root_documents": 15850,
+      "tenant_missing": 15850,
+      "primary_store_bytes": 9878937,
+      "lucene_documents": 46343,
+      "min_timestamp": {
+        "value": 1765798921000,
+        "value_as_string": "1765798921"
+      },
+      "max_timestamp": {
+        "value": 1796050567000,
+        "value_as_string": "1796050567"
+      },
+      "timed_out": false,
+      "shard_failures": 0
+    },
+    {
+      "index": "mid_user_interact_dtl",
+      "root_documents": 327,
+      "tenant_missing": 327,
+      "primary_store_bytes": 295376,
+      "lucene_documents": 1000,
+      "min_timestamp": {
+        "value": 1765801005000,
+        "value_as_string": "2025-12-15T12:16:45.000Z"
+      },
+      "max_timestamp": {
+        "value": 1795419031000,
+        "value_as_string": "2026-11-23T07:30:31.000Z"
+      },
+      "timed_out": false,
+      "shard_failures": 0
+    }
+  ],
+  "backup": {
+    "index": "base_telemetry_events_bak",
+    "root_documents": 219702,
+    "tenant_missing": 219702,
+    "primary_store_bytes": 96897479,
+    "active_alias_target": false
+  },
+  "totals": {
+    "active_documents": 4763737,
+    "active_tenant_missing": 4763737,
+    "active_primary_store_bytes": 1319985130,
+    "raw_documents": 988713,
+    "middle_documents": 3775024
+  },
+  "notes": [
+    "No message body, credentials, or user identifiers exported.",
+    "Queries are live reads, not a cross-index transaction; raw events may grow between observations.",
+    "User requested no further user-to-tenant mapping checks; no mapping results are included.",
+    "Latest decision: missing/null tenant_id is read as tenant 1; no full historical backfill."
+  ]
+}

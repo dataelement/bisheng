@@ -88,6 +88,8 @@ class TaskAlreadyInProgressError(Exception):
 # Exclusive driver lock per session_version_id: a ``LEASE_SECONDS`` key the run
 # renews together with its conversation lease (``_unified_run_scope``).
 LINSIGHT_RUN_LOCK_KEY_PREFIX = "linsight:run_lock:"
+# Pause between attempts of a resume that found the driver lock still held.
+_RESUME_LOCK_RETRY_SECONDS = 1.0
 
 
 class ConversationBusyError(TaskAlreadyInProgressError):
@@ -1103,8 +1105,7 @@ class LinsightWorkflowTask:
                 task_tenant_id=tenant_id,
             )
             await ensure_linsight_permission_runtime()
-            async with self._managed_resume() as session_model:
-                await self._resume_workflow(session_model, user_input)
+            await self._resume_after_park_closes(user_input)
         except UserTerminationError:
             logger.info(f"Resumed task terminated by user: session_version_id={self.session_version_id}")
         except TaskAlreadyInProgressError:
@@ -1119,6 +1120,36 @@ class LinsightWorkflowTask:
             await self._end_memory_round()
             if tenant_context_token is not None:
                 current_tenant_id.reset(tenant_context_token)
+
+    async def _resume_after_park_closes(self, user_input) -> None:
+        """Resume the parked run, waiting while the run that parked still holds its driver lock.
+
+        The parking run pushes the question before it closes and drops the lock, so an
+        answer given in that window used to be discarded and the task never resumed.
+        Retry while the record still waits for input, for at most one lease: by then the
+        parking run has closed, or a dead holder's lock has lapsed. A busy conversation
+        (``ConversationBusyError``) already waits in the pending list and is not retried.
+        """
+        from bisheng.workstation.domain.services.run_lease import LEASE_SECONDS
+
+        deadline = time.monotonic() + LEASE_SECONDS + _RESUME_LOCK_RETRY_SECONDS
+        while True:
+            entered = False
+            try:
+                async with self._managed_resume() as session_model:
+                    entered = True
+                    await self._resume_workflow(session_model, user_input)
+                return
+            except ConversationBusyError:
+                raise
+            except TaskAlreadyInProgressError:
+                if entered or time.monotonic() >= deadline:
+                    raise
+                session_model = await self._get_session_model(self.session_version_id)
+                if session_model is None or session_model.status != SessionVersionStatusEnum.WAITING_FOR_USER_INPUT:
+                    raise
+                logger.info("resume of {} waits for the parking run to release its lock", self.session_version_id)
+            await asyncio.sleep(_RESUME_LOCK_RETRY_SECONDS)
 
     @asynccontextmanager
     async def _managed_resume(self):
@@ -2568,7 +2599,11 @@ class LinsightWorkflowTask:
         if not ids:
             return []
         try:
-            return list(await KnowledgeDao.aget_list_by_ids(ids))
+            from bisheng.knowledge.domain.models.knowledge import KnowledgeTypeEnum
+
+            # The retired personal knowledge base (type=2) is never searchable, as in daily mode.
+            rows = await KnowledgeDao.aget_list_by_ids(ids)
+            return [kb for kb in rows if kb.type != KnowledgeTypeEnum.PRIVATE.value]
         except Exception as e:
             logger.warning(f"Failed to load selected knowledge bases {ids}: {e}")
             return []

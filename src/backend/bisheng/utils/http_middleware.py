@@ -8,9 +8,10 @@ from fastapi import Request
 from fastapi.responses import JSONResponse
 from loguru import logger
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
+from starlette.requests import HTTPConnection
 
 from bisheng.core.context.tenant import DEFAULT_TENANT_ID, set_current_tenant_id
-from bisheng.core.logger import trace_id_generator, trace_id_var
+from bisheng.core.logger import client_ip_var, trace_id_generator, trace_id_var
 from bisheng.utils import get_request_ip
 
 # Paths exempt from tenant context checks (login, env, health, docs, static)
@@ -108,6 +109,7 @@ DSH_CREDENTIAL_ROUTES = frozenset(
         ("POST", "/api/v1/dsh/market/sync"),
         ("POST", "/api/v1/dsh/chat/completions"),
         ("POST", "/api/v1/dsh/responses"),
+        ("POST", "/api/v1/dsh/telemetry/events"),
         ("POST", "/api/v1/dsh/web-session"),
         ("POST", "/api/v1/internal/dsh/content-safety-events"),
     }
@@ -486,6 +488,7 @@ class CustomMiddleware(BaseHTTPMiddleware):
         else:
             trace_id = trace_id_generator()
         ip = get_request_ip(request)
+        client_ip_var.set(ip)
         req_path = request.url.path
         # Public and independently credentialed entrances must not interpret
         # unrelated browser credentials before their own endpoint runs.
@@ -667,6 +670,7 @@ class WebSocketLoggingMiddleware:
         if scope["type"] == "websocket":
             trace_id = trace_id_generator()
             trace_id_var.set(trace_id)
+            client_ip_var.set(get_request_ip(HTTPConnection(scope)))
 
             # Anonymous v3 sockets must not inherit a visitor's login tenant.
             token = (

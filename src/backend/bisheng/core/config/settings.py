@@ -3,6 +3,7 @@ import json
 import os
 import re
 import ssl
+from datetime import date
 from typing import Union
 from urllib.parse import quote, urlparse, urlsplit, urlunparse
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -311,9 +312,10 @@ class WorkflowConf(BaseModel):
     code_node_enabled: bool = Field(
         default=False,
         description=(
-            "Whether workflows may run their Code node. Off unless an operator turns it on. "
-            "User code is not executed in this process: the backend-host local executor is rejected, "
-            "and a run uses only a configured external container or e2b interpreter."
+            "Whether workflows may run their Code node. Off when the key is absent; fresh installs "
+            "ship it on via initdb_config.yaml. User code does not run in this process: it runs "
+            "through the built-in code interpreter's configured type (local, container or e2b). "
+            "With type=local the code runs on the backend host in a child process."
         ),
     )
 
@@ -921,6 +923,13 @@ class IntelligenceCenterConf(BaseModel):
     information_subscription_auto_unsubscribe_enabled: bool = Field(default=True)
     information_knowledge_delivery_enabled: bool = Field(default=True)
     information_business_timezone: str = Field(default="Asia/Shanghai")
+    setup_guide_url: str = Field(
+        default="https://dataelem.feishu.cn/wiki/BWSMwdc2Ciwif4kfe5HcyGHgn3b#share-KqRwd00liojd8WxAbMeclj1onsd",
+        description="Setup guide shown to system admins while the key is missing; empty hides the guide",
+    )
+
+    def is_configured(self) -> bool:
+        return bool(self.api_key and self.base_url)
 
     @field_validator("information_business_timezone")
     @classmethod
@@ -1194,12 +1203,19 @@ class PlatformAuthSettings(BaseModel):
         return self
 
 
+class ClientUsageTelemetryConf(BaseModel):
+    enabled: bool = True
+    start_date: date | None = None
+
+
 class Settings(BaseModel):
     """Application Settings"""
 
     model_config = ConfigDict(
         validate_assignment=True, arbitrary_types_allowed=True, extra="ignore", hide_input_in_errors=True
     )
+
+    client_usage_telemetry: ClientUsageTelemetryConf = Field(default_factory=ClientUsageTelemetryConf)
 
     chains: dict = {}
     agents: dict = {}

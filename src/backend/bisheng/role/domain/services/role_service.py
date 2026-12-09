@@ -14,6 +14,7 @@ import logging
 
 from sqlmodel import select
 
+from bisheng.api.services.audit_log import AuditLogService
 from bisheng.common.errcode.role import (
     RoleBuiltinProtectedError,
     RoleNameDuplicateError,
@@ -23,6 +24,7 @@ from bisheng.common.errcode.role import (
 from bisheng.core.context.tenant import DEFAULT_TENANT_ID, get_admin_scope_tenant_id
 from bisheng.core.database import get_async_db_session
 from bisheng.database.constants import AdminRole
+from bisheng.database.models.audit_log import EventType, ObjectType
 from bisheng.database.models.role import Role, RoleDao
 from bisheng.role.domain.repositories.role_definition_repository import RoleDefinitionRepository
 from bisheng.role.domain.schemas.role_schema import (
@@ -478,7 +480,21 @@ class RoleService:
         await cls._check_role_permission(login_user)
         await cls._ensure_role_mutation_access(role, login_user)
 
-        await RoleDefinitionRepository.update(role, {}, cls._normalize_menu_ids(menu_ids))
+        new_menus = cls._normalize_menu_ids(menu_ids)
+        old_menus = {r.third_id for r in await RoleDefinitionRepository.menu(role)}
+        await RoleDefinitionRepository.update(role, {}, new_menus)
+        added = ",".join(sorted(set(new_menus) - old_menus)) or "无"
+        removed = ",".join(sorted(old_menus - set(new_menus) - {"system_config"})) or "无"
+        AuditLogService.record(
+            operator_id=login_user.user_id,
+            operator_name=login_user.user_name,
+            system_id="system",
+            event_type=EventType.UPDATE_ROLE.value,
+            object_type=ObjectType.ROLE_CONF.value,
+            object_id=str(role.id),
+            object_name=role.role_name,
+            note=f"菜单权限；新增={added}；移除={removed}；结果=成功",
+        )
 
     @classmethod
     async def get_menu(
