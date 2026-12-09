@@ -587,11 +587,12 @@ class ChatClient:
             return
         if self.new_session.name:
             return
-        self.new_session.name = "New Chat"
-
         llm = await LLMService.get_optional_chat_title_llm(user_id=self.user_id, app_name="assistant_chat_title")
         if llm is None:
             return
         title = await generate_conversation_title_async(question=question, llm=llm)
-        await MessageSessionDao.update_session_name(self.new_session.chat_id, title)
-        self.new_session.name = title
+        updated = await MessageSessionDao.update_session_name(
+            self.new_session.chat_id, title, only_if_default=True, tenant_id=self.new_session.tenant_id
+        )
+        if updated:
+            self.new_session.name = title

@@ -15,8 +15,10 @@ from unittest.mock import AsyncMock, Mock
 
 import httpx
 import pytest
-from fastapi import APIRouter, Depends, FastAPI, Query
+from fastapi import APIRouter, Body, Depends, FastAPI, Query
 from pydantic import BaseModel
+
+from bisheng.common.errcode.chat import ConversationUnavailableError
 
 BACKEND = Path(__file__).resolve().parents[2]
 
@@ -40,6 +42,7 @@ def lifecycle(monkeypatch):
         flow_logo="logo",
         tenant_id=1,
         api_subject_type=None,
+        name="",
     )
     state = SimpleNamespace(session=row, share=None)
     monkeypatch.setattr("bisheng.core.database.get_async_db_session", lambda: nullcontext(object()))
@@ -144,8 +147,13 @@ async def client(lifecycle, monkeypatch):
         "ChatSessionService": lifecycle.service,
         "resp_200": lambda data: {"status_code": 200, "data": data},
         "UnAuthorizedError": SimpleNamespace(return_resp=lambda: {"status_code": 403}),
+        "ConversationUnavailableError": ConversationUnavailableError,
+        "Body": Body,
+        "LoginUserDep": Depends(User.get_login_user),
+        "asyncio": SimpleNamespace(sleep=AsyncMock()),
     }
     _load_nodes("bisheng/chat_session/api/endpoints/chat.py", {"get_chat_message", "get_chat_info"}, namespace)
+    _load_nodes("bisheng/workstation/api/endpoints/chat.py", {"gen_title"}, namespace)
     app = FastAPI()
     app.include_router(router, prefix="/api/v1")
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://test") as client:
@@ -153,7 +161,7 @@ async def client(lifecycle, monkeypatch):
 
 
 @pytest.mark.parametrize("shared", [False, True])
-async def test_old_history_link_becomes_empty_after_owner_deletes_session(client, lifecycle, shared):
+async def test_old_history_link_reports_unavailable_after_owner_deletes_session(client, lifecycle, shared):
     if shared:
         lifecycle.share = ShareLink(resource_id="chat-1")
     params = {"chat_id": "chat-1", "flow_id": "app-1"}
@@ -165,16 +173,49 @@ async def test_old_history_link_becomes_empty_after_owner_deletes_session(client
 
     after = await client.get("/api/v1/chat/history", params=params)
     assert after.status_code == 200
-    assert after.json()["data"] == []
+    assert after.json()["status_code"] == 13013
     lifecycle.messages.afilter_message_by_chat_id.assert_not_awaited()
     assert lifecycle.session.is_delete is True
 
 
-async def test_deleted_title_link_returns_empty_without_resolving_logo(client, lifecycle):
+async def test_deleted_title_link_reports_unavailable_without_resolving_logo(client, lifecycle):
     lifecycle.session.is_delete = True
     response = await client.get("/api/v1/chat/info", params={"chat_id": "chat-1"})
-    assert response.json()["data"] is None
+    assert response.json()["status_code"] == 13013
     lifecycle.namespace["WorkFlowService"].get_logo_share_link.assert_not_called()
+
+
+async def test_missing_session_keeps_new_draft_responses(client, lifecycle):
+    lifecycle.session = None
+    history = await client.get("/api/v1/chat/history", params={"chat_id": "draft", "flow_id": "app-1"})
+    info = await client.get("/api/v1/chat/info", params={"chat_id": "draft"})
+    assert history.json() == {"status_code": 200, "data": []}
+    assert info.json() == {"status_code": 200, "data": None}
+
+
+async def test_valid_session_with_no_messages_stays_a_draft(client, lifecycle):
+    lifecycle.messages.afilter_message_by_chat_id.return_value = []
+    response = await client.get("/api/v1/chat/history", params={"chat_id": "chat-1", "flow_id": "app-1"})
+    assert response.json() == {"status_code": 200, "data": []}
+
+
+@pytest.mark.parametrize("name", ["New Chat", "Saved title"])
+async def test_title_poll_returns_every_nonempty_name(client, lifecycle, name):
+    lifecycle.session.name = name
+    response = await client.post("/api/v1/gen_title", json={"conversationId": "chat-1"})
+    assert response.json() == {"status_code": 200, "data": {"title": name}}
+    lifecycle.dao.async_get_one.assert_awaited_once()
+
+
+async def test_title_poll_does_not_return_a_deleted_title(client, lifecycle):
+    lifecycle.session.is_delete = True
+    response = await client.post("/api/v1/gen_title", json={"conversationId": "chat-1"})
+    assert response.json()["status_code"] == 13013
+
+
+async def test_title_poll_keeps_empty_name_when_generation_is_unavailable(client, lifecycle):
+    response = await client.post("/api/v1/gen_title", json={"conversationId": "chat-1"})
+    assert response.json() == {"status_code": 200, "data": {"title": ""}}
 
 
 async def test_active_title_retains_its_metadata(client, lifecycle):
