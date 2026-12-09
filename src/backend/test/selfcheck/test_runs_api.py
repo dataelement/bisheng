@@ -389,6 +389,34 @@ async def test_copy_for_ops_lists_ops_failures_with_key_and_hint(fakes):
     assert REQUIRED_SMOKE not in text or checklist.items()[REQUIRED_SMOKE]["ops_key"]
 
 
+async def test_failed_page_check_links_its_screenshot(fakes, monkeypatch):
+    # AC-43: the failure detail carries the screenshot; other rows carry none.
+    run_id = await _finished_run()
+    await SelfcheckResultDao.aadd(
+        SelfcheckResult(
+            run_id=run_id,
+            item_id=REQUIRED_SMOKE,
+            layer="ui",
+            status="fail",
+            reason="没有回答",
+            failed_step="等待回答",
+            screenshot_key="selfcheck_20261209-001/ui/x.png",
+        )
+    )
+    await _add(run_id, REQUIRED_PROBE, "pass")
+
+    async def link(key):
+        return f"/tmp-bucket/{key}?sig" if key else None
+
+    monkeypatch.setattr(run_service, "_screenshot_url", link)
+    report = _client(SUPER).get(f"/api/v1/selfcheck/runs/{run_id}/report").json()["data"]
+    failure = next(e for e in report["failures"] if e["id"] == REQUIRED_SMOKE)
+    assert failure["screenshot_url"] == "/tmp-bucket/selfcheck_20261209-001/ui/x.png?sig"
+    assert failure["failed_step"] == "等待回答"
+    passed = next(e for d in report["domains"] for e in d["items"] if e["id"] == REQUIRED_PROBE)
+    assert passed["screenshot_url"] is None
+
+
 @pytest.mark.parametrize(
     "secret_text, secret",
     [

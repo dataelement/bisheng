@@ -31,7 +31,7 @@ class CheckSpec:
 
 @dataclass
 class Outcome:
-    status: str = "pass"  # pass / fail / ops / disabled
+    status: str = "pass"  # pass / fail / ops / disabled / skip
     reason: str | None = None
     failed_step: str | None = None
     node: str | None = None
