@@ -54,6 +54,7 @@ const Dashboard = lazy(() => import("@/pages/Dashboard"));
 const TenantPage = lazy(() => import("@/pages/TenantPage"));
 const TenantSelect = lazy(() => import("@/pages/LoginPage/TenantSelect"));
 const DshPage = lazy(() => import("@/pages/DshPage"));
+const SystemCheckPage = lazy(() => import("@/pages/SystemCheck"));
 
 const baseConfig = {
   //@ts-ignore
@@ -126,6 +127,8 @@ const privateRouter = [
       { path: "tenant", element: <TenantPage />, permission: 'sys' },
       { path: "department", element: <Navigate to="/sys" replace /> },
       { path: "menu-pending", element: <MenuPermissionPlaceholder /> },
+      // F001: global super admin only; the page itself checks is_global_super (no menu permission key).
+      { path: "system-check", element: <SystemCheckPage /> },
     ],
   },
   { path: "dashboard/:id", element: <EditorPage />, errorElement: <RouteErrorBoundary />, permission: 'board', },

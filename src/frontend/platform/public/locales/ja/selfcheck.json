@@ -1,0 +1,119 @@
+{
+  "title": "システム自己診断",
+  "intro": "プラットフォームの設定と機能が正しく動くかを確認し、対応が必要な問題を一覧にします。診断はバックグラウンドで実行されるため、このページを離れても構いません。",
+  "loadFailed": "診断情報を読み込めませんでした。ページを再読み込みしてください。",
+  "retry": "再試行",
+  "minutes": "約 {{count}} 分",
+  "itemCount": "{{count}} 項目",
+  "time": {
+    "minSec": "{{m}} 分 {{s}} 秒",
+    "hourMin": "{{h}} 時間 {{m}} 分"
+  },
+  "scope": {
+    "required": "必須チェック",
+    "optional": "任意 {{count}} グループ",
+    "join": " + "
+  },
+  "history": {
+    "button": "過去のレポート",
+    "keep": "最新 20 件を保存",
+    "allPassed": "すべて合格",
+    "notPassed": "{{count}} 項目が不合格"
+  },
+  "pick": {
+    "requiredTag": "毎回チェック",
+    "requiredIntro": "新規インストール直後から使えるべき機能：ログイン、モデル、ナレッジ、アプリ、ワークベンチ、オープン API。",
+    "optionalTitle": "任意チェック",
+    "optionalHint": "有効と検出された機能は選択済みです。「判断が必要」のグループは、使っている場合に選択してください。使っていない機能は「未有効」と表示されるだけです。",
+    "state": {
+      "on": "有効",
+      "off": "無効",
+      "needs_judgement": "判断が必要"
+    },
+    "showItems": "チェック内容",
+    "hideItems": "閉じる",
+    "selected": "{{count}} 項目を選択、約 {{minutes}} 分",
+    "start": "チェック開始",
+    "alreadyRunning": "実行中の診断があるため、それを開きました"
+  },
+  "progress": {
+    "title": "{{scope}}を実行中",
+    "intro": "診断はバックグラウンドで実行されます。このページを離れても構いません。終了するとサイト内メッセージでお知らせします。開始後は数秒間このページを開いたままにしてください。いくつかの項目はブラウザで実行されます。終了時に完了していない項目はレポートで「未チェック」になります。",
+    "cancel": "診断を中止",
+    "cancelTitle": "この診断を中止しますか？",
+    "cancelDesc": "まだ始まっていない項目は実行されません。完了した結果は「中止」と記載されたレポートになります。",
+    "cancelRequested": "中止しています。現在の項目が終わると停止します。",
+    "total": "/ {{count}} 項目",
+    "elapsed": "経過時間 {{time}}",
+    "current": "チェック中：{{names}}",
+    "waitingBrowser": "ブラウザで実行する項目の完了を待っています",
+    "preparing": "準備中",
+    "problems": "見つかった問題",
+    "noProblems": "まだ問題は見つかっていません。見つかるとすぐここに表示されるので、診断の終了を待たずに対応を始められます。"
+  },
+  "status": {
+    "pass": "合格",
+    "fail": "不合格",
+    "ops": "運用担当の対応が必要",
+    "skip": "スキップ",
+    "not_run": "未実行",
+    "disabled": "未有効",
+    "unchecked": "未チェック",
+    "running": "チェック中",
+    "pending": "待機中"
+  },
+  "runStatus": {
+    "running": "実行中",
+    "succeeded": "完了",
+    "cancelled": "中止",
+    "failed": "エラーで停止",
+    "interrupted": "中断"
+  },
+  "browserReason": {
+    "download": "ブラウザで会話ファイルのリンクをダウンロードできませんでした（{{detail}}）。",
+    "clientPage": "ブラウザでユーザー画面のファイルを開けませんでした（{{detail}}）。",
+    "websocket": "ブラウザでリアルタイム接続を確立できませんでした（{{detail}}）。",
+    "configApi": "パスに config を含むプラットフォーム API へのブラウザからのリクエストが失敗しました（{{detail}}）。ファイアウォール（WAF）にブロックされている可能性があります。"
+  },
+  "report": {
+    "titleFailed": "{{count}} 項目が不合格、うち {{ops}} 項目は運用担当の対応が必要",
+    "titlePassed": "すべて合格",
+    "meta": "{{scope}}、全 {{total}} 項目、{{start}} 開始、{{end}} 終了、実行者 {{user}}",
+    "counts": "合格 {{pass}} · 不合格 {{fail}} · スキップ {{skip}} · 未有効 {{disabled}} · 未チェック {{unchecked}}",
+    "copyOps": "運用担当向けにコピー",
+    "copyOpsNone": "運用担当の対応が必要な問題はありません",
+    "copied": "コピーしました。そのまま運用担当に送れます。",
+    "newCheck": "新しい診断",
+    "allPassedBody": "選択した {{count}} 項目はすべて合格しました。",
+    "networkNote": "ファイルのダウンロード、ユーザー画面、リアルタイム接続、ファイアウォールの通過はブラウザで確認しました。結果はこのブラウザがあるネットワークにのみ当てはまります。",
+    "error": "この診断は正常に終了しませんでした：{{error}}",
+    "optional": "任意",
+    "durationSec": "{{value}} 秒",
+    "reason": "結果",
+    "failedStep": "失敗したステップ",
+    "fixHint": "対応方法",
+    "opsKey": "設定項目",
+    "cases": "影響する受け入れケース",
+    "sections": {
+      "skip": "スキップ",
+      "skipNote": "前のチェックの失敗または早期終了のため実行されませんでした。修正後に再度診断してください。",
+      "unchecked": "未チェック",
+      "uncheckedNote": "診断中に診断ページが開かれていなかったため、ブラウザでの項目は実行されませんでした。不合格ではありません。",
+      "disabled": "未有効",
+      "disabledNote": "該当機能が無効です。不合格ではありません。",
+      "pass": "合格",
+      "manual": "運用担当による手動確認",
+      "manualNote": "製品では自動チェックできません。運用担当が手順に従って確認してください。",
+      "retained": "診断後に残るデータ",
+      "retainedNote": "製品では削除できません。名前はすべて selfcheck_ で始まります"
+    }
+  },
+  "legend": {
+    "pass": "合格",
+    "fail": "不合格",
+    "ops": "運用担当の対応が必要",
+    "skip": "スキップ",
+    "disabled": "未有効",
+    "pending": "待機中"
+  }
+}

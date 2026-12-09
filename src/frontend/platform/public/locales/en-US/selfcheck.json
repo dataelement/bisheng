@@ -1,0 +1,119 @@
+{
+  "title": "System check",
+  "intro": "Checks whether the platform's settings and features work, then lists the problems to fix. The check runs in the background, so you can leave this page.",
+  "loadFailed": "Could not load the system check. Refresh the page and try again.",
+  "retry": "Retry",
+  "minutes": "about {{count}} min",
+  "itemCount": "{{count}} checks",
+  "time": {
+    "minSec": "{{m}} min {{s}} s",
+    "hourMin": "{{h}} h {{m}} min"
+  },
+  "scope": {
+    "required": "Required checks",
+    "optional": "{{count}} optional groups",
+    "join": " + "
+  },
+  "history": {
+    "button": "Past reports",
+    "keep": "The latest 20 reports are kept",
+    "allPassed": "All passed",
+    "notPassed": "{{count}} not passed"
+  },
+  "pick": {
+    "requiredTag": "Always included",
+    "requiredIntro": "Features that should work right after a fresh install: sign-in, models, knowledge, apps, workbench and the open API.",
+    "optionalTitle": "Optional checks",
+    "optionalHint": "Groups detected as turned on are already selected. For groups marked \"Your call\", select them if you use them; a group you do not use only shows \"Not enabled\".",
+    "state": {
+      "on": "On",
+      "off": "Off",
+      "needs_judgement": "Your call"
+    },
+    "showItems": "What it checks",
+    "hideItems": "Hide",
+    "selected": "{{count}} checks selected, about {{minutes}} min",
+    "start": "Start check",
+    "alreadyRunning": "A check is already running. It is now open."
+  },
+  "progress": {
+    "title": "{{scope}} in progress",
+    "intro": "The check runs in the background. You can leave this page; you will get an in-app message when it ends. Keep this page open for a few seconds after the start, because some checks run in your browser. Checks not done by the end are marked \"Not checked\" in the report.",
+    "cancel": "Cancel check",
+    "cancelTitle": "Cancel this check?",
+    "cancelDesc": "Checks that have not started will not run. The finished results go into a report marked \"Cancelled\".",
+    "cancelRequested": "Cancelling. The check stops after the current item.",
+    "total": "/ {{count}} checks",
+    "elapsed": "Elapsed {{time}}",
+    "current": "Checking: {{names}}",
+    "waitingBrowser": "Waiting for the checks that run in your browser",
+    "preparing": "Getting ready",
+    "problems": "Problems found",
+    "noProblems": "No problems yet. Problems show here as soon as they are found, so you can start fixing them before the check ends."
+  },
+  "status": {
+    "pass": "Passed",
+    "fail": "Failed",
+    "ops": "Needs ops",
+    "skip": "Skipped",
+    "not_run": "Not run",
+    "disabled": "Not enabled",
+    "unchecked": "Not checked",
+    "running": "Checking",
+    "pending": "Waiting"
+  },
+  "runStatus": {
+    "running": "In progress",
+    "succeeded": "Finished",
+    "cancelled": "Cancelled",
+    "failed": "Stopped by an error",
+    "interrupted": "Interrupted"
+  },
+  "browserReason": {
+    "download": "The browser could not download the conversation file link ({{detail}}).",
+    "clientPage": "The browser could not open a file of the user app ({{detail}}).",
+    "websocket": "The browser could not open a live connection ({{detail}}).",
+    "configApi": "The browser request to a platform API with \"config\" in its path failed ({{detail}}). A firewall (WAF) may block it."
+  },
+  "report": {
+    "titleFailed": "{{count}} not passed, {{ops}} of them need ops",
+    "titlePassed": "All passed",
+    "meta": "{{scope}}, {{total}} checks, started {{start}}, ended {{end}}, by {{user}}",
+    "counts": "Passed {{pass}} · Failed {{fail}} · Skipped {{skip}} · Not enabled {{disabled}} · Not checked {{unchecked}}",
+    "copyOps": "Copy for ops",
+    "copyOpsNone": "Nothing needs ops",
+    "copied": "Copied. You can send it to ops.",
+    "newCheck": "New check",
+    "allPassedBody": "All {{count}} selected checks passed.",
+    "networkNote": "File download, user app pages, live connections and firewall access were checked in your browser. The results apply only to the network this browser is on.",
+    "error": "This check did not end normally: {{error}}",
+    "optional": "Optional",
+    "durationSec": "{{value}} s",
+    "reason": "Result",
+    "failedStep": "Failed step",
+    "fixHint": "How to fix",
+    "opsKey": "Setting",
+    "cases": "Affected acceptance cases",
+    "sections": {
+      "skip": "Skipped",
+      "skipNote": "An earlier check failed or the run ended early, so these did not run. Fix it and check again.",
+      "unchecked": "Not checked",
+      "uncheckedNote": "The check page was not open, so these browser checks did not run. This is not a failure.",
+      "disabled": "Not enabled",
+      "disabledNote": "The feature is turned off. This is not a failure.",
+      "pass": "Passed",
+      "manual": "For ops to check by hand",
+      "manualNote": "The product cannot check these. Ops should follow the steps.",
+      "retained": "Data kept after the check",
+      "retainedNote": "The product cannot delete these. Their names start with selfcheck_"
+    }
+  },
+  "legend": {
+    "pass": "Passed",
+    "fail": "Failed",
+    "ops": "Needs ops",
+    "skip": "Skipped",
+    "disabled": "Not enabled",
+    "pending": "Waiting"
+  }
+}
