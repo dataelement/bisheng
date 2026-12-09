@@ -298,7 +298,7 @@ export function CitationReferences({
   );
 
   const documentPreviewContent = (
-    <div className="flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-[#FBFBFB]">
+    <div data-testid="citation-preview" className="flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-[#FBFBFB]">
       {/* preview toolbar — mirrors the task-mode workspace file-detail toolbar
           (h-12, px-3, gray icon buttons). FilePreview remains the body so PDF
           citations keep their chunk-locating highlight. */}
