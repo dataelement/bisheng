@@ -146,7 +146,7 @@ function Guide() {
                         })}
                     </ol>
                 </aside>
-                <main className="px-12 pb-32 pt-10">
+                <main className="bg-fill-1 px-12 pb-32 pt-10">
                     <div className="max-w-[680px]" key={key}>
                         <h1 className="text-2xl font-medium">{t(`steps.${key}.heading`)}</h1>
                         <p className="mb-6 mt-2 max-w-[60ch] text-text-2">{t(`steps.${key}.lead`)}</p>

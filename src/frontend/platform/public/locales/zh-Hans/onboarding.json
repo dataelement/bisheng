@@ -61,30 +61,13 @@
     }
   },
   "ops": {
-    "notChecked": "还没有检查过。完成引导时会自动运行一次必备检查，这些项会一起检查，结果写在报告里。",
-    "allPassed": "上次检查时，这些部署配置都正常",
-    "someFailed": "上次检查时，有 {{count}} 项需要运维处理",
-    "needsOps": "需要运维处理",
-    "configKey": "配置项",
+    "running": "正在检查部署配置，通常不超过 20 秒…",
+    "allPassed": "部署配置都正常",
+    "someFailed": "有 {{count}} 项需要运维处理，不影响继续下一步",
     "copy": "复制给运维",
     "copied": "已复制 {{count}} 项",
     "copyBlocked": "浏览器不允许复制，请手动选择文字",
-    "lamp": {
-      "ok": "正常",
-      "bad": "需要运维处理",
-      "none": "未检查"
-    },
-    "items": {
-      "INF-004": "数据库",
-      "INF-005": "缓存（Redis）",
-      "INF-006": "文件存储（MinIO）",
-      "INF-007": "向量库（Milvus）",
-      "INF-008": "全文检索（Elasticsearch）",
-      "INF-009": "权限服务（OpenFGA）",
-      "INF-011": "后台任务进程",
-      "INF-012": "定时任务",
-      "IAM-005": "对外访问地址"
-    }
+    "recheck": "重新检查"
   },
   "models": {
     "add": "添加服务商",
@@ -109,7 +92,6 @@
     "externalHint": "需要单独部署解析服务，填写服务器能访问到的地址。",
     "service": "解析服务",
     "mineruV4Key": "MinerU V4 的 API Key 由运维写在部署环境变量 MINERU_V4_API_KEY 里，这里不填。",
-    "testLater": "完成引导时的必备检查会用样例文件实际解析一次，结果写在报告里。",
     "fields": {
       "url": "服务地址",
       "ocr_sdk_url": "文字识别服务地址（可选）",
@@ -118,7 +100,10 @@
       "base_url": "服务地址",
       "model": "模型名称",
       "api_key": "API Key"
-    }
+    },
+    "testing": "已保存，正在用样例文件试解析…",
+    "testOk": "试解析成功（{{provider}}），样例文件前 300 字：",
+    "testFailed": "试解析没有成功"
   },
   "tools": {
     "configure": "配置",
@@ -198,6 +183,17 @@
         "desc": "对话、订阅文章、知识空间文件的敏感词审查",
         "how": "在「构建 → 工作台」各页面的「内容安全审查」里分别设置。"
       }
+    }
+  },
+  "check": {
+    "configKey": "配置项",
+    "running": "正在检查…",
+    "status": {
+      "fail": "未通过",
+      "ops": "需要运维处理",
+      "skip": "已跳过",
+      "disabled": "未启用",
+      "pass": "正常"
     }
   }
 }

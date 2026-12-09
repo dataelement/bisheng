@@ -61,30 +61,13 @@
     }
   },
   "ops": {
-    "notChecked": "Not checked yet. When you finish the guide, the required checks run once and include these items. The results go into the report.",
-    "allPassed": "At the last check, all these deployment settings were fine",
-    "someFailed": "At the last check, items needing your operations team: {{count}}",
-    "needsOps": "Needs operations",
-    "configKey": "Setting",
+    "running": "Checking the deployment settings. This usually takes less than 20 seconds…",
+    "allPassed": "All deployment settings are working",
+    "someFailed": "{{count}} items need the operations team. You can still go to the next step.",
     "copy": "Copy for operations",
-    "copied": "Copied items: {{count}}",
+    "copied": "Copied {{count}} items",
     "copyBlocked": "The browser blocked copying. Select the text by hand.",
-    "lamp": {
-      "ok": "OK",
-      "bad": "Needs operations",
-      "none": "Not checked"
-    },
-    "items": {
-      "INF-004": "Database",
-      "INF-005": "Cache (Redis)",
-      "INF-006": "File storage (MinIO)",
-      "INF-007": "Vector store (Milvus)",
-      "INF-008": "Full-text search (Elasticsearch)",
-      "INF-009": "Permission service (OpenFGA)",
-      "INF-011": "Background workers",
-      "INF-012": "Scheduled tasks",
-      "IAM-005": "Public address"
-    }
+    "recheck": "Check again"
   },
   "models": {
     "add": "Add provider",
@@ -109,7 +92,6 @@
     "externalHint": "Deploy the parsing service separately and enter an address the server can reach.",
     "service": "Parsing service",
     "mineruV4Key": "The MinerU V4 API key is set by operations in the MINERU_V4_API_KEY environment variable, not here.",
-    "testLater": "When you finish the guide, the required checks parse a sample file once and put the result in the report.",
     "fields": {
       "url": "Service address",
       "ocr_sdk_url": "Text recognition address (optional)",
@@ -118,7 +100,10 @@
       "base_url": "Service address",
       "model": "Model name",
       "api_key": "API key"
-    }
+    },
+    "testing": "Saved. Parsing a sample file…",
+    "testOk": "The sample file was parsed ({{provider}}). First 300 characters:",
+    "testFailed": "The sample file could not be parsed"
   },
   "tools": {
     "configure": "Configure",
@@ -198,6 +183,17 @@
         "desc": "Sensitive-word review of chats, subscribed articles and knowledge files",
         "how": "Set it in Content safety review on each page under Build → Workbench."
       }
+    }
+  },
+  "check": {
+    "configKey": "Setting",
+    "running": "Checking…",
+    "status": {
+      "fail": "Failed",
+      "ops": "Needs operations",
+      "skip": "Skipped",
+      "disabled": "Not enabled",
+      "pass": "OK"
     }
   }
 }

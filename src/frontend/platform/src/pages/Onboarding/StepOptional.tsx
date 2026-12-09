@@ -7,7 +7,8 @@ import { Link } from "react-router-dom";
 import { locationContext } from "@/contexts/locationContext";
 import { handleUiRequest } from "@/controllers/request";
 import { getWorkstationConfigApi } from "@/controllers/API";
-import type { OnboardingSettings } from "@/controllers/API/onboarding";
+import { runCapabilityCheck, type InlineCheckResult, type OnboardingSettings } from "@/controllers/API/onboarding";
+import { CheckRows } from "./CheckRows";
 import { ToolConfigButton } from "./ToolConfigButton";
 import { useGuideSettings } from "./useGuideSettings";
 
@@ -40,10 +41,22 @@ function Item({ id, open, onToggle, children }: ItemProps) {
 }
 
 /** Config fields written through PATCH /onboarding/settings; secrets are write-only. */
-function SettingsFields({ fields, secrets, testId }: { fields: string[]; secrets: string[]; testId: string }) {
+function SettingsFields({ fields, secrets, testId, check }: { fields: string[]; secrets: string[]; testId: string; check: "office" | "information" }) {
     const { t } = useTranslation("onboarding");
     const { settings, saving, save } = useGuideSettings();
     const [draft, setDraft] = useState<OnboardingSettings>({});
+    const [result, setResult] = useState<InlineCheckResult[] | "running" | null>(null);
+    const handleSave = handleUiRequest(async () => {
+        await save(draft, secrets);
+        // AC-14: check the service right after saving it.
+        setResult("running");
+        try {
+            setResult(await runCapabilityCheck(check));
+        } catch (error) {
+            setResult(null);
+            throw error;
+        }
+    });
     useEffect(() => {
         if (settings) setDraft(Object.fromEntries(fields.map((key) => [key, settings[key] ?? ""])));
     }, [settings, fields]);
@@ -63,10 +76,12 @@ function SettingsFields({ fields, secrets, testId }: { fields: string[]; secrets
                 );
             })}
             <div>
-                <Button loading={saving} disabled={!settings} onClick={handleUiRequest(() => save(draft, secrets))} data-testid={testId}>
+                <Button loading={saving || result === "running"} disabled={!settings} onClick={handleSave} data-testid={testId}>
                     {t("save")}
                 </Button>
             </div>
+            {result === "running" && <p className="text-sm text-text-3">{t("check.running")}</p>}
+            {Array.isArray(result) && <CheckRows rows={result} />}
         </>
     );
 }
@@ -107,7 +122,7 @@ export function StepOptional({ onGoTo }: StepOptionalProps) {
             items: [
                 item("webSearch", <div className="flex items-center gap-3"><ToolConfigButton toolKeys={["web_search"]} testId="onboarding-web-search-configure" /></div>),
                 item("imageGen", <div className="flex items-center gap-3"><ToolConfigButton toolKeys={["dalle_image_generator", "image_generation"]} testId="onboarding-image-gen-configure" /></div>),
-                item("office", <SettingsFields fields={OFFICE_FIELDS} secrets={OFFICE_SECRETS} testId="onboarding-office-save" />),
+                item("office", <SettingsFields fields={OFFICE_FIELDS} secrets={OFFICE_SECRETS} testId="onboarding-office-save" check="office" />),
                 item("info", (
                     <>
                         {guideUrl && (
@@ -115,7 +130,7 @@ export function StepOptional({ onGoTo }: StepOptionalProps) {
                                 {t("optional.infoGuide")}
                             </a>
                         )}
-                        <SettingsFields fields={INFO_FIELDS} secrets={INFO_SECRETS} testId="onboarding-info-save" />
+                        <SettingsFields fields={INFO_FIELDS} secrets={INFO_SECRETS} testId="onboarding-info-save" check="information" />
                     </>
                 )),
             ],

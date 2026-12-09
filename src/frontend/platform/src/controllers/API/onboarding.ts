@@ -28,35 +28,39 @@ export async function patchOnboardingSettings(updates: OnboardingSettings): Prom
     return await axios.patch(`/api/v1/onboarding/settings`, updates);
 }
 
-export interface SelfcheckRunSummary {
-    id: number;
-    status: string;
-}
-
-export interface SelfcheckReportItem {
+/** One inline check result; title, reason and fix hint are Chinese-only backend copy. */
+export interface InlineCheckResult {
     id: string;
-    name: string;
-    status: string;
+    title: string;
+    status: "pass" | "fail" | "ops" | "skip" | "disabled";
     reason: string | null;
     fix_hint: string | null;
     ops_key: string | null;
-    needs_ops: boolean;
 }
 
-export interface SelfcheckReport {
-    domains: { domain: string; items: SelfcheckReportItem[] }[];
-    ops_text: string;
+/** Step 1: the deployment-file probes, run inline (no self-check run is created). */
+export async function runEnvChecks(): Promise<InlineCheckResult[]> {
+    return await axios.post(`/api/v1/onboarding/env-checks`);
+}
+
+/** Step 7: test OnlyOffice or the information service after saving it. */
+export async function runCapabilityCheck(name: "office" | "information"): Promise<InlineCheckResult[]> {
+    return await axios.post(`/api/v1/onboarding/capability-checks/${name}`);
+}
+
+export interface ParseTestResult {
+    success: boolean;
+    provider: string;
+    text?: string;
+    reason?: string;
+}
+
+/** Step 4: parse the built-in sample file with the saved parsing service. */
+export async function runParseTest(): Promise<ParseTestResult> {
+    return await axios.post(`/api/v1/onboarding/parse-test`);
 }
 
 /** Start a self-check run; `groups: []` runs the required checks only. 28201 rejects with `data.run_id`. */
 export async function startSelfcheckRun(groups: string[]): Promise<{ run_id: number }> {
     return await axios.post(`/api/v1/selfcheck/runs`, { groups }, { showError: false });
-}
-
-export async function listSelfcheckRuns(): Promise<SelfcheckRunSummary[]> {
-    return await axios.get(`/api/v1/selfcheck/runs`);
-}
-
-export async function getSelfcheckReport(runId: number): Promise<SelfcheckReport> {
-    return await axios.get(`/api/v1/selfcheck/runs/${runId}/report`);
 }

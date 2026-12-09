@@ -1,9 +1,9 @@
-import { Alert, Button, Input, PasswordInput, Segmented, Select } from "@bisheng/ui";
+import { Button, Input, PasswordInput, Segmented, Select } from "@bisheng/ui";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSelectLabels } from "@/components/bs-comp/formFields/useSelectLabels";
 import { handleUiRequest } from "@/controllers/request";
-import type { OnboardingSettings } from "@/controllers/API/onboarding";
+import { runParseTest, type OnboardingSettings, type ParseTestResult } from "@/controllers/API/onboarding";
 import { useGuideSettings } from "./useGuideSettings";
 
 const PROVIDER_KEY = "knowledges.loader_provider";
@@ -36,6 +36,7 @@ export function StepFileParsing() {
     const selectLabels = useSelectLabels();
     const { settings, saving, save } = useGuideSettings();
     const [draft, setDraft] = useState<OnboardingSettings>({});
+    const [test, setTest] = useState<ParseTestResult | "running" | null>(null);
 
     useEffect(() => {
         if (!settings) return;
@@ -52,11 +53,19 @@ export function StepFileParsing() {
     const fields = PROVIDER_FIELDS[provider] ?? [];
     const set = (key: string, value: string) => setDraft((previous) => ({ ...previous, [key]: value }));
 
-    const handleSave = handleUiRequest(() => {
+    const handleSave = handleUiRequest(async () => {
         // Only the chosen provider's fields are sent; the others keep their stored values.
         const shown = new Set([PROVIDER_KEY, ...fields.map((field) => field.key)]);
         const payload = Object.fromEntries(Object.entries(draft).filter(([key]) => shown.has(key)));
-        return save(payload, fields.filter((field) => field.secret).map((field) => field.key));
+        await save(payload, fields.filter((field) => field.secret).map((field) => field.key));
+        // AC-11: parse a sample file with what is now saved.
+        setTest("running");
+        try {
+            setTest(await runParseTest());
+        } catch (error) {
+            setTest(null);
+            throw error;
+        }
     });
 
     return (
@@ -103,11 +112,17 @@ export function StepFileParsing() {
                 </>
             )}
             <div>
-                <Button loading={saving} onClick={handleSave} data-testid="onboarding-parsing-save">
+                <Button loading={saving || test === "running"} onClick={handleSave} data-testid="onboarding-parsing-save">
                     {t("save")}
                 </Button>
             </div>
-            <Alert type="info" description={t("parsing.testLater")} />
+            {test === "running" && <p className="text-sm text-text-3" data-testid="onboarding-parse-running">{t("parsing.testing")}</p>}
+            {test && test !== "running" && (
+                <div className={`rounded-lg px-4 py-3 ${test.success ? "border border-border-base bg-bg-page" : "bg-warning-tint"}`} data-testid="onboarding-parse-result" data-success={test.success}>
+                    <p className="font-medium">{test.success ? t("parsing.testOk", { provider: test.provider }) : t("parsing.testFailed")}</p>
+                    <p className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-all text-sm text-text-2">{test.success ? test.text : test.reason}</p>
+                </div>
+            )}
         </div>
     );
 }
