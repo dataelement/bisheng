@@ -73,7 +73,7 @@
   **覆盖 AC**: AC-09
   **依赖**: 无
 
-- [ ] **T006**: 系统配置按键合并写入（测试）
+- [x] **T006**: 系统配置按键合并写入（测试）
   **文件**: `src/backend/test/onboarding/test_settings_merge.py`
   **逻辑**: 用一份带中文注释的 `initdb_config` 样本，断言合并后注释、键顺序、未改动的键保持原样；白名单外的键返回 28205；合并后 Redis 缓存 `config:initdb_config` 被清除。
   **覆盖 AC**: AC-13, AC-14
