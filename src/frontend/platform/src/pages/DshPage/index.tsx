@@ -5,13 +5,14 @@ import { useDshBrowserConfig } from "@/hooks/useDshBrowserConfig";
 import { Tabs } from "@bisheng/ui";
 import { Outlined } from "bisheng-icons";
 // TODO(bisheng-icons): Replace these fallbacks when credit and content moderation icons are available.
-import { Coins, ShieldAlert } from "lucide-react";
+import { Coins, Download, ShieldAlert } from "lucide-react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { lazy, Suspense, useContext, useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { DshManagement } from "@/pages/SystemPage/dsh";
 import { DshContentSafetySettings } from "@/pages/SystemPage/dsh/DshContentSafetySettings";
 import { DshTenantScope } from "@/pages/SystemPage/dsh/DshTenantScope";
+import { ProblemLogDownload } from "./ProblemLogDownload";
 import { DSH_SECTIONS, LEGACY_PLUGINS_SECTION, resolveDshSection, type DshSection } from "./sections";
 
 const UsageAnalysisLive = lazy(async () => ({ default: (await import("./usage-analysis/UsageAnalysisLive")).UsageAnalysisLive }));
@@ -23,6 +24,7 @@ const SECTION_ICONS: Record<DshSection, ReactNode> = {
   "content-safety": <ShieldAlert aria-hidden="true" />,
   operations: <Outlined.History aria-hidden="true" />,
   access: <Outlined.DeviceDesktopExchange aria-hidden="true" />,
+  "problem-logs": <Download aria-hidden="true" />,
 };
 
 export function DshPage() {
@@ -103,7 +105,9 @@ export function DshPage() {
               </div>
             )}
           {section !== "content-safety" &&
-            (section === "usage-analysis" ? (
+            (section === "problem-logs" ? (
+              <ProblemLogDownload />
+            ) : section === "usage-analysis" ? (
               !config ? (
                 failed ? <p role="alert">{t("dsh.unavailable")}</p> : <LoadingState label={t("dsh.loading")} />
               ) : !config.management_enabled ? (

@@ -280,6 +280,7 @@ async def test_foreign_affiliation_form_cannot_apply_a_context_role(directory_db
     from bisheng.database.models.user_group import UserGroupDao
     from bisheng.database.models.user_role import UserRole
     from bisheng.department.domain.schemas.department_schema import DepartmentMemberEditApply
+    from bisheng.permission import application as permission_application
 
     with bypass_tenant_filter():
         async with directory_db.sessions() as session:
@@ -287,6 +288,11 @@ async def test_foreign_affiliation_form_cannot_apply_a_context_role(directory_db
             await session.commit()
     monkeypatch.setattr(UserGroupDao, "aget_user_group", AsyncMock(return_value=[]))
     monkeypatch.setattr(UserGroupDao, "aget_user_admin_group", AsyncMock(return_value=[]))
+    monkeypatch.setattr(
+        permission_application,
+        "get_permission_relation_api",
+        AsyncMock(return_value=SimpleNamespace(check=AsyncMock(return_value=False))),
+    )
     monkeypatch.setattr(service.DepartmentService, "_manageable_group_options", AsyncMock(return_value=[]))
     token = selected(3)
     try:
