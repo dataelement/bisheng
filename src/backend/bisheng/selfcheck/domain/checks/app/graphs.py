@@ -8,6 +8,10 @@ LLM_ID = "llm_1"
 RAG_ID = "rag_1"
 AGENT_ID = "agent_1"
 USER_INPUT = f"{INPUT_ID}.user_input"
+# Form fields of the temp knowledge base graph. Only a form file field can ingest to a temp knowledge
+# base: the dialog input offers extract_text / keep_raw only and never exposes dialog_files.
+FORM_QUESTION = "question"
+FORM_FILE = "kb_file"
 
 
 def _node(node_id: str, node_type: str, group_params: list, **data) -> dict:
@@ -54,7 +58,7 @@ def start_node() -> dict:
     )
 
 
-def input_node(file_parse_mode: str = "extract_text") -> dict:
+def input_node() -> dict:
     tab = "dialog_input"
     return _node(
         INPUT_ID,
@@ -66,7 +70,7 @@ def input_node(file_parse_mode: str = "extract_text") -> dict:
                 "groupKey": "inputfile",
                 "params": [
                     {"key": "user_input_file", "tab": tab, "value": True, "groupTitle": True},
-                    {"key": "file_parse_mode", "tab": tab, "type": "select_parsemode", "value": file_parse_mode},
+                    {"key": "file_parse_mode", "tab": tab, "type": "select_parsemode", "value": "extract_text"},
                     {"key": "dialog_files_content", "tab": tab, "type": "var", "global": "key"},
                     {"key": "dialog_files_content_size", "tab": tab, "type": "char_number", "value": 15000},
                     {"key": "dialog_file_accept", "tab": tab, "type": "select_fileaccept", "value": "all"},
@@ -76,6 +80,35 @@ def input_node(file_parse_mode: str = "extract_text") -> dict:
             },
             {"name": "", "params": [{"key": "form_input", "tab": "form_input", "type": "form", "value": []}]},
         ],
+        v=3,
+        tab={"value": tab, "options": [{"key": "dialog_input"}, {"key": "form_input"}]},
+    )
+
+
+def form_input_node() -> dict:
+    """Form input: one text field (the question) and one file field parsed and ingested to a temp knowledge base."""
+    form = [
+        {"key": FORM_QUESTION, "type": "text", "value": "问题", "required": True},
+        {
+            "key": FORM_FILE,
+            "type": "file",
+            "value": "文件",
+            "required": True,
+            "multiple": False,
+            "file_type": "all",
+            "file_content": f"{FORM_FILE}_content",
+            "file_path": f"{FORM_FILE}_path",
+            "image_file": f"{FORM_FILE}_image",
+            "file_content_size": 15000,
+            # The builder's "解析(入库)" option.
+            "file_parse_mode": ["extract_text", "ingest_to_temp_kb"],
+        },
+    ]
+    tab = "form_input"
+    return _node(
+        INPUT_ID,
+        "input",
+        [{"name": "", "params": [{"key": "form_input", "tab": tab, "type": "form", "value": form}]}],
         v=3,
         tab={"value": tab, "options": [{"key": "dialog_input"}, {"key": "form_input"}]},
     )
@@ -119,7 +152,7 @@ def llm_node(model_id: int, user_prompt: str) -> dict:
     )
 
 
-def rag_node(model_id: int, knowledge: dict) -> dict:
+def rag_node(model_id: int, knowledge: dict, question: str = USER_INPUT) -> dict:
     return _node(
         RAG_ID,
         "rag",
@@ -127,7 +160,7 @@ def rag_node(model_id: int, knowledge: dict) -> dict:
             {
                 "name": "知识库检索设置",
                 "params": [
-                    {"key": "user_question", "type": "user_question", "value": [USER_INPUT]},
+                    {"key": "user_question", "type": "user_question", "value": [question]},
                     {"key": "knowledge", "type": "knowledge_select_multi", "value": knowledge},
                     {"key": "metadata_filter", "type": "metadata_filter", "value": {"enabled": False}},
                     {
@@ -231,9 +264,10 @@ def chat_graph(model_id: int) -> dict:
 
 
 def temp_kb_graph(model_id: int) -> dict:
-    """start → input (files ingested to a temp knowledge base) → rag over that temp base → end."""
-    knowledge = {"type": "tmp", "value": [{"key": f"{INPUT_ID}.dialog_files", "label": "dialog_files"}]}
-    nodes = [start_node(), input_node("ingest_to_temp_kb"), rag_node(model_id, knowledge), end_node()]
+    """start → form input (file ingested to a temp knowledge base) → rag over that temp base → end."""
+    knowledge = {"type": "tmp", "value": [{"key": f"{INPUT_ID}.{FORM_FILE}", "label": f"{FORM_FILE}(文件)"}]}
+    rag = rag_node(model_id, knowledge, question=f"{INPUT_ID}.{FORM_QUESTION}")
+    nodes = [start_node(), form_input_node(), rag, end_node()]
     return _chain(nodes)
 
 

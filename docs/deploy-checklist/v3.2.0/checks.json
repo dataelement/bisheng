@@ -4435,7 +4435,7 @@
       "est_seconds": 90,
       "ops_key": null,
       "fix_hint": "请在「模型管理 → 知识库模型」设置默认 embedding 模型，并请运维确认 Milvus 可用。",
-      "check": "前置探针：知识库默认 embedding 可用（同 APP-014 第一步）。链路：运行 file_parse_mode=ingest_to_temp_kb 的自检工作流，上传含口令的 txt，再提问口令，输出包含口令即通过；这一步同时验证 Milvus 写入与检索。",
+      "check": "前置探针：知识库默认 embedding 可用（同 APP-014 第一步）。链路：运行输入节点为表单、文件字段选「解析(入库)」（file_parse_mode=[extract_text, ingest_to_temp_kb]）的自检工作流（对话框输入只有解析和不解析两种策略，不能入临时知识库），上传含口令的 txt，再提问口令，输出包含口令即通过；这一步同时验证 Milvus 写入与检索。",
       "writes": "MinIO 上传文件、Milvus/ES 中的临时知识库向量、一个自检工作流和会话；结束后删除工作流、会话、MinIO 对象。待核实：输入节点创建的临时知识库（Milvus collection/partition）在工作流删除后是否自动清理，若不清理需要自检程序按临时知识库 id 显式删除。",
       "reason": "",
       "code_refs": [

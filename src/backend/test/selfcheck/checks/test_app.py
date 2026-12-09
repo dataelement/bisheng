@@ -12,7 +12,7 @@ from types import SimpleNamespace
 import pytest
 
 from bisheng.selfcheck.domain import registry
-from bisheng.selfcheck.domain.checks.app import apps, common, runtime, tools
+from bisheng.selfcheck.domain.checks.app import apps, common, graphs, runtime, tools
 
 CHECKS_JSON = Path(__file__).resolve().parents[5] / "docs" / "deploy-checklist" / "v3.2.0" / "checks.json"
 REGISTERED = {
@@ -535,7 +535,8 @@ def _patch_run(monkeypatch, answer):
         return SimpleNamespace(graph={"nodes": []})
 
     async def run_wf(graph, workflow_id, user_id, user_input):
-        seen.update(user_input)
+        if isinstance(user_input, dict):
+            seen.update(user_input)
         return answer(user_input) if callable(answer) else answer
 
     monkeypatch.setattr(admission, "prepare_saved", prepare)
@@ -579,11 +580,57 @@ async def test_input_file_temp_knowledge(monkeypatch):
         return "http://minio/" + text.split()[-1].rstrip("。")
 
     monkeypatch.setattr(apps, "_upload_txt", upload)
-    _patch_run(monkeypatch, lambda user_input: user_input["dialog_files_content"][0].rsplit("/", 1)[-1])
+    # The form schema the input node sends: its file field renamed to file_<random>.
+    schema = {"value": [{"key": "question", "type": "text"}, {"key": "file_1a2b3c4d", "type": "file"}]}
+
+    def answer(fill_form):
+        user_input = fill_form(schema)
+        assert user_input["question"]
+        return user_input["file_1a2b3c4d"][0].rsplit("/", 1)[-1]
+
+    _patch_run(monkeypatch, answer)
     ctx = Ctx()
     assert await run("APP-019", ctx) is None
     kind, _, retained = ctx.cleanups[0]
     assert kind == "temp_vectors" and await retained() == apps.TEMP_VECTORS_RETAINED
+
+
+def test_temp_kb_graph_exposes_the_ingested_file_to_the_rag_node(monkeypatch):
+    """Run the real input node of the APP-019 graph: the variable the rag node reads must hold the file metadata.
+
+    The dialog input never exposes dialog_files, so a dialog graph left the rag node with no file to search.
+    """
+    from unittest.mock import MagicMock
+
+    from bisheng.workflow.callback.base_callback import BaseCallback
+    from bisheng.workflow.common.node import BaseNodeData
+    from bisheng.workflow.graph.graph_state import GraphState
+    from bisheng.workflow.nodes.input.input import InputNode
+
+    graph = graphs.temp_kb_graph(1)
+    data = next(n["data"] for n in graph["nodes"] if n["data"]["type"] == "input")
+    rag = next(n["data"] for n in graph["nodes"] if n["data"]["type"] == "rag")
+    params = {p["key"]: p.get("value") for group in rag["group_params"] for p in group["params"]}
+    node = InputNode(
+        node_data=BaseNodeData(**data),
+        workflow_id="wf",
+        user_id=1,
+        graph_state=GraphState(),
+        target_edges=[],
+        max_steps=10,
+        callback=BaseCallback(),
+    )
+    node.graph_state = MagicMock()
+    meta = [{"document_id": "d1"}]
+    monkeypatch.setattr(
+        node, "parse_upload_file", lambda key, info, value: {info["key"]: meta, info["file_path"]: value}
+    )
+    file_key = next(k for k in node.node_params if k.startswith("file_"))
+    node.handle_input({graphs.FORM_QUESTION: "口令?", file_key: ["http://minio/x.txt"]})
+    result = node._run("run-1")
+    [kb] = params["knowledge"]["value"]
+    assert result[kb["key"].split(".", 1)[1]] == meta
+    assert result[params["user_question"][0].split(".", 1)[1]] == "口令?"
 
 
 def _patch_run_once(monkeypatch, result):
