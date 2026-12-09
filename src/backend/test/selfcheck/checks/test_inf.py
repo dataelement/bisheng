@@ -646,8 +646,11 @@ async def test_inf_012_reads_the_beat_heartbeat(ctx, settings, monkeypatch):
     monkeypatch.setattr(worker_selfcheck, "read_beat_heartbeat", lambda: _beat_state(alive=False, age=400))
     outcome = await runtime.beat_alive(ctx)
     assert outcome.status == "fail" and "400" in outcome.reason
+    # Right after an upgrade or restart beat may not have written yet: tell the admin to wait and recheck.
     monkeypatch.setattr(worker_selfcheck, "read_beat_heartbeat", lambda: _beat_state(alive=False, age=None))
-    assert "从未" in (await runtime.beat_alive(ctx)).reason
+    outcome = await runtime.beat_alive(ctx)
+    assert outcome.status == "fail"
+    assert "还没有写过心跳" in outcome.reason and "等 1 分钟后重新检查" in outcome.reason
 
 
 async def test_inf_022_fails_when_two_beats_write_the_heartbeat(ctx, settings, monkeypatch):
