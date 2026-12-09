@@ -120,6 +120,8 @@ for _mod in (
     "celery.app",
     "celery.app.task",
     "celery.signals",
+    "celery.worker",
+    "celery.worker.control",
     "docstring_parser",
     "redis",
     "redis.asyncio",
