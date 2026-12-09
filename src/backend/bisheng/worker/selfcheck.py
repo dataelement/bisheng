@@ -1,6 +1,6 @@
-"""Selfcheck plumbing for Celery: beat heartbeat and per-node probes (F001 design decisions 4, 5).
+"""Selfcheck plumbing for Celery: the run task, beat heartbeat and per-node probes (F001 decisions 3, 4, 5).
 
-Deployment-level only: no tenant_id, no tenant ContextVar.
+Deployment-level: the run task executes in the root tenant; the heartbeat and probes use no tenant.
 """
 
 import os
@@ -12,6 +12,8 @@ from collections.abc import Callable
 from celery.worker.control import control_command
 
 from bisheng.core.cache.redis_manager import get_redis_client_sync
+from bisheng.core.context.tenant import DEFAULT_TENANT_ID, tenant_execution_scope
+from bisheng.worker._asyncio_utils import run_async_task
 from bisheng.worker.main import bisheng_celery
 
 BEAT_HEARTBEAT_KEY = "beat:heartbeat"
@@ -19,6 +21,16 @@ BEAT_HEARTBEAT_INTERVAL = 30.0
 # Three missed beats: tolerates one late tick without flapping.
 BEAT_STALE_SECONDS = BEAT_HEARTBEAT_INTERVAL * 3
 DATA_DIR = "/app/data"
+
+
+@bisheng_celery.task(name="bisheng.worker.selfcheck.execute_selfcheck_run", ignore_result=True)
+def execute_selfcheck_run(run_id: int, report_url: str = "") -> None:
+    """One self-check run as one long task on the ``celery`` queue (decision 3)."""
+    from bisheng.selfcheck.domain.services.run_service import SelfcheckRunService
+
+    # task_prerun already restored tenant 1 from the header; pin it so a missing header cannot change scope.
+    with tenant_execution_scope(DEFAULT_TENANT_ID):
+        run_async_task(lambda: SelfcheckRunService.execute(run_id, report_url))
 
 
 @bisheng_celery.task(name="bisheng.worker.selfcheck.write_beat_heartbeat", ignore_result=True)

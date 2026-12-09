@@ -1,0 +1,76 @@
+"""System self-check runs, reports, browser results and groups (F001 T013b). Global super admin only."""
+
+from urllib.parse import urlsplit
+
+from fastapi import APIRouter, Depends, Request, WebSocket
+
+from bisheng.common.dependencies.user_deps import UserPayload
+from bisheng.common.errcode.selfcheck import SelfcheckNotSuperAdminError
+from bisheng.common.schemas.api import resp_200
+from bisheng.selfcheck.domain.schemas.run_schema import BrowserResultBody, StartRunBody
+from bisheng.selfcheck.domain.services.run_service import SelfcheckRunService
+
+router = APIRouter()
+
+
+async def get_global_super(user: UserPayload = Depends(UserPayload.get_login_user)) -> UserPayload:
+    if not user.is_global_super:
+        raise SelfcheckNotSuperAdminError()
+    return user
+
+
+def _browser_origin(request: Request) -> str:
+    """The address the admin's browser used, for the report link in the finish message."""
+    origin = request.headers.get("origin") or ""
+    parts = urlsplit(origin)
+    if parts.scheme not in ("http", "https") or not parts.netloc or parts.path not in ("", "/"):
+        return ""
+    return f"{parts.scheme}://{parts.netloc}"
+
+
+@router.post("/runs")
+async def start_run(body: StartRunBody, request: Request, user: UserPayload = Depends(get_global_super)):
+    run = await SelfcheckRunService.start(user, body.groups, _browser_origin(request))
+    return resp_200({"run_id": run.id, "run_no": run.run_no, "status": run.status})
+
+
+@router.get("/runs")
+async def list_runs(user: UserPayload = Depends(get_global_super)):
+    return resp_200(await SelfcheckRunService.list_runs())
+
+
+@router.get("/runs/{run_id}")
+async def get_run(run_id: int, user: UserPayload = Depends(get_global_super)):
+    return resp_200(await SelfcheckRunService.get_run(run_id))
+
+
+@router.get("/runs/{run_id}/report")
+async def get_report(run_id: int, user: UserPayload = Depends(get_global_super)):
+    return resp_200(await SelfcheckRunService.get_report(run_id))
+
+
+@router.post("/runs/{run_id}/cancel")
+async def cancel_run(run_id: int, user: UserPayload = Depends(get_global_super)):
+    return resp_200(await SelfcheckRunService.cancel(run_id))
+
+
+@router.post("/runs/{run_id}/browser-results")
+async def post_browser_result(run_id: int, body: BrowserResultBody, user: UserPayload = Depends(get_global_super)):
+    accepted = await SelfcheckRunService.record_browser_result(run_id, body.item_id, body.status, body.reason)
+    return resp_200({"accepted": accepted})
+
+
+@router.get("/groups")
+async def list_groups(user: UserPayload = Depends(get_global_super)):
+    return resp_200(SelfcheckRunService.groups())
+
+
+@router.websocket("/ws-ping")
+async def ws_ping(websocket: WebSocket, user: UserPayload = Depends(UserPayload.get_login_user_from_ws)):
+    """The browser opens this through /api/ and /workspace/api/ to prove the proxy upgrades WebSocket."""
+    if not user.is_global_super:
+        await websocket.close(code=1008)
+        return
+    await websocket.accept()
+    await websocket.send_json({"type": "pong"})
+    await websocket.close()

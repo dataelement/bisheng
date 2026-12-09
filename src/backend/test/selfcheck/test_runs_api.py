@@ -330,7 +330,9 @@ async def test_report_lists_scope_counts_and_failures_first(fakes):
     assert sorted(rest) == sorted([REQUIRED_SMOKE, *REQUIRED_BROWSER])
     assert all(d["domain"] for d in report["domains"])
     # Ops-only items are listed with how to check them by hand (AC-35).
-    assert [m["id"] for m in report["manual_checks"]] == REQUIRED_OPS
+    expected_manual = [i["id"] for i in checklist.in_scope(["pro"]) if i["tier"] == "ops"]
+    assert set(REQUIRED_OPS) < set(expected_manual)
+    assert [m["id"] for m in report["manual_checks"]] == expected_manual
     assert report["retained"] == [{"kind": "user", "ref": "selfcheck_bot", "reason": "已停用"}]
     # AC-46: no check-method wording reaches the page.
     text = json.dumps(report, ensure_ascii=False)

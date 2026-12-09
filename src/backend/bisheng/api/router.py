@@ -89,6 +89,7 @@ from bisheng.org_sync.api.router import router as org_sync_router
 from bisheng.permission.api.router import router as permission_router
 from bisheng.public_endpoints.api.endpoints.guest_link import router as guest_link_router
 from bisheng.role.api.router import router as role_router
+from bisheng.selfcheck.api.router import router as selfcheck_router
 from bisheng.sensitive_word.api.router import router as sensitive_word_policy_router
 from bisheng.share_link.api.router import router as share_link_router
 from bisheng.sso_sync.api.router import router as sso_sync_router
@@ -229,6 +230,7 @@ router.include_router(approval_router, request_scope=S.PERSONAL)
 router.include_router(brand_router, request_scope=S.PLATFORM)
 # Global super admin only, checked in the endpoints so other users get 28202 (F001).
 router.include_router(onboarding_router, request_scope=S.IDENTITY)
+router.include_router(selfcheck_router, request_scope=S.IDENTITY)
 router.include_router(sensitive_word_policy_router, request_scope=S.TENANT)
 router.include_router(storage_router, request_scope=S.PUBLIC)
 # Open API management face (features/v3.0.0-beta1/053): service accounts,

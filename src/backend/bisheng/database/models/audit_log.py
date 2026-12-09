@@ -135,6 +135,8 @@ class EventType(Enum):
     EXPORT_AUDIT_LOG = "export_audit_log"
     EXPORT_SESSION_LOG = "export_session_log"
     EXPORT_CHAT = "export_chat"
+    # F001: one entry per system self-check run (系统自检).
+    SYSTEM_SELFCHECK = "system_selfcheck"
 
 
 # Action object type enumeration
