@@ -28,7 +28,11 @@ export function CheckRows({ rows, opsFailures = false }: { rows: InlineCheckResu
                                 <span className="text-text-3">{t("check.configKey")}</span> <code className="font-mono">{row.ops_key}</code>
                             </p>
                         )}
-                        {failed && row.fix_hint && <p className="mt-1 text-sm text-text-2">{row.fix_hint}</p>}
+                        {failed && row.fix_hint && (
+                            <p className="mt-1 text-sm text-text-2">
+                                <span className="text-text-3">{t("check.fixHint")}</span> {row.fix_hint}
+                            </p>
+                        )}
                     </div>
                 );
             })}

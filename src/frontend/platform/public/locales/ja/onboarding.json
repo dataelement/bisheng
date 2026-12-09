@@ -187,6 +187,7 @@
   },
   "check": {
     "configKey": "設定項目",
+    "fixHint": "対処方法",
     "running": "確認しています…",
     "status": {
       "fail": "失敗",

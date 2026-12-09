@@ -187,6 +187,7 @@
   },
   "check": {
     "configKey": "配置项",
+    "fixHint": "怎么处理",
     "running": "正在检查…",
     "status": {
       "fail": "未通过",
