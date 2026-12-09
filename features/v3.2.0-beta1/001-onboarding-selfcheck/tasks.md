@@ -13,7 +13,7 @@
 | design.md | ✅ 已评审 | 2026-12-09 用户确认（决策 1 至 13，含引入 ruamel.yaml） |
 | test-cases.md | ✅ 已生成 | 2026-12-09，供 QA 参考，不设审批 |
 | tasks.md | ✅ 已拆解 | 2026-12-09 `/sdd-review tasks` 第 2 轮通过；第 1 轮的测试与实现合并、AC 范围写法、回滚、tenant 传递等问题已修 |
-| 实现 | 🔄 进行中 | 15 / 35 完成（Wave 1、Wave 2 除 T013 外已合入，2026-12-09） |
+| 实现 | 🔄 进行中 | 17 / 35 完成（Wave 1、Wave 2 已合入，2026-12-09） |
 
 ---
 
@@ -134,13 +134,13 @@
   **覆盖 AC**: AC-01, AC-02, AC-04, AC-05, AC-07, AC-40
   **依赖**: T012a
 
-- [ ] **T013a**: 自检运行接口与任务（测试）
+- [x] **T013a**: 自检运行接口与任务（测试）
   **文件**: `src/backend/test/selfcheck/test_runs_api.py`
   **逻辑**: 并发启动只成功一次（28201）；取消；报告字段完整（范围、时间、发起人、各状态数量、失败优先）；复制给运维内容；第 21 份创建时删最早一份；报告和站内信中凭据脱敏；非超管被拒；Celery 任务在根租户上下文中执行；每次运行写一条审计日志。
   **覆盖 AC**: AC-04, AC-17, AC-18, AC-19, AC-20, AC-23, AC-32, AC-33, AC-34, AC-35, AC-36, AC-37
   **依赖**: T010, T011b, T004
 
-- [ ] **T013b**: 自检运行接口、Celery 任务与站内信（实现）
+- [x] **T013b**: 自检运行接口、Celery 任务与站内信（实现）
   **文件**: `src/backend/bisheng/selfcheck/api/endpoints/runs.py`, `src/backend/bisheng/selfcheck/api/router.py`, `src/backend/bisheng/api/router.py`, `src/backend/bisheng/worker/selfcheck.py`
   **租户**: 投递任务时在 Celery headers 带根租户 tenant_id，worker 执行前恢复 `current_tenant_id` ContextVar；检查项内部需要子租户上下文时自行切换并恢复。
   **逻辑**: `POST/GET /api/v1/selfcheck/runs`、`/runs/{id}`、`/runs/{id}/report`、`/runs/{id}/cancel`、`/runs/{id}/browser-results`、`GET /api/v1/selfcheck/groups`（分组与检测状态）、`WS /api/v1/selfcheck/ws-ping`。Redis 锁保证同时一次运行（28201）；投递 Celery 任务到 `celery` 队列；结束后给发起人发站内信；只保留最近 20 份报告。报告与站内信对凭据统一脱敏。每次运行写一条「系统自检」审计日志，worker 日志加 `[selfcheck run=<id>]` 前缀（design §7）。
