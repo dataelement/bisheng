@@ -4400,7 +4400,7 @@
       "domain": "应用构建与发布",
       "level": "可选",
       "group": "external_services",
-      "tier": "smoke",
+      "tier": "ops",
       "needs": [
         "APP-011"
       ],
@@ -4410,9 +4410,9 @@
       ],
       "est_seconds": 10,
       "ops_key": null,
-      "fix_hint": "导入失败请检查 OpenAPI 文件格式；测试调用被拒时，把接口地址改为内网 IP 或服务名，不要用 localhost。",
-      "check": "1) ToolServices 的 schema 解析逻辑（POST /api/v1/tool/schema 背后）解析一份内置的最小 OpenAPI JSON；2) 测试目标：待核实，产品内没有现成的测试 API，可选方案是用平台自己的一个只读接口（例如 backend 的健康检查）作为目标，但地址必须是非 loopback 的内网地址（如服务名 backend:7860），否则会被出站策略拒绝；3) 调 /api/v1/tool/test 背后的服务发起调用，返回 200 即通过；4) 保存后再删除，验证保存链路。",
-      "writes": "一个 __selfcheck__ 自定义工具分类及其工具行；结束后调 ToolServices.delete_tools(tool_type_id) 删除。",
+      "fix_hint": "这一项需要人工验证：在「工具 → 自定义工具」导入一份 OpenAPI 文件，点「测试」调用一个服务器能访问的接口，返回成功即正常。接口地址要填内网 IP 或服务名，不要用 localhost。导入失败请检查 OpenAPI 文件格式；调用被拒多半是地址被出站策略拦截。",
+      "check": "人工验证（产品内没有可用的测试目标接口：loopback 地址会被出站策略拒绝，现场内网服务又各不相同）。原自动化设想：1) ToolServices 的 schema 解析逻辑（POST /api/v1/tool/schema 背后）解析一份内置的最小 OpenAPI JSON；2) 用非 loopback 的内网地址（如服务名 backend:7860）作为测试目标；3) 调 /api/v1/tool/test 背后的服务发起调用，返回 200 即通过；4) 保存后再删除，验证保存链路。",
+      "writes": "",
       "reason": "",
       "code_refs": [
         "src/backend/bisheng/tool/api/tool.py:140",
@@ -4486,7 +4486,7 @@
       "domain": "应用构建与发布",
       "level": "可选",
       "group": "integration",
-      "tier": "smoke",
+      "tier": "ops",
       "needs": [
         "APP-001",
         "APP-009",
@@ -4497,10 +4497,10 @@
         "E2E-076"
       ],
       "est_seconds": 300,
-      "ops_key": null,
-      "fix_hint": "部署失败时按错误码处理：16207、16181 表示托管应用运行环境没有启用或没有部署，请联系运维；构建失败多半是构建源不可达，离线现场请先导入离线物料。",
-      "check": "仅当 app_runtime.enabled=true 时运行。用随自检程序发布的最小静态页包（含 bisheng-app.yaml），以自检账号身份调 PublishPipelineService.accept 提交部署，轮询 get_deployment_status 至终态；终态成功且应用状态为 online 或待审批即通过。待核实：accept 需要开放平台 principal（PAT scope app:manage），需要确认自检能否为自检账号签发临时 PAT 或直接构造 principal；构建耗时取决于现场构建源，离线现场依赖 APP-012 的物料。",
-      "writes": "一个 __selfcheck__ 托管应用（应用行、版本、构建产物/镜像、运行容器、可能的审批单）；结束后撤回审批单（publish-status withdraw），调 orchestrator destroy(app_id, purge_volume=True) 并删除应用行与临时 PAT。待核实：构建镜像层是否随 destroy 清理。",
+      "ops_key": "app_runtime.enabled",
+      "fix_hint": "这一项需要人工验证：在开发机用 bisheng 命令行部署一个示例应用（bisheng login 后 bisheng deploy），确认部署完成、应用在应用广场能打开。报 16207、16181 表示托管应用运行环境没有启用或没有部署，请运维检查 config.yaml 的 app_runtime.enabled 和运行环境容器；构建失败多半是构建源不可达，离线现场请先导入离线物料。",
+      "check": "人工验证（部署要经过镜像构建，耗时取决于现场构建源，最长数分钟，并会留下构建镜像和运行容器，不适合每次自检自动跑）。原自动化设想：仅当 app_runtime.enabled=true 时运行，用随自检程序发布的最小静态页包（含 bisheng-app.yaml），以自检账号身份调 PublishPipelineService.accept 提交部署，轮询 get_deployment_status 至终态；终态成功且应用状态为 online 或待审批即通过。",
+      "writes": "",
       "reason": "",
       "code_refs": [
         "src/backend/bisheng/app_publish/domain/services/publish_pipeline_service.py:193",
