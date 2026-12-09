@@ -1,18 +1,11 @@
 #!/bin/bash
-# Make the F054 `app` resource type effective on an environment that already ran
-# the F048 permission migration (publish model -> re-point release -> backfill
-# action resource scopes). Default is a dry run.
-#
-# Usage (run from src/backend/):
-#   bash scripts/upgrade_f048_authorization_model.sh              # plan (default, no writes)
-#   bash scripts/upgrade_f048_authorization_model.sh apply
-#   bash scripts/upgrade_f048_authorization_model.sh apply --allow-live
+# Compatibility wrapper for the complete authorization-model/Catalog publisher.
+# Run from src/backend with the service's config and a stopped maintenance window.
+# Usage:
+#   bash scripts/upgrade_f048_authorization_model.sh plan
+#   bash scripts/upgrade_f048_authorization_model.sh apply --confirm-store-id STORE --confirm-target-model-checksum CHECKSUM --operator-id USER_ID
 #   bash scripts/upgrade_f048_authorization_model.sh verify
-#   bash scripts/upgrade_f048_authorization_model.sh rollback
-#
-# AFTER `apply` OR `rollback`: restart EVERY process (API, celery x3, beat,
-# linsight worker). Heartbeats are re-checked every 15s with a 45s TTL, so a
-# process left running does not keep working — it fails closed.
+# Restart all API/Celery/Beat/Linsight processes only after verify succeeds.
 set -e
 
 export PYTHONPATH="./"
