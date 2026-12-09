@@ -96,6 +96,14 @@ def test_settings_patch_calls_the_merge(state, merge):
     assert args[1].user_id == 1
 
 
+def test_settings_get_returns_the_stored_values(state, monkeypatch):
+    from bisheng.onboarding.api.endpoints import onboarding
+
+    monkeypatch.setattr(onboarding, "read_settings", lambda: {"use_captcha": True})
+    body = _client(SUPER).get("/api/v1/onboarding/settings").json()
+    assert body["data"] == {"use_captcha": True}
+
+
 def test_settings_key_outside_whitelist_gives_28205(state):
     body = _client(SUPER).patch("/api/v1/onboarding/settings", json={"dept_id_prefix": "X"}).json()
     assert body["status_code"] == 28205
@@ -108,6 +116,7 @@ def test_settings_key_outside_whitelist_gives_28205(state):
         ("get", "/api/v1/onboarding/state", None),
         ("put", "/api/v1/onboarding/state", {"status": "completed"}),
         ("patch", "/api/v1/onboarding/settings", {"use_captcha": False}),
+        ("get", "/api/v1/onboarding/settings", None),
     ],
 )
 def test_only_the_global_super_admin_passes(state, merge, user, method, path, payload):

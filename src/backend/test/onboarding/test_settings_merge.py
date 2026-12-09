@@ -159,3 +159,13 @@ def test_non_scalar_or_float_value_is_rejected(store, value):
     with pytest.raises(OnboardingSettingKeyNotAllowedError):
         settings_merge.merge_settings({"password_conf.max_error_times": value}, OPERATOR)
     assert store.saved == []
+
+
+def test_read_returns_stored_values_and_hides_secrets(store):
+    values = settings_merge.read_settings()
+    assert set(values) == settings_merge.ALLOWED_KEYS - settings_merge.SECRET_KEYS
+    assert values["knowledges.loader_provider"] == "etl4lm"
+    assert values["use_captcha"] is True
+    assert values["password_conf.max_error_times"] == 0
+    assert values["env.enable_registration"] is True
+    assert values["knowledges.mineru.url"] is None
