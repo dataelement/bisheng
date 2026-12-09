@@ -1,18 +1,6 @@
 // @ts-strict-ignore
 import { LoadingIcon } from "@/components/bs-icons/loading";
-import {
-  Alert,
-  Button,
-  Input,
-  Select,
-  Switch,
-  toast,
-  Tooltip as ShadTooltip,
-} from "@bisheng/ui";
-import { Label } from "@/components/bs-ui/label";
-import { useSelectLabels } from "@/components/bs-comp/formFields/useSelectLabels";
-import { isNumberDraftWithinBounds } from "@/utils/fieldValidation";
-import { ModelFieldHint as QuestionTooltip } from "./ModelFieldHint";
+import { Alert, toast, Tooltip as ShadTooltip } from "@bisheng/ui";
 import { generateUUID } from "@/components/bs-ui/utils";
 import { locationContext } from "@/contexts/locationContext";
 import { userContext } from "@/contexts/userContext";
@@ -23,14 +11,15 @@ import {
 } from "@/controllers/API/finetune";
 import { showApiError } from "@/controllers/request";
 import { useAdminScope } from "@/hooks/useAdminScope";
-import { ArrowLeft, Plus } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import i18next from "i18next";
 import { useTranslation } from "react-i18next";
-import { CustomForm } from "./CustomForm";
-import { ModelDiscovery } from "./ModelDiscovery";
+import type { CustomFormHandle } from "./CustomForm";
+import { ModelConnectionFields } from "./ModelConnectionFields";
+import { ModelListSection } from "./ModelListSection";
+import { ModelServiceSettings } from "./ModelServiceSettings";
 import { discoveredModelConfig } from "./modelDiscoveryState";
-import { ModelItem } from "./ModelItem";
 import { nextModelName, trimModelNames } from "./modelNameTrim";
 import { confirmPriceChanges } from "./ModelPriceConfirm";
 import {
@@ -41,19 +30,13 @@ import {
   saveFailureMessage,
   withChangedPricing,
 } from "./modelSavePayload";
-import {
-  bishengModelProvider,
-  matchesProviderSearch,
-  modelProvider,
-  providerSelectOptions,
-} from "./modelProviders";
+import { bishengModelProvider, modelProvider } from "./modelProviders";
 import {
   canManageModelSettings,
   canShareToChildren,
   isGlobalSuperUser,
 } from "./permissions";
 import { ModelConfigActions, ModelRemovalDialog } from "./ModelRemovalDialog";
-import { SharedTenantsField } from "./SharedTenantsField";
 import { SharingImpactDialog, useSharingConfirm } from "./SharingImpactDialog";
 import { useModelRemoval } from "./useModelRemoval";
 import { useLinsightConfig } from "./tabs/WorkbenchModel";
@@ -84,6 +67,11 @@ interface ModelConfigProps {
   onReload?: () => void;
   onBerforSave: (id: number | null, name: string) => boolean;
   onAfterSave: (message: string) => void;
+  /**
+   * Embedded in the onboarding guide: hides the optional service settings.
+   * The daily call limit then stays as loaded (unlimited for a new provider).
+   */
+  embedded?: boolean;
 }
 export default function ModelConfig({
   id,
@@ -91,9 +79,9 @@ export default function ModelConfig({
   onBack,
   onBerforSave,
   onAfterSave,
+  embedded = false,
 }: ModelConfigProps) {
   const { t } = useTranslation(["bs", "model"]);
-  const selectLabels = useSelectLabels();
   const { refetch: refetchConfig } = useLinsightConfig();
   const { user } = useContext(userContext);
   const { appConfig } = useContext(locationContext);
@@ -227,7 +215,7 @@ export default function ModelConfig({
     setFormData({ ...formData, models });
   };
 
-  const formRef = useRef(null);
+  const formRef = useRef<CustomFormHandle>(null);
   const [isLoading, setIsLoading] = useState(false);
   const handleSave = async () => {
     if (!writable || isLoading || removal.active) return;
@@ -363,217 +351,77 @@ export default function ModelConfig({
         disabled={!writable || isLoading || removal.active}
         className="w-full max-w-4xl min-w-64 px-4 pb-10 mx-auto mt-6 h-[calc(100vh-220px-var(--license-banner-h,0px))] overflow-y-auto"
       >
-        <h3 className="mb-3 text-sm font-medium">
-          {t("model.connectionSettings", { ns: "model" })}
-        </h3>
-        <div className="mb-2">
-          <Label className="bisheng-label">
-            {" "}
-            {t("model.interModelFormat")}
-          </Label>
-          <Select
-            {...selectLabels}
-            aria-label={t("model.providerType")}
-            disabled={id !== -1}
-            value={formData.type || null}
-            onChange={(value) => {
-              if (value) handleTypeChange(value);
-            }}
-            filterOption={(keyword, option) =>
-              matchesProviderSearch(
-                keyword,
-                option,
-                t("model.openaiCompatibleSearchWords"),
-              )
-            }
-            options={providerSelectOptions(_modelProvider, (group) =>
-              t(`model.providerGroups.${group}`),
-            )}
-          />
-        </div>
-        <div className="mb-2">
-          <Label className="bisheng-label inline-flex items-center">
-            <span>{t("model.serviceProviderName")}</span>
-            <QuestionTooltip
-              className="ml-1"
-              content={t("model.serviceProviderNameTooltip")}
-            />
-          </Label>
-          <Input
-            value={formData.name}
-            onChange={(e) => {
-              const name = e.target.value;
-              setFormData({ ...formData, name });
-              const nameErrorKey = providerNameErrorKey(name);
-              setNameError(nameErrorKey ? t(nameErrorKey) : "");
-            }}
-          ></Input>
-          {nameError && (
-            <span className="text-red-500 text-xs">{nameError}</span>
-          )}
-        </div>
-        <CustomForm
-          ref={formRef}
-          showDefault={id === -1}
-          provider={formData.type}
-          formData={formData.config}
+        <ModelConnectionFields
+          isCreate={id === -1}
+          providers={_modelProvider}
+          type={formData.type}
+          name={formData.name}
+          nameError={nameError}
+          config={formData.config}
           modelTypes={formData.models.map((model) => model.model_type)}
-          providerName={
-            _modelProvider.find((el) => el.value === formData.type)?.name
-          }
           apiKeySite={providerInfo?.apiKeyUrl}
+          formRef={formRef}
+          onTypeChange={handleTypeChange}
+          onNameChange={(name) => {
+            setFormData({ ...formData, name });
+            const nameErrorKey = providerNameErrorKey(name);
+            setNameError(nameErrorKey ? t(nameErrorKey) : "");
+          }}
           onConnectionChange={() =>
             setConnectionVersion((version) => version + 1)
           }
         />
         <div className={formData.type ? "visible" : "invisible"}>
-          <section className="mt-6 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-medium">
-                  {t("model.configuredModels", {
-                    ns: "model",
-                    count: formData.models.length,
-                  })}
-                </h3>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {t("model.configuredModelsHint", { ns: "model" })}
-                </p>
-              </div>
-              <div className="flex gap-2">
-                <ModelDiscovery
-                  provider={formData.type}
-                  connectionVersion={connectionVersion}
-                  existing={formData.models.map((model) =>
-                    model.model_name.trim(),
-                  )}
-                  getConnection={(quiet) => {
-                    const [config] = formRef.current.getData();
-                    const missing = formRef.current.getCatalogError();
-                    if (missing) {
-                      if (!quiet)
-                        toast.show({
-                          type: "warning",
-                          message: `${missing} ${t("model.notBeEmpty")}`,
-                        });
-                      return null;
-                    }
-                    return {
-                      provider: formData.type,
-                      config,
-                      ...(id !== -1 ? { server_id: id } : {}),
-                    };
-                  }}
-                  onImport={(catalog) =>
-                    setFormData((previous) => {
-                      const names = new Set(
-                        previous.models.map((model) => model.model_name.trim()),
-                      );
-                      const models = catalog
-                        .filter((model) => !names.has(model.model_name))
-                        .map((model) => ({
-                          id: generateUUID(32),
-                          name: model.display_name,
-                          model_name: model.model_name,
-                          model_type: model.model_type,
-                          config: discoveredModelConfig(previous.type, model),
-                          voice: "",
-                        }));
-                      return {
-                        ...previous,
-                        models: [...previous.models, ...models],
-                      };
-                    })
-                  }
-                />
-                <Button
-                  size="small"
-                  variant="text"
-                  color="default"
-                  onClick={handleAddModel}
-                >
-                  <Plus className="mr-1 size-4" />
-                  {t("model.addModelManually", { ns: "model" })}
-                </Button>
-              </div>
-            </div>
-            {formData.models.length > 0 ? (
-              <div className="rounded-md border divide-y">
-                {formData.models.map((m, i) => (
-                  <ModelItem
-                    key={m.id}
-                    data={m}
-                    type={formData.type}
-                    onInput={(name, type) => handleModelChange(name, type, i)}
-                    onConfig={(config) => handleModelConfig(config, i)}
-                    onDelete={() => handleDelete(i)}
-                  />
-                ))}
-              </div>
-            ) : (
-              <div className="rounded-md border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
-                {t("model.noConfiguredModels", { ns: "model" })}
-              </div>
-            )}
-            {providerInfo && (
-              <a
-                href={providerInfo.modelUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-block text-xs text-primary"
-              >
-                {t("model.visitOfficialWebsiteToViewAvailableModels")}
-              </a>
-            )}
-          </section>
-          <section className="mt-6 border-t pt-4">
-            <h3 className="mb-3 text-sm font-medium">
-              {t("model.serviceSettings", { ns: "model" })}
-            </h3>
-            <div className="mb-2">
-              <div className="flex items-center gap-x-6">
-                <Label className="bisheng-label">
-                  {t("model.dailyCallLimit")}
-                </Label>
-                <Switch
-                  checked={formData.limit_flag}
-                  onCheckedChange={(val) =>
-                    setFormData((form) => ({ ...form, limit_flag: val }))
-                  }
-                />
-                <div
-                  className={`flex items-center gap-x-2 ${formData.limit_flag ? "" : "invisible"}`}
-                >
-                  <Input
-                    type="number"
-                    value={formData.limit}
-                    onChange={(e) => {
-                      if (
-                        !isNumberDraftWithinBounds(e.currentTarget.value, {
-                          min: 1,
-                        })
-                      )
-                        return;
-                      setFormData({
-                        ...formData,
-                        limit: Number(e.target.value),
-                      });
-                    }}
-                    className="w-24 h-8"
-                  ></Input>
-                  <span>{t("model.timesPerDay")}</span>
-                </div>
-              </div>
-            </div>
-            {showShareToggle && (
-              <SharedTenantsField
-                value={formData.shared_child_ids}
-                onChange={(ids) => setFormData((form) => ({ ...form, shared_child_ids: ids }))}
-                pendingPlan={formData.sharing_pending_plan}
-                disabled={!writable}
-              />
-            )}
-          </section>
+          <ModelListSection
+            provider={formData.type}
+            serverId={id !== -1 ? id : null}
+            models={formData.models}
+            connectionVersion={connectionVersion}
+            formRef={formRef}
+            modelUrl={providerInfo?.modelUrl}
+            onImport={(catalog) =>
+              setFormData((previous) => {
+                const names = new Set(
+                  previous.models.map((model) => model.model_name.trim()),
+                );
+                const models = catalog
+                  .filter((model) => !names.has(model.model_name))
+                  .map((model) => ({
+                    id: generateUUID(32),
+                    name: model.display_name,
+                    model_name: model.model_name,
+                    model_type: model.model_type,
+                    config: discoveredModelConfig(previous.type, model),
+                    voice: "",
+                  }));
+                return {
+                  ...previous,
+                  models: [...previous.models, ...models],
+                };
+              })
+            }
+            onAddModel={handleAddModel}
+            onModelInput={handleModelChange}
+            onModelConfig={handleModelConfig}
+            onModelDelete={handleDelete}
+          />
+          {!embedded && (
+            <ModelServiceSettings
+              limitFlag={formData.limit_flag}
+              limit={formData.limit}
+              onLimitFlagChange={(val) =>
+                setFormData((form) => ({ ...form, limit_flag: val }))
+              }
+              onLimitChange={(limit) => setFormData({ ...formData, limit })}
+              showShareToggle={showShareToggle}
+              sharedChildIds={formData.shared_child_ids}
+              onSharedChildIdsChange={(ids) =>
+                setFormData((form) => ({ ...form, shared_child_ids: ids }))
+              }
+              pendingPlan={formData.sharing_pending_plan}
+              writable={writable}
+            />
+          )}
         </div>
       </fieldset>
       <ModelConfigActions
