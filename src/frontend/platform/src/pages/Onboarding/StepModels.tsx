@@ -24,7 +24,8 @@ export function StepModels({ onReadyChange }: StepModelsProps) {
     const { t } = useTranslation("onboarding");
     const [editingId, setEditingId] = useState<number | null>(null);
     const [probeUntil, setProbeUntil] = useState(0);
-    const { data: servers = [], refetch } = useQuery<ModelProvider[]>({
+    const [probeStart, setProbeStart] = useState(0);
+    const { data: servers = [], refetch, dataUpdatedAt } = useQuery<ModelProvider[]>({
         queryKey: MODEL_LIST_KEY,
         queryFn: getModelListApi,
         refetchInterval: probeUntil ? PROBE_POLL_MS : false,
@@ -33,8 +34,11 @@ export function StepModels({ onReadyChange }: StepModelsProps) {
     useEffect(() => {
         onReadyChange(modelsReady(servers));
         const probing = servers.some((server) => server.models.some((model) => model.status === STATUS_UNKNOWN));
-        if (probeUntil && (!probing || Date.now() > probeUntil)) setProbeUntil(0);
-    }, [servers, probeUntil, onReadyChange]);
+        // Only a list fetched after the save can say the probes are done; the cached list from
+        // before the save has no probing model and would stop the polling at once.
+        const fresh = dataUpdatedAt > probeStart;
+        if (probeUntil && ((fresh && !probing) || Date.now() > probeUntil)) setProbeUntil(0);
+    }, [servers, probeUntil, probeStart, dataUpdatedAt, onReadyChange]);
 
     const handleGetName = (name: string) => {
         const taken = servers.filter((server) => server.name.startsWith(name)).length;
@@ -52,6 +56,7 @@ export function StepModels({ onReadyChange }: StepModelsProps) {
                     onBerforSave={(id, name) => servers.some((server) => server.name === name && server.id !== id)}
                     onAfterSave={(message) => {
                         toast.show({ type: "success", message: String(message ?? "") });
+                        setProbeStart(Date.now());
                         setProbeUntil(Date.now() + PROBE_WINDOW_MS);
                         void refetch();
                     }}
