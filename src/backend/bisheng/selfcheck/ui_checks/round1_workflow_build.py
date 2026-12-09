@@ -93,7 +93,8 @@ def workflow_build_and_publish(ui):
             _connect(page, source, target)
     with ui.step("设置大模型和输出节点的变量"):
         _insert_var(page, "llm", "user_prompt", "input", "user_input")
-        _insert_var(page, "output", "output_msg", "llm", "output")
+        # The canvas keys the output node's message field "message"; "output_msg" is only the run-log name.
+        _insert_var(page, "output", "message", "llm", "output")
     with ui.step("单独运行大模型节点"):
         _node(page, "llm").hover()
         page.get_by_test_id("flow-node-run").filter(visible=True).click()

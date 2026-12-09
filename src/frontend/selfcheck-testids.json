@@ -618,6 +618,11 @@
           "id": "citation-preview",
           "app": "shared",
           "file": "packages/chat/src/citations/CitationDocumentPreviewDrawer.tsx"
+        },
+        {
+          "id": "citation-preview",
+          "app": "shared",
+          "file": "packages/chat/src/citations/CitationReferences.tsx"
         }
       ]
     },
