@@ -17,6 +17,12 @@ from bisheng.dsh.api.dependencies import desktop_principal
 from bisheng.dsh.domain.services.access import DshPrincipal
 from bisheng.dsh.domain.services.mobile_access import MobileAccessService, MobileResult, MobileStream
 from bisheng.dsh.domain.services.mobile_session import MobileSessionService, build_mobile_session_service
+from bisheng.dsh.domain.services.problem_log import (
+    normalize_report_id,
+    problem_log_bucket,
+    sanitize_problem_report,
+    save_problem_report,
+)
 from bisheng.dsh.infrastructure.mobile_access import MobileAccessStore
 
 router = APIRouter()
@@ -151,6 +157,23 @@ async def unbind(
     if body is None:
         return _invalid()
     return _respond(await service.unbind(_desktop_account(principal), body))
+
+
+@router.post("/dsh/mobile/problem-logs")
+async def submit_problem_logs(
+    request: Request,
+    user=Depends(UserPayload.get_login_user),
+    bucket=Depends(problem_log_bucket),
+):
+    body = await _object_body(request)
+    if body is None:
+        return _failure(DshInvalidRequestError())
+    report_id = normalize_report_id(body.get("reportId") if "reportId" in body else body.get("report_id"))
+    payload = sanitize_problem_report(
+        body, user_id=user.user_id, tenant_id=user.tenant_id, report_id=report_id
+    )
+    saved = await save_problem_report(bucket, report_id, payload)
+    return resp_200({"reportId": saved})
 
 
 @router.post("/dsh/mobile/session")

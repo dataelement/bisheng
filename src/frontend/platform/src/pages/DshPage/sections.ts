@@ -7,6 +7,7 @@ const DSH_SECTION_DEFINITIONS = [
     { value: 'operations', labelKey: 'dsh.operations', visible: false },
     { value: 'access', labelKey: 'dsh.accessSettings', visible: true },
     { value: 'plugins', labelKey: 'dsh.enterprisePlugins', visible: true },
+    { value: 'problem-logs', labelKey: 'dsh.problemLogs', visible: true },
 ] as const
 
 export type DshSection = (typeof DSH_SECTION_DEFINITIONS)[number]['value']

@@ -3,12 +3,20 @@
 from datetime import datetime
 from typing import Annotated, Literal
 
+import json
+
 from fastapi import APIRouter, Depends, Path, Query
+from fastapi.responses import JSONResponse
 
 from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.schemas.api import resp_200
 from bisheng.dsh.api.dependencies import get_runtime
 from bisheng.dsh.domain.schemas.audit import AuditAction, AuditStatus
+from bisheng.dsh.domain.services.problem_log import (
+    EXPIRED_MESSAGE,
+    problem_log_bucket,
+    read_problem_report,
+)
 from bisheng.dsh.domain.services.vision import VisionBatchRequest, VisionSetting, batch_vision
 
 router = APIRouter(prefix="/dsh/admin")
@@ -36,6 +44,34 @@ async def get_model_management():
         policy=None,
         policy_view=None,
         now=None,
+    )
+
+
+@router.get("/problem-logs/{report_id}")
+async def download_problem_log(
+    report_id: str,
+    user=Depends(admin_user),
+    bucket=Depends(problem_log_bucket),
+):
+    del user
+    payload = await read_problem_report(bucket, report_id)
+    if payload is None:
+        return JSONResponse(
+            status_code=404,
+            content={"status_code": 404, "status_message": EXPIRED_MESSAGE, "data": None},
+        )
+    try:
+        data = json.loads(payload)
+    except ValueError:
+        data = None
+    if not isinstance(data, dict):
+        return JSONResponse(
+            status_code=404,
+            content={"status_code": 404, "status_message": EXPIRED_MESSAGE, "data": None},
+        )
+    return JSONResponse(
+        content={"status_code": 200, "status_message": "SUCCESS", "data": data},
+        headers={"Content-Disposition": f'attachment; filename="problem-log-{report_id.lower()}.json"'},
     )
 
 
