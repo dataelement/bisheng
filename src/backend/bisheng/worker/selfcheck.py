@@ -1,0 +1,108 @@
+"""Selfcheck plumbing for Celery: beat heartbeat and per-node probes (F001 design decisions 4, 5).
+
+Deployment-level only: no tenant_id, no tenant ContextVar.
+"""
+
+import os
+import socket
+import time
+import uuid
+from collections.abc import Callable
+
+from celery.worker.control import control_command
+
+from bisheng.core.cache.redis_manager import get_redis_client_sync
+from bisheng.worker.main import bisheng_celery
+
+BEAT_HEARTBEAT_KEY = "beat:heartbeat"
+BEAT_HEARTBEAT_INTERVAL = 30.0
+# Three missed beats: tolerates one late tick without flapping.
+BEAT_STALE_SECONDS = BEAT_HEARTBEAT_INTERVAL * 3
+DATA_DIR = "/app/data"
+
+
+@bisheng_celery.task(name="bisheng.worker.selfcheck.write_beat_heartbeat", ignore_result=True)
+def write_beat_heartbeat(now: float | None = None) -> None:
+    """Record that beat is alive; keep the last other hostname to spot a second beat."""
+    now = time.time() if now is None else now
+    hostname = socket.gethostname()
+    redis_client = get_redis_client_sync()
+    last = redis_client.get(BEAT_HEARTBEAT_KEY) or {}
+    if last.get("hostname") and last["hostname"] != hostname:
+        previous = {"ts": last["ts"], "hostname": last["hostname"]}
+    else:
+        previous = last.get("previous")
+    redis_client.set(BEAT_HEARTBEAT_KEY, {"ts": now, "hostname": hostname, "previous": previous}, expiration=3600)
+
+
+def read_beat_heartbeat(now: float | None = None) -> dict:
+    """Judge beat liveness: alive if the latest write is fresh, multiple if another host also wrote recently."""
+    now = time.time() if now is None else now
+    value = get_redis_client_sync().get(BEAT_HEARTBEAT_KEY)
+    if not value:
+        return {"alive": False, "age": None, "hostname": None, "multiple": False, "hostnames": []}
+    age = now - value["ts"]
+    previous = value.get("previous")
+    multiple = bool(previous) and now - previous["ts"] <= BEAT_STALE_SECONDS
+    return {
+        "alive": age <= BEAT_STALE_SECONDS,
+        "age": age,
+        "hostname": value["hostname"],
+        "multiple": multiple,
+        "hostnames": [value["hostname"], previous["hostname"]] if multiple else [value["hostname"]],
+    }
+
+
+def _probe_data_dir_writable() -> str:
+    path = os.path.join(DATA_DIR, f".selfcheck_{socket.gethostname()}_{uuid.uuid4().hex}")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("selfcheck")
+    os.remove(path)
+    return f"{DATA_DIR} writable"
+
+
+def _probe_redis() -> str:
+    get_redis_client_sync().connection.ping()
+    return "redis reachable"
+
+
+# item_id -> probe run on the local node; return a detail string, raise on failure.
+NODE_PROBES: dict[str, Callable[[], str]] = {
+    "data_dir_writable": _probe_data_dir_writable,
+    "redis_ping": _probe_redis,
+}
+
+
+def run_node_probe(item_id: str) -> dict:
+    probe = NODE_PROBES.get(item_id)
+    if probe is None:
+        return {"ok": False, "detail": f"unknown probe: {item_id}"}
+    try:
+        return {"ok": True, "detail": probe()}
+    except Exception as e:
+        return {"ok": False, "detail": f"{type(e).__name__}: {e}"}
+
+
+def selfcheck_probe(state, item_id: str) -> dict:
+    """Run a selfcheck probe on this worker node."""
+    return run_node_probe(item_id)
+
+
+# Registered without rebinding the name, so unit tests (celery stubbed) still call the real function.
+control_command(args=[("item_id", str)], signature="<item_id>")(selfcheck_probe)
+
+
+def broadcast_probe(item_id: str, timeout: float = 5.0) -> dict:
+    """Run ``item_id`` on every Celery worker node; any node failure fails the whole check."""
+    replies = bisheng_celery.control.broadcast(
+        "selfcheck_probe", arguments={"item_id": item_id}, reply=True, timeout=timeout
+    )
+    nodes = {node: result for reply in replies or [] for node, result in reply.items()}
+    failed = sorted(node for node, result in nodes.items() if not result.get("ok"))
+    if not nodes:
+        detail = "no worker node replied"
+    elif failed:
+        detail = "; ".join(f"{node}: {nodes[node].get('detail')}" for node in failed)
+    else:
+        detail = f"{len(nodes)} node(s) passed"
+    return {"ok": bool(nodes) and not failed, "nodes": nodes, "failed_nodes": failed, "detail": detail}

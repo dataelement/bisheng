@@ -19,10 +19,16 @@ enable_utc = False
 task_routes = {**settings.celery_task.task_routers}
 task_routes.setdefault("bisheng.worker.knowledge.space_delete.*", {"queue": "knowledge_celery"})
 task_routes.setdefault("bisheng.worker.knowledge.processing_jobs.*", {"queue": "knowledge_celery"})
+# Selfcheck needs a queue every deployment consumes (min_worker / default worker).
+task_routes.setdefault("bisheng.worker.selfcheck.*", {"queue": "celery"})
 # redisHealth check interval, unit sec
 redis_backend_health_check_interval = 5
 
 beat_schedule = dict(settings.celery_task.beat_schedule)
+beat_schedule.setdefault(
+    "selfcheck-beat-heartbeat",
+    {"task": "bisheng.worker.selfcheck.write_beat_heartbeat", "schedule": 30.0},
+)
 beat_schedule.setdefault(
     "knowledge-space-delete-recovery",
     {"task": "bisheng.worker.knowledge.space_delete.dispatch_pending_deletes", "schedule": 60.0},
