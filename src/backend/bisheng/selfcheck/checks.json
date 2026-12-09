@@ -2579,7 +2579,7 @@
       ],
       "est_seconds": 2,
       "ops_key": null,
-      "fix_hint": "到「工作台配置」各页面检查一遍并点保存，避免一直使用内置默认配置。",
+      "fix_hint": "到「工作台配置」各页面检查一遍并点保存（新手配置第 3 步的「工作台」页签也可以保存），避免一直使用内置默认配置。",
       "check": "依次调用 WorkStationService.get_daily_chat_config_with_meta()、get_linsight_config_with_meta()、get_subscription_config_with_meta()、get_knowledge_space_config_with_meta()，判定均不抛异常；daily 的 is_fallback==False；聚合视角用 workbench_models_for_display 判定 models 非空。",
       "writes": "",
       "reason": "",

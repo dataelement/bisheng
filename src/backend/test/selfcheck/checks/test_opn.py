@@ -444,7 +444,8 @@ async def test_guest_operator_off_is_pass(ctx, guest):
 
 async def test_guest_operator_fails(ctx, guest):
     guest.supers = {9}
-    assert "超级管理员" in (await run("OPN-007")(ctx)).reason
+    outcome = await run("OPN-007")(ctx)
+    assert outcome.status == "ops" and "超级管理员" in outcome.reason
     guest.supers = {11}
     guest.links = [("guest_link:assistant:abc", 11)]
     assert "guest_link:assistant:abc" in (await run("OPN-007")(ctx)).reason

@@ -313,8 +313,10 @@ async def guest_operator(ctx):
         if link_user and await _check_is_global_super(link_user):
             risky.append(f"{link_key}({link_user})")
     if risky:
+        # The factory default is the super admin; ops decides which account to use, so the run
+        # is not failed for it (decision 2026-12-10).
         return Outcome(
-            "fail",
+            "ops",
             f"免登录链接的执行身份是超级管理员, 匿名访问者会拿到超管权限: {','.join(risky)}。"
             "请改成只被授权了分享应用所需资源的普通账号。",
         )
