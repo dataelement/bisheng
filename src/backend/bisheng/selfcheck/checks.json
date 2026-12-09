@@ -1777,8 +1777,10 @@
       "tier": "smoke",
       "needs": [
         "IAM-016",
+        "IAM-019",
         "IAM-021",
-        "IAM-001"
+        "IAM-001",
+        "KB-009"
       ],
       "preconditions": [],
       "cases": [
@@ -1787,8 +1789,8 @@
       "est_seconds": 10,
       "ops_key": null,
       "fix_hint": "如果授权后用户仍没有权限，检查权限服务（OpenFGA）是否连通、「权限变更没有积压」（IAM-001）一项是否通过，以及定时任务（beat）和 default 队列 worker 是否在跑。",
-      "check": "建一个临时资源（名称 __selfcheck__res_<runid>，待核实选哪种资源最轻：知识空间可能依赖 embedding 配置，工作流或助手可能更轻），以超管调 grantable-models 取可授模型，再调 grants:mutate（GrantMutationRequest 需 idempotency_key、expected_resource_version、expected_catalog_release_id、changes[{op, model_key, subject{type:user,id}}]）授给临时账号；以临时账号调 resource_api.get_my_permissions 确认包含所授权限；最后检查 failed_tuple 无新增积压。",
-      "writes": "创建 1 个临时资源与授权元组。清理：grants:mutate 撤销授权，再删除临时资源（资源删除会清 OpenFGA 元组，待核实）。",
+      "check": "以发起自检的超管身份建一个私有知识空间 selfcheck_<run_no>_grant_space（资源归超管，自检账号不是负责人，起始没有权限；自检账号自己建的资源上它是负责人，授权证明不了什么）。用 grants:mutate 背后的同一个服务 F048ResourcePermissionApi（API 进程外由 get_f048_resource_registry/get_f048_runtime/get_grant_subject_directory 组装）：get_context 取 resource_version 与 catalog_release_id，get_grantable_models 取最低级的可授模型（优先 viewer，不用 owner），ADD 授给 IAM-019 建的用户组 selfcheck_<run_no>_group（自检账号是其唯一成员）。再以自检账号调 get_my_permissions，10 秒内返回的权限非空即通过（PermissionService 只管身份类关系，不能判断知识空间这类 F048 资源）。最后 REMOVE 撤销授权。",
+      "writes": "超管名下 1 个知识空间 selfcheck_<run_no>_grant_space 与 1 条用户组授权。清理：检查内撤销授权；结束时若授权仍在先撤销，再删除知识空间；遗留空间由 IAM 的知识空间清扫按名称前缀删除。授权变更审计日志保留。",
       "reason": "",
       "code_refs": [
         "src/backend/bisheng/permission/api/endpoints/grant.py:28",
@@ -1801,7 +1803,7 @@
     },
     {
       "id": "IAM-023",
-      "title": "审批通过后业务自动生效",
+      "title": "知识空间加入申请能送到审批人",
       "feature": "审批端到端：申请 → 审批人待办 → 通过 → outbox 由 Celery 执行 → 业务生效",
       "domain": "账号·组织·权限·审批",
       "level": "必备",
@@ -1809,19 +1811,18 @@
       "tier": "smoke",
       "needs": [
         "IAM-016",
-        "IAM-006"
+        "IAM-006",
+        "KB-009"
       ],
-      "preconditions": [
-        "celery-default 有 worker"
-      ],
+      "preconditions": [],
       "cases": [
         "E2E-040"
       ],
       "est_seconds": 60,
       "ops_key": null,
-      "fix_hint": "如果审批通过后 60 秒仍未生效，让运维检查 celery-default worker 是否在跑，再到「审批中心 → 异常处理」看是否有执行失败。",
-      "check": "用两个临时账号避免打扰真实管理员：A 创建加入方式为需审批的知识空间 __selfcheck__space_<runid>（A 为负责人即审批人），B 调 subscribe_space 得 pending；A 的 my-tasks 出现待办；以 A 调 tasks/{id}/decision approve；每 2 秒轮询一次、最多 60 秒，approval instance 状态变为 executed 且 B 成为空间成员。outbox 由 execute_approval_outbox.delay 投到 celery-default 执行，所以本项同时验证 default worker 在消费。待核实：知识空间创建接口与是否依赖 embedding 模型。",
-      "writes": "创建 2 个临时账号、1 个知识空间、审批实例/任务/outbox 行、站内信。清理：删除知识空间（成员关系随之删除）；审批实例与站内信没有删除接口，需要按 instance_id 用 DAO 删除或保留为带前缀的审计记录（待确认可接受）。",
+      "fix_hint": "如果申请没有出现在审批人的待办里，到「审批中心 → 场景配置」确认知识空间加入审批场景已启用、审批人已设置；再到「审批中心 → 异常处理」看是否有异常单。",
+      "check": "以发起自检的超管身份建一个加入方式为需审批的知识空间 selfcheck_<run_no>_join_space（超管是负责人）；自检账号调 KnowledgeSpaceService.subscribe_space 申请加入，得到 pending；按 business_key space:<id>:user:<bot> 找到 knowledge_space_subscribe_request 审批单，判定每条待审批任务都出现在对应审批人的待办里（ApprovalQueryRepository.list_tasks_by_approver）。随后由自检账号撤回申请。不代审批（AC-30），因此不验证审批通过后的 outbox 执行；审批分支配置为直接通过时报告「没有经过审批人」并通过。",
+      "writes": "超管名下 1 个知识空间、自检账号的待审批成员记录、1 张审批单及其任务。清理：撤回申请，再删除知识空间（成员关系随之删除）；审批单没有删除接口，保留为已撤回记录。",
       "reason": "",
       "code_refs": [
         "src/backend/bisheng/knowledge/api/endpoints/knowledge_space.py:783",
