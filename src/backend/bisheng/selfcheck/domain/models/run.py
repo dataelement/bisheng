@@ -105,6 +105,11 @@ class SelfcheckRunDao:
             return list((await session.exec(_recent(limit))).all())
 
     @classmethod
+    async def alist_running(cls) -> list[SelfcheckRun]:
+        async with get_async_db_session() as session:
+            return list((await session.exec(select(SelfcheckRun).where(SelfcheckRun.status == RUN_RUNNING))).all())
+
+    @classmethod
     async def adelete(cls, run_ids: list[int]) -> None:
         """Delete runs and their results; the caller picks which runs fall outside the kept history."""
         from bisheng.selfcheck.domain.models.result import SelfcheckResult
