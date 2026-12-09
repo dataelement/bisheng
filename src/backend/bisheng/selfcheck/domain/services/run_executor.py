@@ -145,7 +145,7 @@ class RunExecutor:
         finally:
             heartbeat.cancel()
             try:
-                await _call(self._bot.release, run_id)
+                retained = [*retained, *(await _call(self._bot.release, run_id) or [])]
             except Exception as e:
                 # The bot may stay enabled; record it on the run instead of hiding it.
                 logger.exception("[selfcheck run={}] releasing the bot account failed", run_id)
