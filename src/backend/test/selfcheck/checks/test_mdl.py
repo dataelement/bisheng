@@ -247,8 +247,7 @@ def test_registered_items_match_the_checklist_tier_level_and_group():
         ), check_id
     required = {i for i, item in items.items() if i.startswith("MDL-") and item["level"] == "必备"}
     required -= {i for i in required if items[i]["tier"] not in registry.TIERS}
-    # MDL-020 duplicates WS-011 (same daily-chat send); see the T016 report.
-    assert required - set(mine) == {"MDL-020"}
+    assert required <= set(mine)
 
 
 def mdl_checklist():
@@ -504,6 +503,19 @@ async def test_system_settings_yaml(world, monkeypatch):
     assert "YAML" in (await run("MDL-012")).reason
     rows["value"] = raw + "extra: 1\n"
     assert "缓存" in (await run("MDL-012")).reason
+
+
+async def test_daily_chat_passes_on_the_result_of_ws_011():
+    from bisheng.selfcheck.domain.services.run_executor import RunExecutor
+
+    items = {i["id"]: i for i in json.loads(mdl_checklist().read_text(encoding="utf-8"))["items"]}
+    spec = registry.get_check("MDL-020")
+    assert set(spec.needs) == {"MDL-008", "WS-011"}
+    outcome = await run("MDL-020")
+    assert outcome.status == "pass"
+    assert f"「{items['WS-011']['title']}」" in outcome.reason
+    blocked = RunExecutor._blocked(spec, {"MDL-008": ("pass", None), "WS-011": ("fail", "x")}, None)
+    assert (blocked.status, blocked.reason) == ("skip", "因 WS-011 失败而跳过")
 
 
 async def test_web_config_read(world, monkeypatch):
