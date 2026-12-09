@@ -1,6 +1,7 @@
 """Validate one version of the deploy checklist: python docs/deploy-checklist/validate.py v3.2.0"""
 
 import json
+import re
 import sys
 from collections import Counter
 from pathlib import Path
@@ -14,6 +15,8 @@ cases = {c["id"]: c for c in e2e["cases"]}
 tech = {t["id"]: t for t in e2e["tech"]}
 groups = {g["key"]: g for g in checks["groups"]}
 items = {i["id"]: i for i in checks["items"]}
+# Admin-facing copy must not say how an item is checked (F001 AC-46).
+method_words = re.compile(r"探针|冒烟|层|probe|smoke", re.IGNORECASE)
 
 if len(items) != len(checks["items"]):
     errors.append("duplicate item id in checks.json")
@@ -25,6 +28,8 @@ for g in checks["groups"]:
 
 for i in checks["items"]:
     iid = i["id"]
+    if not i.get("title", "").strip() or method_words.search(i["title"] + i["fix_hint"]):
+        errors.append(f"{iid}: needs a title, and title/fix_hint must not name the check method")
     if i["tier"] not in ("probe", "smoke", "ui", "browser", "ops"):
         errors.append(f"{iid}: bad tier {i['tier']}")
     if i["level"] == "必备" and i["group"] is not None:

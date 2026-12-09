@@ -323,7 +323,7 @@ async def test_report_lists_scope_counts_and_failures_first(fakes):
     assert [f["id"] for f in report["failures"]] == [REQUIRED_PROBE, PRO_ITEM]
     failure = report["failures"][0]
     item = checklist.items()[REQUIRED_PROBE]
-    assert failure["name"] == item["feature"] and failure["fix_hint"] == item["fix_hint"]
+    assert failure["name"] == item["title"] and failure["fix_hint"] == item["fix_hint"]
     assert failure["needs_ops"] is True and failure["cases"] == item["cases"]
     # The rest is grouped by domain, each item once.
     rest = [i["id"] for d in report["domains"] for i in d["items"]]
@@ -466,6 +466,19 @@ def test_groups_list_the_twelve_optional_groups(fakes):
     assert pro["state"] == "unknown"  # T021 fills the detection in
     text = json.dumps(data, ensure_ascii=False)
     assert '"tier"' not in text and "probe" not in text and "smoke" not in text
+
+
+def test_items_are_named_by_their_admin_title(fakes):
+    data = _client(SUPER).get("/api/v1/selfcheck/groups").json()["data"]
+    item = data["required"]["items"][0]
+    assert item["name"] == checklist.items()[item["id"]]["title"]
+
+
+def test_an_item_without_a_title_falls_back_to_feature(monkeypatch):
+    item = {**checklist.items()["INF-001"]}
+    item.pop("title")
+    monkeypatch.setattr(checklist, "items", lambda: {"INF-001": item})
+    assert run_service._item_base("INF-001")["name"] == item["feature"]
 
 
 def test_ws_ping_answers_pong(fakes):

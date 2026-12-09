@@ -147,7 +147,7 @@ def _item_base(item_id: str) -> dict:
     item = checklist.items().get(item_id, {})
     return {
         "id": item_id,
-        "name": item.get("feature", item_id),
+        "name": item.get("title") or item.get("feature", item_id),
         "domain": item.get("domain", ""),
         "level": item.get("level", ""),
         "group": item.get("group"),

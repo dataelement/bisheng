@@ -15,6 +15,7 @@
 | 字段 | 含义 | 谁改 |
 |---|---|---|
 | `id` | 检查项编号，与 `e2e.json` 的 `tech[].id` 相同 | QA 新增编号，研发同步 |
+| `title` | 给管理员看的名称，自检的选择、进度和报告界面都显示它。用管理员能看懂的中文写，最好不超过 20 个字，不写代码标识符，不写「探针」「冒烟」「层」等检查方式的说法（AC-46）。`validate.py` 和后端测试 `test/selfcheck/test_checklist_titles.py` 会检查 | 研发，产品确认 |
 | `feature` | 技术描述，给 QA 和研发看，不给管理员看 | QA |
 | `domain` | 所属领域，报告按它分节 | QA |
 | `level` | `必备` 或 `可选` | QA |
@@ -36,7 +37,7 @@
 
 1. 复制上一版本目录为新目录，例如 `cp -r v3.2.0 v3.3.0`。
 2. QA 在 `e2e.json` 中增删改用例和 `tech` 条目，保持 `tech[].covered_by` 与 `cases[].covers` 两边一致。
-3. 研发在 `checks.json` 中同步新增或删除的条目，填写 `tier`、`group`、`needs`、`est_seconds`、`ops_key`、`fix_hint` 和实现说明。
+3. 研发在 `checks.json` 中同步新增或删除的条目，填写 `title`、`tier`、`group`、`needs`、`est_seconds`、`ops_key`、`fix_hint` 和实现说明。
 4. 运行 `python3 docs/deploy-checklist/validate.py v3.3.0`，直到输出 `OK`。
 5. 如果后端检查项注册有变化，运行后端的清单双向校验测试 `test/selfcheck/test_registry_matches_checklist.py`（F001 T008）。它要求每个必备、非 `ops` 的条目都已注册。
 6. 把当前版本的 `checks.json` 复制到 `src/backend/bisheng/selfcheck/checks.json`。后端镜像只打包 `src/backend/`，运行时读这份副本；`test/selfcheck/test_runs_api.py` 在两份内容不一致时失败。
