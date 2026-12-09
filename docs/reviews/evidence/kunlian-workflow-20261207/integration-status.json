@@ -34,20 +34,39 @@
     "comparison_after_alternate_success": true
   },
   "native_workflow_execution": {
-    "status": "NOT_RUN",
-    "reason": "NEW_BIND_SCOPE_OAUTH_CONSENT_REQUIRES_EXPLICIT_APPROVAL; TOKEN_EXCHANGE_INVALID_GRANT; NO_FORMAL_RUN",
+    "status": "PASS",
+    "checked_date": "2026-12-09",
     "workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
     "version_id": 25,
     "workflow_online": true,
-    "operation_key": "e2e-kunlian-20261207-7d51-ui25-01",
     "platform_login": "PASS",
-    "registered_version_24_run_records_observed": 0,
-    "working_frontend_login_url": "http://ai-gateway.comlansh.com:30001/tenant/t/ec422b55dc3944b59420a5f29d32f49c",
-    "formal_test_preparation_request_id": "7af72bb0afd1fb17320a5ad3e9ef1a31",
-    "previous_intent": {
-      "version_id": 24,
-      "operation_key": "e2e-kunlian-20261207-7d51-smoke-01",
-      "status": "NOT_RUN"
+    "platform_run_id": "903e0a600708ea7f4b29b8139d4520de",
+    "platform_session_id": "ddcae97ec060e6d8f3d187d00c05e910",
+    "native_session_id": "acea3998275a4a50801571d5b1c98c91",
+    "native_status": "SUCCEEDED",
+    "input": {
+      "question": "e2e-kunlian-20261207-7d51-smoke"
+    },
+    "output": {
+      "result": "e2e-kunlian-20261207-ok: e2e-kunlian-20261207-7d51-smoke"
+    },
+    "exact_match": true,
+    "previous_attempt": {
+      "status": "NOT_RUN",
+      "reason": "NEW_BIND_SCOPE_OAUTH_CONSENT_REQUIRES_EXPLICIT_APPROVAL; TOKEN_EXCHANGE_INVALID_GRANT; NO_FORMAL_RUN",
+      "workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
+      "version_id": 25,
+      "workflow_online": true,
+      "operation_key": "e2e-kunlian-20261207-7d51-ui25-01",
+      "platform_login": "PASS",
+      "registered_version_24_run_records_observed": 0,
+      "working_frontend_login_url": "http://ai-gateway.comlansh.com:30001/tenant/t/ec422b55dc3944b59420a5f29d32f49c",
+      "formal_test_preparation_request_id": "7af72bb0afd1fb17320a5ad3e9ef1a31",
+      "previous_intent": {
+        "version_id": 24,
+        "operation_key": "e2e-kunlian-20261207-7d51-smoke-01",
+        "status": "NOT_RUN"
+      }
     }
   },
   "redis_v1_business": {
@@ -141,62 +160,82 @@
     "native_workflow_owner_retained": true
   },
   "formal_test_preparation": {
-    "status": "FAIL",
-    "http_status": 403,
-    "request_id": "7af72bb0afd1fb17320a5ad3e9ef1a31",
-    "test_id_returned": false,
-    "workflow_session_id_returned": false,
-    "actor": "EXISTING_TENANT_ADMIN_WITH_TENANT_ALL_SCOPES",
-    "checked_date": "2026-12-08",
-    "round": 2,
+    "status": "PASS",
+    "http_status": 200,
+    "request_id": "7d7411532eaea5e2b5fa081abd63c603",
+    "test_id_returned": true,
+    "workflow_session_id_returned": true,
+    "actor": "EXISTING_ORIGINAL_OWNER_TENANT_ADMIN",
+    "checked_date": "2026-12-09",
+    "test_id": "d94243b772eca1dc3d6cab9492b40be1",
+    "test_final_status": "succeeded",
+    "platform_run_id": "903e0a600708ea7f4b29b8139d4520de",
     "previous_attempt": {
       "status": "FAIL",
       "http_status": 403,
-      "request_id": "570b574fcbd599f7855ef01291162f6c",
+      "request_id": "7af72bb0afd1fb17320a5ad3e9ef1a31",
       "test_id_returned": false,
       "workflow_session_id_returned": false,
       "actor": "EXISTING_TENANT_ADMIN_WITH_TENANT_ALL_SCOPES",
       "checked_date": "2026-12-08",
+      "round": 2,
       "previous_attempt": {
         "status": "FAIL",
         "http_status": 403,
-        "request_id": "a362a1a40c40e22ae581f836ffe4511d",
+        "request_id": "570b574fcbd599f7855ef01291162f6c",
         "test_id_returned": false,
         "workflow_session_id_returned": false,
         "actor": "EXISTING_TENANT_ADMIN_WITH_TENANT_ALL_SCOPES",
-        "previous_owner_test": {
+        "checked_date": "2026-12-08",
+        "previous_attempt": {
           "status": "FAIL",
           "http_status": 403,
-          "request_id": "c04c10207794b9a1b077ece1d6bd0806",
+          "request_id": "a362a1a40c40e22ae581f836ffe4511d",
           "test_id_returned": false,
           "workflow_session_id_returned": false,
-          "actor": "TEST_MEMBER_WITH_NATIVE_OWNER_AND_AUTHORIZED_PLATFORM_ACTIONS"
+          "actor": "EXISTING_TENANT_ADMIN_WITH_TENANT_ALL_SCOPES",
+          "previous_owner_test": {
+            "status": "FAIL",
+            "http_status": 403,
+            "request_id": "c04c10207794b9a1b077ece1d6bd0806",
+            "test_id_returned": false,
+            "workflow_session_id_returned": false,
+            "actor": "TEST_MEMBER_WITH_NATIVE_OWNER_AND_AUTHORIZED_PLATFORM_ACTIONS"
+          }
         }
       }
     }
   },
   "tool_definition_sync": {
-    "status": "FAIL",
-    "http_status": 403,
-    "request_id": "0e2d35a600d3c7739c2bb937b339c08c",
+    "status": "PASS",
+    "http_status": 200,
+    "request_id": "eca730c301358466632cc25b7d9a083f",
     "current_version_id_verified": 25,
-    "checked_date": "2026-12-08",
-    "round": 2,
+    "checked_date": "2026-12-09",
+    "resource_id": "ew_4fbf00e1cbf144228de90b546f719b98",
     "previous_attempt": {
       "status": "FAIL",
       "http_status": 403,
-      "request_id": "94c9c641d632e757d0d4bcf9b35626f7",
-      "checked_date": "2026-12-08",
+      "request_id": "0e2d35a600d3c7739c2bb937b339c08c",
       "current_version_id_verified": 25,
+      "checked_date": "2026-12-08",
+      "round": 2,
       "previous_attempt": {
         "status": "FAIL",
-        "http_status": 409,
-        "request_id": "02c19377ed4ae883389b00bb24236113",
+        "http_status": 403,
+        "request_id": "94c9c641d632e757d0d4bcf9b35626f7",
+        "checked_date": "2026-12-08",
         "current_version_id_verified": 25,
         "previous_attempt": {
           "status": "FAIL",
           "http_status": 409,
-          "request_id": "c652b9983c7275141d6545e8e2d56892"
+          "request_id": "02c19377ed4ae883389b00bb24236113",
+          "current_version_id_verified": 25,
+          "previous_attempt": {
+            "status": "FAIL",
+            "http_status": 409,
+            "request_id": "c652b9983c7275141d6545e8e2d56892"
+          }
         }
       }
     }
@@ -235,43 +274,76 @@
     "original_creator_user_id": 2,
     "original_creator_protected_grant_retained": true
   },
-  "latest_evidence": "../kunlian-workflow-20261208/retest-with-binding-scope.json",
+  "latest_evidence": "../kunlian-workflow-20261209/authorized-first-binding-e2e.json",
   "native_manual_scoped_owner_grant_changed": true,
   "native_workflow_ui_metadata_version_created": 25,
   "platform_agent_403_diagnosis": {
-    "status": "BLOCKED_BY_PLATFORM_PREPARATION",
-    "evidence": "platform-agent-403-diagnosis.json",
-    "native_metadata_control_versions_http_status": 200,
-    "native_schema_or_execution_observed_in_capture": false,
-    "native_current_version_25_schema_service": "PASS",
-    "native_existing_admin_and_test_owner_f048": "PASS",
-    "precise_platform_deny_condition": "UNCONFIRMED_NO_BACKEND_ACCESS",
-    "checked_date": "2026-12-07"
+    "status": "RESOLVED_MAIN_FLOW_VERIFIED",
+    "checked_date": "2026-12-09",
+    "evidence": "../kunlian-workflow-20261209/authorized-first-binding-e2e.json",
+    "tool_http_status": 200,
+    "test_prepare_http_status": 200,
+    "actual_native_execution": "SUCCEEDED",
+    "platform_test_status": "succeeded",
+    "historical_deny_log_not_obtained": true,
+    "previous_diagnosis": {
+      "status": "BLOCKED_BY_PLATFORM_PREPARATION",
+      "evidence": "platform-agent-403-diagnosis.json",
+      "native_metadata_control_versions_http_status": 200,
+      "native_schema_or_execution_observed_in_capture": false,
+      "native_current_version_25_schema_service": "PASS",
+      "native_existing_admin_and_test_owner_f048": "PASS",
+      "precise_platform_deny_condition": "UNCONFIRMED_NO_BACKEND_ACCESS",
+      "checked_date": "2026-12-07"
+    }
   },
-  "last_retest_date": "2026-12-08",
+  "last_retest_date": "2026-12-09",
   "platform_post_fix_retest": {
-    "checked_date": "2026-12-08",
-    "status": "PREPARATION_BLOCKED_AFTER_SCHEMA_READ",
-    "schema_http_200_observed": true,
-    "new_schema_success_trace_ids": [
-      "48e7140c955b4b66acfd8e8468bbbad5",
-      "26df0397a0e3431792180397644b1f17"
-    ],
-    "tool_http_status": 403,
-    "test_prepare_http_status": 403,
-    "formal_runs_observed": 0,
-    "precise_platform_deny_condition": "UNCONFIRMED_GENERIC_PERMISSION_DENIED"
+    "status": "PASS_FORMAL_HTTP_E2E",
+    "checked_date": "2026-12-09",
+    "tool_http_status": 200,
+    "test_prepare_http_status": 200,
+    "formal_runs_observed": 1,
+    "platform_run_id": "903e0a600708ea7f4b29b8139d4520de",
+    "native_session_id": "acea3998275a4a50801571d5b1c98c91",
+    "previous_attempt": {
+      "checked_date": "2026-12-08",
+      "status": "PREPARATION_BLOCKED_AFTER_SCHEMA_READ",
+      "schema_http_200_observed": true,
+      "new_schema_success_trace_ids": [
+        "48e7140c955b4b66acfd8e8468bbbad5",
+        "26df0397a0e3431792180397644b1f17"
+      ],
+      "tool_http_status": 403,
+      "test_prepare_http_status": 403,
+      "formal_runs_observed": 0,
+      "precise_platform_deny_condition": "UNCONFIRMED_GENERIC_PERMISSION_DENIED"
+    }
   },
-  "previous_latest_evidence": "platform-agent-403-diagnosis.json",
+  "previous_latest_evidence": "../kunlian-workflow-20261208/retest-with-binding-scope.json",
   "first_binding_readiness": {
-    "checked_date": "2026-12-08",
+    "status": "PASS",
+    "checked_date": "2026-12-09",
     "actual_owner_verified": true,
-    "new_bind_scope_user_consent": "WAITING_EXPLICIT_APPROVAL",
-    "old_audience_token_exchange": "400_INVALID_TARGET",
-    "registered_audience_token_exchange": "400_INVALID_GRANT",
-    "first_binding_submitted": false,
-    "auto_review_rejected": true,
-    "raw_sso_token_api_fallback_will_not_be_used": true,
-    "formal_runs_observed": 0
+    "new_bind_scope_user_consent": "APPROVED_AND_SUBMITTED_HTTP_200",
+    "gateway_bind_scope_configuration_added": true,
+    "resource_audience": "moduvela-platform-resources",
+    "resource_token_exchange_http_status": 200,
+    "first_binding_submitted": true,
+    "first_binding_http_status": 200,
+    "first_binding_request_id": "0d196e62ed59ebd8c5cc0b2ca03cf600",
+    "raw_sso_token_api_fallback_used": false,
+    "formal_runs_observed": 1,
+    "previous_attempt": {
+      "checked_date": "2026-12-08",
+      "actual_owner_verified": true,
+      "new_bind_scope_user_consent": "WAITING_EXPLICIT_APPROVAL",
+      "old_audience_token_exchange": "400_INVALID_TARGET",
+      "registered_audience_token_exchange": "400_INVALID_GRANT",
+      "first_binding_submitted": false,
+      "auto_review_rejected": true,
+      "raw_sso_token_api_fallback_will_not_be_used": true,
+      "formal_runs_observed": 0
+    }
   }
 }

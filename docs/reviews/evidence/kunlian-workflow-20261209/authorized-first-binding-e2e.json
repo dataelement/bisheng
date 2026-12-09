@@ -1,0 +1,286 @@
+{
+  "checked_date": "2026-12-09",
+  "timezone": "Asia/Taipei",
+  "branch": "feat/v3.0.0/118-kunlian-integration",
+  "status": "PASS_FORMAL_HTTP_E2E",
+  "workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
+  "workflow_version_id": 25,
+  "operation_id": "0b99849647a24dc6b4912868480d538c",
+  "user_authorization": {
+    "user_explicitly_approved": true,
+    "client_id": "bisheng-workflow-test",
+    "owner_subject": "a190cff1-7ec7-4dd3-90c2-53f6a25deda7",
+    "scope_added": "platform.workflow.bind",
+    "consent_http_status": 200,
+    "request_id": "501d1d129fef311b6e7e441f4e64e049",
+    "raw_sso_token_as_api_bearer_used": false
+  },
+  "gateway_change": {
+    "host": "192.168.106.104",
+    "container": "bisheng-gateway",
+    "scope_added": "platform.workflow.bind",
+    "scopes": [
+      "openid",
+      "profile",
+      "platform.resources.read",
+      "platform.model.invoke",
+      "platform.agent.invoke",
+      "platform.workflow.bind"
+    ],
+    "before_sha256": "80e5eeb229577cc1711e6a338359476e3a721e0abd722eafb3ee6cf51543be89",
+    "after_sha256": "ad4a741e5a0cf640e1fc459c945447e3b228e25a82e6500efe64f111a94c839c",
+    "exit_code": 0
+  },
+  "sso": {
+    "initial_callback_http_status": 400,
+    "initial_error": "LOGIN_INVALID",
+    "observed_gateway_scope_validation": "Returned scopes must be contained in configured custom.kunlian.scopes",
+    "after_configuration_callback_http_status": 303,
+    "after_configuration_workflow_page_http_status": 200,
+    "final_path": "/build/workflows"
+  },
+  "subject_introspection": {
+    "step": "real_owner_subject_introspection",
+    "http_status": 200,
+    "client_id": "bisheng-workflow-test",
+    "claims": {
+      "active": true,
+      "client_id": "bisheng-workflow-test",
+      "exp": 1796784588,
+      "scope": "openid platform.agent.invoke platform.model.invoke platform.resources.read platform.workflow.bind profile",
+      "sub": "a190cff1-7ec7-4dd3-90c2-53f6a25deda7",
+      "tenant_id": "ce767a2d-e46a-4e11-bd1d-50c8ea4ef4b7",
+      "token_type": "Bearer"
+    },
+    "response": {
+      "active": true,
+      "client_id": "bisheng-workflow-test",
+      "exp": 1796784588,
+      "scope": "openid platform.agent.invoke platform.model.invoke platform.resources.read platform.workflow.bind profile",
+      "sub": "a190cff1-7ec7-4dd3-90c2-53f6a25deda7",
+      "tenant_id": "ce767a2d-e46a-4e11-bd1d-50c8ea4ef4b7",
+      "token_type": "Bearer"
+    },
+    "request_id": "8f8b5562db24654b1237921cb5dbdd99"
+  },
+  "audience_controls": [
+    {
+      "http_status": 400,
+      "audience": "bisheng-workflow-test",
+      "scope": "platform.resources.read",
+      "response": {
+        "error": "invalid_grant"
+      },
+      "request_id": "d0603e22b8c2a1ce98f323cdb7d95973"
+    },
+    {
+      "http_status": 400,
+      "audience": "bisheng-workflow-test",
+      "scope": "platform.workflow.bind",
+      "response": {
+        "error": "invalid_grant"
+      },
+      "request_id": "77dfdec41ef698802b76098aba39b2d2"
+    },
+    {
+      "http_status": 200,
+      "audience": "moduvela-platform-resources",
+      "scope": "platform.workflow.bind",
+      "response": {
+        "expires_in": 120,
+        "scope": "platform.workflow.bind",
+        "token_type": "Bearer"
+      },
+      "request_id": "c603e8a19d2d6508a8f48c9f5c88d34f"
+    }
+  ],
+  "resource_token_exchange": {
+    "http_status": 200,
+    "request_id": "dcbaa30a84928511256e563cde965a53",
+    "endpoint": "http://ai-idp.comlansh.com:30001/oidc/token",
+    "client_authentication": "client_secret_basic",
+    "grant_type": "urn:ietf:params:oauth:grant-type:token-exchange",
+    "subject_token_type": "urn:ietf:params:oauth:token-type:access_token",
+    "audience": "moduvela-platform-resources",
+    "scope": "platform.workflow.bind",
+    "expires_in": 120
+  },
+  "first_binding": {
+    "step": "first_binding",
+    "http_status": 200,
+    "url": "http://ai-gateway.comlansh.com:30001/api/platform/v1/workflow-access/bindings",
+    "idempotency_key": "e2e-kunlian-first-bind-7d51-20261208-01",
+    "request_body": {
+      "external_workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456"
+    },
+    "actual_owner_sub": "a190cff1-7ec7-4dd3-90c2-53f6a25deda7",
+    "response": {
+      "code": "OK",
+      "message": "success",
+      "request_id": "0d196e62ed59ebd8c5cc0b2ca03cf600"
+    },
+    "data": {
+      "external_workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
+      "owner_subject": "a190cff1-7ec7-4dd3-90c2-53f6a25deda7",
+      "resource_id": "ew_4fbf00e1cbf144228de90b546f719b98",
+      "version": "1"
+    },
+    "data_keys": [
+      "external_workflow_id",
+      "owner_subject",
+      "resource_id",
+      "version"
+    ],
+    "request_id": "0d196e62ed59ebd8c5cc0b2ca03cf600",
+    "trace_id": null
+  },
+  "tool_sync": {
+    "checked_at_utc": "2026-12-09T02:46:22.071225+00:00",
+    "http_status": 200,
+    "request_id": "eca730c301358466632cc25b7d9a083f",
+    "method": "POST",
+    "path": "/tenant/api/studio/workflow-creations/0b99849647a24dc6b4912868480d538c/tool",
+    "request_body": {},
+    "idempotency_key": "e2e-kunlian-tool25-retest-20261209-01",
+    "resource_id": "ew_4fbf00e1cbf144228de90b546f719b98",
+    "version_id": "25"
+  },
+  "test_preparation": {
+    "checked_at_utc": "2026-12-09T02:46:22.863968+00:00",
+    "http_status": 200,
+    "request_id": "7d7411532eaea5e2b5fa081abd63c603",
+    "method": "POST",
+    "path": "/tenant/console/studio/workflow-creations/0b99849647a24dc6b4912868480d538c/tests",
+    "request_body": {
+      "model": "model-166f91d8-575b-4e08-aabe-2ab3fccd0f0b",
+      "model_source": "platform"
+    },
+    "idempotency_key": "e2e-kunlian-prepare25-retest-20261209-01",
+    "test_id": "d94243b772eca1dc3d6cab9492b40be1",
+    "agent_id": "workflow-test-0b99849647a24dc6b4912868480d538c",
+    "release_id": "release-test-d94243b772eca1dc3d6cab9492b40be1",
+    "initial_preparation_status": "preparing",
+    "initial_status_read": {
+      "checked_at_utc": "2026-12-09T02:46:23.072746+00:00",
+      "http_status": 403,
+      "request_id": "28b2dbef99e9778500b11dd3c8eebce1"
+    },
+    "subsequent_ready_read": {
+      "checked_at_utc": "2026-12-09T02:47:32.422342+00:00",
+      "http_status": 200,
+      "path": "/tenant/console/studio/agents/workflow-test-0b99849647a24dc6b4912868480d538c/tests/d94243b772eca1dc3d6cab9492b40be1",
+      "code": "OK",
+      "request_id": "cd5eaa820ac536ab4928081e324bbc2d",
+      "test": {
+        "id": "d94243b772eca1dc3d6cab9492b40be1",
+        "agent_id": "workflow-test-0b99849647a24dc6b4912868480d538c",
+        "release_id": "release-test-d94243b772eca1dc3d6cab9492b40be1",
+        "preparation_status": "ready",
+        "preparation_error_code": "",
+        "run_id": "",
+        "status": "pending"
+      }
+    }
+  },
+  "runtime_execution": {
+    "checked_at_utc": "2026-12-09T02:49:07.527166+00:00",
+    "http_status": 202,
+    "request_id": "62797bbe05ac70238d34be49a2e02e97",
+    "source_session_id": "ddcae97ec060e6d8f3d187d00c05e910",
+    "run_id": "903e0a600708ea7f4b29b8139d4520de",
+    "agent_id": "workflow-test-0b99849647a24dc6b4912868480d538c",
+    "release_id": "release-test-d94243b772eca1dc3d6cab9492b40be1",
+    "session_idempotency_key": "e2e-kunlian-runtime-session-7d51-v25-20261209-01",
+    "run_idempotency_key": "e2e-kunlian-runtime-run-7d51-v25-20261209-01",
+    "input": {
+      "question": "e2e-kunlian-20261207-7d51-smoke"
+    },
+    "terminal_http_status": 200,
+    "terminal_request_id": "cbec752e6be0b7394b9069987c078b7f",
+    "status": "succeeded",
+    "platform_result_text": "工作流工具已执行一次，实际返回：\n\n```json\n{\"result\":\"e2e-kunlian-20261207-ok: e2e-kunlian-20261207-7d51-smoke\"}\n```",
+    "expected_output": {
+      "result": "e2e-kunlian-20261207-ok: e2e-kunlian-20261207-7d51-smoke"
+    },
+    "session_creation": {
+      "http_status": 201,
+      "request_id": "0c739e1875f5410ca347ad7db9a5c9ce",
+      "request_body": {
+        "category": "test"
+      }
+    }
+  },
+  "tool_confirmation": {
+    "http_status": 200,
+    "request_id": "279230b799cfa394d9bfe51316d167cb",
+    "approval_id": "3e77b9b270ad4181d3ae96539c7451af",
+    "run_id": "903e0a600708ea7f4b29b8139d4520de",
+    "tool_id": "workflow:ew_4fbf00e1cbf144228de90b546f719b98",
+    "version": "25",
+    "arguments": {
+      "question": "e2e-kunlian-20261207-7d51-smoke"
+    },
+    "decision": "approved"
+  },
+  "platform_tool_call": {
+    "checked_at_utc": "2026-12-09T02:51:11.510596+00:00",
+    "http_status": 200,
+    "request_id": "533ab578f2b3a647eef23af7b050473a",
+    "items": [
+      {
+        "execution_id": "903e0a600708ea7f4b29b8139d4520de:step:1:tool:chatcmpl-tool-b8e0463f67c9a13e",
+        "name": "workflow_d82e1c586ebb8df04629e9c5",
+        "status": "completed",
+        "error_code": "",
+        "started_at": "2026-12-09T02:50:04.291732Z",
+        "ended_at": "2026-12-09T02:50:07.903849Z"
+      }
+    ]
+  },
+  "platform_test_final": {
+    "checked_at_utc": "2026-12-09T02:51:11.639868+00:00",
+    "http_status": 200,
+    "request_id": "1d064754ece2f4d1c4af52e7ff5d15b0",
+    "id": "d94243b772eca1dc3d6cab9492b40be1",
+    "agent_id": "workflow-test-0b99849647a24dc6b4912868480d538c",
+    "release_id": "release-test-d94243b772eca1dc3d6cab9492b40be1",
+    "status": "succeeded",
+    "run_id": "903e0a600708ea7f4b29b8139d4520de",
+    "preparation_status": "ready",
+    "run_lookup_unavailable": false
+  },
+  "native_formal_execution": {
+    "checked_at_utc": "2026-12-09T02:55:13.573684+00:00",
+    "session_id": "acea3998275a4a50801571d5b1c98c91",
+    "workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
+    "workflow_version_id": 25,
+    "tenant_id": 2,
+    "user_id": 2,
+    "status": "SUCCEEDED",
+    "output_exact_match": true,
+    "output": {
+      "result": "e2e-kunlian-20261207-ok: e2e-kunlian-20261207-7d51-smoke"
+    },
+    "output_keys": [
+      "result"
+    ],
+    "error": null,
+    "started_at": 1796784756,
+    "finished_at": 1796784757,
+    "material_keys": [
+      "run_control",
+      "kunlian_identity",
+      "runtime_contract"
+    ]
+  },
+  "acceptance_boundary": {
+    "main_flow": "Formal platform runtime -> actual native workflow -> matching result -> succeeded test record",
+    "business_code_changed_this_round": false,
+    "native_resource_audience_configuration_changed": false,
+    "native_roles_or_f048_changed_this_round": false,
+    "new_sso_scope_and_first_binding_persist": true,
+    "redis_v1_adapter_deployed": false,
+    "redis_v1_business_e2e_verified": false,
+    "other_workflows_or_accounts_retested": false
+  }
+}
