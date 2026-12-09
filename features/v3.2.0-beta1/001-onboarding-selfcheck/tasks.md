@@ -42,7 +42,7 @@
   **覆盖 AC**: AC-38, AC-48（分组定义）
   **依赖**: 无
 
-- [ ] **T002**: 错误码模块 282
+- [x] **T002**: 错误码模块 282
   **文件**: `src/backend/bisheng/common/errcode/selfcheck.py`, `docs/constitution.md`（C5 表）, `features/v3.2.0-beta1/release-contract.md`, `src/frontend/packages/locales/src/api_errors/{zh-Hans,en,ja}.json`
   **逻辑**: 28201 已有运行在进行、28202 不是全局超管、28203 存在同名非系统用户 `selfcheck_bot`、28204 运行不存在、28205 引导设置键不在白名单。写成 `Code: int = 282xx`，三语文案同一提交。先用 C5 的命令重新确认 282 未被占用。
   **覆盖 AC**: AC-04, AC-19, AC-26
@@ -73,7 +73,7 @@
   **覆盖 AC**: AC-09
   **依赖**: 无
 
-- [ ] **T006**: 系统配置按键合并写入（测试）
+- [x] **T006**: 系统配置按键合并写入（测试）
   **文件**: `src/backend/test/onboarding/test_settings_merge.py`
   **逻辑**: 用一份带中文注释的 `initdb_config` 样本，断言合并后注释、键顺序、未改动的键保持原样；白名单外的键返回 28205；合并后 Redis 缓存 `config:initdb_config` 被清除。
   **覆盖 AC**: AC-13, AC-14
