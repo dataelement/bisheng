@@ -165,7 +165,7 @@ const { normalizeCitationType, getLegacyCitationPreview, buildCitationPreview, i
     return (<Popover.Root open={isOpen} onOpenChange={handleOpenChange}>
       <Popover.Trigger asChild>
         
-        <Badge citation={citationSource} data-citation-trigger="true" data-citation-ref={data.ref} data-citation-id={data.citationId} data-citation-item-id={data.itemId} data-citation-type={data.type} data-citation-group-key={data.groupKey} data-citation-chunk-id={data.chunkId} aria-label={localize('shared:app_chat.citation.badge_aria', {
+        <Badge citation={citationSource} data-testid="citation-badge" data-citation-trigger="true" data-citation-ref={data.ref} data-citation-id={data.citationId} data-citation-item-id={data.itemId} data-citation-type={data.type} data-citation-group-key={data.groupKey} data-citation-chunk-id={data.chunkId} aria-label={localize('shared:app_chat.citation.badge_aria', {
             source: localize(getCitationSourceLabelKey(data.type)),
             index: data.label ?? '',
         })} onClick={handleCitationClick} onMouseEnter={() => {
@@ -181,7 +181,7 @@ const { normalizeCitationType, getLegacyCitationPreview, buildCitationPreview, i
         </Badge>
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Content side="top" align="start" sideOffset={8} avoidCollisions collisionPadding={16} data-citation-popover-surface data-citation-trigger="true" onMouseEnter={() => {
+        <Popover.Content side="top" align="start" sideOffset={8} avoidCollisions collisionPadding={16} data-testid="citation-card" data-citation-popover-surface data-citation-trigger="true" onMouseEnter={() => {
             if (!citationPreviewUsesHover)
                 return;
             handleOpenChange(true);

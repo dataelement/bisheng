@@ -446,6 +446,7 @@ const SelectVar = forwardRef<SelectVarHandle, SelectVarProps>(({
                 <div className="w-36 min-w-36 border-l first:border-none overflow-y-auto  scrollbar-hide">
                     {nodeTemps.map(item =>
                         <div
+                            data-testid={`flow-var-node-${item.id}`}
                             className={`${select[0] === item.id && 'bg-[#EBF0FF]'} relative flex justify-between w-full select-none items-center rounded-sm p-1.5 text-sm outline-none cursor-pointer hover:bg-[#EBF0FF] data-[focus=true]:bg-[#EBF0FF] dark:hover:bg-gray-700 dark:data-[focus=true]:bg-gray-700 data-[disabled]:pointer-events-none data-[disabled]:opacity-50`}
                             onMouseEnter={() => {
                                 setSelect([item.id, ''])
@@ -464,6 +465,7 @@ const SelectVar = forwardRef<SelectVarHandle, SelectVarProps>(({
                 {!!vars.length && <div className="w-36 min-w-36 border-l first:border-none overflow-y-auto scrollbar-hide">
                     {vars.map(v =>
                         <div
+                            data-testid={`flow-var-item-${v.value}`}
                             className={`${select[1] === v.value && 'bg-[#EBF0FF]'} relative flex justify-between w-full select-none items-center rounded-sm p-1.5 text-sm outline-none cursor-pointer hover:bg-[#EBF0FF] data-[focus=true]:bg-[#EBF0FF] dark:hover:bg-gray-700 dark:data-[focus=true]:bg-gray-700 data-[disabled]:pointer-events-none data-[disabled]:opacity-50`}
                             onClick={() => {
                                 if (v.param) return

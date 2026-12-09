@@ -166,6 +166,7 @@ const TabTools = ({ select = null, onSelect }: TabToolsProps) => {
                             className={`flex cursor-pointer items-center gap-2 rounded-md px-4 py-2 transition-all duration-200 hover:bg-muted-foreground/10 ${type === "" && "bg-muted-foreground/10"
                                 }`}
                             onClick={() => setType("")}
+                            data-testid="tool-category-builtin"
                         >
                             <Outlined.PeopleRound />
                             <span>{t("tools.builtinTools")}</span>
@@ -221,7 +222,7 @@ const TabTools = ({ select = null, onSelect }: TabToolsProps) => {
                         </Button>}
                     </div>
                     {
-                        !loading && <Accordion type="single" collapsible className="w-full">
+                        !loading && <Accordion type="single" collapsible className="w-full" data-testid="tool-list">
                             {options.length ? (
                                 options.map((el) => (
                                     <ToolItem

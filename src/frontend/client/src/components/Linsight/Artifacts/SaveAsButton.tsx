@@ -187,6 +187,7 @@ export function SaveAsButton({ file, versionId, variant = 'labeled', className, 
         <button
             type="button"
             disabled={busy || saving}
+            data-testid="artifact-save-as"
             title={label}
             aria-label={label}
             className={cn(TRIGGER_BASE, TRIGGER_VARIANT[variant], className)}
@@ -224,18 +225,18 @@ export function SaveAsButton({ file, versionId, variant = 'labeled', className, 
                     <>
                         {isMarkdown ? (
                             <>
-                                <DropdownItem icon={<Outlined.FileEditing />} onSelect={handleDownloadOriginal}>
+                                <DropdownItem icon={<Outlined.FileEditing />} onSelect={handleDownloadOriginal} data-testid="artifact-download-md">
                                     {localize('com_linsight.downloadAs', { format: 'Markdown' })}
                                 </DropdownItem>
-                                <DropdownItem icon={<Outlined.FilePdf />} onSelect={() => handleExport('pdf')}>
+                                <DropdownItem icon={<Outlined.FilePdf />} onSelect={() => handleExport('pdf')} data-testid="artifact-download-pdf">
                                     {localize('com_linsight.downloadAs', { format: 'PDF' })}
                                 </DropdownItem>
-                                <DropdownItem icon={<Outlined.FileWord />} onSelect={() => handleExport('docx')}>
+                                <DropdownItem icon={<Outlined.FileWord />} onSelect={() => handleExport('docx')} data-testid="artifact-download-docx">
                                     {localize('com_linsight.downloadAs', { format: 'Docx' })}
                                 </DropdownItem>
                             </>
                         ) : (
-                            <DropdownItem icon={<Outlined.Download />} onSelect={handleDownloadOriginal}>
+                            <DropdownItem icon={<Outlined.Download />} onSelect={handleDownloadOriginal} data-testid="artifact-download-original">
                                 {localize('com_linsight.downloadToLocal')}
                             </DropdownItem>
                         )}

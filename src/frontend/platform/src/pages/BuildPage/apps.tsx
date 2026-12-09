@@ -373,7 +373,7 @@ export default function Apps() {
     return <div className="h-full relative">
         <div className="px-10 py-10 h-full overflow-y-scroll scrollbar-hide relative bg-[#f8f8f8] dark:bg-background-main border-t">
             <div className="flex gap-4">
-                <SearchInput className="w-64" placeholder={t('build.searchApp')} onChange={(e) => search(e.target.value)}></SearchInput>
+                <SearchInput className="w-64" data-testid="build-app-search" placeholder={t('build.searchApp')} onChange={(e) => search(e.target.value)}></SearchInput>
                 <SelectType all includeHosted={hostedAppEnabled} onChange={(v) => {
                     tempTypeRef.current = v
                     setTypeFilter(v)
@@ -412,6 +412,7 @@ export default function Apps() {
                                 <CardComponent<FlowType>
                                     data={null}
                                     type='assist'
+                                    testId="app-create-card"
                                     title={t('log.createBuild')}
                                     description={(<>
                                         <p><p>{t('build.provideSceneTemplates')}</p></p>
@@ -447,6 +448,7 @@ export default function Apps() {
                                     key={item.id}
                                     data={item}
                                     id={item.id}
+                                    testId="build-app-card"
                                     logo={<AppAvator id={item.name} flowType={item.flow_type} url={item.logo} />}
                                     type={TypeNames[item.flow_type]}
                                     edit={canEdit(item)}

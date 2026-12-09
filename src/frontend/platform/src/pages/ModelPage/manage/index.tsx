@@ -178,7 +178,7 @@ function ManagementContent() {
                 <div>
                 </div>
                 <div className="flex gap-4">
-                    {canManage && <Button onClick={() => setSystemModel(true)} variant="filled"
+                    {canManage && <Button onClick={() => setSystemModel(true)} variant="filled" data-testid="model-system-settings"
                         className="gap-1" color="default">
                         <Outlined.Setting />
                         {t('model.systemModelSettings')}

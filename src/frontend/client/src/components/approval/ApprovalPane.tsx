@@ -366,12 +366,12 @@ export function ApprovalPane({
                   items={
                     activeTab === "my_tasks"
                       ? [
-                          { key: "pending_me", label: localize("com_approval_task_filter_pending") },
-                          { key: "processed", label: localize("com_approval_task_filter_processed") },
+                          { key: "pending_me", testId: "approval-filter-pending", label: localize("com_approval_task_filter_pending") },
+                          { key: "processed", testId: "approval-filter-processed", label: localize("com_approval_task_filter_processed") },
                         ]
                       : [
-                          { key: "in_progress", label: localize("com_approval_status_pending") },
-                          { key: "completed", label: localize("com_approval_tab_completed") },
+                          { key: "in_progress", testId: "approval-filter-in-progress", label: localize("com_approval_status_pending") },
+                          { key: "completed", testId: "approval-filter-completed", label: localize("com_approval_tab_completed") },
                         ]
                   }
                   activeKey={activeTab === "my_tasks" ? taskFilter : requestsFilter}
@@ -414,7 +414,7 @@ export function ApprovalPane({
                     ? filteredTaskItems.map((item) => {
                         const id = getId(item, "task");
                         return (
-                          <button key={`t-${id}`} type="button"
+                          <button key={`t-${id}`} type="button" data-testid="approval-task-item" data-status={item.status}
                             className={cn("mt-2 w-full rounded-lg border px-4 py-3 text-left transition-colors",
                               selectedTaskId === id ? "border-transparent bg-fill-2" : "border-transparent bg-white hover:bg-fill-1")}
                             onClick={() => id && openTask(id)}>
@@ -439,7 +439,7 @@ export function ApprovalPane({
                     : filteredRequestItems.map((item) => {
                         const id = getId(item, "instance");
                         return (
-                          <button key={`r-${id}`} type="button"
+                          <button key={`r-${id}`} type="button" data-testid="approval-request-item" data-status={item.status}
                             className={cn("mt-2 w-full rounded-lg border px-4 py-3 text-left transition-colors",
                               selectedInstanceId === id ? "border-transparent bg-fill-2" : "border-transparent bg-white hover:bg-fill-1")}
                             onClick={() => id && openRequest(id)}>
@@ -501,12 +501,12 @@ export function ApprovalPane({
                   <div className="flex items-center justify-end gap-3">
                   {isTaskPending && (
                     <>
-                      <button type="button" disabled={actionLoading || !decisionComment.trim()}
+                      <button type="button" disabled={actionLoading || !decisionComment.trim()} data-testid="approval-reject"
                         className="inline-flex h-8 flex-1 items-center justify-center rounded-md border border-[#f53f3f] px-4 text-[14px] font-normal text-[#f53f3f] hover:bg-[#fff2f0] disabled:opacity-60 md:flex-none"
                         onClick={() => runTaskDecision("reject")}>
                         {localize("com_approval_action_reject")}
                       </button>
-                      <button type="button" disabled={actionLoading}
+                      <button type="button" disabled={actionLoading} data-testid="approval-approve"
                         className="inline-flex h-8 flex-1 items-center justify-center rounded-md bg-blue-500 px-4 text-[14px] font-normal text-white hover:bg-blue-600 disabled:opacity-60 md:flex-none btn-brand-primary"
                         onClick={() => runTaskDecision("approve")}>
                         {localize("com_approval_action_approve")}

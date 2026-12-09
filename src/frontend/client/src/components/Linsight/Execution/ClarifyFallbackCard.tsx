@@ -86,6 +86,7 @@ export function ClarifyFallbackCard({ data, disabled = false, onSubmit }: Clarif
                     type="button"
                     disabled={disabled || submitted}
                     onClick={handleSkip}
+                    data-testid="clarify-skip-start"
                     className="h-10 flex-1 rounded-xl bg-[#F5F7FA] text-sm font-medium text-text-1 hover:bg-[#EEF0F4] disabled:opacity-50 transition-colors"
                 >
                     {localize('com_linsight_clarify_skip_start')}

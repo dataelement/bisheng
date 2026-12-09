@@ -108,7 +108,7 @@ function ConvoOptions({
           onCloseAutoFocus={handleMenuCloseAutoFocus}
           menu={
             <>
-              <DropdownItem icon={<Outlined.Edit />} onSelect={renameHandler}>
+              <DropdownItem icon={<Outlined.Edit />} onSelect={renameHandler} data-testid="convo-menu-rename">
                 {localize("com_ui_rename")}
               </DropdownItem>
                 <DropdownSub label={localize("com_workbench_sidebar.move_to_project")} icon={<Outlined.MoveToFolder />}>
@@ -131,7 +131,7 @@ function ConvoOptions({
                   )}
                 </DropdownSub>
               <DropdownSeparator />
-              <DropdownItem danger icon={<Outlined.Delete />} onSelect={handleDelete}>
+              <DropdownItem danger icon={<Outlined.Delete />} onSelect={handleDelete} data-testid="convo-menu-delete">
                 {localize("com_ui_delete")}
               </DropdownItem>
             </>
@@ -141,6 +141,7 @@ function ConvoOptions({
             ref={triggerRef}
             type="button"
             id={`conversation-menu-${conversationId}`}
+            data-testid="convo-menu"
             aria-label={localize("com_nav_convo_menu_options")}
             className={cn(
               SIDEBAR_ICON_BUTTON_CLASS_NAME,

@@ -196,6 +196,8 @@ export interface DropdownItemProps {
   /** Runs on selection; use onCloseAutoFocus on Dropdown to hand focus off after dismissal. */
   onSelect?: () => void;
   className?: string;
+  /** Stable hook for UI smoke scripts; not rendered visually. */
+  'data-testid'?: string;
 }
 
 /** §5 — red text and icon; hover goes to a red tint, never to gray. */
@@ -234,6 +236,7 @@ export const DropdownItem = React.forwardRef<HTMLDivElement, DropdownItemProps>(
       onCheckedChange,
       onSelect,
       className,
+      'data-testid': testId,
     },
     ref,
   ) {
@@ -252,6 +255,7 @@ export const DropdownItem = React.forwardRef<HTMLDivElement, DropdownItemProps>(
           disabled={disabled}
           onSelect={onSelect}
           className={itemClass}
+          data-testid={testId}
         >
           {body}
         </DropdownMenuPrimitive.Item>
@@ -263,6 +267,7 @@ export const DropdownItem = React.forwardRef<HTMLDivElement, DropdownItemProps>(
           onCheckedChange={onCheckedChange}
           onSelect={onSelect}
           className={itemClass}
+          data-testid={testId}
         >
           {body}
         </DropdownMenuPrimitive.CheckboxItem>

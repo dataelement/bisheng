@@ -77,10 +77,11 @@ function ModelRow({ model, canEdit, probing, onToggle, onVerify }: ModelRowProps
         }
     }
 
-    return <TableRow>
-        <TableCell>{model.model_name}</TableCell>
-        <TableCell>{model.model_type}</TableCell>
-        <TableCell>
+    return <TableRow data-testid="model-row">
+        <TableCell data-testid="model-row-name">{model.model_name}</TableCell>
+        <TableCell data-testid="model-row-type">{model.model_type}</TableCell>
+        {/* data-status lets smoke scripts assert availability without reading translated copy. */}
+        <TableCell data-testid="model-row-status" data-status={probing && model.status === 2 ? 'checking' : model.status}>
             <div className="flex items-center gap-2">
                 {probing && model.status === 2
                     ? <span className="inline-flex items-center gap-1 text-text-3"><LoadingState size="inline" />{t('model.modelStatusChecking')}</span>
@@ -90,7 +91,7 @@ function ModelRow({ model, canEdit, probing, onToggle, onVerify }: ModelRowProps
                 {model.status === 1 && model.remark && <Tooltip content={model.remark}>
                     <Button variant="ghost" size="icon" aria-label={model.remark}><Outlined.Question className="size-3.5 text-text-3" /></Button>
                 </Tooltip>}
-                {canEdit && <Button variant="link" size="small" loading={verifying} disabled={verifying} onClick={handleVerify}>
+                {canEdit && <Button variant="link" size="small" loading={verifying} disabled={verifying} onClick={handleVerify} data-testid="model-row-verify">
                     {t('model.updateStatus')}
                 </Button>}
             </div>
@@ -110,14 +111,14 @@ export function ModelProviderRow({ data, canManage, probing, onModel, onToggle, 
     const canEdit = canManage && !data.is_root_shared_readonly
 
     return <TooltipProvider>
-        <div className="text-sm bs-table-row">
+        <div className="text-sm bs-table-row" data-testid="model-provider">
             <div className="grid grid-cols-2 items-center mt-1 mx-2 min-h-[52px] cursor-pointer rounded-sm hover:bg-fill-2"
                 onClick={(event) => {
                     if (event.target instanceof Element && event.target.closest('button')) return;
                     setExpanded((previous) => !previous);
                 }}>
                 <div className="bs-table-td h-full p-2 flex items-center gap-3 font-medium first:rounded-l-md last:rounded-r-md">
-                    <Button variant="ghost" className="bg-transparent hover:bg-transparent" aria-label={data.name} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+                    <Button variant="ghost" className="bg-transparent hover:bg-transparent" aria-label={data.name} aria-expanded={expanded} onClick={() => setExpanded(!expanded)} data-testid="model-provider-toggle">
                         {expanded ? <Outlined.Down className="size-4" /> : <Outlined.Right className="size-4" />}
                         {data.name}
                     </Button>

@@ -200,6 +200,7 @@ export default function Conversation({
   return (
     <div
       data-active={isActiveConvo}
+      data-testid="convo-row"
       onPointerEnter={titleReveal.reveal} onPointerLeave={titleReveal.reset}
       onFocus={titleReveal.reveal} onBlur={titleReveal.reset}
       className={cn(
@@ -234,6 +235,7 @@ export default function Conversation({
             onChange={(e) => setTitleInput(e.target.value)}
             onKeyDown={handleKeyDown}
             onBlur={handleRenameBlur}
+            data-testid="convo-rename-input"
             aria-label={`${localize("com_ui_rename")} ${localize(
               "com_ui_chat"
             )}`}

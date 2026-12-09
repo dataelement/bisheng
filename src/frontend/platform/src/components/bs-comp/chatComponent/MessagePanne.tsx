@@ -17,7 +17,7 @@ export default function MessagePanne({ canExecute = false, mark = false, logo, u
         canLoadOlder: typeof loadMore === 'function' && !running && !historyEnd, onLoadOlder: () => loadMore?.() });
 
     const messagesList = [...hisMessages, ...messages]
-    return <div id="message-panne" ref={messagesRef} className="h-full overflow-y-auto scrollbar-hide pt-12 pb-60">
+    return <div id="message-panne" data-testid="chat-message-list" ref={messagesRef} className="h-full overflow-y-auto scrollbar-hide pt-12 pb-60">
         <PlatformConversationMessages mode="assistant" sessionKey={chatId}
             messages={guideWord ? [{ category: 'guide_word', message: guideWord }, ...messagesList] : messagesList}
             canExecute={canExecute} canAnnotate={mark} logo={logo} title={chat?.name ?? ''} runCatalog={chat} userName={useName} version={version} onMarkClick={onMarkClick} />

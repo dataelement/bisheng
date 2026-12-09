@@ -60,6 +60,7 @@ export function AppSearchBar({ query, onSearch, debounceMs = 300, forceExpanded 
       showClearButton={forceExpanded || isMobileLayout}
       value={localValue}
       onChange={handleChange}
+      data-testid="app-search"
       placeholder={localize('com_app_search_placeholder')}
       titleWhenCollapsed={localize('com_app_search_by_name')}
       expandedWidthClassName={

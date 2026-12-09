@@ -42,6 +42,7 @@ export function ResultPanel({ children, messageId, liked, allowFeedback, onLiked
     return (
         <div
             data-slot="execution-result"
+            data-testid="task-result"
             className="mt-6 text-sm"
             style={{ color: INK }}
         >

@@ -39,6 +39,8 @@ interface LazyDepartmentTreeProps {
   /** Drive scrollTop from wheel deltas. Needed when nested in a Radix Popover/
    *  Dialog whose react-remove-scroll preventDefaults native wheel scrolling. */
   wheelScrollFix?: boolean
+  /** Stable hook for UI smoke scripts on the tree container. */
+  testId?: string
 }
 
 interface RowProps {
@@ -109,6 +111,7 @@ function Row({ node, depth, searchMode, props }: RowProps) {
     <div>
       <div
         data-depth={depth}
+        data-testid="dept-tree-row"
         className={cn(
           "group flex items-center rounded-md py-1.5 pl-1.5 pr-2 text-sm hover:bg-accent",
           onSelect && !disabled && "cursor-pointer",
@@ -177,7 +180,7 @@ function DepartmentTreeRetry({ controller, parentId, depth }: DepartmentTreeRetr
 }
 
 export function LazyDepartmentTree(props: LazyDepartmentTreeProps) {
-  const { controller, variant, revealKey, showSearch = true, searchPlaceholder, className, emptyHint, wheelScrollFix } = props
+  const { controller, variant, revealKey, showSearch = true, searchPlaceholder, className, emptyHint, wheelScrollFix, testId } = props
   const { t } = useTranslation()
 
   const browseRoots = useMemo(
@@ -202,7 +205,7 @@ export function LazyDepartmentTree(props: LazyDepartmentTreeProps) {
   } : undefined
 
   return (
-    <div className={cn("flex flex-1 flex-col overflow-hidden", className)}>
+    <div className={cn("flex flex-1 flex-col overflow-hidden", className)} data-testid={testId}>
       {showSearch && (
         <SearchInput placeholder={searchPlaceholder ?? t("bs:subjectSearch.departmentPlaceholder")} {...controller.searchInputProps} className="mb-2 shrink-0" />
       )}

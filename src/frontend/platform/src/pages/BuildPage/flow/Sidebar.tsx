@@ -165,6 +165,7 @@ export default function Sidebar({ dropdown = false, disabledNodes = [], onInitSt
                     <>{
                             nodeTemps.map((item, index) =>
                                 <SharedTooltip key={item.type} side="right" content={<><div className="max-w-96 text-left break-all whitespace-normal">{item.desc}</div></>}><span tabIndex={0} className="block w-full"><div key={item.type}
+                                            data-testid={`flow-palette-${item.type}`}
                                             className={`flex gap-2 items-center p-2 cursor-pointer border border-transparent rounded-md hover:border-gray-200 dark:hover:border-gray-800`}
                                             onMouseEnter={(event) => {
                                                 // 如果正在拖拽，不移除hover样式

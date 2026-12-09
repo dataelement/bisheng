@@ -164,6 +164,7 @@ export const ConfirmProvider = ({ children }: { children: React.ReactNode }) => 
                         {!options.hideCancel && <AlertDialogCancel
                             onClick={handleCancel}
                             disabled={submitting}
+                            data-testid="confirm-dialog-cancel"
                             className="mt-0 h-8 flex-1 rounded-md border-border-base bg-transparent px-4 text-sm font-normal text-text-1 hover:bg-fill-1 focus:ring-0 focus:ring-offset-0 focus-visible:ring-2 focus-visible:ring-gray-400 focus-visible:ring-offset-2 sm:mt-0 sm:flex-none"
                         >
                             {options.cancelText || defaultCancel}
@@ -176,12 +177,14 @@ export const ConfirmProvider = ({ children }: { children: React.ReactNode }) => 
                                 loading={submitting}
                                 disabled={submitting}
                                 onClick={handleSubmit}
+                                data-testid="confirm-dialog-ok"
                             >
                                 {options.confirmText || defaultConfirm}
                             </Button>
                         ) : (
                             <AlertDialogAction
                                 onClick={handleConfirm}
+                                data-testid="confirm-dialog-ok"
                                 className={`h-8 flex-1 rounded-md px-4 text-sm font-normal text-white focus:ring-0 focus:ring-offset-0 focus-visible:ring-2 focus-visible:ring-gray-400 focus-visible:ring-offset-2 sm:flex-none ${confirmColor}`}
                             >
                                 {options.confirmText || defaultConfirm}

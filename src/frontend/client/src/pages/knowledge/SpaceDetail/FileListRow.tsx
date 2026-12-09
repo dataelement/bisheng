@@ -382,6 +382,8 @@ export function FileListRow({
   return (
     <div
       data-knowledge-file-item
+      data-testid="kspace-file"
+      data-status={file.status}
       draggable={rowDraggable && !isCreating && !isRenaming && !isUploading}
       onDragStart={rowDraggable ? onRowDragStart : undefined}
       onDragOver={isFolder && !isUploadingFolderPlaceholder ? onFolderDragOver : undefined}

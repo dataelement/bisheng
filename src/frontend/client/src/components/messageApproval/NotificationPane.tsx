@@ -184,7 +184,7 @@ export function NotificationPane({ open, onOpenApprovalCenter, onUnreadMaybeChan
           </div>
         ) : (
           <>
-            <div className="flex flex-col gap-2">
+            <div className="flex flex-col gap-2" data-testid="notification-list">
               {notifications.map((notification) => (
                 <NotificationRow
                   key={notification.id}

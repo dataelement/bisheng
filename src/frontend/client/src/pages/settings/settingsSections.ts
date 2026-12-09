@@ -17,6 +17,8 @@ export interface SettingsNavItem {
   key: SettingsPageSection;
   labelKey: string;
   icon: ComponentType<{ className?: string }>;
+  /** Stable hook for UI smoke scripts. */
+  testId: string;
 }
 
 export interface SettingsNavGroup {
@@ -29,19 +31,19 @@ export const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
   {
     labelKey: "com_settings_group_personal",
     items: [
-      { key: "account", labelKey: "com_account_info_title", icon: Outlined.PeopleEdit },
-      { key: "ai-access", labelKey: "com_ai_access.title", icon: Outlined.Send },
-      { key: "memory", labelKey: "memory.nav_title", icon: Outlined.Bulb },
-      { key: "desktop", labelKey: "dsh_title", icon: Outlined.DeviceDesktopExchange },
-      { key: "general", labelKey: "com_settings_general", icon: Outlined.Setting },
+      { key: "account", labelKey: "com_account_info_title", icon: Outlined.PeopleEdit, testId: "settings-nav-account" },
+      { key: "ai-access", labelKey: "com_ai_access.title", icon: Outlined.Send, testId: "settings-nav-ai-access" },
+      { key: "memory", labelKey: "memory.nav_title", icon: Outlined.Bulb, testId: "settings-nav-memory" },
+      { key: "desktop", labelKey: "dsh_title", icon: Outlined.DeviceDesktopExchange, testId: "settings-nav-desktop" },
+      { key: "general", labelKey: "com_settings_general", icon: Outlined.Setting, testId: "settings-nav-general" },
     ],
   },
   {
     labelKey: "com_settings_group_messages",
     items: [
-      { key: "my-tasks", labelKey: "com_approval_my_approval", icon: Outlined.ApprovalTodo },
-      { key: "my-requests", labelKey: "com_approval_my_requests", icon: Outlined.ApprovalSubmitted },
-      { key: "notifications", labelKey: "com_message_approval_notifications", icon: Outlined.Bell },
+      { key: "my-tasks", labelKey: "com_approval_my_approval", icon: Outlined.ApprovalTodo, testId: "settings-nav-my-tasks" },
+      { key: "my-requests", labelKey: "com_approval_my_requests", icon: Outlined.ApprovalSubmitted, testId: "settings-nav-my-requests" },
+      { key: "notifications", labelKey: "com_message_approval_notifications", icon: Outlined.Bell, testId: "settings-nav-notifications" },
     ],
   },
 ];
