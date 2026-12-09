@@ -19,7 +19,7 @@ from bisheng.selfcheck.domain import registry
 CHECKLIST_DIR = Path(__file__).resolve().parents[4] / "docs" / "deploy-checklist" / "v3.2.0"
 REGISTERED_TIERS = {"probe", "smoke", "ui"}
 # Remove a prefix when its Wave 3 domain task (T014-T020) registers all of its required items.
-PENDING_DOMAINS = {"INF", "IAM", "MDL", "KB", "APP", "WS", "OPN"}
+PENDING_DOMAINS: set[str] = set()
 
 
 def _items() -> dict[str, dict]:
