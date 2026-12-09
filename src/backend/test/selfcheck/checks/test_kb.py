@@ -617,19 +617,23 @@ async def test_kb021_imports_two_rows_through_the_celery_path(ctx, monkeypatch):
 
 async def test_kb025_dataset_create_list_and_delete(ctx, monkeypatch):
     from bisheng.api.services.dataset_service import DatasetService
+    from bisheng.database.models.dataset import DatasetDao
 
     store = {}
 
-    def create(user_id, data):
-        assert data.name == f"{PREFIX}_ds" and data.file_url is None
-        store[1] = SimpleNamespace(id=1, name=data.name, user_id=user_id)
+    # Fake only the DAO, so the real create_dataset validation runs (run 1: DatasetCreate user_id required).
+    def insert(row):
+        assert row.name == f"{PREFIX}_ds" and row.user_id == ctx.bot.user_id
+        store[1] = SimpleNamespace(id=1, name=row.name, user_id=row.user_id, object_name=None)
         return store[1]
 
     async def no_sweep(fn, bot):
         pass
 
     monkeypatch.setattr(s, "safe_sweep", no_sweep)
-    monkeypatch.setattr(DatasetService, "create_dataset", create)
+    monkeypatch.setattr(DatasetDao, "get_dataset_by_name", lambda name: None)
+    monkeypatch.setattr(DatasetDao, "insert", insert)
+    monkeypatch.setattr(DatasetDao, "update", lambda row: row)
     monkeypatch.setattr(
         DatasetService, "build_dataset_list", lambda page, limit, keyword: (list(store.values()), len(store))
     )
