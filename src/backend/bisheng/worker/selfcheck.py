@@ -4,7 +4,9 @@ Deployment-level: the run task executes in the root tenant; the heartbeat and pr
 """
 
 import os
+import shutil
 import socket
+import subprocess
 import time
 import uuid
 from collections.abc import Callable
@@ -78,10 +80,29 @@ def _probe_redis() -> str:
     return "redis reachable"
 
 
+def _probe_libreoffice() -> str:
+    from bisheng.knowledge.rag.pipeline.loader.utils.libreoffice_converter import get_libreoffice_path
+
+    path = get_libreoffice_path()
+    if not path:
+        raise FileNotFoundError("LibreOffice (soffice) is not installed")
+    out = subprocess.run([path, "--version"], capture_output=True, text=True, timeout=30, check=True)
+    return out.stdout.strip()[:100]
+
+
+def _probe_ffmpeg() -> str:
+    path = shutil.which("ffmpeg")
+    if not path:
+        raise FileNotFoundError("ffmpeg is not installed")
+    return path
+
+
 # item_id -> probe run on the local node; return a detail string, raise on failure.
 NODE_PROBES: dict[str, Callable[[], str]] = {
     "data_dir_writable": _probe_data_dir_writable,
     "redis_ping": _probe_redis,
+    "libreoffice": _probe_libreoffice,
+    "ffmpeg": _probe_ffmpeg,
 }
 
 
