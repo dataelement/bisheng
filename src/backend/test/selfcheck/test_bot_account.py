@@ -106,6 +106,8 @@ def world(monkeypatch):
     monkeypatch.setattr(mod, "grant_policy_bindings", grant)
     monkeypatch.setattr(mod, "replace_policy_bindings", replace)
     monkeypatch.setattr(mod.UserPayload, "init_login_user", init_login_user)
+    # Check domains register sweepers on import; this suite covers only the bot account's own.
+    monkeypatch.setattr(Cleanup, "_sweepers", {"service_account": mod._sweep_service_accounts})
 
     # Service accounts and keys.
     async def sa_create(operator, data):
