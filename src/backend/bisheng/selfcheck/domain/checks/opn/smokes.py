@@ -58,7 +58,8 @@ async def operation_log(ctx):
         object_type=ObjectType.NONE.value,
         note=note,
     )
-    resp = await AuditLogService.get_audit_log(admin, None, None, started, None, None, None, 1, AUDIT_PAGE, note=note)
+    # Same argument shapes as GET /audit: empty filter lists, not None.
+    resp = await AuditLogService.get_audit_log(admin, [], [], started, None, None, None, 1, AUDIT_PAGE, note=note)
     data = getattr(resp, "data", None) or {}
     if not isinstance(data, dict) or not data.get("total"):
         return Outcome(
@@ -67,7 +68,7 @@ async def operation_log(ctx):
             "通常是数据库表结构没有升级到当前版本, 请重新执行数据库迁移。",
             failed_step="query",
         )
-    await AuditLogService.export_audit_log(admin, None, None, started, None, None, None, note=note)
+    await AuditLogService.export_audit_log(admin, [], [], started, None, None, None, note=note)
     await AuditLogService.get_audit_scope(admin)
     ctx.register_cleanup("audit_log", note, _kept_audit_log)
     return None

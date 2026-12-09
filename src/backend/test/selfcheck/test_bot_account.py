@@ -93,7 +93,9 @@ def world(monkeypatch):
         w.bindings[user_id] = (w.bindings[user_id] - set(replace_ids)) | set(picked)
 
     async def init_login_user(user_id, user_name, **kwargs):
-        return SimpleNamespace(user_id=user_id, user_name=user_name, tenant_id=1, is_global_super=False)
+        return SimpleNamespace(
+            user_id=user_id, user_name=user_name, tenant_id=1, token_version=0, is_global_super=False
+        )
 
     monkeypatch.setattr(mod.UserDao, "aget_users_by_username", by_username)
     monkeypatch.setattr(mod.UserDao, "aget_login_candidates_by_account", login_candidates)
@@ -179,6 +181,15 @@ async def test_first_run_creates_the_bot_with_a_random_unstored_password(world):
     # Only the hash is stored, and it is not the hash of a guessable value.
     assert re.fullmatch(r"[0-9a-f]{32}", bot.password)
     assert world.bindings[bot.user_id] == {DefaultRole}
+
+
+async def test_acquired_bot_carries_a_web_session_reference(world):
+    """Knowledge processing jobs refuse a web identity without one (KB-024 run 1)."""
+    from bisheng.knowledge.application.processing_identity import _web_reference
+
+    user = await BotAccount.acquire(RUN_ID)
+
+    assert _web_reference(user._runtime_credential_reference, user)["kind"] == "web_session"
 
 
 async def test_two_creations_use_different_passwords(world):

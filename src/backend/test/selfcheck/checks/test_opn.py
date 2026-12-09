@@ -655,11 +655,17 @@ def audit(monkeypatch):
     def record(**kwargs):
         state.rows.append(kwargs)
 
-    async def get_audit_log(login_user, *args, note=None):
+    def endpoint_shape(group_ids, operator_ids):
+        # GET /audit always passes lists; _prepare_audit_query calls list(group_ids) (run 1: None raised TypeError).
+        assert isinstance(group_ids, list) and isinstance(operator_ids, list)
+
+    async def get_audit_log(login_user, group_ids, operator_ids, *args, note=None, **kwargs):
+        endpoint_shape(group_ids, operator_ids)
         total = sum(1 for row in state.rows if note in row["note"])
         return SimpleNamespace(data={"data": [], "total": total})
 
-    async def export(login_user, *args, note=None):
+    async def export(login_user, group_ids, operator_ids, *args, note=None, **kwargs):
+        endpoint_shape(group_ids, operator_ids)
         state.exported += 1
         return [], 0
 

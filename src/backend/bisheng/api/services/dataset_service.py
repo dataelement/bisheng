@@ -34,8 +34,8 @@ class DatasetService(BaseService):
     @classmethod
     def create_dataset(cls, user_id: int, data: CreateDatasetParam):
         """Create Dataset"""
-        dataset_insert = DatasetCreate.validate(data)
-        dataset_insert.user_id = user_id
+        # user_id has no default on DatasetBase, so it must be passed in, not set after validation.
+        dataset_insert = DatasetCreate(user_id=user_id, name=data.name, description=data.description)
         isExist = DatasetDao.get_dataset_by_name(data.name)
         if isExist:
             raise DatasetNameExistsError()

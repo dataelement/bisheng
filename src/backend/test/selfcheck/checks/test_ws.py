@@ -883,6 +883,14 @@ async def test_ws024_and_ws033_assistant_round_trip(assistants, ctx):
     assert assistants.statuses[-1] == apps.ASSISTANT_OFFLINE and assistants.deleted == ["a1"]
 
 
+async def test_ws024_assistant_name_differs_from_app013(assistants, monkeypatch, ctx):
+    """Run 1: both used "<prefix>_assistant", so create_assistant raised AssistantNameRepeatError."""
+    names = []
+    monkeypatch.setattr(apps, "create_assistant", lambda bot, name, model: returns(names.append(name) or "a1")())
+    assert await apps.ws_024_app_center(ctx) is None
+    assert names[0].startswith(ctx.prefix) and names[0] != f"{ctx.prefix}_assistant"
+
+
 async def test_ws024_and_ws033_failures(assistants, monkeypatch, ctx):
     assert (await apps.ws_033_app_chat(ctx)).failed_step == "准备"
     assistants.visible = False
