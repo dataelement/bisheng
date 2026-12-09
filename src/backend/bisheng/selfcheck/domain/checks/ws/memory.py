@@ -13,6 +13,10 @@ from bisheng.selfcheck.domain.registry import Outcome, check
 SCAN_MARK_KEY = "memory:scan:last"
 # The scan mark lives scan_interval minutes minus 5 s and Beat fires every 60 s.
 SCAN_RETRY_SECONDS = 70
+# The first write on a fresh install also creates the ES index and the Milvus collection inside the
+# product's 3 s index budget, so it can stay pending for the hourly reconcile. Index again as reconcile does.
+INDEX_RETRIES = 3
+INDEX_RETRY_PAUSE = 3.0
 
 
 # ---- adapters (tests replace these) -------------------------------------------
@@ -89,10 +93,18 @@ async def ws_008_memory_write(ctx):
     if result.item_id not in {item.id for item in await service.list(mctx)}:
         return Outcome("fail", "写入的记忆没有出现在记忆列表中。请查看 backend 日志。", "记忆列表")
     items = await service.get_items(mctx, [result.item_id])
+    for _ in range(INDEX_RETRIES):
+        if not items or items[0].index_state == "ok":
+            break
+        # A cancelled Milvus write keeps running in its thread; give it time to finish creating the collection.
+        await asyncio.sleep(INDEX_RETRY_PAUSE)
+        await service.index_items(mctx, items)
+        items = await service.get_items(mctx, [result.item_id])
     if not items or items[0].index_state != "ok":
         return Outcome(
             "fail",
-            "记忆已保存, 但没有写进检索索引(ES 或 Milvus)。请确认默认 embedding 模型能调通, 并查看 backend 日志。",
+            f"记忆已保存, 但重试 {INDEX_RETRIES} 次仍没有写进检索索引(ES 或 Milvus), 每次写索引限时 3 秒。"
+            "请确认默认 embedding 模型能调通, 并查看 backend 日志。",
             "建索引",
         )
     hits = await search_service().search(mctx, ctx.prefix)
