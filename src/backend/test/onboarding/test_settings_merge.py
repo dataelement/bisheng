@@ -143,3 +143,19 @@ def test_key_outside_whitelist_is_rejected_before_writing(store, bad_key):
     assert store.audits == []
     store.redis.delete.assert_not_called()
     assert store.row.value == SAMPLE
+
+
+def test_empty_value_and_missing_key_are_written(store):
+    store.row.value = "env:\n  office_url:\n  show: True # keep\n"
+    settings_merge.merge_settings({"env.office_url": "http://oo:8701", "office_jwt_secret": "s"}, OPERATOR)
+
+    new = store.saved[0]
+    assert yaml.safe_load(new) == {"env": {"office_url": "http://oo:8701", "show": True}, "office_jwt_secret": "s"}
+    assert "# keep" in new
+
+
+@pytest.mark.parametrize("value", [1.5, {"a": 1}, [1]])
+def test_non_scalar_or_float_value_is_rejected(store, value):
+    with pytest.raises(OnboardingSettingKeyNotAllowedError):
+        settings_merge.merge_settings({"password_conf.max_error_times": value}, OPERATOR)
+    assert store.saved == []
