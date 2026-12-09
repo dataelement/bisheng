@@ -10,6 +10,10 @@ from bisheng.selfcheck.ui_checks.ctx import CaseFailed
 CODE_TOOL = "bisheng_code_interpreter"
 MODES = ("local", "container", "e2b")
 TEST_TIMEOUT_MS = 60_000
+NO_ENDPOINT = (
+    "代码执行方式是「沙箱运行」, 但没有可测试的沙箱地址: 页面和部署配置都没有填写沙箱服务地址。"
+    "请确认代码执行沙箱 (code-runner) 已部署, 并在部署配置 SANDBOX_CONF__ENDPOINTS 中填写它的地址"
+)
 
 
 @ui_check("INF-045", "E2E-006", needs=("APP-002",), timeout=150)
@@ -33,7 +37,17 @@ def code_sandbox_connection(ui):
     with ui.step("测试沙箱连接"):
         page.get_by_test_id("sandbox-test-connection").click()
         results = page.get_by_test_id("sandbox-test-results")
-        results.wait_for(timeout=TEST_TIMEOUT_MS)
+        empty = page.get_by_test_id("sandbox-test-empty")
+        error = page.get_by_test_id("sandbox-test-error")
+        # The test ends in one of three outcomes; each is a result the page shows, not a timeout.
+        results.or_(empty).or_(error).first.wait_for(timeout=TEST_TIMEOUT_MS)
+        if empty.count():
+            page.keyboard.press("Escape")
+            raise CaseFailed(NO_ENDPOINT, "测试沙箱连接")
+        if error.count():
+            message = error.inner_text().strip()
+            page.keyboard.press("Escape")
+            raise CaseFailed(f"测试沙箱连接时出错: {message}", "测试沙箱连接")
         items = results.locator("li")
         bad = [
             items.nth(i).inner_text()

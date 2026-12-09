@@ -131,7 +131,7 @@ export default function Panne({ flow, preFlow }: { flow: WorkFlow, preFlow: stri
                 className="h-full flex flex-1 bg-gray-50"
                 tabIndex={-1}
                 ref={keyBoardPanneRef}>
-                <div className="size-full" ref={reactFlowWrapper}>
+                <div className="size-full" ref={reactFlowWrapper} data-testid="flow-canvas">
                     <div className="size-full">
                         <ReactFlow
                             key={flowKey}

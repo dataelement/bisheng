@@ -83,6 +83,7 @@ function Row({ node, depth, searchMode, props }: RowProps) {
       <TreeNavigationNode
         name={label}
         depth={depth}
+        testId="dept-tree-row"
         current={isSelected}
         disabled={disabled}
         hideLeafArrow

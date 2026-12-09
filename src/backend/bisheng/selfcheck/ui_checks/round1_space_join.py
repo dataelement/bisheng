@@ -19,7 +19,8 @@ async def _create_space(run_id: int, name: str) -> int:
     from bisheng.selfcheck.domain.checks.iam.access import _create_space as create
     from bisheng.selfcheck.ui_checks.ctx import run_admin
 
-    return await create(await run_admin(run_id), name, AuthTypeEnum.APPROVAL)
+    # Released, as in the acceptance case: the square lists only spaces published to it.
+    return await create(await run_admin(run_id), name, AuthTypeEnum.APPROVAL, is_released=True)
 
 
 def _track_space(ui, name: str, space_id: int) -> None:
@@ -73,7 +74,8 @@ async def _admin_id(run_id: int) -> int:
 
 @ui_check("IAM-036", "E2E-040", needs=("IAM-023",), timeout=180)
 def join_request_reaches_approver(ui):
-    name = ui.name("ui_join_space")
+    # The square search box takes at most 40 characters; the prefix alone is 28.
+    name = ui.name("ui_join")
     with ui.step("准备需审批的知识空间"):
         space_id = ui.call(_create_space, ui.run_id, name)
         _track_space(ui, name, space_id)

@@ -90,12 +90,12 @@ export function SandboxEndpointFields({
           {testing ? t("sandboxTestRunning") : t("sandboxTestConnection")}
         </Button>
         {error ? (
-          <p role="alert" className="mt-2 text-sm text-destructive">
+          <p role="alert" className="mt-2 text-sm text-destructive" data-testid="sandbox-test-error">
             {error}
           </p>
         ) : null}
         {!testing && !error && tested && results.length === 0 ? (
-          <p role="status" className="mt-2 text-sm">
+          <p role="status" className="mt-2 text-sm" data-testid="sandbox-test-empty">
             {t("sandboxTestEmpty")}
           </p>
         ) : null}

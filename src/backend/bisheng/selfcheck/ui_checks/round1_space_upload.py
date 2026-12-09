@@ -57,8 +57,9 @@ def space_upload_and_preview(ui):
             raise CaseFailed(f"文件解析结束, 状态为 {status}。请查看文件的失败原因和知识库 worker 日志")
     with ui.step("打开文件预览"):
         page.reload()
+        # The name opens the preview in a new tab; a click elsewhere on the row only selects it.
         with page.context.expect_page() as popup:
-            page.get_by_test_id("kspace-file").filter(has_text=file_name(ui)).click()
+            page.get_by_test_id("kspace-file").filter(has_text=file_name(ui)).get_by_test_id("kspace-file-name").click()
         preview = ui.use(popup.value)
         preview.wait_for_load_state("networkidle")
         # shortcut: some viewers draw the text on a canvas; then only "the preview opened" is checked.
