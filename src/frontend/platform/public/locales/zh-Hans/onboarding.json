@@ -1,0 +1,199 @@
+{
+  "title": "新手配置",
+  "loading": "加载中…",
+  "save": "保存",
+  "skip": "跳过，以后再配",
+  "backToAdmin": "返回管理后台",
+  "railLabel": "引导步骤",
+  "prev": "上一步",
+  "next": "下一步",
+  "finish": "完成并开始自检",
+  "done": "完成",
+  "rail": {
+    "progress": "第 {{current}} 步，共 {{total}} 步",
+    "reEntry": "已完成，可以进入任一步修改"
+  },
+  "foot": {
+    "modelsBlocked": "至少一个对话模型和一个 Embedding 模型调用成功后才能继续"
+  },
+  "steps": {
+    "ops": {
+      "title": "运行环境",
+      "desc": "部署时写在配置文件里的项",
+      "heading": "先看部署配置",
+      "lead": "这些配置写在部署文件里，由运维修改，这里只查看结果。有问题也可以先往下配，不影响后面的步骤。"
+    },
+    "models": {
+      "title": "添加模型服务商",
+      "desc": "至少一个对话模型和一个 Embedding 模型",
+      "heading": "添加模型服务商",
+      "lead": "和「模型 → 模型管理 → 添加模型」是同一个表单。保存后会逐个调用一次，确认模型能用。"
+    },
+    "default_models": {
+      "title": "确认默认模型",
+      "desc": "各功能默认用哪个模型",
+      "heading": "确认默认模型",
+      "lead": "和「模型 → 系统模型设置」是同一套页签。保存服务商时，空着的项已经自动填好，确认一下，需要时再改。每个页签单独保存。"
+    },
+    "file_parsing": {
+      "title": "文件解析服务",
+      "desc": "知识库和对话附件的解析方式",
+      "heading": "文件解析服务",
+      "lead": "上传到知识库和对话里的文件靠它解析。扫描件和图片需要带文字识别的服务。"
+    },
+    "code_exec": {
+      "title": "代码执行",
+      "desc": "工作流代码节点和深度研究用",
+      "heading": "代码执行",
+      "lead": "工作流的代码节点和深度研究里的数据分析，都在这里运行代码。"
+    },
+    "security": {
+      "title": "登录与安全",
+      "desc": "验证码、注册、密码策略",
+      "heading": "登录与安全",
+      "lead": "按客户的安全要求确认。下面显示的是现在生效的值。"
+    },
+    "optional": {
+      "title": "可选能力",
+      "desc": "联网搜索、读图、语音等，可跳过",
+      "heading": "可选能力",
+      "lead": "不配也不影响必备功能。每一项都沿用平台里原来的配置方式，以后也可以在对应菜单里改。"
+    }
+  },
+  "ops": {
+    "running": "正在检查部署配置，通常不超过 20 秒…",
+    "allPassed": "部署配置都正常",
+    "someFailed": "有 {{count}} 项需要运维处理，不影响继续下一步",
+    "copy": "复制给运维",
+    "copied": "已复制 {{count}} 项",
+    "copyBlocked": "浏览器不允许复制，请手动选择文字",
+    "recheck": "重新检查"
+  },
+  "models": {
+    "add": "添加服务商",
+    "edit": "修改",
+    "empty": "还没有添加模型服务商。",
+    "status": {
+      "ok": "调用成功",
+      "bad": "调用失败",
+      "checking": "调用中",
+      "unknown": "未调用"
+    }
+  },
+  "settings": {
+    "saved": "已保存",
+    "unchanged": "没有改动",
+    "secretPlaceholder": "已保存的不显示，留空则不修改"
+  },
+  "parsing": {
+    "builtin": "内置解析",
+    "external": "外部解析服务",
+    "builtinHint": "不需要额外部署，支持 Word、文字版 PDF、Excel、PPT。扫描件和图片里的文字识别不出来。",
+    "externalHint": "需要单独部署解析服务，填写服务器能访问到的地址。",
+    "service": "解析服务",
+    "mineruV4Key": "MinerU V4 的 API Key 由运维写在部署环境变量 MINERU_V4_API_KEY 里，这里不填。",
+    "fields": {
+      "url": "服务地址",
+      "ocr_sdk_url": "文字识别服务地址（可选）",
+      "api_url": "服务地址",
+      "auth_token": "访问令牌",
+      "base_url": "服务地址",
+      "model": "模型名称",
+      "api_key": "API Key"
+    },
+    "testing": "已保存，正在用样例文件试解析…",
+    "testOk": "试解析成功（{{provider}}），样例文件前 300 字：",
+    "testFailed": "试解析没有成功"
+  },
+  "tools": {
+    "configure": "配置",
+    "missing": "没有找到这个内置工具，请在「构建 → 工具」里查看。"
+  },
+  "code": {
+    "current": "当前方式",
+    "hint": "点击「配置」打开和「构建 → 工具 → 代码执行器」相同的设置，可以在里面修改方式并测试连接。"
+  },
+  "security": {
+    "use_captcha": "登录验证码",
+    "use_captcha_hint": "登录时要求输入图片验证码",
+    "env_enable_registration": "允许自助注册",
+    "env_enable_registration_hint": "登录页显示「注册」入口，多数私有化部署关闭",
+    "password_conf_password_valid_period": "密码有效期（天）",
+    "password_conf_password_valid_period_hint": "超过天数后登录时要求改密码，填 0 表示不过期",
+    "password_conf_max_error_times": "密码错误次数上限",
+    "password_conf_max_error_times_hint": "在下面的时间范围内错误次数达到上限，账号会被停用，填 0 表示不限制",
+    "password_conf_login_error_time_window": "错误次数统计范围（分钟）",
+    "password_conf_login_error_time_window_hint": "在这段时间内累计密码错误次数",
+    "lockNotice": "密码错误次数达到上限后，账号会被停用，需要管理员手动恢复。"
+  },
+  "optional": {
+    "groups": {
+      "models": "需要模型的能力",
+      "services": "需要外部服务的能力",
+      "safety": "内容安全（商业版）"
+    },
+    "toDefaultModels": "去「确认默认模型」选择",
+    "toModels": "去添加模型",
+    "infoGuide": "查看配置说明",
+    "toWorkbench": "前往「构建 → 工作台」设置",
+    "fields": {
+      "env_office_url": "OnlyOffice 地址（需要浏览器能直接访问）",
+      "office_jwt_secret": "OnlyOffice JWT 密钥",
+      "information_conf_base_url": "情报服务地址",
+      "information_conf_api_key": "情报服务 API Key"
+    },
+    "items": {
+      "vision": {
+        "title": "读图模型",
+        "desc": "理解对话里上传的图片",
+        "how": "在「确认默认模型」里选择。没有读图类型的模型时，先回到「添加模型服务商」添加。"
+      },
+      "speech": {
+        "title": "语音输入与朗读",
+        "desc": "用户端语音输入、朗读回答",
+        "how": "在「确认默认模型」里选择。没有语音识别或语音合成类型的模型时，先回到「添加模型服务商」添加。"
+      },
+      "rerank": {
+        "title": "Rerank 模型",
+        "desc": "提升知识库检索的排序质量",
+        "how": "在「确认默认模型 → 知识库模型」里选择。没有 Rerank 类型的模型时，先回到「添加模型服务商」添加。"
+      },
+      "webSearch": {
+        "title": "联网搜索",
+        "desc": "对话和深度研究时搜索网页并引用来源",
+        "how": "和「构建 → 工具 → 联网搜索」是同一个设置：先选搜索引擎，再填写该引擎的配置。"
+      },
+      "imageGen": {
+        "title": "图像生成",
+        "desc": "工作流和助手里生成图片",
+        "how": "和「构建 → 工具 → 图像生成」是同一个设置。"
+      },
+      "office": {
+        "title": "OnlyOffice",
+        "desc": "在线编辑报告模板",
+        "how": "填写 OnlyOffice 服务的地址。服务开启了 JWT 校验时，同时填写密钥。"
+      },
+      "info": {
+        "title": "情报订阅",
+        "desc": "频道订阅的信息源服务",
+        "how": "地址和 API Key 需要先按配置说明申请。"
+      },
+      "sensitive": {
+        "title": "敏感词",
+        "desc": "对话、订阅文章、知识空间文件的敏感词审查",
+        "how": "在「构建 → 工作台」各页面的「内容安全审查」里分别设置。"
+      }
+    }
+  },
+  "check": {
+    "configKey": "配置项",
+    "running": "正在检查…",
+    "status": {
+      "fail": "未通过",
+      "ops": "需要运维处理",
+      "skip": "已跳过",
+      "disabled": "未启用",
+      "pass": "正常"
+    }
+  }
+}

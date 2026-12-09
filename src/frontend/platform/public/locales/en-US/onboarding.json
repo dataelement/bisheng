@@ -1,0 +1,199 @@
+{
+  "title": "Setup guide",
+  "loading": "Loading…",
+  "save": "Save",
+  "skip": "Skip for now",
+  "backToAdmin": "Back to admin console",
+  "railLabel": "Guide steps",
+  "prev": "Back",
+  "next": "Next",
+  "finish": "Finish and run self-check",
+  "done": "Done",
+  "rail": {
+    "progress": "Step {{current}} of {{total}}",
+    "reEntry": "Finished. Open any step to change it."
+  },
+  "foot": {
+    "modelsBlocked": "Continue after at least one chat model and one embedding model answer successfully"
+  },
+  "steps": {
+    "ops": {
+      "title": "Environment",
+      "desc": "Settings in the deployment files",
+      "heading": "Check the deployment settings",
+      "lead": "These settings live in the deployment files and are changed by your operations team. This page only shows the results. You can continue even if something needs fixing."
+    },
+    "models": {
+      "title": "Add a model provider",
+      "desc": "At least one chat model and one embedding model",
+      "heading": "Add a model provider",
+      "lead": "This is the same form as Models → Model management → Add model. After you save, each model is called once to confirm it works."
+    },
+    "default_models": {
+      "title": "Default models",
+      "desc": "Which model each feature uses",
+      "heading": "Confirm the default models",
+      "lead": "These are the same tabs as Models → System model settings. Empty slots were filled in when you saved the provider. Check them and change any you need. Each tab saves separately."
+    },
+    "file_parsing": {
+      "title": "File parsing",
+      "desc": "How knowledge and chat files are parsed",
+      "heading": "File parsing service",
+      "lead": "Files uploaded to knowledge spaces and chats are parsed by this service. Scanned files and images need a service with text recognition."
+    },
+    "code_exec": {
+      "title": "Code execution",
+      "desc": "For workflow code nodes and deep research",
+      "heading": "Code execution",
+      "lead": "Workflow code nodes and data analysis in deep research run their code here."
+    },
+    "security": {
+      "title": "Sign-in and security",
+      "desc": "Captcha, sign-up and password policy",
+      "heading": "Sign-in and security",
+      "lead": "Set these to match your security requirements. The values below are the ones in effect now."
+    },
+    "optional": {
+      "title": "Optional features",
+      "desc": "Web search, image reading, voice and more. You can skip this.",
+      "heading": "Optional features",
+      "lead": "The required features work without these. Each one uses the platform's usual settings, and you can change them later in the matching menu."
+    }
+  },
+  "ops": {
+    "running": "Checking the deployment settings. This usually takes less than 20 seconds…",
+    "allPassed": "All deployment settings are working",
+    "someFailed": "{{count}} items need the operations team. You can still go to the next step.",
+    "copy": "Copy for operations",
+    "copied": "Copied {{count}} items",
+    "copyBlocked": "The browser blocked copying. Select the text by hand.",
+    "recheck": "Check again"
+  },
+  "models": {
+    "add": "Add provider",
+    "edit": "Edit",
+    "empty": "No model provider yet.",
+    "status": {
+      "ok": "Call succeeded",
+      "bad": "Call failed",
+      "checking": "Calling",
+      "unknown": "Not called"
+    }
+  },
+  "settings": {
+    "saved": "Saved",
+    "unchanged": "Nothing changed",
+    "secretPlaceholder": "Saved value hidden. Leave empty to keep it."
+  },
+  "parsing": {
+    "builtin": "Built-in parser",
+    "external": "External service",
+    "builtinHint": "Needs no extra deployment. Supports Word, text PDF, Excel and PowerPoint. It cannot read text in scanned files or images.",
+    "externalHint": "Deploy the parsing service separately and enter an address the server can reach.",
+    "service": "Parsing service",
+    "mineruV4Key": "The MinerU V4 API key is set by operations in the MINERU_V4_API_KEY environment variable, not here.",
+    "fields": {
+      "url": "Service address",
+      "ocr_sdk_url": "Text recognition address (optional)",
+      "api_url": "Service address",
+      "auth_token": "Access token",
+      "base_url": "Service address",
+      "model": "Model name",
+      "api_key": "API key"
+    },
+    "testing": "Saved. Parsing a sample file…",
+    "testOk": "The sample file was parsed ({{provider}}). First 300 characters:",
+    "testFailed": "The sample file could not be parsed"
+  },
+  "tools": {
+    "configure": "Configure",
+    "missing": "This built-in tool was not found. Check Build → Tools."
+  },
+  "code": {
+    "current": "Current mode",
+    "hint": "Configure opens the same settings as Build → Tools → Code executor, where you can change the mode and test the connection."
+  },
+  "security": {
+    "use_captcha": "Sign-in captcha",
+    "use_captcha_hint": "Ask for an image captcha at sign-in",
+    "env_enable_registration": "Allow self sign-up",
+    "env_enable_registration_hint": "Shows a sign-up link on the sign-in page. Most private deployments turn it off.",
+    "password_conf_password_valid_period": "Password lifetime (days)",
+    "password_conf_password_valid_period_hint": "After this many days users must change the password at sign-in. 0 means never.",
+    "password_conf_max_error_times": "Wrong password limit",
+    "password_conf_max_error_times_hint": "Reaching the limit within the time range below disables the account. 0 means no limit.",
+    "password_conf_login_error_time_window": "Counting range (minutes)",
+    "password_conf_login_error_time_window_hint": "Wrong passwords are counted within this time",
+    "lockNotice": "When the wrong password limit is reached, the account is disabled and an administrator must restore it by hand."
+  },
+  "optional": {
+    "groups": {
+      "models": "Features that need a model",
+      "services": "Features that need an external service",
+      "safety": "Content safety (commercial edition)"
+    },
+    "toDefaultModels": "Choose in Default models",
+    "toModels": "Add a model",
+    "infoGuide": "Read the setup guide",
+    "toWorkbench": "Set it in Build → Workbench",
+    "fields": {
+      "env_office_url": "OnlyOffice address (the browser must reach it)",
+      "office_jwt_secret": "OnlyOffice JWT secret",
+      "information_conf_base_url": "Information service address",
+      "information_conf_api_key": "Information service API key"
+    },
+    "items": {
+      "vision": {
+        "title": "Image reading model",
+        "desc": "Understands images uploaded in chat",
+        "how": "Choose it in Default models. If there is no image-reading model, add one in Add a model provider first."
+      },
+      "speech": {
+        "title": "Voice input and read-aloud",
+        "desc": "Voice input and reading answers aloud in the user app",
+        "how": "Choose it in Default models. If there is no speech recognition or speech synthesis model, add one in Add a model provider first."
+      },
+      "rerank": {
+        "title": "Rerank model",
+        "desc": "Improves the ranking of knowledge search results",
+        "how": "Choose it in Default models → Knowledge base model. If there is no rerank model, add one in Add a model provider first."
+      },
+      "webSearch": {
+        "title": "Web search",
+        "desc": "Searches the web and cites sources in chat and deep research",
+        "how": "The same settings as Build → Tools → Web search: pick a search engine, then fill in its settings."
+      },
+      "imageGen": {
+        "title": "Image generation",
+        "desc": "Generates images in workflows and assistants",
+        "how": "The same settings as Build → Tools → Image generation."
+      },
+      "office": {
+        "title": "OnlyOffice",
+        "desc": "Online editing of report templates",
+        "how": "Enter the OnlyOffice address. If the service checks JWT, also enter the secret."
+      },
+      "info": {
+        "title": "Information subscription",
+        "desc": "The source service for channel subscriptions",
+        "how": "Apply for the address and API key by following the setup guide first."
+      },
+      "sensitive": {
+        "title": "Sensitive words",
+        "desc": "Sensitive-word review of chats, subscribed articles and knowledge files",
+        "how": "Set it in Content safety review on each page under Build → Workbench."
+      }
+    }
+  },
+  "check": {
+    "configKey": "Setting",
+    "running": "Checking…",
+    "status": {
+      "fail": "Failed",
+      "ops": "Needs operations",
+      "skip": "Skipped",
+      "disabled": "Not enabled",
+      "pass": "OK"
+    }
+  }
+}

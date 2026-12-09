@@ -14,6 +14,7 @@ import { useCurrentIdentityRefresh, type CurrentIdentity } from '@/hooks/useCurr
 import { delComponentApi, getComponents, overridComponent, saveComponent } from "../controllers/API";
 import { LoadingIcon } from "../components/bs-icons/loading";
 import { getUserInfo, logoutApi } from "../controllers/API/user";
+import { getOnboardingState } from "../controllers/API/onboarding";
 import { platformAuth, markSessionKickAck, requestInterceptor } from "../controllers/request";
 import { User } from "../types/api/user";
 
@@ -176,7 +177,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
                 useAuthSessionStore.setState({ phase: platformAuth.hostPending ? 'host' : 'loading', session });
                 restored = true;
                 return session && !platformAuth.hostPending ? getUserInfo() : null;
-            }).then(res => {
+            }).then(async res => {
                 if (epoch !== identityEpoch) return;
                 if (!res) { setUser(null); return; }
                 setUser(res.user_id ? res : null)
@@ -243,6 +244,17 @@ export function UserProvider({ children }: { children: ReactNode }) {
                 }
 
                 const pathName = location.pathname.replace(BASE_URL, '');
+
+                // F001 AC-01: a global super admin landing on the admin console while the setup guide
+                // is pending goes to the guide. A failed state read must not block the login.
+                if (pathName === '/admin' && res.is_global_super) {
+                    const onboarding = await getOnboardingState(true).catch(() => null);
+                    if (epoch !== identityEpoch) return;
+                    if (onboarding?.status === 'pending') {
+                        history.pushState(null, '', BASE_URL + '/onboarding');
+                        return;
+                    }
+                }
 
                 // Jump to the route based on permissions
                 if (pathName === '/admin') {

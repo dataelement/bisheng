@@ -24,11 +24,14 @@ export default function SystemModelConfig({
   defaultTab,
   onBack,
   onTabChange,
+  embedded = false,
 }: {
   data: any;
   defaultTab?: string;
   onBack: () => void;
   onTabChange?: (tab: string) => void;
+  /** Embedded in the onboarding guide: no back arrow or page title. */
+  embedded?: boolean;
 }) {
   const { t } = useTranslation("model");
   const { user } = useContext(userContext) as any;
@@ -118,14 +121,16 @@ export default function SystemModelConfig({
   return (
     <div className="px-2 py-4 size-full pb-20 relative overflow-y-auto">
       <div className="">
-        <div className="flex ml-6 items-center gap-x-3">
-          <Tooltip content={t("back", { ns: "bs" })} side="right">
-            <Button variant="ghost" size="icon" aria-label={t("back", { ns: "bs" })} onClick={onBack}>
-              <Outlined.ArrowLeft />
-            </Button>
-          </Tooltip>
-          <span>{t("model.systemModelSettings")}</span>
-        </div>
+        {!embedded && (
+          <div className="flex ml-6 items-center gap-x-3">
+            <Tooltip content={t("back", { ns: "bs" })} side="right">
+              <Button variant="ghost" size="icon" aria-label={t("back", { ns: "bs" })} onClick={onBack}>
+                <Outlined.ArrowLeft />
+              </Button>
+            </Tooltip>
+            <span>{t("model.systemModelSettings")}</span>
+          </div>
+        )}
         <div className="px-4">
           {activeTab !== "desktop" && (
             <ScopeBanner

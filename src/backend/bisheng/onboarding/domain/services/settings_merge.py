@@ -47,6 +47,16 @@ ALLOWED_KEYS = frozenset(
     }
 )
 
+# Never sent back to the browser; the guide only writes them.
+SECRET_KEYS = frozenset(
+    {
+        "knowledges.paddle_ocr.auth_token",
+        "knowledges.minicpm_ocr.api_key",
+        "office_jwt_secret",
+        "information_conf.api_key",
+    }
+)
+
 # No float: PyYAML (the reader) parses some float spellings such as ``1e-05`` as strings.
 _SCALAR_TYPES = (str, int, bool, type(None))
 
@@ -121,6 +131,18 @@ def _insert(text: str, updates: dict) -> str:
     out = StringIO()
     yaml.dump(data, out)
     return out.getvalue()
+
+
+def read_settings() -> dict:
+    """Stored values of the whitelisted non-secret keys; a key missing from the text reads as None."""
+    data = YAML(typ="safe").load(ConfigDao.get_config(ConfigKeyEnum.INIT_DB).value or "") or {}
+    result = {}
+    for dotted in sorted(ALLOWED_KEYS - SECRET_KEYS):
+        node = data
+        for name in dotted.split("."):
+            node = node.get(name) if isinstance(node, dict) else None
+        result[dotted] = node
+    return result
 
 
 def merge_settings(updates: dict, operator) -> None:
