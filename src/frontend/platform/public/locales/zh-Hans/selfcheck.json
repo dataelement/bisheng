@@ -91,6 +91,8 @@
     "durationSec": "{{value}} 秒",
     "reason": "结果说明",
     "failedStep": "失败步骤",
+    "screenshot": "失败时的页面截图",
+    "viewScreenshot": "查看截图",
     "fixHint": "怎么处理",
     "opsKey": "配置项",
     "cases": "影响的验收用例",

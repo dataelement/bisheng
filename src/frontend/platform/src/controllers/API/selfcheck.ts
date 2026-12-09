@@ -70,6 +70,8 @@ export interface ReportItem extends CheckItemBase {
     duration_ms: number | null
     reason: string | null
     failed_step: string | null
+    /** Signed link to the masked failure screenshot of a page check; null otherwise. */
+    screenshot_url?: string | null
     fix_hint: string | null
     ops_key: string | null
     needs_ops: boolean

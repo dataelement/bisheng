@@ -91,6 +91,8 @@
     "durationSec": "{{value}} s",
     "reason": "Result",
     "failedStep": "Failed step",
+    "screenshot": "Screenshot",
+    "viewScreenshot": "View screenshot",
     "fixHint": "How to fix",
     "opsKey": "Setting",
     "cases": "Affected acceptance cases",

@@ -91,6 +91,8 @@
     "durationSec": "{{value}} 秒",
     "reason": "結果",
     "failedStep": "失敗したステップ",
+    "screenshot": "失敗時の画面",
+    "viewScreenshot": "スクリーンショットを見る",
     "fixHint": "対応方法",
     "opsKey": "設定項目",
     "cases": "影響する受け入れケース",

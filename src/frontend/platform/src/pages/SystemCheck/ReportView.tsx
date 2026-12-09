@@ -184,6 +184,13 @@ function ItemRow({ item, defaultOpen = false }: { item: ReportItem; defaultOpen?
     const details: [string, ReactNode][] = []
     if (item.reason) details.push([t("report.reason"), item.reason])
     if (item.failed_step) details.push([t("report.failedStep"), item.failed_step])
+    if (item.screenshot_url)
+        details.push([
+            t("report.screenshot"),
+            <a href={item.screenshot_url} target="_blank" rel="noreferrer" className="text-primary hover:underline">
+                {t("report.viewScreenshot")}
+            </a>,
+        ])
     if (item.fix_hint && item.status !== "pass") details.push([t("report.fixHint"), item.fix_hint])
     if (item.ops_key && item.needs_ops) details.push([t("report.opsKey"), <code className="break-all">{item.ops_key}</code>])
     if (item.cases.length) details.push([t("report.cases"), item.cases.join(" · ")])
