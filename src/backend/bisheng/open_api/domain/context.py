@@ -14,7 +14,7 @@ class OpenApiPrincipal(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     credential_id: int
-    actor_kind: Literal["service_account", "natural_person", "hosted_app"]
+    actor_kind: Literal["service_account", "natural_person", "hosted_app", "dev_credential"]
     actor_id: int
     actor_name: str
     tenant_id: int
@@ -49,7 +49,7 @@ class OpenApiExecutionSnapshot(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     tenant_id: int
-    actor_kind: Literal["service_account", "natural_person", "hosted_app"]
+    actor_kind: Literal["service_account", "natural_person", "hosted_app", "dev_credential"]
     actor_id: int
     authorization_subject_type: Literal["service_account", "user"]
     authorization_subject_id: int

@@ -14,6 +14,9 @@ export interface MarketPlugin {
     id: string; tenant_id: number; name: string; display_name: string; description: string;
     current_version_id: string | null; revision: number; disabled: boolean;
     updated_at: string; versions: MarketVersion[];
+    /** F007: who imported it (null for administrator imports) and the review state (F005 column). */
+    publisher_user_id?: number | null; publisher_name?: string | null;
+    review_state?: "approved" | "pending" | "rejected";
 }
 export type MarketPluginRow = MarketPlugin | (
     Pick<MarketPlugin, "id" | "display_name" | "description" | "updated_at" | "current_version_id"> & {
@@ -21,7 +24,11 @@ export type MarketPluginRow = MarketPlugin | (
     }
 );
 export interface MarketPage<Row> { data: Row[]; total: number; read_only?: boolean }
-export interface MarketImport { id: string; status: "validating" | "completed" | "pending" | "failed"; error: string; created_at: string }
+export interface MarketImport {
+    id: string; status: "validating" | "completed" | "pending" | "failed"; error: string; created_at: string;
+    /** F008: an employee's completed import is pending review; administrators' land at once. */
+    review_state?: "pending" | "approved"; resource_id?: string; review_instance_id?: number;
+}
 const tenantHeaders = (tenant: number) => ({ "x-dsh-market-tenant": String(tenant) });
 const base = "/api/v1/dsh/market/admin";
 export interface MarketInstallPolicy {
@@ -36,7 +43,14 @@ export const setMarketInstallPolicy = (tenant: number, field: InstallPolicyField
     request.patch<unknown, MarketInstallPolicy>(`${base}/install-policy`, { field, allowed }, { headers: tenantHeaders(tenant) });
 export const listMarketPlugins = (params: { page: number }, tenant: number, signal?: AbortSignal) =>
     request.get<unknown, MarketPage<MarketPluginRow>>(`${base}/plugins`, { params, signal, headers: tenantHeaders(tenant) });
-export const getMarketContext = () => request.get<unknown, { tenant_id: number }>(`${base}/context`);
+export interface MarketContext {
+    tenant_id: number;
+    /** True for platform / tenant administrators; menu-only managers cannot change install policy. */
+    install_policy_editable?: boolean;
+    /** Administrators keep every management button; menu holders are gated per item by resource actions (F003). */
+    is_admin?: boolean;
+}
+export const getMarketContext = () => request.get<unknown, MarketContext>(`${base}/context`);
 export const getMarketPlugin = (id: string, tenant: number) => request.get<unknown, MarketPlugin>(`${base}/plugins/${id}`, { headers: tenantHeaders(tenant) });
 export const downloadMarketArtifact = (
     resource: "plugins" | "workbenches", id: string, versionId: string, tenant: number, signal: AbortSignal,

@@ -23,6 +23,12 @@ const EditAssistantPage = lazy(() => import("@/pages/BuildPage/assistant/editAss
 const WorkBenchPage = lazy(() => import("@/pages/BuildPage/bench/DialogueWork"));
 const FlowPage = lazy(() => import("@/pages/BuildPage/flow"));
 const SkillToolsPage = lazy(() => import("@/pages/BuildPage/tools"));
+const CloudWorkbenchDetailPage = lazy(() =>
+  import("@/pages/BuildPage/dsh/CloudWorkbenchDetailPage").then(({ CloudWorkbenchDetailPage }) => ({ default: CloudWorkbenchDetailPage })),
+);
+const PluginWorkbenchPage = lazy(() =>
+  import("@/pages/BuildPage/dsh/PluginWorkbenchPage").then(({ PluginWorkbenchPage }) => ({ default: PluginWorkbenchPage })),
+);
 const DataSetPage = lazy(() => import("@/pages/DataSetPage"));
 const EvaluatingPage = lazy(() => import("@/pages/EvaluationPage"));
 const EvaluatingCreate = lazy(() => import("@/pages/EvaluationPage/EvaluationCreate"));
@@ -101,7 +107,12 @@ const privateRouter = [
       { path: "build/apps/:appId", element: <HostedAppDetail />, permission: 'build', },
       // @ts-ignore
       { path: "build/tools", element: <SkillToolsPage />, permission: 'build', },
-      { path: "build/dsh", element: <Navigate to="/dsh?tab=plugins" replace /> },
+      // Enterprise plugins and workbenches moved here from the Client page; its own menu
+      // permission, independent of `build`. Administrators hold every menu key.
+      { path: "build/plugins", element: <PluginWorkbenchPage />, permission: 'plugin_workbench' },
+      // F007: a cloud workbench's full detail page (the hosted-app page in cloud mode).
+      { path: "build/plugins/workbenches/:workbenchId", element: <CloudWorkbenchDetailPage />, permission: 'plugin_workbench' },
+      { path: "build/dsh", element: <Navigate to="/build/plugins" replace /> },
       { path: "build/client", element: <WorkBenchPage />, permission: 'workstation' },
       { path: "build", element: <Navigate to="apps" replace /> },
       { path: "build/temps/:type", element: <Templates />, permission: 'create_app', },
@@ -186,6 +197,8 @@ const CHILD_ADMIN_ROUTE_PERMISSIONS = [
   "board",
   "build",
   "create_app",
+  "plugin_workbench",
+  "plugin_workbench_cloud",
   "knowledge",
   "dataset",
   "model",
@@ -212,6 +225,7 @@ export function resolveRoutePermissions(user: {
 const ADMIN_LANDING_ROUTES = [
   { key: "board", path: "/dashboard" },
   { key: "build", path: "/build/apps" },
+  { key: "plugin_workbench", path: "/build/plugins" },
   { key: "knowledge", path: "/filelib" },
   { key: "dataset", path: "/dataset" },
   { key: "model", path: "/model/management" },

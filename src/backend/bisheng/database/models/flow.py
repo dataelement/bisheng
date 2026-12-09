@@ -877,7 +877,9 @@ class FlowDao(FlowBase):
             App.create_time,
             App.update_time,
             col(App.state).label("app_state"),
-        ).where(App.state != APP_STATE_DELETED)
+            # F005: the cloud service of a cloud workbench is managed under
+            # 插件和工作台 and never appears among applications.
+        ).where(App.state != APP_STATE_DELETED, col(App.kind) != "workbench")
         if app_state_in:
             # Pushed onto the leg rather than applied outside: the other two legs
             # project a typed NULL for this column, so an outer predicate would

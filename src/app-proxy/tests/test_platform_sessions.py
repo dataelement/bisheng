@@ -65,7 +65,7 @@ def test_selected_session_never_falls_back_to_legacy_or_another_session(hint):
     assert extract_access_token(request) is None
 
 
-def test_app_scoped_desktop_session_still_has_priority():
+def test_retired_app_scoped_cookie_does_not_override_platform_session():
     request = HTTPConnection(
         {
             "type": "http",
@@ -81,4 +81,4 @@ def test_app_scoped_desktop_session_still_has_priority():
             ],
         }
     )
-    assert extract_access_token(request) == "app-scoped-proof"
+    assert extract_access_token(request) == "browser-proof"

@@ -44,3 +44,17 @@ class MarketWorkbenchNotFoundError(BaseErrorCode):
 class MarketWorkbenchArtifactError(BaseErrorCode):
     Code: int = 26208
     Msg: str = "Workbench artifact unavailable or invalid"
+
+
+class MarketWorkbenchDisableRequiredError(BaseErrorCode):
+    """v3.1.0 F005: a cloud workbench must be disabled before it is deleted."""
+
+    Code: int = 26209
+    Msg: str = "Disable the cloud workbench before deleting it"
+
+
+class MarketWorkbenchCloudAppError(BaseErrorCode):
+    """v3.1.0 F005: the hosted application behind a cloud workbench could not be stopped or resumed."""
+
+    Code: int = 26210
+    Msg: str = "The cloud workbench service could not be stopped or resumed"

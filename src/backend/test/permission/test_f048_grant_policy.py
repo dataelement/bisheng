@@ -121,6 +121,7 @@ def _context(
     grants: tuple[GrantSnapshot, ...] | None = None,
     catalog_release_id: int = 12,
     system_authorized: bool = False,
+    resource_type: str = "workflow",
 ) -> GrantMutationContext:
     models = (
         _model("viewer", 1, "download"),
@@ -145,7 +146,7 @@ def _context(
     return GrantMutationContext(
         target=VerifiedPermissionTarget.from_business_service(
             tenant_id=7,
-            resource_type="workflow",
+            resource_type=resource_type,
             resource_id="42",
             resource_version=4,
             context_version="ctx-4",
@@ -405,6 +406,26 @@ async def test_multiple_owner_sources_are_allowed_and_projection_finalizes() -> 
     assert len(projection.plans) == 1
     assert len(state.prepared) == len(state.finalized) == 1
     assert events.rows[-1][0] == "permission_grant_mutation"
+
+
+@pytest.mark.parametrize("resource_type", ["dsh_market_plugin", "dsh_market_workbench"])
+def test_enterprise_market_items_only_offer_viewer_and_manager(resource_type: str) -> None:
+    """F003: the market grant dialog hides editor and owner; a mutation naming them is refused."""
+    service, _, _, _, _ = _service()
+    owner = GrantCapability(model=_model("owner", 4, "download", "edit", "manage_permission", "delete"), source_key="o")
+    context = _context(capabilities=(owner,), resource_type=resource_type)
+    assert [model.model_key for model in service.grantable_models(context)] == ["viewer", "manager"]
+    admin_context = _context(capabilities=(), system_authorized=True, resource_type=resource_type)
+    assert [model.model_key for model in service.grantable_models(admin_context)] == ["viewer", "manager"]
+    # An unrestricted type keeps the full ladder for the same owner source.
+    assert [model.model_key for model in service.grantable_models(_context(capabilities=(owner,)))] == [
+        "viewer",
+        "editor",
+        "manager",
+    ]
+    with pytest.raises(GrantLevelForbiddenError):
+        service.require_grantable_model(admin_context, "editor")
+    assert service.require_grantable_model(admin_context, "manager").model_key == "manager"
 
 
 def test_inactive_target_model_is_not_grantable() -> None:

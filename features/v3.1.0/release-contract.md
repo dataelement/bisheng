@@ -3,6 +3,7 @@
 > 本文件是 `v3.1.0` 版本级领域归属与全局约束的权威来源。
 > **所有本版本 `spec.md` 在动笔前必须先阅读本文件。**
 > 既有基线归属、不变量与错误码占用继承自 [v3.1.0-beta1](../v3.1.0-beta1/release-contract.md)、[v3.1.0-beta2](../v3.1.0-beta2/release-contract.md) 与 [constitution.md](../../docs/constitution.md)。
+> 2026-12-09：PR #2868 的云端工作台特性改向 `feat/3.2.0-alpha1` 交付，保留本目录的历史引用。合并后同号 Feature 以完整目录名区分，不覆盖既有模型共享、成员编辑等特性的归属与约束。
 
 ---
 
@@ -20,6 +21,13 @@
 | 积分与计费全局总开关 | F001-credit-billing-extension | 取代原 `dsh.enabled` 对积分/计费的耦合门控；桌面端基础接入常驻可用，总开关仅控制积分、计费与额度拦截 |
 | 模型调用扣费来源标记（应用/工作流/托管应用/调试/免登录） | F001-credit-billing-extension（继承自 F062 / F016） | 扩展模型调用明细来源标注及助手/工作流/托管应用计费准入与开放 API 免计费分流 |
 | 免登录「运行身份」成员配置 | 原免登录配置模块（非 F001） | F001 仅读取运行身份并按本租户成员计费，不在积分底座绕过租户成员校验 |
+| 管理后台菜单项 `plugin_workbench` / `plugin_workbench_cloud`（「插件和工作台」「使用云端服务」） | F002-plugin-workbench-admin | 枚举登记、角色编辑、有效菜单合并、菜单审批依赖；后续特性只读取这两个键做门禁 |
+| 企业插件 / 工作台管理接口的准入（`market_admin` / `market_tenant_admin`） | F002-plugin-workbench-admin | 管理员或菜单持有者可管；安装设置只认管理员。资源级授权等级由后续 F022 迁入特性扩展，不改本表归属 |
+| 企业插件 / 企业工作台的资源授权（F048 资源类型 `dsh_market_plugin` / `dsh_market_workbench`、全企业可见、员工侧可见性过滤、升级补登记） | F003-dsh-market-permission（原 beta2 F022 迁入） | 登记、授权、过滤、恢复沿用授权；授权等级（查看者 / 管理者 / 所有者）与员工导入审批按云端工作台方案 v1.4 §4.6 在本特性内扩展 |
+| 开发凭据（`api_credential.subject_kind = dev_credential`、`dev_credential_subject`、`bs-dev-` 前缀、`POST /dsh/apps/dev-credential`） | F006-dev-credential | 签发、解析、失效；模型面与能力总线对该主体按「声明 ∩ 本人权限」判定。托管应用运行凭据（F055）与开放接口凭据底座（F053）不改归属 |
+| 审批场景 `dsh_market_import_request`（员工导入插件 / 工作台的审批单、`review_state` / `review_reason` 的流转） | F008-market-import-approval | 预设、播种、处理器、导入接口的 pending 流转；通过后的登记沿用 F003 的所有者登记 |
+| 托管应用（`app`）及其版本、发布记录 | v3.0.0 F054 / F055（不变） | F004 只读取，不新增写入路径；桌面自然人提交（v3.0.0 F130）保留并由后续特性修复 |
+| 托管应用的员工端展示与入口（发现广场卡片、「应用」页、桌面列表） | F004-hosted-app-entry（原 alpha1 F001 迁入） | 取代 v3.0.0 F130 的「云端工作台」目录页与桌面专用打开票据 / 源码下载 |
 | Root 模型服务提供方的子租户共享清单 | F005-tenant-model-share-snapshot（承接 v3.1.0-beta1 F025 的共享意图） | 清单即实际授权；保存、挂载时共享、取消共享影响预览与子租户配置整理；沿用 F025 的共享执行与失败恢复 |
 | 子租户系统模型五栏目的初始配置 | F005-tenant-model-share-snapshot（取代 F025 的整栏目继承） | 挂载时与升级时从 Root 快照生成，之后与 Root 不同步；写入仍走模型默认配置的既有保存路径 |
 | 工作台个人使用请求的执行租户 | F007-workbench-home-tenant | 工作台个人使用一律按账号主属租户执行；管理端继续按 F004 的管理选择；不做历史数据归位 |
@@ -47,6 +55,8 @@
 | INV-OFFLINE-1 | 下载固定版本与架构；隔离服务器安装不访问镜像仓库、Nexus 或公网包源。 | 离线交付 | F003 |
 | INV-OFFLINE-2 | 完整文件校验后发布下载清单；安装前重新校验全部已选交付文件。 | 离线交付 | F003 |
 | INV-OFFLINE-3 | Gateway 镜像由发行版本 Compose 配置决定，不拼接平台版本或猜测架构 tag。 | 离线交付 | F003 |
+| INV-7 | 托管应用只经既有发布管线（扫描、构建、启动检查、审批、上线）进入「已上线」；平台密钥 + 命令行、构建页、桌面自然人提交三条入口汇到同一条审批管线，不存在绕过审批的发布入口 | 托管应用 | F004（原 alpha1 F001 INV-1，按云端工作台方案 v1.4 改写） |
+| INV-8 | 员工在任何入口（网页发现广场、「应用」页、桌面客户端）看到的托管应用来自同一范围：同租户、本人可见；网页显示已上线和已下线（已下线不可打开），桌面只列已上线；草稿与已删除不出现 | 托管应用 | F004（原 alpha1 F001 INV-2） |
 
 ---
 
@@ -57,6 +67,9 @@
 | F003-offline-bundle-deploy | 现有 Docker/凭据安装器、发行镜像与 CI Secret | 同一 deploy.sh 下载并离线安装；Gateway 复用凭据安装器及许可校验 |
 | F001-credit-billing-extension | `v3.1.0-beta1/016-credit-pricing`（F016）、F062 统一额度账本、F051 模型网关、F054/F055 托管应用访问人令牌 | 复用 F016 租户积分设置、模型真实单价、微积分精度、`26121` 与 `ChatErrorCard`；复用 F051/F054 访问人令牌校验 |
 | F007-workbench-home-tenant | F004-browser-managed-tenant、v3.1.0-beta1 F009 | 修订 F009 AC-63 在工作台上的适用范围；不改 F004 的管理选择 |
+| F002-plugin-workbench-admin | 无（F005 角色菜单模型、F056 托管应用 GOV-07 守卫测试已更新清单） | 云端工作台方案 v1.4 §5.3 第 1 步；后续 F022 迁入、云端工作台详情页、员工导入审批依赖本特性 |
+| F003-dsh-market-permission | F002（管理接口两级准入）、F048 统一资源权限、F055 企业插件市场、beta1 F019 企业工作台市场 | 原 `v3.1.0-beta2/022-dsh-market-permission`（bisheng#2706）11 个提交 cherry-pick 到 `feat/3.1.0`，SDD 目录迁为 `003-dsh-market-permission` |
+| F004-hosted-app-entry | v3.0.0 F054、F055、F056；F003（企业工作台授权，云端工作台后续并入） | 原 alpha1 `001-hosted-app-entry`（86717dad8c）cherry-pick 到 `feat/3.1.0`，撤回「下线桌面自然人提交接口」「运行时授权去掉桌面会话来源」两处 |
 
 ---
 
@@ -64,6 +77,7 @@
 
 > 沿用 [constitution.md](../../docs/constitution.md) C5 既有模块编码占用，本版本目前不新申请模块号：
 > - `261`：`dsh`（积分与额度错误码，含 `26121` 本月积分已用完、`26130` 并发版本冲突等）
+> - `161`：`app_factory`（F004 沿用 alpha1 F001 的 16149「旧客户端调用已下线的桌面托管应用能力」，子段 16140–16159）
 > - `265`：`model_face`（模型协议面错误码，含 `26504` 访问人令牌拒绝；若为托管应用额度耗尽新增 OpenAI 映射码，须在 `265xx` 空闲子段登记并同步三语 i18n）
 
 ---

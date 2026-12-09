@@ -17,6 +17,10 @@ PERSONAL_TOKEN_PREFIX = "bs-pat-"
 #: pins a plaintext to its subject kind, so sharing one would let a leaked
 #: application token be presented against a service-account row.
 HOSTED_APP_TOKEN_PREFIX = "bs-app-"
+#: Local-development credential of a cloud workbench (v3.1.0 F006): issued to an
+#: employee's Desktop session for one project declaration, short-lived. Its own
+#: prefix for the same reason ``bs-app-`` has one.
+DEV_CREDENTIAL_TOKEN_PREFIX = "bs-dev-"
 KEY_SECRET_LENGTH = 43
 KEY_MASK_FILL = "********"
 
@@ -27,8 +31,12 @@ SUBJECT_KIND_NATURAL_PERSON = "natural_person"
 #: T055). No management surface issues or lists these (AC-59); the publish
 #: pipeline is the only writer.
 SUBJECT_KIND_HOSTED_APP = "hosted_app"
+#: The subject is one row of ``dev_credential_subject`` (F006): an employee, a
+#: Desktop session and a project slug with its capability declaration. Issued
+#: only through ``POST /dsh/apps/dev-credential``; no management surface.
+SUBJECT_KIND_DEV_CREDENTIAL = "dev_credential"
 CREDENTIAL_SUBJECT_KINDS = frozenset(
-    {SUBJECT_KIND_SERVICE_ACCOUNT, SUBJECT_KIND_NATURAL_PERSON, SUBJECT_KIND_HOSTED_APP}
+    {SUBJECT_KIND_SERVICE_ACCOUNT, SUBJECT_KIND_NATURAL_PERSON, SUBJECT_KIND_HOSTED_APP, SUBJECT_KIND_DEV_CREDENTIAL}
 )
 
 REVOKE_REASON_MANUAL = "manual"
@@ -56,7 +64,7 @@ class ApiCredential(SQLModelSerializable, table=True):
         # ``v3_0_0b1_f053_api_credential_tables``; widening it there needs its own
         # revision (create_all never alters an existing table).
         CheckConstraint(
-            "subject_kind IN ('service_account', 'natural_person', 'hosted_app')",
+            "subject_kind IN ('service_account', 'natural_person', 'hosted_app', 'dev_credential')",
             name="ck_api_credential_subject_kind",
         ),
         Index("idx_api_credential_subject", "tenant_id", "subject_kind", "subject_id"),
@@ -71,7 +79,9 @@ class ApiCredential(SQLModelSerializable, table=True):
         sa_column=Column(Integer, nullable=False, index=True, comment="Tenant ID"),
     )
     subject_kind: str = Field(
-        sa_column=Column(String(32), nullable=False, comment="service_account | natural_person | hosted_app"),
+        sa_column=Column(
+            String(32), nullable=False, comment="service_account | natural_person | hosted_app | dev_credential"
+        ),
     )
     subject_id: int = Field(
         sa_column=Column(

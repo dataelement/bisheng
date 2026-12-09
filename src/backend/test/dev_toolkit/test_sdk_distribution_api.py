@@ -188,7 +188,13 @@ def test_all_sdk_routes_absent_when_open_platform_disabled(staged_artifacts, cli
 
     for path in (SDK_DOWNLOAD_PATH, SDK_DOWNLOAD_NAMED_PATH, SIMPLE_ROOT_PATH, SIMPLE_PROJECT_PATH, SDK_GUIDE_PATH):
         assert client.get(path).status_code == 404
-    assert [r for r in client.app.routes if getattr(r, "path", "").startswith("/api/v1/dev-toolkit")] == []
+    # F009: the cloud workbench guide follows the app runtime switch, so it may remain.
+    assert [
+        r
+        for r in client.app.routes
+        if getattr(r, "path", "").startswith("/api/v1/dev-toolkit")
+        and getattr(r, "path", "") != "/api/v1/dev-toolkit/cloud-workbench-guide.md"
+    ] == []
 
 
 def test_multi_tenant_no_jwt_does_not_raise_on_sdk_routes(staged_artifacts, client_factory):

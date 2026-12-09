@@ -1,24 +1,31 @@
-"""Hosted app Desktop endpoints authenticated by the existing Desktop session."""
+"""Hosted app Desktop endpoints authenticated by the existing Desktop session.
+
+The catalog and the natural-person publish path are served (v3.1.0 F004, cloud
+workbench plan v1.4 §4.3 / §4.11). Desktop opens a hosted app with its embedded
+web session, so the Desktop-only launch ticket and the source download are
+retired; those routes stay as shells that answer 16149 because BISHENG Desktop
+1.3.0 still calls them and shows ``status_message``.
+"""
 
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 
 from bisheng.app_publish.domain.services import package_service
 from bisheng.app_publish.domain.services.desktop_publish_service import DesktopPublishService
-from bisheng.app_publish.domain.services.source_export import source_export
+from bisheng.app_publish.domain.services.dev_credential_service import DevCredentialRequest, DevCredentialService
 from bisheng.app_runtime.domain.repositories.desktop_app_repository import DesktopAppRepository
-from bisheng.app_runtime.domain.repositories.desktop_app_sessions import desktop_app_sessions
 from bisheng.app_runtime.domain.services.desktop_apps_service import DesktopAppsService
+from bisheng.common.errcode.app_factory import AppDesktopClientUpgradeRequiredError
 from bisheng.common.errcode.base import BaseErrorCode
 from bisheng.common.errcode.dsh import DshInvalidRequestError
 from bisheng.common.schemas.api import resp_200
+from bisheng.common.services.config_service import settings
 from bisheng.dsh.api.dependencies import desktop_principal, get_runtime
 from bisheng.dsh.api.responses import DshRoute
-from bisheng.dsh.domain.services.access import principal_scope
 
 
 class DesktopAppsRoute(APIRoute):
@@ -41,6 +48,7 @@ class DesktopAppsRoute(APIRoute):
                 if hasattr(error, "ClientCode"):
                     response = DshRoute.error(error, request.state.request_id)
                 else:
+                    # Plain envelope on purpose: 1.3.0 reads status_message from it (F001 design §5 坑 3).
                     response = JSONResponse(error.to_dict(), status_code=400)
             response.headers["Cache-Control"] = "no-store"
             response.headers["Referrer-Policy"] = "no-referrer"
@@ -53,8 +61,8 @@ class DesktopAppsRoute(APIRoute):
 router = APIRouter(prefix="/dsh/apps", route_class=DesktopAppsRoute)
 
 
-def app_service(runtime=Depends(get_runtime), sessions=Depends(desktop_app_sessions)):
-    return DesktopAppsService(runtime, DesktopAppRepository(), sessions)
+def app_service(runtime=Depends(get_runtime)):
+    return DesktopAppsService(runtime, DesktopAppRepository())
 
 
 @router.get("")
@@ -64,12 +72,20 @@ async def list_apps(
     cursor: str | None = Query(default=None, max_length=36),
     managed: bool = False,
 ):
-    return resp_200(data=await service.page(principal, after=cursor, managed=managed))
+    if managed:
+        # Only the retired Agent development flow listed editable apps.
+        raise AppDesktopClientUpgradeRequiredError()
+    runtime_enabled = bool(settings.app_runtime.enabled)
+    if not runtime_enabled:
+        await service.actor(principal)
+        return resp_200(data={"items": [], "next_cursor": None, "runtime_enabled": False})
+    page = await service.page(principal, after=cursor)
+    return resp_200(data={**page, "runtime_enabled": True})
 
 
 @router.post("/{app_id}/launch")
-async def launch(app_id: str, principal=Depends(desktop_principal), service=Depends(app_service)):
-    return resp_200(data=await service.launch(principal, app_id))
+async def launch(app_id: str, principal=Depends(desktop_principal)):
+    raise AppDesktopClientUpgradeRequiredError()
 
 
 @router.get("/deploy-limits")
@@ -105,24 +121,29 @@ async def deploy(
     )
 
 
+@router.post("/dev-credential")
+async def dev_credential(
+    body: DevCredentialRequest, principal=Depends(desktop_principal), service=Depends(app_service)
+):
+    """F006: a short-lived credential for the cloud service running on the employee's machine."""
+    from bisheng.dsh.domain.services.access import principal_scope
+
+    with principal_scope(principal):
+        actor = await service.actor(principal)
+        return resp_200(data=await DevCredentialService.issue(actor, principal, body))
+
+
+@router.get("/{app_id}")
+async def detail(app_id: str, principal=Depends(desktop_principal), service=Depends(app_service)):
+    """F009: the application's online version, the base the next Desktop submission must name."""
+    return resp_200(data=await DesktopPublishService(service).detail(principal, app_id))
+
+
 @router.get("/{app_id}/deployments/{deployment_id}")
 async def progress(app_id: str, deployment_id: str, principal=Depends(desktop_principal), service=Depends(app_service)):
     return resp_200(data=await DesktopPublishService(service).status(principal, app_id, deployment_id))
 
 
 @router.get("/{app_id}/versions/{version_id}/source")
-async def source(app_id: str, version_id: str, principal=Depends(desktop_principal), service=Depends(app_service)):
-    await service.require(principal, app_id, "edit")
-    with principal_scope(principal):
-        archive, digest = await source_export(app_id, version_id)
-    return Response(
-        archive,
-        media_type="application/gzip",
-        headers={
-            "Cache-Control": "no-store",
-            "X-Source-SHA256": digest,
-            "X-App-Id": app_id,
-            "X-Base-Version-Id": version_id,
-            "Content-Disposition": 'attachment; filename="workbench-source.tar.gz"',
-        },
-    )
+async def source(app_id: str, version_id: str, principal=Depends(desktop_principal)):
+    raise AppDesktopClientUpgradeRequiredError()

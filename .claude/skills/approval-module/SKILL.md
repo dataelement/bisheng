@@ -118,7 +118,7 @@ ApprovalCenterService.decide_task()
 | `approval/domain/services/approval_outbox_service.py` | outbox 执行与重试；成功后置 instance=EXECUTED | `execute_outbox()`、`retry_outbox()` |
 | `approval/domain/services/approval_scenario_admin_service.py` | 管理端：场景/分支/流程/节点配置、异常列表 | — |
 | `approval/domain/services/approver_resolver.py` | 解析审批人来源 `direct_user` / `department_admin` / `tenant_admin` | `resolve_approvers_from_sources()`、**`resolve_tenant_admin_user_ids()`** |
-| `approval/domain/services/approval_seed_service.py` | **预置场景 seed（每租户）**：`DEFAULT_APPROVAL_SCENARIO_SEEDS` 三条 × 五行（scenario / route / flow / flow_version / node） | `seed_approval_scenarios_for_tenant()`、`seed_approval_scenarios_in_session()` |
+| `approval/domain/services/approval_seed_service.py` | **预置场景 seed（每租户）**：`DEFAULT_APPROVAL_SCENARIO_SEEDS` 四条 × 五行（scenario / route / flow / flow_version / node） | `seed_approval_scenarios_for_tenant()`、`seed_approval_scenarios_in_session()` |
 | `approval/domain/services/approval_registry.py` | 场景预置目录 + handler 注册表 | `with_default_presets()`、`register_handler()`、`get_handler()` |
 | `approval/domain/services/approval_runtime_handler_factory.py` | 为 outbox 执行 / 多节点 advance 重新构造运行时 handler；审批详情通过原阅读资格后追加场景当前事实 | `build_runtime_handler(scenario_code)`、`read_current_scenario_detail()` |
 | `approval/application/execution_source.py` | 业务侧只读审批投影 | `get_business_approval()` / `get_business_approvals()`（按 100 条分批，版本记录复用） |
@@ -139,7 +139,7 @@ ApprovalCenterService.decide_task()
 
 任务详情、个人实例详情、管理实例详情在原租户与审批阅读门禁通过后，调用 `read_current_scenario_detail()`。仅 `app_publish_request` 使用 Handler 的只读 `read_current_detail()`，其它场景不触发动态查询。新增同级 `current_visibility`；`detail_snapshot`、`payload_snapshot` 仍是冻结值，不回写。应用发布域核对实例绑定的 app/tenant，再经 F048 当前有效 `visible` 来源和实时主体资格生成摘要；读取不完整时返回 `unavailable`，不误报“仅负责人可见”。此窄例外不授予长期 manage_permission、审批处理资格或其它资源能力。
 
-### 四个场景 Handler
+### 五个场景 Handler
 
 | 文件 | 类 |
 |------|----|
@@ -147,6 +147,7 @@ ApprovalCenterService.decide_task()
 | `approval/domain/services/channel_subscribe_scenario_handler.py` | `ChannelSubscribeScenarioHandler` |
 | `approval/domain/services/knowledge_space_subscribe_scenario_handler.py` | `KnowledgeSpaceSubscribeScenarioHandler` |
 | **`app_publish/domain/services/app_publish_scenario_handler.py`**（⚠️ 不在 `approval/` 下，归 F055 应用发布域） | `AppPublishScenarioHandler` |
+| `dsh_market/domain/import_approval.py`（F008，企业插件 / 工作台导入） | `MarketImportScenarioHandler` |
 
 > ⚠️ Handler 是**鸭子类型**、没有基类可继承。完整协议九个方法：`validate` / `build_title` / `build_detail` / `build_business_link` / `resolve_approvers` / `on_approved` / `on_rejected` / `on_withdrawn` / `on_cancelled`。少一个的表现是审批时引擎深处抛 `AttributeError`——新场景务必照抄这九个。
 > ⚠️ **`resolve_approvers` 必须显式转调 `resolve_approvers_from_sources`**：网关调它之后不再做别的，`department_admin` / `tenant_admin` / `direct_user` 这些通用来源**只因为 handler 主动调了那个函数才被解析到**。返回 `[]` 的症状与「管理员没配审批人」完全一样。
@@ -172,9 +173,9 @@ ApprovalCenterService.decide_task()
 
 ## 4. 预置场景
 
-四个场景由 `ApprovalRegistry.with_default_presets()` 注册（仅是"目录/下拉来源"，**不等于已启用**）。每个场景的业务入口在创建 `ApprovalGateRequest` 时**都需要传 `applicant_department_id`**（供 `department_admin` 审批人来源使用，查 `UserDepartmentDao.aget_user_primary_department()`）。
+五个场景由 `ApprovalRegistry.with_default_presets()` 注册（仅是"目录/下拉来源"，**不等于已启用**）。每个场景的业务入口在创建 `ApprovalGateRequest` 时**都需要传 `applicant_department_id`**（供 `department_admin` 审批人来源使用，查 `UserDepartmentDao.aget_user_primary_department()`）。
 
-**首次部署自动落库**（2026-08-19 重写，随 F055）：真身已从 `common/init_data.py::_init_default_approval_scenarios()` 迁到 **`approval/domain/services/approval_seed_service.py`**，`init_data` 那个函数现在只是转调的薄壳。三条 seed（`DEFAULT_APPROVAL_SCENARIO_SEEDS`）= 4.2 频道订阅审批 · 4.3 知识空间加入审批 · **4.4 应用发布**，各建五行「场景 → 默认分支(catch-all `match_config={}`, route_type=flow) → 默认流程 → 流程版本 → 单节点(node_mode=or 或签)」，场景 `enabled=True`。审批人来源：频道 `channel_owner`/`channel_manager`，知识空间 `knowledge_space_owner`/`knowledge_space_manager`，**应用发布 `department_admin` + `tenant_admin`**。菜单权限申请(4.1)**仍不**自动 seed（它是「管理员主动打开」的能力，在 seed 里偷偷启用等于把产品决策夹带进一次 seed 改动）。
+**首次部署自动落库**（2026-08-19 重写，F008 增补导入场景）：真身在 **`approval/domain/services/approval_seed_service.py`**，`init_data` 只是转调的薄壳。四条 seed（`DEFAULT_APPROVAL_SCENARIO_SEEDS`）为频道订阅、知识空间加入、应用发布、企业插件 / 工作台导入，各建五行「场景 → 默认分支(catch-all `match_config={}`, route_type=flow) → 默认流程 → 流程版本 → 单节点(node_mode=or 或签)」，场景 `enabled=True`。频道使用 `channel_owner`/`channel_manager`，知识空间使用 `knowledge_space_owner`/`knowledge_space_manager`，应用发布与导入均使用 `department_admin` + `tenant_admin`。菜单权限申请仍不自动 seed。
 
 ⚠️ **两条已变的事实，别再照旧文办事**：
 1. **租户是参数不是常量**。旧实现在六处硬编码默认租户，结果**开机之后新建的租户一个场景都没有**；现在两条建租户路径（`tenant_service.py:163`、`tenant_mount_service.py:245`）都调 `seed_approval_scenarios_for_tenant(tenant_id)`。"新租户需管理后台手工配置"这句话已经不成立。
@@ -226,6 +227,14 @@ ApprovalCenterService.decide_task()
 - **`on_cancelled` 抛异常被吞**（记 log）：审批侧此时已经一致，钩子失败不该让实例停在半取消状态。
 
 ---
+
+### 4.6 企业插件 / 工作台导入 (`dsh_market_import_request`) — F008
+
+- 入口：`dsh_market/api/endpoints.py::registered_import`；处理器和提交逻辑在 `dsh_market/domain/import_approval.py`，运行时工厂按场景码重新构造。
+- 管理员导入直接可用；员工先校验既有资源的 `manage_permission`，在导入事务内写 `review_state=pending` 并清除旧审批绑定，再创建审批单。尚未登记的本人 pending/rejected 记录允许重试，已有登记且失去管理权限的记录不走此例外。
+- payload 冻结租户、资源、版本、包 digest、资源 revision 和导入人。回调必须同时匹配该快照和实例 id；重新导入会改变快照，旧通过 / 驳回 / 撤回 / 取消回调不再修改当前记录。缺少冻结字段的历史快照不生效，需重新提交。
+- 通过时先登记所有者，再条件更新为 approved；重复执行幂等，已驳回等终态不会被通过回调翻转。pending 期间直接访问旧 artifact / screenshot URL 也会被业务状态挡住。
+- 本地 SQLite / ASGI 验证：`test/dsh_market/test_import_approval.py`、`test_import_review_guards.py`；真实数据库行锁与部署端验收另行执行。
 
 ## 5. 数据库表
 

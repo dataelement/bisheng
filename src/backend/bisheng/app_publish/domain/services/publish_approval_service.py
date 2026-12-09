@@ -137,9 +137,42 @@ async def assert_submittable(app_id: str) -> None:
             # Reached when the deployment row was swept but the request is
             # still open. Without this the gate would silently hand back the
             # existing instance and the CLI would report success.
+            status = str(getattr(instance, "status", "") or "")
+            if status == "exception":
+                # Never reached an approver (no approver could be resolved, say): the request
+                # sits in the administrator's exception list, not in anybody's inbox.
+                raise AppApprovalInFlightError(
+                    msg="上一版本的审批单处于异常状态(例如没有可用的审批人), 该审批单在管理员的「审批 → 异常流程列表」里; 请管理员处理(重试、取消审批或标记已人工完成)后再提交",
+                    details={
+                        "app_id": app_id,
+                        "approval_instance_id": instance.id,
+                        "approval_status": status,
+                        "reason": "approval_exception",
+                    },
+                    hints=["管理后台「审批 → 异常流程列表」找到这个应用的单子, 重试、取消审批或标记已人工完成"],
+                )
+            if status == "execute_failed":
+                # Approved, but the post-approval execution (bring online / enterprise
+                # workbench registration) failed: the request sits in the administrator's
+                # exception list, not in anybody's inbox, and only they can close it (F009).
+                raise AppApprovalInFlightError(
+                    msg="上一版本审批已通过但执行失败, 该审批单仍在管理员的「审批 → 异常流程列表」里; 请管理员处理(取消审批或标记已人工完成)后再提交",
+                    details={
+                        "app_id": app_id,
+                        "approval_instance_id": instance.id,
+                        "approval_status": status,
+                        "reason": "approval_execution_failed",
+                    },
+                    hints=["管理后台「审批 → 异常流程列表」找到这个应用的单子, 取消审批或标记已人工完成"],
+                )
             raise AppApprovalInFlightError(
                 msg="该应用已有一个在途的发布审批单",
-                details={"app_id": app_id, "approval_instance_id": instance.id, "reason": "approval_in_flight"},
+                details={
+                    "app_id": app_id,
+                    "approval_instance_id": instance.id,
+                    "approval_status": status,
+                    "reason": "approval_in_flight",
+                },
                 hints=["在发布面或审批中心撤回该审批单后再重新提交"],
             )
 
@@ -337,7 +370,10 @@ async def _build_payload(
         "release_kind": release_kind,
         "owner_user_id": owner_user_id,
         "owner_user_name": owner_user_name,
-        "source": "cli",
+        # F005: which entrance submitted (desktop / cli); the ticket shows it.
+        "source": str(getattr(deployment, "source", None) or "cli"),
+        # F005: `workbench` releases are titled 云端工作台 and bind an enterprise workbench on approval.
+        "kind": str(manifest.get("kind") or "app"),
         "submitted_at": (deployment.create_time or datetime.now()).isoformat(),
         "tier": await _tier_payload(deployment.tier_code or manifest.get("tier") or "light"),
         # AC-24: what this release asks the platform for, in the words the owner

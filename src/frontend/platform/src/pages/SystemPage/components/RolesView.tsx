@@ -49,6 +49,11 @@ const ADMIN_MENU_OPTIONS: readonly RoleMenuOption[] = [
   { id: "board", labelKey: "menu.board" },
   { id: "build", labelKey: "menu.skills", children: [{ id: "create_app", labelKey: "menu.createApp" }] },
   {
+    id: "plugin_workbench",
+    labelKey: "menu.pluginWorkbench",
+    children: [{ id: "plugin_workbench_cloud", labelKey: "menu.pluginWorkbenchCloud" }],
+  },
+  {
     id: "knowledge",
     labelKey: "menu.workbench2",
     children: [{ id: "create_knowledge", labelKey: "menu.createKnowledge" }],

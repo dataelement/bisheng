@@ -15,10 +15,10 @@ from bisheng.permission.application.business_authorization import (
     check_business_action,
 )
 
-router = APIRouter(prefix='/citation', tags=['OpenAPI', 'Citation'])
+router = APIRouter(prefix="/citation", tags=["OpenAPI", "Citation"])
 
 
-@router.get('/{citation_id}', response_model=UnifiedResponseModel[OpenCitationResponse])
+@router.get("/{citation_id}", response_model=UnifiedResponseModel[OpenCitationResponse])
 @open_api_scope("knowledge:read")
 async def get_open_citation_detail(
     citation_id: str,
@@ -54,12 +54,14 @@ async def get_open_citation_detail(
         raise NotFoundError()
 
     first_item = payload.items[0] if payload.items else None
-    return resp_200(OpenCitationResponse(
-        file_id=payload.documentId,
-        file_name=payload.documentName,
-        file_type=payload.fileType,
-        knowledge_name=payload.knowledgeName,
-        download_url=payload.downloadUrl,
-        preview_url=payload.previewUrl,
-        bbox=first_item.bbox if first_item else None,
-    ))
+    return resp_200(
+        OpenCitationResponse(
+            file_id=payload.documentId,
+            file_name=payload.documentName,
+            file_type=payload.fileType,
+            knowledge_name=payload.knowledgeName,
+            download_url=payload.downloadUrl,
+            preview_url=payload.previewUrl,
+            bbox=first_item.bbox if first_item else None,
+        )
+    )

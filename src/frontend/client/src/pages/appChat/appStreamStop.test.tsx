@@ -8,6 +8,8 @@ import type { ReactNode } from 'react';
 import { chatIdState, chatsState, currentChatState, currentRunningState, runningState, submitDataState } from './store/atoms';
 import useChatHelpers from './useChatHelpers';
 import { closeAppChatWebSocket, useWebSocket } from './useWebsocket';
+import { appConversationsState } from './store/appSidebarAtoms';
+import { genTitle } from '~/api/chat/data-service';
 
 // Lifecycle fixtures start after the real page has confirmed its request scope.
 jest.mock('~/api/request', () => ({...jest.requireActual('~/api/request'), managementStreamUrl: (url: string) => url}));
@@ -36,13 +38,14 @@ class TestSocket {
 }
 
 let sequence = 0;
-function openConversation(flowType: number, awaitingFirstToken = false) {
+function openConversation(flowType: number, awaitingFirstToken = false, isNew = false) {
     const chatId = `stream-stop-${++sequence}`;
     const wrapper = ({ children }: { children: ReactNode }) => (
         <RecoilRoot initializeState={({ set }) => {
             set(chatIdState, chatId);
+            set(appConversationsState, [{ id: chatId, title: 'New Chat', flowId: 'flow-1', flowType, createdAt: '', updatedAt: '' }]);
             set(chatsState, { [chatId]: {
-                flow: { id: 'flow-1', flow_type: flowType, isNew: false } as never,
+                flow: { id: 'flow-1', flow_type: flowType, isNew } as never,
                 messages: [
                     { id: 1, category: 'stream_msg', is_bot: true, message: 'previous', files: [], end: true },
                     { id: 2, category: 'question', is_bot: false, message: 'long answer', files: [], end: true },
@@ -60,6 +63,7 @@ function openConversation(flowType: number, awaitingFirstToken = false) {
         const helpers = useChatHelpers();
         useWebSocket(helpers);
         return { chat: useRecoilValue(currentChatState), running: useRecoilValue(currentRunningState),
+            conversations: useRecoilValue(appConversationsState), updateConversations: useSetRecoilState(appConversationsState),
             submit: useSetRecoilState(submitDataState) };
     }, { wrapper });
     act(() => TestSocket.latest.onopen?.());
@@ -67,6 +71,29 @@ function openConversation(flowType: number, awaitingFirstToken = false) {
 }
 
 beforeEach(() => { Object.defineProperty(window, 'WebSocket', { value: TestSocket, configurable: true }); });
+
+test.each([5, 10])('flow type %s applies a generated title to an unchanged row', async (flowType) => {
+    jest.mocked(genTitle).mockResolvedValueOnce({ title: 'Generated title' });
+    const { result, socket, chatId, unmount } = openConversation(flowType, false, true);
+    await act(async () => { socket.receive({ category: 'stream_msg', type: 'end', message: 'Answer' }); });
+    expect(result.current.conversations[0].title).toBe('Generated title');
+    unmount();
+    closeAppChatWebSocket(chatId);
+});
+
+test.each([5, 10])('flow type %s ignores late titles after renaming or deletion', async (flowType) => {
+    for (const title of ['Saved title', 'New Chat', null]) {
+        let finish!: (value: { title: string }) => void;
+        jest.mocked(genTitle).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+        const { result, socket, chatId, unmount } = openConversation(flowType, false, true);
+        act(() => socket.receive({ category: 'stream_msg', type: 'end', message: 'Answer' }));
+        act(() => result.current.updateConversations((prev) => title === null ? [] : prev.map(row => ({ ...row, title }))));
+        await act(async () => { finish({ title: 'Late generated title' }); });
+        expect(result.current.conversations.map(row => row.title)).toEqual(title === null ? [] : [title]);
+        unmount();
+        closeAppChatWebSocket(chatId);
+    }
+});
 
 test.each([5, 10])('flow type %s manual stop freezes partial output through late frames and terminal close', (flowType) => {
     const { result, socket, chatId, unmount } = openConversation(flowType);

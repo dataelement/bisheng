@@ -198,3 +198,58 @@ async def test_registration_replaces_the_default_port():
     model_range, _subject = await resolve_range_and_subject(hosted_app_principal(), {})
 
     assert model_range.declared == frozenset()
+
+
+# --- F006: the cloud workbench's local-development credential -----------------
+
+
+def dev_credential_principal(*, subject_id=41, employee=93, tenant_id=9):
+    from bisheng.open_api.domain.context import OpenApiPrincipal
+
+    return OpenApiPrincipal(
+        credential_id=88,
+        actor_kind="dev_credential",
+        actor_id=subject_id,
+        actor_name="team-notes",
+        subject_ref=f"dev:{subject_id}",
+        tenant_id=tenant_id,
+        resource_owner_user_id=employee,
+        scopes=frozenset({"model:invoke"}),
+        mode="S",
+        authorization_subject_type="user",
+        authorization_subject_id=employee,
+        effective_user_id=None,
+    )
+
+
+async def test_dev_credential_gets_the_declared_range_keyed_by_its_ref_and_is_the_employee():
+    port = FakeDeclarationPort(frozenset({"gpt-4o"}))
+    register_hosted_app_declaration_port(port)
+    register_access_subject_verifier(FakeVerifier(None))
+    model_range, subject = await resolve_range_and_subject(dev_credential_principal(), {})
+    assert model_range.kind == "declared" and model_range.declared == frozenset({"gpt-4o"})
+    assert (subject.subject_kind, subject.subject_id, subject.app_id) == (SUBJECT_KIND_USER, 93, "dev:41")
+    assert port.calls == [("dev:41", 9)]
+
+
+async def test_dev_credential_visitor_token_must_name_the_same_employee():
+    register_hosted_app_declaration_port(FakeDeclarationPort(frozenset({"gpt-4o"})))
+    verifier = FakeVerifier(AccessSubject(user_id=93))
+    register_access_subject_verifier(verifier)
+    _, subject = await resolve_range_and_subject(dev_credential_principal(), {ACCESS_TOKEN_HEADER: "obo"})
+    assert subject.subject_id == 93 and verifier.calls == [("obo", "dev:41", 9)]
+    register_access_subject_verifier(FakeVerifier(AccessSubject(user_id=94)))
+    with pytest.raises(ModelFaceAccessTokenRefusedError):
+        await resolve_range_and_subject(dev_credential_principal(), {ACCESS_TOKEN_HEADER: "obo"})
+    register_access_subject_verifier(FakeVerifier(None))
+    with pytest.raises(ModelFaceAccessTokenRefusedError):
+        await resolve_range_and_subject(dev_credential_principal(), {ACCESS_TOKEN_HEADER: "forged"})
+
+
+async def test_dev_credential_with_an_unreadable_declaration_is_26516_not_the_tenant_range():
+    register_hosted_app_declaration_port(FakeDeclarationPort(None))
+    register_access_subject_verifier(FakeVerifier(None))
+    with pytest.raises(ModelFaceCatalogUnavailableError):
+        await resolve_range_and_subject(dev_credential_principal(), {})
+    with pytest.raises(ModelFaceIdentityHeaderRefusedError):
+        await resolve_range_and_subject(dev_credential_principal(), {END_USER_HEADER: "someone"})

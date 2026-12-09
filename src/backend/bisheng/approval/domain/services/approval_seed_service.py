@@ -74,6 +74,18 @@ DEFAULT_APPROVAL_SCENARIO_SEEDS: list[dict[str, Any]] = [
         "node_name": "应用发布审批",
         "sources": [{"type": "department_admin"}, {"type": "tenant_admin"}],
     },
+    {
+        # v3.1.0 F008: an employee's import of an enterprise plugin / workbench
+        # package. Same OR node as app publishing: the importer's primary
+        # department administrator first, tenant administrators second.
+        "scenario_code": "dsh_market_import_request",
+        "scenario_name": "企业插件 / 工作台导入",
+        "flow_code": "dsh_market_import_default_flow",
+        "flow_name": "默认流程",
+        "node_code": "dsh_market_import_admin",
+        "node_name": "导入审批",
+        "sources": [{"type": "department_admin"}, {"type": "tenant_admin"}],
+    },
 ]
 
 

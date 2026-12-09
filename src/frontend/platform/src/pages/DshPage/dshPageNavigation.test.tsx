@@ -50,10 +50,6 @@ vi.mock('./usage-analysis/UsageAnalysisLive', () => ({
     UsageAnalysisLive: ({ tenantId }: { tenantId: number }) => <div data-testid="usage-analysis">{tenantId}</div>,
 }))
 
-vi.mock('@/pages/BuildPage/dsh/PluginMarketPage', () => ({
-    PluginMarketPage: () => <div data-testid="plugin-market">plugin market</div>,
-}))
-
 function LocationProbe() {
     const location = useLocation()
     return <div data-testid="location">{location.pathname}{location.search}</div>
@@ -99,8 +95,7 @@ describe('DshPage navigation', () => {
         const tabs = screen.getAllByRole('tab')
         const labels = [
             'dsh.unified.credits', 'dsh.unified.usageAnalysis',
-            'dsh.auditTab', 'dsh.contentSafety.title',             'dsh.accessSettings',
-            'dsh.enterprisePlugins',
+            'dsh.auditTab', 'dsh.contentSafety.title', 'dsh.accessSettings',
             'dsh.problemLogs',
         ]
         expect(tabs).toHaveLength(labels.length)
@@ -141,14 +136,22 @@ describe('DshPage navigation', () => {
 
         expect(screen.getByTestId('location')).toHaveTextContent('/dsh?tab=access')
         expect(screen.getByTestId('dsh-section')).toHaveTextContent('access')
+        expect(screen.queryByRole('tab', { name: 'dsh.enterprisePlugins' })).toBeNull()
+    })
 
-        fireEvent.mouseDown(screen.getByRole('tab', { name: 'dsh.enterprisePlugins' }), {
-            button: 0,
-            ctrlKey: false,
-        })
+    it('redirects the retired enterprise plugins tab to the build page', () => {
+        // The page is rendered outside a <Route>, so after the redirect it re-renders at the new
+        // location; only the location itself proves the redirect happened.
+        renderPage('/dsh?tab=plugins')
+        expect(screen.getByTestId('location')).toHaveTextContent('/build/plugins')
+    })
 
-        expect(screen.getByTestId('location')).toHaveTextContent('/dsh?tab=plugins')
-        expect(screen.getByTestId('plugin-market')).toBeInTheDocument()
+    it('opens the problem log download form', () => {
+        renderPage('/dsh?tab=problem-logs')
+        expect(screen.getByRole('tab', { name: 'dsh.problemLogs' })).toHaveAttribute('data-state', 'active')
+        expect(screen.getByRole('textbox', { name: 'dsh.problemLogId' })).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'dsh.problemLogDownload' })).toBeInTheDocument()
+        expect(screen.queryByTestId('dsh-section')).toBeNull()
     })
 
     it('opens the available default section for a saved audit URL', () => {
@@ -182,7 +185,7 @@ describe('DshPage navigation', () => {
     it.each(['credits'])('hides billing tab when credit billing is disabled and falls back to usage analysis: %s', section => {
         browserConfig.enabled = false
         renderPage(`/dsh?tab=${section}`)
-        expect(screen.getAllByRole('tab')).toHaveLength(6)
+        expect(screen.getAllByRole('tab')).toHaveLength(5)
         expect(screen.queryByRole('tab', { name: 'dsh.unified.credits' })).toBeNull()
         expect(screen.queryByRole('tab', { name: 'dsh.unified.usage' })).toBeNull()
         expect(screen.getByRole('tab', { name: 'dsh.unified.usageAnalysis' })).toHaveAttribute('data-state', 'active')
@@ -201,7 +204,7 @@ describe('DshPage navigation', () => {
         { user_id: 4, user_name: 'child', role: 'user', is_child_admin: true },
     ])('preserves management access for $user_name administrators', user => {
         renderPage('/dsh', user)
-        expect(screen.getAllByRole('tab')).toHaveLength(user.is_child_admin ? 6 : 7)
+        expect(screen.getAllByRole('tab')).toHaveLength(user.is_child_admin ? 5 : 6)
         expect(screen.getByTestId('dsh-section')).toHaveTextContent('credits')
         expect(screen.getByRole('tab', { name: 'dsh.contentSafety.title' })).toBeInTheDocument()
     })
@@ -210,7 +213,7 @@ describe('DshPage navigation', () => {
         browserConfig.isPro = isPro
         renderPage('/dsh', { user_id: 1, user_name: 'admin', role: 'admin', tenant_id: 1 })
         expect(screen.queryByRole('tab', { name: 'dsh.contentSafety.title' })).toBeNull()
-        expect(screen.getAllByRole('tab')).toHaveLength(6)
+        expect(screen.getAllByRole('tab')).toHaveLength(5)
         expect(screen.queryByRole('heading', { name: 'dsh.contentSafety.title', hidden: true })).toBeNull()
         expect(getDshSafetyCapabilities).not.toHaveBeenCalled()
         expect(getDshSensitivePolicy).not.toHaveBeenCalled()

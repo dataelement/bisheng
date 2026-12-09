@@ -8,7 +8,7 @@ import { useAppSidebar } from './useAppSidebar';
 import { useStandaloneSidebar } from '~/pages/standaloneChat/hooks/useStandaloneSidebar';
 import { appConversationsState } from '~/pages/appChat/store/appSidebarAtoms';
 const mockNavigate = jest.fn();
-const mockParams = { fid: 'flow', type: '5', conversationId: 'draft' };
+const mockParams: { fid: string; type: string; conversationId?: string } = { fid: 'flow', type: '5', conversationId: 'draft' };
 const localize = (key: string) => key;
 jest.mock('react-router-dom', () => ({ useNavigate: () => mockNavigate, useLocation: () => ({ state: null }), useParams: () => mockParams }));
 jest.mock('~/hooks', () => ({ useLocalize: () => localize }));
@@ -90,7 +90,9 @@ it('refreshes a renamed row without removing a draft created while the refresh w
     finishRefresh = () => resolve({ data: { list: [{ chat_id: 'old', name: 'Renamed', update_time: updatedAt }] } });
   }));
 
-  const refresh = result.current.refreshRenamedConversation('old', 'Renamed');
+  let refresh!: Promise<void>;
+  act(() => { refresh = result.current.refreshRenamedConversation('old', 'Renamed'); });
+  expect(result.current.conversations).toContainEqual(expect.objectContaining({ id: 'old', title: 'Renamed' }));
   act(() => result.current.createNewChat());
   await act(async () => {
     finishRefresh();
@@ -100,4 +102,53 @@ it('refreshes a renamed row without removing a draft created while the refresh w
   expect(result.current.conversations).toHaveLength(2);
   expect(result.current.conversations).toContainEqual(expect.objectContaining({ id: 'draft' }));
   expect(result.current.conversations).toContainEqual(expect.objectContaining({ id: 'old', title: 'Renamed', updatedAt }));
+});
+
+it('does not restore a deleted route from an older sidebar response', async () => {
+  mockParams.conversationId = 'deleted';
+  let finish!: (value: unknown) => void;
+  jest.mocked(getAppConversationsApi).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  const { result, rerender } = renderHook(useAppSidebar, { wrapper });
+  mockParams.conversationId = undefined;
+  rerender();
+  await act(async () => { finish({ data: { list: [{ chat_id: 'deleted', name: 'Deleted conversation' }] } }); });
+  expect(result.current.conversations.map(row => row.id)).toEqual(['old']);
+});
+
+it('retains the latest saved rename when refreshes complete out of order', async () => {
+  mockParams.conversationId = 'old';
+  jest.mocked(getAppConversationsApi).mockResolvedValueOnce({ data: { list: [{ chat_id: 'old', name: 'Existing chat' }] } });
+  const { result } = renderHook(useAppSidebar, { wrapper });
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  let finish!: (value: unknown) => void;
+  jest.mocked(getAppConversationsApi).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  let older!: Promise<void>;
+  act(() => { older = result.current.refreshRenamedConversation('old', 'First rename'); });
+  jest.mocked(getAppConversationsApi).mockResolvedValueOnce({ data: { list: [{ chat_id: 'old', name: 'Stale server title' }] } });
+  await act(async () => { await result.current.refreshRenamedConversation('old', 'Latest rename'); });
+  await act(async () => { finish({ data: { list: [{ chat_id: 'old', name: 'First rename' }] } }); await older; });
+  expect(result.current.conversations[0].title).toBe('Latest rename');
+});
+
+it('ignores a full list fetched before a successful rename', async () => {
+  mockParams.conversationId = 'old';
+  let finish!: (value: unknown) => void;
+  jest.mocked(getAppConversationsApi).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  const { result } = renderHook(useAppSidebar, { wrapper });
+  jest.mocked(getAppConversationsApi).mockResolvedValueOnce({ data: { list: [{ chat_id: 'old', name: 'Saved rename' }] } });
+  await act(async () => { await result.current.refreshRenamedConversation('old', 'Saved rename'); });
+  await act(async () => { finish({ data: { list: [{ chat_id: 'old', name: 'Old title' }] } }); });
+  expect(result.current.conversations[0].title).toBe('Saved rename');
+});
+
+it('does not duplicate a new draft when a previous route list returns', async () => {
+  mockParams.conversationId = 'old';
+  let finish!: (value: unknown) => void;
+  jest.mocked(getAppConversationsApi).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  const { result, rerender } = renderHook(useAppSidebar, { wrapper });
+  act(() => result.current.createNewChat());
+  mockParams.conversationId = 'draft';
+  rerender();
+  await act(async () => { finish({ data: { list: [{ chat_id: 'old', name: 'Existing chat' }] } }); });
+  expect(result.current.conversations.map(row => row.id)).toEqual(['draft', 'old']);
 });

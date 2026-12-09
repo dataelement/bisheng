@@ -1298,6 +1298,12 @@
   "com_app": {
     "all": "すべて",
     "bisheng_apps": "Bisheng アプリ",
+    "type_all": "すべての種類",
+    "type_hosted_app": "ホスト型アプリ",
+    "type_assistant": "アシスタント",
+    "type_workflow": "ワークフロー",
+    "type_filter": "種類で絞り込む",
+    "type_empty": "この種類のアプリはまだありません",
     "center_title": "アプリセンター",
     "empty_title": "最近使用したアプリはありません",
     "search_empty_title": "一致するアプリがありません",
@@ -2405,6 +2411,7 @@
   "com_approval_app_publish_field_owner": "担当者",
   "com_approval_app_publish_field_source": "登録元",
   "com_approval_app_publish_source_cli": "CLI からの取り込み",
+  "com_approval_app_publish_source_desktop": "クライアントから公開",
   "com_approval_app_publish_source_platform": "プラットフォームで作成",
   "com_approval_app_publish_field_release_kind": "公開種別",
   "com_approval_app_publish_kind_initial": "初回公開",
@@ -3282,5 +3289,6 @@
     "localLogoutUnconfirmed": "端末からログアウトしました。サーバーでの無効化は確認できませんでした。",
     "retry": "再試行",
     "loading": "ログイン状態を復元しています…"
-  }
+  },
+  "com_notifications_action_request_market_import": "「{{target}}」の企業プラグイン / ワークベンチのインポート申請を提出しました"
 }

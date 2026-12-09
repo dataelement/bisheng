@@ -398,15 +398,26 @@ class MessageSessionDao(MessageSessionBase):
 
     @classmethod
     @retry_on_transient_db_conflict()
-    async def update_session_name(cls, chat_id: str, name: str):
+    async def update_session_name(
+        cls, chat_id: str, name: str, *, only_if_default: bool = False, tenant_id: int | None = None
+    ) -> bool:
         statement = (
             apply_strict_tenant_filter(update(MessageSession), MessageSession.tenant_id)
             .where(col(MessageSession.chat_id) == chat_id)
             .values(name=name, update_time=datetime.now())
         )
+        if only_if_default:
+            if tenant_id is None:
+                raise ValueError("tenant_id is required for a generated session title")
+            statement = statement.where(
+                col(MessageSession.tenant_id) == tenant_id,
+                or_(col(MessageSession.name).is_(None), col(MessageSession.name) == ""),
+                or_(col(MessageSession.is_delete) == False, col(MessageSession.is_delete).is_(None)),  # noqa: E712
+            )
         async with get_async_db_session() as session:
-            await session.exec(statement)
+            result = await session.exec(statement)
             await session.commit()
+            return result.rowcount > 0
 
     @classmethod
     @retry_on_transient_db_conflict()
@@ -445,7 +456,8 @@ class MessageSessionDao(MessageSessionBase):
             # Bulk UPDATEs do not receive the automatic tenant SELECT filter.
             statement = statement.where(
                 col(MessageSession.tenant_id) == tenant_id,
-                or_(col(MessageSession.name).is_(None), col(MessageSession.name).in_(["", "New Chat"])),
+                or_(col(MessageSession.name).is_(None), col(MessageSession.name) == ""),
+                or_(col(MessageSession.is_delete) == False, col(MessageSession.is_delete).is_(None)),  # noqa: E712
             )
         with get_sync_db_session() as session:
             result = session.exec(statement)

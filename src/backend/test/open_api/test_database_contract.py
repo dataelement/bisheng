@@ -38,7 +38,7 @@ def test_api_credential_contract_has_only_supported_subject_kinds():
     every accepted kind must have its own key prefix, so none of them can
     present another's token.
     """
-    assert CREDENTIAL_SUBJECT_KINDS == {"service_account", "natural_person", "hosted_app"}
+    assert CREDENTIAL_SUBJECT_KINDS == {"service_account", "natural_person", "hosted_app", "dev_credential"}
     constraints = [item for item in ApiCredential.__table__.constraints if isinstance(item, CheckConstraint)]
     assert len(constraints) == 1
     for kind in CREDENTIAL_SUBJECT_KINDS:
