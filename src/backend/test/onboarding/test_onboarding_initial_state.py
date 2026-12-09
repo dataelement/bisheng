@@ -12,8 +12,10 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from sqlmodel import Session, create_engine
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from bisheng.core.context.tenant import tenant_execution_scope
 from bisheng.onboarding.domain.models import onboarding_state as mod
 from bisheng.onboarding.domain.models.onboarding_state import OnboardingState, OnboardingStateDao
+from test.fixtures.tenant_filter import isolated_tenant_filter as isolated_tenant_filter
 
 SEEDS = {
     "provider": "INSERT INTO llm_server (id, name) VALUES (1, 'openai')",
@@ -83,3 +85,23 @@ async def test_async_first_read_matches_sync(db, seed, expected):
     assert (await OnboardingStateDao.aget_or_init()).status == expected
     assert (await OnboardingStateDao.aget_or_init()).status == expected
     assert _rows(db) == [expected]
+
+
+def test_first_read_looks_across_tenants(tmp_path, monkeypatch, isolated_tenant_filter):
+    """A provider in the root tenant counts even when the first read runs in another tenant."""
+    path = tmp_path / "tenants.db"
+    engine = create_engine(f"sqlite:///{path}")
+    with engine.begin() as conn:
+        for name, key in (("llm_server", "INTEGER"), ("flow", "VARCHAR(32)"), ("assistant", "VARCHAR(32)")):
+            conn.exec_driver_sql(f"CREATE TABLE {name} (id {key} PRIMARY KEY, name VARCHAR(255), tenant_id INTEGER)")
+        conn.exec_driver_sql("INSERT INTO llm_server (id, name, tenant_id) VALUES (1, 'openai', 1)")
+    OnboardingState.__table__.create(engine)
+
+    @contextmanager
+    def sync_session():
+        with Session(engine, expire_on_commit=False) as session:
+            yield session
+
+    monkeypatch.setattr(mod, "get_sync_db_session", sync_session)
+    with tenant_execution_scope(2):
+        assert OnboardingStateDao.get_or_init().status == "completed"

@@ -11,6 +11,7 @@ from sqlalchemy import Column, DateTime, Integer, String, literal, table, text, 
 from sqlmodel import Field, select
 
 from bisheng.common.models.base import SQLModelSerializable
+from bisheng.core.context.tenant import bypass_tenant_filter
 from bisheng.core.database import get_async_db_session, get_sync_db_session
 from bisheng.core.database.dialect_helpers import UPDATE_TIME_SERVER_DEFAULT
 
@@ -71,7 +72,9 @@ class OnboardingStateDao:
             row = session.exec(_first()).first()
             if row is not None:
                 return row
-            set_up = any(session.exec(_has_rows(name)).first() is not None for name in _EXISTING_SETUP_TABLES)
+            # Deployment-level question: look across every tenant.
+            with bypass_tenant_filter():
+                set_up = any(session.exec(_has_rows(name)).first() is not None for name in _EXISTING_SETUP_TABLES)
             row = OnboardingState(status=ONBOARDING_COMPLETED if set_up else ONBOARDING_PENDING)
             session.add(row)
             session.commit()
@@ -85,10 +88,11 @@ class OnboardingStateDao:
             if row is not None:
                 return row
             set_up = False
-            for name in _EXISTING_SETUP_TABLES:
-                if (await session.exec(_has_rows(name))).first() is not None:
-                    set_up = True
-                    break
+            with bypass_tenant_filter():  # deployment-level question: look across every tenant
+                for name in _EXISTING_SETUP_TABLES:
+                    if (await session.exec(_has_rows(name))).first() is not None:
+                        set_up = True
+                        break
             row = OnboardingState(status=ONBOARDING_COMPLETED if set_up else ONBOARDING_PENDING)
             session.add(row)
             await session.commit()
