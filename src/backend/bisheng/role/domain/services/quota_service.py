@@ -684,8 +684,9 @@ class QuotaService:
     # share the same value shape so the management UI can use one input control.
     _GB_FLOAT_QUOTA_KEYS = frozenset({"storage_gb", "knowledge_space_file"})
 
-    # Bounded integer quotas: inclusive [lo, hi]. Unlike open-ended int quotas,
-    # ``-1`` (unlimited) is NOT a legal value here — the product fixes the range.
+    # Bounded integer quotas: ``-1`` (unlimited) or an integer in inclusive [lo, hi].
+    # The role dialog offers an "unlimited" checkbox that saves ``-1``, and the
+    # enforcement path already treats ``-1`` as no limit.
     _BOUNDED_INT_QUOTA_RANGES: dict[str, tuple[int, int]] = {
         "info_source_subscribe": (0, 10000),
     }
@@ -712,15 +713,17 @@ class QuotaService:
 
     @classmethod
     def _validate_bounded_int_quota(cls, key: str, value, bounds: tuple[int, int]) -> None:
-        """Bounded integer quota: plain int within inclusive [lo, hi]."""
+        """Bounded integer quota: -1 (unlimited) or an int within inclusive [lo, hi]."""
         lo, hi = bounds
         if isinstance(value, bool) or not isinstance(value, int):
             raise QuotaConfigInvalidError(
                 msg=f"quota_config[{key}] must be an integer, got {type(value).__name__}",
             )
+        if value == -1:
+            return
         if value < lo or value > hi:
             raise QuotaConfigInvalidError(
-                msg=f"quota_config[{key}] must be between {lo} and {hi}, got {value}",
+                msg=f"quota_config[{key}] must be -1 or between {lo} and {hi}, got {value}",
             )
 
     @classmethod
