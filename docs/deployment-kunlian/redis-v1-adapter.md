@@ -1,6 +1,6 @@
 # 昆联工作流 Redis v1 适配器
 
-本次提供默认关闭的代码和本地契约验证，未部署、未切换 104 环境。先前 HTTP snapshots 的 404 由对接方核实，本模块不修改该回调参数或替换其环境地址。
+代码默认关闭。2026-12-09 已在 104 为指定工作流 `7d51e7f9c84f4a2aac5decc77ff74456` 切换 managed，完成真实身份/目录 APPLIED、F048 授权和撤权验证；统一执行凭证及实际运行仍未验收，保持 `execution_enabled=false`。当前结果与具体阻塞见 [真实联调记录](../reviews/kunlian-redis-v1-integration-20261209.md)。
 
 ## 本次可启用的范围
 
@@ -25,7 +25,7 @@ Beat 在开启后每 5 秒调度 `kunlian.redis_v1.tick` 到默认队列，控�
 1. 先使用独立测试租户、已有映射和 `e2e-kunlian-v1-` 流程。`enabled=true, mode=shadow` 只更新隔离协议投影；业务回执为 RECEIVED，不发送真实目录或授权生效，不写本地身份和 F048。
 2. 核对真实租户/用户映射、角色码、工作流固定版本和模型动作。为本地授权执行账号登记最小必要的 F048 权限，并确认已有授权来源的归属。
 3. 排空旧身份同步和在途执行，所有实例升级后冻结旧目录写入，再显式设置 `legacy_identity_writes_frozen=true, mode=managed`。配置检查不能代替实际停旧实例。代码同时停止旧 HTTP 目录任务、阻止直接 run_sync；纳管资源的旧 HTTP snapshots 任务标为 REDIS_MANAGED，不再发送。
-4. 模式或登记改变会重新请求 IDENTITY 快照并生成 CATALOG 快照。身份整份提交、对方确认目录快照 APPLIED、连续 checkpoint 在 120 秒内，才允许新授权/调用。挂起的映射使用原事件重试。影子结果不能当作正式基线。
+4. 模式或登记改变会重新请求 IDENTITY 快照并生成 CATALOG 快照。身份整份提交、对方确认目录快照 APPLIED、连续 checkpoint 在 120 秒内，才允许新授权/调用。允许对端时钟最多超前 5 秒，超前更多仍拒绝，历史水位不能借此刷新。挂起的映射使用原事件重试。影子结果不能当作正式基线。
 5. 最后验收额外执行凭证，才设置 `execution_enabled=true`。门户和直达 API、运行准入、节点边界与结果交付都受当前授权约束；缺号、隔离消息、未生效新修订、成员停用或水位过期均关闭受影响准入，未知影响范围关闭连接。
 
 首版固定纳管版本不支持原生编辑。变更定义或版本时先按对账程序停止派发并调整登记，再发布目录和新的授权修订；不能用旧修订跨版本运行。`enabled=false` 只停止传输：只要 mode 仍为 managed，已登记范围继续拒绝准入，旧 HTTP 写源也不会自动恢复。离开 managed 或删除登记属于显式解除纳管，必须先核对/撤销原授权、排空在途操作并确认两侧来源。
@@ -70,4 +70,4 @@ SQL 入箱提交后才 XACK；数据库故障不确认。Outbox 的序号、对�
 
 ## 还未验证
 
-本地测试使用 SQLite、ASGI 及 Redis/HTTP/F048 边界替身。真实专用 Redis 消费/发布、MySQL/DM8 行锁与事务、OpenFGA FINALIZED、实际网关证明、对方 v1 生产者/查询/凭证签发，以及公网端到端恢复，均须按 [QA 用例](../../features/v3.0.0/134-kunlian-redis-v1/test-cases.md) 在专用环境验收。不能把已有 PING/ACL 或单元测试计为这些项目通过。
+2026-12-09 已在 104 验证真实专用 Redis 消费/发布、身份及目录基线、SQL 持久状态在进程重建后保留，以及单工作流授权/撤权的 OpenFGA FINALIZED。未验收项仍包括 DM8、多副本锁与故障、目录专用 Key、统一凭证签发、HTTP mTLS 网关证明及 managed 实际执行/结果恢复，须继续按 [QA 用例](../../features/v3.0.0/134-kunlian-redis-v1/test-cases.md) 验收。平台工具记录 TOOL_NOT_DISPATCHED 时，即使 run succeeded，也不能计作业务 E2E 通过。

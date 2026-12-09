@@ -65,3 +65,13 @@
 失败边界为平台测试准备链路，具体内部权限、绑定或配置条件仍无法从现有访问权限判定。用户没有第三方后端日志/服务器访问方式。正式受理、票据及结果查询保持 NOT_RUN；既有界面回显 PASS 不替代此项，Redis v1 部署及业务验收仍未完成。本轮没有修改实现、配置或权限；仅校验脱敏 JSON、文档链接和差异，不重复无关回归。
 
 证据：[平台 403 定位](../../../docs/reviews/evidence/kunlian-workflow-20261207/platform-agent-403-diagnosis.json)，可转交对方的参数和具体核查项见 [最小复现](../../../docs/deployment-kunlian/platform-agent-403-handoff-20261207.md)。
+
+## 2026-12-09 Redis v1 真实环境阶段验证
+
+在指定 104 和目标工作流 25 版上，完成真实专用 Redis mTLS/最小 ACL、持久收发、历史积压追平和进程重建恢复。随后同步切换 API/Worker 至 managed、冻结旧身份写源；真实 9 条身份记录及双方目录基线 APPLIED。通过平台正常 external-redis 业务接口下发 VIEW/EXECUTE/invoke 授权，104 真实 F048 FINALIZED、平台回读 APPLIED；撤权后适配器 Viewer 移除，实际 use 拒绝，原创建者和既有用户 23 Owner 保留。同一 grant_id 修订 3 恢复后 FINALIZED / APPLIED、use 恢复；新镜像观察 205 秒、3 条对端 checkpoint，未再出现授权反复暂停。
+
+修复共享权限模型包含非 Workflow 动作造成的错误拒绝，以及约 1 秒时差造成的授权反复暂停。前者按 Workflow 有效动作取交集，后者允许最多 5 秒对端超前；120 秒过期、超前超过 5 秒和序号缺口继续拒绝。新增时钟边界测试在修复前 2 failed / 4 passed，修复后适配器 **76 项**及关联 F048 **44 项**，合计 **120 passed**；Ruff 和架构守卫通过。这是选定回归，不是全仓测试结论。
+
+平台工具同步和测试准备 200 / ready，但实际派发仍是旧 `POST /api/v2/kunlian/workflow-runs`，完整请求头未带 v1 执行票据及网关证明，104 返回 403，源工具记录 failed / TOOL_NOT_DISPATCHED。已验证授权准入通过，拒绝发生在纳管执行必须携带已核验 v1 材料的边界。统一凭证、HTTP mTLS 网关证明、managed 实际执行/结果、DM8 和多副本仍未通过，不将历史 shadow HTTP 回显或平台 run succeeded 计入本次 v1 E2E。
+
+部署镜像、快照/事件号、运行号、具体参数和后续分工见 [真实联调记录](../../../docs/reviews/kunlian-redis-v1-integration-20261209.md)。凭据仅保留在私密运维目录，未进入仓库。

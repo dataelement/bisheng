@@ -1,0 +1,532 @@
+{
+  "checked_at_utc": "2026-12-09T04:52:02.187093+00:00",
+  "branch": "feat/v3.0.0/118-kunlian-integration",
+  "host": "192.168.106.104",
+  "workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
+  "workflow_version_id": 25,
+  "status": "PASS_REDIS_IDENTITY_CATALOG_GRANT_CYCLE_EXECUTION_BLOCKED",
+  "code_commits": {
+    "workflow_model_scope": "45d6d3a3f98ad22594c0287c351f858c444b7a01",
+    "bounded_checkpoint_clock_skew": "db01342e64254e613b59af054f6763da55ccc05e"
+  },
+  "deployment": {
+    "status": "PASS_LIVE_API_WORKER_ATTESTATION",
+    "services": [
+      {
+        "container": "bisheng-kunlian-backend",
+        "image_id": "sha256:8ac7f8fd0b6543382baf8c856ca7e339146f03b91bf15abd64be05d7d2038ed5",
+        "health": "healthy",
+        "started_at": "2026-12-09T04:45:55.33441971Z",
+        "git_commit": "db01342e64254e613b59af054f6763da55ccc05e",
+        "verified_source_file_count": 43,
+        "mode": "managed",
+        "execution_enabled": false,
+        "legacy_identity_writes_frozen": true,
+        "old_directory_dispatch_scheduled": false,
+        "redis_tick_scheduled": true,
+        "managed_configuration_sha256": "7a2a5f7c89fa24e514e8b56695c8bd76d0b87a73b520255e9e038f631c77e5c0"
+      },
+      {
+        "container": "bisheng-kunlian-backend-worker",
+        "image_id": "sha256:8ac7f8fd0b6543382baf8c856ca7e339146f03b91bf15abd64be05d7d2038ed5",
+        "health": null,
+        "started_at": "2026-12-09T04:45:55.303012441Z",
+        "git_commit": "db01342e64254e613b59af054f6763da55ccc05e",
+        "verified_source_file_count": 43,
+        "mode": "managed",
+        "execution_enabled": false,
+        "legacy_identity_writes_frozen": true,
+        "old_directory_dispatch_scheduled": false,
+        "redis_tick_scheduled": true,
+        "managed_configuration_sha256": "7a2a5f7c89fa24e514e8b56695c8bd76d0b87a73b520255e9e038f631c77e5c0"
+      }
+    ],
+    "original_backend_configuration_sha256": "99f06e71b01a552bfc18fc9e1385914469d987c2fb4bd92bf280fba1c22daef2",
+    "old_image_rollback_guard_present": true
+  },
+  "execution_registration": {
+    "mode": "managed",
+    "execution_enabled": false,
+    "legacy_identity_writes_frozen": true,
+    "allowed_users_this_grant_cycle": [
+      2
+    ],
+    "registered_existing_identity_users": [
+      2,
+      23
+    ],
+    "local_tenant_id": 2,
+    "only_registered_workflow": true
+  },
+  "transport_preflight": {
+    "host": "aiweb.comlansh.com",
+    "port": 30000,
+    "db": 0,
+    "username": "kl-int-bisheng-workflow",
+    "tls_hostname_verification": true,
+    "client_certificate_present": true,
+    "mutating_stream_commands_issued": false,
+    "ping": true,
+    "inbound_stream": "kl:integration:v1:test:bisheng-workflow:to-partner",
+    "consumer_group": "partner-v1",
+    "cross_application_read_denied": true,
+    "status": "PASS_TLS_AUTH_AND_READONLY_METADATA"
+  },
+  "identity_catalog": {
+    "native_applied_identity_objects": 9,
+    "catalog_snapshot_id": "e2a706f1-eef5-4dc6-8550-621e85b62634",
+    "identity_snapshot_id": "3e0e3f8b-692b-4800-94e9-64c9fbbef741",
+    "both_managed_baselines_status": "APPLIED",
+    "external_roles_copied_to_local_admin": false
+  },
+  "grant_cycle": [
+    {
+      "revision": 1,
+      "operation": "SET",
+      "platform_http_status": 200,
+      "platform_request_id": "9465cf6c509bafcec280f70ad993ac0e",
+      "platform_decision": {
+        "event_id": "5f157d36-360d-49f9-b1a3-f403dda3d0a3",
+        "decision_id": "97e9396f-2673-4334-89b8-5acb6cd867f2",
+        "revision": "1"
+      },
+      "native_verification": {
+        "status": "PASS_REAL_F048_AND_BUSINESS_ADMISSION",
+        "expected_effective_status": "APPLIED",
+        "grant_id": "grant-workflow-e2e-7d51-owner-20261209",
+        "revision": 1,
+        "protocol_status": "APPLIED",
+        "effective_status": "APPLIED",
+        "owned_assignee_id": "830093533932110680",
+        "actual_workflow_use_allowed": true,
+        "business_denial_type": null,
+        "real_f048_operations": [
+          {
+            "event_id": "5f157d36-360d-49f9-b1a3-f403dda3d0a3",
+            "sequence": 4384,
+            "inbox_status": "APPLIED",
+            "inbox_code": "OK",
+            "f048_operation_status": "FINALIZED"
+          }
+        ],
+        "adapter_owned_viewer_count": 1,
+        "protected_creator_assignee_preserved": "267677899457251194",
+        "preexisting_user23_owner_assignee_preserved": "1641319359378507145",
+        "permissions_mutated_by_verifier": false
+      }
+    },
+    {
+      "revision": 2,
+      "operation": "REVOKE",
+      "platform_http_status": 200,
+      "platform_request_id": "03a4fced1f0e12a68fdf6ad0bcb8ef28",
+      "platform_decision": {
+        "event_id": "368ef031-eb8f-415e-a3df-7f4a3a3a9ff3",
+        "decision_id": "c4ce3294-3fc7-4ed7-93b3-602533ec8948",
+        "revision": "2"
+      },
+      "native_verification": {
+        "status": "PASS_REAL_F048_AND_BUSINESS_ADMISSION",
+        "expected_effective_status": "REVOKED",
+        "grant_id": "grant-workflow-e2e-7d51-owner-20261209",
+        "revision": 2,
+        "protocol_status": "APPLIED",
+        "effective_status": "REVOKED",
+        "owned_assignee_id": "830093533932110680",
+        "actual_workflow_use_allowed": false,
+        "business_denial_type": "UnAuthorizedError",
+        "real_f048_operations": [
+          {
+            "event_id": "5f157d36-360d-49f9-b1a3-f403dda3d0a3",
+            "sequence": 4384,
+            "inbox_status": "APPLIED",
+            "inbox_code": "OK",
+            "f048_operation_status": "FINALIZED"
+          },
+          {
+            "event_id": "368ef031-eb8f-415e-a3df-7f4a3a3a9ff3",
+            "sequence": 4396,
+            "inbox_status": "APPLIED",
+            "inbox_code": "OK",
+            "f048_operation_status": "FINALIZED"
+          }
+        ],
+        "adapter_owned_viewer_count": 0,
+        "protected_creator_assignee_preserved": "267677899457251194",
+        "preexisting_user23_owner_assignee_preserved": "1641319359378507145",
+        "permissions_mutated_by_verifier": false
+      }
+    },
+    {
+      "revision": 3,
+      "operation": "SET",
+      "platform_http_status": 200,
+      "platform_request_id": "3c28e040434dbc6033595ea96b63c9f3",
+      "platform_decision": {
+        "event_id": "52707a93-8e18-44da-a011-bf322bed6e6b",
+        "decision_id": "10de47cc-6f36-4505-8566-cdaab55a0884",
+        "revision": "3"
+      },
+      "native_verification": {
+        "status": "PASS_REAL_F048_AND_BUSINESS_ADMISSION",
+        "expected_effective_status": "APPLIED",
+        "grant_id": "grant-workflow-e2e-7d51-owner-20261209",
+        "revision": 3,
+        "protocol_status": "APPLIED",
+        "effective_status": "APPLIED",
+        "owned_assignee_id": "374362542059889907",
+        "actual_workflow_use_allowed": true,
+        "business_denial_type": null,
+        "real_f048_operations": [
+          {
+            "event_id": "5f157d36-360d-49f9-b1a3-f403dda3d0a3",
+            "sequence": 4384,
+            "inbox_status": "APPLIED",
+            "inbox_code": "OK",
+            "f048_operation_status": "FINALIZED"
+          },
+          {
+            "event_id": "368ef031-eb8f-415e-a3df-7f4a3a3a9ff3",
+            "sequence": 4396,
+            "inbox_status": "APPLIED",
+            "inbox_code": "OK",
+            "f048_operation_status": "FINALIZED"
+          },
+          {
+            "event_id": "52707a93-8e18-44da-a011-bf322bed6e6b",
+            "sequence": 4403,
+            "inbox_status": "APPLIED",
+            "inbox_code": "OK",
+            "f048_operation_status": "FINALIZED"
+          }
+        ],
+        "adapter_owned_viewer_count": 1,
+        "protected_creator_assignee_preserved": "267677899457251194",
+        "preexisting_user23_owner_assignee_preserved": "1641319359378507145",
+        "permissions_mutated_by_verifier": false
+      }
+    }
+  ],
+  "final_source_grant_read": {
+    "http_status": 200,
+    "request_id": "d12a3fdaacc94152465d2acb8d37d8de",
+    "grant": {
+      "decision_id": "10de47cc-6f36-4505-8566-cdaab55a0884",
+      "effective_reason_code": "OK",
+      "effective_revision": "15",
+      "effective_status": "APPLIED",
+      "effective_updated_at": "2026-12-09T04:48:51.094970+00:00",
+      "event_id": "52707a93-8e18-44da-a011-bf322bed6e6b",
+      "grant_id": "grant-workflow-e2e-7d51-owner-20261209",
+      "grantee": {
+        "kind": "USER",
+        "user": {
+          "iss": "http://ai-idp.comlansh.com:30001",
+          "sub": "a190cff1-7ec7-4dd3-90c2-53f6a25deda7"
+        }
+      },
+      "operation": "SET",
+      "permission": {
+        "actions": [
+          "VIEW",
+          "EXECUTE"
+        ],
+        "data_scope": {
+          "kind": "NONE"
+        },
+        "execution_operation_ids": [
+          "invoke"
+        ]
+      },
+      "receipt_code": "OK",
+      "receipt_revision": "1",
+      "receipt_status": "APPLIED",
+      "resource": {
+        "resource_id": "7d51e7f9c84f4a2aac5decc77ff74456",
+        "resource_type": "WORKFLOW",
+        "version_id": "25"
+      },
+      "revision": "3",
+      "revoked_barrier_revision": "2"
+    }
+  },
+  "final_protocol_and_stability": {
+    "checked_at_utc": "2026-12-09T04:52:02.187093+00:00",
+    "state": {
+      "allocated": 109,
+      "received": 4406,
+      "highest_received": 4406,
+      "peer_received": 109,
+      "peer_checkpoint_at": 1796791897,
+      "conflicted": false
+    },
+    "peer_age_seconds": 30,
+    "durable_first_72_inbox_digest": "c26b61aa09345be216dbe47efcf94c5f2def31aed7c969ccb50097ebb486dfe8",
+    "failed_isolated_rejected_inbox_count": 0,
+    "restored_at_utc": "2026-12-09T04:48:42.743Z",
+    "restored_revision_observed_seconds": 205.263,
+    "peer_checkpoints_after_restore": 3,
+    "peer_checkpoint_span_seconds": 122.028,
+    "outbox_status_counts": {
+      "PUBLISHED": 109
+    },
+    "identity_snapshot_request_ids": [
+      "03424242-ea96-4018-a427-dcbb6c9f37f7",
+      "f5b7c0ac-f08e-4217-ac37-63fcb9579ea0"
+    ],
+    "restored_grant_effective_events": [
+      {
+        "event_id": "733214f0-52b8-4301-972a-491489b48642",
+        "occurred_at": "2026-12-09T04:48:45.000Z",
+        "grant_id": "grant-workflow-e2e-7d51-owner-20261209",
+        "revision": "3",
+        "effective_revision": "15",
+        "status": "APPLIED",
+        "reason_code": "OK"
+      }
+    ],
+    "grant_revision": 3,
+    "effective_status": "APPLIED",
+    "snapshot_statuses": [
+      {
+        "domain": "CATALOG",
+        "snapshot_id": "e2a706f1-eef5-4dc6-8550-621e85b62634",
+        "status": "APPLIED"
+      },
+      {
+        "domain": "IDENTITY",
+        "snapshot_id": "3e0e3f8b-692b-4800-94e9-64c9fbbef741",
+        "status": "APPLIED"
+      },
+      {
+        "domain": "IDENTITY",
+        "snapshot_id": "b89f74b0-9f4c-429e-9261-13678c3d04ef",
+        "status": "SHADOWED"
+      }
+    ],
+    "new_native_runs_since_managed_grant": 0,
+    "active_target_runs": 0,
+    "previous_shadow_http_run_preserved": true,
+    "status": "PASS_RESTORE_STABLE_AND_DURABLE"
+  },
+  "earlier_process_recreation": {
+    "status": "PASS_DURABLE_PROCESS_RECREATION",
+    "before_received": 4342,
+    "after_received": 4359,
+    "original_first_72_inbox_bytes_preserved": true,
+    "original_snapshot_request_id_and_raw_bytes_preserved": true,
+    "duplicate_bootstrap_request_created": false,
+    "protocol_conflicted": false
+  },
+  "clock_correction": {
+    "action": "align_system_time_to_existing_verified_utc_rtc",
+    "before": {
+      "local_midpoint_epoch": 1796789439.5733085,
+      "system_epoch": 1796789592,
+      "rtc_epoch": 1796789440,
+      "system_offset_seconds": 152.43,
+      "rtc_offset_seconds": 0.43,
+      "rtt_seconds": 5.04
+    },
+    "after": {
+      "local_midpoint_epoch": 1796789482.0826478,
+      "system_epoch": 1796789483,
+      "rtc_epoch": 1796789483,
+      "system_offset_seconds": 0.92,
+      "rtc_offset_seconds": 0.92,
+      "rtt_seconds": 4.96
+    },
+    "exit_code": 0,
+    "protocol_freshness_window_seconds": 120,
+    "freshness_validation_changed": false,
+    "rtc_or_timezone_modified": false,
+    "worker_recreated": true,
+    "ntp_service_present": false
+  },
+  "clock_skew_regression": {
+    "observed_pre_fix_suspension_timing": [
+      {
+        "effective_event_id": "9533d48c-2392-41d2-9c53-db3c96d9dd08",
+        "effective_revision": "2",
+        "reason_code": "DEPENDENCY_UNAVAILABLE",
+        "local_event_occurred_at": "2026-12-09T04:32:17.000Z",
+        "nearest_peer_checkpoint_event_id": "287fd6e3-538d-4126-8d80-b647d555e220",
+        "peer_checkpoint_occurred_at": "2026-12-09T04:32:18.041Z",
+        "local_minus_peer_seconds": -1.0409998893737793
+      },
+      {
+        "effective_event_id": "854bf8d4-9380-4f85-8c29-c9446a016c05",
+        "effective_revision": "4",
+        "reason_code": "DEPENDENCY_UNAVAILABLE",
+        "local_event_occurred_at": "2026-12-09T04:33:19.000Z",
+        "nearest_peer_checkpoint_event_id": "5c901e2e-4ca1-4176-9917-6762a0f3d760",
+        "peer_checkpoint_occurred_at": "2026-12-09T04:33:20.012Z",
+        "local_minus_peer_seconds": -1.0120000839233398
+      },
+      {
+        "effective_event_id": "835c5fba-e34c-4a2e-91c0-7d3ac06cea53",
+        "effective_revision": "6",
+        "reason_code": "DEPENDENCY_UNAVAILABLE",
+        "local_event_occurred_at": "2026-12-09T04:34:19.000Z",
+        "nearest_peer_checkpoint_event_id": "a3c025ed-7549-4547-822d-6870618b387f",
+        "peer_checkpoint_occurred_at": "2026-12-09T04:34:20.158Z",
+        "local_minus_peer_seconds": -1.1579999923706055
+      },
+      {
+        "effective_event_id": "f06b5878-35f6-4228-9927-40e2300c6366",
+        "effective_revision": "8",
+        "reason_code": "DEPENDENCY_UNAVAILABLE",
+        "local_event_occurred_at": "2026-12-09T04:35:19.000Z",
+        "nearest_peer_checkpoint_event_id": "286d2f8f-cc9a-49fd-a87a-aed3b9ac9beb",
+        "peer_checkpoint_occurred_at": "2026-12-09T04:35:20.295Z",
+        "local_minus_peer_seconds": -1.2950000762939453
+      },
+      {
+        "effective_event_id": "4e904a69-cfb7-4f14-9bb9-e68e2418f631",
+        "effective_revision": "10",
+        "reason_code": "DEPENDENCY_UNAVAILABLE",
+        "local_event_occurred_at": "2026-12-09T04:39:23.000Z",
+        "nearest_peer_checkpoint_event_id": "34d385ea-c669-4fbb-8d2a-cb44786abd76",
+        "peer_checkpoint_occurred_at": "2026-12-09T04:39:24.324Z",
+        "local_minus_peer_seconds": -1.3239998817443848
+      }
+    ],
+    "new_future_boundary_cases_seconds": [
+      -6,
+      -5,
+      -1,
+      0,
+      120,
+      121
+    ],
+    "pre_fix_result": {
+      "failed": 2,
+      "passed": 4
+    },
+    "after_fix": {
+      "passed": 120,
+      "failures": 0,
+      "errors": 0,
+      "adapter_tests": 76,
+      "related_f048_tests": 44,
+      "ruff_check": "PASS",
+      "ruff_format": "PASS",
+      "architecture_guard": "PASS"
+    },
+    "checkpoint_expiry_seconds": 120,
+    "future_checkpoint_tolerance_seconds": 5
+  },
+  "actual_execution": {
+    "status": "BLOCKED_NOT_EXECUTED",
+    "test_preparation_http_status": 200,
+    "test_prepare_request_id": "57ed339d3e90ff2c559da8b2bbab09dc",
+    "test_preparation_status": "ready",
+    "attempts": [
+      {
+        "run_id": "b95e60747d5f2dcd6cf414f620934678",
+        "source_session_id": "cce2520b08455f1a60c8a5d87e73e86a",
+        "test_id": "a7439b4968532ad57f389cda3306ff0c",
+        "release_id": "release-test-a7439b4968532ad57f389cda3306ff0c",
+        "tool_calls_query_request_id": "9e8257b8ba014a8b6b2e76966ff0f6bd",
+        "tool_call": {
+          "run_id": "b95e60747d5f2dcd6cf414f620934678",
+          "call_id": "chatcmpl-tool-a878f457dcd4257f",
+          "execution_id": "b95e60747d5f2dcd6cf414f620934678:step:1:tool:chatcmpl-tool-a878f457dcd4257f",
+          "status": "failed",
+          "error_code": "TOOL_NOT_DISPATCHED",
+          "started_at": "2026-12-09T04:33:32.278113Z",
+          "ended_at": "2026-12-09T04:33:33.357754Z"
+        },
+        "approval_id": "aa631f8c22b6e440ddda0759a43a4865",
+        "approval_status": "approved"
+      },
+      {
+        "run_id": "7c8380966418488fda7ad659f2ff35a8",
+        "source_session_id": "29f30eb29309141b923eb227610c538b",
+        "test_id": "a7439b4968532ad57f389cda3306ff0c",
+        "release_id": "release-test-a7439b4968532ad57f389cda3306ff0c",
+        "tool_calls_query_request_id": "33cdcf07cf8dfd5a6d04e2c2e2a01efc",
+        "tool_call": {
+          "run_id": "7c8380966418488fda7ad659f2ff35a8",
+          "call_id": "chatcmpl-tool-96f2b3664270a115",
+          "execution_id": "7c8380966418488fda7ad659f2ff35a8:step:1:tool:chatcmpl-tool-96f2b3664270a115",
+          "status": "failed",
+          "error_code": "TOOL_NOT_DISPATCHED",
+          "started_at": "2026-12-09T04:37:55.168514Z",
+          "ended_at": "2026-12-09T04:37:56.172031Z"
+        },
+        "approval_id": "546023f1dfd6531e216937360e69ea1c",
+        "approval_status": "approved"
+      }
+    ],
+    "actual_http_metadata": [
+      {
+        "step": "http_request",
+        "method": "GET",
+        "path": "/api/v2/kunlian/workflows/7d51e7f9c84f4a2aac5decc77ff74456/schema",
+        "query_keys": [
+          "user_account"
+        ],
+        "headers_complete": true,
+        "has_execution_v1_token": false,
+        "has_gateway_peer_proof": false,
+        "at_epoch": 1796791074.6541748
+      },
+      {
+        "step": "http_response",
+        "path": "/api/v2/kunlian/workflows/7d51e7f9c84f4a2aac5decc77ff74456/schema",
+        "status_line": "HTTP/1.1 200 OK",
+        "at_epoch": 1796791074.963378
+      },
+      {
+        "step": "http_request",
+        "method": "POST",
+        "path": "/api/v2/kunlian/workflow-runs",
+        "query_keys": [
+          "user_account"
+        ],
+        "headers_complete": true,
+        "has_execution_v1_token": false,
+        "has_gateway_peer_proof": false,
+        "at_epoch": 1796791075.1380932
+      },
+      {
+        "step": "http_response",
+        "path": "/api/v2/kunlian/workflow-runs",
+        "status_line": "HTTP/1.1 403 Forbidden",
+        "at_epoch": 1796791075.321431
+      }
+    ],
+    "native_403_response_body_collected": false,
+    "new_native_runs_since_managed_grant": 0,
+    "previous_shadow_http_run_preserved": true,
+    "conclusion": "Platform still dispatches legacy workflow-runs without v1 credential or verified gateway proof; managed runtime requires verified kunlian_execution_v1 material before admission.",
+    "next_contract_route": "POST /api/v2/workflow/invoke",
+    "additional_credential_kind": "integration_execution",
+    "required_header": "X-Kunlian-Execution-Token",
+    "requires_real_mtls_and_gateway_attestation": true
+  },
+  "directory_key": {
+    "created_this_round": false,
+    "visible_supported_issuance_entry_found": false,
+    "existing_user_sync_key_old_endpoint_http_status": 200,
+    "existing_user_sync_key_redis_directory_http_status": 401,
+    "redis_directory_request_id": "495a262eee94a7a0212b5185adac59af",
+    "required_capabilities": [
+      "directory.read",
+      "event-status.read"
+    ],
+    "directory_key_is_not_execution_authority": true,
+    "platform_business_grant_api_used_normal_tenant_session": true
+  },
+  "acceptance_boundaries": {
+    "full_v1_e2e_passed": false,
+    "unified_execution_credential_verified": false,
+    "http_mtls_gateway_proof_verified": false,
+    "dm8_verified": false,
+    "multi_replica_verified": false,
+    "continuous_ntp_configured": false,
+    "secrets_committed": false,
+    "raw_sso_token_api_fallback_used": false
+  }
+}

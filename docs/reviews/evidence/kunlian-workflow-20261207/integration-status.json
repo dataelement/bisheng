@@ -274,7 +274,7 @@
     "original_creator_user_id": 2,
     "original_creator_protected_grant_retained": true
   },
-  "latest_evidence": "../kunlian-workflow-20261209/authorized-first-binding-e2e.json",
+  "latest_evidence": "../kunlian-redis-v1-20261209/integration.json",
   "native_manual_scoped_owner_grant_changed": true,
   "native_workflow_ui_metadata_version_created": 25,
   "platform_agent_403_diagnosis": {
@@ -320,7 +320,7 @@
       "precise_platform_deny_condition": "UNCONFIRMED_GENERIC_PERMISSION_DENIED"
     }
   },
-  "previous_latest_evidence": "../kunlian-workflow-20261208/retest-with-binding-scope.json",
+  "previous_latest_evidence": "../kunlian-workflow-20261209/authorized-first-binding-e2e.json",
   "first_binding_readiness": {
     "status": "PASS",
     "checked_date": "2026-12-09",
@@ -345,5 +345,22 @@
       "raw_sso_token_api_fallback_will_not_be_used": true,
       "formal_runs_observed": 0
     }
+  },
+  "redis_v1": {
+    "status": "PASS_REDIS_IDENTITY_CATALOG_GRANT_CYCLE_EXECUTION_BLOCKED",
+    "checked_at_utc": "2026-12-09T04:52:02.187093+00:00",
+    "workflow_id": "7d51e7f9c84f4a2aac5decc77ff74456",
+    "workflow_version_id": 25,
+    "mode": "managed",
+    "execution_enabled": false,
+    "identity_baseline": "APPLIED",
+    "catalog_baseline": "APPLIED",
+    "grant_revision": 3,
+    "grant_status": "APPLIED",
+    "set_revoke_restore_finalized": true,
+    "new_native_runs_since_managed_grant": 0,
+    "actual_execution": "BLOCKED_LEGACY_ROUTE_WITHOUT_V1_MATERIAL",
+    "full_v1_e2e_passed": false,
+    "evidence": "../kunlian-redis-v1-20261209/integration.json"
   }
 }
