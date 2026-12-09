@@ -1,15 +1,15 @@
 """Browser administration endpoints; actors always come from platform JWT."""
 
+import json
 from datetime import datetime
 from typing import Annotated, Literal
-
-import json
 
 from fastapi import APIRouter, Depends, Path, Query
 from fastapi.responses import JSONResponse
 
 from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.schemas.api import resp_200
+from bisheng.core.context.tenant import get_current_tenant_id
 from bisheng.dsh.api.dependencies import get_runtime
 from bisheng.dsh.domain.schemas.audit import AuditAction, AuditStatus
 from bisheng.dsh.domain.services.problem_log import (
@@ -53,8 +53,8 @@ async def download_problem_log(
     user=Depends(admin_user),
     bucket=Depends(problem_log_bucket),
 ):
-    del user
-    payload = await read_problem_report(bucket, report_id)
+    tenant_id = get_current_tenant_id()
+    payload = await read_problem_report(bucket, report_id, tenant_id=tenant_id)
     if payload is None:
         return JSONResponse(
             status_code=404,
@@ -64,7 +64,7 @@ async def download_problem_log(
         data = json.loads(payload)
     except ValueError:
         data = None
-    if not isinstance(data, dict):
+    if not isinstance(data, dict) or data.get("tenantId") != tenant_id:
         return JSONResponse(
             status_code=404,
             content={"status_code": 404, "status_message": EXPIRED_MESSAGE, "data": None},

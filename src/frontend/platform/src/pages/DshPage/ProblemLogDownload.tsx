@@ -1,4 +1,5 @@
 import request from "@/controllers/request";
+import { Button, Input } from "@bisheng/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -40,16 +41,15 @@ export function ProblemLogDownload() {
     >
       <label className="flex max-w-xl flex-col gap-2 text-sm">
         {t("dsh.problemLogId")}
-        <input
+        <Input
           value={reportId}
           onChange={(event) => setReportId(event.target.value)}
           placeholder={t("dsh.problemLogPlaceholder")}
-          className="rounded border px-3 py-2"
         />
       </label>
-      <button type="submit" className="w-fit rounded border px-4 py-2">
+      <Button type="submit" color="default" variant="outlined" className="w-fit">
         {t("dsh.problemLogDownload")}
-      </button>
+      </Button>
       {message ? <p role="alert">{message}</p> : null}
     </form>
   );

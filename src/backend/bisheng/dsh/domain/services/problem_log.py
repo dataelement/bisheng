@@ -8,15 +8,15 @@ from urllib.parse import urlsplit
 from fastapi import Request
 from minio.error import S3Error
 
+from bisheng.common.errcode.dsh import DshAuthorizationUnavailableError
+
 REPORT_ID = re.compile(r"^[0-9a-fA-F]{32}$")
 OBJECT_PREFIX = "dsh/mobile/problem-logs/"
 _KINDS = ("http", "resource", "document", "console", "ticket")
 _PHASES = frozenset({"consuming", "target", "ready"})
-_EVENTS = frozenset(
-    {"http_error", "resource_error", "probe", "retry", "ticket_failed"}
-)
+_EVENTS = frozenset({"http_error", "resource_error", "probe", "retry", "ticket_failed"})
 _SECRET = re.compile(
-    r"ticket|token|cookie|authorization|password|sessionid|session_id",
+    r"ticket|token|cookie|authorization|password|session_?id|\bbearer\b|\bbasic\b",
     re.IGNORECASE,
 )
 _URL = re.compile(r"https?://\S+", re.IGNORECASE)
@@ -24,8 +24,10 @@ _PHONE = re.compile(r"(?:^|\D)(1\d{10})(?:\D|$)")
 EXPIRED_MESSAGE = "报告已过期或不存在"
 
 
-def problem_object_name(report_id: str) -> str:
-    return f"{OBJECT_PREFIX}{report_id}.json"
+def problem_object_name(report_id: str, tenant_id: int) -> str:
+    if not isinstance(tenant_id, int) or isinstance(tenant_id, bool) or tenant_id <= 0:
+        raise DshAuthorizationUnavailableError()
+    return f"{OBJECT_PREFIX}{tenant_id}/{report_id}.json"
 
 
 def normalize_report_id(value) -> str:
@@ -37,14 +39,11 @@ def normalize_report_id(value) -> str:
 def redact_problem_message(value) -> str | None:
     if not isinstance(value, str):
         return None
-    text = " ".join(value.split())[:80]
-    kept = [
-        part
-        for part in text.split(" ")
-        if part and not _leaks(part)
-    ]
+    # Credential values can span words; discard their whole tail before truncating.
+    text = _SECRET.split(" ".join(value.split()), maxsplit=1)[0]
+    kept = [part for part in text.split(" ") if part and not _leaks(part)]
     cleaned = " ".join(kept).strip()
-    return cleaned or None
+    return cleaned[:80] or None
 
 
 def problem_log_path(value) -> str | None:
@@ -69,9 +68,7 @@ def sanitize_problem_report(body: dict, *, user_id, tenant_id, report_id: str) -
         "reportId": report_id,
         "userId": user_id,
         "tenantId": tenant_id,
-        "appVersion": redact_problem_message(
-            body.get("appVersion") or body.get("app_version")
-        ),
+        "appVersion": redact_problem_message(body.get("appVersion") or body.get("app_version")),
         "total": body.get("total") if isinstance(body.get("total"), int) else None,
         "counts": _counts(body.get("counts")),
         "records": records,
@@ -79,10 +76,7 @@ def sanitize_problem_report(body: dict, *, user_id, tenant_id, report_id: str) -
 
 
 class ProblemLogBucket:
-    async def exists(self, name: str) -> bool:
-        raise NotImplementedError
-
-    async def put(self, name: str, payload: bytes) -> None:
+    async def put_if_absent(self, name: str, payload: bytes) -> None:
         raise NotImplementedError
 
     async def get(self, name: str) -> bytes | None:
@@ -93,21 +87,17 @@ class MinioProblemLogBucket(ProblemLogBucket):
     def __init__(self, storage):
         self.storage = storage
 
-    async def exists(self, name: str) -> bool:
-        return await self.storage.object_exists(
-            bucket_name=self.storage.tmp_bucket, object_name=name
-        )
-
-    async def put(self, name: str, payload: bytes) -> None:
-        await self.storage.put_object_tmp(
-            name, payload, content_type="application/json"
+    async def put_if_absent(self, name: str, payload: bytes) -> None:
+        await self.storage.put_object_if_absent(
+            bucket_name=self.storage.tmp_bucket,
+            object_name=name,
+            payload=payload,
+            content_type="application/json",
         )
 
     async def get(self, name: str) -> bytes | None:
         try:
-            return await self.storage.get_object(
-                bucket_name=self.storage.tmp_bucket, object_name=name
-            )
+            return await self.storage.get_object(bucket_name=self.storage.tmp_bucket, object_name=name)
         except S3Error as error:
             if error.code == "NoSuchKey":
                 return None
@@ -124,17 +114,15 @@ async def problem_log_bucket(request: Request) -> ProblemLogBucket:
 
 
 async def save_problem_report(bucket: ProblemLogBucket, report_id: str, payload: dict) -> str:
-    name = problem_object_name(report_id)
-    if await bucket.exists(name):
-        return report_id
-    await bucket.put(name, json.dumps(payload, ensure_ascii=False).encode())
+    name = problem_object_name(report_id, payload["tenantId"])
+    await bucket.put_if_absent(name, json.dumps(payload, ensure_ascii=False).encode())
     return report_id
 
 
-async def read_problem_report(bucket: ProblemLogBucket, report_id: str) -> bytes | None:
+async def read_problem_report(bucket: ProblemLogBucket, report_id: str, *, tenant_id: int) -> bytes | None:
     if not isinstance(report_id, str) or not REPORT_ID.fullmatch(report_id):
         return None
-    return await bucket.get(problem_object_name(report_id.lower()))
+    return await bucket.get(problem_object_name(report_id.lower(), tenant_id))
 
 
 def _record(item: dict) -> dict | None:
@@ -181,9 +169,4 @@ def _text(value) -> str | None:
 
 
 def _leaks(part: str) -> bool:
-    return bool(
-        _SECRET.search(part)
-        or _URL.search(part)
-        or "@" in part
-        or _PHONE.search(part)
-    )
+    return bool(_SECRET.search(part) or _URL.search(part) or "@" in part or _PHONE.search(part))

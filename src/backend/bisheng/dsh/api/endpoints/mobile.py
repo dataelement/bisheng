@@ -169,9 +169,7 @@ async def submit_problem_logs(
     if body is None:
         return _failure(DshInvalidRequestError())
     report_id = normalize_report_id(body.get("reportId") if "reportId" in body else body.get("report_id"))
-    payload = sanitize_problem_report(
-        body, user_id=user.user_id, tenant_id=user.tenant_id, report_id=report_id
-    )
+    payload = sanitize_problem_report(body, user_id=user.user_id, tenant_id=user.tenant_id, report_id=report_id)
     saved = await save_problem_report(bucket, report_id, payload)
     return resp_200({"reportId": saved})
 
