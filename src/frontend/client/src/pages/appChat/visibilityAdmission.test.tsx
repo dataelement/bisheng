@@ -6,7 +6,7 @@ import AppChat from './index';
 const mockNavigate = jest.fn();
 const mockToast = jest.fn();
 jest.mock('react-router-dom', () => ({
-  useParams: () => ({}), useNavigate: () => mockNavigate,
+  useParams: () => ({}), useNavigate: () => mockNavigate, useLocation: () => ({ search: '', state: null }),
   BrowserRouter: ({ children }: { children: React.ReactNode }) => children,
 }));
 jest.mock('~/hooks/AuthContext', () => ({
@@ -22,6 +22,7 @@ jest.mock('~/store', () => ({ __esModule: true, default: jest.requireActual('~/s
 jest.mock('~/api/request', () => ({ showApiError: jest.fn() }));
 jest.mock('@bisheng/ui', () => ({ Button: () => null }));
 jest.mock('./ChatView', () => ({ __esModule: true, default: () => <div data-testid="app-chat-ready" /> }));
+jest.mock('./useWebsocket', () => ({ closeAppChatWebSocket: jest.fn() }));
 
 beforeEach(() => {
   jest.clearAllMocks();

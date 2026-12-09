@@ -74,7 +74,9 @@ export const enum ActionType {
 export const useWebSocket = (helpers, { canExecute = true }: { canExecute?: boolean } = {}) => {
   const { showToast } = useToast();
   const [submitData, setSubmitData] = useRecoilState(submitDataState);
-  const [, setAppConversations] = useRecoilState(appConversationsState);
+  const [appConversations, setAppConversations] = useRecoilState(appConversationsState);
+  const appConversationsRef = useRef(appConversations);
+  appConversationsRef.current = appConversations;
   const apiVersion = useRecoilValue(chatApiVersionState);
   const localize = useLocalize();
   const standaloneContext = useOptionalStandaloneChatContext();
@@ -101,12 +103,13 @@ export const useWebSocket = (helpers, { canExecute = true }: { canExecute?: bool
     if (!helpers.flow?.isNew) return;
     if (hasGeneratedTitleRef.current[chatId]) return;
     hasGeneratedTitleRef.current[chatId] = true;
+    const conversation = appConversationsRef.current.find((item) => item.id === chatId);
 
     genTitle({ conversationId: chatId }, apiVersion)
       .then((res: { title?: string }) => {
         if (!res?.title) return;
-        // Update the sidebar conversation list with the new title
-        setAppConversations((prev) => prev.map((c) => (c.id === chatId ? { ...c, title: res.title! } : c)));
+        // A saved rename or list refresh replaces the row while this request waits.
+        setAppConversations((prev) => prev.map((c) => (c === conversation ? { ...c, title: res.title! } : c)));
       })
       .catch(() => {
         // genTitle failure is non-critical

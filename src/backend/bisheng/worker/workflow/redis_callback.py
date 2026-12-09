@@ -816,9 +816,9 @@ class RedisCallback(BaseCallback):
         scope = port.scope(self.chat_id, self.workflow_id, self.user_id) if port else nullcontext()
         with scope:
             session = MessageSessionDao.get_one(self.chat_id)
-            if not session:
+            if not session or session.is_delete:
                 return
-            if session.name and session.name != "New Chat":
+            if session.name:
                 return
 
             input_message = ChatMessageDao.get_messages_by_chat_id(self.chat_id, ["question"], 1)

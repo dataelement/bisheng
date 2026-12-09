@@ -11,7 +11,7 @@ from bisheng.worker.workflow.redis_callback import RedisCallback
 
 @pytest.fixture
 def title_context(monkeypatch):
-    session = SimpleNamespace(chat_id="chat-title", name="", tenant_id=1)
+    session = SimpleNamespace(chat_id="chat-title", name="", tenant_id=1, is_delete=False)
     questions = [SimpleNamespace(message="Recommend places to visit in Hangzhou")]
     inputs = [SimpleNamespace(message=json.dumps({"node_id": "input_1", "input_schema": {"key": "user_input"}}))]
     received = []
@@ -22,7 +22,7 @@ def title_context(monkeypatch):
 
     def persist(chat_id, title, *, only_if_default=False, tenant_id=None):
         assert chat_id == "chat-title"
-        if only_if_default and session.name not in (None, "", "New Chat"):
+        if only_if_default and (session.name not in (None, "") or session.is_delete):
             return False
         session.name = title
         return True
@@ -90,10 +90,17 @@ def test_question_can_name_a_session_created_before_this_callback(title_context)
     assert title_context.session.name == "Hangzhou travel recommendations"
 
 
-def test_default_title_can_be_retried_after_a_question_arrives(title_context):
+def test_new_chat_is_a_saved_nonempty_title(title_context):
     title_context.session.name = "New Chat"
     title_context.callback.generate_session_title()
-    assert title_context.session.name == "Hangzhou travel recommendations"
+    assert title_context.session.name == "New Chat"
+    assert title_context.received == []
+
+
+def test_deleted_session_does_not_request_a_title(title_context):
+    title_context.session.is_delete = True
+    title_context.callback.generate_session_title()
+    assert title_context.received == []
 
 
 def test_existing_title_is_not_overwritten(title_context):
