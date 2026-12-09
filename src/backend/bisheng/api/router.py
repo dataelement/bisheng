@@ -68,6 +68,7 @@ from bisheng.oauth2_provider.api.router import (
     oauth2_exchange_admin_router,
     oauth2_public_router,
 )
+from bisheng.onboarding.api.router import router as onboarding_router
 from bisheng.open_api.api.dependencies import verify_open_api_access
 from bisheng.open_api.api.router import management_router as open_api_management_router
 from bisheng.open_api.api.router import model_gateway_router
@@ -226,6 +227,8 @@ router.include_router(commercial_license_router, request_scope=S.PLATFORM)
 router.include_router(admin_router, request_scope=S.IDENTITY)
 router.include_router(approval_router, request_scope=S.PERSONAL)
 router.include_router(brand_router, request_scope=S.PLATFORM)
+# Global super admin only, checked in the endpoints so other users get 28202 (F001).
+router.include_router(onboarding_router, request_scope=S.IDENTITY)
 router.include_router(sensitive_word_policy_router, request_scope=S.TENANT)
 router.include_router(storage_router, request_scope=S.PUBLIC)
 # Open API management face (features/v3.0.0-beta1/053): service accounts,
