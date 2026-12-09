@@ -107,11 +107,16 @@ async def permission_heartbeats(ctx):
 
 
 def _inspect() -> tuple[dict, dict]:
-    """``ping`` and ``active_queues`` broadcast to every worker node."""
+    """(nodes that answered, ``active_queues`` of each node) from one broadcast.
+
+    A broadcast always waits the full timeout, so one ``active_queues`` call replaces
+    ``ping`` + ``active_queues``: a node that reports its queues is online. Two calls took
+    20 s, which is the setup guide's limit per item.
+    """
     from bisheng.worker.main import bisheng_celery
 
-    inspector = bisheng_celery.control.inspect(timeout=INSPECT_TIMEOUT)
-    return inspector.ping() or {}, inspector.active_queues() or {}
+    queues = bisheng_celery.control.inspect(timeout=INSPECT_TIMEOUT).active_queues() or {}
+    return {node: {"ok": "pong"} for node in queues}, queues
 
 
 def _required_queues() -> list[str]:

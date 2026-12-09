@@ -362,7 +362,7 @@
       "est_seconds": 12,
       "ops_key": null,
       "fix_hint": "有队列没有 worker 在消费，相关功能（知识库解析、工作流、审批等）会一直排队。请运维检查 backend_worker 容器或对应 worker 进程。",
-      "check": "等价做法：bisheng_celery.control.inspect(timeout=10) 调 ping() 与 active_queues()（Celery 广播到所有节点，多节点也适用）；判定：至少 1 个节点应答，队列名并集包含 knowledge_celery、workflow_celery、celery，以及 settings 中 task_routers 引用到的全部队列。产品代码里目前没有现成的 inspect 调用，需新写，但只是 Celery 标准 API。",
+      "check": "等价做法：bisheng_celery.control.inspect(timeout=10) 调 active_queues()，应答的节点即在线（一次广播要等满超时，不再另调 ping()；Celery 广播到所有节点，多节点也适用）；判定：至少 1 个节点应答，队列名并集包含 knowledge_celery、workflow_celery、celery，以及 settings 中 task_routers 引用到的全部队列。产品代码里目前没有现成的 inspect 调用，需新写，但只是 Celery 标准 API。",
       "writes": "",
       "reason": "",
       "code_refs": [
