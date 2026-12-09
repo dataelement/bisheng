@@ -67,6 +67,11 @@ interface ModelConfigProps {
   onReload?: () => void;
   onBerforSave: (id: number | null, name: string) => boolean;
   onAfterSave: (message: string) => void;
+  /**
+   * Embedded in the onboarding guide: hides the optional service settings.
+   * The daily call limit then stays as loaded (unlimited for a new provider).
+   */
+  embedded?: boolean;
 }
 export default function ModelConfig({
   id,
@@ -74,6 +79,7 @@ export default function ModelConfig({
   onBack,
   onBerforSave,
   onAfterSave,
+  embedded = false,
 }: ModelConfigProps) {
   const { t } = useTranslation(["bs", "model"]);
   const { refetch: refetchConfig } = useLinsightConfig();
@@ -399,21 +405,23 @@ export default function ModelConfig({
             onModelConfig={handleModelConfig}
             onModelDelete={handleDelete}
           />
-          <ModelServiceSettings
-            limitFlag={formData.limit_flag}
-            limit={formData.limit}
-            onLimitFlagChange={(val) =>
-              setFormData((form) => ({ ...form, limit_flag: val }))
-            }
-            onLimitChange={(limit) => setFormData({ ...formData, limit })}
-            showShareToggle={showShareToggle}
-            sharedChildIds={formData.shared_child_ids}
-            onSharedChildIdsChange={(ids) =>
-              setFormData((form) => ({ ...form, shared_child_ids: ids }))
-            }
-            pendingPlan={formData.sharing_pending_plan}
-            writable={writable}
-          />
+          {!embedded && (
+            <ModelServiceSettings
+              limitFlag={formData.limit_flag}
+              limit={formData.limit}
+              onLimitFlagChange={(val) =>
+                setFormData((form) => ({ ...form, limit_flag: val }))
+              }
+              onLimitChange={(limit) => setFormData({ ...formData, limit })}
+              showShareToggle={showShareToggle}
+              sharedChildIds={formData.shared_child_ids}
+              onSharedChildIdsChange={(ids) =>
+                setFormData((form) => ({ ...form, shared_child_ids: ids }))
+              }
+              pendingPlan={formData.sharing_pending_plan}
+              writable={writable}
+            />
+          )}
         </div>
       </fieldset>
       <ModelConfigActions
