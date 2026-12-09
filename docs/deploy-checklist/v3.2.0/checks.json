@@ -3569,8 +3569,8 @@
       "title": "能导入网页链接",
       "feature": "网页链接导入知识空间",
       "domain": "知识库与文件处理",
-      "level": "必备",
-      "group": null,
+      "level": "可选",
+      "group": "external_services",
       "tier": "probe",
       "needs": [],
       "preconditions": [

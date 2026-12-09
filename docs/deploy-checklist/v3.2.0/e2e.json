@@ -7163,7 +7163,7 @@
       "domain": "知识库与文件处理",
       "module": "知识空间/文件管理",
       "feature": "网页链接导入知识空间",
-      "level": "必备",
+      "level": "可选",
       "condition": "",
       "layer": "功能冒烟",
       "components": [
