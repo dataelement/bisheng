@@ -98,7 +98,7 @@
       "cases": [
         "E2E-001"
       ],
-      "est_seconds": 20,
+      "est_seconds": 1,
       "ops_key": null,
       "fix_hint": "看报告里哪个组件失败，请运维到部署机执行 docker compose ps 查看对应容器状态和日志后重启。",
       "check": "不看容器状态，改为逐个组件做产品内等价探测并汇总：MySQL/Redis/MinIO/ES/Milvus 用 credential_checks.check_online(settings)（等价「中间件容器 healthy」）；OpenFGA 看 INF-009；celery worker 用 bisheng_celery.control.inspect(timeout=10).ping() 有应答（等价 backend_worker 容器在跑）；beat 看 INF-012；linsight 看 INF-013。沙箱 runner 由 INF-014 单独报告，不计入本项：不用沙箱的部署里 INF-014 是未启用，会连带本项被标成未启用。判定：所有子项通过。一次性容器 ExitCode、RestartCount、OOMKilled 产品内看不到，这部分归 INF-015（external）。",
@@ -123,7 +123,7 @@
       "cases": [
         "E2E-001"
       ],
-      "est_seconds": 2,
+      "est_seconds": 1,
       "ops_key": null,
       "fix_hint": "页面能打开但这一项失败，说明数据库里的系统配置读不出来，请运维检查 backend 日志和数据库连接。",
       "check": "自检接口本身经入口 nginx 被管理员浏览器调用，请求能到达即证明「nginx→backend /api」通路；在自检里再调用 get_env 等价逻辑（config_service.get_from_db 读系统配置）和 get_version()，判定：系统配置可读且 version 非空。注意 /health 是静态返回，不能作判据。",
@@ -150,7 +150,7 @@
       "cases": [
         "E2E-001"
       ],
-      "est_seconds": 3,
+      "est_seconds": 5,
       "ops_key": null,
       "fix_hint": "数据库结构没有升级到当前版本。请运维在 backend 容器里执行 alembic upgrade head，并查看启动日志里的迁移报错。",
       "check": "只读查询：SELECT version_num FROM alembic_version，与 alembic.script.ScriptDirectory（script_location=bisheng/core/database/alembic）的 get_heads() 比较；判定：heads 只有 1 个且与库中 version_num 相同。另读 InstallationBootstrap(id=1).state == 'completed' 证明首次安装初始化已完成。待核实：运行镜像里 alembic.ini 与版本脚本目录的实际路径（src/backend/alembic.ini:8）。",
@@ -176,7 +176,7 @@
         "E2E-001",
         "E2E-022"
       ],
-      "est_seconds": 3,
+      "est_seconds": 1,
       "ops_key": "database_url",
       "fix_hint": "数据库连不上、连接数快用满或字符集不对。请运维检查 config.yaml 的 database_url，以及 MySQL 的 max_connections（建议至少 1000）和 character_set_server（应为 utf8mb4）。",
       "check": "调用 credential_checks._mysql(settings)（新建连接执行 SELECT 1，DM8 用 SELECT 1 FROM DUAL）；MySQL 形态再执行只读 SQL：SHOW VARIABLES LIKE 'max_connections'、SHOW STATUS LIKE 'Threads_connected'（占比 <80%）、SHOW VARIABLES LIKE 'character_set_server'（= utf8mb4）、SHOW DATABASES LIKE 'openfga'。判定：连不上、连接占比 ≥80%、字符集不是 utf8mb4 为失败；max_connections 低于建议值 1000 只在通过结果里以「注意：」提示，不算失败（小规模部署够用，按失败处理是误报）。业务读写能力由 smoke 层其它写操作间接覆盖，不另建表。待核实：业务账号是否有权限看到 openfga 库（SHOW DATABASES 只列有权限的库），看不到时降级为以 INF-009 结果为准。",
@@ -200,7 +200,7 @@
       "cases": [
         "E2E-001"
       ],
-      "est_seconds": 2,
+      "est_seconds": 1,
       "ops_key": "redis_url / celery_redis_url",
       "fix_hint": "Redis 连不上或版本过低。请运维检查 config.yaml 的 redis_url、celery_redis_url 和 Redis 口令，版本需 7.0 以上。",
       "check": "调用 credential_checks._redis(settings)（对 redis_url 与 celery_redis_url 各做带认证 PING）；再对两个连接执行 INFO server / INFO memory，判定 redis_version 主版本 ≥7、maxmemory 未设或 used_memory/maxmemory <80%。读写能力由 INF-010 的心跳 key（各进程写入、自检读出）间接证明，不另写 key。宿主可用内存比较产品内做不到，归 INF-015。",
@@ -227,7 +227,7 @@
         "E2E-022",
         "E2E-051"
       ],
-      "est_seconds": 3,
+      "est_seconds": 1,
       "ops_key": "object_storage.minio",
       "fix_hint": "对象存储的桶不存在或策略不对。重启 backend 会自动建桶并补策略；仍失败请运维检查 MinIO 地址和账号权限。",
       "check": "复用 credential_checks._minio 的建连方式：list_buckets() 含 settings.object_storage.minio.public_bucket 与 tmp_bucket；get_bucket_policy(public_bucket) 含 knowledge/images/* 的匿名 s3:GetObject；get_bucket_lifecycle(tmp_bucket) 有 7 天过期规则。判定：三项都满足。",
@@ -252,7 +252,7 @@
       "cases": [
         "E2E-022"
       ],
-      "est_seconds": 15,
+      "est_seconds": 9,
       "ops_key": "vector_stores.milvus.connection_args",
       "fix_hint": "向量库不可用，知识库检索会失败。请运维检查 Milvus、etcd 容器状态和 BS_MILVUS_CONNECTION_ARGS。",
       "check": "先探针：credential_checks._milvus(settings)（list_collections）。再冒烟：用同样的 connection_args 建 MilvusClient，create_collection('__selfcheck__<run_id>', dimension=8) → insert 1 条 → load → search 命中该条 → drop_collection。判定：每步无异常且 search 返回 1 条。etcd 健康不单独看，Milvus 能建集合即说明 etcd/MinIO 依赖正常。",
@@ -276,7 +276,7 @@
       "cases": [
         "E2E-022"
       ],
-      "est_seconds": 10,
+      "est_seconds": 4,
       "ops_key": "vector_stores.elasticsearch",
       "fix_hint": "全文检索服务不可用或磁盘水位过高进入只读。请运维检查 ES 容器状态、磁盘空间和 BS_ELASTICSEARCH_URL 口令。",
       "check": "先探针：credential_checks._es(settings.vector_stores.elasticsearch)；用 get_es_connection() 查 cluster.health（green/yellow 通过）、GET _all/_settings/index.blocks*（不得有 read_only_allow_delete=true）、_cat/allocation 的 disk.percent <85。再冒烟：建索引 → 写 1 条中文文档(refresh=true) → match 检索命中 → 删除索引。注意 ES 索引名不能以下划线开头，不能直接用 __selfcheck__ 前缀，需改用如 selfcheck__<run_id>（待核实统一命名规则）。宿主 vm.max_map_count 产品内看不到，不纳入。",
@@ -302,7 +302,7 @@
       "cases": [
         "E2E-001"
       ],
-      "est_seconds": 2,
+      "est_seconds": 1,
       "ops_key": "openfga.api_url",
       "fix_hint": "权限服务未就绪，大部分页面会报权限错误。请运维检查 openfga、openfga-migrate 容器和 config.yaml 的 openfga.api_url。",
       "check": "读当前进程 OpenFGA manager 的 readiness()：ready=true、store_id/model_id 非空、migration_required=false；再调用 FGAClient.health()（aget_fga_client()）。判定：全部满足。store 发现与授权模型由 manager 启动时 discover_openfga_runtime 完成，readiness 里有 pin 即说明 Store 与模型已初始化。",
@@ -332,7 +332,7 @@
         "E2E-022",
         "E2E-051"
       ],
-      "est_seconds": 2,
+      "est_seconds": 1,
       "ops_key": null,
       "fix_hint": "某类后台进程没有接上权限服务。请运维查看对应进程（API / Celery worker / 深度研究 worker）的启动日志并重启。",
       "check": "调用 list_runtime_heartbeats()（SCAN f048:runtime:heartbeat:*），按 role 分组；判定：role 含 api、celery、linsight 三类，且每类至少 1 条 ready=true，各条 model_checksum 一致。多节点下会列出所有节点的实例，报告按 instance_id 列明细。",
@@ -359,7 +359,7 @@
         "E2E-022",
         "E2E-065"
       ],
-      "est_seconds": 12,
+      "est_seconds": 16,
       "ops_key": null,
       "fix_hint": "有队列没有 worker 在消费，相关功能（知识库解析、工作流、审批等）会一直排队。请运维检查 backend_worker 容器或对应 worker 进程。",
       "check": "等价做法：bisheng_celery.control.inspect(timeout=10) 调 active_queues()，应答的节点即在线（一次广播要等满超时，不再另调 ping()；Celery 广播到所有节点，多节点也适用）；判定：至少 1 个节点应答，队列名并集包含 knowledge_celery、workflow_celery、celery，以及 settings 中 task_routers 引用到的全部队列。产品代码里目前没有现成的 inspect 调用，需新写，但只是 Celery 标准 API。",
@@ -387,7 +387,7 @@
         "E2E-060",
         "E2E-088"
       ],
-      "est_seconds": 25,
+      "est_seconds": 1,
       "ops_key": null,
       "fix_hint": "定时调度没有运行，频道订阅、权限补偿、知识库中断恢复都会停。请运维确认整个部署里有且只有一个 celery beat 进程在跑。",
       "check": "beat 每 30 秒执行一次 bisheng.worker.selfcheck.write_beat_heartbeat，把主机名和时间写进 Redis；本项用 read_beat_heartbeat() 读取。判定：最近一次心跳在 90 秒内为通过；超过 90 秒为失败并报出距今秒数；从没写过心跳也为失败，原因提示刚升级或重启的等 1 分钟后重新检查，超过 1 分钟仍没有说明 beat 没有运行。（原设想用 inspect().stats() 的 dsh.dispatch_usage 执行计数间接判断，已改为心跳。）",
@@ -414,7 +414,7 @@
       "cases": [
         "E2E-051"
       ],
-      "est_seconds": 15,
+      "est_seconds": 10,
       "ops_key": null,
       "fix_hint": "深度研究 worker 没在运行，深度研究任务会一直排队。请运维检查 linsight worker 进程（compose 下在 backend_worker 容器里）。",
       "check": "等价做法：SCAN linsight:node:heartbeat:*（TTL 15s）至少 1 个 key，间隔 6 秒再读一次仍存在；LinsightQueue('queue','linsight').qsize() 采样 3 次不持续增长。并参考 INF-010 中 role=linsight 的 F048 心跳。端到端跑一次深度研究属于深度研究领域用例，不在此项。",
@@ -441,7 +441,7 @@
         "E2E-051",
         "E2E-069"
       ],
-      "est_seconds": 10,
+      "est_seconds": 5,
       "ops_key": null,
       "fix_hint": "代码执行沙箱连不上或令牌不对。请在「工具 → 沙箱配置」里检查地址和令牌，或请运维检查 code-runner 容器与 SANDBOX_TOKEN。",
       "check": "直接调用 SandboxConfService.test(endpoints=[], token='')：空列表探测部署配置的 runner，空 token 用部署 token；探测会 GET /health，并创建、立即删除一个会话（runner 内的临时会话，自带清理）。判定：results 非空且每项 status=='ok'；unreachable/token_rejected/busy 分别报出。仅在代码执行方式为沙箱运行时执行。docker network、容器状态部分由此等价替代。",
@@ -510,7 +510,7 @@
       "cases": [
         "E2E-002"
       ],
-      "est_seconds": 3,
+      "est_seconds": 2,
       "ops_key": "BISHENG_GATEWAY_LICENSE_FILE",
       "fix_hint": "商业版许可无效或网关没在上报。请运维检查 gateway 容器和许可文件 BISHENG_GATEWAY_LICENSE_FILE。",
       "check": "仅商业版执行：读 /api/v1/env 等价逻辑 get_system_login_method().bisheng_pro == true；调用 commercial_license.aggregator.list_license_status(now, repo=LicenseInfoRepository(session), etl_sync=...)，判定 licenses 中 gateway 项存在且未过期。待核实：backend 代码里没有主动调用 gateway /api/license/status 的现成函数（gateway 是向 backend POST /commercial-licenses/gateway 上报），所以「网关在线」只能靠最近一次上报时间判断，上报时间字段与阈值待核实。",
@@ -534,7 +534,7 @@
       "cases": [
         "E2E-076"
       ],
-      "est_seconds": 5,
+      "est_seconds": 3,
       "ops_key": "app_runtime.enabled / manager_base_url",
       "fix_hint": "托管应用的运行组件没有就绪，托管应用无法部署。请运维检查 runtime-manager、app-proxy、egress-proxy 容器；不用应用工场可以关闭 app_runtime.enabled。",
       "check": "仅 settings.app_runtime.enabled 为 true 时执行：调用 orchestrator_client.runtime_status()（GET manager /v1/runtime/status，manager 挂了也返回 200 且 backend_available=false）；判定 backend_available=true 且返回的预检项全部通过。待核实：返回结构里预检项的字段名，以及 bisheng-apps 网络 internal 是否包含在预检项里。",
@@ -559,7 +559,7 @@
       "cases": [
         "E2E-020"
       ],
-      "est_seconds": 5,
+      "est_seconds": 3,
       "ops_key": null,
       "fix_hint": "模型微调服务连不上。请检查「模型微调」里登记的服务地址，或请运维检查 ft_server 容器和 GPU 驱动。",
       "check": "仅存在微调服务配置时执行：查 finetune Server 表各行的 sft_endpoint（FinetuneService.get_sft_server 同源数据），对每个地址 GET <sft_endpoint>/health，判定 200。GPU 是否可见（nvidia-smi）产品内看不到。待核实：ft_server 的健康检查路径是否为 /health，以及是否有接口能返回 GPU 列表。",
@@ -586,7 +586,7 @@
       "cases": [
         "E2E-001"
       ],
-      "est_seconds": 3,
+      "est_seconds": 2,
       "ops_key": "database_url",
       "fix_hint": "达梦数据库连不上或 OpenFGA 未接上达梦。请运维检查 database_url 和 OPENFGA_IMAGE 是否用了 -dm 版本。",
       "check": "仅 database_url 以 dm+ 开头时执行：credential_checks._mysql(settings)（DM8 分支执行 SELECT 1 FROM DUAL）；Alembic 版本比较同 INF-003；OpenFGA 同 INF-009（OpenFGA 能用即说明 -dm 镜像与 datastore 配置正确）。",
@@ -632,7 +632,7 @@
       "cases": [
         "E2E-088"
       ],
-      "est_seconds": 25,
+      "est_seconds": 13,
       "ops_key": null,
       "fix_hint": "部署里有多个 beat 在跑，定时任务会重复执行。请运维只保留一个 beat：拆分部署时只能有一个容器用 worker/beat 启动模式。",
       "check": "与 INF-012 同一套采样：inspect().stats() 汇总所有节点 total['dsh.dispatch_usage']，20 秒内增量约为 20/2=10。增量约为 10 的整数倍 N（N≥2）时判定存在 N 个 beat（重复调度）。Celery inspect 会广播到所有节点，多节点、K8s 都适用。待核实：同 INF-012；另外 worker 繁忙时执行会延迟，阈值需留余量（例如 >1.6 倍判失败）。",
@@ -659,7 +659,7 @@
       "cases": [
         "E2E-001"
       ],
-      "est_seconds": 3,
+      "est_seconds": 1,
       "ops_key": null,
       "fix_hint": "首次启动的预置数据不完整。请运维查看 backend 首次启动日志；如 Redis 里残留 init_default_data，删除后重启 backend 重新初始化。",
       "check": "只读查询（bypass_tenant_filter）：role 表 id IN (1,2) 2 行；tenant 表 ≥1 行；template >0；t_gpts_tools、t_gpts_tools_type >0；config 表 key='initdb_config' 的 value 非空；InstallationBootstrap.state=='completed'。Redis db1 EXISTS init_default_data：存在且 TTL 已明显小于 3600（初始化卡住）时判失败。待核实：tenant、template 的实际表名。",
@@ -711,7 +711,7 @@
         "E2E-001",
         "E2E-022"
       ],
-      "est_seconds": 10,
+      "est_seconds": 1,
       "ops_key": "凭据包 BISHENG_CREDENTIALS_DIR",
       "fix_hint": "报告会写出哪个中间件的账号口令不对。请运维用 docker/credentials.sh check 定位并修正凭据包。",
       "check": "直接在进程内调用 credential_checks.check_online(settings)：依次对 mysql、redis、minio、elasticsearch、milvus（配置了统计 ES 时加 telemetry_elasticsearch）用真实凭据新建连接，失败抛 CredentialConnectionError（错误文本已脱敏，只含组件名）。判定：无异常。逐项结果可分别调用 _PROBES[name]。",
@@ -833,7 +833,7 @@
         "E2E-051",
         "E2E-065"
       ],
-      "est_seconds": 30,
+      "est_seconds": 9,
       "ops_key": null,
       "fix_hint": "某个后台进程访问不到模型或解析服务。请运维检查该进程所在容器或节点的网络出口、DNS 和代理设置。",
       "check": "汇总外部地址：模型管理中各服务商 base_url、系统配置里 etl4lm/mineru/paddle_ocr 等解析服务地址、information_conf.base_url。backend 内直接 httpx 请求（任何 HTTP 码=可达）；worker 侧需新增一个只读 Celery 任务，分别投递到 knowledge_celery、workflow_celery、celery 队列，在 worker 进程内做同样请求并返回结果。待核实：linsight worker 不是 Celery 进程，K8s 拆分部署时无法在其进程内执行，只能用 linsight 与 worker 同网络的假设，或改为 external。",
@@ -883,7 +883,7 @@
       "cases": [
         "E2E-001"
       ],
-      "est_seconds": 3,
+      "est_seconds": 2,
       "ops_key": "telemetry_elasticsearch",
       "fix_hint": "统计用 ES 连不上，用量统计会缺数据。请运维检查 config.yaml 的 telemetry_elasticsearch 地址和口令。",
       "check": "仅 settings.telemetry_elasticsearch.elasticsearch_url 非空时执行：credential_checks._es(settings.telemetry_elasticsearch)，再用 get_statistics_es_connection() 查 cluster.health 为 green/yellow。只读，不做写删。",
@@ -979,7 +979,7 @@
       "cases": [
         "E2E-070"
       ],
-      "est_seconds": 5,
+      "est_seconds": 3,
       "ops_key": null,
       "fix_hint": "Office 在线预览地址还是默认占位或打不开。请在系统设置里把 office_url 改成浏览器能访问的 OnlyOffice 地址。",
       "check": "仅需要 Office 在线预览时执行：config_service.get_from_db('office_url') 非空且不含占位字面量 'IP'；backend 试请求 <office_url>/healthcheck，返回 true 判通过。待核实：office_url 是浏览器可达地址，backend 不一定能访问（例如只配了外网域名），此时 backend 访问失败只能报「无法从服务端验证」，不能判失败。",
@@ -1053,7 +1053,7 @@
         "E2E-022",
         "E2E-051"
       ],
-      "est_seconds": 15,
+      "est_seconds": 5,
       "ops_key": null,
       "fix_hint": "backend 和 worker 不在同一份共享存储上，跨进程的文件会找不到。请运维把各节点的 /app/data 挂到同一个共享存储（NFS 或支持多节点读写的 PVC）。",
       "check": "backend 进程在 /app/data 下写探针文件 __selfcheck__<run_id>，内容为随机串；投递一个新增的只读 Celery 任务到各队列，在 worker 进程内读取该文件并返回内容；判定所有应答节点读到的内容一致。待核实：需新增 Celery 任务；linsight worker 不是 Celery 进程，无法覆盖；/app/data 下哪些业务文件需要跨进程共享仍待确认。",
@@ -1079,7 +1079,7 @@
       "cases": [
         "E2E-013"
       ],
-      "est_seconds": 5,
+      "est_seconds": 1,
       "ops_key": null,
       "fix_hint": "文件能上传但浏览器取不回来。请运维检查入口 nginx 的 /object/ 配置和 BS_MINIO_SHAREPOINT。",
       "check": "用 get_minio_storage() 的 put_object 写 public_bucket 下 __selfcheck__/<run_id>.png，用 get_share_link() 取得 /object/ 相对链接；由自检报告页（管理员浏览器）对该链接发 fetch，返回 200 且字节长度一致判通过，同时 fetch /object/not-a-bucket/x 期望 403。待核实：backend 自己不经过入口 nginx，服务端无法验证 /object/ 通路，需要前端页面配合取回；如果不允许前端参与，这部分只能归 external。",
@@ -1107,7 +1107,7 @@
       "cases": [
         "E2E-022"
       ],
-      "est_seconds": 65,
+      "est_seconds": 91,
       "ops_key": null,
       "fix_hint": "有队列一直积压。请运维检查对应 worker 是否卡死，必要时增加 worker 并发或节点。",
       "check": "用 celery_redis_url 的连接对 knowledge_celery、workflow_celery、celery 及启用时的 ocr 队列执行 LLEN，间隔 30 秒采样 3 次；判定：没有队列单调增长，空闲时为 0。队列有积压但 INF-011 显示有消费者时，报告提示「消费慢」而非「无消费者」。",
@@ -1204,7 +1204,7 @@
       "cases": [
         "E2E-006"
       ],
-      "est_seconds": 30,
+      "est_seconds": 16,
       "ops_key": null,
       "fix_hint": "沙箱连接测试失败时，请运维确认沙箱服务在运行、平台配置里的沙箱地址和访问令牌正确，并且后端能访问沙箱地址。",
       "check": "E2E-006 的界面冒烟（src/backend/bisheng/selfcheck/ui_checks/round1_code_sandbox.py），只按 data-testid 定位（src/frontend/selfcheck-testids.json），数据名以 selfcheck_<运行编号> 开头。",
@@ -1235,7 +1235,7 @@
         "E2E-039",
         "E2E-040"
       ],
-      "est_seconds": 2,
+      "est_seconds": 1,
       "ops_key": null,
       "fix_hint": "有权限变更没有写进权限服务，相关用户的授权不会生效。请先确认权限服务（OpenFGA）正常，再请运维检查定时任务（beat）和 default 队列 worker 是否在跑；多次重试仍失败的记录，请运维按记录里的报错逐条处理。",
       "check": "在 bypass_tenant_filter() 下查 failed_tuple：status='dead' 的行数，以及 status='pending' 且 create_time 早于 5 分钟前的行数（Beat 每 30 秒调 retry_failed_tuples 重试，max_retries 默认 3）。判定：dead=0 且无超过 5 分钟的 pending 为通过；有 dead 为失败；只有新近 pending 为警告。用“超过 5 分钟”代替原步骤的“等 60 秒再查”，探针不需要等待。status 枚举已核实为 pending|succeeded|dead。",
@@ -1315,7 +1315,7 @@
       "cases": [
         "E2E-001"
       ],
-      "est_seconds": 1,
+      "est_seconds": 30,
       "ops_key": null,
       "fix_hint": "如果公钥接口返回 503 或验证码生成失败，先检查 Redis 是否可用、是否有足够内存；修好 Redis 后无需重启。",
       "check": "在进程内执行与 GET /api/v1/user/public_key 相同的逻辑：从 Redis 读 RSA_KEY 密钥对，校验是 2048 位且公私钥匹配；再生成一次验证码（与 get_captcha 相同），确认 Redis aset 成功且返回 captcha_key 以 cap_ 开头。读 settings.aget_from_db('use_captcha') 并在报告中显示。两者只写带 TTL 的 Redis 键（公钥 3600 秒、验证码 300 秒），会自然过期，不算持久写入。",
@@ -1368,7 +1368,7 @@
         "E2E-007",
         "E2E-040"
       ],
-      "est_seconds": 2,
+      "est_seconds": 5,
       "ops_key": null,
       "fix_hint": "如果缺场景，到「审批中心 → 场景配置」补齐，或请运维对该租户重新执行审批场景初始化脚本 seed_approval_scenarios_for_tenant。",
       "check": "对每个活跃租户调 ApprovalScenarioRepository.list_scenarios(tenant_id)，确认 channel_subscribe_request、knowledge_space_subscribe_request、app_publish_request 三个场景存在且 enabled=True；再用 ApprovalScenarioAdminService.list_routes / list_flows 和节点查询确认每个场景至少 1 条分支、1 个流程、1 个节点。menu_access_request 不在默认 seed 中，缺失不报错。",
@@ -1447,7 +1447,7 @@
       "cases": [
         "E2E-002"
       ],
-      "est_seconds": 3,
+      "est_seconds": 2,
       "ops_key": "BISHENG_PRO / BISHENG_GATEWAY_LICENSE",
       "fix_hint": "许可证过期或即将过期时，联系销售或交付更换许可证，由运维更新网关的 BISHENG_GATEWAY_LICENSE 或 ETL4LM 授权。",
       "check": "读 settings.get_system_login_method().bisheng_pro 显示版本；以超管身份调 list_license_status(now, repo=LicenseInfoRepository(session), etl_sync=...)（与 GET /api/v1/commercial-licenses/status 相同），逐项检查到期时间与状态，30 天内到期为警告。网关许可证通过网关上报写入 license_info（POST /commercial-licenses/gateway），所以读表即可覆盖；“容器在运行”用“license_info 中网关条目最近有上报”代替。注意 etl_sync 会刷新 license_info 缓存行（写库，属正常刷新）。待核实：网关上报频率，用于设定“最近”的阈值。",
@@ -1503,7 +1503,7 @@
       "cases": [
         "E2E-018"
       ],
-      "est_seconds": 30,
+      "est_seconds": 15,
       "ops_key": null,
       "fix_hint": "如果连接失败，到「组织同步」检查 app_id/secret 是否正确、IP 白名单是否放行了服务器出口地址。",
       "check": "列出 OrgSyncConfig 中 status='active' 的同步源；逐条用 decrypt_auth_config 解密后调 get_provider(provider, auth).test_connection()，判定 connected=True，并显示 org_name、部门数、人数。test_connection 只读外部接口（飞书/钉钉/企业微信/通用 API），不写本地组织。generic_api 会拉全量部门和人员列表，单条超时 30 秒。另检查 schedule_type='cron' 的配置 cron_expression 合法。没有配置任何同步源时跳过。",
@@ -1555,7 +1555,7 @@
       "cases": [
         "E2E-008"
       ],
-      "est_seconds": 2,
+      "est_seconds": 1,
       "ops_key": null,
       "fix_hint": "到「角色管理」调整默认角色的配额，或在「租户管理」提高租户的存储和人数上限。",
       "check": "读 DefaultRole(2) 的 quota_config 与 DEFAULT_ROLE_QUOTA 合并后的值，列出为 0（禁止创建）的资源项给警告；多租户时读各租户的 storage_gb / user_count / model_tokens_monthly 与当前用量（QuotaService.get_storage_used_gb_batch、用户数），用量 ≥ 90% 给警告。注意：quota router 前缀已核实为 /quota（GET /api/v1/quota/effective），租户树为 tenant_crud.py:129 的 /quota/tree。",
@@ -1585,7 +1585,7 @@
       "cases": [
         "E2E-001"
       ],
-      "est_seconds": 5,
+      "est_seconds": 2,
       "ops_key": null,
       "fix_hint": "如果登录失败，按错误码处理：10609、10611 是密码或验证码问题；提示来源校验失败（csrf_rejected）时，看「登录来源地址配置正确」（IAM-005）一项。",
       "check": "用 IAM-016 创建的临时自检账号走一次密码登录：进程内取 RSA 公钥加密密码；如果 use_captcha 开启，生成验证码后直接从 Redis 读 captcha_key 对应的明文；调 POST /api/v1/auth/login（client_id=bisheng-desktop，native 客户端不校验 Origin，body 返回 access_token），再用该 token 调 GET /api/v1/auth/session 得 200。推荐在进程内用 httpx ASGITransport 调 FastAPI app，以覆盖完整中间件。不用管理员密码（自检程序不知道）。待核实：native token 的携带方式（Authorization: Bearer）。",
@@ -1639,7 +1639,7 @@
       "cases": [
         "E2E-008"
       ],
-      "est_seconds": 5,
+      "est_seconds": 1,
       "ops_key": null,
       "fix_hint": "如果新用户没有菜单，到「角色管理」检查默认角色的菜单权限是否被清空。",
       "check": "以超管身份调 UserService.create_user（等价 POST /api/v1/user/create，group_roles 为空时默认 DefaultRole=2），随后 LegacyRBACSyncService.sync_user_auth_created 写 FGA；用该账号登录（IAM-014 的流程）后调 get_info，判定 web_menu 包含默认菜单（workstation 等，以 init_data 的默认角色菜单为准）。不做浏览器打开 /workspace。临时自检账号（昵称 __selfcheck__u<runid>；登录名不能以下划线开头，正则 [A-Za-z0-9][A-Za-z0-9._@-]{0,63}，改用 selfcheck__u<runid>）。",
@@ -1668,7 +1668,7 @@
       "cases": [
         "E2E-010"
       ],
-      "est_seconds": 5,
+      "est_seconds": 3,
       "ops_key": null,
       "fix_hint": "如果重置失败，检查新密码是否满足密码强度策略；如果新密码登录时提示错误次数过多，等锁定时间过后再试，或请运维清除 Redis 里该用户的登录失败计数。",
       "check": "对临时自检账号：以超管调 POST /api/v1/user/reset_password（RSA 加密新密码）→ 用新密码登录成功；再以该账号调 POST /api/v1/user/change_password 改一次密码 → 用最新密码登录成功。reset_password 会拒绝对全局超管操作，所以只能用临时账号。待核实：change_password 的入参（user.py:985）。",
@@ -1696,7 +1696,7 @@
         "E2E-008",
         "E2E-009"
       ],
-      "est_seconds": 8,
+      "est_seconds": 4,
       "ops_key": null,
       "fix_hint": "如果部门建好了但部门管理员不生效，先看「权限变更没有积压」（IAM-001）一项；根部门不存在时，请运维检查首次启动的预置数据。",
       "check": "调 GET 部门根层（department.py:79 /children）确认至少 1 个根部门；以超管在根下创建部门 __selfcheck__dept_<runid>，加入临时账号为成员，PUT /{id}/admins 设其为部门管理员，读 /{id}/admins 确认包含该账号；同时检查 failed_tuple 没有新增 pending/dead（复用 IAM-001）。",
@@ -1726,7 +1726,7 @@
       "cases": [
         "E2E-039"
       ],
-      "est_seconds": 5,
+      "est_seconds": 2,
       "ops_key": null,
       "fix_hint": "如果加成员后不生效，检查权限服务（OpenFGA）是否连通，以及「权限变更没有积压」（IAM-001）一项是否通过。",
       "check": "以超管创建用户组 __selfcheck__group_<runid>（visibility=public），POST /{group_id}/members 加入临时账号，GET /{group_id}/members 确认包含该账号；检查 failed_tuple 无新增积压。待核实：成员接口入参字段名（user_group_member.py:35）。",
@@ -1754,7 +1754,7 @@
       "cases": [
         "E2E-011"
       ],
-      "est_seconds": 8,
+      "est_seconds": 1,
       "ops_key": null,
       "fix_hint": "如果分配菜单后用户看不到，让用户退出后重新登录；仍然看不到，请运维检查 Redis 是否正常。",
       "check": "以超管创建角色 __selfcheck__role_<runid>（RoleCreateRequest：role_name 必填，role_type 默认 tenant，menu_ids=['knowledge'] 等），读回菜单与写入一致；把角色授给临时账号（user/role_add 或部门成员接口）；临时账号重新登录后 get_info 的 web_menu 包含新增菜单。",
@@ -1782,7 +1782,7 @@
       "cases": [
         "E2E-039"
       ],
-      "est_seconds": 2,
+      "est_seconds": 4,
       "ops_key": null,
       "fix_hint": "权限初始化没有完成。全新部署请运维重启 backend，让它自动补齐；从旧版本升级的环境，请运维按升级文档执行权限迁移脚本（F048）。",
       "check": "调 CatalogApi.get_current()（等价 GET /api/v1/permissions/catalog），判定存在且只有 1 个 CURRENT release（全新部署为 f048-initial）；再用 PermissionService.check 做一对 OpenFGA 判定：发起自检的超管对 system:global super_admin 为 True，一个不存在的 user id 为 False。用系统级关系代替原步骤中“超管建知识空间再判定”，不需要写资源。资源级判定由 IAM-022 覆盖。",
@@ -1815,7 +1815,7 @@
       "cases": [
         "E2E-039"
       ],
-      "est_seconds": 10,
+      "est_seconds": 27,
       "ops_key": null,
       "fix_hint": "如果授权后用户仍没有权限，检查权限服务（OpenFGA）是否连通、「权限变更没有积压」（IAM-001）一项是否通过，以及定时任务（beat）和 default 队列 worker 是否在跑。",
       "check": "以发起自检的超管身份建一个私有知识空间 selfcheck_<run_no>_grant_space（资源归超管，自检账号不是负责人，起始没有权限；自检账号自己建的资源上它是负责人，授权证明不了什么）。用 grants:mutate 背后的同一个服务 F048ResourcePermissionApi（API 进程外由 get_f048_resource_registry/get_f048_runtime/get_grant_subject_directory 组装）：get_context 取 resource_version 与 catalog_release_id，get_grantable_models 取最低级的可授模型（优先 viewer，不用 owner），ADD 授给 IAM-019 建的用户组 selfcheck_<run_no>_group（自检账号是其唯一成员）。再以自检账号调 get_my_permissions，10 秒内返回的权限非空即通过（PermissionService 只管身份类关系，不能判断知识空间这类 F048 资源）。最后 REMOVE 撤销授权。",
@@ -1847,7 +1847,7 @@
       "cases": [
         "E2E-040"
       ],
-      "est_seconds": 60,
+      "est_seconds": 23,
       "ops_key": null,
       "fix_hint": "如果申请没有出现在审批人的待办里，到「审批中心 → 场景配置」确认知识空间加入审批场景已启用、审批人已设置；再到「审批中心 → 异常处理」看是否有异常单。",
       "check": "以发起自检的超管身份建一个加入方式为需审批的知识空间 selfcheck_<run_no>_join_space（超管是负责人）；自检账号调 KnowledgeSpaceService.subscribe_space 申请加入，得到 pending；按 business_key space:<id>:user:<bot> 找到 knowledge_space_subscribe_request 审批单，判定每条待审批任务都出现在对应审批人的待办里（ApprovalQueryRepository.list_tasks_by_approver）。随后由自检账号撤回申请。不代审批（AC-30），因此不验证审批通过后的 outbox 执行；审批分支配置为直接通过时报告「没有经过审批人」并通过。",
@@ -1877,7 +1877,7 @@
         "E2E-001",
         "E2E-093"
       ],
-      "est_seconds": 2,
+      "est_seconds": 1,
       "ops_key": null,
       "fix_hint": "如果品牌素材丢失，到「系统 → 品牌设置」重新上传 Logo，或恢复默认。",
       "check": "进程内调 BrandService().get_runtime_config()（与匿名 GET /api/v1/brand/runtime-config 同源），判定返回非空；对其中自定义素材的 relative_path 在 public_bucket 上做 stat，确认对象存在。只读。经 nginx 匿名访问与 Cache-Control 头属于外部入口，不在探针内验证。",
@@ -1907,7 +1907,7 @@
       "cases": [
         "E2E-041"
       ],
-      "est_seconds": 60,
+      "est_seconds": 20,
       "ops_key": null,
       "fix_hint": "如果申请后审批人收不到待办，到「审批中心 → 场景配置」检查菜单审批场景的审批人设置。",
       "check": "仅在 menu_access_request 场景已启用时执行。用一个没有 knowledge_space 菜单的临时账号调 pending-check（has_pending=false）→ menu-access/apply；审批通过后轮询 get_info，web_menu 出现 knowledge_space 与父级 workstation。审批人由场景配置决定，可能是真实管理员：自检代其审批不合适，待核实是否能为自检单独配置审批人或直接调用 outbox 执行路径。",
@@ -1936,7 +1936,7 @@
       "cases": [
         "E2E-093"
       ],
-      "est_seconds": 3,
+      "est_seconds": 1,
       "ops_key": "object_storage.minio.public_bucket",
       "fix_hint": "如果上传失败，检查 object_storage.minio.public_bucket 是否存在、backend 账号是否有写权限。",
       "check": "以超管调 BrandService.upload_asset 上传一张内置的 1x1 PNG（文件名 __selfcheck__<runid>.png，category 取任一 BrandAssetCategory），判定返回 url 与 relative_path；用 MinIO 客户端 stat 该对象确认存在、content-type 为 image/png。upload_asset 只写对象，不改品牌配置。原步骤“curl 访问 url”经过 nginx，不在产品内验证。",
@@ -2072,7 +2072,7 @@
       "cases": [
         "E2E-083"
       ],
-      "est_seconds": 8,
+      "est_seconds": 3,
       "ops_key": null,
       "fix_hint": "如果授权码换 token 失败，检查 IAM-030 的 issuer 地址配置和 redirect_uri 是否与客户端登记一致。",
       "check": "以超管创建 OAuth2 客户端 __selfcheck__client_<runid>（redirect_uri 指向一个不可达的占位地址，require_consent=false）；用临时账号的 bisheng-web 会话 cookie（Origin 设为 public_origin）在进程内经 ASGITransport 调 /oauth2/authorize（PKCE S256），从 302 的 Location 中取 code，不跟随跳转；POST /oauth2/token 换 token，GET /oauth2/userinfo 返回临时账号。待核实：authorize 对浏览器身份的读取方式能否用进程内 cookie 满足；OAuth2ClientCreate 的必填字段。",
@@ -2103,7 +2103,7 @@
       "cases": [
         "E2E-051"
       ],
-      "est_seconds": 3,
+      "est_seconds": 1,
       "ops_key": null,
       "fix_hint": "如果深度研究提示需要邀请码，到「系统 → 邀请码」生成并分发；不需要邀请码时把 linsight_invitation_code 关掉。",
       "check": "仅在 linsight_invitation_code=true 时执行。以超管调 POST /api/v1/invite/code 生成一批（name=__selfcheck__batch_<runid>，num=1，limit=3），临时账号调 bind 绑定，GET /invite/code 读剩余次数，超管 GET /invite/codes?keyword=__selfcheck__ 能查到。",
@@ -2158,7 +2158,7 @@
       "cases": [
         "E2E-001"
       ],
-      "est_seconds": 40,
+      "est_seconds": 27,
       "ops_key": null,
       "fix_hint": "看报告里失败的是哪个菜单或页签。页面打不开多半是后端或权限服务没有正常运行，请运维查看 backend 和 openfga 容器日志；被带到「申请菜单」页说明管理员角色缺少菜单权限。",
       "check": "E2E-001 的界面冒烟（src/backend/bisheng/selfcheck/ui_checks/round1_admin_console.py），只按 data-testid 定位（src/frontend/selfcheck-testids.json），数据名以 selfcheck_<运行编号> 开头。",
@@ -2188,7 +2188,7 @@
       "cases": [
         "E2E-008"
       ],
-      "est_seconds": 40,
+      "est_seconds": 19,
       "ops_key": null,
       "fix_hint": "新建部门失败时检查权限服务是否连通；账号信息不对时检查用户端登录状态和账号信息接口。",
       "check": "E2E-008 的界面冒烟（src/backend/bisheng/selfcheck/ui_checks/round1_org_department.py），只按 data-testid 定位（src/frontend/selfcheck-testids.json），数据名以 selfcheck_<运行编号> 开头。",
@@ -2217,7 +2217,7 @@
       "cases": [
         "E2E-040"
       ],
-      "est_seconds": 40,
+      "est_seconds": 33,
       "ops_key": null,
       "fix_hint": "到「审批中心 → 场景配置」检查「知识空间加入」场景已启用并配置了审批人。",
       "check": "E2E-040 的界面冒烟（src/backend/bisheng/selfcheck/ui_checks/round1_space_join.py），只按 data-testid 定位（src/frontend/selfcheck-testids.json），数据名以 selfcheck_<运行编号> 开头。",
@@ -2269,7 +2269,7 @@
       "cases": [
         "E2E-024"
       ],
-      "est_seconds": 60,
+      "est_seconds": 30,
       "ops_key": null,
       "fix_hint": "到「系统设置」的 knowledges.etl4lm.url 填写正确的解析服务地址；地址正确仍超时，请运维确认 knowledge worker 所在节点能访问该服务。",
       "check": "仅当 knowledges.loader_provider=etl4lm 且 etl4lm.url 非空时执行。作为 Celery 任务投到 knowledge_celery 队列（与真实解析同一网络视角），用 fitz 在内存生成一页含文字的 PDF 写到 worker 临时目录，构造 Etl4lmLoader(url, ocr_sdk_url, timeout) 调 load()，判定不抛 EtlException 且返回内容非空（对应 HTTP 200、status_code==200、partitions 或 text 非空）。其它 provider 同理换 MineruLoader / MineruV4Loader / PaddleOcrLoader / MinicpmOcrLoader。临时 PDF 在任务结束时删除，不写库。",
@@ -2297,7 +2297,7 @@
       "cases": [
         "E2E-003"
       ],
-      "est_seconds": 15,
+      "est_seconds": 7,
       "ops_key": null,
       "fix_hint": "到「模型管理」添加或修正模型服务商的地址和 API Key，并确保至少一个对话模型处于上线状态。",
       "check": "LLMService.get_all_llm 或 LLMDao 读出当前租户可见的 model_type=llm 且 online=true 的模型；对每个模型调用 LLMService._invoke_model_probe(model, common_params)（30s 超时，同 MODEL_TEST_TIMEOUT）直接探测，不走 verify_model_status，避免改写 llm_model.status；若希望顺带刷新模型状态则调用 LLMService.test_model_status。判定：至少 1 个探测成功。报告列出每个模型的结果与异常信息。",
@@ -2326,7 +2326,7 @@
         "E2E-003",
         "E2E-022"
       ],
-      "est_seconds": 10,
+      "est_seconds": 7,
       "ops_key": null,
       "fix_hint": "到「模型管理」添加一个 Embedding 模型（如 bge-m3）并上线；探测失败时检查模型服务地址和 Key。",
       "check": "同 MDL-003，筛 model_type=embedding 且 online=true 的模型，_invoke_model_probe 执行 aembed_query('hello')，同时记录返回向量维度。判定：至少 1 个成功。维度与已有知识库是否一致在 MDL-006 判定。",
@@ -2355,7 +2355,7 @@
       "cases": [
         "E2E-004"
       ],
-      "est_seconds": 3,
+      "est_seconds": 1,
       "ops_key": null,
       "fix_hint": "到「模型管理 → 系统模型设置」把标红的槽位重新选成一个在线、属于本租户或已共享给本租户的模型。",
       "check": "调用 llm/application/system_model_settings.read_system_model_settings(login_user)（只读，即 GET /api/v1/llm/system-settings 的实现），遍历 sections[].references[]，判定全部 status=='available'；再对照 system_model_autofill.SLOTS 检查必备槽位（knowledge_llm.embedding_model_id、linsight_llm.models、chat_default_model_id、assistant_llm.llm_list）有引用。多租户开启时需对根租户及每个启用的子租户分别设置租户上下文执行。",
@@ -2383,7 +2383,7 @@
         "E2E-004",
         "E2E-022"
       ],
-      "est_seconds": 10,
+      "est_seconds": 1,
       "ops_key": null,
       "fix_hint": "到「系统模型设置 → 知识库模型」选择默认 Embedding 模型；如果维度与已有知识库不一致，不要直接换模型，先联系实施评估重建索引。",
       "check": "LLMService.get_knowledge_llm(slots=('embedding_model_id',)) 取 embedding_model_id，元信息（fallback_blocked）用 router._read_default_metadata 同款读取；判定 id 非空、fallback_blocked=false、模型 model_type=embedding 且 online；对该模型 _invoke_model_probe，记录维度，并与已有知识库向量集合维度比对。待核实：读取已有 Milvus collection 维度的现成函数位置。",
@@ -2410,7 +2410,7 @@
         "E2E-005",
         "E2E-024"
       ],
-      "est_seconds": 1,
+      "est_seconds": 2,
       "ops_key": null,
       "fix_hint": "到「系统设置」的 knowledges 段，把 loader_provider 和对应服务地址填完整；MinerU v4 的 Key 需要运维写进环境变量。",
       "check": "bisheng_settings.get_knowledge() 读取 KnowledgeConf：判定 image_parser_enabled==True（即所选 loader_provider 对应的 url 已填）；同时调用 get_env() 断言 enable_etl4lm 为真且 uns_support 含 png/jpg/jpeg/bmp。loader_provider=mineru_v4 时还要检查 MINERU_V4_API_KEY 环境变量非空（需在 knowledge worker 内检查，backend 与 worker 环境变量可能不同）。",
@@ -2439,7 +2439,7 @@
         "E2E-004",
         "E2E-021"
       ],
-      "est_seconds": 20,
+      "est_seconds": 1,
       "ops_key": null,
       "fix_hint": "到「系统模型设置 → 工作台」添加用户可选模型，并在其中选一个默认对话模型。",
       "check": "LLMService.get_workbench_llm() 读 WorkbenchModelConfig：判定 models 非空、chat_default_model_id 非空且在 models[].id 内；对 models 中每个模型 _invoke_model_probe。普通用户视角用 dsh model_catalog.workbench_models_for_display(user) 复核非空。",
@@ -2468,7 +2468,7 @@
         "E2E-004",
         "E2E-051"
       ],
-      "est_seconds": 10,
+      "est_seconds": 1,
       "ops_key": null,
       "fix_hint": "到「系统模型设置 → 工作台」选择深度研究默认执行模型（必须是已加入可选列表的模型）。",
       "check": "同 MDL-008 读 WorkbenchModelConfig.linsight_default_model_id，判定非空且在 models 内并探测；WorkStationService.get_linsight_config_with_meta() 读 linsight_entry，为 false 时该项降为提示。",
@@ -2497,7 +2497,7 @@
         "E2E-004",
         "E2E-062"
       ],
-      "est_seconds": 15,
+      "est_seconds": 1,
       "ops_key": null,
       "fix_hint": "到「系统模型设置 → 助手模型」添加至少一个推理模型并设为默认。",
       "check": "LLMService.get_assistant_llm() 读 AssistantLLMConfig.llm_list，判定非空且至少一项 default=true；对每个 model_id 探测。",
@@ -2525,7 +2525,7 @@
         "E2E-004",
         "E2E-065"
       ],
-      "est_seconds": 10,
+      "est_seconds": 1,
       "ops_key": null,
       "fix_hint": "到「系统模型设置 → 工作流模型」选择默认模型。",
       "check": "LLMService.get_workflow_llm() 读 model_id，判定非空、指向 online 的 llm 并探测。",
@@ -2577,7 +2577,7 @@
         "E2E-012",
         "E2E-021"
       ],
-      "est_seconds": 2,
+      "est_seconds": 1,
       "ops_key": null,
       "fix_hint": "到「工作台配置」各页面检查一遍并点保存（新手配置第 3 步的「工作台」页签也可以保存），避免一直使用内置默认配置。",
       "check": "依次调用 WorkStationService.get_daily_chat_config_with_meta()、get_linsight_config_with_meta()、get_subscription_config_with_meta()、get_knowledge_space_config_with_meta()，判定均不抛异常；daily 的 is_fallback==False；聚合视角用 workbench_models_for_display 判定 models 非空。",
@@ -2603,7 +2603,7 @@
       "cases": [
         "E2E-030"
       ],
-      "est_seconds": 10,
+      "est_seconds": 5,
       "ops_key": null,
       "fix_hint": "到「系统模型设置 → 知识库模型」选择摘要/标签模型；不需要摘要和标签时可关闭这两个开关。",
       "check": "LLMService.get_knowledge_llm() 读 abstract_enabled / auto_tag_enabled / extract_title_model_id；任一开关为 true 时判定 extract_title_model_id 非空并探测；可直接复用 KnowledgeUtils.get_knowledge_abstract_llm 取模型后 ainvoke 一句话。",
@@ -2630,7 +2630,7 @@
       "cases": [
         "E2E-029"
       ],
-      "est_seconds": 15,
+      "est_seconds": 8,
       "ops_key": null,
       "fix_hint": "到「模型管理」添加语音识别模型，再到「系统模型设置 → 知识库模型」选为音视频转写模型；不需要音视频上传可关闭 enable_media_upload。",
       "check": "env.enable_media_upload 为真时执行：读 KnowledgeLLMConfig.asr_model_id，判定非空且 model_type=asr；_invoke_model_probe 用内置 asr_example.wav 转写，结果为空即失败。",
@@ -2657,7 +2657,7 @@
       "cases": [
         "E2E-028"
       ],
-      "est_seconds": 15,
+      "est_seconds": 8,
       "ops_key": null,
       "fix_hint": "到「系统模型设置 → 工作台」选择一个支持图片输入的模型作为读图模型。",
       "check": "common/image_view/loop.image_view_configured() 判定已配置；用 resolve_image_view_llm 取模型，发送一条含内置极小 PNG（base64 data URL）的 HumanMessage 让模型描述图片，判定返回非空且不报『不支持图片输入』类错误。待核实：模型不支持视觉时各服务商的报错形态，可能需要以返回内容判定。",
@@ -2684,7 +2684,7 @@
       "cases": [
         "E2E-060"
       ],
-      "est_seconds": 10,
+      "est_seconds": 5,
       "ops_key": null,
       "fix_hint": "到「系统模型设置 → 工作台」选择长期记忆整理模型，或留空使用第一个对话模型。",
       "check": "memory.auto_consolidation_enabled 为真时执行：memory/domain/services/consolidation_model.resolve_memory_model_id() 取实际生效模型（未配置时回退到第一个日常对话模型），对其探测。",
@@ -2711,7 +2711,7 @@
       "cases": [
         "E2E-062"
       ],
-      "est_seconds": 10,
+      "est_seconds": 5,
       "ops_key": null,
       "fix_hint": "到「系统模型设置 → 助手模型」选择画像自动优化模型。",
       "check": "读 AssistantLLMConfig.auto_llm.model_id，判定非空并探测。",
@@ -2738,7 +2738,7 @@
       "cases": [
         "E2E-091"
       ],
-      "est_seconds": 10,
+      "est_seconds": 1,
       "ops_key": null,
       "fix_hint": "到「系统模型设置 → 评测模型」选择默认模型。",
       "check": "LLMService.get_evaluation_llm() 读 model_id，判定非空并探测。",
@@ -2767,7 +2767,7 @@
       "cases": [
         "E2E-021"
       ],
-      "est_seconds": 30,
+      "est_seconds": 1,
       "ops_key": null,
       "fix_hint": "如果默认对话模型在「模型管理」里测试正常但这里失败，请运维查看 backend 日志里的对话报错；提示 Monthly token limit 时，到积分设置给用户分配额度。",
       "check": "与 WS-011 是同一次日常对话发送，不重复调用模型：依赖 MDL-008 和 WS-011，二者都通过时本项直接通过，并注明已在 WS-011 中验证；WS-011 失败时本项按依赖失败跳过。",
@@ -2795,7 +2795,7 @@
         "E2E-004",
         "E2E-012"
       ],
-      "est_seconds": 3,
+      "est_seconds": 1,
       "ops_key": null,
       "fix_hint": "保存失败时按报错提示修正对应配置项；报跨租户写入被拒（19803）时，确认当前管理员管理的是哪个租户。",
       "check": "模型默认配置：在 get_async_db_session() 内调用 ModelDefaultApplication.asave(session, 'linsight_llm', 当前配置)，不 commit 直接 rollback，判定不抛校验异常（覆盖 19803 等保存路径校验）。日常对话配置：校验 WorkstationConfig.model_validate(当前配置) 通过。待核实：_aupsert_tenant_config 自开会话，无法回滚；把真实配置原样写回会把子租户的继承配置变成自有覆盖、sync_tool_info 还可能改写工具列表，因此不建议对真实配置做写回。",
@@ -2823,7 +2823,7 @@
       "cases": [
         "E2E-003"
       ],
-      "est_seconds": 10,
+      "est_seconds": 5,
       "ops_key": null,
       "fix_hint": "到「模型管理」添加 Rerank 模型；探测失败时检查服务地址和 Key。",
       "check": "筛 model_type=rerank 且 online 的模型，_invoke_model_probe 执行 acompress_documents。没有配置 rerank 模型时报『未配置』而非失败。",
@@ -2875,7 +2875,7 @@
       "cases": [
         "E2E-037"
       ],
-      "est_seconds": 15,
+      "est_seconds": 1,
       "ops_key": null,
       "fix_hint": "到「系统模型设置 → 知识库模型」选择 QA 相似问生成模型。",
       "check": "调用 api/services/knowledge_imp.recommend_question(admin_user_id, '如何报销', number=2, answer='提交发票给财务')，判定返回非空列表；未配置 qa_similar_model_id 时 get_knowledge_similar_llm 返回 None，判定为未配置。不写库。",
@@ -2901,7 +2901,7 @@
       "cases": [
         "E2E-021"
       ],
-      "est_seconds": 15,
+      "est_seconds": 8,
       "ops_key": null,
       "fix_hint": "到「系统模型设置 → 工作台」选择一个响应快、非思考的模型作为会话标题生成模型。",
       "check": "用 LLMService.get_optional_chat_title_llm(user_id, 'selfcheck') 取标题模型（未配置时回退到默认对话模型，记为提示），调用 common/utils/title_generator.generate_conversation_title_async(question='如何报销差旅费', llm=...)，判定返回非空且 != 'New Chat'。不调用 chat_helpers.gen_title，避免改写会话名和写审计。",
@@ -2928,7 +2928,7 @@
       "cases": [
         "E2E-048"
       ],
-      "est_seconds": 15,
+      "est_seconds": 8,
       "ops_key": null,
       "fix_hint": "到「系统模型设置 → 工作台」选择语音识别模型。",
       "check": "读 WorkbenchModelConfig.asr_model.id，判定非空且 model_type 为 asr/asr_rt；对其 _invoke_model_probe（内置 asr_example.wav 转写，结果为空即失败）。不走 invoke_workbench_asr 的上传入口。",
@@ -2954,7 +2954,7 @@
       "cases": [
         "E2E-048"
       ],
-      "est_seconds": 20,
+      "est_seconds": 10,
       "ops_key": null,
       "fix_hint": "实时模型探测失败时检查服务商地址和 Key；前端能连但没有结果时，请运维确认网关放行 WebSocket，或在「系统设置」env.websocket_url 填写可直连地址。",
       "check": "仅当工作台 asr_model 是 asr_rt 实时模型时执行：LLMService.get_bisheng_asr(model_id) 后判定 asr.asr 为 RealtimeASRClient，调用其 transcribe_file 用 asr_example.wav 走一遍流式连接，判定有转写文本（_invoke_model_probe 对 asr_rt 即走此路径）。浏览器→nginx/网关→/api/v1/llm/workbench/asr/ws 的 WebSocket 升级握手产品内无法验证，报告中提示运维按 env.websocket_url 自查。",
@@ -2981,7 +2981,7 @@
       "cases": [
         "E2E-049"
       ],
-      "est_seconds": 15,
+      "est_seconds": 8,
       "ops_key": null,
       "fix_hint": "到「系统模型设置 → 工作台」选择语音朗读模型；探测失败时检查服务商配置的 voice 参数和 Key。",
       "check": "读 WorkbenchModelConfig.tts_model.id，判定非空；get_bisheng_tts(model_id).ainvoke('你好') 判定返回音频字节长度>0。不调用 invoke_workbench_tts，避免写 MinIO tmp 桶和 Redis 缓存；MinIO 写入与分享链接可下载由 MinIO 探针覆盖，分享链接经 nginx 下载这一段属于外部。",
@@ -3028,7 +3028,7 @@
       "cases": [
         "E2E-050"
       ],
-      "est_seconds": 2,
+      "est_seconds": 1,
       "ops_key": null,
       "fix_hint": "需要内容审核时到「敏感词设置」开启对应场景并填写词库；内置词库为空请运维确认镜像完整。",
       "check": "对三种 business_type 调用 SensitiveWordPolicyService.aget_policy 读当前租户策略；判定 load_builtin_words() 非空（镜像内 words.txt 存在）；对 enabled=true 的策略，取一个已配置的自定义词（或内置词）调用 check_text(tenant_id, business_type, text) 判定命中。不 PUT 修改真实策略；命中后返回 auto_reply 的对话链路不在此验证。",
@@ -3056,7 +3056,7 @@
       "cases": [
         "E2E-073"
       ],
-      "est_seconds": 5,
+      "est_seconds": 10,
       "ops_key": null,
       "fix_hint": "保存失败时查看 backend 日志；多为数据库表缺失或权限未同步，请运维确认数据库迁移已执行。",
       "check": "以自检临时用户调用 VariableService.save(user, VariableInput(flow_id, version_id, node_id='__selfcheck__node', variable_name='__selfcheck__var', value_type=1, value='x'))，再 list 判定能查到，最后 delete。需要一个 flow_type=10 的临时工作流及版本，且临时用户对它有 edit 权限。待核实：复用工作流域自检创建的 __selfcheck__ 临时工作流的函数。",
@@ -3087,7 +3087,7 @@
       "cases": [
         "E2E-003"
       ],
-      "est_seconds": 30,
+      "est_seconds": 9,
       "ops_key": null,
       "fix_hint": "到「模型管理」查看不可用模型的报错说明，常见原因是模型地址或 API Key 填错，或服务器访问不到模型服务。",
       "check": "E2E-003 的界面冒烟（src/backend/bisheng/selfcheck/ui_checks/round1_model_status.py），只按 data-testid 定位（src/frontend/selfcheck-testids.json），数据名以 selfcheck_<运行编号> 开头。",
@@ -3116,7 +3116,7 @@
       "cases": [
         "E2E-004"
       ],
-      "est_seconds": 20,
+      "est_seconds": 11,
       "ops_key": null,
       "fix_hint": "到「模型管理 → 系统模型设置」逐个页签为各功能选择可用的默认模型并保存。",
       "check": "E2E-004 的界面冒烟（src/backend/bisheng/selfcheck/ui_checks/round1_system_models.py），只按 data-testid 定位（src/frontend/selfcheck-testids.json），数据名以 selfcheck_<运行编号> 开头。",
@@ -3142,7 +3142,7 @@
       "cases": [
         "E2E-025"
       ],
-      "est_seconds": 30,
+      "est_seconds": 14,
       "ops_key": null,
       "fix_hint": "解析 .doc/.ppt/.wps/.et/.dps 需要 LibreOffice。请运维换用官方 backend 镜像，或在 worker 镜像里安装 libreoffice 后重启 worker。",
       "check": "两端各查一次 LibreOffice：backend 进程内直接调用 get_libreoffice_path()，返回 None 判失败；worker 端由自检向每个监听 knowledge_celery/ocr_celery 的 worker 广播一个新增的 Celery remote control 命令（或按 worker 定向投递一个只读任务），在 worker 内执行同一个 get_libreoffice_path() 并 subprocess 跑 `soffice --version`（超时 30s）。多节点时按 celery inspect 列出的每个 worker 节点逐一出结果。待核实：现有代码没有任何 celery inspect/broadcast 用法，需要新增 remote control 命令或定向任务。",
@@ -3168,7 +3168,7 @@
       "cases": [
         "E2E-095"
       ],
-      "est_seconds": 3,
+      "est_seconds": 2,
       "ops_key": null,
       "fix_hint": "到「工具与技能」里启用「知识库检索」工具，并把它设为对需要使用桌面端的用户可见。",
       "check": "只读判定工具开关：以自检账号构造 WorkCapabilitiesService(login_user)，调用 ensure_tool_key_enabled('bisheng_knowledge_search')，抛 403 判失败（该函数内部走 ToolServices.get_tool_list(action='visible') 和 UserToolAvailabilityService，只读）。接口真正返回 chunks 的部分复用 KB-010 第 6 步，不在本项重复写数据。仅在启用了桌面端 Work 时作为必检项。",
@@ -3195,7 +3195,7 @@
       "cases": [
         "E2E-029"
       ],
-      "est_seconds": 20,
+      "est_seconds": 10,
       "ops_key": null,
       "fix_hint": "到「模型-系统模型设置-知识库」里选择语音转写（ASR）模型；如果提示 ffmpeg 缺失，请运维使用带 ffmpeg 的官方镜像。",
       "check": "1) LLMService.get_knowledge_llm(slots=('asr_model_id',)) 读 asr_model_id，为空判「未配置」（可选项，未配置只提示）。2) 用 LLMService._invoke_model_probe 的 speech 分支对 asr_example.wav 做一次真实转写，结果为空判失败（不要用 test_model_status，它会改写模型状态）。3) ffmpeg 存在性：媒体转写在 worker 里调用 ffmpeg，需要和 KB-001 同样的 worker 端 shutil.which('ffmpeg') 检查。完整的 mp3 入库链路由 KB-011 风格的 smoke 覆盖，本项不做。",
@@ -3222,7 +3222,7 @@
       "cases": [
         "E2E-030"
       ],
-      "est_seconds": 10,
+      "est_seconds": 5,
       "ops_key": null,
       "fix_hint": "到「模型-系统模型设置-知识库」里选择「文件摘要与标签模型」；不需要摘要和自动标签的话，把这两个开关关掉。",
       "check": "LLMService.get_knowledge_llm() 读 abstract_enabled、auto_tag_enabled、extract_title_model_id；任一开关打开而 extract_title_model_id 为空判失败；不为空则用 _invoke_model_probe 对该 LLM 发一次 'hello'。摘要/标签是否真的写进文件，由 KB-010 解析完成后顺带读取（字段名待核实：KB-010 的 children 返回里摘要/标签字段名）。",
@@ -3275,7 +3275,7 @@
       "cases": [
         "E2E-037"
       ],
-      "est_seconds": 15,
+      "est_seconds": 7,
       "ops_key": null,
       "fix_hint": "到「模型-系统模型设置-知识库」里选择「QA 相似问模型」，并确认这个模型状态正常。",
       "check": "LLMService.get_knowledge_llm(slots=('qa_similar_model_id',)) 读配置，为空判失败；否则直接调用 knowledge_imp.recommend_question(selfcheck_user_id, '如何报销', '在OA提交', number=3)（只调模型、不写库），返回列表非空判通过。",
@@ -3302,7 +3302,7 @@
       "cases": [
         "E2E-091"
       ],
-      "est_seconds": 20,
+      "est_seconds": 10,
       "ops_key": null,
       "fix_hint": "到「模型-系统模型设置-评测」里选择评测模型，并确认模型状态正常。",
       "check": "1) LLMService.get_evaluation_llm(slots=('model_id',)) 读 model_id，为空判失败。2) LLMService.get_evaluation_llm_object() 拿模型，用一条内存样本调用 compute_answer_correctness(llm, ['1+1=?'], ['2'], [['2']], prompt)，能返回分数判通过；不建评测任务、不上传 CSV。被测应用的执行链路由各应用的冒烟项覆盖，结果文件写 MinIO 由存储探针覆盖。待核实：compute_answer_correctness 对 prompt 参数的默认值要求。",
@@ -3330,7 +3330,7 @@
       "cases": [
         "E2E-025"
       ],
-      "est_seconds": 10,
+      "est_seconds": 5,
       "ops_key": "knowledge_file_worker.fair_scheduler_enabled / fair_scheduler.queue_concurrency",
       "fix_hint": "让 config.yaml 中 knowledge_file_worker.fair_scheduler.queue_concurrency 与各解析 worker 的 -c 之和一致，并确认 celery beat 进程在运行。这两项都需要运维修改部署。",
       "check": "fair_scheduler_enabled 为 false 时跳过。为 true 时：1) 读 settings.knowledge_file_worker.fair_scheduler.queue_concurrency。2) celery inspect active_queues + stats：对每个队列，把消费它的 worker 的 stats.pool['max-concurrency'] 相加（等价于 docker ps 里看 -c），与配置值比较，不一致判警告。3) beat 在线没有直接信号：用只读代理判定——查 KnowledgeFile 中 status=WAITING 且更新时间早于 2 分钟的条数，>0 判 beat 或调度异常；另可读 FileScheduler 的 inflight_total 与 queued_files 是否长期不变。待核实：beat 是否有可读的心跳（当前代码未找到），以及 threads pool 的 stats 是否返回 max-concurrency。上传 5 个文件观察的步骤不做。",
@@ -3360,7 +3360,7 @@
       "cases": [
         "E2E-022"
       ],
-      "est_seconds": 5,
+      "est_seconds": 11,
       "ops_key": null,
       "fix_hint": "创建知识空间失败时，先检查「系统模型设置-知识库」里有没有默认 embedding 模型，再检查 OpenFGA 是否连通。",
       "check": "以自检账号调用 KnowledgeSpaceService.create_knowledge_space(name='__selfcheck__space_<ts>', auth_type='private')，再读 info 确认能查到。本项与 KB-010 共用同一个空间。",
@@ -3392,7 +3392,7 @@
         "E2E-022",
         "E2E-023"
       ],
-      "est_seconds": 180,
+      "est_seconds": 26,
       "ops_key": null,
       "fix_hint": "文件卡在排队/解析中，先看解析 worker 是否在线；解析失败看文件的失败原因；检索不到口令时检查 embedding 模型和 Milvus/ES 连接。",
       "check": "在 KB-009 的空间里按 API 顺序执行：upload/{space_id} 上传内含唯一口令的 smoke.docx → POST /space/{id}/files → 每 5s 轮询 children 直到 status==2（300s 超时；3/6/7 判失败并带出 remark）→ 用 KnowledgeSpaceChatService.aretrieve_chunks / retrieve_workspace_chunks 检索口令（不经过工具开关，避免与 KB-002 耦合）→ GET /knowledge/chunk?keyword= 交叉验证 ES。docx 由自检程序内置样例生成。",
@@ -3422,7 +3422,7 @@
       "cases": [
         "E2E-025"
       ],
-      "est_seconds": 300,
+      "est_seconds": 57,
       "ops_key": null,
       "fix_hint": "哪种格式失败就看哪种格式的失败原因：表格类多为切分规则问题，PDF 多为文件解析服务配置问题。",
       "check": "在 KB-010 的空间里，对 txt/md/html/docx/xlsx/csv/pptx/文字版 PDF 各上传一个内置样例（每个写入不同口令），并发轮询到 status==2，再用 GET /knowledge/chunk?keyword=<口令> 验证切片。任一格式失败单独报出格式名和 remark。",
@@ -3450,7 +3450,7 @@
       "cases": [
         "E2E-024"
       ],
-      "est_seconds": 240,
+      "est_seconds": 80,
       "ops_key": null,
       "fix_hint": "扫描件和图片需要文件解析服务。到「系统-系统配置」的 knowledges 段配置 loader_provider 和对应服务地址，并确认地址能从服务器访问到。",
       "check": "先做只读前置：ConfigService.get_knowledge().loader_provider 为 etl4lm/mineru/mineru_v4/paddle_ocr/minicpm_ocr 之一且对应 url 非空，否则判「未配置文件解析服务」（_init_image_loader 在本地 PDF loader 下直接报不支持）。前置通过后，在 KB-010 空间上传内置扫描件 PDF 和 png（印有口令），轮询到 status==2，再按口令查切片，识别偏差时退化为 total>0。若 ocr_queue_enabled=true，还要确认 ocr_celery 队列有 worker。",
@@ -3477,7 +3477,7 @@
       "cases": [
         "E2E-034"
       ],
-      "est_seconds": 60,
+      "est_seconds": 10,
       "ops_key": null,
       "fix_hint": "分段预览失败时，检查解析 worker 是否在线、文件解析服务是否可用。",
       "check": "走知识空间新流程：POST /knowledge/space/{id}/uploads 暂存内置样例 → POST .../uploads/{upload_id}/previews 发起预览 → 轮询 GET .../previews/{preview_id} 直到完成且切片数≥1。待核实：暂存上传与预览缓存的过期/删除机制（upload_preview.py 未见 DELETE 路由，可能依赖 TTL 或随空间删除清理）。",
@@ -3504,7 +3504,7 @@
       "cases": [
         "E2E-027"
       ],
-      "est_seconds": 60,
+      "est_seconds": 21,
       "ops_key": null,
       "fix_hint": "重试接口报错时，检查 celery 解析队列和 Redis 是否正常。",
       "check": "在 KB-010 空间上传一个改名为 .docx 的 ZIP 压缩包（不含 Word 内容；随机字节会被 LibreOffice 当纯文本导入而解析成功），轮询到 status==3；调用 KnowledgeSpaceService.retry_space_files（POST /space/{id}/files/retry），确认状态重新变为 5 或 1（之后会再次失败，属预期）。待核实：retry 请求体结构（参考 client 端调用）。",
@@ -3532,7 +3532,7 @@
       "cases": [
         "E2E-026"
       ],
-      "est_seconds": 10,
+      "est_seconds": 2,
       "ops_key": "minio.sharepoint / share_schema",
       "fix_hint": "预览/下载链接为空时检查 MinIO 配置；用户浏览器打不开时，请运维检查 nginx 对 MinIO 的代理和 sharepoint 地址。",
       "check": "对 KB-010 已解析的文件调用 get_file_preview / get_file_download，检查返回 URL 非空；把 URL 去掉 host 后还原为 bucket/object，用 MinioStorage.object_exists 确认对象存在；PDF 样例（KB-011）再调 /knowledge/file_bbox 检查非空。浏览器经 nginx 访问该 URL 是否 200 不在产品内判定（clear_minio_share_host 会去掉 host，交给前端经 nginx 代理），这一段留给运维/QA。",
@@ -3561,7 +3561,7 @@
       "cases": [
         "E2E-035"
       ],
-      "est_seconds": 15,
+      "est_seconds": 9,
       "ops_key": null,
       "fix_hint": "编辑后查不到新内容时，检查 embedding 模型与 Milvus/ES 连接。",
       "check": "对 KB-010 的文件：GET /knowledge/chunk 取第一个切片 → PUT /knowledge/chunk 改为含新口令的文本 → 再按新口令查 total≥1，并用 aretrieve_chunks 检索新口令确认 Milvus 侧同步。",
@@ -3590,7 +3590,7 @@
       "cases": [
         "E2E-023"
       ],
-      "est_seconds": 60,
+      "est_seconds": 11,
       "ops_key": null,
       "fix_hint": "问答报错时，先确认所选对话模型状态正常，再确认 embedding 模型、Milvus、ES 都通。",
       "check": "在 KB-010 空间：create_chat_folder_session(space_id, 0) 拿 chat_id → 调用 KnowledgeSpaceChatService.chat_folder（query='验收口令是什么'，modelId=默认对话模型），消费完整个流式输出，拼接文本含口令且无 error 事件判通过。",
@@ -3619,7 +3619,7 @@
       "cases": [
         "E2E-023"
       ],
-      "est_seconds": 5,
+      "est_seconds": 1,
       "ops_key": null,
       "fix_hint": "引用无法解析时，检查 Redis 是否连通（引用注册项缓存在 Redis）以及问答消息是否保存成功。",
       "check": "从 KB-017 的流式事件中取 citation id（知识空间问答通过 collect_rag_citation_registry_items/save_message_citations 产生引用），调用 CitationResolveService.resolve_citations_with_reasons(ids, login_user, None)，items 非空且带文件名和片段判通过。模型没有输出引用标记时不判红，改为检查该消息已登记的引用注册项。待核实：SSE 事件里 citation id 的字段名。",
@@ -3675,7 +3675,7 @@
       "cases": [
         "E2E-037"
       ],
-      "est_seconds": 30,
+      "est_seconds": 13,
       "ops_key": null,
       "fix_hint": "QA 条目一直处理中，检查 celery worker；状态为失败，检查 embedding 模型和 Milvus/ES。",
       "check": "在 KB-019 的库里 POST /knowledge/qa/add 写入含口令的问题，轮询 /qa/list 直到 status==1（2=处理中，3=写向量库失败）；检索验证改为直接用该库的向量检索 service 查口令，不走 v2 开放 API（待核实：QA 库检索的 service 入口）。",
@@ -3703,7 +3703,7 @@
       "cases": [
         "E2E-037"
       ],
-      "est_seconds": 45,
+      "est_seconds": 10,
       "ops_key": null,
       "fix_hint": "导入失败时，检查模板列是否被改动，以及 celery worker 和 embedding 模型是否正常。",
       "check": "GET /qa/export/template 取模板 → 用 openpyxl 填 2 行 → POST /knowledge/upload/{qa_kb_id} → POST /qa/preview/{qa_kb_id} → POST /qa/import/{qa_kb_id} → 轮询 /qa/list 新增 2 条且 status==1。待核实：preview 与 import 的请求体结构（参考 platform 端 qalib 上传页）。",
@@ -3730,7 +3730,7 @@
       "cases": [
         "E2E-032"
       ],
-      "est_seconds": 120,
+      "est_seconds": 36,
       "ops_key": null,
       "fix_hint": "OFD 解析失败时，查看文件失败原因；如果是转换失败，请运维确认镜像里 OFD 转换依赖完整。",
       "check": "在 KB-010 空间上传内置样例 .ofd，轮询到 status==2，再查切片 total>0。OFD 先转 PDF，再由 _build_pdf_loader 选 loader，因此与 KB-012 共用「文件解析服务」前置判断（未配置时走本地 PDF loader，结果仍应成功，失败需带出 remark）。",
@@ -3757,7 +3757,7 @@
       "cases": [
         "E2E-032"
       ],
-      "est_seconds": 15,
+      "est_seconds": 8,
       "ops_key": "出网代理 / 网络策略",
       "fix_hint": "网页导入需要服务器能访问外网。请运维开放出网或配置出网代理；导入内网网址不受支持。",
       "check": "网页抓取发生在 backend 进程内：直接调用 KnowledgeWebLinkImportService.fetch(url)（只抓取、不入库），url 取管理员在自检里填写的一个可访问的公网网页（默认可给一个常见站点）。抓取成功且 markdown 非空判通过；报「destination is not allowed」说明目标是内网地址（public_astream 只允许公网地址）。入库和解析链路由 KB-010 覆盖。待核实：现场无外网时该功能是否在交付范围内。",
@@ -3784,7 +3784,7 @@
       "cases": [
         "E2E-036"
       ],
-      "est_seconds": 180,
+      "est_seconds": 60,
       "ops_key": null,
       "fix_hint": "重新处理一直不完成时，检查知识库 celery worker 是否在线。",
       "check": "在 KB-010 空间（已有解析成功的文件）：POST /processing-jobs/precheck → POST /processing-jobs 发起重新处理 → 轮询 GET /processing-jobs/{job_id} 直到完成且失败项为 0。待核实：创建作业的请求体结构（参考 client/src/api/knowledgeProcessing.ts）。",
@@ -3812,7 +3812,7 @@
       "cases": [
         "E2E-092"
       ],
-      "est_seconds": 3,
+      "est_seconds": 1,
       "ops_key": null,
       "fix_hint": "数据集创建失败通常是数据库问题，请检查 MySQL 连接和迁移是否完整。",
       "check": "以自检账号调用 DatasetService.create_dataset(user_id, CreateDatasetParam(name='__selfcheck__ds_<ts>', file_url=None, qa_list=[]))，再查 /dataset/list 能看到。",
@@ -3839,7 +3839,7 @@
       "cases": [
         "E2E-092"
       ],
-      "est_seconds": 3,
+      "est_seconds": 1,
       "ops_key": null,
       "fix_hint": "标注任务创建失败通常是数据库问题，请检查 MySQL 连接和迁移是否完整。",
       "check": "以自检账号调用 POST /mark/create_task，app_list 取一个已存在的应用 id（create 接口不校验应用，只建关联），user_list=[自检账号]；GET /mark/list 能看到后用 DELETE /mark/del?task_id= 删除。待核实：create_task 只返回 'ok' 不返回 task_id，需要从 list 中按创建人找回 task_id。",
@@ -3869,7 +3869,7 @@
       "cases": [
         "E2E-022"
       ],
-      "est_seconds": 120,
+      "est_seconds": 69,
       "ops_key": null,
       "fix_hint": "解析失败时查看文件的失败原因和知识库后台任务日志；预览打不开时检查文件预览服务和文件存储。",
       "check": "E2E-022 的界面冒烟（src/backend/bisheng/selfcheck/ui_checks/round1_space_upload.py），只按 data-testid 定位（src/frontend/selfcheck-testids.json），数据名以 selfcheck_<运行编号> 开头。",
@@ -3900,7 +3900,7 @@
       "cases": [
         "E2E-023"
       ],
-      "est_seconds": 60,
+      "est_seconds": 32,
       "ops_key": null,
       "fix_hint": "回答里没有文档内容时，先确认上传的文件解析成功、知识库默认 Embedding 模型可用；引用打不开时检查文件存储能否访问。",
       "check": "E2E-023 的界面冒烟（src/backend/bisheng/selfcheck/ui_checks/round1_space_qa.py），只按 data-testid 定位（src/frontend/selfcheck-testids.json），数据名以 selfcheck_<运行编号> 开头。",
@@ -3926,7 +3926,7 @@
       "cases": [
         "E2E-076"
       ],
-      "est_seconds": 5,
+      "est_seconds": 3,
       "ops_key": "app_runtime.enabled / app_runtime.manager_hmac_secret / proxy_hmac_secret / obo_secret",
       "fix_hint": "如果要用应用工场，请运维在 config.yaml 打开 app_runtime.enabled、在 docker/.env 填好运行组件的各项密钥，并用 --profile app-runtime 启动；没有心跳的节点请检查 runtime-manager 容器日志。",
       "check": "仅当 settings.app_runtime.enabled=true 时运行，否则记为「未启用，跳过」。1) 读 settings.app_runtime：manager_hmac_secret、proxy_hmac_secret、obo_secret 非空，obo_secret 不等于 jwt_secret；runtime_service_keys、runtime_control_secret 非空。2) 用 runtime_node 表代替「容器在运行」：至少一行 status='ready' 且 utcnow-heartbeat_at ≤ runtime_node_max_age_seconds（默认 15s），多节点逐行列出。3) 用 runtime_host_isolation_report 表代替「docker network inspect Internal=true」：docker 类节点对应的报告 status 正常且 valid_until > now（复用 HostIsolationRepository.require 的判定）。4) 调 orchestrator_client.runtime_status()，backend_available=true。待核实：app-proxy、egress-proxy 没有心跳表，产品内只能通过 APP-031 的入口访问间接判断，容器级存活仍需运维确认。",
@@ -3955,7 +3955,7 @@
       "cases": [
         "E2E-062"
       ],
-      "est_seconds": 3,
+      "est_seconds": 1,
       "ops_key": null,
       "fix_hint": "预置工具缺失说明初始化没有跑完。请运维重启 backend，让它自动补齐；子租户缺失请联系研发确认租户初始化流程。",
       "check": "对每个租户（预置工具按租户各有一份，gpts_tools 唯一键是 tool_key+tenant_id）读 GptsToolsDao.get_preset_tool_type()，与 database/data/t_gpts_tools_type.json 比对：18 个预置分类（id 1–16、18、19，无 17；清单写的「19 类左右」应改成 18）都在；再按 tool_key 比对 t_gpts_tools.json 的 39 个工具都在。判定：缺分类或缺工具即失败，列出缺失的 tool_key 和租户。",
@@ -3984,7 +3984,7 @@
       "cases": [
         "E2E-069"
       ],
-      "est_seconds": 15,
+      "est_seconds": 8,
       "ops_key": null,
       "fix_hint": "在「系统设置」把 workflow.code_node_enabled 设成需要的值；代码执行器请在技能中心的「代码执行器」配置里选 container 或 e2b，并填对执行器地址和令牌。",
       "check": "1) 读 bisheng_settings.get_workflow_conf().code_node_enabled，与交付预期比对（关闭不算失败，只报告状态）。2) 若开启：load_code_interpreter_extra() 取代码执行器类型，type 必须是 container 或 e2b，是 local 判失败。3) type=container 时调 SandboxConfService.test(endpoints=SandboxConfService.get()['endpoints'], token=SANDBOX_TOKEN_MASK)，每个地址结果应为 ok（unreachable/token_rejected/busy 判失败）。4) 用 make_code_parser('def main():\\n    return {\"ok\": 1}') 解析并 exec_method('main')，返回 {'ok': 1}。第 4 步只在执行器里开临时会话，不写平台数据。待核实：e2b 类型没有现成的连通性探测函数，只能靠第 4 步判定。",
@@ -4014,7 +4014,7 @@
       "cases": [
         "E2E-070"
       ],
-      "est_seconds": 5,
+      "est_seconds": 3,
       "ops_key": null,
       "fix_hint": "在「系统设置」里填写 office_url（OnlyOffice 地址）和 office_jwt_secret（与 OnlyOffice 的 JWT 密钥一致）。",
       "check": "仅当交付需要报告节点时运行。1) bisheng_settings.get_from_db('office_url') 与 get_from_db('office_jwt_secret') 都非空。2) 从 backend 用 httpx GET {office_url}/healthcheck，期望 200 且正文 true。待核实：office_url 是浏览器访问的地址，backend 能连通不代表用户浏览器能连通；反过来 office_url 若是公网域名，backend 可能连不通但浏览器正常，此时结果应标为「警告」而不是「失败」。3) 回调方向（OnlyOffice 回调 /api/v1/workflow/report/callback）产品内无法主动验证。",
@@ -4042,7 +4042,7 @@
       "cases": [
         "E2E-071"
       ],
-      "est_seconds": 10,
+      "est_seconds": 5,
       "ops_key": null,
       "fix_hint": "在技能中心的「联网搜索」工具设置里选择搜索服务商并填写 API Key；内网搜索服务请确认 backend 能访问它的地址。",
       "check": "对每个租户：按 tool_key='web_search' 取联网搜索分类 id，调 web_search.get_settings(category_id)，检查 type 已选、providers[type] 的 api_key 掩码非空（searXNG 等无 key 的 provider 检查 base_url 非空）。连通性：type=custom 时调 web_search.search_preview(category_id, {draft, query:'bisheng', secret})；其余 provider 用 ToolExecutor.init_by_tool_id(tool_key=web_search 的工具, user_id=自检账号) 后 ainvoke('bisheng')，返回非空结果即通过。只调外部搜索，不写平台业务数据（工具调用日志除外）。",
@@ -4070,7 +4070,7 @@
       "cases": [
         "E2E-071"
       ],
-      "est_seconds": 15,
+      "est_seconds": 8,
       "ops_key": null,
       "fix_hint": "在技能中心的「网页读取」工具设置里填写 DeepSeek 的 API Key 和地址。",
       "check": "按 tool_key='web_fetch' 取网页读取工具及分类，ToolExecutor.parse_preset_extra 取 extra：type='deepseek' 且 config.deepseek.api_key 非空。连通性：ToolExecutor.init_by_tool_id 初始化后让它读取一个现场可访问的固定网址，返回正文非空即通过。待核实：离线现场没有通用的可访问网址，需要在自检配置里允许管理员指定测试网址，否则只做配置检查。",
@@ -4097,7 +4097,7 @@
       "cases": [
         "E2E-071"
       ],
-      "est_seconds": 60,
+      "est_seconds": 20,
       "ops_key": null,
       "fix_hint": "在技能中心的「图像生成」工具设置里填写 OpenAI 兼容接口的地址、API Key 和模型名（不支持 Azure）。",
       "check": "配置检查：按 tool_key='image_generation' 取工具 extra，openai_api_base、openai_api_key、model 三项非空（读法参照 gpts_tools.py 对 image_generation extra 的处理）。链路检查：ToolExecutor.init_by_tool_id 初始化图像生成工具，以自检账号调用一次画一张小图，返回的图片链接能从 MinIO 读到对象。",
@@ -4122,7 +4122,7 @@
       "cases": [
         "E2E-071"
       ],
-      "est_seconds": 10,
+      "est_seconds": 5,
       "ops_key": null,
       "fix_hint": "在技能中心找到对应工具，按提示填写 API Key、Webhook 或邮箱 SMTP 信息；不用的工具可以不填。",
       "check": "对 天眼查/Bing/Firecrawl/Jina/SiliconFlow/钉钉/飞书/企业微信/邮件 各分类，用 ToolExecutor.parse_preset_extra 读 extra，必填项（各工具类的 api_key/webhook/SMTP 字段）非空即「已配置」，空则「未配置」。只读类工具（天眼查、Firecrawl、Jina、Bing）可选做一次真实调用。发消息类（钉钉、飞书、企业微信、邮件）不做真实调用，避免给真实群或邮箱发消息。待核实：产品内不知道客户要求启用哪些工具，建议把「被任一已上线助手/工作流挂载」作为「要求启用」的判定依据，未挂载的只报告状态、不判失败。",
@@ -4149,7 +4149,7 @@
       "cases": [
         "E2E-076"
       ],
-      "est_seconds": 5,
+      "est_seconds": 3,
       "ops_key": "app_runtime.manager_base_url / app_runtime.manager_hmac_secret",
       "fix_hint": "如果运行环境不可用，请运维检查 runtime-manager 是否启动、config.yaml 的 app_runtime.manager_base_url 和 manager_hmac_secret 是否与 runtime-manager 一致。",
       "check": "仅当 app_runtime.enabled=true 时运行。以超管身份调 AppQueryService.get_runtime_status(actor=超管)（底层是 orchestrator_client.runtime_status() → runtime-manager GET /v2/runtime/status）。判定 backend_available=true；网络隔离用 runtime_host_isolation_report 的有效报告判定（见 APP-001）。待核实：runtime-status 返回体里容量、可构建运行时的字段名，清单里写的 application_network_internal 在 backend 代码中没有出现，需要对照 runtime-manager 实现确认。",
@@ -4176,7 +4176,7 @@
       "cases": [
         "E2E-076"
       ],
-      "est_seconds": 3,
+      "est_seconds": 2,
       "ops_key": null,
       "fix_hint": "在「审批中心 → 场景配置」打开「应用发布」场景，并给它配置审批人；否则发布的应用会一直停在待审批。",
       "check": "仅当 app_runtime.enabled=true 时运行。对每个租户调 ApprovalScenarioRepository.get_scenario_by_code(tenant_id, 'app_publish_request')，场景存在且启用；再用 list_flow_definitions(tenant_id, scenario_id) 确认至少一个流程定义的节点配置了审批人。完整的「部署→待审批→审批通过→上线」流转需要真人审批人操作，不在探针内做，由 APP-030 的冒烟覆盖到「待审批」为止。",
@@ -4201,7 +4201,7 @@
       "cases": [
         "E2E-072"
       ],
-      "est_seconds": 5,
+      "est_seconds": 3,
       "ops_key": null,
       "fix_hint": "把工具地址里的 localhost、127.0.0.1、169.254.x.x 改成服务所在主机的内网 IP 或服务名，然后重新保存工具。",
       "check": "跨租户扫描所有自定义 API 工具分类（is_preset=0）的 server_host、MCP 分类（is_preset=2）openapi_schema 中各 server 的 url、联网搜索 custom 的 base_url，对每个地址调 bisheng_langchain.utils.egress_policy.resolve_destination(url)。抛 DestinationDenied 的地址判失败并列出工具名和租户（解析到 loopback/link-local/组播/0.0.0.0 都会被拒，RFC1918 内网地址允许）。DNS 在 backend 所在节点解析，多节点时各节点结果可能不同，探针只代表当前节点。",
@@ -4256,7 +4256,7 @@
       "cases": [
         "E2E-062"
       ],
-      "est_seconds": 40,
+      "est_seconds": 16,
       "ops_key": null,
       "fix_hint": "助手对话失败时，先在「模型管理」确认助手默认模型能调通；如果模型正常而用户端仍报错，请运维检查 nginx 的 websocket 代理配置。",
       "check": "以自检账号：1) AssistantService.create_assistant 建名为 __selfcheck__assistant_<ts> 的助手，模型取已配置的默认助手模型；2) AssistantService.update_status(..., status=1) 上线；3) PublishedAssistantService.complete(assistant_id, messages=[{role:user,content:'你好'}], stream=False, operator=自检账号) 得到非空回复且无异常。这条路径与 /api/v2/assistant/chat/completions 同源，复用助手执行逻辑，但不经过 WebSocket 和 nginx 的 websocket 代理；WS 握手与 nginx 配置由 APP-024（QA/运维）覆盖。",
@@ -4289,7 +4289,7 @@
       "cases": [
         "E2E-063"
       ],
-      "est_seconds": 60,
+      "est_seconds": 24,
       "ops_key": null,
       "fix_hint": "在「模型管理 → 知识库模型」设置默认 embedding 模型并确认能调通。",
       "check": "先做探针：LLMService.get_knowledge_default_embedding(invoke_user_id=自检账号) 非 None，并对一句话 embed_query 成功（维度一致性由知识库领域检查）。再做链路：使用知识库领域自检准备的 __selfcheck__ 知识库（已解析一个含固定口令的小文件），AssistantService.update_assistant 把它加入 APP-013 助手的 knowledge_list，PublishedAssistantService.complete 提问口令，回复包含口令且无 10425 错误。",
@@ -4316,7 +4316,7 @@
       "cases": [
         "E2E-065"
       ],
-      "est_seconds": 10,
+      "est_seconds": 6,
       "ops_key": null,
       "fix_hint": "工作流无法创建或上线时，请把报错码发给研发；常见原因是租户的应用数量配额已满，可在「租户管理」调整配额。",
       "check": "以自检账号：用内置的最小工作流 graph（start→input→llm→output，随自检程序一起发布的固定 JSON，LLM 节点用默认工作流模型）调用 /api/v1/workflow/create 背后的服务创建 __selfcheck__workflow_<ts>；取版本后按 PATCH /api/v1/workflow/status 的服务逻辑上线（status=2）；再按名称查询列表确认状态为上线。",
@@ -4345,7 +4345,7 @@
       "cases": [
         "E2E-065"
       ],
-      "est_seconds": 60,
+      "est_seconds": 5,
       "ops_key": null,
       "fix_hint": "工作流运行超时通常是 workflow worker 没启动或模型不通；请运维确认 workflow 队列的 worker 在运行，并在「模型管理」测试工作流默认模型。",
       "check": "使用 APP-015 上线的工作流。首选：PublishedWorkflowService.prepare_invocation(workflow_id, operator=自检账号, user_input={input 节点: '你好'}) 后用 iter_events(stream=False) 读完事件，收到 LLM 输出且无 error 事件、整体 < 60s；这条路径会经过 workflow 队列的 celery worker。待核实：prepare_invocation 需要 SessionSubject 和 OpenApiExecutionSnapshot，两者通常由 PAT/服务账号 principal 构造，需要确认能否用自检账号直接构造；如果不能，改为由 backend 连本进程 ws://127.0.0.1:7860/api/v1/workflow/chat/{id} 走 init_data/input 协议。WS 经 nginx 的部分产品内不覆盖。",
@@ -4375,7 +4375,7 @@
       "cases": [
         "E2E-065"
       ],
-      "est_seconds": 30,
+      "est_seconds": 5,
       "ops_key": null,
       "fix_hint": "在「模型管理」确认 LLM 节点所选模型在线并能调通。",
       "check": "使用 APP-015 的自检工作流，调 WorkFlowService.run_once(自检账号, node_input={...}, node_data=<固定的 LLM 节点 JSON>, workflow_id)，返回含模型输出。run_once 本身不持久化运行结果，但需要一个自检账号有编辑权限的工作流。待核实：node_data 的确切结构需要从画布导出一个 LLM 节点固化。",
@@ -4403,7 +4403,7 @@
       "cases": [
         "E2E-066"
       ],
-      "est_seconds": 60,
+      "est_seconds": 8,
       "ops_key": null,
       "fix_hint": "上传失败请运维检查 MinIO 是否可写、bucket 是否存在；运行时读不到文件内容请检查文件解析服务是否可用。",
       "check": "复用 /api/v1/upload/workflow/{workflow_id} 背后的上传逻辑，把一个内置的小 txt（含固定口令）上传到 MinIO；再按 APP-016 的方式运行一个「文件型输入节点（提取文本模式）→LLM」的自检工作流，把返回的文件路径放进 dialog_files_content，输出包含口令即通过。",
@@ -4432,7 +4432,7 @@
       "cases": [
         "E2E-067"
       ],
-      "est_seconds": 90,
+      "est_seconds": 11,
       "ops_key": null,
       "fix_hint": "请在「模型管理 → 知识库模型」设置默认 embedding 模型，并请运维确认 Milvus 可用。",
       "check": "前置探针：知识库默认 embedding 可用（同 APP-014 第一步）。链路：运行输入节点为表单、文件字段选「解析(入库)」（file_parse_mode=[extract_text, ingest_to_temp_kb]）的自检工作流（对话框输入只有解析和不解析两种策略，不能入临时知识库），上传含口令的 txt，再提问口令，输出包含口令即通过；这一步同时验证 Milvus 写入与检索。",
@@ -4463,7 +4463,7 @@
       "cases": [
         "E2E-067"
       ],
-      "est_seconds": 30,
+      "est_seconds": 10,
       "ops_key": null,
       "fix_hint": "检索不到内容时，先确认知识库文件已解析完成，再在「模型管理」检查 embedding 模型和节点所选模型能调通。",
       "check": "使用知识库领域准备的 __selfcheck__ 知识库（及 QA 库）。可以只跑单节点：WorkFlowService.run_once 执行一个 knowledge_retriever（或 rag / qa_retriever）节点，node_data 指向自检知识库，提问口令，返回召回片段包含口令即通过；不必构造完整工作流。",
@@ -4490,7 +4490,7 @@
       "cases": [
         "E2E-068"
       ],
-      "est_seconds": 40,
+      "est_seconds": 14,
       "ops_key": null,
       "fix_hint": "Agent 节点调不起工具时，请换一个支持工具调用（function call）的模型作为节点模型。",
       "check": "用 WorkFlowService.run_once 执行一个 agent 节点：挂载 get_current_time 工具（无需 key），模型取默认工作流模型，提问「现在几点」，输出包含工具返回的时间（与服务器时间同一日期）即通过。若默认模型不支持 function call，结果应标为「模型不支持」而不是「失败」。",
@@ -4546,7 +4546,7 @@
       "cases": [
         "E2E-073"
       ],
-      "est_seconds": 10,
+      "est_seconds": 1,
       "ops_key": null,
       "fix_hint": "普通用户看不到已上线应用时，请检查应用是否已给对应用户或部门授权；授权正常仍看不到，请运维检查 OpenFGA 服务。",
       "check": "创建一个 __selfcheck__ 普通用户（非 admin），给它授权 APP-013 助手与 APP-015 工作流的使用权限（走 PermissionService 写 FGA 关系），再以该用户身份调用 /api/v1/chat/online 背后的服务（limit=20），结果包含两个自检应用即通过。这一步同时验证 FGA 授权写入与列表读取一致。",
@@ -4592,7 +4592,7 @@
       "cases": [
         "E2E-074"
       ],
-      "est_seconds": 3,
+      "est_seconds": 1,
       "ops_key": null,
       "fix_hint": "分享链接生成失败请把报错码发给研发。",
       "check": "以自检账号调 ShareLinkService.generate_share_link({resource_type:'workflow', resource_id:APP-015 工作流 id, share_mode:'read_only', expire_time:0})，得到 share_token；再调 get_share_link_by_token(share_token) 返回同一资源即通过。页面 /workspace/share/<token> 的渲染不在自检范围。",
@@ -4619,7 +4619,7 @@
       "cases": [
         "E2E-071"
       ],
-      "est_seconds": 10,
+      "est_seconds": 5,
       "ops_key": null,
       "fix_hint": "离线环境请在技能中心下线「论文获取」「经济金融数据」等需要外网的工具；需要使用时请运维为服务器开通对应外网出口。",
       "check": "仅当交付确认需要这些工具时运行（离线现场跳过并提示下线工具）。在 backend 和执行工具的 worker 上各用 httpx HEAD https://export.arxiv.org （akshare 的数据源同理，待核实具体域名）判断外网出口；或用 ToolExecutor.init_by_tool_id 初始化 arxiv 工具查询一个固定关键词，返回非空即通过。worker 侧可用一个只读 celery 任务执行同样的探测。",
@@ -4673,7 +4673,7 @@
       "cases": [
         "E2E-072"
       ],
-      "est_seconds": 15,
+      "est_seconds": 8,
       "ops_key": null,
       "fix_hint": "MCP 服务连不上时，请确认地址是 SSE 或 Streamable HTTP、不是 localhost，并确认 backend 能访问该地址。",
       "check": "只检查现场已配置的 MCP 服务：列出所有 is_preset=2 的工具分类，对每个分类的 mcpServers 配置调 ClientManager.connect_mcp_from_json(...) 建立连接并 list_tools，能列出工具即通过；连接失败的列出分类名和租户。不调用工具本身、不调 /mcp/refresh（它会改写已保存的工具列表）。如果没有配置任何 MCP 服务，记为「未配置，跳过」。stdio 类型不支持，配置里出现即判失败。",
@@ -4702,7 +4702,7 @@
       "cases": [
         "E2E-075"
       ],
-      "est_seconds": 40,
+      "est_seconds": 7,
       "ops_key": null,
       "fix_hint": "免登录链接无法对话时，请确认「系统设置」里允许免登录访问，并给链接指定一个仍然有效、不是管理员的执行用户。",
       "check": "1) 读 guest_policy._ensure_global_guest_access 对应的全局免登录开关，关闭时本项记为「未开启，跳过」；2) 对 APP-013 助手调 patch_guest_link_settings(自检账号, 'assistant', id, {enabled:true, user_id:自检执行用户})；3) 匿名路径：在 public_execution('assistant', id) 上下文中用 execution.operator 调 PublishedAssistantService.get_info 与 complete，得到回复即通过（与 /api/v3/assistant 的身份解析同源）。待核实：v3 只有 WebSocket 对话入口，public_execution + complete 的组合是否与 WS 路径的权限判定完全一致，需要研发确认；保守做法是 backend 无 cookie 连本进程 ws://127.0.0.1:7860/api/v3/assistant/chat/{id}。",
@@ -4784,7 +4784,7 @@
       "cases": [
         "E2E-076"
       ],
-      "est_seconds": 10,
+      "est_seconds": 5,
       "ops_key": null,
       "fix_hint": "应用实例不健康时，在「应用管理」查看该应用日志；托管应用运行环境整体异常，请联系运维检查 runtime-manager。",
       "check": "仅当 app_runtime.enabled=true 时运行。以超管调 AppQueryService.list_apps(actor) 列出现有托管应用；对 state=online 的应用逐个调 AppQueryService.get_instance(app_id, actor) 检查实例健康，抽一个调 orchestrator_client.logs(app_id, tail=20) 能返回即通过。上下线（stop/resume）是写操作，不对客户应用执行，由 APP-030 的自检应用在清理前顺带验证。没有托管应用时记为「无应用，跳过」。",
@@ -4811,7 +4811,7 @@
       "cases": [
         "E2E-076"
       ],
-      "est_seconds": 5,
+      "est_seconds": 3,
       "ops_key": null,
       "fix_hint": "审计记录查询报错请把错误码发给研发；导出一直不完成请运维检查 celery worker。",
       "check": "仅当 app_runtime.enabled=true 时运行。以超管调 /api/v1/app-runtime-audit/records/{kind} 背后的查询服务，kind 依次取 model/capability/access、limit=10，均正常返回（允许为空）即通过。导出（POST /exports）会创建导出任务和文件，属于写操作，本项不做。待核实：导出链路依赖 celery 与 MinIO，是否需要单列一个 smoke 项。",
@@ -4837,7 +4837,7 @@
       "cases": [
         "E2E-076"
       ],
-      "est_seconds": 3,
+      "est_seconds": 2,
       "ops_key": null,
       "fix_hint": "云工作台目录不可用时，先确认应用工场已启用；需要第三方云工作台请在「插件市场策略」里允许第三方云工作台。",
       "check": "仅当 app_runtime.enabled=true 时运行。以自检账号调 desktop_apps_service.workbench_page(actor, DesktopAppRepository())，返回 dict 且 items 为列表即通过（空列表也算通过）；同时读 dsh_market 的 install_policy(tenant)，报告 allow_third_party_workbenches 取值。页面不出现「Cloud workbench catalog unavailable」属于前端渲染，不在自检范围。",
@@ -4868,7 +4868,7 @@
       "cases": [
         "E2E-062"
       ],
-      "est_seconds": 120,
+      "est_seconds": 59,
       "ops_key": null,
       "fix_hint": "助手画像或调试对话失败时检查助手默认模型；上线失败时查看后端日志中助手状态接口的报错。",
       "check": "E2E-062 的界面冒烟（src/backend/bisheng/selfcheck/ui_checks/round1_assistant_build.py），只按 data-testid 定位（src/frontend/selfcheck-testids.json），数据名以 selfcheck_<运行编号> 开头。",
@@ -4899,7 +4899,7 @@
       "cases": [
         "E2E-065"
       ],
-      "est_seconds": 150,
+      "est_seconds": 80,
       "ops_key": null,
       "fix_hint": "大模型节点运行失败时检查工作流默认模型；整体运行没有回复时检查后台任务进程和实时连接的转发。",
       "check": "E2E-065 的界面冒烟（src/backend/bisheng/selfcheck/ui_checks/round1_workflow_build.py），只按 data-testid 定位（src/frontend/selfcheck-testids.json），数据名以 selfcheck_<运行编号> 开头。",
@@ -4923,7 +4923,7 @@
       "cases": [
         "E2E-051"
       ],
-      "est_seconds": 35,
+      "est_seconds": 1,
       "ops_key": null,
       "fix_hint": "深度研究的后台进程没在跑或卡住了。请运维检查 linsight worker 进程/容器并重启，再看它的日志。",
       "check": "在 backend 内复用 LinsightQueue('queue', namespace='linsight')（与 worker 用同一个 Redis 连接，key=linsight:queue，不需要 -n 1）读 qsize()；再 SCAN linsight:node:heartbeat:*（worker 每 5s 写一次，TTL 15s）。判定：至少一个心跳 key 存在（等价于『linsight worker 容器在运行』，多节点时按全部心跳计数）；如果 qsize()>0，间隔 30s 再读一次，长度没有下降且心跳全部缺失或数量为 0 判为积压。不需要提交任务。",
@@ -4973,7 +4973,7 @@
       "cases": [
         "E2E-051"
       ],
-      "est_seconds": 10,
+      "est_seconds": 5,
       "ops_key": null,
       "fix_hint": "到「工具管理 → 代码执行器」检查沙箱地址和 token，点『测试』确认能连通；地址不通时请运维检查 code-runner 容器。",
       "check": "1) conf = load_sandbox_conf()，取页面配置覆盖部署配置后的生效地址和 token；2) 调 SandboxConfService.test(conf.endpoints, conf.token)，要求每个 endpoint 的结果都成功（这一步代替『docker compose ps code-runner 在运行』）。注意 test() 收到空 endpoints 时只测部署配置，所以必须显式传生效值；3) GptsToolsDao.aget_tool_by_tool_key('bisheng_code_interpreter') 存在，取 tool_type 后用 ToolExecutor.parse_preset_extra 解出 type，要求 ∈ {local, container, e2b}（复用 _init_bisheng_code_tool 的判定）。待核实：_probe_one 返回结果里表示成功的字段名；type=local 时是否仍走 sandbox runner。",
@@ -5001,7 +5001,7 @@
       "cases": [
         "E2E-053"
       ],
-      "est_seconds": 5,
+      "est_seconds": 8,
       "ops_key": null,
       "fix_hint": "内置技能没装进去。重启 backend 会自动重新安装；如果仍然缺失，查看 backend 日志里的 'built-in linsight skill seeding failed'，并确认对象存储可写。",
       "check": "用 discover_builtin_bundles() 拿到镜像里带的内置技能名（bisheng-docx / bisheng-pptx / bisheng-xlsx / html-report）；对 TenantDao.aget_active_ids()（单租户回落到默认租户）逐个设置租户上下文，调 LinsightSkillDao.get_by_name(name)，要求行存在且 source=builtin、处于启用状态；再确认该行 object_path 指向的 MinIO 对象存在。只读，不触发播种。待核实：SkillStore 判断对象存在的方法名、启用状态字段名。",
@@ -5052,7 +5052,7 @@
       "cases": [
         "E2E-056"
       ],
-      "est_seconds": 5,
+      "est_seconds": 3,
       "ops_key": null,
       "fix_hint": "到「系统配置」的 information_conf 里填写情报订阅服务地址和 API key；填了仍失败时请运维确认 backend 能访问该地址。",
       "check": "conf = settings.get_intelligence_center_conf()，要求 conf.is_configured()（base_url 和 api_key 都非空）；再用 get_bisheng_information_client() 调 list_information_sources(BusinessType.WEBSITE, page=1, page_size=1)，无异常即通过；BishengInformationUnAuthorizedError 判为 key 错误，连接异常判为网络不通。前置条件：频道功能对用户开放。",
@@ -5081,7 +5081,7 @@
       "cases": [
         "E2E-046"
       ],
-      "est_seconds": 20,
+      "est_seconds": 10,
       "ops_key": null,
       "fix_hint": "到「模型 → 工作台模型设置」选一个支持看图的模型作为图片理解模型。",
       "check": "image_view_configured(tenant_id) 为 True（工作台 image_read_model 已设且是整数 id）；再用 resolve_image_view_llm(tenant_id, user_id=<自检执行人>) 拿模型，发送一张自检程序内置的小 PNG（图中写固定文字如 SELFCHECK）并问图中文字，答案包含该文字即通过。只调模型，不写业务数据。可选项：未配置图片理解模型时报『未启用』而不是失败。",
@@ -5109,7 +5109,7 @@
       "cases": [
         "E2E-060"
       ],
-      "est_seconds": 15,
+      "est_seconds": 24,
       "ops_key": null,
       "fix_hint": "到「模型 → 知识库模型设置」选默认 embedding 模型；到「工作台模型设置」确认记忆整理模型（留空时用第一个日常模型）。",
       "check": "1) LLMService.aget_knowledge_llm() 的 embedding_model_id 非空；2) 以自检账号构造 ctx = build_user_context(<自检账号>)，调 get_memory_service().add_manual(ctx, '__selfcheck__ 我喜欢简洁的回答')；3) service.list(ctx) 含该条，并用检索服务按关键词能召回（验证 ES + Milvus 索引写入）；4) 清理。待核实：get_search_service() 的检索方法名和入参。",
@@ -5136,7 +5136,7 @@
       "cases": [
         "E2E-059"
       ],
-      "est_seconds": 5,
+      "est_seconds": 3,
       "ops_key": null,
       "fix_hint": "到「系统配置」的 in_app_message_forwarding.cofco 段补齐 api_base、app_id、secret、bisheng_inbox_url；连不通请运维确认 backend 到客户 IM 网关的网络。",
       "check": "读 settings.in_app_message_forwarding.cofco：enabled=False 时报『未启用』；enabled=True 时要求 api_base、app_id、secret、bisheng_inbox_url 都非空，并从 backend 对 api_base 做一次 TCP/HTTP 连通探测（不发消息）。客户 IM 侧是否真的收到不在自检范围内。待核实：E+ 是否有无副作用的探活接口，没有则只测 TCP 连通。",
@@ -5164,7 +5164,7 @@
       "cases": [
         "E2E-084"
       ],
-      "est_seconds": 5,
+      "est_seconds": 3,
       "ops_key": "credit_billing.enabled",
       "fix_hint": "积分额度不足或模型未授权。到「模型 → 积分设置」给相关用户组分配额度和可用模型。",
       "check": "settings.credit_billing.enabled=False 时直接通过。启用时：以自检账号身份、默认对话模型、app_type=daily_chat 构造模型调用对象，调 chat_credits.admit_round(model)，它以 mode='probe' 走与真实调用相同的身份、模型、额度检查，但不写账本；抛 DSH 额度/模型不允许错误即判失败。待核实：model 对象需要的字段（user_id、model_info、app_type）如何构造；管理员走 operator 分支，规则与普通用户不同，所以必须用普通自检账号测。",
@@ -5193,7 +5193,7 @@
       "cases": [
         "E2E-021"
       ],
-      "est_seconds": 60,
+      "est_seconds": 18,
       "ops_key": null,
       "fix_hint": "日常对话不出答案。先到「模型 → 工作台模型设置」确认默认对话模型，再用模型页的『测试』确认模型服务能调通。",
       "check": "unified_send 依赖 Request，因此走 API：在 backend 进程内用 httpx.AsyncClient(transport=ASGITransport(app)) 带自检账号 JWT（AuthService.create_access_token 生成）调 POST /api/v1/workstation/chat/completions，header X-BS-Run-Protocol: 2，body {clientTimestamp, model:<chat_default_model_id>, text:'__selfcheck__ 回复OK', task_mode:false}；拿 conversation_id 后读 GET /conversations/{id}/events 直到流结束；再 GET /api/v1/workstation/messages/{id}，要求一问一答两条、答案非空，60s 超时。",
@@ -5221,7 +5221,7 @@
       "cases": [
         "E2E-021"
       ],
-      "est_seconds": 10,
+      "est_seconds": 2,
       "ops_key": null,
       "fix_hint": "会话列表或删除失败，通常是数据库异常。请运维查看 backend 日志里对应接口的报错。",
       "check": "复用 WS-011 的会话：GET /api/v1/chat/list 含该会话；GET /api/v1/workstation/messages/{id} 返回消息；POST /api/v1/chat/conversation/rename 改名为 '__selfcheck__renamed' 后列表名称变化；DELETE /api/v1/chat/{chat_id} 后列表中消失。待核实：list 分页参数与 rename body 字段。",
@@ -5250,7 +5250,7 @@
       "cases": [
         "E2E-042"
       ],
-      "est_seconds": 90,
+      "est_seconds": 10,
       "ops_key": null,
       "fix_hint": "附件问答失败多半是文件解析服务没配或不通。到「系统配置」的 knowledges.loader_provider 和对应服务地址检查；扫描件需要配置 OCR 服务。",
       "check": "1) 自检程序在内存生成一个 docx（python-docx，首句写固定文字），POST /api/v1/knowledge/upload（multipart, endpoint=custom）拿 filepath；2) 以自检账号调 chat/completions 带 files=[{file_id,file_name,filepath}] 问『文件里第一句话是什么』，答案包含该文字；3) 如果 knowledges.loader_provider 配置了 OCR 能力（image_parser_enabled=True），再生成一张写字的 PNG 重复一次验证 OCR。",
@@ -5277,7 +5277,7 @@
       "cases": [
         "E2E-044"
       ],
-      "est_seconds": 40,
+      "est_seconds": 15,
       "ops_key": null,
       "fix_hint": "导出失败通常是 backend 镜像缺 pandoc 或 chromium。请运维换用官方完整版 backend 镜像。",
       "check": "复用 WS-011 的会话（在删除前执行）：POST /api/v1/chat/messages/export，body {chat_id, message_ids:[问答两条], format}，format 依次取 docx/pdf/md/txt；校验返回字节头（docx 以 PK 开头、pdf 以 %PDF 开头，md/txt 非空）。说明：导出在处理请求的那个 backend 节点上跑 pandoc 和 chromium，多节点时只证明该节点的镜像正常。",
@@ -5308,7 +5308,7 @@
       "cases": [
         "E2E-051"
       ],
-      "est_seconds": 600,
+      "est_seconds": 200,
       "ops_key": null,
       "fix_hint": "深度研究跑不完。依次检查：深度研究 worker 是否在线（WS-001）、代码执行器是否连通（WS-003）、深度研究默认模型能否调通。",
       "check": "以自检账号调 POST /api/v1/workstation/chat/completions，X-BS-Run-Protocol: 2，body {model:<linsight_default_model_id>, text:'__selfcheck__ 用 python 计算 1 到 100 的和，并把结果写成一份 markdown 报告', task_mode:true}，要求 disposition=started；读 /conversations/{id}/events 直到结束（遇到 ask_user 则用同一接口回答『按默认继续』）；GET /api/v1/linsight/workbench/session-version-list?session_id={id} 最新 version status=completed，execute-task-detail 至少一个交付文件，答案含 5050。10 分钟超时。只适合手动全量自检，不适合首登自动跑。",
@@ -5338,7 +5338,7 @@
       "cases": [
         "E2E-052"
       ],
-      "est_seconds": 60,
+      "est_seconds": 3,
       "ops_key": null,
       "fix_hint": "停止不生效时，请运维确认所有 linsight worker 节点连的是同一个 Redis，并查看 worker 日志。",
       "check": "以自检账号提交 task_mode=true 的长任务（'__selfcheck__ 写一份 3000 字报告'），等事件流出现第一个步骤事件（确认已被 worker 拉走）后调 POST /api/v1/workstation/conversations/{id}/stop，要求 data.status ∈ {stopping, stopped}；10s 内 session-version-list 最新 version status=terminated。",
@@ -5365,7 +5365,7 @@
       "cases": [
         "E2E-051"
       ],
-      "est_seconds": 60,
+      "est_seconds": 1,
       "ops_key": null,
       "fix_hint": "深度研究附件解析不出来，检查「系统配置」里的文件解析服务（knowledges.loader_provider）是否配置并可达。",
       "check": "以自检账号 POST /api/v1/linsight/workbench/upload-file 上传一个程序生成的小 PDF（含固定文字），拿 file_id；每 3s 调 POST /api/v1/linsight/workbench/file-parsing-status {file_ids:[id]}，60s 内 parsing_status=completed。解析由处理上传请求的 backend 节点用 BackgroundTasks 执行，结果写 Redis。可选：把该文件带进 WS-015 的任务，省一次深度研究。",
@@ -5394,7 +5394,7 @@
       "cases": [
         "E2E-053"
       ],
-      "est_seconds": 1200,
+      "est_seconds": 400,
       "ops_key": null,
       "fix_hint": "Word/PPT/HTML 生成失败，先确认内置技能已安装（WS-004）、代码执行器连通（WS-003），再看任务详情里哪一步报错。",
       "check": "从 GET /api/v1/linsight/skill/candidates 取 bisheng-docx / bisheng-pptx / html-report 的 id，以自检账号分别提交三个 task_mode=true 任务并选中对应技能；完成后在 execute-task-detail 中找扩展名 .docx/.pptx/.html 的交付文件，用 batch-download-files 下载，docx/pptx 校验是合法 zip，html 非空。耗时很长，只放在手动全量自检里。待核实：batch-download-files 的 body 字段、提交时选技能的字段名。",
@@ -5421,7 +5421,7 @@
       "cases": [
         "E2E-051"
       ],
-      "est_seconds": 30,
+      "est_seconds": 10,
       "ops_key": null,
       "fix_hint": "导出 PDF 失败通常是 backend 镜像缺 Playwright chromium。请运维换用官方完整版 backend 镜像。",
       "check": "复用 WS-015 产出的 .md 交付物：POST /api/v1/linsight/workbench/download-md-to-pdf-or-docx，to_type 依次取 pdf 和 docx，校验返回字节头（%PDF / PK）。说明：转换在处理请求的 backend 节点执行，只证明该节点镜像里有 chromium。待核实：DownloadFilesSchema 的字段。",
@@ -5447,7 +5447,7 @@
       "cases": [
         "E2E-053"
       ],
-      "est_seconds": 60,
+      "est_seconds": 8,
       "ops_key": null,
       "fix_hint": "PPT 预览失败通常是 backend 镜像缺 LibreOffice。请运维换用官方完整版 backend 镜像。",
       "check": "第一步（不依赖深度研究）：用 python-pptx 在临时目录生成 1 页 pptx，调 convert_ppt_to_pdf 转换，输出以 %PDF 开头即说明该节点有 LibreOffice。第二步（完整链路）：对 WS-018 产出的 pptx 调 POST /api/v1/workstation/conversations/{id}/files/{file_id}/slides-preview，status=converting 时每 3s 重试，60s 内 ready 并能从 MinIO 读出 PDF。",
@@ -5477,7 +5477,7 @@
       "cases": [
         "E2E-056"
       ],
-      "est_seconds": 15,
+      "est_seconds": 5,
       "ops_key": null,
       "fix_hint": "新建频道失败。先确认情报订阅服务已配置（WS-006），再到租户/角色配额里确认『信息源订阅数』不是 0。",
       "check": "以自检账号：GET /api/v1/channel/manager/creation-permission-context 确认可创建；GET search_sources?keyword=新闻 取一个已存在的 source id（不调用 add_website_source，因为它会在外部情报服务新建信息源，产品内删不掉）；POST /create {name:'__selfcheck__频道', source_list:[id], visibility:<私有>}；GET my_channels?query_type=created 包含它；DELETE /{channel_id}。待核实：ChannelVisibilityEnum 的私有值；自检账号的 info_source_subscribe 配额不为 0。",
@@ -5507,7 +5507,7 @@
       "cases": [
         "E2E-058"
       ],
-      "est_seconds": 10,
+      "est_seconds": 2,
       "ops_key": null,
       "fix_hint": "站内信列表或未读数异常，请运维查看 backend 日志里 /message 接口的报错。",
       "check": "自检程序调 MessageService.send_generic_notify(sender=<自检执行人>, receiver_user_ids=[<自检账号>], content=[文字 '__selfcheck__'])；以自检账号 GET /api/v1/message/unread_count ≥1、GET /message/list 含该消息、POST /message/mark_read 后未读数减少；最后 DELETE /api/v1/message/{id}。自检账号没有 E+ external_id，不会触发外部转发。待核实：list 分页参数、mark_read body。",
@@ -5538,7 +5538,7 @@
       "cases": [
         "E2E-043"
       ],
-      "est_seconds": 120,
+      "est_seconds": 20,
       "ops_key": null,
       "fix_hint": "引用角标点不开。确认系统配置 linsight.citation_handles_enabled 为 true，并确认知识库检索正常。",
       "check": "依赖知识库领域的自检资源：一个自检知识库，里面有一篇已解析的固定内容文档。以自检账号发一条勾选该知识库的日常对话，从事件流/答案里取 citation id；POST /api/v1/citations/resolve {citationIds:[...]} 要求 items 非空；GET /api/v1/citations/{id} 返回来源详情；再用一个不存在的 id 调 resolve，要求返回原因而不是 500。待核实：日常对话引用个人/自检知识库时请求体的字段。",
@@ -5566,7 +5566,7 @@
       "cases": [
         "E2E-073"
       ],
-      "est_seconds": 30,
+      "est_seconds": 11,
       "ops_key": null,
       "fix_hint": "应用广场看不到应用时，到管理端确认应用已上线，并在权限里授权给了对应用户或部门。",
       "check": "基础判定：以自检账号调 GET /api/v1/chat/app/list、/api/v1/workstation/app/recommended、/app/frequently_used、/app/used，全部 200。完整判定：自检执行人建一个 __selfcheck__ 助手，上线并授权给自检账号，再确认它出现在自检账号的列表里，结束后下线并删除。待核实：开启『应用发布审批』时上线会生成审批单和站内信，此时只做基础判定。",
@@ -5594,7 +5594,7 @@
       "cases": [
         "E2E-047"
       ],
-      "est_seconds": 60,
+      "est_seconds": 20,
       "ops_key": null,
       "fix_hint": "联网搜索不生效，到「工具管理 → 联网搜索」检查服务商 API key；key 正确仍失败时请运维确认服务器能访问外网搜索接口。",
       "check": "前置：GptsToolsDao.aget_tool_by_tool_key('web_search') 存在且已配 key，未配置时报『未启用』。以自检账号调 chat/completions，tools=[{id, tool_key:'web_search', type:'tool'}]，text='__selfcheck__ 今天的日期和一条最新新闻'；事件流中要求出现 web_search 工具调用，答案带引用角标。待核实：ToolPayload 字段。",
@@ -5623,7 +5623,7 @@
       "cases": [
         "E2E-045"
       ],
-      "est_seconds": 180,
+      "est_seconds": 33,
       "ops_key": null,
       "fix_hint": "导入知识空间后一直不解析，请运维确认 knowledge 队列的 celery worker 在运行，并确认默认 embedding 模型能调通。",
       "check": "需要 WS-011 的会话和一个自检知识空间（复用知识库领域的自检空间，或以自检账号新建 __selfcheck__ 空间）。POST /api/v1/chat/messages/import-to-knowledge 导入问答两条；轮询目标空间文件列表，3 分钟内出现新文件且状态为解析成功（验证 celery-knowledge、Milvus、ES）。待核实：body 字段名。",
@@ -5650,7 +5650,7 @@
       "cases": [
         "E2E-054"
       ],
-      "est_seconds": 15,
+      "est_seconds": 4,
       "ops_key": null,
       "fix_hint": "个人技能上传失败，确认对象存储可写；包太大时到「系统配置」调整 linsight.skill_upload_max_size_mb。",
       "check": "以自检账号：GET /api/v1/linsight/skill/personal/usage；程序生成只含 SKILL.md 的 zip，POST /personal/check 校验通过；POST /personal 保存；GET /skill/center?tab=personal 可见；DELETE /personal/{skill_id}。待核实：技能 name 规范化规则是否接受 '__selfcheck__' 前缀，不接受时用 'selfcheck-xxxx' 并在描述里写前缀。",
@@ -5679,7 +5679,7 @@
       "cases": [
         "E2E-057"
       ],
-      "est_seconds": 5,
+      "est_seconds": 3,
       "ops_key": null,
       "fix_hint": "频道一直没有新文章，请运维确认定时任务（celery beat）和 default 队列 worker 在运行。",
       "check": "不等 30-60 分钟，改读同步结果：对 channel_info_source 中被频道使用的信息源，读 processed_remote_sync_at / 更新时间，要求最近一次处理距今不超过 2×(1800s + information_sync_jitter_seconds)，并用 ArticleEsService 查到这些信息源有文章文档。这间接证明 Beat 在调度、default 队列在消费。没有任何频道时报『不适用』。待核实：ChannelInfoSource 中哪个字段记录本地最后一次同步时间。",
@@ -5709,7 +5709,7 @@
       "cases": [
         "E2E-057"
       ],
-      "est_seconds": 60,
+      "est_seconds": 20,
       "ops_key": null,
       "fix_hint": "频道文章问答失败，先确认对话模型能调通，再确认 ES 正常。",
       "check": "取一个自检账号可见频道里的文章 doc id（来自 WS-028 的数据），以自检账号 POST /api/v1/channel/chat/completions {article_doc_id, model_id:<默认对话模型>, 问题}，读 SSE 得到非空回答；GET /api/v1/channel/chat/messages/{article_doc_id} 有记录。待核实：ChannelArticleChatRequest 问题字段名。",
@@ -5739,7 +5739,7 @@
       "cases": [
         "E2E-057"
       ],
-      "est_seconds": 180,
+      "est_seconds": 60,
       "ops_key": null,
       "fix_hint": "频道文章进不了知识空间，确认 information_knowledge_delivery_enabled 已开启、knowledge 队列 worker 在运行。",
       "check": "前置：settings.get_intelligence_center_conf().information_knowledge_delivery_enabled=True，且有文章。以自检账号 POST /api/v1/channel/manager/articles/add_to_knowledge_space，把 1 篇文章加到自检知识空间；轮询空间文件列表，3 分钟内解析成功。待核实：body 字段名。",
@@ -5769,7 +5769,7 @@
       "cases": [
         "E2E-060"
       ],
-      "est_seconds": 90,
+      "est_seconds": 36,
       "ops_key": null,
       "fix_hint": "长期记忆不自动整理，请运维确认 celery beat 和 default 队列 worker 在运行；记忆整理模型留空时会用第一个日常模型，确认它能调通。",
       "check": "两步。1) Beat 调度：auto_consolidation_enabled=True 时，Redis key memory:scan:last 存在（scan 每次用 SET NX EX≈scan_interval×60−5 写入），即可证明近一个扫描间隔内 Beat 调度了 scan_memory_sessions 且 default worker 执行了它，代替查 docker logs。2) 整理链路：不等 quiet_minutes（默认 480 分钟），在 WS-011 的会话结束后，直接调 get_consolidator().consolidate_user(tenant_id, <自检账号>, now=now+quiet_minutes+1min)，要求自检账号出现 origin 为自动整理的记忆条目。说明：第 2 步在 backend 进程内执行，不验证 worker 消费 consolidate_memory_user 任务。待核实：kv 是否给 key 加了前缀。",
@@ -5798,7 +5798,7 @@
       "cases": [
         "E2E-061"
       ],
-      "est_seconds": 60,
+      "est_seconds": 12,
       "ops_key": null,
       "fix_hint": "工作台项目功能异常，请运维查看 backend 日志里 /chat/projects 接口的报错。",
       "check": "以自检账号：GET /api/v1/chat/projects/snapshot 200；POST /api/v1/chat/projects/actions 创建项目 '__selfcheck__项目'；chat/completions 带 project_id 新建会话（不带 conversationId）；GET /api/v1/chat/projects/conversations 能看到该会话。待核实：actions body 与 conversations 查询参数。",
@@ -5827,7 +5827,7 @@
       "cases": [
         "E2E-073"
       ],
-      "est_seconds": 60,
+      "est_seconds": 6,
       "ops_key": null,
       "fix_hint": "应用打不开或不回复，先确认应用所用的模型能调通，再确认应用已上线并授权。",
       "check": "页面操作换成等价接口：使用 WS-024 完整判定建好的 __selfcheck__ 助手，以自检账号在进程内连 websocket /api/v1/assistant/chat/{assistant_id}（或调 /api/v2/assistant/chat/completions），发一条消息，要求收到非空回复；GET /api/v1/workstation/app/conversations 能看到该会话。工作流应用由工作流领域的检查项覆盖。待核实：v2 接口的鉴权方式；进程内 websocket 客户端选型。",
@@ -5854,7 +5854,7 @@
       "cases": [
         "E2E-074"
       ],
-      "est_seconds": 15,
+      "est_seconds": 1,
       "ops_key": null,
       "fix_hint": "分享链接打不开，请运维查看 backend 日志里 /share-link 接口的报错。",
       "check": "以自检账号对 WS-011 的会话调 POST /api/v1/share-link/generate_share_link（resource_type 为工作台会话，resource_id=conversation_id）拿 share_token；不带登录态调 GET /api/v1/share-link/{share_token} 要求返回资源信息。浏览器打开 /workspace/share/{token} 的页面渲染不在自检范围内。待核实：resource_type 的枚举值。",
@@ -5885,7 +5885,7 @@
       "cases": [
         "E2E-021"
       ],
-      "est_seconds": 60,
+      "est_seconds": 32,
       "ops_key": null,
       "fix_hint": "回答不出现时先看「日常对话能流式回答」一项；重命名或删除失败时查看后端日志中会话接口的报错。",
       "check": "E2E-021 的界面冒烟（src/backend/bisheng/selfcheck/ui_checks/round1_daily_chat.py），只按 data-testid 定位（src/frontend/selfcheck-testids.json），数据名以 selfcheck_<运行编号> 开头。",
@@ -5916,7 +5916,7 @@
       "cases": [
         "E2E-051"
       ],
-      "est_seconds": 600,
+      "est_seconds": 320,
       "ops_key": null,
       "fix_hint": "依次检查深度研究后台进程是否在线、代码执行沙箱能否连上、深度研究默认模型能否调通；导出 PDF 或 Word 失败时查看后端日志。",
       "check": "E2E-051 的界面冒烟（src/backend/bisheng/selfcheck/ui_checks/round1_deep_research.py），只按 data-testid 定位（src/frontend/selfcheck-testids.json），数据名以 selfcheck_<运行编号> 开头。",
@@ -5948,7 +5948,7 @@
       "cases": [
         "E2E-073"
       ],
-      "est_seconds": 90,
+      "est_seconds": 45,
       "ops_key": null,
       "fix_hint": "应用广场找不到应用时检查应用是否已上线以及用户能否使用；对话没有回复时检查应用的模型配置。",
       "check": "E2E-073 的界面冒烟（src/backend/bisheng/selfcheck/ui_checks/round1_app_square.py），只按 data-testid 定位（src/frontend/selfcheck-testids.json），数据名以 selfcheck_<运行编号> 开头。",
@@ -5976,7 +5976,7 @@
         "E2E-084",
         "E2E-085"
       ],
-      "est_seconds": 5,
+      "est_seconds": 25,
       "ops_key": "credit_billing.enabled",
       "fix_hint": "如果个人积分查不到用量：确认 Redis 版本不低于 7、backend-worker 里定时任务（beat）和 default 队列 worker 都在运行，再刷新。不需要积分计费时，可以把 credit_billing.enabled 设为 false。",
       "check": "以发起自检的管理员身份调用 dsh/api/endpoints/unified_policy.py 的 month_credits(runtime, tenant_id, user_id)（即 /me/credits 的实现，内部走 get_model_runtime().prepare_month 读 Redis 用量）。判定：settings.credit_billing.enabled=false 时报『积分计费已关闭』并通过；开启时 used 必须非 null（null=quota_state 未 ready）。beat/default 队列进程无法用 docker ps 看，改用等价做法：celery inspect active_queues 确认有 worker 消费 celery 队列；读 Redis 投影消费组 dsh-sql-projection-v1 的 lag+pending 与 gate 哈希 backpressure 字段（dsh/domain/services/projection.py:_backpressure 同口径），lag 持续增长或 backpressure=1 说明 beat 的 dsh.dispatch_usage（每 2 秒）没在跑。『对话后 used 增加』需要一次非开放 API 的计费对话，探针不做；待核实：是否需要额外 smoke 用临时用户在工作台发一轮对话（开放 API 对话 _open_api_unbilled 不计费，不能借 OPN-020）。",
@@ -6007,7 +6007,7 @@
         "E2E-088",
         "E2E-089"
       ],
-      "est_seconds": 3,
+      "est_seconds": 1,
       "ops_key": "telemetry_elasticsearch.url",
       "fix_hint": "如果使用统计写不进去：检查 config.yaml 中 telemetry_elasticsearch.url 指向的 ES 是否可写；如果索引的 tenant_id 字段类型不是 long，请运维删除这个索引后重启 backend，让它重建。",
       "check": "用 get_statistics_es_connection() 取统计 ES 连接（telemetry_elasticsearch.url 为空时复用 vector_stores.elasticsearch）。判定：indices.exists('base_telemetry_events') 为真；get_mapping 结果交给 BaseTelemetryService._validate_mapping(resp) 不抛异常（即 user_context.tenant_id 为 long 且已索引）；_count>0（全新部署时超管刚登录过，一般已有登录事件；为 0 时报警告而非失败）。",
@@ -6035,7 +6035,7 @@
       "cases": [
         "E2E-088"
       ],
-      "est_seconds": 5,
+      "est_seconds": 16,
       "ops_key": null,
       "fix_hint": "如果看板一直没有昨天的数据：确认 backend-worker 里定时任务（celery beat）在运行、默认 celery 队列有 worker。看板数据每天 00:30 同步，部署当天为空属正常。",
       "check": "三步只读判定：1) 读 settings.celery_task.beat_schedule，确认 4 个 telemetry_mid_* / telemetry_sync_mid_* 条目都已注册（settings.py:356-375 的自动补齐逻辑）；2) celery inspect active_queues 确认 celery 默认队列有 worker（telemetry 任务未单独路由，落 celery 队列）；3) 用统计 ES 查 mid_user_increment 等 mid_* 索引是否存在、最新一条记录的日期是否为昨天。beat 进程本身看不到，用第 3 步的数据新鲜度作为等价判定。部署不足一天时第 3 步只能报『待次日复查』。不在自检里手动触发 sync 任务（会写真实看板数据）。",
@@ -6087,7 +6087,7 @@
       "cases": [
         "E2E-078"
       ],
-      "est_seconds": 2,
+      "est_seconds": 1,
       "ops_key": "open_api.public_base_url",
       "fix_hint": "如果技能包里的地址是内网地址：在 config.yaml 的 open_api.public_base_url 填写用户浏览器访问平台的地址（含协议和路径前缀），或让反向代理转发 X-Forwarded-Proto 和 X-Forwarded-Host。",
       "check": "自检由管理员在浏览器里触发时，在该 HTTP 请求上调用 resolve_public_base_url(request)，再用 SkillPackService.build('knowledge-search', base_url=...) 在内存里生成包，解压读 scripts/search.py 中替换后的 base_url。判定：base_url 与请求的 Origin 头一致，且主机不是 127.0.0.1/localhost/backend/容器名。如果 settings.open_api.public_base_url 已配置，直接校验它。如果自检以 Celery 任务运行（没有浏览器请求）且 public_base_url 为空：报『无法判定，请从浏览器触发或配置 public_base_url』。",
@@ -6139,7 +6139,7 @@
       "cases": [
         "E2E-075"
       ],
-      "est_seconds": 2,
+      "est_seconds": 1,
       "ops_key": null,
       "fix_hint": "如果执行身份是超级管理员：在系统配置里把 default_operator.user 改成一个只被授权了分享应用所需资源的普通账号；单个应用的免登录链接执行身份在该应用的分享设置里改。",
       "check": "读 settings.aget_from_db('default_operator')。判定：1) enable_guest_access 为真（为假时报『免登录链接已全局关闭』提示）；2) user 为正整数，用 read_current_person_records 确认账号存在且 active；3) 用 _check_is_global_super(user) 判断，若为超管报高风险警告。另扫描 config 表中 guest_link:* 键（AppGuestLink.user_id 为单个链接的执行身份），对其中 enabled 的链接做同样的超管判定。不需要匿名访问具体助手。",
@@ -6167,7 +6167,7 @@
       "cases": [
         "E2E-095"
       ],
-      "est_seconds": 2,
+      "est_seconds": 1,
       "ops_key": "bs_client.platform_public_url / bs_client.trusted_proxy_hosts",
       "fix_hint": "如果桌面端登录跳回的地址不对：在 config.yaml 的 bs_client.trusted_proxy_hosts 加入客户自建反向代理的主机名，或直接配置 bs_client.platform_public_url；下载地址和启动协议在管理后台桌面端设置里改。",
       "check": "读 settings.bs_client（DshSettings）与 DshSettingsService().read()。判定：read() 不抛异常（抛 DshAuthorizationUnavailableError 说明配置行损坏）；client_id、contract_version 非空。自检由浏览器触发时，再在该请求上调用 dsh/request_origin.resolve_client_origin(request, settings.bs_client)，结果必须等于请求的 Origin 头；不等说明 trusted_proxy_hosts 没包含客户自建反代或 platform_public_url 配错。Celery 方式运行时只能做前两项。",
@@ -6196,7 +6196,7 @@
       "cases": [
         "E2E-085"
       ],
-      "est_seconds": 3,
+      "est_seconds": 2,
       "ops_key": null,
       "fix_hint": "如果要按积分管控用量：到『模型』菜单的积分设置里设置币种和基准模型，为需要计费的模型填价格，再按用户/部门/角色配置积分规则；规则额度为 0 表示禁止使用。",
       "check": "在每个租户的 profile_scope 下调用 credit_settings_view()、admin_model_pricing()、policy_transaction(lambda r: r.rules())。判定（均为提示级，不算失败）：admin_model_pricing 中 pricing 为 null 的在线模型列为『按免费计』；rules 为空报『未配置积分规则=不限额』；monthly_token_limit=0 的规则列出（会让覆盖人群无法使用）；基准模型 base_model_id 指向的模型已下线时报警告。credit_billing.enabled=false 时整项跳过。",
@@ -6251,7 +6251,7 @@
       "cases": [
         "E2E-096"
       ],
-      "est_seconds": 3,
+      "est_seconds": 2,
       "ops_key": "BS_DSH_MODEL_AUDIT_KEYS / bs_client.audit_active_key_id",
       "fix_hint": "如果开了正文审计但提示密钥不可用：请运维在 backend 和 worker 的环境变量 BS_DSH_MODEL_AUDIT_KEYS 中配置 32 字节 base64 密钥，并让 bs_client.audit_active_key_id 指向其中一个，然后重启。",
       "check": "以审计管理员身份调用 get_audit_management() 的 modes.read_admin(user_id, tenant_id) 与 queries.readiness(user_id, tenant_id)。判定：模式为 OFF 时报『未开启』提示；模式为 CONTENT 时调用 AuditKeyRing.from_environment(active_id=settings.bs_client.audit_active_key_id) 不抛异常且能 resolve 出 active key；readiness 显示就绪。注意：BS_DSH_MODEL_AUDIT_KEYS 是进程环境变量，探针只能看到所在节点（backend 或某个 worker）；待核实：需要分别在 backend 和 worker 内各跑一次。『有调用后 requests 非空』依赖桌面端调用，不在自检里判定。",
@@ -6282,7 +6282,7 @@
       "cases": [
         "E2E-090"
       ],
-      "est_seconds": 5,
+      "est_seconds": 2,
       "ops_key": "BISHENG_DASHBOARD_PRO",
       "fix_hint": "如果商业版看板创建失败：确认 backend 环境变量 BISHENG_DASHBOARD_PRO=true 且 OpenFGA 正常；开源版只提供预置看板，不支持自建。",
       "check": "条件项：os.getenv('BISHENG_DASHBOARD_PRO')!='true'（is_commercial() 为假）时报『开源版看板，跳过』。为真时以管理员身份用 DashboardService.create_dashboard(DashboardCreate(title='__selfcheck__<ts>')) 创建，再 copy_dashboard、set_default_dashboard 不做（会改管理员默认看板），最后 delete_dashboard。判定：创建成功且 F048 权限投影 authorize_created 未抛异常、删除成功。待核实：租户下自定义看板已满 20 个时 create 会抛 DashboardMaxError，需报为提示而非失败。",
@@ -6311,7 +6311,7 @@
         "E2E-086",
         "E2E-099"
       ],
-      "est_seconds": 3,
+      "est_seconds": 1,
       "ops_key": null,
       "fix_hint": "如果写入后查不到：检查 backend 日志里的 'audit record failed'，通常是数据库表结构没有升级到当前版本，请运维重新执行数据库迁移。",
       "check": "调用 AuditLogService.record(operator_id=管理员, system_id='system', event_type=<自检专用或已有的 system 类事件>, note='__selfcheck__<run_id>') 写一行，再以管理员身份调用 AuditLogService.get_audit_log(..., note='__selfcheck__<run_id>', page=1, limit=20)。判定：total≥1 且能查到该行；再调用 /audit/export/data 的同一服务方法导出时间窗内数据不报错；get_audit_scope 返回正常。注意 record 失败只记日志不抛异常，必须靠回读判定。待核实：event_type 用哪个枚举值，是否需要新增 SELFCHECK 事件类型。",
@@ -6339,7 +6339,7 @@
       "cases": [
         "E2E-087"
       ],
-      "est_seconds": 3,
+      "est_seconds": 1,
       "ops_key": null,
       "fix_hint": "如果对话后应用使用日志查不到：确认 MySQL 已升级到当前版本的表结构，并检查 backend 日志中会话写入的报错。",
       "check": "复用 OPN-020 产生的临时会话：以管理员身份调用 AuditLogService.get_session_list(login_user, ..., start_date=本次自检开始时间, usage_type='daily', page=1, page_size=10)，判定 total>0 且含该会话 chat_id；再调用 /audit/session/export/data 对应的服务方法导出不报错。待核实：开放 API 发起的日常对话是否计入会话审计的 daily 类型；如果不计入，需要改为临时用户走工作台日常对话服务产生会话。",
@@ -6368,7 +6368,7 @@
       "cases": [
         "E2E-088"
       ],
-      "est_seconds": 5,
+      "est_seconds": 2,
       "ops_key": null,
       "fix_hint": "如果看板列表为空：说明预置看板没有初始化，重启 backend 让它执行初始化；如果组件查询报错，检查统计 ES 是否可连通。",
       "check": "以管理员身份：DashboardService(login_user=admin).get_dashboards() 判定至少 1 个看板（开源版 PRESET_OSS，商业版 PRESET_COMMERCIAL/CUSTOM）；get_dataset_options() 非空；取第一个看板 get_dashboard_detail(id, from_share=False)，对其第一个组件调用 query_component_data(dashboard_id, component_id) 不抛异常（数据可为空）。全部只读，但会查询统计 ES。",
@@ -6397,7 +6397,7 @@
       "cases": [
         "E2E-079"
       ],
-      "est_seconds": 3,
+      "est_seconds": 2,
       "ops_key": null,
       "fix_hint": "如果创建服务账号或签发密钥失败：确认 OpenFGA 正常且授权模型已写入（升级后需执行权限模型同步），再重试。",
       "check": "以管理员身份调用 ServiceAccountService.create(admin, ServiceAccountCreate(name='__selfcheck__<run_id>', resource_owner_user_id=admin.user_id))，再 CredentialService.issue(...) 签发 scopes=['knowledge:read','chat:invoke','workflow:invoke','assistant:read']（open_platform.enabled 时追加 model:invoke）的 key，判定返回 plaintext 非空。签发前用 DelegateScopeService.filter_entries 取可签发 scope。key 供 OPN-017/018/019/020/021/022/024/025/026 复用。",
@@ -6424,7 +6424,7 @@
       "cases": [
         "E2E-079"
       ],
-      "est_seconds": 8,
+      "est_seconds": 2,
       "ops_key": null,
       "fix_hint": "如果带正确密钥仍返回 401：检查 Redis 是否可连通、服务器时间是否准确；吊销后仍能用超过 5 秒则检查多节点间 Redis 是否为同一实例。",
       "check": "在进程内调用 open_api/domain/services/credential_validator.validate_bearer：1) 传 None 应抛 26001；2) 传 'Bearer <OPN-016 key>' 返回的 principal 中 actor_kind、tenant_id、credential_id 非空；3) 吊销后等待 settings.open_api.credential_cache_ttl_seconds+1 秒（上限 5 秒）再调，应抛 26002。也可通过回环 HTTP 调 /api/v2/auth/whoami 走完整中间件。",
@@ -6457,7 +6457,7 @@
         "E2E-078",
         "E2E-079"
       ],
-      "est_seconds": 10,
+      "est_seconds": 6,
       "ops_key": null,
       "fix_hint": "如果检索结果为空：先在知识库里确认文档解析成功、embedding 模型可用，再检查服务账号是否已被授权该知识库。",
       "check": "前置：知识库领域的 smoke 已建好含已解析文档的临时知识库 __selfcheck__（或该领域提供的同类临时资源）。用 service-accounts resource-grants:mutate 的服务方法把该知识库授权给 OPN-016 的服务账号，再以该 key 的 principal 调用 RetrievalFacadeService.retrieve（与 /api/v2/filelib/retrieve、MCP、SDK 同一实现），query 取文档中一句原文、top_k=5。判定：返回 chunk 非空。待核实：resource-grants:mutate 的参数格式，及服务账号软删除后授权元组是否自动清理。",
@@ -6515,7 +6515,7 @@
       "cases": [
         "E2E-080"
       ],
-      "est_seconds": 20,
+      "est_seconds": 10,
       "ops_key": null,
       "fix_hint": "如果开放 API 对话失败：先确认工作台里已配置并保存默认对话模型，且该模型在模型管理里能调通。",
       "check": "以 OPN-016 key（含 chat:invoke）身份：先调用 WorkStationService.get_open_api_daily_config(operator) 取可用模型；再回环 HTTP POST /api/v2/workstation/chat/completions，body 按 OpenDailyChatCompletionReq（必填 clientTimestamp、text 等，model 取上一步第一个），读取 SSE。判定：收到增量文本并正常结束。开放 API 对话不计积分（_open_api_unbilled）。待核实：OpenDailyChatCompletionReq 的完整必填字段。",
@@ -6548,7 +6548,7 @@
       "cases": [
         "E2E-080"
       ],
-      "est_seconds": 20,
+      "est_seconds": 17,
       "ops_key": null,
       "fix_hint": "如果调用一直不返回或超时：确认 backend-worker 中消费 workflow_celery 队列的 worker 在运行。",
       "check": "前置：celery inspect active_queues 确认 workflow_celery 队列有 worker。用固定模板（开始→输出两个节点）以管理员身份创建临时工作流 __selfcheck__ 并上线，授权给 OPN-016 的服务账号；回环 HTTP POST /api/v2/workflow/invoke {workflow_id, stream:false, input:{}}。判定：200 且返回输出事件、session_id 非空。待核实：上线是否会被应用发布审批拦截（开了发布审批的环境需要绕过或跳过此项）；最简工作流的 graph JSON 模板与创建/上线服务函数。",
@@ -6580,7 +6580,7 @@
       "cases": [
         "E2E-080"
       ],
-      "est_seconds": 20,
+      "est_seconds": 6,
       "ops_key": null,
       "fix_hint": "如果助手对话失败：确认默认对话模型在模型管理里能调通，并检查服务账号是否被授权该助手。",
       "check": "以管理员身份创建临时助手 __selfcheck__（模型=默认对话模型，无工具无知识库）并上线，授权给 OPN-016 的服务账号；以该 key 身份请求 GET /api/v2/assistant/list，判定含该助手；再 POST /api/v2/assistant/chat/completions 发一句话，判定返回回答。待核实：chat/completions 的 body 字段（见 open_endpoints/api/endpoints/assistant.py:89）及助手创建/上线的服务函数。",
@@ -6604,7 +6604,7 @@
       "cases": [
         "E2E-078"
       ],
-      "est_seconds": 3,
+      "est_seconds": 1,
       "ops_key": null,
       "fix_hint": "如果普通用户签发个人令牌失败：确认租户管理后台已打开个人令牌开关，且部署级 open_api.pat_enabled 为 true。",
       "check": "条件项：TenantSettingService.get_response(tenant).effective_enabled=false 时报『个人令牌未开启，跳过』，不替客户打开。开启时以临时普通用户 __selfcheck__ 调用 PersonalTokenService.issue(tenant_id, user_id, operator) 取 plaintext，再 validate_bearer('Bearer <PAT>') 判定 principal.effective_user_id 为该临时用户，最后 PersonalTokenService.revoke_self 判定返回 True。",
@@ -6631,7 +6631,7 @@
       "cases": [
         "E2E-081"
       ],
-      "est_seconds": 3,
+      "est_seconds": 1,
       "ops_key": "open_mcp.transport_allowed_hosts / open_mcp.transport_allowed_origins",
       "fix_hint": "如果外部 MCP 客户端连接被拒：在 config.yaml 的 open_mcp.transport_allowed_hosts 和 transport_allowed_origins 加入客户访问平台的域名，或配置 open_api.public_base_url（会自动加入）。",
       "check": "两部分。只读部分：调用 open_mcp/server._transport_security_settings()；当 enable_dns_rebinding_protection=true 时，判定浏览器触发请求的 Host 与 Origin（或 public_base_url）在 allowed_hosts/allowed_origins 中，否则外部 MCP 客户端会被拒。写操作部分：用 OPN-016 的 key 回环 HTTP POST /api/v2/mcp 发 initialize（Accept: application/json, text/event-stream）和 tools/list。判定：initialize 返回 serverInfo；tools/list 含 bisheng_knowledge_list、bisheng_knowledge_retrieve。注意回环请求的 Host 是 127.0.0.1，在默认白名单内，不能代表客户域名可用，所以必须做只读部分。",
@@ -6660,7 +6660,7 @@
       "cases": [
         "E2E-081"
       ],
-      "est_seconds": 8,
+      "est_seconds": 4,
       "ops_key": null,
       "fix_hint": "如果 MCP 检索返回错误：先确认 OPN-018 开放 API 检索正常；两者走同一检索实现。",
       "check": "在 OPN-024 的 MCP 会话上发 tools/call name=bisheng_knowledge_retrieve，arguments 按 contracts.KnowledgeRetrieveInput 填（知识库取 OPN-018 的临时知识库，query 取文档原文一句）。判定：result.isError=false 且 content 含检索片段。待核实：KnowledgeRetrieveInput 字段名（见 open_mcp/tools/knowledge.py）。",
@@ -6688,7 +6688,7 @@
       "cases": [
         "E2E-082"
       ],
-      "est_seconds": 10,
+      "est_seconds": 4,
       "ops_key": "open_platform.enabled",
       "fix_hint": "如果托管应用或外部程序调不通平台模型：确认 config.yaml 的 open_platform.enabled 为 true 并已重启，且密钥勾选了模型调用权限。",
       "check": "条件项：settings.open_platform.enabled=false 时报『未启用模型网关，跳过』（此时签发 model:invoke 会报 26023）。启用时用 OPN-016 带 model:invoke 的 key 调用 ModelGatewayService.list_models(principal, headers) 判定 data 非空，再 ModelGatewayService.complete(principal, request, ChatCompletionRequest(model=<首个 id>, messages=[{role:'user',content:'hi'}], stream=False)) 判定 choices[0].message.content 非空。也可回环 HTTP 调 /api/v2/model/v1/models 与 /chat/completions。",
@@ -6716,7 +6716,7 @@
       "cases": [
         "E2E-095"
       ],
-      "est_seconds": 3,
+      "est_seconds": 2,
       "ops_key": null,
       "fix_hint": "如果提示 Redis 版本低于 7：请运维把 Redis 升级到 7.x（docker 默认镜像 redis:7.0.4），否则桌面端和网页端积分额度会一直报暂不可用。",
       "check": "只做桌面端代理依赖的服务端前提：1) 用 dsh 运行时的 Redis 连接执行 INFO server，判定 redis_version≥7；2) 对 dsh 用量 stream 执行 XINFO GROUPS，判定 dsh-sql-projection-v1 组的 lag 字段非空（Redis 6.x 无 lag 字段，pressure.lua 会恒定返回 projection_backpressure）；3) get_model_runtime(runtime).activate() 不抛异常。桌面端 PKCE 登录与 /dsh/models、/dsh/chat/completions 的真实调用需要桌面客户端，不在产品内做，留给桌面端人工冒烟。",
@@ -6744,7 +6744,7 @@
       "cases": [
         "E2E-097"
       ],
-      "est_seconds": 2,
+      "est_seconds": 1,
       "ops_key": null,
       "fix_hint": "如果插件市场目录打不开：检查 MySQL 表结构是否已升级、MinIO 是否可连通。",
       "check": "以管理员身份调用 get_market_service() 的 install_policy(tenant_id) 与 list_plugins(tenant_id, '', page=1, size=20, employee=True)，判定不抛异常（capabilities 接口里 enabled/contract_version 是常量，不需要判）；再对 MarketStorage().client.bucket 做 bucket_exists。导入预览（上传插件包）不做：包格式待确认，且属于写入链路。MinIO 可写由 MinIO 领域的检查覆盖。",
@@ -6768,7 +6768,7 @@
       "cases": [
         "E2E-076"
       ],
-      "est_seconds": 2,
+      "est_seconds": 1,
       "ops_key": "app_runtime.enabled",
       "fix_hint": "如果运行审计查询报错：确认应用工场运行时已正确部署、数据库迁移已执行。",
       "check": "条件项：settings.app_runtime.enabled=false 时报『未启用应用工场运行时，跳过』。启用时以管理员身份对 kind in (model, capability, access) 分别调用 RuntimeAuditQueryService().list(admin, kind, filters, limit=1, cursor=None, tenant_id=None)，判定不抛异常；再确认 beat_schedule 含 runtime_audit_reconcile。待核实：filters(request) 在无请求的 Celery 场景下如何构造空过滤条件。",
@@ -6796,7 +6796,7 @@
       "cases": [
         "E2E-089"
       ],
-      "est_seconds": 3,
+      "est_seconds": 2,
       "ops_key": "client_usage_telemetry.enabled",
       "fix_hint": "如果用量分析查询报错：检查统计 ES 是否可连通；数据每天 00:30 同步，部署当天为 0 属正常。",
       "check": "条件项：settings.client_usage_telemetry.enabled 不为 True 时报『未开启，跳过』。开启时确认 worker/config.py 的 beat_schedule 含 client-usage-sync_model_calls 等 3 个任务；以管理员的 usage_read_scope 调用 telemetry_search.application.usage_analytics.query_usage(scope, UsageAnalyticsQuery(start_at=近 7 天, end_at=现在, granularity='day', metrics=['tokens']))，判定返回时间序列（可全 0）不抛异常。",

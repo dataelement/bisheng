@@ -6,6 +6,7 @@ and domain only; how an item is checked stays internal (AC-46).
 """
 
 import asyncio
+import math
 import re
 import secrets
 from datetime import datetime
@@ -20,7 +21,7 @@ from bisheng.selfcheck.domain.models.result import SelfcheckResult, SelfcheckRes
 from bisheng.selfcheck.domain.models.run import RUN_FAILED, RUN_RUNNING, SelfcheckRun, SelfcheckRunDao
 from bisheng.selfcheck.domain.services import browser_probe
 from bisheng.selfcheck.domain.services.cleanup import Cleanup
-from bisheng.selfcheck.domain.services.run_executor import RESULT_STATUSES, RunExecutor
+from bisheng.selfcheck.domain.services.run_executor import PROBE_CONCURRENCY, RESULT_STATUSES, RunExecutor
 
 ROOT_TENANT_ID = DEFAULT_TENANT_ID
 START_LOCK_KEY = "selfcheck:start:lock"
@@ -222,6 +223,13 @@ async def _trim_history() -> None:
 # ---- service -----------------------------------------------------------------
 
 
+def _est_seconds(items: list[dict]) -> int:
+    """Expected run time: probes run 8 at a time, smoke and UI checks one after another."""
+    probes = sum(item["est_seconds"] for item in items if item["tier"] == "probe")
+    others = sum(item["est_seconds"] for item in items if item["tier"] != "probe")
+    return others + math.ceil(probes / PROBE_CONCURRENCY)
+
+
 class SelfcheckRunService:
     @classmethod
     async def start(cls, user, group_keys: list[str], report_url: str, entry: dict | None = None) -> SelfcheckRun:
@@ -399,7 +407,7 @@ class SelfcheckRunService:
         def members(items: list[dict]) -> dict:
             return {
                 "item_count": len(items),
-                "est_seconds": sum(item["est_seconds"] for item in items),
+                "est_seconds": _est_seconds(items),
                 "items": [_item_base(item["id"]) for item in items],
             }
 

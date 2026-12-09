@@ -541,7 +541,10 @@ def test_groups_list_the_twelve_optional_groups(fakes, monkeypatch):
     pro = next(g for g in data["groups"] if g["key"] == "pro")
     assert pro["name"] == "商业版" and pro["intro"]
     assert pro["item_count"] == len(pro["items"]) > 0
-    assert pro["est_seconds"] == sum(checklist.items()[i["id"]]["est_seconds"] for i in pro["items"])
+    rows = [checklist.items()[i["id"]] for i in pro["items"]]
+    probes = sum(r["est_seconds"] for r in rows if r["tier"] == "probe")
+    # Probes run 8 at a time; smoke and UI checks run one after another.
+    assert pro["est_seconds"] == sum(r["est_seconds"] for r in rows if r["tier"] != "probe") + -(-probes // 8)
     assert pro["state"] == "on" and pro["basis"] == "b"
     text = json.dumps(data, ensure_ascii=False)
     assert '"tier"' not in text and "probe" not in text and "smoke" not in text
