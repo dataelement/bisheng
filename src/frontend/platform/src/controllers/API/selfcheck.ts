@@ -124,11 +124,6 @@ export async function postBrowserResultApi(
     return await axios.post(`${BASE}/runs/${runId}/browser-results`, body, { silent: true })
 }
 
-// shortcut: T025 owns the setup-guide API; this minimal read feeds only the avatar-menu badge, dedupe at merge.
-export async function getOnboardingStatusApi(): Promise<{ status: "pending" | "skipped" | "completed"; current_step: number | null }> {
-    return await axios.get("/api/v1/onboarding/state", { silent: true })
-}
-
 // ---- Browser network-entry probes (design decision 6) ----------------------
 // These use fetch / WebSocket on purpose: the axios wrapper redirects a GET 403
 // to the 403 page, while here a 403 from the customer's WAF is the finding.

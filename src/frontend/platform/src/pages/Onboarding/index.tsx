@@ -3,7 +3,7 @@ import { useCallback, useContext, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Navigate, useNavigate } from "react-router-dom";
 import { userContext } from "@/contexts/userContext";
-import { startSelfcheckRun } from "@/controllers/API/onboarding";
+import { startRunApi } from "@/controllers/API/selfcheck";
 import { handleUiRequest } from "@/controllers/request";
 import { getBrandAssetUrl } from "@/utils/brand";
 import { finishGuide, resumeIndex, STEP_KEYS, type StepKey } from "./guideFlow";
@@ -72,7 +72,7 @@ function Guide() {
         }
         setBusy(true);
         try {
-            const runId = await finishGuide({ save, start: startSelfcheckRun });
+            const runId = await finishGuide({ save, start: startRunApi });
             navigate(runId ? `/system-check?run=${runId}` : "/system-check");
         } finally {
             setBusy(false);

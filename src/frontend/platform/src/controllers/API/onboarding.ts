@@ -59,8 +59,3 @@ export interface ParseTestResult {
 export async function runParseTest(): Promise<ParseTestResult> {
     return await axios.post(`/api/v1/onboarding/parse-test`);
 }
-
-/** Start a self-check run; `groups: []` runs the required checks only. 28201 rejects with `data.run_id`. */
-export async function startSelfcheckRun(groups: string[]): Promise<{ run_id: number }> {
-    return await axios.post(`/api/v1/selfcheck/runs`, { groups }, { showError: false });
-}

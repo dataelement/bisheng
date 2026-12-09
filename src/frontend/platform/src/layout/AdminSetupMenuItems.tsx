@@ -4,7 +4,8 @@ import { Outlined } from "bisheng-icons"
 import { useTranslation } from "react-i18next"
 import { useNavigate } from "react-router-dom"
 
-import { getOnboardingStatusApi, listRunsApi } from "@/controllers/API/selfcheck"
+import { getOnboardingState } from "@/controllers/API/onboarding"
+import { listRunsApi } from "@/controllers/API/selfcheck"
 
 /**
  * Badge state for the avatar menu's 新手配置 / 系统自检 entries (F001 AC-03).
@@ -15,7 +16,7 @@ export function useAdminSetupBadges(enabled: boolean) {
         ["selfcheck", "menu-badges"],
         async () => {
             const [state, runs] = await Promise.all([
-                getOnboardingStatusApi().catch(() => null),
+                getOnboardingState(true).catch(() => null),
                 listRunsApi(true).catch(() => []),
             ])
             return {
