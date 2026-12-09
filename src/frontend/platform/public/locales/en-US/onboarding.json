@@ -200,6 +200,6 @@
   "defaults": {
     "models": "System models",
     "workbench": "Workbench",
-    "workbenchHint": "Settings of the Daily chat home page in the user app: welcome text, models, tools and more. Review them and click Save at the bottom. They count as configured only after the first save."
+    "workbenchHint": "Settings of the Daily chat home page in the user app: welcome text, models, tools and more. Review them and click Save at the bottom. They count as configured only after the first save. On a new install, the first save warns that no saved settings were found. This is expected; choose Save anyway."
   }
 }
