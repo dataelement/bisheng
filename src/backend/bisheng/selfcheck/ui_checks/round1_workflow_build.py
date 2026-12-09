@@ -76,6 +76,10 @@ def _insert_var(page, node_type: str, param: str, from_type: str, var: str) -> N
     page.keyboard.press("Escape")
 
 
+def _is_save(response) -> bool:
+    return response.request.method == "PUT" and "/api/v1/workflow/versions/" in response.url
+
+
 @ui_check("APP-036", "E2E-065", needs=("APP-015", "APP-016", "APP-017"), timeout=360)
 def workflow_build_and_publish(ui):
     page = ui.admin_page
@@ -106,7 +110,12 @@ def workflow_build_and_publish(ui):
         page.get_by_test_id("flow-run-node-results").wait_for(timeout=RUN_TIMEOUT_MS)
         page.keyboard.press("Escape")
     with ui.step("保存"):
-        page.get_by_test_id("flow-save").click()
+        # A finished save remounts the canvas, which closes a preview opened meanwhile: wait for the save.
+        with page.expect_response(_is_save) as saved:
+            page.get_by_test_id("flow-save").click()
+        body = saved.value.json() if saved.value.ok else {}
+        if body.get("status_code") != 200:
+            raise CaseFailed(f"保存工作流失败: {body.get('status_message') or f'HTTP {saved.value.status}'}")
     with ui.step("整体运行"):
         page.get_by_test_id("flow-run").click()
         preview = page.get_by_test_id("flow-preview")
