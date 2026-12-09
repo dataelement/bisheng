@@ -13,6 +13,7 @@ import pytest
 from bisheng.common.errcode.selfcheck import SelfcheckBotNameTakenError
 from bisheng.common.errcode.user import AccountAlreadyExistsError
 from bisheng.database.constants import DefaultRole
+from bisheng.selfcheck.domain.models.run import SelfcheckRunDao
 from bisheng.selfcheck.domain.services import bot_account as mod
 from bisheng.selfcheck.domain.services.bot_account import BOT_NAME, BotAccount
 from bisheng.selfcheck.domain.services.cleanup import Cleanup
@@ -152,7 +153,7 @@ def world(monkeypatch):
     async def run_get(run_id):
         return SimpleNamespace(id=run_id, run_no=RUN_NO)
 
-    monkeypatch.setattr(mod.SelfcheckRunDao, "aget", run_get)
+    monkeypatch.setattr(SelfcheckRunDao, "aget", run_get)
     monkeypatch.setattr(Cleanup, "_entries", {})
     return w
 
