@@ -157,12 +157,18 @@ async def test_probes_run_eight_at_a_time_smokes_serially_and_ui_last(db):
     active = {"probe": 0, "smoke": 0, "ui": 0}
     peak = {"probe": 0, "smoke": 0, "ui": 0}
     events = []
+    eight_running = asyncio.Event()
 
     def tracked(tier):
         async def fn(ctx):
             active[tier] += 1
             peak[tier] = max(peak[tier], active[tier])
             events.append(("start", tier, dict(active)))
+            if peak["probe"] == 8:
+                eight_running.set()
+            if tier == "probe":
+                # Hold the first batch until 8 overlap; SQLite writes can delay starts on a busy machine.
+                await asyncio.wait_for(eight_running.wait(), timeout=2)
             await asyncio.sleep(0.02)
             active[tier] -= 1
 
