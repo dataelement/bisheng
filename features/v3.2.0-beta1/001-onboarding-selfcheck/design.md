@@ -12,7 +12,7 @@
 
 - **目标**：全新部署后，引导系统超管把界面上能配置的必备项配完。之后在产品内按检查项清单逐项检查配置和功能，给出可以直接交给运维处理的报告。检查项与全新部署验收清单使用同一套编号。
 - **非目标**：
-  - 不在产品内运行 QA 的 Playwright 脚本。
+  - 不把全部验收用例的界面检查搬进产品，界面冒烟只放关键用例。
   - 不做定时自检。
   - 不给子租户管理员开放。
   - 不新增任何「硬删除」能力。
@@ -38,13 +38,32 @@
 
 ## 3. 方案对比与选定
 
-### 决策 1：自检怎么执行：产品内探针和接口冒烟，不运行 QA 脚本
+### 决策 1：自检分三层，界面冒烟在产品内运行 QA 的脚本，只放关键用例
 - **备选**：
-  - A. 产品内直接运行 QA 的 pytest/Playwright 脚本。
-  - B. 后端内置检查项注册表，探针只读，冒烟调用 service 或接口，QA 的脚本留在 CI 里。
-- **选定**：B。
-- **原因**：A 需要在产品镜像里装 Playwright，依赖测试账号，而且会改客户的数据。B 中检查项与验收用例共用编号，QA 只需要定义断言标准。
-- **何时重新考虑**：如果要在产品内做界面级检查。
+  - A. 只做程序检查：探针加接口冒烟，QA 的界面脚本只在 CI 里跑。
+  - B. 把 QA 全部界面脚本搬进产品运行。
+  - C. 三层：探针、接口冒烟覆盖全部检查项；界面冒烟运行 QA 脚本，只覆盖关键用例。
+- **选定**：C。
+- **原因**：
+  - 后端镜像已经装好 `playwright==1.57.0` 和 Chromium（`src/backend/pyproject.toml`、`base.Dockerfile:46`），PDF 导出、知识库缩略图、深度研究的 HTML 检查都在用。在产品内跑界面脚本不增加镜像体积。
+  - 账号和数据的问题可以由自检框架统一解决（决策 12），不是界面脚本特有的障碍。
+  - 界面操作比直接调接口慢几倍，而且客户的 Logo、菜单名定制、开源版和商业版的菜单差异都会影响脚本定位元素。所以 B 的全量界面脚本既慢又容易误报。
+  - C 让 QA 写一次脚本，CI 和产品内都能运行；配置和链路问题由更快更稳的前两层负责定位。
+- **何时重新考虑**：如果界面冒烟在现场误报率高，就缩减用例；如果稳定，可以逐步把更多用例纳入。
+
+### 决策 12：界面冒烟脚本的约定
+- **脚本形态**：
+  - QA 用 Playwright Python 同步 API 编写。
+  - 每个用例是一个函数，接收自检框架提供的 `ctx`：基础地址、自检账号的登录态、临时数据前缀、清理注册函数、截图函数。
+  - 脚本放在 `src/backend/bisheng/selfcheck/ui_checks/`，由 QA 负责维护。
+  - CI 用一个 pytest 包装层调用同一批函数，`ctx` 由 CI 的测试环境提供。
+- **定位元素**：只用 `data-testid`，不按页面文字、Logo 或菜单名定位（AC-45）。前端给关键用例涉及的元素补测试标识，并加一条 lint 规则，防止这些标识被删除。
+- **执行**：
+  - 在 Celery 任务内串行执行，同一时间只开一个浏览器。Chromium 一个实例约占几百 MB 内存，不能并发开。
+  - 每个用例都有超时限制。
+  - 失败时截图，截图前把输入框中的密码和 Key 打码（AC-43）。
+- **访问地址**：优先使用对外访问地址。服务器访问不到时，退回到内部的前端服务地址，并在报告中注明（AC-44）。这一段只代表服务器所在的网络，用户实际所在网络的入口仍由浏览器检查负责（决策 6）。
+- **与编号的关系**：每个界面用例标注它对应的 E2E 用例编号，报告按 E2E 编号汇总。
 
 ### 决策 2：检查项清单进仓库，注册表与清单互相校验
 - **选定**：
@@ -157,7 +176,7 @@
 2. worker 端的 `RunExecutor` 执行一次运行：
    1. 清理以往运行遗留的数据（AC-28）。
    2. 启用自检账号。
-   3. 按依赖拓扑执行检查项：探针并发执行，最多 8 个；冒烟串行执行。每项结果写入 `selfcheck_result`。
+   3. 按依赖拓扑执行检查项：探针并发执行，最多 8 个；接口冒烟串行执行；界面冒烟放在最后，同一时间只开一个浏览器。每项结果写入 `selfcheck_result`。
    4. 逆序执行各项的清理。
    5. 停用自检账号。
    6. 汇总结果，给发起人发站内信（`MessageService.send_message`）。
@@ -169,7 +188,7 @@
 | 结构 | 说明 | 消费方 |
 |---|---|---|
 | `selfcheck_run` | id、run_no、scope（必备开关和可选组列表）、status（running/succeeded/failed/cancelled/interrupted）、started_by、heartbeat_at、summary | 前端进度页、报告页 |
-| `selfcheck_result` | run_id、item_id、status（pass/fail/ops/skip/disabled/not_run）、duration_ms、reason、node、retained（保留的数据） | 报告 |
+| `selfcheck_result` | run_id、item_id、layer（probe/api/ui）、status（pass/fail/ops/skip/disabled/not_run）、duration_ms、reason、failed_step、screenshot_key（MinIO）、node、retained（保留的数据） | 报告 |
 | `onboarding_state` | status（pending/skipped/completed）、current_step、updated_by | 管理端、用户端登录后跳转 |
 | 检查项注册信息 | id、tier、level、group、needs、cases、fix_hint、ops_key | 报告、清单校验测试 |
 
@@ -181,6 +200,7 @@
 | `bisheng/selfcheck/api/` | 运行、报告、浏览器结果接口，只对全局超管开放 | 不直接操作 ORM |
 | `bisheng/selfcheck/domain/checks/<领域>.py` | 每个领域一个文件，内含检查函数、清理函数和管理员能看懂的名称 | 不修改非 `selfcheck_` 前缀的数据 |
 | `bisheng/selfcheck/domain/services/run_executor.py` | 依赖拓扑、并发、超时、清理、心跳 | 不包含具体检查逻辑 |
+| `bisheng/selfcheck/ui_checks/` | QA 维护的界面冒烟用例，只通过 `ctx` 拿账号和地址（决策 12） | 不自己建账号，不写死地址 |
 | `bisheng/worker/selfcheck.py` | Celery 任务入口和 `selfcheck_probe` 广播命令 | — |
 | platform `pages/Onboarding/` | 七步引导，嵌入复用组件 | 不复制现有表单 |
 | platform `pages/SystemCheck/` | 选择范围、进度、报告、浏览器检查 | — |
@@ -205,6 +225,7 @@
 | 11 | `ModelConfig.tsx` 已有 599 行 | 直接加嵌入模式会超过 600 行上限，CI 不通过 | 先拆分（决策 8） |
 | 12 | `/settings/save` 存的是 YAML 原文 | 用 PyYAML 合并会丢失全部注释 | 决策 9 |
 | 13 | 后端在 WAF 之内，进程内请求自己的地址走的是容器网络 | 网络入口检查永远通过，结果失真 | 决策 6 |
+| 15 | 后端镜像已内置 Playwright 和 Chromium，但服务器访问对外地址可能要绕回外网，或被防火墙拦截 | 界面冒烟全部超时，误报「平台打不开」 | 先探测对外地址，访问不通就退回内部地址，并在报告中注明（决策 12） |
 | 14 | 预置工具按租户各存一份，分类是 18 个，不是清单写的 19 个 | 探针误报缺失 | APP-002 按租户逐个比对 |
 
 ---
@@ -219,6 +240,8 @@
 | `PATCH /api/v1/onboarding/settings` | HTTP，白名单键合并 | 引导 |
 | `POST/GET /api/v1/selfcheck/runs`、`/runs/{id}`、`/runs/{id}/report`、`/runs/{id}/cancel`、`/runs/{id}/browser-results`、`WS /api/v1/selfcheck/ws-ping` | HTTP / WS | 自检页 |
 | 检查项编号 | 与 `docs/deploy-checklist/` 一致 | QA 的 CI 脚本、验收清单 |
+| 界面冒烟 `ctx` 约定（决策 12） | Python 函数签名 | QA 的界面脚本（产品内和 CI 共用） |
+| 前端 `data-testid` | DOM 属性 | 界面冒烟脚本；删改需同步 QA |
 | 错误码 282xx | 28201 已有运行在进行、28202 不是全局超管、28203 存在同名非系统用户 `selfcheck_bot`、28204 运行不存在 | 前端 |
 
 ### 6.2 依赖别人的
