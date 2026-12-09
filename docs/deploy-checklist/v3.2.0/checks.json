@@ -77,6 +77,7 @@
   "items": [
     {
       "id": "INF-001",
+      "title": "平台各项服务都在运行",
       "feature": "Compose 全部常驻服务处于 running/healthy，一次性初始化容器成功退出",
       "domain": "基础设施与部署",
       "level": "必备",
@@ -112,6 +113,7 @@
     },
     {
       "id": "INF-002",
+      "title": "平台接口能正常访问",
       "feature": "后端 API 进程存活（/health）且能经 nginx 对外提供业务接口（/api/v1/env）",
       "domain": "基础设施与部署",
       "level": "必备",
@@ -136,6 +138,7 @@
     },
     {
       "id": "INF-003",
+      "title": "数据库结构已升级到当前版本",
       "feature": "首次安装初始化与 Alembic 迁移已执行到 head",
       "domain": "基础设施与部署",
       "level": "必备",
@@ -162,6 +165,7 @@
     },
     {
       "id": "INF-004",
+      "title": "数据库能连上并可读写",
       "feature": "MySQL 可连接、可读写，连接数与字符集符合要求",
       "domain": "基础设施与部署",
       "level": "必备",
@@ -186,6 +190,7 @@
     },
     {
       "id": "INF-005",
+      "title": "Redis 能连上并可读写",
       "feature": "Redis 可认证读写（缓存 db1、Celery broker db2）",
       "domain": "基础设施与部署",
       "level": "必备",
@@ -210,6 +215,7 @@
     },
     {
       "id": "INF-006",
+      "title": "文件存储可用且存储桶已建好",
       "feature": "MinIO 存活且业务 bucket（bisheng、tmp-dir）已创建并带正确策略",
       "domain": "基础设施与部署",
       "level": "必备",
@@ -236,6 +242,7 @@
     },
     {
       "id": "INF-007",
+      "title": "向量库能正常存取数据",
       "feature": "Milvus（含 etcd、MinIO 依赖）健康且能建集合、写入、查询、删除",
       "domain": "基础设施与部署",
       "level": "必备",
@@ -259,6 +266,7 @@
     },
     {
       "id": "INF-008",
+      "title": "全文检索服务能正常存取数据",
       "feature": "Elasticsearch 集群健康且能建索引、写入、检索、删除（RAG 关键词召回与统计）",
       "domain": "基础设施与部署",
       "level": "必备",
@@ -282,6 +290,7 @@
     },
     {
       "id": "INF-009",
+      "title": "权限服务已启动并完成初始化",
       "feature": "OpenFGA 服务存活，bisheng Store 与授权模型已初始化",
       "domain": "基础设施与部署",
       "level": "必备",
@@ -308,6 +317,7 @@
     },
     {
       "id": "INF-010",
+      "title": "各后台进程已接上权限服务",
       "feature": "各进程权限运行时就绪（API/Celery/Linsight 三类心跳都在）",
       "domain": "基础设施与部署",
       "level": "必备",
@@ -336,6 +346,7 @@
     },
     {
       "id": "INF-011",
+      "title": "后台任务进程在线",
       "feature": "Celery worker 在线并订阅全部队列（knowledge_celery、ocr_celery、workflow_celery、celery）",
       "domain": "基础设施与部署",
       "level": "必备",
@@ -363,6 +374,7 @@
     },
     {
       "id": "INF-012",
+      "title": "定时任务在运行",
       "feature": "Celery beat 定时调度在运行（权限补偿、知识库恢复、情报订阅轮询等）",
       "domain": "基础设施与部署",
       "level": "必备",
@@ -390,6 +402,7 @@
     },
     {
       "id": "INF-013",
+      "title": "深度研究后台进程在运行",
       "feature": "深度研究（Linsight）worker 存活并消费任务队列",
       "domain": "基础设施与部署",
       "level": "必备",
@@ -416,6 +429,7 @@
     },
     {
       "id": "INF-014",
+      "title": "代码执行沙箱能连上",
       "feature": "代码执行沙箱 runner 可达、令牌正确、可建会话",
       "domain": "基础设施与部署",
       "level": "必备",
@@ -441,6 +455,7 @@
     },
     {
       "id": "INF-015",
+      "title": "服务器内存充足，服务没有反复重启",
       "feature": "宿主内存充足，无容器 OOM 或频繁重启",
       "domain": "基础设施与部署",
       "level": "必备",
@@ -462,6 +477,7 @@
     },
     {
       "id": "INF-016",
+      "title": "数据盘空间充足",
       "feature": "数据目录磁盘水位安全（ES/MinIO/Milvus/MySQL/日志）",
       "domain": "基础设施与部署",
       "level": "必备",
@@ -482,6 +498,7 @@
     },
     {
       "id": "INF-017",
+      "title": "商业版许可有效且网关在线",
       "feature": "Gateway 网关许可有效并在线",
       "domain": "基础设施与部署",
       "level": "可选",
@@ -507,6 +524,7 @@
     },
     {
       "id": "INF-018",
+      "title": "托管应用的运行环境已就绪",
       "feature": "托管应用运行时层（runtime-manager、app-proxy、egress-proxy、docker-socket-proxy）就绪",
       "domain": "基础设施与部署",
       "level": "可选",
@@ -519,7 +537,7 @@
       ],
       "est_seconds": 5,
       "ops_key": "app_runtime.enabled / manager_base_url",
-      "fix_hint": "应用托管运行层未就绪，托管应用无法部署。请运维检查 runtime-manager、app-proxy、egress-proxy 容器；不用应用工场可以关闭 app_runtime。",
+      "fix_hint": "托管应用的运行组件没有就绪，托管应用无法部署。请运维检查 runtime-manager、app-proxy、egress-proxy 容器；不用应用工场可以关闭 app_runtime.enabled。",
       "check": "仅 settings.app_runtime.enabled 为 true 时执行：调用 orchestrator_client.runtime_status()（GET manager /v1/runtime/status，manager 挂了也返回 200 且 backend_available=false）；判定 backend_available=true 且返回的预检项全部通过。待核实：返回结构里预检项的字段名，以及 bisheng-apps 网络 internal 是否包含在预检项里。",
       "writes": "",
       "reason": "",
@@ -531,6 +549,7 @@
     },
     {
       "id": "INF-019",
+      "title": "模型微调服务能连上",
       "feature": "模型微调服务 ft_server 存活",
       "domain": "基础设施与部署",
       "level": "可选",
@@ -554,6 +573,7 @@
     },
     {
       "id": "INF-020",
+      "title": "达梦数据库能连上",
       "feature": "DM8（达梦）数据库形态连通与 OpenFGA 达梦镜像",
       "domain": "基础设施与部署",
       "level": "可选",
@@ -579,6 +599,7 @@
     },
     {
       "id": "INF-021",
+      "title": "Kubernetes 部署已全部就绪",
       "feature": "Helm 形态初始化 Job 完成、各 Deployment 就绪",
       "domain": "基础设施与部署",
       "level": "可选",
@@ -599,6 +620,7 @@
     },
     {
       "id": "INF-022",
+      "title": "定时任务只有一个实例在跑",
       "feature": "Celery beat 全局只有一个实例",
       "domain": "基础设施与部署",
       "level": "可选",
@@ -624,6 +646,7 @@
     },
     {
       "id": "INF-023",
+      "title": "首次启动的预置数据完整",
       "feature": "首次启动预置数据写入完整（角色、默认租户、根部门、模板、预置工具、系统配置 initdb_config）",
       "domain": "基础设施与部署",
       "level": "必备",
@@ -651,6 +674,7 @@
     },
     {
       "id": "INF-024",
+      "title": "文件下载地址与入口配置一致",
       "feature": "MinIO 公开访问地址 sharepoint 与入口 nginx Host 头一致",
       "domain": "基础设施与部署",
       "level": "必备",
@@ -676,6 +700,7 @@
     },
     {
       "id": "INF-025",
+      "title": "各中间件的账号密码正确",
       "feature": "中间件凭据一键在线校验（MySQL/Redis/MinIO/ES/Milvus 用配置中的真实凭据新建连接）",
       "domain": "基础设施与部署",
       "level": "必备",
@@ -700,6 +725,7 @@
     },
     {
       "id": "INF-026",
+      "title": "密钥文件已挂载且能解密配置",
       "feature": "外置 Fernet 密钥文件（keyring）已挂载，config.yaml 中 encrypt(...) 凭据可解密",
       "domain": "基础设施与部署",
       "level": "必备",
@@ -726,6 +752,7 @@
     },
     {
       "id": "INF-027",
+      "title": "前端、后端和沙箱的版本配套",
       "feature": "后端、前端、沙箱镜像版本配套",
       "domain": "基础设施与部署",
       "level": "必备",
@@ -746,6 +773,7 @@
     },
     {
       "id": "INF-028",
+      "title": "防火墙没有拦截平台接口",
       "feature": "客户 WAF 不拦截路径含 config 的存量接口（登录页品牌、工作台配置、频道/桌面端配置）",
       "domain": "基础设施与部署",
       "level": "必备",
@@ -760,7 +788,7 @@
       ],
       "est_seconds": 0,
       "ops_key": null,
-      "fix_hint": "请客户网络管理员在 WAF 上放行路径含 config 的平台接口（清单见 test_route_path_naming.py）。",
+      "fix_hint": "请客户网络管理员在防火墙（WAF）上放行平台地址下路径里带 config 的接口，包括登录页品牌、工作台配置、频道配置和桌面端配置接口。",
       "check": "",
       "writes": "",
       "reason": "需要从客户终端网络经过 WAF 的真实入口发请求，自检进程在 WAF 之内，看不到这段网络路径。",
@@ -768,6 +796,7 @@
     },
     {
       "id": "INF-029",
+      "title": "宿主机上的配置文件与版本配套",
       "feature": "宿主机挂载的 entrypoint.sh、nginx.conf、conf.d 与镜像版本配套",
       "domain": "基础设施与部署",
       "level": "必备",
@@ -789,6 +818,7 @@
     },
     {
       "id": "INF-030",
+      "title": "所有后台进程都能访问模型服务",
       "feature": "所有执行进程所在容器都能访问外部模型服务与解析服务（不只 backend）",
       "domain": "基础设施与部署",
       "level": "必备",
@@ -817,6 +847,7 @@
     },
     {
       "id": "INF-031",
+      "title": "Redis 版本不低于 7",
       "feature": "客户自备 Redis 版本 ≥7（DSH 用量调度依赖 Stream 消费组 lag）",
       "domain": "基础设施与部署",
       "level": "可选",
@@ -842,6 +873,7 @@
     },
     {
       "id": "INF-032",
+      "title": "统计用的检索服务能连上",
       "feature": "独立统计 ES（telemetry_elasticsearch）可连通",
       "domain": "基础设施与部署",
       "level": "可选",
@@ -866,6 +898,7 @@
     },
     {
       "id": "INF-033",
+      "title": "扫描件识别队列有进程处理",
       "feature": "独立 OCR 解析队列有专属 worker",
       "domain": "基础设施与部署",
       "level": "可选",
@@ -890,6 +923,7 @@
     },
     {
       "id": "INF-034",
+      "title": "通过域名或 HTTPS 访问时能登录",
       "feature": "外层 HTTPS/域名反代下登录来源校验通过（platform_auth.public_origin / allowed_browser_origins）",
       "domain": "基础设施与部署",
       "level": "可选",
@@ -914,6 +948,7 @@
     },
     {
       "id": "INF-035",
+      "title": "沙箱的出网限制已生效",
       "feature": "沙箱 runner 宿主机出口策略已应用",
       "domain": "基础设施与部署",
       "level": "可选",
@@ -934,6 +969,7 @@
     },
     {
       "id": "INF-036",
+      "title": "在线编辑 Office 文档的服务可用",
       "feature": "OnlyOffice 文档服务可用且 office_url 已改为浏览器可达地址",
       "domain": "基础设施与部署",
       "level": "可选",
@@ -958,6 +994,7 @@
     },
     {
       "id": "INF-037",
+      "title": "前置代理的上传大小和超时设置合适",
       "feature": "外层反代的上传大小、读超时、流式缓冲参数与平台内置 nginx 一致",
       "domain": "基础设施与部署",
       "level": "可选",
@@ -970,7 +1007,7 @@
       ],
       "est_seconds": 0,
       "ops_key": null,
-      "fix_hint": "请客户运维把外层代理的上传上限调到 1024m 以上、读超时调到 300 秒以上，并对流式接口关闭缓冲。",
+      "fix_hint": "请客户运维把平台前面的代理的上传上限调到 1024m 以上、读超时调到 300 秒以上，并对流式接口关闭缓冲。",
       "check": "",
       "writes": "",
       "reason": "外层代理在客户网络入口上，自检进程在其之内；验证 413、SSE 缓冲、长连接超时都必须从客户入口外侧发请求。",
@@ -978,6 +1015,7 @@
     },
     {
       "id": "INF-038",
+      "title": "Cookie 设置与访问方式匹配",
       "feature": "Cookie 安全属性与访问协议匹配（secure/samesite/domain）",
       "domain": "基础设施与部署",
       "level": "可选",
@@ -1002,6 +1040,7 @@
     },
     {
       "id": "INF-039",
+      "title": "多台服务器共用同一份文件目录",
       "feature": "backend 与 worker 的 /app/data 在多节点时指向共享存储",
       "domain": "基础设施与部署",
       "level": "可选",
@@ -1027,6 +1066,7 @@
     },
     {
       "id": "INF-040",
+      "title": "文件能上传并能在浏览器下载",
       "feature": "文件经平台上传到 MinIO 并能通过入口 /object/ 下载（端到端读写）",
       "domain": "基础设施与部署",
       "level": "必备",
@@ -1055,6 +1095,7 @@
     },
     {
       "id": "INF-041",
+      "title": "后台任务没有持续积压",
       "feature": "Celery 队列无持续积压（任务真的被消费）",
       "domain": "基础设施与部署",
       "level": "必备",
@@ -1079,6 +1120,7 @@
     },
     {
       "id": "INF-042",
+      "title": "管理端和用户端页面能打开",
       "feature": "管理端与用户端 SPA 可访问，静态资源正常",
       "domain": "基础设施与部署",
       "level": "必备",
@@ -1099,6 +1141,7 @@
     },
     {
       "id": "INF-043",
+      "title": "页面的接口和实时连接转发正确",
       "feature": "nginx 对 /api 与 /workspace/api 反代正确且支持 WebSocket 升级",
       "domain": "基础设施与部署",
       "level": "必备",
@@ -1121,6 +1164,7 @@
     },
     {
       "id": "INF-044",
+      "title": "浏览器能读取平台存储的图片和文件",
       "feature": "浏览器访问对象的桶准入接口可用（nginx /object/ 依赖 backend /api/v1/storage/browser-bucket）",
       "domain": "基础设施与部署",
       "level": "必备",
@@ -1145,6 +1189,7 @@
     },
     {
       "id": "IAM-001",
+      "title": "权限变更没有积压",
       "feature": "失败权限 tuple 补偿队列无积压",
       "domain": "账号·组织·权限·审批",
       "level": "必备",
@@ -1164,7 +1209,7 @@
       ],
       "est_seconds": 2,
       "ops_key": null,
-      "fix_hint": "如果有 dead 行，先确认 OpenFGA 正常，再让运维检查 Beat 与 default worker 是否在跑；dead 行需按 error_message 排查后人工重放。",
+      "fix_hint": "有权限变更没有写进权限服务，相关用户的授权不会生效。请先确认权限服务（OpenFGA）正常，再请运维检查定时任务（beat）和 default 队列 worker 是否在跑；多次重试仍失败的记录，请运维按记录里的报错逐条处理。",
       "check": "在 bypass_tenant_filter() 下查 failed_tuple：status='dead' 的行数，以及 status='pending' 且 create_time 早于 5 分钟前的行数（Beat 每 30 秒调 retry_failed_tuples 重试，max_retries 默认 3）。判定：dead=0 且无超过 5 分钟的 pending 为通过；有 dead 为失败；只有新近 pending 为警告。用“超过 5 分钟”代替原步骤的“等 60 秒再查”，探针不需要等待。status 枚举已核实为 pending|succeeded|dead。",
       "writes": "",
       "reason": "",
@@ -1178,6 +1223,7 @@
     },
     {
       "id": "IAM-002",
+      "title": "审批没有卡住的异常单",
       "feature": "审批异常队列无积压（无审批人、无分支、执行失败）",
       "domain": "账号·组织·权限·审批",
       "level": "必备",
@@ -1201,6 +1247,7 @@
     },
     {
       "id": "IAM-003",
+      "title": "已有超级管理员账号",
       "feature": "首个管理员账号已经创建（第一个注册的用户 user_id=1 自动成为超级管理员）",
       "domain": "账号·组织·权限·审批",
       "level": "必备",
@@ -1227,6 +1274,7 @@
     },
     {
       "id": "IAM-004",
+      "title": "登录页能生成验证码",
       "feature": "登录前置：RSA 公钥与验证码可以生成（依赖 Redis）",
       "domain": "账号·组织·权限·审批",
       "level": "必备",
@@ -1253,6 +1301,7 @@
     },
     {
       "id": "IAM-005",
+      "title": "登录来源地址配置正确",
       "feature": "浏览器登录的 Origin 校验与客户实际访问地址一致（platform_auth）",
       "domain": "账号·组织·权限·审批",
       "level": "必备",
@@ -1279,6 +1328,7 @@
     },
     {
       "id": "IAM-006",
+      "title": "审批场景已预置并启用",
       "feature": "审批场景预置并启用（频道订阅、知识空间加入、应用发布）",
       "domain": "账号·组织·权限·审批",
       "level": "必备",
@@ -1292,7 +1342,7 @@
       ],
       "est_seconds": 2,
       "ops_key": null,
-      "fix_hint": "如果缺场景，到「审批中心 → 场景配置」补齐，或让运维对该租户重跑 seed_approval_scenarios_for_tenant。",
+      "fix_hint": "如果缺场景，到「审批中心 → 场景配置」补齐，或请运维对该租户重新执行审批场景初始化脚本 seed_approval_scenarios_for_tenant。",
       "check": "对每个活跃租户调 ApprovalScenarioRepository.list_scenarios(tenant_id)，确认 channel_subscribe_request、knowledge_space_subscribe_request、app_publish_request 三个场景存在且 enabled=True；再用 ApprovalScenarioAdminService.list_routes / list_flows 和节点查询确认每个场景至少 1 条分支、1 个流程、1 个节点。menu_access_request 不在默认 seed 中，缺失不报错。",
       "writes": "",
       "reason": "",
@@ -1306,6 +1356,7 @@
     },
     {
       "id": "IAM-007",
+      "title": "自助注册开关符合预期",
       "feature": "自助注册开关与交付预期一致",
       "domain": "账号·组织·权限·审批",
       "level": "必备",
@@ -1329,6 +1380,7 @@
     },
     {
       "id": "IAM-008",
+      "title": "多租户开关符合预期",
       "feature": "多租户开关与交付形态一致",
       "domain": "账号·组织·权限·审批",
       "level": "可选",
@@ -1354,6 +1406,7 @@
     },
     {
       "id": "IAM-009",
+      "title": "商业版许可证状态正常",
       "feature": "商业版标志与许可证状态",
       "domain": "账号·组织·权限·审批",
       "level": "可选",
@@ -1380,6 +1433,7 @@
     },
     {
       "id": "IAM-010",
+      "title": "统一登录的签名密钥已配置",
       "feature": "网关 SSO 与登录同步 HMAC 密钥配置",
       "domain": "账号·组织·权限·审批",
       "level": "可选",
@@ -1408,6 +1462,7 @@
     },
     {
       "id": "IAM-011",
+      "title": "组织架构同步配置可用",
       "feature": "组织同步源配置（飞书、钉钉、企业微信、通用 API）",
       "domain": "账号·组织·权限·审批",
       "level": "可选",
@@ -1436,6 +1491,7 @@
     },
     {
       "id": "IAM-012",
+      "title": "密码安全策略已按要求设置",
       "feature": "密码安全策略（过期、错误次数锁定、多点登录）",
       "domain": "账号·组织·权限·审批",
       "level": "可选",
@@ -1460,6 +1516,7 @@
     },
     {
       "id": "IAM-013",
+      "title": "默认配额够首批用户使用",
       "feature": "默认角色配额与租户存储配额不阻断首批使用",
       "domain": "账号·组织·权限·审批",
       "level": "可选",
@@ -1486,6 +1543,7 @@
     },
     {
       "id": "IAM-014",
+      "title": "管理员能用账号密码登录",
       "feature": "管理员账号密码登录并获取会话（自动化测试取 token 的入口）",
       "domain": "账号·组织·权限·审批",
       "level": "必备",
@@ -1501,7 +1559,7 @@
       ],
       "est_seconds": 5,
       "ops_key": null,
-      "fix_hint": "如果登录失败，按错误码处理：10609/10611 一类为密码或验证码问题，403 csrf_rejected 看 IAM-005 的 public_origin 配置。",
+      "fix_hint": "如果登录失败，按错误码处理：10609、10611 是密码或验证码问题；提示来源校验失败（csrf_rejected）时，看「登录来源地址配置正确」（IAM-005）一项。",
       "check": "用 IAM-016 创建的临时自检账号走一次密码登录：进程内取 RSA 公钥加密密码；如果 use_captcha 开启，生成验证码后直接从 Redis 读 captcha_key 对应的明文；调 POST /api/v1/auth/login（client_id=bisheng-desktop，native 客户端不校验 Origin，body 返回 access_token），再用该 token 调 GET /api/v1/auth/session 得 200。推荐在进程内用 httpx ASGITransport 调 FastAPI app，以覆盖完整中间件。不用管理员密码（自检程序不知道）。待核实：native token 的携带方式（Authorization: Bearer）。",
       "writes": "创建一条登录会话（refresh token / session 记录、Redis 会话键）。清理：调 logout 撤销会话；账号本身随 IAM-016 清理。",
       "reason": "",
@@ -1513,6 +1571,7 @@
     },
     {
       "id": "IAM-015",
+      "title": "管理员登录后能进入管理后台",
       "feature": "管理员登录后用户信息与菜单正确（管理后台可进入）",
       "domain": "账号·组织·权限·审批",
       "level": "必备",
@@ -1527,7 +1586,7 @@
       ],
       "est_seconds": 1,
       "ops_key": null,
-      "fix_hint": "如果超管菜单为空，检查 OpenFGA 中超管关系与 role_access 菜单数据是否完整（参见 IAM-003、IAM-021）。",
+      "fix_hint": "如果超管菜单为空，先看「已有超级管理员账号」（IAM-003）和「权限规则已发布并可用」（IAM-021）两项；两项都通过仍为空，请运维检查数据库里的角色菜单数据（role_access 表）是否完整。",
       "check": "以发起自检的超管身份，在进程内调 GET /api/v1/user/info 对应的 get_info(login_user)，判定 role=='admin'、web_menu 非空、leaf_tenant_id 有值（单租户为 1）。原步骤中 Playwright 打开后台属于浏览器渲染，不做；超管能打开自检页面本身已说明后台可进入。",
       "writes": "",
       "reason": "",
@@ -1537,6 +1596,7 @@
     },
     {
       "id": "IAM-016",
+      "title": "新建用户能登录并看到菜单",
       "feature": "管理员新建普通用户，普通用户首次登录获得默认角色菜单",
       "domain": "账号·组织·权限·审批",
       "level": "必备",
@@ -1566,6 +1626,7 @@
     },
     {
       "id": "IAM-017",
+      "title": "重置密码和修改密码可用",
       "feature": "管理员重置用户密码、用户自行修改密码",
       "domain": "账号·组织·权限·审批",
       "level": "必备",
@@ -1581,7 +1642,7 @@
       ],
       "est_seconds": 5,
       "ops_key": null,
-      "fix_hint": "如果重置失败，检查新密码是否满足密码强度策略；如果新密码登录失败，检查 Redis 中错误计数键是否残留。",
+      "fix_hint": "如果重置失败，检查新密码是否满足密码强度策略；如果新密码登录时提示错误次数过多，等锁定时间过后再试，或请运维清除 Redis 里该用户的登录失败计数。",
       "check": "对临时自检账号：以超管调 POST /api/v1/user/reset_password（RSA 加密新密码）→ 用新密码登录成功；再以该账号调 POST /api/v1/user/change_password 改一次密码 → 用最新密码登录成功。reset_password 会拒绝对全局超管操作，所以只能用临时账号。待核实：change_password 的入参（user.py:985）。",
       "writes": "修改临时账号密码，写 password_update_time 与审计日志；清理随临时账号停用，不影响真实用户。",
       "reason": "",
@@ -1592,6 +1653,7 @@
     },
     {
       "id": "IAM-018",
+      "title": "能新建部门并设置部门管理员",
       "feature": "部门树可读，新建部门并设置部门管理员（写入 OpenFGA 关系）",
       "domain": "账号·组织·权限·审批",
       "level": "必备",
@@ -1608,7 +1670,7 @@
       ],
       "est_seconds": 8,
       "ops_key": null,
-      "fix_hint": "如果创建成功但管理员不生效，检查 OpenFGA 与 failed_tuple 积压；根部门缺失时让运维检查初始化数据。",
+      "fix_hint": "如果部门建好了但部门管理员不生效，先看「权限变更没有积压」（IAM-001）一项；根部门不存在时，请运维检查首次启动的预置数据。",
       "check": "调 GET 部门根层（department.py:79 /children）确认至少 1 个根部门；以超管在根下创建部门 __selfcheck__dept_<runid>，加入临时账号为成员，PUT /{id}/admins 设其为部门管理员，读 /{id}/admins 确认包含该账号；同时检查 failed_tuple 没有新增 pending/dead（复用 IAM-001）。",
       "writes": "创建 1 个部门及成员、管理员关系（写 MySQL 与 OpenFGA）。清理：DELETE /departments/{id}（软删）后再 DELETE /departments/{id}/purge 彻底删除；成员关系随之清除。待核实：purge 是否同时删除 OpenFGA 中的部门关系元组。",
       "reason": "",
@@ -1622,6 +1684,7 @@
     },
     {
       "id": "IAM-019",
+      "title": "能新建用户组并添加成员",
       "feature": "新建用户组并维护成员（写入 OpenFGA 关系）",
       "domain": "账号·组织·权限·审批",
       "level": "必备",
@@ -1637,7 +1700,7 @@
       ],
       "est_seconds": 5,
       "ops_key": null,
-      "fix_hint": "如果加成员后不生效，检查 OpenFGA 连通与 failed_tuple 积压。",
+      "fix_hint": "如果加成员后不生效，检查权限服务（OpenFGA）是否连通，以及「权限变更没有积压」（IAM-001）一项是否通过。",
       "check": "以超管创建用户组 __selfcheck__group_<runid>（visibility=public），POST /{group_id}/members 加入临时账号，GET /{group_id}/members 确认包含该账号；检查 failed_tuple 无新增积压。待核实：成员接口入参字段名（user_group_member.py:35）。",
       "writes": "创建 1 个用户组与成员关系（MySQL + OpenFGA）。清理：DELETE /api/v1/user-groups/{group_id}。",
       "reason": "",
@@ -1649,6 +1712,7 @@
     },
     {
       "id": "IAM-020",
+      "title": "新建角色后用户能看到对应菜单",
       "feature": "新建角色、分配菜单权限，用户获得对应菜单",
       "domain": "账号·组织·权限·审批",
       "level": "必备",
@@ -1664,7 +1728,7 @@
       ],
       "est_seconds": 8,
       "ops_key": null,
-      "fix_hint": "如果菜单写入后用户看不到，检查 Redis 中用户菜单缓存是否过期、用户是否重新登录。",
+      "fix_hint": "如果分配菜单后用户看不到，让用户退出后重新登录；仍然看不到，请运维检查 Redis 是否正常。",
       "check": "以超管创建角色 __selfcheck__role_<runid>（RoleCreateRequest：role_name 必填，role_type 默认 tenant，menu_ids=['knowledge'] 等），读回菜单与写入一致；把角色授给临时账号（user/role_add 或部门成员接口）；临时账号重新登录后 get_info 的 web_menu 包含新增菜单。",
       "writes": "创建 1 个角色、role_access 菜单行、userrole 绑定。清理：DELETE /api/v1/roles/{id}（会解除绑定，待核实是否同时删 role_access 行）。",
       "reason": "",
@@ -1677,6 +1741,7 @@
     },
     {
       "id": "IAM-021",
+      "title": "权限规则已发布并可用",
       "feature": "权限 Catalog 已发布 CURRENT 版本，权限判定接口可用",
       "domain": "账号·组织·权限·审批",
       "level": "必备",
@@ -1691,7 +1756,7 @@
       ],
       "est_seconds": 2,
       "ops_key": null,
-      "fix_hint": "如果没有 CURRENT 版本，说明权限初始化没跑完：升级环境让运维执行 F048 迁移脚本，全新部署重启 backend 触发 catalog_bootstrap。",
+      "fix_hint": "权限初始化没有完成。全新部署请运维重启 backend，让它自动补齐；从旧版本升级的环境，请运维按升级文档执行权限迁移脚本（F048）。",
       "check": "调 CatalogApi.get_current()（等价 GET /api/v1/permissions/catalog），判定存在且只有 1 个 CURRENT release（全新部署为 f048-initial）；再用 PermissionService.check 做一对 OpenFGA 判定：发起自检的超管对 system:global super_admin 为 True，一个不存在的 user id 为 False。用系统级关系代替原步骤中“超管建知识空间再判定”，不需要写资源。资源级判定由 IAM-022 覆盖。",
       "writes": "",
       "reason": "",
@@ -1705,6 +1770,7 @@
     },
     {
       "id": "IAM-022",
+      "title": "资源授权后对用户生效",
       "feature": "资源授权写入后对被授权用户生效",
       "domain": "账号·组织·权限·审批",
       "level": "必备",
@@ -1721,7 +1787,7 @@
       ],
       "est_seconds": 10,
       "ops_key": null,
-      "fix_hint": "如果授权后用户没有权限，检查 OpenFGA 连通、failed_tuple 积压，以及 Beat 与 default worker 是否在跑。",
+      "fix_hint": "如果授权后用户仍没有权限，检查权限服务（OpenFGA）是否连通、「权限变更没有积压」（IAM-001）一项是否通过，以及定时任务（beat）和 default 队列 worker 是否在跑。",
       "check": "建一个临时资源（名称 __selfcheck__res_<runid>，待核实选哪种资源最轻：知识空间可能依赖 embedding 配置，工作流或助手可能更轻），以超管调 grantable-models 取可授模型，再调 grants:mutate（GrantMutationRequest 需 idempotency_key、expected_resource_version、expected_catalog_release_id、changes[{op, model_key, subject{type:user,id}}]）授给临时账号；以临时账号调 resource_api.get_my_permissions 确认包含所授权限；最后检查 failed_tuple 无新增积压。",
       "writes": "创建 1 个临时资源与授权元组。清理：grants:mutate 撤销授权，再删除临时资源（资源删除会清 OpenFGA 元组，待核实）。",
       "reason": "",
@@ -1736,6 +1802,7 @@
     },
     {
       "id": "IAM-023",
+      "title": "审批通过后业务自动生效",
       "feature": "审批端到端：申请 → 审批人待办 → 通过 → outbox 由 Celery 执行 → 业务生效",
       "domain": "账号·组织·权限·审批",
       "level": "必备",
@@ -1767,6 +1834,7 @@
     },
     {
       "id": "IAM-024",
+      "title": "登录页能显示 Logo 和平台名称",
       "feature": "品牌运行时配置可匿名读取（登录页与工作台的 Logo、名称）",
       "domain": "账号·组织·权限·审批",
       "level": "必备",
@@ -1794,6 +1862,7 @@
     },
     {
       "id": "IAM-025",
+      "title": "用户能申请开通菜单",
       "feature": "菜单权限申请审批（无菜单用户在工作台申请开通）",
       "domain": "账号·组织·权限·审批",
       "level": "可选",
@@ -1825,6 +1894,7 @@
     },
     {
       "id": "IAM-026",
+      "title": "能上传和替换 Logo 等品牌素材",
       "feature": "管理员上传或替换品牌素材（写入 MinIO 公共桶）",
       "domain": "账号·组织·权限·审批",
       "level": "必备",
@@ -1851,6 +1921,7 @@
     },
     {
       "id": "IAM-027",
+      "title": "子租户能挂载并登录",
       "feature": "挂载子租户、设置租户管理员、子租户用户登录",
       "domain": "账号·组织·权限·审批",
       "level": "可选",
@@ -1877,6 +1948,7 @@
     },
     {
       "id": "IAM-028",
+      "title": "登录页显示第三方登录入口",
       "feature": "登录页第三方登录入口（SSO、企业微信、LDAP）",
       "domain": "账号·组织·权限·审批",
       "level": "可选",
@@ -1901,6 +1973,7 @@
     },
     {
       "id": "IAM-029",
+      "title": "网关能推送组织架构",
       "feature": "网关推送组织架构（部门批量同步、企业微信组织同步）",
       "domain": "账号·组织·权限·审批",
       "level": "可选",
@@ -1928,6 +2001,7 @@
     },
     {
       "id": "IAM-030",
+      "title": "平台对外的身份认证服务可用",
       "feature": "平台作为 OIDC 身份提供方：元数据与 JWKS 可访问",
       "domain": "账号·组织·权限·审批",
       "level": "可选",
@@ -1954,6 +2028,7 @@
     },
     {
       "id": "IAM-031",
+      "title": "第三方应用能通过平台授权登录",
       "feature": "OAuth2 客户端注册与授权码流程",
       "domain": "账号·组织·权限·审批",
       "level": "可选",
@@ -1984,6 +2059,7 @@
     },
     {
       "id": "IAM-032",
+      "title": "深度研究邀请码可用",
       "feature": "深度研究邀请码（限制使用次数）",
       "domain": "账号·组织·权限·审批",
       "level": "可选",
@@ -2013,6 +2089,7 @@
     },
     {
       "id": "IAM-033",
+      "title": "用户端二次验证登录可用",
       "feature": "用户端二次验证（2FA）登录流程",
       "domain": "账号·组织·权限·审批",
       "level": "可选",
@@ -2035,6 +2112,7 @@
     },
     {
       "id": "MDL-001",
+      "title": "前端能读取平台基础配置",
       "feature": "前端环境配置接口 /env 可匿名访问且反映开关",
       "domain": "模型与系统配置",
       "level": "必备",
@@ -2047,7 +2125,7 @@
       ],
       "est_seconds": 1,
       "ops_key": null,
-      "fix_hint": "如果 version 和交付版本不一致，请运维重新拉取镜像并重启 backend；如果 /env 报错，检查 backend 日志中的配置读取异常。",
+      "fix_hint": "前端读不到平台基础配置，或版本号与交付版本不一致。请运维重新拉取镜像并重启 backend，再查看 backend 日志里读取配置的报错。",
       "check": "进程内直接调用 api/v1/endpoints.get_env() 与 get_version()（或 loopback GET /api/v1/env），断言返回含 uns_support、enable_etl4lm、pro、version、workflow.code_node_enabled；记录 version 与 BISHENG_PRO 实际值供报告展示。多节点时由每个 backend 实例各自上报 version，不一致即判失败。经 nginx 3001/4001 匿名可达这一段产品内看不到，但管理员能打开自检页本身已证明浏览器→nginx→backend 通路可用。待核实：『交付版本』的比对基准从哪里取（前端构建号还是发版清单）",
       "writes": "",
       "reason": "",
@@ -2058,6 +2136,7 @@
     },
     {
       "id": "MDL-002",
+      "title": "文档解析服务能调通",
       "feature": "ETL4LM 解析服务可调通（OCR/版式/表格）",
       "domain": "模型与系统配置",
       "level": "可选",
@@ -2087,6 +2166,7 @@
     },
     {
       "id": "MDL-003",
+      "title": "至少有一个能用的对话模型",
       "feature": "至少有一个已上线、探测状态正常的 LLM 模型",
       "domain": "模型与系统配置",
       "level": "必备",
@@ -2114,6 +2194,7 @@
     },
     {
       "id": "MDL-004",
+      "title": "至少有一个能用的 Embedding 模型",
       "feature": "至少有一个可调通的 Embedding 模型",
       "domain": "模型与系统配置",
       "level": "必备",
@@ -2142,6 +2223,7 @@
     },
     {
       "id": "MDL-005",
+      "title": "系统默认模型都已正确设置",
       "feature": "系统模型设置总体诊断（所有默认模型槽位引用有效）",
       "domain": "模型与系统配置",
       "level": "必备",
@@ -2169,6 +2251,7 @@
     },
     {
       "id": "MDL-006",
+      "title": "知识库默认 Embedding 模型已设置",
       "feature": "知识库默认 Embedding 模型已配置",
       "domain": "模型与系统配置",
       "level": "必备",
@@ -2197,6 +2280,7 @@
     },
     {
       "id": "MDL-007",
+      "title": "文件解析服务已配置",
       "feature": "文档解析服务（ETL4LM/MinerU/MinerU v4/PaddleOCR/MiniCPM-OCR）已配置并对前端生效",
       "domain": "模型与系统配置",
       "level": "必备",
@@ -2223,6 +2307,7 @@
     },
     {
       "id": "MDL-008",
+      "title": "工作台可选模型和默认模型已设置",
       "feature": "工作台（日常对话）可选模型列表与默认对话模型",
       "domain": "模型与系统配置",
       "level": "必备",
@@ -2251,6 +2336,7 @@
     },
     {
       "id": "MDL-009",
+      "title": "深度研究默认模型已设置",
       "feature": "深度研究（Linsight）默认执行模型",
       "domain": "模型与系统配置",
       "level": "必备",
@@ -2279,6 +2365,7 @@
     },
     {
       "id": "MDL-010",
+      "title": "助手默认模型已设置",
       "feature": "助手默认推理模型列表",
       "domain": "模型与系统配置",
       "level": "必备",
@@ -2306,6 +2393,7 @@
     },
     {
       "id": "MDL-011",
+      "title": "工作流默认模型已设置",
       "feature": "工作流默认模型",
       "domain": "模型与系统配置",
       "level": "必备",
@@ -2332,6 +2420,7 @@
     },
     {
       "id": "MDL-012",
+      "title": "系统配置格式正确",
       "feature": "系统设置 YAML 可读、为合法 YAML、关键段存在",
       "domain": "模型与系统配置",
       "level": "必备",
@@ -2356,6 +2445,7 @@
     },
     {
       "id": "MDL-013",
+      "title": "工作台各页面已完成配置",
       "feature": "工作台各页配置可读（日常/深度研究/订阅/知识空间）且非内置兜底",
       "domain": "模型与系统配置",
       "level": "必备",
@@ -2382,6 +2472,7 @@
     },
     {
       "id": "MDL-014",
+      "title": "文件摘要和标签模型已设置",
       "feature": "知识库文件摘要/自动标签模型（extract_title_model_id）",
       "domain": "模型与系统配置",
       "level": "可选",
@@ -2408,6 +2499,7 @@
     },
     {
       "id": "MDL-015",
+      "title": "音视频转写模型已设置",
       "feature": "知识库音视频转写 ASR 模型",
       "domain": "模型与系统配置",
       "level": "可选",
@@ -2434,6 +2526,7 @@
     },
     {
       "id": "MDL-016",
+      "title": "读图模型已设置",
       "feature": "读图模型（多模态 image_read_model）",
       "domain": "模型与系统配置",
       "level": "可选",
@@ -2460,6 +2553,7 @@
     },
     {
       "id": "MDL-017",
+      "title": "长期记忆整理模型已设置",
       "feature": "长期记忆整理模型",
       "domain": "模型与系统配置",
       "level": "可选",
@@ -2486,6 +2580,7 @@
     },
     {
       "id": "MDL-018",
+      "title": "助手画像优化模型已设置",
       "feature": "助手画像自动优化模型（auto_llm）",
       "domain": "模型与系统配置",
       "level": "可选",
@@ -2512,6 +2607,7 @@
     },
     {
       "id": "MDL-019",
+      "title": "评测默认模型已设置",
       "feature": "评测默认模型",
       "domain": "模型与系统配置",
       "level": "必备",
@@ -2537,6 +2633,7 @@
     },
     {
       "id": "MDL-020",
+      "title": "工作台日常对话能正常回复",
       "feature": "工作台日常对话端到端调通（默认模型真实回复）",
       "domain": "模型与系统配置",
       "level": "必备",
@@ -2553,7 +2650,7 @@
       ],
       "est_seconds": 30,
       "ops_key": null,
-      "fix_hint": "如果默认对话模型探测正常但这里失败，查看 backend 日志中的对话报错；报 Monthly token limit 时到积分设置给用户分配额度。",
+      "fix_hint": "如果默认对话模型在「模型管理」里测试正常但这里失败，请运维查看 backend 日志里的对话报错；提示 Monthly token limit 时，到积分设置给用户分配额度。",
       "check": "用自检临时普通用户调用 workstation/domain/services/chat_service.stream_chat_completion(request, APIChatCompletion(model=chat_default_model_id, text='你好，回复OK', isCreatedByUser=True), login_user)，消费完整 SSE 流，判定收到非空回复、无 error 事件。不传 memory_register，避免登记长期记忆。待核实：该函数依赖 Request 对象，产品内需构造 Request 或走 loopback HTTP；开启 DSH 积分时临时用户需有额度。",
       "writes": "创建 __selfcheck__ 用户名下的 message_session 与 chat_message、标题生成后台任务改写会话名、审计日志与模型调用计量。清理：用 chat_session/domain/chat.delete_session 删除会话（再删除临时用户）；审计和计量记录保留。",
       "reason": "",
@@ -2565,6 +2662,7 @@
     },
     {
       "id": "MDL-021",
+      "title": "工作台配置能保存",
       "feature": "工作台配置保存",
       "domain": "模型与系统配置",
       "level": "必备",
@@ -2593,6 +2691,7 @@
     },
     {
       "id": "MDL-022",
+      "title": "Rerank 模型能调通",
       "feature": "Rerank 模型可调通",
       "domain": "模型与系统配置",
       "level": "可选",
@@ -2618,6 +2717,7 @@
     },
     {
       "id": "MDL-023",
+      "title": "新增服务商后模型自动初始化",
       "feature": "新增服务商时模型初始化校验与默认槽位自动回填",
       "domain": "模型与系统配置",
       "level": "可选",
@@ -2632,7 +2732,7 @@
       ],
       "est_seconds": 0,
       "ops_key": null,
-      "fix_hint": "在测试环境用 QA 用例覆盖；生产环境只对已有模型做探测（MDL-003/004）。",
+      "fix_hint": "这一项不能在生产环境自动验证。请在测试环境新增一个模型服务商，确认模型能测试通过、系统默认模型会自动填上。",
       "check": "",
       "writes": "",
       "reason": "新增服务商会触发默认槽位自动回填（add_llm_server_hook → set_default_model），在客户环境会把真实空槽位指向临时模型，删除后留下失效引用，无法干净清理；其设计前提是全新环境。另外新手配置引导本身就是走这条『添加服务商』链路，引导成功即已验证。只读的 models/discover 可并入 MDL-003 作为补充。",
@@ -2643,6 +2743,7 @@
     },
     {
       "id": "MDL-024",
+      "title": "QA 相似问生成模型已设置",
       "feature": "QA 知识库相似问生成模型",
       "domain": "模型与系统配置",
       "level": "必备",
@@ -2668,6 +2769,7 @@
     },
     {
       "id": "MDL-025",
+      "title": "会话标题生成模型已设置",
       "feature": "会话标题生成模型",
       "domain": "模型与系统配置",
       "level": "可选",
@@ -2694,6 +2796,7 @@
     },
     {
       "id": "MDL-026",
+      "title": "工作台语音输入可用",
       "feature": "工作台语音输入 ASR（文件转写）",
       "domain": "模型与系统配置",
       "level": "可选",
@@ -2719,6 +2822,7 @@
     },
     {
       "id": "MDL-027",
+      "title": "工作台实时语音识别可用",
       "feature": "工作台实时语音识别（ASR 流式 WebSocket）",
       "domain": "模型与系统配置",
       "level": "可选",
@@ -2745,6 +2849,7 @@
     },
     {
       "id": "MDL-028",
+      "title": "工作台语音朗读可用",
       "feature": "工作台语音朗读 TTS",
       "domain": "模型与系统配置",
       "level": "可选",
@@ -2770,6 +2875,7 @@
     },
     {
       "id": "MDL-029",
+      "title": "前端全局配置能读写",
       "feature": "前端全局配置（web/config）读写",
       "domain": "模型与系统配置",
       "level": "必备",
@@ -2782,7 +2888,7 @@
       ],
       "est_seconds": 1,
       "ops_key": null,
-      "fix_hint": "读取失败时检查数据库 config 表是否可访问。",
+      "fix_hint": "前端全局配置读写失败，通常是数据库异常。请运维检查数据库连接，并查看 backend 日志里的报错。",
       "check": "ConfigDao.get_config(ConfigKeyEnum.WEB_CONFIG) 读取，判定不报错（值可为空）。写回会改真实配置并写审计，不做；ConfigDao 写库能力由其它 smoke 项覆盖。",
       "writes": "",
       "reason": "",
@@ -2792,6 +2898,7 @@
     },
     {
       "id": "MDL-030",
+      "title": "敏感词策略能读写",
       "feature": "敏感词策略读写（知识空间文件解析/频道文章/工作台对话）",
       "domain": "模型与系统配置",
       "level": "可选",
@@ -2816,6 +2923,7 @@
     },
     {
       "id": "MDL-031",
+      "title": "应用表单变量能保存",
       "feature": "应用表单变量读写",
       "domain": "模型与系统配置",
       "level": "必备",
@@ -2843,6 +2951,7 @@
     },
     {
       "id": "KB-001",
+      "title": "能转换 doc、ppt、wps 等旧格式",
       "feature": "backend 和 worker 镜像内有 LibreOffice（doc/ppt/wps/dps/et 转换依赖它）",
       "domain": "知识库与文件处理",
       "level": "必备",
@@ -2868,6 +2977,7 @@
     },
     {
       "id": "KB-002",
+      "title": "桌面端能检索知识库",
       "feature": "桌面端 Work 知识检索接口 /knowledge/space/retrieve（受隐藏工具「知识库检索」开关控制）",
       "domain": "知识库与文件处理",
       "level": "可选",
@@ -2894,6 +3004,7 @@
     },
     {
       "id": "KB-003",
+      "title": "音视频文件能转写入库",
       "feature": "音视频文件转写入库（mp3/wav/m4a/mp4 等）",
       "domain": "知识库与文件处理",
       "level": "可选",
@@ -2920,6 +3031,7 @@
     },
     {
       "id": "KB-004",
+      "title": "文件解析后能自动生成摘要和标签",
       "feature": "解析后自动生成摘要和自动标签",
       "domain": "知识库与文件处理",
       "level": "可选",
@@ -2947,6 +3059,7 @@
     },
     {
       "id": "KB-005",
+      "title": "文件版本管理可用",
       "feature": "文件版本管理",
       "domain": "知识库与文件处理",
       "level": "可选",
@@ -2971,6 +3084,7 @@
     },
     {
       "id": "KB-006",
+      "title": "能用 AI 生成相似问",
       "feature": "AI 生成相似问",
       "domain": "知识库与文件处理",
       "level": "必备",
@@ -2997,6 +3111,7 @@
     },
     {
       "id": "KB-007",
+      "title": "应用评测任务可用",
       "feature": "应用评测任务（上传 CSV，评测模型打分）",
       "domain": "知识库与文件处理",
       "level": "必备",
@@ -3023,6 +3138,7 @@
     },
     {
       "id": "KB-008",
+      "title": "知识库文件公平调度配置正确",
       "feature": "知识库文件公平调度开启时，并发配置与 worker 并发一致且 beat 在线",
       "domain": "知识库与文件处理",
       "level": "可选",
@@ -3052,6 +3168,7 @@
     },
     {
       "id": "KB-009",
+      "title": "能创建知识空间",
       "feature": "创建知识空间",
       "domain": "知识库与文件处理",
       "level": "必备",
@@ -3080,6 +3197,7 @@
     },
     {
       "id": "KB-010",
+      "title": "上传文件后能解析并检索到",
       "feature": "【端到端冒烟】建空间 → 上传 docx → 等待解析成功 → 检索命中",
       "domain": "知识库与文件处理",
       "level": "必备",
@@ -3113,6 +3231,7 @@
     },
     {
       "id": "KB-011",
+      "title": "常见格式的文件都能解析",
       "feature": "多格式解析冒烟：txt / md / html / docx / xlsx / csv / pptx / 文字版 PDF",
       "domain": "知识库与文件处理",
       "level": "必备",
@@ -3138,6 +3257,7 @@
     },
     {
       "id": "KB-012",
+      "title": "扫描件和图片能识别文字",
       "feature": "扫描件 PDF 和图片（png/jpg/jpeg/bmp）OCR 解析",
       "domain": "知识库与文件处理",
       "level": "必备",
@@ -3166,6 +3286,7 @@
     },
     {
       "id": "KB-013",
+      "title": "上传前能预览分段效果",
       "feature": "上传前分段预览（调整切分规则后预览切片）",
       "domain": "知识库与文件处理",
       "level": "必备",
@@ -3192,6 +3313,7 @@
     },
     {
       "id": "KB-014",
+      "title": "解析失败的文件能重试",
       "feature": "解析失败后重试",
       "domain": "知识库与文件处理",
       "level": "必备",
@@ -3218,6 +3340,7 @@
     },
     {
       "id": "KB-015",
+      "title": "文件能预览和下载",
       "feature": "文件预览和下载链接",
       "domain": "知识库与文件处理",
       "level": "必备",
@@ -3247,6 +3370,7 @@
     },
     {
       "id": "KB-016",
+      "title": "分段内容能查看、编辑和删除",
       "feature": "切片查看、编辑、删除（编辑后同步更新 ES 和 Milvus）",
       "domain": "知识库与文件处理",
       "level": "必备",
@@ -3273,6 +3397,7 @@
     },
     {
       "id": "KB-017",
+      "title": "知识空间 AI 问答能回答",
       "feature": "知识空间 AI 问答（文件夹或空间级 RAG：Milvus 和 ES 双路召回，RRF 融合后由 LLM 生成回答）",
       "domain": "知识库与文件处理",
       "level": "必备",
@@ -3303,6 +3428,7 @@
     },
     {
       "id": "KB-018",
+      "title": "回答中的引用能定位到原文",
       "feature": "引用溯源：回答中的引用角标解析出原文片段",
       "domain": "知识库与文件处理",
       "level": "必备",
@@ -3328,6 +3454,7 @@
     },
     {
       "id": "KB-019",
+      "title": "能创建 QA 知识库",
       "feature": "创建 QA 知识库（type=1，需要指定 embedding 模型）",
       "domain": "知识库与文件处理",
       "level": "必备",
@@ -3355,6 +3482,7 @@
     },
     {
       "id": "KB-020",
+      "title": "新增问答对后能检索到",
       "feature": "新增 QA 对后写入向量库，并能检索",
       "domain": "知识库与文件处理",
       "level": "必备",
@@ -3384,6 +3512,7 @@
     },
     {
       "id": "KB-021",
+      "title": "问答对能用 Excel 批量导入",
       "feature": "QA 批量导入（Excel 模板）",
       "domain": "知识库与文件处理",
       "level": "必备",
@@ -3410,6 +3539,7 @@
     },
     {
       "id": "KB-022",
+      "title": "OFD 文件能解析",
       "feature": "OFD 文件解析（OFD 先转 PDF，再走 PDF loader）",
       "domain": "知识库与文件处理",
       "level": "必备",
@@ -3436,6 +3566,7 @@
     },
     {
       "id": "KB-023",
+      "title": "能导入网页链接",
       "feature": "网页链接导入知识空间",
       "domain": "知识库与文件处理",
       "level": "必备",
@@ -3462,6 +3593,7 @@
     },
     {
       "id": "KB-024",
+      "title": "存量文件能批量重新处理",
       "feature": "批量重新处理（processing-jobs：修改切分规则后对存量文件重新解析）",
       "domain": "知识库与文件处理",
       "level": "必备",
@@ -3489,6 +3621,7 @@
     },
     {
       "id": "KB-025",
+      "title": "能创建和查看数据集",
       "feature": "数据集的创建和列表",
       "domain": "知识库与文件处理",
       "level": "必备",
@@ -3514,6 +3647,7 @@
     },
     {
       "id": "KB-026",
+      "title": "能创建和查看标注任务",
       "feature": "标注任务的创建和列表",
       "domain": "知识库与文件处理",
       "level": "必备",
@@ -3541,6 +3675,7 @@
     },
     {
       "id": "APP-001",
+      "title": "应用工场的运行组件已启动",
       "feature": "应用工场运行层开关与组件存活",
       "domain": "应用构建与发布",
       "level": "可选",
@@ -3555,7 +3690,7 @@
       ],
       "est_seconds": 5,
       "ops_key": "app_runtime.enabled / app_runtime.manager_hmac_secret / proxy_hmac_secret / obo_secret",
-      "fix_hint": "如果要用应用工场，请运维在 config.yaml 打开 app_runtime.enabled、在 docker/.env 填好运行层的各项密钥，并用 --profile app-runtime 启动；没有心跳的节点请检查 runtime-manager 容器日志。",
+      "fix_hint": "如果要用应用工场，请运维在 config.yaml 打开 app_runtime.enabled、在 docker/.env 填好运行组件的各项密钥，并用 --profile app-runtime 启动；没有心跳的节点请检查 runtime-manager 容器日志。",
       "check": "仅当 settings.app_runtime.enabled=true 时运行，否则记为「未启用，跳过」。1) 读 settings.app_runtime：manager_hmac_secret、proxy_hmac_secret、obo_secret 非空，obo_secret 不等于 jwt_secret；runtime_service_keys、runtime_control_secret 非空。2) 用 runtime_node 表代替「容器在运行」：至少一行 status='ready' 且 utcnow-heartbeat_at ≤ runtime_node_max_age_seconds（默认 15s），多节点逐行列出。3) 用 runtime_host_isolation_report 表代替「docker network inspect Internal=true」：docker 类节点对应的报告 status 正常且 valid_until > now（复用 HostIsolationRepository.require 的判定）。4) 调 orchestrator_client.runtime_status()，backend_available=true。待核实：app-proxy、egress-proxy 没有心跳表，产品内只能通过 APP-031 的入口访问间接判断，容器级存活仍需运维确认。",
       "writes": "",
       "reason": "",
@@ -3571,6 +3706,7 @@
     },
     {
       "id": "APP-002",
+      "title": "预置工具已初始化",
       "feature": "预置工具数据已初始化",
       "domain": "应用构建与发布",
       "level": "必备",
@@ -3583,7 +3719,7 @@
       ],
       "est_seconds": 3,
       "ops_key": null,
-      "fix_hint": "预置工具缺失说明初始化没有跑完。请运维重启 backend 让 init_data 重新补齐；子租户缺失请联系研发确认租户初始化流程。",
+      "fix_hint": "预置工具缺失说明初始化没有跑完。请运维重启 backend，让它自动补齐；子租户缺失请联系研发确认租户初始化流程。",
       "check": "对每个租户（预置工具按租户各有一份，gpts_tools 唯一键是 tool_key+tenant_id）读 GptsToolsDao.get_preset_tool_type()，与 database/data/t_gpts_tools_type.json 比对：18 个预置分类（id 1–16、18、19，无 17；清单写的「19 类左右」应改成 18）都在；再按 tool_key 比对 t_gpts_tools.json 的 39 个工具都在。判定：缺分类或缺工具即失败，列出缺失的 tool_key 和租户。",
       "writes": "",
       "reason": "",
@@ -3597,6 +3733,7 @@
     },
     {
       "id": "APP-003",
+      "title": "代码节点和代码执行器已配置",
       "feature": "代码节点开关 + 外部代码执行器",
       "domain": "应用构建与发布",
       "level": "必备",
@@ -3626,6 +3763,7 @@
     },
     {
       "id": "APP-004",
+      "title": "报告节点能在线编辑 Word 模板",
       "feature": "报告节点 Word 模板编辑（OnlyOffice）",
       "domain": "应用构建与发布",
       "level": "可选",
@@ -3653,6 +3791,7 @@
     },
     {
       "id": "APP-005",
+      "title": "联网搜索已配置",
       "feature": "联网搜索工具 provider 与 key 已配置",
       "domain": "应用构建与发布",
       "level": "可选",
@@ -3680,6 +3819,7 @@
     },
     {
       "id": "APP-006",
+      "title": "网页读取工具已配置",
       "feature": "网页读取工具（DeepSeek fetch）key 已配置",
       "domain": "应用构建与发布",
       "level": "可选",
@@ -3706,6 +3846,7 @@
     },
     {
       "id": "APP-007",
+      "title": "图像生成工具已配置",
       "feature": "图像生成工具配置（OpenAI 兼容图像接口）",
       "domain": "应用构建与发布",
       "level": "可选",
@@ -3732,6 +3873,7 @@
     },
     {
       "id": "APP-008",
+      "title": "第三方工具的密钥已配置",
       "feature": "第三方 key 型预置工具配置（天眼查/Bing/Firecrawl/Jina/SiliconFlow/钉钉/飞书/企业微信/邮件）",
       "domain": "应用构建与发布",
       "level": "可选",
@@ -3756,6 +3898,7 @@
     },
     {
       "id": "APP-009",
+      "title": "应用运行环境状态正常",
       "feature": "运行环境自检（runtime-status）",
       "domain": "应用构建与发布",
       "level": "可选",
@@ -3782,6 +3925,7 @@
     },
     {
       "id": "APP-010",
+      "title": "应用发布审批已配置",
       "feature": "应用发布审批场景（app_publish_request）",
       "domain": "应用构建与发布",
       "level": "可选",
@@ -3808,6 +3952,7 @@
     },
     {
       "id": "APP-011",
+      "title": "工具地址没有指向本机",
       "feature": "工具出站目标限制（loopback 拒绝）",
       "domain": "应用构建与发布",
       "level": "可选",
@@ -3832,6 +3977,7 @@
     },
     {
       "id": "APP-012",
+      "title": "离线环境已导入应用构建物料",
       "feature": "离线环境下托管应用构建物料导入（runtime materials）",
       "domain": "应用构建与发布",
       "level": "可选",
@@ -3858,6 +4004,7 @@
     },
     {
       "id": "APP-013",
+      "title": "助手能创建、上线并对话",
       "feature": "助手创建、上线、对话（WebSocket）端到端",
       "domain": "应用构建与发布",
       "level": "必备",
@@ -3887,6 +4034,7 @@
     },
     {
       "id": "APP-014",
+      "title": "助手挂知识库时检索可用",
       "feature": "助手挂载知识库时 embedding 可用",
       "domain": "应用构建与发布",
       "level": "必备",
@@ -3916,6 +4064,7 @@
     },
     {
       "id": "APP-015",
+      "title": "工作流能创建、保存版本并上线",
       "feature": "工作流创建、版本、上线",
       "domain": "应用构建与发布",
       "level": "必备",
@@ -3942,6 +4091,7 @@
     },
     {
       "id": "APP-016",
+      "title": "工作流能运行并对话",
       "feature": "工作流对话运行（WebSocket + workflow worker）端到端",
       "domain": "应用构建与发布",
       "level": "必备",
@@ -3971,6 +4121,7 @@
     },
     {
       "id": "APP-017",
+      "title": "大模型节点能单独调试",
       "feature": "LLM 节点单节点调试（run_once）",
       "domain": "应用构建与发布",
       "level": "必备",
@@ -3998,6 +4149,7 @@
     },
     {
       "id": "APP-018",
+      "title": "输入节点能上传文件并提取文字",
       "feature": "输入节点上传文件（提取文本模式）",
       "domain": "应用构建与发布",
       "level": "必备",
@@ -4026,6 +4178,7 @@
     },
     {
       "id": "APP-019",
+      "title": "输入节点能把文件放入临时知识库",
       "feature": "输入节点「入临时知识库」模式依赖默认 embedding + Milvus",
       "domain": "应用构建与发布",
       "level": "必备",
@@ -4054,6 +4207,7 @@
     },
     {
       "id": "APP-020",
+      "title": "检索类节点能查到知识库内容",
       "feature": "知识库检索 / RAG / QA 检索节点",
       "domain": "应用构建与发布",
       "level": "必备",
@@ -4082,6 +4236,7 @@
     },
     {
       "id": "APP-021",
+      "title": "工具节点和 Agent 节点能调用工具",
       "feature": "工具节点 / Agent 节点调用工具",
       "domain": "应用构建与发布",
       "level": "必备",
@@ -4097,7 +4252,7 @@
       ],
       "est_seconds": 40,
       "ops_key": null,
-      "fix_hint": "Agent 节点调不起工具时，请换一个支持 function call 的模型作为节点模型。",
+      "fix_hint": "Agent 节点调不起工具时，请换一个支持工具调用（function call）的模型作为节点模型。",
       "check": "用 WorkFlowService.run_once 执行一个 agent 节点：挂载 get_current_time 工具（无需 key），模型取默认工作流模型，提问「现在几点」，输出包含工具返回的时间（与服务器时间同一日期）即通过。若默认模型不支持 function call，结果应标为「模型不支持」而不是「失败」。",
       "writes": "不额外写数据，依赖 APP-015 的临时工作流，清理随 APP-015。",
       "reason": "",
@@ -4109,6 +4264,7 @@
     },
     {
       "id": "APP-022",
+      "title": "应用模板已初始化并能使用",
       "feature": "应用模板初始化与基于模板创建",
       "domain": "应用构建与发布",
       "level": "必备",
@@ -4121,7 +4277,7 @@
       ],
       "est_seconds": 2,
       "ops_key": null,
-      "fix_hint": "模板为空说明初始化没有完成，请运维重启 backend 让 init_data 写入预置模板。",
+      "fix_hint": "模板为空说明初始化没有完成。请运维重启 backend，让它自动写入预置模板。",
       "check": "调 TemplateService.read(flow_type=TemplateType 工作流=10) 与 flow_type=5，列表都非空；条目数不少于 database/data/template.json 中对应 flow_type 的条数。「基于模板创建」由 APP-015 的冒烟覆盖（可把 APP-015 的 graph 换成取第一个模板的 data）。",
       "writes": "",
       "reason": "",
@@ -4134,6 +4290,7 @@
     },
     {
       "id": "APP-023",
+      "title": "用户端应用广场显示已上线应用",
       "feature": "用户端应用广场列出已上线应用",
       "domain": "应用构建与发布",
       "level": "必备",
@@ -4161,6 +4318,7 @@
     },
     {
       "id": "APP-024",
+      "title": "用户端应用对话页能正常使用",
       "feature": "用户端 ChatAppPage 打开应用并对话（UI）",
       "domain": "应用构建与发布",
       "level": "必备",
@@ -4173,7 +4331,7 @@
       ],
       "est_seconds": 0,
       "ops_key": null,
-      "fix_hint": "请 QA 用浏览器登录用户端打开一个已上线应用对话；如果后台自检的 APP-013/016 通过而页面失败，问题多半在 nginx websocket 代理或前端 websocket_url 配置。",
+      "fix_hint": "这一项需要人工在浏览器里验证：登录用户端，打开一个已上线的应用并对话。如果「助手能创建、上线并对话」（APP-013）和「工作流能运行并对话」（APP-016）通过而页面失败，请运维检查 nginx 的 WebSocket 代理，或系统配置里的 env.websocket_url。",
       "check": "",
       "writes": "",
       "reason": "需要浏览器渲染用户端页面并经过 nginx 的 WebSocket 代理，产品内不使用 Playwright；后端执行链路已由 APP-013、APP-016 覆盖。",
@@ -4181,6 +4339,7 @@
     },
     {
       "id": "APP-025",
+      "title": "分享链接能生成和打开",
       "feature": "会话/应用分享链接生成与读取",
       "domain": "应用构建与发布",
       "level": "必备",
@@ -4207,6 +4366,7 @@
     },
     {
       "id": "APP-026",
+      "title": "需要外网的免密钥工具可用",
       "feature": "免 key 但需外网的预置工具（论文获取 arxiv、经济金融数据 akshare）",
       "domain": "应用构建与发布",
       "level": "可选",
@@ -4232,6 +4392,7 @@
     },
     {
       "id": "APP-027",
+      "title": "能导入并测试自定义 API 工具",
       "feature": "自定义 API 工具（OpenAPI schema）导入与测试",
       "domain": "应用构建与发布",
       "level": "可选",
@@ -4259,6 +4420,7 @@
     },
     {
       "id": "APP-028",
+      "title": "MCP 服务能接入并调用",
       "feature": "MCP 服务（SSE/Streamable HTTP）接入与工具调用",
       "domain": "应用构建与发布",
       "level": "可选",
@@ -4285,6 +4447,7 @@
     },
     {
       "id": "APP-029",
+      "title": "免登录链接能开启并对话",
       "feature": "免登录链接（guest link）开启与匿名对话",
       "domain": "应用构建与发布",
       "level": "必备",
@@ -4315,6 +4478,7 @@
     },
     {
       "id": "APP-030",
+      "title": "托管应用能部署发布",
       "feature": "托管应用部署发布（bisheng deploy → /api/v2/apps/deploy）",
       "domain": "应用构建与发布",
       "level": "可选",
@@ -4331,7 +4495,7 @@
       ],
       "est_seconds": 300,
       "ops_key": null,
-      "fix_hint": "部署失败时按错误码处理：16207/16181 表示运行层没启用或没部署，请联系运维；构建失败多半是构建源不可达，离线现场请先导入离线物料。",
+      "fix_hint": "部署失败时按错误码处理：16207、16181 表示托管应用运行环境没有启用或没有部署，请联系运维；构建失败多半是构建源不可达，离线现场请先导入离线物料。",
       "check": "仅当 app_runtime.enabled=true 时运行。用随自检程序发布的最小静态页包（含 bisheng-app.yaml），以自检账号身份调 PublishPipelineService.accept 提交部署，轮询 get_deployment_status 至终态；终态成功且应用状态为 online 或待审批即通过。待核实：accept 需要开放平台 principal（PAT scope app:manage），需要确认自检能否为自检账号签发临时 PAT 或直接构造 principal；构建耗时取决于现场构建源，离线现场依赖 APP-012 的物料。",
       "writes": "一个 __selfcheck__ 托管应用（应用行、版本、构建产物/镜像、运行容器、可能的审批单）；结束后撤回审批单（publish-status withdraw），调 orchestrator destroy(app_id, purge_volume=True) 并删除应用行与临时 PAT。待核实：构建镜像层是否随 destroy 清理。",
       "reason": "",
@@ -4344,6 +4508,7 @@
     },
     {
       "id": "APP-031",
+      "title": "托管应用的访问地址能打开",
       "feature": "托管应用入口访问（nginx /apps/ → app-proxy）",
       "domain": "应用构建与发布",
       "level": "可选",
@@ -4366,6 +4531,7 @@
     },
     {
       "id": "APP-032",
+      "title": "托管应用能管理和查看日志",
       "feature": "托管应用管理（列表/详情/日志/上下线）",
       "domain": "应用构建与发布",
       "level": "可选",
@@ -4380,7 +4546,7 @@
       ],
       "est_seconds": 10,
       "ops_key": null,
-      "fix_hint": "应用实例不健康时，在「应用管理」查看该应用日志；运行层整体异常请联系运维检查 runtime-manager。",
+      "fix_hint": "应用实例不健康时，在「应用管理」查看该应用日志；托管应用运行环境整体异常，请联系运维检查 runtime-manager。",
       "check": "仅当 app_runtime.enabled=true 时运行。以超管调 AppQueryService.list_apps(actor) 列出现有托管应用；对 state=online 的应用逐个调 AppQueryService.get_instance(app_id, actor) 检查实例健康，抽一个调 orchestrator_client.logs(app_id, tail=20) 能返回即通过。上下线（stop/resume）是写操作，不对客户应用执行，由 APP-030 的自检应用在清理前顺带验证。没有托管应用时记为「无应用，跳过」。",
       "writes": "",
       "reason": "",
@@ -4392,6 +4558,7 @@
     },
     {
       "id": "APP-033",
+      "title": "托管应用的运行记录能查询",
       "feature": "托管应用运行审计记录查询",
       "domain": "应用构建与发布",
       "level": "可选",
@@ -4417,6 +4584,7 @@
     },
     {
       "id": "APP-034",
+      "title": "用户端云工作台目录可用",
       "feature": "用户端「云工作台」目录可读",
       "domain": "应用构建与发布",
       "level": "可选",
@@ -4443,6 +4611,7 @@
     },
     {
       "id": "WS-001",
+      "title": "深度研究任务没有积压",
       "feature": "深度研究任务队列无积压（linsight:queue）",
       "domain": "用户端工作台",
       "level": "必备",
@@ -4469,6 +4638,7 @@
     },
     {
       "id": "WS-002",
+      "title": "深度研究进度能实时推送",
       "feature": "任务步骤 WebSocket 推送（task-message-stream）可经 nginx 建立",
       "domain": "用户端工作台",
       "level": "必备",
@@ -4491,6 +4661,7 @@
     },
     {
       "id": "WS-003",
+      "title": "代码执行器和沙箱能连上",
       "feature": "代码执行器（bisheng_code_interpreter）与执行沙箱 runner 可达",
       "domain": "用户端工作台",
       "level": "必备",
@@ -4516,6 +4687,7 @@
     },
     {
       "id": "WS-004",
+      "title": "内置技能包已安装",
       "feature": "内置技能包（bisheng-docx / bisheng-pptx / bisheng-xlsx / html-report）已播种到租户",
       "domain": "用户端工作台",
       "level": "必备",
@@ -4543,6 +4715,7 @@
     },
     {
       "id": "WS-005",
+      "title": "对话中的文件能在浏览器下载",
       "feature": "对话/任务文件下载链接在浏览器可用（MinIO 经 nginx /object 代理）",
       "domain": "用户端工作台",
       "level": "必备",
@@ -4565,6 +4738,7 @@
     },
     {
       "id": "WS-006",
+      "title": "情报订阅服务已配置",
       "feature": "情报订阅服务地址与 API key（information_conf）已配置",
       "domain": "用户端工作台",
       "level": "必备",
@@ -4593,6 +4767,7 @@
     },
     {
       "id": "WS-007",
+      "title": "对话中能读取图片附件",
       "feature": "附件图片读取（图片理解模型）",
       "domain": "用户端工作台",
       "level": "可选",
@@ -4619,6 +4794,7 @@
     },
     {
       "id": "WS-008",
+      "title": "长期记忆能正常写入",
       "feature": "记忆整理模型与 embedding 模型可用（记忆写入 ES+Milvus）",
       "domain": "用户端工作台",
       "level": "必备",
@@ -4648,6 +4824,7 @@
     },
     {
       "id": "WS-009",
+      "title": "站内信能转发到企业 IM",
       "feature": "站内信转发到客户 IM（中粮 E+ 等）",
       "domain": "用户端工作台",
       "level": "可选",
@@ -4672,6 +4849,7 @@
     },
     {
       "id": "WS-010",
+      "title": "积分额度不影响工作台对话",
       "feature": "DSH 积分额度未阻断工作台对话",
       "domain": "用户端工作台",
       "level": "可选",
@@ -4700,6 +4878,7 @@
     },
     {
       "id": "WS-011",
+      "title": "日常对话能流式回答",
       "feature": "日常对话发送消息并流式返回答案（在 API 进程内 direct 运行）",
       "domain": "用户端工作台",
       "level": "必备",
@@ -4728,6 +4907,7 @@
     },
     {
       "id": "WS-012",
+      "title": "会话能查看、重命名和删除",
       "feature": "会话列表、历史消息读取、重命名、删除",
       "domain": "用户端工作台",
       "level": "必备",
@@ -4754,6 +4934,7 @@
     },
     {
       "id": "WS-013",
+      "title": "能根据上传的附件回答",
       "feature": "日常对话上传附件（docx/pdf）并基于附件回答（依赖文档解析）",
       "domain": "用户端工作台",
       "level": "必备",
@@ -4782,6 +4963,7 @@
     },
     {
       "id": "WS-014",
+      "title": "对话能导出为文档",
       "feature": "对话导出 docx/pdf/md/txt",
       "domain": "用户端工作台",
       "level": "必备",
@@ -4808,6 +4990,7 @@
     },
     {
       "id": "WS-015",
+      "title": "深度研究任务能执行完成",
       "feature": "深度研究提交、排队、worker 执行到完成（端到端）",
       "domain": "用户端工作台",
       "level": "必备",
@@ -4839,6 +5022,7 @@
     },
     {
       "id": "WS-016",
+      "title": "能停止运行中的深度研究",
       "feature": "终止运行中的深度研究",
       "domain": "用户端工作台",
       "level": "必备",
@@ -4867,6 +5051,7 @@
     },
     {
       "id": "WS-017",
+      "title": "深度研究能上传并解析附件",
       "feature": "深度研究上传附件并解析（含文件夹上传）",
       "domain": "用户端工作台",
       "level": "必备",
@@ -4893,6 +5078,7 @@
     },
     {
       "id": "WS-018",
+      "title": "能生成 Word、PPT、HTML 报告",
       "feature": "Word/PPT/HTML 报告生成（技能驱动，代码执行器产出文件）",
       "domain": "用户端工作台",
       "level": "必备",
@@ -4921,6 +5107,7 @@
     },
     {
       "id": "WS-019",
+      "title": "研究报告能导出为 Word 或 PDF",
       "feature": "Markdown 交付物导出为 docx / pdf",
       "domain": "用户端工作台",
       "level": "必备",
@@ -4946,6 +5133,7 @@
     },
     {
       "id": "WS-020",
+      "title": "PPT 结果能在线预览",
       "feature": "PPT 交付物预览（pptx→pdf 转换）",
       "domain": "用户端工作台",
       "level": "必备",
@@ -4973,6 +5161,7 @@
     },
     {
       "id": "WS-021",
+      "title": "能添加信息源并新建频道",
       "feature": "搜索/添加信息源并新建频道",
       "domain": "用户端工作台",
       "level": "必备",
@@ -5004,6 +5193,7 @@
     },
     {
       "id": "WS-022",
+      "title": "站内信和未读数正常",
       "feature": "站内信列表与未读数",
       "domain": "用户端工作台",
       "level": "必备",
@@ -5030,6 +5220,7 @@
     },
     {
       "id": "WS-023",
+      "title": "回答中的引用角标能打开",
       "feature": "答案引用角标解析（知识库/联网来源）",
       "domain": "用户端工作台",
       "level": "必备",
@@ -5059,6 +5250,7 @@
     },
     {
       "id": "WS-024",
+      "title": "应用广场和常用应用列表正常",
       "feature": "应用广场/推荐应用列表与常用应用",
       "domain": "用户端工作台",
       "level": "必备",
@@ -5085,6 +5277,7 @@
     },
     {
       "id": "WS-025",
+      "title": "联网对话能引用网页来源",
       "feature": "开启联网后对话能引用网页来源",
       "domain": "用户端工作台",
       "level": "可选",
@@ -5112,6 +5305,7 @@
     },
     {
       "id": "WS-026",
+      "title": "对话能导入知识空间",
       "feature": "对话导入知识空间",
       "domain": "用户端工作台",
       "level": "必备",
@@ -5140,6 +5334,7 @@
     },
     {
       "id": "WS-027",
+      "title": "能上传并启用个人技能",
       "feature": "个人技能上传与启用",
       "domain": "用户端工作台",
       "level": "必备",
@@ -5166,6 +5361,7 @@
     },
     {
       "id": "WS-028",
+      "title": "频道能定时拉取新文章",
       "feature": "Beat 定时拉取信息源文章并写入 ES（文章出现在频道中）",
       "domain": "用户端工作台",
       "level": "可选",
@@ -5183,7 +5379,7 @@
       ],
       "est_seconds": 5,
       "ops_key": null,
-      "fix_hint": "频道一直没有新文章，请运维确认 celery beat 和 default 队列 worker 在运行；也可在自检页点『立即同步』（调用 sync_information_articles）。",
+      "fix_hint": "频道一直没有新文章，请运维确认定时任务（celery beat）和 default 队列 worker 在运行。",
       "check": "不等 30-60 分钟，改读同步结果：对 channel_info_source 中被频道使用的信息源，读 processed_remote_sync_at / 更新时间，要求最近一次处理距今不超过 2×(1800s + information_sync_jitter_seconds)，并用 ArticleEsService 查到这些信息源有文章文档。这间接证明 Beat 在调度、default 队列在消费。没有任何频道时报『不适用』。待核实：ChannelInfoSource 中哪个字段记录本地最后一次同步时间。",
       "writes": "",
       "reason": "",
@@ -5196,6 +5392,7 @@
     },
     {
       "id": "WS-029",
+      "title": "频道文章能用 AI 助手问答",
       "feature": "频道文章 AI 助手问答",
       "domain": "用户端工作台",
       "level": "可选",
@@ -5224,6 +5421,7 @@
     },
     {
       "id": "WS-030",
+      "title": "频道文章能同步到知识空间",
       "feature": "频道文章同步到知识空间",
       "domain": "用户端工作台",
       "level": "可选",
@@ -5253,6 +5451,7 @@
     },
     {
       "id": "WS-031",
+      "title": "空闲会话能自动整理记忆",
       "feature": "Beat 扫描安静会话并自动整理记忆",
       "domain": "用户端工作台",
       "level": "必备",
@@ -5284,6 +5483,7 @@
     },
     {
       "id": "WS-032",
+      "title": "工作台项目和项目内会话可用",
       "feature": "工作台项目快照与项目内会话",
       "domain": "用户端工作台",
       "level": "必备",
@@ -5310,6 +5510,7 @@
     },
     {
       "id": "WS-033",
+      "title": "工作台里能打开助手和工作流对话",
       "feature": "在用户端打开应用并对话（助手/工作流）",
       "domain": "用户端工作台",
       "level": "必备",
@@ -5338,6 +5539,7 @@
     },
     {
       "id": "WS-034",
+      "title": "会话和深度研究结果能分享",
       "feature": "会话/深度研究结果分享链接",
       "domain": "用户端工作台",
       "level": "必备",
@@ -5364,6 +5566,7 @@
     },
     {
       "id": "OPN-001",
+      "title": "个人积分能正常查询",
       "feature": "积分计费运行时：个人积分查询 /api/v1/dsh/me/credits（验证 Redis 配额 + 用量投影可用）",
       "domain": "开放能力与运营治理",
       "level": "必备",
@@ -5380,7 +5583,7 @@
       ],
       "est_seconds": 5,
       "ops_key": "credit_billing.enabled",
-      "fix_hint": "如果 used 为空：确认 Redis 版本≥7、backend-worker 里 beat 和 default 队列 worker 都在运行，再刷新。若不需要积分计费，可把 credit_billing.enabled 设为 false。",
+      "fix_hint": "如果个人积分查不到用量：确认 Redis 版本不低于 7、backend-worker 里定时任务（beat）和 default 队列 worker 都在运行，再刷新。不需要积分计费时，可以把 credit_billing.enabled 设为 false。",
       "check": "以发起自检的管理员身份调用 dsh/api/endpoints/unified_policy.py 的 month_credits(runtime, tenant_id, user_id)（即 /me/credits 的实现，内部走 get_model_runtime().prepare_month 读 Redis 用量）。判定：settings.credit_billing.enabled=false 时报『积分计费已关闭』并通过；开启时 used 必须非 null（null=quota_state 未 ready）。beat/default 队列进程无法用 docker ps 看，改用等价做法：celery inspect active_queues 确认有 worker 消费 celery 队列；读 Redis 投影消费组 dsh-sql-projection-v1 的 lag+pending 与 gate 哈希 backpressure 字段（dsh/domain/services/projection.py:_backpressure 同口径），lag 持续增长或 backpressure=1 说明 beat 的 dsh.dispatch_usage（每 2 秒）没在跑。『对话后 used 增加』需要一次非开放 API 的计费对话，探针不做；待核实：是否需要额外 smoke 用临时用户在工作台发一轮对话（开放 API 对话 _open_api_unbilled 不计费，不能借 OPN-020）。",
       "writes": "",
       "reason": "",
@@ -5395,6 +5598,7 @@
     },
     {
       "id": "OPN-002",
+      "title": "使用统计数据能正常写入",
       "feature": "埋点事件写入 ES：索引 base_telemetry_events 存在且 tenant 字段映射正确",
       "domain": "开放能力与运营治理",
       "level": "必备",
@@ -5410,7 +5614,7 @@
       ],
       "est_seconds": 3,
       "ops_key": "telemetry_elasticsearch.url",
-      "fix_hint": "如果索引不存在或 tenant_id 类型不是 long：检查 config.yaml 中 telemetry_elasticsearch.url 指向的 ES 是否可写，必要时删除错误映射的索引后重启 backend 让它重建。",
+      "fix_hint": "如果使用统计写不进去：检查 config.yaml 中 telemetry_elasticsearch.url 指向的 ES 是否可写；如果索引的 tenant_id 字段类型不是 long，请运维删除这个索引后重启 backend，让它重建。",
       "check": "用 get_statistics_es_connection() 取统计 ES 连接（telemetry_elasticsearch.url 为空时复用 vector_stores.elasticsearch）。判定：indices.exists('base_telemetry_events') 为真；get_mapping 结果交给 BaseTelemetryService._validate_mapping(resp) 不抛异常（即 user_context.tenant_id 为 long 且已索引）；_count>0（全新部署时超管刚登录过，一般已有登录事件；为 0 时报警告而非失败）。",
       "writes": "",
       "reason": "",
@@ -5421,6 +5625,7 @@
     },
     {
       "id": "OPN-003",
+      "title": "看板数据每天按时同步",
       "feature": "看板中间表每日同步（beat 00:30 执行 sync_mid_* 四个任务）",
       "domain": "开放能力与运营治理",
       "level": "必备",
@@ -5437,7 +5642,7 @@
       ],
       "est_seconds": 5,
       "ops_key": null,
-      "fix_hint": "如果 mid_* 索引一直没有昨天的数据：确认 backend-worker 里 celery beat 在运行、默认 celery 队列有 worker；看板数据每天 00:30 同步，部署当天为空属正常。",
+      "fix_hint": "如果看板一直没有昨天的数据：确认 backend-worker 里定时任务（celery beat）在运行、默认 celery 队列有 worker。看板数据每天 00:30 同步，部署当天为空属正常。",
       "check": "三步只读判定：1) 读 settings.celery_task.beat_schedule，确认 4 个 telemetry_mid_* / telemetry_sync_mid_* 条目都已注册（settings.py:356-375 的自动补齐逻辑）；2) celery inspect active_queues 确认 celery 默认队列有 worker（telemetry 任务未单独路由，落 celery 队列）；3) 用统计 ES 查 mid_user_increment 等 mid_* 索引是否存在、最新一条记录的日期是否为昨天。beat 进程本身看不到，用第 3 步的数据新鲜度作为等价判定。部署不足一天时第 3 步只能报『待次日复查』。不在自检里手动触发 sync 任务（会写真实看板数据）。",
       "writes": "",
       "reason": "",
@@ -5449,6 +5654,7 @@
     },
     {
       "id": "OPN-004",
+      "title": "个人令牌开关符合预期",
       "feature": "PAT 双层开关：部署级 open_api.pat_enabled + 租户级 pat_enabled（默认关）",
       "domain": "开放能力与运营治理",
       "level": "可选",
@@ -5473,6 +5679,7 @@
     },
     {
       "id": "OPN-005",
+      "title": "知识检索技能包里的平台地址正确",
       "feature": "knowledge-search 技能包下载与安装提示里的平台地址正确",
       "domain": "开放能力与运营治理",
       "level": "可选",
@@ -5500,6 +5707,7 @@
     },
     {
       "id": "OPN-006",
+      "title": "命令行工具和 SDK 能下载",
       "feature": "CLI/SDK 下载与版本：/api/v1/dev-toolkit/versions、/cli/download",
       "domain": "开放能力与运营治理",
       "level": "可选",
@@ -5525,6 +5733,7 @@
     },
     {
       "id": "OPN-007",
+      "title": "免登录链接的执行身份设置合理",
       "feature": "免登录链接执行身份 default_operator 与总开关",
       "domain": "开放能力与运营治理",
       "level": "必备",
@@ -5552,6 +5761,7 @@
     },
     {
       "id": "OPN-008",
+      "title": "桌面端接入配置正确",
       "feature": "桌面端接入配置：/api/v1/dsh/config 与 browser-config",
       "domain": "开放能力与运营治理",
       "level": "可选",
@@ -5578,6 +5788,7 @@
     },
     {
       "id": "OPN-009",
+      "title": "积分规则和模型价格已配置",
       "feature": "积分规则与模型定价配置（未配规则=不限额；未配价格=按免费计）",
       "domain": "开放能力与运营治理",
       "level": "必备",
@@ -5605,6 +5816,7 @@
     },
     {
       "id": "OPN-010",
+      "title": "模型可见范围符合预期",
       "feature": "模型可见性策略（未建可见性行的在线模型默认全员可见）",
       "domain": "开放能力与运营治理",
       "level": "必备",
@@ -5631,6 +5843,7 @@
     },
     {
       "id": "OPN-011",
+      "title": "桌面端模型调用审计配置正确",
       "feature": "桌面端模型审计（模型调用请求/正文审计），模式 OFF/METADATA/CONTENT",
       "domain": "开放能力与运营治理",
       "level": "可选",
@@ -5660,6 +5873,7 @@
     },
     {
       "id": "OPN-012",
+      "title": "能创建自定义看板",
       "feature": "自定义看板创建/复制/设默认（商业版看板）",
       "domain": "开放能力与运营治理",
       "level": "可选",
@@ -5688,6 +5902,7 @@
     },
     {
       "id": "OPN-013",
+      "title": "系统操作日志能查询和导出",
       "feature": "系统操作日志查询与导出 /api/v1/audit",
       "domain": "开放能力与运营治理",
       "level": "必备",
@@ -5716,6 +5931,7 @@
     },
     {
       "id": "OPN-014",
+      "title": "应用使用日志能查询和导出",
       "feature": "应用使用日志（会话审计）列表与导出 /api/v1/audit/session",
       "domain": "开放能力与运营治理",
       "level": "必备",
@@ -5742,6 +5958,7 @@
     },
     {
       "id": "OPN-015",
+      "title": "数据看板能正常查看",
       "feature": "数据看板列表、数据集与组件查询（开源版仅预置 OSS 看板）",
       "domain": "开放能力与运营治理",
       "level": "必备",
@@ -5772,6 +5989,7 @@
     },
     {
       "id": "OPN-016",
+      "title": "能创建服务账号并签发 API Key",
       "feature": "服务账号创建 + 签发 API Key（依赖 OpenFGA 授权模型就绪）",
       "domain": "开放能力与运营治理",
       "level": "必备",
@@ -5798,6 +6016,7 @@
     },
     {
       "id": "OPN-017",
+      "title": "API Key 能通过身份验证",
       "feature": "API Key 鉴权链路：/api/v2/auth/whoami",
       "domain": "开放能力与运营治理",
       "level": "必备",
@@ -5825,6 +6044,7 @@
     },
     {
       "id": "OPN-018",
+      "title": "开放接口能检索知识库",
       "feature": "开放 API 知识检索：POST /api/v2/filelib/retrieve（同时是 knowledge-search 技能包实际调用的接口）",
       "domain": "开放能力与运营治理",
       "level": "必备",
@@ -5856,6 +6076,7 @@
     },
     {
       "id": "OPN-019",
+      "title": "开放接口能列出知识库和文件",
       "feature": "开放 API 知识库列表与文件列表（knowledge:read）",
       "domain": "开放能力与运营治理",
       "level": "必备",
@@ -5882,6 +6103,7 @@
     },
     {
       "id": "OPN-020",
+      "title": "开放接口能进行日常对话",
       "feature": "开放 API 日常对话：POST /api/v2/workstation/chat/completions（流式）",
       "domain": "开放能力与运营治理",
       "level": "必备",
@@ -5913,6 +6135,7 @@
     },
     {
       "id": "OPN-021",
+      "title": "开放接口能调用已发布工作流",
       "feature": "开放 API 调用已发布工作流：POST /api/v2/workflow/invoke",
       "domain": "开放能力与运营治理",
       "level": "必备",
@@ -5943,6 +6166,7 @@
     },
     {
       "id": "OPN-022",
+      "title": "开放接口能列出助手并对话",
       "feature": "开放 API 助手列表与对话：/api/v2/assistant/list、/chat/completions",
       "domain": "开放能力与运营治理",
       "level": "必备",
@@ -5970,6 +6194,7 @@
     },
     {
       "id": "OPN-023",
+      "title": "普通用户能签发个人令牌并调用",
       "feature": "普通用户自助签发 PAT 并用其调用 v2",
       "domain": "开放能力与运营治理",
       "level": "可选",
@@ -5996,6 +6221,7 @@
     },
     {
       "id": "OPN-024",
+      "title": "平台的 MCP 接入地址可用",
       "feature": "开放 MCP 端点 /api/v2/mcp：initialize + tools/list",
       "domain": "开放能力与运营治理",
       "level": "必备",
@@ -6023,6 +6249,7 @@
     },
     {
       "id": "OPN-025",
+      "title": "MCP 能调用知识库检索",
       "feature": "MCP 工具调用：bisheng_knowledge_retrieve",
       "domain": "开放能力与运营治理",
       "level": "必备",
@@ -6049,6 +6276,7 @@
     },
     {
       "id": "OPN-026",
+      "title": "OpenAI 兼容的模型接口可用",
       "feature": "OpenAI 兼容模型网关 /api/v2/model/v1/models 与 chat/completions",
       "domain": "开放能力与运营治理",
       "level": "可选",
@@ -6078,6 +6306,7 @@
     },
     {
       "id": "OPN-027",
+      "title": "桌面端能获取模型并对话",
       "feature": "桌面端模型列表与对话代理 /api/v1/dsh/models、/dsh/chat/completions",
       "domain": "开放能力与运营治理",
       "level": "可选",
@@ -6105,6 +6334,7 @@
     },
     {
       "id": "OPN-028",
+      "title": "企业插件市场目录可用",
       "feature": "企业插件市场能力与目录：/api/v1/dsh/market/capabilities、/catalog",
       "domain": "开放能力与运营治理",
       "level": "可选",
@@ -6130,6 +6360,7 @@
     },
     {
       "id": "OPN-029",
+      "title": "托管应用的模型和访问审计能查询",
       "feature": "托管应用运行审计（模型/能力/访问）/api/v1/app-runtime-audit",
       "domain": "开放能力与运营治理",
       "level": "可选",
@@ -6155,6 +6386,7 @@
     },
     {
       "id": "OPN-030",
+      "title": "桌面客户端用量分析能查询",
       "feature": "BS Client 用量分析（tokens/活跃时长）/api/v1/dsh/usage-analytics/query",
       "domain": "开放能力与运营治理",
       "level": "可选",

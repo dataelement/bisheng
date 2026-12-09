@@ -468,6 +468,19 @@ def test_groups_list_the_twelve_optional_groups(fakes):
     assert '"tier"' not in text and "probe" not in text and "smoke" not in text
 
 
+def test_items_are_named_by_their_admin_title(fakes):
+    data = _client(SUPER).get("/api/v1/selfcheck/groups").json()["data"]
+    item = data["required"]["items"][0]
+    assert item["name"] == checklist.items()[item["id"]]["title"]
+
+
+def test_an_item_without_a_title_falls_back_to_feature(monkeypatch):
+    item = {**checklist.items()["INF-001"]}
+    item.pop("title")
+    monkeypatch.setattr(checklist, "items", lambda: {"INF-001": item})
+    assert run_service._item_base("INF-001")["name"] == item["feature"]
+
+
 def test_ws_ping_answers_pong(fakes):
     with _client(SUPER).websocket_connect("/api/v1/selfcheck/ws-ping") as ws:
         assert ws.receive_json() == {"type": "pong"}
