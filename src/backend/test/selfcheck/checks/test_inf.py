@@ -151,6 +151,19 @@ async def test_inf_004_fails_on_low_limits_busy_pool_or_wrong_charset(ctx, setti
     assert "max_connections=500" in outcome.reason and "80%" in outcome.reason and "utf8mb4" in outcome.reason
 
 
+async def test_inf_004_only_notes_a_low_connection_limit(ctx, settings, monkeypatch):
+    monkeypatch.setattr(storage, "_probe", lambda name: None)
+    monkeypatch.setattr(
+        storage,
+        "_mysql_vars",
+        _async({"max_connections": "500", "threads_connected": "40", "character_set_server": "utf8mb4"}),
+    )
+    outcome = await storage.mysql_ready(ctx)
+    assert outcome.status == "pass"
+    assert outcome.reason.startswith("注意：")  # noqa: RUF001 - admin-facing full-width colon
+    assert "max_connections=500" in outcome.reason and "1000" in outcome.reason
+
+
 async def test_inf_004_fails_when_the_database_is_unreachable(ctx, settings, monkeypatch):
     def probe(name):
         raise ConnectionError(f"mysql://root:{SECRET}@mysql refused")
@@ -633,8 +646,11 @@ async def test_inf_012_reads_the_beat_heartbeat(ctx, settings, monkeypatch):
     monkeypatch.setattr(worker_selfcheck, "read_beat_heartbeat", lambda: _beat_state(alive=False, age=400))
     outcome = await runtime.beat_alive(ctx)
     assert outcome.status == "fail" and "400" in outcome.reason
+    # Right after an upgrade or restart beat may not have written yet: tell the admin to wait and recheck.
     monkeypatch.setattr(worker_selfcheck, "read_beat_heartbeat", lambda: _beat_state(alive=False, age=None))
-    assert "从未" in (await runtime.beat_alive(ctx)).reason
+    outcome = await runtime.beat_alive(ctx)
+    assert outcome.status == "fail"
+    assert "还没有写过心跳" in outcome.reason and "等 1 分钟后重新检查" in outcome.reason
 
 
 async def test_inf_022_fails_when_two_beats_write_the_heartbeat(ctx, settings, monkeypatch):

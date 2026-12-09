@@ -153,9 +153,18 @@ async def ocr_queue_consumer(ctx):
 @check("INF-012", "probe", needs=("INF-011",))
 async def beat_alive(ctx):
     beat = await asyncio.to_thread(worker_selfcheck.read_beat_heartbeat)
+    if beat["age"] is None:
+        # Right after an upgrade or restart the first heartbeat (every 30 s) may not be written yet.
+        return Outcome(
+            "fail",
+            "定时任务服务还没有写过心跳：刚升级或重启的请等 1 分钟后重新检查；"
+            "超过 1 分钟仍然没有，说明 beat 没有运行，请确认部署里有一个 celery beat 进程。",
+        )
     if not beat["alive"]:
-        last = "从未写过心跳" if beat["age"] is None else f"最近一次心跳在 {int(beat['age'])} 秒前"
-        return Outcome("fail", f"定时调度（celery beat）没有运行，{last}。请确认部署里有一个 beat 进程。")
+        return Outcome(
+            "fail",
+            f"定时调度（celery beat）没有运行，最近一次心跳在 {int(beat['age'])} 秒前。请确认部署里有一个 beat 进程。",
+        )
     return Outcome("pass", f"beat 在 {beat['hostname']} 上运行", node=beat["hostname"])
 
 

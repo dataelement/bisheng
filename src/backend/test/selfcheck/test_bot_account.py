@@ -318,9 +318,7 @@ async def test_service_key_is_issued_per_run_and_revoked_by_cleanup(world):
     assert retained == [{"kind": "service_account", "ref": sa.name, "reason": retained[0]["reason"]}]
 
 
-async def test_sweep_removes_only_the_bots_leftover_selfcheck_service_accounts(world, monkeypatch):
-    # Check modules register sweepers for their own stores (MinIO, Milvus, ...); keep only this one.
-    monkeypatch.setattr(Cleanup, "_sweepers", {"service_account": Cleanup._sweepers["service_account"]})
+async def test_sweep_removes_only_the_bots_leftover_selfcheck_service_accounts(world):
     user = await BotAccount.acquire(RUN_ID)
     await BotAccount.issue_service_key(RUN_ID, user, [])
     Cleanup._entries.clear()  # the run crashed before cleanup

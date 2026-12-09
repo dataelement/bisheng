@@ -182,7 +182,7 @@ async def fair_scheduler(ctx):
     return None
 
 
-@check("KB-023", "probe", timeout=30)
+@check("KB-023", "probe", level="可选", group="external_services", timeout=30)
 async def web_link_fetch(ctx):
     from bisheng.knowledge.domain.services.web_link_import_service import KnowledgeWebLinkImportService
 

@@ -16,6 +16,7 @@ from bisheng.database.models.department import Department
 from bisheng.database.models.failed_tuple import FailedTuple
 from bisheng.database.models.group import Group
 from bisheng.database.models.role import Role
+from bisheng.knowledge.domain.models.knowledge import Knowledge, KnowledgeTypeEnum
 
 
 class IamRepository:
@@ -80,5 +81,20 @@ class IamRepository:
                 return list(
                     (
                         await session.exec(select(Role.id).where(Role.role_name.startswith(prefix, autoescape=True)))
+                    ).all()
+                )
+
+    @classmethod
+    async def spaces_named(cls, prefix: str) -> list[Knowledge]:
+        async with get_async_db_session() as session:
+            with bypass_tenant_filter():
+                return list(
+                    (
+                        await session.exec(
+                            select(Knowledge).where(
+                                Knowledge.type == KnowledgeTypeEnum.SPACE.value,
+                                Knowledge.name.startswith(prefix, autoescape=True),
+                            )
+                        )
                     ).all()
                 )
