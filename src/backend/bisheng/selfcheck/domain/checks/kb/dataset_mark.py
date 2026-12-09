@@ -1,11 +1,15 @@
 """Dataset (KB-025) and annotation task (KB-026) create-and-list smoke checks.
 
-Both services are synchronous, so they run in a thread. Annotation tasks have no name; the
-bot's own tasks are the self-check's data (INV-1), and the app id is a ``selfcheck_`` marker
-because creating a task does not validate apps.
+KB-025 goes through the finetune dataset catalog that the platform 数据集 page uses; the
+legacy /api/v1/dataset API has no caller. The annotation task service is synchronous, so it
+runs in a thread. Annotation tasks have no name; the bot's own tasks are the self-check's
+data (INV-1), and the app id is a ``selfcheck_`` marker because creating a task does not
+validate apps.
 """
 
 import asyncio
+import io
+import json
 
 from bisheng.selfcheck.domain.checks.kb import _support as s
 from bisheng.selfcheck.domain.registry import Outcome, check
@@ -14,23 +18,41 @@ from bisheng.selfcheck.domain.services.cleanup import PREFIX, Cleanup, Retained
 MARK_KEPT = "标注任务的应用分配记录 (mark_app_user) 没有删除接口, 已随任务失效"
 
 
-def _delete_dataset(bot, dataset_id: int) -> None:
-    from bisheng.api.services.dataset_service import DatasetService
+# One messages-format QA pair: the smallest text dataset the import validation accepts.
+DATASET_JSONL = (
+    json.dumps(
+        {
+            "messages": [
+                {"role": "user", "content": "系统自检问题"},
+                {"role": "assistant", "content": "系统自检答案"},
+            ]
+        },
+        ensure_ascii=False,
+    )
+    + "\n"
+).encode("utf-8")
+DATASET_KEPT = "数据集删除是软删除, 上传的文件和预览包按产品逻辑留在对象存储"
 
-    DatasetService.delete_dataset(dataset_id, bot)
+
+async def _delete_dataset(bot, identifier: str) -> str:
+    """DELETE /finetune/dataset-catalog/{identifier}."""
+    from bisheng.finetune.domain.services.finetune_file import FinetuneFileService
+
+    await FinetuneFileService.delete_preset_file(identifier, bot)
+    return DATASET_KEPT
 
 
-def _list_datasets(keyword: str) -> list:
-    from bisheng.api.services.dataset_service import DatasetService
+async def _list_datasets(keyword: str) -> list:
+    """GET /finetune/dataset-catalog?keyword=..., the list on the platform 数据集 page."""
+    from bisheng.finetune.domain.services.datasets import DatasetService
 
-    rows, _ = DatasetService.build_dataset_list(1, 100, keyword)
-    return rows
+    return (await DatasetService.list_catalog(keyword=keyword, page=1, limit=100))["data"]
 
 
 async def sweep_datasets(bot) -> list[Retained]:
-    for row in await asyncio.to_thread(_list_datasets, PREFIX):
-        if s.field(row, "user_id") == bot.user_id and s.field(row, "name").startswith(PREFIX):
-            await asyncio.to_thread(_delete_dataset, bot, s.field(row, "id"))
+    for row in await _list_datasets(PREFIX):
+        if row["user_id"] == str(bot.user_id) and row["name"].startswith(PREFIX):
+            await _delete_dataset(bot, row["id"])
     return []
 
 
@@ -58,24 +80,33 @@ async def sweep_mark_tasks(bot) -> list[Retained]:
 
 @check("KB-025", "smoke", timeout=30)
 async def dataset_create_and_list(ctx):
-    from bisheng.api.services.dataset_service import DatasetService
-    from bisheng.api.v1.schema.dataset_param import CreateDatasetParam
+    from fastapi import UploadFile
+
+    from bisheng.finetune.domain.services.finetune_file import FinetuneFileService
 
     bot = ctx.bot
     await s.safe_sweep(sweep_datasets, bot)
     name = f"{ctx.prefix}_ds"
-    dataset = await asyncio.to_thread(
-        DatasetService.create_dataset,
-        bot.user_id,
-        CreateDatasetParam(name=name, description="系统自检临时数据", file_url=None, qa_list=None),
-    )
+    # POST /finetune/dataset-catalog/files: the local-file import of the 数据集 page.
+    upload = UploadFile(io.BytesIO(DATASET_JSONL), filename=f"{name}.jsonl", size=len(DATASET_JSONL))
+    try:
+        rows = await FinetuneFileService.upload_file([upload], False, bot, expected_type="text", name=name)
+    finally:
+        await upload.close()
+    identifier = rows[0]["id"]
 
-    async def remove():
-        await asyncio.to_thread(_delete_dataset, bot, dataset.id)
+    async def remove() -> str:
+        return await _delete_dataset(bot, identifier)
 
     ctx.register_cleanup("dataset", name, remove)
-    if not any(s.field(row, "id") == dataset.id for row in await asyncio.to_thread(_list_datasets, name)):
-        return Outcome("fail", "数据集创建后在列表里查不到")
+    listed = next((row for row in await _list_datasets(name) if row["id"] == identifier), None)
+    if listed is None:
+        return Outcome("fail", "数据集导入后在数据集列表里查不到")
+    report = listed.get("dataset_report") or {}
+    if not report.get("validated") or report.get("samples") != 1:
+        return Outcome(
+            "fail", f"数据集导入后校验结果不对: 校验通过={report.get('validated')}, 样本数={report.get('samples')}"
+        )
     return None
 
 

@@ -624,34 +624,54 @@ async def test_kb021_imports_two_rows_through_the_celery_path(ctx, monkeypatch):
 # ---- dataset and annotation task ----------------------------------------------
 
 
-async def test_kb025_dataset_create_list_and_delete(ctx, monkeypatch):
-    from bisheng.api.services.dataset_service import DatasetService
-    from bisheng.database.models.dataset import DatasetDao
+async def test_kb025_dataset_imports_lists_and_deletes_through_the_catalog(ctx, monkeypatch):
+    from bisheng.finetune.domain.repositories.dataset_catalog import DatasetCatalogRepository
+    from bisheng.finetune.domain.services.finetune_file import FinetuneFileService
 
     store = {}
 
-    # Fake only the DAO, so the real create_dataset validation runs (run 1: DatasetCreate user_id required).
-    def insert(row):
-        assert row.name == f"{PREFIX}_ds" and row.user_id == ctx.bot.user_id
-        store[1] = SimpleNamespace(id=1, name=row.name, user_id=row.user_id, object_name=None)
-        return store[1]
+    # Fake only storage and the catalog rows, so the real upload validation parses the JSONL.
+    async def to_minio(files, file_root, user):
+        assert file_root == "finetune/train_file/personal" and user is ctx.bot
+        return [SimpleNamespace(id="ds1", name=files[0].filename, url="finetune/train_file/personal/1/7/ds1.jsonl")]
+
+    async def store_preview(url, report, preview):
+        return report
+
+    async def save(catalog, version):
+        assert catalog.name == f"{PREFIX}_ds" and catalog.user_id == "7" and catalog.data_type == "text"
+        store[catalog.id] = (catalog, version)
+        return catalog
+
+    async def listing(data_type=None, source_type=None, keyword=None, page=1, limit=20, ready_only=False):
+        rows = [(c, v) for c, v in store.values() if keyword in c.name]
+        return rows, len(rows)
+
+    async def find(identifier, **kw):
+        return store.get(identifier, (None,))[0]
+
+    async def delete(identifier):
+        return store.pop(identifier, None) is not None
 
     async def no_sweep(fn, bot):
         pass
 
     monkeypatch.setattr(s, "safe_sweep", no_sweep)
-    monkeypatch.setattr(DatasetDao, "get_dataset_by_name", lambda name: None)
-    monkeypatch.setattr(DatasetDao, "insert", insert)
-    monkeypatch.setattr(DatasetDao, "update", lambda row: row)
-    monkeypatch.setattr(
-        DatasetService, "build_dataset_list", lambda page, limit, keyword: (list(store.values()), len(store))
-    )
-    monkeypatch.setattr(DatasetService, "delete_dataset", lambda dataset_id, bot: store.pop(dataset_id))
+    monkeypatch.setattr(FinetuneFileService, "upload_file_to_minio", to_minio)
+    monkeypatch.setattr(FinetuneFileService, "store_preview", store_preview)
+    monkeypatch.setattr(DatasetCatalogRepository, "save", save)
+    monkeypatch.setattr(DatasetCatalogRepository, "list", listing)
+    monkeypatch.setattr(DatasetCatalogRepository, "find", find)
+    monkeypatch.setattr(DatasetCatalogRepository, "delete", delete)
     assert await run("KB-025", ctx) is None
-    await ctx.cleanup.entries[0][2]()
-    assert store == {}
+    kind, ref, remove = ctx.cleanup.entries[0]
+    assert (kind, ref) == ("dataset", f"{PREFIX}_ds")
+    assert await remove() == dataset_mark.DATASET_KEPT and store == {}
 
-    monkeypatch.setattr(DatasetService, "build_dataset_list", lambda page, limit, keyword: ([], 0))
+    async def empty(*a, **kw):
+        return [], 0
+
+    monkeypatch.setattr(DatasetCatalogRepository, "list", empty)
     assert (await run("KB-025", ctx)).status == "fail"
 
 
@@ -685,7 +705,8 @@ async def test_kb026_mark_task_create_list_and_delete(ctx, monkeypatch):
 
 
 async def test_sweepers_delete_only_the_bots_prefixed_leftovers(monkeypatch):
-    from bisheng.api.services.dataset_service import DatasetService
+    from bisheng.finetune.domain.services.datasets import DatasetService
+    from bisheng.finetune.domain.services.finetune_file import FinetuneFileService
     from bisheng.knowledge.domain.models.knowledge import KnowledgeDao
 
     bot = SimpleNamespace(user_id=7)
@@ -698,16 +719,24 @@ async def test_sweepers_delete_only_the_bots_prefixed_leftovers(monkeypatch):
         deleted.append(("space", space_id))
 
     datasets = [
-        SimpleNamespace(id=3, name="selfcheck_old_ds", user_id=7),
-        SimpleNamespace(id=4, name="selfcheck_other", user_id=8),
+        {"id": "ds3", "name": "selfcheck_old_ds", "user_id": "7"},
+        {"id": "ds4", "name": "selfcheck_other", "user_id": "8"},
     ]
+
+    async def catalog(keyword=None, page=1, limit=20):
+        assert keyword == "selfcheck_"
+        return {"data": datasets, "total": 2}
+
+    async def delete_dataset(file_id, b):
+        deleted.append(("ds", file_id))
+
     monkeypatch.setattr(KnowledgeDao, "async_get_spaces_by_user", spaces)
     monkeypatch.setattr(s, "delete_space", delete_space)
-    monkeypatch.setattr(DatasetService, "build_dataset_list", lambda page, limit, keyword: (datasets, 2))
-    monkeypatch.setattr(DatasetService, "delete_dataset", lambda dataset_id, b: deleted.append(("ds", dataset_id)))
+    monkeypatch.setattr(DatasetService, "list_catalog", catalog)
+    monkeypatch.setattr(FinetuneFileService, "delete_preset_file", delete_dataset)
     assert await s.sweep_spaces(bot) == []
     assert await dataset_mark.sweep_datasets(bot) == []
-    assert deleted == [("space", 1), ("ds", 3)]
+    assert deleted == [("space", 1), ("ds", "ds3")]
 
 
 async def test_registered_sweepers_skip_while_the_bot_is_disabled(monkeypatch):
