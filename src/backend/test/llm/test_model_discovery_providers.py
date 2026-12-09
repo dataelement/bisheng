@@ -56,9 +56,17 @@ async def test_native_presets_are_explicit_and_make_no_network_calls(monkeypatch
     transport(monkeypatch, unexpected)
     result = await ModelDiscoveryService.discover(provider, {}, source="preset")
     assert result["source"] == "preset"
-    assert result["catalog_date"] == "2026-10-21"
+    assert result["catalog_date"] == ("2026-12-10" if provider == "minimax" else "2026-10-21")
     assert result["docs_url"].startswith("https://")
     assert result["models"]
+
+
+async def test_minimax_m4_is_importable_from_the_preset():
+    result = await ModelDiscoveryService.discover("minimax", {}, source="preset")
+    rows = {model["model_name"]: model for model in result["models"]}
+    assert rows["MiniMax-M4"]["model_type"] == "llm"
+    assert "MiniMax-M3.1-Flash" in rows
+    assert "MiniMax-M3" in rows
 
 
 async def test_zhipu_preset_speech_row_is_unsupported():
