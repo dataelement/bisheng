@@ -18,6 +18,7 @@ from bisheng.database.models.audit_log import EventType, ObjectType
 from bisheng.selfcheck.domain import checklist, groups, registry
 from bisheng.selfcheck.domain.models.result import SelfcheckResult, SelfcheckResultDao
 from bisheng.selfcheck.domain.models.run import RUN_FAILED, RUN_RUNNING, SelfcheckRun, SelfcheckRunDao
+from bisheng.selfcheck.domain.services import browser_probe
 from bisheng.selfcheck.domain.services.cleanup import Cleanup
 from bisheng.selfcheck.domain.services.run_executor import RESULT_STATUSES, RunExecutor
 
@@ -207,8 +208,12 @@ async def _trim_history() -> None:
 
 class SelfcheckRunService:
     @classmethod
-    async def start(cls, user, group_keys: list[str], report_url: str) -> SelfcheckRun:
-        """Create a run and dispatch it. Raises 28201 (with the running run id) if one is in progress."""
+    async def start(cls, user, group_keys: list[str], report_url: str, entry: dict | None = None) -> SelfcheckRun:
+        """Create a run and dispatch it. Raises 28201 (with the running run id) if one is in progress.
+
+        ``entry`` is what the admin's request looked like at the entrance (origin, protocol);
+        the network entry checks read it from the scope, since the worker never sees that request.
+        """
         redis = await _redis()
         if not await redis.asetNx(START_LOCK_KEY, user.user_id, expiration=START_LOCK_TTL):
             running = await SelfcheckRunDao.alist_running()
@@ -224,7 +229,13 @@ class SelfcheckRunService:
                     run_no=f"{datetime.now():%Y%m%d%H%M%S}{secrets.token_hex(2)}",
                     started_by=user.user_id,
                     heartbeat_at=datetime.now(),
-                    scope={"required": True, "groups": group_keys, "items": items, "browser_items": browser},
+                    scope={
+                        "required": True,
+                        "groups": group_keys,
+                        "items": items,
+                        "browser_items": browser,
+                        "entry": entry or {},
+                    },
                 )
             )
             await _trim_history()
@@ -287,6 +298,11 @@ class SelfcheckRunService:
                 if item["status"] in FAILED
             ],
             "browser_items": [{**_item_base(item_id), "done": item_id in by_id} for item_id in browser],
+            # WS-005: the page downloads this; null until the worker has uploaded it, and after the run.
+            "browser_probe": {
+                "object_url": await browser_probe.link(run.run_no) if run.status == RUN_RUNNING else None,
+                "object_size": len(browser_probe.CONTENT),
+            },
         }
 
     @classmethod
@@ -398,6 +414,13 @@ class SelfcheckRunService:
             logger.warning("[selfcheck run={}] status is {} before start, not executed", run_id, run.status)
             return
         scope = run.scope or {}
+        if scope.get("browser_items"):
+            try:
+                name = await browser_probe.upload(run.run_no)
+                Cleanup.register(run_id, browser_probe.KIND, name, lambda: browser_probe.remove(name))
+            except Exception:
+                # The page then gets no link and its download check fails, which names the problem.
+                logger.exception("[selfcheck run={}] uploading the browser probe object failed", run_id)
         try:
             await RunExecutor(BotAccount, Cleanup).run(run_id, scope.get("items", []), scope.get("browser_items", []))
         finally:

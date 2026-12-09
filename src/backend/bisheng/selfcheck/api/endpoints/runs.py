@@ -40,9 +40,20 @@ def _page_origin(request: Request) -> str:
     return ""
 
 
+def _entry(request: Request) -> dict:
+    """How the admin's request reached the backend; INF-034 and INF-038 judge it on the worker."""
+    from bisheng.user.domain.services.platform_origin import browser_origin_allowed, public_origin
+
+    try:
+        origin, allowed, error = public_origin(request), browser_origin_allowed(request), None
+    except Exception as e:
+        origin, allowed, error = None, False, type(e).__name__
+    return {"origin": request.headers.get("origin"), "public_origin": origin, "origin_allowed": allowed, "error": error}
+
+
 @router.post("/runs")
 async def start_run(body: StartRunBody, request: Request, user: UserPayload = Depends(get_global_super)):
-    run = await SelfcheckRunService.start(user, body.groups, _browser_origin(request))
+    run = await SelfcheckRunService.start(user, body.groups, _browser_origin(request), _entry(request))
     return resp_200({"run_id": run.id, "run_no": run.run_no, "status": run.status})
 
 

@@ -8,7 +8,9 @@ import socket
 import time
 import uuid
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 
+import httpx
 from celery.worker.control import control_command
 
 from bisheng.core.cache.redis_manager import get_redis_client_sync
@@ -21,6 +23,9 @@ BEAT_HEARTBEAT_INTERVAL = 30.0
 # Three missed beats: tolerates one late tick without flapping.
 BEAT_STALE_SECONDS = BEAT_HEARTBEAT_INTERVAL * 3
 DATA_DIR = "/app/data"
+SHARED_MARKER = os.path.join(DATA_DIR, "selfcheck_shared_marker")
+REACH_URLS_KEY = "selfcheck:reach_urls"
+REACH_TIMEOUT = 3.0
 
 
 @bisheng_celery.task(name="bisheng.worker.selfcheck.execute_selfcheck_run", ignore_result=True)
@@ -78,10 +83,37 @@ def _probe_redis() -> str:
     return "redis reachable"
 
 
+def _probe_data_dir_shared() -> str:
+    """Return what this node reads from the marker another node wrote (INF-039)."""
+    with open(SHARED_MARKER, encoding="utf-8") as f:
+        return f.read()
+
+
+def _reach(url: str) -> str | None:
+    try:
+        httpx.get(url, timeout=REACH_TIMEOUT)
+        return None
+    except Exception as e:
+        return f"{url} ({type(e).__name__})"
+
+
+def _probe_external_reach() -> str:
+    """Open each address the check stored in Redis; any HTTP answer counts as reachable (INF-030)."""
+    urls = get_redis_client_sync().get(REACH_URLS_KEY) or []
+    # Parallel with a short timeout: this runs on the worker's consumer thread.
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        failed = [f for f in pool.map(_reach, urls) if f]
+    if failed:
+        raise ConnectionError("访问不到: " + ", ".join(failed))
+    return f"{len(urls)} 个地址可达"
+
+
 # item_id -> probe run on the local node; return a detail string, raise on failure.
 NODE_PROBES: dict[str, Callable[[], str]] = {
     "data_dir_writable": _probe_data_dir_writable,
     "redis_ping": _probe_redis,
+    "data_dir_shared": _probe_data_dir_shared,
+    "external_reach": _probe_external_reach,
 }
 
 

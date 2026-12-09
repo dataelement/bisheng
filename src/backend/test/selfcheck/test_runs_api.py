@@ -26,7 +26,8 @@ from bisheng.selfcheck.domain.models import run as run_mod
 from bisheng.selfcheck.domain.models.result import SelfcheckResult, SelfcheckResultDao
 from bisheng.selfcheck.domain.models.run import SelfcheckRun, SelfcheckRunDao
 from bisheng.selfcheck.domain.registry import CheckSpec
-from bisheng.selfcheck.domain.services import run_service
+from bisheng.selfcheck.domain.services import browser_probe, run_service
+from bisheng.selfcheck.domain.services.cleanup import Cleanup
 from bisheng.selfcheck.domain.services.run_executor import RunExecutor
 
 SUPER = SimpleNamespace(user_id=1, user_name="admin", tenant_id=1, is_global_super=True)
@@ -107,7 +108,21 @@ def fakes(db, monkeypatch):
     monkeypatch.setattr(run_service, "_send_inbox", send_inbox)
     monkeypatch.setattr(run_service, "_user_names", user_names)
     monkeypatch.setattr(RunExecutor, "request_cancel", staticmethod(cancel))
+    calls.uploaded = []
+
+    async def upload(run_no):
+        calls.uploaded.append(run_no)
+        return browser_probe.object_name(run_no)
+
+    monkeypatch.setattr(browser_probe, "upload", upload)
+    monkeypatch.setattr(
+        browser_probe, "link", lambda run_no: _signed(f"/object/bisheng/selfcheck_{run_no}/p.txt?sig=1")
+    )
     return calls
+
+
+async def _signed(url):
+    return url
 
 
 def _client(user) -> TestClient:
@@ -239,6 +254,28 @@ async def test_run_detail_shows_progress_and_problems(fakes):
     assert statuses[REQUIRED_PROBE] == "fail" and statuses[REQUIRED_SMOKE] == "running"
     assert all(statuses[b] == "pending" for b in REQUIRED_BROWSER)
     assert [b["id"] for b in data["browser_items"] if not b["done"]] == REQUIRED_BROWSER
+
+
+async def test_run_detail_gives_the_page_a_download_link_while_running(fakes):
+    run_id = await _finished_run(run_no="20261210-002", status="running")
+    probe = _client(SUPER).get(f"/api/v1/selfcheck/runs/{run_id}").json()["data"]["browser_probe"]
+    assert probe == {
+        "object_url": "/object/bisheng/selfcheck_20261210-002/p.txt?sig=1",
+        "object_size": len(browser_probe.CONTENT),
+    }
+    await SelfcheckRunDao.aupdate_fields(run_id, status="succeeded")
+    done = _client(SUPER).get(f"/api/v1/selfcheck/runs/{run_id}").json()["data"]["browser_probe"]
+    assert done["object_url"] is None, "the object is deleted when the run ends"
+
+
+def test_start_stores_how_the_admins_request_reached_the_entrance(fakes):
+    client = _client(SUPER)
+    run_id = client.post("/api/v1/selfcheck/runs", json={"groups": []}, headers={"origin": "http://testserver"}).json()[
+        "data"
+    ]["run_id"]
+    entry = asyncio.run(SelfcheckRunDao.aget(run_id)).scope["entry"]
+    assert entry["origin"] == "http://testserver"
+    assert set(entry) == {"origin", "public_origin", "origin_allowed", "error"}
 
 
 def test_missing_run_gives_28204(fakes):
@@ -404,9 +441,14 @@ async def test_execute_runs_the_stored_scope_and_then_notifies(fakes, monkeypatc
         return {}
 
     monkeypatch.setattr(RunExecutor, "run", fake_run)
+    registered = []
+    monkeypatch.setattr(Cleanup, "register", lambda rid, kind, ref, fn: registered.append((rid, kind, ref)))
     await run_service.SelfcheckRunService.execute(run_id, "")
     assert seen["items"] == [REQUIRED_PROBE, REQUIRED_SMOKE] and seen["browser"] == REQUIRED_BROWSER
     assert len(fakes.inbox) == 1
+    # The browser download object is uploaded before the checks and deleted by the run cleanup.
+    assert fakes.uploaded == ["20261209-001"]
+    assert registered == [(run_id, "minio_object", "selfcheck_20261209-001/browser_probe.txt")]
 
 
 async def test_a_crashed_run_still_notifies(fakes, monkeypatch):

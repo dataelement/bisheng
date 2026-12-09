@@ -31,6 +31,16 @@ def _failure(exc: Exception) -> str:
     return f"删除失败: {type(exc).__name__}: {str(exc)[:200]}"
 
 
+async def running_prefixes() -> set[str]:
+    """Prefixes of the runs still running; a sweeper must keep their data."""
+    return {f"{PREFIX}{run.run_no}" for run in await SelfcheckRunDao.alist_running()}
+
+
+def stale(name: str, keep: set[str]) -> bool:
+    """True for a ``selfcheck_`` name that no running run owns."""
+    return name.startswith(PREFIX) and not any(name.startswith(prefix) for prefix in keep)
+
+
 class Cleanup:
     # shortcut: per-process registry; a run executes inside one Celery task, and data left
     # by a dead worker is removed by sweep_stale at the next run start (AC-28).
