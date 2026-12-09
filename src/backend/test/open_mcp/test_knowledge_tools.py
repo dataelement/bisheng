@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from bisheng.open_mcp import application
 from bisheng.open_mcp.contracts import (
     KnowledgeCreateInput,
     KnowledgeIdInput,
@@ -24,7 +25,7 @@ from bisheng.open_mcp.tools.knowledge import (
 
 @asynccontextmanager
 async def _repositories():
-    yield object(), object()
+    yield application.Repositories(version=object(), document=object(), file=object())
 
 
 def _install_repositories(monkeypatch):
@@ -141,9 +142,7 @@ async def test_retrieve_handler_maps_business_chunks(monkeypatch):
     )
     monkeypatch.setattr("bisheng.open_mcp.application.retrieve_knowledge", facade)
 
-    result = await knowledge_retrieve(
-        KnowledgeRetrieveInput(query="answer", knowledge_base_ids=[67])
-    )
+    result = await knowledge_retrieve(KnowledgeRetrieveInput(query="answer", knowledge_base_ids=[67]))
 
     assert result.total == 1
     assert result.chunks[0].document_name == "f067.txt"
