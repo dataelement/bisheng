@@ -750,7 +750,7 @@
       "domain": "基础设施与部署",
       "level": "必备",
       "group": null,
-      "tier": "ops",
+      "tier": "browser",
       "needs": [],
       "preconditions": [],
       "cases": [
@@ -1083,7 +1083,7 @@
       "domain": "基础设施与部署",
       "level": "必备",
       "group": null,
-      "tier": "ops",
+      "tier": "browser",
       "needs": [],
       "preconditions": [],
       "cases": [
@@ -1103,7 +1103,7 @@
       "domain": "基础设施与部署",
       "level": "必备",
       "group": null,
-      "tier": "ops",
+      "tier": "browser",
       "needs": [],
       "preconditions": [],
       "cases": [
@@ -4473,7 +4473,7 @@
       "domain": "用户端工作台",
       "level": "必备",
       "group": null,
-      "tier": "ops",
+      "tier": "browser",
       "needs": [],
       "preconditions": [],
       "cases": [
@@ -4547,7 +4547,7 @@
       "domain": "用户端工作台",
       "level": "必备",
       "group": null,
-      "tier": "ops",
+      "tier": "browser",
       "needs": [],
       "preconditions": [],
       "cases": [

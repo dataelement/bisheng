@@ -25,7 +25,7 @@ for g in checks["groups"]:
 
 for i in checks["items"]:
     iid = i["id"]
-    if i["tier"] not in ("probe", "smoke", "ui", "ops"):
+    if i["tier"] not in ("probe", "smoke", "ui", "browser", "ops"):
         errors.append(f"{iid}: bad tier {i['tier']}")
     if i["level"] == "必备" and i["group"] is not None:
         errors.append(f"{iid}: 必备 item must not have an optional group")
