@@ -28,6 +28,9 @@ DATA_DIR = "/app/data"
 SHARED_MARKER = os.path.join(DATA_DIR, "selfcheck_shared_marker")
 REACH_URLS_KEY = "selfcheck:reach_urls"
 REACH_TIMEOUT = 3.0
+# A ping waits this long after the last reply. shortcut: in a multi-node setup a node busy for
+# longer than this is not probed; upgrade by reading node names from a heartbeat registry.
+PING_TIMEOUT = 5.0
 
 
 @bisheng_celery.task(name="bisheng.worker.selfcheck.execute_selfcheck_run", ignore_result=True)
@@ -158,16 +161,33 @@ control_command(args=[("item_id", str)], signature="<item_id>")(selfcheck_probe)
 
 
 def broadcast_probe(item_id: str, timeout: float = 5.0) -> dict:
-    """Run ``item_id`` on every Celery worker node; any node failure fails the whole check."""
-    replies = bisheng_celery.control.broadcast(
-        "selfcheck_probe", arguments={"item_id": item_id}, reply=True, timeout=timeout
+    """Run ``item_id`` on every Celery worker node; any node failure fails the whole check.
+
+    Without ``limit`` a broadcast only returns after ``timeout`` seconds with no reply, and replies to
+    concurrent broadcasts restart that wait. So find the nodes first and stop once they all replied.
+    """
+    control = bisheng_celery.control
+    deadline = time.monotonic() + timeout
+    names: list[str] = []
+    # A node runs control commands one at a time, so another probe can keep it silent for a while.
+    while not names and time.monotonic() < deadline:
+        names = sorted({node for reply in control.ping(timeout=PING_TIMEOUT) or [] for node in reply})
+    if not names:
+        return {"ok": False, "nodes": {}, "failed_nodes": [], "detail": "no worker node replied"}
+    replies = control.broadcast(
+        "selfcheck_probe",
+        arguments={"item_id": item_id},
+        reply=True,
+        timeout=max(deadline - time.monotonic(), 1.0),
+        destination=names,
+        limit=len(names),
     )
     nodes = {node: result for reply in replies or [] for node, result in reply.items()}
+    for node in names:
+        nodes.setdefault(node, {"ok": False, "detail": f"no reply within {timeout:g}s"})
     failed = sorted(node for node, result in nodes.items() if not result.get("ok"))
-    if not nodes:
-        detail = "no worker node replied"
-    elif failed:
+    if failed:
         detail = "; ".join(f"{node}: {nodes[node].get('detail')}" for node in failed)
     else:
         detail = f"{len(nodes)} node(s) passed"
-    return {"ok": bool(nodes) and not failed, "nodes": nodes, "failed_nodes": failed, "detail": detail}
+    return {"ok": not failed, "nodes": nodes, "failed_nodes": failed, "detail": detail}

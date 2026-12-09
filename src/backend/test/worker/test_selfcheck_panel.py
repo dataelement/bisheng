@@ -99,13 +99,15 @@ def test_data_dir_probe_writes_and_removes_file(monkeypatch, tmp_path):
     assert list(data_dir.iterdir()) == []
 
 
-def _broadcast_replies(monkeypatch, replies):
+def _broadcast_replies(monkeypatch, replies, alive=None):
     calls = []
+    alive = [{node: {"ok": "pong"}} for reply in replies for node in reply] if alive is None else alive
 
     def fake_broadcast(command, arguments=None, reply=False, timeout=1.0, **kw):
-        calls.append((command, arguments, reply))
+        calls.append((command, arguments, reply, kw))
         return replies
 
+    monkeypatch.setattr(selfcheck.bisheng_celery.control, "ping", lambda timeout=1.0: alive)
     monkeypatch.setattr(selfcheck.bisheng_celery.control, "broadcast", fake_broadcast)
     return calls
 
@@ -116,7 +118,15 @@ def test_broadcast_all_nodes_pass(monkeypatch):
         [{"celery@node-1": {"ok": True, "detail": "ok"}}, {"celery@node-2": {"ok": True, "detail": "ok"}}],
     )
     result = selfcheck.broadcast_probe("data_dir_writable")
-    assert calls == [("selfcheck_probe", {"item_id": "data_dir_writable"}, True)]
+    # limit stops the wait as soon as every pinged node replied, instead of idling for the full timeout.
+    assert calls == [
+        (
+            "selfcheck_probe",
+            {"item_id": "data_dir_writable"},
+            True,
+            {"destination": ["celery@node-1", "celery@node-2"], "limit": 2},
+        )
+    ]
     assert result["ok"] is True
     assert result["failed_nodes"] == []
     assert set(result["nodes"]) == {"celery@node-1", "celery@node-2"}
@@ -138,5 +148,12 @@ def test_broadcast_any_node_failure_fails_with_node_name(monkeypatch):
 
 def test_broadcast_without_replies_fails(monkeypatch):
     _broadcast_replies(monkeypatch, [])
-    result = selfcheck.broadcast_probe("data_dir_writable")
+    result = selfcheck.broadcast_probe("data_dir_writable", timeout=0.01)
     assert result["ok"] is False and result["nodes"] == {}
+
+
+def test_broadcast_pinged_node_without_probe_reply_fails(monkeypatch):
+    _broadcast_replies(monkeypatch, [], alive=[{"celery@node-1": {"ok": "pong"}}])
+    result = selfcheck.broadcast_probe("data_dir_writable")
+    assert result["ok"] is False
+    assert result["failed_nodes"] == ["celery@node-1"]
