@@ -81,6 +81,7 @@ export const ChatTest = forwardRef((props, ref) => {
     return (
         <div
             ref={resizableRef}
+            data-testid="flow-preview"
             className={`${small ? 'bottom-2 right-4 w-52' : 'h-full right-0 bottom-0'} transition-all fixed rounded-2xl bg-[#fff] dark:bg-[#1B1B1B] z-10 border shadow-sm overflow-hidden`}
             style={{ width: small ? '13rem' : `${width}px` }}
         >
@@ -88,7 +89,7 @@ export const ChatTest = forwardRef((props, ref) => {
                 <span className="text-sm font-bold">{t('workflowPreview')}</span>
                 <div className="flex gap-2">
                     <Button size="medium" variant="outlined" className="rounded-md shadow-md size-4 p-0.5" onClick={() => setSmall(!small)} color="default" iconOnly>{small ? <Outlined.FullScreen size={16} /> : <Minus />}</Button>
-                    <Button size="medium" variant="solid" className="rounded-md shadow-md size-4 p-0.5" onClick={handleClose} color="danger" iconOnly><Outlined.Close size={16} /></Button>
+                    <Button size="medium" variant="solid" className="rounded-md shadow-md size-4 p-0.5" onClick={handleClose} color="danger" iconOnly data-testid="flow-preview-close"><Outlined.Close size={16} /></Button>
                 </div>
             </div>
             <div className={`h-[calc(100vh-28px-var(--license-banner-h,0px))] relative overflow-y-auto ${small ? 'hidden' : ''}`} onKeyDown={(e) => e.stopPropagation()}>

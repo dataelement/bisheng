@@ -291,11 +291,11 @@ const Header = ({ flow, nodes, onTabChange, preFlow, onPreFlowChange, onImportFl
             {/* Right Section with Options */}
             <div className="header-right flex items-center gap-2">
                 <Notification />
-                <Button variant="outlined" disabled={!canEdit || preflight.validating} onClick={handleUiRequest(handleRunClick)} color="default">
+                <Button variant="outlined" disabled={!canEdit || preflight.validating} onClick={handleUiRequest(handleRunClick)} color="default" data-testid="flow-run">
                     <Filled.PlayerPlay className="size-3.5" />
                     {t('run')}
                 </Button>
-                <Button variant="outlined" disabled={!canEdit || saving} onClick={handleUiRequest(async () => {
+                <Button variant="outlined" disabled={!canEdit || saving} data-testid="flow-save" onClick={handleUiRequest(async () => {
                     if (savingRef.current) return
                     savingRef.current = true
                     setSaving(true)
@@ -368,12 +368,12 @@ const Header = ({ flow, nodes, onTabChange, preFlow, onPreFlowChange, onImportFl
                 }
                 {isOnlineVersion
                     ? (canUnpublish ? (
-                        <Button onClick={handleUiRequest(handleOfflineClick)}>
+                        <Button onClick={handleUiRequest(handleOfflineClick)} data-testid="flow-offline">
                             {t('takeOffline')}
                         </Button>
                     ) : null)
                     : (canPublish ? (
-                        <Button onClick={handleUiRequest(handleOnlineClick)}>
+                        <Button onClick={handleUiRequest(handleOnlineClick)} data-testid="flow-online">
                             {t('goOnline')}
                         </Button>
                     ) : null)}

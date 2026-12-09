@@ -10,6 +10,14 @@ import { useSquareTypes } from './useSquareTypes';
 import type { SquareType } from './squarePaths';
 
 // One chunk per square: opening discovery only loads the tab in view.
+/** Stable hooks for UI smoke scripts. */
+const TAB_TEST_IDS: Record<SquareType, string> = {
+  knowledge: 'square-tab-knowledge',
+  channel: 'square-tab-channel',
+  apps: 'square-tab-apps',
+  skills: 'square-tab-skills',
+};
+
 const PANES: Record<SquareType, ReturnType<typeof lazy>> = {
   knowledge: lazy(() => import('~/pages/knowledge/KnowledgeSquarePane').then((module) => ({ default: module.KnowledgeSquarePane }))),
   channel: lazy(() => import('~/pages/Subscription/ChannelSquarePane').then((module) => ({ default: module.ChannelSquarePane }))),
@@ -57,6 +65,7 @@ export function SquarePage() {
               aria-label={localize('com_workbench_sidebar.square')}
               options={types.map((item) => ({
                 value: item.type,
+                testId: TAB_TEST_IDS[item.type],
                 label: <span className="min-w-0 truncate" title={item.label}>{item.label}</span>,
                 icon: item.icon,
               }))}

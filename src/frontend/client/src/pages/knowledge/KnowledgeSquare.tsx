@@ -348,6 +348,7 @@ export default function KnowledgeSquare({
                     {/* Spec search field (@bisheng/ui) — realtime filter via
                         onChange; composition handlers pass through untouched. */}
                     <SearchInput
+                        data-testid="square-kspace-search"
                         placeholder={tSearchPlaceholder}
                         value={searchQuery}
                         onChange={handleSearch}

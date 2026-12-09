@@ -108,6 +108,7 @@ const AiModelSelect = memo(({ options, value, disabled, disabledReason, onChange
       backLabel={localize("modelPicker.back")}
       searchPlaceholder={localize("com_ui_select_search_model")}
       aria-label={localize("com_ui_select_model")}
+      data-testid="chat-model-select"
       className="min-w-0 max-w-[min(50vw,288px)] touch-mobile:max-w-[min(60vw,200px)]"
     />
   );

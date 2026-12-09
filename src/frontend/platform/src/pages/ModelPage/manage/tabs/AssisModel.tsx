@@ -272,7 +272,7 @@ export default function AssisModel({ llmOptions, onBack }) {
             </div>
             <div className="mt-10 text-center space-x-6">
                 <Button variant="outlined" onClick={onBack} color="default">{t('model.cancel')}</Button>
-                <Button disabled={saving || !config} onClick={handleSave}>{t('model.save')}</Button>
+                <Button disabled={saving || !config} onClick={handleSave} data-testid="system-model-save-assistant">{t('model.save')}</Button>
             </div>
         </div>
     );

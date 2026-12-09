@@ -26,7 +26,7 @@ export default function NodeToolbarComponent({ nodeId, type, onRun }) {
     return <div className="rounded-xl shadow-sm p-1 bg-gradient-to-r from-gray-50 to-[#fff] dark:from-gray-900 dark:to-gray-950 border">
         {["agent", "tool", "llm", "rag", "qa_retriever", "code"].includes(type) && (
             <Tip content={t('runNode')} side="top">
-                <Button size="medium" variant="text" className="size-8" onClick={onRun} color="default" iconOnly>
+                <Button size="medium" variant="text" className="size-8" onClick={onRun} color="default" iconOnly data-testid="flow-node-run">
                     <Filled.PlayerPlay size={16} />
                 </Button>
             </Tip>

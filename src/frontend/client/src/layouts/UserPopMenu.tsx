@@ -64,6 +64,7 @@ export function UserPopMenu({ variant = "rail", onNavigate }: UserPopMenuProps) 
             <button
                 type="button"
                 // Same row chrome as the sidebar's nav rows: 32px tall, 8px radius, fill-1 on hover.
+                data-testid="sidebar-user-settings"
                 className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1 text-left outline-none transition-colors hover:bg-fill-1 focus-visible:bg-fill-1 coarse-pointer:min-h-11"
                 onClick={openSettings}
             >

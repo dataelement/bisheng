@@ -109,7 +109,7 @@ export function CreateLocalMemberDialog({
     }
     return <div className="grid gap-1.5">
       <Label htmlFor={`create-local-${field}`}>{t(`accountIdentity.${field}`)}</Label>
-      <Input id={`create-local-${field}`} size="medium" value={fieldValues[field]} disabled={submitting}
+      <Input id={`create-local-${field}`} data-testid={field === 'account' ? 'local-member-account' : 'local-member-nickname'} size="medium" value={fieldValues[field]} disabled={submitting}
         onChange={event => updateIdentityInput(event.currentTarget, handleValue, (event.nativeEvent as InputEvent).isComposing)}
         onCompositionEnd={event => updateIdentityInput(event.currentTarget, handleValue)}
         onBlur={() => setTouched(previous => ({ ...previous, [field]: true }))}
@@ -134,7 +134,7 @@ export function CreateLocalMemberDialog({
           {renderIdentity('nickname')}
           <div>
             <Label htmlFor="create-local-password">{t("system.initialPassword")}</Label>
-            <PasswordInput id="create-local-password" size="medium" value={password} disabled={submitting}
+            <PasswordInput id="create-local-password" data-testid="local-member-password" size="medium" value={password} disabled={submitting}
               onChange={(event) => setPassword(event.target.value)} onBlur={() => setTouched(previous => ({ ...previous, password: true }))}
               placeholder={t("bs:department.createLocalPasswordPlaceholder")} className="mt-1"
               status={visibleError('password') ? 'error' : 'default'} aria-invalid={Boolean(visibleError('password'))}
@@ -171,6 +171,7 @@ export function CreateLocalMemberDialog({
                 showSearch
                 className="mt-2"
                 aria-label={t("bs:department.assignRoles")}
+                data-testid="local-member-roles"
                 options={roles
                   .filter((r) => r.id != null)
                   .map((r) => ({ label: r.role_name, value: String(r.id) }))}
@@ -185,7 +186,7 @@ export function CreateLocalMemberDialog({
           <Button variant="outlined" onClick={onClose} color="default" disabled={submitting}>
             {t("cancel")}
           </Button>
-          <Button disabled={submitting} onClick={handleSubmit}>
+          <Button disabled={submitting} onClick={handleSubmit} data-testid="local-member-save">
             {t("save")}
           </Button>
         </DialogFooter>

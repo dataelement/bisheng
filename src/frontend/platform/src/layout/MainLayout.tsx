@@ -265,6 +265,7 @@ export default function MainLayout() {
                                               : "/menu-pending?menu=build"
                                     }
                                     className={pendingNavClass("build")}
+                                    data-testid="nav-build"
                                 >
                                     <Outlined.Application />
                                     <span>{t("menu.skills")}</span>
@@ -274,6 +275,7 @@ export default function MainLayout() {
                                 <NavLink
                                     to={isMenu("knowledge") ? "/filelib" : "/menu-pending?menu=knowledge"}
                                     className={pendingNavClass("knowledge")}
+                                    data-testid="nav-knowledge"
                                 >
                                     <Outlined.Books />
                                     <span>{t("menu.knowledge")}</span>
@@ -294,6 +296,7 @@ export default function MainLayout() {
                                 <NavLink
                                     to={isMenu("model") ? "/model" : "/menu-pending?menu=model"}
                                     className={pendingNavClass("model")}
+                                    data-testid="nav-model"
                                 >
                                     <Outlined.BlocksAndArrows />
                                     <span>{t("menu.models")}</span>
@@ -336,6 +339,7 @@ export default function MainLayout() {
                                 <NavLink
                                     to="/approval"
                                     className={SIDEBAR_LINK_CLASS}
+                                    data-testid="nav-approval"
                                 >
                                     <Outlined.ApprovalTodo />
                                     <span>{t("menu.approval")}</span>
@@ -346,6 +350,7 @@ export default function MainLayout() {
                                     <NavLink
                                         to="/sys"
                                         className={SIDEBAR_LINK_CLASS}
+                                        data-testid="nav-system"
                                     >
                                         <Outlined.Setting />
                                         <span>{t("menu.system")}</span>

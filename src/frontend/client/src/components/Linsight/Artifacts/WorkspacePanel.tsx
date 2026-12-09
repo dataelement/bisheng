@@ -122,6 +122,7 @@ export function WorkspacePanel({
             key={file.file_id || file.file_url}
             role="button"
             tabIndex={0}
+            data-testid="workspace-file"
             /* has-[[data-state=open]]: hold the hover look while this row's own
                "另存为" menu is open — the pointer is on the panel by then. */
             className="group/row flex cursor-pointer items-center justify-between gap-2 rounded-lg py-2 pl-1 pr-1 hover:bg-fill-1 has-[[data-state=open]]:bg-fill-1"

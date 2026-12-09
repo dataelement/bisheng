@@ -76,6 +76,7 @@ export default function AppTempSheet({ children, onCustomCreate, onSelect }) {
                         <div
                             className={`flex items-center gap-2 px-4 py-2 rounded-md cursor-pointer hover:bg-muted-foreground/10 transition-all duration-200 mb-2 ${type === AppType.FLOW && 'bg-muted-foreground/10'}`}
                             onClick={() => setType(AppType.FLOW)}
+                            data-testid="app-template-type-workflow"
                         >
                             <FlowIcon />
                             <span>{t('workflow')}</span>
@@ -83,6 +84,7 @@ export default function AppTempSheet({ children, onCustomCreate, onSelect }) {
                         <div
                             className={`flex items-center gap-2 px-4 py-2 rounded-md cursor-pointer hover:bg-muted-foreground/10 transition-all duration-200 mb-2 ${type === AppType.ASSISTANT && 'bg-muted-foreground/10'}`}
                             onClick={() => setType(AppType.ASSISTANT)}
+                            data-testid="app-template-type-assistant"
                         >
                             <HelperIcon />
                             <span>{t('assistant')}</span>
@@ -116,6 +118,7 @@ export default function AppTempSheet({ children, onCustomCreate, onSelect }) {
                         data={null}
                         title={createDesc.title}
                         description={createDesc.desc}
+                        testId="app-template-blank"
                         onClick={() => { onCustomCreate(type); setOpen(false) }}
                     ></CardComponent>
                     {

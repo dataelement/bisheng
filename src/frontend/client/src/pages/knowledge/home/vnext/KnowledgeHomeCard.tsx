@@ -106,10 +106,10 @@ export function KnowledgeHomeCard({
   );
 
   if (layoutOrder === undefined) {
-    return <article ref={cardRef} className={styles.card} aria-busy={pending}>{content}</article>;
+    return <article ref={cardRef} className={styles.card} aria-busy={pending} data-testid="kspace-card">{content}</article>;
   }
   return (
-    <motion.article ref={cardRef} className={styles.card} aria-busy={pending}
+    <motion.article ref={cardRef} className={styles.card} aria-busy={pending} data-testid="kspace-card"
       layout="position" layoutDependency={layoutOrder}
       initial={false} style={{ zIndex: moving ? 2 : 0 }}
       transition={{ layout: { duration: .6, delay: layoutDelay, ease: [.22, 1, .36, 1] } }}>

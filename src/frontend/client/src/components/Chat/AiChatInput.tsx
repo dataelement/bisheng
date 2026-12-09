@@ -805,6 +805,7 @@ const AiChatInput = memo(
                                     className="dsh-composer-submit btn-brand-primary rounded-full bg-primary p-1 text-text-primary outline-offset-4 transition-all duration-200 disabled:cursor-not-allowed disabled:bg-fill-3 disabled:text-text-3 disabled:opacity-100"
                                     onClick={onStop}
                                     aria-label="Stop generating"
+                                    data-testid="chat-stop-button"
                                 >
                                     <svg
                                         width="24"

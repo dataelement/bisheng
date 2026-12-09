@@ -42,8 +42,8 @@ export function HeaderMenu() {
                     onChange={(value) => navigate(`/build/${value}`)}
                     options={[
                         ...(canOpenBuild ? [
-                            { value: "apps", label: t("build.app"), icon: <Outlined.Application aria-hidden="true" /> },
-                            { value: "tools", label: t("build.tools"), icon: <Outlined.Hammer aria-hidden="true" /> },
+                            { value: "apps", testId: "build-tab-apps", label: t("build.app"), icon: <Outlined.Application aria-hidden="true" /> },
+                            { value: "tools", testId: "build-tab-tools", label: t("build.tools"), icon: <Outlined.Hammer aria-hidden="true" /> },
                         ] : []),
                         ...(canManageWorkbench ? [{ value: "client", label: t("build.workbench"), icon: <Outlined.DeviceDesktopExchange aria-hidden="true" /> }] : []),
                     ]}
@@ -62,7 +62,7 @@ export function HeaderMenu() {
                     value={location.pathname.replace(__APP_ENV__.BASE_URL, "").split("/").pop()}
                     onChange={(value) => navigate(`/model/${value}`)}
                     options={[
-                        { value: "management", label: t("model.modelManagement"), icon: <Outlined.BlocksAndArrows aria-hidden="true" /> },
+                        { value: "management", testId: "model-tab-management", label: t("model.modelManagement"), icon: <Outlined.BlocksAndArrows aria-hidden="true" /> },
                         { value: "finetune", label: t("model.modelFineTune"), icon: <Outlined.Setting aria-hidden="true" /> },
                         ...(showCredits ? [{ value: "credits", label: t("dsh.unified.credits"), icon: <Coins aria-hidden="true" /> }] : []),
                     ]}

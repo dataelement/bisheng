@@ -156,7 +156,7 @@ export function BishengApps() {
                         <Trans
                             i18nKey="com_app.explore_plaza"
                             components={{
-                                cta: <Link to="/apps/explore" className="inline-flex items-center gap-0.5 font-normal text-blue-500 hover:text-blue-600" />,
+                                cta: <Link to="/apps/explore" data-testid="apps-explore-link" className="inline-flex items-center gap-0.5 font-normal text-blue-500 hover:text-blue-600" />,
                                 arrow: <Outlined.ArrowRight aria-hidden className="size-3.5 shrink-0" />,
                             }}
                         />
@@ -189,6 +189,7 @@ export function BishengApps() {
                         <>
                             <div
                                 ref={appGridRef}
+                                data-testid="apps-recent-list"
                                 className="grid w-full relative items-start gap-4"
                                 style={{ gridTemplateColumns: `repeat(${appGridCols}, minmax(0, 1fr))` }}
                             >

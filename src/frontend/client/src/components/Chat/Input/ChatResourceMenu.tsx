@@ -87,7 +87,7 @@ export function ChatResourceMenu({ disabled, showKnowledgeSelection, showFileUpl
   return <>
     <DropdownMenu open={open} onOpenChange={updateOpen}>
       <DropdownMenuTrigger asChild disabled={disabled}>
-        <button ref={trigger} type="button" className="dsh-composer-add" disabled={disabled}
+        <button ref={trigger} type="button" className="dsh-composer-add" disabled={disabled} data-testid="chat-add-menu"
           title={localize('dshChat.addContext')} aria-label={localize('dshChat.addContext')}
           onPointerDown={() => { pointerOpened.current = true; }}
           onKeyDown={() => { pointerOpened.current = false; }}>
@@ -111,7 +111,7 @@ export function ChatResourceMenu({ disabled, showKnowledgeSelection, showFileUpl
         <ComposerMenuScroll>
         <ComposerMenuContext.Provider value={{ page, setPage }}>
         {!page && <>
-        {showResearch && <DropdownMenuCheckboxItem aria-label={localize('com_linsight_task_mode')} indicatorSide="right" checked={researchActive}
+        {showResearch && <DropdownMenuCheckboxItem data-testid="chat-add-research" aria-label={localize('com_linsight_task_mode')} indicatorSide="right" checked={researchActive}
           disabled={disabled} onCheckedChange={onResearchChange} className="gap-2">
           <Outlined.ListSuccess size={16} /><span className="dsh-command-name">{localize('com_linsight_task_mode')}</span>
           <span className="dsh-command-description">{localize('dshChat.taskDescription')}</span>
@@ -125,7 +125,7 @@ export function ChatResourceMenu({ disabled, showKnowledgeSelection, showFileUpl
             webSearchActive={webSearchActive} onWebSearchChange={onWebSearchChange} />
         </ComposerSubmenu>}
         {!page && <>
-        {showFileUpload && <DropdownMenuItem aria-label={localize('com_ui_upload_files')} disabled={fileUploadDisabled} onSelect={onFileUploadClick} className="gap-2">
+        {showFileUpload && <DropdownMenuItem data-testid="chat-add-upload-file" aria-label={localize('com_ui_upload_files')} disabled={fileUploadDisabled} onSelect={onFileUploadClick} className="gap-2">
           <Outlined.Attachment size={16} /><span className="dsh-command-name">{localize('com_ui_upload_files')}</span>
           <span className="dsh-command-description">{uploadLockReason || localize('dshChat.uploadDescription')}</span>
         </DropdownMenuItem>}
@@ -147,7 +147,7 @@ export function ChatResourceMenu({ disabled, showKnowledgeSelection, showFileUpl
     </DropdownMenu>
     <div className="dsh-active-capabilities">
       {showResearch && researchActive && <button type="button"
-        className="dsh-composer-control dsh-active-capability" aria-pressed="true" disabled={disabled}
+        className="dsh-composer-control dsh-active-capability" aria-pressed="true" disabled={disabled} data-testid="chat-research-active"
         onClick={onResearchChange}>
         <Outlined.ListSuccess size={14} /><span>{localize('com_linsight_task_mode')}</span><Outlined.Close size={12} />
       </button>}

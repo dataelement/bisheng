@@ -146,6 +146,7 @@ export default function SystemModelConfig({
             items={[
               {
                 key: "workbench",
+                testId: "system-model-tab-workbench",
                 label: t("model.userSelectableModels"),
                 children: (
                   <WorkbenchModel
@@ -156,6 +157,7 @@ export default function SystemModelConfig({
               },
               {
                 key: "knowledge",
+                testId: "system-model-tab-knowledge",
                 label: t("model.knowledgeBaseModel"),
                 children: (
                   <KnowledgeModel
@@ -168,16 +170,19 @@ export default function SystemModelConfig({
               },
               {
                 key: "assis",
+                testId: "system-model-tab-assistant",
                 label: t("model.assistantModel"),
                 children: <AssisModel llmOptions={llmOptions} onBack={onBack} />,
               },
               {
                 key: "evaluation",
+                testId: "system-model-tab-evaluation",
                 label: t("model.evaluationModel"),
                 children: <EvaluationModel llmOptions={llmOptions} onBack={onBack} />,
               },
               {
                 key: "workflow",
+                testId: "system-model-tab-workflow",
                 label: t("model.workflowModel"),
                 children: <WorkflowModel llmOptions={llmOptions} onBack={onBack} />,
               },

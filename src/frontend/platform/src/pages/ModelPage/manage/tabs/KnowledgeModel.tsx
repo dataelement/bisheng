@@ -122,7 +122,7 @@ export const PromptDialog = ({ value, onChange, onSave, label, children }) => {
             </div>
             <DialogFooter>
                 <Button disabled={saving} variant="outlined" type="button" onClick={handleCancel} color="default">{t('model.cancel')}</Button>
-                <Button disabled={saving} type="submit" onClick={() => { void handleSave(); }}>
+                <Button disabled={saving} type="submit" onClick={() => { void handleSave(); }} data-testid="system-model-save-knowledge">
                     {t('model.save')}
                 </Button>
             </DialogFooter>

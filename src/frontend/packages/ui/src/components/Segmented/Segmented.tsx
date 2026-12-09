@@ -38,6 +38,8 @@ export interface SegmentedOption {
   tooltip?: string;
   /** §5 — this segment grays out and skips; the others stay clickable. */
   disabled?: boolean;
+  /** Stable hook for UI smoke scripts, rendered as `data-testid` on the segment. */
+  testId?: string;
 }
 
 /** §3 — track height / outer radius / per-segment padding, 28/32/36 ladder.
@@ -172,6 +174,7 @@ const Segmented = React.forwardRef<HTMLDivElement, SegmentedProps>(
                 else segmentRefs.current.delete(option.value);
               }}
               disabled={option.disabled}
+              data-testid={option.testId}
               // §4 — an icon-only segment still needs an accessible name.
               aria-label={option.label === undefined ? option.tooltip : undefined}
               className={cn(

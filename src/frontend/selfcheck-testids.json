@@ -1,0 +1,1195 @@
+{
+  "$comment": "data-testid hooks used by the selfcheck UI smoke scripts (F001 T024/T027, design decision 12). Scripts locate elements by these ids only, so brand name, logo and menu labels can change freely. Removing or renaming an id breaks the smoke run: update the QA scripts in the same change. Guarded by config/selfcheckTestIds.test.ts (pnpm test:config). Ids with {placeholder} are built from a stable backend key; `match` is the source fragment the guard looks for.",
+  "cases": [
+    {
+      "e2e": "E2E-001",
+      "title": "超级管理员从客户正式访问地址登录，管理后台各菜单正常打开",
+      "testids": [
+        {
+          "id": "login-username",
+          "app": "platform",
+          "file": "platform/src/pages/LoginPage/login.tsx"
+        },
+        {
+          "id": "login-password",
+          "app": "platform",
+          "file": "platform/src/pages/LoginPage/login.tsx"
+        },
+        {
+          "id": "login-captcha",
+          "app": "platform",
+          "file": "platform/src/pages/LoginPage/login.tsx"
+        },
+        {
+          "id": "login-submit",
+          "app": "platform",
+          "file": "platform/src/pages/LoginPage/login.tsx"
+        },
+        {
+          "id": "sidebar-admin-entry",
+          "app": "client",
+          "file": "client/src/layouts/WorkbenchSidebar/WorkbenchSidebar.tsx"
+        },
+        {
+          "id": "nav-build",
+          "app": "platform",
+          "file": "platform/src/layout/MainLayout.tsx"
+        },
+        {
+          "id": "nav-knowledge",
+          "app": "platform",
+          "file": "platform/src/layout/MainLayout.tsx"
+        },
+        {
+          "id": "nav-model",
+          "app": "platform",
+          "file": "platform/src/layout/MainLayout.tsx"
+        },
+        {
+          "id": "nav-approval",
+          "app": "platform",
+          "file": "platform/src/layout/MainLayout.tsx"
+        },
+        {
+          "id": "nav-system",
+          "app": "platform",
+          "file": "platform/src/layout/MainLayout.tsx"
+        },
+        {
+          "id": "build-tab-apps",
+          "app": "platform",
+          "file": "platform/src/layout/HeaderMenu.tsx"
+        },
+        {
+          "id": "build-tab-tools",
+          "app": "platform",
+          "file": "platform/src/layout/HeaderMenu.tsx"
+        },
+        {
+          "id": "tool-category-builtin",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/tools/index.tsx"
+        },
+        {
+          "id": "tool-list",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/tools/index.tsx"
+        },
+        {
+          "id": "sys-tab-org",
+          "app": "platform",
+          "file": "platform/src/pages/SystemPage/index.tsx"
+        },
+        {
+          "id": "sys-tab-user-group",
+          "app": "platform",
+          "file": "platform/src/pages/SystemPage/index.tsx"
+        },
+        {
+          "id": "sys-tab-role",
+          "app": "platform",
+          "file": "platform/src/pages/SystemPage/index.tsx"
+        },
+        {
+          "id": "sys-tab-config",
+          "app": "platform",
+          "file": "platform/src/pages/SystemPage/index.tsx"
+        },
+        {
+          "id": "sys-tab-theme",
+          "app": "platform",
+          "file": "platform/src/pages/SystemPage/index.tsx"
+        }
+      ]
+    },
+    {
+      "e2e": "E2E-003",
+      "title": "超级管理员在模型管理页确认对话模型和向量模型都显示「可用」",
+      "testids": [
+        {
+          "id": "nav-model",
+          "app": "platform",
+          "file": "platform/src/layout/MainLayout.tsx"
+        },
+        {
+          "id": "model-tab-management",
+          "app": "platform",
+          "file": "platform/src/layout/HeaderMenu.tsx"
+        },
+        {
+          "id": "model-provider",
+          "app": "platform",
+          "file": "platform/src/pages/ModelPage/manage/ModelProviderRow.tsx"
+        },
+        {
+          "id": "model-provider-toggle",
+          "app": "platform",
+          "file": "platform/src/pages/ModelPage/manage/ModelProviderRow.tsx"
+        },
+        {
+          "id": "model-row",
+          "app": "platform",
+          "file": "platform/src/pages/ModelPage/manage/ModelProviderRow.tsx"
+        },
+        {
+          "id": "model-row-name",
+          "app": "platform",
+          "file": "platform/src/pages/ModelPage/manage/ModelProviderRow.tsx"
+        },
+        {
+          "id": "model-row-type",
+          "app": "platform",
+          "file": "platform/src/pages/ModelPage/manage/ModelProviderRow.tsx"
+        },
+        {
+          "id": "model-row-status",
+          "app": "platform",
+          "file": "platform/src/pages/ModelPage/manage/ModelProviderRow.tsx"
+        },
+        {
+          "id": "model-row-verify",
+          "app": "platform",
+          "file": "platform/src/pages/ModelPage/manage/ModelProviderRow.tsx"
+        }
+      ]
+    },
+    {
+      "e2e": "E2E-004",
+      "title": "超级管理员在系统模型设置中为各功能选好默认模型并保存",
+      "testids": [
+        {
+          "id": "model-system-settings",
+          "app": "platform",
+          "file": "platform/src/pages/ModelPage/manage/index.tsx"
+        },
+        {
+          "id": "system-model-tab-workbench",
+          "app": "platform",
+          "file": "platform/src/pages/ModelPage/manage/SystemModelConfig.tsx"
+        },
+        {
+          "id": "system-model-tab-knowledge",
+          "app": "platform",
+          "file": "platform/src/pages/ModelPage/manage/SystemModelConfig.tsx"
+        },
+        {
+          "id": "system-model-tab-assistant",
+          "app": "platform",
+          "file": "platform/src/pages/ModelPage/manage/SystemModelConfig.tsx"
+        },
+        {
+          "id": "system-model-tab-workflow",
+          "app": "platform",
+          "file": "platform/src/pages/ModelPage/manage/SystemModelConfig.tsx"
+        },
+        {
+          "id": "system-model-tab-evaluation",
+          "app": "platform",
+          "file": "platform/src/pages/ModelPage/manage/SystemModelConfig.tsx"
+        },
+        {
+          "id": "system-model-user-models",
+          "app": "platform",
+          "file": "platform/src/pages/ModelPage/manage/UserSelectableModels.tsx"
+        },
+        {
+          "id": "system-model-user-model-row",
+          "app": "platform",
+          "file": "platform/src/pages/ModelPage/manage/UserSelectableModels.tsx"
+        },
+        {
+          "id": "system-model-other-settings",
+          "app": "platform",
+          "file": "platform/src/pages/ModelPage/manage/tabs/WorkbenchModel.tsx"
+        },
+        {
+          "id": "system-model-unavailable",
+          "app": "platform",
+          "file": "platform/src/pages/ModelPage/manage/tabs/WorkbenchModel.tsx"
+        },
+        {
+          "id": "system-model-save-workbench",
+          "app": "platform",
+          "file": "platform/src/pages/ModelPage/manage/tabs/WorkbenchModel.tsx"
+        },
+        {
+          "id": "system-model-save-knowledge",
+          "app": "platform",
+          "file": "platform/src/pages/ModelPage/manage/tabs/KnowledgeModel.tsx"
+        },
+        {
+          "id": "system-model-save-assistant",
+          "app": "platform",
+          "file": "platform/src/pages/ModelPage/manage/tabs/AssisModel.tsx"
+        },
+        {
+          "id": "system-model-save-workflow",
+          "app": "platform",
+          "file": "platform/src/pages/ModelPage/manage/tabs/WorkflowModel.tsx"
+        },
+        {
+          "id": "system-model-save-evaluation",
+          "app": "platform",
+          "file": "platform/src/pages/ModelPage/manage/tabs/EvaluationModel.tsx"
+        }
+      ]
+    },
+    {
+      "e2e": "E2E-006",
+      "title": "超级管理员确认代码执行方式，沙箱运行时测试沙箱连接",
+      "testids": [
+        {
+          "id": "nav-build",
+          "app": "platform",
+          "file": "platform/src/layout/MainLayout.tsx"
+        },
+        {
+          "id": "build-tab-tools",
+          "app": "platform",
+          "file": "platform/src/layout/HeaderMenu.tsx"
+        },
+        {
+          "id": "tool-category-builtin",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/tools/index.tsx"
+        },
+        {
+          "id": "tool-group-{tool_key}",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/tools/ToolItem.tsx",
+          "match": "tool-group-${"
+        },
+        {
+          "id": "tool-group-settings-{tool_key}",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/tools/ToolItem.tsx",
+          "match": "tool-group-settings-${"
+        },
+        {
+          "id": "code-exec-mode-local",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/tools/builtInTool/CodeExecutor.tsx"
+        },
+        {
+          "id": "code-exec-mode-container",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/tools/builtInTool/CodeExecutor.tsx"
+        },
+        {
+          "id": "code-exec-mode-e2b",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/tools/builtInTool/CodeExecutor.tsx"
+        },
+        {
+          "id": "code-exec-save",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/tools/builtInTool/CodeExecutor.tsx"
+        },
+        {
+          "id": "sandbox-test-connection",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/tools/builtInTool/SandboxEndpointFields.tsx"
+        },
+        {
+          "id": "sandbox-test-results",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/tools/builtInTool/SandboxEndpointFields.tsx"
+        }
+      ]
+    },
+    {
+      "e2e": "E2E-008",
+      "title": "超级管理员新建部门和本地人员，新人员首次登录用户端",
+      "testids": [
+        {
+          "id": "nav-system",
+          "app": "platform",
+          "file": "platform/src/layout/MainLayout.tsx"
+        },
+        {
+          "id": "sys-tab-org",
+          "app": "platform",
+          "file": "platform/src/pages/SystemPage/index.tsx"
+        },
+        {
+          "id": "org-dept-create",
+          "app": "platform",
+          "file": "platform/src/pages/SystemPage/components/Departments.tsx"
+        },
+        {
+          "id": "org-dept-tree",
+          "app": "platform",
+          "file": "platform/src/pages/SystemPage/components/Departments.tsx"
+        },
+        {
+          "id": "dept-form-parent",
+          "app": "platform",
+          "file": "platform/src/pages/DepartmentPage/components/CreateDepartmentDialog.tsx"
+        },
+        {
+          "id": "dept-select-tree",
+          "app": "platform",
+          "file": "platform/src/components/bs-comp/department/TreeDepartmentSelect.tsx"
+        },
+        {
+          "id": "dept-tree-row",
+          "app": "platform",
+          "file": "platform/src/components/bs-comp/department/LazyDepartmentTree.tsx"
+        },
+        {
+          "id": "dept-form-name",
+          "app": "platform",
+          "file": "platform/src/pages/DepartmentPage/components/CreateDepartmentDialog.tsx"
+        },
+        {
+          "id": "dept-form-submit",
+          "app": "platform",
+          "file": "platform/src/pages/DepartmentPage/components/CreateDepartmentDialog.tsx"
+        },
+        {
+          "id": "org-member-add",
+          "app": "platform",
+          "file": "platform/src/pages/DepartmentPage/components/MemberTableView.tsx"
+        },
+        {
+          "id": "local-member-account",
+          "app": "platform",
+          "file": "platform/src/pages/DepartmentPage/components/CreateLocalMemberDialog.tsx"
+        },
+        {
+          "id": "local-member-nickname",
+          "app": "platform",
+          "file": "platform/src/pages/DepartmentPage/components/CreateLocalMemberDialog.tsx"
+        },
+        {
+          "id": "local-member-password",
+          "app": "platform",
+          "file": "platform/src/pages/DepartmentPage/components/CreateLocalMemberDialog.tsx"
+        },
+        {
+          "id": "local-member-roles",
+          "app": "platform",
+          "file": "platform/src/pages/DepartmentPage/components/CreateLocalMemberDialog.tsx"
+        },
+        {
+          "id": "local-member-save",
+          "app": "platform",
+          "file": "platform/src/pages/DepartmentPage/components/CreateLocalMemberDialog.tsx"
+        },
+        {
+          "id": "login-username",
+          "app": "platform",
+          "file": "platform/src/pages/LoginPage/login.tsx"
+        },
+        {
+          "id": "login-password",
+          "app": "platform",
+          "file": "platform/src/pages/LoginPage/login.tsx"
+        },
+        {
+          "id": "login-submit",
+          "app": "platform",
+          "file": "platform/src/pages/LoginPage/login.tsx"
+        },
+        {
+          "id": "sidebar-nav-knowledge",
+          "app": "client",
+          "file": "client/src/layouts/WorkbenchSidebar/WorkbenchSidebar.tsx"
+        },
+        {
+          "id": "kspace-create",
+          "app": "client",
+          "file": "client/src/pages/knowledge/KnowledgeHomePage.tsx"
+        },
+        {
+          "id": "kspace-form-name",
+          "app": "client",
+          "file": "client/src/pages/knowledge/SpaceSettings/KnowledgeSpaceSettingsPage.tsx"
+        },
+        {
+          "id": "settings-footer-submit",
+          "app": "client",
+          "file": "client/src/components/permission/UnifiedPermissionControls.tsx"
+        },
+        {
+          "id": "sidebar-user-settings",
+          "app": "client",
+          "file": "client/src/layouts/UserPopMenu.tsx"
+        },
+        {
+          "id": "settings-nav-account",
+          "app": "client",
+          "file": "client/src/pages/settings/settingsSections.ts"
+        },
+        {
+          "id": "account-info-account",
+          "app": "client",
+          "file": "client/src/components/Settings/sections/AccountSection.tsx"
+        }
+      ]
+    },
+    {
+      "e2e": "E2E-021",
+      "title": "普通用户发起日常对话：回答流式出现、标题自动生成，并能重命名和删除会话",
+      "testids": [
+        {
+          "id": "sidebar-new-chat",
+          "app": "client",
+          "file": "client/src/layouts/WorkbenchSidebar/WorkbenchSidebar.tsx"
+        },
+        {
+          "id": "ai-chat-input",
+          "app": "client",
+          "file": "client/src/components/Chat/Input/ComposerEditor.tsx"
+        },
+        {
+          "id": "chat-model-select",
+          "app": "client",
+          "file": "client/src/components/Chat/AiModelSelect.tsx"
+        },
+        {
+          "id": "send-button",
+          "app": "client",
+          "file": "client/src/components/Chat/AiChatInput.tsx"
+        },
+        {
+          "id": "chat-stop-button",
+          "app": "client",
+          "file": "client/src/components/Chat/AiChatInput.tsx"
+        },
+        {
+          "id": "chat-answer",
+          "app": "client",
+          "file": "client/src/components/Chat/AiMessageBubble.tsx"
+        },
+        {
+          "id": "sidebar-convo-list",
+          "app": "client",
+          "file": "client/src/layouts/WorkbenchSidebar/SidebarConversationList.tsx"
+        },
+        {
+          "id": "convo-row",
+          "app": "client",
+          "file": "client/src/components/Conversations/Convo.tsx"
+        },
+        {
+          "id": "convo-item",
+          "app": "client",
+          "file": "client/src/components/Conversations/Convo.tsx"
+        },
+        {
+          "id": "convo-rename-input",
+          "app": "client",
+          "file": "client/src/components/Conversations/Convo.tsx"
+        },
+        {
+          "id": "convo-menu",
+          "app": "client",
+          "file": "client/src/components/Conversations/ConvoOptions/ConvoOptions.tsx"
+        },
+        {
+          "id": "convo-menu-rename",
+          "app": "client",
+          "file": "client/src/components/Conversations/ConvoOptions/ConvoOptions.tsx"
+        },
+        {
+          "id": "convo-menu-delete",
+          "app": "client",
+          "file": "client/src/components/Conversations/ConvoOptions/ConvoOptions.tsx"
+        },
+        {
+          "id": "confirm-dialog-ok",
+          "app": "client",
+          "file": "client/src/Providers/ConfirmContext.tsx"
+        },
+        {
+          "id": "confirm-dialog-cancel",
+          "app": "client",
+          "file": "client/src/Providers/ConfirmContext.tsx"
+        }
+      ]
+    },
+    {
+      "e2e": "E2E-022",
+      "title": "普通用户创建知识空间并上传 Word，解析成功、预览正常",
+      "testids": [
+        {
+          "id": "sidebar-nav-knowledge",
+          "app": "client",
+          "file": "client/src/layouts/WorkbenchSidebar/WorkbenchSidebar.tsx"
+        },
+        {
+          "id": "kspace-create",
+          "app": "client",
+          "file": "client/src/pages/knowledge/KnowledgeHomePage.tsx"
+        },
+        {
+          "id": "kspace-form-name",
+          "app": "client",
+          "file": "client/src/pages/knowledge/SpaceSettings/KnowledgeSpaceSettingsPage.tsx"
+        },
+        {
+          "id": "settings-footer-submit",
+          "app": "client",
+          "file": "client/src/components/permission/UnifiedPermissionControls.tsx"
+        },
+        {
+          "id": "kspace-add-menu",
+          "app": "client",
+          "file": "client/src/pages/knowledge/SpaceDetail/KnowledgeSpaceHeader.tsx"
+        },
+        {
+          "id": "kspace-upload-file",
+          "app": "client",
+          "file": "client/src/pages/knowledge/SpaceDetail/KnowledgeSpaceHeader.tsx"
+        },
+        {
+          "id": "kspace-file",
+          "app": "client",
+          "file": "client/src/pages/knowledge/SpaceDetail/FileListRow.tsx"
+        },
+        {
+          "id": "kspace-file",
+          "app": "client",
+          "file": "client/src/pages/knowledge/SpaceDetail/FileCard.tsx"
+        },
+        {
+          "id": "kspace-tab-created",
+          "app": "client",
+          "file": "client/src/pages/knowledge/KnowledgeHomePage.tsx"
+        },
+        {
+          "id": "kspace-card",
+          "app": "client",
+          "file": "client/src/pages/knowledge/home/vnext/KnowledgeHomeCard.tsx"
+        }
+      ]
+    },
+    {
+      "e2e": "E2E-023",
+      "title": "普通用户在知识空间 AI 助手中提问，回答命中口令并能打开引用来源",
+      "testids": [
+        {
+          "id": "kspace-card",
+          "app": "client",
+          "file": "client/src/pages/knowledge/home/vnext/KnowledgeHomeCard.tsx"
+        },
+        {
+          "id": "knowledge-ai-input",
+          "app": "client",
+          "file": "client/src/pages/knowledge/SpaceDetail/AiChat/KnowledgeAiInput.tsx"
+        },
+        {
+          "id": "send-button",
+          "app": "client",
+          "file": "client/src/pages/knowledge/SpaceDetail/AiChat/KnowledgeAiInput.tsx"
+        },
+        {
+          "id": "chat-answer",
+          "app": "client",
+          "file": "client/src/components/Chat/AiMessageBubble.tsx"
+        },
+        {
+          "id": "citation-badge",
+          "app": "shared",
+          "file": "packages/chat/src/content/Citation.tsx"
+        },
+        {
+          "id": "citation-card",
+          "app": "shared",
+          "file": "packages/chat/src/content/Citation.tsx"
+        },
+        {
+          "id": "citation-preview",
+          "app": "shared",
+          "file": "packages/chat/src/citations/CitationDocumentPreviewDrawer.tsx"
+        }
+      ]
+    },
+    {
+      "e2e": "E2E-040",
+      "title": "普通用户申请加入需审核的知识空间，空间所有者审批通过后成为成员",
+      "testids": [
+        {
+          "id": "sidebar-nav-more",
+          "app": "client",
+          "file": "client/src/layouts/WorkbenchSidebar/WorkbenchSidebar.tsx"
+        },
+        {
+          "id": "sidebar-nav-square",
+          "app": "client",
+          "file": "client/src/layouts/WorkbenchSidebar/WorkbenchSidebar.tsx"
+        },
+        {
+          "id": "square-tab-knowledge",
+          "app": "client",
+          "file": "client/src/pages/square/SquarePage.tsx"
+        },
+        {
+          "id": "square-kspace-search",
+          "app": "client",
+          "file": "client/src/pages/knowledge/KnowledgeSquare.tsx"
+        },
+        {
+          "id": "square-kspace-card",
+          "app": "client",
+          "file": "client/src/pages/knowledge/KnowledgeSquareCard.tsx"
+        },
+        {
+          "id": "square-kspace-join",
+          "app": "client",
+          "file": "client/src/pages/knowledge/KnowledgeSquareCard.tsx"
+        },
+        {
+          "id": "sidebar-user-settings",
+          "app": "client",
+          "file": "client/src/layouts/UserPopMenu.tsx"
+        },
+        {
+          "id": "settings-nav-my-tasks",
+          "app": "client",
+          "file": "client/src/pages/settings/settingsSections.ts"
+        },
+        {
+          "id": "approval-filter-pending",
+          "app": "client",
+          "file": "client/src/components/approval/ApprovalPane.tsx"
+        },
+        {
+          "id": "approval-task-item",
+          "app": "client",
+          "file": "client/src/components/approval/ApprovalPane.tsx"
+        },
+        {
+          "id": "approval-approve",
+          "app": "client",
+          "file": "client/src/components/approval/ApprovalPane.tsx"
+        },
+        {
+          "id": "sidebar-nav-knowledge",
+          "app": "client",
+          "file": "client/src/layouts/WorkbenchSidebar/WorkbenchSidebar.tsx"
+        },
+        {
+          "id": "kspace-tab-joined",
+          "app": "client",
+          "file": "client/src/pages/knowledge/KnowledgeHomePage.tsx"
+        },
+        {
+          "id": "kspace-card",
+          "app": "client",
+          "file": "client/src/pages/knowledge/home/vnext/KnowledgeHomeCard.tsx"
+        },
+        {
+          "id": "settings-nav-my-requests",
+          "app": "client",
+          "file": "client/src/pages/settings/settingsSections.ts"
+        },
+        {
+          "id": "approval-request-item",
+          "app": "client",
+          "file": "client/src/components/approval/ApprovalPane.tsx"
+        },
+        {
+          "id": "settings-nav-notifications",
+          "app": "client",
+          "file": "client/src/pages/settings/settingsSections.ts"
+        },
+        {
+          "id": "notification-list",
+          "app": "client",
+          "file": "client/src/components/messageApproval/NotificationPane.tsx"
+        }
+      ]
+    },
+    {
+      "e2e": "E2E-051",
+      "title": "普通用户上传 Excel 发起深度研究，执行代码后下载报告及其 PDF/Word 版本",
+      "testids": [
+        {
+          "id": "sidebar-new-chat",
+          "app": "client",
+          "file": "client/src/layouts/WorkbenchSidebar/WorkbenchSidebar.tsx"
+        },
+        {
+          "id": "chat-add-menu",
+          "app": "client",
+          "file": "client/src/components/Chat/Input/ChatResourceMenu.tsx"
+        },
+        {
+          "id": "chat-add-research",
+          "app": "client",
+          "file": "client/src/components/Chat/Input/ChatResourceMenu.tsx"
+        },
+        {
+          "id": "chat-research-active",
+          "app": "client",
+          "file": "client/src/components/Chat/Input/ChatResourceMenu.tsx"
+        },
+        {
+          "id": "chat-add-upload-file",
+          "app": "client",
+          "file": "client/src/components/Chat/Input/ChatResourceMenu.tsx"
+        },
+        {
+          "id": "chat-model-select",
+          "app": "client",
+          "file": "client/src/components/Chat/AiModelSelect.tsx"
+        },
+        {
+          "id": "ai-chat-input",
+          "app": "client",
+          "file": "client/src/components/Chat/Input/ComposerEditor.tsx"
+        },
+        {
+          "id": "send-button",
+          "app": "client",
+          "file": "client/src/components/Chat/AiChatInput.tsx"
+        },
+        {
+          "id": "clarify-skip-start",
+          "app": "client",
+          "file": "client/src/components/Linsight/Execution/ClarifyFallbackCard.tsx"
+        },
+        {
+          "id": "clarify-skip-question",
+          "app": "client",
+          "file": "client/src/components/Linsight/Execution/ClarifyCard.tsx"
+        },
+        {
+          "id": "clarify-confirm",
+          "app": "client",
+          "file": "client/src/components/Linsight/Execution/ClarifyCard.tsx"
+        },
+        {
+          "id": "task-result",
+          "app": "client",
+          "file": "client/src/components/Linsight/Execution/ResultPanel.tsx"
+        },
+        {
+          "id": "chat-workspace-open",
+          "app": "client",
+          "file": "client/src/components/Chat/HeaderTitle.tsx"
+        },
+        {
+          "id": "workspace-file",
+          "app": "client",
+          "file": "client/src/components/Linsight/Artifacts/WorkspacePanel.tsx"
+        },
+        {
+          "id": "result-output-file",
+          "app": "client",
+          "file": "client/src/components/Linsight/Artifacts/ResultSection.tsx"
+        },
+        {
+          "id": "artifact-save-as",
+          "app": "client",
+          "file": "client/src/components/Linsight/Artifacts/SaveAsButton.tsx"
+        },
+        {
+          "id": "artifact-download-md",
+          "app": "client",
+          "file": "client/src/components/Linsight/Artifacts/SaveAsButton.tsx"
+        },
+        {
+          "id": "artifact-download-pdf",
+          "app": "client",
+          "file": "client/src/components/Linsight/Artifacts/SaveAsButton.tsx"
+        },
+        {
+          "id": "artifact-download-docx",
+          "app": "client",
+          "file": "client/src/components/Linsight/Artifacts/SaveAsButton.tsx"
+        },
+        {
+          "id": "artifact-download-original",
+          "app": "client",
+          "file": "client/src/components/Linsight/Artifacts/SaveAsButton.tsx"
+        }
+      ]
+    },
+    {
+      "e2e": "E2E-062",
+      "title": "超级管理员新建助手，挂载「时间」工具，调试对话后上线",
+      "testids": [
+        {
+          "id": "nav-build",
+          "app": "platform",
+          "file": "platform/src/layout/MainLayout.tsx"
+        },
+        {
+          "id": "build-tab-apps",
+          "app": "platform",
+          "file": "platform/src/layout/HeaderMenu.tsx"
+        },
+        {
+          "id": "app-create-card",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/apps.tsx"
+        },
+        {
+          "id": "app-template-type-assistant",
+          "app": "platform",
+          "file": "platform/src/components/bs-comp/sheets/AppTempSheet.tsx"
+        },
+        {
+          "id": "app-template-blank",
+          "app": "platform",
+          "file": "platform/src/components/bs-comp/sheets/AppTempSheet.tsx"
+        },
+        {
+          "id": "app-create-name",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/CreateApp.tsx"
+        },
+        {
+          "id": "app-create-desc",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/CreateApp.tsx"
+        },
+        {
+          "id": "app-create-submit",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/CreateApp.tsx"
+        },
+        {
+          "id": "assistant-prompt-generating",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/assistant/editAssistant/Prompt.tsx"
+        },
+        {
+          "id": "assistant-prompt",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/assistant/editAssistant/Prompt.tsx"
+        },
+        {
+          "id": "assistant-model-select",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/assistant/editAssistant/ModelSelect.tsx"
+        },
+        {
+          "id": "assistant-tool-add",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/assistant/editAssistant/Setting.tsx"
+        },
+        {
+          "id": "tools-sheet",
+          "app": "platform",
+          "file": "platform/src/components/bs-comp/sheets/ToolsSheet.tsx"
+        },
+        {
+          "id": "tool-group-{tool_key}",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/tools/ToolItem.tsx",
+          "match": "tool-group-${"
+        },
+        {
+          "id": "tool-item-{tool_key}",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/tools/ToolItem.tsx",
+          "match": "tool-item-${"
+        },
+        {
+          "id": "tool-item-add-{tool_key}",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/tools/ToolItem.tsx",
+          "match": "tool-item-add-${"
+        },
+        {
+          "id": "assistant-tool-row",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/assistant/editAssistant/Setting.tsx"
+        },
+        {
+          "id": "chat-composer-input",
+          "app": "shared",
+          "file": "packages/chat/src/components/ConversationComposer.tsx"
+        },
+        {
+          "id": "chat-composer-send",
+          "app": "shared",
+          "file": "packages/chat/src/components/ConversationComposer.tsx"
+        },
+        {
+          "id": "chat-message-list",
+          "app": "platform",
+          "file": "platform/src/components/bs-comp/chatComponent/MessagePanne.tsx"
+        },
+        {
+          "id": "assistant-online-toggle",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/assistant/editAssistant/Header.tsx"
+        },
+        {
+          "id": "build-app-search",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/apps.tsx"
+        },
+        {
+          "id": "build-app-card",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/apps.tsx"
+        }
+      ]
+    },
+    {
+      "e2e": "E2E-065",
+      "title": "超级管理员搭建最小工作流，调试大模型节点后整体运行并上线",
+      "testids": [
+        {
+          "id": "app-create-card",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/apps.tsx"
+        },
+        {
+          "id": "app-template-type-workflow",
+          "app": "platform",
+          "file": "platform/src/components/bs-comp/sheets/AppTempSheet.tsx"
+        },
+        {
+          "id": "app-template-blank",
+          "app": "platform",
+          "file": "platform/src/components/bs-comp/sheets/AppTempSheet.tsx"
+        },
+        {
+          "id": "app-create-name",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/CreateApp.tsx"
+        },
+        {
+          "id": "app-create-submit",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/CreateApp.tsx"
+        },
+        {
+          "id": "flow-palette-{node_type}",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/flow/Sidebar.tsx",
+          "match": "flow-palette-${"
+        },
+        {
+          "id": "flow-node-{node_type}",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/flow/FlowNode/index.tsx",
+          "match": "flow-node-${"
+        },
+        {
+          "id": "flow-handle-source",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/flow/FlowNode/index.tsx"
+        },
+        {
+          "id": "flow-handle-target",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/flow/FlowNode/index.tsx"
+        },
+        {
+          "id": "flow-param-{param_key}",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/flow/FlowNode/component/VarInput.tsx",
+          "match": "flow-param-${"
+        },
+        {
+          "id": "flow-var-insert",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/flow/FlowNode/component/VarInput.tsx"
+        },
+        {
+          "id": "flow-var-node-{node_id}",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/flow/FlowNode/component/SelectVar.tsx",
+          "match": "flow-var-node-${"
+        },
+        {
+          "id": "flow-var-item-{var_key}",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/flow/FlowNode/component/SelectVar.tsx",
+          "match": "flow-var-item-${"
+        },
+        {
+          "id": "flow-node-run",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/flow/FlowNode/NodeToolbarComponent.tsx"
+        },
+        {
+          "id": "flow-run-node-input",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/flow/FlowNode/RunTest.tsx"
+        },
+        {
+          "id": "flow-run-node-submit",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/flow/FlowNode/RunTest.tsx"
+        },
+        {
+          "id": "flow-run-node-results",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/flow/FlowNode/RunTest.tsx"
+        },
+        {
+          "id": "flow-save",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/flow/Header.tsx"
+        },
+        {
+          "id": "flow-run",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/flow/Header.tsx"
+        },
+        {
+          "id": "flow-preview",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/flow/FlowChat/ChatTest.tsx"
+        },
+        {
+          "id": "chat-composer-input",
+          "app": "shared",
+          "file": "packages/chat/src/components/ConversationComposer.tsx"
+        },
+        {
+          "id": "chat-composer-send",
+          "app": "shared",
+          "file": "packages/chat/src/components/ConversationComposer.tsx"
+        },
+        {
+          "id": "flow-preview-messages",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/flow/FlowChat/ChatMessages.tsx"
+        },
+        {
+          "id": "flow-preview-close",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/flow/FlowChat/ChatTest.tsx"
+        },
+        {
+          "id": "flow-online",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/flow/Header.tsx"
+        },
+        {
+          "id": "build-app-search",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/apps.tsx"
+        },
+        {
+          "id": "build-app-card",
+          "app": "platform",
+          "file": "platform/src/pages/BuildPage/apps.tsx"
+        }
+      ]
+    },
+    {
+      "e2e": "E2E-073",
+      "title": "普通用户在用户端「应用」中找到已上线的助手和工作流，并完成对话",
+      "testids": [
+        {
+          "id": "sidebar-nav-apps",
+          "app": "client",
+          "file": "client/src/layouts/WorkbenchSidebar/WorkbenchSidebar.tsx"
+        },
+        {
+          "id": "apps-explore-link",
+          "app": "client",
+          "file": "client/src/pages/apps/BishengApps.tsx"
+        },
+        {
+          "id": "apps-explore-link",
+          "app": "client",
+          "file": "client/src/pages/apps/components/AppEmptyState.tsx"
+        },
+        {
+          "id": "square-tab-apps",
+          "app": "client",
+          "file": "client/src/pages/square/SquarePage.tsx"
+        },
+        {
+          "id": "app-search",
+          "app": "client",
+          "file": "client/src/pages/apps/components/AppSearchBar.tsx"
+        },
+        {
+          "id": "app-card",
+          "app": "client",
+          "file": "client/src/pages/apps/components/AgentCard.tsx"
+        },
+        {
+          "id": "app-card-start",
+          "app": "client",
+          "file": "client/src/pages/apps/components/AgentCard.tsx"
+        },
+        {
+          "id": "chat-composer-input",
+          "app": "shared",
+          "file": "packages/chat/src/components/ConversationComposer.tsx"
+        },
+        {
+          "id": "chat-composer-send",
+          "app": "shared",
+          "file": "packages/chat/src/components/ConversationComposer.tsx"
+        },
+        {
+          "id": "app-chat-messages",
+          "app": "client",
+          "file": "client/src/pages/appChat/ChatMessages.tsx"
+        },
+        {
+          "id": "apps-recent-list",
+          "app": "client",
+          "file": "client/src/pages/apps/BishengApps.tsx"
+        }
+      ]
+    }
+  ],
+  "plumbing": [
+    {
+      "file": "packages/ui/src/components/Tabs/Tabs.tsx",
+      "match": "data-testid={item.testId}",
+      "why": "Tabs item.testId -> tab trigger"
+    },
+    {
+      "file": "packages/ui/src/components/Segmented/Segmented.tsx",
+      "match": "data-testid={option.testId}",
+      "why": "Segmented option.testId -> segment"
+    },
+    {
+      "file": "packages/ui/src/components/Dropdown/Dropdown.tsx",
+      "match": "data-testid={testId}",
+      "why": "DropdownItem data-testid -> menu item"
+    },
+    {
+      "file": "packages/ui/src/components/Select/Select.tsx",
+      "match": "'data-testid': props['data-testid']",
+      "why": "Select data-testid -> combobox"
+    },
+    {
+      "file": "packages/ui/src/components/Cascader/Cascader.tsx",
+      "match": "'data-testid': props['data-testid']",
+      "why": "Cascader data-testid -> combobox"
+    },
+    {
+      "file": "platform/src/components/bs-comp/cardComponent/index.tsx",
+      "match": "data-testid={testId}",
+      "why": "CardComponent testId -> card root"
+    },
+    {
+      "file": "platform/src/components/bs-comp/department/LazyDepartmentTree.tsx",
+      "match": "data-testid={testId}",
+      "why": "LazyDepartmentTree testId -> tree container"
+    },
+    {
+      "file": "platform/src/components/bs-comp/department/TreeDepartmentSelect.tsx",
+      "match": "data-testid={testId}",
+      "why": "TreeDepartmentSelect testId -> trigger"
+    },
+    {
+      "file": "client/src/layouts/WorkbenchSidebar/WorkbenchSidebar.tsx",
+      "match": "data-testid={testId}",
+      "why": "SidebarNavRow testId -> nav link"
+    },
+    {
+      "file": "client/src/pages/settings/SettingsPage.tsx",
+      "match": "data-testid={item.testId}",
+      "why": "settings nav item.testId -> nav button"
+    }
+  ]
+}
