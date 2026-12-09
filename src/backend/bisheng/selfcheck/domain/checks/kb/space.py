@@ -5,8 +5,8 @@ the space removes its files, MinIO objects, Milvus/ES chunks and FGA tuples.
 """
 
 import asyncio
-import os
 import time
+import zipfile
 from io import BytesIO
 from uuid import uuid4
 
@@ -19,6 +19,17 @@ FORMATS = ("txt", "md", "html", "xlsx", "csv", "pptx", "pdf")
 EDIT_TOKEN = "selfcheckedit7q4m"
 CHAT_QUERY = "验收口令是什么?"
 OCR_FILES = ("sample_scan.pdf", "sample.png")
+
+
+def _zip_named_docx() -> bytes:
+    """A ZIP archive with no Word part: pandoc and LibreOffice both reject it.
+
+    Random bytes are not enough: after pandoc fails, LibreOffice imports them as plain text and parsing succeeds.
+    """
+    buf = BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("selfcheck.txt", "not a word document")
+    return buf.getvalue()
 
 
 def _space_id(ctx) -> int:
@@ -158,8 +169,8 @@ async def upload_preview(ctx):
 @check("KB-014", "smoke", needs=("KB-010",), timeout=240)
 async def retry_failed_file(ctx):
     space_id = _space_id(ctx)
-    # Random bytes named .docx: parsing must fail, which is what retry needs.
-    file_id = await s.upload(ctx.bot, space_id, f"{ctx.prefix}_broken.docx", os.urandom(2048))
+    # Parsing must fail, which is what retry needs.
+    file_id = await s.upload(ctx.bot, space_id, f"{ctx.prefix}_broken.docx", _zip_named_docx())
     row = (await s.wait_files([file_id], 120)).get(file_id)
     if row is None or row.status != s.STATUS_FAILED:
         state = s.STATUS_TEXT.get(row.status) if row else "不存在"
