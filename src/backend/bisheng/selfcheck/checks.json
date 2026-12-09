@@ -2433,8 +2433,8 @@
       ],
       "est_seconds": 1,
       "ops_key": null,
-      "fix_hint": "到「系统设置」修正 YAML 格式错误，补齐缺失段；office_url 改成浏览器能访问的 OnlyOffice 地址。",
-      "check": "ConfigDao.get_config(ConfigKeyEnum.INIT_DB) 读原文，yaml.safe_load 成功；断言含 knowledges、env、workflow、linsight 段；env.office_url 不等于占位 'http://IP:8701'。再对比 bisheng_settings.aget_all_config()（Redis 缓存 config:initdb_config）与数据库原文解析结果一致，不一致说明缓存陈旧。不做 settings/save 写回（会改真实配置并写审计）。",
+      "fix_hint": "到「系统设置」修正 YAML 格式错误，补齐缺失段。",
+      "check": "ConfigDao.get_config(ConfigKeyEnum.INIT_DB) 读原文，yaml.safe_load 成功；断言含 knowledges、env、workflow、linsight 段。不检查 env.office_url：全新安装时它就是占位值 http://IP:8701，OnlyOffice 是否可用由 INF-036、APP-004 检查。再对比 bisheng_settings.aget_all_config()（Redis 缓存 config:initdb_config）与数据库原文解析结果一致，不一致说明缓存陈旧。不做 settings/save 写回（会改真实配置并写审计）。",
       "writes": "",
       "reason": "",
       "code_refs": [

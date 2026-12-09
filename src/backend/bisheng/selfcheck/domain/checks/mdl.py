@@ -274,8 +274,6 @@ async def system_settings_yaml(ctx):
     if not isinstance(conf, dict):
         return Outcome("fail", "系统设置的顶层不是键值结构")
     problems = [f"缺少 {k} 段" for k in ("knowledges", "env", "workflow", "linsight") if k not in conf]
-    if ((conf.get("env") or {}).get("office_url") or "").strip() == "http://IP:8701":
-        problems.append("env.office_url 还是示例值 http://IP:8701")
     if not problems and await bisheng_settings.aget_all_config() != conf:
         problems.append("缓存中的系统设置与数据库不一致（缓存 100 秒后自动过期，持续出现请检查 Redis）")
     return _outcome(problems)
