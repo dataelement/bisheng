@@ -114,6 +114,22 @@ async def _send_inbox(user_id: int, text: str) -> None:
         )
 
 
+async def _screenshot_url(key: str | None) -> str | None:
+    """Signed tmp-bucket link of a failed page check's screenshot (AC-43); None when it is gone."""
+    if not key:
+        return None
+    from bisheng.core.storage.minio.minio_manager import get_minio_storage
+
+    try:
+        storage = await get_minio_storage()
+        if not await storage.object_exists(bucket_name=storage.tmp_bucket, object_name=key):
+            return None
+        return await storage.get_share_link(key, bucket=storage.tmp_bucket, expire_days=1)
+    except Exception:
+        logger.opt(exception=True).warning("[selfcheck] screenshot link unavailable: {}", key)
+        return None
+
+
 async def _user_names(user_ids: list[int]) -> dict[int, str]:
     from bisheng.user.domain.models.user import UserDao
 
@@ -325,6 +341,7 @@ class SelfcheckRunService:
                     "duration_ms": row.duration_ms if row else None,
                     "reason": mask(row.reason) if row else MISSING_REASON,
                     "failed_step": mask(row.failed_step) if row else None,
+                    "screenshot_url": await _screenshot_url(row.screenshot_key) if row else None,
                     "fix_hint": item["fix_hint"],
                     "ops_key": item["ops_key"],
                     "needs_ops": status == "ops" or (status == "fail" and bool(item["ops_key"])),
@@ -456,6 +473,10 @@ def _ops_text(run: SelfcheckRun, failures: list[dict]) -> str:
         for entry in failures
         if entry["needs_ops"]
     ]
+    from bisheng.selfcheck.ui_checks.ctx import ops_note
+
+    if note := ops_note(run.scope):
+        lines.append(note)
     if not lines:
         return ""
     return f"BiSheng 系统自检 {run.run_no} 需要运维处理的问题：\n\n" + "\n\n".join(lines)  # noqa: RUF001

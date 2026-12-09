@@ -1,0 +1,91 @@
+"""E2E-065: the super administrator builds the smallest workflow on the canvas, debugs the LLM node, runs it and takes it online.
+
+Acts as the admin who started the run. Nodes are dragged from the palette and wired
+start → input → LLM → output → end; variables are inserted through the "{x}" picker. The workflow
+is named ``<prefix>_ui_workflow`` and deleted at run end. Node ids are ``<type>_<random>``,
+so the variable picker is matched by testid prefix.
+"""
+
+from itertools import pairwise
+
+from bisheng.selfcheck.ui_checks import ui_check
+from bisheng.selfcheck.ui_checks._common import REPLY_TIMEOUT, by_prefix, track_admin_app, wait_reply
+from bisheng.selfcheck.ui_checks.ctx import CaseFailed
+from bisheng.selfcheck.ui_checks.round1_assistant_build import find_in_build_list, open_template
+
+NEW_NODES = ("input", "llm", "output")
+CHAIN = ("start", "input", "llm", "output", "end")
+RUN_TIMEOUT_MS = 120_000
+
+
+def _node(page, node_type: str):
+    return page.get_by_test_id(f"flow-node-{node_type}").first
+
+
+def _connect(page, source: str, target: str) -> None:
+    start = _node(page, source).get_by_test_id("flow-handle-source").bounding_box()
+    end = _node(page, target).get_by_test_id("flow-handle-target").bounding_box()
+    if not start or not end:
+        raise CaseFailed(f"画布上找不到 {source} 或 {target} 节点的连接点")
+    page.mouse.move(start["x"] + start["width"] / 2, start["y"] + start["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(end["x"] + end["width"] / 2, end["y"] + end["height"] / 2, steps=10)
+    page.mouse.up()
+
+
+def _insert_var(page, node_type: str, param: str, from_type: str, var: str) -> None:
+    field = _node(page, node_type).get_by_test_id(f"flow-param-{param}")
+    field.get_by_test_id("flow-var-insert").click()
+    by_prefix(page, f"flow-var-node-{from_type}_").first.click()
+    page.get_by_test_id(f"flow-var-item-{var}").first.click()
+    page.keyboard.press("Escape")
+
+
+@ui_check("APP-036", "E2E-065", needs=("APP-015", "APP-016", "APP-017"), timeout=360)
+def workflow_build_and_publish(ui):
+    page = ui.admin_page
+    name = ui.name("ui_workflow")
+    with ui.step("新建自定义工作流"):
+        open_template(page, ui, "app-template-type-workflow")
+        page.get_by_test_id("app-create-name").fill(name)
+        track_admin_app(ui, "workflow", name)
+        page.get_by_test_id("app-create-submit").click()
+        _node(page, "start").wait_for()
+    with ui.step("拖入输入、大模型、输出节点"):
+        anchor = _node(page, "start")
+        for i, node_type in enumerate(NEW_NODES):
+            page.get_by_test_id(f"flow-palette-{node_type}").drag_to(
+                anchor, target_position={"x": 420 * (i + 1), "y": 40}
+            )
+            _node(page, node_type).wait_for()
+    with ui.step("连线"):
+        for source, target in pairwise(CHAIN):
+            _connect(page, source, target)
+    with ui.step("设置大模型和输出节点的变量"):
+        _insert_var(page, "llm", "user_prompt", "input", "user_input")
+        _insert_var(page, "output", "output_msg", "llm", "output")
+    with ui.step("单独运行大模型节点"):
+        _node(page, "llm").hover()
+        page.get_by_test_id("flow-node-run").filter(visible=True).click()
+        page.get_by_test_id("flow-run-node-input").first.fill("用一句话介绍你自己")
+        page.get_by_test_id("flow-run-node-submit").click()
+        page.get_by_test_id("flow-run-node-results").wait_for(timeout=RUN_TIMEOUT_MS)
+        page.keyboard.press("Escape")
+    with ui.step("保存"):
+        page.get_by_test_id("flow-save").click()
+    with ui.step("整体运行"):
+        page.get_by_test_id("flow-run").click()
+        preview = page.get_by_test_id("flow-preview")
+        preview.wait_for()
+        messages = preview.get_by_test_id("flow-preview-messages")
+        before = messages.inner_text() if messages.count() else ""
+        preview.get_by_test_id("chat-composer-input").fill("你好")
+        preview.get_by_test_id("chat-composer-send").click()
+        wait_reply(page, messages, before, REPLY_TIMEOUT)
+        page.get_by_test_id("flow-preview-close").click()
+    with ui.step("上线"):
+        page.get_by_test_id("flow-online").click()
+        page.get_by_test_id("flow-online").wait_for(state="hidden", timeout=30_000)
+    with ui.step("在应用列表找到工作流"):
+        find_in_build_list(page, ui, name)
+    return None

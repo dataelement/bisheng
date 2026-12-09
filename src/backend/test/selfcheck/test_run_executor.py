@@ -139,6 +139,19 @@ async def test_dependency_failure_skips_dependents_with_the_failed_id(db):
     assert (await SelfcheckRunDao.aget(run_id)).status == "succeeded"
 
 
+async def test_a_check_may_skip_itself_and_its_dependents_follow(db):
+    # A ui check that would sign the admin out reports skip, not fail (F001 T023b).
+    def skipped(ctx):
+        return Outcome("skip", "只能在一处登录")
+
+    specs = [_spec("U", skipped, tier="ui"), _spec("V", _ok(), tier="ui", needs=["U"])]
+    run_id = await _new_run()
+    await _executor(specs).run(run_id, ["U", "V"])
+    results = await _results(run_id)
+    assert (results["U"].status, results["U"].reason) == ("skip", "只能在一处登录")
+    assert (results["V"].status, results["V"].reason) == ("skip", "只能在一处登录")
+
+
 async def test_disabled_items_are_not_failures(db):
     specs = [
         _spec("OPT-1", lambda ctx: Outcome(status="disabled", reason="联网搜索未配置")),

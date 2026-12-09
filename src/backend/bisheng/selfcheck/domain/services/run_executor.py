@@ -34,7 +34,9 @@ from bisheng.selfcheck.domain.models.run import (
 from bisheng.selfcheck.domain.registry import CheckSpec, Outcome
 
 RESULT_STATUSES = ("pass", "fail", "ops", "skip", "disabled", "unchecked", "not_run")
-CHECK_STATUSES = ("pass", "fail", "ops", "disabled")
+# skip: the check cannot run in this deployment for a reason that is not a fault (a ui check that
+# would sign the admin out); dependents are skipped too.
+CHECK_STATUSES = ("pass", "fail", "ops", "disabled", "skip")
 LAYERS = {"probe": "probe", "smoke": "api", "ui": "ui"}
 BROWSER_LAYER = "browser"
 BROWSER_UNCHECKED_REASON = "检查期间没有打开自检页面"

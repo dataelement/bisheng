@@ -1187,6 +1187,35 @@
       ]
     },
     {
+      "id": "INF-045",
+      "title": "代码执行设置页能连上沙箱",
+      "feature": "界面冒烟：内置工具中打开代码执行器设置，沙箱运行方式下点「测试连接」全部通过；本地运行方式只确认设置页能打开",
+      "domain": "基础设施与部署",
+      "level": "必备",
+      "group": null,
+      "tier": "ui",
+      "needs": [
+        "APP-002"
+      ],
+      "preconditions": [
+        "自检账号已创建",
+        "后端镜像内置 Chromium"
+      ],
+      "cases": [
+        "E2E-006"
+      ],
+      "est_seconds": 30,
+      "ops_key": null,
+      "fix_hint": "沙箱连接测试失败时，请运维确认沙箱服务在运行、平台配置里的沙箱地址和访问令牌正确，并且后端能访问沙箱地址。",
+      "check": "E2E-006 的界面冒烟（src/backend/bisheng/selfcheck/ui_checks/round1_code_sandbox.py），只按 data-testid 定位（src/frontend/selfcheck-testids.json），数据名以 selfcheck_<运行编号> 开头。",
+      "writes": "只读。关闭设置弹窗时不保存。",
+      "reason": "",
+      "code_refs": [
+        "src/backend/bisheng/selfcheck/ui_checks/round1_code_sandbox.py",
+        "src/backend/bisheng/selfcheck/ui_checks/ctx.py"
+      ]
+    },
+    {
       "id": "IAM-001",
       "title": "权限变更没有积压",
       "feature": "失败权限 tuple 补偿队列无积压",
@@ -2111,6 +2140,95 @@
       "code_refs": []
     },
     {
+      "id": "IAM-034",
+      "title": "管理后台各菜单和页签能打开",
+      "feature": "界面冒烟：登录页能打开；超管会话打开管理后台五个一级菜单、内置工具列表和系统设置五个页签，刷新后仍登录",
+      "domain": "账号·组织·权限·审批",
+      "level": "必备",
+      "group": null,
+      "tier": "ui",
+      "needs": [
+        "IAM-015",
+        "IAM-024"
+      ],
+      "preconditions": [
+        "自检账号已创建",
+        "后端镜像内置 Chromium"
+      ],
+      "cases": [
+        "E2E-001"
+      ],
+      "est_seconds": 40,
+      "ops_key": null,
+      "fix_hint": "看报告里失败的是哪个菜单或页签。页面打不开多半是后端或权限服务没有正常运行，请运维查看 backend 和 openfga 容器日志；被带到「申请菜单」页说明管理员角色缺少菜单权限。",
+      "check": "E2E-001 的界面冒烟（src/backend/bisheng/selfcheck/ui_checks/round1_admin_console.py），只按 data-testid 定位（src/frontend/selfcheck-testids.json），数据名以 selfcheck_<运行编号> 开头。",
+      "writes": "只读。登录页只检查表单元素存在，不输入密码；管理员会话由会话服务签发，运行结束注销。",
+      "reason": "",
+      "code_refs": [
+        "src/backend/bisheng/selfcheck/ui_checks/round1_admin_console.py",
+        "src/backend/bisheng/selfcheck/ui_checks/ctx.py"
+      ]
+    },
+    {
+      "id": "IAM-035",
+      "title": "能在组织页新建部门",
+      "feature": "界面冒烟：超管在组织与成员页新建部门并在部门树中选中，打开「创建本地人员」表单（不保存）；自检账号在用户端账号信息中看到自己的账号",
+      "domain": "账号·组织·权限·审批",
+      "level": "必备",
+      "group": null,
+      "tier": "ui",
+      "needs": [
+        "IAM-016",
+        "IAM-018"
+      ],
+      "preconditions": [
+        "自检账号已创建",
+        "后端镜像内置 Chromium"
+      ],
+      "cases": [
+        "E2E-008"
+      ],
+      "est_seconds": 40,
+      "ops_key": null,
+      "fix_hint": "新建部门失败时检查权限服务是否连通；账号信息不对时检查用户端登录状态和账号信息接口。",
+      "check": "E2E-008 的界面冒烟（src/backend/bisheng/selfcheck/ui_checks/round1_org_department.py），只按 data-testid 定位（src/frontend/selfcheck-testids.json），数据名以 selfcheck_<运行编号> 开头。",
+      "writes": "新建 1 个 <前缀>_ui_dept 部门，结束时删除。不创建本地人员：用户无法删除，每次新建会越积越多（决策 7），新用户登录由自检账号代替。",
+      "reason": "",
+      "code_refs": [
+        "src/backend/bisheng/selfcheck/ui_checks/round1_org_department.py",
+        "src/backend/bisheng/selfcheck/ui_checks/ctx.py"
+      ]
+    },
+    {
+      "id": "IAM-036",
+      "title": "空间加入申请能在页面送达审批人",
+      "feature": "界面冒烟：自检账号在发现广场申请加入管理员的审批空间，「我的申请」显示待审批；管理员是审批人时在「我的审批」看到任务；随后撤回，不审批",
+      "domain": "账号·组织·权限·审批",
+      "level": "必备",
+      "group": null,
+      "tier": "ui",
+      "needs": [
+        "IAM-023"
+      ],
+      "preconditions": [
+        "自检账号已创建",
+        "后端镜像内置 Chromium"
+      ],
+      "cases": [
+        "E2E-040"
+      ],
+      "est_seconds": 40,
+      "ops_key": null,
+      "fix_hint": "到「审批中心 → 场景配置」检查「知识空间加入」场景已启用并配置了审批人。",
+      "check": "E2E-040 的界面冒烟（src/backend/bisheng/selfcheck/ui_checks/round1_space_join.py），只按 data-testid 定位（src/frontend/selfcheck-testids.json），数据名以 selfcheck_<运行编号> 开头。",
+      "writes": "管理员名下创建 1 个 <前缀>_ui_join_space 审批空间，结束时删除；申请撤回，审批记录和站内信无法删除，保留。",
+      "reason": "",
+      "code_refs": [
+        "src/backend/bisheng/selfcheck/ui_checks/round1_space_join.py",
+        "src/backend/bisheng/selfcheck/ui_checks/ctx.py"
+      ]
+    },
+    {
       "id": "MDL-001",
       "title": "前端能读取平台基础配置",
       "feature": "前端环境配置接口 /env 可匿名访问且反映开关",
@@ -2951,6 +3069,65 @@
       ]
     },
     {
+      "id": "MDL-032",
+      "title": "模型管理页显示模型可用",
+      "feature": "界面冒烟：模型管理页展开全部服务商，至少一个 llm 和一个 embedding 模型的状态列为可用（data-status=0），没有可用时点「更新状态」重测",
+      "domain": "模型与系统配置",
+      "level": "必备",
+      "group": null,
+      "tier": "ui",
+      "needs": [
+        "MDL-003",
+        "MDL-004"
+      ],
+      "preconditions": [
+        "自检账号已创建",
+        "后端镜像内置 Chromium"
+      ],
+      "cases": [
+        "E2E-003"
+      ],
+      "est_seconds": 30,
+      "ops_key": null,
+      "fix_hint": "到「模型管理」查看不可用模型的报错说明，常见原因是模型地址或 API Key 填错，或服务器访问不到模型服务。",
+      "check": "E2E-003 的界面冒烟（src/backend/bisheng/selfcheck/ui_checks/round1_model_status.py），只按 data-testid 定位（src/frontend/selfcheck-testids.json），数据名以 selfcheck_<运行编号> 开头。",
+      "writes": "只在某类模型没有可用行时点「更新状态」，只刷新状态列，不改模型配置。",
+      "reason": "",
+      "code_refs": [
+        "src/backend/bisheng/selfcheck/ui_checks/round1_model_status.py",
+        "src/backend/bisheng/selfcheck/ui_checks/ctx.py"
+      ]
+    },
+    {
+      "id": "MDL-033",
+      "title": "系统模型设置页能正常显示",
+      "feature": "界面冒烟：系统模型设置各页签能加载，用户可选模型非空，没有「配置中不可用的模型」区域（只读，不点保存）",
+      "domain": "模型与系统配置",
+      "level": "必备",
+      "group": null,
+      "tier": "ui",
+      "needs": [
+        "MDL-005"
+      ],
+      "preconditions": [
+        "自检账号已创建",
+        "后端镜像内置 Chromium"
+      ],
+      "cases": [
+        "E2E-004"
+      ],
+      "est_seconds": 20,
+      "ops_key": null,
+      "fix_hint": "到「模型管理 → 系统模型设置」逐个页签为各功能选择可用的默认模型并保存。",
+      "check": "E2E-004 的界面冒烟（src/backend/bisheng/selfcheck/ui_checks/round1_system_models.py），只按 data-testid 定位（src/frontend/selfcheck-testids.json），数据名以 selfcheck_<运行编号> 开头。",
+      "writes": "只读。验收用例会逐页签点「保存」，自检不写客户的全局配置，所以只检查各页签加载完成。",
+      "reason": "",
+      "code_refs": [
+        "src/backend/bisheng/selfcheck/ui_checks/round1_system_models.py",
+        "src/backend/bisheng/selfcheck/ui_checks/ctx.py"
+      ]
+    },
+    {
       "id": "KB-001",
       "title": "能转换 doc、ppt、wps 等旧格式",
       "feature": "backend 和 worker 镜像内有 LibreOffice（doc/ppt/wps/dps/et 转换依赖它）",
@@ -3672,6 +3849,66 @@
         "src/backend/bisheng/api/v1/mark_task.py:105",
         "src/backend/bisheng/api/v1/mark_task.py:37",
         "src/backend/bisheng/api/v1/mark_task.py:289"
+      ]
+    },
+    {
+      "id": "KB-027",
+      "title": "知识空间页能上传并预览文件",
+      "feature": "界面冒烟：用户端创建知识空间、上传 sample.docx、等待解析成功（data-status=success）、打开预览，并在「我的创建」中看到空间",
+      "domain": "知识库与文件处理",
+      "level": "必备",
+      "group": null,
+      "tier": "ui",
+      "needs": [
+        "KB-010"
+      ],
+      "preconditions": [
+        "自检账号已创建",
+        "后端镜像内置 Chromium"
+      ],
+      "cases": [
+        "E2E-022"
+      ],
+      "est_seconds": 120,
+      "ops_key": null,
+      "fix_hint": "解析失败时查看文件的失败原因和知识库后台任务日志；预览打不开时检查文件预览服务和文件存储。",
+      "check": "E2E-022 的界面冒烟（src/backend/bisheng/selfcheck/ui_checks/round1_space_upload.py），只按 data-testid 定位（src/frontend/selfcheck-testids.json），数据名以 selfcheck_<运行编号> 开头。",
+      "writes": "创建 1 个 <前缀>_ui_space 知识空间（含 1 个文件），结束时删除。",
+      "reason": "",
+      "code_refs": [
+        "src/backend/bisheng/selfcheck/ui_checks/round1_space_upload.py",
+        "src/backend/bisheng/selfcheck/ui_checks/ctx.py"
+      ]
+    },
+    {
+      "id": "KB-028",
+      "title": "知识空间问答能打开引用来源",
+      "feature": "界面冒烟：在 KB-027 的空间里提问，回答含文件口令，悬停引用角标出现来源卡片，点击后打开原文预览",
+      "domain": "知识库与文件处理",
+      "level": "必备",
+      "group": null,
+      "tier": "ui",
+      "needs": [
+        "KB-027",
+        "KB-017",
+        "KB-018"
+      ],
+      "preconditions": [
+        "自检账号已创建",
+        "后端镜像内置 Chromium"
+      ],
+      "cases": [
+        "E2E-023"
+      ],
+      "est_seconds": 60,
+      "ops_key": null,
+      "fix_hint": "回答里没有文档内容时，先确认上传的文件解析成功、知识库默认 Embedding 模型可用；引用打不开时检查文件存储能否访问。",
+      "check": "E2E-023 的界面冒烟（src/backend/bisheng/selfcheck/ui_checks/round1_space_qa.py），只按 data-testid 定位（src/frontend/selfcheck-testids.json），数据名以 selfcheck_<运行编号> 开头。",
+      "writes": "问答在新会话中打开，结束时删除该会话。",
+      "reason": "",
+      "code_refs": [
+        "src/backend/bisheng/selfcheck/ui_checks/round1_space_qa.py",
+        "src/backend/bisheng/selfcheck/ui_checks/ctx.py"
       ]
     },
     {
@@ -4610,6 +4847,67 @@
         "src/backend/bisheng/app_runtime/domain/services/desktop_apps_service.py:88",
         "src/backend/bisheng/app_runtime/api/endpoints/apps.py:86",
         "src/backend/bisheng/dsh_market/domain/service.py:13"
+      ]
+    },
+    {
+      "id": "APP-035",
+      "title": "助手能在搭建页创建、调试并上线",
+      "feature": "界面冒烟：超管新建自定义助手，等待画像生成，挂载「时间」工具，调试对话，上线后在应用列表找到",
+      "domain": "应用构建与发布",
+      "level": "必备",
+      "group": null,
+      "tier": "ui",
+      "needs": [
+        "APP-013",
+        "MDL-010"
+      ],
+      "preconditions": [
+        "自检账号已创建",
+        "后端镜像内置 Chromium"
+      ],
+      "cases": [
+        "E2E-062"
+      ],
+      "est_seconds": 120,
+      "ops_key": null,
+      "fix_hint": "助手画像或调试对话失败时检查助手默认模型；上线失败时查看后端日志中助手状态接口的报错。",
+      "check": "E2E-062 的界面冒烟（src/backend/bisheng/selfcheck/ui_checks/round1_assistant_build.py），只按 data-testid 定位（src/frontend/selfcheck-testids.json），数据名以 selfcheck_<运行编号> 开头。",
+      "writes": "管理员名下创建并上线 1 个 <前缀>_ui_assistant 助手，结束时删除。",
+      "reason": "",
+      "code_refs": [
+        "src/backend/bisheng/selfcheck/ui_checks/round1_assistant_build.py",
+        "src/backend/bisheng/selfcheck/ui_checks/ctx.py"
+      ]
+    },
+    {
+      "id": "APP-036",
+      "title": "工作流能在画布上搭建并上线",
+      "feature": "界面冒烟：超管新建工作流，拖入输入、大模型、输出节点并连线，插入变量，单独运行大模型节点，整体运行对话，上线后在应用列表找到",
+      "domain": "应用构建与发布",
+      "level": "必备",
+      "group": null,
+      "tier": "ui",
+      "needs": [
+        "APP-015",
+        "APP-016",
+        "APP-017"
+      ],
+      "preconditions": [
+        "自检账号已创建",
+        "后端镜像内置 Chromium"
+      ],
+      "cases": [
+        "E2E-065"
+      ],
+      "est_seconds": 150,
+      "ops_key": null,
+      "fix_hint": "大模型节点运行失败时检查工作流默认模型；整体运行没有回复时检查后台任务进程和实时连接的转发。",
+      "check": "E2E-065 的界面冒烟（src/backend/bisheng/selfcheck/ui_checks/round1_workflow_build.py），只按 data-testid 定位（src/frontend/selfcheck-testids.json），数据名以 selfcheck_<运行编号> 开头。",
+      "writes": "管理员名下创建并上线 1 个 <前缀>_ui_workflow 工作流，结束时删除。",
+      "reason": "",
+      "code_refs": [
+        "src/backend/bisheng/selfcheck/ui_checks/round1_workflow_build.py",
+        "src/backend/bisheng/selfcheck/ui_checks/ctx.py"
       ]
     },
     {
@@ -5566,6 +5864,99 @@
         "src/backend/bisheng/share_link/api/endpoints/share_link.py:12-40",
         "src/backend/bisheng/share_link/domain/models/share_link.py:36-66",
         "src/backend/bisheng/share_link/domain/services/share_link_service.py:28-60"
+      ]
+    },
+    {
+      "id": "WS-035",
+      "title": "工作台对话能收发和管理会话",
+      "feature": "界面冒烟：用户端新建对话、发送消息、等待流式回答结束，重命名会话后删除，刷新后不再出现",
+      "domain": "用户端工作台",
+      "level": "必备",
+      "group": null,
+      "tier": "ui",
+      "needs": [
+        "WS-011",
+        "WS-012"
+      ],
+      "preconditions": [
+        "自检账号已创建",
+        "后端镜像内置 Chromium"
+      ],
+      "cases": [
+        "E2E-021"
+      ],
+      "est_seconds": 60,
+      "ops_key": null,
+      "fix_hint": "回答不出现时先看「日常对话能流式回答」一项；重命名或删除失败时查看后端日志中会话接口的报错。",
+      "check": "E2E-021 的界面冒烟（src/backend/bisheng/selfcheck/ui_checks/round1_daily_chat.py），只按 data-testid 定位（src/frontend/selfcheck-testids.json），数据名以 selfcheck_<运行编号> 开头。",
+      "writes": "创建 1 个会话并在页面里删除；没删掉的在运行结束时删除。",
+      "reason": "",
+      "code_refs": [
+        "src/backend/bisheng/selfcheck/ui_checks/round1_daily_chat.py",
+        "src/backend/bisheng/selfcheck/ui_checks/ctx.py"
+      ]
+    },
+    {
+      "id": "WS-036",
+      "title": "深度研究页能完成任务并下载报告",
+      "feature": "界面冒烟：用户端开启深度研究、上传 sample.xlsx、发送任务（澄清时跳过）、等待完成，在工作区和输出文件中下载 Markdown、PDF、Word 和其他文件",
+      "domain": "用户端工作台",
+      "level": "必备",
+      "group": null,
+      "tier": "ui",
+      "needs": [
+        "WS-015",
+        "WS-017",
+        "WS-019"
+      ],
+      "preconditions": [
+        "自检账号已创建",
+        "后端镜像内置 Chromium"
+      ],
+      "cases": [
+        "E2E-051"
+      ],
+      "est_seconds": 600,
+      "ops_key": null,
+      "fix_hint": "依次检查深度研究后台进程是否在线、代码执行沙箱能否连上、深度研究默认模型能否调通；导出 PDF 或 Word 失败时查看后端日志。",
+      "check": "E2E-051 的界面冒烟（src/backend/bisheng/selfcheck/ui_checks/round1_deep_research.py），只按 data-testid 定位（src/frontend/selfcheck-testids.json），数据名以 selfcheck_<运行编号> 开头。",
+      "writes": "创建 1 个深度研究会话，结束时删除。",
+      "reason": "",
+      "code_refs": [
+        "src/backend/bisheng/selfcheck/ui_checks/round1_deep_research.py",
+        "src/backend/bisheng/selfcheck/ui_checks/ctx.py"
+      ]
+    },
+    {
+      "id": "WS-037",
+      "title": "应用广场能打开助手和工作流对话",
+      "feature": "界面冒烟：用户端从「应用」进入应用广场，搜索 APP-013 的助手和 APP-015 的工作流并各对话一次，常用应用列表出现两者",
+      "domain": "用户端工作台",
+      "level": "必备",
+      "group": null,
+      "tier": "ui",
+      "needs": [
+        "APP-013",
+        "APP-015",
+        "APP-023",
+        "WS-033"
+      ],
+      "preconditions": [
+        "自检账号已创建",
+        "后端镜像内置 Chromium"
+      ],
+      "cases": [
+        "E2E-073"
+      ],
+      "est_seconds": 90,
+      "ops_key": null,
+      "fix_hint": "应用广场找不到应用时检查应用是否已上线以及用户能否使用；对话没有回复时检查应用的模型配置。",
+      "check": "E2E-073 的界面冒烟（src/backend/bisheng/selfcheck/ui_checks/round1_app_square.py），只按 data-testid 定位（src/frontend/selfcheck-testids.json），数据名以 selfcheck_<运行编号> 开头。",
+      "writes": "创建 2 个应用会话，结束时删除。",
+      "reason": "",
+      "code_refs": [
+        "src/backend/bisheng/selfcheck/ui_checks/round1_app_square.py",
+        "src/backend/bisheng/selfcheck/ui_checks/ctx.py"
       ]
     },
     {
