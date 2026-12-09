@@ -60,7 +60,8 @@
         "IAM-015",
         "IAM-024",
         "MDL-001",
-        "INF-027"
+        "INF-027",
+        "IAM-034"
       ],
       "smoke": true,
       "id": "E2E-001",
@@ -125,7 +126,8 @@
         "MDL-003",
         "MDL-004",
         "MDL-022",
-        "MDL-023"
+        "MDL-023",
+        "MDL-032"
       ],
       "smoke": true,
       "id": "E2E-003",
@@ -164,7 +166,8 @@
         "MDL-009",
         "MDL-010",
         "MDL-011",
-        "MDL-021"
+        "MDL-021",
+        "MDL-033"
       ],
       "smoke": true,
       "id": "E2E-004",
@@ -228,7 +231,8 @@
       "automation_hint": "超管 GET /api/v1/tool?is_preset=1，找到 children 含 tool_key=bisheng_code_interpreter 的类别（种子 id=6），读其 extra.type；为 container 时 POST /api/v1/tool/sandbox_conf/test，body {\"endpoints\":[],\"token\":\"\"}，断言 data.results 非空且每项 status==\"ok\"（其他取值 unreachable / token_rejected / busy）；为 local 时跳过探测，由 E2E-051 覆盖。按文字定位侧栏菜单时去掉空格（实际文案「构  建」）。",
       "covers": [
         "INF-014",
-        "INF-028"
+        "INF-028",
+        "INF-045"
       ],
       "smoke": true,
       "id": "E2E-006",
@@ -297,7 +301,8 @@
         "IAM-016",
         "IAM-018",
         "IAM-013",
-        "IAM-001"
+        "IAM-001",
+        "IAM-035"
       ],
       "smoke": true,
       "id": "E2E-008",
@@ -733,7 +738,8 @@
         "MDL-020",
         "MDL-025",
         "WS-011",
-        "WS-012"
+        "WS-012",
+        "WS-035"
       ],
       "smoke": true,
       "id": "E2E-021",
@@ -783,7 +789,8 @@
         "MDL-004",
         "MDL-006",
         "INF-015",
-        "INF-016"
+        "INF-016",
+        "KB-027"
       ],
       "smoke": true,
       "id": "E2E-022",
@@ -817,7 +824,8 @@
       "covers": [
         "KB-017",
         "KB-018",
-        "KB-010"
+        "KB-010",
+        "KB-028"
       ],
       "smoke": true,
       "id": "E2E-023",
@@ -1333,7 +1341,8 @@
       "covers": [
         "IAM-023",
         "IAM-006",
-        "IAM-001"
+        "IAM-001",
+        "IAM-036"
       ],
       "smoke": true,
       "id": "E2E-040",
@@ -1696,7 +1705,8 @@
         "WS-017",
         "WS-019",
         "INF-015",
-        "IAM-032"
+        "IAM-032",
+        "WS-036"
       ],
       "smoke": true,
       "id": "E2E-051",
@@ -2029,7 +2039,8 @@
         "APP-013",
         "APP-002",
         "MDL-010",
-        "MDL-018"
+        "MDL-018",
+        "APP-035"
       ],
       "smoke": true,
       "id": "E2E-062",
@@ -2130,7 +2141,8 @@
         "MDL-011",
         "INF-011",
         "INF-030",
-        "INF-043"
+        "INF-043",
+        "APP-036"
       ],
       "smoke": true,
       "id": "E2E-065",
@@ -2401,7 +2413,8 @@
         "APP-024",
         "WS-024",
         "WS-033",
-        "MDL-031"
+        "MDL-031",
+        "WS-037"
       ],
       "smoke": true,
       "id": "E2E-073",
@@ -4734,6 +4747,31 @@
       ]
     },
     {
+      "id": "INF-045",
+      "domain": "基础设施与部署",
+      "module": "沙箱",
+      "feature": "界面冒烟：内置工具中打开代码执行器设置，沙箱运行方式下点「测试连接」全部通过；本地运行方式只确认设置页能打开",
+      "level": "必备",
+      "condition": "",
+      "layer": "界面冒烟",
+      "components": [
+        "backend",
+        "frontend"
+      ],
+      "config": [],
+      "method": "UI",
+      "steps": "按 E2E-006 的步骤在浏览器中操作，元素只按 data-testid 定位。",
+      "expected": "每一步的元素在时限内出现，结果与验收用例的预期一致",
+      "symptom": "失败时报告给出失败步骤和打码后的页面截图",
+      "evidence": "src/backend/bisheng/selfcheck/ui_checks/round1_code_sandbox.py",
+      "note": "",
+      "source": "F001 界面冒烟",
+      "merged": [],
+      "covered_by": [
+        "E2E-006"
+      ]
+    },
+    {
       "id": "IAM-001",
       "domain": "账号·组织·权限·审批",
       "module": "ReBAC 权限/OpenFGA",
@@ -5664,6 +5702,81 @@
       ]
     },
     {
+      "id": "IAM-034",
+      "domain": "账号·组织·权限·审批",
+      "module": "后台",
+      "feature": "界面冒烟：登录页能打开；超管会话打开管理后台五个一级菜单、内置工具列表和系统设置五个页签，刷新后仍登录",
+      "level": "必备",
+      "condition": "",
+      "layer": "界面冒烟",
+      "components": [
+        "backend",
+        "frontend"
+      ],
+      "config": [],
+      "method": "UI",
+      "steps": "按 E2E-001 的步骤在浏览器中操作，元素只按 data-testid 定位。",
+      "expected": "每一步的元素在时限内出现，结果与验收用例的预期一致",
+      "symptom": "失败时报告给出失败步骤和打码后的页面截图",
+      "evidence": "src/backend/bisheng/selfcheck/ui_checks/round1_admin_console.py",
+      "note": "",
+      "source": "F001 界面冒烟",
+      "merged": [],
+      "covered_by": [
+        "E2E-001"
+      ]
+    },
+    {
+      "id": "IAM-035",
+      "domain": "账号·组织·权限·审批",
+      "module": "组织",
+      "feature": "界面冒烟：超管在组织与成员页新建部门并在部门树中选中，打开「创建本地人员」表单（不保存）；自检账号在用户端账号信息中看到自己的账号",
+      "level": "必备",
+      "condition": "",
+      "layer": "界面冒烟",
+      "components": [
+        "backend",
+        "frontend"
+      ],
+      "config": [],
+      "method": "UI",
+      "steps": "按 E2E-008 的步骤在浏览器中操作，元素只按 data-testid 定位。",
+      "expected": "每一步的元素在时限内出现，结果与验收用例的预期一致",
+      "symptom": "失败时报告给出失败步骤和打码后的页面截图",
+      "evidence": "src/backend/bisheng/selfcheck/ui_checks/round1_org_department.py",
+      "note": "",
+      "source": "F001 界面冒烟",
+      "merged": [],
+      "covered_by": [
+        "E2E-008"
+      ]
+    },
+    {
+      "id": "IAM-036",
+      "domain": "账号·组织·权限·审批",
+      "module": "审批",
+      "feature": "界面冒烟：自检账号在发现广场申请加入管理员的审批空间，「我的申请」显示待审批；管理员是审批人时在「我的审批」看到任务；随后撤回，不审批",
+      "level": "必备",
+      "condition": "",
+      "layer": "界面冒烟",
+      "components": [
+        "backend",
+        "frontend"
+      ],
+      "config": [],
+      "method": "UI",
+      "steps": "按 E2E-040 的步骤在浏览器中操作，元素只按 data-testid 定位。",
+      "expected": "每一步的元素在时限内出现，结果与验收用例的预期一致",
+      "symptom": "失败时报告给出失败步骤和打码后的页面截图",
+      "evidence": "src/backend/bisheng/selfcheck/ui_checks/round1_space_join.py",
+      "note": "",
+      "source": "F001 界面冒烟",
+      "merged": [],
+      "covered_by": [
+        "E2E-040"
+      ]
+    },
+    {
       "id": "MDL-001",
       "domain": "模型与系统配置",
       "module": "模型与系统配置/系统设置",
@@ -6536,6 +6649,56 @@
       ]
     },
     {
+      "id": "MDL-032",
+      "domain": "模型与系统配置",
+      "module": "模型",
+      "feature": "界面冒烟：模型管理页展开全部服务商，至少一个 llm 和一个 embedding 模型的状态列为可用（data-status=0），没有可用时点「更新状态」重测",
+      "level": "必备",
+      "condition": "",
+      "layer": "界面冒烟",
+      "components": [
+        "backend",
+        "frontend"
+      ],
+      "config": [],
+      "method": "UI",
+      "steps": "按 E2E-003 的步骤在浏览器中操作，元素只按 data-testid 定位。",
+      "expected": "每一步的元素在时限内出现，结果与验收用例的预期一致",
+      "symptom": "失败时报告给出失败步骤和打码后的页面截图",
+      "evidence": "src/backend/bisheng/selfcheck/ui_checks/round1_model_status.py",
+      "note": "",
+      "source": "F001 界面冒烟",
+      "merged": [],
+      "covered_by": [
+        "E2E-003"
+      ]
+    },
+    {
+      "id": "MDL-033",
+      "domain": "模型与系统配置",
+      "module": "模型",
+      "feature": "界面冒烟：系统模型设置各页签能加载，用户可选模型非空，没有「配置中不可用的模型」区域（只读，不点保存）",
+      "level": "必备",
+      "condition": "",
+      "layer": "界面冒烟",
+      "components": [
+        "backend",
+        "frontend"
+      ],
+      "config": [],
+      "method": "UI",
+      "steps": "按 E2E-004 的步骤在浏览器中操作，元素只按 data-testid 定位。",
+      "expected": "每一步的元素在时限内出现，结果与验收用例的预期一致",
+      "symptom": "失败时报告给出失败步骤和打码后的页面截图",
+      "evidence": "src/backend/bisheng/selfcheck/ui_checks/round1_system_models.py",
+      "note": "",
+      "source": "F001 界面冒烟",
+      "merged": [],
+      "covered_by": [
+        "E2E-004"
+      ]
+    },
+    {
       "id": "KB-001",
       "domain": "知识库与文件处理",
       "module": "知识库/基础组件",
@@ -7260,6 +7423,56 @@
       "merged": [],
       "covered_by": [
         "E2E-092"
+      ]
+    },
+    {
+      "id": "KB-027",
+      "domain": "知识库与文件处理",
+      "module": "知识空间",
+      "feature": "界面冒烟：用户端创建知识空间、上传 sample.docx、等待解析成功（data-status=success）、打开预览，并在「我的创建」中看到空间",
+      "level": "必备",
+      "condition": "",
+      "layer": "界面冒烟",
+      "components": [
+        "backend",
+        "frontend"
+      ],
+      "config": [],
+      "method": "UI",
+      "steps": "按 E2E-022 的步骤在浏览器中操作，元素只按 data-testid 定位。",
+      "expected": "每一步的元素在时限内出现，结果与验收用例的预期一致",
+      "symptom": "失败时报告给出失败步骤和打码后的页面截图",
+      "evidence": "src/backend/bisheng/selfcheck/ui_checks/round1_space_upload.py",
+      "note": "",
+      "source": "F001 界面冒烟",
+      "merged": [],
+      "covered_by": [
+        "E2E-022"
+      ]
+    },
+    {
+      "id": "KB-028",
+      "domain": "知识库与文件处理",
+      "module": "知识空间",
+      "feature": "界面冒烟：在 KB-027 的空间里提问，回答含文件口令，悬停引用角标出现来源卡片，点击后打开原文预览",
+      "level": "必备",
+      "condition": "",
+      "layer": "界面冒烟",
+      "components": [
+        "backend",
+        "frontend"
+      ],
+      "config": [],
+      "method": "UI",
+      "steps": "按 E2E-023 的步骤在浏览器中操作，元素只按 data-testid 定位。",
+      "expected": "每一步的元素在时限内出现，结果与验收用例的预期一致",
+      "symptom": "失败时报告给出失败步骤和打码后的页面截图",
+      "evidence": "src/backend/bisheng/selfcheck/ui_checks/round1_space_qa.py",
+      "note": "",
+      "source": "F001 界面冒烟",
+      "merged": [],
+      "covered_by": [
+        "E2E-023"
       ]
     },
     {
@@ -8208,6 +8421,56 @@
       "merged": [],
       "covered_by": [
         "E2E-076"
+      ]
+    },
+    {
+      "id": "APP-035",
+      "domain": "应用构建与发布",
+      "module": "助手",
+      "feature": "界面冒烟：超管新建自定义助手，等待画像生成，挂载「时间」工具，调试对话，上线后在应用列表找到",
+      "level": "必备",
+      "condition": "",
+      "layer": "界面冒烟",
+      "components": [
+        "backend",
+        "frontend"
+      ],
+      "config": [],
+      "method": "UI",
+      "steps": "按 E2E-062 的步骤在浏览器中操作，元素只按 data-testid 定位。",
+      "expected": "每一步的元素在时限内出现，结果与验收用例的预期一致",
+      "symptom": "失败时报告给出失败步骤和打码后的页面截图",
+      "evidence": "src/backend/bisheng/selfcheck/ui_checks/round1_assistant_build.py",
+      "note": "",
+      "source": "F001 界面冒烟",
+      "merged": [],
+      "covered_by": [
+        "E2E-062"
+      ]
+    },
+    {
+      "id": "APP-036",
+      "domain": "应用构建与发布",
+      "module": "工作流",
+      "feature": "界面冒烟：超管新建工作流，拖入输入、大模型、输出节点并连线，插入变量，单独运行大模型节点，整体运行对话，上线后在应用列表找到",
+      "level": "必备",
+      "condition": "",
+      "layer": "界面冒烟",
+      "components": [
+        "backend",
+        "frontend"
+      ],
+      "config": [],
+      "method": "UI",
+      "steps": "按 E2E-065 的步骤在浏览器中操作，元素只按 data-testid 定位。",
+      "expected": "每一步的元素在时限内出现，结果与验收用例的预期一致",
+      "symptom": "失败时报告给出失败步骤和打码后的页面截图",
+      "evidence": "src/backend/bisheng/selfcheck/ui_checks/round1_workflow_build.py",
+      "note": "",
+      "source": "F001 界面冒烟",
+      "merged": [],
+      "covered_by": [
+        "E2E-065"
       ]
     },
     {
@@ -9163,6 +9426,81 @@
       "merged": [],
       "covered_by": [
         "E2E-074"
+      ]
+    },
+    {
+      "id": "WS-035",
+      "domain": "用户端工作台",
+      "module": "会话",
+      "feature": "界面冒烟：用户端新建对话、发送消息、等待流式回答结束，重命名会话后删除，刷新后不再出现",
+      "level": "必备",
+      "condition": "",
+      "layer": "界面冒烟",
+      "components": [
+        "backend",
+        "frontend"
+      ],
+      "config": [],
+      "method": "UI",
+      "steps": "按 E2E-021 的步骤在浏览器中操作，元素只按 data-testid 定位。",
+      "expected": "每一步的元素在时限内出现，结果与验收用例的预期一致",
+      "symptom": "失败时报告给出失败步骤和打码后的页面截图",
+      "evidence": "src/backend/bisheng/selfcheck/ui_checks/round1_daily_chat.py",
+      "note": "",
+      "source": "F001 界面冒烟",
+      "merged": [],
+      "covered_by": [
+        "E2E-021"
+      ]
+    },
+    {
+      "id": "WS-036",
+      "domain": "用户端工作台",
+      "module": "深度研究",
+      "feature": "界面冒烟：用户端开启深度研究、上传 sample.xlsx、发送任务（澄清时跳过）、等待完成，在工作区和输出文件中下载 Markdown、PDF、Word 和其他文件",
+      "level": "必备",
+      "condition": "",
+      "layer": "界面冒烟",
+      "components": [
+        "backend",
+        "frontend"
+      ],
+      "config": [],
+      "method": "UI",
+      "steps": "按 E2E-051 的步骤在浏览器中操作，元素只按 data-testid 定位。",
+      "expected": "每一步的元素在时限内出现，结果与验收用例的预期一致",
+      "symptom": "失败时报告给出失败步骤和打码后的页面截图",
+      "evidence": "src/backend/bisheng/selfcheck/ui_checks/round1_deep_research.py",
+      "note": "",
+      "source": "F001 界面冒烟",
+      "merged": [],
+      "covered_by": [
+        "E2E-051"
+      ]
+    },
+    {
+      "id": "WS-037",
+      "domain": "用户端工作台",
+      "module": "应用",
+      "feature": "界面冒烟：用户端从「应用」进入应用广场，搜索 APP-013 的助手和 APP-015 的工作流并各对话一次，常用应用列表出现两者",
+      "level": "必备",
+      "condition": "",
+      "layer": "界面冒烟",
+      "components": [
+        "backend",
+        "frontend"
+      ],
+      "config": [],
+      "method": "UI",
+      "steps": "按 E2E-073 的步骤在浏览器中操作，元素只按 data-testid 定位。",
+      "expected": "每一步的元素在时限内出现，结果与验收用例的预期一致",
+      "symptom": "失败时报告给出失败步骤和打码后的页面截图",
+      "evidence": "src/backend/bisheng/selfcheck/ui_checks/round1_app_square.py",
+      "note": "",
+      "source": "F001 界面冒烟",
+      "merged": [],
+      "covered_by": [
+        "E2E-073"
       ]
     },
     {

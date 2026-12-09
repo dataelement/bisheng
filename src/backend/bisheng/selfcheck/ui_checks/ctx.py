@@ -117,6 +117,7 @@ class BrowserEnv:
     admin_cookies: Callable[[], list[dict]] | None = None
     call: Callable[[Any], Any] | None = None
     register_cleanup: Callable[[str, str, Callable], None] | None = None
+    run_id: int | None = None
 
 
 # ---- base address (AC-44) --------------------------------------------------
@@ -323,6 +324,7 @@ class UiContext:
     def __init__(self, env: BrowserEnv, browser):
         self.base_url = env.base_url.rstrip("/")
         self.prefix = env.prefix
+        self.run_id = env.run_id
         self.failed_step: str | None = None
         self._env = env
         self._browser = browser
@@ -384,9 +386,9 @@ class UiContext:
     def step(self, name: str):
         if time.monotonic() > self._env.deadline:
             raise CaseFailed("超过这一项的时间上限", name)
-        self.failed_step = name
+        outer, self.failed_step = self.failed_step, name
         yield
-        self.failed_step = None
+        self.failed_step = outer
 
     # platform services and cleanup
     def call(self, coro_fn, *args):
@@ -471,6 +473,7 @@ async def run_case(run_ctx, item_id: str, case: Callable, timeout: float) -> Out
         admin_cookies=lambda: call(admin_cookies(run_ctx, base.url)),
         call=call,
         register_cleanup=run_ctx.register_cleanup,
+        run_id=run_ctx.run_id,
     )
     result = await asyncio.to_thread(run_in_browser, case, env)
     key = None

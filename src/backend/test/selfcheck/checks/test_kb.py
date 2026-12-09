@@ -51,7 +51,8 @@ def status(outcome):
 
 
 def test_every_kb_item_is_registered_with_checklist_metadata():
-    ids = {spec.id for spec in registry.all_checks() if spec.id.startswith("KB-")}
+    # KB-027/028 are page checks in bisheng/selfcheck/ui_checks, tested in test_ui_round1.py.
+    ids = {spec.id for spec in registry.all_checks() if spec.id.startswith("KB-") and spec.tier != "ui"}
     assert ids == {f"KB-{n:03d}" for n in range(1, 27)}
 
 

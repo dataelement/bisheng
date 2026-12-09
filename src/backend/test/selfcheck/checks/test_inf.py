@@ -92,7 +92,7 @@ def test_every_probe_and_smoke_inf_item_is_registered_with_checklist_tier_level_
         if item["tier"] in ("probe", "smoke"):
             spec = specs[item["id"]]
             assert (spec.tier, spec.level, spec.group) == (item["tier"], item["level"], item["group"])
-        else:
+        elif item["tier"] in ("ops", "browser"):
             assert item["id"] not in specs, f"{item['id']} is {item['tier']} and must not register"
 
 

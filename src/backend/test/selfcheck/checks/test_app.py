@@ -108,7 +108,8 @@ def fake_preset(monkeypatch, extras: dict):
 def test_registration_matches_checklist():
     registry.load_all()
     items = {i["id"]: i for i in json.loads(CHECKS_JSON.read_text(encoding="utf-8"))["items"]}
-    specs = {s.id: s for s in registry.all_checks() if s.id.startswith("APP-")}
+    # Page checks (APP-035/036) live in bisheng/selfcheck/ui_checks and are tested in test_ui_round1.py.
+    specs = {s.id: s for s in registry.all_checks() if s.id.startswith("APP-") and s.tier != "ui"}
     assert set(specs) == REGISTERED
     for check_id, spec in specs.items():
         item = items[check_id]
