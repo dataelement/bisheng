@@ -182,6 +182,19 @@ async def test_pending_revocation_blocks_native_access_before_business_projectio
     )
 
 
+@pytest.mark.parametrize("age", [-6, -5, -1, 0, 120, 121])
+async def test_peer_checkpoint_clock_skew_keeps_expiry_and_future_bounds(store, registration, age):
+    _, policy = await setup_policy(store, registration)
+    async with store.transaction() as (session, state):
+        state.peer_checkpoint_at = store.now[0] - age
+        session.add(state)
+    if -5 <= age <= 120:
+        await policy.stream_ready("demo-tenant")
+    else:
+        with pytest.raises(ProtocolError, match="DEPENDENCY_UNAVAILABLE"):
+            await policy.stream_ready("demo-tenant")
+
+
 async def test_checkpoint_age_gap_and_local_disabled_identity_fail_closed(store, registration):
     _, policy = await setup_policy(store, registration)
     await object_in(store, "access.grant.changed", grant_payload(), domain="GRANT")

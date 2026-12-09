@@ -92,7 +92,8 @@ class ManagedWorkflowPolicy:
         now = int(self.repository.clock())
         if not state or state.conflicted or state.highest_received > state.received:
             raise ProtocolError("SEQUENCE_GAP")
-        if not 0 <= now - state.peer_checkpoint_at <= 120:
+        # Match execution-token clock skew without extending checkpoint expiry.
+        if not -5 <= now - state.peer_checkpoint_at <= 120:
             raise ProtocolError("DEPENDENCY_UNAVAILABLE")
         if not await self.repository.baselines_ready(tenant):
             raise ProtocolError("RESOURCE_MAPPING_REQUIRED")
