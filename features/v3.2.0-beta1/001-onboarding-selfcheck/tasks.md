@@ -13,7 +13,7 @@
 | design.md | ✅ 已评审 | 2026-12-09 用户确认（决策 1 至 13，含引入 ruamel.yaml） |
 | test-cases.md | ✅ 已生成 | 2026-12-09，供 QA 参考，不设审批 |
 | tasks.md | ✅ 已拆解 | 2026-12-09 `/sdd-review tasks` 第 2 轮通过；第 1 轮的测试与实现合并、AC 范围写法、回滚、tenant 传递等问题已修 |
-| 实现 | 🔲 未开始 | 0 / 35 完成 |
+| 实现 | 🔄 进行中 | 7 / 35 完成（Wave 1 已合入，2026-12-09） |
 
 ---
 
@@ -36,7 +36,7 @@
 
 ### Wave 1：基础（互相无依赖）
 
-- [ ] **T001**: 检查项清单迁入仓库
+- [x] **T001**: 检查项清单迁入仓库
   **文件**: `docs/deploy-checklist/v3.2.0/e2e.json`, `docs/deploy-checklist/v3.2.0/checks.json`, `docs/deploy-checklist/README.md`
   **逻辑**: 把 `reports/deploy-checklist/e2e.json`（已含 2026-12-09 MDL-031、WS-033、WS-034 改必备）和 `selfcheck/merged.json` 迁入；`checks.json` 每项含 id、tier、level、group、needs、cases、fix_hint、ops_key、预计秒数。可选分组按 design 决策 13 的 12 个组写入，含管理员可读说明。README 写清单怎么随版本维护、QA 与研发各改哪部分。
   **覆盖 AC**: AC-38, AC-48（分组定义）
@@ -48,7 +48,7 @@
   **覆盖 AC**: AC-04, AC-19, AC-26
   **依赖**: 无
 
-- [ ] **T003**: 数据表与迁移
+- [x] **T003**: 数据表与迁移
   **文件**: `src/backend/bisheng/onboarding/domain/models/onboarding_state.py`, `src/backend/bisheng/selfcheck/domain/models/{run,result}.py`, `src/backend/bisheng/core/database/alembic/versions/v3_2_0b1_f001_onboarding_selfcheck.py`, 用户模型加列
   **逻辑**: 建 `onboarding_state`、`selfcheck_run`、`selfcheck_result`（字段见 design §4.2）；用户表加 `system_purpose`（可空字符串）。迁移建表时写入引导初值：已有模型服务商或应用则 `completed`，否则 `pending`（design 决策 10）。DAO 提供同步和异步读写。
   **回滚**: downgrade 删除三张新表和 `system_purpose` 列；新表只存自检和引导数据，删除不影响其他功能。
@@ -57,7 +57,7 @@
   **覆盖 AC**: AC-01, AC-02, AC-26, AC-36
   **依赖**: 无
 
-- [ ] **T004**: Celery 公共能力：beat 心跳与广播探测命令
+- [x] **T004**: Celery 公共能力：beat 心跳与广播探测命令
   **文件**: `src/backend/bisheng/worker/selfcheck.py`, `src/backend/bisheng/worker/config.py`（beat_schedule）, `src/backend/test/worker/test_selfcheck_panel.py`
   **租户**: 心跳和探测只读部署级状态，不涉及租户数据，不设置 tenant ContextVar。
   **逻辑**: beat 每 30 秒写 Redis `beat:heartbeat`（时间戳加 hostname，保留最近两个 hostname 用于判断多个 beat）。注册 `Panel` 命令 `selfcheck_probe(item_id)`，在每个 worker 节点执行本节点探测并返回结果。设计见决策 4、5。
@@ -65,7 +65,7 @@
   **覆盖 AC**: AC-39
   **依赖**: 无
 
-- [ ] **T005**: 拆分 `ModelConfig.tsx`，抽出可嵌入版本
+- [x] **T005**: 拆分 `ModelConfig.tsx`，抽出可嵌入版本
   **文件**: `src/frontend/platform/src/pages/ModelPage/manage/ModelConfig.tsx` 及新拆出的子组件
   **逻辑**: 文件已 599 行，先按 `react-component-refactor` 技能拆出连接信息表单、模型列表、服务设置三块，整页行为不变。新增 `embedded` 形态：不渲染「服务设置」，保存时单日上限取默认（design 决策 8）。
   **跨 Feature 影响**: `ModelConfig.tsx` 是模型管理页的共享组件，拆分只做结构调整，整页形态的行为和接口调用不变。
@@ -246,7 +246,7 @@
   **覆盖 AC**: AC-03, AC-04, AC-16, AC-17, AC-19, AC-20, AC-23, AC-24, AC-32, AC-33, AC-34, AC-35, AC-36, AC-46, AC-47, AC-48
   **依赖**: T013b, T021
 
-- [ ] **T027**: 关键元素补 `data-testid` 与防删 lint
+- [x] **T027**: 关键元素补 `data-testid` 与防删 lint
   **文件**: 第 1 轮冒烟涉及的 platform 和 client 页面组件, lint 配置
   **逻辑**: 给 13 个用例经过的按钮、输入框、列表补 `data-testid`；加一条 lint 或单测，检查这些标识仍存在。
   **手动验证**: 删除任一标识后 lint 报错。
