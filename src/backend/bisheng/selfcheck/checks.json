@@ -390,13 +390,13 @@
       "est_seconds": 25,
       "ops_key": null,
       "fix_hint": "定时调度没有运行，频道订阅、权限补偿、知识库中断恢复都会停。请运维确认整个部署里有且只有一个 celery beat 进程在跑。",
-      "check": "等价做法：beat 本身不在 inspect 范围内，用它驱动的任务的执行计数间接判断。dsh-usage-projection（任务名 dsh.dispatch_usage）由代码无条件注册、每 2 秒一次；用 inspect().stats() 取各节点 total['dsh.dispatch_usage']，间隔 20 秒采样两次，增量 ≈10 视为 beat 在运行，增量为 0 视为 beat 停了。待核实：stats().total 在 prefork 模式下是否按任务名累计、该任务的消费队列与 worker 是否都在线。",
+      "check": "beat 每 30 秒执行一次 bisheng.worker.selfcheck.write_beat_heartbeat，把主机名和时间写进 Redis；本项用 read_beat_heartbeat() 读取。判定：最近一次心跳在 90 秒内为通过；超过 90 秒为失败并报出距今秒数；从没写过心跳也为失败，原因提示刚升级或重启的等 1 分钟后重新检查，超过 1 分钟仍没有说明 beat 没有运行。（原设想用 inspect().stats() 的 dsh.dispatch_usage 执行计数间接判断，已改为心跳。）",
       "writes": "",
       "reason": "",
       "code_refs": [
-        "src/backend/bisheng/worker/config.py:25",
-        "src/backend/bisheng/worker/dsh/registry.py:56",
-        "src/backend/bisheng/core/config/settings.py:382"
+        "src/backend/bisheng/worker/selfcheck.py:43",
+        "src/backend/bisheng/worker/selfcheck.py:57",
+        "src/backend/bisheng/worker/config.py:30"
       ]
     },
     {
