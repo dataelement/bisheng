@@ -400,3 +400,31 @@ def test_password_and_key_fields_are_masked_before_the_screenshot():
     finally:
         browser.close()
         p.stop()
+
+
+class _Alert:
+    def __init__(self, text):
+        self.text = text
+        self.first = self
+
+    def count(self):
+        return 1 if self.text is not None else 0
+
+    def inner_text(self, timeout=None):
+        return self.text
+
+
+class _NoticePage:
+    def __init__(self, text):
+        self.text = text
+
+    def locator(self, selector):
+        assert selector == "[data-bisheng-notice] [role=alert]"
+        return _Alert(self.text)
+
+
+def test_timeout_reason_carries_the_latest_warning_toast():
+    # 119 run 3, APP-036: the node run was refused with a toast; the reason only said "timeout".
+    assert ui._notice(_NoticePage("流程已变化, 请重试")) == " (页面提示: 流程已变化, 请重试)"
+    assert ui._notice(_NoticePage("")) == ""
+    assert ui._notice(_NoticePage(None)) == ""

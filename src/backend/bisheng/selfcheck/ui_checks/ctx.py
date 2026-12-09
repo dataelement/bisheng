@@ -422,6 +422,16 @@ def _reason(exc: Exception) -> str:
     return f"{type(exc).__name__}: {text[:300]}"
 
 
+def _notice(page) -> str:
+    """The latest warning or error toast; it explains most "element never appeared" timeouts."""
+    try:
+        alert = page.locator("[data-bisheng-notice] [role=alert]")
+        text = alert.first.inner_text(timeout=1000).strip() if alert.count() else ""
+    except Exception:
+        return ""
+    return f" (页面提示: {text[:200]})" if text else ""
+
+
 def run_in_browser(case: Callable, env: BrowserEnv, start=_start_playwright, launch=_launch) -> CaseResult:
     """Run one case in its own Chromium (in a worker thread). Never raises."""
     if not _BROWSER.acquire(timeout=LOCK_WAIT):
@@ -440,7 +450,8 @@ def run_in_browser(case: Callable, env: BrowserEnv, start=_start_playwright, lau
                 return CaseResult("fail", exc.reason, step, capture(ui.active_page) if ui.active_page else None)
             except Exception as exc:
                 shot = capture(ui.active_page) if ui.active_page else None
-                return CaseResult("fail", _reason(exc), ui.failed_step, shot)
+                hint = _notice(ui.active_page) if ui.active_page else ""
+                return CaseResult("fail", _reason(exc) + hint, ui.failed_step, shot)
             finally:
                 try:
                     browser.close()

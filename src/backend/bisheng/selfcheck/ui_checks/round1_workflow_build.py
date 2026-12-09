@@ -96,6 +96,9 @@ def workflow_build_and_publish(ui):
         # The canvas keys the output node's message field "message"; "output_msg" is only the run-log name.
         _insert_var(page, "output", "message", "llm", "output")
     with ui.step("单独运行大模型节点"):
+        # Select the node first, as a user does: a click on its toolbar would otherwise change the selection
+        # while the run's preflight compares the node, and the run is refused as "changed".
+        _node(page, "llm").click(position={"x": 24, "y": 8})
         _node(page, "llm").hover()
         page.get_by_test_id("flow-node-run").filter(visible=True).click()
         page.get_by_test_id("flow-run-node-input").first.fill("用一句话介绍你自己")
