@@ -927,3 +927,19 @@ def test_wait_files_stops_at_terminal_status_or_deadline(monkeypatch):
     assert asyncio.run(s.wait_files([1], 5))[1].status == 2
     rows[0].status = 5
     assert asyncio.run(s.wait_files([1], 0))[1].status == 1
+
+
+async def test_safe_sweep_stops_at_its_budget(monkeypatch):
+    # Leftovers from a failed run must not use up the check's own timeout (run 3 on 119: KB-009).
+    import asyncio
+
+    monkeypatch.setattr(s, "SWEEP_BUDGET", 0.05)
+
+    async def slow(bot):
+        await asyncio.sleep(5)
+
+    async def broken(bot):
+        raise RuntimeError("boom")
+
+    await s.safe_sweep(slow, None)
+    await s.safe_sweep(broken, None)

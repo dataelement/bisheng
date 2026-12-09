@@ -260,10 +260,23 @@ def sweeper(fn):
     return sweep
 
 
+SWEEP_BUDGET = 15
+
+
 async def safe_sweep(fn, bot) -> None:
-    """Sweep leftovers before creating; a failed sweep must not fail the check itself."""
+    """Sweep leftovers before creating; a failed or slow sweep must not fail the check itself.
+
+    Deleting one knowledge space can take over 10 s, so leftovers from an earlier failed run could use up
+    the check's own timeout. The sweep stops after SWEEP_BUDGET seconds; the end-of-run sweeper removes the rest.
+    """
     try:
-        await fn(bot)
+        await asyncio.wait_for(fn(bot), SWEEP_BUDGET)
+    except TimeoutError:
+        logger.warning(
+            "[selfcheck] sweeping leftovers with {} took over {} s; the end-of-run sweep goes on",
+            fn.__name__,
+            SWEEP_BUDGET,
+        )
     except Exception:
         # Best effort: leftovers are retried at the next run and never touch real data.
         logger.opt(exception=True).warning("[selfcheck] sweeping leftovers with {} failed", fn.__name__)
