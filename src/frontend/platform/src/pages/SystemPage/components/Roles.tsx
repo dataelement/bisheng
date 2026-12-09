@@ -215,7 +215,11 @@ export function useRolesController() {
   };
 
   const submitRole = async () => {
-    if (isSaving || !roleName.trim() || roleName.length > 128 || isMenuLoading || menuLoadFailed) return;
+    if (isSaving || roleName.length > 128 || isMenuLoading || menuLoadFailed) return;
+    if (!roleName.trim()) {
+      toast.show({ type: "error", message: String(t("system.roleNameRequired") ?? '') });
+      return;
+    }
     const quotaError = validateRoleQuota(quota);
     if (quotaError) {
       toast.show({ type: "error", message: String(t(quotaError) ?? '') });
