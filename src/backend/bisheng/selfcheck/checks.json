@@ -178,8 +178,8 @@
       ],
       "est_seconds": 3,
       "ops_key": "database_url",
-      "fix_hint": "数据库连不上或连接数快用满。请运维检查 config.yaml 的 database_url 和 MySQL 的 max_connections 设置。",
-      "check": "调用 credential_checks._mysql(settings)（新建连接执行 SELECT 1，DM8 用 SELECT 1 FROM DUAL）；MySQL 形态再执行只读 SQL：SHOW VARIABLES LIKE 'max_connections'（≥ 估算值，默认 1000）、SHOW STATUS LIKE 'Threads_connected'（占比 <80%）、SHOW VARIABLES LIKE 'character_set_server'（= utf8mb4）、SHOW DATABASES LIKE 'openfga'。业务读写能力由 smoke 层其它写操作间接覆盖，不另建表。待核实：业务账号是否有权限看到 openfga 库（SHOW DATABASES 只列有权限的库），看不到时降级为以 INF-009 结果为准。",
+      "fix_hint": "数据库连不上、连接数快用满或字符集不对。请运维检查 config.yaml 的 database_url，以及 MySQL 的 max_connections（建议至少 1000）和 character_set_server（应为 utf8mb4）。",
+      "check": "调用 credential_checks._mysql(settings)（新建连接执行 SELECT 1，DM8 用 SELECT 1 FROM DUAL）；MySQL 形态再执行只读 SQL：SHOW VARIABLES LIKE 'max_connections'、SHOW STATUS LIKE 'Threads_connected'（占比 <80%）、SHOW VARIABLES LIKE 'character_set_server'（= utf8mb4）、SHOW DATABASES LIKE 'openfga'。判定：连不上、连接占比 ≥80%、字符集不是 utf8mb4 为失败；max_connections 低于建议值 1000 只在通过结果里以「注意：」提示，不算失败（小规模部署够用，按失败处理是误报）。业务读写能力由 smoke 层其它写操作间接覆盖，不另建表。待核实：业务账号是否有权限看到 openfga 库（SHOW DATABASES 只列有权限的库），看不到时降级为以 INF-009 结果为准。",
       "writes": "",
       "reason": "",
       "code_refs": [

@@ -82,15 +82,21 @@ async def mysql_ready(ctx):
     max_conn = int(values.get("max_connections", 0))
     used = int(values.get("threads_connected", 0))
     problems = []
-    if max_conn < MIN_MAX_CONNECTIONS:
-        problems.append(f"max_connections={max_conn}，低于 {MIN_MAX_CONNECTIONS}")
     if max_conn and used / max_conn >= USAGE_LIMIT:
         problems.append(f"当前连接 {used}/{max_conn}，已用 80% 以上")
     charset = values.get("character_set_server", "")
     if charset != "utf8mb4":
         problems.append(f"character_set_server={charset}，应为 utf8mb4")
+    # A low limit alone is not a fault: small deployments run fine, so only note it.
+    note = (
+        f"max_connections={max_conn}，建议至少 {MIN_MAX_CONNECTIONS}，用户和并发多时可能连接不够"
+        if max_conn < MIN_MAX_CONNECTIONS
+        else None
+    )
     if problems:
-        return Outcome("fail", "；".join(problems) + "。请在 MySQL 配置里调整后重启数据库。")
+        return Outcome("fail", "；".join(problems + ([note] if note else [])) + "。请在 MySQL 配置里调整后重启数据库。")
+    if note:
+        return Outcome("pass", f"注意：{note}。需要时在 MySQL 配置里调大后重启数据库。")
     return None
 
 
