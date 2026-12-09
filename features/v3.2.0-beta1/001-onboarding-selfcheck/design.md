@@ -172,7 +172,9 @@
   - B. 后端提供按键合并的接口，用 PyYAML 读出再写回：默认配置里大量中文注释是给管理员看的说明，PyYAML 写回会把它们全部丢掉。
   - C. 后端按键合并，用 ruamel.yaml 做往返解析，保留注释和键的顺序。
 - **选定**：C（用户 2026-12-09 同意引入）。新增后端依赖 `ruamel.yaml`。它在 CPython 上会带上 C 加速包 `ruamel.yaml.clib`，该包有 x86_64 和 arm64 的预编译 wheel；往返模式（`typ="rt"`）本身走纯 Python 实现。合并接口只接受白名单里的键。
-- **实现注意**：引入时在 arm64 镜像构建里确认能装上，并锁定版本。
+- **实现注意**：
+  - 引入时在 arm64 镜像构建里确认能装上，并锁定版本（锁定 0.18.17，clib 0.2.15 有 linux aarch64 wheel；镜像构建待验证）。
+  - 实现时（T007）发现 ruamel 往返整份写回会改动未修改的行（`True` 变 `true`、折行合并）。改为用 ruamel 定位标量在原文中的起止位置，只替换这一段文本；键在原文中不存在时才退回往返写回。白名单为引导第 4、6、7 步涉及的 19 个点分叶子键，值只接受字符串、整数、布尔和空值。
 
 ### 决策 10：首次读取引导状态时判定是否为新环境，不按登录次数判断
 - **选定**：
@@ -214,7 +216,7 @@
 | 结构 | 说明 | 消费方 |
 |---|---|---|
 | `selfcheck_run` | id、run_no、scope（必备开关和可选组列表）、status（running/succeeded/failed/cancelled/interrupted）、started_by、heartbeat_at、summary | 前端进度页、报告页 |
-| `selfcheck_result` | run_id、item_id、layer（probe/api/ui）、status（pass/fail/ops/skip/disabled/unchecked/not_run）、duration_ms、reason、failed_step、screenshot_key（MinIO）、node、retained（保留的数据） | 报告 |
+| `selfcheck_result` | run_id、item_id、layer（probe/api/ui/browser）、status（pass/fail/ops/skip/disabled/unchecked/not_run）、duration_ms、reason、failed_step、screenshot_key（MinIO）、node、retained（保留的数据） | 报告 |
 | `onboarding_state` | status（pending/skipped/completed）、current_step、updated_by | 管理端、用户端登录后跳转 |
 | 检查项注册信息 | id、tier、level、group、needs、cases、fix_hint、ops_key | 报告、清单校验测试 |
 

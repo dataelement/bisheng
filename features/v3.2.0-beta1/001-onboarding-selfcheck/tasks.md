@@ -13,7 +13,7 @@
 | design.md | ✅ 已评审 | 2026-12-09 用户确认（决策 1 至 13，含引入 ruamel.yaml） |
 | test-cases.md | ✅ 已生成 | 2026-12-09，供 QA 参考，不设审批 |
 | tasks.md | ✅ 已拆解 | 2026-12-09 `/sdd-review tasks` 第 2 轮通过；第 1 轮的测试与实现合并、AC 范围写法、回滚、tenant 传递等问题已修 |
-| 实现 | 🔄 进行中 | 7 / 35 完成（Wave 1 已合入，2026-12-09） |
+| 实现 | 🔄 进行中 | 15 / 35 完成（Wave 1、Wave 2 除 T013 外已合入，2026-12-09） |
 
 ---
 
@@ -81,39 +81,39 @@
 
 ### Wave 2：核心服务
 
-- [ ] **T007**: 系统配置按键合并写入（实现）
+- [x] **T007**: 系统配置按键合并写入（实现）
   **文件**: `src/backend/pyproject.toml`、`uv.lock`（加 `ruamel.yaml` 并锁版本）, `src/backend/bisheng/onboarding/domain/services/settings_merge.py`
   **逻辑**: ruamel.yaml 往返模式读出、按白名单改键、写回并记审计日志（与 `/settings/save` 同一事件类型）。确认 arm64 镜像能安装（design 决策 9）。
   **测试**: T006 全部通过。
   **覆盖 AC**: AC-13, AC-14
   **依赖**: T006
 
-- [ ] **T008**: 检查项注册表与清单双向校验（测试）
+- [x] **T008**: 检查项注册表与清单双向校验（测试）
   **文件**: `src/backend/test/selfcheck/test_registry_matches_checklist.py`
   **逻辑**: 注册的编号必须都在 `checks.json` 里；`checks.json` 中每个必备、非 external 的条目必须已注册；每项至少关联一个 E2E 编号。本任务先写好，检查项实现前会失败，由 T014 至 T021 逐步变绿。
   **覆盖 AC**: AC-38
   **依赖**: T001
 
-- [ ] **T009**: `RunExecutor` 单元测试
+- [x] **T009**: `RunExecutor` 单元测试
   **文件**: `src/backend/test/selfcheck/test_run_executor.py`
   **逻辑**: 用假检查项覆盖：依赖拓扑和「因 X 失败而跳过」；未启用不计失败；探针并发上限 8、冒烟串行、界面冒烟最后且单个执行；单项超时；取消后不再执行未开始的项；心跳超 5 分钟的旧运行被标为中断并清理；清理函数逆序执行；浏览器检查在服务器端结束时仍未回传则标 `unchecked`、之后回传被拒。
   **覆盖 AC**: AC-17, AC-20, AC-21, AC-22, AC-23, AC-47
   **依赖**: T003
 
-- [ ] **T010**: `RunExecutor` 与检查项注册装饰器（实现）
+- [x] **T010**: `RunExecutor` 与检查项注册装饰器（实现）
   **文件**: `src/backend/bisheng/selfcheck/domain/registry.py`, `src/backend/bisheng/selfcheck/domain/services/run_executor.py`
   **逻辑**: `@check(id, tier, level, group, needs, timeout)` 注册；执行器按 design §4.1 的顺序运行，每 30 秒写心跳，每项结果写 `selfcheck_result`，汇总写 `selfcheck_run.summary`。
   **测试**: T009 全部通过。
   **覆盖 AC**: AC-17, AC-20, AC-21, AC-22, AC-23, AC-47
   **依赖**: T009
 
-- [ ] **T011a**: 自检账号与临时数据（测试）
+- [x] **T011a**: 自检账号与临时数据（测试）
   **文件**: `src/backend/test/selfcheck/test_bot_account.py`, `src/backend/test/selfcheck/test_cleanup.py`
   **逻辑**: 首次运行创建账号、再次运行复用；结束、失败、取消时都停用并收回临时角色；存在同名非系统用户时该用户不变、需要账号的检查全部跳过并报 28203；遗留的 `selfcheck_` 数据在开始时被清理；删不掉的数据进入保留列表；服务账号 Key 在结束时吊销。
   **覆盖 AC**: AC-25, AC-26, AC-27, AC-28, AC-29
   **依赖**: T003, T002
 
-- [ ] **T011b**: 自检账号与临时数据（实现）
+- [x] **T011b**: 自检账号与临时数据（实现）
   **文件**: `src/backend/bisheng/selfcheck/domain/services/bot_account.py`, `src/backend/bisheng/selfcheck/domain/services/cleanup.py`
   **接口**: `BotAccount.acquire(run_id) -> UserPayload`、`BotAccount.release(run_id)`、`Cleanup.register(run_id, kind, ref, fn)`、`Cleanup.run(run_id) -> list[Retained]`、`Cleanup.sweep_stale()`
   **逻辑**: 首次创建 `selfcheck_bot`（随机密码不落地，`system_purpose='selfcheck'`）；每次开始启用、结束停用（含失败和取消）；按需授予并收回角色；存在同名非系统用户时不碰它，需要账号的检查全部跳过并报 28203。清理注册表按 `selfcheck_<运行编号>` 前缀删除，运行开始时先清理以往遗留；删不掉的写入保留数据列表。开放平台链路为每次运行签发服务账号 Key，结束吊销（design 决策 7、11）。
@@ -121,13 +121,13 @@
   **覆盖 AC**: AC-25, AC-26, AC-27, AC-28, AC-29
   **依赖**: T011a
 
-- [ ] **T012a**: 引导接口（测试）
+- [x] **T012a**: 引导接口（测试）
   **文件**: `src/backend/test/onboarding/test_onboarding_api.py`
   **逻辑**: 状态读写；跳过后状态为 skipped；子租户管理员和普通用户被拒（28202）；设置白名单。
   **覆盖 AC**: AC-01, AC-02, AC-04, AC-05, AC-07, AC-40
   **依赖**: T003, T007
 
-- [ ] **T012b**: 引导接口（实现）
+- [x] **T012b**: 引导接口（实现）
   **文件**: `src/backend/bisheng/onboarding/api/endpoints/onboarding.py`, `src/backend/bisheng/onboarding/api/router.py`, `src/backend/bisheng/api/router.py`
   **逻辑**: `GET/PUT /api/v1/onboarding/state`（status、current_step）、`PATCH /api/v1/onboarding/settings`（调用 T007）。非全局超管返回 28202。
   **测试**: T012a 全部通过。
@@ -305,3 +305,5 @@
 > 只留一行指针，论证在 design.md。推翻已确认的决策时，先停下与用户重新确认。
 
 - 2026-12-09 决策 10：引导初值从「迁移写入」改为「首次读取写入」（用户确认），见 design 决策 10。
+- 2026-12-09 决策 9：ruamel 只用于定位，按原文位置替换，见 design 决策 9「实现注意」。
+- 2026-12-09 T011b：决策 7 的「部门管理员」是 OpenFGA 关系，未实现；T015 需要时另加授予与收回接口。
