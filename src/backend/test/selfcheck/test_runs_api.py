@@ -323,7 +323,7 @@ async def test_report_lists_scope_counts_and_failures_first(fakes):
     assert [f["id"] for f in report["failures"]] == [REQUIRED_PROBE, PRO_ITEM]
     failure = report["failures"][0]
     item = checklist.items()[REQUIRED_PROBE]
-    assert failure["name"] == item["feature"] and failure["fix_hint"] == item["fix_hint"]
+    assert failure["name"] == item["title"] and failure["fix_hint"] == item["fix_hint"]
     assert failure["needs_ops"] is True and failure["cases"] == item["cases"]
     # The rest is grouped by domain, each item once.
     rest = [i["id"] for d in report["domains"] for i in d["items"]]
