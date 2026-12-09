@@ -111,6 +111,7 @@
   4. 请求一个路径中含 config 的已冻结旧接口 `GET /api/v1/web/config`。
 - **原因**：后端位于入口 nginx 和 WAF 之内，看不到用户实际经过的网络路径（用户 12-09 拍板）。第 4 项故意请求含 config 的旧接口：这些接口在 `test_route_path_naming.py` 里冻结、仍在使用，客户 WAF 一旦拦截，登录页 Logo 和工作台配置都会失败。
 - **何时重新考虑**：如果含 config 的旧接口全部改名，第 4 项随之删除。
+- **离开页面怎么办**（AC-23、AC-47）：浏览器检查在进度页打开后立即执行，几秒就能完成。运行中重新打开进度页，前端发现缺少结果就补做。`RunExecutor` 在服务器端检查全部结束后汇总报告，届时仍没有回传结果的浏览器检查项写成 `unchecked`，不再等待。运行结束后回传的结果会被拒绝，以免改动已经生成的报告。
 
 ### 决策 7：自检账号固定为 `selfcheck_bot`，用停用代替删除
 - **选定**：
@@ -148,8 +149,8 @@
   - A. 前端读出整份 YAML，改动后整份回写：管理员的手改内容会和并发修改互相覆盖。
   - B. 后端提供按键合并的接口，用 PyYAML 读出再写回：默认配置里大量中文注释是给管理员看的说明，PyYAML 写回会把它们全部丢掉。
   - C. 后端按键合并，用 ruamel.yaml 做往返解析，保留注释和键的顺序。
-- **选定**：C。新增后端依赖 `ruamel.yaml`，纯 Python 实现，无原生扩展。合并接口只接受白名单里的键。
-- **待用户确认**：是否同意引入这个依赖。不同意就退回 B，并在引导页提示「保存后系统配置中的注释会被清除」。
+- **选定**：C（用户 2026-12-09 同意引入）。新增后端依赖 `ruamel.yaml`。它在 CPython 上会带上 C 加速包 `ruamel.yaml.clib`，该包有 x86_64 和 arm64 的预编译 wheel；往返模式（`typ="rt"`）本身走纯 Python 实现。合并接口只接受白名单里的键。
+- **实现注意**：引入时在 arm64 镜像构建里确认能装上，并锁定版本。
 
 ### 决策 10：首次进入引导的判定写在迁移里，不按登录次数判断
 - **选定**：
@@ -189,7 +190,7 @@
 | 结构 | 说明 | 消费方 |
 |---|---|---|
 | `selfcheck_run` | id、run_no、scope（必备开关和可选组列表）、status（running/succeeded/failed/cancelled/interrupted）、started_by、heartbeat_at、summary | 前端进度页、报告页 |
-| `selfcheck_result` | run_id、item_id、layer（probe/api/ui）、status（pass/fail/ops/skip/disabled/not_run）、duration_ms、reason、failed_step、screenshot_key（MinIO）、node、retained（保留的数据） | 报告 |
+| `selfcheck_result` | run_id、item_id、layer（probe/api/ui）、status（pass/fail/ops/skip/disabled/unchecked/not_run）、duration_ms、reason、failed_step、screenshot_key（MinIO）、node、retained（保留的数据） | 报告 |
 | `onboarding_state` | status（pending/skipped/completed）、current_step、updated_by | 管理端、用户端登录后跳转 |
 | 检查项注册信息 | id、tier、level、group、needs、cases、fix_hint、ops_key | 报告、清单校验测试 |
 
@@ -252,7 +253,7 @@
 | 各模块的 service 函数（模型、知识空间、工作流、助手、深度研究、开放 API） | 签名变了，对应冒烟就会失败。由清单校验测试和每项的单元测试兜底 |
 | `add_llm_server_hook` 的自动回填 | 行为改了，引导第 3 步会出现空槽位 |
 | 现有配置组件（决策 8） | 组件改版要保持可嵌入 |
-| `ruamel.yaml`（决策 9，待确认） | 新的后端依赖 |
+| `ruamel.yaml`（决策 9） | 新的后端依赖，arm64 镜像构建要确认能安装 |
 | linsight 心跳 key `linsight:node:heartbeat:*` | key 改名，探针就会误报 |
 
 ---
