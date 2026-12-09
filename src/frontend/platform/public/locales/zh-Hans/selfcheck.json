@@ -1,0 +1,119 @@
+{
+  "title": "系统自检",
+  "intro": "检查平台的配置和功能能不能正常使用，结束后列出要处理的问题。检查在后台运行，可以离开页面。",
+  "loadFailed": "没有读到自检信息，请刷新页面重试",
+  "retry": "重试",
+  "minutes": "约 {{count}} 分钟",
+  "itemCount": "{{count}} 项",
+  "time": {
+    "minSec": "{{m}} 分 {{s}} 秒",
+    "hourMin": "{{h}} 小时 {{m}} 分"
+  },
+  "scope": {
+    "required": "必备检查",
+    "optional": "可选 {{count}} 组",
+    "join": " + "
+  },
+  "history": {
+    "button": "历史报告",
+    "keep": "保留最近 20 份",
+    "allPassed": "全部通过",
+    "notPassed": "{{count}} 项未通过"
+  },
+  "pick": {
+    "requiredTag": "每次都会检查",
+    "requiredIntro": "全新安装后默认就该能用的功能：登录、模型、知识库、应用、工作台、开放接口。",
+    "optionalTitle": "可选检查",
+    "optionalHint": "系统已按当前配置勾选了检测到开启的功能。标着「需要你判断」的，用到了就勾上；没用到的选了也只会显示「未启用」。",
+    "state": {
+      "on": "已开启",
+      "off": "未开启",
+      "needs_judgement": "需要你判断"
+    },
+    "showItems": "包含哪些检查",
+    "hideItems": "收起",
+    "selected": "已选 {{count}} 项，预计 {{minutes}} 分钟",
+    "start": "开始检查",
+    "alreadyRunning": "已有一次检查正在进行，已为你打开它"
+  },
+  "progress": {
+    "title": "{{scope}}进行中",
+    "intro": "检查在后台运行，可以离开这个页面，完成后会给你发站内信。开始后请保持本页打开几秒钟，有几项需要在你的浏览器里完成；检查结束时还没完成的，会在报告里标为「未检查」。",
+    "cancel": "取消检查",
+    "cancelTitle": "取消这次检查？",
+    "cancelDesc": "还没开始的检查不再执行。已完成的结果会生成一份标为「已取消」的报告。",
+    "cancelRequested": "正在取消，当前这一项结束后停止",
+    "total": "/ {{count}} 项",
+    "elapsed": "已用时 {{time}}",
+    "current": "正在检查：{{names}}",
+    "waitingBrowser": "正在等待浏览器里的几项检查完成",
+    "preparing": "正在准备检查",
+    "problems": "已发现的问题",
+    "noProblems": "暂未发现问题。发现后会马上列在这里，不用等全部检查结束就可以开始处理。"
+  },
+  "status": {
+    "pass": "通过",
+    "fail": "失败",
+    "ops": "需要运维处理",
+    "skip": "跳过",
+    "not_run": "未执行",
+    "disabled": "未启用",
+    "unchecked": "未检查",
+    "running": "检查中",
+    "pending": "等待中"
+  },
+  "runStatus": {
+    "running": "进行中",
+    "succeeded": "已完成",
+    "cancelled": "已取消",
+    "failed": "异常中止",
+    "interrupted": "已中断"
+  },
+  "browserReason": {
+    "download": "浏览器下载对话文件的链接失败（{{detail}}）。",
+    "clientPage": "浏览器打开用户端页面文件失败（{{detail}}）。",
+    "websocket": "浏览器建立实时连接失败（{{detail}}）。",
+    "configApi": "浏览器请求路径里带 config 的平台接口失败（{{detail}}），可能被防火墙（WAF）拦截。"
+  },
+  "report": {
+    "titleFailed": "{{count}} 项未通过，其中 {{ops}} 项需要运维处理",
+    "titlePassed": "全部通过",
+    "meta": "{{scope}}，共 {{total}} 项，{{start}} 开始，{{end}} 结束，发起人 {{user}}",
+    "counts": "通过 {{pass}} · 失败 {{fail}} · 跳过 {{skip}} · 未启用 {{disabled}} · 未检查 {{unchecked}}",
+    "copyOps": "复制给运维",
+    "copyOpsNone": "没有需要运维处理的问题",
+    "copied": "已复制，可以直接发给运维",
+    "newCheck": "新的检查",
+    "allPassedBody": "本次选择的 {{count}} 项检查全部通过。",
+    "networkNote": "文件下载、用户端页面、实时连接和防火墙放行这几项是在你的浏览器里检查的，结果只代表这台浏览器所在的网络。",
+    "error": "这次检查没有正常结束：{{error}}",
+    "optional": "可选",
+    "durationSec": "{{value}} 秒",
+    "reason": "结果说明",
+    "failedStep": "失败步骤",
+    "fixHint": "怎么处理",
+    "opsKey": "配置项",
+    "cases": "影响的验收用例",
+    "sections": {
+      "skip": "跳过",
+      "skipNote": "前面的检查失败或检查提前结束，这些检查没有运行，修好后重新检查即可",
+      "unchecked": "未检查",
+      "uncheckedNote": "检查期间没有打开自检页面，这几项没在浏览器里做，不算失败",
+      "disabled": "未启用",
+      "disabledNote": "对应功能没有开启，不算失败",
+      "pass": "通过",
+      "manual": "需要运维自查",
+      "manualNote": "产品没法自动检查，请运维按说明自查",
+      "retained": "检查后保留的数据",
+      "retainedNote": "产品不支持删除，名称都以 selfcheck_ 开头"
+    }
+  },
+  "legend": {
+    "pass": "通过",
+    "fail": "失败",
+    "ops": "需要运维处理",
+    "skip": "跳过",
+    "disabled": "未启用",
+    "pending": "等待中"
+  }
+}

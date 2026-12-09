@@ -302,6 +302,10 @@
     "forBestExperience": "より快適にご利用いただくため、PC からアクセスしてください",
     "onlineDocumentation": "オンラインドキュメント",
     "changePwd": "パスワード変更",
+    "setupGuide": "初期設定ガイド",
+    "systemCheck": "システム自己診断",
+    "setupUnfinished": "未完了",
+    "checkRunning": "実行中",
     "noAdminConsoleAccess": "管理コンソールにアクセスする権限がありません。",
     "dshDesktop": "クライアント"
   },
@@ -1700,6 +1704,7 @@
       "appSecretDelete": "アプリ環境変数を削除",
       "appSecretRebuild": "アプリインスタンス再構築を確認",
       "update_sandbox_conf": "サンドボックス設定を変更",
+      "system_selfcheck": "システム自己診断",
       "link_file_version": "ファイルバージョンを関連付け",
       "set_primary_version": "ファイルのメインバージョンを設定",
       "delete_file_version": "履歴ファイルバージョンを削除",

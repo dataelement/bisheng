@@ -296,6 +296,7 @@ const legacyActions = [
     { name: 'log.eventTypeEnum.exportAuditLog', value: 'export_audit_log' },
     { name: 'log.eventTypeEnum.exportSessionLog', value: 'export_session_log' },
     { name: 'log.eventTypeEnum.exportChat', value: 'export_chat' },
+    { name: 'log.eventTypeEnum.system_selfcheck', value: 'system_selfcheck' },
 ];
 
 /**
@@ -345,6 +346,8 @@ const LEGACY_MODULE_ACTIONS: Record<string, string[]> = {
         'export_audit_log',
         'export_session_log',
         'export_chat',
+        // F001: the table cell looks the raw event type up, so the label key stays snake_case.
+        'system_selfcheck',
     ],
     dashboard: ['create_dashboard', 'update_dashboard', 'delete_dashboard'],
     subscription: ['create_channel', 'delete_channel'],

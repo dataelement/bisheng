@@ -25,6 +25,7 @@ import { logoutApi } from "../controllers/API/user";
 import { User } from "../types/api/user";
 import { getBrandAssetUrl } from "../utils/brand";
 import { HeaderMenu } from "./HeaderMenu";
+import { AdminSetupMenuItems, useAdminSetupBadges } from "./AdminSetupMenuItems";
 import { LicenseBanner } from "./LicenseBanner";
 
 const SIDEBAR_LINK_CLASS =
@@ -46,6 +47,7 @@ const INSET_PAGE_PATHS = new Set([
     "/approval",
     "/sys",
     "/tenant",
+    "/system-check",
 ]);
 
 export default function MainLayout() {
@@ -90,6 +92,7 @@ export default function MainLayout() {
     // Department admins receive only the system entry by identity.
     const isSuperAdmin = useMemo(() => user.role === "admin", [user]);
     const isGlobalSuper = Boolean(user.is_global_super);
+    const adminSetup = useAdminSetupBadges(isGlobalSuper);
     const isDeptAdmin = Boolean(user.is_department_admin);
     const isChildAdmin = Boolean(user.is_child_admin);
     const canManageWorkbenchConfig = isSuperAdmin || isChildAdmin;
@@ -213,8 +216,10 @@ export default function MainLayout() {
                             <Dropdown
                                 trigger="hover"
                                 align="end"
+                                onOpenChange={(open) => open && adminSetup.refresh()}
                                 menu={
                                     <>
+                                        {isGlobalSuper && <AdminSetupMenuItems badges={adminSetup.badges} />}
                                         {hasWorkbenchEntry && (
                                             <DropdownItem icon={<GanttChartIcon />} onSelect={() => window.open("/workspace/")}>
                                                 {t("menu.workspace")}
