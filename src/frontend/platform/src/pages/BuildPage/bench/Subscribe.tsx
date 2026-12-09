@@ -63,6 +63,7 @@ export default function Subscribe({ scopeVersion = 0 }: { scopeVersion?: number 
     const sensitivePolicyRef = useRef<SubscriptionSensitivePolicyHandle>(null);
 
     const { t } = useTranslation();
+    const { appConfig } = useContext(locationContext);
     const {
         formData,
         errors,
@@ -105,8 +106,10 @@ export default function Subscribe({ scopeVersion = 0 }: { scopeVersion?: number 
             setErrors((prev) => ({ ...prev, menuDisplayName: t("chatConfig.menuNameTooLong") }));
             return false;
         }
-        const sensitiveSaved = await sensitivePolicyRef.current?.save();
-        if (sensitiveSaved === false) return false;
+        if (appConfig?.isPro) {
+            const sensitiveSaved = await sensitivePolicyRef.current?.save();
+            if (sensitiveSaved === false) return false;
+        }
         return saveChatConfig();
     };
 
@@ -227,7 +230,7 @@ export default function Subscribe({ scopeVersion = 0 }: { scopeVersion?: number 
                                 </div>
                             </>
                         </div>
-                        <SubscriptionSensitivePolicy ref={sensitivePolicyRef} />
+                        {appConfig?.isPro ? <SubscriptionSensitivePolicy ref={sensitivePolicyRef} /> : null}
                     </div>
                     <div className="flex justify-end gap-4 absolute bottom-1 right-4">
                         <Preview onBeforView={handleSave} />

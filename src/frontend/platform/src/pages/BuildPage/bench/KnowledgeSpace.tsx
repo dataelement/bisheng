@@ -45,6 +45,7 @@ interface KnowledgeConfigForm {
 
 export default function KnowledgeSpace({ scopeVersion = 0 }: { scopeVersion?: number }) {
     const { t } = useTranslation();
+    const { appConfig } = useContext(locationContext);
     const {
         formData,
         setFormData,
@@ -93,8 +94,10 @@ export default function KnowledgeSpace({ scopeVersion = 0 }: { scopeVersion?: nu
             setErrors((prev) => ({ ...prev, menuDisplayName: t("chatConfig.menuNameTooLong") }));
             return false;
         }
-        const sensitiveSaved = await sensitivePolicyRef.current?.save();
-        if (sensitiveSaved === false) return false;
+        if (appConfig?.isPro) {
+            const sensitiveSaved = await sensitivePolicyRef.current?.save();
+            if (sensitiveSaved === false) return false;
+        }
         return saveKnowledgeConfig();
     };
 
@@ -198,7 +201,7 @@ export default function KnowledgeSpace({ scopeVersion = 0 }: { scopeVersion?: nu
                                 onToggle={(checked) => setFormData((prev) => ({ ...prev, autoTagVisible: checked }))}
                             />
 
-                            <KnowledgeSpaceSensitivePolicy ref={sensitivePolicyRef} />
+                            {appConfig?.isPro ? <KnowledgeSpaceSensitivePolicy ref={sensitivePolicyRef} /> : null}
 
                             {canManageWorkbench && (
                                 <div className="p-5 rounded-lg">
