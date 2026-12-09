@@ -113,6 +113,63 @@ async def setup_policy(store, registration):
     return conf, policy
 
 
+@pytest.mark.parametrize(
+    ("model", "model_actions", "workflow_actions", "allowed"),
+    [
+        ("viewer", ("download", "use"), ("use", "edit"), True),
+        ("editor", ("download", "use", "edit"), ("use", "edit"), False),
+        ("app_executor", ("use",), ("edit",), False),
+    ],
+)
+async def test_grant_models_respect_effective_workflow_actions(
+    store, registration, monkeypatch, model, model_actions, workflow_actions, allowed
+):
+    """AC-05: shared models neither reject file-only actions nor grant disabled Workflow actions."""
+    from bisheng.permission.application import access
+
+    conf, policy = await setup_policy(store, registration)
+    conf.workflows[0].grant_models = {"EXECUTE|VIEW": model}
+    runtime = SimpleNamespace(
+        current_catalog=AsyncMock(
+            return_value=SimpleNamespace(
+                models=[
+                    SimpleNamespace(snapshot=SimpleNamespace(model_key=model, active=True, action_codes=model_actions))
+                ]
+            )
+        ),
+        effective_actions=AsyncMock(return_value=workflow_actions),
+    )
+    monkeypatch.setattr(access, "get_f048_runtime", AsyncMock(return_value=runtime))
+    api = AsyncMock()
+    api.get_context.return_value = {
+        "projection_state": "CURRENT",
+        "can_manage_permission": True,
+        "resource_version": 1,
+        "catalog_release_id": 1,
+    }
+    api.list_grants.return_value = {"data": [], "has_more": False, "next_cursor": None}
+    api.get_grantable_models.return_value = [{"key": model, "active": True}]
+    business = RedisWorkflowBusiness(
+        SimpleNamespace(redis_v1=conf),
+        store,
+        permissions=api,
+        actor_reader=AsyncMock(return_value=SimpleNamespace(user_id=11, tenant_id=2)),
+        person_reader=AsyncMock(),
+    )
+    business.policy = policy
+    value = Event.model_validate(event(kind="access.grant.changed", payload=grant_payload()))
+
+    if allowed:
+        plan = await business.prepare(value, None)
+        assert plan["request"]["changes"] == [{"op": "ADD", "subject": {"type": "user", "id": "5"}, "model_key": model}]
+    else:
+        with pytest.raises(ProtocolError, match="UNSUPPORTED_PERMISSION"):
+            await business.prepare(value, None)
+        api.get_context.assert_not_awaited()
+    api.mutate_grants.assert_not_awaited()
+    runtime.effective_actions.assert_awaited_once_with("workflow")
+
+
 async def test_pending_revocation_blocks_native_access_before_business_projection(store, registration):
     _, policy = await setup_policy(store, registration)
     await object_in(store, "access.grant.changed", grant_payload(), domain="GRANT")

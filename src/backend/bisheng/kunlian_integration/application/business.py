@@ -185,13 +185,15 @@ class RedisWorkflowBusiness:
             return set(await self.model_actions(model))
         from bisheng.permission.application.access import get_f048_runtime
 
-        catalog = await (await get_f048_runtime()).current_catalog()
+        runtime = await get_f048_runtime()
+        catalog = await runtime.current_catalog()
         current = next(
             (m.snapshot for m in catalog.models if m.snapshot.model_key == model and m.snapshot.active), None
         )
         if current is None:
             raise ProtocolError("UNSUPPORTED_PERMISSION")
-        return set(current.action_codes)
+        # Shared models also contain actions belonging to other resource types.
+        return set(current.action_codes) & set(await runtime.effective_actions("workflow"))
 
     async def _permission_api(self):
         if self.permissions:
