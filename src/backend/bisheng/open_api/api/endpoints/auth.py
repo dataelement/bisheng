@@ -3,11 +3,11 @@ from fastapi import APIRouter, Depends, Request
 from bisheng.common.schemas.api import UnifiedResponseModel, resp_200
 from bisheng.common.services.config_service import settings
 from bisheng.open_api.api.dependencies import get_open_api_execution
-from bisheng.open_api.domain.services.public_base_url import model_gateway_base_url
 from bisheng.open_api.domain.context import OpenApiPrincipal
 from bisheng.open_api.domain.repositories.credential_repository import CredentialRepository
 from bisheng.open_api.domain.schemas.credential import WhoamiResourceOwner, WhoamiResponse
 from bisheng.open_api.domain.scopes import open_api_scope
+from bisheng.open_api.domain.services.public_base_url import model_gateway_base_url
 
 router = APIRouter(prefix="/auth", tags=["OpenAPI", "Auth"])
 

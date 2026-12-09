@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Optional
 
 from sqlmodel import col, select
 
@@ -25,7 +24,7 @@ class UserMenuAccessRepository:
         return list(dict.fromkeys(rows))
 
     @classmethod
-    async def get_active_grant(cls, tenant_id: int, user_id: int, menu_key: str) -> Optional[UserMenuAccess]:
+    async def get_active_grant(cls, tenant_id: int, user_id: int, menu_key: str) -> UserMenuAccess | None:
         statement = select(UserMenuAccess).where(
             UserMenuAccess.tenant_id == tenant_id,
             UserMenuAccess.user_id == user_id,
@@ -99,7 +98,7 @@ class UserMenuAccessRepository:
         grant_source: str,
         revoked_by_user_id: int,
         revoked_reason: str | None = None,
-    ) -> Optional[UserMenuAccess]:
+    ) -> UserMenuAccess | None:
         async with get_async_db_session() as session:
             statement = select(UserMenuAccess).where(
                 UserMenuAccess.tenant_id == tenant_id,

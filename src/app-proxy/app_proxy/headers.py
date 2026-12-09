@@ -8,7 +8,7 @@ WSGI-family frameworks fold underscores and hyphens onto one key. A list also
 rots — every header added later is a hole until someone remembers the list.
 
 The injection is the mirror image: the backend hands us **material**, and we
-map it onto the canonical ten. Anything in that material outside our namespace
+map it onto the canonical header set. Anything in that material outside our namespace
 is dropped too, so a compromised or simply buggy internal endpoint cannot make
 us set ``Authorization`` on a request into a hosted app.
 """
@@ -24,7 +24,7 @@ from app_proxy.config import ACCESS_TOKEN_COOKIE, DEFAULT_ENTRY_PREFIX
 #: write and no one else's to send.
 PLATFORM_HEADER_PREFIX = "x-bisheng-"
 
-#: The ten of design §4.2 ③, in the order they go on the wire. F053's
+#: Identity headers from design §4.2 ③ plus the workbench access level. F053's
 #: ``bisheng dev`` mini-proxy injects the same set (INV-32).
 INJECTED_HEADER_NAMES: tuple[str, ...] = (
     "X-BiSheng-User-Id",
@@ -36,6 +36,7 @@ INJECTED_HEADER_NAMES: tuple[str, ...] = (
     "X-BiSheng-Subject-Kind",
     "X-BiSheng-App-Id",
     "X-BiSheng-Access-Token",
+    "X-BiSheng-Access-Level",
     "X-BiSheng-Request-Id",
 )
 

@@ -25,6 +25,7 @@ from bisheng.dsh.api.endpoints.usage_analytics import router as usage_analytics_
 from bisheng.dsh.api.endpoints.usage_telemetry import router as usage_telemetry_router
 from bisheng.dsh.api.endpoints.web_session import router as web_session_router
 from bisheng.dsh.api.endpoints.work import router as work_router
+from bisheng.dsh.api.endpoints.workbench_cloud import router as workbench_cloud_router
 
 scope_overrides(unified_policy_router, S.IDENTITY, "personal_credits")
 # Desktop login discovers launch/download settings before any session exists.
@@ -55,3 +56,4 @@ router.include_router(model_audit_feedback_router, request_scope=S.CREDENTIAL)
 router.include_router(tool_router, request_scope=S.CREDENTIAL)
 router.include_router(mobile_router, request_scope=S.CREDENTIAL)
 router.include_router(apps_router, request_scope=S.CREDENTIAL)
+router.include_router(workbench_cloud_router, request_scope=S.CREDENTIAL)

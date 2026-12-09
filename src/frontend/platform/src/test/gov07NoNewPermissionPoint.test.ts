@@ -10,6 +10,12 @@
  * So each acceptance criterion is turned into an inventory with an exact
  * expected value. Adding a hosted-application permission point would be a
  * perfectly reasonable-looking change; it fails here, which is the point.
+ *
+ * Inventory changes since F056 (each one a deliberate product decision, not a
+ * hosted-application permission point):
+ * - F002 (v3.1.0, 2026-11-26): `plugin_workbench` ("插件和工作台") and its
+ *   sub-toggle `plugin_workbench_cloud` ("使用云端服务") move the enterprise
+ *   plugin / workbench market under 构建 behind its own admin menu.
  */
 import {
   ADMIN_CHILD_MENUS,
@@ -49,13 +55,15 @@ describe("AC-37 — the role config screen's inventory is unchanged", () => {
       "create_knowledge",
       "build",
       "create_app",
+      "plugin_workbench",
+      "plugin_workbench_cloud",
       "evaluation",
       "dataset",
       "mark_task",
     ])
   })
 
-  it("counts 17 selectable entries, none of them about hosted applications", () => {
+  it("counts 19 selectable entries, none of them about hosted applications", () => {
     const all = [
       WORKBENCH_PARENT_ID,
       ADMIN_PARENT_ID,
@@ -63,15 +71,16 @@ describe("AC-37 — the role config screen's inventory is unchanged", () => {
       TASK_MODE_MENU_ID,
       ...ADMIN_CHILD_MENUS,
     ]
-    expect(all).toHaveLength(17)
-    expect(new Set(all).size).toBe(17)
+    expect(all).toHaveLength(19)
+    expect(new Set(all).size).toBe(19)
     expect(all.filter((id) => /app_runtime|hosted|deploy|publish|square/i.test(id))).toEqual([])
   })
 
-  it("keeps the two nesting rules the editor cascades on", () => {
+  it("keeps the nesting rules the editor cascades on", () => {
     expect(CHILD_DEPENDENTS).toEqual({
       home: [TASK_MODE_MENU_ID],
       build: ["create_app"],
+      plugin_workbench: ["plugin_workbench_cloud"],
       knowledge: ["create_knowledge"],
     })
   })
@@ -161,6 +170,7 @@ describe("AC-38 — three bearing surfaces, all of them existing pages", () => {
       "log",
       "mark_task",
       "model",
+      "plugin_workbench",
       "sys",
       "workstation",
     ])

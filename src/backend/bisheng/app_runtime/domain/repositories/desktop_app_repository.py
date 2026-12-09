@@ -8,6 +8,7 @@ from bisheng.database.models.app import App, AppDao
 
 class DesktopAppRepository:
     async def get(self, app_id):
+        """The application behind a Desktop publish / progress call (F004 keeps those routes)."""
         async with get_async_db_session() as session:
             return await AppDao.aget(session, app_id)
 

@@ -6,7 +6,9 @@ from unittest.mock import AsyncMock
 import httpx
 import pytest
 from fastapi import Depends, FastAPI
+from fastapi.responses import JSONResponse
 
+from bisheng.common.errcode.platform_auth import PlatformAuthError
 from bisheng.core.context import tenant as context
 from bisheng.dsh.domain.services import web_session
 from bisheng.dsh.domain.services.access import DshAccessService
@@ -15,6 +17,7 @@ from bisheng.user.domain.services.auth import AuthJwt, LoginUser
 from bisheng.utils.http_middleware import CustomMiddleware, owns_dsh_credential
 from test.dsh.test_access import Identities, Keys
 from test.dsh.test_access import token as desktop_token
+from test.dsh.test_platform_consumers import desktop as desktop
 from test.dsh_market.test_desktop_auth import Sessions
 
 PATH = "/api/v1/dsh/market/workbenches/" + "a" * 32 + "/versions/" + "b" * 32 + "/screenshots/" + "c" * 64
@@ -85,14 +88,15 @@ def web_token(**extra):
 
 @pytest.mark.parametrize("transport", ["cookie", "bearer"])
 @pytest.mark.parametrize("case", ["valid", "displaced", "disabled", "version", "revoked_web"])
-async def test_browser_lifecycle(browser_app, transport, case):
-    from bisheng.common.errcode.user import UserLoginOfflineError
+async def test_legacy_browser_credentials_are_refused(browser_app, transport, case):
     from bisheng.user.domain.models.user import UserDao
 
     app, redis, store, _ = browser_app
     token = web_token(**({"dsh_web_session": "x" * 43} if case == "revoked_web" else {}))
     if case == "displaced":
-        redis.aget.return_value = "another-session"
+        from bisheng.user.domain.const import USER_CURRENT_SESSION
+
+        redis.aget.side_effect = lambda key: "another-session" if key == USER_CURRENT_SESSION.format(1001) else None
     if case == "disabled":
         UserDao.aget_user.return_value = SimpleNamespace(delete=1)
     if case == "version":
@@ -105,25 +109,45 @@ async def test_browser_lifecycle(browser_app, transport, case):
     assert owns_dsh_credential("GET", PATH)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://example.test") as client:
         response = await client.get(PATH, headers=headers)
-    if case == "valid":
-        assert response.json() == {
-            "tenant": 2,
-            "user": 1001,
-            "desktop": False,
-            "visible": [2],
-            "bypass": False,
-            "admin_scope": None,
-            "strict": False,
+    assert response.status_code == 401
+
+
+@pytest.mark.parametrize("transport", ["cookie", "bearer"])
+async def test_platform_browser_session_and_revocation(desktop, monkeypatch, transport):
+    import bisheng.core.cache.redis_manager as redis_manager
+
+    monkeypatch.setattr(
+        redis_manager, "get_redis_client", AsyncMock(return_value=SimpleNamespace(aget=AsyncMock(return_value=None)))
+    )
+    monkeypatch.setattr(
+        LoginUser,
+        "init_login_user",
+        AsyncMock(return_value=SimpleNamespace(tenant_id=9, user_id=7, is_global_super=False)),
+    )
+    desktop.app.state.platform_auth_service = desktop.platform
+    desktop.app.add_middleware(CustomMiddleware)
+
+    @desktop.app.exception_handler(PlatformAuthError)
+    async def platform_auth_error_handler(request, error):
+        return JSONResponse(status_code=error.http_status, content=error.payload())
+
+    @desktop.app.get(PATH)
+    async def screenshot(actor: MarketActor = Depends(market_actor)):
+        return {"tenant": actor.tenant_id, "user": actor.user_id, "visible": sorted(context.get_visible_tenant_ids())}
+
+    issued = await desktop.platform.issue(7, 9, "bisheng-desktop")
+    headers = (
+        {"Authorization": "Bearer " + issued["access_token"]}
+        if transport == "bearer"
+        else {
+            "Cookie": f"platform_session_hint={issued['session_id']}; platform_access_{issued['session_id']}={issued['access_token']}"
         }
-    else:
-        assert response.status_code == 401
-        assert (
-            response.json()["status_code"]
-            == {"displaced": UserLoginOfflineError.Code, "disabled": 19104, "version": 19103, "revoked_web": 19103}[
-                case
-            ]
-        )
-        assert response.json()["data"] is None
+    )
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(desktop.app), base_url="https://example.test") as client:
+        response = await client.get(PATH, headers=headers)
+        assert response.json() == {"tenant": 9, "user": 7, "visible": [9]}
+        await desktop.platform.logout(issued["access_token"])
+        assert (await client.get(PATH, headers=headers)).status_code == 401
 
 
 async def test_desktop_ignores_stale_cookie(browser_app):

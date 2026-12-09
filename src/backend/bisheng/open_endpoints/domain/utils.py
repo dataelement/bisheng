@@ -20,7 +20,7 @@ from bisheng.core.context.tenant import bypass_tenant_filter, get_current_tenant
 from bisheng.core.database import get_sync_db_session
 from bisheng.database.models.tenant import UserTenant, UserTenantDao
 from bisheng.open_api.domain.context import get_current_open_api_principal
-from bisheng.open_api.domain.scopes import HOSTED_APP_ACTOR_KIND
+from bisheng.open_api.domain.scopes import CAPABILITY_BUS_ACTOR_KINDS
 from bisheng.user.domain.models.user import UserDao
 
 
@@ -28,7 +28,7 @@ def _principal_user_id() -> tuple[int, bool]:
     principal = get_current_open_api_principal()
     if principal is None:
         raise HTTPException(status_code=500, detail="Open API execution identity is missing")
-    if principal.actor_kind == HOSTED_APP_ACTOR_KIND:
+    if principal.actor_kind in CAPABILITY_BUS_ACTOR_KINDS:
         # Before the owner is even read: the point is that this subject never
         # gets one, not that this particular owner happens to be unavailable.
         raise OpenApiHostedAppEndpointRefusedError()

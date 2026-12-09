@@ -4,16 +4,15 @@ import { userContext } from "@/contexts/userContext";
 import { useDshBrowserConfig } from "@/hooks/useDshBrowserConfig";
 import { Tabs } from "@bisheng/ui";
 import { Outlined } from "bisheng-icons";
-// TODO(bisheng-icons): Replace these fallbacks when credit, content moderation, and plugin icons are available.
-import { Coins, Plug, ShieldAlert } from "lucide-react";
+// TODO(bisheng-icons): Replace these fallbacks when credit and content moderation icons are available.
+import { Coins, ShieldAlert } from "lucide-react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { lazy, Suspense, useContext, useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { DshManagement } from "@/pages/SystemPage/dsh";
 import { DshContentSafetySettings } from "@/pages/SystemPage/dsh/DshContentSafetySettings";
 import { DshTenantScope } from "@/pages/SystemPage/dsh/DshTenantScope";
-import { PluginMarketPage } from "@/pages/BuildPage/dsh/PluginMarketPage";
-import { DSH_SECTIONS, resolveDshSection, type DshSection } from "./sections";
+import { DSH_SECTIONS, LEGACY_PLUGINS_SECTION, resolveDshSection, type DshSection } from "./sections";
 
 const UsageAnalysisLive = lazy(async () => ({ default: (await import("./usage-analysis/UsageAnalysisLive")).UsageAnalysisLive }));
 
@@ -24,7 +23,6 @@ const SECTION_ICONS: Record<DshSection, ReactNode> = {
   "content-safety": <ShieldAlert aria-hidden="true" />,
   operations: <Outlined.History aria-hidden="true" />,
   access: <Outlined.DeviceDesktopExchange aria-hidden="true" />,
-  plugins: <Plug aria-hidden="true" />,
 };
 
 export function DshPage() {
@@ -34,7 +32,6 @@ export function DshPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const { config, failed } = useDshBrowserConfig();
-  const [marketToolbarTarget, setMarketToolbarTarget] = useState<HTMLDivElement | null>(null);
   const canManageDsh = user?.role === "admin" || !!user?.is_global_super || !!user?.is_child_admin;
   const canViewUsageAnalysis = user?.role === "admin" || user?.is_global_super === true;
   const canManageSafety = canManageDsh && appConfig.isPro === true;
@@ -60,6 +57,9 @@ export function DshPage() {
     else if (section === "content-safety") setSafetyVisited(true);
   }, [section, canManageSafety, config?.management_enabled]);
 
+  // Enterprise plugins moved to "构建 → 插件和工作台"; keep old bookmarks working.
+  if (new URLSearchParams(location.search).get("tab") === LEGACY_PLUGINS_SECTION)
+    return <Navigate to="/build/plugins" replace />;
   if (!canManageDsh) return <Navigate to="/403" replace />;
   const requestedTab = new URLSearchParams(location.search).get("tab");
   if (!canViewUsageAnalysis && (requestedTab === "usage-analysis" || requestedTab === "usage"))
@@ -80,7 +80,6 @@ export function DshPage() {
             <Tabs activeKey={section} onChange={(value) => navigate(`/dsh?tab=${value}`)}
               aria-label={t("dsh.title")} items={sections.map(({ value, labelKey }) => ({ key: value, label: t(labelKey), icon: SECTION_ICONS[value] }))}
               className="min-w-0 max-w-full self-start" />
-            {section === "plugins" && <div ref={setMarketToolbarTarget} className="shrink-0" />}
           </div>
         )}
         <div className="min-h-0 flex-1 overflow-hidden">
@@ -104,9 +103,7 @@ export function DshPage() {
               </div>
             )}
           {section !== "content-safety" &&
-            (section === "plugins" ? (
-              <PluginMarketPage toolbarTarget={marketToolbarTarget} />
-            ) : section === "usage-analysis" ? (
+            (section === "usage-analysis" ? (
               !config ? (
                 failed ? <p role="alert">{t("dsh.unavailable")}</p> : <LoadingState label={t("dsh.loading")} />
               ) : !config.management_enabled ? (

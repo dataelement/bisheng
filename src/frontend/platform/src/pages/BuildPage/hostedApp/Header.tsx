@@ -13,12 +13,15 @@ import { ChevronLeft } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import { useNavigate } from "react-router-dom"
 import { stateBadgeClass, stateI18nKey } from "./types"
+import { WORKBENCH_TABLE_PATH, type CloudWorkbenchContext } from "./cloudWorkbench"
 
 interface HostedAppHeaderProps {
   app: HostedAppDetail
+  /** F007: a cloud workbench's service — tagged 「云端」, back goes to 「插件和工作台」. */
+  cloudWorkbench?: CloudWorkbenchContext
 }
 
-export function HostedAppHeader({ app }: HostedAppHeaderProps) {
+export function HostedAppHeader({ app, cloudWorkbench }: HostedAppHeaderProps) {
   const { t } = useTranslation()
   const navigate = useNavigate()
 
@@ -28,8 +31,8 @@ export function HostedAppHeader({ app }: HostedAppHeaderProps) {
         variant="outline"
         size="icon"
         className="mt-0.5 size-8"
-        aria-label={t("hostedApp.detail.back")}
-        onClick={() => navigate("/build/apps")}
+        aria-label={cloudWorkbench ? t("hostedApp.cloudWorkbench.back") : t("hostedApp.detail.back")}
+        onClick={() => navigate(cloudWorkbench ? WORKBENCH_TABLE_PATH : "/build/apps")}
       >
         <ChevronLeft className="size-4" />
       </Button>
@@ -42,6 +45,9 @@ export function HostedAppHeader({ app }: HostedAppHeaderProps) {
       <div className="min-w-0">
         <div className="flex items-center gap-2">
           <h1 className="truncate text-lg font-semibold">{app.name}</h1>
+          {cloudWorkbench && (
+            <span className="rounded-sm bg-muted px-1.5 py-0.5 text-xs">{t("hostedApp.cloudWorkbench.tag")}</span>
+          )}
           <span
             className={`rounded-sm px-1.5 py-0.5 text-xs ${stateBadgeClass(app.state)}`}
           >

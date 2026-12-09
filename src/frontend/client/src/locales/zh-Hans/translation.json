@@ -1301,6 +1301,12 @@
   "com_app": {
     "all": "全部",
     "bisheng_apps": "Bisheng 应用",
+    "type_all": "全部类型",
+    "type_hosted_app": "托管应用",
+    "type_assistant": "助手",
+    "type_workflow": "工作流",
+    "type_filter": "按类型筛选",
+    "type_empty": "这个类型下还没有应用",
     "center_title": "应用中心",
     "empty_title": "暂无使用过的应用",
     "search_empty_title": "未找到匹配的应用",
@@ -2410,6 +2416,7 @@
   "com_approval_app_publish_field_owner": "负责人",
   "com_approval_app_publish_field_source": "来源",
   "com_approval_app_publish_source_cli": "命令行导入",
+  "com_approval_app_publish_source_desktop": "客户端发布",
   "com_approval_app_publish_source_platform": "平台内造",
   "com_approval_app_publish_field_release_kind": "发布类型",
   "com_approval_app_publish_kind_initial": "首发",
@@ -3287,5 +3294,6 @@
     "localLogoutUnconfirmed": "本地已退出，服务端撤销未确认",
     "retry": "重试",
     "loading": "正在恢复登录状态…"
-  }
+  },
+  "com_notifications_action_request_market_import": "提交了「{{target}}」的企业插件 / 工作台导入申请"
 }

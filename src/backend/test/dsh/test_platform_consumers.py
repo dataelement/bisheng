@@ -119,7 +119,7 @@ async def legacy_login(desktop):
 
 
 @pytest.mark.parametrize("kind", ["platform", "legacy"])
-async def test_desktop_apps_list_launch_and_deploy_limits_accept_both_sessions(desktop, monkeypatch, kind):
+async def test_desktop_apps_list_and_deploy_limits_accept_both_sessions(desktop, monkeypatch, kind):
     issued = (
         await desktop.platform.issue(7, 9, "bisheng-desktop") if kind == "platform" else await legacy_login(desktop)
     )
@@ -127,24 +127,28 @@ async def test_desktop_apps_list_launch_and_deploy_limits_accept_both_sessions(d
         id="a" * 32, tenant_id=9, state="online", name="App", slug="app", description="", current_version_id="b" * 32
     )
     repository = SimpleNamespace(get=AsyncMock(return_value=app), page=AsyncMock(return_value=([app], None)))
-    tickets = SimpleNamespace(issue=AsyncMock(return_value="t" * 43))
-    service = DesktopAppsService(desktop.runtime, repository, tickets)
+    # v3.1.0 F004 retired the desktop launch ticket channel: the service has no ticket issuer any more.
+    service = DesktopAppsService(desktop.runtime, repository)
+    captured = {}
+    original_actor = service.actor
+
+    async def actor_spy(principal):
+        captured["principal"] = principal
+        return await original_actor(principal)
+
+    monkeypatch.setattr(service, "actor", actor_spy)
     desktop.app.dependency_overrides[apps.app_service] = lambda: service
     desktop.app.include_router(apps.router, prefix="/api/v1")
     monkeypatch.setattr(desktop_apps_service, "current_global_super", AsyncMock(return_value=False))
-    monkeypatch.setattr(desktop_apps_service, "check_action", AsyncMock(return_value=True))
-    require = AsyncMock()
-    monkeypatch.setattr(desktop_apps_service, "require_action", require)
+    check = AsyncMock(return_value=True)
+    monkeypatch.setattr(desktop_apps_service, "check_action", check)
     headers = {"Authorization": "Bearer " + issued["access_token"]}
     async with client(desktop.app) as http:
         listed = await http.get("/api/v1/dsh/apps", headers=headers)
         assert listed.status_code == 200
         assert listed.json()["data"]["items"][0]["id"] == app.id
-        launched = await http.post(f"/api/v1/dsh/apps/{app.id}/launch", headers=headers)
-        assert launched.status_code == 200
-        assert launched.json()["data"]["ticket"] == "t" * 43
         assert (await http.get("/api/v1/dsh/apps/deploy-limits", headers=headers)).status_code == 200
-        principal = tickets.issue.await_args.args[0]
+        principal = captured["principal"]
         if kind == "platform":
             await desktop.platform.logout(issued["access_token"])
         else:
@@ -155,7 +159,7 @@ async def test_desktop_apps_list_launch_and_deploy_limits_accept_both_sessions(d
         with pytest.raises(DshSessionRevokedError):
             await service.actor(principal)
         assert (await http.get("/api/v1/dsh/apps", headers=headers)).status_code == 401
-    assert require.await_args.kwargs["action"] == "visible"
+    assert check.await_args.kwargs["action"] == "visible"
 
 
 async def test_device_manager_pages_new_and_old_sessions_without_other_subjects(desktop):
