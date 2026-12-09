@@ -2639,7 +2639,8 @@
       "group": null,
       "tier": "smoke",
       "needs": [
-        "MDL-008"
+        "MDL-008",
+        "WS-011"
       ],
       "preconditions": [
         "自检临时用户已创建"
@@ -2650,8 +2651,8 @@
       "est_seconds": 30,
       "ops_key": null,
       "fix_hint": "如果默认对话模型在「模型管理」里测试正常但这里失败，请运维查看 backend 日志里的对话报错；提示 Monthly token limit 时，到积分设置给用户分配额度。",
-      "check": "用自检临时普通用户调用 workstation/domain/services/chat_service.stream_chat_completion(request, APIChatCompletion(model=chat_default_model_id, text='你好，回复OK', isCreatedByUser=True), login_user)，消费完整 SSE 流，判定收到非空回复、无 error 事件。不传 memory_register，避免登记长期记忆。待核实：该函数依赖 Request 对象，产品内需构造 Request 或走 loopback HTTP；开启 DSH 积分时临时用户需有额度。",
-      "writes": "创建 __selfcheck__ 用户名下的 message_session 与 chat_message、标题生成后台任务改写会话名、审计日志与模型调用计量。清理：用 chat_session/domain/chat.delete_session 删除会话（再删除临时用户）；审计和计量记录保留。",
+      "check": "与 WS-011 是同一次日常对话发送，不重复调用模型：依赖 MDL-008 和 WS-011，二者都通过时本项直接通过，并注明已在 WS-011 中验证；WS-011 失败时本项按依赖失败跳过。",
+      "writes": "不写数据（日常对话的会话与消息由 WS-011 创建和清理）。",
       "reason": "",
       "code_refs": [
         "src/backend/bisheng/workstation/domain/services/chat_service.py:1341",

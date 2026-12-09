@@ -577,6 +577,13 @@ async def workbench_tts_model(ctx):
 # ---- smoke --------------------------------------------------------------------
 
 
+@check("MDL-020", "smoke", needs=("MDL-008", "WS-011"))
+async def daily_chat(ctx):
+    """WS-011 already sends a daily chat as the bot; a second send would only double the model calls.
+    When WS-011 fails, the executor skips this item with that reason."""
+    return Outcome("pass", "日常对话已在「日常对话能流式回答」中验证")
+
+
 @check("MDL-021", "smoke", needs=("MDL-013",))
 async def config_save_validation(ctx):
     """Run the checks a save would run, without the save: writing back would turn inherited
