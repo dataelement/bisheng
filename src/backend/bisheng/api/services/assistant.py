@@ -1,4 +1,3 @@
-import asyncio
 import json
 from collections.abc import Sequence
 from datetime import datetime
@@ -59,6 +58,7 @@ from bisheng.resource_reference.application.contracts import TargetType
 from bisheng.resource_reference.application.source_sync import notify_reference_sync
 from bisheng.share_link.domain.models.share_link import ShareLink
 from bisheng.tool.domain.models.gpts_tools import GptsTools, GptsToolsDao
+from bisheng.tool.domain.repositories.saved_tools import SavedToolRepository
 from bisheng.user.domain.models.user import UserDao
 from bisheng.utils import get_request_ip
 
@@ -618,7 +618,7 @@ class AssistantService(BaseService, AssistantUtils):
     @classmethod
     async def auto_update_stream(cls, assistant_id: str, prompt: str, login_user: UserPayload):
         """Regenerate Assistant Prompts and Tool Selection, Only call the model capability without modifying the database data"""
-        assistant = AssistantDao.get_one_assistant(assistant_id)
+        assistant = await AssistantDao.aget_one_assistant(assistant_id)
         if not assistant:
             raise AssistantNotExistsError()
         await cls.check_update_permission_async(assistant, login_user)
@@ -641,17 +641,14 @@ class AssistantService(BaseService, AssistantUtils):
         assistant.prompt = final_prompt
         yield str(StreamData(event="message", data={"type": "end", "message": ""}))
 
-        # Generate opening remarks and opening questions. The model calls below are
-        # synchronous: run them in a thread so they neither block the event loop
-        # (every other request on this worker) nor hold back the "end" event above.
-        guide_info = await asyncio.to_thread(auto_agent.generate_guide, assistant.prompt)
+        guide_info = await auto_agent.generate_guide(assistant.prompt)
         yield str(StreamData(event="message", data={"type": "guide_word", "message": guide_info["opening_lines"]}))
         yield str(StreamData(event="message", data={"type": "end", "message": ""}))
         yield str(StreamData(event="message", data={"type": "guide_question", "message": guide_info["questions"]}))
         yield str(StreamData(event="message", data={"type": "end", "message": ""}))
 
         # Automatic selection of tools and skills
-        tool_info = await asyncio.to_thread(cls.get_auto_tool_info, assistant, auto_agent)
+        tool_info = await cls.get_auto_tool_info(assistant, auto_agent)
         tool_info = [one.model_dump() for one in tool_info]
         yield str(StreamData(event="message", data={"type": "tool_list", "message": tool_info}))
         yield str(StreamData(event="message", data={"type": "end", "message": ""}))
@@ -917,13 +914,13 @@ class AssistantService(BaseService, AssistantUtils):
         )
 
     @classmethod
-    def get_auto_tool_info(cls, assistant: Assistant, auto_agent: AssistantAgent) -> list[GptsTools]:
+    async def get_auto_tool_info(cls, assistant: Assistant, auto_agent: AssistantAgent) -> list[GptsTools]:
         # Pagination Auto-Select Tool
         res = []
         page = 1
         page_num = 50
         while True:
-            all_tool = GptsToolsDao.get_list_by_user(assistant.user_id, page, page_num)
+            all_tool = await SavedToolRepository.list_for_assistant(assistant.user_id, page, page_num)
             if len(all_tool) == 0:
                 break
             logger.info(f"auto select tools: page: {page}, number: {len(all_tool)}")
@@ -938,7 +935,7 @@ class AssistantService(BaseService, AssistantUtils):
                     }
                 )
             tool_info = []
-            tool_list = auto_agent.choose_tools(tool_list, assistant.prompt)
+            tool_list = await auto_agent.choose_tools(tool_list, assistant.prompt)
             for one in tool_list:
                 if all_tool_dict.get(one):
                     tool_info.append(all_tool_dict[one])
@@ -998,7 +995,7 @@ class AssistantService(BaseService, AssistantUtils):
                 }
             )
 
-        flow_list = await asyncio.to_thread(auto_agent.choose_tools, flow_list, assistant.prompt)
+        flow_list = await auto_agent.choose_tools(flow_list, assistant.prompt)
         flow_info = []
         for one in flow_list:
             if flow_dict.get(one):

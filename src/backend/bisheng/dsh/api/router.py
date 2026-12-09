@@ -18,6 +18,7 @@ from bisheng.dsh.api.endpoints.models import router as model_router
 from bisheng.dsh.api.endpoints.self_service import router as self_router
 from bisheng.dsh.api.endpoints.settings import router as settings_router
 from bisheng.dsh.api.endpoints.skills import router as skill_center_router
+from bisheng.dsh.api.endpoints.tool_pricing import router as tool_pricing_router
 from bisheng.dsh.api.endpoints.tools import router as tool_router
 from bisheng.dsh.api.endpoints.unified_policy import router as unified_policy_router
 from bisheng.dsh.api.endpoints.usage_analytics import router as usage_analytics_router
@@ -36,6 +37,7 @@ router.include_router(capability_router, request_scope=S.CREDENTIAL)
 router.include_router(work_router, request_scope=S.CREDENTIAL)
 router.include_router(unified_policy_router, request_scope=S.TENANT)
 router.include_router(credit_pricing_router, request_scope=S.TENANT)
+router.include_router(tool_pricing_router, request_scope=S.TENANT)
 router.include_router(web_session_router, request_scope=S.CREDENTIAL)
 router.include_router(content_safety_router, request_scope=S.CREDENTIAL)
 router.include_router(usage_telemetry_router, request_scope=S.CREDENTIAL)

@@ -1102,6 +1102,7 @@ async def test_planned_relay_run_marks_its_messages_read_when_it_starts(monkeypa
 
 async def test_start_planned_relay_goes_through_the_send_path(monkeypatch: pytest.MonkeyPatch):
     """``run_send.start_planned_relay`` with the real ``submit_task_turn``: run id in the queue item, no question row."""
+    from bisheng.core.context.tenant import get_current_tenant_id, tenant_execution_scope
     from bisheng.linsight.domain.services.workbench_impl import LinsightWorkbenchImpl
     from bisheng.workstation.domain.services import task_submit_service
 
@@ -1112,6 +1113,8 @@ async def test_start_planned_relay_goes_through_the_send_path(monkeypatch: pytes
     monkeypatch.setattr(task_submit_service.LinsightSessionVersionDao, "insert_one", saved)
 
     async def submit_user_question(submit_obj, login_user, **kwargs):
+        assert login_user.tenant_id == 1
+        assert get_current_tenant_id() == TENANT
         submit_calls.append({"question": submit_obj.question, "session_id": submit_obj.session_id, **kwargs})
         return SimpleNamespace(chat_id=CHAT), version
 
@@ -1120,14 +1123,17 @@ async def test_start_planned_relay_goes_through_the_send_path(monkeypatch: pytes
     monkeypatch.setattr(task_submit_service, "_consume_task_invite", AsyncMock(return_value=False))
     monkeypatch.setattr(linsight_utils, "persist_task_turn_message", AsyncMock())
     monkeypatch.setattr(linsight_utils, "enqueue_session_for_execution", enqueued)
-    monkeypatch.setattr(run_send.UserPayload, "init_login_user", AsyncMock(return_value=SimpleNamespace(user_id=1)))
+    identity = AsyncMock(return_value=SimpleNamespace(user_id=1, tenant_id=1))
+    monkeypatch.setattr(run_send.UserPayload, "init_login_user", identity)
     monkeypatch.setattr(run_send, "_relay_model", AsyncMock(return_value=""))
     item = {"conversation_id": CHAT, "run_id": "run-relay", "tenant_id": TENANT, "user_id": 1}
     messages = [{"message_id": "m-1", "text": "改成深度研究", "task_mode": True, "tools": [], "knowledge": []}]
 
-    created = await run_send.start_planned_relay(item, messages, redis=redis)
+    with tenant_execution_scope(TENANT):
+        created = await run_send.start_planned_relay(item, messages, redis=redis)
 
     assert created is version
+    identity.assert_awaited_once_with(user_id=1, user_name="", require_current_super=True)
     assert submit_calls[0]["question"] == "改成深度研究" and submit_calls[0]["session_id"] == CHAT
     assert submit_calls[0]["persist_user_turn"] is False
     enqueued.assert_awaited_once_with(version, run_id="run-relay")

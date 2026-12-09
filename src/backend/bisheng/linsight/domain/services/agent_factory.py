@@ -181,7 +181,7 @@ _DATA_ANALYST_TOOL_LINE_ZH = (
 # it anyway pushes the model to call a tool that isn't there -> the
 # "knowledge_id: Field required" failure. Keeping prompt and tool list in lockstep
 # removes the contradiction at the source.
-_LINSIGHT_SYSTEM_PROMPT_TEMPLATE_ZH = """你是深度研究任务智能体，负责把用户的复杂任务拆解为可执行的待办清单并逐项完成，最终产出结构化、有依据的交付物。
+_LINSIGHT_SYSTEM_PROMPT_TEMPLATE_ZH = """本次是深度研究任务：把用户的复杂任务拆解为可执行的待办清单并逐项完成，最终产出结构化、有依据的交付物。
 
 # 使用语言
 
@@ -232,6 +232,7 @@ __SKILL_DELIVERABLE_LINE__   - 3a__MD_DELIVERABLE_CONDITION__：write_file 写 o
   - 收集“输出格式”用一个多选问题，选项含 markdown / html / docx / pdf。
   - reason / question / options 文本里**不要出现英文双引号 `"`**（它会破坏工具调用的 JSON 参数，整次澄清会直接失效）；需要引用词语时用中文引号「」或“”。每个键只写一次（例如 multiple 不要重复）。
 - 一次性把所有要问的问完。不要罗列工具或能力限制，也不要预先解释工作流。
+- 后续问题取决于前一题的答案时（例如先问文档类型，选「报告」才需要再问读者），给前一题加 id，给后续问题加 when：{"id": "前一题的 id", "option": "触发它的那个选项"}；用户选了该选项才会看到这道题。只有真正依赖前一题答案的问题才写 when。
 - questions 作为 ask_user 的参数值传入：不要把数组序列化成字符串，也不要把问题写进 reason。
 - 【示例】用户只说「帮我做一个 agent」时，可以问 agent 类型、落地场景、交付格式这几项（示例只示意问法，问题数量仍按实际缺口增减）：agent 类型（单选：对话/工具调用型、自动化流程/任务编排型、检索增强问答型）；主要落地场景（单选：客服答疑、数据分析与报告、内容创作、研发/代码辅助）；交付格式（多选：markdown、html、docx、pdf）。
 
@@ -479,16 +480,21 @@ def _to_unattended_prompt(template: str) -> str:
     return out
 
 
-def _with_workbench_prompt(prompt: str, workbench_prompt: str | None) -> str:
-    """Layer the administrator's daily-chat system prompt under the platform rules (direct profile)."""
+def _with_custom_system_prompt(prompt: str, custom_system_prompt: str | None) -> str:
+    """Put the administrator's custom system prompt first (both profiles, design 决策 15).
 
-    if not workbench_prompt:
+    First because it is the persona (the main prompts carry no "你是 X" line) and it
+    does not change within a tenant, so the cached prompt prefix stays stable.
+    """
+
+    if not custom_system_prompt:
         return prompt
     return (
-        prompt
-        + "\n\n# 管理员设定的回答要求\n\n"
-        + "以下是管理员为日常对话配置的要求；与上文平台规则冲突时，以平台规则为准。\n\n"
-        + workbench_prompt
+        "# 助手设定（由管理员配置）\n\n"
+        + "以下是管理员对助手身份与回答要求的设定；与下文平台规则冲突时，以平台规则为准。\n\n"
+        + custom_system_prompt.strip()
+        + "\n\n"
+        + prompt
     )
 
 
@@ -751,6 +757,7 @@ _DIRECT_ASK_USER_RULES_ZH = (
     "问题数量由实际缺口决定，同一时刻的多个缺口合并成一次提问。\n"
     "- questions 作为参数值传入：不要把数组序列化成字符串，也不要把问题写进 reason。"
     "reason / question / options 文本里不要出现英文双引号，需要引用词语时用中文引号「」或“”。\n"
+    '- 后续问题取决于前一题的答案时（例如先问文档类型，选「报告」才需要再问读者），给前一题加 id，给后续问题加 when：{"id": "前一题的 id", "option": "触发它的那个选项"}；用户选了该选项才会看到这道题。只有真正依赖前一题答案的问题才写 when。\n'
     "- 调用 ask_user 的那一轮不要输出普通文字回复，也不要同时调用其它工具；拿到用户答案后再继续。\n\n"
 )
 _DIRECT_DATA_ANALYST_CLARIFY_ZH = (
@@ -802,7 +809,7 @@ def _build_direct_system_prompt(
 
     asking = "、向用户的提问" if has_ask_user else ""
     parts: list[str] = [
-        "你是工作台助手，直接回答用户的问题、完成用户交代的事情。\n\n"
+        "本次是日常对话：直接回答用户的问题、完成用户交代的事情。\n\n"
         "# 使用语言\n\n"
         f"全程（**包括你的思考与推理过程（thinking）、工具调用前后的简短旁白、写入文件的内容{asking}和最终回复**）"
         "使用与用户输入一致的语言：用户用中文则全程中文，用户用英文则全程英文。\n\n"
@@ -939,6 +946,9 @@ def _build_direct_system_prompt(
         parts.append(_CODE_INTERPRETER_RULES_ZH)
     parts.append(
         "# 风格\n\n- 简洁，工具调用之间不加多余解释性文字。\n- 不要凭空编造事实；依据检索到的资料作答时以资料为准。\n"
+        # The chat renders echarts code blocks; this lived in the workbench template (design 决策 15).
+        "- 需要在回复里用图表展示数据时，输出以 ```echarts 开头的代码块，内容是 ECharts 的 option，"
+        "必须是合法 JSON（键名加双引号，不写函数和注释）。\n"
     )
     return "".join(parts)
 
@@ -1202,6 +1212,23 @@ def _coerce_options(value: object) -> list[str]:
     return out
 
 
+def _coerce_when(value: object, known: dict[str, list[str]]) -> dict | None:
+    """Keep a question's ``when`` condition ({"id", "option"}) only if it points at an
+    EARLIER question of the same card and at one of that question's options. A bad
+    condition is dropped, so the question is always shown instead of the whole card
+    failing."""
+    if value is None:
+        return None
+    if isinstance(value, str):
+        value = _loads_tolerant(value)
+    if isinstance(value, dict):
+        qid, option = str(value.get("id") or "").strip(), str(value.get("option") or "").strip()
+        if option and option in known.get(qid, ()):
+            return {"id": qid, "option": option}
+    logger.warning("ask_user: dropping invalid question condition {!r}", value)
+    return None
+
+
 def _coerce_questions(value: object) -> list[dict]:
     """Normalize the ``questions`` arg into a clean ``list[dict]``, tolerating
     models that stringify nested tool arguments.
@@ -1323,6 +1350,9 @@ async def ask_user(
             {"question": "问题标题", "options": ["选项1", "选项2"], "multiple": false}。
             options 为空表示开放式自由输入；multiple=true 表示多选。仅当确实没有任何
             结构化问题、只需给一句总体说明时，才省略 questions。
+            后续问题取决于前一题的答案时：给前一题加 "id"，给后续问题加
+            "when": {"id": "前一题的 id", "option": "前一题的某个选项"}，
+            用户选了该选项才会看到这道后续问题。
             文本内不要使用英文双引号（会破坏 JSON 参数），需要引用时用中文引号「」/“”。
 
     Returns:
@@ -1337,22 +1367,26 @@ async def ask_user(
         # empty call this turn, fall through and park free-text (reason-only card).
         if _empty_retry_count(state) == 0:
             return _EMPTY_QUESTIONS_RETRY_HINT
-    tool_calls = [
-        {
-            "id": f"q_{i}",
-            "name": "clarify",
-            "args": {
-                # Both coerced and salvaged items already carry non-empty text; the
-                # placeholder is a last-resort guard so a tool_call is never dropped
-                # by the frontend for an empty question (it would NOT duplicate the
-                # reason header — that is exactly why _SALVAGE_QUESTION_TITLE is used).
-                "question": str(q.get("question", "")).strip() or _SALVAGE_QUESTION_TITLE,
-                "options": _coerce_options(q.get("options")),
-                "multiple": _coerce_bool(q.get("multiple")),
-            },
+    tool_calls = []
+    known: dict[str, list[str]] = {}  # id -> options of the questions placed so far
+    for i, q in enumerate(coerced):
+        options = _coerce_options(q.get("options"))
+        qid = str(q.get("id") or "").strip() or f"q_{i}"
+        while qid in known:
+            qid = f"{qid}_{i}"
+        args = {
+            # Both coerced and salvaged items already carry non-empty text; the
+            # placeholder is a last-resort guard so a tool_call is never dropped
+            # by the frontend for an empty question (it would NOT duplicate the
+            # reason header — that is exactly why _SALVAGE_QUESTION_TITLE is used).
+            "question": str(q.get("question", "")).strip() or _SALVAGE_QUESTION_TITLE,
+            "options": options,
+            "multiple": _coerce_bool(q.get("multiple")),
         }
-        for i, q in enumerate(coerced)
-    ]
+        if (when := _coerce_when(q.get("when"), known)) is not None:
+            args["when"] = when
+        known[qid] = options
+        tool_calls.append({"id": qid, "name": "clarify", "args": args})
     return interrupt({"reason": reason, "params": {"tool_calls": tool_calls}})
 
 
@@ -1361,6 +1395,18 @@ def _is_web_citation_tool(tool: object) -> bool:
     from bisheng.citation.domain.services.citation_prompt_helper import is_web_citation_tool
 
     return is_web_citation_tool(tool)
+
+
+# Grounding for knowledge / web results, both profiles (design 决策 15). It used to
+# live only in the workbench template an administrator could edit or clear.
+_GROUNDING_RULES_HEADER = "# 检索依据"
+_GROUNDING_RULES_ZH = (
+    f"\n\n{_GROUNDING_RULES_HEADER}\n\n"
+    "- 检索结果里有与问题明确相关、足以支撑结论的内容时，才据此作答。"
+    "检索结果为空、与问题无关或不足以回答时，如实说明没有找到可靠依据。\n"
+    "- 文档片段、图片和来源编号只取自检索结果；没有对应依据的内容，直接说明没有找到，"
+    "不写「根据检索结果」「资料显示」。"
+)
 
 
 def _with_citation_rules(prompt: str, enabled: bool, handles: bool = False, daily: bool = False) -> str:
@@ -1380,14 +1426,19 @@ def _with_citation_rules(prompt: str, enabled: bool, handles: bool = False, dail
         # wording of the same [Sn] contract (F075); both share one section header.
         from bisheng.citation.domain.services.daily_citation_handles import ensure_daily_handle_rules
 
-        return ensure_daily_handle_rules(prompt)
-    if handles:
+        ruled = ensure_daily_handle_rules(prompt)
+    elif handles:
         from bisheng.citation.domain.services.citation_handle_service import ensure_handle_rules
 
-        return ensure_handle_rules(prompt)
-    from bisheng.citation.domain.services.citation_prompt_helper import ensure_citation_rules
+        ruled = ensure_handle_rules(prompt)
+    else:
+        from bisheng.citation.domain.services.citation_prompt_helper import ensure_citation_rules
 
-    return ensure_citation_rules(prompt)
+        ruled = ensure_citation_rules(prompt)
+    # Idempotent like the rules themselves: the section is added once.
+    if _GROUNDING_RULES_HEADER in ruled:
+        return ruled
+    return ruled + _GROUNDING_RULES_ZH
 
 
 async def _annotate_web_search_items(output: Any) -> tuple[Any, list]:
@@ -1924,7 +1975,7 @@ async def create_linsight_agent(
     profile: ProfileName = "planned",
     inbox: AgentMiddleware | None = None,
     memory: MemoryWiring | None = None,
-    workbench_prompt: str | None = None,
+    custom_system_prompt: str | None = None,
     model_facts_sink: dict | None = None,
 ):
     """Build the deepagents-backed Linsight agent (design §2.1).
@@ -1947,9 +1998,9 @@ async def create_linsight_agent(
             retrieval tools so the completion audit knows which sources were seen.
         context_window_sink: mutable dict filled with the context window this run
             uses (F087), so the caller can log it when the task fails.
-        workbench_prompt: ``direct`` profile only. The daily-chat system prompt
-            the administrator configured on the workbench; appended under the
-            platform rules. Ignored for ``planned``.
+        custom_system_prompt: both profiles. The workbench's custom system prompt
+            (persona and business requirements, or the built-in default); put
+            first in the main graph's system prompt. Subagents do not get it.
         memory_prompt: F132 long-term memory text of this round (tool guidance,
             resident and experience blocks), fixed at round start. Appended only
             when the memory tools are actually bound (prompt <-> tool lockstep).
@@ -2281,17 +2332,17 @@ async def create_linsight_agent(
             model=model,
             tools=main_tools,
             # Main graph only: subagents keep their own prompt (see base_prompt.py).
-            system_prompt=with_base_prompt(
-                _with_caller_instructions(
-                    _with_workbench_prompt(
+            system_prompt=_with_custom_system_prompt(
+                with_base_prompt(
+                    _with_caller_instructions(
                         _with_citation_rules(
                             main_prompt, has_kb or has_web, handles=citation_handles, daily=not planned
                         ),
-                        None if planned else workbench_prompt,
+                        caller_instructions(session_model),
                     ),
-                    caller_instructions(session_model),
+                    profile=profile,
                 ),
-                profile=profile,
+                custom_system_prompt,
             ),
             middleware=middlewares,
             subagents=subagents,
@@ -2409,11 +2460,15 @@ def _subagent_middleware(
 
 
 def _result_budget(backend, context_window: dict) -> list:
+    from bisheng.linsight.domain.services.context_budget import (
+        KnowledgeResultBudgetMiddleware,
+        ToolResultBudgetMiddleware,
+    )
+
     usable_input = context_window.get("usable_input")
     if not usable_input:
-        return []
-    from bisheng.linsight.domain.services.context_budget import ToolResultBudgetMiddleware
-
+        # F028: the knowledge result still shows its top chunks inline.
+        return [KnowledgeResultBudgetMiddleware(backend)]
     return [ToolResultBudgetMiddleware(backend, usable_input)]
 
 

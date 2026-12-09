@@ -23,6 +23,7 @@ import { NotificationSeverity } from "~/common";
 import {
   getChannelSquareApi,
   subscribeManagerChannelApi,
+  type ChannelSourcePreview,
 } from "~/api/channels";
 import { LoadingIcon } from "~/components/ui/icon/Loading";
 import { useLocalize, useMediaQuery } from "~/hooks";
@@ -35,7 +36,7 @@ interface SquareChannel {
   id: string;
   title: string;
   description: string;
-  sourceIcons?: string[];
+  sources: ChannelSourcePreview[];
   articleCount: number;
   subscriberCount: number;
   status: SquareStatus;
@@ -135,7 +136,6 @@ function ChannelSquare({
     searchPlaceholder || localize("com_subscription.enter_channel_search");
   const tEmptyText = emptyText || localize("com_list_no_results");
   const tJoinPrefix = joinToastPrefix || localize("applied_join_channel");
-  const noDescriptionText = localize("com_knowledge.no_description");
 
   const updateAllChannels = useCallback(
     (updater: (prev: SquareChannel[]) => SquareChannel[]) => {
@@ -260,21 +260,11 @@ function ChannelSquare({
           .map((item: any) => {
             const rawId = item.id ?? item.channel_id;
             if (!rawId) return null;
-            const sourceInfos: any[] = Array.isArray(item.source_infos)
-              ? item.source_infos
-              : [];
-            const sourceIcons = sourceInfos
-              .map((s) => s.source_icon)
-              .filter(Boolean)
-              .slice(0, 3);
-
             return {
               id: String(rawId),
               title: String(item.name ?? item.title ?? ""),
-              description:
-                String(item.description ?? item.desc ?? "") ||
-                noDescriptionText,
-              sourceIcons,
+              description: String(item.description ?? item.desc ?? "").trim(),
+              sources: Array.isArray(item.source_infos) ? item.source_infos.slice(0, 3) : [],
               articleCount: Number(
                 item.article_count ?? item.articleCount ?? 0,
               ),
@@ -349,7 +339,7 @@ function ChannelSquare({
           setInitialLoading(false);
       }
     },
-    [fetchApi, noDescriptionText, searchQuery],
+    [fetchApi, searchQuery],
   );
 
   useEffect(() => {
@@ -483,7 +473,7 @@ function ChannelSquare({
           ) : (
             <div className="space-y-3">
               <div
-                className="grid gap-3"
+                className="grid gap-6"
                 style={{
                   gridTemplateColumns: `repeat(${squareCols}, minmax(0, 1fr))`,
                 }}
@@ -491,15 +481,16 @@ function ChannelSquare({
                 {visibleChannels.map((channel) => (
                   <ChannelSquareCard
                     key={channel.id}
+                    channelId={channel.id}
                     title={channel.title}
                     description={channel.description}
-                    sourceIcons={channel.sourceIcons}
+                    sources={channel.sources}
                     articleCount={channel.articleCount}
                     subscriberCount={channel.subscriberCount}
                     status={channel.status}
                     visibility={channel.visibility}
                     isHighlighted={channel.isHighlighted}
-                    onPreview={() => onPreviewChannel?.(channel.id)}
+                    onPreview={onPreviewChannel ? () => onPreviewChannel(channel.id) : undefined}
                     onAction={() => handleJoinChannel(channel.id)}
                   />
                 ))}

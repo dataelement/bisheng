@@ -630,6 +630,106 @@ async def test_tool_ordinary_owner_remains_manageable_without_touching_protected
     assert len(projection.plans) == len(state.finalized) == 1
 
 
+@pytest.mark.parametrize("active", [True, False])
+async def test_moving_to_current_model_preserves_source_and_emits_no_tuple_changes(active):
+    service, sources, projection, _, _ = _service()
+    context = _context(
+        capabilities=(
+            GrantCapability(model=_model("owner", 4, "manage_permission", allow_same_level=True), source_key="owner"),
+        )
+    )
+    source = sources.canonicalize_source(source_id=30, subject_type="user", subject_id="300", source_type="DIRECT")
+    editor_model = replace(context.models[1], active=active)
+    editor = replace(context.grants[1], active=True, model=editor_model, sources=(source,))
+    grants = (context.grants[0], editor, *context.grants[2:])
+    context = replace(
+        context,
+        models=(context.models[0], editor_model, *context.models[2:]),
+        grants=grants,
+        existing_visible_sources=VisibilityProjectionCompiler()
+        .compile(
+            tenant_id=7,
+            grants=grants,
+            existing_sources=(),
+        )
+        .active_sources,
+    )
+    result = await service.mutate(
+        context,
+        changes=(
+            CanonicalGrantChange(
+                operation="MOVE",
+                assignee_id=30,
+                expected_assignee_version=1,
+                target_model_key="editor",
+            ),
+        ),
+        expected_resource_version=4,
+        expected_catalog_release_id=12,
+        idempotency_key=f"same-model-{active}",
+    )
+    assert result.grants == grants
+    assert projection.plans[0].deltas == ()
+
+
+async def test_moving_to_current_model_still_rejects_stale_assignee_version():
+    service, sources, projection, _, _ = _service()
+    context = _context(
+        capabilities=(
+            GrantCapability(model=_model("owner", 4, "manage_permission", allow_same_level=True), source_key="owner"),
+        )
+    )
+    source = sources.canonicalize_source(source_id=30, subject_type="user", subject_id="300", source_type="DIRECT")
+    editor = replace(context.grants[1], active=True, sources=(source,))
+    context = replace(context, grants=(context.grants[0], editor, *context.grants[2:]))
+    with pytest.raises(PermissionVersionConflictError):
+        await service.mutate(
+            context,
+            changes=(
+                CanonicalGrantChange(
+                    operation="MOVE",
+                    assignee_id=30,
+                    expected_assignee_version=2,
+                    target_model_key="editor",
+                ),
+            ),
+            expected_resource_version=4,
+            expected_catalog_release_id=12,
+            idempotency_key="stale-same-model",
+        )
+    assert not projection.prepared
+
+
+async def test_same_model_move_does_not_skip_other_changes_in_the_batch():
+    service, sources, _, _, _ = _service()
+    context = _context(
+        capabilities=(
+            GrantCapability(model=_model("owner", 4, "manage_permission", allow_same_level=True), source_key="owner"),
+        )
+    )
+    source = sources.canonicalize_source(source_id=30, subject_type="user", subject_id="300", source_type="DIRECT")
+    editor = replace(context.grants[1], active=True, sources=(source,))
+    context = replace(context, grants=(context.grants[0], editor, *context.grants[2:]))
+    result = await service.mutate(
+        context,
+        changes=tuple(
+            CanonicalGrantChange(
+                operation="MOVE",
+                assignee_id=30,
+                expected_assignee_version=1,
+                target_model_key=key,
+            )
+            for key in ("editor", "viewer")
+        ),
+        expected_resource_version=4,
+        expected_catalog_release_id=12,
+        idempotency_key="same-model-and-actual-move",
+    )
+    viewer = next(grant for grant in result.grants if grant.model.model_key == "viewer")
+    assert [(row.source_id, row.version) for row in viewer.sources] == [(30, 2)]
+    assert not next(grant for grant in result.grants if grant.model.model_key == "editor").sources
+
+
 async def test_historical_missing_user_cannot_be_moved_to_another_model():
     service, sources, projection, _, _ = _service()
     context = _context(

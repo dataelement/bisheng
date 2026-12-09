@@ -1,8 +1,8 @@
 import { useLayoutEffect, useState, type RefObject } from 'react';
 
-/** Anchor the menu to the whole composer, including attached resources. */
+/** Measure the composer alignment and its top edge relative to the trigger. */
 export function useComposerMenuAnchor(trigger: RefObject<HTMLButtonElement>, open: boolean) {
-  const [anchor, setAnchor] = useState({ width: 248, sideOffset: 4, alignOffset: 0 });
+  const [anchor, setAnchor] = useState({ width: 248, composerTopOffset: 0, alignOffset: 0 });
   useLayoutEffect(() => {
     if (!open) return;
     const button = trigger.current;
@@ -13,7 +13,7 @@ export function useComposerMenuAnchor(trigger: RefObject<HTMLButtonElement>, ope
       const control = button.getBoundingClientRect();
       setAnchor({
         width: bounds.width,
-        sideOffset: control.top - bounds.top + 4,
+        composerTopOffset: control.top - bounds.top,
         alignOffset: bounds.left - control.left,
       });
     };

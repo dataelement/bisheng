@@ -148,7 +148,8 @@ function GuestLinkPanel({ kind, appId, onAvailabilityChange }: GuestLinkPanelPro
   const readOnly = !settings.can_edit || systemOff || saving
   const controlsOff = systemOff || !settings.enabled
   const candidates = (searchedCandidates ?? settings.candidates ?? []).filter((item) => item?.user_id)
-  const selectValue = settings.operator_user_id ? String(settings.operator_user_id) : undefined
+  const selectValue = settings.operator_user_id && !settings.warnings?.operator_inactive
+    ? String(settings.operator_user_id) : undefined
   const keyword = operatorQuery.trim().toLowerCase()
   const visibleCandidates = keyword
     ? candidates.filter((item) => {
@@ -233,7 +234,7 @@ function GuestLinkPanel({ kind, appId, onAvailabilityChange }: GuestLinkPanelPro
               <span className="text-xs text-muted-foreground">{t('api.systemDefault')}</span>
             )}
             {!settings.follow_system_default && settings.can_edit && !systemOff && (
-              <Button type="button" variant="link" size="small" disabled={saving} onClick={() => {
+              <Button type="button" variant="link" size="small" disabled={saving || !settings.default_operator_in_tenant} onClick={() => {
                   const previous = settings
                   setSettings({ ...settings, follow_system_default: true, user_id: null })
                   void persist({ user_id: null }, previous)

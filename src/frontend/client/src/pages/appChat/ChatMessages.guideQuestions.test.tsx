@@ -17,7 +17,7 @@ jest.mock('@bisheng/chat', () => ({
   ),
   SuggestedQuestions: ({ questions, onSelect }: { questions: string[]; onSelect: (value: string) => void }) => <>{questions.map(question => <button key={question} onClick={() => onSelect(question)}>{question}</button>)}</>,
 }));
-jest.mock('@bisheng/chat/core', () => ({ messagesForPresentation: () => [], createRunLabels: () => ({}) }));
+jest.mock('@bisheng/chat/core', () => ({ ...jest.requireActual('@bisheng/chat/core'), messagesForPresentation: () => [], createRunLabels: () => ({}) }));
 jest.mock('~/components/Chat/MessageSelection', () => ({ SelectionMessagesProvider: ({ children }: React.PropsWithChildren) => <>{children}</>, SelectAllBelowBanner: () => null, MessageCheckbox: () => null }));
 jest.mock('./components/ClientChatMarkdown', () => ({ ClientChatMarkdown: () => null }));
 jest.mock('./components/ClientMessageFooter', () => ({ ClientMessageFooter: () => null }));

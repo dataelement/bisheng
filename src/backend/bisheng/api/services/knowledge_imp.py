@@ -539,11 +539,13 @@ def QA_save_knowledge(db_knowledge: Knowledge, QA: QAKnowledge):
         logger.info("qa_save_knowledge add es over")
 
         QA.status = QAStatus.ENABLED.value
+        QA.remark = ""
         KnowledgeFileDao.update(QA)
     except Exception as e:
-        logger.error(e)
+        logger.exception("QA ingestion failed for qa={}", QA.id)
         QA.status = QAStatus.FAILED.value
-        QA.remark = KnowledgeFileFailedError(exception=e).to_json_str()
+        error = e if isinstance(e, BaseErrorCode) else KnowledgeFileFailedError(exception=e)
+        QA.remark = error.to_json_str()
         KnowledgeFileDao.update(QA)
 
     return QA
@@ -657,17 +659,20 @@ def delete_vector_data(knowledge: Knowledge, file_ids: list[int]):
     # for qa knowledge!!!
     # <g id="Bold">Medical Treatment:</g>vectordb
     vectore_client = KnowledgeRag.init_knowledge_milvus_cleanup_sync(knowledge)
-    res = vectore_client.col.delete(f"file_id in {file_ids}", timeout=10)
-    logger.info(f"act=delete_vector file_id={file_ids} res={res}")
+    # A failed first ingestion may never have created either search index.
+    if vectore_client.col is not None:
+        res = vectore_client.col.delete(f"file_id in {file_ids}", timeout=10)
+        logger.info(f"act=delete_vector file_id={file_ids} res={res}")
 
     # elastic
     esvectore_client = KnowledgeRag.init_knowledge_es_cleanup_sync(knowledge)
+    index_name = knowledge.index_name or knowledge.collection_name
 
-    if esvectore_client:
+    if esvectore_client and esvectore_client.client.indices.exists(index=index_name):
         res = esvectore_client.client.delete_by_query(
-            index=knowledge.index_name, body={"query": {"terms": {"metadata.file_id": file_ids}}}
+            index=index_name, body={"query": {"terms": {"metadata.file_id": file_ids}}}
         )
-    logger.info(f"act=delete_es  res={res}")
+        logger.info(f"act=delete_es  res={res}")
     return True
 
 

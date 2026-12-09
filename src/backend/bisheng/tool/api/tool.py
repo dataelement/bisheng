@@ -14,6 +14,7 @@ from bisheng.tool.domain.models.gpts_tools import GptsToolsTypeRead
 from bisheng.tool.domain.schemas import TestToolReq
 from bisheng.tool.domain.services.egress import map_tool_egress_error
 from bisheng.tool.domain.services.openapi import OpenApiSchema
+from bisheng.tool.domain.services.read_projection import mask_configuration
 from bisheng.tool.domain.services.sandbox_conf_service import SandboxConfService
 from bisheng.tool.domain.services.test_openapi import TestOpenApiTools, run_saved_openapi_test
 from bisheng.tool.domain.services.tool import ToolServices
@@ -129,9 +130,11 @@ async def update_tool_config(
     tool_id: int = Body(description="Tool Category UniqueID"),
     extra: dict = Body(..., description="Configuration information for the tool"),
 ):
-    """Update the configuration of the tool"""
-    data = await ToolServices(login_user=login_user).update_tool_config(tool_id, extra)
-    return resp_200(data=data)
+    """Update the configuration of the tool and echo the stored result."""
+    stored = await ToolServices(login_user=login_user).update_tool_config(tool_id, extra)
+    # The editor patches its cached list row from this echo; the list endpoint
+    # costs a full FGA batch check, so the dialog cannot wait for it.
+    return resp_200(data={"extra": mask_configuration(stored)})
 
 
 @router.post("/schema")

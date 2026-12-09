@@ -29,6 +29,8 @@ class DepartmentMemberEditApply(BaseModel):
     # 主属（本地/第三方）：主部门角色 + 各附属部门角色
     primary_role_ids: list[int] | None = None
     affiliate_roles: list[DepartmentMemberAffiliateRolesPayload] | None = None
+    # Explicit revocation also covers existing grants outside the assignment catalog.
+    revoke_role_ids: list[int] | None = None
 
 
 class DepartmentCreate(BaseModel):

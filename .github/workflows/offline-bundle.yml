@@ -1,0 +1,144 @@
+name: Offline bundle
+on:
+  push:
+    tags:
+      - 'v*-offline-test-*'
+      # Repackage an existing test release without rebuilding its application images.
+      - 'offline-bundle/v*-offline-test-*'
+      - 'offline-bundle/v*-offline-test-*/retry-*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 已发布的 git tag，例如 v3.1.0
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+jobs:
+  offline-bundle:
+    strategy:
+      fail-fast: false
+      matrix:
+        # Current Compose Gateway is amd64-only; test tags exercise the complete amd64 package.
+        include: ${{ fromJSON(github.event_name == 'push' && '[{"arch":"amd64","runner":"ubuntu-latest"}]' || '[{"arch":"amd64","runner":"ubuntu-latest"},{"arch":"arm64","runner":"ubuntu-22.04-arm"}]') }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    env:
+      VERSION: ${{ inputs.version || github.ref_name }}
+      ARCH: ${{ matrix.arch }}
+      NEXUS_USER: ${{ secrets.NEXUS_USER }}
+      NEXUS_PASS: ${{ secrets.NEXUS_PASSWORD }}
+      NEXUS_BASE: https://nexus.dataelem.com
+      NEXUS_REPO: raw-hosted
+    steps:
+    - name: Resolve and validate the release tag
+      run: |
+        version="${VERSION#offline-bundle/}"
+        if [[ "$VERSION" == offline-bundle/* && "$version" =~ ^(v[0-9][A-Za-z0-9._-]*)/retry-[0-9]+$ ]]; then
+          version="${BASH_REMATCH[1]}"
+        fi
+        [[ "$version" =~ ^v[0-9][A-Za-z0-9._-]*$ ]] || { echo "version 必须是 v* tag，不能是分支名：$version"; exit 1; }
+        printf 'VERSION=%s\n' "$version" >> "$GITHUB_ENV"
+
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 1
+
+    - name: Check Nexus upload credentials and repository
+      run: bash scripts/check-nexus-upload.sh
+
+    - name: Take docker/ from the version tag
+      id: tag
+      run: |
+        # checkout may create a lightweight local ref for an annotated remote tag.
+        # Fetch into FETCH_HEAD instead of trying to overwrite that local tag.
+        git fetch --depth 1 origin "refs/tags/${VERSION}"
+        commit="$(git rev-parse 'FETCH_HEAD^{}')"
+        git archive "$commit" docker | tar -x -C "$RUNNER_TEMP"
+        grep -q -- '--offline' "$RUNNER_TEMP/docker/install.sh" \
+          || { echo "${VERSION} 的 docker/install.sh 还不识别 --offline"; exit 1; }
+        echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
+    - uses: docker/login-action@v3
+      with:
+        registry: cr.dataelem.com
+        username: ${{ secrets.CR_DOCKERHUB_USERNAME }}
+        password: ${{ secrets.CR_DOCKERHUB_TOKEN }}
+
+    - name: Require the promoted CR tag
+      if: github.event_name != 'push'
+      run: |
+        suffix=""
+        [[ "$ARCH" == "arm64" ]] && suffix="-arm64"
+        docker manifest inspect "cr.dataelem.com/dataelement/bisheng-backend:${VERSION}${suffix}" >/dev/null
+
+    - name: Collect image refs
+      run: |
+        args=()
+        [[ "$GITHUB_EVENT_NAME" != push ]] || args+=(--native-tags)
+        ./scripts/collect-images.sh --arch "$ARCH" --version "$VERSION" \
+          --env-example "$RUNNER_TEMP/docker/.env.example" "${args[@]}" > images.txt
+
+    - name: Wait for test-tag native images
+      if: github.event_name == 'push'
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+        OFFLINE_IMAGE_COMMIT: ${{ steps.tag.outputs.commit }}
+      run: bash scripts/wait-offline-test-images.sh images.txt
+
+    - name: Prepare runner disk space
+      run: |
+        df -h /
+        available="$(df -Pk / | awk 'NR == 2 {print $4}')"
+        if [[ "$available" -lt 47185920 ]]; then
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+        fi
+        df -h /
+
+    - uses: docker/login-action@v3
+      if: github.event_name == 'push'
+      with:
+        username: ${{ secrets.DOCKERHUB_USERNAME }}
+        password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+    - name: Cache published native image layers from Docker Hub
+      if: github.event_name == 'push'
+      timeout-minutes: 20
+      run: |
+        # CR is still pulled and its RepoDigest verified by make-bundle.sh.
+        # Docker reuses matching content-addressed layers already available locally.
+        while read -r key service ref; do
+          [[ "$key" == BISHENG_* ]] || continue
+          [[ "$ref" == cr.dataelem.com/dataelement/* ]] || exit 1
+          docker pull --platform "linux/$ARCH" "docker.io/${ref#cr.dataelem.com/}"
+        done < images.txt
+
+    - name: Build offline bundle
+      env:
+        GIT_COMMIT: ${{ steps.tag.outputs.commit }}
+        GIT_REF: refs/tags/${{ env.VERSION }}
+        CI_PROVIDER: github
+      run: |
+        ./scripts/make-bundle.sh \
+          --version "${VERSION#v}" --arch "$ARCH" \
+          --images-file images.txt \
+          --docker-dir "$RUNNER_TEMP/docker" \
+          --out dist --compress gzip --split-size 2G --with-gateway
+
+    - name: Upload to Nexus
+      run: |
+        args=()
+        [[ "$GITHUB_EVENT_NAME" == push ]] || args+=(--update-latest)
+        ./scripts/nexus-upload.sh \
+          --dir dist --version "${VERSION#v}" --arch "$ARCH" \
+          --base-url "$NEXUS_BASE" --repo "$NEXUS_REPO" \
+          --method rest --verify sha256 "${args[@]}"
+
+    - name: Notify
+      if: always()
+      continue-on-error: true
+      env:
+        FEISHU_WEBHOOK: ${{ secrets.FEISHU_WEBHOOK }}
+        BUNDLE_STATUS: ${{ job.status }}
+      run: ./scripts/notify-lark.sh

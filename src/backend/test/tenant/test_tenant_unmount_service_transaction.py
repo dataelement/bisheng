@@ -143,6 +143,11 @@ async def test_unmount_child_archives_code_and_single_commit():
     # ★ Single commit covers both writes.
     assert session.commit.await_count == 1
 
+    # F027 AC-20: retired role bindings are attributed to the unmounting admin.
+    from bisheng.user.application import policy_bindings
+
+    assert policy_bindings.retire_invalid_policy_bindings.await_args.kwargs["operator_id"] == 1
+
 
 @pytest.mark.asyncio
 async def test_unmount_child_rolls_back_when_dept_unset_fails():

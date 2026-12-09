@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@/test/test-utils'
 import userEvent from '@testing-library/user-event'
 import { getUsersApi } from '@/controllers/API/user'
 import { beforeEach, expect, it, vi } from 'vitest'
+import { locationContext } from '@/contexts/locationContext'
 import { ModelAccessDialog } from './ModelAccessDialog'
 import { getModelVisibility, getPolicySubjects, saveModelVisibility } from '@/controllers/API/dshUnified'
 
@@ -71,7 +72,7 @@ it('discards a cancelled add dialog without changing the parent policy', async (
 })
 it('everyone hides individual choices', async () => {
     render(<ModelAccessDialog model={{ id: 7, name: 'Model' }} onClose={vi.fn()} />)
-    fireEvent.click(await screen.findByRole('switch', { name: 'model:model.currentTenantEveryone' }))
+    fireEvent.click(await screen.findByRole('switch', { name: 'model:model.everyoneVisible' }))
     expect(screen.queryByLabelText('Engineering')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'dsh.unified.save' }))
     await waitFor(() => expect(saveModelVisibility).toHaveBeenCalledWith(7, { version: 3, everyone: true, subjects: [] }))
@@ -82,7 +83,7 @@ it('preserves the selected-member draft when the all-members switch collapses an
         subjects: [{ kind: 'USER', id: 21 }], users: [{ value: 21, label: 'Ada', avatar }] })
     const user = userEvent.setup()
     render(<ModelAccessDialog model={{ id: 7, name: 'Model' }} onClose={vi.fn()} />)
-    const toggle = await screen.findByRole('switch', { name: 'model:model.currentTenantEveryone' })
+    const toggle = await screen.findByRole('switch', { name: 'model:model.everyoneVisible' })
     expect(screen.getByText('Ada')).toBeVisible()
     expect(screen.getByAltText('')).toHaveAttribute('src', avatar)
     await user.click(toggle)
@@ -99,10 +100,22 @@ it('saves an empty grant and explains that nobody can use the model', async () =
     vi.mocked(getModelVisibility).mockResolvedValue({ version: 1, everyone: true, subjects: [] })
     const user = userEvent.setup()
     render(<ModelAccessDialog model={{ id: 7, name: 'Model' }} onClose={vi.fn()} />)
-    await user.click(await screen.findByRole('switch', { name: 'model:model.currentTenantEveryone' }))
-    expect(screen.getByRole('note')).toHaveTextContent('dsh.unified.selectedVisibleEmpty')
+    await user.click(await screen.findByRole('switch', { name: 'model:model.everyoneVisible' }))
+    expect(screen.getByRole('note')).toHaveTextContent('dsh.unified.selectedVisibleEmptySingle')
     const save = screen.getByRole('button', { name: 'dsh.unified.save' })
     expect(save).toBeEnabled()
     await user.click(save)
     await waitFor(() => expect(saveModelVisibility).toHaveBeenCalledWith(7, { version: 1, everyone: false, subjects: [] }))
+})
+it('names the tenant only on a multi-tenant deployment', async () => {
+    vi.mocked(getModelVisibility).mockResolvedValue({ version: 3, everyone: true, subjects: [] })
+    const { unmount } = render(<ModelAccessDialog model={{ id: 7, name: 'Model' }} onClose={vi.fn()} />)
+    expect(await screen.findByRole('switch', { name: 'model:model.everyoneVisible' })).toBeVisible()
+    expect(screen.queryByText('model:model.visibilityTenantHelp')).toBeNull()
+    unmount()
+    render(<locationContext.Provider value={{ appConfig: { multiTenantEnabled: true } } as never}>
+        <ModelAccessDialog model={{ id: 7, name: 'Model' }} onClose={vi.fn()} />
+    </locationContext.Provider>)
+    expect(await screen.findByRole('switch', { name: 'model:model.currentTenantEveryone' })).toBeVisible()
+    expect(screen.getByText('model:model.visibilityTenantHelp')).toBeVisible()
 })

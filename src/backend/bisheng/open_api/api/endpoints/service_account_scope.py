@@ -17,8 +17,8 @@ router = APIRouter(prefix="/service-accounts", tags=["ServiceAccount"])
 
 
 @router.get("/management-scope", response_model=UnifiedResponseModel[ServiceAccountScopeResult])
-async def management_scope(admin: UserPayload = Depends(get_service_account_admin)):
-    return resp_200(data=await ServiceAccountScopeService.get_scope(admin))
+async def management_scope(request: Request, admin: UserPayload = Depends(get_service_account_admin)):
+    return resp_200(data=await ServiceAccountScopeService.get_scope(admin, request.headers.get("X-Management-Tenant")))
 
 
 @router.put("/management-scope", response_model=UnifiedResponseModel[ServiceAccountScopeResult])
@@ -31,7 +31,11 @@ async def change_management_scope(
         data=await ServiceAccountScopeService.set_scope(
             admin,
             body.tenant_id,
-            {"ip": request.client.host if request.client else None, "ua": request.headers.get("user-agent")},
+            {
+                "ip": request.client.host if request.client else None,
+                "ua": request.headers.get("user-agent"),
+                "from_scope": request.headers.get("X-Management-Tenant"),
+            },
         )
     )
 

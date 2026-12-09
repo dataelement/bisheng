@@ -2,7 +2,7 @@
 
 状态：**待测试环境执行**；本地API隔离链路结果见[validation](./validation.md)。本特性不新增整套Demo页面；这里只验证企业端实际行为、已有管理/看板入口和四指标展示接入。
 
-前置条件：独立测试部署，安装双仓feature构建；配置statistics/business ES、Redis、MySQL或DM8及Celery/Beat，开启client_usage_telemetry.enabled并设实际start_date。准备租户1/6、超管/租管、普通成员、已有board visible成员和无visible成员，以及F066窄scope身份。使用临时Desktop/Headless profile与合成e2e-client-usage前缀资源；不得用生产对话或凭证造数。记录环境URL、双仓SHA、客户端版本、数据库类型和同步日期；结果另填QA主表。
+前置条件：独立测试部署，安装双仓feature构建；配置statistics/business ES、Redis、MySQL或DM8及Celery/Beat。client_usage_telemetry.enabled 默认开启，核对部署无显式 false，并按需要设置实际 start_date；同时验证显式 false 能关闭采集。准备租户1/6、系统管理员、用于拒绝验证的子租户管理员与普通成员、已有board visible成员和无visible成员，以及F066窄scope身份。使用临时Desktop/Headless profile与合成e2e-client-usage前缀资源；不得用生产对话或凭证造数。记录环境URL、双仓SHA、客户端版本、数据库类型和同步日期；结果另填QA主表。
 
 ## 企业Desktop与Headless（AC-04、20～28、41）
 
@@ -44,3 +44,12 @@
 - [ ] 仅在专用测试索引准备已有显式6/0的user_<id>，旧用户增长补跑后确认原记录保留、Root使用稳定global_user_1_<id>且重复补跑不增加数量；索引尚未刷新时任务可诊断失败，刷新后再跑，无投影或全量回填。
 
 - [ ] 在隔离测试环境分别注入raw/分区/query的ES超时或failed shards（HTTP200）；确认旧ID不被误清、任务failed/API503。恢复后按日重跑并查回正确指标；普通T+1流式前面已写批次允许暂留。
+
+## 2026-12-04 模型名称来源修复（QA 尚待部署后执行）
+
+- [ ] 使用修复后新产生的 Desktop Chat、平台 Chat（同步/异步/流式）和 Native Responses 调用；原始 model_invoke_request_id 与计量请求一致。
+- [ ] 按原 T+1 同步并刷新使用分析：名称来自调用时事件，Token 和结算保持一致；不执行旧测试数据名称迁移。
+- [ ] 改模型配置名称后重读原日期，保留已采集名称；缺失/冲突保留未知，组内真实名称不被未知占位覆盖。
+- [ ] 验证租户切换、同 ID 不同用户/模型不串名，旧无租户数据归 1 的读取规则保持。
+
+本地执行真实 DTO/ES SDK 隔离传输/SQLite/T+1/HTTP 查询 E2E，不等同于上列部署、浏览器或真实中间件验收。

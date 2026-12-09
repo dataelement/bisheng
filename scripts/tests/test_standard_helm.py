@@ -381,6 +381,13 @@ def test_gateway_enabled_has_matching_initialization_and_license_binding(
         assert gateway["global-filter"]["websocket-routing"]["enabled"] is False
         prefixes = application["bisheng"]["websocket"]["anonymous-path-prefixes"]
         assert "/api/v1/dsh/mobile/attach" in prefixes
+        assert "/api/v3/assistant/chat" in prefixes
+        assert "/api/v3/workflow/chat" in prefixes
+        assert application["bs_client"]["content-safety"] == {
+            "enabled": False,
+            "backend-namespace": "",
+            "source-id": "",
+        }
         for path in ("/api/v1/dsh/mobile/bind", "/api/v1/dsh/mobile/desktops"):
             assert not any(
                 path == prefix or path.startswith(prefix + "/") for prefix in prefixes

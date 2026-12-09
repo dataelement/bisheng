@@ -42,6 +42,7 @@ class DevCredentialSubject(SQLModelSerializable, table=True):
     dsh_session_id: str = Field(
         sa_column=Column(String(36), nullable=False, comment="Desktop session the credential is bound to")
     )
+    session_reference: dict | None = Field(default=None, sa_column=Column(JsonType, nullable=True))
     slug: str = Field(sa_column=Column(String(64), nullable=False, comment="Project slug from bisheng-app.yaml"))
     declaration: dict = Field(
         default_factory=dict,
@@ -103,7 +104,15 @@ class DevCredentialSubjectDao:
 
     @classmethod
     async def aupsert(
-        cls, session: AsyncSession, *, tenant_id: int, user_id: int, dsh_session_id: str, slug: str, declaration: dict
+        cls,
+        session: AsyncSession,
+        *,
+        tenant_id: int,
+        user_id: int,
+        dsh_session_id: str,
+        slug: str,
+        declaration: dict,
+        session_reference: dict | None = None,
     ) -> DevCredentialSubject:
         row = await cls.aget_by_key(
             session, tenant_id=tenant_id, user_id=user_id, dsh_session_id=dsh_session_id, slug=slug
@@ -114,6 +123,7 @@ class DevCredentialSubjectDao:
             )
         else:
             row.declaration = declaration
+        row.session_reference = session_reference
         session.add(row)
         await session.flush()
         return row

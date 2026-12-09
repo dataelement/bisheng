@@ -1,0 +1,34 @@
+{
+  "total": {
+    "value": 2,
+    "relation": "eq"
+  },
+  "submissions": [
+    {
+      "storage_id": "433f284d40c588797f885318219eb979c777bd5e061e493dbe34dcad3757b4ef",
+      "event_id": "433f284d40c588797f885318219eb979c777bd5e061e493dbe34dcad3757b4ef",
+      "tenant_id": 1,
+      "user_id": 1,
+      "timestamp": 1796299422,
+      "submission_id": "e2048aad-dceb-48f0-933a-9a853d6e7a7c",
+      "agent_session_id": "session-22d412ec-1e26-45dc-b3f6-d1958337b330",
+      "root_session_id": "session-22d412ec-1e26-45dc-b3f6-d1958337b330",
+      "accepted_at_ms": 1796299422636,
+      "query_text": "",
+      "has_attachment": true
+    },
+    {
+      "storage_id": "8ee3c0dcf76299dbad5c6f05b86c46dcd21d03ca4937bdf01b9288e6abcbdf5f",
+      "event_id": "8ee3c0dcf76299dbad5c6f05b86c46dcd21d03ca4937bdf01b9288e6abcbdf5f",
+      "tenant_id": 1,
+      "user_id": 1,
+      "timestamp": 1796299535,
+      "submission_id": "71ffd74f-b5bb-464a-84b1-83dfbc0dc623",
+      "agent_session_id": "session-22d412ec-1e26-45dc-b3f6-d1958337b330",
+      "root_session_id": "session-22d412ec-1e26-45dc-b3f6-d1958337b330",
+      "accepted_at_ms": 1796299535319,
+      "query_text": "e2e-usage109-attachment-fix-20261203-U09: Reply MIXED-OK only. Do not read or change files. ",
+      "has_attachment": true
+    }
+  ]
+}

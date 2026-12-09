@@ -30,7 +30,8 @@ async def policies(factory):
             }
 
 
-async def test_unknown_is_not_on_and_no_children_still_persists_explicit_intent(business, monkeypatch):
+async def test_unknown_is_not_on_and_an_empty_receiver_set_is_persisted_as_off(business, monkeypatch):
+    # F005: the intent records whether the actual receiver set is non-empty.
     factory, _, _, _, _ = business
     share = await install_sharing(business, monkeypatch)
     status = ModelSharingStatusService(share)
@@ -42,7 +43,7 @@ async def test_unknown_is_not_on_and_no_children_still_persists_explicit_intent(
                 await session.execute(sa.update(Tenant).where(Tenant.id.in_((101, 202))).values(status="disabled"))
         assert await share.aset_sharing(identity=user, server_id=2, enabled=True) == []
         state = await status.aget(identity=user, server_id=2)
-        assert state["enabled"] is True and state["expected_child_ids"] == [] and state["version"] == 1
+        assert state["enabled"] is False and state["shared_child_ids"] == [] and state["version"] == 1
         assert await share.aset_sharing(identity=user, server_id=2, enabled=False) == []
         assert (await status.aget(identity=user, server_id=2))["enabled"] is False
 
@@ -167,31 +168,24 @@ async def test_existing_receivers_get_new_dialogue_only_and_restriction_is_retai
                 assert await session.get(LLMModel, new_chat) is not None
 
 
-async def test_reenabled_tenant_consumes_only_explicit_on_and_retries_after_status_commit(business, monkeypatch):
+async def test_reenabling_a_tenant_keeps_its_shares_and_adds_none(business, monkeypatch):
+    """F005 AC-05: status changes never touch the share lists."""
     from unittest.mock import AsyncMock
 
     from bisheng.tenant.domain.schemas.tenant_schema import TenantStatusUpdate
     from bisheng.tenant.domain.services import tenant_service
 
-    factory, _, _, _, _ = business
+    factory, _, _, _, client = business
     share = await install_sharing(business, monkeypatch)
     monkeypatch.setattr(tenant_service, "get_redis_client", AsyncMock(return_value=AsyncMock()))
-    async with factory() as session:
-        async with session.begin():
-            await session.execute(sa.update(Tenant).where(Tenant.id == 202).values(status="disabled"))
+    monkeypatch.setattr(tenant_service.TenantService, "_revoke_active_jwts_for_tenant", AsyncMock())
     with management_tenant_scope(1), actual.native.actor(super_admin=True) as user:
         actual.web(user)
-        await share.aset_sharing(identity=user, server_id=2, enabled=True)
-        state = await ModelSharingStatusService(share).aget(identity=user, server_id=2)
-        assert state["shared_child_ids"] == [101]
-        await tenant_service.TenantService.aupdate_tenant_status(202, TenantStatusUpdate(status="active"), user)
-        state = await ModelSharingStatusService(share).aget(identity=user, server_id=2)
-        assert state["shared_child_ids"] == [101, 202] and state["missing_child_ids"] == []
-        assert await policies(factory) == {(101, 22): True, (202, 22): True}
-        # A repeated status command is a supported recovery route, preserving
-        # all old local restrictions and skipping already-shared missing rows.
-        await tenant_service.TenantService.aupdate_tenant_status(202, TenantStatusUpdate(status="active"), user)
-        assert await policies(factory) == {(101, 22): True, (202, 22): True}
+        await share.aset_shared_children(identity=user, server_id=2, child_ids=[202])
+        for status in ("disabled", "active"):
+            await tenant_service.TenantService.aupdate_tenant_status(101, TenantStatusUpdate(status=status), user)
+            await tenant_service.TenantService.aupdate_tenant_status(202, TenantStatusUpdate(status=status), user)
+            assert {subject for subject, relation, _ in client.rows if relation == "shared_with"} == {"tenant:202"}
 
 
 async def test_additive_legacy_writer_consumes_on_under_provider_transaction(business, monkeypatch):

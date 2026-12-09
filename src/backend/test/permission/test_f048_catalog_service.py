@@ -409,7 +409,7 @@ async def test_delete_model_fails_closed_for_unknown_or_nonzero_references() -> 
         },
     ):
         service, state, _projector, _events = _service(_draft())
-        with pytest.raises(PermissionModelStateConflictError):
+        with pytest.raises(PermissionModelStateConflictError) as caught:
             await service.build_draft(
                 CatalogDraftBuildInput(
                     release_id=2,
@@ -423,7 +423,35 @@ async def test_delete_model_fails_closed_for_unknown_or_nonzero_references() -> 
                     model_reference_summaries=summaries,
                 )
             )
+        if summaries:
+            assert caught.value.return_resp_instance().data["reason"] == "projection_residual"
         assert state.log == []
+
+
+@pytest.mark.parametrize("state_field", ["active_grant_count", "pending_grant_count", "failed_grant_count"])
+async def test_delete_model_returns_actionable_grant_reference_details(state_field) -> None:
+    actions = derive_action_release(_assigned_actions())
+    custom = CustomModelSelection(model_key="in-use", name="In use", action_codes=("edit",))
+    service, state, _, _ = _service(_draft())
+    with pytest.raises(PermissionModelStateConflictError) as caught:
+        await service.build_draft(
+            CatalogDraftBuildInput(
+                release_id=2,
+                release_key="catalog-v2",
+                predecessor_release_id=1,
+                predecessor_release_key="catalog-v1",
+                before_actions=actions,
+                before_models=derive_permission_models(actions, custom_models=(custom,)),
+                actions=_assigned_actions(),
+                custom_models=(),
+                model_reference_summaries={"in-use": ModelReferenceSummary(**{state_field: 3}, active_source_count=3)},
+            )
+        )
+    response = caught.value.return_resp_instance()
+    assert response.status_code == 25004
+    assert response.data["reason"] == "referenced_by_grants"
+    assert response.data["reference_count"] == 3
+    assert state.log == []
 
 
 @pytest.mark.asyncio

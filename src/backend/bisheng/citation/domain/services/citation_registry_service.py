@@ -23,6 +23,7 @@ from bisheng.citation.domain.schemas.citation_schema import (
     WebCitationPayloadSchema,
 )
 from bisheng.knowledge.domain.models.knowledge import KnowledgeDao
+from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFileDao
 
 
 class CitationRegistryService:
@@ -243,10 +244,39 @@ class CitationRegistryService:
         }
 
     @classmethod
+    def _load_folder_paths(cls, documents: list[Document]) -> dict[int, list[str]]:
+        """Map each retrieved document id to its folder names, root first.
+
+        Lets the reference panel tell apart same-named files in different folders.
+        """
+        knowledge_by_document: dict[int, int | None] = {}
+        for document in documents:
+            metadata = cls._parse_metadata(document)
+            document_id = cls._parse_optional_int(metadata.get("document_id") or metadata.get("file_id"))
+            if document_id is not None:
+                knowledge_by_document[document_id] = cls._parse_optional_int(metadata.get("knowledge_id"))
+        if not knowledge_by_document:
+            return {}
+        files = KnowledgeFileDao.get_file_by_ids(sorted(knowledge_by_document))
+        # Only trust rows from the same knowledge base: a QA hit's document id is not a knowledgefile id.
+        folder_ids_by_file = {
+            file.id: [int(part) for part in (file.file_level_path or "").split("/") if part.isdigit()]
+            for file in files
+            if file.knowledge_id == knowledge_by_document.get(file.id)
+        }
+        folder_ids = sorted({folder_id for ids in folder_ids_by_file.values() for folder_id in ids})
+        folder_names = {folder.id: folder.file_name for folder in KnowledgeFileDao.get_file_by_ids(folder_ids)}
+        return {
+            file_id: [folder_names[folder_id] for folder_id in ids if folder_names.get(folder_id)]
+            for file_id, ids in folder_ids_by_file.items()
+        }
+
+    @classmethod
     def _build_rag_payload_with_knowledge_names(
         cls,
         documents: list[Document],
         knowledge_names: dict[int, str],
+        folder_paths: dict[int, list[str]] | None = None,
     ) -> RagCitationPayloadSchema:
         """Build a grouped RAG payload for all chunks in one file."""
         if not documents:
@@ -273,6 +303,7 @@ class CitationRegistryService:
             fileType=file_type,
             documentId=document_id,
             documentName=document_name,
+            folderPath=(folder_paths or {}).get(document_id) if document_id is not None else None,
             snippet=first_item.content if first_item else None,
             previewUrl=cls._parse_optional_text(first_metadata.get("preview_url") or first_metadata.get("previewUrl")),
             downloadUrl=cls._parse_optional_text(
@@ -346,6 +377,7 @@ class CitationRegistryService:
             return []
 
         knowledge_names = cls._load_knowledge_names(documents)
+        folder_paths = cls._load_folder_paths(documents)
         grouped_documents: OrderedDict[str, list[Document]] = OrderedDict()
         for index, document in enumerate(documents):
             grouping_id = cls._build_rag_grouping_key(document, index)
@@ -354,7 +386,7 @@ class CitationRegistryService:
         registry_items: list[CitationRegistryItemSchema] = []
         for grouped_docs in grouped_documents.values():
             citation_id = cls.generate_rag_citation_id()
-            payload = cls._build_rag_payload_with_knowledge_names(grouped_docs, knowledge_names)
+            payload = cls._build_rag_payload_with_knowledge_names(grouped_docs, knowledge_names, folder_paths)
             # F041: the retrieval stamps ``access_scope`` on each doc's metadata
             # ('shared' for toggle-OFF knowledge-space sources, else 'per_user').
             access_scope = (
@@ -790,6 +822,21 @@ class CitationRegistryService:
         """List all normalized citation items for a message."""
         citations = await self.repository.find_by_message_id(message_id)
         return [self.to_registry_item(citation) for citation in citations]
+
+    async def list_message_citations_grouped(
+        self, message_ids: list[int]
+    ) -> dict[int, list[CitationRegistryItemSchema]]:
+        grouped = {}
+        # Bound IN parameters for DM8 even when a caller requests all history.
+        for offset in range(0, len(message_ids), 200):
+            rows = await self.repository.find_by_message_ids_grouped(message_ids[offset : offset + 200])
+            grouped.update(
+                {
+                    message_id: [self.to_registry_item(row) for row in citations]
+                    for message_id, citations in rows.items()
+                }
+            )
+        return grouped
 
     async def get_citation(self, citation_id: str) -> CitationRegistryItemSchema | None:
         """Get one normalized citation item by business ID."""

@@ -46,6 +46,10 @@ vi.mock('@/pages/SystemPage/dsh', () => ({
     ),
 }))
 
+vi.mock('./usage-analysis/UsageAnalysisLive', () => ({
+    UsageAnalysisLive: ({ tenantId }: { tenantId: number }) => <div data-testid="usage-analysis">{tenantId}</div>,
+}))
+
 function LocationProbe() {
     const location = useLocation()
     return <div data-testid="location">{location.pathname}{location.search}</div>
@@ -61,7 +65,7 @@ describe('DshPage navigation', () => {
         browserConfig.enabled = true
         browserConfig.managementEnabled = true
     })
-    it('renders the sections in the content area and keeps selection in the URL', () => {
+    it('renders the sections in the content area and keeps selection in the URL', async () => {
         const user = {
             user_id: 1,
             user_name: 'admin',
@@ -90,31 +94,24 @@ describe('DshPage navigation', () => {
         expect(tablist.closest('.px-2')).toBeTruthy()
         const tabs = screen.getAllByRole('tab')
         const labels = [
-            'dsh.unified.credits', 'dsh.unified.usage', 'dsh.unified.models',
+            'dsh.unified.credits', 'dsh.unified.usageAnalysis',
             'dsh.auditTab', 'dsh.contentSafety.title', 'dsh.accessSettings',
         ]
         expect(tabs).toHaveLength(labels.length)
         labels.forEach((label, index) => expect(tabs[index]).toHaveAccessibleName(label))
         expect(screen.queryByRole('tab', { name: 'dsh.operations' })).toBeNull()
-        expect(screen.getByRole('tab', { name: 'dsh.unified.usage' })).toHaveAttribute(
+        expect(screen.getByRole('tab', { name: 'dsh.unified.usageAnalysis' })).toHaveAttribute(
             'data-state',
             'active',
         )
 
-        expect(screen.getByTestId('dsh-section')).toHaveTextContent('usage')
+        expect(await screen.findByTestId('usage-analysis')).toHaveTextContent('1')
         fireEvent.mouseDown(screen.getByRole('tab', { name: 'dsh.unified.credits' }), {
             button: 0,
             ctrlKey: false,
         })
         expect(screen.getByTestId('location')).toHaveTextContent('/dsh?tab=credits')
         expect(screen.getByTestId('dsh-section')).toHaveTextContent('credits')
-
-        fireEvent.mouseDown(screen.getByRole('tab', { name: 'dsh.unified.models' }), {
-            button: 0,
-            ctrlKey: false,
-        })
-        expect(screen.getByTestId('location')).toHaveTextContent('/dsh?tab=models')
-        expect(screen.getByTestId('dsh-section')).toHaveTextContent('models')
 
         expect(screen.queryByRole('tab', { name: 'dsh.modelAudit' })).toBeNull()
         fireEvent.mouseDown(screen.getByRole('tab', { name: 'dsh.auditTab' }), {
@@ -168,7 +165,7 @@ describe('DshPage navigation', () => {
         expect(resolveDshSection('?tab=operations', ['access'])).toBe('access')
     })
 
-    it.each(['', '?tab=unknown', '?tab=operations'])('defaults to credits for %s', search => {
+    it.each(['', '?tab=unknown', '?tab=operations', '?tab=models'])('defaults to credits for %s', search => {
         renderPage(`/dsh${search}`)
         expect(screen.getByRole('tab', { name: 'dsh.unified.credits' })).toHaveAttribute('data-state', 'active')
         expect(screen.getByTestId('dsh-section')).toHaveTextContent('credits')
@@ -176,13 +173,14 @@ describe('DshPage navigation', () => {
         expect(resolveDshSection(search, [])).toBe('credits')
     })
 
-    it.each(['credits', 'models', 'content-safety', 'operations', 'unknown'])('keeps only access available when DSH is disabled: %s', section => {
+    it.each(['credits'])('hides billing tab when credit billing is disabled and falls back to usage analysis: %s', section => {
         browserConfig.enabled = false
         renderPage(`/dsh?tab=${section}`)
-        expect(screen.getAllByRole('tab')).toHaveLength(1)
-        expect(screen.getByRole('tab', { name: 'dsh.accessSettings' })).toHaveAttribute('data-state', 'active')
-        expect(screen.getByTestId('dsh-section')).toHaveTextContent('access')
-        expect(screen.queryByRole('heading', { name: 'dsh.contentSafety.title' })).toBeNull()
+        expect(screen.getAllByRole('tab')).toHaveLength(4)
+        expect(screen.queryByRole('tab', { name: 'dsh.unified.credits' })).toBeNull()
+        expect(screen.queryByRole('tab', { name: 'dsh.unified.usage' })).toBeNull()
+        expect(screen.getByRole('tab', { name: 'dsh.unified.usageAnalysis' })).toHaveAttribute('data-state', 'active')
+        expect(screen.getByRole('tab', { name: 'dsh.accessSettings' })).toBeInTheDocument()
     })
 
     it('redirects ordinary users without exposing management tabs', () => {
@@ -197,7 +195,7 @@ describe('DshPage navigation', () => {
         { user_id: 4, user_name: 'child', role: 'user', is_child_admin: true },
     ])('preserves management access for $user_name administrators', user => {
         renderPage('/dsh', user)
-        expect(screen.getAllByRole('tab')).toHaveLength(6)
+        expect(screen.getAllByRole('tab')).toHaveLength(user.is_child_admin ? 4 : 5)
         expect(screen.getByTestId('dsh-section')).toHaveTextContent('credits')
         expect(screen.getByRole('tab', { name: 'dsh.contentSafety.title' })).toBeInTheDocument()
     })
@@ -206,7 +204,7 @@ describe('DshPage navigation', () => {
         browserConfig.isPro = isPro
         renderPage('/dsh', { user_id: 1, user_name: 'admin', role: 'admin', tenant_id: 1 })
         expect(screen.queryByRole('tab', { name: 'dsh.contentSafety.title' })).toBeNull()
-        expect(screen.getAllByRole('tab')).toHaveLength(5)
+        expect(screen.getAllByRole('tab')).toHaveLength(4)
         expect(screen.queryByRole('heading', { name: 'dsh.contentSafety.title', hidden: true })).toBeNull()
         expect(getDshSafetyCapabilities).not.toHaveBeenCalled()
         expect(getDshSensitivePolicy).not.toHaveBeenCalled()
@@ -250,15 +248,24 @@ describe('DshPage navigation', () => {
             user_id: 1, user_name: 'admin', role: 'admin', tenant_id: 1,
         })
         await waitFor(() => expect(getDshSafetyCapabilities).toHaveBeenCalledTimes(1))
-        fireEvent.mouseDown(screen.getByRole('tab', { name: 'dsh.unified.usage' }), { button: 0, ctrlKey: false })
+        fireEvent.mouseDown(screen.getByRole('tab', { name: 'dsh.unified.usageAnalysis' }), { button: 0, ctrlKey: false })
         browserConfig.isPro = false
         view.rerenderPage()
-        expect(screen.getByTestId('dsh-section')).toHaveTextContent('usage')
+        expect(await screen.findByTestId('usage-analysis')).toHaveTextContent('1')
         expect(screen.queryByRole('tab', { name: 'dsh.contentSafety.title' })).toBeNull()
         expect(screen.queryByRole('heading', { name: 'dsh.contentSafety.title', hidden: true })).toBeNull()
         expect(getDshSafetyCapabilities).toHaveBeenCalledTimes(1)
         expect(getDshSensitivePolicy).not.toHaveBeenCalled()
         expect(saveDshSensitivePolicy).not.toHaveBeenCalled()
+    })
+
+    it('keeps analytics out of a department administrator’s tabs and direct URLs', async () => {
+        renderPage('/dsh?tab=usage', {
+            user_id: 3, user_name: 'department-admin', role: 'user', tenant_id: 2, is_child_admin: true,
+        })
+        await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/403'))
+        expect(screen.queryByTestId('usage-analysis')).not.toBeInTheDocument()
+        expect(screen.queryByRole('tab', { name: 'dsh.unified.usageAnalysis' })).not.toBeInTheDocument()
     })
 
     it('reads and saves safety settings for the top-level management tenant', async () => {
@@ -308,7 +315,7 @@ describe('DshPage navigation', () => {
         })
         const words = await screen.findByRole('textbox', { name: 'dsh.contentSafety.settings.custom_words' })
         fireEvent.change(words, { target: { value: 'Unsaved old draft' } })
-        fireEvent.mouseDown(screen.getByRole('tab', { name: 'dsh.unified.usage' }), { button: 0, ctrlKey: false })
+        fireEvent.mouseDown(screen.getByRole('tab', { name: 'dsh.unified.usageAnalysis' }), { button: 0, ctrlKey: false })
         management.scope.scope_tenant_id = 3
         view.rerenderPage()
         fireEvent.mouseDown(screen.getByRole('tab', { name: 'dsh.contentSafety.title' }), { button: 0, ctrlKey: false })

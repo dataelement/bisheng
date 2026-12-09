@@ -223,7 +223,7 @@
   "tmpKnowledgeBaseNotSupportSingleNodeDebug": "临时知识库不支持单节点调试",
   "userInputContent": "用户输入内容",
   "userAuthVerification": "用户知识库权限校验",
-  "userAuthVerificationTips": "开启后，检索结果按当前使用者本人的知识库/知识空间权限过滤；关闭后不做权限校验，绑定的知识库与知识空间均可被所有使用者检索。",
+  "userAuthVerificationTips": "开启后，按运行人当前的知识库和知识空间权限检索；关闭后，按应用创建者的当前权限检索。创建者被撤权或停用后，相应知识将不再参与检索。",
   "retrieverWeightSettings": "检索器权重设置",
   "adjustWeightForVectorOrKeywordSearch": "通过调整权重，确定优先使用向量检索还是优先使用关键词检索。",
   "keyword": "关键词",
@@ -477,7 +477,7 @@
       },
       "user_auth": {
         "label": "用户知识库权限校验",
-        "help": "开启后，检索结果按当前使用者本人的知识库/知识空间权限过滤；关闭后不做权限校验，绑定的知识库与知识空间均可被所有使用者检索。"
+        "help": "开启后，按运行人当前的知识库和知识空间权限检索；关闭后，按应用创建者的当前权限检索。创建者被撤权或停用后，相应知识将不再参与检索。"
       },
       "sql_agent": {
         "label": "数据库配置"

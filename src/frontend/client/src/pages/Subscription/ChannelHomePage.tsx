@@ -1,118 +1,128 @@
 import { useClientEnvironment } from "~/hooks/useClientEnvironment";
 import { WorkbenchMenuButton } from "~/layouts/WorkbenchMenuButton";
 import { Badge, Button } from "@bisheng/ui";
-import { Outlined } from "bisheng-icons";
+import { Filled, Outlined } from "bisheng-icons";
+import { useId, type ReactNode } from "react";
 import type { Channel } from "~/api/channels";
 import { MODULE_HOME_BODY, MODULE_HOME_COLUMN, MODULE_HOME_FRAME, MODULE_HOME_GROUPS, ModuleHomeHeader } from "~/components/ModuleHome";
 import { useLocalize, usePrefersMobileLayout, useWorkbenchMenuNames } from "~/hooks";
+import { useAuthContext } from "~/hooks/AuthContext";
 import useMediaQuery from "~/hooks/useMediaQuery";
 import { DemoTag } from "~/mock/demo/DemoTag";
+import { isDemoId } from "~/mock/demo/ids";
 import { cn } from "~/utils";
-import { formatTimeCard } from "~/pages/knowledge/knowledgeUtils";
+import { ChannelCoverTexture } from "./ChannelCoverTexture";
+import { ChannelHomeCreator } from "./ChannelHomeCreator";
+import { FollowedChannelCard } from "./FollowedChannelCard";
+import styles from "./ChannelHomePage.module.css";
 
 interface ChannelHomePageProps {
     createdChannels: Channel[];
     subscribedChannels: Channel[];
+    followedEmptyState: ReactNode;
     onChannelSelect: (channel: Channel) => void;
     onCreateChannel: () => void;
+    onGoSquare: () => void;
     onOpenMobileNav?: () => void;
 }
 
 interface ChannelCardProps {
     channel: Channel;
-    /** 1-based position inside its section — printed as the card's issue number. */
-    index: number;
+    creatorName?: string | null;
+    creatorAvatar?: string | null;
     onSelect: (channel: Channel) => void;
 }
 
-// Headline face for the newspaper-style cards: the platform's Songti/Mincho where one
-// exists, the generic serif otherwise. System fonts only — nothing is downloaded.
-const HEADLINE_FONT =
-    "font-['Songti_SC','STSong','Noto_Serif_CJK_SC','Source_Han_Serif_SC','SimSun','Hiragino_Mincho_ProN',Georgia,serif]";
-
-/**
- * A channel as a cell of a ruled newspaper index: issue-number kicker, serif headline,
- * optional standfirst, dateline (last update · source count · unread). The cell has no box
- * of its own — it carries the row rule (border-b) and an inset column rule on its left;
- * see the grid wrapper for how the outer rules are closed.
- */
-function ChannelCard({ channel, index, onSelect }: ChannelCardProps) {
+function ChannelCard({ channel, creatorName, creatorAvatar, onSelect }: ChannelCardProps) {
     const localize = useLocalize();
+    const titleId = useId();
+    const description = channel.description?.trim();
     return (
-        <button
-            type="button"
-            onClick={() => onSelect(channel)}
-            className="group relative flex min-h-[116px] min-w-0 flex-col border-b border-border-base px-4 py-4 text-left before:absolute before:bottom-4 before:left-0 before:top-4 before:w-px before:bg-border-base"
-        >
-            <div className="flex h-5 w-full min-w-0 items-center gap-2">
-                <span className="shrink-0 font-mono text-caption-sm tracking-[0.12em] text-text-3 tabular-nums">
-                    NO.{String(index).padStart(2, "0")}
-                </span>
-                <DemoTag id={channel.id} className="shrink-0" />
-                {channel.isPinned ? <Outlined.Pin className="size-3.5 shrink-0 text-text-3" aria-hidden /> : null}
-                <Outlined.ArrowRightUp
-                    className="ml-auto size-4 shrink-0 text-text-3 transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-blue-500"
-                    aria-hidden
-                />
+        <article className={cn(styles.card, "relative flex aspect-square min-h-0 min-w-0 flex-col rounded-3xl")}>
+            <button type="button" aria-labelledby={titleId} title={channel.name} onClick={() => onSelect(channel)}
+                className={cn(styles.openChannel, "absolute inset-0 z-[1] cursor-pointer rounded-[inherit] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-text-2")} />
+            <div className={cn(styles.book, "pointer-events-none relative flex min-w-0 flex-1 flex-col rounded-[inherit]")}>
+                <span className={styles.leaf} aria-hidden />
+                <span className={styles.leaf} aria-hidden />
+                <span className={styles.leaf} aria-hidden />
+                <div className={cn(styles.cover, "relative flex min-w-0 flex-1 flex-col gap-2 rounded-[inherit] p-4")}>
+                    <ChannelCoverTexture channelId={channel.id} />
+                    <div className="flex min-h-6 min-w-0 items-center gap-2">
+                        <h3 id={titleId} className="min-w-0 truncate text-body font-medium text-text-1">{channel.name}</h3>
+                        {channel.unreadCount > 0 ? <Badge count={channel.unreadCount} className="shrink-0" /> : null}
+                        <DemoTag id={channel.id} className="shrink-0" />
+                    </div>
+                    <p className={cn("line-clamp-2 min-h-[calc(2*var(--leading-body))] break-words text-body", description ? "text-text-3" : "text-text-4")}>
+                        {description || localize("com_subscription.home_card_no_description")}
+                    </p>
+                    <footer className="mt-auto flex min-h-6 min-w-0 items-center text-caption text-text-2">
+                        <ChannelHomeCreator name={creatorName} avatar={creatorAvatar} />
+                    </footer>
+                </div>
             </div>
-            <span className={cn(HEADLINE_FONT, "mt-1.5 line-clamp-2 w-full break-words text-h3 font-semibold text-text-1 transition-colors group-hover:text-blue-500")}>
-                {channel.name}
-            </span>
-            {/* my_channels rarely carries a description (it comes with the channel detail);
-                the standfirst only shows when the list really has one. */}
-            {channel.description ? (
-                <span className="mt-1 line-clamp-2 w-full text-caption text-text-2">{channel.description}</span>
-            ) : null}
-            <span className="min-h-3 flex-1" aria-hidden />
-            <div className="flex w-full items-center gap-2 text-caption text-text-3 tabular-nums">
-                {channel.updatedAt ? (
-                    <span className="shrink-0 whitespace-nowrap font-mono tracking-[0.04em]">
-                        {formatTimeCard(channel.updatedAt)}
-                    </span>
-                ) : null}
-                {channel.updatedAt ? <span className="size-0.5 shrink-0 rounded-full bg-text-3" aria-hidden /> : null}
-                <span className="min-w-0 truncate">
-                    {localize("com_subscription.home_source_count", { 0: channel.source_list?.length ?? 0 })}
-                </span>
-                {channel.unreadCount > 0 ? <Badge count={channel.unreadCount} className="ml-auto shrink-0" /> : null}
-            </div>
-        </button>
+        </article>
     );
 }
 
 /**
- * Desktop 频道订阅 · 我的 view (see ~/components/ModuleHome for the shared frame): the
- * user's channels as card grids (我创建的 / 我关注的). 广场 is the switcher's other half,
- * rendered once by the page so it survives the view change. 创建频道 is the header's action.
- * Per-channel management stays on the channel page's settings menu. Users with no
- * channel at all never get here; they see ChannelDiscoveryHome instead.
+ * Shows the user's created and followed channels. Users with no channels see
+ * ChannelDiscoveryHome instead.
  */
 export function ChannelHomePage({
     createdChannels,
     subscribedChannels,
+    followedEmptyState,
     onChannelSelect,
     onCreateChannel,
+    onGoSquare,
     onOpenMobileNav,
 }: ChannelHomePageProps) {
     const localize = useLocalize();
     const menuNames = useWorkbenchMenuNames();
     const isMobile = usePrefersMobileLayout();
+    const { user } = useAuthContext();
     const { capabilities } = useClientEnvironment();
     const hostOwnsHeader = capabilities?.hasHostChatHeader === true;
     const isSingleMobileColumn = useMediaQuery("(max-width: 575px)");
 
     const sections = [
-        { key: "created", title: localize("com_subscription.created_by_me"), channels: createdChannels },
-        { key: "subscribed", title: localize("com_subscription.followed_by_me"), channels: subscribedChannels },
-    ];
+        {
+            key: "created",
+            title: localize("com_subscription.created_by_me"),
+            icon: Filled.Person,
+            channels: createdChannels,
+            gridClassName: isMobile ? styles.mobileCreatedGrid : "gap-6 grid-cols-[repeat(auto-fill,minmax(min(100%,172px),1fr))]",
+            action: (
+                <Button type="button" color="default" variant="text" className="shrink-0" onClick={onCreateChannel}>
+                    <Outlined.Plus aria-hidden />
+                    {localize("com_subscription.create_channel")}
+                </Button>
+            ),
+        },
+        {
+            key: "subscribed",
+            title: localize("com_subscription.followed_by_me"),
+            icon: Filled.Rss,
+            channels: subscribedChannels,
+            gridClassName: cn("gap-6", isMobile ? isSingleMobileColumn ? "grid-cols-1" : "grid-cols-2" : "grid-cols-3"),
+            action: (
+                <Button type="button" color="default" variant="text" className="shrink-0" onClick={onGoSquare}>
+                    {localize("com_subscription.go_to_square")}
+                    <Outlined.ArrowRight aria-hidden />
+                </Button>
+            ),
+        },
+    ] as const;
 
     return (
-        // The scroll area spans the full width so its scrollbar sits at the page edge, not
-        // beside the column.
-        <div className={cn(MODULE_HOME_FRAME, isMobile && "px-0 py-0")}>
+        // Keep the bottom spacing inside the scroll area so cards reach the viewport edge.
+        <div className={cn(
+            MODULE_HOME_FRAME, "bg-bg-page pb-0 min-[768px]:pb-0 [--module-page-bottom-spacing:0px]",
+            isMobile && "px-0 py-0",
+        )}>
             {isMobile ? (
                 !hostOwnsHeader && (
-                    <header className="w-full shrink-0 bg-white pt-[calc(env(safe-area-inset-top,0px)+8px)]">
+                    <header className="w-full shrink-0 bg-bg-page pt-[calc(env(safe-area-inset-top,0px)+8px)]">
                         <div className="relative flex h-11 items-center px-4">
                             <WorkbenchMenuButton
                                 type="button"
@@ -127,38 +137,41 @@ export function ChannelHomePage({
                     </header>
                 )
             ) : (
-                <ModuleHomeHeader title={menuNames.channel}>
-                    <Button onClick={onCreateChannel}>
-                        <Outlined.Plus />
-                        {localize("com_subscription.create_channel")}
-                    </Button>
-                </ModuleHomeHeader>
+                <ModuleHomeHeader title={menuNames.channel} />
             )}
-            <div className={cn(MODULE_HOME_BODY, "scroll-on-scroll flex min-h-0 w-full flex-1 flex-col items-center overflow-y-auto")}>
-                <div className={cn(MODULE_HOME_COLUMN, MODULE_HOME_GROUPS, "flex min-w-0 flex-col gap-6 pb-3 pt-4", isMobile && "px-4")}>
+            <div className={cn(
+                MODULE_HOME_BODY, "scroll-on-scroll flex min-h-0 w-full flex-1 flex-col items-center overflow-y-auto",
+                !isMobile && "pb-8 [html[data-bisheng-surface=desktop]_&]:pb-12",
+            )}>
+                <div className={cn(
+                    MODULE_HOME_COLUMN, MODULE_HOME_GROUPS, "flex min-w-0 flex-col gap-8 pt-4",
+                    isMobile ? "px-4 pb-[calc(env(safe-area-inset-bottom,0px)+12px)]" : "pb-3",
+                )}>
                     {sections.map((section) => (
                         <section key={section.key} className="flex flex-col gap-3">
-                            <h2 className="flex h-8 min-w-0 items-center truncate text-body font-medium text-text-1">{section.title}</h2>
+                            <header className="flex min-w-0 items-center justify-between gap-2">
+                                <h2 className="flex min-w-0 items-center gap-2 text-body font-medium text-text-2/[0.85]">
+                                    <section.icon aria-hidden className="size-4 shrink-0" />
+                                    <span className="truncate">{section.title}</span>
+                                </h2>
+                                {section.action}
+                            </header>
                             {section.channels.length > 0 ? (
-                                // Ruled index: the wrapper draws the heavier top/bottom rules; cells draw
-                                // the row rules. -mb-px + overflow-hidden clips the last row's own rule so a
-                                // partially filled last row still closes with a full-width line. The grid also
-                                // hangs one cell padding (-ml-4) past the clipped left edge: the first column's
-                                // inset rule falls outside and its content lines up with the section title,
-                                // whatever the column count is.
-                                <div className="overflow-hidden border-y border-border-deep">
-                                    <div className={cn(
-                                        "-mb-px -ml-4 grid",
-                                        isMobile
-                                            ? isSingleMobileColumn ? "grid-cols-1" : "grid-cols-2"
-                                            : "grid-cols-[repeat(auto-fill,minmax(min(100%,320px),1fr))]",
-                                    )}>
-                                        {section.channels.map((channel, i) => (
-                                            <ChannelCard key={channel.id} channel={channel} index={i + 1} onSelect={onChannelSelect} />
-                                        ))}
-                                    </div>
+                                <div className={cn("grid", section.gridClassName)}>
+                                    {section.channels.map((channel) => {
+                                        if (section.key === "subscribed") {
+                                            return <FollowedChannelCard key={channel.id} channel={channel} onSelect={onChannelSelect} />;
+                                        }
+                                        const ownChannel = !isDemoId(channel.id);
+                                        return (
+                                            <ChannelCard key={channel.id} channel={channel}
+                                                creatorName={channel.creator || (ownChannel ? user?.username : undefined)}
+                                                creatorAvatar={channel.creatorAvatar || (ownChannel ? user?.avatar : undefined)}
+                                                onSelect={onChannelSelect} />
+                                        );
+                                    })}
                                 </div>
-                            ) : (
+                            ) : section.key === "subscribed" ? followedEmptyState : (
                                 <div className="flex h-24 items-center justify-center text-body text-text-3">
                                     {localize("com_subscription.no_data")}
                                 </div>
@@ -167,14 +180,6 @@ export function ChannelHomePage({
                     ))}
                 </div>
             </div>
-            {isMobile && (
-                <footer className="w-full shrink-0 bg-white px-4 pt-3 pb-[calc(env(safe-area-inset-bottom,0px)+16px)]">
-                    <Button color="default" variant="outlined" className="w-full" onClick={onCreateChannel}>
-                        <Outlined.Plus />
-                        {localize("com_subscription.create_channel")}
-                    </Button>
-                </footer>
-            )}
         </div>
     );
 }

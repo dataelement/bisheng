@@ -4,11 +4,13 @@ import asyncio
 import json
 from datetime import UTC, datetime
 from inspect import isawaitable
+from time import monotonic, time
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from loguru import logger
 from pydantic import ValidationError
+from redis.exceptions import RedisError
 
 from bisheng.common.errcode.dsh import (
     DshContextLengthExceededError,
@@ -20,10 +22,12 @@ from bisheng.common.errcode.dsh import (
     DshUpstreamTimeoutError,
     DshUsageUnavailableError,
 )
+from bisheng.dsh.domain.repositories.usage import project_usage_direct
 from bisheng.dsh.domain.schemas.chat import ChatCapabilities, DshChatRequest
 from bisheng.dsh.domain.schemas.contracts import DshTokenUsage
-from bisheng.dsh.domain.schemas.pricing import CreditSettingState
+from bisheng.dsh.domain.schemas.pricing import CreditSettingState, PricingSnapshot
 from bisheng.dsh.domain.schemas.responses import DshResponsesRequest
+from bisheng.dsh.domain.schemas.unified_policy import UNLIMITED_TOKEN_LIMIT
 from bisheng.dsh.domain.schemas.usage import INT64_MAX, UsageEvent
 from bisheng.dsh.domain.services.access import DshPrincipal, principal_scope
 from bisheng.dsh.domain.services.model_display import model_display_name
@@ -33,8 +37,9 @@ from bisheng.dsh.infrastructure.chat_adapter import DshChatAdapter
 from bisheng.dsh.infrastructure.model_errors import is_context_length_error, model_failure_code
 from bisheng.dsh.infrastructure.quota_redis import QuotaRejected
 from bisheng.dsh.infrastructure.responses_adapter import DshResponsesAdapter
-from bisheng.dsh.infrastructure.telemetry import record_settlement, request_trace
+from bisheng.dsh.infrastructure.telemetry import record_native_model_invoke, record_settlement, request_trace
 from bisheng.dsh.infrastructure.usage_contract import enforce_inclusive
+from bisheng.llm.domain.pricing.tenant_pricing import aread_effective_pricing
 
 
 def error_response(error, request_id: str) -> dict:
@@ -65,6 +70,40 @@ def _beyond_accounting_range(event: UsageEvent, usage: DshTokenUsage) -> bool:
     return any(value is not None and value > INT64_MAX for value in (candidate.billed_tokens, candidate.cost_micro))
 
 
+def build_terminal_usage_event(
+    event: UsageEvent,
+    usage: DshTokenUsage,
+    status: str,
+    error_code: str | None = None,
+    *,
+    now: datetime,
+    provider_request_id: str | None = None,
+) -> UsageEvent:
+    """Build the immutable terminal UsageEvent shared by Redis and SQL settlement paths."""
+    ts = now.replace(tzinfo=UTC) if now.tzinfo is None else now
+    # F016: one token-usage contract for every source, applied to the call's totals.
+    usage = enforce_inclusive(usage, model_id=event.model_id, request_id=event.request_id)
+    if usage.total_tokens is not None and _beyond_accounting_range(event, usage):
+        # F016: a measurement too large to bill is settled like a missing one: nothing charged, flagged.
+        logger.error("DSH usage outside the accounting range for request {}", event.request_id)
+        usage, error_code = DshTokenUsage(), "usage_out_of_range"
+    return UsageEvent.model_validate(
+        event.model_copy(
+            update={
+                **usage.model_dump(),
+                "event_version": event.event_version + 1,
+                "status": status if usage.total_tokens is not None else "USAGE_UNKNOWN",
+                "usage_source": "PROVIDER" if usage.total_tokens is not None else None,
+                "ended_at": ts,
+                "settled_at": ts if usage.total_tokens is not None else None,
+                "provider_request_id": provider_request_id,
+                "error_code": error_code or ("usage_missing" if usage.total_tokens is None else None),
+                "latency_ms": max(0, int((ts - event.started_at).total_seconds() * 1000)),
+            }
+        ).model_dump()
+    )
+
+
 class DshModelService:
     def __init__(
         self,
@@ -80,6 +119,8 @@ class DshModelService:
         display_names_reader=None,
         credit_setting_reader=None,
         hint_context_reader=None,
+        visible_models_reader=None,
+        billing_enabled: bool | None = None,
     ):
         self.policy_reader, self.model_loader, self.llm_builder = policy_reader, model_loader, llm_builder
         self.capabilities_for, self.usage, self.now = capabilities_for, usage, now
@@ -91,14 +132,29 @@ class DshModelService:
         self.display_names_reader = display_names_reader
         self.credit_setting_reader = credit_setting_reader
         self.hint_context_reader = hint_context_reader
+        self.visible_models_reader = visible_models_reader
+        self.billing_enabled = billing_enabled
+
+    def _is_billing_enabled(self) -> bool:
+        if self.billing_enabled is not None:
+            return self.billing_enabled
+        from bisheng.common.services.config_service import settings
+
+        return bool(settings.credit_billing.enabled)
 
     async def list_models(self, principal: DshPrincipal) -> dict:
         with principal_scope(principal):
-            policy = await self.policy_reader(int(principal.user_id))
+            billed = self._is_billing_enabled()
             names = await self.display_names_reader() if self.display_names_reader else {}
-            hint_context = await self.hint_context_reader() if self.hint_context_reader else None
+            if not billed and self.visible_models_reader is not None:
+                model_ids = await self.visible_models_reader(int(principal.user_id))
+                hint_context = None
+            else:
+                policy = await self.policy_reader(int(principal.user_id))
+                model_ids = policy.allowed_model_ids if policy else []
+                hint_context = await self.hint_context_reader() if (billed and self.hint_context_reader) else None
             result = []
-            for model_id in policy.allowed_model_ids if policy else []:
+            for model_id in model_ids:
                 try:
                     model, server = await self.model_loader(model_id)
                 except DshModelNotAllowedError:
@@ -112,6 +168,7 @@ class DshModelService:
                     continue
                 if capabilities is None:
                     continue
+                price = await aread_effective_pricing(model) if hint_context else None
                 created = model.create_time
                 if isinstance(created, datetime):
                     created = created.replace(tzinfo=UTC) if created.tzinfo is None else created
@@ -128,11 +185,7 @@ class DshModelService:
                         "capabilities": capabilities.client_fields(),
                         **model_metadata(model, capabilities),
                         # F016: optional field; older desktop clients ignore unknown keys.
-                        **(
-                            {"pricing_hint": pricing_hint(model.id, (model.config or {}).get("pricing"), hint_context)}
-                            if hint_context
-                            else {}
-                        ),
+                        **({"pricing_hint": pricing_hint(model.id, price, hint_context)} if hint_context else {}),
                         **(
                             {"reasoning": capabilities.reasoning.model_dump(exclude_none=True)}
                             if capabilities.reasoning
@@ -154,18 +207,37 @@ class DshModelService:
     ):
         request_id = request_id or str(uuid4())
         with principal_scope(principal), request_trace(request_id):
-            policy = await self.policy_reader(int(principal.user_id))
-            if policy is None or request.model_id not in policy.allowed_model_ids:
-                raise DshModelNotAllowedError()
-            selected_policy = next(row for row in policy.rows if row.model_id == request.model_id)
-            if selected_policy.quota_sync_state != "READY":
-                raise DshQuotaUnavailableError()
+            billed = self._is_billing_enabled()
+            if not billed and self.visible_models_reader is not None:
+                visible_ids = await self.visible_models_reader(int(principal.user_id))
+                if request.model_id not in visible_ids:
+                    raise DshModelNotAllowedError()
+                policy = None
+                selected_policy = None
+            else:
+                policy = await self.policy_reader(int(principal.user_id))
+                if policy is None or request.model_id not in policy.allowed_model_ids:
+                    raise DshModelNotAllowedError()
+                selected_policy = next(row for row in policy.rows if row.model_id == request.model_id)
+                unlimited = policy.monthly_token_limit == UNLIMITED_TOKEN_LIMIT
+                if billed and not unlimited and selected_policy.quota_sync_state != "READY":
+                    raise DshQuotaUnavailableError()
             model, server = await self.model_loader(request.model_id)
             if model.id != request.model_id:
                 raise DshModelNotAllowedError()
             # F016: the loaded model is read uncached, so its prices are current; freeze them now.
-            setting = await self.credit_setting_reader() if self.credit_setting_reader else CreditSettingState()
-            pricing = billing_snapshot((model.config or {}).get("pricing"), setting, model_id=model.id)
+            if billed:
+                setting = await self.credit_setting_reader() if self.credit_setting_reader else CreditSettingState()
+                pricing = billing_snapshot(await aread_effective_pricing(model), setting, model_id=model.id)
+            else:
+                pricing = PricingSnapshot(
+                    currency="CNY",
+                    credit_value_micro=CreditSettingState().credit_value_micro,
+                    input_micro=0,
+                    cache_read_micro=0,
+                    cache_write_micro=0,
+                    output_micro=0,
+                )
             try:
                 capabilities: ChatCapabilities | None = self.capabilities_for(model, server)
                 if isawaitable(capabilities):
@@ -197,24 +269,55 @@ class DshModelService:
                 pricing=pricing,
                 usage_month=started.astimezone(self.timezone).strftime("%Y-%m"),
                 billing_timezone=self.billing_timezone,
-                policy_version=selected_policy.version,
-                quota_epoch=policy.quota_epoch,
+                policy_version=selected_policy.version if selected_policy is not None else 1,
+                quota_epoch=policy.quota_epoch if policy is not None else 1,
                 event_version=1,
                 status="RUNNING",
                 started_at=started,
             )
-            try:
-                # Free models are recorded but never compared with the allowance (AC-11).
-                admission = {"mode": "unmetered"} if pricing.free else {}
-                event = await self.usage.check_and_start(
-                    event, monthly_token_limit=policy.monthly_token_limit, **admission
-                )
-            except QuotaRejected as error:
-                if error.reason == "quota_exceeded":
-                    raise DshMonthlyTokenLimitExceededError() from error
-                if error.reason == "model_not_allowed":
-                    raise DshModelNotAllowedError() from error
-                raise DshQuotaUnavailableError() from error
+            if billed:
+                unlimited = bool(policy is not None and policy.monthly_token_limit == UNLIMITED_TOKEN_LIMIT)
+                execution._dsh_unlimited = unlimited
+                execution._dsh_admitted_in_redis = True
+                try:
+                    # Free models and unlimited users are recorded without comparing against the allowance.
+                    admission = {"mode": "unmetered"} if (pricing.free or unlimited) else {}
+                    event = await self.usage.check_and_start(
+                        event, monthly_token_limit=policy.monthly_token_limit, **admission
+                    )
+                except QuotaRejected as error:
+                    if not unlimited:
+                        if error.reason == "quota_exceeded":
+                            raise DshMonthlyTokenLimitExceededError() from error
+                        if error.reason == "model_not_allowed":
+                            raise DshModelNotAllowedError() from error
+                        raise DshQuotaUnavailableError() from error
+                    execution._dsh_admitted_in_redis = False
+                    logger.warning(
+                        "DSH quota admission bypassed for unlimited user {} ({})", principal.user_id, error.reason
+                    )
+                except (RedisError, DshQuotaUnavailableError) as error:
+                    if not unlimited:
+                        raise
+                    execution._dsh_admitted_in_redis = False
+                    logger.warning(
+                        "DSH quota redis bypassed for unlimited user {} ({})",
+                        principal.user_id,
+                        type(error).__name__,
+                    )
+            if native:
+                try:
+                    execution.model_telemetry = {
+                        "model_name": model.model_name or model.name,
+                        "model_type": model.model_type,
+                        "model_server_id": server.id,
+                        "model_server_name": server.name,
+                        "start_time": int(time()),
+                        "clock": monotonic(),
+                    }
+                except (AttributeError, TypeError):
+                    # Optional naming metadata never changes admission or execution.
+                    logger.warning("Native model telemetry metadata unavailable")
             if self.audit_factory is not None:
                 try:
                     execution.capture = await self.audit_factory(
@@ -267,6 +370,14 @@ class DshModelService:
         return DshUpstreamErrorError()
 
     async def _settle(self, event, execution, status, error_code=None):
+        if not self._is_billing_enabled():
+            record_native_model_invoke(event, execution, status)
+            return
+        extra = (
+            {"unlimited": True, "admitted_in_redis": getattr(execution, "_dsh_admitted_in_redis", True)}
+            if getattr(execution, "_dsh_unlimited", False)
+            else {}
+        )
         try:
             terminal = await self.settle_usage(
                 event,
@@ -274,41 +385,48 @@ class DshModelService:
                 status,
                 error_code or getattr(execution, "failure_code", None),
                 provider_request_id=execution.provider_request_id,
+                **extra,
             )
         except DshUsageUnavailableError:
             execution.audit("usage", "UNCERTAIN")
             raise
+        finally:
+            record_native_model_invoke(event, execution, status)
         execution.audit("usage", "SETTLED" if terminal.total_tokens is not None else "USAGE_UNKNOWN")
 
-    async def settle_usage(self, event, usage, status, error_code=None, *, provider_request_id=None):
+    async def settle_usage(
+        self,
+        event,
+        usage,
+        status,
+        error_code=None,
+        *,
+        provider_request_id=None,
+        unlimited: bool = False,
+        admitted_in_redis: bool = True,
+    ):
         """Settle the shared ledger for platform Chat and desktop model calls."""
-        now = self.now()
-        now = now.replace(tzinfo=UTC) if now.tzinfo is None else now
-        # F016: one token-usage contract for every source, applied to the call's totals.
-        usage = enforce_inclusive(usage, model_id=event.model_id, request_id=event.request_id)
-        if usage.total_tokens is not None and _beyond_accounting_range(event, usage):
-            # F016: a measurement too large to bill is settled like a missing one: nothing charged, flagged.
-            logger.error("DSH usage outside the accounting range for request {}", event.request_id)
-            usage, error_code = DshTokenUsage(), "usage_out_of_range"
-        terminal = UsageEvent.model_validate(
-            event.model_copy(
-                update={
-                    **usage.model_dump(),
-                    "event_version": event.event_version + 1,
-                    "status": status if usage.total_tokens is not None else "USAGE_UNKNOWN",
-                    "usage_source": "PROVIDER" if usage.total_tokens is not None else None,
-                    "ended_at": now,
-                    "settled_at": now if usage.total_tokens is not None else None,
-                    "provider_request_id": provider_request_id,
-                    "error_code": error_code or ("usage_missing" if usage.total_tokens is None else None),
-                    "latency_ms": max(0, int((now - event.started_at).total_seconds() * 1000)),
-                }
-            ).model_dump()
+        terminal = build_terminal_usage_event(
+            event,
+            usage,
+            status,
+            error_code,
+            now=self.now(),
+            provider_request_id=provider_request_id,
         )
+        if not admitted_in_redis and unlimited:
+            await project_usage_direct(terminal)
+            record_settlement(terminal)
+            return terminal
         try:
             await self.usage.record_usage(terminal, event.event_version)
         except Exception as error:
             logger.exception("DSH settlement uncertain for request {}", event.request_id)
+            if unlimited:
+                logger.warning("DSH settlement falling back to SQL for unlimited request {}", event.request_id)
+                await project_usage_direct(terminal)
+                record_settlement(terminal)
+                return terminal
             try:
                 current = await self.usage.get_request(event)
             except Exception:

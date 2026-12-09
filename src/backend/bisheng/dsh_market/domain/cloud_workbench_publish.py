@@ -39,6 +39,12 @@ async def package_name_conflict(
     """
     repository = get_workbench_service().repository
     with tenant_execution_scope(int(tenant_id)):
+        binding = await run_in_threadpool(repository.cloud_binding, int(tenant_id), app_id) if app_id else None
+        if binding:
+            if binding["package_name"] != package_name:
+                return f"WB-08: This cloud workbench is registered as {binding['package_name']}; the package name cannot change"
+            if identity_key and binding["identity_key"] != identity_key:
+                return "WB-09: This cloud workbench's repository identity cannot change"
         rows = (
             await run_in_threadpool(repository.by_identity_or_package_name, int(tenant_id), identity_key, package_name)
             if identity_key

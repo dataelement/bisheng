@@ -1,11 +1,14 @@
 """Persistent node-scoped proof; never accept manager readiness as host proof."""
 
+from copy import deepcopy
 from datetime import UTC, datetime, timedelta
+from ipaddress import ip_address, ip_network
 
 from sqlmodel import select
 
 from bisheng.app_runtime.domain.models.runtime_host_isolation import RuntimeHostIsolationReport
 from bisheng.app_runtime.domain.repositories.runtime_delivery_repository import RuntimeConflict
+from bisheng.app_runtime.domain.services.runtime_protocol import content_digest
 from bisheng.core.database import get_async_db_session
 
 REQUIRED = frozenset(
@@ -20,16 +23,68 @@ REQUIRED = frozenset(
 )
 
 
+def descriptor_matches(expected, actual):
+    """Only current proxy/ingress addresses may differ from the registered topology."""
+    if not isinstance(expected, dict) or not isinstance(actual, dict) or not expected.get("networks"):
+        return False
+    normalized = deepcopy(actual)
+    try:
+        for network, registered in zip(normalized["networks"], expected["networks"], strict=True):
+            subnet = ip_network(registered["subnet"], strict=True)
+            if subnet.version != 4:
+                return False
+            reserved = {subnet.network_address, subnet.broadcast_address, ip_address(registered["gateway"])}
+            proxy = network["proxy_ip"]
+            if not isinstance(proxy, str) or ip_address(proxy) not in subnet or ip_address(proxy) in reserved:
+                return False
+            reserved.add(ip_address(proxy))
+            network["proxy_ip"] = registered["proxy_ip"]
+            for peer, original in zip(network.get("ingress", []), registered.get("ingress", []), strict=True):
+                address = peer["ip"]
+                if not isinstance(address, str) or ip_address(address) not in subnet or ip_address(address) in reserved:
+                    return False
+                reserved.add(ip_address(address))
+                peer["ip"] = original["ip"]
+    except (KeyError, TypeError, ValueError):
+        return False
+    return normalized == expected
+
+
+def report_matches(row, expected):
+    descriptor = row.descriptor
+    if descriptor is None:
+        return row.config_digest == expected.get("config_digest")
+    registered = expected.get("descriptor")
+    return (
+        content_digest(registered) == expected.get("config_digest")
+        and content_digest(descriptor) == row.config_digest
+        and descriptor_matches(registered, descriptor)
+    )
+
+
 class HostIsolationRepository:
     def __init__(self, factory=get_async_db_session):
         self.factory = factory
 
     async def accept(self, identity, body, expected):
-        if not expected or (body["engine_id"], body["network_id"], body["config_digest"]) != (
+        if not expected or (body["engine_id"], body["network_id"]) != (
             expected.get("engine_id"),
             expected.get("network_id"),
-            expected.get("config_digest"),
         ):
+            raise RuntimeConflict("host_isolation_binding_mismatch")
+        descriptor = body.get("descriptor")
+        if descriptor is None:
+            matches = body["config_digest"] == expected.get("config_digest")
+        else:
+            matches = content_digest(descriptor) == body["config_digest"]
+            if body["status"] == "valid":
+                registered = expected.get("descriptor")
+                matches = (
+                    matches
+                    and content_digest(registered) == expected.get("config_digest")
+                    and descriptor_matches(registered, descriptor)
+                )
+        if not matches:
             raise RuntimeConflict("host_isolation_binding_mismatch")
         now = datetime.utcnow()
         try:
@@ -61,6 +116,7 @@ class HostIsolationRepository:
                 k: body[k]
                 for k in ("engine_id", "network_id", "config_digest", "rule_digest", "revision", "status", "checks")
             }
+            values["descriptor"] = deepcopy(descriptor)
             values.update(checked_at=now, valid_until=now + timedelta(seconds=60))
             if row is None:
                 row = RuntimeHostIsolationReport(id=identity.node_id, **values)
@@ -90,7 +146,7 @@ class HostIsolationRepository:
             or row.engine_id != node.engine_id
             or row.engine_id != expected.get("engine_id")
             or row.network_id != expected.get("network_id")
-            or row.config_digest != expected.get("config_digest")
+            or not report_matches(row, expected)
             or set(row.checks) != REQUIRED
             or not all(v is True for v in row.checks.values())
         ):

@@ -105,19 +105,19 @@ class MarketImportScenarioHandler:
         return [int(one) for one in candidates if int(one) != applicant]
 
     async def on_approved(self, instance_id: int, payload_snapshot: dict) -> dict[str, Any]:
-        return await approve_import(payload_snapshot)
+        return await approve_import(instance_id, payload_snapshot)
 
     async def on_rejected(self, instance_id: int, payload_snapshot: dict, reason: str | None) -> None:
-        await _set_state(payload_snapshot, "rejected", reason or "")
+        await _set_state(instance_id, payload_snapshot, "rejected", reason or "")
 
     async def on_withdrawn(self, instance_id: int, payload_snapshot: dict, reason: str | None) -> None:
-        await _set_state(payload_snapshot, "rejected", reason or REASON_WITHDRAWN)
+        await _set_state(instance_id, payload_snapshot, "rejected", reason or REASON_WITHDRAWN)
 
     async def on_cancelled(self, instance_id: int, payload_snapshot: dict, reason: str | None) -> None:
-        await _set_state(payload_snapshot, "rejected", reason or REASON_CANCELLED)
+        await _set_state(instance_id, payload_snapshot, "rejected", reason or REASON_CANCELLED)
 
 
-async def approve_import(payload: dict) -> dict[str, Any]:
+async def approve_import(instance_id: int, payload: dict) -> dict[str, Any]:
     """Approved: mark the record and make the importer its owner (F003's owner registration)."""
     tenant_id = int(payload.get("tenant_id") or 0)
     resource_type = str(payload.get("resource_type") or "")
@@ -125,22 +125,53 @@ async def approve_import(payload: dict) -> dict[str, Any]:
     importer = int(payload.get("importer_user_id") or 0)
     repository = _repository(resource_type)
     with tenant_execution_scope(tenant_id):
-        await run_in_threadpool(repository.set_review_state, tenant_id, resource_id, "approved", None)
+        current = await run_in_threadpool(
+            repository.set_review_instance,
+            tenant_id,
+            resource_id,
+            instance_id,
+            snapshot=payload,
+            states=("pending", "approved"),
+        )
+        if not current:
+            return {"status": "superseded", "resource_type": resource_type, "resource_id": resource_id}
         await market_permission.ensure_owned_registered(
             resource_type, tenant_id=tenant_id, resource_id=resource_id, owner_user_id=importer
         )
+        applied = await run_in_threadpool(
+            repository.set_review_state,
+            tenant_id,
+            resource_id,
+            "approved",
+            None,
+            instance_id=instance_id,
+            snapshot=payload,
+        )
+        if not applied:
+            return {"status": "superseded", "resource_type": resource_type, "resource_id": resource_id}
     logger.info(
         "dsh_market.import_approved resource_type={} resource_id={} importer={}", resource_type, resource_id, importer
     )
     return {"status": "approved", "resource_type": resource_type, "resource_id": resource_id}
 
 
-async def _set_state(payload: dict, state: str, reason: str) -> None:
+async def _set_state(instance_id: int, payload: dict, state: str, reason: str) -> None:
     tenant_id = int(payload.get("tenant_id") or 0)
     repository = _repository(str(payload.get("resource_type") or ""))
     with tenant_execution_scope(tenant_id):
+        resource_id = str(payload.get("resource_id") or "")
+        if not await run_in_threadpool(
+            repository.set_review_instance, tenant_id, resource_id, instance_id, snapshot=payload, states=("pending",)
+        ):
+            return
         await run_in_threadpool(
-            repository.set_review_state, tenant_id, str(payload.get("resource_id") or ""), state, reason
+            repository.set_review_state,
+            tenant_id,
+            resource_id,
+            state,
+            reason,
+            instance_id=instance_id,
+            snapshot=payload,
         )
 
 
@@ -179,8 +210,21 @@ async def submit_import_request(resource_type, repository, actor, task) -> dict:
     resource_id = await run_in_threadpool(repository.item_for_version, tenant_id, task["version_id"])
     if resource_id is None:
         raise LookupError("Imported market item not found")
-    await run_in_threadpool(repository.mark_pending_review, tenant_id, resource_id, int(actor.user_id))
-    snapshot = await run_in_threadpool(repository.review_snapshot, tenant_id, resource_id) or {}
+    snapshot = await run_in_threadpool(
+        repository.mark_pending_review,
+        tenant_id,
+        resource_id,
+        int(actor.user_id),
+        version_id=task["version_id"],
+        digest=task["digest"],
+    )
+    if snapshot["review_instance_id"] is not None:
+        return {
+            **task,
+            "resource_id": resource_id,
+            "review_state": snapshot["review_state"],
+            "review_instance_id": snapshot["review_instance_id"],
+        }
     importer_name, department_id = await _applicant(int(actor.user_id))
     payload = {
         "scenario_code": SCENARIO_CODE,
@@ -191,6 +235,8 @@ async def submit_import_request(resource_type, repository, actor, task) -> dict:
         "display_name": snapshot.get("display_name") or snapshot.get("name"),
         "version": snapshot.get("version"),
         "version_id": task["version_id"],
+        "digest": snapshot["digest"],
+        "revision": snapshot["revision"],
         "task_id": task.get("id"),
         "importer_user_id": int(actor.user_id),
         "importer_user_name": importer_name,
@@ -211,15 +257,18 @@ async def submit_import_request(resource_type, repository, actor, task) -> dict:
         payload_snapshot=payload,
     )
     result: ApprovalGateResult = await gate.request_or_pass(request)
+    if not await run_in_threadpool(
+        repository.set_review_instance, tenant_id, resource_id, result.instance_id, snapshot=payload
+    ):
+        raise LookupError("Market import changed; refresh and retry")
     if result.decision == ApprovalGateDecision.PASS:
-        await approve_import(payload)
+        await approve_import(result.instance_id, payload)
         return {
             **task,
             "resource_id": resource_id,
             "review_state": "approved",
             "review_instance_id": result.instance_id,
         }
-    await run_in_threadpool(repository.set_review_instance, tenant_id, resource_id, result.instance_id)
     return {**task, "resource_id": resource_id, "review_state": "pending", "review_instance_id": result.instance_id}
 
 

@@ -7,9 +7,10 @@ knowledge-space retrieval must NOT switch the current tenant ContextVar.
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import pytest
 from langchain_core.documents import Document
 
-from bisheng.core.context.tenant import get_current_tenant_id, set_current_tenant_id
+from bisheng.core.context.tenant import get_current_tenant_id, tenant_execution_scope
 from bisheng.knowledge.domain.services import space_flow_retrieval
 from bisheng.knowledge.domain.services.knowledge_file_visibility_service import IndexFilter
 
@@ -17,27 +18,26 @@ from bisheng.knowledge.domain.services.knowledge_file_visibility_service import 
 async def test_scoped_login_user_no_tenant_switch():
     """abuild_scoped_login_user builds the author payload without touching the
     current tenant ContextVar (gotcha 5.10)."""
-    set_current_tenant_id(7)  # flow tenant already in context
+    with tenant_execution_scope(7):
+        fake_user = SimpleNamespace(user_id=42, user_name="author")
+        fake_payload = SimpleNamespace(user_id=42, user_name="author", tenant_id=7)
 
-    fake_user = SimpleNamespace(user_id=42, user_name="author")
-    fake_payload = SimpleNamespace(user_id=42, user_name="author", tenant_id=7)
+        with (
+            patch.object(space_flow_retrieval.UserDao, "aget_user", AsyncMock(return_value=fake_user)),
+            patch.object(
+                space_flow_retrieval.UserPayload,
+                "init_login_user",
+                AsyncMock(return_value=fake_payload),
+            ) as init_mock,
+        ):
+            result = await space_flow_retrieval.abuild_scoped_login_user(user_id=42, tenant_id=7)
 
-    with (
-        patch.object(space_flow_retrieval.UserDao, "aget_user", AsyncMock(return_value=fake_user)),
-        patch.object(
-            space_flow_retrieval.UserPayload,
-            "init_login_user",
-            AsyncMock(return_value=fake_payload),
-        ) as init_mock,
-    ):
-        result = await space_flow_retrieval.abuild_scoped_login_user(user_id=42, tenant_id=7)
-
-    assert result is fake_payload
-    # Resource scope must not be asserted as the author's expected Home.
-    assert "tenant_id" not in init_mock.await_args.kwargs
-    assert init_mock.await_args.kwargs["user_id"] == 42
-    # The crucial invariant: current tenant is untouched.
-    assert get_current_tenant_id() == 7
+        assert result is fake_payload
+        # Resource scope must not be asserted as the author's expected Home.
+        assert "tenant_id" not in init_mock.await_args.kwargs
+        assert init_mock.await_args.kwargs["user_id"] == 42
+        # The crucial invariant: current tenant is untouched.
+        assert get_current_tenant_id() == 7
 
 
 async def test_scoped_login_user_none_when_missing():
@@ -216,6 +216,7 @@ def test_build_space_knowledge_tool_defaults_rrf_weights_when_none():
             llm=MagicMock(),
             space_ids=[5],
             identity_user_id=7,
+            invoke_user_id=7,
             tenant_id=1,
             # rrf_weights intentionally omitted → defaults to None inside the builder
         )
@@ -223,3 +224,127 @@ def test_build_space_knowledge_tool_defaults_rrf_weights_when_none():
     assert inner.rrf_weights == [0.5, 0.5]  # None was normalized, not rejected
     assert inner.space_ids == [5]
     assert inner.access_scope == "per_user"
+
+
+@pytest.mark.parametrize("scope", ["per_user", "shared"])
+async def test_missing_creator_never_opens_shared_space(scope):
+    with patch.object(space_flow_retrieval, "abuild_scoped_login_user", AsyncMock(return_value=None)):
+        assert (
+            await space_flow_retrieval._aretrieve_space_with_session(
+                space_ids=[5],
+                query="q",
+                identity_user_id=99,
+                invoke_user_id=7,
+                tenant_id=1,
+                max_content=1000,
+                rrf_weights=None,
+                rerank=None,
+                access_scope=scope,
+            )
+            == []
+        )
+    assert (
+        await space_flow_retrieval.aretrieve_space_documents(
+            space_ids=[5],
+            query="q",
+            identity_user=None,
+            max_content=1000,
+            access_scope=scope,
+        )
+        == []
+    )
+
+
+async def test_disabled_creator_is_not_an_authorization_identity():
+    with patch.object(space_flow_retrieval.UserDao, "aget_user", AsyncMock(return_value=SimpleNamespace(delete=1))):
+        assert await space_flow_retrieval.abuild_scoped_login_user(99, 1) is None
+
+
+async def test_creator_postfilter_rechecks_revocation_and_bills_runner():
+    creator = SimpleNamespace(user_id=99)
+    visibility = MagicMock()
+    visibility.build_index_prefilter = AsyncMock(return_value=IndexFilter(strategy="none"))
+    visibility.post_filter_retrievable_files = AsyncMock(side_effect=[{1}, set(), set()])
+    visibility._config.return_value = SimpleNamespace(retrieval_initial_multiplier=1, retrieval_expansion_multiplier=2)
+    doc = Document(page_content="protected", metadata={"document_id": 1})
+    rag_patch, tool_patch = _mock_retrieval(visibility, [doc])
+    with (
+        patch(
+            "bisheng.knowledge.domain.models.knowledge.KnowledgeDao.aquery_by_id",
+            AsyncMock(return_value=SimpleNamespace(id=5)),
+        ),
+        patch(
+            "bisheng.knowledge.domain.services.knowledge_file_visibility_service.KnowledgeFileVisibilityService",
+            return_value=visibility,
+        ),
+        rag_patch as rag,
+        tool_patch,
+    ):
+        args = {
+            "space_ids": [5],
+            "query": "q",
+            "identity_user": creator,
+            "invoke_user_id": 7,
+            "max_content": 1000,
+            "access_scope": "shared",
+        }
+        assert await space_flow_retrieval.aretrieve_space_documents(**args) == [doc]
+        assert await space_flow_retrieval.aretrieve_space_documents(**args) == []
+    assert all(call.args[0] == 7 for call in rag.init_knowledge_milvus_vectorstore.await_args_list)
+    assert doc.metadata["access_scope"] == "shared"
+
+
+async def test_creator_file_check_keeps_the_callers_data_scope():
+    from bisheng.permission.application.data_scope import DATA_SCOPE_PERSONAL
+    from bisheng.permission.application.identity import (
+        PermissionActor,
+        get_current_permission_actor,
+        reset_current_permission_actor,
+        set_current_permission_actor,
+    )
+
+    visibility = MagicMock()
+    checked = []
+
+    async def pre(*args):
+        assert get_current_permission_actor() is None
+        return IndexFilter(strategy="none")
+
+    async def post(*args):
+        actor = get_current_permission_actor()
+        checked.append(actor)
+        return {1, 2} if actor is None else {2}
+
+    visibility.build_index_prefilter = pre
+    visibility.post_filter_retrievable_files = post
+    docs = [Document(page_content="protected", metadata={"document_id": ident}) for ident in (1, 2)]
+    rag_patch, tool_patch = _mock_retrieval(visibility, docs)
+    caller = PermissionActor(user_id=7, tenant_id=1, data_scope=DATA_SCOPE_PERSONAL)
+    token = set_current_permission_actor(caller)
+    try:
+        with (
+            patch(
+                "bisheng.knowledge.domain.models.knowledge.KnowledgeDao.aquery_by_id",
+                AsyncMock(return_value=SimpleNamespace(id=5)),
+            ),
+            patch(
+                "bisheng.knowledge.domain.services.knowledge_file_visibility_service.KnowledgeFileVisibilityService",
+                return_value=visibility,
+            ),
+            rag_patch,
+            tool_patch,
+        ):
+            result = await space_flow_retrieval.aretrieve_space_documents(
+                space_ids=[5],
+                query="q",
+                identity_user=SimpleNamespace(user_id=99),
+                invoke_user_id=7,
+                max_content=1000,
+                access_scope="shared",
+                retrieval_multipliers=(1,),
+            )
+        assert [doc.metadata["document_id"] for doc in result] == [2]
+        assert checked == [None, caller]
+        assert get_current_permission_actor() is caller
+    finally:
+        reset_current_permission_actor(token)

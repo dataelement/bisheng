@@ -126,8 +126,11 @@ async def dev_credential(
     body: DevCredentialRequest, principal=Depends(desktop_principal), service=Depends(app_service)
 ):
     """F006: a short-lived credential for the cloud service running on the employee's machine."""
-    actor = await service.actor(principal)
-    return resp_200(data=await DevCredentialService.issue(actor, principal, body))
+    from bisheng.dsh.domain.services.access import principal_scope
+
+    with principal_scope(principal):
+        actor = await service.actor(principal)
+        return resp_200(data=await DevCredentialService.issue(actor, principal, body))
 
 
 @router.get("/{app_id}")

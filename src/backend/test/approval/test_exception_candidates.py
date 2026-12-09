@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from sqlmodel import select
 
 from bisheng.app_publish.domain.models.app_deployment import AppDeployment
 from bisheng.approval.domain.models.approval_instance import (
@@ -83,7 +84,7 @@ async def candidates_db(managed_db, monkeypatch):
                         user_id=uid,
                         user_name=f"person-{uid}",
                         external_id=f"gzx{uid}",
-                        password="fixture-only",
+                        password="test",
                         delete=deleted,
                     )
                 )
@@ -154,8 +155,8 @@ async def test_legacy_roster_and_assignment_admit_same_tenant_person(candidates_
     monkeypatch.setattr(ApprovalExceptionService, "_lookup_user_name", AsyncMock(return_value="admin"))
     with tenant_execution_scope(60):
         result = await roster()
-        assert {row["user_id"] for row in result["data"]} == {895, 849, 850, 999}
-        assert result["total"] == 4
+        assert {row["user_id"] for row in result["data"]} == {895, 849, 850}
+        assert result["total"] == 3
         service = ApprovalExceptionService(instance_repository=ApprovalInstanceRepository, tenant_id=60)
         await service.assign_approvers(exception_id=79, approver_user_ids=[895], resolved_by_user_id=849)
         instance = await ApprovalInstanceRepository.get_instance(436)
@@ -172,8 +173,8 @@ async def test_pagination_and_search_only_count_eligible_people(candidates_db):
         second = await ApprovalExceptionService.list_approver_candidates(
             exception_id=79, tenant_id=60, keyword="", page=2, limit=2
         )
-        assert first["total"] == second["total"] == 4
-        assert [row["user_id"] for row in first["data"] + second["data"]] == [999, 895, 850, 849]
+        assert first["total"] == second["total"] == 3
+        assert [row["user_id"] for row in first["data"] + second["data"]] == [895, 850, 849]
         found = await ApprovalExceptionService.list_approver_candidates(
             exception_id=79, tenant_id=60, keyword="gzx895", page=1, limit=50
         )
@@ -217,7 +218,7 @@ async def test_modern_snapshot_retains_both_distinct_self_review_exclusions(cand
             }
             await session.commit()
         result = await roster()
-        assert {row["user_id"] for row in result["data"]} == {895, 850, 999}
+        assert {row["user_id"] for row in result["data"]} == {895, 850}
         instance = await ApprovalInstanceRepository.get_instance(436)
         assert await validate_scenario_candidates(instance, [895]) == [895]
         for uid in (849, 868):
@@ -225,13 +226,75 @@ async def test_modern_snapshot_retains_both_distinct_self_review_exclusions(cand
                 await validate_scenario_candidates(instance, [uid])
 
 
-@pytest.mark.parametrize("candidate", [868, 896, 897, 898])
+@pytest.mark.parametrize("candidate", [868, 896, 897, 898, 999])
 async def test_tampered_assignment_rejects_owner_foreign_disabled_and_inactive_home(candidates_db, candidate):
     with tenant_execution_scope(60):
         instance = await ApprovalInstanceRepository.get_instance(436)
         with pytest.raises(ApprovalRequestPermissionDeniedError):
             await validate_scenario_candidates(instance, [candidate])
         assert await ApprovalInstanceRepository.list_tasks(436) == []
+
+
+async def test_foreign_global_admin_is_absent_from_search_and_rejected_before_assignment(candidates_db):
+    with tenant_execution_scope(60):
+        result = await ApprovalExceptionService.list_approver_candidates(
+            exception_id=79, tenant_id=60, keyword="gzx999", page=1, limit=50
+        )
+        assert result == {"data": [], "total": 0}
+        service = ApprovalExceptionService(instance_repository=ApprovalInstanceRepository, tenant_id=60)
+        with pytest.raises(ApprovalRequestPermissionDeniedError):
+            await service.assign_approvers(exception_id=79, approver_user_ids=[999], resolved_by_user_id=849)
+        assert await ApprovalInstanceRepository.list_tasks(436) == []
+        assert (await ApprovalInstanceRepository.get_instance(436)).status == "exception"
+
+
+@pytest.mark.parametrize("tenant,candidate,expected", [(1, 999, (999,)), (60, 999, ()), (1, 849, ())])
+async def test_global_admin_role_never_replaces_current_home(candidates_db, tenant, candidate, expected):
+    from bisheng.approval.application.app_candidates import app_candidate_policy
+
+    candidates_db.admins[1] = (999, 849)
+    with tenant_execution_scope(tenant):
+        policy = await app_candidate_policy(tenant, 896, 896)
+        assert (await policy.qualify([candidate])).user_ids == expected
+
+
+async def test_global_admin_with_same_home_can_still_be_selected(candidates_db):
+    with bypass_tenant_filter():
+        async with candidates_db.db.sessions() as session:
+            home = (await session.exec(select(UserTenant).where(UserTenant.user_id == 999))).one()
+            home.tenant_id = 60
+            await session.commit()
+    with tenant_execution_scope(60):
+        assert 999 in {row["user_id"] for row in (await roster())["data"]}
+        instance = await ApprovalInstanceRepository.get_instance(436)
+        assert await validate_scenario_candidates(instance, [999]) == [999]
+
+
+async def test_root_single_admin_self_review_counts_only_same_home_admins(candidates_db):
+    from bisheng.approval.application.app_candidates import app_candidate_policy
+
+    candidates_db.admins[1] = (999, 849)
+    with tenant_execution_scope(1):
+        policy = await app_candidate_policy(1, 999, 999)
+        assert policy.exclusive_user_id == 999
+        qualified = await policy.qualify([999])
+        assert qualified.user_ids == (999,) and qualified.self_approval
+
+
+async def test_moved_global_admin_cannot_use_historical_membership_after_roster(candidates_db):
+    with tenant_execution_scope(60):
+        assert 895 in {row["user_id"] for row in (await roster())["data"]}
+        candidates_db.admins[1] = (999, 895)
+        with bypass_tenant_filter():
+            async with candidates_db.db.sessions() as session:
+                old = (await session.exec(select(UserTenant).where(UserTenant.user_id == 895))).one()
+                old.is_active = None
+                session.add(UserTenant(user_id=895, tenant_id=1, is_active=1, status="active"))
+                await session.commit()
+        assert 895 not in {row["user_id"] for row in (await roster())["data"]}
+        instance = await ApprovalInstanceRepository.get_instance(436)
+        with pytest.raises(ApprovalRequestPermissionDeniedError):
+            await validate_scenario_candidates(instance, [895])
 
 
 async def test_current_policy_is_rechecked_after_roster(candidates_db):

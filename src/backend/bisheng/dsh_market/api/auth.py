@@ -1,7 +1,7 @@
 """Use the platform's verified identity and the "plugin_workbench" management protocol.
 
-Market records are tenant distribution settings. They have no personal owners,
-resource grants, inherited sharing, or root-to-child catalogue visibility.
+Market records belong to one tenant and use their own F048 resource grants.
+Verified management reads may select a tenant without changing the write scope.
 Management is open to tenant administrators and to employees whose effective
 admin-console menu contains ``plugin_workbench``; tenant-wide install policy
 stays with administrators only.
@@ -140,7 +140,7 @@ async def market_tenant_admin(actor: MarketActor = Depends(market_admin)) -> Mar
     return actor
 
 
-def market_list_tenant(actor: MarketActor) -> int:
+def market_read_tenant(actor: MarketActor) -> int:
     """Only the platform's admitted list request can extend beyond the home tenant."""
     admitted = get_admitted_request_scope()
     if actor.desktop:

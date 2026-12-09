@@ -97,7 +97,7 @@ describe("knowledge deletion consent", () => {
     expect(within(summary).getByRole("row", { name: "deletion.source_workflow_version 0 0 5" })).toBeVisible();
     expect(within(summary).getByRole("row", { name: "deletion.source_knowledge 0 0 0" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "deletion.close" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "deletion.review" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "deletion.review" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Close" })).toBeEnabled();
   });
   it("hides knowledge and default model counts only for space deletion", () => {

@@ -17,6 +17,7 @@ from typing import Any
 
 from deepagents import HarnessProfile, register_harness_profile
 from deepagents._models import get_model_provider
+from deepagents.backends.utils import sanitize_tool_call_id
 from deepagents.middleware.filesystem import (
     TOOLS_EXCLUDED_FROM_EVICTION,
     FilesystemMiddleware,
@@ -419,6 +420,15 @@ _SEARCH_TRUNCATION_HINT = (
     "\n\n[结果超过本模型单次可读的长度，已截断。请缩小路径范围或改用更具体的匹配条件后重试。]"
     "\n[Output truncated: it exceeds what this model can read at once. Narrow the path or pattern.]"
 )
+# F028: an oversized knowledge result shows the model its top chunks, not the
+# framework's 5+5-line preview; the full result is still offloaded.
+_KB_TOOL = "search_knowledge_bases"
+_KB_OFFLOAD_NOTE = (
+    "\n\n[共 {total} 条结果，上面是排名最前的 {shown} 条。完整结果已保存到 {path}，每行一条；"
+    "需要更多内容时，用 read_file 从 offset={next_offset} 开始分页读取。]"
+    "\n[{total} results; the top {shown} are shown above. The full result is saved at {path}, one per line. "
+    "Read the rest with read_file starting at offset={next_offset}.]"
+)
 _READ_TRUNCATION_HINT = (
     "\n\n[输出超过本模型单次可读的长度，已截断。请用 read_file 的 offset / limit 参数分页继续读取 {file_path}。]"
     "\n[Output truncated: it exceeds what this model can read at once. Page through {file_path} "
@@ -449,6 +459,13 @@ class _ResultEvictor(FilesystemMiddleware):
         if self._within_budget(message):
             return message, False
         return await super()._aprocess_large_message(message, resolved_backend)
+
+
+def json_array_lines(items: Sequence[Any]) -> str:
+    """A JSON array with exactly one item per line: item ``k`` (1-based) is on line ``k + 1``."""
+    if not items:
+        return "[]"
+    return "[\n" + ",\n".join(json.dumps(item, ensure_ascii=False) for item in items) + "\n]"
 
 
 def _clip_suffix_to_tokens(text: str, limit_tokens: int) -> str:
@@ -503,9 +520,64 @@ class ToolResultBudgetMiddleware(AgentMiddleware):
         clipped = _clip_to_tokens(result.content, max(1, self._limit_tokens - estimate_text_tokens(hint)))
         return result.model_copy(update={"content": clipped + hint})
 
+    def _kb_items(self, result) -> list | None:
+        """The items of an over-budget knowledge result, or None to leave it to the default path."""
+        if not isinstance(result, ToolMessage) or not isinstance(result.content, str):
+            return None
+        if estimate_text_tokens(result.content) <= self._limit_tokens:
+            return None
+        try:
+            items = json.loads(result.content)
+        except ValueError:
+            return None
+        return items if isinstance(items, list) else None
+
+    def _kb_head(self, result: ToolMessage, items: list, path: str) -> ToolMessage:
+        """Top-ranked items that fit the budget, plus where the rest is."""
+        total = len(items)
+        note_cost = estimate_text_tokens(
+            _KB_OFFLOAD_NOTE.format(total=total, shown=total, path=path, next_offset=total)
+        )
+        budget, shown = self._limit_tokens - note_cost, 0
+        for item in items:
+            # +1 for the line break and comma around each item
+            budget -= estimate_text_tokens(json.dumps(item, ensure_ascii=False)) + 1
+            if budget < 0:
+                break
+            shown += 1
+        # Line 0 is "[", item k (1-based) is on 0-indexed line k: the next unseen
+        # item is on line shown + 1.
+        note = _KB_OFFLOAD_NOTE.format(total=total, shown=shown, path=path, next_offset=shown + 1)
+        return result.model_copy(update={"content": json_array_lines(items[:shown]) + note})
+
+    def _kb_path(self, result: ToolMessage) -> str:
+        return f"{self._evictor._large_tool_results_prefix}/{sanitize_tool_call_id(result.tool_call_id)}"
+
+    def _offload_kb(self, result):
+        items = self._kb_items(result)
+        if items is None:
+            return self._evictor._intercept_large_tool_result(result)
+        path = self._kb_path(result)
+        written = self._evictor.backend.write(path, result.content)
+        if written is None or written.error:
+            return self._evictor._intercept_large_tool_result(result)
+        return self._kb_head(result, items, written.path or path)
+
+    async def _aoffload_kb(self, result):
+        items = self._kb_items(result)
+        if items is None:
+            return await self._evictor._aintercept_large_tool_result(result)
+        path = self._kb_path(result)
+        written = await self._evictor.backend.awrite(path, result.content)
+        if written is None or written.error:
+            return await self._evictor._aintercept_large_tool_result(result)
+        return self._kb_head(result, items, written.path or path)
+
     def wrap_tool_call(self, request, handler):
         result = handler(request)
         name = (request.tool_call or {}).get("name")
+        if name == _KB_TOOL:
+            return self._offload_kb(result)
         if name == _READ_FILE:
             return self._clip_read(request, result)
         if name in _SEARCH_TOOLS:
@@ -520,6 +592,8 @@ class ToolResultBudgetMiddleware(AgentMiddleware):
     async def awrap_tool_call(self, request, handler):
         result = await handler(request)
         name = (request.tool_call or {}).get("name")
+        if name == _KB_TOOL:
+            return await self._aoffload_kb(result)
         if name == _READ_FILE:
             return self._clip_read(request, result)
         if name in _SEARCH_TOOLS:
@@ -530,3 +604,26 @@ class ToolResultBudgetMiddleware(AgentMiddleware):
         if name in TOOLS_EXCLUDED_FROM_EVICTION:
             return result
         return await self._evictor._aintercept_large_tool_result(result)
+
+
+# The framework's own eviction threshold (FilesystemMiddleware tool_token_limit_before_evict).
+_FRAMEWORK_EVICT_TOKENS = 20000
+
+
+class KnowledgeResultBudgetMiddleware(ToolResultBudgetMiddleware):
+    """Unknown context window (F028): only the knowledge result gets the top-chunk
+    preview, at the framework's own eviction size. Every other tool keeps the
+    framework's behaviour, as before."""
+
+    def __init__(self, backend: Any):
+        super().__init__(backend, int(_FRAMEWORK_EVICT_TOKENS / RESULT_SHARE))
+
+    def wrap_tool_call(self, request, handler):
+        if (request.tool_call or {}).get("name") != _KB_TOOL:
+            return handler(request)
+        return super().wrap_tool_call(request, handler)
+
+    async def awrap_tool_call(self, request, handler):
+        if (request.tool_call or {}).get("name") != _KB_TOOL:
+            return await handler(request)
+        return await super().awrap_tool_call(request, handler)

@@ -99,7 +99,6 @@ async def test_assembly_superset_of_both_paths(tool_runtime, tmp_path):
     daily_tools, daily_failures = await _prepare_tools(
         tool_payloads=payloads,
         login_user=user,
-        ws_config=SimpleNamespace(maxTokens=1000),
         citation_collector=CitationRegistryCollector(),
         knowledge_bases_info=_KB_INFO,
     )
@@ -128,7 +127,6 @@ async def test_assembly_superset_of_both_paths(tool_runtime, tmp_path):
             login_user=user,
             tool_payloads=payloads,
             knowledge_bases_info=_KB_INFO,
-            kb_max_token=1000,
             citation_collector=CitationRegistryCollector(),
             file_dir=str(tmp_path),
             session_version_id="SV-1",
@@ -170,7 +168,7 @@ async def test_kb_scope_limited_to_permitted(tool_runtime, monkeypatch):
 
     captured = {}
 
-    async def query(question, use_knowledge_param, max_token, login_user):
+    async def query(question, use_knowledge_param, max_token, login_user, sort_by_source_and_index=True):
         captured.update(param=use_knowledge_param, login_user=login_user)
         # The retrieval layer rejects the base this user may not read.
         return "", [], [{"id": 1, "name": "org-kb", "error": "no permission"}]
@@ -284,7 +282,6 @@ async def test_independent_tools_initialise_concurrently(tool_runtime):
     tools, failures = await _prepare_tools(
         tool_payloads=payloads,
         login_user=_login_user(),
-        ws_config=SimpleNamespace(maxTokens=1000),
         citation_collector=CitationRegistryCollector(),
     )
     assert [t.name for t in tools] == ["calculator", "weather", CODE_KEY]
@@ -300,7 +297,6 @@ async def test_daily_entry_point_keeps_its_failure_shape(tool_runtime):
             {"id": 9, "tool_key": "kb", "type": "knowledge"},
         ],
         login_user=MagicMock(user_id=42),
-        ws_config=SimpleNamespace(maxTokens=1000),
         citation_collector=CitationRegistryCollector(),
     )
 

@@ -37,6 +37,7 @@ from bisheng.channel.domain.schemas.channel_manager_schema import (
     ChannelItemResponse,
     ChannelMemberPageResponse,
     ChannelMemberResponse,
+    ChannelSourcePreviewResponse,
     ChannelSquareItemResponse,
     ChannelSquarePageResponse,
     CreateChannelRequest,
@@ -170,10 +171,8 @@ _MAX_UNREAD_EXCLUDE_TERMS = 65536
 # before the enumeration silently truncates.
 _FOLLOWED_VISIBLE_MAX_RESULTS = 5000
 
-# Chunk size for the ``IN (:ids)`` DB read. Bounds the SQL parse cost and driver
-# parameter buffer without changing behaviour — the visible-id list is dominated
-# by tens/hundreds per user, so a single chunk covers the common case.
-_FOLLOWED_DB_ID_BATCH_SIZE = 500
+# Bound channel, creator, and source ID queries and concurrent avatar signatures.
+_CHANNEL_LIST_ID_BATCH_SIZE = 500
 
 
 class ChannelResourceAuthorizationPort:
@@ -790,17 +789,45 @@ class ChannelService:
         # Apply mixed sorting: pinned channels first, then sort by the selected criteria within each group
         return self._sort_channels(result, query_data.sort_by)
 
+    @staticmethod
+    async def _channel_creator_display(
+        channels: list[Channel],
+    ) -> tuple[dict[int, str], dict[tuple[int, int], str]]:
+        creator_tenants: dict[int, set[int]] = {}
+        for channel in channels:
+            tenant_ids = creator_tenants.setdefault(channel.user_id, set())
+            if channel.tenant_id is not None:
+                tenant_ids.add(channel.tenant_id)
+
+        names: dict[int, str] = {}
+        avatars: dict[tuple[int, int], str] = {}
+        creator_ids = sorted(creator_tenants)
+        for offset in range(0, len(creator_ids), _CHANNEL_LIST_ID_BATCH_SIZE):
+            creator_batch = creator_ids[offset : offset + _CHANNEL_LIST_ID_BATCH_SIZE]
+            creator_pairs = {
+                (tenant_id, user_id) for user_id in creator_batch for tenant_id in creator_tenants[user_id]
+            }
+            users, batch_avatars = await asyncio.gather(
+                UserDao.aget_user_by_ids(creator_batch),
+                read_visible_user_avatar_urls(creator_pairs),
+            )
+            names.update((user.user_id, user.user_name) for user in users or [])
+            avatars.update(batch_avatars)
+        return names, avatars
+
     async def _get_created_channels(self, login_user: UserPayload, pinned_ids: set[str]) -> list[ChannelItemResponse]:
         """Channels created by the current user, straight from the channel table."""
         channels = await self.channel_repository.find_channels_by_user_id(login_user.user_id)
-        if not channels:
-            return []
+        creator_names, creator_avatars = await self._channel_creator_display(channels)
         result: list[ChannelItemResponse] = []
         for channel in channels:
             result.append(
                 ChannelItemResponse(
                     id=channel.id,
                     name=channel.name,
+                    description=channel.description,
+                    creator_name=creator_names.get(channel.user_id),
+                    creator_avatar=creator_avatars.get((channel.tenant_id, channel.user_id)),
                     source_list=channel.source_list,
                     visibility=channel.visibility,
                     is_released=channel.is_released,
@@ -853,10 +880,10 @@ class ChannelService:
 
         channels: list[Channel] = []
         db_started = perf_counter()
-        for offset in range(0, len(visible_ids), _FOLLOWED_DB_ID_BATCH_SIZE):
+        for offset in range(0, len(visible_ids), _CHANNEL_LIST_ID_BATCH_SIZE):
             channels.extend(
                 await self.channel_repository.find_followed_by_visible_ids(
-                    visible_ids[offset : offset + _FOLLOWED_DB_ID_BATCH_SIZE],
+                    visible_ids[offset : offset + _CHANNEL_LIST_ID_BATCH_SIZE],
                     tenant_id=actor.current_tenant_id,
                     exclude_creator_id=login_user.user_id,
                 )
@@ -877,11 +904,21 @@ class ChannelService:
         else:
             membership_map = {}
 
-        # The channel list UI (the header ChannelSwitcher dropdown) only needs the
-        # name + pin state; edit/manage/delete are resolved lazily by the settings
-        # button (ChannelActionsMenu -> channel detail) when a channel is opened,
-        # so the list carries no F048 action set at all (visibility is what
-        # decides membership of this list, it is not echoed back per row).
+        # The list's metadata comes from the authorized rows. Effective F048 actions
+        # are resolved lazily by channel detail when a channel is opened.
+        creator_names, creator_avatars = await self._channel_creator_display(channels)
+        preview_ids_by_channel = {
+            channel.id: list(dict.fromkeys(channel.source_list or []))[:3] for channel in channels
+        }
+        preview_ids = list(dict.fromkeys(source_id for ids in preview_ids_by_channel.values() for source_id in ids))
+        previews_by_id: dict[str, ChannelSourcePreviewResponse] = {}
+        for offset in range(0, len(preview_ids), _CHANNEL_LIST_ID_BATCH_SIZE):
+            source_batch = preview_ids[offset : offset + _CHANNEL_LIST_ID_BATCH_SIZE]
+            for source in await self.channel_info_source_repository.find_by_ids(source_batch):
+                previews_by_id[source.id] = ChannelSourcePreviewResponse(
+                    id=source.id, source_name=source.source_name, source_icon=source.source_icon
+                )
+
         result: list[ChannelItemResponse] = []
         for channel in channels:
             membership = membership_map.get(channel.id)
@@ -890,7 +927,15 @@ class ChannelService:
                 ChannelItemResponse(
                     id=channel.id,
                     name=channel.name,
+                    description=channel.description,
+                    creator_name=creator_names.get(channel.user_id),
+                    creator_avatar=creator_avatars.get((channel.tenant_id, channel.user_id)),
                     source_list=channel.source_list,
+                    source_previews=[
+                        previews_by_id[source_id]
+                        for source_id in preview_ids_by_channel[channel.id]
+                        if source_id in previews_by_id
+                    ],
                     visibility=channel.visibility,
                     is_released=channel.is_released,
                     latest_article_update_time=channel.latest_article_update_time,
@@ -1828,7 +1873,7 @@ class ChannelService:
         if not channels:
             raise ChannelNotFoundError()
         channel = channels[0]
-        if channel.tenant_id != login_user.tenant_id:
+        if channel.tenant_id != self._current_tenant_id(login_user):
             raise ChannelNotFoundError()
 
         # 2. Verify current user permission.

@@ -158,6 +158,7 @@ class DevCredentialService:
                 tenant_id=tenant_id,
                 user_id=user_id,
                 dsh_session_id=str(principal.session_id),
+                session_reference=getattr(principal, "platform_reference", None),
                 slug=request.slug,
                 declaration=_stored_declaration(declaration, knowledge),
             )
@@ -251,6 +252,30 @@ def _session_active_sync(session_id: str) -> bool:
         return row.expires_at > datetime.utcnow()
 
 
+async def _session_active(subject: DevCredentialSubject) -> bool:
+    reference = subject.session_reference
+    if reference is None:
+        return await run_in_threadpool(_session_active_sync, subject.dsh_session_id)
+    from bisheng.common.errcode.platform_auth import PlatformAuthError
+    from bisheng.user.platform_auth_runtime import platform_auth_service
+
+    if (
+        not isinstance(reference, dict)
+        or reference.get("kind") != "platform_session"
+        or reference.get("session_id") != subject.dsh_session_id
+        or reference.get("user_id") != subject.user_id
+        or reference.get("tenant_id") != subject.tenant_id
+    ):
+        return False
+    try:
+        await platform_auth_service().validate_reference(reference)
+    except PlatformAuthError as error:
+        if error.http_status == 503:
+            raise
+        return False
+    return True
+
+
 async def _person_still_entitled(subject: DevCredentialSubject) -> bool:
     from bisheng.app_runtime.domain.services.desktop_apps_service import current_global_super
     from bisheng.user.domain.repositories.runtime_identity import current_runtime_person
@@ -278,7 +303,7 @@ async def resolve_dev_credential(row: ApiCredential) -> OpenApiPrincipal:
     subject = await _load_subject(int(row.subject_id))
     if subject is None or int(subject.tenant_id) != int(row.tenant_id or 0):
         raise OpenApiCredentialInvalidError()
-    if not await run_in_threadpool(_session_active_sync, subject.dsh_session_id):
+    if not await _session_active(subject):
         raise OpenApiCredentialInvalidError()
     if not await _person_still_entitled(subject):
         raise OpenApiCredentialInvalidError()
@@ -312,7 +337,9 @@ def assert_dev_credential_executable(credential: ApiCredential, snapshot) -> Non
         ).first()
     if subject is None or int(subject.tenant_id) != int(credential.tenant_id or 0):
         raise OpenApiCredentialInvalidError()
-    if not _session_active_sync(subject.dsh_session_id):
+    from bisheng.utils.async_utils import run_async_safe
+
+    if not run_async_safe(_session_active(subject)):
         raise OpenApiCredentialInvalidError()
 
 

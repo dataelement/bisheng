@@ -6,15 +6,18 @@ import type { TransitionEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@bisheng/ui";
 import { Outlined } from "bisheng-icons";
+import { Trans } from "react-i18next";
+import { Link } from "react-router-dom";
 import { useLocalize, useWorkbenchMenuNames } from "~/hooks";
 import { useToastContext } from "~/Providers";
 import { NotificationSeverity } from "~/common";
-import { getRecommendedChannelsApi, subscribeManagerChannelApi } from "~/api/channels";
+import { getRecommendedChannelsApi, subscribeManagerChannelApi, type ChannelSourcePreview } from "~/api/channels";
 import { LoadingIcon } from "~/components/ui/icon/Loading";
 import { MODULE_HOME_BODY, MODULE_HOME_COLUMN, MODULE_HOME_FRAME, ModuleHomeHeader } from "~/components/ModuleHome";
 import { cn } from "~/utils";
 import { EmptyStateIllustration } from "~/components/illustrations";
 import { ChannelSquareCard } from "../ChannelSquareCard";
+import { squareTypePath } from "../square/squarePaths";
 
 type DiscoverStatus = "join" | "joined" | "pending" | "private";
 
@@ -22,26 +25,27 @@ interface DiscoverChannel {
     id: string;
     title: string;
     description: string;
-    sourceIcons: string[];
+    sources: ChannelSourcePreview[];
     articleCount: number;
     subscriberCount: number;
     status: DiscoverStatus;
     visibility?: "public" | "private" | "review";
 }
 
-interface ChannelDiscoveryHomeProps {
-    /** Gate the recommend query — only fetch while the empty home state is shown. */
-    enabled: boolean;
+interface ChannelDiscoveryContentProps {
     isH5: boolean;
+    className?: string;
     /** Pause auto-rotate while the preview drawer is open. */
     previewOpen?: boolean;
-    /** Open the mobile system menu (H5 header button). */
-    onOpenMobileNav?: () => void;
     /** Open the preview drawer for a channel (card click). */
     onPreviewChannel: (id: string) => void;
-    /** Go to the full channel plaza. */
+    onGoSquare?: () => void;
+    onCreateChannel?: () => void;
+}
+
+interface ChannelDiscoveryHomeProps extends ChannelDiscoveryContentProps {
+    onOpenMobileNav?: () => void;
     onGoSquare: () => void;
-    /** Open the create-channel drawer. */
     onCreateChannel: () => void;
 }
 
@@ -49,6 +53,7 @@ interface ChannelDiscoveryHomeProps {
 const CARD_WIDTH = 326;
 const CARD_GAP = 12;
 const AUTO_ROTATE_MS = 3000;
+const EDGE_FADE = "linear-gradient(90deg, transparent, rgb(0 0 0 / 15%) 11%, black 22%, black 78%, rgb(0 0 0 / 15%) 89%, transparent)";
 // Minimum number of public channels required to show the carousel; below this we
 // fall back to the empty illustration (per spec).
 const MIN_CAROUSEL_CHANNELS = 3;
@@ -56,8 +61,6 @@ const MIN_CAROUSEL_CHANNELS = 3;
 const mapRecommendItem = (item: any): DiscoverChannel | null => {
     const rawId = item?.id ?? item?.channel_id;
     if (!rawId) return null;
-    const sourceInfos: any[] = Array.isArray(item.source_infos) ? item.source_infos : [];
-    const sourceIcons = sourceInfos.map((s) => s.source_icon).filter(Boolean).slice(0, 3);
     const subStatus = String(item.subscription_status ?? "");
     // `rejected` falls through to "join": a rejected application can be resubmitted.
     const status: DiscoverStatus =
@@ -67,8 +70,8 @@ const mapRecommendItem = (item: any): DiscoverChannel | null => {
     return {
         id: String(rawId),
         title: String(item.name ?? item.title ?? ""),
-        description: String(item.description ?? item.desc ?? ""),
-        sourceIcons,
+        description: String(item.description ?? item.desc ?? "").trim(),
+        sources: Array.isArray(item.source_infos) ? item.source_infos.slice(0, 3) : [],
         articleCount: Number(item.article_count ?? 0),
         subscriberCount: Number(item.subscriber_count ?? 0),
         visibility: item.visibility as DiscoverChannel["visibility"],
@@ -76,20 +79,15 @@ const mapRecommendItem = (item: any): DiscoverChannel | null => {
     };
 };
 
-export function ChannelDiscoveryHome({
-    enabled,
+export function ChannelDiscoveryContent({
     isH5,
+    className,
     previewOpen = false,
-    onOpenMobileNav,
     onPreviewChannel,
     onGoSquare,
     onCreateChannel,
-}: ChannelDiscoveryHomeProps) {
+}: ChannelDiscoveryContentProps) {
     const localize = useLocalize();
-    const { capabilities } = useClientEnvironment();
-    const hostOwnsHeader = capabilities?.hasHostChatHeader === true;
-    // 模块标题跟随后台配置的菜单显示名称
-    const menuNames = useWorkbenchMenuNames();
     const { showToast } = useToastContext();
     const queryClient = useQueryClient();
     const [paused, setPaused] = useState(false);
@@ -109,7 +107,7 @@ export function ChannelDiscoveryHome({
     const { data, isLoading, isFetched } = useQuery({
         queryKey: ["channelRecommend"],
         queryFn: () => getRecommendedChannelsApi({ limit: 12 }),
-        enabled,
+        enabled: !isH5,
         staleTime: 60_000,
     });
 
@@ -203,8 +201,7 @@ export function ChannelDiscoveryHome({
                                 : localize("com_subscription.apply_sent"),
                         severity: NotificationSeverity.SUCCESS,
                     });
-                    // Refresh background channel lists so the page auto-selects the new channel
-                    // and leaves this empty state.
+                    // Refresh the followed list so it can replace discovery with the new channel.
                     await refreshChannelState(queryClient);
                 } catch {
                     // Re-read the server after a failed operation; the request interceptor reports the error.
@@ -217,57 +214,30 @@ export function ChannelDiscoveryHome({
         [channels, joiningId, localize, queryClient, showToast]
     );
 
-    const renderHeader = () => {
-        if (isH5) {
-            if (hostOwnsHeader) return null;
-            return (
-                <div className="absolute inset-x-0 top-0 z-10 bg-white pt-[calc(env(safe-area-inset-top,0px)+8px)]">
-                    <div className="relative flex h-11 items-center px-4">
-                        <WorkbenchMenuButton
-                            type="button"
-                            aria-label={localize("com_nav_open_sidebar")}
-                            onClick={onOpenMobileNav}
-                            className="inline-flex size-5 shrink-0 items-center justify-center text-text-1"
-                        >
-                            <Outlined.SidebarMenu className="size-5" />
-                        </WorkbenchMenuButton>
-                        <h1 className="pointer-events-none absolute left-1/2 max-w-[calc(100%-112px)] -translate-x-1/2 truncate text-h4 font-medium text-text-1">{menuNames.channel}</h1>
-                    </div>
-                </div>
-            );
-        }
-        return (
-            <ModuleHomeHeader title={menuNames.channel}>
-                <Button onClick={onCreateChannel}>
-                    <Outlined.Plus />
-                    {localize("com_subscription.create_channel")}
-                </Button>
-            </ModuleHomeHeader>
-        );
-    };
-
-    const renderBottomActions = () => (
+    const renderBottomActions = () => onCreateChannel ? (
         <div className="flex flex-col items-center gap-5">
-            <p className="text-[14px] leading-6 text-text-3">
+            <p className="text-body text-text-3">
                 {localize("com_subscription.no_subscription_content_you_can")}
             </p>
             <div className="flex items-center gap-4">
-                <button
-                    type="button"
-                    onClick={onGoSquare}
-                    className="h-8 rounded-md border border-border-base bg-white px-4 text-[14px] leading-[22px] text-text-2 transition-colors fine-pointer:hover:border-blue-500 fine-pointer:hover:text-blue-500"
-                >
+                <Button type="button" color="default" variant="outlined" onClick={onGoSquare}>
                     {localize("com_subscription.go_to_square")}
-                </button>
-                <button
-                    type="button"
-                    onClick={onCreateChannel}
-                    className="h-8 rounded-md bg-blue-500 px-4 text-[14px] leading-[22px] text-white transition-colors fine-pointer:hover:bg-blue-400 active:bg-blue-600 btn-brand-primary"
-                >
+                </Button>
+                <Button type="button" onClick={onCreateChannel}>
                     {localize("com_subscription.create_channel")}
-                </button>
+                </Button>
             </div>
         </div>
+    ) : (
+        <p className="text-center text-body text-text-2">
+            <Trans
+                i18nKey="com_subscription.followed_empty_hint"
+                components={{
+                    cta: <Link to={squareTypePath("channel")} className="inline-flex items-center gap-0.5 text-blue-500 hover:text-blue-600" />,
+                    arrow: <Outlined.ArrowRight aria-hidden className="size-3.5 shrink-0" />,
+                }}
+            />
+        </p>
     );
 
     const renderEmptyIllustration = () => (
@@ -286,6 +256,7 @@ export function ChannelDiscoveryHome({
                 // reach) keeps the centered card's shadow from being cropped. Height
                 // follows the in-flow track so the card never gets cut off.
                 className="relative w-full max-w-[1000px] overflow-hidden py-8"
+                style={{ maskImage: EDGE_FADE, WebkitMaskImage: EDGE_FADE }}
                 onMouseEnter={() => setPaused(true)}
                 onMouseLeave={() => setPaused(false)}
             >
@@ -307,9 +278,10 @@ export function ChannelDiscoveryHome({
                             style={{ width: CARD_WIDTH, opacity: index === pos ? 1 : 0.55 }}
                         >
                             <ChannelSquareCard
+                                channelId={channel.id}
                                 title={channel.title}
                                 description={channel.description}
-                                sourceIcons={channel.sourceIcons}
+                                sources={channel.sources}
                                 articleCount={channel.articleCount}
                                 subscriberCount={channel.subscriberCount}
                                 status={channel.status}
@@ -320,37 +292,67 @@ export function ChannelDiscoveryHome({
                         </div>
                     ))}
                 </div>
-                {/* Edge fade masks so the side cards bleed out softly. */}
-                <div className="pointer-events-none absolute inset-y-0 left-0 w-[22%] bg-gradient-to-r from-white via-white/85 to-transparent" />
-                <div className="pointer-events-none absolute inset-y-0 right-0 w-[22%] bg-gradient-to-l from-white via-white/85 to-transparent" />
             </div>
         );
     };
 
     const renderCenter = () => {
         // Wait for the first fetch so neither the carousel nor the empty state flashes.
-        if (enabled && !isFetched && isLoading) {
+        if (!isH5 && !isFetched && isLoading) {
             return <LoadingIcon className="size-20 text-primary" />;
         }
         return showCarousel ? renderCarousel() : renderEmptyIllustration();
     };
 
     return (
+        <div className={cn(
+            "flex min-w-0 flex-col items-center",
+            !showCarousel && "gap-9",
+            !showCarousel && !isH5 && !onCreateChannel && "pt-10",
+            className,
+        )}>
+            {renderCenter()}
+            {renderBottomActions()}
+        </div>
+    );
+}
+
+export function ChannelDiscoveryHome({ onOpenMobileNav, ...contentProps }: ChannelDiscoveryHomeProps) {
+    const { isH5 } = contentProps;
+    const localize = useLocalize();
+    const { capabilities } = useClientEnvironment();
+    const hostOwnsHeader = capabilities?.hasHostChatHeader === true;
+    const menuNames = useWorkbenchMenuNames();
+
+    return (
         <div className={isH5 ? "relative flex min-h-0 flex-1 flex-col bg-white" : cn(MODULE_HOME_FRAME, "relative flex-1")}>
-            {renderHeader()}
-            <div
+            {isH5 ? (
+                !hostOwnsHeader && (
+                    <div className="absolute inset-x-0 top-0 z-10 bg-white pt-[calc(env(safe-area-inset-top,0px)+8px)]">
+                        <div className="relative flex h-11 items-center px-4">
+                            <WorkbenchMenuButton
+                                type="button"
+                                aria-label={localize("com_nav_open_sidebar")}
+                                onClick={onOpenMobileNav}
+                                className="inline-flex size-5 shrink-0 items-center justify-center text-text-1"
+                            >
+                                <Outlined.SidebarMenu className="size-5" />
+                            </WorkbenchMenuButton>
+                            <h1 className="pointer-events-none absolute left-1/2 max-w-[calc(100%-112px)] -translate-x-1/2 truncate text-h4 font-medium text-text-1">{menuNames.channel}</h1>
+                        </div>
+                    </div>
+                )
+            ) : (
+                <ModuleHomeHeader title={menuNames.channel} />
+            )}
+            <ChannelDiscoveryContent
+                {...contentProps}
                 className={cn(
-                    "flex min-h-0 flex-1 flex-col items-center justify-center pb-16",
+                    "min-h-0 flex-1 justify-center pb-16",
                     isH5 ? "px-4" : cn(MODULE_HOME_COLUMN, MODULE_HOME_BODY),
-                    // Carousel supplies its own spacing via the viewport's py-8; only the
-                    // empty illustration / loading states need the gap to the actions.
-                    !showCarousel && "gap-9",
-                    isH5 && !hostOwnsHeader && "pt-11"
+                    isH5 && !hostOwnsHeader && "pt-11",
                 )}
-            >
-                {renderCenter()}
-                {renderBottomActions()}
-            </div>
+            />
         </div>
     );
 }

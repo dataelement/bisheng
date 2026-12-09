@@ -5,15 +5,16 @@ import re
 import ssl
 from datetime import date
 from typing import Union
-from urllib.parse import quote, urlparse, urlunparse
+from urllib.parse import quote, urlparse, urlsplit, urlunparse
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from celery.schedules import crontab
+from loguru import logger
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy.engine.url import make_url
 
 from bisheng.core.config.app_runtime import AppRuntimeConf
-from bisheng.core.config.dsh import DshSettings
+from bisheng.core.config.dsh import CreditBillingConf, DshSettings
 from bisheng.core.config.llm import LLMConf
 from bisheng.core.config.multi_tenant import MultiTenantConf
 from bisheng.core.config.open_platform import OpenApiConf, OpenMcpConf, OpenPlatformConf
@@ -400,12 +401,8 @@ class CeleryConf(BaseModel):
                 "task": "bisheng.worker.tenant_reconcile.tasks.reconcile_user_tenant_assignments",
                 "schedule": crontab.from_string("0 */6 * * *"),  # every 6 hours
             }
-        # v2.5.1 F019: 10min admin_scope Redis key sweep (AC-13).
-        if "admin_scope_cleanup" not in self.beat_schedule:
-            self.beat_schedule["admin_scope_cleanup"] = {
-                "task": "bisheng.worker.admin_scope.tasks.admin_scope_cleanup",
-                "schedule": crontab.from_string("*/10 * * * *"),  # every 10 minutes
-            }
+        # Browser management views no longer create Redis selections.
+        self.beat_schedule.pop("admin_scope_cleanup", None)
         if "file_scheduler_dispatch" not in self.beat_schedule:
             self.beat_schedule["file_scheduler_dispatch"] = {
                 "task": "bisheng.worker.knowledge.scheduler.trigger_dispatch_task",
@@ -1154,10 +1151,11 @@ def _coerce_sandbox_env(annotation, raw: str):
 
 class PlatformAuthSettings(BaseModel):
     enabled: bool = True
-    reject_legacy_web_tokens: bool = False
-    mobile_cutover_ready: bool = False
+    reject_legacy_web_tokens: bool = True
+    mobile_cutover_ready: bool = True
     minimum_client_version: str = "1.1.0"
     public_origin: str | None = None
+    allowed_browser_origins: list[str] = Field(default_factory=list)
     trusted_proxy_hosts: list[str] = Field(default_factory=lambda: ["127.0.0.1", "::1"])
     access_ttl_seconds: int = Field(default=2592000, ge=60)
     idle_ttl_seconds: int = Field(default=7776000, ge=60)
@@ -1166,21 +1164,28 @@ class PlatformAuthSettings(BaseModel):
 
     @model_validator(mode="after")
     def validate_session_policy(self):
+        origins_by_field = {
+            "public_origin": [self.public_origin] if self.public_origin else [],
+            "allowed_browser_origins": self.allowed_browser_origins,
+        }
+        for field, values in origins_by_field.items():
+            for value in values:
+                origin = urlsplit(value)
+                if (
+                    origin.scheme not in {"http", "https"}
+                    or not origin.hostname
+                    or "*" in origin.netloc
+                    or origin.username is not None
+                    or origin.password is not None
+                    or origin.path not in {"", "/"}
+                    or origin.query
+                    or origin.fragment
+                    or any(char.isspace() or char == "\\" for char in value)
+                ):
+                    raise ValueError(f"platform_auth.{field} must use exact HTTP(S) origins")
         if self.public_origin:
-            from urllib.parse import urlsplit
-
-            origin = urlsplit(self.public_origin)
-            if (
-                origin.scheme not in {"http", "https"}
-                or not origin.netloc
-                or origin.username
-                or origin.password
-                or origin.path not in {"", "/"}
-                or origin.query
-                or origin.fragment
-            ):
-                raise ValueError("platform_auth.public_origin must be an HTTP(S) origin")
             self.public_origin = self.public_origin.rstrip("/")
+        self.allowed_browser_origins = [origin.rstrip("/") for origin in self.allowed_browser_origins]
         if self.idle_ttl_seconds < self.access_ttl_seconds:
             raise ValueError("platform_auth idle TTL must cover the access TTL")
         if self.reject_legacy_web_tokens and not self.mobile_cutover_ready:
@@ -1191,7 +1196,7 @@ class PlatformAuthSettings(BaseModel):
 
 
 class ClientUsageTelemetryConf(BaseModel):
-    enabled: bool = False
+    enabled: bool = True
     start_date: date | None = None
 
 
@@ -1228,6 +1233,10 @@ class Settings(BaseModel):
     bs_client: DshSettings = Field(
         default_factory=DshSettings,
         description="BS Client deployment settings, native Desktop access and quota/audit bounds.",
+    )
+    credit_billing: CreditBillingConf = Field(
+        default_factory=CreditBillingConf,
+        description="Global master switch for credit billing, quota checks and tool pricing.",
     )
     database_url: str | None = Field(default=None, repr=False, validate_default=True)
     redis_url: Union[str, dict] | None = Field(default=None, repr=False)
@@ -1344,11 +1353,22 @@ class Settings(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def normalize_client_settings(cls, values):
-        if isinstance(values, dict) and "dsh" in values:
+        if isinstance(values, dict):
             values = dict(values)
-            legacy = values.pop("dsh")
-            if "bs_client" not in values:
-                values["bs_client"] = legacy
+            if "dsh" in values:
+                legacy = values.pop("dsh")
+                if "bs_client" not in values:
+                    values["bs_client"] = legacy
+            for key in ("bs_client",):
+                raw_client = values.get(key)
+                if isinstance(raw_client, dict) and "enabled" in raw_client:
+                    cleaned = dict(raw_client)
+                    cleaned.pop("enabled", None)
+                    values[key] = cleaned
+                    logger.warning(
+                        "Deprecated configuration key 'bs_client.enabled'/'dsh.enabled' is ignored; "
+                        "desktop access is always enabled and billing is controlled by 'credit_billing.enabled'"
+                    )
         return values
 
     @property

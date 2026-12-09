@@ -35,7 +35,6 @@ from bisheng.tool.domain.services.executor import ToolExecutor
 CODE_INTERPRETER_TOOL_KEY = "bisheng_code_interpreter"
 WEB_SEARCH_TOOL_KEY = "web_search"
 KNOWLEDGE_SEARCH_TOOL_NAME = "search_knowledge_bases"
-_DEFAULT_KB_MAX_TOKEN = 15000
 
 
 def _chat_service():
@@ -70,7 +69,6 @@ class ToolAssemblyRequest:
     tool_payloads: list = field(default_factory=list)
     tool_tree: list = field(default_factory=list)
     knowledge_bases_info: list[dict] | None = None
-    kb_max_token: int = _DEFAULT_KB_MAX_TOKEN
     citation_collector: Any = None
     image_registry: Any = None
     citation_scope: Any = None
@@ -210,7 +208,6 @@ def _finish_selected(
 async def assemble_daily_tools(
     tool_payloads: list | None,
     login_user: Any,
-    ws_config: Any,
     citation_collector: Any,
     knowledge_bases_info: list[dict] | None = None,
     image_registry: Any = None,
@@ -232,7 +229,6 @@ async def assemble_daily_tools(
         return await cs._build_knowledge_search_tool(
             knowledge_bases_info=knowledge_bases_info,
             login_user=login_user,
-            max_token=getattr(ws_config, "maxTokens", _DEFAULT_KB_MAX_TOKEN) or _DEFAULT_KB_MAX_TOKEN,
             citation_collector=citation_collector,
             image_registry=image_registry,
             citation_scope=citation_scope,
@@ -430,7 +426,6 @@ async def assemble_tools(request: ToolAssemblyRequest) -> ToolAssembly:
                 # Permission scope travels in the tool's closure: the selected
                 # bases are the whitelist, and retrieval checks this user.
                 login_user=request.login_user,
-                max_token=request.kb_max_token or _DEFAULT_KB_MAX_TOKEN,
                 citation_collector=collector,
                 image_registry=request.image_registry,
                 citation_scope=request.citation_scope,

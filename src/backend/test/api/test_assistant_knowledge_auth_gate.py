@@ -17,8 +17,10 @@ import pytest
 
 from bisheng.api.services.assistant_agent import AssistantAgent
 from bisheng.common.dependencies.user_deps import UserPayload
+from bisheng.core.context.tenant import tenant_execution_scope
 from bisheng.knowledge.domain.knowledge_rag import KnowledgeRag
 from bisheng.knowledge.domain.models.knowledge import KnowledgeTypeEnum
+from bisheng.tool.domain.langchain.knowledge import KnowledgeRetrieverTool
 
 _ALLOWED_KB = 11
 _FORBIDDEN_KB = 12
@@ -37,9 +39,7 @@ def _agent(*, knowledge_auth: bool) -> AssistantAgent:
     )
     agent.invoke_user_id = 150041  # the runtime user, granted the assistant only
     agent.login_user = UserPayload(user_id=150041, user_name="actor", tenant_id=1, user_role=[])
-    from sqlmodel.ext.asyncio.session import AsyncSession
-
-    agent.reference_session = AsyncSession()
+    agent.reference_session = None
     agent._source_links = tuple(_links())
     agent.llm = object()
     agent.knowledge_retriever = {"max_content": 15000}
@@ -63,7 +63,9 @@ def _knowledge_rows():
 
 async def _run_init_tools(agent, *, usable_ids):
     init_knowledge_tool = AsyncMock(
-        side_effect=lambda user_id, knowledge_id, **kw: SimpleNamespace(name=f"kb_{knowledge_id}")
+        side_effect=lambda user_id, knowledge_id, **kw: SimpleNamespace(
+            name=f"kb_{knowledge_id}", knowledge_retriever_tool=KnowledgeRetrieverTool()
+        )
     )
     with (
         patch(
@@ -74,9 +76,12 @@ async def _run_init_tools(agent, *, usable_ids):
             "bisheng.knowledge.domain.models.knowledge.KnowledgeDao.get_list_by_ids",
             return_value=_knowledge_rows(),
         ),
-        patch("bisheng.core.context.tenant.get_current_tenant_id", return_value=1),
         patch(
-            "bisheng.knowledge.domain.services.space_flow_retrieval.abuild_scoped_login_user",
+            "bisheng.knowledge.domain.models.knowledge.KnowledgeDao.aget_list_by_ids",
+            AsyncMock(return_value=_knowledge_rows()),
+        ),
+        patch(
+            "bisheng.knowledge.domain.services.workflow_knowledge_authorization.abuild_scoped_login_user",
             AsyncMock(side_effect=lambda user_id, tenant_id: SimpleNamespace(user_id=user_id)),
         ) as identity_builder,
         patch.object(
@@ -92,14 +97,16 @@ async def _run_init_tools(agent, *, usable_ids):
         patch.object(AssistantAgent, "_resolve_kb_name_by_id", staticmethod(lambda ids: {})),
     ):
         try:
-            await agent.init_tools()
+            with tenant_execution_scope(1):
+                await agent.init_tools()
         finally:
-            await agent.reference_session.close()
+            if agent.reference_session is not None:
+                await agent.reference_session.close()
         independent_links.assert_not_awaited()
         if agent.assistant.knowledge_auth:
             identity_builder.assert_awaited_once_with(agent.invoke_user_id, agent.assistant.tenant_id)
         else:
-            identity_builder.assert_not_awaited()
+            identity_builder.assert_awaited_once_with(agent.assistant.user_id, agent.assistant.tenant_id)
     for call in init_knowledge_tool.await_args_list:
         assert call.kwargs["reference_session"] is agent.reference_session
         assert call.kwargs["login_user"] is agent.login_user
@@ -129,12 +136,13 @@ async def test_toggle_on_asks_about_ordinary_knowledge_bases_only():
     assert _SPACE not in asked_for
 
 
-async def test_toggle_off_skips_permission_filter_and_keeps_all_bindings():
+async def test_toggle_off_removes_bindings_revoked_from_creator():
     agent = _agent(knowledge_auth=False)
     built_for, usable_filter = await _run_init_tools(agent, usable_ids=set())
 
-    assert sorted(built_for) == sorted([_ALLOWED_KB, _FORBIDDEN_KB])
-    usable_filter.assert_not_awaited()
+    assert built_for == []
+    usable_filter.assert_awaited_once()
+    assert usable_filter.await_args.args[0].user_id == agent.assistant.user_id
 
 
 @pytest.mark.parametrize(

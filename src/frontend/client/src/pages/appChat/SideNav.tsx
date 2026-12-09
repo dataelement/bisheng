@@ -16,7 +16,12 @@ import { currentChatState } from '~/pages/appChat/store/atoms';
 import { resolveAppChatExitNavigateTarget } from '~/pages/appChat/appChatOrigin';
 import { cn } from '~/utils';
 
-export function SideNav() {
+interface SideNavProps {
+    compactHeader: boolean;
+    onOpenConversation?: () => void;
+}
+
+export function SideNav({ compactHeader, onOpenConversation }: SideNavProps) {
     const location = useLocation();
     const navigate = useNavigate();
     const { conversationId, fid: flowId, type: flowType } = useParams();
@@ -63,39 +68,41 @@ export function SideNav() {
                     : "border-r border-border-base px-3 pb-2 pt-3 gap-4",
             )}
         >
-            <div className="hidden touch-mobile:block">
+            {compactHeader ? (
                 <MobileSidebarHeader
                     logoSrc={bsConfig?.sidebarIcon?.image ? __APP_ENV__.BASE_URL + bsConfig.sidebarIcon.image : undefined}
                     onClose={() => setSidebarVisible(false)}
                 />
-            </div>
-
-            {/* PC: back + title — original desktop sidebar chrome */}
-            <div className="hidden touch-desktop:flex shrink-0 items-center gap-2">
-                <button
-                    type="button"
-                    onClick={handleGoBack}
-                    className="flex size-8 shrink-0 items-center justify-center rounded-lg text-text-1 transition-colors fine-pointer:hover:bg-fill-1"
-                    aria-label={localize('com_ui_go_back')}
-                >
-                    <ChevronLeft size={16} className="shrink-0" />
-                </button>
-                <span aria-hidden="true" className="h-4 w-px shrink-0 bg-fill-3" />
-                <span className="min-w-0 truncate text-[14px] font-medium leading-[22px] text-text-1">
-                    {localize('com_app_chat_sidebar_title')}
-                </span>
-            </div>
+            ) : (
+                <div className="flex shrink-0 items-center gap-2">
+                    <button
+                        type="button"
+                        onClick={handleGoBack}
+                        className="flex size-8 shrink-0 items-center justify-center rounded-lg text-text-1 transition-colors hover:bg-fill-1"
+                        aria-label={localize('com_ui_go_back')}
+                    >
+                        <ChevronLeft size={16} className="shrink-0" />
+                    </button>
+                    <span aria-hidden="true" className="h-4 w-px shrink-0 bg-fill-3" />
+                    <span className="min-w-0 truncate text-body font-medium text-text-1">
+                        {localize('com_app_chat_sidebar_title')}
+                    </span>
+                </div>
+            )}
 
             {/* App card */}
-            <div className="shrink-0 touch-mobile:px-2 touch-mobile:pt-4 touch-mobile:pb-6">
-                <AppInfoCard app={flowData} actionSize="small" onShare={shareApp} onNewChat={createNewChat} />
+            <div className={cn('shrink-0', compactHeader && 'px-2 pt-4 pb-6')}>
+                <AppInfoCard app={flowData} actionSize="small" onShare={shareApp} onNewChat={() => {
+                    createNewChat();
+                    onOpenConversation?.();
+                }} />
             </div>
 
             {/* Conversation list */}
             <div
                 className={cn(
                     '-mx-1 flex min-h-0 flex-1 flex-col overflow-y-auto px-1 pb-5',
-                    'touch-mobile:pt-3',
+                    compactHeader && 'pt-3',
                 )}
             >
                 {listError ? <ApiRequestFailure error={listError} onRetry={retryConversations} /> : null}
@@ -118,6 +125,7 @@ export function SideNav() {
                                     compact
                                     onClick={() => {
                                         switchConversation(conv);
+                                        onOpenConversation?.();
                                         if (isTabletOrMobile) {
                                             setSidebarVisible(false);
                                         }
@@ -143,9 +151,11 @@ export function SideNav() {
             </div>
 
             {/* Footer user panel: mobile only (<768px) */}
-            <div className="shrink-0 border-t border-border-base px-2 pb-2 pt-1 hidden max-[768px]:block">
-                <UserPopMenu variant="drawer" />
-            </div>
+            {compactHeader && (
+                <div className="shrink-0 border-t border-border-base px-2 pb-2 pt-1 hidden max-[768px]:block">
+                    <UserPopMenu variant="drawer" />
+                </div>
+            )}
         </div>
     );
 }

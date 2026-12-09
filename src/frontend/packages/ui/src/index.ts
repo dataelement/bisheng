@@ -1,6 +1,14 @@
 // @bisheng/ui public API — presentation-only components + design-system utils.
 // Contract (README): no state management, no HTTP, no i18n keys, no routing.
+import type { CSSProperties } from 'react';
+
 export { default as cn } from './utils/cn';
+export const SEARCH_RESULT_HIGHLIGHT_DURATION_MS = 3000;
+export const SEARCH_RESULT_HIGHLIGHT_CLASS_NAME =
+  'motion-safe:[&>td]:animate-search-result-highlight motion-reduce:[&>td]:!bg-blue-50';
+export const SEARCH_RESULT_HIGHLIGHT_STYLE = {
+  '--search-result-highlight-duration': `${SEARCH_RESULT_HIGHLIGHT_DURATION_MS}ms`,
+} as CSSProperties;
 export * from './components/Avatar';
 export { LoadingIndicatorProvider, useLoadingIndicatorRenderer } from './providers/LoadingIndicatorProvider';
 export type { LoadingIndicatorProps, LoadingIndicatorRenderer } from './providers/LoadingIndicatorProvider';

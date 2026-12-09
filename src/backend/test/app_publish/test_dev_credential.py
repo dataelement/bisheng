@@ -151,6 +151,21 @@ async def test_issue_without_models_injects_no_model_face(issuing):
     assert issuing["issued"][1]["request"].scopes == [] and empty["declaration"] == {"models": [], "knowledge": []}
 
 
+async def test_issue_preserves_platform_session_authority(issuing):
+    reference = {
+        "kind": "platform_session",
+        "session_id": "a" * 32,
+        "user_id": 93,
+        "tenant_id": 9,
+        "session_version": 1,
+        "token_version": 0,
+        "expires_at": "2099-01-01T00:00:00",
+    }
+    principal = SimpleNamespace(session_id=reference["session_id"], platform_reference=reference)
+    await module.DevCredentialService.issue(ACTOR, principal, module.DevCredentialRequest(slug="notes"))
+    assert issuing["subject"]["session_reference"] == reference
+
+
 async def test_issue_is_gated_like_a_first_cloud_workbench_publish(issuing):
     module._holds_cloud_menu.return_value = False
     with pytest.raises(AppCloudWorkbenchPermissionError):

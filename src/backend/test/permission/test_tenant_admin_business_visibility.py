@@ -48,9 +48,17 @@ async def test_tenant_admin_can_open_same_tenant_business_without_personal_visib
         result = await business.batch_check_business_actions(
             object(), resource_type=resource_type, resource_ids=["9"], actions=["visible"]
         )
+        verified = await business.batch_check_verified_business_actions(
+            actor=access.actor, targets=[target(resource_type)], actions=["visible"]
+        )
     assert result == {"9": frozenset({"visible"})}
+    assert verified == {(resource_type, "9"): frozenset({"visible"})}
     assert access.registry.resolve.await_count == 2
     assert access.fga.checks == [] and access.fga.batches == []
+    with tenant_execution_scope(101):
+        assert await business.batch_check_verified_business_visible(
+            actor=access.actor, targets=[target(resource_type)]
+        ) == {(resource_type, "9"): False}
     assert not await access.service.check_visible(access.actor, target(resource_type))
 
 
@@ -64,6 +72,9 @@ async def test_tenant_admin_cannot_open_other_tenant_business(access, tenant):
         assert await business.batch_check_business_actions(
             object(), resource_type="workflow", resource_ids=["9"], actions=["visible"]
         ) == {"9": frozenset()}
+        assert await business.batch_check_verified_business_actions(
+            actor=access.actor, targets=[target("workflow", tenant)], actions=["visible"]
+        ) == {("workflow", "9"): frozenset()}
 
 
 async def test_narrowed_admin_does_not_take_business_visibility_shortcut(access):
@@ -78,6 +89,13 @@ async def test_narrowed_admin_does_not_take_business_visibility_shortcut(access)
             object(), resource_type="workflow", resource_id="9", action="visible", actor=actor
         )
     check.assert_awaited_once()
+    batch = AsyncMock(side_effect=PersonalTokenDataScopeError())
+    access.service.batch_check_actions = batch
+    with tenant_execution_scope(101), pytest.raises(PersonalTokenDataScopeError):
+        await business.batch_check_verified_business_actions(
+            actor=actor, targets=[target("workflow")], actions=["visible"]
+        )
+    batch.assert_awaited_once()
 
 
 async def test_ordinary_user_still_requires_personal_resource_visibility(access):
@@ -88,6 +106,77 @@ async def test_ordinary_user_still_requires_personal_resource_visibility(access)
             object(), resource_type="knowledge_space", resource_id="9", action="visible", actor=actor
         )
     assert access.fga.checks[-1][1] == "visible"
+
+
+async def test_verified_business_actions_do_not_expand_ordinary_member_visibility(access):
+    actor = PermissionActor(user_id=8, current_tenant_id=101)
+    with tenant_execution_scope(101):
+        assert await business.batch_check_verified_business_actions(
+            actor=actor, targets=[target("knowledge_file")], actions=["visible"]
+        ) == {("knowledge_file", "9"): frozenset()}
+
+
+async def test_disabled_actions_do_not_erase_admin_business_visibility(access):
+    from bisheng.common.errcode.permission import InvalidCatalogActionError
+
+    access.service.batch_check_actions = AsyncMock(side_effect=InvalidCatalogActionError())
+    with tenant_execution_scope(101):
+        assert await business.batch_check_verified_business_actions(
+            actor=access.actor, targets=[target("knowledge_file")], actions=["visible", "edit"]
+        ) == {("knowledge_file", "9"): frozenset({"visible"})}
+
+
+@pytest.mark.parametrize("verified", [False, True])
+@pytest.mark.parametrize("resource_type", ["folder", "knowledge_file"])
+async def test_space_children_admit_tenant_admin_without_personal_grants(access, monkeypatch, verified, resource_type):
+    from bisheng.knowledge.domain.models.knowledge_file import FileType, KnowledgeFile, KnowledgeFileStatus
+    from bisheng.knowledge.domain.services.knowledge_space_service import KnowledgeSpaceService
+
+    identity = UserPayload(user_id=7, tenant_id=101, user_role=[])
+    service = KnowledgeSpaceService(None, identity)
+    service._permission_actor_cache = access.actor
+    row = KnowledgeFile(
+        id=9,
+        tenant_id=101,
+        knowledge_id=21,
+        user_id=88,
+        file_name="owned-by-another-user",
+        file_type=FileType.DIR.value if resource_type == "folder" else FileType.FILE.value,
+        status=KnowledgeFileStatus.SUCCESS.value,
+    )
+    item_target = target(resource_type)
+    access.registry.resolve.return_value = item_target
+    adapter = SimpleNamespace(resolve_permission_targets_from_rows=AsyncMock(return_value=[item_target]))
+    monkeypatch.setattr(service, "_resource_adapter", AsyncMock(return_value=adapter))
+    context = {"verified_space": SimpleNamespace(id=21, tenant_id=101)} if verified else {}
+    with tenant_execution_scope(101):
+        assert await service._filter_visible_child_items([row], space_id=21, context=context) == [row]
+    assert access.fga.checks == [] and access.fga.batches == []
+
+
+@pytest.mark.parametrize("tenant,allowed", [(101, True), (202, False)])
+async def test_version_reads_use_admin_business_visibility_with_tenant_fence(access, monkeypatch, tenant, allowed):
+    from bisheng.common.errcode.permission import PermissionDeniedError
+    from bisheng.knowledge.domain.services import knowledge_version_read_service as module
+
+    anchor = SimpleNamespace(file=SimpleNamespace(id=9), space=SimpleNamespace(id=21, tenant_id=tenant))
+    repository = SimpleNamespace(aget_anchor=AsyncMock(return_value=anchor))
+    adapter = SimpleNamespace(
+        resolve_permission_targets_from_rows=AsyncMock(return_value=[target("knowledge_file", tenant)])
+    )
+    monkeypatch.setattr(module, "resolve_permission_actor", AsyncMock(return_value=access.actor))
+    service = module.KnowledgeVersionReadService(
+        None, UserPayload(user_id=7, tenant_id=101, user_role=[]), repository=repository, permission_adapter=adapter
+    )
+    with tenant_execution_scope(101):
+        if allowed:
+            loaded, _ = await service._anchor(9, knowledge_id=21)
+            assert loaded is anchor
+        else:
+            with pytest.raises(PermissionDeniedError):
+                await service._anchor(9, knowledge_id=21)
+    repository.aget_anchor.assert_awaited_once_with(tenant_id=101, file_id=9)
+    assert access.fga.checks == [] and access.fga.batches == []
 
 
 async def test_admin_never_skips_business_target_validation(access):

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -12,8 +13,24 @@ from bisheng.common.errcode.permission import (
     PermissionVersionConflictError,
     ProtectedAssignmentMutationError,
 )
-from bisheng.permission.api.dependencies import get_resource_permission_api
+from bisheng.permission.api.dependencies import get_permission_resource_normalizer, get_resource_permission_api
+from bisheng.permission.api.endpoints import grant as grant_endpoints
 from bisheng.permission.api.endpoints.grant import router
+from bisheng.permission.domain.services.permission_action_service import PermissionActor
+
+
+@pytest.fixture(autouse=True)
+def authenticated_actor(monkeypatch):
+    """Keep HTTP contract tests independent of live identity infrastructure."""
+
+    async def resolve(login_user):
+        return PermissionActor(
+            user_id=login_user.user_id,
+            tenant_id=login_user.tenant_id,
+            super_admin=login_user.is_global_super,
+        )
+
+    monkeypatch.setattr(grant_endpoints, "permission_actor", resolve)
 
 
 class _ResourcePermissionApi:
@@ -112,10 +129,16 @@ class _ResourcePermissionApi:
         }
 
 
+class _ResourceNormalizer:
+    async def anormalize_permission_resource(self, resource_type: str, resource_id: str) -> str:
+        return resource_type
+
+
 def _app(api: _ResourcePermissionApi) -> FastAPI:
     app = FastAPI()
     app.include_router(router, prefix="/api/v1/permissions")
     app.dependency_overrides[get_resource_permission_api] = lambda: api
+    app.dependency_overrides[get_permission_resource_normalizer] = _ResourceNormalizer
     app.dependency_overrides[UserPayload.get_login_user] = lambda: UserPayload(
         user_id=7,
         user_name="member",

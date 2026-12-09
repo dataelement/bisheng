@@ -48,7 +48,17 @@ class LLMServerInfo(LLMServerBase):
     # callers (they consume ``is_root_shared_readonly`` instead — no leak).
     share_to_children: bool = Field(
         default=False,
-        description="Explicit Root sharing preference; legacy records fall back to existing grants",
+        description="Whether the Root provider is shared with any child tenant",
+    )
+    # F005: the child tenants this Root provider is actually shared with.
+    # Filled for Root super-admin callers only; empty for everyone else.
+    shared_child_ids: list[int] = Field(
+        default_factory=list,
+        description="Child tenants that can use this Root provider",
+    )
+    sharing_pending_plan: dict | None = Field(
+        default=None,
+        description="An unfinished sharing operation of this provider, if any",
     )
     # Display name of the owning tenant. Hydrated by the Service layer for
     # Root-owned rows so the frontend "Root 共享 · 只读" badge can render
@@ -92,8 +102,6 @@ class WorkbenchModelConfig(BaseModel):
         default=None,
         description="Daily-chat default model id (single-select from models)",
     )
-    # RetrieveembeddingModels
-    embedding_model: WSModel | None = Field(default=None, description="embeddingModels")
     # Speech-to-text model
     asr_model: WSModel | None = Field(default=None, description="Speech-to-text model")
     tts_model: WSModel | None = Field(default=None, description="Text-to-speech model")
@@ -136,7 +144,13 @@ class LLMServerCreateReq(BaseModel):
     # caller is writing under a non-Root tenant.
     share_to_children: bool = Field(
         default=True,
-        description="Fan out this server to all Children via FGA shared_with tuples",
+        description="Legacy switch: true shares with all active children, false with none",
+    )
+    # F005: when present, the provider is shared with exactly these active
+    # child tenants and ``share_to_children`` is ignored.
+    shared_child_ids: list[int] | None = Field(
+        default=None,
+        description="Child tenants to share this Root provider with",
     )
     models: list[LLMModelCreateReq] | None = Field(
         default_factory=list, description="List of models under Service Provider"
@@ -165,13 +179,14 @@ class ModelRemovalSourcesRequest(BaseModel):
 
 
 class KnowledgeLLMConfig(BaseModel):
-    embedding_model_id: int | None = Field(None, description="Knowledge Base DefaultembeddingModel'sID")
-    source_model_id: int | None = Field(None, description="the Knowledge Base Traceability Model'sID")
+    embedding_model_id: int | None = Field(
+        None, description="Default embedding model ID for new knowledge spaces and QA knowledge bases"
+    )
     extract_title_model_id: int | None = Field(
-        None, description="Documentation Knowledge Base Extraction Header Model'sID"
+        None, description="Knowledge space file summary and tag generation model ID"
     )
     qa_similar_model_id: int | None = Field(None, description="QAThe Knowledge Base Similarity Question Model'sID")
-    asr_model_id: int | None = Field(None, description="Knowledge base media transcription ASR model ID")
+    asr_model_id: int | None = Field(None, description="Knowledge space media transcription ASR model ID")
     abstract_enabled: bool = Field(default=True, description="Whether to generate file summaries after parsing")
     auto_tag_enabled: bool = Field(default=True, description="Whether to generate file tags after upload parsing")
     abstract_prompt: str | None = Field(None, description="Summary Prompt")

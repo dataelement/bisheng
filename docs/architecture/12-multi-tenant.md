@@ -70,7 +70,7 @@ flowchart TB
 class MultiTenantConf(BaseModel):
     enabled: bool = False
     default_tenant_code: str = 'default'
-    admin_scope_ttl_seconds: int = 14400   # F019 管理视角 Redis TTL，滑动刷新
+    admin_scope_ttl_seconds: int = 14400   # 兼容旧 YAML；管理目标已改为请求级，不再使用该 TTL
 ```
 
 ```yaml
@@ -231,9 +231,7 @@ strict 时 `_resolve_visible_tenant_ids()` 返回 None，回落严格等值（`t
 
 ### 两个必须知道的限制
 
-**① 只拦 SELECT。** `:163-164` 对非 SELECT 直接 return——**批量 `update()` / `delete()` 与 `text()` 原生 SQL 一律无注入**，必须手写 tenant 条件。已导致两次跨租户泄漏（LLM 模块、F035）。
-
-需要手挂条件时用 `build_tenant_filter_clause(tenant_col)`（`:235-282`），逻辑与监听器一致。
+**① 自动注入只覆盖监听器能识别的 SELECT。** 联合查询等场景、批量写入和原生 SQL 的开发约束统一见 [C3](../constitution.md#c3-multi-tenant-data-isolation)。批量写入的隔离实现见上节。
 
 当前全仓原生 SQL 触及租户表的情况：3 处手写了条件（`tenant_mount_service.py:336,450-454`、`knowledge_rag.py:136`），**3 处没带**——`message.py:284`（靠 flow_id 间接约束）、`mark_record.py:94`（靠 task_id）、`role_service.py:879`（**只按 id 取、无租户条件**，三者中风险最高）。另 `quota_service.py:65-105` 的 `_RESOURCE_COUNT_TEMPLATES` 是一整套裸 SQL，手工把 `{col}` 填成 tenant_id，功能正确但属技术债（作者自陈于 `:698-701`）。
 
@@ -250,7 +248,7 @@ strict 时 `_resolve_visible_tenant_ids()` 返回 None，回落严格等值（`t
 3. 计算并设置 `visible_tenant_ids`
 4. `tenant_id==0` → 403+20004；Redis 黑名单命中 → 403+20001（`:334-352`）
 
-`AdminScopeMiddleware`（`common/middleware/admin_scope.py`）注册在更内层（`main.py:273`），确保 JWT 已解析。它**独立复核调用者是否超管**，非超管 fail-closed 不读 Redis key（`:106-116`），防伪造。
+最终选路后的 `admin/application/request_admission.py` 负责浏览器业务准入，先核验身份与显式管理目标，再建立请求级租户上下文，持续到流或 WebSocket 结束。`AdminScopeMiddleware` 不在当前生产栈，仅保留旧直接集成适配；它也使用请求头，不保存账号级选择。
 
 豁免路径：login / register / sso / ldap / public_key / user/tenants / env / health / docs / openapi.json / redoc。
 
@@ -363,24 +361,15 @@ WebSocket 走 `WebSocketLoggingMiddleware`，从 ASGI headers 解 Cookie 后调�
 
 `POST /tenants/{id}/resources/migrate-from-root` 后端存活但**前端无调用**，仅 API 可达。
 
-### admin-scope（F019）
+### 浏览器管理租户（F004，承接 F019）
 
-- `POST /api/v1/admin/tenant-scope`，body `{tenant_id: int|null}`，null 清除
-- `GET` 读当前 scope + 剩余 TTL
-- Redis `admin_scope:{user_id}`，TTL 14400s 滑动续期
+- `HeaderTenantScope` 是平台统一切换入口。共享 `BrowserScopeSession` 按经后端确认的账号把选择写入页签 sessionStorage；不通过 localStorage 向其他页签传播。
+- 超管 HTTP 租户业务请求携带 `X-Management-Tenant`；无法设置自定义头的原生 WebSocket 和 EventSource GET 使用 `management_tenant_id` 查询参数（重复或头/查询冲突拒绝）。后端验证当前超管资格、租户有效性和资源归属，普通用户只能使用自己的主属租户，账号主属不被改写。
+- `POST /api/v1/admin/request-scope/bootstrap` 先返回真实身份和本人租户；前端再明确提交同账号已存目标重新校验。源为独立凭据或不允许选择租户时不恢复偏好。GET 证明及业务请求不会隐式创建后台选择。
+- `POST /api/v1/admin/tenant-scope` 只校验目标并记录切换审计，成功后前端才提交选择；`expires_at` 保留为 null。账号级 Redis 选择、续期、退出清理和定时扫描已退役，旧键自然过期。
+- 服务账号使用同一页签选择；Gateway 证明接口核验传入目标。独立设备、开放 API 和匿名凭据仍由各领域恢复范围。后台任务继续使用持久资源/任务目标。
 
-**白名单前缀（仅这些路径行为会变）**，`admin_scope.py:62-70`：
-
-```
-/api/v1/llm, /api/v1/workstation, /api/v1/linsight,
-/api/v1/tool, /api/v1/knowledge, /api/v1/chat/online, /api/v1/admin
-```
-
-非白名单走快速路径完全不受影响（`:88-93`）。注释记录 `/api/v1/roles` 已移除、`/api/v1/audit_log` 是从未匹配过的死字符串（真实前缀 `/api/v1/audit`）。
-
-**前端入口只有 2 处**：`ModelPage/manage/ScopeBar.tsx`（模型管理）与 `BuildPage/bench/DialogueWork.tsx`（工作台配置）。白名单里的 knowledge / tool / linsight 等**没有 UI 入口**。`components/AdminScopeSelector.tsx` 是零 import 的死代码。
-
-> v3.0 修复：`DialogueWork.tsx` 的 ScopeBar 曾缺 `multiTenantEnabled` 守卫（ModelPage 侧有），单租户部署下超管在工作台配置页仍会看到「管理视图」下拉。现两处调用点已一致地写成 `{appConfig.multiTenantEnabled && <ScopeBar .../>}`。
+详见 [F004 设计](../../features/v3.1.0/004-browser-managed-tenant/design.md)；实际验证和发布边界见该特性交付记录。
 
 ---
 
@@ -397,24 +386,26 @@ SUPPORTED_SHAREABLE_TYPES: set[str] = {'llm_server'}
 
 **死代码提醒**：`tenant_mount_service.py:437-455` 扫描 5 类 `is_shared=1` 资源的 UNION SQL **已无任何调用方**。`components/bs-ui/sharedBadge/` 前端组件零 import。
 
-### llm_server 共享是真接线的
+### llm_server 按子租户清单共享（v3.1.0 F005 起）
 
-- 创建时按 `share_to_children` 标志 fan out：`llm_server.py:196-207`
-- 开关：`aupdate_server_share`（`:213-231`），仅超管、仅 Root 归属的 server，否则 `LLMModelSharedReadonlyError`
-- 删除时撤销：`:466-470`
-- 前端唯一入口：`ModelPage/manage/ModelConfig.tsx:688-703`，可见条件 `canShareToChildren()`（`permissions.ts:59-66`）四条全满足
-- **开关是布尔的**：开=共享给全部活跃 Child，关=全部收回，**不能指定共享给某几个 Child**
-- 新 Child 挂载时 fan out Root 全部 llm_server（`tenant_mount_service.py:305-340`）
+- **清单就是授权**：共享范围是 FGA 元组 `tenant:{child} shared_with llm_server:{id}` 的集合，没有"全部子租户，含以后新建的"这种隐式规则。`llm_model_sharing_intent.enabled` 只记录清单是否非空。
+- **写入口**：`ModelSharingApplication.aset_shared_children`（`llm/application/model_sharing.py`）。仅全局超管、仅 Root 归属的 server。保存的结果是 `选中集合 ∪ (原清单 − 活跃子租户)`，停用的子租户不出现在可选列表里，它的授权保持不变。选中的 id 必须是活跃子租户或当前已共享的子租户，否则拒绝。
+- **兼容旧客户端**：只传 `share_to_children=true` 不传清单时，按当前全部活跃子租户保存；传 `false` 时清空清单。
+- **取消共享会清理设置**：保存后，对被移除的子租户执行 `aprune_unshared_model_defaults`，把它五个系统模型设置中属于该提供方的模型清空，不补位。应用、工作流、助手、知识空间已保存的模型选择不改，调用时由运行时拒绝。
+- **保存前预览**：`POST /api/v1/llm/{id}/sharing-preview` 只读，返回每个被移除子租户将被清空的设置项和引用该提供方模型的来源。前端在清单变少时先弹确认框。
+- **挂载**：挂载请求的 `shared_server_ids` 决定新子租户得到哪些提供方，默认一个都没有（`tenant_mount_service.py:_on_child_mounted`）。重新启用租户不新增也不撤销共享。
+- 删除提供方时撤销全部共享。前端入口：`ModelPage/manage/SharedTenantsField.tsx`，可见条件 `canShareToChildren()`。
 
 ### share_default_to_children 的真实语义
 
-字段名严重误导。它**已不再控制**业务资源分发或 llm_server 共享——后者由每请求的 `share_to_children` 标志独占控制，代码中有明确注释推翻（`llm_server.py:196-199`）。
+字段名严重误导。它**已不再控制**业务资源分发或 llm_server 共享——llm_server 由每个提供方的共享清单控制（见上一节）。
 
-**当前唯一实际效果**：子租户是否继承 Root 的**系统模型默认选型**（`tenant_system_model_config.py:171,196` + `llm/domain/share_fallback.py:51,58`）。写文档或改代码时按此语义理解，不要按字面。
+v3.1.0 F005 起，子租户的系统模型设置**不再读时回落 Root**，这个字段对系统模型也没有效果了。它仍被 `source_read_target_repository`、`model_name_resolution_repository` 和 `resource_share_service` 读取，列保留。
 
-### 另外两条"像共享实则不是"的路径
+### 另外三条"像共享实则不是"的路径
 
-- **系统模型配置回落**：Child 无行时读时回落 Root，不是 FGA 共享
+- **系统模型配置是快照**（v3.1.0 F005 起）：挂载子租户时，`asnapshot_child_model_defaults` 把 Root 的五个设置复制成子租户自己的行：保留子租户能用的模型，空位从它能用的模型中自动填，仍为空的槽位在挂载响应 `model_settings_pending` 中返回。此后两边不同步。存量子租户由运维脚本 `scripts/snapshot_child_model_defaults.py` 补一次快照
+- **共享模型的价格是副本**（v3.1.0 F005 起）：子租户新拿到 Root 的模型时，`initialize_shared_models` 在共享事务内同时补默认可见范围和价格副本（表 `llm_model_tenant_pricing`，只补缺失）。子租户内计费、倍率和价格表经 `tenant_pricing.aread_effective_pricing` 只读自己的副本，不回退 Root；子租户编辑价格写副本。Root 和自有模型的价格仍在 `llm_model.config["pricing"]`
 - **内置工具是复制不是共享**：`acopy_root_builtin_tools_to_tenant` 给子租户建自己 tenant_id 的副本行
 
 ---
@@ -498,11 +489,11 @@ SUPPORTED_SHAREABLE_TYPES: set[str] = {'llm_server'}
 | 租户管理菜单 | `MainLayout.tsx:245-251` | 条件 `isSuperAdmin && multiTenantEnabled` |
 | 租户列表页 | `pages/TenantPage/index.tsx` | **无新建按钮**；操作=编辑/配额/停用启用/删除；archived 行只剩删除 |
 | 挂载入口 | `SystemPage/components/Departments.tsx:228` → `DepartmentSettings.tsx:564-608` | 「标记为子租户」/「取消挂载」，条件 `multiTenantEnabled && is_global_super` |
-| 挂载弹窗 | `MountTenantDialog.tsx` | 租户名称 + 初始管理员（限该部门子树）；无 tenant_code 输入 |
+| 挂载弹窗 | `MountTenantDialog.tsx` | 租户名称 + 初始管理员（限该部门子树）+ 共享的 Root 提供方（默认不勾）；无 tenant_code 输入。系统模型设置有空项时弹提醒，可跳到新租户的设置页 |
 | 配额弹窗 | `TenantQuotaDialog.tsx:56-61` | **界面只暴露 `storage_gb` 一项**（0.1~99999）。后端支持的其它 key 读进来但不渲染 |
 | 成员弹窗 | `TenantUserDialog.tsx` | 仅展示 + 设/取消管理员；Root 租户隐藏操作列 |
 | 管理视角 | `ModelPage/manage/ScopeBar.tsx:127-173` | 下拉形态；`isGlobalSuperUser` 为假直接返回 null |
-| 共享开关 | `ModelPage/manage/ModelConfig.tsx:688-703` | 「共享给子租户」，默认 true |
+| 共享清单 | `ModelPage/manage/SharedTenantsField.tsx` | 「共享给子租户」勾选清单，新建提供方默认不共享；清单变少时先弹 `SharingImpactDialog` |
 | 只读标识 | `ModelPage/manage/index.tsx:59-67` | 「{{tenantName}} 共享 · 只读」+ 按钮禁用 |
 
 **client 端（`/workspace`）完全无多租户 UI**，仅在跨租户/配额错误码文案中出现"租户"字样。注意其中 `10972`/`18041` 文案写着"请切换到…所属租户后重试"，但界面上并无切换入口——措辞待修。
@@ -525,7 +516,7 @@ SUPPORTED_SHAREABLE_TYPES: set[str] = {'llm_server'}
 
 ## 18. 开发者注意事项
 
-- **原生 SQL / 批量 UPDATE·DELETE 无自动过滤**，手写条件或用 `build_tenant_filter_clause()`。见 §6①
+- **查询、批量写入和原生 SQL**按 [C3](../constitution.md#c3-multi-tenant-data-isolation) 限定租户范围。
 - **新增带 tenant_id 的模型时**，务必把模块加进 `_TENANT_AWARE_MODEL_MODULES`（`tenant_filter.py:41-104`），否则过滤是否生效取决于 import 时序。见 §6②
 - **配额/归属统计必须包 `strict_tenant_filter()`**。见 §5
 - **`bypass_tenant_filter()` 仅用于**：系统初始化、超管跨租户管理查询、登录注册（尚无上下文）、迁移脚本

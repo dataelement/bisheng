@@ -52,6 +52,11 @@ export interface MarketContext {
 }
 export const getMarketContext = () => request.get<unknown, MarketContext>(`${base}/context`);
 export const getMarketPlugin = (id: string, tenant: number) => request.get<unknown, MarketPlugin>(`${base}/plugins/${id}`, { headers: tenantHeaders(tenant) });
+export const downloadMarketArtifact = (
+    resource: "plugins" | "workbenches", id: string, versionId: string, tenant: number, signal: AbortSignal,
+) => request.get<unknown, Blob>(`${base}/${resource}/${encodeURIComponent(id)}/versions/${encodeURIComponent(versionId)}/artifact`, {
+    responseType: "blob", headers: tenantHeaders(tenant), signal,
+});
 export const deleteMarketPlugin = (plugin: MarketPlugin) =>
     request.delete<unknown, { id: string; deleted: boolean }>(`${base}/plugins/${plugin.id}`, { params: { revision: plugin.revision }, headers: tenantHeaders(plugin.tenant_id) });
 export const listMarketImports = (tenant: number) => request.get<unknown, MarketImport[]>(`${base}/imports`, { headers: tenantHeaders(tenant) });

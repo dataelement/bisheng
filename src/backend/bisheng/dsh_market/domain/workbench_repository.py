@@ -147,6 +147,9 @@ class WorkbenchRepository:
         with self.sessions() as db:
             return self._candidate(db, tenant, manifest, digest)[2]
 
+    def import_candidates(self, tenant, manifest):
+        return self.by_identity_or_package_name(tenant, manifest["identity_key"], manifest["package_name"])
+
     def create_import(self, tenant, actor, digest, display_name):
         with self.sessions() as db:
 
@@ -221,7 +224,9 @@ class WorkbenchRepository:
                 db.refresh(row)
             return row.model_dump()
 
-    def finish_import(self, tenant, task_id, manifest=None, size=0, error=""):
+    def finish_import(
+        self, tenant, task_id, manifest=None, size=0, error="", *, review_required=False, allowed_resource_ids=None
+    ):
         with self.sessions() as db:
             task = db.exec(
                 select(MarketWorkbenchImport)
@@ -235,6 +240,12 @@ class WorkbenchRepository:
                 task.error_code = error.split(":", 1)[0][:32]
             else:
                 workbench, version, preview = self._candidate(db, tenant, manifest, task.digest, lock=True)
+                if (
+                    workbench is not None
+                    and allowed_resource_ids is not None
+                    and workbench.id not in allowed_resource_ids
+                ):
+                    raise LookupError("Workbench not found")
                 if not preview["allowed"]:
                     task.status, task.error_code, task.error = "failed", preview["reason"], preview["reason"]
                 else:
@@ -271,17 +282,30 @@ class WorkbenchRepository:
                     display_name = task.display_name or (
                         workbench.display_name if preview["duplicate"] else manifest["display_name"]
                     )
-                    if (
+                    changed = (
                         changed
                         or workbench.current_version_id != version.id
                         or workbench.display_name != display_name
                         or workbench.description != manifest["description"]
-                    ):
+                    )
+                    if changed:
                         workbench.current_version_id = version.id
                         workbench.display_name = display_name
                         workbench.description = manifest["description"]
                         workbench.updated_at = now()
                         workbench.revision += 1
+                        db.add(workbench)
+                    state = "pending" if review_required else "approved"
+                    if workbench.review_state != state or workbench.review_instance_id is not None or review_required:
+                        workbench.review_state, workbench.review_reason, workbench.review_instance_id = (
+                            state,
+                            None,
+                            None,
+                        )
+                        if review_required:
+                            workbench.publisher_user_id = task.actor_id
+                        if not changed:
+                            workbench.revision += 1
                         db.add(workbench)
                     task.status, task.version_id = "completed", version.id
             db.add(task)
@@ -459,61 +483,112 @@ class WorkbenchRepository:
 
     # -- F008: employee imports go through approval ---------------------------
 
-    def review_snapshot(self, tenant, workbench_id):
-        """What the approval card shows: name, package, version and the validator's warnings."""
-        with self.sessions() as db:
-            row = db.exec(
-                select(MarketWorkbench).where(MarketWorkbench.tenant_id == tenant, MarketWorkbench.id == workbench_id)
-            ).first()
-            if row is None:
-                return None
-            version = db.exec(
+    @staticmethod
+    def _review_snapshot(row, version):
+        permissions = []
+        warnings = list((version.manifest or {}).get("warnings") or []) if version else []
+        return {
+            "id": row.id,
+            "name": row.package_name,
+            "display_name": row.display_name,
+            "version": version.version if version else None,
+            "version_id": version.id if version else None,
+            "digest": version.digest if version else None,
+            "revision": row.revision,
+            "publisher_user_id": row.publisher_user_id,
+            "review_instance_id": row.review_instance_id,
+            "review_state": row.review_state,
+            "permissions": permissions,
+            "warnings": warnings,
+        }
+
+    def _review_rows(self, db, tenant, resource_id, *, lock=False):
+        statement = select(MarketWorkbench).where(
+            MarketWorkbench.tenant_id == tenant, MarketWorkbench.id == resource_id
+        )
+        row = db.exec(statement.with_for_update() if lock else statement).first()
+        version = (
+            db.exec(
                 select(MarketWorkbenchVersion).where(
-                    MarketWorkbenchVersion.tenant_id == tenant, MarketWorkbenchVersion.id == row.current_version_id
+                    MarketWorkbenchVersion.tenant_id == tenant,
+                    MarketWorkbenchVersion.id == row.current_version_id,
+                    MarketWorkbenchVersion.workbench_id == row.id,
                 )
             ).first()
-            return {
-                "id": row.id,
-                "name": row.package_name,
-                "display_name": row.display_name,
-                "version": version.version if version else None,
-                "version_id": version.id if version else None,
-                "warnings": list((version.manifest or {}).get("warnings") or []) if version else [],
-                "permissions": [],
-            }
+            if row
+            else None
+        )
+        return row, version
 
-    def mark_pending_review(self, tenant, workbench_id, publisher_user_id):
+    def review_snapshot(self, tenant, resource_id):
         with self.sessions() as db:
-            db.execute(
-                update(MarketWorkbench)
-                .where(MarketWorkbench.tenant_id == tenant, MarketWorkbench.id == workbench_id)
-                .values(
-                    review_state="pending",
-                    review_reason=None,
-                    review_instance_id=None,
-                    publisher_user_id=int(publisher_user_id),
-                    updated_at=now(),
-                )
-            )
-            db.commit()
+            row, version = self._review_rows(db, tenant, resource_id)
+            return self._review_snapshot(row, version) if row else None
 
-    def set_review_instance(self, tenant, workbench_id, instance_id):
-        with self.sessions() as db:
-            db.execute(
-                update(MarketWorkbench)
-                .where(MarketWorkbench.tenant_id == tenant, MarketWorkbench.id == workbench_id)
-                .values(review_instance_id=int(instance_id))
-            )
-            db.commit()
+    @staticmethod
+    def _review_matches(row, version, snapshot):
+        return bool(
+            row
+            and version
+            and snapshot
+            and row.current_version_id == snapshot.get("version_id")
+            and version.digest == snapshot.get("digest")
+            and row.revision == snapshot.get("revision")
+            and row.publisher_user_id == snapshot.get("importer_user_id", snapshot.get("publisher_user_id"))
+        )
 
-    def set_review_state(self, tenant, workbench_id, state, reason=None):
+    def mark_pending_review(self, tenant, resource_id, publisher_user_id, *, version_id=None, digest=None):
         with self.sessions() as db:
-            db.execute(
-                update(MarketWorkbench)
-                .where(MarketWorkbench.tenant_id == tenant, MarketWorkbench.id == workbench_id)
-                .values(review_state=state, review_reason=(reason or None) and str(reason)[:512], updated_at=now())
-            )
+            row, version = self._review_rows(db, tenant, resource_id, lock=True)
+            if (
+                row is None
+                or version is None
+                or (version_id is not None and version.id != version_id)
+                or (digest is not None and version.digest != digest)
+            ):
+                raise LookupError("Market import changed; refresh and retry")
+            if row.review_state != "pending" or row.publisher_user_id != int(publisher_user_id):
+                row.review_state, row.review_reason, row.review_instance_id = "pending", None, None
+                row.publisher_user_id = int(publisher_user_id)
+                row.revision += 1
+                row.updated_at = now()
+                db.add(row)
+            snapshot = self._review_snapshot(row, version)
             db.commit()
+            return snapshot
+
+    def set_review_instance(self, tenant, resource_id, instance_id, *, snapshot=None, states=None):
+        with self.sessions() as db:
+            row, version = self._review_rows(db, tenant, resource_id, lock=True)
+            if (
+                row is None
+                or (states is not None and row.review_state not in states)
+                or (snapshot is not None and not self._review_matches(row, version, snapshot))
+            ):
+                return False
+            if row.review_instance_id == int(instance_id):
+                return True
+            if row.review_state != "pending" or row.review_instance_id is not None:
+                return False
+            row.review_instance_id = int(instance_id)
+            db.add(row)
+            db.commit()
+            return True
+
+    def set_review_state(self, tenant, resource_id, state, reason=None, *, instance_id, snapshot):
+        with self.sessions() as db:
+            row, version = self._review_rows(db, tenant, resource_id, lock=True)
+            if not self._review_matches(row, version, snapshot) or row.review_instance_id != int(instance_id):
+                return False
+            if row.review_state == state:
+                return True
+            if row.review_state != "pending":
+                return False
+            row.review_state, row.review_reason = state, (reason or None) and str(reason)[:512]
+            row.updated_at = now()
+            db.add(row)
+            db.commit()
+            return True
 
     def review_state_of(self, workbench_id):
         with self.sessions() as db:
@@ -579,6 +654,16 @@ class WorkbenchRepository:
         bound to this app. Re-publishing the same app keeps the binding.
         """
         with self.sessions() as db:
+            from bisheng.database.models.app import App
+
+            app = db.exec(select(App).where(App.tenant_id == tenant, App.id == app_id).with_for_update()).first()
+            if app is None:
+                raise WorkbenchConflictError("Cloud application not found")
+            binding = db.exec(
+                select(MarketWorkbench).where(MarketWorkbench.tenant_id == tenant, MarketWorkbench.app_id == app_id)
+            ).first()
+            if binding is not None and binding.id != workbench_id:
+                raise WorkbenchConflictError("WB-08: This application is already bound to another workbench")
             row = db.exec(
                 select(MarketWorkbench)
                 .where(MarketWorkbench.tenant_id == tenant, MarketWorkbench.id == workbench_id)
@@ -701,6 +786,8 @@ class WorkbenchRepository:
                     MarketWorkbenchVersion.tenant_id == tenant,
                     MarketWorkbench.id == workbench_id,
                     MarketWorkbench.current_version_id == version_id,
+                    MarketWorkbench.disabled == false(),
+                    MarketWorkbench.review_state == "approved",
                     MarketWorkbenchVersion.id == version_id,
                 )
             ).first()

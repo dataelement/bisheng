@@ -7,12 +7,12 @@ import pytest
 from fastapi import FastAPI
 from starlette.testclient import TestClient
 
-from bisheng.admin.domain.services.tenant_scope import TenantScopeService
+from bisheng.admin.application import request_admission
+from bisheng.api.router import router
 from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.middleware import admin_scope
 from bisheng.common.telemetry.tenant_scope import TelemetryReadScope
 from bisheng.core.context.tenant import get_admin_scope_tenant_id, tenant_execution_scope
-from bisheng.telemetry_search.api.router import router
 from bisheng.telemetry_search.domain.services.dashboard import DashboardService
 
 
@@ -21,20 +21,19 @@ from bisheng.telemetry_search.domain.services.dashboard import DashboardService
 def test_actual_dashboard_routes_use_selected_or_own_tenant(monkeypatch, endpoint, super_admin, selected, expected):
     # The real router supplies /telemetry/dashboard, rather than a test-only
     # route whose spelling could agree with an incorrect middleware prefix.
-    app = FastAPI()
-    app.include_router(router, prefix="/api/v1")
-    app.add_middleware(admin_scope.AdminScopeMiddleware)
+    app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
+    app.include_router(router)
+    request_admission.install_request_admission(app)
     app.dependency_overrides[UserPayload.get_login_user] = lambda: UserPayload.model_construct(
         user_id=7, user_name="test", tenant_id=6
     )
-    monkeypatch.setattr(admin_scope, "_decode_jwt_subject", lambda _: {"user_id": 7, "tenant_id": 6})
-    monkeypatch.setattr(admin_scope, "_check_is_global_super", AsyncMock(return_value=super_admin))
-    scope = AsyncMock(
-        return_value={"scope_tenant_id": selected if super_admin else 6, "source": "selected" if super_admin else "own"}
+    monkeypatch.setattr(
+        request_admission,
+        "authenticate_browser",
+        AsyncMock(return_value=SimpleNamespace(user_id=7, tenant_id=6, is_global_super=super_admin)),
     )
-    monkeypatch.setattr(TenantScopeService, "get_scope", scope)
-    redis = SimpleNamespace(aexpire_key=AsyncMock())
-    monkeypatch.setattr(admin_scope, "get_redis_client", AsyncMock(return_value=redis))
+    scope = AsyncMock(return_value=SimpleNamespace(tenant_id=selected, source="selected"))
+    monkeypatch.setattr(request_admission, "request_target", scope)
 
     async def inspect_scope(self, *args):
         current = TelemetryReadScope.from_current()
@@ -43,16 +42,23 @@ def test_actual_dashboard_routes_use_selected_or_own_tenant(monkeypatch, endpoin
     monkeypatch.setattr(DashboardService, "query_component_data", inspect_scope)
     monkeypatch.setattr(DashboardService, "get_dataset_field_enums", inspect_scope)
     with tenant_execution_scope(6), TestClient(app) as client:
-        client.cookies.set("access_token_cookie", "synthetic-jwt")
+        headers = {"X-Management-Tenant": str(selected)} if super_admin else {}
         if endpoint == "component":
-            response = client.post("/api/v1/telemetry/dashboard/component/query", json={"dashboard_id": 1})
+            response = client.post(
+                "/api/v1/telemetry/dashboard/component/query", json={"dashboard_id": 1}, headers=headers
+            )
         else:
             response = client.get(
-                "/api/v1/telemetry/dashboard/dataset/field/enums", params={"index_name": "mid_test", "field": "user_id"}
+                "/api/v1/telemetry/dashboard/dataset/field/enums",
+                params={"index_name": "mid_test", "field": "user_id"},
+                headers=headers,
             )
         assert response.status_code == 200
         assert response.json()["data"] == {"tenant_id": expected, "predicate": TelemetryReadScope(expected).es_filter()}
         assert response.headers["X-Management-Tenant"] == str(expected)
-        scope.assert_awaited_once_with(7, is_super=super_admin, for_write=False)
+        if super_admin:
+            scope.assert_awaited_once()
+        else:
+            scope.assert_not_awaited()
         assert get_admin_scope_tenant_id() is None
     assert not admin_scope._is_management_api_path("/api/v1/telemetry/dashboard-internal/query")

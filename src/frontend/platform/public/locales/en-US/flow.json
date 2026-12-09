@@ -223,7 +223,7 @@
   "tmpKnowledgeBaseNotSupportSingleNodeDebug": "Temporary knowledge base does not support single node debugging",
   "userInputContent": "User input content",
   "userAuthVerification": "User knowledge base access verification",
-  "userAuthVerificationTips": "When enabled, retrieval is filtered by the current user's own knowledge-base / knowledge-space permissions. When disabled, no permission check is applied — every bound knowledge base and space is searchable by all users.",
+  "userAuthVerificationTips": "When enabled, retrieval uses the runner’s current knowledge-base and knowledge-space permissions. When disabled, it uses the app creator’s current permissions. Knowledge is excluded after the creator loses access or their account is disabled.",
   "retrieverWeightSettings": "Retriever weight settings",
   "adjustWeightForVectorOrKeywordSearch": "Adjust the weight to prioritize either vector or keyword search.",
   "keyword": "Keyword",
@@ -477,7 +477,7 @@
       },
       "user_auth": {
         "label": "User knowledge permission check",
-        "help": "When enabled, retrieval is filtered by the current user's own knowledge-base / knowledge-space permissions. When disabled, no permission check is applied — every bound knowledge base and space is searchable by all users."
+        "help": "When enabled, retrieval uses the runner’s current knowledge-base and knowledge-space permissions. When disabled, it uses the app creator’s current permissions. Knowledge is excluded after the creator loses access or their account is disabled."
       },
       "sql_agent": {
         "label": "Database Configuration"

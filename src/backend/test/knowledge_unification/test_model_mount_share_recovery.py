@@ -1,5 +1,7 @@
 """An already-mounted child only resumes an actual unfinished same command."""
 
+from unittest.mock import AsyncMock
+
 import pytest
 import sqlalchemy as sa
 
@@ -34,6 +36,13 @@ async def test_only_real_unfinished_original_mount_share_can_bypass_already_moun
     share = await install_sharing(business, monkeypatch)
     mounted = ModelMountSharingApplication(share)
     monkeypatch.setattr(department_module, "get_async_db_session", factory)
+    # F005: the child's settings snapshot is complete, so only an unfinished share
+    # may bypass the conflict here; a retry that completes the snapshot is
+    # covered by test/tenant/test_mount_child_model_settings.py.
+    from bisheng.llm.application import child_model_snapshot
+
+    monkeypatch.setattr(child_model_snapshot, "amissing_model_keys", AsyncMock(return_value=[]))
+    monkeypatch.setattr(child_model_snapshot, "asnapshot_child_model_defaults", AsyncMock(return_value=[]))
     async with factory() as session:
         async with session.begin():
             await session.run_sync(lambda current: Department.__table__.create(current.connection(), checkfirst=True))

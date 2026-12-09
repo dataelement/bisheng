@@ -13,8 +13,6 @@ frontend / gateway can short-circuit on (403 for super-admin gate, 400
 for spec-level structural errors).
 """
 
-from typing import Optional
-
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 
@@ -87,6 +85,7 @@ async def mount_tenant(
             tenant_code=data.tenant_code,
             tenant_name=data.tenant_name,
             operator=login_user,
+            shared_server_ids=data.shared_server_ids,
         )
         # Explicit field projection — Tenant is a dataclass-like ORM and
         # these fields are always populated after a successful INSERT.
@@ -96,6 +95,8 @@ async def mount_tenant(
             'tenant_name': tenant.tenant_name,
             'parent_tenant_id': tenant.parent_tenant_id,
             'status': tenant.status,
+            # F005 AC-18: settings slots the admin still has to fill.
+            'model_settings_pending': await TenantMountService.amodel_settings_pending(tenant.id),
         }
         return resp_200(payload)
     except BaseErrorCode as e:
@@ -105,7 +106,7 @@ async def mount_tenant(
 @router.delete('/departments/{dept_id}/mount-tenant')
 async def unmount_tenant(
     dept_id: int,
-    data: Optional[UnmountTenantRequest] = None,
+    data: UnmountTenantRequest | None = None,
     login_user: UserPayload = Depends(UserPayload.get_admin_user),
 ):
     """v2.5.1 收窄到唯一路径：资源迁回 Root + Child 归档。

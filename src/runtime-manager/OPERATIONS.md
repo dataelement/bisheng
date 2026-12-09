@@ -58,7 +58,7 @@ python src/runtime-manager/tools/runtime_materials.py import-profile \
   --base-url https://bisheng.example --file runtime-profiles.json --set-defaults
 ```
 
-工具从安全环境变量 `BISHENG_MANAGEMENT_TOKEN` 读取当前自然人会话；不接受 SAK 代替新增管理权限。`--set-defaults` 先 GET 当前 generation，再 CAS 更新；导入同一修订同一内容幂等，改内容必须增 revision。默认变化只影响后续未冻结版本。
+工具从安全环境变量 `BISHENG_MANAGEMENT_TOKEN` 读取当前自然人会话，并要求通过 `BISHENG_MANAGEMENT_TENANT_ID` 明确指定本次管理租户；不读取账号共享的后台选择。不接受 SAK 代替新增管理权限。`--set-defaults` 先 GET 当前 generation，再 CAS 更新；导入同一修订同一内容幂等，改内容必须增 revision。默认变化只影响后续未冻结版本。
 
 客户自定义目录沿用相同结构。后台校验的是身份、修订、摘要和平台元数据；自定义镜像是否真的满足运行契约，必须由该镜像的提供者完成原生安装/启动测试，发布预检仍会拒绝实际不兼容的组合。
 

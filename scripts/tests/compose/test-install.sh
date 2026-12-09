@@ -12,11 +12,15 @@ die() { fail "$@"; }
 pass() { count=$((count + 1)); printf 'PASS: %s\n' "$*"; }
 contains() { grep -Fq -- "$2" "$1" || fail "Missing expected text in $1"; }
 absent() { ! grep -Fq -- "$2" "$1" || fail "Unexpected text in $1"; }
+no_pulls() { ! grep -Eq '(^|[[:space:]])pull([[:space:]]|$)' "$1" || fail 'Unexpected image pull'; }
 new_case() {
   CASE_ROOT="$(mktemp -d "${TEST_ROOT}/case.XXXXXX")"
   CASE_DIR="${CASE_ROOT}/docker"
   mkdir -p "$CASE_DIR" "${CASE_ROOT}/bin"
   for item in install.sh credentials.sh .env.example docker-compose.yml lib gateway nginx; do cp -R "${SCRIPT_DIR}/${item}" "$CASE_DIR/"; done
+  # Command-boundary fixture has no application topology bindings.
+  mkdir -p "$CASE_DIR/bisheng/config"
+  printf '# fixture topology\n' > "$CASE_DIR/bisheng/config/config.yaml"
   printf 'fixture-license\n' > "${CASE_ROOT}/license"
   cat > "${CASE_ROOT}/bin/docker" <<'DOCKER'
 #!/usr/bin/env bash
@@ -24,11 +28,14 @@ set -euo pipefail
 printf '%s\t' "$@" >> "$INSTALL_TEST_LOG"; printf '\n' >> "$INSTALL_TEST_LOG"
 if [[ "$*" = 'compose version' && "${INSTALL_TEST_LEGACY:-}" = yes ]]; then exit 1; fi
 if [[ "${1:-}" = container ]]; then exit 1; fi
+if [[ " $* " = *' config --images '* ]]; then printf 'fixture.local/loaded-image:test\n'; fi
 if [[ "${1:-}" = inspect ]]; then printf 'healthy\n'; fi
 # Direct `docker ps` means no running stack. Compose `ps` is the readiness probe,
 # which must see one container or the installer waits until timeout.
 if [[ "${1:-}" = compose && " $* " = *' ps '* ]]; then printf 'fixture-container\n'; fi
-if [[ "${1:-}" = exec ]]; then printf 'java\n'; fi
+if [[ "${1:-}" = exec ]]; then
+  if [[ "$*" = *'/api/license/status'* ]]; then printf 'ready\n'; else printf 'java\n'; fi
+fi
 if [[ "$*" = *'artifact publish'* ]]; then
   bundle=''; destination=''; previous=''
   for arg in "$@"; do
@@ -82,6 +89,7 @@ saved_credentials() {
   [[ -f "${CASE_DIR}/.env" ]] || cp "${CASE_DIR}/.env.example" "${CASE_DIR}/.env"
   mkdir -p "${CASE_ROOT}/bundle"
   printf '{"version": 1, "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}\n' > "${CASE_ROOT}/bundle/manifest.json"
+  cp "${CASE_DIR}/gateway/config/application.yml" "${CASE_ROOT}/bundle/gateway-application.yml"
   printf '{}\n' > "${CASE_ROOT}/keys.json"
   env_set "${CASE_DIR}/.env" BISHENG_CREDENTIALS_DIR "${CASE_ROOT}/bundle"
   env_set "${CASE_DIR}/.env" BISHENG_SECRET_KEYS_FILE "${CASE_ROOT}/keys.json"
@@ -92,6 +100,7 @@ run_install() {
   if PATH="${CASE_ROOT}/bin:$PATH" INSTALL_TEST_LOG="${CASE_ROOT}/calls" \
     INSTALL_TEST_PYTHON="${CASE_ROOT}/python-called" INSTALL_TEST_FAIL="${TEST_FAIL:-}" \
     INSTALL_TEST_LEGACY="${TEST_LEGACY:-}" INSTALL_TEST_EXPECTED_PASSWORD="${TEST_PASSWORD:-dataelem}" \
+    INSTALL_TEST_UNAME="${TEST_UNAME:-}" \
     /bin/bash "${CASE_DIR}/install.sh" "$@" </dev/null >"${CASE_ROOT}/out" 2>"${CASE_ROOT}/err"; then result=0; else result=$?; fi
 }
 ok() { [[ $result = 0 ]] || { cat "${CASE_ROOT}/err" >&2; fail 'Installer failed'; }; }
@@ -119,7 +128,7 @@ cmp <(grep -Ev "$runtime_keys" "${SCRIPT_DIR}/.env.example") <(grep -Ev "$runtim
 absent "${CASE_DIR}/.env" 'MINIO_ROOT_PASSWORD='
 [[ "$(ls -l "${CASE_DIR}/.env" | awk '{print substr($1, 1, 10)}')" = -rw------- ]] || fail 'Unsafe .env permissions'
 absent "${CASE_ROOT}/calls" $'login\t'
-absent "${CASE_ROOT}/calls" $'pull\t'
+no_pulls "${CASE_ROOT}/calls"
 absent "${CASE_ROOT}/calls" $'up\t'
 absent "${CASE_ROOT}/calls" $'egress\tverify'
 pass 'Prepare-only enables runtime with independent secrets, otherwise keeps the template, persists no credential placeholders, and starts nothing'
@@ -163,7 +172,7 @@ pass 'Existing registry credentials override defaults without shell evaluation o
 new_case
 TEST_FAIL=login run_install
 failed
-absent "${CASE_ROOT}/calls" $'pull\t'
+no_pulls "${CASE_ROOT}/calls"
 absent "${CASE_ROOT}/calls" $'up\t'
 contains "${CASE_ROOT}/err" 'CR镜像源登录失败'
 pass 'Failed registry login stops before pull or service changes'
@@ -188,18 +197,37 @@ pass 'Missing images stop before any service changes and never build source'
 new_case
 run_install --gateway --public-url https://example.invalid --prepare-only
 failed
-contains "${CASE_ROOT}/err" '尚未完成Gateway'
+contains "${CASE_ROOT}/err" 'license-file'
 absent "${CASE_ROOT}/calls" $'up\t'
-pass 'Gateway is refused before license handling until credential acceptance is finished'
+pass 'Gateway requires a readable license before changing service accounts'
 
 new_case
 saved_credentials
 gateway
-failed
-contains "${CASE_ROOT}/err" '尚未完成Gateway'
-absent "${CASE_ROOT}/calls" $'up\t'
+ok
+[[ "$(env_get "${CASE_DIR}/.env" COMPOSE_PROFILES)" = app-runtime,gateway ]] || fail 'Gateway profile missing'
+[[ "$(env_get "${CASE_DIR}/.env" BISHENG_PRO)" = true ]] || fail 'Commercial flag missing'
+contains "${CASE_ROOT}/calls" $'up\t-d\tgateway\t'
 [[ ! -f "${CASE_ROOT}/python-called" ]] || fail 'Host Python called'
-pass 'Gateway deployment stops before account changes'
+pass 'Gateway deploy uses the credential installer and starts before the final stack'
+
+new_case
+gateway --prepare-only
+ok
+nginx=$(env_get "${CASE_DIR}/.env" BISHENG_NGINX_CONF_DIR)
+contains "$nginx/default.conf" 'proxy_pass http://gateway:8080;'
+contains "$nginx/websocket.conf" 'proxy_pass http://gateway:8080;'
+for key in BISHENG_GATEWAY_HMAC_SECRET BISHENG_GATEWAY_DB_PASSWORD; do
+  value=$(env_get "${CASE_DIR}/.env" "$key")
+  [[ ${#value} = 64 ]] || fail 'Gateway identity missing'
+  absent "${CASE_ROOT}/out" "$value"
+done
+cp "${CASE_DIR}/.env" "${CASE_ROOT}/gateway-before"
+run_install --prepare-only
+ok
+cmp "${CASE_DIR}/.env" "${CASE_ROOT}/gateway-before" || fail 'Gateway identity or unchanged route path rotated'
+absent "${CASE_ROOT}/calls" $'up\t'
+pass 'Gateway prepare-only configures routes and preserves identities and mount paths on retry'
 
 new_case
 printf 'COMPOSE_PROFILES=gateway,app-runtime\nBISHENG_PRO=true\nBISHENG_GATEWAY_HMAC_SECRET=kept-secret\n' > "${CASE_DIR}/.env"
@@ -216,7 +244,7 @@ new_case
 run_install --ft --prepare-only
 ok
 [[ "$(env_get "${CASE_DIR}/.env" COMPOSE_PROFILES)" = app-runtime,ft ]] || fail 'FT profile missing'
-absent "${CASE_ROOT}/calls" $'pull\t'
+no_pulls "${CASE_ROOT}/calls"
 absent "${CASE_ROOT}/calls" $'up\t'
 env_set "${CASE_DIR}/.env" BISHENG_FT_IMAGE custom.example/ft:custom
 cp "${CASE_DIR}/.env" "${CASE_ROOT}/before"
@@ -262,5 +290,117 @@ for value in "quote'and\"double" 'trailing\' 'slash\and$literal${VALUE}'; do
   [[ "$(env_get "${CASE_DIR}/.env" ROUNDTRIP)" = "$value" ]] || fail 'Dotenv literal changed'
 done
 pass 'Dotenv content stays data and literal special characters round-trip'
+
+new_case
+run_install --offline --prepare-only
+ok
+absent "${CASE_ROOT}/calls" $'load\t'
+no_pulls "${CASE_ROOT}/calls"
+absent "${CASE_ROOT}/calls" $'up\t'
+pass 'Offline prepare-only retains the release structural-check contract without loading images'
+
+prepare_offline() {
+  local arch="$1"
+  printf '#!/bin/bash\nexec %q "$@"\n' "$(command -v python3)" > "${CASE_ROOT}/bin/python3"
+  cat > "${CASE_ROOT}/bin/uname" <<'EOF'
+#!/bin/bash
+if [[ "${1:-}" == -m ]]; then printf '%s\n' "${INSTALL_TEST_UNAME:-x86_64}"; exit 0; fi
+exec /usr/bin/uname "$@"
+EOF
+  printf '#!/bin/bash\nexit 0\n' > "${CASE_ROOT}/bin/zstd"
+  chmod +x "${CASE_ROOT}/bin/python3" "${CASE_ROOT}/bin/uname" "${CASE_ROOT}/bin/zstd"
+  printf '{"product":"bisheng","arch":"%s","images":[{"env":"BISHENG_BACKEND_IMAGE","service":"backend","ref":"cr.dataelem.com/dataelement/bisheng-backend:v3.1.0"}]}\n' "$arch" > "${CASE_ROOT}/manifest.json"
+  printf 'image-bytes\n' > "${CASE_ROOT}/images.tar.zst"
+  printf 'docker-archive\n' > "${CASE_ROOT}/docker.tar.gz"
+  if command -v sha256sum >/dev/null 2>&1; then
+    ( cd "$CASE_ROOT" && sha256sum manifest.json images.tar.zst docker.tar.gz > SHA256SUMS )
+  else
+    ( cd "$CASE_ROOT" && shasum -a 256 manifest.json images.tar.zst docker.tar.gz > SHA256SUMS )
+  fi
+}
+
+new_case
+prepare_offline arm64
+TEST_UNAME=x86_64 run_install --offline
+failed
+contains "${CASE_ROOT}/err" '离线包架构'
+absent "${CASE_ROOT}/calls" $'load\t'
+absent "${CASE_ROOT}/calls" $'config\t'
+pass 'Offline install rejects a different CPU architecture before load or compose'
+
+new_case
+prepare_offline amd64
+printf '0000000000000000000000000000000000000000000000000000000000000000  manifest.json\n' > "${CASE_ROOT}/SHA256SUMS"
+TEST_UNAME=x86_64 run_install --offline
+failed
+contains "${CASE_ROOT}/err" '离线包校验失败'
+absent "${CASE_ROOT}/calls" $'load\t'
+absent "${CASE_ROOT}/calls" $'up\t'
+pass 'Offline install stops when the bundle checksum fails'
+
+new_case
+prepare_offline amd64
+saved_credentials
+TEST_UNAME=x86_64 run_install --offline
+ok
+[[ "$(env_get "${CASE_DIR}/.env" BISHENG_BACKEND_IMAGE)" = cr.dataelem.com/dataelement/bisheng-backend:v3.1.0 ]] || fail 'Offline image ref was not written'
+secret="$(env_get "${CASE_DIR}/.env" BISHENG_RUNTIME_MANAGER_SECRET)"
+[[ ${#secret} = 64 ]] || fail 'Offline install dropped runtime secrets'
+contains "${CASE_ROOT}/calls" $'load\t'
+absent "${CASE_ROOT}/calls" $'login\t'
+no_pulls "${CASE_ROOT}/calls"
+contains "${CASE_ROOT}/calls" $'up\t--pull\tnever\t--no-build\t-d\t'
+awk '/load\t/ { load = NR } /config\t/ { config = NR } /up\t--pull\tnever\t--no-build\t-d\t$/ { up = NR } END { exit !(load && config > load && up > config) }' "${CASE_ROOT}/calls" || fail 'Offline order is not load, config, up'
+cp "${CASE_DIR}/.env" "${CASE_ROOT}/before"
+run_install --offline
+ok
+[[ "$(env_get "${CASE_DIR}/.env" BISHENG_RUNTIME_MANAGER_SECRET)" = "$secret" ]] || fail 'Repeated offline install rotated a secret'
+cmp "${CASE_DIR}/.env" "${CASE_ROOT}/before" || fail 'Repeated offline install rewrote .env'
+pass 'Offline install loads tags, skips login and pull, and keeps secrets on retry'
+
+new_case
+prepare_offline amd64
+python3 - "${CASE_ROOT}/manifest.json" <<'PY'
+import json, sys
+path = sys.argv[1]
+with open(path) as handle:
+    manifest = json.load(handle)
+manifest['files'] = [{'name': 'images.tar.gz'}, {'name': 'docker.tar.gz'}]
+with open(path, 'w') as handle:
+    json.dump(manifest, handle)
+PY
+gzip -c "${CASE_ROOT}/images.tar.zst" > "${CASE_ROOT}/images.tar.gz"
+rm "${CASE_ROOT}/images.tar.zst"
+if command -v sha256sum >/dev/null 2>&1; then
+  (cd "$CASE_ROOT" && sha256sum manifest.json images.tar.gz docker.tar.gz > SHA256SUMS)
+else
+  (cd "$CASE_ROOT" && shasum -a 256 manifest.json images.tar.gz docker.tar.gz > SHA256SUMS)
+fi
+printf '#!/bin/sh\necho "zstd must not be called" >&2\nexit 99\n' > "${CASE_ROOT}/bin/zstd"
+saved_credentials
+TEST_UNAME=x86_64 run_install --offline
+ok
+contains "${CASE_ROOT}/calls" $'load\t'
+no_pulls "${CASE_ROOT}/calls"
+pass 'Gzip offline packages load without calling zstd'
+
+new_case
+prepare_offline amd64
+saved_credentials
+TEST_UNAME=x86_64 gateway --offline
+ok
+contains "${CASE_ROOT}/calls" $'load\t'
+contains "${CASE_ROOT}/calls" $'up\t--pull\tnever\t--no-build\t-d\tgateway\t'
+no_pulls "${CASE_ROOT}/calls"
+absent "${CASE_ROOT}/calls" $'login\t'
+pass 'Offline Gateway uses already imported images and the same credential-aware installer'
+
+new_case
+printf 'COMPOSE_PROFILES=app-runtime,ft\n' > "${CASE_DIR}/.env"
+TEST_UNAME=x86_64 run_install --offline
+failed
+contains "${CASE_ROOT}/err" 'ft'
+absent "${CASE_ROOT}/calls" $'load\t'
+pass 'Offline install refuses an existing ft profile'
 
 printf '\n%s installer checks passed.\n' "$count"

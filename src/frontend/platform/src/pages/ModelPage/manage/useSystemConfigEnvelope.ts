@@ -11,8 +11,6 @@ interface UseEnvelopeResult<T> {
     config: T | null;
     loading: boolean;
     error: unknown;
-    inheritedFromRoot: boolean;
-    fallbackBlocked: boolean;
     reload: (options?: ReloadOptions) => Promise<SystemModelConfigEnvelope<T> | null>;
 }
 
@@ -23,8 +21,6 @@ export function useSystemConfigEnvelope<T = unknown>(
     const [error, setError] = useState<unknown>(null);
     const [config, setConfig] = useState<T | null>(null);
     const [loading, setLoading] = useState(true);
-    const [inheritedFromRoot, setInheritedFromRoot] = useState(false);
-    const [fallbackBlocked, setFallbackBlocked] = useState(false);
     const fetcherRef = useRef(fetcher);
     const mountedRef = useRef(true);
     const generationRef = useRef(0);
@@ -37,8 +33,6 @@ export function useSystemConfigEnvelope<T = unknown>(
             const env = await fetcherRef.current();
             if (!mountedRef.current || generation !== generationRef.current) return null;
             if (updateConfig) setConfig(env?.data ?? null);
-            setInheritedFromRoot(!!env?.inherited_from_root);
-            setFallbackBlocked(!!env?.fallback_blocked);
             setError(null);
             return env;
         } catch (cause: unknown) {
@@ -59,5 +53,5 @@ export function useSystemConfigEnvelope<T = unknown>(
         };
     }, [reload]);
 
-    return { config, loading, error, inheritedFromRoot, fallbackBlocked, reload };
+    return { config, loading, error, reload };
 }

@@ -35,7 +35,6 @@ jest.mock("~/components/Chat/attachments/MediaAttachmentChip", () => ({
   isMediaChipFile: () => false,
 }));
 jest.mock("~/components/Chat/Messages/Content/MessageImage", () => ({ MessageImage: () => null }));
-jest.mock("~/components/Chat/MemoryNotice", () => ({ MemoryNotice: () => null }));
 
 const CID = "c1";
 const question = (overrides: Partial<ChatMessage> = {}): ChatMessage => ({

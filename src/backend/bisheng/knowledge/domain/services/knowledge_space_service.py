@@ -27,7 +27,11 @@ from bisheng.approval.domain.services.knowledge_space_subscribe_scenario_handler
 from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.errcode import BaseErrorCode
 from bisheng.common.errcode.admin_scope import AdminScopeTenantRequiredError
-from bisheng.common.errcode.knowledge import KnowledgeOperationPlanChangedError, KnowledgeSpaceTagLibraryInvalidError
+from bisheng.common.errcode.knowledge import (
+    KnowledgeNoEmbeddingError,
+    KnowledgeOperationPlanChangedError,
+    KnowledgeSpaceTagLibraryInvalidError,
+)
 from bisheng.common.errcode.knowledge_space import (
     DepartmentKnowledgeSpacePrivateError,
     KnowledgeSpaceInvalidCursorError,
@@ -49,7 +53,6 @@ from bisheng.common.errcode.knowledge_space import (
     SpaceTagExistsError,
     SpaceTenantMismatchError,
 )
-from bisheng.common.errcode.llm import WorkbenchEmbeddingError
 from bisheng.common.errcode.permission import PermissionDeniedError, PermissionEnumerationIncompleteError
 from bisheng.common.models.space_channel_member import (
     MembershipStatusEnum,
@@ -1359,10 +1362,10 @@ class KnowledgeSpaceService(KnowledgeUtils):
                 await self._assert_space_creation_quota()
 
             if selected_model_id is None:
-                workbench_llm = await LLMService.get_workbench_llm(slots=("embedding_model.id",))
-                if not workbench_llm or not workbench_llm.embedding_model:
-                    raise WorkbenchEmbeddingError()
-                selected_model_id = workbench_llm.embedding_model.id
+                knowledge_llm = await LLMService.aget_knowledge_llm(slots=("embedding_model_id",))
+                if not knowledge_llm or not knowledge_llm.embedding_model_id:
+                    raise KnowledgeNoEmbeddingError()
+                selected_model_id = knowledge_llm.embedding_model_id
 
         # Defence-in-depth: a tenant with the feature flag off must not be able to
         # configure auto-tag by hand-crafting requests. Normalize before hashing
@@ -1400,7 +1403,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
                 initial_permissions=initial_permissions,
             )
         if selected_model_id is None:
-            raise WorkbenchEmbeddingError()
+            raise KnowledgeNoEmbeddingError()
 
         # Library-id needs the freshly minted knowledge.id when we are upserting
         # a private library, so defer the auto-tag fields until after insert.
@@ -1744,9 +1747,6 @@ class KnowledgeSpaceService(KnowledgeUtils):
         if self.prospective_grant_application is None:
             raise RuntimeError("F050 Prospective Grant application is not configured")
         await self._assert_space_creation_quota()
-        workbench_llm = await LLMService.get_workbench_llm(slots=("embedding_model.id",))
-        if not workbench_llm or not workbench_llm.embedding_model:
-            raise WorkbenchEmbeddingError()
         return (
             self.prospective_grant_application,
             await self._permission_actor(),
@@ -1970,7 +1970,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
                 auto_tag_library_id=desired_library_id,
                 auto_tag_custom_tags=desired_custom_tags,
                 user_id=self.login_user.user_id,
-                tenant_id=self.login_user.tenant_id,
+                tenant_id=space.tenant_id,
             )
             space.auto_tag_enabled = resolved_enabled
             space.auto_tag_library_id = resolved_library_id
@@ -2990,9 +2990,10 @@ class KnowledgeSpaceService(KnowledgeUtils):
             ) + len(targets)
 
             decision_started_at = perf_counter()
-            visible_map = await batch_check_verified_business_visible(
+            action_map = await batch_check_verified_business_actions(
                 actor=actor,
                 targets=targets,
+                actions=("visible",),
             )
             performance["decision_elapsed_ms"] = (
                 performance.get(
@@ -3004,7 +3005,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
             for resource_type, resource_ids in by_type.items():
                 for resource_id in resource_ids:
                     permissions[(resource_type, str(resource_id))] = (
-                        {"visible"} if visible_map.get((resource_type, str(resource_id)), False) else set()
+                        {"visible"} if "visible" in action_map.get((resource_type, str(resource_id)), ()) else set()
                     )
         else:
             # Compatibility path for callers that have only ids. The children
@@ -3012,15 +3013,14 @@ class KnowledgeSpaceService(KnowledgeUtils):
             for resource_type, resource_ids in by_type.items():
                 if not resource_ids:
                     continue
-                visible_map = await batch_check_business_visible(
-                    self.login_user,
+                action_map = await self._batch_actions(
                     resource_type=resource_type,
                     resource_ids=resource_ids,
-                    actor=actor,
+                    actions=("visible",),
                 )
                 for resource_id in resource_ids:
                     permissions[(resource_type, str(resource_id))] = (
-                        {"visible"} if visible_map.get(str(resource_id), False) else set()
+                        {"visible"} if "visible" in action_map.get(str(resource_id), ()) else set()
                     )
         visible_keys = {key for key, value in permissions.items() if value}
         visible = [
@@ -3875,6 +3875,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
             knowledge_id=knowledge_id,
             md5_=None if skip_content_dedup else import_result.content_hash,
             file_name=file_name,
+            current_versions_only=True,
         )
         content_duplicate = (
             None
@@ -4294,6 +4295,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
                     knowledge_id=knowledge_id,
                     md5_=prepared.md5,
                     file_name=prepared.original_file_name,
+                    current_versions_only=True,
                 )
                 if repeat_files and not skip_dedup:
                     db_file = KnowledgeService.stage_prepared_duplicate(prepared=prepared, repeat_files=repeat_files)
@@ -4560,7 +4562,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
             self._audit_space(
                 "upload_file",
                 str(knowledge_id),
-                "",
+                db_knowledge.name,
                 f"来源=知识空间；类型=文件夹；目录={len(dir_set)}；文件={len(results)}；结果=成功",  # noqa: RUF001
             )
         return results

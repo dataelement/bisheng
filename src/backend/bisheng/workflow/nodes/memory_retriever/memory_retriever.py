@@ -1,10 +1,12 @@
 """Workflow ``memory_retriever`` node (F132 design §4.2, AC-78–AC-86).
 
 Reads the run's ``chat_id`` and the ONLINE version's memory switch from the two
-read-only ``graph_state`` fields (filled by the Celery task, R5), resolves
+read-only ``graph_state`` fields (filled by the Celery task, R5; a canvas debug
+run has no ``chat_id`` and the draft graph's switch, R12), resolves
 enablement through ``MemoryGate`` and searches the current user's memory. It
-never writes memory and never writes turn records; the run log carries only the
-query and the number of returned items.
+never writes memory and never writes turn records; the run log shows the query
+and the retrieved items (AC-86). The runner is always the memory owner, and node
+logs are pushed to the runner only, never persisted.
 """
 
 from __future__ import annotations
@@ -84,7 +86,6 @@ class MemoryRetrieverNode(BaseNode):
         super().__init__(*args, **kwargs)
         self.limit = parse_limit(self.node_params.get("limit"))
         self._query = ""
-        self._count = 0
 
     def _resolve_query(self) -> str:
         template = PromptTemplateParser(template=_to_text(self.node_params.get("query")))
@@ -93,11 +94,9 @@ class MemoryRetrieverNode(BaseNode):
 
     def _run(self, unique_id: str) -> dict[str, Any]:
         self._query = self._resolve_query()
-        self._count = 0
         items: list[dict] = []
         if self._query:
             items = self._search(self._query)
-        self._count = len(items)
         return {OUTPUT_KEY: items}
 
     def _search(self, query: str) -> list[dict]:
@@ -106,14 +105,28 @@ class MemoryRetrieverNode(BaseNode):
         from bisheng.memory.domain.services.workflow_retrieval import retrieve_for_workflow
         from bisheng.utils.async_utils import run_async_safe
 
-        ctx = MemoryGate.resolve_sync(
-            self.graph_state.chat_id,
-            SCENE_WORKFLOW,
-            app_enabled=self.graph_state.memory_enabled,
-            app_id=self.workflow_id,
-            app_name=self.workflow_name,
-            actor_user_id=self.user_id,
-        )
+        if self.graph_state.chat_id:
+            ctx = MemoryGate.resolve_sync(
+                self.graph_state.chat_id,
+                SCENE_WORKFLOW,
+                app_enabled=self.graph_state.memory_enabled,
+                app_id=self.workflow_id,
+                app_name=self.workflow_name,
+                actor_user_id=self.user_id,
+            )
+        elif self.graph_state.memory_enabled:
+            # canvas debug run (AC-109): no session, read the debugger's own memory only
+            from bisheng.core.context.tenant import get_current_tenant_id
+
+            ctx = MemoryGate.resolve_user_sync(
+                get_current_tenant_id() or self.tenant_id,
+                int(self.user_id),
+                SCENE_WORKFLOW,
+                app_id=self.workflow_id,
+                app_name=self.workflow_name,
+            )
+        else:
+            ctx = None
         if ctx is None:
             # not registered, user switched memory off, or the workflow switch is off (AC-83)
             return []
@@ -121,10 +134,10 @@ class MemoryRetrieverNode(BaseNode):
         return run_async_safe(retrieve_for_workflow(ctx, query, self.limit), timeout=SEARCH_TIMEOUT_SECONDS)
 
     def parse_log(self, unique_id: str, result: dict) -> Any:
-        # query and count only, never item text (AC-86)
+        # bare keys: the run log labels them via node.memory_retriever.<key>.label (AC-86)
         return [
             [
-                {"key": f"{self.id}.query", "value": self._query, "type": "params"},
-                {"key": f"{self.id}.retrieved_count", "value": self._count, "type": "params"},
+                {"key": "query", "value": self._query, "type": "params"},
+                {"key": OUTPUT_KEY, "value": result[OUTPUT_KEY], "type": "params"},
             ]
         ]

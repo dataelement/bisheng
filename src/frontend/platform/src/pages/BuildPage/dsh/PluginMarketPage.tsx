@@ -28,6 +28,7 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
 import { InstallPolicySettings } from "./InstallPolicySettings";
+import { MarketArtifactDownload } from "./MarketArtifactDownload";
 import { WorkbenchMarketSection } from "./WorkbenchMarketSection";
 
 const MAX_UPLOAD = 512 * 1024 * 1024;
@@ -116,7 +117,7 @@ function TenantPluginMarket() {
     (data?.data ?? []).map((plugin) => plugin.id),
     ["manage_permission", "delete"],
   );
-  const can = (id: string, action: string) => isAdmin || hasResourceAction(actions, id, action);
+  const can = (id: string, action: string) => canManage && (isAdmin || hasResourceAction(actions, id, action));
 
   useEffect(() => {
     if (tenant !== null) return;
@@ -210,7 +211,7 @@ function TenantPluginMarket() {
       const result = await getMarketPlugin(id, tenant!);
       if (mounted.current) setDetail(result);
     } catch {
-      setError(true);
+      if (mounted.current) setError(true);
     }
   }
 
@@ -286,6 +287,7 @@ function TenantPluginMarket() {
       {canManage && installPolicyEditable && tenant !== null && (
         <InstallPolicySettings tenant={tenant} fields={["allow_third_party_plugins"]} />
       )}
+      {data?.read_only && <p className="text-sm text-muted-foreground">{t("readOnlyHint")}</p>}
       {error && (
         <div role="alert" className="text-red-600 flex items-center gap-3">
           {t("loadFailed")}
@@ -301,7 +303,7 @@ function TenantPluginMarket() {
           <table className="w-full text-sm text-left">
             <thead className="bg-muted">
               <tr>
-                {["name", "version", "platform", "origin", "status", "updated", ...(canManage ? ["actions"] : [])].map((key) => (
+                {["name", "version", "platform", "origin", "status", "updated", "actions"].map((key) => (
                   <th className="p-4" key={key}>
                     {t(key)}
                   </th>
@@ -323,23 +325,23 @@ function TenantPluginMarket() {
                     <OriginCell row={plugin} />
                     <StatusCell row={plugin} />
                     <td className="p-4">{new Date(`${plugin.updated_at}Z`).toLocaleString()}</td>
-                    {canManage && "revision" in plugin && <td className="p-4">
+                    <td className="p-4">
                       <div className="flex gap-2">
                         <Button variant="outlined" disabled={busy} onClick={() => void openDetail(plugin.id)} color="default">
                           {t("details")}
                         </Button>
-                        {can(plugin.id, "manage_permission") && (
+                        {"revision" in plugin && can(plugin.id, "manage_permission") && (
                           <Button variant="outlined" disabled={busy} onClick={() => setPermissionTarget(plugin)} color="default">
                             {t("permission:dialog.tabGrant")}
                           </Button>
                         )}
-                        {can(plugin.id, "delete") && (
+                        {"revision" in plugin && can(plugin.id, "delete") && (
                           <Button variant="outlined" color="danger" disabled={busy} onClick={() => remove(plugin)}>
                             {t("delete")}
                           </Button>
                         )}
                       </div>
-                    </td>}
+                    </td>
                   </tr>
                 );
               })}
@@ -449,7 +451,7 @@ function TenantPluginMarket() {
         </DialogContent>
       </Dialog>
       <Dialog
-        open={canManage && Boolean(detail)}
+        open={Boolean(detail)}
         onOpenChange={(open) => {
           if (!open && !busy) setDetail(null);
         }}
@@ -481,6 +483,8 @@ function TenantPluginMarket() {
                   </p>
                   <p className="whitespace-pre-wrap">{version.manifest.plugin.changelog}</p>
                   <p className="text-xs break-all">SHA-256: {version.digest}</p>
+                  {tenant !== null && !detail.disabled && detail.current_version_id === version.id &&
+                    <MarketArtifactDownload resource="plugins" id={detail.id} versionId={version.id} tenant={tenant} />}
                 </section>
               ))}
             </>

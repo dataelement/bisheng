@@ -58,29 +58,7 @@ class MarketRepository:
             )
             existing = db.exec(query).first()
             if existing:
-                plugin = (
-                    db.exec(
-                        select(MarketPlugin, MarketVersion.digest)
-                        .join(MarketVersion, MarketVersion.plugin_id == MarketPlugin.id)
-                        .where(
-                            MarketPlugin.tenant_id == tenant,
-                            MarketVersion.tenant_id == tenant,
-                            MarketVersion.id == existing.version_id,
-                        )
-                        .with_for_update()
-                    ).first()
-                    if existing.version_id
-                    else None
-                )
-                if existing.status == "failed" or (
-                    plugin
-                    and (
-                        plugin[0].deleted
-                        or plugin[0].disabled
-                        or plugin[0].current_version_id != existing.version_id
-                        or plugin[1] != digest
-                    )
-                ):
+                if existing.status in {"failed", "completed"}:
                     existing.status, existing.error = "validating", ""
                     existing.actor_id, existing.created_at = actor, now()
                     db.add(existing)
@@ -167,7 +145,18 @@ class MarketRepository:
         with self.sessions() as db:
             return self.version_preview(db, tenant, manifest["plugin"], digest)
 
-    def finish_import(self, tenant, task_id, manifest=None, size=0, error=""):
+    def import_candidates(self, tenant, manifest):
+        with self.sessions() as db:
+            rows = db.exec(
+                select(MarketPlugin).where(
+                    MarketPlugin.tenant_id == tenant, MarketPlugin.name == manifest["plugin"]["name"]
+                )
+            ).all()
+            return [row.model_dump() for row in rows]
+
+    def finish_import(
+        self, tenant, task_id, manifest=None, size=0, error="", *, review_required=False, allowed_resource_ids=None
+    ):
         with self.sessions() as db:
             task = db.exec(
                 select(MarketImport)
@@ -185,6 +174,8 @@ class MarketRepository:
                     .where(MarketPlugin.tenant_id == tenant, MarketPlugin.name == meta["name"])
                     .with_for_update()
                 ).first()
+                if plugin is not None and allowed_resource_ids is not None and plugin.id not in allowed_resource_ids:
+                    raise LookupError("Market item not found")
                 if plugin is None:
                     plugin = MarketPlugin(
                         tenant_id=tenant,
@@ -227,7 +218,10 @@ class MarketRepository:
                     elif overwrite:
                         version.digest, version.size, version.manifest = task.digest, size, manifest
                         db.add(version)
-                    if fresh or overwrite or plugin.deleted or plugin.disabled or plugin.current_version_id is None:
+                    changed = (
+                        fresh or overwrite or plugin.deleted or plugin.disabled or plugin.current_version_id is None
+                    )
+                    if changed:
                         plugin.deleted = False
                         version.published_once = True
                         db.add(version)
@@ -255,6 +249,14 @@ class MarketRepository:
                                 },
                             )
                         )
+                    state = "pending" if review_required else "approved"
+                    if plugin.review_state != state or plugin.review_instance_id is not None or review_required:
+                        plugin.review_state, plugin.review_reason, plugin.review_instance_id = state, None, None
+                        if review_required:
+                            plugin.publisher_user_id = task.actor_id
+                        if not changed:
+                            plugin.revision += 1
+                        db.add(plugin)
                     task.status, task.version_id = "completed", version.id
             db.add(task)
             db.commit()
@@ -343,62 +345,110 @@ class MarketRepository:
 
     # -- F008: employee imports go through approval ---------------------------
 
-    def review_snapshot(self, tenant, plugin_id):
-        """What the approval card shows: name, version and the manifest's permission declarations."""
-        with self.sessions() as db:
-            row = db.exec(
-                select(MarketPlugin).where(MarketPlugin.tenant_id == tenant, MarketPlugin.id == plugin_id)
-            ).first()
-            if row is None:
-                return None
-            version = db.exec(
+    @staticmethod
+    def _review_snapshot(row, version):
+        metadata = ((version.manifest or {}).get("plugin") or {}) if version else {}
+        permissions, warnings = list(metadata.get("permissions") or []), []
+        return {
+            "id": row.id,
+            "name": row.name,
+            "display_name": row.display_name,
+            "version": version.version if version else None,
+            "version_id": version.id if version else None,
+            "digest": version.digest if version else None,
+            "revision": row.revision,
+            "publisher_user_id": row.publisher_user_id,
+            "review_instance_id": row.review_instance_id,
+            "review_state": row.review_state,
+            "permissions": permissions,
+            "warnings": warnings,
+        }
+
+    def _review_rows(self, db, tenant, resource_id, *, lock=False):
+        statement = select(MarketPlugin).where(MarketPlugin.tenant_id == tenant, MarketPlugin.id == resource_id)
+        row = db.exec(statement.with_for_update() if lock else statement).first()
+        version = (
+            db.exec(
                 select(MarketVersion).where(
-                    MarketVersion.tenant_id == tenant, MarketVersion.id == row.current_version_id
+                    MarketVersion.tenant_id == tenant,
+                    MarketVersion.id == row.current_version_id,
+                    MarketVersion.plugin_id == row.id,
                 )
             ).first()
-            plugin_meta = ((version.manifest or {}).get("plugin") or {}) if version else {}
-            return {
-                "id": row.id,
-                "name": row.name,
-                "display_name": row.display_name,
-                "version": version.version if version else None,
-                "version_id": version.id if version else None,
-                "permissions": list(plugin_meta.get("permissions") or []),
-                "warnings": [],
-            }
+            if row
+            else None
+        )
+        return row, version
 
-    def mark_pending_review(self, tenant, plugin_id, publisher_user_id):
+    def review_snapshot(self, tenant, resource_id):
         with self.sessions() as db:
-            db.execute(
-                update(MarketPlugin)
-                .where(MarketPlugin.tenant_id == tenant, MarketPlugin.id == plugin_id)
-                .values(
-                    review_state="pending",
-                    review_reason=None,
-                    review_instance_id=None,
-                    publisher_user_id=int(publisher_user_id),
-                    updated_at=now(),
-                )
-            )
-            db.commit()
+            row, version = self._review_rows(db, tenant, resource_id)
+            return self._review_snapshot(row, version) if row else None
 
-    def set_review_instance(self, tenant, plugin_id, instance_id):
-        with self.sessions() as db:
-            db.execute(
-                update(MarketPlugin)
-                .where(MarketPlugin.tenant_id == tenant, MarketPlugin.id == plugin_id)
-                .values(review_instance_id=int(instance_id))
-            )
-            db.commit()
+    @staticmethod
+    def _review_matches(row, version, snapshot):
+        return bool(
+            row
+            and version
+            and snapshot
+            and row.current_version_id == snapshot.get("version_id")
+            and version.digest == snapshot.get("digest")
+            and row.revision == snapshot.get("revision")
+            and row.publisher_user_id == snapshot.get("importer_user_id", snapshot.get("publisher_user_id"))
+        )
 
-    def set_review_state(self, tenant, plugin_id, state, reason=None):
+    def mark_pending_review(self, tenant, resource_id, publisher_user_id, *, version_id=None, digest=None):
         with self.sessions() as db:
-            db.execute(
-                update(MarketPlugin)
-                .where(MarketPlugin.tenant_id == tenant, MarketPlugin.id == plugin_id)
-                .values(review_state=state, review_reason=(reason or None) and str(reason)[:512], updated_at=now())
-            )
+            row, version = self._review_rows(db, tenant, resource_id, lock=True)
+            if (
+                row is None
+                or version is None
+                or (version_id is not None and version.id != version_id)
+                or (digest is not None and version.digest != digest)
+            ):
+                raise LookupError("Market import changed; refresh and retry")
+            if row.review_state != "pending" or row.publisher_user_id != int(publisher_user_id):
+                row.review_state, row.review_reason, row.review_instance_id = "pending", None, None
+                row.publisher_user_id = int(publisher_user_id)
+                row.revision += 1
+                row.updated_at = now()
+                db.add(row)
+            snapshot = self._review_snapshot(row, version)
             db.commit()
+            return snapshot
+
+    def set_review_instance(self, tenant, resource_id, instance_id, *, snapshot=None, states=None):
+        with self.sessions() as db:
+            row, version = self._review_rows(db, tenant, resource_id, lock=True)
+            if (
+                row is None
+                or (states is not None and row.review_state not in states)
+                or (snapshot is not None and not self._review_matches(row, version, snapshot))
+            ):
+                return False
+            if row.review_instance_id == int(instance_id):
+                return True
+            if row.review_state != "pending" or row.review_instance_id is not None:
+                return False
+            row.review_instance_id = int(instance_id)
+            db.add(row)
+            db.commit()
+            return True
+
+    def set_review_state(self, tenant, resource_id, state, reason=None, *, instance_id, snapshot):
+        with self.sessions() as db:
+            row, version = self._review_rows(db, tenant, resource_id, lock=True)
+            if not self._review_matches(row, version, snapshot) or row.review_instance_id != int(instance_id):
+                return False
+            if row.review_state == state:
+                return True
+            if row.review_state != "pending":
+                return False
+            row.review_state, row.review_reason = state, (reason or None) and str(reason)[:512]
+            row.updated_at = now()
+            db.add(row)
+            db.commit()
+            return True
 
     def review_state_of(self, plugin_id):
         with self.sessions() as db:

@@ -217,6 +217,39 @@ async def require_action(actor, resource_type, repository, resource_id, action) 
         raise LookupError("Market item not found")
 
 
+async def importable_ids(actor, resource_type, repository, data) -> set[str] | None:
+    """Authorize existing import targets before storage or SQL changes; pin their ids for the write."""
+    if actor.admin:
+        return None
+    if resource_type == PLUGIN_RESOURCE_TYPE:
+        from bisheng.dsh_market.domain.bundle import validate_bundle
+
+        manifest = await run_in_threadpool(validate_bundle, data)
+    else:
+        from bisheng.dsh_market.domain.workbench_bundle import validate_workbench_bundle
+
+        manifest = await run_in_threadpool(validate_workbench_bundle, data)
+    rows = await run_in_threadpool(repository.import_candidates, actor.tenant_id, manifest)
+    own_pending = {
+        row["id"]
+        for row in rows
+        if row["publisher_user_id"] == int(actor.user_id) and row["review_state"] in {"pending", "rejected"}
+    }
+    managed = await _actionable_ids(actor, resource_type, [_record(row) for row in rows], MANAGE_ACTION)
+    if own_pending - managed:
+        runtime = await get_f048_runtime()
+        snapshots = await runtime.get_permission_snapshots(
+            tuple((int(actor.tenant_id), resource_type, ident) for ident in own_pending - managed)
+        )
+        own_pending = {
+            ident for ident in own_pending if snapshots.get((int(actor.tenant_id), resource_type, ident)) is None
+        }
+    ids = {row["id"] for row in rows}
+    if not ids.issubset(managed | own_pending):
+        raise LookupError("Market item not found")
+    return ids
+
+
 async def _employee_page(actor, resource_type, repository, candidates, page, size):
     records = [_record(row) for row in candidates]
     visible = await _visible_ids(actor, resource_type, records)

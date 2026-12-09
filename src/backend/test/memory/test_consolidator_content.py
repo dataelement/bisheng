@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 import pytest
 from sqlmodel import select
 
+from bisheng.chat_session.domain.schemas.user_message import serialize_user_question
 from bisheng.database.models.assistant import Assistant
 from bisheng.database.models.flow import Flow
 from bisheng.database.models.flow_version import FlowVersion
@@ -81,7 +82,7 @@ async def test_ac39_only_new_non_task_messages_are_read(memory_db, run, llm):
         "c1",
         messages=[
             ("question", "旧问题", False),
-            ("question", "我在华东区做售前", False),
+            ("question", serialize_user_question("我在华东区做售前", [], None), False),
             ("task", '{"task": "深度研究结果"}', True),
             ("agent_answer", json.dumps({"msg": "好的，记住了你的岗位"}), True),
         ],

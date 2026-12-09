@@ -165,11 +165,6 @@ export function KnowledgeDeletionDialog({ operation }: KnowledgeDeletionDialogPr
               {tr("close")}
             </Button>
           )}
-          {!view.dispatched && (
-            <Button variant="outlined" disabled={view.busy} onClick={operation.refresh}>
-              {tr("review")}
-            </Button>
-          )}
           {!view.readonly &&
             !view.force &&
             !view.dispatched &&

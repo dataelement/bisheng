@@ -30,8 +30,9 @@ import {
   type DepartmentMemberEditForm,
 } from "@/controllers/API/department"
 import { handleUiRequest, showApiError } from "@/controllers/request"
+import { userContext } from "@/contexts/userContext"
 import type { DepartmentMember, DepartmentTreeNode } from "@/types/api/department"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 interface OrganizationMemberEditDialogProps {
@@ -50,6 +51,9 @@ export function OrganizationMemberEditDialog({
   onSaved,
 }: OrganizationMemberEditDialogProps) {
   const { t } = useTranslation()
+  const { user: operator } = useContext(userContext)
+  const isSuperMember = member?.is_global_super || member?.roles.some(role => role.id === 1) ||
+    (member?.user_id === operator?.user_id && (operator?.is_global_super || operator?.role === "admin"))
   const selectLabels = useSelectLabels()
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -58,12 +62,14 @@ export function OrganizationMemberEditDialog({
   const [serverNicknameError, setServerNicknameError] = useState<string>()
   const savingRef = useRef(false)
   const loadRequestRef = useRef(0)
+  const saveConfirmRef = useRef<AbortController | null>(null)
   const nicknameError = form?.edit_mode === 'local_primary' ? validateNicknameChange(userName, form.user.user_name) : undefined
   const handleNicknameValue = (value: string) => { setUserName(value); setServerNicknameError(undefined) }
   const [groupSel, setGroupSel] = useState<Set<number>>(new Set())
   const [primaryRoles, setPrimaryRoles] = useState<Set<number>>(new Set())
   const [affRoleByDept, setAffRoleByDept] = useState<Record<string, Set<number>>>({})
   const [ctxRoles, setCtxRoles] = useState<Set<number>>(new Set())
+  const [revokedRoleIds, setRevokedRoleIds] = useState<Set<number>>(new Set())
   const [primaryDeptInternalId, setPrimaryDeptInternalId] = useState<number | null>(null)
   const [primaryAssignableList, setPrimaryAssignableList] = useState<
     { id: number; role_name: string }[]
@@ -77,6 +83,7 @@ export function OrganizationMemberEditDialog({
     setPrimaryRoles(new Set())
     setAffRoleByDept({})
     setCtxRoles(new Set())
+    setRevokedRoleIds(new Set())
     setPrimaryDeptInternalId(null)
     setPrimaryAssignableList([])
   }, [])
@@ -93,6 +100,7 @@ export function OrganizationMemberEditDialog({
         return
       }
       setForm(data)
+      setRevokedRoleIds(new Set())
       setUserName(data.user.user_name)
       setServerNicknameError(undefined)
       setGroupSel(new Set(data.current_group_ids))
@@ -133,7 +141,7 @@ export function OrganizationMemberEditDialog({
   useEffect(() => {
     if (open && member) void load().catch(showApiError)
     if (!open) resetLocal()
-    return () => { loadRequestRef.current += 1 }
+    return () => { loadRequestRef.current += 1; saveConfirmRef.current?.abort() }
   }, [open, member, load, resetLocal])
 
   const handlePrimaryDeptChange = useCallback(
@@ -248,14 +256,15 @@ export function OrganizationMemberEditDialog({
   }, [form, t])
 
   const handleSave = async () => {
-    if (!member || !form || form.user.user_id !== member.user_id || savingRef.current) return
-    if (nicknameError) return
+    if (!member || !form || form.user.user_id !== member.user_id || savingRef.current) return false
+    if (nicknameError) return false
     savingRef.current = true
     setSaving(true)
     try {
       if (form.edit_mode === "affiliate") {
         await applyDepartmentMemberEditApi(deptId, member.user_id, {
             ...(form.policy_editable !== false ? { context_role_ids: Array.from(ctxRoles) } : {}),
+            ...(revokedRoleIds.size ? { revoke_role_ids: Array.from(revokedRoleIds) } : {}),
           })
       } else {
         const affiliate_roles = (form.affiliate_rows ?? []).filter((row) => row.policy_editable !== false).map((row) => ({
@@ -275,19 +284,38 @@ export function OrganizationMemberEditDialog({
           ),
           primary_role_ids: Array.from(primaryRoles),
           affiliate_roles,
+          ...(revokedRoleIds.size ? { revoke_role_ids: Array.from(revokedRoleIds) } : {}),
         }
         await applyDepartmentMemberEditApi(deptId, member.user_id, body)
       }
       notification.open({ type: "success", title: String(t("prompt") ?? ''), description: String(t("bs:department.memberEditSaved") ?? '') })
       onSaved()
       onClose()
+      return true
     } catch (error) {
       if (isApiError(error) && [10608, 10614].includes(error.status_code ?? 0)) setServerNicknameError(error.message)
       showApiError(error)
+      return false
     } finally {
       savingRef.current = false
       setSaving(false)
     }
+  }
+
+  const handleSaveClick = () => {
+    if (!revokedRoleIds.size) { void handleSave(); return }
+    saveConfirmRef.current?.abort()
+    const controller = new AbortController()
+    saveConfirmRef.current = controller
+    bsConfirm({
+      variant: "destructive",
+      signal: controller.signal,
+      desc: t("bs:department.revokeAssignedRolesConfirm", {
+        roles: (form?.assigned_roles ?? []).filter(role => revokedRoleIds.has(role.id)).map(role => role.role_name).join(", "),
+      }),
+      okTxt: t("save"),
+      onOk: async close => { if (!controller.signal.aborted && await handleSave()) close() },
+    })
   }
 
   const renderRoleMultiSelect = (
@@ -465,6 +493,37 @@ export function OrganizationMemberEditDialog({
               </>
             )}
 
+            {form.assigned_roles?.some(role => !role.assignable) && (
+              <div className="space-y-2">
+                <Label>{t("bs:department.otherAssignedRoles")}</Label>
+                <p className="text-sm text-muted-foreground">{t("bs:department.retainedRolesHint")}</p>
+                {form.assigned_roles.filter(role => !role.assignable).map(role => (
+                  <div key={role.id} className="flex items-center justify-between gap-2 rounded border p-3">
+                    <div className="min-w-0 text-sm">
+                      <p className="break-words">{role.role_name}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {t(`bs:department.assignedRoleScope.${role.scope}`)}
+                        {role.department_scoped && ` · ${t("bs:department.assignedRoleDepartmentScoped")}`}
+                      </p>
+                      <p className="text-xs text-muted-foreground" aria-live="polite">
+                        {t(revokedRoleIds.has(role.id) ? "bs:department.assignedRolePendingRemoval" : "bs:department.assignedRoleNotAssignable")}
+                      </p>
+                      {!role.revocable && <p className="text-xs text-muted-foreground">{t("bs:department.assignedRoleRevokeReadonly")}</p>}
+                    </div>
+                    {role.revocable && form.policy_editable !== false && (
+                      <Button type="button" size="small" variant="text" color={revokedRoleIds.has(role.id) ? "default" : "danger"}
+                        disabled={saving} onClick={() => setRevokedRoleIds(prev => {
+                          const next = new Set(prev)
+                          if (next.has(role.id)) next.delete(role.id); else next.add(role.id)
+                          return next
+                        })}>
+                        {t(revokedRoleIds.has(role.id) ? "bs:department.undoAssignedRoleRemoval" : "bs:department.removeAssignedRole")}
+                      </Button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
             <p className="text-sm text-muted-foreground">{t("bs:department.personRoleBindingHint")}</p>
             {form.edit_mode === "affiliate" && form.policy_editable === false && (
               <p className="text-sm text-muted-foreground">{t("bs:department.foreignMembershipPolicyHint")}</p>
@@ -484,7 +543,7 @@ export function OrganizationMemberEditDialog({
         )}
         <DialogFooter className="flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            {form?.edit_mode === "local_primary" && (
+            {form?.edit_mode === "local_primary" && !isSuperMember && (
               <Button type="button" variant="solid" disabled={saving || loading} onClick={() => handleDeleteLocalMember()} color="danger">
                 {t("bs:department.deleteLocalMember")}
               </Button>
@@ -494,7 +553,7 @@ export function OrganizationMemberEditDialog({
             <Button variant="outlined" onClick={onClose} disabled={saving} color="default">
               {t("cancel")}
             </Button>
-            <Button onClick={() => void handleSave()} loading={saving} disabled={saving || loading || !form || form.user.user_id !== member?.user_id || (form.edit_mode === "affiliate" && form.policy_editable === false)}>
+            <Button onClick={handleSaveClick} loading={saving} disabled={saving || loading || !form || form.user.user_id !== member?.user_id || (form.edit_mode === "affiliate" && form.policy_editable === false)}>
               {t("save")}
             </Button>
           </div>

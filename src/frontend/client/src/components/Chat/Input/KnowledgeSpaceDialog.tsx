@@ -14,7 +14,7 @@ export function KnowledgeSpaceDialog(props: KnowledgePickerSelectionProps) {
       {...props}
       keyword={keyword}
       onKeywordChange={setKeyword}
-      groups={spaces.length ? [{ key: "visible", items: spaces }] : []}
+      spaces={spaces}
       isFetching={isFetching}
       isError={isError}
       onRetry={() => {

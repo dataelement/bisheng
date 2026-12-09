@@ -66,8 +66,16 @@ class DesktopAppsService:
             app = await self.repository.get(app_id)
             if app is None or app.state == "deleted" or int(app.tenant_id) != actor.tenant_id:
                 raise AppNotFoundError()
-            for action in actions:
-                await require_action(actor, resource_type="app", resource_id=app.id, action=action)
+            if getattr(app, "kind", "app") == "workbench":
+                from bisheng.app_runtime.domain.services.app_authorization_service import AppAuthorizationService
+                from bisheng.common.errcode.permission import PermissionDeniedError
+
+                granted = await AppAuthorizationService.management_actions(actor, [app])
+                if not set(actions).issubset(granted.get(app.id, frozenset())):
+                    raise PermissionDeniedError(reason="action_required", required_actions=list(actions))
+            else:
+                for action in actions:
+                    await require_action(actor, resource_type="app", resource_id=app.id, action=action)
             return actor, app
 
     async def page(self, principal, *, after=None):

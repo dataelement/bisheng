@@ -652,6 +652,7 @@ describe('revoked knowledge scope submission gate', () => {
         expect(mockSendRunMessage).not.toHaveBeenCalled();
         expect(result.current.messages).toEqual(originalMessages);
         expect(result.current.knowledgeAccessMessage).toBe('knowledgeAccess.revoked');
+        expect(mockToast).toHaveBeenCalledWith({ message: 'knowledgeAccess.revoked', status: 'warning' });
     });
 });
 

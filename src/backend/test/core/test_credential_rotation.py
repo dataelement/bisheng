@@ -11,7 +11,7 @@ from cryptography.fernet import Fernet
 from bisheng.core.config.credential_artifacts import bundle_native_files, write_confidential
 from bisheng.core.config.credential_bundle import prepare_bundle
 from bisheng.core.config.secret_crypto import CredentialConfigurationError, get_keyring
-from test.fixtures.runtime_secrets import RUNTIME_SECRETS_ENV
+from test.fixtures.runtime_secrets import RUNTIME_SECRETS, RUNTIME_SECRETS_ENV
 
 
 @pytest.fixture
@@ -36,9 +36,27 @@ def rotation_deployment(tmp_path, monkeypatch):
     inputs = tmp_path / "fresh.yaml"
     inputs.write_text(yaml.safe_dump(manifest))
     env = tmp_path / "deployment.env"
-    env.write_text("BISHENG_GATEWAY_HMAC_SECRET=\n" + RUNTIME_SECRETS_ENV + "COMPOSE_PROJECT_NAME=e2e-rotation\n")
-    env.chmod(0o600)
     root = Path(__file__).resolve().parents[4]
+    overridden = {
+        *RUNTIME_SECRETS,
+        "BISHENG_GATEWAY_HMAC_SECRET",
+        "COMPOSE_PROJECT_NAME",
+        "BS_MINIO_ACCESS_KEY",
+        "BS_MINIO_SECRET_KEY",
+    }
+    template = "\n".join(
+        line
+        for line in (root / "docker/.env.example").read_text().splitlines()
+        if line.partition("=")[0] not in overridden
+    )
+    env.write_text(
+        template
+        + "\nBISHENG_GATEWAY_HMAC_SECRET=\n"
+        + RUNTIME_SECRETS_ENV
+        + "COMPOSE_PROJECT_NAME=e2e-rotation\n"
+        + "BS_MINIO_ACCESS_KEY=\nBS_MINIO_SECRET_KEY=\n"
+    )
+    env.chmod(0o600)
     base = tmp_path / "bundle"
     prepare_bundle(
         config=root / "docker/bisheng/config/config.yaml",

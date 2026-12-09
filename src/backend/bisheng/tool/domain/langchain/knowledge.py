@@ -39,7 +39,9 @@ class KnowledgeRetrieverTool(BaseTool):
     vector_retriever: BaseRetriever | None = None
     elastic_retriever: BaseRetriever | None = None
     rerank: BaseDocumentCompressor | None = None
-    max_content: int = Field(default=15000, description="The max length of the combined document content.")
+    max_content: int | None = Field(
+        default=15000, description="The max length of the combined document content; None keeps every chunk."
+    )
     sort_by_source_and_index: bool = Field(default=False, description="Sort by document name & chunk index.")
     rrf_weights: list[float] = Field(default=None)
     rrf_remove_zero_score: bool = Field(default=False)
@@ -85,7 +87,7 @@ class KnowledgeRetrieverTool(BaseTool):
         same_file_id = set()
 
         for doc in finally_docs:
-            if doc_content_sum > self.max_content:
+            if self.max_content is not None and doc_content_sum > self.max_content:
                 break
             doc_content_sum += len(doc.page_content)
             same_file_id.add((doc.metadata.get("document_id"), doc.metadata.get("document_name")))

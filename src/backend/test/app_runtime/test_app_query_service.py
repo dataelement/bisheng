@@ -366,11 +366,24 @@ class TestVersionsAndList:
         assert versions[0]["is_pending"] is True and versions[1]["is_current"] is True
         assert all(not name.startswith("switch") and not name.startswith("rollback") for name in dir(AppQueryService))
 
-    async def test_version_list_reports_the_workbench_package_version(self, app_db, app_factory, app_owner):
+    async def test_version_list_reports_the_workbench_package_version(
+        self, app_db, app_factory, app_owner, monkeypatch
+    ):
         """F009 — a cloud workbench release carries the package name / version the
         pipeline recorded; an ordinary application (or an older record) reports None."""
+        from unittest.mock import AsyncMock
+
         from bisheng.app_runtime.domain.services.app_query_service import AppQueryService
         from bisheng.database.models.app_version import VERSION_KIND_ITERATION, AppVersion, AppVersionDao
+
+        # This read-model test seeds versions, with F048 and approval projections at their boundaries.
+        monkeypatch.setattr(
+            "bisheng.app_runtime.domain.services.app_authorization_service.check_business_action",
+            AsyncMock(return_value=True),
+        )
+        monkeypatch.setattr(
+            "bisheng.app_publish.application.version_review.version_approval_states", AsyncMock(return_value={})
+        )
 
         app, _first = await app_factory(state=AppState.ONLINE.value)
         async with app_db() as session:

@@ -6,7 +6,15 @@ import aiofiles
 from langchain_core.tools import BaseTool, StructuredTool
 from pydantic import BaseModel, Field
 
-from bisheng_langchain.linsight.utils import format_size
+
+
+def format_size(size_bytes):
+    """将字节大小格式化为人类可读形式"""
+    for unit in ['B', 'KB', 'MB', 'GB', 'TB']:
+        if size_bytes < 1024.0:
+            return f"{size_bytes:.2f} {unit}"
+        size_bytes /= 1024.0
+    return f"{size_bytes:.2f} PB"
 
 
 class FileToolInput(BaseModel):

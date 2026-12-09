@@ -87,6 +87,7 @@ interface SelectVarProps {
     multip?: boolean;
     value?: string[];
     children?: import('react').ReactNode;
+    onBeforeOpen?: () => void;
     onSelect?: (node: { id: string; name: string }, variable: { value: string; label: string }, inputOpen?: boolean) => void;
     onCheck?: (checked: boolean, tasks: unknown[]) => void;
     className?: string;
@@ -96,18 +97,18 @@ const SelectVar = forwardRef<SelectVarHandle, SelectVarProps>(({
     nodeId,
     align = "left",
     findInputFile = false, // 只展示input节点file_image变量(视觉表单项使用)
-    itemKey, multip = false, value = [], children, onSelect, onCheck, className = '' }, ref) => {
+    itemKey, multip = false, value = [], children, onBeforeOpen, onSelect, onCheck, className = '' }, ref) => {
     const [open, setOpen] = useState(false)
     const { flow } = useFlowStore()
     const [select, setSelect] = useState(['', ''])
 
     const inputOpenRef = useRef(false)
-    useImperativeHandle(ref, () => ({
-        open(inputOpen) {
-            inputOpenRef.current = !!inputOpen
-            setOpen(true)
-        }
-    }));
+    const openMenu = (inputOpen = false) => {
+        inputOpenRef.current = inputOpen;
+        onBeforeOpen?.();
+        setOpen(true);
+    };
+    useImperativeHandle(ref, () => ({ open: openMenu }));
 
     const getNodeDataByTemp = (temp) => {
         // const hasChild = temp.group_params.some(group =>
@@ -433,9 +434,8 @@ const SelectVar = forwardRef<SelectVarHandle, SelectVarProps>(({
         onCheck(checked, tasks);
     };
 
-    return <Select open={open} onOpenChange={setOpen} >
+    return <Select open={open} onOpenChange={(next) => next ? openMenu() : setOpen(false)} >
         <SelectTrigger
-            onClick={() => inputOpenRef.current = false}
             showIcon={false}
             className={cname('group shrink min-w-0 p-0 h-auto data-[placeholder]:text-inherit border-none bg-transparent shadow-none outline-none focus:shadow-none focus:outline-none focus:ring-0', className)}>
             {children}

@@ -18,6 +18,12 @@ def _integer(value) -> bool:
     return type(value) is int and value >= 0
 
 
+def model_name_for(model_id: str, calls) -> str:
+    """A missing label on one call must not hide another call's known label."""
+    unknown = f"unknown_model:{model_id}"
+    return next((row["model_name"] for row in calls if row.get("model_name") and row["model_name"] != unknown), unknown)
+
+
 def _safe(value: int) -> int:
     if value > MAX_SAFE_INTEGER:
         raise UsageQueryBudgetExceededError("Usage totals exceed JSON integer precision.")
@@ -134,7 +140,7 @@ def reduce_usage(facts: dict[str, list[dict]], metrics: list[str], start_ms: int
             models[str(row.get("model_id", "unknown"))].append(row)
         for model_id, calls in sorted(models.items()):
             model_value, breakdown, _ = _token_values(calls)
-            name = next((row.get("model_name") for row in calls if row.get("model_name")), f"unknown_model:{model_id}")
+            name = model_name_for(model_id, calls)
             result.token_models.append(
                 {"model_id": model_id, "model_name": name, "tokens": model_value, "token_breakdown": breakdown}
             )

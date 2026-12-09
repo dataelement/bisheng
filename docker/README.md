@@ -2,6 +2,8 @@
 
 2026-11-14验收说明：原入口逐项改密及重复部署已在192.168.106.166独立全栈验证，登录、知识文件上传下载检索、权限和Worker回归通过。验收增量镜像仅本地构建，未发布到现有标签；DM与完整交付待验。详见[验证记录](../features/v3.1.0-beta2/003-middleware-credential-security/verification.md#11-原入口逐项改密增量验收2026-11-1314)。Redis秘密文件降权读取由配套入口自动处理，不需要运维手工修改权限。
 
+联网电脑下载、拷贝至隔离服务器部署，使用统一 `deploy.sh download/install`，见[离线包部署使用说明](offline-install.md)。
+
 需要已启动的 Docker 和 Docker Compose。推荐 Compose V2；也支持具备 profiles 和完成依赖能力的 `docker-compose`。
 
 从代码根目录执行：
@@ -24,15 +26,19 @@ bash docker/install.sh --gateway \
   --public-url http://服务器IP:3001
 ```
 
-Gateway 与基础服务位于同一个 Compose 文件，通过 `gateway` profile 启用。脚本配置 license、共享密钥、数据库初始化及 Nginx 的 API/WebSocket 转发。没有 license 文件路径则跳过 Gateway；提供了不存在、不可读或空文件则停止。license 的有效性和期限由 Gateway 校验。
+Gateway 与基础服务位于同一个 Compose 文件，通过 `gateway` profile 启用。脚本配置 license、共享密钥、数据库初始化及 Nginx 的 API/WebSocket 转发。显式启用时必须提供可读、非空的 license；交互终端缺少路径时提示输入，非交互缺失则停止。安装器等待 Gateway 授权状态接口就绪，许可无效或过期时不会报告部署成功。
 
 后续重复执行会保留 `.env` 中的 Gateway 配置。使用 `--no-gateway` 可恢复直接转发；该选项不会删除数据，也不停止已经运行的 Gateway。
 
-### Gateway 1.9.3 与数据库初始化
+### Gateway 2.0.0 与数据库初始化
 
-Compose 默认 Gateway 镜像为 `cr.dataelem.com/dataelement/gateway:v1.9.3`，
+Compose 默认 Gateway 镜像为 `cr.dataelem.com/dataelement/gateway:v2.0.0`，
 版本在 `.env.example` 的 `BISHENG_GATEWAY_IMAGE` 中配置。已有部署不会被安装脚本
 自动覆盖，升级时先将 `docker/.env` 中的该变量改为上述镜像。
+
+本次对照 Gateway `v2.0.0`（`169daec0`）核对配置及 SQL。已使用完整 1.9.3
+结构的数据库无需额外执行 2.0.0 增量 SQL；旧部署仍需按下文补齐历史表和索引。
+Helm 同步使用 2.0.0 镜像及 SQL/配置契约，新安装与 Compose 使用相同的 8 张表。
 
 Gateway 使用独立的 `bisheng_gateway` 数据库。MySQL 需为 **8.0.16 或更新版本**；
 MySQL 5.7 不支持 DSH outbox 查询使用的窗口函数。新安装的 `gateway-db-init`
@@ -48,11 +54,11 @@ MySQL 5.7 不支持 DSH outbox 查询使用的窗口函数。新安装的 `gatew
 若只缺两张 DSH 表，可单独执行
 [gateway/f111_dsh_content_safety_mysql.sql](gateway/f111_dsh_content_safety_mysql.sql)。
 该脚本仅创建缺失表，不修改已有数据，也不会修复已有表的字段或索引差异。
-同栈 MySQL 可在代码根目录执行以下命令补表（示例密码沿用 Compose 模板；若已改密码需同步调整）：
+同栈 MySQL 可在代码根目录执行以下命令补表，读取安装器生成的受限客户端凭据文件，无需在命令中填写 root 密码：
 
 ```bash
 docker compose --env-file docker/.env -f docker/docker-compose.yml exec -T \
-  -e MYSQL_PWD=1234 mysql mysql -u root bisheng_gateway \
+  mysql mysql --defaults-extra-file=/run/secrets/mysql-client.cnf --host=127.0.0.1 bisheng_gateway \
   < docker/gateway/f111_dsh_content_safety_mysql.sql
 ```
 
@@ -75,17 +81,51 @@ docker compose --profile gateway logs --tail=100 gateway-db-init gateway
 
 若初始化容器失败，先修复初始化错误，成功后再启动 Gateway。仅更换镜像不会修复已有表结构。
 
-DSH 检测开关为 `dsh.content-safety.enabled`。仅设为 `false` 不会停止历史安全事件投递：
+BS Client 检测开关为 `bs_client.content-safety.enabled`，旧 `dsh` 根配置仍兼容。
+Gateway 2.0.0 镜像内置配置默认开启检测，但本仓库 Compose/Helm 模板显式关闭，
+沿用原部署行为。启用前须设置稳定的 `backend-namespace`、`source-id`，并与后端
+共用 `bisheng.gateway-hmac-secret`，同时确认两张安全检测表已初始化。同一后端
+各副本共用 namespace，source-id 标识这套 Gateway 部署。自定义 Helm ConfigMap
+也需明确配置该开关，避免继承镜像内置的启用状态却缺少部署标识。
+
+新旧根节点整块选择：同一配置源中 `bs_client` 优先，不能混用两者的字段；
+外部旧 `dsh` 配置仍优先于镜像内置配置。已有凭据包中的 `gateway-application.yml`
+会保留，更新源码模板不会自动覆盖它；需按原凭据维护流程更新实际挂载文件并重启。
+仅设为 `false` 不会停止历史安全事件投递：
 当 `backend-namespace`、`source-id` 和共享 HMAC 均已配置时，后台仍会访问 outbox 表。
 出现 `BadSqlGrammarException`、`DSH outbox delivery unavailable code=claim_failed` 时，
 先检查 MySQL 版本、outbox 表及字段是否齐全，再结合底层 SQL 异常定位。
+
+原 `bisheng.license` 字符串和共享 HMAC 配置继续兼容，无需因升级改成文件授权。
+看板统计默认关闭，单纯升级 Gateway 无需新增统计库配置或迁移历史统计数据；
+如要启用，按 Gateway 项目的 `docs/dashboard-module.md` 单独配置和接管。
 
 
 ## 镜像与部署配置
 
 所有镜像地址集中在 `.env.example`，默认使用 `cr.dataelem.com`。需要修改镜像时，先执行 `bash docker/install.sh --prepare-only`，编辑生成的 `.env` 中完整的 `*_IMAGE` 地址，再执行安装脚本。下载源码不会重新构建镜像。
 
-ARM 主机需要将每个启用服务的镜像替换为兼容 ARM 的 tag 或多架构镜像。Gateway 需使用经确认兼容 ARM 的版本，通过 `BISHENG_GATEWAY_IMAGE` 指定。Socket proxy 的 AMD64 tag 为 `0.3.0`，ARM64 部署需设置 `DOCKER_SOCKET_PROXY_IMAGE=cr.dataelem.com/tecnativa/docker-socket-proxy:0.3.0-arm64`；沙箱必须使用可用的对应架构镜像。
+目标机不能访问镜像仓库时，先在能访问 Nexus 的机器下载离线包并校验，再拷到目标机。外层 tar 解开后先校验，再解出 `docker/`：
+
+```bash
+sha256sum -c SHA256SUMS
+tar xzf docker.tar.gz
+bash docker/install.sh --offline
+```
+
+`--offline` 导入基础镜像并设置禁止拉取策略，继续复用凭据准备和就绪检查。需要 Gateway 时优先使用 [统一离线入口](offline-install.md) 的 `deploy.sh install --gateway`，它会先导入并固定随包 Gateway 镜像；直接调用 `install.sh --offline --gateway` 则需要提前将匹配镜像导入本地。FT 不在基础包内。新包使用 gzip 压缩镜像，目标机需要 `gzip`；旧版 zstd 包仍需 `zstd`。
+
+ARM 主机需要将每个启用服务的镜像替换为兼容 ARM 的 tag 或多架构镜像。Gateway 的 CR 镜像按架构发布，ARM64 部署设置 `BISHENG_GATEWAY_IMAGE=cr.dataelem.com/dataelement/gateway:v2.0.0-arm64`。Socket proxy 的 AMD64 tag 为 `0.3.0`，ARM64 部署需设置 `DOCKER_SOCKET_PROXY_IMAGE=cr.dataelem.com/tecnativa/docker-socket-proxy:0.3.0-arm64`；沙箱必须使用可用的对应架构镜像。
+
+## OnlyOffice 报告编辑的 JWT 配置
+
+使用报告编辑时，OnlyOffice 的 `JWT_ENABLED` 应设为 `"true"`，`JWT_SECRET` 与毕昇系统配置中的 `office_jwt_secret` 保持一致。
+
+`docker-compose-office.yml` 挂载 `office/config/local-production-linux.json`，仅对以 `/api/v1/report/callback` 或 `/api/v1/workflow/report/callback` 结尾的回调地址发送出站 JWT。规则兼容不同域名、IP、端口、部署路径前缀及回调查询参数。其他出站请求（包括文档下载）不附加 Bearer 头，避免与 MinIO 预签名 URL 的认证冲突；编辑器和命令接口的 JWT 校验继续保留。
+
+已有部署需合并这一文件挂载；自定义 `DOCKER_VOLUME_DIRECTORY` 时，先将覆盖文件复制到该目录的 `office/config/local-production-linux.json`。文件缺失会直接报错，不会自动创建同名目录。保留现有 `local.json`、密钥、插件及全部数据卷；覆盖文件只包含出站 URL 规则，不包含凭据。OnlyOffice 初始化会调整配置文件属主，因此该挂载保留可写。
+
+配置更新后只重建 `office` 服务，沿用原 Compose 项目与数据卷。验收需覆盖新建、导入、打开已有报告，以及编辑、保存后重新打开；同时确认回调签名校验仍然生效。回退时撤销该覆盖文件的挂载并重新加载原配置。
 
 ## 模型微调 bisheng-ft（可选）
 
@@ -162,9 +202,9 @@ docker compose logs gateway
 
 首次运行 install.sh 为各运行时身份生成不同随机密钥，重跑不会轮换。关闭 Vibe 时将实际 YAML 的 `app_runtime.enabled` 改为 false，并从 `.env` 的 `COMPOSE_PROFILES` 移除 app-runtime；保留数据。仅修改 profile 不会修改用户自管 YAML。沙箱按现有 endpoints/执行器配置关闭，已有会话的停用需要单独安排。
 
-模板服务 tag 跟随 v3.1.0-alpha1-fix2，实际安装需使用包含本次变更的后端/运行时发行镜像。源码验证不表示镜像已构建、已推送或线上已更新。
+模板服务 tag 跟随 v3.1.0，实际安装需使用包含本次变更的后端/运行时发行镜像。源码验证不表示镜像已构建、已推送或线上已更新。
 
-## 中间件凭据配置（v3.1.0-alpha1-fix2）
+## 中间件凭据配置（v3.1.0）
 
 仍使用本文开头的原命令。首次在同一安装过程中输入并确认密码；密钥、加密配置、组件凭据文件和版本参数由安装器自动管理。再次执行逐项选择是否改密，直接回车保留；选中项按提示隐藏输入并确认维护。失败修复后仍用原命令续跑，无需手动执行 keygen/prepare 或填写 bundle/key/revision。
 
@@ -174,7 +214,7 @@ docker compose logs gateway
 
 正常部署与失败处理见 [HTML 运维手册](中间件凭据运维手册.html)。无人值守仅需由自动化平台在 `.env` 配置 `BISHENG_CREDENTIAL_INPUTS_FILE` 指向受限密码文件清单，执行命令不变。辅助 `credentials.sh` 的显式路径参数保留用于专项维护。
 
-应用配置中的受管密码字段加密保存，原生中间件文件以受限明文挂载。主密钥不写入代码或镜像，不可对所有人放开。普通部署账号需要 Docker 授权和文件访问权；rootless 和 Gateway 当前明确拒绝或不在通过范围。本次不修改 Helm Chart。Milvus 原生内部消息中的 Base64 凭据按用户确认保留例外，不视为加密。标准新装 ES 为单机 HTTP 策略；集群、TLS、外部组件和多节点按专项方案验证。
+应用配置中的受管密码字段加密保存，原生中间件文件以受限明文挂载。主密钥不写入代码或镜像，不可对所有人放开。普通部署账号需要 Docker 授权和文件访问权；rootless 仍明确拒绝。Gateway 使用相同安装入口，读取受限配置中的 Redis 凭据和 MySQL 客户端文件；业务账号密码和 HMAC 密钥按已有 `.env` 约定生成并保留，重复部署不隐式修改既有 Gateway 数据库账号。本次不修改 Helm Chart。Milvus 原生内部消息中的 Base64 凭据按用户确认保留例外，不视为加密。标准新装 ES 为单机 HTTP 策略；集群、TLS、外部组件和多节点按专项方案验证。
 
 ### 重新部署时修改密码
 

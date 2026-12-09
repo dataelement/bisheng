@@ -70,7 +70,7 @@ backend:
   replicaCount: 1
   image:
     repository: dataelement/bisheng-backend
-    tag: v3.1.0-alpha1-fix2
+    tag: v3.1.0
     digest: ''
     pullPolicy: IfNotPresent
   resources:
@@ -116,7 +116,7 @@ worker:
   replicaCount: 1
   image:
     repository: dataelement/bisheng-backend
-    tag: v3.1.0-alpha1-fix2
+    tag: v3.1.0
     digest: ''
     pullPolicy: IfNotPresent
   resources:
@@ -145,7 +145,7 @@ linsight:
   replicaCount: 1
   image:
     repository: dataelement/bisheng-backend
-    tag: v3.1.0-alpha1-fix2
+    tag: v3.1.0
     digest: ''
     pullPolicy: IfNotPresent
   resources:
@@ -175,7 +175,7 @@ beat:
   replicaCount: 1
   image:
     repository: dataelement/bisheng-backend
-    tag: v3.1.0-alpha1-fix2
+    tag: v3.1.0
     digest: ''
     pullPolicy: IfNotPresent
   resources:
@@ -203,7 +203,7 @@ frontend:
   replicaCount: 1
   image:
     repository: dataelement/bisheng-frontend
-    tag: v3.1.0-alpha1-fix2
+    tag: v3.1.0
     digest: ''
     pullPolicy: IfNotPresent
   resources:
@@ -633,7 +633,7 @@ gateway:
   enabled: false
   image:
     repository: cr.dataelem.com/dataelement/gateway
-    tag: v1.8.0
+    tag: v2.0.0
     digest: ''
     pullPolicy: IfNotPresent
   service:
@@ -641,7 +641,7 @@ gateway:
   license:
     existingSecret: ''
     key: license
-  contractVersion: 1.8.0
+  contractVersion: 2.0.0
   config:
     existingConfigMap: ''
   database:
@@ -674,7 +674,7 @@ sandbox:
   nameOverride: code-runner
   image:
     repository: dataelement/bisheng-sandbox
-    tag: v3.1.0-alpha1-fix2
+    tag: v3.1.0
     pullPolicy: IfNotPresent
     digest: ''
   imagePullSecrets: []

@@ -23,7 +23,6 @@ it('acknowledges a committed write once when the following refresh fails', async
   mocks.load.mockResolvedValueOnce({ data: { models: [{ id: '9', displayName: 'Chat' }], embedding_model: { id: '1' } } }).mockRejectedValue(failure);
   mocks.save.mockResolvedValue(undefined);
   const client = createPlatformQueryClient();
-  const invalidate = vi.spyOn(client, 'invalidateQueries');
   render(<QueryClientProvider client={client}><WorkbenchModel data={[]} onBack={vi.fn()} /></QueryClientProvider>);
   const save = await screen.findByRole('button', { name: 'model.save' });
   await waitFor(() => expect(save).toBeEnabled());
@@ -33,8 +32,6 @@ it('acknowledges a committed write once when the following refresh fails', async
   expect(mocks.save).toHaveBeenCalledTimes(1);
   expect(mocks.toast).toHaveBeenCalledWith({ type: 'success', message: 'model.saveSuccess' });
   expect(mocks.notice).toHaveBeenCalledWith(failure);
-  expect(invalidate).toHaveBeenCalledWith({ queryKey: ['system-model-settings'] });
-  expect(invalidate).toHaveBeenCalledWith({ queryKey: ['system-model-settings-impact'] });
   expect(client.getQueryData(['linsightModelEnvelope', managementRequestScope()])).toMatchObject({ data: { embedding_model: { id: '1' } } });
   client.clear();
 });

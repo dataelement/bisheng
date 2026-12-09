@@ -254,8 +254,8 @@ const variantStyles = {
  * F132: memory tool events arrive redacted (`{redacted, op, item_ids, ok, reason_code}`).
  * The row says what the call did and whether it worked — "已记下 1 条记忆",
  * "记忆写入被拒绝：内容里有相对时间" — but never shows memory text, which is not in
- * the event. A finished search with hits opens to list the items it returned
- * (MemorySearchHits); several back-to-back searches arrive as one row.
+ * the event. A finished search with hits, or a finished remember/correct, opens to
+ * list its items (MemorySearchHits); several back-to-back searches arrive as one row.
  */
 export const MemoryToolStep: FC<{ toolCalls: ToolCallDisplayProps["toolCall"][]; showConnector: boolean }> = ({
     toolCalls,
@@ -265,7 +265,7 @@ export const MemoryToolStep: FC<{ toolCalls: ToolCallDisplayProps["toolCall"][];
     const [open, setOpen] = useState(false);
     const steps = toolCalls.map((call) => describeMemoryStep(call));
     const step = steps.length > 1 ? mergeMemorySearchSteps(steps) : steps[0];
-    const expandable = step.op === "search" && step.state === "done" && step.itemIds.length > 0;
+    const expandable = step.state === "done" && step.itemIds.length > 0;
     const icon =
         step.state === "running" ? (
             <Outlined.Loading size={16} className="shrink-0 animate-spin text-primary" />
@@ -274,6 +274,7 @@ export const MemoryToolStep: FC<{ toolCalls: ToolCallDisplayProps["toolCall"][];
         ) : (
             <Outlined.Bulb size={16} className="shrink-0 text-text-3" />
         );
+    if (step.state === "skipped") return null;
     const label = memoryStepLabel(step, localize);
     return (
         <div className="flex w-full min-w-0 gap-1.5" data-memory-step={step.state}>

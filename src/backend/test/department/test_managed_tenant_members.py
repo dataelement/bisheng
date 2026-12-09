@@ -24,6 +24,8 @@ async def member_db(policy_db, monkeypatch):
     import bisheng.department.domain.services.department_service as module
     import bisheng.user.domain.models.user as users
     import bisheng.user.domain.models.user_role as bindings
+    from bisheng.core.cache import redis_manager
+    from bisheng.permission import application
 
     for target in (departments, module, users, bindings):
         monkeypatch.setattr(target, "get_async_db_session", policy_db.sessions)
@@ -37,6 +39,15 @@ async def member_db(policy_db, monkeypatch):
     from bisheng.user.domain.services.nickname_service import NicknameService
 
     monkeypatch.setattr(NicknameService, "arecord_failure", AsyncMock())
+    # Target identity is checked through the public permission port before edits.
+    monkeypatch.setattr(
+        application,
+        "get_permission_relation_api",
+        AsyncMock(return_value=SimpleNamespace(check=AsyncMock(return_value=False))),
+    )
+    monkeypatch.setattr(
+        redis_manager, "get_redis_client", AsyncMock(return_value=SimpleNamespace(aget=AsyncMock(), aset=AsyncMock()))
+    )
     return policy_db
 
 

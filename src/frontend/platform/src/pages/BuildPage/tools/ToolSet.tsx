@@ -62,10 +62,12 @@ const ToolSet = forwardRef(function ToolSet({ onChange }, ref) {
 
 
     const handleSubmit = async (formdata) => {
-        await updateToolApi(idRef.current, formdata)
+        const saved = await updateToolApi(idRef.current, formdata)
         if (!toolKeys.some(key => ['image_generation', 'dalle_image_generator'].includes(key))) setConfig(formdata)
         setOpen(false)
-        onChange()
+        // Hand back what the server stored so the list can reflect it at once;
+        // refetching the whole list runs a full permission batch and is slow.
+        onChange({ id: idRef.current, extra: saved?.extra })
     }
 
     const handleCancel = () => {

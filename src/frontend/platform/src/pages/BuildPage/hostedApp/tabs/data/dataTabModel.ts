@@ -19,8 +19,8 @@ import type {
 export const DATA_PAGE_SIZE = 50
 
 /** Widths for the resizable grid: the key column is narrow, the rest even. */
-export const KEY_COLUMN_WIDTH = { defaultWidth: 110, minWidth: 80 }
-export const VALUE_COLUMN_WIDTH = { defaultWidth: 180, minWidth: 100 }
+export const KEY_COLUMN_WIDTH = 110
+export const VALUE_COLUMN_WIDTH = 180
 
 export type CellAffinity = "integer" | "real" | "numeric" | "text"
 

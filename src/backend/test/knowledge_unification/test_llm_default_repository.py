@@ -56,14 +56,14 @@ async def astore(model_owner_tenant):
     await engine.dispose()
 
 
-def test_sync_original_root_default_is_not_a_consumer_copy(store):
+def test_child_without_own_row_never_reads_root_default(store):
+    """F005 AC-20: a child reads only its own settings, never Root's."""
     repo = ModelDefaultRepository()
     with Session(store) as session:
         value = repo.resolve(session, "evaluation_llm")
-        assert value.inherited_from_root and not value.fallback_blocked
-        assert value.source.source_key.tenant_id == 1 and value.source.source_key.source_id == "evaluation_llm"
-        assert value.payload_json == '{"model_id":99}' and value.own is None
-        assert repo.get_own(session, "evaluation_llm") is None
+        assert value.source is None and value.own is None
+        assert not value.inherited_from_root and not value.fallback_blocked
+        assert value.payload_json == "{}"
         assert get_current_tenant_id() == 101 and not session.identity_map
 
 
@@ -78,7 +78,7 @@ async def test_async_own_invalid_id_remains_original_and_does_not_fall_back(asto
         assert session.in_transaction()
         await session.rollback()
     async with AsyncSession(astore) as session:
-        assert (await repo.aresolve(session, "evaluation_llm")).source.tenant_id == 1
+        assert (await repo.aresolve(session, "evaluation_llm")).source is None
 
 
 def test_sync_external_rollback_does_not_partially_save_default(store):
@@ -92,27 +92,9 @@ def test_sync_external_rollback_does_not_partially_save_default(store):
         assert repo.get_own(check, "evaluation_llm") is None
 
 
-async def test_restore_only_removes_leaf_override_in_callers_transaction(astore):
-    repo = ModelDefaultRepository()
-    async with AsyncSession(astore) as session, session.begin():
-        await repo.aput(session, "evaluation_llm", '{"model_id":777}')
-    async with AsyncSession(astore) as session:
-        await repo.alock_root(session, "evaluation_llm")
-        await repo.adelete_override(session, "evaluation_llm")
-        assert (await repo.aresolve(session, "evaluation_llm")).source.tenant_id == 1
-        await session.rollback()
-    async with AsyncSession(astore) as session:
-        assert (await repo.aget_own(session, "evaluation_llm")).tenant_id == 101
-        await repo.adelete_override(session, "evaluation_llm")
-        await session.commit()
-    async with AsyncSession(astore) as session:
-        assert (await repo.aresolve(session, "evaluation_llm")).source.tenant_id == 1
-        with tenant(202):
-            assert (await repo.aget_own(session, "evaluation_llm")).value == '{"model_id":202}'
-
-
-@pytest.mark.parametrize("case", ["disabled_share", "wrong_parent", "missing_root"])
-def test_inheritance_requires_actual_root_child_topology_and_share(store, case):
+@pytest.mark.parametrize("case", ["shared", "disabled_share", "wrong_parent", "missing_root"])
+def test_child_ignores_root_whatever_the_topology(store, case):
+    """F005 AC-20: neither the Root share flag nor the topology revives inheritance."""
     repo = ModelDefaultRepository()
     with Session(store) as session, session.begin():
         with bypass_tenant_filter():
@@ -122,26 +104,35 @@ def test_inheritance_requires_actual_root_child_topology_and_share(store, case):
                 root.share_default_to_children = 0
             elif case == "wrong_parent":
                 child.parent_tenant_id = 202
-            else:
+            elif case == "missing_root":
                 session.delete(root)
             session.flush()
         value = repo.resolve(session, "evaluation_llm")
-        assert value.source is None and not value.inherited_from_root and value.fallback_blocked
+        assert value.source is None and not value.inherited_from_root and not value.fallback_blocked
         assert value.payload_json == "{}"
 
 
-def test_valid_empty_own_json_remains_own_source_while_null_uses_root(store):
+def test_empty_own_json_is_own_source_and_null_own_value_is_empty(store):
     repo = ModelDefaultRepository()
     with Session(store) as session, session.begin():
         repo.put(session, "evaluation_llm", "{}")
         value = repo.resolve(session, "evaluation_llm")
         assert value.source.tenant_id == 101 and value.payload_json == "{}" and not value.inherited_from_root
+    with Session(store) as session, session.begin():
+        with bypass_tenant_filter():
+            row = session.execute(
+                select(TenantSystemModelConfig).where(TenantSystemModelConfig.tenant_id == 101)
+            ).scalar_one()
+            row.value = None
+            session.flush()
+        value = repo.resolve(session, "evaluation_llm")
+        assert value.source is None and value.payload_json == "{}"
 
 
 def test_reads_never_autoflush_pending_business_changes(store):
     repo = ModelDefaultRepository()
     with Session(store) as session:
-        pending = TenantSystemModelConfig(tenant_id=101, key="knowledge_llm", value='{"source_model_id":11}')
+        pending = TenantSystemModelConfig(tenant_id=101, key="knowledge_llm", value='{"qa_similar_model_id":11}')
         session.add(pending)
         assert repo.get_own(session, "knowledge_llm") is None and pending.id is None
         repo.resolve(session, "evaluation_llm")

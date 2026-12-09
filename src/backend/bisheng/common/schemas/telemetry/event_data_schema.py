@@ -1,8 +1,8 @@
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from bisheng.common.constants.enums.telemetry import BaseTelemetryTypeEnum, StatusEnum, ApplicationTypeEnum
+from bisheng.common.constants.enums.telemetry import ApplicationTypeEnum, BaseTelemetryTypeEnum, StatusEnum
 
 
 class BaseEventData(BaseModel):
@@ -83,7 +83,7 @@ class FileParseEventData(BaseEventData):
     _event_name: BaseTelemetryTypeEnum = BaseTelemetryTypeEnum.FILE_PARSE
 
     parse_type: str
-    status: Literal['success', 'failed', 'parse_failed']
+    status: Literal["success", "failed", "parse_failed"]
     app_type: ApplicationTypeEnum
 
 
@@ -93,7 +93,7 @@ class MessageFeedbackEventData(BaseEventData):
     _event_name: BaseTelemetryTypeEnum = BaseTelemetryTypeEnum.MESSAGE_FEEDBACK
 
     message_id: int
-    operation_type: Literal['like', 'dislike', 'copy']
+    operation_type: Literal["like", "dislike", "copy"]
 
     app_id: str
     app_name: str
@@ -104,6 +104,8 @@ class ModelInvokeEventData(BaseEventData):
     """Data model for model invoke events."""
 
     _event_name: BaseTelemetryTypeEnum = BaseTelemetryTypeEnum.MODEL_INVOKE
+
+    request_id: str | None = Field(default=None, min_length=1, max_length=36)
 
     model_id: int
     model_name: str
@@ -117,7 +119,7 @@ class ModelInvokeEventData(BaseEventData):
 
     start_time: int
     end_time: int
-    first_token_cost_time: int  # ms
+    first_token_cost_time: int | None  # ms; None when the protocol did not observe first-token timing
 
     status: StatusEnum
     is_stream: bool

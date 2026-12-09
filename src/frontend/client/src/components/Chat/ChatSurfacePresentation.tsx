@@ -10,6 +10,7 @@ import { useRunAwaitingAnswer } from "./hooks/useTaskWorkspaceState";
 import { composerPlaceholder, useRunStopped } from "./hooks/runComposerState";
 import { WorkspacePanel } from "~/components/Linsight/Artifacts/WorkspacePanel";
 import { TaskTurnLoadContext } from "~/components/Linsight/Execution/taskTurnLoad";
+import { PendingSteerMessages } from "./PendingSteerMessages";
 import { RunPageContext, TaskTurnRetryContext } from "~/components/Chat/runPageContext";
 import { cn } from "~/utils";
 import { ChatLanding } from "./ChatLanding";
@@ -21,6 +22,7 @@ import {
 } from "~/components/Chat/MessageSelection";
 import { AddToKnowledgeModal } from "~/pages/Subscription/Article/AddToKnowledgeModal";
 import type { ChatViewModel } from "./ChatView";
+import "./chat-composer.css";
 import "./chat-surface.css";
 
 interface ChatSurfacePresentationProps {
@@ -48,6 +50,8 @@ export function ChatSurfacePresentation({
     knowledgeAccessMessage,
     setSelectedOrgKbs,
     messages,
+    listMessages,
+    pendingSteers,
     activeConvoId,
     chatTitle,
     isLoading,
@@ -95,6 +99,7 @@ export function ChatSurfacePresentation({
     handleRetryTaskTurn,
     shareToken,
   } = model;
+  const isSelectingMessages = !!activeConvoId && selectionState.active && selectionState.chatId === activeConvoId;
   const runAwaitingAnswer = useRunAwaitingAnswer(shareToken ? "" : conversationId);
   const runStopped = useRunStopped(shareToken ? "" : conversationId);
   // The composer is disabled without a model list; say why instead of leaving
@@ -189,7 +194,7 @@ export function ChatSurfacePresentation({
                             />
                           )}
                           <AiChatMessages
-                            messages={messages}
+                            messages={listMessages}
                             conversationId={activeConvoId}
                             title={chatTitle}
                             isLoading={false}
@@ -235,9 +240,7 @@ export function ChatSurfacePresentation({
                           When F028 selection mode is active, the input is replaced by the
                           selection toolbar at 100% width. */}
                         {!shareToken &&
-                          (activeConvoId &&
-                          selectionState.active &&
-                          selectionState.chatId === activeConvoId ? (
+                          (isSelectingMessages ? (
                             <div className="dsh-chat-composer-seat">
                               <MessageSelectionToolbar
                                 chatId={activeConvoId}
@@ -254,6 +257,8 @@ export function ChatSurfacePresentation({
                             </div>
                           ) : (
                             <div className="dsh-chat-composer-seat">
+                              {/* Messages the deep-research run has not read yet; renders nothing without any. */}
+                              <PendingSteerMessages messages={pendingSteers} />
                               {/* F004: renders nothing when it has no rows. */}
                               <PinnedTaskPanel
                                 versionId={latestTaskVersionId}

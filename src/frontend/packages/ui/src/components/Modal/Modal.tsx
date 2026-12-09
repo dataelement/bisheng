@@ -101,10 +101,10 @@ export interface ModalProps {
    * confirm and closes the dialog itself once the user gives it up.
    */
   beforeClose?: (source: ModalDismissSource) => boolean | void;
+  /** Restore focus explicitly when a controlled dialog has no trigger. */
+  onCloseAutoFocus?: (event: Event) => void;
   /** Portal target; defaults to `document.body`. */
   container?: HTMLElement | null;
-  /** Restore focus for controlled modals that open without a Modal trigger. */
-  onCloseAutoFocus?: React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>['onCloseAutoFocus'];
   /** Extra classes on the card. */
   className?: string;
   /** Extra classes on the header. */
@@ -134,8 +134,8 @@ export function Modal({
   escClosable = true,
   submitting = false,
   beforeClose,
-  container,
   onCloseAutoFocus,
+  container,
   className,
   headerClassName,
   bodyClassName,
@@ -159,18 +159,20 @@ export function Modal({
         )}
         <DialogPrimitive.Content
           {...(!description ? { 'aria-describedby': undefined } : {})}
+          onCloseAutoFocus={onCloseAutoFocus}
           className={cn(
             CONTENT_BASE,
             CONTENT_PHONE,
             isFullscreen ? null : [CONTENT_CARD, SIZE_WIDTH[size]],
             className,
           )}
-          onCloseAutoFocus={onCloseAutoFocus}
           onEscapeKeyDown={(event) => {
             if (!escClosable || blocked('esc')) event.preventDefault();
           }}
           onInteractOutside={(event) => {
-            if (!maskClosable || blocked('overlay')) event.preventDefault();
+            if (event.defaultPrevented) return;
+            const fromNotice = event.target instanceof Element && event.target.closest('[data-bisheng-notice]');
+            if (fromNotice || !maskClosable || blocked('overlay')) event.preventDefault();
           }}
         >
           {/* §4 — header and footer never scroll; only the body does. Same

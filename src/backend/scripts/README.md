@@ -12,7 +12,28 @@ interruption. It publishes the missing edit scopes through the existing Catalog
 publisher, preserving custom selections and resource grants; no schema rebuild.
 See [upgrade and recovery guide](../../../docs/upgrades/v3.1.0-beta2-knowledge-edit.md).
 
+## Child tenant system model settings snapshot (3.1.0, F005)
+
+From 3.1.0 a child tenant reads only its own system model settings. Run once,
+after alembic and before the new services start:
+
+```bash
+python scripts/snapshot_child_model_defaults.py --operator-user-id 1
+python scripts/snapshot_child_model_defaults.py --operator-user-id 1 --apply
+```
+
+The default only previews. `--apply` copies Root's settings into each active
+child for the keys the child has not configured, keeps only models the child can
+use, and fills empty slots from those models. The report lists, per tenant, the
+copied keys and the slots that stay empty. A rerun writes nothing new. Exit code
+2 means at least one tenant failed; rerun after fixing it. See
+[upgrade guide](../../../features/v3.1.0/005-tenant-model-share-snapshot/upgrade.md).
+
 ## Restore omitted Root model sharing
+
+**3.1.0 (F005):** use this only as the v3.1.0-beta1 upgrade step, before any
+administrator saves a provider's share list. `--apply` shares an enabled provider
+with every active child.
 
 Run from `src/backend` using the live service `config`. This tool recognizes the
 legacy Root switch through actual sharing recipients and honors newer explicit
@@ -1988,3 +2009,15 @@ in one transaction; FGA writes and recovery use those original journals. Apply/r
 all selected SQL provenance and physical objects, then exercises permission-version readback.
 This script does not support arbitrary cross-tenant ownership transfer or invent authorization
 for missing/ambiguous historical records.
+
+## F025 数据集目录兼容登记
+
+`register_f025_dataset_catalog.py` 在指定租户内检查旧目录和历史训练版本，保留原文件，补分类、来源和目录/版本关联；不读取推理媒体，不恢复已软删除目录。默认仅 dry-run。
+
+```bash
+cd src/backend
+uv run python scripts/register_f025_dataset_catalog.py --tenant-id <目标租户ID>
+uv run python scripts/register_f025_dataset_catalog.py --tenant-id <目标租户ID> --apply
+```
+
+先执行本次 Alembic 加列迁移，使用目标部署现有配置、密钥文件和对象存储连接。核对 dry-run 的 registered/skipped/errors 后再 apply。支持按同一租户重复执行；有错误时退出码为 1，输出对应目录或版本 ID 及异常类型，不输出连接密码。不能读取或无法识别的旧数据保留原状，应按错误清单核对，不把未知格式强行标为新版文本。回退应用时保留新增列和原文件，不用删除数据的方式回退。

@@ -28,6 +28,12 @@ function decodeHTMLEntities(text) {
     const doc = parser.parseFromString(text, "text/html");
     return doc.documentElement.textContent;
 }
+
+function isInsideVariable(node: Node) {
+    const element = node instanceof Element ? node : node.parentElement;
+    return !!element?.closest('.textarea-badge, .textarea-error');
+}
+
 // 解析富文本内容为保存格式
 function parseToValue(input, paramItem) {
     const tempDiv = document.createElement('div');
@@ -81,6 +87,7 @@ export default function VarInput({
     const valueRef = useRef(value || '');
     const [fullVarInputValue, setFullVarInputValue] = useState(value || '');
     const selectVarRef = useRef(null);
+    const insertionRangeRef = useRef<Range | null>(null);
     const { t } = useTranslation('flow')
 
     const { flow } = useFlowStore();
@@ -164,25 +171,28 @@ export default function VarInput({
         textareaRef.current.innerHTML = parseToHTML(valueRef.current || '')[0];
     }, [updateVariable])
 
-    // 在光标位置插入内容
+    const rememberInsertionRange = () => {
+        const selection = window.getSelection();
+        insertionRangeRef.current = selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : null;
+    };
+
     function handleInsertVariable(item, _var, inputOpen) {
         handleFocus();
 
+        const editor = textareaRef.current;
         const selection = window.getSelection();
-        if (!selection.rangeCount) {
-            // 没有选区时创建默认选区（可选）
-            const range = document.createRange();
-            range.selectNodeContents(textareaRef.current); // 或选择特定位置
-            selection.addRange(range);
-        }
-        let range = selection.getRangeAt(0);
+        if (!editor || !selection) return;
+        const savedRange = insertionRangeRef.current;
+        insertionRangeRef.current = null;
+        const range = savedRange ?? document.createRange();
 
-        if (!textareaRef.current.contains(range.commonAncestorContainer)) {
-            range = document.createRange();
-            range.selectNodeContents(textareaRef.current); // 设置范围为富文本框内容
-            range.collapse(false); // 将光标定位到内容末尾
-            selection.removeAllRanges();
-            selection.addRange(range);
+        if (!savedRange || !editor.contains(range.commonAncestorContainer) ||
+            isInsideVariable(range.startContainer) || isInsideVariable(range.endContainer)) {
+            range.selectNodeContents(editor);
+            range.collapse(false);
+        } else if (inputOpen && range.collapsed && range.endContainer.nodeType === Node.TEXT_NODE &&
+            range.endContainer.textContent?.[range.endOffset - 1] === '{') {
+            range.setStart(range.endContainer, range.endOffset - 1);
         }
 
         // 文本框内容
@@ -199,13 +209,6 @@ export default function VarInput({
 
         const html = `<span class="textarea-badge" contentEditable="false">${label}</span>`;
         const fragment = range.createContextualFragment(html);
-
-        if (inputOpen) {
-            // 删除光标前一个字符{
-            const r = selection.getRangeAt(0);
-            r.setStart(r.endContainer, r.endOffset - 1);
-            range.deleteContents();
-        }
 
         const lastChild = fragment.lastChild; // 提前保存引用
         if (lastChild) {
@@ -309,7 +312,7 @@ export default function VarInput({
         >
             {mini ?
                 <div className="absolute top-2 right-2 flex gap-1">
-                    <SelectVar ref={selectVarRef} nodeId={nodeId} itemKey={itemKey} onSelect={handleInsertVariable}>
+                    <SelectVar ref={selectVarRef} nodeId={nodeId} itemKey={itemKey} onBeforeOpen={rememberInsertionRange} onSelect={handleInsertVariable}>
                         <span className="text-muted-foreground hover:text-gray-800 text-xs"  >{"{x}"}</span>
                     </SelectVar>
                 </div>
@@ -319,7 +322,7 @@ export default function VarInput({
                         {label ?? paramItem.label}
                     </Label>
                     <div className="flex gap-2">
-                        <SelectVar ref={selectVarRef} nodeId={nodeId} itemKey={itemKey} onSelect={handleInsertVariable}>
+                        <SelectVar ref={selectVarRef} nodeId={nodeId} itemKey={itemKey} onBeforeOpen={rememberInsertionRange} onSelect={handleInsertVariable}>
                             <Tip content={t('insertVariable')} side={"top"}>
                                 <span className="text-muted-foreground hover:text-gray-800 text-xs"  >{"{x}"}</span>
                             </Tip>

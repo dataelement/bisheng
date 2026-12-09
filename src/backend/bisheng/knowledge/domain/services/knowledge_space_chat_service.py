@@ -132,7 +132,7 @@ class KnowledgeSpaceChatService:
         del model_id
         from bisheng.common.image_view.loop import image_view_configured
 
-        return await image_view_configured(tenant_id=getattr(self.login_user, "tenant_id", None))
+        return await image_view_configured()
 
     @staticmethod
     def _apply_image_anchors(file_content: str, visual: bool) -> tuple[str, ImageRegistry]:

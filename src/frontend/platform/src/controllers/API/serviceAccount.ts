@@ -1,3 +1,4 @@
+import { getTenantScope, setTenantScope } from "./admin";
 import axios from "@/controllers/request";
 import type {
   ApiKeyIssueForm,
@@ -85,15 +86,13 @@ async function scopedRequest<T>(
 }
 
 export async function getServiceAccountManagementScopeApi(): Promise<ServiceAccountManagementScope> {
-  return await axios.get("/api/v1/service-accounts/management-scope");
+  return await getTenantScope();
 }
 
 export async function setServiceAccountManagementScopeApi(
   tenantId: number,
 ): Promise<ServiceAccountManagementScope> {
-  return await axios.put("/api/v1/service-accounts/management-scope", {
-    tenant_id: tenantId,
-  });
+  return await setTenantScope(tenantId);
 }
 
 export async function listServiceAccountOwnerCandidatesApi(

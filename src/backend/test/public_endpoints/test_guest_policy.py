@@ -36,9 +36,13 @@ def operator_identity(monkeypatch):
     async def is_tenant_admin(_user_id, _tenant_id):
         return state.is_tenant_admin
 
+    async def effective_roles(user_id, *, expected_home_tenant_id):
+        return SimpleNamespace(is_identity_admin=False, role_ids=state.role_ids, home_tenant_id=expected_home_tenant_id)
+
     monkeypatch.setattr("bisheng.user.domain.services.auth.UserRoleDao.aget_user_roles", aget_user_roles)
     monkeypatch.setattr("bisheng.utils.http_middleware._check_is_global_super", check_is_global_super)
     monkeypatch.setattr("bisheng.permission.application.relation_api.is_tenant_admin", is_tenant_admin)
+    monkeypatch.setattr("bisheng.role.application.effective_roles.load_effective_roles", effective_roles)
     return state
 
 
@@ -57,19 +61,19 @@ def guest_config(monkeypatch):
     async def config(_key):
         return {"user": state.user, "enable_guest_access": state.enable_guest_access}
 
-    async def aget_user(_user_id):
-        return state.user_row
-
-    async def aget_user_tenant(_user_id, _tenant_id):
-        return state.membership
-
-    async def aget_by_id(_tenant_id):
-        return state.tenant
+    async def current_people(user_ids):
+        live = (
+            state.user_row is not None
+            and not state.user_row.delete
+            and state.membership is not None
+            and state.membership.status == "active"
+            and state.tenant is not None
+            and state.tenant.status == "active"
+        )
+        return dict.fromkeys(user_ids, (state.user_row, "active" if live else "inactive", 23 if live else None))
 
     monkeypatch.setattr(guest_policy, "settings", SimpleNamespace(aget_from_db=config))
-    monkeypatch.setattr(guest_policy.UserDao, "aget_user", aget_user)
-    monkeypatch.setattr(guest_policy.UserTenantDao, "aget_user_tenant", aget_user_tenant)
-    monkeypatch.setattr(guest_policy.TenantDao, "aget_by_id", aget_by_id)
+    monkeypatch.setattr(guest_policy, "read_current_person_records", current_people)
     return state
 
 
@@ -190,7 +194,7 @@ async def test_default_operator_carries_real_roles_and_super_flag(guest_config, 
     assert operator.user_id == 41
     assert operator.user_role == [7, 9]
     assert operator.is_global_super is True
-    # Pinned to the resource's tenant, not the operator's own active tenant.
+    # The operator's current tenant has already been checked against the resource.
     assert operator.tenant_id == 23
 
 

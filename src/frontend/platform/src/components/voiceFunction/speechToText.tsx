@@ -1,5 +1,6 @@
 import { Button, notification } from "@bisheng/ui";
 import { speechToText } from "@/controllers/API/workbench";
+import { managementStreamUrl } from "@/controllers/request";
 import { Outlined } from "bisheng-icons";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -61,7 +62,9 @@ export function SpeechToTextComponent(props: SpeechToTextProps) {
       {
         realtime,
         modelId: props.modelId ?? "",
-        websocketUrl: getAsrWebSocketUrl(import.meta.env.BASE_URL, window.location.origin),
+        websocketUrl: realtime
+          ? managementStreamUrl(getAsrWebSocketUrl(import.meta.env.BASE_URL, window.location.origin))
+          : getAsrWebSocketUrl(import.meta.env.BASE_URL, window.location.origin),
         transcribe: async (form) => {
           const response: unknown = await speechToText(form, version);
           if (typeof response === "string") return response;

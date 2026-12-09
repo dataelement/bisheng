@@ -153,7 +153,7 @@ class UserTenantSyncService:
             from bisheng.database.constants import DefaultRole
             from bisheng.user.application.policy_bindings import grant_policy_bindings
 
-            await grant_policy_bindings(user_id, new_leaf.id, {DefaultRole})
+            await grant_policy_bindings(user_id, new_leaf.id, {DefaultRole}, reason="DEFAULT_POLICY_SEED")
         await cls._rewrite_tenant_membership_permissions(
             user_id,
             old_tenant_id,
@@ -161,18 +161,6 @@ class UserTenantSyncService:
         )
         await cls._invalidate_redis_caches(user_id)
         await cls._migrate_relocated_personal_token(user_id, new_leaf.id)
-        # F019 AC-11: once ``token_version`` has been bumped the old JWT is
-        # dead, so any admin-scope the user had set under that JWT must die
-        # with it. Best-effort — a scope DEL failure does not block the
-        # relocation (audit_log already records the swap). Local import
-        # keeps tenant → admin module dependency off the top-level graph.
-        try:
-            from bisheng.admin.domain.services.tenant_scope import TenantScopeService
-
-            await TenantScopeService.clear_on_token_version_bump(user_id)
-        except Exception as exc:
-            logger.debug("admin_scope clear on relocate failed: %s", exc)
-
         relocate_reason = "no_primary_department" if old_tenant_id is None and new_leaf.id == ROOT_TENANT_ID else None
         await cls._write_relocation_audit(
             user_id=user_id,

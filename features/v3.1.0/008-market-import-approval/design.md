@@ -15,18 +15,19 @@
 
 ### 决策 1：审批单挂在什么上
 
-- 业务对象是市场记录（插件 / 工作台 id），`business_key` 用导入任务 id（一次导入一单），`business_resource_type` 为 `dsh_market_plugin` / `dsh_market_workbench`。payload 带 `resource_type` / `resource_id` / `version_id` / `name` / `version` / `importer_user_id` / `permissions`（插件清单的权限声明）/ `warnings`（工作台校验告警）。
+- 业务对象是市场记录（插件 / 工作台 id），`business_key` 用导入任务 id（一次导入一单），`business_resource_type` 为 `dsh_market_plugin` / `dsh_market_workbench`。payload 冻结 `tenant_id` / `resource_type` / `resource_id` / `version_id` / `digest` / `revision` / `name` / `version` / `importer_user_id` / `permissions`（插件清单的权限声明）/ `warnings`（工作台校验告警）。
 
 ### 决策 2：pending 的记录长什么样
 
 - 记录与版本照常写入（`current_version_id` 指向新版本），只是 `review_state=pending`、`publisher_user_id=导入人`、`review_instance_id=单号`。员工端查询（插件 `_list_clauses(employee=True)`、`policies`；工作台 `_listed(include_disabled=False)`）加 `review_state == approved`。管理表（管理员全部；持有者 `_manager_page`）对持有者多放行 `publisher_user_id == 本人` 的记录。
-- 为什么不把 `current_version_id` 留空：已上线记录的新版本也要走审批，留空会把老版本一起下线。代价是「审批中的新版本已经是 current」——员工端被 `review_state` 挡住，所以不会下载到。
+- `finish_import` 与版本写入同一事务内置 pending 并清除旧实例；不会先提交 approved 再异步补 pending。`current_version_id` 指向待审版本时，列表和直接下载都校验 approved，包括同版本替换后复用的旧 URL；下载前后均重查状态与版本。
 
 ### 决策 3：通过 / 驳回做什么
 
-- `on_approved`：`review_state=approved`，`ensure_owned_registered(resource_type, tenant, id, owner=导入人)`（已是所有者时幂等）。
+- `on_approved`：先比较当前实例、版本、digest、revision、导入人与冻结快照，过期返回 superseded；登记所有者成功后再条件更新 approved。重复回调幂等，已驳回等终态不被翻转。
 - `on_rejected` / `on_withdrawn` / `on_cancelled`：`review_state=rejected`，`review_reason=理由`（撤回 / 取消写固定文案）。再次导入清空理由、重新 `pending`。
 - 闸门返回 `PASS`（管理员把路由配成免审）时等同通过，立即登记。
+- 覆盖既有记录或恢复导入任务前必须有资源管理权限，恢复任务还须属于当前导入人。仅尚未登记的本人 pending/rejected 记录允许无现有授权重试；写事务再次比对授权目标 id，防止校验后同名目标被并发创建。
 
 ### 决策 4：管理后台与网页
 
@@ -49,3 +50,9 @@
 - 后端：处理器（标题 / 详情 / 审批人跳过申请人 / 通过登记 / 驳回记理由）、导入接口（员工 pending + 单据，管理员不变）、员工端排除、持有者管理表含自己 pending 的、再次导入复用；预设 / 播种契约测试。
 - 前端：导入对话框文案；通知映射。
 - 本机：`verify_f008.py`（员工导入 → 管理表审批中 → 员工端不可见 → 管理员通过 → 可见并可授权；驳回路径）。
+
+## 7. 3.2 合并修订（2026-12-09）
+
+- PR #2868 交付目标改为 `feat/3.2.0-alpha1`，保留原特性文档路径供历史引用。
+- 回归：`test_import_review_guards.py` 覆盖越权覆盖 / 恢复、授权后目标变化、已登记资源撤权重试、旧版本与同版本替换的过期审批、旧下载链接；`test_import_approval.py` 覆盖通过与驳回等终态。
+- 旧快照未冻结 digest / revision 时不执行，需重新提交导入申请。

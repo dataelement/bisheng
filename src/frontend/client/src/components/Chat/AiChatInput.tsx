@@ -25,7 +25,8 @@ import { getSelectableSkills } from '~/api/linsight';
 import { ChatSkillSelector } from "./Input/ChatSkillSelector";
 import { ChatResourceMenu } from "~/components/Chat/Input/ChatResourceMenu";
 
-import { ComposerEditor, insertComposerPrompt, readSentComposerReferences } from "./Input/ComposerEditor";
+import { ComposerEditor, readSentComposerReferences, type ComposerEditorActions } from "./Input/ComposerEditor";
+import { ComposerSendIcon } from "./Input/ComposerSendIcon";
 import type { SentComposerReference } from "./Input/composerReferences";
 import { splitComposerKnowledge } from './Input/composerKnowledge';
 import { useComposerReferences } from "./Input/useComposerReferences";
@@ -243,6 +244,7 @@ const AiChatInput = memo(
             [isControlled, onExternalChange]
         );
         const textAreaRef = useRef<HTMLDivElement>(null);
+        const editorActions = useRef<ComposerEditorActions>(null);
         const voice = useVoiceDraft(textAreaRef, text, setText);
         const [isTextareaScrollable, setIsTextareaScrollable] = useState(false);
         /** True only while user is actively scrolling — drives .scroll-on-scroll (see style.css). */
@@ -543,14 +545,14 @@ const AiChatInput = memo(
                 sendPendingRef.current?.identity === composerIdentity || attachmentAsk) return 'unavailable';
             const changesMode = taskMode !== example.deepResearch;
             if (changesMode && (!taskModeEntry || !onToggleTaskMode)) return 'researchUnavailable';
-            if (taskMode && changesMode && (references.length || hasInlineAttachments || fileUploading)) {
+            if (taskMode && changesMode && (hasInlineAttachments || fileUploading)) {
                 return 'keepAttachments';
             }
-            if (!insertComposerPrompt(editor, example.prompt)) return 'unavailable';
+            if (!editorActions.current?.replacePrompt(example.prompt)) return 'unavailable';
             if (changesMode) onToggleTaskMode?.();
             editor.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         }, [attachmentAsk, composerIdentity, disabled, fileUploading, hasInlineAttachments, isStreaming,
-            onToggleTaskMode, references.length, taskMode, taskModeEntry]);
+            onToggleTaskMode, taskMode, taskModeEntry]);
 
         // Tell the landing page whether the attachment bar is present so it can
         // hide/show the welcome subtitle without shifting the title or input box.
@@ -706,6 +708,7 @@ const AiChatInput = memo(
                     <div className="dsh-composer-writing">
                         <ComposerEditor
                             ref={textAreaRef}
+                            actionsRef={editorActions}
                             value={text}
                             references={references}
                             onReferencesChange={onReferencesChange}
@@ -728,6 +731,7 @@ const AiChatInput = memo(
                             {/* Add files and knowledge spaces to the conversation context. */}
                             {!isLingsi && onSelectedOrgKbsChange && (
                                 <ChatResourceMenu
+                                    onReturnEditorFocus={() => editorActions.current?.focusAtSelection()}
                                     availableTools={agentMode ? bsConfig.tools : undefined}
                                     showTools={!!showToolPicker && agentMode}
                                     showWebSearch={!!showToolPicker && !agentMode}
@@ -846,11 +850,7 @@ const AiChatInput = memo(
                                     aria-label="Send message"
                                     data-testid="send-button"
                                 >
-                                    <Outlined.ArrowUp size={18} className="dsh-composer-web-send-icon" />
-                                    {/* Match the 16px filled arrow used by the native Work InputBar. */}
-                                    <svg className="dsh-composer-native-send-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-                                        <path fill="currentColor" d="M8.3125 0.980183C8.66767 1.0531 8.97902 1.20418 9.2627 1.43233C9.48724 1.61297 9.73029 1.85793 9.97949 2.10714L14.707 6.83468L13.293 8.24874L9 3.95577V15.0417H7V3.95577L2.70703 8.24874L1.29297 6.83468L6.02051 2.10714C6.26971 1.85793 6.51277 1.61297 6.7373 1.43233C6.97662 1.23986 7.28445 1.04402 7.6875 0.980183C7.8973 0.947006 8.1031 0.95516 8.3125 0.980183Z" />
-                                    </svg>
+                                    <ComposerSendIcon />
                                 </button>
                                 </div>
                             )}

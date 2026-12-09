@@ -230,7 +230,7 @@ class UnifiedPolicyRepository:
                 visible.add(model_id)
         return visible
 
-    def effective(self, user_id: int, *, lock: bool = False) -> DshPolicySnapshot:
+    def effective(self, user_id: int, *, lock: bool = False, model_ids: list[int] | None = None) -> DshPolicySnapshot:
         tenant = require_tenant()
         if lock:
             self.memberships._lock_tenant()
@@ -262,6 +262,23 @@ class UnifiedPolicyRepository:
                 user_id=user_id, departments=departments, roles=roles
             )
         ]
+        if model_ids:
+            # 未在 dsh_model_visibility 建行的在线模型，与 visible_model_ids 保持一致按全员可见补齐
+            configured = {row.model_id for row in models}
+            for model_id in dict.fromkeys(model_ids):
+                if model_id not in configured:
+                    rows.append(
+                        DshModelPolicyState(
+                            model_id=model_id,
+                            credit_rate=100,
+                            monthly_token_limit=limit,
+                            enabled=1,
+                            version=1,
+                            quota_epoch=epoch,
+                            quota_sync_state="READY",
+                            pending_operation_id=None,
+                        )
+                    )
         return DshPolicySnapshot(
             tenant_id=tenant, user_id=user_id, rows=rows, shared_token_limit=limit, ledger_epoch=epoch
         )
@@ -291,9 +308,16 @@ class UnifiedPolicyRepository:
         """
         tenant = require_tenant()
         with bypass_tenant_filter():
-            home = self.session.exec(
-                select(UserTenant.tenant_id).where(
-                    UserTenant.user_id == user_id, UserTenant.is_active == 1, UserTenant.status == "active"
-                )
-            ).one_or_none()
-        return self.effective(user_id, lock=lock) if home == tenant else self.ledger_policy(user_id, lock=lock)
+            member_here = (
+                self.session.exec(
+                    select(UserTenant.id)
+                    .where(
+                        UserTenant.user_id == user_id,
+                        UserTenant.tenant_id == tenant,
+                        UserTenant.status == "active",
+                    )
+                    .limit(1)
+                ).first()
+                is not None
+            )
+        return self.effective(user_id, lock=lock) if member_here else self.ledger_policy(user_id, lock=lock)

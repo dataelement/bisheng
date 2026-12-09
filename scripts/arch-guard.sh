@@ -24,7 +24,7 @@ DOMAIN_MODULES="knowledge|workflow|permission|linsight|llm|chat_session|tool|cha
 
 # ── RULE-1：common/core 不导入 domain/api ──────────────────────────
 # 基础设施层不应反向依赖领域层或 API 层
-if echo "$FILE" | grep -q "/common/\|/core/"; then
+if [[ "$FILE" == */bisheng/common/* || "$FILE" == */bisheng/core/* ]]; then
     if echo "$FILE" | grep -q "\.py$"; then
         if grep -qE "^(from|import) bisheng\.(${DOMAIN_MODULES})\." "$FILE" 2>/dev/null; then
             echo "⚠️  [arch-guard] RULE-1 VIOLATION: $(basename "$FILE") — common/core 禁止导入领域模块"

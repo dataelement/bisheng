@@ -9,7 +9,7 @@ import { Banner } from "~/components/Banners";
 import { MobileNav } from "~/components/Nav";
 import { MobileAppHistoryDropdown } from "~/components/Nav/MobileAppHistoryDropdown";
 import NavToggle from "~/components/Nav/NavToggle";
-import { useAuthContext, useLocalize, useMediaQuery } from "~/hooks";
+import { useAuthContext, useLocalize } from "~/hooks";
 import { SideNav } from "~/pages/appChat/SideNav";
 import {
   copyAppChatReturnTo,
@@ -34,7 +34,7 @@ export default function AppRoot() {
     return savedNavVisible !== null ? JSON.parse(savedNavVisible) : true;
   });
   const [isHovering, setIsHovering] = useState(false);
-  /** H5 app-surface: title-anchored dropdown showing the app card + conversation list. */
+  // The temporary history panel shares no state with the docked sidebar preference.
   const [appHistoryOpen, setAppHistoryOpen] = useState(false);
 
   const navigate = useNavigate();
@@ -46,32 +46,31 @@ export default function AppRoot() {
   const {
     channel,
     capabilities,
-    layout: { isNarrowViewport: isTabletOrMobile },
+    layout: { isNarrowViewport, isCompactViewport },
   } = useClientEnvironment();
   const hasHostChatHeader = capabilities?.hasHostChatHeader ?? false;
 
-  const isAppChatCompact = useMediaQuery("(max-width: 1023px)");
-  const isNarrowContent = useMediaQuery("(max-width: 767px)");
-  // Embedded desktop panes use the existing history region below this width,
-  // leaving the full content width available to the header and conversation.
-  const usesHistoryNavigation = isNarrowContent && channel === "desktop";
+  const isDesktopEmbed = channel === "desktop";
+  // Narrow desktop panes overlay the same app sidebar so the conversation can use the full width.
+  const overlaysDesktopSidebar = isDesktopEmbed && isNarrowViewport;
+  const appSidebarVisible = overlaysDesktopSidebar ? appHistoryOpen : sidebarVisible;
   const sidebarWidth = 240;
   const isAppConversationRoute = /^\/app\/[^/]+\/[^/]+\/[^/]+(?:\/|$)/.test(
     location.pathname,
   );
 
   const isCompactAppSurface =
-    isAppChatCompact && location.pathname.includes("/app/");
+    !isDesktopEmbed && isCompactViewport && location.pathname.includes("/app/");
   const showCompactAppHeader = isCompactAppSurface && !hasHostChatHeader;
   const scrollLockPrevRef = useRef<{ body: string; html: string } | null>(null);
 
   type AppSurfaceLocationState = { appSurfaceReturn?: string };
 
-  const toggleSidebar = () => setSidebarVisible((prev) => !prev);
-  const handleDesktopMenu = () => {
-    if (usesHistoryNavigation) setAppHistoryOpen(!appHistoryOpen);
-    else toggleSidebar();
+  const toggleSidebar = () => {
+    const setVisible = overlaysDesktopSidebar ? setAppHistoryOpen : setSidebarVisible;
+    setVisible((visible) => !visible);
   };
+  const closeAppHistory = () => setAppHistoryOpen(false);
   const handleGoBack = () => {
     const pathSegments = location.pathname.split("/").filter(Boolean);
     const appSegmentIndex = pathSegments.indexOf("app");
@@ -168,8 +167,8 @@ export default function AppRoot() {
   });
 
   useEffect(() => {
-    if (!isAppChatCompact || hasHostChatHeader) setAppHistoryOpen(false);
-  }, [isAppChatCompact, hasHostChatHeader]);
+    if (!showCompactAppHeader && !overlaysDesktopSidebar) setAppHistoryOpen(false);
+  }, [showCompactAppHeader, overlaysDesktopSidebar]);
 
   if (!isAuthenticated) {
     return null;
@@ -194,33 +193,52 @@ export default function AppRoot() {
             "relative z-0 flex h-full w-full overflow-hidden",
             "bg-white p-0",
           )}
+          onKeyDown={(event) => {
+            if (
+              overlaysDesktopSidebar && appHistoryOpen &&
+              event.key === "Escape" && !event.defaultPrevented
+            ) {
+              event.preventDefault();
+              closeAppHistory();
+              event.currentTarget.querySelector<HTMLElement>("#toggle-left-nav")?.focus();
+            }
+          }}
         >
-          {/* Desktop/Tablet sidebar */}
-          {!isTabletOrMobile && !usesHistoryNavigation && (
-            <div
-              className={cn(
-                "transition-all duration-300 overflow-hidden flex-shrink-0",
-                sidebarVisible ? "w-[240px]" : "w-0",
-              )}
-            >
-              <SideNav />
-            </div>
-          )}
-
-          {/* Floating toggle button - lives outside the clipped sidebar */}
-          {!isTabletOrMobile && !isCompactAppSurface && (
+          {/* Keep the toggle before the sidebar in the keyboard tab order. */}
+          {(isDesktopEmbed || !isNarrowViewport) && !isCompactAppSurface && (
             <NavToggle
-              navVisible={sidebarVisible}
+              navVisible={appSidebarVisible}
               onToggle={toggleSidebar}
               isHovering={isHovering}
               setIsHovering={setIsHovering}
-              className="absolute left-0 top-1/2 z-[50]"
-              translateX={sidebarWidth - 5}
+              className={cn(
+                "absolute top-1/2 z-[50]",
+                overlaysDesktopSidebar && appSidebarVisible
+                  ? "left-[min(235px,calc(100%-32px))]"
+                  : "left-0",
+              )}
+              translateX={overlaysDesktopSidebar ? undefined : sidebarWidth - 5}
             />
           )}
 
-          {/* When the wide sidebar closes, retain back only; MobileNav owns the menu. */}
-          {!hasHostChatHeader && !sidebarVisible && !isCompactAppSurface && (
+          {(!isNarrowViewport || (overlaysDesktopSidebar && appHistoryOpen)) && (
+            <div
+              id="chat-history-nav"
+              className={cn(
+                "transition-all duration-300 overflow-hidden flex-shrink-0",
+                overlaysDesktopSidebar && "absolute inset-y-0 left-0 z-[45] max-w-[calc(100%-32px)] shadow-md",
+                appSidebarVisible ? "w-[240px]" : "w-0",
+              )}
+            >
+              <SideNav
+                compactHeader={!isDesktopEmbed && isCompactViewport}
+                onOpenConversation={overlaysDesktopSidebar ? closeAppHistory : undefined}
+              />
+            </div>
+          )}
+
+          {/* Keep the return action available while the app sidebar is hidden. */}
+          {!hasHostChatHeader && !appSidebarVisible && !isCompactAppSurface && (
             <div className="absolute left-3 top-3 z-[40] flex items-center gap-2 transition-all duration-300">
               <button
                 type="button"
@@ -234,27 +252,20 @@ export default function AppRoot() {
           )}
 
           {/* Chat panel (routed) */}
-          <div className="relative flex h-full max-w-full min-w-0 flex-1 flex-col overflow-hidden">
+          <div className={cn(
+            "relative flex h-full max-w-full min-w-0 flex-1 flex-col overflow-hidden",
+            isDesktopEmbed && (overlaysDesktopSidebar || !appSidebarVisible) && "[&_.dsh-chat-header]:pl-14",
+          )}>
             {showCompactAppHeader && !mobileNavHidden && (
               <div className="shrink-0 overflow-hidden rounded-t-xl bg-white">
                 <MobileNav
                   variant="chat"
-                  navVisible={
-                    usesHistoryNavigation ? appHistoryOpen : sidebarVisible
-                  }
-                  setNavVisible={
-                    usesHistoryNavigation
-                      ? setAppHistoryOpen
-                      : setSidebarVisible
-                  }
+                  navVisible={sidebarVisible}
+                  setNavVisible={setSidebarVisible}
                   persistNavVisibleInLocalStorage={false}
                   navigateToNewChatPath={false}
                   onNewChat={handleCreateNewAppChat}
-                  onMenuClick={
-                    isTabletOrMobile && channel === "web"
-                      ? undefined
-                      : handleDesktopMenu
-                  }
+                  onMenuClick={isNarrowViewport ? undefined : toggleSidebar}
                   appSurfaceBackAction={handleGoBack}
                   appHistoryDropdownOpen={appHistoryOpen}
                   onToggleAppHistoryDropdown={() =>
@@ -266,7 +277,7 @@ export default function AppRoot() {
             {showCompactAppHeader && (
               <MobileAppHistoryDropdown
                 open={appHistoryOpen}
-                onClose={() => setAppHistoryOpen(false)}
+                onClose={closeAppHistory}
               />
             )}
             <div className="min-h-0 min-w-0 flex-1 overflow-hidden bg-white">

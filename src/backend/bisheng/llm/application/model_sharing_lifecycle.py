@@ -1,7 +1,23 @@
 """Model-owner lifecycle work in the original provider-locked transaction."""
 
-from bisheng.dsh.domain.services.shared_model_visibility import initialize_shared_model_visibility
+from bisheng.dsh.domain.services import shared_model_visibility
+from bisheng.llm.domain.pricing.tenant_pricing import ainitialize_shared_model_pricing
 from bisheng.llm.domain.repositories.model_sharing_intent_repository import ModelSharingIntentRepository
+
+
+async def initialize_shared_models(session, *, child_ids, model_ids, actor_user_id, plan_id, guard):
+    """Everything a child gets with a newly shared Root model, only where it is missing.
+
+    Default visibility (DSH) and the child's own price copy (F005) are written in the
+    caller's provider-locked transaction; every new-receiver path goes through here.
+    """
+    await shared_model_visibility.initialize_shared_model_visibility(
+        session, child_ids=child_ids, model_ids=model_ids, actor_user_id=actor_user_id, plan_id=plan_id, guard=guard
+    )
+    await ainitialize_shared_model_pricing(
+        session, child_ids=child_ids, model_ids=model_ids, actor_user_id=actor_user_id
+    )
+    guard()
 
 
 async def initialize_sharing_update(session, *, request, server_id, plan_id, enabled, new_model_ids, prepared_sharing):
@@ -11,7 +27,7 @@ async def initialize_sharing_update(session, *, request, server_id, plan_id, ena
     await repository.aset(session, server_id=server_id, enabled=enabled, plan_id=plan_id)
     receipt = await repository.aread_initialization(session, plan_id=plan_id)
     if receipt is not None:
-        await initialize_shared_model_visibility(
+        await initialize_shared_models(
             session,
             child_ids=receipt.child_ids,
             model_ids=receipt.model_ids,
@@ -21,7 +37,7 @@ async def initialize_sharing_update(session, *, request, server_id, plan_id, ena
         )
     if enabled and new_model_ids and prepared_sharing is not None:
         ids = await repository.adialogue_model_ids(session, server_id=server_id, model_ids=new_model_ids)
-        await initialize_shared_model_visibility(
+        await initialize_shared_models(
             session,
             child_ids=prepared_sharing.after,
             model_ids=ids,
@@ -87,7 +103,7 @@ async def initialize_added_provider_models(session, *, server_id, model_ids, ide
         if request.actor_reference != sharing_snapshot["actor"]:
             raise KnowledgeOperationPlanChangedError()
         ids = await repository.adialogue_model_ids(session, server_id=server_id, model_ids=model_ids)
-        await initialize_shared_model_visibility(
+        await initialize_shared_models(
             session,
             child_ids=sharing_snapshot["subjects"],
             model_ids=ids,

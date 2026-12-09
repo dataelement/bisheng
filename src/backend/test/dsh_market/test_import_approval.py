@@ -92,18 +92,23 @@ async def test_approval_marks_the_record_approved_and_makes_the_importer_the_own
     assert [one["id"] for one in plugins.repository.employee_candidates(2)] == [row["id"]]
 
 
-async def test_rejection_withdrawal_and_cancellation_record_the_reason(plugins, gate):
+@pytest.mark.parametrize(
+    "callback,reason,expected",
+    [
+        ("on_rejected", "包里带了可执行文件", "包里带了可执行文件"),
+        ("on_withdrawn", None, module.REASON_WITHDRAWN),
+        ("on_cancelled", None, module.REASON_CANCELLED),
+    ],
+)
+async def test_rejection_withdrawal_and_cancellation_record_the_reason(plugins, gate, callback, reason, expected):
     task = plugins.import_bundle(2, 30, bundle())
     result = await module.submit_import_request(PLUGIN_RESOURCE_TYPE, plugins.repository, HOLDER, task)
     payload = gate["requests"][0].payload_snapshot
     handler = module.MarketImportScenarioHandler()
-    await handler.on_rejected(501, payload, "包里带了可执行文件")
+    await getattr(handler, callback)(501, payload, reason)
     row = plugins.repository.get(2, result["resource_id"])
-    assert (row["review_state"], row["review_reason"]) == ("rejected", "包里带了可执行文件")
-    await handler.on_withdrawn(501, payload, None)
-    assert plugins.repository.get(2, result["resource_id"])["review_reason"] == module.REASON_WITHDRAWN
-    await handler.on_cancelled(501, payload, None)
-    assert plugins.repository.get(2, result["resource_id"])["review_reason"] == module.REASON_CANCELLED
+    assert (row["review_state"], row["review_reason"]) == ("rejected", expected)
+    assert (await handler.on_approved(501, payload))["status"] == "superseded"
     gate["registered"].assert_not_awaited()
     assert plugins.repository.employee_candidates(2) == []
 
@@ -172,7 +177,11 @@ def test_the_scenario_is_a_preset_a_seed_and_a_runtime_handler():
     preset = ApprovalRegistry.with_default_presets().get_preset(module.SCENARIO_CODE)
     assert preset is not None and preset.handler_key == module.SCENARIO_CODE
     assert set(preset.approver_source_types) == {"department_admin", "tenant_admin", "direct_user"}
-    seeds = [one for one in approval_seed_service.DEFAULT_APPROVAL_SCENARIO_SEEDS if one["scenario_code"] == module.SCENARIO_CODE]
+    seeds = [
+        one
+        for one in approval_seed_service.DEFAULT_APPROVAL_SCENARIO_SEEDS
+        if one["scenario_code"] == module.SCENARIO_CODE
+    ]
     assert len(seeds) == 1 and seeds[0]["sources"] == [{"type": "department_admin"}, {"type": "tenant_admin"}]
 
 

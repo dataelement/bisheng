@@ -36,9 +36,9 @@ import { WorkbenchSidebar } from "./WorkbenchSidebar";
 export default function MainLayout() {
   const { pathname, search } = useLocation();
   const outlet = useOutlet();
-  const { data: bsConfig } = useGetBsConfig();
-  useAgentToolPreferences(bsConfig?.tools);
   const { user, logout, isUserLoading } = useAuthContext();
+  const { data: bsConfig } = useGetBsConfig({ enabled: Boolean(user) && !isUserLoading });
+  useAgentToolPreferences(bsConfig?.tools);
   // F132: report the browser timezone for memory dates (once per change).
   useMemoryTimezone(user?.id != null ? String(user.id) : null);
   const localize = useLocalize();
@@ -94,10 +94,13 @@ export default function MainLayout() {
   const isQueryDrivenRoute =
     isSkillsRoute || isSquareRoute || isCapabilitiesRoute;
   const isKnowledgeRoute = /^\/knowledge(\/|$)/.test(pathname);
-  // Knowledge, channel pages and app conversations use the active router context,
-  // including the selected list tab, the current conversation, and its entry surface.
+  // Settings also need the active router context for their return route and search target.
   const isLiveRoute =
-    isQueryDrivenRoute || isKnowledgeRoute || isChannelRoute || isAppChatRoute;
+    isQueryDrivenRoute ||
+    isKnowledgeRoute ||
+    isChannelRoute ||
+    isAppChatRoute ||
+    isSettingsRoute;
   const [systemMenuOpen, setSystemMenuOpen] = useRecoilState(
     store.mobileSystemMenuOpenState,
   );
@@ -242,7 +245,6 @@ export default function MainLayout() {
     if (/^\/(apps|app)(\/|$)/.test(pathname)) return "apps_tab";
     if (/^\/channel(\/|$)/.test(pathname)) return "channel_tab";
     if (pathname.startsWith("/knowledge")) return "knowledge_tab";
-    if (isSettingsRoute) return "settings_tab";
     return "other";
   })();
 
@@ -258,7 +260,7 @@ export default function MainLayout() {
         // Desktop remains a flat white page split by the sidebar's hairline (Figma 13139:111431).
         isMobile
           ? "min-h-[100dvh] overflow-x-clip bg-white"
-          : "h-[100dvh] overflow-hidden bg-white",
+          : "h-screen supports-[height:100dvh]:h-[100dvh] overflow-hidden bg-white",
       )}
     >
       <DesktopShellBridge />
@@ -287,12 +289,13 @@ export default function MainLayout() {
         {isMenuUnavailableRoute || isLiveRoute ? (
           // Route-driven pages consume the current router context directly.
           <div
+            data-workbench-panel={isSettingsRoute ? true : undefined}
             className={cn(
               "flex flex-col bg-white",
               desktopViewport.viewport,
               // Live route shells use page-owned scrolling, like the cached module homes.
               isLiveRoute
-                ? "h-[100dvh] min-h-0 overflow-hidden overscroll-y-none"
+                ? "h-screen supports-[height:100dvh]:h-[100dvh] min-h-0 overflow-hidden overscroll-y-none"
                 : isMobile
                   ? "h-auto min-h-[100dvh] overflow-visible"
                   : "scrollbar-os h-[100dvh] overflow-y-auto overscroll-y-none",
@@ -305,7 +308,8 @@ export default function MainLayout() {
             !hostOwnsHeader &&
             !isChannelRoute &&
             !isAppChatRoute &&
-            !isKnowledgeRoute ? (
+            !isKnowledgeRoute &&
+            !isSettingsRoute ? (
               <div
                 className={cn(
                   "top-0 z-[50] shrink-0",

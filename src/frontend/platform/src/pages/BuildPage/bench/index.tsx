@@ -29,7 +29,7 @@ export interface FormErrors {
   taskModeName: string;
   inputPlaceholder: string;
   modelNames: string[] | string[][];
-  systemPrompt: string;
+  customSystemPrompt: string;
   model: string;
   kownledgeBase: string;
   applicationCenterWelcomeMessage: string;
@@ -42,7 +42,7 @@ export interface ChatConfigForm {
   homeMenuDisplayName: string;
 
   appCenterMenuDisplayName: string;
-  systemPrompt: string;
+  customSystemPrompt: string;
   sidebarIcon: {
     enabled: boolean;
     image: string;
@@ -59,7 +59,6 @@ export interface ChatConfigForm {
   applicationCenterWelcomeMessage: string;
   applicationCenterDescription: string;
   models: Model[];
-  maxTokens: number;
   voiceInput: {
     enabled: boolean;
     model: string;
@@ -100,7 +99,7 @@ interface UseChatConfigProps {
   taskModeNameRef: React.RefObject<HTMLDivElement>;
   knowledgeBaseRef: React.RefObject<HTMLDivElement>;
   modelRefs: React.MutableRefObject<(HTMLDivElement | null)[]>;
-  systemPromptRef: React.RefObject<HTMLDivElement>;
+  customSystemPromptRef: React.RefObject<HTMLDivElement>;
   modelManagementContainerRef: React.RefObject<HTMLDivElement>; // New
 }
 
@@ -114,7 +113,7 @@ export const useChatConfig = (
   const [formData, setFormData] = useState<ChatConfigForm>({
     // menuShow: true,
     // Fresh-deployment default — overwritten by API value when present.
-    systemPrompt: t("chatConfig.systemPrompt2"),
+    customSystemPrompt: t("chatConfig.customSystemPromptDefault"),
     // Blank until configured — the input placeholder shows the default name
     homeMenuDisplayName: "",
     appCenterMenuDisplayName: "",
@@ -126,7 +125,6 @@ export const useChatConfig = (
     applicationCenterWelcomeMessage: "",
     applicationCenterDescription: "",
     models: [{ key: generateUUID(4), id: null, name: "", displayName: "", visual: false }],
-    maxTokens: 15000,
     voiceInput: { enabled: false, model: "" },
     knowledgeBase: {
       enabled: true,
@@ -218,12 +216,12 @@ export const useChatConfig = (
           const mergeObj = (a: any, b: any) => (b != null && typeof b === "object" ? { ...a, ...b } : a);
 
           // Fresh deployment: no WORKSTATION config row yet. Seed both
-          // systemPrompt and web_search from defaults; leave other fields
+          // customSystemPrompt and web_search from defaults; leave other fields
           // at their initial-state values.
           if (!cfg) {
             return {
               ...prev,
-              systemPrompt: t("chatConfig.systemPrompt2"),
+              customSystemPrompt: t("chatConfig.customSystemPromptDefault"),
               tools: buildDefaultTools(),
             };
           }
@@ -238,10 +236,10 @@ export const useChatConfig = (
 
           // Treat empty string as "not configured" so the default prompt
           // fills in instead of an empty textarea.
-          const cfgSystemPrompt =
-            typeof cfg.systemPrompt === "string" && cfg.systemPrompt.trim()
-              ? cfg.systemPrompt
-              : t("chatConfig.systemPrompt2");
+          const cfgCustomSystemPrompt =
+            typeof cfg.customSystemPrompt === "string" && cfg.customSystemPrompt.trim()
+              ? cfg.customSystemPrompt
+              : t("chatConfig.customSystemPromptDefault");
 
           return {
             ...prev,
@@ -256,8 +254,7 @@ export const useChatConfig = (
               cfg.applicationCenterWelcomeMessage ?? prev.applicationCenterWelcomeMessage,
             applicationCenterDescription:
               cfg.applicationCenterDescription ?? prev.applicationCenterDescription,
-            maxTokens: typeof cfg.maxTokens === "number" ? cfg.maxTokens : prev.maxTokens,
-            systemPrompt: cfgSystemPrompt,
+            customSystemPrompt: cfgCustomSystemPrompt,
             sidebarIcon: mergeObj(prev.sidebarIcon, cfg.sidebarIcon),
             assistantIcon: mergeObj(prev.assistantIcon, cfg.assistantIcon),
             knowledgeBase: mergeObj(prev.knowledgeBase, cfg.knowledgeBase),
@@ -290,15 +287,13 @@ export const useChatConfig = (
     kownledgeBase: "",
     model: "",
     modelNames: [],
-    systemPrompt: "",
+    customSystemPrompt: "",
     applicationCenterWelcomeMessage: "",
     applicationCenterDescription: "",
   });
   const [configMeta, setConfigMeta] = useState<any>(null);
 
   const handleInputChange = (field: keyof ChatConfigForm, value: string, maxLength: number) => {
-    if (field === "maxTokens" && value !== "" && (!Number.isFinite(Number(value)) || Number(value) < 0))
-      return;
     setFormData((prev) => ({ ...prev, [field]: value }));
 
     if (value.length >= maxLength) {
@@ -335,16 +330,9 @@ export const useChatConfig = (
   const validateForm = (): {
     isValid: boolean;
     firstErrorRef: React.RefObject<HTMLDivElement> | null;
-    modelErrorMessages: string[];
   } => {
     let isValid = true;
     let firstErrorRef: React.RefObject<HTMLDivElement> | null = null;
-    const modelErrorMessages: string[] = [];
-    if (!Number.isFinite(Number(formData.maxTokens)) || Number(formData.maxTokens) < 0) {
-      isValid = false;
-      modelErrorMessages.push(t("sharedUi.minimum", { min: 0 }));
-      if (!firstErrorRef) firstErrorRef = refs.modelManagementContainerRef;
-    }
     const newErrors: FormErrors = {
       homeMenuDisplayName: "",
       welcomeMessage: "",
@@ -357,7 +345,7 @@ export const useChatConfig = (
       modelNames: [],
       applicationCenterWelcomeMessage: "",
       applicationCenterDescription: "",
-      systemPrompt: "",
+      customSystemPrompt: "",
     };
 
     if (isMenuNameTooLong(formData.homeMenuDisplayName)) {
@@ -404,20 +392,16 @@ export const useChatConfig = (
       isValid = false;
     }
 
-    if (formData.systemPrompt?.length > 30000) {
-      newErrors.systemPrompt = t("chatConfig.errors.maxCharacters", { count: 30000 });
-      if (!firstErrorRef) firstErrorRef = refs.systemPromptRef;
+    if (formData.customSystemPrompt?.length > 30000) {
+      newErrors.customSystemPrompt = t("chatConfig.errors.maxCharacters", { count: 30000 });
+      if (!firstErrorRef) firstErrorRef = refs.customSystemPromptRef;
       isValid = false;
     }
 
     newErrors.modelNames = [];
     setErrors(newErrors);
 
-    return {
-      isValid,
-      firstErrorRef,
-      modelErrorMessages: Array.from(new Set(modelErrorMessages)),
-    };
+    return { isValid, firstErrorRef };
   };
 
   const { reloadConfig } = useContext(locationContext);
@@ -453,11 +437,8 @@ export const useChatConfig = (
     });
 
   const handleSave = async () => {
-    const { isValid, firstErrorRef, modelErrorMessages } = validateForm();
+    const { isValid, firstErrorRef } = validateForm();
     if (!isValid) {
-      if (modelErrorMessages.length > 0) {
-        notification.open({ type: "error", description: String(modelErrorMessages.join("; ") ?? "") });
-      }
       if (firstErrorRef?.current) {
         firstErrorRef.current.scrollIntoView({
           behavior: "smooth",
@@ -496,8 +477,7 @@ export const useChatConfig = (
         formData.applicationCenterWelcomeMessage.trim() || t("chatConfig.appCenterWelcomePlaceholder"),
       applicationCenterDescription:
         formData.applicationCenterDescription.trim() || t("chatConfig.appCenterDescriptionPlaceholder"),
-      maxTokens: formData.maxTokens || 15000,
-      systemPrompt: formData.systemPrompt,
+      customSystemPrompt: formData.customSystemPrompt,
       knowledgeBase: formData.knowledgeBase,
       fileUpload: formData.fileUpload,
       skillEntry: formData.skillEntry,

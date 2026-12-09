@@ -140,7 +140,7 @@ describe("PublishTab entry QR code", () => {
 describe("PublishTab for a cloud workbench (F007)", () => {
   const workbench = {
     id: "w".repeat(32), revision: 4, package_name: "dsh-notes", workbench_key: "example/notes", legacy_id: null,
-    identity_kind: "repository" as const, display_name: "便签", current_version: { id: "v", version: "1.0.0" },
+    identity_kind: "repository" as const, display_name: "Notes", current_version: { id: "v", version: "1.0.0" },
     source: "cloud" as const, publisher_user_id: 30, publisher_name: "zhangsan", disabled: false,
     review_state: "approved" as const, updated_at: "2026-11-27T00:00:00",
   }

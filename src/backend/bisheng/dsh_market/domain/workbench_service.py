@@ -20,7 +20,9 @@ class WorkbenchService:
         manifest = validate_workbench_bundle(data)
         return self.repository.preview(tenant, manifest, hashlib.sha256(data).hexdigest())
 
-    def import_bundle(self, tenant, actor, data, display_name=None):
+    def import_bundle(
+        self, tenant, actor, data, display_name=None, *, review_required=False, allowed_resource_ids=None
+    ):
         manifest = validate_workbench_bundle(data)
         if display_name is not None:
             display_name = display_name.strip()
@@ -31,9 +33,16 @@ class WorkbenchService:
         task = self.repository.create_import(tenant, actor, digest, display_name)
         if task["status"] == "completed":
             return task
-        return self.repository.finish_import(tenant, task["id"], manifest, len(data))
+        return self.repository.finish_import(
+            tenant,
+            task["id"],
+            manifest,
+            len(data),
+            review_required=review_required,
+            allowed_resource_ids=allowed_resource_ids,
+        )
 
-    def resume(self, tenant, task_id):
+    def resume(self, tenant, task_id, *, review_required=False, allowed_resource_ids=None):
         task = self.repository.retry_import(tenant, task_id)
         if task["status"] == "completed":
             return task
@@ -47,7 +56,14 @@ class WorkbenchService:
             manifest = validate_workbench_bundle(data)
         except WorkbenchBundleError as exc:
             return self.repository.finish_import(tenant, task_id, error=str(exc))
-        return self.repository.finish_import(tenant, task_id, manifest, len(data))
+        return self.repository.finish_import(
+            tenant,
+            task_id,
+            manifest,
+            len(data),
+            review_required=review_required,
+            allowed_resource_ids=allowed_resource_ids,
+        )
 
     def imports(self, tenant, actor_id=None):
         return self.repository.imports(tenant, actor_id)

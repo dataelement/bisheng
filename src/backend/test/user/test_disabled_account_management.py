@@ -1,7 +1,7 @@
 """Account recovery proves ownership without granting disabled users a policy."""
 
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from starlette.requests import Request
@@ -33,6 +33,7 @@ async def test_disabled_member_can_be_reenabled_but_has_no_effective_roles(polic
     monkeypatch.setattr(api.UserService, "persist_profile_update", lambda user: user)
     monkeypatch.setattr(api, "clear_error_password_key", Mock())
     monkeypatch.setattr(api, "update_user_delete_hook", Mock())
+    monkeypatch.setattr("bisheng.utils.http_middleware._check_is_global_super", AsyncMock(return_value=False))
     token = admitted_request_scope.set(SimpleNamespace(kind="tenant", tenant_id=2))
     try:
         with tenant_execution_scope(2):

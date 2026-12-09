@@ -769,11 +769,21 @@ class F048ResourcePermissionApi:
                 request,
                 roster_before,
                 roster_complete=roster_complete,
+                object_name=await self._audit_object_name(resource_type, resource_id),
             )
         return {
             "resource_version": result.resource_version,
             "items": items,
         }
+
+    async def _audit_object_name(self, resource_type: str, resource_id: str) -> str:
+        key = (resource_type, resource_id)
+        try:
+            return (await self._subjects.resource_display_names((key,))).get(key, "")
+        except Exception:
+            # The change is already committed; a missing label must not fail it.
+            logger.exception("audit object name lookup failed resource={}/{}", resource_type, resource_id)
+            return ""
 
     async def _roster_snapshot(
         self,
@@ -867,7 +877,13 @@ class F048ResourcePermissionApi:
             request=request,
         )
         if resource_type != "app" and result.applied and not getattr(result.projection, "idempotent", False):
-            _audit_resource_mode(actor, resource_type, resource_id, result.mode)
+            _audit_resource_mode(
+                actor,
+                resource_type,
+                resource_id,
+                result.mode,
+                object_name=await self._audit_object_name(resource_type, resource_id),
+            )
         return {
             "applied": result.applied,
             "mode": result.mode,
@@ -989,6 +1005,7 @@ def _audit_resource_grant_change(
     roster_before: dict | None = None,
     *,
     roster_complete: bool = True,
+    object_name: str = "",
 ) -> None:
     from bisheng.api.services.audit_log import AuditLogService
 
@@ -1017,6 +1034,7 @@ def _audit_resource_grant_change(
             event_type="grant_resource",
             object_type=resource_type,
             object_id=resource_id,
+            object_name=object_name,
             note=(
                 f"资源={resource_type}/{resource_id}；范围={_audit_scope_brief(granted)}；"
                 f"调整={_audit_scope_brief(adjusted)}；结果=成功{incomplete}"
@@ -1030,11 +1048,12 @@ def _audit_resource_grant_change(
             event_type="revoke_resource",
             object_type=resource_type,
             object_id=resource_id,
+            object_name=object_name,
             note=f"资源={resource_type}/{resource_id}；范围={_audit_scope_brief(revoked)}；结果=成功{incomplete}",
         )
 
 
-def _audit_resource_mode(actor, resource_type: str, resource_id: str, mode: str) -> None:
+def _audit_resource_mode(actor, resource_type: str, resource_id: str, mode: str, *, object_name: str = "") -> None:
     from bisheng.api.services.audit_log import AuditLogService
 
     AuditLogService.record(
@@ -1044,5 +1063,6 @@ def _audit_resource_mode(actor, resource_type: str, resource_id: str, mode: str)
         event_type="update_resource_mode",
         object_type=resource_type,
         object_id=resource_id,
+        object_name=object_name,
         note=f"资源={resource_type}/{resource_id}；模式={mode}；结果=成功",
     )

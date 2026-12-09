@@ -27,6 +27,17 @@ database_pool:
 # 代码默认值为 ""；保持省略时使用数据库中自动生成的密钥。
 # jwt_secret: "replace-with-a-long-random-string"
 
+# Local Vite login origins, matched by scheme, host and port.
+platform_auth:
+  allowed_browser_origins:
+    - "http://localhost:3001"
+    - "http://127.0.0.1:3001"
+
+# 客户端使用分析埋点默认开启，与审计开关独立；需要关闭时显式配置：
+# client_usage_telemetry:
+#   enabled: false
+#   start_date: null  # 可选的实际采集支持起点；不自动回填历史数据
+
 # BS Client 默认开启，地址留空即可按当前请求使用；需要固定公开地址时再覆盖。
 # 配合包含本配置兼容变更的 beta1 后端镜像使用；旧顶层 dsh 仍可读取。
 bs_client:

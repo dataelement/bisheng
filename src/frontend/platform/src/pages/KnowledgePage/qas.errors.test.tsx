@@ -3,7 +3,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import QasPage from './qas';
 
-const mock = vi.hoisted(() => ({ update: vi.fn(), report: vi.fn(), notice: vi.fn(), refresh: vi.fn(), reload: vi.fn() }));
+const mock = vi.hoisted(() => ({ update: vi.fn(), report: vi.fn(), notice: vi.fn(), refresh: vi.fn(), reload: vi.fn(), status: 0 }));
 vi.mock('@/controllers/API', () => ({ updateQaStatus: mock.update, deleteQa: vi.fn(), getQaFile: vi.fn(), getQaList: vi.fn() }));
 vi.mock('@/controllers/API/permission', () => ({ checkResourceActionApi: vi.fn().mockResolvedValue({ allowed: true }) }));
 vi.mock('@/controllers/request', () => ({ showApiError: mock.report }));
@@ -13,11 +13,19 @@ vi.mock('./components/EditQa', () => ({ EditQa: () => null }));
 vi.mock('./components/ImportQa', () => ({ ImportQa: () => null }));
 vi.mock('@/util/hook', () => ({ useTable: () => ({
     page: 1, pageSize: 10, total: 1, loading: false, setPage: vi.fn(), search: vi.fn(),
-    data: [{ id: 1, question: 'Question', answer: 'Answer', status: 0, source: 1, update_time: '2026-10-22T00:00:00' }],
+    data: [{ id: 1, question: 'Question', answer: 'Answer', status: mock.status, source: 1, update_time: '2026-10-22T00:00:00' }],
     reload: mock.reload, refreshData: mock.refresh,
 }) }));
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => { vi.clearAllMocks(); mock.status = 0; });
 afterEach(cleanup);
+
+it('explains that failed QA entries remain editable and offers a recovery step', async () => {
+    mock.status = 3;
+    render(<MemoryRouter><QasPage /></MemoryRouter>);
+    expect(await screen.findByText('qaEnableFailedHint')).toBeVisible();
+    expect(screen.getByText('notEnabled')).toBeVisible();
+    expect(screen.getByRole('switch')).toBeEnabled();
+});
 
 it('keeps the QA failure rollback and delegates the original request error once', async () => {
     const error = new Error('Update failed');

@@ -19,9 +19,10 @@ from bisheng.database.constants import AdminRole
 from bisheng.database.models.assistant import AssistantDao
 from bisheng.database.models.audit_log import AuditLog, AuditLogDao, EventType, ObjectType, SystemId
 from bisheng.database.models.flow import FlowDao, FlowType
-from bisheng.database.models.tenant import TenantDao, UserTenantDao
+from bisheng.database.models.tenant import UserTenantDao
 from bisheng.database.models.user_group import UserGroupDao
 from bisheng.permission.application.business_authorization import check_business_action
+from bisheng.user.application.runtime_identity import read_current_person_records
 from bisheng.user.domain.models.user import UserDao
 from bisheng.user.domain.models.user_role import UserRoleDao
 
@@ -156,33 +157,30 @@ async def _require_share(login_user: UserPayload, resource_type: GuestResourceTy
 
 
 async def _is_forbidden_operator(user_id: int, tenant_id: int) -> bool:
-    from bisheng.permission.application.relation_api import is_tenant_admin
     from bisheng.utils.http_middleware import _check_is_global_super
 
     try:
-        if await _check_is_global_super(user_id):
-            return True
-        if await is_tenant_admin(user_id, tenant_id):
-            return True
+        return await _check_is_global_super(user_id)
     except Exception:
         logger.exception("guest_link operator privilege check failed user_id={} tenant_id={}", user_id, tenant_id)
         return True
-    return False
+
+
+async def _operator_is_admin(user_id: int, tenant_id: int) -> bool:
+    from bisheng.permission.application.relation_api import is_tenant_admin
+
+    if await _is_forbidden_operator(user_id, tenant_id):
+        return True
+    try:
+        return await is_tenant_admin(user_id, tenant_id)
+    except Exception:
+        logger.exception("guest_link operator admin warning check failed user_id={} tenant_id={}", user_id, tenant_id)
+        return True
 
 
 async def _operator_is_live(user_id: int, tenant_id: int) -> bool:
-    with bypass_tenant_filter():
-        user = await UserDao.aget_user(user_id)
-        membership = await UserTenantDao.aget_user_tenant(user_id, tenant_id)
-        tenant = await TenantDao.aget_by_id(tenant_id)
-    return not (
-        user is None
-        or bool(user.delete)
-        or membership is None
-        or membership.status != "active"
-        or tenant is None
-        or tenant.status != "active"
-    )
+    record = (await read_current_person_records([user_id])).get(user_id)
+    return record is not None and record[1] == "active" and record[2] == tenant_id
 
 
 async def _load_user_name(user_id: int | None) -> str | None:
@@ -207,12 +205,7 @@ async def _system_default_operator() -> tuple[bool, int | None]:
 
 
 async def _validate_new_operator(user_id: int, tenant_id: int) -> None:
-    with bypass_tenant_filter():
-        user = await UserDao.aget_user(user_id)
-        membership = await UserTenantDao.aget_user_tenant(user_id, tenant_id)
-    if user is None or bool(user.delete):
-        raise UnAuthorizedError()
-    if membership is None or membership.status != "active":
+    if not await _operator_is_live(user_id, tenant_id):
         raise UnAuthorizedError()
     if await _is_forbidden_operator(user_id, tenant_id):
         raise UnAuthorizedError()
@@ -235,8 +228,12 @@ async def _candidate_users(
     for pinned in pinned_ids:
         if pinned not in user_ids:
             user_ids.append(pinned)
-    users = await UserDao.aget_user_by_ids(user_ids) or []
-    alive = {int(user.user_id): user for user in users if not bool(user.delete)}
+    records = await read_current_person_records(user_ids)
+    alive = {
+        user_id: user
+        for user_id, (user, state, current_tenant) in records.items()
+        if user is not None and state == "active" and current_tenant == tenant_id
+    }
     admin_roles = await UserRoleDao.aget_roles_user([AdminRole])
     admin_ids = {int(role.user_id) for role in admin_roles}
 
@@ -266,9 +263,6 @@ async def _candidate_users(
             continue
         user = alive.get(pinned)
         if user is None:
-            with bypass_tenant_filter():
-                user = await UserDao.aget_user(pinned)
-        if user is None:
             continue
         selectable.append({"user_id": pinned, "user_name": user.user_name})
         seen.add(pinned)
@@ -297,7 +291,7 @@ async def get_guest_link_settings(
     operator_is_admin = False
     if operator_id is not None:
         operator_inactive = not await _operator_is_live(operator_id, tenant_id)
-        operator_is_admin = await _is_forbidden_operator(operator_id, tenant_id)
+        operator_is_admin = await _operator_is_admin(operator_id, tenant_id)
     can_edit = await check_business_action(
         login_user,
         resource_type=resource_type,
@@ -342,6 +336,12 @@ async def patch_guest_link_settings(
             await _validate_new_operator(new_user_id, tenant_id)
     else:
         new_user_id = stored.user_id
+    if enabled:
+        effective_user_id = new_user_id
+        if effective_user_id is None:
+            _system_enabled, effective_user_id = await _system_default_operator()
+        if effective_user_id is None or not await _operator_is_live(effective_user_id, tenant_id):
+            raise UnAuthorizedError()
     await save_app_guest_link(
         resource_type,
         app_id,

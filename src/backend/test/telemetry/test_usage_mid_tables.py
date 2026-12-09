@@ -2,6 +2,7 @@
 
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import create_engine
@@ -10,9 +11,15 @@ from sqlmodel import Session
 from bisheng.core.context.tenant import bypass_tenant_filter
 from bisheng.dsh.application.usage_export import count_missing_started_calls, iter_usage_calls
 from bisheng.dsh.domain.models.model_call import DshModelCall
-from bisheng.telemetry.domain.mid_table.client_usage import ModelCallUsageTable
+from bisheng.telemetry.domain.mid_table.client_usage import ClientActivityUsageTable, ModelCallUsageTable
 from bisheng.telemetry.domain.repositories.sync_results import SyncResultsRepository
 from bisheng.telemetry.domain.services.client_usage_sync import ClientUsageSyncService, iter_stat_days
+
+
+def test_activity_details_store_query_without_full_text_indexing():
+    fields = ClientActivityUsageTable.model_construct()._mappings
+    assert fields["query_text"]["type"] == "text" and fields["query_text"]["index"] is False
+    assert fields["has_attachment"] == {"type": "boolean"}
 
 
 @pytest.mark.parametrize("field", ["model_id", "model_name"])
@@ -233,6 +240,7 @@ def test_model_sync_preserves_unknown_and_cache_facts():
     ]
     service = ClientUsageSyncService(
         table_factory=lambda index: table,
+        raw=SimpleNamespace(model_names=lambda *args: {}),
         calls=lambda *args: iter(facts),
         missing_started=lambda *args: 0,
         directory=lambda tenant: {"members": [], "departments": []},
@@ -292,6 +300,7 @@ def test_inconsistent_cache_does_not_change_actual_usage():
     }
     service = ClientUsageSyncService(
         table_factory=lambda index: table,
+        raw=SimpleNamespace(model_names=lambda *args: {}),
         calls=lambda *args: iter([fact]),
         missing_started=lambda *args: 0,
         directory=lambda tenant: {"members": [], "departments": []},

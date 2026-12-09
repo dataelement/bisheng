@@ -68,7 +68,7 @@ async def test_management_save_and_readback_do_not_admit_model_defaults(monkeypa
     config = WorkstationConfig(**_stored_config())
     config.welcomeMessage = "Updated tenant welcome"
 
-    response = await config_endpoint.update_daily_config(request=None, data=config, login_user=SimpleNamespace())
+    response = await config_endpoint.update_daily_config(request=None, data=config, login_user=SimpleNamespace(user_id=1, user_name="admin"))
 
     assert response.status_code == 200
     assert response.data.welcomeMessage == "Updated tenant welcome"

@@ -13,34 +13,34 @@ it('restores loading and exposes failure without accepting an empty configuratio
     expect(result.current.error).toBe(error);
     expect(notify).toHaveBeenCalledWith(error);
 });
-it('retains successful inherited configuration metadata', async () => {
-    const fetcher = vi.fn().mockResolvedValue({ data: { model_id: 9 }, inherited_from_root: true, fallback_blocked: true });
+it('exposes the configuration of a successful GET', async () => {
+    const fetcher = vi.fn().mockResolvedValue({ data: { model_id: 9 } });
     const { result } = renderHook(() => useSystemConfigEnvelope(fetcher));
     await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(result.current).toMatchObject({ config: { model_id: 9 }, inheritedFromRoot: true, fallbackBlocked: true, error: null });
+    expect(result.current).toMatchObject({ config: { model_id: 9 }, error: null });
 });
 
-it('keeps reload stable and refreshes accepted source only after the next GET succeeds', async () => {
-    const fetcher = vi.fn().mockResolvedValueOnce({ data: { model_id: 9 }, inherited_from_root: true })
-        .mockResolvedValueOnce({ data: { model_id: 7 }, inherited_from_root: false });
+it('keeps reload stable and refreshes the configuration after the next GET succeeds', async () => {
+    const fetcher = vi.fn().mockResolvedValueOnce({ data: { model_id: 9 } })
+        .mockResolvedValueOnce({ data: { model_id: 7 } });
     const { result, rerender } = renderHook(() => useSystemConfigEnvelope(fetcher));
     await waitFor(() => expect(result.current.loading).toBe(false));
     const reload = result.current.reload;
     rerender();
     expect(result.current.reload).toBe(reload);
     await act(async () => { await reload(); });
-    expect(result.current).toMatchObject({ config: { model_id: 7 }, inheritedFromRoot: false, error: null });
+    expect(result.current).toMatchObject({ config: { model_id: 7 }, error: null });
 });
-it('a failed reload preserves the prior value and provenance and supports a provenance-only retry', async () => {
+it('a failed reload preserves the prior value and a retry can keep the draft', async () => {
     const failure = new Error('refresh unavailable');
-    const fetcher = vi.fn().mockResolvedValueOnce({ data: { model_id: 9 }, inherited_from_root: true })
-        .mockRejectedValueOnce(failure).mockResolvedValueOnce({ data: { model_id: 7 }, inherited_from_root: false });
+    const fetcher = vi.fn().mockResolvedValueOnce({ data: { model_id: 9 } })
+        .mockRejectedValueOnce(failure).mockResolvedValueOnce({ data: { model_id: 7 } });
     const { result } = renderHook(() => useSystemConfigEnvelope(fetcher));
     await waitFor(() => expect(result.current.loading).toBe(false));
     await act(async () => { await expect(result.current.reload()).rejects.toBe(failure); });
-    expect(result.current).toMatchObject({ config: { model_id: 9 }, inheritedFromRoot: true, error: failure });
+    expect(result.current).toMatchObject({ config: { model_id: 9 }, error: failure });
     await act(async () => { await result.current.reload({ updateConfig: false }); });
-    expect(result.current).toMatchObject({ config: { model_id: 9 }, inheritedFromRoot: false, error: null });
+    expect(result.current).toMatchObject({ config: { model_id: 9 }, error: null });
 });
 
 it('ignores a late failed GET after the column unmounts', async () => {

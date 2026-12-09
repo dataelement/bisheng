@@ -22,7 +22,7 @@
 ### 决策 2：声明怎么存、怎么解析
 
 - 签发时把请求体的 `capabilities` 用清单同一个 `CapabilityDeclaration` 校验，知识库引用用能力总线已有的 `_resolve_knowledge_refs` 解析成 id（解析不到 / 歧义 → 16202 带原因，和发布预检一致）；模型只存名字，调用时按名字落在「声明范围」里再由模型面解析。
-- `dev_credential_subject`：`id`、`tenant_id`、`user_id`、`dsh_session_id`、`slug`、`declaration`（JSON：`models: [name]`、`knowledge: [{label, knowledge_id, knowledge_name}]`）、时间戳。同一 `(tenant_id, user_id, dsh_session_id, slug)` 一行，重复申请更新声明。
+- `dev_credential_subject`：`id`、`tenant_id`、`user_id`、`dsh_session_id`、`session_reference`（可空 JSON，记录签发会话权威来源）、`slug`、`declaration`（JSON：`models: [name]`、`knowledge: [{label, knowledge_id, knowledge_name}]`）、时间戳。同一 `(tenant_id, user_id, dsh_session_id, slug)` 一行，重复申请更新声明和会话引用。
 - 开发主体在能力总线里的 `app_id` 写成 `dev:{subject.id}`（`capability_call_record.app_id` 是 String(64)，无外键），`EffectiveDeclaration(app_id="dev:…", version_id="dev", app_name=slug)`。
 
 ### 决策 3：代表谁
@@ -37,8 +37,8 @@
 
 ### 决策 5：失效
 
-- 解析器 `resolve_dev_credential(row)` 每次（缓存过期后）重查：主体行存在；桌面会话 `ACTIVE` 且未过期（`DshSessionRepository.get`）；员工在职、仍在该租户（`current_runtime_person`）；仍持 `plugin_workbench_cloud` 或是管理员（`effective_web_menu_contains` / `_is_administrator`）。任一不满足 → 26002。
-- 执行守卫 `assert_dev_credential_executable`：同步版，只查会话与到期（队列任务不多，够用）。
+- 解析器 `resolve_dev_credential(row)` 每次（缓存过期后）重查：主体行存在；有 `session_reference` 时通过平台会话 `validate_reference` 校验并核对人 / 租户 / session id，无引用的历史行仍检查 DSH 会话；员工在职、仍在该租户（`current_runtime_person`）；仍持 `plugin_workbench_cloud` 或是管理员（`effective_web_menu_contains` / `_is_administrator`）。身份失效 → 26002，平台服务不可用保留 503。
+- 执行守卫 `assert_dev_credential_executable` 使用同一会话校验，通过现有 `run_async_safe` 桥接，注销后的排队任务同样拒绝。
 - 续期：每次签发前吊销该主体除最近 2 把之外的凭据（`REVOKE_REASON_REISSUED`），新签一把 → 同时有效 ≤ 3 把。
 
 ### 决策 6：有效期与审计
@@ -66,3 +66,8 @@
 
 - 单元：签发（门槛、知识库解析失败、空声明、续期上限）、解析器（会话吊销 / 员工停用 / 菜单收回 / 到期 → 26002）、模型范围（声明范围、访问者核对、未声明拒绝）、知识库检索分流、范围闸门拒绝、执行守卫。
 - 本机：`tools/f002-local/verify_f006.py` 走真实接口（签发 → 模型列表 → 未声明模型拒绝 → 退出登录后失效）。
+
+## 7. 3.2 合并修订（2026-12-09）
+
+- PR #2868 交付目标改为 `feat/3.2.0-alpha1`，保留原文档路径。`v320_merge_cloud_workbench` 合并迁移分叉，`v320_dev_credential_session_ref` 用既有 `JsonType` 与双库列检测添加可空列；历史凭据保持原会话来源。
+- `test/dsh/test_dev_credential_platform_session.py` 以真实持久化平台会话覆盖解析器及同步执行守卫的可用 / 注销拒绝；迁移测试覆盖已有行、重复升级和降级。真实 MySQL / DM8 与 Desktop 设备验收另行执行。

@@ -12,6 +12,7 @@ from bisheng.common.errcode.dsh import DshModelNotAllowedError
 from bisheng.dsh.domain.schemas.pricing import CreditSettingState
 from bisheng.dsh.domain.services import pricing as service
 from bisheng.dsh.domain.services.pricing import HintContext, build_snapshot, format_ratio, pricing_hint
+from bisheng.llm.domain.pricing import ModelPricing
 
 DEEPSEEK = {"currency": "CNY", "input": "9", "cache_read": "0.3", "output": "27", "source": "CATALOG"}
 GPT41 = {"currency": "USD", "input": "2", "cache_read": "0.5", "output": "8", "source": "CATALOG"}
@@ -173,7 +174,7 @@ async def client(monkeypatch):
     app = FastAPI()
     app.include_router(endpoints.router, prefix="/api/v1")
     management = SimpleNamespace(authorize=AsyncMock(return_value=(None, 2)))
-    app.dependency_overrides[endpoints.admin_user] = lambda: SimpleNamespace(user_id=90)
+    app.dependency_overrides[endpoints.admin_user] = lambda: SimpleNamespace(user_id=90, user_name="admin")
     app.dependency_overrides[endpoints.get_management] = lambda: management
     view = {"version": 1, "currency": "CNY", "credit_value": "0.01", "usd_cny_rate": "7.2", "base_model_id": None}
     monkeypatch.setattr(endpoints, "credit_settings_view", AsyncMock(return_value=view))
@@ -207,16 +208,31 @@ def test_routes_avoid_the_word_config():
     assert all("config" not in route.path.lower() for route in credit_pricing.router.routes)
 
 
-async def test_price_metadata_is_read_only_for_shared_root_owner(llm):
+async def test_a_child_reads_and_edits_its_own_copy_of_root_prices(llm, monkeypatch):
+    """F005 AC-26/27/29: a child sees its copy, never Root's price, and may edit every row."""
     from bisheng.core.context.tenant import get_current_tenant_id
     from bisheng.dsh.domain.services.profile import profile_scope
+    from bisheng.llm.domain.pricing import tenant_pricing
 
+    copies = {69: {7: GPT41}}
+    reads = []
+
+    async def read_copies(tenant_id, model_ids):
+        reads.append((tenant_id, list(model_ids)))
+        return {key: value for key, value in copies.get(tenant_id, {}).items() if key in model_ids}
+
+    monkeypatch.setattr(tenant_pricing, "aread_price_copies", read_copies)
     with profile_scope(69):
-        rows = await service.admin_model_pricing()
+        rows = {row["model_id"]: row for row in await service.admin_model_pricing()}
         assert get_current_tenant_id() == 69
-    assert all(row["read_only"] and not row["can_edit"] and row["source_tenant_id"] == 1 for row in rows)
+    assert rows[7]["pricing"] == ModelPricing.model_validate(GPT41).model_dump()
+    assert rows[8]["missing"] and rows[8]["pricing"] is None  # no copy: missing, not Root's price
+    assert all(row["can_edit"] and not row["read_only"] for row in rows.values())
+    assert all(tenant == 69 for tenant, _ in reads)
+    reads.clear()
     with profile_scope(1):
-        assert all(row["can_edit"] and not row["read_only"] for row in await service.admin_model_pricing())
+        rows = {row["model_id"]: row for row in await service.admin_model_pricing()}
+    assert rows[8]["pricing"] == ModelPricing.model_validate(GPT41).model_dump() and reads == []
 
 
 async def test_unavailable_base_is_diagnostic_and_other_model_price_remains_usable(llm):

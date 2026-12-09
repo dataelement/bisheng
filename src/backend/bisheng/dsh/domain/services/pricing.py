@@ -17,6 +17,7 @@ from bisheng.dsh.domain.schemas.pricing import (
     format_micro,
 )
 from bisheng.llm.domain.pricing import MICRO, ModelPricing, price_to_micro
+from bisheng.llm.domain.pricing.tenant_pricing import aread_effective_pricing
 
 
 def convert_micro(value: int, source: str, target: str, usd_cny_rate_micro: int) -> int:
@@ -140,7 +141,7 @@ async def read_hint_context(setting: CreditSettingState | None = None) -> HintCo
     if base_id:
         try:
             model, _ = await LLMService.get_dsh_model_snapshot(base_id)
-            snapshot = build_snapshot((model.config or {}).get("pricing"), setting)
+            snapshot = build_snapshot(await aread_effective_pricing(model), setting)
             if snapshot.free or not blended_micro(snapshot):
                 reason = "base_price_not_positive"
             else:
@@ -205,7 +206,7 @@ async def save_credit_settings(actor: int, value: CreditSettingInput) -> dict:
             usd_cny_rate_micro=value.usd_cny_rate_micro,
             credit_value_micro=value.credit_value_micro,
         )
-        snapshot = build_snapshot((model.config or {}).get("pricing"), setting)
+        snapshot = build_snapshot(await aread_effective_pricing(model), setting)
         if snapshot.free or not blended_micro(snapshot):
             from bisheng.common.errcode.dsh import DshInvalidRequestError
 
@@ -233,7 +234,6 @@ def effective_prices(pricing: ModelPricing, setting: CreditSettingState) -> dict
 async def admin_model_pricing() -> list[dict]:
     """Price summary and ratio of every online LLM model of the tenant (user-selectable table)."""
     from bisheng.common.errcode.dsh import DshModelNotAllowedError
-    from bisheng.core.context.tenant import get_current_tenant_id
     from bisheng.llm.domain.services.llm import LLMService
 
     context = await read_hint_context()
@@ -243,7 +243,7 @@ async def admin_model_pricing() -> list[dict]:
             model, server = await LLMService.get_dsh_model_metadata_snapshot(model_id)
         except DshModelNotAllowedError:
             continue
-        raw = (model.config or {}).get("pricing")
+        raw = await aread_effective_pricing(model)
         try:
             stored = ModelPricing.model_validate(raw) if raw is not None else None
         except ValidationError:
@@ -251,8 +251,9 @@ async def admin_model_pricing() -> list[dict]:
         rows.append(
             {
                 "model_id": model_id,
-                "can_edit": server.tenant_id == get_current_tenant_id(),
-                "read_only": server.tenant_id != get_current_tenant_id(),
+                # F005: a child edits its own copy of a Root-shared model's price.
+                "can_edit": True,
+                "read_only": False,
                 "source_tenant_id": server.tenant_id,
                 "base_reason": context.base_reason,
                 "pricing": stored.model_dump() if stored else None,

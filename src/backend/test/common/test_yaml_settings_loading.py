@@ -72,6 +72,23 @@ def test_retired_workflow_field_is_no_longer_declared():
     assert "workflow_conf" not in Settings.model_fields
 
 
+@pytest.mark.parametrize(
+    "body,enabled",
+    [
+        ("", True),
+        ("client_usage_telemetry: {}\n", True),
+        ("client_usage_telemetry:\n  enabled: true\n", True),
+        ("client_usage_telemetry:\n  enabled: false\n", False),
+        ("client_usage_telemetry:\n  start_date: 2026-12-03\n", True),
+    ],
+)
+def test_client_usage_defaults_on_and_preserves_explicit_opt_out(tmp_path, loader, body, enabled):
+    """Missing deployment configuration enables collection; explicit false still disables it."""
+    service, _ = loader
+    loaded = service.load_settings_from_yaml(_config(tmp_path, body))
+    assert loaded.client_usage_telemetry.enabled is enabled
+
+
 def test_known_fields_are_still_validated(tmp_path, loader):
     service, _ = loader
     path = _config(tmp_path, "cookie_conf:\n  jwt_token_expire_time: not-an-integer\n")
@@ -121,19 +138,21 @@ def test_invalid_yaml_still_blocks_startup(tmp_path, loader):
 
 
 @pytest.mark.parametrize(
-    "document,enabled",
+    "document,billing_enabled,warns",
     [
-        ("bs_client: {}", True),
-        ("dsh: {enabled: false}", False),
-        ("bs_client: {}\ndsh: {enabled: false, obsolete: true}", True),
+        ("bs_client: {}", True, False),
+        ("dsh: {enabled: false}", True, True),
+        ("bs_client: {}\ndsh: {enabled: false, obsolete: true}", True, False),
+        ("credit_billing: {enabled: false}", False, False),
     ],
 )
-def test_client_keys_survive_yaml_filter(tmp_path, loader, document, enabled):
+def test_client_keys_survive_yaml_filter(tmp_path, loader, document, billing_enabled, warns):
     """覆盖 AC: AC-06, AC-08."""
     service, logger = loader
     loaded = service.load_settings_from_yaml(_config(tmp_path, document + "\n"))
-    assert loaded.bs_client.enabled is enabled
-    logger.warning.assert_not_called()
+    assert loaded.credit_billing.enabled is billing_enabled
+    if not warns:
+        logger.warning.assert_not_called()
 
 
 def test_shipped_compose_settings_connect_runtime_and_client(tmp_path, monkeypatch, loader):
@@ -154,7 +173,7 @@ def test_shipped_compose_settings_connect_runtime_and_client(tmp_path, monkeypat
     rendered = tmp_path / "config.yaml"
     rendered.write_text(text)
     loaded = service.load_settings_from_yaml(str(rendered))
-    assert loaded.bs_client.enabled and loaded.bs_client.platform_public_url is None
+    assert loaded.credit_billing.enabled and loaded.bs_client.platform_public_url is None
     assert loaded.app_runtime.enabled
     assert loaded.app_runtime.manager_base_url == "http://runtime-manager:8091"
     assert loaded.app_runtime.manager_hmac_secret == "test-deployment-value"

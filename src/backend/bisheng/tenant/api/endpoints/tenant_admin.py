@@ -12,9 +12,11 @@ from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.errcode.base import BaseErrorCode
 from bisheng.common.errcode.tenant_fga import RootTenantAdminNotAllowedError
 from bisheng.common.schemas.api import resp_200
+from bisheng.tenant.domain.constants import TenantAuditAction
 from bisheng.tenant.domain.services.tenant_admin_service import (
     TenantAdminService,
 )
+from bisheng.tenant.domain.services.tenant_service import aaudit_tenant_admin_change
 
 router = APIRouter()
 
@@ -66,6 +68,7 @@ async def grant_tenant_admin(
     """
     try:
         await TenantAdminService.grant_tenant_admin(tenant_id, data.user_id)
+        await aaudit_tenant_admin_change(login_user, TenantAuditAction.ADMIN_GRANT, tenant_id, data.user_id)
         return resp_200()
     except RootTenantAdminNotAllowedError:
         return _root_admin_forbidden_response()
@@ -85,6 +88,7 @@ async def revoke_tenant_admin(
     """
     try:
         await TenantAdminService.revoke_tenant_admin(tenant_id, user_id)
+        await aaudit_tenant_admin_change(login_user, TenantAuditAction.ADMIN_REVOKE, tenant_id, user_id)
         return resp_200()
     except RootTenantAdminNotAllowedError:
         return _root_admin_forbidden_response()

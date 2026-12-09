@@ -256,6 +256,27 @@ async def test_ac42_other_users_rounds_untouched(memory_db, step):
     assert reader.calls == [] and not _summary(memory_db, other_id).consolidated
 
 
+async def test_ac93_clear_during_model_call_drops_round_results(memory_db, step):
+    """AC-93 (MEM-093): a clear while the model is answering deletes the round row; the run writes nothing."""
+    _seed_chat(memory_db)
+    row_id = _add_round(memory_db, 91)
+    consolidation, content = step(FakeReader({91: _round("问题", "结果")}))
+    answer = content.from_messages
+
+    async def clear_then_answer(ctx, messages):
+        with memory_db.session() as s:  # what MemoryService.clear does to turn records
+            s.delete(s.get(MemoryTurnRecord, row_id))
+            s.commit()
+        return await answer(ctx, messages)
+
+    content.from_messages = clear_then_answer
+
+    await consolidation(TENANT_A, USER_1)
+
+    assert len(content.seen) == 1
+    assert await _items() == []
+
+
 class DailyContent:
     def __init__(self):
         self.calls = []
@@ -334,3 +355,21 @@ async def test_ac42_linsight_reader_reads_question_and_result_by_task_message(mo
     assert await memory_turns.read_round_for_memory("other-chat", 5) is None
     version.status = SessionVersionStatusEnum.IN_PROGRESS
     assert (await memory_turns.read_round_for_memory(CHAT, 5))["finished"] is False
+
+
+async def test_round_not_committed_when_lock_is_lost(memory_db, step):
+    """The round step checks the lock right before committing each round."""
+    from bisheng.memory.domain.services.consolidator import LockLost
+
+    _seed_chat(memory_db)
+    row = _add_round(memory_db, 11)
+    consolidation, content = step(FakeReader({11: _round("问题", "结果")}))
+
+    async def _lost():
+        raise LockLost()
+
+    with pytest.raises(LockLost):
+        await consolidation(TENANT_A, USER_1, keep_lock=_lost)
+    assert len(content.seen) == 1
+    assert await _items() == []
+    assert not _summary(memory_db, row).consolidated

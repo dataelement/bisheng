@@ -42,12 +42,13 @@ class Connection:
         return []
 
 
-def sql_contract():
-    return (Path(__file__).parents[4] / "docker/gateway/init.sql").read_text()
+def sql_contract(path):
+    return (Path(__file__).parents[4] / path).read_text()
 
 
-def test_gateway_fresh_contract_and_matching_upgrade_use_no_root_or_database_creation():
-    sql = sql_contract()
+@pytest.mark.parametrize("path", ["docker/gateway/init.sql", "docker/helm/bisheng/files/gateway-init.sql"])
+def test_gateway_fresh_contract_and_matching_upgrade_use_no_root_or_database_creation(path):
+    sql = sql_contract(path)
     schema = expected_schema(sql)
     assert set(schema) == {
         "gt_group_resource",
@@ -56,7 +57,14 @@ def test_gateway_fresh_contract_and_matching_upgrade_use_no_root_or_database_cre
         "gt_block_record",
         "gt_department",
         "gt_department_resource",
+        "gt_dsh_sensitive_policy",
+        "gt_dsh_safety_outbox",
     }
+    assert schema["gt_sensitive_words"]["gateway_active_slot"] == "TINYINT"
+    assert schema["gt_dsh_sensitive_policy"]["enabled"] == "SMALLINT"
+    assert schema["gt_dsh_sensitive_policy"]["custom_words"] == "MEDIUMTEXT"
+    assert schema["gt_dsh_sensitive_policy"]["builtin_digest"] == "CHAR(64)"
+    assert schema["gt_dsh_safety_outbox"]["next_attempt_at"] == "DATETIME(6)"
     first = Connection()
     assert initialize(first, sql)
     assert all(command.upper().startswith("CREATE TABLE") for command, _ in first.calls[1:])
@@ -66,6 +74,23 @@ def test_gateway_fresh_contract_and_matching_upgrade_use_no_root_or_database_cre
     with pytest.raises(RuntimeError, match="explicit version"):
         initialize(Connection({"foreign": {"id": "INT"}}), sql)
     assert initialize(Connection(), sql, verify_only=True) is False
+
+
+@pytest.mark.parametrize("change", ["missing-safety-tables", "missing-column", "timestamp-precision"])
+def test_gateway_existing_schema_drift_is_refused_without_writes(change):
+    sql = sql_contract("docker/helm/bisheng/files/gateway-init.sql")
+    schema = expected_schema(sql)
+    if change == "missing-safety-tables":
+        del schema["gt_dsh_sensitive_policy"]
+        del schema["gt_dsh_safety_outbox"]
+    elif change == "missing-column":
+        del schema["gt_sensitive_words"]["gateway_active_slot"]
+    else:
+        schema["gt_dsh_safety_outbox"]["next_attempt_at"] = "DATETIME"
+    connection = Connection(schema)
+    with pytest.raises(RuntimeError):
+        initialize(connection, sql)
+    assert all(command.startswith("SHOW ") for command, _ in connection.calls)
 
 
 def test_owned_mysql_scope_and_password_are_driver_parameters(tmp_path):

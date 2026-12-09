@@ -11,6 +11,7 @@ from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.errcode.permission import (
     ImmutableStandardModelError,
     InvalidCatalogActionError,
+    PermissionModelStateConflictError,
     PermissionVersionConflictError,
     SameLevelGrantRequiresManagePermissionError,
 )
@@ -158,6 +159,24 @@ def test_catalog_semantic_errors_are_translated_to_unified_codes() -> None:
                 },
             ).json()
         assert body["status_code"] == expected
+
+
+def test_delete_model_errors_preserve_the_reason_and_reference_count() -> None:
+    for reason, count in (("referenced_by_grants", 3), ("projection_residual", 0)):
+        api = _CatalogApi()
+        api.error = PermissionModelStateConflictError(reason=reason, reference_count=count)
+        with TestClient(_app(api)) as client:
+            body = client.post(
+                "/api/v1/permissions/catalog/drafts",
+                json={
+                    "idempotency_key": f"delete-{reason}",
+                    "base_release_id": 12,
+                    "changes": [{"type": "DELETE_MODEL", "model_key": "custom-in-use"}],
+                },
+            ).json()
+        assert body["status_code"] == 25004
+        assert body["data"]["reason"] == reason
+        assert body["data"]["reference_count"] == count
 
 
 def test_catalog_publish_requires_confirmation_and_maps_version_conflict() -> None:

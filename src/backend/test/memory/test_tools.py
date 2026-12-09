@@ -118,6 +118,14 @@ async def test_ac61_search_unavailable_returns_message_not_raise(tools_for, make
     assert await counter(kv, ctx.tenant_id, m.SEARCH_FAILED) == 1
 
 
+async def test_search_without_query_is_skipped_not_unavailable(tools_for, make_ctx):
+    # A call with no query searched nothing: the UI hides it instead of showing "unavailable".
+    out = await tools_for(make_ctx())["memory_search"].ainvoke({})
+    red = redact_tool_event("memory_search", out)
+    assert red == {"redacted": True, "op": "search", "item_ids": [], "ok": False, "reason_code": None, "skipped": True}
+    assert redact_tool_event("memory_search", red) == red
+
+
 def test_ac09_redaction_of_memory_tools_only():
     args = {"action": "remember", "content": "用户的秘密", "type": "fact"}
     result = json.dumps({"ok": True, "op": "remember", "item_id": "i-1"})

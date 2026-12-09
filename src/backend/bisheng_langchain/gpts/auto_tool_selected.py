@@ -28,12 +28,16 @@ def _parse_tool_names(content: str) -> list[str]:
         tree = ast.parse(content.strip(), mode="eval")
         if not isinstance(tree.body, ast.List) or len(tree.body.elts) > _MAX_SELECTED_TOOLS:
             raise ValueError("Tool selection must be a string list")
-        if any(not isinstance(item, ast.Constant) or type(item.value) is not str for item in tree.body.elts):  # noqa: E721  # exact type, bool must not pass as int
+        if any(
+            not isinstance(item, ast.Constant) or type(item.value) is not str for item in tree.body.elts
+        ):  # exact type, bool must not pass as int
             raise ValueError("Tool selection must contain only literal strings")
         names = ast.literal_eval(tree)
-    if type(names) is not list or len(names) > _MAX_SELECTED_TOOLS:  # noqa: E721  # exact type, bool must not pass as int
+    if type(names) is not list or len(names) > _MAX_SELECTED_TOOLS:  # exact type, bool must not pass as int
         raise ValueError("Tool selection must be a bounded string list")
-    if any(type(name) is not str or len(name) > _MAX_TOOL_NAME_LENGTH for name in names):  # noqa: E721  # exact type, bool must not pass as int
+    if any(
+        type(name) is not str or len(name) > _MAX_TOOL_NAME_LENGTH for name in names
+    ):  # exact type, bool must not pass as int
         raise ValueError("Tool selection must contain only bounded strings")
     return names
 
@@ -56,7 +60,7 @@ class ToolSelector:
         self.system_message = system_message
         self.human_message = human_message
 
-    def select(self, task_name: str, task_description: str) -> list[str]:
+    async def select(self, task_name: str, task_description: str) -> list[str]:
         tool_pool = [tool.model_dump() for tool in self.tools]
         messages = [
             SystemMessagePromptTemplate.from_template(self.system_message),
@@ -65,7 +69,7 @@ class ToolSelector:
 
         chain = ChatPromptTemplate.from_messages(messages) | self.llm
 
-        chain_output = chain.invoke(
+        chain_output = await chain.ainvoke(
             {
                 "tool_pool": tool_pool,
                 "task_name": task_name,

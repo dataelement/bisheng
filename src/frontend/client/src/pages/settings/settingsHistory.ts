@@ -8,6 +8,7 @@ export interface SettingsOrigin {
 export interface SettingsRouteState {
   fromSettingsMenu?: true;
   settingsOrigin?: SettingsOrigin;
+  memoryItemId?: string;
 }
 
 export type SettingsExitTarget =
@@ -52,6 +53,9 @@ export function readSettingsRouteState(value: unknown): SettingsRouteState {
 
   const state: SettingsRouteState = {};
   if (value.fromSettingsMenu === true) state.fromSettingsMenu = true;
+  if (typeof value.memoryItemId === "string" && value.memoryItemId.trim()) {
+    state.memoryItemId = value.memoryItemId;
+  }
 
   if (isRecord(value.settingsOrigin) && isSafeOriginPath(value.settingsOrigin.path)) {
     state.settingsOrigin = {

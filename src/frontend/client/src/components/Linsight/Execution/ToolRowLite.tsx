@@ -83,7 +83,8 @@ const ToolRowLiteBase: FC<ToolRowLiteProps> = ({ step, memorySearches }) => {
     const [open, setOpen] = useState<boolean>(false);
 
     // F132: a memory tool step (already redacted server-side) says what it did and
-    // never shows its input/output; a finished search with hits opens to list them.
+    // never shows its input/output; a finished search with hits, or a finished
+    // remember/correct, opens to list its items.
     const isMemoryStep = isMemoryToolEvent({ tool_name: step.name, args: step.params, results: step.output });
     const memoryStep = isMemoryStep
         ? mergeMemorySearchSteps(
@@ -92,7 +93,7 @@ const ToolRowLiteBase: FC<ToolRowLiteProps> = ({ step, memorySearches }) => {
               ),
           )
         : null;
-    const memoryHits = memoryStep?.op === 'search' && memoryStep.state === 'done' ? memoryStep.itemIds : [];
+    const memoryHits = memoryStep?.state === 'done' ? memoryStep.itemIds : [];
     const paramsText = isMemoryStep ? '' : formatStepParams(step.params);
     const hasDetails = isMemoryStep
         ? memoryHits.length > 0
@@ -107,6 +108,9 @@ const ToolRowLiteBase: FC<ToolRowLiteProps> = ({ step, memorySearches }) => {
         ? <Outlined.Loading size={16} className="animate-spin" style={{ color: ACCENT }} />
         : <span className={cn('flex', INK_GLYPH)}>{stepTypeIcon(step.name)}</span>;
 
+    // A memory search called without a query searched nothing: no row.
+    if (memoryStep?.state === 'skipped') return null;
+
     return (
         <CollapsibleTimelineItem
             icon={icon}
@@ -115,6 +119,7 @@ const ToolRowLiteBase: FC<ToolRowLiteProps> = ({ step, memorySearches }) => {
             // Non-collapsible rows still render the rail/title; clicking is a
             // no-op when there is no detail to reveal.
             open={hasDetails && open}
+            collapsible={hasDetails}
             onToggle={(next) => hasDetails && setOpen(next)}
         >
             {!isMemoryStep && parseFailureInfo(step.extraInfo?.failure_info) && <ChatErrorCard failureInfo={step.extraInfo?.failure_info} />}

@@ -171,6 +171,7 @@ flowchart LR
 | 撤销接口的 UUID 参数会把32位平台sid规范化为带连字符的字符串 | 按接口参数直接查新表会找不到设备；格式本身不能作为授权证明 | `DshSelfService.revoke` 还原平台sid，用户域锁定后验证归属；旧会话仍使用原UUID |
 | `PlatformAuthError` 与 DSH 的HTTP错误属性不同 | Access到期或撤销被当作500，客户端不能识别认证结束原因 | 用户域 `desktop_auth_error` 在Desktop认证／引用校验边界转换；不可用保持503，不回退旧凭据 |
 | 手机冷启动等待宿主时 `snapshot` 为空 | 忽略宿主 `tokenUpdated` 会永久停留在重连页 | Client `AuthContext` 同时接受 `hostPending`，强制重读会话后恢复身份查询和页面；SDK epoch阻止退出后的迟到补票 |
+| SDK 在远程撤销前先广播本地退出；清空 query cache 不会卸载仍订阅的页面 | 配置查询重新发起并返回401，抢先跳页会遗留认证锁；HTTP浏览器的IndexedDB租约要等15秒过期 | Client `AuthContext` 退出开始即卸载业务子树、保留加载反馈，远程撤销及锁释放后由退出回调跳转；删除未消费的配置订阅，`MainLayout` 仅在用户已就绪时启用配置查询。已用退出延迟实验与回归核实 |
 
 ## 6. 接口契约与依赖
 
@@ -359,6 +360,7 @@ WebView consume 的 ticket 不承载 Access Token；响应 `Referrer-Policy:no-r
 | 2026-11-27 | 用户确认spec S1与design D1，接受Session／Refresh默认90天；更新确认状态并进入用例／tasks文档阶段 | 用户再次明确先不写实现；契约和算法口径未改 |
 | 2026-11-27 | 按模板整理QA参考用例及7个Wave的tasks，补充独立任务审查；仅更新文档阶段状态 | 不改变已确认S1/D1行为，不执行测试或实现 |
 | 2026-11-28 | 修复Desktop应用与设备管理的新旧会话衔接、DSH认证错误映射和手机冷启动补票恢复，补充持久化与前端回归 | alpha1与main差异评审发现4处消费者遗漏；遵循既有接口及AC-10/15/17/20/24/26，不改变会话策略 |
+| 2026-12-02 | Client 增加退出期间的业务子树卸载及加载反馈，收敛配置查询与跳转时序 | 116 账号退出后配置401提前跳页；HTTP隔离实验复现15秒认证租约等待 |
 | 2026-12-02 | 分离无锁认证读取与有锁写事务、请求内复用检查，取消普通读取固定2秒预算，保留长连接守卫 | 用户确认在feat/3.1.0修复；生产完整日志发现7次认证存储预算超时 |
 | 2026-12-02 | 将认证读取修复从发布线回移到feat/3.1.0-alpha2；保留alpha2遥测凭据路由并完成分支回归 | 用户授权回移15266a521e；不带入无关网页退出改动 |
 
@@ -387,9 +389,23 @@ WebView consume 的 ticket 不承载 Access Token；响应 `Referrer-Policy:no-r
 - Session metadata增加可选非秘密`cookie_retention_seconds`，新后端按该Session冻结idle+access+86400计算。RT Cookie及SDK hint使用同值；缺字段兼容时SDK默认121天。默认30/90为121天，自定义60/90为151天、30/180为211天，改全局配置不改变旧会话策略。提前一天刷新当前为SDK常量，不是新增未接线的后端配置项。
 - 既有公开/自证exempt路径在中间件内跳过无关平台Cookie/Bearer；endpoint继续验证自己的分享/刷新/签名证明。受保护路由仍正常平台准入，未扩大白名单；refresh在端点自身显式检查混传冲突。
 
+### 2026-12-01 旧 JWT 默认拒绝与退出修复
+
+按用户确认，`PlatformAuthSettings.reject_legacy_web_tokens` 与 `mobile_cutover_ready` 默认均为 `true`。普通旧 JWT 的业务请求和会话恢复统一拒绝，旧手机入口依既有规则要求升级；旧 DSH 定向桥接及第三方 OAuth 凭证仍使用原校验链。显式配置同时为 `false` 仍可保留切换前协议，单独关闭 mobile cutover 与拒绝开关的冲突继续在启动时拒绝。
+
+两SPA只在认证控制器确认有效 metadata 后查询和回填用户身份，不能把“初始化完成”当成登录成功。Client 退出事件清空身份后禁用用户查询并拒绝缓存身份回填，未取得Session时结束加载状态；远程退出失败也使用统一管理端登录入口，避免依赖尚未加载的配置地址。无平台 metadata 且无选中sid的旧Cookie仅通过既有`/user/logout`适配清理，不索取平台CSRF；有效平台Session继续原CSRF保护的撤销路径。
+
+验证覆盖普通旧JWT默认拒绝、旧DSH codec例外、旧HttpOnly Cookie实际清除、SDK旧Cookie清理、两SPA失效会话不查询用户信息、跨标签退出不恢复旧身份、手机冷启动续票与远程失败后的跳转。116现象和现场配置只读核对，未将本地通过项当作已部署验收。
+
 ### 2026-11-30 Vibe 入口热修复
 
 生产 `/apps/*` 与 `/admin` 循环跳转暴露了网页导航消费端遗漏。app-proxy 与正式／预览入口现按新平台会话选择和校验，不回退旧单登录记录；平台认证故障返回 unavailable。HTTP／WebSocket 上游均移除平台 Access、Refresh、选择标记及旧 Cookie，仅注入原有应用作用域身份。回归与基线对照见 `docs/reviews/vibe-platform-session-hotfix-20261130.md`。
+
+### 2026-12-02 网页退出跳转时序
+
+Client 的退出入口先进入 `signingOut`，卸载业务页面及其查询订阅，显示现有启动加载组件。请求适配层合并同时发起的退出，等待 SDK 按既有顺序清理本地选择、撤销服务端会话、释放认证锁，然后由原有成功／失败回调完成跳转。退出请求进行中，迟到的 HTTP401 或 HTTP200认证失败信封直接拒绝，不启动凭证刷新或另一轮登录跳转；退出结束后恢复原认证错误处理。认证 Provider 不再订阅未使用的工作台配置；`MainLayout` 仅在用户存在且加载完成时启用配置查询。这样清理身份及 query cache 时不会重启配置请求，也不会触发布局层的第二次退出。
+
+认证锁期限、CSRF、会话撤销和失败时“本地退出但远端未确认”的语义保持原契约。88 项定向回归、Lint、类型检查及生产构建通过；HTTP隔离预览与116接口的对比结果见 `docs/reviews/logout-login-delay-116-20261202.md`。未更新116部署。
 
 ### 2026-12-02 Desktop 内嵌聊天热修复
 

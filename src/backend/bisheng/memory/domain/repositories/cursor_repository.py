@@ -173,24 +173,27 @@ class CursorRepository:
         if not chat_ids:
             return
         async with _db.async_session() as s:
-            await s.exec(
-                update(C).where(C.chat_id.in_(chat_ids), C.state == STATE_RUNNING).values(state=STATE_PENDING)
-            )
+            await s.exec(update(C).where(C.chat_id.in_(chat_ids), C.state == STATE_RUNNING).values(state=STATE_PENDING))
             await s.commit()
 
     @classmethod
-    async def advance_all_for_user(cls, tenant_id: int, user_id: int) -> None:
+    async def lock_watermark(cls, session, chat_id: str) -> int | None:
+        """Lock the cursor row until the caller's transaction ends; return its current watermark."""
+        return (
+            await session.exec(select(C.watermark_message_id).where(C.chat_id == chat_id).with_for_update())
+        ).first()
+
+    @classmethod
+    async def advance_all_for_user(cls, session, tenant_id: int, user_id: int) -> None:
         """Clear: push every watermark of this user to the latest seen message (decision 7)."""
-        async with _db.async_session() as s:
-            await s.exec(
-                update(C)
-                .where(C.tenant_id == tenant_id, C.user_id == user_id)
-                .values(
-                    watermark_message_id=_greatest(C.watermark_message_id, C.last_message_id),
-                    state=STATE_IDLE,
-                )
+        await session.exec(
+            update(C)
+            .where(C.tenant_id == tenant_id, C.user_id == user_id)
+            .values(
+                watermark_message_id=_greatest(C.watermark_message_id, C.last_message_id),
+                state=STATE_IDLE,
             )
-            await s.commit()
+        )
 
     @classmethod
     async def max_message_id(cls, chat_id: str) -> int:

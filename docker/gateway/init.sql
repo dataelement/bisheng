@@ -1,4 +1,5 @@
--- MySQL 8.0.16+ deployment schema for bisheng-gateway v1.9.3 (3674032d).
+-- MySQL 8.0.16+ deployment schema for bisheng-gateway v2.0.0 (169daec0).
+-- Table definitions are unchanged from the complete Gateway 1.9.3 schema.
 -- Includes all 8 business tables and fresh-install multi-node constraints.
 -- Existing tables/data are preserved; IF NOT EXISTS does not repair schema drift.
 -- See ../README.md for existing-schema upgrades and one-time index migration.

@@ -106,6 +106,17 @@ describe('shared Tooltip with a popup trigger', () => {
     await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
   });
 
+  it('hides a positioned tooltip when its trigger has no layout box', async () => {
+    render(
+      <Tooltip content="Detached help" open hideWhenDetached>
+        <button type="button" style={{ display: 'none' }}>Hidden trigger</button>
+      </Tooltip>,
+    );
+
+    const tooltip = await screen.findByRole('tooltip', { hidden: true });
+    await waitFor(() => expect(tooltip).not.toBeVisible());
+  });
+
   it('supports standalone keyboard help but ignores scripted focus and touch', async () => {
     const user = userEvent.setup();
     render(<Tooltip content="Standalone help"><button type="button">Standalone</button></Tooltip>);

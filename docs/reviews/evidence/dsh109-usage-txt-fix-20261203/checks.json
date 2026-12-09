@@ -1,0 +1,88 @@
+{
+  "U07": {
+    "passed": true,
+    "submission_id": "e3a0a64d-1cbf-4c41-b029-5497f9ec0f1e",
+    "query_text": "",
+    "has_attachment": true
+  },
+  "U09": {
+    "passed": true,
+    "submission_id": "2fc164b5-2b7f-4be8-b742-9eebe152b226",
+    "query_text": "e2e-usage109-attachment-fix-20261203-U09-FINAL: Reply FINAL-MIXED-OK only. Do not read or change files. ",
+    "has_attachment": true,
+    "file_reference_removed": true,
+    "outside_reference_whitespace_preserved": true
+  },
+  "client_telemetry_suite": {
+    "passed": 82,
+    "failed": 0
+  },
+  "client_full_recheck": {
+    "passed": 5286,
+    "skipped": 11,
+    "failed": 0,
+    "command": "npm test -- --maxWorkers=4"
+  },
+  "client_full_first_serial": {
+    "passed": 5282,
+    "skipped": 11,
+    "failed": 1,
+    "failure": "enterprise-v131-service: login readiness timeout",
+    "specific_case_recheck": "pass",
+    "unchanged_V140_service_suite": "43 pass"
+  },
+  "client_typecheck": "pass",
+  "client_desktop_build": "pass",
+  "client_web_pack": {
+    "status": "blocked",
+    "direct_error": "ENOSPC copyfile",
+    "failed_staging_removed": true,
+    "all_other_worktrees_preserved": true
+  },
+  "client_boundary": {
+    "whole_repository": "existing failure .tmp-work/create_holiday_notice.py; same on unchanged V1.4.0",
+    "changed_paths": "pass: official checkPaths reports no violations"
+  },
+  "backend_selected_regression": {
+    "passed": 102,
+    "skipped": 2,
+    "failed": 1,
+    "failure": "test_shipped_compose_settings_connect_runtime_and_client"
+  },
+  "backend_same_selection_baseline": {
+    "passed": 97,
+    "skipped": 2,
+    "failed": 1,
+    "failure": "same test, same invalid fixture fields"
+  },
+  "backend_new_default_yaml_cases": {
+    "passed": 5,
+    "scenarios": [
+      "key omitted",
+      "empty mapping",
+      "explicit true",
+      "explicit false",
+      "start_date only"
+    ]
+  },
+  "backend_ruff": "pass",
+  "backend_arch_guard": "pass",
+  "telemetry_source_sha256": "9950e4ea383d2f329730846d53b0de103f6f255f35f027ef3ca14633db3cd9ec",
+  "backend_settings_sha256": "f06bd01fd163c26050c8074e2759aa0397d957526a6dcc821a80873ab6446882",
+  "server_base_commit": "04829b91542aa50b6380f79e320406bae0f72046",
+  "client_base_commit": "4e2444db8cf1c60d41afdb5c05ee6ace5fa12bb1",
+  "backend_branch": "codex/enable-client-usage-default-20261203",
+  "client_branch": "codex/fix-client-usage-attachments-20261203",
+  "tenant_mode": "109 multi_tenant.enabled=false throughout; no new cross-tenant claim",
+  "scope": "Existing tenant1 legacy reads, authorization and T+1 logic unchanged; original partial/blocked cases not promoted to passed.",
+  "client_fix_commit": "91f230cea5326b76e7aaf105de8d5ff9b04dbc9b",
+  "final_source_retest": "passed: exact final source rebuilt and both UI scenarios re-executed against 109; raw fields asserted",
+  "client_full_default_after_boundary": {
+    "passed": 5283,
+    "skipped": 11,
+    "failed": 3,
+    "failure_file": "enterprise-v131-service.test.ts",
+    "failures": "three changing login readiness timeouts; all assertions retained in bounded run"
+  },
+  "real_client_rounds": 2
+}

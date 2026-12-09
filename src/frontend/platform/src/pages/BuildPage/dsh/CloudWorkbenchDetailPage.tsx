@@ -43,7 +43,7 @@ export function CloudWorkbenchDetailPage() {
     useEffect(() => {
         if (!workbenchId) { setError("not_found"); return; }
         let active = true;
-        Promise.all([getMarketContext(), getMarketWorkbench(workbenchId)])
+        getMarketContext().then(async context => [context, await getMarketWorkbench(workbenchId, context.tenant_id)] as const)
             .then(([context, detail]) => {
                 if (!active) return;
                 setTenant(context.tenant_id);

@@ -20,12 +20,12 @@ import { TaskTurnPanel } from "~/components/Linsight/Execution/TaskTurnPanel";
 import { useRunQueuePosition } from "~/hooks/useRunQueuePosition";
 import type { ArtifactFile } from "~/components/Linsight/Artifacts/artifactUtils";
 import { UserAvatar } from "@bisheng/ui";
+import { resolveUserAvatarUrl } from "@bisheng/identity";
 import { useShareContext } from "~/Providers/ShareContext";
 import { resolveChatAuthor } from "~/utils/chatAuthor";
 import { TextToSpeechButton } from "~/components/Voice/TextToSpeechButton";
 import { ChatErrorCard, isTransientErrorType } from "~/components/ChatErrorCard";
 import { MessageFeedbackButtons } from "~/components/Chat/MessageFeedbackButtons";
-import { MemoryNotice } from "~/components/Chat/MemoryNotice";
 import { likeChatApi, disLikeCommentApi } from "~/api/apps";
 import { useGetBsConfig } from "~/hooks/queries/data-provider";
 import { useAuthContext, useLocalize } from "~/hooks";
@@ -33,6 +33,7 @@ import { useMessageSelection } from "~/hooks/useMessageSelection";
 import { queueIdOf } from "~/hooks/unifiedRun";
 import { selectIsMessageQueued, useRunStore } from "~/store/runStore";
 import { MessageQueuedNote, RunStoppedNote } from "./RunMessageNotes";
+import { InsertedUserMessage } from "./Messages/InsertedUserMessage";
 import { useRunPage } from "~/components/Chat/runPageContext";
 import {
     ExportSelectionButton,
@@ -250,6 +251,8 @@ function AgentTimeline({
     const lastGroupIdx = (() => {
         for (let i = blocks.length - 1; i >= 0; i--) {
             if (blocks[i].kind === "group") return i;
+            // A group above a message the user sent in is finished: the run's next work renders below it.
+            if (blocks[i].kind === "user_message") return -1;
         }
         return -1;
     })();
@@ -276,6 +279,9 @@ function AgentTimeline({
                 }
                 if (block.kind === "question") {
                     return <AskedQuestionRow key={`ask-${i}`} event={block.event} />;
+                }
+                if (block.kind === "user_message") {
+                    return <InsertedUserMessage key={`user-${i}`} text={block.text} />;
                 }
                 return (
                     <DeepThinkingGroup
@@ -591,6 +597,7 @@ function AssistantBubble({
     const isPlainFailure = !hasAnswerBody && !message.errorType && !message.errorDetail;
 
     const { data: bsConfig } = useGetBsConfig()
+    const assistantAvatar = resolveUserAvatarUrl(bsConfig?.assistantIcon?.image, __APP_ENV__.BASE_URL);
 
     const generatedFiles = useMemo(
         () => (message.files || []).filter((file) => file?.source === GENERATED_FILE_SOURCE),
@@ -675,7 +682,7 @@ function AssistantBubble({
                 {/* Avatar + name kept but hidden via style only */}
                 <div className="hidden gap-3">
                     <div className="shrink-0 w-6 h-6 rounded-full flex items-center justify-center">
-                        {bsConfig?.assistantIcon.image ? <img src={__APP_ENV__.BASE_URL + bsConfig?.assistantIcon.image} alt="" />
+                        {assistantAvatar ? <img src={assistantAvatar} alt="" />
                             : <BotIcon size={16} className="text-black" />}
                     </div>
                     <div className="model-name select-none font-semibold text-base">{modelName}</div>
@@ -865,19 +872,12 @@ function AssistantBubble({
                                 </>
                             }
                         />
-                        <MessageTime message={message} />
                         {/* Sibling paging */}
                         {siblingIdx !== undefined && siblingCount !== undefined && setSiblingIdx && (
                             <SiblingSwitch siblingIdx={siblingIdx} siblingCount={siblingCount} setSiblingIdx={setSiblingIdx} />
                         )}
-                        {/* F132: what this answer remembered sits with the answer's own actions,
-                            owner only (flags never reach a share view). */}
-                        {message.memory && <MemoryNotice inline flags={message.memory} messageId={message.messageId} />}
+                        <MessageTime message={message} />
                     </div>
-                )}
-                {/* No action row (e.g. an answer with no text): the notice stands on its own. */}
-                {!isStreaming && message.memory && !(regularContent && !isTransientError) && (
-                    <MemoryNotice flags={message.memory} messageId={message.messageId} />
                 )}
             </div>
         </div>

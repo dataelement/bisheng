@@ -13,12 +13,14 @@ have rights to view this.``
   fallback、``DepartmentUsersSelect`` 等组件统统依赖它; 子租户管理员触达
   其中任意一个就 500 ("举一反三" 同根坑)。
 
-``bisheng.user.api.user`` is a heavy module the lean test venv cannot import
-(see ``test_logout_scope_clear.py`` for the same workaround). We pin the
-fix at the AST level: the new helpers exist and the endpoints route through
-the new scope helpers. End-to-end behaviour is covered by ops handbook QA.
+These historical AST checks preserve the list's scope wiring and the combined
+department/tenant gate. They do not prove account-status authorization.
 
-The tenant#admin check itself has since moved behind
+Account-status authorization is exercised through real SQL and the HTTP route
+in ``test_tenant_admin_account_status.py``. Its tenant-admin gate now proves
+the account's Home instead of querying a mount in the business tenant's storage.
+
+The list's tenant#admin check itself has since moved behind
 ``bisheng.permission.application.is_tenant_admin`` (4386d9c05, "expose lazy
 application runtime"), so the helpers no longer spell ``object_type='tenant'``
 inline — ``_asserts_tenant_admin_check`` accepts either shape.
@@ -50,17 +52,6 @@ def _asserts_tenant_admin_check(src: str) -> None:
     assert "object_type='tenant'" in src or 'object_type="tenant"' in src or "is_tenant_admin(" in src, (
         "helper must check the tenant#admin relation"
     )
-
-
-def test_tenant_admin_helper_defined():
-    """新 helper 必须存在并带 docstring, 避免后续 squash/合并误删。"""
-    src = _function_source("_tenant_admin_can_manage_member_account_status")
-    assert src, "_tenant_admin_can_manage_member_account_status missing"
-    # docstring + tenant-admin FGA check + path prefix scope check
-    assert "子租户管理员" in src or "tenant#admin" in src or "tenant admin" in src.lower()
-    _asserts_tenant_admin_check(src)
-    assert "startswith(mount_path)" in src or "mount_path" in src
-    assert "ROOT_TENANT_ID" in src, "Root tenant must be short-circuited"
 
 
 def test_unified_gate_combines_dept_and_tenant_branches():

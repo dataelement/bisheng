@@ -1,50 +1,56 @@
-"""An explicit bootstrap is the only place allowed to establish the default view."""
-
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
 
 from bisheng.admin.api.endpoints import request_scope
-from bisheng.admin.domain.services.tenant_scope import TenantScopeService
-from bisheng.common.errcode.admin_scope import AdminScopeTenantRequiredError, AdminScopeUnavailableError
+from bisheng.admin.domain.services import tenant_scope as domain
+
+
+@pytest.fixture
+def scope_facts(monkeypatch):
+    settings = SimpleNamespace(multi_tenant=SimpleNamespace(enabled=True))
+    monkeypatch.setattr(domain, "settings", settings)
+    monkeypatch.setattr(request_scope, "settings", settings)
+    monkeypatch.setattr(domain.TenantScopeRepository, "own_tenant_ids", AsyncMock(return_value=(1,)))
+    monkeypatch.setattr(domain.TenantScopeRepository, "status", AsyncMock(return_value="active"))
+    return SimpleNamespace(user_id=191, tenant_id=1, is_global_super=True)
 
 
 @pytest.mark.parametrize("initialize", [False, True])
-async def test_missing_selection_only_bootstraps_explicitly(monkeypatch, initialize):
-    monkeypatch.setattr(TenantScopeService, "get_scope", AsyncMock(side_effect=AdminScopeTenantRequiredError()))
-    save = AsyncMock(return_value={"scope_tenant_id": 1, "source": "selected", "expires_at": None})
-    monkeypatch.setattr(TenantScopeService, "set_scope", save)
-    result = await request_scope._read(
-        SimpleNamespace(user_id=191, tenant_id=1, is_global_super=True), initialize=initialize
-    )
+async def test_missing_selection_only_bootstraps_explicitly(scope_facts, initialize):
+    result = await request_scope._read(scope_facts, initialize=initialize)
     if initialize:
         assert result.data["scope_tenant_id"] == 1
-        save.assert_awaited_once_with(191, 1)
+        assert result.data["user_id"] == 191
+        assert result.data["can_select_tenant"] is True
     else:
         assert result.status_code == 400
-        save.assert_not_awaited()
 
 
-async def test_unknown_preference_does_not_create_a_default(monkeypatch):
-    monkeypatch.setattr(TenantScopeService, "get_scope", AsyncMock(side_effect=AdminScopeUnavailableError()))
-    save = AsyncMock()
-    monkeypatch.setattr(TenantScopeService, "set_scope", save)
-    result = await request_scope._read(SimpleNamespace(user_id=191, tenant_id=1, is_global_super=True), initialize=True)
+async def test_bootstrap_revalidates_supplied_target(scope_facts):
+    result = await request_scope._read(scope_facts, initialize=True, requested_tenant="65")
+    assert result.data["scope_tenant_id"] == 65
+    assert result.data["home_tenant_id"] == 1
+    domain.TenantScopeRepository.status.assert_awaited_with(65)
+
+
+async def test_unknown_target_does_not_create_a_default(scope_facts):
+    domain.TenantScopeRepository.status.side_effect = RuntimeError("lookup unavailable")
+    result = await request_scope._read(scope_facts, initialize=True, requested_tenant="65")
     assert result.status_code == 503
-    save.assert_not_awaited()
 
 
-async def test_audit_failure_reports_unknown_after_preference_write(monkeypatch):
-    from bisheng.admin.domain.services import tenant_scope as domain
+async def test_device_scope_ignores_browser_preference(scope_facts):
+    scope_facts._dsh_web_session_tenant_id = 60
+    result = await request_scope._read(scope_facts, initialize=True)
+    assert result.data["scope_tenant_id"] == 60 and result.data["source"] == "credential"
+    denied = await request_scope._read(scope_facts, requested_tenant="65")
+    assert denied.status_code == 409
 
-    monkeypatch.setattr(TenantScopeService, "get_scope", AsyncMock(return_value={"scope_tenant_id": 1}))
-    monkeypatch.setattr(TenantScopeService, "_own_tenant", AsyncMock(return_value=1))
-    monkeypatch.setattr(domain.TenantScopeRepository, "status", AsyncMock(return_value="active"))
-    redis = SimpleNamespace(aset=AsyncMock())
-    monkeypatch.setattr(domain, "get_redis_client", AsyncMock(return_value=redis))
-    monkeypatch.setattr(domain.AuditLogDao, "ainsert_v2", AsyncMock(side_effect=RuntimeError("audit unavailable")))
-    with pytest.raises(AdminScopeUnavailableError):
-        await TenantScopeService.set_scope(191, 60)
-    redis.aset.assert_awaited_once()
-    assert redis.aset.call_args.args[1] == "60"
+
+async def test_single_tenant_bootstrap_disables_restoring_preferences(scope_facts):
+    domain.settings.multi_tenant.enabled = False
+    result = await request_scope._read(scope_facts, initialize=True)
+    assert result.data["scope_tenant_id"] == 1
+    assert result.data["can_select_tenant"] is False

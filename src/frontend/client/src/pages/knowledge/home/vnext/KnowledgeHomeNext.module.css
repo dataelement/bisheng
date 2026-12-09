@@ -23,10 +23,9 @@
 }
 /* Reflow fluid cards against a fixed minimum; narrower containers cannot add columns. */
 .grid {
+  @apply gap-6;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--vnext-card-min-width)), 1fr));
-  column-gap: var(--vnext-grid-gap-inline);
-  row-gap: var(--vnext-grid-gap-block);
 }
 .status { display: flex; flex-direction: column; align-items: center; gap: var(--vnext-geometry-16); padding: var(--vnext-geometry-48) 0; text-align: center; color: var(--vnext-text-secondary); }
 .page button:not([data-product-control]):not([role='tab']):focus-visible, .panel:focus-visible { outline: var(--vnext-focus-width) solid var(--vnext-focus-color); outline-offset: var(--vnext-focus-offset); }

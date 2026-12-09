@@ -66,3 +66,4 @@
 ## 修订历史
 
 - 2026-11-26 v1：立项，按方案 v1.4 §4.2–4.4 拆波次。
+- 2026-12-09：交付目标改为 `feat/3.2.0-alpha1`。工作台包结构与名称 / 仓库冲突预检前移到创建草稿之前；一个应用保持一个工作台身份，按 app_id 查询既有绑定并在绑定写入时锁定应用行。Desktop 管理接口复用 `AppAuthorizationService.management_actions`，与网页相同地接受绑定工作台的管理员授权。app-proxy 转发后端生成的 `X-BiSheng-Access-Level`，剥除客户端伪造值。迁移合并节点保留两条已发布历史，不改旧 revision。

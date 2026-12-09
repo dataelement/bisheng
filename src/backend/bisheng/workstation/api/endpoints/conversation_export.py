@@ -17,12 +17,14 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends
 from starlette.responses import StreamingResponse
 
+from bisheng.api.services.audit_log import AuditLogService
 from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.errcode.workstation import (
     ConversationExportFormatUnsupportedError,
     ConversationExportRenderFailedError,
 )
 from bisheng.common.schemas.api import resp_200
+from bisheng.database.models.audit_log import EventType, ObjectType, SystemId
 from bisheng.knowledge.api.dependencies import get_knowledge_space_service
 from bisheng.knowledge.domain.services.knowledge_space_service import (
     KnowledgeSpaceService,
@@ -36,18 +38,17 @@ from bisheng.workstation.domain.services.conversation_export_service import (
     ConversationExportService,
 )
 
-
-router = APIRouter(prefix='/chat/messages', tags=['Conversation Export'])
+router = APIRouter(prefix="/chat/messages", tags=["Conversation Export"])
 
 
 # Per-format MIME mapping. Used by the export endpoint to populate
 # Content-Type. Keep this dict tight: it is also the source of truth for
 # "what formats are accepted" (validated by the DTO enum + this map).
 _MIMETYPES: dict[ExportFormat, str] = {
-    ExportFormat.DOCX: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    ExportFormat.PDF: 'application/pdf',
-    ExportFormat.MARKDOWN: 'text/markdown; charset=utf-8',
-    ExportFormat.TXT: 'text/plain; charset=utf-8',
+    ExportFormat.DOCX: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ExportFormat.PDF: "application/pdf",
+    ExportFormat.MARKDOWN: "text/markdown; charset=utf-8",
+    ExportFormat.TXT: "text/plain; charset=utf-8",
 }
 
 
@@ -61,12 +62,12 @@ def _content_disposition_header(filename: str) -> str:
     non-ASCII bytes are not a security concern — the user already chose
     this filename).
     """
-    safe_ascii = filename.encode('ascii', errors='replace').decode('ascii').replace('?', '_')
-    encoded = quote(filename, safe='')
-    return f'attachment; filename="{safe_ascii}"; filename*=UTF-8\'\'{encoded}'
+    safe_ascii = filename.encode("ascii", errors="replace").decode("ascii").replace("?", "_")
+    encoded = quote(filename, safe="")
+    return f"attachment; filename=\"{safe_ascii}\"; filename*=UTF-8''{encoded}"
 
 
-@router.post('/export')
+@router.post("/export")
 async def export_messages(
     req: ExportMessagesRequest,
     user: UserPayload = Depends(UserPayload.get_login_user),
@@ -98,7 +99,7 @@ async def export_messages(
     return StreamingResponse(
         iter([file_bytes]),
         media_type=mimetype,
-        headers={'Content-Disposition': _content_disposition_header(filename)},
+        headers={"Content-Disposition": _content_disposition_header(filename)},
     )
 
 
@@ -113,10 +114,14 @@ async def _run_export(
     the service end-to-end without re-creating the streaming response.
     """
     messages, session = await ConversationExportService._load_and_validate_messages(
-        chat_id=req.chat_id, message_ids=req.message_ids, user_id=user.user_id,
+        chat_id=req.chat_id,
+        message_ids=req.message_ids,
+        user_id=user.user_id,
     )
     turns = ConversationExportService._build_turns(
-        messages, session, user_name=user.user_name or '',
+        messages,
+        session,
+        user_name=user.user_name or "",
     )
     markdown = ConversationExportService._render_markdown(turns)
 
@@ -128,25 +133,36 @@ async def _run_export(
 
     if fmt == ExportFormat.DOCX:
         file_bytes = ConversationExportService._render_docx(markdown)
-        ext = 'docx'
+        ext = "docx"
     elif fmt == ExportFormat.PDF:
         file_bytes = await ConversationExportService._render_pdf(markdown)
-        ext = 'pdf'
+        ext = "pdf"
     elif fmt == ExportFormat.MARKDOWN:
-        file_bytes = markdown.encode('utf-8')
-        ext = 'md'
+        file_bytes = markdown.encode("utf-8")
+        ext = "md"
     elif fmt == ExportFormat.TXT:
         file_bytes = ConversationExportService._render_txt(markdown)
-        ext = 'txt'
+        ext = "txt"
     else:
         # Unreachable — enum validation guards this above.
-        raise ConversationExportRenderFailedError(msg=f'unsupported format: {fmt}')
+        raise ConversationExportRenderFailedError(msg=f"unsupported format: {fmt}")
 
     filename = ConversationExportService._resolve_filename(session, ext)
+    # F027: audit only once the file exists, so a failed render leaves no success row.
+    AuditLogService.record(
+        operator_id=user.user_id,
+        operator_name=user.user_name,
+        system_id=SystemId.SYSTEM.value,
+        event_type=EventType.EXPORT_CHAT.value,
+        object_type=ObjectType.WORKSTATION.value,
+        object_id=session.chat_id,
+        object_name=session.name or "",
+        note=f"格式={ext};消息数={len(req.message_ids)};结果=成功",
+    )
     return filename, file_bytes
 
 
-@router.post('/import-to-knowledge')
+@router.post("/import-to-knowledge")
 async def import_messages_to_knowledge(
     req: ImportMessagesToKnowledgeRequest,
     user: UserPayload = Depends(UserPayload.get_login_user),
@@ -155,6 +171,8 @@ async def import_messages_to_knowledge(
     """Generate a Markdown from the selected messages and add to the target
     knowledge space, reusing the existing upload + parse pipeline."""
     resp = await ConversationExportService.import_messages_to_knowledge(
-        req, user, space_service,
+        req,
+        user,
+        space_service,
     )
     return resp_200(data=resp.model_dump())

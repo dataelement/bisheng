@@ -84,8 +84,8 @@ export const deleteTool = async (id: number): Promise<any> => {
     })
 };
 
-// 修改内置工具配置
-export const updateToolApi = async (tool_id, extra) => {
+// 修改内置工具配置。返回后端实际存下的配置（已脱敏），供列表就近回填。
+export const updateToolApi = async (tool_id, extra): Promise<{ extra: string }> => {
     return await axios.post(`/api/v1/tool/config`, { tool_id, extra })
 }
 
@@ -143,7 +143,10 @@ export interface SandboxConfView {
 }
 
 export const getSandboxConfApi = async (): Promise<SandboxConfView> => {
-    return await axios.get(`/api/v1/tool/sandbox_conf`)
+    // Lightweight lookup for the code-executor dialog. A non-super-admin caller
+    // gets 403 here; `silent` keeps the interceptor from replacing the page with
+    // the global /403 overlay.
+    return await axios.get(`/api/v1/tool/sandbox_conf`, { silent: true })
 }
 
 export const saveSandboxConfApi = async (data: { endpoints: string[]; token: string }) => {

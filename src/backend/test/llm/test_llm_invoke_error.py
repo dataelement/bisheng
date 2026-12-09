@@ -83,7 +83,11 @@ def _runnable_failing_llm():
     from langchain_core.runnables import RunnableLambda
 
     failing = _FailingLLM()
-    runnable = RunnableLambda(failing)
+
+    async def fail_async(*args, **kwargs):
+        return failing(*args, **kwargs)
+
+    runnable = RunnableLambda(fail_async)
     # AssistantAgent hands self.llm to the chain and to to_llm_invoke_error, so
     # the runnable must carry the model/server info too.
     object.__setattr__(runnable, "model_info", failing.model_info)
@@ -91,16 +95,16 @@ def _runnable_failing_llm():
     return runnable
 
 
-def test_opening_dialog_propagates_provider_error_instead_of_unbound_local():
+async def test_opening_dialog_propagates_provider_error_instead_of_unbound_local():
     import pytest
 
     from bisheng_langchain.gpts.auto_optimization import generate_opening_dialog
 
     with pytest.raises(openai.APIConnectionError):
-        generate_opening_dialog(_runnable_failing_llm(), "desc")
+        await generate_opening_dialog(_runnable_failing_llm(), "desc")
 
 
-def test_assistant_agent_auto_calls_raise_llm_invoke_error():
+async def test_assistant_agent_auto_calls_raise_llm_invoke_error():
     import pytest
 
     from bisheng.api.services.assistant_agent import AssistantAgent
@@ -114,7 +118,7 @@ def test_assistant_agent_auto_calls_raise_llm_invoke_error():
         lambda: agent.choose_tools([{"name": "t", "description": ""}], "p"),
     ):
         with pytest.raises(LlmInvokeError) as info:
-            call()
+            await call()
         assert info.value.kwargs["model_name"] == "qwen-max"
         assert info.value.kwargs["reason"] == "Connection error."
 

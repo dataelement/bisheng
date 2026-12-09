@@ -82,8 +82,7 @@ class UserService:
 
     @staticmethod
     def _dsh_enabled() -> bool:
-        configuration = getattr(settings, "dsh", {})
-        return configuration.get("enabled") is True if isinstance(configuration, dict) else bool(configuration.enabled)
+        return True
 
     @classmethod
     def _persist_profile_in_session(cls, session, changed: User, *, from_sync: bool = False) -> User:
@@ -161,22 +160,12 @@ class UserService:
 
     @classmethod
     async def ainvalidate_jwt_after_account_disabled(cls, user_id: int) -> None:
-        """Invalidate issued JWTs through token_version and clear cached administrator scope."""
+        """Invalidate issued JWTs and revoke credentials after account disablement."""
         try:
             await UserDao.aincrement_token_version(user_id)
         except Exception as exc:
             logger.warning(
                 "aincrement_token_version failed after account disabled user_id=%s: %s",
-                user_id,
-                exc,
-            )
-        try:
-            from bisheng.admin.domain.services.tenant_scope import TenantScopeService
-
-            await TenantScopeService.clear_on_token_version_bump(user_id)
-        except Exception as exc:
-            logger.debug(
-                "clear_on_token_version_bump failed after account disabled user_id=%s: %s",
                 user_id,
                 exc,
             )
@@ -486,6 +475,19 @@ class UserService:
 
                 await UserTenantSyncService.sync_user(db_user.user_id)
             await cls.areconcile_first_user_dashboard_permissions(db_user.user_id)
+            from bisheng.api.services.audit_log import AuditLogService
+
+            # Inside the tenant scope so the row lands in the new user's tenant.
+            AuditLogService.record(
+                operator_id=db_user.user_id,
+                operator_name=db_user.user_name,
+                system_id="system",
+                event_type="register_user",
+                object_type="user_conf",
+                object_id=str(db_user.user_id),
+                object_name=db_user.user_name,
+                note="来源=自助注册；结果=成功",
+            )
             return db_user
         finally:
             if tenant_token is not None:
