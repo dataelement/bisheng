@@ -92,8 +92,7 @@
         "INF-009",
         "INF-011",
         "INF-012",
-        "INF-013",
-        "INF-014"
+        "INF-013"
       ],
       "preconditions": [],
       "cases": [
@@ -102,7 +101,7 @@
       "est_seconds": 20,
       "ops_key": null,
       "fix_hint": "看报告里哪个组件失败，请运维到部署机执行 docker compose ps 查看对应容器状态和日志后重启。",
-      "check": "不看容器状态，改为逐个组件做产品内等价探测并汇总：MySQL/Redis/MinIO/ES/Milvus 用 credential_checks.check_online(settings)（等价「中间件容器 healthy」）；OpenFGA 看 INF-009；celery worker 用 bisheng_celery.control.inspect(timeout=10).ping() 有应答（等价 backend_worker 容器在跑）；beat 看 INF-012；linsight 看 INF-013；沙箱 runner 看 INF-014。判定：所有子项通过。一次性容器 ExitCode、RestartCount、OOMKilled 产品内看不到，这部分归 INF-015（external）。",
+      "check": "不看容器状态，改为逐个组件做产品内等价探测并汇总：MySQL/Redis/MinIO/ES/Milvus 用 credential_checks.check_online(settings)（等价「中间件容器 healthy」）；OpenFGA 看 INF-009；celery worker 用 bisheng_celery.control.inspect(timeout=10).ping() 有应答（等价 backend_worker 容器在跑）；beat 看 INF-012；linsight 看 INF-013。沙箱 runner 由 INF-014 单独报告，不计入本项：不用沙箱的部署里 INF-014 是未启用，会连带本项被标成未启用。判定：所有子项通过。一次性容器 ExitCode、RestartCount、OOMKilled 产品内看不到，这部分归 INF-015（external）。",
       "writes": "",
       "reason": "",
       "code_refs": [
@@ -4041,7 +4040,8 @@
       "group": null,
       "tier": "smoke",
       "needs": [
-        "APP-013"
+        "APP-013",
+        "KB-010"
       ],
       "preconditions": [
         "知识库领域自检知识库已解析完成",
@@ -4214,7 +4214,8 @@
       "group": null,
       "tier": "smoke",
       "needs": [
-        "APP-015"
+        "APP-015",
+        "KB-010"
       ],
       "preconditions": [
         "知识库领域自检知识库已解析完成",
@@ -5227,7 +5228,8 @@
       "group": null,
       "tier": "smoke",
       "needs": [
-        "WS-011"
+        "WS-011",
+        "WS-026"
       ],
       "preconditions": [
         "知识库领域的上传解析自检（自检知识库）",
@@ -6051,7 +6053,8 @@
       "group": null,
       "tier": "smoke",
       "needs": [
-        "OPN-016"
+        "OPN-016",
+        "KB-010"
       ],
       "preconditions": [
         "知识库领域 smoke 的临时知识库（已解析文档）",
@@ -6142,7 +6145,9 @@
       "group": null,
       "tier": "smoke",
       "needs": [
-        "OPN-016"
+        "OPN-016",
+        "APP-015",
+        "APP-016"
       ],
       "preconditions": [
         "celery workflow_celery 队列有 worker"
@@ -6173,7 +6178,8 @@
       "group": null,
       "tier": "smoke",
       "needs": [
-        "OPN-016"
+        "OPN-016",
+        "APP-013"
       ],
       "preconditions": [
         "已配置默认对话模型"
@@ -6200,9 +6206,7 @@
       "level": "可选",
       "group": "integration",
       "tier": "smoke",
-      "needs": [
-        "OPN-004"
-      ],
+      "needs": [],
       "preconditions": [],
       "cases": [
         "E2E-078"

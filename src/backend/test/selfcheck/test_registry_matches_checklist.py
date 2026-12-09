@@ -43,6 +43,15 @@ def test_every_registered_check_is_in_the_checklist():
         )
 
 
+def test_registered_needs_match_the_checklist():
+    """The executor reads ``needs`` from the decorators; checks.json documents the same order of checks."""
+    items = _items()
+    for check_id, spec in _registered().items():
+        assert sorted(spec.needs) == sorted(items[check_id]["needs"]), f"{check_id}: needs differ"
+        unknown = [need for need in spec.needs if need not in items]
+        assert not unknown, f"{check_id} needs unknown ids {unknown}"
+
+
 def test_every_required_item_is_registered():
     registered = _registered()
     required = sorted(

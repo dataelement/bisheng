@@ -247,7 +247,7 @@ async def assistant_chat(ctx):
     return None
 
 
-@check("APP-014", "smoke", needs=["APP-013"], timeout=180)
+@check("APP-014", "smoke", needs=["APP-013", "KB-010"], timeout=180)
 async def assistant_knowledge(ctx):
     from bisheng.api.services.assistant import AssistantService
     from bisheng.api.v1.schemas import AssistantUpdateReq
@@ -386,7 +386,7 @@ async def input_file_temp_knowledge(ctx):
     return None
 
 
-@check("APP-020", "smoke", needs=["APP-015"], timeout=120)
+@check("APP-020", "smoke", needs=["APP-015", "KB-010"], timeout=120)
 async def knowledge_retrieval_node(ctx):
     from bisheng.api.services.workflow import WorkFlowService
     from bisheng.knowledge.domain.models.knowledge import KnowledgeTypeEnum
