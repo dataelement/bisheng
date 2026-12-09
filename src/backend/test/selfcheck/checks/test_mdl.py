@@ -482,6 +482,12 @@ async def test_etl4lm_parse(world, monkeypatch):
     assert (await run("MDL-002")).status == "disabled"
 
 
+async def _parsed(raw):
+    import yaml
+
+    return yaml.safe_load(raw)
+
+
 async def test_system_settings_yaml(world, monkeypatch):
     raw = "knowledges: {}\nenv: {office_url: 'http://office'}\nworkflow: {}\nlinsight: {}\n"
     rows = {"value": raw}
@@ -497,8 +503,11 @@ async def test_system_settings_yaml(world, monkeypatch):
     monkeypatch.setattr(mdl, "ConfigDao", SimpleNamespace(aget_config=aget_config))
     monkeypatch.setattr(mdl.bisheng_settings, "aget_all_config", cached, raising=False)
     assert (await run("MDL-012")).status == "pass"
+    # The OnlyOffice placeholder of a fresh install is not a format error (INF-036/APP-004 cover office).
     rows["value"] = raw.replace("http://office", "http://IP:8701")
-    assert "office_url" in (await run("MDL-012")).reason
+    monkeypatch.setattr(mdl.bisheng_settings, "aget_all_config", lambda: _parsed(rows["value"]), raising=False)
+    assert (await run("MDL-012")).status == "pass"
+    monkeypatch.setattr(mdl.bisheng_settings, "aget_all_config", cached, raising=False)
     rows["value"] = "knowledges: [unclosed"
     assert "YAML" in (await run("MDL-012")).reason
     rows["value"] = raw + "extra: 1\n"
