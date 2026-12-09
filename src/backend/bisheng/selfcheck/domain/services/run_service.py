@@ -355,8 +355,12 @@ class SelfcheckRunService:
         return await RunExecutor.record_browser_result(run_id, item_id, status, reason)
 
     @classmethod
-    def groups(cls) -> dict:
-        """Required checks and the 12 optional groups for the scope page (AC-16, AC-48)."""
+    async def groups(cls, page_origin: str = "") -> dict:
+        """Required checks and the 12 optional groups for the scope page (AC-16, AC-48).
+
+        ``page_origin`` is the address the admin's browser uses; the "network_entry" detection reads it.
+        """
+        detected = await groups.detect_all(page_origin)
         runnable = [item for item in checklist.items().values() if checklist.runnable(item)]
 
         def members(items: list[dict]) -> dict:
@@ -373,7 +377,7 @@ class SelfcheckRunService:
                     "key": group["key"],
                     "name": group["name"],
                     "intro": group["intro"],
-                    **groups.detect(group["key"]),
+                    **detected.get(group["key"], {"state": groups.JUDGE, "basis": None}),
                     **members([item for item in runnable if item["group"] == group["key"]]),
                 }
                 for group in checklist.groups()

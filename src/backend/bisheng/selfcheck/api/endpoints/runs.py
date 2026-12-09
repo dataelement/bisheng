@@ -28,6 +28,18 @@ def _browser_origin(request: Request) -> str:
     return f"{parts.scheme}://{parts.netloc}"
 
 
+def _page_origin(request: Request) -> str:
+    """scheme://host the admin's browser shows, for the "network_entry" group detection.
+
+    Browsers omit Origin on same-origin GET requests, so fall back to the Referer (the scope page URL).
+    """
+    for value in (request.headers.get("origin"), request.headers.get("referer")):
+        parts = urlsplit(value or "")
+        if parts.scheme in ("http", "https") and parts.netloc:
+            return f"{parts.scheme}://{parts.netloc}"
+    return ""
+
+
 @router.post("/runs")
 async def start_run(body: StartRunBody, request: Request, user: UserPayload = Depends(get_global_super)):
     run = await SelfcheckRunService.start(user, body.groups, _browser_origin(request))
@@ -61,8 +73,8 @@ async def post_browser_result(run_id: int, body: BrowserResultBody, user: UserPa
 
 
 @router.get("/groups")
-async def list_groups(user: UserPayload = Depends(get_global_super)):
-    return resp_200(SelfcheckRunService.groups())
+async def list_groups(request: Request, user: UserPayload = Depends(get_global_super)):
+    return resp_200(await SelfcheckRunService.groups(_page_origin(request)))
 
 
 @router.websocket("/ws-ping")

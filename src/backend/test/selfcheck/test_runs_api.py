@@ -455,15 +455,24 @@ def test_task_body_runs_in_the_root_tenant(monkeypatch):
 # ---- groups / ws-ping / permissions -----------------------------------------
 
 
-def test_groups_list_the_twelve_optional_groups(fakes):
-    data = _client(SUPER).get("/api/v1/selfcheck/groups").json()["data"]
+def test_groups_list_the_twelve_optional_groups(fakes, monkeypatch):
+    seen = []
+
+    async def detect_all(page_origin):
+        seen.append(page_origin)
+        return {g["key"]: {"state": "on" if g["key"] == "pro" else "off", "basis": "b"} for g in checklist.groups()}
+
+    monkeypatch.setattr(run_service.groups, "detect_all", detect_all)
+    client = _client(SUPER)
+    data = client.get("/api/v1/selfcheck/groups", headers={"Referer": "https://ai.example.com/sys"}).json()["data"]
+    assert seen == ["https://ai.example.com"]
     assert data["required"]["item_count"] > 0 and data["required"]["est_seconds"] > 0
     assert len(data["groups"]) == 12
     pro = next(g for g in data["groups"] if g["key"] == "pro")
     assert pro["name"] == "商业版" and pro["intro"]
     assert pro["item_count"] == len(pro["items"]) > 0
     assert pro["est_seconds"] == sum(checklist.items()[i["id"]]["est_seconds"] for i in pro["items"])
-    assert pro["state"] == "unknown"  # T021 fills the detection in
+    assert pro["state"] == "on" and pro["basis"] == "b"
     text = json.dumps(data, ensure_ascii=False)
     assert '"tier"' not in text and "probe" not in text and "smoke" not in text
 
