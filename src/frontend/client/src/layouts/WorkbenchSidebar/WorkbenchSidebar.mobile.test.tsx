@@ -76,7 +76,7 @@ it('uses the complete sidebar and retains project expansion and drafts after clo
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   fireEvent.change(screen.getByRole('textbox', { name: 'Draft' }), { target: { value: 'Keep this draft' } });
   fireEvent.click(screen.getByRole('button', { name: 'Open navigation' }));
-  const dialog = screen.getByRole('dialog', { name: 'BISHENG' });
+  const dialog = screen.getByRole('dialog', { name: 'bisheng' });
   expect(within(dialog).getByRole('link', { name: 'Capabilities' })).toBeVisible();
   expect(within(dialog).queryByRole('button', { name: 'com_nav_close_sidebar' })).not.toBeInTheDocument();
   fireEvent.click(within(dialog).getByRole('button', { name: 'Project one' }));

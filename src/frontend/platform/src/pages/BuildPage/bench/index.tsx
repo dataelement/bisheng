@@ -26,7 +26,6 @@ export interface FormErrors {
   welcomeMessage: string;
   functionDescription: string;
   tabDisplayName: string;
-  taskModeName: string;
   inputPlaceholder: string;
   modelNames: string[] | string[][];
   customSystemPrompt: string;
@@ -96,7 +95,6 @@ interface UseChatConfigProps {
   welcomeMessageRef: React.RefObject<HTMLDivElement>;
   functionDescriptionRef: React.RefObject<HTMLDivElement>;
   inputPlaceholderRef: React.RefObject<HTMLDivElement>;
-  taskModeNameRef: React.RefObject<HTMLDivElement>;
   knowledgeBaseRef: React.RefObject<HTMLDivElement>;
   modelRefs: React.MutableRefObject<(HTMLDivElement | null)[]>;
   customSystemPromptRef: React.RefObject<HTMLDivElement>;
@@ -282,7 +280,6 @@ export const useChatConfig = (
     welcomeMessage: "",
     functionDescription: "",
     tabDisplayName: "",
-    taskModeName: "",
     inputPlaceholder: "",
     kownledgeBase: "",
     model: "",
@@ -310,14 +307,11 @@ export const useChatConfig = (
   };
 
   // F035: edits to the merged task-mode fields (legacy linsight config).
-  const handleLinsightChange = (field: "tab_display_name" | "input_placeholder", value: string) => {
+  const handleLinsightChange = (field: "input_placeholder", value: string) => {
     setFormData((prev) => ({
       ...prev,
       linsightConfig: { ...prev.linsightConfig, [field]: value },
     }));
-    if (field === "tab_display_name") {
-      setErrors((prev) => ({ ...prev, taskModeName: "" }));
-    }
   };
 
   const toggleFeature = (feature: keyof ChatConfigForm, enabled: boolean) => {
@@ -338,7 +332,6 @@ export const useChatConfig = (
       welcomeMessage: "",
       functionDescription: "",
       tabDisplayName: "",
-      taskModeName: "",
       inputPlaceholder: "",
       kownledgeBase: "",
       model: "",
@@ -351,17 +344,6 @@ export const useChatConfig = (
     if (isMenuNameTooLong(formData.homeMenuDisplayName)) {
       newErrors.homeMenuDisplayName = t("chatConfig.menuNameTooLong");
       if (!firstErrorRef) firstErrorRef = refs.homeMenuDisplayNameRef;
-      isValid = false;
-    }
-
-    const taskModeName = (formData.linsightConfig.tab_display_name || "").trim();
-    if (!taskModeName) {
-      newErrors.taskModeName = t("chatConfig.errors.taskModeNameRequired");
-      if (!firstErrorRef) firstErrorRef = refs.taskModeNameRef;
-      isValid = false;
-    } else if (taskModeName.length > 20) {
-      newErrors.taskModeName = t("chatConfig.errors.maxCharacters", { count: 20 });
-      if (!firstErrorRef) firstErrorRef = refs.taskModeNameRef;
       isValid = false;
     }
 

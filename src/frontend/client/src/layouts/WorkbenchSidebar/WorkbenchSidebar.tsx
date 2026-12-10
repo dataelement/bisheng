@@ -18,9 +18,6 @@ import { splitSidebarEntries, useSidebarEntries } from './useSidebarEntries';
 import { WorkbenchSidebarUnderlay } from './WorkbenchSidebarUnderlay';
 import './workbench-navigation.css';
 
-/** Shown next to the logo when the admin has not configured a 首页 display name. */
-const DEFAULT_BRAND_NAME = 'BISHENG';
-
 const BRAND_LINK = 'flex h-8 min-w-0 items-center gap-2.5';
 
 const NAV_ROW = 'flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left text-body text-text-1 transition-colors hover:bg-fill-1';
@@ -79,7 +76,7 @@ export function WorkbenchSidebar({ hidden = false, mobile = false, open = false,
   const homeLink = links.find((link) => link.section === 'home');
   const { shown: entries, more: moreEntries } = splitSidebarEntries(allEntries, homeLink !== undefined);
   const moreActive = moreEntries.some((entry) => entry.active);
-  const brandName = bsConfig?.homeMenuDisplayName?.trim() || DEFAULT_BRAND_NAME;
+  const brandName = bsConfig?.homeMenuDisplayName?.trim() || localize('bisheng'); // blank = white-label brand name
   const logoSrc = bsConfig?.sidebarIcon?.image ? __APP_ENV__.BASE_URL + bsConfig.sidebarIcon.image : '';
 
   // A granted 首页 starts a fresh chat; without the grant the link target is the
