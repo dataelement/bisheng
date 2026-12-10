@@ -43,9 +43,10 @@ def iam_check(id: str, tier: str, **kwargs):
 
 async def run_admin(ctx) -> UserPayload:
     """The super administrator who started this run; admin-only steps act as them."""
+    from bisheng.selfcheck.domain.services.bot_account import web_identity
+
     run = await SelfcheckRunDao.aget(ctx.run_id)
-    user = await UserDao.aget_user(run.started_by)
-    return await UserPayload.init_login_user(user.user_id, user.user_name)
+    return await web_identity(run.started_by)
 
 
 async def web_menu(user_id: int) -> tuple[object, list[str]]:

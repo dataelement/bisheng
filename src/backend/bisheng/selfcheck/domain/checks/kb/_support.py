@@ -201,9 +201,8 @@ async def delete_space(bot, space_id: int) -> None:
 
 async def bot_user():
     """The bot as a login user, or None when it does not exist or is disabled between runs."""
-    from bisheng.common.dependencies.user_deps import UserPayload
     from bisheng.common.errcode.selfcheck import SelfcheckBotNameTakenError
-    from bisheng.selfcheck.domain.services.bot_account import _find_bot
+    from bisheng.selfcheck.domain.services.bot_account import _find_bot, web_identity
 
     try:
         user = await _find_bot()
@@ -212,7 +211,7 @@ async def bot_user():
     # A disabled account cannot load its roles; the next run's create step sweeps instead.
     if user is None or user.delete:
         return None
-    return await UserPayload.init_login_user(user.user_id, user.user_name)
+    return await web_identity(user.user_id)
 
 
 async def sweep_spaces(bot) -> list[Retained]:

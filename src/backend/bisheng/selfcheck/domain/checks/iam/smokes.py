@@ -134,11 +134,12 @@ async def _login(ctx, user_name: str, plain: str, step: str) -> dict:
 
 async def _sweep_admin() -> UserPayload | None:
     """Sweepers run at run start, as the administrator of the running run."""
+    from bisheng.selfcheck.domain.services.bot_account import web_identity
+
     runs = await SelfcheckRunDao.alist_running()
     if not runs:
         return None
-    user = await UserDao.aget_user(runs[0].started_by)
-    return await UserPayload.init_login_user(user.user_id, user.user_name)
+    return await web_identity(runs[0].started_by)
 
 
 async def _bot_id() -> int | None:

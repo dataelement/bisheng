@@ -260,19 +260,17 @@ async def test_iam023_direct_pass_branch_is_reported(monkeypatch):
 # ---- sweeper -------------------------------------------------------------------
 
 
-async def test_space_sweeper_deletes_stale_admin_spaces_only(monkeypatch):
+async def test_space_sweeper_deletes_stale_spaces_of_any_owner(monkeypatch):
+    """Run 5 on 119: the bot is disabled at run start, so the KB sweeper skips its leftovers."""
     deleted = []
     rows = [
         SimpleNamespace(id=1, name="selfcheck_20261201-01_grant_space", user_id=ADMIN.user_id),
-        SimpleNamespace(id=2, name="selfcheck_20261201-01_space", user_id=BOT_ID),  # KB sweeps the bot's own
+        SimpleNamespace(id=2, name="selfcheck_20261201-01_ui_space", user_id=BOT_ID),
         SimpleNamespace(id=3, name="selfcheck_20261210-01_join_space", user_id=ADMIN.user_id),  # running run
     ]
 
     async def sweep_admin():
         return ADMIN
-
-    async def bot_id():
-        return BOT_ID
 
     async def spaces_named(prefix):
         return rows
@@ -284,9 +282,38 @@ async def test_space_sweeper_deletes_stale_admin_spaces_only(monkeypatch):
         deleted.append(space_id)
 
     monkeypatch.setattr(ac, "_sweep_admin", sweep_admin)
-    monkeypatch.setattr(ac, "_bot_id", bot_id)
     monkeypatch.setattr(ac.IamRepository, "spaces_named", spaces_named)
     monkeypatch.setattr(ac, "running_prefixes", running)
     monkeypatch.setattr(ac, "_delete_space", delete)
     assert await ac._sweep_spaces() == []
-    assert deleted == [1]
+    assert deleted == [1, 2]
+
+
+async def test_space_sweeper_goes_on_after_a_failed_space(monkeypatch):
+    deleted = []
+    rows = [
+        SimpleNamespace(id=1, name="selfcheck_20261201-01_grant_space", user_id=ADMIN.user_id),
+        SimpleNamespace(id=2, name="selfcheck_20261201-01_join_space", user_id=ADMIN.user_id),
+    ]
+
+    async def sweep_admin():
+        return ADMIN
+
+    async def spaces_named(prefix):
+        return rows
+
+    async def running():
+        return set()
+
+    async def delete(admin, space_id):
+        if space_id == 1:
+            raise RuntimeError("boom")
+        deleted.append(space_id)
+
+    monkeypatch.setattr(ac, "_sweep_admin", sweep_admin)
+    monkeypatch.setattr(ac.IamRepository, "spaces_named", spaces_named)
+    monkeypatch.setattr(ac, "running_prefixes", running)
+    monkeypatch.setattr(ac, "_delete_space", delete)
+    retained = await ac._sweep_spaces()
+    assert deleted == [2]
+    assert [r["ref"] for r in retained] == ["selfcheck_20261201-01_grant_space"]

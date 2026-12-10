@@ -265,15 +265,15 @@ async def browser_cookies(run_ctx, user_id: int, tenant_id: int, base_url: str) 
 
 
 async def run_admin(run_id: int):
-    from bisheng.common.dependencies.user_deps import UserPayload
     from bisheng.selfcheck.domain.models.run import SelfcheckRunDao
+    from bisheng.selfcheck.domain.services.bot_account import web_identity
     from bisheng.user.domain.models.user import UserDao
 
     run = await SelfcheckRunDao.aget(run_id)
     user = await UserDao.aget_user(run.started_by) if run else None
     if user is None:
         raise CaseSkipped(NO_ADMIN)
-    return await UserPayload.init_login_user(user.user_id, user.user_name)
+    return await web_identity(user.user_id)
 
 
 async def admin_cookies(run_ctx, base_url: str) -> list[dict]:
