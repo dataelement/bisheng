@@ -37,7 +37,7 @@ const AppChat = lazy(() => import("@/pages/appChat"));
 const AppChatEntry = lazy(() => import("@/pages/appChat/AppChatEntry"));
 const AppCenter = lazy(() => import("@/pages/apps").then(module => ({ default: module.AppCenter })));
 const BishengApps = lazy(() => import("@/pages/apps/BishengApps").then(module => ({ default: module.BishengApps })));
-const ExplorePlaza = lazy(() => import("@/pages/apps/explore"));
+const ExplorePlaza = lazy(() => import("@/pages/apps/explore").then((module) => ({ default: module.ExplorePlaza })));
 const Share = lazy(() => import("@/pages/share"));
 const SkillCenterPage = lazy(() =>
   import("~/pages/skills/SkillCenterPage").then((module) => ({
