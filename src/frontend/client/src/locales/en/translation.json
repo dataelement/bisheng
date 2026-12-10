@@ -26,7 +26,7 @@
       "space_required": "This resource does not support this space operation. Reopen the file from the space list and try again.",
       "unsupported": "This task type does not support the operation. Check the task type in Task records.",
       "task_state": "Task execution or recovery records are incomplete. Refresh task details; contact an administrator if recovery remains unavailable.",
-      "scope_changed": "Your login or management tenant scope changed, so the operation stopped. Refresh and restart it in the correct tenant.",
+      "scope_changed": "Your login or management scope changed, so the operation stopped. Refresh and restart it.",
       "space_unpublished": "The knowledge space is not ready for this action. Refresh its status; if it remains unavailable, ask an administrator to check initialization.",
       "space_failed": "The latest knowledge-space build failed. Check the failure reason in Task history and retry the failed task before continuing."
     }
@@ -3039,7 +3039,7 @@
       "deleted": "The application was deleted. Current visibility is unavailable.",
       "ownerOnly": "Only the owner can see this application",
       "noOrdinary": "No ordinary people, departments or user groups currently have visibility.",
-      "adminHint": "Platform super administrators and this tenant’s administrators have separate implicit management access, which is excluded from this ordinary visibility scope.",
+      "adminHint": "Administrators have separate implicit management access, which is excluded from this ordinary visibility scope.",
       "checkedAt": "Checked at:",
       "user": "Person",
       "department": "Department",

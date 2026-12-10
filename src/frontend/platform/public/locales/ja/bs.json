@@ -427,6 +427,7 @@
     "roleEditTitle": "ロールを編集",
     "roleCreateTitle": "ロールを作成",
     "roleScopeHint": "部門範囲とロール種別は別々に設定します。全部門はテナント間共有を意味しません。部門の業務上の所属を検証します。",
+    "roleScopeHintSingle": "全部門を選ぶと部門を限定しません。特定の部門は業務上の所属で検証します。",
     "treeDepartmentSelectPlaceholder": "部門を選択（ツリー）",
     "treeDepartmentSelectEmpty": "部門データがありません。先に「組織とメンバー」で組織を整備してください。",
     "menuPermissionSection": "メニュー権限",
@@ -1737,7 +1738,7 @@
       "openApiPatDelete": "ユーザーが自身の個人トークンを削除",
       "openApiPatRevokeHolder": "保有者単位で個人トークンを失効",
       "openApiPatTenantMigrate": "アカウントのテナント移行時に個人トークンを失効",
-      "openApiPatSettingsUpdate": "個人トークンのテナント方針を変更",
+      "openApiPatSettingsUpdate": "個人トークンの方針を変更",
       "llmSystemConfigUpdate": "デフォルトおよびシステムモデル設定を変更",
       "unknown": "不明な操作",
       "updateSystemSettings": "システム設定を更新",
@@ -2049,6 +2050,7 @@
     },
     "scope": {
       "summary": "現在の範囲：{{tenant}}、{{organization}}",
+      "summarySingle": "現在の範囲：{{organization}}",
       "allTenants": "すべてのテナント",
       "tenant": "テナント「{{name}}」",
       "allOrganizations": "すべての組織",
@@ -2142,8 +2144,8 @@
     "restoreSystemDefault": "システム既定に戻す",
     "systemDefault": "システム既定",
     "guestWarnAdmin": "この人は管理者です。訪問者も同じ権限になります。",
-    "guestWarnDefaultNotInTenant": "システム既定の人が現在のテナントにいません。別の人を指定してください。",
-    "guestWarnOperatorInactive": "この人は現在のテナントでは利用できません。別の人を指定してください。",
+    "guestWarnDefaultNotInTenant": "システム既定の人は現在利用できません。別の人を指定してください。",
+    "guestWarnOperatorInactive": "この人は現在利用できません。別の人を指定してください。",
     "guestLinkDisabled": "このアプリのログイン不要アクセスはオフです",
     "guestSaved": "保存しました",
     "guestSelectOperator": "実行者を選択",
@@ -2312,8 +2314,8 @@
       "example_continue_tab": "ワークフロー継続 · cURL",
       "example_curl_tab": "初回実行 · cURL",
       "example_delegate": "従業員ポータル：delegate を持つキーを使い、API キーに加えて X-On-Behalf-Of（代理可能なプラットフォームユーザー ID、例：123）を必ず送ります。その人の権限で実行し、新規リソースと永続化会話もその人に帰属します。ヘッダーの省略はエラーになります。",
-      "example_external": "顧客サイト・サポート：delegate のないキーで API キーと X-End-User（例：customer-001）を送ります。会話は外部ユーザー別に分離され、同一テナント・同一アカウントの別キーでも同じ識別子なら同一区分にアクセスできます。リソース権限はサービスアカウント、新規リソースの所有者は設定された個人のままです。",
-      "example_service": "定期処理・システム連携：delegate のないキーで API キーだけを送ります。サービスアカウントの権限を使い、新規リソースは設定された所有者に帰属します。永続化会話は同一テナント・同一アカウントの有効なキー間で共有され、X-End-User 付きの会話とは分離されます。",
+      "example_external": "顧客サイト・サポート：delegate のないキーで API キーと X-End-User（例：customer-001）を送ります。会話は外部ユーザー別に分離され、同一サービスアカウントの別キーでも同じ識別子なら同一区分にアクセスできます。リソース権限はサービスアカウント、新規リソースの所有者は設定された個人のままです。",
+      "example_service": "定期処理・システム連携：delegate のないキーで API キーだけを送ります。サービスアカウントの権限を使い、新規リソースは設定された所有者に帰属します。永続化会話は同一サービスアカウントの有効なキー間で共有され、X-End-User 付きの会話とは分離されます。",
       "example_stop_tab": "ワークフロー停止 · cURL",
       "examples_setup": "毎回 {{scope}} を持つ API キーが必須です。環境変数 KNOWLEDGE_API_KEY に実際のキーを設定してください。識別項目は Headers に設定し、2 つの識別ヘッダーを同時に送らないでください。",
       "external_title": "外部ユーザー",
@@ -3237,6 +3239,7 @@
       "choose": "先に右上で管理対象のテナントを選択してください",
       "hint": "サービスアカウントの表示先と作成先を選択します。既存アカウントの所属は変わりません。この選択は他の管理画面と共有されます。",
       "changed": "管理するテナントが変更されました。更新して操作を再確認してください。元のリクエストは自動的に再試行されません。",
+      "changedSingle": "管理範囲が変更されました。更新して操作を再確認してください。元のリクエストは自動的に再試行されません。",
       "refresh": "更新"
     }
   },
@@ -3816,7 +3819,7 @@
       "allUsers": "すべてのユーザー",
       "selectedUser": "ユーザー #{{id}}",
       "userLoadError": "ユーザー一覧を読み込めません。再試行してください。",
-      "noUsers": "一致するテナントユーザーがいません。検索条件を変更してください。",
+      "noUsers": "一致するユーザーがいません。検索条件を変更してください。",
       "advancedFilters": "詳細フィルター",
       "resetFilters": "フィルターをリセット",
       "selectModel": "モデルを選択",
@@ -4600,7 +4603,7 @@
       "creditUnit": "クレジット",
       "saved": "割り当てを保存しました",
       "partialFailure": "次の対象は保存できませんでした（その他は保存済み）：",
-      "groupInvalid": "ユーザーグループが存在しないか、現在のテナントに属していません",
+      "groupInvalid": "ユーザーグループが存在しないか、無効になっています",
       "discardTitle": "保存していない変更を破棄しますか？",
       "discardDesc": "閉じると、入力した内容は保存されません。",
       "discard": "破棄",
@@ -4641,11 +4644,13 @@
     "searchMember": "ユーザー名または ID で検索",
     "foreignMembershipPolicyHint": "他テナントへの兼属は組織上の関係のみです。この部署のロール、メニュー、クォータは適用されません。",
     "personRoleBindingHint": "付与されたロールは、同じテナント内の各部署で共通して適用されます。いずれかの部署で付与を取り消すと、他の部署にも反映されます。",
+    "personRoleBindingHintSingle": "付与されたロールは、その人が所属する各部署で共通して適用されます。いずれかの部署で付与を取り消すと、他の部署にも反映されます。",
     "otherAssignedRoles": "その他の付与済みロール",
     "retainedRolesHint": "以下のロールは付与済みですが、現在の範囲では再割り当てできません。ニックネームやユーザーグループを変更しても保持されます。削除は保存後に反映されます。",
     "assignedRoleScope": {
       "global": "グローバルロール",
       "tenant": "現在のテナントのロール",
+      "tenantSingle": "カスタムロール",
       "other_tenant": "他のテナントのロール"
     },
     "assignedRoleDepartmentScoped": "部署範囲の制限あり",
@@ -4743,7 +4748,7 @@
       "loading": "絞り込み候補を読み込み中…"
     },
     "knowledge": {
-      "membershipUnknown": "所属テナントを確認できません。ページを更新して作成フォームを開き直してください。"
+      "membershipUnknown": "アカウントの所属を確認できません。ページを更新して作成フォームを開き直してください。"
     },
     "visibility": {
       "title": "公開範囲",
@@ -4754,6 +4759,7 @@
       "ownerOnly": "責任者のみ閲覧可能",
       "noOrdinary": "現在、閲覧可能な一般ユーザー、部門、ユーザーグループはありません。",
       "adminHint": "プラットフォームのスーパー管理者とこのテナントの管理者には別途暗黙の管理アクセス権があり、ここに示す一般の公開範囲には含まれません。",
+      "adminHintSingle": "プラットフォーム管理者には別途暗黙の管理アクセス権があり、ここに示す一般の公開範囲には含まれません。",
       "checkedAt": "確認日時：",
       "user": "ユーザー",
       "department": "部門",
@@ -4771,7 +4777,7 @@
     "invalid_deleted": "削除済み",
     "invalid_legacy": "過去の参照が見つかりません",
     "invalid_missing": "参照先のリソースが存在しません",
-    "invalid_scope": "現在のテナントでは利用できません",
+    "invalid_scope": "現在利用できません",
     "deleting": "削除中"
   },
   "accountIdentity": {

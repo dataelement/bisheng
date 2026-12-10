@@ -30,6 +30,7 @@ import {
   type DepartmentMemberEditForm,
 } from "@/controllers/API/department"
 import { handleUiRequest, showApiError } from "@/controllers/request"
+import { locationContext } from "@/contexts/locationContext"
 import { userContext } from "@/contexts/userContext"
 import type { DepartmentMember, DepartmentTreeNode } from "@/types/api/department"
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
@@ -52,6 +53,7 @@ export function OrganizationMemberEditDialog({
 }: OrganizationMemberEditDialogProps) {
   const { t } = useTranslation()
   const { user: operator } = useContext(userContext)
+  const { multiTenantEnabled } = useContext(locationContext).appConfig
   const isSuperMember = member?.is_global_super || member?.roles.some(role => role.id === 1) ||
     (member?.user_id === operator?.user_id && (operator?.is_global_super || operator?.role === "admin"))
   const selectLabels = useSelectLabels()
@@ -502,7 +504,7 @@ export function OrganizationMemberEditDialog({
                     <div className="min-w-0 text-sm">
                       <p className="break-words">{role.role_name}</p>
                       <p className="text-xs text-muted-foreground">
-                        {t(`bs:department.assignedRoleScope.${role.scope}`)}
+                        {t(`bs:department.assignedRoleScope.${role.scope === "tenant" && !multiTenantEnabled ? "tenantSingle" : role.scope}`)}
                         {role.department_scoped && ` · ${t("bs:department.assignedRoleDepartmentScoped")}`}
                       </p>
                       <p className="text-xs text-muted-foreground" aria-live="polite">
@@ -524,7 +526,7 @@ export function OrganizationMemberEditDialog({
                 ))}
               </div>
             )}
-            <p className="text-sm text-muted-foreground">{t("bs:department.personRoleBindingHint")}</p>
+            <p className="text-sm text-muted-foreground">{t(multiTenantEnabled ? "bs:department.personRoleBindingHint" : "bs:department.personRoleBindingHintSingle")}</p>
             {form.edit_mode === "affiliate" && form.policy_editable === false && (
               <p className="text-sm text-muted-foreground">{t("bs:department.foreignMembershipPolicyHint")}</p>
             )}

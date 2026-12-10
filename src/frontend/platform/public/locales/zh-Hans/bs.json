@@ -428,6 +428,7 @@
     "roleEditTitle": "编辑角色",
     "roleCreateTitle": "新建角色",
     "roleScopeHint": "部门范围与角色类型分别设置；全部部门不代表跨租户共享。指定部门按业务归属校验。",
+    "roleScopeHintSingle": "选择全部部门表示不限定部门范围；指定部门按业务归属校验。",
     "treeDepartmentSelectPlaceholder": "请选择部门（树状展开）",
     "treeDepartmentSelectEmpty": "暂无部门数据，请先在组织与成员中维护架构。",
     "menuPermissionSection": "菜单权限",
@@ -1737,7 +1738,7 @@
       "openApiPatDelete": "用户删除自身个人令牌",
       "openApiPatRevokeHolder": "按持有人撤销个人令牌",
       "openApiPatTenantMigrate": "账号迁租户时撤销个人令牌",
-      "openApiPatSettingsUpdate": "修改个人令牌租户策略",
+      "openApiPatSettingsUpdate": "修改个人令牌策略",
       "llmSystemConfigUpdate": "修改默认及系统模型配置",
       "unknown": "未知操作",
       "updateSystemSettings": "修改系统配置",
@@ -2049,6 +2050,7 @@
     },
     "scope": {
       "summary": "当前范围：{{tenant}}，{{organization}}",
+      "summarySingle": "当前范围：{{organization}}",
       "allTenants": "全部租户",
       "tenant": "租户「{{name}}」",
       "allOrganizations": "全部组织",
@@ -2142,8 +2144,8 @@
     "restoreSystemDefault": "恢复系统默认",
     "systemDefault": "系统默认",
     "guestWarnAdmin": "此人是管理员。访客将拥有与该管理员相同的权限。",
-    "guestWarnDefaultNotInTenant": "系统默认人不属于当前租户，请指定一个人",
-    "guestWarnOperatorInactive": "此人已不可用于当前租户，请指定其他人",
+    "guestWarnDefaultNotInTenant": "系统默认人当前不可用，请指定一个人",
+    "guestWarnOperatorInactive": "此人当前不可用，请指定其他人",
     "guestLinkDisabled": "本应用已关闭免登录访问",
     "guestSaved": "已保存",
     "guestSelectOperator": "请选择运行身份",
@@ -2312,8 +2314,8 @@
       "example_continue_tab": "继续工作流 · cURL",
       "example_curl_tab": "首次调用 · cURL",
       "example_delegate": "员工门户：密钥勾选 delegate，除 API Key 外必须传 X-On-Behalf-Of（允许代表的平台用户 ID，如 123）。使用该用户的权限，新资源及持久化会话归该用户；不传此头会报错。",
-      "example_external": "外部网站 / 客服：密钥不勾选 delegate，传 API Key + X-End-User（如 customer-001）。会话按外部用户隔离；同租户、同服务账号其他密钥传相同标识可访问同一会话分区。资源权限仍属于服务账号，新资源归配置的归属人。",
-      "example_service": "定时任务 / 系统集成：密钥不勾选 delegate，只传 API Key，按服务账号权限执行。新资源归配置的归属人；持久化会话在同租户、同服务账号的有效密钥间共享，与传了 X-End-User 的会话隔离。",
+      "example_external": "外部网站 / 客服：密钥不勾选 delegate，传 API Key + X-End-User（如 customer-001）。会话按外部用户隔离；同一服务账号的其他密钥传相同标识可访问同一会话分区。资源权限仍属于服务账号，新资源归配置的归属人。",
+      "example_service": "定时任务 / 系统集成：密钥不勾选 delegate，只传 API Key，按服务账号权限执行。新资源归配置的归属人；持久化会话在同一服务账号的有效密钥间共享，与传了 X-End-User 的会话隔离。",
       "example_stop_tab": "停止工作流 · cURL",
       "examples_setup": "每次请求必传 API Key，所需权限位：{{scope}}。先将环境变量 KNOWLEDGE_API_KEY 设置为实际密钥；两个身份头只能选一个，均放在 Headers 中。",
       "external_title": "外部用户",
@@ -3237,6 +3239,7 @@
       "choose": "请先在右上角选择管理租户",
       "hint": "选择查看和创建服务账号的租户，不改变已有账号的归属。此选择与其他管理页面共享。",
       "changed": "管理租户已变化。请刷新后重新确认操作，原请求不会自动重试。",
+      "changedSingle": "管理范围已变化。请刷新后重新确认操作，原请求不会自动重试。",
       "refresh": "刷新"
     }
   },
@@ -3816,7 +3819,7 @@
       "allUsers": "全部用户",
       "selectedUser": "用户 #{{id}}",
       "userLoadError": "用户列表加载失败，请重试。",
-      "noUsers": "没有匹配的租户用户，请调整搜索条件。",
+      "noUsers": "没有匹配的用户，请调整搜索条件。",
       "advancedFilters": "高级筛选",
       "resetFilters": "重置筛选",
       "selectModel": "选择模型",
@@ -4600,7 +4603,7 @@
       "creditUnit": "积分",
       "saved": "分配已保存",
       "partialFailure": "以下对象没有保存成功，其余已保存：",
-      "groupInvalid": "用户组不存在或不属于当前租户",
+      "groupInvalid": "用户组不存在或已失效",
       "discardTitle": "放弃未保存的改动？",
       "discardDesc": "关闭后，这次填写的内容不会保存。",
       "discard": "放弃",
@@ -4641,11 +4644,13 @@
     "searchMember": "搜索用户名称或 ID",
     "foreignMembershipPolicyHint": "跨租户兼属仅保留组织关系，不在此部门授予角色、菜单或配额。",
     "personRoleBindingHint": "角色授予人员后，在同租户的各部门共同生效；从任一部门移除角色授权，其他部门也会同步生效。",
+    "personRoleBindingHintSingle": "角色授予人员后，在其所属的各部门共同生效；从任一部门移除角色授权，其他部门也会同步生效。",
     "otherAssignedRoles": "其他已授予角色",
     "retainedRolesHint": "以下角色已授予，但不能在当前范围重新分配。修改昵称或用户组会保留这些授权；移除将在保存后生效。",
     "assignedRoleScope": {
       "global": "全局角色",
       "tenant": "当前租户角色",
+      "tenantSingle": "自定义角色",
       "other_tenant": "其他租户角色"
     },
     "assignedRoleDepartmentScoped": "限定部门范围",
@@ -4743,7 +4748,7 @@
       "loading": "正在加载筛选选项…"
     },
     "knowledge": {
-      "membershipUnknown": "暂时无法确认所属租户，请刷新页面后重新打开新建表单。"
+      "membershipUnknown": "暂时无法确认账号归属，请刷新页面后重新打开新建表单。"
     },
     "visibility": {
       "title": "可见范围",
@@ -4754,6 +4759,7 @@
       "ownerOnly": "仅负责人可见",
       "noOrdinary": "当前没有可见的普通人员、部门或用户组。",
       "adminHint": "平台超管和本租户管理员另有隐含管理访问资格，不计入此处的普通可见范围。",
+      "adminHintSingle": "平台管理员另有隐含管理访问资格，不计入此处的普通可见范围。",
       "checkedAt": "查询时间：",
       "user": "人员",
       "department": "部门",
@@ -4771,7 +4777,7 @@
     "invalid_deleted": "已删除",
     "invalid_legacy": "历史引用已失效",
     "invalid_missing": "引用的资源不存在",
-    "invalid_scope": "当前租户不可用",
+    "invalid_scope": "当前不可用",
     "deleting": "正在删除"
   },
   "accountIdentity": {

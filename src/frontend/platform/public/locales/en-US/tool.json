@@ -467,7 +467,7 @@
   },
   "pricing": {
     "title": "Set Price",
-    "dialogDesc": "Configure pricing by call count. Each call rounds up to credits based on tenant settings.",
+    "dialogDesc": "Configure pricing by call count. Each call rounds up to credits based on the credit settings.",
     "setPrice": "Set Price",
     "free": "Free",
     "mode": "Pricing Mode",

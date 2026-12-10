@@ -72,6 +72,13 @@ describe("audit log actions", () => {
     }
   });
 
+  it("drops the cross-tenant token action on a single-tenant deployment", async () => {
+    const value = "open_api.pat.tenant_migrate";
+    expect((await getActionsByModuleApi("open_api")).some((a) => a.value === value)).toBe(true);
+    expect((await getActionsByModuleApi("open_api", { multiTenantEnabled: false })).some((a) => a.value === value)).toBe(false);
+    expect((await getActionsApi({ multiTenantEnabled: false })).some((a) => a.value === value)).toBe(false);
+  });
+
   it("keeps approval actions visible under the approval module filter", async () => {
     const actions = await getActionsByModuleApi("approval");
     expect(actions).toEqual(

@@ -9,7 +9,8 @@ import { cn } from "@/utils";
 import { Outlined } from "bisheng-icons";
 import { SubjectSearchStatus } from "../selectComponent/SubjectSearchStatus";
 
-import { useMemo, type ReactNode, type WheelEvent } from "react";
+import { locationContext } from "@/contexts/locationContext";
+import { useContext, useMemo, type ReactNode, type WheelEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { LazyDepartmentTree as LazyTreeController } from "./useLazyDepartmentTree";
 
@@ -54,6 +55,7 @@ function Row({ node, depth, searchMode, props }: RowProps) {
   const { controller, variant, selectedDeptId, onSelect, renderRowPrefix, renderRowSuffix, isRowDisabled } =
     props
   const { t } = useTranslation()
+  const { multiTenantEnabled } = useContext(locationContext).appConfig
 
   // Children + expand state differ between browse (normalized, lazy) and search
   // (the backend's pruned tree, rendered fully expanded).
@@ -88,7 +90,7 @@ function Row({ node, depth, searchMode, props }: RowProps) {
         disabled={disabled}
         hideLeafArrow
         icon={<Outlined.City />}
-        marker={node.is_tenant_root && <Tag size="small" color="brand">{t("bs:tenant.mountedTag")}</Tag>}
+        marker={multiTenantEnabled && node.is_tenant_root && <Tag size="small" color="brand">{t("bs:tenant.mountedTag")}</Tag>}
         disclosure={canExpand ? {
           expanded: isExpanded,
           label: t(isExpanded ? "bs:organization.collapseDepartment" : "bs:organization.expandDepartment", { name }),

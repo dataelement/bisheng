@@ -165,7 +165,7 @@ export default function SystemLog() {
     const [exporting, setExporting] = useState(false)
 
     const handleActionOpen = async () => {
-        setActions((keys.moduleId ? await getActionsByModuleApi(keys.moduleId) : await getActionsApi({ multiTenantEnabled })))
+        setActions((keys.moduleId ? await getActionsByModuleApi(keys.moduleId, { multiTenantEnabled }) : await getActionsApi({ multiTenantEnabled })))
     }
     const handleSearch = () => {
         const filters = toFilters(keys)

@@ -3,7 +3,8 @@ import { showApiError } from "@/controllers/request";
 import { Outlined } from "bisheng-icons";
 import { Button, Switch, Tag, Tooltip, TooltipProvider } from '@bisheng/ui'
 
-import { useRef, useState } from 'react'
+import { locationContext } from '@/contexts/locationContext'
+import { useContext, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/bs-ui/table'
@@ -107,6 +108,7 @@ function ModelRow({ model, canEdit, probing, onToggle, onVerify }: ModelRowProps
 
 export function ModelProviderRow({ data, canManage, probing, onModel, onToggle, onVerify }: ModelProviderRowProps) {
     const { t } = useTranslation()
+    const { multiTenantEnabled } = useContext(locationContext).appConfig
     const [expanded, setExpanded] = useState(false)
     const canEdit = canManage && !data.is_root_shared_readonly
 
@@ -122,7 +124,7 @@ export function ModelProviderRow({ data, canManage, probing, onModel, onToggle, 
                         {expanded ? <Outlined.Down className="size-4" /> : <Outlined.Right className="size-4" />}
                         {data.name}
                     </Button>
-                    {data.is_root_shared_readonly && <Tooltip content={t('model.sharedStatusRootOnly')}><span><Tag size="small">
+                    {multiTenantEnabled && data.is_root_shared_readonly && <Tooltip content={t('model.sharedStatusRootOnly')}><span><Tag size="small">
                         {t('model.tenantSharedReadonly', { tenantName: data.tenant_name || 'Root' })}
                     </Tag></span></Tooltip>}
                 </div>

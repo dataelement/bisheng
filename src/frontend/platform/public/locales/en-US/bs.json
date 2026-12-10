@@ -426,6 +426,7 @@
     "roleEditTitle": "Edit role",
     "roleCreateTitle": "Create role",
     "roleScopeHint": "Department scope is separate from role type. All departments does not mean cross-tenant sharing. Department business ownership is validated.",
+    "roleScopeHintSingle": "All departments means no department limit. A specific department is validated by business ownership.",
     "treeDepartmentSelectPlaceholder": "Select a department (tree)",
     "treeDepartmentSelectEmpty": "No departments yet. Create the org tree under Organization & Members first.",
     "menuPermissionSection": "Menu permissions",
@@ -1754,7 +1755,7 @@
       "openApiPatDelete": "User deletes own personal token",
       "openApiPatRevokeHolder": "Revoke personal tokens by holder",
       "openApiPatTenantMigrate": "Revoke personal token when the account changes tenant",
-      "openApiPatSettingsUpdate": "Change personal-token tenant policy",
+      "openApiPatSettingsUpdate": "Change personal-token policy",
       "llmSystemConfigUpdate": "Change default and system model configuration",
       "unknown": "Unknown action",
       "updateSystemSettings": "Update system settings",
@@ -2104,6 +2105,7 @@
     },
     "scope": {
       "summary": "Current scope: {{tenant}}, {{organization}}",
+      "summarySingle": "Current scope: {{organization}}",
       "allTenants": "all tenants",
       "tenant": "tenant “{{name}}”",
       "allOrganizations": "all organizations",
@@ -2197,8 +2199,8 @@
     "restoreSystemDefault": "Use system default",
     "systemDefault": "System default",
     "guestWarnAdmin": "This person is an administrator. Visitors will have the same permissions.",
-    "guestWarnDefaultNotInTenant": "The system default person is not in this workspace. Choose someone else.",
-    "guestWarnOperatorInactive": "This person is no longer available for this tenant. Choose someone else.",
+    "guestWarnDefaultNotInTenant": "The system default person is unavailable. Choose someone else.",
+    "guestWarnOperatorInactive": "This person is no longer available. Choose someone else.",
     "guestLinkDisabled": "Access without signing in is turned off for this app",
     "guestSaved": "Saved",
     "guestSelectOperator": "Select a person",
@@ -2367,8 +2369,8 @@
       "example_continue_tab": "Continue workflow · cURL",
       "example_curl_tab": "Start · cURL",
       "example_delegate": "Employee portal: use a key with delegate and send X-On-Behalf-Of (an allowed platform user ID, such as 123) alongside the API key. Uses that user’s permissions; new resources and persisted conversations belong to that user. Omitting the header fails.",
-      "example_external": "Customer site / support app: use a key without delegate and send the API key plus X-End-User (such as customer-001). Conversations are isolated by external user. Other keys of the same account and tenant can access the same partition with the same identifier. Resource permissions remain those of the service account; new resources belong to its configured owner.",
-      "example_service": "Scheduled jobs / system integration: use a key without delegate and send only the API key. Uses service-account permissions; new resources belong to its configured owner. Persisted conversations are shared by valid keys of the same account and tenant, separately from conversations with X-End-User.",
+      "example_external": "Customer site / support app: use a key without delegate and send the API key plus X-End-User (such as customer-001). Conversations are isolated by external user. Other keys of the same service account can access the same partition with the same identifier. Resource permissions remain those of the service account; new resources belong to its configured owner.",
+      "example_service": "Scheduled jobs / system integration: use a key without delegate and send only the API key. Uses service-account permissions; new resources belong to its configured owner. Persisted conversations are shared by valid keys of the same service account, separately from conversations with X-End-User.",
       "example_stop_tab": "Stop workflow · cURL",
       "examples_setup": "Every request requires an API key with {{scope}}. Set KNOWLEDGE_API_KEY to your key. Identity fields belong in Headers; the two identity headers cannot be sent together.",
       "external_title": "External user",
@@ -3292,6 +3294,7 @@
       "choose": "Select a management tenant in the top-right corner first",
       "hint": "Choose where to view and create service accounts. Existing accounts stay in their tenant. This selection is shared with other administration pages.",
       "changed": "The management tenant has changed. Refresh and confirm your action again. The original request will not be retried automatically.",
+      "changedSingle": "The management scope has changed. Refresh and confirm your action again. The original request will not be retried automatically.",
       "refresh": "Refresh"
     }
   },
@@ -3871,7 +3874,7 @@
       "allUsers": "All users",
       "selectedUser": "User #{{id}}",
       "userLoadError": "Failed to load users. Please try again.",
-      "noUsers": "No matching tenant users. Try a different search.",
+      "noUsers": "No matching users. Try a different search.",
       "advancedFilters": "Advanced filters",
       "resetFilters": "Reset filters",
       "selectModel": "Select model",
@@ -4655,7 +4658,7 @@
       "creditUnit": "credits",
       "saved": "Allocation saved",
       "partialFailure": "These were not saved; the rest were saved:",
-      "groupInvalid": "The user group does not exist or is not in the current tenant",
+      "groupInvalid": "The user group does not exist or is no longer valid",
       "discardTitle": "Discard unsaved changes?",
       "discardDesc": "If you close now, what you entered will not be saved.",
       "discard": "Discard",
@@ -4696,11 +4699,13 @@
     "searchMember": "Search user name or ID",
     "foreignMembershipPolicyHint": "Cross-tenant membership keeps organization relationships only. Roles, menus and quotas do not apply here.",
     "personRoleBindingHint": "A person's roles apply across departments in the same tenant. Revoking a role from any department affects all of them.",
+    "personRoleBindingHintSingle": "A person's roles apply across all of their departments. Revoking a role from any department affects all of them.",
     "otherAssignedRoles": "Other granted roles",
     "retainedRolesHint": "These roles are already granted but cannot be assigned again in the current scope. Changing the nickname or user groups preserves them. Removals take effect when saved.",
     "assignedRoleScope": {
       "global": "Global role",
       "tenant": "Current tenant role",
+      "tenantSingle": "Custom role",
       "other_tenant": "Other tenant role"
     },
     "assignedRoleDepartmentScoped": "Department scope applies",
@@ -4798,7 +4803,7 @@
       "loading": "Loading filter options…"
     },
     "knowledge": {
-      "membershipUnknown": "Your tenant could not be confirmed. Refresh the page and reopen the creation form."
+      "membershipUnknown": "Your account could not be confirmed. Refresh the page and reopen the creation form."
     },
     "visibility": {
       "title": "Visibility",
@@ -4809,6 +4814,7 @@
       "ownerOnly": "Only the owner can see this application",
       "noOrdinary": "No ordinary people, departments or user groups currently have visibility.",
       "adminHint": "Platform super administrators and this tenant’s administrators have separate implicit management access, which is excluded from this ordinary visibility scope.",
+      "adminHintSingle": "Platform administrators have separate implicit management access, which is excluded from this ordinary visibility scope.",
       "checkedAt": "Checked at:",
       "user": "Person",
       "department": "Department",
@@ -4826,7 +4832,7 @@
     "invalid_deleted": "Deleted",
     "invalid_legacy": "Missing historical reference",
     "invalid_missing": "Referenced resource does not exist",
-    "invalid_scope": "Unavailable to the current tenant",
+    "invalid_scope": "Currently unavailable",
     "deleting": "Deletion in progress"
   },
   "accountIdentity": {
