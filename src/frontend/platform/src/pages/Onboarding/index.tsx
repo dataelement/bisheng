@@ -6,7 +6,7 @@ import { userContext } from "@/contexts/userContext";
 import { startRunApi } from "@/controllers/API/selfcheck";
 import { handleUiRequest } from "@/controllers/request";
 import { getBrandAssetUrl } from "@/utils/brand";
-import { finishGuide, resumeIndex, STEP_KEYS, type StepKey } from "./guideFlow";
+import { finishGuide, initialMaxStep, nextBlocked, resumeIndex, STEP_KEYS, type StepKey } from "./guideFlow";
 import { StepCodeExec } from "./StepCodeExec";
 import { StepDefaultModels } from "./StepDefaultModels";
 import { StepFileParsing } from "./StepFileParsing";
@@ -38,10 +38,9 @@ function Guide() {
 
     useEffect(() => {
         if (!state || step !== null) return;
-        const index = resumeIndex(state);
-        setStep(index);
-        setMaxStep(completed ? LAST : index);
-    }, [state, step, completed]);
+        setStep(resumeIndex(state));
+        setMaxStep(initialMaxStep(state));
+    }, [state, step]);
 
     const handleModelsReady = useCallback((ready: boolean) => setModelsReady(ready), []);
 
@@ -49,7 +48,7 @@ function Guide() {
 
     const key = STEP_KEYS[step];
     const status = state.status;
-    const blocked = key === "models" && !modelsReady;
+    const blocked = nextBlocked(key, modelsReady);
 
     const goTo = handleUiRequest(async (index: number) => {
         setStep(index);
