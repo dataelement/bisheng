@@ -20,10 +20,15 @@ def _use_redis(monkeypatch):
     return fake
 
 
-def test_beat_heartbeat_writes_timestamp_and_hostname(monkeypatch):
+def _consumed_on(monkeypatch, worker_host):
+    """The heartbeat task runs on whichever worker consumes it; that worker's host must not be recorded."""
+    monkeypatch.setattr(selfcheck.socket, "gethostname", lambda: worker_host)
+
+
+def test_beat_heartbeat_records_the_beat_host_not_the_worker_host(monkeypatch):
     fake = _use_redis(monkeypatch)
-    monkeypatch.setattr(selfcheck.socket, "gethostname", lambda: "beat-a")
-    selfcheck.write_beat_heartbeat.run(now=1000.0)
+    _consumed_on(monkeypatch, "worker-1")
+    selfcheck.write_beat_heartbeat.run(hostname="beat-a", now=1000.0)
 
     value = fake.store[selfcheck.BEAT_HEARTBEAT_KEY]
     assert value["ts"] == 1000.0
@@ -37,21 +42,30 @@ def test_beat_heartbeat_writes_timestamp_and_hostname(monkeypatch):
     }
 
 
+def test_one_beat_consumed_by_workers_on_two_nodes_is_not_multiple(monkeypatch):
+    _use_redis(monkeypatch)
+    for ts, worker_host in ((1000.0, "worker-1"), (1030.0, "worker-2"), (1060.0, "worker-1")):
+        _consumed_on(monkeypatch, worker_host)
+        selfcheck.write_beat_heartbeat.run(hostname="beat-a", now=ts)
+    state = selfcheck.read_beat_heartbeat(now=1065.0)
+    assert state["multiple"] is False
+    assert state["hostname"] == "beat-a"
+
+
 def test_beat_heartbeat_stale_and_missing(monkeypatch):
     _use_redis(monkeypatch)
     assert selfcheck.read_beat_heartbeat(now=1000.0)["alive"] is False
 
-    monkeypatch.setattr(selfcheck.socket, "gethostname", lambda: "beat-a")
-    selfcheck.write_beat_heartbeat.run(now=1000.0)
+    selfcheck.write_beat_heartbeat.run(hostname="beat-a", now=1000.0)
     state = selfcheck.read_beat_heartbeat(now=1000.0 + selfcheck.BEAT_STALE_SECONDS + 1)
     assert state["alive"] is False
 
 
 def test_two_beats_writing_alternately_are_reported(monkeypatch):
     _use_redis(monkeypatch)
+    _consumed_on(monkeypatch, "worker-1")
     for ts, host in ((1000.0, "beat-a"), (1005.0, "beat-b")):
-        monkeypatch.setattr(selfcheck.socket, "gethostname", lambda h=host: h)
-        selfcheck.write_beat_heartbeat.run(now=ts)
+        selfcheck.write_beat_heartbeat.run(hostname=host, now=ts)
     state = selfcheck.read_beat_heartbeat(now=1010.0)
     assert state["multiple"] is True
     assert state["hostnames"] == ["beat-b", "beat-a"]
@@ -59,12 +73,39 @@ def test_two_beats_writing_alternately_are_reported(monkeypatch):
 
 def test_restarted_beat_with_new_hostname_is_not_multiple(monkeypatch):
     _use_redis(monkeypatch)
-    monkeypatch.setattr(selfcheck.socket, "gethostname", lambda: "old-container")
-    selfcheck.write_beat_heartbeat.run(now=1000.0)
-    monkeypatch.setattr(selfcheck.socket, "gethostname", lambda: "new-container")
+    selfcheck.write_beat_heartbeat.run(hostname="old-container", now=1000.0)
     later = 1000.0 + selfcheck.BEAT_STALE_SECONDS + 60
-    selfcheck.write_beat_heartbeat.run(now=later)
+    selfcheck.write_beat_heartbeat.run(hostname="new-container", now=later)
     assert selfcheck.read_beat_heartbeat(now=later + 1)["multiple"] is False
+
+
+def test_heartbeat_without_a_host_keeps_beat_alive_and_reports_no_host(monkeypatch):
+    """A message scheduled before the upgrade has no hostname: no host is guessed, and no second beat."""
+    _use_redis(monkeypatch)
+    _consumed_on(monkeypatch, "worker-1")
+    selfcheck.write_beat_heartbeat.run(hostname="beat-a", now=1000.0)
+    selfcheck.write_beat_heartbeat.run(now=1030.0)
+    state = selfcheck.read_beat_heartbeat(now=1035.0)
+    assert state["alive"] is True and state["hostname"] is None
+    assert state["multiple"] is False and state["hostnames"] == []
+
+
+def test_beat_schedule_carries_the_host_of_the_process_that_loads_it(monkeypatch):
+    """Beat loads ``worker/config.py`` itself, so the scheduled kwargs name beat's host."""
+    import importlib
+    import socket
+
+    from bisheng.worker import config
+
+    task_name = "bisheng.worker.selfcheck.write_beat_heartbeat"
+    monkeypatch.setattr(socket, "gethostname", lambda: "beat-host")
+    try:
+        importlib.reload(config)
+        entry = next(e for e in config.beat_schedule.values() if e["task"] == task_name)
+        assert entry["kwargs"] == {"hostname": "beat-host"}
+    finally:
+        monkeypatch.undo()
+        importlib.reload(config)
 
 
 def test_beat_heartbeat_is_routed_to_default_queue_and_scheduled():
@@ -157,3 +198,16 @@ def test_broadcast_pinged_node_without_probe_reply_fails(monkeypatch):
     result = selfcheck.broadcast_probe("data_dir_writable")
     assert result["ok"] is False
     assert result["failed_nodes"] == ["celery@node-1"]
+
+
+def test_broadcast_passes_the_token_to_every_node(monkeypatch):
+    calls = _broadcast_replies(monkeypatch, [{"celery@node-1": {"ok": True, "detail": "ok"}}])
+    selfcheck.broadcast_probe("external_reach", token="abc")
+    assert calls[0][1] == {"item_id": "external_reach", "token": "abc"}
+
+
+def test_panel_command_hands_the_token_to_the_external_reach_probe(monkeypatch):
+    store = {selfcheck.reach_urls_key("abc"): []}
+    monkeypatch.setattr(selfcheck, "get_redis_client_sync", lambda: type("R", (), {"get": staticmethod(store.get)}))
+    assert selfcheck.selfcheck_probe(None, item_id="external_reach", token="abc")["ok"] is True
+    assert selfcheck.selfcheck_probe(None, item_id="external_reach")["ok"] is False

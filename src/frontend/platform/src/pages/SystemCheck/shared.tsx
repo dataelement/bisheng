@@ -1,7 +1,7 @@
 import type { TagColor } from "@bisheng/ui"
 import type { TFunction } from "i18next"
 
-import type { ProgressStatus, RunHeader } from "@/controllers/API/selfcheck"
+import type { CheckGroups, ProgressStatus, RunHeader } from "@/controllers/API/selfcheck"
 import { formatDate } from "@/util/utils"
 
 export const NS = "selfcheck"
@@ -36,6 +36,15 @@ export function formatClock(seconds: number, t: TFunction): string {
     const minutes = Math.floor(total / 60)
     if (minutes >= 60) return t("time.hourMin", { ns: NS, h: Math.floor(minutes / 60), m: minutes % 60 })
     return t("time.minSec", { ns: NS, m: minutes, s: String(total % 60).padStart(2, "0") })
+}
+
+/** Items and estimated seconds of a run: the required card plus the chosen optional groups (AC-16). */
+export function selectionTotal(groups: CheckGroups, selected: ReadonlySet<string>): { count: number; seconds: number } {
+    const chosen = groups.groups.filter((group) => selected.has(group.key))
+    return {
+        count: groups.required.item_count + chosen.reduce((sum, group) => sum + group.item_count, 0),
+        seconds: groups.required.est_seconds + chosen.reduce((sum, group) => sum + group.est_seconds, 0),
+    }
 }
 
 export function estMinutes(seconds: number): number {

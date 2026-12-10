@@ -7,9 +7,9 @@ from fastapi import APIRouter, Body, Depends
 from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.errcode.selfcheck import SelfcheckNotSuperAdminError
 from bisheng.common.schemas.api import resp_200
-from bisheng.onboarding.domain.models.onboarding_state import OnboardingStateDao
 from bisheng.onboarding.domain.schemas.onboarding_schema import OnboardingStateBody
 from bisheng.onboarding.domain.services import env_checks, parse_test
+from bisheng.onboarding.domain.services.onboarding_state_service import OnboardingStateService
 from bisheng.onboarding.domain.services.settings_merge import merge_settings, read_settings
 
 router = APIRouter()
@@ -23,13 +23,13 @@ async def get_global_super(user: UserPayload = Depends(UserPayload.get_login_use
 
 @router.get("/state")
 async def get_onboarding_state(user: UserPayload = Depends(get_global_super)):
-    row = await OnboardingStateDao.aget_or_init()
+    row = await OnboardingStateService.get_or_init()
     return resp_200({"status": row.status, "current_step": row.current_step})
 
 
 @router.put("/state")
 async def update_onboarding_state(body: OnboardingStateBody, user: UserPayload = Depends(get_global_super)):
-    await OnboardingStateDao.asave(body.status, body.current_step, user.user_id)
+    await OnboardingStateService.save(body.status, body.current_step, user.user_id)
     return resp_200(body.model_dump())
 
 

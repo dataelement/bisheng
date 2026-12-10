@@ -1,3 +1,5 @@
+import socket
+
 from celery.schedules import crontab
 
 from bisheng.common.services.config_service import settings
@@ -27,7 +29,13 @@ redis_backend_health_check_interval = 5
 beat_schedule = dict(settings.celery_task.beat_schedule)
 beat_schedule.setdefault(
     "selfcheck-beat-heartbeat",
-    {"task": "bisheng.worker.selfcheck.write_beat_heartbeat", "schedule": 30.0},
+    # Beat evaluates this module and sends these kwargs, so the heartbeat names beat's own host,
+    # not the host of the worker that consumes the task.
+    {
+        "task": "bisheng.worker.selfcheck.write_beat_heartbeat",
+        "schedule": 30.0,
+        "kwargs": {"hostname": socket.gethostname()},
+    },
 )
 beat_schedule.setdefault(
     "knowledge-space-delete-recovery",

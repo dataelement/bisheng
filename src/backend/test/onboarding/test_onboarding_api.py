@@ -1,7 +1,7 @@
 """F001 T012a: setup-guide HTTP surface (AC-01, 02, 04, 05, 07, 40).
 
 - ``GET /api/v1/onboarding/state`` returns ``{status, current_step}``; the first read
-  writes the initial state through ``OnboardingStateDao.aget_or_init`` (decision 10).
+  writes the initial state through ``OnboardingStateService.get_or_init`` (decision 10).
 - ``PUT /api/v1/onboarding/state`` stores ``{status, current_step}``; ``skipped`` is a
   valid status (AC-05), ``current_step`` lets the guide resume (AC-07, AC-40).
 - ``PATCH /api/v1/onboarding/settings`` takes ``{dotted.key: value}`` and calls
@@ -18,7 +18,7 @@ from fastapi.routing import APIRoute
 from starlette.testclient import TestClient
 
 from bisheng.common.dependencies.user_deps import UserPayload
-from bisheng.onboarding.domain.models.onboarding_state import OnboardingStateDao
+from bisheng.onboarding.domain.services.onboarding_state_service import OnboardingStateService
 
 SUPER = SimpleNamespace(user_id=1, user_name="admin", tenant_id=1, is_global_super=True)
 CHILD_ADMIN = SimpleNamespace(user_id=55, user_name="child_admin", tenant_id=5, is_global_super=False)
@@ -29,14 +29,14 @@ NORMAL = SimpleNamespace(user_id=7, user_name="alice", tenant_id=1, is_global_su
 def state(monkeypatch):
     row = SimpleNamespace(status="pending", current_step=None, updated_by=None)
 
-    async def aget_or_init():
+    async def get_or_init():
         return row
 
-    async def asave(status, current_step, updated_by):
+    async def save(status, current_step, updated_by):
         row.status, row.current_step, row.updated_by = status, current_step, updated_by
 
-    monkeypatch.setattr(OnboardingStateDao, "aget_or_init", aget_or_init)
-    monkeypatch.setattr(OnboardingStateDao, "asave", asave)
+    monkeypatch.setattr(OnboardingStateService, "get_or_init", get_or_init)
+    monkeypatch.setattr(OnboardingStateService, "save", save)
     return row
 
 

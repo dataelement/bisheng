@@ -6,7 +6,7 @@ import { useNavigate } from "react-router-dom"
 import { showApiError } from "@/controllers/request"
 import { type CheckGroup, type CheckGroups, type RunListItem, startRunApi } from "@/controllers/API/selfcheck"
 import { HistoryMenu } from "./HistoryMenu"
-import { NS, estMinutes, runPath } from "./shared"
+import { NS, estMinutes, runPath, selectionTotal } from "./shared"
 
 const RUN_IN_PROGRESS = 28201
 
@@ -31,8 +31,7 @@ export function PickView({ groups, runs }: PickViewProps) {
     }, [groups])
 
     const chosen = groups.groups.filter((group) => selected.has(group.key))
-    const count = groups.required.item_count + chosen.reduce((sum, group) => sum + group.item_count, 0)
-    const seconds = groups.required.est_seconds + chosen.reduce((sum, group) => sum + group.est_seconds, 0)
+    const { count, seconds } = selectionTotal(groups, selected)
 
     const toggle = (key: string, on: boolean) =>
         setSelected((prev) => {

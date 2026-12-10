@@ -26,7 +26,7 @@ BEAT_HEARTBEAT_INTERVAL = 30.0
 BEAT_STALE_SECONDS = BEAT_HEARTBEAT_INTERVAL * 3
 DATA_DIR = "/app/data"
 SHARED_MARKER = os.path.join(DATA_DIR, "selfcheck_shared_marker")
-REACH_URLS_KEY = "selfcheck:reach_urls"
+REACH_URLS_KEY_PREFIX = "selfcheck:reach_urls:"
 REACH_TIMEOUT = 3.0
 # A ping waits this long after the last reply. shortcut: in a multi-node setup a node busy for
 # longer than this is not probed; upgrade by reading node names from a heartbeat registry.
@@ -44,13 +44,18 @@ def execute_selfcheck_run(run_id: int, report_url: str = "") -> None:
 
 
 @bisheng_celery.task(name="bisheng.worker.selfcheck.write_beat_heartbeat", ignore_result=True)
-def write_beat_heartbeat(now: float | None = None) -> None:
-    """Record that beat is alive; keep the last other hostname to spot a second beat."""
+def write_beat_heartbeat(hostname: str = "", now: float | None = None) -> None:
+    """Record that beat is alive; keep the last other hostname to spot a second beat.
+
+    ``hostname`` is the beat process's own host. Beat puts it into the schedule entry
+    (``worker/config.py``), because any worker node can consume this task. An empty value
+    (a message scheduled before the upgrade) means the host is unknown.
+    """
     now = time.time() if now is None else now
-    hostname = socket.gethostname()
+    hostname = hostname or None
     redis_client = get_redis_client_sync()
     last = redis_client.get(BEAT_HEARTBEAT_KEY) or {}
-    if last.get("hostname") and last["hostname"] != hostname:
+    if hostname and last.get("hostname") and last["hostname"] != hostname:
         previous = {"ts": last["ts"], "hostname": last["hostname"]}
     else:
         previous = last.get("previous")
@@ -64,14 +69,15 @@ def read_beat_heartbeat(now: float | None = None) -> dict:
     if not value:
         return {"alive": False, "age": None, "hostname": None, "multiple": False, "hostnames": []}
     age = now - value["ts"]
+    hostname = value.get("hostname")
     previous = value.get("previous")
-    multiple = bool(previous) and now - previous["ts"] <= BEAT_STALE_SECONDS
+    multiple = bool(hostname and previous) and now - previous["ts"] <= BEAT_STALE_SECONDS
     return {
         "alive": age <= BEAT_STALE_SECONDS,
         "age": age,
-        "hostname": value["hostname"],
+        "hostname": hostname,
         "multiple": multiple,
-        "hostnames": [value["hostname"], previous["hostname"]] if multiple else [value["hostname"]],
+        "hostnames": [hostname, previous["hostname"]] if multiple else [h for h in (hostname,) if h],
     }
 
 
@@ -102,9 +108,16 @@ def _reach(url: str) -> str | None:
         return f"{url} ({type(e).__name__})"
 
 
-def _probe_external_reach() -> str:
+def reach_urls_key(token: str) -> str:
+    """One key per INF-030 call, so two concurrent calls do not read or delete each other's list."""
+    return REACH_URLS_KEY_PREFIX + token
+
+
+def _probe_external_reach(token: str = "") -> str:
     """Open each address the check stored in Redis; any HTTP answer counts as reachable (INF-030)."""
-    urls = get_redis_client_sync().get(REACH_URLS_KEY) or []
+    if not token:
+        raise ValueError("missing token: the address list key is unknown")
+    urls = get_redis_client_sync().get(reach_urls_key(token)) or []
     # Parallel with a short timeout: this runs on the worker's consumer thread.
     with ThreadPoolExecutor(max_workers=8) as pool:
         failed = [f for f in pool.map(_reach, urls) if f]
@@ -131,7 +144,8 @@ def _probe_ffmpeg() -> str:
 
 
 # item_id -> probe run on the local node; return a detail string, raise on failure.
-NODE_PROBES: dict[str, Callable[[], str]] = {
+# A probe that needs per-call data takes a ``token`` (see TOKEN_PROBES).
+NODE_PROBES: dict[str, Callable[..., str]] = {
     "data_dir_writable": _probe_data_dir_writable,
     "redis_ping": _probe_redis,
     "data_dir_shared": _probe_data_dir_shared,
@@ -139,28 +153,29 @@ NODE_PROBES: dict[str, Callable[[], str]] = {
     "libreoffice": _probe_libreoffice,
     "ffmpeg": _probe_ffmpeg,
 }
+TOKEN_PROBES = {"external_reach"}
 
 
-def run_node_probe(item_id: str) -> dict:
+def run_node_probe(item_id: str, token: str = "") -> dict:
     probe = NODE_PROBES.get(item_id)
     if probe is None:
         return {"ok": False, "detail": f"unknown probe: {item_id}"}
     try:
-        return {"ok": True, "detail": probe()}
+        return {"ok": True, "detail": probe(token) if item_id in TOKEN_PROBES else probe()}
     except Exception as e:
         return {"ok": False, "detail": f"{type(e).__name__}: {e}"}
 
 
-def selfcheck_probe(state, item_id: str) -> dict:
+def selfcheck_probe(state, item_id: str, token: str = "") -> dict:
     """Run a selfcheck probe on this worker node."""
-    return run_node_probe(item_id)
+    return run_node_probe(item_id, token)
 
 
 # Registered without rebinding the name, so unit tests (celery stubbed) still call the real function.
-control_command(args=[("item_id", str)], signature="<item_id>")(selfcheck_probe)
+control_command(args=[("item_id", str), ("token", str)], signature="<item_id> [token]")(selfcheck_probe)
 
 
-def broadcast_probe(item_id: str, timeout: float = 5.0) -> dict:
+def broadcast_probe(item_id: str, timeout: float = 5.0, token: str = "") -> dict:
     """Run ``item_id`` on every Celery worker node; any node failure fails the whole check.
 
     Without ``limit`` a broadcast only returns after ``timeout`` seconds with no reply, and replies to
@@ -176,7 +191,7 @@ def broadcast_probe(item_id: str, timeout: float = 5.0) -> dict:
         return {"ok": False, "nodes": {}, "failed_nodes": [], "detail": "no worker node replied"}
     replies = control.broadcast(
         "selfcheck_probe",
-        arguments={"item_id": item_id},
+        arguments={"item_id": item_id, **({"token": token} if token else {})},
         reply=True,
         timeout=max(deadline - time.monotonic(), 1.0),
         destination=names,

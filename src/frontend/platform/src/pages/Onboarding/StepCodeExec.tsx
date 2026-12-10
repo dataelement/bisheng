@@ -8,7 +8,8 @@ const MODE_LABEL: Record<string, string> = {
     e2b: "tool:executionE2bLabel",
 };
 
-function currentMode(extra?: string): string {
+/** The code executor mode stored in the tool group extra; ``local`` when unset or unreadable. */
+export function currentMode(extra?: string): string {
     try {
         return JSON.parse(extra || "{}").type || "local";
     } catch {

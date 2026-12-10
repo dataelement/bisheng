@@ -217,7 +217,7 @@
 
 ### 决策 10：首次读取引导状态时判定是否为新环境，不按登录次数判断
 - **选定**：
-  - 迁移只建 `onboarding_state` 表，不写数据。`OnboardingStateDao.get_or_init()` / `aget_or_init()`（`onboarding/domain/models/onboarding_state.py`）第一次读取时发现没有记录，就在跨租户视角下查 `llm_server`、`flow`、`assistant` 三张表：任一张有数据，写 `completed`，视为升级环境（AC-02）；都为空，写 `pending`。之后的读取只读已存的状态，不再判定。
+  - 迁移只建 `onboarding_state` 表，不写数据。`OnboardingStateService.get_or_init()`（`onboarding/domain/services/onboarding_state_service.py`）第一次读取时发现没有记录，就在跨租户视角下查 `llm_server`、`flow`、`assistant` 三张表：任一张有数据，写 `completed`，视为升级环境（AC-02）；都为空，写 `pending`。之后的读取只读已存的状态，不再判定。表上没有唯一键，两个进程同时首读时各插一行，插入后重读 id 最小的一行，不是自己的就删掉自己的。
   - 系统超管登录后，管理端和用户端都调用 `GET /api/v1/onboarding/state`，状态为 `pending` 时跳转到管理端 `/onboarding`（AC-01）。
 - **被否**：
   - 在用户表上记录首次登录。升级环境里的超管同样是「新字段的第一次」，会被误判为首次登录。

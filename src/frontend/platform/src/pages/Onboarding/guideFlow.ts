@@ -30,6 +30,19 @@ export function modelsReady(servers: { models: { model_type: string; status: num
 }
 
 /**
+ * Whether "next" is blocked on this step. Only the models step has a gate (AC-09).
+ * Default models, file parsing and code execution (AC-10..AC-12) show results but never block.
+ */
+export function nextBlocked(key: StepKey, modelsAreReady: boolean): boolean {
+    return key === "models" && !modelsAreReady;
+}
+
+/** Furthest step the rail lets the admin open: every step after completion (AC-40), else the resumed one. */
+export function initialMaxStep(state: Pick<OnboardingState, "status" | "current_step">): number {
+    return state.status === "completed" ? STEP_KEYS.length - 1 : resumeIndex(state);
+}
+
+/**
  * Finish the guide (AC-15): mark it completed, then start the required checks.
  * If a run is already going (28201), return that run instead of failing.
  */

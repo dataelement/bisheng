@@ -1,6 +1,6 @@
 """F001: onboarding guide state, self-check runs/results, and ``user.system_purpose``.
 
-DDL only. The guide-state row is written on first read by ``OnboardingStateDao``
+DDL only. The guide-state row is written on first read by ``OnboardingStateService``
 (design decision 10), not here.
 """
 
