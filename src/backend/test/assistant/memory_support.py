@@ -18,6 +18,7 @@ from langchain_core.messages import AIMessage, BaseMessage, SystemMessage, ToolM
 from langchain_core.outputs import ChatGeneration, ChatResult
 
 from bisheng.assistant.application.execution_admission import AssistantExecutionAdmission
+from bisheng.common.chat.client import ChatClient
 from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.database.models.assistant import Assistant
 from bisheng.database.models.session import MessageSession
@@ -115,9 +116,9 @@ def tool_names(agent) -> list[str]:
     return [t.name for t in agent.tools]
 
 
-def client_slice(result, chat_history):
+def client_slice(result, _chat_history=None):
     """Exactly what ``common/chat/client.py`` does with ``run()``'s result."""
-    new_history = result[len(chat_history) : -1]
+    new_history = ChatClient.turn_messages(result)
     kinds = []
     for one in new_history:
         if isinstance(one, AIMessage):

@@ -335,6 +335,35 @@ class ChatClient:
             for one in res:
                 self.chat_history.append({"message": one.message, "category": one.category, "remark": one.remark})
 
+    @staticmethod
+    def turn_messages(result: list) -> list:
+        """The messages the agent added this turn, without the final answer: everything after the question.
+
+        Slicing by the history length is wrong once run() trims the inputs.
+        """
+        start = max((i for i, one in enumerate(result) if isinstance(one, HumanMessage)), default=-1) + 1
+        return result[start:-1]
+
+    @staticmethod
+    def drop_unpaired_tool_messages(messages: list[BaseMessage]) -> list[BaseMessage]:
+        """Keep tool calls and tool results only where they pair up by tool_call_id.
+
+        Model APIs (e.g. DeepSeek) reject a tool result without its tool_calls message, and tool_calls without results.
+        """
+        answered = {one.tool_call_id for one in messages if isinstance(one, ToolMessage)}
+        complete = {
+            call["id"]
+            for one in messages
+            if isinstance(one, AIMessage) and one.tool_calls and all(c["id"] in answered for c in one.tool_calls)
+            for call in one.tool_calls
+        }
+        return [
+            one
+            for one in messages
+            if not (isinstance(one, ToolMessage) and one.tool_call_id not in complete)
+            and not (isinstance(one, AIMessage) and one.tool_calls and one.tool_calls[0]["id"] not in complete)
+        ]
+
     async def get_latest_history(self) -> list[BaseMessage]:
         # Invalid historical messages need to be culled and only complete Q&A sessions are included
         tmp = []
@@ -358,7 +387,7 @@ class ChatClient:
             elif one_item["category"] == "tool_result":
                 tmp.insert(0, LiberalToolMessage(**json.loads(one_item["message"])))
 
-        return tmp
+        return self.drop_unpaired_tool_messages(tmp)
 
     async def init_gpts_callback(self):
         if self.gpts_async_callback is not None:
@@ -486,7 +515,7 @@ class ChatClient:
             answer = result[-1].content
 
             # Record contains
-            new_history = result[len(chat_history) : -1]
+            new_history = self.turn_messages(result)
             for one in new_history:
                 if isinstance(one, AIMessage):
                     _ = await self.add_message("bot", one.model_dump_json(), "tool_call")

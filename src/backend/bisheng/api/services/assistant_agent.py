@@ -660,7 +660,11 @@ class AssistantAgent(AssistantUtils):
                 else:
                     total_count += len(enc.encode(str(one.content)))
             if total_count > self.assistant.max_token:
-                return get_finally_message(new_messages[1:])
+                # Drop whole rounds: a tool result left without its tool_calls message is rejected by the model API.
+                rest = new_messages[1:]
+                while len(rest) > 1 and not isinstance(rest[0], HumanMessage):
+                    rest = rest[1:]
+                return get_finally_message(rest)
             return new_messages
 
         return get_finally_message(messages)
