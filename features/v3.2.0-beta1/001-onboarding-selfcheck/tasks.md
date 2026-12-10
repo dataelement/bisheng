@@ -13,7 +13,7 @@
 | design.md | ✅ 已评审 | 2026-12-09 用户确认（决策 1 至 13，含引入 ruamel.yaml） |
 | test-cases.md | ✅ 已生成 | 2026-12-09，供 QA 参考，不设审批 |
 | tasks.md | ✅ 已拆解 | 2026-12-09 `/sdd-review tasks` 第 2 轮通过；第 1 轮的测试与实现合并、AC 范围写法、回滚、tenant 传递等问题已修 |
-| 实现 | 🔄 进行中 | 33 / 35 完成（Wave 1 至 5 与 T030 已合入，2026-12-10；剩 T029、T031） |
+| 实现 | 🔄 进行中 | 34 / 35 完成（Wave 1 至 5、T030、T031 已合入，2026-12-10；剩 T029：多节点与人工用例待验证） |
 
 ---
 
@@ -50,7 +50,7 @@
 
 - [x] **T003**: 数据表与迁移
   **文件**: `src/backend/bisheng/onboarding/domain/models/onboarding_state.py`, `src/backend/bisheng/selfcheck/domain/models/{run,result}.py`, `src/backend/bisheng/core/database/alembic/versions/v3_2_0b1_f001_onboarding_selfcheck.py`, 用户模型加列
-  **逻辑**: 建 `onboarding_state`、`selfcheck_run`、`selfcheck_result`（字段见 design §4.2）；用户表加 `system_purpose`（可空字符串）。迁移只做 DDL；DAO 的 `get_or_init` 首次读取时写入引导初值：已有模型服务商或应用则 `completed`，否则 `pending`（design 决策 10）。DAO 提供同步和异步读写。
+  **逻辑**: 建 `onboarding_state`、`selfcheck_run`、`selfcheck_result`（字段见 design §4.2）；用户表加 `system_purpose`（可空字符串）。迁移只做 DDL；`OnboardingStateService.get_or_init` 首次读取时写入引导初值：已有模型服务商或应用则 `completed`，否则 `pending`（design 决策 10）；存取在 `OnboardingStateRepository`，只有异步路径。
   **回滚**: downgrade 删除三张新表和 `system_purpose` 列；新表只存自检和引导数据，删除不影响其他功能。
   **跨 Feature 影响**: 用户表属于 user 领域，只加一个可空列，不改现有读写；`selfcheck_bot` 的识别只读这个列。
   **测试**: `test/onboarding/test_migration_ddl.py`：迁移不写数据、可重复执行；DM8 方言下 DDL 生成成功；downgrade 后表和列都不存在。`test/onboarding/test_onboarding_initial_state.py`：首次读取时空库得 `pending`，有服务商或应用得 `completed`，之后读取不覆盖已存状态。
@@ -275,11 +275,12 @@
   **依赖**: T029
   **进度（2026-12-10）**: upgrade.md 已写。仓库内没有功能手册，手册章节未写。
 
-- [ ] **T031**: design 回写与 `/sdd-code-review`
+- [x] **T031**: design 回写与 `/sdd-code-review`
   **逻辑**: 实现中的偏差回写 design；运行 `/sdd-code-review --base feat/3.2.0-beta1`。
   **覆盖 AC**: —
   **依赖**: T029
   **进度（2026-12-10）**: `/sdd-code-review` 第 1 轮结论 NEEDS_FIX：1 个 HIGH、8 个 MEDIUM、约 14 个 LOW。修复已合入本分支：f001/rva（354e634557）、f001/rvb（8bf6cb1bee、1b58d477ef）、996770522a。修复内容已回写 design（决策 5、决策 11、§4.2、§5 坑 20 至 25、§6.2、§7）、spec AC-42 和 test-cases。等复审通过后勾选本任务。
+  **结果（2026-12-10）**: 第 2 轮 `/sdd-code-review` PASS（0 HIGH / 0 MEDIUM / 3 LOW，LOW 已补文档）。
 
 ---
 

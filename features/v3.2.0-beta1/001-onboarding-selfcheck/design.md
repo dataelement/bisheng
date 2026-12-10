@@ -307,8 +307,10 @@
 |---|---|---|
 | `onboarding/api/endpoints/onboarding.py` | 引导状态、系统配置读写、引导内只读检查 | 不建自检运行 |
 | `onboarding/domain/services/` | `settings_merge`（决策 9）、`env_checks`（决策 14）、`parse_test` | 不写白名单外的配置 |
+| `onboarding/domain/services/onboarding_state_service.py` + `onboarding/domain/repositories/onboarding_state_repository.py` | 引导状态首读判定（决策 10）与存取 | endpoint 不直接访问存储 |
+| `selfcheck/api/dependencies.py` | `get_global_super`，自检与引导两组接口共用 | — |
 | `selfcheck/api/endpoints/runs.py` | 运行、报告、浏览器结果、可选组、WS 探测接口，只对全局超管开放 | 不直接操作 ORM |
-| `selfcheck/domain/checks/<领域>/` | 每个领域一个包（inf、iam、mdl、kb、app、ws、opn），内含检查函数、清理函数和遗留清理 | 不修改非 `selfcheck_` 前缀的数据 |
+| `selfcheck/domain/checks/<领域>/` | 每个领域一个包（inf、iam、mdl、kb、app、ws、opn），内含检查函数、清理函数和遗留清理 | 只修改名字符合运行编号格式（`is_run_name`：`selfcheck_` + 14 位数字 + 4 位十六进制）的数据 |
 | `selfcheck/domain/services/run_executor.py` | 依赖拓扑、并发、超时、取消、心跳、汇总 | 不包含具体检查逻辑 |
 | `selfcheck/domain/services/run_service.py` | 启动、查询、报告、站内信、估时、历史保留 | 不执行检查 |
 | `selfcheck/domain/services/bot_account.py`、`cleanup.py` | 自检账号、身份构造、服务账号 Key、清理注册表 | — |
@@ -350,6 +352,7 @@
 | 23 | 用户自己的数据也可能以 `selfcheck_` 开头，例如 `selfcheck_demo` | 遗留清理删掉用户的数据 | 只删名称匹配 `selfcheck_` 加 `RUN_NO_PATTERN`（14 位数字加 4 位十六进制）的数据（`cleanup.py:42` 的 `is_run_name`） |
 | 24 | 引导第 1 步和自检运行可能同时执行 INF-030 | 共用一个 Redis key 时，一方的 `finally` 删掉另一方正在用的地址列表 | 每次调用生成一个随机 key，token 作为广播参数传给 worker（`checks/inf/runtime.py:327-338`） |
 | 25 | `onboarding_state` 没有唯一键，两个进程可能同时首读 | 插入两行，两个调用方看到不同的状态 | 插入后重读 id 最小的一行，不是自己的就删掉自己的；不需要迁移（`repositories/onboarding_state_repository.py`，决策 10） |
+| 26 | beat 容器重建后主机名改变 | 约 90 秒内旧主机名的心跳仍在窗口内，这时跑 INF-022 会误报「发现多个 beat」 | 已知限制，未处理；升级后等 2 分钟再跑可选组「部署方式」（`worker/selfcheck.py` `read_beat_heartbeat`） |
 
 ---
 
