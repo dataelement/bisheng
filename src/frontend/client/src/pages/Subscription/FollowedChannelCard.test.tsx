@@ -16,7 +16,7 @@ const originalObserver = window.IntersectionObserver;
 const channel: Channel = {
     id: "followed", name: "News", creator: "", creatorId: "", subscriberCount: 0, articleCount: 0,
     unreadCount: 0, role: ChannelRole.MEMBER, isPinned: false, createdAt: "", updatedAt: "",
-    source_list: ["source"], subChannels: [],
+    source_list: ["source"], subChannels: [], description: "List description",
 };
 const source = { id: "source", source_name: "News source", source_icon: "/source.png" };
 
@@ -36,6 +36,7 @@ function renderCard(overrides: Partial<Channel>) {
 it("uses list creator and sources without a detail request", () => {
     renderCard({ creator: "List author", creatorAvatar: "/list-avatar.png", sourcePreviews: [source] });
     expect(screen.getByText("List author")).toBeVisible();
+    expect(screen.getByText("List description")).toBeVisible();
     expect(screen.getByAltText("List author")).toHaveAttribute("src", "/list-avatar.png");
     expect(screen.getByAltText("News source")).toHaveAttribute("src", "/source.png");
     expect(getChannelDetailApi).not.toHaveBeenCalled();
@@ -62,6 +63,13 @@ it.each([
     }
 });
 
+it.each([undefined, "   "])("fills a missing description (%s) with one visible-card request", async (description) => {
+    jest.mocked(getChannelDetailApi).mockResolvedValue({ description: " Saved description " } as ChannelDetailResponse);
+    renderCard({ description, creator: "List author", sourcePreviews: [] });
+    expect(await screen.findByText("Saved description")).toBeVisible();
+    expect(getChannelDetailApi).toHaveBeenCalledTimes(1);
+});
+
 it.each(["", "List author"])("fills missing metadata once the card is visible (list creator: %s)", async (creator) => {
     let reportIntersection: (visible: boolean) => void = () => undefined;
     const disconnect = jest.fn();
@@ -75,16 +83,18 @@ it.each(["", "List author"])("fills missing metadata once the card is visible (l
     }) as unknown as typeof IntersectionObserver;
     jest.mocked(getChannelDetailApi).mockResolvedValue({
         creator_name: "Followed author",
+        description: "Saved description",
         creator_avatar: "https://example.test/avatar.png",
         source_infos: [source],
     } as ChannelDetailResponse);
 
-    renderCard({ creator });
+    renderCard({ creator, description: undefined });
     act(() => reportIntersection(false));
     expect(getChannelDetailApi).not.toHaveBeenCalled();
 
     act(() => reportIntersection(true));
     expect(await screen.findByAltText("News source")).toHaveAttribute("src", "/source.png");
+    expect(screen.getByText("Saved description")).toBeVisible();
     const expectedCreator = creator || "Followed author";
     expect(screen.getByText(expectedCreator)).toBeVisible();
     expect(screen.getByAltText(expectedCreator)).toHaveAttribute("src", "https://example.test/avatar.png");

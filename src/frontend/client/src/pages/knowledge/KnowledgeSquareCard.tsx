@@ -1,124 +1,48 @@
-import { Lock } from "lucide-react";
-import { UserAvatar } from "@bisheng/ui";
-import { Button } from "~/components/ui/Button";
-import { Card, CardContent } from "~/components/ui/Card";
-import { cn } from "~/utils";
-import { KnowledgeSpace, VisibilityType } from "~/api/knowledge";
-import { useLocalize } from "~/hooks";
+import { useId } from 'react';
+import type { KnowledgeSpace } from '~/api/knowledge';
+import { Button } from '~/components/ui/Button';
+import { useLocalize } from '~/hooks';
+import cn from '~/utils/cn';
+import { KnowledgeCardContent } from './home/vnext/KnowledgeCardContent';
+import styles from './home/vnext/KnowledgeHomeCard.module.css';
+import tokens from './home/vnext/tokens.module.css';
 
-type SquareSpaceStatus = "join" | "joined" | "pending" | "rejected";
+type SquareSpaceStatus = 'join' | 'joined' | 'pending' | 'rejected';
 
 interface KnowledgeSquareCardProps {
-    space: KnowledgeSpace;
-    status: SquareSpaceStatus;
-    onAction?: () => void;
-    onPreview?: () => void;
-    isHighlighted?: boolean;
-    isActing?: boolean;
+  space: KnowledgeSpace;
+  status: SquareSpaceStatus;
+  onAction?: () => void;
+  onPreview?: () => void;
+  isActing?: boolean;
 }
 
-export default function KnowledgeSquareCard({
-    space,
-    status,
-    onAction,
-    onPreview,
-    isHighlighted = false,
-    isActing = false,
-}: KnowledgeSquareCardProps) {
-    const localize = useLocalize();
+const actionLabels = {
+  join: 'com_knowledge.join',
+  joined: 'com_knowledge.joined',
+  pending: 'com_knowledge.pending',
+  rejected: 'com_knowledge.reapply',
+} as const;
 
-    const getButtonConfig = () => {
-        switch (status) {
-            case "joined":
-                return { text: localize("com_knowledge.joined"), variant: "secondary" as const, disabled: true };
-            case "pending":
-                return { text: localize("com_knowledge.pending"), variant: "secondary" as const, disabled: true };
-            case "rejected":
-                return { text: localize("com_knowledge.reapply"), variant: "outline" as const, disabled: isActing };
-            default: {
-                return {
-                    // “订阅/申请”动作统一展示为“加入”
-                    text: localize("com_knowledge.join"),
-                    variant: "outline" as const,
-                    disabled: isActing,
-                };
-            }
-        }
-    };
+export default function KnowledgeSquareCard({ space, status, onAction, onPreview, isActing }: KnowledgeSquareCardProps) {
+  const localize = useLocalize();
+  const titleId = useId();
+  const inactive = status === 'joined' || status === 'pending';
 
-    const buttonConfig = getButtonConfig();
-    const isPrivateOrLocked = space.visibility !== VisibilityType.PUBLIC;
-
-    return (
-        <Card
-            data-testid="square-kspace-card"
-            className={cn(
-                "group relative flex-1 min-w-0 gap-0 p-0 cursor-pointer rounded-lg border-[0.5px] border-solid border-border-base bg-[linear-gradient(135deg,rgb(var(--brand-500)/0.04)_0%,#FFF_50%,rgb(var(--brand-500)/0.04)_100%)] shadow-none transition-all",
-                "fine-pointer:hover:bg-[linear-gradient(0deg,#FFF_0%,#FFF_100%),linear-gradient(135deg,rgb(var(--brand-500)/0.04)_0%,#FFF_50%,rgb(var(--brand-500)/0.04)_100%)] fine-pointer:hover:shadow-[0_8px_20px_0_rgba(117,145,212,0.12)]",
-                "after:pointer-events-none after:absolute after:inset-0 after:rounded-lg after:border after:border-blue-500 after:opacity-0 after:transition-opacity fine-pointer:group-hover:after:opacity-100",
-                isHighlighted &&
-                "border-[1px] border-solid border-blue-500 bg-[linear-gradient(0deg,#FFF_0%,#FFF_100%),linear-gradient(135deg,rgb(var(--brand-500)/0.04)_0%,#FFF_50%,rgb(var(--brand-500)/0.04)_100%)] shadow-[0_8px_20px_0_rgba(117,145,212,0.12)]"
-            )}
-            onClick={onPreview}
-        >
-            <CardContent className="flex flex-col gap-3 p-[12px]">
-                <div className="flex items-center justify-between gap-2">
-                    <div className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
-                        <h3 className="m-0 min-w-0 shrink truncate text-[14px] font-bold leading-[20px] text-text-1">
-                            {space.name}
-                        </h3>
-                        {isPrivateOrLocked && (
-                            <Lock className="size-3.5 shrink-0 text-text-3" aria-hidden />
-                        )}
-                    </div>
-                    <Button
-                        variant={buttonConfig.variant}
-                        size="sm"
-                        disabled={buttonConfig.disabled}
-                        data-testid="square-kspace-join"
-                        className={cn(
-                            "h-[28px] min-h-[28px] px-2.5 text-[12px] font-normal rounded-md flex-shrink-0 ml-2 border",
-                            buttonConfig.variant === "secondary" &&
-                            "bg-fill-1 text-text-3 border-border-base fine-pointer:hover:bg-fill-2",
-                            buttonConfig.variant === "outline" &&
-                            "text-text-2 border-border-base fine-pointer:hover:text-blue-500 fine-pointer:hover:border-blue-500"
-                        )}
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            onAction?.();
-                        }}
-                    >
-                        {buttonConfig.text}
-                    </Button>
-                </div>
-
-                <p
-                    className="m-0 line-clamp-2 truncate text-[14px] leading-[20px] text-[#A9AEB8]"
-                    title={space.description}
-                >
-                    {space.description || localize("com_knowledge.no_description")}
-                </p>
-
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] leading-[18px] text-[#A9AEB8] touch-desktop:flex-nowrap touch-desktop:gap-2.5">
-                    <div className="flex shrink-0 items-center gap-1.5">
-                        <UserAvatar
-                            className="size-5 border border-white"
-                            fallbackClassName="text-caption"
-                            src={space.creatorAvatar}
-                            name={space.creator}
-                            alt={space.creator}
-                        />
-                    </div>
-
-                    <span className="whitespace-nowrap">
-                        {space.fileCount}{localize("com_subscription.articles") || localize("com_knowledge.articles_count")}
-                    </span>
-                    <span className="whitespace-nowrap">
-                        {space.memberCount}
-                        {localize("com_knowledge.users_count")}
-                    </span>
-                </div>
-            </CardContent>
-        </Card>
-    );
+  return (
+    <article data-testid="square-kspace-card" className={cn(tokens.scope, styles.card, styles.squareCard)}>
+      <button type="button" className={cn(styles.cardLink, 'absolute inset-0')} aria-labelledby={titleId} onClick={onPreview} />
+      <div className={cn(styles.cardLink, 'pointer-events-none relative')}>
+        <KnowledgeCardContent space={space} source="joined" titleId={titleId}
+          creator={space.creator} creatorAvatar={space.creatorAvatar}
+          headingAction={
+            <Button data-testid="square-kspace-join" size="small" variant={inactive ? 'secondary' : 'outline'} disabled={inactive || isActing}
+              className="pointer-events-auto shrink-0" onClick={onAction}>
+              {localize(actionLabels[status] ?? actionLabels.join)}
+            </Button>
+          }
+        />
+      </div>
+    </article>
+  );
 }

@@ -1,18 +1,15 @@
 import { resolveUserAvatarUrl } from "@bisheng/identity";
 import { Badge } from "@bisheng/ui";
-import { useQuery } from "@tanstack/react-query";
-import pLimit from "p-limit";
-import { useEffect, useId, useRef, useState } from "react";
-import { getChannelDetailApi, type Channel } from "~/api/channels";
+import { useId } from "react";
+import type { Channel } from "~/api/channels";
 import { useLocalize } from "~/hooks";
 import { DemoTag } from "~/mock/demo/DemoTag";
-import { isDemoId } from "~/mock/demo/ids";
 import { formatTimeCard } from "~/pages/knowledge/knowledgeUtils";
 import { cn } from "~/utils";
 import { ChannelFlatCard, ChannelSourceAvatars } from "./ChannelFlatCard";
 import { ChannelHomeCreator } from "./ChannelHomeCreator";
 
-const limitDetailLookups = pLimit(4);
+import { useChannelCardDetail } from "./hooks/useChannelCardDetail";
 
 interface FollowedChannelCardProps {
     channel: Channel;
@@ -22,46 +19,11 @@ interface FollowedChannelCardProps {
 export function FollowedChannelCard({ channel, onSelect }: FollowedChannelCardProps) {
     const localize = useLocalize();
     const titleId = useId();
-    const cardRef = useRef<HTMLElement>(null);
-    const [visible, setVisible] = useState(false);
     const creator = channel.creator?.trim();
-    const description = channel.description?.trim();
     const timestamp = channel.updatedAt || channel.createdAt;
-    const needsDetail = !isDemoId(channel.id) && (
-        !creator || (channel.sourcePreviews === undefined && channel.source_list?.length !== 0)
+    const { cardRef, detail, description } = useChannelCardDetail(
+        channel, !creator || (channel.sourcePreviews === undefined && channel.source_list?.length !== 0),
     );
-
-    // One visibility-gated read supplies both fields on older list responses.
-    useEffect(() => {
-        const card = cardRef.current;
-        if (!card || !needsDetail || visible) return;
-        if (typeof IntersectionObserver === "undefined") {
-            setVisible(true);
-            return;
-        }
-        const observer = new IntersectionObserver(([entry]) => {
-            if (entry.isIntersecting) {
-                setVisible(true);
-                observer.disconnect();
-            }
-        });
-        observer.observe(card);
-        return () => observer.disconnect();
-    }, [needsDetail, visible]);
-
-    const { data: detail } = useQuery({
-        queryKey: ["channelHomeDetail", channel.id, channel.source_list],
-        enabled: needsDetail && visible,
-        queryFn: ({ signal }) => limitDetailLookups(async () => {
-            if (signal?.aborted) return null;
-            return getChannelDetailApi(channel.id, {
-                signal, showError: false, skip403Redirect: true, skipMaintenance: true,
-            });
-        }),
-        retry: false,
-        refetchOnWindowFocus: false,
-        staleTime: 5 * 60_000,
-    });
 
     const sources = channel.sourcePreviews ?? detail?.source_infos
         ?.filter((source) => source.source_name !== "Unknown" || source.source_type || source.source_icon)

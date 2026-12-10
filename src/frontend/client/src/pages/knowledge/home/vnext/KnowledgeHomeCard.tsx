@@ -1,23 +1,17 @@
-import { UserAvatar } from '@bisheng/ui';
 import { motion } from 'framer-motion';
 import { useId, type MouseEvent } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import type { KnowledgeSpace } from '~/api/knowledge';
 import { useLocalize } from '~/hooks';
 import { isDemoId } from '~/mock/demo/ids';
-import cn from '~/utils/cn';
 import type { KnowledgeSpaceAction } from '../../hooks/useKnowledgeSpacePermissions';
 import { knowledgePathWithTab } from '../../knowledgeListNavigation';
-import { KnowledgeSpaceCategoryIcon } from '../../KnowledgeSpaceCategoryIcon';
-import { homeTimestamp, type HomeSpace } from './homeSpaces';
+import type { HomeSpace } from './homeSpaces';
+import { KnowledgeCardContent } from './KnowledgeCardContent';
 import { KnowledgeHomeCardMenu } from './KnowledgeHomeCardMenu';
 import { useSpaceExitStatus } from '../../hooks/useSpaceExitStatus';
 import { useKnowledgeHomeCardCreator } from './useKnowledgeHomeCardCreator';
 import styles from './KnowledgeHomeCard.module.css';
-
-const updatedDateFormatter = new Intl.DateTimeFormat(undefined, {
-  year: 'numeric', month: '2-digit', day: '2-digit',
-});
 
 interface KnowledgeHomeCardProps {
   moving: boolean;
@@ -49,9 +43,6 @@ export function KnowledgeHomeCard({
     void exitStatus.refresh();
   };
   const disabled = pending || demo;
-  const description = space.description?.trim();
-  const updatedTimestamp = homeTimestamp(space.updatedAt);
-  const updated = updatedTimestamp ? new Date(updatedTimestamp) : null;
   const pinLabel = localize(space.isPinned ? 'com_knowledge.unpin' : 'com_knowledge.pin_space');
   const to = demo
     ? `${location.pathname}${location.search}`
@@ -68,28 +59,7 @@ export function KnowledgeHomeCard({
   const content = (
     <>
       <Link className={styles.cardLink} to={to} aria-labelledby={titleId} onClick={handleSelect}>
-        <div className={styles.cardHeading}>
-          <KnowledgeSpaceCategoryIcon source={source} className={styles.spaceIcon} size={36} />
-          <h2 id={titleId} className={styles.cardTitle} title={space.name}>{space.name}</h2>
-        </div>
-        <p className={cn(styles.description, !description && styles.emptyDescription)} title={description}>
-          {description || localize('com_knowledge.home_next.no_description')}
-        </p>
-        <footer className={`${styles.cardFooter} text-caption`}>
-          <span className={styles.owner} title={creator}>
-            {(creator || creatorAvatar) && <>
-              <UserAvatar className="size-3.5" fallbackClassName="text-caption-sm" name={creator} src={creatorAvatar} />
-              <span>{creator}</span>
-            </>}
-          </span>
-          {updated && (
-            <time dateTime={updated.toISOString()} className={styles.updated}>
-              {localize('com_knowledge.home_next.updated_at', {
-                date: updatedDateFormatter.format(updated),
-              })}
-            </time>
-          )}
-        </footer>
+        <KnowledgeCardContent {...item} titleId={titleId} creator={creator} creatorAvatar={creatorAvatar} />
       </Link>
       <button type="button" className={styles.pinButton} aria-label={pinLabel} title={pinLabel}
         aria-pressed={space.isPinned} disabled={disabled} onClick={() => onAction('pin')}>
