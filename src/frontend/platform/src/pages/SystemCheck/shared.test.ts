@@ -2,7 +2,7 @@ import type { TFunction } from "i18next"
 import { describe, expect, it } from "vitest"
 
 import type { CheckGroup, CheckGroups } from "@/controllers/API/selfcheck"
-import { estMinutes, formatClock, scopeLabel, selectionTotal } from "./shared"
+import { estMinutes, formatClock, scopeLabel, selectionTotal, visibleGroups } from "./shared"
 
 // Echo the key and its options, so the assertions see which copy and values were chosen.
 const t = ((key: string, options?: Record<string, unknown>) => {
@@ -65,5 +65,17 @@ describe("scopeLabel (AC-46)", () => {
         expect(scopeLabel({ required: true, groups: [] }, t)).toBe("scope.required")
         const scope = { required: true, groups: [{ key: "pro", name: "pro" }, { key: "channel", name: "channel" }] }
         expect(scopeLabel(scope, t)).toBe('scope.requiredscope.joinscope.optional{"count":2}')
+    })
+})
+
+describe("visibleGroups", () => {
+    const data = { groups: [{ key: "multi_tenant" }, { key: "commercial" }] }
+
+    it("hides the multi-tenant group on a single-tenant install", () => {
+        expect(visibleGroups(data, false).groups.map((group) => group.key)).toEqual(["commercial"])
+    })
+
+    it("keeps every group when multi-tenant is on", () => {
+        expect(visibleGroups(data, true)).toBe(data)
     })
 })

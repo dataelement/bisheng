@@ -5,20 +5,14 @@ from typing import Any, Literal
 from fastapi import APIRouter, Body, Depends
 
 from bisheng.common.dependencies.user_deps import UserPayload
-from bisheng.common.errcode.selfcheck import SelfcheckNotSuperAdminError
 from bisheng.common.schemas.api import resp_200
 from bisheng.onboarding.domain.schemas.onboarding_schema import OnboardingStateBody
 from bisheng.onboarding.domain.services import env_checks, parse_test
 from bisheng.onboarding.domain.services.onboarding_state_service import OnboardingStateService
 from bisheng.onboarding.domain.services.settings_merge import merge_settings, read_settings
+from bisheng.selfcheck.api.dependencies import get_global_super
 
 router = APIRouter()
-
-
-async def get_global_super(user: UserPayload = Depends(UserPayload.get_login_user)) -> UserPayload:
-    if not user.is_global_super:
-        raise SelfcheckNotSuperAdminError()
-    return user
 
 
 @router.get("/state")

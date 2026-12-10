@@ -67,3 +67,9 @@ export function scopeLabel(scope: RunHeader["scope"], t: TFunction): string {
 export function runPath(runId: number): string {
     return `/system-check?run=${runId}`
 }
+
+/** Single-tenant installs never show the 「多租户」 group: tenant wording stays hidden where the switch is known. */
+export function visibleGroups<T extends { groups: { key: string }[] }>(data: T, multiTenantEnabled: boolean): T {
+    if (multiTenantEnabled) return data
+    return { ...data, groups: data.groups.filter((group) => group.key !== "multi_tenant") }
+}

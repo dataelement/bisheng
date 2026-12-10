@@ -5,12 +5,13 @@ import { useTranslation } from "react-i18next"
 import { Navigate, useSearchParams } from "react-router-dom"
 
 import { LoadingIcon } from "@/components/bs-icons/loading"
+import { locationContext } from "@/contexts/locationContext"
 import { userContext } from "@/contexts/userContext"
 import { getCheckGroupsApi, getRunApi, getRunReportApi, listRunsApi } from "@/controllers/API/selfcheck"
 import { PickView } from "./PickView"
 import { ProgressView } from "./ProgressView"
 import { ReportView } from "./ReportView"
-import { NS, runPath } from "./shared"
+import { NS, runPath, visibleGroups } from "./shared"
 
 export const POLL_MS = 3000
 
@@ -39,13 +40,14 @@ function SystemCheckContent() {
 }
 
 function PickContent({ runs }: { runs?: Awaited<ReturnType<typeof listRunsApi>> }) {
+    const { appConfig } = useContext(locationContext)
     const groups = useQuery(["selfcheck", "groups"], getCheckGroupsApi, { enabled: !!runs })
     const active = runs?.find((run) => run.status === "running")
     // A run in progress owns the page: open it instead of offering a second start.
     if (active) return <Navigate to={runPath(active.id)} replace />
     if (groups.isError) return <LoadFailed onRetry={() => groups.refetch()} />
     if (!runs || !groups.data) return <Loading />
-    return <PickView groups={groups.data} runs={runs} />
+    return <PickView groups={visibleGroups(groups.data, appConfig.multiTenantEnabled)} runs={runs} />
 }
 
 function RunContent({ runId, runs }: { runId: number; runs: Awaited<ReturnType<typeof listRunsApi>> }) {
