@@ -96,13 +96,13 @@ NEVER_FOR_PAT = {
 }
 
 
-def test_personal_token_write_surface_is_exactly_create_update_upload_on_both_paths():
-    """写权限只开 3 个，两条路径一致；删除类 4 个无论令牌带什么权限位都不开。"""
+def test_personal_token_write_surface_is_empty_on_both_paths():
+    """一期个人令牌不给写：创建、更新、上传和删除类都不开，两条路径一致。"""
     for key, marker in _http_endpoints().items():
         if marker.pat_allowed and marker.scope != "knowledge:read":
             assert marker.scope == "knowledge:write", key
     mcp_write = {tool.name for tool in TOOL_DEFINITIONS if tool.allow_pat and tool.scope == "knowledge:write"}
-    assert mcp_write == PAT_WRITE_TOOLS
+    assert mcp_write == set()
     for tool in TOOL_DEFINITIONS:
         if tool.name in NEVER_FOR_PAT:
             assert not tool.allow_pat, tool.name
@@ -132,10 +132,10 @@ def test_read_only_personal_token_still_sees_only_the_read_tools():
     assert not names & PAT_WRITE_TOOLS
 
 
-def test_personal_token_with_write_sees_the_three_write_tools_and_no_delete_tool():
+def test_personal_token_even_with_write_scope_sees_no_write_tool():
     names = {tool.name for tool in list_tools_for(_principal(actor_kind="natural_person"))}
 
-    assert PAT_WRITE_TOOLS <= names
+    assert not names & PAT_WRITE_TOOLS
     assert not names & NEVER_FOR_PAT
 
 
@@ -179,13 +179,9 @@ def test_the_parity_scan_covers_every_router_module_not_just_the_three_that_mcp_
     assert len(scanned) > 3
 
 
-def test_no_endpoint_outside_the_three_filelib_write_routes_lets_a_personal_token_write():
+def test_no_endpoint_lets_a_personal_token_write():
     write_allowed = {
         key for key, marker in _http_endpoints().items() if marker.pat_allowed and marker.scope == "knowledge:write"
     }
 
-    assert write_allowed == {
-        ("POST", "/api/v2/filelib/"),
-        ("PUT", "/api/v2/filelib/"),
-        ("POST", "/api/v2/filelib/file/{knowledge_id}"),
-    }
+    assert write_allowed == set()
