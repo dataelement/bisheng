@@ -3815,7 +3815,7 @@
       "est_seconds": 1,
       "ops_key": null,
       "fix_hint": "数据集导入失败时，检查 MinIO 和 MySQL 连接，以及数据库迁移是否完整。",
-      "check": "以自检账号走平台「数据集」页的本地导入：FinetuneFileService.upload_file 上传一个只有一组问答的 messages 格式 JSONL 文件（数据类型 text，名称 <run 前缀>_ds，即 POST /api/v1/finetune/dataset-catalog/files），再用 DatasetService.list_catalog(keyword=名称)（即 GET /api/v1/finetune/dataset-catalog）确认列表里有这条记录，且校验结果为通过、样本数为 1。开始前先清掉自检账号遗留的同前缀数据集。旧接口 /api/v1/dataset 前端没有调用，不再检查。",
+      "check": "以自检账号走平台「数据集」页的本地导入：FinetuneFileService.upload_file 上传一个只有一组问答的 messages 格式 JSONL 文件（数据类型 text，名称 <run 前缀>_ds，即 POST /api/v1/finetune/dataset-catalog/files），再用 DatasetService.list_catalog(keyword=名称)（即 GET /api/v1/finetune/dataset-catalog）确认列表里有这条记录，且校验结果为通过、样本数为 1。开始前先清掉自检账号遗留的同前缀数据集。旧接口 /api/v1/dataset 没有前端调用，已删除。",
       "writes": "1 条数据集目录记录和 1 条数据集版本记录，MinIO 中 1 个 JSONL 文件和 1 个预览包；结束时按 DELETE /api/v1/finetune/dataset-catalog/{id} 删除目录记录。产品的删除是软删除，版本记录和 MinIO 对象按产品逻辑保留。",
       "reason": "",
       "code_refs": [

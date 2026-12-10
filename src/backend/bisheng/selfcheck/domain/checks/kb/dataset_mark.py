@@ -1,7 +1,6 @@
 """Dataset (KB-025) and annotation task (KB-026) create-and-list smoke checks.
 
-KB-025 goes through the finetune dataset catalog that the platform 数据集 page uses; the
-legacy /api/v1/dataset API has no caller. The annotation task service is synchronous, so it
+KB-025 goes through the finetune dataset catalog that the platform 数据集 page uses. The annotation task service is synchronous, so it
 runs in a thread. Annotation tasks have no name; the bot's own tasks are the self-check's
 data (INV-1), and the app id is a ``selfcheck_`` marker because creating a task does not
 validate apps.
