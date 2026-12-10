@@ -52,6 +52,9 @@ from bisheng.workstation.domain.schemas.chat import UseKnowledgeBaseParam
 
 from ..models import TenantWorkstationConfigDao
 
+# F002 AC-16: the tags asked for (or the pinned tag) cover no file this user may search.
+NO_SCOPED_FILES_ERROR = "No searchable files carry the requested tags in this knowledge base"
+
 
 class WorkStationService(BaseService):
     _TENANT_KEYS = {
@@ -1394,6 +1397,22 @@ class WorkStationService(BaseService):
         return [d for d in docs if int((getattr(d, "metadata", {}) or {}).get("document_id", -1)) in permitted]
 
     @classmethod
+    async def _candidate_scope(cls, kb_id: int, candidate_file_ids: dict[int, list[int]] | None, login_user):
+        """Index filter for a base's file scope; None when the base has no scope."""
+        if candidate_file_ids is None or kb_id not in candidate_file_ids:
+            return None
+        from bisheng.knowledge.domain.services.knowledge_file_visibility_service import (
+            IndexFilter,
+            KnowledgeFileVisibilityService,
+        )
+
+        files = candidate_file_ids[kb_id]
+        if not files:
+            return IndexFilter(strategy="empty")
+        visibility = KnowledgeFileVisibilityService(request=None, login_user=login_user)
+        return await visibility.build_index_prefilter(kb_id, candidate_file_ids=files)
+
+    @classmethod
     async def queryChunksFromDB(
         cls,
         question: str,
@@ -1401,8 +1420,14 @@ class WorkStationService(BaseService):
         max_token: int | None,
         login_user: UserPayload,
         sort_by_source_and_index: bool = True,
+        candidate_file_ids: dict[int, list[int]] | None = None,
     ) -> tuple[list[str], list[dict] | None, list[dict]]:
         """Query relevant knowledge blocks from the database.
+
+        ``candidate_file_ids`` limits a knowledge base to those files (tag scope,
+        F002). It is pushed into the Milvus / ES filter, so a narrow scope is not
+        crowded out by the rest of the base; an empty list reports the base as
+        having no searchable files instead of searching it.
 
         ``sort_by_source_and_index`` reorders the chunks of a base by file and
         position when they all come from one file; pass False to keep the
@@ -1520,17 +1545,11 @@ class WorkStationService(BaseService):
                     try:
                         from bisheng.knowledge.domain.services.space_flow_retrieval import aretrieve_space_documents
 
-                        selected_tag_id = use_knowledge_param.knowledge_space_tag_filters.get(int(kb_id))
                         metadata_filter = None
-                        if selected_tag_id is not None:
-                            from bisheng.knowledge.domain.services.knowledge_space_tag_filter_service import (
-                                KnowledgeSpaceTagFilterService,
-                            )
-
-                            tag_scope = await KnowledgeSpaceTagFilterService().build_index_prefilter(
-                                int(kb_id), selected_tag_id, login_user
-                            )
+                        tag_scope = await cls._candidate_scope(int(kb_id), candidate_file_ids, login_user)
+                        if tag_scope is not None:
                             if tag_scope.is_empty:
+                                failures.append({"id": int(kb_id), "name": "", "error": NO_SCOPED_FILES_ERROR})
                                 continue
 
                             def metadata_filter(_space, scope=tag_scope):
@@ -1572,16 +1591,10 @@ class WorkStationService(BaseService):
                 try:
                     milvus_kwargs = {"k": 100, "param": {"ef": 110}}
                     es_kwargs = {"k": 100}
-                    selected_tag_id = use_knowledge_param.knowledge_space_tag_filters.get(int(kb_id))
-                    if selected_tag_id is not None:
-                        from bisheng.knowledge.domain.services.knowledge_space_tag_filter_service import (
-                            KnowledgeSpaceTagFilterService,
-                        )
-
-                        scope_filter = await KnowledgeSpaceTagFilterService().build_index_prefilter(
-                            int(kb_id), selected_tag_id, login_user
-                        )
+                    scope_filter = await cls._candidate_scope(int(kb_id), candidate_file_ids, login_user)
+                    if scope_filter is not None:
                         if scope_filter.is_empty:
+                            failures.append({"id": int(kb_id), "name": kb_name, "error": NO_SCOPED_FILES_ERROR})
                             continue
                         if scope_filter.milvus_expr:
                             milvus_kwargs["expr"] = scope_filter.milvus_expr

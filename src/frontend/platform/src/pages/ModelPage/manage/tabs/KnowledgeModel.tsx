@@ -130,7 +130,7 @@ export const PromptDialog = ({ value, onChange, onSave, label, children }) => {
     </Dialog>
 }
 
-export function KnowledgeModel({ llmOptions, embeddings, asrModel = [], onBack }) {
+export function KnowledgeModel({ llmOptions, embeddings, asrModel = [], rerankModels = [], onBack }) {
     const { t } = useTranslation('model')
     const defaultAutoTagPrompt = t('model.defaultAutoTagPrompt')
 
@@ -139,6 +139,7 @@ export function KnowledgeModel({ llmOptions, embeddings, asrModel = [], onBack }
         extractModelId: null,
         qaSimilarModelId: null,
         asrModelId: null,
+        rerankModelId: null,
         abstractEnabled: true,
         autoTagEnabled: true,
         abstractPrompt: '',
@@ -149,8 +150,8 @@ export function KnowledgeModel({ llmOptions, embeddings, asrModel = [], onBack }
     const unavailableModelFields = useMemo(() => normalizeKnowledgeModelIds({
         embedding_model_id: form.embeddingModelId,
         extract_title_model_id: form.extractModelId, qa_similar_model_id: form.qaSimilarModelId,
-        asr_model_id: form.asrModelId,
-    }, { llmOptions, embeddings, asrModels: asrModel }).unavailableFields, [form, llmOptions, embeddings, asrModel])
+        asr_model_id: form.asrModelId, rerank_model_id: form.rerankModelId,
+    }, { llmOptions, embeddings, asrModels: asrModel, rerankModels }).unavailableFields, [form, llmOptions, embeddings, asrModel, rerankModels])
 
     const { config, loading, reload } =
         useSystemConfigEnvelope<any>(getKnowledgeModelEnvelope)
@@ -163,6 +164,7 @@ export function KnowledgeModel({ llmOptions, embeddings, asrModel = [], onBack }
             extract_title_model_id,
             qa_similar_model_id,
             asr_model_id,
+            rerank_model_id,
             abstract_enabled,
             auto_tag_enabled,
             abstract_prompt,
@@ -174,14 +176,16 @@ export function KnowledgeModel({ llmOptions, embeddings, asrModel = [], onBack }
                 extract_title_model_id,
                 qa_similar_model_id,
                 asr_model_id,
+                rerank_model_id,
             },
-            { llmOptions, embeddings, asrModels: asrModel },
+            { llmOptions, embeddings, asrModels: asrModel, rerankModels },
         )
         setForm({
             embeddingModelId: modelIds.embedding_model_id,
             extractModelId: modelIds.extract_title_model_id,
             qaSimilarModelId: modelIds.qa_similar_model_id,
             asrModelId: modelIds.asr_model_id,
+            rerankModelId: modelIds.rerank_model_id,
             abstractEnabled: abstract_enabled ?? true,
             autoTagEnabled: auto_tag_enabled ?? true,
             abstractPrompt: abstract_prompt ?? defalutPrompt,
@@ -194,7 +198,7 @@ export function KnowledgeModel({ llmOptions, embeddings, asrModel = [], onBack }
             auto_tag_prompt: auto_tag_prompt || defaultAutoTagPrompt,
         }
         delete lastSaveFormDataRef.current.source_model_id
-    }, [asrModel, config, defaultAutoTagPrompt, embeddings, llmOptions]);
+    }, [asrModel, config, defaultAutoTagPrompt, embeddings, llmOptions, rerankModels]);
 
     // Draft edits retain the saved configuration provenance until persistence.
     const setFormDraft = (next: typeof form) => {
@@ -208,6 +212,7 @@ export function KnowledgeModel({ llmOptions, embeddings, asrModel = [], onBack }
             extractModelId,
             qaSimilarModelId,
             asrModelId,
+            rerankModelId,
             abstractEnabled,
             autoTagEnabled,
             abstractPrompt,
@@ -230,6 +235,7 @@ export function KnowledgeModel({ llmOptions, embeddings, asrModel = [], onBack }
             extract_title_model_id: extractModelId,
             qa_similar_model_id: qaSimilarModelId,
             asr_model_id: asrModelId || null,
+            rerank_model_id: rerankModelId || null,
             abstract_enabled: abstractEnabled,
             auto_tag_enabled: autoTagEnabled,
             abstract_prompt: abstractPrompt,
@@ -356,6 +362,14 @@ export function KnowledgeModel({ llmOptions, embeddings, asrModel = [], onBack }
                 value={form.asrModelId}
                 options={asrModel}
                 onChange={(val) => setFormDraft({ ...form, asrModelId: val })}
+            />
+            <ModelSelect
+                close
+                label={t('model.rerankModel')}
+                tooltipText={t('model.rerankModelTooltip')}
+                value={form.rerankModelId}
+                options={rerankModels}
+                onChange={(val) => setFormDraft({ ...form, rerankModelId: val })}
             />
             <div className="mt-10 text-center space-x-6">
                 <Button variant="outlined" onClick={onBack} color="default">{t('model.cancel')}</Button>

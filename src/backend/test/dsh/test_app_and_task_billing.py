@@ -303,14 +303,13 @@ async def test_linsight_resume_no_reprobe_and_open_api_channel_unbilled(monkeypa
     executor._sync_workspace_originals = AsyncMock()
     executor._provision_session_skills = AsyncMock()
     executor._generate_tools = AsyncMock(return_value=[])
-    executor._resolve_allowed_knowledge_ids = AsyncMock(return_value=None)
+    executor._build_task_knowledge_tool = AsyncMock(return_value=[])
     executor._create_agent = AsyncMock(return_value=MagicMock())
     executor._check_termination = MagicMock()
     executor._handle_task_completion = AsyncMock()
     executor._get_llm = AsyncMock(return_value=SimpleNamespace(app_type=ApplicationTypeEnum.LINSIGHT))
 
     monkeypatch.setattr("bisheng.linsight.domain.services.checkpointer.make_checkpointer", lambda: None)
-    monkeypatch.setattr("bisheng.linsight.domain.task_exec.ToolServices.init_linsight_tools", AsyncMock(return_value=[]))
 
     admit_calls = []
 

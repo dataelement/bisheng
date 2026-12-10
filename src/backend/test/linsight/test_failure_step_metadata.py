@@ -22,7 +22,7 @@ FAILURE = {
 def test_soft_failure_source_and_namespace_coexist_in_end_frame():
     mapper = StreamEventMapper("sv")
     start = mapper._handle_tool_starts(
-        [{"id": "c", "name": "search_knowledge_base", "args": {"knowledge_id": 7, "knowledge_name": "invented"}}],
+        [{"id": "c", "name": "search_knowledge_bases", "args": {"knowledge_id": 7, "knowledge_name": "invented"}}],
         "research:1",
     )[0]
     end = mapper._handle_tool_end(
@@ -37,7 +37,7 @@ def test_soft_failure_source_and_namespace_coexist_in_end_frame():
 
 def test_arbitrary_error_text_does_not_fabricate_failure_category():
     mapper = StreamEventMapper("sv")
-    mapper._handle_tool_starts([{"id": "c", "name": "search_knowledge_base", "args": {}}], None)
+    mapper._handle_tool_starts([{"id": "c", "name": "search_knowledge_bases", "args": {}}], None)
     end = mapper._handle_tool_end(ToolMessage(content="database timeout", tool_call_id="c"), "c", None)[0]
     assert "failure_info" not in end.extra_info
 

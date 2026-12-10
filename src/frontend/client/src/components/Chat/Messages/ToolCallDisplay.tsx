@@ -183,7 +183,7 @@ function normaliseWebResults(items: any[]): any[] {
  * `<retrieval_error>...</retrieval_error>` so the UI can surface the failure
  * inline with the successful chips instead of dropping them silently.
  */
-function normaliseKnowledgeResults(
+export function normaliseKnowledgeResults(
     items: any[],
     localize: ReturnType<typeof useLocalize>,
 ): { id: string; name: string; error?: string }[] {
@@ -191,6 +191,8 @@ function normaliseKnowledgeResults(
     const order: string[] = [];
     for (const raw of items) {
         if (!raw) continue;
+        // The search summary line (F002) describes the whole call, not a knowledge base.
+        if (typeof raw === "object" && raw.retrieval_summary) continue;
         const text =
             typeof raw === "string"
                 ? raw

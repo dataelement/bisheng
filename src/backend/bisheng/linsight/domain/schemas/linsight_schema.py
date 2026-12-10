@@ -53,6 +53,7 @@ class LinsightQuestionSubmitSchema(BaseModel):
     # drive knowledge injection.
     organization_knowledge_ids: list[int] | None = Field(None, description="Selected organization knowledge base ids")
     knowledge_space_ids: list[int] | None = Field(None, description="Selected knowledge space ids")
+    knowledge_space_tag_filters: dict[int, int] | None = Field(None, description="Pinned tag per knowledge space")
     files: list[SubmitFileSchema] | None = Field(None, description="Uploaded files list:")
     tools: list[LinsightToolSchema] | None = Field(None, description="List of available tools")
     # F035: per-task selected execution model id; None falls back to the tenant

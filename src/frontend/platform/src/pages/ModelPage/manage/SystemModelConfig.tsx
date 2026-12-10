@@ -76,7 +76,7 @@ export default function SystemModelConfig({
     return tenants.find((row) => row.id === scope.scope_tenant_id) || null;
   }, [scope.scope_tenant_id, tenants]);
 
-  const { llmOptions, embeddings, asrModel } = useMemo(() => {
+  const { llmOptions, embeddings, asrModel, rerank } = useMemo(() => {
     const llmOptions = [];
     const embeddings = [];
     const asrModel = [];
@@ -169,6 +169,7 @@ export default function SystemModelConfig({
                     llmOptions={llmOptions}
                     embeddings={embeddings}
                     asrModel={asrModel}
+                    rerankModels={rerank}
                     onBack={onBack}
                   />
                 ),

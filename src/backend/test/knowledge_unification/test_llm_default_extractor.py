@@ -22,7 +22,7 @@ def test_empty_saved_original_is_an_explicit_zero_set(key):
 
 
 def test_knowledge_all_real_slots_and_no_unrelated_json_or_task_binding():
-    fields = ["embedding_model_id", "extract_title_model_id", "qa_similar_model_id", "asr_model_id"]
+    fields = ["embedding_model_id", "extract_title_model_id", "qa_similar_model_id", "asr_model_id", "rerank_model_id"]
     raw = {name: number for number, name in enumerate(fields, 1)}
     raw.update({"abstract_enabled": False, "auto_tag_enabled": False, "nested": {"model_id": 999}, "task_model": 999})
     assert pairs("knowledge_llm", raw) == {(name, str(number)) for number, name in enumerate(fields, 1)}

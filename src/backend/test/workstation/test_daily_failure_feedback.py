@@ -87,6 +87,7 @@ async def test_partial_knowledge_failure_preserves_docs_and_safe_source():
     cls = SimpleNamespace(
         _filter_visible_space_kb_ids=AsyncMock(return_value={"space_kb_ids": [], "org_kb_ids": [1, 2]}),
         _post_filter_kb_docs_by_view_file=AsyncMock(return_value=[doc]),
+        _candidate_scope=AsyncMock(return_value=None),
     )
     method = _method(
         "workstation/domain/services/workstation_service.py", "WorkStationService", "queryChunksFromDB", namespace
@@ -103,17 +104,6 @@ async def test_partial_knowledge_failure_preserves_docs_and_safe_source():
     assert "useful answer" in formatted[0]
     assert failures[0]["failure_info"]["category"] == "database"
     assert SECRET not in json.dumps(failures)
-
-
-async def test_task_knowledge_technical_failure_remains_soft_but_not_no_hit():
-    method = _method("tool/domain/langchain/linsight_knowledge.py", "SearchKnowledgeBase", "_search_text", _namespace())
-    tool = SimpleNamespace(
-        allowed_knowledge_ids=None, search_knowledge=AsyncMock(side_effect=RedisConnectionError(SECRET))
-    )
-    result = json.loads(await method(tool, "policy", "101"))
-    assert result["状态"] == "失败"
-    assert result["failure_info"]["category"] == "database"
-    assert SECRET not in json.dumps(result)
 
 
 def test_daily_history_sanitizes_old_provider_errors_and_keeps_partial_answer():

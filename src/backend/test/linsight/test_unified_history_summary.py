@@ -187,23 +187,3 @@ def test_build_agent_input_joins_file_list_not_repr():
     assert block in content  # real newlines preserved
     assert "['" not in content and "']" not in content  # no list repr brackets/quotes
     assert "\\n" not in content  # no escaped newlines
-
-
-async def test_prepare_knowledge_list_clean_format_exposes_id():
-    """fix #4: each KB renders as a clean line exposing knowledge_id (no i18n garble)."""
-    from types import SimpleNamespace
-
-    from bisheng.knowledge.domain.models.knowledge import KnowledgeTypeEnum
-    from bisheng.linsight.domain.services.workbench_impl import LinsightWorkbenchImpl
-
-    kbs = [
-        SimpleNamespace(type=KnowledgeTypeEnum.NORMAL.value, id=45, name="财报库", description="历年财报"),
-        SimpleNamespace(type=KnowledgeTypeEnum.SPACE.value, id=7, name="制度空间", description=""),
-    ]
-    lines = await LinsightWorkbenchImpl.prepare_knowledge_list(kbs)
-
-    assert lines[0] == "- 财报库 (knowledge_id: 45): 历年财报"
-    assert lines[1] == "- 制度空间 (knowledge_id: 7)"
-    # no leftover machine-translation garble
-    joined = "\n".join(lines)
-    assert "Stored information for" not in joined and "Personal Knowledge Base" not in joined

@@ -232,11 +232,11 @@ def _memory_tools():
 async def test_ac28_memory_middleware_sits_before_tails_and_subagent_gets_no_memory(factory_env):
     """AC-28 / AC-51: memory context goes before the citation and language tails; the researcher
     subagent neither gets the memory tools nor the memory text."""
-    from bisheng.tool.domain.langchain.linsight_knowledge import SearchKnowledgeBase
+    from test.fixtures.kb_tool_stub import kb_tool_stub
 
     session = SimpleNamespace(id="sv-1", session_id=CHAT, tenant_id=TENANT_A, user_id=USER_1, question="q")
     await agent_factory.create_linsight_agent(
-        session, [SearchKnowledgeBase(), *_memory_tools()], memory_prompt=MEMORY_PROMPT_HEADER + "\n正文"
+        session, [kb_tool_stub(), *_memory_tools()], memory_prompt=MEMORY_PROMPT_HEADER + "\n正文"
     )
 
     main = _names(factory_env["middleware"])
@@ -296,7 +296,6 @@ def worker(monkeypatch, memory_services, memory_db, task_message, tmp_path):
     monkeypatch.setattr(linsight_utils, "persist_task_turn_message", AsyncMock())
     monkeypatch.setattr(task_exec_mod, "ensure_linsight_permission_runtime", AsyncMock())
     monkeypatch.setattr(task_exec_mod.LinsightWorkbenchImpl, "init_linsight_config_tools", AsyncMock(return_value=[]))
-    monkeypatch.setattr(task_exec_mod.ToolServices, "init_linsight_tools", AsyncMock(return_value=[]))
     monkeypatch.setattr(task_exec_mod, "get_minio_storage", AsyncMock(return_value=SimpleNamespace(bucket="b")))
     monkeypatch.setattr("bisheng.linsight.domain.services.checkpointer.make_checkpointer", lambda: None)
     monkeypatch.setattr("bisheng.citation.domain.services.linsight_citation_scope.LinsightCitationScope", _FakeScope)
@@ -332,7 +331,7 @@ def worker(monkeypatch, memory_services, memory_db, task_message, tmp_path):
             task, "_provision_session_skills", AsyncMock(return_value=SimpleNamespace(copied=[], failed=[]))
         )
         monkeypatch.setattr(task, "_get_round_llm", AsyncMock(return_value=None))
-        monkeypatch.setattr(task, "_resolve_allowed_knowledge_ids", AsyncMock(return_value=set()))
+        monkeypatch.setattr(task, "_build_task_knowledge_tool", AsyncMock(return_value=[]))
 
         async def _run(*args):
             if state.on_run is not None:

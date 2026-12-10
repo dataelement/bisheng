@@ -18,15 +18,25 @@ from langchain_core.documents import Document
 from langchain_core.tools import BaseTool
 from pydantic import BaseModel, Field
 
-from bisheng.knowledge.domain.models.knowledge import KnowledgeDao
+from bisheng.citation.domain.services.citation_prompt_helper import (
+    annotate_rag_documents_with_citations,
+    collect_rag_citation_registry_items,
+)
 from bisheng.linsight.domain.services import agent_factory
 from bisheng.linsight.domain.services.agent_factory import (
     _LinsightWebCitationWrapper,
     _subagent_tools,
     _wrap_linsight_web_citation_tools,
 )
-from bisheng.tool.domain.langchain import linsight_knowledge as knowledge_tool
-from bisheng.tool.domain.langchain.linsight_knowledge import SearchKnowledgeBase
+from bisheng.workstation.domain.services import daily_citation
+from test.fixtures.kb_tool_stub import kb_tool_stub
+
+
+@pytest.fixture(autouse=True)
+def _no_citation_db(monkeypatch):
+    from test.fixtures.kb_tool_stub import stub_citation_registry_db
+
+    stub_citation_registry_db(monkeypatch)
 
 
 class _RecordingScope:
@@ -58,61 +68,37 @@ def _hit() -> Document:
     )
 
 
-@pytest.fixture
-def kb_deps(monkeypatch: pytest.MonkeyPatch):
-    cached = {}
-
-    async def fake_cache(items):
-        cached["items"] = items
-        return items
-
-    def fake_format(doc, kb_name: str = "") -> str:
-        meta = getattr(doc, "metadata", {}) or {}
-        return f"<chunk_id>{meta.get('citation_key') or ''}</chunk_id>"
-
-    monkeypatch.setattr(knowledge_tool, "cache_citation_registry_items", fake_cache)
-    monkeypatch.setattr(
-        knowledge_tool.KnowledgeUtils, "format_retrieved_chunk", staticmethod(fake_format), raising=False
-    )
-    monkeypatch.setattr(
-        KnowledgeDao, "get_list_by_ids", classmethod(lambda cls, ids: [SimpleNamespace(id=99, name="政策")])
-    )
-    return cached
+async def _kb_search(scope):
+    """The knowledge tool's citation step (F002: shared by daily chat and deep research)."""
+    docs = annotate_rag_documents_with_citations([_hit()])
+    items = collect_rag_citation_registry_items(docs)
+    chunks = [f"<chunk_id>{d.metadata.get('citation_key') or ''}</chunk_id>" for d in docs]
+    return items, await daily_citation.handles_for_chunks(scope, items, chunks)
 
 
-async def _kb_search(tool: SearchKnowledgeBase) -> dict:
-    return json.loads(await tool.format_documents([_hit()], knowledge_id=99, knowledge_name="政策"))
-
-
-async def test_kb_tool_reports_hits_to_scope(kb_deps):
+async def test_kb_tool_reports_hits_to_scope(monkeypatch):
+    monkeypatch.setattr(daily_citation, "assign_handles", AsyncMock(return_value={}))
     scope = _RecordingScope()
-    tool = SearchKnowledgeBase(citation_scope=scope)
 
-    payload = await _kb_search(tool)
+    items, _ = await _kb_search(scope)
 
-    assert payload["状态"] == "成功"
-    assert len(scope.calls) == 1
-    assert scope.calls[0] == kb_deps["items"]
+    assert scope.calls == [items]
     assert scope.calls[0][0].citationId.startswith("knowledgesearch_")
 
 
-async def test_kb_tool_without_scope_is_unchanged(kb_deps):
-    tool = SearchKnowledgeBase()
+async def test_kb_tool_without_scope_is_unchanged():
+    _, chunks = await _kb_search(None)
 
-    payload = await _kb_search(tool)
-
-    assert payload["状态"] == "成功"
-    assert "<chunk_id>knowledgesearch_" in payload["结果"][0]
+    assert "<chunk_id>knowledgesearch_" in chunks[0]
 
 
-async def test_kb_tool_scope_failure_returns_bare_chunks(kb_deps):
-    tool = SearchKnowledgeBase(citation_scope=_BoomScope())
+async def test_kb_tool_scope_failure_keeps_the_result(monkeypatch):
+    monkeypatch.setattr(daily_citation, "assign_handles", AsyncMock(return_value={}))
 
-    payload = await _kb_search(tool)
+    _, chunks = await _kb_search(_BoomScope())
 
-    # the existing annotate-failure fallback catches it: task keeps going
-    assert payload["状态"] == "成功"
-    assert payload["结果"] == ["PM2.5 年均浓度 28.6 微克/立方米。"]
+    # The task keeps going; the chunk keeps its raw key (F069 AC-17 shape).
+    assert "<chunk_id>knowledgesearch_" in chunks[0]
 
 
 class _WebIn(BaseModel):
@@ -194,7 +180,7 @@ async def test_web_wrapper_turns_search_failure_into_tool_output():
 
 def test_wrap_tools_threads_scope_to_web_only():
     scope = _RecordingScope()
-    kb = SearchKnowledgeBase()
+    kb = kb_tool_stub()
     wrapped = _wrap_linsight_web_citation_tools([kb, _FakeWeb()], scope=scope)
 
     assert wrapped[0] is kb
@@ -203,7 +189,7 @@ def test_wrap_tools_threads_scope_to_web_only():
 
 
 def test_subagent_reuses_the_same_tool_instances():
-    kb = SearchKnowledgeBase()
+    kb = kb_tool_stub()
     web = _LinsightWebCitationWrapper.wrap(_FakeWeb(), scope=_RecordingScope())
 
     sub = _subagent_tools([kb, web])
@@ -226,12 +212,13 @@ async def test_create_linsight_agent_binds_scope_to_tools(monkeypatch: pytest.Mo
 
     monkeypatch.setattr(agent_factory, "settings", SimpleNamespace(get_linsight_conf=lambda: LinsightConf()))
     scope = _RecordingScope()
-    kb = SearchKnowledgeBase()
+    kb = kb_tool_stub()
     session = SimpleNamespace(id="sv-1", session_id="chat-1", tenant_id=1, user_id=1, question="q")
 
     await agent_factory.create_linsight_agent(session, [kb, _FakeWeb()], citation_scope=scope)
 
     tools = captured["tools"]
-    assert kb.citation_scope is scope
+    # The knowledge tool carries its scope in its closure (task_exec binds it).
+    assert any(t is kb for t in tools)
     web_tools = [t for t in tools if isinstance(t, _LinsightWebCitationWrapper)]
     assert web_tools and web_tools[0].scope is scope

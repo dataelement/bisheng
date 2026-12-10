@@ -56,10 +56,16 @@ def login(base: str, user: str, pw: str) -> httpx.Client:
     c = httpx.Client(base_url=base, timeout=300)
     pk = data(c.get("/api/v1/user/public_key"))["public_key"]
     enc = base64.b64encode(rsa.encrypt(pw.encode(), rsa.PublicKey.load_pkcs1(pk.encode()))).decode()
-    d = data(c.post("/api/v1/user/login", json={"user_name": user, "password": enc}))
+    r = c.post("/api/v1/user/login", json={"user_name": user, "password": enc})
+    if r.status_code == 426:
+        # 3.2+: a password login without a browser Origin must name a native client; the
+        # desktop client id gets the token in the body (the web login only sets cookies).
+        body = {"user_name": user, "password": enc, "client_id": "bisheng-desktop", "client_version": "99.0.0"}
+        r = c.post("/api/v1/auth/login", json={**body, "device_label": "taskmode-eval"})
+    d = data(r)
     if d.get("access_token"):
         c.headers["Authorization"] = f"Bearer {d['access_token']}"
-    return c, d.get("user_id")
+    return c, d.get("user_id") or data(c.get("/api/v1/user/info"))["user_id"]
 
 
 def mysql(sql: str, args: argparse.Namespace) -> list[list[str]]:
@@ -87,6 +93,8 @@ def mysql(sql: str, args: argparse.Namespace) -> list[list[str]]:
 
 def bind_management_tenant(c: httpx.Client, tenant_id: int) -> None:
     """Super admins must pick a management tenant before management writes (26073 otherwise)."""
+    # 3.1+ (F009): tenant-business requests of a global super admin also need the header (19703).
+    c.headers["X-Management-Tenant"] = str(tenant_id)
     scope = data(c.get("/api/v1/service-accounts/management-scope")) or {}
     current = scope.get("tenant_id") or scope.get("selected_tenant_id")
     if current != tenant_id:
@@ -193,15 +201,24 @@ def ensure_spaces(c: httpx.Client, needed: set[str], args) -> dict:
             )
             log(f"已建知识空间 {name} id={ks_id}")
         have = {r[0] for r in mysql(f"select file_name from knowledgefile where knowledge_id={ks_id}", args)}
-        paths = []
+        # 3.1+: files are staged per space, then registered with an upload context (as the UI does).
+        defaults = data(c.get(f"/api/v1/knowledge/space/{ks_id}/files/upload-settings"))["effective_defaults"]
+        overrides = {"document": defaults["document"], "table": defaults["table"]}
+        items = []
         for p in sorted((PACK / "knowledge_spaces" / src).iterdir()):
             if p.name in have:
                 continue
             with open(p, "rb") as f:
-                paths.append(data(c.post("/api/v1/knowledge/upload", files={"file": (p.name, f)}))["file_path"])
-        if paths:
-            data(c.post(f"/api/v1/knowledge/space/{ks_id}/files", json={"file_path": paths}))
-            log(f"{name}：上传 {len(paths)} 个文件，等待解析")
+                staged = data(c.post(f"/api/v1/knowledge/space/{ks_id}/uploads", files={"file": (p.name, f)}))
+            items.append({"upload_id": staged["upload_id"], "file_path": staged["file_path"], "overrides": overrides})
+        if items:
+            body = {
+                "file_path": [i["file_path"] for i in items],
+                "overrides": overrides,
+                "upload_context": {"mode": "direct", "items": items},
+            }
+            data(c.post(f"/api/v1/knowledge/space/{ks_id}/files", json=body))
+            log(f"{name}：上传 {len(items)} 个文件，等待解析")
         for _ in range(180):
             st = mysql(f"select status,count(*) from knowledgefile where knowledge_id={ks_id} group by status", args)
             pending = sum(int(n) for s, n in st if s in ("1", "4", "5"))

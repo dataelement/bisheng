@@ -123,20 +123,6 @@ _LEGACY_LOCAL_FILE_TOOL_NAMES = {
 }
 
 
-async def test_init_linsight_tools_drops_legacy_local_file_tools():
-    """init_linsight_tools must not surface the retired local_file tools."""
-    from bisheng.tool.domain.services.tool import ToolServices
-
-    tools = await ToolServices.init_linsight_tools(root_path="/tmp/linsight-test")
-    names = {t.name for t in tools}
-
-    assert not (names & _LEGACY_LOCAL_FILE_TOOL_NAMES), (
-        f"legacy local_file tools must be removed, found: {names & _LEGACY_LOCAL_FILE_TOOL_NAMES}"
-    )
-    # Knowledge retrieval is NOT provided by deepagents — it must stay.
-    assert "search_knowledge_base" in names
-
-
 async def test_get_linsight_tools_drops_file_operation_group():
     """The frontend tool tree must no longer advertise the legacy file-op group."""
     from bisheng.tool.domain.services.tool import ToolServices
@@ -145,7 +131,7 @@ async def test_get_linsight_tools_drops_file_operation_group():
     child_keys = {child.tool_key for grp in groups for child in (grp.children or [])}
 
     assert not (child_keys & _LEGACY_LOCAL_FILE_TOOL_NAMES)
-    assert "search_knowledge_base" in child_keys
+    assert "search_knowledge_bases" in child_keys
 
 
 async def test_e2b_file_list_honours_autopush_ceiling(monkeypatch: pytest.MonkeyPatch, tmp_path):
