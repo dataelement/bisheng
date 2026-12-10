@@ -219,6 +219,7 @@ export interface KnowledgeFile {
     isDeleting?: boolean;
     deletionStatus?: FolderDeletionStatus | null;
     deletionState?: "running" | "unknown";
+    recycleStatus?: "deleting";
     type: FileType;
     size?: number;
     status?: FileStatus;
@@ -330,6 +331,7 @@ export interface KnowledgeSpaceTagLibraryPage {
 
 export interface RawSpaceChild {
     deletion_status?: FolderDeletionStatus | null;
+    recycle_status?: "deleting";
     id: number;
     name: string;
     /** "folder" | "file" */
@@ -402,8 +404,8 @@ export interface UploadFileResponse {
     repeat_update_time?: string | null;
 }
 
-export type FileChangeDecision = "direct" | "pending" | "invalid";
-export type FileChangeAction = "upload" | "rename" | "move" | "delete";
+export type FileChangeDecision = "direct" | "pending" | "queued" | "invalid";
+export type FileChangeAction = "upload" | "rename" | "move" | "delete" | "restore";
 export type FileChangeResourceType = "staged_upload" | "file" | "folder";
 export type FileChangeApprovalStatus =
     | "queued"
@@ -448,6 +450,7 @@ export interface ResourceMutationItemResult {
 export interface FileBatchMutationResult {
     completed: ResourceMutationItemResult[];
     pending: ResourceMutationItemResult[];
+    queued?: ResourceMutationItemResult[];
     invalid: ResourceMutationItemResult[];
 }
 
@@ -948,6 +951,7 @@ function mapChild(raw: any, spaceId: string): KnowledgeFile {
         id: idVal !== undefined && idVal !== null ? String(idVal) : "",
         name: String(nameVal),
         deletionStatus: raw?.deletion_status ?? null,
+        recycleStatus: raw?.recycle_status === "deleting" ? "deleting" : undefined,
         type: deriveFileType(raw),
         size: raw?.size ?? raw?.file_size,
         status,
@@ -1843,7 +1847,7 @@ function mapFileMutationItem(raw: RawFileMutationItemResult, spaceId: string): F
 function mapFileMutation(raw: RawFileMutationResult, spaceId: string): FileMutationResult {
     return {
         decision: raw.decision,
-        resource: raw.resource ? mapChild(raw.resource, spaceId) : undefined,
+        resource: raw.resource && raw.decision !== "queued" ? mapChild(raw.resource, spaceId) : undefined,
         approvalInstanceId: raw.approval_instance_id ?? undefined,
         changeRequestId: raw.change_request_id ?? undefined,
         errorCode: raw.error_code ?? undefined,
@@ -2254,6 +2258,7 @@ export async function batchDeleteApi(
     ) as ApiResponse<{
         deleted: RawResourceMutationItemResult[];
         pending: RawResourceMutationItemResult[];
+        queued?: RawResourceMutationItemResult[];
         invalid: RawResourceMutationItemResult[];
     }> & { message?: string; msg?: string };
     if (res?.status_code !== undefined && res.status_code !== 200) {
@@ -2262,6 +2267,7 @@ export async function batchDeleteApi(
     return {
         completed: (res.data?.deleted ?? []).map((item) => mapResourceMutationItem(item, space_id)),
         pending: (res.data?.pending ?? []).map((item) => mapResourceMutationItem(item, space_id)),
+        queued: (res.data?.queued ?? []).map((item) => mapResourceMutationItem(item, space_id)),
         invalid: (res.data?.invalid ?? []).map((item) => mapResourceMutationItem(item, space_id)),
     };
 }

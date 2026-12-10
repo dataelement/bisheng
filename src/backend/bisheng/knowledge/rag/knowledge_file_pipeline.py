@@ -4,6 +4,7 @@ from functools import cached_property
 from langchain_core.documents import BaseDocumentTransformer
 
 from bisheng.api.v1.schemas import FileProcessBase
+from bisheng.knowledge.domain.models.folder_deletion import public_metadata
 from bisheng.knowledge.domain.models.knowledge_file import FileSource, KnowledgeFile
 from bisheng.knowledge.domain.schemas.knowledge_rag_schema import Metadata
 from bisheng.knowledge.domain.services.knowledge_utils import KnowledgeUtils
@@ -69,6 +70,7 @@ class KnowledgeFilePipeline(BaseFilePipeline):
             updater = UserDao.get_user(self.db_file.updater_id)
             updater = updater.user_name if updater else None
 
+        user_metadata = public_metadata(self.db_file.user_metadata)
         metadata = Metadata(
             document_id=self.db_file.id,
             document_name=self.file_name,
@@ -77,7 +79,7 @@ class KnowledgeFilePipeline(BaseFilePipeline):
             update_time=int(self.db_file.update_time.timestamp()),
             uploader=uploader,
             updater=updater,
-            user_metadata=self.db_file.user_metadata,
+            user_metadata=user_metadata,
         ).model_dump(exclude_none=True)
 
         # Always emit `abstract`, even when summary extraction is off. The
@@ -92,7 +94,7 @@ class KnowledgeFilePipeline(BaseFilePipeline):
         # Rebuilds created by older code could infer `user_metadata` as a
         # required Milvus field. SQL NULL is removed by `exclude_none=True`,
         # so normalize it to an empty JSON object for those collections.
-        metadata.setdefault("user_metadata", self.db_file.user_metadata or {})
+        metadata.setdefault("user_metadata", user_metadata)
         return metadata
 
     def prepare_local_file(self):

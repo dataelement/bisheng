@@ -80,6 +80,10 @@ const actions = [
     { name: 'log.eventTypeEnum.delete_channel', value: 'delete_channel' },
     { name: 'log.eventTypeEnum.create_knowledge_space', value: 'create_knowledge_space' },
     { name: 'log.eventTypeEnum.delete_knowledge_space', value: 'delete_knowledge_space' },
+    { name: 'log.eventTypeEnum.knowledgeSpaceRecycleTrash', value: 'knowledge_space.recycle.trash' },
+    { name: 'log.eventTypeEnum.knowledgeSpaceRecycleRestore', value: 'knowledge_space.recycle.restore' },
+    { name: 'log.eventTypeEnum.knowledgeSpaceRecyclePurge', value: 'knowledge_space.recycle.purge' },
+    { name: 'log.eventTypeEnum.knowledgeSpaceRecycleSpaceDelete', value: 'knowledge_space.recycle.space_delete' },
     // v2 structured actions surfaced to operators (2026-05-06 product call):
     // tenant lifecycle + LLM server lifecycle only. Keep in sync with backend
     // `_UI_VISIBLE_V2_ACTIONS`. Note: i18n keys use camelCase to avoid

@@ -319,14 +319,22 @@ class FileScheduler:
     # reconcile re-enqueue of a file that is still parsing. The parse task itself
     # must therefore hold this lock for its whole run.
 
-    def acquire_parse_lock(self, *, file_id: str, ttl_seconds: int) -> str | None:
-        """Try to claim the parse slot for ``file_id``. Returns a token on
-        success, or ``None`` when another worker already holds it (caller must
-        then skip parsing — it's a duplicate)."""
+    def acquire_parse_lock(self, *, file_id: str, ttl_seconds: int, owner: str = "parse") -> str | None:
+        """Claim the shared writer slot, or return None if already held."""
         token = uuid.uuid4().hex
+        if owner != "parse":
+            token = f"{owner}:{token}"
         if self._conn.set(_parse_lock_key(file_id), token, nx=True, ex=ttl_seconds):
             return token
         return None
+
+    def parse_lock_owner(self, *, file_id: str) -> str | None:
+        token = self._conn.get(_parse_lock_key(file_id))
+        if token is None:
+            return None
+        if isinstance(token, bytes):
+            token = token.decode()
+        return "index" if token.startswith("index:") else "parse"
 
     def refresh_parse_lock(self, *, file_id: str, token: str, ttl_seconds: int) -> bool:
         """Extend the lock TTL, but only if this worker still owns it. Returns

@@ -83,6 +83,7 @@ class FileChangeRequestCommand:
     login_user: Any | None = field(default=None, compare=False, repr=False)
     ip_address: str | None = None
     folder_operation_id: str | None = None
+    supports_approval: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,6 +95,7 @@ class FileChangeMutationResult:
     resource: Any | None = None
     error_code: int | None = None
     error_message: str | None = None
+    error_reason: str | None = None
     operation_id: str | None = None
     outcome_unknown: bool = False
 
@@ -132,6 +134,7 @@ class KnowledgeSpaceFileChangeService:
         KnowledgeSpaceFileChangeAction.RENAME,
         KnowledgeSpaceFileChangeAction.MOVE,
         KnowledgeSpaceFileChangeAction.DELETE,
+        KnowledgeSpaceFileChangeAction.RESTORE,
     }
     _VALID_RESOURCE_TYPES = {
         KnowledgeSpaceFileChangeResourceType.STAGED_UPLOAD,
@@ -182,8 +185,11 @@ class KnowledgeSpaceFileChangeService:
         return int(tenant_id)
 
     async def request_change(self, command: FileChangeRequestCommand) -> FileChangeMutationResult:
+        from bisheng.knowledge.domain.services.knowledge_space_recycle_approval import recycle_mode
+
         tracked_folder = (
             self.folder_root_authorizer is not None and command.action == "delete" and command.resource_type == "folder"
+            and recycle_mode(command.action_snapshot) is None
         )
         if tracked_folder:
             await self.folder_root_authorizer(command)
@@ -195,9 +201,14 @@ class KnowledgeSpaceFileChangeService:
 
     async def _needs_approval(self, command):
         space = await self._get_space(tenant_id=self._tenant_id(), space_id=command.space_id)
-        if space.auth_type == AuthTypeEnum.PRIVATE or await self.owner_manager_checker(command):
+        if space.auth_type == AuthTypeEnum.PRIVATE or (
+            command.supports_approval and await self.owner_manager_checker(command)
+        ):
             return False
-        return await self.policy_service.is_approval_required(space_id=command.space_id)
+        required = await self.policy_service.is_approval_required(space_id=command.space_id)
+        if required and not command.supports_approval:
+            raise SpaceFileChangeInvalidStateError(msg="Use delegated employee identity for a space requiring approval")
+        return required
 
     async def _request_change(self, command, tracked_folder):
         await self.mutation_authorizer(command)
@@ -240,6 +251,7 @@ class KnowledgeSpaceFileChangeService:
                         decision="invalid",
                         error_code=exc.code,
                         error_message=exc.message,
+                        error_reason=exc.kwargs.get("reason"),
                         operation_id=exc.kwargs.get("operation_id"),
                     )
                 )
@@ -300,6 +312,17 @@ class KnowledgeSpaceFileChangeService:
         # No request transaction is open here. The owner executor remains the
         # authority for its own DB/FGA/storage saga and must be idempotent.
         resource = await self.direct_executor(command)
+        from bisheng.knowledge.domain.services.knowledge_space_recycle_approval import recycle_mode
+
+        if recycle_mode(command.action_snapshot) is not None:
+            return FileChangeMutationResult(
+                decision=resource["decision"],
+                resource=resource,
+                error_code=resource.get("error_code"),
+                error_message=resource.get("error_message"),
+                error_reason=resource.get("reason"),
+                operation_id=resource.get("operation_id"),
+            )
         return FileChangeMutationResult(decision="direct", resource=resource)
 
     async def _create_pending_bundle(
@@ -325,7 +348,14 @@ class KnowledgeSpaceFileChangeService:
 
         folder = None
         folder_repo = None
-        if self.folder_root_authorizer and command.action == "delete" and command.resource_type == "folder":
+        from bisheng.knowledge.domain.services.knowledge_space_recycle_approval import recycle_mode
+
+        if (
+            self.folder_root_authorizer
+            and command.action == "delete"
+            and command.resource_type == "folder"
+            and recycle_mode(command.action_snapshot) is None
+        ):
             folder_repo = KnowledgeFolderDeletionRepository(context.session, tenant_id, command.space_id)
             folder = await folder_repo.locked(command.resource_id)
             if command.folder_operation_id:
@@ -415,7 +445,7 @@ class KnowledgeSpaceFileChangeService:
             request_fingerprint=request_fingerprint,
             upload_stage_id=int(stage.id) if stage is not None else None,
             file_name=stage.file_name if stage is not None else command.resource_name,
-            file_size=int(stage.file_size) if stage is not None else None,
+            file_size=int(stage.file_size) if stage is not None else action_snapshot.get("file_size"),
             content_hash=stage.content_hash if stage is not None else None,
             source_parent_id=command.source_parent_id,
             target_space_id=command.target_space_id,

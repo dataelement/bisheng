@@ -133,6 +133,8 @@ async def _aretrieve_one_space(
         milvus_kwargs: dict[str, Any] = {"k": base_k * multiplier, "param": {"ef": 110}}
         if base_milvus:
             milvus_kwargs["expr"] = base_milvus
+        if index_filter.recycle_aware:
+            milvus_kwargs["consistency_level"] = "Strong"
         es_kwargs: dict[str, Any] = {"k": base_k * multiplier}
         if base_es:
             es_kwargs["filter"] = base_es

@@ -25,6 +25,7 @@ def test_verifier_allowlist_and_calls_are_read_only():
         "bisheng_knowledge_list",
         "bisheng_knowledge_retrieve",
         "bisheng_knowledge_file_list",
+        "bisheng_knowledge_recycle_list",
     }
     args = script._parser().parse_args(
         [

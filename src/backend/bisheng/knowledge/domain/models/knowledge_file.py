@@ -303,12 +303,15 @@ class KnowledgeFileDao(KnowledgeFileBase):
         """
         if not knowledge_ids:
             return {}
+        from bisheng.knowledge.domain.repositories.knowledge_space_recycle_repository import hidden_file_predicate
+
         statement = (
             select(KnowledgeFile.knowledge_id, func.count().label("cnt"))
             .where(
                 KnowledgeFile.knowledge_id.in_(knowledge_ids),
                 KnowledgeFile.file_type == 1,
                 KnowledgeFile.status == KnowledgeFileStatus.SUCCESS.value,
+                ~hidden_file_predicate(),
             )
             .group_by(KnowledgeFile.knowledge_id)
         )
@@ -330,11 +333,14 @@ class KnowledgeFileDao(KnowledgeFileBase):
         """
         if not knowledge_ids:
             return {}
+        from bisheng.knowledge.domain.repositories.knowledge_space_recycle_repository import hidden_file_predicate
+
         statement = (
             select(KnowledgeFile.knowledge_id, func.count().label("cnt"))
             .where(
                 KnowledgeFile.knowledge_id.in_(knowledge_ids),
                 KnowledgeFile.file_type == 1,
+                ~hidden_file_predicate(),
                 or_(
                     KnowledgeFile.file_level_path == "",
                     KnowledgeFile.file_level_path.is_(None),

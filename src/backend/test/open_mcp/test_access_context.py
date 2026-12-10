@@ -126,3 +126,35 @@ async def test_access_context_enforces_pat_tenant_policy_and_cleans_up():
 
     assert get_current_open_api_principal() is None
     assert current_tenant_id.get() is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("write_enabled", [False, True])
+async def test_transport_discovery_checks_the_current_tenant_pat_write_switch(monkeypatch, write_enabled):
+    from bisheng.open_mcp.registry import list_tools_for
+
+    principal = _principal(actor_kind="natural_person").model_copy(
+        update={"scopes": frozenset({"knowledge:read", "knowledge:write"})},
+    )
+
+    async def validate(_authorization):
+        return principal
+
+    async def get_policy(_tenant_id):
+        return SimpleNamespace(enabled=True, write_enabled=write_enabled, data_scope="all_visible")
+
+    async def not_admin(*_args):
+        return False
+
+    monkeypatch.setattr("bisheng.permission.application.relation_api.is_tenant_admin", not_admin)
+    monkeypatch.setattr("bisheng.utils.http_middleware._check_is_global_super", not_admin)
+    async with open_api_access_context(
+        authorization="Bearer pat", headers=[], marker=OpenApiScopeMarker(scope=None, modes=frozenset({"S"}), session=False),
+        on_behalf_of=None, end_user=None, credential_validator=validate,
+        settings_obj=SimpleNamespace(open_api=SimpleNamespace(pat_enabled=True)),
+        tenant_setting_service=SimpleNamespace(get_policy=get_policy),
+    ) as context:
+        tools = {tool.name for tool in list_tools_for(context)}
+    assert "bisheng_knowledge_recycle_list" in tools
+    assert ("bisheng_knowledge_recycle_trash" in tools) == write_enabled
+    assert ("bisheng_knowledge_recycle_restore" in tools) == write_enabled

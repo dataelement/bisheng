@@ -4,7 +4,7 @@ from enum import Enum
 from typing import Any, Optional, Union
 
 from pydantic import BaseModel, field_validator
-from sqlalchemy import Boolean, Index, Integer, String
+from sqlalchemy import Boolean, Index, Integer, String, exists
 from sqlmodel import Column, DateTime, Field, case, delete, func, or_, select, text, update
 from sqlmodel.sql.expression import Select, SelectOfScalar, col
 
@@ -341,6 +341,8 @@ class KnowledgeDao(KnowledgeBase):
         # 使用 is not None：避免 NORMAL=0 被当作「未传类型」而漏掉 type 条件
         if knowledge_type is not None:
             statement = statement.where(Knowledge.type == knowledge_type.value)
+        if knowledge_type == KnowledgeTypeEnum.SPACE:
+            statement = statement.where(cls._space_available())
         if name:
             conditions = [col(Knowledge.name).like(f"%{name}%"), col(Knowledge.description).like(f"%{name}%")]
 
@@ -519,6 +521,8 @@ class KnowledgeDao(KnowledgeBase):
     ):
         if knowledge_type is not None:
             statement = statement.where(Knowledge.type == knowledge_type.value)
+        if knowledge_type == KnowledgeTypeEnum.SPACE:
+            statement = statement.where(cls._space_available())
 
         # F048 visible-first refactor: `id_in` narrows the DB scan to the set
         # of ids the caller can already see (via OpenFGA ListObjects). An empty
@@ -727,7 +731,7 @@ class KnowledgeDao(KnowledgeBase):
     async def async_count_spaces_by_user(cls, user_id: int, exclude_department_spaces: bool = False) -> int:
         """Async: Count how many Knowledge Spaces a user has created"""
         statement = select(func.count(Knowledge.id)).where(
-            Knowledge.user_id == user_id, Knowledge.type == KnowledgeTypeEnum.SPACE.value
+            Knowledge.user_id == user_id, Knowledge.type == KnowledgeTypeEnum.SPACE.value, cls._space_available(),
         )
         if exclude_department_spaces:
             statement = cls._exclude_department_spaces(statement)
@@ -748,7 +752,7 @@ class KnowledgeDao(KnowledgeBase):
     async def async_get_spaces_by_user(cls, user_id: int, order_by: str = "update_time") -> list[Knowledge]:
         """Async: Get all Knowledge Spaces created by a user"""
         statement = select(Knowledge).where(
-            Knowledge.user_id == user_id, Knowledge.type == KnowledgeTypeEnum.SPACE.value
+            Knowledge.user_id == user_id, Knowledge.type == KnowledgeTypeEnum.SPACE.value, cls._space_available(),
         )
         statement = cls._apply_space_order(statement, order_by)
         async with get_async_db_session() as session:
@@ -773,7 +777,7 @@ class KnowledgeDao(KnowledgeBase):
         if not space_ids:
             return []
         statement = select(Knowledge).where(
-            Knowledge.id.in_(space_ids), Knowledge.type == KnowledgeTypeEnum.SPACE.value
+            Knowledge.id.in_(space_ids), Knowledge.type == KnowledgeTypeEnum.SPACE.value, cls._space_available(),
         )
         statement = cls._apply_space_order(statement, order_by)
         async with get_async_db_session() as session:
@@ -799,6 +803,7 @@ class KnowledgeDao(KnowledgeBase):
             Knowledge.type == KnowledgeTypeEnum.SPACE.value,
             Knowledge.state == KnowledgeState.PUBLISHED.value,
             Knowledge.user_id != exclude_creator_id,
+            cls._space_available(),
         )
         statement = cls._apply_space_order(statement, order_by)
         async with get_async_db_session() as session:
@@ -821,6 +826,7 @@ class KnowledgeDao(KnowledgeBase):
         """Async: Get all PUBLIC and APPROVAL Knowledge Spaces (Knowledge Square)"""
         statement = select(Knowledge).where(
             Knowledge.type == KnowledgeTypeEnum.SPACE.value,
+            cls._space_available(),
             Knowledge.is_released == True,  # noqa: E712 — `IS 1` is rejected by DM8; `= 1` works on both MySQL and DM8
             Knowledge.auth_type.in_([AuthTypeEnum.PUBLIC.value, AuthTypeEnum.APPROVAL.value]),
         )
@@ -910,6 +916,7 @@ class KnowledgeDao(KnowledgeBase):
             )
             .where(
                 Knowledge.type == KnowledgeTypeEnum.SPACE.value,
+                cls._space_available(),
                 Knowledge.is_released == True,  # noqa: E712 — `IS 1` is rejected by DM8; `= 1` works on both MySQL and DM8
                 Knowledge.auth_type.in_([AuthTypeEnum.PUBLIC.value, AuthTypeEnum.APPROVAL.value]),
             )
@@ -960,6 +967,7 @@ class KnowledgeDao(KnowledgeBase):
             .select_from(Knowledge)
             .where(
                 Knowledge.type == KnowledgeTypeEnum.SPACE.value,
+                cls._space_available(),
                 Knowledge.is_released == True,  # noqa: E712 — `IS 1` is rejected by DM8; `= 1` works on both MySQL and DM8
                 Knowledge.auth_type.in_([AuthTypeEnum.PUBLIC.value, AuthTypeEnum.APPROVAL.value]),
             )
@@ -976,6 +984,17 @@ class KnowledgeDao(KnowledgeBase):
 
         async with get_async_db_session() as session:
             return await session.scalar(query) or 0
+
+    @staticmethod
+    def _space_available():
+        from bisheng.knowledge.domain.models.knowledge_space_recycle import KnowledgeSpaceRecycleEntry, RecycleState
+
+        entry = KnowledgeSpaceRecycleEntry
+        deleting = select(entry.id).where(
+            entry.tenant_id == Knowledge.tenant_id, entry.space_id == Knowledge.id,
+            entry.state == RecycleState.SPACE_PURGING,
+        )
+        return ~exists(deleting).correlate(Knowledge)
 
     @staticmethod
     def _apply_space_order(statement, order_by: str):

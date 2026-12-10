@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Query the read-only knowledge endpoints (list + retrieve) and manage the key.
+"""Search and manage knowledge-space files with a configured personal token.
 
 Credential lookup order for every call:
 
@@ -19,7 +19,10 @@ import os
 import sys
 import tempfile
 import time
+import uuid
+from collections.abc import Iterable
 from datetime import datetime, timezone
+from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit, urlunsplit
 from urllib.request import Request, urlopen
@@ -164,16 +167,15 @@ def _resolve_key(base_url: str) -> tuple[str, str]:
 # ── HTTP ─────────────────────────────────────────────────────────────────────
 
 
-def _call(url: str, token: str, body: bytes | None = None, *, source: str = "") -> int:
-    request = Request(
-        url,
-        data=body,
-        method="POST" if body is not None else "GET",
-        headers={
-            "Authorization": f"Bearer {token}",
-            "Content-Type": "application/json",
-        },
-    )
+def _call(
+    url: str, token: str, body: bytes | Iterable[bytes] | None = None, *,
+    source: str = "", content_type: str = "application/json", content_length: int | None = None,
+) -> int:
+    headers = {"Content-Type": content_type}
+    if content_length is not None:
+        headers["Content-Length"] = str(content_length)
+    request = Request(url, data=body, method="POST" if body is not None else "GET", headers=headers)
+    request.add_unredirected_header("Authorization", f"Bearer {token}")
     try:
         with urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
             print(response.read().decode("utf-8"))
@@ -326,6 +328,87 @@ def _configure(base_url: str, explicit_key: str | None) -> int:
 # ── entry point ──────────────────────────────────────────────────────────────
 
 
+def _multipart_file(path: Path, parent_id: int | None):
+    boundary = uuid.uuid4().hex
+    filename = path.name.replace('"', "%22")
+    if any(ord(char) < 32 or char == "\\" for char in filename):
+        raise ValueError("The file name contains an unsupported character.")
+    prefix = b""
+    if parent_id is not None:
+        prefix = (
+            f'--{boundary}\r\nContent-Disposition: form-data; name="parent_id"\r\n\r\n{parent_id}\r\n'
+        ).encode()
+    prefix += (
+        f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{filename}"\r\n'
+        'Content-Type: application/octet-stream\r\n\r\n'
+    ).encode()
+    suffix = f"\r\n--{boundary}--\r\n".encode()
+
+    def chunks():
+        with path.open("rb") as stream:
+            yield prefix
+            while chunk := stream.read(65536):
+                yield chunk
+            yield suffix
+
+    return chunks(), f"multipart/form-data; boundary={boundary}", len(prefix) + path.stat().st_size + len(suffix)
+
+
+def _space_operation(args: argparse.Namespace, base: str, token: str, source: str) -> int:
+    if args.space_id is None or args.space_id <= 0:
+        raise ValueError("--space-id must be a positive knowledge space ID.")
+    if args.parent_id is not None and args.parent_id <= 0:
+        raise ValueError("--parent-id must be a positive folder ID.")
+    root = f"{base}/api/v2/filelib"
+    if args.list_folders or args.file_status:
+        params = [("knowledge_id", args.space_id), ("page_size", 100)]
+        if args.parent_id is not None:
+            params.append(("parent_id", args.parent_id))
+        if args.cursor:
+            params.append(("cursor", args.cursor))
+        if args.list_folders:
+            params.extend([("file_type", 0), ("include_descendants", "true")])
+        else:
+            params.extend(("file_ids", file_id) for file_id in args.file_status)
+        return _call(f"{root}/file/list?{urlencode(params)}", token, source=source)
+    if args.list_tags:
+        return _call(f"{root}/tag/{args.space_id}", token, source=source)
+    if args.list_recycle_bin:
+        params = {"knowledge_id": args.space_id, "page_size": 100}
+        if args.name:
+            params["keyword"] = args.name
+        if args.cursor:
+            params["cursor"] = args.cursor
+        return _call(f"{root}/recycle_bin?{urlencode(params)}", token, source=source)
+
+    if not args.confirmed:
+        raise ValueError("Show the operation and its target to the user first. Pass --confirmed after their approval.")
+    if args.upload is not None:
+        body, content_type, length = _multipart_file(Path(args.upload), args.parent_id)
+        return _call(
+            f"{root}/file/{args.space_id}", token, body, source=source,
+            content_type=content_type, content_length=length,
+        )
+    if args.create_folder is not None:
+        endpoint = f"folder/{args.space_id}"
+        payload = {"name": args.create_folder, "parent_id": args.parent_id}
+    elif args.create_tag is not None:
+        endpoint = f"tag/{args.space_id}"
+        payload = {"tag_name": args.create_tag}
+    elif args.trash or args.restore:
+        ids = args.trash or args.restore
+        if len(ids) > 50 or any(resource_id <= 0 for resource_id in ids):
+            raise ValueError("Select between 1 and 50 positive resource IDs.")
+        endpoint = "recycle_bin/trash" if args.trash else "recycle_bin/restore"
+        payload = {"knowledge_id": args.space_id, "ids": ids}
+    else:
+        endpoint = "file/tags"
+        payload = {"knowledge_id": args.space_id, "file_id": args.set_tags, "tag_ids": args.tag_id or []}
+        if args.expected_tag_ids is not None:
+            payload["expected_tag_ids"] = [int(value) for value in args.expected_tag_ids.split(",") if value]
+    return _call(f"{root}/{endpoint}", token, json.dumps(payload).encode(), source=source)
+
+
 def _arguments() -> argparse.Namespace | None:
     parser = argparse.ArgumentParser(
         description="Search the platform's knowledge bases with the user's personal access token.",
@@ -349,6 +432,24 @@ def _arguments() -> argparse.Namespace | None:
     parser.add_argument("--query")
     parser.add_argument("--knowledge-base-id", action="append", type=int)
     parser.add_argument("--top-k", type=int, default=10)
+    parser.add_argument("--name", help="Filter the knowledge space or library list by name.")
+    parser.add_argument("--uploadable-only", action="store_true", help="List spaces that accept uploads.")
+    actions = parser.add_mutually_exclusive_group()
+    actions.add_argument("--list-folders", action="store_true")
+    actions.add_argument("--file-status", action="append", type=int, metavar="FILE_ID")
+    actions.add_argument("--list-tags", action="store_true")
+    actions.add_argument("--list-recycle-bin", action="store_true")
+    actions.add_argument("--trash", action="append", type=int, metavar="RESOURCE_ID")
+    actions.add_argument("--restore", action="append", type=int, metavar="RESOURCE_ID")
+    actions.add_argument("--create-folder", metavar="NAME")
+    actions.add_argument("--upload", metavar="LOCAL_FILE")
+    actions.add_argument("--create-tag", metavar="NAME")
+    actions.add_argument("--set-tags", type=int, metavar="FILE_ID")
+    parser.add_argument("--space-id", type=int)
+    parser.add_argument("--parent-id", type=int)
+    parser.add_argument("--tag-id", action="append", type=int)
+    parser.add_argument("--expected-tag-ids", help="Comma-separated current tag IDs. An empty string means no tags.")
+    parser.add_argument("--confirmed", action="store_true", help="Use only after the user confirms this write.")
     args, unknown = parser.parse_known_args()
     if unknown:
         # Do not echo unknown tokens: a mistyped --api-key flag would leak the key.
@@ -384,10 +485,28 @@ def main() -> int:
         print(exc, file=sys.stderr)
         return 2
 
+    space_action = args.list_folders or args.file_status or args.list_tags or args.list_recycle_bin or any(
+        value is not None for value in (args.create_folder, args.upload, args.create_tag, args.set_tags,
+                                       args.trash, args.restore)
+    )
+    if space_action:
+        try:
+            return _space_operation(args, base, token, source)
+        except (ValueError, OSError) as exc:
+            print(exc, file=sys.stderr)
+            return 2
+
     if args.list_knowledge_bases:
         params = {"type": LIST_TYPES[args.list_knowledge_bases], "page_size": 50}
         if args.cursor:
             params["cursor"] = args.cursor
+        if args.name:
+            params["name"] = args.name
+        if args.uploadable_only:
+            if args.list_knowledge_bases != "space":
+                print("--uploadable-only requires --list-knowledge-bases space", file=sys.stderr)
+                return 2
+            params["uploadable_only"] = "true"
         return _call(f"{base}/api/v2/filelib/?{urlencode(params)}", token, source=source)
 
     if not args.query or not args.knowledge_base_id:

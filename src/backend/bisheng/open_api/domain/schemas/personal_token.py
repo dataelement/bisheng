@@ -20,12 +20,14 @@ class PersonalTokenSettingUpdate(BaseModel):
     # with a substituted default would let a stale PUT silently widen the
     # tenant's data scope.
     data_scope: Literal["all_visible", "personal_only"] | None = None
+    write_enabled: bool | None = None
 
 
 class PersonalTokenSettingResponse(BaseModel):
     deployment_enabled: bool
     pat_enabled: bool
     effective_enabled: bool
+    pat_write_enabled: bool = False
     pat_ttl_days: int
     data_scope: str
 

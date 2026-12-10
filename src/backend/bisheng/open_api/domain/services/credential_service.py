@@ -24,6 +24,7 @@ from bisheng.database.models.audit_log import AuditLogDao
 from bisheng.open_api.domain.models.api_credential import (
     CREDENTIAL_SUBJECT_KINDS,
     KEY_SECRET_LENGTH,
+    PERSONAL_TOKEN_NAME,
     PERSONAL_TOKEN_PREFIX,
     SERVICE_ACCOUNT_KEY_PREFIX,
     SUBJECT_KIND_NATURAL_PERSON,
@@ -89,7 +90,9 @@ class CredentialService:
             entries=request.delegate_scopes,
         )
         if subject_kind == SUBJECT_KIND_NATURAL_PERSON:
-            await cls._validate_personal_token(scopes=scopes, expires_at=request.expires_at, tenant_id=tenant_id)
+            await cls._validate_personal_token(
+                scopes=scopes, expires_at=request.expires_at, tenant_id=tenant_id, name=request.name,
+            )
         prefix = credential_prefix(subject_kind)
         secret = secrets.token_urlsafe(32)
         if len(secret) != KEY_SECRET_LENGTH:  # pragma: no cover - Python contract guard
@@ -162,6 +165,8 @@ class CredentialService:
                 scopes=list(row.scopes or []),
                 expires_at=row.expires_at,
                 tenant_id=row.tenant_id,
+                name=row.name,
+                allow_disabled_write=request.scopes is None,
             )
         current_entries = await DelegateScopeService.response_entries(row.id)
         if "delegate" not in (row.scopes or []):
@@ -293,13 +298,18 @@ class CredentialService:
         scopes: list[str],
         expires_at: datetime | None,
         tenant_id: int,
+        name: str | None = None,
+        allow_disabled_write: bool = False,
     ) -> None:
-        if scopes != ["knowledge:read"]:
+        write_scope = set(scopes) == {"knowledge:read", "knowledge:write"}
+        if scopes != ["knowledge:read"] and not write_scope:
             raise PersonalTokenScopeInvalidError()
         from datetime import timedelta
 
         from bisheng.open_api.domain.services.tenant_setting_service import TenantSettingService
 
         policy = await TenantSettingService.get_policy(tenant_id)
+        if write_scope and (name != PERSONAL_TOKEN_NAME or not (policy.write_enabled or allow_disabled_write)):
+            raise PersonalTokenScopeInvalidError()
         if expires_at is None or expires_at > datetime.now() + timedelta(days=policy.ttl_days):
             raise PersonalTokenTtlExceededError()

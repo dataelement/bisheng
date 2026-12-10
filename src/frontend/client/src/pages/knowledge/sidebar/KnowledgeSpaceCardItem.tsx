@@ -106,7 +106,7 @@ export default function KnowledgeSpaceCardItem({
                         // Exit-space keeps the default prompt — it's not destructive.
                         const ok = canDeleteSpace
                             ? await confirm({
-                                description: `${localize("com_knowledge.confirm_delete_space")}${localize("com_knowledge.delete_irreversible_warning")}`,
+                                description: localize("com_knowledge.recycle.space_delete_warning"),
                                 variant: "destructive",
                             })
                             : await confirm({

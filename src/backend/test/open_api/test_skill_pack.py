@@ -462,3 +462,19 @@ def test_corrupt_store_without_base_url_still_reports_the_file(monkeypatch, tmp_
     path.write_text("{not json", encoding="utf-8")
     assert _run(module, monkeypatch, "--list-knowledge-bases", "space") == 2
     assert str(path) in capsys.readouterr().err
+
+
+def test_space_upload_requires_confirmation_and_sends_multipart(script, monkeypatch, tmp_path):
+    monkeypatch.setenv(script.ENV_KEY, KEY)
+    file = tmp_path / "policy.txt"
+    file.write_bytes(b"test bytes")
+    captured = _capture(script, monkeypatch)
+    args = ("--base-url", "https://example.test", "--upload", str(file), "--space-id", "9", "--parent-id", "4")
+    assert _run(script, monkeypatch, *args) == 2
+    assert not captured
+    assert _run(script, monkeypatch, *args, "--confirmed") == 0
+    assert captured[0].full_url == "https://example.test/api/v2/filelib/file/9"
+    assert captured[0].get_header("Authorization") == f"Bearer {KEY}"
+    body = b"".join(captured[0].data)
+    assert b'test bytes' in body and b'name="parent_id"\r\n\r\n4' in body
+    assert len(body) == int(captured[0].get_header("Content-length"))

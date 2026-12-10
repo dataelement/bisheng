@@ -7,6 +7,7 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
+from bisheng.common.constants.vectorstore_metadata import RECYCLE_INDEX_METADATA_KEY
 from bisheng.common.errcode.knowledge_space import SpaceFileChangeConflictError
 
 RESERVED_KEY = "_folder_delete"
@@ -28,7 +29,10 @@ class DeletionStatus(BaseModel):
 
 
 def public_metadata(metadata: dict | None) -> dict:
-    return {key: value for key, value in (metadata or {}).items() if key != RESERVED_KEY}
+    return {
+        key: value for key, value in (metadata or {}).items()
+        if key not in {RESERVED_KEY, RECYCLE_INDEX_METADATA_KEY}
+    }
 
 
 def as_utc(value: datetime | str) -> datetime:

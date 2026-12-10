@@ -81,6 +81,8 @@ OPEN_API_SCOPES: tuple[OpenApiScope, ...] = (
         (
             ("GET", f"{_V2}/filelib/"),
             ("GET", f"{_V2}/filelib/file/list"),
+            ("GET", f"{_V2}/filelib/tag/{{knowledge_id}}"),
+            ("GET", f"{_V2}/filelib/recycle_bin"),
             ("POST", f"{_V2}/filelib/retrieve"),
             ("POST", f"{_V2}/filelib/answer"),
             ("GET", f"{_V2}/filelib/download_statistic"),
@@ -100,6 +102,11 @@ OPEN_API_SCOPES: tuple[OpenApiScope, ...] = (
             ("DELETE", f"{_V2}/filelib/{{knowledge_id}}"),
             ("DELETE", f"{_V2}/filelib/clear/{{knowledge_id}}"),
             ("POST", f"{_V2}/filelib/file/{{knowledge_id}}"),
+            ("POST", f"{_V2}/filelib/folder/{{knowledge_id}}"),
+            ("POST", f"{_V2}/filelib/tag/{{knowledge_id}}"),
+            ("POST", f"{_V2}/filelib/file/tags"),
+            ("POST", f"{_V2}/filelib/recycle_bin/trash"),
+            ("POST", f"{_V2}/filelib/recycle_bin/restore"),
             ("DELETE", f"{_V2}/filelib/file/{{file_id}}"),
             ("POST", f"{_V2}/filelib/delete_file"),
             ("POST", f"{_V2}/filelib/chunks"),
@@ -169,6 +176,7 @@ class OpenApiScopeMarker:
     scope: str | None
     modes: frozenset[IdentityMode]
     session: bool
+    allow_personal_write: bool = False
 
 
 def open_api_scope(
@@ -176,13 +184,16 @@ def open_api_scope(
     *,
     modes: tuple[IdentityMode, ...] = ("S", "D"),
     session: bool = False,
+    allow_personal_write: bool = False,
 ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
     if scope is not None and scope not in OPEN_API_SCOPE_CODES:
         raise ValueError(f"unknown open API scope {scope!r}")
     mode_set = frozenset(modes)
     if not mode_set or not mode_set <= {"S", "D"}:
         raise ValueError("modes must be a non-empty subset of {'S', 'D'}")
-    marker = OpenApiScopeMarker(scope=scope, modes=mode_set, session=session)
+    if allow_personal_write and scope != "knowledge:write":
+        raise ValueError("personal write is only supported for knowledge:write")
+    marker = OpenApiScopeMarker(scope, mode_set, session, allow_personal_write)
 
     def decorate(func: Callable[..., Any]) -> Callable[..., Any]:
         setattr(func, OPEN_API_SCOPE_ATTR, marker)

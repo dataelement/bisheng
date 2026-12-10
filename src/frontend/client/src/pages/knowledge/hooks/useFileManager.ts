@@ -361,10 +361,16 @@ export function useFileManager({ activeSpace, initialFolderId, enabled = true, o
 
     const refreshLoadedStatuses = useCallback(async () => {
         if (!enabled || !activeSpace?.id) return;
-        const isSearching = searchQuery.trim().length > 0 || searchTagIds.length > 0;
-        if (isSearching) return;
         const currentFiles = filesRef.current;
         if (currentFiles.length === 0) return;
+        if (currentFiles.some((file) => file.recycleStatus === "deleting")) {
+            // A completed recycle operation removes the row from normal listings.
+            // The status-only merge keeps absent rows, so reload the list instead.
+            await loadFilesRef.current(1);
+            return;
+        }
+        const isSearching = searchQuery.trim().length > 0 || searchTagIds.length > 0;
+        if (isSearching) return;
         const requestLocation = locationRef.current;
         const requestId = loadRequestIdRef.current;
         const observation = onDeletionReadStarted?.();
@@ -439,7 +445,7 @@ export function useFileManager({ activeSpace, initialFolderId, enabled = true, o
         // predicate, an approved rename/delete keeps the "待审核" badge until
         // the user manually reloads.
         const hasPending = files.some(
-            (f) => isKnowledgeItemPending(f) || isKnowledgeItemUnderReview(f)
+            (f) => isKnowledgeItemPending(f) || isKnowledgeItemUnderReview(f) || f.recycleStatus === "deleting"
         );
         if (!hasPending) return;
 

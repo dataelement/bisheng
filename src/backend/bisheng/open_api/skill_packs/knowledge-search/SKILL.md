@@ -1,6 +1,6 @@
 ---
 name: knowledge-search
-description: Search the user's knowledge bases and knowledge spaces (企业知识库检索). Use this whenever the user wants to 查知识库 / 检索资料 / 搜一下有没有… / 查内部文档、规范、流程、发版说明, or asks any question their organisation's knowledge base may answer. Read-only retrieval with the user's own permissions.
+description: Search the user's knowledge bases and knowledge spaces (企业知识库检索). Use this whenever the user wants to 查知识库 / 检索资料 / 搜一下有没有… / 查内部文档、规范、流程、发版说明, or asks any question their organisation's knowledge base may answer. Can also upload and tag knowledge-space files after user confirmation, within the holder's permissions.
 ---
 
 # Knowledge search
@@ -93,3 +93,29 @@ computer of their own; do not retry or look for another way in.
 
 Do not pass a user ID in the request body or add an identity-delegation header.
 Personal access tokens always act as their holder.
+
+## Workflow: upload to a knowledge space, then tag
+
+Use this workflow when the user asks you to add a local attachment to the platform, create a destination folder, or tag a file. Write commands use the same configured Open API personal token. If write access is denied, explain the existing tenant setting and the need for a newly issued token. Do not try a different identity or path around it.
+
+1. Run `--list-knowledge-bases space --uploadable-only` and add `--name TEXT` when the user named a space. If the name filter has no match, look through the unfiltered pages for likely alternatives. If the destination is ambiguous, present the matching spaces and ask the user to choose. Before upload, run `--list-folders --space-id ID` and follow `next_cursor` with `--cursor`. Match the full path or exact folder name first. If only approximate matches exist, show the candidate paths and wait for a selection. If only the space was given, confirm the root.
+2. Show the complete intended destination and file name. Create a missing folder with `--create-folder NAME --space-id ID --parent-id ID --confirmed` only when the user requested or approved it. Omit `--parent-id` at the root.
+3. After confirmation, use `--upload LOCAL_FILE --space-id ID --parent-id ID --confirmed`. Read the API response. `pending` means approval is needed. Show the approval instance and stop this workflow. `direct` means the file was accepted, so check its `file_id` with `--file-status ID --space-id ID`. Use a bounded wait and back off between checks. Report a real parsing failure or that the file is still processing.
+4. Once the file has parsed successfully, use `--list-tags --space-id ID`. Recommend up to 10 tags using the assistant model and reuse matching existing tags. Give the model only the necessary content. If the file is known to be restricted, skip automated recommendation. Do not infer a classification from missing metadata.
+5. Show the final proposed tag list and wait for confirmation. Use `--create-tag NAME --space-id ID --confirmed` for missing tags. If the tag already exists, read the list again and use its ID. Use `--set-tags FILE_ID --space-id ID --tag-id ID --expected-tag-ids CURRENT_IDS --confirmed` to save the full list. Repeat `--tag-id` as needed. Supply an empty string for `--expected-tag-ids` when the current list is empty. Re-read and confirm if the file's tag list changed. A tag failure does not invalidate the upload.
+
+## Workflow: move to the knowledge-space recycle bin or restore
+
+1. Choose the space first. For deletion, identify the actual file or folder and
+   show its path before confirmation. For restoration, run
+   `--list-recycle-bin --space-id ID --name TEXT` and use the selected result's
+   `resource_id`. Follow `next_cursor` on additional pages.
+2. Confirm with the user before `--trash RESOURCE_ID --space-id ID --confirmed`
+   or `--restore RESOURCE_ID --space-id ID --confirmed`. Repeat the operation's
+   ID flag for up to 50 items per request. List results only cover resources the
+   employee currently has permission to delete.
+3. Report each decision. `pending` requires approval. `queued` is accepted and
+   still processing, so check the recycle-bin listing before reporting completion.
+   If the original folder is missing, leave the item in the recycle bin and
+   show the returned reason. Permanent deletion and clearing the recycle bin
+   are performed in the platform interface.

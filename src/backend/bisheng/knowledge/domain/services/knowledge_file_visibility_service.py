@@ -50,6 +50,7 @@ class IndexFilter:
     es_filter: list | None = None
     accessible_size: int = 0
     excluded_ids: list[int] = field(default_factory=list)
+    recycle_aware: bool = False
 
     @property
     def is_empty(self) -> bool:
@@ -169,19 +170,26 @@ class KnowledgeFileVisibilityService:
 
     async def list_file_change_excluded_ids(self, *, space_ids: list[int]) -> set[int]:
         """Return F046 hard-deny IDs with one batched guard read per space set."""
-        return await self._list_file_change_excluded_ids(space_ids=space_ids)
+        from bisheng.knowledge.domain.repositories.knowledge_space_recycle_repository import hidden_ids
+
+        original = await self._list_file_change_excluded_ids(space_ids=space_ids)
+        return original | await hidden_ids(self._require_explicit_tenant(), space_ids)
 
     async def filter_file_change_visible_ids(
         self,
         *,
         space_ids: list[int],
         resource_ids: Iterable[int],
+        include_recycle: bool = True,
     ) -> set[int]:
         """Apply only F046's publication/deletion hard deny to a batch of IDs."""
         candidate_ids = {int(resource_id) for resource_id in resource_ids}
         if not candidate_ids:
             return set()
-        excluded_ids = await self._list_file_change_excluded_ids(space_ids=space_ids)
+        excluded_ids = await (
+            self.list_file_change_excluded_ids(space_ids=space_ids)
+            if include_recycle else self._list_file_change_excluded_ids(space_ids=space_ids)
+        )
         visible = candidate_ids - excluded_ids
         authoritative = await self._mutation_read_projection().authoritative_space_ids(
             tenant_id=self._require_explicit_tenant(),
@@ -209,6 +217,10 @@ class KnowledgeFileVisibilityService:
     ) -> None:
         """Deny an F046-hidden row after the caller's existing ReBAC check."""
         tenant_id = self._require_explicit_tenant()
+        from bisheng.knowledge.domain.repositories.knowledge_space_recycle_repository import is_recycle_locked
+
+        if await is_recycle_locked(tenant_id, space_id, resource_id):
+            raise SpaceFileChangeRequestNotFoundError()
         await self._deletion_guard().require_not_deleted(
             tenant_id=tenant_id,
             space_id=int(space_id),
@@ -328,6 +340,26 @@ class KnowledgeFileVisibilityService:
     # ------------------------------------------------------------------
 
     async def build_index_prefilter(
+        self,
+        space_id: int,
+        candidate_file_ids: list[int] | None,
+    ) -> IndexFilter:
+        from bisheng.knowledge.domain.services.knowledge_space_recycle_retrieval import recall_recycle_filter
+
+        restriction = await recall_recycle_filter(self._require_explicit_tenant(), space_id, candidate_file_ids)
+        if restriction is None:
+            return IndexFilter(strategy="empty")
+        scope = await self._build_permission_index_prefilter(space_id, candidate_file_ids)
+        recycle_expr, recycle_es = restriction
+        if scope.is_empty or recycle_expr is None:
+            return scope
+        parts = [part for part in (scope.milvus_expr, recycle_expr) if part]
+        scope.milvus_expr = " and ".join(f"({part})" for part in parts)
+        scope.es_filter = [*(scope.es_filter or ()), *recycle_es]
+        scope.recycle_aware = True
+        return scope
+
+    async def _build_permission_index_prefilter(
         self,
         space_id: int,
         candidate_file_ids: list[int] | None,
@@ -494,7 +526,11 @@ class KnowledgeFileVisibilityService:
         an optimization. This result-layer intersection is the correctness
         boundary for IN, NOT-IN, and unfiltered retrieval strategies.
         """
-        visible_ids = await self.post_filter_visible_files(space_id, file_ids)
+        visible_ids = await self.filter_file_change_visible_ids(
+            space_ids=[space_id],
+            resource_ids=await self.post_filter_rebac_visible_files(space_id, file_ids),
+            include_recycle=False,
+        )
         if not visible_ids:
             return set()
         return visible_ids - await self._non_primary_ids(space_id)

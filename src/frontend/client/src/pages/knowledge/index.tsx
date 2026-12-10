@@ -261,6 +261,28 @@ export default function Knowledge() {
         enabled: !showKnowledgeSquare,
     });
     const folderReadState = activeSpace?.id === detailSpaceId ? fileManager.folderReadState : undefined;
+    const recycleCountRefresh = useRef(0);
+    const refreshSpaceFileCounts = useCallback((currentSpaceId: string) => {
+        const revision = ++recycleCountRefresh.current;
+        void queryClient.invalidateQueries({ queryKey: ["knowledgeSpaces"] });
+        void queryClient.invalidateQueries({ queryKey: ["knowledge-recycle-access", currentSpaceId] });
+        void getSpaceInfoApi(currentSpaceId).then((detail) => {
+            if (revision !== recycleCountRefresh.current) return;
+            setActiveSpace((previous) => previous?.id === currentSpaceId
+                ? { ...previous, totalFileCount: detail.totalFileCount }
+                : previous);
+        }).catch(() => undefined);
+    }, [queryClient]);
+    const queuedRecycleScope = `${activeSpace?.id ?? ""}:${fileManager.currentFolderId ?? ""}`;
+    const hasQueuedRecycle = fileManager.files.some((file) => file.recycleStatus === "deleting");
+    const lastQueuedRecycle = useRef({ scope: queuedRecycleScope, pending: false });
+    useEffect(() => {
+        const previous = lastQueuedRecycle.current;
+        lastQueuedRecycle.current = { scope: queuedRecycleScope, pending: hasQueuedRecycle };
+        if (previous.scope === queuedRecycleScope && previous.pending && !hasQueuedRecycle && activeSpace?.id) {
+            refreshSpaceFileCounts(activeSpace.id);
+        }
+    }, [activeSpace?.id, hasQueuedRecycle, queuedRecycleScope, refreshSpaceFileCounts]);
     const folderPath = fileManager.currentPath;
     const unavailableFolderParentId = folderPath[folderPath.length - 1]?.id === urlFolderId
         ? folderPath[folderPath.length - 2]?.id
@@ -610,7 +632,7 @@ export default function Knowledge() {
         if (!sp) return;
         // Align with file-delete confirm (Figma "删除操作确认"): destructive variant.
         const ok = await confirm({
-            description: `${localize("com_knowledge.confirm_delete_space")}${localize("com_knowledge.delete_irreversible_warning")}`,
+            description: localize("com_knowledge.recycle.space_delete_warning"),
             variant: "destructive",
         });
         if (!ok) return;
@@ -929,8 +951,15 @@ export default function Knowledge() {
                             onCreateFolder={fileUpload.handleCreateFolder}
                             onDownloadFile={() => showToast({ message: localize("com_knowledge.start_download"), severity: NotificationSeverity.SUCCESS })}
                             onRenameFile={fileUpload.handleRenameFile}
-                            onDeleteFile={fileUpload.handleDeleteFile}
-                            onBatchDeleteFiles={fileUpload.handleBatchDelete}
+                            onDeleteFile={async (fileId) => {
+                                await fileUpload.handleDeleteFile(fileId);
+                                if (fileId) refreshSpaceFileCounts(activeSpace.id);
+                            }}
+                            onBatchDeleteFiles={async (ids) => {
+                                const accepted = await fileUpload.handleBatchDelete(ids);
+                                if (accepted) refreshSpaceFileCounts(activeSpace.id);
+                                return accepted;
+                            }}
                             onEditTags={fileUpload.handleEditTags}
                             onRetryFile={() => showToast({ message: localize("com_knowledge.retry_feature_dev"), severity: NotificationSeverity.INFO })}
                             currentPath={fileManager.currentPath}
@@ -952,6 +981,7 @@ export default function Knowledge() {
                             onCloseSearch={() => setKnowledgeSearchMode(false)}
                             onSelectionActiveChange={setFileSelectionActive}
                             onSelectedContentChange={setSelectedContent}
+                            onRecycleFilesChanged={() => refreshSpaceFileCounts(activeSpace.id)}
                         />
                         {/* Hide the AI dock during a mobile batch selection (the batch action bar
                             takes the bottom slot) and in search mode (the search page has no dock). */}

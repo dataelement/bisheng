@@ -12,6 +12,7 @@ export async function getPersonalTokenSettingApi(): Promise<PersonalTokenSetting
 export async function updatePersonalTokenSettingApi(data: {
   pat_enabled: boolean
   pat_ttl_days: number
+  write_enabled?: boolean
   data_scope: PersonalTokenDataScope
 }): Promise<PersonalTokenSetting> {
   return await axios.put("/api/v1/personal-tokens/settings", data)

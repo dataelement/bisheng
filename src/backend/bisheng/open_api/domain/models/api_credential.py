@@ -12,6 +12,7 @@ from bisheng.core.database.dialect_helpers import UPDATE_TIME_SERVER_DEFAULT, Js
 
 SERVICE_ACCOUNT_KEY_PREFIX = "bs-sak-"
 PERSONAL_TOKEN_PREFIX = "bs-pat-"
+PERSONAL_TOKEN_NAME = "Personal access token"
 KEY_SECRET_LENGTH = 43
 KEY_MASK_FILL = "********"
 

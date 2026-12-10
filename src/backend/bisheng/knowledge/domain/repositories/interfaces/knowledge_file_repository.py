@@ -24,6 +24,13 @@ class KnowledgeFileRepository(BaseRepository[KnowledgeFile, int], ABC):
         """Fetch files through an explicit tenant predicate for sensitive reads."""
         ...
 
+    async def list_open_space_items(
+        self, space_id: int, *, after_id: int, limit: int,
+        prefix: str | None, file_ids: list[int] | None, file_status: list[int],
+    ) -> list[KnowledgeFile]:
+        """Keyset page of descendant folders or exact file IDs in one space."""
+        ...
+
     async def get_user_metadata_by_knowledge_file_ids(
         self, knowledge_id: int, knowledge_file_ids: list[int]
     ) -> dict[int | None, list[dict[str, Any]] | None]:

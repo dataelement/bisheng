@@ -9,6 +9,7 @@ import {
     SheetTitle,
 } from "~/components/ui/Sheet";
 import { useLocalize } from "~/hooks";
+import { formatBytes } from "~/utils/files";
 
 import { buildFileChangeActionRows, summarizeBatchApprovalResult } from "../hooks/useFileChangeApproval";
 
@@ -93,6 +94,9 @@ export function FileChangeApprovalDetail({
                                 <h3 className="text-body font-medium text-text-1">
                                     {localize("com_approval_section_business_content")}
                                 </h3>
+                                {detail.action === "restore" && detail.fileSize != null && (
+                                    <DetailRow label={localize("com_knowledge.file_size")} value={formatBytes(detail.fileSize, 1, true)} />
+                                )}
                                 {rows.map((row) => (
                                     <DetailRow key={row.key} label={localize(rowLabelKeys[row.key])} value={row.value} />
                                 ))}

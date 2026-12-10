@@ -61,11 +61,13 @@ fake_asyncio_utils.run_async_task = MagicMock()
 sys.modules["bisheng.worker._asyncio_utils"] = fake_asyncio_utils
 
 from bisheng.core.context.tenant import current_tenant_id, get_current_tenant_id, set_current_tenant_id
+from bisheng.knowledge.domain.models.knowledge_space_file_change_request import KnowledgeSpaceFileChangeRequest
 from bisheng.knowledge.domain.services.knowledge_space_file_change_execution_coordinator import (
     ExecutionIdentity,
     ExecutionReconcileStatus,
     ExecutionStepContext,
 )
+from bisheng.knowledge.domain.services.knowledge_space_mutation_executor import MutationExecutionDelegated
 
 _BACKEND_ROOT = Path(__file__).resolve().parents[2]
 _WORKER_PATH = _BACKEND_ROOT / "bisheng" / "worker" / "knowledge" / "file_change_tasks.py"
@@ -527,6 +529,25 @@ async def test_recovery_coordinate_prepares_incomplete_generation_and_ignores_ol
 
     assert result == {"status": "ignored"}
     executor.prepare_execution.assert_awaited_once_with(request_id=41)
+    coordinator.load_identity_by_request.assert_not_awaited()
+    coordinator.dispatch_ready_steps.assert_not_awaited()
+
+
+async def test_coordinate_hands_delegated_mutation_off_without_dispatching_legacy_steps(worker, monkeypatch):
+    delegated = MutationExecutionDelegated(request=KnowledgeSpaceFileChangeRequest(), mode="trash_v1")
+    executor = SimpleNamespace(
+        prepare_execution=AsyncMock(return_value=delegated),
+        execute_delegated=AsyncMock(return_value="dispatched"),
+    )
+    coordinator = SimpleNamespace(load_identity_by_request=AsyncMock(), dispatch_ready_steps=AsyncMock())
+    monkeypatch.setattr(worker, "_build_execution_coordinator", lambda: coordinator)
+    monkeypatch.setattr(worker, "_build_mutation_executor", lambda: executor)
+
+    assert await worker._coordinate_execution_async(
+        tenant_id=23, request_id=41, execution_token=None,
+    ) == {"status": "dispatched"}
+
+    executor.execute_delegated.assert_awaited_once_with(delegated, execution_token=None)
     coordinator.load_identity_by_request.assert_not_awaited()
     coordinator.dispatch_ready_steps.assert_not_awaited()
 

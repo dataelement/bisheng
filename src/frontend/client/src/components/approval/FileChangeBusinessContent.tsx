@@ -3,6 +3,7 @@ import type {
   ApprovalTaskDetail,
 } from "~/api/approval";
 import { useLocalize } from "~/hooks";
+import { formatBytes } from "~/utils/files";
 
 import { FILE_CHANGE_SCENARIO_CODE } from "./approvalCenterFileChangeUtils";
 
@@ -20,6 +21,7 @@ const ACTION_KEYS = {
   delete: "com_knowledge.file_change_action_delete",
   move: "com_knowledge.file_change_action_move",
   rename: "com_knowledge.file_change_action_rename",
+  restore: "com_knowledge.file_change_action_restore",
   upload: "com_knowledge.file_change_action_upload",
 } as const;
 
@@ -96,6 +98,7 @@ export function buildFileChangeBusinessRows(
       relativePath !== resourceName ? relativePath : undefined,
     ],
   );
+  const fileSize = change.file_size ?? detailSnapshot.file_size;
 
   const rows: Array<BusinessContentRow | null> = [
     {
@@ -143,6 +146,12 @@ export function buildFileChangeBusinessRows(
       ? {
           label: localize("com_knowledge.file_change_target_path"),
           value: targetPath,
+        }
+      : null,
+    action === "restore" && typeof fileSize === "number" && Number.isFinite(fileSize)
+      ? {
+          label: localize("com_knowledge.sort_by_size_label"),
+          value: formatBytes(fileSize, 1, true),
         }
       : null,
   ];

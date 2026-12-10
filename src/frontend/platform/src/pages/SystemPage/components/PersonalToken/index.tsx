@@ -1,6 +1,7 @@
 import { bsConfirm } from "@/components/bs-ui/alertDialog/useConfirm"
 import { Badge } from "@/components/bs-ui/badge"
 import { Button, LoadButton } from "@/components/bs-ui/button"
+import { Checkbox } from "@/components/bs-ui/checkBox"
 import { Input } from "@/components/bs-ui/input"
 import { RadioGroup, RadioGroupItem } from "@/components/bs-ui/radio-group"
 import { Switch } from "@/components/bs-ui/switch"
@@ -35,6 +36,7 @@ export function PersonalToken() {
   const { t } = useTranslation()
   const [setting, setSetting] = useState<PersonalTokenSetting | null>(null)
   const [enabled, setEnabled] = useState(false)
+  const [writeEnabled, setWriteEnabled] = useState(false)
   const [ttlDays, setTtlDays] = useState(365)
   const [dataScope, setDataScope] = useState<PersonalTokenDataScope>("all_visible")
   const [saving, setSaving] = useState(false)
@@ -43,31 +45,33 @@ export function PersonalToken() {
   const list = useOpenApiList(fetchPage)
   const items = list.items
 
-  const load = useCallback(async () => {
-    const nextSetting = await captureAndAlertRequestErrorHoc(getPersonalTokenSettingApi())
-    if (!nextSetting) return
-    setSetting(nextSetting)
-    setEnabled(nextSetting.pat_enabled)
-    setTtlDays(nextSetting.pat_ttl_days)
-    setDataScope(nextSetting.data_scope)
+  const applySetting = useCallback((next: PersonalTokenSetting) => {
+    setSetting(next)
+    setEnabled(next.pat_enabled)
+    setWriteEnabled(next.pat_write_enabled)
+    setTtlDays(next.pat_ttl_days)
+    setDataScope(next.data_scope)
   }, [])
+
+  const load = useCallback(async () => {
+    const next = await captureAndAlertRequestErrorHoc(getPersonalTokenSettingApi())
+    if (next) applySetting(next)
+  }, [applySetting])
 
   useEffect(() => {
     void load()
   }, [load])
 
-  const applySetting = (next: PersonalTokenSetting) => {
-    setSetting(next)
-    setEnabled(next.pat_enabled)
-    setTtlDays(next.pat_ttl_days)
-    setDataScope(next.data_scope)
-  }
-
   const doSave = async () => {
     setSaving(true)
     try {
       const next = await captureAndAlertRequestErrorHoc(
-        updatePersonalTokenSettingApi({ pat_enabled: enabled, pat_ttl_days: ttlDays, data_scope: dataScope }),
+        updatePersonalTokenSettingApi({
+          pat_enabled: enabled,
+          pat_ttl_days: ttlDays,
+          data_scope: dataScope,
+          write_enabled: writeEnabled === setting?.pat_write_enabled ? undefined : writeEnabled,
+        }),
       )
       if (!next) return
 
@@ -132,6 +136,17 @@ export function PersonalToken() {
             <span>{t("openApiManagement.personalToken.ttlDays")}</span>
             <Input type="number" min={1} max={365} value={ttlDays} disabled={saving} onChange={(event) => setTtlDays(Number(event.target.value))} />
           </label>
+        </div>
+        <div className="mt-4 space-y-1 text-sm">
+          <label className="flex items-center gap-2">
+            <Checkbox
+              checked={writeEnabled}
+              disabled={!setting?.deployment_enabled || !enabled || saving}
+              onCheckedChange={(checked) => setWriteEnabled(checked === true)}
+            />
+            {t("openApiManagement.personalToken.writeEnabled")}
+          </label>
+          <p className="text-xs text-muted-foreground">{t("openApiManagement.personalToken.writeEnabledHint")}</p>
         </div>
         <div className="mt-4 space-y-2 text-sm">
           <p className="text-muted-foreground">{t("openApiManagement.personalToken.scopeModeLabel")}</p>

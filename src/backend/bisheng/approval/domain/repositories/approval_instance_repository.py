@@ -656,6 +656,9 @@ class ApprovalInstanceRepository:
                         detail={"reason": reason},
                     )
                 )
+                await cls.create_terminal_decision_event_in_session(
+                    session, instance=instance, decision="cancelled", operator_user_id=operator_user_id,
+                )
                 await cls.flush_decision_in_session(session)
             await session.refresh(instance)
         return instance

@@ -19,6 +19,7 @@ from bisheng.knowledge.domain.models.knowledge_space_file_change_execution_step 
 from bisheng.knowledge.domain.models.knowledge_space_file_change_request import (
     KnowledgeSpaceFileChangeAction,
     KnowledgeSpaceFileChangeExecutionState,
+    KnowledgeSpaceFileChangeRequest,
 )
 from bisheng.knowledge.domain.repositories.knowledge_space_file_change_execution_step_repository import (
     KnowledgeSpaceFileChangeExecutionStepRepository,
@@ -149,6 +150,14 @@ class MutationExecutionDispatch:
     deadline: datetime
 
 
+@dataclass(frozen=True, slots=True)
+class MutationExecutionDelegated:
+    """A business mutation whose durable operation is owned by another Knowledge service."""
+
+    request: KnowledgeSpaceFileChangeRequest
+    mode: str
+
+
 class KnowledgeSpaceMutationExecutor:
     """Durable F046 upload/rename/move mutation executor.
 
@@ -237,8 +246,10 @@ class KnowledgeSpaceMutationExecutor:
         self,
         *,
         request_id: int,
-    ) -> MutationExecutionCompleted | MutationExecutionDispatch:
+    ) -> MutationExecutionCompleted | MutationExecutionDispatch | MutationExecutionDelegated:
         """Persist the current generation without running external step effects."""
+
+        from bisheng.knowledge.domain.services.knowledge_space_recycle_approval import recycle_mode
 
         tenant_id = self._tenant_id()
         async with self.session_factory() as session:
@@ -248,6 +259,8 @@ class KnowledgeSpaceMutationExecutor:
             )
         if request is None:
             raise LookupError(f"F046 request not found: {request_id}")
+        if mode := recycle_mode(request.action_snapshot):
+            return MutationExecutionDelegated(request=request, mode=mode)
         payload_snapshot = {
             **dict(request.action_snapshot or {}),
             "action": str(request.action),
@@ -275,6 +288,13 @@ class KnowledgeSpaceMutationExecutor:
                 payload_snapshot=payload_snapshot,
             )
         raise NotImplementedError(f"F046 executor does not yet support action={request.action}")
+
+    async def execute_delegated(self, prepared: MutationExecutionDelegated, *, execution_token: str | None) -> str:
+        from bisheng.knowledge.domain.services.knowledge_space_recycle_approval import execute_recycle_approval
+
+        if execution_token and execution_token != prepared.request.execution_token:
+            return "ignored"
+        return await execute_recycle_approval(prepared.request, prepared.mode)
 
     async def fail_unstarted_request(self, *, request_id: int, failure_reason: str) -> bool:
         """Terminally fail a request that never began applying.

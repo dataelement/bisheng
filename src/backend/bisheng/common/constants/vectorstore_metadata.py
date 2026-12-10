@@ -1,5 +1,7 @@
 from bisheng.common.schemas.rag_schema import RagMetadataFieldSchema
 
+RECYCLE_INDEX_METADATA_KEY = "__bisheng_recycle"
+
 KNOWLEDGE_RAG_METADATA_SCHEMA = [
     RagMetadataFieldSchema(field_name="document_id", field_type="int64", kwargs={"nullable": False}),
     RagMetadataFieldSchema(field_name="document_name", field_type="text",

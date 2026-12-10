@@ -123,7 +123,10 @@ class KnowledgeSpaceFileChangeDecisionSubscriber:
                 )
                 self._validate_binding(row, event)
                 self._validate_recorded_event(row, event)
-                if row.execution_state != KnowledgeSpaceFileChangeExecutionState.QUEUED:
+                if (
+                    row.execution_state != KnowledgeSpaceFileChangeExecutionState.QUEUED
+                    and not self._recycle_already_dispatched(row)
+                ):
                     raise ApprovalDecisionPermanentError("file change queued state mismatch")
                 snapshot = deepcopy(row.result_snapshot or {})
                 snapshot["dispatch_state"] = self._DISPATCHED
@@ -230,6 +233,10 @@ class KnowledgeSpaceFileChangeDecisionSubscriber:
                 return False, False
             if dispatch_state != cls._DISPATCH_PENDING:
                 raise ApprovalDecisionPermanentError("file change event dispatch state mismatch")
+            if cls._recycle_already_dispatched(row):
+                snapshot["dispatch_state"] = cls._DISPATCHED
+                row.result_snapshot = snapshot
+                return False, False
             if row.execution_state != KnowledgeSpaceFileChangeExecutionState.QUEUED:
                 raise ApprovalDecisionPermanentError("file change queued state mismatch")
             return True, False
@@ -247,6 +254,16 @@ class KnowledgeSpaceFileChangeDecisionSubscriber:
         if snapshot.get("cleanup_state") != cls._CLEANUP_PENDING:
             raise ApprovalDecisionPermanentError("file change event cleanup state mismatch")
         return False, True
+
+    @staticmethod
+    def _recycle_already_dispatched(row: KnowledgeSpaceFileChangeRequest) -> bool:
+        from bisheng.knowledge.domain.services.knowledge_space_recycle_approval import recycle_mode
+
+        return recycle_mode(row.action_snapshot) is not None and row.execution_state in {
+            KnowledgeSpaceFileChangeExecutionState.APPLYING,
+            KnowledgeSpaceFileChangeExecutionState.APPLIED,
+            KnowledgeSpaceFileChangeExecutionState.FAILED,
+        }
 
     @staticmethod
     def _validate_recorded_event(

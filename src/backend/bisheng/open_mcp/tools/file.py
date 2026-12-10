@@ -10,6 +10,11 @@ from bisheng.open_mcp.contracts import (
     KnowledgeFilesDeleteInput,
     KnowledgeFileUploadInput,
     OperationResult,
+    OpenRecycleIds,
+    OpenRecycleTrash,
+    RecycleListData,
+    RecycleListInput,
+    RecycleMutationData,
 )
 from bisheng.open_mcp.upload import prepared_upload
 
@@ -62,11 +67,33 @@ async def knowledge_files_delete(arguments: KnowledgeFilesDeleteInput):
     return OperationResult()
 
 
+async def list_space_recycle(arguments: RecycleListInput):
+    result = await application.list_space_recycle(request=application.current_request(), command=arguments)
+    return RecycleListData.model_validate(result)
+
+
+async def trash_space_items(arguments: OpenRecycleTrash):
+    result = await application.mutate_space_recycle(
+        request=application.current_request(), command=arguments, restore=False,
+    )
+    return RecycleMutationData.model_validate(result)
+
+
+async def restore_space_items(arguments: OpenRecycleIds):
+    result = await application.mutate_space_recycle(
+        request=application.current_request(), command=arguments, restore=True,
+    )
+    return RecycleMutationData.model_validate(result)
+
+
 FILE_HANDLERS = {
     "bisheng_knowledge_file_upload": knowledge_file_upload,
     "bisheng_knowledge_file_list": knowledge_file_list,
     "bisheng_knowledge_file_delete": knowledge_file_delete,
     "bisheng_knowledge_files_delete": knowledge_files_delete,
+    "bisheng_knowledge_recycle_list": list_space_recycle,
+    "bisheng_knowledge_recycle_trash": trash_space_items,
+    "bisheng_knowledge_recycle_restore": restore_space_items,
 }
 
 

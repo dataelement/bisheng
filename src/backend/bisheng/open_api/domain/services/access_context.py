@@ -77,6 +77,13 @@ async def open_api_access_context(
             if not tenant_policy.enabled:
                 raise PersonalTokenDisabledError()
             pat_data_scope = tenant_policy.data_scope
+            if marker is not None and marker.scope == "knowledge:write" and (
+                not marker.allow_personal_write or not tenant_policy.write_enabled
+            ):
+                raise OpenApiScopeMissingError(required="knowledge:write")
+            if marker is not None and marker.scope is None and principal.has_scope("knowledge:write"):
+                if not tenant_policy.write_enabled:
+                    principal = principal.model_copy(update={"scopes": principal.scopes - {"knowledge:write"}})
 
         if marker is None:
             raise OpenApiEndpointUnregisteredError()

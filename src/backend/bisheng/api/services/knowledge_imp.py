@@ -1,6 +1,8 @@
 import json
 import os
 import re
+from contextlib import ExitStack
+from functools import partial
 from typing import Any
 
 import aiofiles
@@ -43,6 +45,11 @@ from bisheng.knowledge.domain.models.knowledge_file import (
 )
 from bisheng.knowledge.domain.schemas.knowledge_rag_schema import QAKnowledgeMetadata
 from bisheng.knowledge.domain.services.knowledge_space_auto_tag_service import KnowledgeSpaceAutoTagService
+from bisheng.knowledge.domain.services.knowledge_space_recycle_index import (
+    RecycleIndexWriteBlocked,
+    prepare_index_documents,
+    protected_index_file,
+)
 from bisheng.knowledge.domain.services.knowledge_utils import KnowledgeUtils
 from bisheng.knowledge.rag.knowledge_file_pipeline import KnowledgeFilePipeline
 from bisheng.llm.domain.services import LLMService
@@ -165,17 +172,21 @@ def delete_minio_files(file: KnowledgeFile):
 def delete_knowledge_file_vectors(file_ids: list[int], clear_minio: bool = True):
     """Delete Knowledge File Information"""
     knowledge_files = KnowledgeFileDao.select_list(file_ids=file_ids)
+    if not knowledge_files:
+        return True
 
     knowledge_ids = [file.knowledge_id for file in knowledge_files]
     knowledges = KnowledgeDao.get_list_by_ids(knowledge_ids)
     if len(knowledges) > 1:
         raise KnowledgeFileDeleteError()
     knowledge = knowledges[0]
-    delete_vector_files(file_ids, knowledge)
-
-    if clear_minio:
-        for file in knowledge_files:
-            delete_minio_files(file)
+    with ExitStack() as locks:
+        for file_id in sorted({file.id for file in knowledge_files}):
+            locks.enter_context(protected_index_file(knowledge, file_id))
+        delete_vector_files(file_ids, knowledge)
+        if clear_minio:
+            for file in knowledge_files:
+                delete_minio_files(file)
     return True
 
 
@@ -217,6 +228,10 @@ def addEmbedding(
                 preview_cache_key=preview_cache_key,
                 need_thumbnail=knowledge_info.type == KnowledgeTypeEnum.SPACE.value,
                 vector_store=[vector_client, es_client],
+                before_publish=(
+                    partial(prepare_index_documents, knowledge_info, db_file.id)
+                    if knowledge_info.type == KnowledgeTypeEnum.SPACE.value else None
+                ),
             )
             pipeline_result = knowledge_file_pipeline.run()
             # A parse that produced nothing is a FAILED parse, not a successful
@@ -294,6 +309,11 @@ def addEmbedding(
                     documents=pipeline_result.documents,
                 )
             status = "success"
+        except RecycleIndexWriteBlocked:
+            # Keep the original parse pending so a subsequent restore can resume it.
+            logger.info("Index publication deferred by recycle operation for file_id={}", db_file.id)
+            db_file.status = KnowledgeFileStatus.WAITING.value
+            status = "deferred"
         except EtlException as e:
             logger.exception(f"process_file_fail file_id={db_file.id} file_name={db_file.file_name}")
             db_file.parse_type = ParseType.ETL4LM.value
@@ -320,16 +340,17 @@ def addEmbedding(
         finally:
             logger.info(f"process_file_end file_id={db_file.id} file_name={db_file.file_name}")
             KnowledgeFileDao.update(db_file)
-            telemetry_service.log_event_sync(
-                user_id=db_file.user_id,
-                event_type=BaseTelemetryTypeEnum.FILE_PARSE,
-                trace_id=trace_id_var.get(),
-                event_data=FileParseEventData(
-                    parse_type=db_file.parse_type, status=status, app_type=ApplicationTypeEnum.KNOWLEDGE_BASE
-                ),
-            )
+            if status != "deferred":
+                telemetry_service.log_event_sync(
+                    user_id=db_file.user_id,
+                    event_type=BaseTelemetryTypeEnum.FILE_PARSE,
+                    trace_id=trace_id_var.get(),
+                    event_data=FileParseEventData(
+                        parse_type=db_file.parse_type, status=status, app_type=ApplicationTypeEnum.KNOWLEDGE_BASE
+                    ),
+                )
 
-            if callback:
+            if callback and status != "deferred":
                 inp = {
                     "file_name": db_file.file_name,
                     "file_status": db_file.status,

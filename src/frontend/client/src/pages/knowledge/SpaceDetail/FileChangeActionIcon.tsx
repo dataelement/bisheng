@@ -12,6 +12,7 @@ const ACTION_ICONS: Record<FileChangeAction, typeof Outlined.Upload> = {
     rename: Outlined.Edit,
     move: Outlined.MoveToFolder,
     delete: Outlined.Delete,
+    restore: Outlined.Refresh,
 };
 
 interface FileChangeActionIconProps {

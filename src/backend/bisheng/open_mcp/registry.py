@@ -184,6 +184,24 @@ TOOL_DEFINITIONS = (
         contracts.OperationResult,
         _annotations(read_only=False, destructive=True, idempotent=True),
     ),
+    McpToolDefinition(
+        "bisheng_knowledge_recycle_list", "查询空间回收站", "仅查询当前身份有删除权限的回收项。",
+        "GET", "/api/v2/filelib/recycle_bin", "knowledge:read", frozenset({"S", "D"}), True,
+        contracts.RecycleListInput, contracts.RecycleListData,
+        _annotations(read_only=True, destructive=False, idempotent=True),
+    ),
+    McpToolDefinition(
+        "bisheng_knowledge_recycle_trash", "移入空间回收站", "将员工确认的文件或文件夹移入回收站。",
+        "POST", "/api/v2/filelib/recycle_bin/trash", "knowledge:write", frozenset({"S", "D"}), True,
+        contracts.OpenRecycleTrash, contracts.RecycleMutationData,
+        _annotations(read_only=False, destructive=True, idempotent=False),
+    ),
+    McpToolDefinition(
+        "bisheng_knowledge_recycle_restore", "恢复回收站项目", "将员工确认的回收项恢复到原目录。",
+        "POST", "/api/v2/filelib/recycle_bin/restore", "knowledge:write", frozenset({"S", "D"}), True,
+        contracts.OpenRecycleIds, contracts.RecycleMutationData,
+        _annotations(read_only=False, destructive=False, idempotent=False),
+    ),
 )
 
 TOOL_REGISTRY = {definition.name: definition for definition in TOOL_DEFINITIONS}

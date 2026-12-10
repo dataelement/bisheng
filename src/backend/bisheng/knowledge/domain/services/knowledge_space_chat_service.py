@@ -585,6 +585,8 @@ class KnowledgeSpaceChatService:
             }
             if base_milvus_expr:
                 milvus_kwargs["expr"] = base_milvus_expr
+            if index_filter.recycle_aware:
+                milvus_kwargs["consistency_level"] = "Strong"
             es_kwargs: dict[str, Any] = {"k": base_k * multiplier}
             if base_es_filter:
                 es_kwargs["filter"] = base_es_filter
@@ -1135,6 +1137,8 @@ class KnowledgeSpaceChatService:
             keyword_kwargs: dict[str, Any] = {"k": 100 * multiplier}
             if index_filter.milvus_expr:
                 vector_kwargs["expr"] = index_filter.milvus_expr
+            if index_filter.recycle_aware:
+                vector_kwargs["consistency_level"] = "Strong"
             if index_filter.es_filter:
                 keyword_kwargs["filter"] = deepcopy(index_filter.es_filter)
             async with projection_lock:

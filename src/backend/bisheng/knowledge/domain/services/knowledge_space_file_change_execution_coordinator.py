@@ -555,6 +555,10 @@ class KnowledgeSpaceFileChangeExecutionCoordinator:
         request: KnowledgeSpaceFileChangeRequest,
         steps: Sequence[KnowledgeSpaceFileChangeExecutionStep],
     ) -> bool:
+        from bisheng.knowledge.domain.services.knowledge_space_recycle_approval import recycle_mode
+
+        if recycle_mode(request.action_snapshot) is not None:
+            return (request.result_snapshot or {}).get("recycle_completed") is True
         required_codes = cls._required_step_codes(request.action)
         by_code = {step.step_code: step for step in steps}
         if not cls._all_succeeded(by_code, required_codes):

@@ -67,3 +67,25 @@ class RetrieveChunk(BaseModel):
 class RetrieveResp(BaseModel):
     chunks: list[RetrieveChunk]
     total: int
+
+
+class OpenSpaceFolderCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    name: str = Field(min_length=1, max_length=200)
+    parent_id: int | None = Field(default=None, gt=0)
+
+
+class OpenSpaceTagCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    tag_name: str = Field(min_length=1, max_length=100)
+
+
+class OpenSpaceFileTags(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    knowledge_id: int = Field(gt=0)
+    file_id: int = Field(gt=0)
+    tag_ids: list[int] = Field(max_length=100)
+    expected_tag_ids: list[int] | None = Field(default=None, max_length=500)

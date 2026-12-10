@@ -10,6 +10,7 @@ from bisheng.common.services.config_service import settings
 from bisheng.core.context.tenant import get_current_tenant_id
 from bisheng.database.models.audit_log import AuditLogDao
 from bisheng.open_api.domain.models.api_credential import (
+    PERSONAL_TOKEN_NAME,
     REVOKE_REASON_MANUAL,
     REVOKE_REASON_REGENERATED,
     SUBJECT_KIND_NATURAL_PERSON,
@@ -28,7 +29,6 @@ from bisheng.open_api.domain.services.credential_service import CredentialServic
 from bisheng.open_api.domain.services.tenant_setting_service import TenantSettingService
 
 PERSONAL_TOKEN_SCOPE = "knowledge:read"
-PERSONAL_TOKEN_NAME = "Personal access token"
 
 # A personal token occupies one slot per purpose. Issuing one purpose revokes
 # only the previous token of that purpose, so the token the employee signs for
@@ -112,13 +112,16 @@ class PersonalTokenService:
             action=f"{audit_prefix}.regenerate",
             purpose=purpose,
         )
+        scopes = [PERSONAL_TOKEN_SCOPE]
+        if purpose == TOKEN_PURPOSE_SELF and setting.pat_write_enabled:
+            scopes.append("knowledge:write")
         issued = await CredentialService.issue(
             tenant_id=tenant_id,
             subject_kind=SUBJECT_KIND_NATURAL_PERSON,
             subject_id=user_id,
             request=KeyIssueRequest(
                 name=PURPOSE_TOKEN_NAMES[purpose],
-                scopes=[PERSONAL_TOKEN_SCOPE],
+                scopes=scopes,
                 expires_at=datetime.now() + timedelta(days=ttl_days),
             ),
             created_by=operator.user_id,

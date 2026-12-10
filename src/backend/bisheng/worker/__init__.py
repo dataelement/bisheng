@@ -53,6 +53,11 @@ from bisheng.worker.knowledge.knowledge_chat_history_retention import (
 )
 from bisheng.worker.knowledge.move_worker import migrate_file_vectors
 from bisheng.worker.knowledge.qa import copy_qa_knowledge_celery, insert_qa_celery, rebuild_qa_knowledge_celery
+from bisheng.worker.knowledge.recycle_tasks import (
+    process_space_recycle_entry as process_space_recycle_entry,
+    sweep_expired_space_recycle as sweep_expired_space_recycle,
+    sweep_pending_space_recycle as sweep_pending_space_recycle,
+)
 from bisheng.worker.knowledge.rebuild_knowledge_worker import rebuild_knowledge_celery, rebuild_knowledge_file_chunk
 from bisheng.worker.knowledge.scheduler import (
     reconcile_file_scheduler_task,

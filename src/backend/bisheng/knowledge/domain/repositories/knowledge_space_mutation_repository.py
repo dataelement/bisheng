@@ -182,6 +182,10 @@ class KnowledgeSpaceMutationRepository:
         )
         if root is None or not self._resource_type_matches(root, resource_type):
             raise LookupError(f"F046 move resource not found: {resource_id}")
+        from bisheng.knowledge.domain.repositories import knowledge_space_recycle_repository as recycle
+
+        if await recycle.move_overlaps_recycle(self.session, tenant_id, root, cross_space=source_space_id != target_space_id):
+            raise ValueError("The selected item or subtree is in the recycle bin")
         if source_path is not None and self._path(root.file_level_path) != self._path(source_path):
             raise ValueError("F046 move source path changed after approval")
         if source_level is not None and int(root.level or 0) != int(source_level):
@@ -660,6 +664,12 @@ class KnowledgeSpaceMutationRepository:
         )
         if root is None:
             raise LookupError("F046 move resource disappeared before cutover")
+        from bisheng.knowledge.domain.repositories import knowledge_space_recycle_repository as recycle
+
+        if await recycle.move_overlaps_recycle(
+            self.session, tenant_id, root, cross_space=root.knowledge_id != manifest["target_space_id"],
+        ):
+            raise ValueError("The selected item or subtree is in the recycle bin")
         if int(root.file_type) == FileType.DIR.value and await self._folder_move_name_conflicts(
             tenant_id=tenant_id,
             target_space_id=int(manifest["target_space_id"]),

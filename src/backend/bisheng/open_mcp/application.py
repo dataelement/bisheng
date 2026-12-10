@@ -15,11 +15,14 @@ from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 
 from bisheng.api.v1.schemas import ExcelRule, KnowledgeFileOne, KnowledgeFileProcess
+from bisheng.bootstrap.open_api_knowledge import legacy_delete_knowledge_files, open_recycle_results
 from bisheng.common.errcode.http_error import NotFoundError, UnAuthorizedError
 from bisheng.common.errcode.knowledge import KnowledgeTypeNotSupportedError
+from bisheng.common.errcode.knowledge_space import SpaceNotFoundError
 from bisheng.common.errcode.open_api import OpenApiAuthDependencyUnavailableError
 from bisheng.common.errcode.permission import PermissionServiceUnavailableError
 from bisheng.common.errcode.tenant_fga import PermissionBackendUnavailableError
+from bisheng.core.context.tenant import get_current_tenant_id
 from bisheng.core.database import get_async_db_session
 from bisheng.knowledge.domain.models.knowledge import (
     AuthTypeEnum,
@@ -39,7 +42,7 @@ from bisheng.knowledge.domain.services.knowledge_service import KnowledgeService
 from bisheng.knowledge.domain.services.knowledge_space_chat_service import KnowledgeSpaceChatService
 from bisheng.knowledge.domain.services.knowledge_space_service import KnowledgeSpaceService
 from bisheng.open_endpoints.domain.schemas.filelib import RetrieveChunk, RetrieveReq, RetrieveResp
-from bisheng.open_endpoints.domain.utils import get_open_api_operator, get_open_api_operator_async
+from bisheng.open_endpoints.domain.utils import get_open_api_operator_async
 from bisheng.open_mcp.auth import get_current_mcp_scope
 from bisheng.role.domain.services.quota_service import QuotaService
 
@@ -340,8 +343,33 @@ async def list_knowledge_files(*, request: Request, command, version_repo, doc_r
 
 
 async def delete_knowledge_files(*, request: Request, file_ids: list[int]) -> None:
-    login_user = get_open_api_operator()
-    await run_in_threadpool(KnowledgeService.delete_knowledge_file, request, login_user, file_ids)
+    await legacy_delete_knowledge_files(request, await get_open_api_operator_async(), file_ids)
+
+
+async def _recycle_owner(request: Request, space_id: int):
+    operator = await get_open_api_operator_async()
+    tenant_id = get_current_tenant_id()
+    space = await KnowledgeDao.aquery_by_id(space_id)
+    if (
+        tenant_id is None or operator.tenant_id != tenant_id or space is None
+        or space.tenant_id != tenant_id or space.type != KnowledgeTypeEnum.SPACE.value
+    ):
+        raise SpaceNotFoundError()
+    return _space_service(request, operator, None, None)
+
+
+async def list_space_recycle(*, request: Request, command):
+    from bisheng.knowledge.domain.services.knowledge_space_recycle_service import KnowledgeSpaceRecycleService
+
+    owner = await _recycle_owner(request, command.knowledge_id)
+    return await KnowledgeSpaceRecycleService(owner).list_items(
+        command.knowledge_id, keyword=command.keyword, page_size=command.page_size, cursor=command.cursor,
+    )
+
+
+async def mutate_space_recycle(*, request: Request, command, restore: bool):
+    owner = await _recycle_owner(request, command.knowledge_id)
+    return await open_recycle_results(owner, command, restore=restore)
 
 
 __all__ = [

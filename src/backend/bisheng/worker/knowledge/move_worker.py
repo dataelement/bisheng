@@ -24,11 +24,17 @@ from bisheng.core.logger import trace_id_var
 from bisheng.knowledge.domain.knowledge_rag import KnowledgeRag
 from bisheng.knowledge.domain.models.knowledge import Knowledge, KnowledgeDao
 from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFile, KnowledgeFileDao, KnowledgeFileStatus
+from bisheng.knowledge.domain.services.knowledge_space_recycle_index import (
+    RecycleIndexWriteBlocked,
+    ensure_space_index_writable_sync,
+    milvus_metadata_from_es,
+    protected_index_file,
+)
 from bisheng.worker.knowledge.rebuild_knowledge_worker import get_all_es_chunks
 from bisheng.worker.main import bisheng_celery
 
 
-@bisheng_celery.task(acks_late=True)
+@bisheng_celery.task(acks_late=True, max_retries=None)
 def migrate_file_vectors(file_id: int, source_space_id: int):
     """Move one file's retrieval data from ``source_space_id`` to its current space."""
     trace_id_var.set(f"migrate_file_vectors_{file_id}")
@@ -53,9 +59,16 @@ def migrate_file_vectors(file_id: int, source_space_id: int):
         return
 
     try:
-        _migrate_one_file(db_file, source_space, target_space)
-        KnowledgeFileDao.update_file_status([file_id], KnowledgeFileStatus.SUCCESS)
+        with protected_index_file(target_space, file_id):
+            ensure_space_index_writable_sync(source_space)
+            current = KnowledgeFileDao.query_by_id_sync(file_id)
+            if not current or current.knowledge_id != target_space.id:
+                return
+            _migrate_one_file(current, source_space, target_space)
+            KnowledgeFileDao.update_file_status([file_id], KnowledgeFileStatus.SUCCESS)
         logger.info("migrate_file_vectors done file_id={} -> space={}", file_id, target_space.id)
+    except RecycleIndexWriteBlocked as exc:
+        raise migrate_file_vectors.retry(countdown=15, exc=exc)
     except BaseErrorCode as e:
         KnowledgeFileDao.update_file_status([file_id], KnowledgeFileStatus.FAILED, e.to_json_str())
     except Exception as e:
@@ -91,7 +104,7 @@ def _migrate_one_file(db_file: KnowledgeFile, source_space: Knowledge, target_sp
     # Write into the target space (re-embeds with the target space's model).
     target_milvus = KnowledgeRag.init_knowledge_milvus_vectorstore_sync(db_file.user_id, knowledge=target_space)
     target_es = KnowledgeRag.init_knowledge_es_vectorstore_sync(target_space)
-    target_milvus.add_texts(texts=texts, metadatas=metadatas)
+    target_milvus.add_texts(texts=texts, metadatas=[milvus_metadata_from_es(metadata) for metadata in metadatas])
     target_es.add_texts(texts=texts, metadatas=metadatas)
 
     # Delete the source-space copies (idempotent by document_id == file_id).

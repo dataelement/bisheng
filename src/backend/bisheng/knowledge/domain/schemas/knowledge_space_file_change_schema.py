@@ -19,6 +19,7 @@ class FileChangeAction(StrEnum):
     RENAME = "rename"
     MOVE = "move"
     DELETE = "delete"
+    RESTORE = "restore"
 
 
 class FileChangeResourceType(StrEnum):
@@ -30,6 +31,7 @@ class FileChangeResourceType(StrEnum):
 class FileChangeDecision(StrEnum):
     DIRECT = "direct"
     PENDING = "pending"
+    QUEUED = "queued"
     INVALID = "invalid"
 
 
@@ -154,10 +156,12 @@ class FileBatchRenameReq(_FileChangeInput):
 
 
 class FileMutationResult(_FileChangeOutput):
-    decision: Literal[FileChangeDecision.DIRECT, FileChangeDecision.PENDING]
+    decision: FileChangeDecision
     approval_instance_id: int | None = None
     change_request_id: int | None = None
     resource: dict[str, Any] | None = None
+    error_code: int | None = None
+    error_message: str | None = None
 
 
 class FileMutationItemResult(_FileChangeOutput):
@@ -192,6 +196,7 @@ class FileMoveMutationResp(_FileChangeOutput):
 class FileBatchDeleteMutationResp(_FileChangeOutput):
     deleted: list[ResourceMutationItemResult] = Field(default_factory=list)
     pending: list[ResourceMutationItemResult] = Field(default_factory=list)
+    queued: list[ResourceMutationItemResult] = Field(default_factory=list)
     invalid: list[ResourceMutationItemResult] = Field(default_factory=list)
 
 
@@ -203,7 +208,7 @@ class FileBatchRenameMutationResp(_FileChangeOutput):
 
 class FileChangeApprovalView(_FileChangeOutput):
     status: FileChangeApprovalStatus
-    action: Literal[FileChangeAction.RENAME, FileChangeAction.MOVE, FileChangeAction.DELETE]
+    action: Literal[FileChangeAction.RENAME, FileChangeAction.MOVE, FileChangeAction.DELETE, FileChangeAction.RESTORE]
     instance_id: int
     request_id: int
     can_approve: bool

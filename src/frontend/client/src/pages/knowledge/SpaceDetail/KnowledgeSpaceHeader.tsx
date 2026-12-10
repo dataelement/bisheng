@@ -1,6 +1,7 @@
 import { CircleHelp, FolderPlus, FolderUp, Link2 } from "lucide-react";
 import { Outlined } from "bisheng-icons";
 import { KnowledgeSpace, SpaceRole, VisibilityType } from "~/api/knowledge";
+import { Button } from "~/components/ui/Button";
 import { cn } from "~/utils";
 import {
     DropdownMenu,
@@ -56,6 +57,7 @@ interface KnowledgeSpaceHeaderProps {
     canBatchMove?: boolean;
     onGoKnowledgeSquare?: () => void;
     canShareSpace?: boolean;
+    onOpenRecycleBin?: () => void;
     /** Batch approve/reject/withdraw entries for the selected pending-upload files. */
     pendingSelectedCount?: number;
     /** Selected pending uploads the viewer may decide (gates 同意/拒绝). */
@@ -100,6 +102,7 @@ export function KnowledgeSpaceHeader({
     onBatchMove,
     canBatchMove = false,
     canShareSpace = false,
+    onOpenRecycleBin,
     versionManagementEnabled = false,
     hasSimilarSelected = false,
     onProcessSimilar,
@@ -401,6 +404,32 @@ export function KnowledgeSpaceHeader({
                             />
                         )}
                         {batchAndAddActions}
+                        {onOpenRecycleBin && (
+                            <DropdownMenu>
+                                <Tooltip>
+                                    <TooltipTrigger asChild>
+                                        <DropdownMenuTrigger asChild>
+                                            <Button
+                                                color="default"
+                                                variant="outlined"
+                                                iconOnly
+                                                aria-label={localize("com_knowledge.more")}
+                                            >
+                                                <Outlined.More />
+                                            </Button>
+                                        </DropdownMenuTrigger>
+                                    </TooltipTrigger>
+                                    <TooltipContent>{localize("com_knowledge.more")}</TooltipContent>
+                                </Tooltip>
+                                <ActionMenuContent align="end">
+                                    <ActionMenuItem
+                                        icon={<Outlined.Delete />}
+                                        label={localize("com_knowledge.recycle.title")}
+                                        onClick={onOpenRecycleBin}
+                                    />
+                                </ActionMenuContent>
+                            </DropdownMenu>
+                        )}
                     </div>
         </div>
         </div>

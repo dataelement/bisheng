@@ -6,14 +6,24 @@ from bisheng.common.errcode.http_error import ServerError
 from bisheng.common.errcode.knowledge import KnowledgeFileFailedError
 from bisheng.core.logger import trace_id_var
 from bisheng.knowledge.domain.knowledge_rag import KnowledgeRag
-from bisheng.knowledge.domain.models.knowledge import Knowledge, KnowledgeDao, KnowledgeState
+from bisheng.knowledge.domain.models.knowledge import Knowledge, KnowledgeDao, KnowledgeState, KnowledgeTypeEnum
 from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFile, KnowledgeFileDao, KnowledgeFileStatus
 from bisheng.knowledge.domain.services.knowledge_service import KnowledgeService
+from bisheng.knowledge.domain.services.knowledge_space_recycle_index import (
+    IndexFileLockBusy,
+    RecycleIndexWriteBlocked,
+    ensure_space_index_writable_sync,
+    ensure_space_rebuild_ready_sync,
+    index_file_lock_sync,
+    index_space_rebuild_lock_sync,
+    milvus_metadata_from_es,
+    protected_index_file,
+)
 from bisheng.llm.domain import LLMService
 from bisheng.worker.main import bisheng_celery
 
 
-@bisheng_celery.task(acks_late=True)
+@bisheng_celery.task(acks_late=True, max_retries=None)
 def rebuild_knowledge_celery(knowledge_id: int, new_model_id: int, invoke_user_id: int) -> str:
     """
     Asynchronous task to rebuild knowledge base
@@ -35,57 +45,22 @@ def rebuild_knowledge_celery(knowledge_id: int, new_model_id: int, invoke_user_i
             logger.error(f"knowledge_id={knowledge_id} not found")
             return f"knowledge {knowledge_id} not found"
 
-        # 1. according knowledge_id Found knowledgefile All in the tablestatus=2Andstatus=4File, put thestatusto4
-        files = KnowledgeFileDao.get_files_by_multiple_status(
-            knowledge_id, [KnowledgeFileStatus.SUCCESS.value, KnowledgeFileStatus.REBUILDING.value]
-        )
-        # 2. According to thecollection_namewentmilvusDelete Vector Store in
-        KnowledgeService.delete_knowledge_file_in_vector(knowledge=knowledge, del_es=False)
+        if getattr(knowledge, "type", None) != KnowledgeTypeEnum.SPACE.value:
+            return _rebuild_knowledge(knowledge, new_model_id, invoke_user_id)
 
-        if not files:
-            logger.info(f"knowledge_id={knowledge_id} has no success files")
-            # Directly update knowledge base status to success
-            knowledge.state = KnowledgeState.PUBLISHED.value
-            KnowledgeDao.update_one(knowledge)
-            return f"knowledge {knowledge_id} rebuild completed (no files)"
+        with index_space_rebuild_lock_sync(knowledge):
+            knowledge = KnowledgeDao.query_by_id(knowledge_id)
+            if not knowledge or knowledge.state == KnowledgeState.PUBLISHED.value:
+                return f"knowledge {knowledge_id} has no rebuild pending"
+            try:
+                ensure_space_index_writable_sync(knowledge)
+            except RecycleIndexWriteBlocked:
+                return f"knowledge {knowledge_id} is being deleted"
+            ensure_space_rebuild_ready_sync(knowledge)
+            return _rebuild_knowledge(knowledge, new_model_id, invoke_user_id)
 
-        # Updating file status to rebuild in progress
-        file_ids = [f.id for f in files]
-        KnowledgeFileDao.update_status_bulk(file_ids, KnowledgeFileStatus.REBUILDING)
-
-        logger.info(f"Updated {len(files)} files to rebuilding status")
-
-        # 3. accordingindex_nameFROMesGot it inchunkinformation, reembeddingInsertmilvus
-        success_files, failed_files = _rebuild_embeddings(knowledge, files, new_model_id, invoke_user_id)
-
-        # 4. Update file status
-        KnowledgeFileDao.update_status_bulk(success_files, KnowledgeFileStatus.SUCCESS)
-
-        for file_id in failed_files:
-            file = next((f for f in files if f.id == file_id), None)
-            if file:
-                file.status = KnowledgeFileStatus.FAILED.value
-                file.remark = KnowledgeFileFailedError(data={"exception": "rebuild error"}).to_json_str()
-                KnowledgeFileDao.update(file)
-
-        # 5. Release the container; the failure lives on the files that failed.
-        # Marking the whole knowledge FAILED existed to drive a later automatic
-        # rebuild, which no longer happens — a failed file is recovered by
-        # re-parsing it. All that flag does now is take the entire knowledge
-        # down: permission targets require PUBLISHED, so a single bad file made
-        # the space unreachable and reported it as "invalid resource type or ID".
-        if failed_files:
-            # DeleteesIndex andmilvusCollections to avoid data inconsistencies
-            _delete_es_files(knowledge, failed_files)
-            logger.error(f"knowledge_id={knowledge_id} rebuild failed, failed_files={failed_files}")
-        else:
-            logger.info(f"knowledge_id={knowledge_id} rebuild completed successfully")
-
-        knowledge.state = KnowledgeState.PUBLISHED.value
-        KnowledgeDao.update_one(knowledge)
-
-        return f"knowledge {knowledge_id} rebuild completed"
-
+    except RecycleIndexWriteBlocked as exc:
+        raise rebuild_knowledge_celery.retry(countdown=15, exc=exc)
     except Exception as e:
         logger.exception(f"rebuild_knowledge_celery error: {e!s}")
         # Leave the knowledge usable rather than stranding it in REBUILDING: the
@@ -102,6 +77,60 @@ def rebuild_knowledge_celery(knowledge_id: int, new_model_id: int, invoke_user_i
         raise e
 
 
+def _rebuild_knowledge(knowledge: Knowledge, new_model_id: int, invoke_user_id: int) -> str:
+    knowledge_id = knowledge.id
+    # 1. according knowledge_id Found knowledgefile All in the tablestatus=2Andstatus=4File, put thestatusto4
+    files = KnowledgeFileDao.get_files_by_multiple_status(
+        knowledge_id, [KnowledgeFileStatus.SUCCESS.value, KnowledgeFileStatus.REBUILDING.value]
+    )
+    # 2. According to thecollection_namewentmilvusDelete Vector Store in
+    KnowledgeService.delete_knowledge_file_in_vector(knowledge=knowledge, del_es=False)
+
+    if not files:
+        logger.info(f"knowledge_id={knowledge_id} has no success files")
+        # Directly update knowledge base status to success
+        knowledge.state = KnowledgeState.PUBLISHED.value
+        KnowledgeDao.update_one(knowledge)
+        return f"knowledge {knowledge_id} rebuild completed (no files)"
+
+    # Updating file status to rebuild in progress
+    file_ids = [f.id for f in files]
+    KnowledgeFileDao.update_status_bulk(file_ids, KnowledgeFileStatus.REBUILDING)
+
+    logger.info(f"Updated {len(files)} files to rebuilding status")
+
+    # 3. accordingindex_nameFROMesGot it inchunkinformation, reembeddingInsertmilvus
+    success_files, failed_files = _rebuild_embeddings(knowledge, files, new_model_id, invoke_user_id)
+
+    # 4. Update file status
+    KnowledgeFileDao.update_status_bulk(success_files, KnowledgeFileStatus.SUCCESS)
+
+    for file_id in failed_files:
+        file = next((f for f in files if f.id == file_id), None)
+        if file:
+            file.status = KnowledgeFileStatus.FAILED.value
+            file.remark = KnowledgeFileFailedError(data={"exception": "rebuild error"}).to_json_str()
+            KnowledgeFileDao.update(file)
+
+    # 5. Release the container; the failure lives on the files that failed.
+    # Marking the whole knowledge FAILED existed to drive a later automatic
+    # rebuild, which no longer happens — a failed file is recovered by
+    # re-parsing it. All that flag does now is take the entire knowledge
+    # down: permission targets require PUBLISHED, so a single bad file made
+    # the space unreachable and reported it as "invalid resource type or ID".
+    if failed_files:
+        # DeleteesIndex andmilvusCollections to avoid data inconsistencies
+        _delete_es_files(knowledge, failed_files)
+        logger.error(f"knowledge_id={knowledge_id} rebuild failed, failed_files={failed_files}")
+    else:
+        logger.info(f"knowledge_id={knowledge_id} rebuild completed successfully")
+
+    knowledge.state = KnowledgeState.PUBLISHED.value
+    KnowledgeDao.update_one(knowledge)
+
+    return f"knowledge {knowledge_id} rebuild completed"
+
+
 def _delete_es_files(knowledge: Knowledge, file_ids: list[int]):
     """DeleteESFile data in"""
     try:
@@ -113,8 +142,13 @@ def _delete_es_files(knowledge: Knowledge, file_ids: list[int]):
             return
 
         for file_id in file_ids:
-            delete_query = {"query": {"match": {"metadata.document_id": file_id}}}
-            response = es_client.client.delete_by_query(index=index_name, body=delete_query)
+            try:
+                with protected_index_file(knowledge, file_id):
+                    delete_query = {"query": {"match": {"metadata.document_id": file_id}}}
+                    response = es_client.client.delete_by_query(index=index_name, body=delete_query)
+            except RecycleIndexWriteBlocked:
+                # A recycle entry still needs the old chunks for recovery.
+                continue
             deleted = response.get("deleted", 0)
             logger.info(f"Deleted {deleted} documents from ES for file_id={file_id}")
 
@@ -137,7 +171,7 @@ def _rebuild_embeddings(
 
     try:
         # DapatkanEShitting the nail on the headchunkMessage
-        index_name = knowledge.index_name
+        index_name = knowledge.index_name or knowledge.collection_name
         es_client = KnowledgeRag.init_knowledge_es_vectorstore_sync(knowledge=knowledge)
 
         # Get newembeddingModel and createMilvusClient
@@ -178,16 +212,28 @@ def _rebuild_embeddings(
         # Regenerate for each fileembeddings
         for file in files:
             try:
-                success = _process_single_file(file, es_client, index_name, vector_client)
+                with index_file_lock_sync(knowledge, file.id):
+                    if getattr(knowledge, "type", None) == KnowledgeTypeEnum.SPACE.value:
+                        ensure_space_index_writable_sync(knowledge)
+                        current = KnowledgeFileDao.query_by_id_sync(file.id)
+                        if not current or current.knowledge_id != knowledge.id:
+                            # A permanent delete or cross-space move completed while
+                            # this job awaited the file lock.
+                            continue
+                    success = _process_single_file(file, es_client, index_name, vector_client)
                 if success:
                     success_files.append(file.id)
                     logger.info(f"Successfully rebuilt embeddings for file_id={file.id}")
                 else:
                     failed_files.append(file.id)
+            except RecycleIndexWriteBlocked:
+                raise
             except Exception as e:
                 logger.exception(f"Failed to rebuild embeddings for file_id={file.id}: {e!s}")
                 failed_files.append(file.id)
 
+    except RecycleIndexWriteBlocked:
+        raise
     except Exception as e:
         logger.exception(f"Failed to rebuild embeddings: {e!s}")
         # If the entire process fails, all unsuccessful files are marked as failed
@@ -220,11 +266,7 @@ def _process_single_file(file, es_client, index_name, vector_client):
     for chunk in chunks:
         source = chunk["_source"]
         texts.append(source["text"])
-        # Removepkfields, avoid insertingMilvusTime Conflict
-        if "pk" in source["metadata"]:
-            del source["metadata"]["pk"]
-
-        metadatas.append(source["metadata"])
+        metadatas.append(milvus_metadata_from_es(source["metadata"]))
 
     logger.info(f"Found {len(texts)} chunks for file_id={file.id}")
 
@@ -263,7 +305,7 @@ def get_all_es_chunks(es_client, index_name, query):
     return res
 
 
-@bisheng_celery.task(acks_late=True)
+@bisheng_celery.task(acks_late=True, max_retries=None)
 def rebuild_knowledge_file_chunk(file_id: int):
     trace_id_var.set(f"rebuild_knowledge_file_chunk_{file_id}")
     logger.info(f"start rebuild_knowledge_file_chunk file_id={file_id}")
@@ -273,6 +315,10 @@ def rebuild_knowledge_file_chunk(file_id: int):
         return
     try:
         _rebuild_knowledge_file_chunk(db_file)
+    except IndexFileLockBusy as exc:
+        raise rebuild_knowledge_file_chunk.retry(countdown=15, exc=exc)
+    except RecycleIndexWriteBlocked:
+        logger.info("Chunk rebuild deferred while file_id={} is locked", file_id)
     except BaseErrorCode as e:
         KnowledgeFileDao.update_file_status([db_file.id], KnowledgeFileStatus.FAILED, e.to_json_str())
     except Exception as e:
@@ -284,6 +330,13 @@ def rebuild_knowledge_file_chunk(file_id: int):
 
 def _rebuild_knowledge_file_chunk(db_file: KnowledgeFile):
     db_knowledge = KnowledgeDao.query_by_id(db_file.knowledge_id)
+    if db_knowledge is None:
+        return
+    with protected_index_file(db_knowledge, db_file.id):
+        _rebuild_file_indexes(db_file, db_knowledge)
+
+
+def _rebuild_file_indexes(db_file: KnowledgeFile, db_knowledge: Knowledge):
     milvus_client = KnowledgeRag.init_knowledge_milvus_vectorstore_sync(db_file.user_id, knowledge=db_knowledge)
     es_client = KnowledgeRag.init_knowledge_es_vectorstore_sync(db_knowledge)
 
@@ -301,16 +354,12 @@ def _rebuild_knowledge_file_chunk(db_file: KnowledgeFile):
 
     texts = []
     metadatas = []
-    pks_to_delete = []
-
     for chunk in chunks:
         source = chunk["_source"]
         old_text = source.get("text", "")
         metadata = source.get("metadata", {})
 
-        pk = metadata.pop("pk", None)
-        if pk is not None:
-            pks_to_delete.append(pk)
+        metadata.pop("pk", None)
 
         # extract raw chunk
         raw_chunk = KnowledgeUtils.split_chunk_metadata(old_text)
@@ -330,16 +379,14 @@ def _rebuild_knowledge_file_chunk(db_file: KnowledgeFile):
     # Delete old data from ES
     es_client.client.delete_by_query(index=index_name, body=query)
 
-    # Delete old data from Milvus
-    if pks_to_delete and hasattr(milvus_client, "col") and milvus_client.col:
-        try:
-            milvus_client.col.delete(f"pk in {pks_to_delete}")
-        except Exception as e:
-            logger.warning(f"Failed to delete old pk(s) from Milvus: {e!s}")
+    # AutoID upsert can replace physical PKs. The stable file ID names the
+    # rebuild scope in both indexes, including repaired or recycled rows.
+    if milvus_client.col:
+        milvus_client.col.delete(f"document_id == {int(db_file.id)}")
 
     # Re-insert into Milvus and ES
     logger.info(f"Re-inserting {len(texts)} chunks for file_id={db_file.id} into vector stores")
-    milvus_client.add_texts(texts=texts, metadatas=metadatas)
+    milvus_client.add_texts(texts=texts, metadatas=[milvus_metadata_from_es(metadata) for metadata in metadatas])
     es_client.add_texts(texts=texts, metadatas=metadatas)
 
     logger.info(f"rebuild_knowledge_file_chunk completed successfully for file_id={db_file.id}")

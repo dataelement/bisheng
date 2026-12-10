@@ -41,6 +41,9 @@ EXPECTED_TOOL_NAMES = frozenset(
         "bisheng_knowledge_retrieve",
         "bisheng_knowledge_file_upload",
         "bisheng_knowledge_file_list",
+        "bisheng_knowledge_recycle_list",
+        "bisheng_knowledge_recycle_trash",
+        "bisheng_knowledge_recycle_restore",
         "bisheng_knowledge_file_delete",
         "bisheng_knowledge_files_delete",
     }
@@ -50,11 +53,13 @@ READ_ONLY_TOOL_NAMES = frozenset(
         "bisheng_knowledge_list",
         "bisheng_knowledge_retrieve",
         "bisheng_knowledge_file_list",
+        "bisheng_knowledge_recycle_list",
     }
 )
 EXPECTED_PROFILES = {
     "full": EXPECTED_TOOL_NAMES,
     "pat": READ_ONLY_TOOL_NAMES,
+    "pat-write": READ_ONLY_TOOL_NAMES | {"bisheng_knowledge_recycle_trash", "bisheng_knowledge_recycle_restore"},
     "scope-filtered": None,
 }
 

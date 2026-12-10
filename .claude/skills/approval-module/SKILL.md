@@ -171,6 +171,7 @@ resolver/F048 roster 故障必须传播，绝不能伪造成空审批人集合�
 | `knowledge/domain/services/knowledge_space_file_change_approval_policy.py` | F046 Knowledge-owned 提交/决定 policy；严格 owner/manager 集合、实时资格与 tenant/instance/fingerprint 绑定 fail-closed | `validate_submission()`、`authorize_decision()` |
 | `knowledge/domain/services/knowledge_space_file_change_approver_resolver.py` | F046 从 F048 当前有效 Grant/Assignee roster 解析 owner/manager 直接用户，并提供 Permission 对账公共 DTO/port；tenant/资源/roster 读取失败统一 fail-closed | `resolve_approver_user_ids()`、`resolve_reconciliation_targets()` |
 | `knowledge/domain/services/knowledge_space_file_change_decision_subscriber.py` | F046 幂等决定消费；先持久化 queued/closed 与 event，再补派业务任务或补做终态清理 | `accept()` |
+| `knowledge/domain/services/knowledge_space_recycle_approval.py` | F090 复用 F046 提交回收和恢复。用 `execution_mode` 区别于既有硬删除；异步回收或恢复由领域 Worker 确认完成后回写业务结果 | `request_recycle_mutations()`、`finish_recycle_approval()` |
 | `knowledge/domain/services/knowledge_space_file_change_terminal_cleanup_service.py` | F046 独立稳定终态清理 owner；校验 request/stage 绑定并持久化 pending/success，只依赖 Knowledge 事实 | `cleanup()` |
 | `knowledge/domain/services/knowledge_space_file_change_service.py` | F046 Knowledge-owned 建单入口；权限/冲突校验后，在 caller-owned UoW 内写 request/stage/footprint，并以 canonical business key/fingerprint 调 Approval public submission port | `request_change()`、`_create_pending_bundle_in_uow()` |
 | `knowledge/domain/services/knowledge_space_file_change_uow.py` | F046 业务事实与审批 bundle 的同事务边界；只承载 public post-commit callback，事务提交后才执行 | `execute()`、`run_post_commit_effects()` |

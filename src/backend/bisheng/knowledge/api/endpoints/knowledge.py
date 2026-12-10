@@ -20,6 +20,7 @@ from bisheng.api.v1.schemas import (
     UpdatePreviewFileChunk,
     UploadFileResponse,
 )
+from bisheng.bootstrap.open_api_knowledge import legacy_delete_knowledge_files
 from bisheng.common.constants.enums.telemetry import BaseTelemetryTypeEnum
 from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.errcode import BaseErrorCode
@@ -640,11 +641,11 @@ async def retry(*, request: Request, login_user: UserPayload = Depends(UserPaylo
 
 
 @router.delete("/file/{file_id}", status_code=200)
-def delete_knowledge_file(
+async def delete_knowledge_file(
     *, request: Request, file_id: int, login_user: UserPayload = Depends(UserPayload.get_login_user)
 ):
     """Delete Knowledge File Information"""
-    KnowledgeService.delete_knowledge_file(request, login_user, [file_id])
+    await legacy_delete_knowledge_files(request, login_user, [file_id])
     return resp_200(message="Delete successful")
 
 

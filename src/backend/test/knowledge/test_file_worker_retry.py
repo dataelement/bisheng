@@ -11,6 +11,10 @@ def test_retry_legacy_path_still_parses_inline(monkeypatch):
     monkeypatch.setattr(file_worker, "delete_knowledge_file_vectors", MagicMock())
     parse = MagicMock(return_value=MagicMock())
     monkeypatch.setattr(file_worker, "_parse_knowledge_file", parse)
+    scheduler = MagicMock()
+    scheduler.acquire_parse_lock.return_value = "parse-token"
+    monkeypatch.setattr("bisheng.worker.knowledge.scheduler.FileScheduler", lambda: scheduler)
+    monkeypatch.setattr("bisheng.worker.knowledge.scheduler.start_parse_heartbeat", MagicMock())
     monkeypatch.setattr(
         "bisheng.knowledge.domain.models.knowledge_file.KnowledgeFileDao.get_file_by_ids",
         lambda ids: [MagicMock(user_id=1)],

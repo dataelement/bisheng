@@ -30,6 +30,7 @@ from bisheng.knowledge.domain.models.knowledge_space_file_change_request import 
     KnowledgeSpaceFileChangeRequest,
     KnowledgeSpaceFileChangeResourceType,
 )
+from bisheng.knowledge.domain.models.knowledge_space_recycle import KnowledgeSpaceRecycleEntry, KnowledgeSpaceRecycleMember
 from bisheng.knowledge.domain.repositories.knowledge_space_file_change_execution_step_repository import (
     KnowledgeSpaceFileChangeExecutionStepRepository,
 )
@@ -66,6 +67,8 @@ async def saga_engine():
         KnowledgeSpaceFileChangeRequest.__table__,
         KnowledgeSpaceFileChangeExecutionStep.__table__,
         KnowledgeSpaceFileChangeFootprint.__table__,
+        KnowledgeSpaceRecycleEntry.__table__,
+        KnowledgeSpaceRecycleMember.__table__,
         TagLink.__table__,
     ]
     async with engine.begin() as connection:

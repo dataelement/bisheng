@@ -2157,6 +2157,22 @@ class KnowledgeService(KnowledgeUtils):
             "visible",
         )
 
+        recycle_filters = []
+        if db_knowledge.type == KnowledgeTypeEnum.SPACE.value:
+            from bisheng.knowledge.domain.repositories.knowledge_space_recycle_repository import locked_ids
+            from bisheng.knowledge.domain.services.knowledge_space_recycle_retrieval import recall_recycle_filter
+
+            tenant_id = int(db_knowledge.tenant_id)
+            if file_ids:
+                blocked = run_async_safe(locked_ids(tenant_id, knowledge_id, file_ids))
+                file_ids = [file_id for file_id in file_ids if file_id not in blocked]
+                if not file_ids:
+                    return [], 0
+            constraints = run_async_safe(recall_recycle_filter(tenant_id, knowledge_id, file_ids or None))
+            if constraints is None:
+                return [], 0
+            recycle_filters = constraints[1]
+
         es_client = KnowledgeRag.init_knowledge_es_vectorstore_sync(db_knowledge)
 
         search_data = {
@@ -2181,8 +2197,13 @@ class KnowledgeService(KnowledgeUtils):
         }
         if file_ids:
             search_data["post_filter"] = {"terms": {"metadata.document_id": file_ids}}
-        if keyword:
-            search_data["query"] = {"match_phrase": {"text": keyword}}
+        keyword_query = {"match_phrase": {"text": keyword}} if keyword else None
+        if recycle_filters:
+            search_data["query"] = {"bool": {"filter": recycle_filters}}
+            if keyword_query:
+                search_data["query"]["bool"]["must"] = [keyword_query]
+        elif keyword_query:
+            search_data["query"] = keyword_query
         try:
             res = es_client.client.search(index=db_knowledge.index_name, body=search_data)
         except Exception as e:
@@ -2269,58 +2290,61 @@ class KnowledgeService(KnowledgeUtils):
             "edit",
         )
 
-        logger.info(f"act=update_vector knowledge_id={knowledge_id} document_id={file_id} chunk_index={chunk_index}")
-        vector_client = KnowledgeRag.init_knowledge_milvus_vectorstore_sync(login_user.user_id, db_knowledge)
-        # search metadata
-        output_fields = [s.name for s in vector_client.col.schema.fields if s.name != "vector"]
-        res = vector_client.col.query(
-            expr=f"document_id == {file_id} && chunk_index == {chunk_index}",
-            output_fields=output_fields,
-            timeout=10,
-        )
-        metadata = []
-        pk = []
-        for one in res:
-            pk.append(one.pop("pk"))
-            metadata.append(one)
-        if not metadata:
-            raise ValueError("chunk not found in vector db")
-        # insert data
-        logger.info(f"act=add_vector {knowledge_id}")
-        new_metadata = metadata[0]
-        new_metadata["bbox"] = bbox
-        new_text = KnowledgeUtils.aggregate_chunk_metadata(text, new_metadata)
-        res = vector_client.add_texts([new_text], [new_metadata], timeout=10)
-        # delete data
-        logger.info(f"act=delete_vector pk={pk}")
-        res = vector_client.col.delete(f"pk in {pk}", timeout=10)
-        logger.info(f"act=update_vector_over {res}")
+        from bisheng.knowledge.domain.services.knowledge_space_recycle_index import protected_index_file
 
-        logger.info(f"act=update_es knowledge_id={knowledge_id} document_id={file_id} chunk_index={chunk_index}")
-        es_client = KnowledgeRag.init_knowledge_es_vectorstore_sync(db_knowledge)
-        res = es_client.client.update_by_query(
-            index=db_knowledge.index_name,
-            body={
-                "query": {
-                    "bool": {
-                        "must": {"match": {"metadata.document_id": file_id}},
-                        "filter": {"match": {"metadata.chunk_index": chunk_index}},
-                    }
+        with protected_index_file(db_knowledge, file_id):
+            logger.info(f"act=update_vector knowledge_id={knowledge_id} document_id={file_id} chunk_index={chunk_index}")
+            vector_client = KnowledgeRag.init_knowledge_milvus_vectorstore_sync(login_user.user_id, db_knowledge)
+            # search metadata
+            output_fields = [s.name for s in vector_client.col.schema.fields if s.name != "vector"]
+            res = vector_client.col.query(
+                expr=f"document_id == {file_id} && chunk_index == {chunk_index}",
+                output_fields=output_fields,
+                timeout=10,
+            )
+            metadata = []
+            pk = []
+            for one in res:
+                pk.append(one.pop("pk"))
+                metadata.append(one)
+            if not metadata:
+                raise ValueError("chunk not found in vector db")
+            # insert data
+            logger.info(f"act=add_vector {knowledge_id}")
+            new_metadata = metadata[0]
+            new_metadata["bbox"] = bbox
+            new_text = KnowledgeUtils.aggregate_chunk_metadata(text, new_metadata)
+            res = vector_client.add_texts([new_text], [new_metadata], timeout=10)
+            # delete data
+            logger.info(f"act=delete_vector pk={pk}")
+            res = vector_client.col.delete(f"pk in {pk}", timeout=10)
+            logger.info(f"act=update_vector_over {res}")
+
+            logger.info(f"act=update_es knowledge_id={knowledge_id} document_id={file_id} chunk_index={chunk_index}")
+            es_client = KnowledgeRag.init_knowledge_es_vectorstore_sync(db_knowledge)
+            res = es_client.client.update_by_query(
+                index=db_knowledge.index_name,
+                body={
+                    "query": {
+                        "bool": {
+                            "must": {"match": {"metadata.document_id": file_id}},
+                            "filter": {"match": {"metadata.chunk_index": chunk_index}},
+                        }
+                    },
+                    "script": {
+                        "source": "ctx._source.text=params.text;ctx._source.metadata.bbox=params.bbox;",
+                        "params": {"text": new_text, "bbox": bbox},
+                    },
                 },
-                "script": {
-                    "source": "ctx._source.text=params.text;ctx._source.metadata.bbox=params.bbox;",
-                    "params": {"text": new_text, "bbox": bbox},
-                },
-            },
-        )
-        logger.info(f"act=update_es_chunk_over {res}")
+            )
+            logger.info(f"act=update_es_chunk_over {res}")
 
-        # update metadata updater and update_time
-        cls.update_chunk_updater_info(vector_client, es_client, db_knowledge, file_id, login_user)
+            # update metadata updater and update_time
+            cls.update_chunk_updater_info(vector_client, es_client, db_knowledge, file_id, login_user)
 
-        KnowledgeFileDao.update_file_updater(file_id, login_user.user_id, login_user.user_name)
+            KnowledgeFileDao.update_file_updater(file_id, login_user.user_id, login_user.user_name)
 
-        return True
+            return True
 
     @classmethod
     def delete_knowledge_chunk(
@@ -2337,35 +2361,45 @@ class KnowledgeService(KnowledgeUtils):
             "edit",
         )
 
-        logger.info(f"act=delete_vector knowledge_id={knowledge_id} document_id={file_id} chunk_index={chunk_index}")
-        vector_client = KnowledgeRag.init_knowledge_milvus_vectorstore_sync(login_user.user_id, db_knowledge)
-        res = vector_client.col.delete(
-            expr=f"document_id == {file_id} && chunk_index == {chunk_index}",
-            timeout=10,
-        )
-        logger.info(f"act=delete_vector_over {res}")
+        from bisheng.knowledge.domain.services.knowledge_space_recycle_index import protected_index_file
 
-        logger.info(
-            f"act=delete_es knowledge_id={knowledge_id} document_id={file_id} chunk_index={chunk_index} res={res}"
-        )
-        es_client = KnowledgeRag.init_knowledge_es_vectorstore_sync(db_knowledge)
-        res = es_client.client.delete_by_query(
-            index=db_knowledge.index_name,
-            query={
-                "bool": {
-                    "must": {"match": {"metadata.document_id": file_id}},
-                    "filter": {"match": {"metadata.chunk_index": chunk_index}},
-                }
-            },
-            conflicts="proceed",
-        )
-        logger.info(f"act=delete_es_over {res}")
+        with protected_index_file(db_knowledge, file_id):
+            logger.info(f"act=delete_vector knowledge_id={knowledge_id} document_id={file_id} chunk_index={chunk_index}")
+            vector_client = KnowledgeRag.init_knowledge_milvus_vectorstore_sync(login_user.user_id, db_knowledge)
+            res = vector_client.col.delete(
+                expr=f"document_id == {file_id} && chunk_index == {chunk_index}",
+                timeout=10,
+            )
+            logger.info(f"act=delete_vector_over {res}")
 
-        cls.update_chunk_updater_info(vector_client, es_client, db_knowledge, file_id, login_user)
+            logger.info(
+                f"act=delete_es knowledge_id={knowledge_id} document_id={file_id} chunk_index={chunk_index} res={res}"
+            )
+            es_client = KnowledgeRag.init_knowledge_es_vectorstore_sync(db_knowledge)
+            res = es_client.client.delete_by_query(
+                index=db_knowledge.index_name,
+                query={
+                    "bool": {
+                        "must": {"match": {"metadata.document_id": file_id}},
+                        "filter": {"match": {"metadata.chunk_index": chunk_index}},
+                    }
+                },
+                conflicts="proceed",
+            )
+            logger.info(f"act=delete_es_over {res}")
 
-        KnowledgeFileDao.update_file_updater(file_id, login_user.user_id, login_user.user_name)
+            cls.update_chunk_updater_info(vector_client, es_client, db_knowledge, file_id, login_user)
 
-        return True
+            KnowledgeFileDao.update_file_updater(file_id, login_user.user_id, login_user.user_name)
+
+            return True
+
+    @staticmethod
+    async def _require_recycle_original_available(tenant_id: int | None, knowledge_id: int, file_ids: list[int]):
+        from bisheng.knowledge.domain.repositories.knowledge_space_recycle_repository import locked_ids
+
+        if tenant_id is not None and await locked_ids(int(tenant_id), knowledge_id, file_ids):
+            raise NotFoundError(msg="file not found")
 
     @classmethod
     def get_file_share_with_auth(cls, login_user: UserPayload, file_id: int) -> tuple[str, str]:
@@ -2382,6 +2416,7 @@ class KnowledgeService(KnowledgeUtils):
             ),
             timeout=60,
         )
+        run_async_safe(cls._require_recycle_original_available(file.tenant_id, file.knowledge_id, [file.id]))
         return cls.get_file_share_url(file=file)
 
     @classmethod
@@ -2404,6 +2439,7 @@ class KnowledgeService(KnowledgeUtils):
             resource_id=file_id,
             action="download",
         )
+        await cls._require_recycle_original_available(file.tenant_id, file.knowledge_id, [file.id])
         return await run_in_threadpool(cls.get_file_share_url, file=file)
 
     @classmethod
@@ -2447,8 +2483,11 @@ class KnowledgeService(KnowledgeUtils):
 
     @classmethod
     def get_file_bbox(cls, request: Request, login_user: UserPayload, file_id: int) -> Any:
-        file_info = KnowledgeFileDao.select_list([file_id])
-        file_info = file_info[0]
+        files = KnowledgeFileDao.select_list([file_id])
+        if not files:
+            raise NotFoundError(msg="file not found")
+        file_info = files[0]
+        run_async_safe(cls._require_recycle_original_available(file_info.tenant_id, file_info.knowledge_id, [file_id]))
         if not file_info.bbox_object_name:
             return None
 
@@ -2675,6 +2714,8 @@ class KnowledgeService(KnowledgeUtils):
         )
         if any("download" not in action_map.get(str(file.id), frozenset()) for file in db_files):
             raise UnAuthorizedError()
+        if knowledge.type == KnowledgeTypeEnum.SPACE.value:
+            await cls._require_recycle_original_available(knowledge.tenant_id, knowledge_id, [file.id for file in db_files])
 
         minio_client = get_minio_storage_sync()
 

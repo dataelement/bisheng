@@ -222,3 +222,69 @@ async def test_removed_user_id_is_rejected_in_multipart_before_upload_handler(mo
     assert rejected.json()["status_code"] == 26019
     assert accepted.status_code == 200
     assert accepted.json() == {"filename": "sample.txt"}
+
+
+async def test_personal_write_scope_does_not_grant_unlisted_upload(monkeypatch):
+    async def validate(_authorization):
+        return natural_person_principal().model_copy(
+            update={"scopes": frozenset({"knowledge:read", "knowledge:write"})}
+        )
+
+    async def tenant_policy(_tenant_id):
+        return SimpleNamespace(enabled=True, write_enabled=True, data_scope="all_visible")
+
+    async def no_admin(*_args):
+        return False
+
+    monkeypatch.setattr("bisheng.open_api.api.dependencies.validate_bearer", validate)
+    monkeypatch.setattr("bisheng.open_api.api.dependencies.settings.open_api.pat_enabled", True)
+    monkeypatch.setattr("bisheng.open_api.api.dependencies.TenantSettingService.get_policy", tenant_policy)
+    monkeypatch.setattr("bisheng.utils.http_middleware._check_is_global_super", no_admin)
+    monkeypatch.setattr("bisheng.permission.application.relation_api.is_tenant_admin", no_admin)
+
+    async with AsyncClient(transport=ASGITransport(app=build_app()), base_url="http://test") as client:
+        response = await client.post(
+            "/api/v2/upload",
+            headers={"Authorization": "Bearer opaque"},
+            files={"file": ("sample.txt", b"content", "text/plain")},
+        )
+    assert response.status_code == 403
+    assert response.json()["status_code"] == 26003
+
+
+async def test_personal_write_checks_tenant_switch_and_issued_scope(monkeypatch):
+    token_scopes = {"knowledge:read"}
+    write_enabled = True
+
+    async def validate(_authorization):
+        return natural_person_principal().model_copy(update={"scopes": frozenset(token_scopes)})
+
+    async def tenant_policy(_tenant_id):
+        return SimpleNamespace(enabled=True, write_enabled=write_enabled, data_scope="all_visible")
+
+    async def no_admin(*_args):
+        return False
+
+    monkeypatch.setattr("bisheng.open_api.api.dependencies.validate_bearer", validate)
+    monkeypatch.setattr("bisheng.open_api.api.dependencies.settings.open_api.pat_enabled", True)
+    monkeypatch.setattr("bisheng.open_api.api.dependencies.TenantSettingService.get_policy", tenant_policy)
+    monkeypatch.setattr("bisheng.utils.http_middleware._check_is_global_super", no_admin)
+    monkeypatch.setattr("bisheng.permission.application.relation_api.is_tenant_admin", no_admin)
+
+    router = APIRouter(prefix="/api/v2", dependencies=[Depends(verify_open_api_access)])
+
+    @router.post("/assistant-write")
+    @open_api_scope("knowledge:write", allow_personal_write=True)
+    async def assistant_write():
+        return {"ok": True}
+
+    app = build_app()
+    app.include_router(router)
+    headers = {"Authorization": "Bearer opaque"}
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        assert (await client.post("/api/v2/assistant-write", headers=headers)).status_code == 403
+        token_scopes.add("knowledge:write")
+        assert (await client.post("/api/v2/assistant-write", headers=headers)).json() == {"ok": True}
+        write_enabled = False
+        assert (await client.post("/api/v2/assistant-write", headers=headers)).status_code == 403
+        assert (await client.get("/api/v2/registered", headers=headers)).status_code == 200

@@ -73,6 +73,24 @@ def test_duplicate_parse_is_also_skipped_when_fair_scheduler_is_disabled(monkeyp
     sched.acquire_parse_lock.assert_called_once()
 
 
+def test_parse_waits_for_an_index_writer_to_release_the_lock(monkeypatch):
+    parse = MagicMock()
+    retry = MagicMock(side_effect=RuntimeError("rescheduled"))
+    scheduler = MagicMock()
+    scheduler.acquire_parse_lock.return_value = None
+    scheduler.parse_lock_owner.return_value = "index"
+    monkeypatch.setattr(file_worker, "_parse_knowledge_file", parse)
+    monkeypatch.setattr(file_worker.parse_knowledge_file_celery, "retry", retry, raising=False)
+    monkeypatch.setattr("bisheng.worker.knowledge.scheduler.FileScheduler", lambda: scheduler)
+
+    with pytest.raises(RuntimeError, match="rescheduled"):
+        file_worker.parse_knowledge_file_celery.run(3684)
+
+    retry.assert_called_once_with(countdown=15)
+    parse.assert_not_called()
+    scheduler.complete_file.assert_not_called()
+
+
 def test_parse_lock_released_after_parse(monkeypatch):
     """A successful parse must release the lock it acquired (token-checked)."""
     monkeypatch.setattr(file_worker, "_parse_knowledge_file", lambda *a, **kw: MagicMock())

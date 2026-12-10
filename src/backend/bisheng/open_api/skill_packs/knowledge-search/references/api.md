@@ -82,3 +82,30 @@ Data-scope note: an administrator may narrow every personal token to the
 holder's own knowledge bases at any time, effective within seconds. The
 listing endpoints are always the source of truth for what is currently
 retrievable.
+
+## Knowledge space uploads and tags
+
+These calls use the configured personal token and the same Bearer header. Write calls require the tenant write setting and `knowledge:write` on the newly issued token. The holder's own permissions and the space's approval rules still apply.
+
+| Action | Method and path | Input and result |
+| --- | --- | --- |
+| List uploadable spaces | `GET /api/v2/filelib/` | Set `type=3&uploadable_only=true`. Optional name filter and cursor. |
+| List descendant folders | `GET /api/v2/filelib/file/list` | Pass `knowledge_id`, `file_type=0`, `include_descendants=true`, and optionally `parent_id`. Follow `next_cursor`. |
+| Check file status | `GET /api/v2/filelib/file/list` | Pass `knowledge_id` and repeat `file_ids` for the exact files. Status 2 is successful parsing. Read existing tags from the returned file. |
+| Create a folder | `POST /api/v2/filelib/folder/{knowledge_id}` | JSON `name` and optional `parent_id`. The returned `id` can be used as an upload destination. |
+| Upload | `POST /api/v2/filelib/file/{knowledge_id}` | Multipart `file` and optional `parent_id`. `direct` returns `file_id`. `pending` returns `approval_instance_id`. |
+| List space tags | `GET /api/v2/filelib/tag/{knowledge_id}` | Returns tag `id` and `name` pairs. |
+| Create a space tag | `POST /api/v2/filelib/tag/{knowledge_id}` | JSON `tag_name`. Error 18050 means the tag already exists. |
+| Set file tags | `POST /api/v2/filelib/file/tags` | JSON `knowledge_id`, `file_id`, up to 10 distinct `tag_ids` and optional `expected_tag_ids`. An empty `tag_ids` list clears labels. If expected IDs differ, read and confirm the current list again. |
+
+## Knowledge space recycle bin
+
+| Action | Method and path | Input and result |
+| --- | --- | --- |
+| List recycle items | `GET /api/v2/filelib/recycle_bin` | Pass `knowledge_id`, and optionally `keyword`, `page_size`, and `cursor`. Results contain `resource_id`, `status`, `expire_time` and `can_restore`. Only items the holder can currently delete are returned. |
+| Move to recycle bin | `POST /api/v2/filelib/recycle_bin/trash` | JSON `knowledge_id` and `ids` (1–50). |
+| Restore to original location | `POST /api/v2/filelib/recycle_bin/restore` | JSON `knowledge_id` and `ids` (1–50). A missing original folder returns an invalid item and a reason. |
+
+Move and restore return per-item `direct`, `pending`, `queued`, or `invalid`
+decisions. `queued` may project `deleting` or `restoring` until completion.
+These writes use the same tenant write setting as uploads.

@@ -1,8 +1,7 @@
 # Open MCP 接入指南
 
-F067 在每个 BISHENG 部署上提供一个统一的远程 MCP 服务，本期仅暴露
-10 个知识资源和知识文件工具。MCP 的 JSON 合同由 MCP 层适配，不会修改
-对应的 `/api/v2/filelib/` HTTP API 入参、出参、错误信封或业务逻辑。
+统一的远程 MCP 服务承载 F067 的 10 个知识资源和知识文件工具，以及 F090 的 3 个回收站工具。
+MCP 的 JSON 合同由 MCP 层适配，操作复用对应的 `/api/v2/filelib/` 业务校验。
 
 ## Endpoint 与协议
 
@@ -26,13 +25,13 @@ scope、租户、数据范围和资源权限判定。`tools/list` 只返回当�
 |---|---|---|
 | 服务账号自身身份（S） | `Authorization: Bearer <API_KEY>` | 由 API Key 的 `knowledge:read` / `knowledge:write` scope 决定 |
 | 服务账号委托身份（D） | 上述 header + `X-On-Behalf-Of: <BISHENG_PLATFORM_USER_ID>` | 另需凭据允许委托，按被代表用户执行 |
-| PAT | `Authorization: Bearer <PAT>` | 仅可发现和调用 3 个 `knowledge:read` 工具 |
+| PAT | `Authorization: Bearer <PAT>` | 可使用凭据允许的 4 个读取工具。租户开启写入且凭据包含 `knowledge:write` 时，还可移入回收站和恢复 |
 
 `X-End-User: <external_user_partition>` 只用于已有 F053 终端用户分区语义，不能与
 `X-On-Behalf-Of` 同时使用。`Authorization`、`X-On-Behalf-Of`、`X-End-User`、
 `user_id` 和 `tenant_id` 都不属于工具 arguments，不得由模型在工具参数中指定。
 
-## 10 个工具
+## 13 个工具
 
 | 工具 | scope | PAT | 主要输入 | 成功输出 |
 |---|---|---:|---|---|
@@ -46,6 +45,11 @@ scope、租户、数据范围和资源权限判定。`tools/list` 只返回当�
 | `bisheng_knowledge_file_list` | `knowledge:read` | 是 | `knowledge_id`, `parent_id?`, `keyword?`, `status?`, `page_size?`, `cursor?` | `FileListData` |
 | `bisheng_knowledge_file_delete` | `knowledge:write` | 否 | `file_id` | `{"success":true}` |
 | `bisheng_knowledge_files_delete` | `knowledge:write` | 否 | `file_ids` | `{"success":true}` |
+| `bisheng_knowledge_recycle_list` | `knowledge:read` | 是 | `knowledge_id`, `keyword?`, `page_size?`, `cursor?` | `RecycleListData` |
+| `bisheng_knowledge_recycle_trash` | `knowledge:write` | 开启写入后 | `knowledge_id` 和 `ids[]` 或 `items[]` | `RecycleMutationData` |
+| `bisheng_knowledge_recycle_restore` | `knowledge:write` | 开启写入后 | `knowledge_id`, `ids[]` | `RecycleMutationData` |
+
+三项均按当前身份的对象删除权限检查。确认所选空间和对象后再移入或恢复，每次最多 50 项。原目录不存在时返回失败。永久删除和清空由毕昇界面处理。
 
 完整的字段类型、枚举、默认值、上限和 `inputSchema` / `outputSchema` 由
 `tools/list` 返回。每个成功输出字段都在 `outputSchema` 中带有 `description`，说明其
@@ -201,7 +205,7 @@ export BISHENG_API_KEY='<full-scope-api-key>'
 ```
 
 脚本会完成 `initialize` 和 `tools/list`，输出服务端信息、协议版本和当前可见工具，
-并按 `--expected-profile full` 对 10 个工具做双向差集；任一工具缺失或多出都会失败。
+并按 `--expected-profile full` 对 13 个工具做双向差集；任一工具缺失或多出都会失败。
 脚本不会输出凭据。
 
 可选执行只读 smoke call：
@@ -213,7 +217,5 @@ export BISHENG_API_KEY='<full-scope-api-key>'
   --arguments-json '{"type":0,"page_size":1}'
 ```
 
-PAT 预期只看到 `bisheng_knowledge_list`、`bisheng_knowledge_retrieve` 和
-`bisheng_knowledge_file_list`，验证时显式传 `--expected-profile pat`。对于有意收窄 scope
-的 API Key，可使用 `--expected-profile scope-filtered` 仅做诊断；该模式不构成 10 工具
-发布验收证据。验收写入工具时必须使用专用测试租户和可清理数据，不要用本脚本扩展写操作。
+只读 PAT 使用 `--expected-profile pat`，已启用写入的 PAT 使用 `--expected-profile pat-write`。
+对于有意收窄 scope 的 API Key，可使用 `--expected-profile scope-filtered` 诊断。

@@ -8,6 +8,7 @@ from typing import Any, Literal
 from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, field_serializer, model_validator
 
 from bisheng.common.services.config_service import settings
+from bisheng.knowledge.domain.schemas.knowledge_space_recycle_schema import OpenRecycleIds, OpenRecycleTrash
 
 
 class McpContract(BaseModel):
@@ -412,6 +413,53 @@ class FileListData(McpContract):
     writeable: bool = Field(description="当前身份是否可向本次查询的目录上传文件。")
 
 
+class RecycleListInput(McpContract):
+    knowledge_id: int = Field(gt=0, strict=True, description="要查询的知识空间 ID。")
+    keyword: str | None = Field(default=None, description="文件或文件夹名称关键词。")
+    page_size: int = Field(default=10, ge=1, le=100, description="每页返回的最大条数。")
+    cursor: str | None = Field(default=None, description="上一页返回的游标。")
+
+
+class RecycleItemData(McpContract):
+    resource_id: int = Field(description="文件或目录的原始 ID。")
+    file_type: Literal[0, 1] = Field(description="0 表示目录，1 表示文件。")
+    file_name: str = Field(description="回收时的名称。")
+    file_size: int = Field(description="文件原始字节数。")
+    parent_path: str | None = Field(description="操作人有权限查看的原目录路径。")
+    delete_time: datetime | None = Field(description="实际移入时间，排队时为空。")
+    expire_time: datetime | None = Field(description="系统可以开始自动清理的时间。")
+    deleter_id: int = Field(description="移入回收站的操作人 ID。")
+    deleter_name: str = Field(description="移入回收站的操作人名称。")
+    status: str = Field(description="当前回收状态，例如 trashed 或 restore_pending。")
+    can_restore: bool = Field(description="当前身份是否可提交恢复。")
+    can_purge: bool = Field(description="当前身份是否可在毕昇界面永久删除。")
+    restore_block_reason: str | None = Field(description="禁止恢复的原目录原因。")
+    error_message: str | None = Field(description="最近一次恢复或永久删除失败的提示。")
+
+
+class RecycleListData(McpContract):
+    data: list[RecycleItemData] = Field(description="调用者当前有删除权限的回收项。")
+    page_size: int = Field(description="每页返回的最大条数。")
+    has_more: bool = Field(description="是否还有下一页。")
+    next_cursor: str | None = Field(description="下一页的游标。")
+
+
+class RecycleMutationItem(McpContract):
+    resource_id: int = Field(description="本项对应的文件或目录 ID。")
+    decision: Literal["direct", "pending", "queued", "invalid"] = Field(description="执行、待审批、排队或失败。")
+    delete_time: datetime | None = Field(default=None, description="确认移入回收站的时间。")
+    approval_instance_id: int | None = Field(default=None, description="待审批时的审批实例 ID。")
+    change_request_id: int | None = Field(default=None, description="对应的文件变更申请 ID。")
+    operation_id: str | None = Field(default=None, description="用于关联排队操作的标识。")
+    error_code: int | None = Field(default=None, description="该项失败时的业务错误码。")
+    error_message: str | None = Field(default=None, description="该项失败时的说明。")
+    reason: str | None = Field(default=None, description="恢复受原目录限制时的原因。")
+
+
+class RecycleMutationData(McpContract):
+    items: list[RecycleMutationItem] = Field(description="按请求顺序返回每项的执行结果。")
+
+
 MCP_INPUT_MODELS = {
     "bisheng_knowledge_list": KnowledgeListInput,
     "bisheng_knowledge_create": KnowledgeCreateInput,
@@ -423,6 +471,9 @@ MCP_INPUT_MODELS = {
     "bisheng_knowledge_file_list": KnowledgeFileListInput,
     "bisheng_knowledge_file_delete": KnowledgeFileDeleteInput,
     "bisheng_knowledge_files_delete": KnowledgeFilesDeleteInput,
+    "bisheng_knowledge_recycle_list": RecycleListInput,
+    "bisheng_knowledge_recycle_trash": OpenRecycleTrash,
+    "bisheng_knowledge_recycle_restore": OpenRecycleIds,
 }
 
 

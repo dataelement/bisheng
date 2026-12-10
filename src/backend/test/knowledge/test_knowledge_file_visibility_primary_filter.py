@@ -32,7 +32,7 @@ async def _build_filter(
         "bisheng.knowledge.domain.services.knowledge_file_visibility_service.batch_check_business_actions",
         AsyncMock(return_value=action_map),
     ):
-        result = await service.build_index_prefilter(10, None)
+        result = await service._build_permission_index_prefilter(10, None)
     service._list_primary_file_ids_in_space.assert_awaited_once_with(
         10,
         non_primary_ids=non_primary_ids,
@@ -84,10 +84,13 @@ async def test_none_strategy_has_primary_version_result_backstop():
     assert result.strategy == "none"
 
     service = _service(threshold=2)
-    service.post_filter_visible_files = AsyncMock(return_value={1, 9})
+    service.post_filter_rebac_visible_files = AsyncMock(return_value={1, 9})
+    service.filter_file_change_visible_ids = AsyncMock(return_value={1, 9})
     service._non_primary_ids = AsyncMock(return_value={9})
 
     permitted = await service.post_filter_retrievable_files(10, {1, 9})
 
     assert permitted == {1}
-    service.post_filter_visible_files.assert_awaited_once_with(10, {1, 9})
+    service.filter_file_change_visible_ids.assert_awaited_once_with(
+        space_ids=[10], resource_ids={1, 9}, include_recycle=False,
+    )

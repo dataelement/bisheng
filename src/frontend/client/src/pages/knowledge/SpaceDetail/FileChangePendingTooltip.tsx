@@ -81,7 +81,7 @@ function buildApprovalSegments({
     localize,
 }: {
     file: KnowledgeFile;
-    action: "rename" | "move" | "delete";
+    action: "rename" | "move" | "delete" | "restore";
     detail?: FileChangeDetail;
     localize: ReturnType<typeof useLocalize>;
 }): string[] {
@@ -120,6 +120,16 @@ function buildApprovalSegments({
         return [
             actionSegment,
             localize("com_knowledge.file_change_tip_rename_detail", { 0: oldName, 1: newName }),
+        ];
+    }
+
+    if (action === "restore") {
+        const targetPath = detail?.actionDetail.targetPath;
+        return [
+            localize("com_knowledge.file_change_tip_action", {
+                0: localize("com_knowledge.file_change_action_restore"),
+            }),
+            ...(targetPath ? [targetPath] : []),
         ];
     }
 

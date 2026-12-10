@@ -172,6 +172,9 @@ export function buildFileChangeActionRows(detail: FileChangeDetail): FileChangeA
     } else if (detail.action === "move") {
         if (detail.actionDetail.sourcePath) rows.push({ key: "sourcePath", value: detail.actionDetail.sourcePath });
         if (detail.actionDetail.targetPath) rows.push({ key: "targetPath", value: detail.actionDetail.targetPath });
+    } else if (detail.action === "restore") {
+        rows.push({ key: "resourceName", value: detail.resourceName });
+        if (detail.actionDetail.targetPath) rows.push({ key: "targetPath", value: detail.actionDetail.targetPath });
     } else {
         rows.push({ key: "resourceName", value: detail.resourceName });
     }
