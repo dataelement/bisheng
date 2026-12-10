@@ -20,7 +20,7 @@ KEY_PAIR = rsa.newkeys(2048)  # one pair for the module; generating one takes ab
 
 
 def ctx():
-    return SimpleNamespace(run_id=7, run_no="20261210-01", prefix="selfcheck_20261210-01", bot=None)
+    return SimpleNamespace(run_id=7, run_no="20261210000000ab01", prefix="selfcheck_20261210000000ab01", bot=None)
 
 
 async def run(fn):

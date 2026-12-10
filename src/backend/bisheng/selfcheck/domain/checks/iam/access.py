@@ -23,7 +23,7 @@ from bisheng.common.errcode.base import BaseErrorCode
 from bisheng.knowledge.domain.models.knowledge import AuthTypeEnum
 from bisheng.permission.domain.schemas import GrantMutationChange, GrantMutationRequest, GrantSubjectInput
 from bisheng.selfcheck.domain.checks.iam.common import Failed, iam_check, require_bot, run_admin
-from bisheng.selfcheck.domain.checks.iam.smokes import RETAINED_APPROVAL, _sweep_admin
+from bisheng.selfcheck.domain.checks.iam.smokes import RETAINED_APPROVAL, sweep_admin
 from bisheng.selfcheck.domain.registry import Outcome
 from bisheng.selfcheck.domain.repositories.iam_repository import IamRepository
 from bisheng.selfcheck.domain.services.cleanup import PREFIX, Cleanup, Retained, running_prefixes, stale
@@ -253,7 +253,7 @@ async def _sweep_spaces():
     the KB sweeper cannot act at run start: the bot is still disabled then. One failed space does
     not stop the others.
     """
-    admin = await _sweep_admin()
+    admin = await sweep_admin()
     if admin is None:
         return []
     keep = await running_prefixes()

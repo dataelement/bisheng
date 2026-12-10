@@ -25,7 +25,7 @@ REGISTERED = {
 
 class Ctx:
     def __init__(self, bot=SimpleNamespace(user_id=7, user_name="selfcheck_bot"), run_id=1):
-        self.run_id, self.run_no, self.bot = run_id, "20261210-001", bot
+        self.run_id, self.run_no, self.bot = run_id, "20261210000000ab01", bot
         self.prefix = f"selfcheck_{self.run_no}"
         self.cleanups = []
 

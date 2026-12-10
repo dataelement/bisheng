@@ -146,7 +146,9 @@ async def external_origins(run) -> list[str]:
         settings.platform_auth.public_origin,
         getattr(settings.bs_client, "platform_public_url", None),
         entry.get("public_origin"),
-        entry.get("origin"),
+        # The raw Origin header only when login would accept it: the cases put admin and bot
+        # session cookies on whatever origin they open.
+        entry.get("origin") if entry.get("origin_allowed") else None,
     ]
     return list(dict.fromkeys(o for c in candidates if (o := _origin(c))))
 
@@ -265,15 +267,14 @@ async def browser_cookies(run_ctx, user_id: int, tenant_id: int, base_url: str) 
 
 
 async def run_admin(run_id: int):
-    from bisheng.selfcheck.domain.models.run import SelfcheckRunDao
-    from bisheng.selfcheck.domain.services.bot_account import web_identity
-    from bisheng.user.domain.models.user import UserDao
+    from bisheng.common.errcode.selfcheck import SelfcheckRunNotFoundError
+    from bisheng.selfcheck.domain.services.bot_account import starter_identity
 
-    run = await SelfcheckRunDao.aget(run_id)
-    user = await UserDao.aget_user(run.started_by) if run else None
-    if user is None:
-        raise CaseSkipped(NO_ADMIN)
-    return await web_identity(user.user_id)
+    # A starter disabled during the run raises UserForbiddenError: the case fails, it is not skipped.
+    try:
+        return await starter_identity(run_id)
+    except SelfcheckRunNotFoundError as exc:
+        raise CaseSkipped(NO_ADMIN) from exc
 
 
 async def admin_cookies(run_ctx, base_url: str) -> list[dict]:

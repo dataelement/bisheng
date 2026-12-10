@@ -14,14 +14,15 @@ BOT_ACCOUNT = "selfcheck_bot"
 
 def _track_department(ui, name: str) -> None:
     async def remove() -> None:
-        from bisheng.selfcheck.domain.checks.iam.smokes import _bot_id, _drop_department
+        from bisheng.selfcheck.domain.checks.iam.smokes import drop_department
         from bisheng.selfcheck.domain.repositories.iam_repository import IamRepository
+        from bisheng.selfcheck.domain.services.bot_account import bot_user_id
         from bisheng.selfcheck.ui_checks.ctx import run_admin
 
         admin = await run_admin(ui.run_id)
         for dept in await IamRepository.departments_named(name):
             if dept.name == name:
-                await _drop_department(dept.dept_id, dept.status, await _bot_id(), admin)
+                await drop_department(dept.dept_id, dept.status, await bot_user_id(), admin)
 
     ui.register_cleanup("department", name, remove)
 

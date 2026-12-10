@@ -20,7 +20,7 @@ from bisheng.selfcheck.domain.services.cleanup import Cleanup
 from bisheng.user.domain.models.user import User
 
 RUN_ID = 11
-RUN_NO = "20261209-01"
+RUN_NO = "20261209120000ab12"
 OPERATOR_ROLE = 9
 
 
@@ -49,6 +49,10 @@ def world(monkeypatch):
 
     async def by_username(name):
         return [u.model_copy() for u in w.users.values() if u.user_name == name]
+
+    async def by_purpose():
+        rows = [u for u in w.users.values() if u.system_purpose == "selfcheck"]
+        return rows[0].model_copy() if rows else None
 
     async def login_candidates(account):
         return [u.model_copy() for u in w.users.values() if u.external_id == account and u.delete == 0]
@@ -105,6 +109,7 @@ def world(monkeypatch):
 
     monkeypatch.setattr(mod.UserDao, "aget_users_by_username", by_username)
     monkeypatch.setattr(mod.UserDao, "aget_login_candidates_by_account", login_candidates)
+    monkeypatch.setattr(mod, "_bot_by_purpose", by_purpose)
     monkeypatch.setattr(mod.UserDao, "aget_user", get_user)
     monkeypatch.setattr(mod.AccountIdentityService, "acreate_local", acreate_local)
     monkeypatch.setattr(mod.UserService, "apersist_profile_update", persist)
@@ -375,3 +380,60 @@ async def test_sweep_removes_only_the_bots_leftover_selfcheck_service_accounts(w
 
     assert leftover.deleted_at is not None
     assert real_named.deleted_at is None
+
+
+async def test_release_disables_the_bot_even_after_a_real_user_took_the_login_name(world):
+    """A name clash found later must not leave the bot enabled; the real user stays untouched."""
+    bot = await BotAccount.acquire(RUN_ID)
+    real = world.add_user(user_name="Alice", external_id=BOT_NAME, source="local")
+    before = real.model_copy()
+
+    retained = await BotAccount.release(RUN_ID)
+
+    assert world.users[bot.user_id].delete == 1
+    assert world.users[real.user_id] == before
+    assert [r["kind"] for r in retained] == ["user"]
+
+
+# --- identities ---
+
+
+async def test_web_identity_refuses_a_disabled_user(world):
+    """Admin steps must fail when the starter is disabled during the run."""
+    from bisheng.common.errcode.user import UserForbiddenError
+
+    admin = world.add_user(user_name="admin", external_id="admin", source="local", delete=1)
+
+    with pytest.raises(UserForbiddenError):
+        await mod.web_identity(admin.user_id)
+
+
+async def test_starter_identity_is_the_run_starter(world, monkeypatch):
+    admin = world.add_user(user_name="admin", external_id="admin", source="local", token_version=3)
+
+    async def run_get(run_id):
+        return SimpleNamespace(id=run_id, run_no=RUN_NO, started_by=admin.user_id)
+
+    monkeypatch.setattr(SelfcheckRunDao, "aget", run_get)
+
+    user = await mod.starter_identity(RUN_ID)
+
+    assert user.user_id == admin.user_id
+    assert user._runtime_credential_reference["token_version"] == 3
+
+
+async def test_bot_identity_of_a_disabled_bot_is_only_given_to_sweepers(world):
+    await BotAccount.acquire(RUN_ID)
+    await BotAccount.release(RUN_ID)
+
+    assert await mod.bot_identity() is None
+    swept = await mod.bot_identity(allow_disabled=True)
+    assert swept.user_id == _bot(world).user_id
+    # The reference carries the token_version release() bumped, like every other identity.
+    assert swept._runtime_credential_reference["token_version"] == _bot(world).token_version == 1
+    assert await mod.bot_user_id() == swept.user_id
+
+
+async def test_no_bot_identity_before_the_first_run(world):
+    assert await mod.bot_identity(allow_disabled=True) is None
+    assert await mod.bot_user_id() is None

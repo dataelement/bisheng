@@ -13,6 +13,7 @@ import hashlib
 import secrets
 from datetime import datetime
 from io import BytesIO
+from pathlib import PurePosixPath
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 
@@ -44,8 +45,8 @@ from bisheng.selfcheck.domain.checks.iam.probes import _login_key_pair
 from bisheng.selfcheck.domain.models.run import SelfcheckRunDao
 from bisheng.selfcheck.domain.registry import Outcome
 from bisheng.selfcheck.domain.repositories.iam_repository import IamRepository
-from bisheng.selfcheck.domain.services.bot_account import BOT_NAME, PURPOSE, BotAccount
-from bisheng.selfcheck.domain.services.cleanup import PREFIX, Cleanup
+from bisheng.selfcheck.domain.services.bot_account import BOT_NAME, BotAccount, bot_user_id, starter_identity
+from bisheng.selfcheck.domain.services.cleanup import PREFIX, Cleanup, is_run_name
 from bisheng.user.application.platform_auth import issue_password_session, validate_password_identity
 from bisheng.user.domain.models.user import UserDao
 from bisheng.user.domain.schemas.password_identity import PasswordLoginIdentity
@@ -132,22 +133,15 @@ async def _login(ctx, user_name: str, plain: str, step: str) -> dict:
 # ---- cleanup helpers -------------------------------------------------------
 
 
-async def _sweep_admin() -> UserPayload | None:
+async def sweep_admin() -> UserPayload | None:
     """Sweepers run at run start, as the administrator of the running run."""
-    from bisheng.selfcheck.domain.services.bot_account import web_identity
-
     runs = await SelfcheckRunDao.alist_running()
     if not runs:
         return None
-    return await web_identity(runs[0].started_by)
+    return await starter_identity(runs[0].id)
 
 
-async def _bot_id() -> int | None:
-    users = await UserDao.aget_users_by_username(BOT_NAME)
-    return next((u.user_id for u in users if u.system_purpose == PURPOSE), None)
-
-
-async def _drop_department(dept_id: str, status: str, bot_id: int | None, admin) -> None:
+async def drop_department(dept_id: str, status: str, bot_id: int | None, admin) -> None:
     if status == "active":
         await DepartmentService.aset_admins(dept_id, [], admin)
         if bot_id is not None:
@@ -217,7 +211,7 @@ async def department_with_admin(ctx):
     )
 
     async def drop() -> None:
-        await _drop_department(dept.dept_id, "active", bot.user_id, admin)
+        await drop_department(dept.dept_id, "active", bot.user_id, admin)
 
     ctx.register_cleanup("department", dept.name, drop)
     await DepartmentService.aadd_members(dept.dept_id, DepartmentMemberAdd(user_ids=[bot.user_id]), admin)
@@ -442,17 +436,17 @@ async def invite_code_bind(ctx):
 
 
 async def _sweep_departments():
-    admin = await _sweep_admin()
+    admin = await sweep_admin()
     if admin is None:
         return []
-    bot_id = await _bot_id()
+    bot_id = await bot_user_id()
     for dept in await IamRepository.departments_named(PREFIX):
-        await _drop_department(dept.dept_id, dept.status, bot_id, admin)
+        await drop_department(dept.dept_id, dept.status, bot_id, admin)
     return []
 
 
 async def _sweep_groups():
-    admin = await _sweep_admin()
+    admin = await sweep_admin()
     if admin is None:
         return []
     for group_id in await IamRepository.group_ids_named(PREFIX):
@@ -461,7 +455,7 @@ async def _sweep_groups():
 
 
 async def _sweep_roles():
-    admin = await _sweep_admin()
+    admin = await sweep_admin()
     if admin is None:
         return []
     for role_id in await IamRepository.role_ids_named(PREFIX):
@@ -472,7 +466,7 @@ async def _sweep_roles():
 async def _sweep_invite_codes():
     listed = await InviteCodeService.list_invite_codes(PREFIX, 1, 100)
     for item in listed["items"]:
-        if (item["batch_name"] or "").startswith(PREFIX):
+        if is_run_name(item["batch_name"]):
             await InviteCodeService.delete_invite_code(item["id"])
     return []
 
@@ -481,7 +475,7 @@ async def _sweep_oauth2_clients():
     runtime = await build_oauth2_runtime()
     rows, _ = await runtime.clients.list_clients(keyword=PREFIX, page=1, page_size=100)
     for row in rows:
-        if row.client_id.startswith(PREFIX):
+        if is_run_name(row.client_id):
             await runtime.clients.delete_client(row.client_id)
     return []
 
@@ -489,14 +483,15 @@ async def _sweep_oauth2_clients():
 async def _sweep_brand_assets():
     service = BrandService()
     for option in await service.list_asset_options(BRAND_CATEGORY):
-        if f"_{PREFIX}" in (option.relative_path or ""):
+        # Stored as <dir>/<uuid hex>_<uploaded file name>.
+        if is_run_name(PurePosixPath(option.relative_path or "").name.partition("_")[2]):
             await service.delete_asset(BRAND_CATEGORY, option.relative_path)
     return []
 
 
 async def _sweep_approvals():
     """Withdraw menu requests the bot left pending; the rows themselves cannot be deleted."""
-    bot_id = await _bot_id()
+    bot_id = await bot_user_id()
     if bot_id is None:
         return []
     for instance in await ApprovalQueryRepository.list_instances_by_applicant(1, bot_id):

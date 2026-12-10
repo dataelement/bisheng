@@ -41,7 +41,7 @@ def db(tmp_path, monkeypatch):
     engine.dispose()
 
 
-async def _new_run(run_no="20261209-001", heartbeat_at=None) -> int:
+async def _new_run(run_no="20261209000000ab01", heartbeat_at=None) -> int:
     run = await SelfcheckRunDao.acreate(SelfcheckRun(run_no=run_no, started_by=1, heartbeat_at=heartbeat_at))
     return run.id
 
@@ -271,7 +271,7 @@ async def test_lifecycle_order_and_cleanup_registration(db):
 
     def creates(ref):
         def fn(ctx):
-            assert ctx.bot == "bot-user" and ctx.prefix == "selfcheck_20261209-001"
+            assert ctx.bot == "bot-user" and ctx.prefix == "selfcheck_20261209000000ab01"
             ctx.register_cleanup("knowledge", ref, lambda: None)
 
         return fn
@@ -352,6 +352,94 @@ async def test_executor_error_marks_the_run_failed_and_still_releases_the_bot(db
     run = await SelfcheckRunDao.aget(run_id)
     assert run.status == "failed" and "minio down" in run.summary["error"]
     assert bot.calls[-1] == ("release", run_id)
+
+
+async def test_an_aborted_run_still_cleans_up_before_releasing_the_bot(db):
+    """Data a check created is removed even when the run dies midway."""
+    calls = []
+    bot, cleanup = FakeBot(), FakeCleanup(calls)
+    bot.calls = calls
+    asked = []
+
+    async def cancel_requested(run_id):
+        asked.append(run_id)
+        if len(asked) > 1:
+            raise ConnectionError("redis gone")
+        return False
+
+    def creates(ctx):
+        ctx.register_cleanup("knowledge", "kb0", lambda: None)
+
+    executor = RunExecutor(
+        bot, cleanup, checks={"S": _spec("S", creates, tier="smoke"), "T": _spec("T", _ok(), tier="smoke")}
+    )
+    executor._cancel_requested = cancel_requested
+    run_id = await _new_run()
+    with pytest.raises(ConnectionError):
+        await executor.run(run_id, ["S", "T"])
+
+    assert calls[-3:] == [("register", "kb0"), ("run", run_id), ("release", run_id)]
+    run = await SelfcheckRunDao.aget(run_id)
+    assert run.status == "failed" and "redis gone" in run.summary["error"]
+    assert run.summary["retained"] == [{"kind": "user", "ref": "selfcheck_bot"}]
+
+
+async def test_a_cleanup_error_does_not_hide_the_original_one(db):
+    class BrokenCleanup(FakeCleanup):
+        def sweep_stale(self):
+            raise RuntimeError("minio down")
+
+        def run(self, run_id):
+            raise ValueError("cleanup broke too")
+
+    bot = FakeBot()
+    run_id = await _new_run()
+    with pytest.raises(RuntimeError, match="minio down"):
+        await _executor([], bot=bot, cleanup=BrokenCleanup()).run(run_id, [])
+
+    run = await SelfcheckRunDao.aget(run_id)
+    assert run.status == "failed" and "minio down" in run.summary["error"]
+    assert bot.calls[-1] == ("release", run_id)
+
+
+async def test_a_cleanup_error_after_a_clean_run_fails_the_run(db):
+    class BrokenCleanup(FakeCleanup):
+        def run(self, run_id):
+            raise ValueError("cleanup broke")
+
+    run_id = await _new_run()
+    summary = await _executor([_spec("P", _ok())], cleanup=BrokenCleanup()).run(run_id, ["P"])
+
+    assert (await SelfcheckRunDao.aget(run_id)).status == "failed"
+    assert "cleanup broke" in summary["error"]
+
+
+async def test_long_text_is_cut_to_fit_its_column(db):
+    """A node list of a big cluster overflowed node VARCHAR(255): MySQL strict mode error 1406 ended the run."""
+    nodes = ",".join(f"celery@worker-{i:03d}.bisheng.svc.cluster.local" for i in range(40))
+
+    def many_nodes(ctx):
+        return Outcome("fail", "x" * 30000, failed_step="步" * 300, screenshot_key="k" * 600, node=nodes)
+
+    run_id = await _new_run()
+    await _executor([_spec("N", many_nodes)]).run(run_id, ["N"])
+
+    row = (await _results(run_id))["N"]
+    assert len(row.node) <= 255 and row.node.endswith("…") and row.node.startswith("celery@worker-000")
+    assert len(row.failed_step) <= 255 and row.failed_step.endswith("…")
+    assert len(row.screenshot_key) <= 512 and len(row.reason) <= 20000
+    assert (await SelfcheckRunDao.aget(run_id)).status == "succeeded"
+
+
+async def test_short_text_is_stored_unchanged(db):
+    def one_node(ctx):
+        return Outcome("pass", "ok", node="celery@a")
+
+    run_id = await _new_run()
+    await _executor([_spec("N", one_node)]).run(run_id, ["N"])
+
+    row = (await _results(run_id))["N"]
+    assert (row.reason, row.node, row.failed_step) == ("ok", "celery@a", None)
 
 
 def test_check_decorator_registers_and_rejects_duplicates(monkeypatch):

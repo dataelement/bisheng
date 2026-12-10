@@ -53,23 +53,16 @@ def track_bot_conversations(ui, since: datetime) -> None:
     async def remove() -> None:
         from bisheng.database.models.session import MessageSessionDao
         from bisheng.selfcheck.domain.checks.ws._common import delete_conversation
-        from bisheng.selfcheck.domain.services.bot_account import _find_bot
+        from bisheng.selfcheck.domain.services.bot_account import bot_identity
 
-        bot = await _find_bot()
+        bot = await bot_identity()
         if bot is None:
             return
         rows = await MessageSessionDao.afilter_session(user_ids=[bot.user_id], start_date=since, include_delete=False)
-        payload = await _bot_payload(bot)
         for row in rows:
-            await delete_conversation(payload, row.chat_id)
+            await delete_conversation(bot, row.chat_id)
 
     ui.register_cleanup("conversation", f"{ui.prefix} 页面检查的会话", remove)
-
-
-async def _bot_payload(user):
-    from bisheng.selfcheck.domain.services.bot_account import web_identity
-
-    return await web_identity(user.user_id)
 
 
 def track_bot_space(ui, name: str) -> None:
@@ -96,9 +89,9 @@ async def _admin_app_ids(kind: str, name: str | None = None) -> list[str]:
     from bisheng.core.database import get_async_db_session
     from bisheng.database.models.assistant import Assistant
     from bisheng.database.models.flow import Flow, FlowType
-    from bisheng.selfcheck.domain.checks.iam.smokes import _bot_id
+    from bisheng.selfcheck.domain.services.bot_account import bot_user_id
 
-    bot_id = await _bot_id()
+    bot_id = await bot_user_id()
     model = Assistant if kind == "assistant" else Flow
     query = select(model.id, model.name).where(model.is_delete == 0, model.user_id != (bot_id or -1))
     if kind != "assistant":
@@ -129,9 +122,9 @@ def track_admin_app(ui, kind: str, name: str) -> None:
 
 async def _sweep_admin_apps() -> list:
     """Assistants and workflows an admin created in the page during a run that died (AC-28)."""
-    from bisheng.selfcheck.domain.checks.iam.smokes import _sweep_admin
+    from bisheng.selfcheck.domain.checks.iam.smokes import sweep_admin
 
-    admin = await _sweep_admin()
+    admin = await sweep_admin()
     if admin is None:
         return []
     keep = await running_prefixes()

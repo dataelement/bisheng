@@ -5,18 +5,21 @@ when the data is gone, or a reason string when the data stays by design (for
 example a soft-deleted service account). Exceptions become ``Retained`` entries.
 """
 
+import re
 from collections.abc import Awaitable, Callable
 from typing import TypedDict
 
 from loguru import logger
 
-from bisheng.selfcheck.domain.models.run import SelfcheckRunDao
+from bisheng.selfcheck.domain.models.run import RUN_NO_PATTERN, SelfcheckRunDao
 
+# Use PREFIX only to narrow a search; decide what to delete with is_run_name.
 PREFIX = "selfcheck_"
+_RUN_NAME = re.compile(rf"{PREFIX}{RUN_NO_PATTERN}")
 
 
 class Retained(TypedDict):
-    """One item the run could not delete; stored as-is in ``selfcheck_result.retained`` (AC-29)."""
+    """One item the run could not delete; stored as-is in the run's ``summary["retained"]`` (AC-29)."""
 
     kind: str
     ref: str
@@ -36,9 +39,17 @@ async def running_prefixes() -> set[str]:
     return {f"{PREFIX}{run.run_no}" for run in await SelfcheckRunDao.alist_running()}
 
 
+def is_run_name(name: str | None) -> bool:
+    """True if ``name`` starts with a run prefix ``selfcheck_<run_no>`` (AC-27).
+
+    A user may name their own data ``selfcheck_...``; the run_no format keeps it out of the sweeps.
+    """
+    return bool(name) and _RUN_NAME.match(name) is not None
+
+
 def stale(name: str, keep: set[str]) -> bool:
-    """True for a ``selfcheck_`` name that no running run owns."""
-    return name.startswith(PREFIX) and not any(name.startswith(prefix) for prefix in keep)
+    """True for a run-prefixed name that no running run owns."""
+    return is_run_name(name) and not any(name.startswith(prefix) for prefix in keep)
 
 
 class Cleanup:

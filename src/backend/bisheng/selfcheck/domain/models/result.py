@@ -7,7 +7,7 @@ from sqlalchemy import Column, DateTime, Integer, String, Text, text
 from sqlmodel import Field, select
 
 from bisheng.common.models.base import SQLModelSerializable
-from bisheng.core.database import get_async_db_session, get_sync_db_session
+from bisheng.core.database import get_async_db_session
 from bisheng.core.database.dialect_helpers import JsonType
 
 
@@ -37,27 +37,31 @@ def _by_run(run_id: int):
     return select(SelfcheckResult).where(SelfcheckResult.run_id == run_id).order_by(SelfcheckResult.id)
 
 
+# Longest stored length of each free-text column. Checks may return long text (a node list
+# that joins every node), and a value over the column size fails the insert under MySQL strict
+# mode (error 1406), which would abort the whole run. reason is TEXT: 65535 bytes, 3 per CJK char.
+_CLIP = {"reason": 20000, "failed_step": 255, "screenshot_key": 512, "node": 255}
+_ELLIPSIS = "…"
+
+
+def _clip(value: str | None, size: int) -> str | None:
+    # Keep a few characters spare: a database that counts bytes stores the ellipsis as 3.
+    if value is None or len(value) <= size:
+        return value
+    return value[: size - 5] + _ELLIPSIS
+
+
 class SelfcheckResultDao:
     @classmethod
-    def add(cls, result: SelfcheckResult) -> SelfcheckResult:
-        with get_sync_db_session() as session:
-            session.add(result)
-            session.commit()
-            session.refresh(result)
-            return result
-
-    @classmethod
     async def aadd(cls, result: SelfcheckResult) -> SelfcheckResult:
+        """Insert one result; free-text columns longer than their column are cut and end with "…"."""
+        for field, size in _CLIP.items():
+            setattr(result, field, _clip(getattr(result, field), size))
         async with get_async_db_session() as session:
             session.add(result)
             await session.commit()
             await session.refresh(result)
             return result
-
-    @classmethod
-    def list_by_run(cls, run_id: int) -> list[SelfcheckResult]:
-        with get_sync_db_session() as session:
-            return list(session.exec(_by_run(run_id)).all())
 
     @classmethod
     async def alist_by_run(cls, run_id: int) -> list[SelfcheckResult]:

@@ -17,7 +17,7 @@ from bisheng.selfcheck.domain import registry
 from bisheng.selfcheck.domain.checks import mdl
 
 RUN_ID = 31
-PREFIX = "selfcheck_20261210-01"
+PREFIX = "selfcheck_20261210000000ab01"
 
 
 class World:
@@ -648,7 +648,7 @@ def flows(monkeypatch):
 
 
 async def test_form_variables_round_trip_and_cleanup(flows):
-    flows.flows["old"] = "selfcheck_20261209-01_formvar"
+    flows.flows["old"] = "selfcheck_20261209000000ab01_formvar"
     flows.leftovers.append("old")
     context = ctx()
     assert (await run("MDL-031", context)).status == "pass"

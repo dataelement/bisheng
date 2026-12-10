@@ -478,11 +478,12 @@ async def test_inf_007_fails_at_the_search_step_and_cleanup_drops_the_collection
 
 
 async def test_milvus_sweeper_drops_only_collections_of_finished_runs(settings, monkeypatch):
-    fake = FakeMilvus(collections=["selfcheck_old", f"selfcheck_{RUN_NO}", "knowledge_1"])
+    old = "selfcheck_20261201000000ab01"
+    fake = FakeMilvus(collections=[old, f"selfcheck_{RUN_NO}", "knowledge_1", "selfcheck_demo"])
     monkeypatch.setattr(storage.credential_checks, "milvus_client", lambda s: fake)
     monkeypatch.setattr(storage, "running_prefixes", _async({f"selfcheck_{RUN_NO}"}))
     assert await storage._sweep_milvus() == []
-    assert fake.collections == {f"selfcheck_{RUN_NO}", "knowledge_1"}
+    assert fake.collections == {f"selfcheck_{RUN_NO}", "knowledge_1", "selfcheck_demo"}
 
 
 class FakeES:
@@ -959,10 +960,13 @@ async def test_browser_probe_sweeper_keeps_objects_of_running_runs(monkeypatch):
     assert removed == ["selfcheck_20261201000000aaaa/inf040.txt"]
 
 
-def test_stale_names_only_match_the_selfcheck_prefix():
-    assert cleanup_mod.stale("selfcheck_old", set())
-    assert not cleanup_mod.stale("selfcheck_new_x", {"selfcheck_new"})
+def test_stale_names_only_match_a_run_prefix():
+    assert cleanup_mod.stale("selfcheck_20261201000000ab01_space", set())
+    assert not cleanup_mod.stale("selfcheck_20261210000000ab01_x", {"selfcheck_20261210000000ab01"})
     assert not cleanup_mod.stale("knowledge_1", set())
+    # A user's own data that only shares the word is never swept.
+    assert not cleanup_mod.stale("selfcheck_old", set())
+    assert not cleanup_mod.stale("selfcheck_测试组", set())
 
 
 def test_data_dir_marker_lives_in_the_shared_data_dir():

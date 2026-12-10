@@ -14,15 +14,10 @@ SKILL_PREFIX = "selfcheck-"
 
 
 async def _bot_payload():
-    from bisheng.common.dependencies.user_deps import UserPayload
-    from bisheng.common.errcode.selfcheck import SelfcheckBotNameTakenError
-    from bisheng.selfcheck.domain.services.bot_account import _find_bot
+    from bisheng.selfcheck.domain.services.bot_account import bot_identity
 
-    try:
-        user = await _find_bot()
-    except SelfcheckBotNameTakenError:
-        return None
-    return UserPayload(user_id=user.user_id, user_name=user.user_name) if user else None
+    # The sweep runs before the bot is enabled and only acts as owner.
+    return await bot_identity(allow_disabled=True)
 
 
 async def sweep() -> list[Retained]:

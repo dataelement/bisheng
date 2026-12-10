@@ -5,18 +5,12 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, Depends, Request, WebSocket
 
 from bisheng.common.dependencies.user_deps import UserPayload
-from bisheng.common.errcode.selfcheck import SelfcheckNotSuperAdminError
 from bisheng.common.schemas.api import resp_200
+from bisheng.selfcheck.api.dependencies import get_global_super
 from bisheng.selfcheck.domain.schemas.run_schema import BrowserResultBody, StartRunBody
 from bisheng.selfcheck.domain.services.run_service import SelfcheckRunService
 
 router = APIRouter()
-
-
-async def get_global_super(user: UserPayload = Depends(UserPayload.get_login_user)) -> UserPayload:
-    if not user.is_global_super:
-        raise SelfcheckNotSuperAdminError()
-    return user
 
 
 def _browser_origin(request: Request) -> str:
