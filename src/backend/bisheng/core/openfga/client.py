@@ -179,6 +179,30 @@ class FGAClient:
                     body,
                 )
                 results = data.get("result", {})
+                # OpenFGA reports a failed item (e.g. datastore error) as ``error``
+                # instead of ``allowed``; retry those once, then fail closed by
+                # raising so callers treat it like an outage, not a denial.
+                errored = [item for item in body["checks"] if "error" in results.get(item["correlation_id"], {})]
+                if errored:
+                    retry = await self._post(
+                        f"/stores/{self._store_id}/batch-check",
+                        {**body, "checks": errored},
+                    )
+                    results.update(retry.get("result", {}))
+                    errors = [
+                        results[item["correlation_id"]]["error"]
+                        for item in errored
+                        if "error" in results.get(item["correlation_id"], {})
+                    ]
+                    if errors:
+                        logger.warning(
+                            "OpenFGA BatchCheck items failed after retry: store_id=%s count=%s/%s first_error=%s",
+                            self._store_id,
+                            len(errors),
+                            len(batch),
+                            errors[0],
+                        )
+                        raise FGAClientError(f"OpenFGA BatchCheck {len(errors)} item(s) failed: {errors[0]}")
                 resolved.extend(results.get(str(index), {}).get("allowed", False) for index in range(len(batch)))
         logger.debug(
             "OpenFGA BatchCheck completed: store_id=%s model_id=%s count=%s",

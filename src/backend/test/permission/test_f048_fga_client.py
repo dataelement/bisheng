@@ -418,3 +418,48 @@ async def test_read_filter_requires_an_object_id_or_a_user(
         "user": "user:*",
         "object": "permission_model_release:",
     }
+
+
+_TWO_CHECKS = [
+    {"user": "user:7", "relation": "visible", "object": "skill:s1"},
+    {"user": "user:7", "relation": "visible", "object": "skill:s2"},
+]
+_ITEM_ERROR = {"error": {"internal_error": "internal_error", "message": "sql error: Error 1040: Too many connections"}}
+
+
+@pytest.mark.asyncio
+async def test_batch_check_retries_only_errored_items(client: FGAClient) -> None:
+    client._post = AsyncMock(
+        side_effect=[
+            {"result": {"0": {"allowed": False}, "1": _ITEM_ERROR}},
+            {"result": {"1": {"allowed": True}}},
+        ]
+    )
+
+    assert await client.batch_check(_TWO_CHECKS) == [False, True]
+    retry_body = client._post.call_args_list[1].args[1]
+    assert [item["correlation_id"] for item in retry_body["checks"]] == ["1"]
+    assert retry_body["checks"][0]["tuple_key"]["object"] == "skill:s2"
+    assert retry_body["authorization_model_id"] == "model-f048"
+
+
+@pytest.mark.asyncio
+async def test_batch_check_persistent_item_error_raises_not_denies(client: FGAClient) -> None:
+    client._post = AsyncMock(
+        side_effect=[
+            {"result": {"0": {"allowed": True}, "1": _ITEM_ERROR}},
+            {"result": {"1": _ITEM_ERROR}},
+        ]
+    )
+
+    with pytest.raises(FGAClientError, match="Too many connections"):
+        await client.batch_check(_TWO_CHECKS)
+    assert client._post.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_batch_check_without_item_errors_does_not_retry(client: FGAClient) -> None:
+    client._post = AsyncMock(return_value={"result": {"0": {"allowed": True}, "1": {"allowed": False}}})
+
+    assert await client.batch_check(_TWO_CHECKS) == [True, False]
+    assert client._post.await_count == 1
