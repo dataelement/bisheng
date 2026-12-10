@@ -91,7 +91,7 @@ async def load_system_owned_resource_inventory() -> SystemOwnedResourceInventory
 
 
 async def load_market_system_owned_inventory(resource_types) -> tuple[SystemOwnedResourceSpec, ...]:
-    """Every enterprise market item of the selected types, deleted ones included (F022).
+    """Historical system imports of the selected types, deleted ones included (F022).
 
     Only the explicit upgrade backfill reads this; startup reconciliation and
     the fresh-install seeder keep using the preset-tool inventory alone.

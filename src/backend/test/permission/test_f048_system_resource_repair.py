@@ -15,6 +15,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from bisheng.api.services import f048_system_resource_bootstrap as bootstrap
 from bisheng.common.errcode.permission import (
+    PermissionProjectionFailedError,
     PermissionPublishNotReadyError,
 )
 from bisheng.core.context.tenant import get_current_tenant_id, tenant_execution_scope
@@ -83,7 +84,7 @@ class _FGA(FakeFGAProjection):
         async with self.factory() as session:
             operation = (
                 await session.exec(
-                    select(PermissionProjectionOperation).order_by(PermissionProjectionOperation.id.desc())
+                    select(PermissionProjectionOperation).order_by(PermissionProjectionOperation.id.desc()).limit(1)
                 )
             ).first()
             assert operation.status in {"STAGING", "COMMIT_UNKNOWN", "FAILED_CLOSED"}
@@ -160,7 +161,12 @@ async def repair_env(monkeypatch):
                         derived_level=1,
                         visibility_only=True,
                         visibility_level=1,
-                        visibility_only_resource_types=("tool", "linsight_skill"),
+                        visibility_only_resource_types=(
+                            "tool",
+                            "linsight_skill",
+                            "dsh_market_plugin",
+                            "dsh_market_workbench",
+                        ),
                     ),
                     name="Viewer",
                     kind="STANDARD",
@@ -198,13 +204,19 @@ async def repair_env(monkeypatch):
     with tenant_execution_scope(1):
         try:
             yield SimpleNamespace(
-                runtime=runtime, factory=factory, fga=fga, state=state, projection=projection, marker=marker
+                runtime=runtime,
+                factory=factory,
+                fga=fga,
+                state=state,
+                projection=projection,
+                marker=marker,
+                engine=engine,
             )
         finally:
             await engine.dispose()
 
 
-@pytest.mark.parametrize("resource_type", ["tool", "linsight_skill"])
+@pytest.mark.parametrize("resource_type", ["tool", "linsight_skill", "dsh_market_plugin", "dsh_market_workbench"])
 async def test_fresh_bootstrap_creates_tenant_grant_and_restart_is_read_only(repair_env, resource_type):
     from dataclasses import replace
 
@@ -228,7 +240,7 @@ async def test_fresh_bootstrap_creates_tenant_grant_and_restart_is_read_only(rep
     assert not env.fga.reads
 
 
-@pytest.mark.parametrize("resource_type", ["tool", "linsight_skill"])
+@pytest.mark.parametrize("resource_type", ["tool", "linsight_skill", "dsh_market_plugin", "dsh_market_workbench"])
 @pytest.mark.parametrize("source_state", ["ACTIVE", "INACTIVE"])
 async def test_existing_or_revoked_grants_are_never_restored_by_bootstrap(repair_env, resource_type, source_state):
     from dataclasses import replace
@@ -279,6 +291,107 @@ async def test_existing_or_revoked_grants_are_never_restored_by_bootstrap(repair
         assert (await session.exec(select(ResourcePermissionMode))).one().version == 3
         assert (await session.exec(select(PermissionGrantAssignee))).one().state == source_state
         assert not (await session.exec(select(PermissionProjectionOperation))).all()
+
+
+@pytest.mark.parametrize("size", [8, 16])
+@pytest.mark.parametrize("interrupted", [False, True])
+async def test_market_upgrade_cli_preview_apply_verify_and_repeat_cost(
+    repair_env, monkeypatch, capsys, size, interrupted
+):
+    import json
+    import time
+    import tracemalloc
+
+    from scripts import reconcile_f048_system_owned_resources as cli
+
+    env = repair_env
+    specs = tuple(
+        SystemOwnedResourceSpec(
+            1, "dsh_market_plugin" if index % 2 else "dsh_market_workbench", f"{index:032x}", ("visible",), "historical"
+        )
+        for index in range(1, size + 1)
+    )
+    monkeypatch.setattr(cli, "initialize_app_context", AsyncMock())
+    monkeypatch.setattr(
+        cli.app_context, "get_context", lambda _: SimpleNamespace(async_get_instance=AsyncMock(return_value=env.fga))
+    )
+    monkeypatch.setattr(
+        cli,
+        "build_f048_permission_runtime",
+        AsyncMock(
+            return_value=SimpleNamespace(facade=env.runtime, marker=SimpleNamespace(wait_until_ready=AsyncMock()))
+        ),
+    )
+    monkeypatch.setattr(cli, "load_market_system_owned_inventory", AsyncMock(return_value=specs))
+    counters = {"sql": 0, "commits": 0, "orm_rows": 0}
+
+    def sql(*_):
+        counters["sql"] += 1
+
+    def commit(*_):
+        counters["commits"] += 1
+
+    def loaded(*_):
+        counters["orm_rows"] += 1
+
+    sa.event.listen(env.engine.sync_engine, "before_cursor_execute", sql)
+    sa.event.listen(env.engine.sync_engine, "commit", commit)
+    sa.event.listen(sa.orm.Session, "loaded_as_persistent", loaded)
+    selection = ["--resource-type", "dsh_market_plugin", "--resource-type", "dsh_market_workbench"]
+    costs = {}
+
+    async def invoke(phase, extra, expected):
+        before = {**counters, "fga_writes": len(env.fga.calls), "fga_reads": len(env.fga.reads)}
+        tracemalloc.start()
+        started = time.perf_counter()
+        try:
+            assert await cli.run(cli.parse_args(selection + extra)) == expected
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+        costs[phase] = {
+            **{key: value - before[key] for key, value in counters.items()},
+            "fga_writes": len(env.fga.calls) - before["fga_writes"],
+            "fga_reads": len(env.fga.reads) - before["fga_reads"],
+            "peak_bytes": peak,
+            "seconds": round(time.perf_counter() - started, 3),
+        }
+        return json.loads(capsys.readouterr().out)
+
+    try:
+        assert (await invoke("preview", [], cli.EXIT_OK))["missing_count"] == size
+        assert (await invoke("verify_missing", ["--verify"], cli.EXIT_BLOCKED))["remaining_missing_count"] == size
+        if interrupted:
+            env.fga.timeout_mode, env.fga.timeout_call = "mixed", 2
+            with pytest.raises(PermissionProjectionFailedError):
+                await cli.run(cli.parse_args([*selection, "--apply", "--confirm-store-id", "store"]))
+        applied = await invoke(
+            "resume" if interrupted else "apply", ["--apply", "--confirm-store-id", "store"], cli.EXIT_OK
+        )
+        assert applied["current_count"] == size and applied["verified"] is True
+        assert (await invoke("verify", ["--verify"], cli.EXIT_OK))["verified"] is True
+        assert (await invoke("repeat", ["--apply", "--confirm-store-id", "store"], cli.EXIT_OK))["missing_count"] == 0
+        async with env.factory() as session:
+            await session.execute(
+                sa.update(ResourcePermissionMode)
+                .where(ResourcePermissionMode.tenant_id == 1)
+                .values(projection_state="FAILED_CLOSED")
+            )
+            await session.commit()
+        non_current = await invoke("verify_non_current", ["--verify"], cli.EXIT_BLOCKED)
+        assert non_current["remaining_blocked_count"] == size
+        for phase in ("preview", "verify_missing", "verify", "repeat"):
+            assert costs[phase]["fga_writes"] == costs[phase]["commits"] == 0
+        assert costs["verify_missing"]["sql"] == costs["verify"]["sql"] == 1
+        assert costs["verify_non_current"]["sql"] == 1
+        assert costs["verify_non_current"]["fga_writes"] == costs["verify_non_current"]["commits"] == 0
+        for spec in specs:
+            assert ("tenant:1#member", "visible", spec.object_key) in env.fga.present
+    finally:
+        sa.event.remove(env.engine.sync_engine, "before_cursor_execute", sql)
+        sa.event.remove(env.engine.sync_engine, "commit", commit)
+        sa.event.remove(sa.orm.Session, "loaded_as_persistent", loaded)
+    print(json.dumps({"resources": size, "interrupted": interrupted, "costs": costs}, sort_keys=True))
 
 
 @pytest.mark.parametrize("status", ["PROJECTING", "FAILED_CLOSED"])

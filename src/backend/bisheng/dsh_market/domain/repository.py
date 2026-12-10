@@ -523,12 +523,12 @@ class MarketRepository:
             return self._permission_records(rows)
 
     def all_permission_records(self):
-        """Every plugin of every tenant; the caller must bypass the tenant filter."""
+        """Historical system imports, including deleted ones; caller bypasses the tenant filter."""
         with self.sessions() as db:
             rows = db.exec(
-                select(MarketPlugin.id, MarketPlugin.tenant_id, MarketPlugin.revision).order_by(
-                    MarketPlugin.tenant_id, MarketPlugin.id
-                )
+                select(MarketPlugin.id, MarketPlugin.tenant_id, MarketPlugin.revision)
+                .where(MarketPlugin.publisher_user_id.is_(None), MarketPlugin.review_state == "approved")
+                .order_by(MarketPlugin.tenant_id, MarketPlugin.id)
             ).all()
             return self._permission_records(rows)
 

@@ -431,6 +431,59 @@ async def test_system_owned_inventory_covers_every_tenant_and_deleted_rows(sessi
     assert {s.resource_type for s in only_plugins} == {PLUGIN}
 
 
+async def test_upgrade_inventory_never_exposes_employee_imports_or_cloud_workbenches(sessions, plugins, workbenches):
+    historical_plugin = add_plugin(sessions, 1, deleted=True)
+    historical_workbench = add_workbench(sessions, 1, deleted=True)
+    for number, publisher, review in [(2, 30, "approved"), (3, None, "pending"), (4, None, "rejected")]:
+        plugin = add_plugin(sessions, number)
+        workbench = add_workbench(sessions, number)
+        with sessions() as db:
+            for model, resource_id in ((MarketPlugin, plugin), (MarketWorkbench, workbench)):
+                row = db.get(model, resource_id)
+                row.publisher_user_id = publisher
+                row.review_state = review
+                db.add(row)
+            db.commit()
+    cloud = add_workbench(sessions, 5)
+    with sessions() as db:
+        row = db.get(MarketWorkbench, cloud)
+        row.source = "cloud"
+        db.add(row)
+        db.commit()
+
+    specs = await market_permission.system_owned_inventory((PLUGIN, WORKBENCH), plugins, workbenches)
+
+    assert {(item.resource_type, item.resource_id) for item in specs} == {
+        (PLUGIN, historical_plugin),
+        (WORKBENCH, historical_workbench),
+    }
+
+
+@pytest.mark.parametrize("size", [8, 16])
+async def test_upgrade_inventory_query_count_does_not_grow_with_resources(sessions, plugins, workbenches, size):
+    from sqlalchemy import event
+
+    for number in range(size):
+        add_plugin(sessions, number)
+        add_workbench(sessions, number)
+    with sessions() as db:
+        engine = db.get_bind()
+    queries = []
+
+    def record(_connection, _cursor, statement, *_):
+        queries.append(statement)
+
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        specs = await market_permission.system_owned_inventory((PLUGIN, WORKBENCH), plugins, workbenches)
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+
+    assert len(specs) == 2 * size
+    assert len(queries) == 2
+    assert all("publisher_user_id IS NULL" in query for query in queries)
+
+
 def test_the_f048_facade_is_read_from_either_runtime_shape():
     """The API wraps the components; a Celery worker's context holds them directly (F008 registration runs there)."""
     from types import SimpleNamespace

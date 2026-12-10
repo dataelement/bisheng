@@ -392,7 +392,7 @@ async def ensure_import_registered(resource_type, repository, tenant_id, task, *
 
 
 async def system_owned_inventory(resource_types, plugin_repository, workbench_repository):
-    """Every market item of the selected types, for the explicit upgrade backfill."""
+    """Historical system imports of the selected types, for the explicit upgrade backfill."""
     repositories = {PLUGIN_RESOURCE_TYPE: plugin_repository, WORKBENCH_RESOURCE_TYPE: workbench_repository}
     specs = []
     for resource_type in resource_types:

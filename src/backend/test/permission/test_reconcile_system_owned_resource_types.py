@@ -29,6 +29,8 @@ def test_resource_types_default_to_tools_and_accept_market_types():
     assert args.resource_types == ["dsh_market_plugin", "dsh_market_workbench"]
     with pytest.raises(SystemExit):
         cli.parse_args(["--resource-type", "workflow"])
+    with pytest.raises(SystemExit):
+        cli.parse_args(["--apply", "--verify", "--confirm-store-id", "store"])
 
 
 @pytest.fixture
@@ -86,6 +88,42 @@ async def test_default_run_keeps_reconciling_tools_only(cli_runtime, capsys):
     assert await cli.run(cli.parse_args([])) == cli.EXIT_OK
     cli_runtime.market.assert_not_awaited()
     assert json.loads(capsys.readouterr().out)["selected_resource_types"] == ["tool"]
+
+
+@pytest.mark.parametrize("state", ["MISSING", "NON_CURRENT", "CURRENT"])
+async def test_verify_reports_incomplete_market_backfill_without_repair(monkeypatch, cli_runtime, capsys, state):
+    states = (
+        SystemOwnedResourceState(PLUGIN, "CURRENT"),
+        SystemOwnedResourceState(WORKBENCH, state),
+    )
+    inspect = AsyncMock(return_value=states)
+    monkeypatch.setattr(cli, "inspect_system_owned_resources", inspect)
+    args = cli.parse_args(
+        ["--verify", "--resource-type", "dsh_market_plugin", "--resource-type", "dsh_market_workbench"]
+    )
+
+    assert await cli.run(args) == (cli.EXIT_OK if state == "CURRENT" else cli.EXIT_BLOCKED)
+
+    inspect.assert_awaited_once_with((PLUGIN, WORKBENCH))
+    cli_runtime.reconcile.assert_not_awaited()
+    cli_runtime.tools.assert_not_awaited()
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["mode"] == "verify"
+    assert payload["verified"] is (state == "CURRENT")
+    assert payload["remaining_missing_count"] == int(state == "MISSING")
+    assert payload["remaining_blocked_count"] == int(state == "NON_CURRENT")
+
+
+async def test_verify_empty_inventory_is_successful_without_writes(monkeypatch, cli_runtime, capsys):
+    cli_runtime.market.return_value = ()
+    monkeypatch.setattr(cli, "inspect_system_owned_resources", AsyncMock(return_value=()))
+
+    assert await cli.run(cli.parse_args(["--verify", "--resource-type", "dsh_market_workbench"])) == cli.EXIT_OK
+
+    cli_runtime.reconcile.assert_not_awaited()
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["resource_count"] == 0
+    assert payload["verified"] is True
 
 
 async def test_market_inventory_reads_every_market_record(monkeypatch):

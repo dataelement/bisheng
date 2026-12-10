@@ -38,7 +38,7 @@
      --resource-type dsh_market_plugin --resource-type dsh_market_workbench
    ```
 
-   输出列出全部企业插件、企业工作台（**包括已删除的**，以便日后重新导入恢复时沿用授权）；`missing_count` 是待登记数量。
+   输出列出历史系统导入的企业插件、企业工作台（`publisher_user_id IS NULL` 且已批准，**包括已删除的**，以便日后重新导入恢复时沿用授权）；员工导入和云端工作台沿用各自的所有者/审批流程，不补成全员可见。`missing_count` 是待登记数量。
 
 7. **存量补登记执行**：
 
@@ -50,13 +50,15 @@
 
    每一项登记为「系统所有 + 全企业可见」（所属租户成员的可撤销授权），与升级前员工看到的内容一致。已登记的项不做任何改动，所以重复执行是安全的，并保留管理员后来的撤销。
 
-8. **校验**：
+8. **校验**（模型/Catalog 与存量资源必须分别验收）：
 
    ```bash
    PYTHONPATH=./ .venv/bin/python scripts/publish_authorization_model_change.py --verify
+   PYTHONPATH=./ .venv/bin/python scripts/reconcile_f048_system_owned_resources.py \
+     --resource-type dsh_market_plugin --resource-type dsh_market_workbench --verify
    ```
 
-   输出 `"verified": true` 才能启动服务。它按各进程启动时的同一套一致性检查读取 CURRENT Catalog，并核对模型校验值与两种新类型的动作作用域；只读，不写数据。再执行一次第 6 步的预览，`missing_count` 应为 0。
+   两条命令均成功并输出 `"verified": true` 才能启动服务。第一条核对 CURRENT Catalog、模型校验值与两种新类型的动作作用域；第二条只读检查历史资源的权限登记，要求 `remaining_missing_count: 0`、`remaining_blocked_count: 0`，缺失或未完成时退出码为 3。模型发布通过不代表历史资源登记完成；该检查不逐条审计 OpenFGA tuple，启动后仍需第 10 步业务验收。
 
 9. **启动**：启动全部新版本进程，核对健康检查。
 10. **验收**（用普通员工账号，管理员账号在员工侧总是全部可见）：管理后台 `/dsh` 的企业插件、企业工作台列表出现「权限」按钮，默认全企业可见；员工看到的内容与升级前一致；改为只授权某个部门后，部门外员工刷新后看不到、已安装的在下一次同步后停用并提示「管理员已收回使用权限」；恢复授权后可再次启用。
@@ -91,6 +93,8 @@ docker compose run --rm --no-deps backend python scripts/reconcile_f048_system_o
   --resource-type dsh_market_plugin --resource-type dsh_market_workbench \
   --apply --confirm-store-id <store-id> --operator-id <operator-id>
 docker compose run --rm --no-deps backend python scripts/publish_authorization_model_change.py --verify
+docker compose run --rm --no-deps backend python scripts/reconcile_f048_system_owned_resources.py \
+  --resource-type dsh_market_plugin --resource-type dsh_market_workbench --verify
 docker compose up -d                               # 第 9 步
 ```
 
@@ -112,3 +116,18 @@ Drone 自动部署（`release` → 192.168.106.116）与 Helm 初始化都不执
 | 回退（恢复两库备份 + 旧版本） | 启动正常，登录及员工视图与升级前一致 |
 
 未在 109 / .116 / 客户环境执行；达梦未验证。
+
+**2026-12-10 脚本回归**：补充 `--verify` 的非零退出验收；真实 SQLite 事务和权限登记台账配合 OpenFGA 替身，验证市场类型登记、重复执行不写入、撤销保留、原始登记操作中断恢复，以及员工导入/云端工作台不进入全员补登记清单。
+
+规模检查按 8 / 16 个历史资源跑 CLI 的预览 → 缺失验收 → 执行 → 验收 → 重复执行 → 全部非 CURRENT 验收。数字仅覆盖登记核心路径，Catalog/基础设施初始化用 fixture 隔离；SQL 数含 FGA 替身检查台账的 SQL，ORM 行数是实际加载量，不是数据库执行计划的扫描行数：
+
+| 阶段 | 8 / 16 资源 SQL 数 | 事务提交数 | FGA 写调用数 | ORM 加载行数 |
+|---|---|---|---|---|
+| 预览（全部缺失） | 1 / 1 | 0 / 0 | 0 / 0 | 0 / 0 |
+| 执行 | 346 / 690 | 56 / 112 | 16 / 32 | 192 / 384 |
+| 首项登记中断后续跑 | 328 / 672 | 52 / 108 | 15 / 31 | 226 / 418 |
+| 验收（全部完成） | 1 / 1 | 0 / 0 | 0 / 0 | 8 / 16 |
+| 重复执行 | 2 / 2 | 0 / 0 | 0 / 0 | 16 / 32 |
+| 验收（全部缺失或非 CURRENT） | 1 / 1 | 0 / 0 | 0 / 0 | 0 或 8 / 0 或 16 |
+
+业务清单另用真实 SQL 检查：插件和工作台分别一次查询，不随资源数量增加查询次数，也不枚举员工。上述执行耗时约 0.29 / 0.53 秒，所测各阶段峰值 Python 内存不超过 1.6 MB；清单与 JSON 报告仍全量驻留内存。这是小规模本机回归，不能据此推算生产维护窗口或大库容量；MySQL/DM8 与真实 OpenFGA 尚需部署前验证。本轮未在 109 写入修复。
