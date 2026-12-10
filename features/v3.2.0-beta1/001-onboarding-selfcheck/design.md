@@ -4,7 +4,7 @@
 
 **关联**: [spec.md](./spec.md) · [tasks.md](./tasks.md) · [upgrade.md](./upgrade.md) · 交互原型 https://claude.ai/artifact/YXDggDBY3FwkqWxtGiX7b9
 **版本**: v3.2.0-beta1
-**最后更新**: 2026-12-10（实现完成，回写 T029 全新环境验证中的偏差）
+**最后更新**: 2026-12-10（`/sdd-code-review` 第 1 轮修复后回写）
 
 ---
 
@@ -115,7 +115,7 @@
 | 分组 | 检测依据 |
 |---|---|
 | 商业版 | `BISHENG_PRO` |
-| 多租户 | 多租户开关 |
+| 多租户 | 多租户开关。单租户部署时前端不展示本组（`SystemCheck/shared.tsx` 的 `visibleGroups`） |
 | 部署方式 | 数据库类型、Celery 节点数、OCR 队列配置、统计 ES 配置 |
 | 对外接入 | 个人令牌开关、OAuth2 客户端、应用工场开关、组织同步源 |
 | 网络入口 | 浏览器访问自检页时的协议和域名（`GET /selfcheck/groups` 读请求的 Origin 或 Referer） |
@@ -156,8 +156,13 @@
 - **备选**：
   - A. 每 20 秒采样两次 `inspect().stats()` 里 `dsh.dispatch_usage` 的计数，看增量。
   - B. 新增一个 beat 定时任务，每 30 秒写一次 Redis key `beat:heartbeat`，值是时间戳加 hostname。
-- **选定**：B。beat 条目 `selfcheck-beat-heartbeat`，任务 `bisheng.worker.selfcheck.write_beat_heartbeat`。90 秒内没有新写入判定 beat 不在运行。另一个 hostname 在 90 秒内也写过，判定「beat 不止一个」（INF-012）。
+- **选定**：B。beat 条目 `selfcheck-beat-heartbeat`，任务 `bisheng.worker.selfcheck.write_beat_heartbeat`。
+- **主机名取 beat 自己的**：心跳任务由任意一个 worker 节点消费，所以消费方不能用自己的主机名。beat 加载 `worker/config.py` 时，把自己的 `socket.gethostname()` 写进这个条目的 `kwargs`（`worker/config.py:30-38`）。worker 执行任务时只记录参数里的主机名（`worker/selfcheck.py:46-62`）。
+- **判定**（`read_beat_heartbeat`）：
+  - INF-012：90 秒内没有新写入，判定 beat 不在运行。心跳里没有主机名时（升级前排进队列的消息），判为通过，但不写主机名。
+  - INF-022：另一个主机名在 90 秒内也写过，判定「beat 不止一个」。
 - **原因**：A 依赖线程池下 stats 计数的语义，而且 worker 繁忙时判定会抖动。B 改动小、判定准。
+- **修复记录**：原实现记录的是消费 worker 的主机名。多节点部署下，两个 worker 轮流消费，INF-022 会误报两个 beat（`/sdd-code-review` 第 1 轮，8bf6cb1bee）。
 
 ### 决策 6：浏览器参与网络入口检查
 - **选定**：进度页打开时，前端（`src/frontend/platform/src/pages/SystemCheck/browserChecks.ts`）做四类请求，把结果 POST 回后端：
@@ -227,8 +232,18 @@
 ### 决策 11：冒烟的身份和清理
 - **身份**：
   - 普通用户能做的冒烟以 `selfcheck_bot` 调用 service 层。
-  - 管理员才能做的步骤（账号与组织、开放能力、部分应用和界面步骤）以发起这次自检的系统超管身份执行（用户 2026-12-10 确认）。各领域的 `common.py` 都调用 `web_identity(run.started_by)`。这些步骤的审计日志记在发起人名下。
-  - 所有身份都由 `bot_account.web_identity(user_id)` 构造。它从用户行读当前的 `token_version`，并附上与浏览器登录相同的 `_runtime_credential_reference`（`kind=web_session`）。知识空间删除和文件处理作业在排队执行时会校验这个引用，没有引用或 `token_version` 不一致就拒绝（`knowledge/application/processing_identity.py`，`processing_web_origin_invalid`）。所以每次需要身份时现读，不缓存运行开始时的身份：`release()` 停用账号会让 `token_version` 加 1。
+  - 管理员才能做的步骤（账号与组织、开放能力、部分应用和界面步骤）以发起这次自检的系统超管身份执行（用户 2026-12-10 确认）。这些步骤的审计日志记在发起人名下。
+  - 冒烟步骤用 `ctx.bot`，它是 `BotAccount.acquire()` 在运行开始时返回的自检账号身份。其他地方只通过 `selfcheck/domain/services/bot_account.py` 的三个函数取身份，不自己拼 `UserPayload`：
+
+| 函数 | 返回 | 用在哪里 |
+|---|---|---|
+| `starter_identity(run_id)` | 发起这次运行的系统超管 | 各领域 `common.py` 的管理员步骤、界面冒烟的 `ui.admin_page` |
+| `bot_identity(allow_disabled=False)` | 自检账号；账号不存在时为 None；账号停用时为 None，或在 `allow_disabled=True` 时返回不带角色的身份 | 遗留清理。遗留清理在运行开始、账号启用前执行，所以 `checks/app/common.py`、`checks/ws/__init__.py` 用 `allow_disabled=True` |
+| `bot_user_id()` | 自检账号的 user_id，不论是否停用 | 只要 user_id、不要登录身份的地方，例如清理部门、按归属人区分应用（`checks/iam/smokes.py`、`ui_checks/_common.py`） |
+
+  - `acquire()`、`starter_identity()` 和启用状态下的 `bot_identity()` 都经过 `web_identity(user_id)`。它从用户行读当前的 `token_version`，并附上与浏览器登录相同的 `_runtime_credential_reference`（`kind=web_session`）。知识空间删除和文件处理作业在排队执行时会校验这个引用，没有引用或 `token_version` 不一致就拒绝（`knowledge/application/processing_identity.py`，`processing_web_origin_invalid`）。所以每次需要身份时现读，不缓存运行开始时的身份：`release()` 停用账号会让 `token_version` 加 1。
+  - 用户已删除或停用时，`web_identity` 抛出 10620，和登录时的行为一致。所以发起人在运行中被停用后，管理员步骤判为失败，不会继续以停用账号执行。
+  - `release()` 按 `system_purpose` 找自检账号，不按登录名找。运行中如果有人新建了同名真实用户，自检账号仍会被停用，真实用户不受影响。
   - 开放平台身份的链路（开放 API）由 OPN-016 为本次运行签发一把服务账号 Key（`BotAccount.issue_service_key`），有效期 1 天兜底，运行结束时吊销。服务账号只能软删，名称带运行编号。
 - **清理**：
   - 每个冒烟检查在创建数据时登记清理函数。运行结束时按创建的逆序执行（`Cleanup.run`）。
@@ -280,8 +295,8 @@
 
 | 结构 | 说明 | 消费方 |
 |---|---|---|
-| `selfcheck_run` | id、run_no（启动时间加 4 位随机十六进制）、scope（groups、items、browser_items、entry、ui_base）、status（running/succeeded/failed/cancelled/interrupted）、started_by、heartbeat_at、summary、finish_time | 前端进度页、报告页 |
-| `selfcheck_result` | run_id、item_id、layer（probe/api/ui/browser）、status（pass/fail/ops/skip/disabled/unchecked/not_run）、duration_ms、reason、failed_step、screenshot_key（MinIO）、node、retained | 报告 |
+| `selfcheck_run` | id、run_no（启动时间到秒的 14 位数字加 4 位随机十六进制，格式 `RUN_NO_PATTERN`）、scope（groups、items、browser_items、entry、ui_base）、status（running/succeeded/failed/cancelled/interrupted）、started_by、heartbeat_at、summary、finish_time。保留数据列表存在 `summary["retained"]`（`run_executor.py` 的 `_finish`） | 前端进度页、报告页 |
+| `selfcheck_result` | run_id、item_id、layer（probe/api/ui/browser）、status（pass/fail/ops/skip/disabled/unchecked/not_run）、duration_ms、reason、failed_step、screenshot_key（MinIO）、node。另有 `retained` 列，建表时加了，代码不读不写 | 报告 |
 | `onboarding_state` | 单行：status（pending/skipped/completed）、current_step、updated_by | 管理端、用户端登录后跳转 |
 | `user.system_purpose` | 可空，自检账号为 `selfcheck` | 自检账号识别 |
 | 检查项清单 | id、title、domain、level、group、tier、needs、cases、est_seconds、ops_key、fix_hint | 报告、清单校验测试、QA |
@@ -329,6 +344,12 @@
 | 17 | 入口 nginx 缺 `/object/` 代理时，下载请求拿到的是 `index.html` | 文件预览和下载失败，原来只报「大小不一致」 | WS-005 在返回页面时直接指出缺 nginx 路由；部署要求见 upgrade.md 第 7 节 |
 | 18 | 没填 `platform_auth.public_origin` 时，对外地址按请求 `Host` 头推算；代理丢掉端口就和浏览器地址不一致 | 登录返回 10660 `csrf_rejected` | IAM-005、INF-034 检查并给出配置键 |
 | 19 | Celery 广播不带 `limit` 时总是等满超时 | 一项检查发两次广播就要 20 秒，超过引导第 1 步的单项上限 | 先 ping 拿节点列表，再按节点数设 `limit`（决策 4） |
+| 20 | 检查返回的文字可能比列宽长，例如拼接所有节点名的 `node` | MySQL 严格模式下插入报 1406，整次运行中止 | `SelfcheckResultDao.aadd` 按列宽截断 reason、failed_step、screenshot_key、node，末尾加「…」（`selfcheck/domain/models/result.py:43-64`） |
+| 21 | 执行器抛异常或运行被取消时，正常路径后面的代码不执行 | 本次运行的临时数据留到下次运行开始才删除 | 清理在 `RunExecutor.run` 的 `finally` 里执行，在停用账号之前；清理出错不覆盖原来的错误（`run_executor.py:189-198`） |
+| 22 | 执行运行的 worker 死掉后，运行行一直是 running | 进度页一直显示运行中 | `get_run` 和 `cancel` 先执行心跳过期规则，把它标为中断（`run_service.py:301-303`、`:384-385`） |
+| 23 | 用户自己的数据也可能以 `selfcheck_` 开头，例如 `selfcheck_demo` | 遗留清理删掉用户的数据 | 只删名称匹配 `selfcheck_` 加 `RUN_NO_PATTERN`（14 位数字加 4 位十六进制）的数据（`cleanup.py:42` 的 `is_run_name`） |
+| 24 | 引导第 1 步和自检运行可能同时执行 INF-030 | 共用一个 Redis key 时，一方的 `finally` 删掉另一方正在用的地址列表 | 每次调用生成一个随机 key，token 作为广播参数传给 worker（`checks/inf/runtime.py:327-338`） |
+| 25 | `onboarding_state` 没有唯一键，两个进程可能同时首读 | 插入两行，两个调用方看到不同的状态 | 插入后重读 id 最小的一行，不是自己的就删掉自己的；不需要迁移（`repositories/onboarding_state_repository.py`，决策 10） |
 
 ---
 
@@ -378,6 +399,14 @@
 | linsight 心跳 key `linsight:node:heartbeat:*` | key 改名，探针就会误报 |
 | 页面提示的 `data-bisheng-notice` 容器 | 改名后界面冒烟的超时原因不再带页面提示 |
 
+F001 为自检改了三处其他模块的代码。改这些位置时要保持下面的行为：
+
+| 位置 | 改动 | 自检怎么用 | 风险 |
+|---|---|---|---|
+| `llm/application/system_model_settings.py` | 从 `read_system_model_settings` 拆出 `diagnose_system_model_settings(login_user=None)`，不做管理员鉴权；原函数先鉴权再调用它 | MDL 检查在没有登录用户的 worker 里读默认模型诊断（`checks/mdl.py`） | 不要把鉴权加回 `diagnose_system_model_settings`，否则读默认模型诊断的 MDL 检查会失败 |
+| `core/config/credential_checks.py` | 私有的 `_minio` 拆出公开的 `minio_client(settings)`；`es_client`、`milvus_client` 同样公开 | INF 存储检查用同一份短超时的客户端配置（`checks/inf/storage.py`） | 调用方负责关闭连接（函数 docstring）；函数改名或改签名，INF 存储检查会失败 |
+| `knowledge/rag/pipeline/base.py` | `NormalPipeline` 在 `stop_at=LOAD` 时也返回 docs，原来不返回 | 引导第 4 步的 `parse-test` 解析到加载阶段就停止，用 docs 取前 300 字（`onboarding/domain/services/parse_test.py`） | 改回不返回 docs，解析测试总是显示空文本 |
+
 ---
 
 ## 7. 测试与可观测
@@ -388,11 +417,17 @@
   - `RunExecutor` 的依赖跳过、超时、取消、中断恢复（`test_run_executor.py`）。
   - 自检账号、清理、界面冒烟框架、按键合并、引导初值。
 - **集成测试**：T029 在 119 全新部署（单节点，无沙箱、无外置密钥、无情报订阅服务）跑必备检查 6 轮。最后一轮 141 过、6 败、2 需运维处理、5 跳过，耗时 11.5 分钟；6 项失败都是上述环境缺失；运行结束后没有 `selfcheck_` 残留。多节点和 116 升级环境未验证。
-- **前端测试**：
-  - 引导的步骤门槛（AC-09 至 AC-12）。
-  - 选择范围合计（AC-16）。
-  - 浏览器检查结果回传。
-  - 单租户下不出现「租户」字样。
+- **前端测试**（vitest，`src/frontend/platform/src/pages/`）：
+
+| 文件 | 覆盖 |
+|---|---|
+| `SystemCheck/shared.test.ts` | 选择范围合计 `selectionTotal`（AC-16）、估时和时钟格式、范围标签；单租户隐藏「多租户」组 `visibleGroups` |
+| `Onboarding/guideGates.test.ts` | 引导步骤门槛 `nextBlocked`：只有第 2 步要求对话模型和 Embedding 模型都调通（AC-09），第 3 至 5 步不设门槛；步骤栏可进入的范围 `initialMaxStep`（AC-40）；代码执行当前方式 `currentMode`（AC-12） |
+| `Onboarding/singleTenantCopy.test.tsx` | 引导和自检三语文案不出现「租户」；多租户关闭时复用的 `ScopeBanner` 不渲染 |
+| `SystemCheck/browserChecks.test.ts` | 浏览器检查只补做缺少结果的项（AC-47），运行结束后不再执行，回传失败时下次轮询重试 |
+| `SystemCheck/reportSections.test.ts` | 报告按结果分区、按领域分组，失败的必备项排最前（AC-33） |
+| `Onboarding/guideFlow.test.ts` | 回到上次步骤、模型门槛、完成引导只启动必备检查（含 28201 时转到进行中的运行）、只提交改动过的设置 |
+| `Onboarding/StepOps.test.ts` | 第 1 步「复制给运维」只列失败项的配置键和修复建议 |
 - **可观测**：
   - 每次运行打一条审计日志，事件类型为 `system_selfcheck`。
   - worker 日志统一加 `[selfcheck run=<id>]` 前缀。
@@ -414,3 +449,4 @@
 |---|---|---|
 | 2026-12-09 | 初稿 | spec 确认后进入设计 |
 | 2026-12-10 | 回写实现偏差：三层与 13 个界面冒烟、引导只读接口（决策 14）、第 3 步工作台页签、个别检查项判定（决策 15）、发起人身份与 web 会话引用、估时校准、清理限时、接口契约 | T031，T029 全新环境验证 |
+| 2026-12-10 | 回写代码审查修复：beat 心跳记录 beat 自己的主机名（决策 5）、三个身份函数（决策 11）、`retained` 存放位置（§4.2）、坑 20 至 25、三处跨模块改动（§6.2）、前端测试清单（§7）；删除未注册的旧接口 `/api/v1/dataset`（bcadeee944，见 upgrade.md 第 9 节） | `/sdd-code-review` 第 1 轮 |

@@ -19,9 +19,9 @@
 判定发生在第一次读取引导状态时，迁移不写数据（design 决策 10）：
 
 1. 系统超管登录后，管理端和用户端调用 `GET /api/v1/onboarding/state`。
-2. 接口调用 `OnboardingStateDao.aget_or_init()`（`onboarding/domain/models/onboarding_state.py`）。
+2. 接口调用 `OnboardingStateService.get_or_init()`（`onboarding/domain/services/onboarding_state_service.py`）。
 3. 如果 `onboarding_state` 表里已有记录，接口直接返回这条记录，不再判定。
-4. 如果表里没有记录，DAO 跨所有租户查 `llm_server`、`flow`、`assistant` 三张表。任一张表有数据，就写入 `completed`；三张表都为空，就写入 `pending`。
+4. 如果表里没有记录，服务跨所有租户查 `llm_server`、`flow`、`assistant` 三张表。任一张表有数据，就写入 `completed`；三张表都为空，就写入 `pending`。
 
 | 环境 | 第一次读取时的库 | 写入的状态 | 系统超管登录后 |
 |---|---|---|---|
@@ -106,7 +106,7 @@ python -c "import ruamel.yaml; print(ruamel.yaml.__version__)"
 
 ### 5.4 管理员才能做的步骤用发起人的身份执行
 
-账号、组织、权限和开放能力里有些步骤只有管理员能做，例如新建部门、签发服务账号授权。这些步骤以发起这次自检的系统超管的身份执行（`checks/iam/common.py`、`checks/opn/_common.py`、`checks/app/common.py` 都调用 `web_identity(run.started_by)`）。所以这些步骤产生的审计日志记在发起人名下，备注里带自检运行编号。每次运行另外写一条事件类型为 `system_selfcheck`（「系统自检」）的审计日志。
+账号、组织、权限和开放能力里有些步骤只有管理员能做，例如新建部门、签发服务账号授权。这些步骤以发起这次自检的系统超管的身份执行（`checks/iam/common.py`、`checks/opn/_common.py`、`checks/app/common.py` 和界面冒烟的 `ui.admin_page` 都调用 `bot_account.starter_identity(run_id)`）。所以这些步骤产生的审计日志记在发起人名下，备注里带自检运行编号。每次运行另外写一条事件类型为 `system_selfcheck`（「系统自检」）的审计日志。
 
 ## 6. 自检运行留下的数据
 
