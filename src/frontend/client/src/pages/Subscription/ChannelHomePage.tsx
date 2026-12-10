@@ -14,6 +14,7 @@ import { cn } from "~/utils";
 import { ChannelCoverTexture } from "./ChannelCoverTexture";
 import { ChannelHomeCreator } from "./ChannelHomeCreator";
 import { FollowedChannelCard } from "./FollowedChannelCard";
+import { useChannelCardDetail } from "./hooks/useChannelCardDetail";
 import styles from "./ChannelHomePage.module.css";
 
 interface ChannelHomePageProps {
@@ -36,9 +37,9 @@ interface ChannelCardProps {
 function ChannelCard({ channel, creatorName, creatorAvatar, onSelect }: ChannelCardProps) {
     const localize = useLocalize();
     const titleId = useId();
-    const description = channel.description?.trim();
+    const { cardRef, description } = useChannelCardDetail(channel);
     return (
-        <article className={cn(styles.card, "relative flex aspect-square min-h-0 min-w-0 flex-col rounded-3xl")}>
+        <article ref={cardRef} className={cn(styles.card, "relative flex aspect-square min-h-0 min-w-0 flex-col rounded-3xl")}>
             <button type="button" aria-labelledby={titleId} title={channel.name} onClick={() => onSelect(channel)}
                 className={cn(styles.openChannel, "absolute inset-0 z-[1] cursor-pointer rounded-[inherit] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-text-2")} />
             <div className={cn(styles.book, "pointer-events-none relative flex min-w-0 flex-1 flex-col rounded-[inherit]")}>

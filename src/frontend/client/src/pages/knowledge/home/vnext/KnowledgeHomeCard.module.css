@@ -73,6 +73,7 @@
 .description {
   min-height: var(--vnext-body-line-height);
   margin: theme('spacing.3') 0;
+  padding-bottom: 4px;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
