@@ -20,7 +20,7 @@ from bisheng.selfcheck.domain.checks.app.common import (
     seed_json,
 )
 from bisheng.selfcheck.domain.registry import Outcome, check
-from bisheng.selfcheck.domain.services.cleanup import PREFIX, Cleanup
+from bisheng.selfcheck.domain.services.cleanup import PREFIX, Cleanup, is_run_name
 
 TEMP_VECTORS_RETAINED = "输入节点写入临时知识库的向量没有删除接口，保留在共享的临时集合里"
 
@@ -69,7 +69,7 @@ async def _sweep_apps() -> list:
     async with get_async_db_session() as session:
         assistants = (
             await session.exec(
-                select(Assistant.id).where(
+                select(Assistant.id, Assistant.name).where(
                     Assistant.user_id == bot.user_id,
                     Assistant.is_delete == 0,
                     col(Assistant.name).startswith(PREFIX),
@@ -78,7 +78,7 @@ async def _sweep_apps() -> list:
         ).all()
         flows = (
             await session.exec(
-                select(Flow.id).where(
+                select(Flow.id, Flow.name).where(
                     Flow.user_id == bot.user_id,
                     Flow.flow_type == FlowType.WORKFLOW.value,
                     Flow.is_delete == 0,
@@ -90,10 +90,12 @@ async def _sweep_apps() -> list:
         links = (await session.exec(select(ShareLink.id).where(ShareLink.create_user_id == str(bot.user_id)))).all()
     for link_id in links:
         await _delete_share_link(link_id)
-    for assistant_id in assistants:
-        await _delete_assistant(bot, assistant_id)
-    for flow_id in flows:
-        await _delete_workflow(bot, flow_id)
+    for assistant_id, name in assistants:
+        if is_run_name(name):
+            await _delete_assistant(bot, assistant_id)
+    for flow_id, name in flows:
+        if is_run_name(name):
+            await _delete_workflow(bot, flow_id)
     return []
 
 

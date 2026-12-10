@@ -21,7 +21,7 @@ BOT = SimpleNamespace(user_id=7, user_name="selfcheck_bot", tenant_id=1)
 class Ctx:
     def __init__(self, bot=BOT):
         self.run_id = 3
-        self.run_no = "20261210-001"
+        self.run_no = "20261210000000ab01"
         self.bot = bot
         self.cleanups: list[tuple[str, str, object]] = []
 
@@ -932,7 +932,7 @@ async def test_sweeper_removes_bot_conversations_skills_and_memory(monkeypatch, 
     monkeypatch.setattr(
         linsight,
         "personal_skills",
-        returns([SimpleNamespace(id=1, name="selfcheck-20261209-001"), SimpleNamespace(id=2, name="mine")]),
+        returns([SimpleNamespace(id=1, name="selfcheck-20261209000000ab01"), SimpleNamespace(id=2, name="mine")]),
     )
     monkeypatch.setattr(linsight, "delete_personal_skill", lambda bot, sid: returns(skills.append(sid))())
     assert await ws.sweep() == []

@@ -43,26 +43,16 @@ async def active_tenant_ids() -> list[int]:
 
 async def run_starter(ctx):
     """The global super admin who started the run, for read-only admin queries."""
-    from bisheng.selfcheck.domain.models.run import SelfcheckRunDao
-    from bisheng.selfcheck.domain.services.bot_account import web_identity
+    from bisheng.selfcheck.domain.services.bot_account import starter_identity
 
-    run = await SelfcheckRunDao.aget(ctx.run_id)
-    return await web_identity(run.started_by)
+    return await starter_identity(ctx.run_id)
 
 
 async def bot_payload():
     """The self-check account as a payload, or None. Used by sweepers, which run before the bot is enabled."""
-    from bisheng.common.dependencies.user_deps import UserPayload
-    from bisheng.common.errcode.selfcheck import SelfcheckBotNameTakenError
-    from bisheng.selfcheck.domain.services.bot_account import _find_bot
+    from bisheng.selfcheck.domain.services.bot_account import bot_identity
 
-    try:
-        bot = await _find_bot()
-    except SelfcheckBotNameTakenError:
-        return None
-    if bot is None:
-        return None
-    return UserPayload(user_id=bot.user_id, user_name=bot.user_name, user_role=[], tenant_id=1)
+    return await bot_identity(allow_disabled=True)
 
 
 def missing_bot(ctx):

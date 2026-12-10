@@ -17,6 +17,7 @@ from bisheng.database.models.failed_tuple import FailedTuple
 from bisheng.database.models.group import Group
 from bisheng.database.models.role import Role
 from bisheng.knowledge.domain.models.knowledge import Knowledge, KnowledgeTypeEnum
+from bisheng.selfcheck.domain.services.cleanup import is_run_name
 
 
 class IamRepository:
@@ -52,49 +53,50 @@ class IamRepository:
                 ).all()
         return Counter(types)
 
+    # The *_named queries narrow by ``prefix`` in SQL, then keep only run-prefixed names
+    # (is_run_name), so a user's own ``selfcheck_...`` data is never returned for deletion.
+
     @classmethod
     async def departments_named(cls, prefix: str) -> list[Department]:
         async with get_async_db_session() as session:
             with bypass_tenant_filter():
-                return list(
-                    (
-                        await session.exec(
-                            select(Department).where(Department.name.startswith(prefix, autoescape=True))
-                        )
-                    ).all()
-                )
+                rows = (
+                    await session.exec(select(Department).where(Department.name.startswith(prefix, autoescape=True)))
+                ).all()
+        return [row for row in rows if is_run_name(row.name)]
 
     @classmethod
     async def group_ids_named(cls, prefix: str) -> list[int]:
         async with get_async_db_session() as session:
             with bypass_tenant_filter():
-                return list(
-                    (
-                        await session.exec(select(Group.id).where(Group.group_name.startswith(prefix, autoescape=True)))
-                    ).all()
-                )
+                rows = (
+                    await session.exec(
+                        select(Group.id, Group.group_name).where(Group.group_name.startswith(prefix, autoescape=True))
+                    )
+                ).all()
+        return [group_id for group_id, name in rows if is_run_name(name)]
 
     @classmethod
     async def role_ids_named(cls, prefix: str) -> list[int]:
         async with get_async_db_session() as session:
             with bypass_tenant_filter():
-                return list(
-                    (
-                        await session.exec(select(Role.id).where(Role.role_name.startswith(prefix, autoescape=True)))
-                    ).all()
-                )
+                rows = (
+                    await session.exec(
+                        select(Role.id, Role.role_name).where(Role.role_name.startswith(prefix, autoescape=True))
+                    )
+                ).all()
+        return [role_id for role_id, name in rows if is_run_name(name)]
 
     @classmethod
     async def spaces_named(cls, prefix: str) -> list[Knowledge]:
         async with get_async_db_session() as session:
             with bypass_tenant_filter():
-                return list(
-                    (
-                        await session.exec(
-                            select(Knowledge).where(
-                                Knowledge.type == KnowledgeTypeEnum.SPACE.value,
-                                Knowledge.name.startswith(prefix, autoescape=True),
-                            )
+                rows = (
+                    await session.exec(
+                        select(Knowledge).where(
+                            Knowledge.type == KnowledgeTypeEnum.SPACE.value,
+                            Knowledge.name.startswith(prefix, autoescape=True),
                         )
-                    ).all()
-                )
+                    )
+                ).all()
+        return [row for row in rows if is_run_name(row.name)]

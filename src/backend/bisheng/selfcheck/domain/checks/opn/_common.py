@@ -3,7 +3,6 @@
 import asyncio
 
 from bisheng.common.dependencies.user_deps import UserPayload
-from bisheng.selfcheck.domain.models.run import SelfcheckRunDao
 
 # Hosts a browser never uses to reach the platform: an address built from them is an internal one.
 INTERNAL_HOSTS = ("127.0.0.1", "localhost", "0.0.0.0", "backend", "bisheng-backend", "::1")
@@ -11,10 +10,9 @@ INTERNAL_HOSTS = ("127.0.0.1", "localhost", "0.0.0.0", "backend", "bisheng-backe
 
 async def admin(ctx) -> UserPayload:
     """The global super admin who started the run; probes that read admin views act as this user."""
-    from bisheng.selfcheck.domain.services.bot_account import web_identity
+    from bisheng.selfcheck.domain.services.bot_account import starter_identity
 
-    run = await SelfcheckRunDao.aget(ctx.run_id)
-    return await web_identity(run.started_by)
+    return await starter_identity(ctx.run_id)
 
 
 def _active_queues(timeout: float) -> dict:

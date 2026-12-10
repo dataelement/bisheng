@@ -43,7 +43,7 @@ from bisheng.llm.domain.services.default_reference_extractor import (
 from bisheng.llm.domain.services.llm import MODEL_TEST_TIMEOUT, LLMService
 from bisheng.memory.domain.config import aget_memory_config
 from bisheng.selfcheck.domain.registry import Outcome, check
-from bisheng.selfcheck.domain.services.cleanup import PREFIX
+from bisheng.selfcheck.domain.services.cleanup import PREFIX, is_run_name
 from bisheng.sensitive_word.domain.models.sensitive_word_policy import SensitiveWordPolicyDao
 from bisheng.sensitive_word.domain.schemas import SensitiveWordBusinessType
 from bisheng.sensitive_word.domain.services.sensitive_word_policy_service import SensitiveWordPolicyService
@@ -620,7 +620,7 @@ async def _leftover_form_workflows(user_id: int) -> list[str]:
                 Flow.user_id == user_id, Flow.is_delete == 0, Flow.name.like(f"{PREFIX}%{FORM_VAR_SUFFIX}")
             )
         )
-        return [row.id for row in rows.all() if row.name.startswith(PREFIX) and row.name.endswith(FORM_VAR_SUFFIX)]
+        return [row.id for row in rows.all() if is_run_name(row.name) and row.name.endswith(FORM_VAR_SUFFIX)]
 
 
 @check("MDL-031", "smoke")

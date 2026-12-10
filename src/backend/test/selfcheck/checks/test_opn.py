@@ -37,8 +37,8 @@ def ctx(monkeypatch):
     monkeypatch.setattr(_common, "admin", admin)
     return SimpleNamespace(
         run_id=3,
-        run_no="20261210-01",
-        prefix="selfcheck_20261210-01",
+        run_no="20261210000000ab01",
+        prefix="selfcheck_20261210000000ab01",
         bot=BOT,
         cleanups=cleanups,
         register_cleanup=lambda kind, ref, fn: cleanups.append((kind, ref, fn)),

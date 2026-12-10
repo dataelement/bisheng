@@ -45,7 +45,7 @@ def db(tmp_path, monkeypatch):
 
 async def _run(entry: dict | None = None) -> SelfcheckRun:
     return await SelfcheckRunDao.acreate(
-        SelfcheckRun(run_no="20261210-001", started_by=1, scope={"items": [], "entry": entry or {}})
+        SelfcheckRun(run_no="20261210000000ab01", started_by=1, scope={"items": [], "entry": entry or {}})
     )
 
 
@@ -103,9 +103,23 @@ async def test_external_origins_prefer_config_then_the_admins_request(db, monkey
     from bisheng.common.services.config_service import settings
 
     monkeypatch.setattr(settings.platform_auth, "public_origin", "https://ai.example.com/")
-    run = await _run({"public_origin": "https://ai.example.com", "origin": "http://10.0.0.5:3001"})
+    run = await _run(
+        {"public_origin": "https://ai.example.com", "origin": "http://10.0.0.5:3001", "origin_allowed": True}
+    )
     assert (await ui.external_origins(run))[0] == "https://ai.example.com"
     assert "http://10.0.0.5:3001" in await ui.external_origins(run)
+
+
+async def test_external_origins_skip_an_origin_login_would_refuse(db, monkeypatch):
+    """The cases put admin and bot cookies on these origins; a refused Origin header is not trusted."""
+    from bisheng.common.services.config_service import settings
+
+    monkeypatch.setattr(settings.platform_auth, "public_origin", "")
+    run = await _run(
+        {"public_origin": "https://ai.example.com", "origin": "https://evil.example", "origin_allowed": False}
+    )
+    origins = await ui.external_origins(run)
+    assert "https://ai.example.com" in origins and "https://evil.example" not in origins
 
 
 def _origins(values):
@@ -151,13 +165,13 @@ async def test_browser_session_is_issued_once_per_run_and_revoked_by_the_cleanup
     monkeypatch.setattr(ui, "issue_session", issue)
     monkeypatch.setattr(ui, "revoke_session", revoke)
     run_ctx = SimpleNamespace(
-        run_id=1, prefix="selfcheck_20261210-001", register_cleanup=lambda *a: registered.append(a)
+        run_id=1, prefix="selfcheck_20261210000000ab01", register_cleanup=lambda *a: registered.append(a)
     )
 
     first = await ui.browser_cookies(run_ctx, 9, 1, "http://h:3001")
     second = await ui.browser_cookies(run_ctx, 9, 1, "http://h:3001")
 
-    assert first == second and issued == [(9, 1, "selfcheck_20261210-001")]
+    assert first == second and issued == [(9, 1, "selfcheck_20261210000000ab01")]
     assert [(kind, ref) for kind, ref, _ in registered] == [("login_session", "b" * 32)]
     await registered[0][2]()
     assert revoked == ["tok1"]

@@ -1,5 +1,6 @@
 """One system self-check run (F001 design §4.2). Deployment-level, so no ``tenant_id``."""
 
+import secrets
 from datetime import datetime
 from typing import Any
 
@@ -7,7 +8,7 @@ from sqlalchemy import Column, DateTime, Integer, String, delete, text, update
 from sqlmodel import Field, select
 
 from bisheng.common.models.base import SQLModelSerializable
-from bisheng.core.database import get_async_db_session, get_sync_db_session
+from bisheng.core.database import get_async_db_session
 from bisheng.core.database.dialect_helpers import UPDATE_TIME_SERVER_DEFAULT, JsonType
 
 RUN_RUNNING = "running"
@@ -15,6 +16,12 @@ RUN_SUCCEEDED = "succeeded"
 RUN_FAILED = "failed"
 RUN_CANCELLED = "cancelled"
 RUN_INTERRUPTED = "interrupted"
+# run_no: start time to the second plus 4 hex characters. RUN_NO_PATTERN must match new_run_no().
+RUN_NO_PATTERN = r"\d{14}[0-9a-f]{4}"
+
+
+def new_run_no() -> str:
+    return f"{datetime.now():%Y%m%d%H%M%S}{secrets.token_hex(2)}"
 
 
 class SelfcheckRun(SQLModelSerializable, table=True):
@@ -52,14 +59,6 @@ def _recent(limit: int):
 
 class SelfcheckRunDao:
     @classmethod
-    def create(cls, run: SelfcheckRun) -> SelfcheckRun:
-        with get_sync_db_session() as session:
-            session.add(run)
-            session.commit()
-            session.refresh(run)
-            return run
-
-    @classmethod
     async def acreate(cls, run: SelfcheckRun) -> SelfcheckRun:
         async with get_async_db_session() as session:
             session.add(run)
@@ -68,36 +67,18 @@ class SelfcheckRunDao:
             return run
 
     @classmethod
-    def get(cls, run_id: int) -> SelfcheckRun | None:
-        with get_sync_db_session() as session:
-            return session.get(SelfcheckRun, run_id)
-
-    @classmethod
     async def aget(cls, run_id: int) -> SelfcheckRun | None:
         async with get_async_db_session() as session:
             return await session.get(SelfcheckRun, run_id)
 
     @classmethod
-    def update_fields(cls, run_id: int, **fields) -> None:
-        """Single UPDATE without reading the row back (the heartbeat writes this often)."""
-        if not fields:
-            return
-        with get_sync_db_session() as session:
-            session.exec(update(SelfcheckRun).where(SelfcheckRun.id == run_id).values(**fields))
-            session.commit()
-
-    @classmethod
     async def aupdate_fields(cls, run_id: int, **fields) -> None:
+        """Single UPDATE without reading the row back (the heartbeat writes this often)."""
         if not fields:
             return
         async with get_async_db_session() as session:
             await session.exec(update(SelfcheckRun).where(SelfcheckRun.id == run_id).values(**fields))
             await session.commit()
-
-    @classmethod
-    def list_recent(cls, limit: int = 20) -> list[SelfcheckRun]:
-        with get_sync_db_session() as session:
-            return list(session.exec(_recent(limit)).all())
 
     @classmethod
     async def alist_recent(cls, limit: int = 20) -> list[SelfcheckRun]:

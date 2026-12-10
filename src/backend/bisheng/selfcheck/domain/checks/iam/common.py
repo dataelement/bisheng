@@ -6,7 +6,6 @@ from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.errcode.base import BaseErrorCode
 from bisheng.common.errcode.permission import PermissionServiceUnavailableError
 from bisheng.database.models.department import DepartmentDao
-from bisheng.selfcheck.domain.models.run import SelfcheckRunDao
 from bisheng.selfcheck.domain.registry import Outcome, check
 from bisheng.user.domain.models.user import UserDao
 
@@ -43,10 +42,9 @@ def iam_check(id: str, tier: str, **kwargs):
 
 async def run_admin(ctx) -> UserPayload:
     """The super administrator who started this run; admin-only steps act as them."""
-    from bisheng.selfcheck.domain.services.bot_account import web_identity
+    from bisheng.selfcheck.domain.services.bot_account import starter_identity
 
-    run = await SelfcheckRunDao.aget(ctx.run_id)
-    return await web_identity(run.started_by)
+    return await starter_identity(ctx.run_id)
 
 
 async def web_menu(user_id: int) -> tuple[object, list[str]]:

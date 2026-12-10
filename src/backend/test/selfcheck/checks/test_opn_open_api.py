@@ -24,7 +24,7 @@ BOT_ID = 7
 class Ctx:
     def __init__(self):
         self.run_id = 41
-        self.run_no = "20261210-01"
+        self.run_no = "20261210000000ab01"
         self.bot = SimpleNamespace(user_id=BOT_ID, tenant_id=1, user_name="selfcheck_bot")
         self.cleanups: list[tuple[str, str, object]] = []
 
@@ -191,7 +191,7 @@ async def test_017_fails_without_key(ctx):
 # ---- knowledge: OPN-018 / 019 / 025 --------------------------------------------
 
 
-SPACE = SimpleNamespace(id=33, name="selfcheck_20261210-01_space")
+SPACE = SimpleNamespace(id=33, name="selfcheck_20261210000000ab01_space")
 
 
 def fake_knowledge(monkeypatch, *, space=SPACE, chunks=True, listed=True, files=True):

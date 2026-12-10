@@ -20,7 +20,7 @@ from bisheng.selfcheck.domain.services.cleanup import Cleanup
 from bisheng.selfcheck.domain.services.run_executor import RunContext
 from bisheng.worker import selfcheck as worker_selfcheck
 
-RUN_NO = "20261210-01"
+RUN_NO = "20261210000000ab01"
 PREFIX = f"selfcheck_{RUN_NO}"
 
 
@@ -713,13 +713,18 @@ async def test_sweepers_delete_only_the_bots_prefixed_leftovers(monkeypatch):
     deleted = []
 
     async def spaces(user_id):
-        return [SimpleNamespace(id=1, name="selfcheck_old_space"), SimpleNamespace(id=2, name="客户空间")]
+        return [
+            SimpleNamespace(id=1, name="selfcheck_20261201000000ab01_space"),
+            SimpleNamespace(id=2, name="客户空间"),
+            SimpleNamespace(id=3, name="selfcheck_demo"),  # the user's own, only shares the word
+        ]
 
     async def delete_space(bot, space_id):
         deleted.append(("space", space_id))
 
     datasets = [
-        {"id": "ds3", "name": "selfcheck_old_ds", "user_id": "7"},
+        {"id": "ds3", "name": "selfcheck_20261201000000ab01_ds", "user_id": "7"},
+        {"id": "ds5", "name": "selfcheck_demo", "user_id": "7"},
         {"id": "ds4", "name": "selfcheck_other", "user_id": "8"},
     ]
 

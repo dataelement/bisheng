@@ -8,7 +8,6 @@ and domain only; how an item is checked stays internal (AC-46).
 import asyncio
 import math
 import re
-import secrets
 from datetime import datetime
 
 from loguru import logger
@@ -18,7 +17,7 @@ from bisheng.core.context.tenant import DEFAULT_TENANT_ID, tenant_execution_scop
 from bisheng.database.models.audit_log import EventType, ObjectType
 from bisheng.selfcheck.domain import checklist, groups, registry
 from bisheng.selfcheck.domain.models.result import SelfcheckResult, SelfcheckResultDao
-from bisheng.selfcheck.domain.models.run import RUN_FAILED, RUN_RUNNING, SelfcheckRun, SelfcheckRunDao
+from bisheng.selfcheck.domain.models.run import RUN_FAILED, RUN_RUNNING, SelfcheckRun, SelfcheckRunDao, new_run_no
 from bisheng.selfcheck.domain.services import browser_probe
 from bisheng.selfcheck.domain.services.cleanup import Cleanup
 from bisheng.selfcheck.domain.services.run_executor import PROBE_CONCURRENCY, RESULT_STATUSES, RunExecutor
@@ -250,7 +249,7 @@ class SelfcheckRunService:
             items, browser = _resolve(group_keys)
             run = await SelfcheckRunDao.acreate(
                 SelfcheckRun(
-                    run_no=f"{datetime.now():%Y%m%d%H%M%S}{secrets.token_hex(2)}",
+                    run_no=new_run_no(),
                     started_by=user.user_id,
                     heartbeat_at=datetime.now(),
                     scope={
@@ -300,7 +299,8 @@ class SelfcheckRunService:
 
     @classmethod
     async def get_run(cls, run_id: int) -> dict:
-        """Progress for the page that polls every 3 seconds (AC-17)."""
+        """Progress for the page that polls every 3 seconds (AC-17). A run whose worker died shows as interrupted."""
+        await RunExecutor(None, None).sweep_stale_runs()
         run = await _get(run_id)
         by_id = _dedupe(await SelfcheckResultDao.alist_by_run(run_id))
         running = set((run.summary or {}).get("running", [])) if run.status == RUN_RUNNING else set()
@@ -382,6 +382,7 @@ class SelfcheckRunService:
 
     @classmethod
     async def cancel(cls, run_id: int) -> dict:
+        await RunExecutor(None, None).sweep_stale_runs()
         run = await _get(run_id)
         if run.status == RUN_RUNNING:
             await RunExecutor.request_cancel(run_id)

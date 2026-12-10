@@ -14,7 +14,7 @@ from uuid import uuid4
 from loguru import logger
 from starlette.requests import Request
 
-from bisheng.selfcheck.domain.services.cleanup import PREFIX, Cleanup, Retained
+from bisheng.selfcheck.domain.services.cleanup import PREFIX, Cleanup, Retained, is_run_name
 
 ASSETS = Path(__file__).resolve().parents[3] / "assets"
 POLL_INTERVAL = 5.0
@@ -201,17 +201,10 @@ async def delete_space(bot, space_id: int) -> None:
 
 async def bot_user():
     """The bot as a login user, or None when it does not exist or is disabled between runs."""
-    from bisheng.common.errcode.selfcheck import SelfcheckBotNameTakenError
-    from bisheng.selfcheck.domain.services.bot_account import _find_bot, web_identity
+    from bisheng.selfcheck.domain.services.bot_account import bot_identity
 
-    try:
-        user = await _find_bot()
-    except SelfcheckBotNameTakenError:
-        return None
     # A disabled account cannot load its roles; the next run's create step sweeps instead.
-    if user is None or user.delete:
-        return None
-    return await web_identity(user.user_id)
+    return await bot_identity()
 
 
 async def sweep_spaces(bot) -> list[Retained]:
@@ -219,7 +212,7 @@ async def sweep_spaces(bot) -> list[Retained]:
 
     retained = []
     for space in await KnowledgeDao.async_get_spaces_by_user(bot.user_id):
-        if space.name.startswith(PREFIX):
+        if is_run_name(space.name):
             try:
                 await delete_space(bot, space.id)
             except Exception as exc:
@@ -236,7 +229,7 @@ async def sweep_qa(bot) -> list[Retained]:
         bot.user_id, knowledge_type=KnowledgeTypeEnum.QA, name=PREFIX, limit=100
     )
     for kb in rows:
-        if kb.user_id == bot.user_id and kb.name.startswith(PREFIX):
+        if kb.user_id == bot.user_id and is_run_name(kb.name):
             try:
                 await delete_legacy_knowledge(bot, kb.id)
             except Exception as exc:

@@ -108,7 +108,25 @@ async def test_sweeper_may_report_its_own_retained_items():
 
 async def test_prefix_is_selfcheck_plus_run_no(monkeypatch):
     async def aget(run_id):
-        return SimpleNamespace(id=run_id, run_no="20261209-01")
+        return SimpleNamespace(id=run_id, run_no="20261209000000ab01")
 
     monkeypatch.setattr(mod.SelfcheckRunDao, "aget", aget)
-    assert await Cleanup.prefix(5) == "selfcheck_20261209-01"
+    assert await Cleanup.prefix(5) == "selfcheck_20261209000000ab01"
+
+
+def test_only_names_with_a_real_run_prefix_are_run_data():
+    """A user's own department named selfcheck_测试组 must survive the cross-tenant sweeps."""
+    from bisheng.selfcheck.domain.models.run import new_run_no
+    from bisheng.selfcheck.domain.services.cleanup import is_run_name
+
+    assert is_run_name(f"selfcheck_{new_run_no()}_dept")
+    assert is_run_name("selfcheck_20261209120000ab12")
+    for name in (
+        "selfcheck_demo",
+        "selfcheck_测试组",
+        "selfcheck_2026120912",
+        "my_selfcheck_20261209120000ab12",
+        "",
+        None,
+    ):
+        assert not is_run_name(name), name

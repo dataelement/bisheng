@@ -18,7 +18,7 @@ ADMIN = SimpleNamespace(user_id=1, user_name="admin", tenant_id=1)
 
 class Ctx:
     def __init__(self, bot=True):
-        self.run_id, self.run_no = 7, "20261210-01"
+        self.run_id, self.run_no = 7, "20261210000000ab01"
         self.prefix = f"selfcheck_{self.run_no}"
         self.bot = (
             SimpleNamespace(user_id=BOT_ID, user_name="selfcheck_bot", tenant_id=1, user_role=[2]) if bot else None
@@ -236,7 +236,7 @@ async def test_iam018_creates_prefixed_department_and_cleans_it_up(monkeypatch):
     depts = Departments(monkeypatch)
     ctx = Ctx()
     assert status(await sm.department_with_admin(ctx)) == "pass"
-    assert depts.calls[0] == ("create", "selfcheck_20261210-01_dept", 1)
+    assert depts.calls[0] == ("create", "selfcheck_20261210000000ab01_dept", 1)
     depts.calls.clear()
     await ctx.cleanup()
     assert [c[0] for c in depts.calls] == ["set_admins", "remove_member", "delete", "purge"]
@@ -293,7 +293,7 @@ async def test_iam019_pass_and_cleanup(monkeypatch):
     calls = groups(monkeypatch)
     ctx = Ctx()
     assert status(await sm.user_group_members(ctx)) == "pass"
-    assert calls[0] == ("create", "selfcheck_20261210-01_group")
+    assert calls[0] == ("create", "selfcheck_20261210000000ab01_group")
     await ctx.cleanup()
     assert calls[-1] == ("delete", 5)
 
@@ -333,7 +333,7 @@ async def test_iam020_grants_a_missing_menu_through_a_role(monkeypatch):
     menus(monkeypatch, ["workstation", "dataset"], ["workstation", "dataset", "admin", "evaluation"])
     ctx = Ctx()
     assert status(await sm.role_menu_grant(ctx)) == "pass"
-    assert calls[0] == ("create", "selfcheck_20261210-01_role", ["admin", "evaluation"])
+    assert calls[0] == ("create", "selfcheck_20261210000000ab01_role", ["admin", "evaluation"])
     assert calls[1] == ("grant", [77])
     await ctx.cleanup()
     assert calls[-1] == ("delete", 77)
@@ -474,9 +474,9 @@ async def test_iam026_uploads_a_prefixed_png_and_deletes_it(monkeypatch):
     calls = brand(monkeypatch)
     ctx = Ctx()
     assert status(await sm.brand_asset_upload(ctx)) == "pass"
-    assert calls[0] == ("upload", "selfcheck_20261210-01.png", "favicon", "image/png")
+    assert calls[0] == ("upload", "selfcheck_20261210000000ab01.png", "favicon", "image/png")
     await ctx.cleanup()
-    assert calls[-1] == ("delete", "brand-assets/favicon/abc_selfcheck_20261210-01.png")
+    assert calls[-1] == ("delete", "brand-assets/favicon/abc_selfcheck_20261210000000ab01.png")
 
 
 async def test_iam026_fails_on_missing_object_or_wrong_type(monkeypatch):
@@ -538,10 +538,10 @@ async def test_iam031_code_flow_and_cleanup(monkeypatch):
     calls = oauth(monkeypatch)
     ctx = Ctx()
     assert status(await sm.oauth2_authorization_code(ctx)) == "pass"
-    assert calls[0] == ("create", "selfcheck_20261210-01-client", False)
+    assert calls[0] == ("create", "selfcheck_20261210000000ab01-client", False)
     assert calls[1] == ("exchange", "https://ai.example.com", "c0de")
     await ctx.cleanup()
-    assert calls[-2:] == [("revoke", "rt"), ("delete", "selfcheck_20261210-01-client")]
+    assert calls[-2:] == [("revoke", "rt"), ("delete", "selfcheck_20261210000000ab01-client")]
 
 
 async def test_iam031_fails_on_wrong_subject(monkeypatch):
@@ -563,7 +563,7 @@ def invite(monkeypatch, enabled=True, remaining=3):
         return ["CODE1"]
 
     async def list_codes(keyword, page, page_size):
-        return {"items": [{"id": 3, "code": "CODE1", "batch_name": "selfcheck_20261210-01"}]}
+        return {"items": [{"id": 3, "code": "CODE1", "batch_name": "selfcheck_20261210000000ab01"}]}
 
     async def bind(login_user, code):
         calls.append(("bind", login_user.user_id, code))
@@ -590,7 +590,7 @@ async def test_iam032_states_and_cleanup(monkeypatch):
     calls = invite(monkeypatch)
     ctx = Ctx()
     assert status(await sm.invite_code_bind(ctx)) == "pass"
-    assert calls[:2] == [("create", "selfcheck_20261210-01", 1, 3), ("bind", BOT_ID, "CODE1")]
+    assert calls[:2] == [("create", "selfcheck_20261210000000ab01", 1, 3), ("bind", BOT_ID, "CODE1")]
     await ctx.cleanup()
     assert calls[-1] == ("delete", 3)
     invite(monkeypatch, remaining=2)
@@ -614,10 +614,13 @@ async def test_department_sweeper_purges_leftovers(monkeypatch):
     depts = Departments(monkeypatch)
 
     async def running():
-        return [SimpleNamespace(started_by=1)]
+        return [SimpleNamespace(id=7, started_by=1)]
+
+    async def run_get(run_id):
+        return SimpleNamespace(id=run_id, started_by=1)
 
     async def get_user(user_id):
-        return SimpleNamespace(user_id=user_id, user_name="admin", token_version=1)
+        return SimpleNamespace(user_id=user_id, user_name="admin", token_version=1, delete=0)
 
     async def init_login_user(user_id, user_name, token_version=0, **kw):
         return SimpleNamespace(**vars(ADMIN), token_version=token_version)
@@ -630,10 +633,11 @@ async def test_department_sweeper_purges_leftovers(monkeypatch):
         return BOT_ID
 
     monkeypatch.setattr(sm.SelfcheckRunDao, "alist_running", running)
+    monkeypatch.setattr(sm.SelfcheckRunDao, "aget", run_get)
     monkeypatch.setattr(sm.UserDao, "aget_user", get_user)
     monkeypatch.setattr(sm.UserPayload, "init_login_user", init_login_user)
     monkeypatch.setattr(sm.IamRepository, "departments_named", leftovers)
-    monkeypatch.setattr(sm, "_bot_id", bot_id)
+    monkeypatch.setattr(sm, "bot_user_id", bot_id)
     await sm._sweep_departments()
     assert depts.calls == [
         ("set_admins", []),
@@ -657,7 +661,7 @@ async def test_approval_sweeper_only_withdraws_pending_bot_requests(monkeypatch)
     async def withdraw(*, instance_id, operator_user_id, **kw):
         calls.append(instance_id)
 
-    monkeypatch.setattr(sm, "_bot_id", bot_id)
+    monkeypatch.setattr(sm, "bot_user_id", bot_id)
     monkeypatch.setattr(sm.ApprovalQueryRepository, "list_instances_by_applicant", instances)
     monkeypatch.setattr(sm.ApprovalCenterService, "withdraw_instance", withdraw)
     await sm._sweep_approvals()
@@ -670,8 +674,9 @@ async def test_invite_code_sweeper_matches_the_batch_prefix(monkeypatch):
     async def list_codes(keyword, page, page_size):
         return {
             "items": [
-                {"id": 1, "batch_name": "selfcheck_20261209-01"},
+                {"id": 1, "batch_name": "selfcheck_20261209000000ab01"},
                 {"id": 2, "batch_name": "客户批次 selfcheck_ 备注"},
+                {"id": 3, "batch_name": "selfcheck_demo"},  # an admin's own batch
             ]
         }
 
@@ -682,3 +687,23 @@ async def test_invite_code_sweeper_matches_the_batch_prefix(monkeypatch):
     monkeypatch.setattr(sm.InviteCodeService, "delete_invite_code", delete)
     await sm._sweep_invite_codes()
     assert deleted == [1]
+
+
+async def test_brand_asset_sweeper_keeps_files_that_only_share_the_word(monkeypatch):
+    deleted = []
+    paths = [
+        "brand-assets/favicon/abc_selfcheck_20261201000000ab01.png",  # an earlier run's upload
+        "brand-assets/favicon/def_selfcheck_demo.png",  # an admin's own file
+        "brand-assets/favicon/ghi_logo.png",
+    ]
+
+    async def options(self, category):
+        return [SimpleNamespace(relative_path=p) for p in paths]
+
+    async def delete(self, category, path):
+        deleted.append(path)
+
+    monkeypatch.setattr(sm.BrandService, "list_asset_options", options)
+    monkeypatch.setattr(sm.BrandService, "delete_asset", delete)
+    await sm._sweep_brand_assets()
+    assert deleted == [paths[0]]

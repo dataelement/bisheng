@@ -136,8 +136,10 @@ def _client(user) -> TestClient:
     return TestClient(app)
 
 
-async def _finished_run(run_no="20261209-001", status="succeeded", groups=(), summary=None, **times) -> int:
+async def _finished_run(run_no="20261209000000ab01", status="succeeded", groups=(), summary=None, **times) -> int:
     items = [REQUIRED_PROBE, REQUIRED_SMOKE] + ([PRO_ITEM] if "pro" in groups else [])
+    # A live run beats; without it the stale-heartbeat rule marks the run interrupted on read.
+    times.setdefault("heartbeat_at", datetime.now())
     run = await SelfcheckRunDao.acreate(
         SelfcheckRun(
             run_no=run_no,
@@ -194,6 +196,20 @@ def test_second_start_while_running_gives_28201_with_the_running_run(fakes):
     assert second["status_code"] == 28201
     assert second["data"]["run_id"] == first, "the page jumps to the running run (AC-19)"
     assert fakes.dispatched == [first]
+
+
+async def test_a_failed_dispatch_marks_the_run_failed_and_raises(fakes, monkeypatch):
+    def broken(run_id, report_url):
+        raise ConnectionError("broker down")
+
+    monkeypatch.setattr(run_service, "_dispatch", broken)
+    with pytest.raises(ConnectionError):
+        await run_service.SelfcheckRunService.start(SUPER, [], "")
+
+    (run,) = await SelfcheckRunDao.alist_recent()
+    assert run.status == "failed" and run.finish_time is not None
+    assert "broker down" in run.summary["error"]
+    assert await SelfcheckRunDao.alist_running() == [], "a failed dispatch does not block the next run"
 
 
 async def test_concurrent_starts_create_one_run(fakes):
@@ -256,11 +272,30 @@ async def test_run_detail_shows_progress_and_problems(fakes):
     assert [b["id"] for b in data["browser_items"] if not b["done"]] == REQUIRED_BROWSER
 
 
+async def test_run_detail_shows_a_dead_run_as_interrupted(fakes):
+    """The worker died: the page must stop showing the run as running (same rule as the list)."""
+    run_id = await _finished_run(status="running", heartbeat_at=datetime.now() - timedelta(minutes=6))
+
+    data = _client(SUPER).get(f"/api/v1/selfcheck/runs/{run_id}").json()["data"]
+
+    assert data["status"] == "interrupted" and data["finish_time"] is not None
+    assert data["running"] == [] and data["browser_probe"]["object_url"] is None
+
+
+async def test_cancelling_a_dead_run_reports_it_interrupted(fakes):
+    run_id = await _finished_run(status="running", heartbeat_at=datetime.now() - timedelta(minutes=6))
+
+    data = _client(SUPER).post(f"/api/v1/selfcheck/runs/{run_id}/cancel").json()["data"]
+
+    assert data["status"] == "interrupted"
+    assert fakes.cancelled == [], "no worker is left to ask"
+
+
 async def test_run_detail_gives_the_page_a_download_link_while_running(fakes):
-    run_id = await _finished_run(run_no="20261210-002", status="running")
+    run_id = await _finished_run(run_no="20261210000000ab02", status="running")
     probe = _client(SUPER).get(f"/api/v1/selfcheck/runs/{run_id}").json()["data"]["browser_probe"]
     assert probe == {
-        "object_url": "/object/bisheng/selfcheck_20261210-002/p.txt?sig=1",
+        "object_url": "/object/bisheng/selfcheck_20261210000000ab02/p.txt?sig=1",
         "object_size": len(browser_probe.CONTENT),
     }
     await SelfcheckRunDao.aupdate_fields(run_id, status="succeeded")
@@ -400,7 +435,7 @@ async def test_failed_page_check_links_its_screenshot(fakes, monkeypatch):
             status="fail",
             reason="没有回答",
             failed_step="等待回答",
-            screenshot_key="selfcheck_20261209-001/ui/x.png",
+            screenshot_key="selfcheck_20261209000000ab01/ui/x.png",
         )
     )
     await _add(run_id, REQUIRED_PROBE, "pass")
@@ -411,7 +446,7 @@ async def test_failed_page_check_links_its_screenshot(fakes, monkeypatch):
     monkeypatch.setattr(run_service, "_screenshot_url", link)
     report = _client(SUPER).get(f"/api/v1/selfcheck/runs/{run_id}/report").json()["data"]
     failure = next(e for e in report["failures"] if e["id"] == REQUIRED_SMOKE)
-    assert failure["screenshot_url"] == "/tmp-bucket/selfcheck_20261209-001/ui/x.png?sig"
+    assert failure["screenshot_url"] == "/tmp-bucket/selfcheck_20261209000000ab01/ui/x.png?sig"
     assert failure["failed_step"] == "等待回答"
     passed = next(e for d in report["domains"] for e in d["items"] if e["id"] == REQUIRED_PROBE)
     assert passed["screenshot_url"] is None
@@ -475,8 +510,8 @@ async def test_execute_runs_the_stored_scope_and_then_notifies(fakes, monkeypatc
     assert seen["items"] == [REQUIRED_PROBE, REQUIRED_SMOKE] and seen["browser"] == REQUIRED_BROWSER
     assert len(fakes.inbox) == 1
     # The browser download object is uploaded before the checks and deleted by the run cleanup.
-    assert fakes.uploaded == ["20261209-001"]
-    assert registered == [(run_id, "minio_object", "selfcheck_20261209-001/browser_probe.txt")]
+    assert fakes.uploaded == ["20261209000000ab01"]
+    assert registered == [(run_id, "minio_object", "selfcheck_20261209000000ab01/browser_probe.txt")]
 
 
 async def test_a_crashed_run_still_notifies(fakes, monkeypatch):

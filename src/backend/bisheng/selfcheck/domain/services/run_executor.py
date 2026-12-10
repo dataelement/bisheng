@@ -138,13 +138,18 @@ class RunExecutor:
                 bot_error = f"自检账号不可用 [{e.code}] {e.message}"
                 logger.warning("[selfcheck run={}] bot account unavailable: {}", run_id, bot_error)
             cancelled = await self._execute(ctx, specs, bot_error)
-            retained = await _call(self._cleanup.run, run_id) or []
             status = RUN_CANCELLED if cancelled else RUN_SUCCEEDED
         except Exception as e:
             error = f"{type(e).__name__}: {e}"
             logger.exception("[selfcheck run={}] run aborted", run_id)
             raise
         finally:
+            # Clean up on every path, before the bot is disabled; a cleanup error must not hide the original one.
+            try:
+                retained = await _call(self._cleanup.run, run_id) or []
+            except Exception as e:
+                logger.exception("[selfcheck run={}] cleanup failed", run_id)
+                status, error = RUN_FAILED, error or f"cleanup failed: {type(e).__name__}: {e}"
             heartbeat.cancel()
             try:
                 retained = [*retained, *(await _call(self._bot.release, run_id) or [])]

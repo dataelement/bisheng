@@ -12,7 +12,7 @@ import json
 
 from bisheng.selfcheck.domain.checks.kb import _support as s
 from bisheng.selfcheck.domain.registry import Outcome, check
-from bisheng.selfcheck.domain.services.cleanup import PREFIX, Cleanup, Retained
+from bisheng.selfcheck.domain.services.cleanup import PREFIX, Cleanup, Retained, is_run_name
 
 MARK_KEPT = "标注任务的应用分配记录 (mark_app_user) 没有删除接口, 已随任务失效"
 
@@ -50,7 +50,7 @@ async def _list_datasets(keyword: str) -> list:
 
 async def sweep_datasets(bot) -> list[Retained]:
     for row in await _list_datasets(PREFIX):
-        if row["user_id"] == str(bot.user_id) and row["name"].startswith(PREFIX):
+        if row["user_id"] == str(bot.user_id) and is_run_name(row["name"]):
             await _delete_dataset(bot, row["id"])
     return []
 
