@@ -7,6 +7,9 @@
 :root[data-bisheng-surface='desktop']:is(.dark, [data-dsh-host-theme='dark']) {
   --dsh-desktop-page: 27 27 28;
   --dsh-desktop-page-hsl: 240 1.8% 10.8%;
+  /* Keep module cards distinct even when the host's first fill matches the canvas. */
+  --dsh-dark-card-surface: color-mix(in srgb, rgb(var(--dsh-desktop-page)), rgb(var(--text-1)) 7%);
+  --dsh-dark-card-surface-hover: color-mix(in srgb, rgb(var(--dsh-desktop-page)), rgb(var(--text-1)) 10%);
 }
 
 /* Both the host palette and Chat redeclare these tokens on layout/portal roots. */

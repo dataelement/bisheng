@@ -59,7 +59,9 @@
 
 2026-12-10 对照 BishengWork 与 DshDesktop 的 `packages/dsh-desktop-client-ui/client.js`：`--dsw-alias-bg-base` 浅色为白色、深色为 `neutral-bluish-900`（`#1b1b1c`）。企业宿主 `work-ui-client.js` 的 `samplePalette()` 则从 `bg-layer-2` 采样模块 `surface`，并通过 `chat-module-theme.ts` 注入 `--bg-page` 和 HSL `--background`；聊天正文另有旧的 `#141416` 局部覆盖。
 
-Client 在桌面环境下统一这两个页面背景 token：浅色 `#ffffff`、深色 `#1b1b1c`，同时覆盖布局、聊天正文与现有聊天 Portal 的局部声明。卡片、输入框和文字继续使用原有宿主调色板；普通网页保留原配色。首屏加载背景同步维护在 `index.html`，避免 bundle 加载前后变色。
+Client 在桌面环境下统一这两个页面背景 token，浅色使用 `#ffffff`，深色使用 `#1b1b1c`，同时覆盖布局、聊天正文与现有聊天 Portal 的局部声明。首屏加载背景同步维护在 `index.html`，避免 bundle 加载前后变色。
+
+DSH 深色模式下，知识空间、订阅和频道广场的卡片共用 `desktop-background.css` 中的卡面变量。用主文字色把卡面从页面底色提亮 7%，悬停时提亮 10%。Chromium 使用宿主主题验证了卡面和悬停反馈，浅色及普通网页继续使用设计系统的填充色。
 
 Chromium 计算样式验证覆盖聊天/模块、明暗切换、宿主样式先/后注入的 8 种组合，页面 RGB 与 HSL 背景均解析为目标色；普通网页聊天仍为旧配色，文档画布保留白底。未验证正式 Electron 安装包；宿主原生 backing 仍有 `#141416`，HTML 绘制前的原生空白不在此网页修复范围内。
 
