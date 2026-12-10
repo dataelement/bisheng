@@ -170,6 +170,7 @@ export function ResultSection({
                             key={file.file_id || file.file_url}
                             role="button"
                             tabIndex={0}
+                            data-testid="result-output-file"
                             /* has-[[data-state=open]] keeps the row looking hovered
                                while its own "另存为" menu is up — by then the
                                pointer sits on the floating panel, so :hover has

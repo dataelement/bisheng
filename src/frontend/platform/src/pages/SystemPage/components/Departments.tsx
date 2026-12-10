@@ -269,6 +269,7 @@ function DepartmentDirectory({ onTenantMounted }: DepartmentDirectoryProps) {
               iconOnly
               icon={<Outlined.Plus aria-hidden />}
               aria-label={createDepartmentLabel}
+              data-testid="org-dept-create"
               onClick={(event) => handleCreateClick(event.currentTarget)}
             />
           </Tooltip>
@@ -282,6 +283,7 @@ function DepartmentDirectory({ onTenantMounted }: DepartmentDirectoryProps) {
           <LazyDepartmentTree
             controller={tree}
             variant="navigation"
+            testId="org-dept-tree"
             showSearch={false}
             revealKey={treeRevealKey}
             selectedDeptId={selectedDept?.dept_id}

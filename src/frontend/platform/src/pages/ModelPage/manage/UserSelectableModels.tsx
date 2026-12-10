@@ -60,7 +60,7 @@ export function UserSelectableModels({ data, configuredModels, enterpriseEnabled
         retry: false, cacheTime: 0, refetchOnWindowFocus: false,
     })
 
-    return <section className="space-y-4">
+    return <section className="space-y-4" data-testid="system-model-user-models">
         <div>
             <h3 className="text-sm font-medium">{t('model.userSelectableModels')}</h3>
             {/* Visibility is a platform setting; only credits need the desktop module. */}
@@ -107,7 +107,7 @@ export function UserSelectableModels({ data, configuredModels, enterpriseEnabled
                 </TableRow></TableHeader>
                 <TableBody>{rows.map(model => {
                     const row = pricing.data?.get(model.id)
-                    return <TableRow key={model.id}>
+                    return <TableRow key={model.id} data-testid="system-model-user-model-row">
                         <TableCell className="min-w-40 max-w-72 break-words font-medium">{model.model_name}</TableCell>
                         <TableCell className="min-w-28">{model.provider}</TableCell>
                         <TableCell className="min-w-44">

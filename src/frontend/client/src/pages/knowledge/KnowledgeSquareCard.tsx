@@ -51,6 +51,7 @@ export default function KnowledgeSquareCard({
 
     return (
         <Card
+            data-testid="square-kspace-card"
             className={cn(
                 "group relative flex-1 min-w-0 gap-0 p-0 cursor-pointer rounded-lg border-[0.5px] border-solid border-border-base bg-[linear-gradient(135deg,rgb(var(--brand-500)/0.04)_0%,#FFF_50%,rgb(var(--brand-500)/0.04)_100%)] shadow-none transition-all",
                 "fine-pointer:hover:bg-[linear-gradient(0deg,#FFF_0%,#FFF_100%),linear-gradient(135deg,rgb(var(--brand-500)/0.04)_0%,#FFF_50%,rgb(var(--brand-500)/0.04)_100%)] fine-pointer:hover:shadow-[0_8px_20px_0_rgba(117,145,212,0.12)]",
@@ -74,6 +75,7 @@ export default function KnowledgeSquareCard({
                         variant={buttonConfig.variant}
                         size="sm"
                         disabled={buttonConfig.disabled}
+                        data-testid="square-kspace-join"
                         className={cn(
                             "h-[28px] min-h-[28px] px-2.5 text-[12px] font-normal rounded-md flex-shrink-0 ml-2 border",
                             buttonConfig.variant === "secondary" &&

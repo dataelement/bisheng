@@ -915,5 +915,10 @@
   "17022": "Usage statistics are outside the authorized scope.",
   "17023": "Unsupported usage statistics query.",
   "17024": "Usage query exceeds the supported budget. Reduce the range or groups.",
-  "17025": "Usage statistics are temporarily unavailable."
+  "17025": "Usage statistics are temporarily unavailable.",
+  "28201": "A self-check is already running. Wait for it to finish, then start again.",
+  "28202": "Only the system super administrator can use the setup guide and self-check.",
+  "28203": "A user named selfcheck_bot already exists and was not created by self-check. Until that user is handled, every check that needs the self-check account is skipped.",
+  "28204": "This self-check run was not found. It may have been removed.",
+  "28205": "The setup guide cannot change the setting {{key}}. Change it in System Configuration."
 }

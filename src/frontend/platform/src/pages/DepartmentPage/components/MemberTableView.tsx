@@ -140,7 +140,7 @@ export function MemberTableView({ controller }: MemberTableViewProps) {
         />
         <div className="flex-1" />
         {toolbarActions}
-        <Button disabled={isArchived} onClick={() => setAddOpen(true)}>
+        <Button disabled={isArchived} onClick={() => setAddOpen(true)} data-testid="org-member-add">
           {t("bs:organization.addMember")}
         </Button>
       </div>

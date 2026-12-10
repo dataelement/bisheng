@@ -262,6 +262,7 @@ export function KnowledgeSpaceSettingsPage() {
                   </Label>
                   <div className="relative">
                     <Input
+                      data-testid="kspace-form-name"
                       value={settings.form.name}
                       disabled={disabled}
                       onChange={(event) => settings.updateForm("name", event.target.value)}

@@ -303,6 +303,10 @@
     "forBestExperience": "为了您的良好体验，请在 PC 端访问该网站",
     "onlineDocumentation": "在线文档",
     "changePwd": "修改密码",
+    "setupGuide": "新手配置",
+    "systemCheck": "系统自检",
+    "setupUnfinished": "未完成",
+    "checkRunning": "进行中",
     "noAdminConsoleAccess": "当前用户没有访问管理后台的权限",
     "dshDesktop": "客户端"
   },
@@ -1700,6 +1704,7 @@
       "appSecretDelete": "删除应用环境变量",
       "appSecretRebuild": "确认重建应用实例",
       "update_sandbox_conf": "修改沙箱配置",
+      "system_selfcheck": "系统自检",
       "link_file_version": "关联文件版本",
       "set_primary_version": "设置文件主版本",
       "delete_file_version": "删除历史文件版本",

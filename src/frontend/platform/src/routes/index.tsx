@@ -54,6 +54,8 @@ const Dashboard = lazy(() => import("@/pages/Dashboard"));
 const TenantPage = lazy(() => import("@/pages/TenantPage"));
 const TenantSelect = lazy(() => import("@/pages/LoginPage/TenantSelect"));
 const DshPage = lazy(() => import("@/pages/DshPage"));
+const SystemCheckPage = lazy(() => import("@/pages/SystemCheck"));
+const Onboarding = lazy(() => import("@/pages/Onboarding").then(module => ({ default: module.Onboarding })));
 
 const baseConfig = {
   //@ts-ignore
@@ -126,8 +128,12 @@ const privateRouter = [
       { path: "tenant", element: <TenantPage />, permission: 'sys' },
       { path: "department", element: <Navigate to="/sys" replace /> },
       { path: "menu-pending", element: <MenuPermissionPlaceholder /> },
+      // F001: global super admin only; the page itself checks is_global_super (no menu permission key).
+      { path: "system-check", element: <SystemCheckPage /> },
     ],
   },
+  // F001 setup guide: full screen outside the admin shell; the page itself admits only the global super admin.
+  { path: "onboarding", element: <Onboarding />, errorElement: <RouteErrorBoundary /> },
   { path: "dashboard/:id", element: <EditorPage />, errorElement: <RouteErrorBoundary />, permission: 'board', },
   { path: "dashboard/share/:boardId", element: <SharePage />, errorElement: <RouteErrorBoundary /> },
   { path: "model/doc", element: <Doc />, errorElement: <RouteErrorBoundary /> },

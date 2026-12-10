@@ -164,6 +164,7 @@ export function SettingsFooter({
         variant="outlined"
         size="medium"
         className="max-[768px]:flex-1"
+        data-testid="settings-footer-cancel"
         onClick={onCancel}
       >
         {cancelLabel}
@@ -175,6 +176,7 @@ export function SettingsFooter({
         className="max-[768px]:flex-1"
         loading={submitting}
         disabled={disabled}
+        data-testid="settings-footer-submit"
         onClick={onSubmit}
       >
         {submitLabel}

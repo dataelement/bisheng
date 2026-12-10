@@ -75,6 +75,7 @@ export function CreateDepartmentDialog({
               onChange={(id) => setParentId(id)}
               modal={false}
               placeholder={t("bs:department.selectParent")}
+              testId="dept-form-parent"
               searchPlaceholder={t("bs:department.search")}
               className="max-w-xl"
             />
@@ -83,7 +84,7 @@ export function CreateDepartmentDialog({
           {/* Department name */}
           <div className="space-y-2">
             <Label>{t("bs:department.name")} *</Label>
-            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("bs:department.nameRequired")} maxLength={50} showCount />
+            <Input data-testid="dept-form-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={t("bs:department.nameRequired")} maxLength={50} showCount />
           </div>
 
           {/* Department admins (optional) — 与部门设置页相同的多选搜索 */}
@@ -106,7 +107,7 @@ export function CreateDepartmentDialog({
           <Button variant="outlined" onClick={onClose} color="default">
             {t("cancel")}
           </Button>
-          <Button onClick={handleSubmit} disabled={loading}>
+          <Button onClick={handleSubmit} disabled={loading} data-testid="dept-form-submit">
             {t("confirmButton")}
           </Button>
         </DialogFooter>

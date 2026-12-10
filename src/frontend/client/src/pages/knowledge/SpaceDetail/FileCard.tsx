@@ -580,6 +580,8 @@ export function FileCard({
 
   return (
     <Card
+      data-testid="kspace-file"
+      data-status={file.status}
       draggable={cardDraggable && !isCreating && !isUploading}
       onDragStart={cardDraggable ? onCardDragStart : undefined}
       onDragOver={isFolder && !isUploadingFolderPlaceholder ? onFolderDragOver : undefined}

@@ -303,6 +303,10 @@
     "forBestExperience": "For the best experience, please access this website on a PC",
     "onlineDocumentation": "Online Documentation",
     "changePwd": "Password",
+    "setupGuide": "Setup guide",
+    "systemCheck": "System check",
+    "setupUnfinished": "Unfinished",
+    "checkRunning": "Running",
     "noAdminConsoleAccess": "You do not have access to the admin console.",
     "dshDesktop": "Client"
   },
@@ -1717,6 +1721,7 @@
       "appSecretDelete": "Delete app environment variable",
       "appSecretRebuild": "Confirm app instance rebuild",
       "update_sandbox_conf": "Update sandbox settings",
+      "system_selfcheck": "System check",
       "link_file_version": "Link file version",
       "set_primary_version": "Set primary file version",
       "delete_file_version": "Delete file history version",

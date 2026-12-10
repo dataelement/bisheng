@@ -75,7 +75,7 @@ export function CitationDocumentPreviewDrawer({
   const handleDownload = () => { void state.download().catch(() => undefined); };
 
   const drawer = (
-    <aside ref={drawerRef}
+    <aside ref={drawerRef} data-testid="citation-preview"
       className={cn(
         'fixed flex flex-col bg-white',
         'z-[140]',

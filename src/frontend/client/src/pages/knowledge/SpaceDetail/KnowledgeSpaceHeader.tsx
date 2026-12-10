@@ -213,7 +213,7 @@ export function KnowledgeSpaceHeader({
               )}
               {canUploadFile && (
                 <>
-                  <DropdownItem onSelect={onTriggerUpload} icon={<Outlined.Upload />}>
+                  <DropdownItem onSelect={onTriggerUpload} icon={<Outlined.Upload />} data-testid="kspace-upload-file">
                     <span className="flex min-w-0 items-center">
                       <span className="min-w-0 truncate">{localize("com_knowledge.upload_file")}</span>
                       <SharedTooltip
@@ -250,6 +250,7 @@ export function KnowledgeSpaceHeader({
           <button
             type="button"
             disabled={isSearching}
+            data-testid="kspace-add-menu"
             className="inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-md border border-border-base bg-white px-4 text-sm text-text-1 transition-colors hover:bg-fill-1 disabled:cursor-not-allowed disabled:text-text-4 disabled:hover:bg-transparent"
           >
             {localize("com_knowledge.add_new")}

@@ -382,6 +382,8 @@ export function FileListRow({
   return (
     <div
       data-knowledge-file-item
+      data-testid="kspace-file"
+      data-status={file.status}
       draggable={rowDraggable && !isCreating && !isRenaming && !isUploading}
       onDragStart={rowDraggable ? onRowDragStart : undefined}
       onDragOver={isFolder && !isUploadingFolderPlaceholder ? onFolderDragOver : undefined}
@@ -454,6 +456,7 @@ export function FileListRow({
                   </Tag>
                 )}
               <FileName
+                data-testid="kspace-file-name"
                 type={embeddedPreview ? "button" : undefined}
                 className={cn(
                   "min-w-0 truncate text-sm leading-[22px]",
