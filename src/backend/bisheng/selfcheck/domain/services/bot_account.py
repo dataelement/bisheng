@@ -87,6 +87,28 @@ async def _set_enabled(user: User, enabled: bool) -> None:
         await UserService.ainvalidate_jwt_after_account_disabled(user.user_id)
 
 
+async def web_identity(user_id: int) -> UserPayload:
+    """``user_id`` as a browser login sees it, with the web-session reference queued work checks.
+
+    Knowledge-space deletion and processing jobs refuse a web identity without the reference
+    (processing_web_origin_invalid) and compare its token_version with the user row. So read
+    token_version from the row now: a payload built at run start goes stale when release()
+    or an admin action bumps it. Use this for every identity that acts on knowledge spaces.
+    """
+    user = await UserDao.aget_user(user_id)
+    payload = await UserPayload.init_login_user(user.user_id, user.user_name, token_version=user.token_version)
+    # The same reference UserPayload.get_login_user attaches to a browser login.
+    expires = datetime.now(UTC).replace(tzinfo=None) + timedelta(seconds=settings.cookie_conf.jwt_token_expire_time)
+    payload._runtime_credential_reference = {
+        "kind": "web_session",
+        "user_id": payload.user_id,
+        "tenant_id": payload.tenant_id,
+        "token_version": payload.token_version,
+        "expires_at": expires.isoformat(),
+    }
+    return payload
+
+
 class BotAccount:
     @classmethod
     async def acquire(cls, run_id: int) -> UserPayload:
@@ -96,21 +118,7 @@ class BotAccount:
         await UserService.clear_error_password_key(user.user_id)
         await _revoke_extra_roles(user.user_id)
         logger.info("[selfcheck run={}] {} enabled user_id={}", run_id, BOT_NAME, user.user_id)
-        # release() bumps token_version, so the reference dies with the run. Read the current
-        # value: queued work (knowledge processing jobs, space deletion) compares it with the row.
-        current = await UserDao.aget_user(user.user_id)
-        payload = await UserPayload.init_login_user(user.user_id, user.user_name, token_version=current.token_version)
-        # The same web-session reference UserPayload.get_login_user attaches to a browser login.
-        # Queued work refuses a web identity without it.
-        expires = datetime.now(UTC).replace(tzinfo=None) + timedelta(seconds=settings.cookie_conf.jwt_token_expire_time)
-        payload._runtime_credential_reference = {
-            "kind": "web_session",
-            "user_id": payload.user_id,
-            "tenant_id": payload.tenant_id,
-            "token_version": payload.token_version,
-            "expires_at": expires.isoformat(),
-        }
-        return payload
+        return await web_identity(user.user_id)
 
     @classmethod
     async def release(cls, run_id: int) -> list[Retained]:

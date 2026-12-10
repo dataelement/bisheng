@@ -617,10 +617,10 @@ async def test_department_sweeper_purges_leftovers(monkeypatch):
         return [SimpleNamespace(started_by=1)]
 
     async def get_user(user_id):
-        return SimpleNamespace(user_id=user_id, user_name="admin")
+        return SimpleNamespace(user_id=user_id, user_name="admin", token_version=1)
 
-    async def init_login_user(user_id, user_name, **kw):
-        return ADMIN
+    async def init_login_user(user_id, user_name, token_version=0, **kw):
+        return SimpleNamespace(**vars(ADMIN), token_version=token_version)
 
     async def leftovers(prefix):
         assert prefix == "selfcheck_"

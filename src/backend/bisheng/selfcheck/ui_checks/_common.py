@@ -67,9 +67,9 @@ def track_bot_conversations(ui, since: datetime) -> None:
 
 
 async def _bot_payload(user):
-    from bisheng.common.dependencies.user_deps import UserPayload
+    from bisheng.selfcheck.domain.services.bot_account import web_identity
 
-    return await UserPayload.init_login_user(user.user_id, user.user_name)
+    return await web_identity(user.user_id)
 
 
 def track_bot_space(ui, name: str) -> None:

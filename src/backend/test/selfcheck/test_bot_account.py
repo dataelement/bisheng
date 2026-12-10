@@ -211,6 +211,19 @@ async def test_reference_carries_the_current_token_version_after_an_earlier_run(
     assert user._runtime_credential_reference["token_version"] == 1
 
 
+async def test_admin_identity_carries_a_reference_with_the_row_token_version(world):
+    """Run 5 on 119: admin payloads had no reference, so deleting the admin's spaces failed with
+    processing_web_origin_invalid. The admin there has token_version 1, not the default 0."""
+    from bisheng.knowledge.application.processing_identity import _web_reference
+
+    admin = world.add_user(user_name="admin", external_id="admin", source="local", token_version=1)
+
+    user = await mod.web_identity(admin.user_id)
+
+    assert user.token_version == 1
+    assert _web_reference(user._runtime_credential_reference, user)["token_version"] == 1
+
+
 async def test_two_creations_use_different_passwords(world):
     await BotAccount.acquire(RUN_ID)
     first = _bot(world).password

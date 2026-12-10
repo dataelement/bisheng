@@ -14,6 +14,8 @@ the task, and withdraws the request: nobody approves (AC-30). Cleanup deletes th
 import asyncio
 import time
 
+from loguru import logger
+
 from bisheng.approval.domain.repositories.approval_instance_repository import ApprovalInstanceRepository
 from bisheng.approval.domain.repositories.approval_query_repository import ApprovalQueryRepository
 from bisheng.approval.domain.services.approval_center_service import ApprovalCenterService
@@ -21,10 +23,10 @@ from bisheng.common.errcode.base import BaseErrorCode
 from bisheng.knowledge.domain.models.knowledge import AuthTypeEnum
 from bisheng.permission.domain.schemas import GrantMutationChange, GrantMutationRequest, GrantSubjectInput
 from bisheng.selfcheck.domain.checks.iam.common import Failed, iam_check, require_bot, run_admin
-from bisheng.selfcheck.domain.checks.iam.smokes import RETAINED_APPROVAL, _bot_id, _sweep_admin
+from bisheng.selfcheck.domain.checks.iam.smokes import RETAINED_APPROVAL, _sweep_admin
 from bisheng.selfcheck.domain.registry import Outcome
 from bisheng.selfcheck.domain.repositories.iam_repository import IamRepository
-from bisheng.selfcheck.domain.services.cleanup import PREFIX, Cleanup, running_prefixes, stale
+from bisheng.selfcheck.domain.services.cleanup import PREFIX, Cleanup, Retained, running_prefixes, stale
 
 RESOURCE = "knowledge_space"
 JOIN_SCENARIO = "knowledge_space_subscribe_request"
@@ -245,16 +247,26 @@ async def space_join_approval(ctx):
 
 
 async def _sweep_spaces():
-    """Spaces of IAM-022/023 are owned by an administrator; the bot's own spaces are KB's."""
+    """`selfcheck_` spaces of earlier runs, whoever owns them, deleted as the run's administrator.
+
+    IAM-022/023 and E2E-040 spaces belong to an administrator. The bot's own spaces are KB's, but
+    the KB sweeper cannot act at run start: the bot is still disabled then. One failed space does
+    not stop the others.
+    """
     admin = await _sweep_admin()
     if admin is None:
         return []
-    bot_id = await _bot_id()
     keep = await running_prefixes()
+    retained = []
     for space in await IamRepository.spaces_named(PREFIX):
-        if space.user_id != bot_id and stale(space.name, keep):
+        if not stale(space.name, keep):
+            continue
+        try:
             await _delete_space(admin, space.id)
-    return []
+        except Exception as exc:
+            logger.opt(exception=True).warning("[selfcheck] sweeping knowledge space {} failed", space.id)
+            retained.append(Retained(kind=RESOURCE, ref=space.name, reason=f"删除失败: {exc}"))
+    return retained
 
 
 Cleanup.add_sweeper("iam_knowledge_space", _sweep_spaces)

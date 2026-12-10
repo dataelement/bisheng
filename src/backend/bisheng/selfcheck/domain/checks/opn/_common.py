@@ -11,11 +11,10 @@ INTERNAL_HOSTS = ("127.0.0.1", "localhost", "0.0.0.0", "backend", "bisheng-backe
 
 async def admin(ctx) -> UserPayload:
     """The global super admin who started the run; probes that read admin views act as this user."""
-    run = await SelfcheckRunDao.aget(ctx.run_id)
-    from bisheng.user.domain.models.user import UserDao
+    from bisheng.selfcheck.domain.services.bot_account import web_identity
 
-    user = await UserDao.aget_user(run.started_by)
-    return await UserPayload.init_login_user(user.user_id, user.user_name)
+    run = await SelfcheckRunDao.aget(ctx.run_id)
+    return await web_identity(run.started_by)
 
 
 def _active_queues(timeout: float) -> dict:

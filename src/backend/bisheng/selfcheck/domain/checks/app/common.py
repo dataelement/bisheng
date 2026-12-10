@@ -43,13 +43,11 @@ async def active_tenant_ids() -> list[int]:
 
 async def run_starter(ctx):
     """The global super admin who started the run, for read-only admin queries."""
-    from bisheng.common.dependencies.user_deps import UserPayload
     from bisheng.selfcheck.domain.models.run import SelfcheckRunDao
-    from bisheng.user.domain.models.user import UserDao
+    from bisheng.selfcheck.domain.services.bot_account import web_identity
 
     run = await SelfcheckRunDao.aget(ctx.run_id)
-    user = await UserDao.aget_user(run.started_by)
-    return await UserPayload.init_login_user(user.user_id, user.user_name)
+    return await web_identity(run.started_by)
 
 
 async def bot_payload():
