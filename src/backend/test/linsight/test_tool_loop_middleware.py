@@ -25,7 +25,7 @@ from bisheng.linsight.domain.services.tool_loop_middleware import (
 )
 
 WRITE_FILE = "write_file"
-KB_TOOL = "search_knowledge_base"
+KB_TOOL = "search_knowledge_bases"
 
 
 # --------------------------------------------------------------------------- helpers

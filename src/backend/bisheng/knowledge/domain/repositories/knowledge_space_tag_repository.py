@@ -1,6 +1,6 @@
 """Persistence queries for a user-selected knowledge-space file tag."""
 
-from sqlalchemy import delete
+from sqlalchemy import delete, func
 from sqlmodel import col, select
 
 from bisheng.common.errcode.knowledge import KnowledgeTagNotExistError
@@ -42,6 +42,45 @@ class KnowledgeSpaceTagRepository:
                 )
                 file_ids.update(int(value) for value in (await session.exec(files)).all())
             return sorted(file_ids)
+
+    async def tag_ids_by_name(self, space_id: int, names: list[str]) -> dict[str, list[int]]:
+        """Tag ids of the knowledge base that carry each exact name."""
+        statement = select(Tag.id, Tag.name).where(
+            Tag.tenant_id == get_current_tenant_id(),
+            Tag.business_id == str(space_id),
+            Tag.business_type.in_((TagBusinessTypeEnum.KNOWLEDGE_SPACE, TagBusinessTypeEnum.KNOWLEDGE)),
+            col(Tag.name).in_(names),
+        )
+        async with get_async_db_session() as session:
+            rows = (await session.exec(statement)).all()
+        result: dict[str, list[int]] = {}
+        for tag_id, name in rows:
+            result.setdefault(name, []).append(int(tag_id))
+        return result
+
+    async def count_tag_links(self, space_id: int) -> list[tuple[str, int]]:
+        """(tag name, linked file count) of the knowledge base, most used first.
+
+        shortcut: counts links without checking that the file still exists (that needs a
+        cross-dialect cast of TagLink.resource_id); a stale tag is listed and its search
+        then reports "no files", which is the AC-16 path.
+        """
+        count = func.count(func.distinct(TagLink.resource_id))
+        statement = (
+            select(Tag.name, count)
+            .join(TagLink, TagLink.tag_id == Tag.id)
+            .where(
+                Tag.tenant_id == get_current_tenant_id(),
+                TagLink.tenant_id == get_current_tenant_id(),
+                Tag.business_id == str(space_id),
+                Tag.business_type.in_((TagBusinessTypeEnum.KNOWLEDGE_SPACE, TagBusinessTypeEnum.KNOWLEDGE)),
+                TagLink.resource_type.in_((ResourceTypeEnum.SPACE_FILE.value, ResourceTypeEnum.KNOWLEDGE_FILE.value)),
+            )
+            .group_by(Tag.name)
+            .order_by(count.desc(), Tag.name)
+        )
+        async with get_async_db_session() as session:
+            return [(name, int(n)) for name, n in (await session.exec(statement)).all() if name]
 
     async def list_space_tags(self, space_id: int, *, name: str | None = None) -> list[Tag]:
         statement = select(Tag).where(

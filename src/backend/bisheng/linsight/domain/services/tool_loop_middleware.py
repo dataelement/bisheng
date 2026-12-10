@@ -48,9 +48,11 @@ from langchain.agents.middleware.types import AgentMiddleware
 from langchain_core.messages import HumanMessage, ToolMessage
 from loguru import logger
 
-# The knowledge-search tool name (SearchKnowledgeBase). Kept as a local literal so
-# this module does not import agent_factory (which imports this module).
-_KB_TOOL_NAME = "search_knowledge_base"
+# The knowledge-search tool name (tool_assembly.KNOWLEDGE_SEARCH_TOOL_NAME). Kept as a
+# local literal so this module does not import agent_factory (which imports this module).
+_KB_TOOL_NAME = "search_knowledge_bases"
+# Runs parked before F002 hold results of the retired task-mode tool in their checkpoint.
+_KB_TOOL_NAMES = (_KB_TOOL_NAME, "search_knowledge_base")
 
 # Salvage digest caps (D4-a: 精简结果 — analysis prioritized, retrieved chunks
 # trimmed so we never dump dozens of pages of raw broker research verbatim).
@@ -370,7 +372,7 @@ def assemble_partial_result(messages: list) -> str:
     """Salvage the run's intermediate analysis + retrieved knowledge as markdown.
 
     Prioritizes the model's own analysis text (AIMessage content = 分析结论);
-    appends a trimmed digest of ``search_knowledge_base`` results (检索到的知识).
+    appends a trimmed digest of ``search_knowledge_bases`` results (检索到的知识).
     Returns an empty string when nothing salvageable exists (caller falls back).
     """
     analyses: list[str] = []
@@ -382,7 +384,7 @@ def assemble_partial_result(messages: list) -> str:
             continue
         if role in ("ai", "assistant"):
             analyses.append(text)
-        elif role == "tool" and name == _KB_TOOL_NAME and status != "error":
+        elif role == "tool" and name in _KB_TOOL_NAMES and status != "error":
             kb.append(text)
 
     parts: list[str] = []

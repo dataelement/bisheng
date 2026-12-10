@@ -28,6 +28,8 @@
     "asrModel": "音声認識（ASR）モデル",
     "asrModelTooltip": "ワークベンチの会話での音声入力に使用し、ユーザーの発話をテキストに変換します。",
     "knowledgeAsrModelTooltip": "ナレッジスペースの音声・動画ファイルを解析する際の音声文字起こしに使用します。",
+    "rerankModel": "リランク（Rerank）モデル",
+    "rerankModelTooltip": "日常チャットとディープリサーチでナレッジベースを検索する際、検索結果の並べ替えに使用します。未選択の場合は並べ替えません。",
     "ttsModel": "テキスト読み上げ（TTS）モデル",
     "ttsModelTooltip": "ワークベンチの会話で回答を読み上げるために使用します。",
     "saveFailed": "保存に失敗しました。再試行してください！",

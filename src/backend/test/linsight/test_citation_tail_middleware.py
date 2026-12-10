@@ -23,7 +23,7 @@ from bisheng.linsight.domain.services.agent_factory import (
     _build_linsight_system_prompt,
     _CitationTailMiddleware,
 )
-from bisheng.tool.domain.langchain.linsight_knowledge import SearchKnowledgeBase
+from test.fixtures.kb_tool_stub import kb_tool_stub
 
 CITATION_LINE_MARK = "按 Citation Rules 逐字复制来源标识"
 
@@ -165,7 +165,7 @@ def _names(middlewares) -> list[str]:
 async def test_main_and_researcher_stacks_carry_citation_tail_before_language_tail(factory_env):
     session = SimpleNamespace(id="sv-1", session_id="chat-1", tenant_id=1, user_id=1, question="q")
 
-    await agent_factory.create_linsight_agent(session, [SearchKnowledgeBase(), _FakeWeb()])
+    await agent_factory.create_linsight_agent(session, [kb_tool_stub(), _FakeWeb()])
 
     main = _names(factory_env["middleware"])
     assert "LinsightCitationTail" in main
@@ -210,7 +210,7 @@ async def test_stacks_use_handle_tail_and_rules_when_scope_enabled(factory_env):
     session = SimpleNamespace(id="sv-1", session_id="chat-1", tenant_id=1, user_id=1, question="q")
     scope = SimpleNamespace(enabled=True, entries=[], handles={}, record_seen=AsyncMock())
 
-    await agent_factory.create_linsight_agent(session, [SearchKnowledgeBase(), _FakeWeb()], citation_scope=scope)
+    await agent_factory.create_linsight_agent(session, [kb_tool_stub(), _FakeWeb()], citation_scope=scope)
 
     tails = [m for m in factory_env["middleware"] if getattr(m, "name", "") == "LinsightCitationTail"]
     assert tails and tails[0]._directive == _LINSIGHT_CITATION_TAIL_HANDLES_ZH
@@ -226,7 +226,7 @@ async def test_source_middleware_mounted_only_under_handle_contract(factory_env)
         enabled=True, entries=[], handles={}, svid="sv-1", session_id="chat-1", record_seen=AsyncMock()
     )
 
-    await agent_factory.create_linsight_agent(session, [SearchKnowledgeBase(), _FakeWeb()], citation_scope=scope)
+    await agent_factory.create_linsight_agent(session, [kb_tool_stub(), _FakeWeb()], citation_scope=scope)
     main = _names(factory_env["middleware"])
     researcher = _names(factory_env["subagents"][0]["middleware"])
     assert "LinsightCitationSource" in main and main.index("LinsightCitationSource") < main.index(
@@ -235,6 +235,6 @@ async def test_source_middleware_mounted_only_under_handle_contract(factory_env)
     assert "LinsightCitationSourceSub" in researcher
 
     scope.enabled = False
-    await agent_factory.create_linsight_agent(session, [SearchKnowledgeBase(), _FakeWeb()], citation_scope=scope)
+    await agent_factory.create_linsight_agent(session, [kb_tool_stub(), _FakeWeb()], citation_scope=scope)
     assert "LinsightCitationSource" not in _names(factory_env["middleware"])
     assert "LinsightCitationSourceSub" not in _names(factory_env["subagents"][0]["middleware"])

@@ -30,5 +30,5 @@ it('actual default form keeps unknown saved IDs and an in-progress repair across
   await waitFor(() => expect(updateKnowledgeModelConfig).toHaveBeenCalledOnce());
   const { source_model_id: retired, ...active } = saved;
   expect(retired).toBe('999');
-  expect(updateKnowledgeModelConfig).toHaveBeenCalledWith({ ...active, embedding_model_id: '222' });
+  expect(updateKnowledgeModelConfig).toHaveBeenCalledWith({ ...active, embedding_model_id: '222', rerank_model_id: null });
 });

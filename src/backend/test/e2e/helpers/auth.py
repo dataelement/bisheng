@@ -43,6 +43,19 @@ async def login(client: httpx.AsyncClient, username: str, password: str) -> str:
         f"{API_BASE}/user/login",
         json={"user_name": username, "password": encrypted_pwd},
     )
+    if resp.status_code == 426:
+        # 3.2+: a password login without a browser Origin must name a native client; the
+        # desktop client id gets the token in the body (the web login only sets cookies).
+        resp = await client.post(
+            f"{API_BASE}/auth/login",
+            json={
+                "user_name": username,
+                "password": encrypted_pwd,
+                "client_id": "bisheng-desktop",
+                "client_version": "99.0.0",
+                "device_label": "e2e",
+            },
+        )
     data = assert_resp_200(resp)
     return data["access_token"]
 
@@ -74,8 +87,12 @@ async def get_user_token(
 
 
 def auth_headers(token: str) -> dict:
-    """Build authentication request headers with JWT cookie."""
-    return {"Cookie": f"access_token_cookie={token}"}
+    """Build authentication request headers.
+
+    3.2+ platform tokens are only accepted as a Bearer header; the legacy cookie
+    stays for deployments that still issue legacy web tokens.
+    """
+    return {"Authorization": f"Bearer {token}", "Cookie": f"access_token_cookie={token}"}
 
 
 async def create_test_user(

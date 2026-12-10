@@ -28,6 +28,8 @@
     "asrModel": "Speech-to-Text (ASR) Model",
     "asrModelTooltip": "Used for voice input in workbench conversations: converts what the user says into text.",
     "knowledgeAsrModelTooltip": "Converts speech to text when parsing audio and video files in knowledge spaces.",
+    "rerankModel": "Rerank Model",
+    "rerankModelTooltip": "Reorders knowledge base search results in daily chat and deep research. Leave empty to skip reranking.",
     "ttsModel": "Text-to-Speech (TTS) Model",
     "ttsModelTooltip": "Used to read answers aloud in workbench conversations.",
     "saveFailed": "Save failed, please try again!",

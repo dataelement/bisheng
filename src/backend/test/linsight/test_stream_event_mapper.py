@@ -413,7 +413,7 @@ class TestSubagentNamespace:
         sub_ns = ("tools:9c3a0a1b-2c3d-4e5f-8a9b-0c1d2e3f4a5b",)
         msg = AIMessage(
             content="",
-            tool_calls=[{"id": "call_sub_kb", "name": "search_knowledge_base", "args": {"query": "竞品"}}],
+            tool_calls=[{"id": "call_sub_kb", "name": "search_knowledge_bases", "args": {"query": "竞品"}}],
         )
         ev = next(e for e in mapper.normalize("messages", (msg, {}), namespace=sub_ns) if isinstance(e, ExecStep))
         assert ev.step_type == "knowledge"
@@ -429,7 +429,7 @@ class TestKnowledge:
     def test_search_knowledge_tool_marked_knowledge(self, mapper: StreamEventMapper):
         msg = AIMessage(
             content="",
-            tool_calls=[{"id": "c1", "name": "search_knowledge_base", "args": {"query": "x"}}],
+            tool_calls=[{"id": "c1", "name": "search_knowledge_bases", "args": {"query": "x"}}],
         )
         events = [e for e in mapper.normalize("messages", (msg, {})) if isinstance(e, ExecStep)]
         assert events
@@ -443,14 +443,14 @@ class TestKnowledge:
         return next(e for e in events if isinstance(e, ExecStep) and e.status == "end")
 
     def test_end_step_lists_every_hit_past_the_truncation(self, mapper: StreamEventMapper):
-        # The real search_knowledge_base output: an object whose 结果 holds chunk strings.
+        # The real search_knowledge_bases output: an object whose 结果 holds chunk strings.
         chunks = [
             f"{{<file_title>{name}</file_title>\n<paragraph_content>{'正文' * 1500}</paragraph_content>}}"
             for name in ("制度A.pdf", "制度B.docx", "制度A.pdf", "制度C.md")
         ]
         output = json.dumps({"状态": "成功", "结果": chunks}, ensure_ascii=False, indent=2)
 
-        end = self._end_step(mapper, "search_knowledge_base", output)
+        end = self._end_step(mapper, "search_knowledge_bases", output)
 
         assert end.extra_info["truncated"] is True
         assert "制度C.md" not in end.output

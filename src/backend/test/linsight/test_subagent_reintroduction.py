@@ -63,7 +63,7 @@ def test_agent_factory_subagent_excludes_hitl():
     so root cause B cannot recur.
     """
     tools = [
-        _FakeTool("search_knowledge_base"),
+        _FakeTool("search_knowledge_bases"),
         _FakeTool("my_mcp_tool"),
         _FakeTool("ask_user"),
         _FakeTool("add_text_to_file"),
@@ -99,7 +99,7 @@ def test_agent_factory_subagent_blacklist_passes_config_tools():
     write-side-effect tools are stripped.
     """
     mcp = _FakeTool("my_mcp_tool")
-    kb = _FakeTool("search_knowledge_base")
+    kb = _FakeTool("search_knowledge_bases")
     hitl = _FakeTool("ask_user")
     writer = _FakeTool("add_text_to_file")
 
@@ -110,7 +110,7 @@ def test_agent_factory_subagent_blacklist_passes_config_tools():
     # default-allow: config + KB tools pass through (identity preserved)
     assert mcp in result
     assert kb in result
-    assert result_names.issuperset({"my_mcp_tool", "search_knowledge_base"})
+    assert result_names.issuperset({"my_mcp_tool", "search_knowledge_bases"})
 
     # blacklist: HITL + write side-effect tools stripped
     assert "ask_user" not in result_names
@@ -118,15 +118,14 @@ def test_agent_factory_subagent_blacklist_passes_config_tools():
 
 
 # --------------------------------------------------------------------------
-# 2b. system / researcher prompt advertise search_knowledge_base IFF available
+# 2b. system / researcher prompt advertise search_knowledge_bases IFF available
 # --------------------------------------------------------------------------
 
 
 def test_system_prompt_drops_kb_tool_when_unavailable():
-    """When no KB / knowledge space is selected, search_knowledge_base is NOT
-    injected (init_linsight_tools returns [] for an empty whitelist). The prompt
-    must NOT advertise it then — otherwise the model calls a tool that isn't
-    bound and trips ``knowledge_id: Field required``.
+    """When no KB / knowledge space is selected, search_knowledge_bases is NOT
+    bound. The prompt must NOT advertise it then — otherwise the model calls a
+    tool that isn't there.
     """
     from bisheng.linsight.domain.services.agent_factory import (
         _build_linsight_system_prompt,
@@ -140,29 +139,18 @@ def test_system_prompt_drops_kb_tool_when_unavailable():
         assert "__KB_" not in with_kb
         assert "__KB_" not in without_kb
         # lockstep: mentioned IFF the tool is available
-        assert "search_knowledge_base" in with_kb
-        assert "search_knowledge_base" not in without_kb
+        assert "search_knowledge_bases" in with_kb
+        assert "search_knowledge_bases" not in without_kb
 
 
-def test_delegation_restates_kb_ids_only_when_kb_present():
-    """Lockstep for the task-delegation KB rule (方案 A).
-
-    A subagent only ever sees the task ``description`` — deepagents replaces its
-    messages with ``[HumanMessage(description)]`` (subagents.py
-    ``_validate_and_prepare_state``), so it never sees the "可用知识库" block in
-    the main graph's first user message. Because ``search_knowledge_base``
-    requires a ``knowledge_id``, the main prompt must tell the model to restate
-    the ids in ``description`` — but ONLY when a KB exists, else it would coax a
-    ``knowledge_id`` for a tool that isn't bound (the same prompt/tool mismatch
-    the rest of this file guards).
-    """
+def test_no_knowledge_id_delegate_rule():
+    """F002 decision 8: the knowledge tool lists its bases in its own description,
+    which the researcher subagent reads too, so delegation never restates ids."""
     from bisheng.linsight.domain.services.agent_factory import _build_linsight_system_prompt
 
     with_kb = _build_linsight_system_prompt(True)
     without_kb = _build_linsight_system_prompt(False)
-    # With a KB: the delegation rule names knowledge_id so the subagent can search.
-    assert "knowledge_id" in with_kb
-    # Without a KB: nothing to search -> no knowledge_id delegation rule (lockstep).
+    assert "knowledge_id" not in with_kb
     assert "knowledge_id" not in without_kb
     # The self-contained-description contract is unconditional (a subagent never
     # sees the parent context regardless of whether a KB is selected).
@@ -193,15 +181,15 @@ def test_prompts_constrain_thinking_language():
 
 
 def test_researcher_subagent_prompt_tracks_kb_tool_presence():
-    """_build_researcher_subagent must mention search_knowledge_base only when the
+    """_build_researcher_subagent must mention search_knowledge_bases only when the
     filtered subagent tool subset actually contains it (lockstep with the graph)."""
     # KB tool present -> advertised
-    spec_with = _build_researcher_subagent([_FakeTool("search_knowledge_base"), _FakeTool("my_mcp_tool")])
-    assert "search_knowledge_base" in spec_with["system_prompt"]
+    spec_with = _build_researcher_subagent([_FakeTool("search_knowledge_bases"), _FakeTool("my_mcp_tool")])
+    assert "search_knowledge_bases" in spec_with["system_prompt"]
 
     # KB tool absent -> not advertised
     spec_without = _build_researcher_subagent([_FakeTool("my_mcp_tool")])
-    assert "search_knowledge_base" not in spec_without["system_prompt"]
+    assert "search_knowledge_bases" not in spec_without["system_prompt"]
 
 
 def test_main_prompt_guides_per_source_delegation():
@@ -229,7 +217,7 @@ def test_researcher_prompt_writes_notes_to_assigned_scratch_dir():
     """The researcher writes full notes under the scratch/ dir named in its
     description, names the notes path in its last message, and still never
     writes output/ (deliverables stay with the main graph)."""
-    for tools in ([_FakeTool("search_knowledge_base")], [_FakeTool("my_mcp_tool")]):
+    for tools in ([_FakeTool("search_knowledge_bases")], [_FakeTool("my_mcp_tool")]):
         spec = _build_researcher_subagent(tools)
         prompt = spec["system_prompt"]
         assert "description 指定的笔记目录" in prompt
@@ -294,7 +282,7 @@ def test_stream_mapper_namespaced_tool_keeps_real_step_type():
     step_type (knowledge here), NOT step_type='subagent'.
 
     Tagging every namespaced internal call as 'subagent' made the UI render a
-    bogus "委派 N 个 search_knowledge_base 子智能体" row per tool. The fix: the
+    bogus "委派 N 个 search_knowledge_bases 子智能体" row per tool. The fix: the
     namespace only rides in extra_info for grouping; step_type stays the
     name-inferred real type. The SAME tool with ns=None is identical (knowledge).
     """
@@ -305,7 +293,7 @@ def test_stream_mapper_namespaced_tool_keeps_real_step_type():
     sub_ns = ("tools:9c3a0a1b-2c3d-4e5f-8a9b-0c1d2e3f4a5b",)
     msg = AIMessage(
         content="",
-        tool_calls=[{"id": "call_sub_1", "name": "search_knowledge_base", "args": {"q": "竞品"}}],
+        tool_calls=[{"id": "call_sub_1", "name": "search_knowledge_bases", "args": {"q": "竞品"}}],
     )
 
     events = [e for e in mapper.normalize("messages", (msg, {}), namespace=sub_ns) if isinstance(e, ExecStep)]

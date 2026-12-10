@@ -13,6 +13,7 @@ export interface KnowledgeModelIds {
     extract_title_model_id: ModelId;
     qa_similar_model_id: ModelId;
     asr_model_id: ModelId;
+    rerank_model_id: ModelId;
 }
 
 export type KnowledgeModelIdField = keyof KnowledgeModelIds;
@@ -21,6 +22,7 @@ interface KnowledgeModelOptionGroups {
     llmOptions: ModelOptionGroup[];
     embeddings: ModelOptionGroup[];
     asrModels: ModelOptionGroup[];
+    rerankModels?: ModelOptionGroup[];
 }
 
 function normalizeVisibleModelId(
@@ -51,6 +53,7 @@ export function normalizeKnowledgeModelIds(
         extract_title_model_id: options.llmOptions,
         qa_similar_model_id: options.llmOptions,
         asr_model_id: options.asrModels,
+        rerank_model_id: options.rerankModels ?? [],
     };
     const modelIds = {} as KnowledgeModelIds;
     const unavailableFields: KnowledgeModelIdField[] = [];

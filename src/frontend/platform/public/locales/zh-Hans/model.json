@@ -28,6 +28,8 @@
     "asrModel": "语音转文字（ASR）模型",
     "asrModelTooltip": "用于工作台对话中的语音输入，把用户说的话转成文字。",
     "knowledgeAsrModelTooltip": "用于知识空间音视频文件解析中的语音转文字。",
+    "rerankModel": "重排序（Rerank）模型",
+    "rerankModelTooltip": "日常对话和深度研究检索知识库时，用它对检索结果重新排序。不选则不重排序。",
     "ttsModel": "文字转语音（TTS）模型",
     "ttsModelTooltip": "用于在工作台对话中朗读回答。",
     "saveFailed": "保存失败，请重试！",
