@@ -10,6 +10,8 @@ alone sees it until they grant it (F003).
 
 from __future__ import annotations
 
+from functools import partial
+
 from starlette.concurrency import run_in_threadpool
 
 from bisheng.app_publish.domain.services import package_service
@@ -79,7 +81,7 @@ async def register_release(*, tenant_id: int, app_id: str, version_id: str, publ
     repository = service.repository
     with tenant_execution_scope(int(tenant_id)):
         try:
-            bundle = validate_workbench_bundle(data)
+            bundle = validate_workbench_bundle(data, allow_package_identity=True)
             package_name = bundle["package_name"]
         except WorkbenchBundleError as exc:
             raise CloudWorkbenchRegistrationError(str(exc)) from exc
@@ -90,7 +92,11 @@ async def register_release(*, tenant_id: int, app_id: str, version_id: str, publ
             raise CloudWorkbenchRegistrationError(conflict)
         try:
             task = await run_in_threadpool(
-                service.import_bundle, int(tenant_id), int(publisher_user_id), data, display_name
+                partial(service.import_bundle, allow_package_identity=True),
+                int(tenant_id),
+                int(publisher_user_id),
+                data,
+                display_name,
             )
         except WorkbenchBundleError as exc:
             raise CloudWorkbenchRegistrationError(str(exc)) from exc

@@ -56,8 +56,10 @@ def publish(service, monkeypatch):
     registered = AsyncMock(return_value=None)
     monkeypatch.setattr(market_permission, "ensure_owned_registered", registered)
 
-    async def run(version="1.0.0", app_id="app-1", version_id="v-1", publisher=30, display_name="招投标解读"):
-        packages[module.workbench_package_key(app_id, version_id)] = archive(version=version)
+    async def run(
+        version="1.0.0", app_id="app-1", version_id="v-1", publisher=30, display_name="招投标解读", data=None
+    ):
+        packages[module.workbench_package_key(app_id, version_id)] = data or archive(version=version)
         return await module.register_release(
             tenant_id=2, app_id=app_id, version_id=version_id, publisher_user_id=publisher, display_name=display_name
         )
@@ -243,4 +245,61 @@ async def test_package_name_conflict_is_asked_before_approval(service, publish):
             tenant_id=2, app_id="app-2", package_name="dsh-renamed", identity_key="github:other/repo"
         )
         is None
+    )
+
+
+def _package_without_repository(name="dsh-team-notes", version="1.0.0"):
+    """What the client's development guide produces: no ``repository`` and no legacy manifest."""
+    import json
+
+    package = {
+        "name": name,
+        "version": version,
+        "description": "团队便签",
+        "main": "./desktop.js",
+        "exports": {".": "./desktop.js", "./client": "./client.js"},
+        "dsh": {
+            "bundle": {"patch": "./cordis.patch.yml"},
+            "client": {"platform": "web", "inject": ["dsh-desktop-workbenches"]},
+        },
+    }
+    return archive(
+        version=version,
+        extra={
+            "package/package.json": json.dumps(package).encode(),
+            "package/cordis.patch.yml": f"- insert:\n    - id: team-notes\n      name: {name}\n".encode(),
+        },
+    )
+
+
+async def test_a_cloud_workbench_without_repository_is_identified_by_its_package_name(service, publish):
+    """F009: the client's development guide forbids placeholder repositories, so a cloud workbench made
+    there carries none; its npm package name is its identity (as in the client). Administrator imports
+    keep requiring a repository or a legacy manifest."""
+    from bisheng.dsh_market.domain.workbench_bundle import WorkbenchBundleError, validate_workbench_bundle
+
+    data = _package_without_repository()
+    with pytest.raises(WorkbenchBundleError, match="WB-09: Repository or legacy ID is required"):
+        validate_workbench_bundle(data)
+    manifest = validate_workbench_bundle(data, allow_package_identity=True)
+    assert manifest["identity_kind"] == "package" and manifest["identity_key"] == "package:dsh-team-notes"
+    assert manifest["workbench_key"] is None and manifest["legacy_id"] is None
+    assert manifest["warnings"] == ["runtime_not_verified"]
+    with pytest.raises(WorkbenchBundleError, match="WB-09"):
+        service.import_bundle(2, 20, data)
+    record = await publish(data=data, display_name="团队便签")
+    assert record["source"] == "cloud" and record["package_name"] == "dsh-team-notes"
+    listed = service.repository.list(2, source="cloud")["data"]
+    assert [(row["identity_kind"], row["workbench_key"], row["legacy_id"]) for row in listed] == [
+        ("package", None, None)
+    ]
+    # A second release of the same package updates the same workbench; another app may not take the name.
+    second = await publish(data=_package_without_repository(version="1.1.0"), version_id="v-2", display_name="团队便签")
+    assert second["id"] == record["id"]
+    assert service.repository.get(2, record["id"])["current_version"]["version"] == "1.1.0"
+    assert (
+        await module.package_name_conflict(
+            tenant_id=2, app_id="app-2", package_name="dsh-team-notes", identity_key="package:dsh-team-notes"
+        )
+        == "WB-08: The package name dsh-team-notes belongs to another cloud workbench"
     )

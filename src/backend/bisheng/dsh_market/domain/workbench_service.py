@@ -21,9 +21,17 @@ class WorkbenchService:
         return self.repository.preview(tenant, manifest, hashlib.sha256(data).hexdigest())
 
     def import_bundle(
-        self, tenant, actor, data, display_name=None, *, review_required=False, allowed_resource_ids=None
+        self,
+        tenant,
+        actor,
+        data,
+        display_name=None,
+        *,
+        review_required=False,
+        allowed_resource_ids=None,
+        allow_package_identity=False,
     ):
-        manifest = validate_workbench_bundle(data)
+        manifest = validate_workbench_bundle(data, allow_package_identity=allow_package_identity)
         if display_name is not None:
             display_name = display_name.strip()
             if not display_name or len(display_name) > 128:
@@ -53,7 +61,8 @@ class WorkbenchService:
         try:
             if data is None or hashlib.sha256(data).hexdigest() != task["digest"]:
                 raise WorkbenchBundleError("WB-01: Artifact digest mismatch")
-            manifest = validate_workbench_bundle(data)
+            # A retried task was admitted once already; a cloud workbench's package identity stays valid.
+            manifest = validate_workbench_bundle(data, allow_package_identity=True)
         except WorkbenchBundleError as exc:
             return self.repository.finish_import(tenant, task_id, error=str(exc))
         return self.repository.finish_import(

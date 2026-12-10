@@ -504,7 +504,7 @@ def read_workbench_screenshot(data, metadata):
     return raw
 
 
-def validate_workbench_bundle(data: bytes) -> dict:
+def validate_workbench_bundle(data: bytes, *, allow_package_identity: bool = False) -> dict:
     require(0 < len(data) <= MAX_WORKBENCH_UPLOAD_BYTES, "WB-02", "Archive exceeds 100 MiB")
     require(data.startswith(b"\x1f\x8b"), "WB-01", "Expected gzip tar archive")
     folded = set()
@@ -598,10 +598,16 @@ def validate_workbench_bundle(data: bytes) -> dict:
     if package.get("repository") is not None:
         workbench_key, repository_url = _repository(package["repository"])
         identity_kind, legacy_id = "repository", None
-    else:
-        require(legacy is not None, "WB-09", "Repository or legacy ID is required")
+    elif legacy is not None:
         workbench_key, repository_url = None, None
         identity_kind, legacy_id = "legacy", legacy["id"]
+    else:
+        # F009: a cloud workbench made in the client carries no repository (its development guide
+        # forbids placeholder URLs); the npm package name is its identity there, so it is here too.
+        # Administrator imports keep asking for a repository or a legacy manifest.
+        require(allow_package_identity, "WB-09", "Repository or legacy ID is required")
+        workbench_key, repository_url = None, None
+        identity_kind, legacy_id = "package", None
     description = package.get("description") or (legacy.get("description") if legacy else "") or ""
     require(isinstance(description, str) and len(description) <= 2000, "WB-05", "Invalid description")
     title = (legacy.get("title") if legacy else None) or name
@@ -617,7 +623,11 @@ def validate_workbench_bundle(data: bytes) -> dict:
         "package_name": name,
         "version": version,
         "identity_kind": identity_kind,
-        "identity_key": f"github:{workbench_key}" if workbench_key else f"legacy:{legacy_id}",
+        "identity_key": f"github:{workbench_key}"
+        if workbench_key
+        else f"legacy:{legacy_id}"
+        if legacy_id
+        else f"package:{name}",
         "workbench_key": workbench_key,
         "legacy_id": legacy_id,
         "display_name": title,
