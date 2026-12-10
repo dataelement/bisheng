@@ -14,13 +14,14 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
     bindparam,
+    delete,
     func,
     text,
 )
 from sqlmodel import Field, select
 
 from bisheng.common.models.base import SQLModelSerializable
-from bisheng.core.context.tenant import bypass_tenant_filter
+from bisheng.core.context.tenant import bypass_tenant_filter, tenant_execution_scope
 from bisheng.core.database import get_async_db_session, get_sync_db_session
 from bisheng.core.database.dialect_helpers import UPDATE_TIME_SERVER_DEFAULT, JsonType
 
@@ -302,12 +303,31 @@ class TenantDao:
 
     @classmethod
     async def adelete_tenant(cls, tenant_id: int) -> None:
-        """Physically delete a Tenant record."""
+        """Detach mount points and remove tenant membership in the delete transaction."""
+        from bisheng.core.database.tenant_filter import apply_strict_tenant_filter
+        from bisheng.database.models.department import Department
+
         with bypass_tenant_filter():
             async with get_async_db_session() as session:
-                result = await session.exec(select(Tenant).where(Tenant.id == tenant_id))
+                result = await session.exec(select(Tenant).where(Tenant.id == tenant_id).with_for_update())
                 tenant = result.first()
                 if tenant:
+                    # Mounted departments stay in their original storage tenant;
+                    # root_dept_id alone may now belong to a remounted Child.
+                    departments = await session.exec(
+                        select(Department).where(Department.mounted_tenant_id == tenant_id).with_for_update()
+                    )
+                    for department in departments.all():
+                        department.is_tenant_root = 0
+                        department.mounted_tenant_id = None
+                        session.add(department)
+                    await session.flush()
+                    with tenant_execution_scope(tenant_id):
+                        await session.execute(
+                            apply_strict_tenant_filter(
+                                delete(UserTenant).where(UserTenant.tenant_id == tenant_id), UserTenant.tenant_id
+                            )
+                        )
                     await session.delete(tenant)
                     await session.commit()
 
@@ -371,7 +391,7 @@ class TenantDao:
                     Tenant.status == "active",
                 )
                 result = await session.exec(stmt)
-                return [row for row in result.all()]
+                return list(result.all())
 
     @classmethod
     async def aget_active_ids(cls) -> set[int]:
@@ -394,7 +414,7 @@ class TenantDao:
                     Tenant.parent_tenant_id == root_id,
                     Tenant.status == "active",
                 )
-                return [row for row in session.exec(stmt).all()]
+                return list(session.exec(stmt).all())
 
     @classmethod
     async def aget_non_active_ids(cls) -> list[int]:
@@ -407,7 +427,7 @@ class TenantDao:
             async with get_async_db_session() as session:
                 stmt = select(Tenant.id).where(Tenant.status.in_(["disabled", "archived", "orphaned"]))
                 result = await session.exec(stmt)
-                return [row for row in result.all()]
+                return list(result.all())
 
     @classmethod
     async def aexists(cls, tenant_id: int) -> bool:
