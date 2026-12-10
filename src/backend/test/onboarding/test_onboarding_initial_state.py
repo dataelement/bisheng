@@ -5,16 +5,19 @@ A database that already holds a model provider or an app is an upgraded environm
 Later reads never overwrite the stored status.
 """
 
-from contextlib import asynccontextmanager, contextmanager
+import asyncio
+from contextlib import asynccontextmanager
 
 import pytest
 from sqlalchemy.ext.asyncio import create_async_engine
-from sqlmodel import Session, create_engine
+from sqlmodel import create_engine
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from bisheng.core.context.tenant import tenant_execution_scope
-from bisheng.onboarding.domain.models import onboarding_state as mod
-from bisheng.onboarding.domain.models.onboarding_state import OnboardingState, OnboardingStateDao
+from bisheng.onboarding.domain.models.onboarding_state import OnboardingState
+from bisheng.onboarding.domain.repositories import onboarding_state_repository as repo
+from bisheng.onboarding.domain.repositories.onboarding_state_repository import OnboardingStateRepository
+from bisheng.onboarding.domain.services.onboarding_state_service import OnboardingStateService
 from test.fixtures.tenant_filter import isolated_tenant_filter as isolated_tenant_filter
 
 SEEDS = {
@@ -24,30 +27,28 @@ SEEDS = {
 }
 
 
-@pytest.fixture
-def db(tmp_path, monkeypatch):
+def _make_db(tmp_path, monkeypatch, tenant_column=False):
     path = tmp_path / "onboarding.db"
     engine = create_engine(f"sqlite:///{path}")
+    extra = ", tenant_id INTEGER" if tenant_column else ""
     with engine.begin() as conn:
-        conn.exec_driver_sql("CREATE TABLE llm_server (id INTEGER PRIMARY KEY, name VARCHAR(255))")
-        conn.exec_driver_sql("CREATE TABLE flow (id VARCHAR(32) PRIMARY KEY, name VARCHAR(255))")
-        conn.exec_driver_sql("CREATE TABLE assistant (id VARCHAR(32) PRIMARY KEY, name VARCHAR(255))")
+        for name, key in (("llm_server", "INTEGER"), ("flow", "VARCHAR(32)"), ("assistant", "VARCHAR(32)")):
+            conn.exec_driver_sql(f"CREATE TABLE {name} (id {key} PRIMARY KEY, name VARCHAR(255){extra})")
     OnboardingState.__table__.create(engine)
     async_engine = create_async_engine(f"sqlite+aiosqlite:///{path}")
-
-    @contextmanager
-    def sync_session():
-        with Session(engine, expire_on_commit=False) as session:
-            yield session
 
     @asynccontextmanager
     async def async_session():
         async with AsyncSession(async_engine, expire_on_commit=False) as session:
             yield session
 
-    monkeypatch.setattr(mod, "get_sync_db_session", sync_session)
-    monkeypatch.setattr(mod, "get_async_db_session", async_session)
+    monkeypatch.setattr(repo, "get_async_db_session", async_session)
     return engine
+
+
+@pytest.fixture
+def db(tmp_path, monkeypatch):
+    return _make_db(tmp_path, monkeypatch)
 
 
 def _rows(engine):
@@ -55,53 +56,61 @@ def _rows(engine):
         return conn.exec_driver_sql("SELECT status FROM onboarding_state").scalars().all()
 
 
-def test_empty_database_starts_the_guide(db):
-    assert OnboardingStateDao.get_or_init().status == "pending"
+@pytest.mark.asyncio
+async def test_empty_database_starts_the_guide(db):
+    assert (await OnboardingStateService.get_or_init()).status == "pending"
     assert _rows(db) == ["pending"]
 
 
+@pytest.mark.asyncio
 @pytest.mark.parametrize("seed", SEEDS.values(), ids=SEEDS.keys())
-def test_existing_provider_or_app_marks_the_guide_completed(db, seed):
+async def test_existing_provider_or_app_marks_the_guide_completed(db, seed):
     with db.begin() as conn:
         conn.exec_driver_sql(seed)
-    assert OnboardingStateDao.get_or_init().status == "completed"
+    assert (await OnboardingStateService.get_or_init()).status == "completed"
+    assert (await OnboardingStateService.get_or_init()).status == "completed"
+    assert _rows(db) == ["completed"]
 
 
-def test_later_reads_keep_the_stored_status(db):
-    OnboardingStateDao.get_or_init()
-    OnboardingStateDao.save("skipped", None, 1)
+@pytest.mark.asyncio
+async def test_later_reads_keep_the_stored_status(db):
+    await OnboardingStateService.get_or_init()
+    await OnboardingStateService.save("skipped", "models", 1)
     with db.begin() as conn:
         conn.exec_driver_sql(SEEDS["provider"])
-    assert OnboardingStateDao.get_or_init().status == "skipped"
+    row = await OnboardingStateService.get_or_init()
+    assert (row.status, row.current_step, row.updated_by) == ("skipped", "models", 1)
     assert _rows(db) == ["skipped"]
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("seed, expected", [(None, "pending"), (SEEDS["flow"], "completed")])
-async def test_async_first_read_matches_sync(db, seed, expected):
-    if seed:
-        with db.begin() as conn:
-            conn.exec_driver_sql(seed)
-    assert (await OnboardingStateDao.aget_or_init()).status == expected
-    assert (await OnboardingStateDao.aget_or_init()).status == expected
-    assert _rows(db) == [expected]
+async def test_save_before_first_read_inserts_the_row(db):
+    await OnboardingStateService.save("completed", None, 1)
+    assert _rows(db) == ["completed"]
 
 
-def test_first_read_looks_across_tenants(tmp_path, monkeypatch, isolated_tenant_filter):
+@pytest.mark.asyncio
+async def test_concurrent_first_reads_keep_one_row(db, monkeypatch):
+    """Two workers both find the table empty; both must return the same row, and one row stays."""
+    real_aget = OnboardingStateRepository.aget.__func__
+    both_read = asyncio.Barrier(2)
+
+    async def aget(cls):
+        row = await real_aget(cls)
+        await both_read.wait()  # both callers see "no row" before either inserts
+        return row
+
+    monkeypatch.setattr(OnboardingStateRepository, "aget", classmethod(aget))
+    first, second = await asyncio.gather(OnboardingStateService.get_or_init(), OnboardingStateService.get_or_init())
+    assert first.id == second.id
+    assert _rows(db) == ["pending"]
+
+
+@pytest.mark.asyncio
+async def test_first_read_looks_across_tenants(tmp_path, monkeypatch, isolated_tenant_filter):
     """A provider in the root tenant counts even when the first read runs in another tenant."""
-    path = tmp_path / "tenants.db"
-    engine = create_engine(f"sqlite:///{path}")
+    engine = _make_db(tmp_path, monkeypatch, tenant_column=True)
     with engine.begin() as conn:
-        for name, key in (("llm_server", "INTEGER"), ("flow", "VARCHAR(32)"), ("assistant", "VARCHAR(32)")):
-            conn.exec_driver_sql(f"CREATE TABLE {name} (id {key} PRIMARY KEY, name VARCHAR(255), tenant_id INTEGER)")
         conn.exec_driver_sql("INSERT INTO llm_server (id, name, tenant_id) VALUES (1, 'openai', 1)")
-    OnboardingState.__table__.create(engine)
-
-    @contextmanager
-    def sync_session():
-        with Session(engine, expire_on_commit=False) as session:
-            yield session
-
-    monkeypatch.setattr(mod, "get_sync_db_session", sync_session)
     with tenant_execution_scope(2):
-        assert OnboardingStateDao.get_or_init().status == "completed"
+        assert (await OnboardingStateService.get_or_init()).status == "completed"

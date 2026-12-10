@@ -96,6 +96,49 @@ def _plain(value):
     return value.model_dump() if hasattr(value, "model_dump") else value
 
 
+def blocked_by(spec: CheckSpec, done: dict, bot_error: str | None = None) -> Outcome | None:
+    """The outcome a check gets without running, because a dependency did not pass; else None."""
+    for need in spec.needs:
+        if need not in done:
+            continue
+        status, reason = done[need]
+        if status in ("fail", "ops"):
+            return Outcome("skip", f"因 {need} 失败而跳过")
+        if status == "skip":
+            return Outcome("skip", reason)
+        if status == "disabled":
+            return Outcome("disabled", f"因 {need} 未启用")
+        if status == "not_run":
+            return Outcome("not_run", reason)
+    if bot_error and spec.tier in BOT_TIERS:
+        return Outcome("skip", bot_error)
+    return None
+
+
+async def call_check(ctx, spec: CheckSpec, timeout: float | None = None) -> Outcome:
+    """Run one check with a timeout (default ``spec.timeout``); an error or invalid status becomes ``fail``."""
+    limit = spec.timeout if timeout is None else timeout
+    try:
+        async with asyncio.timeout(limit) as deadline:
+            if inspect.iscoroutinefunction(spec.fn):
+                outcome = await spec.fn(ctx)
+            else:
+                # shortcut: a timed-out sync check keeps its thread until it returns; make slow checks async.
+                outcome = await asyncio.to_thread(spec.fn, ctx)
+        outcome = outcome or Outcome()
+        if outcome.status not in CHECK_STATUSES:
+            outcome = Outcome("fail", f"检查项返回了无效状态 {outcome.status}")
+    except TimeoutError as e:
+        if not deadline.expired():
+            outcome = Outcome("fail", f"{type(e).__name__}: {e}")
+        else:
+            outcome = Outcome("fail", f"超时: 超过 {limit:g} 秒未完成")
+    except Exception as e:
+        logger.opt(exception=True).warning("[selfcheck run={}] check {} raised", ctx.run_id, spec.id)
+        outcome = Outcome("fail", f"{type(e).__name__}: {e}")
+    return outcome
+
+
 class RunExecutor:
     def __init__(
         self,
@@ -231,23 +274,7 @@ class RunExecutor:
             await self._run_one(ctx, spec, done)
         return False
 
-    @staticmethod
-    def _blocked(spec: CheckSpec, done: dict, bot_error: str | None) -> Outcome | None:
-        for need in spec.needs:
-            if need not in done:
-                continue
-            status, reason = done[need]
-            if status in ("fail", "ops"):
-                return Outcome("skip", f"因 {need} 失败而跳过")
-            if status == "skip":
-                return Outcome("skip", reason)
-            if status == "disabled":
-                return Outcome("disabled", f"因 {need} 未启用")
-            if status == "not_run":
-                return Outcome("not_run", reason)
-        if bot_error and spec.tier in BOT_TIERS:
-            return Outcome("skip", bot_error)
-        return None
+    _blocked = staticmethod(blocked_by)
 
     async def _run_probe(self, ctx, spec, semaphore, done) -> None:
         async with semaphore:
@@ -261,23 +288,7 @@ class RunExecutor:
         await self._progress(ctx.run_id)
         started = time.monotonic()
         try:
-            async with asyncio.timeout(spec.timeout) as deadline:
-                if inspect.iscoroutinefunction(spec.fn):
-                    outcome = await spec.fn(ctx)
-                else:
-                    # shortcut: a timed-out sync check keeps its thread until it returns; make slow checks async.
-                    outcome = await asyncio.to_thread(spec.fn, ctx)
-            outcome = outcome or Outcome()
-            if outcome.status not in CHECK_STATUSES:
-                outcome = Outcome("fail", f"检查项返回了无效状态 {outcome.status}")
-        except TimeoutError as e:
-            if not deadline.expired():
-                outcome = Outcome("fail", f"{type(e).__name__}: {e}")
-            else:
-                outcome = Outcome("fail", f"超时: 超过 {spec.timeout:g} 秒未完成")
-        except Exception as e:
-            logger.opt(exception=True).warning("[selfcheck run={}] check {} raised", ctx.run_id, spec.id)
-            outcome = Outcome("fail", f"{type(e).__name__}: {e}")
+            outcome = await call_check(ctx, spec)
         finally:
             self._running.discard(spec.id)
         await self._save(ctx.run_id, spec, outcome, done, int((time.monotonic() - started) * 1000))

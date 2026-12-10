@@ -6,17 +6,15 @@ ignored, so a probe that writes data must not be selected here.
 """
 
 import asyncio
-import inspect
 from collections.abc import Mapping
 
 from bisheng.core.context.tenant import DEFAULT_TENANT_ID, tenant_execution_scope
 from bisheng.selfcheck.domain import checklist, registry
 from bisheng.selfcheck.domain.registry import CheckSpec, Outcome
-from bisheng.selfcheck.domain.services.run_executor import CHECK_STATUSES, RunContext, RunExecutor
+from bisheng.selfcheck.domain.services.run_executor import RunContext, blocked_by, call_check
 from bisheng.selfcheck.domain.services.run_service import mask
 
 INFRA_DOMAIN = "基础设施与部署"
-REQUIRED = "必备"
 CONCURRENCY = 8
 MAX_SECONDS = 20
 # Required probes that do not fit an inline run, with the reason.
@@ -35,7 +33,7 @@ def select_env_items(items: Mapping[str, dict], registered: set[str]) -> list[st
     return [
         item["id"]
         for item in items.values()
-        if item["level"] == REQUIRED
+        if item["level"] == checklist.REQUIRED
         and item["tier"] == "probe"
         and (item["domain"] == INFRA_DOMAIN or item.get("ops_key"))
         and (item.get("est_seconds") or 0) <= MAX_SECONDS
@@ -47,25 +45,6 @@ def select_env_items(items: Mapping[str, dict], registered: set[str]) -> list[st
 def env_item_ids() -> list[str]:
     registry.load_all()
     return select_env_items(checklist.items(), {spec.id for spec in registry.all_checks()})
-
-
-async def _run_one(ctx: RunContext, spec: CheckSpec) -> Outcome:
-    limit = min(spec.timeout, MAX_SECONDS)
-    try:
-        async with asyncio.timeout(limit) as deadline:
-            if inspect.iscoroutinefunction(spec.fn):
-                outcome = await spec.fn(ctx)
-            else:
-                outcome = await asyncio.to_thread(spec.fn, ctx)
-        outcome = outcome or Outcome()
-        if outcome.status not in CHECK_STATUSES:
-            outcome = Outcome("fail", f"检查项返回了无效状态 {outcome.status}")
-    except TimeoutError as e:
-        expired = deadline.expired()
-        outcome = Outcome("fail", f"超时: 超过 {limit:g} 秒未完成" if expired else f"{type(e).__name__}: {e}")
-    except Exception as e:
-        outcome = Outcome("fail", f"{type(e).__name__}: {e}")
-    return outcome
 
 
 async def run_checks(
@@ -85,10 +64,10 @@ async def run_checks(
 
     async def one(spec: CheckSpec) -> None:
         # Same dependency rule as a full run; a dependency outside this set is ignored.
-        outcome = RunExecutor._blocked(spec, done, None)
+        outcome = blocked_by(spec, done)
         if outcome is None:
             async with semaphore:
-                outcome = await _run_one(ctx, spec)
+                outcome = await call_check(ctx, spec, min(spec.timeout, MAX_SECONDS))
         outcomes[spec.id] = outcome
         done[spec.id] = (outcome.status, outcome.reason)
 

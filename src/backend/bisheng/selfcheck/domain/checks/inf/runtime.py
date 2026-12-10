@@ -9,6 +9,7 @@ Per-node items (INF-030, INF-039) go through ``broadcast_probe`` so every worker
 import asyncio
 import os
 import socket
+import uuid
 from datetime import datetime
 from itertools import pairwise
 from urllib.parse import urlsplit
@@ -170,6 +171,9 @@ async def beat_alive(ctx):
             "fail",
             f"定时调度（celery beat）没有运行，最近一次心跳在 {int(beat['age'])} 秒前。请确认部署里有一个 beat 进程。",
         )
+    if not beat["hostname"]:
+        # The heartbeat came from a schedule entry without the beat host (scheduled before the upgrade).
+        return Outcome("pass", "beat 在运行（暂未上报所在主机）")
     return Outcome("pass", f"beat 在 {beat['hostname']} 上运行", node=beat["hostname"])
 
 
@@ -325,12 +329,15 @@ async def workers_reach_services(ctx):
     urls = await _external_urls()
     if not urls:
         return Outcome("pass", "没有配置外部模型或解析服务地址")
+    # One key per call: the setup guide's step 1 and a self-check run can run this at the same time.
+    token = uuid.uuid4().hex
+    key = worker_selfcheck.reach_urls_key(token)
     redis = await get_redis_client()
-    await redis.aset(worker_selfcheck.REACH_URLS_KEY, urls, expiration=300)
+    await redis.aset(key, urls, expiration=300)
     try:
-        result = await asyncio.to_thread(worker_selfcheck.broadcast_probe, "external_reach", PROBE_TIMEOUT)
+        result = await asyncio.to_thread(worker_selfcheck.broadcast_probe, "external_reach", PROBE_TIMEOUT, token)
     finally:
-        await redis.adelete(worker_selfcheck.REACH_URLS_KEY)
+        await redis.adelete(key)
     if not result["nodes"]:
         return Outcome("fail", "没有 worker 节点应答。")
     if result["failed_nodes"]:

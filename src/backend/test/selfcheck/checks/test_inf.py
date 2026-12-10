@@ -4,6 +4,7 @@ Each check is called directly with a fake context. Databases, Redis, MinIO, Milv
 Celery inspect/broadcast and HTTP are replaced at the module seams; nothing leaves the process.
 """
 
+import asyncio
 import json
 import os
 from types import SimpleNamespace
@@ -653,6 +654,13 @@ async def test_inf_012_reads_the_beat_heartbeat(ctx, settings, monkeypatch):
     assert "还没有写过心跳" in outcome.reason and "等 1 分钟后重新检查" in outcome.reason
 
 
+async def test_inf_012_does_not_name_a_host_when_beat_did_not_report_one(ctx, settings, monkeypatch):
+    state = {"alive": True, "age": 5.0, "hostname": None, "multiple": False, "hostnames": []}
+    monkeypatch.setattr(worker_selfcheck, "read_beat_heartbeat", lambda: state)
+    outcome = await runtime.beat_alive(ctx)
+    assert outcome.status == "pass" and outcome.node is None and "None" not in outcome.reason
+
+
 async def test_inf_022_fails_when_two_beats_write_the_heartbeat(ctx, settings, monkeypatch):
     monkeypatch.setattr(worker_selfcheck, "read_beat_heartbeat", lambda: _beat_state())
     assert await runtime.single_beat(ctx) is None
@@ -767,8 +775,8 @@ async def test_inf_030_passes_when_every_worker_node_reaches_the_services(ctx, s
     redis = FakeRedis()
     seen = {}
 
-    def broadcast(item_id, timeout):
-        seen["urls"] = redis.store[worker_selfcheck.REACH_URLS_KEY]
+    def broadcast(item_id, timeout, token):
+        seen["urls"] = redis.store[worker_selfcheck.reach_urls_key(token)]
         return _broadcast({"celery@w1": {"ok": True, "detail": "2"}, "celery@w2": {"ok": True, "detail": "2"}})
 
     monkeypatch.setattr(runtime, "_external_urls", _async(["https://api.model.com", "http://etl:8180"]))
@@ -777,7 +785,32 @@ async def test_inf_030_passes_when_every_worker_node_reaches_the_services(ctx, s
     outcome = await runtime.workers_reach_services(ctx)
     assert outcome.status == "pass" and "2 个 worker 节点" in outcome.reason
     assert seen["urls"] == ["https://api.model.com", "http://etl:8180"]
-    assert worker_selfcheck.REACH_URLS_KEY not in redis.store, "the address list is removed after the probe"
+    assert redis.store == {}, "the address list is removed after the probe"
+
+
+async def test_inf_030_concurrent_calls_use_separate_address_lists(ctx, settings, monkeypatch):
+    """The setup guide's step 1 and a self-check run can run INF-030 at once; neither sees the other's list."""
+    redis = FakeRedis()
+    tokens = []
+    both_stored = asyncio.Barrier(2)
+
+    async def aset(key, value, expiration=None):
+        redis.store[key] = value
+        await both_stored.wait()
+
+    redis.aset = aset
+
+    def broadcast(item_id, timeout, token):
+        tokens.append(token)
+        assert redis.store[worker_selfcheck.reach_urls_key(token)] == ["http://etl:8180"]
+        return _broadcast({"celery@w1": {"ok": True, "detail": "1"}})
+
+    monkeypatch.setattr(runtime, "_external_urls", _async(["http://etl:8180"]))
+    monkeypatch.setattr(runtime, "get_redis_client", _async(redis))
+    monkeypatch.setattr(worker_selfcheck, "broadcast_probe", broadcast)
+    outcomes = await asyncio.gather(runtime.workers_reach_services(ctx), runtime.workers_reach_services(ctx))
+    assert [o.status for o in outcomes] == ["pass", "pass"]
+    assert len(set(tokens)) == 2 and redis.store == {}
 
 
 async def test_inf_030_names_the_node_that_cannot_reach_a_service(ctx, settings, monkeypatch):
@@ -787,7 +820,7 @@ async def test_inf_030_names_the_node_that_cannot_reach_a_service(ctx, settings,
     }
     monkeypatch.setattr(runtime, "_external_urls", _async(["http://etl:8180"]))
     monkeypatch.setattr(runtime, "get_redis_client", _async(FakeRedis()))
-    monkeypatch.setattr(worker_selfcheck, "broadcast_probe", lambda item_id, timeout: _broadcast(nodes))
+    monkeypatch.setattr(worker_selfcheck, "broadcast_probe", lambda item_id, timeout, token: _broadcast(nodes))
     outcome = await runtime.workers_reach_services(ctx)
     assert outcome.status == "fail" and outcome.node == "celery@w2" and "etl:8180" in outcome.reason
 
@@ -799,7 +832,7 @@ def test_external_origins_drop_credentials_paths_and_non_http_values():
 
 
 def test_external_reach_node_probe_reads_the_stored_addresses(monkeypatch):
-    store = {worker_selfcheck.REACH_URLS_KEY: ["http://ok", "http://down"]}
+    store = {worker_selfcheck.reach_urls_key("t1"): ["http://ok", "http://down"]}
     monkeypatch.setattr(worker_selfcheck, "get_redis_client_sync", lambda: SimpleNamespace(get=store.get))
 
     def get(url, timeout):
@@ -808,8 +841,10 @@ def test_external_reach_node_probe_reads_the_stored_addresses(monkeypatch):
         return httpx.Response(404)
 
     monkeypatch.setattr(worker_selfcheck.httpx, "get", get)
-    result = worker_selfcheck.run_node_probe("external_reach")
+    result = worker_selfcheck.run_node_probe("external_reach", "t1")
     assert result["ok"] is False and "http://down" in result["detail"] and "http://ok" not in result["detail"]
+    # Without a token the probe cannot know the list; it must fail, not pass on an empty list.
+    assert worker_selfcheck.run_node_probe("external_reach")["ok"] is False
 
 
 async def test_inf_039_passes_when_every_node_reads_the_marker(ctx, tmp_path, monkeypatch):
