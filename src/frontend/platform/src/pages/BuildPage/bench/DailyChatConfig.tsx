@@ -1,7 +1,6 @@
 import { Button } from '@bisheng/ui';
 
 import { CardContent } from "@/components/bs-ui/card";
-import { Label } from "@/components/bs-ui/label";
 import { locationContext } from "@/contexts/locationContext";
 import { userContext } from "@/contexts/userContext";
 import { canManageWorkbenchConfig } from "@/pages/ModelPage/manage/permissions";
@@ -168,8 +167,8 @@ export function DailyChatConfig({ scopeVersion = 0 }: DailyChatConfigProps) {
                             <div ref={customSystemPromptRef}>
                                 <FormInput
                                     label={
-                                        <div>
-                                            <Label className="bisheng-label">{t("chatConfig.customSystemPrompt")}</Label>
+                                        <div className="mb-2">
+                                            <p className="text-lg font-bold">{t("chatConfig.customSystemPrompt")}</p>
                                             <p className="mt-1 text-xs text-muted-foreground">{t("chatConfig.customSystemPromptHint")}</p>
                                         </div>
                                     }
