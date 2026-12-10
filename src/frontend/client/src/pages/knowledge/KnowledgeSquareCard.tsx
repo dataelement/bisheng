@@ -5,6 +5,7 @@ import { Card, CardContent } from "~/components/ui/Card";
 import { cn } from "~/utils";
 import { KnowledgeSpace, VisibilityType } from "~/api/knowledge";
 import { useLocalize } from "~/hooks";
+import styles from "./home/vnext/KnowledgeHomeCard.module.css";
 
 type SquareSpaceStatus = "join" | "joined" | "pending" | "rejected";
 
@@ -52,6 +53,7 @@ export default function KnowledgeSquareCard({
     return (
         <Card
             className={cn(
+                styles.squareCard,
                 "group relative flex-1 min-w-0 gap-0 p-0 cursor-pointer rounded-lg border-[0.5px] border-solid border-border-base bg-[linear-gradient(135deg,rgb(var(--brand-500)/0.04)_0%,#FFF_50%,rgb(var(--brand-500)/0.04)_100%)] shadow-none transition-all",
                 "fine-pointer:hover:bg-[linear-gradient(0deg,#FFF_0%,#FFF_100%),linear-gradient(135deg,rgb(var(--brand-500)/0.04)_0%,#FFF_50%,rgb(var(--brand-500)/0.04)_100%)] fine-pointer:hover:shadow-[0_8px_20px_0_rgba(117,145,212,0.12)]",
                 "after:pointer-events-none after:absolute after:inset-0 after:rounded-lg after:border after:border-blue-500 after:opacity-0 after:transition-opacity fine-pointer:group-hover:after:opacity-100",
@@ -91,7 +93,7 @@ export default function KnowledgeSquareCard({
                 </div>
 
                 <p
-                    className="m-0 line-clamp-2 truncate text-[14px] leading-[20px] text-[#A9AEB8]"
+                    className={cn(styles.squareDescription, "m-0 line-clamp-2 truncate text-[14px] leading-[20px] text-[#A9AEB8]")}
                     title={space.description}
                 >
                     {space.description || localize("com_knowledge.no_description")}

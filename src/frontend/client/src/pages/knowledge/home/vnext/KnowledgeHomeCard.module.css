@@ -8,6 +8,28 @@
   box-shadow: var(--vnext-shadow-card);
 }
 
+:global(html[data-bisheng-surface='desktop']:is(.dark, [data-dsh-host-theme='dark'])) .squareCard {
+  --vnext-surface-card: color-mix(in srgb, rgb(var(--bg-page)), rgb(var(--text-1)) 7%);
+  --vnext-surface-card-hover: color-mix(in srgb, rgb(var(--bg-page)), rgb(var(--text-1)) 10%);
+  --vnext-text-secondary: rgb(var(--text-2));
+  --vnext-text-placeholder: rgb(var(--text-2) / 0.88);
+  background: var(--vnext-surface-card);
+}
+
+:global(html[data-bisheng-surface='desktop']:is(.dark, [data-dsh-host-theme='dark'])) .squareCard .squareDescription {
+  color: var(--vnext-text-secondary);
+}
+
+:global(html[data-bisheng-surface='desktop']:is(.dark, [data-dsh-host-theme='dark'])) .squareCard .squareDescription:is(:not([title]), [title='']) {
+  color: var(--vnext-text-placeholder);
+}
+
+@media (hover: hover) {
+  :global(html[data-bisheng-surface='desktop']:is(.dark, [data-dsh-host-theme='dark'])) .squareCard:hover {
+    background: var(--vnext-surface-card-hover);
+  }
+}
+
 .cardLink {
   display: flex;
   flex: 1;
