@@ -307,7 +307,7 @@
   "16222": "Unsupported runtime",
   "16223": "The declared resource tier does not exist or has been disabled",
   "16224": "A declared capability could not be resolved",
-  "16225": "The application publish approval scenario is not enabled in this environment",
+  "16225": "The hosted app publish approval scenario is not enabled in this environment",
   "16226": "Insufficient runtime capacity",
   "16227": "Application delivery preparation failed",
   "16228": "The application failed to start: readiness probe did not pass",

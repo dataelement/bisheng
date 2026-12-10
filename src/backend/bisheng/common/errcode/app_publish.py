@@ -167,7 +167,7 @@ class AppApprovalScenarioDisabledError(AppPublishError):
     """
 
     Code: int = 16225
-    Msg: str = "The application publish approval scenario is not enabled in this environment"
+    Msg: str = "The hosted app publish approval scenario is not enabled in this environment"
 
 
 class AppCapacityInsufficientError(AppPublishError):

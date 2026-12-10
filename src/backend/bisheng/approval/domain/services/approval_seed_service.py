@@ -67,11 +67,11 @@ DEFAULT_APPROVAL_SCENARIO_SEEDS: list[dict[str, Any]] = [
         # source; an owner without one contributes nothing there and the whole
         # node falls to the tenant administrators (AC-14).
         "scenario_code": "app_publish_request",
-        "scenario_name": "应用发布",
+        "scenario_name": "托管应用发布",
         "flow_code": "app_publish_default_flow",
         "flow_name": "默认流程",
         "node_code": "app_publish_admin",
-        "node_name": "应用发布审批",
+        "node_name": "托管应用发布审批",
         "sources": [{"type": "department_admin"}, {"type": "tenant_admin"}],
     },
 ]
