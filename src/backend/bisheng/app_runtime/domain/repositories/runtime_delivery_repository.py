@@ -351,7 +351,10 @@ class RuntimeDeliveryRepository:
                 or (datetime.utcnow() - node.heartbeat_at).total_seconds() > max_age_seconds
             ):
                 raise RuntimeConflict("node_stale")
-            if node.executor_kind == "docker" and node.capabilities.get("execution_trust_model") != "trusted-code":
+            if (
+                node.executor_kind == "docker"
+                and (node.capabilities or {}).get("execution_trust_model") != "trusted-code"
+            ):
                 raise RuntimeConflict("runtime_image_upgrade_required")
             existing = await self.find(RuntimeCapacityReservation, operation_id=operation.id)
             if existing:

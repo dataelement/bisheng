@@ -372,8 +372,8 @@ async def test_runtime_layer_without_nodes(monkeypatch):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("compatible", [True, False])
-async def test_runtime_layer_uses_execution_capability_without_host_proofs(monkeypatch, compatible):
+@pytest.mark.parametrize("capabilities", [None, {}, {"execution_trust_model": "trusted-code"}])
+async def test_runtime_layer_uses_execution_capability_without_host_proofs(monkeypatch, capabilities):
     from datetime import datetime
 
     conf = SimpleNamespace(
@@ -394,12 +394,12 @@ async def test_runtime_layer_uses_execution_capability_without_host_proofs(monke
                 status="ready",
                 heartbeat_at=datetime.utcnow(),
                 executor_kind="docker",
-                capabilities={"execution_trust_model": "trusted-code"} if compatible else {},
+                capabilities=capabilities,
             )
         ],
     )
     result = await run("APP-001")
-    if compatible:
+    if capabilities and capabilities.get("execution_trust_model") == "trusted-code":
         assert result is None
     else:
         assert result.status == "fail" and "配套" in result.reason

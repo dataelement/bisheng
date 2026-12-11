@@ -62,7 +62,7 @@ async def runtime_layer(ctx):
     if not fresh:
         problems.append("没有一台运行节点在按时上报心跳" + (f"：{'；'.join(stale)}" if stale else ""))
     for node in fresh:
-        if node.executor_kind == "docker" and node.capabilities.get("execution_trust_model") != "trusted-code":
+        if node.executor_kind == "docker" and (node.capabilities or {}).get("execution_trust_model") != "trusted-code":
             problems.append(f"运行节点 {node.id} 需要升级到配套的运行环境管理镜像")
     status = await _manager_status()
     if not status.get("backend_available"):

@@ -102,6 +102,7 @@ Helm：版本化初始化 Job 执行相同种子服务；API/Worker 原 read-onl
 | docker save/load 不保留 RepoDigests | 离线加载后按 digest 判断缺镜像 | 保存内容别名，执行器以预期 config Image ID 验证/使用 |
 | 包内元数据读取时没有 config.yaml | 安装器在启动平台前就解析失败 | 纯 schema 模块，不导入 config_service/DB |
 | 旧 timer 会周期重写规则并上报状态 | 单换业务镜像不足以完成迁移 | 运维维护窗口禁用 timer，业务容器不清规则 |
+| 历史 f059 迁移允许 runtime_node.capabilities 为 NULL | 升级初始窗口的新资源准入/自检抛 AttributeError | 按空能力处理，返回配套镜像升级要求；不修改旧行 |
 | 官方环境新增并不自动改变已有默认 | 旧默认环境仍需可取得的旧镜像材料 | 保留旧镜像/材料；不要在升级中 prune |
 
 ## 6. 对外契约与依赖
@@ -130,3 +131,4 @@ Helm：版本化初始化 Job 执行相同种子服务；API/Worker 原 read-onl
 | --- | --- | --- |
 | 2026-12-11 | 默认取消宿主证明；环境内置/自动初始化；冻结环境接线与发行验证 | 用户确认方案并授权 3.2.0-beta1 实施 |
 | 2026-12-11 | insert-only 并发种子、内容编号、预置 UID 模板、离线 Image ID | 原生 MySQL/Docker 与发行路径校验暴露的实现约束 |
+| 2026-12-11 | 二次复评补历史 NULL 节点能力兼容及冻结交付复用回归 | 推送 PR 前的存量应用/数据专项复评 |

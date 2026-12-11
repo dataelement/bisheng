@@ -60,6 +60,46 @@ async def test_bundled_catalog_initializes_without_external_mount(runtime_repo, 
     assert await service.official_catalog_ready(repository=runtime_repo) is True
 
 
+@pytest.mark.parametrize("mode", ["source-image", "bundle"])
+async def test_existing_frozen_delivery_does_not_resolve_new_environment(runtime_repo, monkeypatch, mode):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from bisheng.app_runtime.domain.models.runtime_delivery import RuntimeDelivery
+    from bisheng.app_runtime.domain.services.runtime_delivery_coordinator import RuntimeDeliveryCoordinator
+    from bisheng.app_runtime.domain.services.runtime_profile_service import RuntimeProfileService
+    from bisheng.app_runtime.domain.services.runtime_protocol import content_digest
+
+    frozen = {"mode": mode, "image_id": "sha256:" + "d" * 64, "platform": "linux/arm64"}
+    if mode == "bundle":
+        frozen["profile"] = {"profile_id": "old-profile", "uid": 12001, "gid": 12001}
+        frozen["compiled_artifact_id"] = "old-compiled-artifact"
+    original = await runtime_repo.save(
+        RuntimeDelivery(
+            tenant_id=1,
+            app_id="old-app",
+            version_id="old-version",
+            execution_mode=mode,
+            profile_id="old-profile" if mode == "bundle" else "",
+            resolved_platform="linux/arm64",
+            delivery_digest=content_digest(frozen),
+            content=frozen,
+        )
+    )
+    resolve = AsyncMock(side_effect=AssertionError("existing delivery must not use a new environment"))
+    monkeypatch.setattr(RuntimeProfileService, "resolve", resolve)
+    result = await RuntimeDeliveryCoordinator(runtime_repo).prepare(
+        SimpleNamespace(app_id="old-app", version_id="old-version"),
+        None,
+        None,
+    )
+    assert result.id == original.id and result.content == frozen
+    assert result.delivery_digest == original.delivery_digest and result.profile_id == original.profile_id
+    assert result.update_time == original.update_time
+    assert len(await runtime_repo.find(RuntimeDelivery)) == 1
+    resolve.assert_not_awaited()
+
+
 async def test_concurrent_insert_retry_revalidates_and_preserves_defaults(runtime_repo, tmp_path, monkeypatch):
     from sqlalchemy.exc import IntegrityError
 

@@ -112,14 +112,15 @@ async def test_old_manager_is_identified_without_reviving_proof_dependency(host_
     assert node.capabilities["blocked_reason"] == "runtime_image_upgrade_required"
 
 
-async def test_old_persisted_ready_node_cannot_admit_before_first_new_heartbeat(host_env):
+@pytest.mark.parametrize("capabilities", [None, {}, {"host_isolation_ready": True}])
+async def test_old_persisted_ready_node_cannot_admit_before_first_new_heartbeat(host_env, capabilities):
     from bisheng.app_runtime.domain.models.runtime_delivery import RuntimeNode
     from bisheng.app_runtime.domain.repositories.runtime_delivery_repository import RuntimeConflict
     from test.app_runtime.test_runtime_delivery_repository import operation
 
     repo, _, _, _, _ = host_env
     node = await repo.get(RuntimeNode, "node-a")
-    node.capabilities = {"host_isolation_ready": True}
+    node.capabilities = capabilities
     await repo.save(node)
     op = await repo.create_operation(operation())
     with pytest.raises(RuntimeConflict, match="runtime_image_upgrade_required"):

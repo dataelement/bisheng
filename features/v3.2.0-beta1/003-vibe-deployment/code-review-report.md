@@ -3,7 +3,7 @@
 **Feature**：F003 Vibe 部署简化。
 **Review scope**：配套环境发行、Compose/Helm/离线入口、默认宿主证明消费者、运行环境种子、source-image 冻结接线、兼容数据与自检、关联文档及测试。
 **Base branch**：`feat/3.2.0-beta1 @ 7076b97718`。
-**Reviewed implementation**：`4eba4021b6`，78 files，1999 insertions / 332 deletions；审查后本报告及验证说明补充提交不改变代码。
+**Reviewed implementation**：`4eba4021b6`，78 files，1999 insertions / 332 deletions；初审后文档补充不改变代码；推送前二次复评及最小修复见末节。
 
 ## Summary
 
@@ -34,3 +34,22 @@
 本地 native ARM、SQLite/MySQL、签名 API 与 Helm 模板不能证明正式后端镜像首装、AMD64/DM8、真实 K8s、审批页面和旧 timer 环境成套升级。完整自动回归还受已有测试失败影响，不能报告全套通过。
 
 处理：本次完成实现、开发主流程与可复验的本地证据，将 test-cases 保留待执行；正式发行前运行当前源码双架构流水线，在目标 MySQL/DM8、Compose/K8s及旧环境执行对应验收。不会为通过检查写占位 digest、跳过现有授权/数据限制或在业务容器操纵宿主规则。详细结果与复验入口见 [verification.md](verification.md)。
+
+
+## 二次复评：已有应用与数据兼容性
+
+目标 `origin/feat/3.2.0-beta1 @ d82d044cf7`。复核整个特性 diff 与初始化/发布/重启/旧数据调用链，额外确认目标分支新增文件无重叠。
+
+发现的 P2 历史 NULL capabilities 异常已在本轮修复。新资源准入和自检使用 `(node.capabilities or {})`，避免将可空历史 JSON 当必填对象；不为旧节点伪造兼容能力，也不写回历史字段。真实 SQL 复现先失败后通过，参数化回归覆盖 NULL/空/旧报告能力。
+
+存量兼容检查结果：
+
+- 现有 RuntimeDelivery 在 prepare 入口直接复用，既不查新默认也不重建；source-image 无 profile 及 bundle 自定义 UID/GID/编译材料的真实 SQL 回归证明内容/ID/摘要/profile_id/update_time 不变。
+- 新种子只补缺项；所有原默认与 generation 保留，原生 MySQL 六并发首装/升级复验通过；没有 DDL 或批量修改既有应用/版本/交付/数据的语句。
+- 未修改宿主/容器数据目录解析、单写围栏、授权/租户边界、镜像校验及旧交付启动分支；UID/GID默认前后同为10001。
+- 原密钥只在缺失时生成，保留旧节点 ID、原数据根和持久 Secret；Helm 只删除清单挂载，未删除 PVC 或更换其名称。
+- 旧宿主工具必须由运维停用后成套升级；现存报告、接口和表保留。回退重新需要原宿主合同，此项为明确部署前提，不能只退一个业务镜像。
+
+本轮 **117 passed + 原生 MySQL 1 passed**，Ruff/diff/架构检查通过。原 manager/Helm/原生 ARM Docker 检查对应的执行端代码本轮未改变，不重复无关全套回归。
+
+复评结论：**PASS_WITH_WARNINGS**。本轮发现的问题已修复，未发现剩余阻塞 PR 的代码问题；W1 真实发行和部署矩阵仍需 QA，不宣称已完成现场升级或生产部署。

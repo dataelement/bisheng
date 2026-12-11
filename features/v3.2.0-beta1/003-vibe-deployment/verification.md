@@ -61,3 +61,14 @@ MySQL 用例显式设置 F003_TEST_MYSQL_URL 为本机独立空 `f003_*` 库，�
 ## 发行与 QA 交接
 
 开发主流程与定向检查完成；[test-cases.md](test-cases.md) 保留完整部署 QA 待执行状态。[deployment.md](deployment.md) 给出首次安装、旧 timer 退出、成套升级和回退步骤。正式镜像发布前仍需跑本次源码双架构 CI、MySQL/DM8 和实际 K8s/Compose 整套验收；旧工具维护升级及审批界面需要有相应真实环境。未推送、未部署、未修改远端镜像 tag。
+
+
+## 推送前兼容性复评（2026-12-11）
+
+目标分支已刷新到 `d82d044cf7561d23b88c12d03f90977a086d9e65`，新增改动为聊天/搜索展示相关文件，与本特性无重叠。PR 仍以原 `7076b97718` 为共同基线；未把目标分支的无关代码复制进本特性。
+
+发现并修复一项 P2：历史 f059 迁移的 capabilities 为可空字段，新能力检查未处理 NULL，旧 ready 节点在首个新心跳前会在资源准入/自检抛 AttributeError。先使用原生 SQL fixture 复现失败，再按空能力处理；仍拒绝旧 manager 新执行，返回 runtime_image_upgrade_required，不篡改历史行。
+
+扩大回归覆盖 NULL/空对象/旧 host_isolation_ready 三种历史能力，新增 source-image（无 profile）及 bundle（保留自定义 UID/GID 和旧编译材料）冻结交付复用测试。新清单不可解析时，已冻结交付仍直接返回，ID、内容摘要、profile_id、update_time 保持且不增加记录、不重新准备环境。连同原核心、自检、旧升级清单、发布 pipeline 共 **117 passed，2.40s**。原生 MySQL 独立空库的首次/升级各六并发复验 **1 passed，0.34s**，保留旧默认/generation 与冻结 JSON。
+
+复核应用/版本与所有权、目录和密钥生成调用链：本次没有 schema 迁移，没有改动 app_data_dir/host_data_root 的解析，没有轮换原密钥；源镜像旧默认 UID/GID 与官方预置环境同为10001，历史在途无 profile 的准备分支保留；原镜像和已冻结材料不随新增环境改变。静态检查和逐文件架构守卫通过。正式镜像/DM8/真实 K8s、旧 timer 环境维护升级仍沿用前述 QA 边界。
