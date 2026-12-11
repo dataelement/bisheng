@@ -1,6 +1,6 @@
 # 本地开发验证与交接
 
-2026-12-11，分支 `codex/feat-3.2.0-beta1-assistant`，独立工作区 `assistant-beta1-sdd/bisheng`。开发基线 `8d91a3d309097531d9d1c77ee085dd541ef5b74a`；功能仍为未提交工作区改动，没有推送、业务数据迁移或部署。用户明确“先完成本地开发，真实环境稍后提供”。
+2026-12-11，分支 `codex/feat-3.2.0-beta1-assistant`，独立工作区 `assistant-beta1-sdd/bisheng`。开发基线 `8d91a3d309097531d9d1c77ee085dd541ef5b74a`。以下原始快照记录本地开发结束时的验证；后续已本地提交并合并最新目标线，未推送。用户随后提供了 109 环境，部署尝试、阻塞和原服务恢复见 [109 记录](./deployment-109.md)。
 
 PRD 1–4 的本地代码已接通：助手/节点共享真实图，模型协作候选与运行分离，按 ID 的当前技能/执行器视图，输入原件/解析与交付，跨轮私有工作区、稳定鉴权文件、关闭与可重试回收，以及 Platform/Client 配置、调试和上传界面。任务表 32 项本地部分已完成；T003/T034 保持未完成，111 条 QA 参考用例全部待执行。[设计](../design.md) 已同步 D3，[L1](./task-reviews.md) 已逐项登记。
 
@@ -9,7 +9,7 @@ PRD 1–4 的本地代码已接通：助手/节点共享真实图，模型协作
 - Python 3.11.13，工作区独立 .venv 按 frozen uv.lock 安装；deepagents 0.7.39、langchain 1.5.0、langchain-core 1.8.1。依赖锁文件未改。
 - pnpm 9.15.9，按 frozen lockfile 安装；Node 25/arm64 可选 canvas 构建失败，移除了本工作区 node_modules 中该可选模块的失效链接，未改产品依赖/Jest 配置。Jest 定向运行关闭全库 coverage，停止 trace 使用本工作区 Python。
 - [源快照](./evidence/source-snapshot.json) 保存源文件路径/内容 SHA256 和删除标记；HEAD 不是功能构建 SHA。
-- 本机 origin/feat/3.2.0-beta1 跟踪引用已推进到 `41f352c098f418a6905fbdfcde4589b4667da8e4`，含助手 Setting/ModelSelect 后续变化。本次未重新 fetch，未把这些改动混入已确认快照；合入前必须同步实际目标并复核差异/冲突，当前不是对最新目标的 L2 审查。
+- 原始快照未包含跟踪引用 `41f352c098f418a6905fbdfcde4589b4667da8e4`。后续部署准备已实际 fetch、集成并处理冲突，以 `f8b43f7948fef0ad71cba883217c34c4d77173b2` 重新运行核心 205 项、自检/候选集成 96 项、Platform 31 + 系统模型页 13 项、两端类型检查及生产构建，结果通过。新日志为 evidence/latest-beta1-*.log；历史源快照仍保留原含义，不冒充最终构建，也不是 L2 PASS。
 
 ## 已通过的定向检查
 
@@ -59,6 +59,6 @@ PRD 1–4 的本地代码已接通：助手/节点共享真实图，模型协作
 
 ## 剩余验收
 
-真实旧模型、原字节 Excel/Word/PPT 包、MinIO/Redis/执行器、两个不共享本地卷的服务节点、MySQL 并发及 DM8 Linux 回归均待环境。[主链](./main-flow.md)、[质量基线](./quality-baseline.md)、[页面检查](../e2e-checklist.md) 已给出准备和观察方式。
+109 环境已经提供；正式知识空间升级 dry-run 因 MySQL 1267 排序规则冲突受阻，原库及原服务已恢复。真实旧模型、原字节 Excel/Word/PPT 包、MinIO/Redis/执行器、两个不共享本地卷的服务节点及 MySQL 并发验证尚未执行，不能继续记作“尚未提供环境”。DM8 Linux 环境仍未提供。[主链](./main-flow.md)、[质量基线](./quality-baseline.md)、[页面检查](../e2e-checklist.md) 已给出准备和观察方式。
 
 T003 先封存旧质量基线，T034 再按同输入/模型/温度/评分回放，不能以新图结果倒填旧基线。全部任务完成后针对实际目标线做正式 sdd-code-review。全量 QA、CI、发布部署和生产证明分别记录。
