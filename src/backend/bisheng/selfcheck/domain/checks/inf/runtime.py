@@ -107,17 +107,25 @@ async def permission_heartbeats(ctx):
 # ---- Celery ------------------------------------------------------------------------
 
 
-def _inspect() -> tuple[dict, dict]:
+def _inspect(quick: bool = False) -> tuple[dict, dict]:
     """(nodes that answered, ``active_queues`` of each node) from one broadcast.
 
-    A broadcast always waits the full timeout, so one ``active_queues`` call replaces
-    ``ping`` + ``active_queues``: a node that reports its queues is online. Two calls took
-    20 s, which is the setup guide's limit per item.
+    A broadcast waits the full timeout unless ``limit`` replies arrive first, so one
+    ``active_queues`` call replaces ``ping`` + ``active_queues``: a node that reports its queues
+    is online. With ``quick``, stop after as many replies as the last full broadcast had nodes.
     """
     from bisheng.worker.main import bisheng_celery
 
-    queues = bisheng_celery.control.inspect(timeout=INSPECT_TIMEOUT).active_queues() or {}
+    known = worker_selfcheck.known_nodes() if quick else []
+    control = bisheng_celery.control
+    queues = control.inspect(timeout=INSPECT_TIMEOUT, limit=len(known) or None).active_queues() or {}
+    if not known:
+        worker_selfcheck.remember_nodes(queues)
     return {node: {"ok": "pong"} for node in queues}, queues
+
+
+def _missing_queues(queues: dict) -> list[str]:
+    return [queue for queue in _required_queues() if queue not in _consumed(queues)]
 
 
 def _required_queues() -> list[str]:
@@ -133,10 +141,13 @@ def _consumed(queues_by_node: dict) -> set[str]:
 
 @check("INF-011", "probe", needs=("INF-005",), timeout=40)
 async def workers_online(ctx):
-    pongs, queues = await asyncio.to_thread(_inspect)
+    pongs, queues = await asyncio.to_thread(_inspect, ctx.quick)
+    if ctx.quick and (not pongs or _missing_queues(queues)):
+        # The quick answer can miss a node that joined since the last full broadcast.
+        pongs, queues = await asyncio.to_thread(_inspect)
     if not pongs:
         return Outcome("fail", "没有任何 Celery worker 应答。请检查 backend_worker 容器或 worker 进程。")
-    missing = [queue for queue in _required_queues() if queue not in _consumed(queues)]
+    missing = _missing_queues(queues)
     if missing:
         return Outcome("fail", f"这些队列没有 worker 在消费: {', '.join(missing)}。请启动对应的 worker。")
     return Outcome("pass", f"{len(pongs)} 个 worker 节点在线: {', '.join(sorted(pongs))}")
@@ -237,10 +248,14 @@ async def _linsight_queue_size() -> int:
 async def linsight_alive(ctx):
     first = await _linsight_nodes()
     sizes = [await _linsight_queue_size()]
+    if first and sizes[0] == 0:
+        # Nothing queued: a growing backlog cannot show, so skip the 6 s of sampling.
+        nodes = [key.rsplit(":", 1)[-1] for key in first]
+        return Outcome("pass", f"{len(nodes)} 个深度研究节点在线", node=",".join(nodes))
     for _ in range(2):
         await asyncio.sleep(LINSIGHT_SAMPLE_GAP)
         sizes.append(await _linsight_queue_size())
-    second = await _linsight_nodes()
+    second = await _linsight_nodes() if first else []
     if not first or not second:
         return Outcome("fail", "深度研究 worker 没有心跳（linsight:node:heartbeat:*）。请检查 linsight worker 进程。")
     if sizes[-1] > 0 and sizes[0] < sizes[1] < sizes[2]:
@@ -370,7 +385,10 @@ async def workers_reach_services(ctx):
     redis = await get_redis_client()
     await redis.aset(key, list(urls), expiration=300)
     try:
-        result = await asyncio.to_thread(worker_selfcheck.broadcast_probe, "external_reach", PROBE_TIMEOUT, token)
+        names = await asyncio.to_thread(worker_selfcheck.known_nodes) if ctx.quick else None
+        result = await asyncio.to_thread(
+            worker_selfcheck.broadcast_probe, "external_reach", PROBE_TIMEOUT, token, names
+        )
     finally:
         await redis.adelete(key)
     if not result["nodes"]:

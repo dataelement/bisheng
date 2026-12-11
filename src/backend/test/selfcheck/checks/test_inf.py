@@ -28,6 +28,7 @@ def ctx():
     return SimpleNamespace(
         run_id=7,
         run_no=RUN_NO,
+        quick=False,
         prefix=f"selfcheck_{RUN_NO}",
         bot=None,
         cleanups=cleanups,
@@ -607,18 +608,56 @@ async def test_inf_011_passes_when_every_queue_has_a_consumer(ctx, settings, mon
     monkeypatch.setattr(runtime, "_required_queues", lambda: list(QUEUES))
     pongs = {"celery@w1": {"ok": "pong"}, "celery@w2": {"ok": "pong"}}
     queues = {**_active("celery", node="celery@w1"), **_active("knowledge_celery", "workflow_celery", node="celery@w2")}
-    monkeypatch.setattr(runtime, "_inspect", lambda: (pongs, queues))
+    monkeypatch.setattr(runtime, "_inspect", lambda quick=False: (pongs, queues))
     outcome = await runtime.workers_online(ctx)
     assert outcome.status == "pass" and "celery@w2" in outcome.reason
 
 
 async def test_inf_011_fails_without_workers_or_with_an_unconsumed_queue(ctx, settings, monkeypatch):
     monkeypatch.setattr(runtime, "_required_queues", lambda: list(QUEUES))
-    monkeypatch.setattr(runtime, "_inspect", lambda: ({}, {}))
+    monkeypatch.setattr(runtime, "_inspect", lambda quick=False: ({}, {}))
     assert (await runtime.workers_online(ctx)).status == "fail"
-    monkeypatch.setattr(runtime, "_inspect", lambda: ({"celery@w1": {}}, _active("celery")))
+    monkeypatch.setattr(runtime, "_inspect", lambda quick=False: ({"celery@w1": {}}, _active("celery")))
     outcome = await runtime.workers_online(ctx)
     assert outcome.status == "fail" and "knowledge_celery" in outcome.reason
+
+
+async def test_inf_011_quick_mode_falls_back_to_a_full_wait_when_a_queue_is_missing(ctx, settings, monkeypatch):
+    """The setup guide trusts the last node count; a node that joined since then is found by the full wait."""
+    monkeypatch.setattr(runtime, "_required_queues", lambda: list(QUEUES))
+    full = {**_active("celery", node="celery@w1"), **_active("knowledge_celery", "workflow_celery", node="celery@w2")}
+    calls = []
+
+    def inspect(quick=False):
+        calls.append(quick)
+        queues = _active("celery", node="celery@w1") if quick else full
+        return {n: {"ok": "pong"} for n in queues}, queues
+
+    monkeypatch.setattr(runtime, "_inspect", inspect)
+    ctx.quick = True
+    outcome = await runtime.workers_online(ctx)
+    assert calls == [True, False] and outcome.status == "pass"
+
+
+def test_inspect_quick_stops_after_the_known_node_count(monkeypatch):
+    from bisheng.worker.main import bisheng_celery
+
+    seen = {}
+
+    class Inspect:
+        def __init__(self, timeout, limit):
+            seen["limit"] = limit
+
+        def active_queues(self):
+            return _active("celery")
+
+    monkeypatch.setattr(bisheng_celery.control, "inspect", Inspect)
+    monkeypatch.setattr(worker_selfcheck, "known_nodes", lambda: ["celery@w1"])
+    monkeypatch.setattr(worker_selfcheck, "remember_nodes", lambda names: seen.setdefault("remembered", sorted(names)))
+    runtime._inspect(quick=True)
+    assert seen == {"limit": 1}, "a quick answer does not overwrite the full-broadcast node list"
+    runtime._inspect()
+    assert seen == {"limit": None, "remembered": ["celery@w1"]}
 
 
 def test_inf_011_requires_routed_queues_too(monkeypatch):
@@ -716,6 +755,13 @@ async def test_inf_013_passes_with_a_live_heartbeat_and_a_steady_queue(ctx, sett
     assert outcome.status == "pass" and outcome.node == "node-1"
 
 
+async def test_inf_013_skips_sampling_when_nothing_is_queued(ctx, settings, monkeypatch):
+    key = "linsight:node:heartbeat:node-1"
+    _linsight(monkeypatch, [[key]], [0])
+    outcome = await runtime.linsight_alive(ctx)
+    assert outcome.status == "pass" and outcome.node == "node-1"
+
+
 async def test_inf_013_fails_without_heartbeat_or_with_a_growing_queue(ctx, settings, monkeypatch):
     _linsight(monkeypatch, [[], []], [0, 0, 0])
     assert "linsight:node:heartbeat" in (await runtime.linsight_alive(ctx)).reason
@@ -776,7 +822,7 @@ async def test_inf_030_passes_when_every_worker_node_reaches_the_services(ctx, s
     redis = FakeRedis()
     seen = {}
 
-    def broadcast(item_id, timeout, token):
+    def broadcast(item_id, timeout, token, names=None):
         seen["urls"] = redis.store[worker_selfcheck.reach_urls_key(token)]
         return _broadcast({"celery@w1": {"ok": True, "detail": "2"}, "celery@w2": {"ok": True, "detail": "2"}})
 
@@ -805,7 +851,7 @@ async def test_inf_030_concurrent_calls_use_separate_address_lists(ctx, settings
 
     redis.aset = aset
 
-    def broadcast(item_id, timeout, token):
+    def broadcast(item_id, timeout, token, names=None):
         tokens.append(token)
         assert redis.store[worker_selfcheck.reach_urls_key(token)] == ["http://etl:8180"]
         return _broadcast({"celery@w1": {"ok": True, "detail": "1"}})
@@ -825,7 +871,9 @@ async def test_inf_030_names_the_node_that_cannot_reach_a_service(ctx, settings,
     }
     monkeypatch.setattr(runtime, "_external_urls", _async({"http://etl:8180": ["文档解析 etl4lm"]}))
     monkeypatch.setattr(runtime, "get_redis_client", _async(FakeRedis()))
-    monkeypatch.setattr(worker_selfcheck, "broadcast_probe", lambda item_id, timeout, token: _broadcast(nodes))
+    monkeypatch.setattr(
+        worker_selfcheck, "broadcast_probe", lambda item_id, timeout, token, names=None: _broadcast(nodes)
+    )
     outcome = await runtime.workers_reach_services(ctx)
     assert outcome.status == "fail" and outcome.node == "celery@w2"
     assert "http://etl:8180（文档解析 etl4lm在用）: 后台进程「通用任务(w2)」连不上" in outcome.reason  # noqa: RUF001
@@ -841,7 +889,9 @@ async def test_inf_030_groups_processes_under_the_address_and_names_the_model_se
     }
     monkeypatch.setattr(runtime, "_external_urls", _async(urls))
     monkeypatch.setattr(runtime, "get_redis_client", _async(FakeRedis()))
-    monkeypatch.setattr(worker_selfcheck, "broadcast_probe", lambda item_id, timeout, token: _broadcast(nodes))
+    monkeypatch.setattr(
+        worker_selfcheck, "broadcast_probe", lambda item_id, timeout, token, names=None: _broadcast(nodes)
+    )
     outcome = await runtime.workers_reach_services(ctx)
     assert outcome.reason.startswith(
         "https://api.openai.com（模型服务「OpenAI」、模型服务「OpenAI1」在用）: 后台进程「通用任务、知识库处理、工作流」连不上。"  # noqa: RUF001
@@ -853,7 +903,9 @@ async def test_inf_030_keeps_a_failure_it_cannot_match_to_an_address(ctx, settin
     nodes = {"celery@h": {"ok": False, "detail": "no reply within 9s"}}
     monkeypatch.setattr(runtime, "_external_urls", _async({"http://etl:8180": ["文档解析 etl4lm"]}))
     monkeypatch.setattr(runtime, "get_redis_client", _async(FakeRedis()))
-    monkeypatch.setattr(worker_selfcheck, "broadcast_probe", lambda item_id, timeout, token: _broadcast(nodes))
+    monkeypatch.setattr(
+        worker_selfcheck, "broadcast_probe", lambda item_id, timeout, token, names=None: _broadcast(nodes)
+    )
     outcome = await runtime.workers_reach_services(ctx)
     assert outcome.status == "fail" and "通用任务: no reply within 9s" in outcome.reason
 

@@ -55,7 +55,7 @@ async def run_checks(
         registry.load_all()
         specs = {i: registry.get_check(i) for i in ids}
     items = items if items is not None else checklist.items()
-    ctx = RunContext(0, "onboarding", None, _NoCleanup())
+    ctx = RunContext(0, "onboarding", None, _NoCleanup(), quick=True)
     pending = {i: specs[i] for i in ids}
     in_set = set(ids)
     done: dict[str, tuple[str, str | None]] = {}

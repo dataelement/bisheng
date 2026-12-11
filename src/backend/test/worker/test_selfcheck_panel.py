@@ -1,5 +1,7 @@
 """Beat heartbeat and per-node selfcheck broadcast (F001 T004, AC-39)."""
 
+import pytest
+
 from bisheng.worker import selfcheck
 
 
@@ -150,6 +152,7 @@ def _broadcast_replies(monkeypatch, replies, alive=None):
 
     monkeypatch.setattr(selfcheck.bisheng_celery.control, "ping", lambda timeout=1.0: alive)
     monkeypatch.setattr(selfcheck.bisheng_celery.control, "broadcast", fake_broadcast)
+    monkeypatch.setattr(selfcheck, "remember_nodes", lambda names: calls.append(("remember", sorted(names))))
     return calls
 
 
@@ -160,6 +163,7 @@ def test_broadcast_all_nodes_pass(monkeypatch):
     )
     result = selfcheck.broadcast_probe("data_dir_writable")
     # limit stops the wait as soon as every pinged node replied, instead of idling for the full timeout.
+    assert calls.pop(0) == ("remember", ["celery@node-1", "celery@node-2"])
     assert calls == [
         (
             "selfcheck_probe",
@@ -203,7 +207,7 @@ def test_broadcast_pinged_node_without_probe_reply_fails(monkeypatch):
 def test_broadcast_passes_the_token_to_every_node(monkeypatch):
     calls = _broadcast_replies(monkeypatch, [{"celery@node-1": {"ok": True, "detail": "ok"}}])
     selfcheck.broadcast_probe("external_reach", token="abc")
-    assert calls[0][1] == {"item_id": "external_reach", "token": "abc"}
+    assert calls[-1][1] == {"item_id": "external_reach", "token": "abc"}
 
 
 def test_panel_command_hands_the_token_to_the_external_reach_probe(monkeypatch):
@@ -211,3 +215,14 @@ def test_panel_command_hands_the_token_to_the_external_reach_probe(monkeypatch):
     monkeypatch.setattr(selfcheck, "get_redis_client_sync", lambda: type("R", (), {"get": staticmethod(store.get)}))
     assert selfcheck.selfcheck_probe(None, item_id="external_reach", token="abc")["ok"] is True
     assert selfcheck.selfcheck_probe(None, item_id="external_reach")["ok"] is False
+
+
+def test_broadcast_with_known_names_skips_the_ping(monkeypatch):
+    """The setup guide passes the names the last full broadcast found: no 5 s ping wait."""
+    calls = _broadcast_replies(monkeypatch, [{"celery@node-1": {"ok": True, "detail": "ok"}}])
+    monkeypatch.setattr(selfcheck.bisheng_celery.control, "ping", lambda timeout=1.0: pytest.fail("pinged"))
+    result = selfcheck.broadcast_probe("data_dir_writable", names=["celery@node-1"])
+    assert result["ok"] is True
+    assert calls == [
+        ("selfcheck_probe", {"item_id": "data_dir_writable"}, True, {"destination": ["celery@node-1"], "limit": 1})
+    ]

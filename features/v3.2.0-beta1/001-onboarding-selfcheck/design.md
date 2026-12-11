@@ -353,6 +353,7 @@
 | 24 | 引导第 1 步和自检运行可能同时执行 INF-030 | 共用一个 Redis key 时，一方的 `finally` 删掉另一方正在用的地址列表 | 每次调用生成一个随机 key，token 作为广播参数传给 worker（`checks/inf/runtime.py:327-338`） |
 | 25 | `onboarding_state` 没有唯一键，两个进程可能同时首读 | 插入两行，两个调用方看到不同的状态 | 插入后重读 id 最小的一行，不是自己的就删掉自己的；不需要迁移（`repositories/onboarding_state_repository.py`，决策 10） |
 | 26 | beat 容器重建后主机名改变 | 约 90 秒内旧主机名的心跳仍在窗口内，这时跑 INF-022 会误报「发现多个 beat」 | 已知限制，未处理；升级后等 2 分钟再跑可选组「部署方式」（`worker/selfcheck.py` `read_beat_heartbeat`） |
+| 27 | Celery 的 `inspect` 和 `ping` 不带 `limit` 时总是等满超时 | 引导第 1 步固定等约 19 秒：INF-011 等 10 秒、INF-030 的 ping 等 5 秒，INF-013 采样再等 6 秒 | 引导用 `RunContext.quick`：按上次完整广播记下的节点数（Redis `selfcheck:worker_nodes`）设 `limit`，缺队列时退回完整等待；INF-013 队列为空时不采样。完整自检不用 quick，仍能发现新加的节点（`checks/inf/runtime.py` `_inspect`、`worker/selfcheck.py` `broadcast_probe`） |
 
 ---
 
@@ -453,3 +454,4 @@ F001 为自检改了三处其他模块的代码。改这些位置时要保持下
 | 2026-12-09 | 初稿 | spec 确认后进入设计 |
 | 2026-12-10 | 回写实现偏差：三层与 13 个界面冒烟、引导只读接口（决策 14）、第 3 步工作台页签、个别检查项判定（决策 15）、发起人身份与 web 会话引用、估时校准、清理限时、接口契约 | T031，T029 全新环境验证 |
 | 2026-12-10 | 回写代码审查修复：beat 心跳记录 beat 自己的主机名（决策 5）、三个身份函数（决策 11）、`retained` 存放位置（§4.2）、坑 20 至 25、三处跨模块改动（§6.2）、前端测试清单（§7）；删除未注册的旧接口 `/api/v1/dataset`（bcadeee944，见 upgrade.md 第 9 节） | `/sdd-code-review` 第 1 轮 |
+| 2026-12-11 | 引导第 1 步提速（坑 27）；INF-030 失败原因写出地址、在用的服务和后台进程用途 | 114 试用反馈：第 1 步一直 loading、提示看不懂 |

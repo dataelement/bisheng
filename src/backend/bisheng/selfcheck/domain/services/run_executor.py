@@ -70,6 +70,9 @@ class RunContext:
     run_no: str
     bot: Any
     cleanup: CleanupPort
+    # Setup guide: trust the worker node names seen by the last full broadcast instead of waiting
+    # out a broadcast timeout. A full self-check run keeps the full wait, so it finds new nodes.
+    quick: bool = False
 
     @property
     def prefix(self) -> str:

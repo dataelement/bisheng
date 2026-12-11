@@ -31,6 +31,9 @@ REACH_TIMEOUT = 3.0
 # A ping waits this long after the last reply. shortcut: in a multi-node setup a node busy for
 # longer than this is not probed; upgrade by reading node names from a heartbeat registry.
 PING_TIMEOUT = 5.0
+# Worker node names from the last full broadcast; only a hint for the setup guide's quick checks.
+KNOWN_NODES_KEY = "selfcheck:worker_nodes"
+KNOWN_NODES_TTL = 24 * 3600
 
 
 @bisheng_celery.task(name="bisheng.worker.selfcheck.execute_selfcheck_run", ignore_result=True)
@@ -175,7 +178,17 @@ def selfcheck_probe(state, item_id: str, token: str = "") -> dict:
 control_command(args=[("item_id", str), ("token", str)], signature="<item_id> [token]")(selfcheck_probe)
 
 
-def broadcast_probe(item_id: str, timeout: float = 5.0, token: str = "") -> dict:
+def known_nodes() -> list[str]:
+    """Worker node names the last full broadcast found (empty if none was recorded)."""
+    return list(get_redis_client_sync().get(KNOWN_NODES_KEY) or [])
+
+
+def remember_nodes(names) -> None:
+    if names:
+        get_redis_client_sync().set(KNOWN_NODES_KEY, sorted(names), expiration=KNOWN_NODES_TTL)
+
+
+def broadcast_probe(item_id: str, timeout: float = 5.0, token: str = "", names: list[str] | None = None) -> dict:
     """Run ``item_id`` on every Celery worker node; any node failure fails the whole check.
 
     Without ``limit`` a broadcast only returns after ``timeout`` seconds with no reply, and replies to
@@ -183,10 +196,12 @@ def broadcast_probe(item_id: str, timeout: float = 5.0, token: str = "") -> dict
     """
     control = bisheng_celery.control
     deadline = time.monotonic() + timeout
-    names: list[str] = []
+    # ``names`` given (setup guide): skip the ping, which always waits its full timeout.
+    names = list(names or [])
     # A node runs control commands one at a time, so another probe can keep it silent for a while.
     while not names and time.monotonic() < deadline:
         names = sorted({node for reply in control.ping(timeout=PING_TIMEOUT) or [] for node in reply})
+        remember_nodes(names)
     if not names:
         return {"ok": False, "nodes": {}, "failed_nodes": [], "detail": "no worker node replied"}
     replies = control.broadcast(
