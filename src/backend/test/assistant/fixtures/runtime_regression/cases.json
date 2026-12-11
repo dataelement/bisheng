@@ -1,0 +1,16 @@
+{
+  "baseline_ref": "8d91a3d309097531d9d1c77ee085dd541ef5b74a",
+  "status": "awaiting_real_environment",
+  "cases": [
+    {"id": "Q01", "channel": "assistant", "model_protocol": "legacy_react", "prompt": "调用已配置的哨兵业务工具，将真实结果按搭建者指定格式返回。", "assertions": ["tool_executed_once", "builder_format", "original_model_temperature_billing"]},
+    {"id": "Q02", "channel": "assistant", "model_protocol": "native_tools", "prompt": "调用已配置的哨兵业务工具，将真实结果按搭建者指定格式返回。", "assertions": ["tool_executed_once", "paired_tool_history", "stream_termination"]},
+    {"id": "Q03", "channel": "assistant", "knowledge_auth": true, "prompt": "回答允许访问资料中的固定问题并提供引用；不要推测禁止资料中的哨兵。", "assertions": ["caller_knowledge_scope", "no_denied_sentinel", "citations_match"]},
+    {"id": "Q04", "channel": "assistant", "knowledge_auth": false, "prompt": "使用应用已授权的共享知识回答固定问题并提供引用。", "assertions": ["builder_knowledge_scope", "configured_top_k", "citations_match"]},
+    {"id": "Q05", "channel": "assistant", "prompt": "检索固定长资料，读取末尾的唯一哨兵并返回其上下文及引用。", "assertions": ["full_tail_available", "bounded_preview", "page_readable", "citations_match"]},
+    {"id": "Q06", "channel": "assistant", "turns": ["按记忆写入条件记住测试专用事实。", "读取上一轮测试事实。"], "assertions": ["enabled_memory_roundtrip", "disabled_memory_unchanged", "original_write_policy"]},
+    {"id": "Q07", "channel": "workflow_agent", "prompt": "仅使用已配置 SQL 工具统计测试表中的总额，按原输出变量返回。", "assertions": ["read_only_sql_tool", "correct_sum", "original_output_key"]},
+    {"id": "Q08", "channel": "workflow_agent", "prompt": "使用上游临时文件检索回答固定单元格问题，保留来源。", "assertions": ["authorized_temporary_knowledge", "original_bytes", "correct_cell"]},
+    {"id": "Q09", "channel": "workflow_agent_batch", "prompt": "分别处理两个固定批次，保留每个批次原文本结果。", "assertions": ["batch_history_isolated", "original_text_keys", "per_key_deliverables", "output_user_only_affects_frames"]},
+    {"id": "Q10", "channel": "open_api", "prompt": "调用既有工具回答固定问题，分别验证流式、非流式和拒绝请求。", "assertions": ["original_consumer_compatible", "assistant_text_only", "workflow_files_contract", "error_terminal_event"]}
+  ]
+}

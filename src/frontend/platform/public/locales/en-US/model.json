@@ -340,7 +340,8 @@
     "sharingImpactMore": "More not shown. Only the first 50 are listed",
     "sharingImpactShowDetails": "Show details",
     "sharingImpactHideDetails": "Hide details",
-    "sharingImpactConfirm": "Stop sharing"
+    "sharingImpactConfirm": "Stop sharing",
+    "saveOptimizationModel": "Save optimization model"
   },
   "finetune": {
     "rtServiceManagement": "Training services",

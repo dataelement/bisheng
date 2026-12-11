@@ -21,6 +21,7 @@ import {
 } from "./store/atoms";
 import { managementStreamUrl, showApiError } from "~/api/request";
 import { Button } from "@bisheng/ui";
+import { createAssistantRuntimeContext } from '~/api/assistantRuntime';
 
 const API_VERSION = "v1";
 export const enum FLOW_TYPES {
@@ -195,6 +196,10 @@ export default function AppChat({
 
         messages = historyRes.reverse();
         flowData = { ...assistantRes.data, flow_type: FLOW_TYPES.ASSISTANT, isNew: !messages.length };
+        if (effectiveApiVersion === 'v3' && !shareToken) {
+          // Establish the HttpOnly guest nonce before the first WebSocket handshake.
+          flowData.runtime_context = await createAssistantRuntimeContext(fid, effectiveApiVersion, messages.length ? cid : undefined);
+        }
         break;
       default:
     }
@@ -221,7 +226,7 @@ export default function AppChat({
           inputDisabled: error.code || numericType === FLOW_TYPES.WORK_FLOW,
           error,
           inputForm: numericType !== FLOW_TYPES.WORK_FLOW || null,
-          showUpload: numericType === FLOW_TYPES.WORK_FLOW,
+          showUpload: numericType === FLOW_TYPES.WORK_FLOW || numericType === FLOW_TYPES.ASSISTANT,
           showStop: false,
           guideWord: flowData?.guide_question,
           showReRun: false,

@@ -338,7 +338,8 @@
     "sharingImpactMore": "还有更多，仅列出前 50 个",
     "sharingImpactShowDetails": "查看明细",
     "sharingImpactHideDetails": "收起明细",
-    "sharingImpactConfirm": "确认取消共享"
+    "sharingImpactConfirm": "确认取消共享",
+    "saveOptimizationModel": "保存优化模型"
   },
   "finetune": {
     "rtServiceManagement": "训练服务管理",

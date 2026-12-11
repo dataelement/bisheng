@@ -71,6 +71,11 @@
   "10423": "Inference model not configured",
   "10424": "Profile optimization model not configured",
   "10425": "Assistant onboarding failed: the embedding model for knowledge base \"{knowledge_name}\" is unavailable. Please check its configuration.",
+  "10426": "Configured skill \"{skill_name}\" is unavailable",
+  "10427": "Assistant workspace is closed or unavailable",
+  "10428": "Assistant workspace is busy. Please try again later.",
+  "10429": "Attachment is invalid or unauthorized",
+  "10430": "This assistant attachment type is not supported",
   "10499": "Assistant service error",
   "10500": "Skill version not found",
   "10501": "Cannot delete version in use",
@@ -915,5 +920,9 @@
   "17022": "Usage statistics are outside the authorized scope.",
   "17023": "Unsupported usage statistics query.",
   "17024": "Usage query exceeds the supported budget. Reduce the range or groups.",
-  "17025": "Usage statistics are temporarily unavailable."
+  "17025": "Usage statistics are temporarily unavailable.",
+  "10426_tenant_disabled": "Skill {{skill_name}} has been disabled by an administrator",
+  "10426_tenant_deleted": "Skill {{skill_name}} has been deleted by an administrator",
+  "10426_personal_disabled": "Skill {{skill_name}} has been disabled by its creator",
+  "10426_personal_deleted": "Skill {{skill_name}} has been deleted by its creator"
 }

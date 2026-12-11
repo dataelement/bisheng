@@ -14,6 +14,16 @@ const failure = (state = 'invalid_missing', extra: Record<string, unknown> = {})
     }] },
 });
 
+describe.each([en, zh, ja])('configured skill errors', locale => {
+    it.each(['tenant', 'personal'])('reports the configured name and %s owner action', kind => {
+        for (const status of ['disabled', 'deleted']) {
+            const message = referenceErrorMessage({ status_code: 10426, data: { skill_name: 'report', kind, status, exception: 'PRIVATE' } }, translate(locale));
+            expect(message).toBe(translate(locale)(`10426_${kind}_${status}`, { skill_name: 'report' }));
+            expect(message).not.toContain('PRIVATE');
+        }
+    });
+});
+
 describe.each([en, zh, ja])('localized reference diagnostics', locale => {
     const t = translate(locale);
     it('reports the node, selected model ID and exact missing cause', () => {

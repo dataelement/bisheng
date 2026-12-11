@@ -243,7 +243,8 @@
       "done": "完成",
       "interrupted": "工具调用未返回结果（会话已结束）"
     },
-    "attach": "添加附件"
+    "attach": "添加附件",
+    "attachment_format_warning": "文件内容与格式不一致，仍可下载原文件。"
   },
   "citations": {
     "com_citation": {

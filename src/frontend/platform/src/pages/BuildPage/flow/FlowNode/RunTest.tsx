@@ -11,6 +11,9 @@ import { Sheet,SheetClose,SheetContent,SheetFooter,SheetHeader,SheetTitle } from
 import { runWorkflowNodeApi } from "@/controllers/API/workflow";
 import { showApiError } from "@/controllers/request";
 import { WorkflowNode } from "@/types/flow";
+import { useRuntimeContext } from '@bisheng/chat';
+import { createAssistantRuntimeContext, touchAssistantRuntimeContext, closeAssistantRuntimeContext } from '@/controllers/API/assistantRuntime';
+import { AssistantRuntimeAttachments } from '@/components/bs-comp/appChat/AssistantRuntimeAttachments';
 import { copyText } from "@/utils";
 
 import { forwardRef,useEffect,useImperativeHandle,useState } from "react";
@@ -68,6 +71,8 @@ export const RunTest = forwardRef((props, ref) => {
     const selectLabels = useSelectLabels()
     const [currentIndex, setCurrentIndex] = useState(0)
     const { id: workflow_id } = useParams();
+    const getContext = useRuntimeContext({ identity: `${workflow_id}:${node?.id}:${open}`, debug: open && node?.type === 'agent',
+        api: { create: () => createAssistantRuntimeContext({ workflow_id, node_id: node?.id, debug: true }), heartbeat: touchAssistantRuntimeContext, close: closeAssistantRuntimeContext }, onError: showApiError });
 
     useEffect(() => {
         if (!open) {
@@ -169,7 +174,9 @@ export const RunTest = forwardRef((props, ref) => {
                     return result;
                 }, {}),
                 data: node,
-                workflow_id
+                workflow_id,
+                version_id: window.flow_version,
+                context_id: node.type === 'agent' ? (await getContext()).context_id : undefined,
             }).then(res => {
                 const result = res.map(el => TranslationName(el)) // .map(item => ({ title: item.key, text: item.value }))
                 setCurrentIndex(0)
@@ -271,7 +278,7 @@ export const RunTest = forwardRef((props, ref) => {
                         />
                     </div>}
                     {results[currentIndex]?.map((res, i) => (
-                        <ResultText key={res.text + i} title={res.title} value={res.text} />
+                        res.type === 'assistant_files' ? <AssistantRuntimeAttachments key={i} files={res.text.map(file => ({ id: file.file_id, name: file.file_name, url: file.file_url, contentHash: file.content_hash, warning: file.warning, raw: file }))} /> : <ResultText key={res.text + i} title={res.title} value={res.text} />
                     ))}
                 </div>
                 <SheetFooter>

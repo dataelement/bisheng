@@ -1998,3 +1998,14 @@ uv run python scripts/register_f025_dataset_catalog.py --tenant-id <目标租户
 ```
 
 先执行本次 Alembic 加列迁移，使用目标部署现有配置、密钥文件和对象存储连接。核对 dry-run 的 registered/skipped/errors 后再 apply。支持按同一租户重复执行；有错误时退出码为 1，输出对应目录或版本 ID 及异常类型，不输出连接密码。不能读取或无法识别的旧数据保留原状，应按错误清单核对，不把未知格式强行标为新版文本。回退应用时保留新增列和原文件，不用删除数据的方式回退。
+
+### 助手 3.2 模型引用兼容刷新
+
+`refresh_assistant_model_references.py` 只重建一个租户的 `model_default/assistant_llm` 辅助引用，保留原始 llm_list 和 auto_llm，不触碰其他四类默认配置。请从 `src/backend/` 使用运行服务相同的 `config` 和 Python 环境执行。
+
+```bash
+python scripts/refresh_assistant_model_references.py --tenant-id 2
+python scripts/refresh_assistant_model_references.py --tenant-id 2 --apply
+```
+
+默认只读；按租户分别执行。重复 apply 保持相同的业务引用集合，内部投影修订号可递增。中断/失败后重跑；不会回写业务配置。完整升级和回退步骤见 `features/v3.2.0-beta1/001-assistant-runtime-skills/model-reference-upgrade.md`。

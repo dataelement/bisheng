@@ -41,7 +41,9 @@ export function normalizeFiles(value: unknown, issues: string[]): ChatAttachment
   return parsed.map(item => {
     const raw = asRecord(item);
     return { id: sourceId(raw.file_id ?? raw.id), name: String(raw.file_name ?? raw.name ?? raw.filename ?? ''),
-      url: String(raw.file_url ?? raw.filepath ?? raw.file_path ?? raw.path ?? raw.url ?? ''), raw };
+      url: String(raw.file_url ?? raw.filepath ?? raw.file_path ?? raw.path ?? raw.url ?? ''),
+      contentHash: typeof raw.content_hash === 'string' ? raw.content_hash : undefined,
+      warning: typeof raw.warning === 'string' ? raw.warning : undefined, raw };
   });
 }
 export function normalizeHistory(rows: readonly unknown[], options: HistoryOptions): ChatMessage[] {

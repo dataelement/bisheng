@@ -5,6 +5,8 @@ export interface ChatAttachment {
   id?: string;
   name: string;
   url: string;
+  contentHash?: string;
+  warning?: string;
   raw: RawMessage;
 }
 export interface ChatMessage {

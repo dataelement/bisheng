@@ -138,10 +138,12 @@ export const onlineWorkflowApi = async (data: { flow_id, version_id, status }) =
  * 单节点运行
  * 
  */
-export const runWorkflowNodeApi = async ({ node_input, data, workflow_id }): Promise<any> => {
+export const runWorkflowNodeApi = async ({ node_input, data, workflow_id, context_id = undefined, version_id = undefined }): Promise<any> => {
     return await axios.post(`/api/v1/workflow/run_once`, {
         node_input,
         workflow_id,
+        context_id,
+        version_id,
         node_data: {
             id: data.id,
             data,

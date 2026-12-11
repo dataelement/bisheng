@@ -338,7 +338,8 @@
     "sharingImpactMore": "ほかにもあります。最初の 50 件のみ表示しています",
     "sharingImpactShowDetails": "詳細を表示",
     "sharingImpactHideDetails": "詳細を閉じる",
-    "sharingImpactConfirm": "共有を解除"
+    "sharingImpactConfirm": "共有を解除",
+    "saveOptimizationModel": "最適化モデルを保存"
   },
   "finetune": {
     "rtServiceManagement": "学習サービス管理",

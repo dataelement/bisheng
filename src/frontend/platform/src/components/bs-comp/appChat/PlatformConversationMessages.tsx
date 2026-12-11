@@ -1,4 +1,4 @@
-import { ConversationMessages, ConversationAttachments, CopyMessageAction } from '@bisheng/chat';
+import { ConversationMessages, CopyMessageAction } from '@bisheng/chat';
 import { asRecord, parsePayload, describeRun, isMemoryRun, maskMemoryRuns, memoryStepLabel, createRunLabels, displayText, messagesForPresentation, selectQaPair, splitMessageContent, type ChatMessage, type ChatMode } from '@bisheng/chat/core';
 import { resolveUserAvatarUrl } from '@bisheng/identity';
 import { useContext, useRef, type ReactNode } from 'react';
@@ -9,8 +9,7 @@ import { userContext } from '@/contexts/userContext';
 import type { User } from '@/types/api/user';
 import { copyText } from '@/utils';
 import { PlatformChatMarkdown } from './PlatformChatMarkdown';
-import { checkSassUrl } from '@/components/bs-comp/FileView';
-import { downloadFile } from '@/util/utils';
+import { AssistantRuntimeAttachments } from './AssistantRuntimeAttachments';
 import { PlatformVoiceAction } from './PlatformVoiceAction';
 import CitationReferencesDrawer from '../chatComponent/CitationReferencesDrawer';
 import { normalizeCitationItems } from '../chatComponent/citationUtils';
@@ -68,10 +67,7 @@ export function PlatformConversationMessages({ mode, sessionKey, messages: rows,
                     const { referenceText, webContent } = splitMessageContent(text);
                     return <PlatformChatMarkdown content={referenceText} citations={normalizeCitationItems(message.raw)?.map(detail => ({ ...detail, type: detail.type ?? '' }))} webContent={webContent} />;
                 },
-                attachments: message => <ConversationAttachments files={message.files} services={{ resolveUrl: checkSassUrl,
-                    onDownload: file => downloadFile(checkSassUrl(file.url), file.name),
-                    labels: { download: t('shared:app_chat.attachment_download'), unavailable: t('shared:app_chat.attachment_unavailable'), close: t('shared:app_chat.close'), preview: t('shared:app_chat.image_preview') },
-                }} />,
+                attachments: message => <AssistantRuntimeAttachments files={message.files} />,
                 footer: (message, contentRef) => {
                     const id = message.sourceMessageId;
                     if (message.category === 'guide_word') return canExecute ? <PlatformVoiceAction id={id ?? message.key} text={message.text} /> : null;

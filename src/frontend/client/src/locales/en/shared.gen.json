@@ -243,7 +243,8 @@
       "done": "Done",
       "interrupted": "The tool call returned no result (the session ended)"
     },
-    "attach": "Attach file"
+    "attach": "Attach file",
+    "attachment_format_warning": "The file contents do not match its format. You can still download the original file."
   },
   "citations": {
     "com_citation": {

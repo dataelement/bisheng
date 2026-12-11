@@ -18,7 +18,7 @@ from bisheng.api.services.assistant import AssistantService
 from bisheng.api.v1.chat import chat_manager
 from bisheng.api.v1.schemas import OpenAIChatCompletionReq
 from bisheng.assistant.domain.services.published_assistant_service import PublishedAssistantService
-from bisheng.common.chat.client import ChatMessageExecution
+from bisheng.chat_session.application.chat.client import ChatMessageExecution
 from bisheng.common.chat.types import WorkType
 from bisheng.common.constants.enums.telemetry import ApplicationTypeEnum, BaseTelemetryTypeEnum
 from bisheng.common.errcode.open_api import OpenApiCredentialInvalidError
@@ -247,6 +247,7 @@ async def chat(
             session_subject=session_subject,
         )
         async with watch_websocket_credential(websocket):
+            websocket.state.assistant_source_channel = "assistant_openapi_ws"
             await chat_manager.dispatch_client(
                 websocket,
                 assistant_id,

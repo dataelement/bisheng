@@ -163,13 +163,13 @@ class ChatClient:
         port = getattr(self, "kwargs", {}).get("conversation_persistence")
         return port.scope(self.chat_id, self.client_id, self.user_id) if port and self.chat_id else nullcontext()
 
-    async def add_message(self, msg_type: str, message: str, category: str, remark: str = ""):
+    async def add_message(self, msg_type: str, message: str, category: str, remark: str = "", files=None):
         with self._conversation_scope():
-            return await self._add_message_in_scope(msg_type, message, category, remark)
+            return await self._add_message_in_scope(msg_type, message, category, remark, files)
 
-    async def _add_message_in_scope(self, msg_type, message, category, remark):
+    async def _add_message_in_scope(self, msg_type, message, category, remark, files=None):
         if not self.chat_id:
-            self.chat_history.append({"category": category, "message": message, "remark": remark})
+            self.chat_history.append({"category": category, "message": message, "remark": remark, "files": files or []})
             return None
         row = ChatMessageModel(
             is_bot=0 if msg_type == "human" else 1,
@@ -182,6 +182,7 @@ class ChatClient:
             chat_id=self.chat_id,
             user_id=self.user_id,
             remark=remark,
+            files=json.dumps(files or [], ensure_ascii=False),
         )
         template = None
         if not self.chat_history:
@@ -230,6 +231,7 @@ class ChatClient:
         message_id: int | None = None,
         citation_registry_items: list[CitationRegistryItemSchema] | None = None,
         citations: list[CitationRegistryItemSchema] | None = None,
+        files: list[dict] | None = None,
     ):
         is_bot = 0 if msg_type == "human" else 1
         if citations is None:
@@ -248,6 +250,7 @@ class ChatClient:
                 intermediate_steps=intermediate_steps,
                 citations=citations,
                 citation_registry_items=citation_registry_items,
+                files=files or [],
             )
         )
 
@@ -482,8 +485,8 @@ class ChatClient:
 
             # Local import: ``clients/__init__`` pulls in WorkflowClient, which
             # imports this package's siblings — a module-level import here makes
-            # ``bisheng.common.chat`` circular.
-            from bisheng.common.chat.clients.base import ensure_client_execution_lease
+            # ``chat_session.application.chat`` circular.
+            from bisheng.chat_session.application.chat.clients.base import ensure_client_execution_lease
 
             # Department concurrency: a page lease is only re-asserted; without
             # one this connection takes its own execution lease on first
@@ -496,10 +499,23 @@ class ChatClient:
 
             # Inisialisasiagent
             await self.init_gpts_agent()
+            self.gpts_agent.configure_runtime(
+                subject=self.session_subject,
+                source_channel=getattr(getattr(self.websocket, "state", None), "assistant_source_channel", None),
+                external_subject_key=getattr(
+                    getattr(self.websocket, "state", None), "assistant_external_subject_key", ""
+                ),
+                context_id=inputs.get("context_id"),
+                input_files=inputs.get("files") or [],
+            )
 
             # Write user issue to database
+            if inputs.get("files"):
+                inputs["files"] = await self.gpts_agent.validate_input_files()
             question_saved = True
-            await self.add_message("human", json.dumps(inputs, ensure_ascii=False), "question")
+            await self.add_message(
+                "human", json.dumps(inputs, ensure_ascii=False), "question", files=inputs.get("files") or []
+            )
             await self.send_response("processing", "begin", "")
 
             # Get callback history
@@ -546,7 +562,7 @@ class ChatClient:
             answer = strip_unregistered_citation_markers(answer, citation_items)
 
             res = await self.add_message("bot", reasoning_content, "reasoning_answer")
-            res = await self.add_message("bot", answer, "answer")
+            res = await self.add_message("bot", answer, "answer", files=self.gpts_agent.runtime_files)
             with self._conversation_scope():
                 if res:
                     await save_message_citations(
@@ -571,6 +587,7 @@ class ChatClient:
                 message_id=res.id if res else None,
                 citation_registry_items=citation_items,
                 citations=citation_items,
+                files=self.gpts_agent.runtime_files,
             )
             logger.info(f"gptsAgentOver assistant_id:{self.client_id} chat_id:{self.chat_id} question:{input_msg}")
             logger.info(f"gptsAgentOver assistant_id:{self.client_id} chat_id:{self.chat_id} answer:{answer}")

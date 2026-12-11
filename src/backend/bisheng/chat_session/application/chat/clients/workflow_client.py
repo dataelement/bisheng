@@ -8,8 +8,8 @@ from loguru import logger
 
 from bisheng.api.services.audit_log import AuditLogService
 from bisheng.api.v1.schema.workflow import WorkflowEventType
+from bisheng.chat_session.application.chat.clients.base import BaseClient, ensure_client_execution_lease
 from bisheng.chat_session.domain.chat import ChatSessionService
-from bisheng.common.chat.clients.base import BaseClient, ensure_client_execution_lease
 from bisheng.common.chat.types import WorkType
 from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.errcode import BaseErrorCode
@@ -288,7 +288,9 @@ class WorkflowClient(BaseClient):
                     self.execution_snapshot,
                 ],
                 # canvas debug (no session, not open API) reads the debugger's own memory (AC-109)
-                kwargs={"memory_debug": True} if not self.chat_id and self.execution_snapshot is None else None,
+                kwargs={"memory_debug": True, "assistant_context_ids": message.get("assistant_context_ids") or {}}
+                if not self.chat_id and self.execution_snapshot is None
+                else None,
                 queue=await self.get_execute_worker(),
             )
             await self.send_response("processing", "begin", "")

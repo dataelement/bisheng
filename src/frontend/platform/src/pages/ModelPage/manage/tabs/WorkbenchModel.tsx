@@ -25,6 +25,7 @@ import { useModel } from "..";
 import { UserSelectableModels } from "../UserSelectableModels";
 import { updateModelMetadata } from "../userModelMetadata";
 import { SharedToolSettings } from "./SharedToolSettings";
+import { AssistantOptimizationModel } from './AssistantOptimizationModel';
 
 export const ModelSelect = ({
   required = false,
@@ -318,6 +319,7 @@ export default function WorkbenchModel({ data, onBack }) {
             onChange={(val) => setForm({ ...form, imageReadModelId: val })}
           />
           <SharedToolSettings disabled={saveload || !linsightConfig} />
+          <AssistantOptimizationModel options={llmOptions} />
         </div>
       </details>
       <div className="mt-6 flex justify-end gap-4">

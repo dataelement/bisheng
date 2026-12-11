@@ -166,7 +166,7 @@ async def test_denied_binding_does_not_persist_any_assistant_or_link(monkeypatch
 
 async def test_cached_agent_revalidates_before_history_and_refreshes_tools(monkeypatch):
     from bisheng.api.services.assistant_agent import AssistantAgent
-    from bisheng.common.chat.client import ChatClient
+    from bisheng.chat_session.application.chat.client import ChatClient
 
     client = object.__new__(ChatClient)
     client.login_user = SimpleNamespace(user_id=7)
@@ -188,7 +188,7 @@ async def test_cached_agent_revalidates_before_history_and_refreshes_tools(monke
 
 async def test_denied_rebind_keeps_previous_client_state(monkeypatch):
     from bisheng.api.services.assistant_agent import AssistantAgent
-    from bisheng.common.chat.client import ChatClient
+    from bisheng.chat_session.application.chat.client import ChatClient
 
     client = object.__new__(ChatClient)
     client.client_key = "c"

@@ -190,7 +190,15 @@ class E2bCodeExecutor(BaseExecutor):
             large file was used but not declared).
         """
         with self._run_lock:
-            return self._run_locked(code, required_files or [])
+            if self.workspace_io is None:
+                return self._run_locked(code, required_files or [])
+            self._assistant_call_id = uuid.uuid4().hex
+            try:
+                self._assistant_root = self.workspace_io.prepare(self._assistant_call_id)
+                return self._run_locked(code, required_files or [])
+            finally:
+                self.workspace_io.release(self._assistant_call_id)
+                self._assistant_root = None
 
     def _run_locked(self, code: str, required_files: list[str]) -> dict:
         if self.sandbox is None:
@@ -202,10 +210,16 @@ class E2bCodeExecutor(BaseExecutor):
             pre_snapshot = self._snapshot_paths()
 
             execution = self.sandbox.run_code(code)
-            results, file_list = self.parse_results(execution.results)
+            results, file_list = self.parse_results(
+                execution.results, allow_artifacts=not execution.error if self.workspace_io is not None else True
+            )
 
             # copy-out: enumerate new and changed files vs the pre-run snapshot
-            new_files = self._copy_out(pre_snapshot, publish=not execution.error, file_list=file_list)
+            new_files = (
+                []
+                if self.workspace_io is not None and execution.error
+                else self._copy_out(pre_snapshot, publish=not execution.error, file_list=file_list)
+            )
 
             result = {
                 "results": results,
@@ -240,6 +254,16 @@ class E2bCodeExecutor(BaseExecutor):
     def _copy_in(self, required_files: list[str]) -> str | None:
         """Push working-set files into the sandbox. Returns a hint string when a
         large file was present but not declared in ``required_files``."""
+        if self.workspace_io is not None:
+            from pathlib import Path
+
+            root = Path(self._assistant_root)
+            # The assistant view already applies the input policy. All selected
+            # package assets must be available, including templates and secrets.
+            for source in root.rglob("*"):
+                if source.is_file():
+                    self.sandbox.files.write(source.relative_to(root).as_posix(), source.read_bytes())
+            return None
         working_set = self._materialize_working_set()
         undeclared_large: list[str] = []
         for path, content in working_set.items():
@@ -286,6 +310,9 @@ class E2bCodeExecutor(BaseExecutor):
                 content = content.encode("utf-8") if isinstance(content, str) else bytes(content)
             is_product = rel_path.startswith("output/")
             new_files.append({"path": rel_path, "size": len(content), "is_product": is_product})
+            if self.workspace_io is not None:
+                self.workspace_io.stage_file(rel_path, content, self._assistant_call_id)
+                continue
             if self.workspace_backend is not None:
                 # Large products are pointer-tracked by the backend; small ones inlined.
                 self.workspace_backend.write(rel_path, content)
@@ -348,7 +375,7 @@ class E2bCodeExecutor(BaseExecutor):
             "file_list": file_list,
         }
 
-    def parse_results(self, results: list[Result]):
+    def parse_results(self, results: list[Result], *, allow_artifacts=True):
         """
         Parse the results from the E2B Code Interpreter.
         :param results: The results from the code execution.
@@ -365,28 +392,37 @@ class E2bCodeExecutor(BaseExecutor):
                 parsed_results.append({"markdown": result.markdown})
             if result.svg:
                 parsed_results.append({"svg": result.svg})
-            if result.png:
-                tmp_dir = tempfile.gettempdir()
-                file_path = os.path.join(tmp_dir, uuid.uuid4().hex + ".png")
-                with open(file_path, "wb") as f:
-                    f.write(base64.b64decode(result.png))
-                file_list.append(self.upload_minio(f"{uuid.uuid4().hex}.png", file_path))
-            if result.jpeg:
-                tmp_dir = tempfile.gettempdir()
-                file_path = os.path.join(tmp_dir, uuid.uuid4().hex + ".jpeg")
-                with open(file_path, "wb") as f:
-                    f.write(base64.b64decode(result.jpeg))
-                file_list.append(self.upload_minio(f"{uuid.uuid4().hex}.jpeg", file_path))
+            if result.png and allow_artifacts:
+                if self.workspace_io is not None:
+                    self.workspace_io.stage_file(
+                        f"output/{uuid.uuid4().hex}.png", base64.b64decode(result.png), self._assistant_call_id
+                    )
+                else:
+                    self._publish_inline_image(result.png, ".png", file_list)
+            if result.jpeg and allow_artifacts:
+                if self.workspace_io is not None:
+                    self.workspace_io.stage_file(
+                        f"output/{uuid.uuid4().hex}.jpeg", base64.b64decode(result.jpeg), self._assistant_call_id
+                    )
+                else:
+                    self._publish_inline_image(result.jpeg, ".jpeg", file_list)
             if result.json:
                 parsed_results.append({"json": result.json})
             if result.data:
                 parsed_results.append({"data": result.data})
-        if self.local_sync_path and os.path.exists(self.local_sync_path) and self.sandbox:
-            # 将沙盒中的文件同步到本地目录
+        if self.workspace_io is None and self.local_sync_path and os.path.exists(self.local_sync_path) and self.sandbox:
             files_info = self.sandbox.files.list("./")
             self.sync_files_to_local(files_info)
 
         return parsed_results, file_list
+
+    def _publish_inline_image(self, encoded, suffix, file_list):
+        """Legacy image publication for callers without an assistant I/O port."""
+        tmp_dir = tempfile.gettempdir()
+        file_path = os.path.join(tmp_dir, uuid.uuid4().hex + suffix)
+        with open(file_path, "wb") as f:
+            f.write(base64.b64decode(encoded))
+        file_list.append(self.upload_minio(f"{uuid.uuid4().hex}{suffix}", file_path))
 
     def sync_files_to_local(self, files_info: list[EntryInfo]):
         if not files_info:

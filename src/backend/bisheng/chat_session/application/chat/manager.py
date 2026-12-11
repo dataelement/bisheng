@@ -13,8 +13,8 @@ from loguru import logger
 from bisheng.api.services.assistant import AssistantService
 from bisheng.api.services.workflow import WorkFlowService
 from bisheng.api.v1.schemas import ChatMessage, FileResponse
-from bisheng.common.chat.client import ChatClient, ChatMessageExecution
-from bisheng.common.chat.clients.workflow_client import WorkflowClient
+from bisheng.chat_session.application.chat.client import ChatClient, ChatMessageExecution
+from bisheng.chat_session.application.chat.clients.workflow_client import WorkflowClient
 from bisheng.common.chat.types import IgnoreException, WorkType
 from bisheng.common.constants.enums.telemetry import ApplicationTypeEnum, BaseTelemetryTypeEnum
 from bisheng.common.dependencies.user_deps import UserPayload
@@ -380,7 +380,7 @@ class ChatManager:
             # Department concurrency: cancel the renewal task first, then hand the
             # slot back. Runs however the connection ended. A page lease belongs
             # to the browser tab, so nothing is released for it.
-            from bisheng.common.chat.clients.base import release_client_execution_lease
+            from bisheng.chat_session.application.chat.clients.base import release_client_execution_lease
 
             await release_client_execution_lease(chat_client)
             if work_type == WorkType.GPTS:

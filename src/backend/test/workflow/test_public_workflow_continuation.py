@@ -20,11 +20,11 @@ from langchain_core.messages import AIMessage
 from sqlmodel import Session, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from bisheng.chat_session.application.chat import manager as manager_module
+from bisheng.chat_session.application.chat.clients import base as base_module
+from bisheng.chat_session.application.chat.clients import workflow_client as client_module
 from bisheng.chat_session.domain.repositories import moderation_repository
 from bisheng.chat_session.domain.session_subject import SessionSubject
-from bisheng.common.chat import manager as manager_module
-from bisheng.common.chat.clients import base as base_module
-from bisheng.common.chat.clients import workflow_client as client_module
 from bisheng.common.errcode.flow import WorkFlowInvalidUserInputError
 from bisheng.core.database import tenant_filter
 from bisheng.database.models import message as message_module

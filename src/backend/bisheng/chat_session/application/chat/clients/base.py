@@ -49,7 +49,7 @@ class BaseClient(ABC):
         # wsMessage Queues, Used to store thewebsocketMessages sent by the client
 
     async def close(self):
-        pass
+        return None
 
     async def send_message(self, message: str):
         await self.websocket.send_text(message)
@@ -115,7 +115,7 @@ class BaseClient(ABC):
         msg_type: str,
         message: str | dict,
         intermediate_steps: str = "",
-        message_id: int = None,
+        message_id: int | None = None,
         citations=None,
         citation_registry_items=None,
     ):

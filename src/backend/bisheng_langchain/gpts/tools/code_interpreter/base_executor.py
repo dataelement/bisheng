@@ -217,6 +217,7 @@ def clip_middle(logs: str, limit: int = MAX_SUCCESS_LOG_CHARS) -> str:
 class BaseExecutor(ABC):
     def __init__(self, minio: dict, **kwargs):
         self.minio = minio
+        self.workspace_io = kwargs.get("workspace_io")
         # 将代码生成的文件同步到本地的路径
         self.local_sync_path = kwargs.get("local_sync_path", None)
         # Object-storage prefix of the session workspace (``workspace/<svid>``).
@@ -330,6 +331,32 @@ class BaseExecutor(ABC):
 
     def run_with_dir(self, code: str, dir_path: str, lang: str) -> tuple[int, str, list]:
         """Run ``code`` under ``dir_path`` and return logs plus this run's files."""
+        if self.workspace_io is not None:
+            call_id = uuid.uuid4().hex
+            try:
+                private_dir = self.workspace_io.prepare(call_id)
+                before = self._snapshot_files(private_dir)
+                exitcode, logs, _ = self._execute_in_dir(code, private_dir, lang)
+                if exitcode:
+                    return exitcode, logs, []
+                after = self._snapshot_files(private_dir)
+                touched = [path for path, meta in after.items() if before.get(path) != meta]
+                # Validate read-only changes before staging deliverables. These
+                # zones sort first so even a mistaken script cannot commit a
+                # successful output alongside its changed source package.
+                touched.sort(key=lambda path: (not path.startswith(("skills/", "uploads/")), path))
+                files = []
+                for path in touched:
+                    source = os.path.join(private_dir, path)
+                    if os.path.islink(source) or not os.path.realpath(source).startswith(
+                        os.path.realpath(private_dir) + os.sep
+                    ):
+                        raise ValueError("Invalid executor file path")
+                    with open(source, "rb") as handle:
+                        files.append(dict(self.workspace_io.stage_file(path, handle.read(), call_id)))
+                return exitcode, logs, files
+            finally:
+                self.workspace_io.release(call_id)
         pre_snapshot = self._snapshot_files(dir_path)
         exitcode, logs, _ = self._execute_in_dir(code, dir_path, lang)
         file_list = []

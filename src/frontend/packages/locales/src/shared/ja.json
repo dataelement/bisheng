@@ -243,7 +243,8 @@
       "done": "完了",
       "interrupted": "ツール呼び出しは結果を返しませんでした（セッション終了）"
     },
-    "attach": "ファイルを添付"
+    "attach": "ファイルを添付",
+    "attachment_format_warning": "ファイルの内容が形式と一致していません。元のファイルはダウンロードできます。"
   },
   "citations": {
     "com_citation": {

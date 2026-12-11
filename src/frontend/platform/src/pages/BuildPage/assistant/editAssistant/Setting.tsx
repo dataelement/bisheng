@@ -1,5 +1,6 @@
 // @ts-strict-ignore
 import { ReferenceStateHint } from "@/components/bs-comp/formFields/ReferenceStateHint";
+import { AssistantSkillSelect } from '@/components/bs-comp/formFields/AssistantSkillSelect';
 import { isNumberDraftWithinBounds } from '@/utils/fieldValidation';
 import { Button, Input, Textarea } from '@bisheng/ui';
 import AssistantSetting from "@/components/Pro/security/AssistantSetting";
@@ -54,6 +55,7 @@ export default function Setting() {
                 {t("build.model")}
               </label>
               <ModelSelect
+                assistantId={String(assistantState.id)}
                 value={assistantState.model_name}
                 onChange={(val) =>
                   dispatchAssistant("setting", { model_name: val })
@@ -258,6 +260,14 @@ export default function Setting() {
                 </div>
               ))}
             </div>
+          </AccordionContent>
+        </AccordionItem>
+        <AccordionItem value="assistant-skills">
+          <AccordionTrigger>{t('assistantRuntime.skills')}</AccordionTrigger>
+          <AccordionContent className="px-6 py-2">
+            <AssistantSkillSelect scope={{ assistant_id: String(assistantState.id) }}
+              value={assistantState.skill_bindings ?? []}
+              onChange={skill_bindings => dispatchAssistant('setting', { skill_bindings })} />
           </AccordionContent>
         </AccordionItem>
         {/* Skills */}

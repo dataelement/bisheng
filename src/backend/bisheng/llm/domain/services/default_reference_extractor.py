@@ -40,7 +40,9 @@ def extract_model_default_references(key: str, payload: dict | BaseModel) -> tup
         raise ValueError("model defaults must be a JSON object")
     # Validate the business shape, but extract raw IDs so coercion cannot turn a
     # boolean into model 1. This function never rewrites the original JSON.
-    MODEL_DEFAULT_SCHEMAS[key].model_validate(payload)
+    MODEL_DEFAULT_SCHEMAS[key].model_validate(
+        {"auto_llm": payload.get("auto_llm")} if key == "assistant_llm" else payload
+    )
     result = []
 
     def add(slot, value):
@@ -60,7 +62,6 @@ def extract_model_default_references(key: str, payload: dict | BaseModel) -> tup
         for name in KNOWLEDGE_MODEL_SLOTS:
             add(name, payload.get(name))
     elif key == "assistant_llm":
-        member("llm_list", "model_id", "model_id")
         add("auto_llm.model_id", (payload.get("auto_llm") or {}).get("model_id"))
     elif key in {"evaluation_llm", "workflow_llm"}:
         add("model_id", payload.get("model_id"))
@@ -103,12 +104,7 @@ def project_model_default(key: str, payload: dict, slots: tuple[str, ...]) -> di
             if name not in slots:
                 result[name] = None
     elif key == "assistant_llm":
-        result["llm_list"] = [
-            item
-            for item in result.get("llm_list") or []
-            if item.get("model_id") not in (None, "")
-            and f"llm_list.{canonical_target_id(item['model_id'])}.model_id" in slots
-        ]
+        result["llm_list"] = []
         if "auto_llm.model_id" not in slots:
             result["auto_llm"] = None
     elif key in {"evaluation_llm", "workflow_llm"}:

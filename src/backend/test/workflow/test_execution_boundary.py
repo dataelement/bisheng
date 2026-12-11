@@ -9,9 +9,9 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from fastapi import HTTPException
 
+from bisheng.chat_session.application.chat.clients import workflow_client as client_module
+from bisheng.chat_session.application.chat.clients.workflow_client import WorkflowClient
 from bisheng.chat_session.domain.session_subject import SessionSubject
-from bisheng.common.chat.clients import workflow_client as client_module
-from bisheng.common.chat.clients.workflow_client import WorkflowClient
 from bisheng.common.errcode.flow import WorkFlowInvalidUserInputError
 from bisheng.common.errcode.http_error import UnAuthorizedError
 from bisheng.common.errcode.knowledge import ResourceReferenceInvalidError
@@ -292,7 +292,7 @@ def test_pending_message_replay_is_rejected(message_id):
 
 async def test_v1_route_binds_natural_person_subject(monkeypatch):
     from bisheng.api.v1 import workflow as endpoint
-    from bisheng.common.chat import manager as manager_module
+    from bisheng.chat_session.application.chat import manager as manager_module
     from bisheng.database.models.flow import FlowType
     from bisheng.workflow.application import browser_scope
 

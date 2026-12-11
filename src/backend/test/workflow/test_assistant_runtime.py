@@ -1,0 +1,173 @@
+# ruff: noqa: F811
+"""Workflow node selection authority, batch delivery and text compatibility (AC-04,18,35..37)."""
+
+from copy import deepcopy
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import pytest
+
+from bisheng.common.errcode.assistant import AssistantSkillUnavailableError
+from bisheng.linsight.application.assistant_skill_contracts import SkillBindingSummary
+from bisheng.workflow.application.assistant_skills import WorkflowAssistantSkills
+from test.assistant.conftest import runtime_context, runtime_db  # noqa: F401
+
+
+def graph(values):
+    return {
+        "nodes": [
+            {
+                "id": "agent1",
+                "data": {
+                    "id": "agent1",
+                    "type": "agent",
+                    "group_params": [{"name": "skills", "params": [{"key": "skill_bindings", "value": values}]}],
+                },
+            }
+        ],
+        "edges": [],
+    }
+
+
+async def test_node_json_cannot_forge_another_personal_skill(runtime_db, runtime_context):
+    port = SimpleNamespace(
+        validate_new_bindings=AsyncMock(
+            side_effect=AssistantSkillUnavailableError(skill_name="other", kind="personal", status="unavailable")
+        )
+    )
+    svc = WorkflowAssistantSkills(port=port)
+    forged = graph([{"skill_id": 9, "name": "other", "kind": "personal", "owner_user_id": 99}])
+    async with runtime_db.sessions() as session, session.begin():
+        with pytest.raises(AssistantSkillUnavailableError):
+            await svc.normalize(session, "flow", forged, SimpleNamespace(user_id=7), old_graph=forged)
+    assert port.validate_new_bindings.await_args.args[2] == []
+
+
+async def test_node_retains_server_recorded_owner_and_empty_clears_only_new_graph(runtime_db, runtime_context):
+    selected = SkillBindingSummary(skill_id=9, name="original", kind="personal", owner_user_id=7)
+
+    async def validate(ids, editor, existing):
+        old = {item.skill_id: item for item in existing}
+        if ids and not old:
+            assert editor.user_id == 7
+        return [old.get(identifier, selected) for identifier in ids]
+
+    svc = WorkflowAssistantSkills(port=SimpleNamespace(validate_new_bindings=validate))
+    async with runtime_db.sessions() as session, session.begin():
+        original = await svc.normalize(session, "flow", graph([9]), SimpleNamespace(user_id=7))
+        changed = deepcopy(original)
+        changed["nodes"][0]["data"]["group_params"][0]["params"][0]["value"][0]["owner_user_id"] = 999
+        retained = await svc.normalize(session, "flow", changed, SimpleNamespace(user_id=8), old_graph=original)
+        values = retained["nodes"][0]["data"]["group_params"][0]["params"][0]["value"]
+        assert values[0]["owner_user_id"] == 7
+        await svc.normalize(session, "flow", graph([]), SimpleNamespace(user_id=8), old_graph=original)
+        assert await svc.resolve(session, "flow", values)
+        with pytest.raises(AssistantSkillUnavailableError):
+            await svc.resolve(session, "another-flow", values)
+
+
+@pytest.mark.parametrize("output_user", [True, False])
+async def test_real_node_batches_keep_file_outputs_separate(runtime_db, runtime_context, monkeypatch, output_user):
+    import asyncio
+    from dataclasses import replace
+    from unittest.mock import Mock
+
+    from langchain_core.messages import AIMessage
+    from sqlmodel import Session
+
+    from bisheng.assistant.domain.services.runtime_service import AssistantRuntimeService
+    from bisheng.assistant.domain.services.workspace_service import WorkspaceService
+    from bisheng.common.services.config_service import ConfigService
+    from bisheng.core.config.settings import LinsightConf
+    from bisheng.database.models.session import MessageSession
+    from bisheng.llm.domain.services import LLMService
+    from bisheng.workflow.callback.base_callback import BaseCallback
+    from bisheng.workflow.common.node import BaseNodeData
+    from bisheng.workflow.nodes.agent.agent import AgentNode
+    from test.assistant.fixtures.scripted_model import ScriptedModel
+    from test.assistant.test_workspace_service import MemoryObjects
+
+    monkeypatch.setattr(ConfigService, "get_linsight_conf", lambda self: LinsightConf())
+    with Session(runtime_db.engine) as session:
+        row = session.get(MessageSession, "chat-a")
+        row.flow_type = 10
+        session.add(row)
+        session.commit()
+    provider = ScriptedModel(
+        replies=[
+            AIMessage(
+                content='Action: ```json\n{"action":"write_file","action_input":{"file_path":"output/report.txt","content":"one"}}\n```'
+            ),
+            AIMessage(content="one"),
+            AIMessage(
+                content='Action: ```json\n{"action":"write_file","action_input":{"file_path":"output/report.txt","content":"two"}}\n```'
+            ),
+            AIMessage(content="two"),
+        ]
+    )
+    monkeypatch.setattr(LLMService, "get_bisheng_llm_sync", lambda **kw: provider)
+    values = {
+        "model_id": 1,
+        "system_prompt": "BUILDER",
+        "user_prompt": "input",
+        "chat_history_flag": {"value": 2},
+        "tool_list": [],
+        "knowledge_id": {"type": "knowledge", "value": []},
+        "output_user": output_user,
+        "batch_variable": ["input.one", "input.two"],
+        "output": [{"key": "first"}, {"key": "second"}],
+    }
+    data = BaseNodeData(
+        id="agent1",
+        type="agent",
+        name="Agent",
+        tab={"value": "batch"},
+        group_params=[
+            {"name": "parameters", "params": [{"key": key, "value": value} for key, value in values.items()]}
+        ],
+    )
+    callback = BaseCallback()
+    callback.on_stream_over = Mock()
+    state = SimpleNamespace(save_context=Mock(), get_variable_by_str=lambda key: key)
+    node = AgentNode(
+        node_data=data,
+        workflow_id="assistant-a",
+        user_id=7,
+        graph_state=state,
+        target_edges=[],
+        max_steps=10,
+        callback=callback,
+        tenant_id=101,
+    )
+    service = AssistantRuntimeService(
+        workspace=WorkspaceService(
+            sessions=runtime_db.sessions, sync_sessions=runtime_db.sync_sessions, store=MemoryObjects()
+        )
+    )
+
+    async def invoke(messages, output_key, callbacks):
+        context = replace(runtime_context, source_channel="workflow_chat", node_id="agent1")
+        return await service.execute(
+            context=context,
+            model=provider,
+            tools=node._runtime_tools,
+            system_prompt="BUILDER",
+            messages=messages,
+            context_window={"usable_input": 32000},
+            batch_key=output_key,
+        )
+
+    node._invoke_runtime = invoke
+    monkeypatch.setattr(node, "_init_knowledge_tools", lambda conf: [])
+    monkeypatch.setattr(node, "_resolve_kb_name_by_id", lambda: {})
+    result = await asyncio.to_thread(node._run, "run")
+    assert result["first"] == "one" and result["second"] == "two"
+    assert not any(isinstance(message, AIMessage) and message.content == "one" for message in provider.requests[2])
+    assert result["first_deliverables"] != result["second_deliverables"]
+    assert result["first_deliverables"].startswith("report.txt ")
+    assert callback.on_stream_over.call_count == (2 if output_user else 0)
+    if output_user:
+        emitted = [call.args[0].files for call in callback.on_stream_over.call_args_list]
+        assert len(emitted[0]) == len(emitted[1]) == 1
+        assert emitted[0][0]["file_id"] != emitted[1][0]["file_id"]
+    assert len(node.parse_log("run", result)) == 2

@@ -181,10 +181,7 @@ async def test_ac51_run_result_excludes_injected_message_and_slice_unchanged(exe
     assert not any(has_resident([x]) for x in result if hasattr(x, "content"))
     answer, kinds = client_slice(result, history)
     assert answer == "42"
-    if executor == "function call":
-        assert kinds == ["tool_call", "tool_result"]
-    else:
-        assert kinds == ["unexpected:AgentAction"]  # logged and skipped by the client, as verified in V5
+    assert kinds == ["tool_call", "tool_result"]  # canonical in both provider protocols
     assert len(history) == 3  # only the question was appended to the caller's list
 
 
@@ -274,7 +271,7 @@ async def test_ac10_no_registration_no_memory(executor, wired, tenant_ctx, make_
 @pytest.mark.parametrize("executor", EXECUTORS)
 async def test_ac77_memory_write_tool_works_in_assistant(executor, enabled_chat, make_ctx):
     """AC-77: the model can write explicitly through the built-in tool."""
-    agent, llm = await build_agent(
+    agent, _llm = await build_agent(
         executor,
         [
             tool_reply(

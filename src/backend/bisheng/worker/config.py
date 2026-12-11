@@ -24,6 +24,9 @@ redis_backend_health_check_interval = 5
 
 beat_schedule = dict(settings.celery_task.beat_schedule)
 beat_schedule.setdefault(
+    "assistant-workspace-cleanup", {"task": "assistant.workspace.dispatch_cleanup", "schedule": 60.0}
+)
+beat_schedule.setdefault(
     "knowledge-space-delete-recovery",
     {"task": "bisheng.worker.knowledge.space_delete.dispatch_pending_deletes", "schedule": 60.0},
 )

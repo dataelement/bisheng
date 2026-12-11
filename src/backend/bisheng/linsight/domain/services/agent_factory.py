@@ -2391,6 +2391,53 @@ def _direct_state_schema() -> type:
 _WORKSPACE_FILE_TOOLS = ["ls", "read_file", "write_file", "edit_file", "glob", "grep"]
 
 
+async def create_assistant_agent(
+    *, model, tools, backend, system_prompt, context_window=None, skills=(), supports_vision=False, memory_prompt=""
+):
+    """Assistant profile: the shared runtime protections with explicit tools.
+
+    No daily/research role prompt, planning, delegation or default export tools
+    are added. The builder's instruction stays the system prompt's prefix.
+    """
+    from deepagents.graph import DeepAgentState
+    from langchain.agents import create_agent
+
+    from bisheng.linsight.domain.services.assistant_model_protocol import AssistantProtocolModel
+    from bisheng.linsight.domain.services.assistant_skills import AssistantSkillsMiddleware
+    from bisheng.linsight.domain.services.context_budget import BishengSummarizationMiddleware
+    from bisheng.linsight.domain.services.resilience_middleware import _MAX_STATE_ONLY_REFUNDS
+
+    if context_window is None:
+        context_window = {}
+        await _apply_context_window(model, "assistant", context_window)
+    adapted = AssistantProtocolModel.wrap(model)
+    if context_window.get("usable_input"):
+        adapted.profile = {**(adapted.profile or {}), "max_input_tokens": context_window["usable_input"]}
+    conf = settings.get_linsight_conf()
+    has_code = any(item.name == CODE_INTERPRETER_TOOL for item in tools)
+    middleware = [
+        BishengSummarizationMiddleware(adapted, backend, context_window.get("usable_input")),
+        build_resilience_middleware(conf, is_subagent=False),
+        _workspace_file_tools(backend),
+        build_tool_loop_breaker_middleware(conf, is_subagent=False),
+        *build_binary_guards(has_code, supports_vision=supports_vision),
+        *_result_budget(backend, context_window),
+    ]
+    if skills:
+        middleware.append(AssistantSkillsMiddleware(skills))
+    if memory_prompt:
+        from bisheng.linsight.domain.services.memory_turns import LinsightMemoryMiddleware
+
+        middleware.append(LinsightMemoryMiddleware(memory_prompt))
+    middleware.append(build_invalid_tool_call_repair_middleware(tools=tools, is_subagent=False))
+    graph = create_agent(
+        model=adapted, tools=tools, system_prompt=system_prompt, middleware=middleware, state_schema=DeepAgentState
+    )
+    # Same fuse floor as daily chat: the business turn budget must fire first.
+    floor = (int(getattr(conf, "max_model_turns", 115)) + _MAX_STATE_ONLY_REFUNDS) * 4 + 20
+    return graph.with_config(recursion_limit=max(int(getattr(conf, "max_steps", 500)), floor))
+
+
 def _workspace_file_tools(backend):
     """The framework's file middleware limited to ``_WORKSPACE_FILE_TOOLS``.
 

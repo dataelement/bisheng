@@ -1,0 +1,189 @@
+"""Opt-in live assistant acceptance; requires a dedicated tenant and prefixed apps.
+
+Set ASSISTANT_E2E_PROFILE to a private JSON profile described in the feature's
+validation/main-flow.md. Credentials are read from files, never printed.
+The suite changes only debugger contexts belonging to the supplied test app.
+"""
+
+import hashlib
+import json
+import os
+from pathlib import Path
+from uuid import uuid4
+
+import httpx
+import pytest
+import pytest_asyncio
+
+from test.e2e.helpers.api import assert_resp_200, assert_resp_error
+from test.e2e.helpers.auth import auth_headers
+
+pytestmark = pytest.mark.skipif(
+    not os.environ.get("ASSISTANT_E2E_PROFILE"), reason="live environment deferred; ASSISTANT_E2E_PROFILE is required"
+)
+PREFIX = "e2e-assistant-"
+
+
+@pytest_asyncio.fixture(scope="class", loop_scope="class")
+async def live():
+    profile = json.loads(Path(os.environ["ASSISTANT_E2E_PROFILE"]).read_text())
+    assert type(profile["tenant_id"]) is int and profile["tenant_id"] > 1
+    origin = profile["base_urls"][0].rstrip("/")
+    headers = {
+        role: {**auth_headers(Path(path).read_text().strip()), "X-Management-Tenant": str(profile["tenant_id"])}
+        for role, path in profile["token_files"].items()
+    }
+    journal = Path(os.environ.get("ASSISTANT_E2E_JOURNAL_DIR", "/tmp")) / (
+        PREFIX
+        + hashlib.sha256(f"{origin}:{profile['tenant_id']}:{profile['assistant_id']}".encode()).hexdigest()[:20]
+        + ".json"
+    )
+    async with httpx.AsyncClient(timeout=180) as client:
+        info = assert_resp_200(
+            await client.get(f"{origin}/api/v1/assistant/info/{profile['assistant_id']}", headers=headers["owner"])
+        )
+        assert info["name"].startswith(PREFIX), "Only explicitly prefixed test applications may be used"
+        owned = json.loads(journal.read_text()) if journal.exists() else []
+
+        async def cleanup():
+            remaining = []
+            for identifier in owned:
+                response = await client.delete(
+                    f"{origin}/api/v1/assistant/runtime/contexts/{identifier}", headers=headers["owner"]
+                )
+                body = response.json()
+                if body.get("status_code") not in (200, 10427):
+                    remaining.append(identifier)
+            owned[:] = remaining
+            journal.write_text(json.dumps(owned))
+            assert not remaining, "A previous owned debug context still needs cleanup"
+
+        await cleanup()
+
+        async def context(*, workflow_id=None, node_id=None):
+            body = (
+                {"workflow_id": workflow_id, "node_id": node_id, "debug": True}
+                if workflow_id
+                else {"assistant_id": profile["assistant_id"], "debug": True}
+            )
+            receipt = assert_resp_200(
+                await client.post(f"{origin}/api/v1/assistant/runtime/contexts", json=body, headers=headers["owner"])
+            )
+            owned.append(receipt["context_id"])
+            journal.write_text(json.dumps(owned))
+            status = assert_resp_200(
+                await client.get(
+                    f"{origin}/api/v1/assistant/runtime/contexts/{receipt['context_id']}", headers=headers["owner"]
+                )
+            )
+            assert status["state"] == "open"
+            return receipt["context_id"]
+
+        yield profile, client, origin, headers, context
+        await cleanup()
+
+
+@pytest.mark.asyncio(loop_scope="class")
+class TestAssistantRuntime:
+    async def test_retained_hidden_model_matches_collaborative_policy(self, live):
+        """AC-49, AC-50, AC-52: a collaborator retains the configured hidden model."""
+        profile, client, origin, headers, _ = live
+        params = {"assistant_id": profile["assistant_id"]}
+        owner = assert_resp_200(
+            await client.get(f"{origin}/api/v1/assistant/runtime/models", params=params, headers=headers["owner"])
+        )
+        collaborator = assert_resp_200(
+            await client.get(
+                f"{origin}/api/v1/assistant/runtime/models", params=params, headers=headers["collaborator"]
+            )
+        )
+        selected = str(profile["hidden_model_id"])
+        assert selected in {row["id"] for row in owner["candidates"]}
+        assert selected not in {row["id"] for row in collaborator["candidates"]}
+        assert collaborator["current"]["id"] == selected
+        assert collaborator["current"]["valid"] and not collaborator["current"]["visible"]
+
+    async def test_debug_upload_range_and_cross_node_authorization(self, live):
+        """AC-40, AC-42, AC-44, AC-56: owned bytes survive node changes; peers are refused."""
+        profile, client, origin, headers, create_context = live
+        identifier = await create_context()
+        uploaded = assert_resp_200(
+            await client.post(
+                f"{origin}/api/v1/assistant/runtime/contexts/{identifier}/attachments",
+                files={"file": (PREFIX + "original.txt", b"original bytes", "text/plain")},
+                headers=headers["owner"],
+            )
+        )
+        metadata = assert_resp_200(
+            await client.get(origin + uploaded["file_url"] + "/metadata", headers=headers["owner"])
+        )
+        assert metadata["content_hash"] == hashlib.sha256(b"original bytes").hexdigest()
+        allowed = await client.get(origin + uploaded["file_url"], headers={**headers["owner"], "Range": "bytes=0-7"})
+        assert allowed.status_code == 206 and allowed.content == b"original"
+        assert allowed.headers["content-range"] == "bytes 0-7/14"
+        denied = await client.get(origin + uploaded["file_url"] + "/metadata", headers=headers["collaborator"])
+        assert_resp_error(denied, 10427)
+        if len(profile["base_urls"]) < 2:
+            pytest.skip("cross-node proof requires two service addresses without a shared local volume")
+        second = profile["base_urls"][1].rstrip("/")
+        assert second != origin
+        content = await client.get(second + uploaded["file_url"], headers=headers["owner"])
+        assert content.status_code == 200 and content.content == b"original bytes"
+
+    async def test_real_model_delivers_and_overwrites_stable_file(self, live):
+        """AC-01, AC-35, AC-38, AC-41: verify bytes and stable IDs across real graph turns."""
+        import asyncio
+
+        import websockets
+
+        profile, client, origin, headers, create_context = live
+        identifier = await create_context()
+        filename = PREFIX + uuid4().hex[:8] + ".txt"
+        uri = (
+            origin.replace("https://", "wss://").replace("http://", "ws://")
+            + f"/api/v1/assistant/chat/{profile['assistant_id']}"
+        )
+        previous = None
+        async with websockets.connect(uri, additional_headers=headers["owner"], proxy=None, open_timeout=30) as socket:
+            for text in ("FIRST_CONTENT", "SECOND_CONTENT"):
+                prompt = (
+                    f"Use the file tools to write output/{filename} containing exactly {text}. Return the actual file."
+                )
+                if profile.get("require_executor"):
+                    prompt = f"Call bisheng_code_interpreter to write output/{filename} containing exactly {text}. Return the actual file."
+                await socket.send(
+                    json.dumps(
+                        {
+                            "flow_id": profile["assistant_id"],
+                            "chat_id": "",
+                            "chatHistory": [],
+                            "inputs": {"input": prompt, "context_id": identifier, "files": []},
+                        }
+                    )
+                )
+                frames, files = [], []
+                async with asyncio.timeout(180):
+                    while True:
+                        frame = json.loads(await socket.recv())
+                        frames.append(frame)
+                        assert frame.get("category") != "error", frame.get("message")
+                        files.extend(frame.get("files") or [])
+                        if frame.get("type") == "close":
+                            break
+                result = next(file for file in files if file["file_name"] == filename)
+                content = await client.get(origin + result["file_url"], headers=headers["owner"])
+                assert content.status_code == 200 and content.content.decode().strip() == text
+                assert hashlib.sha256(content.content).hexdigest() == result["content_hash"]
+                if previous is not None:
+                    assert (
+                        previous["file_id"] == result["file_id"] and previous["content_hash"] != result["content_hash"]
+                    )
+                    assert (
+                        await client.get(origin + previous["file_url"], headers=headers["owner"])
+                    ).content == content.content
+                if profile.get("require_executor"):
+                    assert any(
+                        frame.get("category") == "tool" and "bisheng_code_interpreter" in json.dumps(frame)
+                        for frame in frames
+                    )
+                previous = result
