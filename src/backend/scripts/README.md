@@ -2008,4 +2008,4 @@ python scripts/refresh_assistant_model_references.py --tenant-id 2
 python scripts/refresh_assistant_model_references.py --tenant-id 2 --apply
 ```
 
-默认只读；按租户分别执行。重复 apply 保持相同的业务引用集合，内部投影修订号可递增。中断/失败后重跑；不会回写业务配置。完整升级和回退步骤见 `features/v3.2.0-beta1/001-assistant-runtime-skills/model-reference-upgrade.md`。
+默认只读；按租户分别执行。重复 apply 保持相同的业务引用集合，内部投影修订号可递增。中断/失败后重跑；不会回写业务配置。完整升级和回退步骤见 `features/v3.2.0-beta1/004-assistant-runtime-skills/model-reference-upgrade.md`。

@@ -95,7 +95,7 @@ export default function ChatInput({ readOnly, v }) {
         }} /> : undefined}
         attachments={showUpload ? <InputFiles hideTrigger ref={inputFilesRef} v={v} showVoice={showVoice} accepts={assistant ? ASSISTANT_FILE_ACCEPT : accepts}
             uploadFile={assistant ? handleAssistantUpload : undefined}
-            disabled={readOnly || audioOpening || inputDisabled} size={bishengConfig?.uploaded_files_maximum_size || 50}
+            disabled={readOnly || audioOpening || inputDisabled} size={bishengConfig?.uploaded_files_maximum_size || (assistant ? 50 : 200)}
             onChange={files => {
                 if (files === null) { setFileUploading(true); return; }
                 setFileUploading(false); setFileCount(files.length); setChatFiles(files);

@@ -7,5 +7,7 @@ interface ModelSelectProps {
 }
 
 export default function ModelSelect({ assistantId, value, onChange }: ModelSelectProps) {
-    return <AssistantModelSelect scope={{ assistant_id: assistantId }} value={value} onChange={onChange} />;
+    return <div data-testid="assistant-model-select" data-selected={value != null && value !== '' ? 'true' : 'false'}>
+        <AssistantModelSelect scope={{ assistant_id: assistantId }} value={value} onChange={onChange} />
+    </div>;
 }

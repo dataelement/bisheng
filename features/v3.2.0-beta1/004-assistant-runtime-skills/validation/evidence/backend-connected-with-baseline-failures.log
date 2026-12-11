@@ -1,0 +1,37 @@
+........................................................................ [ 42%]
+.......F...............................................FF............... [ 84%]
+...........................                                        [100%]
+=================================== FAILURES ===================================
+E   AssertionError: assert {'deployment-...'output/r.md'} == {'keep.txt', 'output/r.md'}
+      
+      Extra items in the left set:
+      'deployment-keyring.json'
+      Use -v to get more diff
+/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/test/linsight/test_code_interpreter_root_relocation.py:69: AssertionError: assert {'deployment-...'output/r.md'} == {'keep.txt', 'output/r.md'}
+E   PermissionError: [Errno 1] Operation not permitted
+
+The above exception was the direct cause of the following exception:
+E   urllib3.exceptions.NewConnectionError: HTTPConnection(host='127.0.0.1', port=9000): Failed to establish a new connection: [Errno 1] Operation not permitted
+
+The above exception was the direct cause of the following exception:
+E   urllib3.exceptions.MaxRetryError: HTTPConnectionPool(host='127.0.0.1', port=9000): Max retries exceeded with url: /tmp-dir/f70f4ed3414f4d948a331815e128af21.csv (Caused by NewConnectionError("HTTPConnection(host='127.0.0.1', port=9000): Failed to establish a new connection: [Errno 1] Operation not permitted"))
+/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/.venv/lib/python3.11/site-packages/urllib3/util/retry.py:535: urllib3.exceptions.MaxRetryError: HTTPConnectionPool(host='127.0.0.1', port=9000): Max retries exceeded with url: /tmp-dir/f70f4ed3414f4d948a331815e128af21.csv (Caused by NewConnectionError("HTTPConnection(host='127.0.0.1', port=9000): Failed to establish a new connection: [Errno 1] Operation not permitted"))
+E   PermissionError: [Errno 1] Operation not permitted
+
+The above exception was the direct cause of the following exception:
+E   urllib3.exceptions.NewConnectionError: HTTPConnection(host='127.0.0.1', port=9000): Failed to establish a new connection: [Errno 1] Operation not permitted
+
+The above exception was the direct cause of the following exception:
+E   urllib3.exceptions.MaxRetryError: HTTPConnectionPool(host='127.0.0.1', port=9000): Max retries exceeded with url: /tmp-dir/f76d9674700c4c788839d823ca2792ee.csv (Caused by NewConnectionError("HTTPConnection(host='127.0.0.1', port=9000): Failed to establish a new connection: [Errno 1] Operation not permitted"))
+/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/.venv/lib/python3.11/site-packages/urllib3/util/retry.py:535: urllib3.exceptions.MaxRetryError: HTTPConnectionPool(host='127.0.0.1', port=9000): Max retries exceeded with url: /tmp-dir/f76d9674700c4c788839d823ca2792ee.csv (Caused by NewConnectionError("HTTPConnection(host='127.0.0.1', port=9000): Failed to establish a new connection: [Errno 1] Operation not permitted"))
+=============================== warnings summary ===============================
+.venv/lib/python3.11/site-packages/jieba/_compat.py:18
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/.venv/lib/python3.11/site-packages/jieba/_compat.py:18: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+    import pkg_resources
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED test/linsight/test_code_interpreter_root_relocation.py::test_snapshot_skips_hidden_and_pycache
+FAILED test/linsight/test_local_executor_continuity.py::test_local_files_survive_cleanup_and_followup[False]
+FAILED test/linsight/test_local_executor_continuity.py::test_local_files_survive_cleanup_and_followup[True]
+3 failed, 168 passed, 1 warning, 6 subtests passed in 13.43s

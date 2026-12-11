@@ -34,6 +34,13 @@ interface KnowledgeHomePageProps {
 }
 
 const categories: HomeCategory[] = ['all', 'department', 'created', 'joined'];
+/** Stable hooks for UI smoke scripts. */
+const KNOWLEDGE_HOME_TAB_TEST_IDS: Record<HomeCategory, string> = {
+  all: 'kspace-tab-all',
+  department: 'kspace-tab-department',
+  created: 'kspace-tab-created',
+  joined: 'kspace-tab-joined',
+};
 const categoryIcons = { department: Filled.Departure, created: Filled.Person, joined: Filled.Tag };
 const EMPTY_ACTIONS: KnowledgeSpaceAction[] = [];
 
@@ -186,9 +193,9 @@ export function KnowledgeHomePage({ enabled = true, category: controlledCategory
           disabled={!enabled}
         />
         {USE_PRODUCT_COMPONENTS ? <ProductButton type="button" color="primary" variant="solid" size="medium"
-          data-product-control disabled={!enabled} onClick={onCreateSpace}>
+          data-product-control disabled={!enabled} onClick={onCreateSpace} data-testid="kspace-create">
           <Outlined.Plus aria-hidden />{localize('com_knowledge.create_knowledge_space')}
-        </ProductButton> : <button type="button" className={styles.primaryButton} disabled={!enabled} onClick={onCreateSpace}>
+        </ProductButton> : <button type="button" className={styles.primaryButton} disabled={!enabled} onClick={onCreateSpace} data-testid="kspace-create">
           <Outlined.Plus aria-hidden />{localize('com_knowledge.create_knowledge_space')}
         </button>}
       </ModuleHomeHeader>
@@ -203,6 +210,7 @@ export function KnowledgeHomePage({ enabled = true, category: controlledCategory
               const Icon = key !== 'all' ? categoryIcons[key] : undefined;
               return {
                 key,
+                testId: KNOWLEDGE_HOME_TAB_TEST_IDS[key],
                 icon: Icon ? <Icon aria-hidden /> : undefined,
                 label: localize(`com_knowledge.home_next.${key}`),
                 badge: resolved ? results[key].length : undefined,

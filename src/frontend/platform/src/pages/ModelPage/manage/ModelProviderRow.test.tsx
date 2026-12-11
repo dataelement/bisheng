@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { locationContext } from '@/contexts/locationContext'
 import { ModelProviderRow, type ModelProvider } from './ModelProviderRow'
 
 const provider: ModelProvider = {
@@ -10,10 +11,12 @@ const provider: ModelProvider = {
 }
 afterEach(cleanup)
 
-function setup(overrides: Partial<React.ComponentProps<typeof ModelProviderRow>> = {}) {
+function setup(overrides: Partial<React.ComponentProps<typeof ModelProviderRow>> = {}, multiTenantEnabled = true) {
     const props = { data: provider, canManage: true, probing: false, onModel: vi.fn(),
         onToggle: vi.fn().mockResolvedValue(true), onVerify: vi.fn().mockResolvedValue(undefined), ...overrides }
-    render(<ModelProviderRow {...props} />)
+    render(<locationContext.Provider value={{ appConfig: { multiTenantEnabled } } as never}>
+        <ModelProviderRow {...props} />
+    </locationContext.Provider>)
     fireEvent.click(screen.getByRole('button', { name: 'Provider' }))
     return props
 }
@@ -74,6 +77,12 @@ describe('model provider list interactions', () => {
         expect(screen.queryByRole('button', { name: 'model.updateStatus' })).not.toBeInTheDocument()
         expect(screen.getByText('model.available')).toBeVisible()
         expect(screen.getByText('model.tenantSharedReadonly')).toBeVisible()
+    })
+
+    it('hides the shared-tenant tag on a single-tenant deployment', () => {
+        setup({ data: { ...provider, is_root_shared_readonly: true, tenant_name: 'Root' } }, false)
+        expect(screen.getByRole('button', { name: 'model.modelConfiguration' })).toBeDisabled()
+        expect(screen.queryByText('model.tenantSharedReadonly')).not.toBeInTheDocument()
     })
 
     it('shows an empty provider and allows collapsing it', () => {

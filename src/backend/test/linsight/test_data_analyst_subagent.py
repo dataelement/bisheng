@@ -24,7 +24,7 @@ def _code_interpreter(code: str) -> str:
     return ""
 
 
-@tool("search_knowledge_base")
+@tool("search_knowledge_bases")
 def _kb(query: str, knowledge_id: str) -> str:
     """Search the knowledge base."""
     return ""

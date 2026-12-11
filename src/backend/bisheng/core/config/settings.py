@@ -875,6 +875,21 @@ class VersionManagementConf(BaseModel):
     )
 
 
+class AgentKnowledgeSearchConf(BaseModel):
+    """Workstation agent knowledge search (F002, both daily and deep-research runs)."""
+
+    default_top_k: int = Field(default=10, ge=1, description="Chunks returned when the agent names no top_k")
+    max_top_k: int = Field(default=50, ge=1, description="Upper bound for a top_k the agent asks for")
+    rerank_candidate_size: int = Field(default=50, ge=1, description="Merged chunks sent to the rerank model")
+    tag_list_limit: int = Field(default=100, ge=1, description="Tags listed per knowledge base in the tool description")
+
+    @model_validator(mode="after")
+    def validate(self):
+        if self.default_top_k > self.max_top_k:
+            raise ValueError("default_top_k must be <= max_top_k")
+        return self
+
+
 class KnowledgeConf(BaseModel):
     """Knowledge Configure"""
 
@@ -887,6 +902,10 @@ class KnowledgeConf(BaseModel):
     version_management: VersionManagementConf = Field(
         default_factory=VersionManagementConf,
         description="Version Management Configure",
+    )
+    agent_search: AgentKnowledgeSearchConf = Field(
+        default_factory=AgentKnowledgeSearchConf,
+        description="Workstation agent knowledge search",
     )
 
     @property

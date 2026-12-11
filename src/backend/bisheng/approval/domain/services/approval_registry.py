@@ -50,7 +50,7 @@ class ApprovalRegistry:
         registry.register_preset(
             ApprovalScenarioPreset(
                 scenario_code="app_publish_request",
-                scenario_name="应用发布",
+                scenario_name="托管应用发布",
                 handler_key="app_publish_request",
                 # No condition fields: every release is approved the same way,
                 # there is no免审 branch to select (F055 INV-34).

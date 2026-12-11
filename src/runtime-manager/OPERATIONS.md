@@ -1,5 +1,7 @@
 # Vibe runtime v2：安装、离线材料与维护
 
+> 3.2.0-beta1 标准镜像自带默认环境并自动初始化，不再要求导入 runtime-profiles.json 或安装宿主隔离工具。Docker 源码构建也使用平台冻结的 profile；已冻结应用仍复用原镜像。下文涉及手工环境导入及宿主证明的内容仅供旧版本或高级运维参考。
+
 适用：F086 的 Docker 实现，F059 的 Kubernetes 执行器沿用同一 v2 控制合同。F114 本地实现已统一六动作与具体租户范围；真实部署 E2E、正式镜像发行及特性合入仍待完成，见 [F114 验证记录](../../features/v3.0.0/114-vibe-permission-actions/verification.md)。正式发行以通过 amd64、arm64 原生 CI 的镜像和目录产物为准。本开发分支的Docker主链路和双架构原生容器已验，完整验收和正式镜像发行仍未完成，见[F086真实记录](../../features/v3.0.0/086-vibe-runtime-delivery/live-validation.md)；下列完整安装步骤尚非客户现场安装证明。K8s 执行器继续由 F059 交付。
 
 ## 1. 服务与前置条件

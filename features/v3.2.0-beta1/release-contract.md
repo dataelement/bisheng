@@ -1,28 +1,41 @@
 # Release Contract — v3.2.0-beta1
 
-> **状态：需求发现和规格已确认；按用户授权修复三项设计问题，D2 复评 LGTM；已生成 111 条 QA 参考用例和 34 项任务，任务复评 LGTM；QA 用例待执行；本地部分 32 / 34 完成，真实环境 T003/T034 待验收。**  
-> 本文件登记当前这项需求的版本归属，不声称覆盖整个 3.2 beta1 PRD。全局约束以 [constitution.md](../../docs/constitution.md) 为准，已存在领域的归属和契约继续由原模块维护。  
-> 来源：[PRD 1–4](https://dataelem.feishu.cn/wiki/Q0eMwvCbXiP4BbkQkl3cLw51nRg) · [F001 discovery](001-assistant-runtime-skills/discovery.md)。
+> 本文件是版本级领域归属与全局约束的权威来源。
+> **所有 spec.md 在动笔前必须先阅读本文件。**
+> 3.2 beta1 的其它需求目前写在飞书「3.2 beta1」PRD 中，进入 SDD 时在此追加。
+> 助手 PRD 1–4 为 F004-assistant-runtime-skills（版本目录合并时由原独立编号 F001 顺延，AC 与范围不变）；本地部分 32/34 完成，真实环境验收进行中。
+
+---
 
 ## 表 1：领域对象归属
 
 | 领域对象 | Owner Feature | 说明 |
-| --- | --- | --- |
-| 助手应用的技能绑定与运行上下文扩展 | F001-assistant-runtime-skills | 扩展既有助手服务；不创建另一套助手管理 |
-| 工作流助手节点的技能、原件输入与交付变量扩展 | F001-assistant-runtime-skills | 扩展既有节点配置及执行；其他节点规则仍归原工作流模块 |
-| 助手会话/节点文件工作区与交付记录 | F001-assistant-runtime-skills | 负责助手侧分配、归属、文件分类、清理与稳定下载接线；复用已有存储能力 |
-| 助手技能绑定、工作区与逻辑文件指针三张新增表 | F001-assistant-runtime-skills | 技能绑定归来源应用租户；工作区/文件归执行会话租户；目标字段见 design §4.4，已声明 ORM，未执行真实环境建表 |
-| 助手配置模型的候选及历史选择兼容 | F001-assistant-runtime-skills | 收敛助手使用方式；模型注册、在线状态、用户可见范围仍归现有模型模块 |
-| 助手自动优化模型的配置兼容入口 | F001-assistant-runtime-skills | 保留 assistant_llm.auto_llm 原存储，仅移动界面；退休旧列表 slot 的兼容处理见 design 决策 2 |
+|---------|--------------|------|
+| 新手引导状态 | F001-onboarding-selfcheck | 引导是否完成、当前步骤 |
+| 自检运行与报告 | F001-onboarding-selfcheck | 运行编号、逐项结果、历史报告 |
+| 自检账号 `selfcheck_bot` | F001-onboarding-selfcheck | 创建、启用、停用；用户对象本身仍归用户模块 |
+| 检查项清单 | F001-onboarding-selfcheck | 检查项编号与验收用例编号的对应关系 |
+| Vibe 可信代码部署与默认环境初始化 | F003-vibe-deployment | 复用既有 app_runtime 环境/交付模型；取消默认 Docker 宿主证明依赖 |
+| 工作台知识库检索设置 | F002-unified-kb-search | agent 检索的默认条数、条数上限、rerank 候选池、标签展示上限（系统配置 `knowledges.agent_search`） |
+| 知识库 rerank 模型槽位 | F002-unified-kb-search | `knowledge_llm.rerank_model_id`；系统模型设置本身仍归 llm 模块 |
+
+---
+| 助手应用的技能绑定与运行上下文扩展 | F004-assistant-runtime-skills | 扩展既有助手服务；不创建另一套助手管理 |
+| 工作流助手节点的技能、原件输入与交付变量扩展 | F004-assistant-runtime-skills | 扩展既有节点配置及执行；其他节点规则仍归原工作流模块 |
+| 助手会话/节点文件工作区与交付记录 | F004-assistant-runtime-skills | 负责助手侧分配、归属、文件分类、清理与稳定下载接线；复用已有存储能力 |
+| 助手技能绑定、工作区与逻辑文件指针三张新增表 | F004-assistant-runtime-skills | 技能绑定归来源应用租户；工作区/文件归执行会话租户；目标字段见 design §4.4，已声明 ORM，未执行真实环境建表 |
+| 助手配置模型的候选及历史选择兼容 | F004-assistant-runtime-skills | 收敛助手使用方式；模型注册、在线状态、用户可见范围仍归现有模型模块 |
+| 助手自动优化模型的配置兼容入口 | F004-assistant-runtime-skills | 保留 assistant_llm.auto_llm 原存储，仅移动界面；退休旧列表 slot 的兼容处理见 design 决策 2 |
 | 技能实体、技能包和个人技能所有权 | 现有 Linsight 技能模块（本项只引用） | 本项保存/校验技能引用，不承担技能创建、更新和删除 |
 | 会话访问权限、模型可见范围、知识权限 | 各现有业务 Owner / permission.application | 本项经公开应用协议调用，不改统一权限底座 |
 
-非 Owner 仅引用或调用所属模块服务。新增表及字段已在本地代码声明，真实环境未迁移；不改变既有模型、技能或权限实体的 Owner。
+## 表 2：跨 Feature 不变量（INV-N）
 
-## 表 2：跨 Feature 不变量
+| ID | 不变量描述 | 涉及领域对象 | 来源 spec |
+|----|-----------|------------|---------|
+| INV-1 | 自检只能创建、修改、删除名称以 `selfcheck_` 开头的数据和自检账号自己的数据，不修改任何全局配置和真实用户的数据 | 自检运行 | F001 |
 
-| ID | 不变量描述 | 涉及对象 | 来源 |
-| --- | --- | --- | --- |
+---
 | INV-ASST-01 | 助手应用和助手节点统一底座后仍保留原提示词优先级、知识权限、记忆、节点业务能力及对外事件兼容 | 助手/节点/知识/记忆 | PRD 1 |
 | INV-ASST-02 | 技能仅显式配置后挂载，不继承工作台默认/自动启用；启动时按真实引用校验存在和启用状态；调用者无需技能可见权限 | 技能引用/运行身份 | PRD 2 |
 | INV-ASST-03 | 工作区按会话和助手应用/节点隔离，多轮及跨服务可恢复；输入原件与技能文件不能成为交付文件 | 工作区/交付记录 | PRD 2、4 |
@@ -31,29 +44,45 @@
 | INV-ASST-06 | 助手 OpenAI 兼容接口保持文字输出；工作流 API 在既有 files 字段交付；评测和全部助手开放 API 使用一次性工作区，助手 WebSocket 开放接口逐轮分配并清理，保留文字历史但不跨轮保留文件；平台/公开应用对话不属于该一次性场景 | API/评测/工作区 | PRD 2、4 |
 | INV-ASST-07 | 超长知识检索的完整转存和预览分页同步覆盖日常/深度研究；不借此改变两者其他能力或交付策略 | 检索/上下文预算 | PRD 1.3 |
 
-不变量为已确认范围的追溯索引，对应 AC 见 [F001 spec](001-assistant-runtime-skills/spec.md)；若与既有已确认契约有冲突，须在正式 spec/design 中显式列出影响并确认。
-
 ## 表 3：Feature 依赖图
 
-| Feature | 依赖 | 说明 |
-| --- | --- | --- |
-| F001-assistant-runtime-skills | 既有助手/工作流执行和发布适配 | 保留调用身份、事件与输出变量 |
-| F001-assistant-runtime-skills | Linsight agent_factory、WorkspaceBackend、context_budget、技能存储 | 复用底座能力，助手能力边界另行设计 |
-| F001-assistant-runtime-skills | 工作台 direct_attachments、模型候选及配置 | 统一附件处理/模型来源，不复制独立清单 |
-| F001-assistant-runtime-skills | chat_session / permission.application / MinIO | 会话鉴权、分布式文件持久化及清理 |
+| Feature | 依赖（必须先完成） | 说明 |
+|---------|-----------------|------|
+| F001-onboarding-selfcheck | 无 | — |
+| F002-unified-kb-search | 无（依赖 3.1 的 F004、F028，已发布） | — |
+| F003-vibe-deployment | 既有 F054/F086/F009 | 可信开发者与审批边界沿用确认方案，默认不管理宿主防火墙 |
+
+---
+| F004-assistant-runtime-skills | 既有助手/工作流执行和发布适配 | 保留调用身份、事件与输出变量 |
+| F004-assistant-runtime-skills | Linsight agent_factory、WorkspaceBackend、context_budget、技能存储 | 复用底座能力，助手能力边界另行设计 |
+| F004-assistant-runtime-skills | 工作台 direct_attachments、模型候选及配置 | 统一附件处理/模型来源，不复制独立清单 |
+| F004-assistant-runtime-skills | chat_session / permission.application / MinIO | 会话鉴权、分布式文件持久化及清理 |
 
 ## 已分配模块编码（MMMEE）
 
-本次不申请新模块号。F001 新增运行/技能/附件错误使用既有 `104` 助手模块，已登记编号及语义见 [design §6.1](001-assistant-runtime-skills/design.md)，已检查占用并同步三语。既有助手/工具/工作流/模型/Linsight/会话编码以 [constitution C5](../../docs/constitution.md#c5-error-code-convention) 和 `src/backend/bisheng/common/errcode/` 实际声明为准；新增错误文案同步三语。
+| 模块编码 (MMM) | 模块 | Owner Feature |
+|----------------|------|---------------|
+| 282 | 新手引导与系统自检（`common/errcode/selfcheck.py`，28201–28205） | F001-onboarding-selfcheck |
+| 104（既有模块扩展） | 助手运行/技能/附件（10426–10430） | F004-assistant-runtime-skills |
+
+---
 
 ## 变更历史
 
-| 日期 | 变更 | 影响 |
-| --- | --- | --- |
-| 2026-12-10 | 基于 beta1 8d91a3d309 建立 F001 需求发现契约草案 | 只登记 PRD 1–4；待确认，不代表实现完成 |
+| 日期 | 变更内容 | 影响范围 |
+|------|---------|---------|
+| 2026-12-09 | 新建；登记 F001 | F001 |
+| 2026-12-09 | F001 分配错误码模块 282 | F001 |
+| 2026-12-10 | 登记 F002；001 已合入发版线，本行起直接在发版线版本上追加 | F002 |
+
+| 2026-12-11 | 登记 F003 Vibe 部署简化；历史宿主隔离承诺按新规格调整，保留业务与数据保护 | F003 / F054 / F086 / F009 |
+| 2026-12-10 | 基于 beta1 8d91a3d309 建立 F004 需求发现契约草案 | 只登记 PRD 1–4；待确认，不代表实现完成 |
 | 2026-12-11 | 用户确认需求发现范围及建议口径，建立正式规格待确认稿 | 不更改范围；未开始设计和实现 |
-| 2026-12-11 | 按用户要求修复规格复评问题，明确助手 WebSocket 开放 API 逐轮一次性工作区及存量模型候选例外 | F001 AC-41、AC-42、AC-46、AC-51；评审通过后进入技术设计 |
+| 2026-12-11 | 按用户要求修复规格复评问题，明确助手 WebSocket 开放 API 逐轮一次性工作区及存量模型候选例外 | F004 AC-41、AC-42、AC-46、AC-51；评审通过后进入技术设计 |
 | 2026-12-11 | 技术设计登记三表、引用/工作区归属和拟用错误码 | 技术方案待设计确认，未实施 |
 | 2026-12-11 | 记录技术设计确认及本轮复评待修订状态 | 执行器回传/发布、技能路径/同名发现、文字工具协议存在设计缺口；本轮不更改业务不变量 |
 | 2026-12-11 | 用户授权修复三项设计问题，D2 复评 LGTM，生成 QA 和任务并复评通过 | 技术方案补齐统一回传、包路径/同名兼容和协议选择，补清公开上下文/租户清理接线；不改变七条业务不变量，尚未实施 |
-| 2026-12-11 | 本地实现与 D3 同步完成；32 项本地部分完成，真实基线/验收保留待办 | 七条不变量和已确认 AC 不变；未提交、未推送、未部署，证据见 F001 validation |
+| 2026-12-11 | 本地实现与 D3 同步完成；32 项本地部分完成，真实基线/验收保留待办 | 七条不变量和已确认 AC 不变；未提交、未推送、未部署，证据见 F004 validation |
+
+
+F004 实现与验证：[技术设计](004-assistant-runtime-skills/design.md)、[任务](004-assistant-runtime-skills/tasks.md)。真实验收在用户指定 109 独立部署进行，其它 Feature 数据和自检保护边界不变。

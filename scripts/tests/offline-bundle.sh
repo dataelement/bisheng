@@ -39,9 +39,19 @@ cat > "$TMP/bin/docker" <<'EOF'
 #!/bin/bash
 set -euo pipefail
 if [[ "$1" == pull ]]; then exit 0; fi
+if [[ "$1" == run ]]; then
+  printf 'example/runtime@sha256:%064d sha256:%064d\n' 1 2
+  exit 0
+fi
+if [[ "$1" == tag ]]; then
+  printf '%s\n' "$*" >> "$FAKE_DOCKER_LOG"
+  exit 0
+fi
 if [[ "$1" == image && "$2" == inspect ]]; then
   ref="${@: -1}"
   repo="${ref%:*}"
+  if [[ "$#" == 3 ]]; then exit 0; fi
+  if [[ "$4" == '{{.Id}}' ]]; then printf '%s\n' "$ref"; exit 0; fi
   if [[ "$4" == *RepoDigests* ]]; then
     if [[ "${FAKE_DIGESTS:-}" == none ]]; then exit 0; fi
     printf 'mirror.example/other@sha256:wrong\n'
@@ -90,6 +100,20 @@ PY
 tar -tf "$TMP/dist/bisheng-offline-3.1.0-amd64.tar" | grep -qx 'bisheng-offline-3.1.0-amd64/images.tar.zst'
 tar -tf "$TMP/dist/bisheng-offline-3.1.0-amd64.tar" | grep -qx 'bisheng-offline-3.1.0-amd64/docker.tar.gz'
 pass 'make-bundle records the matching RepoDigest and packs one image archive'
+
+printf '%s runtime-manager example/runtime-manager:v3.2.0-beta1\n' BISHENG_RUNTIME_MANAGER_IMAGE >> "$TMP/images.txt"
+PATH="$TMP/bin:$PATH" FAKE_DOCKER_LOG="$TMP/docker-calls" \
+  bash "$ROOT/scripts/make-bundle.sh" --version 3.2.0-beta1 --arch amd64 \
+  --images-file "$TMP/images.txt" --docker-dir "$TMP/docker" --out "$TMP/vibe" --compress zstd
+python3 - "$TMP/vibe/manifest-bisheng-offline-3.2.0-beta1-amd64.json" <<'PY'
+import json, sys
+images = json.load(open(sys.argv[1]))["images"]
+material = next(image for image in images if image["service"] == "vibe-material-0")
+assert material["ref"] == "bisheng-offline-runtime:" + f"{2:064d}"
+assert material["digest"] == "sha256:" + f"{1:064d}"
+PY
+grep -q 'tag sha256:.*bisheng-offline-runtime:' "$TMP/docker-calls" || fail 'runtime content alias missing'
+pass 'Vibe bundle automatically archives backend-declared runtime materials by content ID'
 
 if PATH="$TMP/bin:$PATH" FAKE_ARCH=linux/arm64 bash "$ROOT/scripts/make-bundle.sh" --version 3.1.0 --arch amd64 \
   --images-file "$TMP/images.txt" --docker-dir "$TMP/docker" --out "$TMP/arch" --compress zstd >"$TMP/arch.err" 2>&1; then

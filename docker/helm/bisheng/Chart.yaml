@@ -3,8 +3,8 @@ name: bisheng
 description: BiSheng standard platform, optional infrastructure, Vibe runtime and
   code sandbox
 type: application
-version: 0.2.0
-appVersion: 3.1.0
+version: 0.3.0
+appVersion: 3.2.0-beta1
 keywords:
 - bisheng
 - llm

@@ -3,6 +3,7 @@ import { RolesView } from "./RolesView";
 
 import { bsConfirm } from "@/components/bs-ui/alertDialog/useConfirm";
 
+import { locationContext } from "@/contexts/locationContext";
 import { userContext } from "@/contexts/userContext";
 import { getDepartmentChildrenApi } from "@/controllers/API/department";
 import {
@@ -39,6 +40,7 @@ export function useRolesController() {
   const { t } = useTranslation();
   const { user } = useContext(userContext);
   const isPlatformAdmin = user?.is_global_super === true || user?.role === "admin";
+  const { multiTenantEnabled } = useContext(locationContext).appConfig;
 
   const [roles, setRoles] = useState<ROLE[]>([]);
   const [total, setTotal] = useState(0);
@@ -258,7 +260,7 @@ export function useRolesController() {
     const description = t("system.roleDeleteDescription");
     bsConfirm({
       title: t("system.roleDeleteTitle", { name: item.role_name }),
-      desc: item.role_type === "global" ? (
+      desc: multiTenantEnabled && item.role_type === "global" ? (
         <>
           <span className="mb-2 block">{t("system.roleDeleteSharedScope")}</span>
           <span className="block">{description}</span>
@@ -398,6 +400,7 @@ export function useRolesController() {
     departmentId,
     setDepartmentId,
     isPlatformAdmin,
+    multiTenantEnabled,
     quota,
     setQuota,
     isMenuLoading,

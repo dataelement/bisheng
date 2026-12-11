@@ -148,7 +148,7 @@ class TestTheGateRefusesToHonourOne:
         registry.get_handler = AsyncMock(return_value=handler)
         route = SimpleNamespace(id=5, route_type=route_type, route_name="默认分支", flow_definition_id=None)
         scenario_repository = SimpleNamespace(
-            get_scenario_by_code=AsyncMock(return_value=SimpleNamespace(id=1, scenario_name="应用发布", enabled=True)),
+            get_scenario_by_code=AsyncMock(return_value=SimpleNamespace(id=1, scenario_name="托管应用发布", enabled=True)),
             list_route_rules=AsyncMock(return_value=[route]),
         )
         instance_repository = SimpleNamespace(

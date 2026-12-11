@@ -1,5 +1,9 @@
 # BiSheng 全新部署
 
+> 3.2.0-beta1 配套镜像内置 Vibe 默认环境，install.sh 自动准备当前架构镜像，后端迁移后自动登记环境。无需 catalog 文件、宿主隔离工具、descriptor 或证明。该行为需使用包含本次改动的成套镜像；旧 tag 不会因更新脚本自动获得能力。
+
+既有部署保留应用、密钥和默认环境，需成套更新镜像；曾安装宿主 timer 的节点须由运维先停用。具体步骤和回退要求见 [F003 升级手册](../features/v3.2.0-beta1/003-vibe-deployment/deployment.md)。
+
 2026-11-14验收说明：原入口逐项改密及重复部署已在192.168.106.166独立全栈验证，登录、知识文件上传下载检索、权限和Worker回归通过。验收增量镜像仅本地构建，未发布到现有标签；DM与完整交付待验。详见[验证记录](../features/v3.1.0-beta2/003-middleware-credential-security/verification.md#11-原入口逐项改密增量验收2026-11-1314)。Redis秘密文件降权读取由配套入口自动处理，不需要运维手工修改权限。
 
 联网电脑下载、拷贝至隔离服务器部署，使用统一 `deploy.sh download/install`，见[离线包部署使用说明](offline-install.md)。

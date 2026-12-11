@@ -34,7 +34,7 @@
   "license": "License",
   "permissions": "Permissions",
   "services": "Network services",
-  "forbidden": "Tenant administrator access is required",
+  "forbidden": "Administrator access is required",
   "delete": "Delete",
   "deleteConfirm": "Delete {{name}}? New installs and updates will stop. Installed plugins stop when the session expires or disconnects, and resume with their previous switches after reconnection. You can import the plugin again when needed.",
   "deleted": "Plugin deleted",

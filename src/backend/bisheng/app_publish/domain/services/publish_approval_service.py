@@ -224,10 +224,10 @@ async def submit(deployment, **kwargs: Any) -> ApprovalGateResult:
         result = await gate.request_or_pass(request)
     except ApprovalScenarioDisabledError as exc:
         raise AppApprovalScenarioDisabledError(
-            msg="本环境未启用「应用发布」审批场景, 无法提交发布",
+            msg="本环境未启用「托管应用发布」审批场景, 无法提交发布",
             details={"app_id": app_id, "scenario_code": SCENARIO_CODE, "reason": "scenario_disabled"},
             hints=[
-                "请管理员在审批中心启用「应用发布」场景后重试",
+                "请管理员在审批中心启用「托管应用发布」场景后重试",
                 "该提示与「运行环境容量不足」(16226) 无关, 不必等待资源",
             ],
         ) from exc
@@ -235,7 +235,7 @@ async def submit(deployment, **kwargs: Any) -> ApprovalGateResult:
         # The registry could not produce a handler. Impossible with the gate
         # built above, but a KeyError escaping as a 500 would hide the cause.
         raise AppApprovalScenarioDisabledError(
-            msg="「应用发布」审批场景未注册处理器",
+            msg="「托管应用发布」审批场景未注册处理器",
             details={"app_id": app_id, "scenario_code": SCENARIO_CODE, "reason": "handler_missing"},
         ) from exc
 

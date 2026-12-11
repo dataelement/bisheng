@@ -23,11 +23,14 @@ export default function SystemModelConfig({
   defaultTab,
   onBack,
   onTabChange,
+  embedded = false,
 }: {
   data: any;
   defaultTab?: string;
   onBack: () => void;
   onTabChange?: (tab: string) => void;
+  /** Embedded in the onboarding guide: no back arrow or page title. */
+  embedded?: boolean;
 }) {
   const { t } = useTranslation("model");
   const { user } = useContext(userContext) as any;
@@ -72,7 +75,7 @@ export default function SystemModelConfig({
     return tenants.find((row) => row.id === scope.scope_tenant_id) || null;
   }, [scope.scope_tenant_id, tenants]);
 
-  const { llmOptions, embeddings, asrModel } = useMemo(() => {
+  const { llmOptions, embeddings, asrModel, rerank } = useMemo(() => {
     const llmOptions = [];
     const embeddings = [];
     const asrModel = [];
@@ -117,14 +120,16 @@ export default function SystemModelConfig({
   return (
     <div className="px-2 py-4 size-full pb-20 relative overflow-y-auto">
       <div className="">
-        <div className="flex ml-6 items-center gap-x-3">
-          <Tooltip content={t("back", { ns: "bs" })} side="right">
-            <Button variant="ghost" size="icon" aria-label={t("back", { ns: "bs" })} onClick={onBack}>
-              <Outlined.ArrowLeft />
-            </Button>
-          </Tooltip>
-          <span>{t("model.systemModelSettings")}</span>
-        </div>
+        {!embedded && (
+          <div className="flex ml-6 items-center gap-x-3">
+            <Tooltip content={t("back", { ns: "bs" })} side="right">
+              <Button variant="ghost" size="icon" aria-label={t("back", { ns: "bs" })} onClick={onBack}>
+                <Outlined.ArrowLeft />
+              </Button>
+            </Tooltip>
+            <span>{t("model.systemModelSettings")}</span>
+          </div>
+        )}
         <div className="px-4">
           {activeTab !== "desktop" && (
             <ScopeBanner
@@ -145,6 +150,7 @@ export default function SystemModelConfig({
             items={[
               {
                 key: "workbench",
+                testId: "system-model-tab-workbench",
                 label: t("model.userSelectableModels"),
                 children: (
                   <WorkbenchModel
@@ -155,23 +161,27 @@ export default function SystemModelConfig({
               },
               {
                 key: "knowledge",
+                testId: "system-model-tab-knowledge",
                 label: t("model.knowledgeBaseModel"),
                 children: (
                   <KnowledgeModel
                     llmOptions={llmOptions}
                     embeddings={embeddings}
                     asrModel={asrModel}
+                    rerankModels={rerank}
                     onBack={onBack}
                   />
                 ),
               },
               {
                 key: "evaluation",
+                testId: "system-model-tab-evaluation",
                 label: t("model.evaluationModel"),
                 children: <EvaluationModel llmOptions={llmOptions} onBack={onBack} />,
               },
               {
                 key: "workflow",
+                testId: "system-model-tab-workflow",
                 label: t("model.workflowModel"),
                 children: <WorkflowModel llmOptions={llmOptions} onBack={onBack} />,
               },

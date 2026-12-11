@@ -349,14 +349,14 @@ export const LoginPage = ({ forceLocal = false }: LoginPageProps) => {
                             {(showLogin || returningToLogin) && (
                                 <div ref={loginFieldsRef} className={`grid content-start gap-3 ${returningToLogin ? "absolute inset-x-5 top-0 z-10 bg-background-login" : ""}`}>
                                     <div className="grid">
-                                        <Input size="large" id="email" ref={personIdRef} placeholder={t("login.account")} type="text" autoCapitalize="none" autoComplete="username" autoCorrect="off" />
+                                        <Input size="large" id="email" data-testid="login-username" ref={personIdRef} placeholder={t("login.account")} type="text" autoCapitalize="none" autoComplete="username" autoCorrect="off" />
                                     </div>
                                     <div className="grid">
-                                        <Input size="large" id="pwd" ref={pwdRef} placeholder={t("login.password")} type="password" onKeyDown={(e) => e.key === "Enter" && showLogin && handleLogin()} />
+                                        <Input size="large" id="pwd" data-testid="login-password" ref={pwdRef} placeholder={t("login.password")} type="password" onKeyDown={(e) => e.key === "Enter" && showLogin && handleLogin()} />
                                     </div>
                                     {showCaptcha && (
                                         <div className="flex items-center gap-4">
-                                            <Input size="large" type="text" ref={captchaRef} className="min-w-0 flex-1" placeholder={t("login.pleaseEnterCaptcha")} />
+                                            <Input size="large" type="text" ref={captchaRef} data-testid="login-captcha" className="min-w-0 flex-1" placeholder={t("login.pleaseEnterCaptcha")} />
                                             <img
                                                 src={"data:image/jpg;base64," + captchaData.captcha}
                                                 alt="captcha"
@@ -385,7 +385,7 @@ export const LoginPage = ({ forceLocal = false }: LoginPageProps) => {
                                             </a>
                                         )}
                                     </div>
-                                    <Button size="large" className="mt-4 md:[@media(min-height:752px)]:mt-8" disabled={isLoading} onClick={handleLogin}>
+                                    <Button size="large" className="mt-4 md:[@media(min-height:752px)]:mt-8" disabled={isLoading} onClick={handleLogin} data-testid="login-submit">
                                         {t("login.loginButton")}
                                     </Button>
                                     {appConfig.isPro && <LoginBridge oauthData={oauthData} onHasLdap={setHasLdap} />}

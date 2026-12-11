@@ -96,6 +96,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import json
 import os
 import shutil
 import time
@@ -326,8 +327,8 @@ class _RunExtras:
     def dress(self, event: dict) -> dict:
         """Add the tool display data to ``event`` in place; return the event for the hooks.
 
-        The returned event is ``event`` itself, or a copy that carries the complete
-        tool output when the stream's copy was truncated.
+        Hooks keep the complete output. Web frames carry complete source cards,
+        or the raw response when there are no cards, rather than broken JSON.
         """
         if event.get("type") != run_events.TOOL_CALL:
             return event
@@ -341,12 +342,31 @@ class _RunExtras:
         if meta:
             extra_info = {**meta, **extra_info}
             data["extra_info"] = extra_info
-        if data.get("status") != "end" or not extra_info.get("truncated"):
+        if data.get("status") != "end":
             return event
-        full = (getattr(self.mapper, "full_outputs", None) or {}).pop(str(data.get("call_id") or ""), None)
-        if full is None:
-            return event
-        return {**event, "data": {**data, "output": full}}
+        full = data.get("output")
+        if extra_info.get("truncated"):
+            full = (getattr(self.mapper, "full_outputs", None) or {}).pop(str(data.get("call_id") or ""), full)
+        for_hooks = {**event, "data": {**data, "output": full}}
+        if extra_info.get("tool_type") == "web":
+            from bisheng.workstation.domain.services.chat_service import _parse_tool_results
+
+            results = _parse_tool_results(full, str(data.get("name") or ""))
+            items = [results] if isinstance(results, dict) else results
+            if isinstance(items, list):
+                # The web card only reads source fields. Keep complete JSON on
+                # the stream instead of cutting a long snippet in mid-string.
+                sources = []
+                for item in items:
+                    if isinstance(item, str):
+                        item = {"title": item}
+                    if isinstance(item, dict) and any(item.get(key) for key in ("title", "name", "url")):
+                        sources.append({key: item[key] for key in ("title", "name", "url", "source") if key in item})
+                data["output"] = json.dumps(sources, ensure_ascii=False) if sources or not items else full
+            else:
+                data["output"] = full
+            data["extra_info"] = {**extra_info, "truncated": False}
+        return for_hooks
 
 
 _HOOK_FACTORIES: list[EventHookFactory] = []
@@ -579,8 +599,8 @@ class DirectRunner:
         turn.model = ctx.model_id
 
         mapper = StreamEventMapper(svid=ctx.run_id)
-        # The stream carries tool output cut at 8000 characters; the hooks (the
-        # answer row) get the complete output, as the legacy daily chat stores it.
+        # Hooks keep complete outputs; web frames project sources from them so
+        # the mapper's 8000-character cut cannot break the search-result JSON.
         mapper.full_outputs = {}
         extras = _RunExtras(mapper)
 

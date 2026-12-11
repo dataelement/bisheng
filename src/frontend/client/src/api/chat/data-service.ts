@@ -182,6 +182,7 @@ export function getUser(): Promise<t.TUser> {
       "role": role,
       "plugins": wm,
       "is_department_admin": Boolean(is_department_admin),
+      is_global_super: res.data.is_global_super === true,
       // Legacy union flag (kept for back-compat) + per-area scopes. Scoped keys
       // fall back to the legacy flag for roles saved before the split.
       "menu_approval_mode": Boolean(menu_approval_mode),

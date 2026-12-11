@@ -106,6 +106,8 @@ dependencies = [
     # Previously available transitively; the LangChain 1.x dependency graph no
     # longer pulls it in, but bisheng.user / sso_sync import it directly.
     "rsa>=4.9",
+    # Round-trip YAML: the setup guide edits system-config keys without losing comments.
+    "ruamel.yaml>=0.18,<0.19",
     "deepagents>=0.7.39,<0.8",
     "pypinyin>=0.55.0",
     "paramiko>=3.5.1,<4",

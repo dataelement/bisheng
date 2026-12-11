@@ -66,7 +66,7 @@
   --vnext-control-line-height: 22px;
   --vnext-letter-spacing: 0;
   --vnext-card-min-width: 300px;
-  --vnext-card-min-height: 126px;
+  --vnext-card-min-height: 140px;
   --vnext-card-padding: theme('spacing.4');
   --vnext-card-footer-row-gap: max(2px, calc(var(--vnext-geometry-8) - 4px));
   --vnext-space-icon-size: var(--vnext-geometry-36);

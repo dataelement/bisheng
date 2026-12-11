@@ -2,7 +2,7 @@
 
 ## 交付状态和前提
 
-这是 3.1.0 标准安装源码，包含正式初始化命令及运行协议变更。**本轮只完成代码与部署文件；配套镜像尚未构建，真实安装和双架构验收尚未执行。** 正式用户应使用包含 `files/image-set.json`、`files/runtime-catalog/catalog.json` 及锁文件的发行 Chart，不能将源码 Chart 配到旧版镜像。
+这是 3.2.0-beta1 标准安装源码，包含正式初始化命令及运行协议变更。**本轮为开发候选，配套正式镜像尚未发布，真实整套安装和双架构验收待执行。** 正式用户应使用包含 `files/image-set.json` 的发行 Chart，配套后端镜像内置运行环境清单及锁文件；不创建或挂载 official-catalog ConfigMap，不能将源码 Chart 配到旧版镜像。既有部署按 [F003 升级手册](../../../features/v3.2.0-beta1/003-vibe-deployment/deployment.md) 维护升级。
 
 运行前提：Kubernetes 1.28+、Helm 3.14+，Linux amd64 或 arm64 节点；支持实际执行 NetworkPolicy 的 CNI；API Server 能到达 Admission HTTPS Service。运维提供本集群 Pod/Service CIDR、DNS/API/内部平台访问范围，以及可用的持久存储。Chart 不安装存储驱动、不探测后宣称网络隔离成立、不修改节点 cgroup/磁盘。
 
@@ -77,7 +77,7 @@ runtime:
 ## 3. 安装和初始化
 
 ```bash
-helm upgrade --install demo ./bisheng-0.2.0.tgz \
+helm upgrade --install demo ./bisheng-0.3.0.tgz \
   --namespace demo --create-namespace -f company-values.yaml \
   --wait --wait-for-jobs --timeout 20m
 kubectl -n demo get pods,jobs
@@ -94,7 +94,7 @@ kubectl -n demo get pods,jobs
 
 初始化失败查看该 Job 日志并修复真实配置后重试；不要手工伪造完成标记。普通生产 API/Worker 不获得授权模型写权限。`bootstrap.timeoutSeconds/activeDeadlineSeconds` 决定有限等待，`helm --timeout` 应覆盖初始化和镜像拉取时间。
 
-官方运行目录来自发行包内固定文件，系统来源没有用户身份，升级只补缺项、不覆盖用户语言默认选择，不改已经冻结的应用组合。人工导入/选择全局运行环境仍走既有超管 API/CLI；本次不新增模板管理页面。
+官方运行目录来自配套后端镜像内固定数据，系统来源没有用户身份，升级只补缺项、不覆盖用户语言默认选择，不改已经冻结的应用组合。人工导入/选择全局运行环境仍走既有超管 API/CLI；本次不新增模板管理页面。
 
 ## 4. 外部依赖与混合部署
 
@@ -196,9 +196,9 @@ python scripts/verify_k8s_runtime.py --context company \
 
 ## 9. 维护者发行流程
 
-`python scripts/package_helm.py --image-set release/image-set.json --catalog release/runtime-catalog --output dist/helm` 只打包 Chart，**不构建镜像、不访问集群**。清单 schema 1 需包含 release/source_revision、runtime_contract=2、gateway_sql_contract=2.0.0；images 必须覆盖平台、基础组件、Gateway、沙箱及全部 runtime/Helper，记录实际 digest、双架构和源码镜像相同 source_revision。catalog_images 必须完整覆盖官方目录的 runtime/preparer 材料。
+`python scripts/package_helm.py --image-set release/image-set.json --catalog release/runtime-catalog --output dist/helm` 只打包 Chart，**不构建镜像、不访问集群**。`--catalog` 是发行流水线校验输入，用户安装不需提供；image-set 的 execution_trust_model 必须为 trusted-code，runtime_catalog_registry 选择 cr/dockerhub 并写入 config.runtimeCatalogRegistry，backend/worker/linsight/beat 的 runtime_catalog_sha256 须与该输入一致。清单 schema 1 需包含 release/source_revision、runtime_contract=2、gateway_sql_contract=2.0.0；images 必须覆盖平台、基础组件、Gateway、沙箱及全部 runtime/Helper，记录实际 digest、双架构和源码镜像相同 source_revision。catalog_images 必须完整覆盖官方目录的 runtime/preparer 材料。
 
-目录锁文件记录 schema_version=1、release、catalog_sha256；profiles 遵守 RuntimeProfileDefinition，包含 Python3.11、Node20、Static 双架构及合法默认引用。包带完整 image-set/catalog/本地子 Chart 并生成 SHA256 文件。CI 只做源码矩阵检查，使用明确的虚构 fixture，不发布伪造正式包。真实镜像来源、原生架构运行、隔离与持久化证据仍由正式发行流水线另行验证。
+目录锁文件记录 schema_version=1、release、catalog_sha256；profiles 遵守 RuntimeProfileDefinition，包含 Python3.11、Node20、Static 双架构及合法默认引用。包带完整 image-set/本地子 Chart，catalog 随后端镜像交付 并生成 SHA256 文件。CI 只做源码矩阵检查，使用明确的虚构 fixture，不发布伪造正式包。真实镜像来源、原生架构运行、隔离与持久化证据仍由正式发行流水线另行验证。
 
 发行脚本还要求 image-set 的 source_revision 等于当前 Git HEAD，且镜像/Chart 源码干净；目录按随包 RuntimeProfileDefinition JSON Schema 校验。打包工具依赖 PyYAML 和 jsonschema。测试内虚构清单只验证拒绝/归档路径，不能作为正式镜像证据。
 

@@ -1,12 +1,7 @@
 """Resolve immutable user tag selections into index-level retrieval scope."""
 
-from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.errcode.tag import TagNotExistError
 from bisheng.knowledge.domain.repositories.knowledge_space_tag_repository import KnowledgeSpaceTagRepository
-from bisheng.knowledge.domain.services.knowledge_file_visibility_service import (
-    IndexFilter,
-    KnowledgeFileVisibilityService,
-)
 
 
 class KnowledgeSpaceTagFilterService:
@@ -18,11 +13,41 @@ class KnowledgeSpaceTagFilterService:
             if not await self.repository.tag_belongs_to_space(space_id, tag_id):
                 raise TagNotExistError()
 
-    async def build_index_prefilter(self, space_id: int, tag_id: int, login_user: UserPayload) -> IndexFilter:
-        # Validate again at retrieval time: tags may be deleted after tool creation.
-        await self.validate_selection({space_id: tag_id})
-        file_ids = await self.repository.list_tagged_file_ids(space_id, tag_id)
-        if not file_ids:
-            return IndexFilter(strategy="empty")
-        visibility = KnowledgeFileVisibilityService(request=None, login_user=login_user)
-        return await visibility.build_index_prefilter(space_id, candidate_file_ids=file_ids)
+    async def resolve_candidate_file_ids(
+        self,
+        kb_id: int,
+        tag_names: list[str] | None = None,
+        mode: str = "ANY",
+        selected_tag_id: int | None = None,
+    ) -> list[int] | None:
+        """Files of one knowledge base a search may cover, or None for no tag limit.
+
+        The pinned tag always applies; the agent's tags can only narrow it (AC-15).
+        An empty list means the tags match no file (AC-16).
+        """
+        scopes: list[set[int]] = []
+        if selected_tag_id is not None:
+            try:
+                await self.validate_selection({kb_id: selected_tag_id})
+                scopes.append(set(await self.repository.list_tagged_file_ids(kb_id, selected_tag_id)))
+            except TagNotExistError:
+                # Deleted mid-task: never widen to the whole space.
+                scopes.append(set())
+        names = list(dict.fromkeys(name.strip() for name in tag_names or [] if name and name.strip()))
+        if names:
+            ids_by_name = await self.repository.tag_ids_by_name(kb_id, names)
+            per_name: list[set[int]] = []
+            for name in names:
+                files: set[int] = set()
+                for tag_id in ids_by_name.get(name, []):
+                    files.update(await self.repository.list_tagged_file_ids(kb_id, tag_id))
+                per_name.append(files)
+            scopes.append(set.intersection(*per_name) if mode.upper() == "ALL" else set.union(*per_name))
+        if not scopes:
+            return None
+        return sorted(set.intersection(*scopes))
+
+    async def list_available_tags(self, kb_id: int, limit: int) -> tuple[list[str], int]:
+        """Tag names to advertise for one knowledge base, and how many were left out."""
+        names = [name for name, _ in await self.repository.count_tag_links(kb_id)]
+        return names[:limit], max(len(names) - limit, 0)

@@ -60,7 +60,6 @@ from bisheng.linsight.domain.services.workspace_backend import (
     copy_workspace_prefix,
     workspace_prefix_for,
 )
-from bisheng.tool.domain.services.tool import ToolServices
 from bisheng_langchain.gpts.tools.code_interpreter.local_run_registry import release_local_run
 from bisheng_langchain.linsight.const import TaskStatus
 from bisheng_langchain.linsight.event import BaseEvent, ExecStep, GenerateSubTask, NeedUserInput, TaskEnd, TaskStart
@@ -1224,20 +1223,9 @@ class LinsightWorkflowTask:
             await self._provision_session_skills(session_model)
             tools = await self._generate_tools(session_model)
             try:
-                # Rebuild the SAME tool set the parked graph had — INCLUDING the C4
-                # knowledge whitelist. The fresh/continue paths gate SearchKnowledgeBase
-                # with allowed_knowledge_ids; resume MUST pass the same set, otherwise
-                # (a) the resumed graph's tool topology diverges from the parked one, and
-                # (b) the knowledge tool is rebuilt UNGATED (allowed_knowledge_ids=None),
-                # bypassing the C4 whitelist — which since design #1 also leaks into the
-                # researcher subagent's tool subset.
-                allowed_knowledge_ids = await self._resolve_allowed_knowledge_ids(session_model)
-                linsight_tools = await ToolServices.init_linsight_tools(
-                    root_path=self.file_dir,
-                    allowed_knowledge_ids=allowed_knowledge_ids,
-                    login_user=await self._knowledge_search_user(session_model, allowed_knowledge_ids),
-                )
-                tools.extend(linsight_tools)
+                # Rebuild the SAME tool set the parked graph had, the knowledge tool
+                # and its whitelist included (F002: one builder for all three paths).
+                tools.extend(await self._build_task_knowledge_tool(session_model))
                 # Rebuild on the SAME thread_id with a durable checkpointer so the
                 # parked interrupt checkpoint is located (design §4.4).
                 agent = await self._create_agent(session_model, tools, checkpointer=make_checkpointer())
@@ -1346,13 +1334,7 @@ class LinsightWorkflowTask:
             await self._provision_session_skills(session_model)
             tools = await self._generate_tools(session_model)
             try:
-                allowed_knowledge_ids = await self._resolve_allowed_knowledge_ids(session_model)
-                linsight_tools = await ToolServices.init_linsight_tools(
-                    root_path=self.file_dir,
-                    allowed_knowledge_ids=allowed_knowledge_ids,
-                    login_user=await self._knowledge_search_user(session_model, allowed_knowledge_ids),
-                )
-                tools.extend(linsight_tools)
+                tools.extend(await self._build_task_knowledge_tool(session_model))
                 agent = await self._create_agent(session_model, tools, checkpointer=make_checkpointer())
                 self._check_termination()
                 await self._drive_continue(agent, session_model, question)
@@ -1518,16 +1500,9 @@ class LinsightWorkflowTask:
             self.llm = await self._get_round_llm(session_model)
             tools = await self._generate_tools(session_model)
             try:
-                # Build Tool List. The knowledge tool is gated by the user's
-                # accessible-KB whitelist (C4) so the model cannot search a KB/file
-                # it has no access to.
-                allowed_knowledge_ids = await self._resolve_allowed_knowledge_ids(session_model)
-                linsight_tools = await ToolServices.init_linsight_tools(
-                    root_path=self.file_dir,
-                    allowed_knowledge_ids=allowed_knowledge_ids,
-                    login_user=await self._knowledge_search_user(session_model, allowed_knowledge_ids),
-                )
-                tools.extend(linsight_tools)
+                # Build Tool List. The knowledge tool only searches the bases the
+                # user selected (its whitelist); file permission is checked per search.
+                tools.extend(await self._build_task_knowledge_tool(session_model))
                 # Create agent (deepagents CompiledStateGraph, F035 §2.1).
                 # Durable Redis checkpointer (same as the resume path) so a HITL
                 # interrupt parked here is locatable on resume — which rebuilds the
@@ -2108,6 +2083,62 @@ class LinsightWorkflowTask:
                 await self._state_manager.set_session_version_info(session_model)
         return result
 
+    async def _run_citation_scope(self, session_model: LinsightSessionVersion):
+        """F069: one citation scope per run, shared by the knowledge tool and the agent.
+
+        Created on first use in a run (fresh / resume / continue) and hydrated from
+        Redis so the completion audit still knows the sources seen before a park or
+        a worker restart. P1 contract: the system setting decides for a NEW session;
+        a session that already has a handle table keeps the contract pinned in it
+        (scope.load reads meta:enabled), so a resume / follow-up after a switch
+        flip never changes contract mid-way (design decision 6).
+        """
+        scope = getattr(self, "_citation_scope", None)
+        if scope is not None and scope.svid == session_model.id:
+            return scope
+        from bisheng.citation.domain.services.linsight_citation_scope import LinsightCitationScope
+
+        try:
+            handles_enabled = bool((await settings.aget_linsight_conf()).citation_handles_enabled)
+        except Exception:
+            logger.opt(exception=True).warning("citation_handles_enabled lookup failed; defaulting to on")
+            handles_enabled = True
+        scope = LinsightCitationScope(
+            svid=session_model.id, session_id=session_model.session_id, enabled=handles_enabled
+        )
+        await scope.load()
+        await scope.pin_contract()
+        self._citation_scope = scope
+        return scope
+
+    async def _build_task_knowledge_tool(self, session_model: LinsightSessionVersion) -> list:
+        """The workstation knowledge search tool for this run, or [] with nothing selected (F002).
+
+        The same builder as daily chat: the selected bases are the whitelist, the
+        pinned tag scopes the search, and the run's citation scope numbers the hits.
+        Images are read by KbImageViewMiddleware, so no image registry is passed.
+        """
+        from bisheng.citation.domain.services.citation_prompt_helper import CitationRegistryCollector
+        from bisheng.common.constants.enums.telemetry import ApplicationTypeEnum
+        from bisheng.workstation.domain.services.chat_service import (
+            _build_knowledge_search_tool,
+            _knowledge_bases_info,
+        )
+
+        kbs = await self._resolve_user_knowledge_bases(session_model)
+        info = _knowledge_bases_info(kbs, getattr(session_model, "knowledge_space_tag_filters", None))
+        login_user = await self._knowledge_search_user(session_model, {str(kb["id"]) for kb in info})
+        if not info or login_user is None:
+            return []
+        tool = await _build_knowledge_search_tool(
+            info,
+            login_user,
+            CitationRegistryCollector(),
+            citation_scope=await self._run_citation_scope(session_model),
+            app_type=ApplicationTypeEnum.LINSIGHT,
+        )
+        return [tool] if tool is not None else []
+
     async def _create_agent(self, session_model: LinsightSessionVersion, tools: list, checkpointer=None):
         """Create the deepagents-backed agent (F035 §2.1).
 
@@ -2130,26 +2161,7 @@ class LinsightWorkflowTask:
         self._has_code_interpreter = any(getattr(t, "name", None) == CODE_INTERPRETER_TOOL for t in tools)
 
         minio = await get_minio_storage()
-        # F069: one citation scope per run. Rebuilt on every _create_agent call
-        # (fresh / resume / continue) and hydrated from Redis so the completion
-        # audit still knows the sources seen before a park or a worker restart.
-        # P1 contract: the system setting decides for a NEW session; a session
-        # that already has a handle table keeps the contract pinned in it
-        # (scope.load reads meta:enabled), so a resume / follow-up after a switch
-        # flip never changes contract mid-way (design decision 6).
-        from bisheng.citation.domain.services.linsight_citation_scope import LinsightCitationScope
-
-        try:
-            handles_enabled = bool((await settings.aget_linsight_conf()).citation_handles_enabled)
-        except Exception:
-            logger.opt(exception=True).warning("citation_handles_enabled lookup failed; defaulting to on")
-            handles_enabled = True
-        citation_scope = LinsightCitationScope(
-            svid=session_model.id, session_id=session_model.session_id, enabled=handles_enabled
-        )
-        await citation_scope.load()
-        await citation_scope.pin_contract()
-        self._citation_scope = citation_scope
+        citation_scope = await self._run_citation_scope(session_model)
         unified = getattr(self, "_unified", None)
         if unified is not None:
             unified.bind_citation_scope(citation_scope)
@@ -2493,13 +2505,10 @@ class LinsightWorkflowTask:
             # this turn's question (the per-session checkpointer can't see earlier
             # daily/task turns — design §3.2).
             history_summary = await self._prior_context_for_run(session_model)
-            # F035 unified-resource: deepagents flow skips the SOP step where the
-            # knowledge list used to be injected, so resolve the user's KBs here
-            # (coarse: all org/personal KBs of the enabled type) and feed their ids
-            # to the agent — otherwise search_knowledge_base has no real id to use.
-            knowledge_block = await self._resolve_knowledge_block(session_model)
-            # First-message input: prior context + question + sop + file pointer block.
-            task_input = self._build_agent_input(session_model, file_list, history_summary, knowledge_block)
+            # First-message input: prior context + question + file pointer block. The
+            # selected knowledge bases are listed in the knowledge tool's own
+            # description (F002 decision 8), not here.
+            task_input = self._build_agent_input(session_model, file_list, history_summary)
             await self._stream_agent(agent, task_input, session_model)
 
         try:
@@ -2542,15 +2551,12 @@ class LinsightWorkflowTask:
         session_model: LinsightSessionVersion,
         file_list,
         history_summary: str | None = None,
-        knowledge_block: str | None = None,
     ) -> dict:
         """Assemble the first-message input for the deepagents graph.
 
         LangGraph agents take ``{"messages": [...]}``. We seed the user turn with
         the prior conversation context (F035 Track J, by chat_id) + question; the
-        file pointer block (offload-first, design §9) and the available
-        knowledge-base list (so ``search_knowledge_base`` has real ids) are
-        appended when present. The deepagents kernel plans the todo清单 from this
+        file pointer block (offload-first, design §9) is appended when present. The deepagents kernel plans the todo清单 from this
         seed during astream.
         """
         # Lead with the current-time block so the agent is time-aware. Placing it
@@ -2561,7 +2567,7 @@ class LinsightWorkflowTask:
             parts.append(history_summary)
         if session_model.question:
             # Header the question like every other block (# 当前时间 / # 可用文件 /
-            # # 可用知识库 / # 前情回顾) so it is clearly delimited from the time
+            # # 前情回顾) so it is clearly delimited from the time
             # block above it instead of bleeding into it.
             parts.append(f"# 用户问题\n{session_model.question}")
         if file_list:
@@ -2571,10 +2577,6 @@ class LinsightWorkflowTask:
             # mangling the pointer block the model has to parse.
             files_block = "\n".join(file_list) if isinstance(file_list, list | tuple) else str(file_list)
             parts.append(f"\n# 可用文件\n{files_block}")
-        if knowledge_block:
-            parts.append(
-                f"\n# 可用知识库(用 search_knowledge_base 检索,knowledge_id 用下方括号内的 id)\n{knowledge_block}"
-            )
         content = "\n".join(parts) if parts else (session_model.question or "")
         return {"messages": [{"role": "user", "content": content}]}
 
@@ -2585,11 +2587,10 @@ class LinsightWorkflowTask:
         selected organization-KB ids + knowledge-space ids — NOT every KB of a
         coarse type. The deprecated ``org_knowledge_enabled`` /
         ``personal_knowledge_enabled`` booleans are intentionally NOT consulted
-        here; an empty id selection means the user picked none. Both the prompt
-        advertisement (``_resolve_knowledge_block``) and the tool gate
-        (``_resolve_allowed_knowledge_ids``) derive from this list, so what the
-        model is told it may search and what it is actually allowed to search stay
-        in lockstep.
+        here; an empty id selection means the user picked none. Both the
+        knowledge tool's advertised list and its whitelist derive from this list
+        (``_build_task_knowledge_tool``), so what the model is told it may search
+        and what it may actually search stay in lockstep.
         """
         from bisheng.knowledge.domain.models.knowledge import KnowledgeDao
 
@@ -2608,19 +2609,6 @@ class LinsightWorkflowTask:
             logger.warning(f"Failed to load selected knowledge bases {ids}: {e}")
             return []
 
-    async def _resolve_knowledge_block(self, session_model: LinsightSessionVersion) -> str | None:
-        """Render the user's accessible KBs into a prompt block advertising each
-        KB's id, so the agent's search_knowledge_base tool can target a real id."""
-        try:
-            kbs = await self._resolve_user_knowledge_bases(session_model)
-            if not kbs:
-                return None
-            knowledge_strs = await LinsightWorkbenchImpl.prepare_knowledge_list(kbs)
-            return "\n".join(knowledge_strs) if knowledge_strs else None
-        except Exception as e:
-            logger.warning(f"Failed to resolve knowledge block: {e}")
-            return None
-
     @staticmethod
     async def _knowledge_search_user(session_model: LinsightSessionVersion, allowed_knowledge_ids: set[str]):
         """The user the knowledge tool searches as, or None when there is nothing to search."""
@@ -2631,24 +2619,6 @@ class LinsightWorkflowTask:
         return await UserPayload.init_login_user(
             user_id=session_model.user_id, user_name="", tenant_id=current_tenant_id.get()
         )
-
-    async def _resolve_allowed_knowledge_ids(self, session_model: LinsightSessionVersion) -> set[str]:
-        """Build the SearchKnowledgeBase whitelist (C4 permission isolation).
-
-        Allowed = the user-visible KB / knowledge-space ids (same source as the
-        prompt block). The tool refuses any id outside this set, so a
-        hallucinated/coaxed id can never reach another tenant's KB. Uploaded files
-        are NOT included: they are not searched through this tool — the agent reads
-        their parsed markdown from the workspace via ``read_file``.
-        """
-        allowed: set[str] = set()
-        try:
-            kbs = await self._resolve_user_knowledge_bases(session_model)
-            for kb in kbs:
-                allowed.add(str(kb.id))
-        except Exception as e:
-            logger.warning(f"Failed to resolve allowed knowledge ids: {e}")
-        return allowed
 
     @staticmethod
     def _unpack_stream_chunk(chunk):

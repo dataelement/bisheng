@@ -217,20 +217,20 @@ const CodeExecutorForm = ({ formData, onSubmit }) => {
                     onValueChange={handleExecutionModeChange}
                 >
                     <div className="flex items-center space-x-2">
-                        <RadioGroupItem value="local" id="execution-local" />
+                        <RadioGroupItem value="local" id="execution-local" data-testid="code-exec-mode-local" />
                         <Label htmlFor="execution-local">
                             {t('executionLocalLabel')}
                         </Label>
                     </div>
                     <div className="flex items-center space-x-2">
-                        <RadioGroupItem value="container" id="execution-container" />
+                        <RadioGroupItem value="container" id="execution-container" data-testid="code-exec-mode-container" />
                         <Label htmlFor="execution-container">
                             {t('executionContainerLabel')}{' '}
                             <AppHint content={t('executionContainerHint')} />
                         </Label>
                     </div>
                     <div className="flex items-center space-x-2">
-                        <RadioGroupItem value="e2b" id="execution-e2b" />
+                        <RadioGroupItem value="e2b" id="execution-e2b" data-testid="code-exec-mode-e2b" />
                         <Label htmlFor="execution-e2b">
                             {t('executionE2bLabel')}
                         </Label>
@@ -327,7 +327,7 @@ const CodeExecutorForm = ({ formData, onSubmit }) => {
                         {t('cancel', { ns: 'bs' })}
                     </Button>
                 </DialogClose>
-                <Button disabled={saving} onClick={handleSubmit}>
+                <Button disabled={saving} onClick={handleSubmit} data-testid="code-exec-save">
                     {t('save', { ns: 'bs' })}
                 </Button>
             </DialogFooter>

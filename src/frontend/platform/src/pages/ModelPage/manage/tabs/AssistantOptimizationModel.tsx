@@ -30,7 +30,7 @@ export function AssistantOptimizationModel({ options }: AssistantOptimizationMod
         } catch (cause) { showApiError(cause); }
         finally { setSaving(false); }
     };
-    return <section className="space-y-2">
+    return <section className="space-y-2" data-testid="system-model-assistant-optimization">
         <div className="bisheng-label">{t('model.assistantAutoOptimizationModel')}</div>
         <div className="flex items-center gap-4">
             <Select {...labels} className="min-w-0 flex-1" loading={loading} disabled={saving || Boolean(error)}

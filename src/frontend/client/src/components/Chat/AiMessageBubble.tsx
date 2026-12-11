@@ -730,6 +730,7 @@ function AssistantBubble({
                     raw text (which also leaks the private-use citation markers). */}
                 {!showWaiting && (hasAnswerBody || !message.error) && !(message.stopped && !regularContent) && (
                     <div
+                        data-testid="chat-answer"
                         className={cn(
                             "bs-mkdown message-content overflow-hidden break-words [word-break:break-all]",
                             knowledgeChatLayout

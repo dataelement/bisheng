@@ -111,7 +111,7 @@ class _MemoryObjectStore:
 
 
 @tool
-def search_knowledge_base(query: str, knowledge_id: str) -> str:
+def search_knowledge_bases(query: str, knowledge_id: str) -> str:
     """Search a knowledge base."""
     return "kb"
 
@@ -140,7 +140,7 @@ def user_selected_tool(text: str) -> str:
     return "ok"
 
 
-ALL_BUSINESS_TOOLS = [search_knowledge_base, web_search, bisheng_code_interpreter, memory_search, user_selected_tool]
+ALL_BUSINESS_TOOLS = [search_knowledge_bases, web_search, bisheng_code_interpreter, memory_search, user_selected_tool]
 OPEN_API = {"channel": "open_api_v2"}
 
 
@@ -234,7 +234,7 @@ async def test_unknown_profile_is_rejected(monkeypatch: pytest.MonkeyPatch, tmp_
     "tools,skills,memory_prompt",
     [
         ([], False, None),
-        ([search_knowledge_base], False, None),
+        ([search_knowledge_bases], False, None),
         ([web_search], False, None),
         ([bisheng_code_interpreter], True, None),
         ([memory_search], False, "MEMORY-BLOCK-F132"),
@@ -263,7 +263,7 @@ async def test_same_business_tools_in_both_profiles(
     # Prompt <-> tool lockstep on the direct prompt: a conditional tool is named
     # IFF it is bound.
     system_text = direct.system_texts[0]
-    for name in ("search_knowledge_base", "bisheng_code_interpreter", "data-analyst"):
+    for name in ("search_knowledge_bases", "bisheng_code_interpreter", "data-analyst"):
         bound = name in direct.bound_tool_names or (name == "data-analyst" and bisheng_code_interpreter in tools)
         assert (name in system_text) is bound, name
     # Skills (AC-45) and memory (AC-48) reach the model in both profiles.
@@ -271,7 +271,7 @@ async def test_same_business_tools_in_both_profiles(
         assert ("可用技能" in model.system_texts[0]) is skills
         assert ("MEMORY-BLOCK-F132" in model.system_texts[0]) is bool(memory_prompt)
     # Citation rules follow the same gate in both.
-    citable = search_knowledge_base in tools or web_search in tools
+    citable = search_knowledge_bases in tools or web_search in tools
     for model in (direct, planned):
         assert (agent_factory._LINSIGHT_CITATION_TAIL_ZH in model.system_texts[0]) is citable
 
@@ -384,7 +384,7 @@ def test_direct_prompt_follows_the_bound_tools(unattended):
     build = agent_factory._build_direct_system_prompt
     bare = build(set(FILE_TOOLS) | ({"ask_user"} if not unattended else set()), unattended=unattended)
     for name in (
-        "search_knowledge_base",
+        "search_knowledge_bases",
         "bisheng_code_interpreter",
         "export_docx",
         "export_pdf",
@@ -399,14 +399,14 @@ def test_direct_prompt_follows_the_bound_tools(unattended):
 
     full = build(
         set(FILE_TOOLS)
-        | {"search_knowledge_base", "bisheng_code_interpreter", "export_docx", "export_pdf", "check_html", "task"}
+        | {"search_knowledge_bases", "bisheng_code_interpreter", "export_docx", "export_pdf", "check_html", "task"}
         | ({"ask_user"} if not unattended else set()),
         skills_present=True,
         unattended=unattended,
         has_data_analyst=True,
     )
     for name in (
-        "search_knowledge_base",
+        "search_knowledge_bases",
         "bisheng_code_interpreter",
         "export_docx",
         "export_pdf",
