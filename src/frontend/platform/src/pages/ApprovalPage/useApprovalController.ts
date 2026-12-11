@@ -111,7 +111,8 @@ export function useApprovalController() {
   const activeConditionFields = useMemo(() => {
     // applicant_role is universal — every scenario supports identity-based routing.
     // Per PRD §5.4.4, all scenarios include 申请人身份 as a condition field.
-    const ALWAYS_INCLUDED = ["applicant_role"];
+    // applicant_user (named accounts) is universal too (v3.2 F004).
+    const ALWAYS_INCLUDED = ["applicant_role", "applicant_user"];
     const dedup = (arr: string[]) => arr.filter((v, i, self) => self.indexOf(v) === i);
     if (!selectedScenario) {
       return dedup([...ALWAYS_INCLUDED, ...Object.keys(CONDITION_FIELD_META)]);
@@ -122,10 +123,10 @@ export function useApprovalController() {
     const presetFields = preset?.condition_fields?.filter((f) => CONDITION_FIELD_META[f]) ?? [];
     return dedup([...ALWAYS_INCLUDED, ...presetFields]);
   }, [selectedScenario, presets]);
-  // Only a preset may withdraw the automatic approval option.
-  const allowPassRoute = useMemo(() => {
-    if (!selectedScenario) return true;
-    return !presets.find(preset => preset.scenario_code === selectedScenario.scenario_code)?.mandatory_approval;
+  // A preset may require a pass route to name who is exempt (app publish).
+  const passRequiresCondition = useMemo(() => {
+    if (!selectedScenario) return false;
+    return !!presets.find(preset => preset.scenario_code === selectedScenario.scenario_code)?.pass_requires_condition;
   }, [selectedScenario, presets]);
   // Approver source types allowed for the selected scenario (drives NodeDialog dropdown)
   const activeSourceTypes = useMemo<string[] | undefined>(() => {
@@ -545,7 +546,7 @@ export function useApprovalController() {
     handleAddScenario,
     routeDialog,
     activeConditionFields,
-    allowPassRoute,
+    passRequiresCondition,
     handleSaveRoute,
     flowDialog,
     handleSaveFlow,

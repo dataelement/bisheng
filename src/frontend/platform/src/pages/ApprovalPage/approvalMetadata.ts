@@ -51,6 +51,9 @@ export const CONDITION_FIELD_META: Record<string, ConditionFieldMeta> = {
     label: "approvalPage.condition.applicant_role",
     values: FIXED_ROLE_VALUES,
   },
+  applicant_user: {
+    label: "approvalPage.condition.applicant_user",
+  },
   menu_key: {
     label: "approvalPage.condition.menu_key",
     values: MENU_KEY_VALUES,
@@ -78,13 +81,20 @@ export const APPROVER_SOURCE_LABEL_KEYS: Record<string, string> = {
 export type TFn = (key: string, opts?: Record<string, string>) => string;
 
 export function conditionLabel(
-  matchConfig: { field?: string; value?: string } | null | undefined,
+  matchConfig: { field?: string; value?: string; user_names?: string[] } | null | undefined,
   t: TFn,
   roleNameMap: Record<string, string> = {},
 ): string {
   if (!matchConfig?.field) return "";
   const meta = CONDITION_FIELD_META[matchConfig.field];
   const fieldLabel = meta ? t(meta.label, { defaultValue: matchConfig.field }) : matchConfig.field;
+  if (matchConfig.field === "applicant_user") {
+    const names = matchConfig.user_names ?? [];
+    const shown = names.slice(0, 3).join(", ");
+    return names.length > 3
+      ? `${fieldLabel} = ${shown} ${t("approvalPage.andMoreUsers", { count: String(names.length) })}`
+      : `${fieldLabel} = ${shown}`;
+  }
   const value = matchConfig.value ?? "";
   if (!value) return fieldLabel;
   const staticMatch = FIXED_ROLE_VALUES.find((v) => v.value === value) ?? meta?.values?.find((v) => v.value === value);

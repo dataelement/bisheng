@@ -457,6 +457,28 @@ async def test_module_satisfies_the_approval_port():
 
     for name in ("assert_submittable", "submit", "cancel"):
         assert inspect.iscoroutinefunction(getattr(service, name)), f"{name} must be a coroutine function"
+    assert callable(service.dispatch)
+
+
+async def test_submit_asks_the_gate_to_hold_a_pass_outbox(
+    publish_db, app_factory, deployment_factory, approval_env, audit_sink, approval_notifications, super_admin_user
+):
+    """F004: a pass route must not start the release before record_version commits the version row."""
+    from bisheng.approval.domain.services.approval_gate import ApprovalGate
+
+    seen = []
+    original = ApprovalGate.request_or_pass
+
+    async def _spy(self, req):
+        seen.append(req)
+        return await original(self, req)
+
+    _, deployment = await _publishable(app_factory, deployment_factory)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(ApprovalGate, "request_or_pass", _spy)
+        await _service().submit(deployment)
+
+    assert [req.defer_dispatch for req in seen] == [True]
 
 
 async def test_cancel_routes_through_the_approval_module(monkeypatch):
