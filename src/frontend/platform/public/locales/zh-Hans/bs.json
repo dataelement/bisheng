@@ -2653,6 +2653,7 @@
     "systemRole": "系统角色",
     "condition": {
       "applicant_role": "申请人身份",
+      "applicant_user": "申请人账号",
       "menu_key": "申请菜单",
       "space_type": "知识空间类型"
     },
@@ -2764,7 +2765,9 @@
     "routeSectionHint": "从上到下依次校验",
     "routeTypeFlowFull": "进入审批流程",
     "routeTypePassFull": "无需审批，直接通过",
-    "routeTypeMandatoryHint": "该场景的每一次申请都必须经人工审批，不提供免审分支",
+    "routeTypePassNeedsCondition": "该场景的免审分支必须指定申请人账号或身份（不能是普通用户）",
+    "selectUsersWarning": "请选择至少一个用户",
+    "andMoreUsers": "等 {{count}} 人",
     "save": "保存",
     "scenarioSection": "审批场景",
     "selectFlow": "请选择流程",

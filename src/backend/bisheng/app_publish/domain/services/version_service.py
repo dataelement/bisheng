@@ -113,6 +113,8 @@ class ApprovalPort(Protocol):
 
     async def cancel(self, instance_id: int, *, reason: str = "") -> None: ...
 
+    def dispatch(self, outbox_id: int) -> None: ...
+
 
 class VersionService:
     """Version records. One INSERT path, one latch, no delete."""
@@ -201,6 +203,25 @@ class VersionService:
         await write_release_audit(
             AppReleaseAuditAction.VERSION_CREATED, deployment=deployment, version_no=version.version_no
         )
+        if decision == ApprovalGateDecision.PASS:
+            await write_release_audit(
+                AppReleaseAuditAction.AUTO_APPROVED,
+                deployment=deployment,
+                version_no=version.version_no,
+                metadata={"approval_instance_id": instance_id, "route_name": getattr(outcome, "route_name", None)},
+            )
+            # Only now are the version row and approval_instance_id committed,
+            # which is what the release execution reads.
+            try:
+                approval.dispatch(int(outcome.outbox_id))
+            except Exception:
+                # The version and the approved request are consistent; only the
+                # hand-off is missing. Leave the pending outbox for redispatch.
+                logger.exception(
+                    f"app_publish.auto_approved_dispatch_failed deployment_id={deployment.id} "
+                    f"instance_id={instance_id} outbox_id={getattr(outcome, 'outbox_id', None)}"
+                )
+            return version
         exceptional = decision == ApprovalGateDecision.EXCEPTION
         await write_release_audit(
             AppReleaseAuditAction.APPROVAL_EXCEPTION if exceptional else AppReleaseAuditAction.APPROVAL_CREATED,
