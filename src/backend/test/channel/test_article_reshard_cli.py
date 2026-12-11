@@ -92,3 +92,15 @@ async def test_cli_passes_batch_size_to_the_migration(monkeypatch):
     assert migration.call_args.kwargs["strategy"] == "split"
     assert migration.call_args.args == (es, 3)
     close.assert_awaited_once()
+
+
+def test_cli_returns_capacity_details_without_swallowing_preflight_failure(monkeypatch, capsys):
+    import json
+
+    from scripts.article_reshard_plan import MigrationError
+
+    details = {"nodes": [{"node_id": "source", "available_bytes": 10, "watermark_reserve_bytes": 20}]}
+    monkeypatch.setattr(entry, "run", AsyncMock(side_effect=MigrationError("low disk watermark", details=details)))
+    assert entry.main(["--run-id", "capacity-details"]) == 2
+    result = json.loads(capsys.readouterr().out)
+    assert result["mode"] == "error" and result["details"] == details

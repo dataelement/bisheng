@@ -6,6 +6,9 @@ From src/backend, export the same `config` as the running service:
     python scripts/repartition_channel_articles.py --status --run-id maintenance-20261127
 
 Default split uses native recovery/count/policy checks without reading bodies.
+Clone backup and split target start with zero replicas and auto-expansion off.
+After target verification, restore its source replica policy and wait for green
+before cutover. The backup stays read-only with zero replicas.
 Optional --verification full scans bodies, with --batch-size 100 by default.
 
 Default mode only inspects the cluster. Apply requires operators to stop and
@@ -103,14 +106,15 @@ def main(argv=None):
         output(asyncio.run(run(args)))
         return 0
     except MigrationError as exc:
-        output(
-            {
-                "mode": "error",
-                "code": exc.code,
-                "message": str(exc),
-                "recovery": "Keep writers stopped after any apply failure; inspect retained artifacts before recovery.",
-            }
-        )
+        result = {
+            "mode": "error",
+            "code": exc.code,
+            "message": str(exc),
+            "recovery": "Keep writers stopped after any apply failure; inspect retained artifacts before recovery.",
+        }
+        if exc.details is not None:
+            result["details"] = exc.details
+        output(result)
         return exc.code
     except Exception as exc:
         # External exceptions can contain credentials or source content; report only their type.
