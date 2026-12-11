@@ -239,6 +239,15 @@ class PublishPipelineService:
         package_service.check_upload_size(Path(package_path).stat().st_size)
 
         workdir = Path(tempfile.mkdtemp(prefix="bisheng-app-"))
+        # A first publish creates the draft before the checks that need its id
+        # (capability references, the structure gate, storing the packages, the
+        # admission gate). When one of them refuses, the draft this very call
+        # created is withdrawn again: otherwise it keeps the declared slug, the
+        # refusal carries no app_id, and the owner's corrected re-send is told
+        # "应用标识已被占用" by their own invisible draft.
+        draft_actor = None
+        stored_keys: list[str] = []
+        admitted = False
         try:
             extracted = package_service.safe_extract(Path(package_path), workdir / "src")
             validated = await validate_manifest(package_service.read_manifest_bytes(extracted.root))
@@ -287,12 +296,14 @@ class PublishPipelineService:
                     )
 
             if app is None:
+                draft_owner_actor = await resolve_app_actor(principal)
                 app_id = await cls._create_draft(
                     validated.manifest,
                     owner_user_id=owner_user_id,
                     tenant_id=tenant,
-                    actor=await resolve_app_actor(principal),
+                    actor=draft_owner_actor,
                 )
+                draft_actor = draft_owner_actor
 
             if validated.manifest.manifest_version == 2:
                 from bisheng.app_runtime.domain.repositories.runtime_delivery_repository import (
@@ -337,7 +348,9 @@ class PublishPipelineService:
                 # only the cloud service.
                 from bisheng.app_publish.domain.services import cloud_workbench_project
 
-                await cloud_workbench_project.store_workbench_package(project, app_id=app_id, version_id=version_id)
+                stored_keys.append(
+                    await cloud_workbench_project.store_workbench_package(project, app_id=app_id, version_id=version_id)
+                )
                 snapshot_path = cloud_workbench_project.repack_service(
                     extracted.root, project, workdir / "service-snapshot.tar.gz"
                 )
@@ -346,6 +359,7 @@ class PublishPipelineService:
                 # (a value in the project file is replaced, never trusted).
                 manifest_record = cloud_workbench_project.with_package_identity(validated.manifest, project)
             code_object_key = await package_service.store_package(snapshot_path, app_id=app_id, version_id=version_id)
+            stored_keys.append(code_object_key)
 
             deployment = AppDeployment(
                 release_notes=release_notes,
@@ -374,6 +388,12 @@ class PublishPipelineService:
                     )
                 await cls._assert_submittable(app_id)
                 await admission.insert(deployment)
+                # From here the deployment row references the draft: never withdraw it.
+                admitted = True
+        except Exception:
+            if draft_actor is not None and not admitted:
+                await cls._withdraw_draft(app_id, draft_actor, stored_keys)
+            raise
         finally:
             shutil.rmtree(workdir, ignore_errors=True)
 
@@ -447,6 +467,25 @@ class PublishPipelineService:
             actor=actor,
             kind=manifest.kind,
         )
+
+    @classmethod
+    async def _withdraw_draft(cls, app_id: str, actor, stored_keys: list[str]) -> None:
+        """Undo this call's first-publish draft after a refusal; the refusal itself still propagates.
+
+        Best effort by design: the caller re-raises the original error whatever
+        happens here, so a failed cleanup is logged and never replaces it.
+        """
+        from bisheng.app_runtime.domain.services.app_provision_service import AppProvisionService
+
+        if stored_keys:
+            try:
+                storage = await get_minio_storage()
+                for key in stored_keys:
+                    await storage.remove_object(bucket_name=package_service.APPS_BUCKET, object_name=key)
+            except Exception:
+                # Only storage space is at stake: no row references these keys once the draft is gone.
+                logger.exception("app_publish.accept could not remove refused objects app_id={}", app_id)
+        await AppProvisionService.discard_draft(app_id, actor)
 
     @classmethod
     async def _assert_submittable(cls, app_id: str) -> None:
