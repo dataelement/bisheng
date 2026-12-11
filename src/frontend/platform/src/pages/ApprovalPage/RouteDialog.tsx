@@ -5,45 +5,51 @@ import { useSelectLabels } from "@/components/bs-comp/formFields/useSelectLabels
 
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/bs-ui/dialog";
 
-import { type ApprovalFlowItem, type ApprovalRouteItem } from "@/controllers/API/approval";
+import { type ApprovalFlowItem, type ApprovalMatchConfig, type ApprovalRouteItem } from "@/controllers/API/approval";
 import { getRolesApi } from "@/controllers/API/user";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CONDITION_FIELD_META, normalizeApprovalRoles } from "./approvalMetadata";
+import { ApproverUserPicker } from "./components/ApproverUserPicker";
 
 interface RouteDialogProps {
   open: boolean;
   initial: Partial<ApprovalRouteItem>;
   flows: ApprovalFlowItem[];
   conditionFields: string[];
-  allowPassRoute?: boolean;
+  /** A pass route must name who is exempt: accounts, or a role other than regular user. */
+  passRequiresCondition?: boolean;
   onClose: () => void;
   onConfirm: (data: {
     route_name: string;
     route_type: string;
     flow_definition_id: number | null;
-    match_config: { field?: string; value?: string };
+    match_config: ApprovalMatchConfig;
   }) => void;
 }
 
-export function RouteDialog({ open, initial, flows, conditionFields, allowPassRoute = true, onClose, onConfirm }: RouteDialogProps) {
+export function RouteDialog({ open, initial, flows, conditionFields, passRequiresCondition = false, onClose, onConfirm }: RouteDialogProps) {
   const [name, setName] = useState(initial.route_name ?? "");
-  const [type, setType] = useState(!allowPassRoute && initial.route_type === "pass" ? "flow" : (initial.route_type ?? "flow"));
+  const [type, setType] = useState(initial.route_type ?? "flow");
   const [flowId, setFlowId] = useState(initial.flow_definition_id ? String(initial.flow_definition_id) : "");
   const [condField, setCondField] = useState(initial.match_config?.field ?? "");
   const [condValue, setCondValue] = useState(initial.match_config?.value ?? "");
+  const [userIds, setUserIds] = useState<number[]>(initial.match_config?.user_ids ?? []);
+  const [userNames, setUserNames] = useState<string[]>(initial.match_config?.user_names ?? []);
   const [systemRoles, setSystemRoles] = useState<{ value: string; label: string }[]>([]);
 
-  const dialogSnapshot = useRef({ initial, allowPassRoute });
-  dialogSnapshot.current = { initial, allowPassRoute };
+  const dialogSnapshot = useRef(initial);
+  dialogSnapshot.current = initial;
   useEffect(() => {
     if (open) {
-      const { initial, allowPassRoute } = dialogSnapshot.current;
+      const initial = dialogSnapshot.current;
       setName(initial.route_name ?? "");
-      setType(!allowPassRoute && initial.route_type === "pass" ? "flow" : (initial.route_type ?? "flow"));
+      setType(initial.route_type ?? "flow");
       setFlowId(initial.flow_definition_id ? String(initial.flow_definition_id) : "");
       setCondField(initial.match_config?.field ?? "");
       setCondValue(initial.match_config?.value ?? "");
+      setUserIds(initial.match_config?.user_ids ?? []);
+      setUserNames(initial.match_config?.user_names ?? []);
       // Load system roles for applicant_role condition values
       getRolesApi("")
         .then((res) => {
@@ -79,10 +85,17 @@ export function RouteDialog({ open, initial, flows, conditionFields, allowPassRo
           label: t(v.label, { defaultValue: v.value }),
         }));
   const hasEnumValues = allRoleValues.length > 0;
+  const byUser = condField === "applicant_user";
+  const conditionIncomplete = !!condField && (byUser ? !userIds.length : !condValue);
+  // Same rule as the backend's pass_route_is_unconditional (18119).
+  const passNeedsCondition = passRequiresCondition && type === "pass"
+    && (!condField || conditionIncomplete || (condField === "applicant_role" && condValue === "regular_user"));
 
   const handleFieldChange = (f: string) => {
     setCondField(f);
     setCondValue(""); // reset value when field changes
+    setUserIds([]);
+    setUserNames([]);
   };
 
   return (
@@ -104,7 +117,7 @@ export function RouteDialog({ open, initial, flows, conditionFields, allowPassRo
               <Select {...selectLabels} aria-label={t("approvalPage.matchConditionHint")} value={condField || '__none__'} className="min-w-0 flex-1"
                 options={[{ value: '__none__', label: t("approvalPage.noCondition") }, ...conditionFields.filter(Boolean).map(field => ({ value: field, label: CONDITION_FIELD_META[field] ? t(CONDITION_FIELD_META[field].label, { defaultValue: field }) : field }))]}
                 onChange={value => handleFieldChange(value === '__none__' ? '' : String(value ?? ''))} />
-              {condField && (
+              {condField && !byUser && (
                 <>
                   <span className="text-xs text-muted-foreground">=</span>
                   {hasEnumValues ? (
@@ -134,8 +147,11 @@ export function RouteDialog({ open, initial, flows, conditionFields, allowPassRo
                 </>
               )}
             </div>
-            {condField && !condValue && (
-              <p className="text-xs text-amber-500 dark:text-amber-400">{t("approvalPage.conditionValueWarning")}</p>
+            {byUser && (
+              <ApproverUserPicker value={userIds} names={userNames} onChange={(ids, names) => { setUserIds(ids); setUserNames(names); }} />
+            )}
+            {conditionIncomplete && (
+              <p className="text-xs text-amber-500 dark:text-amber-400">{t(byUser ? "approvalPage.selectUsersWarning" : "approvalPage.conditionValueWarning")}</p>
             )}
           </div>
 
@@ -143,10 +159,10 @@ export function RouteDialog({ open, initial, flows, conditionFields, allowPassRo
           <label className="block text-sm text-muted-foreground">
             {t("approvalPage.routeTypeLabel")}
             <Select {...selectLabels} aria-label={t("approvalPage.routeTypeLabel")} value={type} className="mt-1"
-              options={[...(allowPassRoute ? [{ value: 'pass', label: t("approvalPage.routeTypePassFull") }] : []), { value: 'flow', label: t("approvalPage.routeTypeFlowFull") }]}
+              options={[{ value: 'pass', label: t("approvalPage.routeTypePassFull") }, { value: 'flow', label: t("approvalPage.routeTypeFlowFull") }]}
               onChange={value => setType(String(value ?? 'flow'))} />
           </label>
-          {!allowPassRoute && <p className="text-xs text-muted-foreground">{t("approvalPage.routeTypeMandatoryHint")}</p>}
+          {passNeedsCondition && <p className="text-xs text-red-500 dark:text-red-400">{t("approvalPage.routeTypePassNeedsCondition")}</p>}
           {type === "flow" && (
             <label className="block text-sm text-muted-foreground">
               {t("approvalPage.bindFlow")}
@@ -164,12 +180,14 @@ export function RouteDialog({ open, initial, flows, conditionFields, allowPassRo
           <Button size="medium" variant="outlined" type="button" onClick={onClose} color="default">
             {t("approvalPage.cancel")}
           </Button>
-          <Button size="medium" variant="solid" type="button" disabled={!name.trim() || (type === "flow" && !flowId)} onClick={() =>
+          <Button size="medium" variant="solid" type="button" disabled={!name.trim() || (type === "flow" && !flowId) || (byUser && !userIds.length) || passNeedsCondition} onClick={() =>
               onConfirm({
                 route_name: name.trim(),
                 route_type: type,
                 flow_definition_id: type === "flow" && flowId ? Number(flowId) : null,
-                match_config: condField ? { field: condField, value: condValue } : {},
+                match_config: byUser
+                  ? { field: condField, user_ids: userIds, user_names: userNames }
+                  : condField ? { field: condField, value: condValue } : {},
               })
             } color="primary">
             {t("approvalPage.save")}

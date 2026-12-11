@@ -1,18 +1,10 @@
-"""A scenario declared mandatory admits no ``pass`` route (PRD-1 INV-34).
+"""On app publish a ``pass`` route must name who is exempt (v3.2 F004, revising INV-34).
 
-PRD-1 promises in three places that an application release cannot be exempted
-from review — RT-03 "平台不提供任何免审配置项", GOV-02 "不提供免审配置项", and
-INV-34 "不存在免审配置项". The approval centre is generic and offers a ``pass``
-route type to every scenario, so the promise has to be stated on the scenario
-and enforced, in two places:
-
-* the admin surface refuses to save such a route (18119), and
-* the gate refuses to honour one that reached the table by other means.
-
-The second is not redundant. A route row can arrive from a hand-run UPDATE or a
-restore of a backup taken before the refusal existed, and on this scenario the
-silent outcome — a release auto-approved and put online with nobody looking — is
-far worse than a request parked in the exception queue.
+The admin surface refuses an unconditional ``pass`` route on such a scenario
+(18119), and the gate treats one that reached the table by other means as no
+usable route. "Unconditional" means no condition, ``applicant_role=regular_user``
+(every user has it), or an ``applicant_user`` condition without users. Other
+scenarios keep their unconditional ``pass`` routes.
 """
 
 from __future__ import annotations
@@ -38,7 +30,7 @@ from bisheng.approval.domain.services.approval_scenario_admin_service import App
 from bisheng.common.errcode.approval import ApprovalScenarioForbidsPassRouteError
 from bisheng.core.context.tenant import get_current_tenant_id, set_current_tenant_id
 
-MANDATORY = "app_publish_request"
+MANDATORY = "app_publish_request"  # pass_requires_condition=True
 EXEMPTABLE = "menu_access_request"
 
 
@@ -82,8 +74,23 @@ async def _scenario(code: str) -> ApprovalScenario:
     )
 
 
-def _route_payload(route_type: str) -> dict:
-    return {"route_name": "默认分支", "route_type": route_type, "sort_order": 0, "match_config": {}}
+def _route_payload(route_type: str, match_config: dict | None = None) -> dict:
+    return {"route_name": "默认分支", "route_type": route_type, "sort_order": 0, "match_config": match_config or {}}
+
+
+ADMINS = {"field": "applicant_role", "value": "admin"}
+EVERYONE = {"field": "applicant_role", "value": "regular_user"}
+
+
+@pytest.fixture
+def eligible(monkeypatch):
+    async def _eligible(tenant_id, user_ids):
+        return tuple(uid for uid in user_ids if uid in {7, 8})
+
+    monkeypatch.setattr(
+        "bisheng.approval.domain.services.approval_scenario_admin_service.AppCandidateRepository.eligible_ids",
+        _eligible,
+    )
 
 
 class TestTheAdminSurfaceRefuses:
@@ -96,6 +103,44 @@ class TestTheAdminSurfaceRefuses:
             )
 
         assert await ApprovalScenarioRepository.list_route_rules(1, scenario.id) == []
+
+    async def test_a_pass_route_for_every_regular_user_is_refused(self, scenario_db):
+        scenario = await _scenario(MANDATORY)
+
+        with pytest.raises(ApprovalScenarioForbidsPassRouteError):
+            await ApprovalScenarioAdminService.create_route(
+                tenant_id=1, scenario_id=scenario.id, payload=_route_payload("pass", EVERYONE)
+            )
+
+    async def test_a_pass_route_naming_a_role_or_accounts_is_saved(self, scenario_db, eligible):
+        scenario = await _scenario(MANDATORY)
+
+        by_role = await ApprovalScenarioAdminService.create_route(
+            tenant_id=1, scenario_id=scenario.id, payload=_route_payload("pass", ADMINS)
+        )
+        by_account = await ApprovalScenarioAdminService.create_route(
+            tenant_id=1,
+            scenario_id=scenario.id,
+            payload=_route_payload("pass", {"field": "applicant_user", "user_ids": [7], "user_names": ["alice"]}),
+        )
+
+        assert by_role["route_type"] == "pass"
+        assert by_account["match_config"]["user_ids"] == [7]
+
+    async def test_clearing_the_condition_of_a_pass_route_is_refused(self, scenario_db):
+        """An update that sends only the condition is checked against the row's route type."""
+        scenario = await _scenario(MANDATORY)
+        created = await ApprovalScenarioAdminService.create_route(
+            tenant_id=1, scenario_id=scenario.id, payload=_route_payload("pass", ADMINS)
+        )
+
+        with pytest.raises(ApprovalScenarioForbidsPassRouteError):
+            await ApprovalScenarioAdminService.update_route(
+                tenant_id=1, route_rule_id=created["id"], payload={"match_config": {}}
+            )
+
+        still = await ApprovalScenarioRepository.get_route_rule(created["id"])
+        assert still.match_config == ADMINS
 
     async def test_a_flow_route_on_the_same_scenario_is_untouched(self, scenario_db):
         scenario = await _scenario(MANDATORY)
@@ -139,16 +184,22 @@ class TestTheAdminSurfaceRefuses:
 
 class TestTheGateRefusesToHonourOne:
     @staticmethod
-    def _gate(scenario_code: str, route_type: str) -> tuple[ApprovalGate, SimpleNamespace]:
+    def _gate(
+        scenario_code: str, route_type: str, match_config: dict | None = None
+    ) -> tuple[ApprovalGate, SimpleNamespace]:
         handler = SimpleNamespace(
             build_detail=AsyncMock(return_value={}),
             build_title=AsyncMock(return_value="某应用"),
         )
         registry = ApprovalRegistry.with_default_presets()
         registry.get_handler = AsyncMock(return_value=handler)
-        route = SimpleNamespace(id=5, route_type=route_type, route_name="默认分支", flow_definition_id=None)
+        route = SimpleNamespace(
+            id=5, route_type=route_type, route_name="默认分支", flow_definition_id=None, match_config=match_config or {}
+        )
         scenario_repository = SimpleNamespace(
-            get_scenario_by_code=AsyncMock(return_value=SimpleNamespace(id=1, scenario_name="托管应用发布", enabled=True)),
+            get_scenario_by_code=AsyncMock(
+                return_value=SimpleNamespace(id=1, scenario_name="托管应用发布", enabled=True)
+            ),
             list_route_rules=AsyncMock(return_value=[route]),
         )
         instance_repository = SimpleNamespace(
@@ -167,7 +218,7 @@ class TestTheGateRefusesToHonourOne:
         return gate, instance_repository
 
     @staticmethod
-    def _request(scenario_code: str) -> ApprovalGateRequest:
+    def _request(scenario_code: str, **extra) -> ApprovalGateRequest:
         return ApprovalGateRequest(
             tenant_id=1,
             scenario_code=scenario_code,
@@ -178,6 +229,7 @@ class TestTheGateRefusesToHonourOne:
             applicant_user_id=7,
             applicant_user_name="alice",
             payload_snapshot={},
+            **extra,
         )
 
     async def test_a_pass_route_does_not_auto_approve_a_release(self, monkeypatch):
@@ -192,7 +244,7 @@ class TestTheGateRefusesToHonourOne:
 
         created = instance_repository.create_instance.await_args.args[0]
         assert created.status == ApprovalInstanceStatus.EXCEPTION, (
-            "a pass route on a mandatory scenario must land in the exception queue, never come back approved"
+            "an unconditional pass route on app publish must land in the exception queue, never come back approved"
         )
         instance_repository.create_outbox.assert_not_awaited()
 
@@ -208,3 +260,32 @@ class TestTheGateRefusesToHonourOne:
         created = instance_repository.create_instance.await_args.args[0]
         assert created.status == ApprovalInstanceStatus.APPROVED
         instance_repository.create_outbox.assert_awaited()
+
+    async def test_a_named_pass_route_approves_a_release_and_holds_the_outbox_when_asked(self, monkeypatch):
+        monkeypatch.setattr(
+            "bisheng.approval.domain.services.approval_gate.AuditLogDao.ainsert_v2",
+            AsyncMock(),
+        )
+        dispatched = []
+        monkeypatch.setattr(ApprovalGate, "_dispatch_outbox_task", staticmethod(dispatched.append))
+        gate, instance_repository = self._gate(MANDATORY, "pass", ADMINS)
+
+        result = await gate.request_or_pass(self._request(MANDATORY, defer_dispatch=True))
+
+        created = instance_repository.create_instance.await_args.args[0]
+        assert created.status == ApprovalInstanceStatus.APPROVED
+        assert (result.decision, result.outbox_id, result.route_name) == ("pass", 13, "默认分支")
+        assert dispatched == [], "defer_dispatch leaves the outbox to the caller"
+
+    async def test_without_defer_dispatch_a_pass_route_dispatches_at_once(self, monkeypatch):
+        monkeypatch.setattr(
+            "bisheng.approval.domain.services.approval_gate.AuditLogDao.ainsert_v2",
+            AsyncMock(),
+        )
+        dispatched = []
+        monkeypatch.setattr(ApprovalGate, "_dispatch_outbox_task", staticmethod(dispatched.append))
+        gate, _ = self._gate(EXEMPTABLE, "pass")
+
+        await gate.request_or_pass(self._request(EXEMPTABLE))
+
+        assert dispatched == [13]

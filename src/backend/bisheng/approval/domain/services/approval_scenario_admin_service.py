@@ -11,10 +11,16 @@ from bisheng.approval.domain.models.approval_scenario import (
     ApprovalRouteRule,
     ApprovalScenario,
 )
+from bisheng.approval.domain.repositories.app_candidate_repository import AppCandidateRepository
 from bisheng.approval.domain.repositories.approval_query_repository import ApprovalQueryRepository
 from bisheng.approval.domain.repositories.approval_scenario_repository import ApprovalScenarioRepository
+from bisheng.approval.domain.services.approval_gate import pass_route_is_unconditional
 from bisheng.approval.domain.services.approval_registry import ApprovalRegistry
-from bisheng.common.errcode.approval import ApprovalFlowInUseByRoutesError, ApprovalScenarioForbidsPassRouteError
+from bisheng.common.errcode.approval import (
+    ApprovalFlowInUseByRoutesError,
+    ApprovalRouteConditionInvalidError,
+    ApprovalScenarioForbidsPassRouteError,
+)
 from bisheng.database.models.audit_log import AuditLogDao
 
 
@@ -152,24 +158,37 @@ class ApprovalScenarioAdminService:
         return [row.model_dump() for row in rows]
 
     @classmethod
-    async def _assert_route_type_allowed(cls, *, scenario_id: int, route_type: str | None) -> None:
-        """Refuse a ``pass`` route on a scenario whose preset declares it mandatory.
+    async def _assert_route_type_allowed(cls, *, scenario_id: int, route_type: str | None, match_config: dict) -> None:
+        """Refuse an unconditional ``pass`` route where the preset requires a condition.
 
-        Reached from both the create and the update path, because a branch that
-        cannot be created as ``pass`` is worth nothing if it can be switched to
-        ``pass`` afterwards.
-
-        An unknown scenario code is left alone: scenarios can be created by hand
-        with codes the registry never heard of, and those carry no such promise.
+        Callers pass the values the row will hold after the change, so that an
+        update touching only the condition cannot turn a named exemption into a
+        catch-all one. An unknown scenario code is left alone: hand-made
+        scenarios carry no such promise.
         """
-        if route_type != "pass":
+        if route_type != "pass" or not pass_route_is_unconditional(match_config):
             return
         scenario = await ApprovalScenarioRepository.get_scenario(scenario_id)
         if scenario is None:
             return
         preset = ApprovalRegistry.with_default_presets().get_preset(scenario.scenario_code)
-        if preset is not None and preset.mandatory_approval:
+        if preset is not None and preset.pass_requires_condition:
             raise ApprovalScenarioForbidsPassRouteError()
+
+    @staticmethod
+    async def _normalize_match_config(tenant_id: int, match_config: dict | None) -> dict:
+        """Check an ``applicant_user`` condition lists only valid users of this tenant (18121)."""
+        match_config = dict(match_config or {})
+        if match_config.get("field") != "applicant_user":
+            return match_config
+        try:
+            ids = list(dict.fromkeys(int(v) for v in match_config.get("user_ids") or []))
+        except (TypeError, ValueError):
+            raise ApprovalRouteConditionInvalidError() from None
+        if not ids or set(await AppCandidateRepository.eligible_ids(tenant_id, ids)) != set(ids):
+            raise ApprovalRouteConditionInvalidError()
+        match_config["user_ids"] = ids
+        return match_config
 
     @classmethod
     async def create_route(
@@ -181,7 +200,10 @@ class ApprovalScenarioAdminService:
         operator_user_id: int | None = None,
         operator_user_name: str | None = None,
     ):
-        await cls._assert_route_type_allowed(scenario_id=scenario_id, route_type=payload.get("route_type"))
+        match_config = await cls._normalize_match_config(tenant_id, payload.get("match_config"))
+        await cls._assert_route_type_allowed(
+            scenario_id=scenario_id, route_type=payload.get("route_type"), match_config=match_config
+        )
         row = await ApprovalScenarioRepository.create_route_rule(
             ApprovalRouteRule(
                 tenant_id=tenant_id,
@@ -190,7 +212,7 @@ class ApprovalScenarioAdminService:
                 route_type=payload["route_type"],
                 sort_order=int(payload.get("sort_order", 0)),
                 flow_definition_id=payload.get("flow_definition_id"),
-                match_config=payload.get("match_config") or {},
+                match_config=match_config,
             )
         )
         await cls._audit(
@@ -219,7 +241,16 @@ class ApprovalScenarioAdminService:
         row = await ApprovalScenarioRepository.get_route_rule(route_rule_id)
         if row is None or row.tenant_id != tenant_id:
             raise ValueError(f"route not found: {route_rule_id}")
-        await cls._assert_route_type_allowed(scenario_id=row.scenario_id, route_type=payload.get("route_type"))
+        match_config = (
+            await cls._normalize_match_config(tenant_id, payload["match_config"])
+            if "match_config" in payload
+            else (row.match_config or {})
+        )
+        await cls._assert_route_type_allowed(
+            scenario_id=row.scenario_id,
+            route_type=payload.get("route_type") or row.route_type,
+            match_config=match_config,
+        )
         if payload.get("route_name"):
             row.route_name = payload["route_name"]
         if payload.get("route_type"):
@@ -229,7 +260,7 @@ class ApprovalScenarioAdminService:
         if "flow_definition_id" in payload:
             row.flow_definition_id = payload["flow_definition_id"]
         if "match_config" in payload:
-            row.match_config = payload["match_config"] or {}
+            row.match_config = match_config
         if "enabled" in payload:
             row.enabled = bool(payload["enabled"])
         updated = await ApprovalScenarioRepository.update_route_rule(row)

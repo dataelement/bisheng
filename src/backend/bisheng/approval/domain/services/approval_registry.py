@@ -52,16 +52,12 @@ class ApprovalRegistry:
                 scenario_code="app_publish_request",
                 scenario_name="托管应用发布",
                 handler_key="app_publish_request",
-                # No condition fields: every release is approved the same way,
-                # there is no免审 branch to select (F055 INV-34).
+                # No payload condition fields. The admin page always offers
+                # ``applicant_role`` and ``applicant_user``; a ``pass`` route
+                # must use one of them to name who is exempt (v3.2 F004
+                # revises INV-34: no unconditional exemption).
                 condition_fields=[],
-                # ``condition_fields=[]`` alone does not deliver INV-34. It only
-                # removes the *conditions* a branch could match on; a catch-all
-                # branch set to ``pass`` needs none, so a tenant administrator
-                # could still turn every release into an auto-approval. PRD-1
-                # RT-03 / GOV-02 promise the opposite in three places ("不提供
-                # 免审配置项"), so the refusal has to be stated, not implied.
-                mandatory_approval=True,
+                pass_requires_condition=True,
                 # ``direct_user`` is what makes AC-19 reachable — without it a
                 # tenant administrator who reconfigures the approvers can never
                 # put a named person back, because the admin page builds its
