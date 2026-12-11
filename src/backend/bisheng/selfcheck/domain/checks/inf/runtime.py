@@ -332,6 +332,7 @@ _WORKER_ROLES = {
     "knowledge_ocr": "OCR",
     "workflow": "工作流",
     "celery": "通用任务",
+    "default": "通用任务",
     "min_worker": "合并部署的后台进程",
 }
 
@@ -377,8 +378,7 @@ async def workers_reach_services(ctx):
     if result["failed_nodes"]:
         return Outcome(
             "fail",
-            f"{_unreachable_text(urls, result)}。不再使用的服务请在「模型」或「系统配置」里删掉；"
-            "要用的服务请运维让这些后台进程所在的服务器能访问该地址（检查网络出口、DNS 和代理）。",
+            f"{_unreachable_text(urls, result)}。",
             node=",".join(result["failed_nodes"]),
         )
     return Outcome("pass", f"{len(result['nodes'])} 个 worker 节点都能访问 {len(urls)} 个外部地址")

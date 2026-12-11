@@ -834,7 +834,7 @@ async def test_inf_030_names_the_node_that_cannot_reach_a_service(ctx, settings,
 async def test_inf_030_groups_processes_under_the_address_and_names_the_model_service(ctx, settings, monkeypatch):
     """One host: name each process by its role; list the model services that use the address."""
     down = {"ok": False, "detail": "ConnectionError: 访问不到: https://api.openai.com (ConnectError)"}
-    nodes = {"celery@h": down, "knowledge@h": down, "workflow@h": down}
+    nodes = {"default@h": down, "knowledge@h": down, "workflow@h": down}
     urls = {
         "https://api.openai.com": ["模型服务「OpenAI」", "模型服务「OpenAI1」"],
         "http://etl:8180": ["文档解析 etl4lm"],
