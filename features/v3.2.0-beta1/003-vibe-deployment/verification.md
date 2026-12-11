@@ -18,6 +18,8 @@
 
 原生验证发现并已修复两类 SQLite/fake 测试难以证明的问题：MySQL 重复读下通用 merge/refresh 导致并发种子刷新失败，改为 insert-only；官方基础镜像已有 UID10001/Static 为 Debian，模板改成预置用户分支，最终保持非 root。
 
+最后将本次 backend 核心和 selfcheck 放在同一进程复验：**108 passed，3.63s**，未出现跨测试状态泄漏。
+
 ## 与干净基线比较
 
 对 runtime_*、k8s_*、host/system_profiles/egress/entry/F114/F115，以及交付/审批相关测试采用相同选择在独立干净 worktree 比较（候选额外包含新增用例）：
