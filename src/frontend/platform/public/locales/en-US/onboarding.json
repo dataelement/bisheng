@@ -139,8 +139,8 @@
     "fields": {
       "env_office_url": "OnlyOffice address (the browser must reach it)",
       "office_jwt_secret": "OnlyOffice JWT secret",
-      "information_conf_base_url": "Information service address",
-      "information_conf_api_key": "Information service API key"
+      "information_conf_base_url": "Subscription service address",
+      "information_conf_api_key": "Subscription service API key"
     },
     "items": {
       "vision": {
@@ -174,8 +174,8 @@
         "how": "Enter the OnlyOffice address. If the service checks JWT, also enter the secret."
       },
       "info": {
-        "title": "Information subscription",
-        "desc": "The source service for channel subscriptions",
+        "title": "Channel subscriptions",
+        "desc": "The source service that channel subscriptions read articles from",
         "how": "Apply for the address and API key by following the setup guide first."
       },
       "sensitive": {

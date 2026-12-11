@@ -22,7 +22,7 @@ from bisheng.approval.domain.services.approval_center_service import ApprovalCen
 from bisheng.common.errcode.base import BaseErrorCode
 from bisheng.knowledge.domain.models.knowledge import AuthTypeEnum
 from bisheng.permission.domain.schemas import GrantMutationChange, GrantMutationRequest, GrantSubjectInput
-from bisheng.selfcheck.domain.checks.iam.common import Failed, iam_check, require_bot, run_admin
+from bisheng.selfcheck.domain.checks.iam.common import Failed, iam_check, require_bot, run_admin, user_names
 from bisheng.selfcheck.domain.checks.iam.smokes import RETAINED_APPROVAL, sweep_admin
 from bisheng.selfcheck.domain.registry import Outcome
 from bisheng.selfcheck.domain.repositories.iam_repository import IamRepository
@@ -125,7 +125,7 @@ async def resource_grant_takes_effect(ctx):
     bot = require_bot(ctx)
     group_id = await _run_group_id(ctx)
     if group_id is None:
-        raise Failed("没有找到用户组检查(IAM-019)建好的临时用户组, 无法验证授权", "准备用户组")
+        raise Failed("「能新建用户组并添加成员」一项没有建好临时用户组，这一项没法验证授权。", "准备用户组")  # noqa: RUF001
     admin = await run_admin(ctx)
     name = f"{ctx.prefix}_grant_space"
     space_id = await _create_space(admin, name, AuthTypeEnum.PRIVATE)
@@ -157,7 +157,7 @@ async def resource_grant_takes_effect(ctx):
     models = await api.get_grantable_models(resource_type=RESOURCE, resource_id=str(space_id), actor=admin_actor)
     model = _lowest_model(models)
     if model is None:
-        raise Failed("知识空间没有可授予的权限规则, 请到「权限管理」检查权限规则是否已发布", "读取可授权限")
+        raise Failed("知识空间没有可以授予的权限: 权限规则里没有启用中的知识空间权限。", "读取可授权限")
     result = await api.mutate_grants(
         resource_type=RESOURCE,
         resource_id=str(space_id),
@@ -178,7 +178,7 @@ async def resource_grant_takes_effect(ctx):
         None,
     )
     if item is None:
-        raise Failed("授权提交后, 授权列表里没有这个用户组", "授权")
+        raise Failed("提交授权后，知识空间的授权列表里没有这个用户组。", "授权")  # noqa: RUF001
     grant.update(
         assignee_id=item["assignee_id"],
         version=item["assignee_version"],
@@ -187,8 +187,7 @@ async def resource_grant_takes_effect(ctx):
     )
     if not await _my_actions(api, bot_actor, space_id):
         raise Failed(
-            f"把「{model}」授给用户组后 {GRANT_WAIT:.0f} 秒, 组内成员仍然没有这个知识空间的权限。"
-            "请检查 OpenFGA 是否正常, 以及「权限变更没有积压」一项是否通过",
+            f"把知识空间的「{model}」权限授给用户组后，等了 {GRANT_WAIT:.0f} 秒，组内成员仍然没有这个知识空间的权限。",  # noqa: RUF001
             "验证生效",
         )
     await remove()
@@ -224,10 +223,10 @@ async def space_join_approval(ctx):
         ctx.register_cleanup("approval_instance", str(instance.id), withdraw)
     if result.get("status") == "subscribed":
         # The bot is now a member; deleting the space removes the membership.
-        return Outcome("pass", "知识空间加入审批的流程配置为直接通过, 没有经过审批人")
+        return Outcome("pass", "知识空间加入审批配置成了直接通过，申请没有经过审批人。")  # noqa: RUF001
     if instance is None or instance.status != "pending":
         raise Failed(
-            "申请加入后没有生成待审批的审批单, 请到「审批中心 → 场景配置」检查知识空间加入审批场景的审批人设置",
+            "申请加入知识空间后，没有生成待审批的审批单。",  # noqa: RUF001
             "提交申请",
         )
     tasks = [t for t in await ApprovalInstanceRepository.list_tasks(instance.id) if t.status == "pending"]
@@ -237,10 +236,11 @@ async def space_join_approval(ctx):
         if task.id not in {t.id for t in todo}:
             missing.append(task.approver_user_id)
     if missing or not tasks:
-        raise Failed(f"申请已提交, 但审批人(user_id {missing})的待办里看不到这条任务", "审批人待办")
+        who = await user_names(missing) if missing else "审批人"
+        raise Failed(f"申请已提交，但{who}的待办里看不到这条审批。", "审批人待办")  # noqa: RUF001
     await withdraw()
     owner = "空间负责人" if admin.user_id in {t.approver_user_id for t in tasks} else f"{len(tasks)} 位审批人"
-    return Outcome("pass", f"加入申请已进入{owner}的待办, 随后已撤回")
+    return Outcome("pass", f"加入申请已进入{owner}的待办，随后已撤回。")  # noqa: RUF001
 
 
 # ---- leftovers of an earlier run (AC-28) -------------------------------------------
@@ -265,7 +265,7 @@ async def _sweep_spaces():
             await _delete_space(admin, space.id)
         except Exception as exc:
             logger.opt(exception=True).warning("[selfcheck] sweeping knowledge space {} failed", space.id)
-            retained.append(Retained(kind=RESOURCE, ref=space.name, reason=f"删除失败: {exc}"))
+            retained.append(Retained(kind=RESOURCE, ref=space.name, reason=f"删除失败（{exc}）"))  # noqa: RUF001
     return retained
 
 

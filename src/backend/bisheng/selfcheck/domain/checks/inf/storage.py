@@ -23,6 +23,7 @@ from bisheng.core.cache.redis_manager import get_redis_client, get_redis_client_
 from bisheng.core.config import credential_checks
 from bisheng.core.database import get_async_db_session
 from bisheng.core.storage.minio.minio_manager import get_minio_storage
+from bisheng.selfcheck.domain.checks.inf._text import error_text
 from bisheng.selfcheck.domain.registry import Outcome, check
 from bisheng.selfcheck.domain.services import browser_probe
 from bisheng.selfcheck.domain.services.cleanup import Cleanup, Retained, running_prefixes, stale
@@ -35,10 +36,6 @@ INIT_KEY = "init_default_data"
 # init_default_data is set with a 3600 s lease and deleted when init ends; 10 minutes left over means stuck.
 INIT_STUCK_TTL = 3000
 CHECK_TEXT = "毕昇系统自检"  # Chinese text exercises the analyzer
-
-
-def _err(e: Exception) -> str:
-    return type(e).__name__
 
 
 def _is_dm() -> bool:
@@ -73,9 +70,7 @@ async def mysql_ready(ctx):
     try:
         await asyncio.to_thread(_probe, "mysql")
     except Exception as e:
-        return Outcome(
-            "fail", f"用 database_url 连不上数据库（{_err(e)}）。请检查 config.yaml 的 database_url 和数据库服务。"
-        )
+        return Outcome("fail", f"用配置文件里的数据库地址 database_url 连不上数据库（{error_text(e)}）。")
     if _is_dm():
         return None
     values = await _mysql_vars()
@@ -83,18 +78,18 @@ async def mysql_ready(ctx):
     used = int(values.get("threads_connected", 0))
     problems = []
     if max_conn and used / max_conn >= USAGE_LIMIT:
-        problems.append(f"当前连接 {used}/{max_conn}，已用 80% 以上")
+        problems.append(f"数据库连接数已用 {used}/{max_conn}，超过 80%")
     charset = values.get("character_set_server", "")
     if charset != "utf8mb4":
-        problems.append(f"character_set_server={charset}，应为 utf8mb4")
+        problems.append(f"数据库字符集 character_set_server 是 {charset or '空'}，应为 utf8mb4")
     # A low limit alone is not a fault: small deployments run fine, so only note it.
     note = (
-        f"max_connections={max_conn}，建议至少 {MIN_MAX_CONNECTIONS}，用户和并发多时可能连接不够"
+        f"数据库最大连接数 max_connections={max_conn}，建议至少 {MIN_MAX_CONNECTIONS}，用户多、并发高时连接可能不够"
         if max_conn < MIN_MAX_CONNECTIONS
         else None
     )
     if problems:
-        return Outcome("fail", "；".join(problems + ([note] if note else [])) + "。请在 MySQL 配置里调整后重启数据库。")
+        return Outcome("fail", "；".join(problems + ([note] if note else [])) + "。")
     if note:
         return Outcome("pass", f"注意：{note}。需要时在 MySQL 配置里调大后重启数据库。")
     return None
@@ -107,7 +102,7 @@ async def dm8_ready(ctx):
     try:
         await asyncio.to_thread(_probe, "mysql")
     except Exception as e:
-        return Outcome("fail", f"用 database_url 连不上达梦数据库（{_err(e)}）。")
+        return Outcome("fail", f"用配置文件里的数据库地址 database_url 连不上达梦数据库（{error_text(e)}）。")
     return None
 
 
@@ -131,16 +126,14 @@ async def migrations_at_head(ctx):
     heads = await asyncio.to_thread(_alembic_heads)
     versions = sorted(str(row[0]) for row in await _sql("SELECT version_num FROM alembic_version"))
     if len(heads) != 1:
-        return Outcome("fail", f"程序里的数据库版本脚本有 {len(heads)} 个末端版本 {heads}，镜像可能不完整。")
+        return Outcome(
+            "fail", f"镜像里的数据库升级脚本有 {len(heads)} 个最终版本 {heads}，应当只有 1 个，镜像可能不完整。"
+        )
     if versions != heads:
-        return Outcome(
-            "fail",
-            f"数据库版本 {versions or '空'}，程序需要 {heads[0]}。请在 backend 容器执行 alembic upgrade head。",
-        )
+        current = "、".join(versions) or "空"
+        return Outcome("fail", f"数据库结构的版本是 {current}，当前程序需要 {heads[0]}，数据库还没有升级。")
     if await _bootstrap_state() == "pending":
-        return Outcome(
-            "fail", "首次安装初始化没有完成（installation_bootstrap 仍为 pending）。请查看 backend 启动日志。"
-        )
+        return Outcome("fail", "首次安装的初始化没有完成，初始化状态仍是 pending。")
     return None
 
 
@@ -178,9 +171,9 @@ async def preset_data(ctx):
     redis = await get_redis_client()
     ttl = await redis.attl(INIT_KEY)
     if 0 <= ttl < INIT_STUCK_TTL:
-        missing.append(f"初始化锁 {INIT_KEY} 已存在 {3600 - ttl} 秒，初始化可能卡住")
+        missing.append(f"初始化已经进行了 {3600 - ttl} 秒还没结束，可能卡住了（Redis 里的标记 {INIT_KEY} 没有清除）")
     if await _bootstrap_state() == "pending":
-        missing.append("首次安装初始化未完成")
+        missing.append("首次安装的初始化没有完成")
     if missing:
         return Outcome("fail", "预置数据不完整：" + "、".join(dict.fromkeys(missing)) + "。")
     return None
@@ -191,12 +184,22 @@ async def api_serves_config(ctx):
     try:
         config = await settings.aget_all_config()
     except Exception as e:
-        return Outcome("fail", f"系统配置读不出来（{_err(e)}）。请检查数据库连接和 config 表的 initdb_config。")
+        return Outcome("fail", f"从数据库读不出系统配置（{error_text(e)}）。")
     if not config:
-        return Outcome("fail", "系统配置 initdb_config 是空的。")
+        return Outcome("fail", "数据库里的系统配置是空的。")
     if not bisheng.__version__:
         return Outcome("fail", "程序版本号为空，镜像可能不完整。")
     return None
+
+
+_COMPONENTS = {
+    "mysql": "数据库",
+    "redis": "缓存（Redis）",
+    "minio": "文件存储（MinIO）",
+    "elasticsearch": "全文检索库（Elasticsearch）",
+    "milvus": "向量库（Milvus）",
+    "telemetry_elasticsearch": "统计用的 Elasticsearch",
+}
 
 
 @check("INF-025", "probe", timeout=60)
@@ -205,12 +208,11 @@ async def credentials_online(ctx):
     if settings.telemetry_elasticsearch.elasticsearch_url:
         names.append("telemetry_elasticsearch")
     results = await asyncio.gather(*(asyncio.to_thread(_probe, name) for name in names), return_exceptions=True)
-    failed = [name for name, result in zip(names, results, strict=True) if isinstance(result, BaseException)]
+    failed = [
+        _COMPONENTS[name] for name, result in zip(names, results, strict=True) if isinstance(result, BaseException)
+    ]
     if failed:
-        return Outcome(
-            "fail",
-            f"用配置里的账号口令连不上: {', '.join(failed)}。请运维用 docker/credentials.sh check 定位并修正凭据。",
-        )
+        return Outcome("fail", f"用配置里的账号口令连不上: {'、'.join(failed)}。")
     return None
 
 
@@ -220,11 +222,11 @@ async def keyring_mounted(ctx):
 
     path = os.environ.get("BS_SECRET_KEYS_FILE")
     if not path:
-        return Outcome("fail", "没有设置 BS_SECRET_KEYS_FILE，正在用旧版内置密钥。请挂载外置密钥文件并设置该环境变量。")
+        return Outcome("fail", "没有设置环境变量 BS_SECRET_KEYS_FILE，平台还在用旧版内置的密钥加密配置。")
     try:
         await asyncio.to_thread(load_keyring, path)
     except Exception as e:
-        return Outcome("fail", f"密钥文件 {path} 不可用: {e}。文件须可读且不能对其他用户开放权限。")
+        return Outcome("fail", f"密钥文件 {path} 不能用（{e}）。")
     return None
 
 
@@ -241,9 +243,12 @@ def _redis_infos() -> list[tuple[str, dict]]:
     return infos
 
 
+_REDIS_LABELS = {"redis_url": "主 Redis（redis_url）", "celery_redis_url": "后台任务用的 Redis（celery_redis_url）"}
+
+
 def _old_versions(infos) -> list[str]:
     return [
-        f"{key} 版本 {info.get('redis_version')}"
+        f"{_REDIS_LABELS.get(key, key)} 的版本是 {info.get('redis_version')}"
         for key, info in infos
         if int(str(info.get("redis_version", "0")).split(".")[0]) < 7
     ]
@@ -254,17 +259,15 @@ async def redis_ready(ctx):
     try:
         await asyncio.to_thread(_probe, "redis")
     except Exception as e:
-        return Outcome(
-            "fail", f"Redis 带口令连接失败（{_err(e)}）。请检查 config.yaml 的 redis_url、celery_redis_url。"
-        )
+        return Outcome("fail", f"用配置文件里的 redis_url、celery_redis_url 连不上 Redis（{error_text(e)}）。")
     infos = await asyncio.to_thread(_redis_infos)
     problems = _old_versions(infos)
     for key, info in infos:
         limit = int(info.get("maxmemory") or 0)
         if limit and int(info.get("used_memory", 0)) / limit >= USAGE_LIMIT:
-            problems.append(f"{key} 内存已用 80% 以上（maxmemory={limit}）")
+            problems.append(f"{_REDIS_LABELS.get(key, key)} 的内存已用 80% 以上（上限 maxmemory={limit} 字节）")
     if problems:
-        return Outcome("fail", "；".join(problems) + "。Redis 需 7.0 以上，内存不足请调大 maxmemory。")
+        return Outcome("fail", "；".join(problems) + "。")
     return None
 
 
@@ -272,7 +275,7 @@ async def redis_ready(ctx):
 async def redis_version(ctx):
     problems = _old_versions(await asyncio.to_thread(_redis_infos))
     if problems:
-        return Outcome("fail", "；".join(problems) + "，低于 7.0，积分用量调度会卡住。请升级 Redis。")
+        return Outcome("fail", "；".join(problems) + "，低于 7.0。")
     return None
 
 
@@ -322,17 +325,19 @@ async def minio_buckets(ctx):
         if "NoSuchBucketPolicy" in str(e):
             state = {"missing": [], "policy_ok": False, "lifecycle_ok": True}
         else:
-            return Outcome("fail", f"连不上对象存储（{_err(e)}）。请检查 object_storage.minio 的地址和账号。")
+            return Outcome("fail", f"连不上文件存储 MinIO（{error_text(e)}）。")
     conf = settings.get_minio_conf()
     problems = []
     if state["missing"]:
-        problems.append(f"桶不存在: {', '.join(state['missing'])}")
+        problems.append(f"存储桶不存在: {'、'.join(state['missing'])}")
     if not state["policy_ok"]:
-        problems.append(f"{conf.public_bucket} 缺少 knowledge/images/* 的匿名读策略")
+        problems.append(
+            f"存储桶 {conf.public_bucket} 没有允许浏览器直接读取 knowledge/images/*，知识库里的图片会打不开"
+        )
     if not state["lifecycle_ok"]:
-        problems.append(f"{conf.tmp_bucket} 缺少 7 天过期规则")
+        problems.append(f"存储桶 {conf.tmp_bucket} 缺少 7 天自动过期规则，临时文件不会自动清理")
     if problems:
-        return Outcome("fail", "；".join(problems) + "。重启 backend 会自动补齐。")
+        return Outcome("fail", "；".join(problems) + "。")
     return None
 
 
@@ -352,10 +357,12 @@ async def object_bucket_gate(ctx):
     conf = settings.get_minio_conf()
     expected = {conf.public_bucket: 204, conf.tmp_bucket: 204, "selfcheck-not-a-bucket": 403}
     wrong = [
-        f"{bucket} 得到 {code}" for bucket, want in expected.items() if (code := await _bucket_status(bucket)) != want
+        f"{bucket} 返回 {code}（应为 {want}）"
+        for bucket, want in expected.items()
+        if (code := await _bucket_status(bucket)) != want
     ]
     if wrong:
-        return Outcome("fail", f"桶准入接口判定不对: {', '.join(wrong)}。请检查 public_bucket、tmp_bucket 配置。")
+        return Outcome("fail", f"平台判断浏览器能否读取存储桶时结果不对: {'、'.join(wrong)}。")
     return None
 
 
@@ -376,15 +383,15 @@ async def object_roundtrip(ctx):
         name = await _put_temp_object(ctx, "inf040.txt", data)
         step = "读回"
         if await storage.get_object(object_name=name) != data:
-            return Outcome("fail", "读回的内容和上传的不一致。", failed_step=step)
+            return Outcome("fail", "从文件存储读回的测试文件和上传的内容不一致。", failed_step=step)
         step = "生成下载链接"
         link = await storage.get_share_link(name, expire_days=1)
         if not link.startswith("/object/"):
-            return Outcome("fail", f"下载链接不是 /object/ 开头: {link[:60]}", failed_step=step)
+            return Outcome("fail", f"生成的下载链接不是以 /object/ 开头: {link[:60]}", failed_step=step)
         step = "删除"
         await storage.remove_object(object_name=name)
     except Exception as e:
-        return Outcome("fail", f"{step}失败（{_err(e)}）。请检查对象存储服务。", failed_step=step)
+        return Outcome("fail", f"测试文件{step}失败（{error_text(e)}）。", failed_step=step)
     return None
 
 
@@ -406,14 +413,13 @@ async def sharepoint_signature(ctx):
     if response.status_code != 200:
         return Outcome(
             "fail",
-            f"按 sharepoint={conf.sharepoint} 签名的链接被对象存储拒绝（HTTP {response.status_code}）。"
-            "请检查 BS_MINIO_SHAREPOINT 与对象存储地址。",
+            f"按 BS_MINIO_SHAREPOINT={conf.sharepoint} 生成的下载链接被文件存储拒绝（HTTP {response.status_code}）。",
         )
     if conf.sharepoint != conf.endpoint:
         return Outcome(
             "pass",
-            f"入口 nginx 的 /object/ 必须设置 proxy_set_header Host {conf.sharepoint}，"
-            "否则浏览器下载会报签名错误；浏览器实际下载结果见自检页面的文件下载检查。",
+            f"注意：入口 nginx 的 /object/ 必须设置 proxy_set_header Host {conf.sharepoint}，"
+            "否则浏览器下载文件会报签名错误。浏览器实际能否下载，看自检页面里的文件下载检查。",
         )
     return None
 
@@ -445,11 +451,11 @@ def _milvus_smoke(name: str) -> Outcome | None:
         step = "检索"
         hits = client.search(name, data=[vector], limit=1)
         if not hits or len(hits[0]) != 1:
-            return Outcome("fail", "写入 1 条后检索没有命中。", failed_step=step)
+            return Outcome("fail", "向量库写入 1 条测试数据后，检索不到这条数据。", failed_step=step)
         step = "删除"
         client.drop_collection(name)
     except Exception as e:
-        return Outcome("fail", f"{step}失败（{_err(e)}）。", failed_step=step)
+        return Outcome("fail", f"向量库{step}失败（{error_text(e)}）。", failed_step=step)
     finally:
         client.close()
     return None
@@ -460,7 +466,7 @@ async def milvus_roundtrip(ctx):
     try:
         await asyncio.to_thread(_probe, "milvus")
     except Exception as e:
-        return Outcome("fail", f"连不上向量库（{_err(e)}）。请检查 BS_MILVUS_CONNECTION_ARGS 和 Milvus 服务。")
+        return Outcome("fail", f"连不上向量库 Milvus（{error_text(e)}）。")
     name = ctx.prefix
     ctx.register_cleanup(MILVUS_KIND, name, lambda: asyncio.to_thread(_milvus_drop, name))
     return await asyncio.to_thread(_milvus_smoke, name)
@@ -496,14 +502,14 @@ def _es_health(client) -> list[str]:
     problems = []
     status = client.cluster.health()["status"]
     if status not in ("green", "yellow"):
-        problems.append(f"集群状态 {status}")
+        problems.append(f"集群状态是 {status}（应为 green 或 yellow）")
     blocked = [
         index
         for index, body in dict(client.indices.get_settings(index="_all", name="index.blocks*")).items()
         if str(body.get("settings", {}).get("index", {}).get("blocks", {}).get("read_only_allow_delete")) == "true"
     ]
     if blocked:
-        problems.append(f"{len(blocked)} 个索引因磁盘水位进入只读")
+        problems.append(f"{len(blocked)} 个索引因为磁盘快满变成了只读")
     for row in client.cat.allocation(format="json"):
         percent = row.get("disk.percent")
         if percent is not None and int(percent) >= ES_DISK_LIMIT:
@@ -517,7 +523,7 @@ def _es_smoke(index: str) -> Outcome | None:
     try:
         problems = _es_health(client)
         if problems:
-            return Outcome("fail", "；".join(problems) + "。", failed_step=step)
+            return Outcome("fail", "全文检索库" + "；".join(problems) + "。", failed_step=step)
         step = "建索引"
         client.indices.create(index=index)
         step = "写入"
@@ -525,11 +531,11 @@ def _es_smoke(index: str) -> Outcome | None:
         step = "检索"
         hits = client.search(index=index, query={"match": {"content": "自检"}})["hits"]["hits"]
         if not hits:
-            return Outcome("fail", "写入 1 条中文文档后检索没有命中。", failed_step=step)
+            return Outcome("fail", "全文检索库写入 1 条中文测试文档后，检索不到这条文档。", failed_step=step)
         step = "删除"
         client.indices.delete(index=index)
     except Exception as e:
-        return Outcome("fail", f"{step}失败（{_err(e)}）。", failed_step=step)
+        return Outcome("fail", f"全文检索库{step}失败（{error_text(e)}）。", failed_step=step)
     finally:
         client.close()
     return None
@@ -548,7 +554,7 @@ async def es_roundtrip(ctx):
     try:
         await asyncio.to_thread(_probe, "elasticsearch")
     except Exception as e:
-        return Outcome("fail", f"连不上全文检索服务（{_err(e)}）。请检查 BS_ELASTICSEARCH_URL 和口令。")
+        return Outcome("fail", f"连不上全文检索库 Elasticsearch（{error_text(e)}）。")
     index = ctx.prefix
     ctx.register_cleanup(ES_KIND, index, lambda: asyncio.to_thread(_es_drop, index))
     return await asyncio.to_thread(_es_smoke, index)
@@ -575,7 +581,7 @@ async def _sweep_es() -> list[Retained]:
 async def telemetry_es(ctx):
     conf = settings.telemetry_elasticsearch
     if not conf.elasticsearch_url:
-        return Outcome("disabled", "没有单独配置统计用 ES（telemetry_elasticsearch）")
+        return Outcome("disabled", "没有单独配置统计用的 Elasticsearch（telemetry_elasticsearch）")
 
     def _health() -> str:
         client = _es_client(conf)
@@ -588,9 +594,9 @@ async def telemetry_es(ctx):
         await asyncio.to_thread(_probe, "telemetry_elasticsearch")
         status = await asyncio.to_thread(_health)
     except Exception as e:
-        return Outcome("fail", f"连不上统计用 ES（{_err(e)}）。请检查 telemetry_elasticsearch 的地址和口令。")
+        return Outcome("fail", f"连不上统计用的 Elasticsearch（{error_text(e)}）。")
     if status not in ("green", "yellow"):
-        return Outcome("fail", f"统计用 ES 集群状态为 {status}。")
+        return Outcome("fail", f"统计用的 Elasticsearch 集群状态是 {status}（应为 green 或 yellow）。")
     return None
 
 

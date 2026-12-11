@@ -9,6 +9,8 @@ The bot account and cleanup registry (T011b) are injected, so tests use fakes. T
 may be sync or async. ``Cleanup.register`` must be sync: sync checks call it from a thread.
 """
 
+# ruff: noqa: RUF001  # reasons are Chinese text for administrators
+
 import asyncio
 import inspect
 import time
@@ -21,7 +23,7 @@ from loguru import logger
 
 from bisheng.common.errcode.base import BaseErrorCode
 from bisheng.common.errcode.selfcheck import SelfcheckRunNotFoundError
-from bisheng.selfcheck.domain import registry
+from bisheng.selfcheck.domain import checklist, registry
 from bisheng.selfcheck.domain.models.result import SelfcheckResult, SelfcheckResultDao
 from bisheng.selfcheck.domain.models.run import (
     RUN_CANCELLED,
@@ -39,8 +41,8 @@ RESULT_STATUSES = ("pass", "fail", "ops", "skip", "disabled", "unchecked", "not_
 CHECK_STATUSES = ("pass", "fail", "ops", "disabled", "skip")
 LAYERS = {"probe": "probe", "smoke": "api", "ui": "ui"}
 BROWSER_LAYER = "browser"
-BROWSER_UNCHECKED_REASON = "检查期间没有打开自检页面"
-CANCELLED_REASON = "已取消"
+BROWSER_UNCHECKED_REASON = "自检运行期间没有人打开自检页面，浏览器里的这项检查没有执行"
+CANCELLED_REASON = "自检被取消，这一项没有执行"
 BOT_TIERS = ("smoke", "ui")
 PROBE_CONCURRENCY = 8
 HEARTBEAT_INTERVAL = 30.0
@@ -99,6 +101,12 @@ def _plain(value):
     return value.model_dump() if hasattr(value, "model_dump") else value
 
 
+def _named(item_id: str) -> str:
+    """The checklist title and id of a dependency, so a skip reason says what did not pass."""
+    title = checklist.items().get(item_id, {}).get("title")
+    return f"「{title}」（{item_id}）" if title else f"「{item_id}」"
+
+
 def blocked_by(spec: CheckSpec, done: dict, bot_error: str | None = None) -> Outcome | None:
     """The outcome a check gets without running, because a dependency did not pass; else None."""
     for need in spec.needs:
@@ -106,11 +114,11 @@ def blocked_by(spec: CheckSpec, done: dict, bot_error: str | None = None) -> Out
             continue
         status, reason = done[need]
         if status in ("fail", "ops"):
-            return Outcome("skip", f"因 {need} 失败而跳过")
+            return Outcome("skip", f"它依赖的检查{_named(need)}没有通过，这一项跳过")
         if status == "skip":
             return Outcome("skip", reason)
         if status == "disabled":
-            return Outcome("disabled", f"因 {need} 未启用")
+            return Outcome("disabled", f"它依赖的检查{_named(need)}未启用，这一项也不检查")
         if status == "not_run":
             return Outcome("not_run", reason)
     if bot_error and spec.tier in BOT_TIERS:
@@ -130,15 +138,15 @@ async def call_check(ctx, spec: CheckSpec, timeout: float | None = None) -> Outc
                 outcome = await asyncio.to_thread(spec.fn, ctx)
         outcome = outcome or Outcome()
         if outcome.status not in CHECK_STATUSES:
-            outcome = Outcome("fail", f"检查项返回了无效状态 {outcome.status}")
+            outcome = Outcome("fail", f"检查程序返回了无法识别的结果 {outcome.status}，按失败处理")
     except TimeoutError as e:
         if not deadline.expired():
-            outcome = Outcome("fail", f"{type(e).__name__}: {e}")
+            outcome = Outcome("fail", "检查过程中有一步等待超时" + (f"（{e}）" if str(e) else ""))
         else:
-            outcome = Outcome("fail", f"超时: 超过 {limit:g} 秒未完成")
+            outcome = Outcome("fail", f"超过 {limit:g} 秒还没有完成，这一项按超时处理")
     except Exception as e:
         logger.opt(exception=True).warning("[selfcheck run={}] check {} raised", ctx.run_id, spec.id)
-        outcome = Outcome("fail", f"{type(e).__name__}: {e}")
+        outcome = Outcome("fail", f"检查程序出错，没有得出结论（{type(e).__name__}: {e}）")
     return outcome
 
 
@@ -181,12 +189,12 @@ class RunExecutor:
             try:
                 ctx.bot = await _call(self._bot.acquire, run_id)
             except BaseErrorCode as e:
-                bot_error = f"自检账号不可用 [{e.code}] {e.message}"
+                bot_error = f"这一项要用自检账号，但自检账号不可用（错误码 {e.code}: {e.message}）"
                 logger.warning("[selfcheck run={}] bot account unavailable: {}", run_id, bot_error)
             cancelled = await self._execute(ctx, specs, bot_error)
             status = RUN_CANCELLED if cancelled else RUN_SUCCEEDED
         except Exception as e:
-            error = f"{type(e).__name__}: {e}"
+            error = f"自检程序出错（{type(e).__name__}: {e}）"
             logger.exception("[selfcheck run={}] run aborted", run_id)
             raise
         finally:
@@ -195,14 +203,17 @@ class RunExecutor:
                 retained = await _call(self._cleanup.run, run_id) or []
             except Exception as e:
                 logger.exception("[selfcheck run={}] cleanup failed", run_id)
-                status, error = RUN_FAILED, error or f"cleanup failed: {type(e).__name__}: {e}"
+                status, error = RUN_FAILED, error or f"清理自检临时数据时出错（{type(e).__name__}: {e}）"
             heartbeat.cancel()
             try:
                 retained = [*retained, *(await _call(self._bot.release, run_id) or [])]
             except Exception as e:
                 # The bot may stay enabled; record it on the run instead of hiding it.
                 logger.exception("[selfcheck run={}] releasing the bot account failed", run_id)
-                status, error = RUN_FAILED, error or f"releasing the bot account failed: {type(e).__name__}: {e}"
+                status, error = (
+                    RUN_FAILED,
+                    error or f"停用自检账号时出错（{type(e).__name__}: {e}），请在「用户管理」里手动停用它",
+                )
             summary = await self._finish(run_id, status, browser_items, retained, error)
         return summary
 
@@ -261,7 +272,8 @@ class RunExecutor:
             ready = [s for s in pending.values() if all(n not in in_run or n in done for n in s.needs)]
             if not ready:
                 for spec in list(pending.values()):
-                    await self._save(ctx.run_id, spec, Outcome("skip", "检查项之间的依赖成环"), done)
+                    reason = "检查项之间的依赖形成了循环，排不出先后顺序，这一项没有执行"
+                    await self._save(ctx.run_id, spec, Outcome("skip", reason), done)
                 break
             blocked = [(s, o) for s in ready if (o := self._blocked(s, done, bot_error))]
             for spec, outcome in blocked:

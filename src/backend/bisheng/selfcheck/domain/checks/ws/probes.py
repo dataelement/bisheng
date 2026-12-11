@@ -97,19 +97,15 @@ async def ws_006_information_service(ctx):
         return Outcome("disabled", "默认角色没有「订阅」菜单, 普通用户不使用频道功能, 本项没有检查。")
     conf = information_conf()
     if not conf.is_configured():
-        return Outcome(
-            "fail", "情报订阅服务没有配置。请到「系统配置」的 information_conf 里填写 base_url 和 api_key。", "配置"
-        )
+        return Outcome("fail", "频道订阅服务没有配置: 系统配置 information_conf 里缺少服务地址或 API key。", "配置")
     try:
         await list_one_information_source()
     except BishengInformationUnAuthorizedError:
-        return Outcome(
-            "fail", "情报订阅服务拒绝了 API key。请到「系统配置」的 information_conf 里核对 api_key。", "API key"
-        )
+        return Outcome("fail", f"频道订阅服务 {conf.base_url} 拒绝了系统配置里的 API key。", "API key")
     except Exception as e:
         return Outcome(
             "fail",
-            f"连不上情报订阅服务 {conf.base_url}: {c.first_line(str(e))}。请运维确认 backend 能访问该地址。",
+            f"后端服务连不上频道订阅服务 {conf.base_url}: {c.first_line(str(e))}",
             "连通",
         )
     return None
@@ -131,7 +127,9 @@ async def ws_007_image_model(ctx):
 
     llm = await image_model(ctx.bot.user_id if ctx.bot else 1)
     if llm is None:
-        return Outcome("disabled", "没有配置图片理解模型。需要时到「模型 → 工作台模型设置」选一个支持看图的模型。")
+        return Outcome(
+            "disabled", "没有设置「图像读取模型」。需要时到「模型 → 系统模型设置 → 用户可选模型」选一个支持看图的模型。"
+        )
     data_url = "data:image/png;base64," + base64.b64encode(_png_with(IMAGE_TEXT)).decode()
     message = HumanMessage(
         content=[
@@ -143,7 +141,7 @@ async def ws_007_image_model(ctx):
     if IMAGE_TEXT not in str(getattr(answer, "content", answer)).upper():
         return Outcome(
             "fail",
-            "图片理解模型没有认出图中的文字, 它可能不支持看图。请到「模型 → 工作台模型设置」换一个支持看图的模型。",
+            f"「图像读取模型」没有认出测试图片里的文字 {IMAGE_TEXT}，这个模型可能不支持看图。",  # noqa: RUF001
             "看图",
         )
     return None
@@ -158,17 +156,21 @@ async def ws_009_im_forwarding(ctx):
     if missing:
         return Outcome(
             "fail",
-            f"站内信转发已开启, 但 in_app_message_forwarding.cofco 缺少 {', '.join(missing)}。请到「系统配置」补齐。",
+            f"站内信转发已开启，但系统配置 in_app_message_forwarding.cofco 里没有填写 {'、'.join(missing)}。",  # noqa: RUF001
             "配置",
         )
     url = urlparse(conf.api_base)
     if not url.hostname:
-        return Outcome("fail", f"in_app_message_forwarding.cofco.api_base 不是有效地址: {conf.api_base}", "配置")
+        return Outcome(
+            "fail",
+            f"系统配置 in_app_message_forwarding.cofco.api_base 里的企业 IM 网关地址无效: {conf.api_base}",
+            "配置",
+        )
     error = await can_connect(url.hostname, url.port or (443 if url.scheme == "https" else 80))
     if error:
         return Outcome(
             "fail",
-            f"backend 连不上客户 IM 网关 {conf.api_base}: {error}。请运维确认 backend 到该网关的网络。",
+            f"后端服务连不上企业 IM 网关 {conf.api_base}: {error}",
             "连通",
         )
     return None
@@ -184,13 +186,13 @@ async def ws_010_credit_admission(ctx):
         return Outcome("fail", "自检账号不可用, 无法以普通用户身份检查积分额度。", "准备")
     model, _ = await c.default_models()
     if not model:
-        return Outcome("fail", "没有配置日常对话默认模型。请到「模型 → 工作台模型设置」选择。", "准备")
+        return Outcome("fail", "没有设置「日常模式默认模型」。请到「模型 → 系统模型设置 → 用户可选模型」选择。", "准备")
     try:
         await admit_daily_chat(ctx.bot, model)
     except BaseErrorCode as e:
         return Outcome(
             "fail",
-            f"普通用户用默认对话模型会被积分拦下: {e.message}。请到「模型 → 积分设置」给相关用户组分配额度和可用模型。",
+            f"普通用户用日常模式默认模型对话时被积分拦下: {e.message}",
             "积分准入",
         )
     return None

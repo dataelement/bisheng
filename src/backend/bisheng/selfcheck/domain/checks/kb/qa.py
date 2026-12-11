@@ -33,7 +33,7 @@ async def create_qa_knowledge(ctx):
     await s.safe_sweep(s.sweep_qa, bot)
     cfg = await knowledge_llm(("embedding_model_id",))
     if not cfg.embedding_model_id:
-        return Outcome("fail", "「模型-系统模型设置-知识库」没有选择默认 embedding 模型, 无法创建 QA 知识库")
+        return Outcome("fail", "「模型 → 系统模型设置 → 知识模型」里没有选择默认 embedding 模型，无法创建 QA 知识库。")  # noqa: RUF001
     name = f"{ctx.prefix}_qa"
     # Same scope as POST /knowledge/create.
     with tenant_execution_scope(bot.tenant_id), strict_tenant_filter():
@@ -75,10 +75,10 @@ async def add_and_search_qa(ctx):
         ),
     )
     if saved.status != QA_ENABLED:
-        return Outcome("fail", f"QA 写入向量库失败: {(saved.remark or '')[:300]}", failed_step="写入向量库")
+        return Outcome("fail", f"问答对写入向量库失败: {(saved.remark or '')[:300]}", failed_step="写入向量库")
     docs = await search_qa(ctx.bot, kb, question)
     if not any(str(doc.metadata.get("file_id")) == str(saved.id) or QA_TOKEN in doc.page_content for doc in docs):
-        return Outcome("fail", "QA 写入成功, 但向量检索查不到这条问题", failed_step="检索")
+        return Outcome("fail", "问答对写入成功，但在向量库里检索不到这条问题。", failed_step="检索")  # noqa: RUF001
     return None
 
 
@@ -125,7 +125,7 @@ async def import_qa_excel(ctx):
     source = await QAImportService.source(login_user=bot, file_url=file_path, preview_upload_ref=ref)
     frame = await QAImportService.dataframe(source)
     if "Question" not in frame.columns or "Answer" not in frame.columns:
-        return Outcome("fail", "导入模板读不出 Question/Answer 两列", failed_step="读取 Excel")
+        return Outcome("fail", "从导入模板里读不出 Question 和 Answer 两列。", failed_step="读取 Excel")
     rows = [
         QAKnowledgeUpsert(
             user_id=bot.user_id,
@@ -143,16 +143,16 @@ async def import_qa_excel(ctx):
         insert_qa_celery.delay(one.id)
     ids = {one.id for one in inserted}
     if len(ids) != len(IMPORT_TOKENS):
-        return Outcome("fail", f"Excel 有 {len(IMPORT_TOKENS)} 行, 只导入了 {len(ids)} 条", failed_step="导入")
+        return Outcome("fail", f"Excel 有 {len(IMPORT_TOKENS)} 行，只导入了 {len(ids)} 条。", failed_step="导入")  # noqa: RUF001
     deadline = time.monotonic() + IMPORT_TIMEOUT
     while True:
         listed, _ = await knowledge_imp.list_qa_by_knowledge_id(kb_id, page_size=50, page_num=1)
         status = {qa.id: qa for qa in listed if qa.id in ids}
         failed = [qa for qa in status.values() if qa.status == QA_FAILED]
         if failed:
-            return Outcome("fail", f"导入的 QA 写入向量库失败: {(failed[0].remark or '')[:300]}")
+            return Outcome("fail", f"导入的问答对写入向量库失败: {(failed[0].remark or '')[:300]}")
         if len(status) == len(ids) and all(qa.status == QA_ENABLED for qa in status.values()):
             return None
         if time.monotonic() >= deadline:
-            return Outcome("fail", f"导入的 QA {IMPORT_TIMEOUT} 秒内没有处理完, 请检查 celery worker")
+            return Outcome("fail", f"导入的问答对 {IMPORT_TIMEOUT} 秒内没有处理完。")
         await asyncio.sleep(s.POLL_INTERVAL)

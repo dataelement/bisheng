@@ -296,7 +296,11 @@ async def test_system_model_settings_pass_and_report_invalid_or_empty_slots(worl
     world.status[1] = "offline"
     world.configs["knowledge_llm"]["embedding_model_id"] = None
     outcome = await run("MDL-005")
-    assert outcome.status == "fail" and "已下线" in outcome.reason and "embedding_model_id 没有选择" in outcome.reason
+    assert (
+        outcome.status == "fail"
+        and "已下线" in outcome.reason
+        and "「知识库模型 → 默认 embedding 模型」没有选择模型" in outcome.reason
+    )
 
 
 async def test_system_model_settings_reads_every_active_child_when_multi_tenant(world, monkeypatch):
@@ -450,7 +454,7 @@ async def test_document_parser(world):
     world.knowledge.image_parser_enabled = False
     world.env["enable_etl4lm"] = False
     outcome = await run("MDL-007")
-    assert outcome.status == "pass" and "内置解析" in outcome.reason
+    assert outcome.status == "pass" and "内置的文档解析" in outcome.reason
 
 
 async def test_document_parser_needs_the_mineru_v4_key(world, monkeypatch):
@@ -524,7 +528,7 @@ async def test_daily_chat_passes_on_the_result_of_ws_011():
     assert outcome.status == "pass"
     assert f"「{items['WS-011']['title']}」" in outcome.reason
     blocked = RunExecutor._blocked(spec, {"MDL-008": ("pass", None), "WS-011": ("fail", "x")}, None)
-    assert (blocked.status, blocked.reason) == ("skip", "因 WS-011 失败而跳过")
+    assert blocked.status == "skip" and "WS-011" in blocked.reason
 
 
 async def test_web_config_read(world, monkeypatch):
@@ -565,7 +569,7 @@ async def test_sensitive_words(world, monkeypatch):
         classmethod(lambda cls, t, b, text: SimpleNamespace(enabled=True, hits=hits["value"])),
     )
     outcome = await run("MDL-030")
-    assert outcome.status == "pass" and "workbench_chat" in outcome.reason
+    assert outcome.status == "pass" and "工作台对话" in outcome.reason
     hits["value"] = []
     assert (await run("MDL-030")).status == "fail"
     monkeypatch.setattr(service, "load_builtin_words", classmethod(lambda cls: ()))

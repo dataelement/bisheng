@@ -201,7 +201,7 @@ async def test_ws004_checks_every_tenant_row_and_object(monkeypatch, ctx):
 
     monkeypatch.setattr(linsight, "tenant_ids", returns([1, 2, 3]))
     outcome = await linsight.ws_004_builtin_skills(ctx)
-    assert outcome.status == "fail" and "租户 2" in outcome.reason and "租户 3" in outcome.reason
+    assert outcome.status == "fail" and "租户（ID 2）" in outcome.reason and "租户（ID 3）" in outcome.reason  # noqa: RUF001
 
     monkeypatch.setattr(linsight, "tenant_ids", returns([1]))
     monkeypatch.setattr(linsight, "object_exists", returns(False))

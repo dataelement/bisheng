@@ -164,7 +164,7 @@ async def test_iam022_fails_without_the_group_or_a_grantable_model(grant_world, 
     assert outcome.status == "fail" and outcome.failed_step == "读取可授权限"
     monkeypatch.setattr(ac, "_run_group_id", no_group)
     outcome = await ac.resource_grant_takes_effect(Ctx())
-    assert outcome.status == "fail" and "IAM-019" in outcome.reason
+    assert outcome.status == "fail" and "能新建用户组并添加成员" in outcome.reason
 
 
 async def test_iam022_fails_plainly_without_the_bot(grant_world):

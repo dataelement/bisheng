@@ -36,7 +36,7 @@ STATUS_TEXT = {
     "failed": "异常中止",
     "interrupted": "已中断",
 }
-MISSING_REASON = "运行提前结束, 这一项没有执行"
+MISSING_REASON = "自检提前结束，这一项没有执行"  # noqa: RUF001
 
 # Credentials only; hosts and paths stay readable because the report is for diagnosis.
 _SECRETS = (
@@ -284,7 +284,10 @@ class SelfcheckRunService:
             # Without a task the run would block new runs until its heartbeat goes stale.
             logger.exception("[selfcheck run={}] dispatch failed", run.id)
             await SelfcheckRunDao.aupdate_fields(
-                run.id, status=RUN_FAILED, finish_time=datetime.now(), summary={"error": f"投递任务失败: {exc}"}
+                run.id,
+                status=RUN_FAILED,
+                finish_time=datetime.now(),
+                summary={"error": f"没能把自检任务交给后台进程（{exc}）"},  # noqa: RUF001
             )
             raise
         logger.info("[selfcheck run={}] started by user={} groups={}", run.id, user.user_id, group_keys)

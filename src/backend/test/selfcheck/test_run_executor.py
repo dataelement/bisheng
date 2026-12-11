@@ -129,9 +129,9 @@ async def test_dependency_failure_skips_dependents_with_the_failed_id(db):
 
     results = await _results(run_id)
     assert results["A"].status == "fail" and "connection refused" in results["A"].reason
-    assert (results["B"].status, results["B"].reason) == ("skip", "因 A 失败而跳过")
+    assert (results["B"].status, results["B"].reason) == ("skip", "它依赖的检查「A」没有通过，这一项跳过")  # noqa: RUF001
     # A skipped prerequisite passes on its root cause.
-    assert (results["C"].status, results["C"].reason) == ("skip", "因 A 失败而跳过")
+    assert (results["C"].status, results["C"].reason) == ("skip", "它依赖的检查「A」没有通过，这一项跳过")  # noqa: RUF001
     assert results["D"].status == results["E"].status == "pass"
     assert order == ["D", "E"], "a probe that needs a smoke waits for it"
     assert results["C"].layer == "api" and results["A"].layer == "probe"
@@ -162,7 +162,10 @@ async def test_disabled_items_are_not_failures(db):
 
     results = await _results(run_id)
     assert (results["OPT-1"].status, results["OPT-1"].reason) == ("disabled", "联网搜索未配置")
-    assert (results["OPT-2"].status, results["OPT-2"].reason) == ("disabled", "因 OPT-1 未启用")
+    assert (results["OPT-2"].status, results["OPT-2"].reason) == (
+        "disabled",
+        "它依赖的检查「OPT-1」未启用，这一项也不检查",  # noqa: RUF001
+    )
     assert summary["counts"]["fail"] == 0 and summary["counts"]["disabled"] == 2
 
 

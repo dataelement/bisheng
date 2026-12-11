@@ -11,6 +11,7 @@ from bisheng.selfcheck.ui_checks.ctx import CaseFailed
 
 PARSE_TIMEOUT_MS = 300_000
 TERMINAL = ("success", "failed", "timeout", "violation")
+STATUS_LABELS = {"failed": "失败", "timeout": "超时", "violation": "被内容审查拦下"}
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
 
@@ -54,7 +55,7 @@ def space_upload_and_preview(ui):
         page.locator(selector).filter(has_text=file_name(ui)).wait_for(timeout=PARSE_TIMEOUT_MS)
         status = row.get_attribute("data-status")
         if status != "success":
-            raise CaseFailed(f"文件解析结束, 状态为 {status}。请查看文件的失败原因和知识库 worker 日志")
+            raise CaseFailed(f"上传的 Word 文件解析{STATUS_LABELS.get(status, f'结束, 状态为 {status}')}")
     with ui.step("打开文件预览"):
         page.reload()
         # The name opens the preview in a new tab; a click elsewhere on the row only selects it.
@@ -64,7 +65,7 @@ def space_upload_and_preview(ui):
         preview.wait_for_load_state("networkidle")
         # shortcut: some viewers draw the text on a canvas; then only "the preview opened" is checked.
         shown = any(token("docx") in _text(frame) for frame in preview.frames)
-        note = None if shown else "预览页已打开, 正文由查看器绘制, 没有核对文字"
+        note = None if shown else "文件预览已打开; 这个预览器把正文画成图片, 自检没有核对文字"
         ui.use(page)
     with ui.step("在我的创建中找到空间"):
         page.get_by_test_id("sidebar-nav-knowledge").click()

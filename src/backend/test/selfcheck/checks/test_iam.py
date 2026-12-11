@@ -145,7 +145,7 @@ async def test_iam002_lists_open_exceptions_by_type(monkeypatch):
 
 def users(monkeypatch, deleted=()):
     async def by_ids(ids):
-        return [SimpleNamespace(user_id=i, delete=1 if i in deleted else 0) for i in ids]
+        return [SimpleNamespace(user_id=i, user_name=f"u{i}", delete=1 if i in deleted else 0) for i in ids]
 
     monkeypatch.setattr(mod.UserDao, "aget_user_by_ids", by_ids)
 
@@ -154,14 +154,16 @@ async def test_iam003_passes_with_an_active_super_admin(monkeypatch):
     relations(monkeypatch, supers=("1", "5"))
     users(monkeypatch)
     outcome = await run(mod.super_admin_present)
-    assert outcome.status == "pass" and "2 人" in outcome.reason
+    assert outcome.status == "pass" and "2 人" in outcome.reason and "u1、u5" in outcome.reason
 
 
 async def test_iam003_notes_when_user_1_is_no_longer_super(monkeypatch):
     relations(monkeypatch, supers=("5",))
     users(monkeypatch)
     outcome = await run(mod.super_admin_present)
-    assert outcome.status == "pass" and "user_id=1" in outcome.reason
+    assert (
+        outcome.status == "pass" and "u5" in outcome.reason and "第一个注册的账号已不再是超级管理员" in outcome.reason
+    )
 
 
 async def test_iam003_fails_without_active_super_admin(monkeypatch):
@@ -514,7 +516,7 @@ async def test_iam013_warns_on_zero_role_quota_and_full_tenant(monkeypatch):
     monkeypatch.setattr(mod.TenantDao, "acount_tenant_users_batch", user_counts)
     outcome = await run(mod.quota_not_blocking)
     assert outcome.status == "pass"
-    assert "channel 配额为 0" in outcome.reason and "storage_gb 已用 9.5/10" in outcome.reason
+    assert "「频道数量」配额是 0" in outcome.reason and "存储空间(GB)已用 9.5/10" in outcome.reason
 
 
 async def test_iam013_quiet_with_defaults(monkeypatch):
@@ -614,7 +616,7 @@ async def test_iam024_checks_custom_assets_exist(monkeypatch):
     assert status(await run(mod.brand_runtime_config)) == "pass"
     brand(monkeypatch, config)
     outcome = await run(mod.brand_runtime_config)
-    assert outcome.status == "fail" and "favicon" in outcome.reason
+    assert outcome.status == "fail" and "浏览器标签图标" in outcome.reason
     brand(monkeypatch, {})
     assert (await run(mod.brand_runtime_config)).status == "fail"
 

@@ -2,9 +2,10 @@
 
 import asyncio
 
+from bisheng.selfcheck.domain.checks.inf.runtime import _worker_label
 from bisheng.selfcheck.domain.registry import Outcome, check
 
-KNOWLEDGE_MODELS = "「模型-系统模型设置-知识库」"
+KNOWLEDGE_MODELS = "「模型 → 系统模型设置 → 知识模型」"
 WEB_FETCH_URL = "https://www.baidu.com/"
 
 
@@ -65,17 +66,42 @@ def _user_id(ctx) -> int:
     return ctx.bot.user_id if ctx.bot else 0
 
 
-def _node_fail(result: dict, what: str) -> Outcome | None:
+def _error_text(e: Exception) -> str:
+    return str(e).strip()[:300] or type(e).__name__
+
+
+def _node_problem(detail, tool: str) -> str:
+    text = str(detail or "")
+    if "not installed" in text:
+        return f"没有安装 {tool}"
+    if text.startswith("no reply"):
+        return "没有应答"
+    return f"检查 {tool} 时出错（{text[:200]}）"  # noqa: RUF001
+
+
+def _node_fail(result: dict, tool: str, effect: str) -> Outcome | None:
+    """One line per problem: which background processes lack ``tool``, then what that breaks."""
     if result["ok"]:
         return None
-    nodes = ", ".join(result["failed_nodes"]) or None
-    return Outcome("fail", f"{what}: {result['detail']}", node=nodes)
+    failed = result["failed_nodes"]
+    if not failed:
+        return Outcome("fail", f"没有后台进程应答，无法检查后台进程上有没有 {tool}。")  # noqa: RUF001
+    nodes = result.get("nodes") or {}
+    hosts = {node.partition("@")[2] for node in nodes}
+    by_problem: dict[str, list[str]] = {}
+    for node in failed:
+        problem = _node_problem(nodes.get(node, {}).get("detail"), tool)
+        by_problem.setdefault(problem, []).append(_worker_label(node, hosts))
+    parts = [f"后台进程「{'、'.join(labels)}」{problem}" for problem, labels in by_problem.items()]
+    return Outcome("fail", "；".join(parts) + f"。{effect}", node=", ".join(failed))  # noqa: RUF001
 
 
 @check("KB-001", "probe", timeout=60)
 async def libreoffice_on_workers(ctx):
     # The run itself is a worker task, so broadcasting covers this node and every other worker node.
-    return _node_fail(await broadcast("libreoffice"), "解析节点缺少 LibreOffice, .doc/.ppt/.wps/.et/.dps 无法解析")
+    return _node_fail(
+        await broadcast("libreoffice"), "LibreOffice", "这些进程解析不了 .doc、.ppt、.wps、.et、.dps 文件。"
+    )
 
 
 @check("KB-002", "probe", level="可选", group="desktop", timeout=15)
@@ -97,25 +123,28 @@ async def desktop_knowledge_search_tool(ctx):
 async def media_transcription(ctx):
     cfg = await knowledge_llm(("asr_model_id",))
     if not cfg.asr_model_id:
-        return Outcome("disabled", f"{KNOWLEDGE_MODELS}没有选择语音转写模型, 音视频文件不能入库")
+        return Outcome("disabled", f"{KNOWLEDGE_MODELS}里没有选择语音转文字（ASR）模型，音视频文件不能入库。")  # noqa: RUF001
     try:
         await probe_model(cfg.asr_model_id, _user_id(ctx))
     except Exception as e:
-        return Outcome("fail", f"语音转写模型调用失败: {type(e).__name__}: {e}")
-    return _node_fail(await broadcast("ffmpeg"), "解析节点缺少 ffmpeg, 音视频文件无法转写")
+        return Outcome("fail", f"知识模型里的语音转文字（ASR）模型调用失败: {_error_text(e)}")  # noqa: RUF001
+    return _node_fail(await broadcast("ffmpeg"), "ffmpeg", "这些进程转写不了音视频文件。")
 
 
 @check("KB-004", "probe", level="可选", group="default_off", timeout=60)
 async def abstract_and_auto_tag(ctx):
     cfg = await knowledge_llm(("extract_title_model_id",))
     if not (cfg.abstract_enabled or cfg.auto_tag_enabled):
-        return Outcome("disabled", "文件摘要和自动标签都已关闭")
+        return Outcome("disabled", "摘要生成和自动标签生成都没有开启。")
     if not cfg.extract_title_model_id:
-        return Outcome("fail", f"已开启文件摘要或自动标签, 但{KNOWLEDGE_MODELS}没有选择「文件摘要与标签模型」")
+        return Outcome(
+            "fail",
+            f"已开启摘要生成或自动标签生成，但{KNOWLEDGE_MODELS}里没有选择「文件摘要/标签生成模型」。",  # noqa: RUF001
+        )
     try:
         await probe_model(cfg.extract_title_model_id, _user_id(ctx))
     except Exception as e:
-        return Outcome("fail", f"文件摘要与标签模型调用失败: {type(e).__name__}: {e}")
+        return Outcome("fail", f"「文件摘要/标签生成模型」调用失败: {_error_text(e)}")
     return None
 
 
@@ -123,10 +152,12 @@ async def abstract_and_auto_tag(ctx):
 async def version_management(ctx):
     vm = knowledge_conf().version_management
     # Nothing in the product says what was promised, so show the values instead of judging them.
+    state = "已打开" if vm.enabled else "没有打开"
     return Outcome(
         "pass",
-        f"knowledges.version_management.enabled={vm.enabled}, "
-        f"simhash_similarity_threshold={vm.simhash_similarity_threshold}, 请对照交付约定",
+        f"文件版本管理开关 knowledges.version_management.enabled {state}。"
+        f"相似度阈值 simhash_similarity_threshold 是 {vm.simhash_similarity_threshold}。"
+        "本项只列出当前值，是否符合交付约定需要你判断。",  # noqa: RUF001
     )
 
 
@@ -136,7 +167,7 @@ async def similar_questions(ctx):
 
     cfg = await knowledge_llm(("qa_similar_model_id",))
     if not cfg.qa_similar_model_id:
-        return Outcome("fail", f"{KNOWLEDGE_MODELS}没有选择「QA 相似问模型」, AI 生成相似问不可用")
+        return Outcome("fail", f"{KNOWLEDGE_MODELS}里没有选择「QA知识库相似问模型」，AI 生成相似问用不了。")  # noqa: RUF001
     questions = await asyncio.to_thread(recommend_question, _user_id(ctx), "如何报销", "在OA提交", 3)
     if not questions:
         return Outcome("fail", "相似问模型没有返回任何问题")
@@ -150,7 +181,7 @@ async def evaluation_model(ctx):
 
     cfg = await LLMService.get_evaluation_llm(slots=("model_id",))
     if not cfg.model_id:
-        return Outcome("fail", "「模型-系统模型设置-评测」没有选择评测模型, 应用评测无法打分")
+        return Outcome("fail", "「模型 → 系统模型设置 → 评测模型」里没有选择模型，应用评测无法打分。")  # noqa: RUF001
     llm = await LLMService.get_evaluation_llm_object(_user_id(ctx))
     result = await asyncio.to_thread(compute_answer_correctness, llm, ["1+1=?"], ["2"], [["2"]], "")
     if "answer_f1" not in result:
@@ -164,7 +195,7 @@ async def fair_scheduler(ctx):
 
     conf = file_worker_conf()
     if not conf.fair_scheduler_enabled:
-        return Outcome("disabled", "knowledge_file_worker.fair_scheduler_enabled 未开启")
+        return Outcome("disabled", "知识库文件公平调度没有开启（knowledge_file_worker.fair_scheduler_enabled）。")  # noqa: RUF001
     queues, stats = await inspect_workers()
     problems = []
     for queue, expected in conf.fair_scheduler.queue_concurrency.items():
@@ -173,12 +204,12 @@ async def fair_scheduler(ctx):
         nodes = [node for node, rows in queues.items() if any(q.get("name") == queue for q in rows)]
         actual = sum(int(stats.get(node, {}).get("pool", {}).get("max-concurrency") or 0) for node in nodes)
         if actual != expected:
-            problems.append(f"{queue} 配置 {expected}, 实际 worker 并发合计 {actual}")
+            problems.append(f"队列 {queue} 配置的并发数是 {expected}，处理它的后台进程实际并发合计 {actual}")  # noqa: RUF001
     beat = await asyncio.to_thread(read_beat_heartbeat)
     if not beat["alive"]:
-        problems.append("celery beat 没有在运行, 排队的文件不会被派发")
+        problems.append("定时任务服务没有在运行，排队的文件不会被派发")  # noqa: RUF001
     if problems:
-        return Outcome("fail", "知识库文件公平调度配置有问题: " + "; ".join(problems))
+        return Outcome("fail", "知识库文件公平调度配置有问题: " + "；".join(problems))  # noqa: RUF001
     return None
 
 
@@ -189,7 +220,7 @@ async def web_link_fetch(ctx):
     try:
         result = await KnowledgeWebLinkImportService.fetch(WEB_FETCH_URL)
     except Exception as e:
-        return Outcome("fail", f"服务器无法抓取公网网页 {WEB_FETCH_URL}: {getattr(e, 'message', None) or e}")
+        return Outcome("fail", f"服务器抓取公网网页 {WEB_FETCH_URL} 失败: {getattr(e, 'message', None) or e}")
     if not (result.markdown or "").strip():
-        return Outcome("fail", f"抓取 {WEB_FETCH_URL} 成功但没有正文")
+        return Outcome("fail", f"抓取 {WEB_FETCH_URL} 成功，但没有读出正文。")  # noqa: RUF001
     return None

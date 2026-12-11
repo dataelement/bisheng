@@ -73,7 +73,7 @@ def assistant_build_and_publish(ui):
         try:
             expect(page.get_by_test_id("assistant-model-select")).to_have_attribute("data-selected", "true")
         except AssertionError:
-            raise CaseFailed("助手没有默认选中模型, 请在系统模型设置中设置助手默认模型") from None
+            raise CaseFailed("新建的助手没有默认选中模型") from None
     with ui.step("挂载时间工具"):
         page.get_by_test_id("assistant-tool-add").click()
         _add_time_tool(page)

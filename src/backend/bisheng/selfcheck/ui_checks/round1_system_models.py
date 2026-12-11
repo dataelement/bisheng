@@ -11,10 +11,10 @@ from bisheng.selfcheck.ui_checks import ui_check
 from bisheng.selfcheck.ui_checks.ctx import CaseFailed
 
 TABS = (
-    ("system-model-tab-knowledge", "system-model-save-knowledge"),
-    ("system-model-tab-assistant", "system-model-save-assistant"),
-    ("system-model-tab-workflow", "system-model-save-workflow"),
-    ("system-model-tab-evaluation", "system-model-save-evaluation"),
+    ("system-model-tab-knowledge", "system-model-save-knowledge", "知识模型"),
+    ("system-model-tab-assistant", "system-model-save-assistant", "助手模型"),
+    ("system-model-tab-workflow", "system-model-save-workflow", "工作流模型"),
+    ("system-model-tab-evaluation", "system-model-save-evaluation", "评测模型"),
 )
 
 
@@ -28,13 +28,13 @@ def system_model_settings(ui):
         page.get_by_test_id("system-model-tab-workbench").click()
         page.get_by_test_id("system-model-user-models").wait_for()
         if page.get_by_test_id("system-model-user-model-row").count() == 0:
-            raise CaseFailed("「用户可选模型」里没有模型, 用户在工作台无法选择模型")
+            raise CaseFailed("「系统模型设置 → 用户可选模型」里没有模型, 用户在工作台选不了模型")
         page.get_by_test_id("system-model-other-settings").click()
         expect(page.get_by_test_id("system-model-save-workbench")).to_be_enabled()
         if page.get_by_test_id("system-model-unavailable").count():
-            raise CaseFailed("工作台配置里引用了已经不可用的模型, 请在系统模型设置中重新选择")
-    for tab, save in TABS:
-        with ui.step(f"打开页签 {tab}"):
+            raise CaseFailed("「系统模型设置 → 用户可选模型」里选了已经不可用的模型 (已删除或不再可见)")
+    for tab, save, label in TABS:
+        with ui.step(f"打开「{label}」页签"):
             page.get_by_test_id(tab).click()
             expect(page.get_by_test_id(save)).to_be_enabled()
     return None

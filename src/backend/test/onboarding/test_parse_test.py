@@ -67,7 +67,7 @@ async def test_failure_gives_a_chinese_reason_without_secrets(pipeline):
     pipeline.error = ConnectionError("http://user:pw@etl:8180 refused api_key=sk-abcdefghijk")
     result = await parse_test.parse_sample(SUPER.user_id)
     assert result["success"] is False
-    assert result["reason"].startswith("用 etl4lm 解析样例文件失败")
+    assert result["reason"].startswith("用 ETL4LM 解析样例文件失败")
     assert "pw@" not in result["reason"] and "sk-abcdefghijk" not in result["reason"]
 
 

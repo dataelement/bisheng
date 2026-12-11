@@ -16,6 +16,7 @@ from bisheng.selfcheck.ui_checks.ctx import CaseFailed
 from bisheng.selfcheck.ui_checks.round1_assistant_build import find_in_build_list, open_template
 
 CHAIN = ("start", "input", "llm", "output", "end")
+NODE_LABELS = {"start": "开始", "input": "输入", "llm": "大模型", "output": "输出", "end": "结束"}
 # Slot of each new node, in node widths from the start node: output and end left of it, input and LLM right.
 SLOTS = {"output": -2, "end": -1, "input": 1, "llm": 2}
 SLOT_STEP = 1.6
@@ -33,7 +34,7 @@ def _connect(page, source: str, target: str) -> None:
     start = _node(page, source).get_by_test_id("flow-handle-source").bounding_box()
     end = _node(page, target).get_by_test_id("flow-handle-target").bounding_box()
     if not start or not end:
-        raise CaseFailed(f"画布上找不到 {source} 或 {target} 节点的连接点")
+        raise CaseFailed(f"画布上找不到「{NODE_LABELS[source]}」或「{NODE_LABELS[target]}」节点的连线点")
     page.mouse.move(start["x"] + start["width"] / 2, start["y"] + start["height"] / 2)
     page.mouse.down()
     page.mouse.move(end["x"] + end["width"] / 2, end["y"] + end["height"] / 2, steps=10)
@@ -51,7 +52,7 @@ def _zoom_out(page) -> dict:
         page.wait_for_timeout(500)  # the zoom animates for 300 ms
         box = start.bounding_box()
     if not box or box["width"] > MAX_NODE_WIDTH:
-        raise CaseFailed("画布缩小后开始节点仍然过宽, 无法放下新节点")
+        raise CaseFailed("画布缩到最小后「开始」节点仍然太宽, 放不下其他节点")
     return box
 
 

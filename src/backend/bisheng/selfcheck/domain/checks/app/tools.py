@@ -12,7 +12,7 @@ import uuid
 import httpx
 from loguru import logger
 
-from bisheng.selfcheck.domain.checks.app.common import active_tenant_ids, seed_json
+from bisheng.selfcheck.domain.checks.app.common import active_tenant_ids, error_text, seed_json, tenant_names
 from bisheng.selfcheck.domain.registry import Outcome, check
 
 CODE_PROBE = 'def main():\n    return {"ok": 1}\n'
@@ -28,6 +28,23 @@ KEYED_TOOLS = {
 }
 # The webhook of these is a call argument, so there is nothing to configure in the platform.
 NO_CONFIG_TOOLS = ("钉钉", "企业微信")
+# Config field names as the tool settings dialog labels them.
+FIELD_TEXT = {
+    "api_key": "API Key",
+    "bing_subscription_key": "订阅 Key",
+    "bing_search_url": "搜索地址",
+    "jina_api_key": "API Key",
+    "siliconflow_api_key": "API Key",
+    "app_id": "App ID",
+    "app_secret": "App Secret",
+    "email_account": "邮箱账号",
+    "email_password": "邮箱密码",
+    "smtp_server": "SMTP 服务器",
+    "smtp_port": "SMTP 端口",
+    "server_url": "服务地址",
+    "openai_api_base": "接口地址",
+    "model": "模型名",
+}
 OUTBOUND_TARGETS = ("https://export.arxiv.org", "https://hq.sinajs.cn")
 
 
@@ -54,7 +71,9 @@ async def preset_tools_seeded(ctx):
     from bisheng.tool.domain.models.gpts_tools import GptsTools, GptsToolsType
 
     expected_types = {row["name"] for row in seed_json("t_gpts_tools_type.json") if not row.get("is_delete")}
-    expected_keys = {row["tool_key"] for row in seed_json("t_gpts_tools.json") if not row.get("is_delete")}
+    tool_rows = [row for row in seed_json("t_gpts_tools.json") if not row.get("is_delete")]
+    expected_keys = {row["tool_key"] for row in tool_rows}
+    tool_names = {row["tool_key"]: row.get("name") or row["tool_key"] for row in tool_rows}
     preset = ToolPresetType.PRESET.value
     with bypass_tenant_filter():
         async with get_async_db_session() as session:
@@ -74,13 +93,18 @@ async def preset_tools_seeded(ctx):
             for tenant_id, key in tools.all():
                 have_keys.setdefault(tenant_id, set()).add(key)
     problems = []
-    for tenant_id in await active_tenant_ids():
-        missing = sorted(expected_types - have_types.get(tenant_id, set()))
-        missing += sorted(expected_keys - have_keys.get(tenant_id, set()))
-        if missing:
-            problems.append(f"租户 {tenant_id} 缺少: {', '.join(missing)}")
+    tenant_ids = await active_tenant_ids()
+    names = await tenant_names(tenant_ids)
+    for tenant_id in tenant_ids:
+        missing_types = sorted(expected_types - have_types.get(tenant_id, set()))
+        missing_tools = sorted(tool_names[k] for k in expected_keys - have_keys.get(tenant_id, set()))
+        parts = [f"缺少工具分类「{'、'.join(missing_types)}」"] if missing_types else []
+        parts += [f"缺少工具「{'、'.join(missing_tools)}」"] if missing_tools else []
+        if parts:
+            who = f"租户「{names[tenant_id]}」" if len(tenant_ids) > 1 else ""
+            problems.append(who + "，".join(parts))
     if problems:
-        return Outcome("fail", "预置工具不全。" + "；".join(problems))
+        return Outcome("fail", "预置工具不全：" + "；".join(problems))
     return None
 
 
@@ -91,26 +115,26 @@ async def code_executor(ctx):
     from bisheng.workflow.nodes.code.code_parse import load_code_interpreter_extra, make_code_parser
 
     if not (await asyncio.to_thread(settings.get_workflow_conf)).code_node_enabled:
-        return Outcome("disabled", "代码节点未开启（系统设置 workflow.code_node_enabled 为 false）")
+        return Outcome("disabled", "代码节点没有开启（「系统配置」里的 workflow.code_node_enabled 是 false）")
     extra = await asyncio.to_thread(load_code_interpreter_extra)
     kind = extra.get("type") or "local"
     if kind not in ("container", "e2b"):
         return Outcome(
             "fail",
-            f"代码执行器类型是 {kind}：用户代码会直接在服务器上运行。请在技能中心「代码执行器」里改成 container 或 e2b",
+            f"代码执行器的运行方式是 {kind}，用户写的代码会直接在平台服务器上运行，没有隔离",
             failed_step="执行器类型",
         )
     if kind == "container":
         endpoints = (await asyncio.to_thread(SandboxConfService.get))["endpoints"]
         results = (await SandboxConfService.test(endpoints=endpoints, token=SANDBOX_TOKEN_MASK))["results"]
         if not results:
-            return Outcome("fail", "代码执行器没有配置地址", failed_step="执行器地址")
-        bad = [f"{r['url']}: {r['status']}" for r in results if r["status"] != "ok"]
+            return Outcome("fail", "代码执行器没有配置执行器地址", failed_step="执行器地址")
+        bad = [f"{r['url']}（{r['status']}）" for r in results if r["status"] != "ok"]
         if bad:
-            return Outcome("fail", "代码执行器地址不可用: " + "；".join(bad), failed_step="执行器地址")
+            return Outcome("fail", "这些代码执行器地址连不上：" + "；".join(bad), failed_step="执行器地址")
     result = await asyncio.to_thread(lambda: make_code_parser(CODE_PROBE).exec_method("main"))
     if result != {"ok": 1}:
-        return Outcome("fail", f"代码执行器运行示例代码返回了 {result!r}", failed_step="运行示例代码")
+        return Outcome("fail", f"代码执行器运行一段示例代码，返回的结果不对：{result!r}", failed_step="运行示例代码")
     return None
 
 
@@ -121,18 +145,27 @@ async def onlyoffice(ctx):
     office_url = await asyncio.to_thread(settings.get_from_db, "office_url")
     secret = await asyncio.to_thread(settings.get_from_db, "office_jwt_secret")
     if not office_url and not secret:
-        return Outcome("disabled", "没有配置 OnlyOffice（系统设置 office_url 为空）")
+        return Outcome("disabled", "「系统配置」里没有填 OnlyOffice 地址（office_url）")
     if not office_url or not secret:
-        return Outcome("fail", "系统设置里 office_url 和 office_jwt_secret 必须同时填写")
+        return Outcome(
+            "fail", "「系统配置」里的 office_url（OnlyOffice 地址）和 office_jwt_secret（OnlyOffice 密钥）只填了一个"
+        )
     url = f"{str(office_url).rstrip('/')}/healthcheck"
     try:
         async with httpx.AsyncClient(timeout=5) as client:
             response = await client.get(url)
     except httpx.HTTPError as exc:
         # office_url is the browser-facing address; the server may legitimately not reach it.
-        return Outcome("ops", f"服务器访问不到 {url}（{type(exc).__name__}）。请运维确认用户的浏览器能打开这个地址")
+        return Outcome(
+            "ops",
+            f"平台服务器访问不到 {url}（{error_text(exc)}）。这个地址是给用户浏览器用的，"
+            "服务器访问不到不一定有问题：请运维确认用户的浏览器能打开它",
+        )
     if response.status_code != 200 or response.text.strip() != "true":
-        return Outcome("fail", f"OnlyOffice 健康检查返回 {response.status_code} {response.text[:50]!r}")
+        return Outcome(
+            "fail",
+            f"OnlyOffice 健康检查地址 {url} 返回的不是正常结果（HTTP {response.status_code}，内容 {response.text[:50]!r}）",
+        )
     return None
 
 
@@ -149,12 +182,14 @@ async def web_search(ctx):
     conf = (extra.get("config") or {}).get(kind) or {}
     required = {"searXNG": "server_url", "custom": None}.get(kind, "api_key")
     if required and not conf.get(required):
-        return Outcome("fail", f"联网搜索服务商 {kind} 没有填写 {required}", failed_step="配置")
+        return Outcome(
+            "fail", f"联网搜索服务商 {kind} 没有填写{FIELD_TEXT.get(required, required)}", failed_step="配置"
+        )
     # The bare tool instance: a self-check call must not be billed or logged as a user tool call.
     instance = await asyncio.to_thread(ToolExecutor._init_preset_tool, tool, tool_type)
     result = await asyncio.to_thread(instance.invoke, {"query": "bisheng"})
     if not result:
-        return Outcome("fail", f"联网搜索（{kind}）没有返回结果", failed_step="搜索")
+        return Outcome("fail", f"联网搜索（服务商 {kind}）搜索测试词没有返回结果", failed_step="搜索")
     return None
 
 
@@ -168,7 +203,7 @@ async def web_fetch(ctx):
     if not conf.get("api_key"):
         return Outcome("disabled", "网页读取工具没有填写 API Key")
     if kind != "deepseek":
-        return Outcome("fail", f"网页读取工具的服务类型是 {kind}，目前只支持 deepseek")
+        return Outcome("fail", f"网页读取工具的服务类型是 {kind}，目前只支持 DeepSeek")
     # shortcut: configuration only; an offline site has no URL every deployment can reach. Add an admin-set test URL then.
     return None
 
@@ -187,7 +222,9 @@ async def image_generation(ctx):
         return Outcome("disabled", "图像生成工具没有填写 API Key")
     missing = [key for key in ("openai_api_base", "model") if not params.get(key)]
     if missing:
-        return Outcome("fail", f"图像生成工具没有填写 {', '.join(missing)}", failed_step="配置")
+        return Outcome(
+            "fail", f"图像生成工具没有填写{'、'.join(FIELD_TEXT.get(k, k) for k in missing)}", failed_step="配置"
+        )
     storage = get_minio_storage_sync()
     stored = []
 
@@ -209,7 +246,7 @@ async def image_generation(ctx):
         return Outcome("fail", "图像生成接口没有返回图片", failed_step="生成图片")
     for name in stored:
         if not await storage.object_exists(storage.tmp_bucket, name):
-            return Outcome("fail", "生成的图片没有写入对象存储", failed_step="保存图片")
+            return Outcome("fail", "生成的图片没有存进文件存储", failed_step="保存图片")
     return None
 
 
@@ -225,13 +262,13 @@ async def keyed_tools(ctx):
         if len(filled) == len(keys):
             configured.append(label)
         elif filled:
-            partial.append(f"{label}（缺 {', '.join(k for k in keys if k not in filled)}）")
+            partial.append(f"{label}（缺 {'、'.join(FIELD_TEXT.get(k, k) for k in keys if k not in filled)}）")
         else:
             unconfigured.append(label)
-    summary = f"已配置: {', '.join(configured) or '无'}；未配置: {', '.join(unconfigured) or '无'}；"
+    summary = f"已配置：{'、'.join(configured) or '无'}；未配置：{'、'.join(unconfigured) or '无'}；"
     summary += f"{'、'.join(NO_CONFIG_TOOLS)}的 Webhook 在调用时填写，不需要在平台配置"
     if partial:
-        return Outcome("fail", f"这些工具只填了一部分: {'；'.join(partial)}。{summary}", failed_step="配置")
+        return Outcome("fail", f"这些工具只填了一部分：{'；'.join(partial)}。{summary}", failed_step="配置")
     # shortcut: an unconfigured tool is not a failure; we do not know which tools a site needs.
     return Outcome("pass", summary)
 
@@ -267,15 +304,18 @@ async def tool_egress_targets(ctx):
                 )
             ).all()
     denied = []
+    names = await tenant_names(row.tenant_id for row in rows)
     for row in rows:
         for url in _tool_urls(row):
             try:
                 await asyncio.to_thread(resolve_destination, url)
             except DestinationDenied:
-                denied.append(f"{row.name}（租户 {row.tenant_id}）: {url}")
+                who = f"（租户「{names[row.tenant_id]}」）" if len(names) > 1 else ""
+                denied.append(f"「{row.name}」{who}：{url}")
     if denied:
         return Outcome(
-            "fail", "这些工具地址会被出站策略拒绝（本机地址、链路本地地址，或在本节点解析不到）: " + "；".join(denied)
+            "fail",
+            "这些工具的地址会被平台拦截（指向本机或链路本地地址，或在这台服务器上解析不到域名）：" + "；".join(denied),
         )
     # shortcut: web search "custom" base_url is not scanned; its template stores the URL in a versioned schema.
     return None
@@ -289,9 +329,9 @@ async def outbound_internet(ctx):
             try:
                 await client.head(url)
             except httpx.HTTPError as exc:
-                failed.append(f"{url}（{type(exc).__name__}）")
+                failed.append(f"{url}（{error_text(exc)}）")
     if failed:
-        return Outcome("fail", "服务器访问不到外网: " + "；".join(failed))
+        return Outcome("fail", "平台服务器访问不到这些外网地址：" + "；".join(failed))
     return None
 
 
@@ -318,19 +358,20 @@ async def mcp_servers(ctx):
     if not rows:
         return Outcome("disabled", "没有配置 MCP 服务")
     failed = []
+    names = await tenant_names(row.tenant_id for row in rows)
     for row in rows:
-        label = f"{row.name}（租户 {row.tenant_id}）"
+        label = f"「{row.name}」" + (f"（租户「{names[row.tenant_id]}」）" if len(names) > 1 else "")
         try:
             client_type, _ = ClientManager.parse_mcp_client_type(row.openapi_schema)
             if client_type == McpClientType.STDIO.value:
-                failed.append(f"{label}: 使用了不支持的 stdio 方式")
+                failed.append(f"{label}：用的是 stdio 方式，平台不支持")
                 continue
             client = await ClientManager.connect_mcp_from_json(row.openapi_schema)
             async with asyncio.timeout(15):
                 await client.list_tools()
         except Exception as exc:
             logger.opt(exception=True).warning("[selfcheck run={}] MCP {} unreachable", ctx.run_id, row.id)
-            failed.append(f"{label}: {type(exc).__name__}")
+            failed.append(f"{label}：连接后读取工具列表失败（{error_text(exc)}）")
     if failed:
-        return Outcome("fail", "这些 MCP 服务连不上: " + "；".join(failed))
+        return Outcome("fail", "这些 MCP 服务连不上：" + "；".join(failed))
     return None

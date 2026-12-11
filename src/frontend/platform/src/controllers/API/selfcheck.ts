@@ -159,7 +159,7 @@ export async function probeDownload(url: string, expectedSize: number): Promise<
         if (size === expectedSize) return { ok: true }
         // nginx without the /object/ route falls back to the app's index.html.
         if (response.headers.get("content-type")?.includes("text/html")) return { ok: false, reason: "downloadHtml" }
-        return { ok: false, detail: `size ${size} != ${expectedSize}` }
+        return { ok: false, reason: "downloadSize", detail: `${size} / ${expectedSize}` }
     } catch (error) {
         return { ok: false, detail: describeError(error) }
     }
@@ -181,7 +181,8 @@ export async function probeConfigApi(): Promise<ProbeResult> {
         const response = await probeFetch(appPath("/api/v1/web/config"))
         if (!response.ok) return { ok: false, detail: `HTTP ${response.status}` }
         const body = await response.json().catch(() => null)
-        return body && typeof body === "object" ? { ok: true } : { ok: false, detail: "not JSON" }
+        // A WAF block page is HTML, not the JSON the API returns.
+        return body && typeof body === "object" ? { ok: true } : { ok: false, reason: "configApiNotJson" }
     } catch (error) {
         return { ok: false, detail: describeError(error) }
     }

@@ -103,7 +103,7 @@ async def ensure_space(ctx) -> int:
 async def ws_026_import_to_space(ctx):
     conversation_id = c.shared(ctx).get("conversation_id")
     if not conversation_id:
-        return Outcome("fail", "没有拿到 WS-011 创建的会话。", "准备")
+        return Outcome("fail", c.no_conversation(), "准备")
     space_id = await ensure_space(ctx)
     ids = [m.id for m in await c.messages_of(conversation_id)]
     file_id = await import_conversation(ctx.bot, conversation_id, ids, space_id)
@@ -112,8 +112,7 @@ async def ws_026_import_to_space(ctx):
         if status in FILE_FAILED or time.monotonic() >= deadline:
             return Outcome(
                 "fail",
-                f"对话导入知识空间后没有解析成功(文件状态 {status})。请运维确认 knowledge 队列的 celery worker 在运行, "
-                "并确认默认 embedding 模型能调通。",
+                f"对话导入知识空间后没有解析成功，文件状态是「{c.file_status_text(status)}」。",  # noqa: RUF001
                 "文件解析",
             )
         await asyncio.sleep(3)
@@ -125,7 +124,7 @@ async def ws_026_import_to_space(ctx):
 async def ws_023_citations(ctx):
     space_id = c.shared(ctx).get("space_id")
     if not c.shared(ctx).get("space_ready"):
-        return Outcome("fail", "没有可检索的自检知识空间(WS-026 没有完成)。", "准备")
+        return Outcome("fail", f"没有可检索的自检知识空间: {c.prerequisite('WS-026')}一项没有完成。", "准备")
     try:
         _conversation_id, events = await chat_once(
             ctx,
@@ -139,14 +138,13 @@ async def ws_023_citations(ctx):
     if not ids:
         return Outcome(
             "fail",
-            "勾选知识空间的对话答案里没有引用角标。请确认知识空间检索正常, 并确认系统配置 "
-            "linsight.citation_handles_enabled 为 true。",
+            "勾选知识空间后，对话答案里没有引用角标。",  # noqa: RUF001
             "引用角标",
         )
     resolved = await resolve_citations(ctx.bot, ids)
     if not resolved.items:
         return Outcome(
-            "fail", "答案里的引用角标解析不出来源。请查看 backend 日志里 /citations 接口的报错。", "解析角标"
+            "fail", "答案里的引用角标找不到对应的来源。请运维查看后端服务日志里 /citations 接口的报错。", "解析角标"
         )
     # An unknown id must come back as a reason, not as an error.
     await resolve_citations(ctx.bot, [f"{ctx.prefix}_missing"])

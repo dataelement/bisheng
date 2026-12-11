@@ -176,7 +176,7 @@ def _answer(events) -> str:
     parts = []
     for event in events:
         if event.category == WorkflowEventType.Error.value:
-            raise WorkflowRunError(f"工作流运行出错: {event.message}"[:300])
+            raise WorkflowRunError(f"工作流运行出错：{event.message}"[:300])
         if event.category in output or (event.category == WorkflowEventType.StreamMsg.value and event.type != "stream"):
             parts.append(str((event.message or {}).get("msg", "")))
     return "\n".join(parts)
@@ -209,7 +209,7 @@ async def run_workflow(graph: dict, workflow_id: str, user_id: int, user_input: 
             events = [event async for event in callback.get_response_until_break()]
             status = await callback.async_get_workflow_status() or {}
         if status.get("status") == WorkflowStatus.FAILED.value:
-            raise WorkflowRunError(f"工作流运行失败: {status.get('reason')}")
+            raise WorkflowRunError(f"工作流运行失败：{status.get('reason')}")
         return _answer(events)
     finally:
         await callback.async_set_workflow_stop()
@@ -239,10 +239,10 @@ async def assistant_chat(ctx):
     ctx.register_cleanup("assistant", info.id, partial(_delete_assistant, bot, info.id, ctx.run_id))
     run_state(ctx).update(assistant_id=info.id, assistant_model=info.model_name)
     if not info.model_name:
-        return Outcome("fail", "没有设置助手默认模型，请在「模型管理」里设置", failed_step="创建助手")
+        return Outcome("fail", "没有设置助手的默认推理模型", failed_step="创建助手")
     tool = await _time_tool()
     if tool is None:
-        return Outcome("fail", "找不到预置的时间工具", failed_step="挂载工具")
+        return Outcome("fail", "找不到预置的「时间」工具", failed_step="挂载工具")
     await AssistantService.update_tool_list(info.id, [tool.id], bot)
     await AssistantService.update_status(fake_request(), bot, info.id, AssistantStatus.ONLINE.value)
     row = await AssistantDao.aget_one_assistant(info.id)
@@ -268,7 +268,7 @@ async def assistant_knowledge(ctx):
         return Outcome("fail", "知识库默认 embedding 模型没有返回向量", failed_step="embedding 模型")
     knowledge = await _selfcheck_knowledge(ctx)
     if knowledge is None:
-        return Outcome("pass", "embedding 模型可用；本次自检没有解析好的知识库，没有验证助手检索知识库")
+        return Outcome("pass", "embedding 模型可用；本次自检没有解析完成的知识库，所以没有验证助手检索知识库")
     state = run_state(ctx)
     # The product refuses to edit an online assistant; the UI takes it offline first, then republishes.
     await AssistantService.update_status(fake_request(), bot, state["assistant_id"], AssistantStatus.OFFLINE.value)
@@ -307,7 +307,7 @@ async def workflow_publish(ctx):
     bot = ctx.bot
     model_id = (await LLMService.get_workflow_llm()).model_id
     if not model_id:
-        return Outcome("fail", "没有设置工作流默认模型，请在「模型管理」里设置", failed_step="创建工作流")
+        return Outcome("fail", "没有设置工作流默认模型", failed_step="创建工作流")
     flow = (
         await FlowService.create_workflow(
             fake_request(),
@@ -346,7 +346,7 @@ async def llm_node_debug(ctx):
     node = graphs.llm_node(model_id, f"{{{{#{graphs.USER_INPUT}#}}}}")
     result = await WorkFlowService.run_once(ctx.bot, {graphs.USER_INPUT: "请只回复：自检通过"}, node, workflow_id)
     if not any(one.get("value") for batch in result for one in batch):
-        return Outcome("fail", "LLM 节点单独运行没有输出", failed_step="运行节点")
+        return Outcome("fail", "大模型节点单独运行没有输出", failed_step="运行节点")
     return None
 
 
@@ -365,7 +365,11 @@ async def input_file_extract(ctx):
         {"user_input": "文件里的自检口令是什么？只回答口令。", "dialog_files_content": [url]},
     )
     if code not in answer:
-        return Outcome("fail", f"工作流没有读到上传文件的内容，回复是: {answer[:100]!r}", failed_step="读取文件")
+        return Outcome(
+            "fail",
+            f"工作流没有读到上传文件的内容（回复里没有文件中的口令，回复是「{answer[:100]}」）",
+            failed_step="读取文件",
+        )
     return None
 
 
@@ -392,7 +396,11 @@ async def input_file_temp_knowledge(ctx):
     prepared = await prepare_preview(ctx.bot, workflow_id, graphs.temp_kb_graph(model_id))
     answer = await run_workflow(prepared.graph, workflow_id, ctx.bot.user_id, fill_form)
     if code not in answer:
-        return Outcome("fail", f"临时知识库没有检索到上传文件的内容，回复是: {answer[:100]!r}", failed_step="检索")
+        return Outcome(
+            "fail",
+            f"临时知识库没有检索到上传文件的内容（回复里没有文件中的口令，回复是「{answer[:100]}」）",
+            failed_step="检索",
+        )
     return None
 
 
@@ -426,16 +434,16 @@ async def agent_tool_call(ctx):
     models = (await LLMService.get_assistant_llm()).llm_list or []
     model = next((m for m in models if m.default), models[0] if models else None)
     if model is None:
-        return Outcome("fail", "没有设置助手模型，Agent 节点没有可用模型", failed_step="选择模型")
+        return Outcome("fail", "没有设置助手推理模型，Agent 节点没有可用的模型", failed_step="选择模型")
     tool = await _time_tool()
     if tool is None:
-        return Outcome("fail", "找不到预置的时间工具", failed_step="挂载工具")
+        return Outcome("fail", "找不到预置的「时间」工具", failed_step="挂载工具")
     node = graphs.agent_node(model.model_id, tool.id, "现在几点？")
     result = await WorkFlowService.run_once(ctx.bot, {}, node, workflow_id)
     if not any(one.get("type") == "tool" for batch in result for one in batch):
         return Outcome(
             "fail",
-            "Agent 节点没有调用时间工具。默认助手模型可能不支持 function call，请换一个支持的模型",
+            "Agent 节点没有调用「时间」工具，所用的默认助手推理模型可能不支持工具调用（function call）",
             failed_step="调用工具",
         )
     return None
@@ -450,7 +458,7 @@ async def templates_seeded(ctx):
     expected = sum(1 for row in seed_json("template.json") if row.get("flow_type") == workflow)
     rows = await TemplateService.read(flow_type=workflow)
     if len(rows) < expected:
-        return Outcome("fail", f"工作流模板只有 {len(rows)} 个，预置的是 {expected} 个")
+        return Outcome("fail", f"工作流模板只有 {len(rows)} 个，应有 {expected} 个预置模板")
     return None
 
 
@@ -510,7 +518,7 @@ async def guest_link(ctx):
 
     config = await settings.aget_from_db("default_operator") or {}
     if not config.get("enable_guest_access"):
-        return Outcome("disabled", "系统设置没有开启免登录访问（default_operator.enable_guest_access）")
+        return Outcome("disabled", "「系统配置」里没有开启免登录访问（default_operator.enable_guest_access）")
     state = run_state(ctx)
     assistant_id = state["assistant_id"]
     await patch_guest_link_settings(

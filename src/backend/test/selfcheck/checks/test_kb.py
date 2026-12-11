@@ -219,7 +219,7 @@ async def test_kb010_fails_when_es_misses_the_passphrase(ctx, world):
     world.es.discard(s.token("docx"))
     await run("KB-009", ctx)
     outcome = await run("KB-010", ctx)
-    assert outcome.failed_step == "ES 关键词查询"
+    assert outcome.failed_step == "关键词查询" and "全文检索库" in outcome.reason
 
 
 async def test_kb011_reports_each_failed_format(ctx, world):
@@ -353,7 +353,7 @@ async def test_kb016_edits_the_first_chunk_and_checks_both_stores(ctx, world, mo
     assert space.EDIT_TOKEN in calls[0][5] and "原文" in calls[0][5]
     world.vector = ["旧内容"]
     outcome = await run("KB-016", ctx)
-    assert outcome.failed_step == "Milvus 同步"
+    assert outcome.failed_step == "向量库同步"
 
 
 @pytest.fixture
@@ -769,9 +769,19 @@ def nodes(monkeypatch):
 
 async def test_kb001_libreoffice_on_every_node(ctx, nodes):
     assert await run("KB-001", ctx) is None
-    nodes["libreoffice"] = {"ok": False, "failed_nodes": ["knowledge@b"], "detail": "knowledge@b: missing"}
+    missing = {"ok": False, "detail": "FileNotFoundError: LibreOffice (soffice) is not installed"}
+    nodes["libreoffice"] = {
+        "ok": False,
+        "nodes": {"knowledge@b": missing, "celery@b": {"ok": True, "detail": "LibreOffice 7.6"}},
+        "failed_nodes": ["knowledge@b"],
+        "detail": "knowledge@b: FileNotFoundError: LibreOffice (soffice) is not installed",
+    }
     outcome = await run("KB-001", ctx)
-    assert outcome.status == "fail" and outcome.node == "knowledge@b" and "LibreOffice" in outcome.reason
+    assert outcome.status == "fail" and outcome.node == "knowledge@b"
+    # The reason names the background process by its role, not the Celery node name.
+    assert "后台进程「知识库处理」没有安装 LibreOffice" in outcome.reason and "@" not in outcome.reason
+    nodes["libreoffice"] = {"ok": False, "nodes": {}, "failed_nodes": [], "detail": "no worker node replied"}
+    assert "没有后台进程应答" in (await run("KB-001", ctx)).reason
 
 
 def test_node_probes_for_libreoffice_and_ffmpeg(monkeypatch):
@@ -817,8 +827,13 @@ def model_probe(monkeypatch):
 async def test_kb003_asr_model_and_ffmpeg(ctx, knowledge_llm, model_probe, nodes):
     assert await run("KB-003", ctx) is None
     assert model_probe.calls == [2]
-    nodes["ffmpeg"] = {"ok": False, "failed_nodes": ["a"], "detail": "a: ffmpeg is not installed"}
-    assert "ffmpeg" in (await run("KB-003", ctx)).reason
+    nodes["ffmpeg"] = {
+        "ok": False,
+        "nodes": {"celery@a": {"ok": False, "detail": "no reply within 40s"}},
+        "failed_nodes": ["celery@a"],
+        "detail": "celery@a: no reply within 40s",
+    }
+    assert "后台进程「通用任务」没有应答" in (await run("KB-003", ctx)).reason
     model_probe.failing.add(2)
     assert "401" in (await run("KB-003", ctx)).reason
     knowledge_llm.asr_model_id = None
@@ -832,14 +847,14 @@ async def test_kb004_abstract_and_tag_model(ctx, knowledge_llm, model_probe):
     model_probe.failing.add(3)
     assert (await run("KB-004", ctx)).status == "fail"
     knowledge_llm.extract_title_model_id = None
-    assert "文件摘要与标签模型" in (await run("KB-004", ctx)).reason
+    assert "文件摘要/标签生成模型" in (await run("KB-004", ctx)).reason
 
 
 async def test_kb005_shows_version_management_values(ctx, monkeypatch):
     vm = SimpleNamespace(enabled=True, simhash_similarity_threshold=0.85)
     monkeypatch.setattr(probes, "knowledge_conf", lambda: SimpleNamespace(version_management=vm))
     outcome = await run("KB-005", ctx)
-    assert outcome.status == "pass" and "enabled=True" in outcome.reason and "0.85" in outcome.reason
+    assert outcome.status == "pass" and "已打开" in outcome.reason and "0.85" in outcome.reason
 
 
 async def test_kb006_similar_questions(ctx, knowledge_llm, monkeypatch):
@@ -897,7 +912,7 @@ async def test_kb008_fair_scheduler(ctx, monkeypatch):
     stats["k@a"]["pool"]["max-concurrency"] = 8
     beat["alive"] = False
     outcome = await run("KB-008", ctx)
-    assert outcome.status == "fail" and "实际 worker 并发合计 8" in outcome.reason and "beat" in outcome.reason
+    assert outcome.status == "fail" and "实际并发合计 8" in outcome.reason and "定时任务服务" in outcome.reason
 
 
 async def test_kb023_web_fetch(ctx, monkeypatch):

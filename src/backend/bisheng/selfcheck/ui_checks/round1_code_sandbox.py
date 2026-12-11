@@ -10,10 +10,8 @@ from bisheng.selfcheck.ui_checks.ctx import CaseFailed
 CODE_TOOL = "bisheng_code_interpreter"
 MODES = ("local", "container", "e2b")
 TEST_TIMEOUT_MS = 60_000
-NO_ENDPOINT = (
-    "代码执行方式是「沙箱运行」, 但没有可测试的沙箱地址: 页面和部署配置都没有填写沙箱服务地址。"
-    "请确认代码执行沙箱 (code-runner) 已部署, 并在部署配置 SANDBOX_CONF__ENDPOINTS 中填写它的地址"
-)
+MODE_LABELS = {"local": "本地隔离运行", "container": "沙箱运行", "e2b": "E2B沙箱运行"}
+NO_ENDPOINT = "代码执行方式是「沙箱运行」, 但代码执行器设置和部署配置里都没有填写沙箱服务地址, 无法测试连接"
 
 
 @ui_check("INF-045", "E2E-006", needs=("APP-002",), timeout=150)
@@ -33,7 +31,7 @@ def code_sandbox_connection(ui):
     )
     if mode != "container":
         page.keyboard.press("Escape")
-        return f"代码执行方式为 {mode or '未选择'}, 不需要测试沙箱连接"
+        return f"代码执行方式是「{MODE_LABELS.get(mode, '未选择')}」, 不需要测试沙箱连接"
     with ui.step("测试沙箱连接"):
         page.get_by_test_id("sandbox-test-connection").click()
         results = page.get_by_test_id("sandbox-test-results")
@@ -47,7 +45,7 @@ def code_sandbox_connection(ui):
         if error.count():
             message = error.inner_text().strip()
             page.keyboard.press("Escape")
-            raise CaseFailed(f"测试沙箱连接时出错: {message}", "测试沙箱连接")
+            raise CaseFailed(f"点「测试连接」后页面报错: {message}", "测试沙箱连接")
         items = results.locator("li")
         bad = [
             items.nth(i).inner_text()
@@ -56,5 +54,5 @@ def code_sandbox_connection(ui):
         ]
     page.keyboard.press("Escape")
     if not items.count() or bad:
-        raise CaseFailed(f"沙箱连接测试没有全部通过: {'; '.join(bad) or '没有返回结果'}", "测试沙箱连接")
+        raise CaseFailed(f"有沙箱副本没有通过连接测试: {'; '.join(bad) or '测试没有返回任何结果'}", "测试沙箱连接")
     return None

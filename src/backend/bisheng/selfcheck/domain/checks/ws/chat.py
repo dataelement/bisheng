@@ -11,7 +11,7 @@ from bisheng.selfcheck.domain.checks.ws import _common as c
 from bisheng.selfcheck.domain.registry import Outcome, check
 
 CHAT_TIMEOUT = 60
-NO_CHAT_MODEL = "没有配置日常对话默认模型。请到「模型 → 工作台模型设置」选择默认对话模型。"
+NO_CHAT_MODEL = "没有设置「日常模式默认模型」。请到「模型 → 系统模型设置 → 用户可选模型」选择。"
 
 
 async def chat_once(ctx, text: str, timeout: float = CHAT_TIMEOUT, **fields) -> tuple[str, list[dict]]:
@@ -26,11 +26,11 @@ async def chat_once(ctx, text: str, timeout: float = CHAT_TIMEOUT, **fields) -> 
     conversation_id = body["conversation_id"]
     c.register_conversation_cleanup(ctx, conversation_id)
     if body.get("disposition") != "started":
-        raise c.CheckFailed(f"消息没有开始执行, disposition={body.get('disposition')}", "发送消息")
+        raise c.CheckFailed(f"消息发出后没有开始执行: {c.disposition_text(body.get('disposition'))}。", "发送消息")
     events = await c.follow_run(conversation_id, timeout)
     error = c.failure_of(events)
     if error:
-        raise c.CheckFailed(f"对话执行失败: {error}", "模型回答")
+        raise c.CheckFailed(f"模型回答时出错: {error}", "模型回答")
     return conversation_id, events
 
 
@@ -41,14 +41,15 @@ async def ws_011_daily_chat(ctx):
     except c.CheckFailed as e:
         return e.outcome()
     if not c.answer_text(events).strip():
-        return Outcome("fail", "模型没有返回任何文字。请用模型页的『测试』确认默认对话模型能调通。", "模型回答")
+        return Outcome("fail", "「日常模式默认模型」没有返回任何文字。", "模型回答")
     messages = await c.messages_of(conversation_id)
     questions = [m for m in messages if not m.is_bot]
     answers = [m for m in messages if m.is_bot]
     if len(questions) != 1 or len(answers) != 1:
         return Outcome(
             "fail",
-            f"会话里应有一问一答两条消息, 实际提问 {len(questions)} 条、回答 {len(answers)} 条。请查看 backend 日志。",
+            f"会话里应有一问一答两条消息，实际保存了提问 {len(questions)} 条、回答 {len(answers)} 条。"  # noqa: RUF001
+            "请运维查看后端服务日志。",
             "保存消息",
         )
     c.shared(ctx)["conversation_id"] = conversation_id
@@ -56,8 +57,8 @@ async def ws_011_daily_chat(ctx):
     if await c.wait_title(conversation_id) is None:
         return Outcome(
             "fail",
-            "回答正常, 但 30 秒内没有生成会话标题。请在「模型 → 工作台模型设置」确认标题生成模型能调通"
-            "(留空时用对话模型)。",
+            "回答正常，但 30 秒内没有生成会话标题。"  # noqa: RUF001
+            "请在「模型 → 系统模型设置 → 用户可选模型」确认「会话标题生成模型」能调通（没有设置时用当前对话的模型）。",  # noqa: RUF001
             "生成标题",
         )
     return None
@@ -81,7 +82,7 @@ async def rename_session(bot, conversation_id: str, name: str) -> None:
 async def ws_012_conversation_list(ctx):
     conversation_id = c.shared(ctx).get("conversation_id")
     if not conversation_id:
-        return Outcome("fail", "没有拿到 WS-011 创建的会话。", "准备")
+        return Outcome("fail", c.no_conversation(), "准备")
     if conversation_id not in await list_sessions(ctx.bot):
         return Outcome("fail", "会话列表里没有刚创建的会话。", "会话列表")
     if not await c.messages_of(conversation_id):
@@ -104,7 +105,7 @@ async def ws_012_conversation_list(ctx):
 def _shared_conversation(ctx) -> str:
     conversation_id = c.shared(ctx).get("conversation_id")
     if not conversation_id:
-        raise c.CheckFailed("没有拿到 WS-011 创建的会话。", "准备")
+        raise c.CheckFailed(c.no_conversation(), "准备")
     return conversation_id
 
 
@@ -177,8 +178,7 @@ async def ws_013_attachment_answer(ctx):
     if token not in c.answer_text(events):
         return Outcome(
             "fail",
-            "模型没有答出附件里的内容, 附件可能没有解析出来。请到「系统配置」检查 knowledges.loader_provider "
-            "和对应的文件解析服务地址。",
+            "模型没有答出附件里的口令，附件可能没有解析出来。",  # noqa: RUF001
             "附件问答",
         )
     return None
@@ -210,16 +210,14 @@ async def ws_014_export(ctx):
         try:
             data = await export_conversation(ctx.bot, conversation_id, ids, fmt)
         except Exception as e:
-            bad.append(f"{fmt}: {type(e).__name__}: {c.first_line(str(e), 120)}")
+            bad.append(f"{fmt}: {c.first_line(str(e), 120) or type(e).__name__}")
             continue
         if not data.strip() or not data.startswith(head):
             bad.append(f"{fmt}: 导出的文件内容无效")
     if bad:
         return Outcome(
             "fail",
-            "对话导出失败: "
-            + "; ".join(bad)
-            + "。通常是 backend 镜像缺 pandoc 或 chromium, 请运维换用官方完整版 backend 镜像。",
+            "对话导出失败: " + "；".join(bad) + "。",  # noqa: RUF001
             "导出",
         )
     return None
@@ -246,7 +244,7 @@ async def web_search_tool():
 async def ws_025_web_search(ctx):
     tool = await web_search_tool()
     if tool is None:
-        return Outcome("disabled", "没有配置联网搜索。需要时到「工具管理 → 联网搜索」配置服务商和 API key。")
+        return Outcome("disabled", "没有配置联网搜索。需要时到「构建 → 工具」的「联网搜索」里配置服务商和 API key。")
     try:
         _conversation_id, events = await chat_once(
             ctx,
@@ -258,12 +256,11 @@ async def ws_025_web_search(ctx):
         return e.outcome()
     calls = [e for e in events if e.get("type") == "tool_call"]
     if not calls:
-        return Outcome("fail", "对话没有调用联网搜索工具。请查看 backend 日志。", "工具调用")
+        return Outcome("fail", "开启联网后，对话没有调用联网搜索工具。请运维查看后端服务日志。", "工具调用")  # noqa: RUF001
     if "" not in c.answer_text(events):
         return Outcome(
             "fail",
-            "联网搜索调用了, 但答案里没有引用来源。请到「工具管理 → 联网搜索」检查服务商 API key; "
-            "key 正确仍失败时请运维确认服务器能访问外网搜索接口。",
+            "调用了联网搜索，但答案里没有引用网页来源。",  # noqa: RUF001
             "引用来源",
         )
     return None
@@ -367,7 +364,7 @@ async def ws_034_share_link(ctx):
     if (await open_share_link(link.share_token)).resource_id != conversation_id:
         return Outcome(
             "fail",
-            "按分享链接读到的不是被分享的会话。请运维查看 backend 日志里 /share-link 接口的报错。",
+            "按分享链接读到的不是被分享的会话。",
             "打开分享链接",
         )
     return None

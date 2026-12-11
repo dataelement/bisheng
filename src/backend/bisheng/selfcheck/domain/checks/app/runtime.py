@@ -8,10 +8,10 @@ from datetime import datetime
 
 from loguru import logger
 
-from bisheng.selfcheck.domain.checks.app.common import active_tenant_ids, run_starter
+from bisheng.selfcheck.domain.checks.app.common import active_tenant_ids, error_text, run_starter, tenant_names
 from bisheng.selfcheck.domain.registry import Outcome, check
 
-DISABLED_REASON = "应用工场没有启用（config.yaml app_runtime.enabled 为 false）"
+DISABLED_REASON = "应用工场没有启用（配置文件 config.yaml 里的 app_runtime.enabled 是 false）"
 SECRET_FIELDS = ("manager_hmac_secret", "proxy_hmac_secret", "obo_secret", "runtime_control_secret")
 
 
@@ -43,11 +43,15 @@ async def runtime_layer(ctx):
     conf = _runtime_conf()
     if conf is None:
         return Outcome("disabled", DISABLED_REASON)
-    problems = [f"app_runtime.{name} 为空" for name in SECRET_FIELDS if not getattr(conf, name)]
+    problems = [
+        f"config.yaml 里的 app_runtime.{name}（运行组件密钥）没有填写"
+        for name in SECRET_FIELDS
+        if not getattr(conf, name)
+    ]
     if not conf.runtime_service_keys:
-        problems.append("BISHENG_RUNTIME_SERVICE_KEYS 为空")
+        problems.append("环境变量 BISHENG_RUNTIME_SERVICE_KEYS（运行组件服务密钥）没有填写")
     if conf.obo_secret and conf.obo_secret == settings.jwt_secret:
-        problems.append("app_runtime.obo_secret 不能和 jwt_secret 相同")
+        problems.append("config.yaml 里的 app_runtime.obo_secret 和 jwt_secret 用了同一个值，两者必须不同")
 
     with bypass_tenant_filter():
         async with get_async_db_session() as session:
@@ -58,21 +62,21 @@ async def runtime_layer(ctx):
         for n in nodes
         if n.status == "ready" and (now - n.heartbeat_at).total_seconds() <= conf.runtime_node_max_age_seconds
     ]
-    stale = [f"{n.id}（{n.status}，心跳 {n.heartbeat_at:%H:%M:%S} UTC）" for n in nodes if n not in fresh]
+    stale = [f"{n.id}（状态 {n.status}，最后心跳 {n.heartbeat_at:%H:%M:%S} UTC）" for n in nodes if n not in fresh]
     if not fresh:
-        problems.append("没有心跳正常的运行节点" + (f": {'；'.join(stale)}" if stale else ""))
+        problems.append("没有一台运行节点在按时上报心跳" + (f"：{'；'.join(stale)}" if stale else ""))
     repository = RuntimeDeliveryRepository()
     for node in fresh:
         try:
             await repository.require_host_isolation(node.id)
         except RuntimeConflict:
-            problems.append(f"节点 {node.id} 没有有效的网络隔离报告")
+            problems.append(f"运行节点 {node.id} 没有上报有效的网络隔离结果")
     status = await _manager_status()
     if not status.get("backend_available"):
-        problems.append("runtime-manager 报告容器后端不可用")
+        problems.append("运行环境管理组件（runtime-manager）报告容器服务不可用")
     if problems:
         return Outcome("fail", "；".join(problems))
-    return Outcome("pass", f"心跳正常的节点: {', '.join(n.id for n in fresh)}") if stale else None
+    return Outcome("pass", f"心跳正常的运行节点：{'、'.join(n.id for n in fresh)}") if stale else None
 
 
 @check("APP-009", "probe", level="可选", group="integration", needs=["APP-001"])
@@ -81,7 +85,9 @@ async def runtime_status(ctx):
         return Outcome("disabled", DISABLED_REASON)
     status = await _manager_status()
     if not status.get("backend_available"):
-        return Outcome("fail", f"运行环境不可用: {status}")
+        return Outcome(
+            "fail", f"运行环境管理组件（runtime-manager）报告容器服务不可用（返回内容：{str(status)[:200]}）"
+        )
     return None
 
 
@@ -93,14 +99,17 @@ async def publish_approval_scenario(ctx):
     if _runtime_conf() is None:
         return Outcome("disabled", DISABLED_REASON)
     problems = []
+    tenant_ids = await active_tenant_ids()
+    names = await tenant_names(tenant_ids)
     with bypass_tenant_filter():
-        for tenant_id in await active_tenant_ids():
+        for tenant_id in tenant_ids:
+            who = f"租户「{names[tenant_id]}」" if len(tenant_ids) > 1 else ""
             scenario = await ApprovalScenarioRepository.get_scenario_by_code(tenant_id, "app_publish_request")
             if scenario is None or not scenario.enabled:
-                problems.append(f"租户 {tenant_id} 没有启用应用发布审批场景")
+                problems.append(f"{who}没有启用「托管应用发布」审批场景")
                 continue
             if not await _has_approver(ApprovalScenarioRepository, tenant_id, scenario.id):
-                problems.append(f"租户 {tenant_id} 的应用发布审批流程没有配置审批人")
+                problems.append(f"{who}「托管应用发布」审批流程没有配置审批人")
     if problems:
         return Outcome("fail", "；".join(problems))
     return None
@@ -141,10 +150,10 @@ async def hosted_apps(ctx):
             status = await orchestrator_client.status(app_id=app.id)
         except Exception as exc:
             logger.opt(exception=True).warning("[selfcheck run={}] app {} status failed", ctx.run_id, app.id)
-            unhealthy.append(f"{app.name}: 查询实例失败 {type(exc).__name__}")
+            unhealthy.append(f"「{app.name}」：查询运行状态失败（{error_text(exc)}）")
             continue
         if "unhealthy" in (status.get("phase"), status.get("health")):
-            unhealthy.append(f"{app.name}: 实例不健康")
+            unhealthy.append(f"「{app.name}」：运行状态不健康")
     await orchestrator_client.logs(app_id=apps[0].id, tail=20)
     if unhealthy:
         return Outcome("fail", "；".join(unhealthy))
@@ -174,5 +183,5 @@ async def cloud_workbench_catalog(ctx):
     actor = ctx.bot or await run_starter(ctx)
     page = await workbench_page(actor, DesktopAppRepository())
     if not isinstance(page, dict) or not isinstance(page.get("items"), list):
-        return Outcome("fail", f"云工作台目录返回了异常数据: {page!r}"[:300])
+        return Outcome("fail", f"云工作台目录接口返回的数据格式不对：{page!r}"[:300])
     return None

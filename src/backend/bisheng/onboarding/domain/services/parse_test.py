@@ -17,6 +17,15 @@ from bisheng.selfcheck.domain.services.run_service import mask
 SAMPLE = Path(__file__).resolve().parents[3] / "selfcheck" / "assets" / "sample.pdf"
 MAX_CHARS = 300
 TIMEOUT = 120
+# Provider key → the name the setup guide shows.
+LABELS = {
+    "etl4lm": "ETL4LM",
+    "mineru": "MinerU",
+    "mineru_v4": "MinerU V4",
+    "paddle_ocr": "PaddleOCR",
+    "minicpm_ocr": "MiniCPM-OCR",
+    "local": "平台内置解析",
+}
 
 
 async def _provider() -> str:
@@ -25,6 +34,7 @@ async def _provider() -> str:
 
 async def parse_sample(user_id: int) -> dict:
     provider = await _provider()
+    label = LABELS.get(provider, provider)
     with tempfile.TemporaryDirectory(prefix="onboarding_parse_") as tmp:
         # A copy: loaders may write next to their input.
         path = Path(tmp) / SAMPLE.name
@@ -37,12 +47,12 @@ async def parse_sample(user_id: int) -> dict:
             return {
                 "success": False,
                 "provider": provider,
-                "reason": f"用 {provider} 解析样例文件超过 {TIMEOUT} 秒没有完成",
+                "reason": f"用 {label} 解析样例文件, {TIMEOUT} 秒内没有完成",
             }
         except Exception as e:
-            reason = f"用 {provider} 解析样例文件失败: {type(e).__name__}: {e}"
+            reason = f"用 {label} 解析样例文件失败 (技术细节: {type(e).__name__}: {e})"
             return {"success": False, "provider": provider, "reason": mask(reason)[:500]}
     text = "\n".join(doc.page_content for doc in result.documents or [] if doc.page_content).strip()
     if not text:
-        return {"success": False, "provider": provider, "reason": f"用 {provider} 解析样例文件没有解析出文字"}
+        return {"success": False, "provider": provider, "reason": f"用 {label} 解析样例文件, 没有解析出文字"}
     return {"success": True, "provider": provider, "text": text[:MAX_CHARS]}

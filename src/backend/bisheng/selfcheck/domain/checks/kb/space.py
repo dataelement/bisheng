@@ -47,7 +47,7 @@ def _parse_failures(rows: dict, names: dict[int, str]) -> list[str]:
     for fid, name in names.items():
         row = rows.get(fid)
         if row is None:
-            failures.append(f"{name}: 文件记录不存在")
+            failures.append(f"{name}: 上传后找不到文件记录")
         elif row.status != s.STATUS_SUCCESS:
             failures.append(s.file_reason(name, row))
     return failures
@@ -86,10 +86,14 @@ async def upload_parse_retrieve(ctx):
     passphrase = s.token("docx")
     docs = await s.retrieve(ctx.bot, _space_id(ctx), passphrase)
     if not any(passphrase in doc.page_content for doc in docs):
-        return Outcome("fail", f"文件解析成功, 但检索不到口令 {passphrase}", failed_step="检索")
+        return Outcome("fail", f"样例文件解析成功，但用文件里的口令 {passphrase} 检索不到它。", failed_step="检索")  # noqa: RUF001
     _, total = await s.chunks(ctx.bot, _space_id(ctx), [file_id], passphrase)
     if not total:
-        return Outcome("fail", f"向量检索能命中, 但 ES 按关键词查不到口令 {passphrase}", failed_step="ES 关键词查询")
+        return Outcome(
+            "fail",
+            f"向量库能检索到口令 {passphrase}，但全文检索库（Elasticsearch）按关键词查不到。",  # noqa: RUF001
+            failed_step="关键词查询",
+        )
     return None
 
 
@@ -104,7 +108,7 @@ async def multi_format_parse(ctx):
         if rows.get(fid) is not None and rows[fid].status == s.STATUS_SUCCESS:
             _, total = await s.chunks(ctx.bot, _space_id(ctx), [fid], s.token(fmt))
             if not total:
-                failures.append(f"{fmt}: 解析成功但切片里找不到口令 {s.token(fmt)}")
+                failures.append(f"{fmt}: 解析成功，但分段内容里找不到样例口令 {s.token(fmt)}")  # noqa: RUF001
     if failures:
         return Outcome("fail", "; ".join(failures))
     return None
@@ -118,14 +122,14 @@ async def ocr_parse(ctx):
     if not conf.image_parser_enabled:
         return Outcome(
             "disabled",
-            f"没有配置文件解析服务 (knowledges.loader_provider={conf.loader_provider} 且对应地址为空), "
-            "扫描件和图片无法识别",
+            f"没有配置能识别图片的文件解析服务（当前解析方式 loader_provider 是「{conf.loader_provider or '未设置'}」，"  # noqa: RUF001
+            "对应的服务地址为空）。扫描件和图片识别不了文字。",  # noqa: RUF001
         )
     worker = file_worker_conf()
     if worker.ocr_queue_enabled:
         queues, _ = await inspect_workers()
         if not any(q.get("name") == worker.ocr_queue for rows in queues.values() for q in rows):
-            return Outcome("fail", f"已开启 OCR 独立队列, 但没有 worker 在消费 {worker.ocr_queue}")
+            return Outcome("fail", f"已开启单独的 OCR 队列 {worker.ocr_queue}，但没有后台进程在处理这个队列。")  # noqa: RUF001
     ids = [await _upload_sample(ctx, name, name) for name in OCR_FILES]
     names = dict(zip(ids, OCR_FILES, strict=True))
     rows = await s.wait_files(ids, PARSE_TIMEOUT)
@@ -134,7 +138,7 @@ async def ocr_parse(ctx):
         if rows.get(fid) is not None and rows[fid].status == s.STATUS_SUCCESS:
             _, total = await s.chunks(ctx.bot, _space_id(ctx), [fid])
             if not total:
-                failures.append(f"{name}: 解析成功但没有识别出任何文字")
+                failures.append(f"{name}: 解析成功，但没有识别出任何文字")  # noqa: RUF001
     if failures:
         return Outcome("fail", "; ".join(failures))
     return None
@@ -162,7 +166,7 @@ async def upload_preview(ctx):
     if preview.get("status") != "completed":
         return Outcome("fail", f"分段预览失败: {data.get('message') or data.get('code')}")
     if not data.get("chunks"):
-        return Outcome("fail", "分段预览完成但没有切片")
+        return Outcome("fail", "分段预览完成，但没有得到任何分段。")  # noqa: RUF001
     return None
 
 
@@ -174,7 +178,11 @@ async def retry_failed_file(ctx):
     row = (await s.wait_files([file_id], 120)).get(file_id)
     if row is None or row.status != s.STATUS_FAILED:
         state = s.STATUS_TEXT.get(row.status) if row else "不存在"
-        return Outcome("fail", f"损坏的样例文件没有按预期解析失败 (当前: {state})", failed_step="制造失败文件")
+        return Outcome(
+            "fail",
+            f"自检上传了一个损坏的 docx 文件，它应当解析失败，实际状态是「{state}」。无法继续测试重试。",  # noqa: RUF001
+            failed_step="制造失败文件",
+        )
     before = row.update_time
     async with s.space_service(ctx.bot) as svc:
         await svc.retry_space_files(space_id, {"file_objs": [{"id": file_id}]})
@@ -185,7 +193,7 @@ async def retry_failed_file(ctx):
         if row.status in (1, 5) or (row.status == s.STATUS_FAILED and row.update_time and row.update_time > before):
             return None
         if time.monotonic() >= deadline:
-            return Outcome("fail", "调用重试后文件没有重新进入解析", failed_step="重试")
+            return Outcome("fail", "点重试后 60 秒内，文件没有重新进入解析。", failed_step="重试")  # noqa: RUF001
         await asyncio.sleep(s.POLL_INTERVAL)
 
 
@@ -205,7 +213,7 @@ async def preview_and_download(ctx):
             if not s.field(download, "original_url"):
                 failures.append(f"{fmt} 下载链接为空")
     if failures:
-        return Outcome("fail", "; ".join(failures) + ", 对应的 MinIO 对象不存在或读不到")
+        return Outcome("fail", "、".join(failures) + "。文件存储（MinIO）里没有对应的文件，或读不到。")  # noqa: RUF001
     return None
 
 
@@ -216,7 +224,7 @@ async def edit_chunk(ctx):
     space_id, file_id = _space_id(ctx), s.state(ctx)["files"]["docx"]
     rows, total = await s.chunks(ctx.bot, space_id, [file_id])
     if not total:
-        return Outcome("fail", "文件没有任何切片", failed_step="查看切片")
+        return Outcome("fail", "样例文件没有任何分段。", failed_step="查看切片")
     first = rows[0]
     # Keep the original text so the chat check still finds its passphrase.
     text = f"{first.text} 修改口令 {EDIT_TOKEN}"
@@ -232,10 +240,10 @@ async def edit_chunk(ctx):
     )
     _, total = await s.chunks(ctx.bot, space_id, [file_id], EDIT_TOKEN)
     if not total:
-        return Outcome("fail", "切片修改后 ES 查不到新内容", failed_step="ES 同步")
+        return Outcome("fail", "修改分段后，全文检索库（Elasticsearch）查不到新内容。", failed_step="全文检索库同步")  # noqa: RUF001
     docs = await s.retrieve(ctx.bot, space_id, EDIT_TOKEN)
     if not any(EDIT_TOKEN in doc.page_content for doc in docs):
-        return Outcome("fail", "切片修改后检索不到新内容, Milvus 没有同步", failed_step="Milvus 同步")
+        return Outcome("fail", "修改分段后，向量库（Milvus）检索不到新内容。", failed_step="向量库同步")  # noqa: RUF001
     return None
 
 
@@ -251,7 +259,7 @@ async def chat_model_id() -> int | None:
 async def space_chat(ctx):
     model_id = await chat_model_id()
     if model_id is None:
-        return Outcome("fail", "「工作台配置」里没有可用的对话模型, 知识空间问答无法使用")
+        return Outcome("fail", "「模型 → 系统模型设置 → 用户可选模型」里没有可用的对话模型，知识空间问答用不了。")  # noqa: RUF001
     bot, space_id = ctx.bot, _space_id(ctx)
     async with s.chat_service(bot) as svc:
         session = await svc.create_chat_folder_session(space_id, 0)
@@ -273,7 +281,7 @@ async def space_chat(ctx):
                 answer += (event.message or {}).get("content") or ""
     s.state(ctx)["citations"] = [c.citationId for c in citations]
     if not s.TOKEN_RE.search(answer):
-        return Outcome("fail", f"回答里没有出现文件中的口令, 回答: {answer[:200]}")
+        return Outcome("fail", f"回答里没有出现样例文件中的口令。模型的回答: {answer[:200]}")
     return None
 
 
@@ -287,16 +295,16 @@ async def citation_resolve(ctx):
 
     ids = s.state(ctx).get("citations") or []
     if not ids:
-        return Outcome("pass", "模型这次回答没有带引用角标, 引用解析未核对")
+        return Outcome("pass", "模型这次回答没有带引用角标，这次没有核对引用能否定位到原文。")  # noqa: RUF001
     async with get_async_db_session() as session:
         resp = await CitationResolveService(MessageCitationRepositoryImpl(session)).resolve_citations_with_reasons(
             ids, ctx.bot, None
         )
     if not resp.items:
         reasons = ", ".join(f"{u.get('reason')}" for u in (resp.unresolved or []) if isinstance(u, dict))
-        return Outcome("fail", f"回答带了 {len(ids)} 个引用, 但一个也解析不出原文 ({reasons or '无原因'})")
+        return Outcome("fail", f"回答带了 {len(ids)} 个引用，一个也定位不到原文（原因: {reasons or '没有返回'}）。")  # noqa: RUF001
     if not any(item.sourcePayload for item in resp.items):
-        return Outcome("fail", "引用解析结果里没有原文片段")
+        return Outcome("fail", "引用定位到了来源，但没有返回原文片段。")  # noqa: RUF001
     return None
 
 
@@ -308,7 +316,7 @@ async def ofd_parse(ctx):
         return Outcome("fail", failures[0])
     _, total = await s.chunks(ctx.bot, _space_id(ctx), [file_id])
     if not total:
-        return Outcome("fail", "OFD 解析成功但没有切片")
+        return Outcome("fail", "OFD 文件解析成功，但没有得到任何分段。")  # noqa: RUF001
     return None
 
 
@@ -325,7 +333,7 @@ async def reprocess_job(ctx):
     async with get_async_db_session() as session:
         version = await KnowledgeDocumentVersionRepositoryImpl(session).find_by_knowledge_file_id(file_id)
     if version is None:
-        return Outcome("fail", "文件没有版本记录, 无法发起重新处理", failed_step="读取文件版本")
+        return Outcome("fail", "样例文件没有版本记录，无法发起重新处理。", failed_step="读取文件版本")  # noqa: RUF001
     commands = KnowledgeProcessingCommands()
     plan = await commands.aprecheck(
         space_id,
@@ -337,7 +345,7 @@ async def reprocess_job(ctx):
         identity=ctx.bot,
     )
     if not s.field(plan, "can_execute"):
-        return Outcome("fail", f"重新处理预检不通过: {s.field(plan, 'invalid_items')}", failed_step="预检")
+        return Outcome("fail", f"重新处理前的检查没有通过: {s.field(plan, 'invalid_items')}", failed_step="预检")
     accepted = await commands.aconfirm(
         space_id,
         ProcessingCreateRequest(
@@ -358,13 +366,36 @@ async def reprocess_job(ctx):
         if job_state in ("succeeded", "partial_failed", "failed", "obsolete"):
             break
         if time.monotonic() >= deadline:
-            return Outcome("fail", f"重新处理 {PARSE_TIMEOUT} 秒内没有完成 (状态 {job_state})", failed_step="等待作业")
+            return Outcome(
+                "fail",
+                f"重新处理 {PARSE_TIMEOUT} 秒内没有完成，任务状态是「{_job_state(job_state)}」。",  # noqa: RUF001
+                failed_step="等待作业",
+            )
         await asyncio.sleep(s.POLL_INTERVAL)
     if job_state != "succeeded" or s.field(job, "failed_count"):
         reason = s.field(job, "failure_reason") or s.field(job, "error_code") or ""
-        return Outcome("fail", f"重新处理结束状态 {job_state}, 失败 {s.field(job, 'failed_count')} 项 {reason}")
+        failed = s.field(job, "failed_count")
+        detail = f"原因: {reason}" if reason else "没有返回原因"
+        return Outcome(
+            "fail",
+            f"重新处理结束，状态是「{_job_state(job_state)}」，失败 {failed} 项，{detail}。",  # noqa: RUF001
+        )
     return None
 
 
+_JOB_STATES = {
+    "accepted": "已接受",
+    "running": "处理中",
+    "succeeded": "成功",
+    "partial_failed": "部分失败",
+    "failed": "失败",
+    "obsolete": "已作废",
+}
+
+
+def _job_state(state) -> str:
+    return _JOB_STATES.get(str(state), str(state))
+
+
 async def _keep_job() -> str:
-    return "重新处理作业记录没有删除接口, 作为历史记录保留 (文件已随知识空间删除)"
+    return "重新处理的任务记录不能删除，作为历史记录保留。相关文件已随知识空间删除。"  # noqa: RUF001

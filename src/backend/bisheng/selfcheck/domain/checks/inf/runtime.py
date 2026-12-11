@@ -8,6 +8,7 @@ Per-node items (INF-030, INF-039) go through ``broadcast_probe`` so every worker
 
 import asyncio
 import os
+import re
 import socket
 import uuid
 from datetime import datetime
@@ -19,6 +20,7 @@ import httpx
 from bisheng.common.services.config_service import settings
 from bisheng.core.cache.redis_manager import get_redis_client
 from bisheng.core.database import get_async_db_session
+from bisheng.selfcheck.domain.checks.inf._text import error_text
 from bisheng.selfcheck.domain.registry import Outcome, check
 from bisheng.worker import selfcheck as worker_selfcheck
 
@@ -32,10 +34,6 @@ BACKLOG_GAP = 30.0
 PROBE_TIMEOUT = 10.0
 MAX_REACH_URLS = 30
 FGA_ROLES = ("api", "celery", "linsight")
-
-
-def _err(e: Exception) -> str:
-    return type(e).__name__
 
 
 @check(
@@ -64,22 +62,22 @@ async def _fga_state() -> tuple[bool, dict]:
 @check("INF-009", "probe", needs=("INF-004",))
 async def openfga_ready(ctx):
     if not settings.openfga.enabled:
-        return Outcome("disabled", "权限服务未启用（openfga.enabled=false）")
+        return Outcome("disabled", "配置文件里没有启用权限服务（openfga.enabled 为 false）")
     try:
         healthy, readiness = await _fga_state()
     except Exception as e:
-        return Outcome("fail", f"连不上权限服务（{_err(e)}）。请检查 openfga.api_url 和 openfga 容器。")
+        return Outcome("fail", f"连不上权限服务（{error_text(e)}）。")
     problems = []
     if not healthy:
-        problems.append("健康检查不通过")
+        problems.append("没有通过健康检查")
     if not readiness.get("ready"):
-        problems.append(f"未就绪（{readiness.get('error') or '原因未知'}）")
+        problems.append(f"还没有准备好（{readiness.get('error') or '原因未知'}）")
     if not readiness.get("store_id") or not readiness.get("model_id"):
-        problems.append("Store 或授权模型没有初始化")
+        problems.append("权限数据或授权模型还没有初始化")
     if readiness.get("migration_required"):
-        problems.append("授权模型需要迁移")
+        problems.append("授权模型需要升级到新版本")
     if problems:
-        return Outcome("fail", "权限服务" + "；".join(problems) + "。请检查 openfga、openfga-migrate 容器日志。")
+        return Outcome("fail", "权限服务" + "；".join(problems) + "。")
     return None
 
 
@@ -88,20 +86,22 @@ async def permission_heartbeats(ctx):
     from bisheng.core.openfga.runtime_heartbeat import list_runtime_heartbeats
 
     if not settings.openfga.enabled:
-        return Outcome("disabled", "权限服务未启用（openfga.enabled=false）")
+        return Outcome("disabled", "配置文件里没有启用权限服务（openfga.enabled 为 false）")
     rows = await list_runtime_heartbeats()
     ready = [row for row in rows if row.ready]
     missing = [role for role in FGA_ROLES if not any(row.role == role for row in ready)]
-    names = {"api": "API", "celery": "Celery worker", "linsight": "深度研究 worker"}
+    names = {"api": "平台接口服务", "celery": "后台进程", "linsight": "深度研究后台进程"}
     if missing:
-        return Outcome(
-            "fail", f"这些进程没有接上权限服务: {', '.join(names[r] for r in missing)}。请查看其启动日志并重启。"
-        )
+        return Outcome("fail", f"这些进程没有接上权限服务: {'、'.join(names[r] for r in missing)}。")
     checksums = {row.model_checksum for row in ready}
     if len(checksums) > 1:
-        detail = ", ".join(f"{row.role}/{row.instance_id}={row.model_checksum[:8]}" for row in ready)
-        return Outcome("fail", f"各进程用的授权模型不一致: {detail}。请重启版本落后的进程。")
-    return Outcome("pass", "；".join(f"{row.role}: {row.instance_id}" for row in ready))
+        detail = "、".join(
+            f"{names.get(row.role, row.role)}（{row.instance_id}）用 {row.model_checksum[:8]}" for row in ready
+        )
+        return Outcome("fail", f"各进程用的授权模型版本不一致: {detail}。")
+    return Outcome(
+        "pass", "已接上权限服务: " + "、".join(f"{names.get(row.role, row.role)}（{row.instance_id}）" for row in ready)
+    )
 
 
 # ---- Celery ------------------------------------------------------------------------
@@ -139,6 +139,20 @@ def _consumed(queues_by_node: dict) -> set[str]:
     return {queue["name"] for queues in queues_by_node.values() for queue in queues}
 
 
+# Celery queue -> the kind of work it carries (queues in entrypoint.sh and worker/config.py).
+_QUEUE_ROLES = {
+    "knowledge_celery": "知识库处理",
+    "ocr_celery": "扫描件识别",
+    "workflow_celery": "工作流",
+    "celery": "通用任务",
+}
+
+
+def _queue_label(queue: str) -> str:
+    role = _QUEUE_ROLES.get(queue)
+    return f"{role}（队列 {queue}）" if role else f"队列 {queue}"
+
+
 @check("INF-011", "probe", needs=("INF-005",), timeout=40)
 async def workers_online(ctx):
     pongs, queues = await asyncio.to_thread(_inspect, ctx.quick)
@@ -146,24 +160,23 @@ async def workers_online(ctx):
         # The quick answer can miss a node that joined since the last full broadcast.
         pongs, queues = await asyncio.to_thread(_inspect)
     if not pongs:
-        return Outcome("fail", "没有任何 Celery worker 应答。请检查 backend_worker 容器或 worker 进程。")
+        return Outcome("fail", "没有任何后台进程应答。")
     missing = _missing_queues(queues)
     if missing:
-        return Outcome("fail", f"这些队列没有 worker 在消费: {', '.join(missing)}。请启动对应的 worker。")
-    return Outcome("pass", f"{len(pongs)} 个 worker 节点在线: {', '.join(sorted(pongs))}")
+        return Outcome("fail", f"这些任务没有后台进程处理: {'、'.join(map(_queue_label, missing))}。")
+    hosts = {node.partition("@")[2] for node in pongs}
+    labels = "、".join(_worker_label(node, hosts) for node in sorted(pongs))
+    return Outcome("pass", f"{len(pongs)} 个后台进程在线: {labels}")
 
 
 @check("INF-033", "probe", level="可选", group="deployment", needs=("INF-011",), timeout=40)
 async def ocr_queue_consumer(ctx):
     conf = settings.knowledge_file_worker
     if not conf.ocr_queue_enabled:
-        return Outcome("disabled", "没有开启独立 OCR 队列（knowledge_file_worker.ocr_queue_enabled）")
+        return Outcome("disabled", "没有开启独立的扫描件识别队列（knowledge_file_worker.ocr_queue_enabled）")
     _, queues = await asyncio.to_thread(_inspect)
     if conf.ocr_queue not in _consumed(queues):
-        return Outcome(
-            "fail",
-            f"开启了独立 OCR 队列 {conf.ocr_queue}，但没有 worker 消费。请用 knowledge_ocr 模式启动一个 worker。",
-        )
+        return Outcome("fail", f"开启了独立的扫描件识别队列 {conf.ocr_queue}，但没有后台进程处理它。")
     return None
 
 
@@ -174,18 +187,18 @@ async def beat_alive(ctx):
         # Right after an upgrade or restart the first heartbeat (every 30 s) may not be written yet.
         return Outcome(
             "fail",
-            "定时任务服务还没有写过心跳：刚升级或重启的请等 1 分钟后重新检查；"
-            "超过 1 分钟仍然没有，说明 beat 没有运行，请确认部署里有一个 celery beat 进程。",
+            "定时任务服务还没有上报过心跳。刚升级或重启的，请等 1 分钟后重新检查；"
+            "超过 1 分钟仍然这样，说明定时任务服务没有运行。",
         )
     if not beat["alive"]:
         return Outcome(
             "fail",
-            f"定时调度（celery beat）没有运行，最近一次心跳在 {int(beat['age'])} 秒前。请确认部署里有一个 beat 进程。",
+            f"定时任务服务没有运行，最近一次心跳在 {int(beat['age'])} 秒前。",
         )
     if not beat["hostname"]:
         # The heartbeat came from a schedule entry without the beat host (scheduled before the upgrade).
-        return Outcome("pass", "beat 在运行（暂未上报所在主机）")
-    return Outcome("pass", f"beat 在 {beat['hostname']} 上运行", node=beat["hostname"])
+        return Outcome("pass", "定时任务服务在运行（还没有上报所在主机）")
+    return Outcome("pass", f"定时任务服务在主机 {beat['hostname']} 上运行", node=beat["hostname"])
 
 
 @check("INF-022", "probe", level="可选", group="deployment", needs=("INF-012",))
@@ -194,7 +207,8 @@ async def single_beat(ctx):
     if beat["multiple"]:
         return Outcome(
             "fail",
-            f"发现多个 beat 在运行: {', '.join(beat['hostnames'])}。定时任务会重复执行，请只保留一个。",
+            f"有 {len(beat['hostnames'])} 个定时任务服务同时在运行，主机是 {'、'.join(beat['hostnames'])}。"
+            "定时任务会被重复执行。",
             node=",".join(beat["hostnames"]),
         )
     return None
@@ -219,14 +233,12 @@ async def queues_drain(ctx):
             await asyncio.sleep(BACKLOG_GAP)
         samples.append(await asyncio.to_thread(_queue_lengths, queues))
     growing = [
-        f"{q}（{' → '.join(str(s[q]) for s in samples)}）"
+        f"{_QUEUE_ROLES.get(q, q)}（队列 {q}，排队数 {' → '.join(str(s[q]) for s in samples)}）"
         for q in queues
         if samples[-1][q] > 0 and all(a[q] < b[q] for a, b in pairwise(samples))
     ]
     if growing:
-        return Outcome(
-            "fail", f"这些队列一直在积压: {', '.join(growing)}。worker 在线但消费慢或卡住，请检查 worker 并发。"
-        )
+        return Outcome("fail", f"这些任务一直在积压: {'、'.join(growing)}。后台进程在线，但处理得慢或卡住了。")
     return None
 
 
@@ -251,17 +263,19 @@ async def linsight_alive(ctx):
     if first and sizes[0] == 0:
         # Nothing queued: a growing backlog cannot show, so skip the 6 s of sampling.
         nodes = [key.rsplit(":", 1)[-1] for key in first]
-        return Outcome("pass", f"{len(nodes)} 个深度研究节点在线", node=",".join(nodes))
+        return Outcome("pass", f"{len(nodes)} 个深度研究后台进程在线", node=",".join(nodes))
     for _ in range(2):
         await asyncio.sleep(LINSIGHT_SAMPLE_GAP)
         sizes.append(await _linsight_queue_size())
     second = await _linsight_nodes() if first else []
     if not first or not second:
-        return Outcome("fail", "深度研究 worker 没有心跳（linsight:node:heartbeat:*）。请检查 linsight worker 进程。")
+        return Outcome("fail", "深度研究后台进程没有上报心跳，它可能没有运行。")
     if sizes[-1] > 0 and sizes[0] < sizes[1] < sizes[2]:
-        return Outcome("fail", f"深度研究任务排队在增长（{' → '.join(map(str, sizes))}），worker 可能卡住。")
+        return Outcome(
+            "fail", f"排队的深度研究任务越来越多（{' → '.join(map(str, sizes))}），深度研究后台进程可能卡住了。"
+        )
     nodes = [key.rsplit(":", 1)[-1] for key in second]
-    return Outcome("pass", f"{len(nodes)} 个深度研究节点在线", node=",".join(nodes))
+    return Outcome("pass", f"{len(nodes)} 个深度研究后台进程在线", node=",".join(nodes))
 
 
 # ---- Sandbox ---------------------------------------------------------------------------
@@ -289,12 +303,12 @@ async def sandbox_ready(ctx):
         result = await SandboxConfService.test([], "")
     if not result["results"]:
         if await _code_interpreter_type() == "container":
-            return Outcome("fail", "代码执行方式是沙箱，但没有配置 runner 地址。请在「工具 → 沙箱配置」填写地址。")
-        return Outcome("disabled", "没有配置沙箱 runner，代码执行不走沙箱")
+            return Outcome("fail", "代码执行器的执行方式是沙箱运行，但没有填写沙箱服务地址。")
+        return Outcome("disabled", "没有配置沙箱，代码不在沙箱里执行")
     text = {"unreachable": "连不上", "token_rejected": "令牌不对", "busy": "会话已满"}
     failed = [f"{r['url']} {text.get(r['status'], r['status'])}" for r in result["results"] if r["status"] != "ok"]
     if failed:
-        return Outcome("fail", f"沙箱 runner 不可用: {', '.join(failed)}。请检查沙箱配置的地址和 SANDBOX_TOKEN。")
+        return Outcome("fail", f"沙箱不可用: {'、'.join(failed)}。")
     return None
 
 
@@ -344,7 +358,7 @@ async def _external_urls() -> dict[str, list[str]]:
 # Celery node name prefix (``-n <prefix>@%h`` in entrypoint.sh) -> what that process does.
 _WORKER_ROLES = {
     "knowledge": "知识库处理",
-    "knowledge_ocr": "OCR",
+    "knowledge_ocr": "扫描件识别",
     "workflow": "工作流",
     "celery": "通用任务",
     "default": "通用任务",
@@ -358,6 +372,15 @@ def _worker_label(node: str, hosts: set[str]) -> str:
     return f"{role}({host})" if len(hosts) > 1 else role
 
 
+def _node_detail(detail: str) -> str:
+    """What a node said, in words; addresses it could not reach are named by ``_unreachable_text``."""
+    if match := re.fullmatch(r"no reply within ([\d.]+)s", detail):
+        return f"{match.group(1)} 秒内没有应答"
+    if detail.startswith("unknown probe"):
+        return "版本较旧，不支持这项检查"
+    return detail
+
+
 def _unreachable_text(urls: dict[str, list[str]], result: dict) -> str:
     """One line per address: who uses it and which background processes cannot open it."""
     hosts = {node.partition("@")[2] for node in result["nodes"]}
@@ -365,7 +388,7 @@ def _unreachable_text(urls: dict[str, list[str]], result: dict) -> str:
     for node in result["failed_nodes"]:
         detail = str(result["nodes"][node].get("detail") or "")
         if not any(f"{url} (" in detail for url in urls):
-            unexplained.append(f"{_worker_label(node, hosts)}: {detail}")
+            unexplained.append(f"后台进程「{_worker_label(node, hosts)}」{_node_detail(detail)}")
     for url, users in urls.items():
         nodes = [n for n in result["failed_nodes"] if f"{url} (" in str(result["nodes"][n].get("detail") or "")]
         if nodes:
@@ -378,7 +401,7 @@ def _unreachable_text(urls: dict[str, list[str]], result: dict) -> str:
 async def workers_reach_services(ctx):
     urls = await _external_urls()
     if not urls:
-        return Outcome("pass", "没有配置外部模型或解析服务地址")
+        return Outcome("pass", "没有配置需要访问的模型服务或文档解析服务地址")
     # One key per call: the setup guide's step 1 and a self-check run can run this at the same time.
     token = uuid.uuid4().hex
     key = worker_selfcheck.reach_urls_key(token)
@@ -392,14 +415,14 @@ async def workers_reach_services(ctx):
     finally:
         await redis.adelete(key)
     if not result["nodes"]:
-        return Outcome("fail", "没有 worker 节点应答。")
+        return Outcome("fail", "没有任何后台进程应答。")
     if result["failed_nodes"]:
         return Outcome(
             "fail",
             f"{_unreachable_text(urls, result)}。",
             node=",".join(result["failed_nodes"]),
         )
-    return Outcome("pass", f"{len(result['nodes'])} 个 worker 节点都能访问 {len(urls)} 个外部地址")
+    return Outcome("pass", f"{len(result['nodes'])} 个后台进程都能访问 {len(urls)} 个外部地址")
 
 
 def _write_marker(content: str) -> None:
@@ -422,22 +445,25 @@ async def data_dir_shared(ctx):
     try:
         await asyncio.to_thread(_write_marker, ctx.run_no)
     except Exception as e:
-        return Outcome("fail", f"{writer} 不能写 {worker_selfcheck.DATA_DIR}（{_err(e)}）。", node=writer)
+        return Outcome(
+            "fail", f"主机 {writer} 不能在 {worker_selfcheck.DATA_DIR} 里写文件（{error_text(e)}）。", node=writer
+        )
     ctx.register_cleanup("data_file", worker_selfcheck.SHARED_MARKER, _remove_marker)
     result = await asyncio.to_thread(worker_selfcheck.broadcast_probe, "data_dir_shared", PROBE_TIMEOUT)
     if not result["nodes"]:
-        return Outcome("fail", "没有 worker 节点应答。")
+        return Outcome("fail", "没有任何后台进程应答。")
     differ = sorted(
         node for node, reply in result["nodes"].items() if not reply.get("ok") or reply.get("detail") != ctx.run_no
     )
     if differ:
+        hosts = {writer, *(node.partition("@")[2] for node in result["nodes"])}
         return Outcome(
             "fail",
-            f"{writer} 写入 {worker_selfcheck.DATA_DIR} 的文件，这些节点读不到: {', '.join(differ)}。"
-            "请把各节点的 /app/data 挂到同一份共享存储。",
+            f"主机 {writer} 在 {worker_selfcheck.DATA_DIR} 里写的文件，"
+            f"这些后台进程读不到: {'、'.join(_worker_label(node, hosts) for node in differ)}。",
             node=",".join(differ),
         )
-    return Outcome("pass", f"{len(result['nodes'])} 个 worker 节点读到同一份 {worker_selfcheck.DATA_DIR}")
+    return Outcome("pass", f"{len(result['nodes'])} 个后台进程读到的是同一份 {worker_selfcheck.DATA_DIR}")
 
 
 # ---- optional services ------------------------------------------------------------------
@@ -453,10 +479,12 @@ async def gateway_license(ctx):
     async with get_async_db_session() as session:
         row = await LicenseInfoRepository(session).get_by_code("gateway")
     if row is None:
-        return Outcome("fail", "网关从没上报过许可。请检查 gateway 容器和 BISHENG_GATEWAY_LICENSE_FILE。")
+        return Outcome("fail", "网关从来没有上报过许可信息。")
     if compute_display_state(row.expire_date, row.days_remaining, datetime.now().date()) == "expired":
-        return Outcome("fail", f"网关许可已过期（到期日 {row.expire_date}）。请更换许可文件。")
-    return Outcome("pass", f"网关许可到期日 {row.expire_date or '未知'}，最近上报 {row.checked_at or '未知'}")
+        return Outcome("fail", f"商业版许可已经过期，到期日是 {row.expire_date}。")
+    return Outcome(
+        "pass", f"商业版许可到期日 {row.expire_date or '未知'}，网关最近一次上报在 {row.checked_at or '未知'}"
+    )
 
 
 @check("INF-018", "probe", level="可选", group="integration")
@@ -464,14 +492,16 @@ async def app_runtime_ready(ctx):
     from bisheng.app_runtime.domain.services.orchestrator_client import orchestrator_client
 
     if not settings.app_runtime.enabled:
-        return Outcome("disabled", "没有开启应用托管运行层（app_runtime.enabled）")
+        return Outcome("disabled", "没有开启托管应用的运行环境（app_runtime.enabled）")
     status = await orchestrator_client.runtime_status()
     failed = [item.get("name") for item in status.get("preflight", []) if not item.get("ok")]
     if not status.get("backend_available") or failed:
-        detail = "容器后端不可用" if not status.get("backend_available") else f"预检不通过: {', '.join(failed)}"
-        return Outcome(
-            "fail", f"应用托管运行层未就绪，{detail}。请检查 runtime-manager、app-proxy、egress-proxy 容器。"
+        detail = (
+            "运行容器的服务不可用"
+            if not status.get("backend_available")
+            else f"这些启动前检查没通过: {'、'.join(map(str, failed))}"
         )
+        return Outcome("fail", f"托管应用的运行环境没有就绪，{detail}。")
     return None
 
 
@@ -499,12 +529,12 @@ async def finetune_server(ctx):
             try:
                 response = await client.get(f"{url}/health")
             except Exception as e:
-                failed.append(f"{endpoint}（{_err(e)}）")
+                failed.append(f"{endpoint}（{error_text(e)}）")
                 continue
             if response.status_code >= 500:
                 failed.append(f"{endpoint}（HTTP {response.status_code}）")
     if failed:
-        return Outcome("fail", f"模型微调服务连不上: {', '.join(failed)}。请检查登记的地址和 ft_server 容器。")
+        return Outcome("fail", f"模型微调服务连不上: {'、'.join(failed)}。")
     return None
 
 
@@ -517,17 +547,18 @@ async def _office_url() -> str:
 async def onlyoffice_ready(ctx):
     url = await _office_url()
     if not url:
-        return Outcome("disabled", "没有配置 office_url")
+        return Outcome("disabled", "没有配置 OnlyOffice 地址（office_url）")
     if "://IP" in url:
-        return Outcome("fail", f"office_url 仍是默认占位 {url}。请在系统设置里改成浏览器能访问的 OnlyOffice 地址。")
+        return Outcome("fail", f"OnlyOffice 地址 office_url 还是默认占位 {url}。")
     try:
         async with httpx.AsyncClient(timeout=5) as client:
             response = await client.get(f"{url.rstrip('/')}/healthcheck")
     except Exception as e:
         return Outcome(
             "ops",
-            f"服务端访问不到 office_url={url}（{_err(e)}），无法从服务端验证。请在浏览器打开该地址确认能访问。",
+            f"平台服务器访问不到 OnlyOffice 地址 {url}（{error_text(e)}），无法确认它是否可用。"
+            "请在浏览器里打开这个地址，能打开就说明可用。",
         )
     if response.text.strip().lower() != "true":
-        return Outcome("fail", f"OnlyOffice 健康检查没有返回 true（HTTP {response.status_code}）。")
+        return Outcome("fail", f"OnlyOffice 能连上，但它的健康检查没有通过（HTTP {response.status_code}）。")
     return None

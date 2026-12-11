@@ -63,6 +63,33 @@ def first_line(text: str | None, limit: int = 200) -> str:
     return (text or "").strip().replace("\n", " ")[:limit]
 
 
+# ``disposition`` of the send response -> what happened to the message.
+_DISPOSITIONS = {"blocked": "被内容安全审查拦下", "queued": "进入排队，没有立即开始"}  # noqa: RUF001
+
+# Status of a knowledge file row (same values as the knowledge space page).
+FILE_STATUS = {1: "解析中", 2: "解析成功", 3: "解析失败", 4: "重建中", 5: "排队中", 6: "解析超时", 7: "内容违规"}
+
+
+def disposition_text(disposition) -> str:
+    return _DISPOSITIONS.get(str(disposition), f"返回的处理方式是「{disposition}」")
+
+
+def file_status_text(status) -> str:
+    return FILE_STATUS.get(status, "找不到文件" if status is None else f"状态 {status}")
+
+
+def prerequisite(item_id: str) -> str:
+    """How a reason names an earlier check: its title as the report shows it, then its id."""
+    from bisheng.selfcheck.domain import checklist
+
+    title = checklist.items().get(item_id, {}).get("title")
+    return f"「{title}」（{item_id}）" if title else item_id  # noqa: RUF001
+
+
+def no_conversation() -> str:
+    return f"{prerequisite('WS-011')}一项没有留下可用的会话，本项无法检查。"  # noqa: RUF001
+
+
 async def has_menu(bot, menu_key: str) -> bool:
     """Whether the bot (default role only) has this web menu, i.e. ordinary users can use the feature."""
     from fastapi import HTTPException
@@ -102,7 +129,7 @@ async def send_message(bot, text: str, model: str, **fields) -> dict:
     response = await stream_chat_completion(fake_request(), data, bot, memory_register=memory_register)
     body = getattr(response, "data", None)
     if not isinstance(body, dict) or not body.get("conversation_id"):
-        raise RuntimeError(f"发送消息没有返回会话: {first_line(str(body))}")
+        raise RuntimeError(f"发送消息后没有返回会话: {first_line(str(body))}")
     return body
 
 
@@ -134,7 +161,7 @@ async def follow_run(conversation_id: str, timeout: float, on_event=None, until=
     try:
         await asyncio.wait_for(collect(), max(deadline - time.monotonic(), 1))
     except TimeoutError:
-        raise TimeoutError(f"{timeout:g} 秒内没有结束, 已收到 {len(events)} 个事件") from None
+        raise TimeoutError(f"{timeout:g} 秒内没有结束，期间收到 {len(events)} 条进度推送") from None  # noqa: RUF001
     return events
 
 

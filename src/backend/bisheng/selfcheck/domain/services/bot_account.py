@@ -197,13 +197,14 @@ class BotAccount:
                 await _revoke_extra_roles(user.user_id)
             except Exception as exc:
                 logger.opt(exception=True).warning("[selfcheck run={}] role revoke failed", run_id)
-                retained.append(Retained(kind="role_binding", ref=BOT_NAME, reason=f"临时角色收回失败: {exc}"))
+                reason = f"没能收回自检账号的临时角色（{exc}）"  # noqa: RUF001
+                retained.append(Retained(kind="role_binding", ref=BOT_NAME, reason=reason))
         try:
             await _set_enabled(user, False)
-            reason = "用户无法删除, 自检账号已停用, 下次自检时再启用"
+            reason = "自检账号保留不删，已停用，下次自检时再启用"  # noqa: RUF001
         except Exception as exc:
             logger.opt(exception=True).error("[selfcheck run={}] disabling {} failed", run_id, BOT_NAME)
-            reason = f"自检账号停用失败, 请在用户管理中手动停用: {exc}"
+            reason = f"自检账号停用失败，请在「用户管理」里手动停用它（{exc}）"  # noqa: RUF001
         retained.append(Retained(kind="user", ref=BOT_NAME, reason=reason))
         return retained
 
@@ -229,7 +230,7 @@ class BotAccount:
 
         async def remove() -> str:
             await ServiceAccountService.delete(bot, account.id)
-            return "服务账号只能软删除, Key 已吊销"
+            return "服务账号已删除，它的密钥已作废，账号记录按规则保留"  # noqa: RUF001
 
         Cleanup.register(run_id, "service_account", name, remove)
         issued = await CredentialService.issue(

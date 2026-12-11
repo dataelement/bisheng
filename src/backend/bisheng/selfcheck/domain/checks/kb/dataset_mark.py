@@ -14,7 +14,7 @@ from bisheng.selfcheck.domain.checks.kb import _support as s
 from bisheng.selfcheck.domain.registry import Outcome, check
 from bisheng.selfcheck.domain.services.cleanup import PREFIX, Cleanup, Retained, is_run_name
 
-MARK_KEPT = "标注任务的应用分配记录 (mark_app_user) 没有删除接口, 已随任务失效"
+MARK_KEPT = "标注任务里的应用分配记录不能删除，已随任务一起失效。"  # noqa: RUF001
 
 
 # One messages-format QA pair: the smallest text dataset the import validation accepts.
@@ -30,7 +30,7 @@ DATASET_JSONL = (
     )
     + "\n"
 ).encode("utf-8")
-DATASET_KEPT = "数据集删除是软删除, 上传的文件和预览包按产品逻辑留在对象存储"
+DATASET_KEPT = "数据集删除后只标记为已删除，上传的文件和预览文件按产品设计留在文件存储里。"  # noqa: RUF001
 
 
 async def _delete_dataset(bot, identifier: str) -> str:
@@ -100,11 +100,13 @@ async def dataset_create_and_list(ctx):
     ctx.register_cleanup("dataset", name, remove)
     listed = next((row for row in await _list_datasets(name) if row["id"] == identifier), None)
     if listed is None:
-        return Outcome("fail", "数据集导入后在数据集列表里查不到")
+        return Outcome("fail", "数据集导入后，在「数据集」列表里找不到它。")  # noqa: RUF001
     report = listed.get("dataset_report") or {}
     if not report.get("validated") or report.get("samples") != 1:
         return Outcome(
-            "fail", f"数据集导入后校验结果不对: 校验通过={report.get('validated')}, 样本数={report.get('samples')}"
+            "fail",
+            f"数据集导入后校验结果不对: 校验{'通过' if report.get('validated') else '没有通过'}，"  # noqa: RUF001
+            f"样本数 {report.get('samples')}，应为 1。",  # noqa: RUF001
         )
     return None
 
@@ -131,7 +133,7 @@ async def mark_task_create_and_list(ctx):
 
     ctx.register_cleanup("mark_task", str(task_id), remove)
     if not any(row.id == task_id for row in await asyncio.to_thread(_list_mark_tasks, bot)):
-        return Outcome("fail", "标注任务创建后在列表里查不到")
+        return Outcome("fail", "标注任务创建后，在「标注」列表里找不到它。")  # noqa: RUF001
     return None
 
 

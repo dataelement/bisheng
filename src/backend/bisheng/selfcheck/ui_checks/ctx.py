@@ -46,9 +46,11 @@ ACTION_TIMEOUT_MS = 30_000
 LOCK_WAIT = 300.0
 VIEWPORT = {"width": 1440, "height": 900}
 SCREENSHOT_DIR = "ui"
-BROWSER_BUSY = "上一项页面检查的浏览器还没有关闭, 这一项没有执行"
-MULTI_LOGIN_OFF = "平台设置为同一账号只能在一处登录, 以你的身份打开管理后台会让你当前的登录失效, 这一项没有检查"
-NO_ADMIN = "没有找到发起这次自检的管理员账号"
+BROWSER_BUSY = f"上一项页面检查等了 {LOCK_WAIT / 60:g} 分钟仍没有结束, 自检浏览器一直被占用, 这一项没有执行"
+MULTI_LOGIN_OFF = (
+    "平台设置为同一账号只能在一处登录。自检如果以你的身份打开管理后台, 会把你现在的登录挤掉, 所以这一项没有检查"
+)
+NO_ADMIN = "找不到发起这次自检的管理员账号, 无法以管理员身份打开页面"
 
 # Fields whose value is a credential, by type or by how the field is labelled.
 MASK_SCRIPT = r"""
@@ -161,8 +163,8 @@ async def probe(url: str) -> str | None:
         async with httpx.AsyncClient(timeout=PROBE_TIMEOUT, verify=False, trust_env=False) as client:
             response = await client.get(url, follow_redirects=True)
     except Exception as exc:
-        return f"{type(exc).__name__}: {str(exc)[:120]}"
-    return None if response.status_code < 500 else f"HTTP {response.status_code}"
+        return f"连不上: {_detail(exc, 120)}"
+    return None if response.status_code < 500 else f"返回服务器错误 HTTP {response.status_code}"
 
 
 def internal_url() -> str:
@@ -184,7 +186,7 @@ async def resolve_base_url(run_id: int) -> BaseUrl:
             _BASE[run_id] = BaseUrl(origin)
             return _BASE[run_id]
         errors.append(f"{origin}: {error}")
-    base = BaseUrl(internal_url(), origins[0] if origins else None, "；".join(errors) or "没有配置对外访问地址")  # noqa: RUF001
+    base = BaseUrl(internal_url(), origins[0] if origins else None, "；".join(errors) or "没有配置平台对外访问地址")  # noqa: RUF001
     _BASE[run_id] = base
     scope = dict((run.scope if run else None) or {})
     scope["ui_base"] = {"url": base.url, "fallback_from": base.fallback_from, "reason": base.reason}
@@ -198,12 +200,14 @@ def ops_note(scope: dict | None) -> str:
     note = (scope or {}).get("ui_base") or {}
     if not note.get("url"):
         return ""
-    public = note.get("fallback_from") or "（未配置）"  # noqa: RUF001
+    public = note.get("fallback_from")
+    reason = note.get("reason") or "原因未知"
+    where = f"平台对外地址 {public}（{reason}）" if public else f"平台对外地址（{reason}）"  # noqa: RUF001
     return (
-        f"页面检查：服务器访问不到对外地址 {public}（{note.get('reason') or '未知原因'}），"  # noqa: RUF001
-        f"已改用内部地址 {note['url']}。这只影响服务器自己的访问路径；"  # noqa: RUF001
-        "如果希望页面检查走对外地址，请检查服务器到该地址的 DNS、防火墙和代理，"  # noqa: RUF001
-        "或在 config.yaml 的 platform_auth.public_origin 填写服务器能访问的地址。"
+        f"页面检查：服务器打不开{where}，已改用内部地址 {note['url']} 打开页面。"  # noqa: RUF001
+        "这只影响自检用的访问路径，用户访问平台不受影响。"  # noqa: RUF001
+        "如果要让页面检查走对外地址，请运维检查服务器到该地址的 DNS、防火墙和代理，"  # noqa: RUF001
+        "或把配置文件 config.yaml 里的 platform_auth.public_origin（平台对外访问地址）改成服务器能打开的地址。"  # noqa: RUF001
     )
 
 
@@ -355,7 +359,7 @@ class UiContext:
         """Signed in as the super administrator who started the run. Raises CaseSkipped when not allowed."""
         if "admin" not in self._pages:
             if self._env.admin_cookies is None:
-                raise CaseSkipped("这次运行没有管理员登录信息")
+                raise CaseSkipped("这次自检拿不到发起人的登录信息, 无法以管理员身份打开页面")
             cookies = self._env.admin_cookies()
         else:
             cookies = None
@@ -386,7 +390,7 @@ class UiContext:
     @contextmanager
     def step(self, name: str):
         if time.monotonic() > self._env.deadline:
-            raise CaseFailed("超过这一项的时间上限", name)
+            raise CaseFailed("这一项用完了它的时间上限, 从这一步起没有执行", name)
         outer, self.failed_step = self.failed_step, name
         yield
         self.failed_step = outer
@@ -395,7 +399,7 @@ class UiContext:
     def call(self, coro_fn, *args):
         """Run ``await coro_fn(*args)`` on the run's event loop and return its result."""
         if self._env.call is None:
-            raise CaseSkipped("这一项需要直接访问平台数据, 只能在系统自检中运行")
+            raise CaseSkipped("这一项要直接读写平台数据, 只能在「系统自检」里运行")
         return self._env.call(coro_fn(*args))
 
     def register_cleanup(self, kind: str, ref: str, fn: Callable) -> None:
@@ -416,11 +420,16 @@ def _launch(playwright):
     return playwright.chromium.launch(headless=True)
 
 
+def _detail(exc: Exception, limit: int = 300) -> str:
+    """The first line of the error, for the reader who wants the technical detail."""
+    text = str(exc).strip().splitlines()[0] if str(exc).strip() else ""
+    return f"{type(exc).__name__}: {text[:limit]}" if text else type(exc).__name__
+
+
 def _reason(exc: Exception) -> str:
-    text = str(exc).strip().splitlines()[0] if str(exc).strip() else type(exc).__name__
     if type(exc).__name__ == "TimeoutError":
-        return f"页面在等待时间内没有出现预期的内容: {text[:300]}"
-    return f"{type(exc).__name__}: {text[:300]}"
+        return f"等了很久, 页面上仍没有出现要找的按钮或内容 (技术细节: {_detail(exc)})"
+    return f"页面操作出错 (技术细节: {_detail(exc)})"
 
 
 def _notice(page) -> str:
@@ -460,7 +469,7 @@ def run_in_browser(case: Callable, env: BrowserEnv, start=_start_playwright, lau
                     logger.opt(exception=True).warning("[selfcheck] closing the browser failed")
     except Exception as exc:
         # Playwright or Chromium itself did not start.
-        return CaseResult("fail", f"浏览器无法启动: {_reason(exc)}")
+        return CaseResult("fail", f"服务器上的自检浏览器没有启动 (技术细节: {_detail(exc)})")
     finally:
         _BROWSER.release()
 
@@ -469,7 +478,7 @@ async def run_case(run_ctx, item_id: str, case: Callable, timeout: float) -> Out
     """The registered check: prepare on the loop, run the browser in a thread, store the screenshot."""
     bot = run_ctx.bot
     if bot is None:
-        return Outcome("fail", "自检账号不可用, 无法执行这一项")
+        return Outcome("fail", "自检账号不可用, 这一项没有执行")
     loop = asyncio.get_running_loop()
     base = await resolve_base_url(run_ctx.run_id)
     bot_cookies = await browser_cookies(run_ctx, bot.user_id, getattr(bot, "tenant_id", None) or 1, base.url)

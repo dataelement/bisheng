@@ -138,14 +138,13 @@ async def ws_028_article_sync(ctx):
     if not beat_alive():
         return Outcome(
             "fail",
-            "celery beat 没有在运行, 频道不会定时拉取新文章。请运维确认 celery beat 和 default 队列 worker 在运行。",
+            "定时任务服务没有在运行，频道不会定时拉取新文章。",  # noqa: RUF001
             "定时任务",
         )
     if not docs:
         return Outcome(
             "fail",
-            f"频道订阅了 {len(sources)} 个信息源, 但检索服务里没有它们的文章。请运维确认 default 队列 worker 在运行, "
-            "也可以在频道管理里点『立即同步』。",
+            f"频道订阅了 {len(sources)} 个信息源，但全文检索库里没有它们的文章。",  # noqa: RUF001
             "文章入库",
         )
     return None
@@ -155,7 +154,7 @@ async def ws_028_article_sync(ctx):
 async def ws_029_article_chat(ctx):
     model, _ = await c.default_models()
     if not model:
-        return Outcome("fail", "没有配置日常对话默认模型。请到「模型 → 工作台模型设置」选择。", "准备")
+        return Outcome("fail", "没有设置「日常模式默认模型」。请到「模型 → 系统模型设置 → 用户可选模型」选择。", "准备")
     _sources, docs = await _sources_with_articles()
     if not docs:
         return Outcome("fail", "没有可用的频道文章。", "准备")
@@ -169,7 +168,7 @@ async def ws_029_article_chat(ctx):
     messages = await article_chat_messages(ctx.bot, doc_id) or []
     answers = [m for m in messages if m.is_bot and (m.message or "").strip()]
     if not answers:
-        return Outcome("fail", "频道文章问答没有得到回答。请先确认对话模型能调通, 再确认 ES 正常。", "文章问答")
+        return Outcome("fail", "频道文章问答没有得到回答。", "文章问答")
     return None
 
 
@@ -186,13 +185,13 @@ async def ws_030_article_to_space(ctx):
             AddArticlesToKnowledgeSpaceRequest(knowledge_id=space_id, article_ids=docs[:1]), ctx.bot, None
         )
     if not files:
-        return Outcome("fail", "文章没有加入知识空间。请查看 backend 日志。", "加入知识空间")
+        return Outcome("fail", "文章没有加入知识空间。请运维查看后端服务日志。", "加入知识空间")
     deadline = time.monotonic() + PARSE_TIMEOUT
     while (status := await file_status(files[0].id)) != FILE_SUCCESS:
         if status in FILE_FAILED or time.monotonic() >= deadline:
             return Outcome(
                 "fail",
-                f"频道文章加入知识空间后没有解析成功(文件状态 {status})。请运维确认 knowledge 队列 worker 在运行。",
+                f"频道文章加入知识空间后没有解析成功，文件状态是「{c.file_status_text(status)}」。",  # noqa: RUF001
                 "文件解析",
             )
         await asyncio.sleep(3)

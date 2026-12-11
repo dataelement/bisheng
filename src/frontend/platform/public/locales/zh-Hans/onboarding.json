@@ -139,8 +139,8 @@
     "fields": {
       "env_office_url": "OnlyOffice 地址（需要浏览器能直接访问）",
       "office_jwt_secret": "OnlyOffice JWT 密钥",
-      "information_conf_base_url": "情报服务地址",
-      "information_conf_api_key": "情报服务 API Key"
+      "information_conf_base_url": "订阅服务地址",
+      "information_conf_api_key": "订阅服务 API Key"
     },
     "items": {
       "vision": {
@@ -174,8 +174,8 @@
         "how": "填写 OnlyOffice 服务的地址。服务开启了 JWT 校验时，同时填写密钥。"
       },
       "info": {
-        "title": "情报订阅",
-        "desc": "频道订阅的信息源服务",
+        "title": "频道订阅",
+        "desc": "频道订阅文章的信息源服务",
         "how": "地址和 API Key 需要先按配置说明申请。"
       },
       "sensitive": {

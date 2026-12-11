@@ -109,12 +109,12 @@ async def test_credits_pass(ctx, credits):
 async def test_credits_disabled_billing_passes_with_note(ctx, credits, monkeypatch):
     monkeypatch.setattr(settings.credit_billing, "enabled", False)
     outcome = await run("OPN-001")(ctx)
-    assert outcome.status == "pass" and "credit_billing.enabled" in outcome.reason
+    assert outcome.status == "pass" and "积分计费没有开启" in outcome.reason
 
 
 @pytest.mark.parametrize(
     ("change", "step"),
-    [("used", "month_credits"), ("queue", "celery_queue"), ("backpressure", "backpressure")],
+    [("used", "读取积分用量"), ("queue", "检查后台进程"), ("backpressure", "检查用量积压")],
 )
 async def test_credits_fail(ctx, credits, monkeypatch, change, step):
     if change == "used":
@@ -167,7 +167,11 @@ async def test_pricing_lists_hints(ctx, pricing):
     pricing.rules = [{"subject_id": 2, "name": "研发部", "monthly_credits": 0}]
     outcome = await run("OPN-009")(ctx)
     assert outcome.status == "pass"
-    assert "4 未设置价格" in outcome.reason and "研发部" in outcome.reason and "基准模型 3 已下线" in outcome.reason
+    assert (
+        "「编号 4」没有设置价格" in outcome.reason
+        and "研发部" in outcome.reason
+        and "基准模型「编号 3」已下线" in outcome.reason
+    )
 
 
 async def test_pricing_disabled(ctx, pricing, monkeypatch):
@@ -312,7 +316,9 @@ async def test_mid_tables_fail_and_ops(ctx, monkeypatch):
 def dashboard(monkeypatch):
     from bisheng.telemetry_search.domain.services import dashboard as mod
 
-    state = SimpleNamespace(boards=[SimpleNamespace(id=1)], datasets=["d"], query_error=None, queried=[])
+    state = SimpleNamespace(
+        boards=[SimpleNamespace(id=1, title="使用概览")], datasets=["d"], query_error=None, queried=[]
+    )
 
     class Service:
         def __init__(self, login_user=None):
@@ -343,7 +349,8 @@ async def test_dashboards_pass(ctx, dashboard):
 
 async def test_dashboards_fail(ctx, dashboard):
     dashboard.query_error = ConnectionError("es down")
-    assert (await run("OPN-015")(ctx)).failed_step == "query"
+    outcome = await run("OPN-015")(ctx)
+    assert outcome.failed_step == "查询图表数据" and "使用概览" in outcome.reason and "es down" in outcome.reason
     dashboard.boards = []
     assert (await run("OPN-015")(ctx)).status == "fail"
 
@@ -448,7 +455,7 @@ async def test_guest_operator_fails(ctx, guest):
     assert outcome.status == "ops" and "超级管理员" in outcome.reason
     guest.supers = {11}
     guest.links = [("guest_link:assistant:abc", 11)]
-    assert "guest_link:assistant:abc" in (await run("OPN-007")(ctx)).reason
+    assert "助手「abc」" in (await run("OPN-007")(ctx)).reason
     guest.active = False
     assert (await run("OPN-007")(ctx)).status == "fail"
     guest.config = {"enable_guest_access": True}
@@ -505,7 +512,7 @@ async def test_model_audit(ctx, audit_admin, monkeypatch):
     monkeypatch.setenv("BS_DSH_MODEL_AUDIT_KEYS", "{}")
     bs_client(monkeypatch, audit_active_key_id="k1")
     outcome = await run("OPN-011")(ctx)
-    assert outcome.status == "fail" and "BS_DSH_MODEL_AUDIT_KEYS" in outcome.reason
+    assert outcome.status == "fail" and "审计密钥不可用" in outcome.reason
     import base64
     import json
 
@@ -694,4 +701,4 @@ async def test_operation_log_write_lost_fails(ctx, audit, monkeypatch):
 
     monkeypatch.setattr(AuditLogService, "record", lambda **kwargs: None)  # record swallows its errors
     outcome = await run("OPN-013")(ctx)
-    assert outcome.status == "fail" and outcome.failed_step == "query"
+    assert outcome.status == "fail" and outcome.failed_step == "查询日志"

@@ -40,8 +40,17 @@ from bisheng.oauth2_provider.runtime import build_oauth2_runtime
 from bisheng.permission.application import PermissionObject, PermissionSubject, get_permission_relation_api
 from bisheng.role.domain.schemas.role_schema import RoleCreateRequest
 from bisheng.role.domain.services.role_service import RoleService
-from bisheng.selfcheck.domain.checks.iam.common import Failed, iam_check, require_bot, run_admin, web_menu
-from bisheng.selfcheck.domain.checks.iam.probes import _login_key_pair
+from bisheng.selfcheck.domain.checks.iam.common import (
+    MENU_NAMES,
+    Failed,
+    iam_check,
+    menu_names,
+    require_bot,
+    run_admin,
+    user_names,
+    web_menu,
+)
+from bisheng.selfcheck.domain.checks.iam.probes import EXCEPTION_NAMES, _login_key_pair
 from bisheng.selfcheck.domain.models.run import SelfcheckRunDao
 from bisheng.selfcheck.domain.registry import Outcome
 from bisheng.selfcheck.domain.repositories.iam_repository import IamRepository
@@ -61,13 +70,18 @@ LOGIN_CLIENT = "bisheng-desktop"  # native client: no browser Origin check, toke
 CAPTCHA_TEXT = "sc01"
 # Menus an ordinary role usually lacks; IAM-020 grants the first one the bot does not have yet.
 EXTRA_MENUS = ("dataset", "evaluation", "mark_task", "board", "tool", "mcp", "channel")
+MENU_APPLY_STATES = {
+    **EXCEPTION_NAMES,
+    "exception": "审批单进入了异常状态",
+    "pending": "审批单没有生成审批任务",
+}
 MENU_APPLY_CANDIDATES = ("knowledge_space", "apps", "subscription", "linsight_task_mode", "home", *EXTRA_MENUS)
 OAUTH_REDIRECT = "https://selfcheck.invalid/callback"
 BRAND_CATEGORY = "favicon"
 PNG_1X1 = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
 )
-RETAINED_APPROVAL = "审批记录和站内信无法删除, 申请已撤回"
+RETAINED_APPROVAL = "审批记录和站内信不能删除，申请已撤回。"  # noqa: RUF001
 
 
 # ---- login helpers ---------------------------------------------------------
@@ -117,7 +131,7 @@ async def _login(ctx, user_name: str, plain: str, step: str) -> dict:
     identity = await validate_password_identity(body, request, None)
     if not isinstance(identity, PasswordLoginIdentity):
         code = getattr(identity, "status_code", "")
-        raise Failed(f"密码登录失败 [{code}] {getattr(identity, 'status_message', identity)}", step)
+        raise Failed(f"自检账号用密码登录失败: {getattr(identity, 'status_message', identity)}（错误码 {code}）", step)  # noqa: RUF001
     service = platform_auth_service()
     body = SimpleNamespace(client_id=LOGIN_CLIENT, device_label=ctx.prefix, client_version=None)
     data = await issue_password_session(identity, request, service, body)
@@ -162,11 +176,14 @@ async def new_user_gets_default_menus(ctx):
     # administrator creating a user (UserService.create_user), so its menus show what a new user gets.
     bot = require_bot(ctx)
     if DefaultRole not in bot.user_role:
-        return Outcome("fail", "新建的自检账号没有默认角色(普通用户), 新用户登录后会没有菜单")
+        return Outcome("fail", "新建的自检账号没有拿到默认角色「普通用户」，新用户登录后会没有菜单。")  # noqa: RUF001
     _, menus = await web_menu(bot.user_id)
     if "workstation" not in menus:
-        return Outcome("fail", f"默认角色(普通用户)的菜单里没有工作台, 新用户无法进入工作台; 当前菜单: {sorted(menus)}")
-    return Outcome("pass", f"新用户获得默认角色菜单: {'、'.join(sorted(menus))}")
+        return Outcome(
+            "fail",
+            f"默认角色「普通用户」的菜单里没有「工作台」，新用户进不了工作台。现有菜单: {menu_names(sorted(menus))}。",  # noqa: RUF001
+        )
+    return Outcome("pass", f"新用户拿到了默认角色的菜单: {menu_names(sorted(menus))}。")
 
 
 @iam_check("IAM-014", "smoke", needs=("IAM-016", "IAM-004"))
@@ -177,7 +194,7 @@ async def password_login_session(ctx):
     data = await _login(ctx, BOT_NAME, plain, "密码登录")
     inspected = await platform_auth_service().inspect(data["access_token"])
     if str(inspected["user"]["id"]) != str(bot.user_id):
-        raise Failed("登录后读取会话得到的不是自检账号", "读取会话")
+        raise Failed("登录后读到的会话不属于自检账号。", "读取会话")
     return None
 
 
@@ -190,7 +207,7 @@ async def reset_and_change_password(ctx):
     # Change password, as POST /api/v1/user/change_password does for the logged-in user.
     user = await UserDao.aget_user(bot.user_id)
     if user.password != UserService.decrypt_md5_password(await _encrypt(reset)):
-        raise Failed("修改密码时旧密码校验不通过", "修改密码")
+        raise Failed("修改密码时，平台认为输入的旧密码不对。", "修改密码")  # noqa: RUF001
     changed = _strong_password()
     user.password = UserService.decrypt_md5_password_strict(await _encrypt(changed))
     user.password_update_time = datetime.now()
@@ -205,7 +222,7 @@ async def department_with_admin(ctx):
     admin = await run_admin(ctx)
     roots = await DepartmentService.aget_children_layer(admin, None, False)
     if not roots:
-        raise Failed("部门树没有根部门, 组织架构初始化不完整", "读取部门树")
+        raise Failed("组织架构里没有根部门，首次启动时的组织架构初始化不完整。", "读取部门树")  # noqa: RUF001
     dept = await DepartmentService.acreate_department(
         DepartmentCreate(name=f"{ctx.prefix}_dept", parent_id=roots[0]["id"]), admin
     )
@@ -218,7 +235,7 @@ async def department_with_admin(ctx):
     await DepartmentService.aset_admins(dept.dept_id, [bot.user_id], admin)
     admins = await DepartmentService.aget_admins(dept.dept_id, admin)
     if bot.user_id not in {a["user_id"] for a in admins}:
-        raise Failed("设置部门管理员后读不到: OpenFGA 中没有写入部门管理员关系", "设置部门管理员")
+        raise Failed("设置部门管理员后，部门的管理员列表里没有这个账号: 权限服务没有记下这条关系。", "设置部门管理员")  # noqa: RUF001
     return None
 
 
@@ -236,14 +253,14 @@ async def user_group_members(ctx):
     await UserGroupService.aadd_members(group_id, [bot.user_id], admin)
     members = await UserGroupService.aget_members(group_id, 1, 50, "", admin)
     if bot.user_id not in {m["user_id"] for m in members["data"]}:
-        raise Failed("加入用户组后成员列表里没有该账号", "添加成员")
+        raise Failed("把账号加入用户组后，组的成员列表里没有它。", "添加成员")  # noqa: RUF001
     permissions = await get_permission_relation_api()
     if not await permissions.check(
         subject=PermissionSubject("user", str(bot.user_id)),
         relation="member",
         resource=PermissionObject("user_group", str(group_id)),
     ):
-        raise Failed("成员已写入数据库, 但 OpenFGA 中没有用户组成员关系", "添加成员")
+        raise Failed("成员已存进数据库，但权限服务里没有这条用户组成员关系，成员拿不到用户组的权限。", "添加成员")  # noqa: RUF001
     return None
 
 
@@ -254,7 +271,7 @@ async def role_menu_grant(ctx):
     _, before = await web_menu(bot.user_id)
     target = next((m for m in EXTRA_MENUS if m not in before), None)
     if target is None:
-        return Outcome("pass", "默认角色已包含全部可选菜单, 跳过授予验证")
+        return Outcome("pass", "默认角色已经有全部可选菜单，不需要再验证授予角色。")  # noqa: RUF001
     role = await RoleService.create_role_with_menu(
         RoleCreateRequest(role_name=f"{ctx.prefix}_role", menu_ids=["admin", target]), admin
     )
@@ -266,7 +283,7 @@ async def role_menu_grant(ctx):
     await BotAccount.grant_roles(ctx.run_id, [role.id])
     _, after = await web_menu(bot.user_id)
     if target not in after:
-        raise Failed(f"角色授予后账号菜单里没有「{target}」", "授予角色")
+        raise Failed(f"给账号授予新角色后，账号的菜单里没有「{MENU_NAMES.get(target, target)}」。", "授予角色")  # noqa: RUF001
     return None
 
 
@@ -275,7 +292,7 @@ async def menu_access_request_pending(ctx):
     bot = require_bot(ctx)
     scenario = await ApprovalScenarioRepository.get_scenario_by_code(bot.tenant_id, "menu_access_request")
     if scenario is None or not scenario.enabled:
-        return Outcome("disabled", "菜单权限申请审批场景未启用")
+        return Outcome("disabled", "菜单权限申请的审批场景没有启用。")
     user = await UserDao.aget_user(bot.user_id)
     _, menus = await web_menu(bot.user_id)
     menu_key = None
@@ -284,7 +301,7 @@ async def menu_access_request_pending(ctx):
             menu_key = key
             break
     if menu_key is None:
-        return Outcome("disabled", "默认角色没有开启菜单申请(menu_approval_mode_workbench), 工作台不会出现申请入口")
+        return Outcome("disabled", "默认角色没有开启菜单申请，工作台不会出现申请入口。")  # noqa: RUF001
     result = await ApprovalCenterService.apply_menu_access_request(
         login_user=bot, menu_key=menu_key, menu_name=menu_key, reason=f"{ctx.prefix} 系统自检, 随后自动撤回"
     )
@@ -295,10 +312,10 @@ async def menu_access_request_pending(ctx):
             await ApprovalCenterService.revoke_menu_grant(
                 instance_id=instance_id, operator_user_id=bot.user_id, reason=f"{ctx.prefix} 自检收回"
             )
-            return "审批记录无法删除, 菜单授予已收回"
+            return "审批记录不能删除，授予的菜单已收回。"  # noqa: RUF001
 
         ctx.register_cleanup("menu_grant", str(instance_id), revoke)
-        return Outcome("pass", "菜单申请的审批分支配置为直接通过, 没有经过审批人")
+        return Outcome("pass", "菜单申请配置成了直接通过，申请没有经过审批人。")  # noqa: RUF001
 
     async def withdraw() -> str:
         instance = await ApprovalInstanceRepository.get_instance(instance_id)
@@ -310,10 +327,10 @@ async def menu_access_request_pending(ctx):
 
     ctx.register_cleanup("approval_instance", str(instance_id), withdraw)
     if result["decision"] != "pending" or not result["task_ids"]:
+        state = result.get("exception_type") or result["decision"]
         return Outcome(
             "fail",
-            f"菜单申请没有进入待审批({result.get('exception_type') or result['decision']}), "
-            "请到「审批中心 → 场景配置」检查菜单审批场景的审批人设置",
+            f"菜单申请没有送到审批人: {MENU_APPLY_STATES.get(state, state)}。",
         )
     tasks = [t for t in await ApprovalInstanceRepository.list_tasks(instance_id) if t.id in result["task_ids"]]
     missing = []
@@ -322,9 +339,10 @@ async def menu_access_request_pending(ctx):
         if task.id not in {t.id for t in todo}:
             missing.append(task.approver_user_id)
     if missing or not tasks:
-        return Outcome("fail", f"申请已提交, 但审批人(user_id {missing})的待办里看不到这条任务")
+        who = await user_names(missing) if missing else "审批人"
+        return Outcome("fail", f"申请已提交，但{who}的待办里看不到这条审批。")  # noqa: RUF001
     await withdraw()
-    return Outcome("pass", f"菜单申请已进入 {len(tasks)} 位审批人的待办, 随后已撤回")
+    return Outcome("pass", f"菜单申请已进入 {len(tasks)} 位审批人的待办，随后已撤回。")  # noqa: RUF001
 
 
 @iam_check("IAM-026", "smoke")
@@ -345,9 +363,9 @@ async def brand_asset_upload(ctx):
     try:
         stat = await asyncio.to_thread(storage.minio_client_sync.stat_object, bucket, path)
     except Exception as e:
-        raise Failed(f"上传后在公共桶 {bucket} 中找不到对象: {e}", "读取对象") from e
+        raise Failed(f"上传的图片在文件存储（MinIO 公共桶 {bucket}）里找不到（{e}）。", "读取对象") from e  # noqa: RUF001
     if stat.content_type != "image/png":
-        raise Failed(f"上传对象的类型是 {stat.content_type}, 应为 image/png", "读取对象")
+        raise Failed(f"上传的 PNG 图片存下来的文件类型是 {stat.content_type}，应该是 image/png。", "读取对象")  # noqa: RUF001
     return None
 
 
@@ -387,7 +405,7 @@ async def oauth2_authorization_code(ctx):
     )
     code = parse_qs(urlsplit(callback).query).get("code", [None])[0]
     if not code:
-        raise Failed("授权后回调地址里没有授权码", "授权")
+        raise Failed("授权后，平台跳回第三方应用的地址里没有授权码。", "授权")  # noqa: RUF001
     tokens = await runtime.auth.exchange_code(
         origin=issuer,
         code=code,
@@ -405,21 +423,21 @@ async def oauth2_authorization_code(ctx):
     ctx.register_cleanup("oauth2_token", client_id, revoke)
     info = await runtime.auth.userinfo(f"Bearer {tokens.access_token}")
     if info.sub != str(bot.user_id):
-        raise Failed(f"用令牌读取的用户信息不是自检账号(sub={info.sub})", "读取用户信息")
+        raise Failed(f"第三方应用用令牌读到的用户不是自检账号（读到的用户编号是 {info.sub}）。", "读取用户信息")  # noqa: RUF001
     return None
 
 
 @iam_check("IAM-032", "smoke", level="可选", group="default_off", needs=("IAM-016",))
 async def invite_code_bind(ctx):
     if not (await settings.aget_all_config()).get("linsight_invitation_code"):
-        return Outcome("disabled", "深度研究邀请码未开启(linsight_invitation_code=false)")
+        return Outcome("disabled", "深度研究邀请码没有开启。")
     bot = require_bot(ctx)
     admin = await run_admin(ctx)
     codes = await InviteCodeService.create_batch_invite_codes(admin, name=ctx.prefix, num=1, limit=3)
     listed = await InviteCodeService.list_invite_codes(codes[0], 1, 10)
     row = next((item for item in listed["items"] if item["code"] == codes[0]), None)
     if row is None:
-        raise Failed("生成的邀请码在管理列表里查不到", "查询邀请码")
+        raise Failed("新生成的邀请码在「邀请码」列表里查不到。", "查询邀请码")
 
     async def drop() -> None:
         await InviteCodeService.delete_invite_code(row["id"])
@@ -428,7 +446,7 @@ async def invite_code_bind(ctx):
     await InviteCodeService.bind_invite_code(bot, codes[0])
     remaining = await InviteCodeService.get_invite_code_num(bot)
     if remaining != 3:
-        raise Failed(f"绑定后剩余次数是 {remaining}, 应为 3", "读取剩余次数")
+        raise Failed(f"账号绑定邀请码后，剩余次数是 {remaining}，应该是 3。", "读取剩余次数")  # noqa: RUF001
     return None
 
 

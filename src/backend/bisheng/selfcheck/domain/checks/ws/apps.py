@@ -125,14 +125,16 @@ async def ws_022_inbox(ctx):
         listed = {item.id for item in (await service.get_message_list(bot, page=1, page_size=50)).data}
     if unread < before + 1:
         return Outcome(
-            "fail", "发出站内信后, 未读数没有增加。请运维查看 backend 日志里 /message 接口的报错。", "未读数"
+            "fail",
+            "发出站内信后，未读数没有增加。",  # noqa: RUF001
+            "未读数",
         )
     if message.id not in listed:
         return Outcome("fail", "站内信列表里没有刚发出的消息。", "消息列表")
     async with message_service() as service:
         await service.mark_as_read([message.id], bot)
         if (await service.get_unread_count(bot)).total >= unread:
-            return Outcome("fail", "标为已读后, 未读数没有减少。", "标为已读")
+            return Outcome("fail", "标为已读后，未读数没有减少。", "标为已读")  # noqa: RUF001
         await service.delete_message(message.id, bot)
     return None
 
@@ -155,12 +157,14 @@ async def ws_024_app_center(ctx):
     except Exception as e:
         return Outcome(
             "fail",
-            f"助手上线失败: {c.first_line(str(e))}。请到「模型 → 助手模型设置」确认默认模型能调通。",
+            f"自检助手上线失败: {c.first_line(str(e))}。请到「模型 → 系统模型设置 → 助手模型」确认默认模型能调通。",
             "上线助手",
         )
     if assistant_id not in await visible_app_ids(ctx.bot, name):
         return Outcome(
-            "fail", "已上线的助手没有出现在应用广场里。请确认应用已上线, 并在权限里授权给了对应用户或部门。", "应用广场"
+            "fail",
+            "自检助手上线后，没有出现在应用广场里。",  # noqa: RUF001
+            "应用广场",
         )
     c.shared(ctx)["assistant_id"] = assistant_id
     return None
@@ -170,8 +174,8 @@ async def ws_024_app_center(ctx):
 async def ws_033_app_chat(ctx):
     assistant_id = c.shared(ctx).get("assistant_id")
     if not assistant_id:
-        return Outcome("fail", "没有拿到 WS-024 上线的自检助手。", "准备")
+        return Outcome("fail", f"{c.prerequisite('WS-024')}一项没有留下上线的自检助手，本项无法检查。", "准备")  # noqa: RUF001
     answer = await ask_assistant(ctx.bot, assistant_id, f"{ctx.prefix} 请只回复 OK")
     if not answer.strip():
-        return Outcome("fail", "助手没有返回回答。请先确认助手所用的模型能调通, 再确认助手已上线并授权。", "助手对话")
+        return Outcome("fail", "自检助手没有返回回答。", "助手对话")
     return None

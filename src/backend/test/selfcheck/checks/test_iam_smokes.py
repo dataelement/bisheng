@@ -303,7 +303,7 @@ async def test_iam019_fails_on_missing_member_or_relation(monkeypatch):
     assert (await sm.user_group_members(Ctx())).status == "fail"
     groups(monkeypatch, fga=False)
     outcome = await sm.user_group_members(Ctx())
-    assert outcome.status == "fail" and "OpenFGA" in outcome.reason
+    assert outcome.status == "fail" and "权限服务" in outcome.reason
 
 
 # ---- IAM-020 role ---------------------------------------------------------
@@ -436,7 +436,7 @@ async def test_iam025_auto_pass_branch_is_revoked_at_cleanup(monkeypatch):
 async def test_iam025_fails_on_exception_decision(monkeypatch):
     menu_apply(monkeypatch, decision="exception")
     outcome = await sm.menu_access_request_pending(Ctx())
-    assert outcome.status == "fail" and "审批人设置" in outcome.reason
+    assert outcome.status == "fail" and "送到审批人" in outcome.reason
 
 
 # ---- IAM-026 brand asset --------------------------------------------------

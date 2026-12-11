@@ -41,6 +41,18 @@ async def active_tenant_ids() -> list[int]:
     return sorted(await TenantDao.aget_active_ids() or {1})
 
 
+async def tenant_names(tenant_ids) -> dict[int, str]:
+    """tenant id -> tenant name for report text; the id itself when the name cannot be read."""
+    from bisheng.database.models.tenant import TenantDao
+
+    ids = sorted(set(tenant_ids))
+    try:
+        names = {t.id: t.tenant_name for t in await TenantDao.aget_by_ids(ids)}
+    except Exception:
+        names = {}
+    return {tenant_id: names.get(tenant_id) or f"ID {tenant_id}" for tenant_id in ids}
+
+
 async def run_starter(ctx):
     """The global super admin who started the run, for read-only admin queries."""
     from bisheng.selfcheck.domain.services.bot_account import starter_identity
@@ -53,6 +65,19 @@ async def bot_payload():
     from bisheng.selfcheck.domain.services.bot_account import bot_identity
 
     return await bot_identity(allow_disabled=True)
+
+
+def error_text(exc: Exception) -> str:
+    """A network or client error in words, with its message when it has one."""
+    name = type(exc).__name__
+    if "Timeout" in name:
+        kind = "请求超时"
+    elif "Connect" in name:
+        kind = "连接失败"
+    else:
+        kind = "请求出错"
+    detail = str(exc).strip()[:150]
+    return f"{kind}：{detail}" if detail else kind
 
 
 def missing_bot(ctx):

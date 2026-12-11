@@ -95,10 +95,10 @@ def join_request_reaches_approver(ui):
             page.wait_for_timeout(1_000)
             request = ui.call(_pending_request, space_id)
         if request is None:
-            raise CaseFailed("点了加入, 但没有生成审批单。请到审批中心检查知识空间加入审批场景")
+            raise CaseFailed("在发现广场点了「加入」, 但没有生成审批单")
         withdraw = _track_withdraw(ui, request["id"])
         if request["status"] != "pending" or not request["approvers"]:
-            raise CaseFailed(f"审批单状态为 {request['status']}, 没有待处理的审批人")
+            raise CaseFailed(f"审批单生成了, 但没有进入待审批 (状态 {request['status']}) 或没有审批人")
     with ui.step("在我的申请中看到待审批"):
         page.get_by_test_id("sidebar-user-settings").click()
         page.get_by_test_id("settings-nav-my-requests").click()
@@ -106,7 +106,7 @@ def join_request_reaches_approver(ui):
 
     if ui.call(_admin_id, ui.run_id) not in request["approvers"]:
         ui.call(withdraw)
-        return "申请已送到审批人的待办, 你不是这条申请的审批人, 没有打开审批页; 申请已撤回"
+        return "申请已送到审批人的待办。你不是这条申请的审批人, 所以没有打开审批页。申请已撤回"
     admin = ui.admin_page
     with ui.step("审批人在我的审批中看到申请"):
         admin.goto(ui.client_url("/"))
@@ -115,4 +115,4 @@ def join_request_reaches_approver(ui):
         admin.get_by_test_id("approval-filter-pending").click()
         admin.get_by_test_id("approval-task-item").filter(has_text=name).wait_for()
     ui.call(withdraw)
-    return "申请已进入你的待审批, 自检没有审批, 已撤回申请"
+    return "申请已进入你的「我的审批」待处理列表。自检没有替你审批, 已撤回申请"

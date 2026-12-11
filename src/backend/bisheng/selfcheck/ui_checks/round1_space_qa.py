@@ -33,8 +33,7 @@ def _wait_preview_text(page, preview, expect: str) -> None:
         page.wait_for_timeout(POLL_MS)
     shown = " ".join(text.split())[:80]
     raise CaseFailed(
-        f"原文预览已打开, 但 {PREVIEW_TIMEOUT:g} 秒内没有显示文件内容 (预览区显示: {shown})。"
-        "请检查前端 nginx 是否把 /object/ 开头的文件地址转发到文件存储"
+        f"点引用来源打开了原文预览, 但 {PREVIEW_TIMEOUT:g} 秒内没有显示文件内容 (预览区显示: {shown or '空白'})"
     )
 
 

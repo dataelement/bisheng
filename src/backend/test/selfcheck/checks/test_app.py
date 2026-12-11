@@ -134,8 +134,8 @@ async def test_preset_tools_per_tenant(monkeypatch):
     monkeypatch.setattr(tools, "active_tenant_ids", tenants)
     fake_db(monkeypatch, [(1, "时间"), (2, "时间")], [(1, "t1")])
     outcome = await run("APP-002")
-    assert outcome.status == "fail" and "租户 2" in outcome.reason and "t1" in outcome.reason
-    assert "租户 1" not in outcome.reason
+    assert outcome.status == "fail" and "租户「ID 2」" in outcome.reason and "t1" in outcome.reason
+    assert "ID 1" not in outcome.reason
 
 
 @pytest.mark.asyncio
@@ -278,7 +278,7 @@ async def test_keyed_tools_never_send(monkeypatch):
     assert outcome.status == "pass" and "飞书消息" in outcome.reason.split("；")[0]
     fake_preset(monkeypatch, {"email_send_email": {"email_account": "a@b.c"}})
     outcome = await run("APP-008")
-    assert outcome.status == "fail" and "smtp_server" in outcome.reason
+    assert outcome.status == "fail" and "SMTP 服务器" in outcome.reason
 
 
 @pytest.mark.asyncio

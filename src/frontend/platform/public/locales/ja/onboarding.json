@@ -139,8 +139,8 @@
     "fields": {
       "env_office_url": "OnlyOffice アドレス（ブラウザーから直接アクセスできること）",
       "office_jwt_secret": "OnlyOffice JWT シークレット",
-      "information_conf_base_url": "情報サービスのアドレス",
-      "information_conf_api_key": "情報サービスの API キー"
+      "information_conf_base_url": "購読サービスのアドレス",
+      "information_conf_api_key": "購読サービスの API キー"
     },
     "items": {
       "vision": {
@@ -174,8 +174,8 @@
         "how": "OnlyOffice のアドレスを入力します。JWT 検証が有効な場合はシークレットも入力します。"
       },
       "info": {
-        "title": "情報購読",
-        "desc": "チャンネル購読の情報ソースサービス",
+        "title": "チャンネル購読",
+        "desc": "チャンネル購読の記事を提供する情報ソースサービス",
         "how": "アドレスと API キーは、先に設定手順に従って申請してください。"
       },
       "sensitive": {

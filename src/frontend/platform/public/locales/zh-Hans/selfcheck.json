@@ -70,11 +70,13 @@
     "interrupted": "已中断"
   },
   "browserReason": {
-    "download": "浏览器下载对话文件的链接失败（{{detail}}）。",
-    "downloadHtml": "浏览器打开文件链接拿到的是网页，不是文件：nginx 没有转发 /object/ 路径。请运维按当前版本的 nginx 配置补上 /object/ 的转发。",
-    "clientPage": "浏览器打开用户端页面文件失败（{{detail}}）。",
-    "websocket": "浏览器建立实时连接失败（{{detail}}）。",
-    "configApi": "浏览器请求路径里带 config 的平台接口失败（{{detail}}），可能被防火墙（WAF）拦截。"
+    "download": "浏览器下载对话里的文件失败（{{detail}}）。",
+    "downloadHtml": "浏览器打开文件下载链接，拿到的是平台网页而不是文件：入口 nginx 没有转发 /object/ 路径。请运维按当前版本的 nginx 配置补上 /object/ 的转发。",
+    "clientPage": "浏览器打不开用户端（/workspace/）的页面文件（{{detail}}）。",
+    "websocket": "浏览器连不上平台的实时连接（WebSocket）（{{detail}}）。",
+    "configApi": "浏览器访问平台的配置接口 /api/v1/web/config 失败（{{detail}}）。",
+    "downloadSize": "浏览器下载到的文件大小不对（下载到的字节数 / 应有的字节数：{{detail}}），文件在途中被截断或改写。",
+    "configApiNotJson": "浏览器访问平台的配置接口 /api/v1/web/config，拿到的不是平台数据，而是另一个页面，通常是防火墙（WAF）的拦截页。"
   },
   "report": {
     "titleFailed": "{{count}} 项未通过，其中 {{ops}} 项需要运维处理",
@@ -108,7 +110,7 @@
       "manual": "需要运维自查",
       "manualNote": "产品没法自动检查，请运维按说明自查",
       "retained": "检查后保留的数据",
-      "retainedNote": "产品不支持删除，名称都以 selfcheck_ 开头"
+      "retainedNote": "平台不能删除这些数据，它们的名称都以 selfcheck_ 开头"
     }
   },
   "legend": {

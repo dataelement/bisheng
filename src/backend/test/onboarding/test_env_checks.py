@@ -95,7 +95,8 @@ async def test_dependencies_timeouts_errors_and_masking():
     assert results["A"]["status"] == "pass"
     assert results["B"]["status"] == "fail"
     assert "hunter2" not in results["B"]["reason"]
-    assert results["C"] == {**results["C"], "status": "skip", "reason": "因 B 失败而跳过"}
+    # The skip reason names the dependency that failed (wording owned by run_executor.blocked_by).
+    assert results["C"]["status"] == "skip" and "B" in results["C"]["reason"]
     assert results["D"]["status"] == "pass"
     assert results["E"]["status"] == "fail" and "超时" in results["E"]["reason"]
     assert results["F"]["status"] == "fail" and "boom" in results["F"]["reason"]

@@ -76,7 +76,7 @@ async def run_checks(
             ready = [s for s in pending.values() if all(n not in in_set or n in done for n in s.needs)]
             if not ready:
                 for spec in pending.values():
-                    outcomes[spec.id] = Outcome("skip", "检查项之间的依赖成环")
+                    outcomes[spec.id] = Outcome("skip", "检查项之间的依赖形成了循环，排不出先后顺序，这一项没有执行")  # noqa: RUF001
                 break
             for spec in ready:
                 pending.pop(spec.id)

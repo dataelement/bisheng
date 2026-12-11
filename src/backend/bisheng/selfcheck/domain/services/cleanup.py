@@ -31,7 +31,7 @@ SweepFn = Callable[[], Awaitable[list[Retained]]]
 
 
 def _failure(exc: Exception) -> str:
-    return f"删除失败: {type(exc).__name__}: {str(exc)[:200]}"
+    return f"删除失败（{type(exc).__name__}: {str(exc)[:200]}）"  # noqa: RUF001
 
 
 async def running_prefixes() -> set[str]:

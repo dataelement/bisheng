@@ -131,7 +131,7 @@ async def test_016_fails_on_empty_key(ctx, monkeypatch):
     monkeypatch.setattr(BotAccount, "issue_service_key", issue)
     monkeypatch.setattr(mod, "_settings", lambda: settings())
     outcome = await run("OPN-016", ctx)
-    assert outcome.status == "fail" and "OpenFGA" in outcome.reason
+    assert outcome.status == "fail" and "没有返回 Key" in outcome.reason
 
 
 # ---- OPN-017 -----------------------------------------------------------------
@@ -392,10 +392,10 @@ async def test_021(keyed, monkeypatch):
     result["events"] = [{"event": "error"}]
     assert (await run("OPN-021", keyed)).status == "fail"
     workers.clear()
-    assert "workflow_celery" in (await run("OPN-021", keyed)).reason
+    assert "后台进程处理「工作流」" in (await run("OPN-021", keyed)).reason
     workers.append("w1")
     flow = None
-    assert "APP-015" in (await run("OPN-021", keyed)).reason
+    assert "工作流能创建、保存版本并上线" in (await run("OPN-021", keyed)).reason
 
 
 @pytest.mark.asyncio
@@ -422,7 +422,7 @@ async def test_022(keyed, monkeypatch):
     state["listed"] = []
     assert (await run("OPN-022", keyed)).failed_step == "助手列表"
     found = None
-    assert "APP-013" in (await run("OPN-022", keyed)).reason
+    assert "助手能创建、上线并对话" in (await run("OPN-022", keyed)).reason
 
 
 # ---- OPN-024 ----------------------------------------------------------------------
@@ -449,7 +449,7 @@ async def test_024_pass(keyed, monkeypatch):
 async def test_024_fail(keyed, monkeypatch):
     monkeypatch.setattr(mod, "_mcp_transport_gap", lambda: None)
     fake_mcp(monkeypatch, server_info=False)
-    assert (await run("OPN-024", keyed)).failed_step == "initialize"
+    assert (await run("OPN-024", keyed)).failed_step == "建立连接"
     fake_mcp(monkeypatch, tools=("bisheng_knowledge_list",))
     assert "bisheng_knowledge_retrieve" in (await run("OPN-024", keyed)).reason
     fake_mcp(monkeypatch)

@@ -11,6 +11,8 @@ from bisheng.selfcheck.ui_checks import ui_check
 from bisheng.selfcheck.ui_checks.ctx import CaseFailed
 
 TYPES = ("llm", "embedding")
+# Model type → the name the model page shows, for the report.
+TYPE_LABELS = {"llm": "LLM（大语言模型）", "embedding": "Embedding（向量模型）"}  # noqa: RUF001
 AVAILABLE = "0"
 MAX_VERIFY = 3
 VERIFY_TIMEOUT_MS = 60_000
@@ -44,10 +46,11 @@ def models_show_available(ui):
                 toggles.nth(i).click()
     missing = []
     for model_type in TYPES:
-        with ui.step(f"确认 {model_type} 模型可用"):
+        label = TYPE_LABELS[model_type]
+        with ui.step(f"确认有可用的 {label}"):
             rows = _rows(page, model_type)
             if not rows:
-                missing.append(f"没有 {model_type} 类型的模型")
+                missing.append(f"「模型管理」里没有 {label}")
                 continue
             if _available(rows):
                 continue
@@ -59,7 +62,7 @@ def models_show_available(ui):
                 # The button stays disabled while the model is being called.
                 expect(verify).to_be_enabled(timeout=VERIFY_TIMEOUT_MS)
             if not _available(_rows(page, model_type)):
-                missing.append(f"{model_type} 类型的模型更新状态后仍不可用")
+                missing.append(f"所有 {label} 点「更新状态」后仍显示不可用")
     if missing:
-        raise CaseFailed("；".join(missing) + "。请在模型管理页查看模型的报错说明")  # noqa: RUF001
+        raise CaseFailed("；".join(missing))  # noqa: RUF001
     return None

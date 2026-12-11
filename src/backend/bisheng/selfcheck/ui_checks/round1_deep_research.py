@@ -17,6 +17,13 @@ DOWNLOAD_TIMEOUT_MS = 120_000
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 PROMPT = "请用 Python 读取附件表格, 统计行数和各列名称, 写成一份 Markdown 报告, 同时把统计结果另存为一个 Excel 文件。"
 MD_FORMATS = ("artifact-download-md", "artifact-download-pdf", "artifact-download-docx")
+# Download button testid → what the report calls it.
+FORMAT_LABELS = {
+    "artifact-download-md": "Markdown",
+    "artifact-download-pdf": "PDF",
+    "artifact-download-docx": "Word",
+    "artifact-download-original": "原文件",
+}
 
 
 def _skip_clarify(page) -> None:
@@ -35,7 +42,7 @@ def _download(page, row, testid: str) -> int:
     path = download.value.path()
     size = path.stat().st_size if path else 0
     if download.value.failure() or not size:
-        raise CaseFailed(f"「{testid}」下载失败: {download.value.failure() or '文件是空的'}")
+        raise CaseFailed(f"下载{FORMAT_LABELS[testid]}失败: {download.value.failure() or '下载到的文件是空的'}")
     return size
 
 
@@ -87,10 +94,10 @@ def deep_research_with_downloads(ui):
             raise CaseFailed("任务完成了, 但输出文件里没有 Markdown 报告")
     sizes = {}
     for testid in MD_FORMATS:
-        with ui.step(f"下载报告 {testid}"):
+        with ui.step(f"把报告下载为 {FORMAT_LABELS[testid]}"):
             sizes[testid] = _download(page, report.first, testid)
     others = outputs.filter(has_not_text=".md")
     if others.count():
         with ui.step("下载其他输出文件"):
             sizes["artifact-download-original"] = _download(page, others.first, "artifact-download-original")
-    return "已下载: " + ", ".join(f"{k.removeprefix('artifact-download-')} {v} 字节" for k, v in sizes.items())
+    return "已下载: " + ", ".join(f"{FORMAT_LABELS[k]} {v} 字节" for k, v in sizes.items())

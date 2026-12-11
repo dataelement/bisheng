@@ -24,7 +24,21 @@ HEARTBEAT_PATTERN = "linsight:node:heartbeat:*"
 CODE_TOOL_KEY = "bisheng_code_interpreter"
 EXECUTOR_TYPES = ("local", "container", "e2b")
 VERSION_DONE = ("completed", "failed", "terminated", "sop_generation_failed")
-NO_TASK_MODEL = "没有配置深度研究默认模型。请到「模型 → 工作台模型设置」选择深度研究默认模型。"
+NO_TASK_MODEL = "没有设置「深度研究默认模型」。请到「模型 → 系统模型设置 → 用户可选模型」选择。"
+# Code executor ``type`` -> the option name on the code executor settings.
+EXECUTOR_LABELS = {"local": "本地隔离运行", "container": "沙箱运行", "e2b": "E2B沙箱运行"}
+SANDBOX_STATUS = {"unreachable": "连不上", "token_rejected": "访问令牌不对", "busy": "已满载"}
+# Task version status -> plain words.
+TASK_STATUS = {
+    "failed": "执行失败",
+    "sop_generation_failed": "生成执行计划失败",
+    "terminated": "已终止",
+    "in_progress": "还在执行",
+    "not_started": "没有开始",
+    "waiting_for_user_input": "在等用户回答问题",
+}
+# Attachment parsing status -> plain words.
+PARSE_STATUS = {"failed": "解析失败", "unsupported": "文件类型不支持", "expired": "文件已过期", "running": "还在解析"}
 NO_TASK_MENU = "默认角色没有「深度研究」菜单权限, 普通用户不能使用深度研究, 本项没有检查。"
 TASK_LEFT = "深度研究的任务记录和产出文件不随会话删除, 保留在自检账号名下"
 REPORT_SKILLS = {"bisheng-docx": ".docx", "bisheng-pptx": ".pptx", "html-report": ".html"}
@@ -143,9 +157,8 @@ async def ws_001_worker_queue(ctx):
     size = await queue_size()
     return Outcome(
         "fail",
-        f"没有在线的深度研究 worker(Redis 中没有 linsight:node:heartbeat:* 心跳), 队列中有 {size} 个任务在等待。"
-        "请运维检查 linsight worker 进程或容器并重启, 再看它的日志。",
-        "worker 心跳",
+        f"没有在线的深度研究后台进程，有 {size} 个深度研究任务在排队等待。",  # noqa: RUF001
+        "后台进程在线",
     )
 
 
@@ -154,31 +167,34 @@ async def ws_003_code_sandbox(ctx):
     kind = await code_tool_type()
     if kind is None:
         return Outcome(
-            "fail", "工具表里没有代码执行器(bisheng_code_interpreter)。请重启 backend 让它重新初始化预置工具。"
+            "fail",
+            "工具列表里没有代码执行器。请运维重启后端服务，让它重新创建内置工具。",  # noqa: RUF001
         )
     if kind not in EXECUTOR_TYPES:
         return Outcome(
             "fail",
-            f"代码执行器的运行方式 type={kind!r} 无效, 只能是 local、container、e2b。"
-            "请到「工具管理 → 代码执行器」重新保存配置。",
+            f"代码执行器的执行方式「{kind}」无效。请到「构建 → 工具」的「代码执行器」里重新选择执行方式并保存。",
             "执行方式",
         )
     if kind != "container":
         # local runs on the worker host and e2b is a cloud service: no runner to reach.
-        return Outcome("pass", f"代码执行器使用 {kind} 方式, 不经过执行沙箱 runner")
+        return Outcome("pass", f"代码执行器的执行方式是「{EXECUTOR_LABELS[kind]}」，不经过沙箱服务。")  # noqa: RUF001
     results = await probe_sandbox()
     if not results:
         return Outcome(
             "fail",
-            "代码执行器使用 container 方式, 但没有配置沙箱地址。请到「工具管理 → 代码执行器」填写沙箱地址和 token。",
+            "代码执行器的执行方式是「沙箱运行」，但没有填写沙箱服务地址。",  # noqa: RUF001
             "沙箱地址",
         )
-    bad = [f"{r.get('url')}: {r.get('status')}" for r in results if r.get("status") != "ok"]
+    bad = [
+        f"{r.get('url')} {SANDBOX_STATUS.get(r.get('status'), r.get('status'))}"
+        for r in results
+        if r.get("status") != "ok"
+    ]
     if bad:
         return Outcome(
             "fail",
-            "执行沙箱连不通: " + "; ".join(bad) + "。unreachable 表示地址不通, token_rejected 表示 token 错误, "
-            "busy 表示沙箱满载。请到「工具管理 → 代码执行器」点『测试』; 地址不通时请运维检查 code-runner 容器。",
+            "沙箱服务不可用: " + "；".join(bad) + "。",  # noqa: RUF001
             "沙箱连通",
         )
     return None
@@ -192,16 +208,15 @@ async def ws_004_builtin_skills(ctx):
         for name in names:
             row = await tenant_skill(tenant_id, name)
             if row is None:
-                problems.append(f"租户 {tenant_id} 缺少 {name}")
+                problems.append(f"租户（ID {tenant_id}）没有安装 {name}")  # noqa: RUF001
             elif not row.enabled:
-                problems.append(f"租户 {tenant_id} 的 {name} 已停用")
+                problems.append(f"租户（ID {tenant_id}）的 {name} 已停用")  # noqa: RUF001
             elif not row.object_path or not await object_exists(row.object_path):
-                problems.append(f"租户 {tenant_id} 的 {name} 技能包文件不在对象存储中")
+                problems.append(f"租户（ID {tenant_id}）的 {name} 技能包文件不在文件存储里")  # noqa: RUF001
     if problems:
         return Outcome(
             "fail",
-            "内置技能没有装好: " + "; ".join(problems[:10]) + "。重启 backend 会自动重新安装; 仍然缺失时, "
-            "查看 backend 日志里的 'built-in linsight skill seeding failed', 并确认对象存储可写。",
+            "内置技能没有装好: " + "；".join(problems[:10]) + "。",  # noqa: RUF001
         )
     return None
 
@@ -234,7 +249,7 @@ async def run_task(ctx, text: str, timeout: float = TASK_TIMEOUT, **fields):
     conversation_id = body["conversation_id"]
     _register_task_cleanup(ctx, conversation_id)
     if body.get("disposition") != "started":
-        raise c.CheckFailed(f"任务没有开始, disposition={body.get('disposition')}", "提交任务")
+        raise c.CheckFailed(f"任务提交后没有开始: {c.disposition_text(body.get('disposition'))}。", "提交任务")
 
     async def answer_questions(event: dict) -> None:
         # The bot has no one to ask; tell the task to go on with its own defaults.
@@ -245,17 +260,19 @@ async def run_task(ctx, text: str, timeout: float = TASK_TIMEOUT, **fields):
         events = await c.follow_run(conversation_id, timeout, on_event=answer_questions)
     except TimeoutError as e:
         raise c.CheckFailed(
-            f"深度研究任务 {timeout:g} 秒内没有完成({e})。依次检查深度研究 worker 是否在线(WS-001)、"
-            "代码执行器是否连通(WS-003)、深度研究默认模型能否调通。",
+            f"深度研究任务没有按时完成: {e}。",
             "等待完成",
         ) from None
     version = await latest_version(conversation_id)
     if version is None:
-        raise c.CheckFailed("任务结束了, 但没有任务记录。请查看 linsight worker 日志。", "任务记录")
+        raise c.CheckFailed("任务结束了，但找不到任务记录。请运维查看深度研究后台进程的日志。", "任务记录")  # noqa: RUF001
     status = getattr(version.status, "value", version.status)
     if status != "completed":
         error = (version.output_result or {}).get("error_message") or c.failure_of(events) or ""
-        raise c.CheckFailed(f"深度研究任务状态为 {status}: {c.first_line(error)}", "任务结果")
+        raise c.CheckFailed(
+            f"深度研究任务{TASK_STATUS.get(status, f'状态是「{status}」')}: {c.first_line(error) or '没有返回原因'}",
+            "任务结果",
+        )
     return conversation_id, version
 
 
@@ -273,14 +290,16 @@ async def ws_015_task_end_to_end(ctx):
         return e.outcome()
     files = final_files(version)
     if not files:
-        return Outcome("fail", "任务完成了, 但没有交付文件。请在任务详情中查看哪一步出错。", "交付文件")
+        return Outcome("fail", "任务完成了，但没有交付文件。", "交付文件")  # noqa: RUF001
     texts = [(version.output_result or {}).get("answer") or ""]
     for item in files:
         if item.get("file_name", "").endswith(".md"):
             texts.append((await read_object(item["file_url"])).decode("utf-8", "replace"))
     if not any("5050" in text for text in texts):
         return Outcome(
-            "fail", "任务完成了, 但答案和报告里都没有正确结果 5050。请在任务详情中查看代码执行步骤。", "答案"
+            "fail",
+            "任务要求用代码算出 1 到 100 的和，但答案和报告里都没有正确结果 5050。",  # noqa: RUF001
+            "答案",
         )
     c.shared(ctx)["task"] = {"conversation_id": conversation_id, "version_id": version.id, "files": files}
     return None
@@ -300,11 +319,13 @@ async def ws_016_stop_task(ctx):
         await c.follow_run(conversation_id, STOP_TIMEOUT, until=lambda event: event.get("type") != "queued")
     except TimeoutError:
         return Outcome(
-            "fail", f"{STOP_TIMEOUT} 秒内深度研究 worker 没有开始执行任务。请检查 WS-001 的结果。", "等待开始"
+            "fail",
+            f"{STOP_TIMEOUT} 秒内深度研究后台进程没有开始执行任务。请先看{c.prerequisite('WS-001')}一项的结果。",
+            "等待开始",
         )
     result = await stop_run(conversation_id)
     if result.get("status") not in ("stopping", "stopped"):
-        return Outcome("fail", f"停止请求返回 {result.get('status')}, 任务没有被停止。", "停止")
+        return Outcome("fail", f"发出停止请求后，返回的状态是「{result.get('status')}」，任务没有停止。", "停止")  # noqa: RUF001
     deadline = time.monotonic() + 30
     while time.monotonic() < deadline:
         version = await latest_version(conversation_id)
@@ -313,7 +334,7 @@ async def ws_016_stop_task(ctx):
         await asyncio.sleep(1)
     return Outcome(
         "fail",
-        "发出停止后 30 秒内任务没有变成已终止。请运维确认所有 linsight worker 节点连的是同一个 Redis, 并查看 worker 日志。",
+        "发出停止请求后 30 秒内，任务没有变成已终止。",  # noqa: RUF001
         "等待终止",
     )
 
@@ -376,8 +397,8 @@ async def ws_017_task_file_parse(ctx):
     if status != "completed":
         return Outcome(
             "fail",
-            f"深度研究附件解析状态为 {status}: {c.first_line(result.get('error_message'))}。"
-            "请检查「系统配置」里的文件解析服务(knowledges.loader_provider)是否配置并可达。",
+            f"深度研究附件没有解析成功: {PARSE_STATUS.get(status, f'状态是「{status}」')}。"
+            f"{c.first_line(result.get('error_message'))}",
             "文件解析",
         )
     return None
@@ -395,7 +416,11 @@ async def ws_018_skill_reports(ctx):
     ids = await skill_ids(ctx.bot)
     missing = [name for name in REPORT_SKILLS if name not in ids]
     if missing:
-        return Outcome("fail", f"自检账号看不到内置技能 {', '.join(missing)}。请先处理 WS-004。", "技能列表")
+        return Outcome(
+            "fail",
+            f"自检账号看不到内置技能 {'、'.join(missing)}。请先处理{c.prerequisite('WS-004')}一项。",
+            "技能列表",
+        )
     problems = []
     for skill, ext in REPORT_SKILLS.items():
         try:
@@ -411,7 +436,7 @@ async def ws_018_skill_reports(ctx):
             continue
         item = next((f for f in final_files(version) if f.get("file_name", "").lower().endswith(ext)), None)
         if item is None:
-            problems.append(f"{skill}: 任务完成了, 但没有 {ext} 交付文件")
+            problems.append(f"{skill}: 任务完成了，但没有 {ext} 交付文件")  # noqa: RUF001
             continue
         data = await read_object(item["file_url"])
         if (ext == ".html" and not data.strip()) or (ext != ".html" and not _is_zip(data)):
@@ -421,8 +446,7 @@ async def ws_018_skill_reports(ctx):
     if problems:
         return Outcome(
             "fail",
-            "; ".join(problems)
-            + "。请先确认内置技能已安装(WS-004)、代码执行器连通(WS-003), 再看任务详情里哪一步报错。",
+            "；".join(problems) + "。",  # noqa: RUF001
         )
     return None
 
@@ -444,26 +468,33 @@ async def md_to_docx(md: str) -> bytes:
 async def ws_019_md_export(ctx):
     task = c.shared(ctx).get("task")
     if not task:
-        return Outcome("fail", "没有拿到 WS-015 的任务结果。", "准备")
+        return Outcome("fail", f"{c.prerequisite('WS-015')}一项没有留下任务结果，本项无法检查。", "准备")  # noqa: RUF001
     item = next((f for f in task["files"] if f.get("file_name", "").endswith(".md")), None)
     if item is None:
-        return Outcome("fail", "WS-015 的任务没有产出 Markdown 文件, 无法测试导出。", "准备")
+        return Outcome(
+            "fail",
+            f"{c.prerequisite('WS-015')}的任务没有产出 Markdown 文件，无法测试导出。",  # noqa: RUF001
+            "准备",
+        )
     md = (await read_object(item["file_url"])).decode("utf-8", "replace")
     try:
         pdf = await md_to_pdf(md)
     except Exception as e:
-        pdf, pdf_error = b"", f"{type(e).__name__}: {e}"
+        pdf, pdf_error = b"", str(e) or type(e).__name__
     else:
         pdf_error = ""
     if not pdf.startswith(b"%PDF"):
         return Outcome(
             "fail",
-            f"Markdown 导出 PDF 失败 {c.first_line(pdf_error)}。通常是 backend 镜像缺 Playwright chromium, "
-            "请运维换用官方完整版 backend 镜像。",
+            f"Markdown 导出 PDF 失败: {c.first_line(pdf_error) or '生成的不是有效的 PDF 文件'}",
             "导出 PDF",
         )
     if not (await md_to_docx(md)).startswith(b"PK"):
-        return Outcome("fail", "Markdown 导出 Word 失败, 生成的不是有效的 docx。请查看 backend 日志。", "导出 Word")
+        return Outcome(
+            "fail",
+            "Markdown 导出 Word 失败，生成的不是有效的 docx 文件。请运维查看后端服务日志。",  # noqa: RUF001
+            "导出 Word",
+        )
     return None
 
 
@@ -499,7 +530,7 @@ async def ws_020_pptx_preview(ctx):
     if not (await pptx_to_pdf(deck)).startswith(b"%PDF"):
         return Outcome(
             "fail",
-            "PPT 转 PDF 失败, PPT 预览不可用。通常是 backend 镜像缺 LibreOffice, 请运维换用官方完整版 backend 镜像。",
+            "PPT 转 PDF 失败，PPT 交付物无法在线预览。",  # noqa: RUF001
             "PPT 转 PDF",
         )
     return None

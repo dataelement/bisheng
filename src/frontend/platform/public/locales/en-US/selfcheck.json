@@ -70,11 +70,13 @@
     "interrupted": "Interrupted"
   },
   "browserReason": {
-    "download": "The browser could not download the conversation file link ({{detail}}).",
-    "downloadHtml": "The browser got a web page instead of the file: nginx does not forward the /object/ path. Ask ops to add the /object/ route from the current nginx config.",
-    "clientPage": "The browser could not open a file of the user app ({{detail}}).",
-    "websocket": "The browser could not open a live connection ({{detail}}).",
-    "configApi": "The browser request to a platform API with \"config\" in its path failed ({{detail}}). A firewall (WAF) may block it."
+    "download": "The browser could not download a file from the conversation ({{detail}}).",
+    "downloadHtml": "The file download link returned a platform web page instead of the file: the entry nginx does not forward the /object/ path. Ask ops to add the /object/ route from the nginx config of the current version.",
+    "clientPage": "The browser could not open a page file of the user app (/workspace/) ({{detail}}).",
+    "websocket": "The browser could not open the platform's live connection (WebSocket) ({{detail}}).",
+    "configApi": "The browser request to the platform config API /api/v1/web/config failed ({{detail}}).",
+    "downloadSize": "The file the browser downloaded has the wrong size (bytes received / bytes expected: {{detail}}). Something on the way cut or changed it.",
+    "configApiNotJson": "The browser request to the platform config API /api/v1/web/config returned another page instead of platform data. This is usually a firewall (WAF) block page."
   },
   "report": {
     "titleFailed": "{{count}} not passed, {{ops}} of them need ops",
@@ -108,7 +110,7 @@
       "manual": "For ops to check by hand",
       "manualNote": "The product cannot check these. Ops should follow the steps.",
       "retained": "Data kept after the check",
-      "retainedNote": "The product cannot delete these. Their names start with selfcheck_"
+      "retainedNote": "The platform cannot delete this data. Their names start with selfcheck_"
     }
   },
   "legend": {

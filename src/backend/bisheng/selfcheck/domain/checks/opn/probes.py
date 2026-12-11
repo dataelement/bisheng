@@ -32,6 +32,7 @@ CLIENT_USAGE_TASKS = tuple(
     for name in ("sync_model_calls", "sync_client_activity", "sync_active_intervals")
 )
 TELEMETRY_INDEX = "base_telemetry_events"
+GUEST_KINDS = {"assistant": "助手", "workflow": "工作流"}
 # Mid tables are written at 00:30 for the day before; two days of silence means the sync stopped.
 MID_STALE_AFTER = timedelta(days=2)
 
@@ -58,7 +59,7 @@ def _credit_runtime():
 @check("OPN-001", "probe")
 async def credit_billing_runtime(ctx):
     if not settings.credit_billing.enabled:
-        return Outcome("pass", "积分计费已关闭(credit_billing.enabled=false), 不限额使用")
+        return Outcome("pass", "积分计费没有开启，用户使用模型不限额。")  # noqa: RUF001
     from bisheng.dsh.api.endpoints.unified_policy import month_credits
 
     admin = await _common.admin(ctx)
@@ -66,15 +67,14 @@ async def credit_billing_runtime(ctx):
     if balance.get("used") is None:
         return Outcome(
             "fail",
-            "积分用量读取不到(Redis 额度状态未就绪)。请确认 Redis 版本≥7, "
-            "backend-worker 中 celery beat 和消费 celery 队列的 worker 都在运行。",
-            failed_step="month_credits",
+            "读不到管理员本月的积分用量: 缓存（Redis）里的额度数据还没准备好。",  # noqa: RUF001
+            failed_step="读取积分用量",
         )
     if not await _common.queue_consumers(CELERY_QUEUE):
         return Outcome(
             "fail",
-            "没有 worker 消费 celery 队列, 积分用量不会入库。请启动 backend-worker 中的 default 或 min_worker。",
-            failed_step="celery_queue",
+            "没有后台进程处理「通用任务」，积分用量不会记账。",  # noqa: RUF001
+            failed_step="检查后台进程",
         )
     from bisheng.dsh.runtime import get_model_runtime
 
@@ -83,8 +83,8 @@ async def credit_billing_runtime(ctx):
     if await runtime.quota.redis.hget(gate, "backpressure") == "1":
         return Outcome(
             "fail",
-            "积分用量积压(backpressure=1), 新对话会提示额度暂不可用。请确认 celery beat 在运行(每 2 秒派发用量入库)。",
-            failed_step="backpressure",
+            "积分用量积压没有记账，新对话会提示额度暂不可用。",  # noqa: RUF001
+            failed_step="检查用量积压",
         )
     return None
 
@@ -92,30 +92,34 @@ async def credit_billing_runtime(ctx):
 @check("OPN-009", "probe", needs=("OPN-001",))
 async def credit_rules_and_pricing(ctx):
     if not settings.credit_billing.enabled:
-        return Outcome("disabled", "积分计费未开启(credit_billing.enabled=false)")
+        return Outcome("disabled", "积分计费没有开启。")
     from bisheng.dsh.domain.services.pricing import admin_model_pricing, credit_settings_view
     from bisheng.dsh.domain.services.profile import profile_scope
     from bisheng.dsh.domain.services.unified_policy import policy_transaction
 
     notes = []
-    for tenant_id in await _tenant_ids():
+    tenant_ids = await _tenant_ids()
+    tenants = await _common.tenant_names(tenant_ids) if len(tenant_ids) > 1 else {}
+    for tenant_id in tenant_ids:
         with profile_scope(tenant_id):
             view = await credit_settings_view()
             pricing = await admin_model_pricing()
             rules = await policy_transaction(lambda repo: repo.rules())
-        label = f"租户 {tenant_id}: "
-        free = [str(row["model_id"]) for row in pricing if row.get("pricing") is None]
+        label = f"租户「{tenants[tenant_id]}」: " if tenants else ""
+        free = [row["model_id"] for row in pricing if row.get("pricing") is None]
         if free:
-            notes.append(label + f"模型 {','.join(free)} 未设置价格, 按免费计")
+            names = await _common.model_names(free)
+            notes.append(label + f"模型{'、'.join(f'「{names[m]}」' for m in free)}没有设置价格，按免费计")  # noqa: RUF001
         if not rules:
-            notes.append(label + "未配置积分规则, 所有人不限额")
+            notes.append(label + "没有配置积分规则，所有人不限额")  # noqa: RUF001
         blocked = [str(rule.get("name") or rule["subject_id"]) for rule in rules if rule.get("monthly_credits") == 0]
         if blocked:
-            notes.append(label + f"规则额度为 0(禁止使用): {','.join(blocked)}")
+            notes.append(label + f"这些规则的积分额度是 0，等于禁止使用: {'、'.join(blocked)}")  # noqa: RUF001
         base = view.get("base_model_id")
         if base and base not in {row["model_id"] for row in pricing}:
-            notes.append(label + f"基准模型 {base} 已下线, 请在积分设置里重新选择")
-    return Outcome("pass", "; ".join(notes) or None)
+            name = (await _common.model_names([base]))[base]
+            notes.append(label + f"积分设置里的基准模型「{name}」已下线，需要重新选择")  # noqa: RUF001
+    return Outcome("pass", "；".join(notes) + "。" if notes else None)  # noqa: RUF001
 
 
 @check("OPN-010", "probe")
@@ -134,14 +138,15 @@ async def model_visibility(ctx):
     config = await WorkStationService.aget_config()
     models = config.models if config and isinstance(config.models, list) else []
     default_id = int(models[0].id) if models and str(models[0].id).isdigit() else None
+    names = await _common.model_names(restricted) if restricted else {}
     if default_id is not None and default_id in restricted:
         return Outcome(
             "fail",
-            f"工作台默认对话模型 {default_id} 只对部分人员可见, 其他用户对话会提示无权使用该模型。"
-            "请在『模型』菜单该模型的可见范围里改为全员可见或加入对应用户组。",
+            f"工作台的默认对话模型「{names[default_id]}」只对部分人可见，其他用户对话时会提示无权使用该模型。",  # noqa: RUF001
         )
     if restricted:
-        return Outcome("pass", f"以下模型限制了可见范围, 请确认与要求一致: {','.join(map(str, restricted))}")
+        listed = "、".join(f"「{names[m]}」" for m in restricted)
+        return Outcome("pass", f"这些模型限制了可见范围，请确认和要求一致: {listed}。")  # noqa: RUF001
     return None
 
 
@@ -162,19 +167,18 @@ async def telemetry_index(ctx):
     if not await es.indices.exists(index=TELEMETRY_INDEX):
         return Outcome(
             "fail",
-            f"统计索引 {TELEMETRY_INDEX} 不存在。请检查 telemetry_elasticsearch.url 指向的 ES 是否可写, 然后重启 backend。",
+            f"统计用的全文检索库（Elasticsearch）里没有使用统计索引 {TELEMETRY_INDEX}，使用数据没有地方写。",  # noqa: RUF001
         )
     try:
         BaseTelemetryService._validate_mapping(await es.indices.get_mapping(index=TELEMETRY_INDEX))
     except RuntimeError:
         return Outcome(
             "fail",
-            f"统计索引 {TELEMETRY_INDEX} 的 user_context.tenant_id 不是 long 类型。"
-            "请删除该索引后重启 backend 让它按正确映射重建。",
+            f"使用统计索引 {TELEMETRY_INDEX} 的字段类型不对（user_context.tenant_id 不是 long），按租户统计会出错。",  # noqa: RUF001
         )
     count = (await es.count(index=TELEMETRY_INDEX))["count"]
     if not count:
-        return Outcome("pass", "统计索引里还没有事件, 登录或使用一次平台后会出现")
+        return Outcome("pass", "使用统计里还没有数据。登录或使用一次平台后就会有。")
     return None
 
 
@@ -182,11 +186,13 @@ async def telemetry_index(ctx):
 async def mid_table_sync(ctx):
     missing = [task for task in MID_TASKS if task not in _beat_tasks()]
     if missing:
-        return Outcome("fail", f"看板每日同步任务未注册: {','.join(missing)}。请检查 celery_task.beat_schedule 配置。")
-    if not await _common.queue_consumers(CELERY_QUEUE):
         return Outcome(
-            "fail", "没有 worker 消费 celery 队列, 看板数据不会同步。请启动 backend-worker 中的 default 或 min_worker。"
+            "fail",
+            f"定时任务清单里少了 {len(missing)} 个看板每日同步任务，看板数据不会更新。"  # noqa: RUF001
+            "定时任务清单在配置文件 config.yaml 的 celery_task.beat_schedule 里。",
         )
+    if not await _common.queue_consumers(CELERY_QUEUE):
+        return Outcome("fail", "没有后台进程处理「通用任务」，看板数据不会同步。")  # noqa: RUF001
     es = await _stats_es()
     latest = None
     for index in MID_INDICES:
@@ -197,12 +203,12 @@ async def mid_table_sync(ctx):
             value = hits[0]["_source"].get("timestamp")
             latest = max(latest or 0, int(value)) if value is not None else latest
     if latest is None:
-        return Outcome("ops", "看板中间表还没有数据。数据每天 00:30 同步, 部署不足一天属正常, 请次日复查。")
+        return Outcome("ops", "看板还没有同步过数据。数据每天 00:30 同步一次，部署不到一天时属于正常，请第二天再检查。")  # noqa: RUF001
     if datetime.now() - datetime.fromtimestamp(latest) > MID_STALE_AFTER:
         return Outcome(
             "ops",
-            f"看板中间表最新数据停在 {datetime.fromtimestamp(latest):%Y-%m-%d}。"
-            "请确认 backend-worker 中 celery beat 在运行; 若近两天平台无人使用也会如此。",
+            f"看板数据停在 {datetime.fromtimestamp(latest):%Y-%m-%d}，最近两天没有同步。"  # noqa: RUF001
+            "如果这两天没人使用平台，也会是这样。",  # noqa: RUF001
         )
     return None
 
@@ -214,9 +220,9 @@ async def dashboards(ctx):
     service = DashboardService(login_user=await _common.admin(ctx))
     boards = await service.get_dashboards()
     if not boards:
-        return Outcome("fail", "看板列表为空, 预置看板没有初始化。请重启 backend 让它执行初始化。")
+        return Outcome("fail", "看板列表是空的: 平台预置的看板没有初始化。")
     if not await service.get_dataset_options():
-        return Outcome("fail", "看板数据集为空, 预置数据集没有初始化。请重启 backend 让它执行初始化。")
+        return Outcome("fail", "看板没有可用的数据集: 平台预置的数据集没有初始化。")
     detail = await service.get_dashboard_detail(boards[0].id, from_share=False)
     components = getattr(detail, "components", None) or []
     if components:
@@ -224,7 +230,9 @@ async def dashboards(ctx):
             await service.query_component_data(boards[0].id, components[0].id)
         except Exception as exc:
             return Outcome(
-                "fail", f"看板组件查询失败: {type(exc).__name__}。请检查统计 ES 是否可连通。", failed_step="query"
+                "fail",
+                f"看板「{boards[0].title}」里的图表查不出数据（{str(exc)[:200] or type(exc).__name__}）。",  # noqa: RUF001
+                failed_step="查询图表数据",
             )
     return None
 
@@ -237,14 +245,16 @@ async def pat_switches(ctx):
     from bisheng.open_api.domain.services.tenant_setting_service import TenantSettingService
 
     if not settings.open_api.pat_enabled:
-        return Outcome("disabled", "部署级个人令牌已关闭(open_api.pat_enabled=false)")
+        return Outcome("disabled", "个人令牌在部署配置里被关闭了（config.yaml 里的 open_api.pat_enabled 为 false）。")  # noqa: RUF001
     off = [
-        str(tenant_id)
+        tenant_id
         for tenant_id in await _tenant_ids()
         if not (await TenantSettingService.get_response(tenant_id)).effective_enabled
     ]
     if off:
-        return Outcome("pass", f"以下租户未打开个人令牌: {','.join(off)}。需要时在管理后台『个人令牌』设置里打开。")
+        names = await _common.tenant_names(off)
+        listed = "、".join(f"「{names[t]}」" for t in off)
+        return Outcome("pass", f"这些租户没有打开个人令牌: {listed}。需要时到「系统」菜单的「AI 助手接入」页签打开。")
     return None
 
 
@@ -262,20 +272,23 @@ async def skill_pack_address(ctx):
     if not base_url:
         return Outcome(
             "ops",
-            "未配置 open_api.public_base_url, 技能包地址取自用户请求头, 后台无法判定。"
-            "请在 config.yaml 填写用户浏览器访问平台的地址, 或让反向代理转发 X-Forwarded-Proto 和 X-Forwarded-Host。",
+            "配置文件 config.yaml 里的 open_api.public_base_url（平台对外地址）为空。"  # noqa: RUF001
+            "技能包里的平台地址要从用户下载时的请求里推断，平台自己没法判断对不对。",  # noqa: RUF001
         )
     if _common.is_internal_host(urlsplit(base_url).netloc):
-        return Outcome("fail", f"open_api.public_base_url 是内网地址 {base_url}, 用户电脑上的技能包访问不到。")
+        return Outcome(
+            "fail",
+            f"open_api.public_base_url（平台对外地址）填的是内网地址 {base_url}，用户电脑上的技能包访问不到平台。",  # noqa: RUF001
+        )
     if not await asyncio.to_thread(_skill_pack_base_url, base_url):
-        return Outcome("fail", "knowledge-search 技能包里没有写入平台地址, 请检查镜像中的技能包模板。")
+        return Outcome("fail", "生成的知识检索技能包里没有写进平台地址，镜像里的技能包模板可能有问题。")  # noqa: RUF001
     return None
 
 
 @check("OPN-006", "probe", level="可选", group="integration")
 async def dev_toolkit_artifacts(ctx):
     if not settings.open_platform.enabled:
-        return Outcome("disabled", "开放平台扩展未启用(open_platform.enabled=false)")
+        return Outcome("disabled", "开放平台扩展没有启用（config.yaml 里的 open_platform.enabled 为 false）。")  # noqa: RUF001
     from bisheng.dev_toolkit.domain.services.artifact_service import read_snapshot
 
     snapshot = await asyncio.to_thread(read_snapshot)
@@ -287,7 +300,7 @@ async def dev_toolkit_artifacts(ctx):
     if missing:
         return Outcome(
             "fail",
-            f"本节点缺少 {'/'.join(missing)} 安装件。当前镜像没有打包开发工具包, 请换用包含开发工具包的正式镜像。",
+            f"这台服务器上没有{'和'.join(missing)}的安装包，当前镜像没有打包开发工具包。",  # noqa: RUF001
         )
     return None
 
@@ -299,28 +312,48 @@ async def guest_operator(ctx):
 
     config = await settings.aget_from_db("default_operator") or {}
     if not config.get("enable_guest_access"):
-        return Outcome("pass", "免登录链接已全局关闭(default_operator.enable_guest_access=false)")
+        return Outcome("pass", "免登录链接已全局关闭。")
     operator = config.get("user")
     if not isinstance(operator, int) or operator <= 0:
-        return Outcome("fail", "免登录链接已开启, 但系统配置 default_operator.user 没有填写执行身份账号。")
+        return Outcome("fail", "免登录链接已开启，但「系统配置」里的 default_operator.user 没有填执行身份账号。")  # noqa: RUF001
     user, state, _tenant = (await read_current_person_records([operator])).get(operator, (None, "inactive", None))
     if user is None or state != "active":
         return Outcome(
-            "fail", f"免登录链接执行身份账号 {operator} 不存在或已停用, 请修改系统配置 default_operator.user。"
+            "fail",
+            f"免登录链接的执行身份账号（用户编号 {operator}）不存在或已停用，"  # noqa: RUF001
+            "这个编号填在「系统配置」的 default_operator.user 里。",
         )
-    risky = [f"系统默认({operator})"] if await _check_is_global_super(operator) else []
+    operator_name = getattr(user, "user_name", None) or f"用户编号 {operator}"
+    risky = [f"系统默认（{operator_name}）"] if await _check_is_global_super(operator) else []  # noqa: RUF001
     for link_key, link_user in await _enabled_guest_links():
         if link_user and await _check_is_global_super(link_user):
-            risky.append(f"{link_key}({link_user})")
+            risky.append(f"{await _guest_link_label(link_key)}（{await _common.user_names([link_user])}）")  # noqa: RUF001
     if risky:
         # The factory default is the super admin; ops decides which account to use, so the run
         # is not failed for it (decision 2026-12-10).
         return Outcome(
             "ops",
-            f"免登录链接的执行身份是超级管理员, 匿名访问者会拿到超管权限: {','.join(risky)}。"
-            "请改成只被授权了分享应用所需资源的普通账号。",
+            f"这些免登录链接用超级管理员身份执行，打开链接的匿名访问者会拿到超级管理员权限: {'、'.join(risky)}。",  # noqa: RUF001
         )
     return None
+
+
+async def _guest_link_label(link_key: str) -> str:
+    """``助手「名称」`` for ``guest_link:assistant:<id>``; the id stays when the name cannot be read."""
+    _, kind, app_id = (link_key.split(":", 2) + ["", ""])[:3]  # noqa: RUF005
+    name = app_id
+    try:
+        if kind == "assistant":
+            from bisheng.database.models.assistant import AssistantDao
+
+            name = (await AssistantDao.aget_one_assistant(app_id)).name
+        elif kind == "workflow":
+            from bisheng.database.models.flow import FlowDao
+
+            name = (await FlowDao.aget_flow_by_id(app_id)).name
+    except Exception:
+        pass
+    return f"{GUEST_KINDS.get(kind, '应用')}「{name}」"
 
 
 async def _enabled_guest_links() -> list[tuple[str, int | None]]:
@@ -351,10 +384,14 @@ async def desktop_config(ctx):
     try:
         await DshSettingsService().read()
     except DshAuthorizationUnavailableError:
-        return Outcome("fail", "桌面端接入配置损坏, 请在管理后台桌面端设置里重新保存。")
+        return Outcome("fail", "桌面端接入配置读不出来，保存的配置已损坏。")  # noqa: RUF001
     public_url = settings.bs_client.platform_public_url
     if public_url and _common.is_internal_host(urlsplit(public_url).netloc):
-        return Outcome("fail", f"bs_client.platform_public_url 是内网地址 {public_url}, 桌面端登录后会跳回错误地址。")
+        return Outcome(
+            "fail",
+            f"bs_client.platform_public_url（桌面端使用的平台地址）填的是内网地址 {public_url}，"  # noqa: RUF001
+            "桌面端登录后会跳到错误地址。",
+        )
     return None
 
 
@@ -367,7 +404,7 @@ async def desktop_model_audit(ctx):
     service = build_audit_administration(settings.dsh)
     mode = await service.modes.read_admin(admin.user_id, None)
     if mode.mode == "OFF":
-        return Outcome("disabled", "桌面端模型审计未开启")
+        return Outcome("disabled", "桌面端模型调用审计没有开启。")
     if mode.mode == "CONTENT":
         try:
             AuditKeyRing.from_environment(active_id=settings.bs_client.audit_active_key_id).resolve(
@@ -376,8 +413,7 @@ async def desktop_model_audit(ctx):
         except ValueError:
             return Outcome(
                 "fail",
-                "已开启正文审计, 但本节点的审计密钥不可用。请在 backend 和 worker 的环境变量 BS_DSH_MODEL_AUDIT_KEYS "
-                "中配置 32 字节 base64 密钥, 并让 bs_client.audit_active_key_id 指向其中一个, 然后重启。",
+                "已开启正文审计，但这台服务器上的审计密钥不可用，模型调用的正文没法加密保存。",  # noqa: RUF001
             )
     await service.queries.readiness(admin.user_id, None)
     return None
@@ -393,7 +429,7 @@ async def desktop_quota_redis(ctx):
     if int(version.split(".")[0]) < 7:
         return Outcome(
             "fail",
-            f"Redis 版本是 {version}, 低于 7。桌面端和网页端的积分额度会一直提示暂不可用, 请把 Redis 升级到 7.x。",
+            f"缓存（Redis）版本是 {version}，低于 7。桌面端和网页端的积分额度会一直提示暂不可用，需要升级到 7 以上。",  # noqa: RUF001
         )
     await runtime.activate()
     return None
@@ -409,19 +445,17 @@ async def plugin_market(ctx):
     await asyncio.to_thread(service.list_plugins, admin.tenant_id, "", page=1, size=20, employee=True)
     client = MarketStorage().client
     if not await asyncio.to_thread(client.check_bucket_exists_sync, client.bucket):
-        return Outcome("fail", f"插件市场使用的 MinIO bucket {client.bucket} 不存在, 请检查 MinIO 配置。")
+        return Outcome("fail", f"插件市场用的文件存储桶（MinIO 桶 {client.bucket}）不存在。")  # noqa: RUF001
     return None
 
 
 @check("OPN-030", "probe", level="可选", group="desktop", needs=("OPN-002",))
 async def client_usage_analytics(ctx):
     if settings.client_usage_telemetry.enabled is not True:
-        return Outcome("disabled", "桌面端用量统计未开启(client_usage_telemetry.enabled)")
+        return Outcome("disabled", "桌面端用量统计没有开启。")
     missing = [task for task in CLIENT_USAGE_TASKS if task not in _beat_tasks()]
     if missing:
-        return Outcome(
-            "fail", f"桌面端用量每日同步任务未注册: {','.join(missing)}。请重启 backend-worker 中的 celery beat。"
-        )
+        return Outcome("fail", f"定时任务清单里少了 {len(missing)} 个桌面端用量每日同步任务，用量分析不会更新。")  # noqa: RUF001
     from bisheng.common.telemetry.tenant_scope import TelemetryReadScope
     from bisheng.telemetry_search.application.usage_analytics import query_usage
     from bisheng.telemetry_search.domain.schemas.usage_analytics import UsageAnalyticsQuery
@@ -438,14 +472,12 @@ async def client_usage_analytics(ctx):
 @check("OPN-029", "probe", level="可选", group="integration")
 async def runtime_audit(ctx):
     if not settings.app_runtime.enabled:
-        return Outcome("disabled", "应用工场运行时未启用(app_runtime.enabled=false)")
+        return Outcome("disabled", "应用工场没有启用。")
     from bisheng.app_governance.domain.services.runtime_audit_query_service import RuntimeAuditQueryService
 
     admin = await _common.admin(ctx)
     for kind in ("model", "capability", "access"):
         await RuntimeAuditQueryService().list(admin, kind, {}, limit=1, cursor=None, tenant_id=None)
     if "runtime_audit_reconcile" not in _beat_tasks():
-        return Outcome(
-            "fail", "运行审计对账任务 runtime_audit_reconcile 未注册, 请重启 backend-worker 中的 celery beat。"
-        )
+        return Outcome("fail", "定时任务清单里没有托管应用运行审计的对账任务，审计记录不会补齐。")  # noqa: RUF001
     return None

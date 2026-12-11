@@ -59,11 +59,11 @@ REQUIRED_SLOTS = {
     "assistant_llm": ("llm_list",),
 }
 STATUS_TEXT = {
-    "missing": "指向的模型已被删除",
-    "outside_tenant": "指向了其他租户的模型",
-    "not_shared": "所在的模型服务商没有共享给本租户",
+    "missing": "已被删除",
+    "outside_tenant": "属于其他租户",
+    "not_shared": "所在的模型服务没有共享给本租户",
     "offline": "已下线",
-    "wrong_type": "类型不对",
+    "wrong_type": "类型不符合这一项的要求",
 }
 SECTION_TEXT = {
     "knowledge_llm": "知识库模型",
@@ -71,6 +71,30 @@ SECTION_TEXT = {
     "evaluation_llm": "评测模型",
     "workflow_llm": "工作流模型",
     "linsight_llm": "工作台模型",
+}
+# Field names as the 「系统模型设置」 page shows them; list members (models.<id>.id) are matched by prefix.
+SLOT_TEXT = {
+    "embedding_model_id": "默认 embedding 模型",
+    "extract_title_model_id": "文件摘要/标签生成模型",
+    "qa_similar_model_id": "QA知识库相似问模型",
+    "asr_model_id": "语音转文字（ASR）模型",
+    "rerank_model_id": "Rerank 模型",
+    "llm_list": "助手推理模型",
+    "auto_llm": "助手画像自动优化模型",
+    "model_id": "默认模型",
+    "models": "可选模型",
+    "linsight_default_model_id": "深度研究默认模型",
+    "chat_default_model_id": "日常模式默认模型",
+    "asr_model": "语音转文字（ASR）模型",
+    "tts_model": "文字转语音（TTS）模型",
+    "chat_title_llm": "会话标题生成模型",
+    "memory_llm": "记忆整理模型",
+    "image_read_model": "图片读取模型",
+}
+BUSINESS_TEXT = {
+    "knowledge_space_file_parse": "知识空间文件解析",
+    "channel_article": "频道文章",
+    "workbench_chat": "工作台对话",
 }
 FORM_VAR_SUFFIX = "_formvar"
 
@@ -89,7 +113,26 @@ def _run_state(ctx) -> dict:
 
 
 def _short(e: Exception) -> str:
-    return f"{type(e).__name__}: {str(e)[:200]}"
+    """The error message itself; the class name only when the message is empty."""
+    text = str(e).strip()[:200]
+    if text:
+        return text
+    name = type(e).__name__
+    if "Timeout" in name:
+        return "请求超时"
+    if "Connect" in name:
+        return "连接失败"
+    return f"没有错误说明（{name}）"
+
+
+def _slot_text(section: str, slot: str) -> str:
+    """「知识库模型 → 默认 embedding 模型」 for a slot key such as ``embedding_model_id`` or ``models.12.id``."""
+    name = SLOT_TEXT.get(slot.split(".", 1)[0], slot)
+    return f"「{SECTION_TEXT.get(section, section)} → {name}」"
+
+
+def _model_text(ref: dict) -> str:
+    return f"「{ref['model_name']}」" if ref.get("model_name") else f"（ID {ref['model_id']}）"
 
 
 async def _call_model(ctx, model_id: int, sem: asyncio.Semaphore) -> str | None:
@@ -110,7 +153,7 @@ async def _call_model(ctx, model_id: int, sem: asyncio.Semaphore) -> str | None:
         except TimeoutError:
             return f"{MODEL_TEST_TIMEOUT} 秒内没有响应"
         except Exception as e:
-            return _short(e)
+            return f"模型服务返回错误（{_short(e)}）"
     return None
 
 
@@ -144,16 +187,16 @@ async def _check_models(ctx, key: str, slot_keys, label: str, *, call: bool = Tr
     for slot in slot_keys:
         ref = refs.get(slot)
         if ref is None:
-            problems.append(f"{label}没有记录 {slot}")
+            problems.append(f"{label}在系统模型设置里查不到所选模型的记录")
         elif ref["status"] != "available":
-            problems.append(f"{label}（模型 {ref['model_name'] or ref['model_id']}）{STATUS_TEXT[ref['status']]}")
+            problems.append(f"{label}选的模型{_model_text(ref)}{STATUS_TEXT[ref['status']]}")
         else:
             to_call.append(ref)
     if not call:
         return problems
     errors = await asyncio.gather(*(_probe(ctx, ref["model_id"]) for ref in to_call))
     problems += [
-        f"{label}（模型 {ref['model_name']}）调用失败：{err}" for ref, err in zip(to_call, errors, strict=True) if err
+        f"{label}选的模型{_model_text(ref)}调用失败：{err}" for ref, err in zip(to_call, errors, strict=True) if err
     ]
     return problems
 
@@ -203,15 +246,15 @@ async def env_endpoint(ctx):
     if "code_node_enabled" not in (env.get("workflow") or {}):
         missing.append("workflow.code_node_enabled")
     if missing:
-        return Outcome("fail", f"前端环境配置接口缺少字段：{', '.join(missing)}")
-    return Outcome("pass", f"版本 {env['version']}，商业版 {'是' if env['pro'] else '否'}")
+        return Outcome("fail", f"后端返回给前端的平台基础配置缺少这些项：{', '.join(missing)}")
+    return Outcome("pass", f"版本 {env['version']}，当前是{'商业版' if env['pro'] else '开源版'}")
 
 
 @check("MDL-002", "probe", level="可选", group="deployment", needs=("MDL-007",), timeout=90)
 async def etl4lm_parse(ctx):
     conf = await bisheng_settings.async_get_knowledge()
     if conf.loader_provider != "etl4lm" or not conf.etl4lm.url:
-        return Outcome("disabled", f"文档解析方式是 {conf.loader_provider or '未设置'}，没有使用 ETL4LM")
+        return Outcome("disabled", f"没有使用 ETL4LM 文档解析服务（当前解析方式：{conf.loader_provider or '未设置'}）")
     from bisheng.knowledge.rag.pipeline.loader.etl4lm import Etl4lmLoader
 
     def parse() -> str:
@@ -230,9 +273,9 @@ async def etl4lm_parse(ctx):
     try:
         text = await asyncio.to_thread(parse)
     except Exception as e:
-        return Outcome("fail", f"调用 ETL4LM（{conf.etl4lm.url}）失败：{_short(e)}")
+        return Outcome("fail", f"ETL4LM 文档解析服务（{conf.etl4lm.url}）解析测试文件失败：{_short(e)}")
     if not text.strip():
-        return Outcome("fail", f"ETL4LM（{conf.etl4lm.url}）返回了空内容")
+        return Outcome("fail", f"ETL4LM 文档解析服务（{conf.etl4lm.url}）解析测试文件后返回了空内容")
     return None
 
 
@@ -244,19 +287,28 @@ async def document_parser(ctx):
     provider = (conf.loader_provider or "").strip()
     if provider == "mineru_v4":
         if not conf.mineru_v4.api_url:
-            return Outcome("fail", "knowledges.loader_provider 是 mineru_v4，但 knowledges.mineru_v4.api_url 为空")
+            return Outcome(
+                "fail", "文档解析方式选了 MinerU v4，但「系统配置」里没有填它的服务地址 knowledges.mineru_v4.api_url"
+            )
         key_env = conf.mineru_v4.api_key_env
-        if not key_env or not os.environ.get(key_env):
-            return Outcome("fail", f"MinerU v4 的 Key 环境变量 {key_env or '（api_key_env 未填）'} 在 worker 中为空")
+        if not key_env:
+            return Outcome(
+                "fail",
+                "文档解析方式选了 MinerU v4，但「系统配置」里没有填 knowledges.mineru_v4.api_key_env"
+                "（存放 MinerU v4 API Key 的环境变量名）",
+            )
+        if not os.environ.get(key_env):
+            return Outcome("fail", f"后台进程里的环境变量 {key_env}（MinerU v4 的 API Key）没有值")
     if not conf.image_parser_enabled:
         # Design §5 pitfall 8: an empty url means the built-in parser, a valid choice without OCR.
         if env.get("enable_etl4lm"):
-            return Outcome("fail", "解析服务未配置，但前端仍显示支持图片解析")
+            return Outcome("fail", "没有配置能识别图片的文档解析服务，但前端仍允许上传图片做解析")
         return Outcome(
-            "pass", f"使用内置解析（loader_provider={provider or '未设置'} 的服务地址为空），不支持图片和扫描件 OCR"
+            "pass",
+            f"使用平台内置的文档解析（解析方式 {provider or '未设置'} 没有填写服务地址），不能识别图片和扫描件里的文字",
         )
     if not env.get("enable_etl4lm") or not images <= set(env.get("uns_support") or ()):
-        return Outcome("fail", "解析服务已配置，但前端环境配置没有开放图片格式上传")
+        return Outcome("fail", "已配置文档解析服务，但前端没有开放图片格式（png、jpg、jpeg、bmp）的上传")
     return Outcome("pass", f"文档解析服务：{provider}")
 
 
@@ -266,16 +318,16 @@ async def system_settings_yaml(ctx):
 
     row = await ConfigDao.aget_config(ConfigKeyEnum.INIT_DB)
     if row is None or not (row.value or "").strip():
-        return Outcome("fail", "数据库中没有系统设置")
+        return Outcome("fail", "数据库里没有系统配置")
     try:
         conf = yaml.safe_load(row.value)
     except yaml.YAMLError as e:
-        return Outcome("fail", f"系统设置不是合法的 YAML：{str(e)[:200]}")
+        return Outcome("fail", f"系统配置的 YAML 格式有错：{str(e)[:200]}")
     if not isinstance(conf, dict):
-        return Outcome("fail", "系统设置的顶层不是键值结构")
-    problems = [f"缺少 {k} 段" for k in ("knowledges", "env", "workflow", "linsight") if k not in conf]
+        return Outcome("fail", "系统配置的最外层不是「名称: 值」的格式")
+    problems = [f"系统配置缺少 {k} 段" for k in ("knowledges", "env", "workflow", "linsight") if k not in conf]
     if not problems and await bisheng_settings.aget_all_config() != conf:
-        problems.append("缓存中的系统设置与数据库不一致（缓存 100 秒后自动过期，持续出现请检查 Redis）")
+        problems.append("缓存（Redis）里的系统配置和数据库里的不一致（缓存 100 秒后自动过期）")
     return _outcome(problems)
 
 
@@ -289,7 +341,7 @@ async def sensitive_words(ctx):
     if not SensitiveWordPolicyService._is_bisheng_pro():
         return Outcome("disabled", "当前不是商业版，没有敏感词功能")
     if not SensitiveWordPolicyService.load_builtin_words():
-        return Outcome("fail", "内置敏感词库为空，镜像中缺少 sensitive_word/data/words.txt")
+        return Outcome("fail", "内置敏感词库是空的（镜像里缺少文件 sensitive_word/data/words.txt）")
     tenant_id = get_current_tenant_id() or ROOT_TENANT_ID
     problems, enabled = [], []
     for business in SensitiveWordBusinessType:
@@ -297,11 +349,11 @@ async def sensitive_words(ctx):
         words = SensitiveWordPolicyService._resolve_words(policy)
         if not words:
             continue
-        enabled.append(business.value)
+        enabled.append(BUSINESS_TEXT.get(business.value, business.value))
         result = await asyncio.to_thread(SensitiveWordPolicyService.check_text, tenant_id, business, words[0])
         if not (result.enabled and result.hits):
-            problems.append(f"{business.value} 已开启，但词库中的词没有被识别")
-    return _outcome(problems, f"已开启的场景：{', '.join(enabled)}" if enabled else "没有开启任何场景")
+            problems.append(f"「{enabled[-1]}」场景已开启，但词库里的词没有被识别出来")
+    return _outcome(problems, f"已开启的场景：{'、'.join(enabled)}" if enabled else "没有开启任何场景")
 
 
 # ---- system model settings ----------------------------------------------------
@@ -328,14 +380,14 @@ async def _diagnose_tenant() -> list[str]:
     for section in result["sections"]:
         label = SECTION_TEXT[section["key"]]
         if section["fallback_blocked"]:
-            problems.append(f"{label}的配置无法读取")
+            problems.append(f"「{label}」的设置读取失败")
         for ref in section["references"]:
             if ref["status"] != "available":
-                name = ref["model_name"] or ref["model_id"]
-                problems.append(f"{label} {ref['slot_key']}（模型 {name}）{STATUS_TEXT[ref['status']]}")
+                slot = _slot_text(section["key"], ref["slot_key"])
+                problems.append(f"{slot}选的模型{_model_text(ref)}{STATUS_TEXT[ref['status']]}")
     for key, fields in REQUIRED_SLOTS.items():
         config = await _config(key)
-        problems += [f"{SECTION_TEXT[key]} {name} 没有选择" for name in fields if not getattr(config, name)]
+        problems += [f"{_slot_text(key, name)}没有选择模型" for name in fields if not getattr(config, name)]
     return problems
 
 
@@ -343,9 +395,13 @@ async def _diagnose_tenant() -> list[str]:
 async def system_model_settings(ctx):
     problems = await _diagnose_tenant()
     if bisheng_settings.multi_tenant.enabled:
-        for tenant_id in await TenantDao.aget_children_ids_active():
+        from bisheng.selfcheck.domain.checks.app.common import tenant_names
+
+        children = await TenantDao.aget_children_ids_active()
+        names = await tenant_names(children)
+        for tenant_id in children:
             with tenant_execution_scope(tenant_id):
-                problems += [f"租户 {tenant_id}：{p}" for p in await _diagnose_tenant()]
+                problems += [f"租户「{names[tenant_id]}」：{p}" for p in await _diagnose_tenant()]
     return _outcome(problems)
 
 
@@ -353,13 +409,13 @@ async def system_model_settings(ctx):
 async def knowledge_embedding(ctx):
     raw = await get_model_default_read_runtime().aget_default("knowledge_llm")
     if raw.fallback_blocked:
-        return Outcome("fail", "知识库模型配置无法读取")
+        return Outcome("fail", "「知识库模型」的设置读取失败")
     config = MODEL_DEFAULT_SCHEMAS["knowledge_llm"].model_validate_json(raw.payload_json)
     return await _slot_check(
         ctx,
         "knowledge_llm",
         "embedding_model_id",
-        "知识库默认 Embedding 模型",
+        "知识库默认 embedding 模型",
         config.embedding_model_id,
         required=True,
     )
@@ -372,15 +428,15 @@ async def workbench_models(ctx):
         return Outcome("fail", "工作台没有可选的对话模型")
     ids = [str(m.id) for m in config.models]
     if not config.chat_default_model_id:
-        return Outcome("fail", "工作台没有选择默认对话模型")
+        return Outcome("fail", "工作台没有选择日常模式默认模型")
     if str(config.chat_default_model_id) not in ids:
-        return Outcome("fail", "默认对话模型不在工作台可选模型列表中")
+        return Outcome("fail", "日常模式默认模型不在工作台的可选模型列表里")
     problems = await _check_models(ctx, "linsight_llm", [f"models.{i}.id" for i in ids], "工作台可选模型")
     if not problems and ctx.bot is not None:
         from bisheng.dsh.domain.services.model_catalog import user_workbench_models
 
         if not await user_workbench_models(ctx.bot.user_id):
-            problems.append("普通用户在工作台看不到任何模型，请检查模型的可见范围")
+            problems.append("自检账号（普通用户）在工作台看不到任何模型")
     return _outcome(problems)
 
 
@@ -388,14 +444,14 @@ async def workbench_models(ctx):
 async def linsight_model(ctx):
     linsight, *_ = await WorkStationService.get_linsight_config_with_meta()
     if linsight is not None and not linsight.linsight_entry:
-        return Outcome("pass", "深度研究入口已关闭，未检查执行模型")
+        return Outcome("pass", "深度研究入口已关闭，没有检查深度研究默认模型")
     config = await _config("linsight_llm")
     model_id = config.linsight_default_model_id
     if not model_id:
-        return Outcome("fail", "没有选择深度研究默认执行模型")
+        return Outcome("fail", "工作台没有选择深度研究默认模型")
     if str(model_id) not in {str(m.id) for m in config.models or ()}:
-        return Outcome("fail", "深度研究默认执行模型不在工作台可选模型列表中")
-    return _outcome(await _check_models(ctx, "linsight_llm", ["linsight_default_model_id"], "深度研究默认执行模型"))
+        return Outcome("fail", "深度研究默认模型不在工作台的可选模型列表里")
+    return _outcome(await _check_models(ctx, "linsight_llm", ["linsight_default_model_id"], "深度研究默认模型"))
 
 
 @check("MDL-010", "probe", needs=("MDL-003",), timeout=90)
@@ -403,9 +459,9 @@ async def assistant_models(ctx):
     config = await _config("assistant_llm")
     items = [item for item in config.llm_list or () if item.model_id]
     if not items:
-        return Outcome("fail", "助手没有可选的推理模型")
+        return Outcome("fail", "「助手模型」里没有添加助手推理模型")
     if not any(item.default for item in items):
-        return Outcome("fail", "助手推理模型中没有设为默认的模型")
+        return Outcome("fail", "助手推理模型里没有设为默认的模型")
     slots = [f"llm_list.{item.model_id}.model_id" for item in items]
     return _outcome(await _check_models(ctx, "assistant_llm", slots, "助手推理模型"))
 
@@ -423,7 +479,7 @@ async def workbench_pages(ctx):
     await WorkStationService.get_subscription_config_with_meta()
     await WorkStationService.get_knowledge_space_config_with_meta()
     if is_fallback:
-        return Outcome("fail", "日常对话配置从未保存过，当前使用内置默认配置")
+        return Outcome("fail", "工作台的日常对话配置从未保存过，现在用的是内置默认配置")
     return None
 
 
@@ -436,7 +492,7 @@ async def knowledge_abstract_model(ctx):
         ctx,
         "knowledge_llm",
         "extract_title_model_id",
-        "文件摘要/标签模型",
+        "文件摘要/标签生成模型",
         config.extract_title_model_id,
         required=True,
     )
@@ -446,10 +502,10 @@ async def knowledge_abstract_model(ctx):
 async def knowledge_asr_model(ctx):
     env = (await asyncio.to_thread(get_env)).data
     if not env.get("enable_media_upload"):
-        return Outcome("disabled", "env.enable_media_upload 已关闭，不能上传音视频")
+        return Outcome("disabled", "「系统配置」里关闭了音视频上传（env.enable_media_upload），不需要转写模型")
     config = await _config("knowledge_llm")
     return await _slot_check(
-        ctx, "knowledge_llm", "asr_model_id", "知识库音视频转写模型", config.asr_model_id, required=False
+        ctx, "knowledge_llm", "asr_model_id", "知识库的语音转文字（ASR）模型", config.asr_model_id, required=False
     )
 
 
@@ -468,9 +524,9 @@ async def image_read_model(ctx):
     config = await _config("linsight_llm")
     model_id = config.image_read_model.id if config.image_read_model else None
     if not model_id:
-        return Outcome("disabled", "没有选择读图模型，此功能未启用")
+        return Outcome("disabled", "没有选择图片读取模型，此功能未启用")
     # A text probe cannot tell whether the model accepts images: the one call sends a small picture.
-    problems = await _check_models(ctx, "linsight_llm", ["image_read_model.id"], "读图模型", call=False)
+    problems = await _check_models(ctx, "linsight_llm", ["image_read_model.id"], "图片读取模型", call=False)
     if problems:
         return _outcome(problems)
     llm = await LLMService.get_bisheng_llm(
@@ -490,25 +546,25 @@ async def image_read_model(ctx):
     try:
         reply = await llm.ainvoke([message])
     except Exception as e:
-        return Outcome("fail", f"读图模型不接受图片输入：{_short(e)}")
+        return Outcome("fail", f"图片读取模型不接受图片：{_short(e)}")
     if not str(reply.content).strip():
-        return Outcome("fail", "读图模型对图片返回了空内容")
+        return Outcome("fail", "图片读取模型对测试图片返回了空内容")
     return None
 
 
 @check("MDL-017", "probe", level="可选", group="optional_models", needs=("MDL-008",))
 async def memory_model(ctx):
     if not (await aget_memory_config()).auto_consolidation_enabled:
-        return Outcome("disabled", "memory.auto_consolidation_enabled 已关闭")
+        return Outcome("disabled", "「系统配置」里关闭了记忆自动整理（memory.auto_consolidation_enabled）")
     config = await _config("linsight_llm")
     if config.memory_llm and config.memory_llm.id:
-        return _outcome(await _check_models(ctx, "linsight_llm", ["memory_llm.id"], "长期记忆整理模型"))
+        return _outcome(await _check_models(ctx, "linsight_llm", ["memory_llm.id"], "记忆整理模型"))
     if not config.models:
-        return Outcome("fail", "没有选择长期记忆整理模型，工作台也没有对话模型可回退")
+        return Outcome("fail", "没有选择记忆整理模型，工作台也没有可选对话模型可以代替")
     # Same fallback as consolidation_model.resolve_memory_model_id: the first daily-chat model.
     first = str(config.models[0].id)
-    problems = await _check_models(ctx, "linsight_llm", [f"models.{first}.id"], "长期记忆整理模型（第一个对话模型）")
-    return _outcome(problems, "未单独选择，使用第一个对话模型")
+    problems = await _check_models(ctx, "linsight_llm", [f"models.{first}.id"], "记忆整理模型（第一个可选对话模型）")
+    return _outcome(problems, "没有单独选择记忆整理模型，使用工作台第一个对话模型")
 
 
 @check("MDL-018", "probe", level="可选", group="optional_models", needs=("MDL-003",))
@@ -523,14 +579,14 @@ async def assistant_auto_model(ctx):
 @check("MDL-019", "probe", needs=("MDL-003",))
 async def evaluation_model(ctx):
     config = await _config("evaluation_llm")
-    return await _slot_check(ctx, "evaluation_llm", "model_id", "评测默认模型", config.model_id, required=True)
+    return await _slot_check(ctx, "evaluation_llm", "model_id", "评测功能默认模型", config.model_id, required=True)
 
 
 @check("MDL-024", "probe", needs=("MDL-003",))
 async def qa_similar_model(ctx):
     config = await _config("knowledge_llm")
     return await _slot_check(
-        ctx, "knowledge_llm", "qa_similar_model_id", "QA 相似问生成模型", config.qa_similar_model_id, required=True
+        ctx, "knowledge_llm", "qa_similar_model_id", "QA知识库相似问模型", config.qa_similar_model_id, required=True
     )
 
 
@@ -538,7 +594,7 @@ async def qa_similar_model(ctx):
 async def chat_title_model(ctx):
     config = await _config("linsight_llm")
     if not (config.chat_title_llm and config.chat_title_llm.id):
-        return Outcome("pass", "没有单独选择会话标题模型，工作台使用默认对话模型生成标题")
+        return Outcome("pass", "没有单独选择会话标题生成模型，工作台用日常模式默认对话模型生成标题")
     return _outcome(await _check_models(ctx, "linsight_llm", ["chat_title_llm.id"], "会话标题生成模型"))
 
 
@@ -546,7 +602,9 @@ async def chat_title_model(ctx):
 async def workbench_asr_model(ctx):
     config = await _config("linsight_llm")
     model_id = config.asr_model.id if config.asr_model else None
-    return await _slot_check(ctx, "linsight_llm", "asr_model.id", "工作台语音识别模型", model_id, required=False)
+    return await _slot_check(
+        ctx, "linsight_llm", "asr_model.id", "工作台的语音转文字（ASR）模型", model_id, required=False
+    )
 
 
 @check("MDL-027", "probe", level="可选", group="optional_models", needs=("MDL-026",))
@@ -554,14 +612,17 @@ async def workbench_realtime_asr(ctx):
     config = await _config("linsight_llm")
     model_id = config.asr_model.id if config.asr_model else None
     if not model_id:
-        return Outcome("disabled", "没有选择工作台语音识别模型")
+        return Outcome("disabled", "没有选择工作台的语音转文字（ASR）模型")
     with bypass_tenant_filter():
         model = await LLMDao.aget_model_by_id(int(model_id))
     if model is None or model.model_type != LLMModelType.ASR_RT.value:
-        return Outcome("disabled", "工作台语音识别模型不是实时模型")
+        return Outcome("disabled", "工作台的语音转文字模型不是实时语音识别模型，不检查实时语音")
     # _invoke_model_probe drives an asr_rt model through its streaming connection.
     problems = await _check_models(ctx, "linsight_llm", ["asr_model.id"], "实时语音识别模型")
-    note = "浏览器到 /api/v1/llm/workbench/asr/ws 的 WebSocket 连接需要按 env.websocket_url 另行确认"
+    note = (
+        "实时语音识别模型能调通。浏览器到平台的实时连接（WebSocket）自检看不到，"
+        "请在工作台试一次语音输入；连不上时检查「系统配置」里的 env.websocket_url"
+    )
     return _outcome(problems, note)
 
 
@@ -569,7 +630,9 @@ async def workbench_realtime_asr(ctx):
 async def workbench_tts_model(ctx):
     config = await _config("linsight_llm")
     model_id = config.tts_model.id if config.tts_model else None
-    return await _slot_check(ctx, "linsight_llm", "tts_model.id", "工作台语音朗读模型", model_id, required=False)
+    return await _slot_check(
+        ctx, "linsight_llm", "tts_model.id", "工作台的文字转语音（TTS）模型", model_id, required=False
+    )
 
 
 # ---- smoke --------------------------------------------------------------------
@@ -579,7 +642,9 @@ async def workbench_tts_model(ctx):
 async def daily_chat(ctx):
     """WS-011 already sends a daily chat as the bot; a second send would only double the model calls.
     When WS-011 fails, the executor skips this item with that reason."""
-    return Outcome("pass", "日常对话已在「日常对话能流式回答」中验证")
+    from bisheng.selfcheck.domain import checklist
+
+    return Outcome("pass", f"日常对话已在「{checklist.items()['WS-011']['title']}」这一项里验证过")
 
 
 @check("MDL-021", "smoke", needs=("MDL-013",))

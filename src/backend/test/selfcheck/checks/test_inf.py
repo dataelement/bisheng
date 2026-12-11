@@ -122,7 +122,7 @@ async def test_inf_025_names_the_failing_component_without_driver_text(ctx, sett
 
     monkeypatch.setattr(storage, "_probe", probe)
     outcome = await storage.credentials_online(ctx)
-    assert outcome.status == "fail" and "milvus" in outcome.reason and SECRET not in outcome.reason
+    assert outcome.status == "fail" and "向量库（Milvus）" in outcome.reason and SECRET not in outcome.reason  # noqa: RUF001
     assert "telemetry_elasticsearch" not in seen
 
     settings.telemetry_elasticsearch.elasticsearch_url = "http://es2:9200"
@@ -215,7 +215,7 @@ async def test_inf_003_passes_when_the_database_is_at_the_single_head(ctx, setti
 async def test_inf_003_fails_behind_head_on_split_heads_or_unfinished_install(ctx, settings, monkeypatch):
     _migrations(monkeypatch, ["abc123"], ["old999"])
     outcome = await storage.migrations_at_head(ctx)
-    assert outcome.status == "fail" and "alembic upgrade head" in outcome.reason
+    assert outcome.status == "fail" and "old999" in outcome.reason and "abc123" in outcome.reason
     _migrations(monkeypatch, ["a", "b"], ["a"])
     assert (await storage.migrations_at_head(ctx)).status == "fail"
     _migrations(monkeypatch, ["abc123"], ["abc123"], bootstrap="pending")
@@ -560,7 +560,7 @@ async def test_inf_009_passes_on_a_ready_runtime(ctx, settings, monkeypatch):
 async def test_inf_009_fails_when_unhealthy_or_migration_is_required(ctx, settings, monkeypatch):
     monkeypatch.setattr(runtime, "_fga_state", _async((False, {**READY, "migration_required": True})))
     outcome = await runtime.openfga_ready(ctx)
-    assert outcome.status == "fail" and "迁移" in outcome.reason
+    assert outcome.status == "fail" and "授权模型需要升级" in outcome.reason
 
 
 async def test_inf_009_and_010_are_disabled_without_openfga(ctx, settings):
@@ -610,7 +610,7 @@ async def test_inf_011_passes_when_every_queue_has_a_consumer(ctx, settings, mon
     queues = {**_active("celery", node="celery@w1"), **_active("knowledge_celery", "workflow_celery", node="celery@w2")}
     monkeypatch.setattr(runtime, "_inspect", lambda quick=False: (pongs, queues))
     outcome = await runtime.workers_online(ctx)
-    assert outcome.status == "pass" and "celery@w2" in outcome.reason
+    assert outcome.status == "pass" and "通用任务(w2)" in outcome.reason and "celery@" not in outcome.reason
 
 
 async def test_inf_011_fails_without_workers_or_with_an_unconsumed_queue(ctx, settings, monkeypatch):
@@ -691,7 +691,7 @@ async def test_inf_012_reads_the_beat_heartbeat(ctx, settings, monkeypatch):
     monkeypatch.setattr(worker_selfcheck, "read_beat_heartbeat", lambda: _beat_state(alive=False, age=None))
     outcome = await runtime.beat_alive(ctx)
     assert outcome.status == "fail"
-    assert "还没有写过心跳" in outcome.reason and "等 1 分钟后重新检查" in outcome.reason
+    assert "还没有上报过心跳" in outcome.reason and "等 1 分钟后重新检查" in outcome.reason
 
 
 async def test_inf_012_does_not_name_a_host_when_beat_did_not_report_one(ctx, settings, monkeypatch):
@@ -734,7 +734,7 @@ async def test_inf_041_fails_on_a_steadily_growing_queue(ctx, settings, monkeypa
         {"celery": 9, "knowledge_celery": 0},
     )
     outcome = await runtime.queues_drain(ctx)
-    assert outcome.status == "fail" and "celery（1 → 5 → 9）" in outcome.reason  # noqa: RUF001
+    assert outcome.status == "fail" and "通用任务（队列 celery，排队数 1 → 5 → 9）" in outcome.reason  # noqa: RUF001
 
 
 # ---- Linsight ----------------------------------------------------------------------------------
@@ -764,10 +764,10 @@ async def test_inf_013_skips_sampling_when_nothing_is_queued(ctx, settings, monk
 
 async def test_inf_013_fails_without_heartbeat_or_with_a_growing_queue(ctx, settings, monkeypatch):
     _linsight(monkeypatch, [[], []], [0, 0, 0])
-    assert "linsight:node:heartbeat" in (await runtime.linsight_alive(ctx)).reason
+    assert "深度研究后台进程没有上报心跳" in (await runtime.linsight_alive(ctx)).reason
     key = "linsight:node:heartbeat:node-1"
     _linsight(monkeypatch, [[key], [key]], [1, 3, 6])
-    assert "增长" in (await runtime.linsight_alive(ctx)).reason
+    assert "越来越多（1 → 3 → 6）" in (await runtime.linsight_alive(ctx)).reason  # noqa: RUF001
 
 
 # ---- sandbox ------------------------------------------------------------------------------------
@@ -834,7 +834,7 @@ async def test_inf_030_passes_when_every_worker_node_reaches_the_services(ctx, s
     monkeypatch.setattr(runtime, "get_redis_client", _async(redis))
     monkeypatch.setattr(worker_selfcheck, "broadcast_probe", broadcast)
     outcome = await runtime.workers_reach_services(ctx)
-    assert outcome.status == "pass" and "2 个 worker 节点" in outcome.reason
+    assert outcome.status == "pass" and "2 个后台进程都能访问" in outcome.reason
     assert seen["urls"] == ["https://api.model.com", "http://etl:8180"]
     assert redis.store == {}, "the address list is removed after the probe"
 
@@ -907,7 +907,7 @@ async def test_inf_030_keeps_a_failure_it_cannot_match_to_an_address(ctx, settin
         worker_selfcheck, "broadcast_probe", lambda item_id, timeout, token, names=None: _broadcast(nodes)
     )
     outcome = await runtime.workers_reach_services(ctx)
-    assert outcome.status == "fail" and "通用任务: no reply within 9s" in outcome.reason
+    assert outcome.status == "fail" and "后台进程「通用任务」9 秒内没有应答" in outcome.reason
 
 
 def test_external_origins_drop_credentials_paths_and_non_http_values():
@@ -942,7 +942,7 @@ async def test_inf_039_passes_when_every_node_reads_the_marker(ctx, tmp_path, mo
 
     monkeypatch.setattr(worker_selfcheck, "broadcast_probe", broadcast)
     outcome = await runtime.data_dir_shared(ctx)
-    assert outcome.status == "pass" and "2 个 worker 节点" in outcome.reason
+    assert outcome.status == "pass" and "2 个后台进程读到的是同一份" in outcome.reason
     ((_, ref, fn),) = ctx.cleanups
     assert ref == str(marker)
     await fn()
@@ -957,7 +957,7 @@ async def test_inf_039_names_the_node_with_a_different_data_dir(ctx, tmp_path, m
     }
     monkeypatch.setattr(worker_selfcheck, "broadcast_probe", lambda item_id, timeout: _broadcast(nodes))
     outcome = await runtime.data_dir_shared(ctx)
-    assert outcome.status == "fail" and outcome.node == "celery@w2" and "共享存储" in outcome.reason
+    assert outcome.status == "fail" and outcome.node == "celery@w2" and "读不到: 通用任务(w2)" in outcome.reason
 
 
 async def test_inf_039_fails_when_the_data_dir_is_not_writable(ctx, tmp_path, monkeypatch):
@@ -1041,7 +1041,11 @@ async def test_inf_034_fails_when_login_would_reject_the_origin(ctx, settings, m
         {"origin": "https://ai.example.com", "public_origin": "http://backend:7860", "origin_allowed": False},
     )
     outcome = await entry.login_origin_accepted(ctx)
-    assert outcome.status == "fail" and "platform_auth.public_origin" in outcome.reason
+    assert (
+        outcome.status == "fail"
+        and "https://ai.example.com" in outcome.reason
+        and "http://backend:7860" in outcome.reason
+    )
     _entry(monkeypatch, {})
     assert (await entry.login_origin_accepted(ctx)).status == "fail"
 

@@ -63,7 +63,8 @@ async def sweep() -> list[Retained]:
             try:
                 client.remove_object(bucket, obj.object_name)
             except Exception as exc:
-                retained.append(Retained(kind=KIND, ref=obj.object_name, reason=f"删除失败: {type(exc).__name__}"))
+                reason = f"删除失败（{type(exc).__name__}）"  # noqa: RUF001
+                retained.append(Retained(kind=KIND, ref=obj.object_name, reason=reason))
         return retained
 
     return await asyncio.to_thread(_sweep)
