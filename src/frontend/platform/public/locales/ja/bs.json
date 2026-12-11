@@ -1688,6 +1688,7 @@
       "appReleaseApprovalCreated": "公開審査申請を作成",
       "appReleaseApprovalException": "審査異常（承認者なし）",
       "appReleaseSelfApproval": "自己承認",
+      "appReleaseAutoApproved": "審査免除で承認",
       "appReleaseApproved": "公開審査が承認",
       "appReleaseRejected": "公開審査が却下",
       "appReleaseWithdrawn": "公開申請を撤回",

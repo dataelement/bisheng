@@ -1705,6 +1705,7 @@
       "appReleaseApprovalCreated": "Publish approval requested",
       "appReleaseApprovalException": "Approval exception (no approver)",
       "appReleaseSelfApproval": "Self-approved",
+      "appReleaseAutoApproved": "Auto-approved",
       "appReleaseApproved": "Publish approved",
       "appReleaseRejected": "Publish rejected",
       "appReleaseWithdrawn": "Publish request withdrawn",
