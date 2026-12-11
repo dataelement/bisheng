@@ -13,6 +13,7 @@
 | 导航与展示桥接 | [DesktopShellBridge](../src/layouts/DesktopShellBridge.tsx)、[presentation](../src/utils/clientEnvironment/presentation.ts) | 复用 `window.dshChatPresentation` 的包装，不另建桥接 |
 | 会话进行中状态与重命名同步 | [desktopConversationBridge](../src/components/Chat/desktopConversationBridge.ts) | `useAiChat` 合并流式回答与任务模式运行中的会话，经 `reportRunning` 上报宿主侧栏；路由变化后补发。宿主改名后经 `onConversationRenamed` 通知，网页重新读取会话名。两个方法均可缺省 |
 | 桌面主题 | [desktopTheme](../src/components/Chat/desktopTheme.ts)、[useDesktopAppearance](../src/components/Chat/useDesktopAppearance.ts) | 复用 `dshTheme`、`dsh:appearance`、根节点主题标记和 tab 内状态 |
+| 桌面页面底色 | [desktop-background.css](../src/desktop-background.css)、[index.html](../index.html) | 对齐 DSH `bg-base`，覆盖宿主浮层色与聊天局部背景；首屏加载使用相同底色 |
 | 桌面语言 | [desktopLocale](../src/locales/desktopLocale.ts)、[useDesktopLocale](../src/layouts/useDesktopLocale.ts) | 复用 `dshLocale`、`dsh:locale`；该路径要求实际桌面桥接，不改网页用户的持久语言偏好 |
 | 全窗口弹窗与背景尺寸 | [desktopViewport](../src/layouts/desktopViewport.module.css)、[MainLayout](../src/layouts/MainLayout.tsx)、[useMediaQuery](../src/hooks/useMediaQuery.tsx) | 公共布局常驻加载宿主预留尺寸，不能放在聊天页的按需样式中；背景按内容区域排版，body Portal 仍使用整个原生窗口 |
 | 桌面主按钮 | [desktop-buttons.css](../src/desktop-buttons.css) | 命中已有 `.btn-brand-primary`，不逐页复制控件 |
@@ -53,6 +54,16 @@
 路径相对于各自仓库，不复制本机绝对路径或 `node_modules` 内容进 Bisheng。
 
 ## 3. 已确认需要额外适配的内容
+
+### 页面底色跟随主画布，卡片保留浮层色
+
+2026-12-10 对照 BishengWork 与 DshDesktop 的 `packages/dsh-desktop-client-ui/client.js`：`--dsw-alias-bg-base` 浅色为白色、深色为 `neutral-bluish-900`（`#1b1b1c`）。企业宿主 `work-ui-client.js` 的 `samplePalette()` 则从 `bg-layer-2` 采样模块 `surface`，并通过 `chat-module-theme.ts` 注入 `--bg-page` 和 HSL `--background`；聊天正文另有旧的 `#141416` 局部覆盖。
+
+Client 在桌面环境下统一这两个页面背景 token，浅色使用 `#ffffff`，深色使用 `#1b1b1c`，同时覆盖布局、聊天正文与现有聊天 Portal 的局部声明。首屏加载背景同步维护在 `index.html`，避免 bundle 加载前后变色。
+
+DSH 深色模式下，知识空间、订阅和频道广场的卡片共用 `desktop-background.css` 中的卡面变量。用主文字色把卡面从页面底色提亮 7%，悬停时提亮 10%。Chromium 使用宿主主题验证了卡面和悬停反馈，浅色及普通网页继续使用设计系统的填充色。
+
+Chromium 计算样式验证覆盖聊天/模块、明暗切换、宿主样式先/后注入的 8 种组合，页面 RGB 与 HSL 背景均解析为目标色；普通网页聊天仍为旧配色，文档画布保留白底。未验证正式 Electron 安装包；宿主原生 backing 仍有 `#141416`，HTML 绘制前的原生空白不在此网页修复范围内。
 
 ### 圆角除了 radius，还有曲线
 

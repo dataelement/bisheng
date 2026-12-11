@@ -1,0 +1,26 @@
+/* Match DSH's page canvas, independently of the host's raised module palette. */
+:root[data-bisheng-surface='desktop'] {
+  --dsh-desktop-page: 255 255 255;
+  --dsh-desktop-page-hsl: 0 0% 100%;
+}
+
+:root[data-bisheng-surface='desktop']:is(.dark, [data-dsh-host-theme='dark']) {
+  --dsh-desktop-page: 27 27 28;
+  --dsh-desktop-page-hsl: 240 1.8% 10.8%;
+  /* Keep module cards distinct even when the host's first fill matches the canvas. */
+  --dsh-dark-card-surface: color-mix(in srgb, rgb(var(--dsh-desktop-page)), rgb(var(--text-1)) 7%);
+  --dsh-dark-card-surface-hover: color-mix(in srgb, rgb(var(--dsh-desktop-page)), rgb(var(--text-1)) 10%);
+}
+
+/* Both the host palette and Chat redeclare these tokens on layout/portal roots. */
+:root[data-bisheng-surface='desktop'][data-dsh-host-theme],
+:root[data-bisheng-surface='desktop'] body[data-dsh-chat-theme] :is(
+  .dsh-web-chat,
+  .dsh-web-chat > main,
+  .dsh-chat-menu,
+  .dsh-chat-preview-modal,
+  .dsh-knowledge-dialog
+) {
+  --bg-page: var(--dsh-desktop-page);
+  --background: var(--dsh-desktop-page-hsl);
+}

@@ -327,7 +327,7 @@ export function FileCard({
             onBlur={handleRenameSubmit}
             onKeyDown={handleKeyDown}
             onClick={(e) => e.stopPropagation()}
-            className="w-full h-6 px-1.5 text-sm border border-border-deep rounded outline-none shadow-focus bg-white font-normal"
+            className="w-full h-6 px-1.5 text-sm border border-border-deep rounded outline-none shadow-focus bg-bg-page text-text-1 font-normal"
           />
         </div>
       );
@@ -498,15 +498,8 @@ export function FileCard({
           // background spans the full width.
           "flex items-center gap-2 px-4 py-3",
           cardOpensPreviewOrFolder ? "cursor-pointer" : "cursor-default",
+          isSelected && "bg-blue-500/[0.07]",
         )}
-        style={
-          isSelected
-            ? {
-                background:
-                  "linear-gradient(0deg, rgb(var(--brand-500)/0.07) 0%, rgb(var(--brand-500)/0.07) 100%), #FFF",
-              }
-            : undefined
-        }
         onClick={handleCardClick}
       >
         {/* File icon 48x48 — colored icons render without backdrop on H5 */}
@@ -531,7 +524,7 @@ export function FileCard({
               onBlur={handleRenameSubmit}
               onKeyDown={handleKeyDown}
               onClick={(e) => e.stopPropagation()}
-              className="h-6 w-full rounded border border-border-deep bg-white px-1.5 text-sm font-normal shadow-focus outline-none"
+              className="h-6 w-full rounded border border-border-deep bg-bg-page px-1.5 text-sm text-text-1 font-normal shadow-focus outline-none"
             />
           ) : (
             <div className="flex min-w-0 items-center gap-1.5">
@@ -589,7 +582,7 @@ export function FileCard({
         "group relative rounded-md overflow-hidden border-[0.5px] p-0 gap-0 py-0 shadow-none max-[767px]:rounded-md",
         !mobileListMode && "h-[160px]",
         cardOpensPreviewOrFolder ? "cursor-pointer" : "cursor-default",
-        isSelected ? "bg-blue-50" : isNotParsed ? "bg-[#fbfbfb]" : "bg-white",
+        isSelected ? "bg-blue-500/[0.07]" : isNotParsed && "bg-fill-1",
         isSelected
           ? "border-border-base shadow-[0_4px_20px_0_rgba(0,17,147,0.05)]"
           : "border-border-base hover:border-border-deep",
@@ -601,11 +594,6 @@ export function FileCard({
         transitionProperty: "background-color, box-shadow, border-color",
         transitionDuration: "350ms",
         transitionTimingFunction: "ease-in-out",
-        ...(isSelected
-          ? { backgroundColor: "rgb(var(--brand-500)/0.07)" }
-          : isNotParsed
-            ? { backgroundColor: "#fbfbfb" }
-            : {}),
       }}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
@@ -639,10 +627,9 @@ export function FileCard({
           mobileListMode && "max-[767px]:flex-row max-[767px]:items-center max-[767px]:gap-2 max-[767px]:p-1",
         )}
       >
-        {/* Uploading-folder scrim: 50% white mask over the whole card so it reads
-                    as "in progress". The "上传中" status tag sits above it (z-20). */}
+        {/* The uploading tag stays above the themed scrim. */}
         {isUploadingFolderPlaceholder && (
-          <div className="pointer-events-none absolute inset-0 z-10 bg-white/50" />
+          <div className="pointer-events-none absolute inset-0 z-10 bg-bg-page/50" />
         )}
         {!hideSelectionCheckbox && mobileListMode && (
           <div className="hidden max-[767px]:flex max-[767px]:shrink-0 max-[767px]:items-center max-[767px]:justify-center max-[767px]:pl-1 max-[767px]:pr-0.5">
@@ -671,7 +658,6 @@ export function FileCard({
           <div
             className={cn(
               "relative flex flex-1 items-center justify-center overflow-hidden rounded-sm",
-              isSelected ? "bg-transparent" : isNotParsed ? "bg-[#fbfbfb]" : "bg-white",
               mobileListMode && "max-[767px]:rounded-sm",
             )}
           >
