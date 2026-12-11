@@ -95,7 +95,10 @@ def _direct(**overrides) -> DirectRunProjector:
     return DirectRunProjector(**kwargs)
 
 
-async def test_direct_answer_row_shape_unchanged(store):
+@pytest.mark.parametrize("custom_search", [False, True])
+async def test_direct_answer_row_shape_unchanged(store, custom_search):
+    web_results = [{"title": "毕昇"}]
+    web_output = {"response": {"answer": "平台"}, "web_results": web_results} if custom_search else web_results
     tools = [_code_tool([{"path": "output/a.csv", "name": "a.csv", "size": 3, "url": "http://h/tmp/a.csv?sig"}])]
     citations = [{"id": "[citation:k1]"}, {"id": "[citation:never-cited]"}]
     persisted: list[Any] = []
@@ -121,7 +124,7 @@ async def test_direct_answer_row_shape_unchanged(store):
         ),
         _ev(
             run_events.TOOL_CALL,
-            {"call_id": "c1", "name": "web_search", "status": "end", "output": '[{"title": "毕昇"}]'},
+            {"call_id": "c1", "name": "web_search", "status": "end", "output": json.dumps(web_output)},
             ts=1900,
         ),
         _ev(run_events.TEXT, {"text": "毕昇是"}, ts=2000),

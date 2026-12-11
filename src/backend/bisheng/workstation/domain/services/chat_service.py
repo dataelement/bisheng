@@ -133,6 +133,7 @@ class DailyChatCitationToolWrapper(BaseTool):
             name=tool.name,
             description=tool.description,
             args_schema=tool.args_schema,
+            response_format="content_and_artifact" if is_web_citation_tool(tool) else "content",
             tool=tool,
             citation_collector=citation_collector,
             image_registry=image_registry,
@@ -227,9 +228,10 @@ class DailyChatCitationToolWrapper(BaseTool):
 
     def _run(self, query: str = "", config=None, **kwargs: Any) -> Any:
         if is_web_fetch_tool(self.tool):
-            return self._append_fetch_citation(self.tool.invoke({"url": kwargs.get("url", "")}, config=config))
+            output = self._append_fetch_citation(self.tool.invoke({"url": kwargs.get("url", "")}, config=config))
+            return self._web_output(output)
         if self._is_web_search_tool():
-            return self._append_web_citation(self.tool.invoke({"query": query}, config=config))
+            return self._web_output(self._append_web_citation(self.tool.invoke({"query": query}, config=config)))
         if not self._has_knowledge_rag_tool():
             return self.tool.invoke({"query": query}, config=config)
 
@@ -241,16 +243,22 @@ class DailyChatCitationToolWrapper(BaseTool):
 
     async def _arun(self, query: str = "", config=None, **kwargs: Any) -> Any:
         if is_web_fetch_tool(self.tool):
-            return await self._aappend_fetch_citation(
+            output = await self._aappend_fetch_citation(
                 await self.tool.ainvoke({"url": kwargs.get("url", "")}, config=config)
             )
+            return self._web_output(output)
         if self._is_web_search_tool():
-            return await self._aappend_web_citation(await self.tool.ainvoke({"query": query}, config=config))
+            output = await self._aappend_web_citation(await self.tool.ainvoke({"query": query}, config=config))
+            return self._web_output(output)
         if not self._has_knowledge_rag_tool():
             return await self.tool.ainvoke({"query": query}, config=config)
 
         retrieval_result = await self.tool.knowledge_retriever_tool._arun(query)
         return await self._aformat_knowledge_results(retrieval_result)
+
+    def _web_output(self, output: Any) -> Any:
+        # Budget middleware can offload content; the UI still needs the complete sources.
+        return (output, output) if self.response_format == "content_and_artifact" else output
 
 
 CODE_INTERPRETER_TOOL_KEY = "bisheng_code_interpreter"
@@ -490,15 +498,23 @@ def _parse_tool_results(raw_output, tool_name: str):
     if raw_output is None:
         return []
     if isinstance(raw_output, (list, dict)):
+        if (
+            tool_name in _WEB_SEARCH_TOOL_NAMES
+            and isinstance(raw_output, dict)
+            and isinstance(raw_output.get("web_results"), list)
+            and raw_output["web_results"]
+        ):
+            raw_output = raw_output["web_results"]
         return _json_safe(raw_output)
     if isinstance(raw_output, str):
         s = raw_output.strip()
         if not s:
             return []
         try:
-            return json.loads(s)
+            parsed = json.loads(s)
         except (json.JSONDecodeError, ValueError):
             return [{"text": raw_output}]
+        return _parse_tool_results(parsed, tool_name) if isinstance(parsed, (list, dict)) else parsed
     content = getattr(raw_output, "content", None)
     if content is not None and content is not raw_output:
         return _parse_tool_results(content, tool_name)
