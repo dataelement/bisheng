@@ -368,7 +368,7 @@ export function useSpaceUploadQueue({
       );
       const limit = isMedia
         ? (appConfig.uploadMediaMaxSize ?? 1024)
-        : (appConfig.uploadFileMaxSize ?? 50);
+        : (appConfig.uploadFileMaxSize ?? 200);
       if (file.size > limit * 1024 * 1024) {
         toast.show({
           type: "error",
@@ -414,7 +414,7 @@ export function useSpaceUploadQueue({
       const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
       const limit = media.has(extension)
         ? (appConfig.uploadMediaMaxSize ?? 1024)
-        : (appConfig.uploadFileMaxSize ?? 50);
+        : (appConfig.uploadFileMaxSize ?? 200);
       if (!formats.has(extension) || file.size > limit * 1024 * 1024) {
         rejected++;
         return [];

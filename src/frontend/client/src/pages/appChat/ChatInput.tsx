@@ -79,7 +79,7 @@ export default function ChatInput({ readOnly, v }) {
             if (inputRef.current) { inputRef.current.value += text; inputRef.current.dispatchEvent(new Event('input', { bubbles: true })); }
         }} /> : undefined}
         attachments={showUpload ? <InputFiles hideTrigger ref={inputFilesRef} v={v} showVoice={showVoice} accepts={accepts}
-            disabled={readOnly || audioOpening || inputDisabled} size={bishengConfig?.uploaded_files_maximum_size || 50}
+            disabled={readOnly || audioOpening || inputDisabled} size={bishengConfig?.uploaded_files_maximum_size || 200}
             onChange={files => {
                 if (files === null) { setFileUploading(true); return; }
                 setFileUploading(false); setFileCount(files.length); setChatFiles(files);

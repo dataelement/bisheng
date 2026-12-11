@@ -194,7 +194,7 @@ const AiChatInput = memo(
 
         // Upload size limit comes from /api/v1/env (Recoil bishengConfState),
         // not /api/v1/workstation/config. bsConfig does not carry this field,
-        // so reading it from bsConfig would silently fall back to 50MB.
+        // so reading it from bsConfig would silently fall back to the default.
         const envConfig = useRecoilValue(bishengConfState);
 
         // F004: on the conversation page a run in progress accepts messages
@@ -635,7 +635,7 @@ const AiChatInput = memo(
                             uploadMode={isLingsi ? 'linsight' : 'workstation'}
                             allowFolderUpload={taskMode}
                             uploadSizeLimits={resolveUploadSizeLimits(envConfig)}
-                            size={envConfig?.uploaded_files_maximum_size || 50}
+                            size={envConfig?.uploaded_files_maximum_size || 200}
                             onFilesStateChange={(currentFiles: any[] = []) => {
                                 if (!mountedRef.current) return;
                                 const pending = currentFiles
