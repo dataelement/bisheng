@@ -1684,6 +1684,7 @@
       "appReleaseApprovalCreated": "生成发布审批单",
       "appReleaseApprovalException": "审批异常（审批人为空）",
       "appReleaseSelfApproval": "自审通过",
+      "appReleaseAutoApproved": "免审通过",
       "appReleaseApproved": "发布审批通过",
       "appReleaseRejected": "发布审批驳回",
       "appReleaseWithdrawn": "撤回发布申请",
