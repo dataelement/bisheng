@@ -1,7 +1,10 @@
 name: Runtime delivery images
 on:
-  push:
-    tags: ['v*']
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
   workflow_dispatch:
     inputs:
       version:
@@ -104,4 +107,6 @@ jobs:
           name: ${{ matrix.artifact }}
           path: |
             ${{ matrix.inventory_dir }}/runtime-profiles.json
+            ${{ matrix.inventory_dir }}/catalog.json
+            ${{ matrix.inventory_dir }}/catalog.lock.json
             ${{ matrix.inventory_dir }}/runtime-release.json

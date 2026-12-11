@@ -160,8 +160,8 @@ class FakeDockerBackend:
         if c.payload.get("Healthcheck") and c.health is None:
             c.health = "starting"
 
-    def assert_host_isolation(self, network: str) -> None:
-        """Synthetic verified host for lifecycle tests; real proof has its own tests."""
+    def assert_runtime_network(self, network: str) -> None:
+        """Configured network checks for the fake Engine."""
         return None
 
     def stop_container(self, container: str, timeout: int = 10) -> None:

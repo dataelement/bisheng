@@ -20,14 +20,19 @@
 # (``source_facts``): the package root when it carries index.html, else the
 # first of dist/ build/ public/ that does. The rendered COPY states which.
 FROM {{ base_image }}
+{% if prebuilt_runtime %}
+USER root
+{% endif %}
 
 RUN set -eux; \
+{% if not prebuilt_runtime %}
     addgroup -S -g {{ app_gid }} {{ app_user }}; \
     adduser -S -u {{ app_uid }} -G {{ app_user }} -h /app -H -s /sbin/nologin {{ app_user }}; \
+{% endif %}
     mkdir -p /app/www /data /etc/bisheng; \
-    chown {{ app_user }}:{{ app_user }} /data
+    chown {{ app_uid ~ ':' ~ app_gid if prebuilt_runtime else app_user ~ ':' ~ app_user }} /data
 
-COPY --chown={{ app_user }}:{{ app_user }} {{ static_root }}/ /app/www/
+COPY --chown={{ app_uid ~ ':' ~ app_gid if prebuilt_runtime else app_user ~ ':' ~ app_user }} {{ static_root }}/ /app/www/
 
 # Template, not the live config: the entrypoint substitutes the port into a
 # copy under /tmp, because the root filesystem is read-only by then.
@@ -40,7 +45,7 @@ ENV BISHENG_APP_PORT={{ port }} \
     PORT={{ port }}
 
 EXPOSE {{ port }}
-USER {{ app_user }}
+USER {{ app_uid ~ ':' ~ app_gid if prebuilt_runtime else app_user }}
 
 # Durations are overridden at create time from the tier (D4); the command lives
 # in the image so every runtime template owns the probe that suits it.

@@ -16,7 +16,8 @@ async def host_env(runtime_repo, monkeypatch):
 
     async with runtime_repo.transaction() as session:
         row = await session.get(RuntimeHostIsolationReport, "node-a")
-        await session.delete(row)
+        if row is not None:
+            await session.delete(row)
     repository = HostIsolationRepository(runtime_repo._factory)
     identity = SimpleNamespace(node_id="node-a", roles=("host-isolation",))
     from bisheng.app_runtime.domain.services.runtime_protocol import content_digest
@@ -73,8 +74,8 @@ async def test_replay_stale_and_false_canary_refused(host_env):
         await proof.accept(identity, body, expected)
 
 
-async def test_heartbeat_cannot_refresh_host_proof_and_report_restores_readiness(host_env):
-    """覆盖 AC: AC-69. A forged manager boolean is not a host canary result."""
+async def test_heartbeat_readiness_is_independent_of_legacy_host_proof(host_env):
+    """Trusted runtime heartbeats do not require or refresh a legacy host report."""
     from bisheng.app_runtime.api.endpoints.runtime_delivery import Heartbeat
     from bisheng.app_runtime.domain.models.runtime_delivery import RuntimeNode
     from bisheng.app_runtime.domain.services.runtime_operation_service import RuntimeOperationService
@@ -86,14 +87,81 @@ async def test_heartbeat_cannot_refresh_host_proof_and_report_restores_readiness
         platform="linux/arm64",
         memory_budget_mb=1024,
         cpu_budget_millicores=2000,
-        capabilities={"host_isolation_ready": True},
+        capabilities={"host_isolation_ready": False, "execution_trust_model": "trusted-code"},
     )
     manager = SimpleNamespace(node_id="node-a", roles=("manager",))
     await service.heartbeat(manager, heartbeat)
-    assert (await repo.get(RuntimeNode, "node-a")).status == "blocked"
+    assert (await repo.get(RuntimeNode, "node-a")).status == "ready"
     await proof.accept(identity, body, expected)
     await service.heartbeat(manager, heartbeat)
     assert (await repo.get(RuntimeNode, "node-a")).status == "ready"
+
+
+async def test_old_manager_is_identified_without_reviving_proof_dependency(host_env):
+    from bisheng.app_runtime.api.endpoints.runtime_delivery import Heartbeat
+    from bisheng.app_runtime.domain.models.runtime_delivery import RuntimeNode
+    from bisheng.app_runtime.domain.services.runtime_operation_service import RuntimeOperationService
+
+    repo, _, _, _, _ = host_env
+    await RuntimeOperationService(repo).heartbeat(
+        SimpleNamespace(node_id="node-a", roles=("manager",)),
+        Heartbeat(engine_id="engine-a", platform="linux/arm64", memory_budget_mb=1024, cpu_budget_millicores=2000),
+    )
+    node = await repo.get(RuntimeNode, "node-a")
+    assert node.status == "blocked"
+    assert node.capabilities["blocked_reason"] == "runtime_image_upgrade_required"
+
+
+@pytest.mark.parametrize("capabilities", [None, {}, {"host_isolation_ready": True}])
+async def test_old_persisted_ready_node_cannot_admit_before_first_new_heartbeat(host_env, capabilities):
+    from bisheng.app_runtime.domain.models.runtime_delivery import RuntimeNode
+    from bisheng.app_runtime.domain.repositories.runtime_delivery_repository import RuntimeConflict
+    from test.app_runtime.test_runtime_delivery_repository import operation
+
+    repo, _, _, _, _ = host_env
+    node = await repo.get(RuntimeNode, "node-a")
+    node.capabilities = capabilities
+    await repo.save(node)
+    op = await repo.create_operation(operation())
+    with pytest.raises(RuntimeConflict, match="runtime_image_upgrade_required"):
+        await repo.admit(op.id, memory_mb=128, cpu_millicores=100)
+
+
+@pytest.mark.parametrize("report_state", ["missing", "expired", "failed"])
+async def test_operations_and_existing_routes_ignore_legacy_report_state(host_env, report_state):
+    from bisheng.app_runtime.domain.models.runtime_delivery import RuntimeRoute
+    from bisheng.app_runtime.domain.models.runtime_host_isolation import RuntimeHostIsolationReport
+    from bisheng.app_runtime.domain.services.runtime_operation_service import RuntimeOperationService
+    from test.app_runtime.test_runtime_delivery_repository import operation
+
+    repo, proof, identity, expected, body = host_env
+    if report_state != "missing":
+        await proof.accept(identity, body, expected)
+        async with repo.transaction() as session:
+            report = await session.get(RuntimeHostIsolationReport, "node-a")
+            report.valid_until = datetime.utcnow() - timedelta(seconds=90)
+            report.status = "failed" if report_state == "failed" else "valid"
+            session.add(report)
+    op = await repo.create_operation(operation())
+    reservation = await repo.admit(op.id, memory_mb=128, cpu_millicores=100)
+    assert reservation.operation_id == op.id
+    await repo.save(
+        RuntimeRoute(
+            tenant_id=1,
+            app_id="app-a",
+            route_key="app:app-a",
+            version_id="old-version",
+            node_id="node-a",
+            exec_ref="existing-container",
+            generation=1,
+            owner_epoch=1,
+            status="serving",
+            target={"host": "172.30.0.10", "port": 8080},
+        )
+    )
+    route = await RuntimeOperationService(repo).route("app:app-a")
+    assert route["decision"] == "allow"
+    assert route["version_id"] == "old-version"
 
 
 async def test_host_report_api_rejects_manager_role(host_env, monkeypatch):

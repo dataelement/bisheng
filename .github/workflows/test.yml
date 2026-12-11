@@ -16,12 +16,30 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  runtime_catalogs:
+    uses: ./.github/workflows/runtime-images.yml
+    with:
+      version: dev-${{ github.sha }}
+    secrets: inherit
+
   build:
+    needs: runtime_catalogs
     runs-on: ubuntu-latest
     #if: startsWith(github.event.ref, 'refs/tags')
     steps:
       - name: checkout
         uses: actions/checkout@v4
+
+      - name: Embed CR runtime catalog
+        uses: actions/download-artifact@v4
+        with:
+          name: runtime-profiles-cr
+          path: src/backend/bisheng/app_runtime/data/runtime-catalog/cr
+      - name: Embed Docker Hub runtime catalog
+        uses: actions/download-artifact@v4
+        with:
+          name: runtime-profiles
+          path: src/backend/bisheng/app_runtime/data/runtime-catalog/dockerhub
 
       - name: Get version
         id: get_version
@@ -66,6 +84,12 @@ jobs:
           cd ../../
 
       # 构建 backend 并推送到 Docker hub
+      - name: Record embedded runtime catalog fingerprints
+        id: runtime_catalog
+        run: |
+          echo "cr=$(sha256sum src/backend/bisheng/app_runtime/data/runtime-catalog/cr/catalog.json | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+          echo "dockerhub=$(sha256sum src/backend/bisheng/app_runtime/data/runtime-catalog/dockerhub/catalog.json | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+
       - name: Build backend and push
         id: docker_build_backend
         uses: docker/build-push-action@v2
@@ -76,6 +100,10 @@ jobs:
           push: true
           # docker build arg, 注入 APP_NAME/APP_VERSION
           build-args: |
+            RUNTIME_RELEASE=dev-${{ github.sha }}
+            RUNTIME_SOURCE_REVISION=${{ github.sha }}
+            RUNTIME_CATALOG_CR_SHA256=${{ steps.runtime_catalog.outputs.cr }}
+            RUNTIME_CATALOG_DOCKERHUB_SHA256=${{ steps.runtime_catalog.outputs.dockerhub }}
             APP_NAME="bisheng-backend"
             APP_VERSION=${{ steps.get_version.outputs.VERSION }}
           # 生成两个 docker tag: ${APP_VERSION} 和 latest

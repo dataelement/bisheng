@@ -17,7 +17,7 @@ from test.app_runtime.test_runtime_delivery_repository import runtime_repo as ru
     "executor,mode,requires_profile",
     [
         ("kubernetes", "source-image", True),
-        ("docker", "source-image", False),
+        ("docker", "source-image", True),
         ("kubernetes", "image", False),
         ("kubernetes", "bundle", True),
     ],
@@ -61,7 +61,9 @@ async def test_prepare_freezes_the_execution_profile_only_where_needed(monkeypat
     manifest = SimpleNamespace(
         runtime="python3.11", delivery=SimpleNamespace(model_dump=lambda **_: {"mode": mode}), port=8080
     )
-    deployment = SimpleNamespace(id="deployment", app_id="app-a", version_id="version", tenant_id=1)
+    deployment = SimpleNamespace(
+        id="deployment", app_id="app-a", version_id="version", tenant_id=1, authorization_context={}
+    )
     await Coordinator(Repository()).prepare(deployment, manifest, SimpleNamespace(memory_mb=512, cpu_millicores=250))
     assert bool(seen[0]["profile"]) is requires_profile
     if requires_profile:

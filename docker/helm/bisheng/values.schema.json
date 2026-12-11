@@ -78,6 +78,10 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "runtimeCatalogRegistry": {
+          "type": "string",
+          "enum": ["cr", "dockerhub"]
+        },
         "existingConfigMap": {
           "type": "string"
         },

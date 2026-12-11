@@ -93,6 +93,28 @@ def blueprint(documents):
     )
 
 
+@pytest.mark.parametrize("registry", ["cr", "dockerhub"])
+def test_bundled_catalog_registry_reaches_initializer_and_workloads(
+    tmp_path, values, registry
+):
+    documents = render(
+        tmp_path, merge(values, {"config": {"runtimeCatalogRegistry": registry}})
+    )
+    checked = set()
+    for document in documents:
+        if document["kind"] not in {"Deployment", "Job"}:
+            continue
+        pod = document["spec"]["template"]["spec"]
+        for container in pod.get("initContainers", []) + pod.get("containers", []):
+            environment = {
+                item["name"]: item.get("value") for item in container.get("env", [])
+            }
+            if environment.get("config") == "/run/generated/config.yaml":
+                assert environment["BISHENG_RUNTIME_CATALOG_REGISTRY"] == registry
+                checked.add(document["kind"])
+    assert checked == {"Deployment", "Job"}
+
+
 def test_default_install_has_vibe_sandbox_and_no_gateway_or_environment_preflight(
     tmp_path, values
 ):

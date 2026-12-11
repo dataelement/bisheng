@@ -280,7 +280,6 @@ app_runtime:
 #   # 显式填写 YAML 会优先于这些 BISHENG_RUNTIME_* 环境变量的默认工厂。
 #   runtime_service_keys: {}  # 未填写时读取 BISHENG_RUNTIME_SERVICE_KEYS（JSON）
 #   runtime_audit_source_timezone: "UTC"  # 未填写时依次读取 BISHENG_RUNTIME_AUDIT_SOURCE_TIMEZONE、TZ，最后回退 UTC
-#   runtime_host_isolation_nodes: {}  # 未填写时读取 BISHENG_RUNTIME_HOST_ISOLATION_NODES（JSON）
 #   runtime_protocol_version: 2  # 固定为 2；未填写时读取 BISHENG_RUNTIME_PROTOCOL_VERSION
 #   runtime_payload_key: ""  # 未填写时读取 BISHENG_RUNTIME_PAYLOAD_KEY；密钥应由环境变量提供
 #   runtime_control_key_id: ""  # 未填写时读取 BISHENG_RUNTIME_CONTROL_KEY_ID

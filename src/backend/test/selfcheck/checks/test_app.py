@@ -372,6 +372,40 @@ async def test_runtime_layer_without_nodes(monkeypatch):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("capabilities", [None, {}, {"execution_trust_model": "trusted-code"}])
+async def test_runtime_layer_uses_execution_capability_without_host_proofs(monkeypatch, capabilities):
+    from datetime import datetime
+
+    conf = SimpleNamespace(
+        enabled=True, manager_hmac_secret="a", proxy_hmac_secret="b", obo_secret="obo", runtime_control_secret="c",
+        runtime_service_keys="k", runtime_node_max_age_seconds=60,
+    )  # fmt: skip
+    fake_settings(monkeypatch, app_runtime=conf, jwt_secret="jwt")
+
+    async def up():
+        return {"backend_available": True}
+
+    monkeypatch.setattr(runtime, "_manager_status", up)
+    fake_db(
+        monkeypatch,
+        [
+            SimpleNamespace(
+                id="node",
+                status="ready",
+                heartbeat_at=datetime.utcnow(),
+                executor_kind="docker",
+                capabilities=capabilities,
+            )
+        ],
+    )
+    result = await run("APP-001")
+    if capabilities and capabilities.get("execution_trust_model") == "trusted-code":
+        assert result is None
+    else:
+        assert result.status == "fail" and "配套" in result.reason
+
+
+@pytest.mark.asyncio
 async def test_publish_approval_scenario(monkeypatch):
     from bisheng.approval.domain.repositories.approval_scenario_repository import ApprovalScenarioRepository as Repo
 

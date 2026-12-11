@@ -32,10 +32,6 @@ async def runtime_layer(ctx):
     from sqlmodel import select
 
     from bisheng.app_runtime.domain.models.runtime_delivery import RuntimeNode
-    from bisheng.app_runtime.domain.repositories.runtime_delivery_repository import (
-        RuntimeConflict,
-        RuntimeDeliveryRepository,
-    )
     from bisheng.common.services.config_service import settings
     from bisheng.core.context.tenant import bypass_tenant_filter
     from bisheng.core.database import get_async_db_session
@@ -65,12 +61,9 @@ async def runtime_layer(ctx):
     stale = [f"{n.id}（状态 {n.status}，最后心跳 {n.heartbeat_at:%H:%M:%S} UTC）" for n in nodes if n not in fresh]
     if not fresh:
         problems.append("没有一台运行节点在按时上报心跳" + (f"：{'；'.join(stale)}" if stale else ""))
-    repository = RuntimeDeliveryRepository()
     for node in fresh:
-        try:
-            await repository.require_host_isolation(node.id)
-        except RuntimeConflict:
-            problems.append(f"运行节点 {node.id} 没有上报有效的网络隔离结果")
+        if node.executor_kind == "docker" and (node.capabilities or {}).get("execution_trust_model") != "trusted-code":
+            problems.append(f"运行节点 {node.id} 需要升级到配套的运行环境管理镜像")
     status = await _manager_status()
     if not status.get("backend_available"):
         problems.append("运行环境管理组件（runtime-manager）报告容器服务不可用")

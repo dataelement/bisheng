@@ -256,7 +256,7 @@ def test_runtime_status_shape(rtm_client, rtm_config, fake_docker):
     assert checks["data_root_writable"]["ok"] is True
     assert checks["host_data_root_mapping"]["ok"] is True
     assert checks["runtime_templates"]["ok"] is True
-    assert checks["base_images"]["ok"] is False  # nothing pulled in the fake daemon
+    assert "base_images" not in checks  # checked against the frozen profile per operation
     assert all({"name", "ok", "detail"} == set(item) for item in body["preflight"])
 
 
@@ -276,34 +276,10 @@ def test_runtime_status_flags_a_missing_application_network(rtm_client, fake_doc
     assert "bisheng-apps" in check["detail"]
 
 
-def test_runtime_status_base_images_names_every_runtime_to_pull(rtm_client, fake_docker):
-    """One row per shipped runtime: the air-gapped pre-pull list is this detail.
-
-    Three templates mean three base images; the pre-flight has to name each
-    one that is missing, and go green only once all of them are local — a
-    python-only pull would otherwise pass the check and fail the first node build.
-    """
-    from runtime_manager.builder import BASE_IMAGES
-
-    check = next(
-        item for item in rtm_client.get("/v1/runtime/status").json()["preflight"] if item["name"] == "base_images"
-    )
-    assert check["ok"] is False
-    for image in ("python:3.11-slim", "node:20-slim", "nginx:1.27-alpine"):
-        assert image in check["detail"]
-
-    fake_docker.images.extend([BASE_IMAGES["python3.11"], BASE_IMAGES["node20"]])
-    check = next(
-        item for item in rtm_client.get("/v1/runtime/status").json()["preflight"] if item["name"] == "base_images"
-    )
-    assert check["ok"] is False
-    assert check["detail"].endswith("nginx:1.27-alpine")
-
-    fake_docker.images.append(BASE_IMAGES["static"])
-    check = next(
-        item for item in rtm_client.get("/v1/runtime/status").json()["preflight"] if item["name"] == "base_images"
-    )
-    assert check["ok"] is True
+def test_runtime_status_does_not_require_legacy_tags_or_host_reports(rtm_client, fake_docker):
+    fake_docker.images.clear()
+    checks = rtm_client.get("/v1/runtime/status").json()["preflight"]
+    assert not {"base_images", "host_isolation"} & {item["name"] for item in checks}
 
 
 def test_runtime_status_flags_a_relative_host_data_root(rtm_client, rtm_config):

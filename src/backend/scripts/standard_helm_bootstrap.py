@@ -153,7 +153,9 @@ async def wait_ready(*, runtime, catalog, timeout):
 def arguments():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runtime", action="store_true")
-    parser.add_argument("--catalog", default="/run/official-runtime-catalog")
+    parser.add_argument(
+        "--catalog", default=None, help="Optional legacy override; defaults to the image-bundled catalog"
+    )
     parser.add_argument("--allow-openfga-bootstrap", action="store_true")
     parser.add_argument("--timeout", type=int, default=600)
     return parser.parse_args()
