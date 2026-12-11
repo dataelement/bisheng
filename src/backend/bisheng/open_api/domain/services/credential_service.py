@@ -59,6 +59,10 @@ def credential_prefix(subject_kind: str) -> str:
     raise ValueError(f"unsupported credential subject kind: {subject_kind!r}")
 
 
+# 个人令牌里 MCP 专用位的凭据名称；personal_token_service 用同一个常量，避免两边写成不一致
+MCP_TOKEN_NAME = "MCP access token"
+
+
 class CredentialService:
     @classmethod
     def validate_scopes(cls, scopes: list[str]) -> list[str]:
@@ -301,7 +305,7 @@ class CredentialService:
         name: str | None = None,
         allow_disabled_write: bool = False,
     ) -> None:
-        write_scope = set(scopes) == {"knowledge:read", "knowledge:write"}
+        write_scope = sorted(scopes) == ["knowledge:read", "knowledge:write"]
         if scopes != ["knowledge:read"] and not write_scope:
             raise PersonalTokenScopeInvalidError()
         from datetime import timedelta
@@ -309,7 +313,10 @@ class CredentialService:
         from bisheng.open_api.domain.services.tenant_setting_service import TenantSettingService
 
         policy = await TenantSettingService.get_policy(tenant_id)
-        if write_scope and (name != PERSONAL_TOKEN_NAME or not (policy.write_enabled or allow_disabled_write)):
+        if write_scope and (
+            name not in {PERSONAL_TOKEN_NAME, MCP_TOKEN_NAME}
+            or not (getattr(policy, "write_enabled", False) is True or allow_disabled_write)
+        ):
             raise PersonalTokenScopeInvalidError()
         if expires_at is None or expires_at > datetime.now() + timedelta(days=policy.ttl_days):
             raise PersonalTokenTtlExceededError()

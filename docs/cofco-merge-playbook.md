@@ -196,6 +196,12 @@ grep -n "messages\[1\]\.id" src/backend/bisheng/knowledge/domain/services/knowle
 
 输出非空就是合错了,改成 `answer_message.id`。
 
+### 2.10 个人令牌和千问接入
+
+合并旧批次和新批次时，对照 HTTP 的个人令牌标记、MCP 工具清单、签发范围及租户开关。保留旧批次的显式准入检查，按目标批次逐个登记已批准的新接口。持有 `knowledge:write` 的令牌仍须通过租户和目标对象权限检查，旧通用写入口继续按原权限合同处理。
+
+保留 `/mcp-authorized` 的前端路由、回跳校验和三语文案。MCP 门面通过共享会话显式注入文件仓储，避免空间目录查询因缺少仓储失败。两侧都引入 `f279_pat_write_switch` 时核对迁移动作一致，沿用同一 revision，并保留下一批后续迁移。
+
 ---
 
 ## 3. 合并后检查清单

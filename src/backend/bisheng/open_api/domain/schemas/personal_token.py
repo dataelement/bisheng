@@ -20,6 +20,8 @@ class PersonalTokenSettingUpdate(BaseModel):
     # with a substituted default would let a stale PUT silently widen the
     # tenant's data scope.
     data_scope: Literal["all_visible", "personal_only"] | None = None
+    # Same rule as ``data_scope``: absent keeps the stored value, so a stale
+    # admin console can never flip the write switch by omission.
     write_enabled: bool | None = None
 
 

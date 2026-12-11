@@ -149,7 +149,8 @@ async def test_transport_discovery_checks_the_current_tenant_pat_write_switch(mo
     monkeypatch.setattr("bisheng.permission.application.relation_api.is_tenant_admin", not_admin)
     monkeypatch.setattr("bisheng.utils.http_middleware._check_is_global_super", not_admin)
     async with open_api_access_context(
-        authorization="Bearer pat", headers=[], marker=OpenApiScopeMarker(scope=None, modes=frozenset({"S"}), session=False),
+        authorization="Bearer pat", headers=[],
+        marker=OpenApiScopeMarker(scope=None, modes=frozenset({"S"}), session=False, pat_allowed=True),
         on_behalf_of=None, end_user=None, credential_validator=validate,
         settings_obj=SimpleNamespace(open_api=SimpleNamespace(pat_enabled=True)),
         tenant_setting_service=SimpleNamespace(get_policy=get_policy),

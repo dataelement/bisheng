@@ -143,6 +143,23 @@ def _decode_qa_answers(value: object) -> list[str] | None:
     return answers
 
 
+def _reject_remote_sources_for_personal_token(*, file_url: str | None, callback_url: str | None) -> None:
+    """个人令牌只能上传文件本身。
+
+    ``file_url`` 会让服务器去请求任意网址、甚至读服务器本地路径，``callback_url`` 会让工作进程向任意地址回发请求；
+    这两个能力在 MCP 路径上有域名白名单和公网地址检查，HTTP 路径没有。个人令牌是最低信任的凭据，不给这两个能力。
+    服务账号保持原有行为。
+    """
+    principal = get_current_open_api_principal()
+    if principal is None or principal.actor_kind != "natural_person":
+        return
+    if file_url is not None or callback_url is not None:
+        raise HTTPException(
+            status_code=400,
+            detail="personal tokens may only upload the file itself; file_url and callback_url are not accepted",
+        )
+
+
 def _build_space_service(
     request: Request,
     login_user,
@@ -249,7 +266,7 @@ async def update_knowledge(
 
 
 @router.get("/", status_code=200)
-@open_api_scope("knowledge:read")
+@open_api_scope("knowledge:read", pat=True)
 async def get_knowledge(
     *,
     request: Request,
@@ -368,7 +385,7 @@ async def _open_space_service(request: Request, knowledge_id: int) -> KnowledgeS
 
 
 @router.get("/recycle_bin")
-@open_api_scope("knowledge:read")
+@open_api_scope("knowledge:read", pat=True)
 async def list_open_space_recycle_bin(
     request: Request,
     knowledge_id: int,
@@ -408,7 +425,7 @@ async def create_open_space_folder(request: Request, knowledge_id: int, payload:
 
 
 @router.get("/tag/{knowledge_id}")
-@open_api_scope("knowledge:read")
+@open_api_scope("knowledge:read", pat=True)
 async def list_open_space_tags(request: Request, knowledge_id: int):
     svc = await _open_space_service(request, knowledge_id)
     return resp_200(data=[{"id": tag.id, "name": tag.name} for tag in await svc.get_space_tags(knowledge_id)])
@@ -541,7 +558,8 @@ async def upload_file(
     """
     principal = get_current_open_api_principal()
     if principal is not None and principal.actor_kind == "natural_person":
-        if file_url is not None or callback_url is not None or file is None:
+        _reject_remote_sources_for_personal_token(file_url=file_url, callback_url=callback_url)
+        if file is None:
             raise HTTPException(status_code=400, detail="Personal tokens must upload a multipart file without URLs")
         return await _submit_personal_space_upload(request, knowledge_id, parent_id, file, version_repo, doc_repo)
 
@@ -620,7 +638,7 @@ async def delete_file_batch_api(request: Request, file_ids: list[int]):
 
 
 @router.get("/file/list", status_code=200)
-@open_api_scope("knowledge:read")
+@open_api_scope("knowledge:read", pat=True)
 async def get_filelist(
     request: Request,
     knowledge_id: int,
@@ -912,7 +930,7 @@ def detail_qa(*, id: int):
 
 
 @router.post("/retrieve")
-@open_api_scope("knowledge:read")
+@open_api_scope("knowledge:read", pat=True)
 async def retrieve_chunks(
     request: Request,
     req: RetrieveReq,

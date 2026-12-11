@@ -84,6 +84,17 @@ def test_verifier_rejects_write_tool_selection():
         )
 
 
+def test_write_capable_personal_token_profile_adds_recycle_tools_and_no_permanent_delete_tool():
+    script = _load_script()
+
+    assert script.EXPECTED_PROFILES["pat"] == script.READ_ONLY_TOOL_NAMES
+    assert script.EXPECTED_PROFILES["pat-write"] == script.READ_ONLY_TOOL_NAMES | {
+        "bisheng_knowledge_recycle_trash",
+        "bisheng_knowledge_recycle_restore",
+    }
+    assert not any("delete" in name or "clear" in name for name in script.EXPECTED_PROFILES["pat-write"])
+
+
 def test_verifier_reports_auth_failure_without_leaking_token(monkeypatch, capsys):
     script = _load_script()
     token = "secret-token-that-must-not-appear"

@@ -31,7 +31,12 @@ The first command is read-only; `--dry-run` can also be explicit. `--apply` need
 an explicit run ID and `--writers-paused`. There is no command-line shard override.
 `--strategy split` is the default: create a recovery index with `_clone`, verify
 it, then create the target with `_split`. Neither copy reanalyzes the article
-body or uses reindex scrolls. A single primary can split into any count greater
+body or uses reindex scrolls. Both destinations start with **zero replicas** and
+`auto_expand_replicas=false`. The verified backup stays read-only with zero
+replicas. After target content/policy verification, the target restores the
+source replica policy (in this deployment, `number_of_replicas=1`: one replica
+per primary), and must reach green with no initializing/relocating shards before
+cutover. The source replica policy is never reduced. A single primary can split into any count greater
 than one (including 1 -> 3). For multiple source primaries, the target must be a
 larger multiple and divide the actual `routing_num_shards` from cluster metadata.
 Incompatible counts stop before any write; there is **no automatic reindex fallback**.
@@ -59,21 +64,38 @@ reports, copy progress and run metadata; `--status` reports the stored value
 dry-run and apply. Changing this parameter does not resume or clear a failed run.
 
 Already matching primary shards are skipped. Missing sources, multi-index aliases,
-pre-existing artifacts/blocks, template alias injection, red clusters and inadequate
-estimated disk/shard headroom stop the operation. Plan for the original index plus
-one full recovery copy and one target with the existing replica policy. Split
-also requires a green source index, including its replicas. For disk capacity checks, the script uses the **low** watermark for clone/split allocation, including the reported
+pre-existing artifacts/blocks, template alias injection, red clusters, required
+disk-watermark violations and shard-limit violations stop the operation. Plan for the original index plus
+one zero-replica recovery copy and one target with the existing replica policy. Reindex keeps its existing replica behavior. Split
+also requires a green source index, including its replicas. Split preflight
+uses the **low** disk watermark on the active source-primary nodes required for
+initial clone/split recovery, including the reported
 `low.max_headroom` cap for percentage/ratio watermarks. A node between low (usually
 85%) and high (usually 90%) may still reject resize recovery. This is checked
 before creating the reservation or blocking the source. Absolute byte watermarks
 are not capped by percentage headroom. Free space or expand storage and rerun
 dry-run if this precheck fails.
 
-Capacity estimates include a separate one-shard reservation and temporary segment amplification:
-clone plus split-factor copies, checked conservatively on every data node as
-well as in aggregate. Hardlinks are not assumed for disk budgeting; merging,
-replicas and relocation still consume resources. Estimates are prechecks, not
-production capacity guarantees.
+Extra disk estimates are **advisory**. Each node's estimate uses only its local
+source-primary store, not the whole index. Low watermark on an unrelated or
+replica-only node is reported as a warning for split; ES still enforces actual
+replica allocation and relocation constraints. Reindex retains its existing
+all-data-node high-watermark check. Shard-limit checks include the lock index
+and final target replicas, not just the temporary zero-replica stage. For a
+1-primary/1-replica source split to 3 primaries, 5 additional shard copies are
+created initially (lock + backup primary + target primaries); the peak before
+cutover is 8 additional copies after target replicas recover, instead of 9 with
+a backup replica. These are shard counts, not byte multipliers.
+The preflight uses the least-available data path instead of summing separate
+filesystems. Missing primary placement or incomplete filesystem stats stop it.
+
+Dry-run/completion and the JSON `PREFLIGHT` event include `capacity.nodes`,
+source-primary placement, available/reserved/headroom bytes, local estimates
+and `capacity.warnings`. Split reports also include `replica_policy`,
+`additional_shard_copies_initial` and final `additional_shard_copies`. A watermark failure returns the same data in `details`.
+`estimate_is_hard_limit=false` means a low estimate alone does not reject apply;
+operators should monitor ES disk and recovery. Hardlinks, merging and relocation
+make actual usage vary; successful preflight is not a capacity guarantee.
 
 In split mode a fixed `channel_articles__lock_<source-UUID-hash>` index is
 atomically created before changing the source. It holds original settings and
@@ -82,7 +104,8 @@ absent until their respective API calls. Reindex mode retains the fixed recovery
 index reservation. The script then establishes a write barrier, refreshes the
 source, copies a recovery index and a new target, and verifies them using the
 selected mode. Source
-mappings, analyzers, routing values and replica policy are preserved. Pipelines are
+mappings, analyzers and routing values are preserved. The target's final replica
+policy is preserved, while the split backup intentionally has no replicas. Pipelines are
 disabled during reindex copy and restored before the target becomes writable;
 clone/split preserve them without executing them. In full mode, four scans cover
 source baseline, recovery copy, target and final source; native mode uses counts
@@ -112,7 +135,11 @@ reindex tasks before interpreting or changing any artifact. Split mode records
 `CLONING_PENDING`/`SPLITTING_PENDING` in the reservation **before** dispatch and
 `CLONING`/`SPLITTING` after acknowledgment, including `recovery_index`. These
 operations have no reindex task ID: inspect `GET /<exact-index>/_recovery` and
-index health. Acknowledgment alone is insufficient; all configured replicas
+index health. `REPLICA_RESTORE_PENDING` is recorded before the target replica
+settings request, and `REPLICA_RESTORING` after acknowledgment. A failed or
+timed-out replica restoration never proceeds to alias cutover or unblocks the
+target. The backup remains zero-replica even after successful completion.
+Acknowledgment alone is insufficient; all configured replicas
 must finish recovery. Status reads the reservation even if a newly created
 target does not yet carry this run's metadata. It reports the current business
 index's write block, not the reservation's block.
@@ -126,7 +153,8 @@ index's write block, not the reservation's block.
    `remove_index`, unblock arbitrary candidates or report success from HTTP 200.
 3. **After cutover, before writers resume:** keep all writers stopped. Select the
    verified old concrete source or recovery copy. For a recovery copy, restore its
-   original default/final pipelines, refresh and other original dynamic settings
+   original replica/auto-expand policy, wait for its required copies to recover,
+   and restore default/final pipelines, refresh and other original dynamic settings
    from metadata **before** it serves new writes. Repoint business/related aliases
    using the recorded alias metadata, verify the unique write target, restore its
    original write-block state and only then restore application writers. Do not

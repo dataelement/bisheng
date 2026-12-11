@@ -56,10 +56,17 @@ READ_ONLY_TOOL_NAMES = frozenset(
         "bisheng_knowledge_recycle_list",
     }
 )
+PERSONAL_TOKEN_WRITE_TOOL_NAMES = READ_ONLY_TOOL_NAMES | frozenset(
+    {
+        "bisheng_knowledge_recycle_trash",
+        "bisheng_knowledge_recycle_restore",
+    }
+)
+
 EXPECTED_PROFILES = {
     "full": EXPECTED_TOOL_NAMES,
     "pat": READ_ONLY_TOOL_NAMES,
-    "pat-write": READ_ONLY_TOOL_NAMES | {"bisheng_knowledge_recycle_trash", "bisheng_knowledge_recycle_restore"},
+    "pat-write": PERSONAL_TOKEN_WRITE_TOOL_NAMES,
     "scope-filtered": None,
 }
 

@@ -25,10 +25,11 @@ from bisheng.open_api.domain.schemas.personal_token import (
     PersonalTokenLedgerPage,
     PersonalTokenStatus,
 )
-from bisheng.open_api.domain.services.credential_service import CredentialService
+from bisheng.open_api.domain.services.credential_service import MCP_TOKEN_NAME, CredentialService
 from bisheng.open_api.domain.services.tenant_setting_service import TenantSettingService
 
 PERSONAL_TOKEN_SCOPE = "knowledge:read"
+PERSONAL_TOKEN_WRITE_SCOPE = "knowledge:write"
 
 # A personal token occupies one slot per purpose. Issuing one purpose revokes
 # only the previous token of that purpose, so the token the employee signs for
@@ -44,7 +45,7 @@ TOKEN_PURPOSE_MCP: TokenPurpose = "mcp"
 # ``bs-pat-`` prefix.
 PURPOSE_TOKEN_NAMES: dict[TokenPurpose, str] = {
     TOKEN_PURPOSE_SELF: PERSONAL_TOKEN_NAME,
-    TOKEN_PURPOSE_MCP: "MCP access token",
+    TOKEN_PURPOSE_MCP: MCP_TOKEN_NAME,
 }
 
 # Audit action prefixes per purpose. The self-signed slot keeps its historical
@@ -85,6 +86,13 @@ class PersonalTokenService:
             ttl_days=ttl_days,
         )
 
+    @staticmethod
+    def _scopes_for(*, write_enabled: bool) -> list[str]:
+        """Both employee token slots can write only after the tenant opts in."""
+        if write_enabled:
+            return [PERSONAL_TOKEN_SCOPE, PERSONAL_TOKEN_WRITE_SCOPE]
+        return [PERSONAL_TOKEN_SCOPE]
+
     @classmethod
     async def issue(
         cls,
@@ -112,16 +120,13 @@ class PersonalTokenService:
             action=f"{audit_prefix}.regenerate",
             purpose=purpose,
         )
-        scopes = [PERSONAL_TOKEN_SCOPE]
-        if purpose == TOKEN_PURPOSE_SELF and setting.pat_write_enabled:
-            scopes.append("knowledge:write")
         issued = await CredentialService.issue(
             tenant_id=tenant_id,
             subject_kind=SUBJECT_KIND_NATURAL_PERSON,
             subject_id=user_id,
             request=KeyIssueRequest(
                 name=PURPOSE_TOKEN_NAMES[purpose],
-                scopes=scopes,
+                scopes=cls._scopes_for(write_enabled=setting.pat_write_enabled),
                 expires_at=datetime.now() + timedelta(days=ttl_days),
             ),
             created_by=operator.user_id,

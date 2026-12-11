@@ -27,6 +27,8 @@ scope、租户、数据范围和资源权限判定。`tools/list` 只返回当�
 | 服务账号委托身份（D） | 上述 header + `X-On-Behalf-Of: <BISHENG_PLATFORM_USER_ID>` | 另需凭据允许委托，按被代表用户执行 |
 | PAT | `Authorization: Bearer <PAT>` | 可使用凭据允许的 4 个读取工具。租户开启写入且凭据包含 `knowledge:write` 时，还可移入回收站和恢复 |
 
+租户开关默认关闭。开启后，自签令牌要重新签发，MCP 专用令牌要重新连接，才能获取原令牌缺少的写权限。关闭后，已签发令牌的写权限也会在调用时停用。通过 HTTP 调用时，另开放知识空间建目录、multipart 上传和标签操作。个人令牌上传只接受文件本身，传 `file_url` 或 `callback_url` 返回 400。
+
 `X-End-User: <external_user_partition>` 只用于已有 F053 终端用户分区语义，不能与
 `X-On-Behalf-Of` 同时使用。`Authorization`、`X-On-Behalf-Of`、`X-End-User`、
 `user_id` 和 `tenant_id` 都不属于工具 arguments，不得由模型在工具参数中指定。

@@ -27,6 +27,7 @@ async def test_list_knowledge_dispatches_kb_without_touching_http_endpoint(monke
         command=command,
         version_repo=object(),
         doc_repo=object(),
+        file_repo=object(),
     )
 
     assert result == {"data": []}
@@ -47,6 +48,7 @@ async def test_list_knowledge_dispatches_space_to_existing_space_service(monkeyp
         command=KnowledgeListInput(type=3, name="space"),
         version_repo=object(),
         doc_repo=object(),
+        file_repo=object(),
     )
 
     assert result == {"data": []}
@@ -74,6 +76,7 @@ async def test_create_kb_preserves_frozen_public_unreleased_semantics(monkeypatc
         ),
         version_repo=object(),
         doc_repo=object(),
+        file_repo=object(),
     )
 
     command = create.await_args.args[2]
@@ -112,6 +115,7 @@ async def test_upload_kb_uses_managed_temporary_path_and_disables_callback(monke
         file_name="f067.txt",
         version_repo=object(),
         doc_repo=object(),
+        file_repo=object(),
     )
 
     process_command = process.await_args.kwargs["req_data"]
@@ -140,6 +144,7 @@ async def test_upload_preflight_rejects_kb_without_write_before_file_materializa
             ),
             version_repo=object(),
             doc_repo=object(),
+            file_repo=object(),
         )
 
     assert exc_info.value.status_code == 403
@@ -172,6 +177,7 @@ async def test_upload_preflight_checks_space_folder_and_tenant(monkeypatch):
         ),
         version_repo=object(),
         doc_repo=object(),
+        file_repo=object(),
     )
 
     require_action.assert_awaited_once_with("folder", 9, "upload_file")
