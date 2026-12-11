@@ -1701,6 +1701,7 @@
       "appReleaseApprovalCreated": "Publish approval requested",
       "appReleaseApprovalException": "Approval exception (no approver)",
       "appReleaseSelfApproval": "Self-approved",
+      "appReleaseAutoApproved": "Auto-approved",
       "appReleaseApproved": "Publish approved",
       "appReleaseRejected": "Publish rejected",
       "appReleaseWithdrawn": "Publish request withdrawn",
@@ -2703,6 +2704,7 @@
     "systemRole": "System Role",
     "condition": {
       "applicant_role": "Applicant Identity",
+      "applicant_user": "Applicant Account",
       "menu_key": "Applied Menu",
       "space_type": "Knowledge Space Type"
     },
@@ -2814,7 +2816,9 @@
     "routeSectionHint": "Evaluated top to bottom",
     "routeTypeFlowFull": "Enter approval flow",
     "routeTypePassFull": "No approval needed, pass directly",
-    "routeTypeMandatoryHint": "Every request in this scenario must be reviewed by a person — no auto-approval branch is offered",
+    "routeTypePassNeedsCondition": "In this scenario an auto-approval branch must name applicant accounts or an identity other than regular user",
+    "selectUsersWarning": "Select at least one user",
+    "andMoreUsers": "({{count}} in total)",
     "save": "Save",
     "scenarioSection": "Approval Scenarios",
     "selectFlow": "Select flow",

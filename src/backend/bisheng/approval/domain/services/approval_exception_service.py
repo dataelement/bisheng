@@ -705,6 +705,7 @@ class ApprovalExceptionService:
         """
         from bisheng.approval.domain.models.approval_instance import ApprovalOutbox, ApprovalOutboxStatus
         from bisheng.approval.domain.services.approval_gate import ApprovalGate
+        from bisheng.approval.domain.services.approval_registry import ApprovalRegistry
         from bisheng.common.errcode.approval import (
             ApprovalApproverEmptyError,
             ApprovalRetryNoActiveFlowVersionError,
@@ -720,8 +721,15 @@ class ApprovalExceptionService:
         req = self._build_gate_request(instance)
 
         # Re-run full condition matching (respects enabled flag and match_config)
-        _gate = ApprovalGate(registry=None)
+        _gate = ApprovalGate(registry=ApprovalRegistry.with_default_presets())
         matched_route = await _gate._match_first_route(route_rules, req)
+        if (
+            matched_route is not None
+            and matched_route.route_type == "pass"
+            and _gate._forbids_pass(instance.scenario_code, matched_route)
+        ):
+            # Same rule as the gate: an unconditional pass is no usable route here.
+            matched_route = None
         if matched_route is None:
             raise ApprovalRetryNoFlowRouteError()
 

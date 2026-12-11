@@ -1684,6 +1684,7 @@
       "appReleaseApprovalCreated": "公開審査申請を作成",
       "appReleaseApprovalException": "審査異常（承認者なし）",
       "appReleaseSelfApproval": "自己承認",
+      "appReleaseAutoApproved": "審査免除で承認",
       "appReleaseApproved": "公開審査が承認",
       "appReleaseRejected": "公開審査が却下",
       "appReleaseWithdrawn": "公開申請を撤回",
@@ -2653,6 +2654,7 @@
     "systemRole": "システムロール",
     "condition": {
       "applicant_role": "申請者の権限",
+      "applicant_user": "申請者アカウント",
       "menu_key": "申請メニュー",
       "space_type": "ナレッジスペースタイプ"
     },
@@ -2764,7 +2766,9 @@
     "routeSectionHint": "上から順に評価",
     "routeTypeFlowFull": "承認フローに進む",
     "routeTypePassFull": "承認不要、直接通過",
-    "routeTypeMandatoryHint": "このシナリオではすべての申請に担当者の承認が必要で、審査免除の分岐は提供されません",
+    "routeTypePassNeedsCondition": "このシナリオの審査免除の分岐には、申請者アカウントまたは一般ユーザー以外の権限を指定する必要があります",
+    "selectUsersWarning": "ユーザーを1人以上選択してください",
+    "andMoreUsers": "ほか（計 {{count}} 名）",
     "save": "保存",
     "scenarioSection": "承認シナリオ",
     "selectFlow": "フローを選択",

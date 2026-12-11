@@ -364,6 +364,7 @@ _UI_VISIBLE_V2_ACTIONS: tuple[str, ...] = (
     "app.release.approval_created",
     "app.release.approval_exception",
     "app.release.self_approval",
+    "app.release.auto_approved",
     "app.release.approved",
     "app.release.rejected",
     "app.release.withdrawn",

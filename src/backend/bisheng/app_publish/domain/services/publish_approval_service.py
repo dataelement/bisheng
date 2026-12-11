@@ -218,6 +218,10 @@ async def submit(deployment, **kwargs: Any) -> ApprovalGateResult:
         applicant_user_name=owner_name,
         applicant_department_id=department_id,
         payload_snapshot=payload,
+        # A ``pass`` route must not start the release before record_version has
+        # written the version row and deployment.approval_instance_id, which
+        # qualify_approved_release reads. record_version dispatches it.
+        defer_dispatch=True,
     )
 
     try:
@@ -241,6 +245,13 @@ async def submit(deployment, **kwargs: Any) -> ApprovalGateResult:
 
     await _after_gate(deployment, app=app, payload=payload, result=result, handler=handler)
     return result
+
+
+def dispatch(outbox_id: int) -> None:
+    """Start the release of an auto-approved request (see ``defer_dispatch`` above)."""
+    from bisheng.approval.application.app_publish import dispatch_approved_outbox
+
+    dispatch_approved_outbox(int(outbox_id))
 
 
 async def cancel(instance_id: int, *, reason: str = "") -> None:
