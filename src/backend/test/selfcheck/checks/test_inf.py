@@ -780,7 +780,11 @@ async def test_inf_030_passes_when_every_worker_node_reaches_the_services(ctx, s
         seen["urls"] = redis.store[worker_selfcheck.reach_urls_key(token)]
         return _broadcast({"celery@w1": {"ok": True, "detail": "2"}, "celery@w2": {"ok": True, "detail": "2"}})
 
-    monkeypatch.setattr(runtime, "_external_urls", _async(["https://api.model.com", "http://etl:8180"]))
+    monkeypatch.setattr(
+        runtime,
+        "_external_urls",
+        _async({"https://api.model.com": ["模型服务「m」"], "http://etl:8180": ["文档解析 etl4lm"]}),
+    )
     monkeypatch.setattr(runtime, "get_redis_client", _async(redis))
     monkeypatch.setattr(worker_selfcheck, "broadcast_probe", broadcast)
     outcome = await runtime.workers_reach_services(ctx)
@@ -806,7 +810,7 @@ async def test_inf_030_concurrent_calls_use_separate_address_lists(ctx, settings
         assert redis.store[worker_selfcheck.reach_urls_key(token)] == ["http://etl:8180"]
         return _broadcast({"celery@w1": {"ok": True, "detail": "1"}})
 
-    monkeypatch.setattr(runtime, "_external_urls", _async(["http://etl:8180"]))
+    monkeypatch.setattr(runtime, "_external_urls", _async({"http://etl:8180": ["文档解析 etl4lm"]}))
     monkeypatch.setattr(runtime, "get_redis_client", _async(redis))
     monkeypatch.setattr(worker_selfcheck, "broadcast_probe", broadcast)
     outcomes = await asyncio.gather(runtime.workers_reach_services(ctx), runtime.workers_reach_services(ctx))
@@ -817,13 +821,41 @@ async def test_inf_030_concurrent_calls_use_separate_address_lists(ctx, settings
 async def test_inf_030_names_the_node_that_cannot_reach_a_service(ctx, settings, monkeypatch):
     nodes = {
         "celery@w1": {"ok": True, "detail": "2"},
-        "celery@w2": {"ok": False, "detail": "访问不到: http://etl:8180"},
+        "celery@w2": {"ok": False, "detail": "ConnectionError: 访问不到: http://etl:8180 (ConnectError)"},
     }
-    monkeypatch.setattr(runtime, "_external_urls", _async(["http://etl:8180"]))
+    monkeypatch.setattr(runtime, "_external_urls", _async({"http://etl:8180": ["文档解析 etl4lm"]}))
     monkeypatch.setattr(runtime, "get_redis_client", _async(FakeRedis()))
     monkeypatch.setattr(worker_selfcheck, "broadcast_probe", lambda item_id, timeout, token: _broadcast(nodes))
     outcome = await runtime.workers_reach_services(ctx)
-    assert outcome.status == "fail" and outcome.node == "celery@w2" and "etl:8180" in outcome.reason
+    assert outcome.status == "fail" and outcome.node == "celery@w2"
+    assert "http://etl:8180（文档解析 etl4lm在用）: 后台进程「通用任务(w2)」连不上" in outcome.reason  # noqa: RUF001
+
+
+async def test_inf_030_groups_processes_under_the_address_and_names_the_model_service(ctx, settings, monkeypatch):
+    """One host: name each process by its role; list the model services that use the address."""
+    down = {"ok": False, "detail": "ConnectionError: 访问不到: https://api.openai.com (ConnectError)"}
+    nodes = {"celery@h": down, "knowledge@h": down, "workflow@h": down}
+    urls = {
+        "https://api.openai.com": ["模型服务「OpenAI」", "模型服务「OpenAI1」"],
+        "http://etl:8180": ["文档解析 etl4lm"],
+    }
+    monkeypatch.setattr(runtime, "_external_urls", _async(urls))
+    monkeypatch.setattr(runtime, "get_redis_client", _async(FakeRedis()))
+    monkeypatch.setattr(worker_selfcheck, "broadcast_probe", lambda item_id, timeout, token: _broadcast(nodes))
+    outcome = await runtime.workers_reach_services(ctx)
+    assert outcome.reason.startswith(
+        "https://api.openai.com（模型服务「OpenAI」、模型服务「OpenAI1」在用）: 后台进程「通用任务、知识库处理、工作流」连不上。"  # noqa: RUF001
+    )
+    assert "etl:8180" not in outcome.reason and "ConnectError" not in outcome.reason
+
+
+async def test_inf_030_keeps_a_failure_it_cannot_match_to_an_address(ctx, settings, monkeypatch):
+    nodes = {"celery@h": {"ok": False, "detail": "no reply within 9s"}}
+    monkeypatch.setattr(runtime, "_external_urls", _async({"http://etl:8180": ["文档解析 etl4lm"]}))
+    monkeypatch.setattr(runtime, "get_redis_client", _async(FakeRedis()))
+    monkeypatch.setattr(worker_selfcheck, "broadcast_probe", lambda item_id, timeout, token: _broadcast(nodes))
+    outcome = await runtime.workers_reach_services(ctx)
+    assert outcome.status == "fail" and "通用任务: no reply within 9s" in outcome.reason
 
 
 def test_external_origins_drop_credentials_paths_and_non_http_values():

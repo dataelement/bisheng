@@ -835,7 +835,7 @@
       ],
       "est_seconds": 9,
       "ops_key": null,
-      "fix_hint": "某个后台进程访问不到模型或解析服务。请运维检查该进程所在容器或节点的网络出口、DNS 和代理设置。",
+      "fix_hint": "后台进程连不上列出的模型或文档解析地址。不再使用的服务请在「模型」或「系统配置」里删掉；要用的服务请运维让后台进程所在的服务器能访问该地址（检查网络出口、DNS 和代理）。",
       "check": "汇总外部地址：模型管理中各服务商 base_url、系统配置里 etl4lm/mineru/paddle_ocr 等解析服务地址、information_conf.base_url。backend 内直接 httpx 请求（任何 HTTP 码=可达）；worker 侧需新增一个只读 Celery 任务，分别投递到 knowledge_celery、workflow_celery、celery 队列，在 worker 进程内做同样请求并返回结果。待核实：linsight worker 不是 Celery 进程，K8s 拆分部署时无法在其进程内执行，只能用 linsight 与 worker 同网络的假设，或改为 external。",
       "writes": "",
       "reason": "",

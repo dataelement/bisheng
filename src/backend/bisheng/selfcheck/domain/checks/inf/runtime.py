@@ -297,31 +297,65 @@ def _origin(url: str) -> str | None:
     return f"{parts.scheme}://{parts.hostname}{port}"
 
 
-async def _external_urls() -> list[str]:
-    """Model provider, document parser and subscription addresses, as origins without credentials."""
+async def _external_urls() -> dict[str, list[str]]:
+    """Model provider, document parser and subscription origins (no credentials), each with what uses it."""
     from bisheng.core.context.tenant import bypass_tenant_filter
     from bisheng.llm.domain.models.llm_server import LLMDao
 
-    candidates = []
+    candidates: list[tuple[str, str]] = []
     with bypass_tenant_filter():
         servers = await LLMDao.aget_all_server()
     for server in servers:
         for key, value in (server.config or {}).items():
             if isinstance(value, str) and any(word in key.lower() for word in ("url", "base", "endpoint", "host")):
-                candidates.append(value)
+                candidates.append((value, f"模型服务「{server.name}」"))
     knowledge = await settings.async_get_knowledge()
     candidates += [
-        knowledge.etl4lm.url,
-        knowledge.mineru.url,
-        knowledge.mineru_v4.api_url,
-        knowledge.paddle_ocr.url,
-        (await settings.aget_intelligence_center_conf()).base_url,
+        (knowledge.etl4lm.url, "文档解析 etl4lm"),
+        (knowledge.mineru.url, "文档解析 MinerU"),
+        (knowledge.mineru_v4.api_url, "文档解析 MinerU"),
+        (knowledge.paddle_ocr.url, "文档解析 PaddleOCR"),
+        ((await settings.aget_intelligence_center_conf()).base_url, "信息服务"),
     ]
-    return list(dict.fromkeys(o for c in candidates if c and (o := _origin(c))))[:MAX_REACH_URLS]
+    users: dict[str, list[str]] = {}
+    for value, user in candidates:
+        if value and (origin := _origin(value)) and (origin in users or len(users) < MAX_REACH_URLS):
+            users.setdefault(origin, [])
+            if user not in users[origin]:
+                users[origin].append(user)
+    return users
 
 
-def _node_failures(result: dict) -> str:
-    return "；".join(f"{node}: {result['nodes'][node].get('detail')}" for node in result["failed_nodes"])
+# Celery node name prefix (``-n <prefix>@%h`` in entrypoint.sh) -> what that process does.
+_WORKER_ROLES = {
+    "knowledge": "知识库处理",
+    "knowledge_ocr": "OCR",
+    "workflow": "工作流",
+    "celery": "通用任务",
+    "min_worker": "合并部署的后台进程",
+}
+
+
+def _worker_label(node: str, hosts: set[str]) -> str:
+    prefix, _, host = node.partition("@")
+    role = _WORKER_ROLES.get(prefix, prefix)
+    return f"{role}({host})" if len(hosts) > 1 else role
+
+
+def _unreachable_text(urls: dict[str, list[str]], result: dict) -> str:
+    """One line per address: who uses it and which background processes cannot open it."""
+    hosts = {node.partition("@")[2] for node in result["nodes"]}
+    lines, unexplained = [], []
+    for node in result["failed_nodes"]:
+        detail = str(result["nodes"][node].get("detail") or "")
+        if not any(f"{url} (" in detail for url in urls):
+            unexplained.append(f"{_worker_label(node, hosts)}: {detail}")
+    for url, users in urls.items():
+        nodes = [n for n in result["failed_nodes"] if f"{url} (" in str(result["nodes"][n].get("detail") or "")]
+        if nodes:
+            procs = "、".join(_worker_label(n, hosts) for n in nodes)
+            lines.append(f"{url}（{'、'.join(users)}在用）: 后台进程「{procs}」连不上")
+    return "；".join(lines + unexplained)
 
 
 @check("INF-030", "probe", needs=("INF-011",), timeout=40)
@@ -333,7 +367,7 @@ async def workers_reach_services(ctx):
     token = uuid.uuid4().hex
     key = worker_selfcheck.reach_urls_key(token)
     redis = await get_redis_client()
-    await redis.aset(key, urls, expiration=300)
+    await redis.aset(key, list(urls), expiration=300)
     try:
         result = await asyncio.to_thread(worker_selfcheck.broadcast_probe, "external_reach", PROBE_TIMEOUT, token)
     finally:
@@ -343,7 +377,8 @@ async def workers_reach_services(ctx):
     if result["failed_nodes"]:
         return Outcome(
             "fail",
-            f"这些 worker 节点访问不到外部服务: {_node_failures(result)}。请检查该节点的网络出口、DNS 和代理。",
+            f"{_unreachable_text(urls, result)}。不再使用的服务请在「模型」或「系统配置」里删掉；"
+            "要用的服务请运维让这些后台进程所在的服务器能访问该地址（检查网络出口、DNS 和代理）。",
             node=",".join(result["failed_nodes"]),
         )
     return Outcome("pass", f"{len(result['nodes'])} 个 worker 节点都能访问 {len(urls)} 个外部地址")

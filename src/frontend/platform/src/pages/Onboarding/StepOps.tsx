@@ -2,6 +2,7 @@ import { Button, toast } from "@bisheng/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { runEnvChecks, type InlineCheckResult } from "@/controllers/API/onboarding";
+import { copyText } from "@/utils";
 import { CheckRows, FAILED } from "./CheckRows";
 
 type Lamp = "ok" | "bad" | "none";
@@ -34,7 +35,8 @@ export function StepOps() {
 
     const handleCopy = async () => {
         try {
-            await navigator.clipboard.writeText(opsText(rows ?? []));
+            // copyText falls back to a hidden textarea: plain-http pages have no navigator.clipboard.
+            await copyText(opsText(rows ?? []));
             toast.show({ type: "success", message: t("ops.copied", { count: failed.length }) });
         } catch {
             toast.show({ type: "warning", message: t("ops.copyBlocked") });
