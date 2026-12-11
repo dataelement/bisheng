@@ -195,6 +195,27 @@ async def test_cloud_workbench_update_needs_manager_level_on_the_bound_workbench
     await gate(_manifest("workbench"), app)
 
 
+async def test_republishing_a_draft_that_never_went_online_is_gated_like_a_first_publish(monkeypatch):
+    """F009: a draft whose first attempt failed has no enterprise workbench bound to it, so the
+    manager check cannot apply; the owner (the entrance already checked edit + publish on the
+    application) needs the cloud menu, exactly as for the first publish."""
+    from bisheng.app_publish.domain.services import desktop_publish_service as module
+    from bisheng.common.errcode.app_publish import AppCloudWorkbenchPermissionError
+
+    actor = SimpleNamespace(user_id=31, tenant_id=2, user_name="editor", is_global_super=False)
+    app = SimpleNamespace(id="app-1", kind="workbench")
+    monkeypatch.setattr(module, "_is_administrator", AsyncMock(return_value=False))
+    monkeypatch.setattr(module, "_manages_bound_workbench", AsyncMock(return_value=None))
+    holds = AsyncMock(return_value=True)
+    monkeypatch.setattr(module, "_holds_cloud_menu", holds)
+    gate = module.cloud_workbench_gate(actor)
+    await gate(_manifest("workbench"), app)
+    holds.assert_awaited_once_with(actor)
+    holds.return_value = False
+    with pytest.raises(AppCloudWorkbenchPermissionError):
+        await gate(_manifest("workbench"), app)
+
+
 async def test_bound_workbench_manager_check_uses_the_market_decision(monkeypatch):
     from bisheng.app_publish.domain.services import desktop_publish_service as module
     from bisheng.dsh_market.domain import permission as market_permission
@@ -215,7 +236,8 @@ async def test_bound_workbench_manager_check_uses_the_market_decision(monkeypatc
     assert args[0].user_id == 31 and args[0].tenant_id == 2 and args[0].global_super is False
     decided.return_value = set()
     assert await module._manages_bound_workbench(actor, app) is False
-    assert await module._manages_bound_workbench(actor, SimpleNamespace(id="other")) is False
+    # Nothing bound (a draft that never went online): not a refusal, a different question.
+    assert await module._manages_bound_workbench(actor, SimpleNamespace(id="other")) is None
 
 
 async def test_desktop_app_repository_loads_the_app_for_progress_calls(monkeypatch):
