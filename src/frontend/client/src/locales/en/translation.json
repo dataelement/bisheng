@@ -3351,6 +3351,8 @@
     "output": "Output"
   },
   "platformAuth": {
+    "sessionChanged": "Your sign-in changed in another tab. Reload this page to continue.",
+    "reload": "Reload",
     "credentialsRequired": "Enter your account and password",
     "captchaRequired": "Enter the verification code",
     "loginFailed": "Sign-in failed",

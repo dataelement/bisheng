@@ -31,7 +31,7 @@ return { ...actual, notification: { ...actual.notification, open: Reflect.get(pr
 })
 vi.mock('i18next', () => ({ default: { t: (key: string) => key, exists: () => false } }))
 import './request'
-import { consumeLoginReturnTo, rememberDesktopLoginReturnTo } from '@/utils/loginReturnTo'
+import { getLoginReturnTo, rememberDesktopLoginReturnTo } from '@/utils/loginReturnTo'
 import { isDshRequestRejected } from './API/dsh'
 beforeEach(() => {
     captured.toast.mockClear()
@@ -82,6 +82,7 @@ describe('desktop login after an expired browser session', () => {
     it.each([[false, false], [false, true], [true, false], [true, true]])('preserves the authorization URL through 401; SSO=%s, previous session=%s', async (sso, hadSession) => {
         const origin = 'http://192.168.106.109:13001'
         const target = origin + '/desktop-login?auth_id=3fef33bd-3b9d-4f93-830a-87052298ef79'
+        sessionStorage.clear()
         const values = new Map<string, string>(hadSession ? [['UUR_INFO', '1']] : [])
         if (sso) values.set('THIRD_PARTY_LOGIN_URL', 'https://idp.example/login')
         vi.stubGlobal('localStorage', {
@@ -94,11 +95,13 @@ describe('desktop login after an expired browser session', () => {
         // Startup captures the URL before UserContext performs its first request.
         rememberDesktopLoginReturnTo()
         await expect(captured.failed!({ response: { status: 401 } })).rejects.toBeTruthy()
-        expect(currentLocation.href).toBe(sso ? 'https://idp.example/login' : hadSession ? '/' : target)
+        if (sso) expect(currentLocation.href).toBe('https://idp.example/login')
+        else if (hadSession) expect(new URL(currentLocation.href).searchParams.get('return_to')).toBe(target)
+        else expect(currentLocation.href).toBe(target)
         currentLocation.href = origin + '/'
         currentLocation.pathname = '/'
         // Both the local form and SSO landing use the same one-shot consumer.
-        expect(consumeLoginReturnTo()).toBe(target)
-        expect(consumeLoginReturnTo()).toBeNull()
+        expect(getLoginReturnTo()).toBe(target)
+        expect(getLoginReturnTo()).toBe(target)
     })
 })

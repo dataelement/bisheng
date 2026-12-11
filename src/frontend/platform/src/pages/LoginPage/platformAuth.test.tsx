@@ -7,7 +7,7 @@ vi.mock('@/controllers/API/user', () => ({ loginApi: mocks.login, getCaptchaApi:
 vi.mock('@/controllers/API/pro', () => ({ getSSOurlApi: () => Promise.resolve({}), ldapLoginApi: vi.fn() }));
 vi.mock('@/controllers/request', () => ({ showApiError: vi.fn(), platformAuth: { initialize: vi.fn() } }));
 vi.mock('@/contexts/locationContext', async () => ({ locationContext: (await import('react')).createContext({ appConfig: { isPro: false, register: false } }) }));
-vi.mock('@/utils/loginReturnTo', () => ({ consumeLoginReturnTo: mocks.returnTo }));
+vi.mock('@/utils/loginReturnTo', () => ({ getLoginReturnTo: mocks.returnTo }));
 vi.mock('@/utils/workspaceUrl', () => ({ getWorkspaceClientUrl: () => '/workspace/' }));
 vi.mock('./utils', () => ({ handleEncrypt: mocks.encrypt, handleLdapEncrypt: mocks.encrypt }));
 vi.mock('./loginBridge', () => ({ default: () => null }));

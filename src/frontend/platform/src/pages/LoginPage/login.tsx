@@ -16,7 +16,7 @@ import json from "../../../package.json";
 import { locationContext } from "@/contexts/locationContext";
 import { getSSOurlApi, ldapLoginApi } from "@/controllers/API/pro";
 import { getBrandAssetUrl } from "@/utils/brand";
-import { consumeLoginReturnTo } from "@/utils/loginReturnTo";
+import { getLoginReturnTo } from "@/utils/loginReturnTo";
 import { getWorkspaceClientUrl } from "@/utils/workspaceUrl";
 import { useLocation, useNavigate } from "react-router-dom";
 import { getCaptchaApi, loginApi } from "../../controllers/API/user";
@@ -266,10 +266,8 @@ export const LoginPage = ({ forceLocal = false }: LoginPageProps) => {
 
                 localStorage.removeItem("ws_token");
                 localStorage.setItem("isLogin", "1");
-                // A 401 anywhere in the two SPAs stores where the user was; come
-                // back to it. Validated + consumed in one place so this path and
-                // the SSO landing in App.tsx cannot drift apart.
-                const returnTo = consumeLoginReturnTo();
+                // The form and authenticated landing read the same tab-owned return URL.
+                const returnTo = getLoginReturnTo();
                 if (returnTo) {
                     location.href = returnTo;
                 } else {

@@ -8,3 +8,4 @@ export { BrowserAuthSession, isPlatformAuthPath, isAccessExpired, isDefinitiveAu
 export { AuthSessionError } from './authTypes';
 export type { AuthSessionMetadata, AuthTransport, AuthEnvironment, AuthEvent, PlatformLoginInput } from './authTypes';
 export { requestHostAuthRenewal } from './authCoordination';
+export { loginRedirectUrl, readLoginReturn, rememberLoginReturn, clearLoginReturn } from './loginReturn';

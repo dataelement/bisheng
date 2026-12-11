@@ -95,6 +95,7 @@ const scopeSnapshots = new WeakMap<object, number>();
 window.addEventListener('bisheng:management-scope-changed', () => window.location.reload());
 
 export async function prepareBrowserHeaders(method: string, url: string, headers?: object, baseURL?: string): Promise<Record<string, string>> {
+  platformAuth.assertCurrentSession();
   if (hasIndependentScope(headers) || !needsBrowserScope(method, url, window.location.origin, baseURL)) return {};
   if (browserScope.isPaused) {
     try {
@@ -111,6 +112,7 @@ export async function prepareBrowserHeaders(method: string, url: string, headers
     const response = await customAxios.post('/api/v1/admin/request-scope/bootstrap', undefined, {headers: tenant === undefined ? {} : {'X-Management-Tenant': String(tenant)}});
     return response.data.data;
   });
+  platformAuth.assertCurrentSession();
   const pinned = Object.entries(headers ?? {}).find(([name]) => name.toLowerCase() === 'x-management-tenant')?.[1];
   if (pinned != null && String(pinned) !== String(browserScope.tenant))
     throw Object.assign(new Error('management_scope_changed'), {status_code: 19704});
@@ -118,6 +120,7 @@ export async function prepareBrowserHeaders(method: string, url: string, headers
 }
 
 export function managementStreamUrl(url: string): string {
+  platformAuth.assertCurrentSession();
   const target = new URL(url, window.location.origin);
   if (!needsBrowserScope('GET', target.pathname, window.location.origin)) return url;
   if (browserScope.tenant === null) throw new Error('management_scope_unavailable');
@@ -125,16 +128,18 @@ export function managementStreamUrl(url: string): string {
 }
 
 platformAuth.subscribe(event => {
-  if (event?.type === 'logout' || event?.type === 'login') browserScope.reset();
+  if (!platformAuth.requiresReload && (event?.type === 'logout' || event?.type === 'login')) browserScope.reset();
 });
 
 customAxios.interceptors.request.use(async config => {
   if (config.platformAuthTransport || isPlatformAuthPath(config.url || '')) return config;
+  platformAuth.assertCurrentSession();
   if (!hasIndependentScope(config.headers) && (needsBrowserScope(config.method || 'GET', config.url || '', window.location.origin, config.baseURL) || (config.url || '').includes('/user/info'))) {
     await platformAuth.settled();
   }
   const independent = (config as typeof config & ErrorOptions).managementContext === 'independent';
   const headers = independent ? {} : await prepareBrowserHeaders(config.method || 'GET', config.url || '', config.headers, config.baseURL);
+  platformAuth.assertCurrentSession();
   for (const [name, value] of Object.entries(headers)) config.headers.set(name, value);
   if (headers['X-Management-Tenant'] && browserScope.tenant !== null) scopeSnapshots.set(config, browserScope.tenant);
   return config;
@@ -320,6 +325,7 @@ const responsePresentation = new WeakMap<object, ErrorPresentation>();
 customAxios.interceptors.response.use(
   async (response) => {
     if (response.config?.platformAuthTransport) return response;
+    platformAuth.assertCurrentSession();
     if (logoutRequest && (isAccessExpired(response.data) || isDefinitiveAuthFailure(response.data))) {
       responsePresentation.set(response, 'global');
       return Promise.reject(await normalizeRequestFailure(response.data, response));
@@ -418,6 +424,7 @@ customAxios.interceptors.response.use(
   },
   async (error) => {
     if (error?.config?.platformAuthTransport || error instanceof AuthSessionError) return Promise.reject(error);
+    platformAuth.assertCurrentSession();
     if (logoutRequest && error?.response?.status === 401) {
       // Revocation owns navigation; old requests must not abandon its auth lock.
       responsePresentation.set(error.response, 'global');
@@ -543,6 +550,7 @@ async function normalizeRequestFailure(cause, response?) {
 customAxios.interceptors.response.use(
   async (response) => {
     if (response.config?.platformAuthTransport) return response;
+    platformAuth.assertCurrentSession();
     const envelope = (await decodeErrorEnvelope(response.data)) ?? response.data;
     if (!isErrorEnvelope(envelope) || envelope.status_code === 200) return response;
     return Promise.reject(await normalizeRequestFailure(envelope, response));

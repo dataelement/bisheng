@@ -229,6 +229,8 @@ WebView consume 的 ticket 不承载 Access Token；响应 `Referrer-Policy:no-r
 - 待绑定 WEB Session 除 session/bootstrap/logout 之外不允许业务准入；过300秒不能继续换长期刷新凭证。首代随机材料由平台绑定用途密钥确定性生成，数据库只存摘要；重试仅在同一窗口、同一Session、首代仍 ACTIVE 时返回同一值。已轮换后不得重新初始化；返回409 `web_binding_completed`，客户端先尝试已有 Refresh Cookie，缺失则重新认证，不能靠旧 Access 重置刷新链。绑定成功后SDK写Session选择标记。保留网关首次落地Cookie至其自然到期，不在异步绑定响应中删除固定名Cookie，以免迟到删除影响另一场新网关登录；BOUND Token不能再次走PENDING例外。
 - 账号切换／退出使用客户端epoch与存储generation；旧响应不得更新当前选择标记或原生安全存储。网页认证变更在同源跨标签锁内串行化；切账号先撤销旧Session再登录新账号，不能保留可被选择的旧账号凭据。刷新响应只写自己sid命名的Cookie，不依赖AbortController保证服务端无副作用。清理Cookie只按所属sid，后台通知不能把新账号Cookie一起删掉；孤立Cookie在过期/重登清理，不据它自动恢复旧登录。
 - 浏览器协调使用同源 Web Locks；不可用时以 IndexedDB 原子租约（含 fencing generation、到期和持有者）协调并用 BroadcastChannel 通知，服务端幂等恢复兜底。只用 BroadcastChannel 发送“我要刷新”不构成互斥。协调模块不依赖任一 SPA store。
+- 登录返回地址由当前登录页 URL 的 `return_to` 携带，只接受同源、无用户信息的唯一目标；不再读取共享 localStorage 的返回地址。SSO 可能丢弃 query，另在当前标签页 sessionStorage 保存最长 10 分钟的 fallback；显式无效 URL 参数不能退回 fallback。只有登录落地页使用该地址，其余业务页面不消费、不跳转。
+- 其他标签页登录／退出时，两套 SPA 保留当前身份、页面和草稿，暂停交互并显示刷新提示，等待用户主动刷新。认证控制器通过通知及选择 Cookie 检查标记 `requiresReload`，阻止后续业务请求、刷新与退出，避免旧页用新账号提交或清除新会话；在途响应不能触发身份清理。当前标签页主动登录／退出仍沿原身份及缓存更新流程。既有服务端会话、权限校验与跨标签互斥保持不变。
 
 ### 6.5 事务、刷新与撤销
 
@@ -410,3 +412,7 @@ Client 的退出入口先进入 `signingOut`，卸载业务页面及其查询订
 ### 2026-12-02 Desktop 内嵌聊天热修复
 
 `validate_web_session` 与原生 `desktop_principal` 使用相同的会话类型分支：新平台 Desktop 绑定 `DesktopPlatformActivity`，旧 DSH 绑定 `DshSessionActivity`。普通查询不计业务活动；聊天在原凭证校验通过后仅续期当前设备，撤销后的 Cookie 仍拒绝。回归 `test/dsh/test_web_session_platform_activity.py` 保留真实 JWT、SQL 会话仓储、Cookie 换证和 `ScopedEndpoint` 准入；省略统一准入层会遗漏线上 403 的异常映射。
+
+### 2026-12-11 登录返回地址与其他标签页热修复
+
+109 DSH 的旧标签页曾抢先消费共享返回地址，导致原登录页未回到客户端授权。改为 URL 携带返回目标、SSO 使用当前标签页临时 fallback，其他标签页只提示主动刷新并暂停业务请求。若未来改为多账号同时操作，需重新设计服务端会话选择与每页请求凭证，不能直接恢复广播后的自动身份切换。

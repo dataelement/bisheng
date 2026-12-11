@@ -42,7 +42,7 @@ platform_auth:
 - `/logout`先清非秘密选择标记；logout/logout-all及其CSRF恢复可用`X-Platform-Session`选中原HttpOnly Cookie，仍需同源+CSRF；重复请求无副作用。`/logout-all`只撤销新平台会话。
 - `/session`明确拒绝后，两SPA不得再用兼容`/user/info`恢复身份。无平台Session/选择标记的普通旧Cookie退出走现有`/user/logout`清理，不请求不存在的平台CSRF；服务端撤销未确认时仍清理本地状态并跳转有效登录入口。
 - 网关入口凭证永久`bootstrap_only`，不能因绑定成功变成业务Token。绑定幂等受300秒窗口及未消费首代限制（含服务端已BOUND但响应全丢的恢复）；新旧顺序由数据库私有发行序判断；迟到绑定响应不能清掉另一场网关登录的固定名Cookie。
-- Cookie按sid命名；物理保留期由cookie_retention_seconds按会话策略计算，默认121天，自定义TTL不会被硬编码截短；刷新响应不写全局选择标记。两SPA共用锁与认证控制器，Platform保持Zustand、Client保持Recoil；跨标签身份变更清理查询缓存，但不清无关偏好。
+- Cookie按sid命名；物理保留期由cookie_retention_seconds按会话策略计算，默认121天，自定义TTL不会被硬编码截短；刷新响应不写全局选择标记。两SPA共用锁与认证控制器，Platform保持Zustand、Client保持Recoil；本标签页登录／退出仍清理查询缓存，其他标签页身份变更则保留页面并提示主动刷新，刷新前拦截业务请求。
 - `/web-session`交付60秒单次票据和实际host子sid，consume固定303。子sid只持Access，依赖原生parent；不将原生AT注入Cookie。真实业务顺延parent，刷新/心跳/启动读取不顺延。
 - 旧DSH Token仍保持专用typ/aud及原TTL，平台30天不会放宽旧DSH codec。旧DSH轮换适配共享无IO状态决策；第三方OAuth的凭证、scope、刷新和撤销不改。
 

@@ -1,23 +1,5 @@
+import { loginRedirectUrl } from '@bisheng/api-client';
 import { getPlatformAdminPanelUrl } from './platformAdminUrl';
-
-/**
- * Single implementation of "send this browser to the login page, and bring it
- * back here afterwards".
- *
- * Used by the 401 response interceptor (`~/api/request.ts`) and by the
- * `RequireLogin` route guard. Keeping both on this function is deliberate: two
- * hand-rolled copies drifted before (the interceptor stored only
- * `location.pathname`, losing query and hash).
- *
- * CROSS-APP CONTRACT — the two localStorage keys below are read by the
- * *platform* app after a successful login:
- *   - `src/frontend/platform/src/utils/loginReturnTo.ts` (validate + consume)
- *   - consumed from the local login form and from the authenticated landing
- *     (SSO callbacks never touch the local form).
- * Rename them in both apps or not at all.
- */
-export const LOGIN_PATHNAME_KEY = 'LOGIN_PATHNAME';
-export const LOGIN_PATHNAME_AT_KEY = 'LOGIN_PATHNAME_AT';
 
 /** Auth-state sentinel dropped on the way out, mirroring the 401 interceptor. */
 const AUTH_STATE_KEY = 'bs:auth-state';
@@ -37,27 +19,6 @@ export function buildReturnTo(): string {
   return `${location.pathname}${location.search}${location.hash}`;
 }
 
-/**
- * Persist where to come back to. Stored as an ABSOLUTE, same-origin URL: the
- * platform app performs the return navigation, so a bare path would resolve
- * against the *platform* origin — wrong whenever the two apps are not
- * co-served (local dev is :4001 vs :3001).
- */
-function rememberReturnTo(returnTo: string): void {
-  try {
-    const absolute = new URL(returnTo, location.origin);
-    if (absolute.origin !== location.origin) {
-      // Never persist a foreign origin — that would turn the post-login
-      // navigation into an open redirect.
-      return;
-    }
-    localStorage.setItem(LOGIN_PATHNAME_KEY, absolute.href);
-    localStorage.setItem(LOGIN_PATHNAME_AT_KEY, String(Date.now()));
-  } catch {
-    /* storage disabled / quota — losing the return path is not fatal */
-  }
-}
-
 /** Where the login form lives: the IdP when SSO is configured, else the platform app. */
 export function getLoginUrl(): string {
   try {
@@ -68,7 +29,9 @@ export function getLoginUrl(): string {
   } catch {
     /* ignore storage errors and fall through to the platform login */
   }
-  return getPlatformAdminPanelUrl();
+  const url = new URL(getPlatformAdminPanelUrl());
+  if (url.pathname.endsWith('/admin')) url.pathname = url.pathname.slice(0, -5);
+  return url.href;
 }
 
 /**
@@ -101,8 +64,7 @@ export function redirectToLogin(
     /* ignore storage errors */
   }
 
-  rememberReturnTo(returnTo);
-  location.href = getLoginUrl();
+  location.href = loginRedirectUrl(getLoginUrl(), new URL(returnTo, location.origin).href);
 }
 
 /** Test-only: reset the one-shot guard between cases. */

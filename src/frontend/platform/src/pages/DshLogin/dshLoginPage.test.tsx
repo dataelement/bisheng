@@ -4,7 +4,7 @@ import { createContext } from 'react'
 import english from '../../../public/locales/en-US/bs.json'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DshLogin } from './index'
-import { consumeLoginReturnTo } from '@/utils/loginReturnTo'
+
 import { getDshBrowserConfig } from '@/controllers/API/dshSettings'
 import request from '@/controllers/request'
 import { authorizeDsh, denyDsh } from '@/controllers/API/dsh'
@@ -36,6 +36,7 @@ function renderPage() {
 beforeEach(() => {
     vi.mocked(getDshBrowserConfig).mockResolvedValue({ management_enabled: true, enabled: true, download_url: null, launch_url: 'dsh-desktop://login' })
     vi.mocked(request.get).mockResolvedValue({ department_name: null })
+    sessionStorage.clear()
     assign.mockClear()
     vi.mocked(authorizeDsh).mockClear()
     identity.user = null
@@ -63,8 +64,7 @@ describe('desktop HTTP login entry', () => {
         expect(screen.queryByText(english.dsh.unavailable)).toBeNull()
         expect(screen.queryByRole('button', { name: english.dsh.authorize })).toBeNull()
         fireEvent.click(screen.getByRole('button', { name: english.dsh.login }))
-        expect(assign).toHaveBeenCalledWith('/')
-        expect(consumeLoginReturnTo()).toBe(target)
+        expect(new URL(assign.mock.calls[0][0]).searchParams.get('return_to')).toBe(target)
         expect(authorizeDsh).not.toHaveBeenCalled()
     })
 
@@ -87,8 +87,7 @@ describe('desktop HTTP login entry', () => {
         vi.stubGlobal('location', { origin, pathname: '/desktop-login', href: origin + '/desktop-login' + search, search, assign })
         renderPage()
         fireEvent.click(await screen.findByRole('button', { name: english.dsh.login }))
-        expect(assign).toHaveBeenCalledWith('/')
-        expect(consumeLoginReturnTo()).toBe(origin + '/desktop-login' + search)
+        expect(new URL(assign.mock.calls[0][0]).searchParams.get('return_to')).toBe(origin + '/desktop-login' + search)
     })
     it('allows launching Desktop with the HTTP platform address', async () => {
         vi.stubGlobal('location', { origin, pathname: '/desktop-login', href: origin + '/desktop-login', search: '', assign })

@@ -31,6 +31,7 @@ function metadata(value: unknown): AuthSessionMetadata {
 export class BrowserAuthSession {
   snapshot: AuthSessionMetadata | null = null;
   hostPending = false;
+  requiresReload = false;
   private epoch = 0;
   private initialized = false;
   private initialization?: Promise<AuthSessionMetadata | null>;
@@ -44,12 +45,21 @@ export class BrowserAuthSession {
       const selected = environment.selectedSession();
       if (event.type === 'login' && event.session !== selected) return;
       if (event.type === 'logout' && selected && event.session !== selected) return;
+      if (event.type === 'login' && event.session === this.snapshot?.session_id) return;
       this.epoch++;
-      this.snapshot = null;
-      this.hostPending = false;
-      this.initialized = event.type === 'logout';
+      this.requiresReload = true;
       this.emit(event);
     });
+  }
+  /** Keep the rendered identity until an explicit reload; never submit as another tab's account. */
+  assertCurrentSession(): void {
+    const selected = this.environment.selectedSession();
+    if (!this.requiresReload && this.snapshot?.refresh_mode === 'cookie' && selected !== this.snapshot.session_id) {
+      this.epoch++;
+      this.requiresReload = true;
+      this.emit({ type: selected ? 'login' : 'logout', session: selected });
+    }
+    if (this.requiresReload) throw new AuthSessionError(409, 10658, 'session_changed', false);
   }
   subscribe(listener: (event?: AuthEvent) => void): () => void {
     this.listeners.add(listener);
@@ -97,9 +107,14 @@ export class BrowserAuthSession {
     this.environment.publish(event);
   }
   /** Existing initialization is awaited by transports; providers own startup. */
-  async settled(): Promise<void> { await this.initialization; }
+  async settled(): Promise<void> {
+    this.assertCurrentSession();
+    await this.initialization;
+    this.assertCurrentSession();
+  }
   /** Always called on startup, before any identity-dependent query. */
   initialize(force = false): Promise<AuthSessionMetadata | null> {
+    try { this.assertCurrentSession(); } catch (cause) { return Promise.reject(cause); }
     if (!force && this.initialized) return Promise.resolve(this.snapshot);
     this.initialization ??= this.environment.lock(async isCurrent => {
       const epoch = this.epoch;
@@ -153,6 +168,7 @@ export class BrowserAuthSession {
     });
   }
   refresh(force = false): Promise<boolean> {
+    try { this.assertCurrentSession(); } catch (cause) { return Promise.reject(cause); }
     if (this.hostPending || this.snapshot?.refresh_mode === 'host') return Promise.resolve(false);
     const observedExpiry = this.snapshot?.access_expires_at;
     this.refreshing ??= this.environment.lock(async isCurrent => {
@@ -188,6 +204,7 @@ export class BrowserAuthSession {
     return this.refreshing;
   }
   async logout(all = false): Promise<void> {
+    this.assertCurrentSession();
     ++this.epoch;
     this.hostPending = false;
     const previous = this.environment.selectedSession();
@@ -219,7 +236,7 @@ export class BrowserAuthSession {
   }
   /** Refresh can extend Access after real activity; it never counts as activity. */
   noteBusinessActivity(): void {
-    if (!this.snapshot || this.snapshot.refresh_mode !== 'cookie') return;
+    if (this.requiresReload || !this.snapshot || this.snapshot.refresh_mode !== 'cookie') return;
     const now = this.environment.now();
     if (now - this.lastActivityRefresh < 86400000 && Date.parse(this.snapshot.access_expires_at) - now > EARLY_REFRESH_MS) return;
     this.lastActivityRefresh = now;

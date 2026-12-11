@@ -9,10 +9,11 @@ const session = (id = 'a'.repeat(32), changes: Partial<AuthSessionMetadata> = {}
 });
 function fixture(transport: AuthTransport) {
   let selected: string | null = null;
+  let receive: Parameters<AuthEnvironment['subscribe']>[0] | undefined;
   const environment: AuthEnvironment = { selectSession: vi.fn(value => { selected = value; }),
-    selectedSession: () => selected, clearLegacyAuth: vi.fn(), publish: vi.fn(), subscribe: () => () => {},
+    selectedSession: () => selected, clearLegacyAuth: vi.fn(), publish: vi.fn(), subscribe: listener => { receive = listener; return () => {}; },
     lock: async callback => callback(() => true), now: () => Date.parse('2029-01-01T00:00:00Z') };
-  return { auth: new BrowserAuthSession(transport, environment), environment };
+  return { auth: new BrowserAuthSession(transport, environment), environment, receive: (event: Parameters<AuthEnvironment['publish']>[0]) => receive?.(event) };
 }
 const ok = (data: unknown) => ({ status: 200, data: { status_code: 200, data } });
 const failure = (code = 10651, status = 401) => ({ status,
@@ -235,7 +236,7 @@ it('accepts replacement host credentials after a cold start without attempting c
   expect(environment.clearLegacyAuth).not.toHaveBeenCalled();
 });
 afterEach(() => { vi.unstubAllGlobals(); });
-it('broadcasts a gateway account switch after binding so other SPA tabs reload identity', async () => {
+it('broadcasts a gateway account switch after binding to notify other SPA tabs', async () => {
   const transport = vi.fn<AuthTransport>().mockResolvedValueOnce(ok(session(undefined, { delivery_state: 'PENDING_WEB_BIND' })))
     .mockResolvedValueOnce(ok(session()));
   const { auth, environment } = fixture(transport);
@@ -269,4 +270,73 @@ it.each([undefined, 10454400, 13046400])('writes the matching hint Max-Age for d
   expect(document.cookie).toContain('; Secure');
   environment.selectSession(null, retention);
   expect(document.cookie).toContain('Max-Age=0');
+});
+
+
+it('keeps the old tab identity and requires reload after another tab signs in', async () => {
+  const transport = vi.fn<AuthTransport>().mockResolvedValue(ok(session()));
+  const { auth, environment, receive } = fixture(transport);
+  await auth.initialize();
+  const listener = vi.fn();
+  auth.subscribe(listener);
+  environment.selectSession('b'.repeat(32));
+  receive({ type: 'login', session: 'b'.repeat(32) });
+  expect(auth.snapshot?.session_id).toBe('a'.repeat(32));
+  expect(auth.requiresReload).toBe(true);
+  await expect(auth.settled()).rejects.toMatchObject({ reason: 'session_changed' });
+  await expect(auth.initialize(true)).rejects.toMatchObject({ reason: 'session_changed' });
+  await expect(auth.refresh()).rejects.toMatchObject({ reason: 'session_changed' });
+  await expect(auth.logout()).rejects.toMatchObject({ reason: 'session_changed' });
+  expect(transport).toHaveBeenCalledTimes(1);
+  expect(environment.selectedSession()).toBe('b'.repeat(32));
+  expect(environment.clearLegacyAuth).not.toHaveBeenCalled();
+  expect(listener).toHaveBeenCalledOnce();
+});
+
+it('detects a shared cookie change before a request even if the broadcast is missed', async () => {
+  const transport = vi.fn<AuthTransport>().mockResolvedValue(ok(session()));
+  const { auth, environment } = fixture(transport);
+  await auth.initialize();
+  environment.selectSession('b'.repeat(32));
+  expect(() => auth.assertCurrentSession()).toThrow('session_changed');
+  expect(auth.snapshot?.session_id).toBe('a'.repeat(32));
+  expect(transport).toHaveBeenCalledTimes(1);
+});
+
+it('does not interrupt a tab when another tab confirms the same session', async () => {
+  const { auth, receive } = fixture(vi.fn<AuthTransport>().mockResolvedValue(ok(session())));
+  await auth.initialize();
+  receive({ type: 'login', session: 'a'.repeat(32) });
+  expect(auth.requiresReload).toBe(false);
+  await expect(auth.settled()).resolves.toBeUndefined();
+});
+
+it('keeps the rendered identity after a remote logout without restoring its session', async () => {
+  const transport = vi.fn<AuthTransport>().mockResolvedValue(ok(session()));
+  const { auth, environment, receive } = fixture(transport);
+  await auth.initialize();
+  environment.selectSession(null);
+  receive({ type: 'logout', session: 'a'.repeat(32) });
+  expect(auth.snapshot?.session_id).toBe('a'.repeat(32));
+  await expect(auth.refresh()).rejects.toMatchObject({ reason: 'session_changed' });
+  expect(environment.selectedSession()).toBeNull();
+  expect(transport).toHaveBeenCalledTimes(1);
+});
+
+it('discards an in-flight refresh after another tab changes the selected account', async () => {
+  let finish: ((value: ReturnType<typeof ok>) => void) | undefined;
+  const transport = vi.fn<AuthTransport>().mockResolvedValueOnce(ok(session()))
+    .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const { auth, environment, receive } = fixture(transport);
+  await auth.initialize();
+  const refresh = auth.refresh();
+  await vi.waitFor(() => expect(finish).toBeDefined());
+  environment.selectSession('b'.repeat(32));
+  receive({ type: 'login', session: 'b'.repeat(32) });
+  finish?.(ok(session()));
+  await expect(refresh).resolves.toBe(false);
+  expect(auth.snapshot?.session_id).toBe('a'.repeat(32));
+  expect(environment.selectedSession()).toBe('b'.repeat(32));
+  expect(auth.requiresReload).toBe(true);
+  expect(transport).toHaveBeenCalledTimes(2);
 });

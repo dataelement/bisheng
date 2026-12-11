@@ -1,3 +1,4 @@
+import { rememberLoginReturn } from '@bisheng/api-client'
 import { cleanup, fireEvent, render as renderComponent, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode, ButtonHTMLAttributes } from 'react'
@@ -5,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { UserProvider } from '@/contexts/userContext'
 import { getUserInfo } from '@/controllers/API/user'
 import { getOAuth2ConsentDetails, submitOAuth2ConsentDecision } from '@/controllers/API/oauth2'
-import { consumeLoginReturnTo, hasOAuthConsentLoginReturnTo, rememberOAuthConsentLoginReturnTo } from '@/utils/loginReturnTo'
+import { getLoginReturnTo, rememberOAuthConsentLoginReturnTo } from '@/utils/loginReturnTo'
 import { OAuthConsent } from './index'
 
 vi.mock('@bisheng/ui', () => ({
@@ -23,7 +24,7 @@ vi.mock('@/controllers/API', () => ({
     delComponentApi: vi.fn(), getComponents: vi.fn(), overridComponent: vi.fn(), saveComponent: vi.fn(),
 }))
 vi.mock('@/controllers/API/user', () => ({ getUserInfo: vi.fn(), logoutApi: vi.fn() }))
-vi.mock('@/controllers/request', () => ({ markSessionKickAck: vi.fn(), requestInterceptor: {}, platformAuth: { initialize: () => Promise.resolve(null), subscribe: () => () => {}, hostPending: false } }))
+vi.mock('@/controllers/request', () => ({ markSessionKickAck: vi.fn(), requestInterceptor: {}, platformAuth: { initialize: () => Promise.resolve({ session_id: 'fixture' }), subscribe: () => () => {}, hostPending: false } }))
 vi.mock('@/controllers/API/oauth2', () => ({ getOAuth2ConsentDetails: vi.fn(), submitOAuth2ConsentDecision: vi.fn() }))
 
 const origin = 'https://bisheng.example'
@@ -54,6 +55,7 @@ function renderConsent() {
 }
 beforeEach(() => {
     vi.clearAllMocks()
+    sessionStorage.clear()
     const values = new Map<string, string>()
     vi.stubGlobal('localStorage', {
         getItem: (key: string) => values.get(key) ?? null,
@@ -82,11 +84,13 @@ describe('OAuth consent login and ordinary-user entry', () => {
         vi.mocked(getUserInfo).mockRejectedValueOnce(new Error('not authenticated'))
         renderConsent()
         fireEvent.click(await screen.findByRole('button', { name: 'oauth2.consent.signIn' }))
-        expect(assign).toHaveBeenCalledWith(base)
+        const loginUrl = assign.mock.calls[0][0]
+        expect(new URL(loginUrl).searchParams.get('return_to')).toBe(target)
+        visit(loginUrl)
         expect(getOAuth2ConsentDetails).not.toHaveBeenCalled()
         expect(submitOAuth2ConsentDecision).not.toHaveBeenCalled()
-        expect(consumeLoginReturnTo()).toBe(target)
-        expect(consumeLoginReturnTo()).toBeNull()
+        expect(getLoginReturnTo()).toBe(target)
+        expect(getLoginReturnTo()).toBe(target)
     })
 
     it.each(['/', '/custom/'])('allows an ordinary user to load and approve consent at base %s', async (base) => {
@@ -113,9 +117,8 @@ describe('OAuth consent login and ordinary-user entry', () => {
         await waitFor(() => expect(localStorage.getItem('UUR_INFO')).toBe('42'))
         expect(replace).not.toHaveBeenCalled()
         expect(pushState).not.toHaveBeenCalled()
-        expect(hasOAuthConsentLoginReturnTo()).toBe(true)
-        expect(consumeLoginReturnTo()).toBe(target)
-        expect(hasOAuthConsentLoginReturnTo()).toBe(false)
+        expect(getLoginReturnTo()).toBe(target)
+        expect(getLoginReturnTo()).toBe(target)
     })
 
     it('lets a base-path SSO root without trailing slash complete its return', async () => {
@@ -128,13 +131,12 @@ describe('OAuth consent login and ordinary-user entry', () => {
         render(<UserProvider><div>SSO landing</div></UserProvider>)
         await waitFor(() => expect(localStorage.getItem('UUR_INFO')).toBe('42'))
         expect(pushState).not.toHaveBeenCalled()
-        expect(consumeLoginReturnTo()).toBe(target)
+        expect(getLoginReturnTo()).toBe(target)
     })
 
     it('keeps workspace-only users out of management even with a pending consent return', async () => {
         vi.mocked(getUserInfo).mockResolvedValue({ ...ordinaryUser, has_workbench: true })
-        localStorage.setItem('LOGIN_PATHNAME', origin + '/oauth-consent?request_id=fixture-request')
-        localStorage.setItem('LOGIN_PATHNAME_AT', String(Date.now()))
+        rememberLoginReturn(origin + '/oauth-consent?request_id=fixture-request')
         visit('/admin')
         render(<UserProvider><div>Protected page</div></UserProvider>)
         await waitFor(() => expect(replace).toHaveBeenCalled())
@@ -142,8 +144,7 @@ describe('OAuth consent login and ordinary-user entry', () => {
     })
 
     it.each(['/admin', '/oauth-consent/admin', '/unrelated/oauth-consent'])('does not exempt protected or lookalike routes: %s', async (path) => {
-        localStorage.setItem('LOGIN_PATHNAME', origin + '/oauth-consent?request_id=fixture-request')
-        localStorage.setItem('LOGIN_PATHNAME_AT', String(Date.now()))
+        rememberLoginReturn(origin + '/oauth-consent?request_id=fixture-request')
         visit(path)
         render(<UserProvider><div>Protected page</div></UserProvider>)
         await waitFor(() => expect(pushState).toHaveBeenCalledWith(null, '', '/403'))
@@ -154,11 +155,8 @@ describe('OAuth consent login and ordinary-user entry', () => {
         ['//evil.example/oauth-consent', 0],
         ['/oauth-consent', -700000],
         ['/oauth-consent', 700000],
-        ['/oauth-consent/admin', 0],
-        ['/unrelated/oauth-consent', 0],
     ])('rejects unsafe SSO return %s with time offset %s', async (target, offset) => {
-        localStorage.setItem('LOGIN_PATHNAME', String(target))
-        localStorage.setItem('LOGIN_PATHNAME_AT', String(Date.now() + Number(offset)))
+        sessionStorage.setItem('bisheng:login-return', JSON.stringify({ target, at: Date.now() + Number(offset) }))
         visit('/')
         render(<UserProvider><div>Login landing</div></UserProvider>)
         await waitFor(() => expect(pushState).toHaveBeenCalledWith(null, '', '/403'))

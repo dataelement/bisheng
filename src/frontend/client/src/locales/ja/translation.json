@@ -3275,6 +3275,8 @@
     "output": "出力"
   },
   "platformAuth": {
+    "sessionChanged": "別のタブでログイン状態が変更されました。続行するには、このページを再読み込みしてください。",
+    "reload": "再読み込み",
     "credentialsRequired": "アカウントとパスワードを入力してください",
     "captchaRequired": "確認コードを入力してください",
     "loginFailed": "ログインに失敗しました",
