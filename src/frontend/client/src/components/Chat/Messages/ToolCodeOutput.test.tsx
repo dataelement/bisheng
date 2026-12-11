@@ -68,3 +68,50 @@ describe('text helpers', () => {
         expect(toolCallOutputText([1])).toBe('[\n  1\n]');
     });
 });
+
+describe("web search without structured source cards", () => {
+  it.each([
+    "Weather today: sunny",
+    JSON.stringify("Weather today: sunny"),
+    { response: { answer: "Weather today: sunny" } },
+    [{ text: "Weather today: sunny" }],
+  ])("can expand the actual output: %j", (results) => {
+    render(
+      <ToolCallDisplay
+        toolCall={call({
+          tool_name: "web_search",
+          tool_type: "web",
+          args: { query: "Weather today" },
+          results,
+        })}
+      />,
+    );
+    const button = screen
+      .getByText("com_tools_state_web_search_done")
+      .closest("button") as HTMLButtonElement;
+    expect(button).not.toBeDisabled();
+    expect(screen.getByText("runTool.output")).toBeInTheDocument();
+    expect(screen.getByText(/Weather today: sunny/)).toBeInTheDocument();
+    fireEvent.click(button);
+    expect(screen.queryByText("runTool.output")).toBeNull();
+    fireEvent.click(button);
+    expect(screen.getByText("runTool.output")).toBeInTheDocument();
+  });
+
+  it("keeps structured results as website links", () => {
+    render(
+      <ToolCallDisplay
+        toolCall={call({
+          tool_name: "web_search",
+          tool_type: "web",
+          results: [{ title: "Weather", url: "https://example.com/weather" }],
+        })}
+      />,
+    );
+    expect(screen.getByRole("link", { name: "Weather" })).toHaveAttribute(
+      "href",
+      "https://example.com/weather",
+    );
+    expect(screen.queryByText("runTool.output")).toBeNull();
+  });
+});

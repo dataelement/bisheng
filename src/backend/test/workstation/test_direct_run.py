@@ -12,6 +12,7 @@ the watcher's sleep are fakes.
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 from types import SimpleNamespace
 from typing import Any
@@ -292,6 +293,57 @@ async def test_run_writes_events(make_env):
     assert [e["type"] for e in env.hook_events][-1] == "run_finished"
     assert all(e["run_id"] == ctx.run_id for e in env.hook_events)
     assert (await env.state()).status == rl.STATUS_IDLE
+
+
+@pytest.mark.parametrize("response_kind", ["list", "envelope", "raw"])
+async def test_long_web_results_remain_expandable_in_stream_and_history(make_env, monkeypatch, response_kind):
+    from bisheng.citation.domain.services.citation_prompt_helper import CitationRegistryCollector
+    from bisheng.workstation.domain.services.chat_service import DailyChatCitationToolWrapper, _parse_tool_results
+
+    results = [{"title": "北京天气", "url": "https://example.com/weather", "snippet": "天气" * 50000}]
+    payload = results
+    if response_kind == "envelope":
+        payload = {"response": {"answer": "晴"}, "web_results": results}
+    elif response_kind == "raw":
+        payload = "Weather today: sunny. " * 5000
+    output = json.dumps(payload, ensure_ascii=False)
+
+    @tool
+    def web_search(query: str) -> str:
+        """Search the web."""
+        return output
+
+    # Citation allocation is external; the real wrapper and graph still run.
+    monkeypatch.setattr(
+        DailyChatCitationToolWrapper, "_aappend_web_citation", AsyncMock(side_effect=lambda result: result)
+    )
+    wrapped = DailyChatCitationToolWrapper.wrap(web_search, CitationRegistryCollector())
+    env = make_env([_call("web_search", {"query": "北京天气"}, "web-1"), AIMessage(content="晴")], tools=[wrapped])
+    outcome = await env.run(await env.submit("北京天气"))
+    assert outcome.status == "finished"
+
+    def web_end(events):
+        return next(
+            event["data"]
+            for event in events
+            if event["type"] == "tool_call"
+            and event["data"]["name"] == "web_search"
+            and event["data"]["status"] == "end"
+        )
+
+    live = web_end(await env.events())
+    history = web_end(env.hook_events)
+    if response_kind == "raw":
+        assert json.loads(live["output"]) == payload
+        assert _parse_tool_results(history["output"], "web_search") == payload
+    else:
+        assert json.loads(live["output"]) == [{"title": "北京天气", "url": "https://example.com/weather"}]
+        assert len(live["output"]) < 8000
+        assert _parse_tool_results(history["output"], "web_search") == results
+    # Model budgeting may offload the result; the UI keeps the full artifact.
+    model_result = next(message for message in env.model.inputs[-1] if isinstance(message, ToolMessage))
+    assert model_result.artifact == output
+    assert model_result.content != output
 
 
 async def test_heartbeat_renews(make_env):

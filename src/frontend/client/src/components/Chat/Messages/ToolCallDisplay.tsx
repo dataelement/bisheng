@@ -73,6 +73,8 @@ function parseResults(raw: any): any[] {
     if (typeof raw === "string") {
         try {
             const p = JSON.parse(raw);
+            // A raw text response is output, not a website title.
+            if (typeof p === "string") return [{ text: p }];
             return Array.isArray(p) ? p : [p];
         } catch {
             return [{ text: raw }];
@@ -358,9 +360,10 @@ const RegularToolCall: FC<ToolCallDisplayProps> = ({ toolCall: storedCall, showC
     })();
     const style = variantStyles[variant];
     // Panel only renders when there is actual content: errors, or finished
-    // knowledge/web variants with results. Inflight no longer surfaces raw
-    // args JSON, so the panel would otherwise be an empty gap.
-    const hasCodeOutput = variant === "tool" && hasToolCodeOutput(toolCall);
+    // knowledge/web variants with results. Web responses without source cards
+    // use the existing parameters/output panel for their actual response.
+    const hasCodeOutput =
+        (variant === "tool" || (variant === "web" && resultCount === 0)) && hasToolCodeOutput(toolCall);
     const hasDetails =
         !!toolCall.error ||
         hasCodeOutput ||

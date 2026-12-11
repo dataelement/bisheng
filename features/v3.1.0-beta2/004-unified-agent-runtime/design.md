@@ -429,6 +429,12 @@
 
 ---
 
+### 联网搜索详情适配（2026-12-10）
+
+直接回答的网页工具结果使用 `content_and_artifact` 保留完整展示数据，模型侧仍可按预算转存内容。实时事件从完整结果提取网页卡片需要的 `title/name/url/source`，不再从截断 JSON 解析来源；没有来源卡片的原始响应保持完整，由前端复用参数/输出面板展示。其他工具保持 8000 字符的实时截断。历史解析对自定义搜索的 `{response, web_results}` 提取非空 `web_results`，没有来源时保留原始响应，其他工具不解包。
+
+已知坑：按字符截断搜索 JSON 会让前端解析失败，并因来源数为零禁用展开；JSON 编码的纯文本也不能当作网页标题卡片。回归见 `test_direct_run.py::test_long_web_results_remain_expandable_in_stream_and_history`、`test_tool_results_json_safe.py::test_custom_web_results_are_unwrapped_for_display` 和客户端 `ToolCodeOutput.test.tsx`。未迁移旧消息，已存储的截断结果无法从本次修改恢复。
+
 ## 6. 对外契约与依赖
 
 ### 6.1 我提供给别人的（Outgoing）
