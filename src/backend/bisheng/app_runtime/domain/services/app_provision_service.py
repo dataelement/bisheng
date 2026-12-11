@@ -124,23 +124,22 @@ class AppProvisionService:
         return app_id
 
     @classmethod
-    async def discard_draft(cls, app_id: str, actor: PermissionActor) -> None:
-        """Withdraw a draft created moments ago by a first publish that was then refused.
+    async def withdraw_owner_grant(cls, app_id: str, actor: PermissionActor) -> bool:
+        """First half of withdrawing a draft a refused first publish created: invert the owner projection.
 
-        The same two steps as a failed creation, in the same order: invert the
-        owner projection, then remove the row, which frees the declared slug
-        again. Never raises — the caller is already propagating the refusal,
-        which must reach the publisher unchanged. An uncertain projection
-        rollback keeps the row (fenced for recovery) exactly as a failed
-        creation does, rather than deleting a row whose grants may survive it.
+        The same step, in the same order, as a failed creation; the caller then
+        removes the row (under the admission lock it already holds). Never
+        raises — the caller is propagating the refusal, which must reach the
+        publisher unchanged. ``False`` means the rollback is uncertain and the
+        row must be kept (fenced for recovery), exactly as a failed creation
+        does, rather than deleting a row whose grants may survive it.
         """
         try:
             await cls._rollback_owner(app_id, actor)
         except Exception:
-            logger.exception("app_runtime.discard_draft owner rollback failed app_id={} — row kept", app_id)
-            return
-        await cls._remove_orphan(app_id)
-        logger.info("app_runtime.discard_draft app_id={}", app_id)
+            logger.exception("app_runtime.withdraw_owner_grant failed app_id={} — row kept", app_id)
+            return False
+        return True
 
     # -- slug -----------------------------------------------------------
 
