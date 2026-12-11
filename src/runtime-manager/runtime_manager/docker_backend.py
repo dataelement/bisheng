@@ -39,7 +39,7 @@ from runtime_manager.errors import BackendUnavailableError
 class DockerBackend(Protocol):
     """Form-specific operations the manager needs. Keep this list minimal."""
 
-    def assert_host_isolation(self, network: str) -> None: ...
+    def assert_runtime_network(self, network: str) -> None: ...
 
     def ping(self) -> bool: ...
 
@@ -92,10 +92,15 @@ class _RealDockerBackend:
         self._base_url = base_url or None
         self._api = None
 
-    def assert_host_isolation(self, network):
-        from runtime_manager.host_isolation import manager_proof
-
-        manager_proof(self._client(), get_config(), network)
+    def assert_runtime_network(self, network):
+        if network == "none":
+            return
+        config = get_config()
+        if not network or network not in {config.network, config.build_network}:
+            raise BackendUnavailableError("unconfigured_runtime_network_refused")
+        actual = self._client().inspect_network(network)
+        if actual.get("Driver") != "bridge" or actual.get("Internal") is not True:
+            raise BackendUnavailableError("runtime_network_must_be_internal_bridge")
 
     def _client(self):
         if self._api is None:
@@ -137,7 +142,7 @@ class _RealDockerBackend:
     def create_container(self, name: str, payload: dict[str, Any]) -> str:
         network = payload.get("HostConfig", {}).get("NetworkMode", "")
         if network not in {"none", ""}:
-            self.assert_host_isolation(network)
+            self.assert_runtime_network(network)
         elif network != "none":
             raise BackendUnavailableError("unprotected_default_network_refused")
         return self._client().create_container_from_config(payload, name=name)["Id"]
@@ -145,7 +150,7 @@ class _RealDockerBackend:
     def start_container(self, container: str) -> None:
         network = self._client().inspect_container(container).get("HostConfig", {}).get("NetworkMode", "")
         if network != "none":
-            self.assert_host_isolation(network)
+            self.assert_runtime_network(network)
         self._client().start(container)
 
     def stop_container(self, container: str, timeout: int = 10) -> None:
@@ -173,7 +178,7 @@ class _RealDockerBackend:
         memory_bytes: int,
         network_mode: str | None = None,
     ) -> Iterator[dict[str, Any]]:
-        self.assert_host_isolation(network_mode)
+        self.assert_runtime_network(network_mode)
         if not network_mode:
             raise BackendUnavailableError("unprotected_build_network_refused")
         return self._client().build(

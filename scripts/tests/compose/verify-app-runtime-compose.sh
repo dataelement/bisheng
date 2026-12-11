@@ -121,7 +121,7 @@ for c in json.load(urllib.request.urlopen(req))["preflight"]:
     print(("OK  " if c["ok"] else "FAIL"), c["name"], "-", c["detail"])
 '
   # 期望：application_network / host_data_root_mapping / data_root_writable 三条都 OK。
-  # base_images 会 FAIL（本机还没拉运行时基础镜像），与本次修复无关。
+  # 镜像内容/架构在实际操作中按冻结环境检查，不再检查旧模板的固定 tag。
 
 # 3.6 bind 语义（缺陷 3）——容器内写的东西必须出现在**宿主**的数据根下
   docker exec bisheng-runtime-manager sh -c 'mkdir -p /app-data/apps/probe/db && echo hi > /app-data/apps/probe/db/x'

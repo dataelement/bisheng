@@ -3932,8 +3932,8 @@
       ],
       "est_seconds": 3,
       "ops_key": "app_runtime.enabled / app_runtime.manager_hmac_secret / proxy_hmac_secret / obo_secret",
-      "fix_hint": "要用应用工场时，请运维在配置文件 config.yaml 打开 app_runtime.enabled，在 docker/.env 填好运行组件的各项密钥，并用 --profile app-runtime 启动。运行节点没有心跳时，请运维查看 runtime-manager 容器的日志。",
-      "check": "仅当 settings.app_runtime.enabled=true 时运行，否则记为「未启用，跳过」。1) 读 settings.app_runtime：manager_hmac_secret、proxy_hmac_secret、obo_secret 非空，obo_secret 不等于 jwt_secret；runtime_service_keys、runtime_control_secret 非空。2) 用 runtime_node 表代替「容器在运行」：至少一行 status='ready' 且 utcnow-heartbeat_at ≤ runtime_node_max_age_seconds（默认 15s），多节点逐行列出。3) 用 runtime_host_isolation_report 表代替「docker network inspect Internal=true」：docker 类节点对应的报告 status 正常且 valid_until > now（复用 HostIsolationRepository.require 的判定）。4) 调 orchestrator_client.runtime_status()，backend_available=true。待核实：app-proxy、egress-proxy 没有心跳表，产品内只能通过 APP-031 的入口访问间接判断，容器级存活仍需运维确认。",
+      "fix_hint": "使用配套镜像和标准安装入口，安装器自动准备运行组件密钥与环境；已有部署保留密钥并成套升级。运行节点没有心跳时检查 runtime-manager 日志；提示镜像不兼容时更新配套镜像，不安装宿主隔离工具。",
+      "check": "仅当 settings.app_runtime.enabled=true 时运行，否则记为「未启用，跳过」。1) 读 settings.app_runtime：manager_hmac_secret、proxy_hmac_secret、obo_secret 非空，obo_secret 不等于 jwt_secret；runtime_service_keys、runtime_control_secret 非空。2) 用 runtime_node 表代替「容器在运行」：至少一行 status='ready' 且 utcnow-heartbeat_at ≤ runtime_node_max_age_seconds（默认 15s），多节点逐行列出。3) Docker 节点的 capabilities.execution_trust_model 为 trusted-code；旧镜像提示升级配套镜像，不要求宿主隔离报告。4) 调 orchestrator_client.runtime_status()，backend_available=true。待核实：app-proxy、egress-proxy 没有心跳表，产品内只能通过 APP-031 的入口访问间接判断，容器级存活仍需运维确认。",
       "writes": "",
       "reason": "",
       "code_refs": [
@@ -3941,8 +3941,6 @@
         "src/backend/bisheng/core/config/app_runtime.py:118",
         "src/backend/bisheng/app_runtime/domain/models/runtime_delivery.py:118",
         "src/backend/bisheng/app_runtime/domain/repositories/runtime_delivery_repository.py:297",
-        "src/backend/bisheng/app_runtime/domain/repositories/host_isolation_repository.py:131",
-        "src/backend/bisheng/app_runtime/domain/models/runtime_host_isolation.py:12",
         "src/backend/bisheng/app_runtime/domain/services/orchestrator_client.py:273"
       ]
     },
@@ -4156,7 +4154,7 @@
       "est_seconds": 3,
       "ops_key": "app_runtime.manager_base_url / app_runtime.manager_hmac_secret",
       "fix_hint": "请运维检查运行环境管理组件（runtime-manager）是否启动，并确认 config.yaml 里的 app_runtime.manager_base_url 和 manager_hmac_secret 与它的配置一致。",
-      "check": "仅当 app_runtime.enabled=true 时运行。以超管身份调 AppQueryService.get_runtime_status(actor=超管)（底层是 orchestrator_client.runtime_status() → runtime-manager GET /v2/runtime/status）。判定 backend_available=true；网络隔离用 runtime_host_isolation_report 的有效报告判定（见 APP-001）。待核实：runtime-status 返回体里容量、可构建运行时的字段名，清单里写的 application_network_internal 在 backend 代码中没有出现，需要对照 runtime-manager 实现确认。",
+      "check": "仅当 app_runtime.enabled=true 时运行。以超管身份调 AppQueryService.get_runtime_status(actor=超管)（底层是 orchestrator_client.runtime_status() → runtime-manager GET /v2/runtime/status）。判定 backend_available=true；配套执行能力见 APP-001；默认不依赖宿主工具或隔离报告。待核实：runtime-status 返回体里容量、可构建运行时的字段名，清单里写的 application_network_internal 在 backend 代码中没有出现，需要对照 runtime-manager 实现确认。",
       "writes": "",
       "reason": "",
       "code_refs": [

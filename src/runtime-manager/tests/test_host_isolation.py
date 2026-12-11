@@ -105,7 +105,7 @@ def test_unprotected_or_ambiguous_network_refused(descriptor, value):
         validate_descriptor(descriptor)
 
 
-def test_real_engine_adapter_gates_creation_but_preserves_stop(monkeypatch):
+def test_real_engine_adapter_ignores_host_report_but_preserves_stop(monkeypatch, rtm_config):
     from types import SimpleNamespace
 
     from runtime_manager import host_isolation
@@ -113,7 +113,8 @@ def test_real_engine_adapter_gates_creation_but_preserves_stop(monkeypatch):
 
     calls = []
     api = SimpleNamespace(
-        create_container_from_config=lambda payload, name: calls.append("create"),
+        create_container_from_config=lambda payload, name: calls.append("create") or {"Id": "new"},
+        inspect_network=lambda network: {"Driver": "bridge", "Internal": True},
         stop=lambda ref, timeout: calls.append(("stop", ref)),
     )
     backend = _RealDockerBackend()
@@ -123,10 +124,9 @@ def test_real_engine_adapter_gates_creation_but_preserves_stop(monkeypatch):
         raise ValueError("proof expired")
 
     monkeypatch.setattr(host_isolation, "manager_proof", denied)
-    with pytest.raises(ValueError, match="proof expired"):
-        backend.create_container("new", {"HostConfig": {"NetworkMode": "bisheng-apps"}})
+    assert backend.create_container("new", {"HostConfig": {"NetworkMode": "bisheng-apps"}}) == "new"
     backend.stop_container("existing")
-    assert calls == [("stop", "existing")]
+    assert calls == ["create", ("stop", "existing")]
 
 
 def test_manager_rechecks_actual_engine_descriptor(monkeypatch, descriptor):
@@ -477,9 +477,8 @@ def test_real_isolation_failure_still_stops_owned_applications(host_api, monkeyp
     assert not effects["reports"] or effects["reports"][-1]["status"] == "failed"
 
 
-@pytest.mark.parametrize("action", ["create", "start"])
-def test_old_ip_cannot_authorize_container_execution_before_host_refresh(host_api, monkeypatch, action):
-    from runtime_manager import docker_backend, host_isolation, platform_client
+def test_optional_legacy_proof_detects_control_ip_changes(host_api, monkeypatch):
+    from runtime_manager import host_isolation, platform_client
     from runtime_manager.platform_protocol import content_digest
 
     api, config = host_api
@@ -497,27 +496,16 @@ def test_old_ip_cannot_authorize_container_execution_before_host_refresh(host_ap
             pass
 
     monkeypatch.setattr(platform_client, "PlatformClient", Client)
-    monkeypatch.setattr(docker_backend, "get_config", lambda: SimpleNamespace())
-    created = []
-    api.create_container_from_config = lambda payload, name: created.append(name) or {"Id": name}
-    api.start = lambda name: created.append(name)
-    api.controls["application"] = deepcopy(api.controls["manager"])
-    backend = docker_backend._RealDockerBackend()
-    backend._api = api
     api.controls["manager"]["NetworkSettings"]["Networks"]["bisheng-apps"]["IPAddress"] = "172.30.0.7"
 
     def execute():
-        if action == "create":
-            return backend.create_container("application", {"HostConfig": {"NetworkMode": "bisheng-apps"}})
-        return backend.start_container("application")
+        return host_isolation.manager_proof(api, SimpleNamespace(), "bisheng-apps")
 
     with pytest.raises(platform_client.PlatformError, match="descriptor_changed"):
         execute()
-    assert created == []
     current = host_isolation.discover(api, config)
     proof.update(descriptor=current, config_digest=content_digest(current))
     execute()
-    assert created == ["application"]
     assert "-s 172.30.0.3 -d " not in host_isolation.iptables_restore(current, "")
 
 

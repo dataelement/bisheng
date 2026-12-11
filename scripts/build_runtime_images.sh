@@ -38,6 +38,7 @@ build_one() {
   docker buildx build --builder "$native_builder" --platform "linux/$TARGET_ARCH" --provenance=false --load \
     --label "org.opencontainers.image.revision=$source_revision" \
     --label "org.opencontainers.image.version=$RUNTIME_RELEASE" \
+    --label "io.dataelement.bisheng.execution-trust-model=trusted-code" \
     --file "$dockerfile" --tag "$(image_for "$name")" "$@" "$context"
 }
 build_one runtime-manager src/runtime-manager/Dockerfile src/runtime-manager

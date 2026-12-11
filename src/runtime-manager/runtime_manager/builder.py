@@ -136,6 +136,7 @@ def render_build_context(runtime: str, context: dict[str, Any], templates_dir: P
         )
     merged = {
         "base_image": base_image,
+        "prebuilt_runtime": False,
         "app_user": DEFAULT_APP_USER,
         "app_uid": DEFAULT_APP_UID,
         "app_gid": DEFAULT_APP_GID,

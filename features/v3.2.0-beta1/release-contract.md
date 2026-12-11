@@ -14,6 +14,7 @@
 | 自检运行与报告 | F001-onboarding-selfcheck | 运行编号、逐项结果、历史报告 |
 | 自检账号 `selfcheck_bot` | F001-onboarding-selfcheck | 创建、启用、停用；用户对象本身仍归用户模块 |
 | 检查项清单 | F001-onboarding-selfcheck | 检查项编号与验收用例编号的对应关系 |
+| Vibe 可信代码部署与默认环境初始化 | F003-vibe-deployment | 复用既有 app_runtime 环境/交付模型；取消默认 Docker 宿主证明依赖 |
 | 工作台知识库检索设置 | F002-unified-kb-search | agent 检索的默认条数、条数上限、rerank 候选池、标签展示上限（系统配置 `knowledges.agent_search`） |
 | 知识库 rerank 模型槽位 | F002-unified-kb-search | `knowledge_llm.rerank_model_id`；系统模型设置本身仍归 llm 模块 |
 
@@ -33,6 +34,7 @@
 |---------|-----------------|------|
 | F001-onboarding-selfcheck | 无 | — |
 | F002-unified-kb-search | 无（依赖 3.1 的 F004、F028，已发布） | — |
+| F003-vibe-deployment | 既有 F054/F086/F009 | 可信开发者与审批边界沿用确认方案，默认不管理宿主防火墙 |
 
 ---
 
@@ -51,3 +53,5 @@
 | 2026-12-09 | 新建；登记 F001 | F001 |
 | 2026-12-09 | F001 分配错误码模块 282 | F001 |
 | 2026-12-10 | 登记 F002；001 已合入发版线，本行起直接在发版线版本上追加 | F002 |
+
+| 2026-12-11 | 登记 F003 Vibe 部署简化；历史宿主隔离承诺按新规格调整，保留业务与数据保护 | F003 / F054 / F086 / F009 |

@@ -40,6 +40,41 @@ def test_catalog_requires_both_native_architectures(tmp_path):
         materials.catalog([path], tmp_path / "profiles.json", 1)
 
 
+def test_catalog_keys_separate_changed_images_with_same_workflow_revision(tmp_path):
+    inventories = []
+    for arch in ("amd64", "arm64"):
+        path = tmp_path / f"{arch}.json"
+        path.write_text(
+            json.dumps(
+                {
+                    "platform": f"linux/{arch}",
+                    "release": "v3.2.0-beta1",
+                    "source_revision": "source",
+                    "images": {
+                        name: {"image": f"example/{name}@sha256:{'a' * 64}", "image_id": f"sha256:{'b' * 64}"}
+                        for name in ("app-python", "app-python-preparer", "app-node", "app-node-preparer", "app-static")
+                    },
+                }
+            )
+        )
+        inventories.append(path)
+    output = tmp_path / "profiles.json"
+    materials.catalog(inventories, output, 46)
+    original = json.loads(output.read_text())
+    assert (tmp_path / "catalog.json").read_bytes() == output.read_bytes()
+    lock = json.loads((tmp_path / "catalog.lock.json").read_text())
+    assert lock["release"] == "3.2.0-beta1" and lock["catalog_sha256"] == materials.digest(output)
+    materials.catalog(inventories, output, 46)
+    assert json.loads(output.read_text()) == original
+    document = json.loads(inventories[0].read_text())
+    document["images"]["app-python"]["image_id"] = f"sha256:{'c' * 64}"
+    inventories[0].write_text(json.dumps(document))
+    materials.catalog(inventories, output, 46)
+    changed = json.loads(output.read_text())
+    assert original["profiles"][0]["code"] != changed["profiles"][0]["code"]
+    assert original["profiles"][1:] == changed["profiles"][1:]
+
+
 def test_catalog_import_sets_defaults_with_expected_generation(monkeypatch):
     calls = []
 

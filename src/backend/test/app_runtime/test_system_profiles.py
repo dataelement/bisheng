@@ -12,7 +12,9 @@ from test.app_runtime.test_runtime_profiles import definition
 
 
 def catalog(tmp_path, documents):
-    raw = json.dumps({"profiles": documents, "defaults": {"python3.11": "python311-standard@1"}}).encode()
+    raw = json.dumps(
+        {"profiles": documents, "defaults": {doc["language"]: f"{doc['code']}@{doc['revision']}" for doc in documents}}
+    ).encode()
     (tmp_path / "catalog.json").write_bytes(raw)
     (tmp_path / "catalog.lock.json").write_text(
         json.dumps({"schema_version": 1, "release": "3.1.0-beta1", "catalog_sha256": hashlib.sha256(raw).hexdigest()})
@@ -46,6 +48,40 @@ async def test_catalog_conflict_and_tampering_fail(runtime_repo, tmp_path):
     (root / "catalog.json").write_text("{}")
     with pytest.raises(RuntimeConflict, match="catalog"):
         await seed_official_catalog(root, repository=runtime_repo)
+
+
+async def test_bundled_catalog_initializes_without_external_mount(runtime_repo, tmp_path, monkeypatch):
+    from bisheng.app_runtime.domain.services import system_profile_service as service
+
+    root = catalog(tmp_path, [definition()])
+    monkeypatch.setattr(service, "bundled_catalog_root", lambda: root)
+    assert await service.official_catalog_ready(repository=runtime_repo) is False
+    await service.seed_official_catalog(repository=runtime_repo)
+    assert await service.official_catalog_ready(repository=runtime_repo) is True
+
+
+async def test_concurrent_insert_retry_revalidates_and_preserves_defaults(runtime_repo, tmp_path, monkeypatch):
+    from sqlalchemy.exc import IntegrityError
+
+    from bisheng.app_runtime.domain.models.runtime_delivery import RuntimeProfileDefault
+    from bisheng.app_runtime.domain.services import system_profile_service as service
+
+    root = catalog(tmp_path, [definition()])
+    original = service._seed_official_catalog
+    calls = 0
+
+    async def race(root, repo):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            await original(root, repo)
+            raise IntegrityError("fixture unique race", {}, Exception())
+        return await original(root, repo)
+
+    monkeypatch.setattr(service, "_seed_official_catalog", race)
+    assert await service.seed_official_catalog(root, repository=runtime_repo) == 1
+    assert calls == 2
+    assert len(await runtime_repo.find(RuntimeProfileDefault)) == 1
 
 
 def test_public_release_profile_schema_matches_actual_product_model():

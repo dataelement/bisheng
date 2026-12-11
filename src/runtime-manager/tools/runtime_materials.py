@@ -28,6 +28,13 @@ def catalog(inventories, output, revision):
     inputs = [json.loads(Path(path).read_text()) for path in inventories]
     if {x["platform"] for x in inputs} != {"linux/amd64", "linux/arm64"}:
         raise ValueError("both native platform inventories required")
+    release = inputs[0]["release"]
+    if len(inputs) != 2 or any(
+        item["release"] != release or item["source_revision"] != inputs[0]["source_revision"] for item in inputs
+    ):
+        raise ValueError("one release and source revision required")
+    if not isinstance(revision, int) or revision < 1:
+        raise ValueError("positive catalog revision required")
     profiles = []
     for code, language, runtime, preparer, abi, toolchain in [
         (
@@ -57,9 +64,12 @@ def catalog(inventories, output, revision):
                 "uid": 10001,
                 "gid": 10001,
             }
+        # Workflow run numbers belong to separate counters. Content-namespaced
+        # codes keep new bundled releases/registries clear of historical keys.
+        identity = hashlib.sha256(json.dumps(platforms, sort_keys=True).encode()).hexdigest()[:32]
         profiles.append(
             {
-                "code": code,
+                "code": f"{code}-{identity}",
                 "revision": revision,
                 "language": language,
                 "contract_version": 1,
@@ -73,6 +83,22 @@ def catalog(inventories, output, revision):
                 "schema_version": 1,
                 "profiles": profiles,
                 "defaults": {x["language"]: f"{x['code']}@{revision}" for x in profiles},
+            },
+            indent=2,
+        )
+        + "\n"
+    )
+
+    # Both registries are embedded in the matching backend release image.
+    catalog_path = Path(output).with_name("catalog.json")
+    catalog_path.write_bytes(Path(output).read_bytes())
+    catalog_path.with_name("catalog.lock.json").write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "release": release.removeprefix("v"),
+                "source_revision": inputs[0]["source_revision"],
+                "catalog_sha256": digest(catalog_path),
             },
             indent=2,
         )
