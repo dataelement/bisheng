@@ -5,6 +5,7 @@ from datetime import datetime
 from time import perf_counter
 from typing import TYPE_CHECKING
 
+import anyio
 from fastapi.concurrency import run_in_threadpool
 from fastapi.encoders import jsonable_encoder
 from langchain_classic.memory import ConversationBufferWindowMemory
@@ -24,6 +25,7 @@ from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.errcode.flow import WorkFlowInitError
 from bisheng.common.errcode.http_error import NotFoundError
 from bisheng.common.errcode.permission import PermissionEnumerationIncompleteError
+from bisheng.common.errcode.sandbox import SandboxCapacityExceededError
 from bisheng.common.services import telemetry_service
 from bisheng.common.services.base import BaseService
 from bisheng.common.services.config_service import settings
@@ -61,6 +63,8 @@ if TYPE_CHECKING:
 # wasted permission lookups when most rows are filtered out.
 _FLOW_PERMISSION_SCAN_BATCH_SIZE = 50
 _APP_COMPAT_PAGE_SCAN_BATCH_SIZE = 50
+_CODE_PREVIEW_SLOTS = asyncio.Semaphore(8)
+_CODE_PREVIEW_QUEUE_TIMEOUT_S = 30
 
 #: F056: hosted-application states the square lists. "stopped" stays visible on
 #: purpose (决议-5); drafts / pending-capacity / deleted are excluded in SQL, so
@@ -1222,7 +1226,19 @@ class WorkFlowService(BaseService):
             result = node._run(exec_id)
             return node.parse_log(exec_id, result)
 
-        log_data = await run_in_threadpool(_run_node)
+        if node_data.type == NodeType.CODE.value:
+            try:
+                await asyncio.wait_for(_CODE_PREVIEW_SLOTS.acquire(), _CODE_PREVIEW_QUEUE_TIMEOUT_S)
+            except TimeoutError as exc:
+                raise SandboxCapacityExceededError() from exc
+            try:
+                # Use a separate thread limiter so a full pool of ordinary previews
+                # cannot extend the code node's admission deadline.
+                log_data = await anyio.to_thread.run_sync(_run_node, limiter=anyio.CapacityLimiter(1))
+            finally:
+                _CODE_PREVIEW_SLOTS.release()
+        else:
+            log_data = await run_in_threadpool(_run_node)
         res = []
         for one_batch in log_data:
             ret = []

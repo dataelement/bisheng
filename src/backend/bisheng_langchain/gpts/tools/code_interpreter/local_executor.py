@@ -13,7 +13,8 @@ from typing import Any
 import matplotlib
 from loguru import logger
 
-from bisheng_langchain.gpts.tools.code_interpreter import local_run_registry
+from bisheng.common.errcode.sandbox import SandboxTerminationUnknownError
+from bisheng_langchain.gpts.tools.code_interpreter import local_run_registry, workspace_copy
 from bisheng_langchain.gpts.tools.code_interpreter.base_executor import (
     EXECUTION_BOUNDARY_RULES,
     BaseExecutor,
@@ -26,9 +27,11 @@ from bisheng_langchain.gpts.tools.code_interpreter.local_isolation import (
     RunClosed,
     ensure_work_subdirs,
     isolation_mode,
+    rewrite_paths,
     run_isolated,
     run_retained,
 )
+from bisheng_langchain.gpts.tools.code_interpreter.runtime_limit import ScriptBudget, measure_script, script_budget
 
 CODE_BLOCK_PATTERN = r"```(\w*)\n(.*?)\n```"
 DEFAULT_TIMEOUT = 600
@@ -38,9 +41,8 @@ WORKING_DIR = os.path.join(os.path.dirname(os.path.realpath(__file__)), "extensi
 # A bare "Timeout" reads as an infrastructure hiccup and invites a verbatim retry.
 # Name the cause so the next attempt is narrower instead of identical.
 TIMEOUT_MSG = (
-    "Timeout: this script ran longer than {timeout}s and was killed. It did not finish, "
-    "so nothing it was about to write exists. Scope the next attempt down — an unbounded "
-    "loop, or a recursive scan rooted at / or another huge directory, cannot finish here."
+    "Timeout: the script reached the {timeout:g}s limit and was stopped. "
+    "No files from this call were delivered. Try again with a smaller scope."
 )
 UNKNOWN = "unknown"
 # A failing run's log goes straight into the model's context. Cap it, keeping the
@@ -96,7 +98,7 @@ class LocalExecutor(BaseExecutor):
     # into the retained local run dir.
     supports_retained_run = True
 
-    def __init__(self, minio: dict = None, **kwargs):
+    def __init__(self, minio: dict | None = None, **kwargs):
         super().__init__(minio, **kwargs)
         self.minio = minio
         # Set by the Linsight binder: keep one run dir for the task workspace
@@ -257,15 +259,21 @@ class LocalExecutor(BaseExecutor):
             start_new_session=not WIN32,
         )
         try:
-            stdout, stderr = proc.communicate(timeout=timeout)
+            with measure_script():
+                stdout, stderr = proc.communicate(timeout=timeout)
         except subprocess.TimeoutExpired:
             # communicate() leaves the child alive on timeout — kill it, then reap the
             # pipes. The second communicate() returns everything buffered before the
             # kill, which is the only clue the model gets about where the script hung.
             cls._kill_process_tree(proc)
-            stdout, stderr = proc.communicate()
+            try:
+                stdout, stderr = proc.communicate(timeout=5)
+            except subprocess.TimeoutExpired as exc:
+                logger.warning("local code interpreter did not reap the timed-out process")
+                raise SandboxTerminationUnknownError() from exc
             logger.warning("code interpreter run exceeded {}s and was killed", timeout)
-            message = TIMEOUT_MSG.format(timeout=timeout)
+            budget = script_budget.get()
+            message = TIMEOUT_MSG.format(timeout=budget.seconds if budget is not None else timeout)
             partial = f"{stdout or ''}{stderr or ''}"
             if not partial.strip():
                 return 1, message, ""
@@ -299,7 +307,7 @@ class LocalExecutor(BaseExecutor):
             proc.kill()
             return
         try:
-            os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+            os.killpg(proc.pid, signal.SIGKILL)
         except (ProcessLookupError, PermissionError):
             # already reaped, or start_new_session did not take — settle for the child
             proc.kill()
@@ -377,10 +385,13 @@ class LocalExecutor(BaseExecutor):
             return [sys.executable, "-s", "-B", "-X", "utf8"]
         return [cls._cmd(lang)]
 
-    def _execute_in_dir(self, code: str, dir_path: str, lang: str) -> tuple[int, str, str]:
+    def _execute_in_dir(
+        self, code: str, dir_path: str, lang: str, timeout: float | None = None
+    ) -> tuple[int, str, str]:
         entry = self._run_entry
         if entry is None or os.path.realpath(dir_path) != entry.work_dir or isolation_mode() != "uid":
-            return super()._execute_in_dir(code, dir_path, lang)
+            return super()._execute_in_dir(code, dir_path, lang, timeout)
+        timeout = timeout or DEFAULT_TIMEOUT
         filename = self._script_name(code, lang)
         outcome = run_retained(
             entry,
@@ -389,9 +400,9 @@ class LocalExecutor(BaseExecutor):
             work_dir=dir_path,
             lang=lang,
             interpreter=self._interpreter(lang),
-            timeout=DEFAULT_TIMEOUT,
+            timeout=timeout,
         )
-        return self._format_isolated(outcome, DEFAULT_TIMEOUT, filename, dir_path)
+        return self._format_isolated(outcome, timeout, filename, dir_path)
 
     @classmethod
     def _format_isolated(
@@ -404,8 +415,11 @@ class LocalExecutor(BaseExecutor):
             logger.warning("code interpreter run exceeded the disk or output limit and was killed")
             return 1, (DISK_LIMIT_MSG if outcome.disk_exceeded else OUTPUT_LIMIT_MSG) + notice, ""
         if outcome.timed_out:
+            if not outcome.reaped:
+                raise SandboxTerminationUnknownError()
             logger.warning("code interpreter run exceeded {}s and was killed", timeout)
-            message = TIMEOUT_MSG.format(timeout=timeout)
+            budget = script_budget.get()
+            message = TIMEOUT_MSG.format(timeout=budget.seconds if budget is not None else timeout)
             partial = f"{outcome.stdout}{outcome.stderr}"
             if not partial.strip():
                 return 1, message + notice, ""
@@ -425,7 +439,7 @@ class LocalExecutor(BaseExecutor):
             return logs
         return LOG_TRUNCATED_NOTICE + logs[-limit:]
 
-    def run(self, code: str) -> Any:
+    def run(self, code: str, *, timeout: float | None = None) -> Any:
         original_code = code
         # Checked BEFORE anything executes: this executor is a subprocess on the
         # shared backend host, so by the time an escaping read has run, another
@@ -438,7 +452,12 @@ class LocalExecutor(BaseExecutor):
         if entry is not None and not entry.acquire_inner():
             return {"exitcode": 1, "log": TASK_ENDED_MSG, "file_list": []}
         try:
-            return self._run_blocks(original_code)
+            if timeout is None:
+                return self._run_blocks(original_code)
+            blocks = self.extract_code(original_code)
+            if len(blocks) > 1 or (self.local_sync_path and self._requires_staging()):
+                return self._run_staged(original_code, blocks, timeout)
+            return self._run_blocks(original_code, blocks, budget=ScriptBudget(timeout))
         except LocalIsolationUnavailable:
             # The reason is already in the server log; the model only needs to stop retrying.
             return {"exitcode": 1, "log": ISOLATION_UNAVAILABLE_MSG, "file_list": []}
@@ -448,7 +467,7 @@ class LocalExecutor(BaseExecutor):
             if entry is not None:
                 entry.inner.release()
 
-    async def arun(self, code: str) -> Any:
+    async def arun(self, code: str, *, timeout: float | None = None) -> Any:
         """Async entry of the code tool.
 
         Calls on one retained workspace queue on an asyncio lock in the order the
@@ -457,14 +476,61 @@ class LocalExecutor(BaseExecutor):
         """
         entry = self._run_entry
         if entry is None:
-            return await asyncio.to_thread(self.run, code)
+            return await asyncio.to_thread(self.run, code, timeout=timeout)
         if entry.closing:
             return {"exitcode": 1, "log": TASK_ENDED_MSG, "file_list": []}
         async with entry.queue:
-            return await asyncio.to_thread(self.run, code)
+            return await asyncio.to_thread(self.run, code, timeout=timeout)
 
-    def _run_blocks(self, original_code: str) -> dict:
-        code_blocks = self.extract_code(original_code)
+    def _requires_staging(self) -> bool:
+        return isolation_mode() != "uid"
+
+    def _run_staged(self, original_code: str, blocks: list, timeout: float) -> dict:
+        from bisheng.common.services.config_service import load_sandbox_conf
+
+        conf = load_sandbox_conf()
+        file_limit = int(conf.local_copy_in_file_bytes)
+        total_limit = int(conf.local_copy_in_total_bytes)
+        workspace = self.local_sync_path if self.local_sync_path and os.path.isdir(self.local_sync_path) else None
+        with tempfile.TemporaryDirectory() as stage:
+            notice = self.stage_kb_images(workspace or stage)
+            copied = workspace_copy.copy_in(workspace, stage, None, file_limit, total_limit) if workspace else None
+            before = self._snapshot_files(workspace or stage)
+            staged_blocks = (
+                [(lang, rewrite_paths(code, workspace, stage)) for lang, code in blocks] if workspace else blocks
+            )
+            result = self._run_blocks(original_code, staged_blocks, budget=ScriptBudget(timeout), stage=stage)
+            if workspace:
+                result["log"] = rewrite_paths(result["log"], stage, workspace)
+            if notice:
+                result["log"] += notice
+            if result["exitcode"]:
+                self._discard_staged_run()
+                return result
+            if workspace:
+                workspace_copy.copy_out(
+                    stage,
+                    workspace,
+                    copied.index,
+                    set(),
+                    int(conf.local_rlimit_fsize_bytes),
+                    int(conf.local_disk_limit_bytes),
+                )
+            result["log"], result["file_list"] = self._deliver_files(workspace or stage, before, result["log"])
+            return result
+
+    def _discard_staged_run(self) -> None:
+        pass
+
+    def _run_blocks(
+        self,
+        original_code: str,
+        code_blocks: list | None = None,
+        budget: ScriptBudget | None = None,
+        stage: str | None = None,
+    ) -> dict:
+        if code_blocks is None:
+            code_blocks = self.extract_code(original_code)
         logs_all = ""
         all_file_list = []
         stage_notices = ""
@@ -472,15 +538,28 @@ class LocalExecutor(BaseExecutor):
             lang, code = code_block
             lang = self.infer_lang(code)
             code = self.insert_set_font_code(code)
+            if budget is not None and budget.remaining <= 0:
+                return {"exitcode": 1, "log": TIMEOUT_MSG.format(timeout=budget.seconds), "file_list": []}
+            options = {"timeout": budget.remaining} if budget is not None else {}
             # Knowledge images are written BEFORE run_with_dir takes its pre-snapshot, so
             # they count as inputs, never as deliverables to harvest.
-            if self.local_sync_path and os.path.exists(self.local_sync_path):
-                notice = self.stage_kb_images(self.local_sync_path)
-                exit_code, logs, file_list = self.run_with_dir(code, dir_path=self.local_sync_path, lang=lang)
-            else:
-                with tempfile.TemporaryDirectory() as temp_dir:
-                    notice = self.stage_kb_images(temp_dir)
-                    exit_code, logs, file_list = self.run_with_dir(code, dir_path=temp_dir, lang=lang)
+            budget_token = script_budget.set(budget)
+            try:
+                if stage is not None:
+                    notice = ""
+                    exit_code, logs, _ = self._execute_in_dir(code, stage, lang, **options)
+                    file_list = []
+                elif self.local_sync_path and os.path.exists(self.local_sync_path):
+                    notice = self.stage_kb_images(self.local_sync_path)
+                    exit_code, logs, file_list = self.run_with_dir(
+                        code, dir_path=self.local_sync_path, lang=lang, **options
+                    )
+                else:
+                    with tempfile.TemporaryDirectory() as temp_dir:
+                        notice = self.stage_kb_images(temp_dir)
+                        exit_code, logs, file_list = self.run_with_dir(code, dir_path=temp_dir, lang=lang, **options)
+            finally:
+                script_budget.reset(budget_token)
             if notice and notice not in stage_notices:
                 stage_notices += notice
             logs_all += "\n" + logs

@@ -367,7 +367,14 @@ class ToolServices(BaseModel):
         if not isinstance(old_config, dict) or not isinstance(extra, dict):
             raise ValueError("Tool configuration must be an object")
         child_keys = await GptsToolsDao.aget_preset_child_keys([tool_type_id], tool_type.tenant_id)
-        if child_keys.get(tool_type_id, set()) & {"image_generation", "dalle_image_generator"}:
+        tool_keys = child_keys.get(tool_type_id, set())
+        if "bisheng_code_interpreter" in tool_keys and "max_runtime_s" in extra:
+            from bisheng.common.errcode.sandbox import SandboxRuntimeLimitError
+            from bisheng_langchain.gpts.tools.code_interpreter.runtime_limit import valid_runtime_limit
+
+            if not valid_runtime_limit(extra["max_runtime_s"]):
+                raise SandboxRuntimeLimitError()
+        if tool_keys & {"image_generation", "dalle_image_generator"}:
             from bisheng_langchain.gpts.tools.image_generation.tool import ImageGenerationError, normalize_image_config
 
             if tool_type.is_delete or tool_type.tenant_id != get_current_tenant_id():

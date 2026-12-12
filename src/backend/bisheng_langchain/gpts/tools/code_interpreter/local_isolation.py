@@ -33,6 +33,7 @@ from loguru import logger
 
 from bisheng_langchain.gpts.tools.code_interpreter import local_run_registry, local_uid_pool, workspace_copy
 from bisheng_langchain.gpts.tools.code_interpreter.base_executor import OUTPUT_DIR_NAME, SCRATCH_DIR_NAME
+from bisheng_langchain.gpts.tools.code_interpreter.runtime_limit import record_script_duration
 
 DATA_DIR = "/app/data"
 # Head holds a code-node result line (4 MiB of JSON plus a short prefix).
@@ -341,11 +342,11 @@ def child_env(run_dir: str) -> dict[str, str]:
     return env
 
 
-def _prlimit_argv(prlimit: str, conf: Any) -> list[str]:
+def _prlimit_argv(prlimit: str, conf: Any, timeout: float) -> list[str]:
     return [
         prlimit,
         f"--as={int(conf.local_rlimit_as_bytes)}",
-        f"--cpu={int(conf.local_rlimit_cpu_s)}",
+        f"--cpu={max(int(conf.local_rlimit_cpu_s), int(timeout) + 1)}",
         f"--nproc={int(conf.local_rlimit_nproc)}",
         f"--fsize={int(conf.local_rlimit_fsize_bytes)}",
         f"--nofile={int(conf.local_rlimit_nofile)}",
@@ -468,7 +469,7 @@ def _spawn_and_read(
 ) -> IsolatedOutcome:
     try:
         proc = subprocess.Popen(
-            _prlimit_argv(prlimit, conf) + argv,
+            _prlimit_argv(prlimit, conf, timeout) + argv,
             cwd=run_dir,
             env=child_env(run_dir),
             user=uid,
@@ -520,6 +521,7 @@ def _spawn_and_read(
             if not events and proc.poll() is not None:
                 break
     finally:
+        record_script_duration(time.monotonic() - started)
         sel.close()
         if timed_out or disk_exceeded or overflow or stopped or proc.poll() is None:
             _killpg(proc)
@@ -672,6 +674,8 @@ def run_isolated(
             logger.error("local isolation: uid {} could not be reaped; nothing harvested, uid quarantined", uid)
         elif outcome.disk_exceeded:
             logger.warning("local isolation: run exceeded the disk limit; nothing harvested")
+        elif outcome.timed_out:
+            logger.info("local isolation: discarded files from timed-out script")
         else:
             outcome.harvested = workspace_copy.copy_out(
                 run_dir,
@@ -799,8 +803,8 @@ def _run_retained_once(
         local_run_registry.drop_resources(entry)
     elif entry.closing:
         raise RunClosed()
-    elif outcome.disk_exceeded:
-        logger.warning("local isolation: run exceeded the disk limit; nothing harvested, run dir discarded")
+    elif outcome.disk_exceeded or outcome.timed_out:
+        logger.warning("local isolation: script exceeded a limit; nothing harvested, run dir discarded")
         local_run_registry.drop_resources(entry)
     else:
         workspace_copy.remove_path(script)

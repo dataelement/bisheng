@@ -323,6 +323,7 @@ class _RunExtras:
         self.mapper = mapper
         self.tool_meta: dict[str, dict[str, Any]] = {}
         self.backend: Any = None
+        self.code_executor: Any = None
 
     def dress(self, event: dict) -> dict:
         """Add the tool display data to ``event`` in place; return the event for the hooks.
@@ -661,6 +662,12 @@ class DirectRunner:
             # ``_execute`` did not reach its own cleanup.
             await self._cleanup_local(ctx)
         finally:
+            close_executor = getattr(extras.code_executor, "close", None)
+            if close_executor is not None:
+                try:
+                    await asyncio.shield(asyncio.to_thread(close_executor))
+                except Exception:
+                    logger.exception("direct run={}: could not close code execution environment", ctx.run_id)
             if outcome is not None and outcome.status == STATUS_LEASE_LOST and not outcome.lease_reclaimed:
                 # The Stream belongs to another run now: the buffered text is not written.
                 writer.discard()
@@ -1174,6 +1181,12 @@ class DirectRunner:
         for failure in getattr(assembly, "failures", None) or []:
             await sink(self._tool_failure_event(ctx, failure))
         tools = list(assembly.tools)
+        extras = getattr(sink, "extras", None)
+        if extras is not None:
+            extras.code_executor = next(
+                (getattr(tool, "executor", None) for tool in tools if tool.name == "bisheng_code_interpreter"),
+                None,
+            )
 
         prepared = False
         lock = asyncio.Lock()

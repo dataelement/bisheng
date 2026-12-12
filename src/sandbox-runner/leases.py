@@ -56,6 +56,8 @@ class Lease:
     kill_requested: bool = False
     # Set once the final cleanup (kill uid, remove trees, free uid) is claimed.
     finalized: bool = False
+    termination_confirmed: bool = False
+    unreaped_process: bool = False
 
 
 class LeaseStore:
@@ -93,6 +95,7 @@ class LeaseStore:
         self._uid_killer = uid_killer or (kill_uid if uid_kill_on else None)
         self._uid_scanner = uid_scanner or (uid_processes if uid_kill_on else None)
         self._leases: dict[str, Lease] = {}
+        self._client_deletions: dict[str, Lease] = {}
         # uids whose processes may have survived a failed kill; never reissued.
         self._quarantined_uids: set[int] = set()
         # uids of deleted leases whose cleanup has not finished yet.
@@ -251,7 +254,7 @@ class LeaseStore:
             return
         self._uid_killer(lease.uid, session_id=lease.session_id, reason=reason)
 
-    def _uid_clear(self, lease: Lease, reason: str) -> bool:
+    def confirm_uid_exit(self, lease: Lease, reason: str) -> bool:
         """Kill the uid's processes until none is left. True when the uid is clean."""
         if self._uid_killer is None or self._uid_scanner is None:
             return True
@@ -298,7 +301,13 @@ class LeaseStore:
             if lease.finalized:
                 return
             lease.finalized = True
-        clean = self._uid_clear(lease, reason="delete")
+        if (
+            lease.unreaped_process
+            and lease.proc is not None
+            and lease.proc.poll() is not None
+        ):
+            lease.unreaped_process = False
+        clean = self.confirm_uid_exit(lease, reason="delete")
         self._remove_tree(lease.work_dir)
         if lease.home_dir:
             self._remove_tree(lease.home_dir)
@@ -306,6 +315,27 @@ class LeaseStore:
             self.quarantine_uid(lease.uid, reason="processes_left")
         with self._guard:
             self._releasing_uids.discard(lease.uid)
+            lease.termination_confirmed = clean and not lease.unreaped_process
+
+    def termination_status(self, session_id: str, lease_token: str) -> bool:
+        with self._guard:
+            lease = self._client_deletions.get(session_id)
+            if lease is None:
+                raise UnknownLeaseError()
+            if lease.lease_token != lease_token:
+                raise ForbiddenLeaseError()
+            return lease.termination_confirmed
+
+    def reset_workspace(self, lease: Lease) -> None:
+        """Clear a timed-out run while its lease lock still excludes other requests."""
+        self._remove_tree(lease.work_dir)
+        self._remove_tree(lease.home_dir)
+        if os.path.lexists(lease.work_dir) or os.path.lexists(lease.home_dir):
+            raise OSError("timed-out workspace could not be removed")
+        self._prepare_dirs(lease)
+        lease.md5_index.clear()
+        lease.copy_in_sizes.clear()
+        lease.pre_exec_snapshot = None
 
     # ---- delete -----------------------------------------------------------------
 
@@ -317,6 +347,7 @@ class LeaseStore:
         force: bool = False,
         reason: str = "",
         only_if_idle: bool = False,
+        track_termination: bool = False,
     ) -> None:
         with self._guard:
             lease = self._leases.get(session_id)
@@ -334,6 +365,11 @@ class LeaseStore:
             ):
                 return
             self._leases.pop(session_id, None)
+            if track_termination:
+                # Keep a bounded record so repeated stop requests can confirm cleanup.
+                self._client_deletions[session_id] = lease
+                if len(self._client_deletions) > 1024:
+                    self._client_deletions.pop(next(iter(self._client_deletions)))
             # Keep the uid out of the pool until no process of it is left.
             if self.enable_uid_isolation:
                 self._releasing_uids.add(lease.uid)

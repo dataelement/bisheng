@@ -3,12 +3,17 @@ import hashlib
 import os
 import tempfile
 import threading
+import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
+from e2b.exceptions import NotFoundException, TimeoutException
 from e2b.sandbox.filesystem.filesystem import EntryInfo, FileType, WriteEntry
 from e2b_code_interpreter import Result, Sandbox
 from loguru import logger
 
+from bisheng.common.errcode.sandbox import SandboxExecTimeoutError, SandboxTerminationUnknownError
 from bisheng_langchain.gpts.tools.code_interpreter.base_executor import (
     EXECUTION_BOUNDARY_RULES,
     MAX_SUCCESS_LOG_CHARS,
@@ -30,6 +35,9 @@ SIZE_INLINE = 1 * 1024 * 1024  # 1 MB
 _SANDBOX_ROOT = "/home/user/"
 # files.list depth for the copy-out walk; output/<sub>/<file> needs more than the default 1.
 _WALK_DEPTH = 10
+_LIFETIME_MARGIN_S = 60
+_RENEW_MARGIN_S = 30
+_STOP_WAIT_S = 10
 
 
 def _log_text(value) -> str:
@@ -72,9 +80,9 @@ class E2bCodeExecutor(BaseExecutor):
         self,
         minio: dict,
         api_key: str,
-        domain: str = None,
+        domain: str | None = None,
         timeout: int = 300,
-        file_list: list[WriteEntry] = None,
+        file_list: list[WriteEntry] | None = None,
         keep_sandbox: bool = False,
         **kwargs,
     ):
@@ -86,6 +94,7 @@ class E2bCodeExecutor(BaseExecutor):
         self.api_key = api_key
         self.domain = domain
         self.timeout = timeout
+        self.max_runtime_s = kwargs.get("max_runtime_s")
         self.file_list = file_list
         self.keep_sandbox = keep_sandbox  # 是否保持一个sandbox, 默认只有在执行的时候才创建一个沙盒
         self.sandbox_file_cache = {}  # 缓存已经下载过的文件，避免重复下载
@@ -94,7 +103,7 @@ class E2bCodeExecutor(BaseExecutor):
         # the linsight worker; ``_pushed_md5`` tracks content already copied into
         # the sandbox so identical files are not re-pushed across runs.
         self.workspace_backend = kwargs.get("workspace_backend")
-        self._pushed_md5: set[str] = set()
+        self._pushed_md5: dict[str, str] = {}
         # A kept sandbox is shared by every call of this executor; parallel tool calls
         # would otherwise race on the lazy init and on each other's copy-out diff.
         self._run_lock = threading.Lock()
@@ -107,7 +116,9 @@ class E2bCodeExecutor(BaseExecutor):
             self.file_list = new_file_list
 
         self.sandbox = None
-        if self.keep_sandbox:
+        self._expires_at = 0.0
+        self._termination_pending = False
+        if self.keep_sandbox and self.max_runtime_s is None:
             # Pre-warm the sandbox, but tolerate construction-time failures
             # (transient E2B unavailability / no network in tests): run() will
             # lazily re-init when needed.
@@ -133,7 +144,10 @@ class E2bCodeExecutor(BaseExecutor):
 
     def init_sandbox(self):
         if not self.sandbox:
-            self.sandbox = Sandbox(domain=self.domain, api_key=self.api_key, timeout=self.timeout)
+            lifetime = self.max_runtime_s + _LIFETIME_MARGIN_S if self.max_runtime_s else self.timeout
+            started = time.monotonic()
+            self.sandbox = Sandbox(domain=self.domain, api_key=self.api_key, timeout=lifetime)
+            self._expires_at = started + lifetime
             self.sandbox.files.make_dir("output")  # 确保output目录存在
             if self.file_list:
                 self.sandbox.files.write(self.file_list)
@@ -141,6 +155,55 @@ class E2bCodeExecutor(BaseExecutor):
                 files_info = self.sandbox.files.list("./")
                 for file in files_info:
                     self.sandbox_file_cache[file.path] = file
+
+    def _prepare_sandbox(self) -> None:
+        if self._termination_pending:
+            self._terminate_sandbox()
+        if self.max_runtime_s is not None and self.sandbox and self._expires_at <= time.monotonic():
+            self._terminate_sandbox()
+        self.init_sandbox()
+
+    def _terminate_sandbox(self) -> None:
+        self._termination_pending = True
+        try:
+            self.close()
+        except Exception as exc:
+            logger.warning("E2B did not confirm sandbox termination ({})", type(exc).__name__)
+            raise SandboxTerminationUnknownError() from exc
+        self._termination_pending = False
+
+    def _execute_script(self, code: str, timeout: float | None):
+        if timeout is None:
+            return self.sandbox.run_code(code)
+        required_lifetime = self.max_runtime_s or timeout
+        lifetime = required_lifetime + _LIFETIME_MARGIN_S
+        started = time.monotonic()
+        if self._expires_at - started < required_lifetime + _RENEW_MARGIN_S:
+            self.sandbox.set_timeout(int(lifetime), request_timeout=_STOP_WAIT_S)
+            self._expires_at = started + lifetime
+        # The SDK timeout measures silence between streamed lines. The whole script
+        # still needs a wall-clock limit even if it continuously writes output.
+        worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="e2b-script")
+        try:
+            sandbox = self.sandbox
+            run = worker.submit(sandbox.run_code, code, timeout=timeout, request_timeout=_STOP_WAIT_S)
+            execution = run.result(timeout=timeout)
+            if self.sandbox is not sandbox:
+                raise SandboxTerminationUnknownError()
+            return execution
+        except TimeoutError:
+            self._terminate_sandbox()
+            raise SandboxExecTimeoutError(
+                msg=f"Script timed out after {timeout:g} seconds and was stopped. "
+                "No files from this call were delivered. Try again with a smaller scope."
+            ) from None
+        except TimeoutException as exc:
+            self._terminate_sandbox()
+            raise SandboxExecTimeoutError(
+                msg="The sandbox stopped responding and was stopped. No files from this call were delivered."
+            ) from exc
+        finally:
+            worker.shutdown(wait=False, cancel_futures=True)
 
     def execute_code(
         self,
@@ -157,15 +220,11 @@ class E2bCodeExecutor(BaseExecutor):
         del filename, work_dir, lang
         if code is None:
             raise AssertionError("code must be provided.")
-        if self.sandbox is None:
-            self.init_sandbox()
         try:
-            if timeout is None:
-                execution = self.sandbox.run_code(code)
-            else:
-                execution = self.sandbox.run_code(code, timeout=timeout)
+            self._prepare_sandbox()
+            execution = self._execute_script(code, timeout)
         finally:
-            if not self.keep_sandbox:
+            if not self.keep_sandbox and not self._termination_pending:
                 self.close()
         stdout = _log_text(getattr(getattr(execution, "logs", None), "stdout", None))
         stderr = _log_text(getattr(getattr(execution, "logs", None), "stderr", None))
@@ -177,7 +236,7 @@ class E2bCodeExecutor(BaseExecutor):
             return 1, logs, stderr
         return 0, stdout, stderr
 
-    def run(self, code: str, required_files: list[str] = None):
+    def run(self, code: str, required_files: list[str] | None = None, *, timeout: float | None = None):
         """
         Execute code in the E2B Code Interpreter sandbox.
 
@@ -190,22 +249,22 @@ class E2bCodeExecutor(BaseExecutor):
             large file was used but not declared).
         """
         with self._run_lock:
-            return self._run_locked(code, required_files or [])
+            return self._run_locked(code, required_files or [], timeout)
 
-    def _run_locked(self, code: str, required_files: list[str]) -> dict:
-        if self.sandbox is None:
-            self.init_sandbox()
+    def _run_locked(self, code: str, required_files: list[str], timeout: float | None) -> dict:
         try:
+            self._prepare_sandbox()
             # copy-in: stage the working set into the sandbox
             copy_in_hint = self._copy_in(required_files)
             # snapshot AFTER copy-in so staged inputs are not mistaken for products
             pre_snapshot = self._snapshot_paths()
 
-            execution = self.sandbox.run_code(code)
-            results, file_list = self.parse_results(execution.results)
-
-            # copy-out: enumerate new and changed files vs the pre-run snapshot
-            new_files = self._copy_out(pre_snapshot, publish=not execution.error, file_list=file_list)
+            execution = self._execute_script(code, timeout)
+            if execution.error and timeout is not None:
+                results, file_list, new_files = [], [], []
+            else:
+                results, file_list = self.parse_results(execution.results)
+                new_files = self._copy_out(pre_snapshot, publish=not execution.error, file_list=file_list)
 
             result = {
                 "results": results,
@@ -220,22 +279,25 @@ class E2bCodeExecutor(BaseExecutor):
             return result
         finally:
             # keep_sandbox reuses the running sandbox across calls; otherwise tear down
-            if not self.keep_sandbox:
+            if not self.keep_sandbox and not self._termination_pending:
                 self.close()
 
     # ------------------------------------------------------------------
     # F035 TC-4: workspace copy-in / copy-out
     # ------------------------------------------------------------------
     def _materialize_working_set(self) -> dict:
-        """Return the workspace working set as ``{workspace_rel_path: bytes}``.
-
-        The sandbox cannot reach MinIO, so the worker materializes the relevant
-        workspace files (uploads/scratch the script may read) and hands them to
-        the executor. Default is empty; the linsight worker overrides this (or it
-        is patched in tests). TODO(Wave 2): wire to ``self.workspace_backend``
-        via the worker-mediated transfer path (design §9.3.9).
-        """
-        return {}
+        """Read the workspace files restored by the caller and saved by earlier calls."""
+        if not self.local_sync_path:
+            return {}
+        root = Path(self.local_sync_path)
+        return {
+            str(path.relative_to(root)): path.read_bytes()
+            for path in root.rglob("*")
+            if path.is_file()
+            and not path.is_symlink()
+            and not any(part.startswith(".") for part in path.relative_to(root).parts)
+            and path.stat().st_size <= SIZE_AUTOPUSH
+        }
 
     def _copy_in(self, required_files: list[str]) -> str | None:
         """Push working-set files into the sandbox. Returns a hint string when a
@@ -246,13 +308,13 @@ class E2bCodeExecutor(BaseExecutor):
             if not isinstance(content, bytes):
                 content = content.encode("utf-8")
             md5 = hashlib.md5(content).hexdigest()
-            if md5 in self._pushed_md5:
+            if self._pushed_md5.get(path) == md5:
                 continue  # delta push: identical content already in the sandbox
             if len(content) > SIZE_AUTOPUSH and path not in required_files:
                 undeclared_large.append(path)
                 continue
             self.sandbox.files.write(self._sandbox_path(path), content)
-            self._pushed_md5.add(md5)
+            self._pushed_md5[path] = md5
         if undeclared_large:
             return (
                 "Some files exceed the auto-push size limit and were not staged. "
@@ -289,6 +351,13 @@ class E2bCodeExecutor(BaseExecutor):
             if self.workspace_backend is not None:
                 # Large products are pointer-tracked by the backend; small ones inlined.
                 self.workspace_backend.write(rel_path, content)
+            if publish and self.local_sync_path and self.workspace_prefix:
+                root = Path(self.local_sync_path).resolve()
+                target = (root / rel_path).resolve()
+                if target.is_relative_to(root):
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(content)
+                    self.sync_to_workspace(str(root), [rel_path])
             if publish and is_product and self.collect_deliverables:
                 url = self._publish_product(rel_path, content)
                 if url and file_list is not None:
@@ -416,8 +485,16 @@ class E2bCodeExecutor(BaseExecutor):
 
     def close(self):
         if self.sandbox:
-            self.sandbox.kill()
+            if self.max_runtime_s is None:
+                self.sandbox.kill()
+            else:
+                try:
+                    self.sandbox.kill(request_timeout=_STOP_WAIT_S)
+                except NotFoundException:
+                    logger.debug("E2B sandbox was already gone at shutdown")
             self.sandbox = None
+            self.sandbox_file_cache.clear()
+            self._pushed_md5.clear()
 
 
 if __name__ == "__main__":

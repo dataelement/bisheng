@@ -2553,9 +2553,7 @@ class LinsightWorkbenchImpl:
             executor_config["keep_run_dir"] = True
         elif executor_type == "container":
             executor_config["keep_session"] = True
-            executor_config["timeout"] = 3600
         elif executor_type == "e2b":
-            executor_config["timeout"] = 3600
             executor_config["keep_sandbox"] = True
             # E2B eagerly reads this copy-in set. Local uses the task directory
             # directly; container copies its working set at run().

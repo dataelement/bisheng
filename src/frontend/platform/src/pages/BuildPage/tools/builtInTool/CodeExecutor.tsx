@@ -36,6 +36,7 @@ const CodeExecutorForm = ({ formData, onSubmit }) => {
 
         return {
             executionMode,
+            maxRuntime: String(formData.max_runtime_s ?? 1800),
             serviceProvider,
             privateDomain,
             privateApiKey,
@@ -106,6 +107,11 @@ const CodeExecutorForm = ({ formData, onSubmit }) => {
     const validateForm = () => {
         const formErrors = {};
         let isValid = true;
+        const maxRuntime = Number(localFormData.maxRuntime);
+        if (!Number.isInteger(maxRuntime) || maxRuntime < 10 || maxRuntime > 3600) {
+            formErrors.maxRuntime = t('codeExecutionTimeLimitInvalid');
+            isValid = false;
+        }
 
         if (localFormData.executionMode === 'e2b') {
             // Validate configuration of the currently selected service provider
@@ -165,6 +171,7 @@ const CodeExecutorForm = ({ formData, onSubmit }) => {
         if (!validateForm()) return;
         const submitData = {
             type: localFormData.executionMode,
+            max_runtime_s: Number(localFormData.maxRuntime),
             config: {
                 e2b: {
                     type: localFormData.serviceProvider,
@@ -207,6 +214,20 @@ const CodeExecutorForm = ({ formData, onSubmit }) => {
 
     return (
         <>
+            <InputField
+                label={t('codeExecutionTimeLimit')}
+                tooltip={t('codeExecutionTimeLimitHint')}
+                id="code-exec-max-runtime"
+                name="maxRuntime"
+                type="number"
+                min={10}
+                max={3600}
+                step={1}
+                value={localFormData.maxRuntime}
+                onChange={handleChange}
+                error={errors.maxRuntime}
+                data-testid="code-exec-max-runtime"
+            />
             <div className="mb-6">
                 <Label className=" mb-3 mt-4 block">
                     {t('executionModeLabel')}

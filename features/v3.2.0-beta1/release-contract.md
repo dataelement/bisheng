@@ -18,6 +18,7 @@
 | 工作台知识库检索设置 | F002-unified-kb-search | agent 检索的默认条数、条数上限、rerank 候选池、标签展示上限（系统配置 `knowledges.agent_search`） |
 | 审批分支「申请人账号」条件、应用发布免审规则 | F004-approval-pass-by-applicant | 审批引擎与应用发布模块本身仍归 v3.0 F025 / F055 |
 | 知识库 rerank 模型槽位 | F002-unified-kb-search | `knowledge_llm.rerank_model_id`；系统模型设置本身仍归 llm 模块 |
+| 代码执行器脚本时限 | F005-code-execution-timeout | 既有工具分类配置中的 `max_runtime_s` |
 
 ---
 
@@ -37,6 +38,7 @@
 | F002-unified-kb-search | 无（依赖 3.1 的 F004、F028，已发布） | — |
 | F003-vibe-deployment | 既有 F054/F086/F009 | 可信开发者与审批边界沿用确认方案，默认不管理宿主防火墙 |
 | F004-approval-pass-by-applicant | 既有 F025/F055 | 修订 v3.0 INV-34：应用发布可配置免审，但必须指定申请人账号或身份；错误码沿用审批段 181（新增 18121） |
+| F005-code-execution-timeout | 既有沙箱 F068/F086 | 后端和 Runner 一起交付退出确认协议 |
 
 ---
 
