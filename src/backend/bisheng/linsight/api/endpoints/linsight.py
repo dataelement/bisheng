@@ -196,8 +196,8 @@ async def submit_linsight_workbench(
                     yield LinsightUseUpError().to_sse_event_instance()
                     return
 
-            message_session_model, linsight_session_version_model = await LinsightWorkbenchImpl.submit_user_question(
-                submit_obj, login_user
+            message_session_model, linsight_session_version_model, _question = (
+                await LinsightWorkbenchImpl.submit_user_question(submit_obj, login_user)
             )
 
             response_data = {

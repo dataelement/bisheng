@@ -40,6 +40,7 @@ from bisheng.knowledge.domain.models.knowledge import (
     KnowledgeUpdate,
 )
 from bisheng.knowledge.domain.models.knowledge_file import QAKnoweldgeDao, QAKnowledgeUpsert
+from bisheng.knowledge.domain.pdf_parse_eta import staged_pdf_parse
 from bisheng.knowledge.domain.repositories.interfaces.knowledge_document_repository import KnowledgeDocumentRepository
 from bisheng.knowledge.domain.repositories.interfaces.knowledge_document_version_repository import (
     KnowledgeDocumentVersionRepository,
@@ -53,6 +54,7 @@ from bisheng.knowledge.domain.services.knowledge_service import KnowledgeService
 from bisheng.knowledge.domain.services.knowledge_space_chat_service import KnowledgeSpaceChatService
 from bisheng.knowledge.domain.services.knowledge_space_recycle_service import KnowledgeSpaceRecycleService
 from bisheng.knowledge.domain.services.knowledge_space_service import KnowledgeSpaceService
+from bisheng.knowledge.domain.services.pdf_page_count import count_pdf_pages_at_path, count_uploaded_pdf_pages
 from bisheng.knowledge.domain.upload_file_size import validate_knowledge_upload_file_size
 from bisheng.open_api.domain.context import get_current_open_api_principal
 from bisheng.open_api.domain.scopes import open_api_scope
@@ -484,9 +486,11 @@ async def _submit_personal_space_upload(
         content_hash = await run_in_threadpool(calc_data_sha256, file.file)
         await file.seek(0)
         await save_uploaded_file(file, "bisheng", temporary_name)
+        page_count = await count_uploaded_pdf_pages(file)
         stage = await stage_service.create_stage(
             space_id=knowledge_id, uploader_user_id=operator.user_id, file_name=file_name,
             file_size=file.size, content_hash=content_hash, temporary_object_name=temporary_name,
+            **({"pdf_page_count": page_count} if page_count is not None else {}),
         )
     except SpaceFileSizeLimitError:
         try:
@@ -504,9 +508,13 @@ async def _submit_personal_space_upload(
     if isinstance(resource, dict):
         file_id = resource.get("id")
         status = resource.get("status")
+        pdf_parse = resource.get("pdf_parse")
     else:
         file_id = getattr(resource, "id", None)
         status = getattr(resource, "status", None)
+        pdf_parse = getattr(resource, "pdf_parse", None)
+    if file_id is None:
+        pdf_parse = staged_pdf_parse(page_count)
     return resp_200(data={
         "decision": result.decision,
         "id": file_id,
@@ -515,6 +523,7 @@ async def _submit_personal_space_upload(
         "status": status,
         "approval_instance_id": result.approval_instance_id,
         "change_request_id": result.change_request_id,
+        **({"pdf_parse": pdf_parse} if pdf_parse is not None else {}),
     })
 
 
@@ -581,10 +590,15 @@ async def upload_file(
     # Knowledge space: delegate to the space file-add path (handles parent_id).
     if db_knowledge.type == KnowledgeTypeEnum.SPACE.value:
         space_svc = _build_space_service(request, loging_user, version_repo, doc_repo)
+        page_count = (
+            await run_in_threadpool(count_pdf_pages_at_path, file_path)
+            if file_name.lower().endswith(".pdf") else None
+        )
         res = await space_svc.add_file(
             knowledge_id=knowledge_id,
             file_path=[file_path],
             parent_id=parent_id,
+            **({"pdf_page_count": page_count} if page_count is not None else {}),
         )
         return resp_200(data=res[0])
 

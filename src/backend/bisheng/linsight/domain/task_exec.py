@@ -2276,6 +2276,7 @@ class LinsightWorkflowTask:
             "error": public_error,
             "error_code": classified.error_code,
             "error_type": classified.error_type,
+            "update_time": session_model.update_time.isoformat() if session_model.update_time else None,
         }
         if extra_payload:
             event_payload.update(extra_payload)

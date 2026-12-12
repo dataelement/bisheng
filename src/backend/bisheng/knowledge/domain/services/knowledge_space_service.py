@@ -2,13 +2,11 @@ import asyncio
 import json
 import logging
 import re
-import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import replace
 from datetime import datetime
 from hashlib import sha256
-from pathlib import Path
 from time import perf_counter
 from typing import TYPE_CHECKING
 from urllib.parse import urlparse
@@ -99,8 +97,14 @@ from bisheng.knowledge.domain.models.knowledge_space_tag_library import (
 )
 from bisheng.knowledge.domain.models.knowledge_space_user_pin import KnowledgeSpaceUserPinDao
 from bisheng.knowledge.domain.read_diagnostics import KnowledgeReadTrace, knowledge_list_source
+from bisheng.knowledge.domain.services.knowledge_file_parse_eta_service import pdf_parse_eta_by_file
 from bisheng.knowledge.domain.repositories.knowledge_space_listing_repository import KnowledgeSpaceListingRepository
 from bisheng.knowledge.domain.schemas.folder_deletion import FolderDeletionPage
+from bisheng.knowledge.domain.schemas.knowledge_space_download_schema import (
+    DOWNLOAD_PAGE_SIZE,
+    DownloadArchiveResult,
+    DownloadManifestPage,
+)
 from bisheng.knowledge.domain.schemas.knowledge_space_schema import (
     FolderUploadItem,
     InitialPermissionApplyResult,
@@ -120,6 +124,7 @@ from bisheng.knowledge.domain.services.knowledge_permission_service import (
     KnowledgeFilePermissionRecord,
 )
 from bisheng.knowledge.domain.services.knowledge_service import KnowledgeService
+from bisheng.knowledge.domain.services.knowledge_space_download_stream import DownloadStream, open_download_stream
 from bisheng.knowledge.domain.services.knowledge_space_chat_history_retention_service import (
     build_knowledge_chat_flows,
     dispatch_knowledge_chat_rehome,
@@ -157,7 +162,7 @@ from bisheng.permission.domain.schemas.permission_schema import AuthorizationIte
 from bisheng.permission.domain.services.permission_action_service import PermissionActor
 from bisheng.role.domain.services.quota_service import QuotaResourceType, QuotaService
 from bisheng.user.domain.models.user import UserDao
-from bisheng.utils import generate_uuid, get_request_ip
+from bisheng.utils import get_request_ip
 from bisheng.workstation.domain.services.workstation_service import WorkStationService
 
 if TYPE_CHECKING:
@@ -2936,6 +2941,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
 
         result = []
         deleting_ids = await self._recycle_deleting_ids(res)
+        pdf_estimates = await pdf_parse_eta_by_file([row for row in res if row.id not in deleting_ids])
         for one in res:
             item = one.model_dump()
             if one.id in deleting_ids:
@@ -2955,6 +2961,8 @@ class KnowledgeSpaceService(KnowledgeUtils):
             else:
                 item["thumbnails"] = self.get_logo_share_link(one.thumbnails)
                 item["tags"] = file_tags.get(one.id, [])
+                if eta := pdf_estimates.get(one.id):
+                    item["pdf_parse"] = eta.model_dump(mode="json")
                 # Version enrichment fields set by _enrich_with_version_info (if version_repo is set).
                 item["version_no"] = getattr(one, "_version_no", None)
                 item["is_multi_version"] = getattr(one, "_is_multi_version", False)
@@ -4283,6 +4291,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
         file_source: FileSource = None,
         skip_approval: bool = False,
         skip_dedup: bool = False,
+        pdf_page_count: int | None = None,
     ) -> list[KnowledgeSpaceFileResponse]:
         await self._require_recycle_open_space(knowledge_id, parent_id)
         if file_source is None:
@@ -4458,16 +4467,26 @@ class KnowledgeSpaceService(KnowledgeUtils):
         from bisheng.worker.knowledge import scheduler as file_scheduler
 
         for index, one in enumerate(process_files):
+            pdf_tracking = (
+                {"track_pdf": True, "pdf_page_count": pdf_page_count if len(file_path) == 1 else None}
+                if one.file_name.lower().endswith(".pdf") else {}
+            )
             file_scheduler.enqueue_or_dispatch(
                 user_id=one.user_id,
                 file_id=one.id,
                 file_name=one.file_name,
                 preview_cache_key=preview_cache_keys[index],
                 callback_url=None,
+                **pdf_tracking,
             )
         await self.update_folder_update_time(file_level_path)
         await KnowledgeDao.async_update_knowledge_update_time_by_id(knowledge_id)
-        return failed_files + process_files
+        pdf_estimates = await pdf_parse_eta_by_file(process_files)
+        return failed_files + [
+            KnowledgeSpaceFileResponse(**file.model_dump(), pdf_parse=pdf_estimates[file.id])
+            if file.id in pdf_estimates else file
+            for file in process_files
+        ]
 
     MAX_FOLDER_UPLOAD_FILES = 1000
 
@@ -5116,8 +5135,8 @@ class KnowledgeSpaceService(KnowledgeUtils):
             "html_preview_url": html_preview_url,
         }
 
-    async def get_file_download(self, file_id: int, *, space_id: int | None = None) -> dict:
-        file_record = await self._get_file_for_action(file_id, space_id=space_id)
+    async def _require_original_download(self, file_record: KnowledgeFile) -> None:
+        file_id = file_record.id
         if self.f048_file_delivery is not None:
             from bisheng.permission.domain.services.permission_action_service import (
                 PermissionActor,
@@ -5144,12 +5163,38 @@ class KnowledgeSpaceService(KnowledgeUtils):
             resource_id=file_id,
         )
 
+    async def get_file_download(self, file_id: int, *, space_id: int | None = None) -> dict:
+        file_record = await self._get_file_for_action(file_id, space_id=space_id)
+        await self._require_original_download(file_record)
         original_url, preview_url = KnowledgeService.get_file_share_url(file_id)
 
         return {
             "original_url": original_url,
             "preview_url": preview_url,
         }
+
+    async def get_file_download_source(self, space_id: int, file_id: int, revision: str) -> str:
+        from bisheng.knowledge.domain.services.knowledge_space_download_manifest import collect_download_entries
+        from bisheng.knowledge.domain.services.knowledge_space_download_paths import download_source
+
+        await self._require_read_permission(space_id)
+        record = await self._get_file_for_action(file_id, space_id=space_id)
+        await self._require_original_download(record)
+        entries, skipped, _ = await collect_download_entries(
+            self, space_id, [record], count_invisible_denials=True,
+        )
+        if skipped:
+            raise SpacePermissionDeniedError()
+        _, object_name = download_source(record, record.file_name)
+        if not entries or entries[0].revision != revision or object_name is None:
+            raise SpaceFileNotFoundError()
+        return object_name
+
+    async def get_file_download_stream(
+        self, space_id: int, file_id: int, revision: str,
+    ) -> DownloadStream:
+        object_name = await self.get_file_download_source(space_id, file_id, revision)
+        return await open_download_stream(object_name)
 
     # ──────────────────────────── Tags ───────────────────────────────────
     async def get_space_tags(self, space_id: int) -> list[Tag]:
@@ -5364,174 +5409,28 @@ class KnowledgeSpaceService(KnowledgeUtils):
         if file_ids:
             await KnowledgeDao.async_update_knowledge_update_time_by_id(knowledge.id)
 
-    async def batch_download(self, space_id: int, file_ids: list[int], folder_ids: list[int]) -> str:
-        """
-        Download selected files and folders, preserving the original directory structure,
-        compress into a zip archive, upload to the MinIO tmp bucket, and return a
-        presigned URL (valid for 7 days).
+    @staticmethod
+    async def _scan_download_candidates(
+        space_id: int, selected_ids: set[int], prefixes: list[str], *, after_id: int, limit: int,
+    ) -> list[KnowledgeFile]:
+        from bisheng.knowledge.domain.repositories.knowledge_space_download_repository import scan_download_candidates
 
-        Directory structure is reconstructed from file_level_path (e.g. '/7/42') by
-        resolving each segment id to the corresponding folder name.
-        """
-        space = await KnowledgeDao.aquery_by_id(space_id)
-        if not space or space.type != KnowledgeTypeEnum.SPACE.value:
-            raise SpaceNotFoundError()
+        return await scan_download_candidates(space_id, selected_ids, prefixes, after_id=after_id, limit=limit)
 
-        # ── 1. Collect all file records to include ────────────────────────────
-        # Explicit files requested directly
-        direct_files = []
-        for file_id in self._dedupe_ids(file_ids):
-            file_record = await self._get_file_for_action(file_id, space_id=space_id)
-            await self._require_action(
-                "knowledge_file",
-                file_id,
-                "download",
-            )
-            direct_files.append(file_record)
+    async def get_download_manifest(
+        self, space_id: int, file_ids: list[int], folder_ids: list[int], *,
+        cursor: str | None = None, page_size: int = DOWNLOAD_PAGE_SIZE,
+    ) -> DownloadManifestPage:
+        from bisheng.knowledge.domain.services.knowledge_space_download_manifest import get_download_manifest_page
 
-        # Files & sub-folders under every requested folder_id
-        folder_db_records: list[KnowledgeFile] = []
-        for folder_id in self._dedupe_ids(folder_ids):
-            folder = await self._get_folder_for_action(space_id, folder_id)
-            await self._require_action("folder", folder_id, "download")
-            prefix = f"{folder.file_level_path}/{folder.id}"
-            descendants = await SpaceFileDao.get_children_by_prefix(folder.knowledge_id, prefix)
-            for descendant in descendants:
-                if descendant.file_type == FileType.DIR.value:
-                    await self._require_action(
-                        "folder",
-                        descendant.id,
-                        "download",
-                    )
-                else:
-                    await self._require_action(
-                        "knowledge_file",
-                        descendant.id,
-                        "download",
-                    )
-            folder_db_records.append(folder)
-            folder_db_records.extend(descendants)
+        return await get_download_manifest_page(
+            self, space_id, file_ids, folder_ids, cursor=cursor, page_size=page_size,
+        )
 
-        # All KnowledgeFile objects this download touches
-        all_records: list[KnowledgeFile] = direct_files + folder_db_records
+    async def batch_download(self, space_id: int, file_ids: list[int], folder_ids: list[int]) -> DownloadArchiveResult:
+        from bisheng.knowledge.domain.services.knowledge_space_download_archive import build_download_archive
 
-        # ── 2. Build id→name map for every folder encountered ─────────────────
-        #       We need this to translate '/7/42' → 'Reports/Q1'
-        folder_id_to_name: dict[int, str] = {}
-        for rec in all_records:
-            if rec.file_type == FileType.DIR.value:
-                folder_id_to_name[rec.id] = rec.file_name
-
-        # Collect any ancestor folder IDs referenced in file_level_path but not yet known
-        missing_ids: set[int] = set()
-        for rec in all_records:
-            if not rec.file_level_path:
-                continue
-            for part in rec.file_level_path.split("/"):
-                if not part:
-                    continue
-                try:
-                    fid = int(part)
-                    if fid not in folder_id_to_name:
-                        missing_ids.add(fid)
-                except ValueError:
-                    pass
-
-        if missing_ids:
-            extra_folders = await KnowledgeFileDao.aget_file_by_ids(list(missing_ids))
-            for f in extra_folders:
-                if f.file_type == FileType.DIR.value:
-                    folder_id_to_name[f.id] = f.file_name
-
-        def resolve_dir_path(file_level_path: str | None) -> str:
-            """Convert '/7/42' to 'FolderA/SubFolderB' using the name map."""
-            if not file_level_path:
-                return ""
-            parts = [p for p in file_level_path.split("/") if p]
-            names = []
-            for part in parts:
-                try:
-                    fid = int(part)
-                    names.append(folder_id_to_name.get(fid, str(fid)))
-                except ValueError:
-                    names.append(part)
-            return "/".join(names)
-
-        # ── 3. Download files from MinIO and write into a temp dir ────────────
-        from bisheng.core.storage.minio.minio_manager import get_minio_storage_sync
-
-        minio = get_minio_storage_sync()
-
-        import os
-        import zipfile
-        from datetime import datetime
-
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            for rec in all_records:
-                rel_dir = resolve_dir_path(rec.file_level_path)
-                local_dir = os.path.join(tmp_dir, rel_dir) if rel_dir else tmp_dir
-                os.makedirs(local_dir, exist_ok=True)
-                local_path = os.path.join(local_dir, rec.file_name)
-
-                if rec.file_type == FileType.DIR.value:
-                    # Create the folder explicitly so empty folders exist in tmp_dir
-                    os.makedirs(local_path, exist_ok=True)
-                    continue
-
-                target_object_name = rec.object_name
-                # If file source is CHANNEL, use preview_object_name to download the HTML file
-                if rec.file_source == FileSource.CHANNEL.value and rec.preview_file_object_name:
-                    target_object_name = rec.preview_file_object_name
-                    name, _ = os.path.splitext(rec.file_name)
-                    local_path = os.path.join(local_dir, f"{name}.html")
-
-                if not target_object_name:  # No stored object to download.
-                    continue
-
-                try:
-                    response = minio.download_object_sync(object_name=target_object_name)
-                    with open(local_path, "wb") as f:
-                        for one in response.stream(65536):
-                            f.write(one)
-                except Exception:
-                    # Skip files that cannot be fetched (e.g. not yet parsed)
-                    continue
-                finally:
-                    response.close()
-                    response.release_conn()
-
-            # ── 4. Create zip archive ─────────────────────────────────────────
-            timestamp = datetime.now().strftime("%Y%m%d%H%M%S")
-            zip_folder = generate_uuid()
-            zip_name = f"{timestamp}_{zip_folder[:6]}.zip"
-            zip_path = os.path.join(tmp_dir, zip_name)
-
-            with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
-                for root, dirs, files in os.walk(tmp_dir):
-                    # Add directories to ensure empty directories are included in the zip
-                    for dirname in dirs:
-                        dir_path = os.path.join(root, dirname)
-                        arcname = os.path.relpath(dir_path, tmp_dir)
-                        zf.write(dir_path, arcname)
-                    # Add files
-                    for filename in files:
-                        if filename == zip_name:
-                            continue  # don't zip the zip itself
-                        full_path = os.path.join(root, filename)
-                        arcname = os.path.relpath(full_path, tmp_dir)
-                        zf.write(full_path, arcname)
-
-            # ── 5. Upload zip to MinIO tmp bucket & return presigned URL ──────
-            minio_object_name = f"download/{zip_folder}/{zip_name}"
-            await minio.put_object_tmp(minio_object_name, Path(zip_path), content_type="application/zip")
-            share_url = await minio.get_share_link(
-                minio_object_name,
-                bucket=minio.tmp_bucket,
-                clear_host=True,
-                expire_days=7,
-            )
-
-        return share_url
+        return await build_download_archive(self, space_id, file_ids, folder_ids)
 
     # ──────────────────────────── Subscribe ───────────────────────────────────
 
@@ -6348,6 +6247,8 @@ class KnowledgeSpaceService(KnowledgeUtils):
             if existing_file is not None and existing_file.md5 == stage.content_hash:
                 if stage.state == KnowledgeSpaceUploadStageState.ATTACHED:
                     await stage_service.consume(str(command.upload_id))
+                if eta := (await pdf_parse_eta_by_file([existing_file])).get(existing_file.id):
+                    return KnowledgeSpaceFileResponse(**existing_file.model_dump(), pdf_parse=eta)
                 return existing_file
             if stage.state == KnowledgeSpaceUploadStageState.CONSUMED:
                 raise RuntimeError("consumed direct upload stage has no formal file")
@@ -6388,7 +6289,13 @@ class KnowledgeSpaceService(KnowledgeUtils):
             parent_id = int(folder.id)
             child_path = f"{folder.file_level_path or ''}/{int(folder.id)}"
         try:
-            resources = await self.add_file(command.space_id, [source_url], parent_id=parent_id)
+            page_count = getattr(stage, "pdf_page_count", None)
+            resources = await self.add_file(
+                command.space_id,
+                [source_url],
+                parent_id=parent_id,
+                **({"pdf_page_count": page_count} if page_count is not None else {}),
+            )
         finally:
             try:
                 await stage_service.storage.remove_object(stage_service.storage.tmp_bucket, temporary_object)

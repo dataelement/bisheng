@@ -31,6 +31,7 @@ class KnowledgeSpaceUploadStageBase(SQLModelSerializable):
     object_name: str = Field(sa_column=Column(String(1024), nullable=False))
     file_name: str = Field(sa_column=Column(String(500), nullable=False))
     file_size: int = Field(sa_column=Column(BigInteger, nullable=False))
+    pdf_page_count: int | None = Field(default=None, sa_column=Column(Integer))
     content_hash: str = Field(sa_column=Column(String(128), nullable=False))
     state: str = Field(
         default=KnowledgeSpaceUploadStageState.UPLOADED,

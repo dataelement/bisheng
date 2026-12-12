@@ -154,6 +154,7 @@ export function projectPendingUploadAsKnowledgeFile(
         name: item.fileName,
         type: getFileTypeFromName(item.fileName),
         size: item.fileSize,
+        pdfParse: item.pdfParse,
         tags: [],
         path: "",
         parentId: item.parentId == null ? undefined : String(item.parentId),

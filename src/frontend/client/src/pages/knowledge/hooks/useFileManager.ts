@@ -35,6 +35,43 @@ export const KNOWLEDGE_SPACE_FILES_REFRESH_EVENT = "knowledge-space-files:refres
 
 type FolderReadState = "ready" | "missing" | "denied" | "failed";
 
+async function refreshMissingPdfStatuses(
+    spaceId: string,
+    files: KnowledgeFile[],
+    updatesById: Map<string, KnowledgeFile>,
+    isCurrent: () => boolean,
+) {
+    const filesByParent = new Map<string | undefined, KnowledgeFile[]>();
+    for (const file of files) {
+        if (!file.pdfParse || !isKnowledgeItemPending(file) || updatesById.has(file.id)) continue;
+        const siblings = filesByParent.get(file.parentId) ?? [];
+        siblings.push(file);
+        filesByParent.set(file.parentId, siblings);
+    }
+
+    for (const [parentId, siblings] of filesByParent) {
+        for (let offset = 0; offset < siblings.length; offset += 100) {
+            if (!isCurrent()) return;
+            const batch = siblings.slice(offset, offset + 100);
+            try {
+                const response = await getSpaceChildrenApi({
+                    space_id: spaceId,
+                    parent_id: parentId,
+                    file_ids: batch.map((file) => file.id),
+                    page_size: batch.length,
+                });
+                const returned = new Map(response.data.map((file) => [file.id, file]));
+                for (const file of batch) {
+                    // Deleted, moved, or no longer visible here. Discard the stale estimate.
+                    updatesById.set(file.id, returned.get(file.id) ?? { ...file, pdfParse: undefined });
+                }
+            } catch {
+                // The next poll can retry this directory independently.
+            }
+        }
+    }
+}
+
 function mergeFilesById(existing: KnowledgeFile[], incoming: KnowledgeFile[]) {
     const seenIds = new Set(existing.map((file) => String(file.id)));
     return [
@@ -355,8 +392,9 @@ export function useFileManager({ activeSpace, initialFolderId, enabled = true, o
     // refreshes only the status/progress fields of already-loaded rows
     // without touching the cursor chain. Rows newly returned by the API
     // that we haven't seen (e.g. just-uploaded) get prepended to the head.
-    // Skipped during search state (search results are a frozen snapshot).
+    // Search results keep their membership and order. Only active PDF status is refreshed by ID.
     const loadFilesRef = useRef(loadFiles);
+    const statusPollInFlight = useRef(false);
     loadFilesRef.current = loadFiles;
 
     const refreshLoadedStatuses = useCallback(async () => {
@@ -370,10 +408,10 @@ export function useFileManager({ activeSpace, initialFolderId, enabled = true, o
             return;
         }
         const isSearching = searchQuery.trim().length > 0 || searchTagIds.length > 0;
-        if (isSearching) return;
         const requestLocation = locationRef.current;
         const requestId = loadRequestIdRef.current;
-        const observation = onDeletionReadStarted?.();
+        const isCurrent = () => requestLocation === locationRef.current && requestId === loadRequestIdRef.current;
+        const observation = isSearching ? undefined : onDeletionReadStarted?.();
 
         try {
             const fileStatusNums = statusFilter.length > 0
@@ -382,7 +420,7 @@ export function useFileManager({ activeSpace, initialFolderId, enabled = true, o
             // Cap the poll fetch at 100 to bound the request — pending files
             // (recent update_time) sit at the top under default sort anyway.
             const fetchSize = Math.min(currentFiles.length, 100);
-            const res = await getSpaceChildrenApi({
+            const res = isSearching ? undefined : await getSpaceChildrenApi({
                 space_id: activeSpace.id,
                 parent_id: currentFolderId,
                 cursor: null,
@@ -392,11 +430,16 @@ export function useFileManager({ activeSpace, initialFolderId, enabled = true, o
                 file_status: fileStatusNums,
             });
 
-            if (requestLocation !== locationRef.current || requestId !== loadRequestIdRef.current) return;
-            const updatesById = new Map<string, KnowledgeFile>();
-            res.data.forEach(f => updatesById.set(String(f.id), f));
-            const observedFiles = mergeFilesById(res.data, filesRef.current).map(file => updatesById.get(String(file.id)) ?? file);
-            onDeletionSnapshot?.({ observation, spaceId: activeSpace.id, folderId: currentFolderId, files: observedFiles, projectedFiles: res.data, scopeDeletionStatus: res.scopeDeletionStatus });
+            if (!isCurrent()) return;
+            const newFiles = res?.data ?? [];
+            const updatesById = new Map(newFiles.map((file) => [file.id, file]));
+            // Exact IDs also refresh off-page rows and rows that have left the selected status filter.
+            await refreshMissingPdfStatuses(activeSpace.id, currentFiles, updatesById, isCurrent);
+            if (!isCurrent() || (isSearching && updatesById.size === 0)) return;
+            if (res) {
+                const observedFiles = mergeFilesById(newFiles, filesRef.current).map(file => updatesById.get(file.id) ?? file);
+                onDeletionSnapshot?.({ observation, spaceId: activeSpace.id, folderId: currentFolderId, files: observedFiles, projectedFiles: newFiles, scopeDeletionStatus: res.scopeDeletionStatus });
+            }
 
             setFiles(prev => {
                 const knownIds = new Set(prev.map(f => String(f.id)));
@@ -406,7 +449,7 @@ export function useFileManager({ activeSpace, initialFolderId, enabled = true, o
                 // Prepend rows we haven't seen (likely user-uploaded since
                 // last load). Filter pending-deletion ghosts here too.
                 const ignore = pendingDeletionIdsRef.current;
-                const newRows = res.data.filter(f =>
+                const newRows = newFiles.filter(f =>
                     !knownIds.has(String(f.id)) && !ignore.has(String(f.id))
                 );
                 return newRows.length > 0 ? [...newRows, ...merged] : merged;
@@ -450,7 +493,9 @@ export function useFileManager({ activeSpace, initialFolderId, enabled = true, o
         if (!hasPending) return;
 
         const timer = setInterval(() => {
-            refreshLoadedStatusesRef.current();
+            if (statusPollInFlight.current) return;
+            statusPollInFlight.current = true;
+            void refreshLoadedStatusesRef.current().finally(() => { statusPollInFlight.current = false; });
         }, 5000);
 
         return () => clearInterval(timer);

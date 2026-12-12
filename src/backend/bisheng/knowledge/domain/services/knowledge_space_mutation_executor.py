@@ -434,6 +434,8 @@ class KnowledgeSpaceMutationExecutor:
                         created_folders=bundle.created_folders,
                         deadline=self.deadline_factory(),
                     )
+                    if page_count := getattr(stage, "pdf_page_count", None):
+                        request.execution_checkpoint["pdf_page_count"] = page_count
                 else:
                     bundle_file = await mutation_repository.get_formal_file(
                         tenant_id=tenant_id,
@@ -2533,6 +2535,10 @@ class KnowledgeSpaceMutationExecutor:
         from bisheng.knowledge.domain.services.knowledge_space_service import KnowledgeSpaceService
         from bisheng.worker.knowledge import scheduler as file_scheduler
 
+        pdf_tracking = (
+            {"track_pdf": True, "pdf_page_count": context.checkpoint.get("pdf_page_count")}
+            if context.file_name.lower().endswith(".pdf") else {}
+        )
         file_scheduler.enqueue_or_dispatch(
             user_id=context.applicant_user_id,
             file_id=context.file_id,
@@ -2543,6 +2549,7 @@ class KnowledgeSpaceMutationExecutor:
             ),
             callback_url=None,
             idempotency_key=context.idempotency_key,
+            **pdf_tracking,
         )
         # Scheduler acceptance completes the approval-owned handoff. Parsing,
         # indexing and vectorization continue through the regular upload flow.

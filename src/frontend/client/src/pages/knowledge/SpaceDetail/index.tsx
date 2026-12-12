@@ -9,7 +9,7 @@ import { EmptyStateIllustration } from "~/components/illustrations";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FolderPlus, Link2 } from "lucide-react";
 import { LoadingIcon } from "~/components/ui/icon/Loading";
-import { FileStatus, FileType, KnowledgeFile, KnowledgeSpace, SortDirection, SortType, SpaceRole, VisibilityType, batchDownloadApi, batchRetryApi, getFileDownloadApi, importWebLinkApi } from "~/api/knowledge";
+import { FileStatus, FileType, KnowledgeFile, KnowledgeSpace, SortDirection, SortType, SpaceRole, VisibilityType, batchRetryApi, getFileDownloadApi, importWebLinkApi } from "~/api/knowledge";
 import { getRecycleBinAccess, RECYCLE_BATCH_LIMIT } from "~/api/knowledgeRecycleBin";
 import { Outlined } from "bisheng-icons";
 import { NotificationSeverity } from "~/common";
@@ -55,6 +55,7 @@ import { bishengConfState } from "~/pages/appChat/store/atoms";
 import { CompoundSearchInput, SearchParams } from "./CompoundSearchInput";
 import { EditTagsModal } from "./EditTagsModal";
 import { FileCard } from "./FileCard";
+import { FolderDownloadStatus } from "./FolderDownloadStatus";
 import { FileListToolbar } from "./FileListToolbar";
 import { FileListView } from "./FileListView";
 import { KnowledgeSpaceHeader } from "./KnowledgeSpaceHeader";
@@ -68,6 +69,7 @@ import { SimilarDocumentDialog } from "./SimilarDocumentDialog";
 import { SelectionPathBreadcrumb } from "./SelectionPathBreadcrumb";
 import { FileChangeApprovalDetail } from "./FileChangeApprovalDetail";
 import { FilePreviewDrawer } from "../FilePreview/FilePreviewDrawer";
+import { useFolderDownload } from "./useFolderDownload";
 import {
     getMyResourcePermissions,
 } from "~/api/permission";
@@ -225,6 +227,7 @@ export function KnowledgeSpaceContent({
     const localize = useLocalize();
     const { user } = useAuthContext();
     const isH5 = usePrefersMobileLayout();
+    const folderDownload = useFolderDownload(space.id, isH5);
     const fileListScrollRevealRef = useScrollRevealRef<HTMLDivElement>();
     const [searchQuery, setSearchQuery] = useState("");
     const [searchTagIds, setSearchTagIds] = useState<number[]>([]);
@@ -888,33 +891,19 @@ export function KnowledgeSpaceContent({
         setSelectedFiles(newSelected);
     };
 
-    const handleBatchDownload = async () => {
+    const handleBatchDownload = () => {
         const selectedList = getReviewedSelection();
         if (selectedList.length === 0) {
             showToast({ message: localize("com_knowledge.download_failed"), status: "warning" });
             return;
         }
+        if (selectedList.length === 1 && selectedList[0].type !== FileType.FOLDER) {
+            void handleSingleDownload(selectedList[0].id);
+            return;
+        }
         const fileIds = selectedList.filter(f => f.type !== FileType.FOLDER).map(f => Number(f.id));
         const folderIds = selectedList.filter(f => f.type === FileType.FOLDER).map(f => Number(f.id));
-        try {
-            const url = await batchDownloadApi(space.id, {
-                file_ids: fileIds.length ? fileIds : undefined,
-                folder_ids: folderIds.length ? folderIds : undefined,
-            });
-            if (!url) { showToast({ message: localize("com_knowledge.get_download_link_failed"), status: "warning" }); return; }
-            const now = new Date();
-            const dateStr =
-                String(now.getFullYear()) +
-                String(now.getMonth() + 1).padStart(2, '0') +
-                String(now.getDate()).padStart(2, '0');
-            const randomStr = Math.random().toString(36).substring(2, 8).toUpperCase();
-            triggerUrlDownload(url, `${dateStr}_${randomStr}.zip`);
-        } catch (error) {
-            showToast({
-                message: resolveDownloadErrorMessage(error, localize("com_knowledge.download_failed")),
-                status: "warning",
-            });
-        }
+        folderDownload.start({ file_ids: fileIds, folder_ids: folderIds });
     };
 
     const handleBatchTag = () => {
@@ -1144,24 +1133,17 @@ export function KnowledgeSpaceContent({
 
     const handleSingleDownload = async (fileId: string) => {
         const file = displayFiles.find(f => f.id === fileId);
-        const isFolder = file?.type === FileType.FOLDER;
+        if (file?.type === FileType.FOLDER) {
+            folderDownload.start({ folder_ids: [Number(fileId)] }, `${file.name}.zip`);
+            return;
+        }
         try {
-            if (isFolder) {
-                // Folders must use batch download (returns zip)
-                const url = await batchDownloadApi(space.id, {
-                    folder_ids: [Number(fileId)],
-                });
-                if (!url) { showToast({ message: localize("com_knowledge.get_download_link_failed"), status: "warning" }); return; }
-                triggerUrlDownload(url, `${file?.name ?? "folder"}.zip`);
-            } else {
-                // Single file: use preview_url for channel files, original_url for others
-                const downloadData = await getFileDownloadApi(String(space.id), fileId);
-                const downloadUrl = file?.fileSource === 'channel'
-                    ? downloadData.preview_url || downloadData.original_url
-                    : downloadData.original_url;
-                if (!downloadUrl) { showToast({ message: localize("com_knowledge.get_download_link_failed"), status: "warning" }); return; }
-                triggerUrlDownload(downloadUrl, file?.name);
-            }
+            const downloadData = await getFileDownloadApi(String(space.id), fileId);
+            const downloadUrl = file?.fileSource === 'channel'
+                ? downloadData.preview_url || downloadData.original_url
+                : downloadData.original_url;
+            if (!downloadUrl) { showToast({ message: localize("com_knowledge.get_download_link_failed"), status: "warning" }); return; }
+            triggerUrlDownload(downloadUrl, file?.name);
         } catch (error) {
             // The button is offered to everyone, so "you may not download this"
             // arrives here rather than being prevented. Say which it was: the
@@ -1475,7 +1457,7 @@ export function KnowledgeSpaceContent({
             key: "download",
             label: localize("com_knowledge.download"),
             Icon: Outlined.Download,
-            // A single selected file uses the single-file download (no zip); multiple → batch zip.
+            // A single selected file keeps the original direct download.
             onClick: () => (selectedFiles.size === 1 ? handleSingleDownload(Array.from(selectedFiles)[0]) : handleBatchDownload()),
         },
         (isAdmin && !hasFoldersSelected) && { key: "tag", label: localize("com_knowledge.batch_add_tags"), Icon: Outlined.Tag, onClick: handleBatchTag },
@@ -2046,6 +2028,14 @@ export function KnowledgeSpaceContent({
                     </div>
                 </div>
             )}
+
+            <FolderDownloadStatus
+                result={folderDownload.result}
+                onChooseAgain={folderDownload.chooseAgain}
+                onUseZip={folderDownload.useZip}
+                onRetry={folderDownload.retry}
+                onClose={folderDownload.close}
+            />
 
             {/* Edit Tags Modal */}
             <EditTagsModal

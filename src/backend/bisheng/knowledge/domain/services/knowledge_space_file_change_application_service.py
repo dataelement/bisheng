@@ -22,6 +22,7 @@ from bisheng.knowledge.domain.models.knowledge_space_file_change_request import 
     KnowledgeSpaceFileChangeCleanupState,
     KnowledgeSpaceFileChangeExecutionState,
 )
+from bisheng.knowledge.domain.pdf_parse_eta import staged_pdf_parse
 from bisheng.knowledge.domain.repositories.knowledge_space_file_change_request_repository import (
     FileChangeRequestReadRow,
     KnowledgeSpaceFileChangeRequestRepository,
@@ -268,6 +269,7 @@ class KnowledgeSpaceFileChangeApplicationService:
                             file_name=str(request.file_name or view.resource_name),
                             file_size=int(request.file_size or 0),
                             content_hash=request.content_hash,
+                            pdf_parse=staged_pdf_parse(getattr(view, "pdf_page_count", None)),
                             parent_id=request.source_parent_id,
                             applicant_user_id=int(request.applicant_user_id),
                             applicant_user_name=view.applicant_user_name,

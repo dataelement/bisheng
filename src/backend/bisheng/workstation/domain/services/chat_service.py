@@ -1897,7 +1897,7 @@ async def _agent_stream_chat_completion(
         # Emit first so the client can add the sidebar placeholder before any
         # streaming content arrives. onCreated hook in useAiChat keys on this.
         if recovery_attempt is None:
-            yield user_message(message.id, conversation_id, "User", data.text or "")
+            yield user_message(message, "User", data.text or "")
         yield _sse_resp("processing", "begin", "", conversation_id)
         if recovery_attempt is None:
             yield _sse_resp(
@@ -2434,6 +2434,7 @@ async def _agent_stream_chat_completion(
             conversation_id,
             message_id=resp_msg.id,
             citations=citation_items,
+            create_time=resp_msg.create_time,
         )
         yield _sse_resp("processing", "close", "", conversation_id)
 
@@ -2546,7 +2547,7 @@ async def _task_mode_stream_completion(request: Request, data: APIChatCompletion
     # Pass the original daily-shape files (filepath/type/file_id) so the user
     # question turn persists its attachments and they render after a refresh
     # (the submit schema's SubmitFileSchema drops the display fields).
-    _session, session_version = await LinsightWorkbenchImpl.submit_user_question(
+    _session, session_version, question = await LinsightWorkbenchImpl.submit_user_question(
         submit_obj, login_user, display_files=data.files
     )
 
@@ -2605,6 +2606,7 @@ async def _task_mode_stream_completion(request: Request, data: APIChatCompletion
     )
 
     async def _handoff_event():
+        yield user_message(question, "User", data.text or "")
         payload = {
             "event": "linsight_task_handoff",
             "data": {

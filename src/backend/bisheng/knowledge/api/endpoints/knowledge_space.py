@@ -5,6 +5,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Path, Query, Reques
 from loguru import logger
 from pydantic import BaseModel
 from starlette.responses import StreamingResponse
+from starlette.types import Receive, Scope, Send
 
 from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.errcode import BaseErrorCode
@@ -19,6 +20,7 @@ from bisheng.knowledge.api.dependencies import (
 from bisheng.knowledge.domain.models.folder_deletion import public_metadata
 from bisheng.knowledge.domain.models.knowledge_file import FileType
 from bisheng.knowledge.domain.schemas.folder_deletion import FolderDeletionQuery, FolderReconcileRequest
+from bisheng.knowledge.domain.schemas.knowledge_space_download_schema import DownloadManifestRequest
 from bisheng.knowledge.domain.schemas.knowledge_space_file_change_schema import (
     FileBatchDeleteMutationResp,
     FileBatchRenameMutationResp,
@@ -63,6 +65,7 @@ from bisheng.knowledge.domain.services.knowledge_folder_deletion_service import 
 from bisheng.knowledge.domain.services.knowledge_space_chat_service import (
     KnowledgeSpaceChatService,
 )
+from bisheng.knowledge.domain.services.knowledge_space_download_stream import DownloadStream
 from bisheng.knowledge.domain.services.knowledge_space_recycle_approval import (
     recycle_result_payload,
     request_recycle_mutations,
@@ -927,14 +930,39 @@ async def get_file_preview(
     return resp_200(urls)
 
 
+class KnowledgeFileDownloadResponse(StreamingResponse):
+    def __init__(self, stream: DownloadStream):
+        headers = {
+            "Cache-Control": "no-store",
+            "Content-Disposition": "attachment",
+            "X-Content-Type-Options": "nosniff",
+            "X-Accel-Buffering": "no",
+        }
+        if stream.content_length:
+            headers["Content-Length"] = stream.content_length
+        super().__init__(stream.chunks, media_type="application/octet-stream", headers=headers)
+        self._stream = stream
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            await self._stream.close()
+
+
 @router.get("/{space_id}/files/{file_id}/download")
 async def get_file_download(
     space_id: int,
     file_id: int,
     svc: KnowledgeSpaceService = Depends(get_knowledge_space_service),
+    revision: Annotated[str | None, Query(pattern=r"^[0-9a-f]{64}$")] = None,
 ) -> Any:
-    urls = await svc.get_file_download(file_id, space_id=space_id)
-    return resp_200(urls)
+    if revision is None:
+        urls = await svc.get_file_download(file_id, space_id=space_id)
+        return resp_200(urls)
+
+    stream = await svc.get_file_download_stream(space_id, file_id, revision)
+    return KnowledgeFileDownloadResponse(stream)
 
 
 @router.post("/{space_id}/files/{file_id}/tag")
@@ -951,14 +979,24 @@ async def update_file_tags(
 # ──────────────────────────── Batch Ops ───────────────────────────────────────
 
 
+@router.post("/{space_id}/files/download-manifest")
+async def get_download_manifest(
+    space_id: int,
+    req: DownloadManifestRequest,
+    svc: KnowledgeSpaceService = Depends(get_knowledge_space_service),
+) -> Any:
+    page = await svc.get_download_manifest(space_id, req.file_ids, req.folder_ids, cursor=req.cursor)
+    return resp_200(page)
+
+
 @router.post("/{space_id}/files/batch-download")
 async def batch_download(
     space_id: int,
     req: BatchDownloadReq,
     svc: KnowledgeSpaceService = Depends(get_knowledge_space_service),
 ) -> Any:
-    url = await svc.batch_download(space_id, req.file_ids, req.folder_ids)
-    return resp_200({"url": url})
+    result = await svc.batch_download(space_id, req.file_ids, req.folder_ids)
+    return resp_200(result)
 
 
 @router.post("/{space_id}/files/batch-delete")

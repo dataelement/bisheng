@@ -694,6 +694,8 @@ async def test_parse_dispatch_hands_off_to_regular_upload_without_business_callb
         preview_cache_key="preview-cache",
         callback_url=None,
         idempotency_key="f046:41:upload.parse",
+        track_pdf=True,
+        pdf_page_count=None,
     )
     assert "file_change_request_id" not in enqueue.call_args.kwargs
     assert "file_change_execution_token" not in enqueue.call_args.kwargs

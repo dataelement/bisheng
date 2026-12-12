@@ -288,7 +288,7 @@ export function useChatSend({ conversationId, isStreaming, chatModel, selectedOr
                     if (chat_id) {
                         skipLoadConvoRef.current = chat_id;
                         adoptConversationId(turn, chat_id);
-                        if (wasNewConvo) {
+                        if (wasNewConvo && realUserMessageId === userMessageId) {
                             const placeholderConvo = {
                                 conversationId: chat_id,
                                 title: localize('com_ui_new_chat'),
@@ -449,6 +449,7 @@ export function useChatSend({ conversationId, isStreaming, chatModel, selectedOr
                             // subsequent ones just refresh fields.
                             category: patch.category ?? lastMsg.category ?? "agent_answer",
                             ...(patch.messageId ? { messageId: patch.messageId } : {}),
+                            ...(patch.createdAt ? { createdAt: patch.createdAt } : {}),
                             ...(patch.text != null ? { text: patch.text } : {}),
                             ...(patch.events ? { events: patch.events } : {}),
                             ...(patch.finalised ? { unfinished: false } : {}),

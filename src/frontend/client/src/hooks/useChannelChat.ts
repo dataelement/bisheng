@@ -93,7 +93,7 @@ export default function useChannelChat(articleDocId: string) {
                     return msgs;
                 });
             },
-            onFinal: (fullText, realMessageId) => {
+            onFinal: (fullText, { messageId: realMessageId, createdAt }) => {
                 setMessages((prev) => {
                     const msgs = [...prev];
                     const idx = msgs.findIndex(
@@ -108,6 +108,7 @@ export default function useChannelChat(articleDocId: string) {
                         msgs[idx] = {
                             ...msgs[idx],
                             text: fullText,
+                            createdAt,
                             ...(realMessageId != null && { messageId: String(realMessageId) }),
                             error: false,
                             unfinished: false,
@@ -246,7 +247,12 @@ export default function useChannelChat(articleDocId: string) {
 
             // Lock input immediately — don't wait for SSE open event
             setIsStreaming(true);
-            setSseSubmission(buildSubmission(payload, responseMessageId));
+            setSseSubmission({
+                ...buildSubmission(payload, responseMessageId),
+                onQuestionSaved: (createdAt) => setMessages((prev) => prev.map((message) =>
+                    message.messageId === userMessageId ? { ...message, createdAt } : message,
+                )),
+            });
         },
         [articleDocId, isStreaming, buildSubmission, chatModel.id, chatModel.name]
     );

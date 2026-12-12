@@ -91,12 +91,14 @@ These calls use the configured personal token and the same Bearer header. Write 
 | --- | --- | --- |
 | List uploadable spaces | `GET /api/v2/filelib/` | Set `type=3&uploadable_only=true`. Optional name filter and cursor. |
 | List descendant folders | `GET /api/v2/filelib/file/list` | Pass `knowledge_id`, `file_type=0`, `include_descendants=true`, and optionally `parent_id`. Follow `next_cursor`. |
-| Check file status | `GET /api/v2/filelib/file/list` | Pass `knowledge_id` and repeat `file_ids` for the exact files. Status 2 is successful parsing. Read existing tags from the returned file. |
+| Check file status | `GET /api/v2/filelib/file/list` | Pass `knowledge_id` and repeat `file_ids` for the exact files. Status 2 is successful parsing. Read existing tags and optional `pdf_parse` from the returned file. |
 | Create a folder | `POST /api/v2/filelib/folder/{knowledge_id}` | JSON `name` and optional `parent_id`. The returned `id` can be used as an upload destination. |
 | Upload | `POST /api/v2/filelib/file/{knowledge_id}` | Multipart `file` and optional `parent_id`. `direct` returns `file_id`. `pending` returns `approval_instance_id`. |
 | List space tags | `GET /api/v2/filelib/tag/{knowledge_id}` | Returns tag `id` and `name` pairs. |
 | Create a space tag | `POST /api/v2/filelib/tag/{knowledge_id}` | JSON `tag_name`. Error 18050 means the tag already exists. |
 | Set file tags | `POST /api/v2/filelib/file/tags` | JSON `knowledge_id`, `file_id`, up to 10 distinct `tag_ids` and optional `expected_tag_ids`. An empty `tag_ids` list clears labels. If expected IDs differ, read and confirm the current list again. |
+
+For knowledge-space PDFs, `pdf_parse` can provide `page_count`, `elapsed_seconds`, `remaining_seconds`, and `estimated_completion_at`. The estimate can be unavailable or expire while processing continues. The file's `status` remains the source of truth for completion.
 
 ## Knowledge space recycle bin
 

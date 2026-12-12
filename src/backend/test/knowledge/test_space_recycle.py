@@ -180,7 +180,8 @@ async def test_space_purge_removes_live_and_recycled_document_versions(monkeypat
 
 
 @pytest.mark.asyncio
-async def test_recycle_lifecycle_keeps_file_bytes_and_authorizes_current_delete(monkeypatch):
+@pytest.mark.parametrize("file_name,status", [("original.txt", 2), ("original.txt", 1), ("original.pdf", 1)])
+async def test_recycle_lifecycle_keeps_file_bytes_and_authorizes_current_delete(monkeypatch, file_name, status):
     from contextlib import asynccontextmanager
 
     from sqlalchemy.ext.asyncio import create_async_engine
@@ -228,6 +229,8 @@ async def test_recycle_lifecycle_keeps_file_bytes_and_authorizes_current_delete(
     monkeypatch.setattr(worker, "get_async_db_session", session_factory)
     dispatched = []
     monkeypatch.setattr(services, "dispatch_recycle", lambda *args: dispatched.append(args))
+    parse_jobs = []
+    monkeypatch.setattr("bisheng.worker.knowledge.scheduler.enqueue_or_dispatch", lambda **kwargs: parse_jobs.append(kwargs))
     token = current_tenant_id.set(1)
     try:
         async with engine.begin() as connection:
@@ -239,7 +242,7 @@ async def test_recycle_lifecycle_keeps_file_bytes_and_authorizes_current_delete(
             session.add_all([
                 Knowledge(id=8, name="Space", type=3, tenant_id=1),
                 KnowledgeFile(id=42, knowledge_id=8, tenant_id=1, file_type=1, user_id=15,
-                              file_name="original.txt", file_size=100, file_level_path="/37", status=2),
+                              file_name=file_name, file_size=100, file_level_path="/37", status=status),
             ])
             await session.commit()
 
@@ -258,7 +261,7 @@ async def test_recycle_lifecycle_keeps_file_bytes_and_authorizes_current_delete(
         assert (await service.restore(8, [42]))["items"][0]["reason"] == "original_parent_missing"
         async with session_factory() as session:
             file = await session.get(KnowledgeFile, 42)
-            assert (file.file_size, file.user_id, file.status) == (100, 15, 2)
+            assert (file.file_size, file.user_id, file.status) == (100, 15, status)
         owner.may_delete = False
         assert await service.list_items(8, access_only=True) == {"allowed": False}
         assert (await service.purge(8, [42]))["items"][0]["decision"] == "invalid"
@@ -278,6 +281,16 @@ async def test_recycle_lifecycle_keeps_file_bytes_and_authorizes_current_delete(
         await worker._finish_restore(1, 8, dispatched[-1][1])
         assert await repo.pending_ids(1, 8) == []
         assert await repo.hidden_ids(1, [8]) == set()
+        if status == 1:
+            expected = {
+                "user_id": 15, "file_id": 42, "file_name": file_name, "preview_cache_key": None,
+                "callback_url": None, "idempotency_key": f"recycle-restore:{dispatched[-1][1]}:42",
+            }
+            if file_name.endswith(".pdf"):
+                expected.update(track_pdf=True, reuse_pdf_page_count=True)
+            assert parse_jobs == [expected]
+        else:
+            assert parse_jobs == []
     finally:
         current_tenant_id.reset(token)
         await engine.dispose()

@@ -24,6 +24,7 @@ import { useLocalize, useMediaQuery } from "~/hooks";
 import { Tooltip, TooltipContent, TooltipTrigger } from "~/components/ui/Tooltip2";
 import { canDecidePendingUpload, canWithdrawPendingUpload, getFileChangeLockState, isPendingUploadSelectable } from "../hooks/useFileChangeApproval";
 import { PendingUploadApprovalActions } from "./PendingUploadApprovalActions";
+import { PdfParseDetails } from "./PdfParseDetails";
 
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -540,7 +541,7 @@ export function FileCard({
         <>
             {showMenuDownloadItem && (
                 <ActionMenuItem
-                    onClick={async (e) => { e.stopPropagation(); if (await onBeforeAction?.(file)) return; onDownload(); }}
+                    onClick={async (e) => { e.stopPropagation(); if (!isFolder && await onBeforeAction?.(file)) return; onDownload(); }}
                     icon={<Outlined.Download />}
                     label={localize("com_knowledge.download")}
                 />
@@ -689,6 +690,8 @@ export function FileCard({
                             )}
                         </div>
                     )}
+
+                    {file.pdfParse && <PdfParseDetails file={file} />}
 
                     {/* Date + tags on a single line */}
                     <div className="mt-1 flex min-w-0 items-center gap-1.5 overflow-hidden">
@@ -906,6 +909,7 @@ export function FileCard({
                     <div className="flex min-w-0 text-xs font-medium">
                         {getStatusText()}
                     </div>
+                    {file.pdfParse && <PdfParseDetails file={file} />}
 
                     {/* Footer (tags + time) */}
                     <div className="flex min-w-0 items-center justify-between gap-2">
@@ -934,7 +938,7 @@ export function FileCard({
                             variant="outline"
                             size="icon"
                             className="h-5 w-5 shrink-0 rounded-md hover:bg-gray-100"
-                            onClick={async (e) => { e.stopPropagation(); if (await onBeforeAction?.(file)) return; onDownload(); }}
+                            onClick={async (e) => { e.stopPropagation(); if (!isFolder && await onBeforeAction?.(file)) return; onDownload(); }}
                             title={localize("com_knowledge.download")}
                         >
                             <Download className="size-3.5 text-text-2" />

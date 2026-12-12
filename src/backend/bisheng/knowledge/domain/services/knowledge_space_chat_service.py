@@ -680,6 +680,12 @@ class KnowledgeSpaceChatService:
                     is_bot=False,
                 )
             )
+            yield ChatResponse(
+                category=MessageCategory.QUESTION,
+                is_bot=False,
+                type="over",
+                message={"create_time": question_message.create_time},
+            )
             execution_id = str(question_message.id)
             call_context = ModelCallContext(
                 tenant_id=self.login_user.tenant_id,
@@ -794,6 +800,7 @@ class KnowledgeSpaceChatService:
             # like/dislike writes to the right row (previously a like clicked
             # before a page refresh was lost, since it hit the placeholder id).
             "message_id": answer_message.id,
+            "create_time": answer_message.create_time,
         }
         # Generated conversation title, when it is ready in time: the history list
         # is only fetched when the panel mounts, so without this the freshly named

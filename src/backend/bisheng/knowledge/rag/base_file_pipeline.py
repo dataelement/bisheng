@@ -234,7 +234,8 @@ class BaseFilePipeline(BasePipeline):
         """
         knowledge_conf = settings.get_knowledge()
         common_params = self._get_loader_common_params(file_path=file_path, file_extension=file_extension)
-        if knowledge_conf.loader_provider == ParseType.ETL4LM.value and knowledge_conf.etl4lm.url:
+        engine = knowledge_conf.pdf_parse_engine
+        if engine == ParseType.ETL4LM.value:
             if hasattr(self, "db_file") and self.db_file:
                 self.db_file.parse_type = ParseType.ETL4LM.value
             return Etl4lmLoader(
@@ -242,7 +243,7 @@ class BaseFilePipeline(BasePipeline):
                 filter_page_header_footer=self.file_split_rule.filter_page_header_footer == 1,
                 **knowledge_conf.etl4lm.model_dump(),
             )
-        elif knowledge_conf.loader_provider == ParseType.MINERU.value and knowledge_conf.mineru.url:
+        elif engine == ParseType.MINERU.value:
             if hasattr(self, "db_file") and self.db_file:
                 self.db_file.parse_type = ParseType.MINERU.value
             return MineruLoader(
@@ -250,7 +251,7 @@ class BaseFilePipeline(BasePipeline):
                 filter_page_header_footer=self.file_split_rule.filter_page_header_footer == 1,
                 **knowledge_conf.mineru.model_dump(),
             )
-        elif knowledge_conf.loader_provider == ParseType.PADDLE_OCR.value and knowledge_conf.paddle_ocr.url:
+        elif engine == ParseType.PADDLE_OCR.value:
             if hasattr(self, "db_file") and self.db_file:
                 self.db_file.parse_type = ParseType.PADDLE_OCR.value
             return PaddleOcrLoader(

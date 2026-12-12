@@ -7,6 +7,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from bisheng.common.schemas.api import PageData, PageInfiniteCursorData
+from bisheng.knowledge.domain.schemas.pdf_parse_eta_schema import PdfParseEta
 
 
 class FileChangePolicyScope(StrEnum):
@@ -265,6 +266,7 @@ class KnowledgeSpacePendingUploadItemResp(_FileChangeOutput):
     file_name: str
     file_size: int = Field(ge=0)
     content_hash: str | None = None
+    pdf_parse: PdfParseEta | None = None
     parent_id: int | None = None
     applicant_user_id: int
     applicant_user_name: str | None = None

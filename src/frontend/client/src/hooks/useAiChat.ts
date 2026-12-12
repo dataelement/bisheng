@@ -476,6 +476,7 @@ export default function useAiChat(initialConversationId: string = "new", isLings
                     updateResponse({
                         category: patch.category ?? "agent_answer",
                         ...(patch.messageId ? { messageId: patch.messageId } : {}),
+                        ...(patch.createdAt ? { createdAt: patch.createdAt } : {}),
                         ...(patch.text != null ? { text: patch.text } : {}),
                         ...(patch.events ? { events: patch.events } : {}),
                         ...(patch.finalised ? { unfinished: false } : {}),

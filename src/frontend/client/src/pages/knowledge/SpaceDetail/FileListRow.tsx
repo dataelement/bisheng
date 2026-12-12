@@ -25,6 +25,7 @@ import { FileChangeActionIcon } from "./FileChangeActionIcon";
 import { FileChangePendingTooltip } from "./FileChangePendingTooltip";
 import FileIconRenderer from "./FileIcon";
 import { PendingUploadApprovalActions } from "./PendingUploadApprovalActions";
+import { PdfParseDetails } from "./PdfParseDetails";
 import { SELECTION_CHECKBOX_CLASS } from "./selectionCheckboxStyles";
 import TagGroup from "./TagGroup";
 
@@ -488,7 +489,8 @@ export function FileListRow({
             onClick={handleRowClick}
             className={cn(
                 // Zebra base (Figma 13198:75866) — selection / drag-over / hover paint over it.
-                "group relative flex h-14 items-center gap-2 px-4 transition-colors",
+                "group relative flex items-center gap-2 px-4 transition-colors",
+                file.pdfParse ? "min-h-14 py-1.5" : "h-14",
                 isSelectable && !isCreating && "cursor-pointer",
                 index % 2 === 1 ? "bg-[#fbfbfb]" : "bg-white",
                 isFolderDragOver && "bg-blue-100",
@@ -571,6 +573,8 @@ export function FileListRow({
                                 </button>
                             )}
                         </div>
+
+                        {file.pdfParse && <PdfParseDetails file={file} />}
 
                         {/* Meta line: time | tags | encoding (Figma 13198:75880). */}
                         <div className="mt-0.5 flex min-w-0 items-center gap-1.5 overflow-hidden">
@@ -657,7 +661,7 @@ export function FileListRow({
                                 iconOnly
                                 className={rowActionClass}
                                 aria-label={localize("com_knowledge.download")}
-                                onClick={async (e) => { e.stopPropagation(); if (await onBeforeAction?.(file)) return; onDownload(); }}
+                                onClick={async (e) => { e.stopPropagation(); if (!isFolder && await onBeforeAction?.(file)) return; onDownload(); }}
                             >
                                 <Outlined.Download />
                             </Button>

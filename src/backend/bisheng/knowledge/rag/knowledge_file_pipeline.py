@@ -5,8 +5,9 @@ from langchain_core.documents import BaseDocumentTransformer
 
 from bisheng.api.v1.schemas import FileProcessBase
 from bisheng.knowledge.domain.models.folder_deletion import public_metadata
-from bisheng.knowledge.domain.models.knowledge_file import FileSource, KnowledgeFile
+from bisheng.knowledge.domain.models.knowledge_file import FileSource, KnowledgeFile, ParseType
 from bisheng.knowledge.domain.schemas.knowledge_rag_schema import Metadata
+from bisheng.knowledge.domain.services.knowledge_file_parse_eta_service import observe_pdf_engine
 from bisheng.knowledge.domain.services.knowledge_utils import KnowledgeUtils
 from bisheng.knowledge.rag.base_file_pipeline import BaseFilePipeline
 from bisheng.knowledge.rag.pipeline.transformer.abstract import AbstractTransformer
@@ -101,6 +102,14 @@ class KnowledgeFilePipeline(BaseFilePipeline):
         self.local_file_path, _ = download_minio_file(
             object_name=self.db_file.object_name, root_dir=self.tmp_dir, calc_sha256=False
         )
+
+    def _init_pdf_loader(self):
+        loader = super()._init_pdf_loader()
+        engine = self.db_file.parse_type
+        if engine == ParseType.UN_ETL4LM.value:
+            engine = ParseType.LOCAL.value
+        observe_pdf_engine(self.db_file.id, engine, self.local_file_path)
+        return loader
 
     def _get_image_object_dir(self) -> str | None:
         return KnowledgeUtils.get_knowledge_file_image_dir(str(self.db_file.id), self.db_file.knowledge_id)

@@ -196,12 +196,13 @@ describe("useFileManager — F027 infinite-scroll guards", () => {
     expect(body).toMatch(/newRows\.length\s*>\s*0\s*\?\s*\[\.\.\.newRows,\s*\.\.\.merged\]\s*:\s*merged/);
   });
 
-  it("refresh poll is skipped while in search state", () => {
+  it("search updates only known PDF rows rather than repopulating results", () => {
     const startIdx = src.indexOf("const refreshLoadedStatuses");
     const endIdx = src.indexOf("const refreshLoadedStatusesRef", startIdx);
     const body = src.slice(startIdx, endIdx);
-    // Early return guard: isSearching → return without fetching
-    expect(body).toMatch(/if\s*\(isSearching\)\s*return/);
+    expect(body).toContain("const res = isSearching ? undefined : await getSpaceChildrenApi");
+    expect(body).toContain("await refreshMissingPdfStatuses");
+    expect(src).toContain("file_ids: batch.map((file) => file.id)");
   });
 
   it("external knowledge-space-files refresh event resets to page 1", () => {

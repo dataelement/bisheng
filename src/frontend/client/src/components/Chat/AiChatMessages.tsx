@@ -7,6 +7,7 @@ import { ArrowDownIcon, CornerDownRightIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSetRecoilState } from "recoil";
+import { TooltipProvider } from "@bisheng/ui";
 import { Button } from "~/components";
 import type { CitationReferencesDesktopPayload } from "./Messages/Content/CitationReferencesDrawer";
 import type { ArtifactFile } from "~/components/Linsight/Artifacts/artifactUtils";
@@ -431,6 +432,7 @@ export default function AiChatMessages({
                     {/* F028: surface the live messages list to selection-aware children
                         (MessageCheckbox / ExportSelectionButton inside AiMessageBubble)
                         without modifying useAiChat or prop-drilling. */}
+                    <TooltipProvider>
                     <SelectionMessagesProvider messages={messages}>
                     {isActiveForChat(conversationId) && messages.length > 0 && (
                         <SelectAllBelowBanner scrollRef={scrollRef} />
@@ -484,6 +486,7 @@ export default function AiChatMessages({
                     )}
                     <div ref={endRef} className="h-0 shrink-0" />
                     </SelectionMessagesProvider>
+                    </TooltipProvider>
                 </div>
             </div>
             </div>

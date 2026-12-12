@@ -62,6 +62,7 @@ class FileChangeRequestReadRow:
     stage_state: str | None
     applicant_user_name: str | None
     resource_name: str
+    pdf_page_count: int | None = None
 
 
 class KnowledgeSpaceFileChangeRequestRepository:
@@ -155,6 +156,7 @@ class KnowledgeSpaceFileChangeRequestRepository:
                     request=request,
                     upload_id=stage.upload_id if stage is not None else None,
                     stage_state=stage.state if stage is not None else None,
+                    pdf_page_count=stage.pdf_page_count if stage is not None else None,
                     applicant_user_name=snapshot.get("applicant_user_name"),
                     resource_name=str(snapshot.get("resource_name") or request.file_name or ""),
                 )

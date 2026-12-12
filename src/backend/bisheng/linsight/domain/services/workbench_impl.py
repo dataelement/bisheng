@@ -40,6 +40,7 @@ from bisheng.core.prompts.manager import get_prompt_manager
 from bisheng.core.storage.chat_attachment import promote_chat_attachments
 from bisheng.core.storage.minio.minio_manager import get_minio_storage
 from bisheng.database.models.flow import FlowType
+from bisheng.database.models.message import ChatMessage
 from bisheng.database.models.session import MessageSession, MessageSessionDao
 from bisheng.knowledge.domain.models.knowledge import KnowledgeRead, KnowledgeTypeEnum
 from bisheng.linsight.domain import utils as linsight_execute_utils
@@ -307,7 +308,7 @@ class LinsightWorkbenchImpl:
         login_user: UserPayload,
         display_files: list[dict] | None = None,
         defer_ingest: bool = True,
-    ) -> tuple[MessageSession, LinsightSessionVersion]:
+    ) -> tuple[MessageSession, LinsightSessionVersion, ChatMessage]:
         """
         Submit user issue and create session
 
@@ -327,7 +328,7 @@ class LinsightWorkbenchImpl:
                 genuinely needs the files materialized before it returns.
 
         Returns:
-            tuple: (Message Session Model, Inspiration Conversation Version Model)
+            tuple: Conversation, task version, and persisted question message.
 
         Raises:
             LinsightError: When creating a session fails
@@ -417,7 +418,7 @@ class LinsightWorkbenchImpl:
             # F035 Track J: land the user question in the unified conversation
             # stream so the round reads as one Q→A pair regardless of task mode.
             # (The bot answer turn is written at completion in task_exec.)
-            await linsight_execute_utils.persist_task_user_turn(
+            question = await linsight_execute_utils.persist_task_user_turn(
                 chat_id=chat_id,
                 user_id=login_user.user_id,
                 question=submit_obj.question,
@@ -436,7 +437,7 @@ class LinsightWorkbenchImpl:
                 session_version_id=svid,
             )
 
-            return message_session, linsight_session_version
+            return message_session, linsight_session_version, question
 
         except BaseErrorCode:
             # A typed business error (e.g. the folder-upload limits) already carries

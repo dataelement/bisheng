@@ -164,6 +164,7 @@ class KnowledgeSpaceUploadStageService:
         content_hash: str,
         temporary_object_name: str,
         upload_id: str | None = None,
+        pdf_page_count: int | None = None,
     ) -> KnowledgeSpaceUploadStage:
         tenant_id = self._tenant_id()
         if not file_name or not file_name.strip():
@@ -227,6 +228,7 @@ class KnowledgeSpaceUploadStageService:
                     object_name=temporary_object_name,
                     file_name=file_name,
                     file_size=file_size,
+                    pdf_page_count=pdf_page_count,
                     content_hash=content_hash,
                     state=KnowledgeSpaceUploadStageState.UPLOADED,
                     expire_at=self.now() + self.stage_ttl,

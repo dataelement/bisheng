@@ -521,6 +521,7 @@ class KnowledgeUtils(BaseService):
 
             # file exist
             file.object_name = input_file.get("object_name", file.object_name)
+            replacing_source = file.object_name.startswith("tmp")
             split_payload = json.loads(file.split_rule) if file.split_rule else {}
             file_preview_cache_key = cls.preview_cache_key_for_split_rule(
                 file.knowledge_id,
@@ -528,7 +529,7 @@ class KnowledgeUtils(BaseService):
                 split_payload,
             )
 
-            if file.object_name.startswith("tmp"):
+            if replacing_source:
                 # Moving Temporary Files to the Official Directory
                 new_object_name = cls.get_knowledge_file_object_name(file.id, file.object_name)
                 await minio_client.copy_object(
@@ -556,11 +557,12 @@ class KnowledgeUtils(BaseService):
                 file_level_path.add(file.file_level_path)
 
             file = await KnowledgeFileDao.async_update(file)
-            res.append([file, file_preview_cache_key])
+            res.append((file, file_preview_cache_key, replacing_source))
 
         tmp = []
-        for one_file in res:
-            file_worker.retry_knowledge_file_celery.delay(one_file[0].id, one_file[1], None)
-            tmp.append(one_file[0])
+        for file, preview_key, replacing_source in res:
+            options = {"recount_pdf_pages": True} if replacing_source and file.file_name.lower().endswith(".pdf") else {}
+            file_worker.retry_knowledge_file_celery.delay(file.id, preview_key, None, **options)
+            tmp.append(file)
 
         return tmp, file_level_path

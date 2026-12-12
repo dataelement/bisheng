@@ -90,6 +90,7 @@ PREFIX = "{bisheng_fs}:"
 ACTIVE_USERS_KEY = f"{PREFIX}active_users"
 INFLIGHT_USERS_KEY = f"{PREFIX}inflight_users"
 INFLIGHT_QUEUE_KEY = f"{PREFIX}inflight_queue"
+FILE_IDENTITY_KEY = f"{PREFIX}file_identity"
 DISPATCH_LOCK_KEY = f"{PREFIX}dispatch_lock"
 
 
@@ -216,6 +217,11 @@ class FileScheduler:
         pill that blocks everything behind it.
         """
         self._drop(keys=[str(user_id)], args=[str(file_id)])
+
+    def get_idempotency_key(self, *, file_id: str) -> str:
+        raw = self._conn.hget(FILE_IDENTITY_KEY, str(file_id))
+        key = raw.decode() if isinstance(raw, bytes) else raw
+        return key if isinstance(key, str) and key != f"file:{file_id}" else ""
 
     def put_payload(
         self,
@@ -440,24 +446,34 @@ def _recover_payload(
         )
         return None
 
-    row = rows[0]
-    payload = {
-        "preview_cache_key": "",
-        "callback_url": "",
-        "user_id": str(user_id),
-        "file_ext": _extract_ext(row.file_name),
-        "tenant_id": "" if getattr(row, "tenant_id", None) is None else str(row.tenant_id),
-        "idempotency_key": "",
-    }
-    scheduler.put_payload(
-        file_id=file_id,
-        ttl_seconds=conf.payload_ttl_seconds,
-        **payload,
+    payload = _restore_waiting_payload(
+        scheduler, rows[0], user_id=user_id, file_id=file_id, ttl_seconds=conf.payload_ttl_seconds,
     )
     logger.warning(
         "file_scheduler: rebuilt expired payload for WAITING file_id={}",
         file_id,
     )
+    return payload
+
+
+def _restore_waiting_payload(scheduler, row, *, user_id: str, file_id: str, ttl_seconds: int) -> dict[str, str]:
+    file_ext = _extract_ext(row.file_name)
+    tenant_id = getattr(row, "tenant_id", None)
+    # The identity hash survives expiry of the per-file payload. Reusing it
+    # keeps a tracked PDF attached to its original enqueue time and attempt.
+    idempotency_key = (
+        scheduler.get_idempotency_key(file_id=file_id)
+        if file_ext == "pdf" and isinstance(tenant_id, int) and tenant_id > 0 else ""
+    )
+    payload = {
+        "preview_cache_key": "",
+        "callback_url": "",
+        "user_id": str(user_id),
+        "file_ext": file_ext,
+        "tenant_id": "" if tenant_id is None else str(tenant_id),
+        "idempotency_key": idempotency_key,
+    }
+    scheduler.put_payload(file_id=file_id, ttl_seconds=ttl_seconds, **payload)
     return payload
 
 
@@ -596,6 +612,9 @@ def enqueue_or_dispatch(
     preview_cache_key: str | None,
     callback_url: str | None,
     idempotency_key: str | None = None,
+    track_pdf: bool = False,
+    pdf_page_count: int | None = None,
+    reuse_pdf_page_count: bool = False,
 ) -> None:
     """Single dispatch entry point used by service-layer callers.
 
@@ -610,8 +629,20 @@ def enqueue_or_dispatch(
     if idempotency_key is not None and tenant_id is None:
         raise RuntimeError("tenant context is required for idempotent parse dispatch")
 
-    if not _fair_scheduler_enabled():
-        queue = decide_queue(file_name)
+    fair_enabled = _fair_scheduler_enabled()
+    should_track_pdf = track_pdf and tenant_id is not None and _extract_ext(file_name) == "pdf"
+    queue = decide_queue(file_name) if not fair_enabled or should_track_pdf else None
+    if should_track_pdf:
+        from bisheng.knowledge.domain.services.knowledge_file_parse_eta_service import record_pdf_parse_enqueue
+
+        pdf_key = idempotency_key or f"pdf-upload:{file_id}"
+        if record_pdf_parse_enqueue(
+            file_id=file_id, queue=queue, dispatch_key=pdf_key, page_count=pdf_page_count,
+            reuse_page_count=reuse_pdf_page_count,
+        ):
+            idempotency_key = pdf_key
+
+    if not fair_enabled:
         parse_args = [int(file_id), preview_cache_key, callback_url]
         dispatch_options = {"args": parse_args, "queue": queue}
         if idempotency_key is not None:
@@ -654,6 +685,31 @@ _TERMINAL_STATUSES: frozenset[int] = frozenset(
 )
 
 
+def _reenqueue_reconciled_file(scheduler, *, user_id: str, file_id: str, row) -> None:
+    file_ext = _extract_ext(row.file_name)
+    tenant_id = getattr(row, "tenant_id", None)
+    tracking = {}
+    if file_ext == "pdf" and isinstance(tenant_id, int) and tenant_id > 0:
+        from bisheng.core.context.tenant import exact_tenant_filter
+        from bisheng.knowledge.domain.services.knowledge_file_parse_eta_service import record_pdf_parse_enqueue
+
+        dispatch_key = f"pdf-reconcile:{uuid.uuid4()}"
+        with exact_tenant_filter(tenant_id):
+            if record_pdf_parse_enqueue(
+                file_id=int(file_id), queue=decide_queue(row.file_name), dispatch_key=dispatch_key, reuse_page_count=True,
+            ):
+                tracking["idempotency_key"] = dispatch_key
+    scheduler.enqueue_file(
+        user_id=user_id,
+        file_id=file_id,
+        preview_cache_key="",
+        callback_url="",
+        file_ext=file_ext,
+        tenant_id=tenant_id,
+        **tracking,
+    )
+
+
 @bisheng_celery.task(
     name="bisheng.worker.knowledge.scheduler.reconcile_file_scheduler_task",
     acks_late=True,
@@ -693,14 +749,7 @@ def reconcile_file_scheduler_task() -> None:
             if status == KnowledgeFileStatus.WAITING.value:
                 # Case 2: apply_async + rollback both failed; re-enqueue
                 sched.complete_file(user_id=user_id, file_id=file_id)
-                sched.enqueue_file(
-                    user_id=user_id,
-                    file_id=file_id,
-                    preview_cache_key="",
-                    callback_url="",
-                    file_ext=_extract_ext(row.file_name),
-                    tenant_id=getattr(row, "tenant_id", None),
-                )
+                _reenqueue_reconciled_file(sched, user_id=user_id, file_id=file_id, row=row)
                 logger.error("reconcile: re-enqueued orphaned file_id={}", file_id)
                 continue
 
@@ -724,14 +773,7 @@ def reconcile_file_scheduler_task() -> None:
                         [int(file_id)],
                         KnowledgeFileStatus.WAITING,
                     )
-                sched.enqueue_file(
-                    user_id=user_id,
-                    file_id=file_id,
-                    preview_cache_key="",
-                    callback_url="",
-                    file_ext=_extract_ext(row.file_name),
-                    tenant_id=getattr(row, "tenant_id", None),
-                )
+                _reenqueue_reconciled_file(sched, user_id=user_id, file_id=file_id, row=row)
                 logger.error(
                     "reconcile: parse lock dead for stuck PROCESSING file_id={}; re-enqueued",
                     file_id,
@@ -753,15 +795,8 @@ def reconcile_file_scheduler_task() -> None:
                 logger.warning("reconcile: removed ghost queue entry file_id={}", file_id)
             else:
                 # Orphaned WAITING file → rebuild its payload so it can dispatch.
-                row = rows[0]
-                sched.put_payload(
-                    file_id=file_id,
-                    preview_cache_key="",
-                    callback_url="",
-                    user_id=str(user_id),
-                    file_ext=_extract_ext(row.file_name),
-                    tenant_id=getattr(row, "tenant_id", None),
-                    ttl_seconds=conf.payload_ttl_seconds,
+                _restore_waiting_payload(
+                    sched, rows[0], user_id=user_id, file_id=file_id, ttl_seconds=conf.payload_ttl_seconds,
                 )
                 logger.error("reconcile: rebuilt payload for orphaned queued file_id={}", file_id)
 

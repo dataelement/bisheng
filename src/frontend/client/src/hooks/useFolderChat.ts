@@ -172,7 +172,7 @@ export default function useFolderChat(
                     return msgs;
                 });
             },
-            onFinal: (fullText, realMessageId, sessionName) => {
+            onFinal: (fullText, { messageId: realMessageId, sessionName, createdAt }) => {
                 // The backend names a conversation from its first question and
                 // returns that name on the closing event. The history list is only
                 // fetched when the panel mounts, so apply it here — otherwise the
@@ -204,6 +204,7 @@ export default function useFolderChat(
                         msgs[idx] = {
                             ...msgs[idx],
                             text: fullText,
+                            createdAt,
                             ...(realMessageId != null && { messageId: String(realMessageId) }),
                             error: false,
                             unfinished: false,
@@ -452,7 +453,12 @@ export default function useFolderChat(
 
             // Lock input immediately — don't wait for SSE open event
             setIsStreaming(true);
-            setSseSubmission(buildSubmission(payload, responseMessageId));
+            setSseSubmission({
+                ...buildSubmission(payload, responseMessageId),
+                onQuestionSaved: (createdAt) => setMessages((prev) => prev.map((message) =>
+                    message.messageId === userMessageId ? { ...message, createdAt } : message,
+                )),
+            });
         },
         [
             isStreaming,

@@ -122,7 +122,10 @@ async def test_failure_preserves_answer_files_recovery_and_public_source():
     error = RuntimeError("password=secret https://internal.example")
     info = FailureContextAdapter.capture(error, category="database", service="redis")
     session = SimpleNamespace(
-        id="sv", user_id=1, output_result={"answer": "partial", "files": [{"name": "ok.pdf"}], "attempt_id": "a1"}
+        id="sv",
+        user_id=1,
+        output_result={"answer": "partial", "files": [{"name": "ok.pdf"}], "attempt_id": "a1"},
+        update_time=None,
     )
     state = SimpleNamespace(set_session_version_info=AsyncMock(), push_message=AsyncMock())
     task = SimpleNamespace(_state_manager=state, _terminate_unfinished_tasks=AsyncMock())

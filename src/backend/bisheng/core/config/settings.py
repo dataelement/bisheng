@@ -361,6 +361,7 @@ class KnowledgeFileWorkerConf(BaseModel):
 
     ocr_queue_enabled: bool = Field(default=False)
     ocr_queue: str = Field(default="ocr_celery")
+    pdf_long_estimate_seconds: int = Field(default=600, ge=1)
     fair_scheduler_enabled: bool = Field(default=False)
     fair_scheduler: FairSchedulerConf = Field(default_factory=FairSchedulerConf)
 
@@ -656,6 +657,13 @@ class KnowledgeConf(BaseModel):
         default_factory=VersionManagementConf,
         description="Version Management Configure",
     )
+
+    @property
+    def pdf_parse_engine(self) -> str:
+        provider = self.loader_provider
+        if provider in {"etl4lm", "mineru", "paddle_ocr"} and getattr(self, provider).url:
+            return provider
+        return "local"
 
     @property
     def image_parser_enabled(self) -> bool:

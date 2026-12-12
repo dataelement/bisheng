@@ -21,6 +21,7 @@ import type { ChatMessage } from '~/api/chatApi';
 import { ServiceBusyNotice } from '~/components/ServiceBusyNotice';
 import { AgentTimeline, CopyButton, SiblingSwitch, parseMessageText } from './messageBubbleParts';
 import { localizedBusinessFailure } from '~/utils/failureInfo';
+import { MessageTimestamp } from './MessageTimestamp';
 const RETRYABLE_ERROR_CODES = new Set([12046, 429, 503, 10540]);
 
 interface AssistantBubbleProps {
@@ -147,6 +148,7 @@ export function AssistantBubble({
 
     const modelName = message.sender || "AI";
     const showCursor = isLatest && isStreaming;
+    const showTimestamp = !isStreaming && (!message.unfinished || message.error);
     const isWaitingFirstToken =
         isStreaming &&
         isLatest &&
@@ -332,6 +334,8 @@ export function AssistantBubble({
                         />
                     )
                 )}
+
+                {showTimestamp && <MessageTimestamp savedAt={message.createdAt} />}
 
                 {/* Action buttons (only show when not streaming). Suppressed on the
                     transient busy notice — copy/feedback on a "try again" status is

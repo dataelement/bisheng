@@ -13,6 +13,7 @@ from bisheng.database.models.message import ChatMessageRead
 from bisheng.database.models.tag import Tag
 from bisheng.knowledge.domain.models.knowledge import KnowledgeRead
 from bisheng.knowledge.domain.schemas.knowledge_rag_schema import Metadata
+from bisheng.knowledge.domain.schemas.pdf_parse_eta_schema import PdfParseEta
 from bisheng.tool.domain.models.gpts_tools import GptsToolsRead
 
 
@@ -221,6 +222,7 @@ class BuiltResponse(BaseModel):
 class UploadFileResponse(BaseModel):
     """Upload file response schema."""
 
+    pdf_parse: PdfParseEta | None = None
     flowId: str | None = None
     file_path: str
     relative_path: str | None = None  # minioRelative path, i.e.object_name

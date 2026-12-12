@@ -9,6 +9,7 @@ task the DB already called FAILED (customer site, two hours).
 """
 
 import sys
+from datetime import datetime
 from types import ModuleType, SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -41,7 +42,13 @@ class FakeStateManager:
 
 
 def failed_session(output_result):
-    return SimpleNamespace(id="sv-1", session_id="chat-1", user_id=7, output_result=output_result)
+    return SimpleNamespace(
+        id="sv-1",
+        session_id="chat-1",
+        user_id=7,
+        output_result=output_result,
+        update_time=datetime(2026, 12, 12, 9, 1, 2),
+    )
 
 
 def task_row(task_id, status):
@@ -79,6 +86,7 @@ async def test_pushes_task_end_per_failed_row_then_error_message(fakes):
 
     error = manager.pushed[-1].data
     assert error["error"] == "Worker node crash detected"
+    assert error["update_time"] == "2026-12-12T09:01:02"
     # The sweep records no classification; the card must still render.
     assert error["error_type"] == "unknown"
 

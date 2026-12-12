@@ -36,7 +36,7 @@ def _upload_context() -> UploadStepDispatchContext:
         file_name="report.pdf",
         applicant_user_id=7,
         space_id=8,
-        checkpoint={},
+        checkpoint={"pdf_page_count": 47},
     )
 
 
@@ -95,6 +95,8 @@ async def test_f046_upload_business_completion_is_plain_knowledge_scheduler_acce
         "preview_cache_key": enqueue.call_args.kwargs["preview_cache_key"],
         "callback_url": None,
         "idempotency_key": "f046:41:upload.parse",
+        "pdf_page_count": 47,
+        "track_pdf": True,
     }
 
 

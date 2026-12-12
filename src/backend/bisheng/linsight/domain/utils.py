@@ -774,6 +774,7 @@ async def announce_stranded_session_failure(session_version_id: str) -> None:
                     "error_code": output.get("error_code"),
                     "error_type": output.get("error_type") or "unknown",
                     "detail": output.get("detail"),
+                    "update_time": session_model.update_time.isoformat() if session_model.update_time else None,
                 },
             )
         )

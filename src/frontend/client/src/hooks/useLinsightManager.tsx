@@ -41,6 +41,10 @@ const TERMINAL_SESSION_STATUSES = new Set([
     'sop_generation_failed',
 ]);
 
+function getSavedTaskResultTime(status: string, updateTime?: string) {
+    return status === 'completed' || status === 'failed' ? updateTime : undefined;
+}
+
 export const useLinsightManager = () => {
     const [linsightMap, setLinsightMap] = useRecoilState(linsightMapState);
     const setActiveSessionId = useSetRecoilState(activeSessionIdState);
@@ -153,6 +157,7 @@ export const useLinsightManager = () => {
             )) return {};
             return {
                 status: mapSessionVersionStatus(item.status, item.execute_feedback),
+                resultSavedAt: getSavedTaskResultTime(item.status, item.update_time),
                 output_result: item.output_result,
                 execute_feedback: item.execute_feedback,
                 tasks: buildTaskTree(tasks),
@@ -201,6 +206,7 @@ export const useLinsightManager = () => {
             tasks: [],
             sessionSteps: [],
             output_result: null,
+            resultSavedAt: undefined,
             file_list: [],
             taskError: '',
             status: SopStatus.Running,
@@ -232,6 +238,7 @@ export const useLinsightManager = () => {
         const data = {
             ...params,
             output_result,
+            resultSavedAt: getSavedTaskResultTime(status, params.update_time),
             execute_feedback,
             // summary: output_result?.answer,
             status: newStatus,

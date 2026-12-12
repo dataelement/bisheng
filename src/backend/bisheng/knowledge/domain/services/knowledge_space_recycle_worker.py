@@ -227,8 +227,16 @@ async def _finish_restore(tenant_id: int, space_id: int, entry_id: int) -> None:
         from bisheng.worker.knowledge.scheduler import enqueue_or_dispatch
 
         for user_id, file_id, name in resume:
-            enqueue_or_dispatch(user_id=user_id, file_id=file_id, file_name=name, preview_cache_key=None,
-                                callback_url=None, idempotency_key=f"recycle-restore:{entry_id}:{file_id}")
+            pdf_tracking = {"track_pdf": True, "reuse_pdf_page_count": True} if name.lower().endswith(".pdf") else {}
+            enqueue_or_dispatch(
+                user_id=user_id,
+                file_id=file_id,
+                file_name=name,
+                preview_cache_key=None,
+                callback_url=None,
+                idempotency_key=f"recycle-restore:{entry_id}:{file_id}",
+                **pdf_tracking,
+            )
 
 
 async def _delete_file_index(space: Knowledge, file_id: int) -> None:

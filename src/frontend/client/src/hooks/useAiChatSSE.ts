@@ -28,6 +28,7 @@ import { getSSEUrl } from "~/api/chatApi";
  */
 export interface AgentPatch {
     messageId?: string;
+    createdAt?: string;
     /** Running text of the final answer (accumulates across stream deltas). */
     text?: string;
     /** Full ordered event log — thinking + tool_call entries in arrival order. */
@@ -359,6 +360,7 @@ export function openChatStream(
                             events: snapshot(),
                             category: "agent_answer",
                             finalised: true,
+                            createdAt: typeof data.create_time === "string" ? data.create_time : undefined,
                         });
                         emitLegacy();
                         return;
