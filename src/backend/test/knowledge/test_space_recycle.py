@@ -4,6 +4,19 @@ from types import SimpleNamespace
 import pytest
 
 
+def test_recycle_primary_keys_use_existing_ids():
+    from bisheng.knowledge.domain.models.knowledge_space_recycle import (
+        KnowledgeSpaceRecycleEntry,
+        KnowledgeSpaceRecycleIndexState,
+        KnowledgeSpaceRecycleMember,
+    )
+
+    assert KnowledgeSpaceRecycleEntry.__table__.c.id.autoincrement is True
+    for model in (KnowledgeSpaceRecycleMember, KnowledgeSpaceRecycleIndexState):
+        assert [column.name for column in model.__table__.primary_key] == ["tenant_id", "resource_id"]
+        assert all(column.autoincrement is False for column in model.__table__.primary_key)
+
+
 def test_restore_checks_the_original_parent_id_and_space():
     from bisheng.knowledge.domain.services.knowledge_space_recycle_service import original_parent_block
 
@@ -30,6 +43,140 @@ def test_expiration_preserves_pending_operations(state):
     assert not is_due_for_purge(item, now)
     item.state = "trashed"
     assert is_due_for_purge(item, now)
+
+
+async def test_purge_removes_only_target_versions_and_can_retry():
+    from sqlalchemy.ext.asyncio import create_async_engine
+    from sqlmodel import select
+    from sqlmodel.ext.asyncio.session import AsyncSession
+
+    from bisheng.database.models.group_resource import ResourceTypeEnum
+    from bisheng.database.models.tag import TagLink
+    from bisheng.knowledge.domain.models.knowledge_document import KnowledgeDocument
+    from bisheng.knowledge.domain.models.knowledge_document_version import KnowledgeDocumentVersion
+    from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFile
+    from bisheng.knowledge.domain.models.knowledge_space_recycle import KnowledgeSpaceRecycleIndexState
+    from bisheng.knowledge.domain.services.knowledge_space_recycle_worker import _clean_formal_rows
+
+    engine = create_async_engine("sqlite+aiosqlite://")
+    try:
+        async with engine.begin() as connection:
+            for model in (KnowledgeFile, KnowledgeDocument, KnowledgeDocumentVersion,
+                          TagLink, KnowledgeSpaceRecycleIndexState):
+                await connection.run_sync(model.__table__.create)
+        async with AsyncSession(engine) as session, session.begin():
+            files = [(41, 1, 8), (42, 1, 8), (43, 1, 8), (44, 1, 9), (45, 2, 10)]
+            for file_id, tenant_id, space_id in files:
+                session.add(KnowledgeFile(id=file_id, tenant_id=tenant_id, knowledge_id=space_id,
+                                          file_name=f"{file_id}.txt"))
+                session.add(TagLink(tenant_id=tenant_id, tag_id=1, resource_id=str(file_id),
+                                    resource_type=ResourceTypeEnum.SPACE_FILE.value))
+                session.add(KnowledgeSpaceRecycleIndexState(tenant_id=tenant_id, resource_id=file_id,
+                                                            space_id=space_id))
+            session.add_all([
+                KnowledgeDocument(id=20, knowledge_id=8, primary_version_id=72),
+                KnowledgeDocument(id=21, knowledge_id=8, primary_version_id=73),
+                KnowledgeDocument(id=22, knowledge_id=9, primary_version_id=74),
+                KnowledgeDocument(id=23, knowledge_id=10, primary_version_id=75),
+                KnowledgeDocumentVersion(id=71, document_id=20, knowledge_file_id=41, version_no=1),
+                KnowledgeDocumentVersion(id=72, document_id=20, knowledge_file_id=42, version_no=2, is_primary=True),
+                KnowledgeDocumentVersion(id=73, document_id=21, knowledge_file_id=43, version_no=1, is_primary=True),
+                KnowledgeDocumentVersion(id=74, document_id=22, knowledge_file_id=44, version_no=1, is_primary=True),
+                KnowledgeDocumentVersion(id=75, document_id=23, knowledge_file_id=45, version_no=1, is_primary=True),
+            ])
+        async with AsyncSession(engine) as session, session.begin():
+            await _clean_formal_rows(session, 1, 8, [41, 43, 44, 45])
+        async with AsyncSession(engine) as session, session.begin():
+            await _clean_formal_rows(session, 1, 8, [41, 43])
+            assert set((await session.exec(select(KnowledgeFile.id))).all()) == {42, 44, 45}
+            assert set((await session.exec(select(KnowledgeDocumentVersion.id))).all()) == {72, 74, 75}
+            docs = (await session.exec(select(KnowledgeDocument))).all()
+            assert {doc.id: doc.primary_version_id for doc in docs} == {20: 72, 22: 74, 23: 75}
+            assert set((await session.exec(select(TagLink.resource_id))).all()) == {"42", "44", "45"}
+            assert set((await session.exec(select(KnowledgeSpaceRecycleIndexState.resource_id))).all()) == {42, 44, 45}
+    finally:
+        await engine.dispose()
+
+
+async def test_space_purge_removes_live_and_recycled_document_versions(monkeypatch):
+    from contextlib import asynccontextmanager, nullcontext
+    from functools import partial
+    from unittest.mock import AsyncMock
+
+    from sqlalchemy.ext.asyncio import create_async_engine
+    from sqlmodel import select
+    from sqlmodel.ext.asyncio.session import AsyncSession
+
+    from bisheng.database.models.audit_log import AuditLog
+    from bisheng.database.models.tag import TagLink
+    from bisheng.knowledge.domain.models.knowledge import Knowledge
+    from bisheng.knowledge.domain.models.knowledge_document import KnowledgeDocument
+    from bisheng.knowledge.domain.models.knowledge_document_version import KnowledgeDocumentVersion
+    from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFile
+    from bisheng.knowledge.domain.models.knowledge_space_recycle import (
+        KnowledgeSpaceRecycleEntry as Entry,
+    )
+    from bisheng.knowledge.domain.models.knowledge_space_recycle import (
+        KnowledgeSpaceRecycleIndexState as IndexState,
+    )
+    from bisheng.knowledge.domain.models.knowledge_space_recycle import (
+        KnowledgeSpaceRecycleMember as Member,
+    )
+    from bisheng.knowledge.domain.models.knowledge_space_recycle import (
+        RecycleState,
+    )
+    from bisheng.knowledge.domain.models.knowledge_space_upload_stage import KnowledgeSpaceUploadStage
+    from bisheng.knowledge.domain.services import knowledge_space_recycle_approval as approval
+    from bisheng.knowledge.domain.services import knowledge_space_recycle_worker as worker
+    from bisheng.knowledge.domain.services.knowledge_space_service import KnowledgeSpaceService
+
+    engine = create_async_engine("sqlite+aiosqlite://")
+
+    @asynccontextmanager
+    async def session_factory():
+        async with AsyncSession(engine, expire_on_commit=False) as session:
+            yield session
+
+    monkeypatch.setattr(worker, "get_async_db_session", session_factory)
+    monkeypatch.setattr(worker, "index_file_lock", lambda *_: nullcontext())
+    monkeypatch.setattr(worker, "_remove_objects", AsyncMock())
+    monkeypatch.setattr(worker, "UserPayload", partial(worker.UserPayload, user_role=[]))
+    monkeypatch.setattr(approval, "cancel_space_restore_requests", AsyncMock())
+    monkeypatch.setattr(KnowledgeSpaceService, "finish_recycle_space_delete", AsyncMock())
+    try:
+        async with engine.begin() as connection:
+            for model in (Knowledge, KnowledgeFile, KnowledgeDocument, KnowledgeDocumentVersion, TagLink,
+                          Entry, IndexState, Member, KnowledgeSpaceUploadStage, AuditLog):
+                await connection.run_sync(model.__table__.create)
+        async with session_factory() as session, session.begin():
+            space = Knowledge(id=8, name="Space", type=3, tenant_id=1)
+            session.add_all([
+                space,
+                Knowledge(id=9, name="Other space", type=3, tenant_id=1),
+                Entry(id=1, tenant_id=1, space_id=8, resource_id=8, file_type=-1, file_name=space.name,
+                      deleter_id=19, operation_key="space:8", state=RecycleState.SPACE_PURGING,
+                      created_at=worker.utc_now()),
+                Entry(id=2, tenant_id=1, space_id=8, resource_id=42, file_type=1, file_name="42.txt",
+                      deleter_id=19, operation_key="file:42", state=RecycleState.TRASHED, created_at=worker.utc_now()),
+                Member(tenant_id=1, space_id=8, resource_id=42, entry_id=2, file_type=1),
+                IndexState(tenant_id=1, space_id=8, resource_id=42, desired_hidden=True),
+            ])
+            for file_id, space_id in ((41, 8), (42, 8), (43, 9)):
+                session.add(KnowledgeFile(id=file_id, tenant_id=1, knowledge_id=space_id, file_name=f"{file_id}.txt"))
+                session.add(KnowledgeDocument(id=file_id, knowledge_id=space_id, primary_version_id=file_id))
+                session.add(KnowledgeDocumentVersion(id=file_id, document_id=file_id, knowledge_file_id=file_id,
+                                                     version_no=1, is_primary=True))
+
+        await worker._purge_space(1, space, 1)
+
+        async with session_factory() as session:
+            for model in (KnowledgeFile, KnowledgeDocument, KnowledgeDocumentVersion):
+                assert (await session.exec(select(model.id))).all() == [43]
+            assert (await session.exec(select(Knowledge.id))).all() == [9]
+            for model in (Entry, Member, IndexState):
+                assert (await session.exec(select(model))).all() == []
+    finally:
+        await engine.dispose()
 
 
 @pytest.mark.asyncio
@@ -101,10 +248,13 @@ async def test_recycle_lifecycle_keeps_file_bytes_and_authorizes_current_delete(
         assert (await service.trash(8, [42]))["items"][0]["decision"] == "direct"
         assert await repo.hidden_ids(1, [8]) == {42}
         assert await repo.pending_ids(1, 8) == [42]
-        listed = (await service.list_items(8))["data"][0]
+        page = await service.list_items(8)
+        listed = page["data"][0]
         assert listed["status"] == "trashed"
         assert listed["restore_block_reason"] == "original_parent_missing"
         assert listed["expire_time"] - listed["delete_time"] == timedelta(days=30)
+        assert listed["delete_time"] <= page["server_time"] < listed["expire_time"]
+        assert page["server_time"].tzinfo is UTC
         assert (await service.restore(8, [42]))["items"][0]["reason"] == "original_parent_missing"
         async with session_factory() as session:
             file = await session.get(KnowledgeFile, 42)

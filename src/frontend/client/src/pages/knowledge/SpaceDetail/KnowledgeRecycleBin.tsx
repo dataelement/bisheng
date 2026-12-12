@@ -51,11 +51,11 @@ function canSelect(item: RecycleItem) {
     return !lockedStatuses.has(item.status) && (item.can_restore || item.can_purge);
 }
 
-function daysRemaining(value?: string | null) {
+function daysRemaining(value: string | null | undefined, now: number) {
     if (!value) return undefined;
     const deadline = Date.parse(value);
     if (!Number.isFinite(deadline)) return undefined;
-    return Math.max(0, Math.ceil((deadline - Date.now()) / 86_400_000));
+    return Math.max(0, Math.ceil((deadline - now) / 86_400_000));
 }
 
 function formatDeletionDate(value?: string | null) {
@@ -79,6 +79,7 @@ function getRestoreBlockLabel(reason?: string | null) {
 
 interface RecycleRowProps {
     item: RecycleItem;
+    now: number;
     checked: boolean;
     busy: boolean;
     onSelect: (item: RecycleItem, checked: boolean) => void;
@@ -86,9 +87,9 @@ interface RecycleRowProps {
     onPurge: (item: RecycleItem) => void;
 }
 
-function RecycleRow({ item, checked, busy, onSelect, onRestore, onPurge }: RecycleRowProps) {
+function RecycleRow({ item, now, checked, busy, onSelect, onRestore, onPurge }: RecycleRowProps) {
     const localize = useLocalize();
-    const remaining = daysRemaining(item.expire_time);
+    const remaining = daysRemaining(item.expire_time, now);
     const expired = item.status === "trashed" && !item.can_restore && remaining === 0;
     const restoreBlock = getRestoreBlockLabel(item.restore_block_reason ?? (expired ? "expired" : undefined));
     const errorLabel = item.status === "purge_failed"
@@ -195,7 +196,10 @@ export function KnowledgeRecycleBin({ spaceId, spaceName, onBack, onChanged }: K
 
     const query = useInfiniteQuery({
         queryKey: ["knowledge-recycle-bin", spaceId, user?.id, filters],
-        queryFn: ({ pageParam, signal }) => listRecycleBin(spaceId, filters, pageParam as string | undefined, signal),
+        queryFn: async ({ pageParam, signal }) => {
+            const page = await listRecycleBin(spaceId, filters, pageParam as string | undefined, signal);
+            return { ...page, receivedAt: performance.now() };
+        },
         getNextPageParam: (page) => page.has_more ? page.next_cursor || undefined : undefined,
         refetchInterval: (data) => {
             const visibleItems = data?.pages.flatMap((page) => page.data) ?? [];
@@ -213,6 +217,11 @@ export function KnowledgeRecycleBin({ spaceId, spaceName, onBack, onChanged }: K
         },
     });
     const items = query.isError ? [] : query.data?.pages.flatMap((page) => page.data) ?? [];
+    const latestPage = query.data?.pages.at(-1);
+    const serverTime = Date.parse(latestPage?.server_time ?? "");
+    const now = latestPage && Number.isFinite(serverTime)
+        ? serverTime + Math.max(0, performance.now() - latestPage.receivedAt)
+        : Date.now();
     useEffect(() => {
         const data = query.data;
         if (!data) return;
@@ -449,6 +458,7 @@ export function KnowledgeRecycleBin({ spaceId, spaceName, onBack, onChanged }: K
                                 <RecycleRow
                                     key={item.resource_id}
                                     item={item}
+                                    now={now}
                                     checked={selected.has(item.resource_id) && canSelect(item)}
                                     busy={busy}
                                     onSelect={handleSelect}

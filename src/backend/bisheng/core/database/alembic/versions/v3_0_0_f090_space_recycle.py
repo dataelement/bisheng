@@ -49,8 +49,8 @@ def upgrade() -> None:
     if not table_exists("knowledge_space_recycle_member"):
         op.create_table(
             "knowledge_space_recycle_member",
-            sa.Column("tenant_id", sa.Integer, primary_key=True),
-            sa.Column("resource_id", sa.Integer, primary_key=True),
+            sa.Column("tenant_id", sa.Integer, primary_key=True, autoincrement=False),
+            sa.Column("resource_id", sa.Integer, primary_key=True, autoincrement=False),
             sa.Column("space_id", sa.Integer, nullable=False),
             sa.Column("entry_id", sa.BigInteger, nullable=False),
             sa.Column("file_type", sa.Integer, nullable=False),
@@ -61,8 +61,8 @@ def upgrade() -> None:
     if not table_exists("knowledge_space_recycle_index_state"):
         op.create_table(
             "knowledge_space_recycle_index_state",
-            sa.Column("tenant_id", sa.Integer, primary_key=True),
-            sa.Column("resource_id", sa.Integer, primary_key=True),
+            sa.Column("tenant_id", sa.Integer, primary_key=True, autoincrement=False),
+            sa.Column("resource_id", sa.Integer, primary_key=True, autoincrement=False),
             sa.Column("space_id", sa.Integer, nullable=False),
             sa.Column("version", sa.BigInteger, nullable=False),
             sa.Column("applied_version", sa.BigInteger, nullable=False),

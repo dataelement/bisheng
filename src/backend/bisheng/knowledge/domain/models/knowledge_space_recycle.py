@@ -68,8 +68,8 @@ class KnowledgeSpaceRecycleMember(SQLModelSerializable, table=True):
         Index("idx_ks_recycle_member_space", "tenant_id", "space_id", "resource_id"),
     )
 
-    tenant_id: int = Field(primary_key=True)
-    resource_id: int = Field(primary_key=True)
+    tenant_id: int = Field(sa_column=Column(Integer, primary_key=True, autoincrement=False))
+    resource_id: int = Field(sa_column=Column(Integer, primary_key=True, autoincrement=False))
     space_id: int
     entry_id: int = Field(sa_type=BigInteger)
     file_type: int
@@ -79,8 +79,8 @@ class KnowledgeSpaceRecycleIndexState(SQLModelSerializable, table=True):
     __tablename__ = "knowledge_space_recycle_index_state"
     __table_args__ = (Index("idx_ks_recycle_index_space", "tenant_id", "space_id", "resource_id"),)
 
-    tenant_id: int = Field(primary_key=True)
-    resource_id: int = Field(primary_key=True)
+    tenant_id: int = Field(sa_column=Column(Integer, primary_key=True, autoincrement=False))
+    resource_id: int = Field(sa_column=Column(Integer, primary_key=True, autoincrement=False))
     space_id: int
     version: int = Field(default=0, sa_type=BigInteger)
     applied_version: int = Field(default=0, sa_type=BigInteger)

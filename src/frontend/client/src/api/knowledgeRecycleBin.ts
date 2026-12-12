@@ -33,6 +33,7 @@ export interface RecyclePage {
     next_cursor?: string | null;
     has_more: boolean;
     page_size: number;
+    server_time?: string;
 }
 
 export interface RecycleListFilters {

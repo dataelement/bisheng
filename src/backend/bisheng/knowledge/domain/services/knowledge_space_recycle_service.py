@@ -22,11 +22,15 @@ from bisheng.common.errcode.knowledge_space import (
 from bisheng.common.errcode.permission import PermissionPublishNotReadyError, PermissionServiceUnavailableError
 from bisheng.core.database import get_async_db_session
 from bisheng.database.models.audit_log import AuditLog
-from bisheng.knowledge.domain.models.knowledge_file import FileType, KnowledgeFile, KnowledgeFileStatus
 from bisheng.knowledge.domain.models.knowledge_document_version import KnowledgeDocumentVersion
+from bisheng.knowledge.domain.models.knowledge_file import FileType, KnowledgeFile, KnowledgeFileStatus
 from bisheng.knowledge.domain.models.knowledge_space_recycle import (
     KnowledgeSpaceRecycleEntry as Entry,
+)
+from bisheng.knowledge.domain.models.knowledge_space_recycle import (
     KnowledgeSpaceRecycleMember as Member,
+)
+from bisheng.knowledge.domain.models.knowledge_space_recycle import (
     RecycleState,
 )
 from bisheng.knowledge.domain.repositories import knowledge_space_recycle_repository as repo
@@ -274,9 +278,11 @@ class KnowledgeSpaceRecycleService:
                     after = [cursor_value, entry.id]
                 if next_cursor or len(rows) < 100:
                     break
+            now = utc_now()
             return {
-                "data": await self._render_items(session, space_id, matches),
+                "data": await self._render_items(session, space_id, matches, now=now),
                 "next_cursor": next_cursor, "has_more": next_cursor is not None, "page_size": page_size,
+                "server_time": now.replace(tzinfo=UTC),
             }
 
     @staticmethod
@@ -289,7 +295,7 @@ class KnowledgeSpaceRecycleService:
             return value
         raise ValueError("invalid sort key")
 
-    async def _render_items(self, session, space_id: int, entries: list[Entry]) -> list[dict]:
+    async def _render_items(self, session, space_id: int, entries: list[Entry], *, now: datetime) -> list[dict]:
         pending = await repo.restore_pending_ids(session, self.tenant_id, space_id,
                                                  [entry.resource_id for entry in entries])
         blocks = await self._parent_blocks(session, space_id, entries)
@@ -310,7 +316,6 @@ class KnowledgeSpaceRecycleService:
                     break
                 suffix.append(parent_names[folder_id])
             visible_paths[entry_id] = "/".join(reversed(suffix)) or None
-        now = utc_now()
         return [{
             "resource_id": entry.resource_id, "file_type": entry.file_type, "file_name": entry.file_name,
             "file_size": entry.file_size, "parent_path": visible_paths[entry.id],

@@ -3,7 +3,7 @@
 from datetime import timedelta
 
 from loguru import logger
-from sqlalchemy import delete, exists
+from sqlalchemy import delete, exists, update
 from sqlmodel import col, select
 
 from bisheng.common.dependencies.user_deps import UserPayload
@@ -19,8 +19,14 @@ from bisheng.knowledge.domain.models.knowledge_document_version import Knowledge
 from bisheng.knowledge.domain.models.knowledge_file import FileType, KnowledgeFile, KnowledgeFileStatus
 from bisheng.knowledge.domain.models.knowledge_space_recycle import (
     KnowledgeSpaceRecycleEntry as Entry,
+)
+from bisheng.knowledge.domain.models.knowledge_space_recycle import (
     KnowledgeSpaceRecycleIndexState as IndexState,
+)
+from bisheng.knowledge.domain.models.knowledge_space_recycle import (
     KnowledgeSpaceRecycleMember as Member,
+)
+from bisheng.knowledge.domain.models.knowledge_space_recycle import (
     RecycleState,
 )
 from bisheng.knowledge.domain.models.knowledge_space_upload_stage import KnowledgeSpaceUploadStage
@@ -263,35 +269,43 @@ def _objects(row: KnowledgeFile) -> set[str]:
 async def _clean_formal_rows(session, tenant_id, space_id, ids):
     if not ids:
         return
-    versions = (await session.exec(select(KnowledgeDocumentVersion).where(
-        col(KnowledgeDocumentVersion.knowledge_file_id).in_(ids),
+    file_ids = (await session.exec(select(KnowledgeFile.id).where(
+        KnowledgeFile.tenant_id == tenant_id, KnowledgeFile.knowledge_id == space_id,
+        col(KnowledgeFile.id).in_(ids),
+    ))).all()
+    if not file_ids:
+        return
+    versions = (await session.exec(select(KnowledgeDocumentVersion).join(
+        KnowledgeDocument, col(KnowledgeDocumentVersion.document_id) == col(KnowledgeDocument.id),
+    ).where(
+        KnowledgeDocument.knowledge_id == space_id,
+        col(KnowledgeDocumentVersion.knowledge_file_id).in_(file_ids),
     ))).all()
     document_ids = {version.document_id for version in versions}
     version_ids = [version.id for version in versions]
     if version_ids:
-        from sqlalchemy import update
-
+        document_scope = (KnowledgeDocument.knowledge_id == space_id, col(KnowledgeDocument.id).in_(document_ids))
         await session.exec(update(KnowledgeDocument).where(
-            KnowledgeDocument.tenant_id == tenant_id, KnowledgeDocument.knowledge_id == space_id,
-            col(KnowledgeDocument.primary_version_id).in_(version_ids),
+            *document_scope, col(KnowledgeDocument.primary_version_id).in_(version_ids),
         ).values(primary_version_id=None))
         await session.exec(delete(KnowledgeDocumentVersion).where(col(KnowledgeDocumentVersion.id).in_(version_ids)))
         await session.exec(delete(KnowledgeDocument).where(
-            KnowledgeDocument.tenant_id == tenant_id, KnowledgeDocument.knowledge_id == space_id,
-            col(KnowledgeDocument.id).in_(document_ids),
+            *document_scope,
             ~exists(select(KnowledgeDocumentVersion.id).where(
                 KnowledgeDocumentVersion.document_id == KnowledgeDocument.id,
             )).correlate(KnowledgeDocument),
         ))
     await session.exec(delete(TagLink).where(
         TagLink.tenant_id == tenant_id, TagLink.resource_type == ResourceTypeEnum.SPACE_FILE.value,
-        col(TagLink.resource_id).in_([str(resource_id) for resource_id in ids]),
+        col(TagLink.resource_id).in_([str(resource_id) for resource_id in file_ids]),
     ))
     await session.exec(delete(KnowledgeFile).where(
-        KnowledgeFile.tenant_id == tenant_id, KnowledgeFile.knowledge_id == space_id, col(KnowledgeFile.id).in_(ids),
+        KnowledgeFile.tenant_id == tenant_id, KnowledgeFile.knowledge_id == space_id,
+        col(KnowledgeFile.id).in_(file_ids),
     ))
     await session.exec(delete(IndexState).where(
-        IndexState.tenant_id == tenant_id, IndexState.space_id == space_id, col(IndexState.resource_id).in_(ids),
+        IndexState.tenant_id == tenant_id, IndexState.space_id == space_id,
+        col(IndexState.resource_id).in_(file_ids),
     ))
 
 
@@ -327,6 +341,8 @@ async def _purge_entry(tenant_id: int, space: Knowledge, entry_id: int) -> None:
             await _clean_formal_rows(session, tenant_id, space.id, ids)
             await repo.release_members(session, entry)
             entry.state = RecycleState.PURGED
+            entry.error_message = None
+            entry.next_attempt_at = None
             audit_entry(session, entry, "purge", entry.requested_by or 0, entry.operation_source)
     if resource_types:
         owner._dispatch_knowledge_chat_rehome(source_space_id=space.id, resources=resource_types, reason="delete")
