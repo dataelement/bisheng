@@ -5,6 +5,7 @@ import asyncio
 from redis.asyncio import Redis
 from redis.asyncio.connection import Connection, ConnectionPool, SSLConnection
 from redis.asyncio.retry import Retry
+from redis.asyncio.sentinel import Sentinel, SentinelManagedConnection
 from redis.backoff import NoBackoff
 from redis.exceptions import ConnectionError, RedisError
 
@@ -29,8 +30,6 @@ class PinnedQuotaSSLConnection(_PinnedConnectionMixin, SSLConnection):
 def create_quota_redis(url: str | dict) -> Redis:
     if isinstance(url, dict):
         import ast
-
-        from redis.asyncio.sentinel import Sentinel, SentinelManagedConnection
 
         class PinnedSentinelConnection(_PinnedConnectionMixin, SentinelManagedConnection):
             pass
@@ -103,31 +102,33 @@ class QuotaTopology:
     async def activate(self):
         """Reconnect to the configured Redis; SQL recovery no longer needs operator approval."""
         async with self.lock:
-            if self.redis.connection is not None:
-                self.redis.connection.recovery_connect_allowed = True
+            await self._refresh_primary()
+
+    async def _refresh_primary(self):
+        self.close()
+        connection = self.redis.connection
+        if connection is not None:
+            connection.recovery_connect_allowed = True
+            # A pinned client skips pool checkout. Only Sentinel.connect() rediscovers the master.
+            if isinstance(connection, SentinelManagedConnection) and not connection.is_connected:
+                await connection.connect()
+        info = await self.redis.info()
+        connection = self.redis.connection
+        if info.get("role") != "master" and isinstance(connection, SentinelManagedConnection):
+            # A demoted primary can still answer INFO. Retry only the read-only probe, never a quota write.
+            await connection.disconnect()
+            await connection.connect()
             info = await self.redis.info()
-            if info.get("role") != "master":
-                self.close()
-                raise RuntimeError("Quota storage requires a writable Redis primary")
-            self.run_id, self.epoch = info["run_id"], 1
-            self.connection_id = await self.redis.client_id()
-            self.ready = True
+        if info.get("role") != "master":
+            raise RuntimeError("Quota storage requires a writable Redis primary")
+        self.connection_id = await self.redis.client_id()
+        self.run_id, self.epoch = info["run_id"], 1
+        self.ready = True
 
     async def check(self):
         if self.automatic:
-            if self.redis.connection is not None:
-                self.redis.connection.recovery_connect_allowed = True
-            try:
-                info = await self.redis.info()
-                if info.get("role") != "master":
-                    raise RuntimeError("Quota storage requires a writable Redis primary")
-                self.run_id, self.epoch = info["run_id"], 1
-                self.connection_id = await self.redis.client_id()
-                self.ready = True
-                return
-            except (RedisError, RuntimeError):
-                self.close()
-                raise
+            await self._refresh_primary()
+            return
         if not self.ready:
             raise RuntimeError("Quota recovery gate is closed")
         try:
