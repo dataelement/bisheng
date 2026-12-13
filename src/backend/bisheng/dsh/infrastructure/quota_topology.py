@@ -3,11 +3,13 @@
 import asyncio
 
 from redis.asyncio import Redis
-from redis.asyncio.connection import Connection, ConnectionPool, SSLConnection
+from redis.asyncio.connection import Connection, SSLConnection
 from redis.asyncio.retry import Retry
-from redis.asyncio.sentinel import Sentinel, SentinelManagedConnection
+from redis.asyncio.sentinel import SentinelManagedConnection, SentinelManagedSSLConnection
 from redis.backoff import NoBackoff
 from redis.exceptions import ConnectionError, RedisError
+
+from bisheng.core.cache.redis_pool import create_async_pool
 
 
 class _PinnedConnectionMixin:
@@ -27,35 +29,24 @@ class PinnedQuotaSSLConnection(_PinnedConnectionMixin, SSLConnection):
     pass
 
 
+class PinnedSentinelConnection(_PinnedConnectionMixin, SentinelManagedConnection):
+    pass
+
+
+class PinnedSentinelSSLConnection(_PinnedConnectionMixin, SentinelManagedSSLConnection):
+    pass
+
+
 def create_quota_redis(url: str | dict) -> Redis:
-    if isinstance(url, dict):
-        import ast
-
-        class PinnedSentinelConnection(_PinnedConnectionMixin, SentinelManagedConnection):
-            pass
-
-        options = dict(url)
-        if options.pop("mode", "sentinel") != "sentinel":
-            raise ValueError("DSH quota recovery currently supports standalone and Sentinel Redis")
-        hosts = [ast.literal_eval(host) if isinstance(host, str) else host for host in options.pop("sentinel_hosts")]
-        sentinel_password = options.pop("sentinel_password", None)
-        master = options.pop("sentinel_master")
-        sentinel = Sentinel(hosts, sentinel_kwargs={"password": sentinel_password})
-        options.update(
-            decode_responses=True,
-            retry=Retry(NoBackoff(), 0),
-            socket_timeout=2,
-            socket_connect_timeout=2,
-            connection_class=PinnedSentinelConnection,
-        )
-        connection = sentinel.master_for(master, **options)
-        return Redis(connection_pool=connection.connection_pool, single_connection_client=True)
-    pool = ConnectionPool.from_url(
+    pool = create_async_pool(
         url, decode_responses=True, retry=Retry(NoBackoff(), 0), socket_timeout=2, socket_connect_timeout=2
     )
-    pool.connection_class = (
-        PinnedQuotaSSLConnection if issubclass(pool.connection_class, SSLConnection) else PinnedQuotaConnection
-    )
+    pool.connection_class = {
+        Connection: PinnedQuotaConnection,
+        SSLConnection: PinnedQuotaSSLConnection,
+        SentinelManagedConnection: PinnedSentinelConnection,
+        SentinelManagedSSLConnection: PinnedSentinelSSLConnection,
+    }[pool.connection_class]
     return Redis(connection_pool=pool, single_connection_client=True)
 
 

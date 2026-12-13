@@ -6,12 +6,12 @@ from redis import ConnectionPool, RedisCluster
 from redis.asyncio import Redis as AsyncRedis
 from redis.asyncio.client import Pipeline
 from redis.asyncio.cluster import RedisCluster as AsyncRedisCluster
-from redis.asyncio.sentinel import Sentinel as AsyncSentinel
 from redis.backoff import ExponentialBackoff
 from redis.cluster import ClusterNode
 from redis.retry import Retry
 from redis.sentinel import Sentinel
 
+from bisheng.core.cache.redis_pool import create_async_pool, sentinel_options
 from bisheng.core.cache.serialization import RedisSerializationError, decode_redis_value, encode_redis_value
 
 
@@ -57,21 +57,14 @@ class RedisClient:
                     cluster_url, **redis_conf, retry=Retry(ExponentialBackoff(), 6), cluster_error_retry_attempts=1
                 )
                 return
-            hosts = [eval(x) for x in redis_conf.pop("sentinel_hosts")]
-            password = redis_conf.pop("sentinel_password", None)
-            master = redis_conf.pop("sentinel_master")
-            sentinel = Sentinel(sentinels=hosts, sentinel_kwargs={"password": password})
-            async_sentinel = AsyncSentinel(sentinels=hosts, sentinel_kwargs={"password": password})
-            # Get the connection of the master node
-            self.connection = sentinel.master_for(master, **redis_conf)
-            self.async_connection: AsyncRedis = async_sentinel.master_for(master, **redis_conf)
-
+            hosts, auth, master, options = sentinel_options(redis_url)
+            self.connection = Sentinel(sentinels=hosts, sentinel_kwargs=auth).master_for(master, **options)
+            self.async_connection = AsyncRedis.from_pool(create_async_pool(redis_url))
         else:
-            # Singleplayer Mode
             self.pool = ConnectionPool.from_url(redis_url, max_connections=max_connections)
-            self.async_pool = redis.asyncio.ConnectionPool.from_url(redis_url, max_connections=max_connections)
+            self.async_pool = create_async_pool(redis_url, max_connections=max_connections)
             self.connection = redis.StrictRedis(connection_pool=self.pool)
-            self.async_connection: AsyncRedis = redis.asyncio.Redis.from_pool(self.async_pool)
+            self.async_connection = AsyncRedis.from_pool(self.async_pool)
 
     def set(self, key, value, expiration=3600, enx=None):
         try:

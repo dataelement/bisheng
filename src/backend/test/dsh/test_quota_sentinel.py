@@ -4,7 +4,32 @@ from urllib.parse import urlsplit
 import pytest
 from redis.exceptions import ConnectionError
 
+from bisheng.core.cache.redis_pool import create_async_pool
 from bisheng.dsh.infrastructure.quota_topology import QuotaTopology, create_quota_redis
+
+
+@pytest.mark.parametrize("tls", [False, True])
+def test_common_and_quota_pools_share_config_not_connections(tls):
+    config = {
+        "sentinel_hosts": ["('localhost', 26379)", ("localhost", 26380)],
+        "sentinel_master": "quota",
+        "db": 3,
+        "ssl": tls,
+        "sentinel_password": "sentinel-test",
+        "password": "data-test",
+    }
+    common = create_async_pool(config)
+    quota = create_quota_redis(config)
+    assert quota.single_connection_client
+    assert common is not quota.connection_pool
+    assert issubclass(quota.connection_pool.connection_class, common.connection_class)
+    for pool in (common, quota.connection_pool):
+        assert pool.service_name == "quota" and pool.is_master
+        assert pool.connection_kwargs["db"] == 3
+        assert pool.connection_kwargs["password"] == "data-test"
+        assert pool.sentinel_manager.sentinel_kwargs["password"] == "sentinel-test"
+    assert not common.connection_kwargs.get("decode_responses")
+    assert quota.connection_pool.connection_kwargs["decode_responses"]
 
 
 @pytest.mark.parametrize("case", ["demoted", "disconnected", "stale", "unavailable", "healthy"])
