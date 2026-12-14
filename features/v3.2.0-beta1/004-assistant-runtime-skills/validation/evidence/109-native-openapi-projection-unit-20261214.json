@@ -1,0 +1,33 @@
+{
+  "before_source_commit": "fd48cb95049033355738aa362a8e85598171a3db",
+  "observed_workflow_id": "5a10a12a1a84495aa3ad2c3e1ca2193e",
+  "observed_chat_id": "28acd679865f44ae96d46b72c6c3d56f",
+  "observed_workspace": {
+    "id": "909b65216c84487ab6fcd5fbe7d4ef09",
+    "mode": "persistent",
+    "state": "closed",
+    "subject_type": "service_account",
+    "subject_id": 17
+  },
+  "observed_output": {
+    "file_id": "10a47b3eccb841dd9890bfa6e8c23ad9",
+    "filename": "e2e-assistant-open-flow-96648dce.txt",
+    "size": 26,
+    "content_hash": "cecaba92d0ddf0b8811000554ab6f7cbc1d59a9c94224ce687479b3afc2b4314"
+  },
+  "observed_message_projection": {
+    "stored_stream_msg_files_contain_descriptor": true,
+    "downstream_output_msg_contains_protected_file_url": true,
+    "v2_stream_output_schema_dropped_files": true
+  },
+  "regression_before": {"failed": 1, "passed": 1},
+  "targeted_after": {"passed": 6, "failed": 0, "seconds": 0.46},
+  "tested_files": [
+    "src/backend/test/workflow/test_openapi_assistant_file_events.py",
+    "src/backend/test/workflow/test_assistant_runtime.py"
+  ],
+  "production_change": "Preserve chat_response.files in stream_msg output_schema; retain null when no files",
+  "ruff": "passed",
+  "architecture_guard": "passed",
+  "real_patched_deployment": "pending"
+}

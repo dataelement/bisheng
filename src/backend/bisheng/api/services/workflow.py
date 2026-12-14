@@ -1345,6 +1345,7 @@ class WorkFlowService(BaseService):
                     message=chat_response.message.get("msg"),
                     reasoning_content=chat_response.message.get("reasoning_content"),
                     output_key=chat_response.message.get("output_key"),
+                    files=chat_response.files or None,
                 )
                 cls.handle_source(chat_response, workflow_event)
             case WorkflowEventType.Error.value:
