@@ -22,6 +22,12 @@ export function resumeIndex(state?: Pick<OnboardingState, "current_step"> | null
     return index < 0 ? 0 : index;
 }
 
+/** Step to open on entry: the one asked for in `?step=` when it is already reachable, else the resumed one. */
+export function entryIndex(state: Pick<OnboardingState, "status" | "current_step">, wanted: string | null): number {
+    const index = STEP_KEYS.indexOf(wanted as StepKey);
+    return index >= 0 && index <= initialMaxStep(state) ? index : resumeIndex(state);
+}
+
 /** Models step gate (AC-09): one chat model and one embedding model answered successfully. */
 export function modelsReady(servers: { models: { model_type: string; status: number; online: boolean }[] }[]): boolean {
     const ok = (type: string) =>

@@ -8,7 +8,7 @@ import { getOnboardingState } from "@/controllers/API/onboarding"
 import { listRunsApi } from "@/controllers/API/selfcheck"
 
 /**
- * Badge state for the avatar menu's 新手配置 / 系统自检 entries (F001 AC-03).
+ * Badge state for the avatar menu's 配置与自检 entry (F001 AC-03).
  * Only fetched for the global super admin: everyone else gets 28202 from both endpoints.
  */
 export function useAdminSetupBadges(enabled: boolean) {
@@ -33,27 +33,29 @@ interface AdminSetupMenuItemsProps {
     badges?: { setupUnfinished: boolean; checkRunning: boolean }
 }
 
-/** Rendered only for the global super admin (AC-04); the caller decides. */
+/**
+ * One entry for the setup guide and the self-check; the page splits them into tabs.
+ * Rendered only for the global super admin (AC-04); the caller decides.
+ */
 export function AdminSetupMenuItems({ badges }: AdminSetupMenuItemsProps) {
     const { t } = useTranslation()
     const navigate = useNavigate()
+    // A running check comes first: it is what the admin most likely wants to see now.
+    const unfinished = !badges?.checkRunning && badges?.setupUnfinished
+    const tag = badges?.checkRunning ? (
+        <Tag size="small" color="brand">{t("menu.checkRunning")}</Tag>
+    ) : unfinished ? (
+        <Tag size="small" color="danger">{t("menu.setupUnfinished")}</Tag>
+    ) : undefined
     return (
         <>
             <DropdownItem
-                icon={<Outlined.Book />}
-                data-testid="menu-setup-guide"
-                onSelect={() => navigate("/onboarding")}
-                shortcut={badges?.setupUnfinished ? <Tag size="small" color="danger">{t("menu.setupUnfinished")}</Tag> : undefined}
-            >
-                {t("menu.setupGuide")}
-            </DropdownItem>
-            <DropdownItem
                 icon={<Outlined.ListSuccess />}
-                data-testid="menu-system-check"
-                onSelect={() => navigate("/system-check")}
-                shortcut={badges?.checkRunning ? <Tag size="small" color="brand">{t("menu.checkRunning")}</Tag> : undefined}
+                data-testid="menu-setup-and-check"
+                onSelect={() => navigate(unfinished ? "/system-check?tab=setup" : "/system-check")}
+                shortcut={tag}
             >
-                {t("menu.systemCheck")}
+                {t("menu.setupAndCheck")}
             </DropdownItem>
             <DropdownSeparator />
         </>

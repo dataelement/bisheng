@@ -1,5 +1,7 @@
 {
   "title": "System check",
+  "entry": "Setup & check",
+  "setupTab": "Setup guide",
   "intro": "Checks whether the platform's settings and features work, then lists the problems to fix. The check runs in the background, so you can leave this page.",
   "loadFailed": "Could not load the system check. Refresh the page and try again.",
   "retry": "Retry",

@@ -63,10 +63,7 @@ export function PickView({ groups, runs }: PickViewProps) {
     return (
         <div className="pb-24">
             <div className="flex items-start gap-4">
-                <div className="flex-1">
-                    <h1 className="text-xl font-semibold text-text-1">{t("title")}</h1>
-                    <p className="mt-1 text-sm text-text-3">{t("intro")}</p>
-                </div>
+                <p className="flex-1 text-sm text-text-3">{t("intro")}</p>
                 <HistoryMenu runs={runs} />
             </div>
 

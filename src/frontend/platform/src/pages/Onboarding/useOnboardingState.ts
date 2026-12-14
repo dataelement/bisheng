@@ -6,7 +6,7 @@ import { getOnboardingState, saveOnboardingState, type OnboardingState } from "@
 export const ONBOARDING_STATE_KEY = ["onboarding", "state"] as const;
 
 /**
- * Setup-guide state shared by the guide page and the avatar menu.
+ * Setup-guide state shared by the guide page and the setup tab of the system check page.
  * Only the global super admin queries it; for anyone else `data` stays undefined.
  * `unfinished` drives the avatar menu's "not finished" mark (AC-05).
  */
@@ -28,6 +28,7 @@ export function useOnboardingState() {
         state: query.data,
         loading: query.isInitialLoading,
         error: query.error,
+        refetch: () => query.refetch(),
         unfinished: Boolean(query.data && query.data.status !== "completed"),
         save,
     };

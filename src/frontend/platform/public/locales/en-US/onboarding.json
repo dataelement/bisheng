@@ -3,12 +3,18 @@
   "loading": "Loading…",
   "save": "Save",
   "skip": "Skip for now",
-  "backToAdmin": "Back to admin console",
+  "back": "Back",
   "railLabel": "Guide steps",
   "prev": "Back",
   "next": "Next",
   "finish": "Finish and run self-check",
   "done": "Done",
+  "overview": {
+    "completed": "Setup is finished. Open any step to change it.",
+    "unfinished": "You are on step {{current}} of {{total}}.",
+    "start": "Start setup",
+    "continue": "Continue setup"
+  },
   "rail": {
     "progress": "Step {{current}} of {{total}}",
     "reEntry": "Finished. Open any step to change it."

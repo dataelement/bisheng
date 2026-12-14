@@ -29,7 +29,7 @@
 | 升级环境，一个模型和应用都没有 | 三张表都为空 | `pending` | 进入引导。这种环境本来就需要配置 |
 | 全新安装 | 三张表都为空 | `pending` | 进入引导 |
 
-如果想让升级环境重新走一遍引导，系统超管可以在头像菜单点「新手配置」（`src/frontend/platform/src/layout/AdminSetupMenuItems.tsx`）。
+如果想让升级环境重新走一遍引导，系统超管可以在头像菜单点「配置与自检」，再打开「新手配置」页签（`src/frontend/platform/src/layout/AdminSetupMenuItems.tsx`）。
 
 ## 2. 数据库变更
 

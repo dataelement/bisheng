@@ -3,12 +3,18 @@
   "loading": "加载中…",
   "save": "保存",
   "skip": "跳过，以后再配",
-  "backToAdmin": "返回管理后台",
+  "back": "返回",
   "railLabel": "引导步骤",
   "prev": "上一步",
   "next": "下一步",
   "finish": "完成并开始自检",
   "done": "完成",
+  "overview": {
+    "completed": "配置已完成。要改哪一项，点开它就行。",
+    "unfinished": "配置到第 {{current}} 步，共 {{total}} 步。",
+    "start": "开始配置",
+    "continue": "继续配置"
+  },
   "rail": {
     "progress": "第 {{current}} 步，共 {{total}} 步",
     "reEntry": "已完成，可以进入任一步修改"

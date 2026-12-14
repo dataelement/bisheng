@@ -1,15 +1,16 @@
 import { Button } from "@bisheng/ui";
 import { useCallback, useContext, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { userContext } from "@/contexts/userContext";
 import { startRunApi } from "@/controllers/API/selfcheck";
 import { handleUiRequest } from "@/controllers/request";
 import { getBrandAssetUrl } from "@/utils/brand";
-import { finishGuide, initialMaxStep, nextBlocked, resumeIndex, STEP_KEYS, type StepKey } from "./guideFlow";
+import { entryIndex, finishGuide, initialMaxStep, nextBlocked, STEP_KEYS, type StepKey } from "./guideFlow";
 import { StepCodeExec } from "./StepCodeExec";
 import { StepDefaultModels } from "./StepDefaultModels";
 import { StepFileParsing } from "./StepFileParsing";
+import { StepMarker } from "./StepMarker";
 import { StepModels } from "./StepModels";
 import { StepOps } from "./StepOps";
 import { StepOptional } from "./StepOptional";
@@ -17,6 +18,8 @@ import { StepSecurity } from "./StepSecurity";
 import { useOnboardingState } from "./useOnboardingState";
 
 const LAST = STEP_KEYS.length - 1;
+/** Re-entry comes from this tab, so leaving a finished guide goes back to it. */
+const SETUP_TAB = "/system-check?tab=setup";
 
 /** Full-screen setup guide for the global super admin (F001 AC-01, AC-05..AC-15, AC-40). */
 export function Onboarding() {
@@ -28,6 +31,8 @@ export function Onboarding() {
 function Guide() {
     const { t } = useTranslation("onboarding");
     const navigate = useNavigate();
+    const [params] = useSearchParams();
+    const wantedStep = params.get("step");
     const { state, loading, save } = useOnboardingState();
     const [step, setStep] = useState<number | null>(null);
     const [maxStep, setMaxStep] = useState(0);
@@ -38,9 +43,9 @@ function Guide() {
 
     useEffect(() => {
         if (!state || step !== null) return;
-        setStep(resumeIndex(state));
+        setStep(entryIndex(state, wantedStep));
         setMaxStep(initialMaxStep(state));
-    }, [state, step]);
+    }, [state, step, wantedStep]);
 
     const handleModelsReady = useCallback((ready: boolean) => setModelsReady(ready), []);
 
@@ -66,7 +71,7 @@ function Guide() {
 
     const handleFinish = handleUiRequest(async () => {
         if (completed) {
-            navigate("/admin");
+            navigate(SETUP_TAB);
             return;
         }
         setBusy(true);
@@ -96,8 +101,8 @@ function Guide() {
                 <img src={getBrandAssetUrl("headerLogoDark", "/assets/bisheng/logo-small-dark.png")} className="hidden w-[104px] dark:block" alt="" />
                 <span className="border-l border-border-base pl-3 text-text-2">{t("title")}</span>
                 <span className="flex-1" />
-                <Button variant="text" color="default" onClick={completed ? () => navigate("/admin") : handleSkip} data-testid="onboarding-skip">
-                    {completed ? t("backToAdmin") : t("skip")}
+                <Button variant="text" color="default" onClick={completed ? () => navigate(SETUP_TAB) : handleSkip} data-testid="onboarding-skip">
+                    {completed ? t("back") : t("skip")}
                 </Button>
             </header>
             <div className="grid min-h-[calc(100vh-56px)] grid-cols-[248px_minmax(0,1fr)]">
@@ -125,17 +130,8 @@ function Guide() {
                                         onClick={() => goTo(index)}
                                         data-testid={`onboarding-rail-${stepKey}`}
                                     >
-                                        <span
-                                            aria-hidden
-                                            className={`absolute left-0 top-px grid size-5 place-items-center rounded-full border-2 text-[11px] leading-4 ${
-                                                done && !current
-                                                    ? "border-blue-main bg-blue-main text-white"
-                                                    : current
-                                                      ? "border-blue-main bg-bg-page text-blue-main ring-4 ring-blue-50"
-                                                      : "border-border-deep bg-bg-page text-text-3"
-                                            }`}
-                                        >
-                                            {done && !current ? "✓" : index + 1}
+                                        <span className="absolute left-0 top-px">
+                                            <StepMarker index={index} done={done} current={current} />
                                         </span>
                                         <span className={current ? "font-medium text-text-1" : "text-text-2"}>{t(`steps.${stepKey}.title`)}</span>
                                         {current && <span className="mt-0.5 block text-xs text-text-3">{t(`steps.${stepKey}.desc`)}</span>}

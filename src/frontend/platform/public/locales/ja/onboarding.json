@@ -3,12 +3,18 @@
   "loading": "読み込み中…",
   "save": "保存",
   "skip": "スキップして後で設定",
-  "backToAdmin": "管理画面に戻る",
+  "back": "戻る",
   "railLabel": "ガイドの手順",
   "prev": "前へ",
   "next": "次へ",
   "finish": "完了してセルフチェックを開始",
   "done": "完了",
+  "overview": {
+    "completed": "設定はすべて完了しています。変更したい項目を開いてください。",
+    "unfinished": "全 {{total}} ステップ中、ステップ {{current}} まで進んでいます。",
+    "start": "設定を始める",
+    "continue": "設定を続ける"
+  },
   "rail": {
     "progress": "ステップ {{current}} / {{total}}",
     "reEntry": "完了済みです。どのステップも開いて変更できます。"

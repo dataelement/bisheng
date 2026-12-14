@@ -1,6 +1,8 @@
-import type { TagColor } from "@bisheng/ui"
+import { Button, type TagColor } from "@bisheng/ui"
 import type { TFunction } from "i18next"
+import { useTranslation } from "react-i18next"
 
+import { LoadingIcon } from "@/components/bs-icons/loading"
 import type { CheckGroups, ProgressStatus, RunHeader } from "@/controllers/API/selfcheck"
 import { formatDate } from "@/util/utils"
 
@@ -72,4 +74,24 @@ export function runPath(runId: number): string {
 export function visibleGroups<T extends { groups: { key: string }[] }>(data: T, multiTenantEnabled: boolean): T {
     if (multiTenantEnabled) return data
     return { ...data, groups: data.groups.filter((group) => group.key !== "multi_tenant") }
+}
+
+export function Loading() {
+    return (
+        <div className="flex h-64 items-center justify-center">
+            <LoadingIcon />
+        </div>
+    )
+}
+
+export function LoadFailed({ onRetry }: { onRetry: () => void }) {
+    const { t } = useTranslation(NS)
+    return (
+        <div className="flex h-64 flex-col items-center justify-center gap-3 text-sm text-text-3">
+            {t("loadFailed")}
+            <Button variant="outlined" color="default" onClick={onRetry}>
+                {t("retry")}
+            </Button>
+        </div>
+    )
 }

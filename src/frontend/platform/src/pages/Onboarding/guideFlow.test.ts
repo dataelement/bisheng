@@ -1,6 +1,6 @@
 import { normalizeApiError } from "@bisheng/api-client";
 import { describe, expect, it, vi } from "vitest";
-import { finishGuide, modelsReady, resumeIndex, STEP_KEYS } from "./guideFlow";
+import { entryIndex, finishGuide, modelsReady, resumeIndex, STEP_KEYS } from "./guideFlow";
 import { changedSettings } from "./useGuideSettings";
 
 const model = (model_type: string, status: number, online = true) => ({ model_type, status, online });
@@ -11,6 +11,16 @@ describe("resumeIndex", () => {
         expect(resumeIndex({ current_step: null })).toBe(0);
         expect(resumeIndex({ current_step: "removed_step" })).toBe(0);
         expect(resumeIndex(undefined)).toBe(0);
+    });
+});
+
+describe("entryIndex", () => {
+    it("opens the asked step only when the admin can already reach it", () => {
+        expect(entryIndex({ status: "completed", current_step: "optional" }, "models")).toBe(STEP_KEYS.indexOf("models"));
+        expect(entryIndex({ status: "skipped", current_step: "file_parsing" }, "models")).toBe(STEP_KEYS.indexOf("models"));
+        expect(entryIndex({ status: "skipped", current_step: "models" }, "security")).toBe(STEP_KEYS.indexOf("models"));
+        expect(entryIndex({ status: "completed", current_step: "optional" }, "nope")).toBe(STEP_KEYS.indexOf("optional"));
+        expect(entryIndex({ status: "pending", current_step: null }, null)).toBe(0);
     });
 });
 

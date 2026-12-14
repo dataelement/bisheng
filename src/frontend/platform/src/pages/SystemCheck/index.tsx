@@ -1,32 +1,48 @@
-import { Button } from "@bisheng/ui"
+import { Tabs } from "@bisheng/ui"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useContext, useEffect } from "react"
 import { useTranslation } from "react-i18next"
-import { Navigate, useSearchParams } from "react-router-dom"
+import { Navigate, useNavigate, useSearchParams } from "react-router-dom"
 
-import { LoadingIcon } from "@/components/bs-icons/loading"
 import { locationContext } from "@/contexts/locationContext"
 import { userContext } from "@/contexts/userContext"
 import { getCheckGroupsApi, getRunApi, getRunReportApi, listRunsApi } from "@/controllers/API/selfcheck"
 import { PickView } from "./PickView"
 import { ProgressView } from "./ProgressView"
 import { ReportView } from "./ReportView"
-import { NS, runPath, visibleGroups } from "./shared"
+import { SetupPanel } from "./SetupPanel"
+import { LoadFailed, Loading, NS, runPath, visibleGroups } from "./shared"
 
 export const POLL_MS = 3000
 
 /**
- * System self-check page (F001 T026). `/system-check` picks the scope;
+ * Setup and self-check page, opened from one avatar-menu entry (F001 T026, AC-03).
+ * `?tab=setup` lists the setup guide's steps. `/system-check` picks the scope of a check;
  * `/system-check?run=<id>` shows the run's progress while it runs and its report after.
  * The in-app finish message links to the latter (REPORT_PATH in run_service.py).
  */
 export default function SystemCheckPage() {
+    const { t } = useTranslation(NS)
+    const navigate = useNavigate()
+    const [params] = useSearchParams()
     const { user } = useContext(userContext)
+    const tab = params.get("tab") === "setup" ? "setup" : "check"
     // AC-04: only the global super admin; the backend rejects everyone else with 28202.
     if (!user?.is_global_super) return <Navigate to="/403" replace />
     return (
         <div className="h-full overflow-y-auto px-6 pt-6">
-            <SystemCheckContent />
+            <Tabs
+                size="large"
+                className="mb-6"
+                activeKey={tab}
+                onChange={(key) => navigate(key === "setup" ? "/system-check?tab=setup" : "/system-check")}
+                aria-label={t("entry")}
+                items={[
+                    { key: "check", label: t("title"), testId: "tab-system-check" },
+                    { key: "setup", label: t("setupTab"), testId: "tab-setup-guide" },
+                ]}
+            />
+            {tab === "setup" ? <SetupPanel /> : <SystemCheckContent />}
         </div>
     )
 }
@@ -70,24 +86,4 @@ function RunContent({ runId, runs }: { runId: number; runs: Awaited<ReturnType<t
     if (report.isError) return <LoadFailed onRetry={() => report.refetch()} />
     if (!report.data) return <Loading />
     return <ReportView report={report.data} runs={runs} />
-}
-
-function Loading() {
-    return (
-        <div className="flex h-64 items-center justify-center">
-            <LoadingIcon />
-        </div>
-    )
-}
-
-function LoadFailed({ onRetry }: { onRetry: () => void }) {
-    const { t } = useTranslation(NS)
-    return (
-        <div className="flex h-64 flex-col items-center justify-center gap-3 text-sm text-text-3">
-            {t("loadFailed")}
-            <Button variant="outlined" color="default" onClick={onRetry}>
-                {t("retry")}
-            </Button>
-        </div>
-    )
 }
