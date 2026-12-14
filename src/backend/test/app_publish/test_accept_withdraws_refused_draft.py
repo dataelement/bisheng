@@ -301,3 +301,51 @@ async def test_withdraw_owner_grant_reports_an_uncertain_rollback(monkeypatch):
     assert await AppProvisionService.withdraw_owner_grant("draft-1", "owner-actor") is True
     monkeypatch.setattr(AppProvisionService, "_rollback_owner", staticmethod(_fails))
     assert await AppProvisionService.withdraw_owner_grant("draft-1", "owner-actor") is False
+
+
+@pytest.mark.parametrize("check_base_version", [False, True])
+async def test_admission_refuses_a_draft_withdrawn_after_authorization(
+    publish_db,
+    app_factory,
+    tier_seed,
+    tarball_factory,
+    fake_minio,
+    service_account_principal,
+    audit_sink,
+    grant,
+    monkeypatch,
+    check_base_version,
+):
+    from unittest.mock import AsyncMock
+
+    from bisheng.app_publish.domain.models.app_deployment import AppDeploymentDao
+    from bisheng.app_publish.domain.services import package_service, publish_pipeline_service
+    from bisheng.common.errcode.app_factory import AppStateConflictError
+    from bisheng.database.models.app import AppDao
+
+    app, _ = await app_factory(state="draft", with_version=False)
+    pipeline = publish_pipeline_service.PublishPipelineService
+    monkeypatch.setattr(pipeline, "_assert_authorized", AsyncMock(return_value=app))
+    enqueue = AsyncMock()
+    monkeypatch.setattr(publish_pipeline_service, "enqueue_pipeline", enqueue)
+    store_package = package_service.store_package
+
+    async def store_then_withdraw(*args, **kwargs):
+        key = await store_package(*args, **kwargs)
+        # The first request compensates while this request is between authorization and admission.
+        await pipeline._withdraw_draft(app.id, "owner-actor", [])
+        async with publish_db() as session:
+            assert await AppDao.aget(session, app.id) is None
+        return key
+
+    monkeypatch.setattr(package_service, "store_package", store_then_withdraw)
+    with pytest.raises(AppStateConflictError):
+        await _accept(
+            tarball_factory(),
+            service_account_principal(),
+            app_id=app.id,
+            check_base_version=check_base_version,
+        )
+    async with publish_db() as session:
+        assert await AppDeploymentDao.alist_by_app(session, app.id) == []
+    enqueue.assert_not_awaited()

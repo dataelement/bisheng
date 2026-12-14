@@ -379,8 +379,9 @@ class PublishPipelineService:
             async with AdmissionRepository.locked(app_id) as admission:
                 # All entry points serialize here; the next submitter observes
                 # this accepted deployment before passing the admission gate.
-                if (check_base_version or base_version_id is not None) and (
-                    not admission.exists or admission.current_version_id != base_version_id
+                if not admission.exists or (
+                    (check_base_version or base_version_id is not None)
+                    and admission.current_version_id != base_version_id
                 ):
                     raise AppStateConflictError(
                         msg="The published version changed. Fetch source again and merge your changes.",
