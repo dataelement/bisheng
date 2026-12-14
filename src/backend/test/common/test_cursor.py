@@ -109,6 +109,19 @@ def test_decode_raises_on_invalid_json():
         )
 
 
+@pytest.mark.parametrize("payload", [[1], 1, None, "x"])
+def test_decode_raises_on_non_object_json(payload):
+    # Valid base64 of valid JSON that is not an object.
+    raw = json.dumps(payload).encode()
+    cursor = base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+    with pytest.raises(CursorDecodeError, match="cursor payload is not an object"):
+        decode_cursor(
+            cursor,
+            expected_key_len=2,
+            expected_context="knowledge|sort_by=update_time",
+        )
+
+
 def test_decode_raises_on_unsupported_v():
     payload = {"v": 999, "s": "knowledge|sort_by=update_time", "k": ["x", 1]}
     raw = json.dumps(payload).encode()
