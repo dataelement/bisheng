@@ -14,7 +14,8 @@ export const ASSISTANT_FILE_ACCEPT = '.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt
 
 export async function createAssistantRuntimeContext(assistantId: string, version: string, chatId?: string): Promise<RuntimeContextReceipt> {
     const url = version === 'v3' ? `/api/v3/assistant/${encodeURIComponent(assistantId)}/contexts` : '/api/v1/assistant/runtime/contexts';
-    return await request.post(url, { assistant_id: assistantId, chat_id: chatId });
+    const response = await request.post(url, { assistant_id: assistantId, chat_id: chatId });
+    return response.data;
 }
 
 export async function uploadAssistantRuntimeFile(assistantId: string, version: string, context: RuntimeContextReceipt, file: File, signal?: AbortSignal): Promise<AssistantRuntimeFile> {
@@ -22,9 +23,11 @@ export async function uploadAssistantRuntimeFile(assistantId: string, version: s
     const url = version === 'v3' ? `/api/v3/assistant/${encodeURIComponent(assistantId)}/${suffix}` : `/api/v1/assistant/runtime/${suffix}`;
     const form = new FormData();
     form.append('file', file);
-    return await request.post(url, form, { signal, ...(version === 'v3' ? { headers: { 'X-Assistant-Upload-Receipt': context.upload_receipt } } : {}) });
+    const response = await request.postMultiPart(url, form, { signal, ...(version === 'v3' ? { headers: { 'X-Assistant-Upload-Receipt': context.upload_receipt } } : {}) });
+    return response.data;
 }
 
 export async function getAssistantRuntimeFile(id: string): Promise<AssistantRuntimeFile> {
-    return await request.get(`/api/v1/assistant/runtime/files/${encodeURIComponent(id)}/metadata`);
+    const response = await request.get<{ data: AssistantRuntimeFile }>(`/api/v1/assistant/runtime/files/${encodeURIComponent(id)}/metadata`);
+    return response.data;
 }
