@@ -108,6 +108,10 @@ T003/T034 保持未完成，111 条 QA 用例未执行，不出具 L2 PASS。真
 
 Word/PPT、Excel 失败和原启动器对照分别归档：[Word/PPT 成功](./evidence/109-office-word-ppt-20261214.json)、[IPC 修复后完整 Office 检查](./evidence/109-office-final-20261214.json)、[原启动器对照](./evidence/109-office-original-launcher-20261214.json)、[受限 JVM 对照](./evidence/109-office-jvm-control-20261214.json)。Excel 未通过不被其他产物或模型回复抵消；当时模型端点不可用，后续真实模型记录见下节，Calc 原生崩溃仍未解决。T003/T034 保持未完成；Office 原包的图驱动生成、界面预览、完整质量比较或正式环境证明未完成。
 
+**12-14 范围澄清**：重新通过已登录页面读取 PRD（页面显示最近修改 12-10 23:14），核对 2.1、2.3 与“四、测试重点”。PRD 要求按技能规范生成文件、正确传递脚本失败结果并继续运行，没有新增“修复 Calc/验证公式重算”的专门条款。Calc 是 LibreOffice 的电子表格组件；本次失败来自对原有 bisheng-xlsx/scripts/recalc_check.py 的无模型组件检查：写出带公式的 xlsx，再调用 Calc 重算并检查缓存值。它既不是上传 Excel 的解析失败，也不是已经证明模型生成了错误代码。该项应作为既有 Excel 技能/沙箱兼容问题单列，不把修复 Calc 本身扩展为助手改造的新需求；带公式 Excel 的完整生成场景仍未证明通过，技能失败按 PRD 回传及文件交付等集成行为仍需验收。[PRD 技能运行规则](https://dataelem.feishu.cn/wiki/Q0eMwvCbXiP4BbkQkl3cLw51nRg#doxcnpnLA3WRrJz1YZfYYzzi4Ql)。
+
+“主 Worker 执行器未接线”指主部署中消费工作流任务的 Celery Worker 尚未配置可调用的代码沙箱地址/认证；并非 Worker 未启动或工作流队列未接通。工作流助手节点由该进程执行，代码工具再调用独立沙箱。主 API 原执行器地址也为空，两个临时 API 节点已接入测试沙箱；因此其通过证据不替代主 API/工作流 Worker 实际角色的执行器配置与复验。配置技能时自动绑定工具，与进程实际能访问沙箱是两个步骤。
+
 ### 用户指定真实模型后的后续验收
 
 用户提供 gpt-6.2-sol 接口并另行允许密钥用于测试 M1/M2 和向量验收。测试租户模型 3/5/6 均接同一真实 LLM，4 使用已探测的 qwen3-embedding-0.6b（1024 维）；ID 与可见关系不变，A/B/C 仍为 3/2/0。Root 供应商和五类原配置 hash 不变。

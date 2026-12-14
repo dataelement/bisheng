@@ -24,6 +24,17 @@ pytestmark = pytest.mark.skipif(
 PREFIX = "e2e-assistant-"
 
 
+@pytest.fixture
+def model_turn_pause():
+    async def pause():
+        import asyncio
+
+        # Keep live model diagnostics infrequent even when the suite runs quickly.
+        await asyncio.sleep(60)
+
+    return pause
+
+
 @pytest_asyncio.fixture(scope="class", loop_scope="class")
 async def live():
     profile = json.loads(Path(os.environ["ASSISTANT_E2E_PROFILE"]).read_text())
@@ -299,7 +310,7 @@ class TestAssistantRuntime:
             10427,
         )
 
-    async def test_real_model_delivers_and_overwrites_stable_file(self, live, record_property):
+    async def test_real_model_delivers_and_overwrites_stable_file(self, live, record_property, model_turn_pause):
         """AC-01, AC-35, AC-38, AC-41: verify bytes and stable IDs across real graph turns."""
         import asyncio
 
@@ -337,6 +348,7 @@ class TestAssistantRuntime:
                 )
                 if profile.get("require_executor"):
                     prompt = f"Call bisheng_code_interpreter to write output/{filename} containing exactly {text}. Return the actual file."
+                await model_turn_pause()
                 await socket.send(
                     json.dumps(
                         {
@@ -378,7 +390,7 @@ class TestAssistantRuntime:
         record_property("debug_heartbeat_count", heartbeat_count)
 
     async def test_consumer_runs_published_hidden_model_and_owns_session_files(
-        self, live, consumer_session, record_property
+        self, live, consumer_session, record_property, model_turn_pause
     ):
         """AC-34, AC-39, AC-43, AC-52: a consumer runs the app without personal model access."""
         import asyncio
@@ -415,6 +427,7 @@ class TestAssistantRuntime:
         async with websockets.connect(
             uri, additional_headers=headers["consumer"], proxy=None, open_timeout=30
         ) as socket:
+            await model_turn_pause()
             await socket.send(
                 json.dumps(
                     {
