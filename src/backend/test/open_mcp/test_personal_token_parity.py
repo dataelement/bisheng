@@ -16,13 +16,8 @@ from bisheng.open_mcp import server as mcp_server
 from bisheng.open_mcp.registry import TOOL_DEFINITIONS, TOOL_REGISTRY, list_tools_for
 
 API_PREFIX = "/api/v2"
-HTTP_ONLY_PAT_ROUTES = {
-    ("GET", "/api/v2/filelib/tag/{knowledge_id}"),
-    ("POST", "/api/v2/filelib/folder/{knowledge_id}"),
-    ("POST", "/api/v2/filelib/file/{knowledge_id}"),
-    ("POST", "/api/v2/filelib/tag/{knowledge_id}"),
-    ("POST", "/api/v2/filelib/file/tags"),
-}
+# The expert suite reaches folders, tags, upload and move through MCP, so no PAT route is HTTP-only any more.
+HTTP_ONLY_PAT_ROUTES: set[tuple[str, str]] = set()
 
 
 def _all_endpoint_modules():
@@ -91,8 +86,15 @@ def test_personal_token_tools_and_endpoints_require_the_same_scope_and_modes():
 
 
 PAT_WRITE_TOOLS = {
+    "bisheng_knowledge_create",
+    "bisheng_knowledge_update",
+    "bisheng_knowledge_file_upload",
+    "bisheng_knowledge_folder_create",
+    "bisheng_knowledge_file_move",
     "bisheng_knowledge_recycle_trash",
     "bisheng_knowledge_recycle_restore",
+    "bisheng_knowledge_tag_create",
+    "bisheng_knowledge_file_tags_set",
 }
 NEVER_FOR_PAT = {
     "bisheng_knowledge_delete",

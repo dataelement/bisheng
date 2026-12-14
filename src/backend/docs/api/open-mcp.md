@@ -1,6 +1,6 @@
 # Open MCP 接入指南
 
-统一的远程 MCP 服务承载 F067 的 10 个知识资源和知识文件工具，以及 F090 的 3 个回收站工具。
+统一的远程 MCP 服务承载 F067 的 10 个知识资源和知识文件工具，F090 的 3 个回收站工具，以及中粮专家套件使用的 5 个知识空间目录、移动和标签工具。
 MCP 的 JSON 合同由 MCP 层适配，操作复用对应的 `/api/v2/filelib/` 业务校验。
 
 ## Endpoint 与协议
@@ -25,33 +25,48 @@ scope、租户、数据范围和资源权限判定。`tools/list` 只返回当�
 |---|---|---|
 | 服务账号自身身份（S） | `Authorization: Bearer <API_KEY>` | 由 API Key 的 `knowledge:read` / `knowledge:write` scope 决定 |
 | 服务账号委托身份（D） | 上述 header + `X-On-Behalf-Of: <BISHENG_PLATFORM_USER_ID>` | 另需凭据允许委托，按被代表用户执行 |
-| PAT | `Authorization: Bearer <PAT>` | 可使用凭据允许的 4 个读取工具。租户开启写入且凭据包含 `knowledge:write` 时，还可移入回收站和恢复 |
+| PAT | `Authorization: Bearer <PAT>` | 可使用凭据允许的 5 个读取工具。租户开启写入且凭据包含 `knowledge:write` 时，还可创建、更新、上传、建文件夹、移动、移入回收站、恢复、创建标签和设置文件标签；删除类 4 个工具始终不对 PAT 开放 |
 
-租户开关默认关闭。开启后，自签令牌要重新签发，MCP 专用令牌要重新连接，才能获取原令牌缺少的写权限。关闭后，已签发令牌的写权限也会在调用时停用。通过 HTTP 调用时，另开放知识空间建目录、multipart 上传和标签操作。个人令牌上传只接受文件本身，传 `file_url` 或 `callback_url` 返回 400。
+租户开关默认关闭。开启后，自签令牌要重新签发，MCP 专用令牌要重新连接，才能获取原令牌缺少的写权限。关闭后，已签发令牌的写权限也会在调用时停用。个人令牌上传只接受文件本身，传 `file_url` 或 `callback_url` 返回 400。自助签发的个人令牌从不带 `knowledge:write`，所以始终只读；只有专家套件经网关换取的 MCP 专用令牌带写权限。
 
 `X-End-User: <external_user_partition>` 只用于已有 F053 终端用户分区语义，不能与
 `X-On-Behalf-Of` 同时使用。`Authorization`、`X-On-Behalf-Of`、`X-End-User`、
 `user_id` 和 `tenant_id` 都不属于工具 arguments，不得由模型在工具参数中指定。
 
-## 13 个工具
+## 18 个工具
 
 | 工具 | scope | PAT | 主要输入 | 成功输出 |
 |---|---|---:|---|---|
 | `bisheng_knowledge_list` | `knowledge:read` | 是 | `type?`, `name?`, `sort_by?`, `page_size?`, `cursor?` | `ResourceListData` |
-| `bisheng_knowledge_create` | `knowledge:write` | 否 | `name`, `type?`, `description?`, `model?`, `auth_type?`, `is_released?` | `KnowledgeResource` |
-| `bisheng_knowledge_update` | `knowledge:write` | 否 | `knowledge_id`, `name?`, `description?` | `KnowledgeResource` |
+| `bisheng_knowledge_create` | `knowledge:write` | 开启写入后 | `name`, `type?`, `description?`, `model?`, `auth_type?`, `is_released?` | `KnowledgeResource` |
+| `bisheng_knowledge_update` | `knowledge:write` | 开启写入后 | `knowledge_id`, `name?`, `description?` | `KnowledgeResource` |
 | `bisheng_knowledge_delete` | `knowledge:write` | 否 | `knowledge_id` | `{"success":true}` |
 | `bisheng_knowledge_clear` | `knowledge:write` | 否 | `knowledge_id` | `{"success":true}` |
 | `bisheng_knowledge_retrieve` | `knowledge:read` | 是 | `query`, `knowledge_base_ids`, `filters?`, `top_k?`, `max_content?` | `RetrieveData` |
-| `bisheng_knowledge_file_upload` | `knowledge:write` | 否 | `knowledge_id` + base64 或受控 URL，以及解析参数 | `FileRecord` |
+| `bisheng_knowledge_file_upload` | `knowledge:write` | 开启写入后 | `knowledge_id` + base64 或受控 URL，以及解析参数 | `FileRecord` |
 | `bisheng_knowledge_file_list` | `knowledge:read` | 是 | `knowledge_id`, `parent_id?`, `keyword?`, `status?`, `page_size?`, `cursor?` | `FileListData` |
 | `bisheng_knowledge_file_delete` | `knowledge:write` | 否 | `file_id` | `{"success":true}` |
 | `bisheng_knowledge_files_delete` | `knowledge:write` | 否 | `file_ids` | `{"success":true}` |
 | `bisheng_knowledge_recycle_list` | `knowledge:read` | 是 | `knowledge_id`, `keyword?`, `page_size?`, `cursor?` | `RecycleListData` |
 | `bisheng_knowledge_recycle_trash` | `knowledge:write` | 开启写入后 | `knowledge_id` 和 `ids[]` 或 `items[]` | `RecycleMutationData` |
 | `bisheng_knowledge_recycle_restore` | `knowledge:write` | 开启写入后 | `knowledge_id`, `ids[]` | `RecycleMutationData` |
+| `bisheng_knowledge_folder_create` | `knowledge:write` | 开启写入后 | `knowledge_id`, `name`, `parent_id?` | `FolderCreateData` |
+| `bisheng_knowledge_file_move` | `knowledge:write` | 开启写入后 | `knowledge_id`, `items[]`, `target_space_id?`, `target_folder_id?` | `FileMoveData` |
+| `bisheng_knowledge_tag_list` | `knowledge:read` | 是 | `knowledge_id` | `SpaceTagListData` |
+| `bisheng_knowledge_tag_create` | `knowledge:write` | 开启写入后 | `knowledge_id`, `tag_name` | `SpaceTagData` |
+| `bisheng_knowledge_file_tags_set` | `knowledge:write` | 开启写入后 | `knowledge_id`, `file_id`, `tag_ids[]`, `expected_tag_ids?` | `SpaceFileTagsData` |
 
 三项均按当前身份的对象删除权限检查。确认所选空间和对象后再移入或恢复，每次最多 50 项。原目录不存在时返回失败。永久删除和清空由毕昇界面处理。
+已经在回收站里（或正在删除）的对象再次移入，该项返回 `decision=invalid`，不会重复受理。
+
+### 专家套件专用工具
+
+`bisheng_knowledge_folder_create`、`bisheng_knowledge_file_move`、`bisheng_knowledge_tag_list`、`bisheng_knowledge_tag_create`、`bisheng_knowledge_file_tags_set` 这 5 个工具，以及 PAT 对 `bisheng_knowledge_create`、`bisheng_knowledge_update`、`bisheng_knowledge_file_upload` 的写入，是**为中粮千问办公里的“知源 SeedMind 专家”套件开放的**，其他 MCP 客户端一般用不到。它们复用知识空间已有的权限、审批、回收站锁和审计，只对 `type=3` 的知识空间有效；写入同样要求租户打开个人令牌写开关，且令牌带 `knowledge:write`。
+
+- `file_move` 的 `items[]` 为 `{id, type}`，`type` 是 `file` 或 `folder`，每次最多 50 项；`target_space_id` 省略时在原空间内移动，`target_folder_id` 省略表示空间根目录。逐项返回 `decision`：`direct` 已移动、`pending` 待审批、`queued` 已受理、`invalid` 失败。
+- `file_tags_set` 是整体替换，不是追加，最多 10 个且不重复；文件必须解析完成才能打标签，否则返回 18074。标签名称在空间内唯一，同名标签已存在时 `tag_create` 返回业务错误 18050，调用方取已有标签的 ID 即可。
+- `file_upload` 对内容相同的文件不会新建，而是返回已有文件，此时输出里 `already_exists=true`。
+
 
 完整的字段类型、枚举、默认值、上限和 `inputSchema` / `outputSchema` 由
 `tools/list` 返回。每个成功输出字段都在 `outputSchema` 中带有 `description`，说明其
@@ -87,6 +102,8 @@ scope、租户、数据范围和资源权限判定。`tools/list` 只返回当�
 | `writeable` | 当前身份是否可向本次文件列表所查询的目录上传文件 |
 | `tags` | 文件关联的结构化标签列表 `TagItem[]`；不是标签名称数组 |
 | `has_failed_files/has_abnormal_files` | 文件夹后代异常汇总；后者是知识空间创建者可见的提示，文件条目不适用 |
+| `delete_status` | 仅知识空间条目：`pending` 删除申请审批中，`deleting` 删除正在处理，正常条目为 `null` |
+| `already_exists` | 仅上传结果：为 `true` 表示空间里已有内容相同的文件，本次没有新建 |
 | `approval_* / is_pending_approval` | 部门知识空间上传审批信息；无需审批的资源不适用 |
 | `version_no/is_multi_version/has_similar` | 文件多版本和相似文件状态；文件夹不适用 |
 

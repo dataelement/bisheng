@@ -15,6 +15,11 @@ EXPECTED_SOURCES = {
     ("GET", "/api/v2/filelib/recycle_bin"),
     ("POST", "/api/v2/filelib/recycle_bin/trash"),
     ("POST", "/api/v2/filelib/recycle_bin/restore"),
+    ("POST", "/api/v2/filelib/folder/{knowledge_id}"),
+    ("POST", "/api/v2/filelib/file/move"),
+    ("GET", "/api/v2/filelib/tag/{knowledge_id}"),
+    ("POST", "/api/v2/filelib/tag/{knowledge_id}"),
+    ("POST", "/api/v2/filelib/file/tags"),
 }
 
 
@@ -34,29 +39,39 @@ def _principal(*, actor_kind="service_account", scopes=frozenset({"knowledge:rea
     )
 
 
-def test_allowlist_is_exactly_thirteen_and_bidirectional():
-    assert len(TOOL_DEFINITIONS) == len(TOOL_REGISTRY) == 13
+def test_allowlist_is_exactly_eighteen_and_bidirectional():
+    assert len(TOOL_DEFINITIONS) == len(TOOL_REGISTRY) == 18
     assert SOURCE_ALLOWLIST == EXPECTED_SOURCES
 
 
-def test_read_only_pat_discovers_the_four_read_tools():
+def test_read_only_pat_discovers_the_five_read_tools():
     tools = list_tools_for(_principal(actor_kind="natural_person", scopes=frozenset({"knowledge:read"})))
     assert {tool.name for tool in tools} == {
         "bisheng_knowledge_list",
         "bisheng_knowledge_retrieve",
         "bisheng_knowledge_file_list",
         "bisheng_knowledge_recycle_list",
+        "bisheng_knowledge_tag_list",
     }
 
 
 def test_service_account_discovery_obeys_scope():
     tools = list_tools_for(_principal(scopes=frozenset({"knowledge:write"})))
-    assert len(tools) == 9
+    assert len(tools) == 13
     assert all(TOOL_REGISTRY[tool.name].scope == "knowledge:write" for tool in tools)
 
 
-def test_writable_pat_discovers_only_the_explicit_recycle_writes():
+def test_writable_pat_discovers_only_the_expert_suite_writes_and_never_deletes():
+    """The expert suite needs create/update/upload, folders, move, recycle and tags; deletes stay hidden."""
     tools = list_tools_for(_principal(actor_kind="natural_person", scopes=frozenset({"knowledge:write"})))
     assert {tool.name for tool in tools} == {
-        "bisheng_knowledge_recycle_trash", "bisheng_knowledge_recycle_restore",
+        "bisheng_knowledge_create",
+        "bisheng_knowledge_update",
+        "bisheng_knowledge_file_upload",
+        "bisheng_knowledge_folder_create",
+        "bisheng_knowledge_file_move",
+        "bisheng_knowledge_recycle_trash",
+        "bisheng_knowledge_recycle_restore",
+        "bisheng_knowledge_tag_create",
+        "bisheng_knowledge_file_tags_set",
     }

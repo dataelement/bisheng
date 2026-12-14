@@ -11,12 +11,17 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from typing import NamedTuple
 
-from fastapi import BackgroundTasks
+from fastapi import BackgroundTasks, HTTPException
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 
 from bisheng.api.v1.schemas import ExcelRule, KnowledgeFileOne, KnowledgeFileProcess
-from bisheng.bootstrap.open_api_knowledge import legacy_delete_knowledge_files, open_recycle_results
+from bisheng.bootstrap.open_api_knowledge import (
+    attach_delete_status,
+    legacy_delete_knowledge_files,
+    open_move_results,
+    open_recycle_results,
+)
 from bisheng.common.errcode.http_error import NotFoundError, UnAuthorizedError
 from bisheng.common.errcode.knowledge import KnowledgeTypeNotSupportedError
 from bisheng.common.errcode.knowledge_space import SpaceNotFoundError
@@ -362,6 +367,7 @@ async def list_knowledge_files(*, request: Request, command, version_repo, doc_r
             )
         data = page.model_dump()
         data["writeable"] = await service.can_write_space_container(command.knowledge_id, command.parent_id)
+        await attach_delete_status(command.knowledge_id, data)
         return data
     if row.type not in _KB_TYPES:
         raise KnowledgeTypeNotSupportedError.http_exception()
@@ -411,8 +417,56 @@ async def mutate_space_recycle(*, request: Request, command, restore: bool):
         return await open_recycle_results(owner, command, restore=restore)
 
 
+async def create_space_folder(*, request: Request, command):
+    async with knowledge_repositories() as repos:
+        owner = await _recycle_owner(request, command.knowledge_id, repos)
+        folder = await owner.add_folder(command.knowledge_id, command.name.strip(), command.parent_id)
+    return {
+        "id": folder.id, "knowledge_id": command.knowledge_id, "parent_id": command.parent_id,
+        "file_name": folder.file_name, "file_type": folder.file_type, "create_time": folder.create_time,
+    }
+
+
+async def list_space_tags(*, request: Request, command):
+    async with knowledge_repositories() as repos:
+        owner = await _recycle_owner(request, command.knowledge_id, repos)
+        tags = await owner.get_space_tags(command.knowledge_id)
+    return {"data": [{"id": tag.id, "name": tag.name} for tag in tags]}
+
+
+async def create_space_tag(*, request: Request, command):
+    async with knowledge_repositories() as repos:
+        owner = await _recycle_owner(request, command.knowledge_id, repos)
+        tag = await owner.add_space_tag(command.knowledge_id, command.tag_name.strip())
+    return {"id": tag.id, "name": tag.name}
+
+
+async def set_space_file_tags(*, request: Request, command):
+    tag_ids = list(dict.fromkeys(command.tag_ids))
+    if len(tag_ids) > 10 or any(tag_id <= 0 for tag_id in tag_ids):
+        raise HTTPException(status_code=400, detail="Supply up to 10 distinct positive tag IDs")
+    async with knowledge_repositories() as repos:
+        owner = await _recycle_owner(request, command.knowledge_id, repos)
+        updated = await owner.update_file_tags(
+            command.knowledge_id, command.file_id, tag_ids,
+            expected_tag_ids=command.expected_tag_ids, open_api=True,
+        )
+    return {"file_id": command.file_id, "tag_ids": updated}
+
+
+async def move_space_items(*, request: Request, command):
+    async with knowledge_repositories() as repos:
+        owner = await _recycle_owner(request, command.knowledge_id, repos)
+        return await open_move_results(owner, command)
+
+
 __all__ = [
     "clear_knowledge",
+    "create_space_folder",
+    "create_space_tag",
+    "list_space_tags",
+    "move_space_items",
+    "set_space_file_tags",
     "create_knowledge",
     "current_request",
     "delete_knowledge",
