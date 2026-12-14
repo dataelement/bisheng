@@ -16,7 +16,7 @@ import { calendarDates, usageCalendarWindow, type CalendarPeriod } from './liveP
 import { MetricOverview } from './Statistics'
 import { TokenBreakdown, UsageHeatmap, UsageResultsTable } from './UsageVisuals'
 import { departmentScopes, UsageOrgFilter, UsagePeriodFilter, useUsagePeriod, type DepartmentSelection } from './UsageFilters'
-import { formatUsageNumber, metricAmounts, metricKeys, token, type Metric } from './usagePresentation'
+import { heatMetricDisplay, metricAmounts, metricKeys, type Metric } from './usagePresentation'
 import type { ComparisonSort } from './ComparisonMetrics'
 
 type ScopeProps = { tenantId: number; viewerId: string }
@@ -160,6 +160,7 @@ function Activity(props: ScopeProps) {
     const selectedTitle = time.period.start === time.period.end ? time.period.end :
         t('heatDatePage', { from: time.period.start.slice(5).replace('-', '/'), to: time.period.end.slice(5).replace('-', '/'), count: dates.length })
     const peak = report.data?.peak?.[metric]
+    const { unit, divisor, format } = heatMetricDisplay(metric, i18n.resolvedLanguage)
     return <section className="usage-panel usage-activity">
         <div className="usage-panel-head usage-heat-head">
             <div>
@@ -170,12 +171,12 @@ function Activity(props: ScopeProps) {
             <div className="usage-heat-actions">
                 <UsagePeriodFilter time={time} label={t('heatPeriod')} onChange={() => enterDay(null)} />
                 <Select {...labels} className="usage-heat-metric" aria-label={t('heatMetric')} value={metric}
-                    options={usageMetrics.filter((key) => key !== 'active_submissions').map((value) => ({ value, label: t('live.metrics.' + value) }))}
+                    options={usageMetrics.map((value) => ({
+                        value, label: t(value === 'active_submissions' ? 'hourRounds' : 'live.metrics.' + value),
+                    }))}
                     onChange={(value) => {
-                        if (value === 'tokens' || value === 'absolute_active_seconds' || value === 'relative_active_seconds') {
-                            setMetric(value)
-                            setPage(0)
-                        }
+                        const next = usageMetrics.find((key) => key === value)
+                        if (next) { setMetric(next); setPage(0) }
                     }} />
                 <UsageOrgFilter value={selected} label={t('heatDepartment')} emptyLabel={t('heatAllDepartments')} allowDirect
                     onChange={(value) => { setSelected(value); setDrill(null); setPage(0) }} />
@@ -203,8 +204,8 @@ function Activity(props: ScopeProps) {
             </div>
             {peak?.value != null && peak.bucket_start && peak.availability !== 'unavailable' && <span>{t('heatPeak', {
                 time: peak.bucket_start.slice(hourly ? 11 : 5, hourly ? 16 : 10).replace('-', '/'),
-                value: metric === 'tokens' ? token(peak.value) : formatUsageNumber(peak.value / 60, i18n.resolvedLanguage),
-                unit: metric === 'tokens' ? 'Token' : t('minutes'),
+                value: format(peak.value / divisor),
+                unit: t(unit),
             })}{peak.availability === 'partial' && ' · ' + t('live.partial')}</span>}
         </div>
         {expanding && <LoadingState label={t('live.loading')} />}

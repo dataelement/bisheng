@@ -3,13 +3,19 @@ import { useTranslation } from 'react-i18next'
 import type { MutableRefObject } from 'react'
 import type { UsageAnalytics, UsageBucket, UsageMetric, UsageValue, UsageValues } from '@/controllers/API/dshUsageAnalytics'
 import { ComparisonLegend, ComparisonMetricCells, ComparisonMetricHeadings, type ComparisonSort } from './ComparisonMetrics'
-import { formatUsageAmount, formatUsageNumber, metricAmounts, metricKeys, number, token, type Metric } from './usagePresentation'
+import { formatUsageAmount, heatMetricDisplay, metricAmounts, metricKeys, number, type Metric } from './usagePresentation'
 
 const heatBands = {
-    member: { tokens: { day: [10000, 40000, 80000, 160000], hour: [2000, 8000, 20000, 40000] },
-        runtime: { day: [15, 30, 60, 120], hour: [5, 15, 30, 45] } },
-    department: { tokens: { day: [50000, 200000, 450000, 800000], hour: [5000, 25000, 60000, 130000] },
-        runtime: { day: [30, 90, 180, 360], hour: [15, 40, 75, 150] } },
+    member: {
+        unitToken: { day: [10000, 40000, 80000, 160000], hour: [2000, 8000, 20000, 40000] },
+        unitRound: { day: [2, 5, 10, 20], hour: [1, 2, 4, 8] },
+        minutes: { day: [15, 30, 60, 120], hour: [5, 15, 30, 45] },
+    },
+    department: {
+        unitToken: { day: [50000, 200000, 450000, 800000], hour: [5000, 25000, 60000, 130000] },
+        unitRound: { day: [5, 15, 30, 60], hour: [2, 5, 10, 20] },
+        minutes: { day: [30, 90, 180, 360], hour: [15, 40, 75, 150] },
+    },
 }
 
 export function UsageHeatmap({ data, metric, hourly, group, onDay, onDepartment, tableWrap }: {
@@ -23,13 +29,12 @@ export function UsageHeatmap({ data, metric, hourly, group, onDay, onDepartment,
 }) {
     const { t, i18n } = useTranslation('usageAnalysis')
     const { buckets, groups, group_buckets: series } = data
-    const tokenMetric = metric === 'tokens'
-    const bands = [0, ...heatBands[group][tokenMetric ? 'tokens' : 'runtime'][hourly ? 'hour' : 'day'], Infinity]
-    const amount = (value: number | null | undefined) => value == null ? null : tokenMetric ? value : value / 60
-    const format = tokenMetric ? token : (value: number) => formatUsageNumber(value, i18n.resolvedLanguage)
+    const { unit, divisor, format } = heatMetricDisplay(metric, i18n.resolvedLanguage)
+    const bands = [0, ...heatBands[group][unit][hourly ? 'hour' : 'day'], Infinity]
+    const amount = (value: number | null | undefined) => value == null ? null : value / divisor
     const byGroup = new Map(series.map((row) => [row.group_id, row.buckets]))
     const compact = !hourly && buckets.length > 14
-    const valueUnit = tokenMetric ? 'Token' : t('minutes')
+    const valueUnit = t(unit)
     const dayLabel = (date: string) => date.slice(5, 10).replace('-', '/')
     function renderCells(rowName: string, rowBuckets: UsageBucket[]) {
         const byDate = new Map(rowBuckets.map((point) => [point.start_at, point]))
