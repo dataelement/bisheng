@@ -1,0 +1,156 @@
+{
+  "status": "passed",
+  "backend_source_commit": "727bae96afbd381c750fb3f6a8b2508580152819",
+  "pytest_cases_passed": 6,
+  "skills": {
+    "backend_source_commit": "727bae96afbd381c750fb3f6a8b2508580152819",
+    "status": "passed",
+    "passed": 5,
+    "cases": [
+      {
+        "name": "test_same_name_identity_and_collaborator_retention",
+        "seconds": 6.774,
+        "properties": {
+          "skill_identity": {
+            "name": "e2e-assistant-skill-21917516",
+            "tenant_skill_id": 19,
+            "personal_skill_id": 20,
+            "original_owner_user_id": 2,
+            "foreign_detail_denied": 11053,
+            "removed_reference_readd_denied": 10426
+          }
+        }
+      },
+      {
+        "name": "test_skill_lifecycle_rejected_before_model[tenant-disabled]",
+        "seconds": 14.346,
+        "properties": {
+          "skill_lifecycle": {
+            "skill_id": 21,
+            "kind": "tenant",
+            "status": "disabled",
+            "context_id": "9d37839a17084f1985307239d126f6b6",
+            "error_code": 10426,
+            "error_data": {
+              "kind": "tenant",
+              "status": "disabled",
+              "skill_name": "e2e-assistant-skill-b1c9be3c"
+            },
+            "frame_count": 3
+          }
+        }
+      },
+      {
+        "name": "test_skill_lifecycle_rejected_before_model[tenant-deleted]",
+        "seconds": 5.22,
+        "properties": {
+          "skill_lifecycle": {
+            "skill_id": 23,
+            "kind": "tenant",
+            "status": "deleted",
+            "context_id": "11d1cab33d404e15bc1f01140e49e2e7",
+            "error_code": 10426,
+            "error_data": {
+              "kind": "tenant",
+              "status": "deleted",
+              "skill_name": "e2e-assistant-skill-6163f10b"
+            },
+            "frame_count": 3
+          }
+        }
+      },
+      {
+        "name": "test_skill_lifecycle_rejected_before_model[personal-disabled]",
+        "seconds": 5.473,
+        "properties": {
+          "skill_lifecycle": {
+            "skill_id": 26,
+            "kind": "personal",
+            "status": "disabled",
+            "context_id": "8e340a2eab3443bb9f5a182ff43aa13d",
+            "error_code": 10426,
+            "error_data": {
+              "kind": "personal",
+              "status": "disabled",
+              "skill_name": "e2e-assistant-skill-5c091414"
+            },
+            "frame_count": 3
+          }
+        }
+      },
+      {
+        "name": "test_skill_lifecycle_rejected_before_model[personal-deleted]",
+        "seconds": 5.865,
+        "properties": {
+          "skill_lifecycle": {
+            "skill_id": 28,
+            "kind": "personal",
+            "status": "deleted",
+            "context_id": "aff846f7669b4750aa31a606a5448b1c",
+            "error_code": 10426,
+            "error_data": {
+              "kind": "personal",
+              "status": "deleted",
+              "skill_name": "e2e-assistant-skill-aa1cd113"
+            },
+            "frame_count": 3
+          }
+        }
+      }
+    ],
+    "scope": "Assistant skill references and runtime errors; center CRUD used only for fixture setup/cleanup",
+    "first_attempt": "1 passed / 4 failed before execution because the test incorrectly required saved selection summaries to expose live availability; runtime requirements unchanged; corrected test verifies actual WS typed errors"
+  },
+  "sql": [
+    {
+      "name": "test_sql_agent_preserves_actual_query_and_text_variable",
+      "seconds": 86.156,
+      "properties": {
+        "sql_result": {
+          "status": "passed",
+          "flow_id": "955c9641e48d40ccadd5750e77d7d3e0",
+          "context_id": "2619307895264def8e9b225c79f1fe37",
+          "node_execution_id": "9292e268e2674dd2a7f2f7fb38f898a0",
+          "model_id": 6,
+          "actual_tool": "sql_agent",
+          "tool_result_contains_actual_total": true,
+          "downstream_text": "SQL_TOTAL=40",
+          "files": [],
+          "sql_fixture_read_only": true
+        }
+      }
+    }
+  ],
+  "sql_fixture": {
+    "database": "e2e_assistant_sql_c6f2e38e",
+    "username": "e2e_asst_c6f2e38e",
+    "read_only_checks": {
+      "expected_total": 40,
+      "update_denied": 1142,
+      "system_schema_denied": 1142
+    }
+  },
+  "sql_cleanup": {
+    "dedicated_database_deleted": true,
+    "select_only_test_user_deleted": true,
+    "fixture_data_unchanged_before_delete": true,
+    "remote_credential_journal_deleted": true,
+    "local_sql_credential_profile_deleted": true
+  },
+  "harness_base_commit": "8391664fa352cf21524c8c388a7a3dc83956388b",
+  "harness_file_sha256": {
+    "src/backend/test/e2e/test_e2e_assistant_skills.py": "cd1331c7f0effdaa4baff5995f0f3eb09d9bb8e513d10dac8b830e5cea5816df",
+    "src/backend/test/e2e/test_e2e_assistant_node_capabilities.py": "377643296667ac6d3e048a188e717ba94b4440eedcf9393e07ee3eaf7d3dfadd"
+  },
+  "model_call_scope": {
+    "skills": "No model requests; invalid skills rejected before graph execution",
+    "sql": "One real-model workflow through the real Celery Worker; SELECT-only dedicated fixture"
+  },
+  "sql_worker_log_probe": {
+    "worker": "bisheng-zgq-f025-backend-worker",
+    "flow_id": "955c9641e48d40ccadd5750e77d7d3e0",
+    "flow_id_hits": 1,
+    "flow_lines_with_workflow_debug_source": 1,
+    "node_execution_id_hits": 0
+  }
+}

@@ -1,6 +1,6 @@
 {
-  "status": "API_WORKER_FUNCTIONAL_PASS_FULL_FEATURE_PARTIAL",
-  "passed_unique_cases": 19,
+  "status": "OBSERVED_API_WORKER_CASES_PASS_FULL_FEATURE_ENVIRONMENT_BLOCKED",
+  "passed_unique_cases": 25,
   "execution": "serial batches, historical failed attempts retained",
   "latest_relevant_results": {
     "test_retained_hidden_model_matches_collaborative_policy": {
@@ -98,6 +98,42 @@
       "model_kind": "deterministic_test_stub",
       "evidence": "109-batch-stub-20261214.json",
       "source_commit": "727bae96afbd381c750fb3f6a8b2508580152819"
+    },
+    "test_same_name_identity_and_collaborator_retention": {
+      "status": "passed",
+      "evidence": "109-assistant-skill-sql-20261215.json",
+      "source_commit": "727bae96afbd381c750fb3f6a8b2508580152819",
+      "model_kind": "not_called"
+    },
+    "test_skill_lifecycle_rejected_before_model[tenant-disabled]": {
+      "status": "passed",
+      "evidence": "109-assistant-skill-sql-20261215.json",
+      "source_commit": "727bae96afbd381c750fb3f6a8b2508580152819",
+      "model_kind": "not_called"
+    },
+    "test_skill_lifecycle_rejected_before_model[tenant-deleted]": {
+      "status": "passed",
+      "evidence": "109-assistant-skill-sql-20261215.json",
+      "source_commit": "727bae96afbd381c750fb3f6a8b2508580152819",
+      "model_kind": "not_called"
+    },
+    "test_skill_lifecycle_rejected_before_model[personal-disabled]": {
+      "status": "passed",
+      "evidence": "109-assistant-skill-sql-20261215.json",
+      "source_commit": "727bae96afbd381c750fb3f6a8b2508580152819",
+      "model_kind": "not_called"
+    },
+    "test_skill_lifecycle_rejected_before_model[personal-deleted]": {
+      "status": "passed",
+      "evidence": "109-assistant-skill-sql-20261215.json",
+      "source_commit": "727bae96afbd381c750fb3f6a8b2508580152819",
+      "model_kind": "not_called"
+    },
+    "test_sql_agent_preserves_actual_query_and_text_variable": {
+      "status": "passed",
+      "evidence": "109-assistant-skill-sql-20261215.json",
+      "source_commit": "727bae96afbd381c750fb3f6a8b2508580152819",
+      "model_kind": "real"
     }
   },
   "waived_this_round": [
@@ -108,12 +144,13 @@
   ],
   "full_feature_pending": [
     "complete_browser_checklist",
-    "application_evaluation_blocked_by_third_party_model_overload_and_remaining_channel_matrix",
-    "sql_temporary_knowledge_and_remaining_node_cases",
-    "personal_same_name_skill_live_edges"
+    "temporary_knowledge_upstream_originals_and_remaining_node_cases",
+    "two_node_editor_debug",
+    "current_acceptance_resource_cleanup_after_environment_recovery",
+    "remaining_channel_matrix"
   ],
   "local_core_passed": 203,
-  "collected_opt_in_pytest_cases": 19,
+  "collected_opt_in_pytest_cases": 25,
   "passed_standalone_probes": 2,
   "current_backend_source_commit": "727bae96afbd381c750fb3f6a8b2508580152819",
   "source_policy": "Each result keeps its actual source and real/stub model environment; no all-green full rerun or full-feature pass claimed",
@@ -130,14 +167,19 @@
     }
   },
   "latest_patch_targeted_local_passed": 6,
-  "latest_cleanup_evidence": "109-batch-client-final-audit-20261214.json",
+  "latest_cleanup_evidence": "109-environment-space-blocker-20261215.json",
   "passed_cases_by_environment": {
-    "real_configuration_profile": 18,
+    "real_configuration_profile": 24,
     "deterministic_batch_stub": 1
   },
-  "current_frontend_source_commit": "43f34a06a4da4148eb0809ebd77eb072cf557175",
+  "current_frontend_source_commit": "8391664fa352cf21524c8c388a7a3dc83956388b",
   "single_evaluation_attempts_evidence": "109-evaluation-single-20261214.json",
-  "latest_ui_evidence": "109-batch-client-ui-20261214.json",
+  "latest_ui_evidence": "109-assistant-ui-continuation-20261215.json",
   "latest_client_patch_local_passed": 12,
-  "batch_stub_contract_unit_passed": 6
+  "batch_stub_contract_unit_passed": 6,
+  "latest_environment_incident_evidence": "109-environment-space-blocker-20261215.json",
+  "latest_cleanup_status": "Not completed; APIs unavailable after root disk exhaustion; previous successful audit remains historical",
+  "latest_shared_frontend_local_passed": 24,
+  "external_model_overload_policy": "Ignored per user; prior failures retained but not a current feature blocker",
+  "previous_successful_cleanup_evidence": "109-batch-client-final-audit-20261214.json"
 }

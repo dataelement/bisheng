@@ -2,7 +2,7 @@
 
 用户于 2026-12-11 授权在 192.168.106.109 的 /opt/server/bisheng-zgq 部署最新代码并真实验收。SSH 凭据不写入仓库。
 
-**当前状态（2026-12-14）**：后端仍为 `727bae96afbd381c750fb3f6a8b2508580152819`，四角色使用 `sha256:6a002840494e08bc752bf4b21d6965fec273ac3fa053dd32f8ee6f2b74af9609` 并连接原专用沙箱，配置、命令、队列及租户模式未改。正式前端已部署 Client 文件响应/multipart 修复 `43f34a06a4da4148eb0809ebd77eb072cf557175`，镜像 `sha256:be3a7aab5f3b2b40edfc1c8e4591a06445450437251b843b5fa341eb6152fa4e`；Platform 静态树与 f8b43f7948 相同。18 个真实配置 pytest 用例及两个通道探针已有分批通过观察，本轮独立假模型批量也通过；普通用户真实附件复制和历史预览通过，单条评测两次仍过载。最终 110 个工作区关闭且对象清零，临时模型与 UI 容器清理。完整 Feature 仍为 PARTIAL，质量、既有 Calc 和本轮 DM8 实测暂缓。见 [最新验收](./e2e-batch-and-client-20261214.md)、[前端部署](./evidence/109-client-file-deployment-20261214.json)、[最终角色核验](./evidence/109-batch-client-final-deployment-20261214.json)。下文旧构建、未接线和 BLOCKED_RESTORED 均为历史记录。
+**当前状态（2026-12-15）**：后端仍为 727bae96afbd381c750fb3f6a8b2508580152819，四角色镜像和沙箱接线未变；正式前端为 8391664fa352cf21524c8c388a7a3dc83956388b / sha256:f1b1cfc04e2813468f42b0e4f1d3e7e8a43fece1ce64002d543a89f6a20174a0。六项新增助手集成测试通过，两个界面修复已部署。109 根盘已耗尽，MinIO 上传及 Redis 快照失败，完整验收和本轮资源清理受阻；此前 110 个工作区清零仅是上一轮结果。临时验收前端已移除，正式前端保留；未迁移运行中的 MinIO、未删除新发现的其他业务临时文件。完整 Feature 保持 PARTIAL，模型过载忽略，质量、既有 Calc 和本轮真实 DM8 暂缓。见 [最新验收](./assistant-continuation-20261215.md) 及 [前端收据](./evidence/109-frontend-label-placeholder-20261215.json)。下文旧版本、空间及健康记录为历史过程。
 
 ## 部署前核对
 

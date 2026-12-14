@@ -1,6 +1,6 @@
 # 真实主链验收准备
 
-当前状态（2026-12-14）：109 后端为 `727bae96afbd381c750fb3f6a8b2508580152819`，四角色接同一专用沙箱；Client 文件 API 修复 `43f34a06a4` 已部署，Platform 静态树未变。18 个真实配置 pytest 用例及两个公开/开放探针已有分批通过观察，本轮独立假模型驱动的批量用例也通过；不是单次 19 项真实模型全绿。普通用户真实附件复制及刷新历史预览通过，单条真实评测两次过载。完整 Feature 仍为 PARTIAL，详见 [最新验收](./e2e-batch-and-client-20261214.md)。质量、既有 Calc 和本轮 DM8 实测暂缓，双库规范保留。下文早期构建/8 passed/11 项等为历史过程；T034 不提前勾选。
+当前状态（2026-12-15）：后端仍为 727bae96afbd381c750fb3f6a8b2508580152819，四角色接专用沙箱；正式前端已到 8391664fa352cf21524c8c388a7a3dc83956388b，包含 Client 上传、内置工具名称和上游文件占位翻译修复。新增助手技能引用/失效五项与真实 Worker SQL 一项通过；当前 25 项 opt-in 用例已有分批通过观察（真实配置 24、独立假模型批量 1），不是单次全绿。模型过载按用户要求忽略。完整 Feature 仍为 PARTIAL：临时知识和部分页面步骤受 109 根盘耗尽、MinIO/Redis 写入故障影响，本轮测试会话、工作流及应用状态恢复尚未确认，journal 保留。详见 [最新验收](./assistant-continuation-20261215.md)。下文 19 项和 110 个工作区清零为上一轮历史状态；T034 不提前勾选。
 
 按项目 e2e-test skill，以 spec/design 生成 assistant runtime/channels 两文件。原始快照 3 skipped，后扩展为 11 项；当前增加批量、Office 和通道检查共 19 项 opt-in 验收，未设置 profile 时显式跳过。套件限专用 tenant_id > 1、名称以 `e2e-assistant-` 开头的应用；保存检查只回写该测试应用当前设置。consumer/channel fixture 临时发布该测试应用，独立 journal 记录原状态及自建资源，开始/结束清理并恢复；工作流 fixture 只清理自身记录的 flow/context，并通过 GET 确认删除。不修改 Root 模型、配额或其他业务数据。
 
@@ -67,3 +67,6 @@ ASSISTANT_E2E_PROFILE=/secure/assistant-e2e.json uv run --frozen pytest -q test/
 窗口心跳 30 秒/租约 120 秒，健康依赖下每分钟扫描使失联约 180 秒内关闭并开始回收；一次性运行 90 秒/续租 30 秒，崩溃约 150 秒内进入回收；pending 无活动 30 分钟。物理删除失败不延长访问权限，持续重试并观察 `oldest_pending_seconds`。上述不是故障依赖下保证物理删除完成的 SLA。
 
 真实主链在专用测试租户分批执行，18 个真实配置 pytest 用例、1 个独立假模型批量用例和两个通道探针已有通过观察；完整页面和其他专项未全部完成。真实批量历史三次过载保留，按用户指示不再追加；单条评测两次仍过载。质量及本轮 DM8 实测暂缓，双库开发规范保留。T034 和合入前 L2 审查完成前不标记发布验收通过。当前已有本地提交、MySQL 结构升级及 109 部署，未推送或合入；正常开服及验收租户创建不依赖历史辅助 Coverage。
+
+
+2026-12-15：新增 test_e2e_assistant_skills.py 和 test_e2e_assistant_node_capabilities.py。两文件仍复用专用 live/workflow fixture，技能中心 CRUD 仅构造助手夹具。SQL 需单独配置仅有 SELECT 权限的合成数据库，收尾删除专用数据库和用户。临时知识探针位于 [temporary_knowledge_probe.py](./scripts/temporary_knowledge_probe.py)，仅在专用容器内运行，未因模型未调用而记为通过；当前正常上传即被 MinIO 空间保护拒绝。
