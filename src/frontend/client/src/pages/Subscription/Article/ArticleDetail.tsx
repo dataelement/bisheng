@@ -82,6 +82,11 @@ export function ArticleDetail({
           body { font-family: sans-serif; line-height: 1.6; color: #333; padding: 20px 0 0; scroll-behavior: smooth; background: #fff !important; }
           /* Source HTML (e.g. WeChat) wraps content with its own padding; zero it so only the body's 20px remains. */
           #js_content, .rich_media_area_primary, .rich_media_content { padding: 0 !important; }
+          /* Let the page show through instead of inverting the reader's white paper to black. */
+          html:has(head > #dsh-host-frame-dark),
+          html:has(head > #dsh-host-frame-dark) :is(body, #js_article, .rich_media_inner, .rich_media_area_primary, .rich_media_wrp, #js_content, .rich_media_content) {
+            background-color: transparent !important;
+          }
           img { max-width: 100%; cursor: zoom-in; }
           ${screenFull ? "/* Fullscreen: drop the source content wrapper's card shadow. */\n          body > * { box-shadow: none !important; }" : ""}
           ${embeddedFullscreen !== undefined ? "html[data-embedded-fullscreen] body > * { box-shadow: none !important; }" : ""}
@@ -403,7 +408,7 @@ export function ArticleDetail({
       <div aria-hidden className="mt-[2px] shrink-0 border-b border-text-2" />
 
       {/* Iframe Content Area */}
-      <div className={`${desktopLayout.articleContent} flex-1 bg-white relative`}>
+      <div className={`${desktopLayout.articleContent} flex-1 bg-bg-page relative`}>
         {loading ? (
           <div className="flex items-center justify-center h-full text-text-3 text-sm">
             {localize("com_subscription.loading")}
