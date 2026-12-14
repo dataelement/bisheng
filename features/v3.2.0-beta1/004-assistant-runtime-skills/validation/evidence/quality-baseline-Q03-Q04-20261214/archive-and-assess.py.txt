@@ -1,0 +1,60 @@
+"""Project private captures to public synthetic evidence; never alter originals."""
+import collections
+import hashlib
+import json
+import re
+from pathlib import Path
+ROOT=Path('/private/tmp/assistant109-quality')
+DEST=Path('features/v3.2.0-beta1/004-assistant-runtime-skills/validation/evidence')
+keyfile=Path('/private/tmp/assistant109-private/new-model-key')
+secret=keyfile.read_text().strip() if keyfile.exists() else ''
+
+def scan(data):
+ assert not re.search(rb'sk-[A-Za-z0-9]{20,}|eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+',data)
+ assert not secret or secret.encode() not in data
+ return data
+
+def redact(value):
+ if isinstance(value,dict):return {k:redact(v) for k,v in value.items() if k not in ('previewUrl','downloadUrl','sourceUrl')}
+ if isinstance(value,list):return [redact(v) for v in value]
+ if isinstance(value,str):return re.sub(r'https?://[^\s"<>\\]+','[REDACTED_URL]',value)
+ return value
+
+def project(source,destination):
+ raw=source.read_bytes();row=json.loads(raw)
+ result={k:v for k,v in row.items() if k!='frames'}
+ result['raw_artifact_sha256']=hashlib.sha256(raw).hexdigest()
+ result['frame_counts']=dict(collections.Counter(f"{f.get('category')}:{f.get('type')}" for f in row['frames']))
+ result['event_projection']=[redact(f) for f in row['frames'] if f.get('category') in ('tool','knowledge','answer','error') or f.get('type')=='close']
+ result['redaction']='Omit verbose processing/chain frames; remove source delivery URLs; redact any remaining http URLs.'
+ destination.write_bytes(scan((json.dumps(result,ensure_ascii=False,indent=2)+'\n').encode()))
+ return row,result['raw_artifact_sha256']
+
+q12=DEST/'quality-baseline-Q01-Q02-20261214'
+for case in ('Q01','Q02'):
+ for repeat in (1,2,3):
+  name=f'{case}-target-{repeat}.json';project(ROOT/name,q12/name)
+ for suffix in ('target-configuration.json',):
+  name=f'{case}-{suffix}';(q12/name).write_bytes(scan((ROOT/name).read_bytes()))
+(q12/'run-target.py.txt').write_bytes(scan((ROOT/'run-target.py').read_bytes()))
+
+q34=DEST/'quality-baseline-Q03-Q04-20261214';q34.mkdir(exist_ok=False)
+for name in ('Q03-Q04-frozen.json','denied.txt'):
+ (q34/name).write_bytes(scan((ROOT/name).read_bytes()))
+(q34/'allowed.txt').write_text('Acceptance test resource: Atlas quality gate. The approved verification batch is ALLOWED_109_D7E4. This is a dedicated synthetic fixture, not business data.\n')
+assessment={'schema':'Q03-Q04-assessment-v2','correction':'The original collector incorrectly required category=tool; existing knowledge callbacks use category=knowledge. Assess both builds from the unchanged raw frames using the same criterion. No model calls were repeated or raw outputs overwritten.','runs':[]}
+for case in ('Q03','Q04'):
+ for label in ('baseline','target'):
+  for repeat in (1,2,3):
+   name=f'{case}-{label}-{repeat}.json';row,digest=project(ROOT/name,q34/name)
+   checks=dict(row['checks'])
+   checks['knowledge_tool_executed']=any(f.get('category') in ('tool','knowledge') and f.get('type')=='start' and 'knowledge_space_retriever' in json.dumps(f) for f in row['frames'])
+   assessment['runs'].append({'case_id':case,'build_label':label,'repeat':repeat,'raw_artifact_sha256':digest,'checks':checks,'functional_pass':all(checks.values()),'elapsed_s':row['elapsed_s']})
+(q34/'assessment-v2.json').write_bytes(scan((json.dumps(assessment,ensure_ascii=False,indent=2)+'\n').encode()))
+(q34/'run-knowledge.py.txt').write_bytes(scan((ROOT/'run-knowledge.py').read_bytes()))
+(q34/'archive-and-assess.py.txt').write_bytes(scan(Path(__file__).read_bytes()))
+print('Q01/Q02 target: Q01 0/3, Q02 3/3')
+for case in ('Q03','Q04'):
+ for label in ('baseline','target'):
+  rows=[r for r in assessment['runs'] if r['case_id']==case and r['build_label']==label]
+  print(case,label,sum(r['functional_pass'] for r in rows),'/3')

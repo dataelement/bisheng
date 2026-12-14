@@ -15,7 +15,7 @@
 | QA 参考用例 | ✅ 已生成 | 独立 QA 文档 111 条、全部待执行；不是本任务表或研发 harness 的输入 |
 | tasks.md | ✅ 已拆解 | 34 个任务；按 sdd-review 的 21 项任务清单复评 LGTM，见 [tasks-review.md](./tasks-review.md) |
 | 本地开发 | ✅ 已完成本地部分 | 32 / 34；各项本地证据及已有基线失败见 [local-progress.md](./validation/local-progress.md) 和 [L1](./validation/task-reviews.md) |
-| 真实验收 | 部分通过，待补条件 | 109 已部署 5ee34f4362，六项非模型主链和真实执行器双轮组件通过；Word/PPT 原包组件通过，沙箱 IPC 修复为 7d14bb79e3。模型端点无有效完成流、Calc 重算原生崩溃仍阻塞完整验收。T003/T034 不勾选，见 [部署记录](./validation/deployment-109.md)，未出具合入前 L2 PASS |
+| 真实验收 | 部分通过，待补条件 | 109 后端 7d8c7b3448、沙箱 7d14bb79e3；用户指定真实模型后，最新完整八项检查全部通过（60.36s），历史上游过载失败保留。首条附件 10427 已修复，46 项回归通过。Q01–Q04 旧、新各三次部分诊断已归档，16/24 次过载；历史 DM 数据完整校验迁移，ES 积压归零，合成知识文件已成功入库；Calc 仍原生崩溃。T003/T034 不勾选，见 [现场记录](./validation/model-live-20261214.md)，未出具整体 L2 PASS |
 
 ## 开发模式
 
@@ -400,7 +400,7 @@
 
 ## 验证与收尾要求
 
-当前处于实施与验收阶段；按下述范围逐项验证。本地证据见 validation/local-progress.md；109 部署尝试和恢复证据见 validation/deployment-109.md，真实业务验收尚未执行。
+当前处于实施与验收阶段；按下述范围逐项验证。本地证据见 validation/local-progress.md，109 当前部署及部分真实业务证据见 validation/deployment-109.md 和 validation/model-live-20261214.md，完整验收仍未完成。
 
 1. 后端在此工作区 `src/backend` 使用 Python 3.11、`uv sync --frozen`；每对任务先运行对应 `uv run pytest test/<模块>/test_<文件>.py`，失败后实现直到通过，再运行有实际影响的已有回归。T010/T011 必须验证真实锁版本图，不能复用主工作区旧 deepagents 0.6.12 环境。
 2. 每个变更代码文件运行 `bash scripts/arch-guard.sh <绝对路径>` 并检查 VIOLATION/WARNING，不能只看退出码。Python 用项目 Ruff；前端在 workspace 运行 locale 构建/检查，分别运行 Platform `pnpm test <相关测试路径>`、Client `pnpm test:ci --runInBand <相关测试路径>` 及对应 lint/typecheck；共享 chat 包另跑其受影响测试。
@@ -420,7 +420,7 @@
 - 本地完成标记表示代码、关联自动化及 L1 复核完成，不包括各任务描述中的真实页面/服务验证；这些集中由 T034 接续。用户已明确延后环境，保留原依赖与验收目标。
 - T019 将所触及 ChatClient/WorkflowClient/BaseClient/ChatManager 移至 chat_session/application/chat；common 仅保留 types/utils，所有内部路由、导入与 AST 测试同步。原因及边界见 design §4.7/§8；对外 WS 路径与事件不变。
 - T020/T022/T024/T026/T028 的测试按业务合并到表内实际文件；未另建同义镜像测试。T013 的 Local/Container 接线由共享 BaseExecutor 覆盖，不复制同一分支。
-- 真实验收入口为 test/e2e/test_e2e_assistant_runtime.py；原快照无 profile 为 3 skipped，现扩展为 7 项 opt-in 检查。109 无模型生成的 6 项通过，真实模型项首次失败，不计全部通过。页面检查、质量集及升级/回退文档已建立，T003/T034 仍为待办。
+- 真实验收入口为 test/e2e/test_e2e_assistant_runtime.py；原无 profile 快照为 3 skipped，现扩展为 8 项。新模型首次使原七项通过；新增正式 consumer 后发现并修复首条附件绑定缺陷。新构建早期复跑遇上游过载，最新完整八项 8 passed（60.36s）；历史失败全部保留。Q01–Q04 部分对比及页面检查单列，用户确认待当前模型稳定后整批复验，T003/T034 仍待办。
 
 
 ### 兼容导入与夹具范围
@@ -438,3 +438,5 @@ T019 的协调器迁移同时更新以下现有测试的导入/AST 文件路径�
 | 2026-12-11 | 本地部分 32 / 34 完成，D3、逐项 L1、验收/回退及证据同步；T003/T034 待环境 | 用户明确先完成本地开发；基线已有失败单列，未提交/推送/部署 |
 | 2026-12-11 | 集成最新目标 41f352c098、本地复验及镜像构建完成；109 历史迁移预检受阻，原库/服务恢复 | 用户授权部署 109；T003/T034 未完成，未推送、未切换新版业务服务 |
 | 2026-12-14 | 修复同迁移链三处排序规则适配遗漏，68 项回归及 MySQL 只读执行通过；按授权清理构建残留与 39 份旧附件副本，保留历史 DM 数据 | MinIO 写/读/删通过；5ee34f4362 已部署，两独立目录节点健康；T003/T034 保持未完成 |
+| 2026-12-14 | 接入用户指定 gpt-6.2-sol，修复并部署首条附件过早绑定；补正式 consumer、文件覆盖、删除及持久化证据；执行旧 Q01/Q02 各三次 | 46 项回归通过；八项现场有逐项通过证据，过载失败保留；ES 已恢复且合成知识文件入库；完整质量集、Calc/页面/DM8 缺口仍待补，T003/T034 未勾选 |
+| 2026-12-14 | 按授权完整校验迁移历史 DM 数据并保留原路径，恢复 ES/页面代理；补 Q01–Q04 旧新部分对比和页面检查 | 最新八项 8 passed；24 次质量调用 16 次过载，稳定后完整批次复验；55 个工作区关闭且对象清零，T003/T034 继续待办 |

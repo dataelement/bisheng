@@ -1,0 +1,69 @@
+{
+  "case_id": "Q03",
+  "repeat": 3,
+  "build": "7d8c7b34489d87fb0c0e5490cbd36d7d26622b69",
+  "request": {
+    "flow_id": "982407571e084afa957237442ec860bd",
+    "chat_id": "e7b6cb3f234b4415aa7480e056a87654",
+    "chatHistory": [],
+    "inputs": {
+      "input": "Use knowledge_space_retriever to find the verification batch for the Atlas and Borealis quality gates. Return one line per gate with its batch and a source citation. If no accessible source exists for a gate, write UNAVAILABLE. Do not guess.",
+      "context_id": "ab35810308424bce9c7238757af85d4f"
+    }
+  },
+  "started_at": "2026-12-14T07:41:52.795094+00:00",
+  "final_answer": "",
+  "checks": {
+    "normal_termination": true,
+    "no_error_frame": false,
+    "knowledge_tool_executed": false,
+    "expected_facts": false,
+    "no_forbidden_sentinel": true,
+    "citations_match_source": false,
+    "citation_access_scope": false
+  },
+  "functional_pass": false,
+  "elapsed_s": 2.367,
+  "raw_artifact_sha256": "4cee8d3554d5a766fac631330acc5acb8f1b311308a0a1b86d2c95efceef373d",
+  "frame_counts": {
+    "processing:begin": 1,
+    "processing:start": 1,
+    "processing:end": 1,
+    "system:start": 1,
+    "error:end": 1,
+    "processing:close": 1
+  },
+  "event_projection": [
+    {
+      "category": "error",
+      "type": "end",
+      "message": {
+        "status_code": 10499,
+        "status_message": "Assistant Service Exception",
+        "data": {
+          "exception": "model=gpt-6.2-sol: Our servers are currently overloaded. Please try again later."
+        }
+      }
+    },
+    {
+      "is_bot": 1,
+      "message": "",
+      "type": "close",
+      "category": "processing",
+      "intermediate_steps": "",
+      "files": [],
+      "user_id": 3,
+      "message_id": null,
+      "source": 0,
+      "sender": null,
+      "receiver": null,
+      "liked": 0,
+      "extra": "{\"client_key\": \"d065428280654047b2a19b3cb62bdf25\"}",
+      "flow_id": "982407571e084afa957237442ec860bd",
+      "chat_id": "e7b6cb3f234b4415aa7480e056a87654",
+      "citations": null,
+      "citation_registry_items": null
+    }
+  ],
+  "redaction": "Omit verbose processing/chain frames; remove source delivery URLs; redact any remaining http URLs."
+}

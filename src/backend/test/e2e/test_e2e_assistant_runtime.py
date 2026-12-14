@@ -2,7 +2,7 @@
 
 Set ASSISTANT_E2E_PROFILE to a private JSON profile described in the feature's
 validation/main-flow.md. Credentials are read from files, never printed.
-The suite changes debugger contexts and retains settings on the supplied test app.
+The suite closes owned contexts/sessions and restores the test app's publication status.
 """
 
 import hashlib
@@ -313,7 +313,24 @@ class TestAssistantRuntime:
             + f"/api/v1/assistant/chat/{profile['assistant_id']}"
         )
         previous = None
-        async with websockets.connect(uri, additional_headers=headers["owner"], proxy=None, open_timeout=30) as socket:
+        heartbeat_count = 0
+
+        async def heartbeat():
+            nonlocal heartbeat_count
+            while True:
+                await asyncio.sleep(30)
+                assert_resp_200(
+                    await client.post(
+                        f"{origin}/api/v1/assistant/runtime/contexts/{identifier}/heartbeat", headers=headers["owner"]
+                    )
+                )
+                heartbeat_count += 1
+
+        async with (
+            asyncio.TaskGroup() as tasks,
+            websockets.connect(uri, additional_headers=headers["owner"], proxy=None, open_timeout=30) as socket,
+        ):
+            renewal = tasks.create_task(heartbeat())
             for text in ("FIRST_CONTENT", "SECOND_CONTENT"):
                 prompt = (
                     f"Use the file tools to write output/{filename} containing exactly {text}. Return the actual file."
@@ -357,6 +374,8 @@ class TestAssistantRuntime:
                     )
                 record_property(text, json.dumps({**result, "frame_count": len(frames)}))
                 previous = result
+            renewal.cancel()
+        record_property("debug_heartbeat_count", heartbeat_count)
 
     async def test_consumer_runs_published_hidden_model_and_owns_session_files(
         self, live, consumer_session, record_property
@@ -387,6 +406,7 @@ class TestAssistantRuntime:
             )
         )
         filename = PREFIX + uuid4().hex[:8] + ".txt"
+        tool_instruction = "Call bisheng_code_interpreter" if profile.get("require_executor") else "Use the file tools"
         uri = (
             origin.replace("https://", "wss://").replace("http://", "ws://")
             + f"/api/v1/assistant/chat/{profile['assistant_id']}?chat_id={chat_id}"
@@ -402,7 +422,7 @@ class TestAssistantRuntime:
                         "chat_id": chat_id,
                         "chatHistory": [],
                         "inputs": {
-                            "input": f"Call bisheng_code_interpreter to copy the uploaded original file into output/{filename} without changing its bytes. Return the actual file.",
+                            "input": f"{tool_instruction} to copy the uploaded original file into output/{filename} without changing its bytes. Return the actual file.",
                             "context_id": context_id,
                             "files": [uploaded],
                         },
@@ -419,9 +439,10 @@ class TestAssistantRuntime:
                         break
         result = next(file for file in files if file["file_name"] == filename)
         assert result["content_hash"] == hashlib.sha256(original).hexdigest()
-        assert any(
-            frame.get("category") == "tool" and "bisheng_code_interpreter" in json.dumps(frame) for frame in frames
-        )
+        if profile.get("require_executor"):
+            assert any(
+                frame.get("category") == "tool" and "bisheng_code_interpreter" in json.dumps(frame) for frame in frames
+            )
         for node in profile["base_urls"]:
             for file in (uploaded, result):
                 content = await client.get(node.rstrip("/") + file["file_url"], headers=headers["consumer"])

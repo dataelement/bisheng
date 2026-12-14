@@ -1,0 +1,9 @@
+{
+  "container": "bisheng-zgq-f025-elasticsearch",
+  "id": "ccd8a094e6cc0a65066b241155509da86b117c7516c1f490b5c60bbc12128a26",
+  "image": "sha256:9523903650c44aa8398f85cc53dc10795625f2a58d6c8044ee4853ecebb15735",
+  "restart_elapsed_s": 13.01,
+  "state": "running",
+  "started_at": "2026-12-14T07:07:35.372432415Z",
+  "same_image_and_data_mounts": true
+}

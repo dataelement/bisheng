@@ -1,0 +1,18 @@
+{
+  "container": "bisheng-zgq-assistant-ui-acceptance",
+  "id": "1baff97d5c8dc6f6911925ce95f239ba9b9f974a124f55a3797781e37a0068a2",
+  "image": "sha256:f74e47d3f2fb0ff00d1fa37e9158955d1599726e6ccdf990026f5f603f80845b",
+  "ports": {
+    "3001/tcp": [
+      {
+        "HostIp": "127.0.0.1",
+        "HostPort": "3003"
+      }
+    ]
+  },
+  "target_backend": "bisheng-zgq-assistant-peer-a:7860",
+  "browser_accounts_logged_out": true,
+  "ui_config_saved": false,
+  "time_utc": "2026-12-14T07:54:02Z",
+  "temporary_container_removed": true
+}

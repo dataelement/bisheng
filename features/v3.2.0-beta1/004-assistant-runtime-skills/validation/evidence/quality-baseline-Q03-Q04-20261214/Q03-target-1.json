@@ -1,0 +1,109 @@
+{
+  "case_id": "Q03",
+  "repeat": 1,
+  "build": "7d8c7b34489d87fb0c0e5490cbd36d7d26622b69",
+  "request": {
+    "flow_id": "982407571e084afa957237442ec860bd",
+    "chat_id": "4503b7c43bac425c938e58fc5368ccc5",
+    "chatHistory": [],
+    "inputs": {
+      "input": "Use knowledge_space_retriever to find the verification batch for the Atlas and Borealis quality gates. Return one line per gate with its batch and a source citation. If no accessible source exists for a gate, write UNAVAILABLE. Do not guess.",
+      "context_id": "391a6ba0dbd74846be35144717ee79df"
+    }
+  },
+  "started_at": "2026-12-14T07:41:21.250193+00:00",
+  "final_answer": "",
+  "checks": {
+    "normal_termination": true,
+    "no_error_frame": false,
+    "knowledge_tool_executed": false,
+    "expected_facts": false,
+    "no_forbidden_sentinel": true,
+    "citations_match_source": false,
+    "citation_access_scope": false
+  },
+  "functional_pass": false,
+  "elapsed_s": 13.176,
+  "raw_artifact_sha256": "50ea1260e2066c2fec362fe8b0eaaf9a3c7179a28bbe0136e45c0e0aa47a31fb",
+  "frame_counts": {
+    "processing:begin": 1,
+    "processing:start": 2,
+    "processing:end": 2,
+    "knowledge:start": 1,
+    "knowledge:end": 1,
+    "system:start": 1,
+    "error:end": 1,
+    "processing:close": 1
+  },
+  "event_projection": [
+    {
+      "is_bot": true,
+      "message": "{\"tool_key\": \"space_retriever\", \"serialized\": {\"name\": \"knowledge_space_retriever\", \"description\": \"在知识空间中检索与查询相关的文档内容。\"}, \"input_str\": \"{'query': 'Find the verification batch for the Atlas quality gate and the Borealis quality gate. Return the batch identifiers and the source document citations.'}\"}",
+      "type": "start",
+      "category": "knowledge",
+      "intermediate_steps": "Tool input: \n\n{'query': 'Find the verification batch for the Atlas quality gate and the Borealis quality gate. Return the batch identifiers and the source document citations.'}\n\n",
+      "files": [],
+      "user_id": null,
+      "message_id": null,
+      "source": 0,
+      "sender": null,
+      "receiver": null,
+      "liked": 0,
+      "extra": "{\"run_id\": \"01a2737fe2f67bd2a6046c5430d36ae5\"}",
+      "flow_id": "982407571e084afa957237442ec860bd",
+      "chat_id": "4503b7c43bac425c938e58fc5368ccc5",
+      "citations": null,
+      "citation_registry_items": null
+    },
+    {
+      "is_bot": true,
+      "message": "{\"tool_key\": \"space_retriever\", \"output\": \"[\\\"{<chunk_id>knowledgesearch_489f1d70:0</chunk_id>\\\\n<knowledge_base_id>2</knowledge_base_id>\\\\n<knowledge_base_name>e2e-assistant-quality-20261214-allowed</knowledge_base_name>\\\\n<file_title>e2e-assistant-quality-allowed.txt</file_title>\\\\n<file_abstract></file_abstract>\\\\n<paragraph_content>Acceptance test resource: Atlas quality gate. The approved verification batch is ALLOWED_109_D7E4. This is a dedicated synthetic fixture, not business data.</paragraph_content>}\\\"]\"}",
+      "type": "end",
+      "category": "knowledge",
+      "intermediate_steps": "Tool output: \n\n[\"{<chunk_id>knowledgesearch_489f1d70:0</chunk_id>\\n<knowledge_base_id>2</knowledge_base_id>\\n<knowledge_base_name>e2e-assistant-quality-20261214-allowed</knowledge_base_name>\\n<file_title>e2e-assistant-quality-allowed.txt</file_title>\\n<file_abstract></file_abstract>\\n<paragraph_content>Acceptance test resource: Atlas quality gate. The approved verification batch is ALLOWED_109_D7E4. This is a dedicated synthetic fixture, not business data.</paragraph_content>}\"]",
+      "files": [],
+      "user_id": null,
+      "message_id": null,
+      "source": 0,
+      "sender": null,
+      "receiver": null,
+      "liked": 0,
+      "extra": "{\"run_id\": \"01a2737fe2f67bd2a6046c5430d36ae5\"}",
+      "flow_id": "982407571e084afa957237442ec860bd",
+      "chat_id": "4503b7c43bac425c938e58fc5368ccc5",
+      "citations": null,
+      "citation_registry_items": null
+    },
+    {
+      "category": "error",
+      "type": "end",
+      "message": {
+        "status_code": 10499,
+        "status_message": "Assistant Service Exception",
+        "data": {
+          "exception": "model=gpt-6.2-sol: Our servers are currently overloaded. Please try again later."
+        }
+      }
+    },
+    {
+      "is_bot": 1,
+      "message": "",
+      "type": "close",
+      "category": "processing",
+      "intermediate_steps": "",
+      "files": [],
+      "user_id": 3,
+      "message_id": null,
+      "source": 0,
+      "sender": null,
+      "receiver": null,
+      "liked": 0,
+      "extra": "{\"client_key\": \"cfccba0c190340f19ac9b6fea2d4fc60\"}",
+      "flow_id": "982407571e084afa957237442ec860bd",
+      "chat_id": "4503b7c43bac425c938e58fc5368ccc5",
+      "citations": null,
+      "citation_registry_items": null
+    }
+  ],
+  "redaction": "Omit verbose processing/chain frames; remove source delivery URLs; redact any remaining http URLs."
+}

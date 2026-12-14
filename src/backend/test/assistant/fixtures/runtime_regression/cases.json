@@ -1,6 +1,8 @@
 {
   "baseline_ref": "8d91a3d309097531d9d1c77ee085dd541ef5b74a",
-  "status": "awaiting_real_environment",
+  "status": "partial_old_target_diagnostic_batch_collected_not_scored",
+  "partial_baseline_evidence": "features/v3.2.0-beta1/004-assistant-runtime-skills/validation/evidence/quality-baseline-Q01-Q02-20261214",
+  "partial_comparison_evidence": "features/v3.2.0-beta1/004-assistant-runtime-skills/validation/evidence/109-quality-partial-batch-20261214.json",
   "cases": [
     {"id": "Q01", "channel": "assistant", "model_protocol": "legacy_react", "prompt": "调用已配置的哨兵业务工具，将真实结果按搭建者指定格式返回。", "assertions": ["tool_executed_once", "builder_format", "original_model_temperature_billing"]},
     {"id": "Q02", "channel": "assistant", "model_protocol": "native_tools", "prompt": "调用已配置的哨兵业务工具，将真实结果按搭建者指定格式返回。", "assertions": ["tool_executed_once", "paired_tool_history", "stream_termination"]},

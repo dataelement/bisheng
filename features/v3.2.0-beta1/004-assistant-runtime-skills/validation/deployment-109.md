@@ -2,7 +2,7 @@
 
 用户于 2026-12-11 授权在 192.168.106.109 的 /opt/server/bisheng-zgq 部署最新代码并真实验收。SSH 凭据不写入仓库。
 
-**当前状态（2026-12-14）**：修复及授权清理后已部署后端 `5ee34f43626061afcd5f020d7eebedd4fc359109`，前端 `f8b43f7948`（此后前端树未变）；主服务及两临时验收节点健康，MinIO 写/读/删通过。此前 12-11 的 BLOCKED_RESTORED 是历史尝试状态。当前实际验收部分通过、模型生成被现有端点阻塞，详见本文末尾及 [主链记录](./main-flow.md)。
+**当前状态（2026-12-14）**：后端已更新到 `7d8c7b34489d87fb0c0e5490cbd36d7d26622b69`，前端 `f8b43f7948`（此后前端树未变）；主服务及两临时验收节点健康。用户指定真实模型后，调试两轮文件和无个人模型可见权使用者的正式会话均有通过证据；首条附件过早绑定已修复。模型间歇过载、完整质量集、Calc、页面和 DM8 数据库级验收尚未解决，历史 DM 数据完整校验迁移后已恢复 ES 和合成知识入库。此前 12-11 的 BLOCKED_RESTORED 是历史状态，当前证据见 [模型现场记录](./model-live-20261214.md) 和 [主链记录](./main-flow.md)。
 
 ## 部署前核对
 
@@ -35,7 +35,7 @@
 | local/bisheng-assistant-frontend:f8b43f7948 | sha256:f74e47d3f2fb0ff00d1fa37e9158955d1599726e6ccdf990026f5f603f80845b |
 | local/bisheng-assistant-baseline:8d91a3d309 | sha256:fda1dd42d814086d67e3d5172a34743fa5cb9ca935d99526431c215548cbbc0e |
 
-旧质量基线镜像是精确的开发基线源码，尚未执行质量样本。现有环境的旧镜像不冒充这个基线。
+旧质量基线镜像是精确的开发基线源码；本段为初次构建快照，后续已执行 Q01/Q02 部分样本，见 quality-baseline.md。现有环境的原运行镜像不冒充这个基线。
 
 ## 12-11 实际升级阻塞（历史尝试）
 
@@ -86,7 +86,7 @@ T003/T034 保持未完成，111 条 QA 用例未执行，不出具 L2 PASS。真
 
 使用用户提供的应用凭据正常登录后，经标准 API 创建 `e2e-assistant-20261214` 专用租户（ID 2）、三个测试用户、三个模型提供方及测试助手。原 Root 模型配置和可见策略未改；测试模型 ID 3/5/6 均沿用原模型名/连接，仅测试租户设置 A 可见 3 个、B 可见 2 个、C 无候选。
 
-用户单独明确授权的测试所有者令牌只在受限部署目录临时保存；模型夹具创建结束已删除。管理员密码、模型密钥、会话令牌及私有 profile 均不入库。
+用户单独明确授权的测试所有者令牌只在受限部署目录临时保存；模型夹具创建结束已删除。管理员密码、模型密钥、会话令牌及私有 profile 不提交 Git 或验收材料；用户后续授权的模型密钥按正常配置 API 保存在专用测试租户供应商。
 
 初次 3 项 E2E 为 **2 passed / 1 failed**；随后扩展无需模型的定向检查，最终为 **6 passed / 1 deselected**：隐藏模型投影和协作者保存、C 无模型候选且编辑/调试拒绝、原字节/Range/跨节点下载、窗口隔离和关闭后立即拒绝、两节点上传/关闭竞态。日志分别为 [首次完整执行](./evidence/109-live-initial-20261214.log)、[六项定向验证](./evidence/109-live-no-model-20261214.log)，两组重叠不相加。
 
@@ -106,8 +106,28 @@ T003/T034 保持未完成，111 条 QA 用例未执行，不出具 L2 PASS。真
 
 现场原包 Word 程序重开、PPTD 检查/导出及两种产物 MinIO hash 通过；原包未改。Excel 私有 IPC 修复后 profile 初始化通过，随后实际重算发生原生 `Signal 11`，公式缓存仍为空。一次性断网、无凭据、无可写宿主数据的原镜像/原启动器对照也失败；两者均保持 2GB 地址空间上限。进一步限制 JVM 虚拟内存的对照仍失败，不能认定简单缺包或已解决。当前镜像实际已安装 Calc、Impress、Writer、default-jre-headless 和 libreoffice-java-common。
 
-Word/PPT、Excel 失败和原启动器对照分别归档：[Word/PPT 成功](./evidence/109-office-word-ppt-20261214.json)、[IPC 修复后完整 Office 检查](./evidence/109-office-final-20261214.json)、[原启动器对照](./evidence/109-office-original-launcher-20261214.json)、[受限 JVM 对照](./evidence/109-office-jvm-control-20261214.json)。Excel 未通过不被其他产物或模型回复抵消；当前模型不可用及 Calc 原生崩溃是剩余验收问题，T003/T034 保持未完成。未通过 Office 应用的图驱动生成、界面预览、完整质量比较或正式环境证明。
+Word/PPT、Excel 失败和原启动器对照分别归档：[Word/PPT 成功](./evidence/109-office-word-ppt-20261214.json)、[IPC 修复后完整 Office 检查](./evidence/109-office-final-20261214.json)、[原启动器对照](./evidence/109-office-original-launcher-20261214.json)、[受限 JVM 对照](./evidence/109-office-jvm-control-20261214.json)。Excel 未通过不被其他产物或模型回复抵消；当时模型端点不可用，后续真实模型记录见下节，Calc 原生崩溃仍未解决。T003/T034 保持未完成；Office 原包的图驱动生成、界面预览、完整质量比较或正式环境证明未完成。
+
+### 用户指定真实模型后的后续验收
+
+用户提供 gpt-6.2-sol 接口并另行允许密钥用于测试 M1/M2 和向量验收。测试租户模型 3/5/6 均接同一真实 LLM，4 使用已探测的 qwen3-embedding-0.6b（1024 维）；ID 与可见关系不变，A/B/C 仍为 3/2/0。Root 供应商和五类原配置 hash 不变。
+
+正式 consumer 用例复现首条上传附件在父会话落库前触发 10427。共享 WorkspaceService 已修复，先失败后 46 项回归通过；镜像 `local/bisheng-assistant-backend:7d8c7b3448` / `sha256:c97018722a8a621265189b0b27256b199cce1b128494ab50f6b9379e84c8bc66` 已更新主后端、原 Worker、peer A/B。原 F025 入口、凭据、数据和端口保留，沙箱及前端不变。
+
+原七项首次通过；增加正式消费并修复后，早期完整复跑出现上游过载。空间恢复后最新完整八项 8 passed（60.36s），失败历史保留。实际文件覆盖 hash、稳定 ID、C 运行已发布应用、B 下载拒绝、删除撤权、36 个关闭工作区与零剩余对象见 [现场记录](./model-live-20261214.md) 和 [脱敏审计](./evidence/109-gpt62-audit-20261214.json)。完整消息审计留在服务器私有部署目录，归档只含固定测试 ID、计数及 hash。
+
+精确旧 API 和旧 Worker 已启动；环境变量覆盖 Celery 地址无效的问题已改用私有 YAML 并核验双方实际连接独立带认证队列，不启动旧 Beat。最初旧 Q01/Q02 各三次输出已保留（重复工具/递归或过载失败）；完整质量集未运行。空间恢复前，合成 TXT 已解析、入库失败定位于 Elasticsearch 新索引创建超时：集群元数据任务积压约 10.1 天、根盘使用率 93%。未把它归因为向量模型或解析器故障，亦未放宽磁盘水位。
 
 最终核对：后端、Worker、前端、两临时 API 节点及专用沙箱均 running，主站/Client 和三个 API health 全部 HTTP 200；剩余可用约 31.4GB，远端测试会话令牌文件不存在。[最终镜像/健康核验](./evidence/109-final-deployment-20261214.json)。实际后台已将测试租户 17 个工作区全部关闭、对象清零，pending/error 均为 0；没有手动代替调度清理。[回收观察](./evidence/109-workspace-cleanup-20261214.json)。
 
 本轮额外观察到仅提交 tool_list、不传 temperature 的局部 PUT 会写入 NULL 并报数据库错误；8d91a3d309 原基线的同一实现也直接写 req.temperature，本特性未引入该行为。验收夹具按实际前端的完整设置 DTO 保留模型/温度，未顺带修改既有局部 PUT 合同。
+
+## 12-14 保留历史数据迁移及 Elasticsearch 恢复
+
+用户明确批准将历史 DM 数据从 `/opt/server/dm/bisheng-dm/docker/data` 迁至 `/data/bisheng-history/dm-docker-data`，保留原路径软链接。97,631 个普通文件逐文件 checksum 及元数据校验无差异后才释放根盘旧副本；根盘净增 53,459,886,080 字节，历史数据完整保留。未再删除日志、镜像或其他附件，见 [迁移记录](./disk-space-followup-20261214.md)。
+
+空间恢复后，仅重启本项目 ES，13.01 秒；容器 ID、镜像、数据挂载相同，原 10.1 天元数据积压清零，磁盘使用率 78%，未修改水位。单节点副本未分配仍为 yellow。正常 API 重试专用合成知识文件 1，最终 status=2、remark 为空，证明实际入库成功；[知识文件状态](./evidence/109-knowledge-ingest-after-space-20261214.json) 已归档。该恢复不等于完整质量集或页面验收通过。
+
+之后补齐 Q01–Q04 旧、新各三次的部分诊断，24 次中 16 次上游过载。用户确认保持当前模型，稳定后完整批次复验，详见 [质量记录](./quality-baseline.md)。页面认证 502 另定位到 nginx 缓存旧后端 IP，经配置检查与平滑重载恢复；已正常登录并完成部分页面检查，临时多租户前端和转发已清理，见 [页面记录](./browser-live-20261214.md)。
+
+收尾正常维护核验 55 个工作区全部关闭、cleanup_pending=0、剩余对象 0；实际 Root 五类模型配置 hash 不变，临时 owner token 不存在，历史原路径仍为正确软链接。07:57 UTC 根盘可用 57,749,852,160 字节；其他服务仍有持续写入，迁移净释放量以切换收据为准。见 [收尾审计](./evidence/109-post-batch-audit-20261214.json)。

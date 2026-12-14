@@ -3,7 +3,7 @@
 **关联 PRD**：[3.2 beta1](https://dataelem.feishu.cn/wiki/Q0eMwvCbXiP4BbkQkl3cLw51nRg)「三、功能详细说明」第 1、2、3、4 节及其测试重点。采用 2026-12-10 已读取的正文和 [discovery.md](./discovery.md) 中的范围；用户于 2026-12-11 确认需求发现及建议口径。未宣称已核对之后的 PRD 修订。  
 **优先级**：P0  
 **所属版本**：v3.2.0-beta1 / F004-assistant-runtime-skills  
-**状态**：2026-12-11 两项规格复评问题已修复并重审通过，模型协作及运行规则已确认；设计 D2 修订三项问题后复评 LGTM，已生成 QA 参考用例和任务拆解，本地代码和定向自动化已完成，真实环境基线/验收待提供环境。规格审查结果见 [spec-review.md](./spec-review.md)。  
+**状态**：规格、模型协作/运行规则及设计已确认，本地开发部分 32 / 34 完成；2026-12-14 已部署 109，接入用户指定的真实模型，调试文件交付及无模型可见权使用者的正式会话已有通过证据。完整质量集、Office、页面及 DM8 数据库级验收仍未完成，T003/T034 保持待办。规格审查结果见 [spec-review.md](./spec-review.md)，当前证据见 [主链记录](./validation/main-flow.md)。
 **依赖**：现有助手应用、工作流助手节点、深度研究运行能力、技能管理、用户可选模型、会话及文件访问权限。  
 **版本契约**：[release-contract.md](../release-contract.md)。
 
@@ -162,7 +162,7 @@
 
 ## 4. 设计与实现
 
-技术决策、现状、兼容策略、权限与生命周期见 [design.md](./design.md) D2，已按用户授权修订并复评通过。QA 参考见 [test-cases.md](./test-cases.md)，开发拆解见 [tasks.md](./tasks.md)；111 条用例待执行、实现 0 / 34，不将方案写作已实现能力。
+技术决策、现状、兼容策略、权限与生命周期见 [design.md](./design.md) D3，用户确认的 D2 业务决策未变。QA 参考见 [test-cases.md](./test-cases.md)，开发拆解见 [tasks.md](./tasks.md)；本地部分 32 / 34 完成，111 条 QA 参考用例待独立执行，不以研发定向通过数替代完整验收。
 
 ## 相关文档
 
