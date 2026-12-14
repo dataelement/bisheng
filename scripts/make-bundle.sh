@@ -160,6 +160,40 @@ EOF
   log "  -> ${digest} (${img_arch})"
 done
 
+# Vibe base/preparer layers are not Compose services. Obtain them from the
+# matching backend image rather than maintaining another hand-written list.
+backend_ref=""
+with_runtime=0
+for i in "${!REFS[@]}"; do
+  [[ "${ENVS[$i]}" != BISHENG_BACKEND_IMAGE ]] || backend_ref="${REFS[$i]}"
+  [[ "${ENVS[$i]}" != BISHENG_RUNTIME_MANAGER_IMAGE ]] || with_runtime=1
+done
+if [[ "$with_runtime" == 1 ]]; then
+  [[ -n "$backend_ref" ]] || die 'Vibe 离线包缺少后端镜像'
+  runtime_images=$(docker run --rm --network none --read-only --cap-drop ALL --entrypoint python "$backend_ref" \
+    -m bisheng.app_runtime.domain.schemas.runtime_catalog --images-for-platform "linux/$ARCH") \
+    || die '后端镜像内置 Vibe 环境无效'
+  [[ -n "$runtime_images" ]] || die 'Vibe 镜像清单为空'
+  runtime_index=0
+  while read -r runtime_ref runtime_id; do
+    [[ "$runtime_ref" == *@sha256:* && "$runtime_id" == sha256:* ]] || die 'Vibe 镜像引用无效'
+    if ! docker image inspect "$runtime_id" >/dev/null 2>&1; then
+      [[ "$DO_PULL" == 1 ]] || die "缺少 Vibe 离线镜像：$runtime_ref"
+      docker pull --platform "linux/$ARCH" "$runtime_ref" >/dev/null || die 'Vibe 镜像拉取失败'
+    fi
+    [[ $(docker image inspect --format '{{.Id}}' "$runtime_id") == "$runtime_id" ]] || die 'Vibe 镜像 ID 不匹配'
+    [[ $(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$runtime_id") == "linux/$ARCH" ]] || die 'Vibe 镜像架构不匹配'
+    # Archive under a local immutable-content alias; the executor uses Image ID.
+    alias="bisheng-offline-runtime:${runtime_id#sha256:}"
+    docker tag "$runtime_id" "$alias"
+    ENVS+=("BISHENG_VIBE_MATERIAL_${runtime_index}")
+    SERVICES+=("vibe-material-${runtime_index}")
+    REFS+=("$alias")
+    DIGESTS+=("${runtime_ref##*@}")
+    runtime_index=$((runtime_index + 1))
+  done <<< "$runtime_images"
+fi
+
 IMAGES_TAR="${STAGE}/images/all-images.tar"
 log "docker save -> ${IMAGES_TAR}"
 docker save -o "$IMAGES_TAR" "${REFS[@]}"

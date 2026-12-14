@@ -34,7 +34,7 @@
   "license": "许可证",
   "permissions": "所需权限",
   "services": "联网服务",
-  "forbidden": "需要租户管理员权限",
+  "forbidden": "需要管理员权限",
   "delete": "删除",
   "deleteConfirm": "删除 {{name}}？删除后停止新安装和更新。已安装的插件在会话失效或断开连接时停用，恢复连接后按原开关启用。需要时可以重新导入。",
   "deleted": "插件已删除",

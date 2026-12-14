@@ -146,7 +146,7 @@ export const runWorkflowNodeApi = async ({ node_input, data, workflow_id }): Pro
             id: data.id,
             data,
         }
-    });
+    }, data.type === 'code' ? { timeout: 4_000_000 } : undefined);
 }
 
 /**

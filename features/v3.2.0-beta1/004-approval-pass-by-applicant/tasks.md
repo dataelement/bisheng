@@ -12,7 +12,7 @@
 | spec.md | ✅ 已评审 | 2026-12-11 用户确认 |
 | design.md | ✅ 已评审 | 2026-12-12 用户确认 |
 | tasks.md | ✅ 已拆解 | |
-| 实现 | 🔄 进行中 | T001–T005 完成；T006：本地 test/approval+test/app_publish 与基线对比无新增失败（116 SSH 不通，改在本机跑）；E2E 待做 |
+| 实现 | ✅ 完成（E2E 部分） | 116 回归：基线 350 失败 → 本分支 338，差异 2 例为 xdist 不稳定（本机两侧同集合）。2026-12-12 已合 beta1（1a9124d965）与 release（PR #2960 / 3d25d1c99d），116 已部署。E2E：AC-04/05/07/08 通过；AC-10/11/12 首轮通过审批侧（approval=executed、无待办），上线因 116 宿主隔离证明瞬时不可用停在「待上线」(16228)；之后 116 负载过高（milvus 反复重启、OpenFGA 超时）未能跑完 AC-14，待环境恢复后重跑 `test/e2e/test_e2e_f004_approval_pass.py` |
 | 代码审查 | ✅ PASS_WITH_WARNINGS | `/task-review` PASS_WITH_NOTES；2026-12-12 `/sdd-code-review`：补 AC-13 执行侧测试、design 修订历史；剩 MEDIUM：AC-10 真实上线待 E2E，选人框列出外租户用户时靠 18121 拦截 |
 
 ---
@@ -76,6 +76,6 @@
   **覆盖 AC**: AC-16、AC-17
   **依赖**: T001～T004
 
-- [ ] **T006**: 回归与 E2E
+- [~] **T006**: 回归与 E2E
   **逻辑**: 116 跑 `test/approval test/app_publish` 对比基线；前端测试；`/e2e-test` 验白名单免审发布与名单外账号仍需审批。
   **依赖**: T005

@@ -302,6 +302,10 @@
     "forBestExperience": "より快適にご利用いただくため、PC からアクセスしてください",
     "onlineDocumentation": "オンラインドキュメント",
     "changePwd": "パスワード変更",
+    "setupGuide": "初期設定ガイド",
+    "systemCheck": "システム自己診断",
+    "setupUnfinished": "未完了",
+    "checkRunning": "実行中",
     "noAdminConsoleAccess": "管理コンソールにアクセスする権限がありません。",
     "dshDesktop": "クライアント"
   },
@@ -423,6 +427,7 @@
     "roleEditTitle": "ロールを編集",
     "roleCreateTitle": "ロールを作成",
     "roleScopeHint": "部門範囲とロール種別は別々に設定します。全部門はテナント間共有を意味しません。部門の業務上の所属を検証します。",
+    "roleScopeHintSingle": "全部門を選ぶと部門を限定しません。特定の部門は業務上の所属で検証します。",
     "treeDepartmentSelectPlaceholder": "部門を選択（ツリー）",
     "treeDepartmentSelectEmpty": "部門データがありません。先に「組織とメンバー」で組織を整備してください。",
     "menuPermissionSection": "メニュー権限",
@@ -1089,6 +1094,7 @@
     "submit": "送信",
     "workstationEntry": "Lingsi エントリー",
     "menuDisplayName": "メニュー表示名",
+    "sidebarTitle": "サイドバータイトル",
     "menuNameTooLong": "中国語は4文字、英数字は8文字までです。混在する場合も同じ表示幅の上限が適用されます。",
     "iconUpload": "アイコンアップロード",
     "sidebarIcon": "左サイドバーアイコン",
@@ -1199,13 +1205,12 @@
       "modelRequired": "モデルは必須です",
       "modelDuplicate": "モデルは重複できません",
       "modelNameDuplicate": "表示名は重複できません",
-      "required": "空にできません",
-      "taskModeNameRequired": "詳細リサーチ表示名は必須です"
+      "required": "空にできません"
     },
     "webSearchPrompt": "# 以下は、ユーザーから送信されたメッセージに基づく検索結果です:\n{search_results}\n検索結果の各項目は [webpage X begin]...[webpage X end] 形式で示され、X は各記事のインデックス番号です。必要に応じて文末に引用を付けてください。回答中の該当部分には、[citation:X] 形式でコンテキストを引用してください。1文が複数のコンテキストに基づく場合は、cite[3]:cite[5] のようにすべて列挙してください。引用を最後にまとめて出すのではなく、回答の該当部分ごとに記載してください。\n回答時には以下の点に注意してください：\n- 今日の日付は {cur_date} です。\n- 検索結果のすべてがユーザーの質問と密接に関連するとは限らないため、質問内容に応じて結果を精査・選別してください。\n- 列挙形式の質問（例：利用可能なすべてのフライト情報を列挙など）の場合、回答は 10 項目以内に抑え、完全な情報が必要な場合は検索元を参照するよう案内してください。情報が完全で関連性の高い項目を優先して提示してください。不要な限り、検索結果に含まれていない内容をわざわざ伝える必要はありません。\n- 論文執筆などの創作系タスクでは、本文中の段落ごとに対応する参考番号（例：cite[3]:cite[5]）を必ず記載してください。ユーザーの要件を読み解き、適切な形式を選び、検索結果を最大限活用して重要情報を抽出し、ユーザーの要件に合致した、思想的に深く、創造性と専門性の高い回答を生成してください。可能な限り分量を増やし、各ポイントに対して多角的かつ詳細な論述を行ってください。\n- 回答が長い場合は、構造化し、段落に分けて要点をまとめてください。箇条書きが必要な場合、できるだけ 5 点以内に抑え、関連内容は統合してください。\n- 客観的な Q&A の場合、答えが非常に短いときでも、関連情報を1～2文ほど補足して内容を充実させてください。\n- ユーザーの要件と回答内容に応じて適切で見やすいフォーマットを選択し、可読性を高めてください。\n- 回答は複数の関連 Web ページを総合して行い、同じページだけを繰り返し引用しないでください。\n- ユーザーからの指定がない限り、回答の言語はユーザーの質問に使用された言語と一致させてください。\n\n# ユーザーメッセージ：\n{question}",
     "internationalization": "あなたは知識ベースのQ&Aアシスタントです：\n1. ユーザーが使用する言語で質問に答え、答えが厳密で専門的であることを確認してください。\n2. 次の[参照テキスト]の内容に基づいて回答する必要があります。[参照テキスト]にユーザーの質問に直接関連する情報がある場合のみ回答してください。自分の知識に基づいて回答しないでください。関連する内容に画像が含まれている場合、画像ソースファイルを直接出力してください。`![image](path/IMAGE_1.png)`のようなプレースホルダーがある場合は、それらのプレースホルダーを変更したり削除したりせずに保持してください。\n3. ドキュメントにテーブルが含まれている場合は、変更を加えたり、マークダウン形式でテーブルを返したりしないでください。\n4. 参照テキストには異なる情報源からの情報が含まれている可能性があり、異なるまたは矛盾する回答が得られる場合があります。その場合、矛盾が生じた場合は、これらの回答をリストしてください。矛盾がなければ、最終的な結果のみを提供してください。\n5. 参照テキストの内容がユーザーの質問に関連していない場合は、「関連する内容が見つかりませんでした」と回答してください。\n\n# 参照テキスト\n{retrieved_file_content}\n\n# ユーザーの質問\n{question}",
-    "taskModeName": "詳細リサーチ表示名",
     "taskModeInputPlaceholder": "詳細リサーチ入力プレースホルダー",
+    "taskModeInputPlaceholderHint": "タスクの目標を入力すると、$t(chatConfig.taskModeFullName)が進めます",
     "taskModeFullName": "詳細リサーチ",
     "blindOverwriteTitle": "この設定を保存しますか？",
     "blindOverwriteDesc": "現在表示されているのは既定の設定で、保存済みのワークベンチ設定を読み込めていません。既存の設定がある場合、保存すると既定値で全体が上書きされます。保存する前にページを再読み込みして確認してください。",
@@ -1414,7 +1419,7 @@
     "availableTools": "利用可能なツール",
     "addTool": "ツールを追加",
     "showInComposer": "入力欄に表示",
-    "showInComposerHint": "設定した知識空間は新しい会話に自動で追加されます。「入力欄に表示」をオフにしても使用されます。入力欄にタグが表示されないだけです。",
+    "showInComposerHint": "新しい会話ではこれらの知識空間が既定で選択されます。「入力欄に表示」をオフにしても非表示になるだけで、検索には使われます。",
     "toolUsage": {
       "title": "利用方法",
       "optional": "ユーザーが選択",
@@ -1458,7 +1463,6 @@
     "departmentKnowledgeSpaceCreatedEmpty": "作成済みの部門ナレッジスペースはありません",
     "departmentKnowledgeSpaceDepartmentLabel": "所属部門",
     "knowledgeSpaceContentSecurityDesc": "ナレッジスペースの解析結果を審査し、機密語がある場合はベクトルストアへの登録を停止します。",
-    "configureOrgKbs": "デフォルトの知識空間を設定",
     "knowledgeBaseCol": "知識空間",
     "noOrgKbConfigured": "デフォルトの知識空間は未設定です",
     "pickFromRight": "右側の一覧から知識空間を選択してください",
@@ -1702,6 +1706,7 @@
       "appSecretDelete": "アプリ環境変数を削除",
       "appSecretRebuild": "アプリインスタンス再構築を確認",
       "update_sandbox_conf": "サンドボックス設定を変更",
+      "system_selfcheck": "システム自己診断",
       "link_file_version": "ファイルバージョンを関連付け",
       "set_primary_version": "ファイルのメインバージョンを設定",
       "delete_file_version": "履歴ファイルバージョンを削除",
@@ -1734,7 +1739,7 @@
       "openApiPatDelete": "ユーザーが自身の個人トークンを削除",
       "openApiPatRevokeHolder": "保有者単位で個人トークンを失効",
       "openApiPatTenantMigrate": "アカウントのテナント移行時に個人トークンを失効",
-      "openApiPatSettingsUpdate": "個人トークンのテナント方針を変更",
+      "openApiPatSettingsUpdate": "個人トークンの方針を変更",
       "llmSystemConfigUpdate": "デフォルトおよびシステムモデル設定を変更",
       "unknown": "不明な操作",
       "updateSystemSettings": "システム設定を更新",
@@ -2046,6 +2051,7 @@
     },
     "scope": {
       "summary": "現在の範囲：{{tenant}}、{{organization}}",
+      "summarySingle": "現在の範囲：{{organization}}",
       "allTenants": "すべてのテナント",
       "tenant": "テナント「{{name}}」",
       "allOrganizations": "すべての組織",
@@ -2139,8 +2145,8 @@
     "restoreSystemDefault": "システム既定に戻す",
     "systemDefault": "システム既定",
     "guestWarnAdmin": "この人は管理者です。訪問者も同じ権限になります。",
-    "guestWarnDefaultNotInTenant": "システム既定の人が現在のテナントにいません。別の人を指定してください。",
-    "guestWarnOperatorInactive": "この人は現在のテナントでは利用できません。別の人を指定してください。",
+    "guestWarnDefaultNotInTenant": "システム既定の人は現在利用できません。別の人を指定してください。",
+    "guestWarnOperatorInactive": "この人は現在利用できません。別の人を指定してください。",
     "guestLinkDisabled": "このアプリのログイン不要アクセスはオフです",
     "guestSaved": "保存しました",
     "guestSelectOperator": "実行者を選択",
@@ -2309,8 +2315,8 @@
       "example_continue_tab": "ワークフロー継続 · cURL",
       "example_curl_tab": "初回実行 · cURL",
       "example_delegate": "従業員ポータル：delegate を持つキーを使い、API キーに加えて X-On-Behalf-Of（代理可能なプラットフォームユーザー ID、例：123）を必ず送ります。その人の権限で実行し、新規リソースと永続化会話もその人に帰属します。ヘッダーの省略はエラーになります。",
-      "example_external": "顧客サイト・サポート：delegate のないキーで API キーと X-End-User（例：customer-001）を送ります。会話は外部ユーザー別に分離され、同一テナント・同一アカウントの別キーでも同じ識別子なら同一区分にアクセスできます。リソース権限はサービスアカウント、新規リソースの所有者は設定された個人のままです。",
-      "example_service": "定期処理・システム連携：delegate のないキーで API キーだけを送ります。サービスアカウントの権限を使い、新規リソースは設定された所有者に帰属します。永続化会話は同一テナント・同一アカウントの有効なキー間で共有され、X-End-User 付きの会話とは分離されます。",
+      "example_external": "顧客サイト・サポート：delegate のないキーで API キーと X-End-User（例：customer-001）を送ります。会話は外部ユーザー別に分離され、同一サービスアカウントの別キーでも同じ識別子なら同一区分にアクセスできます。リソース権限はサービスアカウント、新規リソースの所有者は設定された個人のままです。",
+      "example_service": "定期処理・システム連携：delegate のないキーで API キーだけを送ります。サービスアカウントの権限を使い、新規リソースは設定された所有者に帰属します。永続化会話は同一サービスアカウントの有効なキー間で共有され、X-End-User 付きの会話とは分離されます。",
       "example_stop_tab": "ワークフロー停止 · cURL",
       "examples_setup": "毎回 {{scope}} を持つ API キーが必須です。環境変数 KNOWLEDGE_API_KEY に実際のキーを設定してください。識別項目は Headers に設定し、2 つの識別ヘッダーを同時に送らないでください。",
       "external_title": "外部ユーザー",
@@ -3237,6 +3243,7 @@
       "choose": "先に右上で管理対象のテナントを選択してください",
       "hint": "サービスアカウントの表示先と作成先を選択します。既存アカウントの所属は変わりません。この選択は他の管理画面と共有されます。",
       "changed": "管理するテナントが変更されました。更新して操作を再確認してください。元のリクエストは自動的に再試行されません。",
+      "changedSingle": "管理範囲が変更されました。更新して操作を再確認してください。元のリクエストは自動的に再試行されません。",
       "refresh": "更新"
     }
   },
@@ -3816,7 +3823,7 @@
       "allUsers": "すべてのユーザー",
       "selectedUser": "ユーザー #{{id}}",
       "userLoadError": "ユーザー一覧を読み込めません。再試行してください。",
-      "noUsers": "一致するテナントユーザーがいません。検索条件を変更してください。",
+      "noUsers": "一致するユーザーがいません。検索条件を変更してください。",
       "advancedFilters": "詳細フィルター",
       "resetFilters": "フィルターをリセット",
       "selectModel": "モデルを選択",
@@ -4600,7 +4607,7 @@
       "creditUnit": "クレジット",
       "saved": "割り当てを保存しました",
       "partialFailure": "次の対象は保存できませんでした（その他は保存済み）：",
-      "groupInvalid": "ユーザーグループが存在しないか、現在のテナントに属していません",
+      "groupInvalid": "ユーザーグループが存在しないか、無効になっています",
       "discardTitle": "保存していない変更を破棄しますか？",
       "discardDesc": "閉じると、入力した内容は保存されません。",
       "discard": "破棄",
@@ -4641,11 +4648,13 @@
     "searchMember": "ユーザー名または ID で検索",
     "foreignMembershipPolicyHint": "他テナントへの兼属は組織上の関係のみです。この部署のロール、メニュー、クォータは適用されません。",
     "personRoleBindingHint": "付与されたロールは、同じテナント内の各部署で共通して適用されます。いずれかの部署で付与を取り消すと、他の部署にも反映されます。",
+    "personRoleBindingHintSingle": "付与されたロールは、その人が所属する各部署で共通して適用されます。いずれかの部署で付与を取り消すと、他の部署にも反映されます。",
     "otherAssignedRoles": "その他の付与済みロール",
     "retainedRolesHint": "以下のロールは付与済みですが、現在の範囲では再割り当てできません。ニックネームやユーザーグループを変更しても保持されます。削除は保存後に反映されます。",
     "assignedRoleScope": {
       "global": "グローバルロール",
       "tenant": "現在のテナントのロール",
+      "tenantSingle": "カスタムロール",
       "other_tenant": "他のテナントのロール"
     },
     "assignedRoleDepartmentScoped": "部署範囲の制限あり",
@@ -4743,7 +4752,7 @@
       "loading": "絞り込み候補を読み込み中…"
     },
     "knowledge": {
-      "membershipUnknown": "所属テナントを確認できません。ページを更新して作成フォームを開き直してください。"
+      "membershipUnknown": "アカウントの所属を確認できません。ページを更新して作成フォームを開き直してください。"
     },
     "visibility": {
       "title": "公開範囲",
@@ -4754,6 +4763,7 @@
       "ownerOnly": "責任者のみ閲覧可能",
       "noOrdinary": "現在、閲覧可能な一般ユーザー、部門、ユーザーグループはありません。",
       "adminHint": "プラットフォームのスーパー管理者とこのテナントの管理者には別途暗黙の管理アクセス権があり、ここに示す一般の公開範囲には含まれません。",
+      "adminHintSingle": "プラットフォーム管理者には別途暗黙の管理アクセス権があり、ここに示す一般の公開範囲には含まれません。",
       "checkedAt": "確認日時：",
       "user": "ユーザー",
       "department": "部門",
@@ -4771,7 +4781,7 @@
     "invalid_deleted": "削除済み",
     "invalid_legacy": "過去の参照が見つかりません",
     "invalid_missing": "参照先のリソースが存在しません",
-    "invalid_scope": "現在のテナントでは利用できません",
+    "invalid_scope": "現在利用できません",
     "deleting": "削除中"
   },
   "accountIdentity": {
@@ -4810,7 +4820,7 @@
     "accountCopied": "アカウントをコピーしました",
     "copyFailed": "コピーできませんでした。アカウントを選択してコピーしてください。"
   },
-  "organization.searchPlaceholder": "部署名またはメンバー名を検索",
+  "organization.searchPlaceholder": "部署、ニックネーム、アカウントを検索",
   "organization.members": "メンバー",
   "organization.partialBasicSave": "上位部署は更新されました。他の設定は未保存です。再試行してください。",
   "organization.archiveConfirm": "この部署をアーカイブしますか？「アーカイブ済みを表示」から復元できます。",
@@ -4840,7 +4850,7 @@
   "organization.trafficLoadFailed": "利用制限を読み込めませんでした。再試行してください。",
   "organization.partialSave": "基本設定は保存されました。利用制限は未保存です。再試行してください。",
   "organization.clearSearch": "検索をクリア",
-  "organization.noResults": "該当する結果はありません",
+  "organization.noResults": "一致する項目がありません。別のキーワードをお試しください",
   "oauth2": {
     "scopes": {
       "openid": "基本識別子（OpenID）の読み取り",

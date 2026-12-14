@@ -27,6 +27,7 @@ KNOWLEDGE_MODEL_SLOTS = (
     "extract_title_model_id",
     "qa_similar_model_id",
     "asr_model_id",
+    "rerank_model_id",
 )
 WORKBENCH_MODEL_OBJECTS = ("asr_model", "tts_model", "chat_title_llm", "memory_llm", "image_read_model")
 
@@ -134,6 +135,8 @@ def model_default_slot_types(key: str, slot: str) -> frozenset[str]:
         return frozenset({"embedding"})
     if slot in {"asr_model_id", "asr_model.id"}:
         return frozenset({"asr", "asr_rt"})
+    if slot == "rerank_model_id":
+        return frozenset({"rerank"})
     if slot == "tts_model.id":
         return frozenset({"tts"})
     return frozenset({"llm"})

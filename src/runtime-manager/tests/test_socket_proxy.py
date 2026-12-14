@@ -35,9 +35,9 @@ from runtime_manager.docker_backend import (
 def test_every_backend_method_is_covered_by_an_enabled_permission():
     """The lockstep that makes "D2-A → D2-B is a base URL" stay true."""
     covered = {method for methods in SOCKET_PROXY_PERMISSIONS.values() for method in methods}
-    # This local proof combines existing INFO / CONTAINERS / NETWORKS reads;
+    # This local validation uses the existing NETWORKS read permission;
     # it does not introduce another Docker API endpoint or proxy permission.
-    local_checks = {"assert_host_isolation"}
+    local_checks = {"assert_runtime_network"}
     assert {"INFO", "CONTAINERS", "NETWORKS"} <= set(SOCKET_PROXY_PERMISSIONS)
     missing = sorted(set(protocol_methods()) - covered - local_checks)
     assert not missing, (

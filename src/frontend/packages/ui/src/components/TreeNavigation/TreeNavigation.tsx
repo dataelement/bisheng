@@ -80,16 +80,19 @@ export interface TreeNavigationNodeProps {
   actions?: ReactNode;
   /** Child list items, including any branch loading, error or pagination state. */
   children?: ReactNode;
+  /** `data-testid` of the row's select target. */
+  testId?: string;
 }
 
 export function TreeNavigationNode({
-  name, depth = 0, icon, marker, current, disabled, href, onSelect, disclosure, hideLeafArrow, actions, children,
+  name, depth = 0, icon, marker, current, disabled, href, onSelect, disclosure, hideLeafArrow, actions, children, testId,
 }: TreeNavigationNodeProps) {
   const id = useId();
   const expanded = disclosure?.expanded ?? true;
   const targetProps = {
     'aria-current': current || undefined,
     'data-tree-target': '',
+    'data-testid': testId,
     className: styles.target,
     onClick: onSelect,
     title: name,

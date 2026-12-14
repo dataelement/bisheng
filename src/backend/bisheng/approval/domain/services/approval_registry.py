@@ -50,7 +50,7 @@ class ApprovalRegistry:
         registry.register_preset(
             ApprovalScenarioPreset(
                 scenario_code="app_publish_request",
-                scenario_name="应用发布",
+                scenario_name="托管应用发布",
                 handler_key="app_publish_request",
                 # No payload condition fields. The admin page always offers
                 # ``applicant_role`` and ``applicant_user``; a ``pass`` route

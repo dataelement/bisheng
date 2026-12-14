@@ -1,4 +1,5 @@
 import logging
+from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, Depends, Query, Request
 
@@ -19,13 +20,28 @@ from bisheng.channel.domain.schemas.channel_manager_schema import (
 )
 from bisheng.channel.domain.services.channel_service import ChannelService
 from bisheng.common.dependencies.user_deps import UserPayload
+from bisheng.common.errcode.channel import BishengInformationNotConfiguredError
 from bisheng.common.schemas.api import resp_200
+from bisheng.common.services.config_service import settings as bisheng_settings
 from bisheng.core.external.bisheng_information_client.bisheng_information_manager import get_bisheng_information_client
 from bisheng.core.external.bisheng_information_client.client import BusinessType
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/manager", tags=["Channel Management"])
+
+
+@asynccontextmanager
+async def _setup_guide_for_admin(login_user: UserPayload):
+    """Attach the setup guide link to 19009 for system admins only; members keep the plain notice."""
+    try:
+        yield
+    except BishengInformationNotConfiguredError:
+        if login_user.is_admin():
+            url = (await bisheng_settings.aget_intelligence_center_conf()).setup_guide_url
+            if url:
+                raise BishengInformationNotConfiguredError(setup_guide_url=url)
+        raise
 
 
 @router.post("/create")
@@ -121,9 +137,7 @@ async def get_creation_grant_department_path(
     login_user: UserPayload = Depends(UserPayload.get_login_user),
     channel_service: "ChannelService" = Depends(get_channel_service),
 ):
-    return resp_200(
-        data=await channel_service.get_creation_grant_department_path(login_user, department_id)
-    )
+    return resp_200(data=await channel_service.get_creation_grant_department_path(login_user, department_id))
 
 
 @router.get("/list_sources")
@@ -135,8 +149,11 @@ async def list_channel_information_sources(
 ):
     """Endpoint to list information sources of a channel."""
 
-    client = await get_bisheng_information_client()
-    sources, total = await client.list_information_sources(business_type=business_type, page=page, page_size=page_size)
+    async with _setup_guide_for_admin(login_user):
+        client = await get_bisheng_information_client()
+        sources, total = await client.list_information_sources(
+            business_type=business_type, page=page, page_size=page_size
+        )
     return resp_200(data={"sources": [s.model_dump() for s in sources], "total": total})
 
 
@@ -149,10 +166,11 @@ async def search_channel_information_sources(
     login_user: UserPayload = Depends(UserPayload.get_login_user),
 ):
     """Endpoint to search information sources of a channel by keyword."""
-    client = await get_bisheng_information_client()
-    sources, total = await client.search_information_sources(
-        query=keyword, business_type=business_type, page=page, page_size=page_size
-    )
+    async with _setup_guide_for_admin(login_user):
+        client = await get_bisheng_information_client()
+        sources, total = await client.search_information_sources(
+            query=keyword, business_type=business_type, page=page, page_size=page_size
+        )
     return resp_200(data={"sources": [s.model_dump() for s in sources], "total": total})
 
 
@@ -162,8 +180,9 @@ async def add_website_information_source(
     login_user: UserPayload = Depends(UserPayload.get_login_user),
 ):
     """Endpoint to add a new information source by URL."""
-    client = await get_bisheng_information_client()
-    result = await client.add_website_information_source(req_param.url)
+    async with _setup_guide_for_admin(login_user):
+        client = await get_bisheng_information_client()
+        result = await client.add_website_information_source(req_param.url)
     return resp_200(data=result.model_dump())
 
 
@@ -173,8 +192,9 @@ async def add_wechat_information_source(
     login_user: UserPayload = Depends(UserPayload.get_login_user),
 ):
     """Endpoint to add a new WeChat information source by URL."""
-    client = await get_bisheng_information_client()
-    result = await client.add_wechat_information_source(req_param.url)
+    async with _setup_guide_for_admin(login_user):
+        client = await get_bisheng_information_client()
+        result = await client.add_wechat_information_source(req_param.url)
     return resp_200(data=result.model_dump())
 
 
@@ -185,8 +205,9 @@ async def crawl_website(
 ):
     """Endpoint to temporarily crawl a website and return its metadata."""
 
-    client = await get_bisheng_information_client()
-    result = await client.crawl_website(req_param.url)
+    async with _setup_guide_for_admin(login_user):
+        client = await get_bisheng_information_client()
+        result = await client.crawl_website(req_param.url)
     return resp_200(data=result.model_dump())
 
 

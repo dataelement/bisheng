@@ -87,6 +87,7 @@ export function SidebarConversationList({ leading, query, scrollPosition, onNavi
         />
         <div
           ref={setHistoryScrollRef}
+          data-testid="sidebar-convo-list"
           onScroll={(event) => {
             scrollPosition.current = event.currentTarget.scrollTop;
             updateScrollShadows();

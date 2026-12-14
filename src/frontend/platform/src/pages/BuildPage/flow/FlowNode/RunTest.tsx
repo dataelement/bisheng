@@ -246,7 +246,7 @@ export const RunTest = forwardRef((props, ref) => {
                                 {input.required && <span className="text-red-500">*</span>}
                                 {input.label}
                             </Label>
-                            <Textarea defaultValue={input.value} onChange={(e) => {
+                            <Textarea data-testid="flow-run-node-input" defaultValue={input.value} onChange={(e) => {
                                     setInputs((prev) =>
                                         prev.map((item) =>
                                             item.key === input.key ? { ...item, value: e.target.value } : item
@@ -256,10 +256,10 @@ export const RunTest = forwardRef((props, ref) => {
                         </div>
                     ))}
 
-                    <Button className="w-full mb-2" disabled={loading} onClick={handleRunClick}>
+                    <Button className="w-full mb-2" disabled={loading} onClick={handleRunClick} data-testid="flow-run-node-submit">
                         {t('run')}
                     </Button>
-                    {results.length !== 0 && <p className="mt-2 mb-3 text-sm font-bold">{t('runResults')}</p>}
+                    {results.length !== 0 && <p className="mt-2 mb-3 text-sm font-bold" data-testid="flow-run-node-results">{t('runResults')}</p>}
                     {results.length > 1 && <div className="mb-2">
                         <Select
                             {...selectLabels}

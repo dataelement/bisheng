@@ -54,7 +54,12 @@ class DockerExecutor:
         )
 
     def capabilities(self):
-        return {"executor_kind": "docker", "protocol_version": self.config.protocol_version, "host_filesystem": True}
+        return {
+            "executor_kind": "docker",
+            "protocol_version": self.config.protocol_version,
+            "host_filesystem": True,
+            "execution_trust_model": "trusted-code",
+        }
 
     def prepare(self, operation):
         body = operation["payload"]
@@ -201,6 +206,7 @@ class DockerExecutor:
         cpu = max(1, int(info["NCPU"] * 1000 * self.config.overcommit_ratio) - external_cpu)
         self.platform.heartbeat(
             {
+                "capabilities": self.capabilities(),
                 "engine_id": info["ID"],
                 "platform": "linux/" + arch,
                 "memory_budget_mb": memory,

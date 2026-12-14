@@ -67,11 +67,11 @@ from test.fixtures.table_definitions import create_all_tables
 
 
 @pytest.fixture(autouse=True)
-def _credential_keys(tmp_path, monkeypatch):
+def _credential_keys(tmp_path_factory, monkeypatch):
     """Give each test a private keyring without changing runtime admission rules."""
     from bisheng.core.config.secret_crypto import get_keyring
 
-    path = tmp_path / "deployment-keyring.json"
+    path = tmp_path_factory.mktemp("deployment-keys") / "deployment-keyring.json"
     path.write_text(json.dumps({"version": 1, "keys": [Fernet.generate_key().decode()]}))
     path.chmod(0o600)
     monkeypatch.setenv("BS_SECRET_KEYS_FILE", str(path))

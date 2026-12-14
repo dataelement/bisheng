@@ -383,7 +383,7 @@ async def test_preset_is_registered_with_handler_key_and_source_types():
 
     assert preset is not None
     assert preset.handler_key == SCENARIO_CODE
-    assert preset.scenario_name == "应用发布"
+    assert preset.scenario_name == "托管应用发布"
     # ``direct_user`` is what lets a tenant administrator reconfigure the
     # approvers by hand (AC-19); dropping it makes that reconfiguration
     # unreachable from the admin page.

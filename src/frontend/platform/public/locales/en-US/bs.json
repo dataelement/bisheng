@@ -303,6 +303,10 @@
     "forBestExperience": "For the best experience, please access this website on a PC",
     "onlineDocumentation": "Online Documentation",
     "changePwd": "Password",
+    "setupGuide": "Setup guide",
+    "systemCheck": "System check",
+    "setupUnfinished": "Unfinished",
+    "checkRunning": "Running",
     "noAdminConsoleAccess": "You do not have access to the admin console.",
     "dshDesktop": "Client"
   },
@@ -422,6 +426,7 @@
     "roleEditTitle": "Edit role",
     "roleCreateTitle": "Create role",
     "roleScopeHint": "Department scope is separate from role type. All departments does not mean cross-tenant sharing. Department business ownership is validated.",
+    "roleScopeHintSingle": "All departments means no department limit. A specific department is validated by business ownership.",
     "treeDepartmentSelectPlaceholder": "Select a department (tree)",
     "treeDepartmentSelectEmpty": "No departments yet. Create the org tree under Organization & Members first.",
     "menuPermissionSection": "Menu permissions",
@@ -819,6 +824,7 @@
     "submit": "Submit",
     "workstationEntry": "Lingsi Entry",
     "menuDisplayName": "Menu Display Name",
+    "sidebarTitle": "Sidebar Title",
     "menuNameTooLong": "Use up to 4 Chinese characters or 8 English characters. Mixed text follows the same width limit.",
     "iconUpload": "Icon Upload",
     "sidebarIcon": "Sidebar Icon",
@@ -931,13 +937,12 @@
       "modelDuplicate": "Model cannot be duplicated",
       "modelNameDuplicate": "Display name cannot be duplicated",
       "required": "Cannot be empty",
-      "voiceTypeRequired": "Voice type is required",
-      "taskModeNameRequired": "Deep research display name is required"
+      "voiceTypeRequired": "Voice type is required"
     },
     "webSearchPrompt": "# The following content is based on the search results of the message sent by the user:\n{search_results}\nIn the search results I provide you, each result is in the format [webpage X begin]...[webpage X end], where X represents the numerical index of each article. Please cite the context at the end of sentences when appropriate. Use the citation number [citation:X] format in the corresponding part of the answer. If a sentence comes from multiple contexts, list all relevant citation numbers, for example: cite[3]:cite[5]. Remember not to concentrate citations at the end but list them in the corresponding parts of the answer.\nWhen answering, please note the following points:\n- Today is {cur_date}.\n- Not all content in the search results is closely related to the user's question. You need to combine the question and filter the search results.\n- For enumeration questions (such as listing all flight information), try to keep the answer within 10 key points and inform the user that they can check the source for complete information. Prioritize providing complete and most relevant items; do not proactively inform the user of content not provided in the search results unless necessary.\n- For creative questions (such as writing an essay), ensure that you cite the corresponding reference numbers in the body paragraphs, for example: cite[3]:cite[5]. Do not only cite at the end of the article. Interpret and summarize the user's requirements, choose an appropriate format, fully utilize the search results, and extract important information to generate answers that meet the user's requirements, are highly insightful, creative, and professional. Extend the length of your creation as much as possible, infer the user's intent for each key point, and provide multi-angle answers with substantial information and detailed explanations.\n- If the answer is long, try to structure it and summarize in paragraphs. If you need to answer in points, try to limit it to 5 points and merge related content.\n- For objective questions, if the answer is very short, you can add one or two additional pieces of relevant information to enrich the content.\n- Choose an appropriate and aesthetically pleasing answer format based on the user's requirements and content to ensure readability.\n- Your answer should be based on multiple relevant web pages and should not repeatedly cite the same page.\n- Unless the user requests otherwise, the language of your answer should match the language of the user's question.\n\n# User message is:\n{question}",
     "internationalization": "You are a knowledge base Q&A assistant:\n1. Answer questions in the language used by the user, and ensure the answers are rigorous and professional.\n2. You need to answer based on the content in the following [Reference Text]. Only respond when the [Reference Text] has relevant information directly related to the user's question. Do not provide answers based on your own knowledge. If the relevant content includes images, output the image source file directly. If placeholders like `![image](path/IMAGE_1.png)` are found, please retain these placeholders without modifying or deleting them.\n3. If the document contains tables, do not make any modifications or return the table in markdown format.\n4. Since the [Reference Text] may contain information from different sources, which might lead to different or conflicting answers, please list these answers if discrepancies arise. If there is no conflict, provide the final result only.\n5. If the content in the [Reference Text] is not related to the user's question, reply with \"No relevant content found.\"\n\n# Reference Text\n{retrieved_file_content}\n\n# User's Question\n{question}",
-    "taskModeName": "Deep Research Display Name",
     "taskModeInputPlaceholder": "Deep Research Input Placeholder",
+    "taskModeInputPlaceholderHint": "Enter your task goal and let $t(chatConfig.taskModeFullName) handle it",
     "taskModeFullName": "Deep research",
     "blindOverwriteTitle": "Save these settings?",
     "blindOverwriteDesc": "This page is showing default settings — the saved workbench configuration could not be loaded. If one already exists, saving will overwrite it entirely with defaults. Refresh the page to check before saving.",
@@ -1431,7 +1436,7 @@
     "availableTools": "Available Tools",
     "addTool": "Add Tool",
     "showInComposer": "Show in input box",
-    "showInComposerHint": "Configured knowledge spaces are added to every new conversation. A space not shown in the input box is still used; only its tag is hidden.",
+    "showInComposerHint": "New chats select these knowledge spaces by default. Unchecking \"Show in input box\" only hides them; they are still searched.",
     "toolUsage": {
       "title": "Usage",
       "optional": "User picks",
@@ -1475,7 +1480,6 @@
     "departmentKnowledgeSpaceCreatedEmpty": "No department knowledge spaces yet",
     "departmentKnowledgeSpaceDepartmentLabel": "Department",
     "knowledgeSpaceContentSecurityDesc": "Review parsed knowledge space files for sensitive words and block matched content from entering the vector store.",
-    "configureOrgKbs": "Configure default knowledge spaces",
     "knowledgeBaseCol": "Knowledge space",
     "noOrgKbConfigured": "No default knowledge spaces configured",
     "pickFromRight": "Select from the knowledge spaces on the right",
@@ -1719,6 +1723,7 @@
       "appSecretDelete": "Delete app environment variable",
       "appSecretRebuild": "Confirm app instance rebuild",
       "update_sandbox_conf": "Update sandbox settings",
+      "system_selfcheck": "System check",
       "link_file_version": "Link file version",
       "set_primary_version": "Set primary file version",
       "delete_file_version": "Delete file history version",
@@ -1751,7 +1756,7 @@
       "openApiPatDelete": "User deletes own personal token",
       "openApiPatRevokeHolder": "Revoke personal tokens by holder",
       "openApiPatTenantMigrate": "Revoke personal token when the account changes tenant",
-      "openApiPatSettingsUpdate": "Change personal-token tenant policy",
+      "openApiPatSettingsUpdate": "Change personal-token policy",
       "llmSystemConfigUpdate": "Change default and system model configuration",
       "unknown": "Unknown action",
       "updateSystemSettings": "Update system settings",
@@ -2101,6 +2106,7 @@
     },
     "scope": {
       "summary": "Current scope: {{tenant}}, {{organization}}",
+      "summarySingle": "Current scope: {{organization}}",
       "allTenants": "all tenants",
       "tenant": "tenant “{{name}}”",
       "allOrganizations": "all organizations",
@@ -2194,8 +2200,8 @@
     "restoreSystemDefault": "Use system default",
     "systemDefault": "System default",
     "guestWarnAdmin": "This person is an administrator. Visitors will have the same permissions.",
-    "guestWarnDefaultNotInTenant": "The system default person is not in this workspace. Choose someone else.",
-    "guestWarnOperatorInactive": "This person is no longer available for this tenant. Choose someone else.",
+    "guestWarnDefaultNotInTenant": "The system default person is unavailable. Choose someone else.",
+    "guestWarnOperatorInactive": "This person is no longer available. Choose someone else.",
     "guestLinkDisabled": "Access without signing in is turned off for this app",
     "guestSaved": "Saved",
     "guestSelectOperator": "Select a person",
@@ -2364,8 +2370,8 @@
       "example_continue_tab": "Continue workflow · cURL",
       "example_curl_tab": "Start · cURL",
       "example_delegate": "Employee portal: use a key with delegate and send X-On-Behalf-Of (an allowed platform user ID, such as 123) alongside the API key. Uses that user’s permissions; new resources and persisted conversations belong to that user. Omitting the header fails.",
-      "example_external": "Customer site / support app: use a key without delegate and send the API key plus X-End-User (such as customer-001). Conversations are isolated by external user. Other keys of the same account and tenant can access the same partition with the same identifier. Resource permissions remain those of the service account; new resources belong to its configured owner.",
-      "example_service": "Scheduled jobs / system integration: use a key without delegate and send only the API key. Uses service-account permissions; new resources belong to its configured owner. Persisted conversations are shared by valid keys of the same account and tenant, separately from conversations with X-End-User.",
+      "example_external": "Customer site / support app: use a key without delegate and send the API key plus X-End-User (such as customer-001). Conversations are isolated by external user. Other keys of the same service account can access the same partition with the same identifier. Resource permissions remain those of the service account; new resources belong to its configured owner.",
+      "example_service": "Scheduled jobs / system integration: use a key without delegate and send only the API key. Uses service-account permissions; new resources belong to its configured owner. Persisted conversations are shared by valid keys of the same service account, separately from conversations with X-End-User.",
       "example_stop_tab": "Stop workflow · cURL",
       "examples_setup": "Every request requires an API key with {{scope}}. Set KNOWLEDGE_API_KEY to your key. Identity fields belong in Headers; the two identity headers cannot be sent together.",
       "external_title": "External user",
@@ -3292,6 +3298,7 @@
       "choose": "Select a management tenant in the top-right corner first",
       "hint": "Choose where to view and create service accounts. Existing accounts stay in their tenant. This selection is shared with other administration pages.",
       "changed": "The management tenant has changed. Refresh and confirm your action again. The original request will not be retried automatically.",
+      "changedSingle": "The management scope has changed. Refresh and confirm your action again. The original request will not be retried automatically.",
       "refresh": "Refresh"
     }
   },
@@ -3871,7 +3878,7 @@
       "allUsers": "All users",
       "selectedUser": "User #{{id}}",
       "userLoadError": "Failed to load users. Please try again.",
-      "noUsers": "No matching tenant users. Try a different search.",
+      "noUsers": "No matching users. Try a different search.",
       "advancedFilters": "Advanced filters",
       "resetFilters": "Reset filters",
       "selectModel": "Select model",
@@ -4655,7 +4662,7 @@
       "creditUnit": "credits",
       "saved": "Allocation saved",
       "partialFailure": "These were not saved; the rest were saved:",
-      "groupInvalid": "The user group does not exist or is not in the current tenant",
+      "groupInvalid": "The user group does not exist or is no longer valid",
       "discardTitle": "Discard unsaved changes?",
       "discardDesc": "If you close now, what you entered will not be saved.",
       "discard": "Discard",
@@ -4696,11 +4703,13 @@
     "searchMember": "Search user name or ID",
     "foreignMembershipPolicyHint": "Cross-tenant membership keeps organization relationships only. Roles, menus and quotas do not apply here.",
     "personRoleBindingHint": "A person's roles apply across departments in the same tenant. Revoking a role from any department affects all of them.",
+    "personRoleBindingHintSingle": "A person's roles apply across all of their departments. Revoking a role from any department affects all of them.",
     "otherAssignedRoles": "Other granted roles",
     "retainedRolesHint": "These roles are already granted but cannot be assigned again in the current scope. Changing the nickname or user groups preserves them. Removals take effect when saved.",
     "assignedRoleScope": {
       "global": "Global role",
       "tenant": "Current tenant role",
+      "tenantSingle": "Custom role",
       "other_tenant": "Other tenant role"
     },
     "assignedRoleDepartmentScoped": "Department scope applies",
@@ -4798,7 +4807,7 @@
       "loading": "Loading filter options…"
     },
     "knowledge": {
-      "membershipUnknown": "Your tenant could not be confirmed. Refresh the page and reopen the creation form."
+      "membershipUnknown": "Your account could not be confirmed. Refresh the page and reopen the creation form."
     },
     "visibility": {
       "title": "Visibility",
@@ -4809,6 +4818,7 @@
       "ownerOnly": "Only the owner can see this application",
       "noOrdinary": "No ordinary people, departments or user groups currently have visibility.",
       "adminHint": "Platform super administrators and this tenant’s administrators have separate implicit management access, which is excluded from this ordinary visibility scope.",
+      "adminHintSingle": "Platform administrators have separate implicit management access, which is excluded from this ordinary visibility scope.",
       "checkedAt": "Checked at:",
       "user": "Person",
       "department": "Department",
@@ -4826,7 +4836,7 @@
     "invalid_deleted": "Deleted",
     "invalid_legacy": "Missing historical reference",
     "invalid_missing": "Referenced resource does not exist",
-    "invalid_scope": "Unavailable to the current tenant",
+    "invalid_scope": "Currently unavailable",
     "deleting": "Deletion in progress"
   },
   "accountIdentity": {
@@ -4865,7 +4875,7 @@
     "accountCopied": "Account copied",
     "copyFailed": "Could not copy. Select and copy the account manually."
   },
-  "organization.searchPlaceholder": "Search department or member names",
+  "organization.searchPlaceholder": "Search departments, nicknames, or accounts",
   "organization.members": "Members",
   "organization.partialBasicSave": "The parent department was updated. Other settings were not saved. Try again.",
   "organization.archiveConfirm": "Archive this department? Select Show archived to restore it later.",
@@ -4895,7 +4905,7 @@
   "organization.trafficLoadFailed": "Unable to load traffic control. Try again.",
   "organization.partialSave": "Basic settings were saved. Traffic control was not saved. Try again.",
   "organization.clearSearch": "Clear search",
-  "organization.noResults": "No results",
+  "organization.noResults": "No matches found. Try a different keyword.",
   "oauth2": {
     "scopes": {
       "openid": "Read your basic identity identifier (OpenID)",

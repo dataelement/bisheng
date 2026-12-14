@@ -18,6 +18,8 @@ interface FilterByAppProps {
     onChange: (value: string[]) => void;
 }
 const PAGE_SIZE = 10;
+// Outlives the component, so a selection restored after navigating back keeps its name.
+const knownApps = new Map<string, AppOption>();
 function mapApps(data: AppResource[]): AppOption[] {
     return data.flatMap(item => item.id == null || item.id === '' ? [] : [{ label: String(item.name ?? item.id), value: String(item.id) }]);
 }
@@ -27,11 +29,13 @@ export function FilterByApp({ value, placeholder, onChange }: FilterByAppProps) 
     const labels = useSelectLabels();
     const { apps, loadApps, loadMoreApps } = useApps();
     const label = placeholder ?? t('log.appName');
+    apps.forEach(app => knownApps.set(app.value, app));
+    const options = [...apps, ...value.filter(v => !apps.some(app => app.value === v)).flatMap(v => knownApps.get(v) ?? [])];
     useEffect(() => { void loadApps(''); }, [loadApps]);
 
     return <Select {...labels} multiple showSearch filterOption={false}
         className="w-[200px]" panelClassName="max-w-[320px]"
-        value={value} options={apps} placeholder={label} aria-label={label}
+        value={value} options={options} placeholder={label} aria-label={label}
         onChange={values => onChange(values.map(String))}
         onSearch={loadApps} onLoadMore={loadMoreApps} />;
 }

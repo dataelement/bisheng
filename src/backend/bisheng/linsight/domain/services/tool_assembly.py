@@ -469,12 +469,12 @@ class _DeferredWorkspaceExecutor:
     def __setattr__(self, name: str, value: Any) -> None:
         setattr(self._inner, name, value)
 
-    async def arun(self, code: str) -> Any:
+    async def arun(self, code: str, **options: Any) -> Any:
         await self._prepare()
         inner_arun = getattr(self._inner, "arun", None)
         if inner_arun is None:
-            return await asyncio.to_thread(self._inner.run, code)
-        return await inner_arun(code)
+            return await asyncio.to_thread(self._inner.run, code, **options)
+        return await inner_arun(code, **options)
 
     def run(self, code: str) -> Any:
         # The unified runtime drives tools with ``ainvoke``, which reaches ``arun``.

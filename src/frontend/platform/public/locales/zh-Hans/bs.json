@@ -303,6 +303,10 @@
     "forBestExperience": "为了您的良好体验，请在 PC 端访问该网站",
     "onlineDocumentation": "在线文档",
     "changePwd": "修改密码",
+    "setupGuide": "新手配置",
+    "systemCheck": "系统自检",
+    "setupUnfinished": "未完成",
+    "checkRunning": "进行中",
     "noAdminConsoleAccess": "当前用户没有访问管理后台的权限",
     "dshDesktop": "客户端"
   },
@@ -424,6 +428,7 @@
     "roleEditTitle": "编辑角色",
     "roleCreateTitle": "新建角色",
     "roleScopeHint": "部门范围与角色类型分别设置；全部部门不代表跨租户共享。指定部门按业务归属校验。",
+    "roleScopeHintSingle": "选择全部部门表示不限定部门范围；指定部门按业务归属校验。",
     "treeDepartmentSelectPlaceholder": "请选择部门（树状展开）",
     "treeDepartmentSelectEmpty": "暂无部门数据，请先在组织与成员中维护架构。",
     "menuPermissionSection": "菜单权限",
@@ -1094,6 +1099,7 @@
     "submit": "提交",
     "workstationEntry": "灵思入口",
     "menuDisplayName": "菜单显示名称",
+    "sidebarTitle": "侧边栏标题",
     "menuNameTooLong": "最多4个中文字符或8个英文字符；混合输入按相同宽度限制。",
     "iconUpload": "图标上传",
     "sidebarIcon": "左侧边栏图标",
@@ -1205,13 +1211,12 @@
       "modelRequired": "模型不能为空",
       "modelDuplicate": "模型不能重复",
       "modelNameDuplicate": "显示名称不能重复",
-      "required": "不可为空",
-      "taskModeNameRequired": "深度研究展示名称不能为空"
+      "required": "不可为空"
     },
     "webSearchPrompt": "# 以下内容是基于用户发送的消息的搜索结果:\n{search_results}\n在我给你的搜索结果中，每个结果都是[webpage X begin]...[webpage X end]格式的，X代表每篇文章的数字索引。请在适当的情况下在句子末尾引用上下文。请按照引用编号[citation:X]的格式在答案中对应部分引用上下文。如果一句话源自多个上下文，请列出所有相关的引用编号，例如:cite[3]:cite[5]，切记不要将引用集中在最后返回引用编号，而是在答案对应部分列出。\n在回答时，请注意以下几点：\n- 今天是{cur_date}。\n- 并非搜索结果的所有内容都与用户的问题密切相关，你需要结合问题，对搜索结果进行甄别、筛选。\n- 对于列举类的问题（如列举所有航班信息），尽量将答案控制在10个要点以内，并告诉用户可以查看搜索来源、获得完整信息。优先提供信息完整、最相关的列举项；如非必要，不要主动告诉用户搜索结果未提供的内容。\n- 对于创作类的问题（如写论文），请务必在正文的段落中引用对应的参考编号，例如:cite[3]:cite[5]，不能只在文章末尾引用。你需要解读并概括用户的题目要求，选择合适的格式，充分利用搜索结果并抽取重要信息，生成符合用户要求、极具思想深度、富有创造力与专业性的答案。你的创作篇幅需要尽可能延长，对于每一个要点的论述要推测用户的意图，给出尽可能多角度的回答要点，且务必信息量大、论述详尽。\n- 如果回答很长，请尽量结构化、分段落总结。如果需要分点作答，尽量控制在5个点以内，并合并相关的内容。\n- 对于客观类的问答，如果问题的答案非常简短，可以适当补充一到两句相关信息，以丰富内容。\n- 你需要根据用户要求和回答内容选择合适、美观的回答格式，确保可读性强。\n- 你的回答应该综合多个相关网页来回答，不能重复引用一个网页。\n- 除非用户要求，否则你回答的语言需要和用户提问的语言保持一致。\n\n# 用户消息为：\n{question}",
     "internationalization": "你是一个知识库问答助手：\n1. 按照用户使用的语言回答问题，并且答案要严谨专业。\n2. 你需要依据以下【参考文本】中的内容来回答，当【参考文本】中有明确与用户问题相关的内容时才进行回答，不可根据自己的知识来回答。若相关内容中包含图片内容的，请直接输出图片源文件，若占位符（例如：`![image](路径/IMAGE_1.png)`），回答时请保留这些占位符，不要修改或删除。\n3. 如果文档中包含表格，请不要做任何修改，或返回表格格式的markdown。\n4. 由于【参考文本】可能包含多个来自不同信息源的信息，所以根据这些不同的信息源可能得出有差异甚至冲突的答案，当发现这种情况时，这些答案都列举出来；如果没有冲突或差异，则只需要给出一个最终结果。\n5. 若【参考文本】中内容与用户问题不相关则回复“没有找到相关内容”。\n\n# 参考文本\n{retrieved_file_content}\n\n# 用户问题\n{question}",
-    "taskModeName": "深度研究展示名称",
     "taskModeInputPlaceholder": "深度研究输入框提示语",
+    "taskModeInputPlaceholderHint": "请输入你的任务目标，交给$t(chatConfig.taskModeFullName)完成",
     "taskModeFullName": "深度研究",
     "blindOverwriteTitle": "确认保存为当前配置？",
     "blindOverwriteDesc": "当前页面展示的是默认配置，未读取到已保存的工作台配置。若此前已有配置，保存将把它整体覆盖为默认值。建议先刷新页面确认，再决定是否保存。",
@@ -1420,7 +1425,7 @@
     "availableTools": "可用工具",
     "addTool": "添加工具",
     "showInComposer": "展示在输入框",
-    "showInComposerHint": "配置的知识空间会自动带入用户的新会话。不勾选「展示在输入框」的知识空间仍会被使用，只是输入框里不显示它。",
+    "showInComposerHint": "新会话会默认选中这些知识空间。取消「展示在输入框」只是不显示，仍会检索。",
     "toolUsage": {
       "title": "使用方式",
       "optional": "用户自选",
@@ -1464,7 +1469,6 @@
     "departmentKnowledgeSpaceCreatedEmpty": "暂无已创建的部门知识空间",
     "departmentKnowledgeSpaceDepartmentLabel": "所属部门",
     "knowledgeSpaceContentSecurityDesc": "对知识空间文件解析结果进行敏感词审查，命中后阻止写入向量库。",
-    "configureOrgKbs": "配置默认知识空间",
     "knowledgeBaseCol": "知识空间",
     "noOrgKbConfigured": "暂未配置默认知识空间",
     "pickFromRight": "请在右侧全部知识空间中选择",
@@ -1702,6 +1706,7 @@
       "appSecretDelete": "删除应用环境变量",
       "appSecretRebuild": "确认重建应用实例",
       "update_sandbox_conf": "修改沙箱配置",
+      "system_selfcheck": "系统自检",
       "link_file_version": "关联文件版本",
       "set_primary_version": "设置文件主版本",
       "delete_file_version": "删除历史文件版本",
@@ -1734,7 +1739,7 @@
       "openApiPatDelete": "用户删除自身个人令牌",
       "openApiPatRevokeHolder": "按持有人撤销个人令牌",
       "openApiPatTenantMigrate": "账号迁租户时撤销个人令牌",
-      "openApiPatSettingsUpdate": "修改个人令牌租户策略",
+      "openApiPatSettingsUpdate": "修改个人令牌策略",
       "llmSystemConfigUpdate": "修改默认及系统模型配置",
       "unknown": "未知操作",
       "updateSystemSettings": "修改系统配置",
@@ -2046,6 +2051,7 @@
     },
     "scope": {
       "summary": "当前范围：{{tenant}}，{{organization}}",
+      "summarySingle": "当前范围：{{organization}}",
       "allTenants": "全部租户",
       "tenant": "租户「{{name}}」",
       "allOrganizations": "全部组织",
@@ -2139,8 +2145,8 @@
     "restoreSystemDefault": "恢复系统默认",
     "systemDefault": "系统默认",
     "guestWarnAdmin": "此人是管理员。访客将拥有与该管理员相同的权限。",
-    "guestWarnDefaultNotInTenant": "系统默认人不属于当前租户，请指定一个人",
-    "guestWarnOperatorInactive": "此人已不可用于当前租户，请指定其他人",
+    "guestWarnDefaultNotInTenant": "系统默认人当前不可用，请指定一个人",
+    "guestWarnOperatorInactive": "此人当前不可用，请指定其他人",
     "guestLinkDisabled": "本应用已关闭免登录访问",
     "guestSaved": "已保存",
     "guestSelectOperator": "请选择运行身份",
@@ -2309,8 +2315,8 @@
       "example_continue_tab": "继续工作流 · cURL",
       "example_curl_tab": "首次调用 · cURL",
       "example_delegate": "员工门户：密钥勾选 delegate，除 API Key 外必须传 X-On-Behalf-Of（允许代表的平台用户 ID，如 123）。使用该用户的权限，新资源及持久化会话归该用户；不传此头会报错。",
-      "example_external": "外部网站 / 客服：密钥不勾选 delegate，传 API Key + X-End-User（如 customer-001）。会话按外部用户隔离；同租户、同服务账号其他密钥传相同标识可访问同一会话分区。资源权限仍属于服务账号，新资源归配置的归属人。",
-      "example_service": "定时任务 / 系统集成：密钥不勾选 delegate，只传 API Key，按服务账号权限执行。新资源归配置的归属人；持久化会话在同租户、同服务账号的有效密钥间共享，与传了 X-End-User 的会话隔离。",
+      "example_external": "外部网站 / 客服：密钥不勾选 delegate，传 API Key + X-End-User（如 customer-001）。会话按外部用户隔离；同一服务账号的其他密钥传相同标识可访问同一会话分区。资源权限仍属于服务账号，新资源归配置的归属人。",
+      "example_service": "定时任务 / 系统集成：密钥不勾选 delegate，只传 API Key，按服务账号权限执行。新资源归配置的归属人；持久化会话在同一服务账号的有效密钥间共享，与传了 X-End-User 的会话隔离。",
       "example_stop_tab": "停止工作流 · cURL",
       "examples_setup": "每次请求必传 API Key，所需权限位：{{scope}}。先将环境变量 KNOWLEDGE_API_KEY 设置为实际密钥；两个身份头只能选一个，均放在 Headers 中。",
       "external_title": "外部用户",
@@ -3237,6 +3243,7 @@
       "choose": "请先在右上角选择管理租户",
       "hint": "选择查看和创建服务账号的租户，不改变已有账号的归属。此选择与其他管理页面共享。",
       "changed": "管理租户已变化。请刷新后重新确认操作，原请求不会自动重试。",
+      "changedSingle": "管理范围已变化。请刷新后重新确认操作，原请求不会自动重试。",
       "refresh": "刷新"
     }
   },
@@ -3816,7 +3823,7 @@
       "allUsers": "全部用户",
       "selectedUser": "用户 #{{id}}",
       "userLoadError": "用户列表加载失败，请重试。",
-      "noUsers": "没有匹配的租户用户，请调整搜索条件。",
+      "noUsers": "没有匹配的用户，请调整搜索条件。",
       "advancedFilters": "高级筛选",
       "resetFilters": "重置筛选",
       "selectModel": "选择模型",
@@ -4600,7 +4607,7 @@
       "creditUnit": "积分",
       "saved": "分配已保存",
       "partialFailure": "以下对象没有保存成功，其余已保存：",
-      "groupInvalid": "用户组不存在或不属于当前租户",
+      "groupInvalid": "用户组不存在或已失效",
       "discardTitle": "放弃未保存的改动？",
       "discardDesc": "关闭后，这次填写的内容不会保存。",
       "discard": "放弃",
@@ -4641,11 +4648,13 @@
     "searchMember": "搜索用户名称或 ID",
     "foreignMembershipPolicyHint": "跨租户兼属仅保留组织关系，不在此部门授予角色、菜单或配额。",
     "personRoleBindingHint": "角色授予人员后，在同租户的各部门共同生效；从任一部门移除角色授权，其他部门也会同步生效。",
+    "personRoleBindingHintSingle": "角色授予人员后，在其所属的各部门共同生效；从任一部门移除角色授权，其他部门也会同步生效。",
     "otherAssignedRoles": "其他已授予角色",
     "retainedRolesHint": "以下角色已授予，但不能在当前范围重新分配。修改昵称或用户组会保留这些授权；移除将在保存后生效。",
     "assignedRoleScope": {
       "global": "全局角色",
       "tenant": "当前租户角色",
+      "tenantSingle": "自定义角色",
       "other_tenant": "其他租户角色"
     },
     "assignedRoleDepartmentScoped": "限定部门范围",
@@ -4743,7 +4752,7 @@
       "loading": "正在加载筛选选项…"
     },
     "knowledge": {
-      "membershipUnknown": "暂时无法确认所属租户，请刷新页面后重新打开新建表单。"
+      "membershipUnknown": "暂时无法确认账号归属，请刷新页面后重新打开新建表单。"
     },
     "visibility": {
       "title": "可见范围",
@@ -4754,6 +4763,7 @@
       "ownerOnly": "仅负责人可见",
       "noOrdinary": "当前没有可见的普通人员、部门或用户组。",
       "adminHint": "平台超管和本租户管理员另有隐含管理访问资格，不计入此处的普通可见范围。",
+      "adminHintSingle": "平台管理员另有隐含管理访问资格，不计入此处的普通可见范围。",
       "checkedAt": "查询时间：",
       "user": "人员",
       "department": "部门",
@@ -4771,7 +4781,7 @@
     "invalid_deleted": "已删除",
     "invalid_legacy": "历史引用已失效",
     "invalid_missing": "引用的资源不存在",
-    "invalid_scope": "当前租户不可用",
+    "invalid_scope": "当前不可用",
     "deleting": "正在删除"
   },
   "accountIdentity": {
@@ -4810,7 +4820,7 @@
     "accountCopied": "账号已复制",
     "copyFailed": "复制失败，请手动选中账号复制。"
   },
-  "organization.searchPlaceholder": "搜索部门或成员名称",
+  "organization.searchPlaceholder": "搜索部门、昵称或账号",
   "organization.members": "成员",
   "organization.partialBasicSave": "上级部门已更新，其他设置尚未保存，请重试。",
   "organization.archiveConfirm": "确认归档该部门？归档后可通过“显示已归档”恢复。",
@@ -4840,7 +4850,7 @@
   "organization.trafficLoadFailed": "流量控制加载失败，请重试。",
   "organization.partialSave": "基本设置已保存，流量控制尚未保存，请重试。",
   "organization.clearSearch": "清空搜索",
-  "organization.noResults": "暂无结果",
+  "organization.noResults": "没有找到匹配的内容，换个关键词试试",
   "oauth2": {
     "scopes": {
       "openid": "读取您的基本身份标识（OpenID）",

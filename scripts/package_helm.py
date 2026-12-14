@@ -71,6 +71,10 @@ def validate(image_set, catalog_raw, catalog_lock, *, version):
         or image_set.get("gateway_sql_contract") != "2.0.0"
     ):
         raise ValueError("image_set_contract_mismatch")
+    if image_set.get("execution_trust_model") != "trusted-code":
+        raise ValueError("image_set_execution_trust_model_mismatch")
+    if image_set.get("runtime_catalog_registry") not in {"cr", "dockerhub"}:
+        raise ValueError("image_set_runtime_catalog_registry_invalid")
     images = image_set.get("images", {})
     required = set(IMAGE_PATHS) | RUNTIME_IMAGES
     if not isinstance(images, dict) or not required <= images.keys():
@@ -94,6 +98,9 @@ def validate(image_set, catalog_raw, catalog_lock, *, version):
         or catalog_lock.get("catalog_sha256") != hashlib.sha256(catalog_raw).hexdigest()
     ):
         raise ValueError("catalog_lock_mismatch")
+    for name in ("backend", "worker", "linsight", "beat"):
+        if images[name].get("runtime_catalog_sha256") != catalog_lock["catalog_sha256"]:
+            raise ValueError("backend_embedded_catalog_mismatch")
     catalog = json.loads(catalog_raw)
     profile_schema = json.loads(
         (ROOT / "docker/helm/bisheng/files/runtime-profile.schema.json").read_text()
@@ -219,6 +226,9 @@ def package(
             shutil.copyfile(ROOT / relative, destination)
         target = stage / "docker/helm/bisheng"
         values = yaml.safe_load((target / "values.yaml").read_text())
+        values["config"]["runtimeCatalogRegistry"] = image_set[
+            "runtime_catalog_registry"
+        ]
         for name, path in IMAGE_PATHS.items():
             cursor = values
             for key in path:
@@ -228,10 +238,6 @@ def package(
         for name in RUNTIME_IMAGES:
             values["runtime"]["images"][name] = images[name]["reference"]
         (target / "values.yaml").write_text(yaml.safe_dump(values, sort_keys=False))
-        bundled = target / "files/runtime-catalog"
-        bundled.mkdir(parents=True)
-        (bundled / "catalog.json").write_bytes(raw)
-        (bundled / "catalog.lock.json").write_text(json.dumps(lock, indent=2) + "\n")
         (target / "files/image-set.json").write_text(
             json.dumps(image_set, indent=2) + "\n"
         )

@@ -1031,7 +1031,11 @@ async def _start_direct(
         _spawn_title(request, data, login_user, conversation)
     if negotiated:
         return _json(result, conversation_id)
-    return StreamingResponse(_legacy_direct_stream(svc, ctx, question.id, data, projector, persisted), media_type=_SSE)
+    return StreamingResponse(
+        _legacy_direct_stream(svc, ctx, question.id, data, projector, persisted),
+        media_type=_SSE,
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 # --------------------------------------------------------------------------- #
@@ -1197,8 +1201,11 @@ async def _legacy_direct_stream(
             is_bot=False,
         )
         async for event in follow_run_events(svc, cid):
-            if event.get("type") == HEARTBEAT_TYPE or event.get("run_id") != ctx.run_id:
-                # Heartbeats, and what is left on the Stream of the run before this one.
+            if event.get("type") == HEARTBEAT_TYPE:
+                yield ": heartbeat\n\n"
+                continue
+            if event.get("run_id") != ctx.run_id:
+                # Frames left on the Stream of the run before this one.
                 continue
             for frame in translator.feed(event):
                 yield frame

@@ -85,9 +85,11 @@ class AssistantReferenceSourceRepository:
             row = (await session.execute(query)).one_or_none()
         if row is None or row.status != ShareLinkStatusEnum.ACTIVE:
             raise UnAuthorizedError()
-        if row.resource_type == ResourceTypeEnum.ASSISTANT:
-            matched = str(row.resource_id) == assistant_id
-        elif row.resource_type == ResourceTypeEnum.WORKBENCH_CHAT:
+        if row.resource_type == ResourceTypeEnum.ASSISTANT and str(row.resource_id) == assistant_id:
+            matched = True
+        elif row.resource_type in {ResourceTypeEnum.ASSISTANT, ResourceTypeEnum.WORKBENCH_CHAT}:
+            # Assistant chat shares store the chat_id under ASSISTANT (see
+            # token_matches_session); bind them through the same real session.
             conversation_query = select(
                 MessageSession.tenant_id,
                 MessageSession.flow_id,

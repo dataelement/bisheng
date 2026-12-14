@@ -198,7 +198,7 @@ fi
 # Runtime identities are installation-specific and stable across retries/upgrades.
 case ",$(env_get "$ENV_FILE" COMPOSE_PROFILES)," in
   *,app-runtime,*)
-    for key in BISHENG_RUNTIME_MANAGER_SECRET BISHENG_RUNTIME_CONTROL_SECRET BISHENG_RUNTIME_ENTRY_SECRET BISHENG_RUNTIME_EGRESS_SECRET BISHENG_APP_PROXY_HMAC_SECRET BISHENG_APP_OBO_SECRET BISHENG_RUNTIME_HOST_ISOLATION_SECRET; do
+    for key in BISHENG_RUNTIME_MANAGER_SECRET BISHENG_RUNTIME_CONTROL_SECRET BISHENG_RUNTIME_ENTRY_SECRET BISHENG_RUNTIME_EGRESS_SECRET BISHENG_APP_PROXY_HMAC_SECRET BISHENG_APP_OBO_SECRET; do
       if [[ -z "$(env_get "$ENV_FILE" "$key")" ]]; then
         env_set "$ENV_FILE" "$key" "$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
       fi
@@ -339,6 +339,30 @@ else
     [[ -z $native_image ]] || credential_pull_image "$native_image" || die '配套镜像不可用，未修改账号'
   done <<< "$image_list"
 fi
+case ",$(env_get "$ENV_FILE" COMPOSE_PROFILES)," in
+  *,app-runtime,*)
+    runtime_platform=$(docker info --format '{{.OSType}}/{{.Architecture}}') || die '无法读取运行节点架构'
+    case "$runtime_platform" in
+      linux/aarch64|linux/arm64) runtime_platform=linux/arm64 ;;
+      linux/x86_64|linux/amd64) runtime_platform=linux/amd64 ;;
+      *) die 'Vibe 仅支持 Linux amd64/arm64 节点' ;;
+    esac
+    runtime_registry=$(env_get "$ENV_FILE" BISHENG_RUNTIME_CATALOG_REGISTRY)
+    runtime_registry=${runtime_registry:-cr}
+    runtime_images=$(docker run --rm --network none --read-only --cap-drop ALL -e "BISHENG_RUNTIME_CATALOG_REGISTRY=$runtime_registry" --entrypoint python "$image" \
+      -m bisheng.app_runtime.domain.schemas.runtime_catalog --images-for-platform "$runtime_platform") \
+      || die '配套后端镜像缺少有效的内置 Vibe 环境'
+    [[ -n "$runtime_images" ]] || die '内置 Vibe 镜像清单为空'
+    while read -r runtime_reference runtime_identity; do
+      [[ -n "$runtime_reference" && -n "$runtime_identity" ]] || die '内置 Vibe 镜像清单格式错误'
+      if ! docker image inspect "$runtime_identity" >/dev/null 2>&1; then
+        credential_pull_image "$runtime_reference" || die "Vibe 镜像缺失：$runtime_reference"
+      fi
+      [[ $(docker image inspect --format '{{.Id}}' "$runtime_identity") == "$runtime_identity" ]] \
+        || die 'Vibe 镜像内容与发行环境不匹配'
+    done <<< "$runtime_images"
+    ;;
+esac
 credential_sealed_migration_run
 if [[ $credential_es_defer_rotation = true ]]; then credential_rotation_select; fi
 if [[ -n ${credential_rotation_manifest:-}${credential_rotation_session:-} ]]; then

@@ -389,7 +389,7 @@ async def test_existing_workstation_and_worker_keep_migrated_original_ids_withou
     )
     token = set_current_permission_actor(None)
     try:
-        assert await task._resolve_allowed_knowledge_ids(session) == {"1", "2"}
+        assert {kb.id for kb in await task._resolve_user_knowledge_bases(session)} == {1, 2}
     finally:
         reset_current_permission_actor(token)
     admission.fga.batch_check.assert_not_awaited()

@@ -271,9 +271,11 @@ class BaseExecutor(ABC):
         """
         raise NotImplementedError()
 
-    def _execute_in_dir(self, code: str, dir_path: str, lang: str) -> tuple[int, str, str]:
+    def _execute_in_dir(
+        self, code: str, dir_path: str, lang: str, timeout: float | None = None
+    ) -> tuple[int, str, str]:
         """The ``execute_code`` call of ``run_with_dir``; executors with per-instance run state override it."""
-        return self.execute_code(code, work_dir=dir_path, lang=lang)
+        return self.execute_code(code, work_dir=dir_path, lang=lang, timeout=timeout)
 
     @staticmethod
     def _snapshot_files(dir_path: str) -> dict[str, tuple[float, int]]:
@@ -328,14 +330,24 @@ class BaseExecutor(ABC):
             moved.append((rel, os.path.relpath(dst, dir_path)))
         return moved
 
-    def run_with_dir(self, code: str, dir_path: str, lang: str) -> tuple[int, str, list]:
+    def run_with_dir(self, code: str, dir_path: str, lang: str, timeout: float | None = None) -> tuple[int, str, list]:
         """Run ``code`` under ``dir_path`` and return logs plus this run's files."""
         pre_snapshot = self._snapshot_files(dir_path)
-        exitcode, logs, _ = self._execute_in_dir(code, dir_path, lang)
+        if timeout is None:
+            exitcode, logs, _ = self._execute_in_dir(code, dir_path, lang)
+        else:
+            exitcode, logs, _ = self._execute_in_dir(code, dir_path, lang, timeout=timeout)
         file_list = []
         if exitcode != 0:
             return exitcode, logs, file_list
 
+        logs, file_list = self._deliver_files(dir_path, pre_snapshot, logs)
+        if self.local_sync_path and os.path.exists(self.local_sync_path):
+            files_info = list(os.scandir(dir_path))
+            self.sync_files_to_local(files_info, dir_path)
+        return exitcode, logs, file_list
+
+    def _deliver_files(self, dir_path: str, pre_snapshot: dict, logs: str) -> tuple[str, list]:
         post_snapshot = self._snapshot_files(dir_path)
         created = [rel for rel in post_snapshot if rel not in pre_snapshot]
         modified = [rel for rel, meta in post_snapshot.items() if rel in pre_snapshot and pre_snapshot[rel] != meta]
@@ -347,11 +359,7 @@ class BaseExecutor(ABC):
         touched.extend(modified)
         logs += self.relocation_advisory(moved)
 
-        file_list = self._publish_generated_files(dir_path, touched)
-        if self.local_sync_path and os.path.exists(self.local_sync_path):
-            files_info = list(os.scandir(dir_path))
-            self.sync_files_to_local(files_info, dir_path)
-        return exitcode, logs, file_list
+        return logs, self._publish_generated_files(dir_path, touched)
 
     def _publish_generated_files(self, dir_path: str, touched: list[str]) -> list[str]:
         """Publish a successful run's changed files to its caller's storage."""

@@ -312,9 +312,10 @@ class WorkflowConf(BaseModel):
     code_node_enabled: bool = Field(
         default=False,
         description=(
-            "Whether workflows may run their Code node. Off unless an operator turns it on. "
-            "User code is not executed in this process: the backend-host local executor is rejected, "
-            "and a run uses only a configured external container or e2b interpreter."
+            "Whether workflows may run their Code node. Off when the key is absent; fresh installs "
+            "ship it on via initdb_config.yaml. User code does not run in this process: it runs "
+            "through the built-in code interpreter's configured type (local, container or e2b). "
+            "With type=local the code runs on the backend host in a child process."
         ),
     )
 
@@ -874,6 +875,21 @@ class VersionManagementConf(BaseModel):
     )
 
 
+class AgentKnowledgeSearchConf(BaseModel):
+    """Workstation agent knowledge search (F002, both daily and deep-research runs)."""
+
+    default_top_k: int = Field(default=10, ge=1, description="Chunks returned when the agent names no top_k")
+    max_top_k: int = Field(default=50, ge=1, description="Upper bound for a top_k the agent asks for")
+    rerank_candidate_size: int = Field(default=50, ge=1, description="Merged chunks sent to the rerank model")
+    tag_list_limit: int = Field(default=100, ge=1, description="Tags listed per knowledge base in the tool description")
+
+    @model_validator(mode="after")
+    def validate(self):
+        if self.default_top_k > self.max_top_k:
+            raise ValueError("default_top_k must be <= max_top_k")
+        return self
+
+
 class KnowledgeConf(BaseModel):
     """Knowledge Configure"""
 
@@ -886,6 +902,10 @@ class KnowledgeConf(BaseModel):
     version_management: VersionManagementConf = Field(
         default_factory=VersionManagementConf,
         description="Version Management Configure",
+    )
+    agent_search: AgentKnowledgeSearchConf = Field(
+        default_factory=AgentKnowledgeSearchConf,
+        description="Workstation agent knowledge search",
     )
 
     @property
@@ -922,6 +942,13 @@ class IntelligenceCenterConf(BaseModel):
     information_subscription_auto_unsubscribe_enabled: bool = Field(default=True)
     information_knowledge_delivery_enabled: bool = Field(default=True)
     information_business_timezone: str = Field(default="Asia/Shanghai")
+    setup_guide_url: str = Field(
+        default="https://dataelem.feishu.cn/wiki/BWSMwdc2Ciwif4kfe5HcyGHgn3b#share-KqRwd00liojd8WxAbMeclj1onsd",
+        description="Setup guide shown to system admins while the key is missing; empty hides the guide",
+    )
+
+    def is_configured(self) -> bool:
+        return bool(self.api_key and self.base_url)
 
     @field_validator("information_business_timezone")
     @classmethod

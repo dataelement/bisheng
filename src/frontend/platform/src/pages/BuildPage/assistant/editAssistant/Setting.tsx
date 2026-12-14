@@ -45,7 +45,7 @@ export default function Setting() {
       <Accordion type="multiple" className="w-full">
         {/* Basic configuration */}
         <AccordionItem value="item-1">
-          <AccordionTrigger>
+          <AccordionTrigger data-testid="assistant-model-section">
             <span>{t("build.modelConfiguration")}</span>
           </AccordionTrigger>
           <AccordionContent className="py-2">
@@ -214,7 +214,7 @@ export default function Setting() {
       >
         {/* Tools */}
         <AccordionItem value="item-1">
-          <AccordionTrigger>
+          <AccordionTrigger data-testid="assistant-tool-section">
             <div className="flex flex-1 items-center justify-between">
               <span>{t("build.tools")}</span>
               <ToolsSheet
@@ -227,6 +227,7 @@ export default function Setting() {
               >
                 <Outlined.Plus
                   className="mr-2 text-primary hover:text-primary/80 dark:text-slate-50"
+                  data-testid="assistant-tool-add"
                   onClick={(e) => e.stopPropagation()}
                 ></Outlined.Plus>
               </ToolsSheet>
@@ -237,6 +238,7 @@ export default function Setting() {
               {assistantState.tool_list.map((tool) => (
                 <div
                   key={tool.id}
+                  data-testid="assistant-tool-row"
                   className="group mt-2 flex cursor-pointer items-center justify-between"
                 >
                   <div className="flex items-center gap-2">

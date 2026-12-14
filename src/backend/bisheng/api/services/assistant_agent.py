@@ -10,13 +10,14 @@ from langchain_core.language_models import BaseLanguageModel
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import ArgsSchema, BaseTool
-from langgraph.prebuilt import create_react_agent
+from langgraph.prebuilt import ToolNode, create_react_agent
 from loguru import logger
 from pydantic import Field, SkipValidation
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from bisheng.api.services import assistant_memory
 from bisheng.api.services.assistant_base import AssistantUtils
+from bisheng.api.services.assistant_tool_calls import call_assistant_tool
 from bisheng.assistant.application.execution_admission import AssistantExecutionAdmission
 from bisheng.citation.domain.schemas.citation_schema import CitationRegistryItemSchema
 from bisheng.citation.domain.services.citation_prompt_helper import (
@@ -545,7 +546,8 @@ class AssistantAgent(AssistantUtils):
             logger.info(f"Creating LangGraph agent with {len(self.tools)} tools, llm type: {type(self.llm)}")
             logger.info(f"LLM streaming capability: {getattr(self.llm, 'streaming', 'unknown')}")
 
-            self.agent = create_react_agent(self.llm, self.tools, prompt=prompt, checkpointer=False)
+            tools = ToolNode(self.tools, handle_tool_errors=False, awrap_tool_call=call_assistant_tool)
+            self.agent = create_react_agent(self.llm, tools, prompt=prompt, checkpointer=False)
             logger.info(f"LangGraph agent created: {type(self.agent)}")
 
             # areagentAdd Recursive Limit Configuration
@@ -660,7 +662,11 @@ class AssistantAgent(AssistantUtils):
                 else:
                     total_count += len(enc.encode(str(one.content)))
             if total_count > self.assistant.max_token:
-                return get_finally_message(new_messages[1:])
+                # Drop whole rounds: a tool result left without its tool_calls message is rejected by the model API.
+                rest = new_messages[1:]
+                while len(rest) > 1 and not isinstance(rest[0], HumanMessage):
+                    rest = rest[1:]
+                return get_finally_message(rest)
             return new_messages
 
         return get_finally_message(messages)

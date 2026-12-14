@@ -86,23 +86,23 @@ export function SandboxEndpointFields({
         />
       </div>
       <div>
-        <Button type="button" variant="outline" disabled={testing} onClick={onTest}>
+        <Button type="button" variant="outline" disabled={testing} onClick={onTest} data-testid="sandbox-test-connection">
           {testing ? t("sandboxTestRunning") : t("sandboxTestConnection")}
         </Button>
         {error ? (
-          <p role="alert" className="mt-2 text-sm text-destructive">
+          <p role="alert" className="mt-2 text-sm text-destructive" data-testid="sandbox-test-error">
             {error}
           </p>
         ) : null}
         {!testing && !error && tested && results.length === 0 ? (
-          <p role="status" className="mt-2 text-sm">
+          <p role="status" className="mt-2 text-sm" data-testid="sandbox-test-empty">
             {t("sandboxTestEmpty")}
           </p>
         ) : null}
         {results.length > 0 ? (
           <div className="mt-2">
             <p className="text-sm font-medium">{t("sandboxTestResult")}</p>
-            <ul className="mt-1 space-y-1 text-sm">
+            <ul className="mt-1 space-y-1 text-sm" data-testid="sandbox-test-results">
               {results.map((item) => (
                 <li key={item.url} className={item.status === "ok" ? undefined : "text-destructive"}>
                   {item.url} — {t(STATUS_KEYS[item.status] || "sandboxTestUnreachable")}

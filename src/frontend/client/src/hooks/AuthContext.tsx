@@ -24,6 +24,7 @@ import { useTranslation } from 'react-i18next';
 import { platformAuth } from '~/api/request';
 import store from '~/store';
 import { getPlatformAdminPanelUrl } from '~/utils/platformAdminUrl';
+import { redirectToOnboardingIfPending } from '~/utils/onboardingRedirect';
 import { LoadingIcon } from '~/components/ui/icon/Loading';
 
 const AuthContext = createContext<TAuthContext | undefined>(undefined);
@@ -180,6 +181,8 @@ const AuthContextProvider = ({
         const uid = String(userQuery.data.id ?? '');
         if (uid && localStorage.getItem('bs:auth-state') !== uid) {
           localStorage.setItem('bs:auth-state', uid);
+          // A changed sentinel marks a fresh login: check the first-run guide once.
+          void redirectToOnboardingIfPending(userQuery.data);
         }
       } catch { /* ignore storage errors */ }
     } else if (userQuery.isError) {

@@ -160,7 +160,9 @@ export type AuditFilterOptions = {
 const MULTI_TENANT_ONLY_MODULES = ['tenant']
 // ...and the action prefixes behind them (`tenant.mount` / `unmount` /
 // `disable` all describe attaching or detaching a CHILD tenant).
-const MULTI_TENANT_ONLY_ACTION_PREFIXES = ['tenant.']
+const MULTI_TENANT_ONLY_ACTION_PREFIXES = ['tenant.', 'open_api.pat.tenant_migrate']
+const isMultiTenantOnlyAction = (action: { value: string }) =>
+    MULTI_TENANT_ONLY_ACTION_PREFIXES.some((prefix) => action.value.startsWith(prefix))
 
 const filterMultiTenantOnly = <T extends { value: string }>(
     items: T[],
@@ -296,6 +298,7 @@ const legacyActions = [
     { name: 'log.eventTypeEnum.exportAuditLog', value: 'export_audit_log' },
     { name: 'log.eventTypeEnum.exportSessionLog', value: 'export_session_log' },
     { name: 'log.eventTypeEnum.exportChat', value: 'export_chat' },
+    { name: 'log.eventTypeEnum.system_selfcheck', value: 'system_selfcheck' },
 ];
 
 /**
@@ -345,6 +348,8 @@ const LEGACY_MODULE_ACTIONS: Record<string, string[]> = {
         'export_audit_log',
         'export_session_log',
         'export_chat',
+        // F001: the table cell looks the raw event type up, so the label key stays snake_case.
+        'system_selfcheck',
     ],
     dashboard: ['create_dashboard', 'update_dashboard', 'delete_dashboard'],
     subscription: ['create_channel', 'delete_channel'],
@@ -486,16 +491,17 @@ export async function getActionsApi({ multiTenantEnabled = true }: AuditFilterOp
     return filterMultiTenantOnly(
         actions,
         multiTenantEnabled,
-        (action) => MULTI_TENANT_ONLY_ACTION_PREFIXES.some((prefix) => action.value.startsWith(prefix)),
+        isMultiTenantOnlyAction,
     )
 }
 
 // 系统模块下操作行为
-export async function getActionsByModuleApi(moduleId: string) {
+export async function getActionsByModuleApi(moduleId: string, { multiTenantEnabled = true }: AuditFilterOptions = {}) {
     const legacy = LEGACY_MODULE_ACTIONS[moduleId]
     if (legacy) return actions.filter(a => legacy.includes(a.value))
     const prefix = V2_MODULE_PREFIX[moduleId]
-    return prefix ? actions.filter(a => a.value.startsWith(prefix)) : []
+    const moduleActions = prefix ? actions.filter(a => a.value.startsWith(prefix)) : []
+    return filterMultiTenantOnly(moduleActions, multiTenantEnabled, isMultiTenantOnlyAction)
 }
 
 // 应用数据标记列表

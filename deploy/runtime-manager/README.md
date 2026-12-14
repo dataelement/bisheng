@@ -1,5 +1,7 @@
 # Docker 宿主访问隔离（F054）
 
+> 3.2.0-beta1 的可信代码标准部署不安装本工具、不登记 descriptor、不读取隔离证明。本文仅保留为旧版本和运维可选工具的说明。曾安装的环境升级前须停止旧 timer；不要直接使用会停止应用的旧 --remove 路径。
+
 这是宿主上的 root oneshot/timer，独立于非 root 的 runtime-manager 容器。需要宿主 Python 3.11 与已安装的 `runtime_manager` 包（含 docker SDK、httpx）、可访问的 Engine API、明确的 iptables 或 nftables 后端；不需要 Docker CLI。**不得将此单元放进 manager 容器运行。**
 
 ## 安装顺序

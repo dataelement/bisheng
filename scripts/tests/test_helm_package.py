@@ -57,32 +57,54 @@ def artifacts():
     ).encode()
     lock = {
         "schema_version": 1,
-        "release": "3.1.0",
+        "release": "3.2.0-beta1",
         "catalog_sha256": hashlib.sha256(raw).hexdigest(),
     }
     image_set = {
         "schema_version": 1,
-        "release": "3.1.0",
+        "release": "3.2.0-beta1",
         "source_revision": source,
         "runtime_contract": 2,
+        "execution_trust_model": "trusted-code",
+        "runtime_catalog_registry": "cr",
         "gateway_sql_contract": "2.0.0",
         "images": images,
         "catalog_images": [ref],
     }
+    for name in ("backend", "worker", "linsight", "beat"):
+        images[name]["runtime_catalog_sha256"] = lock["catalog_sha256"]
     return image_set, raw, lock
 
 
 def test_complete_metadata_accepts_all_workloads_jobs_and_helpers():
     image_set, raw, lock = artifacts()
-    assert len(mod.validate(image_set, raw, lock, version="3.1.0")) == 20
+    assert len(mod.validate(image_set, raw, lock, version="3.2.0-beta1")) == 20
 
 
 @pytest.mark.parametrize(
     "change",
-    ["missing", "tag", "arch", "source", "contract", "hash", "material", "defaults"],
+    [
+        "missing",
+        "tag",
+        "arch",
+        "source",
+        "contract",
+        "hash",
+        "material",
+        "defaults",
+        "embedded",
+        "trust",
+        "registry",
+    ],
 )
 def test_incomplete_or_mixed_release_refused(change):
     image_set, raw, lock = artifacts()
+    if change == "embedded":
+        image_set["images"]["backend"]["runtime_catalog_sha256"] = "e" * 64
+    if change == "trust":
+        image_set.pop("execution_trust_model")
+    if change == "registry":
+        image_set["runtime_catalog_registry"] = "unknown"
     if change == "missing":
         del image_set["images"]["helper"]
     if change == "tag":
@@ -103,7 +125,7 @@ def test_incomplete_or_mixed_release_refused(change):
         raw = json.dumps(document).encode()
         lock["catalog_sha256"] = hashlib.sha256(raw).hexdigest()
     with pytest.raises(ValueError):
-        mod.validate(image_set, raw, lock, version="3.1.0")
+        mod.validate(image_set, raw, lock, version="3.2.0-beta1")
 
 
 def test_package_stages_locked_sources_and_catalog_without_image_build(
@@ -130,12 +152,13 @@ def test_package_stages_locked_sources_and_catalog_without_image_build(
     with tarfile.open(artifact) as archive:
         names = archive.getnames()
         assert "bisheng/files/image-set.json" in names
-        assert "bisheng/files/runtime-catalog/catalog.json" in names
+        assert not any("files/runtime-catalog" in name for name in names)
         assert any(
             name.startswith("bisheng/charts/runtime/") or "bisheng-app-runtime" in name
             for name in names
         )
         values = yaml.safe_load(archive.extractfile("bisheng/values.yaml").read())
+        assert values["config"]["runtimeCatalogRegistry"] == "cr"
         assert values["backend"]["image"]["digest"] == "sha256:" + "a" * 64
         assert (
             values["runtime"]["images"]["helper"]
