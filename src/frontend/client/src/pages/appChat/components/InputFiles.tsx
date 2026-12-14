@@ -181,19 +181,29 @@ const InputFiles = forwardRef(({ v, showVoice, accepts, disabled = false, size, 
         // sync with state) plus intra-batch dupes — the chat has no server-side
         // dedup. Scoped to the current turn since the list clears after send.
         //
-        // Keyed by RELATIVE PATH, not by name: a folder upload routinely carries
-        // several `summary.pdf` in different subdirectories, and a name-keyed set
-        // silently dropped all but the first — data loss with no message.
-        const seenPaths = new Set(filesRef.current.map((f) => f.relativePath || f.name));
+        // Keyed by relative path + size + last-modified, not by name: a folder
+        // upload routinely carries several `summary.pdf`, and a normal picker can
+        // return several different images all called `image.png`. A name-only key
+        // dropped the latter as duplicates. Re-selecting the exact same file
+        // (same path/size/mtime) is still blocked.
+        const fileDedupKey = (relativePath: string, file: File) =>
+            `${relativePath}::${file.size}::${file.lastModified}`;
+        const seenKeys = new Set(filesRef.current.map((f) => {
+            const path = f.relativePath || f.name;
+            const size = f.size ?? f.file?.size ?? '';
+            const lastModified = f.file?.lastModified ?? '';
+            return `${path}::${size}::${lastModified}`;
+        }));
         const existingMediaCount = filesRef.current.filter((f) => isMediaFileName(f.name)).length;
         let incomingMediaCount = 0;
         // Validate files based on file extensions
         selectedFiles.forEach((file) => {
             const relativePath = getFileRelativePath(file);
+            const dedupKey = fileDedupKey(relativePath, file);
             if (!checkFileType(file, accepts)) {
                 invalidTypeFiles.push(file);
                 return;
-            } else if (seenPaths.has(relativePath)) {
+            } else if (seenKeys.has(dedupKey)) {
                 duplicateFiles.push(file);
                 return;
             }
@@ -204,7 +214,7 @@ const InputFiles = forwardRef(({ v, showVoice, accepts, disabled = false, size, 
                 incomingMediaCount += 1;
             }
             if (file.size <= maxBytes) {
-                seenPaths.add(relativePath);
+                seenKeys.add(dedupKey);
                 validFiles.push({ id: generateUUID(6), file, relativePath });
             } else {
                 // Carry the limit that actually rejected this file: media and
