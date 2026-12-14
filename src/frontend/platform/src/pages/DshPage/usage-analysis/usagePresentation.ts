@@ -42,6 +42,14 @@ export function formatUsageAmount(value: number, metric: Metric, language?: stri
     return { amount: formatUsageNumber(value / divisor, language, digits), unit }
 }
 
+export function heatMetricDisplay(metric: UsageMetric, language?: string) {
+    if (metric === 'tokens') return { unit: 'unitToken', divisor: 1, format: token } as const
+    if (metric === 'active_submissions') return {
+        unit: 'unitRound', divisor: 1, format: (value: number) => formatUsageNumber(value, language, 0),
+    } as const
+    return { unit: 'minutes', divisor: 60, format: (value: number) => formatUsageNumber(value, language) } as const
+}
+
 export const number = (n: number) => n.toLocaleString('zh-CN', { maximumFractionDigits: 1 })
 export const token = (n: number) => n >= 1000000 ? (n / 1000000).toFixed(2) + 'M' :
     n >= 1000 ? (n / 1000).toFixed(1) + 'K' : String(n)
