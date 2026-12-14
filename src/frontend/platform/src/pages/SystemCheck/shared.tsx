@@ -8,6 +8,11 @@ import { formatDate } from "@/util/utils"
 
 export const NS = "selfcheck"
 
+/** Row look shared by the scope table and the setup steps, so both tabs read as one page. */
+export const LIST_FRAME = "rounded-xl border border-border-base"
+export const ROW_HEIGHT = "h-12"
+export const ROW_TONE = ["bg-bg-page", "bg-fill-1/60"] as const
+
 export const STATUS_TAG: Record<ProgressStatus, TagColor> = {
     pass: "success",
     fail: "danger",

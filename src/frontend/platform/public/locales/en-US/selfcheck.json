@@ -5,8 +5,6 @@
   "intro": "Checks whether the platform's settings and features work, then lists the problems to fix. The check runs in the background, so you can leave this page.",
   "loadFailed": "Could not load the system check. Refresh the page and try again.",
   "retry": "Retry",
-  "minutes": "about {{count}} min",
-  "itemCount": "{{count}} checks",
   "time": {
     "minSec": "{{m}} min {{s}} s",
     "hourMin": "{{h}} h {{m}} min"
@@ -23,6 +21,15 @@
     "notPassed": "{{count}} not passed"
   },
   "pick": {
+    "columns": {
+      "select": "Select",
+      "name": "Scope",
+      "covers": "What it covers",
+      "state": "Status",
+      "count": "Checks",
+      "minutes": "Est. minutes"
+    },
+    "basis": "Detected from",
     "requiredTag": "Always included",
     "requiredIntro": "Features that should work right after a fresh install: sign-in, models, knowledge, apps, workbench and the open API.",
     "optionalTitle": "Optional checks",
