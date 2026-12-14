@@ -612,3 +612,43 @@ def test_wrapper_is_a_script_a_runner_can_exec_without_knowing_main():
     script = build_code_node_wrapper(_MAIN, "main", {"x": 10, "y": 5}, nonce=_NONCE)
     _, stdout, _ = _ScriptRunner().execute_code(code=script)
     assert parse_code_node_result(stdout, _NONCE) == {"sum": 15, "x": 10}
+
+
+def test_boxd_backend_forwards_only_credentials_and_placement(monkeypatch: pytest.MonkeyPatch):
+    seen: dict = {}
+
+    class _Executor:
+        def execute_code(self, code=None, timeout=None, filename=None, work_dir=None, lang="python"):
+            return 0, _OK_LINE, ""
+
+        def close(self):
+            return None
+
+    def _build(kind, **kwargs):
+        seen["kind"] = kind
+        seen["kwargs"] = kwargs
+        return _Executor()
+
+    monkeypatch.setattr(
+        "bisheng.workflow.nodes.code.code_parse.load_code_interpreter_extra",
+        lambda: {
+            "type": "boxd",
+            "config": {
+                "boxd": {
+                    "api_key": "k",
+                    "region": "fra",
+                    "snapshot": "",
+                    "local_sync_path": "/tmp/session",
+                    "file_list": ["a"],
+                }
+            },
+        },
+    )
+    monkeypatch.setattr(
+        "bisheng_langchain.gpts.tools.code_interpreter.factory.build_code_executor",
+        _build,
+    )
+    parser = SandboxCodeParser(_MAIN)
+    assert parser.exec_method("main", x=1, y=2) == {"sum": 3, "x": 1}
+    assert seen["kind"] == "boxd"
+    assert seen["kwargs"] == {"minio": {}, "api_key": "k", "region": "fra", "keep_sandbox": False}

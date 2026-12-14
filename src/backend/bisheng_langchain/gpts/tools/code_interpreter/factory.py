@@ -1,10 +1,11 @@
-"""Build a local, container, or e2b code executor.
+"""Build a local, container, e2b or boxd code executor.
 
 Callers keep their own result shape. This module only selects the backend.
 """
 
 from bisheng.common.services.config_service import load_sandbox_conf
 from bisheng_langchain.gpts.tools.code_interpreter.base_executor import BaseExecutor
+from bisheng_langchain.gpts.tools.code_interpreter.boxd_executor import BoxdCodeExecutor
 from bisheng_langchain.gpts.tools.code_interpreter.container_executor import ContainerExecutor
 from bisheng_langchain.gpts.tools.code_interpreter.e2b_executor import E2bCodeExecutor
 from bisheng_langchain.gpts.tools.code_interpreter.local_executor import LocalExecutor
@@ -29,11 +30,11 @@ _CONTAINER_POOL_KEYS = (
     "sandbox_conf",
 )
 
-_KINDS = ("local", "container", "e2b")
+_KINDS = ("local", "container", "e2b", "boxd")
 
 
 def build_code_executor(kind: str, **kwargs) -> BaseExecutor:
-    """kind: local | container | e2b. Unknown kinds raise and do not fall through."""
+    """kind: local | container | e2b | boxd. Unknown kinds raise and do not fall through."""
     if kind not in _KINDS:
         raise ValueError(f"Unknown code interpreter type: {kind!r}")
     config = kwargs.pop("config", None) or {}
@@ -50,13 +51,15 @@ def build_code_executor(kind: str, **kwargs) -> BaseExecutor:
         return ContainerExecutor(**kwargs)
     if kind == "e2b":
         return E2bCodeExecutor(**kwargs)
+    if kind == "boxd":
+        return BoxdCodeExecutor(**kwargs)
     return LocalExecutor(**kwargs)
 
 
 def refresh_open_code_executors(tools) -> None:
     """Point open container executors at the current page config, in place.
 
-    Sticky sessions (keep_session) and local / e2b executors are left alone.
+    Sticky sessions (keep_session) and local / e2b / boxd executors are left alone.
     A live lease is released through ``_release`` before the address changes.
     """
     if not tools:

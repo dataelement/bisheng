@@ -157,7 +157,7 @@ def load_code_interpreter_extra() -> dict:
 
     Tool-row extra wins. An empty row falls back to the category extra, which is
     where the admin UI stores ``type``. ``t_gpts_tools.type`` is the category id,
-    not local/container/e2b.
+    not local/container/e2b/boxd.
     """
     from bisheng.tool.domain.models.gpts_tools import GptsToolsDao
     from bisheng.tool.domain.services.executor import ToolExecutor
@@ -337,6 +337,9 @@ class SandboxCodeParser(CodeParser):
             backend["keep_session"] = False
         elif kind == "e2b":
             backend = {key: backend[key] for key in ("api_key", "domain") if backend.get(key)}
+            backend["keep_sandbox"] = False
+        elif kind == "boxd":
+            backend = {key: backend[key] for key in ("api_key", "region", "snapshot") if backend.get(key)}
             backend["keep_sandbox"] = False
         from bisheng_langchain.gpts.tools.code_interpreter.factory import build_code_executor
 
