@@ -4810,7 +4810,7 @@
     "accountCopied": "账号已复制",
     "copyFailed": "复制失败，请手动选中账号复制。"
   },
-  "organization.searchPlaceholder": "搜索部门或成员名称",
+  "organization.searchPlaceholder": "搜索部门、昵称或账号",
   "organization.members": "成员",
   "organization.partialBasicSave": "上级部门已更新，其他设置尚未保存，请重试。",
   "organization.archiveConfirm": "确认归档该部门？归档后可通过“显示已归档”恢复。",
@@ -4840,7 +4840,7 @@
   "organization.trafficLoadFailed": "流量控制加载失败，请重试。",
   "organization.partialSave": "基本设置已保存，流量控制尚未保存，请重试。",
   "organization.clearSearch": "清空搜索",
-  "organization.noResults": "暂无结果",
+  "organization.noResults": "没有找到匹配的内容，换个关键词试试",
   "oauth2": {
     "scopes": {
       "openid": "读取您的基本身份标识（OpenID）",

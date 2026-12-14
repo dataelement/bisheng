@@ -4865,7 +4865,7 @@
     "accountCopied": "Account copied",
     "copyFailed": "Could not copy. Select and copy the account manually."
   },
-  "organization.searchPlaceholder": "Search department or member names",
+  "organization.searchPlaceholder": "Search departments, nicknames, or accounts",
   "organization.members": "Members",
   "organization.partialBasicSave": "The parent department was updated. Other settings were not saved. Try again.",
   "organization.archiveConfirm": "Archive this department? Select Show archived to restore it later.",
@@ -4895,7 +4895,7 @@
   "organization.trafficLoadFailed": "Unable to load traffic control. Try again.",
   "organization.partialSave": "Basic settings were saved. Traffic control was not saved. Try again.",
   "organization.clearSearch": "Clear search",
-  "organization.noResults": "No results",
+  "organization.noResults": "No matches found. Try a different keyword.",
   "oauth2": {
     "scopes": {
       "openid": "Read your basic identity identifier (OpenID)",

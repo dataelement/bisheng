@@ -32,3 +32,34 @@ it('retains rows after a failed next page and retries the same page', async () =
     await waitFor(() => expect(result.current.rows).toEqual(['Alice', 'Bob']));
     expect(fetchPage.mock.calls.map(call => call[1])).toEqual([1, 2, 2]);
 });
+
+it('retains rows across keyword edits only, never across scopes, clears or failures', async () => {
+    const fetchPage = vi.fn(async (keyword: string) => {
+        if (keyword === 'bad') throw new Error('Offline');
+        return { data: [keyword], total: 1 };
+    });
+    const { result, rerender } = renderHook(
+        ({ scopeKey }) => useSubjectSearch({ fetchPage, delay: 0, emptyByDefault: true, retainRowsOnSearch: true, scopeKey }),
+        { initialProps: { scopeKey: 'a' } },
+    );
+    const search = async (keyword: string) => {
+        act(() => result.current.changeKeyword(keyword));
+        await waitFor(() => expect(result.current.resultKeyword).toBe(keyword));
+    };
+    await search('one');
+    act(() => result.current.changeKeyword('two'));
+    expect(result.current).toMatchObject({ rows: ['one'], resultKeyword: 'one', normalized: 'two', loading: true });
+    await waitFor(() => expect(result.current.rows).toEqual(['two']));
+
+    rerender({ scopeKey: 'b' });
+    expect(result.current).toMatchObject({ rows: [], resultKeyword: '' });
+    await waitFor(() => expect(result.current.rows).toEqual(['two']));
+
+    act(() => result.current.changeKeyword('bad'));
+    await waitFor(() => expect(result.current.failed).toBe(true));
+    expect(result.current).toMatchObject({ rows: [], resultKeyword: '' });
+
+    await search('three');
+    act(() => result.current.changeKeyword(''));
+    expect(result.current).toMatchObject({ rows: [], resultKeyword: '' });
+});

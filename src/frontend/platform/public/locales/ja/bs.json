@@ -4810,7 +4810,7 @@
     "accountCopied": "アカウントをコピーしました",
     "copyFailed": "コピーできませんでした。アカウントを選択してコピーしてください。"
   },
-  "organization.searchPlaceholder": "部署名またはメンバー名を検索",
+  "organization.searchPlaceholder": "部署、ニックネーム、アカウントを検索",
   "organization.members": "メンバー",
   "organization.partialBasicSave": "上位部署は更新されました。他の設定は未保存です。再試行してください。",
   "organization.archiveConfirm": "この部署をアーカイブしますか？「アーカイブ済みを表示」から復元できます。",
@@ -4840,7 +4840,7 @@
   "organization.trafficLoadFailed": "利用制限を読み込めませんでした。再試行してください。",
   "organization.partialSave": "基本設定は保存されました。利用制限は未保存です。再試行してください。",
   "organization.clearSearch": "検索をクリア",
-  "organization.noResults": "該当する結果はありません",
+  "organization.noResults": "一致する項目がありません。別のキーワードをお試しください",
   "oauth2": {
     "scopes": {
       "openid": "基本識別子（OpenID）の読み取り",
