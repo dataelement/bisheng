@@ -18,19 +18,18 @@ from bisheng.selfcheck.domain.registry import Outcome, check
 
 CELERY_QUEUE = "celery"
 MID_INDICES = ("mid_user_increment", "mid_knowledge_increment", "mid_app_increment", "mid_user_interact_dtl")
-MID_TASKS = tuple(
-    f"bisheng.worker.telemetry.mid_table.{name}"
-    for name in (
-        "sync_mid_user_increment",
-        "sync_mid_knowledge_increment",
-        "sync_mid_app_increment",
-        "sync_mid_user_interact_dtl",
-    )
-)
-CLIENT_USAGE_TASKS = tuple(
-    f"bisheng.worker.telemetry.client_usage.{name}"
-    for name in ("sync_model_calls", "sync_client_activity", "sync_active_intervals")
-)
+# Celery task -> what it syncs, as the report names it.
+MID_TASKS = {
+    "bisheng.worker.telemetry.mid_table.sync_mid_user_increment": "新增用户",
+    "bisheng.worker.telemetry.mid_table.sync_mid_knowledge_increment": "新增知识库",
+    "bisheng.worker.telemetry.mid_table.sync_mid_app_increment": "新增应用",
+    "bisheng.worker.telemetry.mid_table.sync_mid_user_interact_dtl": "用户互动明细",
+}
+CLIENT_USAGE_TASKS = {
+    "bisheng.worker.telemetry.client_usage.sync_model_calls": "模型调用",
+    "bisheng.worker.telemetry.client_usage.sync_client_activity": "客户端活动",
+    "bisheng.worker.telemetry.client_usage.sync_active_intervals": "活跃时长",
+}
 TELEMETRY_INDEX = "base_telemetry_events"
 GUEST_KINDS = {"assistant": "助手", "workflow": "工作流"}
 # Mid tables are written at 00:30 for the day before; two days of silence means the sync stopped.
@@ -184,11 +183,11 @@ async def telemetry_index(ctx):
 
 @check("OPN-003", "probe", needs=("OPN-002",))
 async def mid_table_sync(ctx):
-    missing = [task for task in MID_TASKS if task not in _beat_tasks()]
+    missing = [label for task, label in MID_TASKS.items() if task not in _beat_tasks()]
     if missing:
         return Outcome(
             "fail",
-            f"定时任务清单里少了 {len(missing)} 个看板每日同步任务，看板数据不会更新。"  # noqa: RUF001
+            f"定时任务清单里少了看板的每日同步任务: {'、'.join(missing)}。看板里的这些数据不会更新。"
             "定时任务清单在配置文件 config.yaml 的 celery_task.beat_schedule 里。",
         )
     if not await _common.queue_consumers(CELERY_QUEUE):
@@ -453,9 +452,11 @@ async def plugin_market(ctx):
 async def client_usage_analytics(ctx):
     if settings.client_usage_telemetry.enabled is not True:
         return Outcome("disabled", "桌面端用量统计没有开启。")
-    missing = [task for task in CLIENT_USAGE_TASKS if task not in _beat_tasks()]
+    missing = [label for task, label in CLIENT_USAGE_TASKS.items() if task not in _beat_tasks()]
     if missing:
-        return Outcome("fail", f"定时任务清单里少了 {len(missing)} 个桌面端用量每日同步任务，用量分析不会更新。")  # noqa: RUF001
+        return Outcome(
+            "fail", f"定时任务清单里少了桌面端用量的每日同步任务: {'、'.join(missing)}。用量分析里的这些数据不会更新。"
+        )
     from bisheng.common.telemetry.tenant_scope import TelemetryReadScope
     from bisheng.telemetry_search.application.usage_analytics import query_usage
     from bisheng.telemetry_search.domain.schemas.usage_analytics import UsageAnalyticsQuery

@@ -410,12 +410,14 @@ def citations(monkeypatch):
 
 
 async def test_kb018_resolves_citations(ctx, citations):
+    from bisheng.citation.domain.schemas.citation_schema import UnresolvedCitationSchema
+
     s.state(ctx)["citations"] = ["c1"]
     assert await run("KB-018", ctx) is None
     citations.items = []
-    citations.unresolved = [{"citationId": "c1", "reason": "expired"}]
+    citations.unresolved = [UnresolvedCitationSchema(citationId="c1", reason="expired")]
     outcome = await run("KB-018", ctx)
-    assert outcome.status == "fail" and "expired" in outcome.reason
+    assert outcome.status == "fail" and "已过期" in outcome.reason and "expired" not in outcome.reason
 
 
 async def test_kb018_does_not_fail_when_the_model_cited_nothing(ctx, citations):
@@ -484,9 +486,13 @@ async def test_kb024_fails_on_failed_items_or_precheck(ctx, world, processing):
     processing["jobs"] = [{"state": "partial_failed", "failed_count": 1}]
     await _with_space(ctx, world)
     assert (await run("KB-024", ctx)).status == "fail"
-    processing["plan"] = {"can_execute": False, "invalid_items": ["busy"]}
+    processing["jobs"] = [{"state": "failed", "failed_count": 1, "failure_reason": "model_unavailable"}]
+    assert "向量模型不可用" in (await run("KB-024", ctx)).reason
+    processing["jobs"] = [{"state": "failed", "failed_count": 1, "error_code": 10900}]
+    assert "错误码 10900" in (await run("KB-024", ctx)).reason
+    processing["plan"] = {"can_execute": False, "invalid_items": [{"reason": "embedding_model_invalid"}]}
     outcome = await run("KB-024", ctx)
-    assert outcome.failed_step == "预检"
+    assert outcome.failed_step == "预检" and "已失效" in outcome.reason
 
 
 # ---- QA knowledge base ---------------------------------------------------------

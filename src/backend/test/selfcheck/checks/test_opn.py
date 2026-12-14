@@ -300,8 +300,9 @@ async def test_mid_tables_pass(ctx, monkeypatch):
 
 
 async def test_mid_tables_fail_and_ops(ctx, monkeypatch):
-    beat(monkeypatch, probes.MID_TASKS[:2])
-    assert (await run("OPN-003")(ctx)).status == "fail"
+    beat(monkeypatch, list(probes.MID_TASKS)[:2])
+    outcome = await run("OPN-003")(ctx)
+    assert outcome.status == "fail" and "新增应用、用户互动明细" in outcome.reason
     beat(monkeypatch, probes.MID_TASKS)
     consumers(monkeypatch, [])
     assert (await run("OPN-003")(ctx)).status == "fail"
@@ -579,8 +580,9 @@ async def test_client_usage(ctx, monkeypatch):
     monkeypatch.setattr(settings.client_usage_telemetry, "enabled", False)
     assert (await run("OPN-030")(ctx)).status == "disabled"
     monkeypatch.setattr(settings.client_usage_telemetry, "enabled", True)
-    beat(monkeypatch, [])
-    assert (await run("OPN-030")(ctx)).status == "fail"
+    beat(monkeypatch, list(probes.CLIENT_USAGE_TASKS)[:2])
+    outcome = await run("OPN-030")(ctx)
+    assert outcome.status == "fail" and "活跃时长" in outcome.reason and "模型调用" not in outcome.reason
     beat(monkeypatch, probes.CLIENT_USAGE_TASKS)
     assert await run("OPN-030")(ctx) is None and queried == [["tokens"]]
 

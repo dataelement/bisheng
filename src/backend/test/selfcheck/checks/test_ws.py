@@ -195,13 +195,14 @@ async def test_ws004_checks_every_tenant_row_and_object(monkeypatch, ctx):
     }
     monkeypatch.setattr(linsight, "builtin_skill_names", returns(["bisheng-docx"]))
     monkeypatch.setattr(linsight, "tenant_ids", returns([1]))
+    monkeypatch.setattr(linsight, "tenant_names", returns({1: "甲", 2: "乙", 3: "丙"}))
     monkeypatch.setattr(linsight, "tenant_skill", lambda t, n: returns(rows.get((t, n)))())
     monkeypatch.setattr(linsight, "object_exists", returns(True))
     assert await linsight.ws_004_builtin_skills(ctx) is None
 
     monkeypatch.setattr(linsight, "tenant_ids", returns([1, 2, 3]))
     outcome = await linsight.ws_004_builtin_skills(ctx)
-    assert outcome.status == "fail" and "租户（ID 2）" in outcome.reason and "租户（ID 3）" in outcome.reason  # noqa: RUF001
+    assert outcome.status == "fail" and "租户「乙」的" in outcome.reason and "租户「丙」没有" in outcome.reason
 
     monkeypatch.setattr(linsight, "tenant_ids", returns([1]))
     monkeypatch.setattr(linsight, "object_exists", returns(False))

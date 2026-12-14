@@ -285,6 +285,10 @@ async def space_chat(ctx):
     return None
 
 
+# CitationUnresolvedReason -> text.
+_CITATION_REASONS = {"expired": "引用信息已过期或原文已不存在", "forbidden": "自检账号没有权限查看原文"}
+
+
 @check("KB-018", "smoke", needs=("KB-017",), timeout=30)
 async def citation_resolve(ctx):
     from bisheng.citation.domain.repositories.implementations.message_citation_repository_impl import (
@@ -301,8 +305,9 @@ async def citation_resolve(ctx):
             ids, ctx.bot, None
         )
     if not resp.items:
-        reasons = ", ".join(f"{u.get('reason')}" for u in (resp.unresolved or []) if isinstance(u, dict))
-        return Outcome("fail", f"回答带了 {len(ids)} 个引用，一个也定位不到原文（原因: {reasons or '没有返回'}）。")  # noqa: RUF001
+        found = {str(getattr(u.reason, "value", u.reason)) for u in resp.unresolved or []}
+        reasons = "；".join(_CITATION_REASONS.get(r, r) for r in sorted(found))  # noqa: RUF001
+        return Outcome("fail", f"回答带了 {len(ids)} 个引用，一个也定位不到原文: {reasons or '没有返回原因'}。")  # noqa: RUF001
     if not any(item.sourcePayload for item in resp.items):
         return Outcome("fail", "引用定位到了来源，但没有返回原文片段。")  # noqa: RUF001
     return None
@@ -345,7 +350,7 @@ async def reprocess_job(ctx):
         identity=ctx.bot,
     )
     if not s.field(plan, "can_execute"):
-        return Outcome("fail", f"重新处理前的检查没有通过: {s.field(plan, 'invalid_items')}", failed_step="预检")
+        return Outcome("fail", f"重新处理前的检查没有通过: {_precheck_text(plan)}。", failed_step="预检")
     accepted = await commands.aconfirm(
         space_id,
         ProcessingCreateRequest(
@@ -373,9 +378,8 @@ async def reprocess_job(ctx):
             )
         await asyncio.sleep(s.POLL_INTERVAL)
     if job_state != "succeeded" or s.field(job, "failed_count"):
-        reason = s.field(job, "failure_reason") or s.field(job, "error_code") or ""
         failed = s.field(job, "failed_count")
-        detail = f"原因: {reason}" if reason else "没有返回原因"
+        detail = _job_failure_text(s.field(job, "failure_reason"), s.field(job, "error_code"))
         return Outcome(
             "fail",
             f"重新处理结束，状态是「{_job_state(job_state)}」，失败 {failed} 项，{detail}。",  # noqa: RUF001
@@ -391,6 +395,32 @@ _JOB_STATES = {
     "failed": "失败",
     "obsolete": "已作废",
 }
+
+
+# processing_diagnostics.REASONS a file job can report -> text.
+_JOB_FAILURES = {
+    "file_changed": "处理期间文件被改动了",
+    "schema_changed": "处理期间元数据字段被改动了",
+    "model_changed": "处理期间知识空间的向量模型被更换了",
+    "model_unavailable": "知识空间的向量模型不可用",
+    "permission_projection_not_ready": "权限数据还没有同步完成",
+    "index_not_ready": "向量库或全文检索库里的索引还没有准备好",
+    "file_unavailable": "文件不可用",
+    "resource_deleted": "文件或知识空间已被删除",
+    "all_files_failed": "所有文件都处理失败",
+}
+
+
+def _job_failure_text(reason, error_code) -> str:
+    if reason:
+        return f"原因: {_JOB_FAILURES.get(reason, reason)}"
+    return f"没有返回具体原因（错误码 {error_code}）" if error_code else "没有返回原因"  # noqa: RUF001
+
+
+def _precheck_text(plan) -> str:
+    reasons = {s.field(item, "reason") for item in s.field(plan, "invalid_items") or []}
+    texts = {"embedding_model_invalid": "知识空间的向量模型不存在或已失效"}
+    return "；".join(texts.get(r, str(r)) for r in sorted(reasons, key=str)) or "没有可以处理的文件"  # noqa: RUF001
 
 
 def _job_state(state) -> str:

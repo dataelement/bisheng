@@ -100,6 +100,12 @@ async def tenant_ids() -> list[int]:
     return sorted(await TenantDao.aget_active_ids() or {1})
 
 
+async def tenant_names(ids: list[int]) -> dict[int, str]:
+    from bisheng.selfcheck.domain.checks.opn import _common
+
+    return await _common.tenant_names(ids)
+
+
 async def tenant_skill(tenant_id: int, name: str):
     from bisheng.core.context.tenant import tenant_execution_scope
     from bisheng.linsight.domain.models.linsight_skill import LinsightSkillDao
@@ -204,15 +210,18 @@ async def ws_003_code_sandbox(ctx):
 async def ws_004_builtin_skills(ctx):
     names = await builtin_skill_names()
     problems = []
-    for tenant_id in await tenant_ids():
+    ids = await tenant_ids()
+    tenants = await tenant_names(ids)
+    for tenant_id in ids:
+        tenant = f"租户「{tenants[tenant_id]}」"
         for name in names:
             row = await tenant_skill(tenant_id, name)
             if row is None:
-                problems.append(f"租户（ID {tenant_id}）没有安装 {name}")  # noqa: RUF001
+                problems.append(f"{tenant}没有安装 {name}")
             elif not row.enabled:
-                problems.append(f"租户（ID {tenant_id}）的 {name} 已停用")  # noqa: RUF001
+                problems.append(f"{tenant}的 {name} 已停用")
             elif not row.object_path or not await object_exists(row.object_path):
-                problems.append(f"租户（ID {tenant_id}）的 {name} 技能包文件不在文件存储里")  # noqa: RUF001
+                problems.append(f"{tenant}的 {name} 技能包文件不在文件存储里")
     if problems:
         return Outcome(
             "fail",
