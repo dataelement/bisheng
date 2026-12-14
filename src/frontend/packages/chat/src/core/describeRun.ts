@@ -1,10 +1,13 @@
 import { asRecord, sourceId } from './normalizeHistory';
 import type { ChatMessage } from './types';
-export interface RunLabels { used: string; using: string; searched: string; searching: string; offline: string; flowDeleted: string; toolDeleted: string; knowledgeDeleted: string; thinking: string; done: string; interrupted: string }
+const BUILTIN_TOOLS = ['ls', 'read_file', 'write_file', 'edit_file', 'glob', 'grep', 'bisheng_code_interpreter'] as const;
+export interface RunLabels { used: string; using: string; searched: string; searching: string; offline: string; flowDeleted: string; toolDeleted: string; knowledgeDeleted: string; thinking: string; done: string; interrupted: string; builtinTools: Record<typeof BUILTIN_TOOLS[number], string> }
 export interface RunPresentation { title: string; unavailable: boolean }
 export function createRunLabels(localize: (key: string) => string): RunLabels {
-  return Object.fromEntries(['used', 'using', 'searched', 'searching', 'offline', 'flowDeleted', 'toolDeleted', 'knowledgeDeleted', 'thinking', 'done', 'interrupted']
-    .map(key => [key, localize(`shared:app_chat.run.${key}`)])) as unknown as RunLabels;
+  return { ...Object.fromEntries(['used', 'using', 'searched', 'searching', 'offline', 'flowDeleted', 'toolDeleted', 'knowledgeDeleted', 'thinking', 'done', 'interrupted']
+    .map(key => [key, localize(`shared:app_chat.run.${key}`)])),
+    builtinTools: Object.fromEntries(BUILTIN_TOOLS.map(key => [key, localize(`shared:app_chat.run.builtinTools.${key}`)])),
+  } as unknown as RunLabels;
 }
 /** Names come from the host's authorized catalog; absent catalogs do not imply deletion. */
 export function describeRun(message: ChatMessage, catalogValue: unknown, labels: RunLabels): RunPresentation {
@@ -15,7 +18,9 @@ export function describeRun(message: ChatMessage, catalogValue: unknown, labels:
   const key = sourceId(asRecord(message.payload).tool_key);
   const selected = message.category === 'knowledge' && key === 'space_retriever' ? entries.filter(item => item.type === 3)
     : entries.filter(item => sourceId(message.category === 'tool' ? item.tool_key : item.id) === key && key !== undefined);
-  const name = selected.map(item => typeof item.name === 'string' ? item.name : '').filter(Boolean).join(', ');
+  const builtin = message.category === 'tool' ? BUILTIN_TOOLS.find(item => item === key) : undefined;
+  const name = selected.map(item => typeof item.name === 'string' ? item.name : '').filter(Boolean).join(', ')
+    || (builtin ? labels.builtinTools[builtin] : '');
   const unavailable = message.category === 'flow' && selected.some(item => item.status === 1);
   if (name) {
     const phase = message.category === 'knowledge' ? (message.final ? labels.searched : labels.searching) : (message.final ? labels.used : labels.using);

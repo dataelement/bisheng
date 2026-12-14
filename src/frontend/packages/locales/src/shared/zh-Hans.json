@@ -241,7 +241,16 @@
       "knowledgeDeleted": "知识库已被删除，无法获取知识库名",
       "thinking": "思考中",
       "done": "完成",
-      "interrupted": "工具调用未返回结果（会话已结束）"
+      "interrupted": "工具调用未返回结果（会话已结束）",
+      "builtinTools": {
+        "ls": "文件列表",
+        "read_file": "读取文件",
+        "write_file": "写入文件",
+        "edit_file": "编辑文件",
+        "glob": "查找文件",
+        "grep": "搜索文件内容",
+        "bisheng_code_interpreter": "代码执行器"
+      }
     },
     "attach": "添加附件",
     "attachment_format_warning": "文件内容与格式不一致，仍可下载原文件。"
