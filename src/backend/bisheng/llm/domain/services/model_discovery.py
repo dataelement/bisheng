@@ -453,7 +453,7 @@ class ModelDiscoveryService:
                 "models": _preset_models(provider),
                 "source": "preset",
                 "scope": "catalog",
-                "catalog_date": "2026-10-21",
+                "catalog_date": PRESETS[provider]["catalog_date"],
                 "docs_url": docs,
             }
         proxy = config.get("openai_proxy") or None
