@@ -159,6 +159,60 @@ async def consumer_session(live):
         await cleanup(state)
 
 
+@pytest_asyncio.fixture(loop_scope="class")
+async def workflow(live):
+    profile, client, origin, headers, _ = live
+    journal = Path(os.environ.get("ASSISTANT_E2E_JOURNAL_DIR", "/tmp")) / (
+        PREFIX + hashlib.sha256(f"{origin}:{profile['tenant_id']}:workflow".encode()).hexdigest()[:20] + ".json"
+    )
+
+    async def cleanup():
+        if not journal.exists():
+            return
+        state = json.loads(journal.read_text())
+        if state.get("context_id"):
+            response = await client.delete(
+                f"{origin}/api/v1/assistant/runtime/contexts/{state['context_id']}", headers=headers["owner"]
+            )
+            assert response.json()["status_code"] in (200, 10427)
+        response = await client.get(f"{origin}/api/v1/flows/{state['flow_id']}", headers=headers["owner"])
+        if response.json()["status_code"] != 404:
+            assert assert_resp_200(response)["name"].startswith(PREFIX)
+            assert_resp_200(await client.delete(f"{origin}/api/v1/flows/{state['flow_id']}", headers=headers["owner"]))
+        assert_resp_error(await client.get(f"{origin}/api/v1/flows/{state['flow_id']}", headers=headers["owner"]), 404)
+        journal.unlink()
+
+    await cleanup()
+
+    async def create(graph):
+        response = await client.post(
+            f"{origin}/api/v1/workflow/create",
+            headers=headers["owner"],
+            json={"name": PREFIX + "worker-" + uuid4().hex[:8], "data": graph},
+        )
+        assert response.status_code == 201 and response.json()["status_code"] == 200
+        flow_id = response.json()["data"]["id"]
+        state = {"flow_id": flow_id}
+        journal.write_text(json.dumps(state))
+        saved = assert_resp_200(await client.get(f"{origin}/api/v1/flows/{flow_id}", headers=headers["owner"]))
+        assert saved["name"].startswith(PREFIX)
+        receipt = assert_resp_200(
+            await client.post(
+                f"{origin}/api/v1/assistant/runtime/contexts",
+                headers=headers["owner"],
+                json={"workflow_id": flow_id, "node_id": "agent_e2e", "debug": True},
+            )
+        )
+        state["context_id"] = receipt["context_id"]
+        journal.write_text(json.dumps(state))
+        return flow_id, receipt["context_id"], saved["data"]
+
+    try:
+        yield create
+    finally:
+        await cleanup()
+
+
 @pytest.mark.asyncio(loop_scope="class")
 class TestAssistantRuntime:
     async def test_retained_hidden_model_matches_collaborative_policy(self, live):
@@ -478,3 +532,183 @@ class TestAssistantRuntime:
                     await client.get(node.rstrip("/") + file["file_url"], headers=headers["consumer"]), 10427
                 )
         record_property("consumer_session", json.dumps({"chat_id": chat_id, "input": uploaded, "output": result}))
+
+    @pytest.mark.parametrize(("output_user", "execution"), [(True, "worker"), (False, "worker"), (False, "api")])
+    async def test_workflow_worker_executes_sandbox_and_passes_deliverables(
+        self, live, workflow, record_property, model_turn_pause, output_user, execution
+    ):
+        """AC-04, AC-27, AC-28, AC-37, AC-40: real API/Celery execution, output switch and files."""
+        import asyncio
+
+        import websockets
+
+        profile, client, origin, headers, _ = live
+        api_origin = profile.get("api_probe_base_url", origin).rstrip("/")
+        filename = PREFIX + "worker-" + uuid4().hex[:8] + ".txt"
+        expected = b"REAL_WORKFLOW_WORKER_SANDBOX_109"
+        parameters = {
+            "start_e2e": {
+                "guide_word": "",
+                "guide_question": [],
+                "chat_history": 10,
+                "preset_question": [],
+                "custom_variables": [],
+            },
+            "agent_e2e": {
+                "model_id": profile["hidden_model_id"],
+                "temperature": 0,
+                "system_prompt": "Execute the requested tool and return the generated file.",
+                "user_prompt": f"Call bisheng_code_interpreter to write output/{filename} containing exactly {expected.decode()}. Return the actual file.",
+                "chat_history_flag": {"value": 0},
+                "tool_list": [{"key": profile["code_tool_id"]}],
+                "knowledge_id": {"type": "knowledge", "value": []},
+                "output_user": output_user,
+                "output": [],
+            },
+            "output_e2e": {
+                "message": {"msg": "{{#agent_e2e.output#}}\n{{#agent_e2e.output_deliverables#}}", "files": []},
+                "output_result": {"type": "", "value": ""},
+            },
+            "end_e2e": {},
+        }
+        graph = {
+            "nodes": [
+                {
+                    "id": identifier,
+                    "type": "flowNode",
+                    "data": {
+                        "id": identifier,
+                        "type": identifier.split("_")[0],
+                        "name": identifier,
+                        "v": 3 if identifier.startswith("start_") else 2,
+                        "tab": {"value": "single"},
+                        "group_params": [
+                            {"name": "parameters", "params": [{"key": k, "value": v} for k, v in values.items()]}
+                        ],
+                    },
+                }
+                for identifier, values in parameters.items()
+            ],
+            "edges": [
+                {
+                    "id": f"e{index}",
+                    "source": source,
+                    "target": target,
+                    "sourceHandle": "right_handle",
+                    "targetHandle": "left_handle",
+                }
+                for index, (source, target) in enumerate(zip(list(parameters)[:-1], list(parameters)[1:], strict=True))
+            ],
+        }
+        flow_id, context_id, saved = await workflow(graph)
+        assert_resp_error(
+            await client.post(
+                f"{origin}/api/v1/assistant/runtime/contexts",
+                headers=headers["consumer"],
+                json={"workflow_id": flow_id, "node_id": "agent_e2e", "debug": True},
+            ),
+            19000,
+        )
+
+        async def heartbeat():
+            while True:
+                await asyncio.sleep(30)
+                assert_resp_200(
+                    await client.post(
+                        f"{origin}/api/v1/assistant/runtime/contexts/{context_id}/heartbeat", headers=headers["owner"]
+                    )
+                )
+
+        frames = []
+        node_execution_id = None
+        uri = origin.replace("http://", "ws://").replace("https://", "wss://") + f"/api/v1/workflow/chat/{flow_id}"
+        async with asyncio.TaskGroup() as tasks:
+            renewal = tasks.create_task(heartbeat())
+            await model_turn_pause()
+            if execution == "api":
+                payload = {
+                    "workflow_id": flow_id,
+                    "node_data": next(node for node in saved["nodes"] if node["id"] == "agent_e2e"),
+                    "node_input": {},
+                    "context_id": context_id,
+                }
+                assert_resp_error(
+                    await client.post(
+                        f"{api_origin}/api/v1/workflow/run_once", headers=headers["consumer"], json=payload
+                    ),
+                    19000,
+                )
+                batches = assert_resp_200(
+                    await client.post(f"{api_origin}/api/v1/workflow/run_once", headers=headers["owner"], json=payload)
+                )
+                log = [item for group in batches for item in group]
+            else:
+                async with websockets.connect(
+                    uri, additional_headers=headers["owner"], proxy=None, open_timeout=30
+                ) as socket:
+                    await socket.send(
+                        json.dumps(
+                            {
+                                "action": "init_data",
+                                "flow_id": flow_id,
+                                "execution_mode": "preview",
+                                "assistant_context_ids": {"agent_e2e": context_id},
+                                "data": saved,
+                            }
+                        )
+                    )
+                    async with asyncio.timeout(240):
+                        while True:
+                            frame = json.loads(await socket.recv())
+                            frames.append(frame)
+                            assert frame.get("category") != "error", frame.get("message")
+                            if frame.get("type") == "close":
+                                break
+                finished = [f["message"] for f in frames if f.get("category") == "node_run" and f.get("type") == "end"]
+                agent = next(item for item in finished if item["node_id"] == "agent_e2e")
+                assert not agent.get("reason"), agent.get("reason")
+                node_execution_id = agent["unique_id"]
+                log = [item for group in agent["log_data"] for item in group]
+            renewal.cancel()
+        assert any(item["key"] == "bisheng_code_interpreter" and item["type"] == "tool" for item in log)
+        result = next(item["value"] for item in log if item["type"] == "assistant_files")[0]
+        assert result["file_name"] == filename
+        if execution == "worker":
+            output = next(f["message"]["msg"] for f in frames if f.get("category") == "output_msg")
+            assert result["file_url"] in output and "{{#" not in output
+            streamed = [
+                f
+                for f in frames
+                if f.get("category") == "stream_msg" and (f.get("message") or {}).get("node_id") == "agent_e2e"
+            ]
+            assert bool(streamed) == output_user
+            if output_user:
+                assert any(result["file_id"] == item["file_id"] for f in streamed for item in f.get("files") or [])
+            assert any(item["node_id"] == "end_e2e" and not item.get("reason") for item in finished)
+        nodes = list(dict.fromkeys([*profile["base_urls"], api_origin]))
+        for node in nodes:
+            response = await client.get(node.rstrip("/") + result["file_url"], headers=headers["owner"])
+            assert response.status_code == 200 and response.content.strip() == expected
+            assert hashlib.sha256(response.content).hexdigest() == result["content_hash"]
+            assert_resp_error(
+                await client.get(node.rstrip("/") + result["file_url"], headers=headers["consumer"]), 10427
+            )
+        assert_resp_200(
+            await client.delete(f"{origin}/api/v1/assistant/runtime/contexts/{context_id}", headers=headers["owner"])
+        )
+        for node in nodes:
+            assert_resp_error(await client.get(node.rstrip("/") + result["file_url"], headers=headers["owner"]), 10427)
+        record_property(
+            "workflow_sandbox",
+            json.dumps(
+                {
+                    "flow_id": flow_id,
+                    "context_id": context_id,
+                    "output_user": output_user,
+                    "execution": execution,
+                    "node_execution_id": node_execution_id,
+                    "output": result,
+                    "frame_count": len(frames),
+                }
+            ),
+        )

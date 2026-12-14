@@ -1248,7 +1248,11 @@ class WorkFlowService(BaseService):
                     continue
                 if node_data.type == NodeType.LLM.value and one["type"] != "variable":
                     continue
-                if node_data.type == NodeType.AGENT.value and one["type"] not in ["tool", "variable"]:
+                if node_data.type == NodeType.AGENT.value and one["type"] not in [
+                    "tool",
+                    "variable",
+                    "assistant_files",
+                ]:
                     continue
                 if node_data.type == NodeType.CODE.value and one["key"] != "code_output":
                     continue
