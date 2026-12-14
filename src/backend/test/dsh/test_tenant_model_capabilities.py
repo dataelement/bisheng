@@ -1,6 +1,7 @@
 """F025 owner capability, tenant restriction and page metadata boundaries."""
 
 import json
+from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -58,6 +59,27 @@ def capability_store(monkeypatch):
     monkeypatch.setattr(vision, "_read_local_visuals", read_local_visuals)
     monkeypatch.setattr(LLMService, "get_dsh_model_metadata_snapshot", snapshot)
     return SimpleNamespace(persisted=persisted, legacy=legacy, snapshot=snapshot)
+
+
+@pytest.mark.parametrize(
+    ("payload", "expected"),
+    [
+        ({}, None),
+        ({"models": None}, None),
+        ({"models": [{"id": 7, "visual": True}]}, True),
+    ],
+)
+async def test_legacy_visual_reads_nullable_model_list(monkeypatch, payload, expected):
+    from bisheng.core import database
+    from bisheng.llm.domain.repositories.model_default_repository import ModelDefaultRepository
+
+    session = object()
+    load_default = AsyncMock(return_value=SimpleNamespace(payload_json=json.dumps(payload)))
+    monkeypatch.setattr(database, "get_async_db_session", lambda: nullcontext(session))
+    monkeypatch.setattr(ModelDefaultRepository, "aget_own", load_default)
+
+    assert await vision.legacy_visual(7, 1) is expected
+    load_default.assert_awaited_once_with(session, "linsight_llm")
 
 
 async def test_catalog_vision_reads_settings_in_bulk_and_legacy_once_per_tenant(monkeypatch):
