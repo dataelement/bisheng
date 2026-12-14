@@ -2,7 +2,7 @@
 
 用户于 2026-12-11 授权在 192.168.106.109 的 /opt/server/bisheng-zgq 部署最新代码并真实验收。SSH 凭据不写入仓库。
 
-**当前状态（2026-12-14）**：业务代码已更新到 `fd48cb95049033355738aa362a8e85598171a3db`，前端仍为 `f8b43f7948`（前端树未变）。仅原生工具调用；主 API、工作流 Celery Worker 及两个验收 API 均已接入专用沙箱，四角色镜像和源码 hash 已核验。11 项 API/Worker 用例分批取得通过观察，过载失败保留；完整 Feature 为 PARTIAL，页面及其他专项矩阵未全部执行。用户明确既有 Calc 与回答质量优化暂缓、本轮免真实 DM8 测试，双库开发规范继续执行。见 [本轮记录](./native-runtime-20261214.md) 和 [当前部署收据](./evidence/109-native-preview-deployment-20261214.json)。下文旧构建、未接线和 BLOCKED_RESTORED 均为历史记录。
+**当前状态（2026-12-14）**：业务代码已更新到 `727bae96afbd381c750fb3f6a8b2508580152819`，前端仍为 `f8b43f7948`。四后端角色使用镜像 `sha256:6a002840494e08bc752bf4b21d6965fec273ac3fa053dd32f8ee6f2b74af9609` 并连接原专用沙箱；本次只在 fd48cb9504 镜像上覆盖 workflow.py，修复工作流开放事件丢失文件数组，保留配置、角色命令、队列及租户模式。新构建真实开放接口交付、跨节点与主体隔离通过；18 项 pytest 及另两个通道探针分批通过，各自保留实际 SHA。完整 Feature 仍为 PARTIAL，真实批量过载，完整页面、评测等专项未全验。用户明确既有 Calc、质量暂缓，本轮免 DM8 实测。见 [继续验收](./e2e-continuation-20261214.md)、[当前部署收据](./evidence/109-native-openapi-files-deployment-20261214.json)。下文旧构建、未接线和 BLOCKED_RESTORED 均为历史记录。
 
 ## 部署前核对
 

@@ -20,8 +20,15 @@
     "downstream_output_msg_contains_protected_file_url": true,
     "v2_stream_output_schema_dropped_files": true
   },
-  "regression_before": {"failed": 1, "passed": 1},
-  "targeted_after": {"passed": 6, "failed": 0, "seconds": 0.46},
+  "regression_before": {
+    "failed": 1,
+    "passed": 1
+  },
+  "targeted_after": {
+    "passed": 6,
+    "failed": 0,
+    "seconds": 0.46
+  },
   "tested_files": [
     "src/backend/test/workflow/test_openapi_assistant_file_events.py",
     "src/backend/test/workflow/test_assistant_runtime.py"
@@ -29,5 +36,8 @@
   "production_change": "Preserve chat_response.files in stream_msg output_schema; retain null when no files",
   "ruff": "passed",
   "architecture_guard": "passed",
-  "real_patched_deployment": "pending"
+  "real_patched_deployment": "passed; actual workflow v2 delivery and caller isolation",
+  "fixed_source_commit": "727bae96afbd381c750fb3f6a8b2508580152819",
+  "deployment_evidence": "109-native-openapi-files-deployment-20261214.json",
+  "live_evidence": "109-native-continuation-workflow-openapi-20261214.json"
 }

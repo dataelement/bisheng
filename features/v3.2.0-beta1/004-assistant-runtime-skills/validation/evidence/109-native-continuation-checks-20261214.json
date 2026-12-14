@@ -1,0 +1,19 @@
+{
+  "scanned_changed_files": 22,
+  "json_validated": 10,
+  "relative_links_verified": 85,
+  "credential_values_found": 0,
+  "ruff": "6 files passed",
+  "architecture_guard": "passed",
+  "pytest_collection": 19,
+  "targeted_regression": {
+    "passed": 6,
+    "seconds": 0.46
+  },
+  "full_core_rerun": false,
+  "without_profile": {
+    "skipped": 19,
+    "network_calls": 0
+  },
+  "source_commit": "727bae96afbd381c750fb3f6a8b2508580152819"
+}

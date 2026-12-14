@@ -443,6 +443,109 @@ class TestAssistantRuntime:
             renewal.cancel()
         record_property("debug_heartbeat_count", heartbeat_count)
 
+    async def test_real_graph_uses_original_word_and_ppt_skills(self, live, model_turn_pause, record_property):
+        """AC-21/22/23/24/30/34/39: original configured skills create real Office files."""
+        import ast
+        import asyncio
+        import io
+        import zipfile
+
+        import websockets
+
+        profile, client, origin, headers, create_context = live
+        skill_ids = profile.get("office_skill_ids")
+        if not skill_ids or len(skill_ids) != 2:
+            pytest.skip("office_skill_ids must identify the fixture's original Word and PPT skill packages")
+        identifier = await create_context()
+        stem = PREFIX + uuid4().hex[:8]
+        marker = "OFFICE_ORIGINAL_SKILLS_109"
+        prompt = (
+            f"Use read_file to read the original SKILL.md under skills/by-id/{skill_ids[0]} and "
+            f"skills/by-id/{skill_ids[1]}. Follow those Word and PPT skills to create two real files: "
+            f"output/{stem}.docx with a paragraph '{marker}' and a 2x2 table, and "
+            f"output/{stem}.pptx with at least one slide containing '{marker}'. "
+            "Execute with bisheng_code_interpreter and the corresponding skill_id for each skill. "
+            "Do not change skill package files. Return both actual files."
+        )
+        uri = origin.replace("https://", "wss://").replace("http://", "ws://")
+        uri += f"/api/v1/assistant/chat/{profile['assistant_id']}"
+        frames, files = [], []
+
+        async def heartbeat():
+            while True:
+                await asyncio.sleep(30)
+                assert_resp_200(
+                    await client.post(
+                        f"{origin}/api/v1/assistant/runtime/contexts/{identifier}/heartbeat", headers=headers["owner"]
+                    )
+                )
+
+        async with (
+            asyncio.TaskGroup() as tasks,
+            websockets.connect(uri, additional_headers=headers["owner"], proxy=None, open_timeout=30) as socket,
+        ):
+            renewal = tasks.create_task(heartbeat())
+            await model_turn_pause()
+            await socket.send(
+                json.dumps(
+                    {
+                        "flow_id": profile["assistant_id"],
+                        "chat_id": "",
+                        "chatHistory": [],
+                        "inputs": {"input": prompt, "context_id": identifier},
+                    }
+                )
+            )
+            async with asyncio.timeout(240):
+                while True:
+                    frame = json.loads(await socket.recv())
+                    frames.append(frame)
+                    assert frame.get("category") != "error", frame.get("message")
+                    files.extend(frame.get("files") or [])
+                    if frame.get("type") == "close":
+                        break
+            renewal.cancel()
+        starts = [
+            json.loads(frame["message"])
+            for frame in frames
+            if frame.get("category") == "tool" and frame.get("type") == "start"
+        ]
+        for skill_id in skill_ids:
+            assert any(
+                item.get("tool_key") == "read_file"
+                and f"skills/by-id/{skill_id}/" in item.get("input_str", "")
+                and "SKILL.md" in item.get("input_str", "")
+                for item in starts
+            ), f"The graph did not read original skill {skill_id}"
+            assert any(
+                item.get("tool_key") == "bisheng_code_interpreter"
+                and ast.literal_eval(item["input_str"]).get("skill_id") == skill_id
+                for item in starts
+            ), f"The graph did not execute with original skill {skill_id}"
+        delivered = []
+        for extension, xml_path in (("docx", "word/document.xml"), ("pptx", "ppt/slides/slide1.xml")):
+            file = next(file for file in files if file["file_name"] == stem + "." + extension)
+            content = None
+            for node in [*profile["base_urls"], profile.get("api_probe_base_url", origin)]:
+                response = await client.get(node.rstrip("/") + file["file_url"], headers=headers["owner"])
+                assert response.status_code == 200
+                assert hashlib.sha256(response.content).hexdigest() == file["content_hash"]
+                assert len(response.content) == file["size"]
+                assert content is None or content == response.content
+                content = response.content
+                assert_resp_error(
+                    await client.get(node.rstrip("/") + file["file_url"], headers=headers["collaborator"]), 10427
+                )
+            with zipfile.ZipFile(io.BytesIO(content)) as package:
+                assert "[Content_Types].xml" in package.namelist()
+                xml = package.read(xml_path).decode()
+                assert marker in xml
+                if extension == "docx":
+                    assert "<w:tbl>" in xml
+            delivered.append(file)
+        record_property("office_files", json.dumps(delivered))
+        record_property("skill_ids", json.dumps(skill_ids))
+
     async def test_consumer_runs_published_hidden_model_and_owns_session_files(
         self, live, consumer_session, record_property, model_turn_pause
     ):
@@ -533,11 +636,14 @@ class TestAssistantRuntime:
                 )
         record_property("consumer_session", json.dumps({"chat_id": chat_id, "input": uploaded, "output": result}))
 
-    @pytest.mark.parametrize(("output_user", "execution"), [(True, "worker"), (False, "worker"), (False, "api")])
+    @pytest.mark.parametrize(
+        ("output_user", "execution"),
+        [(True, "worker"), (False, "worker"), (False, "api"), (True, "batch_worker")],
+    )
     async def test_workflow_worker_executes_sandbox_and_passes_deliverables(
         self, live, workflow, record_property, model_turn_pause, output_user, execution
     ):
-        """AC-04/05/12/35/36/40: real API/Celery single runs, output switch and files."""
+        """AC-04/05/12/35/36/37/40: real API/Celery runs, batch isolation, output switch and files."""
         import asyncio
 
         import websockets
@@ -546,6 +652,7 @@ class TestAssistantRuntime:
         api_origin = profile.get("api_probe_base_url", origin).rstrip("/")
         filename = PREFIX + "worker-" + uuid4().hex[:8] + ".txt"
         expected = b"REAL_WORKFLOW_WORKER_SANDBOX_109"
+        expected_outputs = {"output": expected}
         parameters = {
             "start_e2e": {
                 "guide_word": "",
@@ -571,6 +678,22 @@ class TestAssistantRuntime:
             },
             "end_e2e": {},
         }
+        if execution == "batch_worker":
+            expected_outputs = {"first": b"BATCH_FIRST_109", "second": b"BATCH_SECOND_109"}
+            parameters["start_e2e"]["custom_variables"] = [
+                {"key": key, "value": value.decode()} for key, value in expected_outputs.items()
+            ]
+            parameters["agent_e2e"].update(
+                {
+                    "batch_variable": [f"start_e2e.custom_variables#{key}" for key in expected_outputs],
+                    "output": [{"key": key} for key in expected_outputs],
+                    "user_prompt": f"Call bisheng_code_interpreter to write output/{filename} containing exactly "
+                    "{{#agent_e2e.batch_variable#}}. Return the actual file.",
+                }
+            )
+            parameters["output_e2e"]["message"]["msg"] = "\n".join(
+                "{{#agent_e2e." + key + "_deliverables#}}" for key in expected_outputs
+            )
         graph = {
             "nodes": [
                 {
@@ -581,7 +704,9 @@ class TestAssistantRuntime:
                         "type": identifier.split("_")[0],
                         "name": identifier,
                         "v": 3 if identifier.startswith("start_") else 2,
-                        "tab": {"value": "single"},
+                        "tab": {
+                            "value": "batch" if execution == "batch_worker" and identifier == "agent_e2e" else "single"
+                        },
                         "group_params": [
                             {"name": "parameters", "params": [{"key": k, "value": v} for k, v in values.items()]}
                         ],
@@ -620,6 +745,7 @@ class TestAssistantRuntime:
                 )
 
         frames = []
+        batch_logs = []
         node_execution_id = None
         uri = origin.replace("http://", "ws://").replace("https://", "wss://") + f"/api/v1/workflow/chat/{flow_id}"
         async with asyncio.TaskGroup() as tasks:
@@ -641,6 +767,7 @@ class TestAssistantRuntime:
                 batches = assert_resp_200(
                     await client.post(f"{api_origin}/api/v1/workflow/run_once", headers=headers["owner"], json=payload)
                 )
+                batch_logs = batches
                 log = [item for group in batches for item in group]
             else:
                 async with websockets.connect(
@@ -668,14 +795,19 @@ class TestAssistantRuntime:
                 agent = next(item for item in finished if item["node_id"] == "agent_e2e")
                 assert not agent.get("reason"), agent.get("reason")
                 node_execution_id = agent["unique_id"]
+                batch_logs = agent["log_data"]
                 log = [item for group in agent["log_data"] for item in group]
             renewal.cancel()
         assert any(item["key"] == "bisheng_code_interpreter" and item["type"] == "tool" for item in log)
-        result = next(item["value"] for item in log if item["type"] == "assistant_files")[0]
-        assert result["file_name"] == filename
-        if execution == "worker":
+        results = {}
+        for key, group in zip(expected_outputs, batch_logs, strict=True):
+            files = next(item["value"] for item in group if item["type"] == "assistant_files")
+            assert len(files) == 1 and files[0]["file_name"] == filename
+            results[key] = files[0]
+        assert len({item["file_id"] for item in results.values()}) == len(expected_outputs)
+        if execution != "api":
             output = next(f["message"]["msg"] for f in frames if f.get("category") == "output_msg")
-            assert result["file_url"] in output and "{{#" not in output
+            assert all(item["file_url"] in output for item in results.values()) and "{{#" not in output
             streamed = [
                 f
                 for f in frames
@@ -683,21 +815,29 @@ class TestAssistantRuntime:
             ]
             assert bool(streamed) == output_user
             if output_user:
-                assert any(result["file_id"] == item["file_id"] for f in streamed for item in f.get("files") or [])
+                for key, result in results.items():
+                    emitted = [
+                        item for f in streamed if f["message"].get("output_key") == key for item in f.get("files") or []
+                    ]
+                    assert len(emitted) == 1 and emitted[0]["file_id"] == result["file_id"]
             assert any(item["node_id"] == "end_e2e" and not item.get("reason") for item in finished)
         nodes = list(dict.fromkeys([*profile["base_urls"], api_origin]))
         for node in nodes:
-            response = await client.get(node.rstrip("/") + result["file_url"], headers=headers["owner"])
-            assert response.status_code == 200 and response.content.strip() == expected
-            assert hashlib.sha256(response.content).hexdigest() == result["content_hash"]
-            assert_resp_error(
-                await client.get(node.rstrip("/") + result["file_url"], headers=headers["consumer"]), 10427
-            )
+            for key, result in results.items():
+                response = await client.get(node.rstrip("/") + result["file_url"], headers=headers["owner"])
+                assert response.status_code == 200 and response.content.strip() == expected_outputs[key]
+                assert hashlib.sha256(response.content).hexdigest() == result["content_hash"]
+                assert_resp_error(
+                    await client.get(node.rstrip("/") + result["file_url"], headers=headers["consumer"]), 10427
+                )
         assert_resp_200(
             await client.delete(f"{origin}/api/v1/assistant/runtime/contexts/{context_id}", headers=headers["owner"])
         )
         for node in nodes:
-            assert_resp_error(await client.get(node.rstrip("/") + result["file_url"], headers=headers["owner"]), 10427)
+            for result in results.values():
+                assert_resp_error(
+                    await client.get(node.rstrip("/") + result["file_url"], headers=headers["owner"]), 10427
+                )
         record_property(
             "workflow_sandbox",
             json.dumps(
@@ -707,7 +847,7 @@ class TestAssistantRuntime:
                     "output_user": output_user,
                     "execution": execution,
                     "node_execution_id": node_execution_id,
-                    "output": result,
+                    "outputs": results,
                     "frame_count": len(frames),
                 }
             ),

@@ -16,7 +16,7 @@
 | QA 参考用例 | ✅ 已生成 | 独立 QA 文档 111 条、全部待执行；不是本任务表或研发 harness 的输入 |
 | tasks.md | ✅ 已拆解 | 34 个任务；按 sdd-review 的 21 项任务清单复评 LGTM，见 [tasks-review.md](./tasks-review.md) |
 | 本地开发 | ✅ 已完成本地部分 | 32 / 34；各项本地证据及已有基线失败见 [local-progress.md](./validation/local-progress.md) 和 [L1](./validation/task-reviews.md) |
-| 真实验收 | API/Worker 主链通过；整体 PARTIAL | 当前业务代码 fd48cb9504，仅原生工具；主 API/工作流 Worker 均接专用沙箱。11 个 API/Worker 用例分批通过，历史过载失败保留；主 API 单节点过滤文件结果的遗漏已修复，203 项本地核心回归通过。完整页面、开放/公开/评测及其他专项未全部执行。质量和既有 Calc 按用户确认暂缓，本轮免 DM8 实测；T003/T034 不勾选，见 [本轮记录](./validation/native-runtime-20261214.md)，未出具整体 L2 PASS |
+| 真实验收 | API/Worker 主链通过；整体 PARTIAL | 当前业务代码 727bae96af，仅原生工具；四后端角色接专用沙箱。18 个 pytest 用例分批通过，另有公开访客及工作流开放接口两探针通过，保留各自实际 SHA 和历史失败。新增修复开放接口丢失 stream_msg.files，定向 6 项回归及新构建真实交付/主体隔离通过。真实批量三次过载；完整页面、评测及其他专项未全部执行。质量和既有 Calc 暂缓，本轮免 DM8 实测；T003/T034 不勾选，见 [继续验收记录](./validation/e2e-continuation-20261214.md)，未出具整体 L2 PASS |
 
 ## 开发模式
 
@@ -317,8 +317,8 @@
 ### Wave 5：真实主链和质量对比
 
 - [ ] **T034** [后端 API / 测试]：真实业务主链、升级及质量验收
-  **当前状态**: 本轮 11 个 API/Worker 主链分批通过，完整 Feature 仍为 PARTIAL；剩余专项见 [功能索引](./validation/evidence/109-native-functional-index-20261214.json)。质量评分和真实 DM8 按最新用户确认不作为本轮门槛。
-  **文件**: `src/backend/test/e2e/test_e2e_assistant_runtime.py`、`features/v3.2.0-beta1/004-assistant-runtime-skills/validation/main-flow.md`、`features/v3.2.0-beta1/004-assistant-runtime-skills/validation/quality-baseline.md`、`features/v3.2.0-beta1/004-assistant-runtime-skills/e2e-checklist.md`  
+  **当前状态**: 18 个 pytest 用例分批通过，另有公开访客与工作流开放接口两探针通过；保留实际 SHA 和历史失败。发现开放事件 files 遗漏后按既有输出契约回修，6 项定向回归及 727bae96af 新构建实测通过。真实批量三次过载，完整 Feature 仍为 PARTIAL；见 [继续验收](./validation/e2e-continuation-20261214.md) 和 [功能索引](./validation/evidence/109-native-functional-index-20261214.json)。质量评分和真实 DM8 按最新用户确认不作为本轮门槛。
+  **文件**: `src/backend/test/e2e/test_e2e_assistant_runtime.py`、`src/backend/test/e2e/test_e2e_assistant_channels.py`、`src/backend/test/workflow/test_openapi_assistant_file_events.py`、`features/v3.2.0-beta1/004-assistant-runtime-skills/validation/scripts/{public_guest_probe,workflow_openapi_probe}.py`、`features/v3.2.0-beta1/004-assistant-runtime-skills/validation/main-flow.md`、`features/v3.2.0-beta1/004-assistant-runtime-skills/validation/quality-baseline.md`、`features/v3.2.0-beta1/004-assistant-runtime-skills/e2e-checklist.md`\
   **逻辑**: 直接以 spec/design 调用项目 /e2e-test，覆盖协作者保留 M3/使用者无模型技能可见权、原包脚本生成并跨轮覆盖、节点逐批变量/开放 files、正式/调试/评测/助手两类 API 生命周期和拒绝路径。用真实模型、执行器、MinIO 和两个不共本地卷的服务节点跑主链，回放 T003 冻结质量集并同规则评分。此任务只写/运行测试和记录证据，无产品实现配对。  
   **断言/准备**: 记录构建 SHA/服务角色、请求、文件 hash、旧卡片当前内容、立即撤销和最终回收的不同证据；MySQL 集成与 DM8 Linux 中央回归分别记录。前端采用本任务的独立手动主链检查及前序组件测试，不把 QA 参考文档当 harness 输入。真实条件缺失时保留未验证，不能勾选完成或把静态评审当 E2E。  
   **覆盖 AC**: AC-01, AC-03, AC-04, AC-12, AC-13, AC-22, AC-34, AC-37, AC-39, AC-40, AC-42, AC-43, AC-44, AC-45, AC-46, AC-49, AC-52, AC-53, AC-55, AC-56, AC-59, AC-62, AC-64, AC-65, AC-66, AC-67, AC-68  

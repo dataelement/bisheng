@@ -6,4 +6,6 @@ Checked the agent's `StreamMsgOverData.files`, the Redis/chat event, the only ca
 
 The regression failed before the fix (1 failed / 1 passed). After the fix, both new cases and four existing workflow runtime cases pass (6 passed). Ruff and architecture guard pass. Scope is a correction to the already accepted F004 AC-65, within the existing SDD feature; no new API shape, permission policy or database migration.
 
-Not checked: the patched image's real v2 file delivery and caller isolation are pending deployment acceptance. Existing Calc, answer quality and real DM8 execution retain the user's agreed deferral.
+Deployment acceptance: 727bae96af now passes real v2 Worker file delivery, cross-node bytes/Range, other service-account and end-user denials, and revocation after bounded owner-service session deletion. See [live receipt](./evidence/109-native-continuation-workflow-openapi-20261214.json).
+
+Not checked: the complete feature/browser/evaluation matrix. Existing Calc, answer quality and real DM8 execution retain the user's agreed deferral.

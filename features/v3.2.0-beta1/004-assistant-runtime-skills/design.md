@@ -216,6 +216,8 @@ ArtifactService 从权威文件清单及本轮写集合比较内容指纹，执�
 
 节点每个输出键获得独立的 `<key>_deliverables` 文本：每行 `文件名 下载地址`，空为 `""`；附加文件数组用于卡片和开放事件，原文本变量原样保留。非批量默认输出键 `output`。同批次跨轮覆盖逻辑文件，其他批次独立；文件名相同不混合批次。
 
+工作流 v2 事件投影必须将助手完成事件的 `ChatResponse.files` 保留到 `WorkflowOutputSchema.files`，不能只保留文本中的交付链接；无文件的普通文字事件保留原来的 null 字段。2026-12-14 E2E 复现并补齐该消费端遗漏，见 [修复评审及回归](./validation/openapi-file-projection-review.md)。
+
 浏览器下载/预览由新助手文件端点先验证登录，再加载 file→workspace→会话/调试上下文。正式会话调用现有会话读取授权的登录路径，不能使用匿名 share-token 快捷放行；调试仅 exact debugger 匹配。会话/上下文已关闭时先拒绝，不因审计角色允许读取已删除消息而暴露已清理文件。成功后流式代理对象内容，不向用户暴露可在删除后继续使用的存储签名 URL；支持现有预览所需 Range，按当前 content_hash 设置缓存标识，敏感响应使用 private/no-store，文件格式警告不等于允许直接执行 HTML。
 
 工作流开放接口通过其既有凭据和 SessionSubject 校验会话主体后读取文件，不将服务账号降级为 compatibility_user_id 的个人文件访问。文件地址指向带既有开放鉴权的下载入口，不嵌入 API key；浏览器登录与开放凭据是不同入口的认证方式，均不提供匿名下载。助手开放 API 无交付文件下载入口。

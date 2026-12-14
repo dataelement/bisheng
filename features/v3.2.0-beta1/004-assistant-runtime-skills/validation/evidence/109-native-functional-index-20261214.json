@@ -1,6 +1,6 @@
 {
   "status": "API_WORKER_FUNCTIONAL_PASS_FULL_FEATURE_PARTIAL",
-  "passed_unique_cases": 11,
+  "passed_unique_cases": 18,
   "execution": "serial batches, historical failed attempts retained",
   "latest_relevant_results": {
     "test_retained_hidden_model_matches_collaborative_policy": {
@@ -57,6 +57,41 @@
       "status": "passed",
       "evidence": "109-native-targeted-recheck-20261214.json",
       "source_commit": "fd48cb95049033355738aa362a8e85598171a3db"
+    },
+    "test_service_account_resource_grants_are_enforced": {
+      "status": "passed",
+      "evidence": "109-native-continuation-channels-20261214.json",
+      "source_commit": "fd48cb95049033355738aa362a8e85598171a3db"
+    },
+    "test_openai_images_keep_stream_and_text_contract[base64-True]": {
+      "status": "passed",
+      "evidence": "109-native-continuation-channels-20261214.json",
+      "source_commit": "fd48cb95049033355738aa362a8e85598171a3db"
+    },
+    "test_openai_invalid_image_is_rejected_before_execution[file:///etc/passwd]": {
+      "status": "passed",
+      "evidence": "109-native-continuation-channels-20261214.json",
+      "source_commit": "fd48cb95049033355738aa362a8e85598171a3db"
+    },
+    "test_openai_invalid_image_is_rejected_before_execution[data:image/png;base64,!!!]": {
+      "status": "passed",
+      "evidence": "109-native-continuation-channels-20261214.json",
+      "source_commit": "fd48cb95049033355738aa362a8e85598171a3db"
+    },
+    "test_openai_images_keep_stream_and_text_contract[url-False]": {
+      "status": "passed",
+      "evidence": "109-native-continuation-channels-20261214.json",
+      "source_commit": "fd48cb95049033355738aa362a8e85598171a3db"
+    },
+    "test_openapi_websocket_uses_a_fresh_workspace_each_turn": {
+      "status": "passed",
+      "evidence": "109-native-continuation-channels-20261214.json",
+      "source_commit": "fd48cb95049033355738aa362a8e85598171a3db"
+    },
+    "test_real_graph_uses_original_word_and_ppt_skills": {
+      "status": "passed",
+      "evidence": "109-native-continuation-office-20261214.json",
+      "source_commit": "fd48cb95049033355738aa362a8e85598171a3db"
     }
   },
   "waived_this_round": [
@@ -67,9 +102,28 @@
   ],
   "full_feature_pending": [
     "complete_browser_checklist",
-    "full_open_api_public_guest_and_evaluation_live_matrix",
-    "original_package_graph_driven_office_generation",
-    "live_workflow_batch_matrix"
+    "application_evaluation_and_remaining_channel_matrix",
+    "live_workflow_batch_matrix_blocked_by_third_party_model_overload",
+    "sql_temporary_knowledge_and_remaining_node_cases",
+    "personal_same_name_skill_live_edges"
   ],
-  "local_core_passed": 203
+  "local_core_passed": 203,
+  "collected_opt_in_pytest_cases": 19,
+  "passed_standalone_probes": 2,
+  "current_backend_source_commit": "727bae96afbd381c750fb3f6a8b2508580152819",
+  "source_policy": "Each result keeps the actual tested source; no all-green full rerun claimed",
+  "standalone_probes": {
+    "public_guest_first_turn": {
+      "status": "passed",
+      "source_commit": "fd48cb95049033355738aa362a8e85598171a3db",
+      "evidence": "109-native-continuation-public-20261214.json"
+    },
+    "workflow_openapi": {
+      "status": "passed",
+      "source_commit": "727bae96afbd381c750fb3f6a8b2508580152819",
+      "evidence": "109-native-continuation-workflow-openapi-20261214.json"
+    }
+  },
+  "latest_patch_targeted_local_passed": 6,
+  "latest_cleanup_evidence": "109-native-continuation-final-audit-20261214.json"
 }
