@@ -38,6 +38,7 @@ it("handles conversation and explicit module routes in an embedded client and re
       "/knowledge",
       "/channel",
       "/apps",
+      "/capabilities",
       "/skills",
       "/square",
       "/menu-unavailable?plugin=knowledge_space",
@@ -51,6 +52,9 @@ it("handles conversation and explicit module routes in an embedded client and re
     for (const path of [
       "https://other.example",
       "/admin",
+      "/capabilities/unknown",
+      "/capabilities-other",
+      "/capabilities?redirect=other",
       "/c/../admin",
       "/c/a?secret=value",
       "/chat/a/b/999",
