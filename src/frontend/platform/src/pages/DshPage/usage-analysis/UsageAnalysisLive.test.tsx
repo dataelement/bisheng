@@ -8,7 +8,7 @@ import { UsageResultsTable } from './UsageVisuals'
 vi.mock('react-i18next', () => ({
     useTranslation: () => ({
         t: (key: string, values?: { value?: string; unit?: string; scope?: string }) => {
-            if (key === 'heatPeak') return key + ' ' + values?.value
+            if (key === 'heatPeak') return key + ' ' + values?.value + ' ' + values?.unit
             if (key === 'tokenPerDay' || key === 'runtimePerDay') return key + ' ' + values?.unit
             if (key === 'heatLegendDay') return key + ' ' + values?.scope
             return key
@@ -120,10 +120,55 @@ it('uses the server peak across heatmap pages and labels incomplete coverage', a
     })
     renderDashboard()
 
-    expect(await screen.findByText('heatPeak 4.0K · live.partial')).toBeTruthy()
+    expect(await screen.findByText('heatPeak 4.0K unitToken · live.partial')).toBeTruthy()
     expect(screen.getByText('heatLegendDay heatScopeDepartment')).toBeTruthy()
     expect(screen.queryByText(/heatPeak 6.0K/)).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'live.nextPage' }))
     expect(await screen.findByRole('button', { name: 'live.previousPage' })).toBeTruthy()
-    expect(screen.getByText('heatPeak 4.0K · live.partial')).toBeTruthy()
+    expect(screen.getByText('heatPeak 4.0K unitToken · live.partial')).toBeTruthy()
+})
+
+it('uses raw submission counts for heatmap cells, totals and peaks at both time grains', async () => {
+    vi.mocked(getDshUsageAnalytics).mockImplementation(async (_, query) => {
+        const hourly = query.granularity === 'hour'
+        const counts = { active_submissions: metric(hourly ? 3 : 12, 'rounds') }
+        const result = response(query, counts)
+        if (query.metrics.length !== 1 || !query.metrics.includes('active_submissions')) return result
+
+        const group = { group_id: '1', name: 'Heatmap team', metrics: counts }
+        const buckets = [result.buckets[0]]
+        if (hourly) {
+            buckets.push(
+                { ...buckets[0], start_at: query.start_at.replace('T00:', 'T01:'), metrics: { active_submissions: metric(0, 'rounds') } },
+                { ...buckets[0], start_at: query.start_at.replace('T00:', 'T02:'), metrics: { active_submissions: metric(null, 'rounds') } },
+            )
+        }
+        return {
+            ...result, buckets, groups: [group], total_groups: 1,
+            group_buckets: [{ group_id: group.group_id, buckets }],
+            peak: { active_submissions: { ...counts.active_submissions, group_id: '1', bucket_start: query.start_at } },
+        }
+    })
+    renderDashboard()
+
+    fireEvent.click(screen.getByRole('combobox', { name: 'heatMetric' }))
+    fireEvent.click(await screen.findByRole('option', { name: 'hourRounds' }))
+    expect(await screen.findByText('heatPeak 12 unitRound')).toBeTruthy()
+    const dayRow = within(screen.getByRole('row', { name: /Heatmap team/ }))
+    expect(dayRow.getByRole('button', { name: /12 unitRound$/ }).textContent).toBe('12')
+    expect(dayRow.getAllByRole('cell').at(-1)?.textContent).toBe('12')
+    expect(getDshUsageAnalytics).toHaveBeenCalledWith(6, expect.objectContaining({
+        granularity: 'day', metrics: ['active_submissions'], group_by: 'department',
+    }), expect.any(AbortSignal))
+
+    fireEvent.click(screen.getByRole('radio', { name: 'heatByHour' }))
+    expect(await screen.findByText('heatPeak 3 unitRound')).toBeTruthy()
+    const hourRow = within(screen.getByRole('row', { name: /Heatmap team/ }))
+    expect(hourRow.getByLabelText(/3 unitRound$/).textContent).toBe('3')
+    expect(hourRow.getByLabelText(/0 unitRound$/).textContent).toBe('·')
+    expect(hourRow.getByLabelText(/live.unavailable$/).textContent).toBe('—')
+    expect(hourRow.getAllByRole('cell').at(-1)?.textContent).toBe('3')
+    expect(getDshUsageAnalytics).toHaveBeenCalledWith(6, expect.objectContaining({
+        granularity: 'hour', metrics: ['active_submissions'], group_by: 'department',
+    }), expect.any(AbortSignal))
 })
