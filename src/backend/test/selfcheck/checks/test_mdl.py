@@ -15,6 +15,7 @@ from fastapi import HTTPException
 
 from bisheng.selfcheck.domain import registry
 from bisheng.selfcheck.domain.checks import mdl
+from test.selfcheck import CHECKLIST_DIR
 
 RUN_ID = 31
 PREFIX = "selfcheck_20261210000000ab01"
@@ -235,7 +236,7 @@ async def run(check_id, context=None):
 
 def test_registered_items_match_the_checklist_tier_level_and_group():
     registry.load_all()
-    items = {i["id"]: i for i in json.loads(mdl_checklist().read_text(encoding="utf-8"))["items"]}
+    items = {i["id"]: i for i in json.loads((CHECKLIST_DIR / "checks.json").read_text(encoding="utf-8"))["items"]}
     mine = {s.id: s for s in registry.all_checks() if s.id.startswith("MDL-")}
     for check_id, spec in mine.items():
         item = items[check_id]
@@ -248,12 +249,6 @@ def test_registered_items_match_the_checklist_tier_level_and_group():
     required = {i for i, item in items.items() if i.startswith("MDL-") and item["level"] == "必备"}
     required -= {i for i in required if items[i]["tier"] not in registry.TIERS}
     assert required <= set(mine)
-
-
-def mdl_checklist():
-    from pathlib import Path
-
-    return Path(mdl.__file__).resolve().parents[6] / "docs" / "deploy-checklist" / "v3.2.0" / "checks.json"
 
 
 # ---- probes over model lists ------------------------------------------------
@@ -521,7 +516,7 @@ async def test_system_settings_yaml(world, monkeypatch):
 async def test_daily_chat_passes_on_the_result_of_ws_011():
     from bisheng.selfcheck.domain.services.run_executor import RunExecutor
 
-    items = {i["id"]: i for i in json.loads(mdl_checklist().read_text(encoding="utf-8"))["items"]}
+    items = {i["id"]: i for i in json.loads((CHECKLIST_DIR / "checks.json").read_text(encoding="utf-8"))["items"]}
     spec = registry.get_check("MDL-020")
     assert set(spec.needs) == {"MDL-008", "WS-011"}
     outcome = await run("MDL-020")

@@ -1,4 +1,8 @@
-"""Validate one version of the deploy checklist: python docs/deploy-checklist/validate.py v3.2.0"""
+"""Validate one version of the deploy checklist (default: the newest), or list the items a change affects.
+
+python3 docs/deploy-checklist/validate.py [v3.2.0]
+git diff --name-only <base> | python3 docs/deploy-checklist/validate.py --affected
+"""
 
 import json
 import re
@@ -6,10 +10,27 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-d = Path(__file__).parent / (sys.argv[1] if len(sys.argv) > 1 else "v3.2.0")
+here = Path(__file__).resolve().parent
+repo = here.parents[1]
+newest = max(here.glob("v[0-9]*"), key=lambda p: [int(n) for n in p.name[1:].split(".")])
+affected = sys.argv[1:] == ["--affected"]
+d = newest if affected or len(sys.argv) < 2 else here / sys.argv[1]
 e2e = json.loads((d / "e2e.json").read_text())
 checks = json.loads((d / "checks.json").read_text())
 errors = []
+
+
+def ref_path(ref):
+    return ref.split(":")[0].strip()
+
+
+if affected:
+    changed = {line.strip() for line in sys.stdin if line.strip()}
+    for i in checks["items"]:
+        hit = sorted(changed & {ref_path(r) for r in i["code_refs"]})
+        if hit:
+            print(f"- {i['id']} {i['title']} ({', '.join(i['cases'])}): {', '.join(hit)}")
+    sys.exit(0)
 
 cases = {c["id"]: c for c in e2e["cases"]}
 tech = {t["id"]: t for t in e2e["tech"]}
@@ -42,6 +63,11 @@ for i in checks["items"]:
         errors.append(f"{iid}: cases must be non-empty E2E ids in e2e.json, got {i['cases']}")
     if any(n not in items for n in i["needs"]):
         errors.append(f"{iid}: needs unknown id {i['needs']}")
+    # Old versions describe the code of their own release, so only the newest one is compared with it.
+    if d == newest:
+        for ref in i["code_refs"]:
+            if not (repo / ref_path(ref)).exists():
+                errors.append(f"{iid}: code_refs names a missing file, update the item to the new code: {ref}")
     t = tech.get(iid)
     if t:
         if (i["level"], i["feature"]) != (t["level"], t["feature"]):

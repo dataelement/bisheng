@@ -8,7 +8,6 @@ import asyncio
 import json
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -29,12 +28,13 @@ from bisheng.selfcheck.domain.registry import CheckSpec
 from bisheng.selfcheck.domain.services import browser_probe, run_service
 from bisheng.selfcheck.domain.services.cleanup import Cleanup
 from bisheng.selfcheck.domain.services.run_executor import RunExecutor
+from test.selfcheck import CHECKLIST_DIR
 
 SUPER = SimpleNamespace(user_id=1, user_name="admin", tenant_id=1, is_global_super=True)
 CHILD_ADMIN = SimpleNamespace(user_id=55, user_name="child_admin", tenant_id=5, is_global_super=False)
 NORMAL = SimpleNamespace(user_id=7, user_name="alice", tenant_id=1, is_global_super=False)
 
-DOCS_CHECKLIST = Path(__file__).resolve().parents[4] / "docs" / "deploy-checklist" / "v3.2.0" / "checks.json"
+DOCS_CHECKLIST = CHECKLIST_DIR / "checks.json"
 # Registered fakes: two required checks and one check of the optional "pro" group.
 REQUIRED_PROBE = "INF-001"
 REQUIRED_SMOKE = next(i for i in checklist.items().values() if i["level"] == "必备" and i["tier"] == "smoke")["id"]
@@ -638,5 +638,5 @@ def test_route_paths_do_not_contain_config():
 
 def test_packaged_checklist_matches_the_docs_copy():
     assert checklist.CHECKLIST_PATH.read_bytes() == DOCS_CHECKLIST.read_bytes(), (
-        "copy docs/deploy-checklist/v3.2.0/checks.json to src/backend/bisheng/selfcheck/checks.json"
+        f"copy docs/deploy-checklist/{CHECKLIST_DIR.name}/checks.json to src/backend/bisheng/selfcheck/checks.json"
     )

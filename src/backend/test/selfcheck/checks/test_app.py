@@ -13,8 +13,9 @@ import pytest
 
 from bisheng.selfcheck.domain import registry
 from bisheng.selfcheck.domain.checks.app import apps, common, graphs, runtime, tools
+from test.selfcheck import CHECKLIST_DIR
 
-CHECKS_JSON = Path(__file__).resolve().parents[5] / "docs" / "deploy-checklist" / "v3.2.0" / "checks.json"
+CHECKS_JSON = CHECKLIST_DIR / "checks.json"
 REGISTERED = {
     "APP-001", "APP-002", "APP-003", "APP-004", "APP-005", "APP-006", "APP-007", "APP-008", "APP-009",
     "APP-010", "APP-011", "APP-013", "APP-014", "APP-015", "APP-016", "APP-017", "APP-018", "APP-019",
