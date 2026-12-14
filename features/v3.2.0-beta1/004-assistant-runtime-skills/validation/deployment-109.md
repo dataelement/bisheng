@@ -2,7 +2,7 @@
 
 用户于 2026-12-11 授权在 192.168.106.109 的 /opt/server/bisheng-zgq 部署最新代码并真实验收。SSH 凭据不写入仓库。
 
-**当前状态（2026-12-14）**：业务代码已更新到 `727bae96afbd381c750fb3f6a8b2508580152819`，前端仍为 `f8b43f7948`。四后端角色使用镜像 `sha256:6a002840494e08bc752bf4b21d6965fec273ac3fa053dd32f8ee6f2b74af9609` 并连接原专用沙箱；本次只在 fd48cb9504 镜像上覆盖 workflow.py，修复工作流开放事件丢失文件数组，保留配置、角色命令、队列及租户模式。新构建真实开放接口交付、跨节点与主体隔离通过；18 项 pytest 及另两个通道探针分批通过，各自保留实际 SHA。完整 Feature 仍为 PARTIAL，真实批量过载，完整页面、评测等专项未全验。用户明确既有 Calc、质量暂缓，本轮免 DM8 实测。见 [继续验收](./e2e-continuation-20261214.md)、[当前部署收据](./evidence/109-native-openapi-files-deployment-20261214.json)。下文旧构建、未接线和 BLOCKED_RESTORED 均为历史记录。
+**当前状态（2026-12-14）**：后端仍为 `727bae96afbd381c750fb3f6a8b2508580152819`，四角色使用 `sha256:6a002840494e08bc752bf4b21d6965fec273ac3fa053dd32f8ee6f2b74af9609` 并连接原专用沙箱，配置、命令、队列及租户模式未改。正式前端已部署 Client 文件响应/multipart 修复 `43f34a06a4da4148eb0809ebd77eb072cf557175`，镜像 `sha256:be3a7aab5f3b2b40edfc1c8e4591a06445450437251b843b5fa341eb6152fa4e`；Platform 静态树与 f8b43f7948 相同。18 个真实配置 pytest 用例及两个通道探针已有分批通过观察，本轮独立假模型批量也通过；普通用户真实附件复制和历史预览通过，单条评测两次仍过载。最终 110 个工作区关闭且对象清零，临时模型与 UI 容器清理。完整 Feature 仍为 PARTIAL，质量、既有 Calc 和本轮 DM8 实测暂缓。见 [最新验收](./e2e-batch-and-client-20261214.md)、[前端部署](./evidence/109-client-file-deployment-20261214.json)、[最终角色核验](./evidence/109-batch-client-final-deployment-20261214.json)。下文旧构建、未接线和 BLOCKED_RESTORED 均为历史记录。
 
 ## 部署前核对
 

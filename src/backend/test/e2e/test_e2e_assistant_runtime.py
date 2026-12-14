@@ -650,6 +650,10 @@ class TestAssistantRuntime:
 
         profile, client, origin, headers, _ = live
         api_origin = profile.get("api_probe_base_url", origin).rstrip("/")
+        record_property(
+            "model_environment",
+            json.dumps({"kind": profile.get("model_kind", "real"), "model_id": profile["hidden_model_id"]}),
+        )
         filename = PREFIX + "worker-" + uuid4().hex[:8] + ".txt"
         expected = b"REAL_WORKFLOW_WORKER_SANDBOX_109"
         expected_outputs = {"output": expected}

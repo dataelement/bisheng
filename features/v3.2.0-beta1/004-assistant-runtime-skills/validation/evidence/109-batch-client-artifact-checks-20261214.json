@@ -1,0 +1,6 @@
+{
+  "relative_links_checked": 113,
+  "public_evidence_files_checked": 14,
+  "secret_literal_scan": "passed; only the literal short-receipt unit fixture allowed",
+  "git_diff_check": "passed"
+}
