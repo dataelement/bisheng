@@ -1,6 +1,6 @@
 # 页面主链检查清单
 
-从已确认 spec/design 生成，配合 test/e2e/test_e2e_assistant_runtime.py；不作为 QA 参考用例表的执行结果。109 已部署 7d8c7b3448，真实 gpt-6.2-sol 已接入；最新完整八项 API 检查全部通过（60.36s），历史上游过载失败保留，见 validation/model-live-20261214.md。部分页面已现场检查，见 [页面记录](./validation/browser-live-20261214.md)；完整条目仍未完成，API 通过不代表页面交互已验收。
+从已确认 spec/design 生成，配合 test/e2e/test_e2e_assistant_runtime.py；不作为 QA 参考用例表的执行结果。109 当前业务代码 fd48cb9504，仅原生工具；主 API/工作流 Worker 已接沙箱，最新现场记录见 [本轮功能验收](./validation/native-runtime-20261214.md)。用户暂缓问答效果和既有 Calc 问题，本轮免 DM8 实测。此前 7d8c7b3448 的八项通过保留为历史证据；当前 API 套件扩为 11 项。部分页面已现场检查，见 [页面记录](./validation/browser-live-20261214.md)；完整条目仍未完成，API 通过不代表页面交互已验收。
 
 | 页面/身份 | 检查步骤 | 预期 | 状态 |
 | --- | --- | --- | --- |

@@ -537,7 +537,7 @@ class TestAssistantRuntime:
     async def test_workflow_worker_executes_sandbox_and_passes_deliverables(
         self, live, workflow, record_property, model_turn_pause, output_user, execution
     ):
-        """AC-04, AC-27, AC-28, AC-37, AC-40: real API/Celery execution, output switch and files."""
+        """AC-04/05/12/35/36/40: real API/Celery single runs, output switch and files."""
         import asyncio
 
         import websockets
@@ -607,7 +607,7 @@ class TestAssistantRuntime:
                 headers=headers["consumer"],
                 json={"workflow_id": flow_id, "node_id": "agent_e2e", "debug": True},
             ),
-            19000,
+            403,
         )
 
         async def heartbeat():
@@ -636,7 +636,7 @@ class TestAssistantRuntime:
                     await client.post(
                         f"{api_origin}/api/v1/workflow/run_once", headers=headers["consumer"], json=payload
                     ),
-                    19000,
+                    403,
                 )
                 batches = assert_resp_200(
                     await client.post(f"{api_origin}/api/v1/workflow/run_once", headers=headers["owner"], json=payload)

@@ -1,0 +1,75 @@
+{
+  "status": "API_WORKER_FUNCTIONAL_PASS_FULL_FEATURE_PARTIAL",
+  "passed_unique_cases": 11,
+  "execution": "serial batches, historical failed attempts retained",
+  "latest_relevant_results": {
+    "test_retained_hidden_model_matches_collaborative_policy": {
+      "status": "passed",
+      "evidence": "native-peers-e2e-20261214.json",
+      "source_commit": "6e68083294"
+    },
+    "test_collaborator_saves_retained_hidden_model": {
+      "status": "passed",
+      "evidence": "native-peers-e2e-20261214.json",
+      "source_commit": "6e68083294"
+    },
+    "test_consumer_without_models_cannot_edit_or_debug": {
+      "status": "passed",
+      "evidence": "native-peers-e2e-20261214.json",
+      "source_commit": "6e68083294"
+    },
+    "test_debug_upload_range_and_cross_node_authorization": {
+      "status": "passed",
+      "evidence": "native-peers-e2e-20261214.json",
+      "source_commit": "6e68083294"
+    },
+    "test_debug_close_revokes_files_and_isolates_windows": {
+      "status": "passed",
+      "evidence": "native-peers-e2e-20261214.json",
+      "source_commit": "6e68083294"
+    },
+    "test_upload_racing_cross_node_close_cannot_publish_accessible_bytes": {
+      "status": "passed",
+      "evidence": "native-peers-e2e-20261214.json",
+      "source_commit": "6e68083294"
+    },
+    "test_real_model_delivers_and_overwrites_stable_file": {
+      "status": "passed",
+      "evidence": "109-native-targeted-recheck-20261214.json",
+      "source_commit": "fd48cb95049033355738aa362a8e85598171a3db"
+    },
+    "test_consumer_runs_published_hidden_model_and_owns_session_files": {
+      "status": "passed",
+      "evidence": "native-peers-e2e-20261214.json",
+      "source_commit": "6e68083294"
+    },
+    "test_workflow_worker_executes_sandbox_and_passes_deliverables[True-worker]": {
+      "status": "passed",
+      "evidence": "109-native-workflow-e2e-20261214.json",
+      "source_commit": "fd48cb95049033355738aa362a8e85598171a3db"
+    },
+    "test_workflow_worker_executes_sandbox_and_passes_deliverables[False-worker]": {
+      "status": "passed",
+      "evidence": "109-native-workflow-e2e-20261214.json",
+      "source_commit": "fd48cb95049033355738aa362a8e85598171a3db"
+    },
+    "test_workflow_worker_executes_sandbox_and_passes_deliverables[False-api]": {
+      "status": "passed",
+      "evidence": "109-native-targeted-recheck-20261214.json",
+      "source_commit": "fd48cb95049033355738aa362a8e85598171a3db"
+    }
+  },
+  "waived_this_round": [
+    "text_action_protocol",
+    "existing_calc_crash",
+    "answer_quality_scoring",
+    "real_dm8_execution"
+  ],
+  "full_feature_pending": [
+    "complete_browser_checklist",
+    "full_open_api_public_guest_and_evaluation_live_matrix",
+    "original_package_graph_driven_office_generation",
+    "live_workflow_batch_matrix"
+  ],
+  "local_core_passed": 203
+}

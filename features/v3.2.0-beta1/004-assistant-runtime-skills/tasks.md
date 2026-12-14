@@ -16,7 +16,7 @@
 | QA 参考用例 | ✅ 已生成 | 独立 QA 文档 111 条、全部待执行；不是本任务表或研发 harness 的输入 |
 | tasks.md | ✅ 已拆解 | 34 个任务；按 sdd-review 的 21 项任务清单复评 LGTM，见 [tasks-review.md](./tasks-review.md) |
 | 本地开发 | ✅ 已完成本地部分 | 32 / 34；各项本地证据及已有基线失败见 [local-progress.md](./validation/local-progress.md) 和 [L1](./validation/task-reviews.md) |
-| 真实验收 | 部分通过，待补条件 | 109 后端 7d8c7b3448、沙箱 7d14bb79e3；用户指定真实模型后，最新完整八项检查全部通过（60.36s），历史上游过载失败保留。首条附件 10427 已修复，46 项回归通过。Q01–Q04 旧、新各三次部分诊断已归档，16/24 次过载；历史 DM 数据完整校验迁移，ES 积压归零，合成知识文件已成功入库；Calc 仍原生崩溃。T003/T034 不勾选，见 [现场记录](./validation/model-live-20261214.md)，未出具整体 L2 PASS |
+| 真实验收 | API/Worker 主链通过；整体 PARTIAL | 当前业务代码 fd48cb9504，仅原生工具；主 API/工作流 Worker 均接专用沙箱。11 个 API/Worker 用例分批通过，历史过载失败保留；主 API 单节点过滤文件结果的遗漏已修复，203 项本地核心回归通过。完整页面、开放/公开/评测及其他专项未全部执行。质量和既有 Calc 按用户确认暂缓，本轮免 DM8 实测；T003/T034 不勾选，见 [本轮记录](./validation/native-runtime-20261214.md)，未出具整体 L2 PASS |
 
 ## 开发模式
 
@@ -28,7 +28,7 @@
 - 前端按应用分开。共享 `@bisheng/chat` 文件展示/DTO 由 T031 修改，T033 只消费；Platform 的 API assistantRuntime.ts 与 Parameter.tsx 按任务增量接线。复用现有组件、请求层及状态，不新增 Recoil。
 - 测试直接依据已确认 spec 的业务结果与 D2 契约，不从 QA 用例表生成任务或脚本。不对本 Feature 内需求作“测试降级”；真实环境不可用只记录未验证。
 - 共享工作树禁止 `git stash`、`git reset --hard`、`git clean`、`git checkout .` 或无路径 restore；保留他人改动。实现偏差若推翻已确认目标/决策，按 SDD Guide §3 重新确认，普通接线细节同步 design。
-- 已知发布条件：真实旧模型、执行器依赖、多节点、MySQL/DM8 与冻结质量集尚未准备/验证。T003/T034 将分别记录基线与目标结果，不能提前勾选。
+- 已知发布条件以 [本轮记录](./validation/native-runtime-20261214.md) 为准：真实原生模型、执行器、多节点和 MySQL 主链已有证据；质量评分暂缓，本轮免 DM8 实测。T003 保持暂缓，T034 的其他功能/页面专项未全部完成，不提前勾选。
 
 ## Tasks
 
@@ -52,6 +52,7 @@
 ### Wave 1：模型、工作区、技能及共享图
 
 - [ ] **T003** [后端 Domain / 测试]：冻结升级前质量及兼容基线
+  **当前状态**: 用户于 2026-12-14 明确本轮暂不考虑问答效果优化；历史部分样本保留，不再阻塞本轮原生工具功能验收，也不计为质量通过。
   **文件**: `src/backend/test/assistant/fixtures/runtime_regression/cases.json`、`features/v3.2.0-beta1/004-assistant-runtime-skills/validation/quality-baseline.md`  
   **逻辑**: 在隔离的旧基线 8d91a3d309097531d9d1c77ee085dd541ef5b74a 构建记录 ReAct/function call、知识鉴权/引用、业务工具、长期记忆、SQL、临时检索、批量和开放响应；冻结输入/文件、模型、温度、评分规则及原通过项。只准备和运行测试，不修改业务代码。  
   **断言/准备**: 记录构建/模型版本、评分方法、脱敏请求与结果位置；保留同样本在目标构建重跑的入口。真实模型、依赖或基线数据缺失时登记未验证，不能造评分或先宣布 AC-13 通过；目标复测由 T034 完成。  
@@ -316,6 +317,7 @@
 ### Wave 5：真实主链和质量对比
 
 - [ ] **T034** [后端 API / 测试]：真实业务主链、升级及质量验收
+  **当前状态**: 本轮 11 个 API/Worker 主链分批通过，完整 Feature 仍为 PARTIAL；剩余专项见 [功能索引](./validation/evidence/109-native-functional-index-20261214.json)。质量评分和真实 DM8 按最新用户确认不作为本轮门槛。
   **文件**: `src/backend/test/e2e/test_e2e_assistant_runtime.py`、`features/v3.2.0-beta1/004-assistant-runtime-skills/validation/main-flow.md`、`features/v3.2.0-beta1/004-assistant-runtime-skills/validation/quality-baseline.md`、`features/v3.2.0-beta1/004-assistant-runtime-skills/e2e-checklist.md`  
   **逻辑**: 直接以 spec/design 调用项目 /e2e-test，覆盖协作者保留 M3/使用者无模型技能可见权、原包脚本生成并跨轮覆盖、节点逐批变量/开放 files、正式/调试/评测/助手两类 API 生命周期和拒绝路径。用真实模型、执行器、MinIO 和两个不共本地卷的服务节点跑主链，回放 T003 冻结质量集并同规则评分。此任务只写/运行测试和记录证据，无产品实现配对。  
   **断言/准备**: 记录构建 SHA/服务角色、请求、文件 hash、旧卡片当前内容、立即撤销和最终回收的不同证据；MySQL 集成与 DM8 Linux 中央回归分别记录。前端采用本任务的独立手动主链检查及前序组件测试，不把 QA 参考文档当 harness 输入。真实条件缺失时保留未验证，不能勾选完成或把静态评审当 E2E。  
@@ -444,4 +446,4 @@ T019 的协调器迁移同时更新以下现有测试的导入/AST 文件路径�
 
 ## 2026-12-14 本轮执行范围修订
 
-用户已明确授权：T010/T011 删除文字 Action 兼容，存量 ReAct 字段仅保留配置；T003 的回答质量评分暂缓，不再作为本轮 T034 功能执行的前置；既有 Calc 崩溃暂忽略，仍验证脚本失败回传与文件交付；本轮免真实 DM8 测试，但 C2 可移植开发要求不变。T034 继续验证主 API/工作流 Worker 的沙箱、原生工具、真实文件、权限、工作流变量和开放接口。本次修订直接来自用户本轮确认，不重复请求确认或缩减权限/生命周期断言。
+用户已明确授权：T010/T011 删除文字 Action 兼容，存量 ReAct 字段仅保留配置；T003 的回答质量评分暂缓，不再作为本轮 T034 功能执行的前置；既有 Calc 崩溃暂忽略，仍验证脚本失败回传与文件交付；本轮免真实 DM8 测试，但 C2 可移植开发要求不变。主 API/工作流 Worker 已接沙箱，11 个 API/Worker 用例分批通过；本地核心 203 passed。完整页面和其他专项仍待补，不将本轮结果外推为完整 T034 或整体 L2 PASS。本次修订直接来自用户本轮确认，不重复请求确认或缩减权限/生命周期断言。
