@@ -2,6 +2,8 @@
 
 用户于 2026-12-11 授权在 192.168.106.109 的 /opt/server/bisheng-zgq 部署最新代码并真实验收。SSH 凭据不写入仓库。
 
+**当前状态（2026-12-14）**：修复及授权清理后已部署后端 `5ee34f43626061afcd5f020d7eebedd4fc359109`，前端 `f8b43f7948`（此后前端树未变）；主服务及两临时验收节点健康，MinIO 写/读/删通过。此前 12-11 的 BLOCKED_RESTORED 是历史尝试状态。当前实际验收部分通过、模型生成被现有端点阻塞，详见本文末尾及 [主链记录](./main-flow.md)。
+
 ## 部署前核对
 
 - 实际 Compose 项目 bisheng-zgq-f025，配置 docker-compose.f025.yml/.env.f025；页面端口 3002，后端宿主仅本机 7861。
@@ -35,20 +37,20 @@
 
 旧质量基线镜像是精确的开发基线源码，尚未执行质量样本。现有环境的旧镜像不冒充这个基线。
 
-## 实际升级阻塞
+## 12-11 实际升级阻塞（历史尝试）
 
 结果为 **BLOCKED_RESTORED**：新版未切换为业务服务，真实验收未开始。[脱敏执行记录](./evidence/109-deployment-result.json) 保存构建、备份、恢复和 HTTP 核验事实。
 
 1. 仅停止本项目原后端/Worker，存储与其它项目保留。停服后再次备份业务及权限数据库，`mysql-before-switch.sql.gz` 的 SHA256 为 `f18922550bba4bbe292243a9542bdab6b9bc92987d26fb576f25306ca252f3d4`，gzip 完整性检查通过。
 2. 使用新构建运行原有安装初始化与 `alembic upgrade head`，成功到达唯一 head `f002_session_version_tag_filters`。创建了 7 张缺失模型表，正式迁移均成功；未修改、跳过或 stamp 迁移历史。
-3. 现有库 `installation_bootstrap.state=completed`，但 `knowledge_unification_run` 实际为 0 条。初始化标记不能代替正式 Coverage。按升级指南，在停服状态运行 `python scripts/unify_knowledge_spaces.py --run-id assistant-109-20261211 --dry-run`。
+3. 当时库 `installation_bootstrap.state=completed`，`knowledge_unification_run` 为 0 条。按当时对升级指南的理解，在停服状态运行 `python scripts/unify_knowledge_spaces.py --run-id assistant-109-20261211 --dry-run`；后来核对确认缺少 Coverage 本身不是当前开服前置，见 12-14 适用性更正。
 4. dry-run 在 history 阶段退出 4：MySQL **1267 Illegal mix of collations**，`preflight_complete=false`、`can_apply=false`、`ready=false`。没有执行该数据迁移的 apply。
 
 失败查询位于 `src/backend/bisheng/knowledge/domain/repositories/unification_history_empty_root.py:142`：`resource_permission_mode.resource_id = CAST(knowledge.id AS CHAR)`。该文件相对最新目标线没有助手分支改动。通过相同新镜像和原配置再次执行只读 `EXPLAIN`，稳定复现 1267；实际 MySQL 8.0.43 的 server/database collation 为 `utf8mb4_unicode_ci`，Python 连接及 CAST 的 collation 为 `utf8mb4_0900_ai_ci`，`resource_id` 列为 `utf8mb4_unicode_ci`。因此不能通过只看库默认排序规则判断查询兼容。
 
-未以修改现有库排序规则、伪造 Coverage、忽略错误或临时修改迁移脚本继续升级。下一步需处理正式历史迁移的比较兼容问题，完成针对性数据库验证，再重新执行 dry-run / 正式迁移；这属于现有知识空间升级前置问题，未算作助手 PRD 1–4 的开发完成项。
+当时没有修改现有库排序规则、伪造 Coverage 或执行失败后的 apply，而是恢复原库/服务。三处查询兼容遗漏在 12-14 正式修复；历史数据转换应先判定实际适用性，不能将旧 CLI 的索引检查统一作为当前开服前置。
 
-## 恢复与当前环境
+## 12-11 恢复结果（历史快照）
 
 - 保存升级后的业务库快照 `mysql-after-schema-bisheng.sql.gz` 和所有日志，再从停服快照**仅恢复 bisheng 业务库**；没有导入或覆盖 OpenFGA/system 库，也没有修改其它部署。
 - 恢复后为原 revision `v310_f025_dataset_catalog`、225 张表、1 用户/1 租户/1 知识空间/2 模型。原后端、Worker、前端的容器 ID 和镜像 ID 均与部署前相同；后端 healthy，Worker running。
@@ -57,3 +59,55 @@
 - 构建镜像、数据库备份、私有 Compose 和日志保留在上述 deploy-records 目录，供后续处理。目录 0700、敏感文件 0600，不复制原配置、数据库备份或凭据到仓库。
 
 T003/T034 保持未完成，111 条 QA 用例未执行，不出具 L2 PASS。真实模型、原包 Office 技能、执行器、多节点和数据库并发验收均未发生；此环境仅为 MySQL，DM8 还需相应授权环境。
+
+## 2026-12-14 后续处理
+
+用户授权修复排序规则问题。已将原候选筛选和同链路标签校验的三处数字转文本比较统一改用现有 StrJoinKey，68 项回归通过；109 的实际 MySQL 中，两条完整修复查询的 EXPLAIN/SELECT 均通过，原查询仍稳定重现 1267。详细修复与局部复核见 [后续记录](./collation-fix-20261214.md)。
+
+本轮发现根分区满盘。经用户确认，仅清理 22 个未引用无标签镜像及旧构建缓存，保留约 53G 历史 DM 数据。清理后可用约 0.92GB，但目标 MinIO 的 34 字节写入仍报 XMinioStorageFull。因此本轮未停服或重试数据库升级，业务服务仍为原构建；当前阻塞已从排序规则改为实际存储空间不足。
+
+以上是当日第一次清理的阶段状态。用户随后批准删除已冻结的 39 份超过 24 小时、无占用的 Xpie 附件下载临时副本，共 48314557450 字节；全部删除，历史 DM 数据保留。MinIO 唯一前缀对象写入、读回及删除通过，随后按既有授权继续部署。
+
+### 12-14 部署结果
+
+新记录目录 `/opt/server/bisheng-zgq/deploy-records/assistant-320beta1-20261214-5ee34f4362` 为 0700，敏感文件 0600。停本项目应用写入者后新建业务/OpenFGA 一致备份 `mysql-before-switch.sql.gz`，gzip 校验通过，SHA256 `ab7f005d3e079c9439466988c4549e24b976d270a454a3a8ce36cf8fe7540570`。正式 Alembic 升级成功到唯一 head `f002_session_version_tag_filters`。
+
+后端/Worker 使用 `local/bisheng-assistant-backend:5ee34f4362`，镜像 ID `sha256:c48d84e0b452d83cddce89badb948b8fce96a54dd59688b9a89c17f6ad0bd331`。前端仍使用上表 `f8b43f7948` 镜像。保留原 F025 Worker 入口、配置/密钥/数据挂载与端口；删除四个已过时的迁移文件覆盖挂载，使用镜像正式迁移。主部署的单租户开关不变。主后端 health、管理端及 Client 页面均 HTTP 200。[脱敏部署核验](./evidence/109-deployment-verification-20261214.json)。
+
+两个临时 API 节点使用相同新镜像，各自独立 `/app/data` 宿主目录及网络别名，宿主只监听 127.0.0.1:7862/7863；通过 SSH 隧道进行验收。只有临时节点的派生配置启用多租户，用于独立验收租户，不更改原主配置。两节点健康及数据目录分别记录在现场证据。
+
+### 历史辅助索引适用性更正
+
+修复查询后历史 dry-run 仍因 `migration_reference_state_original_index_configuration_mismatch` 失败，未执行 apply。当前已确认合同 `features/v3.1.0-beta2/006-reference-hints/spec.md` AC-07/10/11 和实际代码明确：安装、租户创建、开服及正常业务不依赖辅助引用、Coverage/Run。本环境只有 1 个原生 SPACE，旧知识文件、QA、助手、工作流均为 0，不需要历史业务转换。[适用性证据](./evidence/109-migration-applicability-20261214.json)。先前把旧 CLI 当作所有环境开服前置的解释已更正，没有伪造迁移结果或 Coverage。
+
+仅执行本特性正式的 assistant_llm 单源引用刷新 CLI；Root 五类原始模型配置 hash 不变，其他四源未改。当前引用业务回归另有 9 passed，辅助提示不阻塞业务。
+
+### 真实验收进展
+
+使用用户提供的应用凭据正常登录后，经标准 API 创建 `e2e-assistant-20261214` 专用租户（ID 2）、三个测试用户、三个模型提供方及测试助手。原 Root 模型配置和可见策略未改；测试模型 ID 3/5/6 均沿用原模型名/连接，仅测试租户设置 A 可见 3 个、B 可见 2 个、C 无候选。
+
+用户单独明确授权的测试所有者令牌只在受限部署目录临时保存；模型夹具创建结束已删除。管理员密码、模型密钥、会话令牌及私有 profile 均不入库。
+
+初次 3 项 E2E 为 **2 passed / 1 failed**；随后扩展无需模型的定向检查，最终为 **6 passed / 1 deselected**：隐藏模型投影和协作者保存、C 无模型候选且编辑/调试拒绝、原字节/Range/跨节点下载、窗口隔离和关闭后立即拒绝、两节点上传/关闭竞态。日志分别为 [首次完整执行](./evidence/109-live-initial-20261214.log)、[六项定向验证](./evidence/109-live-no-model-20261214.log)，两组重叠不相加。
+
+现有模型 `gpt-6-astra` 的 `http://192.168.106.7:8080/v1` 端点虽能通过“返回内容非空”的组件探测，真实图调用因无完成标记返回 10499。独立固定“只回复 OK”的直接流诊断也返回无语义字符，且没有 finish_reason/usage；组件连通不代表真实模型可用。[脱敏观察](./evidence/109-model-stream-diagnosis-20261214.json)。已请求可用工具调用模型，不放松流结束保护或冒充质量通过。旧质量基线、模型驱动完整主链及 DM8 数据库级验证仍需补齐，T003/T034 未勾选。
+
+### 执行器依赖与组件证据
+
+原配置使用 ContainerExecutor，但沙箱地址为空。已给两个临时 API 节点接入本项目专用沙箱，使用新生成的独立测试密钥，原沙箱/模型密钥未复制。主服务环境不改。新沙箱无宿主端口、独立网络、只读根文件系统、会话 UID 隔离及 CPU/内存/进程限制；私有 Compose 保持 0600。
+
+运行器源码来自当前 5ee34f4362，派生镜像 `sha256:f4510bff35cb4af761fd4e7fffc0bc7179ae7b4098ba618e1a98c9ec4fd07dbd`；基础镜像 `sha256:1c6bd7589802c23cd9bf2a350e01bef4436dd6fc34919102f2cf5168ec2aaa2f` 的第三方依赖/Office 二进制保留，基础层逐一核验。不能把旧基础镜像内所有依赖都宣称为按当前锁重新构建。
+
+通过既有 ToolExecutor 权限/计费入口及真实沙箱，在专用工作区两轮写相同路径，退出码均为 0，MinIO 实际字节匹配，hash 变化且 file_id 保持不变。[执行器组件结果](./evidence/109-executor-component-20261214.json)。这是无 LLM 的组件调用，未替代模型驱动 E2E。
+
+新租户的 Word/PPT/Excel 包 hash 与镜像原包一致。初次 Excel 重算遇到 LibreOffice profile 初始化失败，诊断得到 `ERROR: no valid pipe path found`。仅将 `/sessions` 缩短为 `/s` 未解决问题，不能将路径长度认定为这一报错的根因。对应 LibreOffice 25.2.3.2 启动源码先要求 `/tmp`/`/var/tmp` 可写，与当前 UID 隔离的共享目录规则冲突；见 [原启动器](https://github.com/LibreOffice/core/blob/libreoffice-25.2.3.2/desktop/unx/source/start.c#L271) 和 [私有 IPC 参数支持](https://github.com/LibreOffice/core/blob/libreoffice-25.2.3.2/sal/osl/unx/pipe.cxx#L118)。
+
+独立本地提交 `7d14bb79e3` 添加沙箱专用启动器，用当前会话 TMPDIR 作为 IPC 目录；Compose/Helm 同步短会话卷 `/s` 以满足 socket 长度限制。共享 `/tmp` 仍为 0755，不放开 UID 隔离。两分支参数保留及既有部署安全回归 **16 passed**，见 [日志](./evidence/office-launcher-regression-20261214.log)。仅新增临时验收沙箱切换镜像 `sha256:b53d4064d4133a3ac4032b9a6bdeea0fc9a91f0f66abb547b552dade6ce60ef3`，主后端/Worker/前端保持上述镜像。
+
+现场原包 Word 程序重开、PPTD 检查/导出及两种产物 MinIO hash 通过；原包未改。Excel 私有 IPC 修复后 profile 初始化通过，随后实际重算发生原生 `Signal 11`，公式缓存仍为空。一次性断网、无凭据、无可写宿主数据的原镜像/原启动器对照也失败；两者均保持 2GB 地址空间上限。进一步限制 JVM 虚拟内存的对照仍失败，不能认定简单缺包或已解决。当前镜像实际已安装 Calc、Impress、Writer、default-jre-headless 和 libreoffice-java-common。
+
+Word/PPT、Excel 失败和原启动器对照分别归档：[Word/PPT 成功](./evidence/109-office-word-ppt-20261214.json)、[IPC 修复后完整 Office 检查](./evidence/109-office-final-20261214.json)、[原启动器对照](./evidence/109-office-original-launcher-20261214.json)、[受限 JVM 对照](./evidence/109-office-jvm-control-20261214.json)。Excel 未通过不被其他产物或模型回复抵消；当前模型不可用及 Calc 原生崩溃是剩余验收问题，T003/T034 保持未完成。未通过 Office 应用的图驱动生成、界面预览、完整质量比较或正式环境证明。
+
+最终核对：后端、Worker、前端、两临时 API 节点及专用沙箱均 running，主站/Client 和三个 API health 全部 HTTP 200；剩余可用约 31.4GB，远端测试会话令牌文件不存在。[最终镜像/健康核验](./evidence/109-final-deployment-20261214.json)。实际后台已将测试租户 17 个工作区全部关闭、对象清零，pending/error 均为 0；没有手动代替调度清理。[回收观察](./evidence/109-workspace-cleanup-20261214.json)。
+
+本轮额外观察到仅提交 tool_list、不传 temperature 的局部 PUT 会写入 NULL 并报数据库错误；8d91a3d309 原基线的同一实现也直接写 req.temperature，本特性未引入该行为。验收夹具按实际前端的完整设置 DTO 保留模型/温度，未顺带修改既有局部 PUT 合同。

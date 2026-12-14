@@ -116,6 +116,8 @@ echo "MINIO_ROOT_PASSWORD=$(openssl rand -hex 16)" >> .env
 
 工作流「代码节点」由系统配置控制。全新安装默认开启：
 
+Word/Excel 原包使用的 LibreOffice 在 UID 隔离沙箱内通过专用启动器执行，IPC socket 位于当前会话的 `TMPDIR`。Compose 和 Helm 将磁盘会话卷挂载到短路径 `/s`，保持 Unix socket 名小于 108 字节；原宿主数据目录不变。`/tmp` 仍禁止会话 UID 写入，原技能包不需要修改。109 已验证私有 IPC/profile 初始化恢复，Excel 后续重算仍有原生崩溃，完整结果见 F004 的 validation/deployment-109.md；启动器选择私有目录、原参数保留及非会话 fallback 有定向测试。LibreOffice 启动器固定检查 `/tmp`/`/var/tmp` 的行为见 [25.2.3.2 源码](https://github.com/LibreOffice/core/blob/libreoffice-25.2.3.2/desktop/unx/source/start.c#L271)，内部二进制支持指定 `OSL_SOCKET_PATH`，见 [同版本 pipe.cxx](https://github.com/LibreOffice/core/blob/libreoffice-25.2.3.2/sal/osl/unx/pipe.cxx#L118)。
+
 ```yaml
 workflow:
   code_node_enabled: true
@@ -381,6 +383,8 @@ real-account acceptance are recorded separately.
 ## 升级 checklist
 
 > 跨版本升级时，除 `alembic upgrade head`（DDL）外，部分版本还引入了**一次性数据迁移 / backfill 脚本**。这类数据操作按约定不放进 Alembic（见 `src/backend/CLAUDE.md`「Migration vs. script」），需在升级后**手动按序执行**。脚本均**默认 dry-run、可重复执行（幂等）**，建议先空跑看摘要再加 `--apply`。脚本详细说明见 `src/backend/scripts/README.md`。
+
+迁移脚本按实际版本和业务数据选择，不因缺少 Coverage/Run 或辅助引用未同步而统一要求重新迁移。当前引用辅助提示的已确认合同（`features/v3.1.0-beta2/006-reference-hints/spec.md` AC-07/10/11）已解除这些记录对开服、安装、租户创建及正常业务的准入限制。F118 停服脚本仍用于确有需要的历史业务数据转换/恢复；不能将它的历史索引完整性检查当作当前所有部署的开服前置，也不能补造证书代替真实业务、权限及目标状态验证。
 
 ### v2.6 · 灵思任务模式迁移（F035）
 

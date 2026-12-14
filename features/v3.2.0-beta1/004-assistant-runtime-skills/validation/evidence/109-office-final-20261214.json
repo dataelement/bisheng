@@ -1,0 +1,31 @@
+{
+  "scope": "original Word/Excel/PPT components in real sandbox after short mount root; no LLM; not application E2E",
+  "tenant_id": 2,
+  "bundles": [
+    {
+      "skill_id": 5,
+      "name": "bisheng-docx",
+      "content_hash": "dc5c2b4c602a03e75e42e144ac1939a5aae0e8a363cbac458033940dcb95e257",
+      "matches_shipped": true
+    },
+    {
+      "skill_id": 6,
+      "name": "bisheng-pptx",
+      "content_hash": "95114f24ac034aab20f45b5c4198c5dcab0f896f5ee217fb1982f95b1f19e47c",
+      "matches_shipped": true
+    },
+    {
+      "skill_id": 7,
+      "name": "bisheng-xlsx",
+      "content_hash": "32b65d8382e2a99196b6c929810b0791c54363c5d2ea4b7db87b9582f98ef7bf",
+      "matches_shipped": true
+    }
+  ],
+  "context_id": "b6c54e7c3a214d8db9bac0cca6cc9f9b",
+  "exitcode": 1,
+  "scripts_completed": false,
+  "office_diagnosis": [],
+  "failure_log": "\nTraceback (most recent call last):\n  File \"<path>\", line 23, in <module>\n    assert cached_value == 7, {'cached_value':cached_value, 'recalc_report':recalc_report}\n           ^^^^^^^^^^^^^^^^^\nAssertionError: {'cached_value': None, 'recalc_report': '========================================================================\\n\u516c\u5f0f\u91cd\u7b97\\n========================================================================\\n[\u672a\u91cd\u7b97] LibreOffice \u9000\u51fa\u7801 -6 \u4f46\u6587\u4ef6\u6ca1\u88ab\u91cd\u5199\uff0c\u7b49\u4e8e\u4ec0\u4e48\u90fd\u6ca1\u7b97\u3002soffice \u8f93\u51fa\uff1aFatal exception: Signal 11\\nStack:\\n\\n\\nFatal exception: Signal 11\\nStack:\\n#0 <path>(_ZN3sal13backtrace_getEj+0x30) [0x7f827741fc30]\\n#1 <path>(+0x48539) [0x7f8277430539]\\n#2 <path>(+0x487aa) [0x7f82774307aa]\\n#3 <path>(+0x3fd70) [0x7f8271f41d70]\\n#4 <path>\u3002\u91cd\u8bd5\u4e00\u6b21\uff1b\u4ecd\u5931\u8d25\u5c31\u628a\u6587\u4ef6\u53e6\u5b58\u4e00\u4e2a\u65b0\u540d\u5b57\u518d\u8bd5\u3002\\n\\n\u91cd\u7b97\u672a\u901a\u8fc7 \u2014\u2014 \u516c\u5f0f\u6ca1\u6709\u7f13\u5b58\u503c\uff0c\u4ea4\u4ed8\u51fa\u53bb\u7528\u6237\u548c pandas \u8bfb\u5230\u7684\u90fd\u662f\u7a7a\u3002\\n\u964d\u7ea7\u65b9\u6848\uff1a\u5982\u679c\u8fd9\u53f0\u673a\u5668\u786e\u5b9e\u6ca1\u6709 Calc\uff0c\u5c31\u4e0d\u8981\u7528\u516c\u5f0f\uff0c\u76f4\u63a5\u5728 Python \u91cc\u7b97\u597d\u5199\u5165\u6570\u503c\uff0c\\n\u5e76\u5728\u8868\u91cc\u7528\u4e00\u5217\u6587\u5b57\u8bf4\u660e\u8ba1\u7b97\u53e3\u5f84\uff08\u5426\u5219\u7528\u6237\u6539\u4e86\u8f93\u5165\u4e5f\u4e0d\u4f1a\u91cd\u7b97\uff09\u3002\\n\\nJSON: {\"error\": \"LibreOffice \u9000\u51fa\u7801 -6 \u4f46\u6587\u4ef6\u6ca1\u88ab\u91cd\u5199\uff0c\u7b49\u4e8e\u4ec0\u4e48\u90fd\u6ca1\u7b97\u3002soffice \u8f93\u51fa\uff1aFatal exception: Signal 11\\\\nStack:\\\\n\\\\n\\\\nFatal exception: Signal 11\\\\nStack:\\\\n#0 <path>(_ZN3sal13backtrace_getEj+0x30) [0x7f827741fc30]\\\\n#1 <path>(+0x48539) [0x7f8277430539]\\\\n#2 <path>(+0x487aa) [0x7f82774307aa]\\\\n#3 <path>(+0x3fd70) [0x7f8271f41d70]\\\\n#4 <path>\u3002\u91cd\u8bd5\u4e00\u6b21\uff1b\u4ecd\u5931\u8d25\u5c31\u628a\u6587\u4ef6\u53e6\u5b58\u4e00\u4e2a\u65b0\u540d\u5b57\u518d\u8bd5\u3002\"}\\n'}\n",
+  "sandbox_source_commit": "7d14bb79e3",
+  "sandbox_image_id": "sha256:b53d4064d4133a3ac4032b9a6bdeea0fc9a91f0f66abb547b552dade6ce60ef3"
+}

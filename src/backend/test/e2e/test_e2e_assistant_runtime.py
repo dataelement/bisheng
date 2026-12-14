@@ -2,7 +2,7 @@
 
 Set ASSISTANT_E2E_PROFILE to a private JSON profile described in the feature's
 validation/main-flow.md. Credentials are read from files, never printed.
-The suite changes only debugger contexts belonging to the supplied test app.
+The suite changes debugger contexts and retains settings on the supplied test app.
 """
 
 import hashlib
@@ -103,6 +103,53 @@ class TestAssistantRuntime:
         assert collaborator["current"]["id"] == selected
         assert collaborator["current"]["valid"] and not collaborator["current"]["visible"]
 
+    async def test_collaborator_saves_retained_hidden_model(self, live):
+        """AC-49, AC-52: saving the configured hidden model keeps its ID and temperature."""
+        profile, client, origin, headers, _ = live
+        url = f"{origin}/api/v1/assistant/info/{profile['assistant_id']}"
+        before = assert_resp_200(await client.get(url, headers=headers["collaborator"]))
+        payload = {
+            key: before[key]
+            for key in (
+                "id",
+                "desc",
+                "prompt",
+                "guide_word",
+                "guide_question",
+                "model_name",
+                "temperature",
+                "max_token",
+            )
+        }
+        assert str(payload["model_name"]) == str(profile["hidden_model_id"])
+        assert_resp_200(await client.put(f"{origin}/api/v1/assistant", json=payload, headers=headers["collaborator"]))
+        after = assert_resp_200(await client.get(url, headers=headers["owner"]))
+        assert after["model_name"] == before["model_name"] and after["temperature"] == before["temperature"]
+
+    async def test_consumer_without_models_cannot_edit_or_debug(self, live):
+        """AC-52, AC-56: app visibility does not grant configuration or debugger access."""
+        profile, client, origin, headers, _ = live
+        if "consumer" not in headers:
+            pytest.skip("a consumer token is required for the no-model permission pair")
+        config = assert_resp_200(await client.get(f"{origin}/api/v1/llm/workbench", headers=headers["consumer"]))
+        assert not config["data"]["models"]
+        info = assert_resp_200(
+            await client.get(f"{origin}/api/v1/assistant/info/{profile['assistant_id']}", headers=headers["consumer"])
+        )
+        assert info["id"] == profile["assistant_id"]
+        denied = await client.put(
+            f"{origin}/api/v1/assistant",
+            json={"id": info["id"], "model_name": info["model_name"], "temperature": info["temperature"]},
+            headers=headers["consumer"],
+        )
+        assert_resp_error(denied, 403)
+        denied = await client.post(
+            f"{origin}/api/v1/assistant/runtime/contexts",
+            json={"assistant_id": profile["assistant_id"], "debug": True},
+            headers=headers["consumer"],
+        )
+        assert_resp_error(denied, 403)
+
     async def test_debug_upload_range_and_cross_node_authorization(self, live):
         """AC-40, AC-42, AC-44, AC-56: owned bytes survive node changes; peers are refused."""
         profile, client, origin, headers, create_context = live
@@ -129,6 +176,63 @@ class TestAssistantRuntime:
         assert second != origin
         content = await client.get(second + uploaded["file_url"], headers=headers["owner"])
         assert content.status_code == 200 and content.content == b"original bytes"
+
+    async def test_debug_close_revokes_files_and_isolates_windows(self, live):
+        """AC-44, AC-56: another editor cannot close a window; owner close revokes its bytes."""
+        _, client, origin, headers, create_context = live
+        first, second = await create_context(), await create_context()
+        files = []
+        for identifier, content in [(first, b"first window"), (second, b"second window")]:
+            files.append(
+                assert_resp_200(
+                    await client.post(
+                        f"{origin}/api/v1/assistant/runtime/contexts/{identifier}/attachments",
+                        files={"file": (PREFIX + "same-name.txt", content, "text/plain")},
+                        headers=headers["owner"],
+                    )
+                )
+            )
+        assert files[0]["file_id"] != files[1]["file_id"]
+        denied = await client.delete(
+            f"{origin}/api/v1/assistant/runtime/contexts/{first}", headers=headers["collaborator"]
+        )
+        assert_resp_error(denied, 10427)
+        assert_resp_200(
+            await client.delete(f"{origin}/api/v1/assistant/runtime/contexts/{first}", headers=headers["owner"])
+        )
+        for path in [files[0]["file_url"], files[0]["file_url"] + "/metadata"]:
+            assert_resp_error(await client.get(origin + path, headers=headers["owner"]), 10427)
+        content = await client.get(origin + files[1]["file_url"], headers=headers["owner"])
+        assert content.status_code == 200 and content.content == b"second window"
+
+    async def test_upload_racing_cross_node_close_cannot_publish_accessible_bytes(self, live):
+        """AC-42, AC-44, AC-65: an upload racing close never leaves a readable file."""
+        import asyncio
+
+        profile, client, origin, headers, create_context = live
+        if len(profile["base_urls"]) < 2:
+            pytest.skip("the upload/close race requires two service addresses")
+        second = profile["base_urls"][1].rstrip("/")
+        identifier = await create_context()
+        upload, closed = await asyncio.gather(
+            client.post(
+                f"{origin}/api/v1/assistant/runtime/contexts/{identifier}/attachments",
+                files={"file": (PREFIX + "close-race.txt", b"race fixture\n" * 8192, "text/plain")},
+                headers=headers["owner"],
+            ),
+            client.delete(f"{second}/api/v1/assistant/runtime/contexts/{identifier}", headers=headers["owner"]),
+        )
+        assert_resp_200(closed)
+        if upload.json()["status_code"] == 200:
+            file = assert_resp_200(upload)
+            for node in (origin, second):
+                assert_resp_error(await client.get(node + file["file_url"], headers=headers["owner"]), 10427)
+        else:
+            assert_resp_error(upload, 10427)
+        assert_resp_error(
+            await client.get(f"{second}/api/v1/assistant/runtime/contexts/{identifier}", headers=headers["owner"]),
+            10427,
+        )
 
     async def test_real_model_delivers_and_overwrites_stable_file(self, live):
         """AC-01, AC-35, AC-38, AC-41: verify bytes and stable IDs across real graph turns."""

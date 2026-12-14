@@ -1,0 +1,61 @@
+..sF.s                                                                   [100%]
+=================================== FAILURES ===================================
+_____________ test_tag_relation_checks_use_database_adapter[mysql] _____________
+
+dialect_name = 'mysql'
+
+    @pytest.mark.parametrize("dialect_name", ["mysql", "sqlite", "dm"])
+    async def test_tag_relation_checks_use_database_adapter(dialect_name):
+        if dialect_name == "dm":
+            dialect = pytest.importorskip("dmSQLAlchemy.dmpython").dialect()
+        else:
+            dialect = {"mysql": mysql, "sqlite": sqlite}[dialect_name].dialect()
+        command = TagConversionCommand(
+            schema_version=1,
+            run_id="collation-check",
+            writer_contract_version="f118-v1",
+            tenant_id=101,
+            command_key="tag:17",
+            operation="tag_conversion",
+            tag_id=17,
+            knowledge_id=9000,
+            before_digest="a" * 64,
+            after_digest="b" * 64,
+            from_business_type="knowledge",
+            to_business_type="knowledge_space",
+        )
+        repo = UnificationConversionRepository()
+        repo._read = AsyncMock(return_value=())
+        await repo._tag_relations(None, (command,))
+        statement = repo._read.await_args_list[0].args[1]
+        sql = str(statement.compile(dialect=dialect, compile_kwargs={"literal_binds": True})).lower()
+
+        if dialect_name == "mysql":
+>           assert "cast(conversion_file.id as char) collate utf8mb4_unicode_ci != conversion_link.resource_id" in sql
+E           AssertionError: assert 'cast(conversion_file.id as char) collate utf8mb4_unicode_ci != conversion_link.resource_id' in 'select conversion_link.id \nfrom taglink as conversion_link inner join tag as conversion_tag on conversion_tag.id = c...!= conversion_link.resource_id or cast(conversion_file.knowledge_id as char) != conversion_tag.business_id) \n limit 1'
+
+test/knowledge_unification/test_migration_join_collation.py:69: AssertionError
+=============================== warnings summary ===============================
+bisheng/core/ai/__init__.py:2
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/core/ai/__init__.py:2: DeprecationWarning: `langchain-community` is being sunset and is no longer actively maintained. See https://github.com/langchain-ai/langchain-community/issues/674 for details and migration guidance toward standalone integration packages.
+    from langchain_community.chat_models import ChatTongyi, ChatZhipuAI, MoonshotChat
+
+.venv/lib/python3.11/site-packages/jieba/_compat.py:18
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/.venv/lib/python3.11/site-packages/jieba/_compat.py:18: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+    import pkg_resources
+
+<frozen importlib._bootstrap>:241
+<frozen importlib._bootstrap>:241
+  <frozen importlib._bootstrap>:241: DeprecationWarning: builtin type SwigPyPacked has no __module__ attribute
+
+<frozen importlib._bootstrap>:241
+<frozen importlib._bootstrap>:241
+  <frozen importlib._bootstrap>:241: DeprecationWarning: builtin type SwigPyObject has no __module__ attribute
+
+<frozen importlib._bootstrap>:241
+  <frozen importlib._bootstrap>:241: DeprecationWarning: builtin type swigvarlink has no __module__ attribute
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED test/knowledge_unification/test_migration_join_collation.py::test_tag_relation_checks_use_database_adapter[mysql]
+1 failed, 3 passed, 2 skipped, 7 warnings in 0.46s

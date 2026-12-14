@@ -1,0 +1,19 @@
+{
+  "legacy_data_conversion_required": false,
+  "knowledge_type_counts": {
+    "3": 1
+  },
+  "knowledge_files": 0,
+  "qa_files": 0,
+  "flows": 0,
+  "assistants": 0,
+  "coverage_runs": 0,
+  "code_evidence": [
+    "tenant/application/tenant_creation.py explicitly has no coverage gate",
+    "tenant/application/installation.py does not issue coverage",
+    "resource_reference/application/source_read.py validates actual source and targets",
+    "feature v3.1.0-beta2/006-reference-hints: hints independent of business"
+  ],
+  "historical_cli_dry_run_passed": false,
+  "historical_cli_apply_executed": false
+}

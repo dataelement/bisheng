@@ -1828,12 +1828,24 @@ from `src/backend/` with the service's config **before** `alembic upgrade head`.
 Both packaged entrypoints run this automatically. Source/systemd installations
 must use the same order. Without `--apply` the command is read-only.
 Only an empty database can acquire the durable pending installation marker.
-Interrupted schema creation is resumable; default Root, real empty Coverage and
-marker completion commit together before historical migrations can seed Root.
-Existing databases are left unchanged and missing Coverage requires the formal
-stopped-service migration below. Historical Alembic revisions are unchanged.
+Interrupted schema creation is resumable; default Root and marker completion
+commit together before historical migrations can seed Root. Existing databases
+are left unchanged. The current reference-hint contract does not issue or require
+Coverage for installation, tenant creation or normal business operations; a
+missing Coverage row alone is not a reason to run a historical data migration.
+Historical Alembic revisions are unchanged. See the confirmed
+[reference-hint contract](../../../features/v3.1.0-beta2/006-reference-hints/spec.md),
+especially AC-07, AC-10 and AC-11.
 
 ### Formal stopped-service migration
+
+This is the historical F118 business-data conversion/recovery procedure, not a
+mandatory reference-index readiness check for every deployment. Determine whether
+the actual old knowledge/file/version/permission data needs that conversion first.
+An environment already using the native resource format does not need to create
+Coverage or rebuild all reference hints just to start the current services. Keep
+the procedure's failed diagnostics when it is evaluated; do not call a failed
+dry-run successful or fabricate migration records to satisfy it.
 
 From `src/backend/`, with the service's exact `config`, completed schema upgrade,
 DBA-confirmed consistent backups, a persistent private data directory, and all

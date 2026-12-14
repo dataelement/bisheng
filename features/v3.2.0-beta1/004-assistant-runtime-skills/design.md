@@ -2,9 +2,11 @@
 
 **关联**：[spec.md](./spec.md) · [release-contract.md](../release-contract.md) · [discovery.md](./discovery.md) · [test-cases.md](./test-cases.md) · [tasks.md](./tasks.md)  
 **版本**：v3.2.0-beta1 / F004-assistant-runtime-skills  
-**最后更新**：2026-12-11  
-**状态**：D2 已确认，D3 同步本地实现。PRD 1–4 的本地代码及自动化验证已接通；当前快照未提交、未部署。真实模型、原包 Office 技能、MySQL/DM8 和跨节点验收按用户指示等待测试环境，T003/T034 保持未完成。证据和已有基线失败见 [本地验证](./validation/local-progress.md)。111 条 QA 参考用例仍全部待执行。  
-**证据基线**：开发分支 HEAD `8d91a3d309097531d9d1c77ee085dd541ef5b74a`，以下实现对应其上的未提交工作区。§4.1 单独描述升级前行为，其余章节描述当前实现，不表示已经上线。独立 Python 3.11 环境按 uv.lock 验证 deepagents 0.7.39、langchain 1.5.0、langchain-core 1.8.1；主工作区旧 0.6.12 环境不作本特性证据。
+**最后更新**：2026-12-14
+
+**状态**：D2 已确认，D3 同步实现与现场进展，业务 AC 不变。109 已部署后端 5ee34f4362，专用沙箱为 7d14bb79e3；六项非模型现场验收及代码双轮覆盖组件通过。Word/PPT 原包组件通过，Excel 公式重算仍有底层崩溃；现有模型流无完成标记。T003/T034、页面验收及 DM8 数据库级验证未完成，不出具整体 L2 PASS。证据见 [本地验证](./validation/local-progress.md) 和 [109 部署记录](./validation/deployment-109.md)，111 条 QA 参考用例仍待独立执行。
+
+**证据基线**：开发基线 `8d91a3d309097531d9d1c77ee085dd541ef5b74a`，已集成当时最新目标 41f352c098，并本地提交，未推送。§4.1 描述升级前行为，其余章节描述当前实现；实际镜像/组件结果另行记录。独立 Python 3.11 环境按 uv.lock 验证 deepagents 0.7.39、langchain 1.5.0、langchain-core 1.8.1；主工作区旧 0.6.12 环境不作本特性证据。
 
 ## 1. 目标与非目标
 
@@ -193,6 +195,8 @@ AttachmentService 复用 `AttachmentIntake`、`WorkspaceAttachmentSource` 和解
 
 配置技能后使用现有 ToolExecutor 装配平台执行器并去重，由 `assistant/domain/services/executor_bridge.py` 将当前 backend、run_id/epoch、batch_key 和按次技能视图绑定到助手专用工具实例。执行器读取已提交视图加本轮写入，复制上轮 output/uploads/tool_result 及只读技能到本次本地/沙箱视图，不能把模型只读到的文件误当作本地已存在。输入和技能均只读；其本地修改不更新原件指针，只接收另存输出。执行失败成为工具结果；没有执行器时在回复/日志追加 spec 的明确警告，不伪造生成结果。
 
+Office 的部署兼容由沙箱镜像处理：专用 `soffice` 启动器把 IPC 指向当前私有 TMPDIR，Compose/Helm 会话卷使用短挂载点 `/s`，避免共享临时目录写权限及 Unix socket 路径限制；原技能包字节不改。7d14bb79e3 的两分支参数测试与部署安全检查 16 项通过，现场 profile 初始化恢复；Excel 后续 Calc 崩溃在原镜像原启动器对照中也出现，仍记为未通过，不以改写公式/包内容替代验收。
+
 **执行器统一 I/O 端口（DR-01）**：在独立包 `bisheng_langchain/gpts/tools/code_interpreter/workspace_io.py` 定义仅依赖标准类型的可选 `ExecutorWorkspaceIO` 协议，由助手 bridge 注入实现；该包不导入 `bisheng.*`。`prepare(call_id)` 返回已经消歧的读取清单/本地视图；`stage_file(relative_path, content, call_id)` 返回工作区相对路径和指纹，**不返回下载 URL**；`release(call_id)` 在 finally 释放本地/沙箱视图。skill_id 的权限验证和别名选择留在助手 bridge，不下沉到通用执行器。
 
 stage_file 与六项模型文件工具、原件入区共用 `AssistantWorkspaceBackend` 的私有写入层和运行写集合，校验规范路径、只读 role、batch_key 及关闭/租约令牌；按私有 run 前缀先写字节再登记运行记录，SQL 当前文件指针只由 `WorkspaceService.publish` 的原事务发布。线程回调使用线程安全运行记录，不跨线程共享 SQL Session；写入/回传失败作为工具失败返回，不能采用旧 best-effort 镜像后继续声称成功。迟到回传即使已产生字节，也只能留下无访问入口的旧 run 垃圾。未发布的工具 file_list 仅包含本次相对路径，不得包含 MinIO 签名链接、对象密钥或公开地址。
@@ -347,7 +351,7 @@ Platform 的助手和节点复用一个业务选择组件 `AssistantSkillSelect`
 6. 对助手 OpenAI URL/base64 图片各调用一次；对助手 v2 WS 连续两轮及断线重连，检查文字历史保留、上一轮文件不可读且临时工作区回收。工作流 API 相同会话后续调用则保留文件。
 7. 让第二轮调度到不共享本地文件卷的另一个服务节点；注入发布前关闭/租约失效与对象删除失败，检查无错误卡片、无文件复活且可重试清理。
 
-以上真实环境步骤仍待执行；本地自动化结果与基线失败见 validation/local-progress.md，执行准备见 validation/main-flow.md。冻结质量回归集/评分、原包技能执行、真实模型、多节点及双数据库不提前填写通过。
+以上步骤按 validation/main-flow.md 逐项登记，不能用六项现场检查或无模型组件结果代替完整验收。冻结质量集/评分、模型驱动主链、Excel 重算、页面和 DM8 数据库级验证仍待完成；已通过项与剩余问题见 validation/deployment-109.md。
 
 ### 7.3 日志与指标
 
