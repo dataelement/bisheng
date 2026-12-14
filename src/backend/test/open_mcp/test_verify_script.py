@@ -26,6 +26,7 @@ def test_verifier_allowlist_and_calls_are_read_only():
         "bisheng_knowledge_retrieve",
         "bisheng_knowledge_file_list",
         "bisheng_knowledge_recycle_list",
+        "bisheng_knowledge_tag_list",
     }
     args = script._parser().parse_args(
         [
@@ -84,13 +85,20 @@ def test_verifier_rejects_write_tool_selection():
         )
 
 
-def test_write_capable_personal_token_profile_adds_recycle_tools_and_no_permanent_delete_tool():
+def test_write_capable_personal_token_profile_adds_the_suite_write_tools_and_no_delete_tool():
     script = _load_script()
 
     assert script.EXPECTED_PROFILES["pat"] == script.READ_ONLY_TOOL_NAMES
     assert script.EXPECTED_PROFILES["pat-write"] == script.READ_ONLY_TOOL_NAMES | {
+        "bisheng_knowledge_create",
+        "bisheng_knowledge_update",
+        "bisheng_knowledge_file_upload",
+        "bisheng_knowledge_folder_create",
+        "bisheng_knowledge_file_move",
         "bisheng_knowledge_recycle_trash",
         "bisheng_knowledge_recycle_restore",
+        "bisheng_knowledge_tag_create",
+        "bisheng_knowledge_file_tags_set",
     }
     assert not any("delete" in name or "clear" in name for name in script.EXPECTED_PROFILES["pat-write"])
 

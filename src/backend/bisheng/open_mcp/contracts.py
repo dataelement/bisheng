@@ -9,6 +9,7 @@ from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, field_serializer,
 
 from bisheng.common.services.config_service import settings
 from bisheng.knowledge.domain.schemas.knowledge_space_recycle_schema import OpenRecycleIds, OpenRecycleTrash
+from bisheng.open_endpoints.domain.schemas.filelib import OpenFileMove, OpenSpaceFileTags
 
 
 class McpContract(BaseModel):
@@ -373,6 +374,10 @@ class FileRecord(McpContract):
         default=None,
         description="是否存在尚未处理的相似文件候选; 文件夹条目不适用。",
     )
+    already_exists: bool | None = Field(
+        default=None,
+        description="仅上传结果使用: 为 true 表示空间里已有内容相同的文件, 本次没有新建, 返回的是已有文件。",
+    )
 
 
 class FileItem(FileRecord):
@@ -399,6 +404,10 @@ class FileItem(FileRecord):
     processing_file_num: int | None = Field(
         default=None,
         description="文件夹后代中正在处理的文件数; 仅源业务返回该聚合值时提供。",
+    )
+    delete_status: Literal["pending", "deleting"] | None = Field(
+        default=None,
+        description="仅知识空间条目使用: pending=删除申请审批中, deleting=删除正在处理; 正常条目为 null。",
     )
 
 
@@ -442,6 +451,7 @@ class RecycleListData(McpContract):
     page_size: int = Field(description="每页返回的最大条数。")
     has_more: bool = Field(description="是否还有下一页。")
     next_cursor: str | None = Field(description="下一页的游标。")
+    server_time: datetime | None = Field(default=None, description="服务端当前时间, 用于对齐到期倒计时。")
 
 
 class RecycleMutationItem(McpContract):
@@ -460,6 +470,60 @@ class RecycleMutationData(McpContract):
     items: list[RecycleMutationItem] = Field(description="按请求顺序返回每项的执行结果。")
 
 
+# ---- 专家套件需要的目录、标签、移动工具（只对知识空间有效） ----
+
+
+class FolderCreateInput(McpContract):
+    knowledge_id: int = Field(gt=0, strict=True, description="知识空间 ID。")
+    name: str = Field(min_length=1, max_length=200, description="文件夹名称, 服务端去首尾空格。")
+    parent_id: int | None = Field(default=None, gt=0, description="上级文件夹 ID; 省略表示建在空间根目录。")
+
+
+class FolderCreateData(McpContract):
+    id: int = Field(description="新建文件夹的 ID。")
+    knowledge_id: int = Field(description="所属知识空间 ID。")
+    parent_id: int | None = Field(default=None, description="上级文件夹 ID; 空间根目录为 null。")
+    file_name: str = Field(description="文件夹名称。")
+    file_type: Literal[0, 1] = Field(description="条目类型: 0=文件夹。")
+    create_time: datetime | None = Field(default=None, description="创建时间。")
+
+
+class SpaceTagListInput(McpContract):
+    knowledge_id: int = Field(gt=0, strict=True, description="知识空间 ID。")
+
+
+class SpaceTagCreateInput(McpContract):
+    knowledge_id: int = Field(gt=0, strict=True, description="知识空间 ID。")
+    tag_name: str = Field(min_length=1, max_length=100, description="标签名称, 服务端去首尾空格; 空间内名称唯一。")
+
+
+class SpaceTagData(McpContract):
+    id: int = Field(description="标签 ID。")
+    name: str = Field(description="标签名称。")
+
+
+class SpaceTagListData(McpContract):
+    data: list[SpaceTagData] = Field(description="空间内的标签; 空间内标签名称唯一。")
+
+
+class SpaceFileTagsData(McpContract):
+    file_id: int = Field(description="文件 ID。")
+    tag_ids: list[int] = Field(description="设置后文件上的标签 ID 列表。")
+
+
+class FileMoveItem(McpContract):
+    resource_id: int = Field(description="本项对应的文件或文件夹 ID。")
+    decision: Literal["direct", "pending", "queued", "invalid"] = Field(description="已移动、待审批、排队或失败。")
+    approval_instance_id: int | None = Field(default=None, description="待审批时的审批实例 ID。")
+    change_request_id: int | None = Field(default=None, description="对应的文件变更申请 ID。")
+    error_code: int | None = Field(default=None, description="该项失败时的业务错误码。")
+    error_message: str | None = Field(default=None, description="该项失败时的说明。")
+
+
+class FileMoveData(McpContract):
+    items: list[FileMoveItem] = Field(description="按请求顺序返回每项的执行结果。")
+
+
 MCP_INPUT_MODELS = {
     "bisheng_knowledge_list": KnowledgeListInput,
     "bisheng_knowledge_create": KnowledgeCreateInput,
@@ -474,6 +538,11 @@ MCP_INPUT_MODELS = {
     "bisheng_knowledge_recycle_list": RecycleListInput,
     "bisheng_knowledge_recycle_trash": OpenRecycleTrash,
     "bisheng_knowledge_recycle_restore": OpenRecycleIds,
+    "bisheng_knowledge_folder_create": FolderCreateInput,
+    "bisheng_knowledge_tag_list": SpaceTagListInput,
+    "bisheng_knowledge_tag_create": SpaceTagCreateInput,
+    "bisheng_knowledge_file_tags_set": OpenSpaceFileTags,
+    "bisheng_knowledge_file_move": OpenFileMove,
 }
 
 

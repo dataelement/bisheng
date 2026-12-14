@@ -2,9 +2,15 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+
+from bisheng.bootstrap.open_api_knowledge import mark_existing_upload
 from bisheng.open_mcp import application
 from bisheng.open_mcp.compatibility import map_file_list_to_mcp, map_file_record_to_mcp
 from bisheng.open_mcp.contracts import (
+    FileMoveData,
+    FolderCreateData,
+    FolderCreateInput,
     KnowledgeFileDeleteInput,
     KnowledgeFileListInput,
     KnowledgeFilesDeleteInput,
@@ -15,11 +21,18 @@ from bisheng.open_mcp.contracts import (
     RecycleListData,
     RecycleListInput,
     RecycleMutationData,
+    SpaceFileTagsData,
+    SpaceTagCreateInput,
+    SpaceTagData,
+    SpaceTagListData,
+    SpaceTagListInput,
 )
+from bisheng.open_endpoints.domain.schemas.filelib import OpenFileMove, OpenSpaceFileTags
 from bisheng.open_mcp.upload import prepared_upload
 
 
 async def knowledge_file_upload(arguments: KnowledgeFileUploadInput):
+    started_at = datetime.now()
     async with application.knowledge_repositories() as repos:
         request = application.current_request()
         await application.ensure_upload_allowed(
@@ -39,7 +52,17 @@ async def knowledge_file_upload(arguments: KnowledgeFileUploadInput):
                 doc_repo=repos.document,
                 file_repo=repos.file,
             )
-    return map_file_record_to_mcp(result)
+    record = map_file_record_to_mcp(result)
+    flag = mark_existing_upload(
+        {
+            "existing_file_name": getattr(result, "file_name", None),
+            "existing_create_time": getattr(result, "create_time", None),
+        },
+        file_name,
+        started_at,
+    )
+    record.already_exists = flag["already_exists"]
+    return record
 
 
 async def knowledge_file_list(arguments: KnowledgeFileListInput):
@@ -89,6 +112,36 @@ async def restore_space_items(arguments: OpenRecycleIds):
     return RecycleMutationData.model_validate(result)
 
 
+async def create_folder(arguments: FolderCreateInput):
+    return FolderCreateData.model_validate(
+        await application.create_space_folder(request=application.current_request(), command=arguments)
+    )
+
+
+async def list_tags(arguments: SpaceTagListInput):
+    return SpaceTagListData.model_validate(
+        await application.list_space_tags(request=application.current_request(), command=arguments)
+    )
+
+
+async def create_tag(arguments: SpaceTagCreateInput):
+    return SpaceTagData.model_validate(
+        await application.create_space_tag(request=application.current_request(), command=arguments)
+    )
+
+
+async def set_file_tags(arguments: OpenSpaceFileTags):
+    return SpaceFileTagsData.model_validate(
+        await application.set_space_file_tags(request=application.current_request(), command=arguments)
+    )
+
+
+async def move_items(arguments: OpenFileMove):
+    return FileMoveData.model_validate(
+        await application.move_space_items(request=application.current_request(), command=arguments)
+    )
+
+
 FILE_HANDLERS = {
     "bisheng_knowledge_file_upload": knowledge_file_upload,
     "bisheng_knowledge_file_list": knowledge_file_list,
@@ -97,6 +150,11 @@ FILE_HANDLERS = {
     "bisheng_knowledge_recycle_list": list_space_recycle,
     "bisheng_knowledge_recycle_trash": trash_space_items,
     "bisheng_knowledge_recycle_restore": restore_space_items,
+    "bisheng_knowledge_folder_create": create_folder,
+    "bisheng_knowledge_tag_list": list_tags,
+    "bisheng_knowledge_tag_create": create_tag,
+    "bisheng_knowledge_file_tags_set": set_file_tags,
+    "bisheng_knowledge_file_move": move_items,
 }
 
 

@@ -89,3 +89,21 @@ class OpenSpaceFileTags(BaseModel):
     file_id: int = Field(gt=0)
     tag_ids: list[int] = Field(max_length=100)
     expected_tag_ids: list[int] | None = Field(default=None, max_length=500)
+
+
+class OpenMoveItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: int = Field(gt=0)
+    type: Literal["file", "folder"]
+
+
+class OpenFileMove(BaseModel):
+    """Move files or folders inside a knowledge space, or to another space (suite use)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    knowledge_id: int = Field(gt=0, description="Source knowledge space ID")
+    items: list[OpenMoveItem] = Field(min_length=1, max_length=50, description="Files or folders to move, at most 50")
+    target_space_id: int | None = Field(default=None, gt=0, description="Destination space; defaults to the source space")
+    target_folder_id: int | None = Field(default=None, gt=0, description="Destination folder; omit for the space root")

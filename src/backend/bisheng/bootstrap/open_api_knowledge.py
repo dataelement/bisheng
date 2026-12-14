@@ -105,3 +105,56 @@ __all__ = [
     "open_recycle_results",
     "request_open_recycle_mutations",
 ]
+
+
+async def open_move_results(owner, payload) -> dict:
+    """Move files or folders through the same change pipeline as the web UI (approval, locks, audit)."""
+    changes = build_knowledge_space_file_change_service(owner, None, get_approval_submission_port())
+    items = [{"input_id": str(item.id), "id": item.id, "type": item.type} for item in payload.items]
+    commands = await owner.build_file_change_commands(
+        action="move",
+        space_id=payload.knowledge_id,
+        items=items,
+        target_space_id=payload.target_space_id or payload.knowledge_id,
+        target_folder_id=payload.target_folder_id,
+    )
+    results = await changes.request_changes(commands)
+    out = []
+    for item, result in zip(items, results, strict=True):
+        row = {"resource_id": item["id"], "decision": result.decision}
+        for key in ("approval_instance_id", "change_request_id", "error_code", "error_message"):
+            value = getattr(result, key, None)
+            if value is not None:
+                row[key] = value
+        out.append(row)
+    return {"items": out}
+
+
+async def attach_delete_status(space_id: int, page: dict) -> dict:
+    """Add `delete_status` (pending | deleting | None) to every item of a knowledge-space file page."""
+    from bisheng.core.context.tenant import get_current_tenant_id
+    from bisheng.knowledge.domain.repositories import knowledge_space_recycle_repository as recycle_repo
+
+    rows = [row for row in (page.get("data") or []) if isinstance(row, dict) and row.get("id") is not None]
+    statuses = await recycle_repo.delete_statuses(get_current_tenant_id(), space_id, [int(row["id"]) for row in rows])
+    for row in rows:
+        row["delete_status"] = statuses.get(int(row["id"]))
+    return page
+
+
+def mark_existing_upload(payload: dict, uploaded_name: str, started_at) -> dict:
+    """Flag a space upload that returned an already existing file instead of creating a new one.
+
+    The space upload path silently returns the existing record when the content hash matches. Callers
+    (the expert suite) need to tell the employee where the file already is, so surface it explicitly.
+    A different name, or a record created before this request started, means nothing new was created.
+    """
+    from datetime import datetime, timedelta
+
+    existing_name = payload.get("existing_file_name")
+    created = payload.get("existing_create_time")
+    already = bool(existing_name and existing_name != uploaded_name)
+    if not already and isinstance(created, datetime) and created.tzinfo is None:
+        already = created < started_at - timedelta(seconds=3)
+    payload["already_exists"] = already
+    return payload

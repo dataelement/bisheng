@@ -105,6 +105,7 @@ OPEN_API_SCOPES: tuple[OpenApiScope, ...] = (
             ("POST", f"{_V2}/filelib/folder/{{knowledge_id}}"),
             ("POST", f"{_V2}/filelib/tag/{{knowledge_id}}"),
             ("POST", f"{_V2}/filelib/file/tags"),
+            ("POST", f"{_V2}/filelib/file/move"),
             ("POST", f"{_V2}/filelib/recycle_bin/trash"),
             ("POST", f"{_V2}/filelib/recycle_bin/restore"),
             ("DELETE", f"{_V2}/filelib/file/{{file_id}}"),

@@ -1,5 +1,6 @@
 import json
 import os
+from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, File, Form, HTTPException, Query, Request, UploadFile
@@ -17,7 +18,10 @@ from bisheng.bootstrap.open_api_knowledge import (
     get_knowledge_document_repository,
     get_knowledge_document_version_repository,
     get_knowledge_file_repository,
+    attach_delete_status,
     legacy_delete_knowledge_files,
+    mark_existing_upload,
+    open_move_results,
     open_recycle_results,
 )
 from bisheng.common.constants.enums.telemetry import BaseTelemetryTypeEnum
@@ -59,6 +63,7 @@ from bisheng.open_api.domain.scopes import open_api_scope
 from bisheng.open_endpoints.domain.schemas.filelib import (
     APIAddQAParam,
     APIAppendQAParam,
+    OpenFileMove,
     OpenSpaceFileTags,
     OpenSpaceFolderCreate,
     OpenSpaceTagCreate,
@@ -183,7 +188,7 @@ def _build_space_service(
 
 
 @router.post("/", status_code=200)
-@open_api_scope("knowledge:write")
+@open_api_scope("knowledge:write", allow_personal_write=True)
 async def create(
     request: Request,
     knowledge: KnowledgeCreate,
@@ -232,7 +237,7 @@ async def create(
 
 
 @router.put("/", status_code=200)
-@open_api_scope("knowledge:write")
+@open_api_scope("knowledge:write", allow_personal_write=True)
 async def update_knowledge(
     *,
     request: Request,
@@ -453,6 +458,14 @@ async def set_open_space_file_tags(request: Request, payload: OpenSpaceFileTags)
     return resp_200(data={"file_id": payload.file_id, "tag_ids": updated})
 
 
+@router.post("/file/move")
+@open_api_scope("knowledge:write", allow_personal_write=True)
+async def move_open_space_items(request: Request, payload: OpenFileMove):
+    """Move files or folders inside a knowledge space or to another one (used by the expert suite)."""
+    owner = await _open_space_service(request, payload.knowledge_id)
+    return resp_200(await open_move_results(owner, payload))
+
+
 async def _submit_personal_space_upload(
     request: Request,
     knowledge_id: int,
@@ -461,6 +474,7 @@ async def _submit_personal_space_upload(
     version_repo: KnowledgeDocumentVersionRepository,
     doc_repo: KnowledgeDocumentRepository,
 ):
+    started_at = datetime.now()
     operator = await get_open_api_operator_async()
     _require_resolved_tenant(operator)
     space = await KnowledgeDao.aquery_by_id(knowledge_id)
@@ -504,10 +518,12 @@ async def _submit_personal_space_upload(
     if isinstance(resource, dict):
         file_id = resource.get("id")
         status = resource.get("status")
+        existing_name, existing_created = resource.get("file_name"), resource.get("create_time")
     else:
         file_id = getattr(resource, "id", None)
         status = getattr(resource, "status", None)
-    return resp_200(data={
+        existing_name, existing_created = getattr(resource, "file_name", None), getattr(resource, "create_time", None)
+    payload = {
         "decision": result.decision,
         "id": file_id,
         "file_id": file_id,
@@ -515,7 +531,14 @@ async def _submit_personal_space_upload(
         "status": status,
         "approval_instance_id": result.approval_instance_id,
         "change_request_id": result.change_request_id,
-    })
+        "existing_file_name": existing_name,
+        "existing_create_time": existing_created,
+    }
+    mark_existing_upload(payload, file_name, started_at)
+    payload.pop("existing_create_time", None)
+    if not payload["already_exists"]:
+        payload.pop("existing_file_name", None)
+    return resp_200(data=payload)
 
 
 @router.post("/file/{knowledge_id}")
@@ -707,6 +730,7 @@ async def get_filelist(
         writeable = await space_svc.can_write_space_container(knowledge_id, parent_id)
         data = page.model_dump()
         data["writeable"] = writeable
+        await attach_delete_status(knowledge_id, data)
         return resp_200(data=data)
 
     if db_knowledge.type not in _KB_TYPES:
