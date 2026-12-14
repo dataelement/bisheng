@@ -394,6 +394,7 @@ Platform 的助手和节点复用一个业务选择组件 `AssistantSkillSelect`
 
 
 - `RunContext.require_existing_context` 区分浏览器显式选择和服务端内部生成。显式 ID 必须已由当前主体合法签发，不能借输入 ID 创建或捡走工作区。创建 context 的 chat_id 只是提示：父会话尚不存在时登记为 pending，首条消息按实际主体绑定；已存在时复用该会话工作区，避免第一轮没附件、移除附件或后续刷新造成两个工作区冲突。
+- 首条消息持久化前，附件元数据只在已签发且归属匹配的 pending context 内校验，不提前绑定尚不存在的父会话；问题落库后，运行入口再锁定父会话并绑定。已有父会话必须检查归属/应用/删除状态，已绑定工作区不能切换会话。109 普通使用者真实验收复现了过早绑定导致 10427；修复前失败及修复后 46 项回归见 `validation/evidence/109-pending-attachment-*.log`。
 - 画布调试通过 `assistant_context_ids` 按 node_id 传递窗口签发的上下文；单节点入口标记同样的 existing 要求。页面统一等待上下文准备后启动、每 30 秒心跳并在关闭/刷新逐项撤销；服务端续租同时复核当前 edit/visible 权，不接受前端 owner/source/tenant 事实。`workflow_evaluation` 和 `assistant_evaluation` 同为一次性模式。
 - Redis ObjectLeases 为读取和生产者记录 90 秒租约、30 秒续租。读取在 SQL 指针锁内登记，取消时等待线程完成登记后释放；GC 先列对象，再重新读取当前指针/活动 run，不能用旧快照删正在发布的对象。生产者先登记再做最后存活检查，防止关闭后迟到 put；墓碑持续轮询，`last_cleanup_at` 保证有错误和新旧上下文间的公平扫描，每租户单次上限 500。
 - 工作流节点按输出键保留独立历史和 batch_key，空输出配置仍产生 `output_deliverables`；`output_user` 只控制用户帧，变量及安全的 `assistant_files` 日志仍保留。版本复制依据被授权的原版本数据保留旧模型/技能，不能信任新 JSON 自报的归属；发布再次验证当前技能。

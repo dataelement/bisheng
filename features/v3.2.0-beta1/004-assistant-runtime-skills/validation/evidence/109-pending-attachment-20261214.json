@@ -1,0 +1,19 @@
+{
+  "code_parent": "7a607bb25d",
+  "before": "reproduced 10427 before parent persistence",
+  "after": "46 passed; pending owner/foreign subject/invalid or deleted parent/bound-chat mismatch",
+  "logs": [
+    {
+      "path": "109-pending-attachment-before-fix-20261214.log",
+      "raw_sha256": "537df6e9ae9df3ac780a32c0d007a5cbaf60849c91986b3d53e4bb8897209265",
+      "archived_sha256": "e45f7d5ddcaa898462de8db1cf98d7ad63b74f634ae2ee78b5d828716df148f0",
+      "normalization": "strip line trailing whitespace only"
+    },
+    {
+      "path": "109-pending-attachment-after-fix-20261214.log",
+      "raw_sha256": "188b4f9ced219242fb4023030484835a9fe1c9e7501dd31df5c97646d3c71646",
+      "archived_sha256": "ede9eb4e6c3d2f1438ab714a892f63da65641c433bca62e224478beda07aff89",
+      "normalization": "strip line trailing whitespace only"
+    }
+  ]
+}

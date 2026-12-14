@@ -3,6 +3,7 @@
 import asyncio
 import json
 import tempfile
+from dataclasses import replace
 from datetime import datetime
 from hashlib import sha256
 from pathlib import Path
@@ -116,7 +117,17 @@ class WorkspaceService:
         if not requested:
             return []
         async with self.sessions() as session, session.begin():
+            if context.mode == "persistent" and context.context_id and context.chat_id:
+                pending = await self.repository.aget_workspace(session, context.context_id)
+                if (
+                    pending is not None
+                    and pending.chat_id is None
+                    and not await self.repository.aparent_exists(session, context.chat_id)
+                ):
+                    # First-message attachments are validated before the conversation is persisted.
+                    context = replace(context, chat_id=None)
             workspace = await self.repository.aget_or_create(session, context, self.scope_key(context), self.clock())
+            await self.repository.alock_parent(session, workspace)
             rows = {
                 row.id: row
                 for row in await self.repository.alist_files(session, workspace.id, "default")

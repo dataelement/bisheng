@@ -83,6 +83,71 @@ async def live():
         await cleanup()
 
 
+@pytest_asyncio.fixture(loop_scope="class")
+async def consumer_session(live):
+    profile, client, origin, headers, _ = live
+    if "consumer" not in headers:
+        pytest.skip("a consumer token is required for the published-app permission pair")
+    info_url = f"{origin}/api/v1/assistant/info/{profile['assistant_id']}"
+    journal = Path(os.environ.get("ASSISTANT_E2E_JOURNAL_DIR", "/tmp")) / (
+        PREFIX + hashlib.sha256(f"{origin}:{profile['assistant_id']}:consumer".encode()).hexdigest()[:20] + ".json"
+    )
+
+    async def cleanup(state):
+        for chat_id in state["chats"]:
+            assert_resp_200(await client.delete(f"{origin}/api/v1/chat/{chat_id}", headers=headers["consumer"]))
+            assert (
+                assert_resp_200(
+                    await client.get(
+                        f"{origin}/api/v1/chat/info", params={"chat_id": chat_id}, headers=headers["consumer"]
+                    )
+                )
+                is None
+            )
+        for identifier in state.get("contexts", []):
+            response = await client.delete(
+                f"{origin}/api/v1/assistant/runtime/contexts/{identifier}", headers=headers["consumer"]
+            )
+            assert response.json()["status_code"] in (200, 10427)
+        assert_resp_200(
+            await client.post(
+                f"{origin}/api/v1/assistant/status",
+                json={"id": profile["assistant_id"], "status": state["status"]},
+                headers=headers["owner"],
+            )
+        )
+        assert assert_resp_200(await client.get(info_url, headers=headers["owner"]))["status"] == state["status"]
+        journal.unlink()
+
+    if journal.exists():
+        await cleanup(json.loads(journal.read_text()))
+    before = assert_resp_200(await client.get(info_url, headers=headers["owner"]))
+    chat_id = uuid4().hex
+    state = {"status": before["status"], "chats": [chat_id], "contexts": []}
+    journal.write_text(json.dumps(state))
+    try:
+        assert_resp_200(
+            await client.post(
+                f"{origin}/api/v1/assistant/status",
+                json={"id": profile["assistant_id"], "status": 2},
+                headers=headers["owner"],
+            )
+        )
+        assert assert_resp_200(await client.get(info_url, headers=headers["consumer"]))["status"] == 2
+        receipt = assert_resp_200(
+            await client.post(
+                f"{origin}/api/v1/assistant/runtime/contexts",
+                json={"assistant_id": profile["assistant_id"], "debug": False, "chat_id": chat_id},
+                headers=headers["consumer"],
+            )
+        )
+        state["contexts"].append(receipt["context_id"])
+        journal.write_text(json.dumps(state))
+        yield chat_id, receipt["context_id"]
+    finally:
+        await cleanup(state)
+
+
 @pytest.mark.asyncio(loop_scope="class")
 class TestAssistantRuntime:
     async def test_retained_hidden_model_matches_collaborative_policy(self, live):
@@ -234,7 +299,7 @@ class TestAssistantRuntime:
             10427,
         )
 
-    async def test_real_model_delivers_and_overwrites_stable_file(self, live):
+    async def test_real_model_delivers_and_overwrites_stable_file(self, live, record_property):
         """AC-01, AC-35, AC-38, AC-41: verify bytes and stable IDs across real graph turns."""
         import asyncio
 
@@ -290,4 +355,92 @@ class TestAssistantRuntime:
                         frame.get("category") == "tool" and "bisheng_code_interpreter" in json.dumps(frame)
                         for frame in frames
                     )
+                record_property(text, json.dumps({**result, "frame_count": len(frames)}))
                 previous = result
+
+    async def test_consumer_runs_published_hidden_model_and_owns_session_files(
+        self, live, consumer_session, record_property
+    ):
+        """AC-34, AC-39, AC-43, AC-52: a consumer runs the app without personal model access."""
+        import asyncio
+
+        import websockets
+
+        profile, client, origin, headers, _ = live
+        chat_id, context_id = consumer_session
+        config = assert_resp_200(await client.get(f"{origin}/api/v1/llm/workbench", headers=headers["consumer"]))
+        assert not config["data"]["models"]
+        assert_resp_error(
+            await client.post(
+                f"{origin}/api/v1/assistant/status",
+                json={"id": profile["assistant_id"], "status": 2},
+                headers=headers["collaborator"],
+            ),
+            403,
+        )
+        original = b"CONSUMER_OWNED_ORIGINAL_109"
+        uploaded = assert_resp_200(
+            await client.post(
+                f"{origin}/api/v1/assistant/runtime/contexts/{context_id}/attachments",
+                files={"file": (PREFIX + "consumer-original.txt", original, "text/plain")},
+                headers=headers["consumer"],
+            )
+        )
+        filename = PREFIX + uuid4().hex[:8] + ".txt"
+        uri = (
+            origin.replace("https://", "wss://").replace("http://", "ws://")
+            + f"/api/v1/assistant/chat/{profile['assistant_id']}?chat_id={chat_id}"
+        )
+        frames, files = [], []
+        async with websockets.connect(
+            uri, additional_headers=headers["consumer"], proxy=None, open_timeout=30
+        ) as socket:
+            await socket.send(
+                json.dumps(
+                    {
+                        "flow_id": profile["assistant_id"],
+                        "chat_id": chat_id,
+                        "chatHistory": [],
+                        "inputs": {
+                            "input": f"Call bisheng_code_interpreter to copy the uploaded original file into output/{filename} without changing its bytes. Return the actual file.",
+                            "context_id": context_id,
+                            "files": [uploaded],
+                        },
+                    }
+                )
+            )
+            async with asyncio.timeout(180):
+                while True:
+                    frame = json.loads(await socket.recv())
+                    frames.append(frame)
+                    assert frame.get("category") != "error", frame.get("message")
+                    files.extend(frame.get("files") or [])
+                    if frame.get("type") == "close":
+                        break
+        result = next(file for file in files if file["file_name"] == filename)
+        assert result["content_hash"] == hashlib.sha256(original).hexdigest()
+        assert any(
+            frame.get("category") == "tool" and "bisheng_code_interpreter" in json.dumps(frame) for frame in frames
+        )
+        for node in profile["base_urls"]:
+            for file in (uploaded, result):
+                content = await client.get(node.rstrip("/") + file["file_url"], headers=headers["consumer"])
+                assert content.status_code == 200 and content.content == original
+                assert_resp_error(
+                    await client.get(node.rstrip("/") + file["file_url"], headers=headers["collaborator"]), 10427
+                )
+        history = assert_resp_200(
+            await client.get(
+                f"{origin}/api/v1/chat/history",
+                params={"chat_id": chat_id, "flow_id": profile["assistant_id"]},
+                headers=headers["consumer"],
+            )
+        )
+        assert uploaded["file_id"] in json.dumps(history) and result["file_id"] in json.dumps(history)
+        assert_resp_200(await client.delete(f"{origin}/api/v1/chat/{chat_id}", headers=headers["consumer"]))
+        for node in profile["base_urls"]:
+            for file in (uploaded, result):
+                assert_resp_error(
+                    await client.get(node.rstrip("/") + file["file_url"], headers=headers["consumer"]), 10427
+                )
+        record_property("consumer_session", json.dumps({"chat_id": chat_id, "input": uploaded, "output": result}))

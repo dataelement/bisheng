@@ -135,18 +135,56 @@ async def test_browser_chat_hint_can_precede_parent_and_later_reuses_the_bound_w
         ContextCreateRequest(assistant_id="assistant-a", chat_id="future"), actor()
     )
     uploaded = await application.upload(receipt.context_id, "source.txt", b"original", actor())
+    context = replace(runtime_context, chat_id="future", context_id=receipt.context_id, require_existing_context=True)
+    metadata = await application.workspace.input_metadata(context, [uploaded])
+    assert metadata[0]["file_id"] == uploaded["file_id"]
+    pending = await application._context(receipt.context_id, actor())
+    assert pending.chat_id is None
+    with pytest.raises(AssistantWorkspaceUnavailableError):
+        await application.workspace.input_metadata(
+            replace(context, subject=SessionSubject.natural_person(tenant_id=101, user_id=8)), [uploaded]
+        )
+    with pytest.raises(AssistantWorkspaceUnavailableError):
+        await application.workspace.begin(context)
     with Session(runtime_db.engine) as session:
         session.add(MessageSession(chat_id="future", tenant_id=101, user_id=7, flow_id="assistant-a", flow_type=5))
         session.commit()
-    run = await application.workspace.begin(
-        replace(runtime_context, chat_id="future", context_id=receipt.context_id, require_existing_context=True)
-    )
+    run = await application.workspace.begin(context)
     await application.workspace.finish(run)
     reopened = await application.create_context(
         ContextCreateRequest(assistant_id="assistant-a", chat_id="future"), actor()
     )
     assert reopened.context_id == receipt.context_id
     assert (await application.file_metadata(uploaded["file_id"], actor()))["file_name"] == "source.txt"
+    with pytest.raises(AssistantWorkspaceUnavailableError):
+        await application.workspace.input_metadata(replace(context, chat_id="another-future"), [uploaded])
+    with Session(runtime_db.engine) as session:
+        parent = session.get(MessageSession, "future")
+        parent.is_delete = True
+        session.add(parent)
+        session.commit()
+    with pytest.raises(AssistantWorkspaceUnavailableError):
+        await application.workspace.input_metadata(context, [uploaded])
+
+
+@pytest.mark.parametrize("field,value", [("is_delete", True), ("user_id", 8), ("flow_id", "another-assistant")])
+async def test_pending_attachment_cannot_bind_to_an_invalid_existing_parent(
+    application, runtime_context, runtime_db, field, value
+):
+    from sqlmodel import Session
+
+    from bisheng.database.models.session import MessageSession
+
+    receipt = await application.create_context(ContextCreateRequest(assistant_id="assistant-a"), actor())
+    uploaded = await application.upload(receipt.context_id, "source.txt", b"original", actor())
+    with Session(runtime_db.engine) as session:
+        parent = session.get(MessageSession, "chat-a")
+        setattr(parent, field, value)
+        session.add(parent)
+        session.commit()
+    context = replace(runtime_context, context_id=receipt.context_id, require_existing_context=True)
+    with pytest.raises(AssistantWorkspaceUnavailableError):
+        await application.workspace.input_metadata(context, [uploaded])
 
 
 async def test_debug_files_are_exact_debugger_only_even_for_collaborator(application, runtime_context):
