@@ -18,6 +18,7 @@ import argparse
 import asyncio
 import sys
 import time
+import traceback
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -110,8 +111,18 @@ def print_report(report: dict) -> bool:
         for e in unchecked:
             print(f"  {e['id']} {e['name']}")
     if report["retained"]:
-        print(f"\n没有清理掉的临时数据：{report['retained']}")
+        print(f"\n保留了 {len(report['retained'])} 条无法删除的记录，明细和原因见管理端的自检报告。")
     return not bad
+
+
+def silence_logs() -> None:
+    """Keep the platform's own log lines out of the report; the worker logs the run itself."""
+    from loguru import logger
+
+    # Importing the worker configures logging, so import it before removing the handlers.
+    import bisheng.worker.main  # noqa: F401
+
+    logger.remove()
 
 
 async def run(args) -> int:
@@ -119,6 +130,7 @@ async def run(args) -> int:
     from bisheng.core.context.manager import close_app_context, initialize_app_context
     from bisheng.core.context.tenant import DEFAULT_TENANT_ID, tenant_execution_scope
 
+    silence_logs()
     await initialize_app_context(config=settings, instance_role="script")
     try:
         with tenant_execution_scope(DEFAULT_TENANT_ID):
@@ -139,6 +151,8 @@ def main() -> int:
         return asyncio.run(run(parser.parse_args()))
     except Exception as exc:
         # Exit 1 would read as "checked and failed"; nothing was checked here.
+        if not isinstance(exc, NotRunError):
+            traceback.print_exc()
         print(f"自检没有得出结果：{exc or type(exc).__name__}", file=sys.stderr)
         return 2
 

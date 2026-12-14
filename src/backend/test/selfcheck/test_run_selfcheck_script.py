@@ -74,6 +74,7 @@ def world(monkeypatch):
     async def cancel(run_id):
         state.cancelled.append(run_id)
 
+    monkeypatch.setattr(run_selfcheck, "silence_logs", lambda: None)
     monkeypatch.setattr(manager, "initialize_app_context", nothing)
     monkeypatch.setattr(manager, "close_app_context", nothing)
     monkeypatch.setattr(run_selfcheck.asyncio, "sleep", sleep)
