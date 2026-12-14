@@ -28,9 +28,14 @@ def writer(text):
     return ScriptedModel(
         replies=[
             AIMessage(
-                content='Action: ```json\n{"action":"write_file","action_input":{"file_path":"/output/result.txt","content":"'
-                + text
-                + '"}}\n```'
+                content="",
+                tool_calls=[
+                    {
+                        "id": "write-1",
+                        "name": "write_file",
+                        "args": {"file_path": "/output/result.txt", "content": text},
+                    }
+                ],
             ),
             AIMessage(content="done"),
         ]
@@ -92,10 +97,9 @@ async def test_cancelled_ephemeral_call_still_closes(runtime, runtime_context):
     entered = asyncio.Event()
 
     class BlockingModel(ScriptedModel):
-        async def _astream(self, *args, **kwargs):
+        async def _agenerate(self, *args, **kwargs):
             entered.set()
             await asyncio.Event().wait()
-            yield  # pragma: no cover
 
     provider = BlockingModel()
     task = asyncio.create_task(execute(runtime, context, provider))

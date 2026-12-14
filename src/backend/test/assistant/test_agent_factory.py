@@ -20,9 +20,16 @@ async def test_real_graph_calls_file_tool_and_preserves_builder_prefix(tmp_path)
     provider = ScriptedModel(
         replies=[
             AIMessage(
-                content='Action: ```json\n{"action":"write_file","action_input":{"file_path":"/output/result.txt","content":"hello"}}\n```'
+                content="",
+                tool_calls=[
+                    {
+                        "id": "write-1",
+                        "name": "write_file",
+                        "args": {"file_path": "/output/result.txt", "content": "hello"},
+                    }
+                ],
             ),
-            AIMessage(content='Action: ```json\n{"action":"Final Answer","action_input":"done"}\n```'),
+            AIMessage(content="done"),
         ]
     )
     graph = await create_assistant_agent(

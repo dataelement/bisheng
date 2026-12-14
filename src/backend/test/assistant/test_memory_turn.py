@@ -1,7 +1,7 @@
 """F132 T053: per-turn memory handling in ``AssistantAgent`` (Wave 9).
 
 Covers AC-02, AC-10, AC-51, AC-61, AC-71, AC-72, AC-73, AC-74, AC-77. Every test
-runs under both executors (ReAct and function call) with a stub chat model.
+runs with both saved legacy executor settings, using the same native-tool graph.
 """
 
 from __future__ import annotations
@@ -92,16 +92,12 @@ async def test_ac51_ac77_enabled_injects_resident_and_tools_without_author_tools
         await agent.run(question, [])
         sent = llm.received[-1]
         assert has_resident(sent) and any(FACT in str(x.content) for x in sent)
-        # Injected right before the question (ReAct reads inputs[-1] as the question).
-        # (ReAct wraps the question in its own "Question: ..." scratchpad message.)
+        # Both saved executor settings inject memory before the original question.
         assert isinstance(sent[-1], HumanMessage) and question in sent[-1].content
         resident_at = next(i for i, x in enumerate(sent) if FACT in str(x.content))
         assert 0 < resident_at < len(sent) - 1
         assert MEMORY_TOOLS <= set(tool_names(agent))
-    if executor == "function call":
-        assert MEMORY_TOOLS <= set(llm.bound[-1])
-    else:
-        assert "memory_write" in sent[0].content  # ReAct lists tools in its system prompt
+    assert MEMORY_TOOLS <= set(llm.bound[-1])
 
 
 @pytest.mark.parametrize("executor", EXECUTORS)

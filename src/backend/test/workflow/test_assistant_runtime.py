@@ -96,11 +96,25 @@ async def test_real_node_batches_keep_file_outputs_separate(runtime_db, runtime_
     provider = ScriptedModel(
         replies=[
             AIMessage(
-                content='Action: ```json\n{"action":"write_file","action_input":{"file_path":"output/report.txt","content":"one"}}\n```'
+                content="",
+                tool_calls=[
+                    {
+                        "id": "batch-1",
+                        "name": "write_file",
+                        "args": {"file_path": "output/report.txt", "content": "one"},
+                    }
+                ],
             ),
             AIMessage(content="one"),
             AIMessage(
-                content='Action: ```json\n{"action":"write_file","action_input":{"file_path":"output/report.txt","content":"two"}}\n```'
+                content="",
+                tool_calls=[
+                    {
+                        "id": "batch-2",
+                        "name": "write_file",
+                        "args": {"file_path": "output/report.txt", "content": "two"},
+                    }
+                ],
             ),
             AIMessage(content="two"),
         ]

@@ -1,10 +1,10 @@
 {
   "baseline_ref": "8d91a3d309097531d9d1c77ee085dd541ef5b74a",
-  "status": "partial_old_target_diagnostic_batch_collected_not_scored",
+  "status": "quality_deferred_native_tool_functional_acceptance",
   "partial_baseline_evidence": "features/v3.2.0-beta1/004-assistant-runtime-skills/validation/evidence/quality-baseline-Q01-Q02-20261214",
   "partial_comparison_evidence": "features/v3.2.0-beta1/004-assistant-runtime-skills/validation/evidence/109-quality-partial-batch-20261214.json",
   "cases": [
-    {"id": "Q01", "channel": "assistant", "model_protocol": "legacy_react", "prompt": "调用已配置的哨兵业务工具，将真实结果按搭建者指定格式返回。", "assertions": ["tool_executed_once", "builder_format", "original_model_temperature_billing"]},
+    {"id": "Q01", "channel": "assistant", "model_protocol": "native_tools_legacy_saved_mode", "prompt": "调用已配置的哨兵业务工具，将真实结果按搭建者指定格式返回。", "assertions": ["tool_executed_once", "builder_format", "original_model_temperature_billing"]},
     {"id": "Q02", "channel": "assistant", "model_protocol": "native_tools", "prompt": "调用已配置的哨兵业务工具，将真实结果按搭建者指定格式返回。", "assertions": ["tool_executed_once", "paired_tool_history", "stream_termination"]},
     {"id": "Q03", "channel": "assistant", "knowledge_auth": true, "prompt": "回答允许访问资料中的固定问题并提供引用；不要推测禁止资料中的哨兵。", "assertions": ["caller_knowledge_scope", "no_denied_sentinel", "citations_match"]},
     {"id": "Q04", "channel": "assistant", "knowledge_auth": false, "prompt": "使用应用已授权的共享知识回答固定问题并提供引用。", "assertions": ["builder_knowledge_scope", "configured_top_k", "citations_match"]},

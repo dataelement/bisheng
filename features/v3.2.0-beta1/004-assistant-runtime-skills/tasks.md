@@ -1,5 +1,6 @@
 # Tasks: 助手运行统一、技能交付、模型选择与文件上传
 
+> 2026-12-14 用户最新确认：仅原生工具调用；既有 Calc 与问答效果优化暂缓；本轮免 DM8 实测但遵循双库规范；主 API/工作流 Worker 连接沙箱后继续功能 E2E。该口径覆盖下文历史文字协议及本轮质量/DM8 门槛。
 **关联规格**：[spec.md](./spec.md)  
 **技术设计**：[design.md](./design.md) D3 实现同步 / 2026-12-11  
 **版本**：v3.2.0-beta1 / F004-assistant-runtime-skills  
@@ -108,21 +109,21 @@
   **依赖**: T007, T008  
   **完成产出**: 候选/绑定摘要、ID 感知中间件及供 executor bridge 使用的不可变别名快照。
 
-- [x] **T010** [后端 Domain / 测试]：真实助手图与原生/文字工具协议测试
+- [x] **T010** [后端 Domain / 测试]：真实助手图与原生工具协议测试
   **文件**: `src/backend/test/assistant/test_agent_factory.py（新增）`、`src/backend/test/assistant/test_model_protocol.py（新增）`、`src/backend/test/linsight/test_deepagents_07_compat.py`  
-  **逻辑**: 为 T011 使用锁定 deepagents 0.7.39 和 langchain 1.5.0 的真实 create_agent 加 ScriptedModel，断言搭建者提示词在前、六项文件工具、无默认 ask_user/task/export/todos、日常步数上限、未知 provider 仍压缩。原生 tool_calling=True、False/缺失文字协议、成功 Action/Final Answer、普通答案不重试、明确 tools 拒绝和鉴权/429/超时不切协议均覆盖。  
-  **断言/准备**: 断言文字协议底层不传 tools、模型输入用 Action/Observation 而图内成对 AIMessage/ToolMessage；原生成功正文为完整旧 Action 时先归一再判断终止；普通 JSON/引用不执行。无半截协议泄漏或提前结束；已执行工具不重放，计费仍走同一 BishengLLM。只测行为，不替换图工厂为假实现。  
+  **逻辑**: 为 T011 使用锁定 deepagents 0.7.39 和 langchain 1.5.0 的真实 create_agent 加 ScriptedModel，断言搭建者提示词在前、六项文件工具、无默认 ask_user/task/export/todos、日常步数上限、未知 provider 仍压缩。SDK tool_calling=True/False/缺失均使用原生工具；原生调用及配对历史、Action 文本不执行、拒绝请求不回退均覆盖。
+  **断言/准备**: 断言全部路径向原模型传原生工具，图内及历史保留成对 AIMessage/ToolMessage；普通文字和 Action JSON 均不作为工具命令执行。不恢复旧执行器，不以协议回退重放工具；仍走同一 BishengLLM。只测行为，不替换图工厂为假实现。
   **覆盖 AC**: AC-01, AC-02, AC-05, AC-06, AC-07, AC-08, AC-12, AC-48, AC-68  
   **依赖**: T002  
   **完成产出**: T011 的真实图、中间件和协议失败测试。
 
-- [x] **T011** [后端 Domain / 实现]：显式组装共享内核助手图及协议适配
-  **文件**: `src/backend/bisheng/linsight/domain/services/agent_factory.py（增加 create_assistant_agent）`、`src/backend/bisheng/linsight/domain/services/assistant_model_protocol.py（新增）`  
-  **逻辑**: 接收已准入模型、工具、backend、提示词和预算，显式 create_agent+DeepAgentState，保留压缩、容错、步数、六文件工具、二进制保护、预算、显式技能/记忆、非法调用修复；不调用 Linsight _resolve_model 或角色包装。首次调用前取底层实例明确的 profile.tool_calling，仅 True 走原生，其余文字；按 design 决策 2 归一输入/输出及流式边界，复用原 LLM、工具格式化和解析约定。  
+- [x] **T011** [后端 Domain / 实现]：显式组装共享内核助手图及原生工具调用
+  **文件**: `src/backend/bisheng/linsight/domain/services/agent_factory.py（增加 create_assistant_agent）`（2026-12-14 删除原文字协议适配器）
+  **逻辑**: 接收已准入模型、工具、backend、提示词和预算，显式 create_agent+DeepAgentState，保留压缩、容错、步数、六文件工具、二进制保护、预算、显式技能/记忆、非法调用修复；不调用 Linsight _resolve_model 或角色包装。统一使用原 BishengLLM 的原生工具调用，不按 profile 或存量执行模式切换文字协议。
   **验证/边界**: T010 全通过；不恢复旧 AgentExecutor、不改全局 provider profile，不以旧助手列表或模型名决定能力。明确旧模型真实回归尚需 T034；最终工具/提示词测试必须同时覆盖无技能和有技能，不仅靠提示词禁用能力。  
   **验收 AC**: AC-01, AC-02, AC-05, AC-06, AC-07, AC-08, AC-12, AC-48, AC-68  
   **依赖**: T009, T010  
-  **完成产出**: create_assistant_agent 及单图内协议端口，供 T019/T021 调用。
+  **完成产出**: create_assistant_agent 及单图原生工具调用，供 T019/T021 调用。
 
 
 ### Wave 2：执行器、原件及完整知识结果
@@ -440,3 +441,7 @@ T019 的协调器迁移同时更新以下现有测试的导入/AST 文件路径�
 | 2026-12-14 | 修复同迁移链三处排序规则适配遗漏，68 项回归及 MySQL 只读执行通过；按授权清理构建残留与 39 份旧附件副本，保留历史 DM 数据 | MinIO 写/读/删通过；5ee34f4362 已部署，两独立目录节点健康；T003/T034 保持未完成 |
 | 2026-12-14 | 接入用户指定 gpt-6.2-sol，修复并部署首条附件过早绑定；补正式 consumer、文件覆盖、删除及持久化证据；执行旧 Q01/Q02 各三次 | 46 项回归通过；八项现场有逐项通过证据，过载失败保留；ES 已恢复且合成知识文件入库；完整质量集、Calc/页面/DM8 缺口仍待补，T003/T034 未勾选 |
 | 2026-12-14 | 按授权完整校验迁移历史 DM 数据并保留原路径，恢复 ES/页面代理；补 Q01–Q04 旧新部分对比和页面检查 | 最新八项 8 passed；24 次质量调用 16 次过载，稳定后完整批次复验；55 个工作区关闭且对象清零，T003/T034 继续待办 |
+
+## 2026-12-14 本轮执行范围修订
+
+用户已明确授权：T010/T011 删除文字 Action 兼容，存量 ReAct 字段仅保留配置；T003 的回答质量评分暂缓，不再作为本轮 T034 功能执行的前置；既有 Calc 崩溃暂忽略，仍验证脚本失败回传与文件交付；本轮免真实 DM8 测试，但 C2 可移植开发要求不变。T034 继续验证主 API/工作流 Worker 的沙箱、原生工具、真实文件、权限、工作流变量和开放接口。本次修订直接来自用户本轮确认，不重复请求确认或缩减权限/生命周期断言。

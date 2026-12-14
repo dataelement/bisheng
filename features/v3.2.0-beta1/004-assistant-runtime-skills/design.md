@@ -1,10 +1,11 @@
 # Design: 助手运行统一、技能交付、模型选择与文件上传
 
+> 2026-12-14 用户最新确认：仅原生工具调用；既有 Calc 与问答效果优化暂缓；本轮免 DM8 实测但遵循双库规范；主 API/工作流 Worker 连接沙箱后继续功能 E2E。该口径覆盖下文历史文字协议及本轮质量/DM8 门槛。
 **关联**：[spec.md](./spec.md) · [release-contract.md](../release-contract.md) · [discovery.md](./discovery.md) · [test-cases.md](./test-cases.md) · [tasks.md](./tasks.md)  
 **版本**：v3.2.0-beta1 / F004-assistant-runtime-skills  
 **最后更新**：2026-12-14
 
-**状态**：D2 已确认，D3 同步实现与现场进展，业务 AC 不变。109 后端已更新到 7d8c7b3448，专用沙箱为 7d14bb79e3。用户指定 gpt-6.2-sol 后，模型两轮覆盖文件、无模型可见权使用者运行已发布助手均有真实通过证据；现场发现的首条附件过早绑定已修复。模型仍间歇返回上游过载，旧质量集仅部分执行；Word/PPT 原包组件通过，Excel 重算仍有原生崩溃。T003/T034、页面及 DM8 数据库级验收未完成，不出具整体 L2 PASS。证据见 [模型现场记录](./validation/model-live-20261214.md) 和 [部署记录](./validation/deployment-109.md)，111 条 QA 参考用例仍待独立执行。
+**状态**：D2 已确认并按 12-14 用户指令修订原生协议和本轮验收范围，D3 同步实现与现场进展。109 后端已更新到 7d8c7b3448，专用沙箱为 7d14bb79e3。用户指定 gpt-6.2-sol 后，模型两轮覆盖文件、无模型可见权使用者运行已发布助手均有真实通过证据；现场发现的首条附件过早绑定已修复。模型仍间歇返回上游过载，旧质量集仅部分执行；Word/PPT 原包组件通过，Excel 重算仍有原生崩溃。T003/T034、页面及 DM8 数据库级验收未完成，不出具整体 L2 PASS。证据见 [模型现场记录](./validation/model-live-20261214.md) 和 [部署记录](./validation/deployment-109.md)，111 条 QA 参考用例仍待独立执行。
 
 **证据基线**：开发基线 `8d91a3d309097531d9d1c77ee085dd541ef5b74a`，已集成当时最新目标 41f352c098，并本地提交，未推送。§4.1 描述升级前行为，其余章节描述当前实现；实际镜像/组件结果另行记录。独立 Python 3.11 环境按 uv.lock 验证 deepagents 0.7.39、langchain 1.5.0、langchain-core 1.8.1；主工作区旧 0.6.12 环境不作本特性证据。
 
@@ -50,13 +51,9 @@
 
 「助手画像自动优化模型」页面组件移动到 WorkbenchModel 的其他模型区，底层继续使用 `assistant_llm.auto_llm` 和已有按 slot 读写的模型默认配置服务，不搬迁数据、不设新 YAML 开关。原 `assistant_llm.llm_list` 保留为兼容数据，不再作为候选、运行参数或真实使用关系的来源；模型删除/引用检查同步使用有效 slot。`default_reference_extractor.py` 对该 key 只保留 `auto_llm.model_id`；针对旧投影提供默认只读、按明确 tenant_id 执行的 `refresh_assistant_model_references.py`，由 resource_reference Owner 的 `source_sync.refresh_root` 端口承接，不直接改其表或在 Alembic 中回填，不把陈旧列表当作助手运行依赖。重建保持原配置值及其他四类模型默认源不变，升级验收需覆盖不手工重存配置就能运行旧助手、使用自动优化和删除旧列表中已无真实用途的模型。保存自动优化配置通过原配置事务维护真实引用，不用空值覆盖未修改项。
 
-`BishengLLM.bind_tools` 会直接传原生工具参数，不能等服务报错才判断工具协议。由 `linsight/domain/services/assistant_model_protocol.py` 在首次调用前为本次模型实例选定协议：只在已解析的底层 SDK 实例明确声明 `profile.tool_calling is True` 时采用原生协议；明确不支持或声明缺失时采用 structured-chat 文字协议。声明来源、值及协议随本次运行记录，不从模型名、旧 ReAct 标签或 `assistant_llm.llm_list` 推断，不新增管理开关、不修改全局 provider profile。能力未知时保守选择文字协议，防止服务接受但忽略 tools 参数导致工具不可用。
+2026-12-14 按用户明确修订：助手与日常模式、深度研究统一使用原生工具调用，不再支持文字 Action/Observation 协议。`create_assistant_agent` 直接接收原 `BishengLLM` 并交给同一图的原生 `bind_tools`，删除 `assistant_model_protocol.py`，不再按 SDK 的 `tool_calling` 声明选择第二条协议，也不解析普通答案中的 Action JSON。已保存的 ReAct/function call 配置仅作历史配置保留，不影响统一运行路径。
 
-文字协议仍使用同一助手图、同一工具集合和原 BishengLLM。适配器的 `bind_tools` 仅保存本次工具 schema，并在搭建者提示词之后追加实际工具说明及 `Action/action_input/Final Answer` 格式约定，调用底层模型时**不传 tools 参数**。复用旧 structured-chat 的工具格式化和 JSON 解析约定，将合法 Action 变成带稳定调用 ID 的 AIMessage.tool_calls，由图中唯一 ToolNode 执行；Final Answer 变成普通 AIMessage。图内及持久化仍保存成对 AIMessage/ToolMessage；仅在本次模型输入视图（含压缩输入）把工具调用/结果转换成文字 Action/Observation，不能把不支持 ToolMessage 的供应商当作支持原生消息，也不恢复旧 AgentExecutor 或整段角色提示词。
-
-原生协议若在尚未执行工具前收到明确“不支持 tools”错误，允许切换到文字协议；若成功响应的完整正文是严格的旧 `Action:` JSON 协议包且没有原生 tool_calls，也先在适配器内归一并切到文字协议，再交图判断结束，不把协议 JSON 当答案提前输出。只接受完整协议包和当前绑定工具名称，正文中的引用、示例或普通 JSON 不作为工具命令。普通文字回复正常终止，不能仅因没有 tool_calls 强制重试。非法协议走现有修复/步数上限；已执行工具后不得重放整轮或因协议切换重复副作用。鉴权、限流、超时、内容安全错误不切协议、不换模型。
-
-文字协议只缓冲需判定/解析的协议正文，思考和业务事件沿用原契约；解析后的最终答案以原 token/结束事件发送，非流式入口仍聚合原响应字段。若模型直接给出无协议包的普通答案，作为最终文字处理；不能泄漏半截 Action 或先发结束再补工具事件。计费与遥测始终经过同一 BishengLLM。锁版本图测试必须覆盖能力未知且服务不报错、严格 Action/Final Answer、普通答案、拒绝 tools、非法包及中途错误；真实存量 ReAct 和 function call 回归仍为实施验收条件，不以静态设计评审替代。
+工具调用及结果保持原生 AIMessage/ToolMessage 配对，仍经过原模型计费、遥测和共享压缩/工具修复中间件。供应商拒绝原生工具请求时沿用共享错误处理，不切换文字协议或静默更换模型。不支持原生工具的模型不再由本功能补充文字工具执行能力。测试覆盖声明 True/False/缺失时均传原生工具、原生工具真实执行与历史配对、Action 文本不执行、拒绝请求不进入文字回退，以及存量执行模式字段不改变记忆行为。
 
 ### 决策 3：技能按真实 ID 和原所有者绑定，每轮读取当前包
 
@@ -230,7 +227,7 @@ ArtifactService 从权威文件清单及本轮写集合比较内容指纹，执�
 | 模块/文件（相对 src/backend/bisheng，除特别注明） | 做什么 | 不做什么 |
 | --- | --- | --- |
 | `assistant/domain/services/runtime_service.py`（新增） | 共同运行编排、模型/技能/工作区准入、每轮 finally | 不写 ORM，不定义另一事件协议 |
-| `linsight/domain/services/assistant_model_protocol.py`（新增） | 首次调用前协议选择、文字/原生消息归一及流式边界，复用原模型和 ReAct 解析器 | 不更换模型，不恢复旧执行引擎，不吞鉴权/限流错误 |
+| `linsight/domain/services/agent_factory.py:create_assistant_agent` | 直接使用已准入 BishengLLM 的原生工具调用；与日常/研究共享图保护 | 不解析文字 Action，不更换模型或恢复旧执行引擎 |
 | `linsight/domain/services/agent_factory.py`（扩展） | 共享内核的助手图组装 | 不查询助手/工作流业务对象，不采用任务计费身份 |
 | `assistant/domain/services/skill_binding_service.py`（新增）+ Linsight application 端口 | 绑定及精确技能快照/挂载 | 不新增技能 CRUD，不按使用者自动挂载候选 |
 | `linsight/domain/services/assistant_skills.py`（新增） | 按 ID 的薄技能目录中间件及只读别名快照 | 不调用 SDK 按名称去重，不改写原包 |
@@ -259,7 +256,7 @@ Platform 的助手和节点复用一个业务选择组件 `AssistantSkillSelect`
 | SDK SkillsMiddleware 仍按 frontmatter name 去重，内置技能脚本使用固定 skills/<name> 路径 | 仅改目录会同时丢失同名目录项并使脚本报不存在 | 决策 3 的 AssistantSkillsMiddleware、只读别名和按次 skill_id 视图 |
 | WorkspaceBackend 原件是二进制；代码执行器依赖本地文件复制 | 文档变乱码或跨轮脚本报文件不存在 | AttachmentIntake、二进制 guards、执行器复制入/回收同一视图 |
 | Local/Container 的镜像直接写存储，Local/E2B 另有独立交付上传路径 | 脚本产物漏出 SQL 清单，签名 URL 绕过会话关闭 | §4.5 的可选 ExecutorWorkspaceIO 优先分支；三类调用均断言旧上传不发生 |
-| create_agent 遇到空 tool_calls 会结束；服务不一定因不支持 tools 而报错；原生工具流可能先输出文字 | 只靠异常回退使旧 ReAct 工具静默失效 | 决策 2 的首次能力选择、成功文字协议归一；逐 chunk 跟踪原生调用，文字前缀后也禁止执行后回退 |
+| 模型不支持原生工具或仅返回文字 Action | 工具没有执行；不能将普通文字当可信命令 | 按用户修订仅支持原生工具；保留共享错误处理，文字不执行、不切协议 |
 | `get_final_result_file` 会过滤格式错误文件 | 真实文件消失，与 AC-38 冲突 | ArtifactService 只复用选择/格式诊断，不复用过滤发布 |
 | 日常 `copy_answer_files` 为每个回答留快照 | 旧卡片下载旧内容，违反本次覆盖语义 | 助手 file_id 持续指向当前对象，不调用回答快照复制 |
 | `StreamMsgOverData` 没有 files；OutputMsgData.files 还标了 exclude | 只给对象补属性，序列化时文件仍丢失 | 显式补回调 DTO/序列化和 websocket/API 全消费链；契约测试抓真实 JSON |
@@ -367,7 +364,7 @@ Platform 的助手和节点复用一个业务选择组件 `AssistantSkillSelect`
 | --- | --- | --- |
 | DR-01 执行器绕过私有写入/鉴权发布 | §4.5、§4.7、§6.1：三类执行器可选 I/O 端口、回传不含 URL、仅事务发布后交付 | 三类契约测试、零旧上传/签名调用、关闭竞态及同轮/跨轮可读 |
 | DR-02 固定包路径失效/SDK 同名覆盖 | 决策 3、§4.7、§6.1：ID 目录中间件、唯一名只读别名、同名按次 skill_id 视图 | 原字节内置包执行、同名两项保留/分别执行、歧义不执行及只读拒绝 |
-| DR-03 只靠报错选择工具协议 | 决策 2、§4.7：调用前能力选择、未知先用文字协议、成功 Action 先归一、普通答案不重试 | 锁版本真实图测试、无异常文字协议、消息/流式契约及真实旧模型回归 |
+| DR-03 原文字工具协议兼容设计 | 2026-12-14 用户撤销该兼容要求；决策 2 改为统一原生工具 | 原生工具、消息配对、Action 文本不执行及既有配置回归 |
 
 ## 8. 暂不实施的改进与已知限制
 
@@ -398,7 +395,7 @@ Platform 的助手和节点复用一个业务选择组件 `AssistantSkillSelect`
 - 画布调试通过 `assistant_context_ids` 按 node_id 传递窗口签发的上下文；单节点入口标记同样的 existing 要求。页面统一等待上下文准备后启动、每 30 秒心跳并在关闭/刷新逐项撤销；服务端续租同时复核当前 edit/visible 权，不接受前端 owner/source/tenant 事实。`workflow_evaluation` 和 `assistant_evaluation` 同为一次性模式。
 - Redis ObjectLeases 为读取和生产者记录 90 秒租约、30 秒续租。读取在 SQL 指针锁内登记，取消时等待线程完成登记后释放；GC 先列对象，再重新读取当前指针/活动 run，不能用旧快照删正在发布的对象。生产者先登记再做最后存活检查，防止关闭后迟到 put；墓碑持续轮询，`last_cleanup_at` 保证有错误和新旧上下文间的公平扫描，每租户单次上限 500。
 - 工作流节点按输出键保留独立历史和 batch_key，空输出配置仍产生 `output_deliverables`；`output_user` 只控制用户帧，变量及安全的 `assistant_files` 日志仍保留。版本复制依据被授权的原版本数据保留旧模型/技能，不能信任新 JSON 自报的归属；发布再次验证当前技能。
-- 原生与文字协议均使用原模型账本。纯文字流可逐段输出，可能是 Action/Thought 的前缀保留至完整判定；无流式实现的 SDK 在调用前选择其原生成方法。执行器绑定保留原环境/已安装库说明，再追加助手只读与相对路径约定。
+- 原生工具统一使用原模型账本；不再缓冲/解析 Action/Thought，也不做文字协议回退。执行器绑定保留原环境/已安装库说明，再追加助手只读与相对路径约定。
 - 自动优化位于“其他模型”，使用原 slot 和单独保存按钮；typed 退休列表投影为空，原始 llm_list 数据保持。兼容投影脚本与回退注意见 [model-reference-upgrade.md](./model-reference-upgrade.md)。技能包存储仅在确实需要装载包时初始化，空技能的普通编辑/保存不依赖执行器或包存储。
 - 文件卡片沿用现有预览器，展示前/点击前读取当前 metadata，用 content_hash 使旧预览失效；format_mismatch 按当前语言显示。10426 的 kind/status/name 由共享错误适配器白名单解析为管理员/创建者停用/删除四种三语文案，包/解析内部异常不进入提示。
 
@@ -407,3 +404,5 @@ Platform 的助手和节点复用一个业务选择组件 `AssistantSkillSelect`
 ### 最新目标线集成（2026-12-11）
 
 助手版本编号顺延 F004，保留原 68 AC。与 41f352c098 集成时，保留新版自检的页面标识及 Beat 心跳，助手名单消费者改为统一用户候选；自动填充仅保留原 auto_llm，不再生成退休 llm_list。公开三语错误采用逐键三方合并。109 部署进度见 validation/deployment-109.md。
+
+2026-12-14 用户明确验收调整：仅原生工具协议；既有 Calc 问题与问答效果优化暂缓；本轮不做 DM8 实测，model/DAO/接口仍遵守 C2 双数据库规范；主 API 和工作流 Celery Worker 连接沙箱后继续低频功能 E2E。历史质量失败及旧设计评审记录保留其发生时含义。

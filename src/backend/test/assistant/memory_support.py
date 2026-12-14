@@ -7,15 +7,14 @@ registers them in that module (``memory_runtime_config`` is autouse there).
 
 from __future__ import annotations
 
-import json
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from langchain_core.callbacks import AsyncCallbackHandler
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage, BaseMessage, SystemMessage, ToolMessage
-from langchain_core.outputs import ChatGeneration, ChatResult
+from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, SystemMessage, ToolMessage
+from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
 
 from bisheng.assistant.application.execution_admission import AssistantExecutionAdmission
 from bisheng.chat_session.application.chat.client import ChatClient
@@ -63,17 +62,20 @@ class StubChatModel(BaseChatModel):
         msg = reply if isinstance(reply, AIMessage) else AIMessage(content=reply)
         return ChatResult(generations=[ChatGeneration(message=msg)])
 
+    def _stream(self, messages, stop=None, run_manager=None, **kwargs):
+        message = self._generate(messages, stop=stop, **kwargs).generations[0].message
+        yield ChatGenerationChunk(message=AIMessageChunk(content=message.content, tool_calls=message.tool_calls))
+
+    async def _astream(self, messages, stop=None, run_manager=None, **kwargs):
+        for chunk in self._stream(messages, stop=stop, **kwargs):
+            yield chunk
+
 
 def final_reply(executor: str, text: str = "好的"):
-    if executor == "ReAct":
-        return f"Action:\n```\n{json.dumps({'action': 'Final Answer', 'action_input': text}, ensure_ascii=False)}\n```"
     return AIMessage(content=text)
 
 
 def tool_reply(executor: str, name: str, args: dict, call_id: str = "call_1"):
-    if executor == "ReAct":
-        action = {"action": name, "action_input": args}
-        return f"Action:\n```\n{json.dumps(action, ensure_ascii=False)}\n```"
     return AIMessage(content="", tool_calls=[{"name": name, "args": args, "id": call_id}])
 
 
@@ -99,7 +101,7 @@ async def build_agent(executor: str, replies, chat_id="chat-a1", tools=None, max
 
     agent._require_current_source = _source_is_current
     llm = make_llm(replies)
-    llm.profile = {"tool_calling": executor == "function call"}
+    llm.profile = {"tool_calling": True}
     agent.llm = llm
     agent.tools = list(tools or [])
     agent.llm_agent_executor = executor
