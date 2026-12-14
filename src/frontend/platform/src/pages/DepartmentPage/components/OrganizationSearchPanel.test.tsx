@@ -38,6 +38,7 @@ const department = {
 };
 
 beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn();
   vi.clearAllMocks();
   mocks.search.mockImplementation(async ({ kind }) => ({
     data: kind === "members" ? [member] : [department],
@@ -57,7 +58,7 @@ function panel(onSelectMember = vi.fn(async () => {})) {
       <div data-testid="tree">Original selected tree</div>
     </OrganizationSearchPanel>
   );
-  return screen.getByRole("searchbox");
+  return screen.getByRole("combobox");
 }
 
 describe("organization name search", () => {
@@ -76,9 +77,11 @@ describe("organization name search", () => {
     expect(
       screen.getByText(/Productbs:organization.secondarySuffix/)
     ).toBeVisible();
-    expect(screen.getByTestId("tree")).not.toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: /Ada/ }));
+    expect(screen.getByText("P25")).toBeVisible();
+    expect(screen.getByTestId("tree")).toBeVisible();
+    fireEvent.click(screen.getByRole("option", { name: /Ada/ }));
     expect(input).toHaveValue("Ada");
+    expect(input).not.toBeDisabled();
     expect(locate).toHaveBeenCalledWith(member);
     await act(async () => finish());
     expect(input).toHaveValue("");
@@ -94,7 +97,7 @@ describe("organization name search", () => {
     );
     fireEvent.change(input, { target: { value: "Ada" } });
     await screen.findByText("Ada");
-    fireEvent.click(screen.getByRole("button", { name: /Ada/ }));
+    fireEvent.click(screen.getByRole("option", { name: /Ada/ }));
     await waitFor(() => expect(mocks.error).toHaveBeenCalledWith(failure));
     expect(input).toHaveValue("Ada");
     expect(screen.getByText("Ada")).toBeVisible();
@@ -106,6 +109,7 @@ describe("organization name search", () => {
     fireEvent.change(input, { target: { value: "Ada" } });
     await new Promise((resolve) => setTimeout(resolve, 350));
     expect(mocks.search).not.toHaveBeenCalled();
+    expect(screen.queryByText("bs:organization.noResults")).not.toBeInTheDocument();
     fireEvent.compositionEnd(input, { data: "Ada" });
     await screen.findByText("Ada");
     expect(mocks.search).toHaveBeenCalledTimes(2);
@@ -139,5 +143,91 @@ describe("organization name search", () => {
     });
     expect(screen.getByText("New")).toBeVisible();
     expect(screen.queryByText("Old")).not.toBeInTheDocument();
+  });
+
+  it("shows nickname, account and department on every member row", async () => {
+    mocks.search.mockImplementation(async ({ kind }) => ({
+      data:
+        kind === "members"
+          ? [
+              { ...member, user_id: 1, user_name: "Lu Li", person_id: "line" },
+              { ...member, user_id: 2, user_name: "online", person_id: "online" },
+              { ...member, user_id: 3, user_name: "Linezar", person_id: null },
+            ]
+          : [],
+      total: kind === "members" ? 3 : 0,
+    }));
+    fireEvent.change(panel(), { target: { value: "line" } });
+    const rows = await screen.findAllByRole("option");
+    const suffix = "Productbs:organization.secondarySuffix";
+    expect(rows.map((row) => [...row.children].map((cell) => cell.textContent))).toEqual([
+      ["Lu Li", "line", suffix],
+      ["online", "online", suffix],
+      ["Linezar", "bs:accountIdentity.noAccount", suffix],
+    ]);
+    expect(screen.getAllByText("line", { selector: ".text-blue-500" })).toHaveLength(3);
+    expect(screen.queryByRole("group", { name: "bs:organization.departments" })).toBeNull();
+  });
+
+  it("keeps previous rows while refining and ignores Enter until new rows arrive", async () => {
+    const locate = vi.fn(async () => {});
+    const input = panel(locate);
+    fireEvent.change(input, { target: { value: "Ad" } });
+    await screen.findByText("P25");
+    const finish: Array<() => void> = [];
+    mocks.search.mockImplementation(
+      ({ kind }) =>
+        new Promise((resolve) =>
+          finish.push(() =>
+            resolve({
+              data: kind === "members" ? [{ ...member, user_id: 26, person_id: "P26" }] : [],
+              total: kind === "members" ? 1 : 0,
+            })
+          )
+        )
+    );
+    fireEvent.change(input, { target: { value: "Ada" } });
+    expect(screen.getByText("P25")).toBeVisible();
+    await waitFor(() => expect(finish).toHaveLength(2));
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(locate).not.toHaveBeenCalled();
+    await act(async () => finish.forEach((resolve) => resolve()));
+    expect(screen.queryByText("P25")).not.toBeInTheDocument();
+    await act(async () => void fireEvent.keyDown(input, { key: "Enter" }));
+    expect(locate).toHaveBeenCalledWith(expect.objectContaining({ user_id: 26 }));
+  });
+
+  it("moves the highlight with arrow keys and clears with Escape", async () => {
+    const input = panel();
+    fireEvent.change(input, { target: { value: "Ada" } });
+    await screen.findByText("P25");
+    const [first, second] = screen.getAllByRole("option");
+    expect(input).toHaveAttribute("aria-activedescendant", first.id);
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    expect(input).toHaveAttribute("aria-activedescendant", second.id);
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    expect(second).toHaveAttribute("aria-selected", "true");
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(input).toHaveValue("");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  });
+
+  it("collapses on an outside press, keeps the keyword and reopens from the box", async () => {
+    const input = panel();
+    fireEvent.change(input, { target: { value: "Ada" } });
+    await screen.findByText("P25");
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+    fireEvent.pointerDown(screen.getByTestId("tree"));
+    fireEvent.click(screen.getByTestId("tree"));
+    await waitFor(() => expect(screen.queryByRole("listbox")).not.toBeInTheDocument());
+    expect(input).toHaveValue("Ada");
+    fireEvent.click(input);
+    expect(screen.getByRole("listbox")).toBeVisible();
+  });
+
+  it("shows one empty message when neither group matches", async () => {
+    mocks.search.mockResolvedValue({ data: [], total: 0 });
+    fireEvent.change(panel(), { target: { value: "zzz" } });
+    expect(await screen.findAllByText("bs:organization.noResults")).toHaveLength(1);
   });
 });
