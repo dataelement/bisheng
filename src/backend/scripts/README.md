@@ -363,6 +363,21 @@ Exit `0` = required checks passed. `1` = login/network. `2` = `/mcp/test`
 (or `/mcp/schema`) did not return 15025. `3` = refresh still reconnected a
 saved STDIO tool.
 
+## Self-check (3.2.0, F001)
+
+`run_selfcheck.py` starts the required self-check items, waits for the result and prints
+what did not pass. The release pipeline runs it on the test environment after a deployment.
+It needs a running Celery worker, creates and removes temporary `selfcheck_` data, and the
+report is also in the admin console.
+
+```bash
+docker exec <backend-container> python scripts/run_selfcheck.py                # exit 1 when a required item did not pass
+docker exec <backend-container> python scripts/run_selfcheck.py --report-only  # exit 0 in that case
+```
+
+Exit code 2 means no result: no enabled super administrator, another run did not end within
+7 minutes, the run was interrupted, or it took longer than `--timeout` (30 minutes).
+
 ## Export Scripts
 
 ### `export_daily_chat_messages.py`

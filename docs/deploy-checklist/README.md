@@ -1,12 +1,30 @@
 # 全新部署验收清单与自检检查项
 
-本目录按版本存放两份清单，两份清单使用同一套编号：QA 的全新部署验收用例（`E2E-xxx`）和产品内系统自检的检查项（`INF-/IAM-/MDL-/KB-/APP-/WS-/OPN-xxx`）。QA 维护「验什么」，研发维护「产品内怎么查」。后端用 `checks.json` 注册自检项，并用单元测试与它双向校验（F001 design 决策 2）。
+本目录按版本存放两份清单，两份清单使用同一套编号：QA 的全新部署验收用例（`E2E-xxx`）和产品内系统自检的检查项（`INF-/IAM-/MDL-/KB-/APP-/WS-/OPN-xxx`）。后端用 `checks.json` 注册自检项，并用单元测试与它双向校验（F001 design 决策 2）。
+
+## 谁维护什么
+
+QA 维护「验什么」。改功能的研发维护「产品内怎么查」，并且和功能代码在同一次提交里修改。检查项是随产品发布、在客户环境里运行的代码，功能一改它就可能过期，等提测后再补会来不及。
+
+| 内容 | 负责人 | 什么时候更新 |
+|---|---|---|
+| 验收用例，以及每项是必备还是可选 | QA，产品确认 | 需求确认后、开发开始前 |
+| 在浏览器里操作页面的检查（`selfcheck/ui_checks/`） | QA 写脚本；研发审代码，并保证页面定位标识稳定 | 提测前后 |
+| 其余检查项 | 改动该功能的研发 | 和功能代码同一次提交 |
+| 自检框架（执行、清理、报告） | 固定一名研发 | 按需 |
+| 本版本自检结果是否可以发版 | QA | 发版前 |
+
+怎么判断一次改动是否影响自检，见 [SDD 指南 §1.2](../SDD-Guide.md#12-self-check-impact)。
+
+**新增检查项要同时满足两个条件**：部署或配置出错时它容易坏；产品能自动、安全地检查它。纯功能逻辑的问题放进 QA 的测试脚本，不放进客户环境。
+
+## 文件
 
 | 文件 | 内容 | 主要维护者 |
 |---|---|---|
 | `<版本>/e2e.json` | 验收用例 `cases`、技术检查项 `tech`、运维自检项 `ops`、用户旅程 `journeys`、可选用例分组 `opt_groups` | QA |
 | `<版本>/checks.json` | 可选检查组 `groups`（12 个）和自检检查项 `items`（每个 `tech` 条目一项） | 研发，部分字段跟随 QA |
-| `validate.py` | 校验一个版本的两份文件是否一致 | — |
+| `validate.py` | 校验一个版本的两份文件是否一致，并检查最新版本的 `code_refs` 指向的文件都还在；加 `--affected` 时列出一批文件影响的检查项 | — |
 
 ## checks.json 字段归属
 
@@ -27,7 +45,7 @@
 | `est_seconds` | 预计耗时（秒），用于界面合计预计时间；`ops` 项在产品内不运行，写 0 | 研发 |
 | `ops_key` | 运维才能改的配置键；本项失败时报告标「需要运维处理」并列出这个键（AC-34）。管理员能在界面改的配置写 `null` | 研发 |
 | `fix_hint` | 给管理员看的修复建议 | 研发，QA 审 |
-| `check` / `writes` / `reason` / `code_refs` | 实现说明：产品内怎么判定、冒烟会写哪些临时数据及如何清理、`ops` 项为什么做不到、可复用的代码位置 | 研发 |
+| `check` / `writes` / `reason` / `code_refs` | 实现说明：产品内怎么判定、冒烟会写哪些临时数据及如何清理、`ops` 项为什么做不到、可复用的代码位置。`code_refs` 还用来查找一次改动影响哪些检查项，文件改名或删除时要同步 | 研发 |
 
 `groups` 的每一项含 `key`、`name`（界面显示的组名）、`intro`（管理员能看懂的说明）、`detection`（系统检测开启状态的依据，由 `selfcheck/domain/groups.py` 实现，见 design 决策 13）。不设「其他」这类兜底组：新增的可选项必须放进已有组，放不进时新建一个有明确含义的组，并在 `groups.py` 里加检测函数。
 
@@ -35,15 +53,37 @@
 
 ## 每个版本怎么维护
 
-1. 复制上一版本目录为新目录，例如 `cp -r v3.2.0 v3.3.0`。
-2. QA 在 `e2e.json` 中增删改用例和 `tech` 条目，保持 `tech[].covered_by` 与 `cases[].covers` 两边一致。
-3. 研发在 `checks.json` 中同步新增或删除的条目，填写 `title`、`tier`、`group`、`needs`、`est_seconds`、`ops_key`、`fix_hint` 和实现说明。
-4. 运行 `python3 docs/deploy-checklist/validate.py v3.3.0`，直到输出 `OK`。
-5. 如果后端检查项注册有变化，运行后端的清单双向校验测试 `test/selfcheck/test_registry_matches_checklist.py`（F001 T008）。它要求每个必备、非 `ops` 的条目都已注册。
-6. 把当前版本的 `checks.json` 复制到 `src/backend/bisheng/selfcheck/checks.json`。后端镜像只打包 `src/backend/`，运行时读这份副本；`test/selfcheck/test_runs_api.py` 在两份内容不一致时失败。
+1. **建目录**：复制上一版本目录，例如 `cp -r v3.2.0 v3.3.0`。后端测试和 `validate.py` 会自动使用版本号最大的目录。
+2. **需求阶段**：QA 在 `e2e.json` 中增删改用例和 `tech` 条目，保持 `tech[].covered_by` 与 `cases[].covers` 两边一致。
+3. **开发阶段**：研发改功能时，同步修改 `checks.json` 和检查代码。新增条目要填写 `title`、`tier`、`group`、`needs`、`est_seconds`、`ops_key`、`fix_hint` 和实现说明。
+4. **提交前**：把当前版本的 `checks.json` 复制到 `src/backend/bisheng/selfcheck/checks.json`（后端镜像只打包 `src/backend/`，运行时读这份副本），再运行下面两条命令。
+
+   ```bash
+   python3 docs/deploy-checklist/validate.py
+   cd src/backend && uv run pytest test/selfcheck test/onboarding
+   ```
+
+5. **提测阶段**：合入 `release` 后会自动跑一次必备自检（见下一节）。必备项没通过的先处理，QA 再开始人工验收。
+6. **发版前**：QA 核对自检结果和本版本清单。
+7. **上线以后**：客户现场出现自检没发现的问题时，按上面两个条件判断是否补一项检查。
+
+流水线 `.github/workflows/selfcheck-quality.yml` 会运行第 4 步的两条命令，核对页面定位标识，并在运行摘要里列出本次改动可能影响的检查项。
+
+## 合入 release 后的自动自检
+
+Drone 的 `cicd` 流水线把 `release` 部署到 116 以后，`release_selfcheck` 流水线在后端容器里运行 `scripts/run_selfcheck.py --report-only`，只跑必备检查。结果在两处查看：Drone 的 `selfcheck` 步骤日志，以及 116 管理端的「系统自检」报告。作为发起人的超级管理员还会收到一条站内信。
+
+| 流水线结果 | 含义 |
+|---|---|
+| 成功 | 自检跑完了。**不代表必备项全部通过**，要看日志里的「未通过」数量 |
+| 失败 | 自检没有启动、没有跑完，或者被下一次部署打断 |
+
+- **浏览器检查不会自动执行**：INF-028、INF-042、INF-043、WS-002、WS-005 要由管理员的浏览器执行，自动运行时显示「未检查」。QA 在管理端运行一次自检并保持页面打开，就能补上。
+- **可选检查不会自动执行**：需要时在管理端勾选。
+- **改为必备项失败就标红**：116 的环境问题处理完，并且连续 3 次必备项全部通过以后，去掉 `.drone.yml` 里的 `--report-only`。
 
 ## v3.2.0 的来源
 
 v3.2.0 由 `reports/deploy-checklist/e2e.json` 和 `reports/deploy-checklist/selfcheck/merged.json`（2026-12-09）迁入，迁入时做了三处改动。第一，原清单中有 13 个技术检查项没有关联任何用例，迁入时按「失败时影响哪个用例」补了关联，并同步写进 `e2e.json` 两侧：INF-012、INF-015、INF-016、INF-022、INF-027、INF-035、IAM-011、IAM-032、MDL-017、MDL-023、MDL-031、KB-002、OPN-003。第二，用例分组改名，与检查组一致：「客户网络入口」改为「网络入口」，「特定类型的模型」改为「可选模型」，「默认关闭的功能」改为「默认关闭的开关」。第三，`merged.json` 的 `external` 改名为 `ops`。
 
-v3.2.0 共 232 项。必备 147 项，其中 142 项在产品内运行，5 项是 `ops`。可选 85 项，分在 12 个组。
+迁入时共 232 项，之后增加了 13 个在浏览器里操作页面的检查。现在共 245 项：必备 160 项，其中 155 项在产品内运行，5 项是 `ops`；可选 85 项，分在 12 个组。
