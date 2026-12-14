@@ -24,3 +24,13 @@
   --bg-page: var(--dsh-desktop-page);
   --background: var(--dsh-desktop-page-hsl);
 }
+
+/* The native Messages dialog uses DSH bg-layer-2, not the page canvas. */
+:root[data-bisheng-surface='desktop'][data-dsh-host-theme='dark'] :is(
+  [data-desktop-settings-content='my-tasks'],
+  [data-desktop-settings-content='my-requests'],
+  [data-desktop-settings-content='notifications']
+) {
+  --bg-page: 48 48 50;
+  --background: 240 2% 19.2%;
+}
