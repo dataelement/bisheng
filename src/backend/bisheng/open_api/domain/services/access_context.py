@@ -22,7 +22,7 @@ from bisheng.open_api.domain.context import (
     reset_current_open_api_principal,
     set_current_open_api_principal,
 )
-from bisheng.open_api.domain.scopes import OpenApiScopeMarker
+from bisheng.open_api.domain.scopes import UPLOAD_ONCE_SCOPE, OpenApiScopeMarker
 from bisheng.open_api.domain.services.credential_validator import validate_bearer
 from bisheng.open_api.domain.services.identity_service import (
     assert_no_removed_identity_headers,
@@ -86,14 +86,23 @@ async def open_api_access_context(
             # 279.5.2: the tenant switch decides whether a personal token may write. It is checked on every
             # call, so turning it off takes effect for tokens that were already issued with the write scope.
             # ``getattr``: policy objects built by older callers carry no such field, which reads as off.
-            if getattr(tenant_policy, "write_enabled", False) is not True and principal.has_scope(PERSONAL_TOKEN_WRITE_SCOPE):
-                principal = principal.model_copy(update={"scopes": principal.scopes - {PERSONAL_TOKEN_WRITE_SCOPE}})
+            # The one-time upload credential is a write credential too: it follows the same switch.
+            if getattr(tenant_policy, "write_enabled", False) is not True and (
+                principal.has_scope(PERSONAL_TOKEN_WRITE_SCOPE) or principal.has_scope(UPLOAD_ONCE_SCOPE)
+            ):
+                principal = principal.model_copy(
+                    update={"scopes": principal.scopes - {PERSONAL_TOKEN_WRITE_SCOPE, UPLOAD_ONCE_SCOPE}}
+                )
                 if connection_scope is not None:
                     connection_scope[OPEN_API_PRINCIPAL_SCOPE_KEY] = principal
 
         if marker is None:
             raise OpenApiEndpointUnregisteredError()
-        if marker.scope is not None and not principal.has_scope(marker.scope):
+        if (
+            marker.scope is not None
+            and not principal.has_scope(marker.scope)
+            and not (marker.also_scope is not None and principal.has_scope(marker.also_scope))
+        ):
             raise OpenApiScopeMissingError(required=marker.scope)
 
         assert_no_removed_identity_headers(headers)

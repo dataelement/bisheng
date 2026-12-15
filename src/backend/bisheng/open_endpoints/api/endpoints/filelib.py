@@ -60,7 +60,7 @@ from bisheng.knowledge.domain.services.knowledge_space_recycle_service import Kn
 from bisheng.knowledge.domain.services.knowledge_space_service import KnowledgeSpaceService
 from bisheng.knowledge.domain.upload_file_size import validate_knowledge_upload_file_size
 from bisheng.open_api.domain.context import get_current_open_api_principal
-from bisheng.open_api.domain.scopes import open_api_scope
+from bisheng.open_api.domain.scopes import UPLOAD_ONCE_SCOPE, open_api_scope
 from bisheng.open_endpoints.domain.schemas.filelib import (
     APIAddQAParam,
     APIAppendQAParam,
@@ -68,6 +68,7 @@ from bisheng.open_endpoints.domain.schemas.filelib import (
     OpenSpaceFileTags,
     OpenSpaceFolderCreate,
     OpenSpaceTagCreate,
+    OpenUploadTokenRequest,
     QueryQAParam,
     RetrieveChunk,
     RetrieveReq,
@@ -538,15 +539,17 @@ async def _submit_personal_space_upload(
 
 @router.post("/upload_token")
 @open_api_scope("knowledge:write", allow_personal_write=True)
-async def issue_open_upload_token(request: Request):
-    """Issue a 10-minute token for one large-file upload (used by the expert suite)."""
+async def issue_open_upload_token(request: Request, payload: OpenUploadTokenRequest):
+    """Issue a one-time upload credential bound to a space, a folder and a size cap (expert suite)."""
     from bisheng.bootstrap.open_api_knowledge import issue_upload_token
 
-    return resp_200(await issue_upload_token())
+    return resp_200(await issue_upload_token(
+        request, knowledge_id=payload.knowledge_id, parent_id=payload.parent_id, file_size=payload.file_size,
+    ))
 
 
 @router.post("/file/{knowledge_id}")
-@open_api_scope("knowledge:write", allow_personal_write=True)
+@open_api_scope("knowledge:write", allow_personal_write=True, also_scope=UPLOAD_ONCE_SCOPE)
 async def upload_file(
     request: Request,
     knowledge_id: int,
@@ -588,6 +591,19 @@ async def upload_file(
         _reject_remote_sources_for_personal_token(file_url=file_url, callback_url=callback_url)
         if file is None:
             raise HTTPException(status_code=400, detail="Personal tokens must upload a multipart file without URLs")
+        if principal.has_scope(UPLOAD_ONCE_SCOPE):
+            # One-time upload credential: the first attempt burns it, whatever the outcome.
+            from bisheng.bootstrap.open_api_knowledge import enforce_upload_ticket, revoke_upload_credential
+
+            try:
+                await enforce_upload_ticket(
+                    principal, knowledge_id=knowledge_id, parent_id=parent_id, file_size=file.size,
+                )
+                return await _submit_personal_space_upload(
+                    request, knowledge_id, parent_id, file, version_repo, doc_repo,
+                )
+            finally:
+                await revoke_upload_credential(principal)
         return await _submit_personal_space_upload(request, knowledge_id, parent_id, file, version_repo, doc_repo)
 
     if file:

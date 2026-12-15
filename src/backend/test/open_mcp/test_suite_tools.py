@@ -156,7 +156,7 @@ def test_folder_name_is_stripped():
     assert contracts.FolderCreateInput.model_validate({"knowledge_id": 1, "name": "  采购合同 "}).name == "采购合同"
 
 
-def test_upload_token_tool_is_a_personal_write_tool_with_empty_input():
+def test_upload_token_tool_is_a_personal_write_tool_bound_to_space_folder_and_size():
     from bisheng.open_api.domain.services.personal_token_service import (
         PURPOSE_AUDIT_PREFIXES,
         PURPOSE_TOKEN_NAMES,
@@ -167,9 +167,9 @@ def test_upload_token_tool_is_a_personal_write_tool_with_empty_input():
     definition = TOOL_REGISTRY["bisheng_knowledge_upload_token"]
     assert definition.scope == "knowledge:write"
     assert definition.source_route == "/api/v2/filelib/upload_token"
-    assert contracts.UploadTokenInput.model_validate({}) is not None
+    assert contracts.UploadTokenInput.model_validate({"knowledge_id": 1, "file_size": 10}).parent_id is None
     with pytest.raises(ValidationError):
-        contracts.UploadTokenInput.model_validate({"knowledge_id": 1})
+        contracts.UploadTokenInput.model_validate({})
     # The upload slot is separate from the connector token, so issuing it never revokes the connector.
     assert PURPOSE_TOKEN_NAMES[TOKEN_PURPOSE_UPLOAD] not in {
         name for purpose, name in PURPOSE_TOKEN_NAMES.items() if purpose != TOKEN_PURPOSE_UPLOAD

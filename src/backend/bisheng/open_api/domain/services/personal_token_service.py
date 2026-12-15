@@ -17,6 +17,7 @@ from bisheng.open_api.domain.models.api_credential import (
     ApiCredential,
 )
 from bisheng.open_api.domain.repositories.credential_repository import CredentialRepository
+from bisheng.open_api.domain.scopes import UPLOAD_ONCE_SCOPE
 from bisheng.open_api.domain.repositories.owner_repository import NaturalPersonRecord, OwnerRepository
 from bisheng.open_api.domain.schemas.credential import KeyIssueRequest, KeyItem
 from bisheng.open_api.domain.schemas.personal_token import (
@@ -180,10 +181,11 @@ class PersonalTokenService:
             subject_id=user_id,
             request=KeyIssueRequest(
                 name=UPLOAD_TOKEN_NAME,
-                scopes=cls._scopes_for(write_enabled=True),
+                scopes=[UPLOAD_ONCE_SCOPE],
                 expires_at=datetime.now() + timedelta(minutes=UPLOAD_TOKEN_TTL_MINUTES),
             ),
             created_by=operator.user_id,
+            internal_scopes=frozenset({UPLOAD_ONCE_SCOPE}),
         )
         await cls._audit(
             operator,

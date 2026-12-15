@@ -86,6 +86,16 @@ class OpenSpaceFolderCreate(BaseModel):
         return value
 
 
+class OpenUploadTokenRequest(BaseModel):
+    """Binding of a one-time upload credential: one space, one folder, one size cap."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    knowledge_id: int = Field(gt=0, description="Target knowledge space id.")
+    parent_id: int | None = Field(default=None, gt=0, description="Target folder id; null = space root.")
+    file_size: int = Field(ge=1, le=10 * 1024 * 1024, description="File size in bytes (1 byte to 10 MB).")
+
+
 class OpenSpaceTagCreate(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
