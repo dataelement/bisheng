@@ -67,12 +67,26 @@ class DshModelAuditSettingService:
 
         return await run_audit_blocking(change)
 
-    async def read_effective(self) -> EffectiveAuditMode:
+    async def departments_admin(self, actor_id: int, tenant_id: int | None, **query):
+        actor, target = await self.authorize_admin(actor_id, tenant_id)
+        target = target if target is not None else int(actor["tenant_id"])
+
+        def read():
+            with profile_scope(target), self.repository_scope() as repository:
+                return repository.departments(**query)
+
+        return await run_audit_blocking(read)
+
+    async def read_current(self, user_id: int) -> AuditModeSnapshot:
+        async with asyncio.timeout(self.timeout_seconds):
+            snapshot: AuditModeSnapshot = await self.read_snapshot(user_id)
+        if snapshot.mode not in {"OFF", "METADATA", "CONTENT"}:
+            raise ValueError("Invalid audit mode")
+        return snapshot
+
+    async def read_effective(self, user_id: int) -> EffectiveAuditMode:
         try:
-            async with asyncio.timeout(self.timeout_seconds):
-                snapshot: AuditModeSnapshot = await self.read_snapshot()
-            if snapshot.mode not in {"OFF", "METADATA", "CONTENT"}:
-                raise ValueError("Invalid audit mode")
+            snapshot = await self.read_current(user_id)
             return EffectiveAuditMode(mode=snapshot.mode)
         except Exception as error:
             # Optional audit reads must not reject a valid model call; log no payload.

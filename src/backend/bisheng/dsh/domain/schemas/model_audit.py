@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from bisheng.dsh.domain.schemas.content_safety import (
     ContentSafetyState,
@@ -23,10 +23,27 @@ class AuditDTO(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, hide_input_in_errors=True)
 
 
+class AuditDepartmentCommand(AuditDTO):
+    department_id: int = Field(gt=0, le=9223372036854775807)
+    mode: Literal["OFF", "METADATA", "CONTENT", "INHERIT"]
+
+
 class AuditModeCommand(AuditDTO):
     operation_id: str = Field(min_length=1, max_length=36)
     expected_version: int = Field(ge=0)
-    mode: AuditMode
+    mode: AuditMode | None = None
+    department_changes: list[AuditDepartmentCommand] = Field(default_factory=list, max_length=100)
+
+    @model_validator(mode="after")
+    def validate_changes(self):
+        if ("mode" in self.model_fields_set and self.mode is None) or (
+            self.mode is None and not self.department_changes
+        ):
+            raise ValueError("At least one change is required; mode cannot be null")
+        ids = [item.department_id for item in self.department_changes]
+        if len(set(ids)) != len(ids):
+            raise ValueError("Duplicate department")
+        return self
 
 
 class AuditModeSnapshot(AuditDTO):

@@ -328,3 +328,22 @@ async def change_mode(
 ):
     response.headers["Cache-Control"] = "no-store"
     return resp_200(data=await service.modes.change_admin(user.user_id, tenant_id, body))
+
+
+@router.get("/settings/departments")
+async def policy_departments(
+    response: Response,
+    tenant_id: Tenant = None,
+    parent_id: Annotated[int | None, Query(gt=0, le=9223372036854775807)] = None,
+    keyword: Annotated[str | None, Query(max_length=128)] = None,
+    cursor: Cursor = None,
+    limit: Limit = 50,
+    user=Depends(audit_admin),
+    service=Depends(get_audit_management),
+):
+    response.headers["Cache-Control"] = "no-store"
+    return resp_200(
+        data=await service.modes.departments_admin(
+            user.user_id, tenant_id, parent_id=parent_id, keyword=keyword, cursor=cursor, limit=limit
+        )
+    )

@@ -15,7 +15,7 @@ class DshModelAuditFeedbackService:
 
     async def apply(self, principal, command):
         with principal_scope(principal), profile_scope(int(principal.tenant_id)):
-            mode = await self.modes.read_effective()
+            mode = await self.modes.read_effective(int(principal.user_id))
             if mode.read_failed:
                 return {"status": "DISABLED"}
 
