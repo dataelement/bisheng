@@ -722,6 +722,7 @@ async def test_catchable_db_cutover_failure_restores_old_visibility_fence(saga_e
     assert (folder.knowledge_id, folder.file_level_path) == (10, "")
     request = await _row(saga_engine, KnowledgeSpaceFileChangeRequest, request_id)
     assert request.execution_checkpoint["mutation_transition_active"] is False
+    assert owner.cutover_prepared == []
     assert len(owner.cutover_rolled_back) == 1
 
 

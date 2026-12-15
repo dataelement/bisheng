@@ -281,6 +281,7 @@ resolver/F048 roster 故障必须传播，绝不能伪造成空审批人集合�
   绑定审批事实。approved 先提交 queued/event 后派发；reject/withdraw/cancel 先提交 closed/event 后清理 upload stage；
   临时失败抛 retryable，同一 event 只补未确认副作用，绑定或乱序错误 permanent。
 - **异常策略**：审批侧只处理 `approver_empty` 等审批异常；业务执行失败留在 Knowledge request，由文件页按原 request 重试，审批中心不展示业务异常或重试入口
+- **审批移动**：切换时先锁定申请、复核原位置和申请人权限，再由 `ProductionMutationStepOwner._apply_parent_move` 按审批清单调用 `F048KnowledgeFilePermissionAdapter.project_approved_move` 更新权限父级，随后提交业务目录。权限镜像已在预期位置时重放或回滚不重复写入，第三位置拒绝覆盖。同空间移动回滚不改检索数据。
 - **列表投影**：待审上传仍是 `knowledge_space_upload_stage + knowledge_space_file_change_request`，不提前生成正式
   `KnowledgeFile`。Client 按 request 的 `source_parent_id` 查询并投影成不可选择、不可移动/重命名的虚拟文件行；
   根目录仅展示 `source_parent_id IS NULL`，子目录仅展示等于当前目录 ID 的记录。列表内预览继续读取暂存对象，

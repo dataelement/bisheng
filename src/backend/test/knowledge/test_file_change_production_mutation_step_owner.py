@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import replace
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
@@ -11,8 +12,12 @@ from bisheng.knowledge.domain.services.knowledge_space_mutation_executor import 
 from bisheng.knowledge.domain.services.knowledge_space_mutation_step_owner import (
     ProductionMutationStepOwner,
 )
-from bisheng.permission.domain.services.owner_service import OwnerService
-from bisheng.permission.domain.services.permission_service import PermissionService
+from bisheng.common.errcode.permission import PermissionPublishNotReadyError
+from bisheng.knowledge.domain.services.knowledge_permission_service import (
+    F048KnowledgeFilePermissionAdapter, KnowledgeFilePermissionRecord,
+)
+from bisheng.knowledge.domain.services.knowledge_space_service import KnowledgeSpaceService
+from bisheng.permission.domain.services.permission_action_service import PermissionActor
 
 
 class _FakeIndices:
@@ -175,7 +180,7 @@ def _move_context(step_code: str) -> MutationStepContext:
         target_space_id=20,
         manifest={
             "action": "move",
-            "root": {"id": 101, "old_space_id": 10, "file_type": 1, "old_status": 2},
+            "root": {"id": 101, "old_space_id": 10, "file_type": 1, "old_status": 2, "new_path": ""},
             "rows": [
                 {
                     "id": 101,
@@ -296,22 +301,27 @@ def production_backend(monkeypatch: pytest.MonkeyPatch):
         lambda text, metadata: f"document_name: {metadata['document_name']}\n{text}",
         raising=False,
     )
-    subjects = {"knowledge_space:10"}
-
-    async def write_parent(operations, **_kwargs):
-        for operation in operations:
-            if operation.action == "delete":
-                subjects.discard(operation.user)
-            else:
-                subjects.add(operation.user)
-
-    monkeypatch.setattr(PermissionService, "batch_write_tuples", write_parent)
-    monkeypatch.setattr(
-        OwnerService,
-        "read_relation_subjects_strict",
-        AsyncMock(side_effect=lambda *_args, **_kwargs: set(subjects)),
-        raising=False,
+    backend.mirror = SimpleNamespace(parent_type="knowledge_space", parent_id="10", version=1, projection_state="CURRENT")
+    backend.source = KnowledgeFilePermissionRecord(
+        tenant_id=42, resource_type="knowledge_file", resource_id="101", status="SUCCESS",
+        owner_user_id=7, permission_version=1, context_version="v1", parent_type="knowledge_space",
+        parent_id="10", mode="INHERIT",
     )
+    backend.moves = []
+
+    async def project(*, actor, old_target, target, mode):
+        assert actor.user_id == 7
+        assert (old_target.parent_type, old_target.parent_id) == (backend.mirror.parent_type, backend.mirror.parent_id)
+        backend.moves.append((target.parent_type, target.parent_id))
+        backend.mirror.parent_type, backend.mirror.parent_id = backend.moves[-1]
+
+    adapter = F048KnowledgeFilePermissionAdapter(
+        loader=SimpleNamespace(load_permission_record=AsyncMock(side_effect=lambda *_: backend.source)),
+        permission=SimpleNamespace(mode_for_target=AsyncMock(return_value=backend.mirror), project_parent_change=project),
+    )
+    monkeypatch.setattr(KnowledgeSpaceService, "_resource_adapter", AsyncMock(return_value=adapter))
+    monkeypatch.setattr(KnowledgeSpaceService, "_permission_actor",
+                        AsyncMock(return_value=PermissionActor(user_id=7, current_tenant_id=42)))
     return backend
 
 
@@ -447,38 +457,26 @@ async def test_production_owner_retries_source_cleanup_without_losing_shadow(pro
     assert production_backend.es["source-index"] == []
 
 
-async def test_production_owner_parent_swap_and_rollback_are_read_after_verified(
-    monkeypatch: pytest.MonkeyPatch,
-    production_backend,
-):
-    del production_backend
-    subjects = {"knowledge_space:10"}
-
-    async def write(operations, **kwargs):
-        assert kwargs == {"crash_safe": True, "raise_on_failure": True, "stop_on_failure": True}
-        for operation in operations:
-            if operation.action == "delete":
-                subjects.discard(operation.user)
-            else:
-                subjects.add(operation.user)
-
-    read = AsyncMock(side_effect=lambda *_args, **_kwargs: set(subjects))
-    monkeypatch.setattr(PermissionService, "batch_write_tuples", write)
-    monkeypatch.setattr(OwnerService, "read_relation_subjects_strict", read, raising=False)
+async def test_approved_folder_to_space_root_replays_and_rolls_back_once(production_backend):
+    backend = production_backend
+    backend.source = replace(backend.source, parent_type="folder", parent_id="33", ancestor_ids=("22", "33"))
+    backend.mirror.parent_type, backend.mirror.parent_id = "folder", "33"
+    context = replace(_move_context("move.verify"), target_space_id=10)
+    context.manifest["parent_tuple"].update(old_parent_type="folder", old_parent_id=33, new_parent_id=10)
     owner = ProductionMutationStepOwner()
-
-    await owner.execute_and_verify(_move_context("move.parent_prepare"))
-    await owner.prepare_cutover_and_verify(_move_context("move.verify"))
-    assert subjects == {"knowledge_space:10", "knowledge_space:20"}
-    await owner.cleanup_cutover_and_verify(_move_context("move.verify"))
-    assert subjects == {"knowledge_space:20"}
-
-    subjects.add("knowledge_space:10")
-    await owner.rollback_cutover_and_verify(_move_context("move.verify"))
-    assert subjects == {"knowledge_space:10"}
-    assert read.await_count == 4
+    await owner.rollback_cutover_and_verify(context)
+    assert backend.moves == []
+    await owner.prepare_cutover_and_verify(context)
+    await owner.prepare_cutover_and_verify(context)
+    assert backend.moves == [("knowledge_space", "10")]
+    await owner.rollback_cutover_and_verify(context)
+    await owner.rollback_cutover_and_verify(context)
+    assert backend.moves == [("knowledge_space", "10"), ("folder", "33")]
 
 
-# Retired with OwnerService.read_relation_subjects_strict: F048 moved the
-# authoritative read into the decision layer, which forces HIGHER_CONSISTENCY
-# whenever the projection is degraded (test/permission/test_f048_*).
+async def test_move_never_overwrites_an_unrelated_parent(production_backend):
+    production_backend.mirror.parent_id = "77"
+    owner = ProductionMutationStepOwner()
+    with pytest.raises(PermissionPublishNotReadyError):
+        await owner.prepare_cutover_and_verify(_move_context("move.verify"))
+    assert not production_backend.moves
