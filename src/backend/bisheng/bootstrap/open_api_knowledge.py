@@ -142,19 +142,31 @@ async def attach_delete_status(space_id: int, page: dict) -> dict:
     return page
 
 
-def mark_existing_upload(payload: dict, uploaded_name: str, started_at) -> dict:
+async def max_file_id() -> int:
+    """Highest knowledge-file id right now; taken before an upload to tell a new file from an existing one."""
+    from sqlalchemy import func
+    from sqlmodel import select
+
+    from bisheng.core.database import get_async_db_session
+    from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFile
+
+    async with get_async_db_session() as session:
+        return int((await session.exec(select(func.max(KnowledgeFile.id)))).first() or 0)
+
+
+def mark_existing_upload(payload: dict, returned_id, max_id_before: int) -> dict:
     """Flag a space upload that returned an already existing file instead of creating a new one.
 
     The space upload path silently returns the existing record when the content hash matches. Callers
     (the expert suite) need to tell the employee where the file already is, so surface it explicitly.
-    A different name, or a record created before this request started, means nothing new was created.
-    """
-    from datetime import datetime, timedelta
 
-    existing_name = payload.get("existing_file_name")
-    created = payload.get("existing_create_time")
-    already = bool(existing_name and existing_name != uploaded_name)
-    if not already and isinstance(created, datetime) and created.tzinfo is None:
-        already = created < started_at - timedelta(seconds=3)
+    Ids are allocated in increasing order, so a file created by this request always has an id above the
+    maximum taken before the request; a returned id at or below it is an existing file. Timestamps are not
+    compared on purpose: the database host and the backend host may have different clocks.
+    """
+    try:
+        already = int(returned_id) <= int(max_id_before)
+    except (TypeError, ValueError):
+        already = False
     payload["already_exists"] = already
     return payload

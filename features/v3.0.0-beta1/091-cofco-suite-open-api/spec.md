@@ -49,7 +49,7 @@ F090 在 1130 线交付了回收站，并把建文件夹、标签、multipart �
 - `file_move` 使用既有的 `build_file_change_commands(action="move")` 和 `request_changes`，由 `bootstrap/open_api_knowledge.py:open_move_results` 统一封装，REST 与 MCP 共用。
 - `delete_status` 由 `knowledge_space_recycle_repository.delete_statuses` 按页批量查询：回收站条目处于 `deleting` 的成员记为 `deleting`，未开始执行的删除变更申请记为 `pending`。
 - 重复移入在 `request_recycle_mutations` 里用既有的 `locked_ids` 判定，GUI 与开放接口行为一致。
-- `already_exists` 是开放层的标记：上传服务按内容哈希返回已有文件时，返回的文件名与上传名不同，或记录创建时间早于本次请求，即判为已存在。同名同内容的重试无法与首次区分，不会被标记。
+- `already_exists` 是开放层的标记：上传前先取文件表当前最大 id，上传后返回的文件 id 不大于它，就说明没有新建、返回的是已有文件。文件 id 单调递增，所以不依赖时钟；不比较文件名和时间（数据库和后端可能在两台机器上，时钟会有差，早期版本按创建时间判断，在 105 上误报过）。
 
 ## 验证
 
@@ -58,4 +58,4 @@ F090 在 1130 线交付了回收站，并把建文件夹、标签、multipart �
 ## 待确认
 
 1. 回收站里已有同名文件时再上传同名文件，返回的是回收站里同一个文件的 ID，而不是新文件；是文件多版本设计的预期行为，还是应当另建？
-2. `already_exists` 目前是启发式；若服务层能直接返回「命中已有文件」，应改为由服务层给出。
+2. `already_exists` 现在由开放层按 id 判断；若服务层能直接返回「命中已有文件」，改为由服务层给出会更直接。

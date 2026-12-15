@@ -28,6 +28,8 @@ async def _repositories():
 
 def _install_repositories(monkeypatch):
     monkeypatch.setattr("bisheng.open_mcp.application.knowledge_repositories", _repositories)
+    # 单元测试没有数据库和租户上下文；真实环境里 max_file_id 查文件表当前最大 id
+    monkeypatch.setattr("bisheng.open_mcp.tools.file.max_file_id", AsyncMock(return_value=0))
 
 
 @pytest.mark.asyncio
