@@ -5061,7 +5061,7 @@
     "selectSkills": "Select skills",
     "personalSkill": "Personal skill",
     "sharedSkill": "Shared skill",
-    "skillsHelp": "Select skills such as Word, Excel or PPT. Skill scripts and uploaded originals are read-only; save changes as a new file. The code executor is connected automatically and deliverables appear as file cards.",
+    "skillsHelp": "Once skills are configured, the assistant automatically uses the code executor. Generated files appear as file cards in the conversation.",
     "upload": "Upload attachments"
   }
 }
