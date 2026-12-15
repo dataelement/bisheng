@@ -21,6 +21,7 @@ SUITE_WRITE_TOOLS = {
     "bisheng_knowledge_file_move",
     "bisheng_knowledge_tag_create",
     "bisheng_knowledge_file_tags_set",
+    "bisheng_knowledge_upload_token",
 }
 
 
@@ -149,3 +150,25 @@ async def test_restoring_does_not_consult_the_recycle_lock_check(monkeypatch):
 def test_folder_name_rejects_blank_and_path_separators(name):
     with pytest.raises(ValidationError):
         contracts.FolderCreateInput.model_validate({"knowledge_id": 1, "name": name})
+
+
+def test_upload_token_tool_is_a_personal_write_tool_with_empty_input():
+    from bisheng.open_api.domain.services.personal_token_service import (
+        PURPOSE_AUDIT_PREFIXES,
+        PURPOSE_TOKEN_NAMES,
+        TOKEN_PURPOSE_UPLOAD,
+        UPLOAD_TOKEN_TTL_MINUTES,
+    )
+
+    definition = TOOL_REGISTRY["bisheng_knowledge_upload_token"]
+    assert definition.scope == "knowledge:write"
+    assert definition.source_route == "/api/v2/filelib/upload_token"
+    assert contracts.UploadTokenInput.model_validate({}) is not None
+    with pytest.raises(ValidationError):
+        contracts.UploadTokenInput.model_validate({"knowledge_id": 1})
+    # The upload slot is separate from the connector token, so issuing it never revokes the connector.
+    assert PURPOSE_TOKEN_NAMES[TOKEN_PURPOSE_UPLOAD] not in {
+        name for purpose, name in PURPOSE_TOKEN_NAMES.items() if purpose != TOKEN_PURPOSE_UPLOAD
+    }
+    assert PURPOSE_AUDIT_PREFIXES[TOKEN_PURPOSE_UPLOAD] == "open_api.upload_token"
+    assert UPLOAD_TOKEN_TTL_MINUTES == 10

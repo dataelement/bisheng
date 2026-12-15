@@ -170,3 +170,40 @@ def mark_existing_upload(payload: dict, returned_id, max_id_before: int) -> dict
         already = False
     payload["already_exists"] = already
     return payload
+
+
+async def issue_upload_token() -> dict:
+    """Issue a 10-minute token so the assistant can upload one large file with curl.
+
+    The file bytes then go straight to the REST upload endpoint instead of passing
+    through the model as base64. The token lives in its own slot and cannot be used
+    to issue another one.
+    """
+    from fastapi import HTTPException
+
+    from bisheng.open_api.domain.context import get_current_open_api_principal
+    from bisheng.open_api.domain.repositories.credential_repository import CredentialRepository
+    from bisheng.open_api.domain.services.personal_token_service import (
+        UPLOAD_TOKEN_NAME,
+        UPLOAD_TOKEN_TTL_MINUTES,
+        PersonalTokenService,
+    )
+    from bisheng.open_endpoints.domain.utils import get_open_api_operator_async
+
+    principal = get_current_open_api_principal()
+    if principal is None or principal.actor_kind != "natural_person":
+        raise HTTPException(status_code=403, detail="Upload tokens are only issued to a personal token holder")
+    if principal.credential_id:
+        credential = await CredentialRepository.get(principal.credential_id)
+        if credential is not None and credential.name == UPLOAD_TOKEN_NAME:
+            raise HTTPException(status_code=403, detail="An upload token cannot issue another upload token")
+    operator = await get_open_api_operator_async()
+    issued = await PersonalTokenService.issue_upload(
+        tenant_id=principal.tenant_id, user_id=principal.actor_id, operator=operator,
+    )
+    return {
+        "token": issued.plaintext,
+        "expires_at": issued.expires_at,
+        "ttl_seconds": UPLOAD_TOKEN_TTL_MINUTES * 60,
+        "upload_path": "/api/v2/filelib/file/{knowledge_id}",
+    }

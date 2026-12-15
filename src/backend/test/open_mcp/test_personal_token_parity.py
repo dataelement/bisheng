@@ -95,6 +95,7 @@ PAT_WRITE_TOOLS = {
     "bisheng_knowledge_recycle_restore",
     "bisheng_knowledge_tag_create",
     "bisheng_knowledge_file_tags_set",
+    "bisheng_knowledge_upload_token",
 }
 NEVER_FOR_PAT = {
     "bisheng_knowledge_delete",
