@@ -505,7 +505,7 @@ class FolderCreateInput(McpContract):
 class UploadTokenInput(McpContract):
     knowledge_id: int = Field(gt=0, strict=True, description="目标知识空间 ID。")
     parent_id: int | None = Field(default=None, gt=0, strict=True, description="目标文件夹 ID；空间根目录传 null。")
-    file_size: int = Field(ge=1, le=1024 * 1024 * 1024, strict=True, description="要上传的文件大小，单位字节，1 字节到 1024 MB；上传时再按知源网页的限制校验（普通文件 50 MB，音视频 1024 MB）。")
+    file_size: int = Field(ge=1, le=1024 * 1024 * 1024, strict=True, description="要上传的文件大小，单位字节，1 字节到 1024 MB；上传时再按知源网页的限制校验（系统配置，默认普通文件 50 MB、音视频 1024 MB）。")
 
 
 class UploadTokenData(McpContract):
