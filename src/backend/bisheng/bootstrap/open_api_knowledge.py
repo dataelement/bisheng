@@ -195,7 +195,7 @@ async def reject_name_conflict(returned_id, max_id_before: int, content_hash: st
         raise SpaceFileNameDuplicateError()
 
 
-UPLOAD_TICKET_MAX_BYTES = 10 * 1024 * 1024
+UPLOAD_TICKET_MAX_BYTES = 1024 * 1024 * 1024
 UPLOAD_TICKET_KEY = "open_api:upload_ticket:{credential_id}"
 
 
@@ -234,7 +234,7 @@ async def issue_upload_token(
     if principal.has_scope(UPLOAD_ONCE_SCOPE):
         raise _forbidden("An upload token cannot issue another upload token")
     if not 1 <= int(file_size) <= UPLOAD_TICKET_MAX_BYTES:
-        raise HTTPException(status_code=400, detail="file_size must be between 1 byte and 10 MB")
+        raise HTTPException(status_code=400, detail="file_size must be between 1 byte and 1024 MB")
     # Same destination gate as the upload itself: the space must be a knowledge space and the
     # holder must be allowed to upload into it (and into the folder), otherwise nothing is issued.
     from bisheng.open_mcp.application import authorize_upload_binding
