@@ -222,13 +222,11 @@ function Tabs({
             ref={listRef}
             onScroll={updateFade}
             className={cn(
-              // §4 — overflow scrolls, never wraps; the scrollbar itself is
-              // hidden (the fading edges are the affordance).
-              'relative flex min-w-0 items-center gap-6 overflow-x-auto',
+              // The 44px touch targets extend past the row. Only allow horizontal scrolling.
+              'relative flex min-w-0 items-center gap-6 overflow-x-auto overflow-y-hidden',
               // -mb-px sinks the list 1px onto the wrapper's border-b so the
               // bottom-0 indicator paints OVER the gray divider instead of
-              // stacking above it (the indicator can't use -bottom-px itself:
-              // overflow-x-auto forces overflow-y to auto, which would clip it).
+              // stacking above it (-bottom-px on the indicator would be clipped).
               // Without a divider there is nothing to sink onto — keeping it
               // would just pull the row 1px past the wrapper's own bottom.
               divider && '-mb-px',
