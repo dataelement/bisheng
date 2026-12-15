@@ -34,11 +34,15 @@ class FakeRedis:
     def __init__(self):
         self.values = {}
         self.ttl = {}
-        self.async_connection = SimpleNamespace(getdel=self._getdel)
+        self.async_connection = SimpleNamespace(getdel=self._getdel, set=self._set)
 
-    async def aset(self, key, value, expiration=3600):
+    async def acluster_nodes(self, _key):
+        return None
+
+    async def _set(self, key, value, ex=None):
+        assert isinstance(value, str)  # the ticket must be readable JSON, not a pickle
         self.values[key] = value
-        self.ttl[key] = expiration
+        self.ttl[key] = ex
 
     async def _getdel(self, key):
         return self.values.pop(key, None)

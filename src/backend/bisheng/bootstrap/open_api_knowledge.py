@@ -246,10 +246,13 @@ async def issue_upload_token(
     )
     ttl_seconds = UPLOAD_TOKEN_TTL_MINUTES * 60
     redis = await get_redis_client()
-    await redis.aset(
-        UPLOAD_TICKET_KEY.format(credential_id=issued.id),
+    key = UPLOAD_TICKET_KEY.format(credential_id=issued.id)
+    await redis.acluster_nodes(key)
+    # Plain JSON string (not the pickled values RedisClient.aset writes) so GETDEL can read it back.
+    await redis.async_connection.set(
+        key,
         json.dumps({"knowledge_id": int(knowledge_id), "parent_id": parent_id, "max_bytes": int(file_size)}),
-        expiration=ttl_seconds,
+        ex=ttl_seconds,
     )
     return {
         "token": issued.plaintext,
@@ -268,7 +271,9 @@ async def _consume_upload_ticket(credential_id: int) -> dict | None:
     from bisheng.core.cache.redis_manager import get_redis_client
 
     redis = await get_redis_client()
-    raw = await redis.async_connection.getdel(UPLOAD_TICKET_KEY.format(credential_id=credential_id))
+    key = UPLOAD_TICKET_KEY.format(credential_id=credential_id)
+    await redis.acluster_nodes(key)
+    raw = await redis.async_connection.getdel(key)
     if raw is None:
         return None
     try:
