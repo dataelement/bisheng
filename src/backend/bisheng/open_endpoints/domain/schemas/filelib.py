@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class APIAddQAParam(BaseModel):
@@ -74,6 +74,16 @@ class OpenSpaceFolderCreate(BaseModel):
 
     name: str = Field(min_length=1, max_length=200)
     parent_id: int | None = Field(default=None, gt=0)
+
+    @field_validator("name")
+    @classmethod
+    def validate_folder_name(cls, value: str) -> str:
+        # 与 MCP 的 folder_create 保持一致：不允许路径分隔符和 . / ..
+        if value in {".", ".."}:
+            raise ValueError("folder name must not be '.' or '..'")
+        if "/" in value or "\\" in value:
+            raise ValueError("folder name must not contain path separators (slash or backslash)")
+        return value
 
 
 class OpenSpaceTagCreate(BaseModel):

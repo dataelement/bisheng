@@ -197,3 +197,17 @@ async def test_same_name_upload_with_different_content_is_rejected(monkeypatch):
     # 返回的是已有文件，内容不同：同名冲突
     with pytest.raises(SpaceFileNameDuplicateError):
         await reject_name_conflict(5, 10, "bbb")
+
+
+@pytest.mark.parametrize("name", ["a/b", "a\\b", ".", ".."])
+def test_rest_folder_create_rejects_the_same_names_as_mcp(name):
+    from bisheng.open_endpoints.domain.schemas.filelib import OpenSpaceFolderCreate
+
+    with pytest.raises(ValidationError):
+        OpenSpaceFolderCreate.model_validate({"name": name})
+
+
+def test_rest_folder_create_accepts_a_normal_name():
+    from bisheng.open_endpoints.domain.schemas.filelib import OpenSpaceFolderCreate
+
+    assert OpenSpaceFolderCreate.model_validate({"name": " 采购合同 "}).name == "采购合同"
