@@ -20,6 +20,7 @@ from bisheng.bootstrap.open_api_knowledge import (
     attach_delete_status,
     legacy_delete_knowledge_files,
     mark_existing_upload,
+    reject_name_conflict,
     max_file_id,
     open_move_results,
     open_recycle_results,
@@ -530,8 +531,18 @@ async def _submit_personal_space_upload(
         "approval_instance_id": result.approval_instance_id,
         "change_request_id": result.change_request_id,
     }
+    await reject_name_conflict(file_id, max_id_before, content_hash)
     mark_existing_upload(payload, file_id, max_id_before)
     return resp_200(data=payload)
+
+
+@router.post("/upload_token")
+@open_api_scope("knowledge:write", allow_personal_write=True)
+async def issue_open_upload_token(request: Request):
+    """Issue a 10-minute token for one large-file upload (used by the expert suite)."""
+    from bisheng.bootstrap.open_api_knowledge import issue_upload_token
+
+    return resp_200(await issue_upload_token())
 
 
 @router.post("/file/{knowledge_id}")

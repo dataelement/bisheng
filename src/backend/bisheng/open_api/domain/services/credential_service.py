@@ -61,6 +61,7 @@ def credential_prefix(subject_kind: str) -> str:
 
 # 个人令牌里 MCP 专用位的凭据名称；personal_token_service 用同一个常量，避免两边写成不一致
 MCP_TOKEN_NAME = "MCP access token"
+UPLOAD_TOKEN_NAME = "Upload access token"
 
 
 class CredentialService:
@@ -314,7 +315,7 @@ class CredentialService:
 
         policy = await TenantSettingService.get_policy(tenant_id)
         if write_scope and (
-            name not in {PERSONAL_TOKEN_NAME, MCP_TOKEN_NAME}
+            name not in {PERSONAL_TOKEN_NAME, MCP_TOKEN_NAME, UPLOAD_TOKEN_NAME}
             or not (getattr(policy, "write_enabled", False) is True or allow_disabled_write)
         ):
             raise PersonalTokenScopeInvalidError()

@@ -55,11 +55,14 @@ scope、租户、数据范围和资源权限判定。`tools/list` 只返回当�
 | `bisheng_knowledge_tag_list` | `knowledge:read` | 是 | `knowledge_id` | `SpaceTagListData` |
 | `bisheng_knowledge_tag_create` | `knowledge:write` | 开启写入后 | `knowledge_id`, `tag_name` | `SpaceTagData` |
 | `bisheng_knowledge_file_tags_set` | `knowledge:write` | 开启写入后 | `knowledge_id`, `file_id`, `tag_ids[]`, `expected_tag_ids?` | `SpaceFileTagsData` |
+| `bisheng_knowledge_upload_token` | `knowledge:write` | 开启写入后 | 无 | `UploadTokenData` |
 
 三项均按当前身份的对象删除权限检查。确认所选空间和对象后再移入或恢复，每次最多 50 项。原目录不存在时返回失败。永久删除和清空由毕昇界面处理。
 已经在回收站里（或正在删除）的对象再次移入，该项返回 `decision=invalid`，不会重复受理。
 
 ### 专家套件专用工具
+
+`bisheng_knowledge_upload_token` 签发一把 10 分钟有效的上传令牌，用于在本机用命令行（`curl -F file=@本地文件 -F parent_id=…`）把大文件直接传到 `POST /api/v2/filelib/file/{knowledge_id}`，文件内容不经过大模型。令牌放在独立的槽位，不会顶掉连接器令牌；上传令牌不能再签发上传令牌；租户没有打开个人令牌写开关时不可用。
 
 `bisheng_knowledge_folder_create`、`bisheng_knowledge_file_move`、`bisheng_knowledge_tag_list`、`bisheng_knowledge_tag_create`、`bisheng_knowledge_file_tags_set` 这 5 个工具，以及 PAT 对 `bisheng_knowledge_create`、`bisheng_knowledge_update`、`bisheng_knowledge_file_upload` 的写入，是**为中粮千问办公里的“知源 SeedMind 专家”套件开放的**，其他 MCP 客户端一般用不到。它们复用知识空间已有的权限、审批、回收站锁和审计，只对 `type=3` 的知识空间有效；写入同样要求租户打开个人令牌写开关，且令牌带 `knowledge:write`。
 

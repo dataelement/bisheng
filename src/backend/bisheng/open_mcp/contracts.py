@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from typing import Any, Literal
 
-from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, field_serializer, model_validator
+from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, field_serializer, field_validator, model_validator
 
 from bisheng.common.services.config_service import settings
 from bisheng.knowledge.domain.schemas.knowledge_space_recycle_schema import OpenRecycleIds, OpenRecycleTrash
@@ -478,6 +478,29 @@ class FolderCreateInput(McpContract):
     name: str = Field(min_length=1, max_length=200, description="文件夹名称, 服务端去首尾空格。")
     parent_id: int | None = Field(default=None, gt=0, description="上级文件夹 ID; 省略表示建在空间根目录。")
 
+    @field_validator("name")
+    @classmethod
+    def validate_folder_name(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("folder name must not be blank")
+        if stripped in {".", ".."}:
+            raise ValueError("folder name must not be '.' or '..'")
+        if "/" in stripped or "\\" in stripped:
+            raise ValueError("folder name must not contain path separators (slash or backslash)")
+        return stripped
+
+
+class UploadTokenInput(McpContract):
+    """No arguments: the token is issued for the caller."""
+
+
+class UploadTokenData(McpContract):
+    token: str = Field(description="10 分钟内有效的上传令牌，只用于本次上传，不要展示给员工。")
+    expires_at: datetime | None = Field(default=None, description="过期时间。")
+    ttl_seconds: int = Field(description="有效秒数。")
+    upload_path: str = Field(description="上传接口路径，把 {knowledge_id} 换成目标空间 ID，主机用连接器的主机。")
+
 
 class FolderCreateData(McpContract):
     id: int = Field(description="新建文件夹的 ID。")
@@ -543,6 +566,7 @@ MCP_INPUT_MODELS = {
     "bisheng_knowledge_tag_create": SpaceTagCreateInput,
     "bisheng_knowledge_file_tags_set": OpenSpaceFileTags,
     "bisheng_knowledge_file_move": OpenFileMove,
+    "bisheng_knowledge_upload_token": UploadTokenInput,
 }
 
 

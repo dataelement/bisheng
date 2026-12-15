@@ -21,6 +21,7 @@ SUITE_WRITE_TOOLS = {
     "bisheng_knowledge_file_move",
     "bisheng_knowledge_tag_create",
     "bisheng_knowledge_file_tags_set",
+    "bisheng_knowledge_upload_token",
 }
 
 
@@ -143,3 +144,70 @@ async def test_restoring_does_not_consult_the_recycle_lock_check(monkeypatch):
 
     assert [r.decision for r in results] == ["invalid"]  # row missing => not found, unrelated to the lock
     locked.assert_not_awaited()
+
+
+@pytest.mark.parametrize("name", ["   ", "a/b", "a\\b", ".", ".."])
+def test_folder_name_rejects_blank_and_path_separators(name):
+    with pytest.raises(ValidationError):
+        contracts.FolderCreateInput.model_validate({"knowledge_id": 1, "name": name})
+
+
+def test_folder_name_is_stripped():
+    assert contracts.FolderCreateInput.model_validate({"knowledge_id": 1, "name": "  采购合同 "}).name == "采购合同"
+
+
+def test_upload_token_tool_is_a_personal_write_tool_with_empty_input():
+    from bisheng.open_api.domain.services.personal_token_service import (
+        PURPOSE_AUDIT_PREFIXES,
+        PURPOSE_TOKEN_NAMES,
+        TOKEN_PURPOSE_UPLOAD,
+        UPLOAD_TOKEN_TTL_MINUTES,
+    )
+
+    definition = TOOL_REGISTRY["bisheng_knowledge_upload_token"]
+    assert definition.scope == "knowledge:write"
+    assert definition.source_route == "/api/v2/filelib/upload_token"
+    assert contracts.UploadTokenInput.model_validate({}) is not None
+    with pytest.raises(ValidationError):
+        contracts.UploadTokenInput.model_validate({"knowledge_id": 1})
+    # The upload slot is separate from the connector token, so issuing it never revokes the connector.
+    assert PURPOSE_TOKEN_NAMES[TOKEN_PURPOSE_UPLOAD] not in {
+        name for purpose, name in PURPOSE_TOKEN_NAMES.items() if purpose != TOKEN_PURPOSE_UPLOAD
+    }
+    assert PURPOSE_AUDIT_PREFIXES[TOKEN_PURPOSE_UPLOAD] == "open_api.upload_token"
+    assert UPLOAD_TOKEN_TTL_MINUTES == 10
+
+
+@pytest.mark.asyncio
+async def test_same_name_upload_with_different_content_is_rejected(monkeypatch):
+    from types import SimpleNamespace
+
+    from bisheng.bootstrap.open_api_knowledge import reject_name_conflict
+    from bisheng.common.errcode.knowledge_space import SpaceFileNameDuplicateError
+    from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFileDao
+
+    async def fake_query(file_id):
+        return SimpleNamespace(md5="aaa")
+
+    monkeypatch.setattr(KnowledgeFileDao, "query_by_id", staticmethod(fake_query))
+    # 新建的文件（id 大于上传前的最大 id）：不检查
+    await reject_name_conflict(11, 10, "bbb")
+    # 返回的是已有文件，内容一致：放行，调用方标 already_exists
+    await reject_name_conflict(5, 10, "aaa")
+    # 返回的是已有文件，内容不同：同名冲突
+    with pytest.raises(SpaceFileNameDuplicateError):
+        await reject_name_conflict(5, 10, "bbb")
+
+
+@pytest.mark.parametrize("name", ["a/b", "a\\b", ".", ".."])
+def test_rest_folder_create_rejects_the_same_names_as_mcp(name):
+    from bisheng.open_endpoints.domain.schemas.filelib import OpenSpaceFolderCreate
+
+    with pytest.raises(ValidationError):
+        OpenSpaceFolderCreate.model_validate({"name": name})
+
+
+def test_rest_folder_create_accepts_a_normal_name():
+    from bisheng.open_endpoints.domain.schemas.filelib import OpenSpaceFolderCreate
+
+    assert OpenSpaceFolderCreate.model_validate({"name": " 采购合同 "}).name == "采购合同"

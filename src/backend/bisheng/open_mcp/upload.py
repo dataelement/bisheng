@@ -145,6 +145,8 @@ def _decode_base64_to_file(encoded: str, path: str, limit: int) -> None:
                         code="FILE_TOO_LARGE",
                     )
                 output.write(decoded)
+        if written == 0:
+            raise McpUploadError("The uploaded file is empty (0 bytes)", code="INVALID_ARGUMENT")
     except (binascii.Error, ValueError) as exc:
         if isinstance(exc, McpUploadError):
             raise
@@ -226,6 +228,8 @@ async def _download_to_file(url: str, path: str, file_name: str) -> None:
                                         code="FILE_TOO_LARGE",
                                     )
                                 output.write(chunk)
+                        if written == 0:
+                            raise McpUploadError("The remote file is empty (0 bytes)", code="INVALID_ARGUMENT")
                         return
                 except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
                     last_connect_error = exc
