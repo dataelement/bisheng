@@ -173,11 +173,6 @@
           "file": "platform/src/pages/ModelPage/manage/SystemModelConfig.tsx"
         },
         {
-          "id": "system-model-tab-assistant",
-          "app": "platform",
-          "file": "platform/src/pages/ModelPage/manage/SystemModelConfig.tsx"
-        },
-        {
           "id": "system-model-tab-workflow",
           "app": "platform",
           "file": "platform/src/pages/ModelPage/manage/SystemModelConfig.tsx"
@@ -218,9 +213,9 @@
           "file": "platform/src/pages/ModelPage/manage/tabs/KnowledgeModel.tsx"
         },
         {
-          "id": "system-model-save-assistant",
+          "id": "system-model-assistant-optimization",
           "app": "platform",
-          "file": "platform/src/pages/ModelPage/manage/tabs/AssisModel.tsx"
+          "file": "platform/src/pages/ModelPage/manage/tabs/AssistantOptimizationModel.tsx"
         },
         {
           "id": "system-model-save-workflow",

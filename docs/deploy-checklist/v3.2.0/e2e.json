@@ -146,8 +146,8 @@
         "在「模型管理」页点击「系统模型设置」",
         "打开「用户可选模型」页签，确认模型列表中至少有 1 个模型",
         "展开页面下方的「其他模型配置」，确认「深度研究默认模型」和「日常模式默认模型」都已选择，并且页面上没有「配置中不可用的模型」区域，点击「保存」",
+        "在同一页确认「助手画像自动优化模型」已选择，点击「保存优化模型」",
         "打开「知识模型」页签，确认「默认 embedding 模型」「文件摘要/标签生成模型」和「QA知识库相似问模型」已选择，点击「保存」",
-        "打开「助手模型」页签，确认「助手推理模型」至少有 1 行、其中 1 行勾选了「设为默认模型」，并已选择「助手画像自动优化模型」，点击「保存」",
         "打开「工作流模型」页签，确认「工作流默认模型」已选择，点击「保存」",
         "打开「评测模型」页签，确认「评测功能默认模型」已选择，点击「保存」",
         "刷新页面，再次打开上述各页签"
@@ -2033,7 +2033,7 @@
         "「现在几点？」的回复包含当天的日期或时间，并显示调用了「时间」工具",
         "点击「上线」后提示「上线成功」，页面约 1 秒后自动回到「应用」列表，该助手卡片的开关为上线状态；再次进入编辑页时右上角按钮为「下线」"
       ],
-      "failure_hint": "提示助手推理模型列表为空，或者画像生成失败并提示未配置助手画像自动优化模型：「助手模型」页签没配置好。内置工具列表为空：数据库初始化数据没有写入，请检查 backend 首次启动日志。调试预览一直转圈或立刻断开：nginx 没有配置 WebSocket Upgrade（conf.d/websocket.conf），或者 OpenFGA 不可用导致「No permission to use this app」；报模型错误：所选模型已下线或 API Key 失效。",
+      "failure_hint": "提示助手推理模型列表为空，或者画像生成失败并提示未配置助手画像自动优化模型：检查「用户可选模型」和其中的「其他模型配置」。内置工具列表为空：数据库初始化数据没有写入，请检查 backend 首次启动日志。调试预览一直转圈或立刻断开：nginx 没有配置 WebSocket Upgrade（conf.d/websocket.conf），或者 OpenFGA 不可用导致「No permission to use this app」；报模型错误：所选模型已下线或 API Key 失效。",
       "automation_hint": "GET /api/v1/llm/assistant，断言 llm_list 非空且 auto_llm.model_id 非空；GET /api/v1/tool?is_preset=1；POST /api/v1/assistant；POST /api/v1/assistant/status {id,status:1}；WS /api/v1/assistant/chat/{id}（调试对话使用数据库中已保存的配置，所以先 PUT /api/v1/assistant 保存，再发起对话；用 Playwright 时先 click 输入框再 fill，否则不会触发自动保存，工具不生效）。按文字定位侧栏时去掉空格（实际文案「构  建」）。",
       "covers": [
         "APP-013",
@@ -2219,7 +2219,7 @@
       "level": "必备",
       "condition": "",
       "preconditions": [
-        "「系统模型设置」→「助手模型」中至少有一个在线且支持 function call 的助手推理模型"
+        "「系统模型设置」→「用户可选模型」中至少有一个在线且支持 function call 的助手推理模型"
       ],
       "steps": [
         "新建工作流，结构为 开始 → 输入 → 助手 → 输出 → 结束",
@@ -6046,7 +6046,7 @@
       "id": "MDL-010",
       "domain": "模型与系统配置",
       "module": "模型与系统配置/系统默认模型",
-      "feature": "助手默认推理模型列表",
+      "feature": "助手用户可选模型",
       "level": "必备",
       "condition": "",
       "layer": "配置完备",
@@ -6055,13 +6055,13 @@
         "mysql"
       ],
       "config": [
-        "系统模型设置→助手模型→llm_list（至少一个 default=true）"
+        "系统模型设置 → 用户可选模型"
       ],
       "method": "API",
-      "steps": "GET /api/v1/llm/assistant → data.data.llm_list 非空；GET /api/v1/llm/assistant/llm_list 返回可选模型；对 llm_list[].model_id 逐个 verify。",
-      "expected": "llm_list≥1 且模型可用",
-      "symptom": "助手对话/创建报 10422「助手推理模型列表为空」或 10423「未配置助手推理模型」",
-      "evidence": "llm/api/router.py:422-447, :506; llm/domain/schemas.py:198-223; api/services/assistant_agent.py:297-312; common/errcode/assistant.py:37-47",
+      "steps": "使用自检账号查看可选模型，逐个验证在线模型能否调用。",
+      "expected": "至少一个在线模型可见，且所有可见的在线模型都能调用",
+      "symptom": "助手没有可选模型，或调用所选模型失败",
+      "evidence": "dsh/domain/services/model_catalog.py:41; selfcheck/domain/checks/mdl.py:456",
       "note": "",
       "source": "领域梳理",
       "merged": [
@@ -6279,7 +6279,7 @@
         "backend"
       ],
       "config": [
-        "系统模型设置→助手模型→auto_llm"
+        "系统模型设置 → 用户可选模型 → 其他模型配置 → 助手画像自动优化模型"
       ],
       "method": "API",
       "steps": "GET /api/v1/llm/assistant → auto_llm.model_id 非空并 verify。",

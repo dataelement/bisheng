@@ -2499,14 +2499,13 @@
       ],
       "est_seconds": 1,
       "ops_key": null,
-      "fix_hint": "到「系统模型设置 → 工作台模型」检查用户可选模型和可见范围，确认至少一个在线模型可调用。",
-      "check": "读取当前用户可见的在线工作台模型目录并逐模型探测；不读取退休的 assistant_llm.llm_list，不要求独立助手默认模型。",
+      "fix_hint": "到「系统模型设置 → 用户可选模型」检查模型和可见范围，确认至少一个在线模型可用。",
+      "check": "获取自检用户可见的在线工作台模型，逐个验证能否调用。",
       "writes": "",
       "reason": "",
       "code_refs": [
-        "src/backend/bisheng/llm/domain/services/llm.py:1279",
-        "src/backend/bisheng/llm/domain/schemas.py:218",
-        "src/backend/bisheng/llm/domain/services/llm.py:882"
+        "src/backend/bisheng/dsh/domain/services/model_catalog.py:41",
+        "src/backend/bisheng/selfcheck/domain/checks/mdl.py:456"
       ]
     },
     {

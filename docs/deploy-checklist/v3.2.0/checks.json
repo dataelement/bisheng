@@ -2483,8 +2483,8 @@
     },
     {
       "id": "MDL-010",
-      "title": "助手默认模型已设置",
-      "feature": "助手默认推理模型列表",
+      "title": "助手可选模型可用",
+      "feature": "助手用户可选模型",
       "domain": "模型与系统配置",
       "level": "必备",
       "group": null,
@@ -2499,14 +2499,13 @@
       ],
       "est_seconds": 1,
       "ops_key": null,
-      "fix_hint": "到「系统模型设置 → 助手模型」至少添加一个助手推理模型，并把其中一个设为默认。",
-      "check": "LLMService.get_assistant_llm() 读 AssistantLLMConfig.llm_list，判定非空且至少一项 default=true；对每个 model_id 探测。",
+      "fix_hint": "到「系统模型设置 → 用户可选模型」检查模型和可见范围，确认至少一个在线模型可用。",
+      "check": "获取自检用户可见的在线工作台模型，逐个验证能否调用。",
       "writes": "",
       "reason": "",
       "code_refs": [
-        "src/backend/bisheng/llm/domain/services/llm.py:1279",
-        "src/backend/bisheng/llm/domain/schemas.py:218",
-        "src/backend/bisheng/llm/domain/services/llm.py:882"
+        "src/backend/bisheng/dsh/domain/services/model_catalog.py:41",
+        "src/backend/bisheng/selfcheck/domain/checks/mdl.py:456"
       ]
     },
     {
