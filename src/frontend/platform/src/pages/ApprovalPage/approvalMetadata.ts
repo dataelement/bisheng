@@ -37,6 +37,7 @@ export const MENU_KEY_VALUES = [
   { value: "log", label: "menu.log" },
   { value: "knowledge", label: "menu.knowledge" },
   { value: "build", label: "menu.skills" },
+  { value: "plugin_workbench", label: "menu.pluginWorkbench" },
   { value: "evaluation", label: "menu.evaluation" },
   { value: "mark_task", label: "menu.annotation" },
   // Workbench menus

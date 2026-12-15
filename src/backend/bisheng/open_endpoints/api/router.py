@@ -9,12 +9,12 @@ from bisheng.open_endpoints.api.endpoints.workstation import router as workstati
 from .endpoints.knowledge import router as knowledge_router_rpc
 
 __all__ = [
-    'assistant_router_rpc',
-    'chat_router_rpc',
-    'citation_router_rpc',
-    'filelib_router_rpc',
-    'flow_router_rpc',
-    'knowledge_router_rpc',
-    'workflow_router_rpc',
-    'workstation_router_rpc',
+    "assistant_router_rpc",
+    "chat_router_rpc",
+    "citation_router_rpc",
+    "filelib_router_rpc",
+    "flow_router_rpc",
+    "knowledge_router_rpc",
+    "workflow_router_rpc",
+    "workstation_router_rpc",
 ]

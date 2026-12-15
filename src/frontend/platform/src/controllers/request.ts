@@ -1,3 +1,4 @@
+import { loginRedirectUrl } from '@bisheng/api-client';
 import { knowledgeProcessingConflictVariant } from '@bisheng/knowledge/processing-conflicts';
 // @ts-strict-ignore
 import { BrowserAuthSession, withManagementTenant, requestHostAuthRenewal, isPlatformAuthPath, isAccessExpired, isDefinitiveAuthFailure, AuthSessionError, decodeErrorEnvelope, isApiError, isErrorEnvelope, normalizeApiError, resolveErrorMessageTemplate, hasIndependentScope } from '@bisheng/api-client';
@@ -82,6 +83,7 @@ export async function bootstrapManagementRequestScope() {
 }
 
 export function managementStreamUrl(url: string): string {
+    platformAuth.assertCurrentSession();
     const target = new URL(url, window.location.origin);
     if (!requiresManagementScope('GET', target.pathname, '/')) return url;
     const tenant = managementRequestScope();
@@ -90,12 +92,12 @@ export function managementStreamUrl(url: string): string {
 }
 
 platformAuth.subscribe(event => {
-    if (event?.type === 'logout' || event?.type === 'login') acceptManagementScope(null);
+    if (!platformAuth.requiresReload && (event?.type === 'logout' || event?.type === 'login')) acceptManagementScope(null);
 });
 
 customAxios.interceptors.request.use(async function (config) {
     if (config.platformAuthTransport || isPlatformAuthPath(config.url || '')) return config;
-    Object.assign(config.headers, requestAuthHeaders(config.url || ''));
+    platformAuth.assertCurrentSession();
     if (requiresManagementScope(config.method || 'get', config.url || '', config.baseURL) || (config.url || '').includes('/user/info')) {
         await platformAuth.settled();
     }
@@ -108,6 +110,7 @@ customAxios.interceptors.request.use(async function (config) {
             throw Object.assign(new Error('management_scope_changed'), {status_code: 19704});
         config.headers['X-Management-Tenant'] = String(config.managementScopeSnapshot);
     }
+    Object.assign(config.headers, requestAuthHeaders(config.url || ''));
     return config;
 }, function (error) {
     return Promise.reject(error);
@@ -250,6 +253,7 @@ async function responseError(cause, response?) {
 
 export async function handleRequestResponse(response) {
     if (response.config?.platformAuthTransport) return response;
+    platformAuth.assertCurrentSession();
     if (isAccessExpired(response.data) && !response.config?.platformAuthRetry) {
         if (await platformAuth.refresh()) return customAxios.request({ ...response.config, platformAuthRetry: true });
         requestHostAuthRenewal();
@@ -315,6 +319,7 @@ export async function handleRequestResponse(response) {
 }
 
 export async function handleRequestError(cause) {
+    if (!cause?.config?.platformAuthTransport) platformAuth.assertCurrentSession();
     if (cause?.config?.platformAuthTransport) return Promise.reject(cause);
     if (cause instanceof AuthSessionError) return Promise.reject(cause);
     if (isAccessExpired(cause) && !cause?.config?.platformAuthRetry) {
@@ -338,12 +343,12 @@ export async function handleRequestError(cause) {
         const thirdPartyLoginUrl = localStorage.getItem('THIRD_PARTY_LOGIN_URL');
         localStorage.removeItem('UUR_INFO');
         if (thirdPartyLoginUrl) {
-            window.location.href = thirdPartyLoginUrl;
+            window.location.href = loginRedirectUrl(thirdPartyLoginUrl, location.href);
             return Promise.reject(error);
         }
         if (hadSession) {
             const base = (__APP_ENV__.BASE_URL || '').replace(/\/$/, '');
-            window.location.href = `${base}/`;
+            window.location.href = loginRedirectUrl(`${base}/`, location.href);
         }
         return Promise.reject(error);
     }
@@ -371,5 +376,6 @@ export function handleUiRequest<Args extends unknown[]>(handler: (...args: Args)
 
 export function requestAuthHeaders(url: string): Record<string, string> {
     void url;
+    platformAuth.assertCurrentSession();
     return {};
 }

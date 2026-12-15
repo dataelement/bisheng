@@ -110,11 +110,6 @@ def extract_access_token(connection: HTTPConnection) -> str | None:
     back to another browser account or a stale legacy cookie. With no selector,
     preserve the legacy cookie/Bearer transport.
     """
-    slug = connection.path_params.get("slug", "")
-    if is_valid_slug(slug):
-        desktop_token = connection.cookies.get("bisheng_app_session_" + slug)
-        if desktop_token:
-            return desktop_token
     sid = connection.cookies.get("platform_session_hint")
     if sid is not None and not re.fullmatch(r"[a-f0-9]{32}", sid):
         return None

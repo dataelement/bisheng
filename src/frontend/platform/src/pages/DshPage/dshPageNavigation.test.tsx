@@ -50,10 +50,6 @@ vi.mock('./usage-analysis/UsageAnalysisLive', () => ({
     UsageAnalysisLive: ({ tenantId }: { tenantId: number }) => <div data-testid="usage-analysis">{tenantId}</div>,
 }))
 
-vi.mock('@/pages/BuildPage/dsh/PluginMarketPage', () => ({
-    PluginMarketPage: () => <div data-testid="plugin-market">plugin market</div>,
-}))
-
 function LocationProbe() {
     const location = useLocation()
     return <div data-testid="location">{location.pathname}{location.search}</div>
@@ -100,7 +96,7 @@ describe('DshPage navigation', () => {
         const labels = [
             'dsh.unified.usageAnalysis',
             'dsh.auditTab', 'dsh.contentSafety.title', 'dsh.accessSettings',
-            'dsh.enterprisePlugins',
+            'dsh.problemLogs',
         ]
         expect(tabs).toHaveLength(labels.length)
         labels.forEach((label, index) => expect(tabs[index]).toHaveAccessibleName(label))
@@ -135,14 +131,22 @@ describe('DshPage navigation', () => {
 
         expect(screen.getByTestId('location')).toHaveTextContent('/dsh?tab=access')
         expect(screen.getByTestId('dsh-section')).toHaveTextContent('access')
+        expect(screen.queryByRole('tab', { name: 'dsh.enterprisePlugins' })).toBeNull()
+    })
 
-        fireEvent.mouseDown(screen.getByRole('tab', { name: 'dsh.enterprisePlugins' }), {
-            button: 0,
-            ctrlKey: false,
-        })
+    it('redirects the retired enterprise plugins tab to the build page', () => {
+        // The page is rendered outside a <Route>, so after the redirect it re-renders at the new
+        // location; only the location itself proves the redirect happened.
+        renderPage('/dsh?tab=plugins')
+        expect(screen.getByTestId('location')).toHaveTextContent('/build/plugins')
+    })
 
-        expect(screen.getByTestId('location')).toHaveTextContent('/dsh?tab=plugins')
-        expect(screen.getByTestId('plugin-market')).toBeInTheDocument()
+    it('opens the problem log download form', () => {
+        renderPage('/dsh?tab=problem-logs')
+        expect(screen.getByRole('tab', { name: 'dsh.problemLogs' })).toHaveAttribute('data-state', 'active')
+        expect(screen.getByRole('textbox', { name: 'dsh.problemLogId' })).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'dsh.problemLogDownload' })).toBeInTheDocument()
+        expect(screen.queryByTestId('dsh-section')).toBeNull()
     })
 
     it('opens the available default section for a saved audit URL', () => {

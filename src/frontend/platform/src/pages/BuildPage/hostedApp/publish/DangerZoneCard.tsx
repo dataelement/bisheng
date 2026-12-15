@@ -1,3 +1,9 @@
+import { confirmAsync } from "../../useHostedAppActions"
+import { deleteMarketWorkbench } from "@/controllers/API/dshWorkbenches"
+import { showApiError } from "@/controllers/request"
+import { notification } from "@bisheng/ui"
+import { useState } from "react"
+import { WORKBENCH_TABLE_PATH, type CloudWorkbenchContext } from "../cloudWorkbench"
 import { Button } from "@bisheng/ui"
 import type { HostedAppDetail } from "@/controllers/API/hostedApp"
 import { appActionState } from "../appActions"
@@ -9,11 +15,14 @@ import { Panel } from "./Panel"
 
 interface DangerZoneCardProps {
   app: HostedAppDetail
+  /** F007: a cloud workbench is deleted as an enterprise workbench (after it is disabled). */
+  cloudWorkbench?: CloudWorkbenchContext
 }
 
-export function DangerZoneCard({ app }: DangerZoneCardProps) {
+export function DangerZoneCard({ app, cloudWorkbench }: DangerZoneCardProps) {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const [deleting, setDeleting] = useState(false)
   const { deleteApp } = useHostedAppActions({
     onChanged: (kind, result) => {
       // A deleted application has no detail page left to stand on; anything
@@ -24,13 +33,32 @@ export function DangerZoneCard({ app }: DangerZoneCardProps) {
     },
   })
 
-  const blocked = isDeleteBlockedByState(app.state)
+  const blocked = cloudWorkbench ? !cloudWorkbench.workbench.disabled : isDeleteBlockedByState(app.state)
 
   if (!appActionState(app.allowed_actions).delete) return null
 
   const handleDelete = async () => {
     if (blocked) return
-    await deleteApp({ appId: app.app_id, name: app.name, state: app.state })
+    if (!cloudWorkbench) {
+      await deleteApp({ appId: app.app_id, name: app.name, state: app.state })
+      return
+    }
+    const confirmed = await confirmAsync({
+      title: t("hostedApp.cloudWorkbench.deleteTitle"),
+      desc: t("hostedApp.cloudWorkbench.deleteConfirm", { name: cloudWorkbench.workbench.display_name }),
+      okTxt: t("hostedApp.dangerZone.delete"),
+    })
+    if (!confirmed || deleting) return
+    setDeleting(true)
+    try {
+      await deleteMarketWorkbench(cloudWorkbench.workbench.id, cloudWorkbench.workbench.revision, cloudWorkbench.tenant)
+      notification.open({ title: t("prompt"), type: "success", description: t("hostedApp.cloudWorkbench.deleted") })
+      navigate(WORKBENCH_TABLE_PATH)
+    } catch (failure) {
+      showApiError(failure)
+    } finally {
+      setDeleting(false)
+    }
   }
 
   return (
@@ -39,10 +67,10 @@ export function DangerZoneCard({ app }: DangerZoneCardProps) {
       title={t("hostedApp.dangerZone.title")}
       description={
         <>
-          {t("hostedApp.dangerZone.deleteDesc")}
+          {cloudWorkbench ? t("hostedApp.cloudWorkbench.deleteDesc") : t("hostedApp.dangerZone.deleteDesc")}
           {blocked && (
             <span className="mt-1 block">
-              {t("hostedApp.dangerZone.blockedByOnline")}
+              {cloudWorkbench ? t("hostedApp.cloudWorkbench.blockedByEnabled") : t("hostedApp.dangerZone.blockedByOnline")}
             </span>
           )}
         </>
@@ -51,7 +79,7 @@ export function DangerZoneCard({ app }: DangerZoneCardProps) {
         <Button
           variant="destructive"
           size="sm"
-          disabled={blocked}
+          disabled={blocked || deleting}
           onClick={handleDelete}
         >
           {t("hostedApp.dangerZone.delete")}

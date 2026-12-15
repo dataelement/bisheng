@@ -1,10 +1,13 @@
-"""Use the platform's verified identity and tenant-admin application protocol.
+"""Use the platform's verified identity and the "plugin_workbench" management protocol.
 
-Market records are tenant distribution settings. They have no personal owners,
-resource grants, inherited sharing, or root-to-child catalogue visibility.
+Market records belong to one tenant and use their own F048 resource grants.
+Verified management reads may select a tenant without changing the write scope.
+Management is open to tenant administrators and to employees whose effective
+admin-console menu contains ``plugin_workbench``; tenant-wide install policy
+stays with administrators only.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import jwt
 from fastapi import Depends, HTTPException, Request
@@ -19,6 +22,9 @@ class MarketActor:
     user_id: int
     global_super: bool = False
     desktop: bool = False
+    # Set by ``market_admin``: the actor is a platform or tenant administrator,
+    # not merely a holder of the "plugin_workbench" menu.
+    admin: bool = False
 
 
 async def market_actor(request: Request) -> MarketActor:
@@ -112,12 +118,30 @@ async def market_admin(request: Request, actor: MarketActor = Depends(market_act
     if actor.global_super or await check_tenant_admin(actor.user_id, tenant):
         if not await tenant_is_active(tenant):
             raise MarketPermissionError()
-        return actor
+        return replace(actor, admin=True)
+    if await _holds_plugin_workbench_menu(actor.user_id):
+        if not await tenant_is_active(tenant):
+            raise MarketPermissionError()
+        return replace(actor, admin=False)
     raise MarketPermissionError()
 
 
+async def _holds_plugin_workbench_menu(user_id: int) -> bool:
+    from bisheng.database.models.role_access import WebMenuResource
+    from bisheng.user.domain.services.auth import LoginUser
+
+    return await LoginUser.effective_web_menu_contains(user_id, WebMenuResource.PLUGIN_WORKBENCH.value)
+
+
+async def market_tenant_admin(actor: MarketActor = Depends(market_admin)) -> MarketActor:
+    """Tenant-wide install policy is a security setting: administrators only."""
+    if not actor.admin:
+        raise MarketPermissionError()
+    return actor
+
+
 def market_read_tenant(actor: MarketActor) -> int:
-    """Only verified management reads may extend beyond the home tenant."""
+    """Only the platform's admitted list request can extend beyond the home tenant."""
     admitted = get_admitted_request_scope()
     if actor.desktop:
         raise MarketPermissionError()

@@ -17,6 +17,22 @@ def test_expand_menu_keys_with_dependencies_adds_parent_entries():
     assert keys == ["admin", "knowledge", "create_knowledge"]
 
 
+def test_plugin_workbench_menu_keys_expand_to_admin_and_parent():
+    assert user_menu_access_service_module.UserMenuAccessService.expand_menu_keys_with_dependencies(
+        ["plugin_workbench_cloud"]
+    ) == [
+        "admin",
+        "plugin_workbench",
+        "plugin_workbench_cloud",
+    ]
+    assert user_menu_access_service_module.UserMenuAccessService.expand_menu_keys_with_dependencies(
+        ["plugin_workbench"]
+    ) == [
+        "admin",
+        "plugin_workbench",
+    ]
+
+
 def test_menu_apply_is_rejected_when_mode_disabled():
     UserMenuAccessService = importlib.reload(user_menu_access_service_module).UserMenuAccessService
 

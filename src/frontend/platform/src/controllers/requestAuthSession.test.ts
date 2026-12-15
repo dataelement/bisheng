@@ -89,3 +89,30 @@ it('does not retry a real HTTP 503 authentication failure as a password failure'
   expect(platformAuth.snapshot).toEqual(metadata);
   platformAuth.dispose();
 });
+
+it('blocks business writes from an old page after another tab changes the selected account', async () => {
+  const { default: request, platformAuth } = await import('./request');
+  platformAuth.snapshot = metadata;
+  document.cookie = `platform_session_hint=${'b'.repeat(32)}; Path=/`;
+  const adapter = vi.fn();
+  request.defaults.adapter = adapter;
+  await expect(request.post('/test', { draft: 'old account' })).rejects.toMatchObject({ reason: 'session_changed' });
+  expect(adapter).not.toHaveBeenCalled();
+  expect(platformAuth.snapshot).toEqual(metadata);
+  expect(document.cookie).toContain('b'.repeat(32));
+  platformAuth.dispose();
+});
+
+it('does not clear the new shared login after a late old-account 401', async () => {
+  const { default: request, platformAuth } = await import('./request');
+  document.cookie = `platform_session_hint=${metadata.session_id}; Path=/`;
+  platformAuth.snapshot = metadata;
+  request.defaults.adapter = async config => {
+    document.cookie = `platform_session_hint=${'b'.repeat(32)}; Path=/`;
+    throw Object.assign(new Error('Old session ended'), { config, response: { config, status: 401, data: { status_code: 10653 } } });
+  };
+  await expect(request.get('/test')).rejects.toMatchObject({ reason: 'session_changed' });
+  expect(document.cookie).toContain('b'.repeat(32));
+  expect(platformAuth.snapshot).toEqual(metadata);
+  platformAuth.dispose();
+});

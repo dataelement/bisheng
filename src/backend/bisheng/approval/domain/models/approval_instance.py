@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Optional
 
 from sqlalchemy import Column, DateTime, Index, Integer, String, Text, text
 from sqlmodel import Field
@@ -44,7 +43,7 @@ class ApprovalOutboxStatus:
 
 
 class ApprovalInstanceBase(SQLModelSerializable):
-    tenant_id: Optional[int] = Field(default=None, sa_column=Column(Integer, nullable=False, index=True))
+    tenant_id: int | None = Field(default=None, sa_column=Column(Integer, nullable=False, index=True))
     scenario_code: str = Field(sa_column=Column(String(64), nullable=False, index=True))
     scenario_name: str = Field(sa_column=Column(String(255), nullable=False))
     handler_key: str = Field(sa_column=Column(String(128), nullable=False))
@@ -54,19 +53,19 @@ class ApprovalInstanceBase(SQLModelSerializable):
     business_name: str = Field(sa_column=Column(String(255), nullable=False))
     applicant_user_id: int = Field(sa_column=Column(Integer, nullable=False, index=True))
     applicant_user_name: str = Field(sa_column=Column(String(255), nullable=False))
-    applicant_department_id: Optional[int] = Field(default=None, sa_column=Column(Integer, nullable=True, index=True))
-    flow_version_id: Optional[int] = Field(default=None, sa_column=Column(Integer, nullable=True, index=True))
-    route_rule_id: Optional[int] = Field(default=None, sa_column=Column(Integer, nullable=True, index=True))
+    applicant_department_id: int | None = Field(default=None, sa_column=Column(Integer, nullable=True, index=True))
+    flow_version_id: int | None = Field(default=None, sa_column=Column(Integer, nullable=True, index=True))
+    route_rule_id: int | None = Field(default=None, sa_column=Column(Integer, nullable=True, index=True))
     status: str = Field(sa_column=Column(String(32), nullable=False, index=True))
-    reason: Optional[str] = Field(default=None, sa_column=Column(Text, nullable=True))
+    reason: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
     payload_snapshot: dict = Field(default_factory=dict, sa_column=Column(JsonType, nullable=False))
     detail_snapshot: dict = Field(default_factory=dict, sa_column=Column(JsonType, nullable=False))
-    current_node_name: Optional[str] = Field(default=None, sa_column=Column(String(255), nullable=True))
-    latest_approver_user_id: Optional[int] = Field(default=None, sa_column=Column(Integer, nullable=True, index=True))
-    create_time: Optional[datetime] = Field(
+    current_node_name: str | None = Field(default=None, sa_column=Column(String(255), nullable=True))
+    latest_approver_user_id: int | None = Field(default=None, sa_column=Column(Integer, nullable=True, index=True))
+    create_time: datetime | None = Field(
         default=None, sa_column=Column(DateTime, nullable=False, server_default=text("CURRENT_TIMESTAMP"))
     )
-    update_time: Optional[datetime] = Field(
+    update_time: datetime | None = Field(
         default=None, sa_column=Column(DateTime, nullable=False, server_default=UPDATE_TIME_SERVER_DEFAULT)
     )
 
@@ -83,11 +82,11 @@ class ApprovalInstance(ApprovalInstanceBase, table=True):
         ),
     )
 
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int | None = Field(default=None, primary_key=True)
 
 
 class ApprovalTaskBase(SQLModelSerializable):
-    tenant_id: Optional[int] = Field(default=None, sa_column=Column(Integer, nullable=False, index=True))
+    tenant_id: int | None = Field(default=None, sa_column=Column(Integer, nullable=False, index=True))
     instance_id: int = Field(sa_column=Column(Integer, nullable=False, index=True))
     flow_version_id: int = Field(sa_column=Column(Integer, nullable=False, index=True))
     node_code: str = Field(sa_column=Column(String(64), nullable=False))
@@ -97,12 +96,12 @@ class ApprovalTaskBase(SQLModelSerializable):
     approver_source_type: str = Field(sa_column=Column(String(64), nullable=False))
     node_mode: str = Field(sa_column=Column(String(16), nullable=False))
     status: str = Field(sa_column=Column(String(32), nullable=False, index=True))
-    comment: Optional[str] = Field(default=None, sa_column=Column(Text, nullable=True))
-    acted_at: Optional[datetime] = Field(default=None, sa_column=Column(DateTime, nullable=True))
-    create_time: Optional[datetime] = Field(
+    comment: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
+    acted_at: datetime | None = Field(default=None, sa_column=Column(DateTime, nullable=True))
+    create_time: datetime | None = Field(
         default=None, sa_column=Column(DateTime, nullable=False, server_default=text("CURRENT_TIMESTAMP"))
     )
-    update_time: Optional[datetime] = Field(
+    update_time: datetime | None = Field(
         default=None, sa_column=Column(DateTime, nullable=False, server_default=UPDATE_TIME_SERVER_DEFAULT)
     )
 
@@ -110,22 +109,22 @@ class ApprovalTaskBase(SQLModelSerializable):
 class ApprovalTask(ApprovalTaskBase, table=True):
     __tablename__ = "approval_task"
 
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int | None = Field(default=None, primary_key=True)
 
 
 class ApprovalExceptionBase(SQLModelSerializable):
-    tenant_id: Optional[int] = Field(default=None, sa_column=Column(Integer, nullable=False, index=True))
+    tenant_id: int | None = Field(default=None, sa_column=Column(Integer, nullable=False, index=True))
     instance_id: int = Field(sa_column=Column(Integer, nullable=False, index=True))
     exception_type: str = Field(sa_column=Column(String(64), nullable=False, index=True))
     status: str = Field(default="open", sa_column=Column(String(32), nullable=False, index=True))
     detail: dict = Field(default_factory=dict, sa_column=Column(JsonType, nullable=False))
-    resolved_action: Optional[str] = Field(default=None, sa_column=Column(String(64), nullable=True))
-    resolved_by_user_id: Optional[int] = Field(default=None, sa_column=Column(Integer, nullable=True, index=True))
-    resolved_at: Optional[datetime] = Field(default=None, sa_column=Column(DateTime, nullable=True))
-    create_time: Optional[datetime] = Field(
+    resolved_action: str | None = Field(default=None, sa_column=Column(String(64), nullable=True))
+    resolved_by_user_id: int | None = Field(default=None, sa_column=Column(Integer, nullable=True, index=True))
+    resolved_at: datetime | None = Field(default=None, sa_column=Column(DateTime, nullable=True))
+    create_time: datetime | None = Field(
         default=None, sa_column=Column(DateTime, nullable=False, server_default=text("CURRENT_TIMESTAMP"))
     )
-    update_time: Optional[datetime] = Field(
+    update_time: datetime | None = Field(
         default=None, sa_column=Column(DateTime, nullable=False, server_default=UPDATE_TIME_SERVER_DEFAULT)
     )
 
@@ -133,21 +132,21 @@ class ApprovalExceptionBase(SQLModelSerializable):
 class ApprovalException(ApprovalExceptionBase, table=True):
     __tablename__ = "approval_exception"
 
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int | None = Field(default=None, primary_key=True)
 
 
 class ApprovalOutboxBase(SQLModelSerializable):
-    tenant_id: Optional[int] = Field(default=None, sa_column=Column(Integer, nullable=False, index=True))
+    tenant_id: int | None = Field(default=None, sa_column=Column(Integer, nullable=False, index=True))
     instance_id: int = Field(sa_column=Column(Integer, nullable=False, index=True))
     handler_key: str = Field(sa_column=Column(String(128), nullable=False))
     status: str = Field(default=ApprovalOutboxStatus.PENDING, sa_column=Column(String(32), nullable=False, index=True))
     retry_count: int = Field(default=0, sa_column=Column(Integer, nullable=False, server_default=text("0")))
     payload_snapshot: dict = Field(default_factory=dict, sa_column=Column(JsonType, nullable=False))
-    error_summary: Optional[str] = Field(default=None, sa_column=Column(Text, nullable=True))
-    create_time: Optional[datetime] = Field(
+    error_summary: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
+    create_time: datetime | None = Field(
         default=None, sa_column=Column(DateTime, nullable=False, server_default=text("CURRENT_TIMESTAMP"))
     )
-    update_time: Optional[datetime] = Field(
+    update_time: datetime | None = Field(
         default=None, sa_column=Column(DateTime, nullable=False, server_default=UPDATE_TIME_SERVER_DEFAULT)
     )
 
@@ -155,20 +154,20 @@ class ApprovalOutboxBase(SQLModelSerializable):
 class ApprovalOutbox(ApprovalOutboxBase, table=True):
     __tablename__ = "approval_outbox"
 
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int | None = Field(default=None, primary_key=True)
 
 
 class ApprovalActionLogBase(SQLModelSerializable):
-    tenant_id: Optional[int] = Field(default=None, sa_column=Column(Integer, nullable=False, index=True))
+    tenant_id: int | None = Field(default=None, sa_column=Column(Integer, nullable=False, index=True))
     instance_id: int = Field(sa_column=Column(Integer, nullable=False, index=True))
     action: str = Field(sa_column=Column(String(64), nullable=False, index=True))
-    operator_user_id: Optional[int] = Field(default=None, sa_column=Column(Integer, nullable=True, index=True))
-    operator_user_name: Optional[str] = Field(default=None, sa_column=Column(String(255), nullable=True))
+    operator_user_id: int | None = Field(default=None, sa_column=Column(Integer, nullable=True, index=True))
+    operator_user_name: str | None = Field(default=None, sa_column=Column(String(255), nullable=True))
     detail: dict = Field(default_factory=dict, sa_column=Column(JsonType, nullable=False))
-    create_time: Optional[datetime] = Field(
+    create_time: datetime | None = Field(
         default=None, sa_column=Column(DateTime, nullable=False, server_default=text("CURRENT_TIMESTAMP"))
     )
-    update_time: Optional[datetime] = Field(
+    update_time: datetime | None = Field(
         default=None, sa_column=Column(DateTime, nullable=False, server_default=UPDATE_TIME_SERVER_DEFAULT)
     )
 
@@ -176,4 +175,4 @@ class ApprovalActionLogBase(SQLModelSerializable):
 class ApprovalActionLog(ApprovalActionLogBase, table=True):
     __tablename__ = "approval_action_log"
 
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int | None = Field(default=None, primary_key=True)

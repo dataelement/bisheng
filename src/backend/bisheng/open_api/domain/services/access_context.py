@@ -24,6 +24,7 @@ from bisheng.open_api.domain.context import (
     set_current_open_api_principal,
 )
 from bisheng.open_api.domain.scopes import (
+    CAPABILITY_BUS_ACTOR_KINDS,
     DELEGATE_SCOPE_CODE,
     HOSTED_APP_ACTOR_KIND,
     LOCAL_DEV_TOOLKIT_SCOPE_CODES,
@@ -94,7 +95,7 @@ async def open_api_access_context(
         # application's owner. So this subject is admitted per route,
         # default-deny, and only the capability faces opt in (``hosted_app``).
         # The MCP transport marker never opts in.
-        if principal.actor_kind == HOSTED_APP_ACTOR_KIND and not marker.hosted_app:
+        if principal.actor_kind in CAPABILITY_BUS_ACTOR_KINDS and not marker.hosted_app:
             raise OpenApiHostedAppEndpointRefusedError()
         # App factory (INV-31 runtime half): the local development toolkit
         # scopes execute as the service account itself and never carry

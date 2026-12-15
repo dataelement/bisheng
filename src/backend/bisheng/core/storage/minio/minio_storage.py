@@ -500,6 +500,31 @@ class MinioStorage(BaseStorage, ABC):
             bucket_name=bucket_name, object_name=object_name, data=data_stream, content_type=content_type, **kwargs
         )
 
+    async def put_object_if_absent(
+        self,
+        *,
+        bucket_name: str,
+        object_name: str,
+        payload: bytes,
+        content_type: str = "application/octet-stream",
+    ) -> None:
+        def put():
+            with _storage_metric("put"):
+                try:
+                    # The pinned SDK's public put_object treats conditional headers as metadata.
+                    self.minio_client_sync._put_object(
+                        bucket_name,
+                        object_name,
+                        payload,
+                        headers={"Content-Type": content_type, "If-None-Match": "*"},
+                    )
+                except S3Error as error:
+                    # An existing object is a successful idempotent submission.
+                    if error.code != "PreconditionFailed":
+                        raise
+
+        await asyncio.to_thread(put)
+
     async def put_object_tmp(
         self,
         object_name: str,

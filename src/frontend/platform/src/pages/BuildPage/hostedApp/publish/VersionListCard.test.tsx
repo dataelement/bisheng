@@ -79,3 +79,26 @@ describe("version history release notes", () => {
     expect(container.querySelector("script")).toBeNull()
   })
 })
+
+describe("workbench package version column (F009)", () => {
+  beforeEach(() => {
+    state.rows = [
+      { ...version("two", 2), package_name: "dsh-example-workbench", package_version: "1.2.0" },
+      version("one", 1),
+    ]
+  })
+
+  it("is absent for an ordinary application", () => {
+    render(<VersionListCard appId="app" />)
+    expect(screen.queryByRole("columnheader", { name: "hostedApp.versionList.packageVersion" })).toBeNull()
+    expect(screen.queryByText("1.2.0")).toBeNull()
+  })
+
+  it("shows each release's package version on the cloud workbench page, with a dash when none was recorded", () => {
+    const view = render(<VersionListCard appId="app" packageVersionColumn />)
+    expect(screen.getByRole("columnheader", { name: "hostedApp.versionList.packageVersion" })).toBeInTheDocument()
+    const rows = view.container.querySelectorAll("tbody tr")
+    expect(within(rows[0] as HTMLElement).getByText("1.2.0")).toHaveAttribute("title", "dsh-example-workbench")
+    expect(within(rows[1] as HTMLElement).getByText("—")).toBeInTheDocument()
+  })
+})

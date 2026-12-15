@@ -111,11 +111,18 @@ def test_switch_off_no_new_menu_or_permission_point():
     """
     from bisheng.database.models.role_access import AccessType, WebMenuResource
 
+    # Inventory changes since F054, each a deliberate product decision rather than
+    # a hosted-application permission point:
+    # - v3.1.0 F002 (2026-11-26): `plugin_workbench` ("插件和工作台") and its
+    #   sub-toggle `plugin_workbench_cloud` ("使用云端服务") move the enterprise
+    #   plugin / workbench market under 构建 behind its own admin menu.
     assert {member.value for member in WebMenuResource} == {
         "workstation",
         "admin",
         "build",
         "create_app",
+        "plugin_workbench",
+        "plugin_workbench_cloud",
         "knowledge",
         "create_knowledge",
         "knowledge_space",

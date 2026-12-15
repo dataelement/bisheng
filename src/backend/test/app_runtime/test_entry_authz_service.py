@@ -32,7 +32,9 @@ def private_entry_signing_key(monkeypatch):
 
 @pytest.fixture()
 def runtime_enabled(monkeypatch):
-    from bisheng.common.services.config_service import settings
+    # The service's own ``settings`` reference: an earlier test module may have replaced
+    # ``config_service.settings`` for good (test/permission/test_middleware_token_version.py).
+    from bisheng.app_runtime.domain.services.entry_authz_service import settings
 
     monkeypatch.setattr(settings.app_runtime, "enabled", True, raising=False)
     monkeypatch.setattr(settings.app_runtime, "runtime_protocol_version", 1)
@@ -275,6 +277,13 @@ class TestStepOrder:
         _app, _ = await app_factory(slug="needs-login", state=AppState.ONLINE.value)
         verdict = await _verdict("needs-login", None)
         assert verdict["decision"] == "login"
+
+    async def test_retired_desktop_view_session_is_not_a_session(self, app_db, app_factory, runtime_enabled):
+        """v3.1.0-alpha1 F001 — the ``bs-view-`` session Desktop 1.3.0 obtained by ticket
+        is no longer an identity; only the platform web session opens an app."""
+        _app, _ = await app_factory(slug="desktop-view", state=AppState.ONLINE.value)
+        verdict = await _verdict("desktop-view", "bs-view-" + "s" * 43)
+        assert verdict == {"decision": "login", "reason": "no_session"}
 
     async def test_token_version_mismatch_denied(
         self, app_db, app_factory, app_owner, runtime_enabled, no_tenant_blacklist

@@ -611,6 +611,21 @@ PYTHONPATH=./ .venv/bin/python scripts/publish_authorization_model_change.py \
   --operator-id <operator-user-id>
 ```
 
+Action scopes follow the code: a resource type the CURRENT Catalog has never
+scoped receives the scopes `ACTION_RESOURCE_SCOPES` gives it, while types the
+Catalog already knows keep their current scopes. Custom permission models are
+republished unchanged, including their F118 visibility provenance
+(`visibility_only_resource_types`, `visibility_level`, `retired_use_level_floor`).
+
+After apply and before starting the services, `--verify` checks read-only that
+the CURRENT Catalog passes the same consistency check every process runs at
+startup and carries the code's model checksum and action scopes. It prints
+`"verified": true` or the list of problems and exits 3:
+
+```bash
+PYTHONPATH=./ .venv/bin/python scripts/publish_authorization_model_change.py --verify
+```
+
 Apply refuses active F048 runtime heartbeats, in-flight permission projection
 operations, a write-fenced CURRENT Catalog, or a confirmation mismatch. It
 idempotently ensures `service_account:*` `permission_enabled` and the existing
@@ -640,6 +655,35 @@ runtime heartbeats to expire, and restart them only after success. Run the
 command from an independent maintenance process/container using the same live
 configuration. If canonical Grant visible projections also need rebuilding,
 use `reconcile_f048_visible_projection.py` instead.
+
+Verification and repeat deployments:
+
+```bash
+PYTHONPATH=./ .venv/bin/python scripts/publish_authorization_model_change.py --verify
+```
+
+The publisher adds code-defined scopes only for resource types the Catalog
+has never scoped, preserving existing narrowed scopes, action policy, standard
+model selections and custom visibility provenance. It publishes through
+CatalogService so SQL actions/models, the full publication checksum, staged
+OpenFGA model tuples and CURRENT markers agree. A matching model with missing
+scopes or an invalid Catalog still requires publication. `--verify` is read-only
+and runs the actual SQL startup checker plus physical OpenFGA discovery; it
+must pass before services restart. Every successful apply also runs this check.
+
+Interrupted PROJECTING/COMMITTED publication resumes with the same code,
+operator and base Catalog; another operator's fence and FAILED_CLOSED remain
+blocked. Expired drafts and changed impact bindings require a new reviewed
+publication, not an overwritten checksum. Publication keys include the base
+Catalog, so repairing a later Catalog under the same model does not reuse an
+older completed draft.
+
+Cost: build and the two pre-commit checks each scan candidate Grants in pages
+of at most 200; their model-impact bindings also read current Grant references.
+No user-by-resource product is enumerated. A no-op checks the small Catalog and
+existing service-account marker sets without scanning Grant impact again.
+The 200/400-Grant regression records scan rows, SQL calls, tuple writes, memory
+and time; local SQLite/in-memory transport timings are not a production window.
 
 ### `cleanup_f048_public_reader_tuples.py`
 
@@ -792,8 +836,14 @@ empty.
 ### `reconcile_f048_system_owned_resources.py`
 
 Audit and repair missing F048 projections for business-verified platform
-resources. The current inventory covers preset tool categories
-(`is_preset=1 AND is_delete=0`), regardless of historical `user_id`. Preset dashboards are intentionally
+resources. `--resource-type` selects the inventory (repeatable; default `tool`):
+`tool` covers preset tool categories (`is_preset=1 AND is_delete=0`), regardless
+of historical `user_id`; `dsh_market_plugin` / `dsh_market_workbench` cover
+approved historical system imports (`publisher_user_id IS NULL`), deleted ones included, so a
+restoring re-import keeps its grants (F022 upgrade backfill, see
+`features/v3.1.0/003-dsh-market-permission/upgrade-guide.md`). Employee imports,
+pending/rejected imports and cloud workbenches are excluded; their owners and
+approval flows control authorization. Preset dashboards are intentionally
 excluded: they are ordinary resources owned by the first super administrator.
 The reconciler does not infer system ownership from the resource-type
 allowlist alone.
@@ -824,7 +874,34 @@ PYTHONPATH=./ .venv/bin/python \
 Apply calls `authorize_system_owned` only for absent modes, creating a revocable
 all-member grant for the owning tenant through the durable projection protocol.
 CURRENT resources are not changed. Non-CURRENT resources remain blocked and
-must be recovered through the ordinary operation/FAILED_CLOSED recovery scripts.
+must use the original bootstrap ledger to resume; other operations require
+the ordinary operation/FAILED_CLOSED recovery scripts.
+
+For the enterprise market upgrade, publish and verify the matching Authorization
+Model/Catalog first, then run the following from `src/backend/` with the live
+`config`. Back up both the business and OpenFGA databases and keep services
+stopped during the maintenance window:
+
+```bash
+# Preview: inspect store_id and every selected resource (no writes).
+PYTHONPATH=./ .venv/bin/python scripts/reconcile_f048_system_owned_resources.py \
+  --resource-type dsh_market_plugin --resource-type dsh_market_workbench
+# Apply: only missing registrations are created; existing grants stay unchanged.
+PYTHONPATH=./ .venv/bin/python scripts/reconcile_f048_system_owned_resources.py \
+  --resource-type dsh_market_plugin --resource-type dsh_market_workbench \
+  --apply --confirm-store-id '<preview store_id>' --operator-id 1
+# Verify: a separate read-only pass; exit 3 if any registration is incomplete.
+PYTHONPATH=./ .venv/bin/python scripts/reconcile_f048_system_owned_resources.py \
+  --resource-type dsh_market_plugin --resource-type dsh_market_workbench --verify
+```
+
+Require `verified: true`, `remaining_missing_count: 0` and
+`remaining_blocked_count: 0` before restarting. Unlike a successful preview,
+`--verify` fails for missing/non-CURRENT rows. It checks SQL registration states
+and the live permission runtime pin; it does not audit every OpenFGA tuple.
+After restarting, verify a permission dialog and resource visibility with an
+ordinary employee as well as an administrator. Re-running apply preserves
+existing grants, including revoked all-member access.
 
 For an existing installation upgrading from public markers, use the explicit
 `migrate_capability_authorization.py` procedure after publishing the matching
@@ -1051,51 +1128,32 @@ Exit codes:
 
 ### `upgrade_f048_authorization_model.py` / `.sh`
 
-Makes the F054 **`app`** resource type effective on an environment that has
-**already** run the F048 migration. A fresh install needs nothing — the model is
-built from the constants at first boot — but an existing one needs this, for two
-independent reasons:
-
-- adding `app` changes the authorization-model checksum, so every process boots
-  into `migration_required` and answers 503 for **all** permission checks until
-  the SQL pin is moved deliberately;
-- `permission_action_resource_scope` is written only by the first migration and
-  by a Catalog draft publish, and no `CatalogChangeType` can change an action's
-  `resource_types` — so without a backfill `is_action_effective("app", …)` is
-  false forever and every check raises `InvalidCatalogActionError`.
-
-Four steps: publish (or adopt) the model in the store, insert the new ACTIVE
-`authorization_model_release` and retire the old one, re-point the CURRENT
-`permission_catalog_release`, backfill the `app` scope rows. Steps 2-4 share one
-transaction; step 1 is an HTTP write and cannot join it.
+Compatibility entry point for `publish_authorization_model_change.py` above.
+`plan`, `apply`, and `verify` delegate to the same complete Catalog publisher.
+The old direct SQL update was unsafe: it stored the action checksum as the full
+Catalog checksum, omitted model tuple publication, and verified only the `app`
+action joins. A matching authorization model did not imply a usable Catalog.
 
 ```bash
 cd src/backend/
-export config=config.yaml            # same value the live service runs with
-
-bash scripts/upgrade_f048_authorization_model.sh              # plan — writes nothing
-bash scripts/upgrade_f048_authorization_model.sh apply
+export config=config.yaml
+bash scripts/upgrade_f048_authorization_model.sh plan
+bash scripts/upgrade_f048_authorization_model.sh apply \
+  --confirm-store-id STORE_ID \
+  --confirm-target-model-checksum TARGET_CHECKSUM \
+  --operator-id OPERATOR_USER_ID
 bash scripts/upgrade_f048_authorization_model.sh verify
-bash scripts/upgrade_f048_authorization_model.sh rollback     # re-point SQL back
 ```
 
-Operational notes:
+Copy the Store ID and target checksum from the preceding plan. Stop ingress
+and all API/Worker/Linsight processes and wait for their runtime heartbeats to
+expire before applying. `rollback` and `--allow-live` now fail before any write:
+changing a SQL pin alone cannot roll back the immutable model selected by
+runtime discovery. Use a reviewed forward publication for recovery; do not
+manually edit CURRENT checksums or pointers.
 
-- **Restart every process after `apply` or `rollback`** — API, celery x3, beat,
-  linsight worker. Heartbeats are re-checked every 15 s (TTL 45 s): a process
-  left running fails closed rather than continuing to serve.
-- **Ship the code before adding a new `config.yaml` key.** `load_settings_from_yaml`
-  raises `KeyError` on an unknown top-level key, so adding `app_runtime:` ahead
-  of the code stops the backend from starting.
-- `apply` is idempotent — it locates an existing model by canonical checksum, so
-  a re-run reports `noop` instead of publishing a duplicate. It refuses to run
-  while permission runtime heartbeats are live unless `--allow-live` is given.
-- `rollback` re-points SQL and removes the `app` scope rows. The published model
-  **stays in the store** (OpenFGA models are immutable); it becomes an orphan
-  nobody pins, which is harmless exactly because `apply` matches by checksum.
-
-Exit codes: `0` success, `3` a safety gate blocked progress, `4` unexpected
-runtime failure.
+Exit codes: `0` success, `2` invalid arguments, `3` a safety gate blocked
+progress, `4` unexpected runtime failure.
 
 ### `benchmark_f048_permission_paths.py`
 
@@ -1682,6 +1740,10 @@ type-only errors; importing it does not change the host logging configuration.
 Errors omit SQL, credentials and payloads. MySQL/DM8 concurrency, interruption and
 recovery require the separate real-database acceptance; SQLite CLI tests do not
 establish those guarantees.
+
+## 企业插件与企业工作台授权升级（F022 / F003，f048-v6-app-f118-f022-f003）
+
+已部署环境在维护窗口内依次执行：`publish_authorization_model_change.py`（预览 → `--apply`）、`reconcile_f048_system_owned_resources.py --resource-type dsh_market_plugin --resource-type dsh_market_workbench`（预览 → `--apply`）、`publish_authorization_model_change.py --verify`，然后启动全部进程。完整顺序、回退与 docker compose 写法见 [升级说明](../../../features/v3.1.0/003-dsh-market-permission/upgrade-guide.md)。全新安装无需操作。
 
 ## 工具与技能全员授权升级（f048-v6）
 

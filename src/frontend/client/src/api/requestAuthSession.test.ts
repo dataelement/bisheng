@@ -1,5 +1,5 @@
 import { AuthSessionError } from '@bisheng/api-client';
-import request, { platformAuth } from './request';
+import request, { managementStreamUrl, platformAuth, prepareBrowserHeaders } from './request';
 import { logout as logoutUser } from './chat/data-service';
 jest.mock('axios', () => {
   const actual = jest.requireActual<typeof import('axios')>('axios');
@@ -14,6 +14,10 @@ afterEach(() => { transport.defaults.adapter = adapter; jest.restoreAllMocks(); 
 const metadata = { session_id: 'a'.repeat(32), access_expires_at: '2030-01-01T00:00:00Z',
   refresh_expires_at: '2030-03-01T00:00:00Z', session_expires_at: '2030-03-01T00:00:00Z',
   refresh_mode: 'cookie' as const, delivery_state: 'BOUND' as const, csrf_token: 'csrf' };
+beforeEach(() => {
+  platformAuth.requiresReload = false;
+  document.cookie = `platform_session_hint=${metadata.session_id}; Path=/`;
+});
 it.each([200, 401])('does not renew or redirect a late HTTP %s auth failure while logout is pending', async status => {
   let finish: (() => void) | undefined;
   const completion = new Promise<void>(resolve => { finish = resolve; });
@@ -108,4 +112,22 @@ it('uses the canonical root authentication path so the workspace base cannot exc
     transport.defaults.baseURL = previousBase;
     Object.defineProperty(navigator, 'locks', { configurable: true, value: previousLocks });
   }
+});
+
+it('blocks an old tab business write without sending it under the new account', async () => {
+  platformAuth.snapshot = metadata;
+  document.cookie = `platform_session_hint=${'b'.repeat(32)}; Path=/`;
+  const adapter = jest.fn();
+  transport.defaults.adapter = adapter;
+  await expect(request.post('/test', { draft: 'old account' })).rejects.toMatchObject({ reason: 'session_changed' });
+  expect(adapter).not.toHaveBeenCalled();
+  expect(platformAuth.snapshot).toEqual(metadata);
+  expect(document.cookie).toContain('b'.repeat(32));
+});
+
+it('blocks old-tab SSE preparation and new EventSource connections after an account switch', async () => {
+  platformAuth.snapshot = metadata;
+  document.cookie = `platform_session_hint=${'b'.repeat(32)}; Path=/`;
+  await expect(prepareBrowserHeaders('POST', '/api/v1/chat/stream')).rejects.toMatchObject({ reason: 'session_changed' });
+  expect(() => managementStreamUrl('/api/v1/chat/stream')).toThrow(AuthSessionError);
 });

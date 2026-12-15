@@ -37,6 +37,9 @@ import {
   type HostedAppActionKind,
 } from "../../useHostedAppActions"
 import { Field, formatTimestamp, Panel, StatusTag } from "../publish/Panel"
+import type { CloudWorkbenchContext } from "../cloudWorkbench"
+import { transitionMarketWorkbench } from "@/controllers/API/dshWorkbenches"
+import { showApiError } from "@/controllers/request"
 import {
   pendingAwareStateI18nKey,
   phaseI18nKey,
@@ -73,6 +76,12 @@ interface PublishTabProps {
    * story for a release that built fine and then failed to start.
    */
   pendingReason?: HostedAppPendingReason | null
+  /**
+   * F007 — rendered for a cloud workbench's service: no QR code or 「打开」 (the
+   * service has no page of its own), and 「下线 / 上线」 become the enterprise
+   * workbench's 「停用 / 启用」, which take the service along.
+   */
+  cloudWorkbench?: CloudWorkbenchContext
 }
 
 /** Only normalized, current runtime facts are displayable. */
@@ -93,6 +102,7 @@ export function PublishTab({
   dangerZoneSlot = null,
   canManualPublish,
   pendingReason = null,
+  cloudWorkbench,
 }: PublishTabProps) {
   const { t } = useTranslation()
   const { stopApp, resumeApp, manualPublishApp } = useHostedAppActions({
@@ -122,6 +132,30 @@ export function PublishTab({
       await action(appRef)
     } finally {
       setPending(null)
+    }
+  }
+
+  const [transitioning, setTransitioning] = useState(false)
+  const handleWorkbenchTransition = async () => {
+    if (!cloudWorkbench || transitioning) return
+    setTransitioning(true)
+    try {
+      await transitionMarketWorkbench(
+        cloudWorkbench.workbench.id,
+        cloudWorkbench.workbench.revision,
+        cloudWorkbench.workbench.disabled ? "enable" : "disable",
+        cloudWorkbench.tenant,
+      )
+      notification.open({
+        title: t("prompt"),
+        type: "success",
+        description: t(cloudWorkbench.workbench.disabled ? "hostedApp.cloudWorkbench.enabled" : "hostedApp.cloudWorkbench.disabled"),
+      })
+      onChanged()
+    } catch (failure) {
+      showApiError(failure)
+    } finally {
+      setTransitioning(false)
     }
   }
 
@@ -173,6 +207,22 @@ export function PublishTab({
       <Panel
         title={t("hostedApp.publish.overviewTitle")}
         actions={
+          cloudWorkbench ? (
+            <>
+              {!cloudWorkbench.workbench.disabled && actions.unpublish && (
+                <Button variant="outline" size="sm" disabled={transitioning} loading={transitioning}
+                  onClick={handleWorkbenchTransition}>
+                  {t("hostedApp.cloudWorkbench.disable")}
+                </Button>
+              )}
+              {cloudWorkbench.workbench.disabled && actions.publish && (
+                <Button variant="outline" size="sm" disabled={transitioning} loading={transitioning}
+                  onClick={handleWorkbenchTransition}>
+                  {t("hostedApp.cloudWorkbench.enable")}
+                </Button>
+              )}
+            </>
+          ) : (
           <>
             {online && actions.unpublish && actionButton("stop", stopApp, t("hostedApp.publish.stop"))}
             {stopped && actions.publish &&
@@ -185,6 +235,7 @@ export function PublishTab({
                 t("hostedApp.publish.manualPublish"),
               )}
           </>
+          )
         }
       >
         <div className="flex flex-wrap items-start gap-6">
@@ -194,7 +245,7 @@ export function PublishTab({
             below covers both — a scanned code lands on the same notice page
             the link does.
           */}
-          {entryUrl && (
+          {entryUrl && !cloudWorkbench && (
             <div
               className="flex shrink-0 flex-col items-center gap-1.5"
               data-testid="hosted-app-entry-qr"
@@ -224,13 +275,20 @@ export function PublishTab({
                   <Copy className="mr-1 size-3.5" />
                   {t("hostedApp.publish.copy")}
                 </Button>
-                <Button variant="outline" size="sm" asChild>
-                  <a href={entryUrl} target="_blank" rel="noreferrer">
-                    <ExternalLink className="mr-1 size-3.5" />
-                    {t("hostedApp.publish.open")}
-                  </a>
-                </Button>
+                {!cloudWorkbench && (
+                  <Button variant="outline" size="sm" asChild>
+                    <a href={entryUrl} target="_blank" rel="noreferrer">
+                      <ExternalLink className="mr-1 size-3.5" />
+                      {t("hostedApp.publish.open")}
+                    </a>
+                  </Button>
+                )}
               </div>
+              {cloudWorkbench && (
+                <p className="mt-1.5 text-xs text-muted-foreground">
+                  {t("hostedApp.cloudWorkbench.entryNote")}
+                </p>
+              )}
               {!online && (
                 <p className="mt-1.5 text-xs text-muted-foreground">
                   {t("hostedApp.publish.entryInactive")}

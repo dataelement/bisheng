@@ -63,6 +63,8 @@ STAGE_APPROVED = "approved"
 STAGE_PUBLISHING = "publishing"
 STAGE_ONLINE = "online"
 STAGE_PENDING_ONLINE = "pending_online"
+#: F009: the cloud service is online but could not become an enterprise workbench (dsh_market registration).
+STAGE_WORKBENCH_REGISTRATION = "workbench_registration"
 
 DEPLOYMENT_STAGES: frozenset[str] = frozenset(
     {
@@ -139,6 +141,11 @@ class AppDeployment(SQLModelSerializable, table=True):
             nullable=False,
             comment="Natural person who submitted; 0 when a service-account key did (see NO_NATURAL_PERSON_SUBMITTER)",
         ),
+    )
+    # v3.1.0 F005: which entrance received the package; shown on the approval ticket.
+    source: str = Field(
+        default="cli",
+        sa_column=Column(String(16), nullable=False, server_default=text("'cli'"), comment="desktop | cli"),
     )
     version_id: str | None = Field(
         default=None,

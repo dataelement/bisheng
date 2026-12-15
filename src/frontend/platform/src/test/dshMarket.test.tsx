@@ -1,10 +1,11 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ContextType } from "react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { userContext } from "@/contexts/userContext";
 import { PluginMarketPage } from "@/pages/BuildPage/dsh/PluginMarketPage";
+import { PluginWorkbenchPage } from "@/pages/BuildPage/dsh/PluginWorkbenchPage";
 import { DshPage } from "@/pages/DshPage";
 import { bsConfirm } from "@/components/bs-ui/alertDialog/useConfirm";
 import { notification } from "@bisheng/ui";
@@ -33,12 +34,13 @@ const plugin: MarketPlugin = {
         manifest: { plugin: { name: "company-demo", display_name: "Company Demo", description: "Internal reporting", publisher: "Company", license: "MIT", desktop_min: "0.1.1", permissions: [], services: [] }, targets: { "darwin-arm64": {} } } }],
 };
 function view(admin = true, tenant = 2) {
-    return <userContext.Provider value={{ user: { user_id: 20, tenant_id: tenant, role: "user", is_child_admin: admin } } as ContextType<typeof userContext>}><PluginMarketPage /></userContext.Provider>;
+    // F007: the page keeps its section in the query string, so it needs a router like in the app.
+    return <MemoryRouter><userContext.Provider value={{ user: { user_id: 20, tenant_id: tenant, role: "user", is_child_admin: admin } } as ContextType<typeof userContext>}><PluginMarketPage /></userContext.Provider></MemoryRouter>;
 }
 beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(previewMarketBundle).mockResolvedValue({ name: "company-demo", display_name: "Company Demo", current_version: "1.0.0", incoming_version: "1.1.0", allowed: true, reason: "", duplicate: false });
-    vi.mocked(getMarketContext).mockResolvedValue({ tenant_id: 2 });
+    vi.mocked(getMarketContext).mockResolvedValue({ tenant_id: 2, install_policy_editable: true, is_admin: true });
     vi.mocked(getMarketInstallPolicy).mockResolvedValue({ tenant_id: 2, allow_third_party_plugins: false, allow_third_party_workbenches: false });
     vi.mocked(setMarketInstallPolicy).mockResolvedValue({ tenant_id: 2, allow_third_party_plugins: true, allow_third_party_workbenches: false });
     vi.mocked(listMarketPlugins).mockResolvedValue({ data: [plugin], total: 1 });
@@ -80,7 +82,7 @@ describe("DSH market administration", () => {
         await userEvent.setup().click(screen.getByRole("radio", { name: "workbenchSection" }));
         await screen.findByText("Workbench Demo");
         fireEvent.click(screen.getByRole("button", { name: "pagination.next" }));
-        await waitFor(() => expect(listMarketWorkbenches).toHaveBeenLastCalledWith(2, 2, expect.any(AbortSignal)));
+        await waitFor(() => expect(listMarketWorkbenches).toHaveBeenLastCalledWith(2, 2, expect.any(AbortSignal), undefined));
         await screen.findByText("Workbench Demo");
         fireEvent.click(screen.getByRole("button", { name: "delete" }));
         const confirmation = vi.mocked(bsConfirm).mock.calls[0][0];
@@ -96,7 +98,7 @@ describe("DSH market administration", () => {
         expect(confirmation.signal?.aborted).toBe(true);
         await screen.findByText("Tenant Seven Workbench");
         expect(screen.getByRole("radio", { name: "workbenchSection" })).toBeChecked();
-        expect(listMarketWorkbenches).toHaveBeenLastCalledWith(2, 1, expect.any(AbortSignal));
+        expect(listMarketWorkbenches).toHaveBeenLastCalledWith(2, 1, expect.any(AbortSignal), undefined);
         expect(screen.queryByRole("button", { name: "workbenchImport" })).not.toBeInTheDocument();
         await act(async () => { await confirmation.onOk?.(vi.fn()); });
         expect(deleteMarketWorkbench).not.toHaveBeenCalled();
@@ -125,29 +127,26 @@ describe("DSH market administration", () => {
         expect(getMarketContext).toHaveBeenCalledTimes(2);
         expect(listMarketPlugins).toHaveBeenLastCalledWith({ page: 1 }, 2, expect.any(AbortSignal));
     });
-    it("keeps the market selector beside the page tabs and removes it when leaving the market", async () => {
-        const { container } = render(
+    it("sends the retired client-page market tab to the build page and renders the market there", async () => {
+        function Probe() { return <output data-testid="location">{useLocation().pathname}</output>; }
+        render(
             <MemoryRouter initialEntries={["/dsh?tab=plugins"]}>
                 <userContext.Provider value={{ user: { user_id: 20, tenant_id: 2, role: "admin" } } as ContextType<typeof userContext>}>
-                    <DshPage />
+                    <Routes>
+                        <Route path="/dsh" element={<DshPage />} />
+                        <Route path="/build/plugins" element={<PluginWorkbenchPage />} />
+                    </Routes>
+                    <Probe />
                 </userContext.Provider>
             </MemoryRouter>,
         );
+        expect(screen.getByTestId("location")).toHaveTextContent("/build/plugins");
         await screen.findByText("Company Demo");
-        const header = container.querySelector("[data-dsh-header]");
-        const selector = screen.getByRole("radiogroup", { name: "marketSections" });
-        expect(header).toContainElement(selector);
-        expect(header).toContainElement(screen.getByRole("tab", { name: "dsh.enterprisePlugins" }));
+        expect(screen.queryByRole("tab", { name: "dsh.enterprisePlugins" })).not.toBeInTheDocument();
         expect(screen.getAllByRole("radiogroup", { name: "marketSections" })).toHaveLength(1);
-
         await userEvent.setup().click(screen.getByRole("radio", { name: "workbenchSection" }));
         await screen.findByText("Workbench Demo");
-        expect(header).toContainElement(selector);
         expect(screen.queryByText("Company Demo")).not.toBeInTheDocument();
-
-        await userEvent.setup().click(screen.getByRole("tab", { name: "dsh.unified.usage" }));
-        expect(screen.getByTestId("dsh-management")).toBeInTheDocument();
-        expect(screen.queryByRole("radiogroup", { name: "marketSections" })).not.toBeInTheDocument();
     });
     it("allows read-only details and downloads without enabling writes", async () => {
         vi.mocked(listMarketPlugins).mockResolvedValue({ data: [plugin], total: 1, read_only: true });
@@ -181,16 +180,27 @@ describe("DSH market administration", () => {
         expect(within(detail).getByRole("button", { name: "download" })).toBeInTheDocument();
         expect(getMarketWorkbench).toHaveBeenLastCalledWith("other", 2);
     });
-    it("saves each installation setting for the current tenant", async () => {
+    it("saves each installation setting for the current tenant, one switch per section", async () => {
         render(view());
         const plugins = await screen.findByRole("switch", { name: "allow_third_party_plugins" });
-        const workbenches = screen.getByRole("switch", { name: "allow_third_party_workbenches" });
+        expect(screen.queryByRole("switch", { name: "allow_third_party_workbenches" })).not.toBeInTheDocument();
         expect(plugins).not.toBeChecked();
-        expect(workbenches).not.toBeChecked();
         fireEvent.click(plugins);
         await waitFor(() => expect(setMarketInstallPolicy).toHaveBeenCalledWith(2, "allow_third_party_plugins", true));
         await waitFor(() => expect(plugins).toBeChecked());
+
+        await userEvent.setup().click(screen.getByRole("radio", { name: "workbenchSection" }));
+        const workbenches = await screen.findByRole("switch", { name: "allow_third_party_workbenches" });
+        expect(screen.queryByRole("switch", { name: "allow_third_party_plugins" })).not.toBeInTheDocument();
         expect(workbenches).not.toBeChecked();
+    });
+    it("hides installation settings from menu-only managers", async () => {
+        vi.mocked(getMarketContext).mockResolvedValue({ tenant_id: 2, install_policy_editable: false, is_admin: false });
+        render(view());
+        await screen.findByText("Company Demo");
+        expect(screen.queryByRole("switch", { name: "allow_third_party_plugins" })).not.toBeInTheDocument();
+        expect(getMarketInstallPolicy).not.toHaveBeenCalled();
+        expect(screen.getByRole("button", { name: "import" })).toBeInTheDocument();
     });
     it("keeps the saved setting when an update fails", async () => {
         vi.mocked(setMarketInstallPolicy).mockRejectedValueOnce(new Error("offline"));
@@ -210,8 +220,8 @@ describe("DSH market administration", () => {
         expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
         expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
         expect(screen.getByRole("button", { name: /^import$/ })).toBeInTheDocument();
-        expect(within(screen.getByRole("table")).getAllByRole("button").map(button => button.textContent)).toEqual(["details", "delete"]);
-        expect(screen.getAllByRole("columnheader").map(cell => cell.textContent)).toEqual(["name", "version", "platform", "updated", "actions"]);
+        expect(within(screen.getByRole("table")).getAllByRole("button").map(button => button.textContent)).toEqual(["details", "permission:dialog.tabGrant", "delete"]);
+        expect(screen.getAllByRole("columnheader").map(cell => cell.textContent)).toEqual(["name", "version", "platform", "origin", "status", "updated", "actions"]);
     });
     it("resets the page and tenant-bound data when the login tenant changes", async () => {
         const page = render(view()); await screen.findByText("Company Demo");
@@ -346,12 +356,12 @@ describe("DSH market administration", () => {
         await userEvent.setup().click(screen.getByRole("radio", { name: "workbenchSection" }));
         await screen.findByText("Workbench Demo");
         fireEvent.click(screen.getByRole("button", { name: "pagination.next" }));
-        await waitFor(() => expect(listMarketWorkbenches).toHaveBeenLastCalledWith(2, 2, expect.any(AbortSignal)));
+        await waitFor(() => expect(listMarketWorkbenches).toHaveBeenLastCalledWith(2, 2, expect.any(AbortSignal), undefined));
         await screen.findByText("Workbench Demo");
         fireEvent.click(screen.getByRole("button", { name: "delete" }));
         vi.mocked(listMarketWorkbenches).mockResolvedValue({ data: [], total: 20 });
         await act(async () => { await vi.mocked(bsConfirm).mock.calls[0][0].onOk?.(vi.fn()); });
-        await waitFor(() => expect(listMarketWorkbenches).toHaveBeenLastCalledWith(2, 1, expect.any(AbortSignal)));
+        await waitFor(() => expect(listMarketWorkbenches).toHaveBeenLastCalledWith(2, 1, expect.any(AbortSignal), undefined));
     });
     it.each(["tenant", "unmount"])("invalidates a pending workbench confirmation on %s", async mode => {
         const page = render(view());

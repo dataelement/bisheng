@@ -6,6 +6,7 @@ import { Coins } from "lucide-react";
 import { userContext } from "@/contexts/userContext";
 import { useDshBrowserConfig } from "@/hooks/useDshBrowserConfig";
 import { canManageWorkbenchConfig } from "@/pages/ModelPage/manage/permissions";
+import { canManagePluginWorkbench } from "@/pages/BuildPage/dsh/permissions";
 import { useContext, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -28,9 +29,12 @@ export function HeaderMenu() {
     const canManageWorkbench = canManageWorkbenchConfig(user);
     const { config: dshConfig } = useDshBrowserConfig();
     const showCredits = canManageWorkbench && dshConfig?.credit_billing_enabled === true;
+    const canOpenPlugins = canManagePluginWorkbench(user);
 
     if (
-        ["/build/apps", "/build/tools", "/build/client"].includes(location.pathname.replace(__APP_ENV__.BASE_URL, ""))
+        ["/build/apps", "/build/tools", "/build/plugins", "/build/client"].includes(
+            location.pathname.replace(__APP_ENV__.BASE_URL, ""),
+        )
     ) {
         return (
             <div className="build-tab flex justify-center h-16 items-center relative">
@@ -45,6 +49,7 @@ export function HeaderMenu() {
                             { value: "apps", testId: "build-tab-apps", label: t("build.app"), icon: <Outlined.Application aria-hidden="true" /> },
                             { value: "tools", testId: "build-tab-tools", label: t("build.tools"), icon: <Outlined.Hammer aria-hidden="true" /> },
                         ] : []),
+                        ...(canOpenPlugins ? [{ value: "plugins", label: t("build.pluginWorkbench"), icon: <Outlined.Layer aria-hidden="true" /> }] : []),
                         ...(canManageWorkbench ? [{ value: "client", label: t("build.workbench"), icon: <Outlined.DeviceDesktopExchange aria-hidden="true" /> }] : []),
                     ]}
                 />

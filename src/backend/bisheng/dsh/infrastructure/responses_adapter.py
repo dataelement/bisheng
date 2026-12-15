@@ -18,6 +18,7 @@ from bisheng.dsh.domain.schemas.responses import (
     Message,
 )
 from bisheng.dsh.infrastructure.model_errors import provider_failure_code
+from bisheng.dsh.infrastructure.model_network import invoke_model, stream_model
 
 OUTPUT_ITEM = TypeAdapter(InputItem)
 TERMINAL = {"response.completed", "response.failed", "response.incomplete"}
@@ -156,7 +157,7 @@ class ResponsesExecution:
     async def invoke(self):
         self.audit("entered", self.input_units())
         try:
-            result = await self._invoke()
+            result = await invoke_model(self)
             self.audit("output", result)
             self.audit("terminal", self.status)
             return result
@@ -178,7 +179,7 @@ class ResponsesExecution:
 
     async def stream(self):
         self.audit("entered", self.input_units())
-        source = self._stream()
+        source = stream_model(self)
         try:
             async for event in source:
                 self.audit("output", event)

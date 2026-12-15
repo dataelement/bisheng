@@ -77,8 +77,6 @@ async def test_delete_tenant_audits_name_captured_before_delete(audit):
     with (
         patch(f"{BASE}.UserDepartmentDao.acount_users_by_tenant_subtree", AsyncMock(return_value=0)),
         patch(f"{BASE}.TenantDao.aget_by_id", AsyncMock(return_value=_tenant())),
-        patch(f"{BASE}.UserTenantDao.adelete_by_tenant", AsyncMock()),
-        patch("bisheng.database.models.department.DepartmentDao.adelete_by_tenant", AsyncMock(), create=True),
         patch(f"{BASE}.get_redis_client", AsyncMock(return_value=AsyncMock())),
         patch.object(m.TenantService, "_apply_tenant_permissions", AsyncMock()),
         patch(f"{BASE}.TenantDao.adelete_tenant", AsyncMock()),

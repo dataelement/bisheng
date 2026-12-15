@@ -165,7 +165,13 @@ def test_routes_absent_when_open_platform_disabled(staged_artifacts, client_fact
 
     assert client.get(VERSIONS_PATH).status_code == 404
     assert client.get(DOWNLOAD_PATH).status_code == 404
-    assert [r for r in client.app.routes if getattr(r, "path", "").startswith("/api/v1/dev-toolkit")] == []
+    # F009: the cloud workbench guide follows the app runtime switch, so it may remain.
+    assert [
+        r
+        for r in client.app.routes
+        if getattr(r, "path", "").startswith("/api/v1/dev-toolkit")
+        and getattr(r, "path", "") != "/api/v1/dev-toolkit/cloud-workbench-guide.md"
+    ] == []
 
 
 def test_multi_tenant_enabled_no_jwt_does_not_raise_no_tenant_context(monkeypatch, staged_artifacts, client_factory):
@@ -365,3 +371,53 @@ def test_install_guide_route_absent_when_open_platform_off(client_factory):
 
     assert response.status_code == 404
     assert _route(client.app, INSTALL_GUIDE_PATH) is None
+
+
+# ---- F009: the「云端工作台」guide the Desktop publish tool and external AI tools read ----
+
+CLOUD_WORKBENCH_GUIDE_PATH = "/api/v1/dev-toolkit/cloud-workbench-guide.md"
+
+
+def test_cloud_workbench_guide_reachable_without_any_credential(staged_artifacts, client_factory):
+    """The copied prompt points an external AI tool here over the intranet, before any login."""
+    client = client_factory()
+
+    response = client.get(CLOUD_WORKBENCH_GUIDE_PATH)
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/markdown")
+    body = response.text
+    assert body.startswith("# 「云端工作台」规范")
+    assert "版本：" in body  # noqa: RUF001
+    for phrase in [
+        "kind: workbench",
+        "ctx.workbenchCloud",
+        "X-BiSheng-Access-Level",
+        ".bisheng/desktop-publish.json",
+        "bisheng://workbench/publish",
+    ]:
+        assert phrase in body
+    route = _route(client.app, CLOUD_WORKBENCH_GUIDE_PATH)
+    assert route is not None
+    assert _dependency_names(route.dependant) == set()
+
+
+def test_cloud_workbench_guide_missing_degrades_to_404_not_500(staged_artifacts, client_factory, monkeypatch):
+    from bisheng.dev_toolkit.api.endpoints import distribution
+
+    monkeypatch.setattr(distribution.artifact_service, "read_cloud_workbench_guide", lambda: None)
+    client = client_factory()
+
+    response = client.get(CLOUD_WORKBENCH_GUIDE_PATH)
+
+    assert response.status_code == 404
+    assert response.json()["status_code"] == 404
+
+
+def test_cloud_workbench_guide_follows_the_app_runtime_switch(staged_artifacts, client_factory):
+    """An enterprise with the hosted runtime but no CLI open platform still publishes cloud workbenches."""
+    only_runtime = client_factory(open_platform_enabled=False, app_runtime_enabled=True)
+    assert only_runtime.get(CLOUD_WORKBENCH_GUIDE_PATH).status_code == 200
+    assert only_runtime.get(INSTALL_GUIDE_PATH).status_code == 404
+    neither = client_factory(open_platform_enabled=False, app_runtime_enabled=False)
+    assert neither.get(CLOUD_WORKBENCH_GUIDE_PATH).status_code == 404

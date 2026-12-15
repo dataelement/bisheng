@@ -25,8 +25,8 @@ class MarketService:
             raise LookupError("Plugin not found")
         return plugin
 
-    def imports(self, tenant):
-        return self.repository.imports(tenant)
+    def imports(self, tenant, actor_id=None):
+        return self.repository.imports(tenant, actor_id)
 
     def devices(self, tenant):
         return self.repository.devices(tenant)
@@ -45,13 +45,15 @@ class MarketService:
         manifest = validate_bundle(data)
         return self.repository.preview(tenant, manifest, hashlib.sha256(data).hexdigest())
 
-    def import_bundle(self, tenant, actor, data):
+    def import_bundle(self, tenant, actor, data, *, review_required=False, allowed_resource_ids=None):
         digest = hashlib.sha256(data).hexdigest()
         self.storage.put(tenant, digest, data)
         task = self.repository.create_import(tenant, actor, digest)
-        return self.validate_import(tenant, task["id"])
+        return self.validate_import(
+            tenant, task["id"], review_required=review_required, allowed_resource_ids=allowed_resource_ids
+        )
 
-    def validate_import(self, tenant, task_id):
+    def validate_import(self, tenant, task_id, *, review_required=False, allowed_resource_ids=None):
         task = self.repository.get_import(tenant, task_id)
         if task is None:
             raise LookupError("Import not found")
@@ -64,7 +66,14 @@ class MarketService:
             manifest = validate_bundle(data)
         except BundleError as exc:
             return self.repository.finish_import(tenant, task_id, error=str(exc))
-        return self.repository.finish_import(tenant, task_id, manifest, len(data))
+        return self.repository.finish_import(
+            tenant,
+            task_id,
+            manifest,
+            len(data),
+            review_required=review_required,
+            allowed_resource_ids=allowed_resource_ids,
+        )
 
     def change(self, tenant, actor, plugin_id, revision, action, version_id=None):
         plugin = self.repository.get(tenant, plugin_id)
@@ -86,7 +95,12 @@ class MarketService:
 
     def download(self, tenant, plugin_id, version_id):
         plugin = self.repository.get(tenant, plugin_id)
-        if plugin is None or plugin["disabled"] or plugin["current_version_id"] != version_id:
+        if (
+            plugin is None
+            or plugin["disabled"]
+            or plugin["review_state"] != "approved"
+            or plugin["current_version_id"] != version_id
+        ):
             raise LookupError("Published version not found")
         version = next(v for v in plugin["versions"] if v["id"] == version_id)
         data = self.storage.get(tenant, version["digest"])
@@ -97,6 +111,7 @@ class MarketService:
         if (
             current is None
             or current["disabled"]
+            or current["review_state"] != "approved"
             or current["current_version_id"] != version_id
             or current_version is None
             or current_version["digest"] != version["digest"]

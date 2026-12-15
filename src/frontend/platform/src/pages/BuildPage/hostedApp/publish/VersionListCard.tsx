@@ -49,13 +49,19 @@ interface VersionListCardProps {
    * on mount would keep showing "pending online" for a version that is live.
    */
   reloadKey?: string
+  /**
+   * F009 (plan AC-17): a cloud workbench release also records the workbench
+   * package version; the column only exists on the cloud workbench page, so
+   * an ordinary application never shows an empty column.
+   */
+  packageVersionColumn?: boolean
 }
 
 export function VersionListCard(props: VersionListCardProps) {
   return <VersionHistory key={props.appId} {...props} />
 }
 
-function VersionHistory({ appId, reloadKey = "" }: VersionListCardProps) {
+function VersionHistory({ appId, reloadKey = "", packageVersionColumn = false }: VersionListCardProps) {
   const { t } = useTranslation()
   const paginationLocale = usePaginationLocale();
   // `useTable` swallows a rejected fetch (it only clears `loading`), and a
@@ -126,6 +132,11 @@ function VersionHistory({ appId, reloadKey = "" }: VersionListCardProps) {
               <th className="px-3 py-2 text-left font-normal">
                 {t("hostedApp.versionList.kind")}
               </th>
+              {packageVersionColumn && (
+                <th className="px-3 py-2 text-left font-normal">
+                  {t("hostedApp.versionList.packageVersion")}
+                </th>
+              )}
               <th className="px-3 py-2 text-left font-normal">
                 {t("hostedApp.versionList.submittedAt")}
               </th>
@@ -155,6 +166,11 @@ function VersionHistory({ appId, reloadKey = "" }: VersionListCardProps) {
                       : "hostedApp.versionList.kindIteration",
                   )}
                 </td>
+                {packageVersionColumn && (
+                  <td className="px-3 py-2 tabular-nums" title={version.package_name || undefined}>
+                    {version.package_version || "—"}
+                  </td>
+                )}
                 <td className="px-3 py-2 tabular-nums">
                   {formatTimestamp(version.submitted_at)}
                 </td>

@@ -2,11 +2,11 @@
 import { requestHostAuthRenewal } from '@bisheng/api-client';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuthSessionStore } from '@/store/authSessionStore';
-import { notification } from '@bisheng/ui';
+import { Alert, notification } from '@bisheng/ui';
 import { bsConfirm } from "@/components/bs-ui/alertDialog/useConfirm";
 
 import { resolveAdminLandingPath, resolveRoutePermissions } from "@/routes";
-import { hasDesktopLoginReturnTo, hasOAuthConsentLoginReturnTo, isOAuthConsentPath } from "@/utils/loginReturnTo";
+import { getLoginReturnTo, isOAuthConsentPath } from "@/utils/loginReturnTo";
 import { getWorkspaceClientUrl } from "@/utils/workspaceUrl";
 import i18next from "i18next";
 import { ReactNode, createContext, useCallback, useLayoutEffect, useState } from "react";
@@ -43,6 +43,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
     const queryClient = useQueryClient();
     const authPhase = useAuthSessionStore(state => state.phase);
     const [startupReady, setStartupReady] = useState(false);
+    const [sessionChanged, setSessionChanged] = useState(false);
     const [user, setUser] = useState<any>(initialValue.user);
     const [savedComponents, setSavedComponents] = useState([]);
     const handleIdentityRefresh = useCallback((identity: CurrentIdentity) => {
@@ -190,9 +191,9 @@ export function UserProvider({ children }: { children: ReactNode }) {
                 // 是否有访问后台权限
                 if (/^(\/\w+)?\/chat/.test(location.pathname)) return
                 // Desktop consent is available to ordinary platform identities.
-                if (location.pathname === '/desktop-login' || hasDesktopLoginReturnTo()) return
+                if (location.pathname === '/desktop-login' || getLoginReturnTo()) return
                 // OAuth consent authenticates ordinary users without granting admin access.
-                if (isOAuthConsentPath() || hasOAuthConsentLoginReturnTo()) return
+                if (isOAuthConsentPath()) return
 
                 const BASE_URL = __APP_ENV__.BASE_URL
 
@@ -205,6 +206,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
                     'log',
                     'knowledge',
                     'build',
+                    'plugin_workbench',
                     'evaluation',
                     'system_config',
                     'mark_task',
@@ -265,6 +267,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
                     // 403
                     const MENU_KEY_MAP: Record<string, string> = {
                         '/dashboard': 'board',
+                        '/build/plugins': 'plugin_workbench',
                         '/build/apps': 'build',
                         '/filelib': 'knowledge',
                         '/dataset': 'dataset',
@@ -310,6 +313,12 @@ export function UserProvider({ children }: { children: ReactNode }) {
         void loadIdentity();
         const unsubscribe = platformAuth.subscribe(event => {
             if (!event || event.type === 'refresh') return;
+            if (platformAuth.requiresReload) {
+                ++identityEpoch;
+                void queryClient.cancelQueries();
+                setSessionChanged(true);
+                return;
+            }
             ++identityEpoch;
             void queryClient.cancelQueries();
             queryClient.clear();
@@ -327,12 +336,16 @@ export function UserProvider({ children }: { children: ReactNode }) {
                 user, setUser, savedComponents, checkComponentsName, delComponent, addSavedComponent
             }}
         >
+            {sessionChanged && <Alert type="warning" description={String(i18next.t('platformAuth.sessionChanged'))}
+                actions={[{ label: String(i18next.t('platformAuth.reload')), onClick: () => location.reload() }]} />}
+            <div className="contents" {...(sessionChanged ? { inert: '' } : {})}>
             {startupReady && authPhase === 'ready' ? children : (authPhase === 'unavailable' || authPhase === 'host') ? <div role="status">
                 {String(i18next.t(authPhase === 'host' ? 'platformAuth.hostReconnect' : 'platformAuth.serviceUnavailable'))}
                 <button type="button" onClick={() => authPhase === 'host' ? requestHostAuthRenewal() : location.reload()}>{String(i18next.t('platformAuth.retry'))}</button>
             </div> : <div className='absolute w-full h-full top-0 left-0 flex justify-center items-center'>
                 <LoadingIcon className="size-20 max-w-none text-primary" />
             </div>}
+            </div>
         </userContext.Provider>
     );
 }

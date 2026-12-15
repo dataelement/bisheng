@@ -27,6 +27,7 @@ from bisheng.app_publish.domain.models.capability_call_record import (
     AppCapabilityCallRecord,
     AppCapabilityCallRecordDao,
 )
+from bisheng.app_publish.domain.models.dev_credential_subject import DevCredentialSubject, DevCredentialSubjectDao
 from bisheng.app_publish.domain.models.hosted_app_subject import HostedAppSubject, HostedAppSubjectDao
 
 __all__ = [
@@ -37,6 +38,8 @@ __all__ = [
     "AppPreviewSession",
     "AppPreviewSessionDao",
     "AppSecretConfig",
+    "DevCredentialSubject",
+    "DevCredentialSubjectDao",
     "HostedAppSubject",
     "HostedAppSubjectDao",
 ]

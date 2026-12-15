@@ -78,11 +78,20 @@ class MemoryStorage:
         return self.objects.get((tenant, digest))
 
 
+def _user_table():
+    """F007: the market views look up publisher names in ``user``."""
+    from bisheng.user.domain.models.user import User
+
+    return User.__table__
+
+
 @pytest.fixture
 def service():
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     SQLModel.metadata.create_all(
-        engine, tables=[table for name, table in SQLModel.metadata.tables.items() if name.startswith("dsh_market_")]
+        engine,
+        tables=[table for name, table in SQLModel.metadata.tables.items() if name.startswith("dsh_market_")]
+        + [_user_table()],
     )
 
     @contextmanager
@@ -272,7 +281,7 @@ def test_artifact_integrity_and_api_contract(service):
     app.dependency_overrides[market_actor] = lambda: MarketActor(2, 20)
     client = TestClient(app)
     assert client.get("/api/v1/dsh/market/admin/workbenches").json()["status_code"] == 26204
-    app.dependency_overrides[market_admin] = lambda: MarketActor(2, 20)
+    app.dependency_overrides[market_admin] = lambda: MarketActor(2, 20, admin=True)
     rejected = client.post(
         "/api/v1/dsh/market/admin/workbenches/imports/preview",
         files={
@@ -344,7 +353,7 @@ def test_original_mind_workbench_preview_and_download(service):
     app = FastAPI()
     app.include_router(router, prefix="/api/v1")
     app.dependency_overrides[get_workbench_service] = lambda: service
-    app.dependency_overrides[market_admin] = lambda: MarketActor(2, 20)
+    app.dependency_overrides[market_admin] = lambda: MarketActor(2, 20, admin=True)
     app.dependency_overrides[market_actor] = lambda: MarketActor(2, 20)
     client = TestClient(app)
     root = "/api/v1/dsh/market"
@@ -373,7 +382,7 @@ def test_multiselect_api_upgrade_and_partial_failures(service):
         return JSONResponse(error.to_dict())
 
     app.dependency_overrides[get_workbench_service] = lambda: service
-    app.dependency_overrides[market_admin] = lambda: MarketActor(2, 20)
+    app.dependency_overrides[market_admin] = lambda: MarketActor(2, 20, admin=True)
     app.dependency_overrides[market_actor] = lambda: MarketActor(2, 20)
     client = TestClient(app)
     root = "/api/v1/dsh/market/admin/workbenches/imports"
@@ -627,9 +636,7 @@ def test_deleted_equivalent_build_restore_preserves_history_and_tenant_isolation
     assert service.import_bundle(3, 30, original)["status"] == "completed"
     assert service.list(3)["data"][0]["id"] != row["id"]
     with service.repository.sessions() as db:
-        versions = db.exec(
-            select(MarketWorkbenchVersion).where(MarketWorkbenchVersion.workbench_id == row["id"])
-        ).all()
+        versions = db.exec(select(MarketWorkbenchVersion).where(MarketWorkbenchVersion.workbench_id == row["id"])).all()
         assert {v.version for v in versions} == {"0.2.1", "0.2.1+enterprise.screenshots.1"}
 
 

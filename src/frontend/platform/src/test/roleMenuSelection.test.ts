@@ -49,7 +49,17 @@ describe("normalizeRoleMenuSelection", () => {
         "admin",
         "create_app",
         "create_knowledge",
+        "plugin_workbench_cloud",
       ]),
     ).toEqual(["workstation", "admin"])
+  })
+
+  it("keeps plugin_workbench independent of build and its cloud sub-toggle attached", () => {
+    expect(normalizeRoleMenuSelection(["admin", "plugin_workbench", "plugin_workbench_cloud"])).toEqual([
+      "admin",
+      "plugin_workbench",
+      "plugin_workbench_cloud",
+    ])
+    expect(normalizeRoleMenuSelection(["admin", "build", "plugin_workbench_cloud"])).toEqual(["admin", "build"])
   })
 })

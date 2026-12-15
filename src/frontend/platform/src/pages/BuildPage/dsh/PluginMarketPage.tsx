@@ -4,10 +4,14 @@ import { usePaginationLocale } from "@/hooks/usePaginationLocale";
 import { bsConfirm } from "@/components/bs-ui/alertDialog/useConfirm";
 
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/bs-ui/dialog";
+import { PermissionDialog } from "@/components/bs-comp/permission/PermissionDialog";
+import { hasResourceAction, useResourceActions } from "@/components/bs-comp/permission/useResourceActions";
 
 
 import { userContext } from "@/contexts/userContext";
 import type { MarketImport, MarketPage, MarketPlugin, MarketPluginRow, MarketPreview } from "@/controllers/API/dshMarket";
+import { useSearchParams } from "react-router-dom";
+import { OriginCell, StatusCell } from "./MarketOriginCells";
 import {
   deleteMarketPlugin,
   getMarketContext,
@@ -18,7 +22,7 @@ import {
   previewMarketBundle,
   resumeMarketImport,
 } from "@/controllers/API/dshMarket";
-import { canManageWorkbenchConfig } from "@/pages/ModelPage/manage/permissions";
+import { canManagePluginWorkbench } from "./permissions";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -44,7 +48,7 @@ export function PluginMarketPage({ toolbarTarget }: PluginMarketPageProps) {
     window.addEventListener("bisheng:management-scope-changed", reset);
     return () => window.removeEventListener("bisheng:management-scope-changed", reset);
   }, []);
-  if (!canManageWorkbenchConfig(user)) return <div className="p-8">{t("forbidden")}</div>;
+  if (!canManagePluginWorkbench(user)) return <div className="p-8">{t("forbidden")}</div>;
   return <PluginMarketContent key={`${user.user_id}:${user.tenant_id}`} toolbarTarget={toolbarTarget} viewRevision={viewRevision} />;
 }
 
@@ -54,7 +58,15 @@ interface PluginMarketContentProps extends PluginMarketPageProps {
 
 function PluginMarketContent({ toolbarTarget, viewRevision }: PluginMarketContentProps) {
   const { t } = useTranslation("dshMarket");
-  const [section, setSection] = useState("plugins");
+  // The section rides the query string so the cloud workbench detail page can send
+  // the user back to the workbench table (F007).
+  const [searchParams, setSearchParams] = useSearchParams();
+  const section = searchParams.get("section") === "workbenches" ? "workbenches" : "plugins";
+  const setSection = (value: string) => {
+    const next = new URLSearchParams(searchParams);
+    if (value === "workbenches") next.set("section", value); else next.delete("section");
+    setSearchParams(next, { replace: true });
+  };
   const selector = (
     <Segmented
       aria-label={t("marketSections")}
@@ -76,9 +88,11 @@ function PluginMarketContent({ toolbarTarget, viewRevision }: PluginMarketConten
 }
 
 function TenantPluginMarket() {
-  const { t } = useTranslation("dshMarket");
+  const { t } = useTranslation(["dshMarket", "permission"]);
   const paginationLocale = usePaginationLocale();
   const [tenant, setTenant] = useState<number | null>(null);
+  const [installPolicyEditable, setInstallPolicyEditable] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [page, setPage] = useState(1);
   const [data, setData] = useState<MarketPage<MarketPluginRow> | null>(null);
   const [loading, setLoading] = useState(false);
@@ -93,15 +107,27 @@ function TenantPluginMarket() {
   const [file, setFile] = useState<File | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
   const [refresh, setRefresh] = useState(0);
+  const [permissionTarget, setPermissionTarget] = useState<MarketPlugin | null>(null);
   const upload = useRef<AbortController | null>(null);
   const canManage = data !== null && !data.read_only;
+  // Who may see each enterprise plugin is set per plugin (F022); a menu holder's
+  // buttons follow the item's manager / owner actions (F003).
+  const { actions } = useResourceActions(
+    "dsh_market_plugin",
+    (data?.data ?? []).map((plugin) => plugin.id),
+    ["manage_permission", "delete"],
+  );
+  const can = (id: string, action: string) => canManage && (isAdmin || hasResourceAction(actions, id, action));
 
   useEffect(() => {
     if (tenant !== null) return;
     let active = true;
     getMarketContext()
       .then((value) => {
-        if (active) setTenant(value.tenant_id);
+        if (!active) return;
+        setTenant(value.tenant_id);
+        setInstallPolicyEditable(value.install_policy_editable === true);
+        setIsAdmin(value.is_admin === true);
       })
       .catch(() => {
         if (active) setError(true);
@@ -234,7 +260,7 @@ function TenantPluginMarket() {
                 ? t("versionConflict")
                 : task.error ?? '') });
       else {
-        notification.open({ title: String(t("imported") ?? ''), description: String("") });
+        notification.open({ title: String(t(task.review_state === "pending" ? "submittedForReview" : "imported") ?? ''), description: String("") });
         setUploadOpen(false);
         setFile(null);
       }
@@ -258,7 +284,9 @@ function TenantPluginMarket() {
           {t("import")}
         </Button>}
       </header>
-      {canManage && tenant !== null && <InstallPolicySettings tenant={tenant} />}
+      {canManage && installPolicyEditable && tenant !== null && (
+        <InstallPolicySettings tenant={tenant} fields={["allow_third_party_plugins"]} />
+      )}
       {data?.read_only && <p className="text-sm text-muted-foreground">{t("readOnlyHint")}</p>}
       {error && (
         <div role="alert" className="text-red-600 flex items-center gap-3">
@@ -275,7 +303,7 @@ function TenantPluginMarket() {
           <table className="w-full text-sm text-left">
             <thead className="bg-muted">
               <tr>
-                {["name", "version", "platform", "updated", "actions"].map((key) => (
+                {["name", "version", "platform", "origin", "status", "updated", "actions"].map((key) => (
                   <th className="p-4" key={key}>
                     {t(key)}
                   </th>
@@ -294,15 +322,24 @@ function TenantPluginMarket() {
                     </td>
                     <td className="p-4">{shownVersion?.version || "—"}</td>
                     <td className="p-4">{Object.keys(shownVersion?.manifest.targets || {}).join(", ")}</td>
+                    <OriginCell row={plugin} />
+                    <StatusCell row={plugin} />
                     <td className="p-4">{new Date(`${plugin.updated_at}Z`).toLocaleString()}</td>
                     <td className="p-4">
                       <div className="flex gap-2">
                         <Button variant="outlined" disabled={busy} onClick={() => void openDetail(plugin.id)} color="default">
                           {t("details")}
                         </Button>
-                        {canManage && "revision" in plugin && <Button variant="outlined" color="danger" disabled={busy} onClick={() => remove(plugin)}>
-                          {t("delete")}
-                        </Button>}
+                        {"revision" in plugin && can(plugin.id, "manage_permission") && (
+                          <Button variant="outlined" disabled={busy} onClick={() => setPermissionTarget(plugin)} color="default">
+                            {t("permission:dialog.tabGrant")}
+                          </Button>
+                        )}
+                        {"revision" in plugin && can(plugin.id, "delete") && (
+                          <Button variant="outlined" color="danger" disabled={busy} onClick={() => remove(plugin)}>
+                            {t("delete")}
+                          </Button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -360,7 +397,7 @@ function TenantPluginMarket() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t("import")}</DialogTitle>
-            <DialogDescription>{t("uploadHint")}</DialogDescription>
+            <DialogDescription>{isAdmin ? t("uploadHint") : `${t("uploadHint")} ${t("employeeImportHint")}`}</DialogDescription>
           </DialogHeader>
           <Input type="file" accept=".zip,.tgz,.tar.gz,application/zip,application/gzip" disabled={busy} aria-label={t("import")} onChange={(e) => {
               setPreview(null);
@@ -408,7 +445,7 @@ function TenantPluginMarket() {
               {t("cancel")}
             </Button>
             <Button disabled={!file || busy || checking || !preview?.allowed} onClick={() => void uploadFile()}>
-              {t("import")}
+              {isAdmin ? t("import") : t("submitForReview")}
             </Button>
           </div>
         </DialogContent>
@@ -454,6 +491,18 @@ function TenantPluginMarket() {
           )}
         </DialogContent>
       </Dialog>
+      {permissionTarget && (
+        <PermissionDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setPermissionTarget(null);
+          }}
+          resourceType="dsh_market_plugin"
+          resourceId={permissionTarget.id}
+          resourceName={permissionTarget.display_name}
+          allowAllMembers
+        />
+      )}
     </main>
   );
 }
