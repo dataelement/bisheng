@@ -73,6 +73,16 @@ export function isKnowledgeItemUploading(file: KnowledgeFile): boolean {
     return file.status === FileStatus.UPLOADING || !!file.isCreating;
 }
 
+// Single and batch tag writes use the same file-level rename action on the server.
+export function canEditFileTags(file: KnowledgeFile, canRename: boolean): boolean {
+    return canRename && file.type !== FileType.FOLDER && !file.pendingUploadApproval &&
+        !file.isDeleting && !file.fileChangeApproval && !isKnowledgeItemUploading(file);
+}
+
+export function canBatchEditFileTags(files: KnowledgeFile[], editableIds: ReadonlySet<string>): boolean {
+    return files.length > 0 && files.every(file => canEditFileTags(file, editableIds.has(file.id)));
+}
+
 export function isKnowledgeItemPending(file: KnowledgeFile): boolean {
     if (file.approvalStatus) {
         return file.approvalStatus === "pending_review";
