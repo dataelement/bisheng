@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from typing import Any, Literal
 
-from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, field_serializer, model_validator
+from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, field_serializer, field_validator, model_validator
 
 from bisheng.common.services.config_service import settings
 from bisheng.knowledge.domain.schemas.knowledge_space_recycle_schema import OpenRecycleIds, OpenRecycleTrash
@@ -477,6 +477,16 @@ class FolderCreateInput(McpContract):
     knowledge_id: int = Field(gt=0, strict=True, description="知识空间 ID。")
     name: str = Field(min_length=1, max_length=200, description="文件夹名称, 服务端去首尾空格。")
     parent_id: int | None = Field(default=None, gt=0, description="上级文件夹 ID; 省略表示建在空间根目录。")
+
+    @field_validator("name")
+    @classmethod
+    def validate_folder_name(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("folder name must not be blank")
+        if "/" in stripped or "\\" in stripped:
+            raise ValueError("folder name must not contain path separators (slash or backslash)")
+        return value
 
 
 class FolderCreateData(McpContract):

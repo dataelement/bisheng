@@ -143,3 +143,9 @@ async def test_restoring_does_not_consult_the_recycle_lock_check(monkeypatch):
 
     assert [r.decision for r in results] == ["invalid"]  # row missing => not found, unrelated to the lock
     locked.assert_not_awaited()
+
+
+@pytest.mark.parametrize("name", ["   ", "a/b", "a\\b"])
+def test_folder_name_rejects_blank_and_path_separators(name):
+    with pytest.raises(ValidationError):
+        contracts.FolderCreateInput.model_validate({"knowledge_id": 1, "name": name})
