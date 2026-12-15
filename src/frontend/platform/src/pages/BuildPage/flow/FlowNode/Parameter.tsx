@@ -38,6 +38,7 @@ export default function Parameter({
     onStatusChange,
     onVarEvent,
     onAddSysPrompt,
+    onFouceUpdate,
     selectedKnowledgeIds
 }: {
     nodeId: string;
@@ -129,7 +130,10 @@ export default function Parameter({
             return <ModelItem data={item} onChange={handleOnNewValue} onValidate={bindValidate} i18nPrefix={i18nPrefix}
             />
         case 'agent_model':
-            return <AssistantModelItem nodeId={nodeId} value={item.value} onChange={handleOnNewValue} onValidate={bindValidate} />;
+            return <AssistantModelItem nodeId={nodeId} value={item.value} onChange={value => {
+                handleOnNewValue(value);
+                onFouceUpdate?.();
+            }} onValidate={bindValidate} />;
         case 'assistant_skills':
             return <AssistantSkillsItem nodeId={nodeId} value={item.value} onChange={handleOnNewValue} />;
         case 'slide':
