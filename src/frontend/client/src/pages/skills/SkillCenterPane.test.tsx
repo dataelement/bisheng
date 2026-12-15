@@ -23,6 +23,7 @@ jest.mock('~/components/Skills/SkillUploadDialog', () => ({ SkillUploadDialog: (
 jest.mock('~/components/ActionMenu', () => ({}));
 jest.mock('~/components/ui/DropdownMenu', () => ({}));
 jest.mock('@bisheng/ui', () => ({
+  Tooltip: ({ children }: { children: ReactNode }) => <>{children}</>,
   Button: ({ children, onClick }: { children: ReactNode; onClick: () => void }) => <button onClick={onClick}>{children}</button>,
   Switch: ({ checked, onCheckedChange, 'aria-label': label }: { checked: boolean; onCheckedChange: (value: boolean) => void; 'aria-label': string }) =>
     <button role="switch" aria-checked={checked} aria-label={label} onClick={() => onCheckedChange(!checked)} />,

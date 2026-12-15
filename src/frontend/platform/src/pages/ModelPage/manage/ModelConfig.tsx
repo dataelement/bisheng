@@ -1,6 +1,6 @@
 // @ts-strict-ignore
 import { LoadingIcon } from "@/components/bs-icons/loading";
-import { Alert, toast, Tooltip as ShadTooltip } from "@bisheng/ui";
+import { Alert, Switch, toast, Tooltip as ShadTooltip } from "@bisheng/ui";
 import { generateUUID } from "@/components/bs-ui/utils";
 import { locationContext } from "@/contexts/locationContext";
 import { userContext } from "@/contexts/userContext";
@@ -9,6 +9,7 @@ import {
   getLLmServerDetail,
   updateLLmServer,
 } from "@/controllers/API/finetune";
+import { getPrivacySettings } from "@/controllers/API/privacyRedaction";
 import { showApiError } from "@/controllers/request";
 import { useAdminScope } from "@/hooks/useAdminScope";
 import { ArrowLeft } from "lucide-react";
@@ -92,6 +93,7 @@ export default function ModelConfig({
   const [detailLoading, setDetailLoading] = useState(id !== -1);
   const [detailReload, setDetailReload] = useState(0);
   const [connectionVersion, setConnectionVersion] = useState(0);
+  const [privacyEnabled, setPrivacyEnabled] = useState(false);
   const writable =
     canManageModelSettings(user) &&
     !formData.is_root_shared_readonly;
@@ -119,6 +121,19 @@ export default function ModelConfig({
     enabled:
       appConfig.multiTenantEnabled && isGlobalSuperUser(user) && isCreate,
   });
+
+  useEffect(() => {
+    setPrivacyEnabled(false);
+    if (!appConfig.isPro || embedded || !writable) return;
+    let active = true;
+    getPrivacySettings().then((settings) => {
+      if (active) setPrivacyEnabled(settings.rules.enabled);
+    }).catch((error) => {
+      if (active) showApiError(error);
+    });
+    return () => { active = false; };
+  }, [adminScope.scope_tenant_id, appConfig.isPro, embedded, id, writable]);
+
   const showShareToggle = canShareToChildren({
     multiTenantEnabled: appConfig.multiTenantEnabled,
     user,
@@ -255,7 +270,9 @@ export default function ModelConfig({
       const saveData = {
         ...formData,
         models: withChangedPricing(normalizedModels, pricingBaseline.current),
-        config,
+        config: appConfig.isPro
+          ? { ...config, skip_privacy_redaction: formData.config?.skip_privacy_redaction === true }
+          : config,
       };
 
       if (id === -1) {
@@ -405,6 +422,18 @@ export default function ModelConfig({
             onModelConfig={handleModelConfig}
             onModelDelete={handleDelete}
           />
+          {appConfig.isPro && !embedded && (
+            <label className="flex items-center gap-2">
+              <Switch
+                checked={formData.config?.skip_privacy_redaction === true}
+                disabled={!writable || !privacyEnabled}
+                onCheckedChange={(enabled) => setFormData((form) => ({
+                  ...form, config: { ...form.config, skip_privacy_redaction: enabled },
+                }))}
+              />
+              {t("privacy.skip")}
+            </label>
+          )}
           {!embedded && (
             <ModelServiceSettings
               limitFlag={formData.limit_flag}

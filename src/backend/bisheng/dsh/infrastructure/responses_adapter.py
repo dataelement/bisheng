@@ -8,6 +8,7 @@ from loguru import logger
 from pydantic import TypeAdapter, ValidationError
 
 from bisheng.common.errcode.dsh import DshInvalidRequestError, DshUnsupportedParameterError, DshUpstreamErrorError
+from bisheng.common.errcode.llm import PrivacyToolArgumentsError
 from bisheng.dsh.domain.schemas.contracts import DshTokenUsage
 from bisheng.dsh.domain.schemas.responses import (
     MAX_EVENT_BYTES,
@@ -18,6 +19,13 @@ from bisheng.dsh.domain.schemas.responses import (
     Message,
 )
 from bisheng.dsh.infrastructure.model_errors import provider_failure_code
+from bisheng.llm.domain.services.privacy_model_call import (
+    PrivacyModelCall,
+    json_arguments,
+    text_content,
+    tool_descriptions,
+)
+from bisheng.llm.domain.services.privacy_redaction import StreamingText
 
 OUTPUT_ITEM = TypeAdapter(InputItem)
 TERMINAL = {"response.completed", "response.failed", "response.incomplete"}
@@ -91,9 +99,122 @@ class ResponsesExecution:
         self.sequence = -1
         self.capture = None
         self.audit_input = None
+        self.privacy = None
+        self.privacy_selection = None
+        self.model_id = None
+        self.user_id = None
+        self._privacy_text = {}
+        self._privacy_sequence = 0
+
+    async def _prepare_privacy(self):
+        selection = self.privacy_selection
+        if not selection:
+            return
+        call = self.privacy = PrivacyModelCall(selection, self.model_id)
+        call.row.user_id = self.user_id
+        known = call.turn.known_count
+        prepared = self._scan_parameters(call)
+        if known != call.turn.known_count:
+            call.row.hits.clear()
+            prepared = self._scan_parameters(call)
+        call.check_ready()
+        self.parameters.update(prepared)
+
+    def _scan_parameters(self, call):
+        prepared = {"input": [self._privacy_item(item, inbound=True) for item in self.parameters["input"]]}
+        if isinstance(self.parameters.get("instructions"), str):
+            call.role = "system"
+            prepared["instructions"] = call.scan(self.parameters["instructions"])
+        for key in ("tools", "text"):
+            if key in self.parameters:
+                call.role = "tools"
+                prepared[key] = tool_descriptions(self.parameters[key], call.scan)
+        return prepared
+
+    def _privacy_item(self, item, *, inbound=False):
+        call = self.privacy
+        if call is None:
+            return item
+        text = call.scan if inbound else call.turn.restore
+        kind = item.get("type")
+        if inbound:
+            call.role = item.get("role") or kind
+        if kind == "message":
+            return {**item, "content": text_content(item["content"], text)}
+        if kind == "function_call_output":
+            return {
+                **item,
+                "output": call.scan_output(item["output"]) if inbound else text_content(item["output"], text),
+            }
+        if kind == "function_call" and item.get("arguments"):
+            try:
+                return {
+                    **item,
+                    "arguments": json_arguments(item["arguments"], call.scan if inbound else call.restore_argument),
+                }
+            except ValueError:
+                raise PrivacyToolArgumentsError() from None
+        return item
+
+    def _pending_text(self, raw, kind):
+        # A delta-only consumer must see the tail before the block's completion.
+        if kind not in TERMINAL and kind not in {
+            "response.output_text.done",
+            "response.refusal.done",
+            "response.content_part.done",
+            "response.output_item.done",
+        }:
+            return
+        for key in list(self._privacy_text):
+            event, output, index, item_id = key
+            if kind not in TERMINAL and (raw.get("output_index") != output or raw.get("content_index", index) != index):
+                continue
+            pending = self._privacy_text.pop(key).finish()
+            if pending:
+                self._privacy_sequence += 1
+                yield {
+                    "type": event,
+                    "output_index": output,
+                    "content_index": index,
+                    "item_id": item_id,
+                    "delta": pending,
+                    "sequence_number": self._privacy_sequence,
+                }
+
+    def _privacy_event(self, raw, kind):
+        if self.privacy is None:
+            return raw
+        if kind == "response.function_call_arguments.delta":
+            return None
+        if kind == "response.function_call_arguments.done":
+            try:
+                raw["arguments"] = json_arguments(raw["arguments"], self.privacy.restore_argument)
+            except ValueError:
+                raise PrivacyToolArgumentsError() from None
+        if kind in {"response.output_item.added", "response.output_item.done"}:
+            item = raw["item"]
+            if kind.endswith(".added") and item.get("type") == "function_call":
+                raw["item"] = {**item, "arguments": ""}
+            else:
+                raw["item"] = self._privacy_item(item)
+        if kind in {"response.output_text.delta", "response.refusal.delta"}:
+            key = (kind, raw.get("output_index"), raw.get("content_index"), raw.get("item_id"))
+            reader = self._privacy_text.setdefault(key, StreamingText(self.privacy.turn))
+            raw["delta"] = reader.push(raw["delta"])
+            if not raw["delta"]:
+                return None
+        if kind in {"response.output_text.done", "response.refusal.done"}:
+            field = "text" if kind == "response.output_text.done" else "refusal"
+            raw[field] = self.privacy.turn.restore(raw[field])
+        if kind in {"response.content_part.added", "response.content_part.done"}:
+            part = raw["part"]
+            for field in ("text", "refusal"):
+                if field in part:
+                    part[field] = self.privacy.turn.restore(part[field])
+        return raw
 
     def audit(self, method, value):
-        if self.capture is not None:
+        if self.capture is not None and self.privacy is None:
             try:
                 getattr(self.capture, method)(value)
             except Exception as error:
@@ -145,7 +266,7 @@ class ResponsesExecution:
                 if parsed.name not in names or parsed.call_id in seen:
                     raise DshUpstreamErrorError()
                 seen.add(parsed.call_id)
-        result = {**raw, "model": self.request.model}
+        result = {**raw, "model": self.request.model, "output": [self._privacy_item(item) for item in output]}
         if raw.get("error") is not None:
             result["error"] = {"code": "upstream_error", "message": "The model request failed."}
         if raw["status"] == "failed":
@@ -154,8 +275,9 @@ class ResponsesExecution:
         return result
 
     async def invoke(self):
-        self.audit("entered", self.input_units())
         try:
+            await self._prepare_privacy()
+            self.audit("entered", self.input_units())
             result = await self._invoke()
             self.audit("output", result)
             self.audit("terminal", self.status)
@@ -167,7 +289,13 @@ class ResponsesExecution:
             self.audit("terminal", "FAILED")
             raise
 
+        finally:
+            if self.privacy:
+                await self.privacy.arecord()
+
     async def _invoke(self):
+        if self.privacy:
+            self.privacy.row.sent = True
         async with self.client.responses.with_streaming_response.create(**self.parameters) as response:
             response.http_response.stream = BoundedSupplierStream(response.http_response.stream)
             parsed = await response.parse()
@@ -177,9 +305,10 @@ class ResponsesExecution:
             return self._response(raw)
 
     async def stream(self):
-        self.audit("entered", self.input_units())
         source = self._stream()
         try:
+            await self._prepare_privacy()
+            self.audit("entered", self.input_units())
             async for event in source:
                 self.audit("output", event)
                 yield event
@@ -192,8 +321,12 @@ class ResponsesExecution:
             raise
         finally:
             await source.aclose()
+            if self.privacy:
+                await self.privacy.arecord()
 
     async def _stream(self):
+        if self.privacy:
+            self.privacy.row.sent = True
         async with self.client.responses.with_streaming_response.create(**self.parameters) as response:
             response.http_response.stream = BoundedSupplierStream(response.http_response.stream)
             self.source = await response.parse()
@@ -237,7 +370,23 @@ class ResponsesExecution:
                     raw["response"]["model"] = self.request.model
                     if raw["response"].get("error"):
                         raise DshUpstreamErrorError()
-                yield raw
+                if self.privacy:
+                    for tail in self._pending_text(raw, kind):
+                        yield tail
+                filtered = self._privacy_event(raw, kind)
+                if filtered is not None:
+                    if self.privacy and kind == "response.function_call_arguments.done":
+                        self._privacy_sequence += 1
+                        yield {
+                            **{key: filtered[key] for key in ("item_id", "output_index") if key in filtered},
+                            "type": "response.function_call_arguments.delta",
+                            "sequence_number": self._privacy_sequence,
+                            "delta": filtered["arguments"],
+                        }
+                    if self.privacy:
+                        self._privacy_sequence += 1
+                        filtered["sequence_number"] = self._privacy_sequence
+                    yield filtered
             if not self.terminal:
                 raise DshUpstreamErrorError()
         finally:
@@ -279,4 +428,6 @@ class DshResponsesAdapter:
                 raise DshUnsupportedParameterError()
             parameters["reasoning"] = {**parameters.get("reasoning", {}), "effort": effort}
         client = llm.llm.root_async_client
-        return ResponsesExecution(client, request, parameters)
+        execution = ResponsesExecution(client, request, parameters)
+        execution.model_id = getattr(llm, "model_id", None)
+        return execution

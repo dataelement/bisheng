@@ -2,14 +2,20 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import SystemModelConfig from './SystemModelConfig'
 
-const { readScope, getTenants } = vi.hoisted(() => ({
+const { readScope, getTenants, appConfig } = vi.hoisted(() => ({
     readScope: vi.fn(() => ({ scope: { scope_tenant_id: null } })),
+    appConfig: { isPro: false },
     getTenants: vi.fn().mockResolvedValue({ data: [] }),
 }))
 vi.mock('@/contexts/userContext', async () => {
     const { createContext } = await import('react')
     return { userContext: createContext({ user: { is_child_admin: true } }) }
 })
+vi.mock('@/contexts/locationContext', async () => {
+    const { createContext } = await import('react')
+    return { locationContext: createContext({ appConfig }) }
+})
+vi.mock('./tabs/PrivacyRedaction', () => ({ PrivacyRedaction: () => <div>privacy settings</div> }))
 vi.mock('@/hooks/useAdminScope', () => ({ useAdminScope: readScope }))
 vi.mock('@/controllers/API/tenant', () => ({ getTenantsApi: getTenants }))
 vi.mock('./tabs/WorkbenchModel', () => ({ default: () => <div>workbench settings</div> }))
@@ -18,9 +24,17 @@ vi.mock('./tabs/AssisModel', () => ({ default: () => <div>assistant settings</di
 vi.mock('./tabs/EvaluationModel', () => ({ default: () => <div>evaluation settings</div> }))
 vi.mock('./tabs/WorkflowModel', () => ({ default: () => <div>workflow settings</div> }))
 vi.mock('./SystemModelDiagnostics', () => ({ SystemModelDiagnostics: () => null }))
-afterEach(() => { cleanup(); vi.clearAllMocks() })
+afterEach(() => { cleanup(); vi.clearAllMocks(); appConfig.isPro = false })
 
 describe('system model settings navigation', () => {
+    it('shows privacy settings only in the commercial edition', () => {
+        const { rerender } = render(<SystemModelConfig data={[]} defaultTab="privacy" onBack={vi.fn()} />)
+        expect(screen.queryByRole('tab', { name: 'privacy.title' })).not.toBeInTheDocument()
+        appConfig.isPro = true
+        rerender(<SystemModelConfig data={[]} defaultTab="privacy" onBack={vi.fn()} />)
+        expect(screen.getByRole('tab', { name: 'privacy.title' })).toBeVisible()
+        expect(screen.getByText('privacy settings')).toBeVisible()
+    })
     it('keeps the requested tab and notifies the page when switching panels', () => {
         const onTabChange = vi.fn()
         render(<SystemModelConfig data={[]} defaultTab="knowledge" onBack={vi.fn()} onTabChange={onTabChange} />)

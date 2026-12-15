@@ -9,6 +9,7 @@ from typing_extensions import TypedDict
 
 from bisheng.common.errcode.base import BaseErrorCode, encode_workflow_error
 from bisheng.common.errcode.flow import WorkFlowInvalidUserInputError
+from bisheng.llm.domain.services.privacy_settings import pin_async_policy, pin_workflow, privacy_turn
 from bisheng.utils.exceptions import IgnoreException
 from bisheng.workflow.callback.base_callback import BaseCallback
 from bisheng.workflow.callback.event import UserInputData
@@ -337,10 +338,16 @@ class GraphEngine:
             self.status = WorkflowStatus.FAILED.value
             self.reason = str(e)
 
+    @privacy_turn("workflow")
     def run(self):
+        pin_workflow(self, False)
         self._run({"flag": True})
 
+    @privacy_turn("workflow")
     async def arun(self):
+        self.privacy_policy = await pin_async_policy(
+            getattr(getattr(self, "graph_state", None), "chat_id", None), None, False
+        )
         await self._arun({"flag": True})
 
     def _validate_resume_input(self, data: Any):
@@ -362,6 +369,7 @@ class GraphEngine:
             if not isinstance(values, dict) or set(values) - waiting[node_id]:
                 raise WorkFlowInvalidUserInputError(msg="input contains undefined fields")
 
+    @privacy_turn("workflow")
     def continue_run(self, data: Any = None):
         """
         Receive user input
@@ -372,6 +380,7 @@ class GraphEngine:
             data = {}
 
         self._validate_resume_input(data)
+        pin_workflow(self, True)
         # Assign user input only after all node/field checks succeeded.
         for node_id, node_params in data.items():
             node_instance = self.nodes_map[node_id]
@@ -380,6 +389,7 @@ class GraphEngine:
         # Resumegraph
         self._run(None)
 
+    @privacy_turn("workflow")
     async def acontinue_run(self, data: Any = None):
         """
         Receive user input
@@ -390,6 +400,9 @@ class GraphEngine:
             data = {}
 
         self._validate_resume_input(data)
+        self.privacy_policy = await pin_async_policy(
+            getattr(getattr(self, "graph_state", None), "chat_id", None), getattr(self, "privacy_policy", None), True
+        )
         # Assign user input only after all node/field checks succeeded.
         for node_id, node_params in data.items():
             node_instance = self.nodes_map[node_id]

@@ -112,6 +112,7 @@ from bisheng.linsight.domain.schemas import run_events
 from bisheng.linsight.domain.services import run_metrics
 from bisheng.linsight.domain.services.run_event_stream import EventWriter, RunEventStream
 from bisheng.linsight.domain.services.unattended_run import OPEN_API_CHANNEL
+from bisheng.llm.domain.services.privacy_settings import identify_privacy_question, privacy_turn
 from bisheng.workstation.domain.services import direct_attachments, direct_run_turn
 from bisheng.workstation.domain.services.custom_system_prompt import custom_system_prompt
 from bisheng.workstation.domain.services.direct_attachments import AttachmentIntake, AttachmentView
@@ -585,11 +586,13 @@ class DirectRunner:
 
     # ------------------------------------------------------------------ run
 
+    @privacy_turn("workbench")
     async def run(self, run_ctx: DirectRunContext | dict, on_event: Iterable[EventHook] = ()) -> DirectRunOutcome:
         """Execute once. The tenant context must already be set (``execute_direct_run`` does it)."""
         from bisheng.linsight.domain.services.stream_event_mapper import StreamEventMapper, UnifiedEventOutput
 
         ctx = _coerce(run_ctx)
+        identify_privacy_question(ctx.conversation_id, ctx.question_message_id, ctx.text)
         await self._ensure_services()
         hooks = [*on_event, *(factory(ctx) for factory in _HOOK_FACTORIES)]
         writer = EventWriter(self.stream, ctx.conversation_id, ctx.run_id)

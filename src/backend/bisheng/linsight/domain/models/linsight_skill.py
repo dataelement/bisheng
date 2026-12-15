@@ -4,6 +4,7 @@ from sqlalchemy import Integer, func, update
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Column, DateTime, Field, String, Text, UniqueConstraint, col, or_, select, text
 
+from bisheng.common.errcode.linsight import SkillValidationError
 from bisheng.common.models.base import SQLModelSerializable
 from bisheng.core.context.tenant import (
     DEFAULT_TENANT_ID,
@@ -82,6 +83,12 @@ class LinsightSkillBase(SQLModelSerializable):
             nullable=False,
             server_default=text("0"),
             comment="Auto-enabled: hidden from pickers, always available",
+        ),
+    )
+    recommended: bool = Field(
+        default=False,
+        sa_column=Column(
+            "recommended", Integer, nullable=False, server_default=text("0"), comment="Recommend on the new chat page"
         ),
     )
     source: str = Field(
@@ -164,7 +171,7 @@ class LinsightSkillDao:
     leak Root skills into a child's list. So every SELECT here runs inside
     ``strict_tenant_filter()`` to collapse that IN-list to ``tenant_id = current``.
 
-    Bulk ``UPDATE`` statements (``set_enabled``) are *not* rewritten by the
+    Bulk ``UPDATE`` statements (``set_default_checked``) are *not* rewritten by the
     do_orm_execute listener — it only touches SELECTs — so they carry an
     explicit ``WHERE tenant_id = current AND owner_user_id = owner``. The
     default owner is 0, the tenant skill the management pages still edit.
@@ -276,22 +283,53 @@ class LinsightSkillDao:
 
     @classmethod
     async def set_enabled(cls, name: str, enabled: bool, *, owner_user_id: int = 0) -> bool:
-        # Bulk UPDATE is not intercepted by the do_orm_execute tenant filter
-        # (it only rewrites SELECTs), so scope the write to the current tenant
-        # explicitly — otherwise toggling a name shared with Root (or any
-        # same-named skill in another tenant) would flip every tenant's row.
+        return await cls.update_switches(name, enabled=enabled, owner_user_id=owner_user_id) is not None
+
+    @classmethod
+    async def update_switches(
+        cls,
+        name: str,
+        *,
+        enabled: bool | None = None,
+        auto_enabled: bool | None = None,
+        recommended: bool | None = None,
+        owner_user_id: int = 0,
+    ) -> bool | None:
+        """Return whether the change cleared a recommendation, or None for a missing skill."""
         tid = get_current_tenant_id() or DEFAULT_TENANT_ID
-        async with get_async_db_session() as session:
-            statement = (
-                update(LinsightSkill)
-                .where(col(LinsightSkill.name) == name)
-                .where(col(LinsightSkill.tenant_id) == tid)
-                .where(col(LinsightSkill.owner_user_id) == owner_user_id)
-                .values(enabled=enabled, update_time=datetime.now())
-            )
-            result = await session.exec(statement)
-            await session.commit()
-            return result.rowcount > 0
+        with strict_tenant_filter():
+            async with get_async_db_session() as session:
+                statement = (
+                    select(LinsightSkill)
+                    .where(
+                        col(LinsightSkill.name) == name,
+                        col(LinsightSkill.tenant_id) == tid,
+                        col(LinsightSkill.owner_user_id) == owner_user_id,
+                    )
+                    .with_for_update()
+                )
+                skill = (await session.exec(statement)).first()
+                if skill is None:
+                    return None
+                if enabled is not None:
+                    skill.enabled = enabled
+                if auto_enabled is not None:
+                    skill.auto_enabled = auto_enabled
+                if recommended:
+                    if owner_user_id or skill.source == "personal":
+                        raise SkillValidationError(msg="Only enterprise skills can be recommended")
+                    if not skill.enabled:
+                        raise SkillValidationError(msg="Enable this skill before recommending it")
+                    if skill.auto_enabled:
+                        raise SkillValidationError(msg="Turn off automatic activation before recommending this skill")
+                cleared = bool(skill.recommended and (not skill.enabled or skill.auto_enabled))
+                if cleared:
+                    skill.recommended = False
+                elif recommended is not None:
+                    skill.recommended = recommended
+                skill.update_time = datetime.now()
+                await session.commit()
+                return cleared
 
     @classmethod
     async def set_default_checked(cls, name: str, default_checked: bool, *, owner_user_id: int = 0) -> bool:
@@ -312,19 +350,7 @@ class LinsightSkillDao:
 
     @classmethod
     async def set_auto_enabled(cls, name: str, auto_enabled: bool) -> bool:
-        """F005: tenant skills only (owner 0). Same explicit tenant scoping as set_default_checked."""
-        tid = get_current_tenant_id() or DEFAULT_TENANT_ID
-        async with get_async_db_session() as session:
-            statement = (
-                update(LinsightSkill)
-                .where(col(LinsightSkill.name) == name)
-                .where(col(LinsightSkill.tenant_id) == tid)
-                .where(col(LinsightSkill.owner_user_id) == 0)
-                .values(auto_enabled=auto_enabled, update_time=datetime.now())
-            )
-            result = await session.exec(statement)
-            await session.commit()
-            return result.rowcount > 0
+        return await cls.update_switches(name, auto_enabled=auto_enabled) is not None
 
     @classmethod
     async def delete_by_name(cls, name: str, *, owner_user_id: int = 0) -> bool:

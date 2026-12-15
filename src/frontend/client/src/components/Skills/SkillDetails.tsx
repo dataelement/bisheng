@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Button, Switch } from '@bisheng/ui';
+import { Button, Switch, Tooltip } from '@bisheng/ui';
 import { Outlined } from 'bisheng-icons';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -226,13 +226,17 @@ export function SkillDetails({ skill, toggling = false, onClose, onToggle, onUpd
               {localize(shown.enabled ? 'com_skill_center_status_enabled' : 'com_skill_center_disabled_tag')}
             </span>
             {onToggle && (
-              <Switch
-                className="shrink-0"
-                checked={skill.enabled}
-                loading={toggling}
-                aria-label={switchLabel}
-                onCheckedChange={(enabled) => onToggle(skill, enabled)}
-              />
+              <Tooltip disabled={!skill.shadowed} content={localize('com_skill_center_shadowed')}>
+                <span className="relative z-[1] inline-flex shrink-0">
+                  <Switch
+                    checked={skill.enabled}
+                    loading={toggling}
+                    disabled={toggling || skill.shadowed}
+                    aria-label={switchLabel}
+                    onCheckedChange={(enabled) => onToggle(skill, enabled)}
+                  />
+                </span>
+              </Tooltip>
             )}
           </div>
           <DialogDescription className="mt-2.5 line-clamp-2 break-words text-body-sm leading-relaxed text-text-3" title={shown.description}>

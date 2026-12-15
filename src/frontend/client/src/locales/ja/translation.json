@@ -2889,6 +2889,8 @@
   "com_skill_center_source_platform": "組織から付与",
   "com_skill_center_updated": "更新日時",
   "com_skill_center_file": "アップロードファイル",
+  "com_skill_center_shadowed": "同名の個人スキルが優先されています",
+  "com_skill_recommended": "おすすめのスキル",
   "com_skill_center_enabled_setting": "スキルを有効にする",
   "com_skill_center_instructions": "スキルの指示を見る",
   "com_skill_center_platform_note": "このスキルは組織が提供・管理し、タスクに応じて自動的に利用できます。",

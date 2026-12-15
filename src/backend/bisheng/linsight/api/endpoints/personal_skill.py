@@ -66,7 +66,12 @@ async def skill_center(
     center = await service.list_center(login_user.user_id, tab=tab)
     visible = await UserSkillsService(login_user.user_id).records(False, candidates=center.enterprise, actor=login_user)
     # F005: auto-enabled skills are not listed; the user cannot turn them off.
-    enterprise = [{**_card(service, row), "enabled": enabled} for row, enabled in visible if not row.auto_enabled]
+    covered = {row.name for row in center.personal if row.enabled}
+    enterprise = [
+        {**_card(service, row), "enabled": enabled, "shadowed": row.name in covered}
+        for row, enabled in visible
+        if not row.auto_enabled
+    ]
     personal = [_card(service, row) for row in center.personal]
     enterprise_count = len(enterprise)
     if keyword:

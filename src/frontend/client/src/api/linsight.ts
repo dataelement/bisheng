@@ -92,6 +92,7 @@ export interface SelectableSkill {
     description: string;
     /** Admin-preselected: starts out selected when the user enters task mode. */
     default_checked?: boolean;
+    recommended?: boolean;
 }
 
 /**
@@ -102,7 +103,7 @@ export interface SelectableSkill {
 export const DESKTOP_HIDDEN_SKILLS: ReadonlySet<string> = new Set(['bisheng-pptx']);
 
 export function getSelectableSkills(): Promise<SelectableSkill[]> {
-    return request.get('/api/v1/linsight/skill/selectable').then((res: any) => {
+    return request.get('/api/v1/linsight/skill/selectable', { showError: false, skipMaintenance: true, skip403Redirect: true }).then((res: any) => {
         const skills: SelectableSkill[] = res?.data || [];
         if (getClientEnvironment().channel !== 'desktop') return skills;
         return skills.filter((skill) => !DESKTOP_HIDDEN_SKILLS.has(skill.name));

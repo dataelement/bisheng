@@ -49,7 +49,7 @@ def model_for_body(body, *, streaming=True, requests=None, status=200):
         max_retries=0,
         streaming=streaming,
     )
-    model = BishengLLM.model_construct(llm=inner)
+    model = BishengLLM.model_construct(app_type="test", llm=inner)
     object.__setattr__(model, "model_info", SimpleNamespace(name="Mock model"))
     return model
 
@@ -168,7 +168,7 @@ async def test_anthropic_and_ollama_completion_metadata_remains_compatible(metho
         async def _astream(self, *args, **kwargs):
             yield chunk
 
-    model = BishengLLM.model_construct(llm=Inner())
+    model = BishengLLM.model_construct(app_type="test", llm=Inner())
     await invoke(model, method)
 
 
@@ -218,7 +218,7 @@ async def test_native_ollama_done_without_token_usage_through_real_sdk(method):
     body = "\n".join(json.dumps(frame) for frame in frames).encode()
     transport = httpx.MockTransport(lambda request: httpx.Response(200, content=body))
     inner = ChatOllama(model="local", base_url="https://ollama.invalid", client_kwargs={"transport": transport})
-    result = await invoke(BishengLLM.model_construct(llm=inner), method)
+    result = await invoke(BishengLLM.model_construct(app_type="test", llm=inner), method)
     if isinstance(result, list):
         assert "".join(chunk.message.content for chunk in result) == "done"
     else:

@@ -1,6 +1,8 @@
 // @ts-strict-ignore
 import { Outlined } from "bisheng-icons";
 import { Button, Tabs, Tooltip } from "@bisheng/ui";
+import { locationContext } from "@/contexts/locationContext";
+import { PrivacyRedaction } from "./tabs/PrivacyRedaction";
 import { userContext } from "@/contexts/userContext";
 import { getTenantsApi } from "@/controllers/API/tenant";
 import { useAdminScope } from "@/hooks/useAdminScope";
@@ -34,6 +36,7 @@ export default function SystemModelConfig({
   embedded?: boolean;
 }) {
   const { t } = useTranslation("model");
+  const { appConfig } = useContext(locationContext);
   const { user } = useContext(userContext) as any;
   const isGlobalSuper = isGlobalSuperUser(user);
   const [activeTab, setActiveTab] = useState(
@@ -143,7 +146,7 @@ export default function SystemModelConfig({
           <Tabs
             key={scopeKey}
             className="[&_[role=tablist]]:px-4"
-            activeKey={activeTab}
+            activeKey={activeTab === "privacy" && !appConfig.isPro ? "workbench" : activeTab}
             onChange={(tab) => {
               setActiveTab(tab);
               onTabChange?.(tab);
@@ -192,6 +195,12 @@ export default function SystemModelConfig({
                 label: t("model.workflowModel"),
                 children: <WorkflowModel llmOptions={llmOptions} onBack={onBack} />,
               },
+              ...(appConfig.isPro ? [{
+                key: "privacy",
+                testId: "system-model-tab-privacy",
+                label: t("privacy.title"),
+                children: <PrivacyRedaction />,
+              }] : []),
             ]}
           />
         </div>

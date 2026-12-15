@@ -22,6 +22,7 @@ from bisheng.linsight.domain.schemas.skill_schema import (
     SkillDefaultCheckedUpdate,
     SkillGiteeImportRequest,
     SkillGitHubImportRequest,
+    SkillRecommendationUpdate,
     SkillStatusUpdate,
 )
 from bisheng.linsight.domain.services.skill_service import SkillService
@@ -212,7 +213,17 @@ async def set_skill_status(
     payload: SkillStatusUpdate,
     login_user: UserPayload = Depends(UserPayload.get_tenant_admin_user),
 ) -> UnifiedResponseModel:
-    await SkillService().set_status(name, payload.enabled)
+    cleared = await SkillService().set_status(name, payload.enabled)
+    return resp_200({"ok": True, "recommendation_cleared": cleared})
+
+
+@router.patch("/{name}/recommended", summary="Recommend an enterprise skill on the new chat page")
+async def set_skill_recommended(
+    name: str,
+    payload: SkillRecommendationUpdate,
+    login_user: UserPayload = Depends(UserPayload.get_tenant_admin_user),
+) -> UnifiedResponseModel:
+    await SkillService().set_recommended(name, payload.recommended)
     return resp_200({"ok": True})
 
 
@@ -232,8 +243,8 @@ async def set_skill_auto_enabled(
     payload: SkillAutoEnabledUpdate,
     login_user: UserPayload = Depends(UserPayload.get_tenant_admin_user),
 ) -> UnifiedResponseModel:
-    await SkillService().set_auto_enabled(name, payload.auto_enabled)
-    return resp_200({"ok": True})
+    cleared = await SkillService().set_auto_enabled(name, payload.auto_enabled)
+    return resp_200({"ok": True, "recommendation_cleared": cleared})
 
 
 @router.delete("/{name}", summary="Delete skill (whole bundle dir)")

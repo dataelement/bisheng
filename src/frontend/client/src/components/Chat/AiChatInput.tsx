@@ -21,6 +21,8 @@ import store from "~/store";
 import { buildChatAccept, canProcessChatImage, isFileNameAccepted } from "~/common/chatAccept";
 import { taskModeSkillsState } from "~/store/linsight";
 import { useQuery } from '@tanstack/react-query';
+import { createPortal } from 'react-dom';
+import { RecommendedSkills } from './RecommendedSkills';
 import { getSelectableSkills } from '~/api/linsight';
 import { ChatSkillSelector } from "./Input/ChatSkillSelector";
 import { ChatResourceMenu } from "~/components/Chat/Input/ChatResourceMenu";
@@ -141,6 +143,7 @@ interface AiChatInputProps {
      * the legacy navigate fallback is used (the /linsight Sop usage relies on it).
      */
     onToggleTaskMode?: () => void;
+    recommendationSlot?: HTMLDivElement | null;
     welcomeExampleRef?: Ref<ApplyChatWelcomeExample>;
 }
 
@@ -176,6 +179,7 @@ const AiChatInput = memo(
         onToggleTaskMode,
         attachmentAsk,
         onAttachmentAskDone,
+        recommendationSlot,
         welcomeExampleRef,
     }: AiChatInputProps) => {
         const localize = useLocalize();
@@ -216,7 +220,7 @@ const AiChatInput = memo(
         // Both daily chat and deep research mount them (F004 AC-45).
         const [dailySkills, setDailySkills] = useRecoilState(taskModeSkillsState('new'));
         const skillCatalog = useQuery({ queryKey: ['linsightSelectableSkills'], queryFn: getSelectableSkills,
-            enabled: !isLingsi, refetchOnWindowFocus: true, staleTime: 0 });
+            enabled: !isLingsi, refetchOnWindowFocus: true, staleTime: 0, retry: false });
         useEffect(() => {
             if (!skillCatalog.data) return;
             const allowed = new Set(skillCatalog.data.map(skill => skill.name));
@@ -565,6 +569,18 @@ const AiChatInput = memo(
 
         return (
             <div className="dsh-chat-input-shell px-4 sm:px-0 pb-1 touch-mobile:px-0 touch-mobile:pb-1 shrink-0 relative">
+                {recommendationSlot && showSkillPicker && !skillCatalog.isError && skillCatalog.data && createPortal(
+                    <RecommendedSkills
+                        skills={skillCatalog.data}
+                        selected={dailySkills}
+                        disabled={!!disabled || runLocked}
+                        onChange={(skills) => {
+                            setDailySkills(skills);
+                            textAreaRef.current?.focus();
+                        }}
+                    />,
+                    recommendationSlot,
+                )}
                 {knowledgeAccessMessage && (
                     <p role="status" className="mb-2 text-body-sm text-text-3">{knowledgeAccessMessage}</p>
                 )}

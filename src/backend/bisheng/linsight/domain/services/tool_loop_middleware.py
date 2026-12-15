@@ -434,6 +434,10 @@ class LinsightToolLoopBreakerMiddleware(AgentMiddleware):
 
     async def awrap_tool_call(self, request, handler):
         """SOFT nudge: append a corrective hint once a tool keeps failing."""
+        from bisheng.llm.domain.services.privacy_model_call import privacy_tool_error
+
+        if error := privacy_tool_error(request.tool_call):
+            return error
         response = await handler(request)
         # Only ordinary tool FAILURES are actionable. A Command (handoff), a
         # success, or an interrupt (which raises out of ``handler`` and never
