@@ -22,8 +22,8 @@ from bisheng.api.services import assistant as assistant_service_module
 from bisheng.api.services.assistant import AssistantService
 from bisheng.api.v1 import callback as callback_module
 from bisheng.api.v1.schemas import AssistantInfo, AssistantUpdateReq
-from bisheng.common.chat import client as client_module
-from bisheng.common.chat.client import ChatClient
+from bisheng.chat_session.application.chat import client as client_module
+from bisheng.chat_session.application.chat.client import ChatClient
 from bisheng.common.chat.types import WorkType
 from bisheng.common.errcode.http_error import UnAuthorizedError
 from bisheng.database.models.assistant import Assistant

@@ -1,0 +1,59 @@
+{
+  "latest_status": "passed",
+  "source_commit": "fd48cb95049033355738aa362a8e85598171a3db",
+  "checks": [
+    "read configured original SKILL.md for Word 5 and PPT 6",
+    "execute code with respective skill_id",
+    "actual docx/pptx bytes downloaded from main API and both peers",
+    "sha256 and size match",
+    "required document/slide text and Word table present in ZIP XML",
+    "collaborator denied 10427"
+  ],
+  "runs": [
+    {
+      "run": "native-office-original",
+      "timestamp": "2026-12-14T19:05:18.501827+08:00",
+      "seconds": 140.226,
+      "status": "failed",
+      "test_name": "test_real_graph_uses_original_word_and_ppt_skills",
+      "failure_classification": "test_harness_expected_json_but_langchain_emits_python_dict_repr"
+    },
+    {
+      "run": "native-office-original-recheck",
+      "timestamp": "2026-12-14T19:10:45.450663+08:00",
+      "seconds": 75.256,
+      "status": "failed",
+      "test_name": "test_real_graph_uses_original_word_and_ppt_skills",
+      "failure_classification": "third_party_model_overloaded"
+    },
+    {
+      "run": "native-office-original-final",
+      "timestamp": "2026-12-14T19:13:56.313788+08:00",
+      "seconds": 147.181,
+      "status": "passed",
+      "test_name": "test_real_graph_uses_original_word_and_ppt_skills",
+      "office_files": [
+        {
+          "file_name": "e2e-assistant-8a456ca4.docx",
+          "file_url": "/api/v1/assistant/runtime/files/60f25f98be184c1a98b4f7069f38f2d3",
+          "file_id": "60f25f98be184c1a98b4f7069f38f2d3",
+          "content_hash": "d5c32da7acd1344b54534badbea8382eb6c159e5532d67078b0c4d8fc03108dd",
+          "size": 37092,
+          "warning": null
+        },
+        {
+          "file_name": "e2e-assistant-8a456ca4.pptx",
+          "file_url": "/api/v1/assistant/runtime/files/e69bd469ca2241c59cf4c1cf48862b69",
+          "file_id": "e69bd469ca2241c59cf4c1cf48862b69",
+          "content_hash": "78f133dde446b8a31ea1798296be629f18e6f4f7ea6cc52a96e81f1fb27a15bd",
+          "size": 14627,
+          "warning": null
+        }
+      ],
+      "skill_ids": [
+        5,
+        6
+      ]
+    }
+  ]
+}

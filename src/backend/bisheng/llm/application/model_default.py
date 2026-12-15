@@ -74,9 +74,18 @@ class ModelDefaultApplication:
         if key not in MODEL_DEFAULT_SCHEMAS:
             raise ResourceReferenceInvalidError(reason="model_default_key_invalid")
         if isinstance(payload, BaseModel):
-            payload = payload.model_dump(mode="json")
+            payload = payload.model_dump(mode="json", exclude_unset=key == "assistant_llm")
         if not isinstance(payload, dict):
             raise ResourceReferenceInvalidError(reason="model_default_configuration_invalid")
+        if key == "assistant_llm" and own is not None:
+            original = json.loads(own.payload_json)
+            # Only auto_llm remains editable. Keep the retired bytes for rollback;
+            # a partial request must not erase the current optimization model.
+            payload = {**original, **payload, "llm_list": original.get("llm_list", [])}
+        if key == "assistant_llm":
+            # Retired entries are opaque rollback data, even when their legacy
+            # shape is no longer accepted by today's model-item schema.
+            payload = {**payload, "llm_list": []}
         config = MODEL_DEFAULT_SCHEMAS[key].model_validate(payload)
         if key == "linsight_llm":
             if config.models is None:
@@ -134,7 +143,10 @@ class ModelDefaultApplication:
         existing = tuple(reference for reference in references if int(reference.target.target_id) in states)
         require_callable_default_models(key, existing, states)
         await cls._authorize(login_user, tenant)
-        await repository.aput(session, key, canonical_payload_json(config.model_dump(mode="json")))
+        stored = config.model_dump(mode="json")
+        if key == "assistant_llm" and own is not None:
+            stored["llm_list"] = json.loads(own.payload_json).get("llm_list", [])
+        await repository.aput(session, key, canonical_payload_json(stored))
         return config
 
     @classmethod

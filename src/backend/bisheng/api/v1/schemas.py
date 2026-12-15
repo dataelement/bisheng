@@ -275,6 +275,7 @@ class AssistantCreateReq(BaseModel):
 
 class AssistantUpdateReq(BaseModel):
     id: str = Field(description="assistantID")
+    skill_ids: list[int] | None = Field(default=None, description="Configured skills: omitted retains, empty clears")
     name: str | None = Field("", description="The assistant name. Leave empty to not update")
     desc: str | None = Field("", description="Assistant description Leave empty to not update")
     logo: str | None = Field("", description="logoRelative address of the file, empty to not update")
@@ -338,6 +339,7 @@ class AssistantReferenceView(BaseModel):
 
 
 class AssistantInfo(AssistantBase):
+    skill_bindings: list[dict] = Field(default_factory=list, description="Server-owned skill selection summaries")
     source_invalid_reason: str | None = Field(
         default=None, description="Invalid saved configuration requiring explicit repair"
     )

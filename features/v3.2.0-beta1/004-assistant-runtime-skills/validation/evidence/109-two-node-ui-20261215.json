@@ -1,0 +1,252 @@
+{
+  "name": "e2e-assistant-ui-builder-20261215",
+  "all_created_ids": [
+    "bbc88722ccc648819f3310e2c46ada5d"
+  ],
+  "pages": [
+    2
+  ],
+  "backend_source_commit": "727bae96afbd381c750fb3f6a8b2508580152819",
+  "frontend_source_commit": "8391664fa352cf21524c8c388a7a3dc83956388b",
+  "flow_id": "bbc88722ccc648819f3310e2c46ada5d",
+  "saved_agent_nodes": [
+    {
+      "id": "agent_968c3",
+      "model": "6",
+      "input_files": [],
+      "skill_bindings": []
+    },
+    {
+      "id": "agent_18cfe",
+      "model": "6",
+      "input_files": [],
+      "skill_bindings": []
+    }
+  ],
+  "node_contexts": {
+    "agent_968c3": "1486323b18ca4339b12c43fcb7cb592d",
+    "agent_18cfe": "11d0d69510a141549dcc5057925b238f"
+  },
+  "first_model_requested_at_epoch": 1797303880.3872042,
+  "node_one": {
+    "business_code": 200,
+    "node_id": "agent_968c3",
+    "files": [
+      {
+        "file_name": "e2e-assistant-node-shared.txt",
+        "file_url": "/api/v1/assistant/runtime/files/ff3e5cc9208044a19b31810ffd6330db",
+        "file_id": "ff3e5cc9208044a19b31810ffd6330db",
+        "content_hash": "e6b12fe25de05fd378f9b5dc1988557499a771e4a88a66d67440f2a2ca2637ce",
+        "size": 12,
+        "warning": null
+      }
+    ],
+    "tool_keys": [
+      "bisheng_code_interpreter"
+    ],
+    "visible_file_card": true,
+    "automatic_code_binding": true
+  },
+  "node_two": {
+    "business_code": 200,
+    "node_id": "agent_18cfe",
+    "files": [
+      {
+        "file_name": "e2e-assistant-node-shared.txt",
+        "file_url": "/api/v1/assistant/runtime/files/96fa5be122a248cd8772b32a464aa2cf",
+        "file_id": "96fa5be122a248cd8772b32a464aa2cf",
+        "content_hash": "03c3364ee47b917ebbe2505466a294e1611fd6ece40c4f67c959dbf198f5bffb",
+        "size": 12,
+        "warning": null
+      }
+    ],
+    "tool_keys": [
+      "bisheng_code_interpreter"
+    ],
+    "visible_file_card": true,
+    "automatic_code_binding": true
+  },
+  "node_one_preview_actual_text": "NODE_ONE_109",
+  "two_node_single_debug_closed_and_revoked": true,
+  "two_node_model_calls_serial": true,
+  "node_one_preview_passed": true,
+  "saved_model_skill_and_empty_tool_list_verified": [
+    {
+      "node_id": "agent_968c3",
+      "model_id": "6",
+      "skill_bindings": [
+        {
+          "kind": "tenant",
+          "name": "Word 文档制作",
+          "status": "enabled",
+          "skill_id": 5,
+          "owner_user_id": 0
+        }
+      ],
+      "selected_tool_list": []
+    },
+    {
+      "node_id": "agent_18cfe",
+      "model_id": "6",
+      "skill_bindings": [
+        {
+          "kind": "tenant",
+          "name": "Word 文档制作",
+          "status": "enabled",
+          "skill_id": 5,
+          "owner_user_id": 0
+        }
+      ],
+      "selected_tool_list": []
+    }
+  ],
+  "test_flow_deleted_get_404": true,
+  "file_access_stages": {
+    "both_open": {
+      "stage": "both_open",
+      "checks": [
+        {
+          "base": "http://127.0.0.1:30861",
+          "node": "node_one",
+          "bytes": 12,
+          "actual_sha256": "e6b12fe25de05fd378f9b5dc1988557499a771e4a88a66d67440f2a2ca2637ce",
+          "matches_expected_bytes": true,
+          "collaborator_and_consumer_denied": 10427
+        },
+        {
+          "base": "http://127.0.0.1:30862",
+          "node": "node_one",
+          "bytes": 12,
+          "actual_sha256": "e6b12fe25de05fd378f9b5dc1988557499a771e4a88a66d67440f2a2ca2637ce",
+          "matches_expected_bytes": true,
+          "collaborator_and_consumer_denied": 10427
+        },
+        {
+          "base": "http://127.0.0.1:30863",
+          "node": "node_one",
+          "bytes": 12,
+          "actual_sha256": "e6b12fe25de05fd378f9b5dc1988557499a771e4a88a66d67440f2a2ca2637ce",
+          "matches_expected_bytes": true,
+          "collaborator_and_consumer_denied": 10427
+        },
+        {
+          "base": "http://127.0.0.1:30861",
+          "node": "node_two",
+          "bytes": 12,
+          "actual_sha256": "03c3364ee47b917ebbe2505466a294e1611fd6ece40c4f67c959dbf198f5bffb",
+          "matches_expected_bytes": true,
+          "collaborator_and_consumer_denied": 10427
+        },
+        {
+          "base": "http://127.0.0.1:30862",
+          "node": "node_two",
+          "bytes": 12,
+          "actual_sha256": "03c3364ee47b917ebbe2505466a294e1611fd6ece40c4f67c959dbf198f5bffb",
+          "matches_expected_bytes": true,
+          "collaborator_and_consumer_denied": 10427
+        },
+        {
+          "base": "http://127.0.0.1:30863",
+          "node": "node_two",
+          "bytes": 12,
+          "actual_sha256": "03c3364ee47b917ebbe2505466a294e1611fd6ece40c4f67c959dbf198f5bffb",
+          "matches_expected_bytes": true,
+          "collaborator_and_consumer_denied": 10427
+        }
+      ],
+      "same_filename_distinct_files_and_contexts": true
+    },
+    "one_closed": {
+      "stage": "one_closed",
+      "checks": [
+        {
+          "base": "http://127.0.0.1:30861",
+          "node": "node_one",
+          "owner_code": 10427,
+          "collaborator_and_consumer_denied": 10427
+        },
+        {
+          "base": "http://127.0.0.1:30862",
+          "node": "node_one",
+          "owner_code": 10427,
+          "collaborator_and_consumer_denied": 10427
+        },
+        {
+          "base": "http://127.0.0.1:30863",
+          "node": "node_one",
+          "owner_code": 10427,
+          "collaborator_and_consumer_denied": 10427
+        },
+        {
+          "base": "http://127.0.0.1:30861",
+          "node": "node_two",
+          "bytes": 12,
+          "actual_sha256": "03c3364ee47b917ebbe2505466a294e1611fd6ece40c4f67c959dbf198f5bffb",
+          "matches_expected_bytes": true,
+          "collaborator_and_consumer_denied": 10427
+        },
+        {
+          "base": "http://127.0.0.1:30862",
+          "node": "node_two",
+          "bytes": 12,
+          "actual_sha256": "03c3364ee47b917ebbe2505466a294e1611fd6ece40c4f67c959dbf198f5bffb",
+          "matches_expected_bytes": true,
+          "collaborator_and_consumer_denied": 10427
+        },
+        {
+          "base": "http://127.0.0.1:30863",
+          "node": "node_two",
+          "bytes": 12,
+          "actual_sha256": "03c3364ee47b917ebbe2505466a294e1611fd6ece40c4f67c959dbf198f5bffb",
+          "matches_expected_bytes": true,
+          "collaborator_and_consumer_denied": 10427
+        }
+      ],
+      "same_filename_distinct_files_and_contexts": true
+    },
+    "all_closed": {
+      "stage": "all_closed",
+      "checks": [
+        {
+          "base": "http://127.0.0.1:30861",
+          "node": "node_one",
+          "owner_code": 10427,
+          "collaborator_and_consumer_denied": 10427
+        },
+        {
+          "base": "http://127.0.0.1:30862",
+          "node": "node_one",
+          "owner_code": 10427,
+          "collaborator_and_consumer_denied": 10427
+        },
+        {
+          "base": "http://127.0.0.1:30863",
+          "node": "node_one",
+          "owner_code": 10427,
+          "collaborator_and_consumer_denied": 10427
+        },
+        {
+          "base": "http://127.0.0.1:30861",
+          "node": "node_two",
+          "owner_code": 10427,
+          "collaborator_and_consumer_denied": 10427
+        },
+        {
+          "base": "http://127.0.0.1:30862",
+          "node": "node_two",
+          "owner_code": 10427,
+          "collaborator_and_consumer_denied": 10427
+        },
+        {
+          "base": "http://127.0.0.1:30863",
+          "node": "node_two",
+          "owner_code": 10427,
+          "collaborator_and_consumer_denied": 10427
+        }
+      ],
+      "same_filename_distinct_files_and_contexts": true
+    }
+  },
+  "scope": "Two nodes of the same workflow in two simultaneous single-node debug pages; real model calls serial; not a full connected-canvas run",
+  "status": "passed"
+}

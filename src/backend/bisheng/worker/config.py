@@ -28,6 +28,9 @@ redis_backend_health_check_interval = 5
 
 beat_schedule = dict(settings.celery_task.beat_schedule)
 beat_schedule.setdefault(
+    "assistant-workspace-cleanup", {"task": "assistant.workspace.dispatch_cleanup", "schedule": 60.0}
+)
+beat_schedule.setdefault(
     "selfcheck-beat-heartbeat",
     # Beat evaluates this module and sends these kwargs, so the heartbeat names beat's own host,
     # not the host of the worker that consumes the task.

@@ -1,0 +1,56 @@
+{
+  "captured_at_utc": "2026-12-14T03:06:37.830713+00:00",
+  "audit_only": true,
+  "largest_directories": [
+    {
+      "path": "/tmp",
+      "kib": 102217312
+    },
+    {
+      "path": "/tmp/xpie-attachment-V4eN8W",
+      "kib": 1365404
+    },
+    {
+      "path": "/tmp/xpie-attachment-Pk5Byk",
+      "kib": 1364592
+    },
+    {
+      "path": "/tmp/xpie-attachment-Rv7SG7",
+      "kib": 1359520
+    },
+    {
+      "path": "/tmp/xpie-attachment-fBC9IS",
+      "kib": 1359104
+    },
+    {
+      "path": "/tmp/xpie-attachment-9XEevx",
+      "kib": 1357980
+    },
+    {
+      "path": "/tmp/xpie-attachment-qVOgTp",
+      "kib": 1357576
+    },
+    {
+      "path": "/tmp/xpie-attachment-0TQ2JW",
+      "kib": 1351320
+    },
+    {
+      "path": "/tmp/xpie-attachment-mKEHvX",
+      "kib": 1348532
+    },
+    {
+      "path": "/tmp/xpie-attachment-lFiTcz",
+      "kib": 1347828
+    },
+    {
+      "path": "/tmp/xpie-attachment-50ozkG",
+      "kib": 1344576
+    },
+    {
+      "path": "/tmp/xpie-attachment-YKrASE",
+      "kib": 1343696
+    }
+  ],
+  "large_root_files": [],
+  "scan_complete": true
+}

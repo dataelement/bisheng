@@ -23,6 +23,8 @@ type SentMessageFile = {
     file_id?: string
     file_name?: string
     file_url?: string
+    content_hash?: string
+    warning?: string
     name?: string
     filepath?: string
     file_path?: string
@@ -78,7 +80,7 @@ export default function useChatHelpers(flowLeaseId?: string | null) {
                 ...prev[chatId],
                 running: false,
                 showStop: false,
-                showUpload: false,
+                showUpload: Number(chatState?.flow?.flow_type) === FLOW_TYPES.ASSISTANT && !close,
                 inputForm: false,
                 showReRun: false,
                 inputDisabled: close || !!errorMsg.code, //chatState?.flow.flow_type !== 1, // 技能不禁止输入
@@ -366,6 +368,8 @@ export default function useChatHelpers(flowLeaseId?: string | null) {
                         running: false,
                         inputDisabled: !!prev[chatId].error?.code,
                         inputForm: false,
+                        showUpload: Number(chatState?.flow?.flow_type) === FLOW_TYPES.ASSISTANT
+                            ? !prev[chatId].error?.code : prev[chatId].showUpload,
                         showStop: false
                     },
                 }

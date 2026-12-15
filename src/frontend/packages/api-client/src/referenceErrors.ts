@@ -10,6 +10,12 @@ const detailReasons = new Set(['reference_target_invalid', 'model_selection_unav
 export function referenceErrorMessage(envelope: unknown, translate: Translate): string {
     if (!envelope || typeof envelope !== 'object') return '';
     const { status_code: code, data } = envelope as { status_code?: unknown; data?: unknown };
+    if (Number(code) === 10426 && data && typeof data === 'object') {
+        const { skill_name: name, kind, status } = data as Record<string, unknown>;
+        if (typeof name === 'string' && name.length <= 255 && (kind === 'tenant' || kind === 'personal') && (status === 'deleted' || status === 'disabled')) {
+            return translate(`10426_${kind}_${status}`, { skill_name: name });
+        }
+    }
     if (code !== 10996 || !data || typeof data !== 'object') return '';
     const { reason, reference_errors: current, workflow_reference_errors: legacy } = data as Record<string, unknown>;
     if (typeof reason !== 'string') return '';

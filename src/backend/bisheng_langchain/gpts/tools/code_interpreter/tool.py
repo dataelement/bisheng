@@ -71,7 +71,7 @@ class CodeInterpreterTool(BaseTool):
         if self.max_runtime_s is not None:
             self.args_schema = create_model(
                 CodeInterpreterToolArguments.__name__,
-                __base__=CodeInterpreterToolArguments,
+                __base__=self.args_schema,
                 timeout_s=(
                     int | None,
                     Field(

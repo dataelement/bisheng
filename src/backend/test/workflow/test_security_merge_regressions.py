@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 BACKEND = Path(__file__).resolve().parents[2]
-CLIENT = BACKEND / "bisheng/common/chat/clients/workflow_client.py"
+CLIENT = BACKEND / "bisheng/chat_session/application/chat/clients/workflow_client.py"
 CALLBACK = BACKEND / "bisheng/worker/workflow/redis_callback.py"
 KNOWLEDGE = BACKEND / "bisheng/workflow/common/knowledge.py"
 

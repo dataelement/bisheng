@@ -4956,5 +4956,13 @@
     "localLogoutUnconfirmed": "端末からログアウトしました。サーバーでの無効化は確認できませんでした。",
     "retry": "再試行",
     "loading": "ログイン状態を復元しています…"
+  },
+  "assistantRuntime": {
+    "skills": "スキル",
+    "selectSkills": "スキルを選択",
+    "personalSkill": "個人スキル",
+    "sharedSkill": "共有スキル",
+    "skillsHelp": "Word、Excel、PPT などのスキルを選択できます。スクリプトとアップロードした原本は読み取り専用です。変更は別のファイルとして保存してください。コード実行ツールは自動で接続され、成果物はファイルカードで表示されます。",
+    "upload": "添付ファイルをアップロード"
   }
 }

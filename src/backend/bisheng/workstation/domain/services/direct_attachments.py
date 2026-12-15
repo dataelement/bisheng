@@ -456,7 +456,8 @@ class AttachmentIntake:
         self.source = source
         self._emit_frame = emit_frame
         self._has_code = has_code_interpreter
-        self.plans = plan_workspace_names(self.files)
+        self._plan_names = getattr(source, "plan_names", plan_workspace_names)
+        self.plans = self._plan_names(self.files)
         self._tasks: dict[int, asyncio.Task] = {}
         self._image_tasks: dict[int, asyncio.Task] = {}
         # index -> the background write of a directly-given image to ``uploads/``.
@@ -479,12 +480,15 @@ class AttachmentIntake:
         self._frame_open = True
         await self._emit_frame("start", {})
         image_indexes = [
-            i for i, f in enumerate(self.files) if file_name_of(f).rsplit(".", 1)[-1].lower() in VISUAL_MODEL_FILE_TYPES
+            i
+            for i, f in enumerate(self.files)
+            if file_name_of(f).rsplit(".", 1)[-1].lower()
+            in getattr(self.source, "image_types", VISUAL_MODEL_FILE_TYPES)
         ]
         inline_images = bool(image_indexes) and await self.source.visual(self.ctx)
         if inline_images:
             # These images are stored under their own name, not as a parsed ``.md``.
-            self.plans = plan_workspace_names(self.files, frozenset(image_indexes))
+            self.plans = self._plan_names(self.files, frozenset(image_indexes))
         ready = await asyncio.gather(*(self.source.ready(self.ctx, f) for f in self.files), return_exceptions=True)
         for index, file in enumerate(self.files):
             if inline_images and index in image_indexes:
@@ -682,7 +686,11 @@ class AttachmentIntake:
                     "direct run={}: could not load {!r} for inlining", self.ctx.run_id, entry.get("original_filename")
                 )
                 continue
-            if not text or len(text) > limit or len(text) > budget:
+            if not text:
+                continue
+            if getattr(self.source, "inline_prefix", False):
+                text = text[: min(limit, budget)]
+            elif len(text) > limit or len(text) > budget:
                 continue
             budget -= len(text)
             blocks.append(

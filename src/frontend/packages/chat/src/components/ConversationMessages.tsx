@@ -96,6 +96,7 @@ function ConversationRow({ message, canExecute, labels, slots, onChoice, onError
     status={stopStatus}
     pending={!stopped && message.kind !== 'user' && !message.final && !text && !message.files.length}
     attachments={slots.attachments?.(message)}
+    attachmentsFirst={message.kind === 'user'}
     footer={message.final ? slots.footer?.(message, contentRef) : undefined}>
     {message.kind === 'user' ? <div className="text-[#0D1638] dark:text-[#CFD5E8] text-base break-all whitespace-break-spaces">{text}</div>
       : text && <div className="bs-mkdown text-base break-words [word-break:break-all]">{slots.content(text, message)}</div>}

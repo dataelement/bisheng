@@ -120,6 +120,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 COPY --from=pptd-runtime /opt/pptd-runtime /opt/pptd-runtime
 
 COPY --chmod=0555 src/sandbox-runner /opt/sandbox-runner
+COPY --chmod=0555 docker/bisheng-sandbox/soffice /usr/local/bin/soffice
 ENV PYTHONPATH="/opt/sandbox-runner"
 
 # Session uids (10000-10999) need passwd / group entries, or getpass.getuser()

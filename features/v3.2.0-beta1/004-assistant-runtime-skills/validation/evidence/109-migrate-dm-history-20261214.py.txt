@@ -1,0 +1,376 @@
+"""Authorized, two-stage relocation of the retained DM history on 109."""
+
+import ctypes
+import fcntl
+import hashlib
+import json
+import os
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+SOURCE = Path("/opt/server/dm/bisheng-dm/docker/data")
+DESTINATION = Path("/data/bisheng-history/dm-docker-data")
+STAGING = DESTINATION.parent / ".dm-docker-data.copying-assistant-20261214"
+BACKUP = SOURCE.parent / ".data.root-copy-assistant-20261214"
+LINK = SOURCE.parent / ".data.link-assistant-20261214"
+RECORD = Path(
+    "/opt/server/bisheng-zgq/deploy-records/assistant-320beta1-20261214-5ee34f4362/dm-history-migration"
+)
+OPTIONS = ["rsync", "-aHAXS", "--numeric-ids", "--one-file-system"]
+
+
+def emit(**values):
+    print(json.dumps(values, ensure_ascii=False), flush=True)
+
+
+def save(receipt):
+    temporary = RECORD / "state.json.tmp"
+    with temporary.open("w") as file:
+        json.dump(receipt, file, ensure_ascii=False, indent=2)
+        file.write("\n")
+        file.flush()
+        os.fsync(file.fileno())
+    temporary.replace(RECORD / "state.json")
+    descriptor = os.open(RECORD, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
+def identity(path):
+    value = path.lstat()
+    return {
+        "device": value.st_dev,
+        "inode": value.st_ino,
+        "mode": stat.S_IMODE(value.st_mode),
+        "uid": value.st_uid,
+        "gid": value.st_gid,
+    }
+
+
+def flush_filesystem(path):
+    descriptor = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        libc = ctypes.CDLL(None, use_errno=True)
+        if libc.syncfs(descriptor) != 0:
+            raise OSError(ctypes.get_errno(), "filesystem synchronization failed")
+    finally:
+        os.close(descriptor)
+
+
+def assert_idle(path):
+    raw = subprocess.check_output(["docker", "ps", "-aq"], text=True).split()
+    containers = (
+        json.loads(subprocess.check_output(["docker", "inspect", *raw], text=True))
+        if raw
+        else []
+    )
+    for item in containers:
+        for mount in item.get("Mounts", []):
+            if not mount.get("Source"):
+                continue
+            mounted = Path(mount["Source"]).resolve()
+            assert not (
+                mounted == path or mounted in path.parents or path in mounted.parents
+            ), "container mount reference"
+    for process in Path("/proc").iterdir():
+        if not process.name.isdigit():
+            continue
+        for entry in [process / "cwd", process / "root", *(process / "fd").glob("*")]:
+            try:
+                opened = os.readlink(entry)
+                assert opened != str(path) and not opened.startswith(str(path) + "/"), (
+                    "open process path reference"
+                )
+            except FileNotFoundError:
+                continue
+    for line in Path("/proc/self/mountinfo").read_text().splitlines():
+        mounted = Path(line.split()[4].replace("\\040", " "))
+        assert mounted != path and path not in mounted.parents, (
+            "nested mount under retained source"
+        )
+
+
+def rsync(source, destination, *, checksum=False, dry_run=False, log):
+    command = OPTIONS.copy()
+    if checksum:
+        command.append("--checksum")
+    if dry_run:
+        command.extend(["--dry-run", "--itemize-changes", "--delete"])
+    else:
+        command.extend(["--stats", "--info=progress2"])
+    command.extend(["--", str(source) + "/", str(destination) + "/"])
+    started = time.monotonic()
+    with log.open("wb") as output:
+        child = subprocess.Popen(command, stdout=output, stderr=subprocess.STDOUT)
+        last = 0
+        while child.poll() is None:
+            elapsed = int(time.monotonic() - started)
+            if elapsed - last >= 20:
+                output.flush()
+                with log.open("rb") as progress:
+                    progress.seek(max(0, log.stat().st_size - 8192))
+                    tail = progress.read().decode(errors="replace")
+                matches = re.findall(r"(\d[\d,]*)\s+(\d+)%\s+([\d.]+[A-Za-z]+/s)", tail)
+                details = (
+                    {
+                        "bytes_processed": int(matches[-1][0].replace(",", "")),
+                        "percent": int(matches[-1][1]),
+                        "rate": matches[-1][2],
+                    }
+                    if matches
+                    else {}
+                )
+                emit(
+                    stage="verify" if dry_run else "copy", elapsed_s=elapsed, **details
+                )
+                last = elapsed
+            time.sleep(2)
+        assert child.returncode == 0, "rsync failed; inspect private migration log"
+    if dry_run:
+        assert log.stat().st_size == 0, (
+            "checksum or metadata differences; preserve the original"
+        )
+
+
+def self_check():
+    with (
+        tempfile.TemporaryDirectory(prefix="selfcheck-", dir=RECORD) as left,
+        tempfile.TemporaryDirectory(
+            prefix=".dm-selfcheck-", dir=DESTINATION.parent
+        ) as right,
+    ):
+        source, destination = Path(left), Path(right)
+        file = source / "regular"
+        file.write_bytes(b"original bytes")
+        file.chmod(0o640)
+        os.chown(file, 1001, 1002)
+        os.setxattr(file, "user.migration_selfcheck", b"preserved")
+        os.link(file, source / "hardlink")
+        (source / "symlink").symlink_to("regular")
+        with (source / "sparse").open("wb") as sparse:
+            sparse.seek(1024 * 1024)
+            sparse.write(b"end")
+        rsync(source, destination, log=RECORD / "selfcheck-copy.log")
+        flush_filesystem(destination)
+        rsync(
+            source,
+            destination,
+            checksum=True,
+            dry_run=True,
+            log=RECORD / "selfcheck-verify.log",
+        )
+        copied = destination / "regular"
+        assert copied.read_bytes() == file.read_bytes()
+        assert copied.stat().st_ino == (destination / "hardlink").stat().st_ino
+        assert (destination / "symlink").is_symlink() and os.readlink(
+            destination / "symlink"
+        ) == "regular"
+        assert (destination / "sparse").read_bytes() == (source / "sparse").read_bytes()
+        assert (
+            identity(copied)["mode"] == 0o640
+            and copied.stat().st_uid == 1001
+            and copied.stat().st_gid == 1002
+        )
+        assert os.getxattr(copied, "user.migration_selfcheck") == b"preserved"
+        timestamp = copied.stat().st_mtime_ns
+        copied.write_bytes(b"modified bytes")
+        os.utime(copied, ns=(copied.stat().st_atime_ns, timestamp))
+        result = subprocess.run(
+            OPTIONS
+            + [
+                "--checksum",
+                "--dry-run",
+                "--itemize-changes",
+                "--",
+                str(source) + "/",
+                str(destination) + "/",
+            ],
+            capture_output=True,
+        )
+        assert result.returncode == 0 and result.stdout, (
+            "checksum must detect equal-size/mtime corruption"
+        )
+    emit(
+        stage="self_check",
+        result="passed",
+        checks=[
+            "content",
+            "hardlink",
+            "symlink",
+            "sparse",
+            "uid_gid",
+            "mode",
+            "xattr",
+            "checksum_guard",
+        ],
+    )
+
+
+def copy():
+    assert SOURCE.is_dir() and not SOURCE.is_symlink()
+    assert not DESTINATION.exists() and not DESTINATION.is_symlink()
+    assert not os.path.lexists(BACKUP) and not os.path.lexists(LINK)
+    assert not os.path.lexists(STAGING), (
+        "preserve an existing staging tree for explicit recovery"
+    )
+    assert_idle(SOURCE)
+    assert SOURCE.stat().st_dev == Path("/").stat().st_dev
+    assert (
+        DESTINATION.parent.stat().st_dev
+        == Path("/data").stat().st_dev
+        != SOURCE.stat().st_dev
+    )
+    allocated = int(
+        subprocess.check_output(["du", "-s", "-B1", str(SOURCE)], text=True).split()[0]
+    )
+    assert shutil.disk_usage(DESTINATION.parent).free > allocated * 1.2 + 1_000_000_000
+    original = identity(SOURCE)
+    receipt = {
+        "authorization": "2026-12-14 user approved relocation retaining original symlink path",
+        "source": str(SOURCE),
+        "destination": str(DESTINATION),
+        "staging": str(STAGING),
+        "root_copy": str(BACKUP),
+        "source_identity": original,
+        "source_allocated_bytes": allocated,
+        "root_available_before": os.statvfs("/").f_bavail * os.statvfs("/").f_frsize,
+        "phase": "preflight",
+    }
+    save(receipt)
+    self_check()
+    STAGING.mkdir(mode=0o700)
+    receipt["phase"] = "copying"
+    save(receipt)
+    emit(stage="copy_started", source_allocated_bytes=allocated, record=str(RECORD))
+    rsync(SOURCE, STAGING, log=RECORD / "copy.log")
+    flush_filesystem(STAGING)
+    assert identity(SOURCE) == original, "source root changed"
+    assert_idle(SOURCE)
+    rsync(
+        SOURCE, STAGING, checksum=True, dry_run=True, log=RECORD / "verify-checksum.log"
+    )
+    assert identity(SOURCE) == original
+    assert_idle(SOURCE)
+    receipt.update(
+        phase="copied_verified",
+        staging_identity=identity(STAGING),
+        verify_method="rsync -aHAXS --numeric-ids --one-file-system --checksum --dry-run --itemize-changes --delete",
+        verify_output_bytes=0,
+        verify_output_sha256=hashlib.sha256(
+            (RECORD / "verify-checksum.log").read_bytes()
+        ).hexdigest(),
+    )
+    save(receipt)
+    emit(
+        stage="copied_verified",
+        source_allocated_bytes=allocated,
+        original_preserved=True,
+        record=str(RECORD),
+    )
+
+
+def cutover():
+    receipt = json.loads((RECORD / "state.json").read_text())
+    assert receipt["phase"] == "copied_verified"
+    assert receipt["source"] == str(SOURCE) and receipt["destination"] == str(
+        DESTINATION
+    )
+    assert (
+        SOURCE.is_dir()
+        and not SOURCE.is_symlink()
+        and identity(SOURCE) == receipt["source_identity"]
+    )
+    assert (
+        STAGING.is_dir()
+        and not STAGING.is_symlink()
+        and identity(STAGING) == receipt["staging_identity"]
+    )
+    assert (
+        not os.path.lexists(DESTINATION)
+        and not os.path.lexists(BACKUP)
+        and not os.path.lexists(LINK)
+    )
+    assert (
+        (RECORD / "verify-checksum.log").stat().st_size
+        == receipt["verify_output_bytes"]
+        == 0
+    )
+    assert (
+        hashlib.sha256((RECORD / "verify-checksum.log").read_bytes()).hexdigest()
+        == receipt["verify_output_sha256"]
+    )
+    assert_idle(SOURCE)
+    rsync(SOURCE, STAGING, dry_run=True, log=RECORD / "verify-before-cutover.log")
+    STAGING.rename(DESTINATION)
+    assert identity(DESTINATION) == receipt["staging_identity"]
+    LINK.symlink_to(DESTINATION, target_is_directory=True)
+    receipt["phase"] = "cutover_prepared"
+    save(receipt)
+    SOURCE.rename(BACKUP)
+    try:
+        LINK.replace(SOURCE)
+    except BaseException:
+        BACKUP.rename(SOURCE)
+        raise
+    assert SOURCE.is_symlink() and SOURCE.resolve(strict=True) == DESTINATION
+    assert identity(DESTINATION) == receipt["staging_identity"]
+    assert identity(BACKUP) == receipt["source_identity"]
+    rsync(BACKUP, SOURCE, dry_run=True, log=RECORD / "verify-through-original-path.log")
+    assert_idle(BACKUP)
+    flush_filesystem(DESTINATION)
+    flush_filesystem(SOURCE.parent)
+    receipt.update(phase="cutover_verified", original_path_is_symlink=True)
+    save(receipt)
+    emit(
+        stage="cutover_verified",
+        original_path=str(SOURCE),
+        destination=str(DESTINATION),
+    )
+    # The user authorized releasing this exact original copy only after the verified relocation.
+    assert (
+        BACKUP.parent == SOURCE.parent
+        and BACKUP.name == ".data.root-copy-assistant-20261214"
+    )
+    assert identity(BACKUP) == receipt["source_identity"] and not BACKUP.is_symlink()
+    subprocess.run(["rm", "-rf", "--one-file-system", "--", str(BACKUP)], check=True)
+    assert (
+        not BACKUP.exists()
+        and SOURCE.is_symlink()
+        and SOURCE.resolve(strict=True) == DESTINATION
+    )
+    receipt.update(
+        phase="complete",
+        root_available_after=os.statvfs("/").f_bavail * os.statvfs("/").f_frsize,
+        destination_identity=identity(DESTINATION),
+    )
+    receipt["root_available_increase"] = (
+        receipt["root_available_after"] - receipt["root_available_before"]
+    )
+    save(receipt)
+    emit(
+        stage="complete",
+        root_available_bytes=receipt["root_available_after"],
+        root_available_increase=receipt["root_available_increase"],
+        historical_data_preserved=True,
+    )
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    assert sys.argv[1:] in [["copy"], ["cutover"]]
+    RECORD.mkdir(mode=0o700, exist_ok=True)
+    if not DESTINATION.parent.exists():
+        DESTINATION.parent.mkdir(mode=0o755)
+        DESTINATION.parent.chmod(0o755)
+    assert DESTINATION.parent.is_dir() and not DESTINATION.parent.is_symlink()
+    with (RECORD / "migration.lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        copy() if sys.argv[1] == "copy" else cutover()

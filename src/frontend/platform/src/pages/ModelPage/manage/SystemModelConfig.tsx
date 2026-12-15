@@ -11,7 +11,6 @@ import { useTranslation } from "react-i18next";
 import { isGlobalSuperUser } from "./permissions";
 import { isSpeechModelType } from "./speechConfig";
 import { ScopeBanner } from "./SystemConfigBanners";
-import AssisModel from "./tabs/AssisModel";
 import EvaluationModel from "./tabs/EvaluationModel";
 import { KnowledgeModel } from "./tabs/KnowledgeModel";
 import WorkflowModel from "./tabs/WorkflowModel";
@@ -37,7 +36,7 @@ export default function SystemModelConfig({
   const { user } = useContext(userContext) as any;
   const isGlobalSuper = isGlobalSuperUser(user);
   const [activeTab, setActiveTab] = useState(
-    defaultTab === "desktop" ? "workbench" : defaultTab || "workbench",
+    defaultTab === "desktop" || defaultTab === "assis" ? "workbench" : defaultTab || "workbench",
   );
   // useAdminScope's GET /admin/tenant-scope returns HTTP 403 + 19701 for
   // non-super callers (INV-T14). GET /tenants is also super-only
@@ -50,7 +49,7 @@ export default function SystemModelConfig({
   const scopeKey = `${user?.user_id}:${user?.leaf_tenant_id}:${scope.scope_tenant_id}`;
 
   useEffect(() => {
-    setActiveTab(defaultTab === "desktop" ? "workbench" : defaultTab || "workbench");
+    setActiveTab(defaultTab === "desktop" || defaultTab === "assis" ? "workbench" : defaultTab || "workbench");
   }, [defaultTab]);
 
   useEffect(() => {
@@ -173,12 +172,6 @@ export default function SystemModelConfig({
                     onBack={onBack}
                   />
                 ),
-              },
-              {
-                key: "assis",
-                testId: "system-model-tab-assistant",
-                label: t("model.assistantModel"),
-                children: <AssisModel llmOptions={llmOptions} onBack={onBack} />,
               },
               {
                 key: "evaluation",

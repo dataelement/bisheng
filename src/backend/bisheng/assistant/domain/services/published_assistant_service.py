@@ -91,6 +91,7 @@ class PublishedAssistantService:
             login_user=operator,
             runtime_temperature=temperature if temperature != 0 else None,
         )
+        agent.configure_runtime(source_channel="assistant_openai")
         await agent.init_assistant()
         supports_streaming = cls._supports_streaming(agent)
         response_id = generate_uuid()

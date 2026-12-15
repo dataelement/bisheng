@@ -428,22 +428,17 @@ async def knowledge_retrieval_node(ctx):
 @check("APP-021", "smoke", needs=["APP-015", "APP-002"], timeout=120)
 async def agent_tool_call(ctx):
     from bisheng.api.services.workflow import WorkFlowService
-    from bisheng.llm.domain.services import LLMService
 
-    workflow_id, _ = _workflow_ids(ctx)
-    models = (await LLMService.get_assistant_llm()).llm_list or []
-    model = next((m for m in models if m.default), models[0] if models else None)
-    if model is None:
-        return Outcome("fail", "没有设置助手推理模型，Agent 节点没有可用的模型", failed_step="选择模型")
+    workflow_id, model_id = _workflow_ids(ctx)
     tool = await _time_tool()
     if tool is None:
         return Outcome("fail", "找不到预置的「时间」工具", failed_step="挂载工具")
-    node = graphs.agent_node(model.model_id, tool.id, "现在几点？")
+    node = graphs.agent_node(model_id, tool.id, "现在几点？")
     result = await WorkFlowService.run_once(ctx.bot, {}, node, workflow_id)
     if not any(one.get("type") == "tool" for batch in result for one in batch):
         return Outcome(
             "fail",
-            "Agent 节点没有调用「时间」工具，所用的默认助手推理模型可能不支持工具调用（function call）",
+            "Agent 节点没有调用「时间」工具，请检查所选模型的工具调用结果",
             failed_step="调用工具",
         )
     return None

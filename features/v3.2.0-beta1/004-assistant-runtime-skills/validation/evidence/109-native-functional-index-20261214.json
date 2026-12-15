@@ -1,0 +1,231 @@
+{
+  "status": "OBSERVED_FUNCTIONAL_CASES_PASS_FULL_BROWSER_MATRIX_PARTIAL",
+  "passed_unique_cases": 26,
+  "execution": "serial batches, historical failed attempts retained",
+  "latest_relevant_results": {
+    "test_retained_hidden_model_matches_collaborative_policy": {
+      "status": "passed",
+      "evidence": "native-peers-e2e-20261214.json",
+      "source_commit": "6e68083294"
+    },
+    "test_collaborator_saves_retained_hidden_model": {
+      "status": "passed",
+      "evidence": "native-peers-e2e-20261214.json",
+      "source_commit": "6e68083294"
+    },
+    "test_consumer_without_models_cannot_edit_or_debug": {
+      "status": "passed",
+      "evidence": "native-peers-e2e-20261214.json",
+      "source_commit": "6e68083294"
+    },
+    "test_debug_upload_range_and_cross_node_authorization": {
+      "status": "passed",
+      "evidence": "native-peers-e2e-20261214.json",
+      "source_commit": "6e68083294"
+    },
+    "test_debug_close_revokes_files_and_isolates_windows": {
+      "status": "passed",
+      "evidence": "native-peers-e2e-20261214.json",
+      "source_commit": "6e68083294"
+    },
+    "test_upload_racing_cross_node_close_cannot_publish_accessible_bytes": {
+      "status": "passed",
+      "evidence": "native-peers-e2e-20261214.json",
+      "source_commit": "6e68083294"
+    },
+    "test_real_model_delivers_and_overwrites_stable_file": {
+      "status": "passed",
+      "evidence": "109-native-targeted-recheck-20261214.json",
+      "source_commit": "fd48cb95049033355738aa362a8e85598171a3db"
+    },
+    "test_consumer_runs_published_hidden_model_and_owns_session_files": {
+      "status": "passed",
+      "evidence": "native-peers-e2e-20261214.json",
+      "source_commit": "6e68083294"
+    },
+    "test_workflow_worker_executes_sandbox_and_passes_deliverables[True-worker]": {
+      "status": "passed",
+      "evidence": "109-native-workflow-e2e-20261214.json",
+      "source_commit": "fd48cb95049033355738aa362a8e85598171a3db"
+    },
+    "test_workflow_worker_executes_sandbox_and_passes_deliverables[False-worker]": {
+      "status": "passed",
+      "evidence": "109-native-workflow-e2e-20261214.json",
+      "source_commit": "fd48cb95049033355738aa362a8e85598171a3db"
+    },
+    "test_workflow_worker_executes_sandbox_and_passes_deliverables[False-api]": {
+      "status": "passed",
+      "evidence": "109-native-targeted-recheck-20261214.json",
+      "source_commit": "fd48cb95049033355738aa362a8e85598171a3db"
+    },
+    "test_service_account_resource_grants_are_enforced": {
+      "status": "passed",
+      "evidence": "109-native-continuation-channels-20261214.json",
+      "source_commit": "fd48cb95049033355738aa362a8e85598171a3db"
+    },
+    "test_openai_images_keep_stream_and_text_contract[base64-True]": {
+      "status": "passed",
+      "evidence": "109-native-continuation-channels-20261214.json",
+      "source_commit": "fd48cb95049033355738aa362a8e85598171a3db"
+    },
+    "test_openai_invalid_image_is_rejected_before_execution[file:///etc/passwd]": {
+      "status": "passed",
+      "evidence": "109-native-continuation-channels-20261214.json",
+      "source_commit": "fd48cb95049033355738aa362a8e85598171a3db"
+    },
+    "test_openai_invalid_image_is_rejected_before_execution[data:image/png;base64,!!!]": {
+      "status": "passed",
+      "evidence": "109-native-continuation-channels-20261214.json",
+      "source_commit": "fd48cb95049033355738aa362a8e85598171a3db"
+    },
+    "test_openai_images_keep_stream_and_text_contract[url-False]": {
+      "status": "passed",
+      "evidence": "109-native-continuation-channels-20261214.json",
+      "source_commit": "fd48cb95049033355738aa362a8e85598171a3db"
+    },
+    "test_openapi_websocket_uses_a_fresh_workspace_each_turn": {
+      "status": "passed",
+      "evidence": "109-native-continuation-channels-20261214.json",
+      "source_commit": "fd48cb95049033355738aa362a8e85598171a3db"
+    },
+    "test_real_graph_uses_original_word_and_ppt_skills": {
+      "status": "passed",
+      "evidence": "109-native-continuation-office-20261214.json",
+      "source_commit": "fd48cb95049033355738aa362a8e85598171a3db"
+    },
+    "test_workflow_worker_executes_sandbox_and_passes_deliverables[True-batch_worker]": {
+      "status": "passed",
+      "model_kind": "deterministic_test_stub",
+      "evidence": "109-batch-stub-20261214.json",
+      "source_commit": "727bae96afbd381c750fb3f6a8b2508580152819"
+    },
+    "test_same_name_identity_and_collaborator_retention": {
+      "status": "passed",
+      "evidence": "109-assistant-skill-sql-20261215.json",
+      "source_commit": "727bae96afbd381c750fb3f6a8b2508580152819",
+      "model_kind": "not_called"
+    },
+    "test_skill_lifecycle_rejected_before_model[tenant-disabled]": {
+      "status": "passed",
+      "evidence": "109-assistant-skill-sql-20261215.json",
+      "source_commit": "727bae96afbd381c750fb3f6a8b2508580152819",
+      "model_kind": "not_called"
+    },
+    "test_skill_lifecycle_rejected_before_model[tenant-deleted]": {
+      "status": "passed",
+      "evidence": "109-assistant-skill-sql-20261215.json",
+      "source_commit": "727bae96afbd381c750fb3f6a8b2508580152819",
+      "model_kind": "not_called"
+    },
+    "test_skill_lifecycle_rejected_before_model[personal-disabled]": {
+      "status": "passed",
+      "evidence": "109-assistant-skill-sql-20261215.json",
+      "source_commit": "727bae96afbd381c750fb3f6a8b2508580152819",
+      "model_kind": "not_called"
+    },
+    "test_skill_lifecycle_rejected_before_model[personal-deleted]": {
+      "status": "passed",
+      "evidence": "109-assistant-skill-sql-20261215.json",
+      "source_commit": "727bae96afbd381c750fb3f6a8b2508580152819",
+      "model_kind": "not_called"
+    },
+    "test_sql_agent_preserves_actual_query_and_text_variable": {
+      "status": "passed",
+      "evidence": "109-assistant-skill-sql-20261215.json",
+      "source_commit": "727bae96afbd381c750fb3f6a8b2508580152819",
+      "model_kind": "real"
+    },
+    "test_debug_lost_heartbeat_expires_files": {
+      "status": "passed",
+      "evidence": "109-stop-and-heartbeat-20261215.json",
+      "source_commit": "727bae96afbd381c750fb3f6a8b2508580152819",
+      "model_kind": "not_called",
+      "test_source_sha256": "324bd3120826d75e878fd6058fca6eb6c2112c3c7e1021520bb6432f8c86475c"
+    }
+  },
+  "waived_this_round": [
+    "text_action_protocol",
+    "existing_calc_crash",
+    "answer_quality_scoring",
+    "real_dm8_execution"
+  ],
+  "full_feature_pending": [
+    "remaining_collaborative_edit_and_personal_skill_browser_steps",
+    "connected_canvas_and_variable_picker_browser_steps",
+    "remaining_permission_error_and_language_browser_matrix",
+    "feature_level_pre_merge_L2_review"
+  ],
+  "local_core_passed": 203,
+  "collected_opt_in_pytest_cases": 26,
+  "passed_standalone_probes": 3,
+  "current_backend_source_commit": "fa005c33220542cea3d418a1184ceb9999b6da9c",
+  "source_policy": "Each result keeps its actual source and real/stub model environment; no all-green full rerun or full-feature pass claimed",
+  "standalone_probes": {
+    "public_guest_first_turn": {
+      "status": "passed",
+      "source_commit": "fd48cb95049033355738aa362a8e85598171a3db",
+      "evidence": "109-native-continuation-public-20261214.json"
+    },
+    "workflow_openapi": {
+      "status": "passed",
+      "source_commit": "727bae96afbd381c750fb3f6a8b2508580152819",
+      "evidence": "109-native-continuation-workflow-openapi-20261214.json"
+    },
+    "workflow_temp_knowledge": {
+      "status": "passed",
+      "source_commit": "727bae96afbd381c750fb3f6a8b2508580152819",
+      "evidence": "109-recovered-temp-knowledge-20261215.json",
+      "model_kind": "real"
+    }
+  },
+  "latest_patch_targeted_local_passed": 22,
+  "latest_cleanup_evidence": "109-continued-final-audit-20261215.json",
+  "passed_cases_by_environment": {
+    "real_configuration_profile": 25,
+    "deterministic_batch_stub": 1
+  },
+  "current_frontend_source_commit": "3b02efc1c44d39aae4f19ee35612b957432d7122",
+  "single_evaluation_attempts_evidence": "109-evaluation-single-20261214.json",
+  "latest_ui_evidence": "109-runtime-fixes-20261215.json",
+  "latest_client_patch_local_passed": 22,
+  "batch_stub_contract_unit_passed": 6,
+  "latest_environment_incident_evidence": "109-environment-space-blocker-20261215.json",
+  "latest_cleanup_status": "137 closed; pending/errors/objects 0; original app/model configurations restored; temporary UI, stub and owner token absent",
+  "latest_shared_frontend_local_passed": 24,
+  "external_model_overload_policy": "Ignored per user; prior failures retained but not a current feature blocker",
+  "previous_successful_cleanup_evidence": "109-batch-client-final-audit-20261214.json",
+  "platform_artifact_source_commit": "a36a6dd4146ff18ebaa802b27dbc94279e7e6535",
+  "environment_blocked": false,
+  "latest_environment_recovery_evidence": "109-space-recovery-20261215.json",
+  "latest_deployment_evidence": "109-continued-deployment-final-20261215.json",
+  "latest_report": "../runtime-recovery-20261215.md",
+  "local_core_result_source_commit": "fd48cb95049033355738aa362a8e85598171a3db",
+  "observed_unresolved_code_defects": [],
+  "untested_boundaries": [
+    "native_OS_file_picker",
+    "Japanese_live_UI_disabled_by_existing_runtime_configuration",
+    "single_evaluation_and_final_optimization_success_affected_by_ignored_model_overload"
+  ],
+  "targeted_local_groups": {
+    "stop_control": 4,
+    "default_model_selector_and_parameter": 6,
+    "runtime_api_with_cookie_prefix": 16,
+    "client_next_turn_upload_and_lifecycle": 22,
+    "note": "Different groups, sources and overlapping scope; do not sum as one run."
+  },
+  "manual_evidence": {
+    "temporary_knowledge": "109-recovered-temp-knowledge-20261215.json",
+    "two_node_debug": "109-two-node-ui-20261215.json",
+    "model_settings": "109-model-settings-ui-20261215.json",
+    "public_browsers": "109-public-browser-20261215.json",
+    "formal_multiturn_stub": "109-client-multiturn-stub-20261215.json"
+  },
+  "next_browser_phase": {
+    "status": "awaiting_explicit_permission_for_temporary_test_actor_grants",
+    "permission_changes_executed": false,
+    "app_and_original_actor_grants_verified_unchanged": true,
+    "temporary_ui_and_empty_stub_removed": true,
+    "plan": "../collaboration-ui-permission-plan.md",
+    "progress_report": "../progress-20261215.md"
+  }
+}

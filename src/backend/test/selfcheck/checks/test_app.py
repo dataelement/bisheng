@@ -753,21 +753,15 @@ async def test_knowledge_retrieval_node(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_agent_tool_call(monkeypatch):
-    from bisheng.llm.domain.services import LLMService
-
     _state()
-
-    async def assistant_llm():
-        return SimpleNamespace(llm_list=[SimpleNamespace(model_id=21, default=True)])
 
     async def time_tool():
         return SimpleNamespace(id=5)
 
-    monkeypatch.setattr(LLMService, "get_assistant_llm", staticmethod(assistant_llm))
     monkeypatch.setattr(apps, "_time_tool", time_tool)
     _patch_run_once(monkeypatch, [[{"key": "output", "value": "10 点", "type": "variable"}]])
     outcome = await run("APP-021")
-    assert outcome.status == "fail" and "function call" in outcome.reason
+    assert outcome.status == "fail" and "工具" in outcome.reason
     _patch_run_once(monkeypatch, [[{"key": "get_current_time", "value": "10:00", "type": "tool"}]])
     assert await run("APP-021") is None
 

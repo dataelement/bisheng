@@ -1,6 +1,7 @@
 """An unusable configured model must not block switching an assistant to a healthy one."""
 
 import json
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
@@ -38,6 +39,27 @@ def candidates(reads, monkeypatch):
             servers = list(session.scalars(select(LLMServer).where(LLMServer.id.in_([1, 2]))))
     monkeypatch.setattr(LLMDao, "aget_model_by_ids", models)
     monkeypatch.setattr(LLMService, "acollect_visible_servers", AsyncMock(return_value=servers))
+
+    async def catalog(user_id):
+        assert user_id == 7
+        async with AsyncSession(reads.async_engine) as session:
+            with bypass_tenant_filter():
+                rows = (
+                    (
+                        await session.execute(
+                            select(LLMModel)
+                            .where(LLMModel.id.in_([11, 22]), LLMModel.online.is_(True), LLMModel.model_type == "llm")
+                            .order_by(LLMModel.id)
+                        )
+                    )
+                    .scalars()
+                    .all()
+                )
+        return [
+            SimpleNamespace(id=str(row.id), provider_id=str(row.server_id), displayName=row.model_name) for row in rows
+        ]
+
+    monkeypatch.setattr("bisheng.dsh.domain.services.model_catalog.visible_workbench_models", catalog)
     return reads
 
 
@@ -77,7 +99,7 @@ async def test_assistant_picker_keeps_valid_models_and_strict_execution_rejects_
 async def test_all_assistant_models_offline_returns_empty_candidates(candidates):
     with Session(candidates.engine) as session, session.begin():
         native.seed_default(session, key="assistant_llm", payload={"llm_list": [{"model_id": 11}]})
-        session.execute(update(LLMModel).where(LLMModel.id == 11).values(online=False))
+        session.execute(update(LLMModel).where(LLMModel.id.in_([11, 22])).values(online=False))
     user = UserPayload(user_id=7, user_name="editor", tenant_id=101, user_role=[])
     assert await LLMService.get_assistant_llm_list(None, user) == []
 

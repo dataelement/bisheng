@@ -211,6 +211,7 @@ def world(monkeypatch):
     monkeypatch.setattr(mdl, "tenant_execution_scope", tenant_scope)
     monkeypatch.setattr(mdl, "TenantDao", SimpleNamespace(aget_children_ids_active=children))
     monkeypatch.setattr("bisheng.dsh.domain.services.model_catalog.user_workbench_models", user_models)
+    monkeypatch.setattr("bisheng.dsh.domain.services.model_catalog.visible_workbench_models", user_models)
     return w
 
 
@@ -332,11 +333,11 @@ async def test_linsight_model_is_only_a_note_when_the_entry_is_off(world):
     assert outcome.status == "pass" and "入口已关闭" in outcome.reason
 
 
-async def test_assistant_models_need_a_default(world):
+async def test_assistant_models_follow_visible_catalog_and_ignore_retired_list(world):
     assert (await run("MDL-010")).status == "pass"
-    world.configs["assistant_llm"]["llm_list"][0]["default"] = False
-    assert "默认" in (await run("MDL-010")).reason
     world.configs["assistant_llm"]["llm_list"] = []
+    assert (await run("MDL-010")).status == "pass"
+    world.user_models = []
     assert (await run("MDL-010")).status == "fail"
 
 

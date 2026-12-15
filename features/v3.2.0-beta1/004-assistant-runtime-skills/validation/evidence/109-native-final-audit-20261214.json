@@ -1,0 +1,57 @@
+{
+  "tenant_id": 2,
+  "workspace_states": {
+    "closed": 75
+  },
+  "cleanup_pending": 0,
+  "cleanup_errors": 0,
+  "remaining_objects": 0,
+  "maintenance": [
+    {
+      "closed": 0,
+      "removed": 0,
+      "pending": 0,
+      "failures": 0,
+      "oldest_pending_seconds": 0
+    },
+    {
+      "closed": 0,
+      "removed": 0,
+      "pending": 0,
+      "failures": 0,
+      "oldest_pending_seconds": 0
+    }
+  ],
+  "time_utc": "2026-12-14T09:48:26Z",
+  "temporary_owner_token_absent": true,
+  "history_original_is_symlink": true,
+  "history_resolves_to_expected": true,
+  "root_disk_available_bytes": 37404975104,
+  "roles": {
+    "bisheng-zgq-f025-backend": {
+      "image_id": "sha256:8e3bfdfd5431517274554d9eb8344bd30dd94e4d5857851c2f2d6bcdff8447f7",
+      "running": true,
+      "health": "healthy"
+    },
+    "bisheng-zgq-f025-backend-worker": {
+      "image_id": "sha256:8e3bfdfd5431517274554d9eb8344bd30dd94e4d5857851c2f2d6bcdff8447f7",
+      "running": true,
+      "health": "running"
+    },
+    "bisheng-zgq-assistant-peer-a": {
+      "image_id": "sha256:8e3bfdfd5431517274554d9eb8344bd30dd94e4d5857851c2f2d6bcdff8447f7",
+      "running": true,
+      "health": "healthy"
+    },
+    "bisheng-zgq-assistant-peer-b": {
+      "image_id": "sha256:8e3bfdfd5431517274554d9eb8344bd30dd94e4d5857851c2f2d6bcdff8447f7",
+      "running": true,
+      "health": "healthy"
+    }
+  },
+  "http_health": {
+    "7861": 200,
+    "7862": 200,
+    "7863": 200
+  }
+}

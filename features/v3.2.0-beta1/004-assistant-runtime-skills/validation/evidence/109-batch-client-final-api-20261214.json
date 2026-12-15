@@ -1,0 +1,20 @@
+{
+  "candidate_counts": {
+    "owner": 3,
+    "collaborator": 2,
+    "consumer": 0
+  },
+  "batch_stub_provider_and_candidate_absent": true,
+  "app": {
+    "id": "78959c516a7a43299d096921871ad714",
+    "status": 1,
+    "model_id": "6",
+    "skill_ids": [
+      5,
+      6,
+      7
+    ]
+  },
+  "guest_original_semantics_restored": true,
+  "real_profile_model_id": 6
+}

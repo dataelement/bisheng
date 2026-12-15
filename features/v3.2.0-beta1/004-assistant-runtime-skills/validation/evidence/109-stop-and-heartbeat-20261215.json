@@ -1,0 +1,100 @@
+{
+  "backend_source_commit": "727bae96afbd381c750fb3f6a8b2508580152819",
+  "stop": {
+    "pre_fix_frontend_source_commit": "8391664fa352cf21524c8c388a7a3dc83956388b",
+    "pre_fix": {
+      "app_id": "78959c516a7a43299d096921871ad714",
+      "status_before": 1,
+      "model_before": "6",
+      "expected_output": "e2e-assistant-stop-should-not-publish.txt",
+      "requested_sleep_seconds": 90,
+      "created_at_epoch": 1797304656.6723142,
+      "context_ids": [
+        "6e0c0529f5394f0099dd5a7a795fbe83"
+      ],
+      "calling_code_executor_observed": true,
+      "stop_clicked": true,
+      "send_enabled_after_stop": true,
+      "interrupted_title_observed": false,
+      "stopped_at_observed_epoch": 1797304772.58749
+    },
+    "fixed": {
+      "app_id": "78959c516a7a43299d096921871ad714",
+      "status_before": 1,
+      "model_before": "6",
+      "requested_sleep_seconds": 90,
+      "expected_output": "e2e-assistant-stop-fixed-should-not-publish.txt",
+      "created_at_epoch": 1797305555.029406,
+      "context_ids": [
+        "ad3a3f64bbcf4e1599b199c4770d781c"
+      ],
+      "frontend_source_commit": "7781245192200a9160ec0201421b6d6dc580a217",
+      "frontend_entry_script": "/assets/js/index-45GDy7sX.js",
+      "calling_code_executor_observed": true,
+      "stop_clicked": true,
+      "send_enabled_after_stop": true,
+      "interrupted_title": "工具调用未返回结果（会话已结束）",
+      "success_title_absent": true,
+      "post_stop_observed_epoch": 1797305624.510356
+    },
+    "fixed_outcome": "cancelled",
+    "published_files": 0,
+    "active_run_after_stop": null,
+    "ui_interrupted_not_success": true
+  },
+  "heartbeat": {
+    "pytest": {
+      "status": "passed",
+      "cases": 1,
+      "seconds": 193.715,
+      "properties": {
+        "heartbeat_expiry": {
+          "context_id": "3980cb989bf94f08aa330a90320e518c",
+          "file": {
+            "file_id": "4ead101e90d34bca8c527fa94c937283",
+            "file_name": "e2e-assistant-lost-heartbeat.txt",
+            "file_url": "/api/v1/assistant/runtime/files/4ead101e90d34bca8c527fa94c937283",
+            "content_hash": "3cd9a30ed38397b606906588db0614a14e69724e3dfef8de4120bcbba1d463fc",
+            "size": 24,
+            "warning": null,
+            "attachment_id": "c832d14d4642480b8f38c7101b42018e"
+          },
+          "elapsed_seconds": 190.90143625019118,
+          "nodes": [
+            "http://127.0.0.1:30862",
+            "http://127.0.0.1:30863",
+            "http://127.0.0.1:30861"
+          ],
+          "denied_code": 10427
+        }
+      }
+    },
+    "no_heartbeats_or_reads_seconds": 190,
+    "automatic_audit_before_manual_sweep": {
+      "context_id": "3980cb989bf94f08aa330a90320e518c",
+      "state": "closed",
+      "last_seen_at": "2026-12-15T03:39:03",
+      "lease_until": null,
+      "closed_at": "2026-12-15T03:41:05",
+      "seconds_to_close_from_last_seen": 122.0,
+      "remaining_ready_file_rows": 1,
+      "cleanup_pending": false,
+      "cleanup_error": false,
+      "remaining_workspace_objects": 0
+    },
+    "three_api_file_and_metadata_business_status": 10427,
+    "retained_metadata_rows_are_not_download_authority": true
+  },
+  "fixed_stop_closed_audit": {
+    "context_id": "ad3a3f64bbcf4e1599b199c4770d781c",
+    "state": "closed",
+    "last_seen_at": "2026-12-15T03:35:03",
+    "lease_until": null,
+    "closed_at": "2026-12-15T03:35:04",
+    "seconds_to_close_from_last_seen": 1.0,
+    "remaining_ready_file_rows": 0,
+    "cleanup_pending": false,
+    "cleanup_error": false,
+    "remaining_workspace_objects": 0
+  }
+}

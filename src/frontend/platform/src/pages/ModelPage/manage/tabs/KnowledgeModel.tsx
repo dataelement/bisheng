@@ -13,6 +13,7 @@ import {
     fromModelCascaderValue,
     toModelCascaderOptions,
     toModelCascaderValue,
+    type ModelProviderNode,
 } from "@/components/bs-comp/formFields/modelOptions";
 import { Switch } from "@bisheng/ui";
 
@@ -130,7 +131,15 @@ export const PromptDialog = ({ value, onChange, onSave, label, children }) => {
     </Dialog>
 }
 
-export function KnowledgeModel({ llmOptions, embeddings, asrModel = [], rerankModels = [], onBack }) {
+interface KnowledgeModelProps {
+    llmOptions: ModelProviderNode[];
+    embeddings: ModelProviderNode[];
+    asrModel?: ModelProviderNode[];
+    rerankModels?: ModelProviderNode[];
+    onBack: () => void;
+}
+
+export function KnowledgeModel({ llmOptions, embeddings, asrModel = [], rerankModels = [], onBack }: KnowledgeModelProps) {
     const { t } = useTranslation('model')
     const defaultAutoTagPrompt = t('model.defaultAutoTagPrompt')
 

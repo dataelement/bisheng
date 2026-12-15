@@ -6,6 +6,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import uuid
 from hashlib import md5
 from pathlib import Path
 from typing import Any
@@ -452,6 +453,8 @@ class LocalExecutor(BaseExecutor):
         if entry is not None and not entry.acquire_inner():
             return {"exitcode": 1, "log": TASK_ENDED_MSG, "file_list": []}
         try:
+            if self.workspace_io is not None:
+                return self._run_workspace(original_code, timeout)
             if timeout is None:
                 return self._run_blocks(original_code)
             blocks = self.extract_code(original_code)
@@ -466,6 +469,26 @@ class LocalExecutor(BaseExecutor):
         finally:
             if entry is not None:
                 entry.inner.release()
+
+    def _run_workspace(self, original_code: str, timeout: float | None) -> dict:
+        call_id = uuid.uuid4().hex
+        try:
+            private_dir = self.workspace_io.prepare(call_id)
+            before = self._snapshot_files(private_dir)
+            notice = self.stage_kb_images(private_dir)
+            result = self._run_blocks(
+                original_code,
+                budget=ScriptBudget(timeout) if timeout is not None else None,
+                stage=private_dir,
+            )
+            if notice:
+                result["log"] += notice
+            result["file_list"] = (
+                self._stage_workspace_files(private_dir, before, call_id) if result["exitcode"] == 0 else []
+            )
+            return result
+        finally:
+            self.workspace_io.release(call_id)
 
     async def arun(self, code: str, *, timeout: float | None = None) -> Any:
         """Async entry of the code tool.

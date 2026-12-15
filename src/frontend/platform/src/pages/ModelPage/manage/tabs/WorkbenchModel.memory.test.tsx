@@ -69,3 +69,5 @@ describe('memory consolidation model (AC-106)', () => {
         }
     })
 })
+
+vi.mock("./AssistantOptimizationModel", () => ({ AssistantOptimizationModel: () => null }));

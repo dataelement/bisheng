@@ -1,12 +1,15 @@
 import { messagesForTransport } from '@bisheng/chat/core';
+import { useRuntimeContext } from '@bisheng/chat';
+import { createAssistantRuntimeContext, touchAssistantRuntimeContext, closeAssistantRuntimeContext, uploadAssistantRuntimeFile, type RuntimeFile } from '@/controllers/API/assistantRuntime';
+import { showApiError } from '@/controllers/request';
 // @ts-strict-ignore
 import AppAvator from "@/components/bs-comp/cardComponent/avatar";
 import ChatComponent from "@/components/bs-comp/chatComponent";
 import { useMessageStore } from "@/components/bs-comp/chatComponent/messageStore";
 import { useAssistantStore } from "@/store/assistantStore";
-import { Button } from "@bisheng/ui";
+import { Button, Tag } from "@bisheng/ui";
 import { Outlined } from "bisheng-icons";
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 export default function TestChat({ assisId, guideQuestion, onClear }) {
@@ -16,6 +19,23 @@ export default function TestChat({ assisId, guideQuestion, onClear }) {
     const { messages, changeChatId, inputLocked } = useMessageStore()
     const { assistantState } = useAssistantStore()
     const { t } = useTranslation()
+    const [files, setFiles] = useState<RuntimeFile[]>([]);
+    const [uploading, setUploading] = useState(false);
+    const picker = useRef<HTMLInputElement>(null);
+    const getContext = useRuntimeContext({ identity: String(assisId), debug: true,
+        api: { create: () => createAssistantRuntimeContext({ assistant_id: String(assisId), debug: true }), heartbeat: touchAssistantRuntimeContext, close: closeAssistantRuntimeContext }, onError: showApiError });
+    const handleUpload = async (selected: FileList | null) => {
+        if (!selected?.length || uploading) return;
+        setUploading(true);
+        try {
+            const context = await getContext();
+            for (const file of Array.from(selected)) {
+                try { const uploaded = await uploadAssistantRuntimeFile(context.context_id, file); setFiles(previous => [...previous, uploaded]); }
+                catch (error) { showApiError(error); }
+            }
+        } catch (error) { showApiError(error); }
+        finally { setUploading(false); if (picker.current) picker.current.value = ''; }
+    };
 
     // Generate unique ID for edit page
     // const chatIdRef = useRef(generateUUID(32))
@@ -25,7 +45,8 @@ export default function TestChat({ assisId, guideQuestion, onClear }) {
     }, [])
 
     // Get parameters before sending to send via websocket
-    const getWsParamData = (action, msg, data) => {
+    const getWsParamData = async (action, msg, data) => {
+        const context = await getContext();
         const inputKey = 'input';
         const msgData = {
             chatHistory: messagesForTransport(messages),
@@ -36,6 +57,8 @@ export default function TestChat({ assisId, guideQuestion, onClear }) {
             inputs: {}
         } as any
         if (msg) msgData.inputs = { [inputKey]: msg }
+        msgData.inputs.context_id = context.context_id;
+        msgData.inputs.files = files;
         if (data) msgData.inputs.data = data
         if (action === 'continue') msgData.action = action
         return [msgData, inputKey]
@@ -60,6 +83,10 @@ export default function TestChat({ assisId, guideQuestion, onClear }) {
             wsUrl={wsUrl}
             onBeforSend={getWsParamData}
             onClickClear={onClear}
+            composerAttachments={{ busy: uploading, hasAttachments: files.length > 0, onAttach: () => picker.current?.click(), onSent: () => setFiles([]), view: <div className="flex flex-wrap gap-2">
+                <input ref={picker} type="file" multiple className="hidden" aria-label={t('assistantRuntime.upload')} accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.md,.html,.wps,.dps,.et,.png,.jpg,.jpeg,.webp,.gif,.bmp" onChange={event => void handleUpload(event.target.files)} />
+                {files.map(file => <Tag key={file.file_id} closable onClose={() => setFiles(previous => previous.filter(item => item.file_id !== file.file_id))}>{file.file_name}</Tag>)}
+            </div> }}
         ></ChatComponent>
     </div>
 };

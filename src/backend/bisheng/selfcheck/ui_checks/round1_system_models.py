@@ -12,7 +12,6 @@ from bisheng.selfcheck.ui_checks.ctx import CaseFailed
 
 TABS = (
     ("system-model-tab-knowledge", "system-model-save-knowledge", "知识模型"),
-    ("system-model-tab-assistant", "system-model-save-assistant", "助手模型"),
     ("system-model-tab-workflow", "system-model-save-workflow", "工作流模型"),
     ("system-model-tab-evaluation", "system-model-save-evaluation", "评测模型"),
 )
@@ -31,6 +30,7 @@ def system_model_settings(ui):
             raise CaseFailed("「系统模型设置 → 用户可选模型」里没有模型, 用户在工作台选不了模型")
         page.get_by_test_id("system-model-other-settings").click()
         expect(page.get_by_test_id("system-model-save-workbench")).to_be_enabled()
+        expect(page.get_by_test_id("system-model-assistant-optimization")).to_be_visible()
         if page.get_by_test_id("system-model-unavailable").count():
             raise CaseFailed("「系统模型设置 → 用户可选模型」里选了已经不可用的模型 (已删除或不再可见)")
     for tab, save, label in TABS:

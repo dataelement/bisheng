@@ -63,8 +63,8 @@ def test_workflow_continues_home_session_without_duplicate_or_mixed_tenant(conti
 async def test_assistant_continues_home_session_without_duplicate_or_mixed_tenant(
     continued, monkeypatch, home, super_user
 ):
+    from bisheng.chat_session.application.chat.client import ChatClient
     from bisheng.chat_session.application.conversation_persistence import ConversationPersistence
-    from bisheng.common.chat.client import ChatClient
     from bisheng.core.context.tenant import bypass_tenant_filter, get_current_tenant_id, tenant_execution_scope
 
     # Seed an assistant with a different owner tenant, without changing existing data.
@@ -94,8 +94,8 @@ async def test_assistant_continues_home_session_without_duplicate_or_mixed_tenan
 
 
 def assistant_client(setup, resource="flow-b"):
+    from bisheng.chat_session.application.chat.client import ChatClient
     from bisheng.chat_session.application.conversation_persistence import ConversationPersistence
-    from bisheng.common.chat.client import ChatClient
 
     client = ChatClient.__new__(ChatClient)
     client.chat_id, client.client_id, client.user_id = "continued", resource, 7
@@ -298,7 +298,7 @@ async def test_assistant_generation_stays_in_resource_tenant_while_messages_use_
     import anyio
     from langchain_core.messages import AIMessage
 
-    from bisheng.common.chat.clients import base
+    from bisheng.chat_session.application.chat.clients import base
     from bisheng.core.context.tenant import get_current_tenant_id, tenant_execution_scope
 
     await anyio.to_thread.run_sync(intercept, continued)
@@ -316,11 +316,14 @@ async def test_assistant_generation_stays_in_resource_tenant_while_messages_use_
         return [*history, AIMessage(content="normal result")]
 
     client.gpts_agent = SimpleNamespace(
+        configure_runtime=Mock(),
+        runtime_files=[],
         run=AsyncMock(side_effect=generate),
         llm=SimpleNamespace(streaming=False),
         reset_citation_registry_items=Mock(),
         collect_citation_registry_items=lambda: [],
     )
+    client.websocket = SimpleNamespace(state=SimpleNamespace())
     with tenant_execution_scope(60):
         await client.init_chat_history()
         await client.handle_gpts_message({"inputs": {"input": "valid input"}})
@@ -340,8 +343,8 @@ async def test_workflow_reconnect_reads_home_session_history(continued, monkeypa
     from sqlalchemy.ext.asyncio import create_async_engine
     from sqlmodel.ext.asyncio.session import AsyncSession
 
+    from bisheng.chat_session.application.chat.clients.workflow_client import WorkflowClient
     from bisheng.chat_session.application.conversation_persistence import ConversationPersistence
-    from bisheng.common.chat.clients.workflow_client import WorkflowClient
     from bisheng.core.context.tenant import get_current_tenant_id, tenant_execution_scope
     from bisheng.database.models import message
 

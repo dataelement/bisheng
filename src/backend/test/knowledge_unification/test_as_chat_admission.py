@@ -6,8 +6,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from bisheng.common.chat import client as client_module
-from bisheng.common.chat.client import ChatClient
+from bisheng.chat_session.application.chat import client as client_module
+from bisheng.chat_session.application.chat.client import ChatClient
 from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.errcode.assistant import AssistantNotOnlineError
 from bisheng.common.errcode.knowledge import KnowledgeOperationPlanConflictError, ResourceReferenceInvalidError
@@ -72,7 +72,7 @@ async def test_normal_chat_keeps_original_online_requirement(client, monkeypatch
 
 
 async def test_stale_run_cache_is_cleared_and_next_message_can_initialize(client, monkeypatch):
-    from bisheng.common.chat.clients import base
+    from bisheng.chat_session.application.chat.clients import base
 
     monkeypatch.setattr(base, "ensure_client_execution_lease", AsyncMock(return_value="accepted"))
     monkeypatch.setattr(KnowledgeOperationPlanConflictError, "websocket_close_message", AsyncMock())

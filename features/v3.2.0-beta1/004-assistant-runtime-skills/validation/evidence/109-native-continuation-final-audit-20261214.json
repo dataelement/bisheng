@@ -1,0 +1,129 @@
+{
+  "tenant_id": 2,
+  "workspace_states": {
+    "closed": 101
+  },
+  "cleanup_pending": 0,
+  "cleanup_errors": 0,
+  "remaining_objects": 0,
+  "active_temporary_service_accounts": [],
+  "maintenance": [
+    {
+      "closed": 0,
+      "removed": 0,
+      "pending": 0,
+      "failures": 0,
+      "oldest_pending_seconds": 0
+    },
+    {
+      "closed": 0,
+      "removed": 0,
+      "pending": 0,
+      "failures": 0,
+      "oldest_pending_seconds": 0
+    }
+  ],
+  "root_config_hashes": {
+    "knowledge_llm": "fabef1948c30b563da399b3586ddf2b5b254221df6d562eeff0fcd63bfd910c6",
+    "assistant_llm": "cf43851b53305c080b3b93399f100fa4071a6df1759972e0b8196245623a59fc",
+    "evaluation_llm": "ff8676a6401dc7bcd235d272e03d01c23779080bfdb01fb060ba96c711b90b0c",
+    "workflow_llm": "ff8676a6401dc7bcd235d272e03d01c23779080bfdb01fb060ba96c711b90b0c",
+    "linsight_llm": "72d06cc547890c619c6123070ab1f674918f5b17d27bd7e3b497e12fd75c09e3"
+  },
+  "root_hashes_unchanged": true,
+  "root_hash_table": "tenant_system_model_config; explicit tenant_id=1",
+  "original_skill_package_hashes": {
+    "5": "dc5c2b4c602a03e75e42e144ac1939a5aae0e8a363cbac458033940dcb95e257",
+    "6": "95114f24ac034aab20f45b5c4198c5dcab0f896f5ee217fb1982f95b1f19e47c",
+    "7": "32b65d8382e2a99196b6c929810b0791c54363c5d2ea4b7db87b9582f98ef7bf"
+  },
+  "skill_packages_unchanged": true,
+  "time_utc": "2026-12-14T11:34:45.919998+00:00",
+  "roles": {
+    "bisheng-zgq-f025-backend": {
+      "image_id": "sha256:6a002840494e08bc752bf4b21d6965fec273ac3fa053dd32f8ee6f2b74af9609",
+      "running": true,
+      "health": "healthy",
+      "sandbox_network": true
+    },
+    "bisheng-zgq-f025-backend-worker": {
+      "image_id": "sha256:6a002840494e08bc752bf4b21d6965fec273ac3fa053dd32f8ee6f2b74af9609",
+      "running": true,
+      "health": "running",
+      "sandbox_network": true
+    },
+    "bisheng-zgq-assistant-peer-a": {
+      "image_id": "sha256:6a002840494e08bc752bf4b21d6965fec273ac3fa053dd32f8ee6f2b74af9609",
+      "running": true,
+      "health": "healthy",
+      "sandbox_network": true
+    },
+    "bisheng-zgq-assistant-peer-b": {
+      "image_id": "sha256:6a002840494e08bc752bf4b21d6965fec273ac3fa053dd32f8ee6f2b74af9609",
+      "running": true,
+      "health": "healthy",
+      "sandbox_network": true
+    }
+  },
+  "http_health": {
+    "7861": 200,
+    "7862": 200,
+    "7863": 200
+  },
+  "new_worker_openapi_flow": {
+    "flow_id": "af5eecae77ab4c189ec4a3dd3ac8b251",
+    "runtime_begin_matches": 1,
+    "source": "workflow_openapi"
+  },
+  "temporary_owner_token_absent": true,
+  "temporary_ui_container_absent": true,
+  "temporary_probe_source_absent": true,
+  "history_original_is_symlink": true,
+  "history_resolves_to_expected": true,
+  "root_disk_available_bytes": 22344314880,
+  "source_commit": "727bae96afbd381c750fb3f6a8b2508580152819",
+  "api_restoration": {
+    "application": {
+      "id": "78959c516a7a43299d096921871ad714",
+      "status": 1,
+      "model_id": "6",
+      "skill_ids": [
+        5,
+        6,
+        7
+      ]
+    },
+    "guest": {
+      "enabled": true,
+      "user_id": null
+    },
+    "users": {
+      "collaborator": {
+        "roles": [
+          2
+        ],
+        "has_admin_console": false
+      },
+      "consumer": {
+        "roles": [
+          2
+        ],
+        "has_admin_console": false
+      }
+    },
+    "candidate_counts": {
+      "owner": 3,
+      "collaborator": 2,
+      "consumer": 0
+    },
+    "application_user_grants": {
+      "3": "editor",
+      "2": "owner",
+      "4": "viewer"
+    },
+    "temporary_role_absent": true,
+    "temporary_service_accounts_absent": true,
+    "model_vision_after": false,
+    "vision_restoration_verified": true
+  }
+}

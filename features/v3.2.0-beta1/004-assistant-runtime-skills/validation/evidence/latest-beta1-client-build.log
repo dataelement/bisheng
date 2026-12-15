@@ -1,0 +1,312 @@
+
+> bishengchat@3.1.0 prebuild /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/client
+> pnpm gen:locales
+
+
+> bishengchat@3.1.0 gen:locales /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/client
+> pnpm --filter @bisheng/locales build
+
+
+> @bisheng/locales@0.1.0 build /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/packages/locales
+> node scripts/build.mjs
+
+[locales] artifacts already up to date
+
+> bishengchat@3.1.0 build /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/client
+> cross-env NODE_ENV=production vite build
+
+vite v6.4.5 building for production...
+transforming...
+
+ WARN 
+
+
+ WARN  warn - The class ease-[cubic-bezier(0.32,0.72,0,1)] is ambiguous and matches multiple utilities.
+
+
+ WARN  warn - If this is content and not a class, replace it with ease-&lsqb;cubic-bezier(0.32,0.72,0,1)&rsqb; to silence this warning.
+
+
+ WARN 
+/workspace/fonts/AlibabaPuHuiTi-3-55-Regular.woff referenced in /workspace/fonts/AlibabaPuHuiTi-3-55-Regular.woff didn't resolve at build time, it will remain unchanged to be resolved at runtime
+
+✓ 6948 modules transformed.
+
+ WARN  Circular chunk: markdown_highlight -> vendor -> markdown_highlight. Please adjust the manual chunk logic for these chunks.
+
+
+ WARN  ../node_modules/.pnpm/xlsx-populate@1.21.0/node_modules/xlsx-populate/browser/xlsx-populate.js (42230:15): Use of eval in "../node_modules/.pnpm/xlsx-populate@1.21.0/node_modules/xlsx-populate/browser/xlsx-populate.js" is strongly discouraged as it poses security risks and may cause issues with minification.
+
+
+ WARN  ../node_modules/.pnpm/pdfjs-dist@3.10.111/node_modules/pdfjs-dist/build/pdf.js (2000:25): Use of eval in "../node_modules/.pnpm/pdfjs-dist@3.10.111/node_modules/pdfjs-dist/build/pdf.js" is strongly discouraged as it poses security risks and may cause issues with minification.
+
+
+ WARN  ../node_modules/.pnpm/vm-browserify@1.1.2/node_modules/vm-browserify/index.js (119:13): Use of eval in "../node_modules/.pnpm/vm-browserify@1.1.2/node_modules/vm-browserify/index.js" is strongly discouraged as it poses security risks and may cause issues with minification.
+
+rendering chunks...
+computing gzip size...
+build/registerSW.js                                         0.15 kB
+build/manifest.webmanifest                                  0.20 kB
+build/assets/KnowledgeSquare.D5oC03Qe.css.br                2.03 kB
+build/assets/KnowledgeSquare.D5oC03Qe.css.gz                2.39 kB
+build/assets/index.CaJwu1DX.css.br                          2.49 kB
+build/assets/personalTokenEntry.DwPP8VDx.js.br              2.79 kB
+build/assets/index.CaJwu1DX.css.gz                          2.81 kB
+build/assets/personalTokenEntry.DwPP8VDx.js.gz              3.12 kB
+build/assets/index.CybLltbI.js.br                           3.29 kB
+build/assets/index.CybLltbI.js.gz                           3.73 kB
+build/assets/SkillDetails.C_rWuE6E.js.br                    3.91 kB
+build/assets/PermissionDraftPanel.C6DmO7Gw.js.br            4.04 kB
+build/assets/index.DUNI8pfb.js.br                           4.07 kB
+build/assets/SkillDetails.C_rWuE6E.js.gz                    4.34 kB
+build/assets/PermissionDraftPanel.C6DmO7Gw.js.gz            4.49 kB
+build/assets/index.DUNI8pfb.js.gz                           4.54 kB
+build/assets/consoleHook-59e792cb.CEAc6sEa.js.br            5.39 kB
+build/assets/KnowledgeSpaceSettingsPage.DZJtdXvE.js.br      5.41 kB
+build/assets/security-ui.BsBUPlnz.js.br                     5.44 kB
+build/assets/FilePreviewPage.h-3JhZ-Y.js.br                 5.59 kB
+build/assets/SubjectSearchUserGroup.EBlxrxwl.js.br          5.61 kB
+build/index.html                                            5.64 kB │ gzip:   2.34 kB
+build/assets/StandaloneChatPage.Dm8tiYOS.js.br              5.86 kB
+build/assets/date-utils.D3Kut1kB.js.br                      5.92 kB
+build/assets/consoleHook-59e792cb.CEAc6sEa.js.gz            6.00 kB
+build/assets/KnowledgeSpaceSettingsPage.DZJtdXvE.js.gz      6.00 kB
+build/assets/security-ui.BsBUPlnz.js.gz                     6.06 kB
+build/assets/FilePreviewPage.h-3JhZ-Y.js.gz                 6.24 kB
+build/assets/SubjectSearchUserGroup.EBlxrxwl.js.gz          6.32 kB
+build/assets/CapabilityCenterPage.v5tiWKRA.js.br            6.35 kB
+build/assets/StandaloneChatPage.Dm8tiYOS.js.gz              6.46 kB
+build/assets/date-utils.D3Kut1kB.js.gz                      6.53 kB
+build/assets/card-1.BpB9LBWx.png                            6.63 kB
+build/assets/card-2.CNzqe8mX.png                            6.90 kB
+build/assets/CapabilityCenterPage.v5tiWKRA.js.gz            7.00 kB
+build/assets/card-3.CzSwPPtK.png                            7.09 kB
+build/assets/ArticleDetail.hGMtgu9y.js.br                   7.14 kB
+build/assets/index.CAZxguSF.js.br                           7.31 kB
+build/assets/ChannelPreviewDrawer.B8Ng0aBl.js.br            7.90 kB
+build/assets/ArticleDetail.hGMtgu9y.js.gz                   8.02 kB
+build/assets/index.CAZxguSF.js.gz                           8.14 kB
+build/assets/ChannelPreviewDrawer.B8Ng0aBl.js.gz            8.81 kB
+build/assets/forms.qmbkfXD9.js.br                          10.00 kB
+build/assets/validation.Tod-Y2QJ.js.br                     10.83 kB
+build/assets/forms.qmbkfXD9.js.gz                          10.92 kB
+build/assets/validation.Tod-Y2QJ.js.gz                     12.19 kB
+build/assets/KnowledgeSquare.KxaZvKLI.js.br                12.34 kB
+build/assets/fonts/roboto-mono-latin-700-normal.woff2      12.74 kB
+build/assets/fonts/roboto-mono-latin-400-normal.woff2      12.76 kB
+build/assets/space-department-dark.mlGKp61T.png            13.13 kB
+build/assets/space-joined-dark.DF5Vr_PW.png                13.37 kB
+build/assets/KnowledgeSquare.KxaZvKLI.js.gz                13.71 kB
+build/assets/space-created-dark.oWM-xMsx.png               13.81 kB
+build/assets/fonts/roboto-mono-latin-400-italic.woff2      14.05 kB
+build/assets/index.BKAByzBE.js.br                          15.03 kB
+build/assets/http-client.BXimLBzJ.js.br                    16.81 kB
+build/assets/index.BKAByzBE.js.gz                          16.93 kB
+build/assets/i18n.BeMYoFw_.js.br                           17.06 kB
+build/assets/http-client.BXimLBzJ.js.gz                    18.54 kB
+build/assets/i18n.BeMYoFw_.js.gz                           18.98 kB
+build/assets/ChannelSettingsPage.B4N1DdCS.js.br            19.86 kB
+build/assets/index-599aeaf7.5syNRaSk.js.br                 20.94 kB
+build/assets/ChannelSettingsPage.B4N1DdCS.js.gz            22.79 kB
+build/assets/index.0PGqp-k4.js.br                          23.49 kB
+build/assets/index-599aeaf7.5syNRaSk.js.gz                 23.96 kB
+build/assets/index.0PGqp-k4.js.gz                          26.59 kB
+build/assets/tanstack-vendor.Ca40gGGD.js.br                27.00 kB
+build/assets/index.BogriA8u.js.br                          27.66 kB
+build/assets/empty.BfalFhxw.js.br                          27.77 kB
+build/assets/radix-ui.DPVaM1AK.js.br                       28.36 kB
+build/assets/SettingsPage.BxsbDSNK.js.br                   29.25 kB
+build/assets/explore.CE14Cb2a.js.br                        29.36 kB
+build/assets/tanstack-vendor.Ca40gGGD.js.gz                30.30 kB
+build/assets/index.BogriA8u.js.gz                          31.24 kB
+build/assets/empty.BfalFhxw.js.gz                          31.29 kB
+build/assets/framer-motion.BSH1hrz7.js.br                  31.99 kB
+build/assets/radix-ui.DPVaM1AK.js.gz                       33.09 kB
+build/assets/explore.CE14Cb2a.js.gz                        33.18 kB
+build/assets/SettingsPage.BxsbDSNK.js.gz                   33.84 kB
+build/assets/framer-motion.BSH1hrz7.js.gz                  35.89 kB
+build/assets/markdown_highlight.D2SSncNs.js.br             36.64 kB
+build/assets/markdown_highlight.D2SSncNs.js.gz             46.32 kB
+build/assets/main.p-R3-sSU.css.br                          51.14 kB
+build/assets/index.BmWDZk7Y.js.br                          61.82 kB
+build/assets/math-katex.h0MIs_-B.js.br                     62.86 kB
+build/assets/main.p-R3-sSU.css.gz                          66.44 kB
+build/assets/index.BmWDZk7Y.js.gz                          75.34 kB
+build/assets/math-katex.h0MIs_-B.js.gz                     76.28 kB
+build/assets/index.n3Y0qbUh.js.br                          95.21 kB
+build/assets/DocxViewer.Yk06__vy.js.br                    103.67 kB
+build/assets/XlsxViewer.CrVVrajt.js.br                    104.30 kB
+build/assets/fonts/Inter-Regular.woff2                    108.49 kB
+build/assets/fonts/Inter-Bold.woff2                       111.04 kB
+build/assets/fonts/Inter-SemiBold.woff2                   111.59 kB
+build/assets/pdf.cSXbuH-I.js.br                           113.69 kB
+build/assets/fonts/Inter-Italic.woff2                     114.58 kB
+build/assets/fonts/Inter-SemiBoldItalic.woff2             118.22 kB
+build/assets/fonts/Inter-BoldItalic.woff2                 118.39 kB
+build/assets/XlsxViewer.CrVVrajt.js.gz                    123.67 kB
+build/assets/index.n3Y0qbUh.js.gz                         123.94 kB
+build/assets/DocxViewer.Yk06__vy.js.gz                    124.82 kB
+build/assets/pdf.cSXbuH-I.js.gz                           134.65 kB
+build/assets/wechat-copy-link-guide.B1Rbjn8T.png          150.18 kB
+build/assets/xlsx-populate.B32HjYBb.js.br                 162.81 kB
+build/assets/locales.BNax28vT.js.br                       179.96 kB
+build/assets/Artifacts.BLjGG7pu.js.br                     193.97 kB
+build/assets/xlsx-populate.B32HjYBb.js.gz                 196.01 kB
+build/assets/locales.BNax28vT.js.gz                       246.88 kB
+build/assets/Artifacts.BLjGG7pu.js.gz                     251.93 kB
+build/assets/main.vppXZTcM.js.br                          273.71 kB
+build/assets/vendor.CvyP2ErL.js.br                        305.06 kB
+build/assets/main.vppXZTcM.js.gz                          351.19 kB
+build/assets/vendor.CvyP2ErL.js.gz                        382.31 kB
+build/assets/index.DZ2-lWIv.css                             0.45 kB │ gzip:   0.25 kB
+build/assets/SquareBanner.DJZS2G-M.css                      0.87 kB │ gzip:   0.35 kB
+build/assets/ArticleDetail.rxsQXcPY.css                     1.42 kB │ gzip:   0.41 kB
+build/assets/PermissionDraftPanel.Dbs9HqmP.css              1.43 kB │ gzip:   0.47 kB
+build/assets/ModuleHome.LscSqwLG.css                        2.31 kB │ gzip:   0.78 kB
+build/assets/ChannelPreviewDrawer.CK30RTg_.css              4.27 kB │ gzip:   1.34 kB
+build/assets/index.DwX-M1K0.css                             5.51 kB │ gzip:   1.72 kB
+build/assets/KnowledgeSquare.D5oC03Qe.css                  11.46 kB │ gzip:   2.40 kB
+build/assets/index.CaJwu1DX.css                            20.65 kB │ gzip:   2.85 kB
+build/assets/main.p-R3-sSU.css                            420.51 kB │ gzip:  67.13 kB
+build/assets/headlessui.Bo_GPWbN.js                         0.03 kB │ gzip:   0.05 kB
+build/assets/SquareBanner.module.wV_Vn_vJ.js                0.14 kB │ gzip:   0.10 kB
+build/assets/SendIcon.wrzH5feo.js                           0.22 kB │ gzip:   0.19 kB
+build/assets/WorkbenchMenuButton.CVhnvXsD.js                0.25 kB │ gzip:   0.22 kB
+build/assets/useSendInputMethod.CU4smpVh.js                 0.27 kB │ gzip:   0.21 kB
+build/assets/SkillCenterPage.C7xeUS0i.js                    0.36 kB │ gzip:   0.28 kB
+build/assets/ChatEmptyState.CaX-PUfp.js                     0.57 kB │ gzip:   0.39 kB
+build/assets/base-80a1f760.B_tY7IQd.js                      0.62 kB │ gzip:   0.29 kB
+build/assets/AppSearchBar.BOCBuv7p.js                       0.87 kB │ gzip:   0.53 kB
+build/assets/index.BumHvkL1.js                              0.96 kB │ gzip:   0.55 kB
+build/assets/ModuleHome.Chgm_Lq9.js                         0.99 kB │ gzip:   0.58 kB
+build/assets/MarkdownLite.D2cw_gNX.js                       1.07 kB │ gzip:   0.62 kB
+build/assets/MediaPlaybackPage.BndfdM-c.js                  1.20 kB │ gzip:   0.66 kB
+build/assets/ChannelSquarePane.BS1VM5p-.js                  1.34 kB │ gzip:   0.74 kB
+build/assets/apiStatusError.CZFme96t.js                     1.37 kB │ gzip:   0.58 kB
+build/assets/CopyShareLinkButton.Dm4MnXQi.js                1.47 kB │ gzip:   0.83 kB
+build/assets/WebView.DeJi5lNY.js                            1.76 kB │ gzip:   1.04 kB
+build/assets/KnowledgeSquarePane.9p9gpb42.js                1.78 kB │ gzip:   0.92 kB
+build/assets/virtualization.BblZrgM3.js                     1.82 kB │ gzip:   0.92 kB
+build/assets/SquareBanner.Dqh_RG27.js                       1.85 kB │ gzip:   0.94 kB
+build/assets/AppChatEntry.f5_M-6wP.js                       2.13 kB │ gzip:   1.11 kB
+build/assets/share.D8QGe_Tv.js                              2.16 kB │ gzip:   1.14 kB
+build/assets/index.hc5ALRl6.js                              2.83 kB │ gzip:   1.40 kB
+build/assets/Modal.InTUaN8i.js                              3.12 kB │ gzip:   1.38 kB
+build/assets/index.C6RbslR5.js                              3.13 kB │ gzip:   1.49 kB
+build/assets/utilities.BvDJPxId.js                          3.21 kB │ gzip:   1.39 kB
+build/assets/CloudWorkbenches.BpYq5YiN.js                   3.34 kB │ gzip:   1.64 kB
+build/assets/SubscriptionSetupGuide.BWPVDuc6.js             3.39 kB │ gzip:   1.58 kB
+build/assets/useSurfaceModel.zJ4NTN4e.js                    3.64 kB │ gzip:   1.73 kB
+build/assets/SquarePage.CA9czIy4.js                         4.41 kB │ gzip:   1.76 kB
+build/assets/channels.C6pwBPbb.js                           4.48 kB │ gzip:   1.52 kB
+build/assets/SkillSquarePane.N-z-W-kv.js                    5.06 kB │ gzip:   2.03 kB
+build/assets/useArticleList.DV8RhbIf.js                     5.68 kB │ gzip:   2.44 kB
+build/assets/ArticlePage.D3P3uRX9.js                        6.80 kB │ gzip:   2.80 kB
+build/assets/markdown-processing.-7T9TpcM.js                7.07 kB │ gzip:   2.66 kB
+build/assets/BishengApps.i3RcoRKz.js                        8.10 kB │ gzip:   3.24 kB
+build/assets/routing.BpYyzGxC.js                            8.79 kB │ gzip:   3.48 kB
+build/assets/KnowledgeFileArtwork.DkfnBopF.js               8.82 kB │ gzip:   3.32 kB
+build/assets/personalTokenEntry.DwPP8VDx.js                10.27 kB │ gzip:   3.12 kB
+build/assets/index.CybLltbI.js                             11.33 kB │ gzip:   3.74 kB
+build/assets/index.DUNI8pfb.js                             13.38 kB │ gzip:   4.54 kB
+build/assets/SkillDetails.C_rWuE6E.js                      13.41 kB │ gzip:   4.34 kB
+build/assets/PermissionDraftPanel.C6DmO7Gw.js              13.43 kB │ gzip:   4.49 kB
+build/assets/security-ui.BsBUPlnz.js                       16.48 kB │ gzip:   6.06 kB
+build/assets/KnowledgeSpaceSettingsPage.DZJtdXvE.js        17.83 kB │ gzip:   6.01 kB
+build/assets/FilePreviewPage.h-3JhZ-Y.js                   18.09 kB │ gzip:   6.25 kB
+build/assets/StandaloneChatPage.Dm8tiYOS.js                19.08 kB │ gzip:   6.46 kB
+build/assets/consoleHook-59e792cb.CEAc6sEa.js              19.68 kB │ gzip:   6.01 kB
+build/assets/SubjectSearchUserGroup.EBlxrxwl.js            20.02 kB │ gzip:   6.33 kB
+build/assets/CapabilityCenterPage.v5tiWKRA.js              21.75 kB │ gzip:   7.01 kB
+build/assets/date-utils.D3Kut1kB.js                        22.30 kB │ gzip:   6.53 kB
+build/assets/ArticleDetail.hGMtgu9y.js                     24.41 kB │ gzip:   8.03 kB
+build/assets/ChannelPreviewDrawer.B8Ng0aBl.js              25.55 kB │ gzip:   8.82 kB
+build/assets/index.CAZxguSF.js                             27.10 kB │ gzip:   8.16 kB
+build/assets/forms.qmbkfXD9.js                             30.86 kB │ gzip:  10.92 kB
+build/assets/KnowledgeSquare.KxaZvKLI.js                   43.43 kB │ gzip:  13.74 kB
+build/assets/http-client.BXimLBzJ.js                       50.83 kB │ gzip:  18.57 kB
+build/assets/validation.Tod-Y2QJ.js                        54.31 kB │ gzip:  12.21 kB
+build/assets/index.BKAByzBE.js                             58.86 kB │ gzip:  16.98 kB
+build/assets/i18n.BeMYoFw_.js                              62.13 kB │ gzip:  19.01 kB
+build/assets/ChannelSettingsPage.B4N1DdCS.js               81.65 kB │ gzip:  22.83 kB
+build/assets/index.BogriA8u.js                             91.29 kB │ gzip:  31.27 kB
+build/assets/empty.BfalFhxw.js                            107.10 kB │ gzip:  31.40 kB
+build/assets/explore.CE14Cb2a.js                          108.75 kB │ gzip:  33.22 kB
+build/assets/framer-motion.BSH1hrz7.js                    113.57 kB │ gzip:  36.00 kB
+build/assets/radix-ui.DPVaM1AK.js                         117.41 kB │ gzip:  33.17 kB
+build/assets/tanstack-vendor.Ca40gGGD.js                  118.15 kB │ gzip:  30.46 kB
+build/assets/SettingsPage.BxsbDSNK.js                     131.08 kB │ gzip:  33.97 kB
+build/assets/index-599aeaf7.5syNRaSk.js                   145.02 kB │ gzip:  24.88 kB
+build/assets/markdown_highlight.D2SSncNs.js               154.49 kB │ gzip:  46.52 kB
+build/assets/index.0PGqp-k4.js                            163.28 kB │ gzip:  27.54 kB
+build/assets/math-katex.h0MIs_-B.js                       262.39 kB │ gzip:  76.77 kB
+build/assets/index.BmWDZk7Y.js                            266.62 kB │ gzip:  75.54 kB
+build/assets/XlsxViewer.CrVVrajt.js                       370.62 kB │ gzip: 123.93 kB
+build/assets/index.n3Y0qbUh.js                            398.93 kB │ gzip: 124.27 kB
+build/assets/pdf.cSXbuH-I.js                              481.43 kB │ gzip: 135.13 kB
+build/assets/DocxViewer.Yk06__vy.js                       500.07 kB │ gzip: 125.95 kB
+build/assets/xlsx-populate.B32HjYBb.js                    641.89 kB │ gzip: 196.77 kB
+build/assets/Artifacts.BLjGG7pu.js                        835.12 kB │ gzip: 252.40 kB
+build/assets/locales.BNax28vT.js                          873.26 kB │ gzip: 247.33 kB
+build/assets/main.vppXZTcM.js                           1,161.75 kB │ gzip: 351.82 kB
+build/assets/vendor.CvyP2ErL.js                         1,294.68 kB │ gzip: 383.28 kB
+[vite-plugin-static-copy] Copied 172 items.
+ℹ
+PWA v0.21.2
+mode      generateSW
+precache  100 entries (14203.63 KiB)
+files generated
+  build/sw.js
+  build/workbox-9c191d2f.js
+
+ WARN  warnings
+  One of the glob patterns doesn't match any files. Please remove or fix the following: {
+  "globDirectory": "/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/client/build",
+  "globPattern": "assets/favicon*.png",
+  "globIgnores": [
+    "images/**/*",
+    "**/*.map",
+    "index.html",
+    "sw.js",
+    "workbox-*.js"
+  ]
+}
+  One of the glob patterns doesn't match any files. Please remove or fix the following: {
+  "globDirectory": "/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/client/build",
+  "globPattern": "assets/icon-*.png",
+  "globIgnores": [
+    "images/**/*",
+    "**/*.map",
+    "index.html",
+    "sw.js",
+    "workbox-*.js"
+  ]
+}
+  One of the glob patterns doesn't match any files. Please remove or fix the following: {
+  "globDirectory": "/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/client/build",
+  "globPattern": "assets/apple-touch-icon*.png",
+  "globIgnores": [
+    "images/**/*",
+    "**/*.map",
+    "index.html",
+    "sw.js",
+    "workbox-*.js"
+  ]
+}
+  One of the glob patterns doesn't match any files. Please remove or fix the following: {
+  "globDirectory": "/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/client/build",
+  "globPattern": "assets/maskable-icon.png",
+  "globIgnores": [
+    "images/**/*",
+    "**/*.map",
+    "index.html",
+    "sw.js",
+    "workbox-*.js"
+  ]
+}
+
+
+build/assets/huggingface.svg.gz      14.48 kB
+build/assets/huggingface.svg.br      11.26 kB
+ℹ ✓ built in 38.62s
+

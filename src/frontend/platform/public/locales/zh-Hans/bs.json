@@ -4956,5 +4956,13 @@
     "localLogoutUnconfirmed": "本地已退出，服务端撤销未确认",
     "retry": "重试",
     "loading": "正在恢复登录状态…"
+  },
+  "assistantRuntime": {
+    "skills": "技能",
+    "selectSkills": "请选择技能",
+    "personalSkill": "个人技能",
+    "sharedSkill": "共享技能",
+    "skillsHelp": "可选择 Word、Excel、PPT 等技能。技能脚本和上传原件只读，修改后请另存新文件；代码执行器会自动绑定，交付文件显示为卡片。",
+    "upload": "上传附件"
   }
 }

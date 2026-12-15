@@ -46,7 +46,8 @@ def test_first_llm_fills_every_llm_setting_including_later_ones():
     assistant = AssistantLLMConfig()
     fill_empty_slots(ConfigKeyEnum.ASSISTANT_LLM, assistant, LLM)
     assert assistant.auto_llm.model_id == 1
-    assert assistant.llm_list[0].model_id == 1
+    assert assistant.llm_list == []
+    assert "assistant_llm.llm_list" not in {slot.id for slot in SLOTS}
 
 
 def test_defaults_point_into_the_configured_model_list():
