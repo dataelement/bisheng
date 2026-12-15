@@ -62,6 +62,16 @@ class RedactionHit:
 class RedactionResult:
     text: str
     hits: tuple[RedactionHit, ...]
+    exempt_spans: tuple[tuple[int, int], ...] = ()
+
+    def audit_context(self, original: str) -> str:
+        if not self.exempt_spans or not self.hits:
+            return original
+        # Exemptions permit model delivery only. Preserve offsets for neighboring audit hits.
+        chars = list(original)
+        for start, end in self.exempt_spans:
+            chars[start:end] = ["*"] * (end - start)
+        return "".join(chars)
 
     @property
     def blocked(self) -> bool:
@@ -95,13 +105,12 @@ class TurnRedaction:
 
         deadline = monotonic() + timeout
         hits = []
-        if (
-            kind in self._actions
-            and text
-            and secret_value(text)
-            and (not self._exemptions or exemption_digest(self._key, text) not in self._exemptions)
-        ):
-            hits.append(RedactionHit(kind, self._actions[kind], 0, len(text)))
+        exempt_spans = []
+        if kind in self._actions and text and secret_value(text):
+            if self._exemptions and exemption_digest(self._key, text) in self._exemptions:
+                exempt_spans.append((0, len(text)))
+            else:
+                hits.append(RedactionHit(kind, self._actions[kind], 0, len(text)))
         for rule in self._rules:
             remaining = deadline - monotonic()
             if remaining <= 0:
@@ -119,6 +128,7 @@ class TurnRedaction:
                 if start == end or (rule.validate and not rule.validate(value)):
                     continue
                 if self._exemptions and exemption_digest(self._key, value) in self._exemptions:
+                    exempt_spans.append((start, end))
                     continue
                 hits.append(RedactionHit(rule.kind, rule.action, start, end))
 
@@ -187,7 +197,7 @@ class TurnRedaction:
             parts.append(self._remember(hit.kind, value) if hit.action == RedactionAction.MASK else value)
             offset = hit.end
         parts.append(text[offset:])
-        result = RedactionResult("".join(parts), tuple(selected))
+        result = RedactionResult("".join(parts), tuple(selected), tuple(exempt_spans))
         self._cache[cache_key] = result
         return result
 

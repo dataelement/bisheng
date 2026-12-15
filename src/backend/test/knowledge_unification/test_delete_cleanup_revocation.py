@@ -7,7 +7,7 @@ import pytest
 import sqlalchemy as sa
 
 from bisheng.common.errcode.permission import PermissionPublishNotReadyError, PermissionVersionConflictError
-from bisheng.core.context.tenant import bypass_tenant_filter, tenant_execution_scope
+from bisheng.core.context.tenant import bypass_tenant_filter, management_tenant_scope, tenant_execution_scope
 from bisheng.permission.application.control_state import SqlGrantMutationState
 from bisheng.permission.application.deleted_resource_cleanup import DeletedResourceCleanup
 from bisheng.permission.application.identity import PermissionActor
@@ -40,7 +40,7 @@ application, context, db, deletion_tenant, service, projection_runtime = (
 
 
 @pytest.fixture
-async def deleted(context, projection_runtime, monkeypatch):
+async def deleted(context, projection_runtime, monkeypatch, request):
     runtime, transport = projection_runtime.runtime, projection_runtime.transport
     target = VerifiedPermissionTarget.from_business_service(
         tenant_id=101,
@@ -102,7 +102,7 @@ async def deleted(context, projection_runtime, monkeypatch):
     # Admission is covered by the SA lifecycle tests; retain actual SQL source
     # mutations, visibility compilation, projection journals and version CAS.
     monkeypatch.setattr(runtime, "build_grant_context", grant_context)
-    actor = PermissionActor(subject_type="service_account", subject_id=2, tenant_id=101)
+    actor = getattr(request, "param", PermissionActor(subject_type="service_account", subject_id=2, tenant_id=101))
     await runtime.mutate_grants(
         actor=actor,
         target=target,
@@ -305,6 +305,28 @@ async def test_ambiguous_successor_does_not_authorize_purge(deleted, context):
     with pytest.raises(PermissionVersionConflictError, match="incomplete or ambiguous"):
         await deleted.run()
     assert deleted.transport.writes == writes
+
+
+@pytest.mark.parametrize("deleted", [PermissionActor(user_id=3, tenant_id=1, super_admin=True)], indirect=True)
+async def test_super_admin_cleanup_requires_verified_management_scope(deleted):
+    writes = deleted.transport.writes
+    with pytest.raises(PermissionVersionConflictError, match="tenant changed"):
+        await deleted.run()
+    with management_tenant_scope(202), pytest.raises(PermissionVersionConflictError, match="tenant changed"):
+        await deleted.run()
+    with management_tenant_scope(101):
+        with bypass_tenant_filter(), pytest.raises(PermissionVersionConflictError, match="tenant changed"):
+            await deleted.run()
+        with pytest.raises(PermissionVersionConflictError, match="tenant changed"):
+            await deleted.cleanup.run(
+                actor=PermissionActor(user_id=3, tenant_id=1),
+                target=deleted.target,
+                delete_idempotency_key=deleted.original.idempotency_key,
+            )
+        assert deleted.transport.writes == writes
+        await deleted.run()
+        await deleted.run()
+    assert deleted.transport.present == {("tenant:101", "shared_with", "llm_server:1")}
 
 
 async def test_tenant_boundary_and_foreign_resource_mirrors_survive_cleanup(deleted, context):
