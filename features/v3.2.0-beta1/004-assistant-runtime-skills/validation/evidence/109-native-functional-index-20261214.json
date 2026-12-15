@@ -1,6 +1,6 @@
 {
-  "status": "OBSERVED_API_WORKER_CASES_PASS_FULL_FEATURE_ENVIRONMENT_BLOCKED",
-  "passed_unique_cases": 25,
+  "status": "OBSERVED_FUNCTIONAL_CASES_PASS_FULL_BROWSER_MATRIX_PARTIAL",
+  "passed_unique_cases": 26,
   "execution": "serial batches, historical failed attempts retained",
   "latest_relevant_results": {
     "test_retained_hidden_model_matches_collaborative_policy": {
@@ -134,6 +134,13 @@
       "evidence": "109-assistant-skill-sql-20261215.json",
       "source_commit": "727bae96afbd381c750fb3f6a8b2508580152819",
       "model_kind": "real"
+    },
+    "test_debug_lost_heartbeat_expires_files": {
+      "status": "passed",
+      "evidence": "109-stop-and-heartbeat-20261215.json",
+      "source_commit": "727bae96afbd381c750fb3f6a8b2508580152819",
+      "model_kind": "not_called",
+      "test_source_sha256": "324bd3120826d75e878fd6058fca6eb6c2112c3c7e1021520bb6432f8c86475c"
     }
   },
   "waived_this_round": [
@@ -143,16 +150,15 @@
     "real_dm8_execution"
   ],
   "full_feature_pending": [
-    "complete_browser_checklist",
-    "temporary_knowledge_upstream_originals_and_remaining_node_cases",
-    "two_node_editor_debug",
-    "current_acceptance_resource_cleanup_after_environment_recovery",
-    "remaining_channel_matrix"
+    "remaining_collaborative_edit_and_personal_skill_browser_steps",
+    "connected_canvas_and_variable_picker_browser_steps",
+    "remaining_permission_error_and_language_browser_matrix",
+    "feature_level_pre_merge_L2_review"
   ],
   "local_core_passed": 203,
-  "collected_opt_in_pytest_cases": 25,
-  "passed_standalone_probes": 2,
-  "current_backend_source_commit": "727bae96afbd381c750fb3f6a8b2508580152819",
+  "collected_opt_in_pytest_cases": 26,
+  "passed_standalone_probes": 3,
+  "current_backend_source_commit": "fa005c33220542cea3d418a1184ceb9999b6da9c",
   "source_policy": "Each result keeps its actual source and real/stub model environment; no all-green full rerun or full-feature pass claimed",
   "standalone_probes": {
     "public_guest_first_turn": {
@@ -164,22 +170,54 @@
       "status": "passed",
       "source_commit": "727bae96afbd381c750fb3f6a8b2508580152819",
       "evidence": "109-native-continuation-workflow-openapi-20261214.json"
+    },
+    "workflow_temp_knowledge": {
+      "status": "passed",
+      "source_commit": "727bae96afbd381c750fb3f6a8b2508580152819",
+      "evidence": "109-recovered-temp-knowledge-20261215.json",
+      "model_kind": "real"
     }
   },
-  "latest_patch_targeted_local_passed": 6,
-  "latest_cleanup_evidence": "109-environment-space-blocker-20261215.json",
+  "latest_patch_targeted_local_passed": 22,
+  "latest_cleanup_evidence": "109-continued-final-audit-20261215.json",
   "passed_cases_by_environment": {
-    "real_configuration_profile": 24,
+    "real_configuration_profile": 25,
     "deterministic_batch_stub": 1
   },
-  "current_frontend_source_commit": "8391664fa352cf21524c8c388a7a3dc83956388b",
+  "current_frontend_source_commit": "3b02efc1c44d39aae4f19ee35612b957432d7122",
   "single_evaluation_attempts_evidence": "109-evaluation-single-20261214.json",
-  "latest_ui_evidence": "109-assistant-ui-continuation-20261215.json",
-  "latest_client_patch_local_passed": 12,
+  "latest_ui_evidence": "109-runtime-fixes-20261215.json",
+  "latest_client_patch_local_passed": 22,
   "batch_stub_contract_unit_passed": 6,
   "latest_environment_incident_evidence": "109-environment-space-blocker-20261215.json",
-  "latest_cleanup_status": "Not completed; APIs unavailable after root disk exhaustion; previous successful audit remains historical",
+  "latest_cleanup_status": "137 closed; pending/errors/objects 0; original app/model configurations restored; temporary UI, stub and owner token absent",
   "latest_shared_frontend_local_passed": 24,
   "external_model_overload_policy": "Ignored per user; prior failures retained but not a current feature blocker",
-  "previous_successful_cleanup_evidence": "109-batch-client-final-audit-20261214.json"
+  "previous_successful_cleanup_evidence": "109-batch-client-final-audit-20261214.json",
+  "platform_artifact_source_commit": "a36a6dd4146ff18ebaa802b27dbc94279e7e6535",
+  "environment_blocked": false,
+  "latest_environment_recovery_evidence": "109-space-recovery-20261215.json",
+  "latest_deployment_evidence": "109-continued-deployment-final-20261215.json",
+  "latest_report": "../runtime-recovery-20261215.md",
+  "local_core_result_source_commit": "fd48cb95049033355738aa362a8e85598171a3db",
+  "observed_unresolved_code_defects": [],
+  "untested_boundaries": [
+    "native_OS_file_picker",
+    "Japanese_live_UI_disabled_by_existing_runtime_configuration",
+    "single_evaluation_and_final_optimization_success_affected_by_ignored_model_overload"
+  ],
+  "targeted_local_groups": {
+    "stop_control": 4,
+    "default_model_selector_and_parameter": 6,
+    "runtime_api_with_cookie_prefix": 16,
+    "client_next_turn_upload_and_lifecycle": 22,
+    "note": "Different groups, sources and overlapping scope; do not sum as one run."
+  },
+  "manual_evidence": {
+    "temporary_knowledge": "109-recovered-temp-knowledge-20261215.json",
+    "two_node_debug": "109-two-node-ui-20261215.json",
+    "model_settings": "109-model-settings-ui-20261215.json",
+    "public_browsers": "109-public-browser-20261215.json",
+    "formal_multiturn_stub": "109-client-multiturn-stub-20261215.json"
+  }
 }

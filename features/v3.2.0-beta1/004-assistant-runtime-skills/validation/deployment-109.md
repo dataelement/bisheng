@@ -2,7 +2,7 @@
 
 用户于 2026-12-11 授权在 192.168.106.109 的 /opt/server/bisheng-zgq 部署最新代码并真实验收。SSH 凭据不写入仓库。
 
-**当前状态（2026-12-15）**：后端仍为 727bae96afbd381c750fb3f6a8b2508580152819，四角色镜像和沙箱接线未变；正式前端为 8391664fa352cf21524c8c388a7a3dc83956388b / sha256:f1b1cfc04e2813468f42b0e4f1d3e7e8a43fece1ce64002d543a89f6a20174a0。六项新增助手集成测试通过，两个界面修复已部署。109 根盘已耗尽，MinIO 上传及 Redis 快照失败，完整验收和本轮资源清理受阻；此前 110 个工作区清零仅是上一轮结果。临时验收前端已移除，正式前端保留；未迁移运行中的 MinIO、未删除新发现的其他业务临时文件。完整 Feature 保持 PARTIAL，模型过载忽略，质量、既有 Calc 和本轮真实 DM8 暂缓。见 [最新验收](./assistant-continuation-20261215.md) 及 [前端收据](./evidence/109-frontend-label-placeholder-20261215.json)。下文旧版本、空间及健康记录为历史过程。
+**当前状态（2026-12-15）**：后端四角色为 fa005c33220542cea3d418a1184ceb9999b6da9c / sha256:9f91c7929ec1c46d8547c374589c21b2c31e99c573668ccb15db25ac0e84b829，保留原服务配置及沙箱接线；正式前端为 3b02efc1c44d39aae4f19ee35612b957432d7122 / sha256:403f9dbde875936c5344b6f122c60c72e607cc30448b620955d86c0e829eb245，Platform 产物保持 a36a6dd414。三个 API 和正式页面均 200，Worker 执行进程存在，最新镜像已写入本任务 deploy-records 中的 deploy.compose.json。根盘故障已恢复，137 个工作区全部关闭、对象清零，Root/Office 指纹未变；本轮临时前端、假模型、远端临时令牌已确认不存在。历史 DM 数据保留原软链接，未迁移运行中的 MinIO、未删除另列的 xpie 文件。26 项用例分批观察和 3 个探针已有通过证据；补充页面与 L2 仍未完成。详见 [恢复后验收](./runtime-recovery-20261215.md) 和 [最终部署收据](./evidence/109-continued-deployment-final-20261215.json)。下文为历史过程。
 
 ## 部署前核对
 

@@ -184,7 +184,7 @@ WebSocket 开放 API 保留的历史中，旧工具读写结果只作文字事�
 
 配置写入：助手更新请求新增可选 `skill_ids`，省略保留、空列表清空；响应返回服务端生成的绑定摘要。新增 ID 验证当前编辑者候选，未变引用允许保留他人的个人技能。工作流节点等价使用 `skill_bindings` 与上游 `input_files` 引用；客户端不可指定个人 owner 或伪造技能类型。发布/复制路径必须通过同一验证，跨租户复制不能原样复制未授权个人技能。
 
-首次上传允许会话尚未创建：先由有权使用/调试应用的入口登记临时 context，上传回执绑定该 context 与真实主体，首次消息创建 chat_id 后在同一归属事务关联。未绑定附件不允许凭对象路径被另一会话捡走。公开入口提供 `POST /api/v3/assistant/{assistant_id}/contexts`，在既有 public_execution 准入下签发短期上传回执，并以服务器随机访客 nonce 的 HttpOnly/SameSite cookie 区分浏览器上下文；回执绑定 nonce 摘要、context、应用、执行租户和有效期，上传时请求头回执与 cookie 必须匹配。现有 public_v3 SessionSubject 是应用级兼容主体，不能单靠 operator_user_id 区分两个访客；其原对话/计费身份不变，nonce 摘要只进入文件上下文 external_subject_key。回执不授予下载权、不写进 URL/日志，也不把公开入口配置的 operator 视为文件所有者。
+首次上传允许会话尚未创建：先由有权使用/调试应用的入口登记临时 context，上传回执绑定该 context 与真实主体，首次消息创建 chat_id 后在同一归属事务关联。未绑定附件不允许凭对象路径被另一会话捡走。公开入口提供 `POST /api/v3/assistant/{assistant_id}/contexts`，在既有 public_execution 准入下签发短期上传回执，并以服务器随机访客 nonce 的 HttpOnly/SameSite cookie 区分浏览器上下文；Cookie Path 为同源根路径，覆盖直接 API 及 Client 的 /workspace 代理入口，保留按请求 scheme 设置 Secure 的策略。回执绑定 nonce 摘要、context、应用、执行租户和有效期，上传时请求头回执与 cookie 必须匹配。现有 public_v3 SessionSubject 是应用级兼容主体，不能单靠 operator_user_id 区分两个访客；其原对话/计费身份不变，nonce 摘要只进入文件上下文 external_subject_key。回执不授予下载权、不写进 URL/日志，也不把公开入口配置的 operator 视为文件所有者。
 
 AttachmentService 复用 `AttachmentIntake`、`WorkspaceAttachmentSource` 和解析状态机制，强制本次 4000/15000 内联上限，原件保持完整。`uploads/<file_id>/` 保存原件和解析视图，避免同名碰撞。图片按统一模型 vision 声明决定原图或解析文字；声明缺失按不支持图片处理，不因旧模型不在候选中而静默换模。OpenAI content 数组保留 text 与 image_url 的顺序，URL/base64 均先过大小/类型及已有下载策略，不向远端转发平台凭据。
 

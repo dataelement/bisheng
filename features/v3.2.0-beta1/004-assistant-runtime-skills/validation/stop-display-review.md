@@ -8,4 +8,4 @@ Traced both Platform Stop controls, the existing message-store close operation, 
 
 The change does not alter backend cancellation, model calls, execution leases, permissions or attachment authorization. The real pre-fix cancellation already ended with outcome=cancelled, no active run and no published files; the defect was its success-looking card. No style or new translation was introduced.
 
-Not checked: The deployed fix still needs the real Stop UI smoke test. Full Feature acceptance remains separate.
+Live follow-up passed on 7781245192: Stop during real code execution ended cancelled, restored Send, displayed the interrupted label and published no file. The single-node automatic code-tool title was also visible after a real execution. See [stop/heartbeat evidence](./evidence/109-stop-and-heartbeat-20261215.json) and [node evidence](./evidence/109-node-title-and-default-model-20261215.json). Full Feature acceptance remains separate.

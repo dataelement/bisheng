@@ -335,6 +335,43 @@ class TestAssistantRuntime:
         content = await client.get(origin + files[1]["file_url"], headers=headers["owner"])
         assert content.status_code == 200 and content.content == b"second window"
 
+    async def test_debug_lost_heartbeat_expires_files(self, live, record_property):
+        """AC-45: a lost debugger heartbeat revokes bytes across nodes after the lease and sweep window."""
+        import asyncio
+
+        profile, client, origin, headers, create_context = live
+        identifier = await create_context()
+        file = assert_resp_200(
+            await client.post(
+                f"{origin}/api/v1/assistant/runtime/contexts/{identifier}/attachments",
+                files={"file": (PREFIX + "lost-heartbeat.txt", b"heartbeat expiry fixture", "text/plain")},
+                headers=headers["owner"],
+            )
+        )
+        content = await client.get(origin + file["file_url"], headers=headers["owner"])
+        assert content.status_code == 200 and content.content == b"heartbeat expiry fixture"
+        started = asyncio.get_running_loop().time()
+        # No heartbeat or file reads during the 120-second lease plus minute sweep.
+        await asyncio.sleep(190)
+        nodes = list(dict.fromkeys([*profile["base_urls"], profile.get("api_probe_base_url", origin)]))
+        for node in nodes:
+            for suffix in ("", "/metadata"):
+                assert_resp_error(
+                    await client.get(node.rstrip("/") + file["file_url"] + suffix, headers=headers["owner"]), 10427
+                )
+        record_property(
+            "heartbeat_expiry",
+            json.dumps(
+                {
+                    "context_id": identifier,
+                    "file": file,
+                    "elapsed_seconds": asyncio.get_running_loop().time() - started,
+                    "nodes": nodes,
+                    "denied_code": 10427,
+                }
+            ),
+        )
+
     async def test_upload_racing_cross_node_close_cannot_publish_accessible_bytes(self, live):
         """AC-42, AC-44, AC-65: an upload racing close never leaves a readable file."""
         import asyncio

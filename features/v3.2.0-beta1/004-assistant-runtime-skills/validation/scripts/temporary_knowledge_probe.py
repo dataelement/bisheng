@@ -99,7 +99,17 @@ def graph(model_id, tool_id):
                         {
                             "name": "parameters",
                             "params": [
-                                {"key": k, "value": v} for k, v in values.items()
+                                {
+                                    "key": k,
+                                    "value": v,
+                                    **(
+                                        {"tab": "form_input"}
+                                        if key.startswith("input_")
+                                        and k == "form_input"
+                                        else {}
+                                    ),
+                                }
+                                for k, v in values.items()
                             ],
                         }
                     ],
@@ -375,6 +385,7 @@ async def probe(bootstrap):
                                 schema = frame["message"]["input_schema"]
                                 assert (
                                     schema["key"] == "form_input"
+                                    and schema["tab"] == "form_input"
                                     and len(schema["value"]) == 1
                                 )
                                 key = schema["value"][0]["key"]
