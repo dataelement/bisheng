@@ -19,6 +19,8 @@
 
    核对输出中的 `store_id`、`target_model_checksum`、`model_version`（应为 `f048-v6-app-f118-f022`）和 `needs_catalog_cutover: true`。预览不写任何数据。
 
+   默认预览和执行均不扫描全 Store 的业务 tuple。若环境尚未完成历史的部门成员上下文迁移，或需要排查持久化的 `department.subtree_member` 关系，在预览和第 5 步执行命令中显式追加 `--audit-department-context`；该审计会分页读取全 Store，发现上述关系时阻断且不删除数据，大 Store 需预留额外时间。`--verify` 仍只校验模型/Catalog，不接受此参数。
+
 5. **发布执行**：
 
    ```bash
