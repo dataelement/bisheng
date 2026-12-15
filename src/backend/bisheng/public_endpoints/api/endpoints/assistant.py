@@ -48,7 +48,7 @@ async def create_public_context(assistant_id: UUID, body: ContextCreateRequest, 
         samesite="strict",
         secure=request.url.scheme == "https",
         max_age=86400,
-        path="/api/v3/assistant",
+        path="/",  # Client API requests may be proxied through /workspace.
     )
     return resp_200(receipt.model_dump())
 

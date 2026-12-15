@@ -62,7 +62,10 @@ async def test_browser_routes_upload_range_and_close(application, runtime_contex
             await client.get(file["file_url"])
 
 
-async def test_public_http_cookie_and_receipt_are_required_together(application, runtime_context, monkeypatch):
+@pytest.mark.parametrize("proxy_prefix", ["", "/workspace"])
+async def test_public_http_cookie_and_receipt_are_required_together(
+    application, runtime_context, monkeypatch, proxy_prefix
+):
     from contextlib import asynccontextmanager
     from uuid import UUID
 
@@ -83,10 +86,13 @@ async def test_public_http_cookie_and_receipt_are_required_together(application,
     monkeypatch.setattr(transport, "public_execution", execution)
     monkeypatch.setattr(transport, "AssistantRuntimeApplication", lambda **_: application)
     monkeypatch.setattr(transport.AttachmentService, "current_maximum_bytes", AsyncMock(return_value=50))
-    app = FastAPI()
-    app.include_router(transport.router, prefix="/api/v3")
+    backend = FastAPI()
+    backend.include_router(transport.router, prefix="/api/v3")
+    app = FastAPI() if proxy_prefix else backend
+    if proxy_prefix:
+        app.mount(proxy_prefix, backend)
     async with AsyncClient(transport=ASGITransport(app), base_url="http://test") as client:
-        prefix = f"/api/v3/assistant/{identifier}/contexts"
+        prefix = f"{proxy_prefix}/api/v3/assistant/{identifier}/contexts"
         issued = await client.post(prefix, json={"assistant_id": identifier})
         assert "HttpOnly" in issued.headers["set-cookie"] and "SameSite=strict" in issued.headers["set-cookie"]
         receipt = issued.json()["data"]
