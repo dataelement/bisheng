@@ -61,6 +61,29 @@ class DockerExecutor:
             "execution_trust_model": "trusted-code",
         }
 
+    def resolve_profile(self, operation):
+        profile = dict(operation["payload"]["profile"])
+        runner = self._runner(operation)
+        for role in ("runtime", "preparer"):
+            reference = profile[role + "_image"]
+            identity = runner.ensure_image(
+                reference,
+                platform=profile["platform"],
+                expected_id=profile.get(role + "_image_id"),
+                role=role,
+            )
+            image = self.docker.inspect_image(identity)
+            repository = reference.split("@", 1)[0]
+            if ":" in repository.rsplit("/", 1)[-1]:
+                repository = repository.rsplit(":", 1)[0]
+            frozen = next(
+                (ref for ref in image.get("RepoDigests", []) if ref.split("@", 1)[0] == repository),
+                identity,
+            )
+            profile[role + "_image"] = reference if "@sha256:" in reference else frozen
+            profile[role + "_image_id"] = identity
+        return profile
+
     def prepare(self, operation):
         body = operation["payload"]
         runner = self._runner(operation)

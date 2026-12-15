@@ -75,7 +75,7 @@ def prepare_image(config, platform, docker, operation, *, checkpoint, report):
             base = docker.inspect_image(reference)
     if base.get("Os", "linux") + "/" + base.get("Architecture", "") != body["platform"]:
         raise ExecutionError("legacy_base_platform_mismatch", image_role="base", image_ref=reference)
-    if profile and base.get("Id") != profile.get("runtime_image_id"):
+    if profile.get("runtime_image_id") and base.get("Id") != profile["runtime_image_id"]:
         raise ExecutionError("runtime_image_identity_mismatch")
     if not base.get("Id", "").startswith("sha256:"):
         raise ExecutionError("image_identity_unavailable")

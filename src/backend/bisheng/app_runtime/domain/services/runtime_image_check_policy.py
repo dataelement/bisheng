@@ -42,7 +42,19 @@ def frozen_targets(operation, node):
         )
     if preparing and mode == "source-image":
         targets.append({"role": "assembler", "reference": capabilities.get("assembler_image", ""), "image_id": ""})
-    if any(not isinstance(t["reference"], str) or not _IMAGE.fullmatch(t["reference"]) for t in targets):
+    if any(
+        not isinstance(t["reference"], str)
+        or not (
+            _IMAGE.fullmatch(t["reference"])
+            or (
+                preparing
+                and t["role"] in {"runtime", "preparer"}
+                and not t["image_id"]
+                and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9./:_-]*:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}", t["reference"])
+            )
+        )
+        for t in targets
+    ):
         raise RuntimeConflict("image_check_frozen_reference_invalid")
     return targets
 

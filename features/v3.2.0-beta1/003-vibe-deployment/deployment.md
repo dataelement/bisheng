@@ -10,7 +10,7 @@
 bash docker/install.sh
 ```
 
-无需宿主隔离 Python、systemd、descriptor、catalog 文件或外置清单挂载。安装器读取 backend 内置的本架构镜像列表并准备材料，API 在迁移后自动登记三语言环境；内部密钥沿用标准安装器生成和持久化流程。直接手写 `docker run backend` 仍需提供其依赖服务、密钥、配置和持久化目录。
+无需宿主隔离 Python、systemd、descriptor、catalog 文件或外置清单挂载。API 在迁移后从五个镜像环境变量登记默认模板；实际构建时按节点架构取得镜像并记录身份；内部密钥沿用标准安装器生成和持久化流程。直接手写 `docker run backend` 仍需提供其依赖服务、密钥、配置和持久化目录。
 
 Helm 使用正式发行的 `bisheng-0.3.0.tgz` 和真实集群参数，按 [标准手册](../../../docker/helm/bisheng/README.md) 安装。保留 CNI/CSI、NetworkPolicy、Admission、拉取凭据等原要求；不再创建 official-catalog ConfigMap。离线包包含默认环境所需目标架构镜像；应用额外 Python/npm 依赖仍须提前准备，断网不会自动生成缺失材料。
 
@@ -21,10 +21,12 @@ Helm 使用正式发行的 `bisheng-0.3.0.tgz` 和真实集群参数，按 [标�
 3. 不执行旧 `host_isolation --remove`：它会停止托管应用。原规则先保留，是否调整由运维审查，仅处理工具自有规则。业务镜像不停止 systemd、不改 iptables/nftables。
 4. 在同一维护窗口先换成配套新 runtime-manager/egress-proxy，再更新 backend/worker/app-proxy 等控制面；最后恢复发布。旧 backend 仍消费旧报告，停 timer 后旧报告可过期，因此此窗口不承诺入口零中断。新 backend 遇旧 manager 显示 `runtime_image_upgrade_required`，不会接受新执行；原 serving 路由不因该能力标记失效。
 5. **已有 `.env` 的镜像不会自动改写。** 将全部相关 `*_IMAGE` 改成此次发布的匹配版本/架构，再运行原安装入口；不要只替换后端。保留现有 `COMPOSE_PROFILES` 与密钥。在线可保留旧 `never` 策略前提是已导入所有新旧材料，否则改为 `if-not-present`；离线保持 `never`。
-6. 查看初始化日志确认成功。系统仅补缺项，所有原默认、已有 profile、已冻结 delivery、节点、密钥、应用数据均保持原值。原默认若仍指向旧镜像，继续保留相应旧镜像/材料；切换语言默认走原超管 API，影响未来解析，不改写冻结应用。
+6. 查看初始化日志确认成功。系统默认由部署配置管理，变化供新构建使用；保留自定义导入环境默认、历史 profile、已冻结 delivery、节点、密钥和应用数据。
 7. 验证已有入口、预览、三语言构建/发布、重启、数据读写，观察超过旧报告 60 秒有效期。检查无宿主工具依赖、代理身份/声明域名拒绝仍有效，以及无权/跨租户访问仍被拒绝。按 test-cases.md 记录真实环境结果。
 
-`BISHENG_RUNTIME_CATALOG_REGISTRY` 默认 cr，可选择镜像内 dockerhub 种子；切换它仅补新环境，不将已有默认/冻结镜像自动迁移到另一个仓库。目标 Registry 的拉取身份仍由安装器/节点/K8s Secret 提供，不写进 catalog 或应用环境。
+配置五个变量：BISHENG_APP_PYTHON_IMAGE、BISHENG_APP_PYTHON_PREPARER_IMAGE、BISHENG_APP_NODE_IMAGE、BISHENG_APP_NODE_PREPARER_IMAGE、BISHENG_APP_STATIC_IMAGE。Compose 写入 .env；Helm 写入 config.appImages 同名键。支持私有仓库、多架构或目标架构 tag。所有平台进程保持一致配置。Registry 凭据仍由原安装器/节点/K8s Secret 提供。
+
+在线 if-not-present 按需拉取，已有缓存 tag 不自动更新；升级建议换新 tag。离线包直接归档这些变量对应的镜像，不运行 backend 提取 catalog。
 
 ## 回退
 
@@ -32,6 +34,8 @@ Helm 使用正式发行的 `bisheng-0.3.0.tgz` 和真实集群参数，按 [标�
 
 ## 开发与发行
 
-正式标签 CI 先完成两架构 native runtime 构建和材料验证，再把 CR/Hub 产物下载到 `src/backend/bisheng/app_runtime/data/runtime-catalog/{cr,dockerhub}`，构建 backend 时传 release/source/SHA 参数；镜像用标签记录清单 SHA。Helm 的 image-set.runtime_catalog_registry 明确选择 cr/dockerhub，打包器写入 config.runtimeCatalogRegistry，并供初始化 Job 和所有服务使用。`package_helm.py` 读取发行 image-set 中的能力和嵌入摘要，拒绝缺项/错配，Chart 本身不携带 JSON 清单。
+backend 和 runtime 镜像独立构建，不再下载/内嵌 catalog 或传入目录指纹。普通源码/Drone 构建也可通过镜像变量启用 Vibe。
 
-普通不传发行参数的源码/Drone 开发构建继续可构建基础平台；需要测试 Vibe 时，必须先在构建上下文放入真实生成的清单并使用配套执行镜像，不能将空清单开发镜像作为正式发行。正式双架构流水线仍须在 CI 中实际运行验证，本地测试不会发布或重写远端 tag。
+Helm 打包：python scripts/package_helm.py --image-set release/image-set.json --output dist/helm。image-set.app_images 包含五个变量的地址/tag，服务镜像保留原来源和合同检查。collect-images.sh 按版本和架构列入基础镜像，make-bundle.sh 保存引用和镜像归档。
+
+本次修改不代表已发布新镜像或更新 116。完整双架构、数据库和集群验收以真实运行记录为准。

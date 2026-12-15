@@ -16,3 +16,10 @@ MySQL merge/refresh 并发问题、官方基础镜像 UID/Static 模板差异、
 ## 交付检查点
 
 实现与本地验证完成，结果见 [verification.md](verification.md)，审查见 [code-review-report.md](code-review-report.md)。完整部署 QA 用例仍待执行；正式镜像尚未发布，未合并或部署。
+
+## 2026-12-15 环境变量修订
+用户确认方案并授权在 feat/3.2.0-beta1 实施；沿既有 Full SDD 更新规格、设计、测试与审查。
+- [x] 默认来源改为五个镜像环境变量，移除启动、构建和安装的 catalog 依赖。
+- [x] Docker/Kubernetes 构建时解析并持久冻结镜像身份；保留旧交付复用。
+- [x] 同步 Compose、Helm、离线打包及回归测试，保留显式高级旧格式导入。
+- [x] 完成定向验证及特性审查，见 verification-env-images-20261215.md。

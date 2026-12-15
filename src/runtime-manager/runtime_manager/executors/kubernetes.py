@@ -1488,7 +1488,20 @@ class KubernetesExecutor:
                             not isinstance(image, dict)
                             or set(image) != set(target)
                             or image["role"] != target["role"]
-                            or image["reference"] != target["reference"]
+                            or not re.fullmatch(
+                                r"[A-Za-z0-9][A-Za-z0-9./:_-]*@sha256:[a-f0-9]{64}", image.get("reference", "")
+                            )
+                            or (
+                                image["reference"] != target["reference"]
+                                and not (
+                                    target["role"] in {"runtime", "preparer"}
+                                    and not target["image_id"]
+                                    and "@sha256:" not in target["reference"]
+                                    and image["reference"].startswith(
+                                        target["reference"].rsplit(":", 1)[0] + "@sha256:"
+                                    )
+                                )
+                            )
                             or not re.fullmatch(r"sha256:[a-f0-9]{64}", image.get("image_id", ""))
                             or (target["image_id"] and image["image_id"] != target["image_id"])
                         ):
@@ -1501,6 +1514,15 @@ class KubernetesExecutor:
             if self.clock.time() >= limit:
                 raise ExecutorError("image_check_timeout")
             self.clock.sleep(min(1, limit - self.clock.time()))
+
+    def resolve_profile(self, operation):
+        profile = dict(operation["payload"]["profile"])
+        result = self._image_check(operation)
+        for image in result["images"]:
+            if image["role"] in {"runtime", "preparer"}:
+                profile[image["role"] + "_image"] = image["reference"]
+                profile[image["role"] + "_image_id"] = image["image_id"]
+        return profile
 
     def prepare(self, operation):
         if operation["kind"] != "prepare":
@@ -1525,7 +1547,8 @@ class KubernetesExecutor:
             }
         if mode not in {"bundle", "source-image"}:
             raise ExecutorError("preparation_mode_unavailable")
-        self._image_check(operation)
+        if not payload.get("profile_images_resolved"):
+            self._image_check(operation)
         document = {
             key: copy.deepcopy(payload[key]) for key in ("tenant_id", "source_artifact_id", "profile", "delivery")
         }

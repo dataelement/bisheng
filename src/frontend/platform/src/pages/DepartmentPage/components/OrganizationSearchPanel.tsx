@@ -1,6 +1,7 @@
 import { LoadingState } from "@/components/bs-icons/loading/LoadingState";
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { SearchInput, Tag } from "@bisheng/ui";
+import { Outlined } from "bisheng-icons";
 import { useTranslation } from "react-i18next";
 import { useSubjectSearch } from "@/components/bs-comp/selectComponent/useSubjectSearch";
 import { SubjectSearchStatus } from "@/components/bs-comp/selectComponent/SubjectSearchStatus";
@@ -23,8 +24,7 @@ interface OrganizationSearchPanelProps {
 
 // The 300ms debounce plus the 300ms the Loading spec allows before a spinner appears.
 const SPINNER_DELAY_MS = 600;
-// Members and departments share one grid so their columns line up.
-const ROW_GRID = "grid grid-cols-[minmax(0,5fr)_minmax(0,5fr)_minmax(0,4fr)] items-center gap-3";
+const MEMBER_PREVIEW_LIMIT = 5;
 
 type ResultOption = { key: string; content: ReactNode; className?: string; run: () => void };
 
@@ -56,6 +56,7 @@ export function OrganizationSearchPanel({
   const [locating, setLocating] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const [highlighted, setHighlighted] = useState(0);
+  const [membersExpanded, setMembersExpanded] = useState(false);
   const [showSpinner, setShowSpinner] = useState(false);
   const scopeKey = `${includeArchived}:${preferredDepartmentId ?? ""}`;
   const members = useSubjectSearch<OrganizationMemberResult>({
@@ -108,6 +109,7 @@ export function OrganizationSearchPanel({
   const resetView = () => {
     setDismissed(false);
     setHighlighted(0);
+    setMembersExpanded(false);
   };
   const clear = () => {
     searches.forEach((search) => search.changeKeyword(""));
@@ -142,8 +144,12 @@ export function OrganizationSearchPanel({
           },
         ]
       : [];
+  // Reserve room for department matches without fetching a second page on expand.
+  const collapsed =
+    !membersExpanded && departments.rows.length > 0 && members.rows.length > MEMBER_PREVIEW_LIMIT;
+  const visibleMembers = collapsed ? members.rows.slice(0, MEMBER_PREVIEW_LIMIT) : members.rows;
   const memberOptions: ResultOption[] = [
-    ...members.rows.map((row) => {
+    ...visibleMembers.map((row) => {
       const departmentLabel = [
         row.department.name,
         !row.is_primary && t("bs:organization.secondarySuffix"),
@@ -153,11 +159,11 @@ export function OrganizationSearchPanel({
         .join("");
       return {
         key: `member-${row.user_id}`,
-        className: ROW_GRID,
+        className: "flex flex-col gap-0.5",
         run: () => void handleSelect(() => onSelectMember(row)),
         content: (
           <>
-            <span className="flex min-w-0 items-center gap-1">
+            <span className="flex items-center gap-1">
               <span
                 className="truncate"
                 // Without an account, the user ID is the only way to tell namesakes apart.
@@ -170,27 +176,51 @@ export function OrganizationSearchPanel({
                   {t("bs:department.disabled")}
                 </Tag>
               )}
+              <span
+                className="ml-auto max-w-[45%] shrink-0 truncate pl-2 text-right text-body-sm text-text-2"
+                title={row.department.path}
+              >
+                {departmentLabel}
+              </span>
             </span>
-            <span className="truncate text-text-2" title={row.person_id ?? undefined}>
+            <span className="flex items-center gap-2 text-caption text-text-2">
               {row.person_id ? (
-                <MatchedName name={row.person_id} keyword={members.resultKeyword} />
+                <>
+                  <span className="shrink-0">{t("bs:accountIdentity.account")}</span>
+                  <span className="truncate" title={row.person_id}>
+                    <MatchedName name={row.person_id} keyword={members.resultKeyword} />
+                  </span>
+                </>
               ) : (
                 <span className="text-text-3">{t("bs:accountIdentity.noAccount")}</span>
               )}
-            </span>
-            <span className="truncate text-text-3" title={row.department.path}>
-              {departmentLabel}
             </span>
           </>
         ),
       };
     }),
-    ...loadMoreOption(members, "members-more"),
   ];
+  if (collapsed) {
+    memberOptions.push({
+      key: "members-expand",
+      className: "flex items-center gap-2 text-body-sm text-text-2",
+      content: (
+        <>
+          {members.rows.length < members.total
+            ? t("bs:organization.loadMore")
+            : t("bs:organization.expandMembers", { count: members.rows.length - MEMBER_PREVIEW_LIMIT })}
+          <Outlined.Down size={14} aria-hidden />
+        </>
+      ),
+      run: () => setMembersExpanded(true),
+    });
+  } else {
+    memberOptions.push(...loadMoreOption(members, "members-more"));
+  }
   const departmentOptions: ResultOption[] = [
     ...departments.rows.map((row) => ({
       key: `department-${row.id}`,
-      className: ROW_GRID,
+      className: "flex items-center justify-between gap-3",
       run: () => void handleSelect(() => onSelectDepartment(row)),
       content: (
         <>
@@ -198,7 +228,7 @@ export function OrganizationSearchPanel({
             <MatchedName name={row.name} keyword={departments.resultKeyword} />
             {row.status === "archived" && t("bs:department.archivedTag")}
           </span>
-          <span className="col-span-2 truncate text-text-3" title={row.parent_path}>
+          <span className="max-w-[45%] shrink-0 truncate text-right text-body-sm text-text-2" title={row.parent_path}>
             {row.parent_path}
           </span>
         </>
@@ -207,9 +237,17 @@ export function OrganizationSearchPanel({
     ...loadMoreOption(departments, "departments-more"),
   ];
   const groups = [
-    { label: t("bs:organization.members"), options: memberOptions, offset: 0 },
+    {
+      label: t("bs:organization.members"),
+      total: members.total,
+      context: t("bs:organization.memberDepartment"),
+      options: memberOptions,
+      offset: 0,
+    },
     {
       label: t("bs:organization.departments"),
+      total: departments.total,
+      context: t("bs:department.parentDept"),
       options: departmentOptions,
       offset: memberOptions.length,
     },
@@ -291,7 +329,7 @@ export function OrganizationSearchPanel({
             align="start"
             aria-label={t("bs:organization.searchPlaceholder")}
             aria-busy={busy}
-            className="z-popover max-h-[min(400px,var(--radix-popover-content-available-height))] w-[560px] max-w-[var(--radix-popover-content-available-width)] overscroll-contain rounded-xl border-0 bg-bg-page p-1.5 text-text-1 shadow-popup dark:border dark:border-border-base"
+            className="z-popover max-h-[min(468px,var(--radix-popover-content-available-height))] w-[376px] max-w-[var(--radix-popover-content-available-width)] overscroll-contain rounded-xl border-0 bg-bg-page p-1.5 text-text-1 shadow-popup dark:border dark:border-border-base"
             onOpenAutoFocus={(event) => event.preventDefault()}
             onCloseAutoFocus={(event) => event.preventDefault()}
             onEscapeKeyDown={(event) => event.preventDefault()}
@@ -301,16 +339,19 @@ export function OrganizationSearchPanel({
             // Keep the caret in the search box while clicking results.
             onMouseDown={(event) => event.preventDefault()}
           >
-            <div id={listId} role="listbox" className="text-control" aria-label={t("bs:organization.searchPlaceholder")}>
+            <div id={listId} role="listbox" className="space-y-3 text-control" aria-label={t("bs:organization.searchPlaceholder")}>
               {groups.map((group) => (
                 <div
                   key={group.label}
                   role="group"
                   aria-label={group.label}
-                  className="[&:not(:first-child)]:mt-2"
+                  className="space-y-1"
                 >
-                  <p aria-hidden className="select-none px-1.5 py-1 text-caption text-text-3">
-                    {group.label}
+                  <p aria-hidden className="flex select-none justify-between px-1.5 py-1 text-caption text-text-2">
+                    <span className="font-semibold">
+                      {t("bs:organization.resultGroup", { label: group.label, count: group.total })}
+                    </span>
+                    <span>{group.context}</span>
                   </p>
                   {group.options.map((option, position) => {
                     const index = group.offset + position;

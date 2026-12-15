@@ -147,14 +147,16 @@ async def wait_ready(*, runtime, catalog, timeout):
             # the initializer logs, this waiter only reports its finite timeout.
             logger.warning("Initialization readiness pending ({})", type(error).__name__)
         await asyncio.sleep(min(2, max(0, deadline - time.monotonic())))
-    raise RuntimeError("Timed out waiting for actual database/authorization/catalog initialization")
+    raise RuntimeError("Timed out waiting for actual database/authorization/runtime initialization")
 
 
 def arguments():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runtime", action="store_true")
     parser.add_argument(
-        "--catalog", default=None, help="Optional legacy override; defaults to the image-bundled catalog"
+        "--catalog",
+        default=None,
+        help="Optional legacy import directory; defaults use application image environment variables",
     )
     parser.add_argument("--allow-openfga-bootstrap", action="store_true")
     parser.add_argument("--timeout", type=int, default=600)
