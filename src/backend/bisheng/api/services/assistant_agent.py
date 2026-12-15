@@ -42,6 +42,7 @@ from bisheng.database.models.assistant import Assistant, AssistantLink
 from bisheng.knowledge.domain.models.knowledge import KnowledgeDao
 from bisheng.knowledge.domain.services.knowledge_utils import KnowledgeUtils
 from bisheng.llm.domain.services import LLMService
+from bisheng.llm.domain.services.privacy_settings import identify_privacy_question, privacy_turn
 from bisheng.llm.domain.utils import to_llm_invoke_error
 from bisheng.tool.domain.services.executor import ToolExecutor
 from bisheng_langchain.gpts.auto_optimization import (
@@ -708,7 +709,9 @@ class AssistantAgent(AssistantUtils):
 
         return get_finally_message(messages)
 
+    @privacy_turn("assistant")
     async def run(self, query, chat_history=None, callback=None):
+        identify_privacy_question(getattr(self, "chat_id", None), None, query)
         await self._require_current_source()
         await self.fake_callback(callback)
         if chat_history:
@@ -755,9 +758,11 @@ class AssistantAgent(AssistantUtils):
             await self.init_agent()
         return turn
 
+    @privacy_turn("assistant")
     async def astream(self, query, chat_history=None, callback=None):
         import asyncio
 
+        identify_privacy_question(getattr(self, "chat_id", None), None, query)
         await self._require_current_source()
         await self.fake_callback(callback)
         if chat_history:

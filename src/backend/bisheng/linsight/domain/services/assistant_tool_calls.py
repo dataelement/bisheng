@@ -29,6 +29,10 @@ def _invalid_arguments(request: ToolCallRequest) -> ToolMessage:
 
 
 async def call_assistant_tool(request: ToolCallRequest, execute):
+    from bisheng.llm.domain.services.privacy_model_call import privacy_tool_error
+
+    if error := privacy_tool_error(request.tool_call):
+        return error
     call = request.tool_call
     args = call["args"]
     if request.tool is not None and "arguments" in args:

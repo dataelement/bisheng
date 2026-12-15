@@ -2972,6 +2972,8 @@
   "com_skill_center_source_platform": "Provided by your organization",
   "com_skill_center_updated": "Updated",
   "com_skill_center_file": "Uploaded file",
+  "com_skill_center_shadowed": "Overridden by a personal skill with the same name",
+  "com_skill_recommended": "Recommended skills",
   "com_skill_center_enabled_setting": "Enable skill",
   "com_skill_center_instructions": "View instructions",
   "com_skill_center_platform_note": "This skill is provided and maintained by your organization and can be used automatically when a task needs it.",

@@ -29,6 +29,7 @@ class SkillBrief(BaseModel):
     default_checked: bool = False
     # F005: hidden from end-user pickers and always available while enabled.
     auto_enabled: bool = False
+    recommended: bool = False
     source: str
     create_time: datetime | None = None
     update_time: datetime | None = None
@@ -42,6 +43,7 @@ class SkillBrief(BaseModel):
             description=skill.description,
             enabled=bool(skill.enabled),
             default_checked=bool(skill.default_checked),
+            recommended=bool(getattr(skill, "recommended", False)),
             auto_enabled=bool(getattr(skill, "auto_enabled", False)),
             source=skill.source,
             create_time=skill.create_time,
@@ -58,6 +60,7 @@ class SkillSelectable(BaseModel):
     description: str
     # Admin-preselected: the picker starts every new conversation with it selected.
     default_checked: bool = False
+    recommended: bool = False
 
 
 class SkillRuntimeEntry(SkillSelectable):
@@ -98,6 +101,10 @@ class SkillStatusUpdate(BaseModel):
 
 class SkillDefaultCheckedUpdate(BaseModel):
     default_checked: bool
+
+
+class SkillRecommendationUpdate(BaseModel):
+    recommended: bool
 
 
 class SkillAutoEnabledUpdate(BaseModel):

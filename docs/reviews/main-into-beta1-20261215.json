@@ -1,0 +1,63 @@
+{
+  "source_main": "66a5ca7c3efaa4fa071ba20577c9c759ad79550d",
+  "initial_target": "34cebf3275d3a21ba308408885fc910455344646",
+  "main_merge_commit": "bb81e1762817f67d0d19e730567663e04701607d",
+  "concurrent_target": "e0652bf1ebb6ba51bc3fd8a8ee7e4bdec5ed4e97",
+  "release": "3.2.0-beta1",
+  "python_release": "3.2.0b1",
+  "backend_parent_comparison": {
+    "main_sha": "66a5ca7c3efaa4fa071ba20577c9c759ad79550d",
+    "target_sha": "34cebf3275d3a21ba308408885fc910455344646",
+    "main_baseline": "107 failed, 724 passed, 1 skipped, 4 warnings, 34 errors in 47.93s",
+    "merge_result": "107 failed, 803 passed, 1 skipped, 11 warnings, 34 errors in 49.30s",
+    "new_failures": [],
+    "removed_failures": [],
+    "baseline_failure_entries": 141,
+    "merge_failure_entries": 141
+  },
+  "merge_specific_backend": {
+    "passed": 43
+  },
+  "privacy_network_migration_backend": {
+    "passed": 212
+  },
+  "platform_tests": {
+    "main_integration_unique_passed": 201,
+    "privacy_ui_passed": 13
+  },
+  "client_tests": {
+    "passed": 107
+  },
+  "api_client_tests": {
+    "passed": 45
+  },
+  "helm_tests": {
+    "passed": 15
+  },
+  "types": {
+    "platform_strict_files": 1592,
+    "client_strict_files": 2100,
+    "status": "passed"
+  },
+  "scope_registry_route_methods": 1103,
+  "alembic_single_head": "f006_merge_main_privacy_heads",
+  "i18n": "no new drift; generated artifacts current",
+  "ruff_main_integration": {
+    "files": 175,
+    "new_diagnostics": 0,
+    "inherited_diagnostics": 71
+  },
+  "privacy_network_and_merge_revision_ruff": "passed",
+  "test_environment": {
+    "python": "3.11.13",
+    "node": "25.6.1",
+    "privacy_ui_node_options": "--no-experimental-webstorage",
+    "dependencies": "reuse existing locked dependencies; workspace imports point at merge checkout"
+  },
+  "live_deployment": "not performed",
+  "limits": [
+    "Backend combined batch retains the same 107 failed cases and 34 errors as clean main; failures were compared by exact pytest node ID.",
+    "No real database upgrade, DM8 or 109 E2E was performed.",
+    "Three cross-API architecture findings already exist in both parents; corresponding imports are unchanged."
+  ]
+}

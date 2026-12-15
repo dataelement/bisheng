@@ -16,6 +16,7 @@ interface ApiCard {
   display_name: string;
   description: string;
   enabled: boolean;
+  shadowed?: boolean;
   content_hash: string;
   bundle_missing: boolean;
   builtin_key?: string | null;
@@ -47,6 +48,7 @@ function toRecord(row: ApiCard, source: SkillRecord['source']): SkillRecord {
     description: row.description || '',
     source,
     enabled: Boolean(row.enabled),
+    shadowed: row.shadowed,
     ...(source === 'platform' ? { builtinKey: row.builtin_key } : {}),
     contentHash: row.content_hash,
     bundleMissing: Boolean(row.bundle_missing),

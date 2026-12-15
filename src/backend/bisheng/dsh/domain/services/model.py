@@ -252,6 +252,12 @@ class DshModelService:
             execution = adapter.prepare(
                 request, llm, capabilities, max_output_tokens=(model.config or {}).get("max_tokens")
             )
+            from bisheng.llm.domain.services.privacy_settings import amodel_privacy
+
+            privacy_selection = await amodel_privacy(server) if native or self.audit_factory is not None else None
+            if native and hasattr(execution, "user_id"):
+                execution.user_id = int(principal.user_id)
+                execution.privacy_selection = privacy_selection
             if conversation is not None:
                 headers = conversation.upstream_headers(principal, model.id)
                 execution.parameters["extra_headers"] = headers
@@ -318,7 +324,7 @@ class DshModelService:
                 except (AttributeError, TypeError):
                     # Optional naming metadata never changes admission or execution.
                     logger.warning("Native model telemetry metadata unavailable")
-            if self.audit_factory is not None:
+            if self.audit_factory is not None and privacy_selection is None:
                 try:
                     execution.capture = await self.audit_factory(
                         principal, request, request_id, started, model, server, audit_context

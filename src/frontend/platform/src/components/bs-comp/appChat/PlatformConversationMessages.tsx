@@ -5,6 +5,7 @@ import { useContext, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, UserAvatar } from '@bisheng/ui';
 import { FlagIcon } from '@/components/bs-icons';
+import { PrivacyBadge } from './PrivacyBadge';
 import { userContext } from '@/contexts/userContext';
 import type { User } from '@/types/api/user';
 import { copyText } from '@/utils';
@@ -72,6 +73,9 @@ export function PlatformConversationMessages({ mode, sessionKey, messages: rows,
                     const id = message.sourceMessageId;
                     if (message.category === 'guide_word') return canExecute ? <PlatformVoiceAction id={id ?? message.key} text={message.text} /> : null;
                     if (message.kind === 'form' || message.kind === 'choice') return <PlatformVoiceAction id={id ?? message.key} text={message.text} />;
+                    if (message.kind === 'user' && !canAnnotate && !canExecute && Array.isArray(message.raw.privacyAudit)) {
+                        return <PrivacyBadge entries={message.raw.privacyAudit} />;
+                    }
                     if (message.kind === 'user') return canAnnotate && id ? <><span /><div className="mt-2 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity"><Button size="small" variant="solid" color="primary" onClick={() => handleMark(message)}><FlagIcon className="size-3.5" />{t('addSimilarQuestion')}</Button></div></> : null;
                     const { referenceText, webContent } = splitMessageContent(message.text);
                     return <>

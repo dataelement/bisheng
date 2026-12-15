@@ -173,6 +173,7 @@ class SkillService:
                 display_name=s.display_name or s.name,
                 description=s.description,
                 default_checked=False,
+                recommended=bool(getattr(s, "recommended", False) and not s.owner_user_id),
             )
             for s in skills
         ]
@@ -368,18 +369,24 @@ class SkillService:
         detail.normalized_from = meta.normalized_from
         return detail
 
-    async def set_status(self, name: str, enabled: bool) -> None:
-        if not await LinsightSkillDao.set_enabled(name, enabled):
+    async def _update_switches(self, name: str, **changes: bool) -> bool:
+        cleared = await LinsightSkillDao.update_switches(name, **changes)
+        if cleared is None:
             raise SkillNotFoundError()
+        return cleared
+
+    async def set_status(self, name: str, enabled: bool) -> bool:
+        return await self._update_switches(name, enabled=enabled)
+
+    async def set_recommended(self, name: str, recommended: bool) -> bool:
+        return await self._update_switches(name, recommended=recommended)
 
     async def set_default_checked(self, name: str, default_checked: bool) -> None:
         if not await LinsightSkillDao.set_default_checked(name, default_checked):
             raise SkillNotFoundError()
 
-    async def set_auto_enabled(self, name: str, auto_enabled: bool) -> None:
-        """F005. Stored even while the skill is disabled; it only takes effect while enabled."""
-        if not await LinsightSkillDao.set_auto_enabled(name, auto_enabled):
-            raise SkillNotFoundError()
+    async def set_auto_enabled(self, name: str, auto_enabled: bool) -> bool:
+        return await self._update_switches(name, auto_enabled=auto_enabled)
 
     async def delete(self, tenant_id: int, name: str) -> None:
         skill = await self._get_or_404(name)

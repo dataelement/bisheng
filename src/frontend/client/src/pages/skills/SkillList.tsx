@@ -1,4 +1,4 @@
-import { Switch, Tag } from '@bisheng/ui';
+import { Switch, Tag, Tooltip } from '@bisheng/ui';
 import { Outlined } from 'bisheng-icons';
 import type { ReactNode } from 'react';
 import type { SkillRecord } from '~/components/Skills/types';
@@ -69,15 +69,17 @@ function SkillRow({ skill, pendingIds, onSelect, onToggle }: SkillRowProps) {
         </p>
       </div>
       {(
-        <Switch
-          size="small"
-          className="relative z-[1] shrink-0"
-          checked={skill.enabled}
-          loading={pending}
-          disabled={pending}
-          aria-label={switchLabel}
-          onCheckedChange={(enabled) => onToggle(skill, enabled)}
-        />
+        <Tooltip disabled={!skill.shadowed} content={localize('com_skill_center_shadowed')}>
+          <span className="relative z-[1] inline-flex shrink-0">
+            <Switch
+              size="small" checked={skill.enabled}
+              loading={pending}
+              disabled={pending || skill.shadowed}
+              aria-label={switchLabel}
+              onCheckedChange={(enabled) => onToggle(skill, enabled)}
+            />
+          </span>
+        </Tooltip>
       )}
     </li>
   );

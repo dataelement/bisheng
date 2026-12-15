@@ -2901,6 +2901,8 @@
   "com_skill_center_source_platform": "企业赋予",
   "com_skill_center_updated": "更新时间",
   "com_skill_center_file": "上传文件",
+  "com_skill_center_shadowed": "已被同名个人 Skill 覆盖",
+  "com_skill_recommended": "推荐技能",
   "com_skill_center_enabled_setting": "启用技能",
   "com_skill_center_instructions": "查看技能说明",
   "com_skill_center_platform_note": "该技能由企业提供并维护，系统可按任务需要自动调用。",

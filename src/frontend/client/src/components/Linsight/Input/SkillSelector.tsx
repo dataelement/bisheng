@@ -1,3 +1,4 @@
+import { toggleSkill } from './toggleSkill';
 import { Tooltip as SharedTooltip } from '@bisheng/ui';
 /**
  * F035 Track H: multi-select list of enabled skills, rendered inside the
@@ -109,7 +110,7 @@ function CommandSkillRow({ skill, isChecked, onToggle }: SkillRowProps) {
 export function SkillSelector({ selected, onChange, layout }: SkillSelectorProps) {
     const localize = useLocalize();
     const [keyword, setKeyword] = useState('');
-    const { data: skills = [], isFetching } = useQuery({
+    const { data: skills = [], isFetching, isError } = useQuery({
         queryKey: ['linsightSelectableSkills'],
         queryFn: getSelectableSkills,
         refetchOnWindowFocus: true,
@@ -118,11 +119,11 @@ export function SkillSelector({ selected, onChange, layout }: SkillSelectorProps
     });
 
     useEffect(() => {
-        if (isFetching) return;
+        if (isFetching || isError) return;
         const allowed = new Set(skills.map(skill => skill.name));
         const next = selected.filter(skill => allowed.has(skill.name));
         if (next.length !== selected.length) onChange(next);
-    }, [skills, selected, onChange, isFetching]);
+    }, [skills, selected, onChange, isFetching, isError]);
 
     const filtered = useMemo(() => {
         const kw = keyword.trim().toLowerCase();
@@ -161,14 +162,7 @@ export function SkillSelector({ selected, onChange, layout }: SkillSelectorProps
         if (el) setUnfilteredHeight(el.getBoundingClientRect().height);
     }, [keyword, filtered.length]);
 
-    const handleToggle = (skill: TaskModeSkill) => {
-        const exists = selected.some((s) => s.name === skill.name);
-        onChange(
-            exists
-                ? selected.filter((s) => s.name !== skill.name)
-                : [...selected, { name: skill.name, display_name: skill.display_name, description: skill.description }],
-        );
-    };
+    const handleToggle = (skill: TaskModeSkill) => onChange(toggleSkill(selected, skill));
 
     // The composer owns command-menu presentation; the shared selector below
     // retains the standard page layout. Both use the same filtering and selection.

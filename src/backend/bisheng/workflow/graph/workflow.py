@@ -1,6 +1,7 @@
 import json
 import time
 
+from bisheng.llm.domain.services.privacy_settings import privacy_turn
 from bisheng.workflow.callback.base_callback import BaseCallback
 from bisheng.workflow.common.workflow import WorkflowStatus
 from bisheng.workflow.graph.graph_engine import GraphEngine
@@ -11,14 +12,14 @@ class Workflow:
         self,
         workflow_id: str,
         workflow_name: str = "",
-        user_id: int = None,
-        workflow_data: dict = None,
+        user_id: int | None = None,
+        workflow_data: dict | None = None,
         async_mode: bool = False,
         max_steps: int = 0,
         timeout: int = 0,
         callback: BaseCallback = None,
-        tenant_id: int = None,
-        flow_user_id: int = None,
+        tenant_id: int | None = None,
+        flow_user_id: int | None = None,
         chat_id: str = "",
         memory_enabled: bool = False,
         assistant_source_channel: str = "",
@@ -75,7 +76,8 @@ class Workflow:
             user_input_str += "\n" + json.dumps(msg, ensure_ascii=False)
         self.graph_engine.graph_state.save_context(content=user_input_str, msg_sender="human")
 
-    def run(self, input_data: dict = None) -> (str, str):
+    @privacy_turn("workflow")
+    def run(self, input_data: dict | None = None) -> (str, str):
         """
         params:
             input_data: user input data If not empty, executecontinue
@@ -92,7 +94,8 @@ class Workflow:
             self.graph_engine.continue_run()
         return self.graph_engine.status, self.graph_engine.reason
 
-    async def arun(self, input_data: dict = None) -> (str, str):
+    @privacy_turn("workflow")
+    async def arun(self, input_data: dict | None = None) -> (str, str):
         """
         params:
             input_data: user input data If not empty, executecontinue

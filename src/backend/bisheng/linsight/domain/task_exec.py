@@ -1,4 +1,3 @@
-# ruff: noqa: RUF001, RUF002
 import asyncio
 import os
 import re
@@ -60,6 +59,7 @@ from bisheng.linsight.domain.services.workspace_backend import (
     copy_workspace_prefix,
     workspace_prefix_for,
 )
+from bisheng.llm.domain.services.privacy_settings import pin_async_policy, privacy_turn
 from bisheng_langchain.gpts.tools.code_interpreter.local_run_registry import release_local_run
 from bisheng_langchain.linsight.const import TaskStatus
 from bisheng_langchain.linsight.event import BaseEvent, ExecStep, GenerateSubTask, NeedUserInput, TaskEnd, TaskStart
@@ -915,6 +915,15 @@ class LinsightWorkflowTask:
             return mapper.normalize(mode, raw, namespace=namespace)
         return await run.output.feed(mode, raw, namespace)
 
+    async def _pin_run_privacy(self, session_model, *, resume):
+        # Only the driver holding the run lease may change the policy fingerprint.
+        meta = getattr(session_model, "api_meta", None) or {}
+        previous = meta.get("privacy_policy") if isinstance(meta, dict) else None
+        fingerprint = await pin_async_policy(getattr(session_model, "session_id", None), previous, resume)
+        if fingerprint != previous:
+            session_model.api_meta = {**(meta if isinstance(meta, dict) else {}), "privacy_policy": fingerprint}
+            await LinsightSessionVersionDao.insert_one(session_model)
+
     @asynccontextmanager
     async def _managed_execution(self):
         """Context manager for managing execution resources"""
@@ -928,6 +937,7 @@ class LinsightWorkflowTask:
                 raise TaskAlreadyInProgressError("Task already in progress")
 
             try:
+                await self._pin_run_privacy(session_model, resume=False)
                 # Start Termination Monitoring
                 await self._start_termination_monitor(session_model)
 
@@ -989,6 +999,7 @@ class LinsightWorkflowTask:
 
     # ==================== Core Execution Logic ====================
 
+    @privacy_turn("deep_research")
     async def async_run(
         self,
         session_version_id: str,
@@ -1073,6 +1084,7 @@ class LinsightWorkflowTask:
 
     # ==================== Resume (park-and-release, Track B) ====================
 
+    @privacy_turn("deep_research")
     async def async_resume(
         self,
         session_version_id: str,
@@ -1169,6 +1181,7 @@ class LinsightWorkflowTask:
         async with self._acquire_session_run_lock():
             session_model = await self._get_session_model(self.session_version_id)
             try:
+                await self._pin_run_privacy(session_model, resume=getattr(self, "_unified_resume", False))
                 await self._start_termination_monitor(session_model)
                 # F035 problem 2: resume/continue can also produce session-level
                 # (task_id = svid) steps; ensure the pseudo task row is present. It
@@ -1267,6 +1280,7 @@ class LinsightWorkflowTask:
 
     # ==================== Continue (multi-turn conversation) ====================
 
+    @privacy_turn("deep_research")
     async def async_continue(
         self,
         session_version_id: str,

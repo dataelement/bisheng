@@ -53,6 +53,7 @@ from bisheng.worker.permission.retry_failed_tuples import (
     cleanup_succeeded_failed_tuples,
     retry_failed_tuples,
 )
+from bisheng.worker.privacy import purge as purge_privacy_audit
 from bisheng.worker.resource_reference import sync_reference_root
 from bisheng.worker.runtime_audit.tasks import runtime_audit_export, runtime_audit_reconcile
 from bisheng.worker.selfcheck import execute_selfcheck_run, selfcheck_probe, write_beat_heartbeat
