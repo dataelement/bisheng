@@ -37,11 +37,42 @@ class McpToolDefinition:
         return types.Tool(
             name=self.name,
             title=self.title,
-            description=self.description,
+            description=_with_usage_note(self.name, self.description),
             inputSchema=self.input_model.model_json_schema(by_alias=True),
             outputSchema=self.output_model.model_json_schema(by_alias=True),
             annotations=self.annotations,
         )
+
+
+# 客户端模型通常只读工具定义，不会主动去读配套的技能文本，所以对员工回复的硬规则必须写在这里。
+SERVER_INSTRUCTIONS = (
+    "面向员工的回复规则：1) 只说名称和路径，不展示文件、文件夹、空间的数字 ID，员工明确要才给；"
+    "2) 文件状态用中文（解析中、已完成、失败），不要念 status 数字、chunk_size 等字段；"
+    "3) 移入回收站、恢复、移动、改名称或描述，先列清单请员工确认再执行，建文件夹、建空间、上传到员工已指定的目录可直接做；"
+    "4) 上传成功后自动给文件打标签：先按文件名和内容拟 2 到 5 个标签，解析完成后写入，写完告诉员工标签并请其确认；"
+    "5) 列知识空间要分别查 type=3（知识空间）和 type=0（文档库），只传一个类型会漏掉另一类；"
+    "6) 文件夹、标签、回收站、移动只对知识空间（type=3）有效。"
+)
+
+_USAGE_NOTES = {
+    "bisheng_knowledge_list": "查空间时分别传 type=3 和 type=0 各查一次，再合并回复；回复里只写名称，不写 ID。",
+    "bisheng_knowledge_file_upload": (
+        "上传成功后：1) 回复只写文件名和所在路径，不写文件 ID；2) 用 file_list 只查这一个文件的状态，"
+        "解析中（status 1 或 5）就说“解析中”，不要念数字；3) 随后自动打标签：先拟好标签，status=2 才能写入，"
+        "没解析完就告诉员工“解析中，标签已拟好 A、B、C，解析完成后写入”；4) 0 字节文件不要上传；"
+        "5) 返回 already_exists 表示库里已有同内容文件，没有重复创建，如实告知。"
+    ),
+    "bisheng_knowledge_file_tags_set": "文件 status=2（解析完成）才能写入，否则返回 18074；写入后告诉员工标签并请其确认；回复里不写文件 ID。",
+    "bisheng_knowledge_folder_create": "建好后回复只写文件夹名称和路径，不写 ID。",
+    "bisheng_knowledge_recycle_trash": "先列出要移入的名称和所在路径，员工确认后才调用。",
+    "bisheng_knowledge_recycle_restore": "先列出要恢复的名称，员工确认后才调用。",
+    "bisheng_knowledge_file_move": "先说明从哪里移到哪里，员工确认后才调用。",
+}
+
+
+def _with_usage_note(name: str, description: str) -> str:
+    note = _USAGE_NOTES.get(name)
+    return f"{description} 使用要求：{note}" if note else description
 
 
 def _annotations(*, read_only: bool, destructive: bool, idempotent: bool, open_world: bool = False):
