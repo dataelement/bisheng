@@ -63,14 +63,20 @@ async def _holds_cloud_menu(actor) -> bool:
     return await LoginUser.effective_web_menu_contains(actor.user_id, WebMenuResource.PLUGIN_WORKBENCH_CLOUD.value)
 
 
-async def _manages_bound_workbench(actor, app) -> bool:
+async def _manages_bound_workbench(actor, app) -> bool | None:
+    """Manager level on the enterprise workbench bound to ``app``; ``None`` when nothing is bound yet.
+
+    A cloud workbench is registered as an enterprise workbench only once it goes online. A draft
+    whose first attempt failed (platform check, capacity, a rejected approval) has no record, so
+    "manager of the bound workbench" is not a question that can be asked of it.
+    """
     from bisheng.dsh_market.domain import permission as market_permission
     from bisheng.dsh_market.infrastructure import get_workbench_service
 
     repository = get_workbench_service().repository
     record = await run_in_threadpool(repository.permission_record_for_app, actor.tenant_id, app.id)
     if record is None:
-        return False
+        return None
     market_actor = SimpleNamespace(
         user_id=actor.user_id, tenant_id=actor.tenant_id, global_super=bool(getattr(actor, "is_global_super", False))
     )
@@ -91,10 +97,14 @@ def cloud_workbench_gate(actor):
             return
         if await _is_administrator(actor):
             return
-        if app is None:
+        manages = None if app is None else await _manages_bound_workbench(actor, app)
+        if manages is None:
+            # A first publish, or a new attempt on a draft that never went online (the caller
+            # already checked the actor may edit and publish that application): the cloud menu
+            # is the gate, as for any first publish.
             if not await _holds_cloud_menu(actor):
                 raise AppCloudWorkbenchPermissionError()
-        elif not await _manages_bound_workbench(actor, app):
+        elif not manages:
             raise AppCloudWorkbenchManageRequiredError()
 
     return gate

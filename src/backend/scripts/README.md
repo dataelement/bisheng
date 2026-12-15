@@ -823,10 +823,12 @@ empty.
 Audit and repair missing F048 projections for business-verified platform
 resources. `--resource-type` selects the inventory (repeatable; default `tool`):
 `tool` covers preset tool categories (`is_preset=1 AND is_delete=0`), regardless
-of historical `user_id`; `dsh_market_plugin` / `dsh_market_workbench` cover every
-enterprise market plugin / workbench record, deleted ones included, so a
+of historical `user_id`; `dsh_market_plugin` / `dsh_market_workbench` cover
+approved historical system imports (`publisher_user_id IS NULL`), deleted ones included, so a
 restoring re-import keeps its grants (F022 upgrade backfill, see
-`features/v3.1.0/003-dsh-market-permission/upgrade-guide.md`). Preset dashboards are intentionally
+`features/v3.1.0/003-dsh-market-permission/upgrade-guide.md`). Employee imports,
+pending/rejected imports and cloud workbenches are excluded; their owners and
+approval flows control authorization. Preset dashboards are intentionally
 excluded: they are ordinary resources owned by the first super administrator.
 The reconciler does not infer system ownership from the resource-type
 allowlist alone.
@@ -857,7 +859,34 @@ PYTHONPATH=./ .venv/bin/python \
 Apply calls `authorize_system_owned` only for absent modes, creating a revocable
 all-member grant for the owning tenant through the durable projection protocol.
 CURRENT resources are not changed. Non-CURRENT resources remain blocked and
-must be recovered through the ordinary operation/FAILED_CLOSED recovery scripts.
+must use the original bootstrap ledger to resume; other operations require
+the ordinary operation/FAILED_CLOSED recovery scripts.
+
+For the enterprise market upgrade, publish and verify the matching Authorization
+Model/Catalog first, then run the following from `src/backend/` with the live
+`config`. Back up both the business and OpenFGA databases and keep services
+stopped during the maintenance window:
+
+```bash
+# Preview: inspect store_id and every selected resource (no writes).
+PYTHONPATH=./ .venv/bin/python scripts/reconcile_f048_system_owned_resources.py \
+  --resource-type dsh_market_plugin --resource-type dsh_market_workbench
+# Apply: only missing registrations are created; existing grants stay unchanged.
+PYTHONPATH=./ .venv/bin/python scripts/reconcile_f048_system_owned_resources.py \
+  --resource-type dsh_market_plugin --resource-type dsh_market_workbench \
+  --apply --confirm-store-id '<preview store_id>' --operator-id 1
+# Verify: a separate read-only pass; exit 3 if any registration is incomplete.
+PYTHONPATH=./ .venv/bin/python scripts/reconcile_f048_system_owned_resources.py \
+  --resource-type dsh_market_plugin --resource-type dsh_market_workbench --verify
+```
+
+Require `verified: true`, `remaining_missing_count: 0` and
+`remaining_blocked_count: 0` before restarting. Unlike a successful preview,
+`--verify` fails for missing/non-CURRENT rows. It checks SQL registration states
+and the live permission runtime pin; it does not audit every OpenFGA tuple.
+After restarting, verify a permission dialog and resource visibility with an
+ordinary employee as well as an administrator. Re-running apply preserves
+existing grants, including revoked all-member access.
 
 For an existing installation upgrading from public markers, use the explicit
 `migrate_capability_authorization.py` procedure after publishing the matching

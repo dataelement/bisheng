@@ -123,6 +123,24 @@ class AppProvisionService:
         )
         return app_id
 
+    @classmethod
+    async def withdraw_owner_grant(cls, app_id: str, actor: PermissionActor) -> bool:
+        """First half of withdrawing a draft a refused first publish created: invert the owner projection.
+
+        The same step, in the same order, as a failed creation; the caller then
+        removes the row (under the admission lock it already holds). Never
+        raises — the caller is propagating the refusal, which must reach the
+        publisher unchanged. ``False`` means the rollback is uncertain and the
+        row must be kept (fenced for recovery), exactly as a failed creation
+        does, rather than deleting a row whose grants may survive it.
+        """
+        try:
+            await cls._rollback_owner(app_id, actor)
+        except Exception:
+            logger.exception("app_runtime.withdraw_owner_grant failed app_id={} — row kept", app_id)
+            return False
+        return True
+
     # -- slug -----------------------------------------------------------
 
     @classmethod

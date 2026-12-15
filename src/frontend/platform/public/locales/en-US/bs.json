@@ -5009,6 +5009,8 @@
     }
   },
   "platformAuth": {
+    "sessionChanged": "Your sign-in changed in another tab. Reload this page to continue.",
+    "reload": "Reload",
     "sessionEnded": "Your session ended. Please sign in again.",
     "serviceUnavailable": "Authentication is temporarily unavailable. Please try again.",
     "upgradeRequired": "Upgrade your client to continue.",

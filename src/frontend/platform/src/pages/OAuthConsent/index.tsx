@@ -5,7 +5,7 @@ import {
     submitOAuth2ConsentDecision,
 } from '@/controllers/API/oauth2'
 import type { OAuth2ConsentDetails } from '@/types/oauth2'
-import { rememberOAuthConsentLoginReturnTo } from '@/utils/loginReturnTo'
+import { getLoginUrl } from '@/utils/loginReturnTo'
 import { Button } from '@bisheng/ui'
 import { Outlined } from 'bisheng-icons'
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
@@ -23,7 +23,6 @@ function readRequestId(search: string): string | null {
 export function OAuthConsent() {
     const { t } = useTranslation()
     const { user } = useContext(userContext)
-    const homeUrl = import.meta.env.BASE_URL
     const requestId = useMemo(() => readRequestId(location.search), [])
 
     const [details, setDetails] = useState<OAuth2ConsentDetails | null>(null)
@@ -71,8 +70,7 @@ export function OAuthConsent() {
     }, [requestId, submitDecision, user?.user_id])
 
     function handleGoLogin() {
-        rememberOAuthConsentLoginReturnTo()
-        location.assign(homeUrl)
+        location.assign(getLoginUrl())
     }
 
     return (

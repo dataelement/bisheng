@@ -4954,6 +4954,8 @@
     }
   },
   "platformAuth": {
+    "sessionChanged": "其他标签页的登录状态已变化，请刷新此页面后继续操作。",
+    "reload": "刷新页面",
     "sessionEnded": "登录会话已结束，请重新登录",
     "serviceUnavailable": "认证服务暂时不可用，请稍后重试",
     "upgradeRequired": "请升级客户端后继续使用",

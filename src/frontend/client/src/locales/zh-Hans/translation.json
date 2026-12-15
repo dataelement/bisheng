@@ -3280,6 +3280,8 @@
     "output": "输出"
   },
   "platformAuth": {
+    "sessionChanged": "其他标签页的登录状态已变化，请刷新此页面后继续操作。",
+    "reload": "刷新页面",
     "credentialsRequired": "请输入账号和密码",
     "captchaRequired": "请输入验证码",
     "loginFailed": "登录失败",

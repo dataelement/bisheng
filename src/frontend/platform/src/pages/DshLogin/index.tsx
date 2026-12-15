@@ -9,7 +9,7 @@ import { useDshBrowserConfig } from "@/hooks/useDshBrowserConfig";
 import { useDshProfile } from "@/hooks/useDshProfile";
 import { copyText } from "@/utils";
 import { dshLaunchUrl } from "@/utils/dshLaunch";
-import { rememberDesktopLoginReturnTo } from "@/utils/loginReturnTo";
+import { getLoginUrl } from "@/utils/loginReturnTo";
 import { useContext, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { callbackUrl, readAuthId, useDshAuthorization } from "./useDshAuthorization";
@@ -18,7 +18,6 @@ export function DshLogin() {
     const { t } = useTranslation();
     const { user } = useContext(userContext);
     const { config, failed } = useDshBrowserConfig();
-    const homeUrl = import.meta.env.BASE_URL;
     const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
     useEffect(() => {
         const previous = document.title;
@@ -45,8 +44,7 @@ export function DshLogin() {
         };
     }, []);
     function handleLogin() {
-        rememberDesktopLoginReturnTo();
-        location.assign(homeUrl);
+        location.assign(getLoginUrl());
     }
     async function handleCopy(value: string) {
         setCopyStatus("idle");

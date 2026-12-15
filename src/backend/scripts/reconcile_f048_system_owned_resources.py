@@ -7,8 +7,9 @@ revoked all-member access. Preset dashboards are user-owned examples and are del
 outside this system-resource reconciler.
 
 ``--resource-type`` selects what to reconcile (default: preset tools). F022
-upgrades backfill the existing enterprise market items -- every record, deleted
-ones included -- as system-owned and visible to all members, after the
+upgrades backfill historical system imports, including deleted records, as
+system-owned and visible to all members. Employee imports and cloud workbenches
+keep their own authorization. Run after the
 authorization model is published and before the services start::
 
     PYTHONPATH=./ .venv/bin/python scripts/reconcile_f048_system_owned_resources.py \
@@ -19,6 +20,9 @@ Run from ``src/backend`` with the live config:
     PYTHONPATH=./ .venv/bin/python scripts/reconcile_f048_system_owned_resources.py
     PYTHONPATH=./ .venv/bin/python scripts/reconcile_f048_system_owned_resources.py \
       --apply --confirm-store-id <store-id> --operator-id <user-id>
+
+Add ``--verify`` with the same resource types after applying. Verification is
+read-only and exits with code 3 if any resource is missing or not CURRENT.
 """
 
 from __future__ import annotations
@@ -47,6 +51,8 @@ from bisheng.core.context.manager import (  # noqa: E402
 )
 from bisheng.permission.application.runtime import build_f048_permission_runtime  # noqa: E402
 from bisheng.permission.application.system_resource_reconcile import (  # noqa: E402
+    SystemOwnedReconcileReport,
+    inspect_system_owned_resources,
     reconcile_system_owned_resources,
 )
 
@@ -72,7 +78,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("--apply", action="store_true", help="Apply the audited repair")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--apply", action="store_true", help="Apply the audited repair")
+    mode.add_argument("--verify", action="store_true", help="Read-only check; fail unless every resource is CURRENT")
     parser.add_argument(
         "--confirm-store-id",
         default=None,
@@ -121,12 +129,17 @@ async def run(args: argparse.Namespace) -> int:
         details = ", ".join(f"{item.object_key} ({item.reason})" for item in invalid)
         if args.apply:
             raise SystemResourceReconcileBlockedError(f"Invalid system-owned resources: {details}")
-    report = await reconcile_system_owned_resources(
-        components.facade,
-        resources,
-        apply=args.apply,
-        operator_id=args.operator_id,
-    )
+    if args.verify:
+        states = await inspect_system_owned_resources(resources)
+        report = SystemOwnedReconcileReport("verify", states, states)
+    else:
+        report = await reconcile_system_owned_resources(
+            components.facade,
+            resources,
+            apply=args.apply,
+            operator_id=args.operator_id,
+        )
+    verified = not invalid and all(item.state == "CURRENT" for item in report.after)
     payload = {
         "mode": report.mode,
         "store_id": client.store_id,
@@ -136,12 +149,15 @@ async def run(args: argparse.Namespace) -> int:
         "missing_count": report.missing_count,
         "blocked_count": report.blocked_count,
         "current_count": report.current_count,
+        "verified": verified,
+        "remaining_missing_count": sum(item.state == "MISSING" for item in report.after),
+        "remaining_blocked_count": sum(item.state == "NON_CURRENT" for item in report.after),
         "invalid": [asdict(item) for item in invalid],
         "before": [asdict(item) for item in report.before],
         "after": [asdict(item) for item in report.after],
     }
     print(json.dumps(payload, ensure_ascii=False, sort_keys=True))
-    return EXIT_OK if not invalid else EXIT_BLOCKED
+    return EXIT_BLOCKED if invalid or (args.verify and not verified) else EXIT_OK
 
 
 async def _main(args: argparse.Namespace) -> int:

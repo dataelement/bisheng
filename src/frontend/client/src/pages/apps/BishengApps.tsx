@@ -7,7 +7,7 @@ import { MODULE_HOME_BODY, MODULE_HOME_INTRO } from '~/components/ModuleHome';
 import { AgentCard } from './components/AgentCard';
 import { AppEmptyState } from './components/AppEmptyState';
 import { AppSearchBar } from './components/AppSearchBar';
-import { AppTypeSegmented } from './components/AppTypeSegmented';
+import { AppTypeTabs } from './components/AppTypeTabs';
 import { useAppCenter } from './hooks/useAppCenter';
 import { useLocalize, usePrefersMobileLayout } from '~/hooks';
 import { cn } from '~/utils';
@@ -166,7 +166,7 @@ export function BishengApps() {
                     </span>
                 </p>
                 <div className="min-w-0 shrink-0">
-                    <AppTypeSegmented value={typeFilter} onChange={setTypeFilter} />
+                    <AppTypeTabs className="dsh-home-tabs" value={typeFilter} onChange={setTypeFilter} />
                 </div>
                 <div className="min-w-0 shrink-0">
                     <AppSearchBar query={searchQuery} onSearch={setSearchQuery} forceExpanded />

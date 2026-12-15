@@ -90,7 +90,8 @@ def inspect_project(root: Path, manifest) -> CloudWorkbenchProject:
         )
     package = _pack_directory(package_dir, "package")
     try:
-        workbench_manifest = validate_workbench_bundle(package)
+        # F009: the client-made package has no repository; its npm name is its identity.
+        workbench_manifest = validate_workbench_bundle(package, allow_package_identity=True)
     except WorkbenchBundleError as exc:
         raise _invalid(
             "workbench_package_invalid", f"工作台包校验失败: {exc}", "按企业工作台包规范修正后重新发布"

@@ -713,12 +713,16 @@ class WorkbenchRepository:
             return self._permission_records(rows)
 
     def all_permission_records(self):
-        """Every workbench of every tenant; the caller must bypass the tenant filter."""
+        """Historical system imports, including deleted ones; caller bypasses the tenant filter."""
         with self.sessions() as db:
             rows = db.exec(
-                select(MarketWorkbench.id, MarketWorkbench.tenant_id, MarketWorkbench.revision).order_by(
-                    MarketWorkbench.tenant_id, MarketWorkbench.id
+                select(MarketWorkbench.id, MarketWorkbench.tenant_id, MarketWorkbench.revision)
+                .where(
+                    MarketWorkbench.source == "import",
+                    MarketWorkbench.publisher_user_id.is_(None),
+                    MarketWorkbench.review_state == "approved",
                 )
+                .order_by(MarketWorkbench.tenant_id, MarketWorkbench.id)
             ).all()
             return self._permission_records(rows)
 
