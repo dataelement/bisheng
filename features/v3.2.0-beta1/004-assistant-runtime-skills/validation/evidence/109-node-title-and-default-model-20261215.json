@@ -1,0 +1,47 @@
+{
+  "title_smoke": {
+    "name": "e2e-assistant-label-smoke-20261215",
+    "frontend_source_commit": "7781245192200a9160ec0201421b6d6dc580a217",
+    "context_ids": [
+      "1b5486505f2a4575b7260949e0254d21"
+    ],
+    "flow_id": "60d8a320a69c4215bddaf758e646156d",
+    "node_id": "agent_10983",
+    "code_tool_title_visible": true,
+    "files": [
+      {
+        "file_name": "e2e-assistant-label.txt",
+        "file_url": "/api/v1/assistant/runtime/files/568a391b3bb14fa2a8236b8db3242c80",
+        "file_id": "568a391b3bb14fa2a8236b8db3242c80",
+        "content_hash": "99c141627cf0ed700aa16656e05655efcc722441e80b3668ec882ecfce8c21a0",
+        "size": 12,
+        "warning": null
+      }
+    ],
+    "tool_keys": [
+      "bisheng_code_interpreter"
+    ],
+    "closed_via_ui_and_three_api_revocation": true,
+    "flow_deleted_get_404": true
+  },
+  "default_model": {
+    "name": "e2e-assistant-default-model-20261215",
+    "frontend_source_commit": "a36a6dd4146ff18ebaa802b27dbc94279e7e6535",
+    "context_ids": [],
+    "flow_id": "0d33457b5d2540a9a8eb5d185937db45",
+    "new_node_id": "agent_a795e",
+    "stored_default_model_without_user_selection": "3",
+    "display_before_save": "选择一个模型",
+    "fixed_new_node_id": "agent_3cab0",
+    "new_node_display_before_save": "e2e-assistant-20261214-M1",
+    "stored_models": {
+      "agent_a795e": "3",
+      "agent_3cab0": "3"
+    },
+    "default_selected_immediately": true,
+    "flow_deleted": true,
+    "cleanup_http_status": 200,
+    "cleanup_business_status": 404
+  },
+  "scope": "Actual Platform UI; no full connected-canvas claim; default selection did not call a model."
+}

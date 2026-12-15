@@ -1175,6 +1175,9 @@ class WorkFlowService(BaseService):
         node_input: dict[str, any],
         node_data: dict[any, any],
         workflow_id: str,
+        *,
+        context_id: str | None = None,
+        version_id: int | None = None,
     ):
         workflow_info = FlowDao.get_flow_by_id(workflow_id)
         if not workflow_info:
@@ -1186,7 +1189,7 @@ class WorkFlowService(BaseService):
             action="edit",
         )
 
-        prepared = await prepare_node_preview(login_user, workflow_id, node_data, node_input)
+        prepared = await prepare_node_preview(login_user, workflow_id, node_data, node_input, version_hint=version_id)
         node_input = prepared.node_input
         node_data = BaseNodeData(**prepared.node_data.get("data", {}))
 
@@ -1196,7 +1199,13 @@ class WorkFlowService(BaseService):
             # request's event loop. In a worker thread it hops back to the loop.
             base_callback = BaseCallback()
             # single-node debug has no start node: only "my memory" gates the retriever (AC-109)
-            graph_state = GraphState(memory_enabled=True)
+            graph_state = GraphState(
+                memory_enabled=True,
+                assistant_source_channel="workflow_debug",
+                assistant_context_id=context_id or generate_uuid(),
+                assistant_context_node_id=node_data.id,
+                assistant_context_required=bool(context_id),
+            )
             graph_state.history_memory = ConversationBufferWindowMemory(k=10)
             node = NodeFactory.instance_node(
                 node_type=node_data.type,
@@ -1208,6 +1217,8 @@ class WorkFlowService(BaseService):
                 target_edges=None,
                 max_steps=233,
                 callback=base_callback,
+                tenant_id=workflow_info.tenant_id,
+                flow_user_id=workflow_info.user_id,
             )
             if node_data.type == NodeType.CODE.value:
                 node.handle_input(
@@ -1253,7 +1264,11 @@ class WorkFlowService(BaseService):
                     continue
                 if node_data.type == NodeType.LLM.value and one["type"] != "variable":
                     continue
-                if node_data.type == NodeType.AGENT.value and one["type"] not in ["tool", "variable"]:
+                if node_data.type == NodeType.AGENT.value and one["type"] not in [
+                    "tool",
+                    "variable",
+                    "assistant_files",
+                ]:
                     continue
                 if node_data.type == NodeType.CODE.value and one["key"] != "code_output":
                     continue
@@ -1346,6 +1361,7 @@ class WorkFlowService(BaseService):
                     message=chat_response.message.get("msg"),
                     reasoning_content=chat_response.message.get("reasoning_content"),
                     output_key=chat_response.message.get("output_key"),
+                    files=chat_response.files or None,
                 )
                 cls.handle_source(chat_response, workflow_event)
             case WorkflowEventType.Error.value:

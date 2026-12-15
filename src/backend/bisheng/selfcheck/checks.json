@@ -2483,8 +2483,8 @@
     },
     {
       "id": "MDL-010",
-      "title": "助手默认模型已设置",
-      "feature": "助手默认推理模型列表",
+      "title": "助手可选模型可用",
+      "feature": "助手用户可选模型",
       "domain": "模型与系统配置",
       "level": "必备",
       "group": null,
@@ -2499,8 +2499,8 @@
       ],
       "est_seconds": 1,
       "ops_key": null,
-      "fix_hint": "到「系统模型设置 → 助手模型」至少添加一个助手推理模型，并把其中一个设为默认。",
-      "check": "LLMService.get_assistant_llm() 读 AssistantLLMConfig.llm_list，判定非空且至少一项 default=true；对每个 model_id 探测。",
+      "fix_hint": "到「系统模型设置 → 工作台模型」检查用户可选模型和可见范围，确认至少一个在线模型可调用。",
+      "check": "读取当前用户可见的在线工作台模型目录并逐模型探测；不读取退休的 assistant_llm.llm_list，不要求独立助手默认模型。",
       "writes": "",
       "reason": "",
       "code_refs": [

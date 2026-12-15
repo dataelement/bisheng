@@ -7,17 +7,14 @@ from typing import Annotated, Any
 from langchain_classic.tools.render import format_tool_to_openai_tool
 from langchain_core.callbacks import Callbacks
 from langchain_core.language_models import BaseLanguageModel
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
-from langchain_core.runnables import RunnableConfig
+from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.tools import ArgsSchema, BaseTool
-from langgraph.prebuilt import ToolNode, create_react_agent
 from loguru import logger
 from pydantic import Field, SkipValidation
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from bisheng.api.services import assistant_memory
 from bisheng.api.services.assistant_base import AssistantUtils
-from bisheng.api.services.assistant_tool_calls import call_assistant_tool
 from bisheng.assistant.application.execution_admission import AssistantExecutionAdmission
 from bisheng.citation.domain.schemas.citation_schema import CitationRegistryItemSchema
 from bisheng.citation.domain.services.citation_prompt_helper import (
@@ -38,7 +35,6 @@ from bisheng.common.constants.enums.telemetry import ApplicationTypeEnum
 from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.errcode.assistant import (
     AssistantAutoLLMError,
-    AssistantModelEmptyError,
     AssistantModelNotConfigError,
 )
 from bisheng.common.errcode.knowledge import KnowledgeOperationPlanConflictError, ResourceReferenceInvalidError
@@ -49,7 +45,6 @@ from bisheng.llm.domain.services import LLMService
 from bisheng.llm.domain.services.privacy_settings import identify_privacy_question, privacy_turn
 from bisheng.llm.domain.utils import to_llm_invoke_error
 from bisheng.tool.domain.services.executor import ToolExecutor
-from bisheng_langchain.gpts.assistant import ConfigurableAssistant
 from bisheng_langchain.gpts.auto_optimization import (
     generate_opening_dialog,
 )
@@ -196,24 +191,6 @@ class AssistantCitationToolWrapper(BaseTool):
 
 
 class AssistantAgent(AssistantUtils):
-    # cohereThe special needs of the model prompt
-    ASSISTANT_PROMPT_COHERE = """{preamble}|<instruct>|Carefully perform the following instructions, in order, starting each with a new line.
-    Firstly, You may need to use complex and advanced reasoning to complete your task and answer the question. Think about how you can use the provided tools to answer the question and come up with a high level plan you will execute.
-    Write 'Plan:' followed by an initial high level plan of how you will solve the problem including the tools and steps required.
-    Secondly, Carry out your plan by repeatedly using actions, reasoning over the results, and re-evaluating your plan. Perform Action, Observation, Reflection steps with the following format. Write 'Action:' followed by a json formatted action containing the "tool_name" and "parameters"
-     Next you will analyze the 'Observation:', this is the result of the action.
-    After that you should always think about what to do next. Write 'Reflection:' followed by what you've figured out so far, any changes you need to make to your plan, and what you will do next including if you know the answer to the question.
-    ... (this Action/Observation/Reflection can repeat N times)
-    Thirdly, Decide which of the retrieved documents are relevant to the user's last input by writing 'Relevant Documents:' followed by comma-separated list of document numbers. If none are relevant, you should instead write 'None'.
-    Fourthly, Decide which of the retrieved documents contain facts that should be cited in a good answer to the user's last input by writing 'Cited Documents:' followed a comma-separated list of document numbers. If you dont want to cite any of them, you should instead write 'None'.
-    Fifthly, Write 'Answer:' followed by a response to the user's last input. Use the retrieved documents to help you. Do not insert any citations or grounding markup.
-    Finally, Write 'Grounded answer:' followed by a response to the user's last input in high quality natural english. Use the symbols <co: doc> and </co: doc> to indicate when a fact comes from a document in the search result, e.g <co: 4>my fact</co: 4> for a fact from document 4.
-
-    Additional instructions to note:
-    - If the user's question is in Chinese, please answer it in Chinese.
-    - When there is time information involved in a question, such as recently6Months, yesterday, last year, etc., you need to use the time tool to query the time information.
-    """
-
     def __init__(
         self,
         assistant_info: Assistant,
@@ -242,22 +219,21 @@ class AssistantAgent(AssistantUtils):
         self.chat_id = chat_id
         self.tools: list[BaseTool] = []
         self.offline_flows = []
-        self.agent: ConfigurableAssistant | None = None
-        self.agent_executor_dict = {
-            "ReAct": "get_react_agent_executor",
-            "function call": "get_openai_functions_agent_executor",
-        }
         self.current_agent_executor = None
         self.llm: BaseLanguageModel | None = None
         self.llm_agent_executor = None
         # Knowledge Base Retrieval Related Parameters
-        self.knowledge_retriever = {"max_content": 15000, "sort_by_source_and_index": False}
+        self.knowledge_retriever = {"max_content": None, "sort_by_source_and_index": False}
         self.citation_registry_collector = CitationRegistryCollector()
         # F132: author-configured tools (memory tools are added per turn) and the
         # memory state of the current turn.
         self.author_tools: list[BaseTool] | None = None
         self.memory_tools_on = False
         self.memory_turn = None
+        self.runtime_context = None
+        self.runtime_input_files = []
+        self.runtime_files = []
+        self._runtime_debug_id = uuid.uuid4().hex
 
     @staticmethod
     async def authorize_chat_target(user, assistant_id, chat_id, subject, *, original_assistant_id):
@@ -297,39 +273,15 @@ class AssistantAgent(AssistantUtils):
         self._source_digest = snapshot.configuration_digest
 
     async def init_llm(self):
-        # Get a list of configured helper models
-        assistant_llm, _, _ = await LLMService.aget_assistant_llm_with_meta(
-            login_user=self.login_user, session=self.reference_session
-        )
-        if not assistant_llm.llm_list:
-            raise AssistantModelEmptyError()
-        default_llm = None
-        for one in assistant_llm.llm_list:
-            if str(one.model_id) == self.assistant.model_name:
-                default_llm = one
-                break
-            elif not self.assistant.model_name and not default_llm and one.default:
-                default_llm = one
-        if not default_llm:
+        if not self.assistant.model_name or not str(self.assistant.model_name).isdigit():
             raise AssistantModelNotConfigError()
-
-        admitted = await LLMService.get_assistant_llm(
-            login_user=self.login_user,
-            session=self.reference_session,
-            slots=(f"llm_list.{default_llm.model_id}.model_id",),
-        )
-        default_llm = admitted.llm_list[0]
-        self.llm_agent_executor = default_llm.agent_executor_type
-        self.knowledge_retriever = {
-            "max_content": default_llm.knowledge_max_content,
-            "sort_by_source_and_index": default_llm.knowledge_sort_index,
-        }
-
-        # Inisialisasillm
+        # Source admission owns the retained reference; the editor's picker does not.
+        self.llm_agent_executor = "function call"
+        self.knowledge_retriever = {"max_content": None, "sort_by_source_and_index": False}
         self.llm = await LLMService.get_bisheng_llm(
-            model_id=default_llm.model_id,
+            model_id=int(self.assistant.model_name),
             temperature=self.assistant.temperature,
-            streaming=default_llm.streaming,
+            streaming=True,
             app_id=self.assistant.id,
             app_name=self.assistant.name,
             app_type=ApplicationTypeEnum.ASSISTANT,
@@ -523,37 +475,114 @@ class AssistantAgent(AssistantUtils):
         return items
 
     async def init_agent(self):
-        """
-        Initialize agentagent
-        """
-        # Introductionagentexecution parameter
-        agent_executor_type = self.llm_agent_executor
-        self.current_agent_executor = agent_executor_type
-        # Do the Conversion
-        agent_executor_type = self.agent_executor_dict.get(agent_executor_type, agent_executor_type)
+        # A graph owns one fenced run/backend. It is assembled at invocation,
+        # after memory, skill validation and input binding for this turn.
+        self.current_agent_executor = "shared"
 
-        prompt = self.assistant.prompt
-        if getattr(self.llm, "model_name", "").startswith("command-r"):
-            prompt = self.ASSISTANT_PROMPT_COHERE.format(preamble=prompt)
-        # Conditional backstop: only inject citation rules when the assistant's own prompt
-        # doesn't already carry them (e.g. seeded via auto-optimization), avoiding duplication.
-        if self.current_agent_executor == "ReAct":
-            # Inisialisasiagent
-            self.agent = ConfigurableAssistant(
-                agent_executor_type=agent_executor_type, tools=self.tools, llm=self.llm, assistant_message=prompt
+    def configure_runtime(
+        self, *, source_channel=None, subject=None, context_id=None, external_subject_key="", input_files=()
+    ):
+        """Receive identity facts from the authenticated transport, never its body."""
+        source_channel = source_channel if isinstance(source_channel, str) else None
+        external_subject_key = external_subject_key if isinstance(external_subject_key, str) else ""
+        from bisheng.assistant.domain.schemas.runtime import RunContext
+        from bisheng.chat_session.domain.session_subject import SessionSubject
+        from bisheng.core.context.tenant import get_current_tenant_id
+        from bisheng.open_api.application.access_context import get_current_open_api_principal
+        from bisheng.public_endpoints.application.access_context import get_current_public_api_principal
+
+        tenant = get_current_tenant_id()
+        principal = get_current_open_api_principal()
+        public = get_current_public_api_principal()
+        if subject is None:
+            if principal is not None and principal.authorization_subject_type == "service_account":
+                subject = SessionSubject.service_account(
+                    tenant_id=tenant,
+                    service_account_id=principal.authorization_subject_id,
+                    resource_owner_user_id=principal.resource_owner_user_id,
+                    external_user_id=principal.end_user_id,
+                )
+            elif public is not None:
+                subject = SessionSubject.public_v3(
+                    tenant_id=tenant, operator_user_id=public.operator_user_id, resource_id=self.assistant.id
+                )
+            else:
+                subject = SessionSubject.natural_person(tenant_id=tenant, user_id=self.invoke_user_id)
+        if source_channel is None:
+            source_channel = (
+                "assistant_openapi_ws"
+                if principal is not None or subject.subject_type == "service_account"
+                else "assistant_public_chat"
+                if public is not None or subject.subject_type == "public_v3"
+                else "assistant_chat"
+                if self.chat_id
+                else "assistant_debug"
+                if self.memory_debug
+                else "assistant_evaluation"
             )
-        else:
-            # function-callingpattern, but also add recursive constraints
-            logger.info(f"Creating LangGraph agent with {len(self.tools)} tools, llm type: {type(self.llm)}")
-            logger.info(f"LLM streaming capability: {getattr(self.llm, 'streaming', 'unknown')}")
+        debug = source_channel == "assistant_debug"
+        if subject.subject_type == "public_v3" and not external_subject_key:
+            # Legacy text-only clients get a private per-connection partition.
+            external_subject_key = self._runtime_debug_id
+        self.runtime_context = RunContext(
+            source_channel=source_channel,
+            execution_tenant_id=tenant,
+            source_tenant_id=self.assistant.tenant_id,
+            subject=subject,
+            app_id=self.assistant.id,
+            chat_id=self.chat_id or None,
+            context_id=(context_id or self._runtime_debug_id) if debug else context_id,
+            require_existing_context=bool(context_id),
+            debug_owner_id=self.invoke_user_id if debug else None,
+            external_subject_key=external_subject_key,
+        )
+        self.runtime_input_files = list(input_files)
 
-            tools = ToolNode(self.tools, handle_tool_errors=False, awrap_tool_call=call_assistant_tool)
-            self.agent = create_react_agent(self.llm, tools, prompt=prompt, checkpointer=False)
-            logger.info(f"LangGraph agent created: {type(self.agent)}")
+    async def validate_input_files(self):
+        from bisheng.assistant.domain.services.workspace_service import WorkspaceService
 
-            # areagentAdd Recursive Limit Configuration
-            self.agent = self.agent.with_config({"recursion_limit": 100})
-            logger.info("Agent config applied: recursion_limit=100")
+        self.runtime_input_files = await WorkspaceService().input_metadata(
+            self.runtime_context, self.runtime_input_files
+        )
+        return self.runtime_input_files
+
+    async def _invoke_runtime(self, inputs, callback=None, *, on_chunk=None):
+        from bisheng.assistant.domain.services.runtime_service import AssistantRuntimeService
+        from bisheng.assistant.domain.services.skill_binding_service import SkillBindingService
+        from bisheng.core.context.tenant import tenant_execution_scope
+        from bisheng.core.database import get_async_db_session
+        from bisheng.tool.application.assistant_executor import assistant_code_executor
+
+        if self.runtime_context is None:
+            self.configure_runtime()
+        with tenant_execution_scope(self.runtime_context.source_tenant_id):
+            async with get_async_db_session() as session:
+                bindings = await SkillBindingService().load(session, self.assistant.id)
+            config, _, _ = await LLMService.aget_workbench_llm_with_meta(self.assistant.tenant_id)
+        option = next((item for item in config.models or [] if str(item.id) == str(self.assistant.model_name)), None)
+        supports_vision = bool(option and option.visual)
+
+        async def code_loader():
+            return await assistant_code_executor(
+                app_id=self.assistant.id, app_name=self.assistant.name, user_id=self.invoke_user_id, llm=self.llm
+            )
+
+        self.runtime_files = []
+        result = await AssistantRuntimeService().execute(
+            context=self.runtime_context,
+            model=self.llm,
+            tools=self.tools,
+            system_prompt=self.assistant.prompt or "",
+            messages=inputs,
+            bindings=bindings,
+            input_files=self.runtime_input_files,
+            supports_vision=supports_vision,
+            callbacks=callback,
+            code_executor_loader=code_loader,
+            on_chunk=on_chunk,
+        )
+        self.runtime_files = [item.model_dump() for item in result.files]
+        return result.messages
 
     async def optimize_assistant_prompt(self):
         """Automatically optimize generationprompt"""
@@ -653,9 +682,17 @@ class AssistantAgent(AssistantUtils):
             total_count = 0
             for one in new_messages:
                 if isinstance(one, HumanMessage):
-                    total_count += len(enc.encode(one.content))
+                    total_count += len(
+                        enc.encode(
+                            one.content if isinstance(one.content, str) else json.dumps(one.content, ensure_ascii=False)
+                        )
+                    )
                 elif isinstance(one, AIMessage):
-                    total_count += len(enc.encode(one.content))
+                    total_count += len(
+                        enc.encode(
+                            one.content if isinstance(one.content, str) else json.dumps(one.content, ensure_ascii=False)
+                        )
+                    )
                     if "tool_calls" in one.additional_kwargs:
                         total_count += len(
                             enc.encode(json.dumps(one.additional_kwargs["tool_calls"], ensure_ascii=False))
@@ -673,45 +710,23 @@ class AssistantAgent(AssistantUtils):
         return get_finally_message(messages)
 
     @privacy_turn("assistant")
-    async def run(self, query: str, chat_history: list | None = None, callback: Callbacks = None) -> list[BaseMessage]:
-        """
-        Run Agent Conversation
-        """
+    async def run(self, query, chat_history=None, callback=None):
         identify_privacy_question(getattr(self, "chat_id", None), None, query)
         await self._require_current_source()
-        from bisheng_langchain.gpts.tools.code_interpreter.factory import refresh_open_code_executors
-
-        refresh_open_code_executors(self.tools)
         await self.fake_callback(callback)
-
         if chat_history:
             chat_history.append(HumanMessage(content=query))
-            inputs = chat_history
+            inputs = await self.trim_messages(list(chat_history))
         else:
             inputs = [HumanMessage(content=query)]
-
-        # trim message
-        inputs = await self.trim_messages(inputs)
-
-        # F132: memory is applied per turn, after trimming, on a copy of the inputs (R6).
         turn = await self.begin_memory_turn(callback)
         inputs = assistant_memory.prepare_inputs(inputs, turn)
-
-        if self.current_agent_executor == "ReAct":
-            result = await self.react_run(inputs, callback)
-        else:
-            result = await self.agent.ainvoke({"messages": inputs}, config=RunnableConfig(callbacks=callback))
-            result = result["messages"]
-
-        # Drop the injected resident message and redact memory tool messages before
-        # the caller slices and persists the result.
-        result = assistant_memory.finalize_result(result)
-        await assistant_memory.finish_turn(turn, callback)
-
-        # Record Chat History
-        await self.record_chat_history([one.to_json() for one in result])
-
-        return result
+        try:
+            result = assistant_memory.finalize_result(await self._invoke_runtime(inputs, callback))
+            await self.record_chat_history([one.to_json() for one in result])
+            return result
+        finally:
+            await assistant_memory.finish_turn(turn, callback)
 
     async def after_answer_persisted(self, message_id: int | None, interrupted: bool = False) -> None:
         """Called by the chat client once the turn's answer row is written (normal or stopped),
@@ -744,85 +759,40 @@ class AssistantAgent(AssistantUtils):
         return turn
 
     @privacy_turn("assistant")
-    async def astream(self, query: str, chat_history: list | None = None, callback: Callbacks = None):
-        """
-        Run Agent Conversation - Streaming version
-        """
+    async def astream(self, query, chat_history=None, callback=None):
+        import asyncio
+
         identify_privacy_question(getattr(self, "chat_id", None), None, query)
         await self._require_current_source()
         await self.fake_callback(callback)
-
         if chat_history:
             chat_history.append(HumanMessage(content=query))
-            inputs = chat_history
+            inputs = await self.trim_messages(list(chat_history))
         else:
             inputs = [HumanMessage(content=query)]
-
-        # trim message
-        inputs = await self.trim_messages(inputs)
         turn = await self.begin_memory_turn(callback)
         inputs = assistant_memory.prepare_inputs(inputs, turn)
+        queue = asyncio.Queue()
 
-        if self.current_agent_executor == "ReAct":
-            # ReActMode temporarily does not support streaming, downgrade to non streaming
-            result = assistant_memory.finalize_result(await self.react_run(inputs, callback))
-            # Record Chat History
-            await self.record_chat_history([one.to_json() for one in result])
-            yield result
-        else:
-            # Use Streaming Calls
-            config = RunnableConfig(callbacks=callback)
-            final_messages = []
+        async def emit(message):
+            await queue.put(message)
 
-            logger.info("Using function-calling mode, starting astream...")
-
-            chunk_count = 0
-
+        async def execute():
             try:
-                # UsemessagesPatternedLangGraph streamingattaintokenLevel of Streaming Output
-                async for chunk in self.agent.astream({"messages": inputs}, config=config, stream_mode="messages"):
-                    chunk_count += 1
+                return await self._invoke_runtime(inputs, callback, on_chunk=emit)
+            finally:
+                await queue.put(None)
 
-                    # stream_mode="messages" Return (message, metadata) Meta Group
-                    message = None
-                    if isinstance(chunk, tuple) and len(chunk) >= 2:
-                        message, _metadata = chunk[:2]
-                    elif hasattr(chunk, "content"):
-                        # Directly to the message object
-                        message = chunk
-
-                    if message:
-                        # stream_mode="messages"Returns Independencechunk, use its content directly
-                        final_messages = [message]  # Save message for history
-                        yield [message]
-
-            except Exception as astream_error:
-                logger.exception(f"Error in astream async for loop: {astream_error!s}")
-                raise astream_error
-
-            logger.info(f"Function calling astream completed, total chunks: {chunk_count}")
-
-            if chunk_count == 0:
-                logger.warning("No chunks received from agent.astream()! This indicates a streaming issue.")
-
-            # Record Chat History
-            if final_messages:
-                await self.record_chat_history([one.to_json() for one in final_messages])
-
-    async def react_run(self, inputs: list, callback: Callbacks = None):
-        """react Mode input and execution"""
-        result = await self.agent.ainvoke(
-            {
-                "input": inputs[-1].content,
-                "chat_history": inputs[:-1],
-            },
-            config=RunnableConfig(callbacks=callback),
-        )
-        logger.debug(f"react_run result: {result}")
-        output = result["agent_outcome"].return_values["output"]
-        if isinstance(output, dict):
-            output = next(iter(output.values()))
-        for one in result["intermediate_steps"]:
-            inputs.append(one[0])
-        inputs.append(AIMessage(content=output))
-        return inputs
+        task = asyncio.create_task(execute())
+        try:
+            while (message := await queue.get()) is not None:
+                yield [message]
+            result = assistant_memory.finalize_result(await task)
+            await self.record_chat_history([one.to_json() for one in result])
+        finally:
+            if not task.done():
+                task.cancel()
+            settled = await asyncio.gather(task, return_exceptions=True)
+            if isinstance(settled[0], BaseException) and not isinstance(settled[0], asyncio.CancelledError):
+                logger.opt(exception=settled[0]).warning("assistant stream task failed during finalization")
+            await assistant_memory.finish_turn(turn, callback)

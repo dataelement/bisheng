@@ -1,12 +1,12 @@
-from types import SimpleNamespace
-
 import pytest
+from deepagents.backends.filesystem import FilesystemBackend
 from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.tools import tool
 
-from bisheng.api.services.assistant_agent import AssistantAgent
 from bisheng.common.errcode.chat import LLMExecutionError
+from bisheng.core.config.settings import LinsightConf
+from bisheng.linsight.domain.services.agent_factory import create_assistant_agent
 from bisheng_langchain.gpts.tools.calculator.tool import calculator
 
 
@@ -15,16 +15,25 @@ class Model(FakeMessagesListChatModel):
         return self
 
 
+@pytest.fixture(autouse=True)
+def runtime_config(monkeypatch):
+    from bisheng.common.services.config_service import ConfigService
+
+    monkeypatch.setattr(ConfigService, "get_linsight_conf", lambda self: LinsightConf())
+
+
 async def run_calls(bound, *args):
     calls = [
         AIMessage(content="", tool_calls=[{"name": bound.name, "id": str(i), "args": a}]) for i, a in enumerate(args)
     ]
-    agent = AssistantAgent(SimpleNamespace(prompt="test"), "chat", 1)
-    agent.tools = [bound]
-    agent.llm_agent_executor = "function call"
-    agent.llm = Model(responses=[*calls, AIMessage(content="done")])
-    await agent.init_agent()
-    result = await agent.agent.ainvoke({"messages": [HumanMessage(content="test")]})
+    agent = await create_assistant_agent(
+        model=Model(responses=[*calls, AIMessage(content="done")]),
+        tools=[bound],
+        backend=FilesystemBackend(),
+        system_prompt="test",
+        context_window={},
+    )
+    result = await agent.ainvoke({"messages": [HumanMessage(content="test")]})
     return [m for m in result["messages"] if isinstance(m, ToolMessage)]
 
 
@@ -103,3 +112,17 @@ async def test_tool_execution_errors_still_propagate():
 
     with pytest.raises(RuntimeError, match="unavailable"):
         await run_calls(broken, {"arguments": {"value": "test"}})
+
+
+async def test_public_argument_validation_preserves_trusted_state_injection():
+    from typing import Annotated
+
+    from langgraph.prebuilt import InjectedState
+
+    @tool
+    def read_turn(text: str, messages: Annotated[list, InjectedState("messages")]) -> str:
+        """Read a public argument and trusted history."""
+        return f"{text}:{messages[0].content}"
+
+    (reply,) = await run_calls(read_turn, {"arguments": {"text": "value"}})
+    assert reply.content == "value:test"

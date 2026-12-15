@@ -1,0 +1,40 @@
+F.FFFFFFF.F..                                                            [100%]
+=================================== FAILURES ===================================
+E   TypeError: Invalid argument(s) 'max_overflow','pool_timeout' sent to create_engine(), using configuration SQLiteDialect_pysqlite/SingletonThreadPool/Engine.  Please check that the keyword arguments are appropriate for this combination of components.
+/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/.venv/lib/python3.11/site-packages/sqlalchemy/engine/create.py:715: TypeError: Invalid argument(s) 'max_overflow','pool_timeout' sent to create_engine(), using configuration SQLiteDialect_pysqlite/SingletonThreadPool/Engine.  Please check that the keyword arguments are appropriate for this combination of components.
+E   TypeError: Invalid argument(s) 'max_overflow','pool_timeout' sent to create_engine(), using configuration SQLiteDialect_pysqlite/SingletonThreadPool/Engine.  Please check that the keyword arguments are appropriate for this combination of components.
+/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/.venv/lib/python3.11/site-packages/sqlalchemy/engine/create.py:715: TypeError: Invalid argument(s) 'max_overflow','pool_timeout' sent to create_engine(), using configuration SQLiteDialect_pysqlite/SingletonThreadPool/Engine.  Please check that the keyword arguments are appropriate for this combination of components.
+E   TypeError: Invalid argument(s) 'max_overflow','pool_timeout' sent to create_engine(), using configuration SQLiteDialect_pysqlite/SingletonThreadPool/Engine.  Please check that the keyword arguments are appropriate for this combination of components.
+/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/.venv/lib/python3.11/site-packages/sqlalchemy/engine/create.py:715: TypeError: Invalid argument(s) 'max_overflow','pool_timeout' sent to create_engine(), using configuration SQLiteDialect_pysqlite/SingletonThreadPool/Engine.  Please check that the keyword arguments are appropriate for this combination of components.
+E   ValueError: not enough values to unpack (expected 1, got 0)
+/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/test/assistant/test_memory_session.py:272: ValueError: not enough values to unpack (expected 1, got 0)
+E   asyncio.exceptions.CancelledError
+
+The above exception was the direct cause of the following exception:
+E   TimeoutError
+/Users/zhangguoqing/.local/share/uv/python/cpython-3.11.13-macos-aarch64-none/lib/python3.11/asyncio/tasks.py:502: TimeoutError
+E   sqlalchemy.exc.NoResultFound: No row was found when one was required
+/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/.venv/lib/python3.11/site-packages/sqlalchemy/engine/result.py:760: sqlalchemy.exc.NoResultFound: No row was found when one was required
+E   ValueError: not enough values to unpack (expected 1, got 0)
+/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/test/assistant/test_memory_session.py:345: ValueError: not enough values to unpack (expected 1, got 0)
+E   assert (1, 101) in []
+/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/test/assistant/test_memory_session.py:371: assert (1, 101) in []
+E   TypeError: object tuple can't be used in 'await' expression
+/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/api/services/assistant.py:701: TypeError: object tuple can't be used in 'await' expression
+=============================== warnings summary ===============================
+.venv/lib/python3.11/site-packages/jieba/_compat.py:18
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/.venv/lib/python3.11/site-packages/jieba/_compat.py:18: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+    import pkg_resources
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED test/assistant/test_memory_session.py::test_ac10_logged_in_connection_registers_on_chat_id_and_on_switch
+FAILED test/assistant/test_memory_session.py::test_ac10_guest_connection_never_registers
+FAILED test/assistant/test_memory_session.py::test_ac10_open_api_connection_never_registers
+FAILED test/assistant/test_memory_session.py::test_ac37_answer_persisted_binds_turn_and_marks_pending
+FAILED test/assistant/test_memory_session.py::test_ac37_interrupted_answer_binds_and_marks_pending
+FAILED test/assistant/test_memory_session.py::test_ac37_failed_turn_still_ends_turn
+FAILED test/assistant/test_memory_session.py::test_ac41_disabled_turn_advances_watermark
+FAILED test/assistant/test_memory_session.py::test_ac37_ac42_assistant_session_consolidated_after_quiet_period
+FAILED test/assistant/test_memory_session.py::test_ac69_editor_can_switch_memory_on_and_off
+9 failed, 4 passed, 1 warning in 11.11s

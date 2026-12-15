@@ -114,6 +114,16 @@ async def test_prefix_is_selfcheck_plus_run_no(monkeypatch):
     assert await Cleanup.prefix(5) == "selfcheck_20261209000000ab01"
 
 
+def test_long_term_memory_never_takes_a_run_number_for_a_card_number():
+    """An all-digit suffix made about one run in ten fail WS-008."""
+    from bisheng.memory.domain.services.guard import SensitiveContentGuard
+    from bisheng.selfcheck.domain.models.run import new_run_no
+
+    start = new_run_no()[:-4]
+    for suffix in range(10000):
+        assert SensitiveContentGuard.find(f"selfcheck_{start}{suffix:04d} 我喜欢简洁的回答") is None
+
+
 def test_only_names_with_a_real_run_prefix_are_run_data():
     """A user's own department named selfcheck_测试组 must survive the cross-tenant sweeps."""
     from bisheng.selfcheck.domain.models.run import new_run_no

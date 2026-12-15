@@ -1,0 +1,12 @@
+{
+  "scope": "owned temporary deployment probe",
+  "bytes": 34,
+  "write_passed": false,
+  "read_passed": false,
+  "removed": false,
+  "credentials_logged": false,
+  "error_code": "XMinioStorageFull",
+  "date": "2026-12-14",
+  "deployment_started": false,
+  "source_deployed": false
+}

@@ -41,6 +41,10 @@ class GraphEngine:
         flow_user_id: int | None = None,
         chat_id: str = "",
         memory_enabled: bool = False,
+        assistant_source_channel: str = "",
+        assistant_context_id: str = "",
+        assistant_context_ids: dict[str, str] | None = None,
+        assistant_allow_public: bool = False,
     ):
         self.user_id = user_id
         self.workflow_id = workflow_id
@@ -72,7 +76,14 @@ class GraphEngine:
 
         self.edges = None
         # F132 (R5): run values decided by the Celery task, frozen in the shared state
-        self.graph_state = GraphState(chat_id=chat_id or "", memory_enabled=bool(memory_enabled))
+        self.graph_state = GraphState(
+            chat_id=chat_id or "",
+            memory_enabled=bool(memory_enabled),
+            assistant_source_channel=assistant_source_channel,
+            assistant_context_id=assistant_context_id,
+            assistant_context_ids=assistant_context_ids or {},
+            assistant_allow_public=assistant_allow_public,
+        )
 
         # init langgraph state graph
         self.graph_builder = StateGraph(TempState)

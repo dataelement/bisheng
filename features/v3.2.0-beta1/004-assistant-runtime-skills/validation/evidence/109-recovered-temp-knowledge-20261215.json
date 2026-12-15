@@ -1,0 +1,62 @@
+{
+  "channel": "workflow_assistant_temp_knowledge",
+  "model_kind": "real",
+  "checks": {
+    "real_input_node_ingestion": true,
+    "actual_temporary_knowledge_tool": true,
+    "original_bytes_copied": true,
+    "downstream_variables": true,
+    "cross_node_download": true,
+    "unauthorized_upload_and_download_denied": true
+  },
+  "flow_id": "6740dae334de481f9a8631f07a8b9dd7",
+  "context_id": "aade24e30a8e4e47bdce48330af521c1",
+  "input_sha256": "651ec1942c2f5262f054b49c147e70ad6d4b08599ebdcc41f08153ff8768e3bb",
+  "input_bytes": 1680,
+  "model_id": 6,
+  "status": "passed",
+  "node_execution_id": "aa39b71ffa9249f089a3359739d46ffd",
+  "file": {
+    "file_name": "e2e-assistant-temp-copy.txt",
+    "file_url": "/api/v1/assistant/runtime/files/93292de894ff4f33b318fb47f182cae6",
+    "file_id": "93292de894ff4f33b318fb47f182cae6",
+    "content_hash": "651ec1942c2f5262f054b49c147e70ad6d4b08599ebdcc41f08153ff8768e3bb",
+    "size": 1680,
+    "warning": null
+  },
+  "tool_keys": [
+    "source_file_knowledge_0",
+    "bisheng_code_interpreter"
+  ],
+  "cleanup": {
+    "flow_deleted": true,
+    "context_closed": true,
+    "removed_vector_rows": 2,
+    "removed_es_rows": 2,
+    "owned_upload_removed": true,
+    "remaining_fixture_vectors": 0
+  },
+  "exit_code": 0,
+  "backend_source_commit": "727bae96afbd381c750fb3f6a8b2508580152819",
+  "helper_source_base_commit": "7781245192",
+  "attempt_history": [
+    {
+      "attempt": 1,
+      "outcome": "MinIO disk-full upload; before context/model/ingestion; test flow deleted"
+    },
+    {
+      "attempt": 2,
+      "outcome": "10540; Celery execution process absent; no model execution; own flow/context/upload cleaned"
+    },
+    {
+      "attempt": 3,
+      "outcome": "10543; synthetic graph lacked input parameter tab metadata; no model execution; own resources cleaned"
+    },
+    {
+      "attempt": 4,
+      "outcome": "passed with real ingestion, retrieval, code execution and actual bytes"
+    }
+  ],
+  "helper_execution_delta": "Add the input form parameter tab marker; actual BaseNodeData schema check passed before this run",
+  "helper_source_sha256": "c8620b0a9dcdf471a4c92e75bea022f7fbf2589f6ab738d0dafa077828e89589"
+}

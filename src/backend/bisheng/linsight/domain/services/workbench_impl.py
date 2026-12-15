@@ -2631,6 +2631,11 @@ class LinsightWorkbenchImpl:
             if prefix in object_name:
                 object_name = object_name.replace(prefix, "", 1)
                 break
+        from bisheng.linsight.domain.services.skill_store import is_skill_object_key
+
+        if is_skill_object_key(object_name):
+            logger.warning("refused download of a skill file: {}", object_name)
+            return file_info.file_name, b""
         try:
             bytes_io = BytesIO()
 

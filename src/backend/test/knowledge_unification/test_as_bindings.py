@@ -13,6 +13,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from bisheng.api.services import assistant as assistant_module
 from bisheng.api.services.assistant import AssistantService
 from bisheng.api.v1.schemas import AssistantUpdateReq
+from bisheng.assistant.domain.models.runtime import AssistantSkillBinding
 from bisheng.assistant.domain.repositories.assistant_repository import AssistantRepository
 from bisheng.assistant.domain.services.reference_extractor import (
     ASSISTANT_REFERENCE_EXTRACTOR_VERSION,
@@ -109,6 +110,7 @@ async def assistant_business(tmp_path, assistant_tenant, monkeypatch):
                     LLMModel.__table__,
                     Assistant.__table__,
                     AssistantLink.__table__,
+                    AssistantSkillBinding.__table__,
                     Knowledge.__table__,
                     BusinessReferenceSet.__table__,
                     BusinessResourceReference.__table__,
@@ -165,14 +167,8 @@ async def assistant_business(tmp_path, assistant_tenant, monkeypatch):
     monkeypatch.setattr(AssistantService, "delete_assistant_hook", MagicMock(return_value=True))
     monkeypatch.setattr(AssistantService, "get_link_info", AsyncMock(return_value=([], [], [])))
     monkeypatch.setattr(
-        assistant_module.LLMService,
-        "get_assistant_llm",
-        AsyncMock(return_value=SimpleNamespace(llm_list=[SimpleNamespace(default=True, model_id=1)])),
-    )
-    monkeypatch.setattr(
-        assistant_module.LLMService,
-        "aget_assistant_llm_with_meta",
-        AsyncMock(return_value=(SimpleNamespace(llm_list=[SimpleNamespace(default=True, model_id=1)]), {}, None)),
+        "bisheng.dsh.domain.services.model_catalog.visible_workbench_models",
+        AsyncMock(return_value=[SimpleNamespace(id=str(i)) for i in (1, 2)]),
     )
     monkeypatch.setattr(assistant_module, "notify_reference_sync", AsyncMock())
     from bisheng.assistant.domain.services.assistant_boundary_service import AssistantBoundaryService

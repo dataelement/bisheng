@@ -16,12 +16,14 @@ RUN_SUCCEEDED = "succeeded"
 RUN_FAILED = "failed"
 RUN_CANCELLED = "cancelled"
 RUN_INTERRUPTED = "interrupted"
-# run_no: start time to the second plus 4 hex characters. RUN_NO_PATTERN must match new_run_no().
-RUN_NO_PATTERN = r"\d{14}[0-9a-f]{4}"
+# run_no: date, "t", time to the second, 4 hex characters. The letter keeps the digits apart: 13 or
+# more in a row can pass the bank card check, and long-term memory then refuses the text (WS-008).
+# RUN_NO_PATTERN must match new_run_no(), and the older form without "t" so its leftovers are still swept.
+RUN_NO_PATTERN = r"\d{8}t?\d{6}[0-9a-f]{4}"
 
 
 def new_run_no() -> str:
-    return f"{datetime.now():%Y%m%d%H%M%S}{secrets.token_hex(2)}"
+    return f"{datetime.now():%Y%m%dt%H%M%S}{secrets.token_hex(2)}"
 
 
 class SelfcheckRun(SQLModelSerializable, table=True):

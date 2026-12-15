@@ -17,6 +17,8 @@ class SelectedModel:
     server_id: int
     model_type: str
     status: int
+    display_name: str = ""
+    online: bool = True
 
 
 class ModelSelectionRepository:
@@ -25,7 +27,16 @@ class ModelSelectionRepository:
         if get_current_tenant_id() != tenant_id or is_tenant_filter_bypassed():
             raise ValueError("model selection tenant changed")
         return (
-            select(LLMModel.id, LLMModel.tenant_id, LLMModel.server_id, LLMModel.model_type, LLMModel.status)
+            select(
+                LLMModel.id,
+                LLMModel.tenant_id,
+                LLMModel.server_id,
+                LLMModel.model_type,
+                LLMModel.status,
+                LLMModel.model_name,
+                LLMModel.name,
+                LLMModel.online,
+            )
             .join(LLMServer, LLMServer.id == LLMModel.server_id)
             .where(
                 LLMModel.id.in_(ids),
@@ -39,7 +50,13 @@ class ModelSelectionRepository:
     def values(rows):
         return {
             TargetKey("model", str(row.id)): SelectedModel(
-                TargetKey("model", str(row.id)), row.tenant_id, row.server_id, row.model_type, row.status
+                TargetKey("model", str(row.id)),
+                row.tenant_id,
+                row.server_id,
+                row.model_type,
+                row.status,
+                row.model_name or row.name,
+                bool(row.online),
             )
             for row in rows
         }

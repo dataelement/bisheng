@@ -72,6 +72,11 @@
   "10423": "Inference model not configured",
   "10424": "Profile optimization model not configured",
   "10425": "Assistant onboarding failed: the embedding model for knowledge base \"{knowledge_name}\" is unavailable. Please check its configuration.",
+  "10426": "Configured skill \"{skill_name}\" is unavailable",
+  "10427": "Assistant workspace is closed or unavailable",
+  "10428": "Assistant workspace is busy. Please try again later.",
+  "10429": "Attachment is invalid or unauthorized",
+  "10430": "This assistant attachment type is not supported",
   "10499": "Assistant service error",
   "10500": "Skill version not found",
   "10501": "Cannot delete version in use",
@@ -926,5 +931,9 @@
   "reference_reason_workflow_mode": "The workflow execution mode is invalid. Reenter from application chat or the editor preview.",
   "reference_reason_sharing_result": "The model service’s sharing scope cannot be verified. Ask an administrator to check sharing settings and the permission service.",
   "reference_reason_configuration_guard": "The resource settings were saved without the required concurrency validation. Refresh and retry; contact an administrator if it persists.",
-  "reference_node_with_id": "Node “{{nodeName}}” ({{nodeId}}) references "
+  "reference_node_with_id": "Node “{{nodeName}}” ({{nodeId}}) references ",
+  "10426_tenant_disabled": "Skill {{skill_name}} has been disabled by an administrator",
+  "10426_tenant_deleted": "Skill {{skill_name}} has been deleted by an administrator",
+  "10426_personal_disabled": "Skill {{skill_name}} has been disabled by its creator",
+  "10426_personal_deleted": "Skill {{skill_name}} has been deleted by its creator"
 }

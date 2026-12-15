@@ -104,7 +104,7 @@ const checkFileType = (file, accepts) => {
 // @accepts '.png,.jpg'
 // `hideTrigger` hides the built-in attachment icon; caller invokes
 // `openPicker()` via the imperative ref (e.g. from the "+" menu).
-const InputFiles = forwardRef(({ v, showVoice, accepts, disabled = false, size, uploadSizeLimits, onChange, onFilesStateChange, uploadMode, allowFolderUpload = false, hideTrigger = false, hideList = false }, ref) => {
+const InputFiles = forwardRef(({ v, showVoice, accepts, disabled = false, size, uploadSizeLimits, onChange, onFilesStateChange, uploadMode, uploadFile, allowFolderUpload = false, hideTrigger = false, hideList = false }, ref) => {
     const t = useLocalize()
     const [files, setFiles] = useState([]);
     const filesRef = useRef([]);
@@ -150,6 +150,9 @@ const InputFiles = forwardRef(({ v, showVoice, accepts, disabled = false, size, 
         name: f.name,
         filename: f.name,
         file_name: f.name,
+        context_id: f.context_id,
+        content_hash: f.content_hash,
+        warning: f.warning,
         // Folder upload: the tree the user picked. The backend rebuilds it under
         // the task workspace's uploads/ prefix; absent for a loose file.
         relative_path: f.relativePath && f.relativePath !== f.name ? f.relativePath : undefined,
@@ -336,7 +339,7 @@ const InputFiles = forwardRef(({ v, showVoice, accepts, disabled = false, size, 
             let lastLoggedProgress = -1;
             const controller = new AbortController();
             uploadControllersRef.current.set(id, controller);
-            return uploadChatFile(v, uploadPayload, (progress) => {
+            const onProgress = (progress) => {
                 if (progress >= 100 && lastLoggedProgress < 100) {
                     logUploadStage(file.name, 'xhr_upload_complete', uploadStartedAt, { progress });
                     lastLoggedProgress = 100;
@@ -358,7 +361,8 @@ const InputFiles = forwardRef(({ v, showVoice, accepts, disabled = false, size, 
                 filesRef.current = updatedFiles;
                 setFiles(updatedFiles);
                 onFilesStateChange?.(updatedFiles);
-            }, uploadMode, file.name, controller.signal).then(response => {
+            };
+            return (uploadFile ? uploadFile(file, controller.signal) : uploadChatFile(v, uploadPayload, onProgress, uploadMode, file.name, controller.signal)).then(response => {
                 if (removedIdsRef.current.has(id)) {
                     // Removed mid-flight: the upload landed, but the attachment is
                     // gone from the user's list and must not come back.
@@ -392,6 +396,9 @@ const InputFiles = forwardRef(({ v, showVoice, accepts, disabled = false, size, 
                             isUploading: false,
                             filePath,
                             fileId,
+                            context_id: responseData.context_id,
+                            content_hash: responseData.content_hash,
+                            warning: responseData.warning,
                             parsingStatus,
                             progress: 100,
                             ...(coverFilepath ? { cover_filepath: coverFilepath } : {}),

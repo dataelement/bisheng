@@ -10,8 +10,8 @@ import pytest
 from fastapi import FastAPI
 
 from bisheng.api.v1 import chat as endpoint
-from bisheng.common.chat.client import ChatMessageExecution
-from bisheng.common.chat.manager import ChatManager
+from bisheng.chat_session.application.chat.client import ChatMessageExecution
+from bisheng.chat_session.application.chat.manager import ChatManager
 from bisheng.common.chat.types import WorkType
 from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.errcode.flow import AppInvalidCursorError

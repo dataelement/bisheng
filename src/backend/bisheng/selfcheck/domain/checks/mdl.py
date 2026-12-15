@@ -56,7 +56,6 @@ PROBE_CONCURRENCY = 8
 REQUIRED_SLOTS = {
     "knowledge_llm": ("embedding_model_id",),
     "linsight_llm": ("models", "chat_default_model_id"),
-    "assistant_llm": ("llm_list",),
 }
 STATUS_TEXT = {
     "missing": "已被删除",
@@ -456,14 +455,15 @@ async def linsight_model(ctx):
 
 @check("MDL-010", "probe", needs=("MDL-003",), timeout=90)
 async def assistant_models(ctx):
-    config = await _config("assistant_llm")
-    items = [item for item in config.llm_list or () if item.model_id]
+    from bisheng.dsh.domain.services.model_catalog import visible_workbench_models
+
+    items = await visible_workbench_models(ctx.bot.user_id if ctx.bot else 1)
     if not items:
-        return Outcome("fail", "「助手模型」里没有添加助手推理模型")
-    if not any(item.default for item in items):
-        return Outcome("fail", "助手推理模型里没有设为默认的模型")
-    slots = [f"llm_list.{item.model_id}.model_id" for item in items]
-    return _outcome(await _check_models(ctx, "assistant_llm", slots, "助手推理模型"))
+        return Outcome("fail", "用户可选模型中没有可供助手使用的在线模型")
+    errors = await asyncio.gather(*(_probe(ctx, item.id) for item in items))
+    return _outcome(
+        [f"助手可选模型（ID {item.id}）调用失败：{error}" for item, error in zip(items, errors, strict=True) if error]
+    )
 
 
 @check("MDL-011", "probe", needs=("MDL-003",))

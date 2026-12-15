@@ -281,7 +281,7 @@ async def test_bad_call_returns_error_with_original_id_and_other_call_runs(strea
     from langchain_core.messages import AIMessage, AIMessageChunk
     from langchain_core.outputs import ChatGenerationChunk
 
-    from bisheng.api.services.assistant_tool_calls import call_assistant_tool
+    from bisheng.linsight.domain.services.assistant_tool_calls import call_assistant_tool
     from bisheng.llm.domain.services.privacy_model_call import PrivacyChatStream, PrivacyModelCall
 
     call = PrivacyModelCall((TurnRedaction(b"k", ()), 1, "assistant"), 7)

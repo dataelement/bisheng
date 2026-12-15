@@ -22,6 +22,10 @@ class Workflow:
         flow_user_id: int | None = None,
         chat_id: str = "",
         memory_enabled: bool = False,
+        assistant_source_channel: str = "",
+        assistant_context_id: str = "",
+        assistant_context_ids: dict[str, str] | None = None,
+        assistant_allow_public: bool = False,
     ):
 
         # Unique identifier of the run, unique saved to the databaseID
@@ -54,6 +58,10 @@ class Workflow:
             flow_user_id=flow_user_id,
             chat_id=chat_id,
             memory_enabled=memory_enabled,
+            assistant_source_channel=assistant_source_channel,
+            assistant_context_id=assistant_context_id,
+            assistant_context_ids=assistant_context_ids,
+            assistant_allow_public=assistant_allow_public,
         )
 
     def save_user_input_history(self, input_data: dict | None):

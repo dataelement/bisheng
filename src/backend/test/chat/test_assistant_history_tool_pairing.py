@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from bisheng.api.services.assistant_agent import AssistantAgent
-from bisheng.common.chat.client import ChatClient
+from bisheng.chat_session.application.chat.client import ChatClient
 
 drop_unpaired_tool_messages = ChatClient.drop_unpaired_tool_messages
 turn_messages = ChatClient.turn_messages

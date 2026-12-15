@@ -5,11 +5,10 @@ Browser items are run by the frontend and ops items need a human, so neither is 
 
 import json
 import re
-from pathlib import Path
 
 from bisheng.selfcheck.domain import registry
+from test.selfcheck import CHECKLIST_DIR
 
-CHECKLIST_DIR = Path(__file__).resolve().parents[4] / "docs" / "deploy-checklist" / "v3.2.0"
 REGISTERED_TIERS = {"probe", "smoke", "ui"}
 
 

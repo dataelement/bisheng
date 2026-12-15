@@ -1,3 +1,4 @@
+# ruff: noqa: F811
 """F132 T055: assistant memory tool redaction and the ``memory`` signal (Wave 9).
 
 Covers AC-09, AC-21, AC-87. The real ``AsyncGptsDebugCallbackHandler`` is driven
@@ -69,7 +70,7 @@ def rows(monkeypatch):
 
 
 @pytest.fixture
-async def enabled_chat(wired, tenant_ctx):  # noqa: F811
+async def enabled_chat(wired, tenant_ctx):
     tenant_ctx(TENANT_A)
     seed_assistant(wired.db, enabled=True)
     seed_chat(wired.db)
@@ -192,12 +193,7 @@ async def test_ac09_replayed_memory_result_rendered_neutral(executor, enabled_ch
         elif isinstance(one, ToolMessage):
             replay.append(LiberalToolMessage(**json.loads(one.model_dump_json())))
     replay.append(AIMessage(content="记住了"))
-    if executor == "ReAct":
-        # ReAct never persists tool rows (V5); feed one stored row by hand to check replay.
-        replay.insert(1, AIMessage(content="", tool_calls=[{"name": "memory_write", "args": {}, "id": "c1"}]))
-        replay.insert(
-            2, LiberalToolMessage(content='{"redacted": true, "op": "remember", "item_ids": []}', tool_call_id="c1")
-        )
+    assert any(isinstance(message, ToolMessage) for message in replay)
 
     second, llm = await build_agent(executor, [final_reply(executor)])
     await second.run("护照什么时候到期", replay)
@@ -249,7 +245,7 @@ async def test_ac87_resident_only_turn_has_no_attribution_but_writes_summary(
 
 
 @pytest.mark.parametrize("executor", EXECUTORS)
-async def test_ac87_retrieval_only_turn_signals_attribution(executor, enabled_chat, rows, make_ctx, service):  # noqa: F811
+async def test_ac87_retrieval_only_turn_signals_attribution(executor, enabled_chat, rows, make_ctx, service):
     """AC-87: a turn that only retrieved items (experience items are never resident) signals
     attribution; a turn with no resident block and no retrieval sends no signal but still
     writes its summary row."""

@@ -119,7 +119,7 @@ async def test_ac10_guest_workflow_endpoint_passes_no_register_callback(monkeypa
 
 
 def _client(monkeypatch, register):
-    from bisheng.common.chat.clients import workflow_client as wc
+    from bisheng.chat_session.application.chat.clients import workflow_client as wc
     from bisheng.common.chat.types import WorkType
 
     monkeypatch.setattr(wc.ChatMessageDao, "aget_latest_message_by_chatid", AsyncMock(return_value=None))

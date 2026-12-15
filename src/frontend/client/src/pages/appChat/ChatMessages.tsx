@@ -160,7 +160,7 @@ export default function ChatMessages({
                 />
               ),
             attachments: (message) => (
-              <ClientMessageAttachments message={message} conversationId={chatId ?? ""} />
+              <ClientMessageAttachments message={message} conversationId={chatId ?? ""} isGuestMode={isGuestMode} />
             ),
             selection: (message) =>
               selectionActive && message.sourceMessageId && ["user", "answer"].includes(message.kind) ? (

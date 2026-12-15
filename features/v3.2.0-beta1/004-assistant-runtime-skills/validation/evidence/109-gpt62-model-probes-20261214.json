@@ -1,0 +1,62 @@
+{
+  "gpt62-connectivity": {
+    "http_status": 200,
+    "elapsed_s": 3.2,
+    "usage": {
+      "prompt_tokens": 10,
+      "completion_tokens": 5,
+      "total_tokens": 15
+    },
+    "model": "gpt-6.2-sol",
+    "choices": [
+      {
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": "OK"
+        },
+        "finish_reason": "stop"
+      }
+    ]
+  },
+  "native": {
+    "http_status": 200,
+    "elapsed_s": 2.3,
+    "usage": {
+      "prompt_tokens": 51,
+      "completion_tokens": 22,
+      "total_tokens": 73
+    },
+    "model": "gpt-6.2-sol",
+    "choices": [
+      {
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "tool_calls": [
+            {
+              "id": "call_eab91fcbf313411bbce3db04412439c4",
+              "type": "function",
+              "function": {
+                "name": "acceptance_echo",
+                "arguments": "{\"text\":\"HELLO_109\"}"
+              }
+            }
+          ]
+        },
+        "finish_reason": "tool_calls"
+      }
+    ]
+  },
+  "embedding": {
+    "http_status": 200,
+    "elapsed_s": 0.6,
+    "usage": {
+      "prompt_tokens": 6,
+      "total_tokens": 6
+    },
+    "model": "qwen3-embedding-0.6b",
+    "dimensions": 1024,
+    "vector_sha256": "be3e43fc444eb7044933061f208b15fc0aac761dd35262a20f7f322f865331b3"
+  }
+}

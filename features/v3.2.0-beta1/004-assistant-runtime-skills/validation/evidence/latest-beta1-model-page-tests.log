@@ -1,0 +1,93 @@
+
+> bisheng@3.1.0 test /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/platform
+> vitest run src/pages/ModelPage/manage/tabs/knowledgeModelRerank.test.tsx src/pages/ModelPage/manage/tabs/knowledgeModelRetention.test.tsx src/pages/ModelPage/manage/tabs/systemModelSaveSource.test.tsx
+
+
+ RUN  v3.2.7 /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/platform
+
+stderr | src/pages/ModelPage/manage/tabs/systemModelSaveSource.test.tsx > 'knowledge' saves the edited value and reloads it
+Warning: validateDOMNesting(...): <button> cannot appear as a descendant of <button>.
+    at button
+    at /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/packages/ui/src/components/Button/Button.tsx:227:5
+    at file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@radix-ui+react-slot@1.5.0_@types+react@18.3.31_react@18.3.1/node_modules/@radix-ui/react-slot/dist/index.mjs:10:11
+    at file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@radix-ui+react-primitive@2.2.0_@types+react-dom@18.3.7_@types+react@18.3.31__@types+react@18_za6tjsznthypg4cijgrpvetwo4/node_modules/@radix-ui/react-primitive/dist/index.mjs:32:13
+    at file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@radix-ui+react-slot@1.5.0_@types+react@18.3.31_react@18.3.1/node_modules/@radix-ui/react-slot/dist/index.mjs:10:11
+    at file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@radix-ui+react-primitive@2.2.0_@types+react-dom@18.3.7_@types+react@18.3.31__@types+react@18_za6tjsznthypg4cijgrpvetwo4/node_modules/@radix-ui/react-primitive/dist/index.mjs:32:13
+    at PopperAnchor (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@radix-ui+react-popper@1.4.0_@types+react-dom@18.3.7_@types+react@18.3.31__@types+react@18.3._mvgcrcxcoxo3ntw7al7ufzwxiu/node_modules/@radix-ui/react-popper/dist/index.mjs:58:13)
+    at TooltipTrigger (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@radix-ui+react-tooltip@1.4.1_@types+react-dom@18.3.7_@types+react@18.3.31__@types+react@18.3_zuidr7tn4y4xozgxpdbmeltkji/node_modules/@radix-ui/react-tooltip/dist/index.mjs:172:13)
+    at Provider (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@radix-ui+react-context@1.3.0_@types+react@18.3.31_react@18.3.1/node_modules/@radix-ui/react-context/dist/index.mjs:38:15)
+    at Provider (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@radix-ui+react-context@1.3.0_@types+react@18.3.31_react@18.3.1/node_modules/@radix-ui/react-context/dist/index.mjs:38:15)
+    at Popper (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@radix-ui+react-popper@1.4.0_@types+react-dom@18.3.7_@types+react@18.3.31__@types+react@18.3._mvgcrcxcoxo3ntw7al7ufzwxiu/node_modules/@radix-ui/react-popper/dist/index.mjs:40:11)
+    at Tooltip (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@radix-ui+react-tooltip@1.4.1_@types+react-dom@18.3.7_@types+react@18.3.31__@types+react@18.3_zuidr7tn4y4xozgxpdbmeltkji/node_modules/@radix-ui/react-tooltip/dist/index.mjs:78:5)
+    at Provider (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@radix-ui+react-context@1.3.0_@types+react@18.3.31_react@18.3.1/node_modules/@radix-ui/react-context/dist/index.mjs:38:15)
+    at TooltipProvider (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@radix-ui+react-tooltip@1.4.1_@types+react-dom@18.3.7_@types+react@18.3.31__@types+react@18.3_zuidr7tn4y4xozgxpdbmeltkji/node_modules/@radix-ui/react-tooltip/dist/index.mjs:33:5)
+    at TooltipProvider (/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/packages/ui/src/components/Tooltip/Tooltip.tsx:18:3)
+    at Tooltip (/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/packages/ui/src/components/Tooltip/Tooltip.tsx:59:3)
+    at button
+    at file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@radix-ui+react-primitive@2.2.0_@types+react-dom@18.3.7_@types+react@18.3.31__@types+react@18_za6tjsznthypg4cijgrpvetwo4/node_modules/@radix-ui/react-primitive/dist/index.mjs:32:13
+    at DialogTrigger (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@radix-ui+react-dialog@1.3.1_@types+react-dom@18.3.7_@types+react@18.3.31__@types+react@18.3._fepg3su5xknrqfydtdeothhdju/node_modules/@radix-ui/react-dialog/dist/index.mjs:76:13)
+    at Provider (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@radix-ui+react-context@1.3.0_@types+react@18.3.31_react@18.3.1/node_modules/@radix-ui/react-context/dist/index.mjs:38:15)
+    at Dialog (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@radix-ui+react-dialog@1.3.1_@types+react-dom@18.3.7_@types+react@18.3.31__@types+react@18.3._fepg3su5xknrqfydtdeothhdju/node_modules/@radix-ui/react-dialog/dist/index.mjs:32:5)
+    at PromptDialog (/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/platform/src/pages/ModelPage/manage/tabs/KnowledgeModel.tsx:86:25)
+    at div
+    at div
+    at div
+    at div
+    at KnowledgeModel (/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/platform/src/pages/ModelPage/manage/tabs/KnowledgeModel.tsx:192:27)
+    at QueryClientProvider (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+react-query@4.44.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@tanstack/react-query/build/lib/QueryClientProvider.mjs:41:3)
+
+stderr | src/pages/ModelPage/manage/tabs/knowledgeModelRetention.test.tsx > actual default form keeps unknown saved IDs and an in-progress repair across candidate refreshes
+Warning: validateDOMNesting(...): <button> cannot appear as a descendant of <button>.
+    at button
+    at Button (/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/platform/src/pages/ModelPage/manage/tabs/knowledgeModelRetention.test.tsx:12:14)
+    at Tooltip (/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/platform/src/pages/ModelPage/manage/tabs/knowledgeModelRetention.test.tsx:22:15)
+    at button
+    at file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@radix-ui+react-primitive@2.2.0_@types+react-dom@18.3.7_@types+react@18.3.31__@types+react@18_za6tjsznthypg4cijgrpvetwo4/node_modules/@radix-ui/react-primitive/dist/index.mjs:32:13
+    at DialogTrigger (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@radix-ui+react-dialog@1.3.1_@types+react-dom@18.3.7_@types+react@18.3.31__@types+react@18.3._fepg3su5xknrqfydtdeothhdju/node_modules/@radix-ui/react-dialog/dist/index.mjs:76:13)
+    at Provider (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@radix-ui+react-context@1.3.0_@types+react@18.3.31_react@18.3.1/node_modules/@radix-ui/react-context/dist/index.mjs:38:15)
+    at Dialog (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@radix-ui+react-dialog@1.3.1_@types+react-dom@18.3.7_@types+react@18.3.31__@types+react@18.3._fepg3su5xknrqfydtdeothhdju/node_modules/@radix-ui/react-dialog/dist/index.mjs:32:5)
+    at PromptDialog (/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/platform/src/pages/ModelPage/manage/tabs/KnowledgeModel.tsx:86:25)
+    at div
+    at div
+    at div
+    at div
+    at KnowledgeModel (/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/platform/src/pages/ModelPage/manage/tabs/KnowledgeModel.tsx:192:27)
+    at Router (/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/react-router@6.30.6_react@18.3.1/node_modules/react-router/dist/umd/react-router.development.js:1203:17)
+    at BrowserRouter (/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/react-router-dom@6.30.6_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/react-router-dom/dist/umd/react-router-dom.development.js:688:7)
+    at QueryClientProvider (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+react-query@4.44.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@tanstack/react-query/build/lib/QueryClientProvider.mjs:41:3)
+    at AllProviders (/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/platform/src/test/test-utils.tsx:10:25)
+⚠️ React Router Future Flag Warning: React Router will begin wrapping state updates in `React.startTransition` in v7. You can use the `v7_startTransition` future flag to opt-in early. For more information, see https://reactrouter.com/v6/upgrading/future#v7_starttransition.
+⚠️ React Router Future Flag Warning: Relative route resolution within Splat routes is changing in v7. You can use the `v7_relativeSplatPath` future flag to opt-in early. For more information, see https://reactrouter.com/v6/upgrading/future#v7_relativesplatpath.
+
+stderr | src/pages/ModelPage/manage/tabs/knowledgeModelRerank.test.tsx > echoes the saved rerank model and saves the new choice
+Warning: validateDOMNesting(...): <button> cannot appear as a descendant of <button>.
+    at button
+    at Button (/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/platform/src/pages/ModelPage/manage/tabs/knowledgeModelRerank.test.tsx:12:14)
+    at Tooltip (/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/platform/src/pages/ModelPage/manage/tabs/knowledgeModelRerank.test.tsx:22:15)
+    at button
+    at file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@radix-ui+react-primitive@2.2.0_@types+react-dom@18.3.7_@types+react@18.3.31__@types+react@18_za6tjsznthypg4cijgrpvetwo4/node_modules/@radix-ui/react-primitive/dist/index.mjs:32:13
+    at DialogTrigger (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@radix-ui+react-dialog@1.3.1_@types+react-dom@18.3.7_@types+react@18.3.31__@types+react@18.3._fepg3su5xknrqfydtdeothhdju/node_modules/@radix-ui/react-dialog/dist/index.mjs:76:13)
+    at Provider (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@radix-ui+react-context@1.3.0_@types+react@18.3.31_react@18.3.1/node_modules/@radix-ui/react-context/dist/index.mjs:38:15)
+    at Dialog (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@radix-ui+react-dialog@1.3.1_@types+react-dom@18.3.7_@types+react@18.3.31__@types+react@18.3._fepg3su5xknrqfydtdeothhdju/node_modules/@radix-ui/react-dialog/dist/index.mjs:32:5)
+    at PromptDialog (/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/platform/src/pages/ModelPage/manage/tabs/KnowledgeModel.tsx:86:25)
+    at div
+    at div
+    at div
+    at div
+    at KnowledgeModel (/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/platform/src/pages/ModelPage/manage/tabs/KnowledgeModel.tsx:192:27)
+    at Router (/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/react-router@6.30.6_react@18.3.1/node_modules/react-router/dist/umd/react-router.development.js:1203:17)
+    at BrowserRouter (/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/react-router-dom@6.30.6_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/react-router-dom/dist/umd/react-router-dom.development.js:688:7)
+    at QueryClientProvider (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+react-query@4.44.0_react-dom@18.3.1_react@18.3.1__react@18.3.1/node_modules/@tanstack/react-query/build/lib/QueryClientProvider.mjs:41:3)
+    at AllProviders (/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/platform/src/test/test-utils.tsx:10:25)
+⚠️ React Router Future Flag Warning: React Router will begin wrapping state updates in `React.startTransition` in v7. You can use the `v7_startTransition` future flag to opt-in early. For more information, see https://reactrouter.com/v6/upgrading/future#v7_starttransition.
+⚠️ React Router Future Flag Warning: Relative route resolution within Splat routes is changing in v7. You can use the `v7_relativeSplatPath` future flag to opt-in early. For more information, see https://reactrouter.com/v6/upgrading/future#v7_relativesplatpath.
+
+ ✓ src/pages/ModelPage/manage/tabs/knowledgeModelRerank.test.tsx (2 tests) 57ms
+ ✓ src/pages/ModelPage/manage/tabs/knowledgeModelRetention.test.tsx (1 test) 65ms
+ ✓ src/pages/ModelPage/manage/tabs/systemModelSaveSource.test.tsx (10 tests) 236ms
+
+ Test Files  3 passed (3)
+      Tests  13 passed (13)
+   Start at  20:36:08
+   Duration  3.00s (transform 609ms, setup 450ms, collect 6.17s, tests 358ms, environment 1.04s, prepare 108ms)
+

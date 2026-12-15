@@ -1563,51 +1563,31 @@ class LLMService:
 
     @classmethod
     async def get_assistant_llm_list(cls, request: Request, login_user: UserPayload) -> list[LLMServerInfo]:
-        """Get a list of optional models for the assistant"""
-        assistant_llm = await cls.aget_available_default("assistant_llm", AssistantLLMConfig, login_user=login_user)
-        if not assistant_llm.llm_list:
-            return []
+        """Legacy grouped DTO over the same catalog as the user's workbench."""
+        from bisheng.dsh.domain.services.model_catalog import visible_workbench_models
+
         tenant_id = get_current_tenant_id()
         if not isinstance(tenant_id, int) or isinstance(tenant_id, bool) or tenant_id <= 0:
             raise LLMSystemConfigForbiddenError()
+        catalog = await visible_workbench_models(login_user.user_id)
+        if not catalog:
+            return []
         servers = {server.id: server for server in await cls.acollect_visible_servers(tenant_id, strict=True)}
         with bypass_tenant_filter():
-            candidates = await LLMDao.aget_model_by_ids([one.model_id for one in assistant_llm.llm_list])
-        configured_order = {item.model_id: index for index, item in enumerate(assistant_llm.llm_list)}
-        model_list = sorted(
-            (
-                model
-                for model in candidates
-                if model.server_id in servers and model.tenant_id == servers[model.server_id].tenant_id
-            ),
-            key=lambda model: configured_order[model.id],
-        )
-        if not model_list:
-            return []
-
-        default_llm = next(filter(lambda x: x.default, assistant_llm.llm_list), None)
-        if not default_llm:
-            default_llm = assistant_llm.llm_list[0]
-        model_dict = {}
-        default_server = None
-        for one in model_list:
-            if one.server_id not in model_dict:
-                model_dict[one.server_id] = []
-            if one.id == default_llm.model_id:
-                default_server = one.server_id
-                model_dict[one.server_id].insert(0, LLMModelInfo(**one.model_dump(exclude={"config"})))
+            candidates = {model.id: model for model in await LLMDao.aget_model_by_ids([int(row.id) for row in catalog])}
+        result = []
+        for row in catalog:
+            model = candidates.get(int(row.id))
+            server = servers.get(model.server_id) if model is not None else None
+            if server is None or model.tenant_id != server.tenant_id or str(server.id) != row.provider_id:
                 continue
-            model_dict[one.server_id].append(LLMModelInfo(**one.model_dump(exclude={"config"})))
-        server_list = [server for server in servers.values() if server.id in model_dict]
-
-        ret = []
-        for one in server_list:
-            if one.id == default_server:
-                ret.insert(0, LLMServerInfo(**one.model_dump(exclude={"config"}), models=model_dict[one.id]))
-                continue
-            ret.append(LLMServerInfo(**one.model_dump(exclude={"config"}), models=model_dict[one.id]))
-
-        return ret
+            projected = LLMModelInfo(**model.model_dump(exclude={"config"}))
+            projected.name = row.displayName
+            # Consecutive groups preserve catalog order even if providers interleave.
+            if not result or result[-1].id != server.id:
+                result.append(LLMServerInfo(**server.model_dump(exclude={"config"})))
+            result[-1].models.append(projected)
+        return result
 
     @classmethod
     async def update_workbench_llm(

@@ -1,0 +1,155 @@
+
+> bisheng@3.1.0 prebuild /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/platform
+> pnpm gen:locales
+
+
+> bisheng@3.1.0 gen:locales /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/platform
+> pnpm --filter @bisheng/locales build
+
+
+> @bisheng/locales@0.1.0 build /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/packages/locales
+> node scripts/build.mjs
+
+[locales] artifacts already up to date
+
+> bisheng@3.1.0 build /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/platform
+> vite build
+
+vite v6.4.5 building for production...
+
+ WARN  <script src="/node_modules/ace-builds/src-min-noconflict/ace.js"> in "/index.html" can't be bundled without type="module" attribute
+
+transforming...
+
+ WARN 
+
+
+ WARN  warn - The class duration-[350ms] is ambiguous and matches multiple utilities.
+
+
+ WARN  warn - If this is content and not a class, replace it with duration-&lsqb;350ms&rsqb; to silence this warning.
+
+✓ 8344 modules transformed.
+Initially, there are
+127 chunks, of which
+66 are below minChunkSize.
+After merging chunks, there are
+76 chunks, of which
+8 are below minChunkSize.
+
+ WARN  Circular chunk: vendor-markdown -> vendor-editor -> vendor-markdown. Please adjust the manual chunk logic for these chunks.
+
+
+ WARN  ../node_modules/.pnpm/xlsx-populate@1.21.0/node_modules/xlsx-populate/browser/xlsx-populate.js (42219:13): Use of eval in "../node_modules/.pnpm/xlsx-populate@1.21.0/node_modules/xlsx-populate/browser/xlsx-populate.js" is strongly discouraged as it poses security risks and may cause issues with minification.
+
+
+ WARN  ../node_modules/.pnpm/pdfjs-dist@3.10.111/node_modules/pdfjs-dist/build/pdf.js (1980:23): Use of eval in "../node_modules/.pnpm/pdfjs-dist@3.10.111/node_modules/pdfjs-dist/build/pdf.js" is strongly discouraged as it poses security risks and may cause issues with minification.
+
+rendering chunks...
+
+ WARN  [plugin vite:reporter] 
+(!) /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/packages/file-viewers/src/index.ts is dynamically imported by /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/platform/src/components/bs-comp/chatComponent/PlatformCitationFile.tsx but also statically imported by /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/platform/src/components/bs-comp/appChat/AssistantRuntimeAttachments.tsx, /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/platform/src/pages/BuildPage/hostedApp/publish/VersionDiff.tsx, /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/platform/src/pages/ChatAppPage/components/FileViewPanne.tsx, /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/platform/src/pages/KnowledgePage/components/PreviewFile.tsx, dynamic import will not move module into another chunk.
+
+
+computing gzip size...
+build/index.html                                              4.08 kB │ gzip:     1.66 kB
+build/assets/jpg/tip-BQuETGIH.jpg                            36.56 kB
+build/assets/css/index-DZ2-lWIv.css                           0.45 kB │ gzip:     0.25 kB
+build/assets/css/index-DIRq-sMH.css                           1.38 kB │ gzip:     0.47 kB
+build/assets/css/detail-wJPKFmf7.css                          2.00 kB │ gzip:     0.55 kB
+build/assets/css/UsageAnalysisLive-DD4K2MDm.css              17.08 kB │ gzip:     3.79 kB
+build/assets/css/CitationReferencesDrawer-CaJwu1DX.css       20.65 kB │ gzip:     2.85 kB
+build/assets/css/vendor-Bp1JS9YJ.css                         22.78 kB │ gzip:     3.63 kB
+build/assets/css/vendor-editor-CXJ6xQwq.css                  35.99 kB │ gzip:     7.80 kB
+build/assets/css/index-BB9831m4.css                          84.66 kB │ gzip:    12.51 kB
+build/assets/css/TenantSelect-Cgvr86xk.css                  331.82 kB │ gzip:    50.40 kB
+build/assets/js/alert-KnS1LmPA.js                             0.96 kB │ gzip:     0.50 kB
+build/assets/js/InputList-B-VPG5UA.js                         1.30 kB │ gzip:     0.74 kB
+build/assets/js/index-CZbtyIqq.js                             1.92 kB │ gzip:     0.98 kB
+build/assets/js/appChatDetail-BzmkZf9m.js                     2.38 kB │ gzip:     1.20 kB
+build/assets/js/audioPlayButton-CuZeJVA_.js                   2.86 kB │ gzip:     1.34 kB
+build/assets/js/index-D9CISb70.js                             3.12 kB │ gzip:     1.19 kB
+build/assets/js/appTemps-wEXKpw1a.js                          3.83 kB │ gzip:     1.84 kB
+build/assets/js/MessagePanne-XfUHZp7V.js                      5.03 kB │ gzip:     2.20 kB
+build/assets/js/CreateApp-DZdSFpb0.js                         6.28 kB │ gzip:     2.63 kB
+build/assets/js/useSubjectTable-CJR1x16I.js                   6.40 kB │ gzip:     2.90 kB
+build/assets/js/useLazyDepartmentTree-BlnQauOt.js             6.56 kB │ gzip:     2.48 kB
+build/assets/js/QaKnowledgeSelect-6sdLgmi4.js                 6.68 kB │ gzip:     3.02 kB
+build/assets/js/roleExample-C1Wf3amK.js                       6.82 kB │ gzip:     2.61 kB
+build/assets/js/Tabs-Dlj8Q1H3.js                              7.11 kB │ gzip:     2.87 kB
+build/assets/js/QuestionHint-OlrAUU_Q.js                      7.31 kB │ gzip:     2.56 kB
+build/assets/js/dailyChatDetail-TcVuHiwo.js                   7.39 kB │ gzip:     3.18 kB
+build/assets/js/index-BA0qEH9Y.js                             7.63 kB │ gzip:     2.70 kB
+build/assets/js/modelPermissionSubjects-Bp3i0VQV.js           8.34 kB │ gzip:     3.56 kB
+build/assets/js/Users-TmuCl6df.js                             8.63 kB │ gzip:     3.29 kB
+build/assets/js/SubjectSearchUserGroup-z6wMlPvo.js            8.66 kB │ gzip:     2.99 kB
+build/assets/js/flowUtils-Cd_yYSQ9.js                         9.00 kB │ gzip:     3.74 kB
+build/assets/js/dshOperationId-CUPQueX2.js                    9.43 kB │ gzip:     3.52 kB
+build/assets/js/resoucePage-XFYRM9u4.js                       9.65 kB │ gzip:     3.87 kB
+build/assets/js/utils-BfyhqJFO.js                            10.50 kB │ gzip:     3.54 kB
+build/assets/js/index-BmDnIQHa.js                            10.52 kB │ gzip:     4.31 kB
+build/assets/js/taskApps-C8o79sQy.js                         11.42 kB │ gzip:     3.70 kB
+build/assets/js/ProcessingDefaultsEditor-9dU83n1n.js         12.70 kB │ gzip:     4.98 kB
+build/assets/js/KnowledgeSpaceCreatePage-C-WUWekv.js         12.75 kB │ gzip:     4.71 kB
+build/assets/js/index-kZkzhco0.js                            12.78 kB │ gzip:     4.45 kB
+build/assets/js/taskAppChats-CyExmR7Z.js                     13.11 kB │ gzip:     4.43 kB
+build/assets/js/log-DQJnfdMi.js                              13.32 kB │ gzip:     3.36 kB
+build/assets/js/ChatMessages-_OfYRD4_.js                     13.94 kB │ gzip:     5.34 kB
+build/assets/js/KnowledgeSpaceSettingsPage-BdRwwJDG.js       14.66 kB │ gzip:     5.33 kB
+build/assets/js/index-BaKBBTN2.js                            14.79 kB │ gzip:     5.12 kB
+build/assets/js/RuleTable-C4dfqcBh.js                        14.80 kB │ gzip:     5.08 kB
+build/assets/js/uploadWizardRules-CPAkw4BQ.js                15.09 kB │ gzip:     5.85 kB
+build/assets/js/AdjustFilesUpload-Bc2qBtU5.js                15.15 kB │ gzip:     5.85 kB
+build/assets/js/index--XuXw9ve.js                            16.00 kB │ gzip:     4.55 kB
+build/assets/js/index-B0Gi03Bp.js                            16.53 kB │ gzip:     5.36 kB
+build/assets/js/EvaluationCreate-Bd097rqV.js                 16.61 kB │ gzip:     5.44 kB
+build/assets/js/qas-DlNeyT43.js                              17.30 kB │ gzip:     5.67 kB
+build/assets/js/citationUtils-DoIhNRI6.js                    17.38 kB │ gzip:     5.86 kB
+build/assets/js/SavedDatasetPreview-CFnF0y1P.js              17.43 kB │ gzip:     5.64 kB
+build/assets/js/FileUploadStep2-D92eRFau.js                  18.20 kB │ gzip:     5.52 kB
+build/assets/js/index-DzIvX16t.js                            18.54 kB │ gzip:     5.05 kB
+build/assets/js/index-CCXE9MZo.js                            19.31 kB │ gzip:     3.94 kB
+build/assets/js/index-DYeXFzcC.js                            20.31 kB │ gzip:     6.49 kB
+build/assets/js/ToolSet-BZaxj4ho.js                          21.87 kB │ gzip:     5.93 kB
+build/assets/js/index-tGZJgszx.js                            23.30 kB │ gzip:     7.51 kB
+build/assets/js/PermissionDialog-BvlBc6Gl.js                 24.40 kB │ gzip:     7.25 kB
+build/assets/js/CitationReferencesDrawer-RKygddCh.js         26.76 kB │ gzip:     9.65 kB
+build/assets/js/PlatformConversationMessages-DRZWTra7.js     28.03 kB │ gzip:     9.75 kB
+build/assets/js/WebSearchFrom-BSw7S2tJ.js                    30.93 kB │ gzip:     9.29 kB
+build/assets/js/filesUpload-oNXtN7qC.js                      30.98 kB │ gzip:    10.77 kB
+build/assets/js/apps-DUT4_DAJ.js                             31.33 kB │ gzip:    10.59 kB
+build/assets/js/PreviewResult-CBcEtgJU.js                    33.17 kB │ gzip:    11.61 kB
+build/assets/js/index-DOhk4bIA.js                            35.50 kB │ gzip:    12.18 kB
+build/assets/js/UsageAnalysisLive-IztsncAh.js                36.48 kB │ gzip:    11.44 kB
+build/assets/js/finetune-DyceOdlZ.js                         38.62 kB │ gzip:    11.87 kB
+build/assets/js/DialogueWork-BI6LhD-m.js                     40.93 kB │ gzip:     9.71 kB
+build/assets/js/index-giXnIeFD.js                            40.97 kB │ gzip:    13.00 kB
+build/assets/js/Mermaid-CizIitxj.js                          43.97 kB │ gzip:    14.32 kB
+build/assets/js/DocumentPreview-C-OE2RIh.js                  45.23 kB │ gzip:    15.52 kB
+build/assets/js/index-hNB98mb3.js                            54.85 kB │ gzip:    14.85 kB
+build/assets/js/index-D6Ezr-FM.js                            55.68 kB │ gzip:    17.64 kB
+build/assets/js/index-BWdp1L09.js                            57.35 kB │ gzip:    18.21 kB
+build/assets/js/index-DMrgIH-N.js                            57.39 kB │ gzip:    14.51 kB
+build/assets/js/index--oVyP7c7.js                            58.64 kB │ gzip:    16.93 kB
+build/assets/js/Departments-CgrHy9fz.js                      65.65 kB │ gzip:    19.14 kB
+build/assets/js/speechToText-D6B_-wTC.js                     80.17 kB │ gzip:    19.32 kB
+build/assets/js/index-Cigdcmv1.js                           124.39 kB │ gzip:    33.46 kB
+build/assets/js/index-3gshCNLr.js                           160.11 kB │ gzip:    48.90 kB
+build/assets/js/detail-BjTxTgaO.js                          194.43 kB │ gzip:    56.87 kB
+build/assets/js/index-C3VrW6pj.js                           217.97 kB │ gzip:    55.23 kB
+build/assets/js/index-AMncHhC0.js                           221.19 kB │ gzip:    63.64 kB
+build/assets/js/vendor-pdf-CdbcrQb6.js                      324.16 kB │ gzip:    94.19 kB
+build/assets/js/TenantSelect-DoU1_rdx.js                    549.62 kB │ gzip:   173.39 kB
+build/assets/js/vendor-xlsx-DjgAFPhM.js                     774.78 kB │ gzip:   244.41 kB
+build/assets/js/vendor-editor-BpGbIfRO.js                 1,730.64 kB │ gzip:   497.96 kB
+build/assets/js/vendor-markdown-CcPJg3hk.js               2,011.19 kB │ gzip:   700.85 kB
+build/assets/js/vendor-BC5cMGlG.js                        3,752.53 kB │ gzip: 1,020.79 kB
+
+ WARN 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+
+[vite-plugin-static-copy] Copied 177 items.
+✓ built in 12.56s

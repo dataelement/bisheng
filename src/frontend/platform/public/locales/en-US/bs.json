@@ -5015,5 +5015,13 @@
     "localLogoutUnconfirmed": "Signed out locally. Server revocation could not be confirmed.",
     "retry": "Retry",
     "loading": "Restoring your session…"
+  },
+  "assistantRuntime": {
+    "skills": "Skills",
+    "selectSkills": "Select skills",
+    "personalSkill": "Personal skill",
+    "sharedSkill": "Shared skill",
+    "skillsHelp": "Select skills such as Word, Excel or PPT. Skill scripts and uploaded originals are read-only; save changes as a new file. The code executor is connected automatically and deliverables appear as file cards.",
+    "upload": "Upload attachments"
   }
 }

@@ -131,10 +131,6 @@ def _fill_assistant_auto(cfg: AssistantLLMConfig, model: LLMModel) -> None:
     cfg.auto_llm = AssistantLLMItem(model_id=model.id)
 
 
-def _fill_assistant_list(cfg: AssistantLLMConfig, model: LLMModel) -> None:
-    cfg.llm_list = [AssistantLLMItem(model_id=model.id, default=True)]
-
-
 # Order matters inside one config: the workbench model list comes before the
 # defaults that must point into it. ``image_read_model`` is left out on purpose:
 # it needs an image-capable model and has no admin picker. ``rerank_model_id`` is
@@ -151,13 +147,6 @@ SLOTS: tuple[ModelSlot, ...] = (
         kind=KIND_LLM,
         is_set=lambda cfg: bool(cfg.auto_llm and cfg.auto_llm.model_id),
         fill=_fill_assistant_auto,
-    ),
-    ModelSlot(
-        id=f"{ConfigKeyEnum.ASSISTANT_LLM.value}.llm_list",
-        config_key=ConfigKeyEnum.ASSISTANT_LLM,
-        kind=KIND_LLM,
-        is_set=lambda cfg: bool(cfg.llm_list),
-        fill=_fill_assistant_list,
     ),
     _field_slot(ConfigKeyEnum.EVALUATION_LLM, "model_id", KIND_LLM),
     _field_slot(ConfigKeyEnum.WORKFLOW_LLM, "model_id", KIND_LLM),

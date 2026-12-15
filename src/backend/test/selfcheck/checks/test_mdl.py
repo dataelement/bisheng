@@ -15,6 +15,7 @@ from fastapi import HTTPException
 
 from bisheng.selfcheck.domain import registry
 from bisheng.selfcheck.domain.checks import mdl
+from test.selfcheck import CHECKLIST_DIR
 
 RUN_ID = 31
 PREFIX = "selfcheck_20261210000000ab01"
@@ -210,6 +211,7 @@ def world(monkeypatch):
     monkeypatch.setattr(mdl, "tenant_execution_scope", tenant_scope)
     monkeypatch.setattr(mdl, "TenantDao", SimpleNamespace(aget_children_ids_active=children))
     monkeypatch.setattr("bisheng.dsh.domain.services.model_catalog.user_workbench_models", user_models)
+    monkeypatch.setattr("bisheng.dsh.domain.services.model_catalog.visible_workbench_models", user_models)
     return w
 
 
@@ -235,7 +237,7 @@ async def run(check_id, context=None):
 
 def test_registered_items_match_the_checklist_tier_level_and_group():
     registry.load_all()
-    items = {i["id"]: i for i in json.loads(mdl_checklist().read_text(encoding="utf-8"))["items"]}
+    items = {i["id"]: i for i in json.loads((CHECKLIST_DIR / "checks.json").read_text(encoding="utf-8"))["items"]}
     mine = {s.id: s for s in registry.all_checks() if s.id.startswith("MDL-")}
     for check_id, spec in mine.items():
         item = items[check_id]
@@ -248,12 +250,6 @@ def test_registered_items_match_the_checklist_tier_level_and_group():
     required = {i for i, item in items.items() if i.startswith("MDL-") and item["level"] == "必备"}
     required -= {i for i in required if items[i]["tier"] not in registry.TIERS}
     assert required <= set(mine)
-
-
-def mdl_checklist():
-    from pathlib import Path
-
-    return Path(mdl.__file__).resolve().parents[6] / "docs" / "deploy-checklist" / "v3.2.0" / "checks.json"
 
 
 # ---- probes over model lists ------------------------------------------------
@@ -337,11 +333,11 @@ async def test_linsight_model_is_only_a_note_when_the_entry_is_off(world):
     assert outcome.status == "pass" and "入口已关闭" in outcome.reason
 
 
-async def test_assistant_models_need_a_default(world):
+async def test_assistant_models_follow_visible_catalog_and_ignore_retired_list(world):
     assert (await run("MDL-010")).status == "pass"
-    world.configs["assistant_llm"]["llm_list"][0]["default"] = False
-    assert "默认" in (await run("MDL-010")).reason
     world.configs["assistant_llm"]["llm_list"] = []
+    assert (await run("MDL-010")).status == "pass"
+    world.user_models = []
     assert (await run("MDL-010")).status == "fail"
 
 
@@ -521,7 +517,7 @@ async def test_system_settings_yaml(world, monkeypatch):
 async def test_daily_chat_passes_on_the_result_of_ws_011():
     from bisheng.selfcheck.domain.services.run_executor import RunExecutor
 
-    items = {i["id"]: i for i in json.loads(mdl_checklist().read_text(encoding="utf-8"))["items"]}
+    items = {i["id"]: i for i in json.loads((CHECKLIST_DIR / "checks.json").read_text(encoding="utf-8"))["items"]}
     spec = registry.get_check("MDL-020")
     assert set(spec.needs) == {"MDL-008", "WS-011"}
     outcome = await run("MDL-020")

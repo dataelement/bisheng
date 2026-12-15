@@ -1,0 +1,18 @@
+
+> bishengchat@3.1.0 lint /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/client
+> eslint . --suppressions-location eslint-suppressions.json
+
+
+/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/client/src/components/Chat/Messages/ToolCallDisplay.summary.test.tsx
+  18:20  error  Hardcoded Chinese string — route copy through i18n (useLocalize → localize()). Ledger #28  no-restricted-syntax
+  19:20  error  Hardcoded Chinese string — route copy through i18n (useLocalize → localize()). Ledger #28  no-restricted-syntax
+  21:86  error  Hardcoded Chinese string — route copy through i18n (useLocalize → localize()). Ledger #28  no-restricted-syntax
+  21:93  error  Hardcoded Chinese string — route copy through i18n (useLocalize → localize()). Ledger #28  no-restricted-syntax
+  25:31  error  Hardcoded Chinese string — route copy through i18n (useLocalize → localize()). Ledger #28  no-restricted-syntax
+  25:50  error  Hardcoded Chinese string — route copy through i18n (useLocalize → localize()). Ledger #28  no-restricted-syntax
+
+✖ 6 problems (6 errors, 0 warnings)
+
+/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/client:
+ ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL  bishengchat@3.1.0 lint: `eslint . --suppressions-location eslint-suppressions.json`
+Exit status 1

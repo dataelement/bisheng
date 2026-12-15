@@ -1,0 +1,44 @@
+{
+  "scope": "original Word/PPT components plus LibreOffice diagnosis; Excel formula failure recorded separately; no LLM",
+  "tenant_id": 2,
+  "bundles": [
+    {
+      "skill_id": 5,
+      "name": "bisheng-docx",
+      "content_hash": "dc5c2b4c602a03e75e42e144ac1939a5aae0e8a363cbac458033940dcb95e257",
+      "matches_shipped": true
+    },
+    {
+      "skill_id": 6,
+      "name": "bisheng-pptx",
+      "content_hash": "95114f24ac034aab20f45b5c4198c5dcab0f896f5ee217fb1982f95b1f19e47c",
+      "matches_shipped": true
+    },
+    {
+      "skill_id": 7,
+      "name": "bisheng-xlsx",
+      "content_hash": "32b65d8382e2a99196b6c929810b0791c54363c5d2ea4b7db87b9582f98ef7bf",
+      "matches_shipped": true
+    }
+  ],
+  "context_id": "6d2d9a57872f478e862fe3e8befef588",
+  "exitcode": 0,
+  "scripts_completed": true,
+  "office_diagnosis": [
+    "LO_DIAG={\"returncode\": 1, \"stderr\": \"ERROR: no valid pipe path found.\\n\", \"stdout\": \"\", \"profile_created\": false, \"macro_directory_created\": false}"
+  ],
+  "artifacts": [
+    {
+      "name": "e2e-assistant.docx",
+      "size": 36940,
+      "content_hash": "cf239042c238479cbad41d1da804fe1b518344fad5b2bd0a0c7fdf1f0d5fcd56",
+      "actual_hash_matches": true
+    },
+    {
+      "name": "e2e-assistant.pptx",
+      "size": 14556,
+      "content_hash": "a979feb692f82662e6f561ce0c92dbebfe8c830ca9a8d875ee184591b4d08e7e",
+      "actual_hash_matches": true
+    }
+  ]
+}

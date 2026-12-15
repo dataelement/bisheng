@@ -90,6 +90,17 @@ async def _saved(session, runtime, identity, workflow_id, version_id, supplied_g
         executable = RedisCallback.override_nodes_params(executable, override)
         if _references(executable) != result.snapshot.references:
             raise ResourceReferenceInvalidError(reason="workflow_override_changes_references")
+        from bisheng.workflow.application.assistant_skills import skill_parameter
+
+        before = {
+            node.get("data", {}).get("id", node.get("id")): skill_parameter(node) for node in saved.get("nodes", [])
+        }
+        after = {
+            node.get("data", {}).get("id", node.get("id")): skill_parameter(node)
+            for node in executable.get("nodes", [])
+        }
+        if before != after:
+            raise ResourceReferenceInvalidError(reason="workflow_override_changes_references")
     return _prepared(result.snapshot, graph=executable)
 
 
@@ -101,7 +112,7 @@ async def prepare_saved(
         return await _saved(session, runtime, identity, workflow_id, version_id, supplied_graph, override)
 
 
-async def _preview(session, runtime, identity, workflow_id, graph, *, node_input=None):
+async def _preview(session, runtime, identity, workflow_id, graph, *, node_input=None, version_hint=None):
     payload = {"graph": normalize_execution_graph(graph)}
     if node_input is not None:
         if not isinstance(node_input, dict):
@@ -111,7 +122,12 @@ async def _preview(session, runtime, identity, workflow_id, graph, *, node_input
         session, TransientTargetRequest("workflow", str(workflow_id), canonical_payload_json(payload)), identity
     )
     result = await runtime.arequire_transient_valid(session, scope, identity)
-    return _prepared(result.snapshot)
+    from bisheng.workflow.application.assistant_skills import WorkflowAssistantSkills
+
+    normalized = await WorkflowAssistantSkills().preview(
+        session, workflow_id, payload["graph"], identity, version_id=version_hint
+    )
+    return _prepared(result.snapshot, graph=normalized)
 
 
 async def prepare_preview(
@@ -120,7 +136,9 @@ async def prepare_preview(
     # A UI version hint never turns an unsaved graph into a persisted source.
     _version(version_hint)
     async with _read_session(reference_session) as session:
-        return await _preview(session, await get_reference_read_runtime(), identity, workflow_id, graph)
+        return await _preview(
+            session, await get_reference_read_runtime(), identity, workflow_id, graph, version_hint=version_hint
+        )
 
 
 async def preflight_preview(identity, workflow_id, graph, *, reference_session=None):
@@ -150,7 +168,7 @@ async def preflight_preview(identity, workflow_id, graph, *, reference_session=N
 
 
 async def prepare_node_preview(
-    identity, workflow_id, node_data, node_input, *, reference_session=None
+    identity, workflow_id, node_data, node_input, *, reference_session=None, version_hint=None
 ) -> PreparedWorkflowExecution:
     if not isinstance(node_data, dict):
         raise ResourceReferenceInvalidError(reason="workflow_node_invalid")
@@ -162,6 +180,7 @@ async def prepare_node_preview(
             workflow_id,
             {"nodes": [node_data], "edges": []},
             node_input=node_input,
+            version_hint=version_hint,
         )
 
 

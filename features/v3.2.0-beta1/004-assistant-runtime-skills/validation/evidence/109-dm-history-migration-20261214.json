@@ -1,0 +1,38 @@
+{
+  "phase": "complete",
+  "source": "/opt/server/dm/bisheng-dm/docker/data",
+  "destination": "/data/bisheng-history/dm-docker-data",
+  "source_identity": {
+    "device": 2051,
+    "inode": 8912941,
+    "mode": 493,
+    "uid": 0,
+    "gid": 0
+  },
+  "source_allocated_bytes": 56105046016,
+  "root_available_before": 17225273344,
+  "root_available_after": 70685159424,
+  "root_available_increase": 53459886080,
+  "verify_method": "rsync -aHAXS --numeric-ids --one-file-system --checksum --dry-run --itemize-changes --delete",
+  "verify_output_bytes": 0,
+  "verify_output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "destination_identity": {
+    "device": 64768,
+    "inode": 1621336347,
+    "mode": 493,
+    "uid": 0,
+    "gid": 0
+  },
+  "original_path_is_symlink": true,
+  "copy_statistics": [
+    "Number of files: 199,958 (reg: 97,631, dir: 102,327)",
+    "Number of created files: 199,957 (reg: 97,631, dir: 102,326)",
+    "Number of regular files transferred: 97,631",
+    "Total file size: 55,292,736,051 bytes",
+    "Total transferred file size: 55,292,736,051 bytes"
+  ],
+  "source_symlink_count": 0,
+  "script_sha256": "699d022eff167e9c5c35210cbfe2070b28ffaae427732b4a25d9c6890ea40153",
+  "old_root_copy_exists": false,
+  "original_path_resolves": "/data/bisheng-history/dm-docker-data"
+}

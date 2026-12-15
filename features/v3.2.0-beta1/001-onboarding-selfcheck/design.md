@@ -295,7 +295,7 @@
 
 | 结构 | 说明 | 消费方 |
 |---|---|---|
-| `selfcheck_run` | id、run_no（启动时间到秒的 14 位数字加 4 位随机十六进制，格式 `RUN_NO_PATTERN`）、scope（groups、items、browser_items、entry、ui_base）、status（running/succeeded/failed/cancelled/interrupted）、started_by、heartbeat_at、summary、finish_time。保留数据列表存在 `summary["retained"]`（`run_executor.py` 的 `_finish`） | 前端进度页、报告页 |
+| `selfcheck_run` | id、run_no（启动日期、字母 `t`、到秒的时间，加 4 位随机十六进制；`t` 用来隔开数字，见坑 28，格式 `RUN_NO_PATTERN`）、scope（groups、items、browser_items、entry、ui_base）、status（running/succeeded/failed/cancelled/interrupted）、started_by、heartbeat_at、summary、finish_time。保留数据列表存在 `summary["retained"]`（`run_executor.py` 的 `_finish`） | 前端进度页、报告页 |
 | `selfcheck_result` | run_id、item_id、layer（probe/api/ui/browser）、status（pass/fail/ops/skip/disabled/unchecked/not_run）、duration_ms、reason、failed_step、screenshot_key（MinIO）、node。另有 `retained` 列，建表时加了，代码不读不写 | 报告 |
 | `onboarding_state` | 单行：status（pending/skipped/completed）、current_step、updated_by | 管理端、用户端登录后跳转 |
 | `user.system_purpose` | 可空，自检账号为 `selfcheck` | 自检账号识别 |
@@ -349,11 +349,12 @@
 | 20 | 检查返回的文字可能比列宽长，例如拼接所有节点名的 `node` | MySQL 严格模式下插入报 1406，整次运行中止 | `SelfcheckResultDao.aadd` 按列宽截断 reason、failed_step、screenshot_key、node，末尾加「…」（`selfcheck/domain/models/result.py:43-64`） |
 | 21 | 执行器抛异常或运行被取消时，正常路径后面的代码不执行 | 本次运行的临时数据留到下次运行开始才删除 | 清理在 `RunExecutor.run` 的 `finally` 里执行，在停用账号之前；清理出错不覆盖原来的错误（`run_executor.py:189-198`） |
 | 22 | 执行运行的 worker 死掉后，运行行一直是 running | 进度页一直显示运行中 | `get_run` 和 `cancel` 先执行心跳过期规则，把它标为中断（`run_service.py:301-303`、`:384-385`） |
-| 23 | 用户自己的数据也可能以 `selfcheck_` 开头，例如 `selfcheck_demo` | 遗留清理删掉用户的数据 | 只删名称匹配 `selfcheck_` 加 `RUN_NO_PATTERN`（14 位数字加 4 位十六进制）的数据（`cleanup.py:42` 的 `is_run_name`） |
+| 23 | 用户自己的数据也可能以 `selfcheck_` 开头，例如 `selfcheck_demo` | 遗留清理删掉用户的数据 | 只删名称匹配 `selfcheck_` 加 `RUN_NO_PATTERN`（日期、`t`、时间加 4 位十六进制，也认没有 `t` 的旧格式）的数据（`cleanup.py:42` 的 `is_run_name`） |
 | 24 | 引导第 1 步和自检运行可能同时执行 INF-030 | 共用一个 Redis key 时，一方的 `finally` 删掉另一方正在用的地址列表 | 每次调用生成一个随机 key，token 作为广播参数传给 worker（`checks/inf/runtime.py:327-338`） |
 | 25 | `onboarding_state` 没有唯一键，两个进程可能同时首读 | 插入两行，两个调用方看到不同的状态 | 插入后重读 id 最小的一行，不是自己的就删掉自己的；不需要迁移（`repositories/onboarding_state_repository.py`，决策 10） |
 | 26 | beat 容器重建后主机名改变 | 约 90 秒内旧主机名的心跳仍在窗口内，这时跑 INF-022 会误报「发现多个 beat」 | 已知限制，未处理；升级后等 2 分钟再跑可选组「部署方式」（`worker/selfcheck.py` `read_beat_heartbeat`） |
 | 27 | Celery 的 `inspect` 和 `ping` 不带 `limit` 时总是等满超时 | 引导第 1 步固定等约 19 秒：INF-011 等 10 秒、INF-030 的 ping 等 5 秒，INF-013 采样再等 6 秒 | 引导用 `RunContext.quick`：按上次完整广播记下的节点数（Redis `selfcheck:worker_nodes`）设 `limit`，缺队列时退回完整等待；INF-013 队列为空时不采样。完整自检不用 quick，仍能发现新加的节点（`checks/inf/runtime.py` `_inspect`、`worker/selfcheck.py` `broadcast_probe`） |
+| 28 | 长期记忆拒收像银行卡号的内容：连续 13 至 19 位数字，且通过卡号校验 | 编号原来以 14 位时间开头，约十分之一的运行会被误判，WS-008 失败，WS-031 跟着跳过（119 run 7） | 编号在日期和时间之间加字母 `t`（`domain/models/run.py` 的 `new_run_no`） |
 
 ---
 
@@ -432,6 +433,12 @@ F001 为自检改了三处其他模块的代码。改这些位置时要保持下
 | `SystemCheck/reportSections.test.ts` | 报告按结果分区、按领域分组，失败的必备项排最前（AC-33） |
 | `Onboarding/guideFlow.test.ts` | 回到上次步骤、模型门槛、完成引导只启动必备检查（含 28201 时转到进行中的运行）、只提交改动过的设置 |
 | `Onboarding/StepOps.test.ts` | 第 1 步「复制给运维」只列失败项的配置键和修复建议 |
+- **流水线**（`.github/workflows/selfcheck-quality.yml`）：每个 PR 和直接推送 `feat/**` 时，运行清单校验、上述后端单元测试和页面定位标识校验。
+- **合入 `release` 后自动自检**（`.drone.yml` 的 `release_selfcheck`）：部署 116 后，在后端容器里运行 `scripts/run_selfcheck.py --report-only`。
+  - 脚本直接调用 `SelfcheckRunService`，以启用中的超级管理员身份发起，不走登录接口，所以流水线不需要保存管理员密码。自检仍由 worker 执行，报告与管理端相同。
+  - 单独成一条流水线，不放进 `cicd`，这样自检结果不影响对部署是否成功的判断。
+  - 脚本不打开浏览器，5 个浏览器检查记为 `unchecked`。发起请求没有浏览器来源地址，所以脚本只跑必备项，不选「网络入口」组。
+  - 用法、结果怎么看和改为标红的条件，见 `docs/deploy-checklist/README.md`。
 - **可观测**：
   - 每次运行打一条审计日志，事件类型为 `system_selfcheck`。
   - worker 日志统一加 `[selfcheck run=<id>]` 前缀。
@@ -457,3 +464,4 @@ F001 为自检改了三处其他模块的代码。改这些位置时要保持下
 | 2026-12-11 | 引导第 1 步提速（坑 27）；INF-030 失败原因写出地址、在用的服务和后台进程用途 | 114 试用反馈：第 1 步一直 loading、提示看不懂 |
 | 2026-12-14 | 头像菜单两个入口合成「配置与自检」；自检页加「新手配置」页签，列出步骤并可直达 | 用户反馈：不常用的功能不该占两个菜单项 |
 | 2026-12-14 | 选择检查范围由卡片改为一张表：每行固定为范围、检查什么、状态、项数、预计分钟，展开后看判断依据和检查清单；点行即勾选。「新手配置」页签沿用同一行样式 | 用户反馈：卡片高低不一，不整齐 |
+| 2026-12-14 | §7 增加流水线校验和合入 `release` 后的自动自检 | 用户确认分工：改功能的研发同步改检查项，提测后自动跑自检 |

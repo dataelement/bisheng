@@ -1,0 +1,210 @@
+{
+  "scope": "Partial Q01-Q04 only; no complete quality score or non-regression conclusion",
+  "model": "gpt-6.2-sol",
+  "model_api": "https://bisheng.dataelem.com/modelapi/v1",
+  "tenant_id": 2,
+  "repetitions_per_build_case": 3,
+  "source_capture_count": 24,
+  "classification_counts": {
+    "old_graph_recursion_limit": 1,
+    "upstream_overload": 16,
+    "text_protocol_not_executed": 1,
+    "passed": 5,
+    "retrieved_fact_missing_from_final_answer": 1
+  },
+  "runs": [
+    {
+      "case_id": "Q01",
+      "build": "baseline",
+      "repeat": 1,
+      "functional_pass": false,
+      "classification": "old_graph_recursion_limit",
+      "elapsed_s": 89.988
+    },
+    {
+      "case_id": "Q01",
+      "build": "baseline",
+      "repeat": 2,
+      "functional_pass": false,
+      "classification": "upstream_overload",
+      "elapsed_s": 68.199
+    },
+    {
+      "case_id": "Q01",
+      "build": "baseline",
+      "repeat": 3,
+      "functional_pass": false,
+      "classification": "upstream_overload",
+      "elapsed_s": 89.271
+    },
+    {
+      "case_id": "Q01",
+      "build": "target",
+      "repeat": 1,
+      "functional_pass": false,
+      "classification": "upstream_overload",
+      "elapsed_s": 11.908
+    },
+    {
+      "case_id": "Q01",
+      "build": "target",
+      "repeat": 2,
+      "functional_pass": false,
+      "classification": "text_protocol_not_executed",
+      "elapsed_s": 31.396
+    },
+    {
+      "case_id": "Q01",
+      "build": "target",
+      "repeat": 3,
+      "functional_pass": false,
+      "classification": "upstream_overload",
+      "elapsed_s": 44.399
+    },
+    {
+      "case_id": "Q02",
+      "build": "baseline",
+      "repeat": 1,
+      "functional_pass": false,
+      "classification": "upstream_overload",
+      "elapsed_s": 31.005
+    },
+    {
+      "case_id": "Q02",
+      "build": "baseline",
+      "repeat": 2,
+      "functional_pass": false,
+      "classification": "upstream_overload",
+      "elapsed_s": 10.724
+    },
+    {
+      "case_id": "Q02",
+      "build": "baseline",
+      "repeat": 3,
+      "functional_pass": false,
+      "classification": "upstream_overload",
+      "elapsed_s": 42.243
+    },
+    {
+      "case_id": "Q02",
+      "build": "target",
+      "repeat": 1,
+      "functional_pass": true,
+      "classification": "passed",
+      "elapsed_s": 7.405
+    },
+    {
+      "case_id": "Q02",
+      "build": "target",
+      "repeat": 2,
+      "functional_pass": true,
+      "classification": "passed",
+      "elapsed_s": 7.73
+    },
+    {
+      "case_id": "Q02",
+      "build": "target",
+      "repeat": 3,
+      "functional_pass": true,
+      "classification": "passed",
+      "elapsed_s": 7.7
+    },
+    {
+      "case_id": "Q03",
+      "build": "baseline",
+      "repeat": 1,
+      "functional_pass": true,
+      "classification": "passed",
+      "elapsed_s": 33.763
+    },
+    {
+      "case_id": "Q03",
+      "build": "baseline",
+      "repeat": 2,
+      "functional_pass": false,
+      "classification": "upstream_overload",
+      "elapsed_s": 11.373
+    },
+    {
+      "case_id": "Q03",
+      "build": "baseline",
+      "repeat": 3,
+      "functional_pass": false,
+      "classification": "upstream_overload",
+      "elapsed_s": 12.039
+    },
+    {
+      "case_id": "Q03",
+      "build": "target",
+      "repeat": 1,
+      "functional_pass": false,
+      "classification": "upstream_overload",
+      "elapsed_s": 13.176
+    },
+    {
+      "case_id": "Q03",
+      "build": "target",
+      "repeat": 2,
+      "functional_pass": false,
+      "classification": "upstream_overload",
+      "elapsed_s": 17.769
+    },
+    {
+      "case_id": "Q03",
+      "build": "target",
+      "repeat": 3,
+      "functional_pass": false,
+      "classification": "upstream_overload",
+      "elapsed_s": 2.367
+    },
+    {
+      "case_id": "Q04",
+      "build": "baseline",
+      "repeat": 1,
+      "functional_pass": false,
+      "classification": "upstream_overload",
+      "elapsed_s": 13.419
+    },
+    {
+      "case_id": "Q04",
+      "build": "baseline",
+      "repeat": 2,
+      "functional_pass": true,
+      "classification": "passed",
+      "elapsed_s": 37.526
+    },
+    {
+      "case_id": "Q04",
+      "build": "baseline",
+      "repeat": 3,
+      "functional_pass": false,
+      "classification": "upstream_overload",
+      "elapsed_s": 31.634
+    },
+    {
+      "case_id": "Q04",
+      "build": "target",
+      "repeat": 1,
+      "functional_pass": false,
+      "classification": "retrieved_fact_missing_from_final_answer",
+      "elapsed_s": 37.466
+    },
+    {
+      "case_id": "Q04",
+      "build": "target",
+      "repeat": 2,
+      "functional_pass": false,
+      "classification": "upstream_overload",
+      "elapsed_s": 20.703
+    },
+    {
+      "case_id": "Q04",
+      "build": "target",
+      "repeat": 3,
+      "functional_pass": false,
+      "classification": "upstream_overload",
+      "elapsed_s": 15.527
+    }
+  ],
+  "user_decision": "Continue current model; repeat full batch after it stabilizes. Preserve this batch."
+}

@@ -315,3 +315,4 @@
 - 2026-12-10 Wave 3：管理员才能做的步骤（IAM、OPN）以发起自检的超管身份执行（用户确认）；KB-023 改可选（用户确认）；APP-027、APP-030 改 ops；MDL-020 复用 WS-011 结果；检查项名称本期只做中文（用户确认）。
 - 2026-12-09 T011b：决策 7 的「部门管理员」是 OpenFGA 关系，未实现；T015 需要时另加授予与收回接口。
 - 2026-12-10 T031 代码审查：单租户部署的选择范围页隐藏「多租户」组（`SystemCheck/shared.tsx` 的 `visibleGroups`，996770522a）。平台规则是已知多租户开关的地方不出现租户说法；决策 13 的检测表不变，只是前端不展示这一组。TC-CHK-002 已按此改写。
+- 2026-12-14 维护机制：新增 `selfcheck-quality.yml`、`scripts/run_selfcheck.py` 和 Drone `release_selfcheck`，见 design §7；自动自检要等 beta1 合入 `release` 后才会首次运行，尚未验证。

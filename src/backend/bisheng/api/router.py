@@ -26,6 +26,7 @@ from bisheng.app_publish.api.router import v1_router as app_publish_v1_router
 from bisheng.app_publish.api.router import v2_router as app_publish_v2_router
 from bisheng.app_runtime.api.router import router as app_runtime_router
 from bisheng.approval.api.router import router as approval_router
+from bisheng.assistant.api.runtime import router as assistant_runtime_router
 from bisheng.brand.api.router import router as brand_router
 from bisheng.channel.api.router import router as channel_router
 from bisheng.chat_session.api.router import router as session_router
@@ -182,6 +183,7 @@ router.include_router(qa_router, request_scope=S.TENANT)
 router.include_router(variable_router, request_scope=S.TENANT)
 router.include_router(report_router, request_scope=S.TENANT)
 router.include_router(finetune_router, request_scope=S.TENANT)
+router.include_router(assistant_runtime_router, request_scope=S.TENANT)
 router.include_router(assistant_router, request_scope=S.TENANT)
 router.include_router(group_router, request_scope=S.TENANT)
 router.include_router(audit_router, request_scope=S.TENANT)

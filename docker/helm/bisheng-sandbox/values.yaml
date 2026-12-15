@@ -15,6 +15,7 @@ token:
   existingSecret: ''
   existingSecretKey: token
 env:
+  SANDBOX_SESSIONS_ROOT: /s
   SANDBOX_MAX_SESSIONS: '50'
   SANDBOX_MAX_COPY_IN_TOTAL_BYTES: '536870912'
   SANDBOX_ENABLE_UID_ISOLATION: 'true'

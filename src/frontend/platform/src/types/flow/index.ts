@@ -168,6 +168,7 @@ export interface WorkflowNode {
 }
 
 export interface WorkflowNodeParam {
+  global?: string;
   groupTitle?: boolean;
   /** Unique key */
   key: string;

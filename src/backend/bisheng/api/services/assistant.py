@@ -44,8 +44,7 @@ from bisheng.database.models.group_resource import ResourceTypeEnum
 from bisheng.database.models.session import MessageSessionDao
 from bisheng.database.models.tag import TagDao
 from bisheng.knowledge.domain.models.knowledge import KnowledgeDao, KnowledgeTypeEnum
-from bisheng.llm.application.model_selection import require_new_models
-from bisheng.llm.domain.services import LLMService
+from bisheng.llm.application.model_selection import require_new_visible_models
 from bisheng.permission.application.access import get_f048_resource_adapter
 from bisheng.permission.application.business_authorization import (
     batch_check_business_actions,
@@ -123,6 +122,7 @@ class AssistantService(BaseService, AssistantUtils):
         tool_ids: list[int] | None = None,
         flow_ids: list[str] | None = None,
         knowledge_ids: list[int] | None = None,
+        skill_ids: list[int] | None = None,
         action: str = "edit",
         deleting: bool = False,
         require_valid: bool = False,
@@ -139,7 +139,7 @@ class AssistantService(BaseService, AssistantUtils):
             or not require_valid
             or deleting
             or changes != {"status": skip_unchanged_status}
-            or any(value is not None for value in (tool_ids, flow_ids, knowledge_ids))
+            or any(value is not None for value in (tool_ids, flow_ids, knowledge_ids, skill_ids))
         ):
             raise ValueError("only an unchanged ONLINE transition may skip persistence")
         from bisheng.assistant.domain.services.assistant_boundary_service import AssistantBoundaryService
@@ -173,7 +173,9 @@ class AssistantService(BaseService, AssistantUtils):
             if require_valid and unresolved_assistant_model_name(new_name):
                 raise ResourceReferenceInvalidError(reason="assistant_legacy_model_name_unresolved")
             new_references = () if deleting else cls._configuration_references(new_name, selected_knowledge)
-            await require_new_models(session, new_references, () if require_valid else old_references)
+            await require_new_visible_models(
+                session, new_references, user_id=user_payload.user_id, old=old_references, revalidate=require_valid
+            )
             added_knowledge_ids = tuple(
                 sorted(
                     {
@@ -193,6 +195,12 @@ class AssistantService(BaseService, AssistantUtils):
                 )
             if skip_unchanged_status is not None and locked.status == skip_unchanged_status:
                 return locked
+            from bisheng.assistant.domain.services.skill_binding_service import SkillBindingService
+
+            skill_service = SkillBindingService()
+            bindings = await skill_service.save(session, assistant_id, [] if deleting else skill_ids, user_payload)
+            if require_valid and bindings:
+                await skill_service.port.resolve_bindings(bindings, source_tenant_id=locked.tenant_id)
             if before_save is not None:
                 await before_save(session, locked)
             if (
@@ -469,6 +477,7 @@ class AssistantService(BaseService, AssistantUtils):
         return AssistantInfo(
             **assistant.model_dump(),
             source_invalid_reason=inspected.snapshot.invalid_reason,
+            skill_bindings=await cls._skill_summaries(assistant),
             tool_list=tool_list,
             flow_list=flow_list,
             knowledge_list=knowledge_list,
@@ -505,14 +514,11 @@ class AssistantService(BaseService, AssistantUtils):
 
         logger.info(f"assistant original prompt id: {assistant.id}, desc: {assistant.prompt}")
 
-        # Automatically replenish default model configurations
-        assistant_llm, _, _ = await LLMService.aget_assistant_llm_with_meta()
-        if assistant_llm.llm_list:
-            for one in assistant_llm.llm_list:
-                if one.default:
-                    await LLMService.get_assistant_llm(slots=(f"llm_list.{one.model_id}.model_id",))
-                    assistant.model_name = str(one.model_id)
-                    break
+        from bisheng.dsh.domain.services.model_catalog import visible_workbench_models
+
+        if not assistant.model_name:
+            candidates = await visible_workbench_models(login_user.user_id)
+            assistant.model_name = candidates[0].id if candidates else ""
 
         # The description is generated afterwards by the config page (description_stream),
         # so a slow or unreachable model neither delays nor fails creation.
@@ -521,7 +527,9 @@ class AssistantService(BaseService, AssistantUtils):
             # The UUID exists before insertion; persist only the actual business row.
             await repository.ainsert(session, assistant)
 
-            await require_new_models(session, cls._extract_references(assistant, ()))
+            await require_new_visible_models(
+                session, cls._extract_references(assistant, ()), user_id=login_user.user_id
+            )
             # The permission hook consumes the already verified new-root record;
             # its durable projection must succeed before SQL is finalized.
             await cls.create_assistant_hook_async(request, assistant, login_user)
@@ -693,6 +701,7 @@ class AssistantService(BaseService, AssistantUtils):
             tool_ids=req.tool_list,
             flow_ids=req.flow_list,
             knowledge_ids=req.knowledge_list,
+            skill_ids=req.skill_ids,
         )
         await telemetry_service.log_event(
             user_id=login_user.user_id, event_type=BaseTelemetryTypeEnum.EDIT_APPLICATION, trace_id=trace_id_var.get()
@@ -724,8 +733,18 @@ class AssistantService(BaseService, AssistantUtils):
             knowledge_list=knowledge_list,
             knowledge_ids=knowledge_ids,
             reference_states=None,
+            skill_bindings=await cls._skill_summaries(assistant),
             can_share=can_share,
         )
+
+    @staticmethod
+    async def _skill_summaries(assistant):
+        from bisheng.assistant.domain.services.skill_binding_service import SkillBindingService
+        from bisheng.core.context.tenant import tenant_execution_scope
+
+        with tenant_execution_scope(assistant.tenant_id):
+            async with get_async_db_session() as session:
+                return [item.model_dump() for item in await SkillBindingService().load(session, assistant.id)]
 
     @classmethod
     def update_assistant_hook(cls, request: Request, login_user: UserPayload, assistant: Assistant) -> bool:

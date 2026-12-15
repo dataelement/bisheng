@@ -1,0 +1,14 @@
+{
+  "action": "nginx graceful reload after backend replacement",
+  "container": "bisheng-zgq-f025-frontend",
+  "id": "64861d935f4f63c55f4bdec4172aac505449c15a243f70e85d89d917dae44de1",
+  "image": "sha256:f74e47d3f2fb0ff00d1fa37e9158955d1599726e6ccdf990026f5f603f80845b",
+  "same_container_and_image": true,
+  "mounts_match_deploy_manifest": true,
+  "config_test_passed": true,
+  "before_cached_upstream": "192.168.112.10:7860",
+  "actual_backend": "192.168.112.11:7860",
+  "post_probe_http": 404,
+  "post_probe_note": "unregistered diagnostic path now reaches backend, no longer 502; UI verification follows",
+  "time_utc": "2026-12-14T07:42:27Z"
+}
