@@ -383,6 +383,13 @@ def _space_operation(args: argparse.Namespace, base: str, token: str, source: st
 
     if not args.confirmed:
         raise ValueError("Show the operation and its target to the user first. Pass --confirmed after their approval.")
+    if args.replace_upload or args.cancel_upload:
+        fields = {"confirmation_token": args.replace_upload or args.cancel_upload,
+                  "decision": "replace" if args.replace_upload else "cancel"}
+        if args.parent_id is not None:
+            fields["parent_id"] = args.parent_id
+        return _call(f"{root}/file/{args.space_id}", token, urlencode(fields).encode(), source=source,
+                     content_type="application/x-www-form-urlencoded")
     if args.upload is not None:
         body, content_type, length = _multipart_file(Path(args.upload), args.parent_id)
         return _call(
@@ -443,6 +450,8 @@ def _arguments() -> argparse.Namespace | None:
     actions.add_argument("--restore", action="append", type=int, metavar="RESOURCE_ID")
     actions.add_argument("--create-folder", metavar="NAME")
     actions.add_argument("--upload", metavar="LOCAL_FILE")
+    actions.add_argument("--replace-upload", metavar="TOKEN", help="Only after explicit replacement approval.")
+    actions.add_argument("--cancel-upload", metavar="TOKEN", help="Cancel this pending duplicate upload.")
     actions.add_argument("--create-tag", metavar="NAME")
     actions.add_argument("--set-tags", type=int, metavar="FILE_ID")
     parser.add_argument("--space-id", type=int)
@@ -487,7 +496,7 @@ def main() -> int:
 
     space_action = args.list_folders or args.file_status or args.list_tags or args.list_recycle_bin or any(
         value is not None for value in (args.create_folder, args.upload, args.create_tag, args.set_tags,
-                                       args.trash, args.restore)
+                                       args.trash, args.restore, args.replace_upload, args.cancel_upload)
     )
     if space_action:
         try:

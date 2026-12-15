@@ -39,6 +39,11 @@ async def knowledge_file_upload(arguments: KnowledgeFileUploadInput):
             doc_repo=repos.document,
             file_repo=repos.file,
         )
+        if arguments.confirmation_token:
+            from bisheng.open_api.domain.services.upload_confirmation import resolve_confirmation
+
+            owner = await application._recycle_owner(request, arguments.knowledge_id, repos)
+            return map_file_record_to_mcp(await resolve_confirmation(owner, arguments))
         # 权限预检通过之后再取：被拒绝的上传不用白查一次库
         max_id_before = await max_file_id()
         async with prepared_upload(arguments) as (path, file_name):
@@ -52,6 +57,8 @@ async def knowledge_file_upload(arguments: KnowledgeFileUploadInput):
                 file_repo=repos.file,
             )
     record = map_file_record_to_mcp(result)
+    if record.confirmation_token:
+        return record
     record.already_exists = mark_existing_upload({}, getattr(result, "id", None), max_id_before)["already_exists"]
     return record
 

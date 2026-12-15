@@ -39,7 +39,7 @@ F090 在 1130 线交付了回收站，并把建文件夹、标签、multipart �
 | AC-05 | 空间文件列表每个条目都带 `delete_status`；知识库（非空间）不使用该字段。 |
 | AC-06 | `recycle_list` 经 MCP 正常返回，含 `server_time`。 |
 | AC-07 | 已在回收站或正在删除的对象再次移入，该项 `decision=invalid`、`error_code=18074`；恢复路径不受影响。 |
-| AC-08 | 空间里已有内容相同的文件时，上传返回 `already_exists=true`，不新建；新建成功时为 `false`。 |
+| AC-08 | 空间里已有同名或同内容文件时，MCP 上传返回 `already_exists=true` 和取消、替换提示。确认前保留原文件和位置，禁止直接移动到上传目录。取消不变，明确替换后按页面流程处理。新建成功时为 `false`。 |
 | AC-09 | `/file/move` 登记在 `knowledge:write` 的 scope 表里，`/file/move` 路由声明在 `/file/{knowledge_id}` 之前。 |
 | AC-10 | 无数据库迁移，无新增配置项。 |
 
@@ -49,7 +49,7 @@ F090 在 1130 线交付了回收站，并把建文件夹、标签、multipart �
 - `file_move` 使用既有的 `build_file_change_commands(action="move")` 和 `request_changes`，由 `bootstrap/open_api_knowledge.py:open_move_results` 统一封装，REST 与 MCP 共用。
 - `delete_status` 由 `knowledge_space_recycle_repository.delete_statuses` 按页批量查询：回收站条目处于 `deleting` 的成员记为 `deleting`，未开始执行的删除变更申请记为 `pending`。
 - 重复移入在 `request_recycle_mutations` 里用既有的 `locked_ids` 判定，GUI 与开放接口行为一致。
-- `already_exists` 是开放层的标记：上传前先取文件表当前最大 id，上传后返回的文件 id 不大于它，就说明没有新建、返回的是已有文件。文件 id 单调递增，所以不依赖时钟；不比较文件名和时间（数据库和后端可能在两台机器上，时钟会有差，早期版本按创建时间判断，在 105 上误报过）。
+- MCP 知识空间重复上传以服务返回的暂存结果为准，确认凭据绑定调用身份、空间和目标目录，15 分钟内一次有效。其他路径的 `already_exists` 是开放层的标记：上传前先取文件表当前最大 id，上传后返回的文件 id 不大于它，就说明没有新建、返回的是已有文件。文件 id 单调递增，所以不依赖时钟；不比较文件名和时间（数据库和后端可能在两台机器上，时钟会有差，早期版本按创建时间判断，在 105 上误报过）。
 
 ## 验证
 

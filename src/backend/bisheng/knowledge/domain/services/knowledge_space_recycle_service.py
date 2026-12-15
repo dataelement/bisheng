@@ -7,6 +7,7 @@ from uuid import uuid4
 
 from loguru import logger
 from sqlalchemy import and_, func, or_
+from sqlalchemy.orm import with_expression
 from sqlmodel import col, select
 
 from bisheng.common.cursor import CursorDecodeError, decode_cursor, encode_cursor
@@ -223,7 +224,7 @@ class KnowledgeSpaceRecycleService:
                          file_type=None, sort_by="delete_time", sort_order="desc", access_only=False):
         fields = {
             "delete_time": func.coalesce(Entry.trashed_at, Entry.created_at),
-            "file_name": col(Entry.file_name), "file_type": col(Entry.file_type), "file_size": col(Entry.file_size),
+            "file_name": col(Entry.file_name), "file_type": col(Entry.file_type), "file_size": repo.entry_size(),
         }
         if sort_by not in fields or sort_order not in ("asc", "desc"):
             raise KnowledgeSpaceInvalidCursorError()
@@ -238,7 +239,9 @@ class KnowledgeSpaceRecycleService:
                 return {"allowed": allowed}
             if not allowed:
                 raise SpacePermissionDeniedError()
-            query = repo.entry_rows(self.tenant_id, space_id, field.label("cursor_value")).where(
+            query = repo.entry_rows(self.tenant_id, space_id, field.label("cursor_value")).options(
+                with_expression(Entry.file_size, fields["file_size"]),
+            ).where(
                 col(Entry.state).in_(RecycleState.ACTIVE),
             )
             if keyword:
@@ -275,7 +278,7 @@ class KnowledgeSpaceRecycleService:
                             next_cursor = encode_cursor(after, context=context)
                             break
                         matches.append(entry)
-                    after = [cursor_value, entry.id]
+                    after = [int(cursor_value) if sort_by == "file_size" else cursor_value, entry.id]
                 if next_cursor or len(rows) < 100:
                     break
             now = utc_now()
@@ -318,7 +321,7 @@ class KnowledgeSpaceRecycleService:
             visible_paths[entry_id] = "/".join(reversed(suffix)) or None
         return [{
             "resource_id": entry.resource_id, "file_type": entry.file_type, "file_name": entry.file_name,
-            "file_size": entry.file_size, "parent_path": visible_paths[entry.id],
+            "file_size": int(entry.file_size), "parent_path": visible_paths[entry.id],
             "delete_time": entry.trashed_at.replace(tzinfo=UTC) if entry.trashed_at else None,
             "expire_time": entry.expire_at.replace(tzinfo=UTC) if entry.expire_at else None,
             "deleter_id": entry.deleter_id,
@@ -415,7 +418,11 @@ class KnowledgeSpaceRecycleService:
                 operator_id, operator_name = self._operator_identity()
                 entry = Entry(
                     tenant_id=self.tenant_id, space_id=space_id, resource_id=resource_id,
-                    file_type=root.file_type, file_name=root.file_name, file_size=int(root.file_size or 0),
+                    file_type=root.file_type, file_name=root.file_name,
+                    file_size=(
+                        sum(int(row.file_size or 0) for row in rows if row.file_type == FileType.FILE.value)
+                        if root.file_type == FileType.DIR.value else int(root.file_size or 0)
+                    ),
                     original_parent_id=original_parent_id(root), original_path=root.file_level_path,
                     deleter_id=operator_id, audit_identity=self.audit_identity,
                     deleter_name=operator_name, operation_key=key,

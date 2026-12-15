@@ -305,12 +305,19 @@ async def upload_knowledge_file(
     if not row:
         raise NotFoundError.http_exception()
     if row.type == KnowledgeTypeEnum.SPACE.value:
-        results = await _space_service(request, login_user, version_repo, doc_repo, file_repo).add_file(
+        service = _space_service(request, login_user, version_repo, doc_repo, file_repo)
+        results = await service.add_file(
             knowledge_id=command.knowledge_id,
             file_path=[path],
             parent_id=command.parent_id,
         )
-        return results[0]
+        from bisheng.knowledge.domain.schemas.knowledge_space_schema import KnowledgeSpaceFileResponse
+        from bisheng.open_api.domain.services.upload_confirmation import request_confirmation
+
+        result = results[0]
+        if isinstance(result, KnowledgeSpaceFileResponse) and result.old_file_level_path is not None:
+            return await request_confirmation(service, command, result, file_name)
+        return result
     if row.type not in _KB_TYPES:
         raise KnowledgeTypeNotSupportedError.http_exception()
     process = KnowledgeFileProcess(
@@ -457,6 +464,9 @@ async def set_space_file_tags(*, request: Request, command):
 async def move_space_items(*, request: Request, command):
     async with knowledge_repositories() as repos:
         owner = await _recycle_owner(request, command.knowledge_id, repos)
+        from bisheng.open_api.domain.services.upload_confirmation import guard_pending_move
+
+        await guard_pending_move(command)
         return await open_move_results(owner, command)
 
 
