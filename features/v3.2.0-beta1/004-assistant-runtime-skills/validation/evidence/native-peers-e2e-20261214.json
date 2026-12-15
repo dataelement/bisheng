@@ -1,0 +1,67 @@
+{
+  "name": "native-peers-e2e",
+  "source_commit": "6e68083294",
+  "cases": [
+    {
+      "case": "test_retained_hidden_model_matches_collaborative_policy",
+      "status": "passed",
+      "seconds": "0.813",
+      "reason": null,
+      "properties": {}
+    },
+    {
+      "case": "test_collaborator_saves_retained_hidden_model",
+      "status": "passed",
+      "seconds": "1.934",
+      "reason": null,
+      "properties": {}
+    },
+    {
+      "case": "test_consumer_without_models_cannot_edit_or_debug",
+      "status": "passed",
+      "seconds": "0.789",
+      "reason": null,
+      "properties": {}
+    },
+    {
+      "case": "test_debug_upload_range_and_cross_node_authorization",
+      "status": "passed",
+      "seconds": "0.981",
+      "reason": null,
+      "properties": {}
+    },
+    {
+      "case": "test_debug_close_revokes_files_and_isolates_windows",
+      "status": "passed",
+      "seconds": "1.338",
+      "reason": null,
+      "properties": {}
+    },
+    {
+      "case": "test_upload_racing_cross_node_close_cannot_publish_accessible_bytes",
+      "status": "passed",
+      "seconds": "0.418",
+      "reason": null,
+      "properties": {}
+    },
+    {
+      "case": "test_real_model_delivers_and_overwrites_stable_file",
+      "status": "failed",
+      "seconds": "74.465",
+      "reason": "model_overloaded",
+      "properties": {}
+    },
+    {
+      "case": "test_consumer_runs_published_hidden_model_and_owns_session_files",
+      "status": "passed",
+      "seconds": "82.207",
+      "reason": null,
+      "properties": {
+        "consumer_session": "{\"chat_id\": \"ffc4a10844bc401ba8b6456d1c5acb4a\", \"input\": {\"file_id\": \"e8c00604c90a48a3b87a3a9be75f86e4\", \"file_name\": \"e2e-assistant-consumer-original.txt\", \"file_url\": \"/api/v1/assistant/runtime/files/e8c00604c90a48a3b87a3a9be75f86e4\", \"content_hash\": \"246177f422a2e7ff5a936263a655e657f2ec8cf00b15899abb9243ce03372e64\", \"size\": 27, \"warning\": null, \"attachment_id\": \"167813fadd7b41f9bfb50864658fa15f\"}, \"output\": {\"file_name\": \"e2e-assistant-6cbfb4a4.txt\", \"file_url\": \"/api/v1/assistant/runtime/files/744eaf246bc84b2eaae6c9f489bbc249\", \"file_id\": \"744eaf246bc84b2eaae6c9f489bbc249\", \"content_hash\": \"246177f422a2e7ff5a936263a655e657f2ec8cf00b15899abb9243ce03372e64\", \"size\": 27, \"warning\": null}}"
+      }
+    }
+  ],
+  "passed": 7,
+  "failed": 1,
+  "model_turn_pause_seconds": 60
+}

@@ -81,9 +81,11 @@ export default function ToolItem({
         }
         return [];
     }, [data.children]);
+    // Smoke scripts address a group by its first tool_key: labels are translated or renamed.
+    const groupKey = sortData[0]?.tool_key ?? String(data.id);
 
     return <AccordionItem key={data.id} value={data.id} className="data-[state=open]:border-2 data-[state=open]:border-primary/20 data-[state=open]:rounded-md">
-        <AccordionTrigger className="min-w-0" onMouseEnter={() => onHoverPermissions?.(data)}>
+        <AccordionTrigger className="min-w-0" data-testid={`tool-group-${groupKey}`} onMouseEnter={() => onHoverPermissions?.(data)}>
             <div
                 className="group flex flex-1 w-full gap-2 text-start relative pr-4 min-w-0"
                 onMouseEnter={() => onHoverPermissions?.(data)}
@@ -117,6 +119,7 @@ export default function ToolItem({
                         }
                         {
                             onSetClick && data.write && !['mcp'].includes(type) && <div
+                                data-testid={`tool-group-settings-${groupKey}`}
                                 className="group-hover:opacity-100 opacity-0 hover:bg-[#EAEDF3] rounded cursor-pointer"
                                 onClick={onSetClick}
                             ><Outlined.Setting size={16} className="shrink-0" aria-label={t("edit", { ns: "bs" })} /></div>
@@ -137,6 +140,7 @@ export default function ToolItem({
                     return (
                         <div
                             key={api.name}
+                            data-testid={`tool-item-${api.tool_key ?? api.id}`}
                             className="flex flex-col gap-3 rounded-lg bg-muted/40 px-4 py-3 transition-colors hover:bg-muted/60 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
                         >
                             <div className="min-w-0 flex-1">
@@ -224,7 +228,7 @@ export default function ToolItem({
                                     {select && (
                                         select.some(_ => _.id === api.id)
                                             ? <Button size="small" disabled>{t("build.added", { ns: 'bs' })}</Button>
-                                            : <Button size="small" onClick={() => onSelect(api)}>{t("build.add", { ns: 'bs' })}</Button>
+                                            : <Button size="small" data-testid={`tool-item-add-${api.tool_key ?? api.id}`} onClick={() => onSelect(api)}>{t("build.add", { ns: 'bs' })}</Button>
                                     )}
                                 </div>
                             )}

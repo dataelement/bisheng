@@ -25,6 +25,7 @@ import { useModel } from "..";
 import { UserSelectableModels } from "../UserSelectableModels";
 import { updateModelMetadata } from "../userModelMetadata";
 import { SharedToolSettings } from "./SharedToolSettings";
+import { AssistantOptimizationModel } from './AssistantOptimizationModel';
 
 export const ModelSelect = ({
   required = false,
@@ -238,7 +239,7 @@ export default function WorkbenchModel({ data, onBack }) {
           }))
         }
       />
-      {unavailableConfiguredModels.length > 0 && <section className="space-y-2 rounded-md border p-4">
+      {unavailableConfiguredModels.length > 0 && <section className="space-y-2 rounded-md border p-4" data-testid="system-model-unavailable">
         <h3 className="text-sm font-medium">{t("model.unavailableConfiguredModels")}</h3>
         <ul className="space-y-2">
           {unavailableConfiguredModels.map((model) => {
@@ -255,7 +256,7 @@ export default function WorkbenchModel({ data, onBack }) {
         </ul>
       </section>}
       <details className="mt-2 border-t pt-4">
-        <summary className="cursor-pointer text-sm text-muted-foreground">
+        <summary className="cursor-pointer text-sm text-muted-foreground" data-testid="system-model-other-settings">
           {t("model.otherModelSettings")}
         </summary>
         <div className="mt-4 max-w-[880px] space-y-4">
@@ -318,13 +319,14 @@ export default function WorkbenchModel({ data, onBack }) {
             onChange={(val) => setForm({ ...form, imageReadModelId: val })}
           />
           <SharedToolSettings disabled={saveload || !linsightConfig} />
+          <AssistantOptimizationModel options={llmOptions} />
         </div>
       </details>
       <div className="mt-6 flex justify-end gap-4">
         <Button variant="outlined" color="default" onClick={onBack}>
           {t("model.cancel")}
         </Button>
-        <Button disabled={saveload || !linsightConfig} onClick={handleSave} loading={saveload}>
+        <Button disabled={saveload || !linsightConfig} onClick={handleSave} loading={saveload} data-testid="system-model-save-workbench">
           {t("model.save")}
         </Button>
       </div>

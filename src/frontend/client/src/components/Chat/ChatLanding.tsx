@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import AiChatInput from './AiChatInput';
 import { ChatWelcomeExamples, type ApplyChatWelcomeExample } from './ChatWelcomeExamples';
 import { DailyFeaturedApps } from './DailyFeaturedApps';
@@ -20,6 +20,7 @@ export function ChatLanding({ model, composerConfigNotice }: ChatLandingProps) {
     knowledgeAccessMessage, setSelectedOrgKbs, searchType, setSearchType,
     attachmentAsk, retireAttachmentAsk,
   } = model;
+  const [recommendationSlot, setRecommendationSlot] = useState<HTMLDivElement | null>(null);
   const applyExampleRef = useRef<ApplyChatWelcomeExample>(null);
   const taskPlaceholder = (bsConfig as { linsightConfig?: { input_placeholder?: string } } | undefined)
     ?.linsightConfig?.input_placeholder;
@@ -62,12 +63,14 @@ export function ChatLanding({ model, composerConfigNotice }: ChatLandingProps) {
                 onSelectionPresenceChange={setLandingHasSelection}
                 attachmentAsk={attachmentAsk}
                 onAttachmentAskDone={retireAttachmentAsk}
+                recommendationSlot={recommendationSlot}
                 welcomeExampleRef={applyExampleRef}
               />
             </div>
           )}
         </div>
-        <div className="dsh-chat-welcome-tail">
+        <div className="dsh-chat-welcome-tail min-w-0">
+          {isNew && !shareToken && <div ref={setRecommendationSlot} />}
           {!shareToken && !attachmentAsk && (
             <ChatWelcomeExamples
               key={composerIdentity}

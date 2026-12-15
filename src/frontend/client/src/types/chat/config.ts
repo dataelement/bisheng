@@ -631,6 +631,8 @@ export type BsConfig = {
     assistant_name?: string;
     /** Sidebar entry name; empty/absent → localized default ("订阅"). */
     menu_display_name?: string;
+    /** Setup guide link; non-empty only for system admins while the subscription key is missing. */
+    setup_guide_url?: string;
   };
 };
 

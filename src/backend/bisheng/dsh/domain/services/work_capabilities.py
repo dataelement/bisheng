@@ -269,7 +269,12 @@ class WorkCapabilitiesService:
         return dependencies
 
     def _read_bundle(self, skill):
-        from bisheng.linsight.domain.services.skill_store import SkillStore, bundle_content_hash, parse_skill_md
+        from bisheng.linsight.domain.services.skill_store import (
+            SkillStore,
+            bundle_content_hash,
+            is_secret_file,
+            parse_skill_md,
+        )
 
         store = SkillStore()
         entries = store.list_files(
@@ -287,6 +292,8 @@ class WorkCapabilitiesService:
             raise HTTPException(413, "Skill exceeds Desktop bundle limits")
         if "SKILL.md" not in files or bundle_content_hash(files) != skill.content_hash:
             raise HTTPException(409, "Skill bundle integrity check failed")
+        # Credentials are for the platform's own executor; the Desktop never receives them.
+        files = {path: data for path, data in files.items() if not is_secret_file(path)}
         metadata, content = parse_skill_md(files["SKILL.md"].decode("utf-8"))
         dependencies = self._dependencies(metadata)
         return {

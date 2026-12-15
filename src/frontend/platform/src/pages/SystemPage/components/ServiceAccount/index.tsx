@@ -274,7 +274,8 @@ export function ServiceAccount() {
       </ServiceAccountRequestScopeContext.Provider>
     ) : <div className="space-y-2 text-sm text-muted-foreground">
       {management.loading || management.switching ? <LoadingState label={t("loading")} /> : <p>{t(management.refreshRequired
-        ? "openApiManagement.tenantScope.changed" : "openApiManagement.tenantScope.choose")}</p>}
+        ? (appConfig?.multiTenantEnabled ? "openApiManagement.tenantScope.changed" : "openApiManagement.tenantScope.changedSingle")
+        : "openApiManagement.tenantScope.choose")}</p>}
       {!management.loading && !management.switching && <Button variant="outlined" color="default"
         onClick={handleUiRequest(management.refresh)}>{t("openApiManagement.tenantScope.refresh")}</Button>}
     </div>}

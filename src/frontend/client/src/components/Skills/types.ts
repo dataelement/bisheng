@@ -48,6 +48,7 @@ export interface SkillRecord {
   description: string;
   source: "personal" | "platform";
   enabled: boolean;
+  shadowed?: boolean;
   builtinKey?: string | null;
   searchText?: string;
   contentHash: string;

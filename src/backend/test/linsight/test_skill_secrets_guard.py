@@ -7,10 +7,17 @@ every viewer. Credentials now live under ``secrets/``; the workspace file tools
 refuse it, while bisheng_code_interpreter reads the local disk directly.
 """
 
-from unittest.mock import MagicMock
+import io
+import zipfile
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
 
 from deepagents.backends.protocol import LsResult
 
+from bisheng.linsight.domain.schemas.linsight_schema import DownloadFilesSchema
+from bisheng.linsight.domain.services import workbench_impl
+from bisheng.linsight.domain.services.skill_service import SkillService
+from bisheng.linsight.domain.services.user_skills import UserSkillsService
 from bisheng.linsight.domain.services.workspace_backend import (
     SKILL_SECRET_ERROR_PREFIX,
     WORKSPACE_PREFIX,
@@ -78,3 +85,31 @@ def test_code_still_sees_the_file_on_local_disk(tmp_path):
     # The executor's cwd is file_dir; it never goes through the backend.
     _backend(tmp_path)
     assert PASSWORD in (tmp_path / SECRET).read_text()
+
+
+async def test_downloads_and_runtime_bundles_never_carry_credentials(monkeypatch):
+    stored = {
+        f"workspace/sv/{SECRET}": PASSWORD.encode(),
+        "linsight/skills/1/shop-db/hash.zip": PASSWORD.encode(),
+        "workspace/sv/output/report.md": b"ok",
+    }
+    minio = MagicMock(bucket="bisheng")
+    minio.get_object = AsyncMock(side_effect=lambda bucket_name, object_name: stored[object_name])
+    monkeypatch.setattr(workbench_impl, "get_minio_storage", AsyncMock(return_value=minio))
+
+    async def download(url):
+        return (
+            await workbench_impl.LinsightWorkbenchImpl.download_file(DownloadFilesSchema(file_name="f", file_url=url))
+        )[1]
+
+    assert await download("workspace/sv/output/report.md") == b"ok"
+    for key in list(stored)[:2]:
+        for url in (key, f"/bisheng/{key}", key.replace("/", "//", 1), f"./{key}"):
+            assert await download(url) == b""
+
+    service = SkillService(store=MagicMock())
+    service._load_existing_bundle = lambda *a, **k: {"SKILL.md": b"#", "secrets/conn.json": PASSWORD.encode()}
+    row = SimpleNamespace(id=7, tenant_id=1, name="shop-db", content_hash="v", owner_user_id=0)
+    monkeypatch.setattr(UserSkillsService, "records", AsyncMock(return_value=[(row, None)]))
+    with zipfile.ZipFile(io.BytesIO(await service.get_runtime_bundle(1, 7, "v", user_id=2))) as bundle:
+        assert bundle.namelist() == ["SKILL.md"]

@@ -36,6 +36,7 @@ const CodeExecutorForm = ({ formData, onSubmit }) => {
 
         return {
             executionMode,
+            maxRuntime: String(formData.max_runtime_s ?? 1800),
             serviceProvider,
             privateDomain,
             privateApiKey,
@@ -106,6 +107,11 @@ const CodeExecutorForm = ({ formData, onSubmit }) => {
     const validateForm = () => {
         const formErrors = {};
         let isValid = true;
+        const maxRuntime = Number(localFormData.maxRuntime);
+        if (!Number.isInteger(maxRuntime) || maxRuntime < 10 || maxRuntime > 3600) {
+            formErrors.maxRuntime = t('codeExecutionTimeLimitInvalid');
+            isValid = false;
+        }
 
         if (localFormData.executionMode === 'e2b') {
             // Validate configuration of the currently selected service provider
@@ -165,6 +171,7 @@ const CodeExecutorForm = ({ formData, onSubmit }) => {
         if (!validateForm()) return;
         const submitData = {
             type: localFormData.executionMode,
+            max_runtime_s: Number(localFormData.maxRuntime),
             config: {
                 e2b: {
                     type: localFormData.serviceProvider,
@@ -207,6 +214,20 @@ const CodeExecutorForm = ({ formData, onSubmit }) => {
 
     return (
         <>
+            <InputField
+                label={t('codeExecutionTimeLimit')}
+                tooltip={t('codeExecutionTimeLimitHint')}
+                id="code-exec-max-runtime"
+                name="maxRuntime"
+                type="number"
+                min={10}
+                max={3600}
+                step={1}
+                value={localFormData.maxRuntime}
+                onChange={handleChange}
+                error={errors.maxRuntime}
+                data-testid="code-exec-max-runtime"
+            />
             <div className="mb-6">
                 <Label className=" mb-3 mt-4 block">
                     {t('executionModeLabel')}
@@ -217,20 +238,20 @@ const CodeExecutorForm = ({ formData, onSubmit }) => {
                     onValueChange={handleExecutionModeChange}
                 >
                     <div className="flex items-center space-x-2">
-                        <RadioGroupItem value="local" id="execution-local" />
+                        <RadioGroupItem value="local" id="execution-local" data-testid="code-exec-mode-local" />
                         <Label htmlFor="execution-local">
                             {t('executionLocalLabel')}
                         </Label>
                     </div>
                     <div className="flex items-center space-x-2">
-                        <RadioGroupItem value="container" id="execution-container" />
+                        <RadioGroupItem value="container" id="execution-container" data-testid="code-exec-mode-container" />
                         <Label htmlFor="execution-container">
                             {t('executionContainerLabel')}{' '}
                             <AppHint content={t('executionContainerHint')} />
                         </Label>
                     </div>
                     <div className="flex items-center space-x-2">
-                        <RadioGroupItem value="e2b" id="execution-e2b" />
+                        <RadioGroupItem value="e2b" id="execution-e2b" data-testid="code-exec-mode-e2b" />
                         <Label htmlFor="execution-e2b">
                             {t('executionE2bLabel')}
                         </Label>
@@ -327,7 +348,7 @@ const CodeExecutorForm = ({ formData, onSubmit }) => {
                         {t('cancel', { ns: 'bs' })}
                     </Button>
                 </DialogClose>
-                <Button disabled={saving} onClick={handleSubmit}>
+                <Button disabled={saving} onClick={handleSubmit} data-testid="code-exec-save">
                     {t('save', { ns: 'bs' })}
                 </Button>
             </DialogFooter>

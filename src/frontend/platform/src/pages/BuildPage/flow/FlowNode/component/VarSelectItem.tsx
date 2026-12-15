@@ -27,8 +27,10 @@ export default function VarSelectItem({ nodeId, data: paramItem, onChange, onOut
     const { t } = useTranslation('flow')
 
     const updateValue = (newValues) => {
-        const outputVar = valueToOutput(newValues, paramItem.varZh || {});
-        onOutPutChange(paramItem.linkage, outputVar);
+        if (paramItem.linkage) {
+            const outputVar = valueToOutput(newValues, paramItem.varZh || {});
+            onOutPutChange(paramItem.linkage, outputVar);
+        }
         setValue(newValues);
         onChange(newValues);
     };

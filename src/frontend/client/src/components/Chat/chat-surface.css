@@ -161,6 +161,7 @@ body[data-dsh-chat-theme=dark] .dsh-web-chat .dsh-history-new-chat { background:
 }
 
 .dsh-chat-welcome-hero,
+.dsh-recommended-skills,
 .chat-welcome-examples,
 .chat-welcome-apps-header {
   max-width:var(--dsh-welcome-max-width, calc(clamp(680px,64cqw,920px) + 64px));

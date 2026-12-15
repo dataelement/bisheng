@@ -2,7 +2,7 @@
 
 from runtime_manager.builder import BASE_IMAGES, _chunk_to_text, build_args_for, render_build_context
 from runtime_manager.bundle_inputs import extract_archive
-from runtime_manager.container_runner import ExecutionError, redact
+from runtime_manager.container_runner import ContainerRunner, ExecutionError, redact
 from runtime_manager.source_facts import source_facts
 
 
@@ -14,6 +14,7 @@ def prepared_delivery(operation, image):
         "image_id": image["Id"],
         "platform": body["platform"],
         "runtime": body["runtime"],
+        "profile": body.get("profile") or {},
         "startup": body.get("delivery", {}).get("startup", {}),
     }
 
@@ -48,25 +49,46 @@ def prepare_image(config, platform, docker, operation, *, checkpoint, report):
             source = children[0]
     body = operation["payload"]
     runtime = body["runtime"]
-    reference = BASE_IMAGES[runtime]
-    try:
-        base = docker.inspect_image(reference)
-    except Exception as exc:
-        if not isinstance(exc, KeyError) and getattr(exc, "status_code", None) != 404:
-            raise
-        if body.get("offline") or config.image_pull_policy == "never":
-            raise ExecutionError("legacy_base_image_missing", image_role="base", image_ref=reference) from exc
-        if config.image_pull_policy != "if-not-present":
-            raise ExecutionError("image_pull_policy_invalid") from exc
-        checkpoint()
-        docker.pull_image(reference)
-        base = docker.inspect_image(reference)
+    profile = body.get("profile") or {}
+    # Only pre-upgrade in-flight operations lack a platform-resolved profile.
+    reference = profile.get("runtime_image") or BASE_IMAGES[runtime]
+    if profile:
+        image_id = ContainerRunner(config, docker, checkpoint=checkpoint).ensure_image(
+            reference,
+            platform=body["platform"],
+            expected_id=profile["runtime_image_id"],
+            role="runtime",
+        )
+        base = docker.inspect_image(image_id)
+    else:
+        try:
+            base = docker.inspect_image(reference)
+        except Exception as exc:
+            if not isinstance(exc, KeyError) and getattr(exc, "status_code", None) != 404:
+                raise
+            if body.get("offline") or config.image_pull_policy == "never":
+                raise ExecutionError("legacy_base_image_missing", image_role="base", image_ref=reference) from exc
+            if config.image_pull_policy != "if-not-present":
+                raise ExecutionError("image_pull_policy_invalid") from exc
+            checkpoint()
+            docker.pull_image(reference)
+            base = docker.inspect_image(reference)
     if base.get("Os", "linux") + "/" + base.get("Architecture", "") != body["platform"]:
         raise ExecutionError("legacy_base_platform_mismatch", image_role="base", image_ref=reference)
+    if profile and base.get("Id") != profile.get("runtime_image_id"):
+        raise ExecutionError("runtime_image_identity_mismatch")
     if not base.get("Id", "").startswith("sha256:"):
         raise ExecutionError("image_identity_unavailable")
     for name, content in render_build_context(
-        runtime, {"port": body.get("port", 8080), "base_image": base["Id"], **source_facts(runtime, source)}
+        runtime,
+        {
+            "port": body.get("port", 8080),
+            "base_image": base["Id"],
+            "prebuilt_runtime": bool(profile),
+            "app_uid": profile.get("uid", 10001),
+            "app_gid": profile.get("gid", 10001),
+            **source_facts(runtime, source),
+        },
     ).items():
         (source / name).write_text(content)
     checkpoint()

@@ -6,7 +6,6 @@ from time import perf_counter
 from urllib.parse import urlsplit
 
 from fastapi import Request
-from langchain_core.tools import BaseTool
 from loguru import logger
 from pydantic import BaseModel, ConfigDict
 
@@ -37,7 +36,6 @@ from bisheng.permission.application.business_authorization import (
 )
 from bisheng.permission.application.identity import resolve_permission_actor
 from bisheng.tool.domain.const import ToolPresetType
-from bisheng.tool.domain.langchain.linsight_knowledge import SearchKnowledgeBase
 from bisheng.tool.domain.models.gpts_tools import GptsTools, GptsToolsDao, GptsToolsType, GptsToolsTypeRead
 from bisheng.tool.domain.services.openapi import OpenApiSchema
 from bisheng.tool.domain.services.read_projection import (
@@ -369,7 +367,14 @@ class ToolServices(BaseModel):
         if not isinstance(old_config, dict) or not isinstance(extra, dict):
             raise ValueError("Tool configuration must be an object")
         child_keys = await GptsToolsDao.aget_preset_child_keys([tool_type_id], tool_type.tenant_id)
-        if child_keys.get(tool_type_id, set()) & {"image_generation", "dalle_image_generator"}:
+        tool_keys = child_keys.get(tool_type_id, set())
+        if "bisheng_code_interpreter" in tool_keys and "max_runtime_s" in extra:
+            from bisheng.common.errcode.sandbox import SandboxRuntimeLimitError
+            from bisheng_langchain.gpts.tools.code_interpreter.runtime_limit import valid_runtime_limit
+
+            if not valid_runtime_limit(extra["max_runtime_s"]):
+                raise SandboxRuntimeLimitError()
+        if tool_keys & {"image_generation", "dalle_image_generator"}:
             from bisheng_langchain.gpts.tools.image_generation.tool import ImageGenerationError, normalize_image_config
 
             if tool_type.is_delete or tool_type.tenant_id != get_current_tenant_id():
@@ -806,48 +811,18 @@ class ToolServices(BaseModel):
         return res
 
     @classmethod
-    async def init_linsight_tools(
-        cls, root_path: str, allowed_knowledge_ids: set[str] | None = None, login_user=None
-    ) -> list[BaseTool]:
-        """Initialize Linsight task-mode built-in tools.
-
-        Only the knowledge-retrieval tool is injected here. The legacy local_file
-        tools (list_files / read_text_file / add_text_to_file / ...) are retired:
-        deepagents' FilesystemMiddleware already ships ls/read_file/write_file/
-        edit_file over the SAME WorkspaceBackend the agent is built with, so the
-        old tools duplicated the file toolset and made the model pick between two
-        equivalent file APIs. ``root_path`` is kept in the signature for callers
-        but no longer needed by the (now file-tool-free) built-in set.
-
-        ``allowed_knowledge_ids`` is the C4 permission whitelist (user-visible KB
-        ids + this session's uploaded file ids) handed to ``SearchKnowledgeBase``;
-        the tool refuses any id outside it. ``None`` leaves the tool ungated.
-
-        When the caller passes an EMPTY set (no knowledge base selected and no
-        uploaded files), there is nothing to search, so the tool is NOT injected
-        at all — otherwise the model would still see it and call it with a missing
-        knowledge_id ("Field required"). ``None`` (back-compat) keeps the tool.
-
-        ``login_user`` is the user the tool searches as (daily-chat retrieval and
-        its file permissions); a tool without it answers every search with a failure.
-        """
-        if allowed_knowledge_ids is not None and not allowed_knowledge_ids:
-            return []
-        return [SearchKnowledgeBase(allowed_knowledge_ids=allowed_knowledge_ids, login_user=login_user)]
-
-    @classmethod
     async def get_linsight_tools(cls) -> list[GptsToolsTypeRead]:
         return [
             GptsToolsTypeRead(
                 id=100000,
                 name="知识库和知识空间检索",
-                description="检索组织知识库、个人知识库以及知识空间的内容",
+                description="检索知识空间的内容",
                 children=[
                     GptsTools(
                         id=100001,
                         name="知识库和知识空间检索",
-                        desc="检索组织知识库、个人知识库以及知识空间的内容。",
-                        tool_key="search_knowledge_base",
+                        desc="检索知识空间的内容。",
+                        tool_key="search_knowledge_bases",
                     )
                 ],
             ),

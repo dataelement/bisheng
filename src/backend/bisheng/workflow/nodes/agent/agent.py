@@ -1,11 +1,10 @@
 import json
 from typing import Annotated, Any
 
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
+from langchain_core.messages import BaseMessage, HumanMessage
 from langchain_core.retrievers import BaseRetriever
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import ArgsSchema, BaseTool
-from langgraph.prebuilt import create_react_agent
 from loguru import logger
 from pydantic import BaseModel, Field, SkipValidation, field_validator
 from sqlalchemy.engine.url import URL
@@ -36,8 +35,6 @@ from bisheng.workflow.callback.event import StreamMsgOverData
 from bisheng.workflow.callback.llm_callback import LLMNodeCallbackHandler
 from bisheng.workflow.nodes.base import BaseNode
 from bisheng.workflow.nodes.prompt_template import PromptTemplateParser
-from bisheng_langchain.agents.llm_functions_agent.base import _format_intermediate_steps
-from bisheng_langchain.gpts.assistant import ConfigurableAssistant
 from bisheng_langchain.gpts.load_tools import load_tools
 
 agent_executor_dict = {
@@ -282,6 +279,7 @@ class AgentNode(BaseNode):
         self._tool_invoke_list = []
         self._log_reasoning_content = []
         self._chat_history_messages: list[BaseMessage] = []
+        self._batch_chat_histories: dict[str, list[BaseMessage]] = {}
 
         # Chat Message
         self._chat_history_flag = self.node_params["chat_history_flag"]["value"] > 0
@@ -329,58 +327,31 @@ class AgentNode(BaseNode):
         self._agent = None
         self._citation_tools: list[WorkflowCitationToolWrapper] = []
 
-    def _get_chat_history_messages(self) -> list[BaseMessage]:
+    def _get_chat_history_messages(self, output_key: str = "") -> list[BaseMessage]:
         if not self._chat_history_flag:
             return []
+        messages = self._batch_chat_histories.get(output_key, []) if output_key else self._chat_history_messages
         if not self._chat_history_num:
-            return list(self._chat_history_messages)
-        return self._chat_history_messages[-self._chat_history_num :]
+            return list(messages)
+        return messages[-self._chat_history_num :]
 
-    def _append_chat_history_messages(self, messages: list[BaseMessage]) -> None:
+    def _append_chat_history_messages(self, messages: list[BaseMessage], output_key: str = "") -> None:
         if not messages:
             return
-        self._chat_history_messages.extend(messages)
+        target = self._batch_chat_histories.setdefault(output_key, []) if output_key else self._chat_history_messages
+        target.extend(messages)
 
     def _init_agent(self, system_prompt: str):
-        # Get a list of configured helper models
-        assistant_llm = LLMService.sync_get_assistant_llm(
-            tenant_id=self.tenant_id, slots=(f"llm_list.{self.node_params['model_id']}.model_id",)
-        )
-        if not assistant_llm.llm_list:
-            raise Exception("Assistant reasoning model list is empty")
-        default_llm = [one for one in assistant_llm.llm_list if one.model_id == self.node_params["model_id"]]
-        if not default_llm:
-            raise Exception("The selected inference model is not in the list of assistant inference models")
-        default_llm = default_llm[0]
-        self._agent_executor_type = default_llm.agent_executor_type
-        knowledge_retriever = {
-            "max_content": default_llm.knowledge_max_content,
-            "sort_by_source_and_index": default_llm.knowledge_sort_index,
-        }
-
+        self._runtime_system_prompt = system_prompt
         func_tools = self._init_tools()
-        knowledge_tools = self._init_knowledge_tools(knowledge_retriever)
-        sql_agent_tools = self.init_sql_agent_tool()
-        func_tools.extend(knowledge_tools)
-        func_tools.extend(sql_agent_tools)
-        func_tools = self._wrap_citation_tools(func_tools)
+        func_tools.extend(self._init_knowledge_tools({"max_content": None, "sort_by_source_and_index": False}))
+        func_tools.extend(self.init_sql_agent_tool())
+        self._runtime_tools = self._wrap_citation_tools(func_tools)
         kb_name_by_id = self._resolve_kb_name_by_id()
-        for tool in func_tools:
-            if isinstance(tool, WorkflowCitationToolWrapper) and tool._has_knowledge_rag_tool():
+        self._citation_tools = [tool for tool in self._runtime_tools if isinstance(tool, WorkflowCitationToolWrapper)]
+        for tool in self._citation_tools:
+            if tool._has_knowledge_rag_tool():
                 tool.kb_name_by_id = kb_name_by_id
-        self._citation_tools = [tool for tool in func_tools if isinstance(tool, WorkflowCitationToolWrapper)]
-        # Citation-rule backstop: only inject when the node has citation tools and its own
-        # system prompt doesn't already carry the rules (the default template does), so
-        # existing nodes keep citations and updated prompts aren't duplicated.
-        if self._agent_executor_type == "ReAct":
-            self._agent = ConfigurableAssistant(
-                agent_executor_type=agent_executor_dict.get(self._agent_executor_type),
-                tools=func_tools,
-                llm=self._llm,
-                assistant_message=system_prompt,
-            )
-        else:
-            self._agent = create_react_agent(self._llm, func_tools, prompt=system_prompt, checkpointer=False)
 
     def _resolve_kb_name_by_id(self) -> dict[str, str]:
         """Map knowledge_id -> name for the agent's knowledge bases, used to fill
@@ -546,6 +517,7 @@ class AgentNode(BaseNode):
         self._user_prompt_list = []
         self._tool_invoke_list = []
         self._log_reasoning_content = []
+        self._runtime_files = {}
 
         for one in self._system_variables:
             variable_map[one] = self.get_other_node_variable(one)
@@ -572,6 +544,7 @@ class AgentNode(BaseNode):
                         unique_id=unique_id,
                         output_key="output",
                         citation_registry_items=citation_items,
+                        files=self._runtime_files.get("output", []),
                     )
                 )
         else:
@@ -596,13 +569,20 @@ class AgentNode(BaseNode):
                             unique_id=unique_id,
                             output_key=output_key,
                             citation_registry_items=citation_items,
+                            files=self._runtime_files.get(output_key, []),
                         )
                     )
 
+        text_keys = list(ret)
+        for key in text_keys:
+            ret[key + "_deliverables"] = "\n".join(
+                f"{item['file_name']} {item['file_url']}" for item in self._runtime_files.get(key, [])
+            )
         logger.debug("agent_over result={}", ret)
         if self._output_user:
             # Nonstream Mode, processing results
-            for _k, v in ret.items():
+            for _k in text_keys:
+                v = ret[_k]
                 answer = v
                 self.graph_state.save_context(content=answer, msg_sender="AI")
 
@@ -612,6 +592,8 @@ class AgentNode(BaseNode):
         ret = []
         index = 0
         for k, v in result.items():
+            if k.endswith("_deliverables"):
+                continue
             one_ret = [
                 {"key": "system_prompt", "value": self._system_prompt_list[0], "type": "params"},
                 {"key": "user_prompt", "value": self._user_prompt_list[index], "type": "params"},
@@ -624,6 +606,8 @@ class AgentNode(BaseNode):
             # Handler Call Log
             one_ret.extend(self.parse_tool_log(self._tool_invoke_list[index]))
             one_ret.append({"key": f"{self.id}.{k}", "value": v, "type": "variable"})
+            if self._runtime_files.get(k):
+                one_ret.append({"key": "deliverables", "value": self._runtime_files[k], "type": "assistant_files"})
             ret.append(one_ret)
             index += 1
         return ret
@@ -708,7 +692,7 @@ class AgentNode(BaseNode):
 
         chat_history: list[BaseMessage] = []
         if self._chat_history_flag:
-            chat_history = self._get_chat_history_messages()
+            chat_history = self._get_chat_history_messages(output_key if self._tab == "batch" else "")
 
         llm_callback = LLMNodeCallbackHandler(
             callback=self.callback_manager,
@@ -720,37 +704,109 @@ class AgentNode(BaseNode):
             tool_list=tool_invoke_list,
             cancel_llm_end=True,
         )
-        config = RunnableConfig(callbacks=[llm_callback])
         human_message = HumanMessage(content=[{"type": "text", "text": user}])
         human_message = self.contact_file_into_prompt(human_message, self._image_prompt)
         chat_history.append(human_message)
         logger.debug(f"agent invoke chat_history: {chat_history}")
         self._reset_citation_registry_items()
 
-        if self._agent_executor_type == "ReAct":
-            result = self._agent.invoke(
-                {
-                    "input": chat_history[-1].content,
-                    "chat_history": chat_history[:-1],
-                },
-                config=config,
+        from bisheng.utils.async_utils import run_async_safe
+
+        result = run_async_safe(self._invoke_runtime(chat_history, output_key, [llm_callback]), timeout=None)
+        self._runtime_files[output_key or "output"] = [item.model_dump() for item in result.files]
+        result_messages = result.messages
+        new_messages = [human_message]
+        if len(result_messages) > len(chat_history):
+            new_messages.extend(result_messages[len(chat_history) :])
+        self._append_chat_history_messages(new_messages, output_key if self._tab == "batch" else "")
+        return result_messages[-1].content, llm_callback.reasoning_content, self._collect_citation_registry_items()
+
+    async def _invoke_runtime(self, messages, output_key, callbacks):
+        from bisheng.assistant.domain.schemas.runtime import RunContext
+        from bisheng.assistant.domain.services.runtime_service import AssistantRuntimeService
+        from bisheng.chat_session.application.assistant_runtime import workflow_runtime_subject
+        from bisheng.core.context.tenant import get_current_tenant_id, tenant_execution_scope
+        from bisheng.core.database import get_async_db_session
+        from bisheng.tool.application.assistant_executor import assistant_code_executor
+        from bisheng.workflow.application.assistant_skills import WorkflowAssistantSkills
+
+        chat_id = self.graph_state.chat_id or None
+        source = self.graph_state.assistant_source_channel or ("workflow_chat" if chat_id else "workflow_evaluation")
+        subject = await workflow_runtime_subject(
+            chat_id=chat_id,
+            workflow_id=self.workflow_id,
+            user_id=self.user_id,
+            allow_public=self.graph_state.assistant_allow_public,
+        )
+        context_id = self.graph_state.assistant_context_id or None
+        require_context = self.graph_state.assistant_context_required
+        if source == "workflow_debug" and self.id in self.graph_state.assistant_context_ids:
+            context_id = self.graph_state.assistant_context_ids[self.id]
+            require_context = True
+        elif source == "workflow_debug" and context_id:
+            # A full-canvas window has one context per node; a single-node
+            # preview may supply that exact node's already-created context.
+            from hashlib import sha256
+
+            context_id = (
+                sha256(f"{context_id}:{self.id}".encode()).hexdigest()[:32]
+                if self.graph_state.assistant_context_node_id != self.id
+                else context_id
             )
-            output = result["agent_outcome"].return_values["output"]
-            if isinstance(output, dict):
-                output = next(iter(output.values()))
-            round_messages = [human_message]
-            round_messages.extend(_format_intermediate_steps(result.get("intermediate_steps", [])))
-            round_messages.append(AIMessage(content=output))
-            self._append_chat_history_messages(round_messages)
-            return output, llm_callback.reasoning_content, self._collect_citation_registry_items()
-        else:
-            result = self._agent.invoke({"messages": chat_history}, config=config)
-            result_messages = result["messages"]
-            new_messages = [human_message]
-            if len(result_messages) > len(chat_history):
-                new_messages.extend(result_messages[len(chat_history) :])
-            self._append_chat_history_messages(new_messages)
-            return result_messages[-1].content, llm_callback.reasoning_content, self._collect_citation_registry_items()
+        context = RunContext(
+            source_channel=source,
+            execution_tenant_id=get_current_tenant_id(),
+            source_tenant_id=self.tenant_id or get_current_tenant_id(),
+            subject=subject,
+            app_id=self.workflow_id,
+            chat_id=chat_id,
+            node_id=self.id,
+            context_id=context_id,
+            require_existing_context=require_context,
+            debug_owner_id=self.user_id if source == "workflow_debug" else None,
+        )
+        with tenant_execution_scope(context.source_tenant_id):
+            async with get_async_db_session() as session:
+                bindings = await WorkflowAssistantSkills().resolve(
+                    session, self.workflow_id, self.node_params.get("skill_bindings", [])
+                )
+            config, _, _ = await LLMService.aget_workbench_llm_with_meta(context.source_tenant_id)
+        option = next((item for item in config.models or [] if str(item.id) == str(self.node_params["model_id"])), None)
+        upstream = []
+        for variable in self.node_params.get("input_files") or []:
+            value = self.get_other_node_variable(variable)
+            upstream.extend(
+                value
+                if isinstance(value, list)
+                else value.splitlines()
+                if isinstance(value, str)
+                else [value]
+                if value
+                else []
+            )
+
+        async def code_loader():
+            return await assistant_code_executor(
+                app_id=self.workflow_id,
+                app_name=self.workflow_name,
+                user_id=self.user_id,
+                llm=self._llm,
+                app_type=ApplicationTypeEnum.WORKFLOW,
+            )
+
+        return await AssistantRuntimeService().execute(
+            context=context,
+            model=self._llm,
+            tools=self._runtime_tools,
+            system_prompt=self._runtime_system_prompt,
+            messages=messages,
+            bindings=bindings,
+            upstream_files=upstream,
+            supports_vision=bool(option and option.visual),
+            batch_key=output_key or "output",
+            callbacks=callbacks,
+            code_executor_loader=code_loader,
+        )
 
     def _reset_citation_registry_items(self) -> None:
         for tool in self._citation_tools:

@@ -7,11 +7,12 @@ from dataclasses import asdict, dataclass
 from datetime import datetime
 from weakref import WeakKeyDictionary
 
-from sqlalchemy import Integer, String, and_, case, cast, delete, func, or_, select, update
+from sqlalchemy import Integer, and_, case, cast, delete, func, or_, select, update
 from sqlalchemy.exc import SQLAlchemyError
 
 from bisheng.common.errcode.knowledge import KnowledgeOperationPlanConflictError
 from bisheng.core.context.tenant import strict_tenant_filter
+from bisheng.core.database.dialect_helpers import StrJoinKey
 from bisheng.database.models.tag import Tag, TagLink
 from bisheng.knowledge.domain.models.knowledge import Knowledge
 from bisheng.knowledge.domain.models.knowledge_document import KnowledgeDocument as Document
@@ -341,8 +342,8 @@ class UnificationConversionRepository:
             file.c.id.is_(None),
             file.c.tenant_id != tag.c.tenant_id,
             file.c.file_type != 1,
-            cast(file.c.id, String) != link.c.resource_id,
-            cast(file.c.knowledge_id, String) != tag.c.business_id,
+            StrJoinKey(file.c.id) != link.c.resource_id,
+            StrJoinKey(file.c.knowledge_id) != tag.c.business_id,
         )
         query = (
             select(link.c.id)

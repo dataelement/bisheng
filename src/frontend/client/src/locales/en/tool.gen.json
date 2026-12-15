@@ -432,6 +432,9 @@
   "sandboxTestTokenRejected": "Token rejected",
   "toolFetchFailed": "Failed to fetch tool",
   "executionModeLabel": "Code execution mode",
+  "codeExecutionTimeLimit": "Script time limit (seconds)",
+  "codeExecutionTimeLimitHint": "Applies to all execution modes. New replies and runs use the saved value.",
+  "codeExecutionTimeLimitInvalid": "Enter a whole number from 10 to 3600 seconds.",
   "smtpPortLabel": "smtp_port (SMTP server port)",
   "sandboxAddressHint": "Put each replica on its own line. Do not enter only a load balancer address. Each address must start with http or https and include a hostname and a legal port. A saved change applies within about 60 seconds, or on the next run. An assistant that is already open uses the new address on its next turn without reconnecting. A linsight task that is already running keeps the previous replica until that task finishes.",
   "sandboxAdminOnlyHint": "The sandbox connection settings are shared by the whole deployment. Only a platform super administrator can view or change them; this tenant uses the addresses and token from the deployment setting. The execution mode can still be saved.",
@@ -467,7 +470,7 @@
   },
   "pricing": {
     "title": "Set Price",
-    "dialogDesc": "Configure pricing by call count. Each call rounds up to credits based on tenant settings.",
+    "dialogDesc": "Configure pricing by call count. Each call rounds up to credits based on the credit settings.",
     "setPrice": "Set Price",
     "free": "Free",
     "mode": "Pricing Mode",

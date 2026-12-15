@@ -166,7 +166,6 @@ class _Env:
     def task(self) -> LinsightWorkflowTask:
         task = LinsightWorkflowTask()
         task.file_dir = str(self.tmp_path)
-        task._resolve_knowledge_block = AsyncMock(return_value=None)
         task._handle_event = AsyncMock()
         return task
 

@@ -1,4 +1,3 @@
-import { useVisibleKnowledgeSelections } from "./hooks/useVisibleKnowledgeSelections";
 import { useTaskModeNavigation } from "./hooks/useTaskModeNavigation";
 import { useChatModelSelection } from "./hooks/useChatModelSelection";
 import { isApiError } from "@bisheng/api-client";
@@ -147,8 +146,6 @@ function useChatView(
     const toastId = toast.loading(verifyingLabel);
     return () => toast.dismiss(toastId);
   }, [chatActive, knowledgeAccessVerifying, verifyingLabel]);
-
-  useVisibleKnowledgeSelections({ user, selectedOrgKbs, setSelectedOrgKbs });
 
   // Model and knowledge selections are owned by their conversation.
   const { data: workbenchCfg } = useGetWorkbenchModelsQuery();

@@ -12,7 +12,7 @@ const mock = vi.hoisted(() => {
         { id: 3, flow_type: 20, flow_name: 'Space QA', chat_id: 'space-1', usage_type: 'workflow', user_groups: [], create_time: '2026-10-20T10:00:00', sensitive_status: 1, operator_dept_id: -1 },
         { id: 4, flow_type: 25, flow_name: 'Research', chat_id: 'task-1', usage_type: 'task', user_groups: [], create_time: '2026-10-20T10:00:00', sensitive_status: 1 },
     ]
-    return { filter: vi.fn(), page: vi.fn(), exportApi: vi.fn(), csv: vi.fn(), message: vi.fn(), rows, initialRows: rows }
+    return { filter: vi.fn(), page: vi.fn(), tableInit: vi.fn(), exportApi: vi.fn(), csv: vi.fn(), message: vi.fn(), rows, initialRows: rows }
 })
 vi.mock('@/contexts/locationContext', async () => ({ locationContext: (await import('react')).createContext({ appConfig: { isPro: true } }) }))
 vi.mock('@/contexts/userContext', async () => ({ userContext: (await import('react')).createContext({ user: { user_name: 'Admin' } }) }))
@@ -31,7 +31,7 @@ vi.mock('@/util/utils', async importOriginal => ({ ...(await importOriginal<type
 vi.mock('@/components/bs-comp/filterTableDataComponent/FilterByApp', () => ({ default: ({ onChange }: { onChange: (value: string[]) => void }) => <button onClick={() => onChange(['app-1'])}>Pick app</button> }))
 vi.mock('@/components/bs-comp/filterTableDataComponent/FilterByUsergroup', () => ({ default: () => null }))
 vi.mock('@/util/hook', () => ({
-    useTable: (_options: object, load: (params: object) => unknown) => ({
+    useTable: (options: object, load: (params: object) => unknown) => (mock.tableInit(options), {
         page: 2, pageSize: 20, total: mock.rows.length, loading: false, loaded: true, setPage: mock.page, data: mock.rows,
         filterData: (params: object) => {
             mock.filter(params)
@@ -160,4 +160,46 @@ it('shows the organisation column and applies usage type and organisation only o
     expect(mock.filter).toHaveBeenLastCalledWith(expect.objectContaining({ usageType: 'all' }))
     fireEvent.click(screen.getByRole('button', { name: 'log.resetButton' }))
     expect(mock.filter).toHaveBeenLastCalledWith(expect.objectContaining({ usageType: 'all', userId: null }))
+})
+
+it('strips citation spans and handles from exported answers but not from questions', async () => {
+    mock.exportApi.mockResolvedValueOnce({ data: [{ chat_id: 'chat-1', flow_name: 'Assistant', create_time: '2026-10-20T10:00:00', user_groups: [], messages: [
+        { message: 'see [S1]', category: 'question', create_time: '2026-10-20T10:00:00', sensitive_status: 1 },
+        { message: JSON.stringify({ msg: '图片口令是 **TP3K8**。\ue200knowledgesearch_70f3f500:0\ue202 [S2]' }), category: 'agent_answer', create_time: '2026-10-20T10:00:00', sensitive_status: 1 },
+    ] }] })
+    render(<MemoryRouter><AppUseLog /></MemoryRouter>)
+    fireEvent.click(screen.getByRole('button', { name: 'log.exportButton' }))
+    await waitFor(() => expect(mock.csv).toHaveBeenCalled())
+    const [, question, answer] = mock.csv.mock.calls[0][0]
+    expect(question[9]).toBe('see [S1]')
+    expect(answer[9]).toBe('图片口令是 **TP3K8**。 ')
+})
+
+it('keeps the applied filters after returning from a detail page and exports with them', async () => {
+    const renderList = () => render(<MemoryRouter initialEntries={['/log']}><Routes>
+        <Route path="/log" element={<AppUseLog />} />
+        <Route path="/log/chatlog/*" element={<div>detail</div>} />
+    </Routes></MemoryRouter>)
+    try {
+        const view = renderList()
+        fireEvent.click(screen.getByRole('button', { name: 'Pick app' }))
+        // Unsearched form edits do not reach the export.
+        fireEvent.click(screen.getByRole('button', { name: 'log.exportButton' }))
+        expect(mock.exportApi).toHaveBeenLastCalledWith(expect.objectContaining({ flow_ids: undefined }))
+        await waitFor(() => expect(mock.csv).toHaveBeenCalled())
+        fireEvent.click(screen.getByRole('button', { name: 'log.searchButton' }))
+        fireEvent.click(screen.getByRole('link', { name: /^lib\.details · Assistant/ }))
+        expect(screen.getByText('detail')).toBeVisible()
+
+        view.unmount()
+        mock.tableInit.mockClear()
+        renderList()
+        expect(mock.tableInit).toHaveBeenCalledWith(expect.objectContaining({ appName: ['app-1'] }))
+        expect(mock.page).toHaveBeenCalledWith(2)
+        fireEvent.click(screen.getByRole('button', { name: 'log.exportButton' }))
+        expect(mock.exportApi).toHaveBeenLastCalledWith(expect.objectContaining({ flow_ids: ['app-1'] }))
+        await waitFor(() => expect(screen.getByRole('button', { name: 'log.exportButton' })).toBeEnabled())
+    } finally {
+        Reflect.deleteProperty(window, 'LogPage')
+    }
 })

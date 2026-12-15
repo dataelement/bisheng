@@ -88,42 +88,37 @@ export function SkillManagement({ scopeVersion = 0 }: SkillManagementProps) {
     }, 300);
   };
 
-  const handleToggle = (skill: SkillBrief, enabled: boolean) => {
-    // Optimistic flip: takes effect immediately in the end-user picker (FR-5.9).
-    setSkills((prev) => prev.map((s) => (s.name === skill.name ? { ...s, enabled } : s)));
-    skillApi
-      .setSkillStatus(skill.name, enabled)
-      .then(() => {
-        notification.open({
-          type: "success",
-          description: String(
-            enabled ? t("skillManage.enabledToast") : (t("skillManage.disabledToast") ?? ""),
-          ),
-        });
-      })
-      .catch((error) => {
-        setSkills((prev) => prev.map((s) => (s.name === skill.name ? { ...s, enabled: !enabled } : s)));
-        showApiError(error);
+  const [saving, setSaving] = useState<Set<number>>(new Set());
+  const handleToggle = async (skill: SkillBrief, field: "enabled" | "auto_enabled" | "recommended", value: boolean) => {
+    if (saving.has(skill.id)) return;
+    const patch = (changes: Partial<SkillBrief>) =>
+      setSkills((prev) => prev.map((row) => row.id === skill.id ? { ...row, ...changes } : row));
+    setSaving((prev) => new Set(prev).add(skill.id));
+    const clears = (field === "enabled" && !value) || (field === "auto_enabled" && value);
+    patch({ [field]: value, ...(clears && { recommended: false }) });
+    try {
+      const result = await ({
+        enabled: skillApi.setSkillStatus,
+        auto_enabled: skillApi.setSkillAutoEnabled,
+        recommended: skillApi.setSkillRecommended,
+      })[field](skill.name, value);
+      const message = {
+        enabled: value ? "skillManage.enabledToast" : "skillManage.disabledToast",
+        auto_enabled: value ? "skillManage.autoEnabledOnToast" : "skillManage.autoEnabledOffToast",
+        recommended: "skillManage.recommendationSaved",
+      }[field];
+      const cleared = result && "recommendation_cleared" in result && result.recommendation_cleared;
+      notification.open({ type: "success", description: String(t(cleared ? "skillManage.recommendationCleared" : message)) });
+    } catch (error) {
+      patch({ [field]: skill[field], recommended: skill.recommended });
+      showApiError(error);
+    } finally {
+      setSaving((prev) => {
+        const next = new Set(prev);
+        next.delete(skill.id);
+        return next;
       });
-  };
-
-  const handleAutoEnabledToggle = (skill: SkillBrief, autoEnabled: boolean) => {
-    // Optimistic flip, same as the status switch; rolled back if the save fails.
-    setSkills((prev) => prev.map((s) => (s.name === skill.name ? { ...s, auto_enabled: autoEnabled } : s)));
-    skillApi
-      .setSkillAutoEnabled(skill.name, autoEnabled)
-      .then(() => {
-        notification.open({
-          type: "success",
-          description: String(
-            t(autoEnabled ? "skillManage.autoEnabledOnToast" : "skillManage.autoEnabledOffToast") ?? "",
-          ),
-        });
-      })
-      .catch((error) => {
-        setSkills((prev) => prev.map((s) => (s.name === skill.name ? { ...s, auto_enabled: !autoEnabled } : s)));
-        showApiError(error);
-      });
+    }
   };
 
   const handleDelete = (skill: SkillBrief) => {
@@ -214,6 +209,7 @@ export function SkillManagement({ scopeVersion = 0 }: SkillManagementProps) {
               <TableHead className="w-56">{t("skillManage.columns.displayName")}</TableHead>
               <TableHead>{t("skillManage.columns.description")}</TableHead>
               <TableHead className="w-24">{t("skillManage.columns.status")}</TableHead>
+              <TableHead className="w-28">{t("skillManage.recommended")}</TableHead>
               <TableHead className="w-28">
                 <Tooltip content={t("skillManage.autoEnabledTip")}>
                   <span className="cursor-help border-b border-dashed border-current">
@@ -229,7 +225,7 @@ export function SkillManagement({ scopeVersion = 0 }: SkillManagementProps) {
           <TableBody>
             {skills.length === 0 && !loading && (
               <TableRow>
-                <TableCell colSpan={7} className="text-center text-muted-foreground py-10">
+                <TableCell colSpan={8} className="text-center text-muted-foreground py-10">
                   {emptyHint}
                 </TableCell>
               </TableRow>
@@ -255,8 +251,24 @@ export function SkillManagement({ scopeVersion = 0 }: SkillManagementProps) {
                 <TableCell onClick={(e) => e.stopPropagation()}>
                   <Switch
                     checked={skill.enabled}
-                    onCheckedChange={(checked) => handleToggle(skill, checked)}
+                    disabled={saving.has(skill.id)}
+                    onCheckedChange={(checked) => handleToggle(skill, "enabled", checked)}
                   />
+                </TableCell>
+                <TableCell onClick={(e) => e.stopPropagation()}>
+                  <Tooltip
+                    disabled={!!skill.enabled && !skill.auto_enabled}
+                    content={t(!skill.enabled ? "skillManage.autoEnabledNeedsEnable" : "skillManage.recommendationNeedsManual")}
+                  >
+                    <span className="inline-flex">
+                      <Switch
+                        checked={!!skill.recommended}
+                        disabled={!skill.enabled || !!skill.auto_enabled || saving.has(skill.id)}
+                        aria-label={t("skillManage.recommended")}
+                        onCheckedChange={(checked) => handleToggle(skill, "recommended", checked)}
+                      />
+                    </span>
+                  </Tooltip>
                 </TableCell>
                 {/* F005: only meaningful while the skill is enabled; disabled switches explain why */}
                 <TableCell onClick={(e) => e.stopPropagation()}>
@@ -264,7 +276,8 @@ export function SkillManagement({ scopeVersion = 0 }: SkillManagementProps) {
                     <Switch
                       checked={!!skill.auto_enabled}
                       aria-label={t("skillManage.columns.autoEnabled")}
-                      onCheckedChange={(checked) => handleAutoEnabledToggle(skill, checked)}
+                      disabled={saving.has(skill.id)}
+                      onCheckedChange={(checked) => handleToggle(skill, "auto_enabled", checked)}
                     />
                   ) : (
                     <Tooltip content={t("skillManage.autoEnabledNeedsEnable")}>

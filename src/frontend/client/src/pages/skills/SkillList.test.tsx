@@ -68,3 +68,9 @@ it('counts the rows the caller appends to the enterprise group', () => {
   render(<SkillList skills={provided} sort="name" providedCount={3} extraProvidedCount={41} onSelect={() => undefined} onToggle={() => undefined} />);
   expect(screen.getByRole('heading', { level: 2, name: /com_skill_center_group_platform/ })).toHaveTextContent('· 44');
 });
+
+it('disables an enterprise skill covered by a personal skill', () => {
+  render(<SkillList skills={[{ ...rows[0], source: 'platform', shadowed: true }]} sort="recent"
+    onSelect={() => undefined} onToggle={() => undefined} />);
+  expect(screen.getByRole('switch')).toBeDisabled();
+});

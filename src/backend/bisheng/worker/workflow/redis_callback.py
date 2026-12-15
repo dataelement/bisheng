@@ -957,6 +957,7 @@ class RedisCallback(BaseCallback):
             chat_id=self.chat_id,
             citations=data.citation_registry_items,
             citation_registry_items=data.citation_registry_items,
+            files=data.files,
         )
         msg_id = self.save_chat_message(
             chat_response,

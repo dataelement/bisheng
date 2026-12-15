@@ -12,6 +12,19 @@ RUN python -c "import nltk; nltk.download('punkt'); nltk.download('punkt_tab'); 
 
 COPY ./ ./
 
+# Release builds require paired metadata. Plain developer builds still work;
+# enabling Vibe in them requires supplying these generated files before build.
+ARG RUNTIME_RELEASE
+ARG RUNTIME_SOURCE_REVISION
+ARG RUNTIME_CATALOG_CR_SHA256
+ARG RUNTIME_CATALOG_DOCKERHUB_SHA256
+RUN if [ -n "$RUNTIME_RELEASE$RUNTIME_SOURCE_REVISION$RUNTIME_CATALOG_CR_SHA256$RUNTIME_CATALOG_DOCKERHUB_SHA256" ]; then \
+      python -c 'import os; from bisheng.app_runtime.domain.schemas.runtime_catalog import verify_bundled_catalogs; verify_bundled_catalogs(os.environ.get("RUNTIME_RELEASE"), os.environ.get("RUNTIME_SOURCE_REVISION"), {"cr": os.environ.get("RUNTIME_CATALOG_CR_SHA256"), "dockerhub": os.environ.get("RUNTIME_CATALOG_DOCKERHUB_SHA256")})'; \
+    fi
+LABEL io.dataelement.bisheng.execution-trust-model="trusted-code" \
+      io.dataelement.bisheng.runtime-catalog.cr=$RUNTIME_CATALOG_CR_SHA256 \
+      io.dataelement.bisheng.runtime-catalog.dockerhub=$RUNTIME_CATALOG_DOCKERHUB_SHA256
+
 # PPTD 引擎本体（内置技能「PPT 制作」用）：Node 与 npm 依赖在 base 镜像的 /opt/pptd-runtime，
 # 这里只放随代码提交的引擎库，路径须在 node_modules 之外（见 pptd_runtime/README.md）。
 COPY ./pptd_runtime/dsh-ppt /opt/pptd-runtime/engine

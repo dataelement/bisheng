@@ -62,6 +62,22 @@ it('does not read or write the global sandbox settings for a tenant admin', () =
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ type: 'container' }))
 })
 
+it('validates and saves the same script time limit in every execution mode', () => {
+    const onSubmit = renderWithExecutionMode('local')
+    const input = screen.getByTestId('code-exec-max-runtime')
+    expect(input).toHaveValue(1800)
+
+    fireEvent.change(input, { target: { value: '9' } })
+    fireEvent.click(screen.getByRole('button', { name: 'save' }))
+    expect(screen.getByText('codeExecutionTimeLimitInvalid')).toBeInTheDocument()
+    expect(onSubmit).not.toHaveBeenCalled()
+
+    fireEvent.change(input, { target: { value: '90' } })
+    fireEvent.click(screen.getByTestId('code-exec-mode-container'))
+    fireEvent.click(screen.getByRole('button', { name: 'save' }))
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ type: 'container', max_runtime_s: 90 }))
+})
+
 it('loads the sandbox fields for the platform super admin', async () => {
     currentUser = { is_global_super: true }
     api.getSandboxConfApi.mockResolvedValue({

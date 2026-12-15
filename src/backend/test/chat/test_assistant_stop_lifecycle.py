@@ -20,7 +20,9 @@ import unittest
 from pathlib import Path
 from queue import Queue
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, Mock, patch
+
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 BACKEND = Path(__file__).resolve().parents[2]
 
@@ -50,6 +52,16 @@ class AssistantError(Exception):
 
 class AssistantStopLifecycle(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
+        admission = patch.dict(
+            sys.modules,
+            {
+                "bisheng.chat_session.application.chat.clients.base": SimpleNamespace(
+                    ensure_client_execution_lease=AsyncMock(return_value=None)
+                )
+            },
+        )
+        admission.start()
+        self.addCleanup(admission.stop)
         self.frames = []
         self.started = asyncio.Event()
         self.release = asyncio.Event()
@@ -81,6 +93,9 @@ class AssistantStopLifecycle(unittest.IsolatedAsyncioTestCase):
             "save_message_citations": AsyncMock(),
             "AsyncCallbackHandler": object,
             "extract_reasoning_content": lambda chunk: chunk or "",
+            "AIMessage": AIMessage,
+            "HumanMessage": HumanMessage,
+            "ToolMessage": ToolMessage,
         }
         load_classes("bisheng/utils/threadpool.py", {"ThreadPoolManager"}, namespace)
         self.pool = namespace["ThreadPoolManager"](1)
@@ -94,7 +109,7 @@ class AssistantStopLifecycle(unittest.IsolatedAsyncioTestCase):
             },
             namespace,
         )
-        load_classes("bisheng/common/chat/client.py", {"ChatClient"}, namespace)
+        load_classes("bisheng/chat_session/application/chat/client.py", {"ChatClient"}, namespace)
         self.client_class = namespace["ChatClient"]
 
         def insert(row):
@@ -133,6 +148,9 @@ class AssistantStopLifecycle(unittest.IsolatedAsyncioTestCase):
             run=self.generate,
         )
         self.client.gpts_agent = self.agent
+        self.client.session_subject = None
+        self.agent.configure_runtime = Mock()
+        self.agent.runtime_files = []
         self.tokens = ["APP_STREAM_1030R\n"] * 234 + ["APP_STREAM_"]
         self.reasoning = ""
         self.suppress_cancel = False
@@ -284,10 +302,10 @@ class AssistantStopLifecycle(unittest.IsolatedAsyncioTestCase):
     async def test_stop_storage_error_is_visible_before_input_reopens(self):
         original_add = self.client.add_message
 
-        async def fail_stopped_answer(msg_type, message, category, remark=""):
+        async def fail_stopped_answer(msg_type, message, category, remark="", files=None):
             if remark == "break_answer":
                 raise RuntimeError("history write failed")
-            return await original_add(msg_type, message, category, remark)
+            return await original_add(msg_type, message, category, remark, files=files)
 
         self.client.add_message = fail_stopped_answer
         await self.start_and_stop()

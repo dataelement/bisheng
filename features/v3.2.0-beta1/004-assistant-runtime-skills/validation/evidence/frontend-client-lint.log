@@ -1,0 +1,4 @@
+
+> bishengchat@3.1.0 lint /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/client
+> eslint . --suppressions-location eslint-suppressions.json
+

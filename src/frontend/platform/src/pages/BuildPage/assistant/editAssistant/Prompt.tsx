@@ -36,7 +36,7 @@ export default function Prompt({ canEdit = false }) {
                 {/* The panel is read-only while generating; a thinking model may stay silent for a minute */}
                 {promptStreaming && <>
                     <LoadingState size="inline" className="ml-2 shrink-0" />
-                    <span className="ml-1 truncate text-xs text-muted-foreground">{t('build.portraitGenerating')}</span>
+                    <span className="ml-1 truncate text-xs text-muted-foreground" data-testid="assistant-prompt-generating">{t('build.portraitGenerating')}</span>
                 </>}
             </div>
             <Dialog open={open && canEdit} onOpenChange={(next) => canEdit && setOpen(next)}>
@@ -46,6 +46,6 @@ export default function Prompt({ canEdit = false }) {
                 {open && <AutoPromptDialog onOpenChange={setOpen}></AutoPromptDialog>}
             </Dialog>
         </div>
-        <Textarea value={assistantState.prompt} placeholder={assistantRoleExample()} disabled={!canEdit || promptStreaming} onInput={(e => dispatchAssistant('setPrompt', { prompt: e.target.value }))} textareaClassName={"h-full border-none bg-transparent scrollbar-hide focus-visible:ring-0 resize-none text-sm text-muted-foreground"} className={"h-[90%]"} borderless></Textarea>
+        <Textarea data-testid="assistant-prompt" value={assistantState.prompt} placeholder={assistantRoleExample()} disabled={!canEdit || promptStreaming} onInput={(e => dispatchAssistant('setPrompt', { prompt: e.target.value }))} textareaClassName={"h-full border-none bg-transparent scrollbar-hide focus-visible:ring-0 resize-none text-sm text-muted-foreground"} className={"h-[90%]"} borderless></Textarea>
     </div>
 };

@@ -64,6 +64,21 @@ async def _get_user_role_labels(user_id: int, tenant_id: int) -> frozenset[str]:
     return frozenset(labels)
 
 
+def pass_route_is_unconditional(match_config: dict) -> bool:
+    """True when a route condition does not narrow who it matches.
+
+    Shared by the admin surface (18119) and the gate fallback so both apply one
+    rule: no condition, ``applicant_role=regular_user`` (every user has it), and
+    an ``applicant_user`` condition without users all count as unconditional.
+    """
+    field = (match_config or {}).get("field")
+    if not field:
+        return True
+    if field == "applicant_role" and str(match_config.get("value", "")) == "regular_user":
+        return True
+    return field == "applicant_user" and not (match_config.get("user_ids") or [])
+
+
 class ApprovalGate:
     def __init__(
         self,
@@ -101,15 +116,17 @@ class ApprovalGate:
 
         route_rules = await self.scenario_repository.list_route_rules(req.tenant_id, scenario.id)
         matched_route = await self.route_matcher(route_rules, req)
-        if matched_route is not None and matched_route.route_type == "pass" and self._forbids_pass(req.scenario_code):
+        if (
+            matched_route is not None
+            and matched_route.route_type == "pass"
+            and self._forbids_pass(req.scenario_code, matched_route)
+        ):
             # Second line of defence behind the admin surface's 18119. A route
             # row can still reach the table by other means — a hand-run UPDATE,
-            # a restore from a backup taken before the refusal existed — and on
-            # a scenario that promised "every request goes to a human", letting
-            # it through silently is the worst of the available outcomes. Treat
-            # it as no usable route: the request lands in the exception queue and
-            # an administrator is told, instead of the business being auto
-            # approved behind everyone's back.
+            # a restore from an old backup — and on a scenario that only allows
+            # a named exemption, approving everyone silently is the worst
+            # outcome. Treat it as no usable route: the request lands in the
+            # exception queue and an administrator is told.
             logger.warning(
                 "approval.pass_route_refused scenario={} route_id={} tenant={}",
                 req.scenario_code,
@@ -158,7 +175,8 @@ class ApprovalGate:
                     payload_snapshot=req.payload_snapshot,
                 )
             )
-            self._dispatch_outbox_task(outbox.id)
+            if not req.defer_dispatch:
+                self._dispatch_outbox_task(outbox.id)
             await AuditLogDao.ainsert_v2(
                 tenant_id=req.tenant_id,
                 operator_id=0,
@@ -178,7 +196,12 @@ class ApprovalGate:
                 note=scenario.scenario_name,
                 ip_address=req.ip_address,
             )
-            return ApprovalGateResult(decision=ApprovalGateDecision.PASS, instance_id=instance.id)
+            return ApprovalGateResult(
+                decision=ApprovalGateDecision.PASS,
+                instance_id=instance.id,
+                outbox_id=outbox.id,
+                route_name=getattr(matched_route, "route_name", None),
+            )
 
         flow_version = await self.scenario_repository.get_active_flow_version(
             req.tenant_id,
@@ -429,6 +452,9 @@ class ApprovalGate:
           {}                              → catch-all (no condition), always matches
           {"field": "applicant_role",
            "value": "admin"}             → matches if 'admin' ∈ user's identity labels
+          {"field": "applicant_user",
+           "user_ids": [701, 702]}       → matches if the applicant is listed
+                                           (an empty list matches nobody)
           {"field": "<payload_key>",
            "value": "<expected>"}        → matches if payload_snapshot[field] == expected
 
@@ -452,6 +478,12 @@ class ApprovalGate:
             if not field:
                 return route  # catch-all branch
 
+            if field == "applicant_user":
+                listed = {int(v) for v in match_config.get("user_ids") or [] if str(v).isdigit()}
+                if req.applicant_user_id in listed:
+                    return route
+                continue
+
             expected = str(match_config.get("value", ""))
 
             if field == "applicant_role":
@@ -467,19 +499,20 @@ class ApprovalGate:
 
         return None
 
-    def _forbids_pass(self, scenario_code: str) -> bool:
-        """Whether this scenario's preset declares that every request needs a human.
+    def _forbids_pass(self, scenario_code: str, route: Any) -> bool:
+        """Whether this scenario refuses ``route`` as a ``pass`` route.
 
-        Read off the preset rather than a list of codes kept here: the approval
-        centre serves four scenarios today and must not grow a hardcoded opinion
-        about any one of them. A scenario the registry does not know (created by
-        hand in the admin surface) makes no such promise and is not restricted.
+        Read off the preset rather than a list of codes kept here. A scenario the
+        registry does not know (created by hand in the admin surface) makes no
+        such promise and is not restricted.
         """
         get_preset = getattr(self.registry, "get_preset", None)
         if get_preset is None:
             return False
         preset = get_preset(scenario_code)
-        return bool(getattr(preset, "mandatory_approval", False))
+        if not getattr(preset, "pass_requires_condition", False):
+            return False
+        return pass_route_is_unconditional(getattr(route, "match_config", None) or {})
 
     @staticmethod
     def _decision_from_instance_status(status: str) -> ApprovalGateDecision:

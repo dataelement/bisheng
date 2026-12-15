@@ -1,0 +1,20 @@
+FF                                                                       [100%]
+=================================== FAILURES ===================================
+E   AssertionError: assert 3 == 2
+     +  where 3 = len([[HumanMessage(content='hi', additional_kwargs={}, response_metadata={})], [HumanMessage(content='hi', additional_kwar...lid_tool_calls=[]), HumanMessage(content='Observation (done): committed', additional_kwargs={}, response_metadata={})]])
+     +    where [[HumanMessage(content='hi', additional_kwargs={}, response_metadata={})], [HumanMessage(content='hi', additional_kwar...lid_tool_calls=[]), HumanMessage(content='Observation (done): committed', additional_kwargs={}, response_metadata={})]] = PrefacedProvider(metadata={'lc_versions': {'langchain-core': '1.8.1', 'langchain': '1.5.0'}}, profile={'tool_calling':...s=[]), HumanMessage(content='Observation (done): committed', additional_kwargs={}, response_metadata={})]], options=[]).requests
+/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/test/assistant/test_model_protocol.py:164: AssertionError: assert 3 == 2
+E   AssertionError: assert 3 == 2
+     +  where 3 = len([[HumanMessage(content='hi', additional_kwargs={}, response_metadata={})], [HumanMessage(content='hi', additional_kwar...lid_tool_calls=[]), HumanMessage(content='Observation (done): committed', additional_kwargs={}, response_metadata={})]])
+     +    where [[HumanMessage(content='hi', additional_kwargs={}, response_metadata={})], [HumanMessage(content='hi', additional_kwar...lid_tool_calls=[]), HumanMessage(content='Observation (done): committed', additional_kwargs={}, response_metadata={})]] = PrefacedProvider(metadata={'lc_versions': {'langchain-core': '1.8.1', 'langchain': '1.5.0'}}, profile={'tool_calling':...s=[]), HumanMessage(content='Observation (done): committed', additional_kwargs={}, response_metadata={})]], options=[]).requests
+/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/test/assistant/test_model_protocol.py:164: AssertionError: assert 3 == 2
+=============================== warnings summary ===============================
+.venv/lib/python3.11/site-packages/jieba/_compat.py:18
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/.venv/lib/python3.11/site-packages/jieba/_compat.py:18: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+    import pkg_resources
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED test/assistant/test_model_protocol.py::test_native_call_after_a_text_prefix_still_prevents_later_fallback[False]
+FAILED test/assistant/test_model_protocol.py::test_native_call_after_a_text_prefix_still_prevents_later_fallback[True]
+2 failed, 14 deselected, 1 warning in 0.05s

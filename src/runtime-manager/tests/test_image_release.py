@@ -370,7 +370,9 @@ def test_generated_inventory_still_builds_original_profile_catalog(tmp_path):
     result = json.loads(output.read_text())
     assert len(result["profiles"]) == 3
     assert all(set(profile["platforms"]) == {"linux/amd64", "linux/arm64"} for profile in result["profiles"])
-    assert result["defaults"]["python3.11"] == "python311-standard@17"
+    python = next(profile for profile in result["profiles"] if profile["language"] == "python3.11")
+    assert python["code"].startswith("python311-standard-")
+    assert result["defaults"]["python3.11"] == f"{python['code']}@17"
 
 
 def test_helper_supplies_fixed_download_tool_and_native_offline_materials():

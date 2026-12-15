@@ -12,6 +12,7 @@ export interface SkillBrief {
   default_checked: boolean;
   /** F005: hidden from users and loaded in every chat while the skill is enabled. */
   auto_enabled?: boolean;
+  recommended?: boolean;
   source: 'manual' | 'sop_migrated';
   create_time?: string;
   update_time?: string;
@@ -102,7 +103,11 @@ export const skillApi = {
     return axios.put(`${SKILL_BASE}/${encodeURIComponent(name)}`, form, { silent: true });
   },
 
-  setSkillStatus: (name: string, enabled: boolean) => {
+  setSkillRecommended: (name: string, recommended: boolean): Promise<{ ok: boolean }> => {
+    return axios.patch(`${SKILL_BASE}/${encodeURIComponent(name)}/recommended`, { recommended }, { silent: true });
+  },
+
+  setSkillStatus: (name: string, enabled: boolean): Promise<{ recommendation_cleared: boolean }> => {
     return axios.patch(`${SKILL_BASE}/${encodeURIComponent(name)}/status`, { enabled });
   },
 
@@ -110,7 +115,7 @@ export const skillApi = {
     return axios.patch(`${SKILL_BASE}/${encodeURIComponent(name)}/default-checked`, { default_checked: defaultChecked });
   },
 
-  setSkillAutoEnabled: (name: string, autoEnabled: boolean) => {
+  setSkillAutoEnabled: (name: string, autoEnabled: boolean): Promise<{ recommendation_cleared: boolean }> => {
     return axios.patch(`${SKILL_BASE}/${encodeURIComponent(name)}/auto-enabled`, { auto_enabled: autoEnabled });
   },
 

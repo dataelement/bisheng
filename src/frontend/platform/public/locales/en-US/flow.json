@@ -492,6 +492,12 @@
       "output": {
         "label": "Output Variable",
         "help": "Stores model output."
+      },
+      "skills": "Skills",
+      "input_files": {
+        "label": "Upstream originals",
+        "placeholder": "Select an upstream file variable",
+        "help": "Select upstream file variables to read the complete originals. Save changes as new files."
       }
     },
     "qa_retriever": {

@@ -185,7 +185,7 @@ export function getFileInputAccept(
 }
 
 /** Default maximum single file size in MB (used when env config is not available) */
-export const DEFAULT_MAX_FILE_SIZE_MB = 50;
+export const DEFAULT_MAX_FILE_SIZE_MB = 200;
 
 /** Default maximum media file size in MB when env config is not available */
 export const DEFAULT_MEDIA_MAX_FILE_SIZE_MB = 1024;

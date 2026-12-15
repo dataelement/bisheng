@@ -28,6 +28,10 @@ class ApprovalGateRequest(BaseModel):
     payload_snapshot: dict[str, Any] = Field(default_factory=dict)
     detail_snapshot: dict[str, Any] = Field(default_factory=dict)
     ip_address: str | None = None
+    #: On a ``pass`` route, create the approved instance and its outbox but do
+    #: not hand the outbox to Celery. The caller dispatches it once the business
+    #: rows the execution reads are committed (app publish, F004).
+    defer_dispatch: bool = False
 
 
 class ApprovalGateResult(BaseModel):
@@ -35,6 +39,9 @@ class ApprovalGateResult(BaseModel):
     instance_id: int
     task_ids: list[int] = Field(default_factory=list)
     exception_type: str | None = None
+    #: Filled on ``pass`` only.
+    outbox_id: int | None = None
+    route_name: str | None = None
 
 
 class ApprovalScenarioPreset(BaseModel):
@@ -43,11 +50,9 @@ class ApprovalScenarioPreset(BaseModel):
     handler_key: str
     condition_fields: list[str] = Field(default_factory=list)
     approver_source_types: list[str] = Field(default_factory=list)
-    #: The scenario admits no exemption: every request goes to a human, and a
-    #: ``pass`` route may not be configured for it. Declared per scenario rather
-    #: than hardcoded in the engine — the approval centre is a generic module and
-    #: must not carry a list of business scenario codes. Enforced twice: the
-    #: admin surface refuses to save such a route (18119), and the gate treats
-    #: one that reached the table anyway as "no usable route" rather than
-    #: letting it through.
-    mandatory_approval: bool = False
+    #: A ``pass`` route must name who is exempt: a catch-all ``pass`` (or
+    #: ``applicant_role=regular_user``, which every user has) is refused.
+    #: Declared per scenario rather than hardcoded in the engine. Enforced twice:
+    #: the admin surface refuses to save such a route (18119), and the gate
+    #: treats one that reached the table anyway as "no usable route".
+    pass_requires_condition: bool = False

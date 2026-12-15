@@ -23,6 +23,10 @@ NOW = datetime(2026, 9, 9, 2)
 
 @pytest.fixture(params=["sqlite", "external"])
 def sql_store(tmp_path, monkeypatch, request):
+    # Resolve (and possibly skip) the external database before touching global tenant-filter state:
+    # a skip after register_tenant_filter_events() never reaches the teardown below, which left
+    # stale listeners and _initialized=True and silently disabled tenant filtering for later tests.
+    database_url = request.getfixturevalue("dsh_database_url") if request.param == "external" else None
     monkeypatch.setattr(tenant_filter, "_force_import_all_models", lambda: None)
     monkeypatch.setattr(tenant_filter, "_tenant_aware_tables", set(tenant_filter._tenant_aware_tables))
     initialized = tenant_filter._initialized
@@ -40,7 +44,6 @@ def sql_store(tmp_path, monkeypatch, request):
         }
     )
     if request.param == "external":
-        database_url = request.getfixturevalue("dsh_database_url")
         engine = create_engine(database_url, pool_pre_ping=True)
         if engine.dialect.name not in {"mysql", "dm", "dm8"}:
             raise ValueError("External policy tests require MySQL or DM8")

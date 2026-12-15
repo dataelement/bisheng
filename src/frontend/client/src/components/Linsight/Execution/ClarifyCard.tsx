@@ -433,6 +433,7 @@ function ClarifyCardInteractive({ data, disabled = false, onSubmit }: ClarifyCar
                         type="button"
                         disabled={disabled || submitted}
                         onClick={handleSkipCurrent}
+                        data-testid="clarify-skip-question"
                         className="flex items-center gap-1 text-sm font-medium text-text-3 hover:text-text-1 disabled:opacity-50 transition-colors"
                     >
                         {localize('com_linsight_clarify_skip')}
@@ -449,6 +450,7 @@ function ClarifyCardInteractive({ data, disabled = false, onSubmit }: ClarifyCar
                         type="button"
                         disabled={disabled || submitted}
                         onClick={handleConfirm}
+                        data-testid="clarify-confirm"
                         className={cn(
                             'flex items-center gap-1 text-sm font-medium disabled:opacity-50 transition-colors',
                             // Last question: highlight 确定 as the final submit CTA.

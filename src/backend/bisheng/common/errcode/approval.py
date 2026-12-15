@@ -98,9 +98,14 @@ class ApprovalInstanceNotPendingError(BaseErrorCode):
 
 class ApprovalScenarioForbidsPassRouteError(BaseErrorCode):
     Code: int = 18119
-    Msg: str = "该审批场景不允许配置免审分支，每一次申请都必须经人工审批"  # noqa: RUF001
+    Msg: str = "该审批场景的免审分支必须指定申请人账号或身份"
 
 
 class ApprovalExecutionFailedError(BaseErrorCode):
     Code: int = 18120
     Msg: str = "The previous application was approved but could not be completed. Ask an administrator to resolve or cancel it before applying again."
+
+
+class ApprovalRouteConditionInvalidError(BaseErrorCode):
+    Code: int = 18121
+    Msg: str = "申请人账号条件需要选择当前租户的有效用户"

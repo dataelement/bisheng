@@ -18,9 +18,8 @@ import { useToastContext } from '~/Providers';
 import { SkillList, SkillListSkeleton, type SkillSort } from './SkillList';
 
 /**
- * Skill center: one list in two groups. Skills the user uploaded have a switch
- * per row, with update and delete in the details. Skills the enterprise provides
- * stay on. The open detail lives in the URL (`?skill=<id>`).
+ * Skill center: one list in two groups. An enabled personal skill takes precedence
+ * over an enterprise skill of the same name. The open detail lives in the URL (`?skill=<id>`).
  */
 
 interface SkillCenterPaneProps {

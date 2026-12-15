@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from sqlmodel import Session
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from bisheng.common.chat import client as client_module
+from bisheng.chat_session.application.chat import client as client_module
 from bisheng.core.context.tenant import bypass_tenant_filter
 from bisheng.database.models import session as session_module
 

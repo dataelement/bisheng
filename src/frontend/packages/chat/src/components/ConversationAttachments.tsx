@@ -6,6 +6,7 @@ export interface AttachmentServices {
   resolveUrl: (url: string) => string;
   getImageUrl?: (file: ChatAttachment) => Promise<string | null>;
   onDownload: (file: ChatAttachment) => void | Promise<unknown>;
+  onPreview?: (file: ChatAttachment) => void | Promise<unknown>;
   renderMedia?: (file: ChatAttachment) => ReactNode;
   labels: { download: string; unavailable: string; close: string; preview: string };
 }
@@ -61,16 +62,20 @@ export function ConversationAttachments({ files, services }: { files: readonly C
   const images = files.filter(isImage);
   const others = files.filter(file => !isImage(file));
   return <div className="mt-2">
-    {images.length > 0 && <div className="flex flex-wrap gap-2">{images.map((file, index) => <AttachmentImage key={file.id || file.url || index} file={file} services={services} />)}</div>}
+    {images.length > 0 && <div className="flex flex-wrap gap-2">{images.map((file, index) => <div key={`${file.id || file.url || index}:${file.contentHash ?? ''}`}>
+      <AttachmentImage file={file} services={services} />
+      {file.warning && <p role="status" className="text-caption text-warning">{file.warning}</p>}
+    </div>)}</div>}
     {others.length > 0 && <div className="mt-2 flex max-w-sm flex-wrap gap-2 first:mt-0">{others.map((file, index) => <div key={file.id || file.url || index}>
       {isMedia(file) && services.renderMedia ? services.renderMedia(file)
-        : <button type="button" disabled={!file.url} onClick={() => { if (file.url) void services.onDownload(file); }}
+        : <button type="button" disabled={!file.url} onClick={() => { if (file.url) void (services.onPreview ?? services.onDownload)(file); }}
           className="group relative flex w-52 max-w-full items-center gap-2 rounded-xl border border-border-base bg-bg-page p-2 text-left cursor-pointer">
           <AttachmentFileIcon name={file.name} />
           <span className="min-w-0 flex-1"><span title={file.name} className="block truncate text-body text-text-1">{file.name}</span>
-            <span className="mt-1 block text-caption text-text-3">{file.url ? services.labels.download : services.labels.unavailable}</span>
+            <span className="mt-1 block text-caption text-text-3">{file.url ? services.onPreview ? services.labels.preview : services.labels.download : services.labels.unavailable}</span>
           </span>
         </button>}
+      {file.warning && <p role="status" className="text-caption text-warning">{file.warning}</p>}
     </div>)}</div>}
   </div>;
 }

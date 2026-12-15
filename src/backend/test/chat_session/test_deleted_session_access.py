@@ -45,6 +45,9 @@ def lifecycle(monkeypatch):
         name="",
     )
     state = SimpleNamespace(session=row, share=None)
+    workspace_close = AsyncMock()
+    monkeypatch.setattr("bisheng.assistant.application.runtime.AssistantRuntimeApplication.close_chat", workspace_close)
+    state.workspace_close = workspace_close
     monkeypatch.setattr("bisheng.core.database.get_async_db_session", lambda: nullcontext(object()))
     monkeypatch.setattr(
         "bisheng.citation.domain.services.citation_registry_service.CitationRegistryService.list_message_citations_grouped",
@@ -169,6 +172,7 @@ async def test_old_history_link_reports_unavailable_after_owner_deletes_session(
     assert before.json()["data"][0]["message"] == "APP_DELETE_TEST"
 
     await lifecycle.service.delete_session("chat-1", User(), "127.0.0.1")
+    lifecycle.workspace_close.assert_awaited_once_with("chat-1")
     lifecycle.messages.afilter_message_by_chat_id.reset_mock()
 
     after = await client.get("/api/v1/chat/history", params=params)

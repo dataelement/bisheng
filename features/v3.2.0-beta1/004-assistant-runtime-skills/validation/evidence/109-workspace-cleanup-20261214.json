@@ -1,0 +1,128 @@
+{
+  "tenant_id": 2,
+  "state_counts": {
+    "closed": 17
+  },
+  "closed_workspaces": [
+    {
+      "id": "10dab59a5f1c4e72b130bcadc4f2bd04",
+      "cleanup_pending": false,
+      "cleanup_error": null,
+      "last_cleanup_at": "2026-12-14 04:56:26",
+      "remaining_objects": 0
+    },
+    {
+      "id": "38141abdf3674599865ffb1d84f030ec",
+      "cleanup_pending": false,
+      "cleanup_error": null,
+      "last_cleanup_at": "2026-12-14 04:56:26",
+      "remaining_objects": 0
+    },
+    {
+      "id": "6d2d9a57872f478e862fe3e8befef588",
+      "cleanup_pending": false,
+      "cleanup_error": null,
+      "last_cleanup_at": "2026-12-14 04:56:26",
+      "remaining_objects": 0
+    },
+    {
+      "id": "7106db42eee54a6d83c1f078a9eebb3c",
+      "cleanup_pending": false,
+      "cleanup_error": null,
+      "last_cleanup_at": "2026-12-14 04:56:26",
+      "remaining_objects": 0
+    },
+    {
+      "id": "762da9ddd39f43ba851bba5d43d10eea",
+      "cleanup_pending": false,
+      "cleanup_error": null,
+      "last_cleanup_at": "2026-12-14 04:56:26",
+      "remaining_objects": 0
+    },
+    {
+      "id": "84f60ae4d239472bb9a27b4b6aa15bd0",
+      "cleanup_pending": false,
+      "cleanup_error": null,
+      "last_cleanup_at": "2026-12-14 04:56:26",
+      "remaining_objects": 0
+    },
+    {
+      "id": "96750b6aed8741649b571b9769afd84a",
+      "cleanup_pending": false,
+      "cleanup_error": null,
+      "last_cleanup_at": "2026-12-14 04:56:26",
+      "remaining_objects": 0
+    },
+    {
+      "id": "a056901eec344bf2801261aeb40e5b41",
+      "cleanup_pending": false,
+      "cleanup_error": null,
+      "last_cleanup_at": "2026-12-14 04:56:26",
+      "remaining_objects": 0
+    },
+    {
+      "id": "b124bb1c998141f98a696a396b61a838",
+      "cleanup_pending": false,
+      "cleanup_error": null,
+      "last_cleanup_at": "2026-12-14 04:56:26",
+      "remaining_objects": 0
+    },
+    {
+      "id": "b6c54e7c3a214d8db9bac0cca6cc9f9b",
+      "cleanup_pending": false,
+      "cleanup_error": null,
+      "last_cleanup_at": "2026-12-14 04:56:26",
+      "remaining_objects": 0
+    },
+    {
+      "id": "c30f5e56714a4739b41feff7bf15381b",
+      "cleanup_pending": false,
+      "cleanup_error": null,
+      "last_cleanup_at": "2026-12-14 04:56:26",
+      "remaining_objects": 0
+    },
+    {
+      "id": "cffc6fb89f32463db49c4d2376660ca4",
+      "cleanup_pending": false,
+      "cleanup_error": null,
+      "last_cleanup_at": "2026-12-14 04:56:26",
+      "remaining_objects": 0
+    },
+    {
+      "id": "e96a7e4b21bc497992ff3d8c985198ed",
+      "cleanup_pending": false,
+      "cleanup_error": null,
+      "last_cleanup_at": "2026-12-14 04:56:26",
+      "remaining_objects": 0
+    },
+    {
+      "id": "edf17aa7ce2d4936aae33ea7402a9b58",
+      "cleanup_pending": false,
+      "cleanup_error": null,
+      "last_cleanup_at": "2026-12-14 04:56:26",
+      "remaining_objects": 0
+    },
+    {
+      "id": "f09dc47f7e2d4461bf465f2821c25b22",
+      "cleanup_pending": false,
+      "cleanup_error": null,
+      "last_cleanup_at": "2026-12-14 04:56:26",
+      "remaining_objects": 0
+    },
+    {
+      "id": "f1c312c9818e4049ab82bafe021ca935",
+      "cleanup_pending": false,
+      "cleanup_error": null,
+      "last_cleanup_at": "2026-12-14 04:57:26",
+      "remaining_objects": 0
+    },
+    {
+      "id": "fb57bbe7848c4959b28ec722c8eb1a01",
+      "cleanup_pending": false,
+      "cleanup_error": null,
+      "last_cleanup_at": "2026-12-14 04:56:26",
+      "remaining_objects": 0
+    }
+  ],
+  "verified_at_utc": "2026-12-14T04:57:28.036431+00:00"
+}

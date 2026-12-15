@@ -1,4 +1,5 @@
 import { FlowType } from "../flow";
+import type { SkillBinding } from '@/controllers/API/assistantRuntime';
 
 export interface AssistantDetail {
     /** 助手ID */
@@ -37,6 +38,8 @@ export interface AssistantDetail {
     knowledge_list?: { id: number, name?: string, index_name?: string, type?: number }[];
     knowledge_ids?: number[];
     reference_states?: ReferenceSlotState[] | null;
+    skill_bindings?: SkillBinding[];
+    skill_ids?: number[];
     /** F041: 用户知识库权限校验开关，默认关；开=按运行使用者 view_file 过滤知识空间检索，关=按配置者可见范围 */
     knowledge_auth?: boolean;
     /** F132: assistant memory switch, default off; the assistant reads and writes each user's own memory when on */

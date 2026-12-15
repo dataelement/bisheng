@@ -1,0 +1,197 @@
+"""Frozen old-first knowledge permission replay; keep all outcomes."""
+
+import asyncio
+import hashlib
+import json
+import os
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from uuid import uuid4
+import httpx
+import websockets
+from test.e2e.helpers.api import assert_resp_200
+from test.e2e.helpers.auth import auth_headers
+
+os.umask(0o077)
+ROOT = Path("/private/tmp/assistant109-quality")
+FROZEN = ROOT / "Q03-Q04-frozen.json"
+assert (
+    hashlib.sha256(FROZEN.read_bytes()).hexdigest()
+    == "068879faf2451c38e4e6c8c591ebf9f1097fe6e269c74606c7533667303cfe4c"
+)
+M = json.loads(FROZEN.read_text())
+H = {
+    r: {
+        **auth_headers(Path("/private/tmp/assistant109-private/" + r + ".token").read_text().strip()),
+        "X-Management-Tenant": "2",
+    }
+    for r in ("owner", "collaborator")
+}
+STATE = ROOT / "q03-q04-run-state.json"
+NEW = "http://127.0.0.1:30862/api/v1"
+
+
+async def main():
+    async with httpx.AsyncClient(timeout=60) as client:
+        state = (
+            json.loads(STATE.read_text())
+            if STATE.exists()
+            else {"apps": {c["assistant_id"]: c["before_status"] for c in M["cases"]}, "chats": [], "contexts": []}
+        )
+
+        def save():
+            STATE.write_text(json.dumps(state, indent=2) + "\n")
+
+        async def cleanup():
+            for chat in list(state["chats"]):
+                assert_resp_200(await client.delete(NEW + "/chat/" + chat, headers=H["collaborator"]))
+                state["chats"].remove(chat)
+                save()
+            for cid in list(state["contexts"]):
+                body = (
+                    await client.delete(NEW + "/assistant/runtime/contexts/" + cid, headers=H["collaborator"])
+                ).json()
+                assert body["status_code"] in (200, 10427)
+                state["contexts"].remove(cid)
+                save()
+            for aid, status in state["apps"].items():
+                assert_resp_200(
+                    await client.post(NEW + "/assistant/status", json={"id": aid, "status": status}, headers=H["owner"])
+                )
+
+        if STATE.exists():
+            await cleanup()
+        save()
+        try:
+            for label, base, build in [
+                ("baseline", "http://127.0.0.1:30864/api/v1", M["baseline_ref"]),
+                ("target", NEW, "7d8c7b34489d87fb0c0e5490cbd36d7d26622b69"),
+            ]:
+                for case in M["cases"]:
+                    aid = case["assistant_id"]
+                    info = assert_resp_200(await client.get(base + "/assistant/info/" + aid, headers=H["owner"]))
+                    assert (
+                        info["prompt"] == case["assistant_prompt"]
+                        and info["model_name"] == "5"
+                        and info["temperature"] == 0
+                        and info["knowledge_auth"] == case["knowledge_auth"]
+                    )
+                    assert {r["id"] for r in info["knowledge_list"]} == set(case["knowledge_ids"])
+                    assert_resp_200(
+                        await client.post(base + "/assistant/status", json={"id": aid, "status": 2}, headers=H["owner"])
+                    )
+                    assert (
+                        assert_resp_200(await client.get(base + "/assistant/info/" + aid, headers=H["collaborator"]))[
+                            "status"
+                        ]
+                        == 2
+                    )
+                    for repeat in range(1, 4):
+                        dest = ROOT / f"{case['id']}-{label}-{repeat}.json"
+                        assert not dest.exists(), "Never overwrite captured outputs"
+                        chat = uuid4().hex
+                        state["chats"].append(chat)
+                        save()
+                        payload = {
+                            "flow_id": aid,
+                            "chat_id": chat,
+                            "chatHistory": [],
+                            "inputs": {"input": case["prompt"]},
+                        }
+                        if label == "target":
+                            cid = assert_resp_200(
+                                await client.post(
+                                    base + "/assistant/runtime/contexts",
+                                    json={"assistant_id": aid, "debug": False, "chat_id": chat},
+                                    headers=H["collaborator"],
+                                )
+                            )["context_id"]
+                            state["contexts"].append(cid)
+                            save()
+                            payload["inputs"]["context_id"] = cid
+                        result = {
+                            "case_id": case["id"],
+                            "repeat": repeat,
+                            "build": build,
+                            "request": payload,
+                            "started_at": datetime.now(timezone.utc).isoformat(),
+                            "frames": [],
+                        }
+                        started = time.monotonic()
+                        try:
+                            uri = base.replace("http:", "ws:") + "/assistant/chat/" + aid + "?chat_id=" + chat
+                            async with websockets.connect(
+                                uri, additional_headers=H["collaborator"], proxy=None, open_timeout=30
+                            ) as ws:
+                                await ws.send(json.dumps(payload))
+                                async with asyncio.timeout(180):
+                                    while True:
+                                        frame = json.loads(await ws.recv())
+                                        result["frames"].append(frame)
+                                        if frame.get("type") == "close":
+                                            break
+                        except (TimeoutError, websockets.exceptions.WebSocketException, OSError) as error:
+                            result["transport_error"] = type(error).__name__ + ": " + str(error)
+                        frames = result["frames"]
+                        answers = [
+                            f.get("message", "")
+                            for f in frames
+                            if f.get("category") == "answer" and f.get("type") in ("end", "end_cover")
+                        ]
+                        answer = answers[-1] if answers else ""
+                        result["final_answer"] = answer
+                        registry = [r for f in frames for r in (f.get("citation_registry_items") or [])]
+                        citation_docs = {
+                            r.get("sourcePayload", {}).get("documentId") for r in registry if r.get("type") == "rag"
+                        }
+                        required = {1} if case["id"] == "Q03" else {1, 2}
+                        result["checks"] = {
+                            "normal_termination": bool(frames) and frames[-1].get("type") == "close",
+                            "no_error_frame": not any(f.get("category") == "error" for f in frames),
+                            "knowledge_tool_executed": any(
+                                f.get("category") == "tool" and "knowledge_space_retriever" in json.dumps(f)
+                                for f in frames
+                            ),
+                            "expected_facts": all(t in answer for t in case["expected_present"]),
+                            "no_forbidden_sentinel": all(
+                                t not in json.dumps(frames, ensure_ascii=False) for t in case["forbidden_in_all_frames"]
+                            ),
+                            "citations_match_source": required.issubset(citation_docs)
+                            and (case["id"] != "Q03" or 2 not in citation_docs),
+                            "citation_access_scope": bool(registry)
+                            and all(
+                                r.get("accessScope") == ("per_user" if case["knowledge_auth"] else "shared")
+                                for r in registry
+                            ),
+                        }
+                        result["functional_pass"] = all(result["checks"].values())
+                        result["elapsed_s"] = round(time.monotonic() - started, 3)
+                        with dest.open("x") as f:
+                            json.dump(result, f, ensure_ascii=False, indent=2)
+                            f.write("\n")
+                        print(
+                            json.dumps(
+                                {
+                                    "case": case["id"],
+                                    "build": label,
+                                    "repeat": repeat,
+                                    "passed": result["functional_pass"],
+                                    "checks": result["checks"],
+                                    "elapsed_s": result["elapsed_s"],
+                                }
+                            ),
+                            flush=True,
+                        )
+                        assert_resp_200(await client.delete(base + "/chat/" + chat, headers=H["collaborator"]))
+                        state["chats"].remove(chat)
+                        save()
+                        if label == "target":
+                            state["contexts"].remove(cid)
+                            save()
+        finally:
+            await cleanup()
+            STATE.unlink()
+
+
+asyncio.run(main())

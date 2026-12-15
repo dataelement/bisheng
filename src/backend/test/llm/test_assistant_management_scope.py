@@ -38,17 +38,25 @@ def composition(monkeypatch):
         return rows
 
     monkeypatch.setattr(LLMService, "acollect_visible_servers", visible)
+    catalog = AsyncMock(
+        return_value=[
+            SimpleNamespace(id=str(i), provider_id=str(provider), displayName=f"Label {i}")
+            for i, provider in [(999, 400), (933, 337)]
+        ]
+    )
+    monkeypatch.setattr("bisheng.dsh.domain.services.model_catalog.visible_workbench_models", catalog)
     monkeypatch.setattr(LLMService, "get_assistant_llm", configured)
     monkeypatch.setattr(LLMDao, "aget_model_by_ids", models)
-    yield SimpleNamespace(servers=servers, rows=rows, visible=visible, configured=configured)
+    yield SimpleNamespace(servers=servers, rows=rows, visible=visible, configured=configured, catalog=catalog)
     current_tenant_id.reset(token)
 
 
 async def test_assistant_candidates_keep_configured_shared_models_and_default_order(composition):
     result = await LLMService.get_assistant_llm_list(None, SimpleNamespace(user_id=1))
     assert [row.id for row in result] == [400, 337]
-    assert [row.id for row in result[1].models] == [933, 936]
-    assert result[1].models[1].online is False
+    assert [row.id for row in result[1].models] == [933]
+    assert result[1].models[0].name == "Label 933"
+    composition.configured.assert_not_awaited()
     composition.visible.assert_awaited_once_with(60, strict=True)
 
 
@@ -65,8 +73,8 @@ async def test_visibility_failure_does_not_fall_back_to_unfiltered_models(compos
         await LLMService.get_assistant_llm_list(None, SimpleNamespace(user_id=1))
 
 
-async def test_invalid_config_is_not_replaced_with_all_models(composition):
-    composition.configured.side_effect = RuntimeError("invalid default reference")
+async def test_catalog_failure_is_not_replaced_with_all_models(composition):
+    composition.catalog.side_effect = RuntimeError("invalid default reference")
     with pytest.raises(RuntimeError, match="invalid default reference"):
         await LLMService.get_assistant_llm_list(None, SimpleNamespace(user_id=1))
     composition.visible.assert_not_awaited()

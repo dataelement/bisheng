@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+
+# The launcher requires shared /tmp; the binary accepts a private IPC directory.
+if [ -n "${TMPDIR:-}" ] && [ -d "$TMPDIR" ] && [ -w "$TMPDIR" ]; then
+    exec /usr/lib/libreoffice/program/soffice.bin "-env:OSL_SOCKET_PATH=$TMPDIR" "$@"
+fi
+exec /usr/bin/soffice "$@"

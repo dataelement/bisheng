@@ -101,9 +101,6 @@ app.kubernetes.io/instance: {{ .Release.Name }}
     name: {{ default (include "bisheng.component" (list . "config")) .Values.config.existingConfigMap }}
 {{ include "bisheng.secretVolumes" . }}
 {{- if .Values.runtime.enabled }}
-- name: official-catalog
-  configMap:
-    name: {{ include "bisheng.component" (list . "official-catalog") }}
 - name: runtime-policy
   configMap:
     name: {{ include "runtime.name" (list . "runtime-deployment-descriptor") }}
@@ -115,7 +112,6 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 - {name: settings-secrets, mountPath: /run/settings-secrets, readOnly: true}
 {{- if .Values.runtime.enabled }}
 - {name: runtime-policy, mountPath: /run/runtime-policy, readOnly: true}
-- {name: official-catalog, mountPath: /run/official-runtime-catalog, readOnly: true}
 {{- end }}
 {{- end -}}
 {{- define "bisheng.renderInit" -}}
@@ -149,6 +145,7 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{ toYaml . }}
 {{- end }}
 {{- if .Values.runtime.enabled }}
+- {name: BISHENG_RUNTIME_CATALOG_REGISTRY, value: {{ .Values.config.runtimeCatalogRegistry | quote }}}
 - {name: BISHENG_RUNTIME_DATA_SIGNING_KEY_FILE, value: /run/generated/data-keys.json}
 {{- end }}
 {{- end -}}

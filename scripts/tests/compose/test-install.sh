@@ -28,6 +28,15 @@ set -euo pipefail
 printf '%s\t' "$@" >> "$INSTALL_TEST_LOG"; printf '\n' >> "$INSTALL_TEST_LOG"
 if [[ "$*" = 'compose version' && "${INSTALL_TEST_LEGACY:-}" = yes ]]; then exit 1; fi
 if [[ "${1:-}" = container ]]; then exit 1; fi
+if [[ "${1:-}" = info ]]; then printf 'linux/amd64\n'; exit 0; fi
+if [[ "$*" = *'--images-for-platform'* ]]; then
+  printf 'fixture.local/vibe@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n'
+  exit 0
+fi
+if [[ "${1:-}" = image && "$*" = *'{{.Id}}'* ]]; then
+  printf 'sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n'
+  exit 0
+fi
 if [[ " $* " = *' config --images '* ]]; then printf 'fixture.local/loaded-image:test\n'; fi
 if [[ "${1:-}" = inspect ]]; then printf 'healthy\n'; fi
 # Direct `docker ps` means no running stack. Compose `ps` is the readiness probe,
@@ -112,7 +121,7 @@ run_install --prepare-only
 ok
 [[ "$(env_get "${CASE_DIR}/.env" COMPOSE_PROFILES)" = app-runtime ]] || fail 'Runtime is not enabled by default'
 seen_secrets='|'
-for key in BISHENG_RUNTIME_MANAGER_SECRET BISHENG_RUNTIME_CONTROL_SECRET BISHENG_RUNTIME_ENTRY_SECRET BISHENG_RUNTIME_EGRESS_SECRET BISHENG_APP_PROXY_HMAC_SECRET BISHENG_APP_OBO_SECRET BISHENG_RUNTIME_HOST_ISOLATION_SECRET SANDBOX_TOKEN; do
+for key in BISHENG_RUNTIME_MANAGER_SECRET BISHENG_RUNTIME_CONTROL_SECRET BISHENG_RUNTIME_ENTRY_SECRET BISHENG_RUNTIME_EGRESS_SECRET BISHENG_APP_PROXY_HMAC_SECRET BISHENG_APP_OBO_SECRET SANDBOX_TOKEN; do
   value="$(env_get "${CASE_DIR}/.env" "$key")"
   [[ ${#value} = 64 ]] || fail 'Runtime secret missing'
   [[ "$seen_secrets" != *"|$value|"* ]] || fail 'Runtime identities share a secret'
@@ -122,7 +131,7 @@ done
 [[ ${#seen_secrets} -gt 1 ]] || fail 'No runtime identities'
 [[ "$(env_get "${CASE_DIR}/.env" BISHENG_RUNTIME_PAYLOAD_KEY)" =~ ^[A-Za-z0-9_-]{43}=$ ]] || fail 'Invalid Fernet key'
 # Only the generated runtime identities and sandbox token may differ from the template.
-runtime_keys='^(BISHENG_RUNTIME_MANAGER_SECRET|BISHENG_RUNTIME_CONTROL_SECRET|BISHENG_RUNTIME_ENTRY_SECRET|BISHENG_RUNTIME_EGRESS_SECRET|BISHENG_APP_PROXY_HMAC_SECRET|BISHENG_APP_OBO_SECRET|BISHENG_RUNTIME_HOST_ISOLATION_SECRET|BISHENG_RUNTIME_PAYLOAD_KEY|SANDBOX_TOKEN)='
+runtime_keys='^(BISHENG_RUNTIME_MANAGER_SECRET|BISHENG_RUNTIME_CONTROL_SECRET|BISHENG_RUNTIME_ENTRY_SECRET|BISHENG_RUNTIME_EGRESS_SECRET|BISHENG_APP_PROXY_HMAC_SECRET|BISHENG_APP_OBO_SECRET|BISHENG_RUNTIME_PAYLOAD_KEY|SANDBOX_TOKEN)='
 cmp <(grep -Ev "$runtime_keys" "${SCRIPT_DIR}/.env.example") <(grep -Ev "$runtime_keys" "${CASE_DIR}/.env") || fail 'Default configuration was rewritten'
 [[ -z "$(env_get "${CASE_DIR}/.env" BISHENG_SECRET_KEYS_FILE)" ]] || fail 'Structural check persisted a key path'
 absent "${CASE_DIR}/.env" 'MINIO_ROOT_PASSWORD='

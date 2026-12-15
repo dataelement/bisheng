@@ -56,6 +56,31 @@ class AssistantKnowledgeEmbeddingUnavailableError(BaseErrorCode):
     Msg: str = 'Assistant onboarding failed: the embedding model for knowledge base "{knowledge_name}" is unavailable. Please check its configuration.'
 
 
+class AssistantSkillUnavailableError(BaseErrorCode):
+    Code: int = 10426
+    Msg: str = 'Configured skill "{skill_name}" is unavailable'
+
+
+class AssistantWorkspaceUnavailableError(BaseErrorCode):
+    Code: int = 10427
+    Msg: str = "Assistant workspace is closed or unavailable"
+
+
+class AssistantWorkspaceBusyError(BaseErrorCode):
+    Code: int = 10428
+    Msg: str = "Assistant workspace is busy"
+
+
+class AssistantAttachmentInvalidError(BaseErrorCode):
+    Code: int = 10429
+    Msg: str = "Assistant attachment is invalid or unauthorized"
+
+
+class AssistantAttachmentTypeError(BaseErrorCode):
+    Code: int = 10430
+    Msg: str = "Assistant attachment type is not supported"
+
+
 # Other errors
 class AssistantOtherError(BaseErrorCode):
     Code: int = 10499

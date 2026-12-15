@@ -43,7 +43,6 @@ from bisheng.core.storage.chat_attachment import promote_chat_attachments
 from bisheng.core.storage.minio.minio_manager import get_minio_storage
 from bisheng.database.models.flow import FlowType
 from bisheng.database.models.session import MessageSession, MessageSessionDao
-from bisheng.knowledge.domain.models.knowledge import KnowledgeRead, KnowledgeTypeEnum
 from bisheng.linsight.domain import utils as linsight_execute_utils
 from bisheng.linsight.domain.models.linsight_execute_task import LinsightExecuteTaskDao
 from bisheng.linsight.domain.models.linsight_session_version import (
@@ -411,6 +410,7 @@ class LinsightWorkbenchImpl:
                 personal_knowledge_enabled=submit_obj.personal_knowledge_enabled,
                 organization_knowledge_ids=submit_obj.organization_knowledge_ids,
                 knowledge_space_ids=submit_obj.knowledge_space_ids,
+                knowledge_space_tag_filters=submit_obj.knowledge_space_tag_filters,
                 files=processed_files,
                 pending_files=pending_files,
                 model=submit_obj.model,
@@ -1849,7 +1849,7 @@ class LinsightWorkbenchImpl:
             has_code_interpreter: whether the sandboxed code interpreter is bound
                 this run. Gates the "open the original with Python" guidance —
                 naming a tool that is not bound is the same class of bug as the
-                ``search_knowledge_base`` prompt/tool mismatch.
+                knowledge tool prompt/tool mismatch.
             supports_vision: whether this run's model is marked vision-capable.
                 Gates the "read_file the picture to look at it" guidance for image
                 originals; the binary guards refuse that read otherwise.
@@ -2120,23 +2120,6 @@ class LinsightWorkbenchImpl:
             "再对需要的文件 read_file。"
         )
         return "\n".join(lines)
-
-    @classmethod
-    async def prepare_knowledge_list(cls, knowledge_list: list[KnowledgeRead]) -> list[str]:
-        """Render each available KB as a clean, readable prompt line that clearly
-        exposes its ``knowledge_id`` so the agent's ``search_knowledge_base`` tool
-        can target a real id. One item per KB: name + id (+ optional description).
-        Private KBs use a generic name to avoid leaking their titles."""
-        res = []
-        if not knowledge_list:
-            return res
-        for one in knowledge_list:
-            name = "个人知识库" if one.type == KnowledgeTypeEnum.PRIVATE.value else one.name
-            line = f"- {name} (knowledge_id: {one.id})"
-            if one.type != KnowledgeTypeEnum.PRIVATE.value and one.description:
-                line += f": {one.description}"
-            res.append(line)
-        return res
 
     @classmethod
     async def get_execute_task_detail(cls, session_version_id: str, login_user: UserPayload | None = None):
@@ -2570,9 +2553,7 @@ class LinsightWorkbenchImpl:
             executor_config["keep_run_dir"] = True
         elif executor_type == "container":
             executor_config["keep_session"] = True
-            executor_config["timeout"] = 3600
         elif executor_type == "e2b":
-            executor_config["timeout"] = 3600
             executor_config["keep_sandbox"] = True
             # E2B eagerly reads this copy-in set. Local uses the task directory
             # directly; container copies its working set at run().
@@ -2650,6 +2631,11 @@ class LinsightWorkbenchImpl:
             if prefix in object_name:
                 object_name = object_name.replace(prefix, "", 1)
                 break
+        from bisheng.linsight.domain.services.skill_store import is_skill_object_key
+
+        if is_skill_object_key(object_name):
+            logger.warning("refused download of a skill file: {}", object_name)
+            return file_info.file_name, b""
         try:
             bytes_io = BytesIO()
 

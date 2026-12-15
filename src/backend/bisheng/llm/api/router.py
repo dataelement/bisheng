@@ -1,6 +1,7 @@
 import json
 from dataclasses import asdict
-from typing import Annotated, Any
+from datetime import date
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, Query, Request, UploadFile, WebSocket
 from loguru import logger
@@ -14,7 +15,10 @@ from bisheng.database.models.audit_log import AuditLogDao
 from bisheng.database.models.tenant import ROOT_TENANT_ID
 from bisheng.llm.application.model_default import current_model_default_tenant
 from bisheng.llm.application.model_default_read import get_model_default_read_runtime
+from bisheng.llm.domain.repositories.privacy_audit import list_privacy_audit
 from bisheng.llm.domain.services.default_reference_extractor import MODEL_DEFAULT_SCHEMAS
+from bisheng.llm.domain.services.privacy_redaction import TurnRedaction
+from bisheng.llm.domain.services.privacy_settings import PrivacySettings, is_pro, read_settings, save_settings
 from bisheng.utils.http_middleware import _check_is_global_super
 from bisheng.utils.mask_data import JsonFieldMasker
 
@@ -508,3 +512,112 @@ async def get_assistant_llm_list(request: Request, login_user: UserPayload = Dep
     """Get a list of optional models for the assistant"""
     ret = await LLMService.get_assistant_llm_list(request, login_user)
     return resp_200(data=ret)
+
+
+async def _authorize_privacy_settings(login_user: UserPayload) -> int:
+    if not is_pro():
+        raise LLMSystemConfigForbiddenError()
+    tenant_id = current_model_default_tenant()
+    from bisheng.llm.application.model_default import ModelDefaultApplication
+
+    await ModelDefaultApplication._authorize(login_user, tenant_id)
+    return tenant_id
+
+
+@router.get("/privacy/settings")
+async def get_privacy_settings(login_user: UserPayload = Depends(UserPayload.get_tenant_admin_user)):
+    tenant_id = await _authorize_privacy_settings(login_user)
+    stored = await read_settings(tenant_id)
+    return resp_200(
+        data={
+            "rules": stored.rules if stored else PrivacySettings(),
+            "exemptions": stored.exemptions if stored else {},
+        }
+    )
+
+
+@router.put("/privacy/settings")
+async def put_privacy_settings(
+    rules: PrivacySettings,
+    add_exemptions: Annotated[
+        list[Annotated[str, Body(min_length=1, max_length=1024)]] | None, Body(max_length=100)
+    ] = None,
+    remove_exemptions: Annotated[list[str] | None, Body(max_length=100)] = None,
+    login_user: UserPayload = Depends(UserPayload.get_tenant_admin_user),
+):
+    tenant_id = await _authorize_privacy_settings(login_user)
+    await save_settings(tenant_id, rules, add_exemptions or (), remove_exemptions or ())
+    stored = await read_settings(tenant_id)
+    return resp_200(data={"rules": rules, "exemptions": stored.exemptions})
+
+
+@router.post("/privacy/preview")
+async def preview_privacy(
+    rules: PrivacySettings,
+    text: Annotated[str, Body(max_length=100_000)],
+    add_exemptions: Annotated[
+        list[Annotated[str, Body(min_length=1, max_length=1024)]] | None, Body(max_length=100)
+    ] = None,
+    remove_exemptions: Annotated[list[str] | None, Body(max_length=100)] = None,
+    login_user: UserPayload = Depends(UserPayload.get_tenant_admin_user),
+):
+    from secrets import token_bytes
+
+    from bisheng.common.errcode.llm import PrivacyRedactionUnavailableError
+    from bisheng.core.config.secret_crypto import get_keyring
+
+    tenant_id = await _authorize_privacy_settings(login_user)
+    stored = await read_settings(tenant_id)
+    key = bytes.fromhex(get_keyring().decrypt(stored.encrypted_key)) if stored else token_bytes(32)
+    from bisheng.llm.domain.services.privacy_redaction import exemption_digest
+
+    exemptions = set(stored.exemptions if stored else ()) - set(remove_exemptions or ())
+    exemptions.update(exemption_digest(key, value) for value in add_exemptions or ())
+    turn = TurnRedaction(key, rules.compile() if rules.enabled else (), frozenset(exemptions))
+    try:
+        result = turn.redact(text, timeout=2)
+    except (TimeoutError, ValueError):
+        raise PrivacyRedactionUnavailableError() from None
+    return resp_200(
+        data={
+            "text": result.text,
+            "blocked": result.blocked,
+            "kinds": sorted({h.kind for h in result.hits if h.action == "block"}),
+        }
+    )
+
+
+@router.get("/privacy/audit")
+async def get_privacy_audit(
+    login_user: UserPayload = Depends(UserPayload.get_login_user),
+    offset: int = Query(0, ge=0),
+    limit: int = Query(50, ge=1, le=100),
+    days: int = Query(7, ge=1, le=30),
+    action: Literal["mask", "warn", "block"] | None = None,
+    scene: str | None = Query(None, max_length=64),
+    user_id: int | None = None,
+    chat_id: str | None = Query(None, max_length=128),
+    start: date | None = None,
+    end: date | None = None,
+):
+    from bisheng.department.domain.services.audit_dept_scope import AuditDeptScopeService
+
+    if not is_pro():
+        raise LLMSystemConfigForbiddenError()
+    tenant_id = current_model_default_tenant()
+    scope = await AuditDeptScopeService.resolve(login_user, tenant_id)
+    return resp_200(
+        data=await list_privacy_audit(
+            tenant_id,
+            scope=scope,
+            offset=offset,
+            limit=limit,
+            days=days,
+            action=action,
+            scene=scene,
+            user_id=user_id,
+            chat_id=chat_id,
+            start=start,
+            end=end,
+        )
+    )

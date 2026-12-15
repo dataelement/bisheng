@@ -57,6 +57,7 @@ from bisheng.linsight.domain.services.skill_store import (
     BundleTooLargeError,
     SkillStore,
     compose_skill_md,
+    is_secret_file,
     pack_bundle_zip,
     parse_skill_md,
     render_skill_md,
@@ -172,6 +173,7 @@ class SkillService:
                 display_name=s.display_name or s.name,
                 description=s.description,
                 default_checked=False,
+                recommended=bool(getattr(s, "recommended", False) and not s.owner_user_id),
             )
             for s in skills
         ]
@@ -212,11 +214,13 @@ class SkillService:
             return skill
 
         skill = await authorized()
-        bundle = await asyncio.to_thread(
-            lambda: pack_bundle_zip(
-                self._load_existing_bundle(tenant_id, skill.name, version, owner_user_id=skill.owner_user_id)
-            )
-        )
+
+        def pack() -> bytes:
+            files = self._load_existing_bundle(tenant_id, skill.name, version, owner_user_id=skill.owner_user_id)
+            # Credentials are for the platform's own executor; they never leave through an API.
+            return pack_bundle_zip({path: data for path, data in files.items() if not is_secret_file(path)})
+
+        bundle = await asyncio.to_thread(pack)
         await authorized()
         return bundle
 
@@ -365,18 +369,24 @@ class SkillService:
         detail.normalized_from = meta.normalized_from
         return detail
 
-    async def set_status(self, name: str, enabled: bool) -> None:
-        if not await LinsightSkillDao.set_enabled(name, enabled):
+    async def _update_switches(self, name: str, **changes: bool) -> bool:
+        cleared = await LinsightSkillDao.update_switches(name, **changes)
+        if cleared is None:
             raise SkillNotFoundError()
+        return cleared
+
+    async def set_status(self, name: str, enabled: bool) -> bool:
+        return await self._update_switches(name, enabled=enabled)
+
+    async def set_recommended(self, name: str, recommended: bool) -> bool:
+        return await self._update_switches(name, recommended=recommended)
 
     async def set_default_checked(self, name: str, default_checked: bool) -> None:
         if not await LinsightSkillDao.set_default_checked(name, default_checked):
             raise SkillNotFoundError()
 
-    async def set_auto_enabled(self, name: str, auto_enabled: bool) -> None:
-        """F005. Stored even while the skill is disabled; it only takes effect while enabled."""
-        if not await LinsightSkillDao.set_auto_enabled(name, auto_enabled):
-            raise SkillNotFoundError()
+    async def set_auto_enabled(self, name: str, auto_enabled: bool) -> bool:
+        return await self._update_switches(name, auto_enabled=auto_enabled)
 
     async def delete(self, tenant_id: int, name: str) -> None:
         skill = await self._get_or_404(name)

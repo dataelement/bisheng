@@ -5,6 +5,7 @@ from datetime import datetime
 from time import perf_counter
 from typing import TYPE_CHECKING
 
+import anyio
 from fastapi.concurrency import run_in_threadpool
 from fastapi.encoders import jsonable_encoder
 from langchain_classic.memory import ConversationBufferWindowMemory
@@ -24,6 +25,7 @@ from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.errcode.flow import WorkFlowInitError
 from bisheng.common.errcode.http_error import NotFoundError
 from bisheng.common.errcode.permission import PermissionEnumerationIncompleteError
+from bisheng.common.errcode.sandbox import SandboxCapacityExceededError
 from bisheng.common.services import telemetry_service
 from bisheng.common.services.base import BaseService
 from bisheng.common.services.config_service import settings
@@ -61,6 +63,8 @@ if TYPE_CHECKING:
 # wasted permission lookups when most rows are filtered out.
 _FLOW_PERMISSION_SCAN_BATCH_SIZE = 50
 _APP_COMPAT_PAGE_SCAN_BATCH_SIZE = 50
+_CODE_PREVIEW_SLOTS = asyncio.Semaphore(8)
+_CODE_PREVIEW_QUEUE_TIMEOUT_S = 30
 
 #: F056: hosted-application states the square lists. "stopped" stays visible on
 #: purpose (决议-5); drafts / pending-capacity / deleted are excluded in SQL, so
@@ -1171,6 +1175,9 @@ class WorkFlowService(BaseService):
         node_input: dict[str, any],
         node_data: dict[any, any],
         workflow_id: str,
+        *,
+        context_id: str | None = None,
+        version_id: int | None = None,
     ):
         workflow_info = FlowDao.get_flow_by_id(workflow_id)
         if not workflow_info:
@@ -1182,7 +1189,7 @@ class WorkFlowService(BaseService):
             action="edit",
         )
 
-        prepared = await prepare_node_preview(login_user, workflow_id, node_data, node_input)
+        prepared = await prepare_node_preview(login_user, workflow_id, node_data, node_input, version_hint=version_id)
         node_input = prepared.node_input
         node_data = BaseNodeData(**prepared.node_data.get("data", {}))
 
@@ -1192,7 +1199,13 @@ class WorkFlowService(BaseService):
             # request's event loop. In a worker thread it hops back to the loop.
             base_callback = BaseCallback()
             # single-node debug has no start node: only "my memory" gates the retriever (AC-109)
-            graph_state = GraphState(memory_enabled=True)
+            graph_state = GraphState(
+                memory_enabled=True,
+                assistant_source_channel="workflow_debug",
+                assistant_context_id=context_id or generate_uuid(),
+                assistant_context_node_id=node_data.id,
+                assistant_context_required=bool(context_id),
+            )
             graph_state.history_memory = ConversationBufferWindowMemory(k=10)
             node = NodeFactory.instance_node(
                 node_type=node_data.type,
@@ -1204,6 +1217,8 @@ class WorkFlowService(BaseService):
                 target_edges=None,
                 max_steps=233,
                 callback=base_callback,
+                tenant_id=workflow_info.tenant_id,
+                flow_user_id=workflow_info.user_id,
             )
             if node_data.type == NodeType.CODE.value:
                 node.handle_input(
@@ -1222,7 +1237,19 @@ class WorkFlowService(BaseService):
             result = node._run(exec_id)
             return node.parse_log(exec_id, result)
 
-        log_data = await run_in_threadpool(_run_node)
+        if node_data.type == NodeType.CODE.value:
+            try:
+                await asyncio.wait_for(_CODE_PREVIEW_SLOTS.acquire(), _CODE_PREVIEW_QUEUE_TIMEOUT_S)
+            except TimeoutError as exc:
+                raise SandboxCapacityExceededError() from exc
+            try:
+                # Use a separate thread limiter so a full pool of ordinary previews
+                # cannot extend the code node's admission deadline.
+                log_data = await anyio.to_thread.run_sync(_run_node, limiter=anyio.CapacityLimiter(1))
+            finally:
+                _CODE_PREVIEW_SLOTS.release()
+        else:
+            log_data = await run_in_threadpool(_run_node)
         res = []
         for one_batch in log_data:
             ret = []
@@ -1237,7 +1264,11 @@ class WorkFlowService(BaseService):
                     continue
                 if node_data.type == NodeType.LLM.value and one["type"] != "variable":
                     continue
-                if node_data.type == NodeType.AGENT.value and one["type"] not in ["tool", "variable"]:
+                if node_data.type == NodeType.AGENT.value and one["type"] not in [
+                    "tool",
+                    "variable",
+                    "assistant_files",
+                ]:
                     continue
                 if node_data.type == NodeType.CODE.value and one["key"] != "code_output":
                     continue
@@ -1330,6 +1361,7 @@ class WorkFlowService(BaseService):
                     message=chat_response.message.get("msg"),
                     reasoning_content=chat_response.message.get("reasoning_content"),
                     output_key=chat_response.message.get("output_key"),
+                    files=chat_response.files or None,
                 )
                 cls.handle_source(chat_response, workflow_event)
             case WorkflowEventType.Error.value:

@@ -8,6 +8,7 @@ import { readComposerDocument } from './Input/ComposerEditor';
 
 // jsdom has no layout observer; behavior tests use deterministic geometry.
 beforeAll(() => {
+    document.execCommand = jest.fn();
     global.ResizeObserver = class {
         observe() {}
         unobserve() {}
@@ -573,4 +574,39 @@ test('a configured knowledge base hidden from the composer has no tag and surviv
   fireEvent.input(screen.getByRole('textbox'));
 
   expect(input.onSelectedOrgKbsChange).toHaveBeenLastCalledWith([hidden]);
+});
+
+test('landing recommendations share selection, ignore double clicks and preserve mode', () => {
+  const input = props();
+  const slot = document.createElement('div');
+  const skill = { name: 'pdf', display_name: 'Read PDF', description: 'Extract tables' };
+  const recommended = { ...skill, recommended: true };
+  mockAvailableSkills = [...mockSkills, recommended];
+  const view = render(<AiChatInput {...input} recommendationSlot={slot} />);
+  const row = within(slot);
+  const button = row.getByRole('button', { name: 'Read PDF' });
+  fireEvent.click(button);
+  fireEvent.click(button);
+  expect(mockSetSkills).toHaveBeenCalledTimes(1);
+  expect(mockSetSkills).toHaveBeenCalledWith([...mockSkills, skill]);
+  expect(button).toHaveAttribute('aria-pressed', 'true');
+  expect(input.onToggleTaskMode).not.toHaveBeenCalled();
+  mockAvailableSkills = [...mockSkills, skill];
+  view.rerender(<AiChatInput {...input} recommendationSlot={slot} disabled />);
+  expect(slot).toBeEmptyDOMElement();
+  expect(mockSetSkills).toHaveBeenCalledTimes(1);
+  mockAvailableSkills = mockSkills;
+  view.rerender(<AiChatInput {...input} recommendationSlot={slot} />);
+  expect(mockSetSkills).toHaveBeenLastCalledWith(mockSkills);
+});
+
+test('recommendations are disabled with the composer and absent from existing chats', () => {
+  const input = props();
+  const slot = document.createElement('div');
+  const skill = { name: 'pdf', display_name: 'Read PDF', description: '', recommended: true };
+  mockAvailableSkills = [...mockSkills, skill];
+  const view = render(<AiChatInput {...input} recommendationSlot={slot} disabled />);
+  expect(within(slot).getByRole('button', { name: 'Read PDF' })).toBeDisabled();
+  view.rerender(<AiChatInput {...input} />);
+  expect(slot).toBeEmptyDOMElement();
 });

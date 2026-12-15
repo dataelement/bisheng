@@ -44,6 +44,18 @@ it("uses the initial when only the space icon is set", async () => {
     const space = await loadSpace(null);
     render(<KnowledgeSquareCard space={space} status="joined" />);
 
-    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "Alice" })).not.toBeInTheDocument();
     expect(screen.getByText("A")).toBeVisible();
+});
+
+it('keeps joining separate from opening the preview', async () => {
+    const space = await loadSpace(null);
+    const onPreview = jest.fn();
+    const onAction = jest.fn();
+    render(<KnowledgeSquareCard space={space} status="join" onPreview={onPreview} onAction={onAction} />);
+    fireEvent.click(screen.getByRole('button', { name: 'com_knowledge.join' }));
+    expect(onAction).toHaveBeenCalledTimes(1);
+    expect(onPreview).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: space.name }));
+    expect(onPreview).toHaveBeenCalledTimes(1);
 });

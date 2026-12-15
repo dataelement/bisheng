@@ -1,0 +1,7 @@
+{
+  "base_image_name": "cr.dataelem.com/dataelement/bisheng-sandbox:v3.1.0-offline-test-20261130.2-amd64",
+  "base_image_id": "sha256:1c6bd7589802c23cd9bf2a350e01bef4436dd6fc34919102f2cf5168ec2aaa2f",
+  "runner_source_commit": "5ee34f43626061afcd5f020d7eebedd4fc359109",
+  "image_id": "sha256:f4510bff35cb4af761fd4e7fffc0bc7179ae7b4098ba618e1a98c9ec4fd07dbd",
+  "note": "existing third-party/Office binaries preserved; current runner source; base layers verified"
+}

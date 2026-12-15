@@ -89,6 +89,7 @@ export default function ChatMessages({
   return (
     <div
       id="messageScrollPanne"
+      data-testid="app-chat-messages"
       ref={messageScrollRef}
       className="h-full overflow-y-auto scrollbar-hide pt-2 pb-44 px-4"
     >
@@ -159,7 +160,7 @@ export default function ChatMessages({
                 />
               ),
             attachments: (message) => (
-              <ClientMessageAttachments message={message} conversationId={chatId ?? ""} />
+              <ClientMessageAttachments message={message} conversationId={chatId ?? ""} isGuestMode={isGuestMode} />
             ),
             selection: (message) =>
               selectionActive && message.sourceMessageId && ["user", "answer"].includes(message.kind) ? (

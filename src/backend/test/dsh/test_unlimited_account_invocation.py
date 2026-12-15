@@ -12,7 +12,9 @@ from sqlmodel import select
 from bisheng.common.constants.enums.telemetry import ApplicationTypeEnum
 from bisheng.common.errcode.dsh import DshQuotaUnavailableError
 from bisheng.core.context.tenant import bypass_tenant_filter, current_tenant_id, set_current_tenant_id
+from bisheng.database.models.group import Group
 from bisheng.database.models.tenant import Tenant, UserTenant
+from bisheng.database.models.user_group import UserGroup
 from bisheng.dsh.domain.models.model_call import DshModelCall
 from bisheng.dsh.domain.models.monthly_usage import DshMonthlyUsage
 from bisheng.dsh.domain.models.tool_call import DshToolCall
@@ -48,10 +50,11 @@ async def unlimited_db(managed_db, monkeypatch):  # noqa: F811
         DshModelCall,
         DshToolCall,
         DshMonthlyUsage,
+        Group,
+        UserGroup,
     )
     monkeypatch.setattr(database, "get_sync_db_session", managed_db.sync_sessions)
     monkeypatch.setattr(DshSubjectPolicyRepository, "_department_ancestor_ids", lambda self, uid, deps: [])
-    monkeypatch.setattr(DshSubjectPolicyRepository, "_role_ids", lambda self, uid: [])
 
     with bypass_tenant_filter(), managed_db.sync_sessions() as session, session.begin():
         session.add_all([Tenant(id=1, tenant_code="root", tenant_name="Root"), Tenant(id=69, tenant_code="t69", tenant_name="T69")])

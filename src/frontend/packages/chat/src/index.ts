@@ -6,6 +6,7 @@ export * from './components/ConversationMessages';
 export * from './components/WorkflowForm';
 export * from './components/WorkflowFileField';
 export * from './hooks/useConversationScroll';
+export * from './hooks/useRuntimeContext';
 export * from './components/CopyMessageAction';
 export * from './content/ChatMarkdown';
 export type * from './content/types';

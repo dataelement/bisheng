@@ -168,7 +168,7 @@ async def test_kb_scope_limited_to_permitted(tool_runtime, monkeypatch):
 
     captured = {}
 
-    async def query(question, use_knowledge_param, max_token, login_user, sort_by_source_and_index=True):
+    async def query(question, use_knowledge_param, max_token, login_user, sort_by_source_and_index=True, **kwargs):
         captured.update(param=use_knowledge_param, login_user=login_user)
         # The retrieval layer rejects the base this user may not read.
         return "", [], [{"id": 1, "name": "org-kb", "error": "no permission"}]

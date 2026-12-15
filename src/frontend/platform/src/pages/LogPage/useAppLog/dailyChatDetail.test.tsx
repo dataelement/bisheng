@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
-import { LocationProvider } from '@/contexts/locationContext'
+import type { ContextType } from "react"
+import { LocationProvider, locationContext } from '@/contexts/locationContext'
 import DailyChatDetail from './dailyChatDetail'
 
 const mock = vi.hoisted(() => ({ history: vi.fn(), source: vi.fn(), resolve: vi.fn(), workstation: vi.fn(), error: vi.fn() }))
@@ -109,4 +110,21 @@ it('renders a citation badge and reference entry from the answer marker', async 
     expect(screen.getByRole('button', { name: 'shared:citations.com_message.source_panel_label' })).toBeVisible()
     await waitFor(() => expect(mock.resolve).toHaveBeenCalledWith(['websearch_232d45ee']))
     expect(screen.getAllByRole('button', { name: 'shared:citations.com_message.source_panel_label' })).toHaveLength(1)
+})
+
+it('shows the commercial privacy shield beside the affected question', async () => {
+    mock.workstation.mockResolvedValue({ assistantIcon: { enabled: false } })
+    mock.history.mockResolvedValue([
+        { messageId: 'q1', isCreatedByUser: true, user_name: 'Alice', text: 'Original question',
+            privacyAudit: [{ request_id: 'privacy-request', sent: true, question_hits: 1,
+                hits: [{ kind: 'EMAIL', action: 'warn', preview: '***', length: 10 }] }] },
+    ])
+    const value = { appConfig: { isPro: true } } as ContextType<typeof locationContext>
+    render(<locationContext.Provider value={value}><MemoryRouter initialEntries={['/log/chatlog/chat-1']}>
+        <Routes><Route path="/log/chatlog/:cid" element={<DailyChatDetail />} /></Routes>
+    </MemoryRouter></locationContext.Provider>)
+    await waitFor(() => expect(screen.getByText('Original question')).toBeVisible())
+    fireEvent.click(await screen.findByText(/privacy.messageHits/))
+    expect(screen.getByText(/privacy-request/)).toBeVisible()
+    expect(screen.getByText(/privacy.originalSent/)).toBeVisible()
 })

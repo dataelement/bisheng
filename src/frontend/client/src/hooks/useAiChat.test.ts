@@ -548,8 +548,8 @@ test("a mobile host draft is what the turn sends, not the closed-over selection"
     skill_ids: [6],
     tools: [{ id: 4, tool_key: "search", type: "tool" }],
     use_knowledge_base: expect.objectContaining({
-      organization_knowledge_ids: [3],
-      knowledge_space_ids: [8],
+      organization_knowledge_ids: [],
+      knowledge_space_ids: [3, 8],
     }),
   }));
 });

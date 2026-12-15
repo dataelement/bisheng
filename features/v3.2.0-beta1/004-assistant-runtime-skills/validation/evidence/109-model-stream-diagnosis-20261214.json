@@ -1,0 +1,28 @@
+{
+  "observed_date": "2026-12-14",
+  "scope": "direct fixed-input component diagnosis; not application E2E or quality scoring",
+  "source_commit": "5ee34f43626061afcd5f020d7eebedd4fc359109",
+  "tenant_id": 2,
+  "test_model_id": 6,
+  "source_model_id": 1,
+  "model_name": "gpt-6-astra",
+  "endpoint_without_credentials_or_query": "http://192.168.106.7:8080/v1",
+  "input": "Reply with exactly OK.",
+  "client": "ChatOpenAIReasoning",
+  "raw_stream_observation": {
+    "chunks": 8,
+    "finish_reason_markers": 0,
+    "usage_chunks": 0,
+    "tool_calls": 0,
+    "follows_fixed_ok_instruction": false,
+    "content_description": "nonsemantic alphanumeric text; raw content omitted"
+  },
+  "application_observation": {
+    "status_code": 10499,
+    "exception_type": "IncompleteStreamError",
+    "message": "Provider closed the response stream before the turn finished"
+  },
+  "completion_validation_relaxed": false,
+  "model_configuration_changed_to_hide_failure": false,
+  "usable_tool_calling_model_requested": true
+}

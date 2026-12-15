@@ -1,0 +1,8 @@
+
+> bisheng@3.1.0 typecheck /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/platform
+> tsc-strict
+
+- Looking for strict files...
+🎯 Found 1569 strict files
+- Compiling with strict mode...
+🎉 All files passed
