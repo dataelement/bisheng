@@ -9,6 +9,8 @@ from bisheng.open_mcp.contracts import (
     FileMoveData,
     FolderCreateData,
     FolderCreateInput,
+    UploadTokenData,
+    UploadTokenInput,
     KnowledgeFileDeleteInput,
     KnowledgeFileListInput,
     KnowledgeFilesDeleteInput,
@@ -133,6 +135,12 @@ async def move_items(arguments: OpenFileMove):
     )
 
 
+async def issue_upload_token(arguments: UploadTokenInput):
+    from bisheng.bootstrap.open_api_knowledge import issue_upload_token as _issue
+
+    return UploadTokenData.model_validate(await _issue())
+
+
 FILE_HANDLERS = {
     "bisheng_knowledge_file_upload": knowledge_file_upload,
     "bisheng_knowledge_file_list": knowledge_file_list,
@@ -146,6 +154,7 @@ FILE_HANDLERS = {
     "bisheng_knowledge_tag_create": create_tag,
     "bisheng_knowledge_file_tags_set": set_file_tags,
     "bisheng_knowledge_file_move": move_items,
+    "bisheng_knowledge_upload_token": issue_upload_token,
 }
 
 

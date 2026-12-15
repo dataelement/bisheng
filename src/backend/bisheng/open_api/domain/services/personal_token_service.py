@@ -35,10 +35,15 @@ PERSONAL_TOKEN_WRITE_SCOPE = "knowledge:write"
 # only the previous token of that purpose, so the token the employee signs for
 # the AI assistant and the one an external service issues on their behalf can
 # coexist instead of overwriting each other.
-TokenPurpose = Literal["self", "mcp"]
+TokenPurpose = Literal["self", "mcp", "upload"]
 
 TOKEN_PURPOSE_SELF: TokenPurpose = "self"
 TOKEN_PURPOSE_MCP: TokenPurpose = "mcp"
+# Short-lived slot for a single large-file upload: the assistant fetches it through
+# the MCP tool and hands it to curl, so the file bytes never pass through the model.
+TOKEN_PURPOSE_UPLOAD: TokenPurpose = "upload"
+UPLOAD_TOKEN_NAME = "Upload access token"
+UPLOAD_TOKEN_TTL_MINUTES = 10
 
 # The purpose travels in ``api_credential.name`` — no schema change, and no
 # new credential kind: both slots stay ``natural_person`` credentials with the
@@ -46,6 +51,7 @@ TOKEN_PURPOSE_MCP: TokenPurpose = "mcp"
 PURPOSE_TOKEN_NAMES: dict[TokenPurpose, str] = {
     TOKEN_PURPOSE_SELF: PERSONAL_TOKEN_NAME,
     TOKEN_PURPOSE_MCP: MCP_TOKEN_NAME,
+    TOKEN_PURPOSE_UPLOAD: UPLOAD_TOKEN_NAME,
 }
 
 # Audit action prefixes per purpose. The self-signed slot keeps its historical
@@ -53,6 +59,7 @@ PURPOSE_TOKEN_NAMES: dict[TokenPurpose, str] = {
 PURPOSE_AUDIT_PREFIXES: dict[TokenPurpose, str] = {
     TOKEN_PURPOSE_SELF: "open_api.pat",
     TOKEN_PURPOSE_MCP: "open_api.mcp_token",
+    TOKEN_PURPOSE_UPLOAD: "open_api.upload_token",
 }
 
 # Reverse lookup: which purpose a stored credential belongs to. A credential
@@ -138,6 +145,54 @@ class PersonalTokenService:
             holder=holder,
             key_mask=issued.key_mask,
             purpose=purpose,
+        )
+        return PersonalTokenIssued(**issued.model_dump(), holder_is_admin=holder_is_admin)
+
+    @classmethod
+    async def issue_upload(
+        cls,
+        *,
+        tenant_id: int,
+        user_id: int,
+        operator,
+    ) -> PersonalTokenIssued:
+        """Issue a 10-minute token for one large-file upload.
+
+        It lives in its own slot, so it never replaces the connector token, and it is
+        only available once the tenant has opened personal-token writes.
+        """
+        setting = await TenantSettingService.get_response(tenant_id)
+        if not setting.effective_enabled or not setting.pat_write_enabled:
+            raise PersonalTokenDisabledError()
+        holder = await cls._active_holder(user_id, tenant_id)
+        holder_is_admin = await cls._is_admin(user_id, tenant_id)
+        audit_prefix = PURPOSE_AUDIT_PREFIXES[TOKEN_PURPOSE_UPLOAD]
+        await cls._revoke_active(
+            tenant_id=tenant_id,
+            user_id=user_id,
+            reason=REVOKE_REASON_REGENERATED,
+            operator=operator,
+            action=f"{audit_prefix}.regenerate",
+            purpose=TOKEN_PURPOSE_UPLOAD,
+        )
+        issued = await CredentialService.issue(
+            tenant_id=tenant_id,
+            subject_kind=SUBJECT_KIND_NATURAL_PERSON,
+            subject_id=user_id,
+            request=KeyIssueRequest(
+                name=UPLOAD_TOKEN_NAME,
+                scopes=cls._scopes_for(write_enabled=True),
+                expires_at=datetime.now() + timedelta(minutes=UPLOAD_TOKEN_TTL_MINUTES),
+            ),
+            created_by=operator.user_id,
+        )
+        await cls._audit(
+            operator,
+            f"{audit_prefix}.create",
+            credential_id=issued.id,
+            holder=holder,
+            key_mask=issued.key_mask,
+            purpose=TOKEN_PURPOSE_UPLOAD,
         )
         return PersonalTokenIssued(**issued.model_dump(), holder_is_admin=holder_is_admin)
 

@@ -210,6 +210,12 @@ TOOL_DEFINITIONS = (
         _annotations(read_only=False, destructive=False, idempotent=False),
     ),
     McpToolDefinition(
+        "bisheng_knowledge_upload_token", "获取大文件上传令牌", "签发 10 分钟有效的上传令牌，用于在本机用命令行直接上传大文件。",
+        "POST", "/api/v2/filelib/upload_token", "knowledge:write", frozenset({"S", "D"}), True,
+        contracts.UploadTokenInput, contracts.UploadTokenData,
+        _annotations(read_only=False, destructive=False, idempotent=False),
+    ),
+    McpToolDefinition(
         "bisheng_knowledge_file_move", "移动空间文件或文件夹", "将文件或文件夹移到同一空间或其他空间的指定目录。",
         "POST", "/api/v2/filelib/file/move", "knowledge:write", frozenset({"S", "D"}), True,
         contracts.OpenFileMove, contracts.FileMoveData,

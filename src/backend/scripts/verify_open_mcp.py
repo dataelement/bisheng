@@ -51,6 +51,7 @@ EXPECTED_TOOL_NAMES = frozenset(
         "bisheng_knowledge_tag_list",
         "bisheng_knowledge_tag_create",
         "bisheng_knowledge_file_tags_set",
+        "bisheng_knowledge_upload_token",
     }
 )
 READ_ONLY_TOOL_NAMES = frozenset(
@@ -74,6 +75,7 @@ PERSONAL_TOKEN_WRITE_TOOL_NAMES = READ_ONLY_TOOL_NAMES | frozenset(
         "bisheng_knowledge_recycle_restore",
         "bisheng_knowledge_tag_create",
         "bisheng_knowledge_file_tags_set",
+        "bisheng_knowledge_upload_token",
     }
 )
 

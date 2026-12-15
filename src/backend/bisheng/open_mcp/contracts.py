@@ -489,6 +489,17 @@ class FolderCreateInput(McpContract):
         return value
 
 
+class UploadTokenInput(McpContract):
+    """No arguments: the token is issued for the caller."""
+
+
+class UploadTokenData(McpContract):
+    token: str = Field(description="10 分钟内有效的上传令牌，只用于本次上传，不要展示给员工。")
+    expires_at: datetime | None = Field(default=None, description="过期时间。")
+    ttl_seconds: int = Field(description="有效秒数。")
+    upload_path: str = Field(description="上传接口路径，把 {knowledge_id} 换成目标空间 ID，主机用连接器的主机。")
+
+
 class FolderCreateData(McpContract):
     id: int = Field(description="新建文件夹的 ID。")
     knowledge_id: int = Field(description="所属知识空间 ID。")
@@ -553,6 +564,7 @@ MCP_INPUT_MODELS = {
     "bisheng_knowledge_tag_create": SpaceTagCreateInput,
     "bisheng_knowledge_file_tags_set": OpenSpaceFileTags,
     "bisheng_knowledge_file_move": OpenFileMove,
+    "bisheng_knowledge_upload_token": UploadTokenInput,
 }
 
 

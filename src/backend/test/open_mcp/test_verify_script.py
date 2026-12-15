@@ -99,6 +99,7 @@ def test_write_capable_personal_token_profile_adds_the_suite_write_tools_and_no_
         "bisheng_knowledge_recycle_restore",
         "bisheng_knowledge_tag_create",
         "bisheng_knowledge_file_tags_set",
+        "bisheng_knowledge_upload_token",
     }
     assert not any("delete" in name or "clear" in name for name in script.EXPECTED_PROFILES["pat-write"])
 

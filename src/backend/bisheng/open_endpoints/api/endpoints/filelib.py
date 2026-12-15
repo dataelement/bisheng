@@ -534,6 +534,15 @@ async def _submit_personal_space_upload(
     return resp_200(data=payload)
 
 
+@router.post("/upload_token")
+@open_api_scope("knowledge:write", allow_personal_write=True)
+async def issue_open_upload_token(request: Request):
+    """Issue a 10-minute token for one large-file upload (used by the expert suite)."""
+    from bisheng.bootstrap.open_api_knowledge import issue_upload_token
+
+    return resp_200(await issue_upload_token())
+
+
 @router.post("/file/{knowledge_id}")
 @open_api_scope("knowledge:write", allow_personal_write=True)
 async def upload_file(
