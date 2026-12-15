@@ -93,7 +93,7 @@ class OpenUploadTokenRequest(BaseModel):
 
     knowledge_id: int = Field(gt=0, description="Target knowledge space id.")
     parent_id: int | None = Field(default=None, gt=0, description="Target folder id; null = space root.")
-    file_size: int = Field(ge=1, le=10 * 1024 * 1024, description="File size in bytes (1 byte to 10 MB).")
+    file_size: int = Field(ge=1, le=1024 * 1024 * 1024, description="File size in bytes (1 byte to 1024 MB); the upload itself is checked against the web limits (50 MB documents, 1024 MB audio/video).")
 
 
 class OpenSpaceTagCreate(BaseModel):

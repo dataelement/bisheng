@@ -62,7 +62,7 @@ def redis(monkeypatch):
 # ── 入参 ──
 
 
-@pytest.mark.parametrize("size", [0, -1, 10 * MB + 1])
+@pytest.mark.parametrize("size", [0, -1, 1024 * MB + 1])
 def test_file_size_must_be_between_one_byte_and_ten_megabytes(size):
     with pytest.raises(ValidationError):
         contracts.UploadTokenInput.model_validate({"knowledge_id": 1, "file_size": size})
@@ -80,7 +80,7 @@ def test_binding_fields_are_required_and_checked(payload):
 
 
 def test_binding_accepts_root_and_folder_and_the_upper_size_limit():
-    assert OpenUploadTokenRequest.model_validate({"knowledge_id": 1, "file_size": 10 * MB}).parent_id is None
+    assert OpenUploadTokenRequest.model_validate({"knowledge_id": 1, "file_size": 1024 * MB}).parent_id is None
     assert contracts.UploadTokenInput.model_validate({"knowledge_id": 1, "parent_id": 7, "file_size": 1}).parent_id == 7
 
 
@@ -153,7 +153,7 @@ async def test_an_upload_credential_cannot_issue_another_one(monkeypatch, redis)
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("size", [0, 10 * MB + 1])
+@pytest.mark.parametrize("size", [0, 1024 * MB + 1])
 async def test_issue_rejects_out_of_range_sizes(monkeypatch, redis, size):
     with pytest.raises(HTTPException) as exc:
         await _issue(monkeypatch, redis, principal=_principal({READ, WRITE}),
