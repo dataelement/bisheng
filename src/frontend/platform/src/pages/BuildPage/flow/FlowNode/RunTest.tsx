@@ -204,7 +204,7 @@ export const RunTest = forwardRef((props, ref) => {
                 const key = item.key.split('.')
                 label = t(`node.${node.type}.${key[key.length - 1]}.label`)
             } else if (item.type === 'tool') {
-                label = toolMap[item.key]
+                label = toolMap[item.key] || item.key
             } else {
                 label = t(`node.${node.type}.${item.key}.label`)
             }
