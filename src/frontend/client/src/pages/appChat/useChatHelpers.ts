@@ -368,6 +368,8 @@ export default function useChatHelpers(flowLeaseId?: string | null) {
                         running: false,
                         inputDisabled: !!prev[chatId].error?.code,
                         inputForm: false,
+                        showUpload: Number(chatState?.flow?.flow_type) === FLOW_TYPES.ASSISTANT
+                            ? !prev[chatId].error?.code : prev[chatId].showUpload,
                         showStop: false
                     },
                 }
