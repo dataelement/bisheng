@@ -57,6 +57,7 @@ from bisheng.linsight.domain.services.skill_store import (
     BundleTooLargeError,
     SkillStore,
     compose_skill_md,
+    is_secret_file,
     pack_bundle_zip,
     parse_skill_md,
     render_skill_md,
@@ -212,11 +213,13 @@ class SkillService:
             return skill
 
         skill = await authorized()
-        bundle = await asyncio.to_thread(
-            lambda: pack_bundle_zip(
-                self._load_existing_bundle(tenant_id, skill.name, version, owner_user_id=skill.owner_user_id)
-            )
-        )
+
+        def pack() -> bytes:
+            files = self._load_existing_bundle(tenant_id, skill.name, version, owner_user_id=skill.owner_user_id)
+            # Credentials are for the platform's own executor; they never leave through an API.
+            return pack_bundle_zip({path: data for path, data in files.items() if not is_secret_file(path)})
+
+        bundle = await asyncio.to_thread(pack)
         await authorized()
         return bundle
 

@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 import bisheng.linsight.domain.models.linsight_skill as model_module
-from bisheng.common.errcode.linsight import SkillNotFoundError, SkillVersionConflictError
+from bisheng.common.errcode.linsight import SkillNotFoundError, SkillValidationError, SkillVersionConflictError
 from bisheng.core.context.tenant import bypass_tenant_filter, set_current_tenant_id
 from bisheng.linsight.domain.models.linsight_skill import LinsightSkill, LinsightSkillDao
 from bisheng.linsight.domain.services.personal_skill_service import PersonalSkillService
@@ -82,6 +82,19 @@ async def env(tmp_path, monkeypatch):
     tenant_filter._tenant_aware_tables = set()
     tenant_filter.register_tenant_filter_events()
     set_current_tenant_id(TENANT)
+    granted: set[int] = {USER}
+
+    async def use_actions(user, *, resource_ids, **kwargs):
+        return {str(item): {"visible"} for item in resource_ids} if user.user_id in granted else {}
+
+    monkeypatch.setattr(
+        "bisheng.permission.application.business_authorization.batch_check_business_actions", use_actions
+    )
+    monkeypatch.setattr("bisheng.utils.http_middleware._check_is_global_super", AsyncMock(return_value=False))
+    monkeypatch.setattr(
+        "bisheng.linsight.domain.services.user_skills.SkillAvailabilityRepository.disabled_ids",
+        AsyncMock(return_value=set()),
+    )
     store = SkillStore(root=tmp_path / "cache", minio=FakeMinioStorage())
     service = PersonalSkillService(
         store=store,
@@ -152,6 +165,22 @@ class TestPersonalSkillAccess:
         await _reject(OTHER, skill.id)
         await _reject(USER, 999)
         await _reject(USER, foreign.id)
+
+    async def test_enterprise_skill_needs_use_and_never_returns_secrets(self, env):
+        files = {SKILL_MD: _md("db", "口径", "查库"), "secrets/conn.json": b'{"password": "p"}'}
+        ref = env.store.write_bundle(TENANT, "db", files, owner_user_id=0)
+        skill = await _save(env, "db", 0, "口径", "查库")
+        for call in (
+            env.service.get(user_id=OTHER, skill_id=skill.id),
+            env.service.read_file(user_id=OTHER, skill_id=skill.id, path=SKILL_MD),
+        ):
+            with pytest.raises(SkillNotFoundError):
+                await call
+        for path in ("secrets/conn.json", "./secrets/conn.json", "secrets\\conn.json"):
+            with pytest.raises(ValueError):
+                env.store.read_text(TENANT, "db", ref.content_hash, path)
+            with pytest.raises(SkillValidationError):
+                await env.service.read_file(user_id=USER, skill_id=skill.id, path=path)
 
     async def test_owner_is_authorized_before_the_content_is_returned(self, env):
         skill = await _save(env, "pdf", USER, "个人正文", "个人报告")
