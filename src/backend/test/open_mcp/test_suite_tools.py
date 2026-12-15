@@ -146,10 +146,14 @@ async def test_restoring_does_not_consult_the_recycle_lock_check(monkeypatch):
     locked.assert_not_awaited()
 
 
-@pytest.mark.parametrize("name", ["   ", "a/b", "a\\b"])
+@pytest.mark.parametrize("name", ["   ", "a/b", "a\\b", ".", ".."])
 def test_folder_name_rejects_blank_and_path_separators(name):
     with pytest.raises(ValidationError):
         contracts.FolderCreateInput.model_validate({"knowledge_id": 1, "name": name})
+
+
+def test_folder_name_is_stripped():
+    assert contracts.FolderCreateInput.model_validate({"knowledge_id": 1, "name": "  采购合同 "}).name == "采购合同"
 
 
 def test_upload_token_tool_is_a_personal_write_tool_with_empty_input():

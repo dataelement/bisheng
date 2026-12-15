@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+
 from bisheng.bootstrap.open_api_knowledge import mark_existing_upload, max_file_id, reject_name_conflict
 from bisheng.utils import calc_data_sha256
 from bisheng.open_mcp import application
@@ -32,6 +34,11 @@ from bisheng.open_endpoints.domain.schemas.filelib import OpenFileMove, OpenSpac
 from bisheng.open_mcp.upload import prepared_upload
 
 
+def _file_sha256(path: str) -> str:
+    with open(path, "rb") as staged:
+        return calc_data_sha256(staged)
+
+
 async def knowledge_file_upload(arguments: KnowledgeFileUploadInput):
     async with application.knowledge_repositories() as repos:
         request = application.current_request()
@@ -42,9 +49,9 @@ async def knowledge_file_upload(arguments: KnowledgeFileUploadInput):
             doc_repo=repos.document,
             file_repo=repos.file,
         )
-        # 权限预检通过之后再取：被拒绝的上传不用白查一次库
-        max_id_before = await max_file_id()
         async with prepared_upload(arguments) as (path, file_name):
+            # 权限预检通过、文件落盘之后再取：缩小并发上传把已存在文件误判为新文件的窗口
+            max_id_before = await max_file_id()
             result = await application.upload_knowledge_file(
                 request=request,
                 command=arguments,
@@ -54,8 +61,7 @@ async def knowledge_file_upload(arguments: KnowledgeFileUploadInput):
                 doc_repo=repos.document,
                 file_repo=repos.file,
             )
-            with open(path, "rb") as staged:
-                content_hash = calc_data_sha256(staged)
+            content_hash = await asyncio.to_thread(_file_sha256, path)
             await reject_name_conflict(getattr(result, "id", None), max_id_before, content_hash)
     record = map_file_record_to_mcp(result)
     record.already_exists = mark_existing_upload({}, getattr(result, "id", None), max_id_before)["already_exists"]

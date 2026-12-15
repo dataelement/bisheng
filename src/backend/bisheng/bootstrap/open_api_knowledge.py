@@ -190,6 +190,7 @@ async def reject_name_conflict(returned_id, max_id_before: int, content_hash: st
     from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFileDao
 
     record = await KnowledgeFileDao.query_by_id(int(returned_id))
+    # 历史文件的 md5 可能为空，没有内容哈希可比，只能放行（与旧行为一致）
     if record is not None and record.md5 and record.md5 != content_hash:
         raise SpaceFileNameDuplicateError()
 
