@@ -40,6 +40,7 @@ import {
     getFileInputAccept,
     getMaxFileSizeBytesForFile,
     getMaxFileSizeMBForFile,
+    canBatchEditFileTags,
     isKnowledgeItemRetryable,
     isKnowledgeItemUnderReview,
     isKnowledgeItemUploading,
@@ -578,7 +579,7 @@ export function KnowledgeSpaceContent({
     }, [currentFolderId, space.id]);
 
     // File actions resolve lazily from one F048 my-permissions summary when the
-    // user opens that file's menu. UI state remains fail-closed while loading.
+    // user opens a menu, hovers an existing tag or selects files for a batch action.
     const checkedFileIdsRef = useRef<Set<string>>(new Set());
 
     // Drop lazily-cached grants when the listed files / folder change, so a re-opened
@@ -595,20 +596,20 @@ export function KnowledgeSpaceContent({
     // "⋯" menus could render complete with no follow-up requests. 3.0's file
     // listing carries no per-file permissions — it answers space-level actions in
     // bulk and resolves file-level ones on demand — so that path is gone and
-    // ensureFilePermissions below is the only one left. Worth revisiting if large
+    // ensureResourcePermissions below is the only one left. Worth revisiting if large
     // listings feel slow: the fix would be a backend `actions` field on the
     // listing, not a client-side prefetch of ids nothing returns.
-    const ensureFilePermissions = useCallback(
-        async (file: KnowledgeFile) => {
-            const id = String(file.id);
-            if (file.isCreating || !/^\d+$/.test(id)) return;
-            if (checkedFileIdsRef.current.has(id)) return; // already resolved for this file
-            checkedFileIdsRef.current.add(id);
+    const ensureResourcePermissions = useCallback(
+        async (id: string, resourceType: "folder" | "knowledge_file") => {
+            if (!/^\d+$/.test(id)) return;
+            const checked = checkedFileIdsRef.current;
+            if (checked.has(id)) return;
+            checked.add(id);
             setPendingFileIds((prev) => new Set(prev).add(id));
 
-            const resourceType = file.type === FileType.FOLDER ? "folder" : "knowledge_file";
             try {
-                const summary = await getMyResourcePermissions(resourceType, file.id);
+                const summary = await getMyResourcePermissions(resourceType, id);
+                if (checked !== checkedFileIdsRef.current) return;
                 const allowed = new Set(summary.actions);
                 const grant = (
                     action: string,
@@ -622,18 +623,26 @@ export function KnowledgeSpaceContent({
                 grant("rename", setRenameEntryIds);
                 grant("delete", setDeleteEntryIds);
             } catch {
-                checkedFileIdsRef.current.delete(id);
+                checked.delete(id);
             } finally {
-                setPendingFileIds((prev) => {
-                    if (!prev.has(id)) return prev;
-                    const next = new Set(prev);
-                    next.delete(id);
-                    return next;
-                });
+                if (checked === checkedFileIdsRef.current) {
+                    setPendingFileIds((prev) => {
+                        if (!prev.has(id)) return prev;
+                        const next = new Set(prev);
+                        next.delete(id);
+                        return next;
+                    });
+                }
             }
         },
         [],
     );
+
+    const ensureFilePermissions = useCallback((file: KnowledgeFile) => {
+        if (!file.isCreating) {
+            void ensureResourcePermissions(file.id, file.type === FileType.FOLDER ? "folder" : "knowledge_file");
+        }
+    }, [ensureResourcePermissions]);
 
     // Read max file size from env config (MB), fallback to default 200MB
     const bishengConfig = useRecoilValue(bishengConfState);
@@ -1392,6 +1401,25 @@ export function KnowledgeSpaceContent({
     const hasFailedFiles = reviewedSelectedList.some(isKnowledgeItemRetryable);
     const hasFoldersSelected = reviewedSelectedList.some(f => f.type === FileType.FOLDER);
     const selectionHasFile = reviewedSelectedList.some((f) => f.type !== FileType.FOLDER);
+    const canBatchTag = canBatchEditFileTags(reviewedSelectedList, renameEntryIds);
+
+    // Selection can bypass the per-file menu. Resolve only selected files, without
+    // firing one simultaneous request per row on select-all.
+    const selectedFileKey = hasFoldersSelected ? "" : reviewedSelectedList
+        .filter(file => !file.isCreating && /^\d+$/.test(file.id))
+        .map(file => file.id).join(",");
+    useEffect(() => {
+        if (!selectedFileKey) return;
+        let cancelled = false;
+        const checkSelection = async () => {
+            for (const id of selectedFileKey.split(",")) {
+                if (cancelled) break;
+                await ensureResourcePermissions(id, "knowledge_file");
+            }
+        };
+        void checkSelection();
+        return () => { cancelled = true; };
+    }, [selectedFileKey, permissionEntryProbeKey, ensureResourcePermissions]);
     // Batch move requires the matching move permission for every kind in the
     // selection: folders need move_folder, files need move_file (a role may
     // grant only one). Uploading placeholders no longer block the entry — the
@@ -1478,7 +1506,7 @@ export function KnowledgeSpaceContent({
             // A single selected file uses the single-file download (no zip); multiple → batch zip.
             onClick: () => (selectedFiles.size === 1 ? handleSingleDownload(Array.from(selectedFiles)[0]) : handleBatchDownload()),
         },
-        (isAdmin && !hasFoldersSelected) && { key: "tag", label: localize("com_knowledge.batch_add_tags"), Icon: Outlined.Tag, onClick: handleBatchTag },
+        canBatchTag && { key: "tag", label: localize("com_knowledge.batch_add_tags"), Icon: Outlined.Tag, onClick: handleBatchTag },
         (isAdmin && hasFailedFiles) && { key: "retry", label: localize("com_knowledge.retry"), Icon: Outlined.Refresh, onClick: handleBatchRetry },
         (versionManagementEnabled && canManageMembers && hasSimilarSelected) && { key: "similar", label: localize("com_knowledge.version.header_process_similar_label"), Icon: Outlined.FileSearch, onClick: handleProcessSimilar },
         canBatchMove && { key: "move", label: localize("com_knowledge.move"), Icon: Outlined.MoveToFolder, onClick: handleBatchMove },
@@ -1732,7 +1760,7 @@ export function KnowledgeSpaceContent({
                 canCreateFolder={canCreateFolder}
                 canUploadFile={canUploadFile}
                 selectedCount={selectedFiles.size}
-                hasFoldersSelected={hasFoldersSelected}
+                canBatchTag={canBatchTag}
                 hasFailedFiles={hasFailedFiles}
                 onClearSelection={() => setSelectedFiles(new Set())}
                 onBatchDownload={handleBatchDownload}
@@ -2050,6 +2078,7 @@ export function KnowledgeSpaceContent({
             {/* Edit Tags Modal */}
             <EditTagsModal
                 isOpen={!!editingTagsFileId || isBatchTagging}
+                canManageSpaceTags={canEditSpace}
                 onClose={handleCloseEditTags}
                 onSaved={handleTagsSaved}
                 spaceId={space.id}

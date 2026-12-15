@@ -27,6 +27,7 @@ interface EditTagsModalProps {
     /** Called after tags are saved successfully so parent can refresh */
     onSaved?: () => void;
     spaceId: string;
+    canManageSpaceTags: boolean;
     /** Single file edit — mutually exclusive with fileIds */
     fileId?: string | null;
     /** Batch mode: list of file IDs to append tags */
@@ -40,6 +41,7 @@ export function EditTagsModal({
     onClose,
     onSaved,
     spaceId,
+    canManageSpaceTags,
     fileId,
     fileIds,
     initialTagIds = [],
@@ -94,7 +96,7 @@ export function EditTagsModal({
     // and won't have re-rendered within the same handler.
     const commitInput = async (): Promise<{ ok: boolean; tagId?: number }> => {
         const trimmed = inputValue.trim();
-        if (!trimmed) return { ok: true };
+        if (!canManageSpaceTags || !trimmed) return { ok: true };
 
         if (getFullWidthLength(trimmed) > 8) {
             showToast({ message: localize("com_knowledge.tags_char_limit_exceeded"), status: "warning" });
@@ -184,7 +186,7 @@ export function EditTagsModal({
     };
 
     const handleDeleteSpaceTag = async (tag: SpaceTag) => {
-        if (deletingTagId !== null) return;
+        if (!canManageSpaceTags || deletingTagId !== null) return;
         setDeletingTagId(tag.id);
         try {
             await deleteSpaceTagApi(spaceId, tag.id);
@@ -238,7 +240,7 @@ export function EditTagsModal({
                 <div className="flex flex-1 flex-col gap-4 px-5 py-3 max-md:px-4 max-md:py-4">
                     {/* Tags Input Box */}
                     <div
-                        className="relative flex min-h-8 cursor-text flex-wrap items-center gap-1 rounded-lg border border-border-base bg-white px-3 py-[5px] pr-[40px] transition-[border-color,box-shadow] focus-within:border-[#ddd] focus-within:shadow-[0_0_0_2px_#f1f5f9]"
+                        className={`relative flex min-h-8 flex-wrap items-center gap-1 rounded-lg border border-border-base bg-white px-3 py-[5px] pr-[40px] transition-[border-color,box-shadow] focus-within:border-[#ddd] focus-within:shadow-[0_0_0_2px_#f1f5f9] ${canManageSpaceTags ? "cursor-text" : ""}`}
                         onClick={() => document.getElementById("tag-input")?.focus()}
                     >
                         {selectedTags.map((tag) => (
@@ -258,21 +260,22 @@ export function EditTagsModal({
                                 </button>
                             </span>
                         ))}
-                        <input
-                            id="tag-input"
-                            type="text"
-                            autoComplete="off"
-                            value={inputValue}
-                            onChange={(e) => setInputValue(e.target.value)}
-                            onKeyDown={handleKeyDown}
-                            placeholder={
-                                selectedTags.length === 0 && !inputValue
-                                    ? localize("com_knowledge.input_tags_placeholder")
-                                    : ""
-                            }
-                            className="flex-1 min-w-[120px] bg-transparent outline-none text-sm leading-[22px] text-text-1 placeholder-text-3 min-h-[22px]"
-                        // maxLength={8}
-                        />
+                        {canManageSpaceTags && (
+                            <input
+                                id="tag-input"
+                                type="text"
+                                autoComplete="off"
+                                value={inputValue}
+                                onChange={(e) => setInputValue(e.target.value)}
+                                onKeyDown={handleKeyDown}
+                                placeholder={
+                                    selectedTags.length === 0 && !inputValue
+                                        ? localize("com_knowledge.input_tags_placeholder")
+                                        : ""
+                                }
+                                className="flex-1 min-w-[120px] bg-transparent outline-none text-sm leading-[22px] text-text-1 placeholder-text-3 min-h-[22px]"
+                            />
+                        )}
                         <span className="absolute right-3 top-0 flex h-full items-center text-[14px] leading-[22px] text-text-3">
                             {selectedTagIds.size}/10
                         </span>
@@ -300,18 +303,20 @@ export function EditTagsModal({
                                     >
                                         {tag.name}
                                         {/* Trash reveals on hover so resting pills stay clean per design. */}
-                                        <button
-                                            type="button"
-                                            className="hidden group-hover:flex items-center justify-center text-text-3 hover:text-[#f53f3f] disabled:cursor-not-allowed disabled:text-text-4"
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                void handleDeleteSpaceTag(tag);
-                                            }}
-                                            disabled={deletingTagId === tag.id}
-                                            title={localize("com_knowledge.delete")}
-                                        >
-                                            <Trash2 className="size-3" />
-                                        </button>
+                                        {canManageSpaceTags && (
+                                            <button
+                                                type="button"
+                                                className="hidden group-hover:flex items-center justify-center text-text-3 hover:text-[#f53f3f] disabled:cursor-not-allowed disabled:text-text-4"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    void handleDeleteSpaceTag(tag);
+                                                }}
+                                                disabled={deletingTagId === tag.id}
+                                                title={localize("com_knowledge.delete")}
+                                            >
+                                                <Trash2 className="size-3" />
+                                            </button>
+                                        )}
                                     </span>
                                 );
                             })}
