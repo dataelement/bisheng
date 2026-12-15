@@ -24,7 +24,7 @@ from bisheng.database.models.audit_log import AuditLog
 from bisheng.open_api.domain.context import get_current_open_api_principal
 from bisheng.open_api.domain.services.call_audit_service import open_api_call_audit_service
 from bisheng.open_mcp.auth import MCP_PATH, OpenMcpTransportAuth, get_current_mcp_scope
-from bisheng.open_mcp.registry import TOOL_REGISTRY, list_tools_for
+from bisheng.open_mcp.registry import SERVER_INSTRUCTIONS, TOOL_REGISTRY, list_tools_for
 from bisheng.open_mcp.result import error_result, error_result_from_exception, success_result
 from bisheng.open_mcp.tools import execute_tool
 from bisheng.open_mcp.upload import McpUploadError
@@ -65,7 +65,7 @@ class OpenMcpRuntime:
 
 
 def create_open_mcp_runtime() -> OpenMcpRuntime:
-    server = Server("bisheng-open-mcp")
+    server = Server("bisheng-open-mcp", instructions=SERVER_INSTRUCTIONS)
 
     @server.list_tools()
     async def list_tools() -> list[types.Tool]:
