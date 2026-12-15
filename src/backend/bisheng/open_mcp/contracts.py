@@ -484,9 +484,11 @@ class FolderCreateInput(McpContract):
         stripped = value.strip()
         if not stripped:
             raise ValueError("folder name must not be blank")
+        if stripped in {".", ".."}:
+            raise ValueError("folder name must not be '.' or '..'")
         if "/" in stripped or "\\" in stripped:
             raise ValueError("folder name must not contain path separators (slash or backslash)")
-        return value
+        return stripped
 
 
 class UploadTokenInput(McpContract):
