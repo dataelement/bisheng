@@ -76,7 +76,7 @@ def sanitize_problem_report(body: dict, *, user_id, tenant_id, report_id: str) -
 
 
 class ProblemLogBucket:
-    async def put_if_absent(self, name: str, payload: bytes) -> None:
+    async def put(self, name: str, payload: bytes) -> None:
         raise NotImplementedError
 
     async def get(self, name: str) -> bytes | None:
@@ -87,11 +87,11 @@ class MinioProblemLogBucket(ProblemLogBucket):
     def __init__(self, storage):
         self.storage = storage
 
-    async def put_if_absent(self, name: str, payload: bytes) -> None:
-        await self.storage.put_object_if_absent(
+    async def put(self, name: str, payload: bytes) -> None:
+        await self.storage.put_object(
             bucket_name=self.storage.tmp_bucket,
             object_name=name,
-            payload=payload,
+            file=payload,
             content_type="application/json",
         )
 
@@ -115,7 +115,7 @@ async def problem_log_bucket(request: Request) -> ProblemLogBucket:
 
 async def save_problem_report(bucket: ProblemLogBucket, report_id: str, payload: dict) -> str:
     name = problem_object_name(report_id, payload["tenantId"])
-    await bucket.put_if_absent(name, json.dumps(payload, ensure_ascii=False).encode())
+    await bucket.put(name, json.dumps(payload, ensure_ascii=False).encode())
     return report_id
 
 
