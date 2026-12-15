@@ -249,7 +249,7 @@ export function ActionLevelBoard({
                               <>
                                 <p className="font-medium">{name}</p>
                                 {action.code === "manage_permission" && <p>{t("actionLevel.managePermissionHint")}</p>}
-                                <p>{t("actionLevel.appliesTo")} · {appliesTo}</p>
+                                <p>{t("actionLevel.appliesTo")}{appliesTo}</p>
                                 {unassigned && <p>{t("actionLevel.assignLevelHint")}</p>}
                               </>
                             }
