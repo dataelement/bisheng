@@ -68,7 +68,8 @@ scope、租户、数据范围和资源权限判定。`tools/list` 只返回当�
 
 - `file_move` 的 `items[]` 为 `{id, type}`，`type` 是 `file` 或 `folder`，每次最多 50 项；`target_space_id` 省略时在原空间内移动，`target_folder_id` 省略表示空间根目录。逐项返回 `decision`：`direct` 已移动、`pending` 待审批、`queued` 已受理、`invalid` 失败。
 - `file_tags_set` 是整体替换，不是追加，最多 10 个且不重复；文件必须解析完成才能打标签，否则返回 18074。标签名称在空间内唯一，同名标签已存在时 `tag_create` 返回业务错误 18050，调用方取已有标签的 ID 即可。
-- `file_upload` 对内容相同的文件不会新建，而是返回已有文件，此时输出里 `already_exists=true`。
+- 知识空间上传命中同名或相同内容时，`file_upload` 返回原文件和 `upload_outcome=confirmation_required`。立即停止，展示 `confirmation_prompt`，等待用户明确选择「取消 / 替换」。禁止自行移动、重命名或重试。
+- 用户选择后用相同身份、原 `knowledge_id` 和 `parent_id` 再调用上传工具，传回 `confirmation_token` 和 `decision=cancel` 或 `replace`，不再传文件。确认有效期 15 分钟。取消保留原件，替换沿用页面操作，原件更新到上传目录。
 
 
 完整的字段类型、枚举、默认值、上限和 `inputSchema` / `outputSchema` 由
@@ -106,7 +107,7 @@ scope、租户、数据范围和资源权限判定。`tools/list` 只返回当�
 | `tags` | 文件关联的结构化标签列表 `TagItem[]`；不是标签名称数组 |
 | `has_failed_files/has_abnormal_files` | 文件夹后代异常汇总；后者是知识空间创建者可见的提示，文件条目不适用 |
 | `delete_status` | 仅知识空间条目：`pending` 删除申请审批中，`deleting` 删除正在处理，正常条目为 `null` |
-| `already_exists` | 仅上传结果：为 `true` 表示空间里已有内容相同的文件，本次没有新建 |
+| `already_exists` | 仅上传结果：为 `true` 表示已有同名或同内容文件，本次没有新建，按 upload_outcome 判断处理结果 |
 | `approval_* / is_pending_approval` | 部门知识空间上传审批信息；无需审批的资源不适用 |
 | `version_no/is_multi_version/has_similar` | 文件多版本和相似文件状态；文件夹不适用 |
 

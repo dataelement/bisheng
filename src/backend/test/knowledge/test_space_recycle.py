@@ -179,8 +179,8 @@ async def test_space_purge_removes_live_and_recycled_document_versions(monkeypat
         await engine.dispose()
 
 
-@pytest.mark.asyncio
-async def test_recycle_lifecycle_keeps_file_bytes_and_authorizes_current_delete(monkeypatch):
+@pytest.fixture
+async def recycle_space(monkeypatch):
     from contextlib import asynccontextmanager
 
     from sqlalchemy.ext.asyncio import create_async_engine
@@ -245,42 +245,83 @@ async def test_recycle_lifecycle_keeps_file_bytes_and_authorizes_current_delete(
 
         owner = Owner()
         service = services.KnowledgeSpaceRecycleService(owner)
-        assert (await service.trash(8, [42]))["items"][0]["decision"] == "direct"
-        assert await repo.hidden_ids(1, [8]) == {42}
-        assert await repo.pending_ids(1, 8) == [42]
-        page = await service.list_items(8)
-        listed = page["data"][0]
-        assert listed["status"] == "trashed"
-        assert listed["restore_block_reason"] == "original_parent_missing"
-        assert listed["expire_time"] - listed["delete_time"] == timedelta(days=30)
-        assert listed["delete_time"] <= page["server_time"] < listed["expire_time"]
-        assert page["server_time"].tzinfo is UTC
-        assert (await service.restore(8, [42]))["items"][0]["reason"] == "original_parent_missing"
-        async with session_factory() as session:
-            file = await session.get(KnowledgeFile, 42)
-            assert (file.file_size, file.user_id, file.status) == (100, 15, 2)
-        owner.may_delete = False
-        assert await service.list_items(8, access_only=True) == {"allowed": False}
-        assert (await service.purge(8, [42]))["items"][0]["decision"] == "invalid"
-        assert len(dispatched) == 1
-        owner.may_delete = True
-        async with session_factory() as session:
-            session.add(KnowledgeFile(id=37, knowledge_id=8, tenant_id=1, file_type=0, file_name="Original folder"))
-            await session.commit()
-        assert (await service.restore(8, [42]))["items"][0]["decision"] == "queued"
-        async with session_factory() as session:
-            state = await session.get(KnowledgeSpaceRecycleIndexState, (1, 42))
-            assert (state.version, state.desired_hidden) == (2, False)
-            state.applied_version = state.version
-            await session.commit()
-        assert await repo.pending_ids(1, 8) == [42]
-        assert await repo.hidden_ids(1, [8]) == {42}
-        await worker._finish_restore(1, 8, dispatched[-1][1])
-        assert await repo.pending_ids(1, 8) == []
-        assert await repo.hidden_ids(1, [8]) == set()
+        yield service, session_factory, owner, dispatched
     finally:
         current_tenant_id.reset(token)
         await engine.dispose()
+
+
+async def test_recycle_lifecycle_keeps_file_bytes_and_authorizes_current_delete(recycle_space):
+    from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFile
+    from bisheng.knowledge.domain.models.knowledge_space_recycle import KnowledgeSpaceRecycleIndexState
+    from bisheng.knowledge.domain.repositories import knowledge_space_recycle_repository as repo
+    from bisheng.knowledge.domain.services import knowledge_space_recycle_worker as worker
+
+    service, session_factory, owner, dispatched = recycle_space
+    assert (await service.trash(8, [42]))["items"][0]["decision"] == "direct"
+    assert await repo.hidden_ids(1, [8]) == {42}
+    assert await repo.pending_ids(1, 8) == [42]
+    page = await service.list_items(8)
+    listed = page["data"][0]
+    assert listed["status"] == "trashed"
+    assert listed["restore_block_reason"] == "original_parent_missing"
+    assert listed["expire_time"] - listed["delete_time"] == timedelta(days=30)
+    assert listed["delete_time"] <= page["server_time"] < listed["expire_time"]
+    assert page["server_time"].tzinfo is UTC
+    assert (await service.restore(8, [42]))["items"][0]["reason"] == "original_parent_missing"
+    async with session_factory() as session:
+        file = await session.get(KnowledgeFile, 42)
+        assert (file.file_size, file.user_id, file.status) == (100, 15, 2)
+    owner.may_delete = False
+    assert await service.list_items(8, access_only=True) == {"allowed": False}
+    assert (await service.purge(8, [42]))["items"][0]["decision"] == "invalid"
+    assert len(dispatched) == 1
+    owner.may_delete = True
+    async with session_factory() as session:
+        session.add(KnowledgeFile(id=37, knowledge_id=8, tenant_id=1, file_type=0, file_name="Original folder"))
+        await session.commit()
+    assert (await service.restore(8, [42]))["items"][0]["decision"] == "queued"
+    async with session_factory() as session:
+        state = await session.get(KnowledgeSpaceRecycleIndexState, (1, 42))
+        assert (state.version, state.desired_hidden) == (2, False)
+        state.applied_version = state.version
+        await session.commit()
+    assert await repo.pending_ids(1, 8) == [42]
+    assert await repo.hidden_ids(1, [8]) == {42}
+    await worker._finish_restore(1, 8, dispatched[-1][1])
+    assert await repo.pending_ids(1, 8) == []
+    assert await repo.hidden_ids(1, [8]) == set()
+
+
+async def test_folder_size_includes_only_files_in_this_entry_and_sorts_legacy_rows(recycle_space):
+    from sqlmodel import select
+
+    from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFile
+    from bisheng.knowledge.domain.models.knowledge_space_recycle import KnowledgeSpaceRecycleEntry as Entry
+
+    service, session_factory, _, _ = recycle_space
+    async with session_factory() as session:
+        for identifier, kind, path, size in [
+            (37, 0, "", None), (38, 0, "/37", 999), (39, 1, "/37/38", 120),
+            (40, 1, "/37", 30), (41, 0, "", None),
+        ]:
+            session.add(KnowledgeFile(id=identifier, knowledge_id=8, tenant_id=1, file_type=kind,
+                                      file_name=str(identifier), file_level_path=path, file_size=size, status=2))
+        await session.commit()
+    # File 42 (100 bytes) was removed separately before its parent.
+    for identifier in (42, 37, 41):
+        assert (await service.trash(8, [identifier]))["items"][0]["decision"] == "direct"
+    async with session_factory() as session:
+        folder = (await session.exec(select(Entry).where(Entry.resource_id == 37))).one()
+        assert folder.file_size == 150
+        folder.file_size = 0  # Existing entries created before the fix.
+        await session.commit()
+    page = await service.list_items(8)
+    assert {item["resource_id"]: item["file_size"] for item in page["data"]} == {37: 150, 42: 100, 41: 0}
+    first = await service.list_items(8, sort_by="file_size", page_size=1)
+    assert first["data"][0]["resource_id"] == 37
+    rest = await service.list_items(8, sort_by="file_size", cursor=first["next_cursor"])
+    assert [item["resource_id"] for item in rest["data"]] == [42, 41]
 
 
 @pytest.mark.parametrize("name,digest", [("old.txt", "new"), ("new.txt", "old"), ("old.txt", "old")])
