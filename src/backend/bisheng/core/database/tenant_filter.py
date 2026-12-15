@@ -46,6 +46,7 @@ _TENANT_AWARE_MODEL_MODULES = (
     "bisheng.dsh.domain.models.local_session",
     "bisheng.dsh.domain.models.mobile_session",
     "bisheng.dsh.domain.models.model_audit_conversation",
+    "bisheng.dsh.domain.models.model_audit_setting",
     "bisheng.dsh.domain.models.model_audit_feedback",
     "bisheng.dsh.domain.models.model_audit_title",
     "bisheng.dsh.domain.models.model_audit_tree",

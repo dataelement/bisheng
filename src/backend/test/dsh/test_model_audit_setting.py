@@ -61,18 +61,18 @@ def test_off_default_atomic_changes_idempotency_and_tenant_isolation():
 
 
 async def test_failed_and_timed_out_mode_reads_are_off_without_stale_cache():
-    async def fail():
+    async def fail(user_id):
         raise OSError("synthetic unavailable")
 
     service = DshModelAuditSettingService(fail, timeout_seconds=0.01)
-    assert (await service.read_effective()).mode == "OFF"
-    assert (await service.read_effective()).read_failed
+    assert (await service.read_effective(20)).mode == "OFF"
+    assert (await service.read_effective(20)).read_failed
 
-    async def wait():
+    async def wait(user_id):
         await asyncio.sleep(1)
 
     service = DshModelAuditSettingService(wait, timeout_seconds=0.01)
-    assert (await service.read_effective()).mode == "OFF"
+    assert (await service.read_effective(20)).mode == "OFF"
 
 
 async def test_returned_mode_snapshot_is_independent_of_later_changes():
@@ -80,14 +80,14 @@ async def test_returned_mode_snapshot_is_independent_of_later_changes():
 
     current = ["CONTENT"]
 
-    async def read():
+    async def read(user_id):
         return AuditModeSnapshot(mode=current[0])
 
     service = DshModelAuditSettingService(read, timeout_seconds=0.01)
-    first = await service.read_effective()
+    first = await service.read_effective(20)
     current[0] = "OFF"
     assert first.mode == "CONTENT"
-    assert (await service.read_effective()).mode == "OFF"
+    assert (await service.read_effective(20)).mode == "OFF"
 
 
 async def test_admin_reader_reuses_scope_and_only_instance_admin_can_write():

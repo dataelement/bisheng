@@ -76,7 +76,7 @@ async def test_production_mode_failure_creates_only_minimal_diagnostic(monkeypat
         monkeypatch.setattr(composition, "repository_scope", harness.scope)
         runtime = ModelAuditRuntime(DshSettings(), AsyncMock())
 
-        async def unavailable():
+        async def unavailable(user_id):
             raise TimeoutError("synthetic")
 
         runtime.modes.read_snapshot = unavailable

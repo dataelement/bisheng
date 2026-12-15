@@ -20,7 +20,8 @@ def _same(row, command) -> bool:
 class DshModelAuditFeedbackRepository(DshModelAuditSettingRepository):
     def apply_feedback(self, user_id, command):
         tenant = require_tenant()
-        mode = self.lock_retention()
+        self.lock_retention()
+        mode = self.read_effective(user_id)
         key = conversation_key(tenant, user_id, command.conversation_id)
         statement = select(Request.conversation_id).where(
             Request.tenant_id == tenant, Request.user_id == user_id, Request.conversation_key == key
