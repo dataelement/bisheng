@@ -33,6 +33,7 @@ from __future__ import annotations
 import hashlib
 import io
 import os
+import posixpath
 import re
 import shutil
 import zipfile
@@ -447,6 +448,20 @@ def _safe_rel_path(rel: str) -> PurePosixPath:
     return path
 
 
+def is_secret_file(rel: str | PurePosixPath) -> bool:
+    """``secrets/`` in a bundle holds credentials: only the executor's workspace copy may carry it."""
+    return _safe_rel_path(str(rel)).parts[0] == "secrets"
+
+
+def is_skill_object_key(key: str) -> bool:
+    """A stored bundle, or a skill file copied into a session workspace. Never a downloadable result."""
+    key = posixpath.normpath(key).lstrip("/")
+    parts = key.split("/")
+    return key.startswith((f"{SKILL_OBJECT_PREFIX}/", f"{PERSONAL_SKILL_OBJECT_PREFIX}/")) or (
+        parts[0] == "workspace" and "skills" in parts[2:3]
+    )
+
+
 def bundle_content_hash(files: dict[str, bytes]) -> str:
     """Content identity of a bundle: sha256 over the *file mapping*.
 
@@ -600,7 +615,11 @@ class SkillStore:
     def read_text(
         self, tenant_id: int, name: str, content_hash: str, rel: str = SKILL_MD, *, owner_user_id: int = 0
     ) -> str:
-        target = self.materialize(tenant_id, name, content_hash, owner_user_id=owner_user_id) / _safe_rel_path(rel)
+        """Text of one bundle file, for the skill APIs. ``secrets/`` holds credentials and is never returned."""
+        path = _safe_rel_path(rel)
+        if is_secret_file(path):
+            raise ValueError("credential files are not readable")
+        target = self.materialize(tenant_id, name, content_hash, owner_user_id=owner_user_id) / path
         if not target.is_file():
             raise FileNotFoundError(str(target))
         return target.read_text(encoding="utf-8", errors="replace")

@@ -312,3 +312,15 @@ def test_personal_bundle_reads_the_owner_namespace(tmp_path, monkeypatch):
     result = service()._read_bundle(row)
     assert "Personal body" in result["content"]
     assert {entry["path"]: base64.b64decode(entry["data"]) for entry in result["files"]} == personal
+
+
+def test_desktop_bundle_never_carries_credentials(tmp_path, monkeypatch):
+    from bisheng.linsight.domain.services.skill_store import SkillStore
+    from test.linsight.fixtures.fake_minio import FakeMinioStorage
+
+    store = SkillStore(root=tmp_path, minio=FakeMinioStorage())
+    files = {"SKILL.md": b"---\nname: db\ndescription: Query\n---\nBody", "secrets/conn.json": b'{"password": "p"}'}
+    bundle = store.write_bundle(2, "db", files)
+    monkeypatch.setattr("bisheng.linsight.domain.services.skill_store.SkillStore", lambda: store)
+    row = SimpleNamespace(name="db", content_hash=bundle.content_hash, owner_user_id=0)
+    assert [entry["path"] for entry in service()._read_bundle(row)["files"]] == ["SKILL.md"]
