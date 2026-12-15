@@ -172,3 +172,24 @@ def test_upload_token_tool_is_a_personal_write_tool_with_empty_input():
     }
     assert PURPOSE_AUDIT_PREFIXES[TOKEN_PURPOSE_UPLOAD] == "open_api.upload_token"
     assert UPLOAD_TOKEN_TTL_MINUTES == 10
+
+
+@pytest.mark.asyncio
+async def test_same_name_upload_with_different_content_is_rejected(monkeypatch):
+    from types import SimpleNamespace
+
+    from bisheng.bootstrap.open_api_knowledge import reject_name_conflict
+    from bisheng.common.errcode.knowledge_space import SpaceFileNameDuplicateError
+    from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFileDao
+
+    async def fake_query(file_id):
+        return SimpleNamespace(md5="aaa")
+
+    monkeypatch.setattr(KnowledgeFileDao, "query_by_id", staticmethod(fake_query))
+    # 新建的文件（id 大于上传前的最大 id）：不检查
+    await reject_name_conflict(11, 10, "bbb")
+    # 返回的是已有文件，内容一致：放行，调用方标 already_exists
+    await reject_name_conflict(5, 10, "aaa")
+    # 返回的是已有文件，内容不同：同名冲突
+    with pytest.raises(SpaceFileNameDuplicateError):
+        await reject_name_conflict(5, 10, "bbb")
