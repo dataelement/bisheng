@@ -172,6 +172,28 @@ def mark_existing_upload(payload: dict, returned_id, max_id_before: int) -> dict
     return payload
 
 
+async def reject_name_conflict(returned_id, max_id_before: int, content_hash: str | None) -> None:
+    """A same-name upload with different content must fail, like the web UI does.
+
+    The space upload path returns the already existing record when the name matches, even if the new
+    content differs, so the new content would be dropped without any signal. When the returned file is an
+    existing one and its content hash differs from what was just uploaded, raise 18023 (name already
+    exists) instead of reporting success.
+    """
+    try:
+        existing = int(returned_id) <= int(max_id_before)
+    except (TypeError, ValueError):
+        return
+    if not existing or not content_hash:
+        return
+    from bisheng.common.errcode.knowledge_space import SpaceFileNameDuplicateError
+    from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFileDao
+
+    record = await KnowledgeFileDao.query_by_id(int(returned_id))
+    if record is not None and record.md5 and record.md5 != content_hash:
+        raise SpaceFileNameDuplicateError()
+
+
 async def issue_upload_token() -> dict:
     """Issue a 10-minute token so the assistant can upload one large file with curl.
 
