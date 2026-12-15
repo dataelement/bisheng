@@ -471,17 +471,23 @@ class KnowledgeFileDao(KnowledgeFileBase):
             await session.exec(statement)
             await session.commit()
 
+    @staticmethod
+    def _upload_candidates(knowledge_id: int, md5_: str | None, file_name: str | None):
+        from bisheng.knowledge.domain.repositories.knowledge_space_recycle_repository import hidden_file_predicate
+
+        sql = select(KnowledgeFile).where(KnowledgeFile.knowledge_id == knowledge_id)
+        if not md5_ and not file_name:
+            # The copy worker requests the full inventory without a deduplication key.
+            return sql
+        sql = sql.where(~hidden_file_predicate())
+        if md5_ and file_name:
+            return sql.where(or_(KnowledgeFile.md5 == md5_, KnowledgeFile.file_name == file_name))
+        return sql.where(KnowledgeFile.md5 == md5_ if md5_ else KnowledgeFile.file_name == file_name)
+
     @classmethod
     def get_file_by_condition(cls, knowledge_id: int, md5_: str | None = None, file_name: str | None = None):
         with get_sync_db_session() as session:
-            sql = select(KnowledgeFile).where(KnowledgeFile.knowledge_id == knowledge_id)
-            if md5_ and file_name:
-                sql = sql.where(or_(KnowledgeFile.md5 == md5_, KnowledgeFile.file_name == file_name))
-            elif md5_:
-                sql = sql.where(KnowledgeFile.md5 == md5_)
-            elif file_name:
-                sql = sql.where(KnowledgeFile.file_name == file_name)
-            return session.exec(sql).all()
+            return session.exec(cls._upload_candidates(knowledge_id, md5_, file_name)).all()
 
     @classmethod
     async def get_repeat_file(cls, knowledge_id: int, md5_: str | None = None, file_name: str | None = None):
@@ -506,20 +512,9 @@ class KnowledgeFileDao(KnowledgeFileBase):
             KnowledgeDocumentVersion.knowledge_file_id == KnowledgeFile.id
         )
 
-        sql = select(KnowledgeFile).where(KnowledgeFile.knowledge_id == knowledge_id)
-        sql = sql.where(
-            or_(
-                ~exists(any_version),  # legacy file outside the version system
-                exists(primary_version),  # current primary of its chain
-            )
+        sql = cls._upload_candidates(knowledge_id, md5_, file_name).where(
+            or_(~exists(any_version), exists(primary_version))
         )
-
-        if md5_ and file_name:
-            sql = sql.where(or_(KnowledgeFile.md5 == md5_, KnowledgeFile.file_name == file_name))
-        elif md5_:
-            sql = sql.where(KnowledgeFile.md5 == md5_)
-        elif file_name:
-            sql = sql.where(KnowledgeFile.file_name == file_name)
         async with get_async_db_session() as session:
             result = await session.exec(sql)
             return result.first()

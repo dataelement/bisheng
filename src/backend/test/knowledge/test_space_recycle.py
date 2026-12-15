@@ -281,3 +281,54 @@ async def test_recycle_lifecycle_keeps_file_bytes_and_authorizes_current_delete(
     finally:
         current_tenant_id.reset(token)
         await engine.dispose()
+
+
+@pytest.mark.parametrize("name,digest", [("old.txt", "new"), ("new.txt", "old"), ("old.txt", "old")])
+async def test_upload_dedup_ignores_recycled_files_only(monkeypatch, name, digest):
+    from contextlib import nullcontext
+
+    from sqlalchemy.ext.asyncio import create_async_engine
+    from sqlmodel.ext.asyncio.session import AsyncSession
+
+    from bisheng.knowledge.domain.models import knowledge_file as files
+    from bisheng.knowledge.domain.models.knowledge_document_version import KnowledgeDocumentVersion
+    from bisheng.knowledge.domain.repositories import knowledge_space_recycle_repository as recycle
+    from bisheng.knowledge.domain.repositories.knowledge_space_mutation_repository import (
+        KnowledgeSpaceMutationRepository,
+    )
+
+    engine = create_async_engine("sqlite+aiosqlite://")
+    try:
+        async with engine.begin() as connection:
+            for model in (files.KnowledgeFile, KnowledgeDocumentVersion, recycle.Entry, recycle.Member):
+                await connection.run_sync(model.__table__.create)
+        async with AsyncSession(engine) as session, session.begin():
+            monkeypatch.setattr(files, "get_async_db_session", lambda: nullcontext(session))
+            repo = KnowledgeSpaceMutationRepository(session)
+            entry = recycle.Entry(id=1, tenant_id=1, space_id=8, resource_id=42, file_type=1,
+                                  file_name="old.txt", deleter_id=19, operation_key="file:42",
+                                  state="trashed", created_at=datetime.now(UTC))
+            session.add_all([
+                files.KnowledgeFile(id=42, tenant_id=1, knowledge_id=8, file_name="old.txt", md5="old"),
+                entry,
+                recycle.Member(tenant_id=1, space_id=8, resource_id=42, file_type=1, entry_id=1),
+            ])
+
+            def sync_matches(sync_session):
+                monkeypatch.setattr(files, "get_sync_db_session", lambda: nullcontext(sync_session))
+                return files.KnowledgeFileDao.get_file_by_condition(8, md5_=digest, file_name=name)
+
+            async def check(expected):
+                await session.flush()
+                assert [row.id for row in await session.run_sync(sync_matches)] == expected
+                preview = await files.KnowledgeFileDao.get_repeat_file(8, md5_=digest, file_name=name)
+                formal = await repo.find_duplicate_file(tenant_id=1, space_id=8, file_name=name, content_hash=digest)
+                for row in (preview, formal):
+                    assert ([row.id] if row else []) == expected
+
+            await check([])
+            session.add(files.KnowledgeFile(id=43, tenant_id=1, knowledge_id=8, file_name=name, md5=digest))
+            await check([43])
+            assert await recycle.restore_name_conflicts(session, 1, entry, None) == (name == "old.txt")
+    finally:
+        await engine.dispose()

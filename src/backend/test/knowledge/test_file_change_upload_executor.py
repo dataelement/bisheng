@@ -34,6 +34,11 @@ from bisheng.knowledge.domain.models.knowledge_space_file_change_request import 
     KnowledgeSpaceFileChangeRequest,
     KnowledgeSpaceFileChangeResourceType,
 )
+from bisheng.knowledge.domain.models.knowledge_space_recycle import (
+    KnowledgeSpaceRecycleEntry,
+    KnowledgeSpaceRecycleMember,
+    RecycleState,
+)
 from bisheng.knowledge.domain.models.knowledge_space_upload_stage import (
     KnowledgeSpaceUploadStage,
     KnowledgeSpaceUploadStageState,
@@ -58,6 +63,8 @@ async def upload_engine():
     )
     tables = [
         KnowledgeSpaceUploadStage.__table__,
+        KnowledgeSpaceRecycleEntry.__table__,
+        KnowledgeSpaceRecycleMember.__table__,
         Knowledge.__table__,
         KnowledgeSpaceFileChangeRequest.__table__,
         KnowledgeFile.__table__,
@@ -262,6 +269,27 @@ async def test_formal_file_document_version_request_link_and_steps_commit_before
         (UploadExecutionStepCode.FGA, f"f046:{request_id}:upload.fga"),
         (UploadExecutionStepCode.PARSE, f"f046:{request_id}:upload.parse"),
     ]
+
+
+async def test_approved_reupload_creates_new_file_and_preserves_recycled_original(upload_engine):
+    set_current_tenant_id(42)
+    request_id, _ = await _seed_upload_bundle(upload_engine)
+    async with AsyncSession(upload_engine) as session, session.begin():
+        session.add_all([
+            KnowledgeFile(id=50, tenant_id=42, knowledge_id=8, file_name="quarterly.pdf", md5="sha256-content"),
+            KnowledgeSpaceRecycleEntry(
+                id=1, tenant_id=42, space_id=8, resource_id=50, file_type=1, file_name="quarterly.pdf",
+                deleter_id=7, operation_key="file:50", state=RecycleState.TRASHED, created_at=datetime.now(UTC),
+            ),
+            KnowledgeSpaceRecycleMember(tenant_id=42, space_id=8, resource_id=50, file_type=1, entry_id=1),
+        ])
+
+    await _executor(upload_engine, _SideEffects(upload_engine)).execute(request_id=request_id)
+    request, = await _rows(upload_engine, KnowledgeSpaceFileChangeRequest)
+    assert request.executed_resource_id != 50
+    assert {row.id for row in await _rows(upload_engine, KnowledgeFile)} == {50, request.executed_resource_id}
+    member, = await _rows(upload_engine, KnowledgeSpaceRecycleMember)
+    assert member.resource_id == 50
 
 
 async def test_upload_revalidation_finishes_before_space_and_stage_locks(upload_engine, monkeypatch):
