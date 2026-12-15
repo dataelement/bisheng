@@ -72,6 +72,14 @@ async def request_confirmation(service, command, staged, incoming_name):
     return record
 
 
+async def discard_confirmation(command, record):
+    """Drop a pending decision that its caller can never redeem (one-time upload credentials)."""
+    prefix = _prefix(command.knowledge_id, command.parent_id)
+    cache = await get_redis_client()
+    await cache.adelete(prefix + record["confirmation_token"])
+    await cache.adelete(prefix + f"move:{record['id']}")
+
+
 async def resolve_confirmation(service, command):
     prefix = _prefix(command.knowledge_id, command.parent_id)
     cache = await get_redis_client()

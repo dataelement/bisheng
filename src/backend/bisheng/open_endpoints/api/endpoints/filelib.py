@@ -481,6 +481,7 @@ async def _submit_personal_space_upload(
     doc_repo: KnowledgeDocumentRepository,
     confirmation_token: str | None = None,
     decision: str | None = None,
+    one_time: bool = False,
 ):
     operator = await get_open_api_operator_async()
     _require_resolved_tenant(operator)
@@ -535,6 +536,18 @@ async def _submit_personal_space_upload(
     resource = result.resource
     if result.decision == "direct" and getattr(resource, "old_file_level_path", None) is not None:
         answer = await request_confirmation(svc, target, resource, file_name)
+        if one_time:
+            # The one-time upload credential is revoked after this call and the decision is bound to it,
+            # so nobody could ever answer: drop the pending decision and tell the caller what to do instead.
+            from bisheng.open_api.domain.services.upload_confirmation import discard_confirmation
+
+            await discard_confirmation(target, answer)
+            raise HTTPException(
+                status_code=409,
+                detail="The space already has a file with the same name or content. An upload token cannot "
+                       "confirm a replacement: rename the file and upload again, or upload it inline with "
+                       "file_upload and answer the confirmation there.",
+            )
         return resp_200(data={**answer, "file_id": answer["id"], "decision": "confirmation_required"})
     if isinstance(resource, dict):
         file_id = resource.get("id")
@@ -622,6 +635,7 @@ async def upload_file(
                 )
                 return await _submit_personal_space_upload(
                     request, knowledge_id, parent_id, file, version_repo, doc_repo, confirmation_token, decision,
+                    one_time=True,
                 )
             finally:
                 await revoke_upload_credential(principal)
