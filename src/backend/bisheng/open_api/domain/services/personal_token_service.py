@@ -25,7 +25,7 @@ from bisheng.open_api.domain.schemas.personal_token import (
     PersonalTokenLedgerPage,
     PersonalTokenStatus,
 )
-from bisheng.open_api.domain.services.credential_service import MCP_TOKEN_NAME, CredentialService
+from bisheng.open_api.domain.services.credential_service import MCP_TOKEN_NAME, UPLOAD_TOKEN_NAME, CredentialService
 from bisheng.open_api.domain.services.tenant_setting_service import TenantSettingService
 
 PERSONAL_TOKEN_SCOPE = "knowledge:read"
@@ -42,7 +42,6 @@ TOKEN_PURPOSE_MCP: TokenPurpose = "mcp"
 # Short-lived slot for a single large-file upload: the assistant fetches it through
 # the MCP tool and hands it to curl, so the file bytes never pass through the model.
 TOKEN_PURPOSE_UPLOAD: TokenPurpose = "upload"
-UPLOAD_TOKEN_NAME = "Upload access token"
 UPLOAD_TOKEN_TTL_MINUTES = 10
 
 # The purpose travels in ``api_credential.name`` — no schema change, and no
