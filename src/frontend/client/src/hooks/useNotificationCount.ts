@@ -12,7 +12,7 @@ const REFRESH_INTERVAL_MS = 150000;
  * one ambiguous total. The entry shows the pending count as a number and falls back to a plain
  * dot when there is nothing to handle but something unread.
  */
-export function useNotificationCount() {
+export function useNotificationCount({ poll = true } = {}) {
     const [unreadCount, setUnreadCount] = useState(0);
     const [pendingApprovalCount, setPendingApprovalCount] = useState(0);
 
@@ -35,6 +35,7 @@ export function useNotificationCount() {
     }, []);
 
     useEffect(() => {
+        if (!poll) return;
         void fetchCounts();
 
         const interval = setInterval(() => {
@@ -58,7 +59,7 @@ export function useNotificationCount() {
             window.removeEventListener("focus", onFocus);
             document.removeEventListener("visibilitychange", onVisibilityChange);
         };
-    }, [fetchCounts]);
+    }, [fetchCounts, poll]);
 
     return { unreadCount, pendingApprovalCount, refreshCount: fetchCounts };
 }
