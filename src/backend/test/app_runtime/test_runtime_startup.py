@@ -9,7 +9,6 @@ from sqlalchemy import event
 
 from bisheng.app_runtime.domain.services import system_profile_service as service
 from test.app_runtime.test_runtime_profiles import definition
-from test.app_runtime.test_system_profiles import catalog
 
 
 @pytest.mark.parametrize("outcome", ["success", "noop", "invalid", "initialize", "cancel"])
@@ -33,8 +32,7 @@ async def test_runtime_startup_owns_and_disposes_native_pool(monkeypatch, tmp_pa
             }
         ),
     )
-    root = catalog(tmp_path, [definition()])
-    monkeypatch.setattr(service, "bundled_catalog_root", lambda: root)
+    monkeypatch.setattr(service, "default_profiles", lambda: [definition()])
     get = context.async_get_instance
     prepared = False
     disposed = []
@@ -57,7 +55,9 @@ async def test_runtime_startup_owns_and_disposes_native_pool(monkeypatch, tmp_pa
             if outcome == "noop":
                 await service.seed_official_catalog()
             if outcome == "invalid":
-                (root / "catalog.json").write_text("{}")
+                monkeypatch.setattr(
+                    service, "default_profiles", lambda: (_ for _ in ()).throw(ValueError("invalid image"))
+                )
             if outcome == "cancel":
                 raise asyncio.CancelledError()
         return connection

@@ -145,7 +145,9 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{ toYaml . }}
 {{- end }}
 {{- if .Values.runtime.enabled }}
-- {name: BISHENG_RUNTIME_CATALOG_REGISTRY, value: {{ .Values.config.runtimeCatalogRegistry | quote }}}
+{{- range $name, $image := .Values.config.appImages }}
+- {name: {{ $name }}, value: {{ $image | quote }}}
+{{- end }}
 - {name: BISHENG_RUNTIME_DATA_SIGNING_KEY_FILE, value: /run/generated/data-keys.json}
 {{- end }}
 {{- end -}}

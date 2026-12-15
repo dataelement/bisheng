@@ -53,8 +53,7 @@ async def test_catalog_conflict_and_tampering_fail(runtime_repo, tmp_path):
 async def test_bundled_catalog_initializes_without_external_mount(runtime_repo, tmp_path, monkeypatch):
     from bisheng.app_runtime.domain.services import system_profile_service as service
 
-    root = catalog(tmp_path, [definition()])
-    monkeypatch.setattr(service, "bundled_catalog_root", lambda: root)
+    monkeypatch.setattr(service, "default_profiles", lambda: [definition()])
     assert await service.official_catalog_ready(repository=runtime_repo) is False
     await service.seed_official_catalog(repository=runtime_repo)
     assert await service.official_catalog_ready(repository=runtime_repo) is True

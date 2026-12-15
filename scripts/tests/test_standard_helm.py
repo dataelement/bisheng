@@ -93,12 +93,13 @@ def blueprint(documents):
     )
 
 
-@pytest.mark.parametrize("registry", ["cr", "dockerhub"])
-def test_bundled_catalog_registry_reaches_initializer_and_workloads(
-    tmp_path, values, registry
-):
+def test_configured_app_images_reach_initializer_and_workloads(tmp_path, values):
+    reference = "private.example/python:custom-tag"
     documents = render(
-        tmp_path, merge(values, {"config": {"runtimeCatalogRegistry": registry}})
+        tmp_path,
+        merge(
+            values, {"config": {"appImages": {"BISHENG_APP_PYTHON_IMAGE": reference}}}
+        ),
     )
     checked = set()
     for document in documents:
@@ -110,7 +111,8 @@ def test_bundled_catalog_registry_reaches_initializer_and_workloads(
                 item["name"]: item.get("value") for item in container.get("env", [])
             }
             if environment.get("config") == "/run/generated/config.yaml":
-                assert environment["BISHENG_RUNTIME_CATALOG_REGISTRY"] == registry
+                assert environment["BISHENG_APP_PYTHON_IMAGE"] == reference
+                assert "BISHENG_RUNTIME_CATALOG_REGISTRY" not in environment
                 checked.add(document["kind"])
     assert checked == {"Deployment", "Job"}
 

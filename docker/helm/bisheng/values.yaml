@@ -25,7 +25,12 @@ fullnameOverride: ''
 imagePullSecrets: []
 config:
   existingConfigMap: ''
-  runtimeCatalogRegistry: dockerhub
+  appImages:
+    BISHENG_APP_PYTHON_IMAGE: cr.dataelem.com/dataelement/bisheng-app-python:v3.2.0-beta1
+    BISHENG_APP_PYTHON_PREPARER_IMAGE: cr.dataelem.com/dataelement/bisheng-app-python-preparer:v3.2.0-beta1
+    BISHENG_APP_NODE_IMAGE: cr.dataelem.com/dataelement/bisheng-app-node:v3.2.0-beta1
+    BISHENG_APP_NODE_PREPARER_IMAGE: cr.dataelem.com/dataelement/bisheng-app-node-preparer:v3.2.0-beta1
+    BISHENG_APP_STATIC_IMAGE: cr.dataelem.com/dataelement/bisheng-app-static:v3.2.0-beta1
   settings: {}
   extraEnv: []
 database:

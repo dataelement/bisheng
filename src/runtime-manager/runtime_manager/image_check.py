@@ -11,6 +11,7 @@ from tempfile import TemporaryFile
 from runtime_manager.executors.protocol import ExecutorError
 
 IMAGE = re.compile(r"[A-Za-z0-9][A-Za-z0-9./:_-]*@sha256:[a-f0-9]{64}")
+TAG_IMAGE = re.compile(r"[A-Za-z0-9][A-Za-z0-9./:_-]*:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}")
 ROLES = {"helper", "preparer", "runtime", "assembler", "image"}
 
 
@@ -77,19 +78,31 @@ def check_document(operation, capabilities, platform):
     return result
 
 
-def registry_sources(targets, *, endpoints=(), insecure_registries=()):
-    from runtime_manager.oci_assembler import _frozen_image, registry_origins
+def image_repository(reference):
+    from runtime_manager.oci_assembler import _repository
 
-    sources = set()
+    repository = reference.split("@", 1)[0]
+    if ":" in repository.rsplit("/", 1)[-1]:
+        repository = repository.rsplit(":", 1)[0]
+    return _repository(repository)
+
+
+def registry_sources(targets, *, endpoints=(), insecure_registries=()):
+    from runtime_manager.oci_assembler import _origin
+
+    if not isinstance(endpoints, (list, tuple)) or len(endpoints) > 32:
+        raise ExecutorError("oci_registry_endpoint_invalid")
+    sources = {_origin(endpoint) for endpoint in endpoints}
     for target in targets:
         reference = target["reference"]
-        if not isinstance(reference, str) or not IMAGE.fullmatch(reference):
+        if not isinstance(reference, str) or not (IMAGE.fullmatch(reference) or TAG_IMAGE.fullmatch(reference)):
             raise ExecutorError("image_check_document_invalid")
-        repository = reference.split("@", 1)[0]
-        _, authority = _frozen_image(reference)
-        sources.update(
-            registry_origins(reference, repository, endpoints=endpoints, insecure=authority in insecure_registries)
-        )
+        _, authority = image_repository(reference)
+        scheme = "http" if authority in insecure_registries else "https"
+        if authority == "index.docker.io":
+            sources.update({"https://registry-1.docker.io:443", "https://auth.docker.io:443"})
+        else:
+            sources.add(_origin(scheme + "://" + authority))
     return sorted(sources)
 
 
@@ -124,15 +137,20 @@ def check_images(document, *, run=_run, clock=time.monotonic):
             or not isinstance(target["role"], str)
             or target["role"] not in ROLES
             or not isinstance(target["reference"], str)
-            or not IMAGE.fullmatch(target["reference"])
+            or not (
+                IMAGE.fullmatch(target["reference"])
+                or (
+                    target["role"] in {"runtime", "preparer"}
+                    and not target["image_id"]
+                    and TAG_IMAGE.fullmatch(target["reference"])
+                )
+            )
             or not isinstance(target["image_id"], str)
             or (target["image_id"] and not re.fullmatch(r"sha256:[a-f0-9]{64}", target["image_id"]))
         ):
             raise ExecutorError("image_check_document_invalid")
-    from runtime_manager.oci_assembler import _frozen_image
-
     insecure = document.get("insecure_registries", [])
-    authorities = {_frozen_image(t["reference"])[1] for t in targets}
+    authorities = {image_repository(t["reference"])[1] for t in targets}
     if not isinstance(insecure, list) or any(
         not isinstance(value, str) or value not in authorities for value in insecure
     ):
@@ -149,7 +167,7 @@ def check_images(document, *, run=_run, clock=time.monotonic):
             if remaining <= 0:
                 raise ExecutorError("image_check_timeout")
             try:
-                flags = ["--insecure"] if _frozen_image(target["reference"])[1] in insecure else []
+                flags = ["--insecure"] if image_repository(target["reference"])[1] in insecure else []
                 return run(["crane", "--platform", platform, *flags, *args], timeout=remaining)
             except subprocess.TimeoutExpired:
                 raise ExecutorError("image_check_timeout") from None
@@ -157,8 +175,14 @@ def check_images(document, *, run=_run, clock=time.monotonic):
                 raise ExecutorError("image_check_unavailable") from None
 
         try:
-            command("validate", "--remote", target["reference"])
-            raw = command("config", target["reference"])
+            reference = target["reference"]
+            if not IMAGE.fullmatch(reference):
+                digest = command("digest", reference).decode().strip()
+                if not re.fullmatch(r"sha256:[a-f0-9]{64}", digest):
+                    raise ExecutorError("image_check_config_invalid")
+                reference = reference.rsplit(":", 1)[0] + "@" + digest
+            command("validate", "--remote", reference)
+            raw = command("config", reference)
             if not isinstance(raw, bytes) or len(raw) > 1024 * 1024:
                 raise ExecutorError("image_check_output_limit")
             try:
@@ -175,7 +199,7 @@ def check_images(document, *, run=_run, clock=time.monotonic):
         except ExecutorError as exc:
             exc.image_role, exc.image_ref = target["role"], target["reference"]
             raise
-        checked.append({**target, "image_id": identity})
+        checked.append({**target, "reference": reference, "image_id": identity})
     return {"images": checked}
 
 

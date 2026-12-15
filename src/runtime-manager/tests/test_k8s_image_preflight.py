@@ -140,3 +140,38 @@ def test_insecure_registry_option_is_limited_to_the_explicit_installation_regist
         {"platform": "linux/amd64", "targets": targets, "insecure_registries": ["private.invalid:5443"]}, run=run
     )
     assert all(("--insecure" in args) is (args[-1] == private) for args in calls)
+
+
+def test_configured_tags_are_frozen_once_before_owned_preparation(runtime, monkeypatch):
+    import json
+
+    executor, platform, cluster, operation, _events, _ = runtime
+    operation["kind"] = "prepare"
+    profile = operation["payload"].pop("resolved_delivery")["profile"]
+    profile.update(
+        runtime_image="registry.invalid/python:beta1",
+        runtime_image_id="",
+        preparer_image="registry.invalid/preparer:beta1",
+        preparer_image_id="",
+    )
+    operation["payload"].update(profile=profile, delivery={"mode": "bundle"}, source_artifact_id="source-a")
+    logs = cluster.logs
+
+    def resolved_logs(name, **kwargs):
+        raw = logs(name, **kwargs)
+        if not raw.startswith("BISHENG_RUNTIME_RESULT ") or '"images"' not in raw:
+            return raw
+        result = json.loads(raw.removeprefix("BISHENG_RUNTIME_RESULT "))
+        for image in result["images"]:
+            if "@sha256:" not in image["reference"]:
+                image["reference"] = image["reference"].rsplit(":", 1)[0] + "@sha256:" + "c" * 64
+        return "BISHENG_RUNTIME_RESULT " + json.dumps(result)
+
+    monkeypatch.setattr(cluster, "logs", resolved_logs)
+    resolved = executor.resolve_profile(operation)
+    assert "@sha256:" in resolved["runtime_image"] and resolved["runtime_image_id"]
+    operation["payload"].update(profile=resolved, profile_images_resolved=True)
+    count = len([row for row in platform.rows.values() if row["purpose"] == "image-check"])
+    result = executor.prepare(operation)
+    assert result["profile"] == resolved
+    assert len([row for row in platform.rows.values() if row["purpose"] == "image-check"]) == count

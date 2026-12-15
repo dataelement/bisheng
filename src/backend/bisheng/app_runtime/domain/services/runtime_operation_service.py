@@ -710,6 +710,14 @@ class RuntimeOperationService:
                 await self._authorize_effect(op, identity, phase, controller=body.detail.get("controller"))
             await self._guard_kubernetes_fact(op, identity, body)
             fact = await self.repo.record_fact(op.id, **body.model_dump())
+            if "resolved_profile" in body.detail:
+                from bisheng.app_runtime.domain.services.runtime_profile_service import validate_resolved_profile
+
+                if op.kind != "prepare" or body.phase != "preparing":
+                    raise RuntimeConflict("resolved_profile_refused")
+                resolved = validate_resolved_profile(op.payload.get("profile"), body.detail["resolved_profile"])
+                op.payload = {**op.payload, "profile": resolved, "profile_images_resolved": True}
+                await self.repo.save(op)
             if body.detail.get("legacy_build_state"):
                 if (
                     op.kind != "prepare"
