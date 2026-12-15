@@ -37,7 +37,7 @@ platform_auth:
 
 ## 核心接口与前端注意事项
 
-- `/api/v1/auth/login`：`client_id=bisheng-web`网页Cookie交付；`client_id=bisheng-mobile`携带真实`client_version`、原生JSON AT/RT交付。密码/验证码沿用原验证流程，不信任body传入人员或Home。
+- `/api/v1/auth/login`：`client_id=bisheng-web`网页Cookie交付；`client_id=bisheng-mobile`可携带真实`client_version`、原生JSON AT/RT交付。版本只作会话元数据，不设最低版本门槛；`minimum_client_version` 保留为旧移动端入口的升级提示，正式切换后的旧入口仍拒绝发令牌。密码/验证码沿用原验证流程，不信任body传入人员或Home。
 - `/refresh`轮换RT；`/session`提供metadata；`/csrf`允许有效Refresh自证以恢复过期Access；无Access Cookie但仍有有效Refresh的浏览器仍可恢复。临时故障503/10659保留本地凭据。
 - `/logout`先清非秘密选择标记；logout/logout-all及其CSRF恢复可用`X-Platform-Session`选中原HttpOnly Cookie，仍需同源+CSRF；重复请求无副作用。`/logout-all`只撤销新平台会话。
 - `/session`明确拒绝后，两SPA不得再用兼容`/user/info`恢复身份。无平台Session/选择标记的普通旧Cookie退出走现有`/user/logout`清理，不请求不存在的平台CSRF；服务端撤销未确认时仍清理本地状态并跳转有效登录入口。

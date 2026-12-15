@@ -17,7 +17,10 @@ settings_env = _settings_env
 
 
 @pytest.mark.parametrize("native_client", ["bisheng-mobile", "bisheng-desktop"])
-async def test_native_password_login_rotates_without_browser_cookies(runtime, settings_env, monkeypatch, native_client):
+@pytest.mark.parametrize("client_metadata", [{"client_version": "1.0.0"}, {"client_version": "1.1.0-beta.1"}, {}])
+async def test_native_password_login_rotates_without_browser_cookies(
+    runtime, settings_env, monkeypatch, native_client, client_metadata
+):
     """Verified credentials issue a native session; rotation keeps client identity and logout revokes it."""
     from bisheng.user.domain.services.user import UserService
 
@@ -35,7 +38,7 @@ async def test_native_password_login_rotates_without_browser_cookies(runtime, se
                 "user_name": person.user_name,
                 "password": secrets.token_urlsafe(32),
                 "client_id": native_client,
-                "client_version": "1.1.0",
+                **client_metadata,
                 "device_label": "Unit native device",
             },
         )
@@ -49,6 +52,8 @@ async def test_native_password_login_rotates_without_browser_cookies(runtime, se
         authenticate.assert_awaited_once()
         complete.assert_awaited_once()
         assert service.decode(first["access_token"])["client_id"] == native_client
+        with service.repository_scope() as repo:
+            assert repo.get(first["session_id"]).client_version == client_metadata.get("client_version")
         rotated = await client.post("/api/v1/auth/refresh", json={"refresh_token": first["refresh_token"]})
         assert rotated.status_code == 200
         second = rotated.json()["data"]
