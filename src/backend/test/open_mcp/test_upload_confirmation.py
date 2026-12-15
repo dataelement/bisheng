@@ -165,7 +165,7 @@ def _patch_personal_upload(monkeypatch, upload):
     return filelib
 
 
-async def test_one_time_upload_credential_gets_a_clear_409_and_leaves_nothing_pending(monkeypatch, upload):
+async def test_one_time_credential_upload_returns_confirmation_the_employee_can_answer(monkeypatch, upload):
     from io import BytesIO
 
     from fastapi import UploadFile
@@ -173,21 +173,22 @@ async def test_one_time_upload_credential_gets_a_clear_409_and_leaves_nothing_pe
     filelib = _patch_personal_upload(monkeypatch, upload)
     service, _, _, row = upload
     file = UploadFile(file=BytesIO(b"a"), filename="a.txt", size=1)
-    with pytest.raises(HTTPException) as caught:
-        await filelib._submit_personal_space_upload(None, 5, 9, file, None, None, one_time=True)
-    assert caught.value.status_code == 409
-    assert "rename" in caught.value.detail and "file_upload" in caught.value.detail
-    # 待确认记录已清掉：任何令牌都兑现不了，也不会挡住后续对该文件的移动
-    await confirmation.guard_pending_move(OpenFileMove(knowledge_id=5, target_folder_id=9, items=[{"id": 7, "type": "file"}]))
-    service.retry_space_files.assert_not_awaited()
-    assert row.file_level_path == "/8"
-
-
-async def test_confirmation_token_is_bound_to_the_credential_that_got_it(monkeypatch, upload):
-    service, command, staged, _ = upload
-    pending = await confirmation.request_confirmation(service, command, staged, "a.txt")
+    first = await filelib._submit_personal_space_upload(None, 5, 9, file, None, None)
+    assert first.data["decision"] == "confirmation_required"
+    token = first.data["confirmation_token"]
+    # 上传凭证用完即作废；员工本人的另一个令牌（凭证 ID 不同）可以兑现同一个确认
     other = SimpleNamespace(tenant_id=1, credential_id=99, actor_id=3, effective_user_id=3)
     monkeypatch.setattr(confirmation, "get_current_open_api_principal", lambda: other)
+    final = await filelib._submit_personal_space_upload(None, 5, 9, None, None, None, token, "replace")
+    assert final.data["upload_outcome"] == "replaced"
+    service.retry_space_files.assert_awaited_once()
+
+
+async def test_confirmation_token_is_bound_to_the_same_person_space_and_folder(monkeypatch, upload):
+    service, command, staged, _ = upload
+    pending = await confirmation.request_confirmation(service, command, staged, "a.txt")
+    stranger = SimpleNamespace(tenant_id=1, credential_id=2, actor_id=4, effective_user_id=4)
+    monkeypatch.setattr(confirmation, "get_current_open_api_principal", lambda: stranger)
     with pytest.raises(HTTPException) as caught:
         await confirmation.resolve_confirmation(service, KnowledgeFileUploadInput(
             knowledge_id=5, parent_id=9, decision="replace", confirmation_token=pending["confirmation_token"]))

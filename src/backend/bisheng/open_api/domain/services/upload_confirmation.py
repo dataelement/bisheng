@@ -28,7 +28,7 @@ def _prefix(space_id, parent_id):
     if principal is None:
         raise HTTPException(401, "缺少上传身份")
     return (
-        f"open:upload:{{{principal.tenant_id}:{principal.credential_id}:"
+        f"open:upload:{{{principal.tenant_id}:"
         f"{principal.actor_id}:{principal.effective_user_id}:{space_id}:{parent_id or 0}}}:"
     )
 
@@ -70,14 +70,6 @@ async def request_confirmation(service, command, staged, incoming_name):
     }, expiration=_TTL)
     await cache.aset(prefix + f"move:{row.id}", record["confirmation_token"], expiration=_TTL)
     return record
-
-
-async def discard_confirmation(command, record):
-    """Drop a pending decision that its caller can never redeem (one-time upload credentials)."""
-    prefix = _prefix(command.knowledge_id, command.parent_id)
-    cache = await get_redis_client()
-    await cache.adelete(prefix + record["confirmation_token"])
-    await cache.adelete(prefix + f"move:{record['id']}")
 
 
 async def resolve_confirmation(service, command):
