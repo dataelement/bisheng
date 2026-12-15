@@ -68,4 +68,35 @@ describe('assistant skill choices', () => {
         fireEvent.click(screen.getByRole('option', { name: /#9/ }));
         await waitFor(() => expect(screen.queryByRole('option', { name: /#9/ })).toBeNull());
     });
+
+    it.each(['Node tools', 'Canvas'])('dismisses the workflow panel when %s consumes the outside pointer event', async (target) => {
+        const skill: SkillBinding = { skill_id: 1, name: 'Weekly report', kind: 'tenant', status: 'enabled' };
+        vi.mocked(getAssistantRuntimeSkills).mockResolvedValue({ candidates: [skill], selected: [] });
+        function Editor() {
+            const [value, setValue] = useState<SkillBinding[]>([]);
+            return <div className="react-flow">
+                <AssistantSkillSelect scope={{ workflow_id: 'flow-1', node_id: 'agent-1' }} value={value} onChange={setValue} />
+                <button onPointerDown={event => event.stopPropagation()}>Node tools</button>
+                <div onPointerDown={event => event.stopPropagation()}>Canvas</div>
+            </div>;
+        }
+        mount(<Editor />);
+        const trigger = screen.getByRole('combobox');
+        await waitFor(() => expect(trigger).not.toBeDisabled());
+        fireEvent.click(trigger);
+        fireEvent.click(await screen.findByRole('option', { name: /Weekly report/ }));
+        expect(trigger).toHaveAttribute('aria-expanded', 'true');
+        expect(screen.getByRole('option', { name: /Weekly report/ })).toHaveAttribute('aria-selected', 'true');
+        fireEvent.change(trigger, { target: { value: 'Weekly' } });
+
+        fireEvent.pointerDown(screen.getByText(target));
+        expect(trigger).toHaveAttribute('aria-expanded', 'false');
+        expect(trigger).toHaveValue('');
+        expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+
+        fireEvent.click(trigger);
+        expect(screen.getByRole('option', { name: /Weekly report/ })).toHaveAttribute('aria-selected', 'true');
+        fireEvent.keyDown(trigger, { key: 'Escape' });
+        expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    });
 });

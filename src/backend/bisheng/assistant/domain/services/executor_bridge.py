@@ -38,7 +38,7 @@ class AssistantCodeTool(CodeInterpreterTool):
                     return {"exitcode": 1, "log": NO_EXECUTOR_NOTICE, "file_list": []}
                 self.executor.workspace_io = bridge
                 try:
-                    return self.executor.run(python_code, **self._run_options(timeout_s))
+                    return super()._run(python_code, timeout_s=timeout_s)
                 finally:
                     self.executor.close()
         except Exception as exc:

@@ -164,17 +164,18 @@ class PrivacyModelCall:
             self.human_texts.append(text)
         self.field_index += 1
         offset = 0
+        context = result.audit_context(text)
         for index, hit in enumerate(result.hits):
             value = text[hit.start : hit.end]
             # Never expose the complete value, including short custom matches.
             preview = (
-                value[: min(4, len(value) - 1)] + "***"
+                context[hit.start : hit.start + min(4, len(value) - 1)] + "***"
                 if hit.kind in {"EMAIL", "PHONE", "BANK_CARD", "ID_CARD"}
                 else "***"
             )
             # Audit only the affected fields. Each unmodified span is written once.
-            before = text[offset : hit.start]
-            after = text[hit.end :] if index == len(result.hits) - 1 else ""
+            before = context[offset : hit.start]
+            after = context[hit.end :] if index == len(result.hits) - 1 else ""
             offset = hit.end
             self.row.hits.append(
                 {

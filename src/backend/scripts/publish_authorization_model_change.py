@@ -23,6 +23,11 @@ Dry-run is the default. Apply refuses active F048 runtime heartbeats, in-flight
 permission projection operations, a write-fenced CURRENT Catalog, or a Store /
 checksum confirmation mismatch.
 
+Publication does not scan the Store's business tuples. For the historical
+migration to contextual department membership, explicitly add
+``--audit-department-context`` to dry-run and apply. This reads every tuple
+in the Store and blocks if persisted department.subtree_member facts exist.
+
 Action scopes come from the code: a resource type that the CURRENT Catalog has
 never scoped (F022 added ``dsh_market_plugin`` and ``dsh_market_workbench``)
 receives the scopes ``ACTION_RESOURCE_SCOPES`` gives it; types the Catalog
@@ -165,6 +170,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Read-only: check the CURRENT Catalog as the services will at startup",
     )
     parser.add_argument(
+        "--audit-department-context",
+        action="store_true",
+        help="Scan all Store tuples for persisted department.subtree_member facts (historical migration audit)",
+    )
+    parser.add_argument(
         "--confirm-store-id",
         default=None,
         help="Required with --apply; must equal the discovered immutable Store ID",
@@ -181,6 +191,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Audit operator ID recorded on the Catalog release",
     )
     args = parser.parse_args(argv)
+    if args.verify and args.audit_department_context:
+        parser.error("--audit-department-context is supported only with dry-run or --apply")
     if args.apply and not args.confirm_store_id:
         parser.error("--apply requires --confirm-store-id")
     if args.apply and not args.confirm_target_model_checksum:
@@ -552,7 +564,8 @@ async def execute(args: argparse.Namespace, *, live_settings: Any = settings) ->
         )
         print(json.dumps(asdict(report), ensure_ascii=False, sort_keys=True))
         if not args.apply:
-            await _assert_no_persisted_department_context(source_client)
+            if args.audit_department_context:
+                await _assert_no_persisted_department_context(source_client)
             print("[dry-run] no SQL, OpenFGA, or Catalog mutations were requested")
             return EXIT_OK
 
@@ -563,7 +576,8 @@ async def execute(args: argparse.Namespace, *, live_settings: Any = settings) ->
         )
         await _check_catalog_fence(current, target_checksum=target_checksum, operator_id=args.operator_id)
         await _assert_apply_window()
-        await _assert_no_persisted_department_context(source_client)
+        if args.audit_department_context:
+            await _assert_no_persisted_department_context(source_client)
         if not report.needs_catalog_cutover:
             _require(await _verify(live_settings=live_settings) == EXIT_OK, "Startup verification failed")
             # A matching model checksum says nothing about historical tuples.

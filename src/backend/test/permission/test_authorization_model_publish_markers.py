@@ -117,6 +117,7 @@ def publication(monkeypatch):
 
         async def iter_tuples(self, *, consistency):
             assert consistency == "HIGHER_CONSISTENCY"
+            state.events.append("store_scan")
             for user, relation, obj in state.tuples:
                 yield {"user": user, "relation": relation, "object": obj}
 
@@ -195,6 +196,54 @@ async def test_dry_run_reports_expected_markers_without_writes(publication, caps
     assert state.writes == []
     state.activate.assert_not_awaited()
     state.cutover.assert_not_awaited()
+
+
+@pytest.mark.parametrize("apply", [False, True])
+@pytest.mark.parametrize("changed_model", [False, True])
+@pytest.mark.parametrize("tuple_count", [100, 200])
+async def test_routine_publication_never_scans_store(publication, apply, changed_model, tuple_count):
+    state = publication
+    state.tuples.update(("user:1", "member", f"department:{i}") for i in range(tuple_count))
+    if changed_model:
+        state.current = replace(state.current, model_checksum="old-checksum")
+        state.remote_model_id = "new-model"
+    args = state.args if apply else cli.parse_args([])
+
+    assert await cli.execute(args, live_settings=state.settings) == cli.EXIT_OK
+
+    assert "store_scan" not in state.events
+    assert state.cutover.await_count == int(apply and changed_model)
+
+
+@pytest.mark.parametrize("apply", [False, True])
+@pytest.mark.parametrize("persisted_context", [False, True])
+async def test_explicit_department_audit_blocks_before_mutation(publication, apply, persisted_context):
+    state = publication
+    if persisted_context:
+        state.tuples.add(("user:1", "subtree_member", "department:1"))
+    before = set(state.tuples)
+    args = state.args if apply else cli.parse_args([])
+    args.audit_department_context = True
+
+    if persisted_context:
+        with pytest.raises(cli.AuthorizationModelPublishBlockedError, match="persisted"):
+            await cli.execute(args, live_settings=state.settings)
+        assert state.tuples == before
+        assert not state.writes
+        state.publisher.assert_not_awaited()
+        state.activate.assert_not_awaited()
+        state.cutover.assert_not_awaited()
+    else:
+        assert await cli.execute(args, live_settings=state.settings) == cli.EXIT_OK
+    assert "store_scan" in state.events
+
+
+def test_department_audit_is_explicit_and_rejects_verify():
+    assert not cli.parse_args([]).audit_department_context
+    assert cli.parse_args(["--audit-department-context"]).audit_department_context
+    with pytest.raises(SystemExit) as exc:
+        cli.parse_args(["--verify", "--audit-department-context"])
+    assert exc.value.code == 2
 
 
 async def test_current_model_repairs_inheritance_and_is_repeatable(publication, capsys):

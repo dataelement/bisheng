@@ -5006,7 +5006,7 @@
     "selectSkills": "请选择技能",
     "personalSkill": "个人技能",
     "sharedSkill": "共享技能",
-    "skillsHelp": "可选择 Word、Excel、PPT 等技能。技能脚本和上传原件只读，修改后请另存新文件；代码执行器会自动绑定，交付文件显示为卡片。",
+    "skillsHelp": "配置技能后，助手自动使用代码执行器，生成的文件在对话中以文件卡片展示。",
     "upload": "上传附件"
   }
 }

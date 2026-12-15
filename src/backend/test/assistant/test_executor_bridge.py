@@ -143,6 +143,23 @@ async def test_assistant_binding_preserves_runtime_limit_and_skill_parameter(bac
     assert not hasattr(executor, "workspace_io")
 
 
+async def test_assistant_preserves_stop_status_but_hides_unexpected_errors(backend):
+    from bisheng.assistant.domain.services.executor_bridge import bind_assistant_executor
+    from bisheng.common.errcode.sandbox import SandboxExecTimeoutError, SandboxTerminationUnknownError
+    from bisheng_langchain.gpts.tools.code_interpreter.tool import CodeInterpreterTool
+
+    stopped = SandboxExecTimeoutError(msg="Execution timed out after 2s and the script was stopped.")
+    unknown = SandboxTerminationUnknownError()
+    executor = SimpleNamespace(run=Mock(side_effect=[stopped, unknown, RuntimeError("private detail")]), close=Mock())
+    tool = bind_assistant_executor(CodeInterpreterTool(executor=executor, max_runtime_s=30), backend)
+    for error in (stopped, unknown):
+        result = await tool.ainvoke({"python_code": "pass", "timeout_s": 2})
+        assert result == {"exitcode": 1, "log": str(error), "file_list": []}
+    other = await tool.ainvoke({"python_code": "pass"})
+    assert other["exitcode"] == 1 and "private detail" not in other["log"]
+    assert executor.close.call_count == 3
+
+
 @pytest.mark.parametrize("kind", [LocalExecutor, ContainerExecutor])
 @pytest.mark.parametrize("failed", [False, True])
 def test_assistant_blocks_share_view_and_budget_and_publish_only_after_success(kind, backend, monkeypatch, failed):

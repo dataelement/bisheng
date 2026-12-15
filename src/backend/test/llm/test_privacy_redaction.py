@@ -413,6 +413,44 @@ def test_block_types_and_snapshots_include_only_masked_fields():
     assert call.row.hits[0]["before"] == "send to "
 
 
+def test_exempt_values_reach_model_but_never_enter_audit_context():
+    from bisheng.llm.domain.services.privacy_model_call import PrivacyModelCall
+    from bisheng.llm.domain.services.privacy_redaction import exemption_digest
+
+    allowed = "allowed@example.com"
+    rules = (
+        RedactionRule.compile("EMAIL", r"[a-z]+@example\.com", RedactionAction.MASK),
+        RedactionRule.compile("NOTICE", "notify", RedactionAction.WARN),
+    )
+    turn = TurnRedaction(b"tenant", rules, frozenset({exemption_digest(b"tenant", allowed)}))
+    source = f"{allowed} send to other@example.com via {allowed} notify {allowed}"
+    for _ in range(2):  # The second model request reuses this turn's cached scan.
+        call = PrivacyModelCall((turn, 1, "workbench"), 1)
+        outgoing = call.scan(source)
+        assert outgoing.count(allowed) == 3 and "other@example.com" not in outgoing
+        assert "notify" in outgoing and [h["kind"] for h in call.row.hits] == ["EMAIL", "NOTICE"]
+        assert "@example.com" not in call.row.model_dump_json()
+        assert call.row.hits[0]["before"].endswith(" send to ")
+        assert " via " in call.row.hits[1]["before"]
+        assert call.scan(allowed) == allowed and len(call.row.hits) == 2
+
+
+def test_exempt_tool_credential_does_not_leak_around_an_embedded_match():
+    from bisheng.llm.domain.services.privacy_model_call import PrivacyModelCall
+    from bisheng.llm.domain.services.privacy_redaction import exemption_digest
+
+    credential = "example-demo-credential"
+    rules = (
+        RedactionRule.compile("PASSWORD", "unused", RedactionAction.MASK),
+        RedactionRule.compile("NOTICE", "demo", RedactionAction.WARN),
+    )
+    turn = TurnRedaction(b"tenant", rules, frozenset({exemption_digest(b"tenant", credential)}))
+    call = PrivacyModelCall((turn, 1, "workbench"), 1)
+    assert call.scan(credential, field="password") == credential
+    (hit,) = call.row.hits
+    assert hit["kind"] == "NOTICE" and set(hit["before"] + hit["after"]) == {"*"}
+
+
 def test_duplicate_tool_representation_counts_once():
     from langchain_core.messages import AIMessage
 

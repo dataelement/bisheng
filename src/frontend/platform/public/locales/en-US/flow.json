@@ -494,10 +494,11 @@
         "help": "Stores model output."
       },
       "skills": "Skills",
+      "skillsHelp": "The assistant follows the selected skills’ instructions to complete tasks and generate files such as Word, Excel and PPT.",
       "input_files": {
         "label": "Upstream originals",
         "placeholder": "Select an upstream file variable",
-        "help": "Select upstream file variables to read the complete originals. Save changes as new files."
+        "help": "The original selected files are passed to the skills for processing, such as editing an uploaded spreadsheet. Changes are saved as new files without overwriting the originals."
       }
     },
     "qa_retriever": {
