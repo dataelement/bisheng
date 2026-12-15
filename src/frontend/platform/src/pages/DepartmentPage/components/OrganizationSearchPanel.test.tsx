@@ -5,6 +5,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OrganizationSearchPanel } from "./OrganizationSearchPanel";
@@ -153,20 +154,76 @@ describe("organization name search", () => {
               { ...member, user_id: 1, user_name: "Lu Li", person_id: "line" },
               { ...member, user_id: 2, user_name: "online", person_id: "online" },
               { ...member, user_id: 3, user_name: "Linezar", person_id: null },
+              { ...member, user_id: 4, user_name: "Line", person_id: "P4" },
+              { ...member, user_id: 5, user_name: "Line", person_id: "online5" },
             ]
           : [],
-      total: kind === "members" ? 3 : 0,
+      total: kind === "members" ? 5 : 0,
     }));
     fireEvent.change(panel(), { target: { value: "line" } });
     const rows = await screen.findAllByRole("option");
-    const suffix = "Productbs:organization.secondarySuffix";
-    expect(rows.map((row) => [...row.children].map((cell) => cell.textContent))).toEqual([
-      ["Lu Li", "line", suffix],
-      ["online", "online", suffix],
-      ["Linezar", "bs:accountIdentity.noAccount", suffix],
+    const expected = [
+      ["Lu Li", "line"],
+      ["online", "online"],
+      ["Linezar", null],
+      ["Line", "P4"],
+      ["Line", "online5"],
+    ];
+    expect(rows).toHaveLength(expected.length);
+    rows.forEach((row, index) => {
+      const [name, account] = expected[index];
+      const [first, second] = row.children;
+      expect(first).toHaveTextContent(`${name}Productbs:organization.secondarySuffix`);
+      expect(second).toHaveTextContent(
+        account ? `bs:accountIdentity.account${account}` : "bs:accountIdentity.noAccount"
+      );
+    });
+    expect(rows.map((row) => [...row.querySelectorAll(".text-blue-500")].map((hit) => hit.textContent))).toEqual([
+      ["line"], ["line", "line"], ["Line"], ["Line"], ["Line", "line"],
     ]);
-    expect(screen.getAllByText("line", { selector: ".text-blue-500" })).toHaveLength(3);
     expect(screen.queryByRole("group", { name: "bs:organization.departments" })).toBeNull();
+  });
+
+  it("reserves room for departments and expands members in keyboard order without refetching", async () => {
+    const people = Array.from({ length: 8 }, (_, i) => ({ ...member, user_id: i, person_id: `P${i}` }));
+    mocks.search.mockImplementation(async ({ kind }) =>
+      kind === "members" ? { data: people, total: people.length } : { data: [department], total: 1 }
+    );
+    const locate = vi.fn(async () => {});
+    const input = panel(locate);
+    fireEvent.change(input, { target: { value: "P" } });
+    const expand = await screen.findByRole("option", { name: "bs:organization.expandMembers" });
+    expect(screen.getAllByRole("option")).toHaveLength(7);
+    expect(screen.getByText("Root")).toBeVisible();
+    for (let i = 0; i < 5; i++) fireEvent.keyDown(input, { key: "ArrowDown" });
+    expect(expand).toHaveAttribute("aria-selected", "true");
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(screen.getAllByRole("option")).toHaveLength(9);
+    expect(screen.getAllByRole("option")[5]).toHaveAttribute("aria-selected", "true");
+    expect(mocks.search).toHaveBeenCalledTimes(2);
+    await act(async () => void fireEvent.keyDown(input, { key: "Enter" }));
+    expect(locate).toHaveBeenCalledWith(people[5]);
+  });
+
+  it("keeps pagination after expanding and restores the preview on a new search", async () => {
+    const people = Array.from({ length: 21 }, (_, i) => ({ ...member, user_id: i, person_id: `P${i}` }));
+    mocks.search.mockImplementation(async ({ kind, page }) =>
+      kind === "members"
+        ? { data: page === 1 ? people.slice(0, 20) : people.slice(20), total: people.length }
+        : { data: [department], total: 1 }
+    );
+    const input = panel();
+    fireEvent.change(input, { target: { value: "A" } });
+    const group = await screen.findByRole("group", { name: "bs:organization.members" });
+    const results = within(group);
+    expect(results.getAllByRole("option")).toHaveLength(6);
+    fireEvent.click(results.getByText("bs:organization.loadMore"));
+    expect(results.getByText("P19")).toBeVisible();
+    fireEvent.click(results.getByText("bs:organization.loadMore"));
+    expect(await results.findByText("P20")).toBeVisible();
+    fireEvent.change(input, { target: { value: "Ad" } });
+    await waitFor(() => expect(mocks.search).toHaveBeenCalledTimes(5));
+    expect(results.getAllByRole("option")).toHaveLength(6);
   });
 
   it("keeps previous rows while refining and ignores Enter until new rows arrive", async () => {
