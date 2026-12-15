@@ -395,9 +395,14 @@ async def _recycle_owner(request: Request, space_id: int, repos: Repositories):
     space = await KnowledgeDao.aquery_by_id(space_id)
     if (
         tenant_id is None or operator.tenant_id != tenant_id or space is None
-        or space.tenant_id != tenant_id or space.type != KnowledgeTypeEnum.SPACE.value
+        or space.tenant_id != tenant_id
     ):
         raise SpaceNotFoundError()
+    if space.type != KnowledgeTypeEnum.SPACE.value:
+        raise HTTPException(
+            status_code=400,
+            detail="knowledge_id is a document or QA library; folders, tags, recycle bin and move only work on knowledge spaces (type=3)",
+        )
     return _space_service(request, operator, repos.version, repos.document, repos.file)
 
 

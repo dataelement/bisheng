@@ -145,6 +145,8 @@ def _decode_base64_to_file(encoded: str, path: str, limit: int) -> None:
                         code="FILE_TOO_LARGE",
                     )
                 output.write(decoded)
+        if written == 0:
+            raise McpUploadError("The uploaded file is empty (0 bytes)", code="INVALID_ARGUMENT")
     except (binascii.Error, ValueError) as exc:
         if isinstance(exc, McpUploadError):
             raise
