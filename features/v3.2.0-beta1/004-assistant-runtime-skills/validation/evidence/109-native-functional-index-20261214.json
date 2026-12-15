@@ -219,5 +219,13 @@
     "model_settings": "109-model-settings-ui-20261215.json",
     "public_browsers": "109-public-browser-20261215.json",
     "formal_multiturn_stub": "109-client-multiturn-stub-20261215.json"
+  },
+  "next_browser_phase": {
+    "status": "awaiting_explicit_permission_for_temporary_test_actor_grants",
+    "permission_changes_executed": false,
+    "app_and_original_actor_grants_verified_unchanged": true,
+    "temporary_ui_and_empty_stub_removed": true,
+    "plan": "../collaboration-ui-permission-plan.md",
+    "progress_report": "../progress-20261215.md"
   }
 }

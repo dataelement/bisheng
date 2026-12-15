@@ -1,5 +1,7 @@
 # 真实主链验收准备
 
+[当前进度汇总及补充页面授权状态](./progress-20261215.md)
+
 当前状态（2026-12-15）：后端为 fa005c3322，正式前端为 3b02efc1c4（Platform 产物 a36a6dd414）；主 API、Worker 及两个验收 API 保留沙箱接线。26 项 opt-in 用例已有分批通过观察（真实配置 25、独立假模型批量 1），另有 3 个独立探针通过，不是一次全绿。临时知识、双节点独立调试、停止/失联、公开上传和正式多轮上传已补验；五个新增代码问题修复并现场复验。137 个工作区全部关闭，pending/error/对象为 0，原配置已恢复，环境故障不再阻塞。补充页面矩阵及 L2 未完成，T034 保持未勾选。详见 [恢复后验收](./runtime-recovery-20261215.md)；下文早期版本和数量保留为历史。
 
 按项目 e2e-test skill，以 spec/design 生成 assistant runtime/channels 两文件。原始快照 3 skipped，后扩展为 11 项；当前增加批量、Office 和通道检查共 19 项 opt-in 验收，未设置 profile 时显式跳过。套件限专用 tenant_id > 1、名称以 `e2e-assistant-` 开头的应用；保存检查只回写该测试应用当前设置。consumer/channel fixture 临时发布该测试应用，独立 journal 记录原状态及自建资源，开始/结束清理并恢复；工作流 fixture 只清理自身记录的 flow/context，并通过 GET 确认删除。不修改 Root 模型、配额或其他业务数据。
