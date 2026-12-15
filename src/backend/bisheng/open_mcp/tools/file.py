@@ -49,6 +49,11 @@ async def knowledge_file_upload(arguments: KnowledgeFileUploadInput):
             doc_repo=repos.document,
             file_repo=repos.file,
         )
+        if arguments.confirmation_token:
+            from bisheng.open_api.domain.services.upload_confirmation import resolve_confirmation
+
+            owner = await application._recycle_owner(request, arguments.knowledge_id, repos)
+            return map_file_record_to_mcp(await resolve_confirmation(owner, arguments))
         async with prepared_upload(arguments) as (path, file_name):
             # 权限预检通过、文件落盘之后再取：缩小并发上传把已存在文件误判为新文件的窗口
             max_id_before = await max_file_id()
@@ -62,8 +67,11 @@ async def knowledge_file_upload(arguments: KnowledgeFileUploadInput):
                 file_repo=repos.file,
             )
             content_hash = await asyncio.to_thread(_file_sha256, path)
-            await reject_name_conflict(getattr(result, "id", None), max_id_before, content_hash)
+            if not map_file_record_to_mcp(result).confirmation_token:
+                await reject_name_conflict(getattr(result, "id", None), max_id_before, content_hash)
     record = map_file_record_to_mcp(result)
+    if record.confirmation_token:
+        return record
     record.already_exists = mark_existing_upload({}, getattr(result, "id", None), max_id_before)["already_exists"]
     return record
 
@@ -172,3 +180,4 @@ FILE_HANDLERS = {
 
 
 __all__ = ["FILE_HANDLERS"]
+

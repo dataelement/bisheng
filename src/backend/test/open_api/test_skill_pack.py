@@ -478,3 +478,16 @@ def test_space_upload_requires_confirmation_and_sends_multipart(script, monkeypa
     body = b"".join(captured[0].data)
     assert b'test bytes' in body and b'name="parent_id"\r\n\r\n4' in body
     assert len(body) == int(captured[0].get_header("Content-length"))
+
+
+@pytest.mark.parametrize("decision", ["cancel", "replace"])
+def test_duplicate_decision_requires_confirmation_and_no_new_file(script, monkeypatch, decision):
+    monkeypatch.setenv(script.ENV_KEY, KEY)
+    captured = _capture(script, monkeypatch)
+    args = ("--base-url", "https://example.test", f"--{decision}-upload", "a" * 32,
+            "--space-id", "9", "--parent-id", "4")
+    assert _run(script, monkeypatch, *args) == 2
+    assert not captured
+    assert _run(script, monkeypatch, *args, "--confirmed") == 0
+    assert captured[0].full_url == "https://example.test/api/v2/filelib/file/9"
+    assert captured[0].data.decode() == f"confirmation_token={'a' * 32}&decision={decision}&parent_id=4"

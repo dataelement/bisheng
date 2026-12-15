@@ -2,7 +2,7 @@
 
 from collections.abc import Iterable
 
-from sqlalchemy import delete, exists, or_
+from sqlalchemy import case, delete, exists, func, or_
 from sqlmodel import col, select
 
 from bisheng.core.database import get_async_db_session
@@ -24,6 +24,26 @@ MAX_PENDING_IDS = 500
 
 def file_rows(tenant_id: int, space_id: int):
     return select(KnowledgeFile).where(KnowledgeFile.tenant_id == tenant_id, KnowledgeFile.knowledge_id == space_id)
+
+
+def entry_size():
+    """Older folder entries stored zero. Count only files in that deletion, never by path."""
+    member_bytes = (
+        select(func.sum(KnowledgeFile.file_size))
+        .select_from(Member)
+        .join(KnowledgeFile, col(KnowledgeFile.id) == col(Member.resource_id))
+        .where(
+            Member.tenant_id == Entry.tenant_id, Member.space_id == Entry.space_id, Member.entry_id == Entry.id,
+            KnowledgeFile.tenant_id == Entry.tenant_id, KnowledgeFile.knowledge_id == Entry.space_id,
+            Member.file_type == FileType.FILE.value,
+        )
+        .correlate(Entry)
+        .scalar_subquery()
+    )
+    return case(
+        ((Entry.file_type == FileType.DIR.value) & (Entry.file_size == 0), func.coalesce(member_bytes, 0)),
+        else_=Entry.file_size,
+    )
 
 
 def entry_rows(tenant_id: int, space_id: int, *columns):

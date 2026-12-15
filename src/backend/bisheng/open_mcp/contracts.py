@@ -91,6 +91,8 @@ class KnowledgeRetrieveInput(McpContract):
 
 
 class KnowledgeFileUploadInput(McpContract):
+    confirmation_token: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$", description="仅在用户明确选择后回传，保留原空间和目标目录，无需重传文件。")
+    decision: Literal["replace", "cancel"] | None = Field(default=None, description="用户明确选择替换或取消后填写，禁止自行决定。")
     knowledge_id: int = Field(gt=0)
     file_name: str | None = Field(default=None, min_length=1, max_length=255)
     mime_type: str | None = None
@@ -114,6 +116,10 @@ class KnowledgeFileUploadInput(McpContract):
     def validate_file_source(self):
         has_inline = self.content_base64 is not None
         has_url = self.file_url is not None
+        if self.confirmation_token or self.decision:
+            if not self.confirmation_token or not self.decision or has_inline or has_url or self.file_name:
+                raise ValueError("confirmation requires token and decision without a new file")
+            return self
         if has_inline == has_url:
             raise ValueError("exactly one of content_base64 or file_url is required")
         if has_inline and not self.file_name:
@@ -374,9 +380,14 @@ class FileRecord(McpContract):
         default=None,
         description="是否存在尚未处理的相似文件候选; 文件夹条目不适用。",
     )
+    confirmation_token: str | None = Field(default=None, description="非空时必须暂停，展示提示并等待用户选择取消或替换。")
+    confirmation_prompt: str | None = Field(default=None, description="原样向用户展示，不得自动移动文件。")
+    upload_outcome: Literal["confirmation_required", "cancelled", "replaced"] | None = Field(
+        default=None, description="重复上传处理结果，分别表示等待用户确认、已取消、已替换。"
+    )
     already_exists: bool | None = Field(
         default=None,
-        description="仅上传结果使用: 为 true 表示空间里已有内容相同的文件, 本次没有新建, 返回的是已有文件。",
+        description="仅上传结果使用: 为 true 表示已有同名或同内容文件，本次没有新建，请检查 upload_outcome。",
     )
 
 

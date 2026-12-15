@@ -128,7 +128,7 @@ export const ConfirmProvider = ({ children }: { children: React.ReactNode }) => 
                         </AlertDialogTitle>
                     </AlertDialogHeader>
 
-                    <AlertDialogDescription className="w-full text-left text-sm leading-[22px] text-text-1 whitespace-pre-line">
+                    <AlertDialogDescription className="min-h-0 w-full overflow-y-auto whitespace-pre-line [overflow-wrap:anywhere] text-left text-sm leading-[22px] text-text-1">
                         {options.description}
                     </AlertDialogDescription>
 

@@ -176,7 +176,7 @@ TOOL_DEFINITIONS = (
     McpToolDefinition(
         "bisheng_knowledge_file_upload",
         "上传知识文件",
-        "通过严格 base64 或受控 URL 上传文件到知识资源。",
+        "上传文件。返回 confirmation_required 时必须展示 confirmation_prompt 并停止，禁止调用移动工具。用户明确选择后，携带原 knowledge_id、parent_id、confirmation_token 和 decision 再调用本工具。",
         "POST",
         "/api/v2/filelib/file/{knowledge_id}",
         "knowledge:write",
@@ -184,7 +184,7 @@ TOOL_DEFINITIONS = (
         True,
         contracts.KnowledgeFileUploadInput,
         contracts.FileRecord,
-        _annotations(read_only=False, destructive=False, idempotent=False, open_world=True),
+        _annotations(read_only=False, destructive=True, idempotent=False, open_world=True),
     ),
     McpToolDefinition(
         "bisheng_knowledge_file_list",
@@ -257,7 +257,7 @@ TOOL_DEFINITIONS = (
         _annotations(read_only=False, destructive=False, idempotent=False),
     ),
     McpToolDefinition(
-        "bisheng_knowledge_file_move", "移动空间文件或文件夹", "将文件或文件夹移到同一空间或其他空间的指定目录。",
+        "bisheng_knowledge_file_move", "移动空间文件或文件夹", "仅按用户明确的移动请求执行。禁止用移动处理上传冲突。",
         "POST", "/api/v2/filelib/file/move", "knowledge:write", frozenset({"S", "D"}), True,
         contracts.OpenFileMove, contracts.FileMoveData,
         _annotations(read_only=False, destructive=False, idempotent=False),
@@ -291,3 +291,4 @@ def list_tools_for(principal: OpenApiPrincipal) -> list[types.Tool]:
 
 
 __all__ = ["SOURCE_ALLOWLIST", "TOOL_DEFINITIONS", "TOOL_REGISTRY", "list_tools_for"]
+
