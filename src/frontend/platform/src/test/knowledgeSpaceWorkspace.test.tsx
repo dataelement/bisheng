@@ -130,7 +130,7 @@ it("keeps the expanded tree and routes selected folders into the workspace file 
   expect(screen.queryByRole("button", { name: "sidebar.all_spaces" })).toBeNull();
 });
 
-it("opens deep folder links while preserving the independent QA and management tabs", async () => {
+it("opens management outside the two tabs and returns to QA", async () => {
   mount("/filelib/7?parent_id=9");
   expect(await screen.findByTestId("files")).toHaveTextContent('"parent":9');
   const tree = screen.getByRole("complementary");
@@ -140,10 +140,28 @@ it("opens deep folder links while preserving the independent QA and management t
   expect(mock.get.mock.calls.filter(([url]) => url.endsWith("/space/7/folders/9/parent"))).toHaveLength(1);
   fireEvent.mouseDown(screen.getByRole("tab", { name: "lib.qaData" }), { button: 0, ctrlKey: false });
   expect(await screen.findByText("qa-list")).toBeVisible();
-  fireEvent.mouseDown(screen.getByRole("tab", { name: "f118.manage_spaces" }), { button: 0, ctrlKey: false });
+  expect(screen.getAllByRole("tab")).toHaveLength(2);
+  fireEvent.click(screen.getByRole("button", { name: "f118.manage_spaces" }));
   expect(await screen.findByTestId("files")).toHaveTextContent('"view":"admin"');
+  expect(screen.queryByRole("tablist")).toBeNull();
+  expect(screen.getByRole("heading", { name: "f118.manage_spaces" })).toBeVisible();
   expect(screen.getByRole("complementary")).toBeVisible();
   expect(screen.getByRole("region", { name: "sidebar.personal" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "backToKnowledge" }));
+  expect(await screen.findByText("qa-list")).toBeVisible();
+});
+
+it("restores the original folder and filter after navigating in management", async () => {
+  const folder = "/filelib/7?parent_id=9&fileStatus=abnormal";
+  mount(folder);
+  await screen.findByTestId("files");
+  fireEvent.click(screen.getByRole("button", { name: "f118.manage_spaces" }));
+  expect(await screen.findByTestId("files")).toHaveTextContent('"view":"admin"');
+  fireEvent.click(await within(screen.getByRole("complementary")).findByRole("button", { name: "Finance" }));
+  expect(screen.getByTestId("location").textContent).toBe("/filelib/7?view=admin&parent_id=9");
+  fireEvent.click(screen.getByRole("button", { name: "backToKnowledge" }));
+  expect(await screen.findByTestId("files")).toHaveTextContent('"view":"ordinary"');
+  expect(screen.getByTestId("location").textContent).toBe(folder);
 });
 
 it("rejects invalid directory links without loading their file content", async () => {
@@ -439,7 +457,7 @@ it("opens management folder and file links with their original scope and filters
   expect(await screen.findByTestId("files")).toHaveTextContent('"parent":9');
   expect(screen.getByTestId("files")).toHaveTextContent('"view":"admin"');
   expect(screen.getByTestId("location").textContent).toBe(directory);
-  fireEvent.mouseDown(screen.getByRole("tab", { name: "f118.spaces" }), { button: 0, ctrlKey: false });
+  fireEvent.click(screen.getByRole("button", { name: "backToKnowledge" }));
   expect(await screen.findByTestId("files")).toHaveTextContent('"view":"ordinary"');
   expect(screen.getByTestId("location")).not.toHaveTextContent("view=admin");
 });
@@ -457,7 +475,7 @@ it.each(["back", "cancel", "confirm"])("returns from management settings to the 
   expect(await screen.findByText("settings-editor")).toBeVisible();
   expect(screen.getByTestId("location").textContent).toBe("/filelib/7/settings?view=admin&parent_id=9&fileStatus=abnormal&keep=1");
   expect(screen.getByTestId("settings-scope")).toHaveTextContent('"view":"admin"');
-  expect(screen.queryByRole("tab", { name: "f118.manage_spaces" })).toBeNull();
+  expect(screen.queryByRole("heading", { name: "f118.manage_spaces" })).toBeNull();
   expect(screen.queryByTestId("files")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: action }));
   expect(await screen.findByTestId("files")).toHaveTextContent('"view":"admin"');
@@ -562,7 +580,7 @@ it.each([
   mount(path);
   await waitFor(() => expect(screen.getByTestId("files")).toHaveTextContent('"view":"ordinary"'));
   expect(screen.queryByText("settings-editor")).toBeNull();
-  expect(screen.queryByRole("tab", { name: "f118.manage_spaces" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "f118.manage_spaces" })).toBeNull();
   expect(mock.get.mock.calls.some(([url]) => String(url).includes("/admin/list"))).toBe(false);
 });
 
