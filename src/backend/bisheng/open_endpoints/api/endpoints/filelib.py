@@ -1,6 +1,5 @@
 import json
 import os
-from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, File, Form, HTTPException, Query, Request, UploadFile
@@ -21,6 +20,7 @@ from bisheng.bootstrap.open_api_knowledge import (
     attach_delete_status,
     legacy_delete_knowledge_files,
     mark_existing_upload,
+    max_file_id,
     open_move_results,
     open_recycle_results,
 )
@@ -474,7 +474,7 @@ async def _submit_personal_space_upload(
     version_repo: KnowledgeDocumentVersionRepository,
     doc_repo: KnowledgeDocumentRepository,
 ):
-    started_at = datetime.now()
+    max_id_before = await max_file_id()
     operator = await get_open_api_operator_async()
     _require_resolved_tenant(operator)
     space = await KnowledgeDao.aquery_by_id(knowledge_id)
@@ -518,11 +518,9 @@ async def _submit_personal_space_upload(
     if isinstance(resource, dict):
         file_id = resource.get("id")
         status = resource.get("status")
-        existing_name, existing_created = resource.get("file_name"), resource.get("create_time")
     else:
         file_id = getattr(resource, "id", None)
         status = getattr(resource, "status", None)
-        existing_name, existing_created = getattr(resource, "file_name", None), getattr(resource, "create_time", None)
     payload = {
         "decision": result.decision,
         "id": file_id,
@@ -531,13 +529,8 @@ async def _submit_personal_space_upload(
         "status": status,
         "approval_instance_id": result.approval_instance_id,
         "change_request_id": result.change_request_id,
-        "existing_file_name": existing_name,
-        "existing_create_time": existing_created,
     }
-    mark_existing_upload(payload, file_name, started_at)
-    payload.pop("existing_create_time", None)
-    if not payload["already_exists"]:
-        payload.pop("existing_file_name", None)
+    mark_existing_upload(payload, file_id, max_id_before)
     return resp_200(data=payload)
 
 

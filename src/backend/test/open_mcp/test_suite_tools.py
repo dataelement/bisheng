@@ -4,7 +4,6 @@ These tools and the personal-token write access exist for the COFCO "SeedMind Ex
 (see docs/api/open-mcp.md, section 专家套件专用工具).
 """
 
-from datetime import datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -97,19 +96,16 @@ def test_file_item_delete_status_only_accepts_the_documented_values():
         contracts.FileItem.model_validate({**base, "delete_status": "trashed"})
 
 
-def test_mark_existing_upload_flags_a_different_name_or_an_older_record():
-    started = datetime(2026, 12, 14, 12, 0, 0)
-    same_name_new = mark_existing_upload(
-        {"existing_file_name": "a.txt", "existing_create_time": started}, "a.txt", started)
-    assert same_name_new["already_exists"] is False
-    other_name = mark_existing_upload(
-        {"existing_file_name": "合同A.txt", "existing_create_time": started}, "合同B.txt", started)
-    assert other_name["already_exists"] is True
-    older = mark_existing_upload(
-        {"existing_file_name": "a.txt", "existing_create_time": started - timedelta(minutes=5)}, "a.txt", started)
-    assert older["already_exists"] is True
-    unknown = mark_existing_upload({"existing_file_name": None, "existing_create_time": None}, "a.txt", started)
-    assert unknown["already_exists"] is False
+def test_mark_existing_upload_compares_ids_not_clocks():
+    # 新建的文件 id 一定大于上传前的最大 id；返回的 id 不大于它，就是已有文件
+    assert mark_existing_upload({}, 101, 100)["already_exists"] is False
+    assert mark_existing_upload({}, 100, 100)["already_exists"] is True
+    assert mark_existing_upload({}, 7, 100)["already_exists"] is True
+    # 数据库机器和后端机器的时钟差多大都不影响判断：函数根本不看时间
+    assert mark_existing_upload({"existing_create_time": "anything"}, 250, 249)["already_exists"] is False
+    # 拿不到 id 时不误报
+    assert mark_existing_upload({}, None, 100)["already_exists"] is False
+    assert mark_existing_upload({}, "x", 100)["already_exists"] is False
 
 
 @pytest.mark.asyncio

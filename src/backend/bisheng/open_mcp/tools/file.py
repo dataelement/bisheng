@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
-
-from bisheng.bootstrap.open_api_knowledge import mark_existing_upload
+from bisheng.bootstrap.open_api_knowledge import mark_existing_upload, max_file_id
 from bisheng.open_mcp import application
 from bisheng.open_mcp.compatibility import map_file_list_to_mcp, map_file_record_to_mcp
 from bisheng.open_mcp.contracts import (
@@ -32,7 +30,6 @@ from bisheng.open_mcp.upload import prepared_upload
 
 
 async def knowledge_file_upload(arguments: KnowledgeFileUploadInput):
-    started_at = datetime.now()
     async with application.knowledge_repositories() as repos:
         request = application.current_request()
         await application.ensure_upload_allowed(
@@ -42,6 +39,8 @@ async def knowledge_file_upload(arguments: KnowledgeFileUploadInput):
             doc_repo=repos.document,
             file_repo=repos.file,
         )
+        # 权限预检通过之后再取：被拒绝的上传不用白查一次库
+        max_id_before = await max_file_id()
         async with prepared_upload(arguments) as (path, file_name):
             result = await application.upload_knowledge_file(
                 request=request,
@@ -53,15 +52,7 @@ async def knowledge_file_upload(arguments: KnowledgeFileUploadInput):
                 file_repo=repos.file,
             )
     record = map_file_record_to_mcp(result)
-    flag = mark_existing_upload(
-        {
-            "existing_file_name": getattr(result, "file_name", None),
-            "existing_create_time": getattr(result, "create_time", None),
-        },
-        file_name,
-        started_at,
-    )
-    record.already_exists = flag["already_exists"]
+    record.already_exists = mark_existing_upload({}, getattr(result, "id", None), max_id_before)["already_exists"]
     return record
 
 
