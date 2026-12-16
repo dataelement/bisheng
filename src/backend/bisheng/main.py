@@ -152,6 +152,7 @@ async def _prepare_native_reference_permissions() -> None:
 async def lifespan(app: FastAPI):
     from bisheng.admin.application.request_admission import install_request_admission
     from bisheng.telemetry.composition import register as register_telemetry
+    from bisheng.tenant.application.market_defaults import initialize_public_markets
 
     register_telemetry()
     install_request_admission(app)
@@ -172,7 +173,8 @@ async def lifespan(app: FastAPI):
         # by a face a local coding agent calls in a loop.
         model_call_record_writer.start()
         try:
-            await init_default_data()
+            # This hook runs only if API startup inserts the root tenant itself.
+            await init_default_data(reference_bootstrap=initialize_public_markets)
             # F035 task-mode compatibility data remains unrelated to F048 resource
             # authorization and is safe to maintain independently.
             try:
