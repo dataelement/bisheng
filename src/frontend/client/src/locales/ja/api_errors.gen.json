@@ -942,5 +942,6 @@
   "10426_tenant_disabled": "スキル {{skill_name}} は管理者によって無効にされました",
   "10426_tenant_deleted": "スキル {{skill_name}} は管理者によって削除されました",
   "10426_personal_disabled": "スキル {{skill_name}} は作成者によって無効にされました",
-  "10426_personal_deleted": "スキル {{skill_name}} は作成者によって削除されました"
+  "10426_personal_deleted": "スキル {{skill_name}} は作成者によって削除されました",
+  "10499_detail": "アシスタントの実行に失敗しました：{{reason}}\nエラーID：{{reference_id}}"
 }

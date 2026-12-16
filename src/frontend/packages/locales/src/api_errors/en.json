@@ -942,5 +942,6 @@
   "10426_tenant_disabled": "Skill {{skill_name}} has been disabled by an administrator",
   "10426_tenant_deleted": "Skill {{skill_name}} has been deleted by an administrator",
   "10426_personal_disabled": "Skill {{skill_name}} has been disabled by its creator",
-  "10426_personal_deleted": "Skill {{skill_name}} has been deleted by its creator"
+  "10426_personal_deleted": "Skill {{skill_name}} has been deleted by its creator",
+  "10499_detail": "Assistant request failed: {{reason}}\nReference: {{reference_id}}"
 }
