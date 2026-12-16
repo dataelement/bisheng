@@ -5119,7 +5119,7 @@ packages:
     engines: {node: '>=8'}
 
   bisheng-icons@0.2.39:
-    resolution: {integrity: sha512-c3vqFz6AvCLcRDDmr/VjJl8Qry1ki77XtvQbVjlkc7FBJ+TFUhWy3nBMkvseuZ5qtK5HDAc2xNyNYb5z26bttw==}
+    resolution: {integrity: sha512-c3vqFz6AvCLcRDDmr/VjJl8Qry1ki77XtvQbVjlkc7FBJ+TFUhWy3nBMkvseuZ5qtK5HDAc2xNyNYb5z26bttw==, tarball: https://registry.npmjs.org/bisheng-icons/-/bisheng-icons-0.2.39.tgz}
     peerDependencies:
       react: '>=17.0.0'
 
