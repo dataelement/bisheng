@@ -3,9 +3,21 @@ from fastapi import APIRouter, Body, Depends, Query, Request
 from bisheng.api.services.tag import TagService
 from bisheng.api.v1.schemas import resp_200
 from bisheng.common.dependencies.user_deps import UserPayload
+from bisheng.common.errcode.http_error import UnAuthorizedError
+from bisheng.common.permission_identity import check_tenant_admin
+from bisheng.core.context.tenant import DEFAULT_TENANT_ID, get_current_tenant_id
 from bisheng.database.models.group_resource import ResourceTypeEnum
 
 router = APIRouter(prefix="/tag", tags=["Tag"])
+
+
+async def get_application_tag_admin(user: UserPayload = Depends(UserPayload.get_login_user)) -> UserPayload:
+    tenant_id = get_current_tenant_id()
+    if user.is_admin() or (
+        tenant_id is not None and tenant_id != DEFAULT_TENANT_ID and await check_tenant_admin(user.user_id, tenant_id)
+    ):
+        return user
+    raise UnAuthorizedError.http_exception()
 
 
 @router.get("")
@@ -23,7 +35,7 @@ def get_all_tag(
 @router.post("")
 def create_tag(
     request: Request,
-    login_user: UserPayload = Depends(UserPayload.get_admin_user),
+    login_user: UserPayload = Depends(get_application_tag_admin),
     name: str = Body(..., embed=True, description="Label Name"),
 ):
     result = TagService.create_tag(request, login_user, name)
@@ -33,7 +45,7 @@ def create_tag(
 @router.put("")
 def update_tag(
     request: Request,
-    login_user: UserPayload = Depends(UserPayload.get_admin_user),
+    login_user: UserPayload = Depends(get_application_tag_admin),
     tag_id: int = Body(..., embed=True, description="labelID"),
     name: str = Body(..., embed=True, description="Label Name"),
 ):
@@ -44,7 +56,7 @@ def update_tag(
 @router.delete("")
 def delete_tag(
     request: Request,
-    login_user: UserPayload = Depends(UserPayload.get_admin_user),
+    login_user: UserPayload = Depends(get_application_tag_admin),
     tag_id: int = Body(..., embed=True, description="labelID"),
 ):
     TagService.delete_tag(request, login_user, tag_id)
@@ -88,7 +100,7 @@ async def get_home_tag(request: Request, login_user: UserPayload = Depends(UserP
 @router.post("/home")
 async def update_home_tag(
     request: Request,
-    login_user: UserPayload = Depends(UserPayload.get_admin_user),
+    login_user: UserPayload = Depends(get_application_tag_admin),
     tag_ids: list[int] = Body(..., embed=True, description="labelIDVertical"),
 ):
     """

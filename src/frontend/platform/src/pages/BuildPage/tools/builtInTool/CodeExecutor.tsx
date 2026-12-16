@@ -267,7 +267,7 @@ const CodeExecutorForm = ({ formData, onSubmit }) => {
                     />
                     <span id="code-exec-range" className="text-sm text-muted-foreground">{t('codeExecutionTimeLimitRange')}</span>
                 </div>
-                <p id="code-exec-time-hint" className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                <p id="code-exec-time-hint" className="mt-2 whitespace-pre-line text-xs leading-relaxed text-muted-foreground">
                     {t('codeExecutionTimeLimitHint')}
                 </p>
                 {errors.maxRuntime && (

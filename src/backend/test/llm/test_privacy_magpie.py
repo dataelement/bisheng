@@ -21,9 +21,33 @@ def turn():
     return TurnRedaction(b"tenant", policy.compile())
 
 
+@pytest.mark.parametrize("separator", ["", " ", "-"])
+@pytest.mark.parametrize(
+    "digits",
+    [
+        "4111111111119",
+        "41111111111114",
+        "411111111111116",
+        "4111111111111111",
+        "41111111111111113",
+        "411111111111111118",
+        "4111111111111111110",
+    ],
+)
+def test_bank_card_masks_entire_number(turn, digits, separator):
+    card = separator.join(digits[i : i + 4] for i in range(0, len(digits), 4))
+    masked = turn.redact(card, timeout=2)
+    assert masked.text.startswith("{{BANK_CARD_") and masked.text.endswith("}}")
+    assert len(masked.hits) == 1
+    assert turn.restore(masked.text, strict=True) == card
+
+
 @pytest.mark.parametrize(
     "source",
     [
+        "411111111117",  # 12 digits
+        "41111111111111111115",  # 20 digits
+        "4111-1111-1111-8",  # invalid Luhn checksum
         "xxx@Agents.md",
         "follow docs@AGENTS.md",
         "see repo@CLAUDE.md and x@README.md",
