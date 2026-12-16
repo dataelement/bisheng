@@ -220,6 +220,17 @@
  * One semantic token is re-pointed below (--text-2) — the same-rung flip is
  * kept for everything else. */
 .dark {
+  /* Colored file artwork uses the original SVG palette in light mode. */
+  --bs-icon-file-paper-opacity: 0.24;
+  --bs-icon-file-neutral: #B4C2D6;
+  --bs-icon-file-neutral-badge: #9CAEC6;
+  --bs-icon-file-blue: #69A9FF;
+  --bs-icon-file-green: #42DB81;
+  --bs-icon-file-red: #FF747E;
+  --bs-icon-file-purple: #C18AFF;
+  --bs-icon-file-orange: #FFB347;
+  --bs-icon-file-label: #121212;
+
   --arco-gray-1: 23 23 26;      /* #17171A */
   --arco-gray-2: 46 46 48;      /* #2E2E30 */
   --arco-gray-3: 72 72 73;      /* #484849 */
