@@ -15,6 +15,13 @@ from loguru import logger
 
 MAX_BUNDLE_BYTES = 16 * 1024 * 1024
 MAX_BUNDLE_FILES = 512
+# Built-in skills whose scripts need the platform's executor image. The Desktop has
+# its own route for the same job (PPT mode), so it does not receive them.
+SERVER_ONLY_BUILTIN_SKILLS = frozenset({"bisheng-pptx"})
+
+
+def served_to_desktop(skill) -> bool:
+    return not (skill.source == "builtin" and skill.name in SERVER_ONLY_BUILTIN_SKILLS)
 
 
 class WorkCapabilitiesService:
@@ -47,7 +54,11 @@ class WorkCapabilitiesService:
     async def _skills(self):
         from bisheng.linsight.domain.services.user_skills import UserSkillsService
 
-        return {skill.id: skill for skill, _ in await UserSkillsService(self.user.user_id).records()}
+        return {
+            skill.id: skill
+            for skill, _ in await UserSkillsService(self.user.user_id).records()
+            if served_to_desktop(skill)
+        }
 
     async def publish(self, kind: str, resource_id: int, enabled: bool):
         raise HTTPException(410, "Capabilities follow resource permissions; manage the resource directly")

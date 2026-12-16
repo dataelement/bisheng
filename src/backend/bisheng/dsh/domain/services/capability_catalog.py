@@ -11,7 +11,7 @@ import jsonschema
 from fastapi import HTTPException
 from loguru import logger
 
-from bisheng.dsh.domain.services.work_capabilities import WorkCapabilitiesService
+from bisheng.dsh.domain.services.work_capabilities import WorkCapabilitiesService, served_to_desktop
 from bisheng.tool.domain.services.user_availability import UserToolAvailabilityService, manages_availability
 
 DEMO_TOOLS = {
@@ -79,8 +79,8 @@ class CapabilityCatalogService:
         from bisheng.linsight.domain.services.user_skills import UserSkillsService
 
         for record, enabled in await UserSkillsService(self.user.user_id).records(False):
-            if getattr(record, "auto_enabled", False):
-                # F005: always available, so not listed in the capability center.
+            if getattr(record, "auto_enabled", False) or not served_to_desktop(record):
+                # F005 skills are always on; server-only built-ins never reach the Desktop.
                 continue
             skill = self.work._skill_info(record)
             ready = enabled

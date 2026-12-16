@@ -117,7 +117,7 @@ async def test_mcp_error_payload_is_audited_as_incomplete(monkeypatch):
 
 async def test_skill_requires_all_its_tools_to_be_usable(monkeypatch):
     app, work = make_service(monkeypatch, [tool()])
-    work._skills.return_value = {1: SimpleNamespace(id=1)}
+    work._skills.return_value = {1: SimpleNamespace(id=1, name="order", source="tenant")}
     work._skill_info = lambda row: {
         "id": 1,
         "title": "Order review",

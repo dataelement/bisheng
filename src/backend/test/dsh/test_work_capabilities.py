@@ -324,3 +324,20 @@ def test_desktop_bundle_never_carries_credentials(tmp_path, monkeypatch):
     monkeypatch.setattr("bisheng.linsight.domain.services.skill_store.SkillStore", lambda: store)
     row = SimpleNamespace(name="db", content_hash=bundle.content_hash, owner_user_id=0)
     assert [entry["path"] for entry in service()._read_bundle(row)["files"]] == ["SKILL.md"]
+
+
+async def test_server_only_builtin_skill_is_not_served_to_the_desktop(monkeypatch):
+    from bisheng.linsight.domain.services.user_skills import UserSkillsService
+
+    rows = [
+        SimpleNamespace(id=1, name="bisheng-pptx", source="builtin"),
+        SimpleNamespace(id=2, name="bisheng-docx", source="builtin"),
+        SimpleNamespace(id=3, name="bisheng-pptx", source="personal"),
+    ]
+
+    async def records(self, available_only=True):
+        return [(row, True) for row in rows]
+
+    monkeypatch.setattr(UserSkillsService, "records", records)
+    service = WorkCapabilitiesService(SimpleNamespace(user_id=7, tenant_id=2), publications=SimpleNamespace())
+    assert set(await service._skills()) == {2, 3}
