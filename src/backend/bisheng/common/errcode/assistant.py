@@ -81,6 +81,13 @@ class AssistantAttachmentTypeError(BaseErrorCode):
     Msg: str = "Assistant attachment type is not supported"
 
 
+class AssistantConversationReadOnlyError(BaseErrorCode):
+    Code: int = 10431
+    Msg: str = (
+        "This conversation belongs to another user and is read-only. Start a new conversation to use this assistant."
+    )
+
+
 # Other errors
 class AssistantOtherError(BaseErrorCode):
     Code: int = 10499

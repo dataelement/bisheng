@@ -22,6 +22,15 @@ _MAX_ARGS_BYTES = 1024 * 1024
 _TEXT_BLOCKS = {"text", "input_text", "output_text", "refusal"}
 
 
+def _reasoning_fields(fields, transform):
+    # Keep signed provider blocks opaque. Plain reasoning can be replayed as history.
+    return {
+        key: transform(key, fields[key])
+        for key in ("reasoning_content", "reasoning")
+        if isinstance(fields.get(key), str)
+    }
+
+
 def text_content(content, transform, *, arguments=None):
     if isinstance(content, str):
         return transform(content)
@@ -244,6 +253,9 @@ class PrivacyModelCall:
                     {**call, "args": json_strings(call["args"], self.scan)} for call in message.tool_calls
                 ]
                 extras = dict(message.additional_kwargs)
+                extras.update(_reasoning_fields(extras, lambda _, text: self.scan(text)))
+                if metadata := _reasoning_fields(message.response_metadata, lambda _, text: self.scan(text)):
+                    updates["response_metadata"] = {**message.response_metadata, **metadata}
                 if "tool_calls" in extras:
                     raw = []
                     by_id = {c.get("id"): c for c in message.tool_calls if c.get("id")}
@@ -353,6 +365,7 @@ class PrivacyModelCall:
         try:
             calls = []
             extras = dict(message.additional_kwargs)
+            extras.update(_reasoning_fields(extras, lambda _, text: self.turn.restore(text)))
             raw = extras.get("tool_calls")
             if raw:
                 sources = [(item["function"]["name"], item.get("id"), item["function"]["arguments"]) for item in raw]
@@ -388,6 +401,10 @@ class PrivacyModelCall:
                 ]
             updates = {
                 "content": text_content(content, self.turn.restore, arguments=self.restore_argument),
+                "response_metadata": {
+                    **message.response_metadata,
+                    **_reasoning_fields(message.response_metadata, lambda _, text: self.turn.restore(text)),
+                },
                 "tool_calls": calls,
                 "invalid_tool_calls": [],
                 "additional_kwargs": extras,
@@ -495,6 +512,10 @@ class PrivacyChatStream:
         extras = {
             key: value for key, value in message.additional_kwargs.items() if key not in {"tool_calls", "function_call"}
         }
+        # Thinking and answer deltas may interleave, even for the same choice.
+        metadata = dict(message.response_metadata)
+        for channel, fields in (("additional_kwargs", extras), ("response_metadata", metadata)):
+            fields.update(_reasoning_fields(fields, lambda name, text: self._text((choice, channel, name), text)))
         if legacy := message.additional_kwargs.get("function_call"):
             if name := legacy.get("name"):
                 self.legacy_name = name
@@ -510,7 +531,7 @@ class PrivacyChatStream:
                 if not isinstance(item, dict)
                 or item.get("type") not in {"tool_use", "tool_call", "tool_call_chunk", "input_json_delta"}
             ]
-        updates = {"content": content, "additional_kwargs": extras}
+        updates = {"content": content, "additional_kwargs": extras, "response_metadata": metadata}
         if isinstance(message, AIMessageChunk):
             updates.update(tool_call_chunks=[], tool_calls=[], invalid_tool_calls=[])
         return ChatGenerationChunk(message=message.model_copy(update=updates), generation_info=chunk.generation_info)
@@ -522,9 +543,14 @@ class PrivacyChatStream:
         for key, reader in self.readers.items():
             pending = reader.finish()
             if pending:
-                content = pending if key[1] in {None, "plain"} else [{"type": "text", "index": key[2], "text": pending}]
+                if key[1] in {"additional_kwargs", "response_metadata"}:
+                    message = AIMessageChunk(content="", id=message_id, **{key[1]: {key[2]: pending}})
+                elif key[1] == "block":
+                    message = AIMessageChunk(content=[{"type": "text", "index": key[2], "text": pending}], id=message_id)
+                else:
+                    message = AIMessageChunk(content=pending, id=message_id)
                 yield ChatGenerationChunk(
-                    message=AIMessageChunk(content=content, id=message_id),
+                    message=message,
                     generation_info={"index": key[0]} if key[0] else None,
                 )
         if self.legacy_name is not None or self.legacy_args:

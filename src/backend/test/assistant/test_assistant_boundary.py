@@ -6,6 +6,8 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from fastapi import HTTPException
 
+from bisheng.common.errcode.assistant import AssistantConversationReadOnlyError
+from bisheng.common.errcode.base import BaseErrorCode
 from bisheng.common.errcode.http_error import UnAuthorizedError
 from bisheng.core.context.tenant import current_tenant_id, visible_tenant_ids
 
@@ -22,8 +24,10 @@ def boundary(monkeypatch):
         session=AsyncMock(return_value=None),
     )
     permission = AsyncMock()
+    read_permission = AsyncMock(side_effect=UnAuthorizedError())
     monkeypatch.setattr(service, "AssistantBoundaryRepository", repo)
     monkeypatch.setattr(service, "require_business_action", permission)
+    monkeypatch.setattr(service, "require_session_read", read_permission)
     tid = current_tenant_id.set(1)
     visible = visible_tenant_ids.set(frozenset({1}))
     try:
@@ -31,6 +35,7 @@ def boundary(monkeypatch):
             service=service.AssistantBoundaryService,
             repo=repo,
             permission=permission,
+            read_permission=read_permission,
             kb=kb,
             assistant=assistant,
             user=SimpleNamespace(user_id=7, tenant_id=1),
@@ -104,6 +109,40 @@ async def test_switch_refuses_invalid_existing_session(boundary, kind):
     h.repo.session.return_value = session
     with pytest.raises(HTTPException):
         await h.service.authorize_chat_target(h.user, "target", "victim", None, original_assistant_id="old")
+
+
+@pytest.mark.parametrize("super_admin", [False, True])
+async def test_readable_other_user_session_has_clear_continuation_error(boundary, super_admin):
+    h = boundary
+    h.user.is_global_super = super_admin
+    session = SimpleNamespace(tenant_id=1, user_id=8, flow_id="target", is_delete=False, api_subject_type=None)
+    h.repo.session.return_value = session
+    h.read_permission.side_effect = None
+    with pytest.raises(BaseErrorCode) as error:
+        await h.service.authorize_chat_target(h.user, "target", "shared", None, original_assistant_id="target")
+    assert error.value.code == 10431
+    assert "another user" in error.value.message
+    h.read_permission.assert_awaited_once_with(session, h.user)
+
+
+@pytest.mark.parametrize("kind", ["foreign", "wrong_app", "deleted", "api_subject"])
+async def test_invalid_other_user_sessions_do_not_disclose_read_only_reason(boundary, kind):
+    h = boundary
+    session = SimpleNamespace(tenant_id=1, user_id=8, flow_id="target", is_delete=False, api_subject_type=None)
+    if kind == "foreign":
+        session.tenant_id = 8
+    elif kind == "wrong_app":
+        session.flow_id = "other"
+    elif kind == "deleted":
+        session.is_delete = True
+    else:
+        session.api_subject_type = "public_v3"
+    h.repo.session.return_value = session
+    h.read_permission.side_effect = None
+    with pytest.raises(HTTPException) as error:
+        await h.service.authorize_chat_target(h.user, "target", "invalid", None, original_assistant_id="target")
+    assert error.value.status_code == 404
+    h.read_permission.assert_not_awaited()
 
 
 async def test_guest_cannot_rebind_to_different_app_even_super_operator(boundary):
@@ -186,7 +225,8 @@ async def test_cached_agent_revalidates_before_history_and_refreshes_tools(monke
     assert client.gpts_agent.refresh_knowledge_authorization.await_count == 1
 
 
-async def test_denied_rebind_keeps_previous_client_state(monkeypatch):
+@pytest.mark.parametrize("failure", [UnAuthorizedError, AssistantConversationReadOnlyError])
+async def test_denied_rebind_keeps_previous_client_state(monkeypatch, failure):
     from bisheng.api.services.assistant_agent import AssistantAgent
     from bisheng.chat_session.application.chat.client import ChatClient
 
@@ -204,7 +244,7 @@ async def test_denied_rebind_keeps_previous_client_state(monkeypatch):
     client.init_gpts_agent = AsyncMock()
     client.send_response = AsyncMock()
     before = (client.client_id, client.chat_id, client.gpts_agent, client.gpts_async_callback, client.chat_history[:])
-    monkeypatch.setattr(AssistantAgent, "authorize_chat_target", AsyncMock(side_effect=UnAuthorizedError()))
+    monkeypatch.setattr(AssistantAgent, "authorize_chat_target", AsyncMock(side_effect=failure()))
     await client.handle_gpts_message({"inputs": {"data": {"id": "target", "chatId": "foreign"}}})
     assert (
         client.client_id,
@@ -214,3 +254,7 @@ async def test_denied_rebind_keeps_previous_client_state(monkeypatch):
         client.chat_history,
     ) == before
     client.init_gpts_agent.assert_not_awaited()
+    envelope = client.websocket.send_json.await_args.args[0]
+    assert envelope["category"] == "error"
+    assert envelope["message"]["status_code"] == failure.Code
+    assert envelope["message"]["status_message"] == failure.Msg

@@ -1,7 +1,9 @@
 """Canonical assistant-reference and in-band session authorization."""
 
 from bisheng.assistant.domain.repositories.assistant_boundary_repository import AssistantBoundaryRepository
+from bisheng.chat_session.domain.services.session_read_authorization import require_session_read
 from bisheng.chat_session.domain.session_subject import SessionSubject
+from bisheng.common.errcode.assistant import AssistantConversationReadOnlyError
 from bisheng.common.errcode.http_error import NotFoundError, UnAuthorizedError
 from bisheng.core.context.tenant import get_current_tenant_id, get_visible_tenant_ids
 from bisheng.permission.application.business_authorization import require_business_action
@@ -110,5 +112,13 @@ class AssistantBoundaryService:
         if session is None:
             return
         subject = subject or SessionSubject.natural_person(tenant_id=tenant_id, user_id=user.user_id)
-        if not subject.matches(session) or session.flow_id != assistant_id:
+        if session.is_delete or session.tenant_id != tenant_id or session.flow_id != assistant_id:
+            raise NotFoundError.http_exception()
+        if not subject.matches(session):
+            if subject.subject_type == "user" and session.api_subject_type is None:
+                try:
+                    await require_session_read(session, user)
+                except UnAuthorizedError:
+                    raise NotFoundError.http_exception() from None
+                raise AssistantConversationReadOnlyError()
             raise NotFoundError.http_exception()

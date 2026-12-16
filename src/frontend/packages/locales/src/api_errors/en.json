@@ -938,6 +938,7 @@
   "10428": "Assistant workspace is busy. Please try again later.",
   "10429": "Attachment is invalid or unauthorized",
   "10430": "This assistant attachment type is not supported",
+  "10431": "This conversation belongs to another user and is read-only. Start a new conversation to use this assistant.",
   "10426_tenant_disabled": "Skill {{skill_name}} has been disabled by an administrator",
   "10426_tenant_deleted": "Skill {{skill_name}} has been deleted by an administrator",
   "10426_personal_disabled": "Skill {{skill_name}} has been disabled by its creator",
