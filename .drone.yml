@@ -17,7 +17,7 @@ steps: # 定义流水线执行步骤，这些步骤将顺序执行
     # its GitHub route as well, so clone over SSH (port 22) using the runner
     # host's GitHub key instead of HTTPS.
     - git config --global core.compression 0
-    - git clone git@github.com:dataelement/bisheng.git .
+    - git clone git@github.com:dataelement/bisheng-enterprise.git .
     - git checkout $DRONE_COMMIT
 
   - name: set poetry
@@ -198,7 +198,7 @@ steps: # 定义流水线执行步骤，这些步骤将顺序执行
     # its GitHub route as well, so clone over SSH (port 22) using the runner
     # host's GitHub key instead of HTTPS.
     - git config --global core.compression 0
-    - git clone git@github.com:dataelement/bisheng.git .
+    - git clone git@github.com:dataelement/bisheng-enterprise.git .
     - git checkout $DRONE_COMMIT
 
   - name: set uv mirrors
