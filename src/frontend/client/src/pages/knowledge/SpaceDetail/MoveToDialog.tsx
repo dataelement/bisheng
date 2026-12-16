@@ -259,13 +259,16 @@ export function MoveToDialog({
     // Categorized, permission-filtered, name-searched tree source.
     const categories = useMemo<CategoryGroup[]>(() => {
         const allowed = new Set(uploadable.map((s) => s.id));
+        const departmentIds = new Set(departmentSpaces.map((s) => s.id));
+        // The joined response can also contain spaces listed under Department.
+        const joinedOnly = joinedSpaces.filter((space) => !departmentIds.has(space.id));
         const kw = search.trim().toLowerCase();
         const refine = (list: KnowledgeSpace[]) =>
             list.filter((s) => allowed.has(s.id) && (!kw || s.name.toLowerCase().includes(kw)));
         return [
             { key: "department" as const, label: localize("com_knowledge.department_spaces"), spaces: refine(departmentSpaces) },
             { key: "created" as const, label: localize("com_knowledge.created_by_me"), spaces: refine(createdSpaces) },
-            { key: "joined" as const, label: localize("com_knowledge.joined_by_me"), spaces: refine(joinedSpaces) },
+            { key: "joined" as const, label: localize("com_knowledge.joined_by_me"), spaces: refine(joinedOnly) },
         ].filter((c) => c.spaces.length > 0);
     }, [uploadable, departmentSpaces, createdSpaces, joinedSpaces, search, localize]);
 
