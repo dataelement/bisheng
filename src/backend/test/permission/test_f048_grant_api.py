@@ -3,17 +3,26 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.errcode.permission import (
+    PermissionImpactExpiredError,
     PermissionVersionConflictError,
     ProtectedAssignmentMutationError,
 )
 from bisheng.permission.api.dependencies import get_resource_permission_api
 from bisheng.permission.api.endpoints.grant import router
+
+
+@pytest.fixture(autouse=True)
+def ordinary_tenant_member(monkeypatch):
+    # HTTP contracts use a regular tenant member without a live permission runtime.
+    monkeypatch.setattr("bisheng.permission.application.relation_api.is_tenant_admin", AsyncMock(return_value=False))
 
 
 class _ResourcePermissionApi:
@@ -105,6 +114,8 @@ class _ResourcePermissionApi:
 
     async def apply_mode_draft(self, **kwargs) -> dict:
         self.calls.append(("mode_apply", kwargs))
+        if self.error is not None:
+            raise self.error
         return {
             "applied": True,
             "mode": "CUSTOM",
@@ -232,3 +243,19 @@ def test_mode_draft_and_apply_only_send_server_draft_identity() -> None:
     apply_kwargs = api.calls[-1][1]
     assert apply_kwargs["draft_id"] == "01KMODE"
     assert "members" not in apply_kwargs
+
+
+def test_mode_apply_returns_expired_preview_when_inherited_permissions_change() -> None:
+    api = _ResourcePermissionApi()
+    api.error = PermissionImpactExpiredError(msg="Permission mode draft context changed")
+    with TestClient(_app(api)) as client:
+        response = client.post(
+            "/api/v1/permissions/resources/folder/42/mode-drafts/01KMODE/apply",
+            json={
+                "idempotency_key": "stale-mode",
+                "expected_resource_version": 7,
+                "expected_catalog_release_id": 12,
+                "confirmed": True,
+            },
+        ).json()
+    assert response["status_code"] == 25012

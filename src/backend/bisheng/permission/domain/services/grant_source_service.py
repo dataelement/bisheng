@@ -231,6 +231,44 @@ class GrantSourceService:
         source: GrantSourceRecord,
     ) -> GrantSourceMutation:
         self._ensure_target_model(grant)
+        return self._append_source(grant, source)
+
+    def snapshot_inherited_source(
+        self,
+        grant: GrantSnapshot,
+        inherited: GrantSnapshot,
+        source: GrantSourceRecord,
+        *,
+        source_id: int,
+        parent_ref: str,
+    ) -> tuple[GrantSourceMutation, GrantSourceRecord]:
+        """AC-51: continue an existing binding, never accept a new subject or model."""
+        if (
+            not inherited.active
+            or not source.active
+            or source not in inherited.sources
+            or grant.tenant_id != inherited.tenant_id
+            or grant.model != inherited.model
+            or not grant.model.action_codes
+        ):
+            raise PermissionModelStateConflictError(msg="Cannot preserve inherited permission binding")
+        snapshot = self.canonicalize_source(
+            source_id=source_id,
+            subject_type=source.subject_type,
+            subject_id=source.subject_id,
+            userset_relation=source.userset_relation,
+            include_children=source.include_children,
+            source_type="SNAPSHOT_FROM_PARENT",
+            source_ref=f"{parent_ref}:assignee:{source.source_id}",
+            protected=False,
+        )
+        return self._append_source(grant, snapshot), snapshot
+
+    def _append_source(
+        self,
+        grant: GrantSnapshot,
+        source: GrantSourceRecord,
+    ) -> GrantSourceMutation:
         active_sources = tuple(row for row in grant.sources if row.active)
         for existing in active_sources:
             if existing.source_id == source.source_id and (existing.source_fingerprint != source.source_fingerprint):
