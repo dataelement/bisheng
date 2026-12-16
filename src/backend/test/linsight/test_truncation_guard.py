@@ -9,10 +9,12 @@ if still truncating it hands the response off to the L3/L4 backstops.
 """
 
 from langchain.agents.middleware.types import ModelRequest, ModelResponse
+import pytest
 from langchain_core.messages import AIMessage, HumanMessage
 
 from bisheng.linsight.domain.services.resilience_middleware import (
     _TRUNCATION_NUDGE,
+    ModelOutputTruncatedError,
     LinsightModelResilienceMiddleware,
     _is_truncated_tool_call,
     _log_call_diagnostics,
@@ -86,7 +88,7 @@ async def test_retries_with_nudge_then_returns_recovered():
     assert out.result[0].content == "done"  # recovered response returned
 
 
-async def test_gives_up_after_limit_and_hands_off_truncated():
+async def test_gives_up_after_limit_and_raises_instead_of_handing_off_truncated():
     mw = _mw(limit=2)
     calls = {"n": 0}
 
@@ -94,9 +96,11 @@ async def test_gives_up_after_limit_and_hands_off_truncated():
         calls["n"] += 1
         return _resp(_truncated_ai())  # always truncated
 
-    out = await mw.awrap_model_call(_req(), handler)
-    assert calls["n"] == 3  # initial + 2 bounded retries
-    assert _is_truncated_tool_call(out) is True  # truncated response handed to L3/L4
+    # A mid-string-cut tool call can be repaired into a valid-looking call with
+    # every required key present; handing it off would execute cut-off args.
+    with pytest.raises(ModelOutputTruncatedError):
+        await mw.awrap_model_call(_req(), handler)
+    assert calls["n"] == 3  # initial + 2 bounded retries, then fail loudly
 
 
 async def test_nudge_message_is_appended():
@@ -121,9 +125,55 @@ async def test_truncation_retry_disabled_when_limit_zero():
         calls["n"] += 1
         return _resp(_truncated_ai())
 
+    with pytest.raises(ModelOutputTruncatedError):
+        await mw.awrap_model_call(_req(), handler)
+    assert calls["n"] == 1  # no retry when disabled, fails immediately
+
+
+async def test_mid_string_cut_write_file_raises_not_executed():
+    """The silent-data-loss case: a write_file whose ``content`` was cut mid-string
+    arrives with every required key present, so L3 byte-identical repeat detection
+    cannot see it. Once retries are spent the call must fail, never be returned.
+    """
+    mw = _mw(limit=0)
+    ai = AIMessage(
+        content="",
+        tool_calls=[{
+            "name": "write_file",
+            "args": {"file_path": "/output/report.md", "content": "# Q3 report\nRevenue grew 12"},
+            "id": "t", "type": "tool_call",
+        }],
+        response_metadata={"finish_reason": "length"},
+    )
+
+    async def handler(_request):
+        return _resp(ai)
+
+    with pytest.raises(ModelOutputTruncatedError) as exc:
+        await mw.awrap_model_call(_req(), handler)
+    assert "token limit mid tool call" in str(exc.value)
+
+
+async def test_exhausted_truncation_subagent_degrades():
+    """Subagents take the degrade slot (synthetic AIMessage) instead of raising,
+    so one truncated step does not abort the parent task."""
+    mw = LinsightModelResilienceMiddleware(
+        max_retries=0, initial_delay=0.0, truncation_retry_limit=0, is_subagent=True
+    )
+
+    async def handler(_request):
+        return _resp(_truncated_ai())
+
     out = await mw.awrap_model_call(_req(), handler)
-    assert calls["n"] == 1  # no retry when disabled
-    assert _is_truncated_tool_call(out) is True
+    assert isinstance(out, AIMessage)
+    assert "failure_info" in (out.additional_kwargs or {}) or out.content
+
+
+def test_sync_exhausted_truncation_raises():
+    """The synchronous twin must fail just like the async path."""
+    mw = _mw(limit=0)
+    with pytest.raises(ModelOutputTruncatedError):
+        mw.wrap_model_call(_req(), lambda _r: _resp(_truncated_ai()))
 
 
 # --------------------------------------------------------------------------- #1 diagnostics
