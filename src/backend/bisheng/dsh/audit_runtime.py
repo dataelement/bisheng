@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 
 from loguru import logger
 
-from bisheng.dsh.domain.repositories.model_audit_setting import DshModelAuditSettingRepository
+from bisheng.dsh.audit_policy_runtime import read_user_audit_snapshot
 from bisheng.dsh.domain.repositories.model_audit_write import DshModelAuditWriteRepository
 from bisheng.dsh.domain.schemas.model_audit_context import AuditContext
 from bisheng.dsh.domain.schemas.model_audit_events import AuditEvent
@@ -14,7 +14,6 @@ from bisheng.dsh.domain.services.model_audit_setting import DshModelAuditSetting
 from bisheng.dsh.domain.services.model_audit_writer import DshModelAuditWriter
 from bisheng.dsh.domain.services.model_display import model_display_name
 from bisheng.dsh.infrastructure.model_audit_activity import RedisAuditActivity
-from bisheng.dsh.infrastructure.model_audit_blocking import run_audit_blocking
 from bisheng.dsh.infrastructure.model_audit_keys import AuditKeyRing
 from bisheng.dsh.infrastructure.model_audit_queue import BoundedAuditQueue
 from bisheng.dsh.infrastructure.model_audit_storage import BishengMinioAuditObjects, EncryptedAuditStorage
@@ -58,15 +57,11 @@ class ModelAuditRuntime:
             timeout_seconds=self.settings.audit_store_timeout_seconds,
         )
 
-    async def read_mode(self):
-        def read():
-            with repository_scope(DshModelAuditSettingRepository) as repository:
-                return repository.read()
-
-        return await run_audit_blocking(read)
+    async def read_mode(self, user_id):
+        return await read_user_audit_snapshot(user_id)
 
     async def capture(self, principal, request, request_id, started, model, server, audit_context=None):
-        mode = await self.modes.read_effective()
+        mode = await self.modes.read_effective(int(principal.user_id))
         if mode.read_failed:
             record_audit_metric("mode_read_failed", tenant_id=int(principal.tenant_id))
             self.evidence_queue.put(

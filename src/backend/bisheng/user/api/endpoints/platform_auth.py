@@ -77,7 +77,6 @@ class RefreshRequest(BaseModel):
 @router.post("/login")
 @request_scope(RequestScope.PUBLIC)
 async def login(body: LoginRequest, request: Request, response: Response):
-    from bisheng.common.services.config_service import settings
     from bisheng.user.application.platform_auth import issue_password_session, validate_password_identity
     from bisheng.user.domain.schemas.password_identity import PasswordLoginIdentity
 
@@ -89,18 +88,6 @@ async def login(body: LoginRequest, request: Request, response: Response):
         k.startswith(("platform_access_", "platform_refresh_")) for k in request.cookies
     ):
         raise PlatformAuthError("csrf_rejected")
-    if body.client_id == "bisheng-mobile" and settings.platform_auth.mobile_cutover_ready:
-
-        def version(value):
-            try:
-                return tuple(int(v) for v in (value or "0").split("+", 1)[0].split("."))
-            except ValueError:
-                return (0,)
-
-        if version(body.client_version) < version(settings.platform_auth.minimum_client_version):
-            raise PlatformAuthError(
-                "client_upgrade_required", minimum_client_version=settings.platform_auth.minimum_client_version
-            )
     identity = await validate_password_identity(
         body.model_dump(exclude={"client_id", "device_label", "client_version"}), request, response
     )
