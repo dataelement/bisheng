@@ -17,7 +17,7 @@ jest.mock('~/api/apps', () => ({ baseMsgItem: {} }));
 jest.mock('~/api/chat/data-service', () => ({ genTitle: jest.fn() }));
 jest.mock('~/utils', () => ({ formatDate: () => '', generateUUID: () => 'message' }));
 jest.mock('~/utils/logger', () => ({ __esModule: true, default: { debug: jest.fn() } }));
-jest.mock('.', () => ({ FLOW_TYPES: { WORK_FLOW: 10 } }));
+jest.mock('.', () => ({ FLOW_TYPES: { SKILL: 1, ASSISTANT: 5, WORK_FLOW: 10 } }));
 jest.mock('./useAreaText', () => ({ emitAreaTextEvent: jest.fn(), EVENT_TYPE: {} }));
 jest.mock('./appUtils/skillMethod', () => ({ SkillMethod: {}, runLogsTypes: [] }));
 jest.mock('~/pages/standaloneChat/StandaloneChatContext', () => ({
@@ -40,13 +40,13 @@ class TestSocket {
 }
 
 let sequence = 0;
-function openConversation() {
+function openConversation(flowType = 10) {
     const chatId = `offline-test-${++sequence}`;
     const wrapper = ({ children }: { children: ReactNode }) => (
         <RecoilRoot initializeState={({ set }) => {
             set(chatIdState, chatId);
             set(chatsState, { [chatId]: {
-                flow: { id: 'flow-1', flow_type: 10, isNew: false } as never,
+                flow: { id: 'flow-1', flow_type: flowType, isNew: false } as never,
                 messages: [], historyEnd: true,
             } });
             set(runningState, { [chatId]: {
@@ -155,6 +155,24 @@ test.each([false, true])('reference failure keeps structured details in object/s
     expect(message).toContain('LLM');
     expect(message).toContain('375');
     expect(message).not.toContain('PRIVATE');
+    unmount();
+    closeAppChatWebSocket(chatId);
+});
+
+test('assistant failure shows the safe reason and reference from its WS envelope', () => {
+    mockShowToast.mockClear();
+    const { result, socket, chatId, unmount } = openConversation(5);
+    act(() => {
+        socket.receive({ category: 'error', type: 'end', message: { status_code: 10499, data: {
+            reason: 'TimeoutError: Model request timed out', reference_id: 'trace-123', exception: 'PRIVATE raw stack',
+        } } });
+        socket.receive({ category: 'processing', type: 'close', message: '' });
+    });
+    const message = mockShowToast.mock.calls.at(-1)?.[0].message;
+    expect(message).toContain('TimeoutError: Model request timed out');
+    expect(message).toContain('trace-123');
+    expect(message).not.toContain('PRIVATE');
+    expect(result.current.state?.error.code).toBe('');
     unmount();
     closeAppChatWebSocket(chatId);
 });
