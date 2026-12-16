@@ -87,9 +87,12 @@ export function RouteDialog({ open, initial, flows, conditionFields, passRequire
   const hasEnumValues = allRoleValues.length > 0;
   const byUser = condField === "applicant_user";
   const conditionIncomplete = !!condField && (byUser ? !userIds.length : !condValue);
-  // Same rule as the backend's pass_route_is_unconditional (18119).
-  const passNeedsCondition = passRequiresCondition && type === "pass"
-    && (!condField || conditionIncomplete || (condField === "applicant_role" && condValue === "regular_user"));
+  // The picker emits role_2 for DefaultRole, not the universal regular_user label.
+  const eligibleRole = condField === "applicant_role" && (
+    FIXED_ROLE_VALUES.some(role => role.value === condValue)
+    || (condValue !== "role_2" && /^role_[1-9][0-9]*$/.test(condValue))
+  );
+  const passNeedsCondition = passRequiresCondition && type === "pass" && (byUser ? !userIds.length : !eligibleRole);
 
   const handleFieldChange = (f: string) => {
     setCondField(f);
