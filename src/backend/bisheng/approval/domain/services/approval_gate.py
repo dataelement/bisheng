@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -24,6 +25,7 @@ from bisheng.approval.domain.schemas.approval_center_schema import (
     ApprovalGateResult,
 )
 from bisheng.common.errcode.approval import ApprovalExecutionFailedError, ApprovalScenarioDisabledError
+from bisheng.database.constants import DefaultRole
 from bisheng.database.models.audit_log import AuditLogDao
 
 
@@ -65,18 +67,17 @@ async def _get_user_role_labels(user_id: int, tenant_id: int) -> frozenset[str]:
 
 
 def pass_route_is_unconditional(match_config: dict) -> bool:
-    """True when a route condition does not narrow who it matches.
-
-    Shared by the admin surface (18119) and the gate fallback so both apply one
-    rule: no condition, ``applicant_role=regular_user`` (every user has it), and
-    an ``applicant_user`` condition without users all count as unconditional.
-    """
+    """Refuse exemptions that do not name eligible applicants, even if a payload field matches."""
     field = (match_config or {}).get("field")
-    if not field:
+    if field == "applicant_user":
+        return not match_config.get("user_ids")
+    if field != "applicant_role":
         return True
-    if field == "applicant_role" and str(match_config.get("value", "")) == "regular_user":
-        return True
-    return field == "applicant_user" and not (match_config.get("user_ids") or [])
+    role = match_config.get("value")
+    if role in ("admin", "tenant_admin", "dept_admin"):
+        return False
+    # The picker emits role_2 for the built-in ordinary role, not the universal regular_user label.
+    return not isinstance(role, str) or role == f"role_{DefaultRole}" or not re.fullmatch(r"role_[1-9][0-9]*", role)
 
 
 class ApprovalGate:
