@@ -77,6 +77,7 @@
   "10428": "Assistant workspace is busy. Please try again later.",
   "10429": "Attachment is invalid or unauthorized",
   "10430": "This assistant attachment type is not supported",
+  "10431": "This conversation belongs to another user and is read-only. Start a new conversation to use this assistant.",
   "10499": "Assistant service error",
   "10500": "Skill version not found",
   "10501": "Cannot delete version in use",
