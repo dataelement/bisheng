@@ -227,26 +227,34 @@ export function MoveToDialog({
     };
 
     // Permission whitelist: only spaces the user can upload (= move) into.
-    const { data: uploadable = [] } = useQuery({
+    const uploadableQuery = useQuery({
         queryKey: ["move-uploadable-spaces"],
         queryFn: () => listUploadableSpacesApi(),
         enabled: open,
     });
-    const { data: departmentSpaces = [] } = useQuery({
+    const departmentSpacesQuery = useQuery({
         queryKey: ["move-spaces", "department"],
         queryFn: () => getDepartmentSpacesApi(),
         enabled: open,
     });
-    const { data: createdSpaces = [] } = useQuery({
+    const createdSpacesQuery = useQuery({
         queryKey: ["move-spaces", "mine"],
         queryFn: () => getMineSpacesApi(),
         enabled: open,
     });
-    const { data: joinedSpaces = [] } = useQuery({
+    const joinedSpacesQuery = useQuery({
         queryKey: ["move-spaces", "joined"],
         queryFn: () => getJoinedSpacesApi(),
         enabled: open,
     });
+
+    const spaceQueries = [uploadableQuery, departmentSpacesQuery, createdSpacesQuery, joinedSpacesQuery];
+    const loadingSpaces = spaceQueries.some((query) => query.isLoading);
+    const spacesFailed = spaceQueries.some((query) => query.isError && !query.data);
+    const { data: uploadable = [] } = uploadableQuery;
+    const { data: departmentSpaces = [] } = departmentSpacesQuery;
+    const { data: createdSpaces = [] } = createdSpacesQuery;
+    const { data: joinedSpaces = [] } = joinedSpacesQuery;
 
     // Categorized, permission-filtered, name-searched tree source.
     const categories = useMemo<CategoryGroup[]>(() => {
@@ -262,7 +270,7 @@ export function MoveToDialog({
     }, [uploadable, departmentSpaces, createdSpaces, joinedSpaces, search, localize]);
 
     useEffect(() => {
-        if (!open) return;
+        if (!open || loadingSpaces || spacesFailed) return;
 
         const selectedSpace = findSpaceInCategories(categories, selection.spaceId);
         if (selectedSpace) return;
@@ -281,12 +289,14 @@ export function MoveToDialog({
             next.add(defaultSpace.id);
             return next;
         });
-    }, [open, categories, currentSpaceId, selection.spaceId, selection.folderId]);
+    }, [open, loadingSpaces, spacesFailed, categories, currentSpaceId, selection.spaceId, selection.folderId]);
 
-    const selectedSpaceId = selection.spaceId;
+    const selectedSpaceId = loadingSpaces || spacesFailed
+        ? null
+        : findSpaceInCategories(categories, selection.spaceId)?.id;
 
     // Right panel: contents (folders + files) of the selected location.
-    const { data: children, isLoading } = useQuery({
+    const childrenQuery = useQuery({
         queryKey: ["move-children", selectedSpaceId, selection.folderId],
         queryFn: () => {
             if (!selectedSpaceId) {
@@ -300,8 +310,35 @@ export function MoveToDialog({
         },
         enabled: open && !!selectedSpaceId,
     });
-    const items: KnowledgeFile[] = children?.data ?? [];
-    const loadingChildren = !!selectedSpaceId && isLoading;
+    const items: KnowledgeFile[] = childrenQuery.data?.data ?? [];
+    const loadingChildren = loadingSpaces || (!spacesFailed && categories.length > 0 && !selectedSpaceId)
+        || (!!selectedSpaceId && childrenQuery.isLoading);
+    const loadingIndicator = (
+        <div role="status" className="flex h-full items-center justify-center gap-2 text-[12px] text-text-3">
+            <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+            {localize("com_list_loading")}
+        </div>
+    );
+    const retryLoad = (
+        <div className="flex h-full items-center justify-center gap-2 text-[12px] text-text-3">
+            {localize("com_list_load_failed")}
+            <button
+                type="button"
+                className="text-blue-500"
+                onClick={() => {
+                    if (spacesFailed) {
+                        spaceQueries.filter((query) => query.isError).forEach((query) => void query.refetch());
+                    } else {
+                        void childrenQuery.refetch();
+                    }
+                }}
+            >
+                {localize("com_ui_retry")}
+            </button>
+        </div>
+    );
+    const spaceFeedback = loadingSpaces ? loadingIndicator : spacesFailed ? retryLoad : null;
+    const folderFeedback = loadingChildren ? loadingIndicator : childrenQuery.isError ? retryLoad : null;
     const folders = items.filter((it) => it.type === FileType.FOLDER);
     const files = items.filter((it) => it.type !== FileType.FOLDER);
 
@@ -383,7 +420,7 @@ export function MoveToDialog({
                             ref={treeScrollRef}
                             className="scrollbar-os flex-1 overflow-auto px-2 pb-2 max-[768px]:rounded-md max-[768px]:border max-[768px]:border-border-base max-[768px]:p-2"
                         >
-                            {categories.length === 0 ? (
+                            {spaceFeedback ? spaceFeedback : categories.length === 0 ? (
                                 <div className="flex h-full items-center justify-center px-3 text-center text-[12px] text-text-3">
                                     {localize("com_knowledge.move_no_spaces")}
                                 </div>
@@ -444,11 +481,7 @@ export function MoveToDialog({
                         {/* Row metrics mirror the left tree items: 28px (h-7) rows, 12px text,
                             16px icon in a 20px slot, p-2 container padding. */}
                         <div className="scrollbar-os flex-1 overflow-y-auto p-2">
-                            {loadingChildren ? (
-                                <div className="flex h-full items-center justify-center text-text-3">
-                                    <Loader2 className="size-5 animate-spin" />
-                                </div>
-                            ) : folders.length === 0 && files.length === 0 ? (
+                            {folderFeedback || !selectedSpaceId ? folderFeedback : folders.length === 0 && files.length === 0 ? (
                                 <div className="flex h-full items-center justify-center text-[12px] text-text-3">
                                     {localize("com_knowledge.move_empty_folder")}
                                 </div>
@@ -502,7 +535,7 @@ export function MoveToDialog({
                     <Button
                         className="h-8 !rounded-md max-[768px]:flex-1"
                         onClick={handleConfirm}
-                        disabled={!selection.spaceId}
+                        disabled={!selectedSpaceId || loadingChildren || childrenQuery.isError}
                     >
                         {localize("com_knowledge.move_here")}
                     </Button>

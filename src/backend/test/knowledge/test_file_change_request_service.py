@@ -489,6 +489,9 @@ async def test_owner_footprint_is_consumed_after_ascending_source_target_locks(r
 
     assert result.decision == "pending"
     async with AsyncSession(bind=request_engine) as session:
+        request = await session.get(KnowledgeSpaceFileChangeRequest, result.change_request_id)
+        assert request.action_snapshot["space_name"] == "space-301"
+        assert request.action_snapshot["target_space_name"] == "space-102"
         footprints = (await session.exec(select(KnowledgeSpaceFileChangeFootprint))).all()
         assert {(row.space_id, row.resource_type, row.resource_id, row.lock_scope) for row in footprints} == {
             (301, "folder", 20, "subtree"),

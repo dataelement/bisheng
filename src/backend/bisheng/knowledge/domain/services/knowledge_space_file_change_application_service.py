@@ -304,6 +304,27 @@ class KnowledgeSpaceFileChangeApplicationService:
             can_cleanup=int(view.request.applicant_user_id) == int(viewer.user_id),
         )
 
+    async def _move_locations(self, request, snapshot: dict[str, Any]) -> tuple[str, str]:
+        source_id = int(request.space_id)
+        target_id = int(request.target_space_id or source_id)
+        source_name = snapshot.get("space_name")
+        target_name = snapshot.get("target_space_name") or (source_name if target_id == source_id else None)
+        if not source_name or not target_name:
+            async with self._repository() as repository:
+                names = await repository.get_space_names(
+                    tenant_id=int(request.tenant_id), space_ids=sorted({source_id, target_id})
+                )
+            source_name = source_name or names.get(source_id)
+            target_name = target_name or names.get(target_id)
+
+        def location(name, space_id, path):
+            return f"{name or f'#{space_id}'}/{(path or '').lstrip('/')}"
+
+        return (
+            location(source_name, source_id, snapshot.get("source_display_path") or snapshot.get("source_path")),
+            location(target_name, target_id, snapshot.get("target_display_path") or snapshot.get("target_path")),
+        )
+
     async def _build_detail(
         self,
         *,
@@ -319,6 +340,10 @@ class KnowledgeSpaceFileChangeApplicationService:
         snapshot = dict(request.action_snapshot or {})
         instance_id = self._instance_id(view)
         approval_status = approval_statuses.get(instance_id)
+        source_path = snapshot.get("source_display_path", snapshot.get("source_path"))
+        target_path = snapshot.get("target_display_path", snapshot.get("target_path"))
+        if request.action == KnowledgeSpaceFileChangeAction.MOVE:
+            source_path, target_path = await self._move_locations(request, snapshot)
         return KnowledgeSpaceFileChangeDetailResp(
             request_id=int(request.id),
             space_id=int(request.space_id),
@@ -339,8 +364,8 @@ class KnowledgeSpaceFileChangeApplicationService:
             action_detail=FileChangeActionDetail(
                 old_name=snapshot.get("old_name"),
                 new_name=snapshot.get("new_name"),
-                source_path=snapshot.get("source_display_path", snapshot.get("source_path")),
-                target_path=snapshot.get("target_display_path", snapshot.get("target_path")),
+                source_path=source_path,
+                target_path=target_path,
                 source_parent_id=request.source_parent_id,
                 target_space_id=request.target_space_id,
                 target_parent_id=request.target_parent_id,

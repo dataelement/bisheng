@@ -311,6 +311,37 @@ async def test_detail_exposes_knowledge_state_separately_from_approval_status(
         assert detail.failure_reason == "parser unavailable"
 
 
+@pytest.mark.parametrize(
+    ("target_id", "target_name", "path", "expected"),
+    [
+        (202, "Archive", "/", "Archive/"),
+        (SPACE_ID, None, "/Reports", "Finance/Reports"),
+        (202, None, "/Old", "Legacy/Old"),
+    ],
+)
+async def test_move_detail_includes_both_space_names(target_id, target_name, path, expected):
+    view = _view(request_id=41, approval_instance_id=301, execution_state="queued")
+    view.request.action = KnowledgeSpaceFileChangeAction.MOVE
+    view.request.resource_type = KnowledgeSpaceFileChangeResourceType.KNOWLEDGE_FILE
+    view.request.target_space_id = target_id
+    view.request.action_snapshot = {
+        "space_name": "Finance",
+        "source_display_path": "/",
+        "target_space_name": target_name,
+        "target_display_path": path,
+    }
+    service, *_ = _service([view])
+    lookup = AsyncMock(return_value={202: "Legacy"})
+    service.repository_factory().get_space_names = lookup
+    detail = await service.get_detail(space_id=SPACE_ID, request_id=41, viewer=_viewer())
+    assert detail.action_detail.source_path == "Finance/"
+    assert detail.action_detail.target_path == expected
+    if target_name or target_id == SPACE_ID:
+        lookup.assert_not_awaited()
+    else:
+        lookup.assert_awaited_once_with(tenant_id=TENANT_ID, space_ids=[SPACE_ID, 202])
+
+
 async def test_list_batches_approval_status_but_projects_each_knowledge_request() -> None:
     views = [
         _view(

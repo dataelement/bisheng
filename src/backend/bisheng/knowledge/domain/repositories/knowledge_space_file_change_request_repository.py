@@ -471,6 +471,15 @@ class KnowledgeSpaceFileChangeRequestRepository:
         await self.session.flush()
         return bool(result.rowcount)
 
+    async def get_space_names(self, *, tenant_id: int, space_ids: Sequence[int]) -> dict[int, str]:
+        """Resolve names missing from older move requests within the request tenant."""
+        statement = select(Knowledge.id, Knowledge.name).where(
+            Knowledge.tenant_id == tenant_id,
+            Knowledge.id.in_(space_ids),
+            Knowledge.type == KnowledgeTypeEnum.SPACE.value,
+        )
+        return {int(space_id): name for space_id, name in (await self.session.exec(statement)).all()}
+
     @staticmethod
     def build_lock_spaces_statement(*, tenant_id: int, space_ids: Sequence[int]):
         normalized_ids = sorted({int(space_id) for space_id in space_ids})
