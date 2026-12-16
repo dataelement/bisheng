@@ -3020,6 +3020,24 @@
     "back": "Back",
     "ratioFree": "Free"
   },
+  "defaultModel": {
+    "title": "Default model",
+    "followLast": "Not set",
+    "followLastSelected": "Not set (keep the model I used last)",
+    "followLastCurrent": "Not set (now: {{name}})",
+    "lastUsed": "the model you used last",
+    "companySuffix": " (company default)",
+    "reasonUnset": "Your company has not set a default model",
+    "reasonHidden": "The company default model is not available to you",
+    "unavailable": "Your default {{name}} is not available right now. New conversations will use: {{fallback}}",
+    "unavailableUnnamed": "Your default model is not available right now. New conversations will use: {{fallback}}",
+    "unavailableOption": "Unavailable model",
+    "unavailableNamedOption": "{{name}} (unavailable)",
+    "saved": "Default model set. It applies to new conversations.",
+    "saveFailed": "Could not save. Please try again.",
+    "upgradeNotice": "New conversations now start with {{name}}. To use another model, set your default model in Settings, or choose \"Not set\" to keep the model you used last.",
+    "gotIt": "Got it"
+  },
   "com_select": {
     "empty": "No data",
     "no_match": "No matches",

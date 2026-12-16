@@ -111,9 +111,14 @@ DSH_CREDENTIAL_ROUTES = frozenset(
         ("POST", "/api/v1/dsh/responses"),
         ("POST", "/api/v1/dsh/telemetry/events"),
         ("POST", "/api/v1/dsh/web-session"),
+        ("GET", "/api/v1/dsh/me/default-model"),
+        ("PUT", "/api/v1/dsh/me/default-model"),
         ("POST", "/api/v1/internal/dsh/content-safety-events"),
     }
 )
+
+
+DSH_DEFAULT_MODEL_PATH = "/api/v1/dsh/me/default-model"
 
 
 def owns_dsh_credential(method: str, path: str) -> bool:
@@ -498,22 +503,32 @@ class CustomMiddleware(BaseHTTPMiddleware):
         dsh_owned = owns_dsh_credential(request.method, req_path)
         dsh_scope = dsh_owned
         market_browser_token = None
-        if dsh_owned and req_path.startswith("/api/v1/dsh/market/"):
+        # These accept either a Desktop token or the browser session.
+        if dsh_owned and (req_path.startswith("/api/v1/dsh/market/") or req_path == DSH_DEFAULT_MODEL_PATH):
             authorization = request.headers.get("authorization", "")
+            desktop = False
             if authorization.startswith("Bearer "):
                 import jwt
 
-                candidate = authorization[7:]
                 try:
-                    desktop = jwt.get_unverified_header(candidate).get("typ") == "bisheng-dsh-access+jwt"
+                    desktop = jwt.get_unverified_header(authorization[7:]).get("typ") == "bisheng-dsh-access+jwt"
                 except jwt.PyJWTError:
                     desktop = False
-                if not desktop:
-                    market_browser_token = candidate
+            if req_path == DSH_DEFAULT_MODEL_PATH:
+                from bisheng.user.application.dsh_session import is_desktop_bearer
+
+                # Desktop credentials (legacy DSH or a bisheng-desktop platform session) stay with the
+                # endpoint's Desktop validator; any browser credential takes the ordinary selection
+                # below (platform cookies, legacy cookie, Bearer; conflicts rejected).
+                dsh_owned = is_desktop_bearer(authorization)
             else:
-                market_browser_token = request.cookies.get("access_token_cookie")
-            if market_browser_token:
-                dsh_owned = False
+                if authorization.startswith("Bearer "):
+                    if not desktop:
+                        market_browser_token = authorization[7:]
+                else:
+                    market_browser_token = request.cookies.get("access_token_cookie")
+                if market_browser_token:
+                    dsh_owned = False
         path = (
             req_path
             if req_path.startswith(("/api/v1/auth/", "/api/v1/dsh/", "/api/dsh/", "/api/v1/internal/dsh/"))

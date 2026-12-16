@@ -100,8 +100,9 @@ async def project_workbench_config(config, user_id: int, *, operator=None):
         else await user_workbench_models(user_id, config)
     )
     allowed = {model.id for model in config.models}
-    default = config.models[0].id if config.models else None
-    for field in ("chat_default_model_id", "linsight_default_model_id"):
-        if getattr(config, field) not in allowed:
-            setattr(config, field, default)
+    # A hidden chat default reads as unset, so new conversations keep the user's last pick.
+    if config.chat_default_model_id not in allowed:
+        config.chat_default_model_id = None
+    if config.linsight_default_model_id not in allowed:
+        config.linsight_default_model_id = config.models[0].id if config.models else None
     return config

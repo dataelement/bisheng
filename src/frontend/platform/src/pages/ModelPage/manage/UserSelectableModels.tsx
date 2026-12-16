@@ -1,8 +1,8 @@
 import { Alert, Button } from "@bisheng/ui";
 import { Input } from "@bisheng/ui";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/bs-ui/table'
-import { useContext, useMemo, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useContext, useMemo, useState, type ReactNode } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { BaseModelPicker } from './dsh/BaseModelPicker'
 import { ModelAccessDialog, type DshAccessModel } from './dsh/ModelAccessDialog'
@@ -21,12 +21,15 @@ interface UserSelectableModelsProps {
     configuredModels: ConfiguredUserModel[]
     enterpriseEnabled: boolean
     disabled: boolean
+    /** The tenant default-model field, shown above the table. */
+    defaultModel?: ReactNode
     onMetadataChange: (model: { id: number; model_name: string }, changes: Pick<ConfiguredUserModel, 'displayName' | 'visual'>) => void
 }
 
-export function UserSelectableModels({ data, configuredModels, enterpriseEnabled, disabled, onMetadataChange }: UserSelectableModelsProps) {
+export function UserSelectableModels({ data, configuredModels, enterpriseEnabled, disabled, defaultModel, onMetadataChange }: UserSelectableModelsProps) {
     const { t } = useTranslation('model')
     const { appConfig } = useContext(locationContext)
+    const queryClient = useQueryClient()
     const [selected, setSelected] = useState<DshAccessModel | null>(null)
     const [priced, setPriced] = useState<PricedModel | null>(null)
     const [onlyMissing, setOnlyMissing] = useState(false)
@@ -37,7 +40,10 @@ export function UserSelectableModels({ data, configuredModels, enterpriseEnabled
         .map(model => {
             const config = configuredModels.find(row => String(row.id) === String(model.id))
             return { ...model, provider: server.name, providerType: server.type, config, label: config?.displayName?.trim() || model.model_name }
-        })), [data, configuredModels])
+        }))
+        // Same order as the employees' model list (aget_online_chat_models sorts by id), whose first
+        // entry is what a new conversation falls back to.
+        .sort((a, b) => a.id - b.id), [data, configuredModels])
     // Unpriced models bill as free, so surface them once instead of making admins scan every row.
     const missingIds = useMemo(() => new Set(enterpriseEnabled ? models.filter(model => {
         const row = pricing.data?.get(model.id)
@@ -67,6 +73,7 @@ export function UserSelectableModels({ data, configuredModels, enterpriseEnabled
             <p className="mt-1 text-xs text-muted-foreground">{t(!enterpriseEnabled ? 'model.userSelectableModelsHelpBasic'
                 : appConfig.multiTenantEnabled ? 'model.userSelectableModelsHelp' : 'model.userSelectableModelsHelpSingle')}</p>
         </div>
+        {defaultModel}
         {enterpriseEnabled && <BaseModelPicker models={models} rows={pricing.data} />}
         {vision.isError && <p role="alert" className="text-sm">
             {t('model.visionReadFailed')}
@@ -134,7 +141,11 @@ export function UserSelectableModels({ data, configuredModels, enterpriseEnabled
             </Table>
             {!models.length && <p className="px-6 py-12 text-center text-sm text-muted-foreground">{t('model.noOnlineDshModels')}</p>}
         </div>
-        <ModelAccessDialog model={selected} onClose={() => setSelected(null)} />
+        <ModelAccessDialog model={selected} onClose={() => {
+            setSelected(null)
+            // The default-model field warns when its model is not visible to everyone.
+            void queryClient.invalidateQueries(['model-visibility'])
+        }} />
         <ModelPriceDialog model={priced} settings={settings.data} onClose={() => setPriced(null)} />
     </section>
 }

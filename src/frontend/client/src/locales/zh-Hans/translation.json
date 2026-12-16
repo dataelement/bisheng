@@ -2949,6 +2949,24 @@
     "back": "返回",
     "ratioFree": "免费"
   },
+  "defaultModel": {
+    "title": "默认模型",
+    "followLast": "不设置",
+    "followLastSelected": "不设置（沿用上次使用的模型）",
+    "followLastCurrent": "不设置（当前：{{name}}）",
+    "lastUsed": "上次使用的模型",
+    "companySuffix": "（公司默认）",
+    "reasonUnset": "公司未设置默认模型",
+    "reasonHidden": "公司默认模型对你不可用",
+    "unavailable": "你设置的 {{name}} 暂不可用，新会话将使用：{{fallback}}",
+    "unavailableUnnamed": "你设置的默认模型暂不可用，新会话将使用：{{fallback}}",
+    "unavailableOption": "暂不可用的模型",
+    "unavailableNamedOption": "{{name}}（暂不可用）",
+    "saved": "已设为默认模型，新会话生效",
+    "saveFailed": "保存失败，请重试",
+    "upgradeNotice": "新会话现在默认使用 {{name}}。想换成别的，可以在设置里设置默认模型，或选『不设置』沿用上次使用的模型。",
+    "gotIt": "知道了"
+  },
   "com_select": {
     "empty": "暂无数据",
     "no_match": "无匹配结果",

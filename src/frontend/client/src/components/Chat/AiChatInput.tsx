@@ -49,6 +49,7 @@ import { useFileDropAndPaste } from "~/pages/appChat/useFileDropAndPaste";
 import { bishengConfState } from "~/pages/appChat/store/atoms";
 import { cn, removeFocusRings } from "~/utils";
 import AiModelSelect from "./AiModelSelect";
+import { DefaultModelNotice } from "./DefaultModelNotice";
 import type { AttachmentAsk } from "./chatAskHandoff";
 import type { ApplyChatWelcomeExample } from "./ChatWelcomeExamples";
 
@@ -101,6 +102,8 @@ interface AiChatInputProps {
     onModelChange?: (val: string) => void;
     /** Programmatic model-value repairs from AiModelSelect (not user picks). */
     onModelAutoChange?: (val: string) => void;
+    /** New daily conversation: may show the one-time default-model upgrade notice beside the picker. */
+    defaultModelNotice?: boolean;
     placeholder?: string;
     /** files: uploaded file list [{path, name}], null means still uploading */
     onSend: (text: string, files?: any[] | null, references?: SentComposerReference[]) => void | boolean | Promise<void | boolean>;
@@ -160,6 +163,7 @@ const AiChatInput = memo(
         elevated = false,
         onModelChange,
         onModelAutoChange,
+        defaultModelNotice = false,
         onSend,
         onStop,
         onScrollToBottom,
@@ -789,16 +793,21 @@ const AiChatInput = memo(
                                 </span>
                             )}
                             {/* Model select */}
-                            {modelSelect && modelOptions && !isLingsi && (
-                                <AiModelSelect
-                                    disabled={!!disabled || runLocked}
-                                    disabledReason={runLocked ? localize('runComposer.modelLocked') : undefined}
-                                    value={modelValue}
-                                    options={modelOptions}
-                                    onChange={onModelChange!}
-                                    onAutoChange={onModelAutoChange}
-                                />
-                            )}
+                            {modelSelect && modelOptions && !isLingsi && (() => {
+                                const picker = (
+                                    <AiModelSelect
+                                        disabled={!!disabled || runLocked}
+                                        disabledReason={runLocked ? localize('runComposer.modelLocked') : undefined}
+                                        value={modelValue}
+                                        options={modelOptions}
+                                        onChange={onModelChange!}
+                                        onAutoChange={onModelAutoChange}
+                                    />
+                                );
+                                return defaultModelNotice && !taskMode && !disabled
+                                    ? <DefaultModelNotice modelId={modelValue} options={modelOptions}>{picker}</DefaultModelNotice>
+                                    : picker;
+                            })()}
                             {isStreaming && (
                                 <button
                                     type="button"

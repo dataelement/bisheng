@@ -15,6 +15,9 @@ let mockKnowledgeAccessVerifying = false;
 const mockDeactivationCallbacks = new Set<() => void>();
 const mockLinsightMap = new Map();
 let mockHostHeader = false;
+const mockPinFirstTurn = jest.fn();
+const mockDraftKeys: (string | undefined)[] = [];
+let mockTurnCreated: ((id: string) => void) | undefined;
 
 jest.mock('~/hooks/useClientEnvironment', () => ({
   useClientEnvironment: () => ({ channel: 'web', capabilities: { hasHostChatHeader: mockHostHeader } }),
@@ -55,7 +58,17 @@ jest.mock('~/hooks/useMediaQuery', () => ({ __esModule: true, default: () => tru
 jest.mock('~/hooks/useSessionPresence', () => ({ useSessionPresence: () => ({ ensureLeaseId: mockNoop }) }));
 jest.mock('~/hooks/useChatModelResolution', () => ({
   readAdminDefaultModelId: () => undefined, moveConversationModel: () => undefined,
-  useChatModelResolution: () => ({ persistPick: mockNoop }),
+  pinFirstTurnModel: (...args: unknown[]) => mockPinFirstTurn(...args),
+  useChatModelResolution: ({ draftIdentity }: { draftIdentity?: string }) => {
+    mockDraftKeys.push(draftIdentity);
+    return { persistPick: mockNoop };
+  },
+}));
+jest.mock('~/hooks/useDefaultModel', () => ({
+  useDefaultModel: () => ({ state: undefined, settled: true, saving: false, save: jest.fn() }),
+  effectiveDefaultId: () => null,
+  tenantDefaultId: () => null,
+  usableChatModels: (models: unknown[]) => models,
 }));
 jest.mock('~/hooks/useMessageSelection', () => ({
   useExitSelectionOnChatChange: () => undefined,
@@ -69,7 +82,8 @@ jest.mock('~/hooks/useAiChat', () => ({
   default: () => {
     const [selectedOrgKbs, setSelectedOrgKbs] = mockUseState<{ id: string; name: string; type: string }[]>([]);
     const [messages, setMessages] = mockUseState<{ text: string; messageId: string }[]>([]);
-    const sendMessage = mockUseCallback(async (text: string) => {
+    const sendMessage = mockUseCallback(async (text: string, _files?: unknown, opts?: { onTurnCreated?: (id: string) => void }) => {
+      mockTurnCreated = opts?.onTurnCreated;
       const accepted = await mockSend(text);
       if (accepted) setMessages([{ text, messageId: 'question' }]);
       return accepted;
@@ -140,6 +154,9 @@ beforeEach(() => {
   mockStreaming = false;
   mockKnowledgeAccessVerifying = false;
   mockHostHeader = false;
+  mockPinFirstTurn.mockReset();
+  mockDraftKeys.length = 0;
+  mockTurnCreated = undefined;
 });
 
 test('the mobile host waits for model config before accepting the first draft', async () => {
@@ -262,4 +279,40 @@ test('an old pending send does not clear the next project draft text', async () 
   fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Question B' } });
   await act(async () => { finish(true); });
   expect(screen.getByRole('textbox')).toHaveValue('Question B');
+});
+
+// Default model feature (Codex review, minimal plan P1-1): a new conversation keeps the
+// model its first turn was sent with (a default leaves no record under `new`).
+test('a new conversation records the model of its first turn, even after leaving the draft', async () => {
+  mockSend.mockReset().mockResolvedValue(true);
+  mockConfigReady = true;
+  let navigate: ReturnType<typeof useNavigate> = () => undefined;
+  render(<MemoryRouter initialEntries={[{ pathname: '/c/new', state: { newChatKey: 'draft-a' } }]}>
+    <PersistentView onNavigate={value => { navigate = value; }} />
+  </MemoryRouter>);
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'First' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  await act(async () => undefined);
+  expect(mockSend).toHaveBeenCalledWith('First');
+  // The page moves on to another draft before the server assigns the conversation id.
+  act(() => navigate('/c/new', { state: { newChatKey: 'draft-b' } }));
+  act(() => mockTurnCreated?.('real-1'));
+  expect(mockPinFirstTurn).toHaveBeenCalledWith('tester', 'draft-a', 'real-1', 1);
+});
+
+// Codex review (minimal plan, third pass, P1-1): a directly opened page has no draft key
+// ("default" for every such page); each one gets its own, so an abandoned draft's pick is
+// never inherited, and it stays the same while the page lives.
+test('directly opened new chats in one tab never share a draft model record', () => {
+  mockConfigReady = true;
+  const first = open();
+  const firstKey = mockDraftKeys[mockDraftKeys.length - 1];
+  first.rerender(<View revision={1} />);
+  expect(mockDraftKeys[mockDraftKeys.length - 1]).toBe(firstKey);
+  first.unmount(); // the draft is abandoned
+  open();
+  const secondKey = mockDraftKeys[mockDraftKeys.length - 1];
+  expect(firstKey).not.toBe('default');
+  expect(secondKey).not.toBe('default');
+  expect(secondKey).not.toBe(firstKey);
 });

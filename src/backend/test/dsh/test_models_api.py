@@ -16,6 +16,7 @@ from bisheng.dsh.api.endpoints import models as endpoints
 from bisheng.dsh.domain.schemas.chat import ChatCapabilities
 from bisheng.dsh.domain.schemas.model_policy import DshModelQuotaConfig
 from bisheng.dsh.domain.schemas.reasoning import reasoning_declaration
+from bisheng.dsh.domain.services.default_model import resolve_default_model
 from bisheng.dsh.domain.services.model import PreparedStream
 from test.dsh.test_model_service import principal, service_setup  # noqa: F401
 
@@ -35,6 +36,9 @@ def app_setup(monkeypatch, service_setup):  # noqa: F811
     )
     monkeypatch.setattr(endpoints, "get_model_runtime", AsyncMock(return_value=model_runtime))
     monkeypatch.setattr(endpoints, "read_persisted_usage", AsyncMock(side_effect=ValueError()))
+    monkeypatch.setattr(
+        endpoints, "read_default_model", AsyncMock(return_value=resolve_default_model("model", 42, None, {42}))
+    )
     monkeypatch.setattr(
         endpoints,
         "read_policy",
@@ -86,6 +90,9 @@ async def test_models_discovery_adds_only_configured_metadata(app_setup, encoded
     assert item["default_reasoning_level"] == "high"
     assert not {"user_kwargs", "config", "api_key", "secret", "base_instructions", "supported_in_api"} & item.keys()
     assert "NEVER-EXPOSE" not in response.text and "PRIVATE-PROMPT" not in response.text
+    # Default model rides beside ``data`` so older clients keep reading the list unchanged.
+    assert body["default_model"]["effective"] == {"source": "personal", "model_id": 42}
+    endpoints.read_default_model.assert_awaited_with(int(principal().user_id))
 
 
 async def test_models_discovery_omits_unknown_metadata(app_setup):

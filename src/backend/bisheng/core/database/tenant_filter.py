@@ -182,6 +182,8 @@ _TENANT_AWARE_MODEL_MODULES = (
     # F001 credit billing extension.
     "bisheng.dsh.domain.models.tool_pricing",
     "bisheng.dsh.domain.models.tool_call",
+    # Employee default model for new conversations.
+    "bisheng.dsh.domain.models.user_default_model",
 )
 
 

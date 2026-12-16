@@ -1,12 +1,15 @@
 import type { UseChatModelSelectionOptions } from "./chatSurfaceTypes";
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import {
   useChatModelResolution,
   type ChatModelOption,
 } from "~/hooks/useChatModelResolution";
+import { newChatDefaults, usableChatModels, useDefaultModel } from "~/hooks/useDefaultModel";
 
 export function useChatModelSelection({
   conversationId,
+  draftIdentity,
+  confirmedModels,
   bsConfig,
   user,
   setChatModel,
@@ -26,12 +29,23 @@ export function useChatModelSelection({
     [setChatModel, modelMode],
   );
 
+  // A new daily conversation starts on the employee's default model (or the company
+  // default while the employee has set none); existing conversations are unaffected.
+  const { state: defaultModelState } = useDefaultModel();
+  const newDaily = conversationId === "new" && modelMode === "daily";
+  const listed = bsConfig?.models as ChatModelOption[] | undefined;
+  const models = useMemo(() => {
+    const all = listed || [];
+    return newDaily ? usableChatModels(all, defaultModelState, confirmedModels) : all;
+  }, [newDaily, listed, defaultModelState, confirmedModels]);
+
   const { persistPick: persistModelPick } = useChatModelResolution({
     userId: user?.id,
     conversationId,
     mode: modelMode,
-    models: (bsConfig?.models || []) as ChatModelOption[],
-    adminDefaultId: adminDefaultModelId,
+    models,
+    draftIdentity,
+    ...(newDaily && defaultModelState ? newChatDefaults(defaultModelState) : { adminDefaultId: adminDefaultModelId }),
     serverModelId: taskConversationModelId,
     ready: !!bsConfig?.models?.length && !!user?.id,
     onResolved: handleModelResolved,

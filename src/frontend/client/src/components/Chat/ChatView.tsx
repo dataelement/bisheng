@@ -22,6 +22,7 @@ import { useSessionPresence } from "~/hooks/useSessionPresence";
 import {
   moveConversationModel,
   readAdminDefaultModelId,
+  pinFirstTurnModel,
   type ChatModelMode,
 } from "~/hooks/useChatModelResolution";
 import { useChatAskHandoff, type ChatAsk } from "./chatAskHandoff";
@@ -69,6 +70,11 @@ function useChatView(
   }
   const draftIdentity = draftIdentityRef.current;
   const composerIdentity = conversationId === 'new' ? draftIdentity : conversationId;
+  // The draft's model record key. A page opened directly has no draft key in its history
+  // entry (React Router reports "default" for every such page), so it gets one of its own,
+  // stable while this view lives, instead of reusing an abandoned draft's record.
+  const pageDraftKey = useRef(`page-${Math.random().toString(36).slice(2)}`).current;
+  const modelDraftKey = draftIdentity === 'default' ? pageDraftKey : draftIdentity;
   const composerIdentityRef = useRef(composerIdentity);
   composerIdentityRef.current = composerIdentity;
 
@@ -128,7 +134,7 @@ function useChatView(
     retryHistory,
     isStreaming,
     isParsingMedia,
-    sendMessage,
+    sendMessage: sendChatMessage,
     stopGenerating,
     regenerate,
   } = useAiChat(
@@ -136,6 +142,25 @@ function useChatView(
     shareToken,
     presence.ensureLeaseId,
     draftIdentity,
+  );
+  // A new daily conversation keeps the model its first turn was sent with, even when that was
+  // a default rather than a pick. Captured per send: the conversation may be created after
+  // the page has moved on to another draft.
+  const sendMessage = useCallback<typeof sendChatMessage>(
+    (text, files, opts) => {
+      if (conversationId !== "new" || opts?.taskMode || !user?.id) return sendChatMessage(text, files, opts);
+      const uid = String(user.id);
+      const draft = modelDraftKey;
+      const modelId = (opts?.hostDraft?.model ?? chatModel).id;
+      return sendChatMessage(text, files, {
+        ...opts,
+        onTurnCreated: (realId: string) => {
+          pinFirstTurnModel(uid, draft, realId, modelId);
+          opts?.onTurnCreated?.(realId);
+        },
+      });
+    },
+    [conversationId, user?.id, modelDraftKey, chatModel, sendChatMessage],
   );
 
   const [chatActive, setChatActive] = useState(true);
@@ -151,7 +176,7 @@ function useChatView(
   useVisibleKnowledgeSelections({ user, selectedOrgKbs, setSelectedOrgKbs });
 
   // Model and knowledge selections are owned by their conversation.
-  const { data: workbenchCfg } = useGetWorkbenchModelsQuery();
+  const { data: workbenchCfg, isError: workbenchFailed } = useGetWorkbenchModelsQuery();
   const modelMode: ChatModelMode = taskMode ? "task" : "daily";
   const adminDefaultModelId = useMemo(
     () => readAdminDefaultModelId(workbenchCfg, modelMode),
@@ -403,6 +428,10 @@ function useChatView(
 
   const { handleModelChange, handleModelAutoChange } = useChatModelSelection({
     conversationId,
+    draftIdentity: modelDraftKey,
+    // The model list's refresh failed (its older list is kept): check it against the
+    // workbench config's visible models, if that loaded.
+    confirmedModels: configError && !workbenchFailed ? (workbenchCfg as { models?: { id: string | number }[] } | undefined)?.models : null,
     bsConfig,
     user,
     setChatModel,
