@@ -28,7 +28,7 @@ function isMedia(file: ChatAttachment): boolean { return /\.(?:mp[34]|wav|m4a|aa
 function AttachmentImage({ file, services }: { file: ChatAttachment; services: AttachmentServices }) {
   const { id, name, url: sourceUrl, raw } = file;
   const requestFile = useMemo(() => ({ id, name, url: sourceUrl, raw }), [id, name, sourceUrl, raw]);
-  const initial = file.url ? services.resolveUrl(file.url) : null;
+  const initial = !services.getImageUrl && file.url ? services.resolveUrl(file.url) : null;
   const [url, setUrl] = useState<string | null>(initial);
   const [failed, setFailed] = useState(false);
   const { getImageUrl, resolveUrl } = services;
@@ -67,8 +67,8 @@ export function ConversationAttachments({ files, services }: { files: readonly C
       {file.warning && <p role="status" className="text-caption text-warning">{file.warning}</p>}
     </div>)}</div>}
     {others.length > 0 && <div className="mt-2 flex max-w-sm flex-wrap gap-2 first:mt-0">{others.map((file, index) => <div key={file.id || file.url || index}>
-      {isMedia(file) && services.renderMedia ? services.renderMedia(file)
-        : <button type="button" disabled={!file.url} onClick={() => { if (file.url) void (services.onPreview ?? services.onDownload)(file); }}
+      {(isMedia(file) ? services.renderMedia?.(file) : undefined) ??
+        <button type="button" disabled={!file.url} onClick={() => { if (file.url) void (services.onPreview ?? services.onDownload)(file); }}
           className="group relative flex w-52 max-w-full items-center gap-2 rounded-xl border border-border-base bg-bg-page p-2 text-left cursor-pointer">
           <AttachmentFileIcon name={file.name} />
           <span className="min-w-0 flex-1"><span title={file.name} className="block truncate text-body text-text-1">{file.name}</span>

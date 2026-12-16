@@ -1,8 +1,8 @@
-import { ConversationAttachments } from '@bisheng/chat';
+import { ConversationAttachments, useAttachmentObjectUrls } from '@bisheng/chat';
 import type { ChatAttachment, ChatMessage } from '@bisheng/chat/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getAttachmentUrl } from '~/api/chatApi';
-import { getAssistantRuntimeFile } from '~/api/assistantRuntime';
+import { getAssistantRuntimeFile, getAssistantRuntimeFileContent } from '~/api/assistantRuntime';
 import { showApiError } from '~/api/request';
 import FilePreview from '~/pages/knowledge/FilePreview';
 import { Dialog, DialogContent, DialogTitle } from '~/components/ui/Dialog';
@@ -23,6 +23,14 @@ export function ClientMessageAttachments({ message, conversationId, isGuestMode 
     const warningLabel = (warning?: string) => warning === 'format_mismatch' ? t('shared:app_chat.attachment_format_warning') : warning;
     const [files, setFiles] = useState(message.files);
     const [preview, setPreview] = useState<ChatAttachment | null>(null);
+    const getObjectUrl = useAttachmentObjectUrls((file, signal) => getAssistantRuntimeFileContent(file.id!, signal));
+    const handleDownload = async (file: ChatAttachment) => {
+        if (!runtimeFile(file)) return downloadFile(resolveUrl(file.url), file.name);
+        try {
+            const url = await getObjectUrl(await currentFile(file));
+            const link = document.createElement('a'); link.href = url; link.download = file.name; link.click();
+        } catch (error) { if (!(error instanceof DOMException && error.name === 'AbortError')) showApiError(error); }
+    };
     const latestFiles = useRef(message.files);
     latestFiles.current = message.files;
     const signature = JSON.stringify(message.files.map(file => [file.id, file.url, file.contentHash, file.warning]));
@@ -31,7 +39,7 @@ export function ClientMessageAttachments({ message, conversationId, isGuestMode 
         void Promise.all(latestFiles.current.map(async file => {
             if (isGuestMode && runtimeFile(file)) return { ...file, url: '' };
             try { return await currentFile(file); }
-            catch { return { ...file, url: '' }; }
+            catch { return file; } // Clicking retries metadata and reports the current denial/failure.
         })).then(fresh => { if (active) setFiles(fresh); });
         return () => { active = false; };
     }, [signature, isGuestMode]);
@@ -39,25 +47,26 @@ export function ClientMessageAttachments({ message, conversationId, isGuestMode 
         if (runtimeFile(file)) {
             if (isGuestMode) return null;
             const fresh = await currentFile(file);
-            return `${fresh.url}?content_hash=${encodeURIComponent(fresh.contentHash ?? '')}`;
+            return getObjectUrl(fresh);
         }
-        return file.id && conversationId ? getAttachmentUrl(conversationId, file.id) : file.url;
-    }, [conversationId, isGuestMode]);
+        return message.kind === 'user' && file.id && conversationId ? getAttachmentUrl(conversationId, file.id) : file.url;
+    }, [conversationId, isGuestMode, getObjectUrl, message.kind]);
     const handlePreview = async (file: ChatAttachment) => {
         if (!runtimeFile(file)) { downloadFile(resolveUrl(file.url), file.name); return; }
         try {
             const fresh = await currentFile(file);
             setFiles(previous => previous.map(item => item.id === fresh.id ? fresh : item));
-            setPreview(fresh);
-        } catch (error) { showApiError(error); }
+            const url = await getObjectUrl(fresh);
+            setPreview({ ...fresh, url });
+        } catch (error) { if (!(error instanceof DOMException && error.name === 'AbortError')) showApiError(error); }
     };
-    const url = preview ? `${resolveUrl(preview.url)}?content_hash=${encodeURIComponent(preview.contentHash ?? '')}` : '';
+    const url = preview?.url ?? '';
     return <><ConversationAttachments files={files.map(file => ({ ...file, warning: warningLabel(file.warning) }))} services={{ resolveUrl,
-        getImageUrl: message.kind === 'user' ? getImageUrl : undefined,
-        onDownload: file => downloadFile(resolveUrl(file.url), file.name),
+        getImageUrl,
+        onDownload: handleDownload,
         onPreview: handlePreview,
-        renderMedia: file => <MediaAttachmentChip variant="message" file={{ ...file.raw, name: file.name, filename: file.name, filepath: file.url, file_path: file.url }} />,
-        labels: { download: t('shared:app_chat.attachment_download'), unavailable: t('shared:app_chat.attachment_unavailable'), close: t('shared:app_chat.close'), preview: t('shared:app_chat.image_preview') },
+        renderMedia: file => runtimeFile(file) ? undefined : <MediaAttachmentChip variant="message" file={{ ...file.raw, name: file.name, filename: file.name, filepath: file.url, file_path: file.url }} />,
+        labels: { download: t('shared:app_chat.attachment_download'), unavailable: t('shared:app_chat.attachment_unavailable'), close: t('shared:app_chat.close'), preview: t('shared:app_chat.file_preview') },
     }} />
         <Dialog open={Boolean(preview)} onOpenChange={open => { if (!open) setPreview(null); }}>
             <DialogContent className="flex h-[80vh] max-w-[80vw] flex-col">

@@ -61,6 +61,14 @@ async def test_resolve_does_not_require_runner_personal_visibility(port, monkeyp
     assert snapshots[0].owner_user_id == 10
 
 
+async def test_selection_status_reports_real_bound_state_without_loading_bundles(port):
+    service, rows = port
+    rows[1].enabled = False
+    states = await service.binding_states([binding(1), binding(2, owner=10), binding(3)], source_tenant_id=101)
+    assert [item.status for item in states] == ["disabled", "enabled", "deleted"]
+    assert states[1].owner_user_id == 10
+
+
 async def test_editor_candidates_keep_same_named_tenant_and_own_personal_ids(port, monkeypatch):
     from bisheng.linsight.domain.services.user_skills import SkillAvailabilityRepository
     from bisheng.permission.application import business_authorization

@@ -1,7 +1,7 @@
 """Keep publication target checks and attach locations from the authorized graph."""
 
 from bisheng.common.errcode.knowledge import ResourceReferenceInvalidError
-from bisheng.llm.application.model_selection import require_new_models
+from bisheng.llm.application.model_selection import require_new_models, require_new_visible_models
 from bisheng.resource_reference.application.contracts import TargetType
 from bisheng.resource_reference.application.error_details import reference_error_details
 from bisheng.workflow.domain.repositories.workflow_version_repository import WorkflowVersionRepository
@@ -38,3 +38,31 @@ async def require_workflow_targets(session, references, graph):
             if error.kwargs.get("reason") != "knowledge_reference_target_unavailable":
                 raise
             raise _with_locations(error, (reference,), graph) from error
+
+
+async def require_preview_assistant_models(session, identity, references, graph, old=()):
+    slots = {
+        f"node:{node['data'].get('id')}.model_id"
+        for node in graph.get("nodes", [])
+        if node.get("data", {}).get("type") == "agent"
+    }
+    models = tuple(ref for ref in references if ref.slot_key in slots and ref.target.target_type == TargetType.MODEL)
+    if not models:
+        return
+    try:
+        await require_new_visible_models(session, models, user_id=identity.user_id, old=old)
+    except ResourceReferenceInvalidError as error:
+        if error.kwargs.get("reason") not in {"model_selection_unavailable", "model_selection_not_visible"}:
+            raise
+        missing = set(error.kwargs["unavailable_target_ids"])
+        failed = tuple(ref for ref in models if ref.target.target_id in missing and ref not in old)
+        raise ResourceReferenceInvalidError(
+            reason="reference_target_invalid",
+            reference_errors=reference_error_details(
+                failed,
+                {ref.target: "unavailable" for ref in failed},
+                graph,
+                limit=None,
+                include_parameter=True,
+            ),
+        ) from error

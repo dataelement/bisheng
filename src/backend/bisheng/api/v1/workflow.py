@@ -52,7 +52,9 @@ async def validate_workflow_references(
     payload: WorkflowReferencePreflight,
     login_user: UserPayload = Depends(UserPayload.get_login_user),
 ):
-    return resp_200(await preflight_preview(login_user, payload.workflow_id, payload.data))
+    return resp_200(
+        await preflight_preview(login_user, payload.workflow_id, payload.data, version_id=payload.version_id)
+    )
 
 
 # Command-service rejection codes, per the document server's documented set.

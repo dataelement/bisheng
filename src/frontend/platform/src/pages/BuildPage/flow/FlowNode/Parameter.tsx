@@ -135,7 +135,10 @@ export default function Parameter({
                 onFouceUpdate?.();
             }} onValidate={bindValidate} />;
         case 'assistant_skills':
-            return <AssistantSkillsItem nodeId={nodeId} value={item.value} onChange={handleOnNewValue} />;
+            return <AssistantSkillsItem nodeId={nodeId} value={item.value} onChange={value => {
+                handleOnNewValue(value);
+                onFouceUpdate?.();
+            }} />;
         case 'slide':
             return <SliderItem data={item} onChange={handleOnNewValue} i18nPrefix={i18nPrefix}
             />
