@@ -498,10 +498,59 @@ class KnowledgeUtils(BaseService):
         return db_file
 
     @classmethod
+    async def prepare_retry_file(cls, file, input_file, login_user, minio_client):
+        """Prepare replacement content and metadata without committing or scheduling ingestion."""
+        from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFileStatus
+
+        new_file_name = file.file_name
+        try:
+            content = input_file.get("remark")
+            content = json.loads(content)
+            if content.get("new_name"):
+                new_file_name = content.get("new_name")
+        except Exception:
+            pass
+
+        # file exist
+        file.object_name = input_file.get("object_name", file.object_name)
+        split_payload = json.loads(file.split_rule) if file.split_rule else {}
+        file_preview_cache_key = cls.preview_cache_key_for_split_rule(
+            file.knowledge_id,
+            input_file.get("file_path", ""),
+            split_payload,
+        )
+
+        if file.object_name.startswith("tmp"):
+            # Moving Temporary Files to the Official Directory
+            new_object_name = cls.get_knowledge_file_object_name(file.id, file.object_name)
+            await minio_client.copy_object(
+                source_object=file.object_name,
+                dest_object=new_object_name,
+                source_bucket=minio_client.tmp_bucket,
+                dest_bucket=minio_client.bucket,
+            )
+            file.object_name = new_object_name
+        file.file_name = new_file_name
+        file.remark = ""
+        file.split_rule = input_file["split_rule"]
+        file.status = KnowledgeFileStatus.WAITING.value  # Parsing
+        # Content has been replaced (overwrite path) — the previous
+        # similar-document marker and simhash were computed against the
+        # old content and must be cleared so the new parse re-scans from
+        # scratch. Otherwise users see a "similar" tag on a file that has
+        # already been overwritten with different content.
+        file.similar_status = 0
+        file.simhash = None
+        file.updater_id = login_user.user_id
+        file.updater_name = login_user.user_name
+        file.file_level_path = input_file["file_level_path"]
+        return file_preview_cache_key
+
+    @classmethod
     async def process_retry_files(cls, db_files, id2input: dict, login_user) -> tuple[list, set]:
         """Shared logic for retrying multiple files with updated configuration"""
         from bisheng.core.storage.minio.minio_manager import get_minio_storage
-        from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFileDao, KnowledgeFileStatus
+        from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFileDao
         from bisheng.worker.knowledge import file_worker
 
         minio_client = await get_minio_storage()
@@ -510,48 +559,7 @@ class KnowledgeUtils(BaseService):
 
         for file in db_files:
             input_file = id2input.get(file.id)
-            new_file_name = file.file_name
-            try:
-                content = input_file.get("remark")
-                content = json.loads(content)
-                if content.get("new_name"):
-                    new_file_name = content.get("new_name")
-            except Exception:
-                pass
-
-            # file exist
-            file.object_name = input_file.get("object_name", file.object_name)
-            split_payload = json.loads(file.split_rule) if file.split_rule else {}
-            file_preview_cache_key = cls.preview_cache_key_for_split_rule(
-                file.knowledge_id,
-                input_file.get("file_path", ""),
-                split_payload,
-            )
-
-            if file.object_name.startswith("tmp"):
-                # Moving Temporary Files to the Official Directory
-                new_object_name = cls.get_knowledge_file_object_name(file.id, file.object_name)
-                await minio_client.copy_object(
-                    source_object=file.object_name,
-                    dest_object=new_object_name,
-                    source_bucket=minio_client.tmp_bucket,
-                    dest_bucket=minio_client.bucket,
-                )
-                file.object_name = new_object_name
-            file.file_name = new_file_name
-            file.remark = ""
-            file.split_rule = input_file["split_rule"]
-            file.status = KnowledgeFileStatus.WAITING.value  # Parsing
-            # Content has been replaced (overwrite path) — the previous
-            # similar-document marker and simhash were computed against the
-            # old content and must be cleared so the new parse re-scans from
-            # scratch. Otherwise users see a "similar" tag on a file that has
-            # already been overwritten with different content.
-            file.similar_status = 0
-            file.simhash = None
-            file.updater_id = login_user.user_id
-            file.updater_name = login_user.user_name
-            file.file_level_path = input_file["file_level_path"]
+            file_preview_cache_key = await cls.prepare_retry_file(file, input_file, login_user, minio_client)
             if file.file_level_path:
                 file_level_path.add(file.file_level_path)
 

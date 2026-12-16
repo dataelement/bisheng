@@ -5212,6 +5212,62 @@ class KnowledgeSpaceService(KnowledgeUtils):
             )
         await KnowledgeDao.async_update_knowledge_update_time_by_id(space_id)
 
+    async def _replace_file_across_folders(self, file: KnowledgeFile, payload: dict) -> None:
+        """Keep the original row visible until its new permission parent is ready."""
+        from bisheng.core.storage.minio.minio_manager import get_minio_storage
+        from bisheng.worker.knowledge.file_worker import retry_knowledge_file_celery
+
+        space_id = file.knowledge_id
+        path = payload["file_level_path"] or ""
+        old_parent = self._parent_ref_from_level_path(file.file_level_path, space_id)
+        new_parent = self._parent_ref_from_level_path(path, space_id)
+        folder_id = new_parent[1] if new_parent[0] == "folder" else None
+        await self.authorize_upload_stage(space_id, folder_id)
+        if folder_id is not None:
+            folder = await self._get_folder_for_action(space_id, folder_id)
+            if path != f"{folder.file_level_path or ''}/{folder.id}":
+                raise SpaceFileChangeConflictError(msg="The destination folder changed. Retry the upload.")
+        elif path:
+            raise SpaceFileChangeConflictError(msg="Invalid root folder path.")
+
+        adapter = await self._resource_adapter("knowledge_file")
+        ancestors = tuple(part for part in path.split("/") if part)
+        move = {
+            "resource_type": "knowledge_file",
+            "resource_id": str(file.id),
+            "actor": await self._permission_actor(),
+            "old_parent": (old_parent[0], str(old_parent[1])),
+            "new_parent": (new_parent[0], str(new_parent[1])),
+            "new_ancestors": ancestors,
+        }
+        storage = await get_minio_storage()
+        async with get_async_db_session() as session:
+            current = await session.get(KnowledgeFile, file.id, with_for_update=True)
+            if (
+                current is None
+                or current.knowledge_id != space_id
+                or current.file_type != FileType.FILE.value
+                or current.file_level_path != file.file_level_path
+                or current.update_time != file.update_time
+            ):
+                raise SpaceFileChangeConflictError(msg="The file changed. Retry the upload.")
+
+            # Reuse the same reversible parent switch as approved moves. The adapter
+            # reads the committed source row and verifies the current permission version.
+            try:
+                await adapter.project_approved_move(**move, revert=False)
+                cache_key = await self.prepare_retry_file(current, payload, self.login_user, storage)
+                current.level = len(ancestors)
+                await session.commit()
+            except (Exception, asyncio.CancelledError):
+                try:
+                    await adapter.project_approved_move(**move, revert=True)
+                except Exception:
+                    logger.exception("Failed to restore permission parent for replacement file {}", file.id)
+                raise
+
+        retry_knowledge_file_celery.delay(file.id, cache_key, None)
+
     async def retry_space_files(self, space_id: int, req_data: dict) -> list:
         """
         Retry logic for multiple files in a knowledge space with potentially new split rules.
@@ -5242,9 +5298,21 @@ class KnowledgeSpaceService(KnowledgeUtils):
                 db_file.id,
             )
 
-        _tmp, file_level_path = await self.process_retry_files(db_files, id2input, self.login_user)
+        same_folder = []
+        folder_paths = set()
+        for file in db_files:
+            payload = id2input[file.id]
+            if (file.file_level_path or "") == (payload["file_level_path"] or ""):
+                same_folder.append(file)
+                continue
+            await self._replace_file_across_folders(file, payload)
+            folder_paths.update(path for path in (file.file_level_path, payload["file_level_path"]) if path)
 
-        for folder_path in file_level_path:
+        if same_folder:
+            _, updated_paths = await self.process_retry_files(same_folder, id2input, self.login_user)
+            folder_paths.update(updated_paths)
+
+        for folder_path in folder_paths:
             await self.update_folder_update_time(folder_path)
 
         await KnowledgeDao.async_update_knowledge_update_time_by_id(space_id)
