@@ -145,6 +145,36 @@ def _apply_linsight_overrides(conf: LinsightConf, overrides: dict) -> None:
 # still run the code interpreter on the backend host (type=local), so a backfilled
 # `true` would silently give every workflow editor code execution on that host.
 # The upgrade backfill writes `false` for them instead.
+# Keys a release stopped reading, per top-level section. The boot backfill only
+# adds keys, so without this list they stay in the system-config page forever
+# and read as live settings. Removing them changes no behaviour: nothing reads them.
+# ``None`` retires the whole top-level section.
+RETIRED_CONFIG_KEYS: dict[str, tuple[str, ...] | None] = {
+    # Pre-3.0 sections nothing reads any more.
+    "default_llm": None,
+    "gpts": None,  # ChatClient stores it and never reads it
+    "file_access": None,
+    "minio_conf": None,  # object storage comes from the deployment yaml
+    "openai_conf": None,
+    "llm_request": None,  # its only reader went with the skill module (dcd2e2a66d)
+    "mcp": None,  # enable_stdio was frozen off (STDIO MCP fix) and nothing read it
+    "daily_chat": None,  # its reader went with the legacy daily-chat loop (F004, 6bd2335cf9)
+    # Pre-3.0 children; KnowledgeConf / SystemLoginMethod drop them on load.
+    "knowledges": ("embeddings", "llm", "minio", "vectorstores", "unstructured_api_url", "et14lm"),
+    "system_login_method": ("SSO_OAuth", "LDAP", "LDAP服务器地址配置", "gateway_login", "admin_username"),
+    # get_env sets env.pro from the login method after merging the stored env.
+    "env": ("pro",),
+    # F087: unread since the deepagents migration (see LinsightConf).
+    "linsight": (
+        "tool_buffer",
+        "file_content_length",
+        "max_file_num",
+        "max_knowledge_num",
+        "retry_temperature",
+        "max_file_content_num",
+    ),
+}
+
 _FRESH_INSTALL_ONLY_TRUE = re.compile(r"^(\s+code_node_enabled:\s*)true\b", re.MULTILINE)
 
 
@@ -244,7 +274,8 @@ class ConfigService(Settings):
                 return
             upgrade_content = _FRESH_INSTALL_ONLY_TRUE.sub(r"\1false", config_content)
             merged, added = self.merge_missing_config(upgrade_content, db_row.value)
-            if not added:
+            merged, removed = self.remove_retired_config(merged)
+            if not added and not removed:
                 return
             # Re-parse before writing: a malformed merge must never replace a
             # working configuration.
@@ -258,7 +289,13 @@ class ConfigService(Settings):
                 get_redis_client_sync().delete("config:initdb_config")
             except Exception:
                 logger.warning("config backfill: redis cache eviction failed; new keys apply within 100s")
-            logger.info(f"config backfill: added {len(added)} missing key(s) to initdb_config: {added}")
+            logger.info(
+                "config backfill: added {} missing key(s) {}, removed {} retired key(s) {} in initdb_config",
+                len(added),
+                added,
+                len(removed),
+                removed,
+            )
         except Exception:
             logger.exception("config backfill failed; stored configuration left untouched")
             try:
@@ -405,6 +442,59 @@ class ConfigService(Settings):
                 out_lines[end:end] = insert
 
         return "\n".join(out_lines), added
+
+    @staticmethod
+    def remove_retired_config(db_config: str) -> tuple[str, list[str]]:
+        """Drop ``RETIRED_CONFIG_KEYS`` from the stored config, with their comments.
+
+        Text-level like ``merge_missing_config`` so every other line, comment and
+        value stays byte-identical. Only direct children of the named section are
+        matched, so a same-named key in another section is never touched.
+        """
+        db_cfg = yaml.safe_load(db_config) or {}
+        if not isinstance(db_cfg, dict):
+            return db_config, []
+
+        removed: list[str] = []
+        out_lines = db_config.split("\n")
+
+        def drop(block: list[str], offset: int, haystack: list[str]) -> None:
+            at = offset + next(i for i in range(len(haystack)) if haystack[i : i + len(block)] == block)
+            del out_lines[at : at + len(block)]
+            # Keep one blank line where the block used to separate two others.
+            if 0 < at < len(out_lines) and not out_lines[at - 1].strip() and not out_lines[at].strip():
+                del out_lines[at]
+
+        for section, keys in RETIRED_CONFIG_KEYS.items():
+            if section not in db_cfg:
+                continue
+            if keys is None:
+                block = ConfigService._extract_block(out_lines, section, "")
+                if block:
+                    drop(block, 0, out_lines)
+                    removed.append(section)
+                continue
+            stored = db_cfg.get(section)
+            if not isinstance(stored, dict):
+                continue
+            for sub in keys:
+                if sub not in stored:
+                    continue
+                anchor = next((i for i, line in enumerate(out_lines) if line.startswith(f"{section}:")), None)
+                if anchor is None:
+                    continue
+                end = anchor + 1
+                while end < len(out_lines) and (not out_lines[end].strip() or out_lines[end].startswith((" ", "\t"))):
+                    end += 1
+                body = out_lines[anchor + 1 : end]
+                block = ConfigService._extract_block(body, sub, ConfigService._section_child_indent(out_lines, anchor))
+                if block:
+                    drop(block, anchor + 1, body)
+                    removed.append(f"{section}.{sub}")
+
+        if not removed:
+            return db_config, []
+        return "\n".join(out_lines), removed
 
     @staticmethod
     def merge_old_config(new_config: str, old_db_config: list[Config], old_db_keys: dict[str, str]):
