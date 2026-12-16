@@ -434,7 +434,7 @@
   "executionModeLabel": "Code execution mode",
   "codeExecutionTimeLimit": "Time limit per run (seconds)",
   "codeExecutionTimeLimitRange": "Range: 10–3600",
-  "codeExecutionTimeLimitHint": "Code execution stops when it reaches this limit. The agent can set a shorter limit for a run. All three execution modes share this setting. Changes apply from the next turn or run.",
+  "codeExecutionTimeLimitHint": "Code execution stops if a run exceeds this time limit.\nThe agent can set a shorter time limit for a run, but cannot exceed this value.\nAll three execution modes share this limit. Changes apply from the next turn or run after saving.",
   "codeExecutionTimeLimitInvalid": "Enter a whole number from 10 to 3600 seconds.",
   "smtpPortLabel": "smtp_port (SMTP server port)",
   "sandboxAddressHint": "Put each replica on its own line. Do not enter only a load balancer address. Each address must start with http or https and include a hostname and a legal port. A saved change applies within about 60 seconds, or on the next run. An assistant that is already open uses the new address on its next turn without reconnecting. A linsight task that is already running keeps the previous replica until that task finishes.",

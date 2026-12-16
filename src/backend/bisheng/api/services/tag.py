@@ -79,7 +79,7 @@ class TagService:
     def update_tag(cls, request: Request, login_user: UserPayload, tag_id: int, name: str) -> Tag:
         tag_info = TagDao.get_tag_by_id(tag_id)
         if not tag_info:
-            raise TagNotExistError.http_exception()
+            raise TagNotExistError()
         # Query if there is a renaming of the label name
         exist_tag = TagDao.get_tag_by_name(name)
         if exist_tag and exist_tag.id != tag_id:
@@ -159,6 +159,17 @@ class TagService:
 
         return TagDao.delete_resource_tag(tag_id, resource_id, resource_type)
 
+    @staticmethod
+    async def _home_application_tags(tag_ids: list[int]) -> list[Tag]:
+        with strict_tenant_filter():
+            tags = await TagDao.aget_tags_by_ids(tag_ids)
+        return [
+            tag
+            for tag in tags
+            if tag.business_type == TagBusinessTypeEnum.APPLICATION
+            and tag.business_id == TagBusinessTypeEnum.APPLICATION.value
+        ]
+
     @classmethod
     async def get_home_tag(cls, request: Request, login_user: UserPayload) -> list[Tag]:
         """Get a list of tags to show on the homepage"""
@@ -170,8 +181,7 @@ class TagService:
         if not home_tags:
             return []
         home_tags = json.loads(home_tags.value)
-        with strict_tenant_filter():
-            tags = await TagDao.aget_tags_by_ids(home_tags)
+        tags = await cls._home_application_tags(home_tags)
 
         tags = sorted(tags, key=lambda x: home_tags.index(x.id))
         return tags
@@ -180,7 +190,7 @@ class TagService:
     async def update_home_tag(cls, request: Request, login_user: UserPayload, tag_ids: list[int]) -> bool:
         """Update the list of tags displayed on the homepage"""
         tag_ids = list(dict.fromkeys(tag_ids))
-        tags = await TagDao.aget_tags_by_ids(tag_ids)
+        tags = await cls._home_application_tags(tag_ids)
         if {tag.id for tag in tags} != set(tag_ids):
             raise TagNotExistError()
         await TenantWorkstationConfigDao.aupsert(

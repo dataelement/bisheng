@@ -188,18 +188,22 @@ class TagDao(Tag):
             return True
 
     @classmethod
-    def get_tag_by_name(cls, name: str) -> Tag:
-        """Find tags by tag name"""
+    def _get_application_tag(cls, condition) -> Tag | None:
+        statement = select(Tag).where(
+            Tag.business_type == TagBusinessTypeEnum.APPLICATION,
+            Tag.business_id == TagBusinessTypeEnum.APPLICATION.value,
+            condition,
+        )
         with get_sync_db_session() as session:
-            statement = select(Tag).where(Tag.name == name)
-            return session.exec(statement).first()
+            return session.exec(apply_strict_tenant_filter(statement, Tag.tenant_id)).first()
 
     @classmethod
-    def get_tag_by_id(cls, tag_id: int) -> Tag:
-        """by TagIDFind Tags"""
-        with get_sync_db_session() as session:
-            statement = select(Tag).where(Tag.id == tag_id)
-            return session.exec(statement).first()
+    def get_tag_by_name(cls, name: str) -> Tag | None:
+        return cls._get_application_tag(Tag.name == name)
+
+    @classmethod
+    def get_tag_by_id(cls, tag_id: int) -> Tag | None:
+        return cls._get_application_tag(Tag.id == tag_id)
 
     @classmethod
     def get_tags_by_ids(cls, tag_ids: list[int]) -> list[Tag]:

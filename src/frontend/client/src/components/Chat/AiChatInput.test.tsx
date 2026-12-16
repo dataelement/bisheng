@@ -610,3 +610,41 @@ test('recommendations are disabled with the composer and absent from existing ch
   view.rerender(<AiChatInput {...input} />);
   expect(slot).toBeEmptyDOMElement();
 });
+
+test('dragging the recommendation row scrolls without selecting a skill', () => {
+  const slot = document.createElement('div');
+  mockAvailableSkills = [
+    ...mockSkills, { name: 'pdf', display_name: 'Read PDF', description: '', recommended: true },
+  ];
+  render(<AiChatInput {...props()} recommendationSlot={slot} />);
+  const row = within(slot).getByRole('group', { name: 'com_skill_recommended' });
+  const skill = within(row).getByRole('button', { name: 'Read PDF' });
+  Object.defineProperties(row, {
+    clientWidth: { value: 200 },
+    scrollWidth: { value: 500 },
+    setPointerCapture: { value: jest.fn() },
+  });
+  const pointer = (target: HTMLElement, type: string, clientX: number) => {
+    const event = new MouseEvent(type, { bubbles: true, button: 0, clientX });
+    Object.defineProperties(event, {
+      pointerId: { value: 1 },
+      pointerType: { value: 'mouse' },
+    });
+    fireEvent(target, event);
+  };
+
+  pointer(skill, 'pointerdown', 150);
+  pointer(skill, 'pointermove', 147);
+  expect(row.scrollLeft).toBe(0);
+  pointer(skill, 'pointermove', 80);
+  expect(row.scrollLeft).toBe(70);
+  expect(row.setPointerCapture).toHaveBeenCalledWith(1);
+  pointer(row, 'pointerup', 80);
+  fireEvent.click(skill, { detail: 1 });
+  expect(mockSetSkills).not.toHaveBeenCalled();
+
+  pointer(skill, 'pointerdown', 80);
+  pointer(skill, 'pointerup', 80);
+  fireEvent.click(skill, { detail: 1 });
+  expect(skill).toHaveAttribute('aria-pressed', 'true');
+});
