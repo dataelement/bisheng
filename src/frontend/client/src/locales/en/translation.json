@@ -2374,6 +2374,9 @@
       "affected_assignees": "Estimated impact: {{count}} assignees",
       "cancel": "Cancel",
       "confirm": "Confirm Change",
+      "check_mode": "Refresh the page to check the current permission mode.",
+      "inherited_model_unavailable": "An inherited permission model is unavailable. Ask an administrator to check the parent permissions.",
+      "preview_changed": "Permissions changed or the preview expired. Select the permission mode again and confirm.",
       "conflict": "The permission version changed. Refresh and try again.",
       "expired": "The mode impact analysis expired."
     },
