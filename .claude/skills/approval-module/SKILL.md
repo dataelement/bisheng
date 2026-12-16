@@ -78,10 +78,10 @@ ApprovalCenterService.decide_task()
    业务对象被删 → cancel_instance_by_business() → instance(CANCELLED) + 通知有 task 的审批人（排除操作人）
 ```
 
-**免审分支必须指定申请人（2026-12-11 v3.2 F004，修订 2026-09-18 的「必审场景」/ PRD-1 INV-34）**：`ApprovalScenarioPreset.pass_requires_condition`（替换原 `mandatory_approval`），仅 `app_publish_request` 置 `True`。声明写在 preset 上，引擎不认识场景码。判据是 `approval_gate.py::pass_route_is_unconditional(match_config)`：无条件、`applicant_role=regular_user`（人人都有）、`applicant_user` 名单为空，三者都算「无条件」。三道闸共用这一判据：
+**免审分支必须指定申请人（2026-12-11 v3.2 F004，修订 2026-09-18 的「必审场景」/ PRD-1 INV-34）**：`ApprovalScenarioPreset.pass_requires_condition`（替换原 `mandatory_approval`），仅 `app_publish_request` 置 `True`。声明写在 preset 上，引擎不认识场景码。判据是 `approval_gate.py::pass_route_is_unconditional(match_config)`：只接受 `applicant_user` 非空名单或 `applicant_role` 的三种管理员身份、非默认系统角色（`role_` + 正整数 ID）。`regular_user`（人人都有）、`role_2`（`DefaultRole`，内置普通用户角色）、空身份和业务字段均不符合要求。三处共用这一判据：
 
 1. **配置面拒绝**：`ApprovalScenarioAdminService._assert_route_type_allowed()` 在 `create_route` 与 `update_route` 两处校验，答 **18119**「该审批场景的免审分支必须指定申请人账号或身份」。update 按**合并后的值**判断（payload 没传的字段取库里原值），否则「只把条件改成空」就能绕过。注册表不认识的 scenario_code 不受限。
-2. **网关兜底**：`ApprovalGate._forbids_pass(scenario_code, route)`，命中无条件 pass 时当作没匹配到（落 `route_missing` 异常 + 通知管理员）。路由行还能从手工 UPDATE、旧备份恢复进来。
+2. **网关兜底**：`ApprovalGate._forbids_pass(scenario_code, route)`，命中不符合申请人条件的 pass 时当作没匹配到（落 `route_missing` 异常 + 通知管理员）。路由行还能从手工 UPDATE、旧备份恢复进来。
 3. **异常重试**：`ApprovalExceptionService` 管理员重试路由匹配时同样跳过这类分支（答 18113）。
 
 菜单权限 / 频道订阅 / 知识空间加入三个场景的无条件 pass 照常可配可用。回归护栏在 `test/approval/test_pass_route_condition.py`。
@@ -391,7 +391,7 @@ action_logs[action!=submitted]     ← 撤回/取消等其他日志
 {"field": "menu_key", "value": "knowledge_space"}   // 申请特定菜单
 {"field": "space_type", "value": "department"}      // 知识空间类型
 ```
-`applicant_role` 枚举：`admin`(系统管理员) / `tenant_admin`(租户管理员) / `dept_admin`(部门管理员) / `regular_user`(普通用户, catch-all) / `role_{id}`(特定角色)。
+`applicant_role` 枚举：`admin`(系统管理员) / `tenant_admin`(租户管理员) / `dept_admin`(部门管理员) / `regular_user`(普通用户, catch-all) / `role_{id}`(特定角色)。下拉中的内置普通用户为 `role_2`，不是 `regular_user`。两者只在免审限制中同样处理，普通流程仍按各自标签匹配。
 
 节点 `approver_config.sources` 格式：
 ```json

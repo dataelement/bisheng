@@ -76,7 +76,10 @@ class Env:
     async def setup(self):
         token = await get_admin_token(self.client)
         self.admin = {**auth_headers(token), "X-Management-Tenant": TENANT}
-        self.sa_headers = {**await select_service_account_tenant(self.client, token, int(TENANT)), "X-Management-Tenant": TENANT}
+        self.sa_headers = {
+            **await select_service_account_tenant(self.client, token, int(TENANT)),
+            "X-Management-Tenant": TENANT,
+        }
         await self.drop_service_accounts()
         for name in (OWNER, OTHER):
             try:
@@ -116,7 +119,9 @@ class Env:
 
     async def drop_service_accounts(self):
         page = assert_resp_200(
-            await self.v1("GET", "/service-accounts", self.sa_headers, params={"keyword": PREFIX, "page": 1, "page_size": 200})
+            await self.v1(
+                "GET", "/service-accounts", self.sa_headers, params={"keyword": PREFIX, "page": 1, "page_size": 200}
+            )
         )
         for item in page.get("data", []):
             if str(item.get("name", "")).startswith(PREFIX):
@@ -223,8 +228,8 @@ async def test_f004_journey(env: Env):
     accepted, status, read = await env.deploy(OWNER)
     assert status["approval"]["status"] in {"approved", "executing", "executed"}, status["approval"]
     instance_id = status["approval"]["instance_id"]
-    tasks = assert_resp_200(await env.v1("GET", "/approval/my-tasks", env.admin, params={"page": 1, "limit": 100}))
-    assert not [t for t in tasks["data"] if t.get("instance_id") == instance_id], "auto-approval must not create a task"
+    detail = assert_resp_200(await env.v1("GET", f"/approval/admin/instances/{instance_id}", env.admin))
+    assert detail["tasks"] == [], "auto-approval must not create a task for any approver"
     final = await _poll(
         read,
         # AC-10 accepts every release outcome an approved request can reach: online, or parked.
@@ -232,18 +237,35 @@ async def test_f004_journey(env: Env):
         "release execution",
     )
     assert final["status"] != "failed", final.get("failure")
-    print(f"\n[f004] auto-approved release: stage={final.get('stage')} app_state={final.get('app_state')} failure={final.get('failure')}")
+    print(
+        f"\n[f004] instance={instance_id} version={final['version_id']} stage={final['stage']} "
+        f"app_state={final.get('app_state')} failure={final.get('failure')}"
+    )
 
-    # AC-12: the release audit records the auto-approval and the route name.
+    # AC-12: /audit omits private metadata (instance ID and route name) and targets the version.
+    action = "app.release.auto_approved"
     audit = assert_resp_200(
         await env.v1(
-            "GET", "/audit", env.admin, params={"page": 1, "limit": 50, "event_type": "app.release.auto_approved"}
+            "GET",
+            "/audit",
+            env.admin,
+            params={"page": 1, "limit": 50, "event_type": action, "target_app_id": accepted["app_id"]},
         )
     )
-    rows = audit.get("data") or audit.get("list") or []
-    assert any(str(instance_id) in str(row) for row in rows), "app.release.auto_approved audit missing"
+    assert audit["total"] == 1
+    (row,) = audit["data"]
+    assert (row["action"], row["app_id"], row["target_type"], row["target_id"]) == (
+        action,
+        accepted["app_id"],
+        "app_version",
+        final["version_id"],
+    )
 
-    # AC-14: an owner outside the list still gets an approval task.
+    # AC-14: an exception is not a pending task, and the owner must not be an approver.
     _, other_status, _ = await env.deploy(OTHER)
-    assert other_status["approval"]["status"] in {"pending", "exception"}, other_status["approval"]
-    print(f"[f004] owner outside the list: approval={other_status['approval']['status']}")
+    approval = other_status["approval"]
+    assert approval["status"] == "pending", approval["status"]
+    detail = assert_resp_200(await env.v1("GET", f"/approval/admin/instances/{approval['instance_id']}", env.admin))
+    pending = [task for task in detail["tasks"] if task["status"] == "pending"]
+    assert pending and all(task["approver_user_id"] != env.users[OTHER]["id"] for task in pending)
+    print(f"[f004] owner outside the list: instance={approval['instance_id']} pending tasks={len(pending)}")

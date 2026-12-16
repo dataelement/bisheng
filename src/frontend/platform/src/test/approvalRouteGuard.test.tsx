@@ -1,10 +1,13 @@
 import { RouteDialog } from '@/pages/ApprovalPage/RouteDialog';
-import { render, screen, waitFor } from '@/test/test-utils';
+import { render, screen, selectOption, waitFor } from '@/test/test-utils';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/controllers/API/user', () => ({
-  getRolesApi: vi.fn(async () => []),
+  getRolesApi: vi.fn(async () => [
+    { id: 2, role_name: 'Default member' },
+    { id: 20, role_name: 'Publisher' },
+  ]),
   getUsersApi: vi.fn(async () => ({ data: [{ user_id: 7, user_name: 'alice' }], total: 1 })),
 }));
 
@@ -19,10 +22,32 @@ describe('pass route must name who is exempt (app publish, F004)', () => {
     expect(screen.getByRole('button', { name: 'approvalPage.save' })).toBeDisabled();
   });
 
-  it('blocks a pass route for every regular user', async () => {
-    render(<RouteDialog open initial={{ route_name: 'Auto', route_type: 'pass', match_config: { field: 'applicant_role', value: 'regular_user' } }}
+  it.each([
+    { field: 'applicant_role', value: 'regular_user' },
+    { field: 'applicant_role', value: 'role_2' },
+    { field: 'applicant_role', value: 'role_x' },
+    { field: 'menu_key', value: 'board' },
+  ])('blocks an existing pass route with $field=$value', (match_config) => {
+    render(<RouteDialog open initial={{ id: 1, route_name: 'Auto', route_type: 'pass', match_config }}
       flows={[]} conditionFields={fields} passRequiresCondition onClose={vi.fn()} onConfirm={vi.fn()} />);
     expect(screen.getByRole('button', { name: 'approvalPage.save' })).toBeDisabled();
+    expect(screen.getByText('approvalPage.routeTypePassNeedsCondition')).toBeInTheDocument();
+  });
+
+  it('blocks the built-in default role from the real role picker, not other roles', async () => {
+    const onConfirm = vi.fn();
+    render(<RouteDialog open initial={{ route_name: 'Auto', route_type: 'pass', match_config: { field: 'applicant_role' } }}
+      flows={[]} conditionFields={fields} passRequiresCondition onClose={vi.fn()} onConfirm={onConfirm} />);
+    const save = screen.getByRole('button', { name: 'approvalPage.save' });
+    await selectOption('approvalPage.condition.applicant_role', 'Default member');
+    expect(save).toBeDisabled();
+    expect(screen.getByText('approvalPage.routeTypePassNeedsCondition')).toBeInTheDocument();
+    await selectOption('approvalPage.condition.applicant_role', 'Publisher');
+    expect(save).toBeEnabled();
+    await userEvent.click(save);
+    expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({
+      match_config: { field: 'applicant_role', value: 'role_20' },
+    }));
   });
 
   it('saves a pass route that names applicant accounts', async () => {

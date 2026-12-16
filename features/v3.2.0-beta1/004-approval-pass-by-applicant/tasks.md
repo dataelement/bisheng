@@ -12,8 +12,10 @@
 | spec.md | ✅ 已评审 | 2026-12-11 用户确认 |
 | design.md | ✅ 已评审 | 2026-12-12 用户确认 |
 | tasks.md | ✅ 已拆解 | |
-| 实现 | ✅ 完成（E2E 部分） | 116 回归：基线 350 失败 → 本分支 338，差异 2 例为 xdist 不稳定（本机两侧同集合）。2026-12-12 已合 beta1（1a9124d965）与 release（PR #2960 / 3d25d1c99d），116 已部署。E2E：AC-04/05/07/08 通过；AC-10/11/12 首轮通过审批侧（approval=executed、无待办），上线因 116 宿主隔离证明瞬时不可用停在「待上线」(16228)；之后 116 负载过高（milvus 反复重启、OpenFGA 超时）未能跑完 AC-14，待环境恢复后重跑 `test/e2e/test_e2e_f004_approval_pass.py` |
-| 代码审查 | ✅ PASS_WITH_WARNINGS | `/task-review` PASS_WITH_NOTES；2026-12-12 `/sdd-code-review`：补 AC-13 执行侧测试、design 修订历史；剩 MEDIUM：AC-10 真实上线待 E2E，选人框列出外租户用户时靠 18121 拦截 |
+| 原版 | 已部署到 116 | 2026-12-12 已合 beta1（1a9124d965）与 release（PR #2960 / 3d25d1c99d）。12 月 13 日发布 E2E 通过；后续浏览器验收发现内置普通用户免审漏检。 |
+| AC-08/09 修复 | 定向验收通过，未部署 | 2026-12-14 修复版 Platform 对接 116，后端使用隔离测试环境。见 [T007 验收清单](./e2e-checklist.md)。 |
+| 原版代码审查 | ✅ PASS_WITH_WARNINGS | `/task-review` PASS_WITH_NOTES；2026-12-12 `/sdd-code-review`：补 AC-13 执行侧测试、design 修订历史。AC-10 真实上线已验证；选人框若列出外租户用户，后端以 18121 拦截。 |
+| T007 修复审查 | PASS_WITH_WARNINGS | 2026-12-14：管理端新增与局部更新、网关、异常重试使用同一免审判据。未发现新增阻断项。单 worker 回归无新增失败；既有测试和静态检查问题见 T007。 |
 
 ---
 
@@ -64,8 +66,8 @@
 - [x] **T004**: 前端
   **文件**: `pages/ApprovalPage/{RouteDialog.tsx,approvalMetadata.ts,useApprovalController.ts}`，`controllers/API/approval.ts`，platform 三语 locale
   **逻辑**: design §2.4、§3.4。
-  **测试**: `src/test/approvalRouteGuard.test.tsx` 改写为免审须带条件的 4 个用例；platform 类型检查
-  **覆盖 AC**: AC-01、AC-02、AC-04、AC-07
+  **测试**: `src/test/approvalRouteGuard.test.tsx` 验证账号、真实角色选项及旧条件回显；platform 类型检查
+  **覆盖 AC**: AC-01、AC-02、AC-04、AC-07、AC-08、AC-15
   **依赖**: T001（接口字段）
 
 ### Wave 3
@@ -76,6 +78,21 @@
   **覆盖 AC**: AC-16、AC-17
   **依赖**: T001～T004
 
-- [~] **T006**: 回归与 E2E
+- [x] **T006**: 回归与 API E2E
   **逻辑**: 116 跑 `test/approval test/app_publish` 对比基线；前端测试；`/e2e-test` 验白名单免审发布与名单外账号仍需审批。
   **依赖**: T005
+  - 2026-12-12：116 回归基线 350 例失败，功能分支 338 例失败。仅功能分支失败的 2 例所在文件在本机复跑时，两侧失败集合相同，远程差异原因未确定。首次免审发布停在待上线（16228，宿主隔离状态不可用）。
+  - 2026-12-13：本机运行 `test/e2e/test_e2e_f004_approval_pass.py` 访问 116，1 passed（184.55 秒）。AC-04/05/07/08：空名单、无效账号、无条件免审、`regular_user` 身份免审及编辑清空条件均被拒。AC-10/11：实例 521 无待办，outbox 成功，应用已上线。AC-14：实例 522 生成 10 条待办，不含申请人。撤回后无待办，测试应用、免审分支和服务账号均已清理。
+  - AC-12：`/audit` 不返回原始元数据。E2E 按应用和版本精确匹配唯一的 `app.release.auto_approved` 记录；另用只读查询确认该记录包含实例 521 和分支 `e2e-f004-whitelist`，并保留 `approval.route.pass` 记录。
+
+- [x] **T007**: 修复应用发布免审条件并复验（[逐项记录](./e2e-checklist.md)）
+  **依赖**: T001、T002、T004、T006
+  **覆盖 AC**: AC-01、AC-02、AC-04、AC-07、AC-08、AC-09、AC-15
+  **文件**: `approval_gate.py`、`approval_center_schema.py`（注释）、`RouteDialog.tsx`、`test_pass_route_condition.py`、`approvalRouteGuard.test.tsx`、`test_e2e_f004_approval_pass.py`、`design.md`、`e2e-checklist.md`、`approval-module`。
+  - 初验：116 的内置「普通用户」为 `role_2`，T006 只覆盖 `regular_user`。旧版页面、管理服务和网关均漏检。隔离 API 另复现了空身份可保存。
+  - 修复：按 design §3.2 只接受合规的申请人条件。管理端、网关和异常重试复用同一规则。不改变角色匹配、普通审批流程或其它场景的免审资格。发布 E2E 改为核对整个实例的任务、对应版本的免审审计及名单外真实待办。
+  - 2026-12-14：本机修复版 Platform 连接 116，完成两轮浏览器复验。普通用户在新增和编辑时均禁止保存；账号搜索、跨搜索多选、单人保存、停用后的四人摘要与刷新回显通过。已删除分支 107、108，两个场景的完整配置未变。
+  - 本机与 116 独立容器的后端定向测试各 44 项通过。另用隔离 FastAPI + SQLite 验证新增和局部编辑返回 18119、拒绝后不落库、普通账号无管理权限、三个其它场景仍接受免审。未对 116 在线服务提交普通用户免审。
+  - 116 双模块回归（4 worker）：基线 880 通过、319 失败；修复版 891 通过、322 失败。差异 3 项均在 `test_f114_preview_lifecycle.py`。本机未改动基线仅按顺序运行 `test_managed_tenant_labels.py` 和该预览文件，即复现这 3 项及另 1 项已有失败（`ctx_tid=1`、预览数据租户 3）。两侧同序组合均失败这 4 项。修复版只组合 F004 与预览文件则 49 项通过。
+  - 116 双模块回归（单 worker，先基线后修复版）：基线 877 通过、322 失败；修复版 891 通过、322 失败。逐项对比，失败集合完全一致，均含上述 4 项预览测试。新增 14 项全部通过，两次均无 worker 崩溃。
+  - 前端定向 15 项通过（含免审用例 8 项），改动文件 ESLint 和 `check-i18n` 通过。同一基线 `08336ead62` 与修复版的旧组合测试各有 6 项找不到「审批管理」文本，页面现通过页头 `aria-label` 提供标题。全量 lint 的 LogPage 两处报错、typecheck 的 `knowledgeModelRerank.test.tsx:26` 和后端 schema 的 Ruff UP042 均在基线复现。
