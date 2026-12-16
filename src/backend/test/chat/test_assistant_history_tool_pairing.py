@@ -47,6 +47,16 @@ async def test_trim_keeps_the_question_when_nothing_fits():
     assert await _trim(messages, 1) == messages[-1:]
 
 
+async def test_current_question_does_not_consume_the_history_budget():
+    messages = [HumanMessage(content="q" * 40), AIMessage(content="a" * 40), HumanMessage(content="x" * 60)]
+    assert await _trim(messages, 100) == messages
+
+
+def test_reused_call_ids_cannot_pair_results_across_history_rounds():
+    messages = [_result("a"), HumanMessage(content="q"), _call("a"), AIMessage(content="answer")]
+    assert drop_unpaired_tool_messages(messages) == [messages[1], messages[-1]]
+
+
 def test_turn_messages_after_trimmed_inputs():
     # run() returns the trimmed inputs plus this turn; the caller's history is longer than the trimmed inputs.
     trimmed_inputs = [HumanMessage(content="q")]

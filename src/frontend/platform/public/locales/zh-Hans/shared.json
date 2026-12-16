@@ -249,7 +249,9 @@
         "edit_file": "编辑文件",
         "glob": "查找文件",
         "grep": "搜索文件内容",
-        "bisheng_code_interpreter": "代码执行器"
+        "bisheng_code_interpreter": "代码执行器",
+        "assistant_skills": "已加载技能",
+        "assistant_runtime": "运行提示"
       }
     },
     "attach": "添加附件",

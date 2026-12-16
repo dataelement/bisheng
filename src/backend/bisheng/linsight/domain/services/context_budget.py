@@ -423,6 +423,13 @@ _SEARCH_TRUNCATION_HINT = (
 # F028: an oversized knowledge result shows the model its top chunks, not the
 # framework's 5+5-line preview; the full result is still offloaded.
 _KB_TOOL = "search_knowledge_bases"
+
+
+def _is_knowledge_result(request):
+    metadata = getattr(getattr(request, "tool", None), "metadata", None) or {}
+    return (request.tool_call or {}).get("name") == _KB_TOOL or metadata.get("knowledge_result") is True
+
+
 _KB_OFFLOAD_NOTE = (
     "\n\n[共 {total} 条结果，上面是排名最前的 {shown} 条。完整结果已保存到 {path}，每行一条；"
     "需要更多内容时，用 read_file 从 offset={next_offset} 开始分页读取。]"
@@ -576,7 +583,7 @@ class ToolResultBudgetMiddleware(AgentMiddleware):
     def wrap_tool_call(self, request, handler):
         result = handler(request)
         name = (request.tool_call or {}).get("name")
-        if name == _KB_TOOL:
+        if _is_knowledge_result(request):
             return self._offload_kb(result)
         if name == _READ_FILE:
             return self._clip_read(request, result)
@@ -592,7 +599,7 @@ class ToolResultBudgetMiddleware(AgentMiddleware):
     async def awrap_tool_call(self, request, handler):
         result = await handler(request)
         name = (request.tool_call or {}).get("name")
-        if name == _KB_TOOL:
+        if _is_knowledge_result(request):
             return await self._aoffload_kb(result)
         if name == _READ_FILE:
             return self._clip_read(request, result)
@@ -619,11 +626,11 @@ class KnowledgeResultBudgetMiddleware(ToolResultBudgetMiddleware):
         super().__init__(backend, int(_FRAMEWORK_EVICT_TOKENS / RESULT_SHARE))
 
     def wrap_tool_call(self, request, handler):
-        if (request.tool_call or {}).get("name") != _KB_TOOL:
+        if not _is_knowledge_result(request):
             return handler(request)
         return super().wrap_tool_call(request, handler)
 
     async def awrap_tool_call(self, request, handler):
-        if (request.tool_call or {}).get("name") != _KB_TOOL:
+        if not _is_knowledge_result(request):
             return await handler(request)
         return await super().awrap_tool_call(request, handler)

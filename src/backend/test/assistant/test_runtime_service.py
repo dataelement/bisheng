@@ -1,16 +1,20 @@
 """Real assistant graphs exercise the shared workspace lifecycle (AC-01,03,35,41..46)."""
 
 from dataclasses import replace
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage
 
+from bisheng.assistant.domain.services.executor_bridge import NO_EXECUTOR_NOTICE
 from bisheng.assistant.domain.services.runtime_service import AssistantRuntimeService
 from bisheng.assistant.domain.services.workspace_service import WorkspaceService
 from bisheng.common.errcode.assistant import AssistantSkillUnavailableError, AssistantWorkspaceUnavailableError
 from bisheng.common.services.config_service import ConfigService
 from bisheng.core.config.settings import LinsightConf
+from bisheng.workflow.callback.llm_callback import LLMNodeCallbackHandler
+from bisheng.workflow.nodes.agent.agent import AgentNode
 from test.assistant.fixtures.scripted_model import ScriptedModel
 from test.assistant.test_workspace_service import MemoryObjects
 
@@ -88,6 +92,48 @@ async def test_invalid_configured_skill_stops_before_model_io(runtime, runtime_c
     with pytest.raises(AssistantSkillUnavailableError):
         await execute(runtime, runtime_context, provider, bindings=[object()])
     assert provider.requests == []
+
+
+@pytest.mark.parametrize("stream", [False, True])
+async def test_warnings_and_loaded_skills_are_logged_without_rewriting_answer(runtime, runtime_context, stream):
+    snapshot = SimpleNamespace(
+        skill_id=1, content_hash="hash", display_name="Writer", kind="tenant", description="Write", path="skills/1"
+    )
+    runtime.skills.resolve_bindings = AsyncMock(return_value=[snapshot])
+    runtime.skills.materialize_bindings = AsyncMock()
+    logs, chunks = [], []
+    callback = LLMNodeCallbackHandler(
+        SimpleNamespace(), "run", "node", "Agent", False, "output", tool_list=logs, cancel_llm_end=True
+    )
+
+    async def on_chunk(chunk):
+        chunks.append(chunk.content)
+
+    provider = ScriptedModel(replies=[AIMessage(content='{"ok":true}')])
+    result = await execute(
+        runtime,
+        runtime_context,
+        provider,
+        bindings=[object()],
+        callbacks=[callback],
+        on_chunk=on_chunk if stream else None,
+    )
+    assert result.messages[-1].content == '{"ok":true}'
+    assert result.warnings == [NO_EXECUTOR_NOTICE]
+    assert NO_EXECUTOR_NOTICE not in str(provider.requests)
+    assert NO_EXECUTOR_NOTICE not in str(chunks)
+    node = AgentNode.__new__(AgentNode)
+    parsed = node.parse_tool_log(logs)
+    assert [item["key"] for item in parsed] == ["assistant_skills", "assistant_runtime"]
+    assert "Writer" in parsed[0]["value"]
+    assert NO_EXECUTOR_NOTICE in parsed[1]["value"]
+
+
+async def test_runtime_diagnostics_support_async_callbacks():
+    callback = SimpleNamespace(on_tool_start=AsyncMock(), on_tool_end=AsyncMock())
+    await AssistantRuntimeService._warning_logs(["unavailable"], [callback])
+    callback.on_tool_start.assert_awaited_once()
+    callback.on_tool_end.assert_awaited_once()
 
 
 async def test_cancelled_ephemeral_call_still_closes(runtime, runtime_context):

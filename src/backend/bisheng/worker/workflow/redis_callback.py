@@ -910,8 +910,11 @@ class RedisCallback(BaseCallback):
 
     def on_output_msg(self, data: OutputMsgData):
         logger.debug(f"output msg: {data}")
+        message = data.dict(exclude={"source_documents", "citation_registry_items"})
+        if data.runtime_warnings:
+            message["runtime_warnings"] = data.runtime_warnings
         chat_response = ChatResponse(
-            message=data.dict(exclude={"source_documents", "citation_registry_items"}),
+            message=message,
             category=WorkflowEventType.OutputMsg.value,
             extra="",
             type="over",
@@ -948,8 +951,11 @@ class RedisCallback(BaseCallback):
         # Replaceminioright of privacysharePrefix bynginxShare  ugly solve
         minio_share = settings.get_minio_conf().sharepoint
         data.msg = data.msg.replace(f"http://{minio_share}", "")
+        message = data.dict(exclude={"source_documents", "citation_registry_items"})
+        if data.runtime_warnings:
+            message["runtime_warnings"] = data.runtime_warnings
         chat_response = ChatResponse(
-            message=data.dict(exclude={"source_documents", "citation_registry_items"}),
+            message=message,
             category=WorkflowEventType.StreamMsg.value,
             extra="",
             type="end",
