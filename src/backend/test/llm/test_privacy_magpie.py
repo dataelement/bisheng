@@ -330,3 +330,34 @@ async def test_provider_exemption_rechecked_in_same_turn(monkeypatch, turn):
         assert await privacy_settings.amodel_privacy(trusted) is None
 
     await run()
+
+
+@pytest.mark.parametrize("field", ["reasoning_content", "reasoning"])
+def test_reasoning_split_and_history_replay(turn, field):
+    call = PrivacyModelCall((turn, 1, "test"), 7)
+    value = "ops@acme.corp"
+    token = call.scan(value)
+    assert value != token
+    restored = call.restore_message(AIMessage(content="", additional_kwargs={field: token}))
+    assert restored.additional_kwargs[field] == value
+    replay, _ = call.prepare([restored], {})
+    assert replay[0].additional_kwargs[field] == token
+    for cut in range(1, len(token)):
+        stream = PrivacyChatStream(call)
+        parts = []
+        for text in (token[:cut], token[cut:]):
+            chunk = AIMessageChunk(content="answer", additional_kwargs={field: text})
+            parts.extend(stream.consume(ChatGenerationChunk(message=chunk)))
+        parts.extend(stream.finish())
+        assert "".join(part.message.content for part in parts) == "answeranswer"
+        assert "".join(part.message.additional_kwargs.get(field, "") for part in parts) == value
+
+
+def test_reasoning_tail_stays_in_reasoning_channel(turn):
+    call = PrivacyModelCall((turn, 1, "test"), 7)
+    call.scan("ops@acme.corp")
+    stream = PrivacyChatStream(call)
+    chunk = AIMessageChunk(content="", additional_kwargs={"reasoning_content": "note {"}, chunk_position="last")
+    parts = [*stream.consume(ChatGenerationChunk(message=chunk)), *stream.finish()]
+    assert not any(p.message.content for p in parts)
+    assert "".join(p.message.additional_kwargs.get("reasoning_content", "") for p in parts) == "note {"

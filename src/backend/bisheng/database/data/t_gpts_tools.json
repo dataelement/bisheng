@@ -105,7 +105,7 @@
   {
     "name": "代码执行器",
     "logo": null,
-    "desc": "可以执行 Python  和 shell 代码，并在 600 秒内返回结果，适合处理数学、编程、图片和文件等问题场景。",
+    "desc": "执行 Python 和 Shell 代码，可用于计算、绘图和文件处理。单次运行时限由管理员设置。",
     "tool_key": "bisheng_code_interpreter",
     "type": 6,
     "is_preset": 1,
