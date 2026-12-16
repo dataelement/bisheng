@@ -53,6 +53,8 @@ export default function SystemPage() {
    *  super admin only — and only where the app-factory runtime layer is
    *  deployed; without it there is nothing the tiers would apply to. */
   const showResourceTierTab = isSuperAdmin && !!appConfig?.appRuntimeEnabled
+  /** Invite codes only take effect while the linsight_invitation_code switch is on. */
+  const showInviteCodeTab = isSuperAdmin && !!appConfig?.inviteCodeEnabled
 
   const defaultTab = showOrgTab ? "organization" : showUserGroupTab ? "userGroup" : "user";
 
@@ -240,7 +242,7 @@ export default function SystemPage() {
                 },
               ]
             : []),
-          ...(canAccessSystemConfig
+          ...(showInviteCodeTab
             ? [
                 {
                   key: "inviteCode",

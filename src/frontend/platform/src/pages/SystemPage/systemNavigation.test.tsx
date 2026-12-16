@@ -25,7 +25,7 @@ interface FixtureProps {
 function Fixture({ user, apiEnabled = false, children }: FixtureProps) {
     const location = useContext(locationContext)
     const currentUser = useContext(userContext)
-    return <locationContext.Provider value={{ ...location, appConfig: { ...location.appConfig, openApiManagementEnabled: apiEnabled } }}>
+    return <locationContext.Provider value={{ ...location, appConfig: { ...location.appConfig, openApiManagementEnabled: apiEnabled, inviteCodeEnabled: true } }}>
         <userContext.Provider value={{ ...currentUser, user }}>{children}</userContext.Provider>
     </locationContext.Provider>
 }
