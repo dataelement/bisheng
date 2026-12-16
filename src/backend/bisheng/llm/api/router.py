@@ -1,4 +1,5 @@
 import json
+from collections import Counter
 from dataclasses import asdict
 from datetime import date
 from typing import Annotated, Any, Literal
@@ -583,6 +584,7 @@ async def preview_privacy(
             "text": result.text,
             "blocked": result.blocked,
             "kinds": sorted({h.kind for h in result.hits if h.action == "block"}),
+            "counts": dict(Counter(h.kind for h in result.hits)),
         }
     )
 

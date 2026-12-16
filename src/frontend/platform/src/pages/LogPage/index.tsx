@@ -44,8 +44,8 @@ export function LogPage() {
             items={[
                 { key: 'app', label: t('log.appUsage'), icon: <Outlined.Application aria-hidden="true" />, children: <div className="flex min-h-0 flex-1 flex-col pt-2"><AppUseLog /></div> },
                 { key: 'system', label: t('log.systemOperations'), icon: <Outlined.History aria-hidden="true" />, children: <div className="flex min-h-0 flex-1 flex-col pt-2"><SystemLog /></div> },
-                ...(appConfig.isPro ? [{ key: "privacy", label: t("model:privacy.auditTab"), children: <PrivacyAuditPanel /> }] : []),
                 ...(showRuntime ? [{ key: "runtime", label: t("log.runtime.title"), icon: <Outlined.DeviceDesktopExchange aria-hidden="true" />, children: <RuntimeAuditPanel kind={runtimeKind} /> }] : []),
+                ...(appConfig.isPro ? [{ key: "privacy", label: t("model:privacy.title"), children: <PrivacyAuditPanel /> }] : []),
             ]}
         />
     </div>

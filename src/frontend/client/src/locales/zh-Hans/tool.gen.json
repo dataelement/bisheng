@@ -98,7 +98,7 @@
       "params": {
         "python_code": "The pure python script to be evaluated. \nThe contents will be in main.py. \nIt should not be in markdown format."
       },
-      "desc": "可以执行 Python  和 shell 代码，并在 600 秒内返回结果，适合处理数学、编程、图片和文件等问题场景。",
+      "desc": "支持执行 Python 和 Shell 代码。单次执行时长以配置的上限为准。",
       "name": "代码执行器"
     },
     "macro_china_ppi": {
@@ -432,8 +432,9 @@
   "sandboxTestTokenRejected": "令牌被拒绝",
   "toolFetchFailed": "工具获取失败",
   "executionModeLabel": "代码执行方式",
-  "codeExecutionTimeLimit": "脚本超时上限（秒）",
-  "codeExecutionTimeLimitHint": "适用于三种运行方式，保存后从下一轮对话或下一次运行开始生效。",
+  "codeExecutionTimeLimit": "单次运行时长上限（秒）",
+  "codeExecutionTimeLimitRange": "可填 10–3600",
+  "codeExecutionTimeLimitHint": "代码运行达到上限时会终止。智能体可为单次运行设置更短的时长。三种执行方式共用此上限，保存后从下一轮对话或下一次运行开始生效。",
   "codeExecutionTimeLimitInvalid": "请输入 10 到 3600 之间的整数秒。",
   "smtpPortLabel": "smtp_port（发信 SMTP 服务器端口）",
   "sandboxAddressHint": "每台副本单独一行，不要只填负载均衡地址。地址须以 http 或 https 开头，并带主机名和合法端口。保存后约 60 秒内，或下一次执行时生效。已经打开的助手不用重连，下一轮对话即使用新地址。正在进行的灵思任务仍用原来的副本。",

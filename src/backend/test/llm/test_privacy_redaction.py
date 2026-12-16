@@ -354,6 +354,7 @@ async def test_preview_unsaved_exemptions_and_audit_scope(monkeypatch):
         PrivacySettings(enabled=True), "a@acme.corp b@acme.corp", ["b@acme.corp"], [digest], object()
     )
     assert "a@acme.corp" not in response.data["text"] and "b@acme.corp" in response.data["text"]
+    assert response.data["counts"] == {"EMAIL": 1}
     resolve = AsyncMock(return_value="limited")
     monkeypatch.setattr(AuditDeptScopeService, "resolve", resolve)
     rows = AsyncMock(return_value=[])

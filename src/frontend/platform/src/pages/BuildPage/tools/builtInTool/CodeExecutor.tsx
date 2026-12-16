@@ -1,5 +1,5 @@
 // @ts-strict-ignore
-import { Button } from '@bisheng/ui';
+import { Button, Input } from '@bisheng/ui';
 
 import { DialogClose, DialogFooter } from "@/components/bs-ui/dialog";
 import { PassInput } from '@/components/bs-comp/formFields/PassInput';
@@ -214,25 +214,12 @@ const CodeExecutorForm = ({ formData, onSubmit }) => {
 
     return (
         <>
-            <InputField
-                label={t('codeExecutionTimeLimit')}
-                tooltip={t('codeExecutionTimeLimitHint')}
-                id="code-exec-max-runtime"
-                name="maxRuntime"
-                type="number"
-                min={10}
-                max={3600}
-                step={1}
-                value={localFormData.maxRuntime}
-                onChange={handleChange}
-                error={errors.maxRuntime}
-                data-testid="code-exec-max-runtime"
-            />
-            <div className="mb-6">
-                <Label className=" mb-3 mt-4 block">
+            <div>
+                <Label id="code-exec-mode-label" className="mb-3 block font-semibold">
                     {t('executionModeLabel')}
                 </Label>
                 <RadioGroup
+                    aria-labelledby="code-exec-mode-label"
                     value={localFormData.executionMode}
                     className="flex flex-wrap gap-6"
                     onValueChange={handleExecutionModeChange}
@@ -257,6 +244,35 @@ const CodeExecutorForm = ({ formData, onSubmit }) => {
                         </Label>
                     </div>
                 </RadioGroup>
+            </div>
+
+            <div className="-mx-2 rounded-lg border border-dashed border-primary/50 bg-primary/10 p-3">
+                <Label htmlFor="code-exec-max-runtime" className="block font-semibold">
+                    {t('codeExecutionTimeLimit')}
+                </Label>
+                <div className="mt-2 flex flex-wrap items-center gap-3">
+                    <Input
+                        id="code-exec-max-runtime"
+                        name="maxRuntime"
+                        type="number"
+                        min={10}
+                        max={3600}
+                        step={1}
+                        value={localFormData.maxRuntime}
+                        onChange={handleChange}
+                        aria-invalid={Boolean(errors.maxRuntime)}
+                        aria-describedby={errors.maxRuntime ? 'code-exec-range code-exec-time-hint code-exec-time-error' : 'code-exec-range code-exec-time-hint'}
+                        className="w-[200px] max-w-full bg-background"
+                        data-testid="code-exec-max-runtime"
+                    />
+                    <span id="code-exec-range" className="text-sm text-muted-foreground">{t('codeExecutionTimeLimitRange')}</span>
+                </div>
+                <p id="code-exec-time-hint" className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                    {t('codeExecutionTimeLimitHint')}
+                </p>
+                {errors.maxRuntime && (
+                    <p id="code-exec-time-error" role="alert" className="mt-1 text-xs text-destructive">{errors.maxRuntime}</p>
+                )}
             </div>
 
             {localFormData.executionMode === 'container' && (
@@ -342,8 +358,8 @@ const CodeExecutorForm = ({ formData, onSubmit }) => {
                 </div>
             )}
 
-            <DialogFooter className="mt-6">
-                <DialogClose>
+            <DialogFooter className="-mx-7 -mb-5 mt-1 border-t px-7 py-3">
+                <DialogClose asChild>
                     <Button variant="outlined" type="button" color="default">
                         {t('cancel', { ns: 'bs' })}
                     </Button>

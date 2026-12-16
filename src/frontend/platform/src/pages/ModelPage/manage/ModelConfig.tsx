@@ -94,6 +94,7 @@ export default function ModelConfig({
   const [detailReload, setDetailReload] = useState(0);
   const [connectionVersion, setConnectionVersion] = useState(0);
   const [privacyEnabled, setPrivacyEnabled] = useState(false);
+  const skipsPrivacy = formData.config?.skip_privacy_redaction === true;
   const writable =
     canManageModelSettings(user) &&
     !formData.is_root_shared_readonly;
@@ -423,16 +424,31 @@ export default function ModelConfig({
             onModelDelete={handleDelete}
           />
           {appConfig.isPro && !embedded && (
-            <label className="flex items-center gap-2">
-              <Switch
-                checked={formData.config?.skip_privacy_redaction === true}
-                disabled={!writable || !privacyEnabled}
-                onCheckedChange={(enabled) => setFormData((form) => ({
-                  ...form, config: { ...form.config, skip_privacy_redaction: enabled },
-                }))}
-              />
-              {t("privacy.skip")}
-            </label>
+            <div className="mt-4 space-y-2">
+              <div className="flex items-center justify-between gap-4 rounded-lg border px-4 py-3">
+                <div className="min-w-0 space-y-1">
+                  <label htmlFor="model-skip-privacy" className="block text-sm font-semibold">
+                    {t("privacy.skip", { ns: "model" })}
+                  </label>
+                  <p id="model-skip-privacy-state" className="text-xs leading-relaxed text-muted-foreground">
+                    {t(skipsPrivacy ? "privacy.skipOn" : "privacy.skipOff", { ns: "model" })}
+                  </p>
+                </div>
+                <Switch
+                  id="model-skip-privacy"
+                  className="shrink-0"
+                  aria-describedby="model-skip-privacy-state model-skip-privacy-hint"
+                  checked={skipsPrivacy}
+                  disabled={!writable || !privacyEnabled}
+                  onCheckedChange={(enabled) => setFormData((form) => ({
+                    ...form, config: { ...form.config, skip_privacy_redaction: enabled },
+                  }))}
+                />
+              </div>
+              <p id="model-skip-privacy-hint" className="text-xs leading-relaxed text-muted-foreground">
+                {t("privacy.skipHint", { ns: "model" })}
+              </p>
+            </div>
           )}
           {!embedded && (
             <ModelServiceSettings
