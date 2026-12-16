@@ -16,7 +16,7 @@ export interface SkillBinding {
 }
 
 export interface AssistantModelChoices {
-    candidates: { id: string; name: string; provider_name?: string; visual?: boolean }[];
+    candidates: { id: string; name: string; provider_id?: number | string; provider_name?: string; visual?: boolean }[];
     current: { id: string; name: string; visible: boolean; valid: boolean; online: boolean } | null;
 }
 
@@ -69,4 +69,8 @@ export async function uploadAssistantRuntimeFile(id: string, file: File): Promis
 
 export async function getAssistantRuntimeFile(id: string): Promise<RuntimeFile> {
     return await request.get(`/api/v1/assistant/runtime/files/${encodeURIComponent(id)}/metadata`);
+}
+
+export async function getAssistantRuntimeFileContent(id: string, signal?: AbortSignal): Promise<Blob> {
+    return await request.get(`/api/v1/assistant/runtime/files/${encodeURIComponent(id)}`, { responseType: 'blob', signal });
 }

@@ -513,6 +513,8 @@ class ToolResultBudgetMiddleware(AgentMiddleware):
     def __init__(self, backend: Any, usable_input: int):
         super().__init__()
         self._limit_tokens = max(1, int(usable_input * RESULT_SHARE))
+        if hasattr(backend, "set_read_budget"):
+            backend.set_read_budget(self._limit_tokens)
         self._evictor = _ResultEvictor(backend, self._limit_tokens)
 
     def _clip_read(self, request, result):
@@ -554,7 +556,12 @@ class ToolResultBudgetMiddleware(AgentMiddleware):
             shown += 1
         # Line 0 is "[", item k (1-based) is on 0-indexed line k: the next unseen
         # item is on line shown + 1.
-        note = _KB_OFFLOAD_NOTE.format(total=total, shown=shown, path=path, next_offset=shown + 1)
+        next_offset = shown + 1
+        read_chars = getattr(self._evictor.backend, "read_max_chars", 60000)
+        fragment_chars = getattr(self._evictor.backend, "tool_result_line_chars", read_chars - 16)
+        if any(len(line) > fragment_chars for line in result.content.splitlines()):
+            next_offset = 0  # A virtual-line read view has a different resume index.
+        note = _KB_OFFLOAD_NOTE.format(total=total, shown=shown, path=path, next_offset=next_offset)
         return result.model_copy(update={"content": json_array_lines(items[:shown]) + note})
 
     def _kb_path(self, result: ToolMessage) -> str:

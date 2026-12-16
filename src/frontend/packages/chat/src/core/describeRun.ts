@@ -1,10 +1,10 @@
 import { asRecord, sourceId } from './normalizeHistory';
 import type { ChatMessage } from './types';
 const BUILTIN_TOOLS = ['ls', 'read_file', 'write_file', 'edit_file', 'glob', 'grep', 'bisheng_code_interpreter', 'assistant_skills', 'assistant_runtime'] as const;
-export interface RunLabels { used: string; using: string; searched: string; searching: string; offline: string; flowDeleted: string; toolDeleted: string; knowledgeDeleted: string; thinking: string; done: string; interrupted: string; builtinTools: Record<typeof BUILTIN_TOOLS[number], string> }
+export interface RunLabels { used: string; using: string; searched: string; searching: string; offline: string; flowDeleted: string; toolDeleted: string; knowledgeDeleted: string; knowledgeHidden: string; thinking: string; done: string; interrupted: string; builtinTools: Record<typeof BUILTIN_TOOLS[number], string> }
 export interface RunPresentation { title: string; unavailable: boolean }
 export function createRunLabels(localize: (key: string) => string): RunLabels {
-  return { ...Object.fromEntries(['used', 'using', 'searched', 'searching', 'offline', 'flowDeleted', 'toolDeleted', 'knowledgeDeleted', 'thinking', 'done', 'interrupted']
+  return { ...Object.fromEntries(['used', 'using', 'searched', 'searching', 'offline', 'flowDeleted', 'toolDeleted', 'knowledgeDeleted', 'knowledgeHidden', 'thinking', 'done', 'interrupted']
     .map(key => [key, localize(`shared:app_chat.run.${key}`)])),
     builtinTools: Object.fromEntries(BUILTIN_TOOLS.map(key => [key, localize(`shared:app_chat.run.builtinTools.${key}`)])),
   } as unknown as RunLabels;
@@ -27,6 +27,7 @@ export function describeRun(message: ChatMessage, catalogValue: unknown, labels:
     const phase = message.category === 'knowledge' ? (message.final ? labels.searched : labels.searching) : (message.final ? labels.used : labels.using);
     return { title: unavailable ? `${name} ${labels.offline}` : `${phase} ${name}`, unavailable };
   }
-  if (entries.length) return { title: message.category === 'flow' ? labels.flowDeleted : message.category === 'knowledge' ? labels.knowledgeDeleted : labels.toolDeleted, unavailable: true };
+  if (message.category === 'knowledge') return { title: `${message.final ? labels.searched : labels.searching} ${labels.knowledgeHidden}`, unavailable: false };
+  if (entries.length) return { title: message.category === 'flow' ? labels.flowDeleted : labels.toolDeleted, unavailable: true };
   return { title: message.final ? labels.done : labels.thinking, unavailable: false };
 }

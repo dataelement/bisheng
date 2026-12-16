@@ -31,3 +31,7 @@ export async function getAssistantRuntimeFile(id: string): Promise<AssistantRunt
     const response = await request.get<{ data: AssistantRuntimeFile }>(`/api/v1/assistant/runtime/files/${encodeURIComponent(id)}/metadata`);
     return response.data;
 }
+
+export async function getAssistantRuntimeFileContent(id: string, signal?: AbortSignal): Promise<Blob> {
+    return await request.get<Blob>(`/api/v1/assistant/runtime/files/${encodeURIComponent(id)}`, { responseType: 'blob', signal });
+}

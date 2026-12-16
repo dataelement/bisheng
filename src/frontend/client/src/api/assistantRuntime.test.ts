@@ -1,8 +1,19 @@
 import request from './request';
-import { createAssistantRuntimeContext, uploadAssistantRuntimeFile, getAssistantRuntimeFile } from './assistantRuntime';
+import { createAssistantRuntimeContext, uploadAssistantRuntimeFile, getAssistantRuntimeFile, getAssistantRuntimeFileContent } from './assistantRuntime';
 
 jest.mock('./request', () => ({ __esModule: true, default: { post: jest.fn(), postMultiPart: jest.fn(), get: jest.fn() } }));
 beforeEach(() => jest.clearAllMocks());
+
+it('reads bytes through the same scoped request wrapper and preserves binary errors', async () => {
+    const blob = new Blob(['file bytes']);
+    const controller = new AbortController();
+    (request.get as jest.Mock).mockResolvedValueOnce(blob);
+    expect(await getAssistantRuntimeFileContent('file/1', controller.signal)).toBe(blob);
+    expect(request.get).toHaveBeenCalledWith('/api/v1/assistant/runtime/files/file%2F1', { responseType: 'blob', signal: controller.signal });
+    const denied = Object.assign(new Error('unavailable'), { status_code: 10427 });
+    (request.get as jest.Mock).mockRejectedValueOnce(denied);
+    await expect(getAssistantRuntimeFileContent('file')).rejects.toBe(denied);
+});
 
 it.each(['v1', 'v3'])('unwraps the real response envelope for %s context creation', async version => {
     const context = { context_id: 'ctx', expires_at: '', upload_receipt: version === 'v3' ? 'short-receipt' : null };
