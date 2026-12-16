@@ -2098,3 +2098,16 @@ python scripts/refresh_assistant_model_references.py --tenant-id 2 --apply
 ```
 
 默认只读；按租户分别执行。重复 apply 保持相同的业务引用集合，内部投影修订号可递增。中断/失败后重跑；不会回写业务配置。完整升级和回退步骤见 `features/v3.2.0-beta1/004-assistant-runtime-skills/model-reference-upgrade.md`。
+
+对于旧版依赖默认模型、模型 ID 留空的历史助手，可使用同一命令的恢复模式。必须先确认助手 ID 和真实升级时间（数据库本地时间），不能把新版未配置模型的草稿一并恢复：
+
+```bash
+python scripts/refresh_assistant_model_references.py --tenant-id 2 \
+  --restore-assistant-id ASSISTANT_UUID --created-before 2026-12-14T10:00:00
+# 核对助手列表、原默认模型 ID 后，使用预览返回的 default_sha256：
+python scripts/refresh_assistant_model_references.py --tenant-id 2 \
+  --restore-assistant-id ASSISTANT_UUID --created-before 2026-12-14T10:00:00 \
+  --apply --expected-default-sha PREVIEW_SHA256
+```
+
+每次最多 100 个 ID；多个 ID 可重复传参。仅将原始 `assistant_llm.llm_list` 中的原默认模型绑定给指定的历史空配置，保留其他业务字段和技能/知识库引用。预览不写入；apply 使用一个事务，任何一个对象不符合截止时间、归属或模型条件则全部回滚。已恢复到同一模型的对象保持不变。原默认模型缺失、下线或未获租户共享时拒绝恢复，不另选模型。无全表扫描，按指定 ID 做有界读写；保存预览和 apply 输出作为证据，回退时保留绑定，不删除模型或助手。此模式涉及业务数据恢复，与上面的辅助引用刷新不同；不能根据报错为所有空模型助手自动兜底。

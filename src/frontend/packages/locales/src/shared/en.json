@@ -249,7 +249,9 @@
         "edit_file": "Edit file",
         "glob": "Find files",
         "grep": "Search file contents",
-        "bisheng_code_interpreter": "Code interpreter"
+        "bisheng_code_interpreter": "Code interpreter",
+        "assistant_skills": "Loaded skills",
+        "assistant_runtime": "Run notice"
       }
     },
     "attach": "Attach file",

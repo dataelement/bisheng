@@ -1,6 +1,6 @@
 import { asRecord, sourceId } from './normalizeHistory';
 import type { ChatMessage } from './types';
-const BUILTIN_TOOLS = ['ls', 'read_file', 'write_file', 'edit_file', 'glob', 'grep', 'bisheng_code_interpreter'] as const;
+const BUILTIN_TOOLS = ['ls', 'read_file', 'write_file', 'edit_file', 'glob', 'grep', 'bisheng_code_interpreter', 'assistant_skills', 'assistant_runtime'] as const;
 export interface RunLabels { used: string; using: string; searched: string; searching: string; offline: string; flowDeleted: string; toolDeleted: string; knowledgeDeleted: string; thinking: string; done: string; interrupted: string; builtinTools: Record<typeof BUILTIN_TOOLS[number], string> }
 export interface RunPresentation { title: string; unavailable: boolean }
 export function createRunLabels(localize: (key: string) => string): RunLabels {
@@ -21,6 +21,7 @@ export function describeRun(message: ChatMessage, catalogValue: unknown, labels:
   const builtin = message.category === 'tool' ? BUILTIN_TOOLS.find(item => item === key) : undefined;
   const name = selected.map(item => typeof item.name === 'string' ? item.name : '').filter(Boolean).join(', ')
     || (builtin ? labels.builtinTools[builtin] : '');
+  if (builtin === 'assistant_skills' || builtin === 'assistant_runtime') return { title: name, unavailable: false };
   const unavailable = message.category === 'flow' && selected.some(item => item.status === 1);
   if (name) {
     const phase = message.category === 'knowledge' ? (message.final ? labels.searched : labels.searching) : (message.final ? labels.used : labels.using);

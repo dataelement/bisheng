@@ -56,6 +56,23 @@ def test_agent_node_history_respects_window_size():
     assert messages[1].content == "a2"
 
 
+def test_history_window_drops_orphan_tool_results():
+    node = AgentNode.__new__(AgentNode)
+    node._chat_history_flag, node._chat_history_num = True, 2
+    node._chat_history_messages = [
+        HumanMessage(content="q"),
+        AIMessage(content="", tool_calls=[{"id": "c", "name": "tool", "args": {}}]),
+        ToolMessage(content="result", tool_call_id="c"),
+        AIMessage(content="answer"),
+    ]
+    assert node._get_chat_history_messages() == node._chat_history_messages[-1:]
+
+
+def test_incomplete_diagnostic_log_does_not_abort_output_persistence():
+    node = AgentNode.__new__(AgentNode)
+    assert node.parse_tool_log([{"type": "start", "run_id": "r", "name": "tool", "input": "q"}])
+
+
 def test_agent_node_parse_log_keeps_only_real_tool_logs():
     node = AgentNode.__new__(AgentNode)
     node.id = "agent_1"

@@ -9,8 +9,12 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 
 @pytest.mark.parametrize("failure", [None, RuntimeError, asyncio.CancelledError])
-async def test_cli_closes_its_native_pool_on_success_error_and_cancel(tmp_path, monkeypatch, failure):
+@pytest.mark.parametrize("restore", [False, True])
+async def test_cli_closes_its_native_pool_on_success_error_and_cancel(tmp_path, monkeypatch, failure, restore):
+    from datetime import datetime
+
     import scripts.refresh_assistant_model_references as command
+    from bisheng.assistant.application import legacy_default_upgrade as legacy
     from bisheng.core.context import manager as context_module
     from bisheng.core.database.manager import DatabaseManager
     from bisheng.llm.application import assistant_reference_upgrade as owner
@@ -33,7 +37,10 @@ async def test_cli_closes_its_native_pool_on_success_error_and_cancel(tmp_path, 
         return SimpleNamespace(close=close)
 
     async def refresh(**kwargs):
-        assert kwargs == {"tenant_id": 101, "apply": False}
+        expected = {"tenant_id": 101, "apply": False}
+        if restore:
+            expected.update(assistant_ids=["a"], created_before=datetime(2026, 12, 14), expected_default_sha=None)
+        assert kwargs == expected
         async with engine.connect() as connection:
             assert (await connection.execute(text("select 1"))).scalar_one() == 1
         if failure:
@@ -43,7 +50,10 @@ async def test_cli_closes_its_native_pool_on_success_error_and_cancel(tmp_path, 
     monkeypatch.setattr(DatabaseManager, "_async_initialize", initialize)
     monkeypatch.setattr(context_module, "app_context", context_module.ApplicationContextManager())
     monkeypatch.setattr(owner, "refresh_assistant_default", refresh)
+    monkeypatch.setattr(legacy, "restore_legacy_assistant_defaults", refresh)
     args = SimpleNamespace(tenant_id=101, apply=False)
+    if restore:
+        args.restore_assistant_id, args.created_before, args.expected_default_sha = ["a"], datetime(2026, 12, 14), None
     if failure:
         with pytest.raises(failure):
             await command.run(args)
