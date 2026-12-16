@@ -71,6 +71,7 @@ class AssistantCitationToolWrapper(BaseTool):
             description=tool.description,
             args_schema=tool.args_schema,
             tool=tool,
+            metadata={**(tool.metadata or {}), "knowledge_result": hasattr(tool, "knowledge_retriever_tool")},
             citation_collector=citation_collector,
         )
 
@@ -142,7 +143,9 @@ class AssistantCitationToolWrapper(BaseTool):
             kb_id = str(kb_id_raw) if kb_id_raw not in (None, "") else ""
             kb_name = self.kb_name_by_id.get(kb_id, "")
             results.append(KnowledgeUtils.format_retrieved_chunk(doc, kb_name))
-        return json.dumps(results, ensure_ascii=False)
+        from bisheng.linsight.domain.services.context_budget import json_array_lines
+
+        return json_array_lines(results)
 
     def _extend_citation_registry_items(self, items: list[CitationRegistryItemSchema]) -> None:
         cache_citation_registry_items_sync(items)
@@ -233,6 +236,7 @@ class AssistantAgent(AssistantUtils):
         self.runtime_context = None
         self.runtime_input_files = []
         self.runtime_files = []
+        self.runtime_warnings = []
         self._runtime_debug_id = uuid.uuid4().hex
 
     @staticmethod
@@ -568,6 +572,7 @@ class AssistantAgent(AssistantUtils):
             )
 
         self.runtime_files = []
+        self.runtime_warnings = []
         result = await AssistantRuntimeService().execute(
             context=self.runtime_context,
             model=self.llm,
@@ -582,6 +587,7 @@ class AssistantAgent(AssistantUtils):
             on_chunk=on_chunk,
         )
         self.runtime_files = [item.model_dump() for item in result.files]
+        self.runtime_warnings = result.warnings
         return result.messages
 
     async def optimize_assistant_prompt(self):
@@ -680,7 +686,8 @@ class AssistantAgent(AssistantUtils):
             if len(new_messages) == 1:
                 return new_messages
             total_count = 0
-            for one in new_messages:
+            # The current question has its own context cost, outside the history budget.
+            for one in new_messages[:-1]:
                 if isinstance(one, HumanMessage):
                     total_count += len(
                         enc.encode(
@@ -711,6 +718,7 @@ class AssistantAgent(AssistantUtils):
 
     @privacy_turn("assistant")
     async def run(self, query, chat_history=None, callback=None):
+        self.runtime_warnings = []
         identify_privacy_question(getattr(self, "chat_id", None), None, query)
         await self._require_current_source()
         await self.fake_callback(callback)
@@ -760,6 +768,7 @@ class AssistantAgent(AssistantUtils):
 
     @privacy_turn("assistant")
     async def astream(self, query, chat_history=None, callback=None):
+        self.runtime_warnings = []
         import asyncio
 
         identify_privacy_question(getattr(self, "chat_id", None), None, query)

@@ -11,6 +11,7 @@ vi.mock('@/controllers/API/assistantRuntime', () => ({
     getAssistantRuntimeModels: vi.fn(), getAssistantRuntimeSkills: vi.fn(),
 }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+vi.mock('@/controllers/request', () => ({ showApiError: vi.fn() }));
 
 function mount(element: React.ReactNode) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -21,6 +22,22 @@ const scope = { assistant_id: 'app-1' };
 beforeEach(() => vi.resetAllMocks());
 
 describe('assistant model choices', () => {
+    it('chooses a provider before a model and searches the provider/model path', async () => {
+        vi.mocked(getAssistantRuntimeModels).mockResolvedValue({ candidates: [
+            { id: '1', name: 'Model A', provider_id: 'a', provider_name: 'Provider A' },
+            { id: '2', name: 'Model B', provider_id: 'b', provider_name: 'Provider B' },
+        ], current: null });
+        const onChange = vi.fn();
+        mount(<AssistantModelSelect scope={scope} value={null} onChange={onChange} />);
+        fireEvent.click(screen.getByRole('combobox'));
+        fireEvent.click(await screen.findByRole('treeitem', { name: 'Provider B' }));
+        expect(onChange).not.toHaveBeenCalled();
+        fireEvent.click(await screen.findByRole('treeitem', { name: 'Model B' }));
+        expect(onChange).toHaveBeenCalledWith('2');
+        fireEvent.click(screen.getByRole('combobox'));
+        fireEvent.change(screen.getByRole('combobox'), { target: { value: 'Provider A' } });
+        expect(await screen.findByText(/Provider A.*Model A/)).toBeInTheDocument();
+    });
     it('retains a legitimate hidden selection without changing it or offering it as a new choice', async () => {
         vi.mocked(getAssistantRuntimeModels).mockResolvedValue({
             candidates: [{ id: '1', name: 'First model' }, { id: '', name: 'Invalid' }],
@@ -32,9 +49,11 @@ describe('assistant model choices', () => {
         expect(screen.queryByText(/unavailable/)).toBeNull();
         expect(onChange).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole('combobox'));
-        await screen.findByRole('option', { name: 'First model' });
+        await screen.findByRole('treeitem', { name: 'Shared model' });
+        expect(screen.getByRole('treeitem', { name: 'Shared model' })).toHaveAttribute('aria-disabled', 'true');
+        fireEvent.click(screen.getByRole('treeitem', { name: 'assistantRuntime.unknownProvider' }));
+        await screen.findByRole('treeitem', { name: 'First model' });
         expect(screen.queryByRole('option', { name: 'Invalid' })).toBeNull();
-        expect(screen.getByRole('option', { name: 'Shared model' })).toHaveAttribute('aria-disabled', 'true');
     });
 
     it('defaults an empty new node to the first candidate, and leaves empty catalogs empty', async () => {
@@ -52,6 +71,16 @@ describe('assistant model choices', () => {
 });
 
 describe('assistant skill choices', () => {
+    it('retains and allows removing configured skills when the candidate service fails', async () => {
+        vi.mocked(getAssistantRuntimeSkills).mockRejectedValue(new Error('unavailable'));
+        const onChange = vi.fn();
+        mount(<AssistantSkillSelect scope={scope} value={[{ skill_id: 9, name: 'Configured', kind: 'personal', status: 'enabled' }]} onChange={onChange} />);
+        await screen.findByText('assistantRuntime.skillLoadFailed');
+        expect(onChange).not.toHaveBeenCalled();
+        expect(screen.getByRole('combobox')).toBeDisabled();
+        fireEvent.click(screen.getByRole('button', { name: 'sharedUi.remove' }));
+        expect(onChange).toHaveBeenCalledWith([]);
+    });
     it('keeps same-name IDs separate and permits removal of another editor’s personal binding', async () => {
         const hidden: SkillBinding = { skill_id: 9, name: 'report', kind: 'personal', owner_user_id: 101, status: 'enabled' };
         vi.mocked(getAssistantRuntimeSkills).mockResolvedValue({ candidates: [{ ...hidden, skill_id: 1, kind: 'tenant' }, { ...hidden, skill_id: 2, owner_user_id: 102 }], selected: [hidden] });
@@ -65,8 +94,10 @@ describe('assistant skill choices', () => {
         expect(await screen.findByRole('option', { name: /#1/ })).toBeInTheDocument();
         expect(screen.getByRole('option', { name: /#2/ })).toBeInTheDocument();
         // A retained personal grant can be removed but cannot be selected again.
-        fireEvent.click(screen.getByRole('option', { name: /#9/ }));
-        await waitFor(() => expect(screen.queryByRole('option', { name: /#9/ })).toBeNull());
+        expect(screen.queryByRole('option', { name: /#9/ })).toBeNull();
+        expect(screen.getByText('assistantRuntime.retainedSkills')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'sharedUi.remove' }));
+        await waitFor(() => expect(screen.queryByText(/#9/)).toBeNull());
     });
 
     it.each(['Node tools', 'Canvas'])('dismisses the workflow panel when %s consumes the outside pointer event', async (target) => {

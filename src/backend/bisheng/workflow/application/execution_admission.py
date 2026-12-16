@@ -114,6 +114,8 @@ async def prepare_saved(
 
 async def _preview(session, runtime, identity, workflow_id, graph, *, node_input=None, version_hint=None):
     payload = {"graph": normalize_execution_graph(graph)}
+    if version_hint is not None:
+        payload["version_id"] = int(_version(version_hint))
     if node_input is not None:
         if not isinstance(node_input, dict):
             raise ResourceReferenceInvalidError(reason="workflow_node_input_invalid")
@@ -141,9 +143,11 @@ async def prepare_preview(
         )
 
 
-async def preflight_preview(identity, workflow_id, graph, *, reference_session=None):
+async def preflight_preview(identity, workflow_id, graph, *, reference_session=None, version_id=None):
     """Inspect the unsaved graph under the same authority as actual preview execution."""
     payload = {"graph": normalize_execution_graph(graph)}
+    if version_id is not None:
+        payload["version_id"] = int(_version(version_id))
     async with _read_session(reference_session) as session:
         runtime = await get_reference_read_runtime()
         try:
@@ -164,6 +168,13 @@ async def preflight_preview(identity, workflow_id, graph, *, reference_session=N
             for error in errors:
                 if error["state"] == "invalid_missing":
                     error["state"] = "unavailable"
+        from bisheng.workflow.application.assistant_skills import WorkflowAssistantSkills
+
+        errors.extend(
+            await WorkflowAssistantSkills().inspect(
+                session, workflow_id, payload["graph"], identity, version_id=version_id
+            )
+        )
     return {"valid": not errors, "errors": errors}
 
 

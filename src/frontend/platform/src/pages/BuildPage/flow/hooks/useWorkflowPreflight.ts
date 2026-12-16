@@ -52,9 +52,11 @@ export function useWorkflowPreflight(flow: WorkFlow, nodeId?: string) {
                 const param = data?.group_params?.flatMap(group => group.params).find(value => value.key === item.parameter_key);
                 const selection = Array.isArray(param?.value) ? param.value
                     : (param?.value as { value?: unknown } | undefined)?.value;
-                const label = Array.isArray(selection)
-                    ? (selection as { key: string | number; label: string }[]).find(value => String(value.key) === item.target_id)?.label
+                const entry = Array.isArray(selection)
+                    ? (selection as { key?: string | number; label?: string; skill_id?: number; name?: string }[])
+                        .find(value => String(value.key ?? value.skill_id) === item.target_id)
                     : undefined;
+                const label = entry?.label ?? entry?.name;
                 const missing = ['invalid_missing', 'invalid_deleted', 'invalid_legacy'].includes(item.state);
                 return t('referencePreflight.issue', {
                     node: data?.name ?? item.node_name ?? item.node_id ?? '',

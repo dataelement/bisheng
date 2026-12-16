@@ -249,11 +249,15 @@
         "edit_file": "Edit file",
         "glob": "Find files",
         "grep": "Search file contents",
-        "bisheng_code_interpreter": "Code interpreter"
-      }
+        "bisheng_code_interpreter": "Code interpreter",
+        "assistant_skills": "Loaded skills",
+        "assistant_runtime": "Run notice"
+      },
+      "knowledgeHidden": "Knowledge base (source details unavailable)"
     },
     "attach": "Attach file",
-    "attachment_format_warning": "The file contents do not match its format. You can still download the original file."
+    "attachment_format_warning": "The file contents do not match its format. You can still download the original file.",
+    "file_preview": "Preview file"
   },
   "citations": {
     "com_citation": {

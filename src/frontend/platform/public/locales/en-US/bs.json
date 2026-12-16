@@ -5062,6 +5062,10 @@
     "personalSkill": "Personal skill",
     "sharedSkill": "Shared skill",
     "skillsHelp": "Once skills are configured, the assistant automatically uses the code executor. Generated files appear as file cards in the conversation.",
-    "upload": "Upload attachments"
+    "upload": "Upload attachments",
+    "unknownProvider": "Other providers",
+    "configured": "Configured in this app",
+    "retainedSkills": "Configured skills you cannot add with this account. You can retain or remove them.",
+    "skillLoadFailed": "Unable to load available skills. Configured skills are retained."
   }
 }

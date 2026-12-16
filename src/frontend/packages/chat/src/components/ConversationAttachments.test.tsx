@@ -18,13 +18,20 @@ it('downloads the exact selected file through the host', () => {
   fireEvent.click(screen.getByText('report.pdf'));
   expect(onDownload).toHaveBeenCalledWith(files[0]);
 });
-it('replaces a failed stored image URL with its freshly authorized URL', async () => {
+it('waits for the host-authorized image URL before requesting any image', async () => {
   let resolve: (url: string) => void = () => undefined;
   const files = normalizeHistory([{ category: 'question', files: [{ id: 'file-1', name: 'picture.png', path: '/expired' }] }], options)[0].files;
   const services: AttachmentServices = { labels, resolveUrl: value => value, onDownload: vi.fn(), getImageUrl: () => new Promise(done => { resolve = done; }) };
   render(<ConversationAttachments files={files} services={services} />);
-  fireEvent.error(screen.getByAltText('picture.png'));
-  expect(screen.getByText('Unavailable')).toBeTruthy();
+  expect(screen.queryByAltText('picture.png')).toBeNull();
   await act(async () => { resolve('/fresh'); });
   expect(screen.getByAltText('picture.png').getAttribute('src')).toBe('/fresh');
+});
+
+it('uses the authorized file action when a host declines to render protected media directly', () => {
+  const files = normalizeHistory([{ category: 'answer', files: [{ name: 'video.mp4', path: '/protected' }] }], options)[0].files;
+  const onPreview = vi.fn();
+  render(<ConversationAttachments files={files} services={{ labels, resolveUrl: value => value, onDownload: vi.fn(), onPreview, renderMedia: () => undefined }} />);
+  fireEvent.click(screen.getByText('video.mp4'));
+  expect(onPreview).toHaveBeenCalledWith(files[0]);
 });

@@ -249,11 +249,15 @@
         "edit_file": "编辑文件",
         "glob": "查找文件",
         "grep": "搜索文件内容",
-        "bisheng_code_interpreter": "代码执行器"
-      }
+        "bisheng_code_interpreter": "代码执行器",
+        "assistant_skills": "已加载技能",
+        "assistant_runtime": "运行提示"
+      },
+      "knowledgeHidden": "知识库（来源详情不可见）"
     },
     "attach": "添加附件",
-    "attachment_format_warning": "文件内容与格式不一致，仍可下载原文件。"
+    "attachment_format_warning": "文件内容与格式不一致，仍可下载原文件。",
+    "file_preview": "文件预览"
   },
   "citations": {
     "com_citation": {

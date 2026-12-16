@@ -5007,6 +5007,10 @@
     "personalSkill": "个人技能",
     "sharedSkill": "共享技能",
     "skillsHelp": "配置技能后，助手自动使用代码执行器，生成的文件在对话中以文件卡片展示。",
-    "upload": "上传附件"
+    "upload": "上传附件",
+    "unknownProvider": "其他提供商",
+    "configured": "应用已配置",
+    "retainedSkills": "应用已配置的技能；当前账户不可新增，可保留或移除。",
+    "skillLoadFailed": "无法加载可选技能，已配置技能将保留。"
   }
 }

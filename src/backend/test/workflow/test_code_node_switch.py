@@ -101,7 +101,10 @@ def test_upgrade_backfill_never_turns_the_node_on(db_config, monkeypatch):
     shipped = (Path(__file__).parents[2] / "bisheng" / "initdb_config.yaml").read_text(encoding="utf-8")
     row = SimpleNamespace(key="initdb_config", value=db_config)
     session = MagicMock(commit=AsyncMock(), rollback=AsyncMock())
-    service = SimpleNamespace(merge_missing_config=config_service.ConfigService.merge_missing_config)
+    service = SimpleNamespace(
+        merge_missing_config=config_service.ConfigService.merge_missing_config,
+        remove_retired_config=config_service.ConfigService.remove_retired_config,
+    )
 
     asyncio.run(
         config_service.ConfigService._backfill_missing_config(service, session, [row], shipped, "initdb_config")

@@ -1,11 +1,7 @@
 """F035 Track J (TJ-5) — chat_id-dimension history injection.
 
-In the unified model each task turn is a fresh session_version (a fresh agent
-thread), so the deepagents checkpointer alone does NOT carry the prior
-conversation (earlier daily turns + earlier task turns live elsewhere). Before
-a fresh task turn runs, prior context is rebuilt from the conversation's
-``ChatMessage`` rows (by chat_id) and injected, so the model answers with full
-context (C8 ④, design §3.2).
+When the conversation thread has no checkpoint, both direct and planned runs
+rebuild prior context from the conversation's ``ChatMessage`` rows (by chat_id).
 
 The summary pairs each user question with its following bot answer; a trailing
 unanswered question (the CURRENT turn, just written at submit) forms no pair and
@@ -81,6 +77,50 @@ async def test_summary_pairs_prior_qa_and_excludes_current_turn(patch_messages):
     assert "问题一" in summary and "回答一" in summary
     assert "问题二" in summary and "回答二" in summary
     assert "当前问题" not in summary
+
+
+async def test_summary_budgets_only_agent_answer_body(patch_messages):
+    events = [
+        {"type": "thinking", "content": "X" * 8001},
+        {"type": "tool_call", "output": "工具输出"},
+        {"type": "text", "content": "日文译文"},
+    ]
+    patch_messages.extend(
+        [
+            _q(1, "最初需求"),
+            _a(2, "好的"),
+            _q(3, "翻译"),
+            _a(4, json.dumps({"msg": "日文译文", "events": events}), "agent_answer"),
+            _q(5, "能下载吗"),
+            _a(6, "可以"),
+        ]
+    )
+
+    summary = await linsight_execute_utils.build_prior_conversation_summary("chat-1")
+
+    assert summary.count("日文译文") == 1
+    assert "events" not in summary and "省略中间" not in summary
+
+
+@pytest.mark.parametrize(
+    ("category", "raw", "expected"),
+    [
+        ("agent_answer", '{"msg":"正文","reasoning_content":"思考"}', "正文"),
+        ("agent_answer", '{"msg":"","events":[{"type":"thinking"}]}', ""),
+        ("agent_answer", '{"events":[]}', ""),
+        ("agent_answer", "旧回答", "旧回答"),
+        ("agent_answer", '{"broken":', '{"broken":'),
+        ("agent_answer", '{"data":1}', '{"data":1}'),
+        ("task", '{"msg":"订单","id":1}', '{"msg":"订单","id":1}'),
+    ],
+)
+async def test_summary_answer_formats(patch_messages, category, raw, expected):
+    patch_messages.extend([_q(1, "问题"), _a(2, raw, category)])
+    summary = await linsight_execute_utils.build_prior_conversation_summary("chat-1")
+    if expected:
+        assert summary.endswith(f"助手: {expected}")
+    else:
+        assert summary == ""
 
 
 async def test_summary_excludes_current_turn_with_empty_bot_placeholder(patch_messages):

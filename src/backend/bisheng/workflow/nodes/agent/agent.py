@@ -108,6 +108,7 @@ class WorkflowCitationToolWrapper(BaseTool):
             description=tool.description,
             args_schema=tool.args_schema,
             tool=tool,
+            metadata={**(tool.metadata or {}), "knowledge_result": hasattr(tool, "knowledge_retriever_tool")},
             temp_source_by_document_id=getattr(tool, "temp_source_by_document_id", None) or {},
         )
 
@@ -196,7 +197,9 @@ class WorkflowCitationToolWrapper(BaseTool):
             kb_id = str(kb_id_raw) if kb_id_raw not in (None, "") else ""
             kb_name = self.kb_name_by_id.get(kb_id, "")
             results.append(KnowledgeUtils.format_retrieved_chunk(doc, kb_name))
-        return json.dumps(results, ensure_ascii=False)
+        from bisheng.linsight.domain.services.context_budget import json_array_lines
+
+        return json_array_lines(results)
 
     def _extend_citation_registry_items(self, items: list[CitationRegistryItemSchema]) -> None:
         cache_citation_registry_items_sync(items)
@@ -333,7 +336,10 @@ class AgentNode(BaseNode):
         messages = self._batch_chat_histories.get(output_key, []) if output_key else self._chat_history_messages
         if not self._chat_history_num:
             return list(messages)
-        return messages[-self._chat_history_num :]
+        # A message-count window must not split a provider tool-call exchange.
+        from bisheng.llm.domain.message_history import paired_tool_messages
+
+        return paired_tool_messages(messages[-self._chat_history_num :])
 
     def _append_chat_history_messages(self, messages: list[BaseMessage], output_key: str = "") -> None:
         if not messages:
@@ -518,6 +524,7 @@ class AgentNode(BaseNode):
         self._tool_invoke_list = []
         self._log_reasoning_content = []
         self._runtime_files = {}
+        self._runtime_warnings = {}
 
         for one in self._system_variables:
             variable_map[one] = self.get_other_node_variable(one)
@@ -545,6 +552,7 @@ class AgentNode(BaseNode):
                         output_key="output",
                         citation_registry_items=citation_items,
                         files=self._runtime_files.get("output", []),
+                        runtime_warnings=self._runtime_warnings.get("output", []),
                     )
                 )
         else:
@@ -570,6 +578,7 @@ class AgentNode(BaseNode):
                             output_key=output_key,
                             citation_registry_items=citation_items,
                             files=self._runtime_files.get(output_key, []),
+                            runtime_warnings=self._runtime_warnings.get(output_key, []),
                         )
                     )
 
@@ -634,7 +643,7 @@ class AgentNode(BaseNode):
                 ret.append(
                     {
                         "key": one["name"],
-                        "value": f"Tool Input:\n {one['input']}, Tool Output:\n {one['output']}",
+                        "value": f"Tool Input:\n {one.get('input', '')}, Tool Output:\n {one.get('output', '')}",
                         "type": "tool",
                     }
                 )
@@ -714,6 +723,7 @@ class AgentNode(BaseNode):
 
         result = run_async_safe(self._invoke_runtime(chat_history, output_key, [llm_callback]), timeout=None)
         self._runtime_files[output_key or "output"] = [item.model_dump() for item in result.files]
+        self._runtime_warnings[output_key or "output"] = result.warnings
         result_messages = result.messages
         new_messages = [human_message]
         if len(result_messages) > len(chat_history):

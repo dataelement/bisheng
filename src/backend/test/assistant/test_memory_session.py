@@ -94,8 +94,6 @@ def sqlite_messages(wired, monkeypatch):  # noqa: F811
     monkeypatch.setattr(callback_module.ChatMessageDao, "insert_one", staticmethod(insert_one))
     monkeypatch.setattr(client_module.ChatMessageDao, "get_messages_by_chat_id", staticmethod(lambda *a, **k: []))
     monkeypatch.setattr(client_module, "save_message_citations", AsyncMock())
-    # ChatClient reads the "gpts" config in its constructor; keep it off the real config store.
-    monkeypatch.setattr(client_module, "settings", SimpleNamespace(get_from_db=lambda key: {}))
     return wired
 
 

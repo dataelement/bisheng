@@ -1732,8 +1732,7 @@ class WorkStationService(BaseService):
              chat_service._count_tokens. We always drop from the FRONT
              (oldest) of the list so the latest user/AI turn is preserved.
 
-        ``max_tokens`` is resolved by the caller (typically from
-        ``daily_chat.history_max_tokens`` in the DB config). If ``None`` the
+        ``max_tokens`` is resolved by the caller. If ``None`` the
         token-cap stage is skipped — keep this for callers that only want
         row-count trimming or that manage budgeting themselves.
 

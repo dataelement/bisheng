@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { PrivacyAuditPanel } from "./PrivacyAuditPanel";
 
@@ -21,11 +21,21 @@ it("compares masked hits, marks warnings and filters by user", async () => {
     ],
   });
   render(<PrivacyAuditPanel />);
-  fireEvent.click(await screen.findByText(/request-1/));
-  expect(screen.getByText("{{EMAIL_abcdefgh}}")).toBeVisible();
-  expect(screen.getByText("privacy.originalSent")).toBeVisible();
-  fireEvent.click(screen.getByText(/request-2/));
-  expect(screen.getByText("privacy.unsent")).toBeVisible();
+  expect(await screen.findByRole("table")).toBeVisible();
+  expect(screen.getByText("EMAIL ×1、TOKEN ×1")).toBeVisible();
+  fireEvent.click(await screen.findByRole("button", { name: /request-1/ }));
+  const first = screen.getByRole("dialog", { name: "privacy.requestDetail" });
+  const token = within(first).getByText("{{EMAIL_abcdefgh}}");
+  expect(token).toBeVisible();
+  expect(within(first).getByText(/privacy.originalSent/)).toBeVisible();
+  fireEvent.mouseEnter(token);
+  expect(within(first).getByText(/ops@/)).toHaveClass("bg-primary/25");
+  fireEvent.click(within(first).getByRole("button", { name: "Close" }));
+  fireEvent.click(await screen.findByRole("button", { name: /request-2/ }));
+  const blocked = screen.getByRole("dialog", { name: "privacy.requestDetail" });
+  expect(within(blocked).getAllByText("privacy.unsent").length).toBeGreaterThan(0);
+  expect(within(blocked).queryByText("{{EMAIL_abcdefgh}}")).not.toBeInTheDocument();
+  fireEvent.click(within(blocked).getByRole("button", { name: "Close" }));
   fireEvent.click(screen.getByText("privacy.next"));
   await waitFor(() => expect(getReport).toHaveBeenCalledWith({ days: 7 }, 50));
   fireEvent.change(screen.getByPlaceholderText("privacy.user"), { target: { value: "9" } });

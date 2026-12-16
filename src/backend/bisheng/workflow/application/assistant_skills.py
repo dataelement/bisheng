@@ -107,3 +107,69 @@ class WorkflowAssistantSkills:
             if original is None or original.owner_user_id != item.owner_user_id or original.kind != item.kind:
                 raise AssistantSkillUnavailableError(skill_name=item.name, kind=item.kind, status="unavailable")
         return configured
+
+    async def inspect(self, session, workflow_id, graph, editor, *, version_id=None):
+        """Read-only diagnostics; a candidate list never grants an old binding."""
+        nodes = [
+            node
+            for node in graph.get("nodes", [])
+            if node.get("data", {}).get("type") == "agent" and skill_parameter(node) is not None
+        ]
+        if not nodes:
+            return []
+        from bisheng.core.context.tenant import get_current_tenant_id
+        from bisheng.workflow.domain.repositories.workflow_version_repository import WorkflowVersionRepository
+
+        root = await WorkflowVersionRepository.aget_root(session, workflow_id, get_current_tenant_id())
+        versions = await WorkflowVersionRepository.alist_versions(session, root)
+        version = (
+            next((item for item in versions if item.id == version_id), None)
+            if version_id
+            else max(versions, key=lambda item: item.id)
+            if versions
+            else None
+        )
+        old_nodes = (
+            {node.get("data", {}).get("id", node.get("id")): node for node in (version.data or {}).get("nodes", [])}
+            if version
+            else {}
+        )
+        grants = {item.skill_id: item for item in await self.bindings.load(session, self.owner_key(workflow_id))}
+        selected, locations, errors = {}, [], []
+        candidates = None
+        for node in nodes:
+            data = node.get("data", {})
+            node_id = data.get("id", node.get("id"))
+            old = skill_parameter(old_nodes.get(node_id, {}))
+            retained = {
+                item.get("skill_id") for item in (old or {}).get("value", []) if isinstance(item, dict)
+            } & grants.keys()
+            for value in skill_parameter(node).get("value") or []:
+                ident = value.get("skill_id") if isinstance(value, dict) else value
+                location = {
+                    "node_id": node_id,
+                    "node_name": data.get("name", ""),
+                    "parameter_key": "skill_bindings",
+                    "resource_type": "skill",
+                    "target_id": str(ident),
+                    "state": "unavailable",
+                }
+                if type(ident) is not int or ident <= 0:
+                    errors.append(location)
+                    continue
+                if ident in retained:
+                    binding = grants[ident]
+                else:
+                    if candidates is None:
+                        candidates = {item.skill_id: item for item in await self.port.candidates(editor)}
+                    binding = candidates.get(ident)
+                if binding is None:
+                    errors.append(location)
+                    continue
+                selected[ident] = binding
+                locations.append((ident, location))
+        states = {
+            item.skill_id: item.status
+            for item in await self.port.binding_states(list(selected.values()), source_tenant_id=root.tenant_id)
+        }
+        return errors + [location for ident, location in locations if states.get(ident) != "enabled"]
