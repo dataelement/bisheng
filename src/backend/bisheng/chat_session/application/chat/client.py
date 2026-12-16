@@ -30,7 +30,6 @@ from bisheng.common.errcode.knowledge import KnowledgeOperationPlanConflictError
 from bisheng.common.errcode.workstation import DepartmentDailyChatConcurrentLimitError
 from bisheng.common.schemas.telemetry.event_data_schema import ApplicationProcessEventData, NewMessageSessionEventData
 from bisheng.common.services import telemetry_service
-from bisheng.common.services.config_service import settings
 from bisheng.common.utils.title_generator import generate_conversation_title_async
 from bisheng.core.logger import trace_id_var
 from bisheng.database.models.assistant import AssistantDao, AssistantStatus
@@ -88,7 +87,6 @@ class ChatClient:
         self.new_session = None
         # Incoming when talking to the model Full Historical Dialogue Round Count
         self.latest_history_num = 10
-        self.gpts_conf = settings.get_from_db("gpts")
         # Each connection owns the generation tasks that its stop request settles.
         self.message_tasks: set[asyncio.Task] = set()
         self.finalizing_tasks: set[asyncio.Task] = set()

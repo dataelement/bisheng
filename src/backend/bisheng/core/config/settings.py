@@ -174,7 +174,6 @@ class SystemLoginMethod(BaseModel):
 
     bisheng_pro: bool = Field(default=False, description="Whether it is a commercial version")
     dashboard_pro: bool = Field(default=False, description="Whether dashboard is a commercial version")
-    admin_username: str | None = Field(default=None, description="Admin username registered via web")
     allow_multi_login: bool = Field(default=True, description="Whether to allow multi-sign-on")
 
 
@@ -699,45 +698,6 @@ class LinsightConf(BaseModel):
     )
 
 
-class DailyChatConf(BaseModel):
-    """Daily-chat (日常模式) Agent runtime configuration.
-
-    Stored in DB config (written by POST /api/v1/settings/save) under key `daily_chat`.
-    Read at request time via ConfigService.aget_daily_chat_conf().
-    """
-
-    agent_max_iterations: int = Field(
-        default=50,
-        description="Max LangGraph recursion_limit for the daily-chat ReAct agent loop. "
-        "Falls back to 50 on missing / non-int / <= 0 value.",
-    )
-    history_max_tokens: int = Field(
-        default=8000,
-        description="Upper bound (in tokens) on the combined length of chat history "
-        "injected into the LLM prompt. When the stored history exceeds "
-        "this budget, oldest turns are dropped one at a time until the "
-        "remainder fits. Falls back to 8000 on missing / non-int / <= 0.",
-    )
-
-    @field_validator("agent_max_iterations", mode="before")
-    @classmethod
-    def _coerce_agent_max_iterations(cls, v):
-        try:
-            n = int(v)
-        except (TypeError, ValueError):
-            return 50
-        return n if n > 0 else 50
-
-    @field_validator("history_max_tokens", mode="before")
-    @classmethod
-    def _coerce_history_max_tokens(cls, v):
-        try:
-            n = int(v)
-        except (TypeError, ValueError):
-            return 8000
-        return n if n > 0 else 8000
-
-
 class ShougangConf(BaseModel):
     """Shougang (首钢) deployment-specific configuration.
 
@@ -958,21 +918,6 @@ class IntelligenceCenterConf(BaseModel):
         except ZoneInfoNotFoundError as exc:
             raise ValueError("information_business_timezone must be a valid IANA timezone") from exc
         return value
-
-
-class McpConf(BaseModel):
-    """MCP Configure.
-
-    ``enable_stdio`` is frozen off. YAML / env cannot re-enable STDIO MCP —
-    ClientManager refuses that transport regardless of this field.
-    """
-
-    enable_stdio: bool = Field(default=False, description="Frozen off; STDIO MCP is not supported")
-
-    @field_validator("enable_stdio", mode="after")
-    @classmethod
-    def force_stdio_off(cls, _value: bool) -> bool:
-        return False
 
 
 class CofcoForwardingConf(BaseModel):
@@ -1296,7 +1241,6 @@ class Settings(BaseModel):
     license_str: str | None = None  # license Contents
 
     information_conf: IntelligenceCenterConf = IntelligenceCenterConf()
-    mcp: McpConf = McpConf()
     multi_tenant: MultiTenantConf = MultiTenantConf()
     # Open platform switch (three-stage: yaml → /env → appConfig) and open API
     # auth tuning; both models live in core/config/open_platform.py. Process-level,

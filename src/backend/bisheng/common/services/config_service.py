@@ -13,11 +13,9 @@ from bisheng.core.config.credential_loader import config_path, load_config, vali
 from bisheng.core.config.secret_crypto import CredentialConfigurationError
 from bisheng.core.config.settings import (
     CofcoForwardingConf,
-    DailyChatConf,
     IntelligenceCenterConf,
     KnowledgeConf,
     LinsightConf,
-    McpConf,
     PasswordConf,
     Settings,
     ShougangConf,
@@ -568,11 +566,6 @@ class ConfigService(Settings):
         ret = all_config.get("knowledges", {})
         return KnowledgeConf(**ret)
 
-    def get_default_llm(self):
-        # Due to distributed requirements, configurations that can be changed are stored inmysqlso each time the configuration is read from themysqlRead in
-        all_config = self.get_all_config()
-        return all_config.get("default_llm", {})
-
     async def get_password_conf(self) -> PasswordConf:
         # Get password-related configuration items
         all_config = await self.aget_all_config()
@@ -598,14 +591,6 @@ class ConfigService(Settings):
         # Get password-related configuration items
         all_config = self.get_all_config()
         return WorkflowConf(**all_config.get("workflow", {}))
-
-    async def aget_daily_chat_conf(self) -> DailyChatConf:
-        try:
-            all_config = await self.aget_all_config()
-            return DailyChatConf(**(all_config.get("daily_chat", {}) or {}))
-        except Exception as e:
-            logger.warning(f"Failed to load daily_chat conf, using defaults: {e}")
-            return DailyChatConf()
 
     async def aget_shougang_conf(self) -> ShougangConf:
         """Get shougang deployment config from DB. Returns default (disabled) on miss/error."""
@@ -673,13 +658,6 @@ class ConfigService(Settings):
         # Get all of them firstkey
         all_config = await self.aget_all_config()
         return all_config.get(key, {})
-
-    async def get_mcp_conf(self) -> McpConf:
-        all_config = await self.aget_all_config()
-        mcp_conf = all_config.get("mcp", {})
-        if mcp_conf:
-            return McpConf(**mcp_conf)
-        return McpConf()
 
     def get_sandbox_conf(self):
         """Effective sandbox access: page config over deployment, per field.
