@@ -251,6 +251,8 @@ ArtifactService 从权威文件清单及本轮写集合比较内容指纹，执�
 
 Platform 的助手和节点复用一个业务选择组件 `AssistantSkillSelect`（位于 `components/bs-comp/formFields`），用 `@bisheng/ui` 的搜索多选能力；候选以 react-query 获取，保留的他人个人技能只作为当前已选摘要显示且可移除，不混成可新增候选。模型选择同理区分「保留的合法当前值」和「可改选候选」，不能给合法但不可见的旧模型标成已下线或保存时自动清空。新文案按三语与共享 api_errors 来源维护；交互沿用 [组件库文档入口](../../../src/frontend/packages/ui/docs/index.md)，不新增视觉体系。
 
+助手节点的「上游原件」复用大模型视觉的 `SelectVar` 级联多选交互，以 `findInputFile="path"` 仅列出输入节点的 `dialog_file_paths` 与表单 `type=file` 字段配置的 `file_path` 变量。关闭文件上传的对话输入不提供候选；全选同样只包含这些地址。限制仅作用于该字段的新增候选，已有选择保留供用户查看和移除；视觉字段和普通变量字段沿用原规则。
+
 ## 5. 已知坑与处理边界
 
 | 已核实事实 | 不知道会怎样 | 处理位置 |

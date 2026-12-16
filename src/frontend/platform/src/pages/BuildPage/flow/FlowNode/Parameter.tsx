@@ -156,6 +156,7 @@ export default function Parameter({
         case 'user_question':
             return <VarSelectItem
                 nodeId={nodeId}
+                inputFilePathsOnly={node.type === 'agent' && item.key === 'input_files'}
                 data={item}
                 onChange={handleOnNewValue}
                 onOutPutChange={onOutPutChange}
