@@ -1071,6 +1071,7 @@ async def test_the_bots_workbench_run_pins_an_auto_enabled_tool(monkeypatch):
     group = SimpleNamespace(id=6, name="code", description="", default_checked=0, auto_enabled=1, children=[code])
     monkeypatch.setattr(tool_assembly, "_visible_groups", returns([group]))
     monkeypatch.setattr(tool_assembly, "_opened_state", returns(({}, True)))
+    monkeypatch.setattr(tool_assembly, "_legacy_auto_refs", returns((set(), set())))
 
     plan = await tool_assembly.plan_run_tools(BOT, channel="workbench", tool_payloads=[])
 
