@@ -11,8 +11,9 @@ jest.mock('~/hooks', () => ({
         options ? `${key}:${Object.values(options).join(',')}` : key,
 }));
 let mockListFailed = false;
+let mockWorkbenchFailed = false;
 let mockWorkbench: { models: { id: number }[] } | undefined;
-jest.mock('~/hooks/queries/queries', () => ({ useGetWorkbenchModelsQuery: () => ({ data: mockWorkbench, isError: false }) }));
+jest.mock('~/hooks/queries/queries', () => ({ useGetWorkbenchModelsQuery: () => ({ data: mockWorkbench, isError: mockWorkbenchFailed }) }));
 jest.mock('~/hooks/queries/data-provider', () => ({
     useGetBsConfig: () => ({
         isError: mockListFailed,
@@ -46,6 +47,7 @@ async function pick(name: string) {
 
 beforeEach(() => {
     mockListFailed = false;
+    mockWorkbenchFailed = false;
     mockWorkbench = undefined;
     localStorage.clear();
     mockShowToast.mockReset();
@@ -90,6 +92,18 @@ it('restores the previous value when saving fails', async () => {
     await pick('Alpha');
     await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith(expect.objectContaining({ message: 'defaultModel.saveFailed' })));
     expect(screen.getByRole('combobox', { name: 'defaultModel.title' })).toHaveTextContent('BetadefaultModel.companySuffix');
+});
+
+it('retains the previous choice when both saving and the recovery read fail', async () => {
+    show(state({}));
+    expect(await screen.findByRole('combobox')).toHaveTextContent('Beta');
+    jest.mocked(saveDefaultModel).mockRejectedValueOnce(new Error('save failed'));
+    jest.mocked(getDefaultModel).mockRejectedValueOnce(new Error('read failed'));
+    await pick('Alpha');
+    await waitFor(() => expect(getDefaultModel).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByRole('combobox')).not.toBeDisabled());
+    expect(screen.getByRole('combobox')).toHaveTextContent('Beta');
+    expect(mockShowToast).toHaveBeenCalledWith(expect.objectContaining({ message: 'defaultModel.saveFailed' }));
 });
 
 it('names the pinned model that is no longer available', async () => {
@@ -176,6 +190,15 @@ it('offers only models confirmed visible when the model list is stale', async ()
     expect(screen.queryByRole('option', { name: /^Free one/ })).not.toBeInTheDocument();
 });
 
+it('keeps the last workbench restrictions when both catalog requests fail', async () => {
+    mockListFailed = mockWorkbenchFailed = true;
+    mockWorkbench = { models: [{ id: 6 }] };
+    show(state({}));
+    fireEvent.keyDown(await screen.findByRole('combobox'), { key: 'ArrowDown' });
+    expect(await screen.findByRole('option', { name: /^Beta/ })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /^Alpha/ })).not.toBeInTheDocument();
+});
+
 it('names the same fallback as a new chat when the new company model is absent from the cached list', async () => {
     mockListFailed = true;
     mockWorkbench = { models: [{ id: 6 }, { id: 8 }, { id: 11 }] };
@@ -186,4 +209,34 @@ it('names the same fallback as a new chat when the new company model is absent f
         effective: { source: 'tenant', model_id: 11 },
     }));
     expect(await screen.findByRole('status')).toHaveTextContent('defaultModel.unavailable:Alpha,Delta');
+});
+
+it('shows the actual fallback instead of a raw company id missing from the list', async () => {
+    localStorage.setItem('bs:u1:chatModel', '8');
+    show(state({ tenant: { model_id: 11, visible: true }, effective: { source: 'tenant', model_id: 11 } }));
+    expect(await screen.findByRole('combobox')).toHaveTextContent('defaultModel.followLastCurrent:Delta');
+    expect(screen.getByText('defaultModel.reasonMissing')).toBeInTheDocument();
+});
+
+it('explains the actual fallback when only the refreshed catalog is missing the pin', async () => {
+    mockListFailed = true;
+    mockWorkbench = { models: [{ id: 6 }, { id: 8 }] };
+    localStorage.setItem('bs:u1:chatModel', '8');
+    show(state({
+        personal: { mode: 'model', model_id: 3, display_name: 'Alpha', unavailable: false },
+        effective: { source: 'personal', model_id: 3 },
+    }));
+    expect(await screen.findByRole('combobox')).toHaveTextContent('defaultModel.unavailableNamedOption:Alpha');
+    expect(screen.getByRole('status')).toHaveTextContent('defaultModel.unavailable:Alpha,Delta');
+});
+
+it('keeps the unavailable pin visible without promising a fallback when no models are usable', async () => {
+    mockListFailed = true;
+    mockWorkbench = { models: [{ id: 3 }] };
+    show(state({
+        personal: { mode: 'model', model_id: 3, display_name: 'Alpha', unavailable: true },
+        tenant: { model_id: null, visible: false }, effective: { source: 'last', model_id: null },
+    }));
+    expect(await screen.findByRole('combobox')).toHaveTextContent('defaultModel.unavailableNamedOption:Alpha');
+    expect(screen.getByRole('status')).toHaveTextContent('defaultModel.noAvailableModels');
 });

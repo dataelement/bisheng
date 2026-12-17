@@ -97,6 +97,7 @@ function useChatView(
 
   const {
     data: bsConfig,
+    dataUpdatedAt: catalogUpdatedAt,
     error: configError,
     isSuccess: configLoaded,
     refetch: retryConfig,
@@ -136,31 +137,12 @@ function useChatView(
     isParsingMedia,
     sendMessage: sendChatMessage,
     stopGenerating,
-    regenerate,
+    regenerate: regenerateChatMessage,
   } = useAiChat(
     conversationId,
     shareToken,
     presence.ensureLeaseId,
     draftIdentity,
-  );
-  // A new daily conversation keeps the model its first turn was sent with, even when that was
-  // a default rather than a pick. Captured per send: the conversation may be created after
-  // the page has moved on to another draft.
-  const sendMessage = useCallback<typeof sendChatMessage>(
-    (text, files, opts) => {
-      if (conversationId !== "new" || opts?.taskMode || !user?.id) return sendChatMessage(text, files, opts);
-      const uid = String(user.id);
-      const draft = modelDraftKey;
-      const modelId = (opts?.hostDraft?.model ?? chatModel).id;
-      return sendChatMessage(text, files, {
-        ...opts,
-        onTurnCreated: (realId: string) => {
-          pinFirstTurnModel(uid, draft, realId, modelId);
-          opts?.onTurnCreated?.(realId);
-        },
-      });
-    },
-    [conversationId, user?.id, modelDraftKey, chatModel, sendChatMessage],
   );
 
   const [chatActive, setChatActive] = useState(true);
@@ -176,7 +158,7 @@ function useChatView(
   useVisibleKnowledgeSelections({ user, selectedOrgKbs, setSelectedOrgKbs });
 
   // Model and knowledge selections are owned by their conversation.
-  const { data: workbenchCfg, isError: workbenchFailed } = useGetWorkbenchModelsQuery();
+  const { data: workbenchCfg } = useGetWorkbenchModelsQuery();
   const modelMode: ChatModelMode = taskMode ? "task" : "daily";
   const adminDefaultModelId = useMemo(
     () => readAdminDefaultModelId(workbenchCfg, modelMode),
@@ -322,33 +304,6 @@ function useChatView(
     allowSend: allowInviteSend,
   } = useTaskInviteQuota(inviteOn);
 
-  const { handleSend, handleSendAnswer, handleRetryTaskTurn } = useChatSendActions({
-    taskMode, canUseTaskMode, conversationId: activeConvoId,
-    sendMessage, allowInviteSend, composerIdentity, composerIdentityRef, setInputText,
-  });
-  useMobileHostBridge({
-    userLoaded: Boolean(user),
-    configReady: Boolean(bsConfig?.models?.length),
-    isLoading,
-    conversationId,
-    messageCount: messages.length,
-    navigate: (path, opts) => navigate(path, opts),
-    sendMessage,
-    apply: (prepared) => {
-      if (prepared.model) {
-        setChatModel({
-          ...prepared.model,
-          manual: true,
-          mode: prepared.taskMode ? "task" : "daily",
-        });
-      }
-      setHostTools(prepared.tools);
-      setSelectedOrgKbs(prepared.knowledge);
-      setHostSkills(prepared.skills);
-      setTaskMode(prepared.taskMode);
-      setSearchType(prepared.searchEnabled ? "netSearch" : "");
-    },
-  });
   useReturnedDraft(activeConvoId, setInputText);
   const steerRows = useSteerRows(messages, activeConvoId);
 
@@ -426,18 +381,89 @@ function useChatView(
     },
   );
 
-  const { handleModelChange, handleModelAutoChange } = useChatModelSelection({
+  const { models, handleModelChange, handleModelAutoChange } = useChatModelSelection({
     conversationId,
+    catalogUpdatedAt,
     draftIdentity: modelDraftKey,
-    // The model list's refresh failed (its older list is kept): check it against the
-    // workbench config's visible models, if that loaded.
-    confirmedModels: configError && !workbenchFailed ? (workbenchCfg as { models?: { id: string | number }[] } | undefined)?.models : null,
+    // A second refresh failure must not widen the last known visibility.
+    confirmedModels: configError ? (workbenchCfg as { models?: { id: string | number }[] } | undefined)?.models : null,
     bsConfig,
     user,
     setChatModel,
     modelMode,
     adminDefaultModelId,
     taskConversationModelId,
+  });
+
+  const composerConfig = useMemo(
+    () => bsConfig && bsConfig.models !== models ? { ...bsConfig, models } : bsConfig,
+    [bsConfig, models],
+  );
+  const selectedModelAvailable = models.some((model) => String(model.id) === String(chatModel.id));
+
+  // Regeneration sends directly through useAiChat, outside the composer.
+  const regenerate = useCallback<typeof regenerateChatMessage>(
+    async (parentId) => {
+      if (!selectedModelAvailable) {
+        showToast?.({ message: t("com_knowledge.ask_model_unavailable"), severity: NotificationSeverity.WARNING });
+        return;
+      }
+      await regenerateChatMessage(parentId);
+    },
+    [selectedModelAvailable, regenerateChatMessage, showToast, t],
+  );
+
+  // A new daily conversation keeps the model its first turn was sent with, even when that was
+  // a default rather than a pick. Captured per send: the conversation may be created after
+  // the page has moved on to another draft.
+  const sendMessage = useCallback<typeof sendChatMessage>(
+    (text, files, opts) => {
+      if (opts?.taskMode) return sendChatMessage(text, files, opts);
+      const modelId = (opts?.hostDraft?.model ?? chatModel).id;
+      // The model list can change before the selection effect repairs a withdrawn pick.
+      if (!opts?.hostDraft?.model && !selectedModelAvailable) {
+        return Promise.resolve(false);
+      }
+      if (conversationId !== "new" || !user?.id) return sendChatMessage(text, files, opts);
+      const uid = String(user.id);
+      const draft = modelDraftKey;
+      return sendChatMessage(text, files, {
+        ...opts,
+        onTurnCreated: (realId: string) => {
+          pinFirstTurnModel(uid, draft, realId, modelId);
+          opts?.onTurnCreated?.(realId);
+        },
+      });
+    },
+    [conversationId, user?.id, modelDraftKey, chatModel, selectedModelAvailable, sendChatMessage],
+  );
+
+  const { handleSend, handleSendAnswer, handleRetryTaskTurn } = useChatSendActions({
+    taskMode, canUseTaskMode, conversationId: activeConvoId,
+    sendMessage, allowInviteSend, composerIdentity, composerIdentityRef, setInputText,
+  });
+  useMobileHostBridge({
+    userLoaded: Boolean(user),
+    configReady: Boolean(bsConfig?.models?.length),
+    isLoading,
+    conversationId,
+    messageCount: messages.length,
+    navigate: (path, opts) => navigate(path, opts),
+    sendMessage,
+    apply: (prepared) => {
+      if (prepared.model) {
+        setChatModel({
+          ...prepared.model,
+          manual: true,
+          mode: prepared.taskMode ? "task" : "daily",
+        });
+      }
+      setHostTools(prepared.tools);
+      setSelectedOrgKbs(prepared.knowledge);
+      setHostSkills(prepared.skills);
+      setTaskMode(prepared.taskMode);
+      setSearchType(prepared.searchEnabled ? "netSearch" : "");
+    },
   });
 
   useTaskModeNavigation({
@@ -452,17 +478,6 @@ function useChatView(
   });
 
   const leaveTaskMode = useCallback(() => setTaskMode(false), [setTaskMode]);
-  const selectAskModel = useCallback(
-    (modelId: number) => {
-      const available = bsConfig?.models?.some(
-        (model) => String(model.id) === String(modelId),
-      );
-      if (!available) return false;
-      handleModelChange(modelId);
-      return true;
-    },
-    [bsConfig?.models, handleModelChange],
-  );
   const handleAskModelUnavailable = useCallback(
     (ask: ChatAsk) => {
       setInputText(ask.text);
@@ -478,12 +493,14 @@ function useChatView(
       conversationId,
       activeConversationId: activeConvoId,
       locationKey: location.key,
+      draftIdentity: modelDraftKey,
       selectedKbs: selectedOrgKbs,
       setSelectedKbs: setSelectedOrgKbs,
       sendMessage,
       ready: modelMode === "daily" && !!user?.id && !!bsConfig?.models,
+      models,
       selectedModelId: chatModel.id,
-      selectModel: selectAskModel,
+      selectModel: handleModelChange,
       onModelUnavailable: handleAskModelUnavailable,
       onTake: leaveTaskMode,
     });
@@ -536,7 +553,7 @@ function useChatView(
     inputText,
     setInputText,
     taskMode,
-    bsConfig,
+    bsConfig: composerConfig,
     configError,
     configLoaded,
     retryConfig,
@@ -578,6 +595,8 @@ function useChatView(
     handleSend,
     handleSendAnswer,
     isNew,
+    // The picker's popover renders outside the KeepAlive subtree.
+    showDefaultModelNotice: chatActive && isNew && /^\/c(?:\/new)?\/?$/.test(location.pathname),
     hasMessages,
     activeCitationMessageId,
     citationPanelElement,

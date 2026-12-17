@@ -908,10 +908,10 @@ class LLMService:
         tenant = current_model_default_tenant()
         await ModelDefaultApplication._authorize(login_user, tenant)
 
-        async def original(key, schema):
+        async def original(key):
             async with get_async_db_session() as active:
                 resolved = await ModelDefaultRepository().aresolve(active, key.value)
-            return schema.model_validate_json(resolved.own.payload_json) if resolved.own is not None else schema()
+            return json.loads(resolved.own.payload_json) if resolved.own is not None else {}
 
         # Every setting that takes a model is registered in system_model_autofill.SLOTS;
         # a newly added model fills the empty ones of its kind.
@@ -926,8 +926,9 @@ class LLMService:
             ConfigKeyEnum.WORKFLOW_LLM: cls.update_workflow_llm,
         }
         for key, schema in CONFIG_TYPES.items():
-            config = await original(key, schema)
-            if config is None or not fill_empty_slots(key, config, model):
+            stored = await original(key)
+            config = schema.model_validate(stored)
+            if not fill_empty_slots(key, config, model, preserve_chat_default=stored.get("chat_default_cleared")):
                 continue
             if key == ConfigKeyEnum.LINSIGHT_LLM:
                 await cls.update_workbench_llm(login_user.user_id, config, BackgroundTasks(), login_user=login_user)

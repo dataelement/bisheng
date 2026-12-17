@@ -247,7 +247,7 @@ def test_middleware_lets_the_endpoint_own_both_credentials():
 def client(monkeypatch):
     app = FastAPI()
     app.include_router(endpoints.router, prefix="/api/v1")
-    app.dependency_overrides[endpoints.employee] = lambda: (3, 20)
+    app.dependency_overrides[endpoints.employee] = lambda: endpoints.Employee(3, 20)
     state = resolve_default_model(None, None, 7, {7})
     monkeypatch.setattr(endpoints, "read_default_model", AsyncMock(return_value=state))
     monkeypatch.setattr(endpoints, "save_default_model", AsyncMock(return_value=state))
@@ -265,7 +265,9 @@ async def test_http_contract(client):
         }
         saved = await client.put("/api/v1/dsh/me/default-model", json={"mode": "model", "model_id": 7})
         assert saved.json()["data"]["effective"]["source"] == "tenant"
-    endpoints.save_default_model.assert_awaited_once_with(20, DefaultModelUpdate(mode="model", model_id=7))
+    endpoints.save_default_model.assert_awaited_once_with(
+        20, DefaultModelUpdate(mode="model", model_id=7), desktop_ids=None
+    )
 
 
 async def test_the_verified_tenant_scopes_the_service(monkeypatch):
@@ -273,14 +275,15 @@ async def test_the_verified_tenant_scopes_the_service(monkeypatch):
 
     seen = []
 
-    async def read(user_id):
+    async def read(user_id, *, desktop_ids):
+        assert desktop_ids is None
         seen.append((user_id, get_current_tenant_id()))
         return resolve_default_model(None, None, None, set())
 
     monkeypatch.setattr(endpoints, "read_default_model", read)
     app = FastAPI()
     app.include_router(endpoints.router, prefix="/api/v1")
-    app.dependency_overrides[endpoints.employee] = lambda: (4, 21)
+    app.dependency_overrides[endpoints.employee] = lambda: endpoints.Employee(4, 21)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
         assert (await client.get("/api/v1/dsh/me/default-model")).json()["data"]["effective"]["source"] == "last"
     assert seen == [(21, 4)]
@@ -413,6 +416,72 @@ async def test_desktop_models_list_by_ascending_id_whatever_the_policy_order(mon
     assert [item["id"] for item in data] == ["bisheng:3", "bisheng:5", "bisheng:9"]
 
 
+async def test_desktop_without_billing_reads_workbench_objects_in_the_employee_tenant(monkeypatch):
+    from types import SimpleNamespace
+
+    from bisheng.api.v1.schemas import WSModel
+    from bisheng.common.errcode.dsh import DshModelNotAllowedError
+    from bisheng.common.services.config_service import settings
+    from bisheng.core.context.tenant import get_current_tenant_id
+    from bisheng.dsh.api.endpoints import models as model_endpoints
+    from bisheng.dsh.domain.services import model_catalog
+    from bisheng.dsh.domain.services.access import DshPrincipal, principal_scope
+
+    async def visible(user_id):
+        assert (user_id, get_current_tenant_id()) == (20, 2)
+        return [WSModel(id="42")]
+
+    monkeypatch.setattr(settings.credit_billing, "enabled", False)
+    monkeypatch.setattr(model_catalog, "visible_workbench_models", visible)
+    employee = DshPrincipal(tenant_id="2", user_id="20", session_id="s")
+    runtime = SimpleNamespace(settings=SimpleNamespace(billing_timezone="UTC"))
+    with principal_scope(employee):
+        assert await model_catalog.visible_workbench_model_ids(20) == [42]
+    assert (await model_endpoints.usage(employee, runtime, "bisheng:42"))["billing_enabled"] is False
+    with pytest.raises(DshModelNotAllowedError):
+        await model_endpoints.usage(employee, runtime, "bisheng:43")
+
+
+@pytest.mark.parametrize(
+    ("listed_ids", "source", "effective_id"),
+    [([], "last", None), ([7], "tenant", 7), ([42], "personal", 42)],
+)
+async def test_desktop_default_is_limited_to_listed_models_without_changing_web_preferences(
+    monkeypatch, listed_ids, source, effective_id
+):
+    from types import SimpleNamespace
+
+    from bisheng.dsh.api.endpoints import models as model_endpoints
+    from bisheng.dsh.domain.services.access import DshPrincipal
+
+    listed = [{"id": f"bisheng:{model_id}"} for model_id in listed_ids]
+    runtime = SimpleNamespace(model=SimpleNamespace(list_models=AsyncMock(return_value={"data": listed})))
+    monkeypatch.setattr(model_endpoints, "get_model_runtime", AsyncMock(return_value=runtime))
+    monkeypatch.setattr(service, "_read_personal", lambda _: ("model", 42, 3))
+    monkeypatch.setattr(service, "read_tenant_default_model_id", AsyncMock(return_value=7))
+    monkeypatch.setattr(service, "_visible_models", AsyncMock(return_value={42: "Personal", 7: "Tenant"}))
+    result = await model_endpoints.models(DshPrincipal(tenant_id="2", user_id="20", session_id="s"), runtime=None)
+    state = result["default_model"]
+    assert state["effective"] == {"source": source, "model_id": effective_id}
+    assert state["personal"]["model_id"] == 42 and state["personal"]["version"] == 3
+    assert state["personal"]["unavailable"] == (42 not in listed_ids)
+    assert state["tenant"]["visible"] == (7 in listed_ids)
+    assert (await service.read_default_model(20)).effective.model_id == 42
+
+
+async def test_desktop_does_not_save_web_only_models_or_fall_back_outside_its_list(monkeypatch):
+    monkeypatch.setattr(service, "read_tenant_default_model_id", AsyncMock(return_value=7))
+    monkeypatch.setattr(service, "_visible_models", AsyncMock(return_value={42: "Personal", 7: "Tenant"}))
+    writes = []
+    monkeypatch.setattr(service, "_save_personal", lambda *args: writes.append(args) or 4)
+    with pytest.raises(DshDefaultModelUnavailableError):
+        await service.save_default_model(20, DefaultModelUpdate(mode="model", model_id=42), desktop_ids={7})
+    assert writes == []
+    state = await service.save_default_model(20, DefaultModelUpdate(mode=None), desktop_ids=set())
+    assert state.effective.source == "last" and state.tenant.visible is False
+    assert len(writes) == 1
+
+
 async def test_model_discovery_survives_a_failing_default_model_read(monkeypatch):
     from bisheng.dsh.api.endpoints import models as model_endpoints
 
@@ -435,7 +504,7 @@ async def test_a_slow_default_read_leaves_the_model_list_intact(monkeypatch):
     listed = {"object": "list", "data": [{"id": "bisheng:42"}]}
     runtime = type("R", (), {"model": type("M", (), {"list_models": AsyncMock(return_value=dict(listed))})()})()
 
-    async def stalls(user_id):
+    async def stalls(user_id, *, desktop_ids):
         await asyncio.sleep(60)
 
     monkeypatch.setattr(model_endpoints, "get_model_runtime", AsyncMock(return_value=runtime))

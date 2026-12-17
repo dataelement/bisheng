@@ -135,6 +135,8 @@ def _fill_assistant_list(cfg: AssistantLLMConfig, model: LLMModel) -> None:
     cfg.llm_list = [AssistantLLMItem(model_id=model.id, default=True)]
 
 
+_CHAT_DEFAULT = _workbench_default_slot("chat_default_model_id")
+
 # Order matters inside one config: the workbench model list comes before the
 # defaults that must point into it. ``image_read_model`` is left out on purpose:
 # it needs an image-capable model and has no admin picker.
@@ -166,7 +168,7 @@ SLOTS: tuple[ModelSlot, ...] = (
         is_set=lambda cfg: bool(cfg.models),
         fill=_fill_workbench_models,
     ),
-    _workbench_default_slot("chat_default_model_id"),
+    _CHAT_DEFAULT,
     _workbench_default_slot("linsight_default_model_id"),
     _ws_slot("asr_model", KIND_ASR),
     _ws_slot("tts_model", KIND_TTS),
@@ -192,11 +194,23 @@ def kind_of(model_type: str) -> str | None:
     return _kind_of((model_type or "").strip())
 
 
-def fill_empty_slots(config_key: ConfigKeyEnum, cfg: BaseModel, model: LLMModel) -> list[str]:
+def fill_empty_slots(
+    config_key: ConfigKeyEnum, cfg: BaseModel, model: LLMModel, *, preserve_chat_default: bool | None = None
+) -> list[str]:
     """Fill the empty slots of ``config_key`` that take ``model``'s kind. Returns their ids."""
     kind = kind_of(model.model_type)
+    # Legacy rows have no clear marker. Check the catalog before filling it:
+    # a speech-only config and an empty child snapshot both serialize a null default.
+    if preserve_chat_default is None:
+        preserve_chat_default = (
+            isinstance(cfg, WorkbenchModelConfig)
+            and bool(cfg.models)
+            and "chat_default_model_id" in cfg.model_fields_set
+        )
     filled = []
     for slot in SLOTS:
+        if slot is _CHAT_DEFAULT and preserve_chat_default:
+            continue
         if slot.config_key == config_key and slot.kind == kind and not slot.is_set(cfg):
             slot.fill(cfg, model)
             filled.append(slot.id)

@@ -21,6 +21,11 @@ from bisheng.dsh.domain.schemas.default_model import (
 )
 
 
+def desktop_model_ids(listing: dict) -> set[int]:
+    """Use the same final policy and protocol filtered list as desktop discovery."""
+    return {int(item["id"].removeprefix("bisheng:")) for item in listing["data"]}
+
+
 def resolve_default_model(
     mode: str | None,
     model_id: int | None,
@@ -126,20 +131,24 @@ def _save_personal(user_id: int, mode: str | None, model_id: int | None, expecte
         return DshUserDefaultModelRepository(session).save(user_id, mode, model_id, expected_version)
 
 
-async def read_default_model(user_id: int) -> DefaultModelState:
+async def read_default_model(user_id: int, *, desktop_ids: set[int] | None = None) -> DefaultModelState:
     mode, model_id, version = await asyncio.to_thread(_read_personal, user_id)
     tenant_model_id = await read_tenant_default_model_id()
     visible = await _visible_models(user_id)
     names = await _display_names({model_id if mode == "model" else None, tenant_model_id}, visible)
-    return resolve_default_model(mode, model_id, tenant_model_id, set(visible), names, version)
+    allowed = set(visible) if desktop_ids is None else desktop_ids.intersection(visible)
+    return resolve_default_model(mode, model_id, tenant_model_id, allowed, names, version)
 
 
-async def save_default_model(user_id: int, update: DefaultModelUpdate) -> DefaultModelState:
+async def save_default_model(
+    user_id: int, update: DefaultModelUpdate, *, desktop_ids: set[int] | None = None
+) -> DefaultModelState:
     tenant_model_id = await read_tenant_default_model_id()
     visible = await _visible_models(user_id)
+    allowed = set(visible) if desktop_ids is None else desktop_ids.intersection(visible)
     mode, model_id = update.mode, update.model_id
     if mode == "model":
-        if model_id not in visible:
+        if model_id not in allowed:
             raise DshDefaultModelUnavailableError()
         if model_id == tenant_model_id:
             # Picking the tenant default means "follow the tenant", so later changes apply.
@@ -147,4 +156,4 @@ async def save_default_model(user_id: int, update: DefaultModelUpdate) -> Defaul
     # Names first: once the row is committed nothing may turn the save into an error.
     names = await _display_names({model_id, tenant_model_id}, visible)
     version = await asyncio.to_thread(_save_personal, user_id, mode, model_id, update.version)
-    return resolve_default_model(mode, model_id, tenant_model_id, set(visible), names, version)
+    return resolve_default_model(mode, model_id, tenant_model_id, allowed, names, version)

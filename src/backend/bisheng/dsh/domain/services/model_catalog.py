@@ -59,6 +59,11 @@ async def visible_workbench_models(user_id: int, config=None):
     return await _project_visible_models(config, candidates, visible)
 
 
+async def visible_workbench_model_ids(user_id: int) -> list[int]:
+    """Desktop list, invocation and usage checks share the same workbench visibility."""
+    return [int(model.id) for model in await visible_workbench_models(user_id)]
+
+
 async def _project_visible_models(config, candidates, visible):
     from bisheng.api.v1.schemas import WSModel
     from bisheng.dsh.domain.services.model_display import configured_display_names

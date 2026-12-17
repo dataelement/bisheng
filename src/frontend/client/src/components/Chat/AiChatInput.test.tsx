@@ -137,6 +137,61 @@ test('established chat keeps the setup entries and the selected context', () => 
   expect(screen.getByText('Reference')).toBeInTheDocument();
 });
 
+test.each([1, 2])('only auto-sends an uploaded article on the handoff model (current=%s)', async (modelValue) => {
+  const input = props();
+  const attachmentAsk = { key: 'article-1', text: 'Summarize', file: new File(['Body'], 'article.md'), modelId: 1 };
+  const done = jest.fn();
+  render(<AiChatInput {...input} features={{ taskMode: false }} modelOptions={[{ id: String(modelValue) }]}
+    modelValue={modelValue} attachmentAsk={attachmentAsk} onAttachmentAskDone={done} />);
+  await waitFor(() => expect(done).toHaveBeenCalledTimes(1));
+  if (modelValue === 1) {
+    expect(input.onSend).toHaveBeenCalledTimes(1);
+  } else {
+    expect(input.onSend).not.toHaveBeenCalled();
+    expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ message: 'com_knowledge.ask_model_unavailable' }));
+    expect(screen.getByRole('textbox')).toHaveTextContent('Summarize');
+    expect(screen.getByTestId('attachments')).toHaveTextContent('article.md');
+  }
+});
+
+test('a disabled composer defers the article upload until recovery and sends the file only on confirmation', async () => {
+  mockUseRealUploader = true;
+  mockUpload.mockResolvedValue({ status_code: 200, data: {
+    filepath: '/uploads/article.md', file_id: 'article-id', parsing_status: 'completed',
+  } });
+  const done = jest.fn();
+  const input = {
+    ...props(), features: { taskMode: false }, modelValue: 1, onAttachmentAskDone: done,
+    attachmentAsk: { key: 'held', text: 'Summarize', file: new File(['Body'], 'article.md'), modelId: 1, manualOnly: true },
+  };
+  const view = render(<AiChatInput {...input} disabled modelOptions={[]} />);
+  expect(screen.getByRole('textbox')).toHaveTextContent('Summarize');
+  expect(mockUpload).not.toHaveBeenCalled();
+  expect(done).not.toHaveBeenCalled();
+  view.rerender(<AiChatInput {...input} disabled={false} modelOptions={[{ id: '1' }]} />);
+  await waitFor(() => expect(mockUpload).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(screen.getByTestId('attachments')).toHaveTextContent('article.md'));
+  expect(done).toHaveBeenCalledTimes(1);
+  expect(input.onSend).not.toHaveBeenCalled();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Send message' })).toBeEnabled());
+  fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+  expect(input.onSend.mock.calls[0].slice(0, 2)).toEqual(['Summarize', [
+    expect.objectContaining({ filepath: '/uploads/article.md', file_id: 'article-id' }),
+  ]]);
+});
+
+test('a returned article draft uploads the file without auto-sending even if the model recovers', async () => {
+  const input = props();
+  const attachmentAsk = { key: 'returned', text: 'Summarize', file: new File(['Body'], 'article.md'), modelId: 1, manualOnly: true };
+  const done = jest.fn();
+  render(<AiChatInput {...input} features={{ taskMode: false }} modelOptions={[{ id: '1' }]}
+    modelValue={1} attachmentAsk={attachmentAsk} onAttachmentAskDone={done} />);
+  await waitFor(() => expect(done).toHaveBeenCalledTimes(1));
+  expect(input.onSend).not.toHaveBeenCalled();
+  expect(screen.getByRole('textbox')).toHaveTextContent('Summarize');
+  expect(screen.getByTestId('attachments')).toHaveTextContent('article.md');
+});
+
 test('follow-up retains attachment upload and sends its text and file', () => {
   const input = props();
   render(<AiChatInput {...input} allowConfiguration={false} />);

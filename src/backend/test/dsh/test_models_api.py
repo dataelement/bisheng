@@ -92,7 +92,7 @@ async def test_models_discovery_adds_only_configured_metadata(app_setup, encoded
     assert "NEVER-EXPOSE" not in response.text and "PRIVATE-PROMPT" not in response.text
     # Default model rides beside ``data`` so older clients keep reading the list unchanged.
     assert body["default_model"]["effective"] == {"source": "personal", "model_id": 42}
-    endpoints.read_default_model.assert_awaited_with(int(principal().user_id))
+    endpoints.read_default_model.assert_awaited_once_with(int(principal().user_id), desktop_ids={42})
 
 
 async def test_models_discovery_omits_unknown_metadata(app_setup):

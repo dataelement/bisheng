@@ -46,6 +46,7 @@ export function DefaultModelNotice({ modelId, options, children }: DefaultModelN
         !!current &&
         !dismissed &&
         state.personal.mode === null &&
+        (state.personal.version ?? 0) === 0 &&
         state.effective.source === "tenant" &&
         effectiveDefaultId(state) === String(modelId) &&
         // Any recorded last pick that differs counts, including one no longer offered.

@@ -484,11 +484,18 @@ const AiChatInput = memo(
 
         // ── Handed-over ask (chatAskHandoff): upload its file, then send unattended ──
         const startedAskKeyRef = useRef<string | null>(null);
+        const deferredAskKeyRef = useRef<string | null>(null);
         const [autoSendAskKey, setAutoSendAskKey] = useState<string | null>(null);
         useEffect(() => {
             if (!attachmentAsk || startedAskKeyRef.current === attachmentAsk.key) return;
+            if (deferredAskKeyRef.current !== attachmentAsk.key) setText(attachmentAsk.text);
+            // InputFiles ignores uploads while disabled. Keep the file on this
+            // draft until the composer can accept it, then require a manual send.
+            if (filesDisabled) {
+                deferredAskKeyRef.current = attachmentAsk.key;
+                return;
+            }
             startedAskKeyRef.current = attachmentAsk.key;
-            setText(attachmentAsk.text);
             if (!showUpload || !inputFilesRef.current?.upload) {
                 // Uploads are switched off for this deployment: leave the question in the
                 // box for the user to send rather than sending it stripped of its subject.
@@ -496,16 +503,31 @@ const AiChatInput = memo(
                 return;
             }
             inputFilesRef.current.upload([attachmentAsk.file]);
+            if (attachmentAsk.manualOnly || deferredAskKeyRef.current === attachmentAsk.key) {
+                onAttachmentAskDone?.();
+                return;
+            }
             setAutoSendAskKey(attachmentAsk.key);
-        }, [attachmentAsk, showUpload, setText, onAttachmentAskDone]);
+        }, [attachmentAsk, filesDisabled, showUpload, setText, onAttachmentAskDone]);
         useEffect(() => {
-            if (!autoSendAskKey) return;
+            if (!autoSendAskKey || autoSendAskKey !== attachmentAsk?.key) return;
+            // Parsing can outlive the selected model's availability. Never submit
+            // an article unattended with a replacement model.
+            const requested = attachmentAsk.modelId;
+            if (requested != null && (String(modelValue) !== String(requested) ||
+                !modelOptions?.some((model) => String(model.id) === String(requested)))) {
+                setAutoSendAskKey(null);
+                onAttachmentAskDone?.();
+                showToast?.({ message: localize('com_knowledge.ask_model_unavailable'), status: 'warning' });
+                return;
+            }
             const ready = (chatFiles?.length ?? 0) > 0 && uploadingFiles.length === 0 && !fileUploading && !filesParsing;
             if (!ready || !text.trim()) return;
             setAutoSendAskKey(null);
             handleSend();
             onAttachmentAskDone?.();
-        }, [autoSendAskKey, chatFiles, uploadingFiles.length, fileUploading, filesParsing, text, handleSend, onAttachmentAskDone]);
+        }, [autoSendAskKey, attachmentAsk, modelValue, modelOptions, showToast, localize, chatFiles, uploadingFiles.length,
+            fileUploading, filesParsing, text, handleSend, onAttachmentAskDone]);
 
         const handleKeyDown = useCallback(
             (e: KeyboardEvent<HTMLDivElement>) => {

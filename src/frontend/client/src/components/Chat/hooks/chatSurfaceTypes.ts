@@ -39,6 +39,7 @@ export interface UseChatModelSelectionOptions {
    * failed and this config loaded: a new daily chat then starts only on one of these.
    */
   confirmedModels?: { id: string | number }[] | null;
+  catalogUpdatedAt?: number;
   bsConfig: ReturnType<typeof useGetBsConfig>["data"];
   user: ReturnType<typeof useAuthContext>["user"];
   setChatModel: Dispatch<SetStateAction<ChatModelSelection>>;

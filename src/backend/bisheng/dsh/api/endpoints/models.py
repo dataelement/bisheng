@@ -20,7 +20,7 @@ from bisheng.dsh.domain.schemas.conversation import AUDIT_CONTEXT_KEY, Conversat
 from bisheng.dsh.domain.schemas.model_audit_context import parse_audit_context
 from bisheng.dsh.domain.schemas.responses import MAX_REQUEST_BYTES, DshResponsesRequest
 from bisheng.dsh.domain.services.access import DshPrincipal, principal_scope
-from bisheng.dsh.domain.services.default_model import read_default_model
+from bisheng.dsh.domain.services.default_model import desktop_model_ids, read_default_model
 from bisheng.dsh.domain.services.model import PreparedStream
 from bisheng.dsh.domain.services.usage_projection import apply_current_policy_limits
 from bisheng.dsh.runtime import get_model_runtime, read_persisted_usage, read_policy
@@ -84,7 +84,11 @@ async def models(principal: DshPrincipal = Depends(desktop_principal), runtime: 
         with principal_scope(principal):
             # Top-level sibling of ``data``; older clients ignore it. Its own short budget:
             # a slow extra read must not hold back discovery (older Desktop gives up at 15 s).
-            state = await asyncio.wait_for(read_default_model(int(principal.user_id)), DEFAULT_MODEL_BUDGET_SECONDS)
+            # Policy and protocol support can narrow the desktop list beyond web visibility.
+            desktop_ids = desktop_model_ids(result)
+            state = await asyncio.wait_for(
+                read_default_model(int(principal.user_id), desktop_ids=desktop_ids), DEFAULT_MODEL_BUDGET_SECONDS
+            )
         result["default_model"] = state.model_dump()
     except Exception:  # an optional extension: model discovery must not depend on it
         logger.opt(exception=True).warning("DSH default model left out of the model list")
@@ -165,10 +169,11 @@ async def usage(
 
     if not settings.credit_billing.enabled:
         if model_id is not None:
-            from bisheng.dsh.domain.services.model_catalog import visible_workbench_models
+            from bisheng.dsh.domain.services.model_catalog import visible_workbench_model_ids
 
-            visible = await visible_workbench_models(int(principal.user_id))
-            if not any(int(item["id"]) == model_id for item in visible):
+            with principal_scope(principal):
+                visible = await visible_workbench_model_ids(int(principal.user_id))
+            if model_id not in visible:
                 raise DshModelNotAllowedError()
         return {
             **period,

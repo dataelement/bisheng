@@ -1,5 +1,7 @@
 // Default model feature (features/v3.2.0-alpha1/002-default-model): AC-23.
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
+import { useChatModelSelection } from './hooks/useChatModelSelection';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { getDefaultModel, type DefaultModelState } from '~/api/dsh';
 import { DefaultModelNotice } from './DefaultModelNotice';
@@ -56,6 +58,7 @@ it('stays dismissed', async () => {
 it.each([
     ['the last pick is the same model', '6', followCompany, 6],
     ['there is no last pick', null, followCompany, 6],
+    ['the employee explicitly chose to follow the company', '3', { ...followCompany, personal: { ...followCompany.personal, version: 2 } }, 6],
     ['the employee chose a default', '3', { ...followCompany, personal: { mode: 'model', model_id: 6, unavailable: false }, effective: { source: 'personal', model_id: 6 } }, 6],
     ['the composer is not on the company default', '3', followCompany, 3],
 ] as const)('does not show the notice when %s', async (_case, last, state, modelId) => {
@@ -69,6 +72,25 @@ it.each([
 it('also explains the change when the last pick is no longer offered', async () => {
     localStorage.setItem('bs:u1:chatModel', '99');
     show(followCompany, 6);
+    expect(await screen.findByText('defaultModel.upgradeNotice:Beta')).toBeInTheDocument();
+});
+
+it('still explains a late company default after resolving without the retired last pick', async () => {
+    localStorage.setItem('bs:u1:chatModel', '99');
+    let finish: (state: DefaultModelState) => void = () => undefined;
+    jest.mocked(getDefaultModel).mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    function Draft() {
+        const [modelId, setModelId] = useState(0);
+        useChatModelSelection({
+            conversationId: 'new', draftIdentity: 'notice', bsConfig: { models: OPTIONS } as never,
+            user: { id: 'u1' } as never, modelMode: 'daily', adminDefaultModelId: '3', taskConversationModelId: null,
+            setChatModel: (value) => { if (typeof value !== 'function') setModelId(value.id); },
+        });
+        return <DefaultModelNotice modelId={modelId} options={OPTIONS}><span>chosen {modelId}</span></DefaultModelNotice>;
+    }
+    render(<QueryClientProvider client={new QueryClient()}><Draft /></QueryClientProvider>);
+    expect(await screen.findByText('chosen 3')).toBeInTheDocument();
+    await act(async () => { finish(followCompany); });
     expect(await screen.findByText('defaultModel.upgradeNotice:Beta')).toBeInTheDocument();
 });
 

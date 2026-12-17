@@ -50,6 +50,142 @@ it('keeps a successful save when an older read answers afterwards', async () => 
     expect(result.current.state?.effective.model_id).toBe(2);
 });
 
+it('ignores an older read failure after a save but still reports a fresh read failure', async () => {
+    jest.mocked(getDefaultModel).mockResolvedValueOnce(pinned(1));
+    const { result, client } = setup();
+    await waitFor(() => expect(result.current.state).toEqual(pinned(1)));
+    const key = ['dsh-default-model', 'u1'];
+    let failRead: (error: Error) => void = () => undefined;
+    jest.mocked(getDefaultModel).mockImplementationOnce(() => new Promise((_, reject) => { failRead = reject; }));
+    const oldRead = client.refetchQueries(key);
+    jest.mocked(saveDefaultModel).mockResolvedValueOnce(pinned(2));
+    await act(async () => { await result.current.save({ mode: 'model', model_id: 2 }); });
+    await waitFor(() => expect(result.current.state).toEqual(pinned(2)));
+    await act(async () => { failRead(new Error('timeout')); await oldRead; });
+    expect(client.getQueryState(key)?.status).toBe('success');
+    expect(result.current.state).toEqual(pinned(2));
+
+    jest.mocked(getDefaultModel).mockRejectedValueOnce(new Error('offline'));
+    await act(async () => { await client.refetchQueries(key); });
+    await waitFor(() => expect(result.current.state).toBeUndefined());
+});
+
+it('keeps the permissions a read observed after the save committed but before its response arrived', async () => {
+    const saved = { ...pinned(2), personal: { ...pinned(2).personal, version: 1 } };
+    const withdrawn: DefaultModelState = {
+        ...saved, personal: { ...saved.personal, unavailable: true }, effective: { source: 'last', model_id: null },
+    };
+    jest.mocked(getDefaultModel).mockResolvedValueOnce(pinned(1));
+    const { result, client } = setup();
+    await waitFor(() => expect(result.current.state).toEqual(pinned(1)));
+    let answer: (state: DefaultModelState) => void = () => undefined;
+    jest.mocked(saveDefaultModel).mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+    let saving: Promise<unknown> = Promise.resolve();
+    act(() => { saving = result.current.save({ mode: 'model', model_id: 2, version: 0 }); });
+    await waitFor(() => expect(saveDefaultModel).toHaveBeenCalled());
+    const key = ['dsh-default-model', 'u1'];
+    jest.mocked(getDefaultModel).mockResolvedValueOnce(withdrawn);
+    await act(async () => { await client.refetchQueries(key); });
+    await waitFor(() => expect(result.current.state).toEqual(withdrawn));
+    await act(async () => { answer(saved); await saving; });
+    expect(client.getQueryData(key)).toEqual(withdrawn);
+});
+
+it.each([1, 2])('uses a delayed read of committed version %s even if it started before the save returned', async (version) => {
+    const saved = { ...pinned(2), personal: { ...pinned(2).personal, version: 1 } };
+    const newer: DefaultModelState = version === 1
+        ? { ...saved, personal: { ...saved.personal, unavailable: true }, effective: { source: 'last', model_id: null } }
+        : { ...pinned(3), personal: { ...pinned(3).personal, version } };
+    jest.mocked(getDefaultModel).mockResolvedValueOnce(pinned(1));
+    const { result, client } = setup();
+    await waitFor(() => expect(result.current.state).toEqual(pinned(1)));
+    let answer: (state: DefaultModelState) => void = () => undefined;
+    jest.mocked(getDefaultModel).mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+    const reading = client.refetchQueries(['dsh-default-model', 'u1']);
+    jest.mocked(saveDefaultModel).mockResolvedValueOnce(saved);
+    await act(async () => { await result.current.save({ mode: 'model', model_id: 2, version: 0 }); });
+    await waitFor(() => expect(result.current.state).toEqual(saved));
+    await act(async () => { answer(newer); await reading; });
+    await waitFor(() => expect(result.current.state).toEqual(newer));
+});
+
+it.each([true, false])('keeps a concurrent withdrawal while switching to the company default (save returns first: %s)', async (saveFirst) => {
+    const key = ['dsh-default-model', 'u1'];
+    const before: DefaultModelState = {
+        personal: { mode: 'last', model_id: null, unavailable: false, version: 1 },
+        tenant: { model_id: 1, visible: true },
+        effective: { source: 'last', model_id: null },
+    };
+    const revoked: DefaultModelState = {
+        ...before, tenant: { model_id: 1, visible: false }, effective: { source: 'last', model_id: null },
+    };
+    const saved: DefaultModelState = {
+        ...before, personal: { ...before.personal, mode: null, version: 2 }, effective: { source: 'tenant', model_id: 1 },
+    };
+    jest.mocked(getDefaultModel).mockResolvedValueOnce(before);
+    const { result, client } = setup();
+    await waitFor(() => expect(result.current.state).toEqual(before));
+    let finishSave!: (state: DefaultModelState) => void;
+    let finishRead!: (state: DefaultModelState) => void;
+    jest.mocked(saveDefaultModel).mockImplementationOnce(() => new Promise((resolve) => { finishSave = resolve; }));
+    jest.mocked(getDefaultModel).mockImplementationOnce(() => new Promise((resolve) => { finishRead = resolve; }));
+    let saving!: Promise<unknown>;
+    act(() => { saving = result.current.save({ mode: null, version: 1 }); });
+    await waitFor(() => expect(finishSave).toBeDefined());
+    const reading = client.refetchQueries(key);
+    const completeSave = async () => { finishSave(saved); await saving; };
+    const completeRead = async () => { finishRead(revoked); await reading; };
+    await act(saveFirst ? completeSave : completeRead);
+    await act(saveFirst ? completeRead : completeSave);
+    await waitFor(() => expect(result.current.state).toEqual({ ...saved, tenant: revoked.tenant, effective: revoked.effective }));
+    jest.mocked(getDefaultModel).mockResolvedValueOnce(saved);
+    await act(async () => { await client.refetchQueries(key); });
+    await waitFor(() => expect(result.current.state).toEqual(saved));
+});
+
+it.each([true, false])('keeps a withdrawal spanning two saves (second save returns first: %s)', async (saveFirst) => {
+    const initial: DefaultModelState = {
+        ...pinned(1), personal: { ...pinned(1).personal, version: 1 }, tenant: { model_id: 2, visible: true },
+    };
+    const revoked: DefaultModelState = {
+        ...initial, personal: { ...initial.personal, unavailable: true }, effective: { source: 'tenant', model_id: 2 },
+    };
+    const last: DefaultModelState = {
+        personal: { mode: 'last', model_id: null, unavailable: false, version: 3 },
+        tenant: initial.tenant, effective: { source: 'last', model_id: null },
+    };
+    jest.mocked(getDefaultModel).mockResolvedValueOnce(initial);
+    const client = new QueryClient();
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+    const { result, rerender } = renderHook(({ stamp }) => useDefaultModel(stamp), { wrapper, initialProps: { stamp: 100 } });
+    await waitFor(() => expect(result.current.state).toEqual(initial));
+    let finishRead!: (state: DefaultModelState) => void;
+    jest.mocked(getDefaultModel).mockImplementationOnce(() => new Promise((resolve) => { finishRead = resolve; }));
+    const key = ['dsh-default-model', 'u1'];
+    const reading = client.refetchQueries(key);
+    jest.mocked(saveDefaultModel).mockResolvedValueOnce({
+        personal: { mode: null, model_id: null, unavailable: false, version: 2 },
+        tenant: initial.tenant, effective: revoked.effective,
+    });
+    await act(async () => { await result.current.save({ mode: null, version: 1 }); });
+    let finishSave!: (state: DefaultModelState) => void;
+    jest.mocked(saveDefaultModel).mockImplementationOnce(() => new Promise((resolve) => { finishSave = resolve; }));
+    let saving!: Promise<unknown>;
+    act(() => { saving = result.current.save({ mode: 'last', version: 2 }); });
+    await waitFor(() => expect(finishSave).toBeDefined());
+    const completeSave = async () => { finishSave(last); await saving; };
+    const completeRead = async () => { finishRead(revoked); await reading; };
+    await act(saveFirst ? completeSave : completeRead);
+    await act(saveFirst ? completeRead : completeSave);
+    await waitFor(() => expect(result.current.state?.personal).toEqual(last.personal));
+    await waitFor(() => expect(result.current.withdrawn).toEqual(new Set(['1'])));
+    // A freshly requested catalog can confirm a grant without another preference read.
+    rerender({ stamp: 200 });
+    expect(result.current.withdrawn.size).toBe(0);
+    expect(result.current.state).toEqual(last);
+    expect(getDefaultModel).toHaveBeenCalledTimes(2);
+});
+
 it('fails an offline save at once instead of queueing it until the network returns', async () => {
     jest.mocked(getDefaultModel).mockResolvedValue(pinned(1));
     const { result } = setup();

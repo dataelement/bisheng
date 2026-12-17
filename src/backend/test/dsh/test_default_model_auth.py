@@ -41,13 +41,15 @@ def app(desktop, monkeypatch):
 
     monkeypatch.setattr(LoginUser, "init_login_user", AsyncMock(side_effect=init_login_user))
     monkeypatch.setattr(access_runtime, "get_runtime", AsyncMock(return_value=desktop.runtime))
+    model = SimpleNamespace(list_models=AsyncMock(return_value={"data": [{"id": "bisheng:7"}]}))
+    monkeypatch.setattr(endpoints, "get_model_runtime", AsyncMock(return_value=SimpleNamespace(model=model)))
     seen = []
 
-    async def read(user_id):
+    async def read(user_id, *, desktop_ids):
         seen.append(("read", user_id, context.get_current_tenant_id(), sorted(context.get_visible_tenant_ids())))
         return resolve_default_model(None, None, None, set())
 
-    async def save(user_id, body):
+    async def save(user_id, body, *, desktop_ids):
         seen.append(("save", user_id, context.get_current_tenant_id(), body.mode))
         return resolve_default_model(body.mode, None, None, set())
 
@@ -88,6 +90,7 @@ async def test_browser_session_reads_and_writes_its_own_setting(app, transport):
         assert saved.json()["data"]["personal"]["mode"] == "last"
     # Tenant comes from the verified identity, with Root-shared models readable.
     assert app.seen == [("read", 7, 9, [1, 9]), ("save", 7, 9, "last")]
+    endpoints.get_model_runtime.assert_not_awaited()
 
 
 async def test_a_legacy_desktop_token_uses_its_own_session(app):
@@ -154,6 +157,29 @@ async def test_a_desktop_platform_session_uses_the_desktop_validator(app):
     # Desktop error contract (main.py wraps the same status and code in its envelope).
     assert revoked.status_code == 401 and revoked.json()["detail"]["code"] == "session_revoked"
     assert app.seen == [("read", 7, 9, [1, 9]), ("save", 7, 9, "last")]
+
+
+async def test_desktop_reads_and_writes_use_the_desktop_list_while_browser_keeps_its_own_scope(app, monkeypatch):
+    from bisheng.dsh.domain.services import default_model as service
+
+    monkeypatch.setattr(endpoints, "read_default_model", service.read_default_model)
+    monkeypatch.setattr(endpoints, "save_default_model", service.save_default_model)
+    monkeypatch.setattr(service, "_read_personal", lambda _: ("model", 42, 3))
+    monkeypatch.setattr(service, "_save_personal", lambda *args: 4)
+    monkeypatch.setattr(service, "read_tenant_default_model_id", AsyncMock(return_value=7))
+    monkeypatch.setattr(service, "_visible_models", AsyncMock(return_value={42: "Web only", 7: "Both"}))
+    issued = await app.platform.issue(7, 9, "bisheng-desktop")
+    browser = await app.platform.issue(7, 9, "bisheng-web")
+    headers = {"Authorization": "Bearer " + issued["access_token"]}
+    async with http(app.app) as client:
+        read = (await client.get(PATH, headers=headers)).json()["data"]
+        assert read["effective"] == {"source": "tenant", "model_id": 7}
+        assert read["personal"]["unavailable"] is True and read["personal"]["model_id"] == 42
+        web = (await client.get(PATH, headers=cookie(browser))).json()["data"]
+        assert web["effective"] == {"source": "personal", "model_id": 42}
+        saved = (await client.put(PATH, headers=headers, json={"mode": "model", "model_id": 7})).json()["data"]
+        assert saved["effective"] == read["effective"] and saved["personal"]["version"] == 4
+    assert endpoints.get_model_runtime.await_count == 2
 
 
 async def test_an_expired_desktop_platform_session_reports_session_expired(app, desktop):

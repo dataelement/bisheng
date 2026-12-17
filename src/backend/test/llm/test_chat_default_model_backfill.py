@@ -25,6 +25,7 @@ def test_missing_default_becomes_last_listed_model(payload):
     "payload",
     [
         {"models": [{"id": "3"}, {"id": "5"}], "chat_default_model_id": "3"},
+        {"models": [{"id": "3"}], "chat_default_model_id": None, "chat_default_cleared": True},
         {"models": []},
         {"models": [], "chat_default_model_id": None},
     ],

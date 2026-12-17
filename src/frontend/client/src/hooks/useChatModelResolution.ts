@@ -295,7 +295,7 @@ export interface UseChatModelResolutionParams {
 
 export interface UseChatModelResolutionResult {
     /** Persist an explicit pick: this conversation, and the user-level default. */
-    persistPick: (modelId: string | number) => void;
+    persistPick: (modelId: string | number, scope?: 'draft') => void;
 }
 
 /**
@@ -332,7 +332,7 @@ export function useChatModelResolution({
     const recordId = mode === 'daily' && conversationId === 'new' && draftIdentity
         ? draftRecordId(draftIdentity)
         : conversationId;
-    const appliedKey = `${mode}:${recordId}`;
+    const appliedKey = `${uid}:${mode}:${recordId}`;
 
     useEffect(() => {
         if (!ready || !uid || !models.length) return;
@@ -347,19 +347,19 @@ export function useChatModelResolution({
         const lateDefault = applied === 'default'
             ? appliedRef.current?.defaultId !== (defaultId ?? undefined)
             : !!defaultId && !!findModel(models, defaultId);
-        // New daily chat: an applied default, last pick or fallback whose model has left the
-        // list (the default-model state now marks it withdrawn) is resolved again.
-        const refreshDraft = mode === 'daily' && conversationId === 'new' && (
-            applied === 'admin' || applied === 'fallback' ||
-            (!!appliedRef.current?.modelId && !findModel(models, appliedRef.current.modelId))
-        );
-        const hasLateUpgrade = !!serverModelId || lateDefault || refreshDraft || (applied === 'fallback' && !!adminDefaultId);
-        if (applied && (applied === 'conv' || applied === 'server' || !hasLateUpgrade)) return;
+        // Keep the conversation's model across default changes only while it is available.
+        const newDaily = mode === 'daily' && conversationId === 'new';
+        const withdrawn = mode === 'daily' && appliedRef.current?.modelId && !findModel(models, appliedRef.current.modelId);
+        const refreshDraft = newDaily && (applied === 'admin' || applied === 'fallback');
+        const conversationSavedId = readConversationModel(uid, mode, recordId);
+        const restored = mode === 'daily' && !newDaily && !!findModel(models, conversationSavedId);
+        const hasLateUpgrade = restored || !!serverModelId || lateDefault || refreshDraft || (applied === 'fallback' && !!adminDefaultId);
+        if (applied && !withdrawn && (applied === 'conv' || applied === 'server' || !hasLateUpgrade)) return;
 
         const { target, source, staleSources } = resolveChatModel({
             models,
             mode,
-            conversationSavedId: readConversationModel(uid, mode, recordId),
+            conversationSavedId,
             serverModelId,
             userSavedId: readUserModel(uid, mode),
             adminDefaultId,
@@ -368,6 +368,9 @@ export function useChatModelResolution({
         });
 
         staleSources.forEach((stale) => {
+            // A temporary withdrawal must not erase a history pick or the last pick
+            // used for the upgrade notice. Both still require catalog membership.
+            if (mode === 'daily' && (stale === 'user' || !newDaily)) return;
             dropKey(
                 stale === 'conv'
                     ? conversationKey(uid, mode, recordId)
@@ -389,14 +392,14 @@ export function useChatModelResolution({
     }, [ready, uid, appliedKey, conversationId, recordId, mode, models, adminDefaultId, defaultId, firstFallback, serverModelId]);
 
     const persistPick = useCallback(
-        (modelId: string | number) => {
+        (modelId: string | number, scope?: 'draft') => {
             if (!uid) return;
             writeConversationModel(uid, mode, recordId, modelId);
-            // The user-level record is what a brand-new conversation inherits.
-            writeUserModel(uid, mode, modelId);
+            // An imported question pins this draft without changing the main chat's last pick.
+            if (scope !== 'draft') writeUserModel(uid, mode, modelId);
             // Pin it so the effect above treats this conversation as settled and
             // cannot overwrite the pick with a lower-priority layer.
-            appliedRef.current = { key: appliedKey, source: 'conv' };
+            appliedRef.current = { key: appliedKey, source: 'conv', modelId: String(modelId) };
         },
         [uid, mode, recordId, appliedKey],
     );

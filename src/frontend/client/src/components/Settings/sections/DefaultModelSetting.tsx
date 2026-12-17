@@ -23,21 +23,23 @@ export function DefaultModelSetting() {
     const localize = useLocalize();
     const { user } = useAuthContext();
     const { showToast } = useToastContext();
-    const { data: bsConfig, isError: listFailed } = useGetBsConfig();
-    const { data: workbenchCfg, isError: workbenchFailed } = useGetWorkbenchModelsQuery();
-    const { state, save, saving } = useDefaultModel();
+    const { data: bsConfig, isError: listFailed, dataUpdatedAt } = useGetBsConfig();
+    const { data: workbenchCfg } = useGetWorkbenchModelsQuery();
+    const { settingsState: state, save, saving, withdrawn } = useDefaultModel(dataUpdatedAt ?? 0);
     // Never hand a blank id to the select (shared frontend rule). The same models a new chat
     // may start on: not withdrawn, and confirmed by the workbench config if the list is stale.
-    const confirmed = listFailed && !workbenchFailed ? (workbenchCfg as { models?: { id: string | number }[] } | undefined)?.models : null;
+    const confirmed = listFailed ? (workbenchCfg as { models?: { id: string | number }[] } | undefined)?.models : null;
     const models = usableChatModels(
         ((bsConfig?.models || []) as ChatModelOption[]).filter((model) => model?.id != null && String(model.id) !== ""),
         state,
         confirmed,
+        withdrawn,
     );
-    if (!state || !models.length) return null;
+    if (!state || !bsConfig?.models) return null;
 
-    const tenantId = tenantDefaultId(state);
     const byId = (id: string | null) => models.find((model) => String(model.id) === id);
+    const visibleTenantId = tenantDefaultId(state);
+    const tenantId = byId(visibleTenantId) ? visibleTenantId : null;
     const resolved = resolveChatModel({
         models,
         mode: "daily",
@@ -46,11 +48,12 @@ export function DefaultModelSetting() {
     }).target;
 
     const pinned = state.personal.mode === "model" ? String(state.personal.model_id) : null;
+    const missingPin = pinned !== null && !byId(pinned);
     const value = pinned ?? (state.personal.mode === null && tenantId ? tenantId : LAST);
     // Unset and no usable company default: shows as "Not set", and nothing is stored.
     const implicitLast = state.personal.mode === null && !tenantId;
     // "Not set" spells out what it means only where it is the shown value.
-    const lastLabel = implicitLast
+    const lastLabel = implicitLast && resolved
         ? localize("defaultModel.followLastCurrent", { name: modelName(resolved) })
         : localize(value === LAST ? "defaultModel.followLastSelected" : "defaultModel.followLast");
     const options = [
@@ -65,7 +68,7 @@ export function DefaultModelSetting() {
                 ].filter(Boolean).join(" · ") + (String(model.id) === tenantId ? localize("defaultModel.companySuffix") : ""),
         })),
         // A pinned model the employee can no longer see stays selected, but cannot be picked again.
-        ...(pinned && !byId(pinned)
+        ...(missingPin
             ? [{
                 value: pinned,
                 label: state.personal.display_name
@@ -75,8 +78,9 @@ export function DefaultModelSetting() {
             }]
             : []),
     ];
-    const fallbackName = modelName(resolved) || localize("defaultModel.lastUsed");
-    const unavailable = unavailableCopy(state, fallbackName);
+    const unavailable = unavailableCopy(state, modelName(resolved));
+    const reason = visibleTenantId ? "defaultModel.reasonMissing"
+        : state.tenant.model_id == null ? "defaultModel.reasonUnset" : "defaultModel.reasonHidden";
 
     const handleChange = (next: string) => {
         if (saving) return;
@@ -98,7 +102,7 @@ export function DefaultModelSetting() {
     return (
         <div className="flex flex-col gap-1">
             <div className="flex items-center justify-between gap-4">
-                <span className="text-[14px] text-[#1d2129]">{localize("defaultModel.title")}</span>
+                <span className="text-body text-text-1">{localize("defaultModel.title")}</span>
                 <div className="w-[320px] shrink-0">
                     <SettingSelect
                         value={value}
@@ -109,12 +113,16 @@ export function DefaultModelSetting() {
                     />
                 </div>
             </div>
-            {implicitLast && (
+            {implicitLast && resolved && (
                 <p className="text-right text-caption text-text-3">
-                    {localize(state.tenant.model_id == null ? "defaultModel.reasonUnset" : "defaultModel.reasonHidden")}
+                    {localize(reason)}
                 </p>
             )}
-            {state.personal.unavailable && (
+            {!resolved ? (
+                <p role="status" className="text-right text-caption text-warning">
+                    {localize("defaultModel.noAvailableModels")}
+                </p>
+            ) : missingPin && (
                 <p role="status" className="text-right text-caption text-warning">
                     {localize(unavailable.key, unavailable.options)}
                 </p>
