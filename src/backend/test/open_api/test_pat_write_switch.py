@@ -203,3 +203,18 @@ async def test_status_reports_no_issuable_scopes_when_personal_tokens_are_disabl
 
     assert status.enabled is False
     assert status.issuable_scopes == []
+
+
+@pytest.mark.parametrize("write_enabled", [False, True])
+@pytest.mark.parametrize("purpose", [TOKEN_PURPOSE_SELF, TOKEN_PURPOSE_MCP])
+async def test_issuable_scopes_equal_what_issue_actually_signs(
+    open_api_db, fake_redis, _issue_env, write_enabled, purpose
+):
+    """网关靠这条不变式判断是否换发：两者不等，网关会每次授权都重签。"""
+    holder = await _seed(open_api_db, write_enabled=write_enabled)
+    operator = SimpleNamespace(user_id=holder.user_id, tenant_id=1)
+
+    status = await PersonalTokenService.status(tenant_id=1, user_id=holder.user_id, purpose=purpose)
+    issued = await PersonalTokenService.issue(tenant_id=1, user_id=holder.user_id, operator=operator, purpose=purpose)
+
+    assert sorted(status.issuable_scopes) == sorted(issued.scopes)
