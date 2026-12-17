@@ -93,7 +93,8 @@ export default function ChatInput({ readOnly, v }) {
         voice={showVoice ? <SpeechToTextComponent disabled={inputDisabled || readOnly || showStop} onChange={text => {
             if (inputRef.current) { inputRef.current.value += text; inputRef.current.dispatchEvent(new Event('input', { bubbles: true })); }
         }} /> : undefined}
-        attachments={showUpload ? <InputFiles hideTrigger ref={inputFilesRef} v={v} showVoice={showVoice} accepts={assistant ? ASSISTANT_FILE_ACCEPT : accepts}
+        attachments={showUpload ? <InputFiles key={assistant ? `${chatState.flow.id}:${chatId}` : undefined}
+            hideTrigger ref={inputFilesRef} v={v} showVoice={showVoice} accepts={assistant ? ASSISTANT_FILE_ACCEPT : accepts}
             uploadFile={assistant ? handleAssistantUpload : undefined}
             disabled={readOnly || audioOpening || inputDisabled} size={bishengConfig?.uploaded_files_maximum_size || (assistant ? 50 : 200)}
             onChange={files => {

@@ -555,6 +555,7 @@ class AssistantAgent(AssistantUtils):
         from bisheng.assistant.domain.services.skill_binding_service import SkillBindingService
         from bisheng.core.context.tenant import tenant_execution_scope
         from bisheng.core.database import get_async_db_session
+        from bisheng.dsh.domain.services.vision import read_vision
         from bisheng.tool.application.assistant_executor import assistant_code_executor
 
         if self.runtime_context is None:
@@ -562,9 +563,7 @@ class AssistantAgent(AssistantUtils):
         with tenant_execution_scope(self.runtime_context.source_tenant_id):
             async with get_async_db_session() as session:
                 bindings = await SkillBindingService().load(session, self.assistant.id)
-            config, _, _ = await LLMService.aget_workbench_llm_with_meta(self.assistant.tenant_id)
-        option = next((item for item in config.models or [] if str(item.id) == str(self.assistant.model_name)), None)
-        supports_vision = bool(option and option.visual)
+            supports_vision = (await read_vision(int(self.assistant.model_name))).vision
 
         async def code_loader():
             return await assistant_code_executor(

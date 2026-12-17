@@ -66,7 +66,7 @@ export async function closeAssistantRuntimeContext(id: string): Promise<unknown>
 export async function uploadAssistantRuntimeFile(id: string, file: File): Promise<RuntimeFile> {
     const form = new FormData();
     form.append('file', file);
-    return await request.post(`/api/v1/assistant/runtime/contexts/${encodeURIComponent(id)}/attachments`, form);
+    return await request.post(`/api/v1/assistant/runtime/contexts/${encodeURIComponent(id)}/attachments`, form, { showError: false });
 }
 
 export async function getAssistantRuntimeFile(id: string): Promise<RuntimeFile> {

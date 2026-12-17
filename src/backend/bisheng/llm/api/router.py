@@ -339,32 +339,48 @@ async def get_workbench_settings(login_user: UserPayload = Depends(UserPayload.g
     target = _resolve_write_target(login_user)
     await _assert_can_write_system_config(login_user, target)
     cfg, inherited, blocked = await _read_default_metadata(ConfigKeyEnum.LINSIGHT_LLM.value, login_user)
-    return resp_200(data=_envelope(cfg, inherited, blocked))
+    assistant, _, _ = await _read_default_metadata(ConfigKeyEnum.ASSISTANT_LLM.value, login_user)
+    data = _envelope(cfg, inherited, blocked)
+    auto_llm = assistant.auto_llm
+    data["data"]["assistant_optimization_model_id"] = auto_llm.model_id if auto_llm else None
+    return resp_200(data=data)
+
+
+class WorkbenchSettingsUpdate(WorkbenchModelConfig):
+    assistant_optimization_model_id: int | None = None
 
 
 @router.post("/workbench", summary="Update workbench related model configurations", response_model=UnifiedResponseModel)
 async def update_workbench_llm(
     background_tasks: BackgroundTasks,
     login_user: UserPayload = Depends(UserPayload.get_tenant_admin_user),
-    config_obj: WorkbenchModelConfig = Body(..., description="Model Configuration Object"),
+    config_obj: WorkbenchSettingsUpdate = Body(..., description="Model Configuration Object"),
 ):
     """Update Idea-Related Model Configurations."""
     target = _resolve_write_target(login_user)
     await _assert_can_write_system_config(login_user, target)
     before = await _read_before_snapshot(target, ConfigKeyEnum.LINSIGHT_LLM.value)
-    ret = await LLMService.update_workbench_llm(
-        login_user.user_id,
-        config_obj,
-        background_tasks,
-        tenant_id=target,
-        login_user=login_user,
-    )
+    config = WorkbenchModelConfig.model_validate(config_obj.model_dump(exclude={"assistant_optimization_model_id"}))
+    optimization_id = config_obj.assistant_optimization_model_id
+    if optimization_id is None:
+        ret = await LLMService.update_workbench_llm(
+            login_user.user_id, config, background_tasks, tenant_id=target, login_user=login_user
+        )
+    else:
+        assistant_key = ConfigKeyEnum.ASSISTANT_LLM.value
+        assistant_before = await _read_before_snapshot(target, assistant_key)
+        ret, assistant = await LLMService.update_workbench_and_assistant_optimization(
+            config, optimization_id, tenant_id=target, login_user=login_user
+        )
+        await _audit_system_config_update(
+            login_user, assistant_key, target, before=assistant_before, after=assistant.model_dump()
+        )
     await _audit_system_config_update(
         login_user,
         ConfigKeyEnum.LINSIGHT_LLM.value,
         target,
         before=before,
-        after=config_obj.model_dump(),
+        after=config.model_dump(),
     )
     return resp_200(data=ret)
 

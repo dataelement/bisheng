@@ -109,15 +109,23 @@ class ModelDefaultApplication:
         return config
 
     @classmethod
-    async def _asave(cls, session, key, payload, *, login_user):
+    async def _asave(cls, session, key, payload, *, login_user, optimization_model_id=None):
         tenant = current_model_default_tenant()
         await cls._authorize(login_user, tenant)
         repository = ModelDefaultRepository()
         own = await repository.aget_own(session, key)
-        effective = await repository.aresolve(session, key) if key == "linsight_llm" else None
+        effective = (
+            await repository.aresolve(session, key)
+            if key == "linsight_llm" or optimization_model_id is not None
+            else None
+        )
         if effective is not None and effective.own != own:
             raise KnowledgeOperationPlanConflictError(reason="model_default_changed")
-        config = cls._config(key, payload, effective.source if effective is not None else own)
+        source = effective.source if effective is not None else own
+        if optimization_model_id is not None:
+            original = (json.loads(source.payload_json).get("auto_llm") or {}) if source is not None else {}
+            payload = {"auto_llm": {**original, "model_id": optimization_model_id}}
+        config = cls._config(key, payload, source if key == "linsight_llm" else own)
         try:
             references = extract_model_default_references(key, config)
         except (TypeError, ValueError) as error:
@@ -152,3 +160,7 @@ class ModelDefaultApplication:
     @classmethod
     async def asave(cls, session, key, payload, *, login_user):
         return await cls._asave(session, key, payload, login_user=login_user)
+
+    @classmethod
+    async def asave_assistant_optimization(cls, session, model_id, *, login_user):
+        return await cls._asave(session, "assistant_llm", None, login_user=login_user, optimization_model_id=model_id)
