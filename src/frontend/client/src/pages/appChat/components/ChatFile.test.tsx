@@ -9,12 +9,16 @@ function AppChatFileList({ files }: { files: Record<string, unknown>[] }) {
     return <ClientMessageAttachments message={message} conversationId="test" />;
 }
 
-jest.mock('@bisheng/chat', () => ({ ConversationAttachments: jest.requireActual('../../../../../packages/chat/src/components/ConversationAttachments').ConversationAttachments }));
+jest.mock('@bisheng/chat', () => ({
+    ...jest.requireActual('../../../../../packages/chat/src/components/ConversationAttachments'),
+    useAttachmentObjectUrls: jest.requireActual('../../../../../packages/chat/src/hooks/useAttachmentObjectUrls').useAttachmentObjectUrls,
+}));
 jest.mock('~/utils', () => ({ downloadFile: jest.fn(), cn: (...parts: string[]) => parts.filter(Boolean).join(' ') }));
 jest.mock('~/hooks', () => ({ useLocalize: () => (key: string) => key }));
 jest.mock('~/api/chatApi', () => ({ getAttachmentUrl: jest.fn() }));
 jest.mock('~/components/ui', () => ({ OGDialog: () => null, OGDialogContent: () => null }));
 jest.mock('~/components/Chat/attachments/MediaAttachmentChip', () => ({ MediaAttachmentChip: () => null }));
+jest.mock('~/pages/knowledge/FilePreview', () => ({ __esModule: true, default: () => null }));
 
 const filename = 'APP_FILE_120.pdf';
 const signature = '?X-Amz-Credential=test%2Fdate%2Fs3&X-Amz-Signature=abc%2B123';
