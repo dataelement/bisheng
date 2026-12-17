@@ -46,11 +46,11 @@ def writer(text):
     )
 
 
-async def execute(runtime, context, model, **kwargs):
+async def execute(runtime, context, model, *, tools=(), **kwargs):
     return await runtime.execute(
         context=context,
         model=model,
-        tools=[],
+        tools=tools,
         system_prompt="BUILDER",
         messages=[HumanMessage(content="write")],
         context_window={"usable_input": 32000},
@@ -92,6 +92,39 @@ async def test_invalid_configured_skill_stops_before_model_io(runtime, runtime_c
     with pytest.raises(AssistantSkillUnavailableError):
         await execute(runtime, runtime_context, provider, bindings=[object()])
     assert provider.requests == []
+
+
+@pytest.mark.parametrize("manual", [False, True])
+async def test_skill_assembles_and_reports_the_executor_only_when_automatically_added(runtime, runtime_context, manual):
+    snapshot = SimpleNamespace(
+        skill_id=1, content_hash="hash", display_name="Summary", kind="tenant", description="Summarize", path="skills/1"
+    )
+    runtime.skills.resolve_bindings = AsyncMock(return_value=[snapshot])
+    runtime.skills.materialize_bindings = AsyncMock()
+    tool = SimpleNamespace(name="bisheng_code_interpreter", executor=SimpleNamespace())
+    loader = AsyncMock(return_value=tool)
+    logs = []
+    callback = LLMNodeCallbackHandler(
+        SimpleNamespace(), "run", "node", "Agent", False, "output", tool_list=logs, cancel_llm_end=True
+    )
+    provider = ScriptedModel(replies=[AIMessage(content="done")])
+    await execute(
+        runtime,
+        runtime_context,
+        provider,
+        bindings=[object()],
+        tools=[tool] if manual else [],
+        callbacks=[callback],
+        code_executor_loader=loader,
+    )
+    names = [tool["function"]["name"] for tool in provider.options[0]["tools"]]
+    assert names.count("bisheng_code_interpreter") == 1
+    assert loader.await_count == (0 if manual else 1)
+    parsed = AgentNode.__new__(AgentNode).parse_tool_log(logs)
+    assert (
+        any(item["key"] == "assistant_runtime" and "已自动绑定代码执行器。" in item["value"] for item in parsed)
+        is not manual
+    )
 
 
 @pytest.mark.parametrize("stream", [False, True])

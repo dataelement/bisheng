@@ -1,4 +1,4 @@
-import { ConversationAttachments, useAttachmentObjectUrls } from '@bisheng/chat';
+import { AttachmentPreviewUnavailable, ConversationAttachments, isAttachmentPreviewUnavailable, useAttachmentObjectUrls } from '@bisheng/chat';
 import type { ChatAttachment, ChatMessage } from '@bisheng/chat/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getAttachmentUrl } from '~/api/chatApi';
@@ -20,15 +20,17 @@ async function currentFile(file: ChatAttachment): Promise<ChatAttachment> {
 
 export function ClientMessageAttachments({ message, conversationId, isGuestMode = false }: { message: ChatMessage; conversationId: string; isGuestMode?: boolean }) {
     const t = useLocalize();
-    const warningLabel = (warning?: string) => warning === 'format_mismatch' ? t('shared:app_chat.attachment_format_warning') : warning;
+    const warningLabel = (warning: string) => warning === 'format_mismatch' ? t('shared:app_chat.attachment_format_warning') : warning;
+    const downloadLabel = t('shared:app_chat.attachment_download_original');
     const [files, setFiles] = useState(message.files);
     const [preview, setPreview] = useState<ChatAttachment | null>(null);
     const getObjectUrl = useAttachmentObjectUrls((file, signal) => getAssistantRuntimeFileContent(file.id!, signal));
     const handleDownload = async (file: ChatAttachment) => {
         if (!runtimeFile(file)) return downloadFile(resolveUrl(file.url), file.name);
         try {
-            const url = await getObjectUrl(await currentFile(file));
-            const link = document.createElement('a'); link.href = url; link.download = file.name; link.click();
+            const fresh = await currentFile(file);
+            const url = await getObjectUrl(fresh);
+            const link = document.createElement('a'); link.href = url; link.download = fresh.name; link.click();
         } catch (error) { if (!(error instanceof DOMException && error.name === 'AbortError')) showApiError(error); }
     };
     const latestFiles = useRef(message.files);
@@ -56,25 +58,30 @@ export function ClientMessageAttachments({ message, conversationId, isGuestMode 
         try {
             const fresh = await currentFile(file);
             setFiles(previous => previous.map(item => item.id === fresh.id ? fresh : item));
-            const url = await getObjectUrl(fresh);
-            setPreview({ ...fresh, url });
+            setPreview(isAttachmentPreviewUnavailable(fresh) ? fresh : { ...fresh, url: await getObjectUrl(fresh) });
         } catch (error) { if (!(error instanceof DOMException && error.name === 'AbortError')) showApiError(error); }
     };
-    const url = preview?.url ?? '';
-    return <><ConversationAttachments files={files.map(file => ({ ...file, warning: warningLabel(file.warning) }))} services={{ resolveUrl,
+    const downloadOnly = preview && isAttachmentPreviewUnavailable(preview);
+    return <><ConversationAttachments files={files} services={{ resolveUrl,
         getImageUrl,
         onDownload: handleDownload,
         onPreview: handlePreview,
+        warningLabel,
         renderMedia: file => runtimeFile(file) ? undefined : <MediaAttachmentChip variant="message" file={{ ...file.raw, name: file.name, filename: file.name, filepath: file.url, file_path: file.url }} />,
-        labels: { download: t('shared:app_chat.attachment_download'), unavailable: t('shared:app_chat.attachment_unavailable'), close: t('shared:app_chat.close'), preview: t('shared:app_chat.file_preview') },
+        labels: { download: downloadLabel, unavailable: t('shared:app_chat.attachment_unavailable'), close: t('shared:app_chat.close'), preview: t('shared:app_chat.file_preview') },
     }} />
         <Modal open={Boolean(preview)} onOpenChange={open => { if (!open) setPreview(null); }}
             size="fullscreen" title={preview?.name} closeLabel={t('shared:app_chat.close')}
             bodyClassName="m-0 flex flex-col overflow-hidden p-0">
-            {preview?.warning && <p role="status" className="shrink-0 px-4 py-2 text-body-sm text-warning">{warningLabel(preview.warning)}</p>}
-            <div className="min-h-0 flex-1 overflow-hidden">{preview && <FilePreview key={`${preview.id}:${preview.contentHash}`}
-                manageDocumentTitle={false} hideFileName fileName={preview.name} fileType={preview.name.split('.').pop() ?? ''} fileUrl={url}
-                onDownloadFile={() => void handleDownload(preview)} />}</div>
+            {preview && (downloadOnly
+                ? <AttachmentPreviewUnavailable notice={preview.warning ? warningLabel(preview.warning) : t('shared:knowledge.preview.unsupported')}
+                    downloadLabel={downloadLabel} onDownload={() => void handleDownload(preview)} />
+                : <>
+                    {preview.warning && <p role="status" className="shrink-0 px-4 py-2 text-body-sm text-warning">{warningLabel(preview.warning)}</p>}
+                    <div className="min-h-0 flex-1 overflow-hidden"><FilePreview key={`${preview.id}:${preview.contentHash}`}
+                        manageDocumentTitle={false} hideFileName fileName={preview.name} fileType={preview.name.split('.').pop() ?? ''} fileUrl={preview.url}
+                        onDownloadFile={() => void handleDownload(preview)} /></div>
+                </>)}
         </Modal>
     </>;
 }

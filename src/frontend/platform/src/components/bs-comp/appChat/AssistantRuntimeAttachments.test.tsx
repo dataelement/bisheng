@@ -70,3 +70,20 @@ it('uses the knowledge toolbar to zoom, reauthorize downloads and close without 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     click.mockRestore();
 });
+
+it('localizes the PPTX preview state and requests content only on download', async () => {
+    const presentation = { ...file, name: 'slides.pptx' };
+    vi.mocked(getAssistantRuntimeFile).mockResolvedValue({
+        file_id: 'file-1', file_name: presentation.name, file_url: file.url, content_hash: 'current',
+    });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    render(<AssistantRuntimeAttachments files={[presentation]} />);
+    fireEvent.click(screen.getByText(presentation.name));
+    expect(await screen.findByText('shared:knowledge.preview.unsupported')).toBeInTheDocument();
+    expect(getAssistantRuntimeFileContent).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'shared:app_chat.attachment_download_original' }));
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+    expect(getAssistantRuntimeFileContent).toHaveBeenCalledWith('file-1', expect.any(AbortSignal));
+    expect(click.mock.instances[0]).toMatchObject({ href: objectUrl, download: presentation.name });
+    click.mockRestore();
+});

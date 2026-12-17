@@ -1,5 +1,7 @@
 import request from '@/controllers/request';
 
+export const assistantRuntimeSkillsQueryKey = ['assistant-runtime-skills'] as const;
+
 export interface AssistantRuntimeScope {
     assistant_id?: string;
     workflow_id?: string;
