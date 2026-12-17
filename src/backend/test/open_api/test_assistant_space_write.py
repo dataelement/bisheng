@@ -52,6 +52,7 @@ async def test_personal_upload_uses_f046_pending_or_direct(assistant_client, mon
     monkeypatch.setattr(filelib.KnowledgeDao, "aquery_by_id", AsyncMock(return_value=space))
     monkeypatch.setattr(filelib.KnowledgeService, "save_upload_file_original_name", AsyncMock(return_value="staged.txt"))
     monkeypatch.setattr(filelib, "save_uploaded_file", AsyncMock())
+    monkeypatch.setattr(filelib, "max_file_id", AsyncMock(return_value=41))
     monkeypatch.setattr("bisheng.knowledge.domain.upload_file_size.get_upload_size_limits_mb", lambda: (20, 100))
     stage = SimpleNamespace(create_stage=AsyncMock(return_value=SimpleNamespace(upload_id="staged-1")))
     owner = SimpleNamespace(authorize_upload_stage=AsyncMock(), build_file_change_command=AsyncMock(return_value="cmd"))
@@ -74,7 +75,7 @@ async def test_personal_upload_uses_f046_pending_or_direct(assistant_client, mon
     assert pending.json()["data"]["file_id"] is None
     owner.authorize_upload_stage.assert_awaited_once_with(8, 10)
     owner.build_file_change_command.assert_awaited_once_with(
-        action="upload", space_id=8, upload_id="staged-1", parent_id=10,
+        action="upload", space_id=8, upload_id="staged-1", parent_id=10, open_api_upload=True,
     )
 
     change_service.request_change.return_value = SimpleNamespace(

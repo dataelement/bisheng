@@ -202,6 +202,10 @@ grep -n "messages\[1\]\.id" src/backend/bisheng/knowledge/domain/services/knowle
 
 保留 `/mcp-authorized` 的前端路由、回跳校验和三语文案。MCP 门面通过共享会话显式注入文件仓储，避免空间目录查询因缺少仓储失败。两侧都引入 `f279_pat_write_switch` 时核对迁移动作一致，沿用同一 revision，并保留下一批后续迁移。
 
+### 2.11 知识空间上传和 PDF 解析
+
+合并上传、审批和重试逻辑时，保留接口上传来源和 PDF 页数两项信息。接口上传经审批后仍须跳过平台自动打标签，网页上传沿用空间配置。同目录和跨目录替换 PDF 都要重新统计页数。回收站恢复原文件时复用原页数。核对 `test_file_change_upload_executor.py`、`test_space_replace_parent.py` 和 `test_space_recycle.py`。
+
 ---
 
 ## 3. 合并后检查清单

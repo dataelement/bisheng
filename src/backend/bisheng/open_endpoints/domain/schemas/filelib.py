@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class APIAddQAParam(BaseModel):
@@ -75,6 +75,16 @@ class OpenSpaceFolderCreate(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     parent_id: int | None = Field(default=None, gt=0)
 
+    @field_validator("name")
+    @classmethod
+    def validate_folder_name(cls, value: str) -> str:
+        # 与 MCP 的 folder_create 保持一致：不允许路径分隔符和 . / ..
+        if value in {".", ".."}:
+            raise ValueError("folder name must not be '.' or '..'")
+        if "/" in value or "\\" in value:
+            raise ValueError("folder name must not contain path separators (slash or backslash)")
+        return value
+
 
 class OpenSpaceTagCreate(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
@@ -89,3 +99,21 @@ class OpenSpaceFileTags(BaseModel):
     file_id: int = Field(gt=0)
     tag_ids: list[int] = Field(max_length=100)
     expected_tag_ids: list[int] | None = Field(default=None, max_length=500)
+
+
+class OpenMoveItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: int = Field(gt=0)
+    type: Literal["file", "folder"]
+
+
+class OpenFileMove(BaseModel):
+    """Move files or folders inside a knowledge space, or to another space (suite use)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    knowledge_id: int = Field(gt=0, description="Source knowledge space ID")
+    items: list[OpenMoveItem] = Field(min_length=1, max_length=50, description="Files or folders to move, at most 50")
+    target_space_id: int | None = Field(default=None, gt=0, description="Destination space; defaults to the source space")
+    target_folder_id: int | None = Field(default=None, gt=0, description="Destination folder; omit for the space root")

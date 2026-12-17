@@ -42,7 +42,7 @@ interface KnowledgeSpaceHeaderProps {
 
     // Batch Operation Props
     selectedCount: number;
-    hasFoldersSelected: boolean;
+    canBatchTag: boolean;
     hasFailedFiles: boolean;
     onClearSelection: () => void;
     onBatchDownload: () => void;
@@ -91,7 +91,7 @@ export function KnowledgeSpaceHeader({
     canCreateFolder = false,
     canUploadFile = false,
     selectedCount,
-    hasFoldersSelected,
+    canBatchTag,
     hasFailedFiles,
     onBatchDownload,
     canBatchDownload = false,
@@ -212,7 +212,7 @@ export function KnowledgeSpaceHeader({
                                         label={localize("com_knowledge.batch_download")}
                                     />
                                 )}
-                                {isAdmin && !hasFoldersSelected && (
+                                {canBatchTag && (
                                     <ActionMenuItem
                                         onClick={onBatchTag}
                                         icon={<Outlined.Tag />}

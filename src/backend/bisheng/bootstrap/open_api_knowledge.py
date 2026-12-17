@@ -105,3 +105,128 @@ __all__ = [
     "open_recycle_results",
     "request_open_recycle_mutations",
 ]
+
+
+async def open_move_results(owner, payload) -> dict:
+    """Move files or folders through the same change pipeline as the web UI (approval, locks, audit)."""
+    changes = build_knowledge_space_file_change_service(owner, None, get_approval_submission_port())
+    items = [{"input_id": str(item.id), "id": item.id, "type": item.type} for item in payload.items]
+    commands = await owner.build_file_change_commands(
+        action="move",
+        space_id=payload.knowledge_id,
+        items=items,
+        target_space_id=payload.target_space_id or payload.knowledge_id,
+        target_folder_id=payload.target_folder_id,
+    )
+    results = await changes.request_changes(commands)
+    out = []
+    for item, result in zip(items, results, strict=True):
+        row = {"resource_id": item["id"], "decision": result.decision}
+        for key in ("approval_instance_id", "change_request_id", "error_code", "error_message"):
+            value = getattr(result, key, None)
+            if value is not None:
+                row[key] = value
+        out.append(row)
+    return {"items": out}
+
+
+async def attach_delete_status(space_id: int, page: dict) -> dict:
+    """Add `delete_status` (pending | deleting | None) to every item of a knowledge-space file page."""
+    from bisheng.core.context.tenant import get_current_tenant_id
+    from bisheng.knowledge.domain.repositories import knowledge_space_recycle_repository as recycle_repo
+
+    rows = [row for row in (page.get("data") or []) if isinstance(row, dict) and row.get("id") is not None]
+    statuses = await recycle_repo.delete_statuses(get_current_tenant_id(), space_id, [int(row["id"]) for row in rows])
+    for row in rows:
+        row["delete_status"] = statuses.get(int(row["id"]))
+    return page
+
+
+async def max_file_id() -> int:
+    """Highest knowledge-file id right now; taken before an upload to tell a new file from an existing one."""
+    from sqlalchemy import func
+    from sqlmodel import select
+
+    from bisheng.core.database import get_async_db_session
+    from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFile
+
+    async with get_async_db_session() as session:
+        return int((await session.exec(select(func.max(KnowledgeFile.id)))).first() or 0)
+
+
+def mark_existing_upload(payload: dict, returned_id, max_id_before: int) -> dict:
+    """Flag a space upload that returned an already existing file instead of creating a new one.
+
+    The space upload path silently returns the existing record when the content hash matches. Callers
+    (the expert suite) need to tell the employee where the file already is, so surface it explicitly.
+
+    Ids are allocated in increasing order, so a file created by this request always has an id above the
+    maximum taken before the request; a returned id at or below it is an existing file. Timestamps are not
+    compared on purpose: the database host and the backend host may have different clocks.
+    """
+    try:
+        already = int(returned_id) <= int(max_id_before)
+    except (TypeError, ValueError):
+        already = False
+    payload["already_exists"] = already
+    return payload
+
+
+async def reject_name_conflict(returned_id, max_id_before: int, content_hash: str | None) -> None:
+    """A same-name upload with different content must fail, like the web UI does.
+
+    The space upload path returns the already existing record when the name matches, even if the new
+    content differs, so the new content would be dropped without any signal. When the returned file is an
+    existing one and its content hash differs from what was just uploaded, raise 18023 (name already
+    exists) instead of reporting success.
+    """
+    try:
+        existing = int(returned_id) <= int(max_id_before)
+    except (TypeError, ValueError):
+        return
+    if not existing or not content_hash:
+        return
+    from bisheng.common.errcode.knowledge_space import SpaceFileNameDuplicateError
+    from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFileDao
+
+    record = await KnowledgeFileDao.query_by_id(int(returned_id))
+    # 历史文件的 md5 可能为空，没有内容哈希可比，只能放行（与旧行为一致）
+    if record is not None and record.md5 and record.md5 != content_hash:
+        raise SpaceFileNameDuplicateError()
+
+
+async def issue_upload_token() -> dict:
+    """Issue a 10-minute token so the assistant can upload one large file with curl.
+
+    The file bytes then go straight to the REST upload endpoint instead of passing
+    through the model as base64. The token lives in its own slot and cannot be used
+    to issue another one.
+    """
+    from fastapi import HTTPException
+
+    from bisheng.open_api.domain.context import get_current_open_api_principal
+    from bisheng.open_api.domain.repositories.credential_repository import CredentialRepository
+    from bisheng.open_api.domain.services.personal_token_service import (
+        UPLOAD_TOKEN_NAME,
+        UPLOAD_TOKEN_TTL_MINUTES,
+        PersonalTokenService,
+    )
+    from bisheng.open_endpoints.domain.utils import get_open_api_operator_async
+
+    principal = get_current_open_api_principal()
+    if principal is None or principal.actor_kind != "natural_person":
+        raise HTTPException(status_code=403, detail="Upload tokens are only issued to a personal token holder")
+    if principal.credential_id:
+        credential = await CredentialRepository.get(principal.credential_id)
+        if credential is not None and credential.name == UPLOAD_TOKEN_NAME:
+            raise HTTPException(status_code=403, detail="An upload token cannot issue another upload token")
+    operator = await get_open_api_operator_async()
+    issued = await PersonalTokenService.issue_upload(
+        tenant_id=principal.tenant_id, user_id=principal.actor_id, operator=operator,
+    )
+    return {
+        "token": issued.plaintext,
+        "expires_at": issued.expires_at,
+        "ttl_seconds": UPLOAD_TOKEN_TTL_MINUTES * 60,
+        "upload_path": "/api/v2/filelib/file/{knowledge_id}",
+    }

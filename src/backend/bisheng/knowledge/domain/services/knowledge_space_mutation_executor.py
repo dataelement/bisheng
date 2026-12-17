@@ -1259,7 +1259,8 @@ class KnowledgeSpaceMutationExecutor:
             # before its read-after verification raises. Mark the rollback
             # obligation before entering it; rollback itself is idempotent.
             prepared = True
-            self._owner_result_digest(await self.mutation_step_owner.prepare_cutover_and_verify(context))
+            if context.action != KnowledgeSpaceFileChangeAction.MOVE:
+                self._owner_result_digest(await self.mutation_step_owner.prepare_cutover_and_verify(context))
             self._owner_result_digest(await self.mutation_step_owner.finalize_cutover_and_verify(context))
             target_ready = True
             async with self.session_factory() as session:
@@ -1318,6 +1319,9 @@ class KnowledgeSpaceMutationExecutor:
                             ),
                         )
                     else:
+                        # Recheck the applicant against the original parent before switching
+                        # the permission mirror. The request and resource locks serialize retries.
+                        self._owner_result_digest(await self.mutation_step_owner.prepare_cutover_and_verify(context))
                         await mutation_repository.apply_move_cutover(
                             tenant_id=context.tenant_id,
                             manifest=context.manifest,

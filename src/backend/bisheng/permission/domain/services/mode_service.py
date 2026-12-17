@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from hashlib import sha256
 from typing import Protocol
 
@@ -377,8 +377,9 @@ class ModeService:
             if source.active and source.protected
         }
         candidates = [
-            (grant.model.model_key, source)
+            (grant, source)
             for grant in context.inherited_grants
+            if grant.active
             for source in grant.sources
             if source.active
             and (
@@ -390,25 +391,22 @@ class ModeService:
         source_ids = await self._state.allocate_source_ids(len(candidates))
         snapshots: list[GrantSourceRecord] = []
         staging: list[ProjectionTupleDelta] = []
-        for source_id, (model_key, source) in zip(
+        for source_id, (inherited, source) in zip(
             source_ids,
             candidates,
             strict=True,
         ):
-            snapshot = self._sources.canonicalize_source(
-                source_id=source_id,
-                subject_type=source.subject_type,
-                subject_id=source.subject_id,
-                userset_relation=source.userset_relation,
-                include_children=source.include_children,
-                source_type="SNAPSHOT_FROM_PARENT",
-                source_ref=(f"{context.target.parent_type}:{context.target.parent_id}:assignee:{source.source_id}"),
-                protected=False,
-            )
+            model_key = inherited.model.model_key
             grant = local_by_model.get(model_key)
             if grant is None:
                 raise InvalidPermissionModeError(msg=f"Local Grant row missing for model {model_key}")
-            mutation = self._sources.add_source(grant, snapshot)
+            mutation, snapshot = self._sources.snapshot_inherited_source(
+                grant,
+                inherited,
+                source,
+                source_id=source_id,
+                parent_ref=f"{context.target.parent_type}:{context.target.parent_id}",
+            )
             local_by_model[model_key] = mutation.grant
             snapshots.append(snapshot)
             staging.extend(
@@ -436,10 +434,21 @@ class ModeService:
 
     @staticmethod
     def _context_checksum(context: ModeContext) -> str:
+        # Ancestor edits need not bump this resource's version. Bind confirmation
+        # to the effective grants read again at apply time, independent of SQL order.
+        inherited = []
+        if context.mode == "INHERIT":
+            for grant in sorted(context.inherited_grants, key=lambda item: item.model.model_key):
+                if not grant.active:
+                    continue
+                active = (source for source in grant.sources if source.active)
+                ordered = tuple(sorted(active, key=lambda source: source.source_id))
+                inherited.append(asdict(replace(grant, sources=ordered)))
         return _checksum(
             {
                 "catalog_release_id": context.current_catalog_release_id,
                 "context_version": context.target.context_version,
+                **({"inherited_grants": inherited} if context.mode == "INHERIT" else {}),
                 "mode": context.mode,
                 "parent_id": context.target.parent_id,
                 "parent_type": context.target.parent_type,

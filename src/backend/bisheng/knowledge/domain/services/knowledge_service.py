@@ -1676,7 +1676,8 @@ class KnowledgeService(KnowledgeUtils):
             db_file = next((file for file in repeat_files if file.md5 == md5_), repeat_files[0])
             old_name = db_file.file_name
             file_type = file_name.rsplit(".", 1)[-1]
-            obj_name = f"tmp/{db_file.id}.{file_type}"
+            # Concurrent confirmations must never share the same temporary bytes.
+            obj_name = f"tmp/{db_file.id}-{generate_uuid()}.{file_type}"
             db_file.object_name = obj_name
             db_file.remark = json.dumps({"new_name": original_file_name, "old_name": old_name}, ensure_ascii=False)
             # Uploaded to minio, do not modify the database, it is up to the front-end to decide whether to overwrite or not. If it is overwritten, the retry interface

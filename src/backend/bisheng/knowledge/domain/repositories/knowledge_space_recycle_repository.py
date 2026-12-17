@@ -2,7 +2,7 @@
 
 from collections.abc import Iterable
 
-from sqlalchemy import delete, exists, or_
+from sqlalchemy import case, delete, exists, func, or_
 from sqlmodel import col, select
 
 from bisheng.core.database import get_async_db_session
@@ -24,6 +24,26 @@ MAX_PENDING_IDS = 500
 
 def file_rows(tenant_id: int, space_id: int):
     return select(KnowledgeFile).where(KnowledgeFile.tenant_id == tenant_id, KnowledgeFile.knowledge_id == space_id)
+
+
+def entry_size():
+    """Older folder entries stored zero. Count only files in that deletion, never by path."""
+    member_bytes = (
+        select(func.sum(KnowledgeFile.file_size))
+        .select_from(Member)
+        .join(KnowledgeFile, col(KnowledgeFile.id) == col(Member.resource_id))
+        .where(
+            Member.tenant_id == Entry.tenant_id, Member.space_id == Entry.space_id, Member.entry_id == Entry.id,
+            KnowledgeFile.tenant_id == Entry.tenant_id, KnowledgeFile.knowledge_id == Entry.space_id,
+            Member.file_type == FileType.FILE.value,
+        )
+        .correlate(Entry)
+        .scalar_subquery()
+    )
+    return case(
+        ((Entry.file_type == FileType.DIR.value) & (Entry.file_size == 0), func.coalesce(member_bytes, 0)),
+        else_=Entry.file_size,
+    )
 
 
 def entry_rows(tenant_id: int, space_id: int, *columns):
@@ -190,3 +210,25 @@ async def restore_name_conflicts(session, tenant_id: int, entry: Entry, parent: 
     else:
         query = query.where(KnowledgeFile.file_level_path == f"{parent.file_level_path or ''}/{parent.id}")
     return (await session.exec(query.limit(1))).first() is not None
+
+
+async def delete_statuses(tenant_id: int, space_id: int, resource_ids: Iterable[int]) -> dict[int, str]:
+    """`deleting` while a delete is being applied, `pending` while a delete request awaits approval."""
+    ids = list(dict.fromkeys(resource_ids))
+    if not ids:
+        return {}
+    record = KnowledgeSpaceFileChangeRequest
+    out: dict[int, str] = {}
+    async with get_async_db_session() as session:
+        for start in range(0, len(ids), MAX_PENDING_IDS):
+            chunk = ids[start : start + MAX_PENDING_IDS]
+            deleting = member_query(tenant_id, space_id, (RecycleState.DELETING,)).where(col(Member.resource_id).in_(chunk))
+            for resource_id in (await session.exec(deleting)).all():
+                out[int(resource_id)] = "deleting"
+            pending = select(record.resource_id).where(
+                record.tenant_id == tenant_id, record.space_id == space_id, col(record.resource_id).in_(chunk),
+                record.action == "delete", record.execution_state == "not_started",
+            )
+            for resource_id in (await session.exec(pending)).all():
+                out.setdefault(int(resource_id), "pending")
+    return out

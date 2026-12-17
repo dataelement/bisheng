@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
+import pytest
 import pytest_asyncio
 from fastapi import APIRouter, FastAPI
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -484,7 +485,9 @@ async def test_owner_repository_expands_version_siblings_folder_subtree_and_move
     }
 
 
-async def test_direct_stage_upload_bridges_original_name_before_using_legacy_owner(monkeypatch):
+@pytest.mark.parametrize("open_api_upload", [False, True])
+async def test_direct_stage_upload_bridges_original_name_before_using_legacy_owner(monkeypatch, open_api_upload):
+    from bisheng.knowledge.domain.repositories.knowledge_space_mutation_repository import KnowledgeSpaceMutationRepository
     from bisheng.knowledge.domain.models.knowledge_space_upload_stage import KnowledgeSpaceUploadStage
     from bisheng.knowledge.domain.repositories.knowledge_space_upload_stage_repository import (
         KnowledgeSpaceUploadStageRepository,
@@ -537,16 +540,14 @@ async def test_direct_stage_upload_bridges_original_name_before_using_legacy_own
         login_user=SimpleNamespace(user_id=7, user_name="applicant", tenant_id=42),
     )
     owner.add_file = AsyncMock(return_value=[SimpleNamespace(id=99, file_name="quarterly report.pdf")])
-    command = FileChangeRequestCommand(
-        action="upload",
-        space_id=101,
-        applicant_user_id=7,
-        applicant_user_name="applicant",
-        resource_type="staged_upload",
-        resource_name="quarterly report.pdf",
-        upload_id=stage.upload_id,
-    )
     monkeypatch.setattr(owner_module, "get_current_tenant_id", lambda: 42)
+    monkeypatch.setattr(owner_module, "get_request_ip", lambda _: "127.0.0.1")
+    monkeypatch.setattr(KnowledgeSpaceMutationRepository, "get_space", AsyncMock(return_value=None))
+    monkeypatch.setattr(KnowledgeSpaceMutationRepository, "resolve_folder_display_path", AsyncMock(return_value="/"))
+    command = await owner.build_file_change_command(
+        action="upload", space_id=101, upload_id=stage.upload_id, open_api_upload=open_api_upload,
+    )
+    assert ("_open_api_upload" in command.action_snapshot) is open_api_upload
 
     result = await owner.execute_direct_file_change(command, stage_service=stage_service)
 
@@ -563,6 +564,7 @@ async def test_direct_stage_upload_bridges_original_name_before_using_legacy_own
         101,
         ["https://minio/tmp/uuid-name.pdf"],
         parent_id=None,
+        open_api_upload=open_api_upload,
     )
     stage_service.consume.assert_awaited_once_with(stage.upload_id)
 

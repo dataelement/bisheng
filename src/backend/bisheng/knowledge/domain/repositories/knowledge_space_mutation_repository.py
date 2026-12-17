@@ -26,6 +26,7 @@ from bisheng.knowledge.domain.models.knowledge_space_upload_stage import Knowled
 from bisheng.knowledge.domain.repositories.knowledge_space_file_change_footprint_repository import (
     FootprintEntry,
 )
+from bisheng.knowledge.domain.repositories.knowledge_space_recycle_repository import hidden_file_predicate
 from bisheng.user.domain.models.user_role import UserRole
 
 
@@ -1229,6 +1230,7 @@ class KnowledgeSpaceMutationRepository:
                 KnowledgeFile.tenant_id == int(tenant_id),
                 KnowledgeFile.knowledge_id == int(space_id),
                 KnowledgeFile.file_type == FileType.FILE.value,
+                ~hidden_file_predicate(),
                 or_(KnowledgeFile.file_name == file_name, KnowledgeFile.md5 == content_hash),
             )
             .order_by(KnowledgeFile.id.asc())

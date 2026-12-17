@@ -17,7 +17,12 @@ from bisheng.bootstrap.open_api_knowledge import (
     get_knowledge_document_repository,
     get_knowledge_document_version_repository,
     get_knowledge_file_repository,
+    attach_delete_status,
     legacy_delete_knowledge_files,
+    mark_existing_upload,
+    reject_name_conflict,
+    max_file_id,
+    open_move_results,
     open_recycle_results,
 )
 from bisheng.common.constants.enums.telemetry import BaseTelemetryTypeEnum
@@ -58,9 +63,13 @@ from bisheng.knowledge.domain.services.pdf_page_count import count_pdf_pages_at_
 from bisheng.knowledge.domain.upload_file_size import validate_knowledge_upload_file_size
 from bisheng.open_api.domain.context import get_current_open_api_principal
 from bisheng.open_api.domain.scopes import open_api_scope
+from bisheng.open_api.domain.services.upload_confirmation import (
+    UploadTarget, guard_pending_move, request_confirmation, resolve_confirmation,
+)
 from bisheng.open_endpoints.domain.schemas.filelib import (
     APIAddQAParam,
     APIAppendQAParam,
+    OpenFileMove,
     OpenSpaceFileTags,
     OpenSpaceFolderCreate,
     OpenSpaceTagCreate,
@@ -185,7 +194,7 @@ def _build_space_service(
 
 
 @router.post("/", status_code=200)
-@open_api_scope("knowledge:write")
+@open_api_scope("knowledge:write", allow_personal_write=True)
 async def create(
     request: Request,
     knowledge: KnowledgeCreate,
@@ -234,7 +243,7 @@ async def create(
 
 
 @router.put("/", status_code=200)
-@open_api_scope("knowledge:write")
+@open_api_scope("knowledge:write", allow_personal_write=True)
 async def update_knowledge(
     *,
     request: Request,
@@ -455,13 +464,24 @@ async def set_open_space_file_tags(request: Request, payload: OpenSpaceFileTags)
     return resp_200(data={"file_id": payload.file_id, "tag_ids": updated})
 
 
+@router.post("/file/move")
+@open_api_scope("knowledge:write", allow_personal_write=True)
+async def move_open_space_items(request: Request, payload: OpenFileMove):
+    """Move files or folders inside a knowledge space or to another one (used by the expert suite)."""
+    owner = await _open_space_service(request, payload.knowledge_id)
+    await guard_pending_move(payload)
+    return resp_200(await open_move_results(owner, payload))
+
+
 async def _submit_personal_space_upload(
     request: Request,
     knowledge_id: int,
     parent_id: int | None,
-    file: UploadFile,
+    file: UploadFile | None,
     version_repo: KnowledgeDocumentVersionRepository,
     doc_repo: KnowledgeDocumentRepository,
+    confirmation_token: str | None = None,
+    decision: str | None = None,
 ):
     operator = await get_open_api_operator_async()
     _require_resolved_tenant(operator)
@@ -474,6 +494,17 @@ async def _submit_personal_space_upload(
 
     svc = _build_space_service(request, operator, version_repo, doc_repo)
     await svc.authorize_upload_stage(knowledge_id, parent_id)
+    target = UploadTarget(knowledge_id=knowledge_id, parent_id=parent_id,
+                          confirmation_token=confirmation_token, decision=decision)
+    if confirmation_token is not None or decision is not None:
+        if not confirmation_token or decision not in ("replace", "cancel") or file is not None:
+            raise HTTPException(400, "Provide a confirmation token and decision without a file")
+        answer = await resolve_confirmation(svc, target)
+        return resp_200(data={**answer, "file_id": answer["id"],
+                              "decision": "direct" if decision == "replace" else "cancelled"})
+    if file is None:
+        raise HTTPException(status_code=400, detail="Personal tokens must upload a multipart file without URLs")
+    max_id_before = await max_file_id()
     file_name = (file.filename or "").strip()
     if not file_name or "/" in file_name or "\\" in file_name or file_name in {".", ".."} or not file.size:
         raise HTTPException(status_code=400, detail="A named, non-empty file is required")
@@ -502,9 +533,13 @@ async def _submit_personal_space_upload(
         await file.close()
     command = await svc.build_file_change_command(
         action="upload", space_id=knowledge_id, upload_id=stage.upload_id, parent_id=parent_id,
+        open_api_upload=True,
     )
     result = await change_service.request_change(command)
     resource = result.resource
+    if result.decision == "direct" and getattr(resource, "old_file_level_path", None) is not None:
+        answer = await request_confirmation(svc, target, resource, file_name)
+        return resp_200(data={**answer, "file_id": answer["id"], "decision": "confirmation_required"})
     if isinstance(resource, dict):
         file_id = resource.get("id")
         status = resource.get("status")
@@ -515,7 +550,7 @@ async def _submit_personal_space_upload(
         pdf_parse = getattr(resource, "pdf_parse", None)
     if file_id is None:
         pdf_parse = staged_pdf_parse(page_count)
-    return resp_200(data={
+    payload = {
         "decision": result.decision,
         "id": file_id,
         "file_id": file_id,
@@ -524,7 +559,19 @@ async def _submit_personal_space_upload(
         "approval_instance_id": result.approval_instance_id,
         "change_request_id": result.change_request_id,
         **({"pdf_parse": pdf_parse} if pdf_parse is not None else {}),
-    })
+    }
+    await reject_name_conflict(file_id, max_id_before, content_hash)
+    mark_existing_upload(payload, file_id, max_id_before)
+    return resp_200(data=payload)
+
+
+@router.post("/upload_token")
+@open_api_scope("knowledge:write", allow_personal_write=True)
+async def issue_open_upload_token(request: Request):
+    """Issue a 10-minute token for one large-file upload (used by the expert suite)."""
+    from bisheng.bootstrap.open_api_knowledge import issue_upload_token
+
+    return resp_200(await issue_upload_token())
 
 
 @router.post("/file/{knowledge_id}")
@@ -553,6 +600,8 @@ async def upload_file(
     enable_formula: int | None = Form(default=1, ge=0, le=1, description="LaTeX formula recognition: 0 or 1"),
     filter_page_header_footer: int | None = Form(default=0, ge=0, le=1, description="Filter header/footer: 0 or 1"),
     excel_rule: ExcelRule | None = Form(default={}, description="excel rule"),
+    confirmation_token: Annotated[str | None, Form(pattern=r"^[0-9a-f]{32}$")] = None,
+    decision: Annotated[Literal["replace", "cancel"] | None, Form()] = None,
     parent_id: int | None = Form(
         default=None, description="Target folder id; knowledge-space only, must exist. Ignored for knowledge bases."
     ),
@@ -568,9 +617,11 @@ async def upload_file(
     principal = get_current_open_api_principal()
     if principal is not None and principal.actor_kind == "natural_person":
         _reject_remote_sources_for_personal_token(file_url=file_url, callback_url=callback_url)
-        if file is None:
-            raise HTTPException(status_code=400, detail="Personal tokens must upload a multipart file without URLs")
-        return await _submit_personal_space_upload(request, knowledge_id, parent_id, file, version_repo, doc_repo)
+        return await _submit_personal_space_upload(
+            request, knowledge_id, parent_id, file, version_repo, doc_repo, confirmation_token, decision,
+        )
+    if confirmation_token is not None or decision is not None:
+        raise HTTPException(400, "Upload confirmation requires a personal token")
 
     if file:
         file_name = file.filename
@@ -599,6 +650,7 @@ async def upload_file(
             file_path=[file_path],
             parent_id=parent_id,
             **({"pdf_page_count": page_count} if page_count is not None else {}),
+            open_api_upload=True,
         )
         return resp_200(data=res[0])
 
@@ -721,6 +773,7 @@ async def get_filelist(
         writeable = await space_svc.can_write_space_container(knowledge_id, parent_id)
         data = page.model_dump()
         data["writeable"] = writeable
+        await attach_delete_status(knowledge_id, data)
         return resp_200(data=data)
 
     if db_knowledge.type not in _KB_TYPES:

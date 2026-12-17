@@ -312,3 +312,15 @@ async def test_mixed_public_and_private_dns_answers_are_rejected(monkeypatch):
             allowed_hosts=["files.example"],
             allow_minio_http=False,
         )
+
+
+@pytest.mark.asyncio
+async def test_prepared_base64_upload_rejects_empty_file(monkeypatch):
+    monkeypatch.setattr("bisheng.open_mcp.upload.get_max_upload_bytes", lambda _: 1024)
+    source = KnowledgeFileUploadInput(knowledge_id=67, file_name="empty.txt", content_base64="")
+
+    with pytest.raises(McpUploadError) as exc:
+        async with prepared_upload(source):
+            pass
+
+    assert exc.value.code == "INVALID_ARGUMENT"

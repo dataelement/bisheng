@@ -7,6 +7,7 @@ from sqlmodel import col, select
 
 from bisheng.common.errcode.knowledge_space import (
     SpaceFileChangeConflictError,
+    SpaceFileChangeInvalidStateError,
     SpaceFileNotFoundError,
     SpacePermissionDeniedError,
 )
@@ -61,8 +62,21 @@ async def request_recycle_mutations(
     mode = RESTORE_EXECUTION_MODE if restore else TRASH_EXECUTION_MODE
     results = []
     previous: dict[int, FileChangeMutationResult] = {}
+    already_recycled: set[int] = set()
+    if not restore:
+        from bisheng.knowledge.domain.repositories import knowledge_space_recycle_repository as recycle_repo
+
+        already_recycled = await recycle_repo.locked_ids(get_current_tenant_id(), space_id, [item[0] for item in selection])
     for resource_id, requested_type in selection:
         row = rows.get(resource_id)
+        if row is not None and resource_id in already_recycled:
+            results.append(
+                FileChangeMutationResult(
+                    decision="invalid", error_code=SpaceFileChangeInvalidStateError.Code,
+                    error_message="The item is already in the recycle bin or is being deleted",
+                )
+            )
+            continue
         if row is None or (requested_type is not None and int(row.file_type) != requested_type):
             results.append(
                 FileChangeMutationResult(

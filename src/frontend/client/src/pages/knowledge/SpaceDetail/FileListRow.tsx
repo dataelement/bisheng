@@ -18,6 +18,7 @@ import {
     type KnowledgeStatusTone,
     isKnowledgeApprovalRejected,
     isKnowledgeItemPreviewable,
+    canEditFileTags,
     isKnowledgeItemRetryable,
     isKnowledgeItemUploading,
 } from "../knowledgeUtils";
@@ -375,7 +376,7 @@ export function FileListRow({
         <ActionMenuLoadingRow />
     ) : (
         <>
-            {isAdmin && !isFolder && (
+            {canEditFileTags(file, canRename) && (
                 <ActionMenuItem
                     onClick={async (e) => { e.stopPropagation(); if (await onBeforeAction?.(file)) return; onEditTags(); }}
                     icon={<Outlined.Tag />}
@@ -480,6 +481,9 @@ export function FileListRow({
             {...deletingEvents}
             aria-busy={file.isDeleting}
             data-knowledge-file-item
+            onMouseEnter={() => {
+                if (file.tags?.length && !pendingUpload && !isFolder) onEnsureFilePermissions?.(file);
+            }}
             draggable={!pendingUpload && rowDraggable && !isCreating && !isRenaming && !isUploading}
             onDragStart={rowDraggable ? onRowDragStart : undefined}
             onDragOver={isFolder && !isUploadingFolderPlaceholder ? onFolderDragOver : undefined}
@@ -589,7 +593,7 @@ export function FileListRow({
                                         variant="text-list"
                                         highlightedTagIds={highlightedTagIds}
                                         actionButton={
-                                            isAdmin ? (
+                                            canEditFileTags(file, canRename) ? (
                                                 <button
                                                     type="button"
                                                     title={localize("com_knowledge.edit_tags")}

@@ -53,6 +53,8 @@ EXPECTED_PARAMETERS = {
         "enable_formula",
         "filter_page_header_footer",
         "excel_rule",
+        "confirmation_token",
+        "decision",
         "parent_id",
         "version_repo",
         "doc_repo",

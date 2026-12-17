@@ -209,7 +209,7 @@
 - **AC-12** — WHEN 自定义模型没有动作、包含未分级动作或包含对其声明范围不合法的动作, THE SYSTEM SHALL 将空动作模型显示为“未定级”并拒绝保存不合法结果。
 - **AC-13** — WHEN 自定义模型成功增加或移除动作, THE SYSTEM SHALL 让所有引用该模型的有效 Grant 使用同一新动作结果，不要求重新给每个资源或主体授权。
 - **AC-14** — WHEN 模型变更将影响既有 Grant, THE SYSTEM SHALL 在生效前展示受影响的资源数、Grant 数和主体来源数，并要求明确确认。
-- **AC-15** — WHILE 模型为 inactive, THE SYSTEM SHALL 禁止使用该模型新增 Grant assignee、把既有 assignee 变更到该模型或复制出新的该模型绑定；其停用前已存在且仍有效的 Grant/assignee SHALL 继续产生与停用前一致的资源可见性、具体动作和权限管理能力。
+- **AC-15** — WHILE 模型为 inactive, THE SYSTEM SHALL 禁止使用该模型新增 Grant assignee、把既有 assignee 变更到该模型或复制出新的该模型绑定（AC-51 原样延续已生效的继承授权除外）；其停用前已存在且仍有效的 Grant/assignee SHALL 继续产生与停用前一致的资源可见性、具体动作和权限管理能力。
 - **AC-16** — IF 模型更新未完整生效, THEN THE SYSTEM SHALL 继续使用更新前的完整有效状态，不得呈现部分动作已生效的混合结果。
 - **AC-17** — WHEN 自定义模型仍被任何有效或待处理 Grant/assignee 引用, THE SYSTEM SHALL 禁止删除；管理员必须先撤销或替换全部绑定，待引用计数、来源投影和残留 OpenFGA tuple 对账均为零后，才能执行最终删除。停用不是删除前的强制步骤，也不得自动撤销已有绑定。
 - **AC-18** — WHEN 管理员选择“协作编辑”“权限管理”“高级管理”或其他预设创建自定义模型, THE SYSTEM SHALL 只用预设初始化动作选择；最终动作和等级以保存内容为准，预设后续变化不得自动改写已保存模型。
@@ -296,7 +296,7 @@
 - **AC-48** — WHEN 资源没有合法直接权限父级, THE SYSTEM SHALL 禁止切换为 `INHERIT`。
 - **AC-49** — WHEN `INHERIT` 资源移动到新父级, THE SYSTEM SHALL 停止使用旧父级权限并跟随新直接父级。
 - **AC-50** — WHEN `CUSTOM` 资源移动到新父级, THE SYSTEM SHALL 保留其本级普通 Grant，不因位置变化自动加入新父级普通授权。
-- **AC-51** — WHEN 资源从 `INHERIT` 切换为 `CUSTOM`, THE SYSTEM SHALL 把切换前的有效普通授权快照为本级授权，保留主体类型、模型、部门范围和来源审计，并从此停止跟随父级。
+- **AC-51** — WHEN 资源从 `INHERIT` 切换为 `CUSTOM`, THE SYSTEM SHALL 把切换前的有效普通授权快照为本级授权，保留主体类型、模型、部门范围和来源审计，并从此停止跟随父级。已停用但仍有有效动作的模型只允许原样延续现有授权，不得新增主体、换角色或扩大部门范围。确认时须重新核对上级有效授权，若与预览不一致则取消本次切换并要求重新预览。
 - **AC-52** — WHEN `INHERIT -> CUSTOM` 快照与受保护授权重复, THE SYSTEM SHALL 保留受保护属性且不创建重复的普通授权。
 - **AC-53** — WHEN 资源从 `CUSTOM` 切换为 `INHERIT`, THE SYSTEM SHALL 删除本级普通授权、保留受保护授权并开始跟随直接父级。
 - **AC-54** — IF 任一权限模式切换未完整成功, THEN THE SYSTEM SHALL 保持切换前的模式和有效权限不变，并向用户报告未发生变更。
