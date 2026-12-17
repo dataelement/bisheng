@@ -6,10 +6,11 @@ import { ImageViewer } from '@bisheng/file-viewers/image';
 import { MediaViewer } from '@bisheng/file-viewers/media';
 import { MediaPlayer, type MediaPlayerProps } from '@bisheng/file-viewers/media-player';
 import { usePreviewLocale } from '@bisheng/file-viewers/locale';
+import { checkSassUrl } from './previewUrl';
 interface FilePreviewProps { filePath: string }
 interface TextPreviewProps extends FilePreviewProps { html?: boolean; markdown?: boolean }
 function resource(filePath: string) {
-  const url = filePath.replace(/https?:\/\/[^/]+/, __APP_ENV__.BASE_URL);
+  const url = checkSassUrl(filePath);
   return { originalUrl: url, previewUrl: url };
 }
 export function PlatformDocxPreview({ filePath }: FilePreviewProps) {
