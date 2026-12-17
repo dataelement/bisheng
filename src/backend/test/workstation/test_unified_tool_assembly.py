@@ -14,7 +14,13 @@ import pytest
 from langchain_core.tools import StructuredTool
 
 from bisheng.citation.domain.services.citation_prompt_helper import CitationRegistryCollector
-from bisheng.linsight.domain.services.tool_assembly import ToolAssemblyRequest, assemble_tools
+from bisheng.common.constants.enums.telemetry import ApplicationTypeEnum
+from bisheng.linsight.domain.services.tool_assembly import (
+    PinnedTool,
+    RunToolPlan,
+    ToolAssemblyRequest,
+    assemble_tools,
+)
 from bisheng.tool.domain.models.gpts_tools import GptsTools, GptsToolsDao
 from bisheng.tool.domain.services.executor import ToolExecutor
 from bisheng.workstation.domain.services import chat_service
@@ -147,6 +153,37 @@ async def test_assembly_accepts_the_planned_selection_shape(tool_runtime, tmp_pa
 
     assert sorted(t.name for t in assembly.tools) == sorted(["calculator", "web_search", CODE_KEY])
     assert assembly.failures == []
+
+
+@pytest.mark.parametrize(
+    ("app_type", "pinned_flag", "expected"),
+    [
+        # AC-41: a daily run that pins the interpreter checks the switch on each call.
+        (ApplicationTypeEnum.DAILY_CHAT, True, True),
+        # A skill dependency is exempt from the switch (decision 4).
+        (ApplicationTypeEnum.DAILY_CHAT, False, False),
+        # AC-35: the deep-research workspace interpreter uses permission only.
+        (ApplicationTypeEnum.LINSIGHT, True, False),
+    ],
+)
+async def test_workspace_interpreter_keeps_the_pin_switch_check(
+    tool_runtime, tmp_path, app_type, pinned_flag, expected
+):
+    plan = RunToolPlan(pinned=[PinnedTool(tool_id=CODE_ID, tool_key=CODE_KEY, require_personal_switch=pinned_flag)])
+    assembly = await assemble_tools(
+        ToolAssemblyRequest(
+            user_id=42,
+            login_user=_login_user(),
+            plan=plan,
+            file_dir=str(tmp_path),
+            session_version_id="SV-1",
+            app_type=app_type,
+        )
+    )
+
+    assert [t.name for t in assembly.tools] == [CODE_KEY]
+    bound = [c.kwargs for c in tool_runtime.init_one.await_args_list if c.kwargs.get("tool")]
+    assert [c["require_personal_switch"] for c in bound] == [expected]
 
 
 async def test_kb_scope_limited_to_permitted(tool_runtime, monkeypatch):

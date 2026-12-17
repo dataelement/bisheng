@@ -13,7 +13,7 @@
 
 **关联**: [spec.md](./spec.md) · [tasks.md](./tasks.md) · [upgrade.md](./upgrade.md)
 **版本**: v3.2.0-beta1
-**最后更新**: 2026-12-17（第四版：S1–S5 已实现，实现偏差已回写到对应决策；部署环境验证未执行，见 tasks.md）
+**最后更新**: 2026-12-17（第五版：按代码审查修正日常代码执行器的个人开关检查与并行加载的上限；部署环境验证未执行，见 tasks.md）
 
 **路径约定**：没有前缀的路径相对 `src/backend/bisheng/`；`platform:` 指 `src/frontend/platform/src/`；`client:` 指 `src/frontend/client/src/`；`ui:` 指 `src/frontend/packages/ui/src/`。行号以工作树 `feat/3.2.0-beta1-006-capability-usage-modes` @ `cb79c2eb0c` 为准。标「未核实」的条目没有用代码或运行结果证实，汇总在 §8.3。
 
@@ -305,7 +305,7 @@ is_opened(mode, explicit) =
   - 技能依赖有两种声明方式：服务端运行时读 SKILL.md 的 `allowed-tools`（工具名，`deepagents/middleware/skills.py:443-460`）；桌面端读 `metadata.bisheng-work.tool_ids`（整数 id，`dsh/domain/services/work_capabilities.py:268-280`）。`ToolExecutor` 的 LLM 名等于 `tool_key`（MCP `executor.py:303`，API `:294`，预置 `:282`）。预置工具的 `tool_key` 是固定名字，但 MCP 工具的 key 是 `{name}_{uuid8}`，API 工具是 `tool_type_{id}_{md5(name)}`（`tool/domain/models/gpts_tools.py:717-722`），技能作者写不出来，同一工具在不同租户也不同。所以 `allowed-tools` 的每个名字按两步匹配：先按 `tool_key`；没命中时按 `t_gpts_tools.name`（MCP 原名、API 的 operation 名）在用户有使用权限的组内匹配。按名字命中多个时不算依赖并记日志。两步都匹配不到的名字（如 `Bash(git:*)`）不算依赖（§5 坑 #33）。
   - **接力沿用第一次的清单（spec §3「正在进行的运行不新增工具」）**：`before_agent` 在 `keep_loaded=False` 时把三份清单的 id 写进私有状态键 `deferred_tools_plan`（LastValue，`PrivateStateAttr`）。接力时 `_prepare` 先从 checkpointer 读该线程最近的检查点（`checkpointer.aget_tuple`）取出这份快照，传给 `plan_run_tools(prior_plan=...)`；`plan_run_tools` 照常按当前使用权限和已开启状态计算，再与快照取交集。这样运行中途新打开或新改成自动启用的工具不会出现，收回的权限照常生效。读不到快照时（例如深度研究的旧线程 id 按 session version 区分，`linsight/domain/models/linsight_session_version.py:25-36`）按当前状态重算并记日志。从检查点读私有键的写法要用探针确认（§8.3）。
   - 技能复制已在工具组装之前（日常 `direct_run.py:1182-1183`；深度研究 `linsight/domain/task_exec.py:1236/1348/1511`），所以依赖可以从已复制的 `file_dir/skills/*/SKILL.md` 解析。
-  - 日常模式按 `pinned` 是否含代码执行器设置 `file_dir`，替换只看勾选的判断（`direct_run.py:1455`）。深度研究一直设置 `file_dir`，代码执行器传 `require_personal_switch=False`（决策 4）。
+  - 日常模式按 `pinned` 是否含代码执行器设置 `file_dir`，替换只看勾选的判断（`direct_run.py:1455`）。深度研究一直设置 `file_dir`，代码执行器传 `require_personal_switch=False`（决策 4）。日常模式的工作区代码执行器沿用 `pinned` 那一项的 `require_personal_switch`（勾选或自动启用为 True），所以每次调用都检查个人开关（AC-41）。
   - 工作台复制的技能为「已开启 ∪ 自动启用」，由 `records()` 的新语义提供（AC-44）。开放 API 任务只复制调用方传入的技能，改掉 `_materialize_candidates` 复制全部候选的行为（`skill_provisioning.py:163-200`）；开放 API 日常对话不复制技能（决策 6）。
 - **何时该重新考虑**：已开启判定在 1000 个工具规模下单次超过约 200 ms，改为按用户缓存快照，并在个人开关或使用方式变化时失效。
 
@@ -386,7 +386,7 @@ is_opened(mode, explicit) =
 #### 决策 23：每个 agent 每次运行最多加载 20 个工具；池内工具也能按名字直接调用
 
 - **备选**：A. 不设上限，只靠每次最多返回 5 条约束；B. 上限 20，超过时 `search_tools` 提示「已达上限」；模型直接调用池内工具名时隐式加载并执行。
-- **选定**：B。上限只计可搜索池中不属于任何技能依赖的工具（经 `search_tools` 或隐式加载）；技能依赖的工具不计入（AC-45 不能因上限失效）。上限即 spec AC-50（§8.2 Q13 已确认）。
+- **选定**：B。上限只计可搜索池中不属于任何技能依赖的工具（经 `search_tools` 或隐式加载）；技能依赖的工具不计入（AC-45 不能因上限失效）。上限即 spec AC-50（§8.2 Q13 已确认）。同一步并行的多个调用拿到的是这一步开始时的状态，看不到彼此的加载，所以中间件按这一步的 tool call id 记一份「正在加载」的 id 集合，计数时与已加载取并集；初始化失败的 id 从集合里移除。
 - **原因**：每个已加载工具的 schema 会出现在之后每一次模型调用里，MCP 和 OpenAPI 工具的 schema 往往很大。隐式加载让 SKILL.md 里写着「需要的工具：X」的依赖工具不必先搜索（AC-45）；参数写错时 ToolNode 返回 `ToolInvocationError` 文本，下一次调用起模型能看到完整 schema。
 - **何时该重新考虑**：运行指标显示单次运行加载数的 P95 达到 10 个以上。
 
@@ -686,7 +686,7 @@ sequenceDiagram
 | `linsight/domain/models/linsight_skill.py:290-353`、`linsight/domain/services/skill_service.py:384-389`、`linsight/api/endpoints/skill.py` | `update_switches` 互斥与校验；`set_usage_mode()`；路由 `PATCH /{name}/usage-mode` | 02/05/06 |
 | `tool/domain/repositories/user_availability.py`、`tool/domain/services/user_availability.py`、`linsight/domain/services/user_skills.py:30-66` | 决策 3；迁移未完成时按旧语义（读迁移标记，进程内缓存 done） | 16/17/23/24/26 |
 | `tool/domain/services/executor.py:86-175,343-446,606-701` | 决策 4 | 35/41/46 |
-| `linsight/domain/services/workbench_impl.py:2565` | 代码执行器 `require_personal_switch=False` | 35 |
+| `linsight/domain/services/workbench_impl.py:2514-2578` | 代码执行器的 `require_personal_switch` 由调用方传入：深度研究 False，日常模式沿用 `pinned` 项的值 | 35/41 |
 | `dsh/domain/services/capability_catalog.py:34-204` | `list()` 已开启判定、排除自动启用组和知识库检索、加 `usage_mode`、`availability_explicit`、顶层 `usage_modes_migrating`；`picker_tools()` 删除 `configured_tools` 分支；`set_availability` 放宽租户检查 | 16-18/22/25/27 |
 | `workstation/api/endpoints/config.py:52` | 调 `picker_tools()` 不再传名单 | 27 |
 | `linsight/domain/services/skill_service.py:165-179`、`linsight/domain/schemas/skill_schema.py:55-63` | `get_selectable` 返回 `id`、`enabled`、真实 `default_checked`，并含推荐但未开启的技能 | 28/29/33 |
@@ -1040,3 +1040,4 @@ sequenceDiagram
 | 2026-12-17 | 第二版：按 coverage / code 两路审查修订。迁移覆盖已停用的用户、租户和企业技能，根租户补无 active 行的用户，游标统一为 `user.id`；B1 只删用户自选组里迁移开始前写的 `"true"`；迁移标记加 `started_at`、条件更新，锁逐批续期并按 token 释放；新建租户在 `acopy` 前写标记；阶段 A 前 PATCH 返回 15042；迁移未完成时读取路径按旧语义（C8）；「前台」保存写入解析后的有效 `tools`；Deferred 移到 resilience 外层；异常转换拆成始终挂载的 `ToolErrorToMessageMiddleware`；`pinned` 逐项带 `require_personal_switch`；读取 SKILL.md 时加载依赖工具，依赖按 `tool_key` 再按 `name` 匹配；接力沿用首次清单快照，补深度研究三个入口的 `keep_loaded` 对照；开放 API 日常对话接受技能；桌面端保留服务端专用技能过滤；恢复 `availability_explicit`，「默认开启」只在没操作过时显示；新增坑 #53-#59，§8.2 新增 Q11-Q16 | `/sdd-review` 两路审查（coverage、code） |
 | 2026-12-17 | 第三版：纳入用户对 §8.2 Q10–Q15 的回答。开放 API 日常对话保持不使用技能，决策 6、§4.4、§6.1、§7.1 AC-46 随之改写，删除改 `chat_service.py:1347` 的落点；20 个工具的加载上限写入 spec AC-50，补 §7.1 追溯行和决策 23 的依据；技能勾选持久化和推荐技能加入持久化勾选确认为新行为；Q10–Q15 标为已确认 | 用户回答 design §8.2；spec 同日修订（AC-20、AC-41、AC-46、AC-47、AC-50、§0「勾选」） |
 | 2026-12-17 | 第四版：按实现回写。决策 16 继承子租户写根租户名单在本租户的投影；决策 18 工作台渠道总是挂 Deferred、快照取交集的四个入口、`allowed-tools` 别名；决策 22 删除 `init_linsight_config_tools`、错误文字只透出 `PermissionError`；决策 23 上限的计数范围；§4.4 WS-025 的临时开关方案与新增检查项 WS-038；§6 `usage_mode_editable` 由路由加上。`tool/domain/services/user_availability.py` 的迁移标记读取改为委托 S1 的 `read_marker_phase(_sync)` | 五个分片实现完成后的集成 |
+| 2026-12-17 | 第五版：按代码审查修正。§3.3 日常模式的工作区代码执行器沿用 `pinned` 项的 `require_personal_switch`（AC-41）；决策 23 同一步并行调用共用一份计数（AC-50） | F006 代码审查 |

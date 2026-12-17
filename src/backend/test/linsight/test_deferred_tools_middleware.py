@@ -315,6 +315,39 @@ async def test_twenty_loads_is_the_limit_and_skill_dependencies_do_not_count(tmp
 
 
 @pytest.mark.asyncio
+async def test_parallel_calls_in_one_step_do_not_pass_the_limit():
+    """AC-50: parallel calls of one step see the same state, so they share one count."""
+    entries = _many(40)
+    searches = [_call(SEARCH_TOOLS_NAME, f"s{i}", query=f"batch{i}") for i in range(6)]
+    saver = InMemorySaver()
+    out = await _run(
+        _agent(
+            [AIMessage(content="", tool_calls=searches), AIMessage("ok")],
+            [DeferredToolsMiddleware(_pool(entries))],
+            saver,
+        )
+    )
+    state = (await saver.aget_tuple({"configurable": {"thread_id": "t"}})).checkpoint["channel_values"]
+    assert len(state[LOADED_KEY]) == LOAD_LIMIT
+    assert sum("已达上限" in m.content for m in _tool_messages(out)) == 2
+
+    # Implicit loads by name: 15 loaded, then 8 tools called in one step.
+    saver = InMemorySaver()
+    first = [AIMessage(content="", tool_calls=[_call(SEARCH_TOOLS_NAME, f"s{i}", query=f"batch{i}")]) for i in range(3)]
+    by_name = [_call(entries[i].tool_key, f"n{i}") for i in range(15, 23)]
+    out = await _run(
+        _agent(
+            [*first, AIMessage(content="", tool_calls=by_name), AIMessage("ok")],
+            [DeferredToolsMiddleware(_pool(entries))],
+            saver,
+        )
+    )
+    state = (await saver.aget_tuple({"configurable": {"thread_id": "t"}})).checkpoint["channel_values"]
+    assert len(state[LOADED_KEY]) == LOAD_LIMIT
+    assert sum(m.status == "error" for m in _tool_messages(out)) == 3
+
+
+@pytest.mark.asyncio
 async def test_main_and_subagent_instances_count_separately():
     entries = _many(25)
     saver = InMemorySaver()

@@ -301,8 +301,11 @@ async def _row_id_by_key(tool_key: str) -> int | None:
     return row.id if row else None
 
 
-async def _unified_selection(request: ToolAssemblyRequest) -> tuple[list[_Selected], list[int]]:
-    """Merge both selection shapes. Returns (tools to initialise one by one, interpreter ids selected).
+async def _unified_selection(request: ToolAssemblyRequest) -> tuple[list[_Selected], list[int], bool]:
+    """Merge both selection shapes.
+
+    Returns (tools to initialise one by one, interpreter ids selected, whether a
+    selected interpreter checks the personal switch).
 
     With a workspace the code interpreter is taken out of the list: it is bound
     to the workspace separately, so it is never built twice.
@@ -335,6 +338,7 @@ async def _unified_selection(request: ToolAssemblyRequest) -> tuple[list[_Select
 
     kept: list[_Selected] = []
     code_ids: list[int] = []
+    code_requires_switch = False
     seen: set[int] = set()
     for item in selected:
         tool_id = int(item.tool_id) if item.tool_id else None
@@ -349,9 +353,10 @@ async def _unified_selection(request: ToolAssemblyRequest) -> tuple[list[_Select
         if has_workspace and is_code:
             if tool_id is not None:
                 code_ids.append(tool_id)
+            code_requires_switch = code_requires_switch or item.require_personal_switch
             continue
         kept.append(item)
-    return kept, code_ids
+    return kept, code_ids, code_requires_switch
 
 
 async def assemble_tools(request: ToolAssemblyRequest) -> ToolAssembly:
@@ -367,7 +372,10 @@ async def assemble_tools(request: ToolAssemblyRequest) -> ToolAssembly:
     selected, knowledge tool.
     """
     cs = _chat_service()
-    selected, code_ids = await _unified_selection(request)
+    selected, code_ids, code_requires_switch = await _unified_selection(request)
+    # AC-35 exempts only the deep-research workspace interpreter from the
+    # personal switch. A daily run that pins it keeps the pin's check (AC-41).
+    code_requires_switch = code_requires_switch and request.app_type != ApplicationTypeEnum.LINSIGHT
     wrap = {
         "citation_collector": request.citation_collector,
         "image_registry": request.image_registry,
@@ -396,6 +404,7 @@ async def assemble_tools(request: ToolAssemblyRequest) -> ToolAssembly:
                 request.file_dir,
                 user_id=request.user_id,
                 session_version_id=request.session_version_id,
+                require_personal_switch=code_requires_switch,
             )
             # The workspace is where this interpreter's files go; the per-turn
             # deliverable collection of daily chat does not apply.

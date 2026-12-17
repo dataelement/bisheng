@@ -2512,7 +2512,12 @@ class LinsightWorkbenchImpl:
 
     @classmethod
     async def _init_bisheng_code_tool(
-        cls, selected_tool_ids: list[int], file_dir: str, user_id: int, session_version_id: str | None = None
+        cls,
+        selected_tool_ids: list[int],
+        file_dir: str,
+        user_id: int,
+        session_version_id: str | None = None,
+        require_personal_switch: bool = False,
     ) -> list[BaseTool]:
         """Bind the task's implicit execution capability through tool-use authorization.
 
@@ -2568,8 +2573,9 @@ class LinsightWorkbenchImpl:
             app_name=ApplicationTypeEnum.LINSIGHT.value,
             app_type=ApplicationTypeEnum.LINSIGHT,
             user_id=user_id,
-            # AC-35: deep-research infrastructure; use permission only, not the personal switch.
-            require_personal_switch=False,
+            # AC-35: deep research checks use permission only. A daily run that
+            # pins the interpreter passes True, so each call checks the switch (AC-41).
+            require_personal_switch=require_personal_switch,
         )
         return [tools]
 

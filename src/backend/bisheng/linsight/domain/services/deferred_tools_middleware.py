@@ -48,6 +48,8 @@ LOADED_KEY = "deferred_tools_loaded"
 PLAN_KEY = "deferred_tools_plan"
 # AC-50: per agent and run, through search_tools and implicit loads. Skill dependencies do not count.
 LOAD_LIMIT = 20
+# Steps whose in-flight loads are remembered; older steps are already merged into the state.
+_RESERVED_STEPS = 64
 
 SEARCH_TOOLS_PROMPT_LINE_ZH = (
     "- search_tools(query, top_k)：按用途查找本次还没加载的其它可用工具，"
@@ -140,6 +142,11 @@ class DeferredToolsMiddleware(AgentMiddleware):
         self._tools: dict[int, Any] = {}
         self._failed: dict[int, str] = {}
         self._locks: dict[int, asyncio.Lock] = {}
+        # AC-50: ids that parallel calls of one model step are loading. ToolNode
+        # gives each call the state from before the step, so a call cannot see
+        # what its siblings load. Keyed by the step's tool-call ids, because one
+        # subagent instance serves several researcher runs at once.
+        self._reserved: dict[tuple[str, ...], set[int]] = {}
         self.tools = [_search_tools_schema] if pool.searchable else []
 
     @property
@@ -163,6 +170,26 @@ class DeferredToolsMiddleware(AgentMiddleware):
     def _counted(self, ids) -> int:
         """Loads that count toward the limit: searchable tools that no skill depends on."""
         return sum(1 for i in ids if i in self._searchable_ids and i not in self._skill_dep_ids)
+
+    def _step_reserved(self, request) -> set[int]:
+        """The ids this call's model step is loading, shared by its parallel calls.
+
+        The code between two awaits runs without interruption, so reading and
+        updating this set needs no lock.
+        """
+        call_id = (request.tool_call or {}).get("id") or ""
+        messages = request.state.get("messages", []) if isinstance(request.state, dict) else []
+        key: tuple[str, ...] = (call_id,)
+        for message in reversed(messages):
+            ids = tuple(c.get("id") or "" for c in (getattr(message, "tool_calls", None) or []))
+            if call_id in ids:
+                key = ids
+                break
+        if key not in self._reserved:
+            while len(self._reserved) >= _RESERVED_STEPS:
+                self._reserved.pop(next(iter(self._reserved)))
+            self._reserved[key] = set()
+        return self._reserved[key]
 
     # ---------------------------------------------------------- initialising
     async def _init(self, entry: PoolEntry) -> tuple[Any | None, str | None]:
@@ -225,8 +252,11 @@ class DeferredToolsMiddleware(AgentMiddleware):
             self._index = ToolSearchIndex(self._pool.searchable)
         hits = self._index.search(query, args.get("top_k", MAX_RESULTS))
         already = [e for e in hits if e.tool_id in loaded]
-        fresh = [e for e in hits if e.tool_id not in loaded]
-        room = LOAD_LIMIT - self._counted(loaded)
+        reserved = self._step_reserved(request)
+        # A tool a parallel call of this step already loads takes no new room.
+        sibling = [e for e in hits if e.tool_id not in loaded and e.tool_id in reserved]
+        fresh = [e for e in hits if e.tool_id not in loaded and e.tool_id not in reserved]
+        room = LOAD_LIMIT - self._counted(set(loaded) | reserved)
         lines: list[str] = []
         if fresh and room <= 0:
             lines.append(
@@ -236,9 +266,12 @@ class DeferredToolsMiddleware(AgentMiddleware):
         elif len(fresh) > room:
             fresh = fresh[:room]
             lines.append(f"本次运行最多按需加载 {LOAD_LIMIT} 个工具，这次只加载了其中 {room} 个。")
+        reserved.update(e.tool_id for e in fresh)
+        fresh = [*sibling, *fresh]
         results = await asyncio.gather(*(self._init(e) for e in fresh))
         ok = [e for e, (built, _) in zip(fresh, results, strict=True) if built is not None]
         failed = [(e, err) for e, (built, err) in zip(fresh, results, strict=True) if built is None]
+        reserved.difference_update(e.tool_id for e, _ in failed)
         new_ids = [e.tool_id for e in ok]
         if ok or already:
             lines.insert(0, "已加载以下工具，可以直接调用：")
@@ -255,16 +288,22 @@ class DeferredToolsMiddleware(AgentMiddleware):
         call = request.tool_call
         loaded = self._loaded(request.state)
         is_new = entry.tool_id not in loaded
-        if is_new and entry.tool_id in self._searchable_ids and entry.tool_id not in self._skill_dep_ids:
-            if self._counted(loaded) >= LOAD_LIMIT:
+        reserved = self._step_reserved(request)
+        reserving = False
+        if is_new and entry.tool_id not in reserved and self._counted([entry.tool_id]):
+            if self._counted(set(loaded) | reserved) >= LOAD_LIMIT:
                 return ToolMessage(
                     content=f"本次运行已按需加载 {LOAD_LIMIT} 个工具，已达上限，不能再加载 {entry.tool_key}。",
                     tool_call_id=call.get("id") or "",
                     name=call.get("name") or "",
                     status="error",
                 )
+            reserved.add(entry.tool_id)
+            reserving = True
         built, err = await self._init(entry)
         if built is None:
+            if reserving:
+                reserved.discard(entry.tool_id)
             return ToolMessage(
                 content=f"工具 {entry.tool_key} 加载失败：{err}",
                 tool_call_id=call.get("id") or "",
