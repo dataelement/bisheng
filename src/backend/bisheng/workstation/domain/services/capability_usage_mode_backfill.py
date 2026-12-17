@@ -182,6 +182,27 @@ def legacy_entries(value: str | None) -> tuple[str, list[dict]]:
     return "list", entries
 
 
+async def alegacy_auto_tool_refs() -> tuple[set[int], set[str]]:
+    """``(tool ids, tool keys)`` that the current tenant's pre-F006 config set to auto-enabled.
+
+    An inherited config carries root ids, so only keys count there (as in the old projection)."""
+    from bisheng.workstation.domain.services.workstation_service import WorkStationService
+
+    value, inherited, _, _ = await WorkStationService._aresolve_tenant_config(ConfigKeyEnum.WORKSTATION)
+    _, entries = legacy_entries(value)
+    ids: set[int] = set()
+    keys: set[str] = set()
+    for entry in entries:
+        if entry["mode"] != "auto":
+            continue
+        for tool_id, tool_key in entry["refs"]:
+            if tool_key:
+                keys.add(tool_key)
+            elif tool_id and not inherited:
+                ids.add(int(tool_id))
+    return ids, keys
+
+
 @dataclass
 class TenantPlan:
     tenant_id: int

@@ -658,3 +658,38 @@ def test_every_tenant_creation_path_marks_the_tenant_fresh_before_copying_tools(
     for name in creation:
         text = callers[name]
         assert text.index("mark_tenant_usage_modes_fresh(") < text.index("acopy_root_builtin_tools_to_tenant(")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("value", "inherited", "expected"),
+    [
+        (None, False, (set(), set())),
+        (
+            json.dumps(
+                {
+                    "tools": [
+                        {"id": 6, "auto_enabled": True, "children": [{"id": 6, "tool_key": "bisheng_code_interpreter"}]}
+                    ]
+                }
+            ),
+            False,
+            (set(), {"bisheng_code_interpreter"}),
+        ),
+        (json.dumps({"tools": [{"id": 3, "auto_enabled": True, "children": [{"id": 31}]}]}), False, ({31}, set())),
+        (json.dumps({"tools": [{"id": 3, "auto_enabled": True, "children": [{"id": 31}]}]}), True, (set(), set())),
+        (
+            json.dumps({"tools": [{"id": 3, "default_checked": True, "children": [{"id": 31, "tool_key": "x"}]}]}),
+            False,
+            (set(), set()),
+        ),
+    ],
+)
+async def test_legacy_auto_tool_refs(monkeypatch, value, inherited, expected):
+    from bisheng.workstation.domain.services import capability_usage_mode_backfill as backfill
+    from bisheng.workstation.domain.services.workstation_service import WorkStationService
+
+    monkeypatch.setattr(
+        WorkStationService, "_aresolve_tenant_config", AsyncMock(return_value=(value, inherited, None, None))
+    )
+    assert await backfill.alegacy_auto_tool_refs() == expected

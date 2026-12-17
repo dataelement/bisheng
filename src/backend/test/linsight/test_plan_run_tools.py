@@ -63,6 +63,11 @@ def state(monkeypatch):
 
     monkeypatch.setattr(tool_assembly, "_visible_groups", visible)
     monkeypatch.setattr(tool_assembly, "_opened_state", opened_state)
+
+    async def legacy_auto():
+        return data.get("legacy_ids", set()), data.get("legacy_keys", set())
+
+    monkeypatch.setattr(tool_assembly, "_legacy_auto_refs", legacy_auto)
     return data
 
 
@@ -254,3 +259,25 @@ async def test_the_number_of_lookups_does_not_grow_with_the_tools(state):
         plan = await plan_run_tools(USER, channel="workbench")
         assert len(plan.searchable) == count
         assert (state["visible_calls"], state["state_calls"]) == (1, 1)
+
+
+@pytest.mark.asyncio
+async def test_before_phase_a_old_auto_tools_stay_pinned_without_the_switch_check(state):
+    # Columns still 0 (phase A not run); the old config had weather auto-enabled.
+    state["migrated"] = False
+    state["legacy_keys"] = {"weather"}
+    state["explicit"] = {31: False}
+    plan = await plan_run_tools(USER, channel="workbench")
+    assert PinnedTool(31, False, "weather") in plan.pinned
+    assert 31 not in _ids(plan.searchable)
+
+
+@pytest.mark.asyncio
+async def test_groups_still_being_created_are_left_out(state):
+    pending = _group(8, [_tool(81, "mcp_pending_x1", preset=2, group_id=8)], default=1)
+    pending.is_preset = 2
+    pending.creation_state = "CREATING"
+    state["groups"] = [*GROUPS, pending]
+    plan = await plan_run_tools(USER, channel="workbench")
+    assert 81 not in _ids(plan.searchable)
+    assert 81 not in [p.tool_id for p in plan.pinned]

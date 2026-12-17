@@ -518,6 +518,22 @@ async def _visible_groups(login_user: Any) -> list:
     return await ToolServices(login_user=login_user).get_tool_list(action="visible")
 
 
+async def _legacy_auto_refs() -> tuple[set[int], set[str]]:
+    """Auto-enabled tools of the pre-F006 workstation config, until phase A writes the columns.
+
+    Without this an upgraded tenant loses its auto-enabled tools (e.g. the code interpreter) between
+    the deploy and phase A, and for good if phase A fails (design decision 3)."""
+    from bisheng.core.context.tenant import get_current_tenant_id
+    from bisheng.workstation.domain.services.capability_usage_mode_backfill import (
+        alegacy_auto_tool_refs,
+        read_marker_phase,
+    )
+
+    if await read_marker_phase(get_current_tenant_id()) is not None:
+        return set(), set()
+    return await alegacy_auto_tool_refs()
+
+
 async def _opened_state(user_id: int) -> tuple[dict[int, bool], bool]:
     from bisheng.core.context.tenant import get_current_tenant_id
     from bisheng.tool.domain.services.user_availability import UserToolAvailabilityService, ausage_modes_migrated
@@ -606,6 +622,9 @@ async def plan_run_tools(
     groups = await _visible_groups(login_user)
     tools_by_id: dict[int, tuple[Any, Any, str]] = {}
     for group in groups:
+        if getattr(group, "is_preset", 1) != 1 and getattr(group, "creation_state", "READY") != "READY":
+            # An API/MCP group still being created cannot be initialised yet (``assert_tool_ready``).
+            continue
         mode = usage_mode_of(group)
         for tool in group.children or []:
             if getattr(tool, "is_delete", 0) or tool.tool_key in (KNOWLEDGE_SEARCH_TOOL_KEY, IMAGE_VIEW_TOOL_KEY):
@@ -641,6 +660,11 @@ async def plan_run_tools(
     for tool_id, (_, _, mode) in tools_by_id.items():
         if mode == "auto":
             pin(tool_id, True)
+    legacy_ids, legacy_keys = await _legacy_auto_refs()
+    for tool_id, (tool, _, _) in tools_by_id.items():
+        if tool_id in legacy_ids or tool.tool_key in legacy_keys:
+            # Pre-F006 auto-enabled tools ignored the personal switch (F005 AC-23).
+            pin(tool_id, False)
     for tool_id in selected_ids:
         if tool_id in opened:
             pin(tool_id, True)
