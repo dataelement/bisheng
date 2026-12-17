@@ -11,6 +11,7 @@ from bisheng.common.errcode.base import BaseErrorCode
 from bisheng.common.errcode.open_api import ServiceAccountOperationForbiddenError
 from bisheng.common.errcode.permission import InvalidCatalogActionError, PermissionDeniedError
 from bisheng.common.schemas.api import UnifiedResponseModel, resp_200
+from bisheng.core.context.tenant import DEFAULT_TENANT_ID, get_current_tenant_id
 from bisheng.permission.api.actors import permission_actor
 from bisheng.permission.api.dependencies import (
     PermissionResourceNormalizerPort,
@@ -133,8 +134,13 @@ async def get_my_resource_permissions(
             allowed_actions = allowed.get(resource_id, frozenset())
             if "visible" not in allowed_actions:
                 raise PermissionDeniedError()
-            # Resource-level restrictions still apply to actions granted by an admin shortcut.
             registry = await get_f048_resource_registry()
+            target = await registry.resolve(
+                resource_type=resource_type, resource_id=resource_id, actor=actor, action="visible"
+            )
+            if target.tenant_id != (get_current_tenant_id() or DEFAULT_TENANT_ID):
+                raise PermissionDeniedError()
+            # Resource-level restrictions still apply to actions granted by an admin shortcut.
             result = []
             for action in dict.fromkeys(actions):
                 if action in allowed_actions:

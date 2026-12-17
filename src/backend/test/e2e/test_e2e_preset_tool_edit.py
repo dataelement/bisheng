@@ -77,6 +77,18 @@ async def api(monkeypatch):
                     is_preset=1,
                 )
             )
+        db.add(GptsToolsType(id=203, name="historical API tool", tenant_id=68, user_id=42, is_preset=0))
+        db.add(
+            GptsTools(
+                id=203,
+                type=203,
+                name="historical child",
+                tool_key="web_search",
+                tenant_id=68,
+                is_preset=0,
+                extra=json.dumps({"custom": {"label": "internal-only"}, "method": "GET"}),
+            )
+        )
         await db.commit()
 
     runtime, catalog, _, _, fga, _, _ = _service()
@@ -176,3 +188,19 @@ async def test_only_current_tool_actions_are_returned_after_revocation(api):
     fga.allow_manage_permission = True
     assert assert_resp_200(await client.get(path, params=params)) == {"actions": ["manage_permission"]}
     assert_resp_error(await client.get("/api/v1/tool/201/edit-detail"), 403)
+
+
+async def test_tool_details_and_menu_use_current_tenant_even_for_global_admin(api, monkeypatch):
+    client, _ = api
+    actor = PermissionActor(user_id=42, current_tenant_id=68, super_admin=True)
+    monkeypatch.setattr(business_authorization, "resolve_permission_actor", AsyncMock(return_value=actor))
+    monkeypatch.setattr(grant, "permission_actor", AsyncMock(return_value=actor))
+    path = "/api/v1/permissions/resources/tool/202/my-permissions"
+    assert_resp_error(await client.get(path, params={"actions": "edit"}), 19000)
+    assert_resp_error(await client.get("/api/v1/tool/202/edit-detail"), 403)
+
+
+async def test_edit_detail_keeps_historical_child_projection(api):
+    client, _ = api
+    detail = assert_resp_200(await client.get("/api/v1/tool/203/edit-detail"))
+    assert json.loads(detail["children"][0]["extra"]) == {"method": "GET"}

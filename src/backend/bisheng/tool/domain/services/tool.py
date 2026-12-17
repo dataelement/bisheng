@@ -286,11 +286,14 @@ class ToolServices(BaseModel):
         row = await GptsToolsDao.aget_one_tool_type(tool_type_id)
         if row is None or row.is_delete:
             raise NotFoundError()
+        if row.tenant_id != (get_current_tenant_id() or DEFAULT_TENANT_ID):
+            raise UnAuthorizedError()
         detail = GptsToolsTypeRead.model_validate(row)
         detail.children = list(await GptsToolsDao.aget_list_by_type([tool_type_id]))
-        if row.is_preset == ToolPresetType.PRESET.value:
-            keys = (await GptsToolsDao.aget_preset_child_keys([tool_type_id], row.tenant_id)).get(tool_type_id, set())
-            detail.mask_sensitive_data(search_category="web_search" in keys, ambiguous=not keys)
+        preset = row.is_preset == ToolPresetType.PRESET.value
+        preset_keys = await GptsToolsDao.aget_preset_child_keys([tool_type_id], row.tenant_id) if preset else {}
+        keys = preset_keys.get(tool_type_id, set())
+        detail.mask_sensitive_data(search_category=preset and "web_search" in keys, ambiguous=preset and not keys)
         return tool_read_view(detail, include_configuration=True)
 
     async def add_tools(
