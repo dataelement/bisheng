@@ -11,7 +11,7 @@ import { Loader2 } from 'lucide-react';
 import { Outlined } from 'bisheng-icons';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { getSelectableSkills } from '~/api/linsight';
+import { getSelectableSkills, pickerSkills } from '~/api/linsight';
 import { DropdownMenuItem } from '~/components/ui';
 import { ComposerMenuText } from '~/components/ui/ComposerMenuText';
 import { SearchInput, StateView } from '@bisheng/ui';
@@ -110,20 +110,15 @@ function CommandSkillRow({ skill, isChecked, onToggle }: SkillRowProps) {
 export function SkillSelector({ selected, onChange, layout }: SkillSelectorProps) {
     const localize = useLocalize();
     const [keyword, setKeyword] = useState('');
-    const { data: skills = [], isFetching, isError } = useQuery({
+    // Pruning the selection belongs to the layout's useSkillPreferences.
+    const { data: rows, isFetching } = useQuery({
         queryKey: ['linsightSelectableSkills'],
         queryFn: getSelectableSkills,
         refetchOnWindowFocus: true,
         staleTime: 0,
         refetchOnReconnect: false,
     });
-
-    useEffect(() => {
-        if (isFetching || isError) return;
-        const allowed = new Set(skills.map(skill => skill.name));
-        const next = selected.filter(skill => allowed.has(skill.name));
-        if (next.length !== selected.length) onChange(next);
-    }, [skills, selected, onChange, isFetching, isError]);
+    const skills = useMemo(() => pickerSkills(rows ?? []), [rows]);
 
     const filtered = useMemo(() => {
         const kw = keyword.trim().toLowerCase();

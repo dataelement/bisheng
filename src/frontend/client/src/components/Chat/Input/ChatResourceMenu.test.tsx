@@ -42,7 +42,9 @@ jest.mock('~/api/linsight', () => ({
   getSelectableSkills: async () => [
     { name: 'research', display_name: 'Research', description: 'Look up a topic' },
     { name: 'reports', display_name: 'Reports', description: 'Summarize records '.repeat(50).trim() },
+    { name: 'drafts', display_name: 'Drafts', description: 'Recommended, not turned on', recommended: true, enabled: false },
   ],
+  pickerSkills: jest.requireActual('~/api/linsight').pickerSkills,
 }));
 
 async function openMenu() {
@@ -94,18 +96,30 @@ test('add menu owns tool toggles and retains selection after reopening', async (
   expect(upload).toHaveBeenCalledTimes(1);
 });
 
-test('legacy search toggles through its existing callback; established chat keeps resource actions', async () => {
-  const change = jest.fn();
-  const props = { value: [], onChange: jest.fn(), showKnowledgeSelection: true, showFileUpload: true };
-  const view = render(<RecoilRoot><ChatResourceMenu {...props} showWebSearch onWebSearchChange={change} /></RecoilRoot>);
+test('the tools entry stays without turned-on tools and explains where to turn them on', async () => {
+  render(<RecoilRoot><ChatResourceMenu value={[]} onChange={jest.fn()} availableTools={[]} showTools /></RecoilRoot>);
   await openMenu();
-  await openTools();
-  fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'com_tools_web_search' }));
-  expect(change).toHaveBeenCalledWith(true);
-  await reopenMenu();
-  view.rerender(<RecoilRoot><ChatResourceMenu {...props} /></RecoilRoot>);
-  expect(screen.queryByRole('menuitemcheckbox')).toBeNull();
-  await openKnowledgePage();
+  fireEvent.click(screen.getByRole('menuitem', { name: 'com_ui_tools' }));
+  expect(await screen.findByRole('status')).toHaveTextContent('dshChat.toolsEmpty');
+  expect(screen.queryByRole('searchbox')).toBeNull();
+  expect(screen.queryByRole('menuitemcheckbox', { name: 'com_tools_web_search' })).toBeNull();
+});
+
+test('a long tool menu mounts only the rows in view and finds any row by search', async () => {
+  const many = Array.from({ length: 150 }, (_, index) => ({ id: 100 + index, name: `Tool ${index}`, children: [{ id: 1000 + index, tool_key: `t${index}` }] }));
+  const height = jest.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+    return this.classList.contains('dsh-command-picker-list') ? 340 : 0;
+  });
+  try {
+    render(<RecoilRoot><ChatResourceMenu value={[]} onChange={jest.fn()} availableTools={many} showTools /></RecoilRoot>);
+    await openMenu();
+    const search = await openTools();
+    const mounted = screen.getAllByRole('menuitemcheckbox').length;
+    expect(mounted).toBeGreaterThan(0);
+    expect(mounted).toBeLessThan(40);
+    fireEvent.change(search, { target: { value: 'Tool 149' } });
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Tool 149' })).toBeInTheDocument();
+  } finally { height.mockRestore(); }
 });
 
 test('offers only the unified knowledge-space picker', async () => {
@@ -213,10 +227,8 @@ describe.each(['browser', 'Desktop'])('%s knowledge picker', (host) => {
 });
 
 function SelectedCapabilities() {
-  const [search, setSearch] = useState(false);
   const [research, setResearch] = useState(false);
-  return <ChatResourceMenu value={[]} onChange={jest.fn()} showWebSearch showResearch
-    webSearchActive={search} onWebSearchChange={setSearch}
+  return <ChatResourceMenu value={[]} onChange={jest.fn()} availableTools={tools} showTools showResearch
     researchActive={research} onResearchChange={() => setResearch((active) => !active)} />;
 }
 
@@ -224,18 +236,18 @@ test('selected tools stay in the menu while task mode keeps its own control', as
   render(<RecoilRoot><SelectedCapabilities /></RecoilRoot>);
   await openMenu();
   await openTools();
-  fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'com_tools_web_search' }));
+  fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Web search' }));
   await reopenMenu();
   fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'com_linsight_task_mode' }));
   await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
-  expect(screen.queryByRole('button', { name: 'com_tools_web_search' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Web search' })).toBeNull();
   expect(screen.getByRole('button', { name: 'com_linsight_task_mode' })).toHaveAttribute('aria-pressed', 'true');
   fireEvent.click(screen.getByRole('button', { name: 'com_linsight_task_mode' }));
   await openMenu();
   await openTools();
-  expect(screen.getByRole('menuitemcheckbox', { name: 'com_tools_web_search' })).toHaveAttribute('aria-checked', 'true');
-  fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'com_tools_web_search' }));
-  expect(screen.getByRole('menuitemcheckbox', { name: 'com_tools_web_search' })).toHaveAttribute('aria-checked', 'false');
+  expect(screen.getByRole('menuitemcheckbox', { name: 'Web search' })).toHaveAttribute('aria-checked', 'true');
+  fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Web search' }));
+  expect(screen.getByRole('menuitemcheckbox', { name: 'Web search' })).toHaveAttribute('aria-checked', 'false');
 });
 
 test('panel follows composer width after resizing and positions above attached resources', async () => {
@@ -316,6 +328,7 @@ test('skills open a search-first list and keep selected rows after Escape and re
   const search = screen.getByRole('searchbox', { name: 'com_linsight_skill_search' });
   expect(search).toHaveFocus();
   await screen.findByRole('menuitemcheckbox', { name: /Research/ });
+  expect(screen.queryByRole('menuitemcheckbox', { name: /Drafts/ })).toBeNull();
   fireEvent.change(search, { target: { value: 'reports' } });
   expect(screen.queryByRole('menuitemcheckbox', { name: /Research/ })).toBeNull();
   const reports = screen.getByRole('menuitemcheckbox', { name: /Reports/ });
@@ -426,6 +439,26 @@ test('admin defaults apply after loading without overwriting an explicit empty c
   await openMenu();
   await openTools();
   expect(screen.getByRole('menuitemcheckbox', { name: 'Web search' })).toHaveAttribute('aria-checked', 'false');
+});
+
+test('an empty catalog clears the selection, a loading one keeps it', async () => {
+  localStorage.setItem('bs:menu-test:selectedAgentTools', JSON.stringify([{ id: 1, name: 'Web search', children: [{ id: 2, tool_key: 'web_search' }] }]));
+  localStorage.setItem('bs:menu-test:agentToolDefaultsApplied', '[1]');
+  const view = render(<RecoilRoot><DefaultPreferences availableTools={tools} /></RecoilRoot>);
+  await waitFor(() => expect(JSON.parse(localStorage.getItem('bs:menu-test:selectedAgentTools')!)).toHaveLength(1));
+  view.rerender(<RecoilRoot><DefaultPreferences /></RecoilRoot>);
+  expect(JSON.parse(localStorage.getItem('bs:menu-test:selectedAgentTools')!)).toHaveLength(1);
+  view.rerender(<RecoilRoot><DefaultPreferences availableTools={[]} /></RecoilRoot>);
+  await waitFor(() => expect(localStorage.getItem('bs:menu-test:selectedAgentTools')).toBe('[]'));
+});
+
+test('a group that becomes a default mid-session is preselected on the next catalog change', async () => {
+  const plain = [{ ...tools[0], default_checked: false }];
+  localStorage.setItem('bs:menu-test:agentToolDefaultsApplied', '[]');
+  const view = render(<RecoilRoot><DefaultPreferences availableTools={plain} /></RecoilRoot>);
+  await waitFor(() => expect(localStorage.getItem('bs:menu-test:selectedAgentTools')).toBe('[]'));
+  view.rerender(<RecoilRoot><DefaultPreferences availableTools={[{ ...tools[0], default_checked: true }]} /></RecoilRoot>);
+  await waitFor(() => expect(JSON.parse(localStorage.getItem('bs:menu-test:selectedAgentTools')!)).toHaveLength(1));
 });
 
 test('saved choices drop children removed from the configured tool group', async () => {

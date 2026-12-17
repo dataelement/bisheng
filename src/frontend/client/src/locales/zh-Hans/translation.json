@@ -2888,7 +2888,6 @@
   "com_skill_center_detail_source": "源码",
   "com_skill_center_detail_readonly": "附属文件只读，更新需重新上传整包",
   "com_skill_center_detail_id": "ID: {{name}}",
-  "com_skill_center_status_enabled": "已启用",
   "com_skill_center_file_loading": "正在读取文件…",
   "com_skill_center_file_failed": "无法读取该文件。",
   "com_skill_center_file_empty": "这个文件是空的。",
@@ -2903,7 +2902,6 @@
   "com_skill_center_file": "上传文件",
   "com_skill_center_shadowed": "已被同名个人 Skill 覆盖",
   "com_skill_recommended": "推荐技能",
-  "com_skill_center_enabled_setting": "启用技能",
   "com_skill_center_instructions": "查看技能说明",
   "com_skill_center_platform_note": "该技能由企业提供并维护，系统可按任务需要自动调用。",
   "com_skill_center_saved": "已保存到我的技能。",
@@ -2937,7 +2935,6 @@
   "com_skill_center_group_platform": "企业提供",
   "com_skill_center_from_me": "来自我",
   "com_skill_center_from_platform": "来自企业",
-  "com_skill_center_disabled_tag": "已停用",
   "com_skill_center_sort": "排序",
   "com_skill_center_sort_recent": "最近更新",
   "com_skill_center_sort_name": "按名称",
@@ -3003,7 +3000,6 @@
     "loadMoreKnowledge": "加载更多",
     "uploadDescription": "添加本地文件到当前对话",
     "knowledgeDescription": "选择参与上下文的知识空间",
-    "searchDescription": "检索互联网中的实时信息",
     "taskDescription": "开启深度研究，执行多步任务",
     "knowledgeColumn": "知识空间",
     "modifiedColumn": "修改时间",
@@ -3050,7 +3046,8 @@
         "urban-cooling": "研究城市降温措施"
       },
       "unavailable": "暂时无法填入，请确认输入框可编辑后重试。"
-    }
+    },
+    "toolsEmpty": "在「工具与技能」页打开工具后，可以在这里勾选"
   },
   "chat.sidebar.title": "聊天",
   "chat.sidebar.newConversation": "新会话",
@@ -3091,7 +3088,6 @@
   },
   "com_capability_center": {
     "tool": "工具",
-    "tool_enabled_setting": "启用工具",
     "availability_failed": "保存失败，请重试。",
     "web_search_setting": "启用联网搜索",
     "eyebrow": "BISHENG · 企业能力",
@@ -3143,7 +3139,13 @@
     "footer": "企业统一配置 · 用户按任务选择 · 调用过程可审计。订单和库存示例使用演示数据。",
     "scenario_time": "当前时间",
     "scenario_order": "订单查询",
-    "scenario_inventory": "库存查询"
+    "scenario_inventory": "库存查询",
+    "allow_in_chat": "允许在对话中选用",
+    "default_on": "默认开启",
+    "caption_tool": "打开后，工具会出现在对话输入框的工具菜单里，可以勾选使用。没有勾选的已打开工具，AI 会在需要时自行查找使用；联网搜索和代码执行器需要勾选才会使用。",
+    "caption_skill": "打开的技能，AI 会在需要时使用；在对话输入框里勾选的技能会被优先使用。关闭后，AI 不会使用它。",
+    "caption_all": "打开的工具和技能可以在对话输入框里勾选。没有勾选的已打开项，AI 也会在需要时使用（联网搜索和代码执行器除外）；关闭后，AI 不会使用。",
+    "migrating": "工具与技能的升级还没有完成，开关暂时按升级前的状态显示。"
   },
   "com_builtin_skills": {
     "bisheng-docx": {
@@ -3300,5 +3302,8 @@
     "retry": "重试",
     "loading": "正在恢复登录状态…"
   },
-  "com_notifications_action_request_market_import": "提交了「{{target}}」的企业插件 / 工作台导入申请"
+  "com_notifications_action_request_market_import": "提交了「{{target}}」的企业插件 / 工作台导入申请",
+  "com_skill_recommended_enabled": "已允许在对话中选用「{{0}}」",
+  "com_skill_recommended_enable_failed": "没能打开这个技能，请重试",
+  "com_tools_search_tools": "查找工具"
 }

@@ -2959,7 +2959,6 @@
   "com_skill_center_detail_source": "Source",
   "com_skill_center_detail_readonly": "This extra file is read-only. Upload the whole package to update it.",
   "com_skill_center_detail_id": "ID: {{name}}",
-  "com_skill_center_status_enabled": "Enabled",
   "com_skill_center_file_loading": "Reading the file…",
   "com_skill_center_file_failed": "This file could not be opened.",
   "com_skill_center_file_empty": "This file is empty.",
@@ -2974,7 +2973,6 @@
   "com_skill_center_file": "Uploaded file",
   "com_skill_center_shadowed": "Overridden by a personal skill with the same name",
   "com_skill_recommended": "Recommended skills",
-  "com_skill_center_enabled_setting": "Enable skill",
   "com_skill_center_instructions": "View instructions",
   "com_skill_center_platform_note": "This skill is provided and maintained by your organization and can be used automatically when a task needs it.",
   "com_skill_center_saved": "Saved to your skills.",
@@ -3008,7 +3006,6 @@
   "com_skill_center_group_platform": "Provided by your organization",
   "com_skill_center_from_me": "by you",
   "com_skill_center_from_platform": "from your organization",
-  "com_skill_center_disabled_tag": "Disabled",
   "com_skill_center_sort": "Sort",
   "com_skill_center_sort_recent": "Recently updated",
   "com_skill_center_sort_name": "Name",
@@ -3074,7 +3071,6 @@
     "loadMoreKnowledge": "Load more",
     "uploadDescription": "Add local files to this conversation",
     "knowledgeDescription": "Choose knowledge spaces for context",
-    "searchDescription": "Search the web for current information",
     "taskDescription": "Turn on deep research for multi-step work",
     "knowledgeColumn": "Knowledge space",
     "modifiedColumn": "Modified",
@@ -3121,7 +3117,8 @@
         "urban-cooling": "Research urban cooling measures"
       },
       "unavailable": "The prompt could not be added. Make sure the composer is editable and try again."
-    }
+    },
+    "toolsEmpty": "Turn on tools on the Tools & skills page to select them here"
   },
   "chat.sidebar.title": "Chat",
   "chat.sidebar.newConversation": "New conversation",
@@ -3162,7 +3159,6 @@
   },
   "com_capability_center": {
     "tool": "Tools",
-    "tool_enabled_setting": "Enable tool",
     "availability_failed": "Could not save. Try again.",
     "web_search_setting": "Enable web search",
     "eyebrow": "BISHENG · Enterprise capabilities",
@@ -3214,7 +3210,13 @@
     "footer": "Configured by your organization · Selected per task · Audited execution. Orders and inventory use demo data.",
     "scenario_time": "Current time",
     "scenario_order": "Order lookup",
-    "scenario_inventory": "Inventory lookup"
+    "scenario_inventory": "Inventory lookup",
+    "allow_in_chat": "Allow in chat",
+    "default_on": "On by default",
+    "caption_tool": "Turned-on tools appear in the tools menu of the chat box, where you can select them. AI can also find and use turned-on tools that you did not select when it needs them. Web search and the code executor are used only when you select them.",
+    "caption_skill": "AI uses turned-on skills when it needs them, and uses the skills you select in the chat box first. AI does not use a skill that is turned off.",
+    "caption_all": "You can select turned-on tools and skills in the chat box. AI can also use turned-on items that you did not select when it needs them, except web search and the code executor. AI does not use items that are turned off.",
+    "migrating": "The tools and skills upgrade is not finished yet. Switches show their state from before the upgrade for now."
   },
   "com_builtin_skills": {
     "bisheng-docx": {
@@ -3371,5 +3373,8 @@
     "retry": "Retry",
     "loading": "Restoring your session…"
   },
-  "com_notifications_action_request_market_import": "submitted an import request for '{{target}}' (enterprise plugin / workbench)"
+  "com_notifications_action_request_market_import": "submitted an import request for '{{target}}' (enterprise plugin / workbench)",
+  "com_skill_recommended_enabled": "\"{{0}}\" is now allowed in chat",
+  "com_skill_recommended_enable_failed": "Could not turn on this skill. Try again.",
+  "com_tools_search_tools": "Find tools"
 }

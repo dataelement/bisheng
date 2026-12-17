@@ -36,7 +36,7 @@ jest.mock('recoil', () => ({
     key === 'task' ? false : key === 'model' ? { id: 1, name: 'Alpha' } : '',
   ),
 }));
-jest.mock('~/store', () => ({ __esModule: true, default: { chatModel: 'model', searchType: 'search', selectedAgentTools: 'tools' } }));
+jest.mock('~/store', () => ({ __esModule: true, default: { chatModel: 'model', selectedAgentTools: 'tools' } }));
 jest.mock('~/store/linsight', () => ({
   taskModeState: 'task',
   taskModeSkillsState: () => 'skills',

@@ -7,7 +7,6 @@ export type PreparedMobileHostSend = {
   text: string;
   files: Array<Record<string, unknown>>;
   taskMode: boolean;
-  searchEnabled: boolean;
   model?: { id: number; name: string };
   tools: SelectedAgentTool[];
   knowledge: SelectedOrgKb[];
@@ -95,7 +94,6 @@ export function prepareMobileHostSend(draft: unknown): PreparedMobileHostSend {
     text: textOf(data.text),
     files: recordList(data.files),
     taskMode: data.taskMode === true,
-    searchEnabled: data.searchEnabled === true,
     ...(modelId != null && modelId > 0 ? { model: { id: modelId, name: "" } } : {}),
     tools,
     knowledge,
