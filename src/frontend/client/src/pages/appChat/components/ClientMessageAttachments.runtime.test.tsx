@@ -85,3 +85,23 @@ it('offers PPTX download without passing the original to the PDF reader', async 
     expect(click.mock.instances[0]).toMatchObject({ href: 'blob:authorized', download: presentation.name });
     click.mockRestore();
 });
+
+it.each(['doc', 'ppt', 'PPTX', 'wps', 'dps', 'et'])('downloads a user-uploaded %s directly', async extension => {
+    const upload = { ...file, name: `upload.${extension}` };
+    (getAssistantRuntimeFile as jest.Mock).mockResolvedValue({ file_id: upload.id, file_name: upload.name, file_url: upload.url });
+    const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    render(<ClientMessageAttachments message={{ ...message, kind: 'user', files: [upload] }} conversationId="assistant" userUpload />);
+    fireEvent.click(screen.getByRole('button', { name: /attachment_download_original/ }));
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+    expect(click.mock.instances[0]).toMatchObject({ href: 'blob:authorized', download: upload.name });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(getAssistantRuntimeFileContent).toHaveBeenCalledWith(upload.id, expect.any(AbortSignal));
+    click.mockRestore();
+});
+
+it('opens the preview for a supported user upload', async () => {
+    (getAssistantRuntimeFile as jest.Mock).mockResolvedValue({ file_id: file.id, file_name: file.name, file_url: file.url });
+    render(<ClientMessageAttachments message={{ ...message, kind: 'user' }} conversationId="assistant" userUpload />);
+    fireEvent.click(screen.getByRole('button', { name: /file_preview/ }));
+    expect(await screen.findByTestId('reader')).toHaveTextContent('blob:authorized');
+});

@@ -1,4 +1,4 @@
-import { AttachmentPreviewUnavailable, ConversationAttachments, isAttachmentPreviewUnavailable, useAttachmentObjectUrls } from '@bisheng/chat';
+import { AttachmentPreviewUnavailable, canPreviewUploadedAttachment, ConversationAttachments, isAttachmentPreviewUnavailable, useAttachmentObjectUrls } from '@bisheng/chat';
 import type { ChatAttachment } from '@bisheng/chat/core';
 import { ExcelPreview } from '@bisheng/file-viewers';
 import { Modal } from '@bisheng/ui';
@@ -20,7 +20,7 @@ async function currentFile(file: ChatAttachment): Promise<ChatAttachment> {
     return { ...file, name: metadata.file_name, url: metadata.file_url, contentHash: metadata.content_hash, warning: metadata.warning || undefined };
 }
 
-export function AssistantRuntimeAttachments({ files }: { files: ChatAttachment[] }) {
+export function AssistantRuntimeAttachments({ files, userUpload = false }: { files: ChatAttachment[]; userUpload?: boolean }) {
     const { t } = useTranslation(['bs', 'shared']);
     const warningLabel = (warning: string) => warning === 'format_mismatch' ? t('shared:app_chat.attachment_format_warning') : warning;
     const downloadLabel = t('shared:app_chat.attachment_download_original');
@@ -30,12 +30,14 @@ export function AssistantRuntimeAttachments({ files }: { files: ChatAttachment[]
     const [preview, setPreview] = useState<ChatAttachment | null>(null);
     const getObjectUrl = useAttachmentObjectUrls((file, signal) => getAssistantRuntimeFileContent(file.id!, signal));
     const getImageUrl = useCallback(async (file: ChatAttachment) => isRuntimeFile(file) ? getObjectUrl(await currentFile(file)) : file.url, [getObjectUrl]);
+    const downloadRuntimeFile = async (file: ChatAttachment) => {
+        const url = await getObjectUrl(file);
+        const link = document.createElement('a'); link.href = url; link.download = file.name; link.click();
+    };
     const handleDownload = async (file: ChatAttachment) => {
         if (!isRuntimeFile(file)) return downloadFile(checkSassUrl(file.url), file.name);
         try {
-            const fresh = await currentFile(file);
-            const url = await getObjectUrl(fresh);
-            const link = document.createElement('a'); link.href = url; link.download = fresh.name; link.click();
+            await downloadRuntimeFile(await currentFile(file));
         } catch (error) { if (!(error instanceof DOMException && error.name === 'AbortError')) showApiError(error); }
     };
     const latestFiles = useRef(files);
@@ -51,10 +53,20 @@ export function AssistantRuntimeAttachments({ files }: { files: ChatAttachment[]
         return () => { active = false; };
     }, [signature]);
     const handlePreview = async (file: ChatAttachment) => {
-        if (!isRuntimeFile(file)) { downloadFile(checkSassUrl(file.url), file.name); return; }
+        if (!isRuntimeFile(file)) {
+            if (userUpload) {
+                setZoomLevel(100);
+                setPreview({ ...file, url: checkSassUrl(file.url) });
+            } else void handleDownload(file);
+            return;
+        }
         try {
             const fresh = await currentFile(file);
             setCurrent(previous => previous.map(item => item.id === fresh.id ? fresh : item));
+            if (userUpload && !canPreviewUploadedAttachment(fresh)) {
+                await downloadRuntimeFile(fresh);
+                return;
+            }
             setZoomLevel(100);
             setPreview(isAttachmentPreviewUnavailable(fresh) ? fresh : { ...fresh, url: await getObjectUrl(fresh) });
         } catch (error) { if (!(error instanceof DOMException && error.name === 'AbortError')) showApiError(error); }
@@ -71,6 +83,7 @@ export function AssistantRuntimeAttachments({ files }: { files: ChatAttachment[]
     else content = <p className="text-body text-text-3">{unsupportedNotice}</p>;
     return <>
         <ConversationAttachments files={current} services={{ resolveUrl: checkSassUrl, getImageUrl, onPreview: handlePreview,
+            canPreview: userUpload ? canPreviewUploadedAttachment : undefined,
             onDownload: handleDownload, warningLabel,
             labels: { download: downloadLabel, unavailable: t('shared:app_chat.attachment_unavailable'), close: t('shared:app_chat.close'), preview: t('shared:app_chat.file_preview') } }} />
         <Modal open={Boolean(preview)} onOpenChange={open => { if (!open) setPreview(null); }}

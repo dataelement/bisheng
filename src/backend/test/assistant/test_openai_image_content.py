@@ -45,11 +45,14 @@ async def test_assistant_runtime_uses_effective_model_capability(runtime_db, run
     from bisheng.llm.domain.services.llm import LLMService
 
     agent = AssistantAgent(
-        SimpleNamespace(id=runtime_context.app_id, model_name="42", tenant_id=runtime_context.source_tenant_id, prompt=""),
+        SimpleNamespace(
+            id=runtime_context.app_id, model_name="", tenant_id=runtime_context.source_tenant_id, prompt=""
+        ),
         "",
         invoke_user_id=7,
     )
     agent.runtime_context = runtime_context
+    agent.llm = SimpleNamespace(model_id=42)
     monkeypatch.setattr(core.database, "get_async_db_session", runtime_db.sessions)
     monkeypatch.setattr(
         LLMService,
