@@ -31,9 +31,9 @@ const PROBE_WINDOW_MS = 45000
 const STATUS_UNKNOWN = 2
 
 export default function Management() {
-    const { scopes } = useKnowledgePageScope();
+    const { scopes, isLoading } = useKnowledgePageScope();
     const scope = scopes?.ordinary;
-    if (!scope) return null;
+    if (!scope) return isLoading ? <LoadingState size="page" /> : null;
     return <ManagementContent key={`${scope.identityKey}:${scope.tenantId}:${scope.managementTenantId}`} />;
 }
 
@@ -48,7 +48,7 @@ function ManagementContent() {
     const [modelId, setModelId] = useState(null)
     const [systemModel, setSystemModel] = useState(false)
     const [systemModelTab, setSystemModelTab] = useState<string | undefined>(undefined)
-    const [loading, setLoading] = useState(false)
+    const [loading, setLoading] = useState(true)
     const { refetch } = useModel()
     const canManage = canManageModelSettings(user)
     const [searchParams, setSearchParams] = useSearchParams()
@@ -165,7 +165,7 @@ function ManagementContent() {
     />
 
     return <div className="relative bg-background-login h-full px-2 py-4">
-        {loading && (
+        {loading && !data.length && (
             <div className="absolute left-0 top-0 z-10 flex h-full w-full items-center justify-center bg-[rgba(255,255,255,0.6)] dark:bg-blur-shared">
                 <LoadingState size="page" />
             </div>
@@ -184,7 +184,7 @@ function ManagementContent() {
                         {t('model.systemModelSettings')}
                     </Button>}
                     {canManage && <Button onClick={() => setModelId(-1)}>{t('model.addModel')}</Button>}
-                    <Button variant="solid" color="default" onClick={reload}>{t('model.refresh')}</Button>
+                    <Button variant="solid" color="default" loading={loading && data.length > 0} onClick={reload}>{t('model.refresh')}</Button>
                 </div>
             </div>
             <div className="h-[85%]">

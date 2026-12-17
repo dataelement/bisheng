@@ -4,7 +4,7 @@ import { asRecord, displayText } from '@bisheng/chat/core';
 import AppAvator from "@/components/bs-comp/cardComponent/avatar";
 import MessagePanne from "@/components/bs-comp/chatComponent/MessagePanne";
 import { MessageStoreProvider as AssistantMessageStoreProvider, useMessageStore } from "@/components/bs-comp/chatComponent/messageStore";
-import { LoadingIcon } from "@/components/bs-icons/loading";
+import { LoadingState } from "@/components/bs-icons/loading/LoadingState";
 
 import { Tooltip } from "@bisheng/ui";
 import { Outlined } from "bisheng-icons";
@@ -62,7 +62,7 @@ function AppChatDetailContent() {
 
     return <div className="relative h-full">
         {loading && <div className="absolute w-full h-full top-0 left-0 flex justify-center items-center z-10 bg-[rgba(255,255,255,0.6)] dark:bg-blur-shared">
-            <LoadingIcon />
+            <LoadingState size="page" />
         </div>}
         <div className="flex h-full flex-col bg-background-login px-4">
             <div className="flex shrink-0 justify-between items-center py-4">

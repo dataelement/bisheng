@@ -31,6 +31,7 @@ export default function SharePage() {
     }, [dashboard, setCurrentDashboard])
 
 
+    if (!dashboard && !isLoading) return null
     if (dashboard?.status === "draft") {
         return <div className="size-full flex flex-col items-center justify-center">
             <img src={`${__APP_ENV__.BASE_URL}/assets/dashboard/offline.png`} className="size-[400px]" alt="" />

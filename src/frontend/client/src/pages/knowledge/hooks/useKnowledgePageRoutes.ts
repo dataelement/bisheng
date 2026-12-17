@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import {
   KnowledgeSpace,
   SpaceRole,
@@ -50,6 +50,7 @@ export function useKnowledgePageRoutes({
   | "knowledgePluginGate"
   | "mineSpaces"
 >) {
+  const [failedDetailId, setFailedDetailId] = useState<string>();
   // Share route: close drawer when leaving /knowledge/share/:spaceId
   useEffect(() => {
     if (!previewSpaceId) {
@@ -59,6 +60,7 @@ export function useKnowledgePageRoutes({
 
   // Deep link to space detail: /knowledge/space/:spaceId or /knowledge/space/:spaceId/folder/:folderId
   useEffect(() => {
+    setFailedDetailId(undefined);
     if (!detailSpaceId) return;
     if (knowledgePluginGate === "loading" || knowledgePluginGate === "disabled")
       return;
@@ -90,6 +92,7 @@ export function useKnowledgePageRoutes({
         if (cancelled) return;
         // Only a space the server says is absent or closed to this caller
         // sends the user away; anything else stays put (see spaceInfoError).
+        setFailedDetailId(detailSpaceId);
         const failure = resolveSpaceInfoFailure(error);
         showToastRef.current({
           message: failure.message || localizeRef.current(failure.messageKey),
@@ -302,4 +305,5 @@ export function useKnowledgePageRoutes({
     setPreviewDrawerOpen,
     showToastRef,
   ]);
+  return Boolean(detailSpaceId && failedDetailId === detailSpaceId);
 }

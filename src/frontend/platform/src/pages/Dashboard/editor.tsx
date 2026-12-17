@@ -1,4 +1,5 @@
 "use client"
+import { LoadingState } from "@/components/bs-icons/loading/LoadingState"
 import { getDashboard } from "@/controllers/API/dashboard"
 import { useEditorDashboardStore } from "@/store/dashboardStore"
 import { useEffect } from "react"
@@ -54,7 +55,8 @@ export default function EditorPage() {
     // undo redo
     useEditorShortcuts()
 
-    if (!dashboard || isLoading || permissionsLoading || !canEdit) return null
+    if (isLoading || permissionsLoading) return <LoadingState size="page" />
+    if (!dashboard || !canEdit) return null
 
     return (
         <div className="h-screen flex flex-col">

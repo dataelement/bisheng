@@ -61,7 +61,7 @@ export function useAppCenter() {
   const [searchQuery, setSearchQuery] = useRecoilState(appSearchQueryState);
   const apps = useRecoilValue(filteredAppsSelector);
 
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [loadMoreError, setLoadMoreError] = useState(false);
@@ -96,8 +96,6 @@ export function useAppCenter() {
         setLoadingMore(false);
         setLoadError(false);
         setLoadMoreError(false);
-        appsRef.current = [];
-        setRecentApps([]);
       }
 
       try {
@@ -116,7 +114,11 @@ export function useAppCenter() {
 
         if (nextApps.length < total && (list.length === 0 || (isAppend && uniqueAddedCount === 0))) {
           if (isAppend) setLoadMoreError(true);
-          else setLoadError(true);
+          else {
+            appsRef.current = [];
+            setRecentApps([]);
+            setLoadError(true);
+          }
           setHasMore(false);
           return;
         }
@@ -268,6 +270,7 @@ export function useAppCenter() {
   return {
     apps,
     loading,
+    refreshing: loading && appsRef.current.length > 0 && apps.length > 0,
     loadingMore,
     loadError,
     loadMoreError,

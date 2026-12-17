@@ -1,3 +1,4 @@
+import { LOADING_PRESET } from "@/components/bs-icons/loading";
 import { LoadingState } from "@/components/bs-icons/loading/LoadingState";
 import { Button, Input, notification } from '@bisheng/ui';
 
@@ -38,6 +39,7 @@ interface BrandAssetUploadProps {
     options?: BrandAssetOption[];
     allowUrlOption?: boolean;
     emptyPreview?: ReactNode;
+    preview?: ReactNode;
     previewActive?: boolean;
     onChange: (asset: BrandAsset) => void;
     onPreview?: () => void;
@@ -171,6 +173,7 @@ export default function BrandAssetUpload({
     options = [],
     allowUrlOption = false,
     emptyPreview,
+    preview,
     previewActive = false,
     onChange,
     onPreview,
@@ -332,13 +335,13 @@ export default function BrandAssetUpload({
         <>
             <div className="grid grid-cols-1 gap-4 rounded-md border border-border bg-background px-4 py-3 sm:grid-cols-[112px_minmax(0,1fr)]">
             <div className="flex h-[88px] w-[112px] items-center justify-center overflow-hidden rounded border border-dashed bg-muted">
-                {previewUrl ? (
+                {preview ?? (previewUrl ? (
                     <img src={previewUrl} alt={label} className="max-h-full max-w-full object-contain" />
                 ) : emptyPreview ? (
                     emptyPreview
                 ) : (
                     <ImageIcon className="size-8 text-muted-foreground" />
-                )}
+                ))}
             </div>
             <div className="min-w-0 space-y-3">
                 <div className="flex flex-wrap items-start justify-between gap-3">
@@ -394,7 +397,7 @@ export default function BrandAssetUpload({
                                             selected={optionValue === selectedValue}
                                             deleting={deletingValue === optionValue}
                                             emptyPreview={emptyPreview}
-                                            onDelete={handleAssetDelete}
+                                            onDelete={category === "loadingIcon" && option.url === LOADING_PRESET ? undefined : handleAssetDelete}
                                         />
                                     </SelectItem>
                                 );

@@ -122,7 +122,7 @@ export function ModelRemovalDialog({
         </DialogHeader>
         <div className="min-h-0 max-h-[60vh] space-y-4 overflow-y-auto">
           {!inspection && view.pending && (
-            <LoadingState label={t("model.removalChecking")} />
+            <LoadingState branded={false} label={t("model.removalChecking")} />
           )}
           {view.error && <Alert type="error" live description={view.error} />}
           {view.dispatched && !view.pending && (

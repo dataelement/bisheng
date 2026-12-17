@@ -32,7 +32,7 @@ export function useInfiniteCursorTable<T extends object>(
     const [data, setData] = useState<T[]>([]);
     const [cursor, setCursor] = useState<string | null>(null);
     const [hasMore, setHasMore] = useState(false);
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(!param.unInitData);
     const [loaded, setLoaded] = useState(false);
 
     // requestIdRef serialises in-flight responses; only the latest wins.
@@ -66,7 +66,9 @@ export function useInfiniteCursorTable<T extends object>(
                     setLoading(false);
                     setLoaded(true);
                 })
-                .catch(() => setLoading(false));
+                .catch(() => {
+                    if (reqId === requestIdRef.current) setLoading(false);
+                });
         },
         [apiFun, pageSize, cancelLoadingWhenReload],
     );
@@ -222,7 +224,7 @@ export function useTable<T extends object>(param, apiFun) {
         keyword: "",
     });
     const [total, setTotal] = useState(0);
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(!param.unInitData);
     const [data, setData] = useState<T[]>([]);
     const [loaded, setLoaded] = useState(false);
 
@@ -233,14 +235,13 @@ export function useTable<T extends object>(param, apiFun) {
         !cancelLoadingWhenReload && setLoading(true);
         const requestId = ++requestIdRef.current
         apiFun({ ...page, ...paramRef.current }).then(res => {
-            console.log('res :>> ', res);
             if (requestId !== requestIdRef.current) return
+            setLoading(false);
             if (!("total" in res)) return console.error('该接口不支持分页，无法正常使用 useTable')
             setData(res.data);
             setTotal(res.total);
-            setLoading(false);
         }).catch(() => {
-            setLoading(false);
+            if (requestId === requestIdRef.current) setLoading(false);
         })
 
         setLoaded(true);

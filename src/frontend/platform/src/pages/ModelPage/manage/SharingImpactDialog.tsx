@@ -105,7 +105,7 @@ function SharingImpactBody({ view, onCancel, onConfirm }: SharingImpactDialogPro
           <DialogDescription>{t("model.sharingImpactDescription", { count: view.removedCount })}</DialogDescription>
         </DialogHeader>
         <div className="min-h-0 max-h-[60vh] space-y-4 overflow-y-auto">
-          {view.loading && <LoadingState label={t("model.sharingImpactChecking")} />}
+          {view.loading && <LoadingState branded={false} label={t("model.sharingImpactChecking")} />}
           {!view.loading && (!preview || !preview.check_complete) && (
             <Alert type="warning" description={t("model.sharingImpactUnavailable")} />
           )}

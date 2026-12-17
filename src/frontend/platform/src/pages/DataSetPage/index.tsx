@@ -1,3 +1,4 @@
+import { LoadingState } from "@/components/bs-icons/loading/LoadingState";
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Pagination, SearchInput, Select, Tag, toast } from '@bisheng/ui';
@@ -39,7 +40,7 @@ function DataSetContent() {
     const [importType, setImportType] = useState<TrainingDataType>('text');
     const [importOpen, setImportOpen] = useState(false);
     const [preview, setPreview] = useState<CatalogDataset>();
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(true);
     const [busy, setBusy] = useState(false);
     const [failed, setFailed] = useState(false);
     const [revision, setRevision] = useState(0);
@@ -82,7 +83,7 @@ function DataSetContent() {
                 <Select {...selectLabels} value={category} aria-label={t('finetune.datasetCategory')} className="w-40" onChange={value => { setCategory(value as DatasetCategory | 'all'); setPage(1); }} options={[{ value: 'all', label: t('finetune.allDatasetCategories') }, ...categories.map(value => ({ value, label: t(`finetune.type_${value}`) }))]} />
                 <Button disabled={busy} onClick={() => setImportOpen(true)}>{t('finetune.datasetImport')}</Button>
             </div>
-            {loading && <p role="status">{t('finetune.datasetLoading')}</p>}
+            {loading && <LoadingState size={rows.length ? "inline" : "page"} className="pointer-events-none absolute inset-0 m-auto" label={t('finetune.datasetLoading')} />}
             {failed && <div role="alert"><span>{t('finetune.datasetListFailed')}</span><Button variant="link" onClick={reload}>{t('finetune.datasetRefresh')}</Button></div>}
             <Table><TableHeader><TableRow>
                 <TableHead>{t('bs:dataset.name')}</TableHead><TableHead>{t('finetune.datasetCategory')}</TableHead><TableHead>{t('finetune.datasetOrigin')}</TableHead>

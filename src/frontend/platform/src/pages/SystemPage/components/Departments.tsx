@@ -1,4 +1,5 @@
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { departmentTreeCacheKey } from "@/components/bs-comp/department/useLazyDepartmentTree";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button, Checkbox, Tooltip, toast } from "@bisheng/ui";
 import { Outlined } from "bisheng-icons";
@@ -33,8 +34,8 @@ export default function Departments() {
   const handleTenantMounted = () => {
     // Mounting changes the business boundary. Drop both browse caches and all
     // local selection/search state before loading the directory in its new scope.
-    queryClient.removeQueries(["dept:false"]);
-    queryClient.removeQueries(["dept:true"]);
+    queryClient.removeQueries([departmentTreeCacheKey(false)]);
+    queryClient.removeQueries([departmentTreeCacheKey(true)]);
     setDirectoryRevision((revision) => revision + 1);
   };
 
@@ -322,6 +323,7 @@ function DepartmentDirectory({ onTenantMounted }: DepartmentDirectoryProps) {
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden pb-2 pl-4 pt-4">
         {selectedDept ? (
           <MemberTable
+            key={selectedDept.dept_id}
             deptId={selectedDept.dept_id}
             deptName={departmentDisplayName(
               selectedDept,
@@ -355,7 +357,7 @@ function DepartmentDirectory({ onTenantMounted }: DepartmentDirectoryProps) {
               </Button>
             }
           />
-        ) : (
+        ) : tree.initialLoading || tree.rootIds.length > 0 || tree.hasLayerError(null) ? null : (
           <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
             {t("bs:department.selectDept")}
           </div>

@@ -133,7 +133,7 @@ export function UsageUserSelect({ value, range, onChange }: UsageUserSelectProps
               </CommandItem>
             ))}
             {loading && (
-              <LoadingState size="panel" label={t("dsh.loading")} className="p-4 text-sm text-muted-foreground" />
+              <LoadingState branded={false} size="panel" label={t("dsh.loading")} className="p-4 text-sm text-muted-foreground" />
             )}
             {error && (
               <CommandItem value="retry" onSelect={() => setRevision((value) => value + 1)}>

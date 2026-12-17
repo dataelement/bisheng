@@ -85,7 +85,6 @@ vi.mock("@bisheng/ui", async () => {
     settings: "set",
     setting: "set",
     delete: "delete",
-    "knowledgeRowActions.loading": "loading",
     "knowledgeRowActions.empty": "empty",
   };
   function Dropdown({
@@ -276,7 +275,9 @@ describe.each([
 
     expect(permissionApi).toHaveBeenCalledTimes(1);
     expect(permissionApi).toHaveBeenCalledWith(resourceType, resourceId);
-    expect(document.querySelector('[data-value="loading"]')).not.toBeNull();
+    const pending = screen.getByRole("status", { name: "knowledgeRowActions.loading" });
+    expect(pending.closest("button")?.disabled).toBe(true);
+    expect(screen.queryByTestId("loading-icon")).toBeNull();
     expect(document.querySelector('[data-value="set"]')).toBeNull();
 
     request.resolve({ actions: ["visible", "edit", "manage_permission"] });

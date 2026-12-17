@@ -3,6 +3,7 @@
  * Renders messages as a tree structure with sibling paging.
  * Each node with multiple children shows SiblingSwitch for navigation.
  */
+import { LoadingIcon } from "~/components/ui/icon/Loading";
 import { ArrowDownIcon, CornerDownRightIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -360,7 +361,11 @@ export default function AiChatMessages({
     if (isLoading) {
         return (
             <div className="flex min-h-0 flex-1 items-center justify-center">
-                <div className="animate-spin rounded-full h-6 w-6 border-2 border-primary border-t-transparent" />
+                {hasMessages ? (
+                    <div className="animate-spin rounded-full h-6 w-6 border-2 border-primary border-t-transparent" />
+                ) : (
+                    <span className="bs-loading-delay"><LoadingIcon className="size-10 text-primary" /></span>
+                )}
             </div>
         );
     }

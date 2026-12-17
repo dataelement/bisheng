@@ -2,7 +2,7 @@ import { Segmented } from '@bisheng/ui';
 import { lazy, Suspense } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { MODULE_HOME_COLUMN, MODULE_HOME_PILL } from '~/components/ModuleHome';
-import { LoadingIcon } from '~/components/ui/icon/Loading';
+import { PageLoading } from "~/components/ui/icon/Loading/PageLoading";
 import { useLocalize, usePrefersMobileLayout } from '~/hooks';
 import { cn } from '~/utils';
 import bannerStyles from './SquareBanner.module.css';
@@ -82,7 +82,7 @@ export function SquarePage() {
         <Suspense
           fallback={
             <div className="flex h-full w-full items-center justify-center">
-              <LoadingIcon className="size-16 text-blue-500" />
+              <PageLoading />
             </div>
           }
         >

@@ -366,7 +366,7 @@ const ToolSelector = ({
           >
             {loadErrorContent}
             {loading ? (
-              <LoadingState size="page" className="h-full" />
+              <LoadingState branded={false} size="page" className="h-full" />
             ) : filteredTools.length > 0 ? (
               <Accordion
                 type="multiple"

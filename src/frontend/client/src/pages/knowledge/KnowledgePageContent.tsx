@@ -29,7 +29,7 @@ import {
   FROSTED_GLASS_ENABLED,
 } from "~/utils/frostedGlass";
 import { cn } from "~/utils";
-import { LoadingIcon } from "~/components/ui/icon/Loading";
+import { PageLoading } from "~/components/ui/icon/Loading/PageLoading";
 import type { KnowledgePageModel } from "./index";
 interface KnowledgePageContentProps {
   model: KnowledgePageModel;
@@ -79,6 +79,7 @@ export function KnowledgePageContent({ model }: KnowledgePageContentProps) {
     retrySpaces,
     hasNoSpace,
     fileManager,
+    detailFailed,
     fileUpload,
     handleSpaceSelect,
     handleActiveSpaceUpdate,
@@ -301,8 +302,8 @@ export function KnowledgePageContent({ model }: KnowledgePageContentProps) {
               total={fileManager.total}
               onLoadMore={fileManager.loadMore}
               hasMore={fileManager.hasMore}
-              loading={fileManager.loading}
-              loadError={fileManager.loadError}
+              loading={activeSpace.role ? fileManager.loading : !detailFailed}
+              loadError={activeSpace.role ? fileManager.loadError : detailFailed}
               loadMoreError={fileManager.loadMoreError}
               onSearch={fileManager.handleSearch}
               onFilterStatus={fileManager.setStatusFilter}
@@ -455,7 +456,7 @@ export function KnowledgePageContent({ model }: KnowledgePageContentProps) {
           <ApiRequestFailure error={spacesError} onRetry={retrySpaces} />
         ) : (
           <div className="flex flex-1 flex-col items-center justify-center py-10 text-center text-text-3">
-            <LoadingIcon className="size-20 text-primary" />
+            <PageLoading />
           </div>
         )
       ) : (

@@ -9,7 +9,7 @@ import { useOpenDeepResearchChat } from '~/components/Nav/NewChat';
 import { formatTime } from '~/utils';
 import { ExecutionFlow } from '~/components/Linsight/Execution/ExecutionFlow';
 import { useArtifactsPanel } from '~/components/Linsight/Artifacts/useArtifactsPanel';
-import { LoadingIcon } from '../ui/icon/Loading';
+import { PageLoading } from "~/components/ui/icon/Loading/PageLoading";
 import { Header } from './Header';
 
 export default function SopPage({ id = '', vid = '', shareToken = '' }) {
@@ -39,7 +39,7 @@ export default function SopPage({ id = '', vid = '', shareToken = '' }) {
         <div className='relative h-full bg-white'>
             {
                 loading && <div className='absolute z-10 size-full flex justify-center items-center bg-white/50'>
-                    <LoadingIcon className="size-20" />
+                    <PageLoading />
                 </div>
             }
             <Header

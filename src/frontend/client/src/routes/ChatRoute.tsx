@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import { useToastContext } from '~/Providers';
 import ChatView from '~/components/Chat/ChatView';
-import { Spinner } from '~/components/svg';
+import { PageLoading } from "~/components/ui/icon/Loading/PageLoading";
 import {
   useGetEndpointsQuery,
   useGetStartupConfig,
@@ -32,8 +32,8 @@ export default function ChatRoute() {
 
   if (endpointsQuery.isLoading || modelsQuery.isLoading) {
     return (
-      <div aria-live="polite" role="status">
-        <Spinner className="m-auto text-black dark:text-white" />
+      <div className="flex h-full items-center justify-center" aria-live="polite" role="status">
+        <PageLoading />
       </div>
     );
   }

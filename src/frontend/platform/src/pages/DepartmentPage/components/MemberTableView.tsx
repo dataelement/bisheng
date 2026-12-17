@@ -147,6 +147,7 @@ export function MemberTableView({ controller }: MemberTableViewProps) {
         <SharedTooltipProvider delayDuration={200}>
           <Table
             containerClassName="min-h-0 flex-1 scroll-pt-11"
+            aria-busy={loading}
             className="table-fixed"
             style={{ ...SEARCH_RESULT_HIGHLIGHT_STYLE, minWidth: TABLE_MIN_WIDTH }}
           >
@@ -182,13 +183,19 @@ export function MemberTableView({ controller }: MemberTableViewProps) {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {loading ? (
+              {loading && members.length === 0 ? (
                 <TableRow>
                   <TableCell
                     colSpan={8}
                     className="py-8 text-center text-muted-foreground"
                   >
-                    <LoadingState label={t("loading")} />
+                    <div role="status" aria-busy="true" aria-label={t("loading")} className="bs-loading-delay space-y-4">
+                      {[0, 1, 2].map(row => (
+                        <div key={row} aria-hidden="true" className="grid grid-cols-4 gap-8 motion-safe:animate-pulse">
+                          {[0, 1, 2, 3].map(col => <span key={col} className="h-4 rounded bg-muted" />)}
+                        </div>
+                      ))}
+                    </div>
                   </TableCell>
                 </TableRow>
               ) : members.length === 0 ? (
@@ -327,7 +334,7 @@ export function MemberTableView({ controller }: MemberTableViewProps) {
           </Table>
         </SharedTooltipProvider>
       <div className="mt-4 flex min-h-8 shrink-0 justify-end">
-        {!loading && (
+        {loading && members.length > 0 ? <LoadingState size="inline" label={t("loading")} /> : !loading && (
           <Pagination
             locale={paginationLocale}
             current={page}

@@ -102,8 +102,8 @@ export function useArticleList({ channel, onArticleSelect }: UseArticleListProps
     const searchQuery = useDebounce(searchKey, 500);
     const queryClient = useQueryClient();
     const { showToast } = useToastContext();
-    // Fetch channel detail for the tooltip; isLoading drives the page-level loading state
-    const { data: channelDetail, isLoading: isChannelDetailLoading } = useQuery({
+    // Channel metadata can refresh independently of the article list.
+    const { data: channelDetail } = useQuery({
         queryKey: ["channelDetail", channel.id],
         queryFn: () => getChannelDetailApi(channel.id),
         staleTime: 60_000, // Cache for 1 minute
@@ -321,7 +321,7 @@ export function useArticleList({ channel, onArticleSelect }: UseArticleListProps
         onlyUnread, selectedSources, isListScrolling,
         mobileSearchOpen,
         setMobileSearchOpen, mobileSourceFilterOpen, setMobileSourceFilterOpen,
-        searchQuery, channelDetail, isChannelDetailLoading,
+        searchQuery, channelDetail,
         canOpenChannelShare, sourceOptions, subChannels,
         loadArticles, handleArticleClick, handleSourcesChange,
         handleToggleUnread, handleMobileShare, handleListScroll,

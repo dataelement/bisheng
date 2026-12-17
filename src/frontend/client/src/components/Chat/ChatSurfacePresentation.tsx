@@ -1,3 +1,4 @@
+import { PageLoading } from "~/components/ui/icon/Loading/PageLoading";
 import { TaskWorkspacePresentation } from "./TaskWorkspacePresentation";
 import { ApiRequestFailure } from "~/components/ApiRequestFailure";
 import { createPortal } from "react-dom";
@@ -156,10 +157,10 @@ export function ChatSurfacePresentation({
                   {/* Content area: Split into Chat Main and Citation Sidebar */}
                   {loadingExistingConvo ? (
                     <div
-                      className="flex h-full items-center justify-center text-text-3"
+                      className="flex h-full flex-col items-center justify-center gap-4 text-text-3"
                       role="status"
                     >
-                      {t("dshChat.loadingConversation")}
+                      <PageLoading label={t("dshChat.loadingConversation")} />
                     </div>
                   ) : useMessagesLayout ? (
                     <div

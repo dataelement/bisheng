@@ -2,6 +2,7 @@
 import { Pagination, Button, Select } from '@bisheng/ui';
 import { useSelectLabels } from "@/components/bs-comp/formFields/useSelectLabels";
 import ColFilterUser from "@/components/bs-comp/tableComponent/ColFilterUser";
+import { Loader2 } from "lucide-react";
 import { LoadingIcon } from "@/components/bs-icons/loading";
 
 import { usePaginationLocale } from "@/hooks/usePaginationLocale";
@@ -37,8 +38,8 @@ export default function TaskApps() {
     )
 
     return <div className="h-full">
-        {loading && <div className="absolute w-full h-full top-0 left-0 flex justify-center items-center z-10 bg-[rgba(255,255,255,0.6)] dark:bg-blur-shared">
-            <LoadingIcon className="size-8" />
+        {loading && <div className="bs-loading-delay absolute w-full h-full top-0 left-0 flex justify-center items-center z-10 bg-[rgba(255,255,255,0.6)] dark:bg-blur-shared">
+            {datalist?.length ? <Loader2 className="size-4 animate-spin text-primary" /> : <LoadingIcon className="size-10" />}
         </div>}
         <div className="bg-background-login px-4 overflow-y-auto h-full pb-20">
             <div className="flex justify-between items-center py-4">

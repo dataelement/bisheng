@@ -60,7 +60,7 @@ export default function UserGroups() {
     const [total, setTotal] = useState(0)
     const [page, setPage] = useState(1)
     const [keyword, setKeyword] = useState("")
-    const [loading, setLoading] = useState(false)
+    const [loading, setLoading] = useState(true)
     const [userGroup, setUserGroup] = useState<UserGroupV2 | Record<string, never> | null>(null)
     const tempRef = useRef<UserGroupV2[]>([])
 
@@ -217,7 +217,7 @@ export default function UserGroups() {
                 </Table>
                 {loading && (
                     <div className="absolute inset-0 z-10 flex items-center justify-center bg-white/60 dark:bg-blur-shared">
-                        <LoadingState label={t('loading', { ns: 'bs' })} />
+                        <LoadingState size={userGroups.length ? 'inline' : 'page'} label={t('loading', { ns: 'bs' })} />
                     </div>
                 )}
             </div>

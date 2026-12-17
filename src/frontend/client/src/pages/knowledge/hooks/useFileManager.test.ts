@@ -142,23 +142,25 @@ describe("Knowledge retry status guards", () => {
 
 describe("SpaceDetail UI — F027 infinite-scroll guards", () => {
   const src = read("src/pages/knowledge/SpaceDetail/index.tsx");
+  const props = read("src/pages/knowledge/SpaceDetail/knowledgeSpaceTypes.ts");
+  const presentation = read("src/pages/knowledge/SpaceDetail/KnowledgeSpacePresentation.tsx");
 
   it("no longer imports PaginationBar", () => {
     expect(src).not.toMatch(/import\s*\{[^}]*PaginationBar[^}]*\}\s*from\s*["']\.\/PaginationBar["']/);
   });
 
   it("declares the append callback on KnowledgeSpaceContentProps", () => {
-    expect(src).toMatch(/onLoadMore:\s*\(\)\s*=>\s*void/);
+    expect(props).toMatch(/onLoadMore:\s*\(\)\s*=>\s*void/);
   });
 
   it("declares hasMore prop on KnowledgeSpaceContentProps", () => {
-    expect(src).toMatch(/hasMore:\s*boolean/);
+    expect(props).toMatch(/hasMore:\s*boolean/);
   });
 
   it("renders the <LoadMore> sentinel through a shared bottom status", () => {
     expect(src).toMatch(/const\s+listBottomStatus[\s\S]{0,800}?<LoadMore/);
     expect(src).toMatch(/onLoad=\{onLoadMore\}/);
-    expect(src).toMatch(/footer=\{listBottomStatus\}/);
+    expect(presentation).toMatch(/footer=\{listBottomStatus\}/);
   });
 
   it("LoadMore calls the KnowledgeSpaceContent onLoadMore prop", () => {

@@ -11,6 +11,7 @@
     "./tokens.css": "./src/styles/tokens.css",
     "./tailwind-preset": "./tailwind-preset.cjs",
     "./design-token": "./design-token.cjs",
+    "./page-loading": "./src/hooks/pageLoading.ts",
     "./cn": "./src/utils/cn.ts"
   },
   "scripts": {
