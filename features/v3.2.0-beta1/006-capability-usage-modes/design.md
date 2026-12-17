@@ -13,7 +13,7 @@
 
 **关联**: [spec.md](./spec.md) · [tasks.md](./tasks.md) · [upgrade.md](./upgrade.md)
 **版本**: v3.2.0-beta1
-**最后更新**: 2026-12-17（第五版：按代码审查修正日常代码执行器的个人开关检查与并行加载的上限；部署环境验证未执行，见 tasks.md）
+**最后更新**: 2026-12-17（第五版之后：114 部署验证，新增坑 #60；见 tasks.md）
 
 **路径约定**：没有前缀的路径相对 `src/backend/bisheng/`；`platform:` 指 `src/frontend/platform/src/`；`client:` 指 `src/frontend/client/src/`；`ui:` 指 `src/frontend/packages/ui/src/`。行号以工作树 `feat/3.2.0-beta1-006-capability-usage-modes` @ `cb79c2eb0c` 为准。标「未核实」的条目没有用代码或运行结果证实，汇总在 §8.3。
 
@@ -806,6 +806,7 @@ sequenceDiagram
 | 57 | 没有 active `user_tenant` 行的用户在运行时按根租户处理（`user_deps.py:43-44`）；`user.delete` 是可恢复的禁用（`user/domain/models/user.py:60`） | 只按 `is_active=1` 或 `delete=0` 枚举会漏掉这些用户，他们升级后全部为关 | 决策 13 的用户枚举 |
 | 58 | 子租户没有自己的工作台配置行时继承根租户（`tenant_workstation_config.py:116-144`），保存会新建一行 | 保存时去掉 `tools`，子租户从继承变成状态 ②，迁移结果和回退行为都变 | 决策 16 写入解析后的有效值 |
 | 59 | 旧镜像没有新 revision 文件，`entrypoint.sh` 的 `alembic upgrade head` 失败即 `exit 1`（`src/backend/entrypoint.sh:52-56`） | 直接部署旧镜像回退时 API 起不来 | upgrade.md 第六节：先用新镜像 `alembic downgrade` |
+| 60 | 阶段 B2 逐用户做 BatchCheck。一个用户只属于已归档部门时，部门上下文检查失败（`Department permission facts are not current`），`relation_api` 再包成 `PermissionServiceUnavailableError` 抛出 | 整个租户停在 `cleaned`，一直按旧规则读个人开关（114 实测：根租户 2 个这样的用户） | 只跳过部门上下文出错的用户，记入标记 `stats.skipped_users`；其他「未就绪」错误仍中断租户。这些用户今天的任何权限检查也失败，跳过不改变他们能用什么（`test_capability_usage_mode_backfill.py` 两条用例） |
 
 **运行时**
 
