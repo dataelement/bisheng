@@ -16,9 +16,11 @@ describe("parseRoleQuota", () => {
     const quota = parseRoleQuota({})
     // Mirrors DEFAULT_ROLE_QUOTA in quota_service.py.
     expect(quota.channelCount).toBe("10")
+    expect(quota.channelSubscribeCount).toBe("20")
     expect(quota.spaceSubscribeCount).toBe("100")
     expect(quota.spaceCreateCount).toBe("50")
     expect(quota.channelUnlimited).toBe(false)
+    expect(quota.channelSubscribeUnlimited).toBe(false)
     expect(quota.spaceCreateUnlimited).toBe(false)
   })
 
@@ -28,8 +30,9 @@ describe("parseRoleQuota", () => {
   })
 
   it("reads -1 as unlimited on every count quota", () => {
-    const quota = parseRoleQuota({ channel: -1, knowledge_space: -1, knowledge_space_subscribe: -1 })
+    const quota = parseRoleQuota({ channel: -1, channel_subscribe: -1, knowledge_space: -1, knowledge_space_subscribe: -1 })
     expect(quota.channelUnlimited).toBe(true)
+    expect(quota.channelSubscribeUnlimited).toBe(true)
     expect(quota.spaceCreateUnlimited).toBe(true)
     expect(quota.spaceSubscribeUnlimited).toBe(true)
   })
@@ -46,13 +49,23 @@ describe("parseRoleQuota", () => {
 })
 
 describe("buildRoleQuotaConfig", () => {
-  it("writes all four managed quota keys", () => {
+  it("writes all managed quota keys", () => {
     const config = buildRoleQuotaConfig(createDefaultRoleQuota())
     expect(config).toMatchObject({
       knowledge_space_file: 500,
       channel: 10,
+      channel_subscribe: 20,
       knowledge_space: 50,
       knowledge_space_subscribe: 100,
+    })
+  })
+
+  it.each([0, 200, -1])("round-trips a channel join quota of %i independently of info sources", (limit) => {
+    const quota = parseRoleQuota({ channel_subscribe: limit, info_source_subscribe: 123 })
+    expect(validateRoleQuota(quota)).toBeNull()
+    expect(buildRoleQuotaConfig(quota)).toMatchObject({
+      channel_subscribe: limit,
+      info_source_subscribe: 123,
     })
   })
 
@@ -87,6 +100,27 @@ describe("buildRoleQuotaConfig", () => {
 })
 
 describe("validateRoleQuota", () => {
+  it.each(["", "-1", "1.5", "abc", "Infinity", "9007199254740992"])(
+    "rejects an invalid finite channel join quota: %s",
+    (channelSubscribeCount) => {
+      expect(validateRoleQuota({ ...createDefaultRoleQuota(), channelSubscribeCount })).toBe(
+        "system.channelSubscribeQuotaInvalid",
+      )
+    },
+  )
+
+  it("allows unlimited channel joins and info sources without validating hidden counts", () => {
+    const quota = {
+      ...createDefaultRoleQuota(),
+      channelSubscribeUnlimited: true,
+      channelSubscribeCount: "",
+      infoSourceUnlimited: true,
+      infoSourceCount: "",
+    }
+    expect(validateRoleQuota(quota)).toBeNull()
+    expect(buildRoleQuotaConfig(quota)).toMatchObject({ channel_subscribe: -1, info_source_subscribe: -1 })
+  })
+
   it("accepts one decimal place within bounds", () => {
     expect(validateRoleQuota({ ...createDefaultRoleQuota(), fileGb: "0.1" })).toBeNull()
     expect(validateRoleQuota({ ...createDefaultRoleQuota(), fileGb: "999" })).toBeNull()
@@ -106,6 +140,14 @@ describe("validateRoleQuota", () => {
 })
 
 describe("snapshot and table labels", () => {
+  it.each([{ channelSubscribeCount: "200" }, { channelSubscribeUnlimited: true }])(
+    "marks channel join quota edits as unsaved: %o",
+    (patch) => {
+      const base = createDefaultRoleQuota()
+      expect(serializeRoleQuotaSnapshot({ ...base, ...patch })).not.toEqual(serializeRoleQuotaSnapshot(base))
+    },
+  )
+
   it("changes the snapshot when any quota field changes", () => {
     const base = createDefaultRoleQuota()
     const changed = { ...base, spaceCreateCount: "9" }

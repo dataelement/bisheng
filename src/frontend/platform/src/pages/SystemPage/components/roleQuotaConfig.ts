@@ -20,6 +20,7 @@ export const KB_SPACE_FILE_GB_MAX = 999
  */
 export const ROLE_QUOTA_DEFAULT_FILE_GB = "500"
 export const ROLE_QUOTA_DEFAULT_CHANNEL = "10"
+export const ROLE_QUOTA_DEFAULT_CHANNEL_SUBSCRIBE = "20"
 export const ROLE_QUOTA_DEFAULT_SPACE_SUBSCRIBE = "100"
 export const ROLE_QUOTA_DEFAULT_SPACE_CREATE = "50"
 // Deduped across a user's own channels; the backend default is 200.
@@ -30,6 +31,8 @@ export interface RoleQuotaState {
   fileGb: string
   channelUnlimited: boolean
   channelCount: string
+  channelSubscribeUnlimited: boolean
+  channelSubscribeCount: string
   spaceSubscribeUnlimited: boolean
   spaceSubscribeCount: string
   spaceCreateUnlimited: boolean
@@ -93,6 +96,8 @@ export function createDefaultRoleQuota(): RoleQuotaState {
     fileGb: ROLE_QUOTA_DEFAULT_FILE_GB,
     channelUnlimited: false,
     channelCount: ROLE_QUOTA_DEFAULT_CHANNEL,
+    channelSubscribeUnlimited: false,
+    channelSubscribeCount: ROLE_QUOTA_DEFAULT_CHANNEL_SUBSCRIBE,
     spaceSubscribeUnlimited: false,
     spaceSubscribeCount: ROLE_QUOTA_DEFAULT_SPACE_SUBSCRIBE,
     spaceCreateUnlimited: false,
@@ -109,6 +114,7 @@ export function parseRoleQuota(quotaConfig: QuotaConfig): RoleQuotaState {
   const rawFile = qc.knowledge_space_file
   const fileLimit = typeof rawFile === "number" ? rawFile : Number(rawFile ?? -1)
   const channel = readCountQuota(qc.channel, ROLE_QUOTA_DEFAULT_CHANNEL)
+  const channelSubscribe = readCountQuota(qc.channel_subscribe, ROLE_QUOTA_DEFAULT_CHANNEL_SUBSCRIBE)
   const spaceSubscribe = readCountQuota(qc.knowledge_space_subscribe, ROLE_QUOTA_DEFAULT_SPACE_SUBSCRIBE)
   const spaceCreate = readCountQuota(qc.knowledge_space, ROLE_QUOTA_DEFAULT_SPACE_CREATE)
   const infoSource = readCountQuota(qc.info_source_subscribe, ROLE_QUOTA_DEFAULT_INFO_SOURCE)
@@ -118,6 +124,8 @@ export function parseRoleQuota(quotaConfig: QuotaConfig): RoleQuotaState {
     fileGb: fileLimit > 0 ? formatKnowledgeSpaceGbInput(fileLimit) : ROLE_QUOTA_DEFAULT_FILE_GB,
     channelUnlimited: channel.unlimited,
     channelCount: channel.count,
+    channelSubscribeUnlimited: channelSubscribe.unlimited,
+    channelSubscribeCount: channelSubscribe.count,
     spaceSubscribeUnlimited: spaceSubscribe.unlimited,
     spaceSubscribeCount: spaceSubscribe.count,
     spaceCreateUnlimited: spaceCreate.unlimited,
@@ -130,7 +138,7 @@ export function parseRoleQuota(quotaConfig: QuotaConfig): RoleQuotaState {
 /**
  * Merge the dialog's quota selection onto an existing `quota_config`.
  *
- * Only the four managed quota keys are written; everything else on `base`
+ * Only the managed quota keys are written; everything else on `base`
  * (menu-approval flags, keys this UI does not know about) survives untouched.
  */
 export function buildRoleQuotaConfig(
@@ -143,6 +151,7 @@ export function buildRoleQuotaConfig(
       ? -1
       : (normalizeKnowledgeSpaceFileGb(state.fileGb) ?? KB_SPACE_FILE_GB_MIN),
     channel: toCountValue(state.channelUnlimited, state.channelCount),
+    channel_subscribe: toCountValue(state.channelSubscribeUnlimited, state.channelSubscribeCount),
     knowledge_space_subscribe: toCountValue(state.spaceSubscribeUnlimited, state.spaceSubscribeCount),
     knowledge_space: toCountValue(state.spaceCreateUnlimited, state.spaceCreateCount),
     info_source_subscribe: toCountValue(state.infoSourceUnlimited, state.infoSourceCount),
@@ -151,6 +160,12 @@ export function buildRoleQuotaConfig(
 
 /** Returns an i18n key describing the first invalid field, or null when valid. */
 export function validateRoleQuota(state: RoleQuotaState): string | null {
+  const channelSubscribeCount = Number(state.channelSubscribeCount)
+  if (!state.channelSubscribeUnlimited && (
+    !state.channelSubscribeCount.trim() || !Number.isSafeInteger(channelSubscribeCount) || channelSubscribeCount < 0
+  )) {
+    return "system.channelSubscribeQuotaInvalid"
+  }
   if (!state.fileUnlimited && normalizeKnowledgeSpaceFileGb(state.fileGb) === null) {
     return "system.knowledgeSpaceFileQuotaInvalid"
   }
@@ -167,6 +182,8 @@ export function serializeRoleQuotaSnapshot(state: RoleQuotaState): (string | boo
     state.fileGb,
     state.channelUnlimited,
     state.channelCount,
+    state.channelSubscribeUnlimited,
+    state.channelSubscribeCount,
     state.spaceSubscribeUnlimited,
     state.spaceSubscribeCount,
     state.spaceCreateUnlimited,
