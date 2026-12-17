@@ -162,3 +162,44 @@ async def test_personal_token_validation_still_rejects_every_other_combination(o
         await CredentialService._validate_personal_token(
             scopes=scopes, expires_at=datetime.now() + timedelta(days=30), tenant_id=1
         )
+
+
+# ── 状态接口报告「现在签发会带哪些权限」，供网关判断已存令牌是否过期 ──
+
+
+async def test_status_reports_read_only_issuable_scopes_while_the_switch_is_off(open_api_db, fake_redis, _issue_env):
+    holder = await _seed(open_api_db, write_enabled=False)
+
+    status = await PersonalTokenService.status(tenant_id=1, user_id=holder.user_id, purpose=TOKEN_PURPOSE_MCP)
+
+    assert status.issuable_scopes == [READ]
+
+
+async def test_status_reports_write_in_issuable_scopes_once_the_switch_is_on(open_api_db, fake_redis, _issue_env):
+    holder = await _seed(open_api_db, write_enabled=False)
+    operator = SimpleNamespace(user_id=holder.user_id, tenant_id=1)
+    issued = await PersonalTokenService.issue(
+        tenant_id=1, user_id=holder.user_id, operator=operator, purpose=TOKEN_PURPOSE_MCP
+    )
+    await TenantSettingService.update(
+        1, PersonalTokenSettingUpdate(pat_enabled=True, pat_ttl_days=30, write_enabled=True)
+    )
+
+    status = await PersonalTokenService.status(tenant_id=1, user_id=holder.user_id, purpose=TOKEN_PURPOSE_MCP)
+
+    # 旧令牌仍是只读，状态里的 issuable_scopes 已经带写：两者不一致就是网关该换发的信号
+    assert sorted(issued.scopes) == [READ]
+    assert status.token is not None and sorted(status.token.scopes) == [READ]
+    assert sorted(status.issuable_scopes) == [READ, WRITE]
+
+
+async def test_status_reports_no_issuable_scopes_when_personal_tokens_are_disabled(
+    open_api_db, fake_redis, monkeypatch, _issue_env
+):
+    holder = await _seed(open_api_db, write_enabled=True)
+    monkeypatch.setattr("bisheng.open_api.domain.services.tenant_setting_service.settings.open_api.pat_enabled", False)
+
+    status = await PersonalTokenService.status(tenant_id=1, user_id=holder.user_id, purpose=TOKEN_PURPOSE_MCP)
+
+    assert status.enabled is False
+    assert status.issuable_scopes == []

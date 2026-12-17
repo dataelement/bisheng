@@ -90,6 +90,9 @@ class PersonalTokenService:
             holder_is_admin=holder_is_admin,
             data_scope=setting.data_scope,
             ttl_days=ttl_days,
+            issuable_scopes=(
+                cls._scopes_for(write_enabled=setting.pat_write_enabled) if setting.effective_enabled else []
+            ),
         )
 
     @staticmethod

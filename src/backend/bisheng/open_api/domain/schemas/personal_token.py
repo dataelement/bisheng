@@ -40,6 +40,12 @@ class PersonalTokenStatus(BaseModel):
     holder_is_admin: bool
     data_scope: str
     ttl_days: int
+    # Scopes a token issued right now would carry (empty while personal tokens
+    # are disabled). A caller that keeps a copy of the token — the MCP OAuth
+    # gateway — compares this with the copy's scopes and re-issues on a
+    # mismatch, so a token signed before the write switch was flipped does not
+    # outlive the switch.
+    issuable_scopes: list[str] = Field(default_factory=list)
 
 
 class PersonalTokenIssued(KeyIssuedResponse):
