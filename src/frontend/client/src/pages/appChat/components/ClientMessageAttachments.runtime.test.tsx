@@ -11,7 +11,8 @@ jest.mock('~/api/request', () => ({ showApiError: jest.fn() }));
 jest.mock('~/hooks', () => ({ useLocalize: () => (key: string) => key }));
 jest.mock('~/utils', () => ({ downloadFile: jest.fn(), cn: (...values: string[]) => values.join(' ') }));
 jest.mock('~/components/Chat/attachments/MediaAttachmentChip', () => ({ MediaAttachmentChip: () => null }));
-jest.mock('~/pages/knowledge/FilePreview', () => ({ __esModule: true, default: ({ fileUrl }: { fileUrl: string }) => <div data-testid="reader">{fileUrl}</div> }));
+jest.mock('~/pages/knowledge/FilePreview', () => ({ __esModule: true,
+    default: ({ fileUrl, compactMode, onDownloadFile }: { fileUrl: string; compactMode?: boolean; onDownloadFile?: () => void }) => <div data-testid="reader" data-compact={Boolean(compactMode)}>{fileUrl}<button onClick={onDownloadFile}>Download file</button></div> }));
 
 const file = { id: 'stable', name: 'report.xlsx', url: '/api/v1/assistant/runtime/files/stable', contentHash: 'old', raw: { file_id: 'stable', file_url: '/api/v1/assistant/runtime/files/stable' } };
 const message: ChatMessage = { key: 'answer', kind: 'answer', category: 'answer', text: '', reasoning: '', payload: null, files: [file], final: true, raw: {}, issues: [] };
@@ -48,4 +49,21 @@ it('does not open a reader when the authorized byte request is rejected', async 
     await waitFor(() => expect(getAssistantRuntimeFileContent).toHaveBeenCalled());
     expect(screen.queryByTestId('reader')).toBeNull();
     expect(URL.createObjectURL).not.toHaveBeenCalled();
+});
+
+it('shows full knowledge preview controls and downloads through the authorized file service', async () => {
+    (getAssistantRuntimeFile as jest.Mock).mockResolvedValue({ file_id: 'stable', file_name: file.name, file_url: file.url, content_hash: 'current' });
+    const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    render(<ClientMessageAttachments message={message} conversationId="workflow-chat" />);
+    fireEvent.click(screen.getByText(file.name));
+    const reader = await screen.findByTestId('reader');
+    expect(reader).toHaveAttribute('data-compact', 'false');
+    expect(screen.queryByRole('textbox')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Download file' }));
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+    expect(getAssistantRuntimeFile).toHaveBeenCalledTimes(3);
+    expect(click.mock.instances[0]).toMatchObject({ href: 'blob:authorized', download: file.name });
+    fireEvent.click(screen.getByRole('button', { name: 'shared:app_chat.close' }));
+    await waitFor(() => expect(screen.queryByTestId('reader')).toBeNull());
+    click.mockRestore();
 });

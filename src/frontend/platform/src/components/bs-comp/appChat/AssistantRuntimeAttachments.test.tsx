@@ -51,3 +51,22 @@ it('permits clicking again after a transient metadata failure', async () => {
     expect(fetch).toHaveBeenCalledWith(objectUrl, { signal: expect.any(AbortSignal) });
     expect(getAssistantRuntimeFile).toHaveBeenCalledTimes(2);
 });
+
+it('uses the knowledge toolbar to zoom, reauthorize downloads and close without AI chat', async () => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    const view = render(<AssistantRuntimeAttachments files={[file]} />);
+    fireEvent.click(screen.getByText(file.name));
+    const text = await screen.findByText(content);
+    expect(screen.getByRole('dialog', { name: file.name })).toBeInTheDocument();
+    expect(view.baseElement.querySelector('[data-slot="file-preview-toolbar"]')).toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'app_chat.zoom_in' }));
+    expect(text.parentElement).toHaveStyle({ transform: 'scale(1.25)' });
+    fireEvent.click(screen.getByRole('button', { name: 'app_chat.download' }));
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+    expect(getAssistantRuntimeFile).toHaveBeenCalledTimes(3);
+    expect(click.mock.instances[0]).toMatchObject({ href: objectUrl, download: file.name });
+    fireEvent.click(screen.getByRole('button', { name: 'shared:app_chat.close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    click.mockRestore();
+});
