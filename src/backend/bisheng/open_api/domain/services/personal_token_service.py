@@ -12,7 +12,13 @@ from bisheng.common.errcode.open_api import (
     PersonalTokenHolderInvalidError,
 )
 from bisheng.common.services.config_service import settings
-from bisheng.core.context.tenant import bypass_tenant_filter, get_current_tenant_id
+from bisheng.core.context.tenant import (
+    DEFAULT_TENANT_ID,
+    bypass_tenant_filter,
+    current_tenant_id,
+    get_current_tenant_id,
+    visible_tenant_ids,
+)
 from bisheng.database.models.audit_log import AuditLogDao
 from bisheng.open_api.domain.models.api_credential import (
     PERSONAL_TOKEN_NAME,
@@ -184,39 +190,46 @@ class PersonalTokenService:
             raise OpenApiCredentialInvalidError()
         if row.name != MCP_TOKEN_NAME:
             raise PersonalTokenEndpointNotAllowedError()
-        setting = await TenantSettingService.get_response(row.tenant_id)
-        if not setting.effective_enabled:
-            raise PersonalTokenDisabledError()
-        holder = await cls._active_holder(row.subject_id, row.tenant_id)
+        # There is no login session, so the request carries no tenant: run under the token's own.
+        tenant_token = current_tenant_id.set(row.tenant_id)
+        visible_token = visible_tenant_ids.set(frozenset({DEFAULT_TENANT_ID, row.tenant_id}))
+        try:
+            setting = await TenantSettingService.get_response(row.tenant_id)
+            if not setting.effective_enabled:
+                raise PersonalTokenDisabledError()
+            holder = await cls._active_holder(row.subject_id, row.tenant_id)
 
-        old_scopes = sorted(row.scopes or [])
-        new_scopes = cls._scopes_for(write_enabled=setting.pat_write_enabled)
-        if old_scopes == sorted(new_scopes):
-            return PersonalTokenScopeSync(scopes=new_scopes, changed=False)
+            old_scopes = sorted(row.scopes or [])
+            new_scopes = cls._scopes_for(write_enabled=setting.pat_write_enabled)
+            if old_scopes == sorted(new_scopes):
+                return PersonalTokenScopeSync(scopes=new_scopes, changed=False)
 
-        row.scopes = new_scopes
-        with bypass_tenant_filter():
-            await CredentialRepository.save(row)
-        await CredentialService.invalidate_cache((row.token_hash,))
-        await AuditLogDao.ainsert_v2(
-            tenant_id=row.tenant_id,
-            operator_id=holder.user_id,
-            operator_tenant_id=row.tenant_id,
-            action=f"{PURPOSE_AUDIT_PREFIXES[TOKEN_PURPOSE_MCP]}.scope_sync",
-            target_type="api_credential",
-            target_id=str(row.id),
-            object_name=holder.user_name,
-            metadata={
-                "credential_id": row.id,
-                "subject_kind": SUBJECT_KIND_NATURAL_PERSON,
-                "subject_id": holder.user_id,
-                "key_mask": row.key_mask,
-                "purpose": TOKEN_PURPOSE_MCP,
-                "old_scopes": old_scopes,
-                "new_scopes": sorted(new_scopes),
-            },
-        )
-        return PersonalTokenScopeSync(scopes=new_scopes, changed=True)
+            row.scopes = new_scopes
+            with bypass_tenant_filter():
+                await CredentialRepository.save(row)
+            await CredentialService.invalidate_cache((row.token_hash,))
+            await AuditLogDao.ainsert_v2(
+                tenant_id=row.tenant_id,
+                operator_id=holder.user_id,
+                operator_tenant_id=row.tenant_id,
+                action=f"{PURPOSE_AUDIT_PREFIXES[TOKEN_PURPOSE_MCP]}.scope_sync",
+                target_type="api_credential",
+                target_id=str(row.id),
+                object_name=holder.user_name,
+                metadata={
+                    "credential_id": row.id,
+                    "subject_kind": SUBJECT_KIND_NATURAL_PERSON,
+                    "subject_id": holder.user_id,
+                    "key_mask": row.key_mask,
+                    "purpose": TOKEN_PURPOSE_MCP,
+                    "old_scopes": old_scopes,
+                    "new_scopes": sorted(new_scopes),
+                },
+            )
+            return PersonalTokenScopeSync(scopes=new_scopes, changed=True)
+        finally:
+            visible_tenant_ids.reset(visible_token)
+            current_tenant_id.reset(tenant_token)
 
     @classmethod
     async def issue_upload(
