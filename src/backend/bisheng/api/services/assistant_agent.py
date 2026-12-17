@@ -16,6 +16,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from bisheng.api.services import assistant_memory
 from bisheng.api.services.assistant_base import AssistantUtils
 from bisheng.assistant.application.execution_admission import AssistantExecutionAdmission
+from bisheng.assistant.domain.services.reference_extractor import assistant_uses_default_model
 from bisheng.citation.domain.schemas.citation_schema import CitationRegistryItemSchema
 from bisheng.citation.domain.services.citation_prompt_helper import (
     CitationRegistryCollector,
@@ -249,6 +250,9 @@ class AssistantAgent(AssistantUtils):
 
     async def refresh_knowledge_authorization(self, callbacks: Callbacks = None):
         """Rebuild tools before each cached-agent round so revocations take effect."""
+        if assistant_uses_default_model(self.assistant.model_name):
+            await self._require_current_source()
+            await self.init_llm()
         await self.init_tools(callbacks)
         await self.init_agent()
 
@@ -277,13 +281,22 @@ class AssistantAgent(AssistantUtils):
         self._source_digest = snapshot.configuration_digest
 
     async def init_llm(self):
-        if not self.assistant.model_name or not str(self.assistant.model_name).isdigit():
+        model_name = self.assistant.model_name
+        if assistant_uses_default_model(model_name):
+            config = await LLMService.get_workbench_llm(
+                tenant_id=self.assistant.tenant_id,
+                login_user=self.login_user,
+                session=self.reference_session,
+                slots=("chat_default_model_id",),
+            )
+            model_name = config.chat_default_model_id
+        if not model_name or not str(model_name).isdigit():
             raise AssistantModelNotConfigError()
         # Source admission owns the retained reference; the editor's picker does not.
         self.llm_agent_executor = "function call"
         self.knowledge_retriever = {"max_content": None, "sort_by_source_and_index": False}
         self.llm = await LLMService.get_bisheng_llm(
-            model_id=int(self.assistant.model_name),
+            model_id=int(model_name),
             temperature=self.assistant.temperature,
             streaming=True,
             app_id=self.assistant.id,
@@ -563,7 +576,7 @@ class AssistantAgent(AssistantUtils):
         with tenant_execution_scope(self.runtime_context.source_tenant_id):
             async with get_async_db_session() as session:
                 bindings = await SkillBindingService().load(session, self.assistant.id)
-            supports_vision = (await read_vision(int(self.assistant.model_name))).vision
+            supports_vision = (await read_vision(self.llm.model_id)).vision
 
         async def code_loader():
             return await assistant_code_executor(

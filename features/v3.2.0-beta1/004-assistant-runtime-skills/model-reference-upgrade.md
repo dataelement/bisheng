@@ -26,7 +26,7 @@ uv run --frozen python scripts/refresh_assistant_model_references.py --tenant-id
 
 本地证据为 `test/assistant/test_reference_upgrade.py`：默认只读、限定单源、两次 apply、原始五类配置不变，以及成功/异常/取消时原生异步池释放。真实 MySQL/DM8 验收留在 T034。
 
-对于旧版依赖默认模型、业务表没有保存模型 ID 的助手，辅助引用刷新不能恢复其模型。已升级环境缺少新旧空配置的版本标记，不应根据当前工作台候选随意补齐；先从升级前证据确认历史助手 ID 及升级时间，再使用同一 CLI 的 `--restore-assistant-id`、`--created-before` 模式，步骤与失败/回退边界见 `src/backend/scripts/README.md` 的“助手 3.2 模型引用兼容刷新”。apply 必须提交预览返回的 `--expected-default-sha`，只绑定原始退休列表中的默认模型。该恢复不修改其他默认源、知识库、技能或现有非空模型，也不解除既有租户共享及在线校验。无对应历史证据时保留现状，不自动恢复；本次未执行部署数据修复。
+空模型或保留旧模型名称的助手使用所属租户当前的「日常模式默认模型」。正常升级无需执行历史恢复，原配置可保持原样。管理员如果要让特定旧助手永久使用升级前的默认模型，可凭升级前证据确认助手 ID 和升级时间，再使用同一 CLI 的 `--restore-assistant-id`、`--created-before` 模式。apply 需要预览返回的 `--expected-default-sha`。具体的历史记录资格、失败条件和回退步骤见 `src/backend/scripts/README.md` 的“助手 3.2 模型引用兼容刷新”。
 
 回退时先停止新助手运行和清理任务，记录所有活动工作区，使用兼容此三表的当前清理流程排空一次性/调试数据；正式会话文件保留并做好快照。回退代码时保留三张新表、对象与原配置，不自动 DROP、不删除会话或技能绑定。旧版本不认识新文件入口，旧卡片的可用性不能作为回退后已满足本特性验收。
 
