@@ -117,9 +117,6 @@ interface AiChatInputProps {
     selectedOrgKbs?: any[];
     knowledgeAccessMessage?: string;
     onSelectedOrgKbsChange?: (val: any[]) => void;
-    /** Search type state (for tools) */
-    searchType?: string;
-    onSearchTypeChange?: (type: string) => void;
     /** Support Lingsi mode UI differences */
     isLingsi?: boolean;
     /**
@@ -172,8 +169,6 @@ const AiChatInput = memo(
         selectedOrgKbs = [],
         knowledgeAccessMessage,
         onSelectedOrgKbsChange,
-        searchType = "",
-        onSearchTypeChange,
         isLingsi = false,
         onSelectionPresenceChange,
         onToggleTaskMode,
@@ -219,14 +214,10 @@ const AiChatInput = memo(
         // Selected skills stay across sends, shared by the landing and conversation inputs.
         // Both daily chat and deep research mount them (F004 AC-45).
         const [dailySkills, setDailySkills] = useRecoilState(taskModeSkillsState('new'));
+        // The layout's useSkillPreferences prunes and persists the selection; this
+        // shares its cache to show recommended skills, including ones not yet turned on.
         const skillCatalog = useQuery({ queryKey: ['linsightSelectableSkills'], queryFn: getSelectableSkills,
             enabled: !isLingsi, refetchOnWindowFocus: true, staleTime: 0, retry: false });
-        useEffect(() => {
-            if (!skillCatalog.data) return;
-            const allowed = new Set(skillCatalog.data.map(skill => skill.name));
-            const next = dailySkills.filter(skill => allowed.has(skill.name));
-            if (next.length !== dailySkills.length) setDailySkills(next);
-        }, [skillCatalog.data, dailySkills, setDailySkills]);
 
         const [selectedTools, setSelectedTools] = useRecoilState(store.selectedAgentTools);
 
@@ -357,22 +348,22 @@ const AiChatInput = memo(
         // 工作台-技能管理. Absent on legacy deployments → treated as disabled.
         const showAddSkill = true;
 
-        // v2.5: daily chat always runs through the LangGraph Agent flow. Tools,
-        // knowledge bases and files coexist freely — there's no mutex anymore.
-        // `agentMode` stays around only so Lingsi / legacy renderers keep working.
-        const agentMode = Array.isArray(bsConfig?.tools) && bsConfig.tools.length > 0;
+        // Daily chat always runs through the agent flow. Tools, knowledge bases
+        // and files coexist freely — there is no mutex.
         // Skills work in daily chat and in deep research, so the picker does not
         // depend on the task-mode entry.
         const showSkillPicker = !isLingsi && !!onSelectedOrgKbsChange && showAddSkill;
         // Tools are sent with every request (see useAiChat), so an established
         // conversation keeps the picker: a tool removed from the composer can be
         // added back, and a later turn can use a tool the first one did not.
-        const showToolPicker = tools && (agentMode || (!!onSearchTypeChange && !!bsConfig?.webSearch?.enabled));
+        // The entry stays without turned-on tools; the menu then says where to
+        // turn them on (AC-27).
+        const showToolPicker = !!tools && !isLingsi && !!onSelectedOrgKbsChange;
         const filesDisabled = !!disabled || runLocked;
 
         // Resource IDs share the native editor document while execution metadata stays in state.
         const mountedSkills = !isLingsi ? dailySkills : [];
-        const showMountedTools = !!tools && agentMode && !isLingsi && !!onSelectedOrgKbsChange;
+        const showMountedTools = showToolPicker;
         const mountedTools = useMemo(
             () => (showMountedTools ? selectedTools : []),
             [showMountedTools, selectedTools],
@@ -711,12 +702,6 @@ const AiChatInput = memo(
                                 }
                                 setFileUploading(false);
                                 setChatFiles(files?.length ? files : []);
-                                // Legacy mutex: adding files clears kb + tools.
-                                // Agent mode keeps them independent so the model can use everything.
-                                if (files && files.length > 0 && !agentMode) {
-                                    onSelectedOrgKbsChange?.([]);
-                                    onSearchTypeChange?.("");
-                                }
                             }}
                         />;
                     })()}
@@ -748,31 +733,15 @@ const AiChatInput = memo(
                             {!isLingsi && onSelectedOrgKbsChange && (
                                 <ChatResourceMenu
                                     onReturnEditorFocus={() => editorActions.current?.focusAtSelection()}
-                                    availableTools={agentMode ? bsConfig.tools : undefined}
-                                    showTools={!!showToolPicker && agentMode}
-                                    showWebSearch={!!showToolPicker && !agentMode}
-                                    webSearchActive={searchType === "netSearch"}
-                                    onWebSearchChange={(active) => {
-                                        onSearchTypeChange?.(active ? "netSearch" : "");
-                                        if (active) {
-                                            setChatFiles(null);
-                                            onSelectedOrgKbsChange?.([]);
-                                        }
-                                    }}
+                                    availableTools={Array.isArray(bsConfig?.tools) ? bsConfig.tools : undefined}
+                                    showTools={showToolPicker}
                                     showResearch={taskModeEntry}
                                     researchActive={taskMode}
                                     onResearchChange={onToggleTaskMode ?? (() => navigate('/c/new'))}
                                     showKnowledgeSelection={knowledgeBase}
                                     disabled={!!disabled}
                                     value={selectedOrgKbs}
-                                    onChange={(val) => {
-                                        onSelectedOrgKbsChange(val);
-                                        // Legacy mutex only; agent mode keeps concurrent selections.
-                                        if (val.length > 0 && !agentMode) {
-                                            setChatFiles(null);
-                                            onSearchTypeChange?.("");
-                                        }
-                                    }}
+                                    onChange={onSelectedOrgKbsChange}
                                     showFileUpload={showUpload}
                                     fileUploadDisabled={filesDisabled}
                                     fileUploadDisabledReason={runLocked ? localize('runComposer.uploadLocked') : undefined}

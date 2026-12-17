@@ -55,7 +55,7 @@ async def test_management_get_preserves_settings_and_provenance_without_model_ad
 
 
 async def test_management_save_and_readback_do_not_admit_model_defaults(monkeypatch, invalid_model_defaults):
-    stored = {}
+    stored = {"payload": json.dumps(_stored_config())}  # F006: the save keeps the stored tools
 
     async def save(key, *, payload):
         stored["payload"] = payload
@@ -68,7 +68,9 @@ async def test_management_save_and_readback_do_not_admit_model_defaults(monkeypa
     config = WorkstationConfig(**_stored_config())
     config.welcomeMessage = "Updated tenant welcome"
 
-    response = await config_endpoint.update_daily_config(request=None, data=config, login_user=SimpleNamespace(user_id=1, user_name="admin"))
+    response = await config_endpoint.update_daily_config(
+        request=None, data=config, login_user=SimpleNamespace(user_id=1, user_name="admin")
+    )
 
     assert response.status_code == 200
     assert response.data.welcomeMessage == "Updated tenant welcome"

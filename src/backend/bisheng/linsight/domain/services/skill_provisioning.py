@@ -185,6 +185,7 @@ async def materialize_session_skills(
         store: skill bundle store (injectable for tests).
         strict: F073 — for unattended runs. Any selected skill that is unknown,
             disabled or fails to copy raises ``SkillsUnavailableForRunError``.
+            F006: only the selected skills are copied, and personal switches do not apply.
         user_id: when set, copy ``list_candidates`` for this user and write the
             directory snapshot. Omitted calls keep the name-whitelist gate.
         skill_ids: ids chosen on this submit. Resolved to the directory names
@@ -290,7 +291,13 @@ async def _materialize_candidates(
     candidates = await service.list_candidates(user_id)
     from bisheng.linsight.domain.services.user_skills import UserSkillsService
 
-    candidates = [row for row, _ in await UserSkillsService(user_id).records(candidates=candidates)]
+    if strict:
+        # F006 AC-46/47: an Open API task uses exactly the skills it passed, switch or not.
+        records = await UserSkillsService(user_id).records(candidates=candidates, honor_switch=False)
+        wanted = set(selected or [])
+        candidates = [row for row, _ in records if row.name in wanted]
+    else:
+        candidates = [row for row, _ in await UserSkillsService(user_id).records(candidates=candidates)]
     if strict and selected:
         present = {row.name for row in candidates} | occupied
         missing = [name for name in selected if name not in present]

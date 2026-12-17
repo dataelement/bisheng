@@ -7,7 +7,16 @@ channels and knowledge spaces named ``selfcheck_`` need permission checks; if a 
 run left one behind, an administrator deletes it by its name.
 """
 
-from bisheng.selfcheck.domain.checks.ws import apps, channel, chat, knowledge, linsight, memory, probes  # noqa: F401
+from bisheng.selfcheck.domain.checks.ws import (  # noqa: F401
+    apps,
+    capability_usage_modes,
+    channel,
+    chat,
+    knowledge,
+    linsight,
+    memory,
+    probes,
+)
 from bisheng.selfcheck.domain.services.cleanup import Cleanup, Retained
 
 SKILL_PREFIX = "selfcheck-"

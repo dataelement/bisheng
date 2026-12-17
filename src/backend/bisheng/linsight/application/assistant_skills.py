@@ -42,7 +42,8 @@ class AssistantSkillsPort:
 
     async def candidates(self, editor):
         rows = await self.repository.alist_candidates(editor.user_id)
-        records = await UserSkillsService(editor.user_id).records(candidates=rows, actor=editor)
+        # The builder picks from what they may use; their own chat switches do not narrow it (INV-ASST-02).
+        records = await UserSkillsService(editor.user_id).records(candidates=rows, actor=editor, honor_switch=False)
         return [
             SkillBindingSummary(
                 skill_id=row.id,

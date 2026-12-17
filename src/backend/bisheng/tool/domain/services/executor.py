@@ -98,6 +98,9 @@ class ToolExecutor(BaseTool):
     tool_group_id: int = Field(default=0, description="Tool Group ID")
     tool_group_name: str | None = Field(default=None, description="Tool Group Name")
     tool_engine: str | None = Field(default=None, description="Optional preset tool engine identifier")
+    # F006: False for Open API tools, skill dependencies and the deep-research code executor.
+    # It skips only the personal switch; use permission is still checked on every call.
+    require_personal_switch: bool = Field(default=True, description="Check the user's personal switch")
 
     # langchain tool fields
     name: str = Field(..., description="Tool Name for llm")
@@ -156,6 +159,7 @@ class ToolExecutor(BaseTool):
         user_id: int,
         tool_group_name: str | None = None,
         tool_engine: str | None = None,
+        require_personal_switch: bool = True,
     ) -> BaseTool:
         return cls(
             name=base_tool.name,
@@ -173,6 +177,7 @@ class ToolExecutor(BaseTool):
             tool_group_id=getattr(tool, "type", 0) or 0,
             tool_group_name=tool_group_name,
             tool_engine=tool_engine,
+            require_personal_switch=require_personal_switch,
         )
 
     @staticmethod
@@ -318,6 +323,7 @@ class ToolExecutor(BaseTool):
         app_name: str,
         app_type: ApplicationTypeEnum,
         user_id: int,
+        require_personal_switch: bool = True,
         **kwargs,
     ) -> BaseTool:
         if tool.is_preset == ToolPresetType.PRESET.value:
@@ -337,7 +343,13 @@ class ToolExecutor(BaseTool):
         else:
             raise ValueError(f"Unsupported tool preset type: {tool.is_preset}")
         return cls.init_by_tool_instance(
-            base_tool=tool_instance, tool=tool, app_id=app_id, app_name=app_name, app_type=app_type, user_id=user_id
+            base_tool=tool_instance,
+            tool=tool,
+            app_id=app_id,
+            app_name=app_name,
+            app_type=app_type,
+            user_id=user_id,
+            require_personal_switch=require_personal_switch,
         )
 
     @classmethod
@@ -350,10 +362,17 @@ class ToolExecutor(BaseTool):
         app_name: str,
         app_type: ApplicationTypeEnum,
         user_id: int,
+        require_personal_switch: bool = True,
+        pre_checked: bool = False,
         **kwargs,
     ) -> BaseTool:
-        if uses_account_availability(app_type) and manages_availability(tool):
-            UserToolAvailabilityService(user_id).ensure_enabled_sync(tool.id)
+        if (
+            require_personal_switch
+            and not pre_checked
+            and uses_account_availability(app_type)
+            and manages_availability(tool)
+        ):
+            UserToolAvailabilityService(user_id).ensure_opened_sync(tool.id, tool_type)
         try:
             return cls._init_by_tool_and_type(
                 tool=tool,
@@ -362,6 +381,7 @@ class ToolExecutor(BaseTool):
                 app_name=app_name,
                 app_type=app_type,
                 user_id=user_id,
+                require_personal_switch=require_personal_switch,
                 **kwargs,
             )
         except ToolInitializationError:
@@ -379,6 +399,7 @@ class ToolExecutor(BaseTool):
         app_name: str,
         app_type: ApplicationTypeEnum,
         user_id: int,
+        require_personal_switch: bool = True,
         **kwargs,
     ) -> BaseTool:
         if not tool_id and not tool:
@@ -398,6 +419,7 @@ class ToolExecutor(BaseTool):
             app_name=app_name,
             app_type=app_type,
             user_id=user_id,
+            require_personal_switch=require_personal_switch,
             **kwargs,
         )
 
@@ -412,18 +434,28 @@ class ToolExecutor(BaseTool):
         app_type: ApplicationTypeEnum,
         user_id: int,
         enforce_permission: bool = True,
+        require_personal_switch: bool = True,
         **kwargs,
     ) -> list[BaseTool]:
         result = []
+        check_switch = require_personal_switch and uses_account_availability(app_type)
+        explicit = migrated = None
+        if check_switch and any(manages_availability(tool) for tool in tools):
+            # One read for the whole batch instead of one per tool.
+            from bisheng.tool.domain.services.user_availability import usage_modes_migrated_sync
+
+            availability = UserToolAvailabilityService(user_id)
+            explicit = availability.explicit_states_sync()
+            migrated = usage_modes_migrated_sync(get_current_tenant_id())
         for tool in tools:
+            tool_type = tool_types_map.get(tool.type)
             if (
-                uses_account_availability(app_type)
+                explicit is not None
                 and manages_availability(tool)
-                and not UserToolAvailabilityService(user_id).is_enabled_sync(tool.id)
+                and tool_type is not None
+                and not availability.is_opened_sync(tool.id, tool_type, explicit, migrated)
             ):
                 continue
-
-            tool_type = tool_types_map.get(tool.type)
             if not tool_type:
                 raise ValueError(f"Tool type with id {tool.type} not found.")
             from bisheng.tool.domain.models.gpts_tools import assert_tool_ready
@@ -439,6 +471,8 @@ class ToolExecutor(BaseTool):
                     app_name=app_name,
                     app_type=app_type,
                     user_id=user_id,
+                    require_personal_switch=require_personal_switch,
+                    pre_checked=True,
                     **kwargs,
                 )
             )
@@ -454,6 +488,7 @@ class ToolExecutor(BaseTool):
         app_type: ApplicationTypeEnum,
         user_id: int,
         skip_unauthorized: bool = False,
+        require_personal_switch: bool = True,
         **kwargs,
     ) -> list[BaseTool]:
         tools = await GptsToolsDao.aget_list_by_ids(tool_ids)
@@ -481,6 +516,7 @@ class ToolExecutor(BaseTool):
             app_type=app_type,
             user_id=user_id,
             enforce_permission=False,
+            require_personal_switch=require_personal_switch,
             **kwargs,
         )
 
@@ -612,7 +648,7 @@ class ToolExecutor(BaseTool):
         ):
             raise PermissionError("Image tool is unavailable")
         # Use a per-call instance: concurrent calls keep their configuration snapshot.
-        return self._init_preset_tool(tool, group, image_user_id=self.user_id)
+        return self._init_preset_tool(tool, group, image_user_id=self.user_id), group
 
     async def _require_current_use(self):
         tool = await GptsToolsDao.aget_one_tool(tool_id=self.tool_id)
@@ -632,17 +668,18 @@ class ToolExecutor(BaseTool):
         from bisheng.dsh.domain.services.tool_billing import prepare_tool_billing, settle_tool_billing
 
         image_tool = self.tool_key in IMAGE_TOOL_KEYS and self.tool_is_preset == ToolPresetType.PRESET.value
-        instance = run_async_safe(self._current_image_tool()) if image_tool else self.tool_instance
+        instance, group = run_async_safe(self._current_image_tool()) if image_tool else (self.tool_instance, None)
         resolved_group_id = getattr(self, "tool_group_id", 0)
         resolved_group_name = getattr(self, "tool_group_name", None)
         if uses_account_availability(self.app_type) and self.tool_id and self.tool_is_preset in (0, 1, 2):
             if not image_tool:
                 checked = run_async_safe(self._require_current_use())
                 if isinstance(checked, tuple) and len(checked) == 2:
-                    t_obj, g_obj = checked
+                    t_obj, group = checked
                     resolved_group_id = getattr(t_obj, "type", resolved_group_id) or resolved_group_id
-                    resolved_group_name = getattr(g_obj, "name", resolved_group_name) or resolved_group_name
-            UserToolAvailabilityService(self.user_id).ensure_enabled_sync(self.tool_id)
+                    resolved_group_name = getattr(group, "name", resolved_group_name) or resolved_group_name
+            if getattr(self, "require_personal_switch", True):
+                UserToolAvailabilityService(self.user_id).ensure_opened_sync(self.tool_id, group)
         if signature(instance._run).parameters.get("config"):
             kwargs["config"] = config
         if signature(instance._run).parameters.get("run_manager"):
@@ -688,17 +725,18 @@ class ToolExecutor(BaseTool):
         from bisheng.dsh.domain.services.tool_billing import prepare_tool_billing, settle_tool_billing
 
         image_tool = self.tool_key in IMAGE_TOOL_KEYS and self.tool_is_preset == ToolPresetType.PRESET.value
-        instance = await self._current_image_tool() if image_tool else self.tool_instance
+        instance, group = await self._current_image_tool() if image_tool else (self.tool_instance, None)
         resolved_group_id = getattr(self, "tool_group_id", 0)
         resolved_group_name = getattr(self, "tool_group_name", None)
         if uses_account_availability(self.app_type) and self.tool_id and self.tool_is_preset in (0, 1, 2):
             if not image_tool:
                 checked = await self._require_current_use()
                 if isinstance(checked, tuple) and len(checked) == 2:
-                    t_obj, g_obj = checked
+                    t_obj, group = checked
                     resolved_group_id = getattr(t_obj, "type", resolved_group_id) or resolved_group_id
-                    resolved_group_name = getattr(g_obj, "name", resolved_group_name) or resolved_group_name
-            await UserToolAvailabilityService(self.user_id).ensure_enabled(self.tool_id)
+                    resolved_group_name = getattr(group, "name", resolved_group_name) or resolved_group_name
+            if getattr(self, "require_personal_switch", True):
+                await UserToolAvailabilityService(self.user_id).ensure_opened(self.tool_id, group)
         if signature(instance._run).parameters.get("config"):
             kwargs["config"] = config
         if signature(instance._run).parameters.get("run_manager"):

@@ -151,6 +151,13 @@ async def init_default_data(*, reference_bootstrap=None):
                     jr_types: list[int] = list(range(18, 28))
                     await session.exec(update(GptsTools).where(GptsTools.id.in_(jr_types)).values(type=8))
                     await session.commit()
+                    # F006: the seed already carries the new usage-mode defaults; nothing to migrate.
+                    from bisheng.core.context.tenant import DEFAULT_TENANT_ID
+                    from bisheng.workstation.domain.services.capability_usage_mode_backfill import (
+                        mark_tenant_usage_modes_fresh,
+                    )
+
+                    await mark_tenant_usage_modes_fresh(DEFAULT_TENANT_ID)
 
                 await _retire_image_view_tool(session)
                 await _ensure_web_fetch_tool(session)

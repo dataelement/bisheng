@@ -84,14 +84,26 @@ export function getLinsightTools(): Promise<any> {
     return request.get('/api/v1/tool/linsight/preset');
 }
 
-/** F035 Track H: enabled skills for the end-user picker (plain login auth). */
+/**
+ * F035 Track H: skills for the end-user picker (plain login auth). The list
+ * holds the turned-on skills plus recommended enterprise skills the user may
+ * use but has not turned on (`enabled: false`, shown only as recommendations).
+ */
 export interface SelectableSkill {
+    id?: number;
     name: string;
     display_name: string;
     description: string;
-    /** Admin-preselected: starts out selected when the user enters task mode. */
+    /** Admin-preselected: selected once when the user first sees it (AC-29). */
     default_checked?: boolean;
     recommended?: boolean;
+    /** False only for a recommended skill the user has not turned on. */
+    enabled?: boolean;
+}
+
+/** Rows the skill picker, pruning and default preselection use (AC-28). */
+export function pickerSkills(rows: SelectableSkill[]): SelectableSkill[] {
+    return rows.filter((row) => row.enabled !== false);
 }
 
 export function getSelectableSkills(): Promise<SelectableSkill[]> {

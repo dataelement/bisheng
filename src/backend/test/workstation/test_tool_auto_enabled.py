@@ -1,264 +1,215 @@
-"""F005: a workbench tool an admin auto-enables is hidden from users and added to every workbench send.
+"""F006 (T109): ``WorkStationService`` after tool usage modes moved onto the tool groups.
 
-Covers the config field (mutually exclusive with ``default_checked``), its survival
-through the child-tenant projection, the send-time injection and the personal
-opt-out exemption.
+Covers: a new child-tenant category gets the fresh-install usage mode (decision 15),
+saving the workbench config keeps the stored ``tools`` so the upgrade plan does not
+change (decision 16), and the Open API whitelist follows use permission, not the
+workbench config or personal switches (decision 6).
 """
 
 from __future__ import annotations
 
-from contextlib import asynccontextmanager
+import json
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
+from sqlmodel import Session, select
 
-from bisheng.api.v1.schemas import ToolConfig
-from bisheng.core.context.tenant import bypass_tenant_filter, set_current_tenant_id
-from bisheng.tool.domain.models.gpts_tools import GptsTools, GptsToolsType
-from bisheng.workstation.domain.schemas.chat import APIChatCompletion, ToolPayload
-from bisheng.workstation.domain.services import workstation_service as ws_module
+from bisheng.api.v1.schemas import WorkstationConfig
+from bisheng.core.context.tenant import bypass_tenant_filter, current_tenant_id
+from bisheng.tool.domain.models.gpts_tools import GptsToolsType
+from bisheng.workstation.domain.models.tenant_workstation_config import TenantWorkstationConfig
+from bisheng.workstation.domain.services import capability_usage_mode_backfill as backfill
 from bisheng.workstation.domain.services.workstation_service import WorkStationService
+
+from .test_capability_usage_mode_backfill import CHILD, GROUPS, IDS, ROOT, _config, _group, _modes
+from .test_capability_usage_mode_backfill import db as db  # the shared sqlite fixture
+
+# The backfill fixture stubs the copy; the copy test below runs the real one.
+_REAL_COPY = WorkStationService.__dict__["acopy_root_builtin_tools_to_tenant"]
 
 pytestmark = pytest.mark.real_auto_enabled
 
-ROOT, CHILD = 1, 2
+
+def test_the_entry_injection_helpers_are_gone():
+    for name in (
+        "auto_enabled_tool_ids",
+        "aauto_enabled_tool_ids",
+        "_auto_enabled_tool_keys_from",
+        "awith_auto_enabled_tools",
+    ):
+        assert not hasattr(WorkStationService, name)
 
 
-def test_auto_enabled_clears_default_checked():
-    tool = ToolConfig(id=1, name="代码执行器", default_checked=True, auto_enabled=True)
-
-    assert (tool.auto_enabled, tool.default_checked) == (True, False)
+# -- decision 15: fresh modes on copied categories ------------------------------------------------------
 
 
-def test_a_config_without_the_field_reads_as_user_picked():
-    tool = ToolConfig.model_validate({"id": 1, "name": "联网搜索", "default_checked": True})
-
-    assert (tool.auto_enabled, tool.default_checked) == (False, True)
-
-
-def test_keys_come_only_from_auto_enabled_groups():
-    payload = (
-        '{"tools": ['
-        '{"id": 1, "auto_enabled": true, "children": [{"id": 11, "tool_key": "bisheng_code_interpreter"}]},'
-        '{"id": 2, "default_checked": true, "children": [{"id": 21, "tool_key": "web_search"}]}'
-        "]}"
+@pytest.fixture
+def copy_db(db, monkeypatch):
+    monkeypatch.setattr(WorkStationService, "acopy_root_builtin_tools_to_tenant", _REAL_COPY)
+    monkeypatch.setattr("bisheng.workstation.domain.services.workstation_service.settings.openfga.enabled", False)
+    monkeypatch.setattr(
+        "bisheng.dsh.domain.repositories.tool_pricing.ToolPricingRepository.acopy_for_child_tools", AsyncMock()
     )
-
-    assert WorkStationService._auto_enabled_tool_keys_from(payload) == {"bisheng_code_interpreter"}
-    assert WorkStationService._auto_enabled_tool_keys_from(None) == set()
-    assert WorkStationService._auto_enabled_tool_keys_from("not json") == set()
+    return db
 
 
-@pytest.fixture
-async def db(monkeypatch):
-    from sqlalchemy.ext.asyncio import create_async_engine
-    from sqlalchemy.pool import StaticPool
-    from sqlmodel.ext.asyncio.session import AsyncSession
-
-    from bisheng.core.database import tenant_filter
-
-    engine = create_async_engine("sqlite+aiosqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
-    async with engine.begin() as conn:
-        await conn.run_sync(GptsToolsType.__table__.create)
-        await conn.run_sync(GptsTools.__table__.create)
-
-    @asynccontextmanager
-    async def _session():
-        session = AsyncSession(bind=engine, expire_on_commit=False)
-        try:
-            yield session
-        finally:
-            await session.close()
-
-    monkeypatch.setattr(ws_module, "get_async_db_session", _session)
-    tenant_filter._initialized = False
-    tenant_filter._tenant_aware_tables = set()
-    tenant_filter.register_tenant_filter_events()
-
-    async with _session() as session:
-        with bypass_tenant_filter():
-            for tenant, type_id, tool_id in ((ROOT, 1, 11), (CHILD, 2, 22)):
-                session.add(GptsToolsType(id=type_id, name="代码执行器", tenant_id=tenant, is_preset=1))
-                session.add(
-                    GptsTools(
-                        id=tool_id,
-                        name="代码执行器",
-                        tool_key="bisheng_code_interpreter",
-                        type=type_id,
-                        tenant_id=tenant,
-                        is_preset=1,
-                    )
-                )
-            await session.commit()
-    yield
-    set_current_tenant_id(ROOT)
+def _child_modes(db, tenant_id):
+    with Session(db.sync) as session, bypass_tenant_filter():
+        rows = session.exec(select(GptsToolsType).where(GptsToolsType.tenant_id == tenant_id)).all()
+        return {row.name: (row.default_checked, row.auto_enabled) for row in rows}
 
 
-async def test_child_tenant_projection_keeps_auto_enabled(db):
-    set_current_tenant_id(CHILD)
-    stored = [{"id": 1, "auto_enabled": True, "children": [{"id": 11, "tool_key": "bisheng_code_interpreter"}]}]
+async def test_new_categories_get_fresh_modes_and_existing_ones_keep_theirs(copy_db):
+    db, new_tenant = copy_db, 3
+    with Session(db.sync) as session, bypass_tenant_filter():
+        # The root admin changed both groups away from the fresh-install modes.
+        for group_id, flags in ((GROUPS[ROOT]["code"], (0, 0)), (GROUPS[ROOT]["web"], (0, 1))):
+            row = session.get(GptsToolsType, group_id)
+            row.default_checked, row.auto_enabled = flags
+            session.add(row)
+        # The new tenant already has a category named like the root's tianyancha one.
+        session.add(GptsToolsType(id=90, name="天眼查", is_preset=1, tenant_id=new_tenant, default_checked=1))
+        session.commit()
 
-    projected = await WorkStationService._aproject_tools_for_current_tenant(stored, ROOT)
+    await WorkStationService.acopy_root_builtin_tools_to_tenant(new_tenant)
 
-    assert [(group["id"], group["auto_enabled"], group["default_checked"]) for group in projected] == [(2, True, False)]
-    assert projected[0]["children"][0]["id"] == 22
-
-
-async def test_auto_enabled_ids_resolve_in_the_current_tenant(db, monkeypatch):
-    set_current_tenant_id(CHILD)
-    payload = (
-        '{"tools": [{"id": 1, "auto_enabled": true, "children": [{"id": 11, "tool_key": "bisheng_code_interpreter"}]}]}'
-    )
-
-    async def _resolve(cls, key):
-        return payload, True, ROOT, True
-
-    monkeypatch.setattr(WorkStationService, "_aresolve_tenant_config", classmethod(_resolve))
-
-    assert await WorkStationService.aauto_enabled_tool_ids() == {22}
+    assert _child_modes(db, new_tenant) == {"代码执行器": (0, 1), "联网搜索": (1, 0), "天眼查": (1, 0)}
 
 
-# -- send-time injection ----------------------------------------------------
+def test_fresh_modes_match_the_seed():
+    import pathlib
+
+    seed = pathlib.Path(backfill.__file__).resolve().parents[3] / "database/data/t_gpts_tools_type.json"
+    rows = {row["id"]: row for row in json.loads(seed.read_text(encoding="utf-8"))}
+    assert (rows[6].get("default_checked", 0), rows[6].get("auto_enabled", 0)) == (0, 1)
+    assert (rows[16].get("default_checked", 0), rows[16].get("auto_enabled", 0)) == (1, 0)
+    assert backfill.FRESH_TOOL_GROUP_MODES == {"bisheng_code_interpreter": "auto", "web_search": "default"}
 
 
-def _config(*groups: ToolConfig):
-    return SimpleNamespace(tools=list(groups))
+# -- decision 16: saving keeps the stored tools ------------------------------------------------------------
 
 
 @pytest.fixture
-def user():
-    return SimpleNamespace(user_id=7)
+def save_db(db, monkeypatch):
+    monkeypatch.setattr(WorkStationService, "get_daily_chat_config_with_meta", AsyncMock(return_value=(None,)))
+    return db
 
 
-@pytest.fixture
-def allow_all(monkeypatch):
-    async def _batch(user, *, resource_type, resource_ids, actions):
-        return {str(rid): frozenset({"visible"}) for rid in resource_ids}
-
-    monkeypatch.setattr("bisheng.permission.application.business_authorization.batch_check_business_actions", _batch)
-
-
-def _patch_config(monkeypatch, config):
-    async def _get(cls, *, for_picker=False):
-        return config
-
-    monkeypatch.setattr(WorkStationService, "get_daily_chat_config", classmethod(_get))
+def _stored(db, tenant_id):
+    with Session(db.sync) as session, bypass_tenant_filter():
+        row = session.exec(
+            select(TenantWorkstationConfig).where(TenantWorkstationConfig.tenant_id == tenant_id)
+        ).first()
+        return json.loads(row.value) if row else None
 
 
-CODE = ToolConfig(
-    id=2, name="代码执行器", auto_enabled=True, children=[{"id": 22, "tool_key": "bisheng_code_interpreter"}]
+async def _save_as(tenant_id, **fields):
+    token = current_tenant_id.set(tenant_id)
+    try:
+        await WorkStationService.update_daily_chat_config(WorkstationConfig(**fields))
+    finally:
+        current_tenant_id.reset(token)
+
+
+@pytest.mark.parametrize(
+    "case",
+    ["own_list", "own_null", "own_empty", "inherited_list", "inherited_null", "never_saved_root", "never_saved_child"],
 )
-WEB = ToolConfig(id=3, name="联网搜索", default_checked=True, children=[{"id": 33, "tool_key": "web_search"}])
+async def test_one_save_leaves_the_upgrade_plan_unchanged(save_db, case):
+    db = save_db
+    tenant = CHILD if case.startswith(("inherited", "never_saved_child")) else ROOT
+    lists = {
+        "list": [_group(ROOT, "code", auto=True, children=["code"]), _group(ROOT, "tyc", children=["tyc1"])],
+        "null": None,
+        "empty": [],
+    }
+    stored_web = {"enabled": False}
+    if case.startswith(("own", "inherited")):
+        _config(db, ROOT, {"tools": lists[case.split("_")[1]], "webSearch": stored_web})
+    before = await backfill.plan_tenant(tenant)
+
+    # The admin page sends no tools. A tenant's own web search switch is its to change (pitfall 13),
+    # so only the tenants that had no row of their own send a different one.
+    sent_web = stored_web if case.startswith("own") else {"enabled": True, "tool": "bing"}
+    await _save_as(tenant, tools=None, webSearch=sent_web)
+
+    after = await backfill.plan_tenant(tenant)
+    assert (_modes(after), after.clean_tool_ids, after.skipped) == (
+        _modes(before),
+        before.clean_tool_ids,
+        before.skipped,
+    )
+    stored = _stored(db, tenant)
+    if case.startswith("own"):
+        assert stored["tools"] == lists[case.split("_")[1]]
+    elif case == "inherited_list":
+        # The child's own copies, not the root's ids.
+        assert [(group["id"], [c["id"] for c in group["children"]]) for group in stored["tools"]] == [
+            (GROUPS[CHILD]["code"], [IDS[CHILD]["code"]]),
+            (GROUPS[CHILD]["tyc"], [IDS[CHILD]["tyc1"]]),
+        ]
+        assert stored["webSearch"] == stored_web  # the root's raw value
+    elif case == "inherited_null":
+        assert (stored["tools"], stored["webSearch"]) == (None, stored_web)
+    else:
+        assert {child["tool_key"] for group in stored["tools"] for child in group["children"]} == {
+            "web_search",
+            "bisheng_code_interpreter",
+        }
 
 
-async def test_auto_enabled_tools_are_added_to_the_request(monkeypatch, user, allow_all):
-    _patch_config(monkeypatch, _config(CODE, WEB))
-    data = APIChatCompletion(
-        model="m", clientTimestamp="2026-11-20T00:00:00Z", text="hi", tools=[ToolPayload(id=33, tool_key="web_search")]
+async def test_tools_sent_by_an_old_admin_page_are_ignored(save_db):
+    _config(save_db, ROOT, {"tools": [_group(ROOT, "tyc", children=["tyc1"])]})
+
+    await _save_as(ROOT, tools=[_group(ROOT, "api", auto=True, children=["api1"])])
+
+    assert _stored(save_db, ROOT)["tools"] == [_group(ROOT, "tyc", children=["tyc1"])]
+
+
+# -- decision 6: Open API whitelist ---------------------------------------------------------------------
+
+
+def _row(group_id, name, mode, children):
+    default_checked, auto_enabled = {"optional": (0, 0), "default": (1, 0), "auto": (0, 1)}[mode]
+    return SimpleNamespace(
+        id=group_id,
+        name=name,
+        description="",
+        is_preset=1,
+        default_checked=default_checked,
+        auto_enabled=auto_enabled,
+        children=[
+            SimpleNamespace(id=tool_id, name=key, tool_key=key, desc="", is_delete=deleted)
+            for tool_id, key, deleted in children
+        ],
     )
 
-    out = await WorkStationService.awith_auto_enabled_tools(data, user)
 
-    assert [(tool.id, tool.tool_key) for tool in out.tools] == [(33, "web_search"), (22, "bisheng_code_interpreter")]
-
-
-async def test_projected_config_groups_are_plain_dicts(monkeypatch, user, allow_all):
-    """The child-tenant projection hands the groups back as dicts (found on 114)."""
-    _patch_config(monkeypatch, _config(CODE.model_dump(mode="json"), WEB.model_dump(mode="json")))
-    data = APIChatCompletion(model="m", clientTimestamp="2026-11-20T00:00:00Z", text="hi")
-
-    out = await WorkStationService.awith_auto_enabled_tools(data, user)
-
-    assert [(tool.id, tool.tool_key) for tool in out.tools] == [(22, "bisheng_code_interpreter")]
-
-
-async def test_a_tool_already_in_the_request_is_not_added_twice(monkeypatch, user, allow_all):
-    _patch_config(monkeypatch, _config(CODE))
-    data = APIChatCompletion(
-        model="m",
-        clientTimestamp="2026-11-20T00:00:00Z",
-        text="hi",
-        tools=[ToolPayload(id=22, tool_key="bisheng_code_interpreter")],
+async def test_open_api_whitelist_is_every_permitted_group_with_its_mode(monkeypatch):
+    visible = [
+        _row(1, "代码执行器", "auto", [(11, "bisheng_code_interpreter", 0)]),
+        _row(2, "天眼查", "optional", [(21, "tyc_a", 0), (22, "tyc_b", 1)]),
+        _row(3, "知识库检索", "optional", [(31, "bisheng_knowledge_search", 0)]),
+    ]
+    get_tool_list = AsyncMock(return_value=visible)
+    monkeypatch.setattr(
+        "bisheng.tool.domain.services.tool.ToolServices",
+        lambda login_user: SimpleNamespace(get_tool_list=get_tool_list),
+    )
+    monkeypatch.setattr("bisheng.dsh.domain.services.model_catalog.user_workbench_models", AsyncMock(return_value=[]))
+    config_read = AsyncMock(side_effect=AssertionError("the workbench config is not the whitelist source"))
+    monkeypatch.setattr(WorkStationService, "get_daily_chat_config", config_read)
+    switches = AsyncMock(side_effect=AssertionError("personal switches do not apply to the Open API"))
+    monkeypatch.setattr(
+        "bisheng.tool.domain.services.user_availability.UserToolAvailabilityService.explicit_states", switches
     )
 
-    out = await WorkStationService.awith_auto_enabled_tools(data, user)
+    result = await WorkStationService.get_open_api_daily_config(SimpleNamespace(user_id=7))
 
-    assert [tool.id for tool in out.tools] == [22]
-
-
-async def test_a_user_without_use_permission_gets_nothing_added(monkeypatch, user):
-    async def _deny(user, *, resource_type, resource_ids, actions):
-        return {}
-
-    monkeypatch.setattr("bisheng.permission.application.business_authorization.batch_check_business_actions", _deny)
-    _patch_config(monkeypatch, _config(CODE))
-    data = APIChatCompletion(model="m", clientTimestamp="2026-11-20T00:00:00Z", text="hi")
-
-    out = await WorkStationService.awith_auto_enabled_tools(data, user)
-
-    assert not out.tools
-
-
-async def test_nothing_auto_enabled_leaves_the_request_unchanged(monkeypatch, user):
-    async def _fail(*args, **kwargs):
-        raise AssertionError("no permission check without auto-enabled tools")
-
-    monkeypatch.setattr("bisheng.permission.application.business_authorization.batch_check_business_actions", _fail)
-    _patch_config(monkeypatch, _config(WEB))
-    data = APIChatCompletion(model="m", clientTimestamp="2026-11-20T00:00:00Z", text="hi")
-
-    assert await WorkStationService.awith_auto_enabled_tools(data, user) is data
-
-
-def test_only_the_login_state_entry_injects():
-    import inspect
-
-    from bisheng.open_endpoints.api.endpoints import workstation as open_workstation
-    from bisheng.workstation.api.endpoints import chat as login_chat
-
-    assert "awith_auto_enabled_tools" in inspect.getsource(login_chat.chat_completions)
-    assert "awith_auto_enabled_tools" not in inspect.getsource(open_workstation)
-
-
-# -- personal opt-out exemption ----------------------------------------------
-
-
-class _Repo:
-    def __init__(self, disabled: set[int]):
-        self.disabled = disabled
-
-    async def disabled_ids(self, user_id):
-        return set(self.disabled)
-
-    def enabled_sync(self, user_id, tool_id):
-        return tool_id not in self.disabled
-
-
-async def test_a_personal_opt_out_does_not_stop_an_auto_enabled_tool(monkeypatch):
-    from bisheng.tool.domain.services.user_availability import UserToolAvailabilityService
-
-    async def _ids(cls):
-        return {22}
-
-    monkeypatch.setattr(WorkStationService, "aauto_enabled_tool_ids", classmethod(_ids))
-    monkeypatch.setattr(WorkStationService, "auto_enabled_tool_ids", classmethod(lambda cls: {22}))
-    service = UserToolAvailabilityService(7, repository=_Repo({22, 33}))
-    tools = [SimpleNamespace(id=22, is_preset=1), SimpleNamespace(id=33, is_preset=1)]
-
-    assert await service.disabled_ids(tools) == {33}
-    await service.ensure_enabled(22)
-    service.ensure_enabled_sync(22)
-    with pytest.raises(PermissionError):
-        service.ensure_enabled_sync(33)
-
-
-async def test_no_opt_out_on_record_skips_the_config_read(monkeypatch):
-    from bisheng.tool.domain.services.user_availability import UserToolAvailabilityService
-
-    async def _fail(cls):
-        raise AssertionError("the config must not be read without an opt-out")
-
-    monkeypatch.setattr(WorkStationService, "aauto_enabled_tool_ids", classmethod(_fail))
-    service = UserToolAvailabilityService(7, repository=_Repo(set()))
-
-    assert await service.disabled_ids([SimpleNamespace(id=22, is_preset=1)]) == set()
+    get_tool_list.assert_awaited_once_with(action="visible")
+    assert [(group["id"], group["usage_mode"], [c["id"] for c in group["children"]]) for group in result["tools"]] == [
+        (1, "auto", [11]),
+        (2, "optional", [21]),
+    ]
+    assert result["models"] == []

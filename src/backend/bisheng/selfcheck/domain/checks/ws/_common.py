@@ -118,10 +118,9 @@ async def send_message(bot, text: str, model: str, **fields) -> dict:
     from bisheng.memory.domain.services.gate import MemoryGate
     from bisheng.workstation.domain.schemas.chat import APIChatCompletion
     from bisheng.workstation.domain.services.chat_service import stream_chat_completion
-    from bisheng.workstation.domain.services.workstation_service import WorkStationService
 
+    # F006 decision 5: the run's plan_run_tools adds the auto-enabled tools (workbench channel).
     data = APIChatCompletion(clientTimestamp=datetime.now().isoformat(), model=str(model), text=text, **fields)
-    data = await WorkStationService.awith_auto_enabled_tools(data, bot)
 
     async def memory_register(chat_id: str) -> None:
         await MemoryGate.open(chat_id, bot)

@@ -295,7 +295,11 @@ def worker(monkeypatch, memory_services, memory_db, task_message, tmp_path):
 
     monkeypatch.setattr(linsight_utils, "persist_task_turn_message", AsyncMock())
     monkeypatch.setattr(task_exec_mod, "ensure_linsight_permission_runtime", AsyncMock())
-    monkeypatch.setattr(task_exec_mod.LinsightWorkbenchImpl, "init_linsight_config_tools", AsyncMock(return_value=[]))
+    from bisheng.linsight.domain.services.tool_assembly import ToolAssembly
+
+    monkeypatch.setattr(
+        task_exec_mod.LinsightWorkflowTask, "_assemble_run_tools", AsyncMock(return_value=ToolAssembly())
+    )
     monkeypatch.setattr(task_exec_mod, "get_minio_storage", AsyncMock(return_value=SimpleNamespace(bucket="b")))
     monkeypatch.setattr("bisheng.linsight.domain.services.checkpointer.make_checkpointer", lambda: None)
     monkeypatch.setattr("bisheng.citation.domain.services.linsight_citation_scope.LinsightCitationScope", _FakeScope)

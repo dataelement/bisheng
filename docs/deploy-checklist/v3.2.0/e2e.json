@@ -218,21 +218,24 @@
       ],
       "steps": [
         "在管理后台点击「构建」，顶部切到「工具与技能」",
+        "查看「内置工具」列表上方有没有「升级迁移未完成」的提示",
         "在「内置工具」中找到「代码执行器」，点击右侧的设置图标",
         "查看「代码执行方式」选中的是哪一项：「本地隔离运行」「沙箱运行」还是「E2B沙箱运行」",
         "如果是「沙箱运行」：沙箱服务地址和访问令牌保持留空（即使用部署配置），点击「测试连接」",
         "如果是「本地隔离运行」：不需要测试连接，关闭弹窗，代码能否执行由第 10 个冒烟用例（深度研究）验证"
       ],
       "expected": [
+        "「工具与技能」页没有「升级迁移未完成。完成前，用户的工具与技能按升级前的规则生效。」提示",
         "「代码执行方式」与交付约定一致。3.1 全新安装默认是「沙箱运行」；从旧版本升级的环境保留原来的方式，可能是「本地隔离运行」",
         "沙箱运行时：「连接结果」列出部署配置中的每个副本（全新 Compose 为 code-runner-1、code-runner-2 两个地址），每个都显示「可连接」，没有「不可达」「令牌被拒绝」或「副本繁忙」，也没有「没有可测试的地址…」提示"
       ],
-      "failure_hint": "全新安装却显示「本地隔离运行」：安装包早于 2026-10-30 的修复（6b69ead96c），初始化数据里没有写入默认的沙箱运行方式，按交付约定手动切换并保存。「不可达」：代码执行沙箱容器没启动，或者宿主机上缺少 bisheng-runner 网络；SANDBOX_CPUS 大于机器的 CPU 数时 runner 也起不来。「令牌被拒绝」：.env 中的 SANDBOX_TOKEN 与平台配置不一致。「副本繁忙」：沙箱会话已满，稍后再试或扩容。配置页保存失败且后端没有日志：客户 WAF 拦截了路径含 config 的接口。",
+      "failure_hint": "全新安装却显示「本地隔离运行」：安装包早于 2026-10-30 的修复（6b69ead96c），初始化数据里没有写入默认的沙箱运行方式，按交付约定手动切换并保存。「不可达」：代码执行沙箱容器没启动，或者宿主机上缺少 bisheng-runner 网络；SANDBOX_CPUS 大于机器的 CPU 数时 runner 也起不来。「令牌被拒绝」：.env 中的 SANDBOX_TOKEN 与平台配置不一致。「副本繁忙」：沙箱会话已满，稍后再试或扩容。配置页保存失败且后端没有日志：客户 WAF 拦截了路径含 config 的接口。 显示「升级迁移未完成」：工具与技能使用方式的升级迁移没有跑完，请运维执行 python scripts/backfill_capability_usage_modes.py --apply，再用 --verify 确认。",
       "automation_hint": "超管 GET /api/v1/tool?is_preset=1，找到 children 含 tool_key=bisheng_code_interpreter 的类别（种子 id=6），读其 extra.type；为 container 时 POST /api/v1/tool/sandbox_conf/test，body {\"endpoints\":[],\"token\":\"\"}，断言 data.results 非空且每项 status==\"ok\"（其他取值 unreachable / token_rejected / busy）；为 local 时跳过探测，由 E2E-051 覆盖。按文字定位侧栏菜单时去掉空格（实际文案「构  建」）。",
       "covers": [
         "INF-014",
         "INF-028",
-        "INF-045"
+        "INF-045",
+        "WS-038"
       ],
       "smoke": true,
       "id": "E2E-006",
@@ -1544,7 +1547,7 @@
       "condition": "客户环境能访问外网，并且管理端已配置联网搜索工具时",
       "preconditions": [
         "管理端「构建」→「工具与技能」→「内置工具」中「联网搜索」已填写搜索服务商和 API key",
-        "管理端「构建」→「工作台」→「首页」页签的「可用工具」中包含「联网搜索」（全新部署默认包含）"
+        "管理端「构建」→「工具与技能」中联网搜索的使用方式为默认勾选（全新部署默认如此）"
       ],
       "steps": [
         "点击左侧侧栏顶部的「新建对话」",
@@ -1556,8 +1559,8 @@
         "回答过程中显示「正在联网搜索」，完成后显示「已联网搜索」",
         "回答带有引用角标，点开后能看到对应网页的标题和链接"
       ],
-      "failure_hint": "显示「联网搜索失败」：搜索服务的 API key 没配置或已过期，或者服务器出不了外网。「工具」子菜单里没有「联网搜索」：管理员在工作台「首页」页签的「可用工具」中移除了它，或者该用户没有这个工具的使用权限。",
-      "automation_hint": "GET /api/v1/workstation/config，在 tools[].children 中找到 tool_key='web_search' 的 id；POST /api/v1/workstation/chat/completions 带 tools:[{id:<该 id>, tool_key:'web_search', type:'tool'}]，SSE 中断言出现 web_search 工具调用",
+      "failure_hint": "显示「联网搜索失败」：搜索服务的 API key 没配置或已过期，或者服务器出不了外网。「工具」子菜单里没有「联网搜索」：它的使用方式是「用户自选」而用户没有在「工具与技能」页打开它，或者使用方式是「自动启用」（不在输入框展示，每次对话都能使用），或者该用户没有这个工具的使用权限。",
+      "automation_hint": "GET /api/v1/dsh/capabilities，在 tools 中找到 tool_key='web_search' 的 id（只列出已开启的工具）；POST /api/v1/workstation/chat/completions 带 tools:[{id:<该 id>, tool_key:'web_search', type:'tool'}]，SSE 中断言出现 web_search 工具调用",
       "covers": [
         "WS-025"
       ],
@@ -1752,16 +1755,16 @@
       ],
       "steps": [
         "在左侧侧栏点击「更多」→「工具与技能」（页面地址 /workspace/capabilities），切到「技能」页签",
-        "在「企业提供」分组中确认能看到「Word 文档制作」「PPT 制作」「Excel 表格制作」「网页报告」四个技能",
-        "点击左侧「新建对话」，点击「+」勾选「深度研究」，再点击「+」→「添加技能」，选择「Word 文档制作」",
+        "在「企业提供」分组中确认能看到「Word 文档制作」「PPT 制作」「Excel 表格制作」「网页报告」四个技能，并且都显示「默认开启」",
+        "点击左侧「新建对话」，点击「+」勾选「深度研究」，在「添加技能」中只保留「Word 文档制作」（取消其他已勾选的技能）",
         "输入「生成一份介绍毕昇平台的 Word 文档，约两页」并发送，等待「任务完成」",
-        "点击「新建对话」，勾选「深度研究」，在「添加技能」中选择「PPT 制作」，输入「生成一份 3 页的毕昇平台介绍 PPT」并发送，等待「任务完成」",
+        "点击「新建对话」，勾选「深度研究」，在「添加技能」中只保留「PPT 制作」，输入「生成一份 3 页的毕昇平台介绍 PPT」并发送，等待「任务完成」",
         "在「工作区」中点击生成的 .pptx 文件，等待预览",
-        "点击「新建对话」，勾选「深度研究」，在「添加技能」中确认「网页报告」已选中（未选中则选中它），输入「生成一页毕昇平台介绍的 HTML 报告」并发送，等待「任务完成」后在「工作区」中点击 .html 文件，它会在新标签页中打开（文件名后有「在新标签页打开」↗ 图标）",
+        "点击「新建对话」，勾选「深度研究」，在「添加技能」中确认「网页报告」已勾选，输入「生成一页毕昇平台介绍的 HTML 报告」并发送，等待「任务完成」后在「工作区」中点击 .html 文件，它会在新标签页中打开（文件名后有「在新标签页打开」↗ 图标）",
         "分别对 .docx、.pptx 和 .html 文件点击「另存为」→「下载到本地」，用本机软件打开"
       ],
       "expected": [
-        "「工具与技能」的「技能」页签「企业提供」分组中能看到四个内置技能",
+        "「工具与技能」的「技能」页签「企业提供」分组中能看到四个内置技能，全新部署时都显示「默认开启」",
         "三个任务分别产出 .docx、.pptx 和 .html 文件，工作区不显示「暂无产物文件」",
         "PPT 先显示「正在生成预览…」，约 1 分钟内出现幻灯片预览",
         "HTML 报告可以在新标签页中正常显示",
@@ -6727,7 +6730,7 @@
       "id": "KB-002",
       "domain": "知识库与文件处理",
       "module": "知识空间/检索问答",
-      "feature": "桌面端 Work 知识检索接口 /knowledge/space/retrieve（受隐藏工具「知识库检索」开关控制）",
+      "feature": "桌面端 Work 知识检索接口 /knowledge/space/retrieve（按「知识库检索」工具的使用权限判定）",
       "level": "可选",
       "condition": "交付桌面端 Work 并使用其知识检索时",
       "layer": "配置完备",
@@ -6737,13 +6740,13 @@
         "es"
       ],
       "config": [
-        "工具与技能中启用「bisheng_knowledge_search」并设置为可见"
+        "工具与技能中「bisheng_knowledge_search」对需要的用户有使用权限"
       ],
       "method": "API",
       "steps": "POST /api/v1/knowledge/space/retrieve，body {\"query\":\"测试\",\"space_ids\":[space_id]}",
       "expected": "返回 200，data.chunks 是数组",
-      "symptom": "HTTP 403「Enable this tool in Tools & Skills and verify its visibility」：工具目录中没有启用这个工具",
-      "evidence": "src/backend/bisheng/knowledge/api/endpoints/knowledge_space.py:67-78；src/backend/bisheng/dsh/domain/services/work_capabilities.py:41-45；src/backend/bisheng/knowledge/domain/services/work_retrieval.py:7-25",
+      "symptom": "HTTP 403「This tool is not available to your account」：用户没有这个工具的使用权限",
+      "evidence": "src/backend/bisheng/knowledge/api/endpoints/knowledge_space.py:76；src/backend/bisheng/dsh/domain/services/work_capabilities.py:108-113；src/backend/bisheng/knowledge/domain/services/work_retrieval.py:7-25",
       "note": "",
       "source": "领域梳理",
       "merged": [],
@@ -9501,6 +9504,31 @@
       "merged": [],
       "covered_by": [
         "E2E-073"
+      ]
+    },
+    {
+      "id": "WS-038",
+      "domain": "用户端工作台",
+      "module": "工具与技能/使用方式",
+      "feature": "工具与技能使用方式的升级迁移在全部租户上已完成（F006）",
+      "level": "必备",
+      "condition": "",
+      "layer": "配置完备",
+      "components": [
+        "backend",
+        "mysql"
+      ],
+      "config": [],
+      "method": "API",
+      "steps": "后端容器内执行 python scripts/backfill_capability_usage_modes.py --verify；或查询 config 表 key 以 capability-usage-modes: 开头的行，与 tenant 表全部租户逐个比对 phase。",
+      "expected": "每个租户都有标记且 phase=done；脚本退出码 0",
+      "symptom": "「构建」→「工具与技能」顶部显示「升级迁移未完成」，管理员改使用方式报 15042；用户的工具与技能按升级前的规则生效",
+      "evidence": "src/backend/bisheng/workstation/domain/services/capability_usage_mode_backfill.py:612-683；src/backend/bisheng/selfcheck/domain/checks/ws/capability_usage_modes.py",
+      "note": "编号由 QA 复核",
+      "source": "F006 工具与技能的使用方式",
+      "merged": [],
+      "covered_by": [
+        "E2E-006"
       ]
     },
     {

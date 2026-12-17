@@ -52,7 +52,7 @@ jest.mock('~/components/Nav', () => ({ MobileNav: ({ appSurfaceBackAction }: { a
 jest.mock('~/components/Nav/MobileSidebarHeaderTabs', () => ({ MobileSidebarHeader: () => null }));
 jest.mock('~/components/Nav/MobileAppHistoryDropdown', () => ({ MobileAppHistoryDropdown: () => null }));
 jest.mock('~/components/Nav/NavToggle', () => ({ __esModule: true, default: () => null }));
-jest.mock('~/components/Chat/Input/AgentToolSelector', () => ({ useAgentToolPreferences: () => {} }));
+jest.mock('~/components/Chat/Input/AgentToolSelector', () => ({ useAgentToolPreferences: () => {}, useDailySkillPreferences: () => {} }));
 jest.mock('~/layouts/DesktopShellBridge', () => ({ DesktopShellBridge: () => null }));
 jest.mock('~/layouts/WorkbenchAccessGuard', () => ({ __esModule: true, default: () => null }));
 jest.mock('~/layouts/WorkbenchSidebar', () => ({ WorkbenchSidebar: () => null }));

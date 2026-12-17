@@ -529,7 +529,6 @@ test("a mobile host draft is what the turn sends, not the closed-over selection"
         text: "hello from the phone",
         files: [{ filepath: "a", name: "a.txt" }],
         taskMode: true,
-        searchEnabled: false,
         model: { id: 9, name: "Host" },
         tools: [{ id: 1, name: "group", children: [{ id: 4, tool_key: "search" }] }],
         knowledge: [

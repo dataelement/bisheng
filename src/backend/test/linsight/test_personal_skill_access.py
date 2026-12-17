@@ -92,8 +92,8 @@ async def env(tmp_path, monkeypatch):
     )
     monkeypatch.setattr("bisheng.utils.http_middleware._check_is_global_super", AsyncMock(return_value=False))
     monkeypatch.setattr(
-        "bisheng.linsight.domain.services.user_skills.SkillAvailabilityRepository.disabled_ids",
-        AsyncMock(return_value=set()),
+        "bisheng.linsight.domain.services.user_skills.SkillAvailabilityRepository.explicit_states",
+        AsyncMock(return_value={}),
     )
     store = SkillStore(root=tmp_path / "cache", minio=FakeMinioStorage())
     service = PersonalSkillService(

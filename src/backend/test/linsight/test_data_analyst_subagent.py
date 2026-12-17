@@ -107,7 +107,8 @@ async def test_both_subagents_share_one_stack_shape(factory_env):
     # The researcher adds only the citation layers (it has a KB tool here).
     assert [k for k in researcher if "Citation" not in k] == analyst
     assert not any("Citation" in k for k in analyst)
-    assert analyst[-2:] == ["_LanguageTailMiddleware", researcher[-1]]
+    # F006: tool errors become results right inside invalid-call repair.
+    assert analyst[-3:] == ["_LanguageTailMiddleware", "ToolErrorToMessageMiddleware", researcher[-1]]
     # One resilience instance across subagents and the main-graph overflow handler.
     analyst_res = [m for m in subagents["data-analyst"]["middleware"] if "Resilience" in type(m).__name__]
     researcher_res = [m for m in subagents["general-purpose"]["middleware"] if "Resilience" in type(m).__name__]

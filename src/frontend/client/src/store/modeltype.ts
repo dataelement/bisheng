@@ -24,11 +24,6 @@ export type SelectedAgentTool = {
   children: SelectedAgentToolChild[];
 };
 
-const searchType = atom<string>({
-  key: 'searchType',
-  default: '',
-});
-
 const isSearch = atom<boolean>({
   key: 'isSearch',
   default: false,
@@ -79,7 +74,6 @@ const chatStatesMap = atom<Record<string, any>>({
 });
 
 export default {
-  searchType,
   isSearch,
   chatModel,
   selectedOrgKbs,

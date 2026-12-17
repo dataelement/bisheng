@@ -163,19 +163,30 @@ class SkillService:
         return PageData(data=[SkillBrief.from_model(s) for s in skills], total=total)
 
     async def get_selectable(self, user_id=None) -> list[SkillSelectable]:
-        from bisheng.linsight.domain.services.user_skills import UserSkillsService
+        """Opened skills for the picker, plus recommended enterprise skills not yet opened (``enabled=False``).
 
-        # F005: an auto-enabled skill is always mounted, so it is not offered in the picker.
-        skills = [row for row, _ in await UserSkillsService(user_id).records() if not row.auto_enabled]
+        Auto-enabled skills are always mounted and disabled ones never are, so neither is listed.
+        """
+        from bisheng.linsight.domain.services.user_skills import UserSkillsService, is_personal
+
+        rows = []
+        for row, opened in await UserSkillsService(user_id).records(False):
+            if not row.enabled or row.auto_enabled:
+                continue
+            recommended = bool(getattr(row, "recommended", False)) and not is_personal(row)
+            if opened or recommended:
+                rows.append((row, opened, recommended))
         return [
             SkillSelectable(
+                id=s.id,
                 name=s.name,
                 display_name=s.display_name or s.name,
                 description=s.description,
-                default_checked=False,
-                recommended=bool(getattr(s, "recommended", False) and not s.owner_user_id),
+                default_checked=bool(s.default_checked) and not is_personal(s),
+                recommended=recommended,
+                enabled=opened,
             )
-            for s in skills
+            for s, opened, recommended in rows
         ]
 
     async def get_runtime_catalog(self, user_id=None) -> list[SkillRuntimeEntry]:
@@ -381,12 +392,36 @@ class SkillService:
     async def set_recommended(self, name: str, recommended: bool) -> bool:
         return await self._update_switches(name, recommended=recommended)
 
+    @staticmethod
+    async def _require_usage_modes_writable() -> None:
+        """AC-14: before backfill phase A commits, it would overwrite this change."""
+        from bisheng.common.errcode.tool import ToolUsageModeMigratingError
+        from bisheng.core.context.tenant import DEFAULT_TENANT_ID, get_current_tenant_id
+        from bisheng.tool.domain.services.user_availability import ausage_modes_writable
+
+        if not await ausage_modes_writable(get_current_tenant_id() or DEFAULT_TENANT_ID):
+            raise ToolUsageModeMigratingError()
+
     async def set_default_checked(self, name: str, default_checked: bool) -> None:
-        if not await LinsightSkillDao.set_default_checked(name, default_checked):
-            raise SkillNotFoundError()
+        await self._require_usage_modes_writable()
+        await self._update_switches(name, default_checked=default_checked)
 
     async def set_auto_enabled(self, name: str, auto_enabled: bool) -> bool:
+        await self._require_usage_modes_writable()
         return await self._update_switches(name, auto_enabled=auto_enabled)
+
+    async def set_usage_mode(self, name: str, usage_mode: str) -> dict:
+        """F006: one call, one transaction; disabled and personal skills are rejected by the DAO."""
+        await self._require_usage_modes_writable()
+        default_checked, auto_enabled = usage_mode == "default", usage_mode == "auto"
+        cleared = await self._update_switches(name, default_checked=default_checked, auto_enabled=auto_enabled)
+        return {
+            "ok": True,
+            "usage_mode": usage_mode,
+            "default_checked": default_checked,
+            "auto_enabled": auto_enabled,
+            "recommendation_cleared": cleared,
+        }
 
     async def delete(self, tenant_id: int, name: str) -> None:
         skill = await self._get_or_404(name)

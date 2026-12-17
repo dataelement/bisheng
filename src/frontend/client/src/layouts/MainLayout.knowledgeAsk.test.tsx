@@ -23,7 +23,7 @@ jest.mock('~/api/apps', () => ({ getBysConfigApi: async () => ({ data: {} }) }))
 jest.mock('~/pages/appChat/store/atoms', () => ({ bishengConfState: 'config' }));
 jest.mock('~/store', () => ({ __esModule: true, default: { mobileSystemMenuOpenState: 'mobile' } }));
 jest.mock('recoil', () => ({ useRecoilState: (key: string) => jest.requireActual('react').useState(key === 'config' ? {} : false), useSetRecoilState: () => mockSetRecoil, useRecoilValue: () => false }));
-jest.mock('~/components/Chat/Input/AgentToolSelector', () => ({ useAgentToolPreferences: () => {} }));
+jest.mock('~/components/Chat/Input/AgentToolSelector', () => ({ useAgentToolPreferences: () => {}, useDailySkillPreferences: () => {} }));
 jest.mock('~/utils', () => ({ cn: (...args: unknown[]) => args.filter(Boolean).join(' ') }));
 jest.mock('./DesktopShellBridge', () => ({ DesktopShellBridge: () => null }));
 jest.mock('./WorkbenchAccessGuard', () => ({ __esModule: true, default: () => null }));

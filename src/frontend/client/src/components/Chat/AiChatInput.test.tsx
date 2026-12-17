@@ -25,7 +25,8 @@ const mockSkills = [{ name: 'research' }];
 let mockAvailableSkills = mockSkills;
 let mockSelectedTools: { id: number; name: string; auto?: boolean }[] = [];
 jest.mock('~/store', () => ({ __esModule: true, default: { selectedAgentTools: 'tools' } }));
-jest.mock('@tanstack/react-query', () => ({ useQuery: () => ({ data: mockAvailableSkills }) }));
+jest.mock('@tanstack/react-query', () => ({ useQuery: () => ({ data: mockAvailableSkills }), useQueryClient: () => ({}) }));
+jest.mock('~/api/skillCenter', () => ({ setSkillAvailability: jest.fn() }));
 jest.mock('~/api/linsight', () => ({ getSelectableSkills: jest.fn(), checkFileParseStatus: jest.fn() }));
 jest.mock('react-router-dom', () => ({ useNavigate: () => jest.fn() }));
 jest.mock('recoil', () => ({
@@ -61,7 +62,6 @@ jest.mock('~/components/ui', () => {
 });
 jest.mock('./Input/ChatSkillSelector', () => ({ ChatSkillSelector: ({ onChange }) => <button onClick={() => onChange(mockSkills)}>skills</button> }));
 jest.mock('./Input/AgentToolSelector', () => ({ labelForGroup: ({ name }) => name }));
-jest.mock('./Input/ChatFormTools', () => ({ ChatToolDown: () => <button>legacy tools</button> }));
 jest.mock('./Input/ChatResourceMenu', () => ({
   ChatResourceMenu: ({ showKnowledgeSelection, showFileUpload, fileUploadDisabled, fileUploadDisabledReason, onFileUploadClick, showTools, showResearch, researchActive, onResearchChange, children }) => (
     <div>
@@ -338,14 +338,9 @@ test('task mode skill selection keeps the mode active', () => {
   expect(onToggleTaskMode).not.toHaveBeenCalled();
 });
 
-test('account availability removes a selected skill while the picker stays closed', () => {
-  const input = props();
-  const view = render(<AiChatInput {...input} />);
-  expect(screen.getByRole('textbox')).toHaveTextContent('research');
-  mockAvailableSkills = [];
-  view.rerender(<AiChatInput {...input} allowConfiguration={false} />);
-  expect(mockSetSkills).toHaveBeenCalledWith([]);
-  expect(screen.getByRole('textbox')).not.toHaveTextContent('research');
+test('the tools entry stays when no tool is turned on (AC-27)', () => {
+  render(<AiChatInput {...props()} bsConfig={{ ...config, tools: [] }} />);
+  expect(screen.getByRole('button', { name: 'tools' })).toBeInTheDocument();
 });
 
 function pasteImage() {
@@ -595,9 +590,6 @@ test('landing recommendations share selection, ignore double clicks and preserve
   view.rerender(<AiChatInput {...input} recommendationSlot={slot} disabled />);
   expect(slot).toBeEmptyDOMElement();
   expect(mockSetSkills).toHaveBeenCalledTimes(1);
-  mockAvailableSkills = mockSkills;
-  view.rerender(<AiChatInput {...input} recommendationSlot={slot} />);
-  expect(mockSetSkills).toHaveBeenLastCalledWith(mockSkills);
 });
 
 test('recommendations are disabled with the composer and absent from existing chats', () => {

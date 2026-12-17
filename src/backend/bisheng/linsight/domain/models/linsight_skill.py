@@ -13,6 +13,7 @@ from bisheng.core.context.tenant import (
 )
 from bisheng.core.database import get_async_db_session
 from bisheng.core.database.dialect_helpers import UPDATE_TIME_SERVER_DEFAULT
+from bisheng.core.database.tenant_filter import apply_strict_tenant_filter
 from bisheng.database.base import async_get_count
 
 # Skill source markers (C3/C7 contract).
@@ -291,11 +292,17 @@ class LinsightSkillDao:
         name: str,
         *,
         enabled: bool | None = None,
+        default_checked: bool | None = None,
         auto_enabled: bool | None = None,
         recommended: bool | None = None,
         owner_user_id: int = 0,
     ) -> bool | None:
-        """Return whether the change cleared a recommendation, or None for a missing skill."""
+        """Return whether the change cleared a recommendation, or None for a missing skill.
+
+        F006: ``default_checked`` and ``auto_enabled`` are the usage mode; turning one on turns the other off.
+        """
+        if default_checked and auto_enabled:
+            raise SkillValidationError(msg="A skill has exactly one usage mode")
         tid = get_current_tenant_id() or DEFAULT_TENANT_ID
         with strict_tenant_filter():
             async with get_async_db_session() as session:
@@ -313,8 +320,19 @@ class LinsightSkillDao:
                     return None
                 if enabled is not None:
                     skill.enabled = enabled
-                if auto_enabled is not None:
-                    skill.auto_enabled = auto_enabled
+                if default_checked is not None or auto_enabled is not None:
+                    if owner_user_id or skill.source == "personal":
+                        raise SkillValidationError(msg="Only enterprise skills have a usage mode")
+                    if not skill.enabled:
+                        raise SkillValidationError(msg="Enable this skill before changing its usage mode")
+                    if default_checked is not None:
+                        skill.default_checked = default_checked
+                        if default_checked:
+                            skill.auto_enabled = False
+                    if auto_enabled is not None:
+                        skill.auto_enabled = auto_enabled
+                        if auto_enabled:
+                            skill.default_checked = False
                 if recommended:
                     if owner_user_id or skill.source == "personal":
                         raise SkillValidationError(msg="Only enterprise skills can be recommended")
@@ -351,6 +369,32 @@ class LinsightSkillDao:
     @classmethod
     async def set_auto_enabled(cls, name: str, auto_enabled: bool) -> bool:
         return await cls.update_switches(name, auto_enabled=auto_enabled) is not None
+
+    @staticmethod
+    async def aclear_default_checked_for_tenant(session) -> list[int]:
+        """Clear ``default_checked`` on the current tenant's enterprise skills (backfill phase A).
+
+        Runs in the caller's transaction; returns the ids that were 1 before, for rollback."""
+        enterprise = (
+            col(LinsightSkill.owner_user_id) == 0,
+            col(LinsightSkill.source) != "personal",
+            col(LinsightSkill.default_checked) == 1,
+        )
+        ids = list(
+            (
+                await session.exec(
+                    apply_strict_tenant_filter(select(LinsightSkill.id).where(*enterprise), LinsightSkill.tenant_id)
+                )
+            ).all()
+        )
+        if ids:
+            await session.execute(
+                apply_strict_tenant_filter(
+                    update(LinsightSkill).where(col(LinsightSkill.id).in_(ids)).values(default_checked=0),
+                    LinsightSkill.tenant_id,
+                )
+            )
+        return sorted(ids)
 
     @classmethod
     async def delete_by_name(cls, name: str, *, owner_user_id: int = 0) -> bool:

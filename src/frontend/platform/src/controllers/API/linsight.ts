@@ -12,10 +12,22 @@ export interface SkillBrief {
   default_checked: boolean;
   /** F005: hidden from users and loaded in every chat while the skill is enabled. */
   auto_enabled?: boolean;
+  /** Derived from the two flags by the backend; absent on older servers. */
+  usage_mode?: SkillUsageMode;
   recommended?: boolean;
   source: 'manual' | 'sop_migrated';
   create_time?: string;
   update_time?: string;
+}
+
+export type SkillUsageMode = 'optional' | 'default' | 'auto';
+
+export interface SkillUsageModeResult {
+  ok: boolean;
+  usage_mode: SkillUsageMode;
+  default_checked: boolean;
+  auto_enabled: boolean;
+  recommendation_cleared: boolean;
 }
 
 export interface SkillFileEntry {
@@ -111,12 +123,9 @@ export const skillApi = {
     return axios.patch(`${SKILL_BASE}/${encodeURIComponent(name)}/status`, { enabled });
   },
 
-  setSkillDefaultChecked: (name: string, defaultChecked: boolean) => {
-    return axios.patch(`${SKILL_BASE}/${encodeURIComponent(name)}/default-checked`, { default_checked: defaultChecked });
-  },
-
-  setSkillAutoEnabled: (name: string, autoEnabled: boolean): Promise<{ recommendation_cleared: boolean }> => {
-    return axios.patch(`${SKILL_BASE}/${encodeURIComponent(name)}/auto-enabled`, { auto_enabled: autoEnabled });
+  // Errors are shown by the caller after it rolls the row back.
+  setSkillUsageMode: (name: string, usageMode: SkillUsageMode): Promise<SkillUsageModeResult> => {
+    return axios.patch(`${SKILL_BASE}/${encodeURIComponent(name)}/usage-mode`, { usage_mode: usageMode }, { silent: true });
   },
 
   deleteSkill: (name: string) => {

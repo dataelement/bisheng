@@ -1215,6 +1215,9 @@ class DirectRunner:
             "backend": backend,
             "skills_present": skills_present,
             "turn": turn,
+            # F006 decision 20: a relay keeps the tools loaded so far; a new send clears them.
+            "deferred": getattr(assembly, "deferred", None),
+            "keep_loaded": ctx.relay,
         }
         return await self._build_agent(
             ctx, tools, self._get_checkpointer(), file_dir, **self._accepted_kwargs(self._build_agent, optional)
@@ -1243,10 +1246,10 @@ class DirectRunner:
         are reported as not loaded. A single skill that fails to copy is already
         handled inside provisioning.
 
-        The open API (``unattended``) uses only the skills its caller passed
-        (AC-21): with none passed, nothing is mounted.
+        The open API (``unattended``) daily chat uses no skills (F006 decision 6,
+        AC-46): nothing is mounted, whatever the request carried.
         """
-        if ctx.unattended and not ctx.skills:
+        if ctx.unattended:
             return False
         try:
             result = await self._provision_skills(ctx, backend)
@@ -1441,31 +1444,43 @@ class DirectRunner:
         await admit_round(model)
 
     async def _default_assemble(self, ctx: DirectRunContext, file_dir: str, turn: Any = None) -> Any:
+        from bisheng.common.dependencies.user_deps import UserPayload
+        from bisheng.linsight.domain.services.deferred_tools_middleware import read_prior_plan
         from bisheng.linsight.domain.services.tool_assembly import (
             CODE_INTERPRETER_TOOL_KEY,
             ToolAssemblyRequest,
             assemble_tools,
+            plan_run_tools,
         )
 
-        # Only a run whose user selected code execution gets the workspace-bound
+        # The conversation tenant is an execution scope, not the person's Home.
+        login_user = await UserPayload.init_login_user(user_id=ctx.user_id, user_name="", require_current_super=True)
+        # F006 decision 17: the server decides what is mounted and what can be loaded.
+        channel = "open_api" if ctx.unattended else "workbench"
+        prior_plan = None
+        if (ctx.relay or ctx.is_resume) and channel == "workbench":
+            # A relay or a HITL resume keeps the first run's lists: a running
+            # conversation gains no tool (decision 17).
+            prior_plan = await read_prior_plan(self._get_checkpointer(), ctx.thread_id)
+            if prior_plan is None:
+                logger.info(
+                    "direct run={}: no plan snapshot on the thread; planning from the current state", ctx.run_id
+                )
+        plan = await plan_run_tools(
+            login_user, channel=channel, tool_payloads=list(ctx.tools or []), skill_root=file_dir, prior_plan=prior_plan
+        )
+        # Only a run that mounts code execution gets the workspace-bound
         # interpreter (AC-46); other runs build no executor. It is bound the
         # deep-research way: ``file_dir`` is its working directory and
         # ``workspace/{conversation_id}`` the prefix it mirrors its files into.
         # ``_prepare`` defers creating the directory to the first execution.
-        wants_code = any(isinstance(p, dict) and p.get("tool_key") == CODE_INTERPRETER_TOOL_KEY for p in ctx.tools)
-        login_user = None
-        if ctx.knowledge:
-            from bisheng.common.dependencies.user_deps import UserPayload
-
-            # The conversation tenant is an execution scope, not the person's Home.
-            login_user = await UserPayload.init_login_user(
-                user_id=ctx.user_id, user_name="", require_current_super=True
-            )
+        wants_code = plan.pins(CODE_INTERPRETER_TOOL_KEY)
         return await assemble_tools(
             ToolAssemblyRequest(
                 user_id=ctx.user_id,
                 login_user=login_user,
-                tool_payloads=list(ctx.tools or []),
+                plan=plan,
+                channel=channel,
                 knowledge_bases_info=list(ctx.knowledge or []) or None,
                 file_dir=file_dir if wants_code else None,
                 # The interpreter mirrors its files into workspace/{conversation_id}.
@@ -1605,6 +1620,8 @@ class DirectRunner:
         backend: Any = None,
         skills_present: bool = False,
         turn: Any = None,
+        deferred: Any = None,
+        keep_loaded: bool = False,
     ) -> Any:
         from bisheng.linsight.domain.services import agent_factory
 
@@ -1627,6 +1644,8 @@ class DirectRunner:
             citation_scope=turn.scope if turn is not None else None,
             memory=turn.memory_wiring if turn is not None else None,
             custom_system_prompt=await self._custom_prompt(),
+            deferred=deferred,
+            keep_loaded=keep_loaded,
         )
 
     def _default_attachment_source(self, ctx: DirectRunContext) -> Any:
