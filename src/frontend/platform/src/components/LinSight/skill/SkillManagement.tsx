@@ -9,11 +9,13 @@ import { bsConfirm } from "@/components/bs-ui/alertDialog/useConfirm";
 
 import { usePaginationLocale } from "@/hooks/usePaginationLocale";
 import { Switch } from "@bisheng/ui";
+import { useQueryClient } from "@tanstack/react-query";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/bs-ui/table";
 
 import { useSelectLabels } from "@/components/bs-comp/formFields/useSelectLabels";
 import { SkillBrief, SkillDetail, skillApi } from "@/controllers/API/linsight";
 import { ToolUsageSelect, toolUsageOf, type ToolUsage } from "@/components/LinSight/ToolUsageSelect";
+import { assistantRuntimeSkillsQueryKey } from "@/controllers/API/assistantRuntime";
 import { showApiError } from "@/controllers/request";
 import { Sparkles } from "lucide-react";
 import { Outlined } from "bisheng-icons";
@@ -35,6 +37,7 @@ interface SkillManagementProps {
 
 export function SkillManagement({ scopeVersion = 0 }: SkillManagementProps) {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
   const paginationLocale = usePaginationLocale();
   const [skills, setSkills] = useState<SkillBrief[]>([]);
   const [permissionSkill, setPermissionSkill] = useState<SkillBrief | null>(null);
@@ -165,6 +168,7 @@ export function SkillManagement({ scopeVersion = 0 }: SkillManagementProps) {
       okTxt: t("skillManage.deleteAction"),
       onOk(next) {
         return skillApi.deleteSkill(skill.name).then(() => {
+          void queryClient.invalidateQueries({ queryKey: assistantRuntimeSkillsQueryKey });
           notification.open({ type: "success", description: String(t("skillManage.deleted") ?? "") });
           refresh();
           next();

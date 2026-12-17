@@ -2413,7 +2413,7 @@
       "est_seconds": 2,
       "ops_key": null,
       "fix_hint": "到「系统 → 系统配置」的 knowledges 段，填好 loader_provider（解析方式）和对应的服务地址。用 MinerU v4 时，请运维把它的 API Key 写进后台进程的环境变量。",
-      "check": "bisheng_settings.get_knowledge() 读取 KnowledgeConf：判定 image_parser_enabled==True（即所选 loader_provider 对应的 url 已填）；同时调用 get_env() 断言 enable_etl4lm 为真且 uns_support 含 png/jpg/jpeg/bmp。loader_provider=mineru_v4 时还要检查 MINERU_V4_API_KEY 环境变量非空（需在 knowledge worker 内检查，backend 与 worker 环境变量可能不同）。",
+      "check": "bisheng_settings.get_knowledge() 读取 KnowledgeConf：判定 image_parser_enabled==True（即所选 loader_provider 对应的 url 已填）；同时调用 get_env() 断言 enable_etl4lm 为真且 uns_support 含 png/jpg/jpeg/bmp。loader_provider=mineru_v4 时还要检查系统配置里的 knowledges.mineru_v4.api_key 非空。",
       "writes": "",
       "reason": "",
       "code_refs": [

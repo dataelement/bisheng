@@ -1,5 +1,6 @@
 import { toast } from '@bisheng/ui';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, expect, it, vi } from 'vitest';
 import { skillApi } from '@/controllers/API/linsight';
 import { showApiError } from '@/controllers/request';
@@ -27,7 +28,11 @@ async function renderRow(recommended: boolean, enabled = true) {
     total: 1, data: [{ id: 1, name: 'pdf', display_name: 'PDF', description: '', enabled,
       default_checked: true, usage_mode: 'default', recommended, source: 'manual' }],
   });
-  render(<SkillManagement />);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <SkillManagement />
+    </QueryClientProvider>,
+  );
   return screen.findAllByRole('switch');
 }
 

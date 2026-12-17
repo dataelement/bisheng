@@ -9,6 +9,7 @@ from bisheng.api.services.f048_application_permission import ApplicationPermissi
 from bisheng.assistant.domain.repositories.reference_source_repository import AssistantReferenceSourceRepository
 from bisheng.assistant.domain.services.reference_extractor import (
     ASSISTANT_REFERENCE_EXTRACTOR_VERSION,
+    assistant_uses_default_model,
     extract_assistant_references,
     legacy_assistant_name_version,
     unresolved_assistant_model_name,
@@ -211,7 +212,12 @@ class AssistantReferenceSourceOwner:
                 legacy_version or ASSISTANT_REFERENCE_EXTRACTOR_VERSION,
                 payload_digest(payload),
                 payload,
-                invalid_reason="assistant_legacy_model_name_unresolved" if retained else None,
+                invalid_reason=(
+                    "assistant_legacy_model_name_unresolved"
+                    if retained
+                    and (request.purpose == "inspect" or not assistant_uses_default_model(row["model_name"]))
+                    else None
+                ),
             )
         except (TypeError, ValueError) as error:
             raise ResourceReferenceInvalidError(reason="assistant_source_configuration") from error

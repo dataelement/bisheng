@@ -60,7 +60,7 @@ class World:
         self.knowledge = SimpleNamespace(
             loader_provider="etl4lm",
             etl4lm=SimpleNamespace(url="http://etl", model_dump=lambda: {"url": "http://etl", "ocr_sdk_url": ""}),
-            mineru_v4=SimpleNamespace(api_url="", api_key_env=""),
+            mineru_v4=SimpleNamespace(api_url="", api_key="", api_key_env=""),
             image_parser_enabled=True,
         )
         self.daily_fallback = False
@@ -455,10 +455,13 @@ async def test_document_parser(world):
 
 async def test_document_parser_needs_the_mineru_v4_key(world, monkeypatch):
     world.knowledge.loader_provider = "mineru_v4"
-    world.knowledge.mineru_v4 = SimpleNamespace(api_url="http://mineru", api_key_env="SELFCHECK_TEST_KEY")
+    world.knowledge.mineru_v4 = SimpleNamespace(api_url="http://mineru", api_key="", api_key_env="SELFCHECK_TEST_KEY")
     monkeypatch.delenv("SELFCHECK_TEST_KEY", raising=False)
-    assert "SELFCHECK_TEST_KEY" in (await run("MDL-007")).reason
-    monkeypatch.setenv("SELFCHECK_TEST_KEY", "k")
+    assert "knowledges.mineru_v4.api_key" in (await run("MDL-007")).reason
+    monkeypatch.setenv("SELFCHECK_TEST_KEY", "k")  # deprecated env fallback still counts
+    assert (await run("MDL-007")).status == "pass"
+    monkeypatch.delenv("SELFCHECK_TEST_KEY")
+    world.knowledge.mineru_v4.api_key = "k"
     assert (await run("MDL-007")).status == "pass"
 
 

@@ -289,15 +289,11 @@ async def document_parser(ctx):
             return Outcome(
                 "fail", "文档解析方式选了 MinerU v4，但「系统配置」里没有填它的服务地址 knowledges.mineru_v4.api_url"
             )
-        key_env = conf.mineru_v4.api_key_env
-        if not key_env:
+        key_env = conf.mineru_v4.api_key_env  # deprecated fallback, see MineruV4Conf
+        if not conf.mineru_v4.api_key and not (key_env and os.environ.get(key_env)):
             return Outcome(
-                "fail",
-                "文档解析方式选了 MinerU v4，但「系统配置」里没有填 knowledges.mineru_v4.api_key_env"
-                "（存放 MinerU v4 API Key 的环境变量名）",
+                "fail", "文档解析方式选了 MinerU v4，但「系统配置」里没有填它的 API Key knowledges.mineru_v4.api_key"
             )
-        if not os.environ.get(key_env):
-            return Outcome("fail", f"后台进程里的环境变量 {key_env}（MinerU v4 的 API Key）没有值")
     if not conf.image_parser_enabled:
         # Design §5 pitfall 8: an empty url means the built-in parser, a valid choice without OCR.
         if env.get("enable_etl4lm"):

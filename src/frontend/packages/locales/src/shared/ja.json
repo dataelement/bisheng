@@ -256,7 +256,8 @@
       "knowledgeHidden": "ナレッジベース（参照元の詳細は表示できません）"
     },
     "attach": "ファイルを添付",
-    "attachment_format_warning": "ファイルの内容が形式と一致していません。元のファイルはダウンロードできます。",
+    "attachment_download_original": "元のファイルをダウンロード",
+    "attachment_format_warning": "ファイルの内容が形式と一致していないため、開けない場合があります。",
     "file_preview": "ファイルをプレビュー"
   },
   "citations": {

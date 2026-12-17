@@ -4,7 +4,7 @@ import { getAssistantRuntimeFile, getAssistantRuntimeFileContent } from '~/api/a
 import { ClientMessageAttachments } from './ClientMessageAttachments';
 
 jest.mock('~/api/assistantRuntime', () => ({ getAssistantRuntimeFile: jest.fn(), getAssistantRuntimeFileContent: jest.fn() }));
-jest.mock('@bisheng/chat', () => ({ ConversationAttachments: jest.requireActual('../../../../../packages/chat/src/components/ConversationAttachments').ConversationAttachments,
+jest.mock('@bisheng/chat', () => ({ ...jest.requireActual('../../../../../packages/chat/src/components/ConversationAttachments'),
     useAttachmentObjectUrls: jest.requireActual('../../../../../packages/chat/src/hooks/useAttachmentObjectUrls').useAttachmentObjectUrls }));
 jest.mock('~/api/chatApi', () => ({ getAttachmentUrl: jest.fn() }));
 jest.mock('~/api/request', () => ({ showApiError: jest.fn() }));
@@ -66,4 +66,42 @@ it('shows full knowledge preview controls and downloads through the authorized f
     fireEvent.click(screen.getByRole('button', { name: 'shared:app_chat.close' }));
     await waitFor(() => expect(screen.queryByTestId('reader')).toBeNull());
     click.mockRestore();
+});
+
+it('offers PPTX download without passing the original to the PDF reader', async () => {
+    const presentation = { ...file, name: 'slides.PPTX' };
+    (getAssistantRuntimeFile as jest.Mock).mockResolvedValue({
+        file_id: 'stable', file_name: presentation.name, file_url: file.url, content_hash: 'current',
+    });
+    const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    render(<ClientMessageAttachments message={{ ...message, files: [presentation] }} conversationId="workflow-chat" />);
+    fireEvent.click(screen.getByText(presentation.name));
+    expect(await screen.findByText('shared:knowledge.preview.unsupported')).toBeInTheDocument();
+    expect(screen.queryByTestId('reader')).toBeNull();
+    expect(getAssistantRuntimeFileContent).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'shared:app_chat.attachment_download_original' }));
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+    expect(getAssistantRuntimeFileContent).toHaveBeenCalledWith('stable', expect.any(AbortSignal));
+    expect(click.mock.instances[0]).toMatchObject({ href: 'blob:authorized', download: presentation.name });
+    click.mockRestore();
+});
+
+it.each(['doc', 'ppt', 'PPTX', 'wps', 'dps', 'et'])('downloads a user-uploaded %s directly', async extension => {
+    const upload = { ...file, name: `upload.${extension}` };
+    (getAssistantRuntimeFile as jest.Mock).mockResolvedValue({ file_id: upload.id, file_name: upload.name, file_url: upload.url });
+    const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    render(<ClientMessageAttachments message={{ ...message, kind: 'user', files: [upload] }} conversationId="assistant" userUpload />);
+    fireEvent.click(screen.getByRole('button', { name: /attachment_download_original/ }));
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+    expect(click.mock.instances[0]).toMatchObject({ href: 'blob:authorized', download: upload.name });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(getAssistantRuntimeFileContent).toHaveBeenCalledWith(upload.id, expect.any(AbortSignal));
+    click.mockRestore();
+});
+
+it('opens the preview for a supported user upload', async () => {
+    (getAssistantRuntimeFile as jest.Mock).mockResolvedValue({ file_id: file.id, file_name: file.name, file_url: file.url });
+    render(<ClientMessageAttachments message={{ ...message, kind: 'user' }} conversationId="assistant" userUpload />);
+    fireEvent.click(screen.getByRole('button', { name: /file_preview/ }));
+    expect(await screen.findByTestId('reader')).toHaveTextContent('blob:authorized');
 });

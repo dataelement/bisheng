@@ -6,7 +6,10 @@ import { expect, it, vi } from 'vitest';
 import { getAssistantRuntimeSkills } from '@/controllers/API/assistantRuntime';
 import Parameter from './Parameter';
 
-vi.mock('@/controllers/API/assistantRuntime', () => ({ getAssistantRuntimeSkills: vi.fn() }));
+vi.mock('@/controllers/API/assistantRuntime', () => ({
+    assistantRuntimeSkillsQueryKey: ['assistant-runtime-skills'],
+    getAssistantRuntimeSkills: vi.fn(),
+}));
 vi.mock('@/controllers/request', () => ({ default: {}, showApiError: vi.fn() }));
 
 it('updates the real node parameter immediately when a skill is selected or removed', async () => {

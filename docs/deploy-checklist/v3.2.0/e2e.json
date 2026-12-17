@@ -5966,7 +5966,7 @@
       ],
       "config": [
         "系统设置 YAML knowledges.loader_provider",
-        "knowledges.etl4lm.url（或 mineru.url / mineru_v4.api_url + MINERU_V4_API_KEY 环境变量 / paddle_ocr.url+auth_token / minicpm_ocr.base_url）"
+        "knowledges.etl4lm.url（或 mineru.url / mineru_v4.api_url+api_key / paddle_ocr.url+auth_token / minicpm_ocr.base_url）"
       ],
       "method": "API",
       "steps": "1) GET /api/v1/env（匿名）→ 断言 data.enable_etl4lm==true 且 data.uns_support 包含 png/jpg/jpeg/bmp。2) GET /api/v1/settings（超管）→ YAML 解析，读 knowledges.loader_provider 及对应 url 非空。",

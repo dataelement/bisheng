@@ -135,5 +135,3 @@ it('can replace the saved image-reading reference with an available LLM', async 
     fireEvent.click(screen.getByRole('button', { name: 'model.save' }))
     await waitFor(() => expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ image_read_model: { id: '7' } })))
 })
-
-vi.mock("./AssistantOptimizationModel", () => ({ AssistantOptimizationModel: () => null }));

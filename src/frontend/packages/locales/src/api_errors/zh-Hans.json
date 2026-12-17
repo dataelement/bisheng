@@ -941,6 +941,8 @@
   "10429": "附件无效或无权使用",
   "10430": "不支持此助手附件类型",
   "10431": "该会话属于其他用户，仅可查看。请新建对话后使用此助手。",
+  "10432": "附件过大，单个文件上限为 {{limit_mb}} MiB。",
+  "assistantAttachmentTooLarge": "附件过大，请压缩文件或选择更小的文件。",
   "10426_tenant_disabled": "{{skill_name}} 技能已被管理员停用",
   "10426_tenant_deleted": "{{skill_name}} 技能已被管理员删除",
   "10426_personal_disabled": "{{skill_name}} 技能已被创建者停用",

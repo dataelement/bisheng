@@ -97,7 +97,6 @@
     "builtinHint": "不需要额外部署，支持 Word、文字版 PDF、Excel、PPT。扫描件和图片里的文字识别不出来。",
     "externalHint": "需要单独部署解析服务，填写服务器能访问到的地址。",
     "service": "解析服务",
-    "mineruV4Key": "MinerU V4 的 API Key 由运维写在部署环境变量 MINERU_V4_API_KEY 里，这里不填。",
     "fields": {
       "url": "服务地址",
       "ocr_sdk_url": "文字识别服务地址（可选）",

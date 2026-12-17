@@ -35,3 +35,20 @@ it('uses the authorized file action when a host declines to render protected med
   fireEvent.click(screen.getByText('video.mp4'));
   expect(onPreview).toHaveBeenCalledWith(files[0]);
 });
+
+it.each(['report.docx', 'report.pdf', 'picture.png'])('keeps a format-mismatched %s as a downloadable file card', (name) => {
+  const file = { id: 'file-1', name, url: '/protected', warning: 'format_mismatch', raw: {} };
+  const onDownload = vi.fn();
+  const onPreview = vi.fn();
+  const getImageUrl = vi.fn();
+  render(<ConversationAttachments files={[file]} services={{
+    labels, resolveUrl: value => value, onDownload, onPreview, getImageUrl,
+    warningLabel: () => 'The file may not open',
+  }} />);
+  const card = screen.getByRole('button', { name: new RegExp(name) });
+  expect(card.textContent).toContain('The file may not open');
+  fireEvent.click(card);
+  expect(onDownload).toHaveBeenCalledWith(file);
+  expect(onPreview).not.toHaveBeenCalled();
+  expect(getImageUrl).not.toHaveBeenCalled();
+});

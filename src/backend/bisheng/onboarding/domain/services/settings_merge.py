@@ -30,6 +30,7 @@ ALLOWED_KEYS = frozenset(
         "knowledges.etl4lm.ocr_sdk_url",
         "knowledges.mineru.url",
         "knowledges.mineru_v4.api_url",
+        "knowledges.mineru_v4.api_key",
         "knowledges.paddle_ocr.url",
         "knowledges.paddle_ocr.auth_token",
         "knowledges.minicpm_ocr.base_url",
@@ -50,6 +51,7 @@ ALLOWED_KEYS = frozenset(
 # Never sent back to the browser; the guide only writes them.
 SECRET_KEYS = frozenset(
     {
+        "knowledges.mineru_v4.api_key",
         "knowledges.paddle_ocr.auth_token",
         "knowledges.minicpm_ocr.api_key",
         "office_jwt_secret",

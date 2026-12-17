@@ -14,7 +14,7 @@ const LOCAL = "local";
 const PROVIDER_FIELDS: Record<string, { key: string; secret?: boolean }[]> = {
     etl4lm: [{ key: "knowledges.etl4lm.url" }, { key: "knowledges.etl4lm.ocr_sdk_url" }],
     mineru: [{ key: "knowledges.mineru.url" }],
-    mineru_v4: [{ key: "knowledges.mineru_v4.api_url" }],
+    mineru_v4: [{ key: "knowledges.mineru_v4.api_url" }, { key: "knowledges.mineru_v4.api_key", secret: true }],
     paddle_ocr: [{ key: "knowledges.paddle_ocr.url" }, { key: "knowledges.paddle_ocr.auth_token", secret: true }],
     minicpm_ocr: [
         { key: "knowledges.minicpm_ocr.base_url" },
@@ -108,7 +108,6 @@ export function StepFileParsing() {
                             )}
                         </label>
                     ))}
-                    {provider === "mineru_v4" && <p className="text-sm text-text-3">{t("parsing.mineruV4Key")}</p>}
                 </>
             )}
             <div>

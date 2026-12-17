@@ -97,7 +97,6 @@
     "builtinHint": "追加のデプロイは不要です。Word、テキスト PDF、Excel、PowerPoint に対応します。スキャン文書や画像の文字は読み取れません。",
     "externalHint": "解析サービスを別途デプロイし、サーバーからアクセスできるアドレスを入力してください。",
     "service": "解析サービス",
-    "mineruV4Key": "MinerU V4 の API キーは運用担当が環境変数 MINERU_V4_API_KEY に設定します。ここでは入力しません。",
     "fields": {
       "url": "サービスアドレス",
       "ocr_sdk_url": "文字認識サービスのアドレス（任意）",

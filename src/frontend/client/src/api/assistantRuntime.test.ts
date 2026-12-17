@@ -1,3 +1,4 @@
+import { normalizeApiError } from '@bisheng/api-client';
 import request from './request';
 import { createAssistantRuntimeContext, uploadAssistantRuntimeFile, getAssistantRuntimeFile, getAssistantRuntimeFileContent } from './assistantRuntime';
 
@@ -61,4 +62,17 @@ it('preserves the request wrapper denial and upload cancellation', async () => {
     (request.postMultiPart as jest.Mock).mockRejectedValue(denied);
     await expect(uploadAssistantRuntimeFile('app', 'v1', { context_id: 'ctx', expires_at: '' }, new File(['data'], 'one.txt'), controller.signal)).rejects.toBe(denied);
     expect(request.postMultiPart).toHaveBeenCalledWith(expect.any(String), expect.any(FormData), expect.objectContaining({ signal: controller.signal }));
+});
+
+it('retries only workspace-busy responses and stops after two retries', async () => {
+    const post = request.postMultiPart as jest.Mock;
+    const busy = normalizeApiError({ status_code: 10428 }, { message: 'Workspace busy' });
+    const file = new File(['data'], 'one.txt');
+    const context = { context_id: 'ctx', expires_at: '' };
+    post.mockRejectedValueOnce(busy).mockResolvedValueOnce({ data: { file_id: 'file' } });
+    await expect(uploadAssistantRuntimeFile('app', 'v1', context, file)).resolves.toEqual({ file_id: 'file' });
+    expect(post).toHaveBeenCalledTimes(2);
+    post.mockClear().mockRejectedValue(busy);
+    await expect(uploadAssistantRuntimeFile('app', 'v1', context, file)).rejects.toBe(busy);
+    expect(post).toHaveBeenCalledTimes(3);
 });

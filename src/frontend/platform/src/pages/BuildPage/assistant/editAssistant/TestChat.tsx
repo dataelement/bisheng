@@ -2,12 +2,13 @@ import { messagesForTransport } from '@bisheng/chat/core';
 import { useRuntimeContext } from '@bisheng/chat';
 import { createAssistantRuntimeContext, touchAssistantRuntimeContext, closeAssistantRuntimeContext, uploadAssistantRuntimeFile, type RuntimeFile } from '@/controllers/API/assistantRuntime';
 import { showApiError } from '@/controllers/request';
+import { isApiError } from '@bisheng/api-client';
 // @ts-strict-ignore
 import AppAvator from "@/components/bs-comp/cardComponent/avatar";
 import ChatComponent from "@/components/bs-comp/chatComponent";
 import { useMessageStore } from "@/components/bs-comp/chatComponent/messageStore";
 import { useAssistantStore } from "@/store/assistantStore";
-import { Button, Tag } from "@bisheng/ui";
+import { Button, Tag, toast } from "@bisheng/ui";
 import { Outlined } from "bisheng-icons";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -31,7 +32,13 @@ export default function TestChat({ assisId, guideQuestion, onClear }) {
             const context = await getContext();
             for (const file of Array.from(selected)) {
                 try { const uploaded = await uploadAssistantRuntimeFile(context.context_id, file); setFiles(previous => [...previous, uploaded]); }
-                catch (error) { showApiError(error); }
+                catch (error) {
+                    if (isApiError(error) && error.httpStatus === 413) {
+                        toast.show({ type: 'error', message: t('api_errors:assistantAttachmentTooLarge') });
+                    } else {
+                        showApiError(error);
+                    }
+                }
             }
         } catch (error) { showApiError(error); }
         finally { setUploading(false); if (picker.current) picker.current.value = ''; }
