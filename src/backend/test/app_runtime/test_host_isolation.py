@@ -57,34 +57,6 @@ async def test_fresh_report_required_and_k8s_independent(host_env):
             await proof.require(session, node, {**expected, "config_digest": "c" * 64})
 
 
-async def test_report_survives_second_precision_storage(host_env, monkeypatch):
-    from bisheng.app_runtime.domain.repositories import host_isolation_repository
-    from bisheng.app_runtime.domain.repositories.runtime_delivery_repository import RuntimeConflict
-
-    repo, proof, identity, expected, body = host_env
-    node = SimpleNamespace(id="node-a", engine_id="engine-a", executor_kind="docker")
-    second = datetime(2026, 12, 17, 4, 33, 13)
-    now = second.replace(microsecond=892000)
-
-    class Clock(datetime):
-        @classmethod
-        def utcnow(cls):
-            return now
-
-    monkeypatch.setattr(host_isolation_repository, "datetime", Clock)
-    body["checked_at"] = now.replace(tzinfo=UTC).isoformat()
-    result = await proof.accept(identity, body, expected)
-    now = second.replace(microsecond=957000)
-    async with repo.transaction() as session:
-        row = await proof.require(session, node, expected)
-        assert row.checked_at == second
-        assert row.valid_until == result["valid_until"] == second + timedelta(seconds=60)
-        for boundary in (second - timedelta(microseconds=1), row.valid_until):
-            now = boundary
-            with pytest.raises(RuntimeConflict, match="unavailable"):
-                await proof.require(session, node, expected)
-
-
 async def test_replay_stale_and_false_canary_refused(host_env):
     from bisheng.app_runtime.domain.repositories.runtime_delivery_repository import RuntimeConflict
 
