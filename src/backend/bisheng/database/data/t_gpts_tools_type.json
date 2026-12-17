@@ -88,6 +88,7 @@
     "create_time": "2024-04-30 10:26:07",
     "update_time": "2024-04-30 10:26:07",
     "extra": "{\"type\": \"container\"}",
+    "auto_enabled": 1,
     "openapi_schema": null
   },
   {
@@ -244,6 +245,7 @@
     "is_preset": 1,
     "user_id": null,
     "is_delete": 0,
+    "default_checked": 1,
     "openapi_schema": null
   },
   {

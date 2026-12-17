@@ -49,7 +49,7 @@ because a script that merely "works when I run it" can still fail invisibly in t
 Three things always need changing, and none of them are dependencies:
 
 1. **Tool names.** This platform's tool set does not contain `run_python`, `file_read`, or a shell tool. Copying an external skill verbatim makes the model call tools that do not exist.
-2. **Frontmatter.** Only `name`, `description`, `metadata.display-name` and `metadata.default-checked` are recognized. `default-checked: true` preselects the skill in the end-user picker, and the seeder applies it only when it first creates the row: after that the administrator owns the flag, and an upgrade never flips it back. Other keys are ignored by the loader but stay in the file and keep misleading the model, so delete them rather than leaving them. A top-level `display_name` is not recognized at all — a display name written there is silently lost.
+2. **Frontmatter.** Only `name`, `description` and `metadata.display-name` are recognized. The seeder creates every built-in skill as on by default (`default_checked=True`, F006) and sets it only when it first creates the row: after that the administrator owns the usage mode, and an upgrade never flips it back (verified by `test_builtin_skill_seeder.py::test_an_upgrade_keeps_the_administrators_default_checked_choice`). `metadata.default-checked` is no longer read. Other keys are ignored by the loader but stay in the file and keep misleading the model, so delete them rather than leaving them. A top-level `display_name` is not recognized at all — a display name written there is silently lost.
 3. **Import paths.** See the stateless-scripts rule above.
 
 ---

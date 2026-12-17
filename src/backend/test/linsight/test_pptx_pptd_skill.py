@@ -82,7 +82,7 @@ def text_el(eid, text, size, y=60):
 # --------------------------------------------------------------------------- #
 def test_frontmatter_keeps_the_identity_and_adds_no_default_check():
     """AC-17: same name + display name so the seeder updates the existing row in place;
-    no default-checked (2026-11-11 decision)."""
+    no frontmatter flags (F006: every built-in skill is created as on by default)."""
     meta, _ = seeder.discover_builtin_bundles()["bisheng-pptx"]
     assert meta["name"] == "bisheng-pptx"
     assert set(meta) <= {"name", "description", "metadata"}

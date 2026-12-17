@@ -121,3 +121,13 @@ class ToolResponseTooLargeError(BaseErrorCode):
 class ToolRequestTimeoutError(BaseErrorCode):
     Code: int = 15040
     Msg: str = "Tool request timed out. Try again later."
+
+
+class ToolUsageModeReadOnlyError(BaseErrorCode):
+    Code: int = 15041
+    Msg: str = "This tool's usage cannot be changed here."
+
+
+class ToolUsageModeMigratingError(BaseErrorCode):
+    Code: int = 15042
+    Msg: str = "Upgrade migration in progress. Try again later."
