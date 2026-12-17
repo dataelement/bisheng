@@ -20,6 +20,9 @@
 | 审批分支「申请人账号」条件、应用发布免审规则 | F004-approval-pass-by-applicant | 审批引擎与应用发布模块本身仍归 v3.0 F025 / F055 |
 | 知识库 rerank 模型槽位 | F002-unified-kb-search | `knowledge_llm.rerank_model_id`；系统模型设置本身仍归 llm 模块 |
 | 代码执行器脚本时限 | F005-code-execution-timeout | 既有工具分类配置中的 `max_runtime_s` |
+| 工具组与企业技能的使用方式（用户自选 / 默认勾选 / 自动启用） | F006-capability-usage-modes | 取代 3.1 beta2 F005 存在工作台「可用工具」配置里的工具使用方式；授权本身仍归 permission.application |
+| 用户个人开关的默认值与「已开启」判定 | F006-capability-usage-modes | 开关存储沿用既有 `user-tool-availability` / `user-skill-availability`；默认值由使用方式决定 |
+| `search_tools` 按需加载工具 | F006-capability-usage-modes | 日常模式与深度研究共用；开放 API 不提供 |
 | 助手应用的技能绑定与运行上下文扩展 | F004-assistant-runtime-skills | 扩展既有助手服务；不创建另一套助手管理 |
 | 工作流助手节点的技能、原件输入与交付变量扩展 | F004-assistant-runtime-skills | 扩展既有节点配置及执行；其他节点规则仍归原工作流模块 |
 | 助手会话/节点文件工作区与交付记录 | F004-assistant-runtime-skills | 负责助手侧分配、归属、文件分类、清理与稳定下载接线；复用已有存储能力 |
@@ -41,6 +44,7 @@
 | INV-ASST-05 | 配置候选服从搭建者用户可选模型范围；存量选择和运行者无可见权限不导致错误换模；引用仍受合法租户边界约束 | 模型选择/运行身份 | PRD 3 |
 | INV-ASST-06 | 助手 OpenAI 兼容接口保持文字输出；工作流 API 在既有 files 字段交付；评测和全部助手开放 API 使用一次性工作区，助手 WebSocket 开放接口逐轮分配并清理，保留文字历史但不跨轮保留文件；平台/公开应用对话不属于该一次性场景 | API/评测/工作区 | PRD 2、4 |
 | INV-ASST-07 | 超长知识检索的完整转存和预览分页同步覆盖日常/深度研究；不借此改变两者其他能力或交付策略 | 检索/上下文预算 | PRD 1.3 |
+| INV-CAP-01 | 用户端输入框、`search_tools`、桌面端「工作」模式只使用用户「已开启」的工具与技能（有使用权限，且自动启用或个人开关为开）；开放 API 按调用方使用权限，不看个人开关、不补入自动启用项 | 工具/技能/个人开关 | F006 |
 
 ## 表 3：Feature 依赖图
 
@@ -51,6 +55,7 @@
 | F003-vibe-deployment | 既有 F054/F086/F009 | 可信开发者与审批边界沿用确认方案，默认不管理宿主防火墙 |
 | F004-approval-pass-by-applicant | 既有 F025/F055 | 修订 v3.0 INV-34：应用发布可配置免审，但必须指定申请人账号或身份；错误码沿用审批段 181（新增 18121） |
 | F005-code-execution-timeout | 既有沙箱 F068/F086 | 后端和 Runner 一起交付退出确认协议 |
+| F006-capability-usage-modes | 既有 3.1 beta2 F005、capability-center、tools-skills-authorization | 修订 F005 工具与技能使用方式的存储位置和技能使用方式；保持 INV-ASST-02（助手技能不继承默认/自动启用） |
 | F004-assistant-runtime-skills | 既有助手/工作流执行和发布适配 | 保留调用身份、事件与输出变量 |
 | F004-assistant-runtime-skills | Linsight agent_factory、WorkspaceBackend、context_budget、技能存储 | 复用底座能力，助手能力边界另行设计 |
 | F004-assistant-runtime-skills | 工作台 direct_attachments、模型候选及配置 | 统一附件处理/模型来源，不复制独立清单 |
@@ -82,5 +87,6 @@
 | 2026-12-11 | 用户授权修复三项设计问题，D2 复评 LGTM，生成 QA 和任务并复评通过 | 技术方案补齐统一回传、包路径/同名兼容和协议选择，补清公开上下文/租户清理接线；不改变七条业务不变量，尚未实施 |
 | 2026-12-11 | 本地实现与 D3 同步完成；32 项本地部分完成，真实基线/验收保留待办 | 七条不变量和已确认 AC 不变；未提交、未推送、未部署，证据见 F004 validation |
 | 2026-12-15 | 合并助手 PRD 1–4 实现与最新 beta1；保留审批、脚本时限及技能权限修复，完整 Feature slug 区分并行分配的 F004 | 助手 / 审批 / F005；验收限制见助手 validation/progress-20261215.md |
+| 2026-12-17 | 登记 F006 工具与技能使用方式与按需加载（规格待确认） | F006 / 3.1 F005 / capability-center |
 
 F004 实现与验证：[技术设计](004-assistant-runtime-skills/design.md)、[任务](004-assistant-runtime-skills/tasks.md)。真实验收在用户指定 109 独立部署进行，其它 Feature 数据和自检保护边界不变。
