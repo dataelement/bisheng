@@ -1607,6 +1607,22 @@ class LLMService:
         )
 
     @classmethod
+    async def update_workbench_and_assistant_optimization(
+        cls, config: WorkbenchModelConfig, model_id: int, *, tenant_id: int, login_user
+    ) -> tuple[WorkbenchModelConfig, AssistantLLMConfig]:
+        tenant = current_model_default_tenant(tenant_id)
+        async with get_async_db_session() as session, session.begin():
+            workbench = await cls._save_model_default(
+                ConfigKeyEnum.LINSIGHT_LLM.value, config, tenant_id=tenant, login_user=login_user, session=session
+            )
+            assistant = await ModelDefaultApplication.asave_assistant_optimization(
+                session, model_id, login_user=login_user
+            )
+        for key in (ConfigKeyEnum.LINSIGHT_LLM, ConfigKeyEnum.ASSISTANT_LLM):
+            await notify_reference_sync(tenant, "model_default", key.value)
+        return workbench, assistant
+
+    @classmethod
     async def get_workbench_llm(
         cls, tenant_id: int | None = None, *, login_user=None, session=None, slots=None
     ) -> WorkbenchModelConfig:

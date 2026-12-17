@@ -88,6 +88,11 @@ class AssistantConversationReadOnlyError(BaseErrorCode):
     )
 
 
+class AssistantAttachmentTooLargeError(BaseErrorCode):
+    Code: int = 10432
+    Msg: str = "The attachment exceeds the {limit_mb} MiB upload limit"
+
+
 # Other errors
 class AssistantOtherError(BaseErrorCode):
     Code: int = 10499
