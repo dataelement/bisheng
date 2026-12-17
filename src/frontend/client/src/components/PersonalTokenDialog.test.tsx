@@ -22,7 +22,7 @@ jest.mock("~/hooks", () => ({
 jest.mock("~/Providers/ToastContext", () => ({ useToastContext: () => ({ showToast: mockToast }) }));
 jest.mock("~/Providers/ConfirmContext", () => ({ useConfirm: () => mockConfirm }));
 jest.mock("~/utils", () => ({ copyText: jest.fn(), cn: (...parts: string[]) => parts.filter(Boolean).join(" ") }));
-jest.mock("bisheng-icons", () => ({ Outlined: { Send: () => null, Close: () => null, Copy: () => null } }));
+jest.mock("bisheng-icons", () => ({ Outlined: { Delete: () => null, Close: () => null, Copy: () => null } }));
 jest.mock("~/api/personalToken", () => ({
   ...jest.requireActual("~/api/personalToken"),
   getPersonalTokenStatusApi: jest.fn(), issuePersonalTokenApi: jest.fn(), deletePersonalTokenApi: jest.fn(),
@@ -257,4 +257,15 @@ it("reports copy failures without a success message", async () => {
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: en.com_ai_access.copy_all })); });
   expect(mockToast).toHaveBeenCalledWith({ message: en.com_ai_access.copy_failed, status: "warning" });
   expect(mockToast).not.toHaveBeenCalledWith(expect.objectContaining({ status: "success" }));
+});
+
+it("shows the pledge without signing or issuing another key", async () => {
+  jest.mocked(getPersonalTokenStatusApi).mockResolvedValue(statusOf({ token }));
+  render(<PersonalTokenDialog open onOpenChange={jest.fn()} />);
+  await userEvent.click(await screen.findByRole("button", { name: en.com_ai_access.pledge_view }));
+  const pledge = await screen.findByRole("dialog", { name: en.com_ai_access.pledge_title });
+  expect(within(pledge).queryByRole("checkbox")).not.toBeInTheDocument();
+  expect(within(pledge).queryByText(en.com_ai_access.pledge_submit)).not.toBeInTheDocument();
+  await userEvent.click(within(pledge).getByRole("button", { name: "Close" }));
+  expect(issuePersonalTokenApi).not.toHaveBeenCalled();
 });
