@@ -87,6 +87,7 @@ from bisheng.knowledge.domain.models.knowledge_document_version import (
     KnowledgeDocumentVersion,
 )
 from bisheng.knowledge.domain.models.knowledge_file import (
+    OPEN_API_UPLOAD_KEY,
     FileSource,
     FileType,
     KnowledgeFile,
@@ -4283,6 +4284,8 @@ class KnowledgeSpaceService(KnowledgeUtils):
         file_source: FileSource = None,
         skip_approval: bool = False,
         skip_dedup: bool = False,
+        *,
+        open_api_upload: bool = False,
     ) -> list[KnowledgeSpaceFileResponse]:
         await self._require_recycle_open_space(knowledge_id, parent_id)
         if file_source is None:
@@ -4375,7 +4378,10 @@ class KnowledgeSpaceService(KnowledgeUtils):
                     self.login_user,
                     knowledge=db_knowledge,
                     file_info=KnowledgeFileOne(file_path=one, excel_rule=ExcelRule()),
-                    split_rule=file_split_rule.model_dump(),
+                    split_rule={
+                        **file_split_rule.model_dump(),
+                        **({OPEN_API_UPLOAD_KEY: True} if open_api_upload else {}),
+                    },
                     file_kwargs={
                         "level": level,
                         "file_level_path": file_level_path,
@@ -6100,6 +6106,7 @@ class KnowledgeSpaceService(KnowledgeUtils):
         name: str | None = None,
         target_space_id: int | None = None,
         target_folder_id: int | None = None,
+        open_api_upload: bool = False,
         **_ignored,
     ):
         """Build the immutable F046 command without accepting storage metadata."""
@@ -6204,6 +6211,8 @@ class KnowledgeSpaceService(KnowledgeUtils):
             "target_display_path": target_display_path,
             "relative_path": relative_path,
         }
+        if action == "upload" and open_api_upload:
+            snapshot[OPEN_API_UPLOAD_KEY] = True
         return FileChangeRequestCommand(
             action=action,
             space_id=int(space_id),
@@ -6456,7 +6465,10 @@ class KnowledgeSpaceService(KnowledgeUtils):
             parent_id = int(folder.id)
             child_path = f"{folder.file_level_path or ''}/{int(folder.id)}"
         try:
-            resources = await self.add_file(command.space_id, [source_url], parent_id=parent_id)
+            resources = await self.add_file(
+                command.space_id, [source_url], parent_id=parent_id,
+                open_api_upload=command.action_snapshot.get(OPEN_API_UPLOAD_KEY) is True,
+            )
         finally:
             try:
                 await stage_service.storage.remove_object(stage_service.storage.tmp_bucket, temporary_object)
@@ -6599,6 +6611,8 @@ class KnowledgeSpaceService(KnowledgeUtils):
             file_level_path = f"{folder.file_level_path or ''}/{int(folder.id)}"
 
         split_rule = FileProcessBase(knowledge_id=int(request.space_id)).model_dump()
+        if (request.action_snapshot or {}).get(OPEN_API_UPLOAD_KEY) is True:
+            split_rule[OPEN_API_UPLOAD_KEY] = True
         db_file = KnowledgeFile(
             tenant_id=int(request.tenant_id),
             knowledge_id=int(request.space_id),

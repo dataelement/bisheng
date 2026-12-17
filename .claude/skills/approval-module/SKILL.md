@@ -363,7 +363,7 @@ best-effort 语义，允许并发窗口内短时超额；upload stage 创建、�
 配置行作为全局互斥锁。已存在正式文件图的当前 generation 重投只锁 request/正式文件，不再重复争用空间或
 stage 行。
 
-- upload：正式文件图、FGA 权限和普通解析任务调度均成功接受后才 applied；后续解析失败是普通文件状态。
+- upload：正式文件图、FGA 权限和普通解析任务调度均成功接受后才 applied；后续解析失败是普通文件状态。 Open API 上传在申请快照中记录 `_open_api_upload`，审批通过后转存到文件解析参数，跳过平台自动打标签。网页上传沿用空间配置。
 - rename/move：durable transition footprint 保证 OLD_VIEW/NEW_VIEW 单一正式视图，owner read-after-verify 后推进。
 - delete：DB cutover 与 deletion guard 同一 Knowledge 事务；FGA/MinIO/ES/Milvus purge 全部权威验证、required steps 属于当前 token且 guard 退役后才 applied。
 - retry/compensation：只操作 Knowledge request/step/footprint；业务失败保持 Approval approved，不创建 Approval exception。

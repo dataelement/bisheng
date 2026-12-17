@@ -23,7 +23,7 @@ def upload(monkeypatch):
     monkeypatch.setattr(confirmation, "is_recycle_locked", AsyncMock(return_value=False))
     row = KnowledgeSpaceFileResponse(id=7, knowledge_id=5, file_name="a.txt", file_level_path="/8", tenant_id=1)
     staged = row.model_copy(update=dict(old_file_level_path="/原目录", file_level_path="/9", object_name="tmp/test.txt",
-                                        remark='{"new_name":"a.txt"}', split_rule="{}", status=3))
+                                        remark='{"new_name":"a.txt"}', split_rule='{"_open_api_upload":true}', status=3))
     monkeypatch.setattr(confirmation.KnowledgeFileDao, "query_by_id", AsyncMock(return_value=row))
     service = AsyncMock()
     service._require_file_action.return_value = row
@@ -56,6 +56,7 @@ async def test_cross_folder_confirmation(upload, decision):
         assert result["upload_outcome"] == "replaced"
         service.retry_space_files.assert_awaited_once()
         obj = service.retry_space_files.await_args.args[1]["file_objs"][0]
+        assert obj["split_rule"] == staged.split_rule
         assert (obj["id"], obj["object_name"], obj["file_level_path"]) == (7, "tmp/test.txt", "/9")
     with pytest.raises(HTTPException):
         await confirmation.resolve_confirmation(service, reply)
@@ -105,6 +106,7 @@ async def test_mcp_upload_dispatch_pauses_before_replace(monkeypatch, upload):
                                            confirmation_token=pending.confirmation_token))
     assert result.upload_outcome == "replaced"
     service.add_file.assert_awaited_once()
+    assert service.add_file.await_args.kwargs["open_api_upload"] is True
     service.retry_space_files.assert_awaited_once()
 
 

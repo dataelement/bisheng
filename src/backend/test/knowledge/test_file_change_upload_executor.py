@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import sys
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
@@ -105,6 +106,7 @@ async def _seed_upload_bundle(
     *,
     tenant_id: int = 42,
     relative_path: str = "quarterly.pdf",
+    open_api_upload: bool = False,
     space_state: int = KnowledgeState.PUBLISHED.value,
     source_parent_id: int | None = None,
     create_source_parent: bool = False,
@@ -166,7 +168,10 @@ async def _seed_upload_bundle(
                 file_name=stage.file_name,
                 file_size=stage.file_size,
                 content_hash=stage.content_hash,
-                action_snapshot={"relative_path": relative_path},
+                action_snapshot={
+                    "relative_path": relative_path,
+                    **({"_open_api_upload": True} if open_api_upload else {}),
+                },
             )
             session.add(request)
             await session.flush()
@@ -233,6 +238,28 @@ def _executor(
         mutation_repository_factory=repository_factory,
         execution_validator=execution_validator,
     )
+
+
+@pytest.mark.parametrize("open_api_upload", [False, True])
+async def test_approved_upload_preserves_auto_tag_policy(upload_engine, monkeypatch, open_api_upload):
+    from bisheng.worker.knowledge import file_worker
+
+    set_current_tenant_id(42)
+    request_id, _ = await _seed_upload_bundle(upload_engine, open_api_upload=open_api_upload)
+    await _executor(upload_engine, _SideEffects(upload_engine)).execute(request_id=request_id)
+    file, = await _rows(upload_engine, KnowledgeFile)
+    assert ("_open_api_upload" in json.loads(file.split_rule)) is open_api_upload
+    space, = await _rows(upload_engine, Knowledge)
+    space.auto_tag_enabled = True
+    monkeypatch.setattr(file_worker.KnowledgeFileDao, "get_file_by_ids", lambda _: [file])
+    monkeypatch.setattr(file_worker.KnowledgeFileDao, "update_file_status", Mock())
+    monkeypatch.setattr(file_worker.KnowledgeDao, "query_by_id", lambda _: space)
+    monkeypatch.setattr(file_worker, "ensure_index_writable_sync", Mock())
+    process = Mock()
+    monkeypatch.setattr(file_worker, "process_file_task", process)
+    file_worker._parse_knowledge_file(file.id)
+    assert process.call_args.kwargs["enable_auto_tags"] is not open_api_upload
+    assert space.auto_tag_enabled is True
 
 
 async def test_formal_file_document_version_request_link_and_steps_commit_before_side_effects(upload_engine):

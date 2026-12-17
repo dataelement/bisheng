@@ -18,6 +18,7 @@ from bisheng.core.storage.minio.minio_manager import get_minio_storage_sync
 from bisheng.knowledge.domain.knowledge_rag import KnowledgeRag
 from bisheng.knowledge.domain.models.knowledge import Knowledge, KnowledgeDao, KnowledgeState, KnowledgeTypeEnum
 from bisheng.knowledge.domain.models.knowledge_file import (
+    OPEN_API_UPLOAD_KEY,
     KnowledgeFile,
     KnowledgeFileDao,
     KnowledgeFileStatus,
@@ -406,14 +407,16 @@ def _parse_knowledge_file(file_id: int, preview_cache_key: str = None, callback_
         KnowledgeFileDao.update_file_status([db_file.id], KnowledgeFileStatus.PROCESSING)
 
     # Get Splitting Rules
-    FileProcessBase(**json.loads(db_file.split_rule))
+    split_rule = json.loads(db_file.split_rule)
+    open_api_upload = split_rule.pop(OPEN_API_UPLOAD_KEY, False) is True
+    FileProcessBase(**split_rule)
     logger.debug("parse_knowledge_file_celery_start", file_id)
     process_file_task(
         db_knowledge,
         db_files=[db_file],
         callback_url=callback_url,
         preview_cache_keys=[preview_cache_key],
-        enable_auto_tags=True,
+        enable_auto_tags=not open_api_upload,
     )
     logger.debug("parse_knowledge_file_celery_over", file_id)
     return db_knowledge
