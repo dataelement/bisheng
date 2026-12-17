@@ -33,7 +33,7 @@
 | 接口 | 实现 |
 | --- | --- |
 | `GET/PUT /api/v1/dsh/me/default-model` | `dsh/api/endpoints/default_model.py`，返回标准信封 `{status_code, status_message, data: DefaultModelState}`；业务错误同样走信封（`status_code=26177`） |
-| `GET /api/v1/dsh/models` | 在端点层把 `read_default_model` 的结果挂到返回体顶层 `default_model`；它是可选扩展，限时 3 秒，超时或出错只记日志并省略字段，原有 `data` 照常返回（滚动升级、迁移异常时旧客户端不受影响）。列表无论是否开积分都按模型 id 升序，与后台表格、网页一致（开积分时原先按策略行顺序） |
+| `GET /api/v1/dsh/models` | 顶层 `default_model` 为可选扩展。旧客户端 15 秒超时，列表后固定追加 3 秒可能导致整次请求失败。从路由鉴权前起算 14 秒，预留 1 秒给传输；`read_default_model` 最多使用剩余时间且不超过 3 秒。预算耗尽则跳过，超时或出错只记日志并省略字段，原有 `data` 照常返回。列表无论是否开积分都按模型 id 升序，与后台表格、网页一致（开积分时原先按策略行顺序） |
 | `GET /api/v1/dsh/config` | 能力声明加 `default_model: {version: 1}` |
 
 **双凭证（决策）**：

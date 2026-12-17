@@ -460,7 +460,11 @@ async def test_desktop_default_is_limited_to_listed_models_without_changing_web_
     monkeypatch.setattr(service, "_read_personal", lambda _: ("model", 42, 3))
     monkeypatch.setattr(service, "read_tenant_default_model_id", AsyncMock(return_value=7))
     monkeypatch.setattr(service, "_visible_models", AsyncMock(return_value={42: "Personal", 7: "Tenant"}))
-    result = await model_endpoints.models(DshPrincipal(tenant_id="2", user_id="20", session_id="s"), runtime=None)
+    result = await model_endpoints.models(
+        await model_endpoints._discovery_deadline(),
+        DshPrincipal(tenant_id="2", user_id="20", session_id="s"),
+        runtime=None,
+    )
     state = result["default_model"]
     assert state["effective"] == {"source": source, "model_id": effective_id}
     assert state["personal"]["model_id"] == 42 and state["personal"]["version"] == 3
@@ -491,7 +495,11 @@ async def test_model_discovery_survives_a_failing_default_model_read(monkeypatch
     monkeypatch.setattr(model_endpoints, "read_default_model", AsyncMock(side_effect=RuntimeError("table missing")))
     from bisheng.dsh.domain.services.access import DshPrincipal
 
-    result = await model_endpoints.models(DshPrincipal(tenant_id="2", user_id="20", session_id="s"), runtime=None)
+    result = await model_endpoints.models(
+        await model_endpoints._discovery_deadline(),
+        DshPrincipal(tenant_id="2", user_id="20", session_id="s"),
+        runtime=None,
+    )
     assert result == listed  # the list stands; only the optional field is left out
 
 
@@ -510,5 +518,9 @@ async def test_a_slow_default_read_leaves_the_model_list_intact(monkeypatch):
     monkeypatch.setattr(model_endpoints, "get_model_runtime", AsyncMock(return_value=runtime))
     monkeypatch.setattr(model_endpoints, "read_default_model", stalls)
     monkeypatch.setattr(model_endpoints, "DEFAULT_MODEL_BUDGET_SECONDS", 0.05)
-    result = await model_endpoints.models(DshPrincipal(tenant_id="2", user_id="20", session_id="s"), runtime=None)
+    result = await model_endpoints.models(
+        await model_endpoints._discovery_deadline(),
+        DshPrincipal(tenant_id="2", user_id="20", session_id="s"),
+        runtime=None,
+    )
     assert result == listed

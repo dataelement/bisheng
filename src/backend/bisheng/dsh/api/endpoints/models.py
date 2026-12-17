@@ -3,6 +3,7 @@
 import asyncio
 import json
 from datetime import UTC, datetime
+from time import monotonic
 from typing import Annotated
 from zoneinfo import ZoneInfo
 
@@ -76,20 +77,30 @@ async def profile(principal: DshPrincipal = Depends(desktop_principal), runtime:
         return await runtime.identity.profile(principal.tenant_id, principal.user_id)
 
 
+async def _discovery_deadline() -> float:
+    # Start before authentication and leave 1 s for transport under Desktop's 15 s timeout.
+    return monotonic() + 14
+
+
 @router.get("/dsh/models")
-async def models(principal: DshPrincipal = Depends(desktop_principal), runtime: DshRuntime = Depends(get_runtime)):
+async def models(
+    deadline: float = Depends(_discovery_deadline),
+    principal: DshPrincipal = Depends(desktop_principal),
+    runtime: DshRuntime = Depends(get_runtime),
+):
     service = await get_model_runtime(runtime)
     result = await service.model.list_models(principal)
     try:
         with principal_scope(principal):
-            # Top-level sibling of ``data``; older clients ignore it. Its own short budget:
-            # a slow extra read must not hold back discovery (older Desktop gives up at 15 s).
             # Policy and protocol support can narrow the desktop list beyond web visibility.
             desktop_ids = desktop_model_ids(result)
-            state = await asyncio.wait_for(
-                read_default_model(int(principal.user_id), desktop_ids=desktop_ids), DEFAULT_MODEL_BUDGET_SECONDS
-            )
+            budget = min(DEFAULT_MODEL_BUDGET_SECONDS, deadline - monotonic())
+            if budget <= 0:
+                return result
+            state = await asyncio.wait_for(read_default_model(int(principal.user_id), desktop_ids=desktop_ids), budget)
         result["default_model"] = state.model_dump()
+    except TimeoutError:
+        logger.warning("DSH default model left out: discovery time budget reached")
     except Exception:  # an optional extension: model discovery must not depend on it
         logger.opt(exception=True).warning("DSH default model left out of the model list")
     return result

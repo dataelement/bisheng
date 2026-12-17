@@ -55,6 +55,41 @@ def app_setup(monkeypatch, service_setup):  # noqa: F811
     return app, runtime, model_runtime, llm, ledger
 
 
+@pytest.mark.parametrize("elapsed, budget", [(1, 3), (13, 1), (14, 0), (15, 0)])
+async def test_models_share_deadline_with_auth_and_listing(app_setup, monkeypatch, elapsed, budget):
+    app, runtime, model_runtime, *_ = app_setup
+    now = 100
+
+    async def authenticate(*args, **kwargs):
+        nonlocal now
+        now += 1
+        return principal()
+
+    async def list_models(_principal):
+        nonlocal now
+        now += elapsed - 1
+        return {"object": "list", "data": [{"id": "bisheng:42"}]}
+
+    async def wait_for(read, timeout):
+        return await read
+
+    runtime.access.authenticate.side_effect = authenticate
+    monkeypatch.setattr(model_runtime.model, "list_models", list_models)
+    monkeypatch.setattr(endpoints, "monotonic", lambda: now)
+    wait = AsyncMock(side_effect=wait_for)
+    monkeypatch.setattr(endpoints, "asyncio", SimpleNamespace(wait_for=wait))
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://bisheng.example") as client:
+        response = await client.get("/api/v1/dsh/models", headers={"Authorization": "Bearer dedicated"})
+    assert response.status_code == 200
+    assert response.json()["data"] == [{"id": "bisheng:42"}]
+    if budget:
+        assert wait.await_args.args[1] == budget
+        assert "default_model" in response.json()
+    else:
+        endpoints.read_default_model.assert_not_called()
+        assert "default_model" not in response.json()
+
+
 @pytest.mark.parametrize("encoded", [False, True])
 async def test_models_discovery_adds_only_configured_metadata(app_setup, encoded):
     app, _runtime, runtime, *_ = app_setup
