@@ -8,6 +8,7 @@ export interface AttachmentServices {
   getImageUrl?: (file: ChatAttachment) => Promise<string | null>;
   onDownload: (file: ChatAttachment) => void | Promise<unknown>;
   onPreview?: (file: ChatAttachment) => void | Promise<unknown>;
+  canPreview?: (file: ChatAttachment) => boolean;
   warningLabel?: (warning: string) => string;
   renderMedia?: (file: ChatAttachment) => ReactNode;
   labels: { download: string; unavailable: string; close: string; preview: string };
@@ -28,6 +29,12 @@ function AttachmentFileIcon({ name }: { name: string }) {
 function hasAttachmentFormatMismatch(file: ChatAttachment): boolean { return file.warning === 'format_mismatch'; }
 export function isAttachmentPreviewUnavailable(file: ChatAttachment): boolean {
   return hasAttachmentFormatMismatch(file) || /\.pptx?$/i.test(file.name);
+}
+const UPLOAD_PREVIEW_EXTENSIONS = new Set(['pdf', 'docx', 'xls', 'xlsx', 'csv', 'txt', 'md', 'html', 'png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp']);
+export function canPreviewUploadedAttachment(file: ChatAttachment): boolean {
+  const extension = file.name.match(/\.([^.]+)$/)?.[1].toLowerCase() ?? '';
+  // These viewers accept the original bytes without knowledge-space Office conversion.
+  return !hasAttachmentFormatMismatch(file) && UPLOAD_PREVIEW_EXTENSIONS.has(extension);
 }
 function isImage(file: ChatAttachment): boolean {
   return !hasAttachmentFormatMismatch(file) && /\.(?:png|jpe?g|gif|bmp|webp)(?:[?#].*)?$/i.test(file.name || file.url);
@@ -77,7 +84,7 @@ export function ConversationAttachments({ files, services }: { files: readonly C
     </div>)}</div>}
     {others.length > 0 && <div className="mt-2 flex max-w-sm flex-wrap gap-2 first:mt-0">{others.map((file, index) => {
       const mismatch = hasAttachmentFormatMismatch(file);
-      const preview = mismatch ? undefined : services.onPreview;
+      const preview = !mismatch && services.canPreview?.(file) !== false ? services.onPreview : undefined;
       const warning = file.warning && labelWarning(file.warning);
       return <div key={file.id || file.url || index}>
         {(!mismatch && isMedia(file) ? services.renderMedia?.(file) : undefined) ??

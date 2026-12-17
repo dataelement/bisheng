@@ -68,7 +68,7 @@ export function PlatformConversationMessages({ mode, sessionKey, messages: rows,
                     const { referenceText, webContent } = splitMessageContent(text);
                     return <PlatformChatMarkdown content={referenceText} citations={normalizeCitationItems(message.raw)?.map(detail => ({ ...detail, type: detail.type ?? '' }))} webContent={webContent} />;
                 },
-                attachments: message => <AssistantRuntimeAttachments files={message.files} />,
+                attachments: message => <AssistantRuntimeAttachments files={message.files} userUpload={mode === 'assistant' && message.kind === 'user'} />,
                 footer: (message, contentRef) => {
                     const id = message.sourceMessageId;
                     if (message.category === 'guide_word') return canExecute ? <PlatformVoiceAction id={id ?? message.key} text={message.text} /> : null;

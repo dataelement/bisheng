@@ -1,4 +1,4 @@
-import { AttachmentPreviewUnavailable, ConversationAttachments, isAttachmentPreviewUnavailable, useAttachmentObjectUrls } from '@bisheng/chat';
+import { AttachmentPreviewUnavailable, canPreviewUploadedAttachment, ConversationAttachments, isAttachmentPreviewUnavailable, useAttachmentObjectUrls } from '@bisheng/chat';
 import type { ChatAttachment, ChatMessage } from '@bisheng/chat/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getAttachmentUrl } from '~/api/chatApi';
@@ -18,19 +18,23 @@ async function currentFile(file: ChatAttachment): Promise<ChatAttachment> {
     return { ...file, name: fresh.file_name, url: fresh.file_url, contentHash: fresh.content_hash, warning: fresh.warning || undefined };
 }
 
-export function ClientMessageAttachments({ message, conversationId, isGuestMode = false }: { message: ChatMessage; conversationId: string; isGuestMode?: boolean }) {
+export function ClientMessageAttachments({ message, conversationId, isGuestMode = false, userUpload = false }: {
+    message: ChatMessage; conversationId: string; isGuestMode?: boolean; userUpload?: boolean;
+}) {
     const t = useLocalize();
     const warningLabel = (warning: string) => warning === 'format_mismatch' ? t('shared:app_chat.attachment_format_warning') : warning;
     const downloadLabel = t('shared:app_chat.attachment_download_original');
     const [files, setFiles] = useState(message.files);
     const [preview, setPreview] = useState<ChatAttachment | null>(null);
     const getObjectUrl = useAttachmentObjectUrls((file, signal) => getAssistantRuntimeFileContent(file.id!, signal));
+    const downloadRuntimeFile = async (file: ChatAttachment) => {
+        const url = await getObjectUrl(file);
+        const link = document.createElement('a'); link.href = url; link.download = file.name; link.click();
+    };
     const handleDownload = async (file: ChatAttachment) => {
         if (!runtimeFile(file)) return downloadFile(resolveUrl(file.url), file.name);
         try {
-            const fresh = await currentFile(file);
-            const url = await getObjectUrl(fresh);
-            const link = document.createElement('a'); link.href = url; link.download = fresh.name; link.click();
+            await downloadRuntimeFile(await currentFile(file));
         } catch (error) { if (!(error instanceof DOMException && error.name === 'AbortError')) showApiError(error); }
     };
     const latestFiles = useRef(message.files);
@@ -54,10 +58,18 @@ export function ClientMessageAttachments({ message, conversationId, isGuestMode 
         return message.kind === 'user' && file.id && conversationId ? getAttachmentUrl(conversationId, file.id) : file.url;
     }, [conversationId, isGuestMode, getObjectUrl, message.kind]);
     const handlePreview = async (file: ChatAttachment) => {
-        if (!runtimeFile(file)) { downloadFile(resolveUrl(file.url), file.name); return; }
+        if (!runtimeFile(file)) {
+            if (userUpload) setPreview({ ...file, url: resolveUrl(file.url) });
+            else void handleDownload(file);
+            return;
+        }
         try {
             const fresh = await currentFile(file);
             setFiles(previous => previous.map(item => item.id === fresh.id ? fresh : item));
+            if (userUpload && !canPreviewUploadedAttachment(fresh)) {
+                await downloadRuntimeFile(fresh);
+                return;
+            }
             setPreview(isAttachmentPreviewUnavailable(fresh) ? fresh : { ...fresh, url: await getObjectUrl(fresh) });
         } catch (error) { if (!(error instanceof DOMException && error.name === 'AbortError')) showApiError(error); }
     };
@@ -66,6 +78,7 @@ export function ClientMessageAttachments({ message, conversationId, isGuestMode 
         getImageUrl,
         onDownload: handleDownload,
         onPreview: handlePreview,
+        canPreview: userUpload ? canPreviewUploadedAttachment : undefined,
         warningLabel,
         renderMedia: file => runtimeFile(file) ? undefined : <MediaAttachmentChip variant="message" file={{ ...file.raw, name: file.name, filename: file.name, filepath: file.url, file_path: file.url }} />,
         labels: { download: downloadLabel, unavailable: t('shared:app_chat.attachment_unavailable'), close: t('shared:app_chat.close'), preview: t('shared:app_chat.file_preview') },

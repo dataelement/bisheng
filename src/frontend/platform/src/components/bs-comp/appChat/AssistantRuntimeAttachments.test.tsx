@@ -87,3 +87,23 @@ it('localizes the PPTX preview state and requests content only on download', asy
     expect(click.mock.instances[0]).toMatchObject({ href: objectUrl, download: presentation.name });
     click.mockRestore();
 });
+
+it('downloads an uploaded presentation on the primary click without opening a dialog', async () => {
+    const presentation = { ...file, name: 'upload.pptx' };
+    vi.mocked(getAssistantRuntimeFile).mockResolvedValue({
+        file_id: presentation.id, file_name: presentation.name, file_url: presentation.url,
+    });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    render(<AssistantRuntimeAttachments files={[presentation]} userUpload />);
+    fireEvent.click(screen.getByRole('button', { name: /attachment_download_original/ }));
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+    expect(click.mock.instances[0]).toMatchObject({ href: objectUrl, download: presentation.name });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    click.mockRestore();
+});
+
+it('opens supported uploads in the preview', async () => {
+    render(<AssistantRuntimeAttachments files={[file]} userUpload />);
+    fireEvent.click(screen.getByRole('button', { name: /file_preview/ }));
+    expect(await screen.findByText(content)).toBeInTheDocument();
+});
