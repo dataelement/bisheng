@@ -130,6 +130,44 @@ async def test_chat_default_model_id_none_is_allowed(merge_store):
     assert persisted["chat_default_model_id"] is None
 
 
+@pytest.mark.parametrize("keep_metadata", [True, False])
+async def test_adding_a_chat_model_preserves_a_cleared_company_default(merge_store, keep_metadata):
+    config = WorkbenchModelConfig(models=[WSModel(id="727", name="deepseek")], chat_default_model_id="727")
+    await _run_and_capture(merge_store, config)
+    config.chat_default_model_id = None
+    if not keep_metadata:
+        config.models = []
+    cleared = await _run_and_capture(merge_store, config)
+    assert cleared["chat_default_model_id"] is None
+    # Saving other settings later must not forget the clear.
+    await _run_and_capture(merge_store, WorkbenchModelConfig.model_validate(cleared))
+
+    await module.LLMService.set_default_model(
+        SimpleNamespace(id=840, model_type="llm", model_name="new"), login_user=merge_store.user
+    )
+    async with AsyncSession(merge_store.engine) as session:
+        record = await merge_store.repository.aget_own(session, "linsight_llm")
+    saved = json.loads(record.value)
+    assert saved["chat_default_model_id"] is None
+    assert saved["linsight_default_model_id"] == ("727" if keep_metadata else "840")
+    assert saved["chat_title_llm"]["id"] == "840"
+
+
+async def test_first_chat_model_after_a_legacy_empty_child_snapshot(merge_store):
+    # Existing snapshots are not rewritten by the upgrade. The old writer
+    # serialized all nullable fields, including the chat default, beside [].
+    async with AsyncSession(merge_store.engine) as session, session.begin():
+        await merge_store.repository.aput(session, "linsight_llm", WorkbenchModelConfig(models=[]).model_dump_json())
+    await module.LLMService.set_default_model(
+        SimpleNamespace(id=840, model_type="llm", model_name="new"), login_user=merge_store.user
+    )
+    async with AsyncSession(merge_store.engine) as session:
+        record = await merge_store.repository.aget_own(session, "linsight_llm")
+    saved = json.loads(record.value)
+    assert saved["chat_default_model_id"] == "840"
+    assert saved["linsight_default_model_id"] == "840"
+
+
 async def test_chat_default_model_id_must_come_from_models_list(merge_store):
     incoming = WorkbenchModelConfig(
         models=[WSModel(id="840", name="new")], chat_default_model_id="999", embedding_model=None

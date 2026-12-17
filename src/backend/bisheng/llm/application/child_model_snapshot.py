@@ -195,7 +195,7 @@ async def asnapshot_child_model_defaults(child_id, *, login_user, only_missing=T
             )
             config = schema.model_validate(project_model_default(key, payload, kept))
             for model in usable:
-                fill_empty_slots(ConfigKeyEnum(key), config, model)
+                fill_empty_slots(ConfigKeyEnum(key), config, model, preserve_chat_default=False)
             if not dry_run:
                 await LLMService._save_model_default(key, config, tenant_id=child_id, login_user=login_user)
             empty = _pending(key, config)

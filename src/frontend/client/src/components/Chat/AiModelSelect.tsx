@@ -8,7 +8,7 @@ import type { BsConfig, ModelPricingHint } from "~/types/chat";
  * Credit ratio after the model name: "3.00x" or "Free"; nothing when the server sent none.
  * The base model reads "1.00x" without a word: picker cells are narrow and truncate long labels.
  */
-function modelRatioText(hint: ModelPricingHint | null | undefined, free: string): string {
+export function modelRatioText(hint: ModelPricingHint | null | undefined, free: string): string {
   if (!hint) return "";
   if (hint.free) return free;
   return hint.ratio ? `${hint.ratio}x` : "";

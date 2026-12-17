@@ -21,6 +21,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { managementRequestScope } from '@/controllers/managementScope';
+import { getModelVisibility } from "@/controllers/API/dshUnified";
 import { useModel } from "..";
 import { UserSelectableModels } from "../UserSelectableModels";
 import { updateModelMetadata } from "../userModelMetadata";
@@ -35,6 +36,7 @@ export const ModelSelect = ({
   options,
   onChange,
   placeholder = "",
+  disabled = false,
 }) => {
   const { t } = useTranslation();
   const selectLabels = useSelectLabels();
@@ -54,6 +56,7 @@ export const ModelSelect = ({
         options={cascaderOptions}
         value={cascaderValue}
         allowClear={close}
+        disabled={disabled}
         onChange={(path) => onChange(fromModelCascaderValue(path))}
         placeholder={placeholder || t("build.selectModel")}
         aria-label={typeof label === "string" && label ? label : t("build.selectModel")}
@@ -64,6 +67,36 @@ export const ModelSelect = ({
     </div>
   );
 };
+
+/** Tenant default for new conversations; saved with the rest of this page. */
+function ChatDefaultModelField({ value, options, models, onChange, disabled }) {
+  const { t } = useTranslation("model");
+  // Show the names employees see (configured display name, else the model name); other pickers keep theirs.
+  const labeled = useMemo(() => {
+    const names = new Map(models.filter((model) => model.displayName?.trim()).map((model) => [String(model.id), model.displayName.trim()]));
+    return options.map((group) => ({
+      ...group,
+      children: group.children?.map((child) => ({ ...child, label: names.get(String(child.value)) ?? child.label })),
+    }));
+  }, [models, options]);
+  const modelId = value ? Number(value) : null;
+  const visibility = useQuery({
+    queryKey: ["model-visibility", managementRequestScope(), modelId],
+    queryFn: ({ signal }) => getModelVisibility(modelId, signal),
+    enabled: !!modelId,
+    retry: false,
+  });
+  return (
+    <div className="max-w-[880px] space-y-1">
+      <ModelSelect close label={t("model.defaultModel")} value={value} options={labeled} onChange={onChange} disabled={disabled} />
+      <p className="text-xs text-muted-foreground">{t("model.defaultModelHelp")}</p>
+      {/* Only a reminder: employees who cannot see it keep their last pick. */}
+      {modelId && visibility.data && !visibility.data.everyone && (
+        <p role="status" className="text-xs text-warning">{t("model.defaultModelPartiallyVisible")}</p>
+      )}
+    </div>
+  );
+}
 
 export default function WorkbenchModel({ data, onBack }) {
   const { config: enterpriseConfig } = useDshBrowserConfig();
@@ -231,6 +264,16 @@ export default function WorkbenchModel({ data, onBack }) {
         configuredModels={form.models}
         enterpriseEnabled={!!(enterpriseConfig?.credit_billing_enabled ?? enterpriseConfig?.enabled)}
         disabled={saveload || !linsightConfig}
+        defaultModel={
+          <ChatDefaultModelField
+            value={form.chatDefaultModelId}
+            options={llmOptions}
+            models={form.models}
+            // A pick made while saving would be overwritten by the refresh after the save.
+            disabled={saveload || !linsightConfig}
+            onChange={(val) => handleDefaultModelChange("chatDefaultModelId", val)}
+          />
+        }
         onMetadataChange={(model, changes) =>
           setForm((prev) => ({
             ...prev,
@@ -266,14 +309,6 @@ export default function WorkbenchModel({ data, onBack }) {
             value={form.linsightDefaultModelId}
             options={llmOptions}
             onChange={(val) => handleDefaultModelChange("linsightDefaultModelId", val)}
-          />
-          <ModelSelect
-            close
-            label={t("model.dailyDefaultModel")}
-            tooltipText={`${t("model.dailyDefaultModelTooltip")} ${t("model.defaultModelVisibilityNote")}`}
-            value={form.chatDefaultModelId}
-            options={llmOptions}
-            onChange={(val) => handleDefaultModelChange("chatDefaultModelId", val)}
           />
           <h3 className="bisheng-label">{t("model.workbenchVoiceModel")}</h3>
           <div className="border rounded-lg p-4 -mt-3 space-y-4">

@@ -154,7 +154,9 @@ class DshModelService:
                 model_ids = policy.allowed_model_ids if policy else []
                 hint_context = await self.hint_context_reader() if (billed and self.hint_context_reader) else None
             result = []
-            for model_id in model_ids:
+            # Ascending id, as the admin table and the web list: the first entry is what a new
+            # conversation falls back to, whichever policy rows happen to exist.
+            for model_id in sorted(model_ids):
                 try:
                     model, server = await self.model_loader(model_id)
                 except DshModelNotAllowedError:

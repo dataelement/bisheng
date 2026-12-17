@@ -4,17 +4,26 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import ChatView from './ChatView';
 import { parkChatAsk } from './chatAskHandoff';
+import type { DefaultModelState } from '~/api/dsh';
 
 const mockLanding = jest.fn();
 const mockSend = jest.fn<Promise<boolean>, [string]>();
+const mockRegenerate = jest.fn();
 const mockNoop = () => undefined;
 const mockConfig = { models: [{ id: '1', name: 'Alpha', displayName: 'Alpha' }] };
+let mockDefault: DefaultModelState | undefined;
+let mockComposer: { modelOptions?: { id: string }[]; defaultModelNotice?: boolean; disabled: boolean; onSend: (text: string) => Promise<boolean> };
 let mockConfigReady = false;
+let mockConfigError: Error | undefined;
+let mockWorkbench: { data: { models?: { id: string }[] }; isError: boolean };
 let mockStreaming = false;
 let mockKnowledgeAccessVerifying = false;
 const mockDeactivationCallbacks = new Set<() => void>();
 const mockLinsightMap = new Map();
 let mockHostHeader = false;
+const mockPinFirstTurn = jest.fn();
+const mockDraftKeys: (string | undefined)[] = [];
+let mockTurnCreated: ((id: string) => void) | undefined;
 
 jest.mock('~/hooks/useClientEnvironment', () => ({
   useClientEnvironment: () => ({ channel: 'web', capabilities: { hasHostChatHeader: mockHostHeader } }),
@@ -45,17 +54,26 @@ jest.mock('~/store/linsight', () => ({
 jest.mock('@tanstack/react-query', () => ({ useQuery: () => ({ data: null }) }));
 jest.mock('~/hooks/AuthContext', () => ({ useAuthContext: () => ({ user: { id: 'tester', plugins: [] } }) }));
 jest.mock('~/hooks/queries/data-provider', () => ({
-  useGetBsConfig: () => ({ data: mockConfigReady ? mockConfig : undefined }),
+  useGetBsConfig: () => ({ data: mockConfigReady ? mockConfig : undefined, isSuccess: mockConfigReady && !mockConfigError, error: mockConfigError }),
   useGetOrgToolList: () => ({ data: [], isSuccess: false }),
 }));
-jest.mock('~/hooks/queries/queries', () => ({ useGetWorkbenchModelsQuery: () => ({ data: {} }) }));
+jest.mock('~/hooks/queries/queries', () => ({ useGetWorkbenchModelsQuery: () => mockWorkbench }));
 jest.mock('~/hooks/useLocalize', () => ({ __esModule: true, default: () => (key: string) => key }));
 jest.mock('~/hooks/usePrefersMobileLayout', () => ({ __esModule: true, default: () => true }));
 jest.mock('~/hooks/useMediaQuery', () => ({ __esModule: true, default: () => true }));
 jest.mock('~/hooks/useSessionPresence', () => ({ useSessionPresence: () => ({ ensureLeaseId: mockNoop }) }));
 jest.mock('~/hooks/useChatModelResolution', () => ({
   readAdminDefaultModelId: () => undefined, moveConversationModel: () => undefined,
-  useChatModelResolution: () => ({ persistPick: mockNoop }),
+  pinFirstTurnModel: (...args: unknown[]) => mockPinFirstTurn(...args),
+  useChatModelResolution: ({ draftIdentity }: { draftIdentity?: string }) => {
+    mockDraftKeys.push(draftIdentity);
+    return { persistPick: mockNoop };
+  },
+}));
+jest.mock('~/api/dsh', () => ({}));
+jest.mock('~/hooks/useDefaultModel', () => ({
+  ...jest.requireActual('~/hooks/useDefaultModel'),
+  useDefaultModel: () => ({ state: mockDefault, settled: true, saving: false, save: jest.fn() }),
 }));
 jest.mock('~/hooks/useMessageSelection', () => ({
   useExitSelectionOnChatChange: () => undefined,
@@ -69,12 +87,13 @@ jest.mock('~/hooks/useAiChat', () => ({
   default: () => {
     const [selectedOrgKbs, setSelectedOrgKbs] = mockUseState<{ id: string; name: string; type: string }[]>([]);
     const [messages, setMessages] = mockUseState<{ text: string; messageId: string }[]>([]);
-    const sendMessage = mockUseCallback(async (text: string) => {
+    const sendMessage = mockUseCallback(async (text: string, _files?: unknown, opts?: { onTurnCreated?: (id: string) => void }) => {
+      mockTurnCreated = opts?.onTurnCreated;
       const accepted = await mockSend(text);
       if (accepted) setMessages([{ text, messageId: 'question' }]);
       return accepted;
     }, []);
-    return { selectedOrgKbs, setSelectedOrgKbs, messages, sendMessage,
+    return { selectedOrgKbs, setSelectedOrgKbs, messages, sendMessage, regenerate: mockRegenerate,
       knowledgeAccessVerifying: mockKnowledgeAccessVerifying,
       conversationId: 'new', isStreaming: mockStreaming,
       isLoading: false, isClearing: false, stopGenerating: mockNoop };
@@ -116,14 +135,20 @@ jest.mock('./DailyFeaturedApps', () => ({ DailyFeaturedApps: () => <div>Featured
 jest.mock('./Presentation', () => ({ __esModule: true, default: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 jest.mock('~/components/Chat/AiChatInput', () => ({
   __esModule: true,
-  default: ({ elevated, value, onChange, onSend }: { elevated?: boolean; value: string; onChange: (value: string) => void; onSend: (text: string) => void }) => <>
-    <input aria-label={elevated ? 'Landing composer' : 'Conversation composer'} value={value} onChange={event => onChange(event.target.value)} />
-    <button onClick={() => onSend(value)}>Send</button>
-  </>,
+  default: (props: typeof mockComposer & { elevated?: boolean; value: string; onChange: (value: string) => void }) => {
+    mockComposer = props;
+    return <>
+      <input aria-label={props.elevated ? 'Landing composer' : 'Conversation composer'} value={props.value} onChange={event => props.onChange(event.target.value)} />
+      <button onClick={() => props.onSend(props.value)}>Send</button>
+    </>;
+  },
 }));
 jest.mock('~/components/Chat/AiChatMessages', () => ({
   __esModule: true,
-  default: ({ messages }: { messages: { text: string }[] }) => <div>{messages.map(message => message.text).join('\n')}</div>,
+  default: ({ messages, onRegenerate }: { messages: { text: string }[]; onRegenerate: (id: string) => void }) => <>
+    <div>{messages.map(message => message.text).join('\n')}</div>
+    <button onClick={() => onRegenerate('question')}>Retry answer</button>
+  </>,
 }));
 jest.mock('~/components/Chat/MessageSelection', () => ({ ExportFormatSheet: () => null, MessageSelectionToolbar: () => null }));
 jest.mock('~/pages/Subscription/Article/AddToKnowledgeModal', () => ({ AddToKnowledgeModal: () => null }));
@@ -136,10 +161,16 @@ function open() {
 }
 beforeEach(() => {
   localStorage.clear();
+  mockDefault = undefined;
   mockConfigReady = false;
+  mockConfigError = undefined;
+  mockWorkbench = { data: {}, isError: false };
   mockStreaming = false;
   mockKnowledgeAccessVerifying = false;
   mockHostHeader = false;
+  mockPinFirstTurn.mockReset();
+  mockDraftKeys.length = 0;
+  mockTurnCreated = undefined;
 });
 
 test('the mobile host waits for model config before accepting the first draft', async () => {
@@ -199,6 +230,72 @@ test('ordinary new chats still show the welcome page', () => {
   expect(screen.getByRole('textbox', { name: 'Landing composer' })).toBeInTheDocument();
 });
 
+const hiddenCompany: DefaultModelState = {
+  personal: { mode: null, model_id: null, unavailable: false },
+  tenant: { model_id: 1, visible: false },
+  effective: { source: 'last', model_id: null },
+};
+
+test('losing the only cached model removes it from the picker and keeps the unsent draft', async () => {
+  mockConfigReady = true;
+  const view = open();
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Keep this draft' } });
+  expect(mockComposer.modelOptions).toEqual(mockConfig.models);
+  mockDefault = hiddenCompany;
+  view.rerender(<View revision={1} />);
+  expect(mockComposer.modelOptions).toEqual([]);
+  expect(mockComposer.disabled).toBe(true);
+  expect(screen.getByText('dshChat.noModelsConfigured')).toBeInTheDocument();
+  await act(async () => { expect(await mockComposer.onSend('Keep this draft')).toBe(false); });
+  expect(mockSend).not.toHaveBeenCalled();
+  expect(screen.getByRole('textbox')).toHaveValue('Keep this draft');
+  mockDefault = {
+    ...hiddenCompany,
+    tenant: { model_id: 1, visible: true },
+    effective: { source: 'tenant', model_id: 1 },
+  };
+  view.rerender(<View revision={2} />);
+  expect(mockComposer.disabled).toBe(false);
+  expect(mockComposer.modelOptions).toEqual(mockConfig.models);
+});
+
+test('retrying a message also checks availability, including after access is restored', async () => {
+  mockConfigReady = true;
+  mockSend.mockResolvedValue(true);
+  const view = open();
+  await act(async () => { await mockComposer.onSend('A question'); });
+  const retry = () => fireEvent.click(screen.getByRole('button', { name: 'Retry answer' }));
+  mockDefault = hiddenCompany;
+  view.rerender(<View revision={1} />);
+  expect(mockComposer.disabled).toBe(true);
+  retry();
+  expect(mockRegenerate).not.toHaveBeenCalled();
+  mockDefault = { ...hiddenCompany, tenant: { model_id: 1, visible: true }, effective: { source: 'tenant', model_id: 1 } };
+  view.rerender(<View revision={2} />);
+  retry();
+  expect(mockRegenerate).toHaveBeenCalledWith('question');
+});
+
+test('a handoff cannot reselect a hidden model from the stale config', () => {
+  mockConfigReady = true;
+  mockDefault = hiddenCompany;
+  parkChatAsk({ text: 'Do not send', modelId: 1 });
+  open();
+  expect(screen.getByRole('textbox', { name: 'Landing composer' })).toHaveValue('Do not send');
+  expect(mockSend).not.toHaveBeenCalled();
+});
+
+test('a failed workbench refresh cannot re-enable an excluded model for a knowledge handoff', () => {
+  mockConfigReady = true;
+  mockConfigError = new Error('catalog refresh failed');
+  mockWorkbench = { data: { models: [] }, isError: true };
+  parkChatAsk({ text: 'Keep this question', modelId: 1, space: { id: '11', name: 'Space' } });
+  open();
+  expect(mockComposer.modelOptions).toEqual([]);
+  expect(screen.getByRole('textbox')).toHaveValue('Keep this question');
+  expect(mockSend).not.toHaveBeenCalled();
+});
+
 test('a mobile space ask never mounts the welcome page while config and send become ready', async () => {
   let accept: (accepted: boolean) => void = () => undefined;
   mockSend.mockImplementation(() => new Promise(resolve => { accept = resolve; }));
@@ -232,6 +329,21 @@ function PersistentView({ onNavigate }: { onNavigate: (navigate: ReturnType<type
   return <ChatView id="new" />;
 }
 
+test('the upgrade notice only mounts on the active new chat, never over settings', () => {
+  mockConfigReady = true;
+  let navigate: ReturnType<typeof useNavigate> = () => undefined;
+  render(<MemoryRouter initialEntries={['/c/new']}>
+    <PersistentView onNavigate={value => { navigate = value; }} />
+  </MemoryRouter>);
+  expect(mockComposer.defaultModelNotice).toBe(true);
+  act(() => navigate('/settings/account'));
+  expect(mockComposer.defaultModelNotice).toBe(false);
+  act(() => navigate('/c/new'));
+  expect(mockComposer.defaultModelNotice).toBe(true);
+  act(() => mockDeactivationCallbacks.forEach(callback => callback()));
+  expect(mockComposer.defaultModelNotice).toBe(false);
+});
+
 test('a cached unsent project draft survives settings and resets on an explicit new intent', () => {
   let navigate: ReturnType<typeof useNavigate> = () => undefined;
   const projectPath = '/c/new?projectId=11111111-1111-4111-8111-111111111111';
@@ -262,4 +374,40 @@ test('an old pending send does not clear the next project draft text', async () 
   fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Question B' } });
   await act(async () => { finish(true); });
   expect(screen.getByRole('textbox')).toHaveValue('Question B');
+});
+
+// Default model feature (Codex review, minimal plan P1-1): a new conversation keeps the
+// model its first turn was sent with (a default leaves no record under `new`).
+test('a new conversation records the model of its first turn, even after leaving the draft', async () => {
+  mockSend.mockReset().mockResolvedValue(true);
+  mockConfigReady = true;
+  let navigate: ReturnType<typeof useNavigate> = () => undefined;
+  render(<MemoryRouter initialEntries={[{ pathname: '/c/new', state: { newChatKey: 'draft-a' } }]}>
+    <PersistentView onNavigate={value => { navigate = value; }} />
+  </MemoryRouter>);
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'First' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  await act(async () => undefined);
+  expect(mockSend).toHaveBeenCalledWith('First');
+  // The page moves on to another draft before the server assigns the conversation id.
+  act(() => navigate('/c/new', { state: { newChatKey: 'draft-b' } }));
+  act(() => mockTurnCreated?.('real-1'));
+  expect(mockPinFirstTurn).toHaveBeenCalledWith('tester', 'draft-a', 'real-1', 1);
+});
+
+// Codex review (minimal plan, third pass, P1-1): a directly opened page has no draft key
+// ("default" for every such page); each one gets its own, so an abandoned draft's pick is
+// never inherited, and it stays the same while the page lives.
+test('directly opened new chats in one tab never share a draft model record', () => {
+  mockConfigReady = true;
+  const first = open();
+  const firstKey = mockDraftKeys[mockDraftKeys.length - 1];
+  first.rerender(<View revision={1} />);
+  expect(mockDraftKeys[mockDraftKeys.length - 1]).toBe(firstKey);
+  first.unmount(); // the draft is abandoned
+  open();
+  const secondKey = mockDraftKeys[mockDraftKeys.length - 1];
+  expect(firstKey).not.toBe('default');
+  expect(secondKey).not.toBe('default');
+  expect(secondKey).not.toBe(firstKey);
 });

@@ -19,6 +19,7 @@ vi.mock('..', () => ({ useModel: () => ({ llmOptions: [{ value: 'provider', labe
 vi.mock('../dsh/ModelVisionSwitch', () => ({ ModelVisionSwitch: () => null }))
 vi.mock('../dsh/ModelMultiplierInput', () => ({ ModelMultiplierInput: () => null }))
 vi.mock('../dsh/ModelAccessDialog', () => ({ ModelAccessDialog: () => null }))
+vi.mock('@/controllers/API/dshUnified', () => ({ getModelVisibility: vi.fn(async () => ({ version: 1, everyone: true, subjects: [] })) }))
 
 const config = {
     models: [{ id: '42', displayName: 'Original' }],
