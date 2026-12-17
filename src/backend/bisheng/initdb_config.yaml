@@ -19,7 +19,7 @@ knowledges: # 知识库相关配置
   mineru_v4:
     # V1 API root; keep empty until the administrator explicitly selects mineru_v4.
     api_url: ""
-    api_key_env: "MINERU_V4_API_KEY"
+    api_key: ""
     tier: "standard"
     ocr_mode: "auto"
     request_kwargs: {}
