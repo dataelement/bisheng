@@ -1014,7 +1014,7 @@ const ChatView = ({ id = '', index = 0, shareToken = '' }: { id?: string, index?
                             sendDisabled={taskRunning}
                             isStreaming={isStreaming}
                             isParsingMedia={isParsingMedia}
-                            features={{ taskModeEntry: canUseTaskMode, taskMode: taskMode && canUseTaskMode }}
+                            features={{ taskModeEntry: canUseTaskMode, taskMode: taskMode && canUseTaskMode, skillShortcuts: true }}
                             onToggleTaskMode={handleToggleTaskMode}
                             placeholder={taskMode
                               ? ((bsConfig as any)?.linsightConfig?.input_placeholder || t('com_linsight_input_placeholder'))

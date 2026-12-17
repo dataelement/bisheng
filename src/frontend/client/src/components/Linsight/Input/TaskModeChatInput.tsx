@@ -196,6 +196,7 @@ export function TaskModeChatInput({ conversationId = 'new' }: TaskModeChatInputP
             features={{
                 taskModeEntry: false,
                 taskMode: true,
+                skillShortcuts: true,
                 modelSelect: true,
                 knowledgeBase: true,
                 // Show the SAME daily tools picker (AgentToolSelector). agentMode
