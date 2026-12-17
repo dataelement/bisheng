@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from sqlmodel import Session, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from bisheng.common.errcode.permission import PermissionPublishNotReadyError
 from bisheng.common.models.config import Config
 from bisheng.core.context.tenant import bypass_tenant_filter
 from bisheng.core.database import manager as db_manager
@@ -115,9 +116,12 @@ def seed_database(sync_engine, async_engine, monkeypatch):
     monkeypatch.setattr("bisheng.utils.http_middleware._check_is_global_super", AsyncMock(return_value=False))
     grants: dict[tuple[int, str], set[int]] = {}
     calls: list[tuple[int, str]] = []
+    broken: dict[int, str] = {}
 
     async def batch_check(user, *, resource_type, resource_ids, actions):
         calls.append((user.user_id, resource_type))
+        if user.user_id in broken:
+            raise PermissionPublishNotReadyError(msg=broken[user.user_id])
         allowed = grants.get((user.user_id, resource_type))
         return {
             str(i): frozenset({"visible"}) if allowed is None or int(i) in allowed else frozenset()
@@ -148,7 +152,7 @@ def seed_database(sync_engine, async_engine, monkeypatch):
                     )
                 )
         session.commit()
-    return SimpleNamespace(sync=sync_engine, engine=async_engine, grants=grants, calls=calls)
+    return SimpleNamespace(sync=sync_engine, engine=async_engine, grants=grants, calls=calls, broken=broken)
 
 
 def _add(db, *rows):
@@ -693,3 +697,22 @@ async def test_legacy_auto_tool_refs(monkeypatch, value, inherited, expected):
         WorkStationService, "_aresolve_tenant_config", AsyncMock(return_value=(value, inherited, None, None))
     )
     assert await backfill.alegacy_auto_tool_refs() == expected
+
+
+async def test_a_user_with_a_broken_department_context_is_skipped_not_the_tenant(db):
+    await _seed_root_upgrade(db)
+    db.broken[11] = "Department permission facts are not current"
+    result = await backfill.abackfill(apply=True, tenant_id=ROOT, lock_factory=_Locks())
+    assert result["rows"][0]["state"] == "done"
+    records = _records(db)
+    assert not any(key.startswith("user-skill-availability:1:11:") for key in records)
+    assert "user-skill-availability:1:13:1" in records
+    assert _marker(db, ROOT)["stats"]["skipped_users"] == [11]
+
+
+async def test_a_permission_runtime_that_is_not_ready_still_stops_the_tenant(db):
+    await _seed_root_upgrade(db)
+    db.broken[11] = "Permission catalog or resource scope is not ready for writes"
+    result = await backfill.abackfill(apply=True, tenant_id=ROOT, lock_factory=_Locks())
+    assert result["rows"][0]["state"] != "done"
+    assert _marker(db, ROOT)["phase"] != "done"
