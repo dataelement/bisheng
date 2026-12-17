@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from sqlmodel import Session, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from bisheng.common.errcode.permission import PermissionPublishNotReadyError
+from bisheng.common.errcode.permission import PermissionPublishNotReadyError, PermissionServiceUnavailableError
 from bisheng.common.models.config import Config
 from bisheng.core.context.tenant import bypass_tenant_filter
 from bisheng.core.database import manager as db_manager
@@ -121,7 +121,9 @@ def seed_database(sync_engine, async_engine, monkeypatch):
     async def batch_check(user, *, resource_type, resource_ids, actions):
         calls.append((user.user_id, resource_type))
         if user.user_id in broken:
-            raise PermissionPublishNotReadyError(msg=broken[user.user_id])
+            # relation_api wraps the department-context error around the original (as on 114).
+            cause = PermissionPublishNotReadyError(msg=broken[user.user_id])
+            raise PermissionServiceUnavailableError(exception=cause) from cause
         allowed = grants.get((user.user_id, resource_type))
         return {
             str(i): frozenset({"visible"}) if allowed is None or int(i) in allowed else frozenset()

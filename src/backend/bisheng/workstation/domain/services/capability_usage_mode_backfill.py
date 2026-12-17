@@ -32,7 +32,7 @@ from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import col, select
 
-from bisheng.common.errcode.permission import PermissionPublishNotReadyError
+from bisheng.common.errcode.permission import PermissionPublishNotReadyError, PermissionServiceUnavailableError
 from bisheng.common.models.config import Config, ConfigKeyEnum
 from bisheng.core.context.tenant import DEFAULT_TENANT_ID, bypass_tenant_filter, current_tenant_id
 from bisheng.core.database import get_async_db_session, get_sync_db_session
@@ -403,10 +403,12 @@ async def _count_users(session, tenant_id: int, started_at: datetime, ceiling: i
         return int((await session.exec(select(func.count()).select_from(statement.subquery()))).one())
 
 
-def _is_user_department_fault(exc: PermissionPublishNotReadyError) -> bool:
+def _is_user_department_fault(exc: Exception) -> bool:
     """The department-context errors of ``DepartmentPermissionContextService.load``: they concern one
-    user's departments. Any other not-ready error means the permission runtime itself is not ready."""
-    return str(exc.message).startswith("Department ")
+    user's departments. ``relation_api`` re-raises them as ``PermissionServiceUnavailableError`` around
+    the original; ``str()`` gives the original message. Any other error means the permission runtime
+    itself is not ready."""
+    return str(exc).startswith("Department ")
 
 
 async def _visible(user, resource_type: str, ids) -> set[int]:
@@ -527,12 +529,12 @@ async def _phase_b2(plan: TenantPlan, marker: dict, lock) -> dict | None:
             try:
                 visible_groups = await _visible(actor, "tool", groups)
                 visible_skills = await _visible(actor, "linsight_skill", plan.skill_ids)
-            except PermissionPublishNotReadyError as exc:
+            except (PermissionPublishNotReadyError, PermissionServiceUnavailableError) as exc:
                 if not _is_user_department_fault(exc):
                     raise
                 # This user's own department context is broken (e.g. only archived departments): every
                 # permission check fails for them today too. Skip the user, not the whole tenant.
-                logger.warning("{}: tenant={} user={} skipped: {}", LOG, plan.tenant_id, user_id, exc.message)
+                logger.warning("{}: tenant={} user={} skipped: {}", LOG, plan.tenant_id, user_id, exc)
                 skipped_users.append(user_id)
                 continue
             for group_id in visible_groups:
