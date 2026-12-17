@@ -48,6 +48,13 @@ class PersonalTokenStatus(BaseModel):
     issuable_scopes: list[str] = Field(default_factory=list)
 
 
+class PersonalTokenScopeSync(BaseModel):
+    """Result of bringing a connector token's scopes in line with the tenant's current setting."""
+
+    scopes: list[str]
+    changed: bool
+
+
 class PersonalTokenIssued(KeyIssuedResponse):
     holder_is_admin: bool
 

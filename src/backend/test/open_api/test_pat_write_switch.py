@@ -7,11 +7,18 @@ from types import SimpleNamespace
 
 import pytest
 
+from bisheng.common.errcode.open_api import (
+    OpenApiAuthError,
+    PersonalTokenDisabledError,
+    PersonalTokenEndpointNotAllowedError,
+)
 from bisheng.database.models.tenant import UserTenant
 from bisheng.open_api.domain.models.open_api_tenant_setting import OpenApiTenantSetting
+from bisheng.open_api.domain.repositories.credential_repository import CredentialRepository
 from bisheng.open_api.domain.schemas.personal_token import PersonalTokenSettingUpdate
 from bisheng.open_api.domain.services import tenant_setting_service as tss
 from bisheng.open_api.domain.services.credential_service import CredentialService
+from bisheng.open_api.domain.services.credential_validator import validate_bearer
 from bisheng.open_api.domain.services.personal_token_service import (
     TOKEN_PURPOSE_MCP,
     TOKEN_PURPOSE_SELF,
@@ -218,3 +225,137 @@ async def test_issuable_scopes_equal_what_issue_actually_signs(
     issued = await PersonalTokenService.issue(tenant_id=1, user_id=holder.user_id, operator=operator, purpose=purpose)
 
     assert sorted(status.issuable_scopes) == sorted(issued.scopes)
+
+
+# ── 不经登录态同步连接器令牌的权限 ──
+
+
+async def _issue_mcp(open_api_db, *, write_enabled):
+    holder = await _seed(open_api_db, write_enabled=write_enabled)
+    operator = SimpleNamespace(user_id=holder.user_id, tenant_id=1)
+    issued = await PersonalTokenService.issue(
+        tenant_id=1, user_id=holder.user_id, operator=operator, purpose=TOKEN_PURPOSE_MCP
+    )
+    return holder, operator, issued
+
+
+async def _switch(write_enabled):
+    await TenantSettingService.update(
+        1, PersonalTokenSettingUpdate(pat_enabled=True, pat_ttl_days=30, write_enabled=write_enabled)
+    )
+
+
+async def test_sync_widens_a_read_only_connector_token_after_the_switch_is_turned_on(
+    open_api_db, fake_redis, _issue_env
+):
+    """员工不用重新授权：网关拿旧令牌来同步，令牌原地带上写权限，不换明文、不延有效期。"""
+    _holder, _operator, issued = await _issue_mcp(open_api_db, write_enabled=False)
+    bearer = f"Bearer {issued.plaintext}"
+    assert sorted((await validate_bearer(bearer)).scopes) == [READ]  # 也把只读身份放进缓存
+    await _switch(True)
+
+    synced = await PersonalTokenService.sync_mcp_scopes(authorization=bearer)
+
+    assert synced.changed is True
+    assert sorted(synced.scopes) == [READ, WRITE]
+    principal = await validate_bearer(bearer)
+    assert sorted(principal.scopes) == [READ, WRITE]
+    assert principal.credential_id == issued.id
+    row = await CredentialRepository.get(issued.id)
+    assert row.expires_at == issued.expires_at
+    assert row.revoked_at is None
+
+
+async def test_sync_narrows_the_token_after_the_switch_is_turned_off(open_api_db, fake_redis, _issue_env):
+    _holder, _operator, issued = await _issue_mcp(open_api_db, write_enabled=True)
+    await _switch(False)
+
+    synced = await PersonalTokenService.sync_mcp_scopes(authorization=f"Bearer {issued.plaintext}")
+
+    assert synced.changed is True
+    assert sorted(synced.scopes) == [READ]
+
+
+async def test_sync_reports_no_change_when_the_token_already_matches(
+    open_api_db, fake_redis, _issue_env, monkeypatch
+):
+    _holder, _operator, issued = await _issue_mcp(open_api_db, write_enabled=True)
+    writes = []
+
+    async def audit(**kwargs):
+        writes.append(kwargs)
+
+    async def save(row):
+        writes.append(row)
+        return row
+
+    monkeypatch.setattr("bisheng.open_api.domain.services.personal_token_service.AuditLogDao.ainsert_v2", audit)
+    monkeypatch.setattr(CredentialRepository, "save", save)
+
+    synced = await PersonalTokenService.sync_mcp_scopes(authorization=f"Bearer {issued.plaintext}")
+
+    assert synced.changed is False
+    assert sorted(synced.scopes) == [READ, WRITE]
+    assert writes == []
+
+
+async def test_sync_is_audited_with_the_scopes_before_and_after(open_api_db, fake_redis, _issue_env, monkeypatch):
+    holder, _operator, issued = await _issue_mcp(open_api_db, write_enabled=False)
+    await _switch(True)
+    calls = []
+
+    async def audit(**kwargs):
+        calls.append(kwargs)
+
+    monkeypatch.setattr("bisheng.open_api.domain.services.personal_token_service.AuditLogDao.ainsert_v2", audit)
+
+    await PersonalTokenService.sync_mcp_scopes(authorization=f"Bearer {issued.plaintext}")
+
+    assert len(calls) == 1
+    assert calls[0]["action"] == "open_api.mcp_token.scope_sync"
+    assert calls[0]["operator_id"] == holder.user_id
+    assert calls[0]["target_id"] == str(issued.id)
+    assert calls[0]["metadata"]["old_scopes"] == [READ]
+    assert calls[0]["metadata"]["new_scopes"] == [READ, WRITE]
+
+
+async def test_sync_refuses_the_self_signed_slot(open_api_db, fake_redis, _issue_env):
+    """只有网关代管的连接器令牌能同步；员工自己生成、抄到别处去的那把不能靠它自己升权。"""
+    holder = await _seed(open_api_db, write_enabled=False)
+    operator = SimpleNamespace(user_id=holder.user_id, tenant_id=1)
+    issued = await PersonalTokenService.issue(
+        tenant_id=1, user_id=holder.user_id, operator=operator, purpose=TOKEN_PURPOSE_SELF
+    )
+    await _switch(True)
+
+    with pytest.raises(PersonalTokenEndpointNotAllowedError):
+        await PersonalTokenService.sync_mcp_scopes(authorization=f"Bearer {issued.plaintext}")
+    assert sorted((await CredentialRepository.get(issued.id)).scopes) == [READ]
+
+
+async def test_sync_refuses_a_revoked_token(open_api_db, fake_redis, _issue_env):
+    holder, operator, issued = await _issue_mcp(open_api_db, write_enabled=False)
+    await PersonalTokenService.revoke_self(
+        tenant_id=1, user_id=holder.user_id, operator=operator, purpose=TOKEN_PURPOSE_MCP
+    )
+    await _switch(True)
+
+    with pytest.raises(OpenApiAuthError):
+        await PersonalTokenService.sync_mcp_scopes(authorization=f"Bearer {issued.plaintext}")
+    assert sorted((await CredentialRepository.get(issued.id)).scopes) == [READ]
+
+
+async def test_sync_refuses_when_personal_tokens_are_disabled(open_api_db, fake_redis, _issue_env, monkeypatch):
+    _holder, _operator, issued = await _issue_mcp(open_api_db, write_enabled=False)
+    await _switch(True)
+    monkeypatch.setattr("bisheng.open_api.domain.services.tenant_setting_service.settings.open_api.pat_enabled", False)
+
+    with pytest.raises(PersonalTokenDisabledError):
+        await PersonalTokenService.sync_mcp_scopes(authorization=f"Bearer {issued.plaintext}")
+    assert sorted((await CredentialRepository.get(issued.id)).scopes) == [READ]
+
+
+@pytest.mark.parametrize("authorization", [None, "", "Bearer nope", "Basic abc"])
+async def test_sync_refuses_a_missing_or_malformed_bearer(open_api_db, fake_redis, _issue_env, authorization):
+    with pytest.raises(OpenApiAuthError):
+        await PersonalTokenService.sync_mcp_scopes(authorization=authorization)
