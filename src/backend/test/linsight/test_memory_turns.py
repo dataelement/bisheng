@@ -135,8 +135,7 @@ async def test_ac10_submit_endpoint_registers_session(endpoint_env, monkeypatch,
     monkeypatch.setattr(ep.LinsightSessionVersionDao, "insert_one", AsyncMock())
 
     resp = await ep.submit_linsight_workbench(
-        request=Mock(),
-        submit_obj=SimpleNamespace(question="查一下", session_id=None), login_user=LOGIN
+        request=Mock(), submit_obj=SimpleNamespace(question="查一下", session_id=None), login_user=LOGIN
     )
     events = [e async for e in resp.body_iterator]
 
@@ -214,7 +213,11 @@ def worker_env(monkeypatch, memory_services, memory_db):
     monkeypatch.setattr(linsight_utils, "get_task_feedback_by_version", _feedback)
     monkeypatch.setattr(linsight_utils, "persist_task_turn_message", AsyncMock())
     monkeypatch.setattr(task_exec_mod, "ensure_linsight_permission_runtime", AsyncMock())
-    monkeypatch.setattr(task_exec_mod.LinsightWorkbenchImpl, "init_linsight_config_tools", AsyncMock(return_value=[]))
+    from bisheng.linsight.domain.services.tool_assembly import ToolAssembly
+
+    monkeypatch.setattr(
+        task_exec_mod.LinsightWorkflowTask, "_assemble_run_tools", AsyncMock(return_value=ToolAssembly())
+    )
     monkeypatch.setattr("bisheng.linsight.domain.services.checkpointer.make_checkpointer", lambda: None)
 
     original_end = MemoryActivity.end_turn.__func__

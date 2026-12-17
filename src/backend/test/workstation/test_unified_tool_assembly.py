@@ -14,9 +14,7 @@ import pytest
 from langchain_core.tools import StructuredTool
 
 from bisheng.citation.domain.services.citation_prompt_helper import CitationRegistryCollector
-from bisheng.linsight.domain.models.linsight_session_version import LinsightSessionVersion
 from bisheng.linsight.domain.services.tool_assembly import ToolAssemblyRequest, assemble_tools
-from bisheng.linsight.domain.services.workbench_impl import LinsightWorkbenchImpl
 from bisheng.tool.domain.models.gpts_tools import GptsTools, GptsToolsDao
 from bisheng.tool.domain.services.executor import ToolExecutor
 from bisheng.workstation.domain.services import chat_service
@@ -102,23 +100,12 @@ async def test_assembly_superset_of_both_paths(tool_runtime, tmp_path):
         citation_collector=CitationRegistryCollector(),
         knowledge_bases_info=_KB_INFO,
     )
-    session = LinsightSessionVersion(
-        id="SV-1",
-        session_id="chat-1",
-        user_id=user.user_id,
-        question="q",
-        tenant_id=7,
-        tools=[{"children": [{"id": CALC_ID}, {"id": WEB_ID}, {"id": CODE_ID}]}],
-    )
-    planned_tools = await LinsightWorkbenchImpl.init_linsight_config_tools(
-        session_version=session, llm=object(), need_upload=True, file_dir=str(tmp_path)
-    )
+    # F006: the legacy deep-research path (``assemble_planned_tools``) is gone;
+    # what it bound for this selection is kept here as the expectation.
+    planned_names = {"calculator", "web_search", CODE_KEY}
     assert daily_failures == []
     daily_names = {t.name for t in daily_tools}
-    planned_names = {t.name for t in planned_tools}
-    # Guard the premise: each legacy path contributes something of its own.
     assert daily_names == {"calculator", "web_search", CODE_KEY, "search_knowledge_bases"}
-    assert planned_names == {"calculator", "web_search", CODE_KEY}
 
     tool_runtime.init_one.reset_mock()
     assembly = await assemble_tools(

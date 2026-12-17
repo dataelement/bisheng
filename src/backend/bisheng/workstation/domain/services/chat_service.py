@@ -1365,7 +1365,7 @@ def _to_linsight_submit(data: APIChatCompletion):
 
     - **Tools**: daily ``ToolPayload`` ids live in the SAME ``GptsTools`` table as
       linsight (both resolve via ``ToolExecutor``); the linsight per-app config
-      whitelist is dropped (see ``init_linsight_config_tools``), so the user's
+      whitelist is dropped (see ``tool_assembly.plan_run_tools``), so the user's
       daily tool selection binds directly. We wrap the flat ids into the grouped
       linsight tool shape (``_extract_tool_ids`` reads ``children[].id``).
     - **Files**: threaded as linsight-resolvable refs (see below).
