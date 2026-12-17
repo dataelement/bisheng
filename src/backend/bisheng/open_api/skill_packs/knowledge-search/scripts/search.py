@@ -170,6 +170,7 @@ def _resolve_key(base_url: str) -> tuple[str, str]:
 def _call(
     url: str, token: str, body: bytes | Iterable[bytes] | None = None, *,
     source: str = "", content_type: str = "application/json", content_length: int | None = None,
+    output=print,
 ) -> int:
     headers = {"Content-Type": content_type}
     if content_length is not None:
@@ -178,7 +179,7 @@ def _call(
     request.add_unredirected_header("Authorization", f"Bearer {token}")
     try:
         with urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
-            print(response.read().decode("utf-8"))
+            output(response.read().decode("utf-8"))
     except HTTPError as exc:
         # Surface the API's business error body: its status_code (e.g. 26044
         # data-scope restricted, 26040 capability off) tells the agent which
@@ -354,6 +355,39 @@ def _multipart_file(path: Path, parent_id: int | None):
     return chunks(), f"multipart/form-data; boundary={boundary}", len(prefix) + path.stat().st_size + len(suffix)
 
 
+def _append_upload_tags(root, token, source, space_id, file_id, tag_ids):
+    def request(path, payload=None):
+        raw = []
+        body = json.dumps(payload).encode() if payload is not None else None
+        if _call(f"{root}/{path}", token, body, source=source, output=raw.append):
+            raise ValueError("Tag request failed")
+        result = json.loads(raw[0])
+        if result["status_code"] != 200:
+            raise ValueError(f"Tag request rejected ({result['status_code']})")
+        return result["data"]
+
+    rows = request(f"file/list?knowledge_id={space_id}&file_ids={file_id}")["data"]
+    if len(rows) != 1 or rows[0]["id"] != file_id or rows[0]["knowledge_id"] != space_id:
+        raise ValueError("Uploaded file is unavailable")
+    row = rows[0]
+    if row["status"] != 2:
+        state = "processing" if row["status"] in (1, 5) else "not_parsed"
+        return {"state": state, "status": row["status"]}
+
+    current = [tag["id"] for tag in row["tags"]]
+    final = list(dict.fromkeys(current + tag_ids))
+    if len(final) > 10:
+        return {"state": "over_limit", "tag_ids": current}
+    if final == current:
+        return {"state": "unchanged", "tag_ids": current}
+    saved = request("file/tags", {
+        "knowledge_id": space_id, "file_id": file_id, "tag_ids": final, "expected_tag_ids": current,
+    })
+    if saved["file_id"] != file_id or set(saved["tag_ids"]) != set(final):
+        raise ValueError("Could not verify saved tags")
+    return {"state": "saved", "tag_ids": final}
+
+
 def _space_operation(args: argparse.Namespace, base: str, token: str, source: str) -> int:
     if args.space_id is None or args.space_id <= 0:
         raise ValueError("--space-id must be a positive knowledge space ID.")
@@ -383,6 +417,16 @@ def _space_operation(args: argparse.Namespace, base: str, token: str, source: st
 
     if not args.confirmed:
         raise ValueError("Show the operation and its target to the user first. Pass --confirmed after their approval.")
+    if args.apply_upload_tags is not None:
+        tag_ids = list(dict.fromkeys(args.tag_id or []))
+        if args.apply_upload_tags <= 0 or not 1 <= len(tag_ids) <= 5 or min(tag_ids) <= 0:
+            raise ValueError("Supply a positive file ID and one to five positive tag IDs.")
+        try:
+            result = _append_upload_tags(root, token, source, args.space_id, args.apply_upload_tags, tag_ids)
+        except (KeyError, TypeError) as exc:
+            raise ValueError("Unexpected file or tag response. Check the current tags before retrying.") from exc
+        print(json.dumps(result))
+        return 0
     if args.replace_upload or args.cancel_upload:
         fields = {"confirmation_token": args.replace_upload or args.cancel_upload,
                   "decision": "replace" if args.replace_upload else "cancel"}
@@ -453,6 +497,8 @@ def _arguments() -> argparse.Namespace | None:
     actions.add_argument("--replace-upload", metavar="TOKEN", help="Only after explicit replacement approval.")
     actions.add_argument("--cancel-upload", metavar="TOKEN", help="Cancel this pending duplicate upload.")
     actions.add_argument("--create-tag", metavar="NAME")
+    actions.add_argument("--apply-upload-tags", type=int, metavar="FILE_ID",
+                         help="Check parsing once and merge prepared tags for a confirmed direct upload.")
     actions.add_argument("--set-tags", type=int, metavar="FILE_ID")
     parser.add_argument("--space-id", type=int)
     parser.add_argument("--parent-id", type=int)
@@ -495,7 +541,7 @@ def main() -> int:
         return 2
 
     space_action = args.list_folders or args.file_status or args.list_tags or args.list_recycle_bin or any(
-        value is not None for value in (args.create_folder, args.upload, args.create_tag, args.set_tags,
+        value is not None for value in (args.create_folder, args.upload, args.create_tag, args.set_tags, args.apply_upload_tags,
                                        args.trash, args.restore, args.replace_upload, args.cancel_upload)
     )
     if space_action:

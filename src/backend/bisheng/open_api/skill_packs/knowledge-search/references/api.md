@@ -99,6 +99,8 @@ These calls use the configured personal token and the same Bearer header. Write 
 | Create a space tag | `POST /api/v2/filelib/tag/{knowledge_id}` | JSON `tag_name`. Error 18050 means the tag already exists. |
 | Set file tags | `POST /api/v2/filelib/file/tags` | JSON `knowledge_id`, `file_id`, up to 10 distinct `tag_ids` and optional `expected_tag_ids`. An empty `tag_ids` list clears labels. If expected IDs differ, read and confirm the current list again. |
 
+After a direct upload, list space tags and create missing names before calling `--apply-upload-tags FILE_ID` with the prepared IDs. It reads the file once and merges tags only on status 2. Local states are `processing`, `not_parsed`, `saved`, `unchanged` and `over_limit`. A tag error does not undo the upload. Space tags created before parsing remain available even if parsing fails.
+
 ## Knowledge space recycle bin
 
 | Action | Method and path | Input and result |
