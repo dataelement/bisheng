@@ -7,25 +7,25 @@ import { MediaViewer } from '@bisheng/file-viewers/media';
 import { MediaPlayer, type MediaPlayerProps } from '@bisheng/file-viewers/media-player';
 import { usePreviewLocale } from '@bisheng/file-viewers/locale';
 import { checkSassUrl } from './previewUrl';
-interface FilePreviewProps { filePath: string }
+interface FilePreviewProps { filePath: string; zoomLevel?: number }
 interface TextPreviewProps extends FilePreviewProps { html?: boolean; markdown?: boolean }
 function resource(filePath: string) {
   const url = checkSassUrl(filePath);
   return { originalUrl: url, previewUrl: url };
 }
-export function PlatformDocxPreview({ filePath }: FilePreviewProps) {
+export function PlatformDocxPreview({ filePath, zoomLevel }: FilePreviewProps) {
   const locale = usePreviewLocale();
   if (filePath.split('?')[0].split('#')[0].toLowerCase().endsWith('.doc')) return <div className="flex h-full min-h-0 items-center justify-center text-text-3">{locale.unsupported}</div>;
-  return <div className="flex h-full min-h-0 flex-col"><DocxViewer resource={resource(filePath)} locale={locale} /></div>;
+  return <div className="flex h-full min-h-0 flex-col"><DocxViewer resource={resource(filePath)} zoomLevel={zoomLevel} locale={locale} /></div>;
 }
-export function PlatformTextPreview({ filePath, html, markdown }: TextPreviewProps) {
+export function PlatformTextPreview({ filePath, html, markdown, zoomLevel }: TextPreviewProps) {
   const locale = usePreviewLocale();
   const Viewer = html ? HtmlViewer : markdown ? MarkdownViewer : TextViewer;
-  return <div className="flex h-full min-h-0 flex-col"><Viewer resource={resource(filePath)} locale={locale} /></div>;
+  return <div className="flex h-full min-h-0 flex-col"><Viewer resource={resource(filePath)} zoomLevel={zoomLevel} locale={locale} /></div>;
 }
-export function PlatformImagePreview({ filePath }: FilePreviewProps) {
+export function PlatformImagePreview({ filePath, zoomLevel }: FilePreviewProps) {
   const locale = usePreviewLocale();
-  return <div className="flex h-full min-h-0 flex-col"><ImageViewer resource={resource(filePath)} locale={locale} /></div>;
+  return <div className="flex h-full min-h-0 flex-col"><ImageViewer resource={resource(filePath)} zoomLevel={zoomLevel} locale={locale} /></div>;
 }
 interface MediaPreviewProps { fileUrl: string; transcriptUrl: string; isVideo: boolean }
 export function PlatformMediaPreview({ fileUrl, transcriptUrl, isVideo }: MediaPreviewProps) {

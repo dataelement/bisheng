@@ -1,10 +1,11 @@
-import { ConversationAttachments, useAttachmentObjectUrls } from '@bisheng/chat';
+import { AttachmentPreviewUnavailable, canPreviewUploadedAttachment, ConversationAttachments, isAttachmentPreviewUnavailable, useAttachmentObjectUrls } from '@bisheng/chat';
 import type { ChatAttachment } from '@bisheng/chat/core';
 import { ExcelPreview } from '@bisheng/file-viewers';
-import { Button } from '@bisheng/ui';
+import { Modal } from '@bisheng/ui';
+import { FilePreviewToolbar } from '@bisheng/file-viewers/toolbar';
+import { getViewerType, supportsZoom } from '@bisheng/file-viewers/formats';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/bs-ui/sheet';
 import { getAssistantRuntimeFile, getAssistantRuntimeFileContent } from '@/controllers/API/assistantRuntime';
 import { showApiError } from '@/controllers/request';
 import { downloadFile } from '@/util/utils';
@@ -19,18 +20,24 @@ async function currentFile(file: ChatAttachment): Promise<ChatAttachment> {
     return { ...file, name: metadata.file_name, url: metadata.file_url, contentHash: metadata.content_hash, warning: metadata.warning || undefined };
 }
 
-export function AssistantRuntimeAttachments({ files }: { files: ChatAttachment[] }) {
+export function AssistantRuntimeAttachments({ files, userUpload = false }: { files: ChatAttachment[]; userUpload?: boolean }) {
     const { t } = useTranslation(['bs', 'shared']);
-    const warningLabel = (warning?: string) => warning === 'format_mismatch' ? t('shared:app_chat.attachment_format_warning') : warning;
+    const warningLabel = (warning: string) => warning === 'format_mismatch' ? t('shared:app_chat.attachment_format_warning') : warning;
+    const downloadLabel = t('shared:app_chat.attachment_download_original');
+    const unsupportedNotice = t('shared:knowledge.preview.unsupported');
     const [current, setCurrent] = useState(files);
+    const [zoomLevel, setZoomLevel] = useState(100);
     const [preview, setPreview] = useState<ChatAttachment | null>(null);
     const getObjectUrl = useAttachmentObjectUrls((file, signal) => getAssistantRuntimeFileContent(file.id!, signal));
     const getImageUrl = useCallback(async (file: ChatAttachment) => isRuntimeFile(file) ? getObjectUrl(await currentFile(file)) : file.url, [getObjectUrl]);
+    const downloadRuntimeFile = async (file: ChatAttachment) => {
+        const url = await getObjectUrl(file);
+        const link = document.createElement('a'); link.href = url; link.download = file.name; link.click();
+    };
     const handleDownload = async (file: ChatAttachment) => {
         if (!isRuntimeFile(file)) return downloadFile(checkSassUrl(file.url), file.name);
         try {
-            const url = await getObjectUrl(await currentFile(file));
-            const link = document.createElement('a'); link.href = url; link.download = file.name; link.click();
+            await downloadRuntimeFile(await currentFile(file));
         } catch (error) { if (!(error instanceof DOMException && error.name === 'AbortError')) showApiError(error); }
     };
     const latestFiles = useRef(files);
@@ -46,34 +53,51 @@ export function AssistantRuntimeAttachments({ files }: { files: ChatAttachment[]
         return () => { active = false; };
     }, [signature]);
     const handlePreview = async (file: ChatAttachment) => {
-        if (!isRuntimeFile(file)) { downloadFile(checkSassUrl(file.url), file.name); return; }
+        if (!isRuntimeFile(file)) {
+            if (userUpload) {
+                setZoomLevel(100);
+                setPreview({ ...file, url: checkSassUrl(file.url) });
+            } else void handleDownload(file);
+            return;
+        }
         try {
             const fresh = await currentFile(file);
             setCurrent(previous => previous.map(item => item.id === fresh.id ? fresh : item));
-            const url = await getObjectUrl(fresh);
-            setPreview({ ...fresh, url });
+            if (userUpload && !canPreviewUploadedAttachment(fresh)) {
+                await downloadRuntimeFile(fresh);
+                return;
+            }
+            setZoomLevel(100);
+            setPreview(isAttachmentPreviewUnavailable(fresh) ? fresh : { ...fresh, url: await getObjectUrl(fresh) });
         } catch (error) { if (!(error instanceof DOMException && error.name === 'AbortError')) showApiError(error); }
     };
     const extension = preview?.name.split('.').pop()?.toLowerCase();
     const url = preview?.url ?? '';
+    const downloadOnly = preview && isAttachmentPreviewUnavailable(preview);
     let content;
-    if (extension === 'pdf') content = <PlatformPdfPreview fileUrl={url} />;
-    else if (extension === 'docx') content = <PlatformDocxPreview filePath={url} />;
-    else if (['xls', 'xlsx'].includes(extension ?? '')) content = <ExcelPreview filePath={url} fileExt={extension} />;
-    else if (['png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp'].includes(extension ?? '')) content = <PlatformImagePreview filePath={url} />;
-    else if (['txt', 'md', 'html'].includes(extension ?? '')) content = <PlatformTextPreview filePath={url} markdown={extension === 'md'} html={extension === 'html'} />;
-    else content = <p className="text-body text-text-3">{t('shared:filePreview.unsupported')}</p>;
+    if (extension === 'pdf') content = <PlatformPdfPreview fileUrl={url} zoomLevel={zoomLevel} />;
+    else if (extension === 'docx') content = <PlatformDocxPreview filePath={url} zoomLevel={zoomLevel} />;
+    else if (['xls', 'xlsx', 'csv'].includes(extension ?? '')) content = <div className="h-full origin-top" style={{ zoom: zoomLevel / 100 }}><ExcelPreview filePath={url} fileExt={extension} /></div>;
+    else if (['png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp'].includes(extension ?? '')) content = <PlatformImagePreview filePath={url} zoomLevel={zoomLevel} />;
+    else if (['txt', 'md', 'html'].includes(extension ?? '')) content = <PlatformTextPreview zoomLevel={zoomLevel} filePath={url} markdown={extension === 'md'} html={extension === 'html'} />;
+    else content = <p className="text-body text-text-3">{unsupportedNotice}</p>;
     return <>
-        <ConversationAttachments files={current.map(file => ({ ...file, warning: warningLabel(file.warning) }))} services={{ resolveUrl: checkSassUrl, getImageUrl, onPreview: handlePreview,
-            onDownload: handleDownload,
-            labels: { download: t('shared:app_chat.attachment_download'), unavailable: t('shared:app_chat.attachment_unavailable'), close: t('shared:app_chat.close'), preview: t('shared:app_chat.file_preview') } }} />
-        <Sheet open={Boolean(preview)} onOpenChange={open => { if (!open) setPreview(null); }}>
-            <SheetContent className="sm:max-w-[80vw] flex flex-col">
-                <SheetHeader><SheetTitle>{preview?.name}</SheetTitle></SheetHeader>
-                {preview?.warning && <p role="status" className="text-body-sm text-warning">{warningLabel(preview.warning)}</p>}
-                {preview && <Button variant="outlined" color="default" onClick={() => void handleDownload(preview)}>{t('shared:app_chat.attachment_download')}</Button>}
-                <div key={`${preview?.id}:${preview?.contentHash}`} className="min-h-0 flex-1 overflow-auto">{preview && content}</div>
-            </SheetContent>
-        </Sheet>
+        <ConversationAttachments files={current} services={{ resolveUrl: checkSassUrl, getImageUrl, onPreview: handlePreview,
+            canPreview: userUpload ? canPreviewUploadedAttachment : undefined,
+            onDownload: handleDownload, warningLabel,
+            labels: { download: downloadLabel, unavailable: t('shared:app_chat.attachment_unavailable'), close: t('shared:app_chat.close'), preview: t('shared:app_chat.file_preview') } }} />
+        <Modal open={Boolean(preview)} onOpenChange={open => { if (!open) setPreview(null); }}
+            size="fullscreen" title={preview?.name} closeLabel={t('shared:app_chat.close')}
+            bodyClassName="m-0 flex flex-col overflow-hidden p-0">
+            {!downloadOnly && <FilePreviewToolbar fileName={preview?.name ?? ''} hideFileName zoomLevel={zoomLevel}
+                showZoom={supportsZoom(getViewerType(extension ?? ''))}
+                onZoomIn={() => setZoomLevel(value => Math.min(500, value + 25))}
+                onZoomOut={() => setZoomLevel(value => Math.max(25, value - 25))}
+                onDownload={preview ? () => void handleDownload(preview) : undefined} />}
+            <div key={`${preview?.id}:${preview?.contentHash}`} className="min-h-0 flex-1 overflow-auto bg-fill-1">{preview && (downloadOnly
+                ? <AttachmentPreviewUnavailable notice={preview.warning ? warningLabel(preview.warning) : unsupportedNotice}
+                    downloadLabel={downloadLabel} onDownload={() => void handleDownload(preview)} />
+                : <>{preview.warning && <p role="status" className="px-4 py-2 text-body-sm text-warning">{warningLabel(preview.warning)}</p>}{content}</>)}</div>
+        </Modal>
     </>;
 }

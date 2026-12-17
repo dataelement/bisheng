@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from bisheng.common.errcode.assistant import AssistantModelNotConfigError
 from bisheng.common.errcode.knowledge import ResourceReferenceInvalidError
 from bisheng.dsh.domain.services import model_catalog
 from bisheng.llm.application import model_selection
@@ -32,6 +33,64 @@ async def test_runtime_keeps_invisible_selected_model_and_original_billing(monke
     assert built.await_args.kwargs["admin_selected"] is True
     assert built.await_args.kwargs["user_id"] == 9
     assert built.await_args.kwargs["temperature"] == 0.2
+
+
+@pytest.mark.parametrize("saved_model", [None, "", "legacy/chat-model"])
+async def test_runtime_uses_the_source_tenants_daily_default_without_changing_the_assistant(monkeypatch, saved_model):
+    from bisheng.api.services.assistant_agent import AssistantAgent
+    from bisheng.core.context.tenant import tenant_execution_scope
+
+    default = AsyncMock(return_value=SimpleNamespace(chat_default_model_id="8"))
+    built = AsyncMock(return_value=SimpleNamespace(model_id=8))
+    monkeypatch.setattr(LLMService, "get_workbench_llm", default)
+    monkeypatch.setattr(LLMService, "get_bisheng_llm", built)
+    assistant = SimpleNamespace(model_name=saved_model, id="a", name="Example", temperature=0.2, tenant_id=101)
+    agent = AssistantAgent(assistant, "", invoke_user_id=7)
+
+    with tenant_execution_scope(101):
+        await agent.init_llm()
+    default.assert_awaited_once_with(tenant_id=101, login_user=None, session=None, slots=("chat_default_model_id",))
+    assert built.await_args.kwargs["model_id"] == agent.llm.model_id == 8
+    assert assistant.model_name == saved_model
+
+
+async def test_missing_default_reports_model_configuration_error(monkeypatch):
+    from bisheng.api.services.assistant_agent import AssistantAgent
+
+    monkeypatch.setattr(
+        LLMService, "get_workbench_llm", AsyncMock(return_value=SimpleNamespace(chat_default_model_id=None))
+    )
+    built = AsyncMock()
+    monkeypatch.setattr(LLMService, "get_bisheng_llm", built)
+    agent = AssistantAgent(SimpleNamespace(model_name="", tenant_id=101), "", invoke_user_id=7)
+
+    with pytest.raises(AssistantModelNotConfigError):
+        await agent.init_llm()
+    built.assert_not_called()
+
+
+async def test_cached_assistant_refreshes_its_default_before_rebuilding_tools(monkeypatch):
+    from bisheng.api.services.assistant_agent import AssistantAgent
+
+    default = AsyncMock(
+        side_effect=[SimpleNamespace(chat_default_model_id="8"), SimpleNamespace(chat_default_model_id="9")]
+    )
+    monkeypatch.setattr(LLMService, "get_workbench_llm", default)
+    built = AsyncMock(side_effect=[SimpleNamespace(model_id=8), SimpleNamespace(model_id=9)])
+    monkeypatch.setattr(LLMService, "get_bisheng_llm", built)
+    agent = AssistantAgent(
+        SimpleNamespace(model_name="", id="a", name="Example", temperature=0.2, tenant_id=101), "", invoke_user_id=7
+    )
+    monkeypatch.setattr(agent, "_require_current_source", AsyncMock())
+    seen_models = []
+
+    async def record_model(_callbacks):
+        seen_models.append(agent.llm.model_id)
+
+    monkeypatch.setattr(agent, "init_tools", record_model)
+    await agent.init_llm()
+    await agent.refresh_knowledge_authorization()
+    assert seen_models == [9]
 
 
 def model_ref(number):

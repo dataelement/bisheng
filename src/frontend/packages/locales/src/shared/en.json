@@ -256,7 +256,8 @@
       "knowledgeHidden": "Knowledge base (source details unavailable)"
     },
     "attach": "Attach file",
-    "attachment_format_warning": "The file contents do not match its format. You can still download the original file.",
+    "attachment_download_original": "Download original file",
+    "attachment_format_warning": "The file contents do not match its format. The file may not open.",
     "file_preview": "Preview file"
   },
   "citations": {

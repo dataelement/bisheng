@@ -91,10 +91,12 @@ class AssistantRuntimeService:
                     callbacks,
                 )
             bound_tools = list(tools)
+            auto_bound = False
             if snapshots and not any(item.name == "bisheng_code_interpreter" for item in bound_tools):
                 code_tool = await code_executor_loader() if code_executor_loader else None
                 if code_tool is not None:
                     bound_tools.append(code_tool)
+                    auto_bound = True
                 else:
                     warnings.append(NO_EXECUTOR_NOTICE)
                     bound_tools.append(AssistantCodeTool(executor=None, bridge=ExecutorBridge(backend)))
@@ -104,6 +106,8 @@ class AssistantRuntimeService:
                 else item
                 for item in bound_tools
             ]
+            if auto_bound:
+                await self._runtime_log("assistant_runtime", "已自动绑定代码执行器。", callbacks)
             has_attachments = (
                 input_files
                 or upstream_files

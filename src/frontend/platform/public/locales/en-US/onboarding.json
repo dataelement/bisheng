@@ -97,7 +97,6 @@
     "builtinHint": "Needs no extra deployment. Supports Word, text PDF, Excel and PowerPoint. It cannot read text in scanned files or images.",
     "externalHint": "Deploy the parsing service separately and enter an address the server can reach.",
     "service": "Parsing service",
-    "mineruV4Key": "The MinerU V4 API key is set by operations in the MINERU_V4_API_KEY environment variable, not here.",
     "fields": {
       "url": "Service address",
       "ocr_sdk_url": "Text recognition address (optional)",

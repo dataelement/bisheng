@@ -15,6 +15,7 @@ from bisheng.assistant.application.execution_admission import AssistantExecution
 from bisheng.assistant.application.reference_validation import authorize_assistant_knowledge_bindings
 from bisheng.assistant.domain.repositories.assistant_repository import AssistantRepository
 from bisheng.assistant.domain.services.reference_extractor import (
+    assistant_uses_default_model,
     extract_assistant_references,
     unresolved_assistant_model_name,
 )
@@ -170,7 +171,12 @@ class AssistantService(BaseService, AssistantUtils):
             new_name = changes.get("model_name", locked.model_name)
             if new_name != locked.model_name and unresolved_assistant_model_name(new_name):
                 raise ResourceReferenceInvalidError(reason="assistant_model_id_required")
-            if require_valid and unresolved_assistant_model_name(new_name):
+            # The publish hook initializes the runtime and validates the tenant default before saving.
+            if (
+                require_valid
+                and unresolved_assistant_model_name(new_name)
+                and (before_save is None or not assistant_uses_default_model(new_name))
+            ):
                 raise ResourceReferenceInvalidError(reason="assistant_legacy_model_name_unresolved")
             new_references = () if deleting else cls._configuration_references(new_name, selected_knowledge)
             await require_new_visible_models(

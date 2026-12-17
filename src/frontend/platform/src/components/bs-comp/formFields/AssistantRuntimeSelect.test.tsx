@@ -8,6 +8,7 @@ import { AssistantModelSelect } from './AssistantModelSelect';
 import { AssistantSkillSelect } from './AssistantSkillSelect';
 
 vi.mock('@/controllers/API/assistantRuntime', () => ({
+    assistantRuntimeSkillsQueryKey: ['assistant-runtime-skills'],
     getAssistantRuntimeModels: vi.fn(), getAssistantRuntimeSkills: vi.fn(),
 }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
@@ -100,6 +101,27 @@ describe('assistant skill choices', () => {
         await waitFor(() => expect(screen.queryByText(/#9/)).toBeNull());
     });
 
+    it('refreshes on open and removes deleted personal and shared skills from the dropdown', async () => {
+        const picks: SkillBinding[] = [
+            { skill_id: 3, name: 'Personal', kind: 'personal', status: 'enabled' },
+            { skill_id: 4, name: 'Shared', kind: 'tenant', status: 'enabled' },
+        ];
+        const live: SkillBinding = { skill_id: 5, name: 'Current', kind: 'tenant', status: 'enabled' };
+        vi.mocked(getAssistantRuntimeSkills).mockResolvedValueOnce({ candidates: [...picks, live], selected: picks });
+        const onChange = vi.fn();
+        mount(<AssistantSkillSelect scope={scope} value={picks} onChange={onChange} />);
+        await screen.findByText(/Personal.*#3/);
+        vi.mocked(getAssistantRuntimeSkills).mockResolvedValue({
+            candidates: [live], selected: picks.map(skill => ({ ...skill, status: 'deleted' })),
+        });
+        fireEvent.click(screen.getByRole('combobox'));
+        expect(await screen.findByRole('option', { name: /Current.*#5/ })).toBeInTheDocument();
+        expect(screen.queryByRole('option', { name: /#3|#4/ })).toBeNull();
+        expect(screen.getByText(/Personal.*references.unavailable/)).toBeInTheDocument();
+        expect(screen.getByText(/Shared.*references.unavailable/)).toBeInTheDocument();
+        expect(onChange).not.toHaveBeenCalled();
+    });
+
     it.each(['Node tools', 'Canvas'])('dismisses the workflow panel when %s consumes the outside pointer event', async (target) => {
         const skill: SkillBinding = { skill_id: 1, name: 'Weekly report', kind: 'tenant', status: 'enabled' };
         vi.mocked(getAssistantRuntimeSkills).mockResolvedValue({ candidates: [skill], selected: [] });
@@ -117,7 +139,7 @@ describe('assistant skill choices', () => {
         fireEvent.click(trigger);
         fireEvent.click(await screen.findByRole('option', { name: /Weekly report/ }));
         expect(trigger).toHaveAttribute('aria-expanded', 'true');
-        expect(screen.getByRole('option', { name: /Weekly report/ })).toHaveAttribute('aria-selected', 'true');
+        expect(await screen.findByRole('option', { name: /Weekly report/ })).toHaveAttribute('aria-selected', 'true');
         fireEvent.change(trigger, { target: { value: 'Weekly' } });
 
         fireEvent.pointerDown(screen.getByText(target));
@@ -126,7 +148,7 @@ describe('assistant skill choices', () => {
         expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
 
         fireEvent.click(trigger);
-        expect(screen.getByRole('option', { name: /Weekly report/ })).toHaveAttribute('aria-selected', 'true');
+        expect(await screen.findByRole('option', { name: /Weekly report/ })).toHaveAttribute('aria-selected', 'true');
         fireEvent.keyDown(trigger, { key: 'Escape' });
         expect(trigger).toHaveAttribute('aria-expanded', 'false');
     });

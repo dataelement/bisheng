@@ -737,6 +737,7 @@ class AgentNode(BaseNode):
         from bisheng.chat_session.application.assistant_runtime import workflow_runtime_subject
         from bisheng.core.context.tenant import get_current_tenant_id, tenant_execution_scope
         from bisheng.core.database import get_async_db_session
+        from bisheng.dsh.domain.services.vision import read_vision
         from bisheng.tool.application.assistant_executor import assistant_code_executor
         from bisheng.workflow.application.assistant_skills import WorkflowAssistantSkills
 
@@ -780,8 +781,7 @@ class AgentNode(BaseNode):
                 bindings = await WorkflowAssistantSkills().resolve(
                     session, self.workflow_id, self.node_params.get("skill_bindings", [])
                 )
-            config, _, _ = await LLMService.aget_workbench_llm_with_meta(context.source_tenant_id)
-        option = next((item for item in config.models or [] if str(item.id) == str(self.node_params["model_id"])), None)
+            supports_vision = (await read_vision(int(self.node_params["model_id"]))).vision
         upstream = []
         for variable in self.node_params.get("input_files") or []:
             value = self.get_other_node_variable(variable)
@@ -812,7 +812,7 @@ class AgentNode(BaseNode):
             messages=messages,
             bindings=bindings,
             upstream_files=upstream,
-            supports_vision=bool(option and option.visual),
+            supports_vision=supports_vision,
             batch_key=output_key or "output",
             callbacks=callbacks,
             code_executor_loader=code_loader,
