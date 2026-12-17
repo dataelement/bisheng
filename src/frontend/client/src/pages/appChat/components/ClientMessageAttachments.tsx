@@ -5,7 +5,7 @@ import { getAttachmentUrl } from '~/api/chatApi';
 import { getAssistantRuntimeFile, getAssistantRuntimeFileContent } from '~/api/assistantRuntime';
 import { showApiError } from '~/api/request';
 import FilePreview from '~/pages/knowledge/FilePreview';
-import { Dialog, DialogContent, DialogTitle } from '~/components/ui/Dialog';
+import { Modal } from '@bisheng/ui';
 import { MediaAttachmentChip } from '~/components/Chat/attachments/MediaAttachmentChip';
 import { useLocalize } from '~/hooks';
 import { resolveKnowledgePreviewUrl } from '~/pages/knowledge/FilePreview/previewUrlUtils';
@@ -68,12 +68,13 @@ export function ClientMessageAttachments({ message, conversationId, isGuestMode 
         renderMedia: file => runtimeFile(file) ? undefined : <MediaAttachmentChip variant="message" file={{ ...file.raw, name: file.name, filename: file.name, filepath: file.url, file_path: file.url }} />,
         labels: { download: t('shared:app_chat.attachment_download'), unavailable: t('shared:app_chat.attachment_unavailable'), close: t('shared:app_chat.close'), preview: t('shared:app_chat.file_preview') },
     }} />
-        <Dialog open={Boolean(preview)} onOpenChange={open => { if (!open) setPreview(null); }}>
-            <DialogContent className="flex h-[80vh] max-w-[80vw] flex-col">
-                <DialogTitle>{preview?.name}</DialogTitle>
-                {preview?.warning && <p role="status" className="text-body-sm text-warning">{warningLabel(preview.warning)}</p>}
-                <div className="min-h-0 flex-1 overflow-auto">{preview && <FilePreview key={`${preview.id}:${preview.contentHash}`} manageDocumentTitle={false} compactMode fileName={preview.name} fileType={preview.name.split('.').pop() ?? ''} fileUrl={url} />}</div>
-            </DialogContent>
-        </Dialog>
+        <Modal open={Boolean(preview)} onOpenChange={open => { if (!open) setPreview(null); }}
+            size="fullscreen" title={preview?.name} closeLabel={t('shared:app_chat.close')}
+            bodyClassName="m-0 flex flex-col overflow-hidden p-0">
+            {preview?.warning && <p role="status" className="shrink-0 px-4 py-2 text-body-sm text-warning">{warningLabel(preview.warning)}</p>}
+            <div className="min-h-0 flex-1 overflow-hidden">{preview && <FilePreview key={`${preview.id}:${preview.contentHash}`}
+                manageDocumentTitle={false} hideFileName fileName={preview.name} fileType={preview.name.split('.').pop() ?? ''} fileUrl={url}
+                onDownloadFile={() => void handleDownload(preview)} />}</div>
+        </Modal>
     </>;
 }
