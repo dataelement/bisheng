@@ -1,4 +1,4 @@
-import { Segmented } from "@bisheng/ui";
+import { EmptyStateIllustration, Segmented, StateView } from "@bisheng/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { MessageItem, MessageReadState } from "~/api/message";
@@ -179,9 +179,7 @@ export function NotificationPane({ open, onOpenApprovalCenter, onUnreadMaybeChan
             {localize("com_notifications_loading")}
           </div>
         ) : notifications.length === 0 ? (
-          <div className="flex h-full items-center justify-center text-[14px] text-text-3">
-            {localize("com_notifications_empty")}
-          </div>
+          <StateView image={<EmptyStateIllustration />} title={localize("com_notifications_empty")} />
         ) : (
           <>
             <div className="flex flex-col gap-2">

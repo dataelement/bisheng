@@ -109,8 +109,8 @@ catalogs:
       specifier: 1.20.0
       version: 1.20.0
     bisheng-icons:
-      specifier: ^0.2.37
-      version: 0.2.37
+      specifier: ^0.2.39
+      version: 0.2.39
     class-variance-authority:
       specifier: 0.7.1
       version: 0.7.1
@@ -360,7 +360,7 @@ importers:
         version: 1.20.0
       bisheng-icons:
         specifier: 'catalog:'
-        version: 0.2.37(react@18.3.1)
+        version: 0.2.39(react@18.3.1)
       class-variance-authority:
         specifier: 'catalog:'
         version: 0.7.1
@@ -731,7 +731,7 @@ importers:
         version: 1.3.1(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       bisheng-icons:
         specifier: 'catalog:'
-        version: 0.2.37(react@18.3.1)
+        version: 0.2.39(react@18.3.1)
       lucide-react:
         specifier: ^0.544.0
         version: 0.544.0(react@18.3.1)
@@ -807,7 +807,7 @@ importers:
         version: link:../ui
       bisheng-icons:
         specifier: 'catalog:'
-        version: 0.2.37(react@18.3.1)
+        version: 0.2.39(react@18.3.1)
       dompurify:
         specifier: 'catalog:'
         version: 3.4.17
@@ -883,7 +883,7 @@ importers:
         version: 1.3.1(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       bisheng-icons:
         specifier: 'catalog:'
-        version: 0.2.37(react@18.3.1)
+        version: 0.2.39(react@18.3.1)
       lucide-react:
         specifier: ^0.544.0
         version: 0.544.0(react@18.3.1)
@@ -952,7 +952,7 @@ importers:
         version: 1.4.1(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       bisheng-icons:
         specifier: 'catalog:'
-        version: 0.2.37(react@18.3.1)
+        version: 0.2.39(react@18.3.1)
       class-variance-authority:
         specifier: 'catalog:'
         version: 0.7.1
@@ -1094,7 +1094,7 @@ importers:
         version: 1.5.1
       bisheng-icons:
         specifier: 'catalog:'
-        version: 0.2.37(react@18.3.1)
+        version: 0.2.39(react@18.3.1)
       class-variance-authority:
         specifier: 'catalog:'
         version: 0.7.1
@@ -5118,8 +5118,8 @@ packages:
     resolution: {integrity: sha512-Ceh+7ox5qe7LJuLHoY0feh3pHuUDHAcRUeyL2VYghZwfpkNIy/+8Ocg0a3UuSoYzavmylwuLWQOf3hl0jjMMIw==}
     engines: {node: '>=8'}
 
-  bisheng-icons@0.2.37:
-    resolution: {integrity: sha512-a1b9EmKsy3YVdBw57EWS3jeyNS4yfTz2cP611f29fOZYd+X0ptDxEq6AuQyYUjUsLgSPVKwtpBByVIuE9QVBCg==}
+  bisheng-icons@0.2.39:
+    resolution: {integrity: sha512-c3vqFz6AvCLcRDDmr/VjJl8Qry1ki77XtvQbVjlkc7FBJ+TFUhWy3nBMkvseuZ5qtK5HDAc2xNyNYb5z26bttw==, tarball: https://registry.npmjs.org/bisheng-icons/-/bisheng-icons-0.2.39.tgz}
     peerDependencies:
       react: '>=17.0.0'
 
@@ -14729,7 +14729,7 @@ snapshots:
 
   binary-extensions@2.3.0: {}
 
-  bisheng-icons@0.2.37(react@18.3.1):
+  bisheng-icons@0.2.39(react@18.3.1):
     dependencies:
       react: 18.3.1
 

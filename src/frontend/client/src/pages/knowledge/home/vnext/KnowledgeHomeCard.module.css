@@ -59,6 +59,14 @@
 
 .emptyDescription { color: var(--vnext-text-placeholder); }
 
+:global(html[data-bisheng-surface='desktop']:is(.dark, [data-dsh-host-theme='dark'])) .description {
+  color: var(--vnext-text-meta);
+}
+
+:global(html[data-bisheng-surface='desktop']:is(.dark, [data-dsh-host-theme='dark'])) .emptyDescription {
+  color: rgb(var(--text-2) / 0.88);
+}
+
 .cardFooter {
   display: flex;
   align-items: center;

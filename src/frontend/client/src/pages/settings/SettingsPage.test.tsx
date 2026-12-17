@@ -6,8 +6,10 @@ jest.mock("~/hooks/useDshDesktop", () => ({
   useDshDesktop: () => ({ enabled: false }),
 }));
 import { fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import SettingsPage from "./SettingsPage";
+import { SettingsRoute } from "~/routes/SettingsRoute";
+import { Suspense } from "react";
 
 let mockMobile = false;
 let mockHostHeader = false;
@@ -56,8 +58,8 @@ jest.mock("./sections/AccountPane", () => ({
   AccountPane: () => <div>account-pane</div>,
 }));
 jest.mock("./sections/DesktopSettingsPane", () => ({
-  DesktopSettingsPane: ({ section }: { section: string }) => (
-    <main data-testid="desktop-content">{section}</main>
+  DesktopSettingsPane: ({ section, onCountsChanged }: { section: string; onCountsChanged: () => void }) => (
+    <main data-testid="desktop-content"><button onClick={onCountsChanged}>{section}</button></main>
   ),
 }));
 
@@ -75,9 +77,31 @@ function LocationProbe() {
 }
 
 describe("SettingsPage history", () => {
+  it("remounts the native pane on a same-path replacement", async () => {
+    const path = "/settings/my-tasks?dshSettings=1";
+    window.history.replaceState({}, "", `/workspace${path}&embed=dsh`);
+    window.dshChatPresentation = { reportLanding: jest.fn() };
+    refreshClientEnvironment();
+    function Reopen() {
+      const navigate = useNavigate();
+      return <button onClick={() => navigate(path, { replace: true })}>reopen</button>;
+    }
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <Reopen />
+        <Suspense fallback={null}>
+          <Routes><Route path="settings/:section?" element={<SettingsRoute />} /></Routes>
+        </Suspense>
+      </MemoryRouter>,
+    );
+    const previous = await screen.findByTestId("desktop-content");
+    fireEvent.click(screen.getByText("reopen"));
+    expect(await screen.findByTestId("desktop-content")).not.toBe(previous);
+  });
   it.each([false, true])(
     "uses content-only settings only with the native bridge (native=%s)",
-    (native) => {
+    async (native) => {
+      mockRefreshCount.mockClear();
       window.history.replaceState(
         {},
         "",
@@ -90,17 +114,20 @@ describe("SettingsPage history", () => {
           initialEntries={["/settings/account?embed=dsh&dshSettings=1"]}
         >
           <Routes>
-            <Route path="settings/:section?" element={<SettingsPage />} />
+            <Route path="settings/:section?" element={<Suspense fallback={null}><SettingsRoute /></Suspense>} />
           </Routes>
         </MemoryRouter>,
       );
       if (native) {
-        expect(screen.getByTestId("desktop-content").textContent).toBe(
+        expect((await screen.findByTestId("desktop-content")).textContent).toBe(
           "account",
         );
         expect(screen.queryByRole("navigation")).toBeNull();
+        expect(mockRefreshCount).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByText("account"));
+        expect(mockRefreshCount).toHaveBeenCalledTimes(1);
       } else {
-        expect(screen.getByRole("navigation")).toBeTruthy();
+        expect(await screen.findByRole("navigation")).toBeTruthy();
         expect(screen.getByText("account-pane")).toBeTruthy();
         expect(screen.queryByTestId("desktop-content")).toBeNull();
       }

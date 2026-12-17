@@ -17,7 +17,7 @@ interface ChannelFlatCardProps {
 
 export function ChannelFlatCard({ channelId, tooltip, titleId, onOpen, articleRef, className, children }: ChannelFlatCardProps) {
     return (
-        <article ref={articleRef} className={cn(styles.flatCard, "group/channel-card relative isolate flex min-w-0 flex-col gap-2 rounded-2xl bg-fill-1 p-4 hover:bg-fill-2 coarse-pointer:active:bg-fill-2", className)}>
+        <article ref={articleRef} className={cn(styles.flatCard, "relative isolate flex min-w-0 flex-col gap-2 rounded-2xl p-4", className)}>
             <ChannelCoverTexture channelId={channelId} />
             {onOpen ? (
                 <button type="button" aria-labelledby={titleId} title={tooltip} onClick={onOpen}
@@ -40,7 +40,7 @@ export function ChannelSourceAvatars({ sources, className }: ChannelSourceAvatar
             {sources.slice(0, 3).map((source) => (
                 <span key={source.id} role="img" aria-label={source.source_name}>
                     <UserAvatar name={source.source_name} src={source.source_icon}
-                        className="size-6 border-2 border-fill-1 group-hover/channel-card:border-fill-2 coarse-pointer:group-active/channel-card:border-fill-2"
+                        className={cn(styles.sourceAvatar, "size-6 border-2")}
                         fallbackClassName="text-caption-sm" />
                 </span>
             ))}

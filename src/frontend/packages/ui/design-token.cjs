@@ -382,7 +382,21 @@ const MIGRATION = [
   ...FILL.map((f) => ({ from: `bg-fill-${f.legacy}`,   to: `bg-fill-${f.name}`,   cssVar: f.cssVar })),
 ];
 
+// Dark overrides only. Light values come from the Figma artwork in bisheng-icons.
+const FILE_ICON_DARK = {
+  '--bs-icon-file-paper-opacity': '0.24',
+  '--bs-icon-file-neutral': '#B4C2D6',
+  '--bs-icon-file-neutral-badge': '#9CAEC6',
+  '--bs-icon-file-blue': '#69A9FF',
+  '--bs-icon-file-green': '#42DB81',
+  '--bs-icon-file-red': '#FF747E',
+  '--bs-icon-file-purple': '#C18AFF',
+  '--bs-icon-file-orange': '#FFB347',
+  '--bs-icon-file-label': '#121212',
+};
+
 module.exports = {
+  FILE_ICON_DARK,
   FONT_FAMILY,
   TYPE_SCALE,
   CONTROL_TYPE_SCALE,

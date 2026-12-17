@@ -65,6 +65,27 @@ function renderBridge(children?: React.ReactNode) {
   return { ...render(content()), content, client };
 }
 
+it("schedules a cancellable code-only warmup on desktop, not web", () => {
+  const idle = jest.fn().mockReturnValue(21);
+  const cancel = jest.fn();
+  const before = window.requestIdleCallback;
+  const beforeCancel = window.cancelIdleCallback;
+  try {
+    window.requestIdleCallback = idle;
+    window.cancelIdleCallback = cancel;
+    const view = renderBridge();
+    expect(idle).toHaveBeenCalledTimes(1);
+    view.unmount();
+    expect(cancel).toHaveBeenCalledWith(21);
+    mockChannel = "web";
+    renderBridge();
+    expect(idle).toHaveBeenCalledTimes(1);
+  } finally {
+    window.requestIdleCallback = before;
+    window.cancelIdleCallback = beforeCancel;
+  }
+});
+
 it("publishes only available entries and replaces them after grants change", () => {
   window.dshChatPresentation = {
     reportLanding: jest.fn(),
