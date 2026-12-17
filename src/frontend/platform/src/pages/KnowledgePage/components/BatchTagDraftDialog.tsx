@@ -55,7 +55,6 @@ export function BatchTagDraftDialog({
     setNames([]);
     setName("");
     // Opening owns the tag draft; rerenders must not discard in-progress input.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, spaceId, scope.identityKey, scope.tenantId, scope.managementTenantId, scope.view]);
   const add = () => {
     const value = name.trim();
