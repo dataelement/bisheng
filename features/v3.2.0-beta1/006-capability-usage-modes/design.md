@@ -13,7 +13,7 @@
 
 **关联**: [spec.md](./spec.md) · [tasks.md](./tasks.md) · [upgrade.md](./upgrade.md)
 **版本**: v3.2.0-beta1
-**最后更新**: 2026-12-17（第三版：纳入用户对 §8.2 Q10–Q15 的回答，尚未实现）
+**最后更新**: 2026-12-17（第四版：S1–S5 已实现，实现偏差已回写到对应决策；部署环境验证未执行，见 tasks.md）
 
 **路径约定**：没有前缀的路径相对 `src/backend/bisheng/`；`platform:` 指 `src/frontend/platform/src/`；`client:` 指 `src/frontend/client/src/`；`ui:` 指 `src/frontend/packages/ui/src/`。行号以工作树 `feat/3.2.0-beta1-006-capability-usage-modes` @ `cb79c2eb0c` 为准。标「未核实」的条目没有用代码或运行结果证实，汇总在 §8.3。
 
@@ -280,7 +280,7 @@ is_opened(mode, explicit) =
 - **备选**：A. 服务端用该租户已存的 `tools` 覆盖请求里的值，没有已存值时去掉这个 key；B. 照旧整块覆盖。
 - **选定**：A 的修正版，在 `update_daily_chat_config`（`workstation_service.py:978-987`）实现：
   - 本租户有自己的配置行：原样保留行里的 `tools`（含 `null` 和 `[]`），忽略请求里的值。
-  - 本租户没有自己的行、继承根租户（`TenantWorkstationConfig.aresolve` 返回 `inherited=True`，`workstation/domain/models/tenant_workstation_config.py:116-144`）：新行写入根租户原始的 `tools` 和 `webSearch`。
+  - 本租户没有自己的行、继承根租户（`TenantWorkstationConfig.aresolve` 返回 `inherited=True`，`workstation/domain/models/tenant_workstation_config.py:116-144`）：新行写入根租户名单在本租户的投影（本租户自己的工具组和工具副本 id），`webSearch` 写根租户原值。根租户原始 `tools` 里是根租户的 id，按 id 解析会落到根租户的行上，迁移计划和旧输入框都会变。名单为 `null` 或 `[]` 时原样写入。
   - 从未保存过（状态 ①）：新行写入冻结的 `_abuild_default_daily_config` 名单（`workstation_service.py:135-195`，决策 11 的副本）。
 - **原因**：保存是整块覆盖，`tools` 缺省为 `None`（`api/v1/schemas.py:533`）；`AppCenter` 回传 GET 拿到的整块配置（`platform:pages/BuildPage/bench/AppCenter.tsx:60-68`）。管理端不再发送 `tools` 后，下一次保存会把名单写成 `null`。如果「没有已存值时去掉 tools」，继承的子租户保存一次就从「继承根租户名单」变成状态 ②（只剩联网搜索），状态 ① 的租户保存一次后代码执行器从默认勾选变成不在名单里；空窗期内这样保存，迁移就按错误的状态计算（违反 AC-10、AC-13），回退到旧代码后输入框也会少掉这些工具。写入「解析后的有效值」让迁移结果和旧代码的行为都不变。这同时满足 AC-07「不再接受对该名单的保存」。golden 测试覆盖「继承子租户、状态 ① 租户各保存一次后，迁移计划不变」。
 - **何时该重新考虑**：确认所有现场都迁移完，下一个版本删除这个字段。
@@ -316,7 +316,7 @@ is_opened(mode, explicit) =
   - B. `LLMToolSelectorMiddleware`（`langchain/agents/middleware/tool_selection.py`）：每轮多一次 LLM 调用，不是 agent 自己按需检索。
   - C. 运行开始时初始化并绑定全部已开启工具：每次模型调用带上千份 schema，不可行。
   - D. 自写中间件：`awrap_model_call` 追加 `request.tools`，`awrap_tool_call` 用 `request.override(tool=...)` 执行。
-- **选定**：D。放在新模块 `linsight/domain/services/deferred_tools_middleware.py`。主 agent 一个实例，研究员子 agent 一个实例（AC-43）；数据分析子 agent 不挂。
+- **选定**：D。放在新模块 `linsight/domain/services/deferred_tools_middleware.py`。主 agent 一个实例，研究员子 agent 一个实例（AC-43）；数据分析子 agent 不挂。工作台渠道总是挂这个中间件，可搜索池和技能依赖池都为空时也挂：这时它只写快照、清空已加载，不提供 `search_tools`，否则接力会读到更早一次发送的旧快照。与快照取交集的入口有日常接力、日常 HITL 恢复（`ctx.is_resume`）、深度研究接力和深度研究 ask_user 恢复。技能 `allowed-tools` 写的是工具名时记为别名，隐式调用和技能列表的「需要的工具」都按别名映射到 `tool_key`。
 - **原因**：已安装版本原生支持这个模式。
   - 存在 `wrap_tool_call` 中间件时，`create_agent` 跳过「未知工具」校验（`langchain/agents/factory.py:1373-1385`）；`factory.py:130-158` 的 `DYNAMIC_TOOL_ERROR_TEMPLATE` 写明了官方推荐做法。
   - ToolNode 遇到未注册的名字时 `tool=None`，校验推迟到执行时（`langgraph/prebuilt/tool_node.py:1177-1186`），并为动态工具补做 `InjectedState` 注入（:1338-1340）。
@@ -379,14 +379,14 @@ is_opened(mode, explicit) =
 #### 决策 22：工具异常一律转成错误 `ToolMessage`，由独立中间件负责；深度研究直接挂载的初始化失败改为降级
 
 - **备选**：A. 维持现状：工具抛出的非 `ToolInvocationError` 异常会被 ToolNode 默认处理器重新抛出（`tool_node.py:383-391`），整次运行中断；B. 转换写在 `DeferredToolsMiddleware.awrap_tool_call` 里（否决：Deferred 只在池非空时挂载，开放 API、可搜索池为空的用户、没有池子的研究员子 agent 都会漏掉，AC-40 的范围是「任一工具」）；C. 新增独立中间件 `ToolErrorToMessageMiddleware`（新模块 `linsight/domain/services/tool_error_middleware.py`），主 agent 和研究员子 agent 都始终挂载，与 `deferred` 无关。它对除 `task` 以外的全部工具捕获 `Exception`，返回 `ToolMessage(status="error", content=FailureContextAdapter.safe_detail(e))`；`GraphBubbleUp`（含 HITL 中断）和 `CancelledError` 原样抛出。
-- **选定**：C。位置在工具调用链的最内层：主 agent 放在 middleware 列表末尾；研究员子 agent 放在 `build_invalid_tool_call_repair_middleware`（`agent_factory.py:2501`）之前。它只实现 `awrap_tool_call`，不影响 after_model 钩子的逆序。排除 `task`，是因为 `SubagentContextOverflowMiddleware`（:2112）在外层把 `ContextOverflowError` 转成结果，内层先吞掉就会改变 F087 的语义。深度研究的 `_generate_tools`（`task_exec.py:1893`）改用 `assemble_tools`；每个初始化失败调用新方法 `_push_tool_init_failure`，写法同 `_push_skill_load_failure`（`task_exec.py:2268-2297`），写成执行步骤，任务继续。`assemble_planned_tools`（`tool_assembly.py:268`）删除。
+- **选定**：C。位置在工具调用链的最内层：主 agent 放在 middleware 列表末尾；研究员子 agent 放在 `build_invalid_tool_call_repair_middleware`（`agent_factory.py:2501`）之前。它只实现 `awrap_tool_call`，不影响 after_model 钩子的逆序。排除 `task`，是因为 `SubagentContextOverflowMiddleware`（:2112）在外层把 `ContextOverflowError` 转成结果，内层先吞掉就会改变 F087 的语义。深度研究的 `_generate_tools`（`task_exec.py:1893`）改用 `assemble_tools`；每个初始化失败调用新方法 `_push_tool_init_failure`，写法同 `_push_skill_load_failure`（`task_exec.py:2268-2297`），写成执行步骤，任务继续。`assemble_planned_tools`（`tool_assembly.py:268`）和它唯一的调用方 `LinsightWorkbenchImpl.init_linsight_config_tools` 删除。错误 `ToolMessage` 只透出 `PermissionError` 的文字（AC-41），其他异常只给安全引用。
 - **原因**：AC-40、AC-41 要求失败原因交给 agent、运行继续，日常模式、深度研究和开放 API 一致。探针（`probe_dyn.py`、`probe_deep.py`）确认今天会中断；BiSheng 中间件栈里只有 `task` 工具的 `ContextOverflowError` 会被转换（`resilience_middleware.py:956-962`）。HITL 中断和 `task` 工具不在捕获范围内，中断和子 agent 溢出的语义不变。错误 `ToolMessage` 仍计入 `tool_loop_middleware.py:445` 的连续失败计数，因为 breaker 在外层。
 - **何时该重新考虑**：框架提供全局 `handle_tool_errors` 注入点（目前 `factory.py:1143-1147` 构造 ToolNode 时不传），把转换移过去。
 
 #### 决策 23：每个 agent 每次运行最多加载 20 个工具；池内工具也能按名字直接调用
 
 - **备选**：A. 不设上限，只靠每次最多返回 5 条约束；B. 上限 20，超过时 `search_tools` 提示「已达上限」；模型直接调用池内工具名时隐式加载并执行。
-- **选定**：B。上限只计 `search_tools` 和隐式加载带来的工具；技能依赖池因读取 SKILL.md 而加载的工具不计入（AC-45 不能因上限失效）。上限即 spec AC-50（§8.2 Q13 已确认）。
+- **选定**：B。上限只计可搜索池中不属于任何技能依赖的工具（经 `search_tools` 或隐式加载）；技能依赖的工具不计入（AC-45 不能因上限失效）。上限即 spec AC-50（§8.2 Q13 已确认）。
 - **原因**：每个已加载工具的 schema 会出现在之后每一次模型调用里，MCP 和 OpenAPI 工具的 schema 往往很大。隐式加载让 SKILL.md 里写着「需要的工具：X」的依赖工具不必先搜索（AC-45）；参数写错时 ToolNode 返回 `ToolInvocationError` 文本，下一次调用起模型能看到完整 schema。
 - **何时该重新考虑**：运行指标显示单次运行加载数的 P95 达到 10 个以上。
 
@@ -611,7 +611,7 @@ sequenceDiagram
 |---|---|---|---|
 | `t_gpts_tools_type.default_checked` / `auto_enabled` | Integer NOT NULL，server_default 0 | 工具组使用方式；同为 1 按自动启用处理 | 全部投影、`plan_run_tools`、迁移 |
 | `usage_mode` | `"optional" \| "default" \| "auto"` | 由两列算出，和管理端 `ToolUsage`（`ToolUsageSelect.tsx:6`）同值。两端各自定义类型 | platform、client、开放 API |
-| `usage_mode_editable` | bool | `GET /api/v1/tool` 每行；租户管理员且行属于当前租户。缺失按只读 | platform 工具页 |
+| `usage_mode_editable` | bool | `GET /api/v1/tool` 每行，由路由里的 `ToolServices.with_usage_modes` 加上（`GptsToolsTypeRead` 不带这两个键）；租户管理员（读登录时算好的 `login_user.is_global_super` 等，不再查 FGA）且行属于当前租户。缺失按只读 | platform 工具页 |
 | `config.key = user-tool-availability:{tenant}:{user}:{tool_id}` | `"true"` / `"false"` | 语义改为：操作过且为开 / 操作过且为关；没有记录时由使用方式决定 | `is_opened`、迁移 |
 | `config.key = user-skill-availability:{tenant}:{user}:{skill_id}` | 同上 | 同上；个人技能没有记录时为开 | 同上 |
 | `config.key = capability-usage-modes:{tenant_id}` | JSON `{phase: "modes"\|"cleaned"\|"done", started_at, user_id_ceiling, last_user_id, source_state, stats, prior_skill_default_checked, at}` | 迁移标记；`phase` 只前进（条件更新）；`phase != "done"` 时读取路径按旧语义 | 迁移执行者、`is_opened`、管理接口空窗期保护、新增自检项、复核 SQL |
@@ -721,11 +721,11 @@ sequenceDiagram
 |---|---|
 | E2E-047 | 前置条件改为「「构建」→「工具与技能」中联网搜索的使用方式为默认勾选（全新部署默认如此）」 |
 | E2E-053 | 全新部署时内置技能都是默认勾选：技能页签预期加「显示「默认开启」」；Word 和 PPT 两步改为「只保留对应技能」；HTML 一步改为「确认「网页报告」已勾选」 |
-| WS-025（`selfcheck/domain/checks/ws/chat.py:243-253`） | 自检账号直接发 `tools=[web_search]`。升级环境里联网搜索可能是用户自选，自检账号是迁移后创建的，会被拒绝。改为先读联网搜索组的使用方式，用户自选时临时给自检账号写个人开关并在结束后删除（写进 `writes`），或报「未启用」。由 QA 和研发确认 |
+| WS-025（`selfcheck/domain/checks/ws/chat.py:243-253`） | 自检账号直接发 `tools=[web_search]`。升级环境里联网搜索可能是用户自选，自检账号是迁移后创建的，会被拒绝。先读联网搜索组的使用方式和自检账号的个人开关；用户自选且没打开时，临时写个人开关为 `"true"`，登记清理，结束时还原（原来是 `"false"` 的改回，原来没有记录的删除）。默认开启或自动启用时不写。待 QA 确认 |
 | WS-015 / WS-018 / WS-036 | `code_refs` 改指 `plan_run_tools`（决策 5），判定逻辑不变 |
 | KB-002 | 改为 `ensure_tool_key_permitted`，`check` 文案去掉「没有启用」 |
 | APP-002 | 种子 JSON 多两个字段，逐字段比对时同步 |
-| 新增（WS 域，必备，tier=probe，编号由 QA 分配） | 「工具与技能升级迁移已完成」：`tenant` 表全部租户（含停用、归档）都有迁移标记且 `phase="done"`；`fix_hint` 为执行脚本 `--apply` |
+| WS-038（新增，WS 域，必备，tier=probe，编号待 QA 复核；关联 E2E-006） | 「工具与技能升级迁移已完成」：`tenant` 表全部租户（含停用、归档）都有迁移标记且 `phase="done"`；`fix_hint` 为执行脚本 `--apply` |
 
 改完后把 `checks.json` 复制到 `src/backend/bisheng/selfcheck/checks.json`，运行 `python3 docs/deploy-checklist/validate.py`（`docs/deploy-checklist/README.md`「每个版本怎么维护」第 4 步）。
 
@@ -1039,3 +1039,4 @@ sequenceDiagram
 | 2026-12-17 | 初版：合并存储、升级、运行时、管理端、用户端五份分稿。合稿时统一：工具使用方式接口为 `PATCH`，响应同时带两个标记；技能接口响应补 `default_checked` / `auto_enabled`；执行器字段统一为 `require_personal_switch`，`ToolAssemblyRequest` 用 `channel`；自动启用注入从入口移到 `plan_run_tools` 并删除 `awith_auto_enabled_tools`；`selectable` 改为同时返回未开启的推荐技能；去掉无消费方的 `availability_explicit`；确认用户端技能页数据源为 `/linsight/skill/center` | spec ★1 确认后进入 design |
 | 2026-12-17 | 第二版：按 coverage / code 两路审查修订。迁移覆盖已停用的用户、租户和企业技能，根租户补无 active 行的用户，游标统一为 `user.id`；B1 只删用户自选组里迁移开始前写的 `"true"`；迁移标记加 `started_at`、条件更新，锁逐批续期并按 token 释放；新建租户在 `acopy` 前写标记；阶段 A 前 PATCH 返回 15042；迁移未完成时读取路径按旧语义（C8）；「前台」保存写入解析后的有效 `tools`；Deferred 移到 resilience 外层；异常转换拆成始终挂载的 `ToolErrorToMessageMiddleware`；`pinned` 逐项带 `require_personal_switch`；读取 SKILL.md 时加载依赖工具，依赖按 `tool_key` 再按 `name` 匹配；接力沿用首次清单快照，补深度研究三个入口的 `keep_loaded` 对照；开放 API 日常对话接受技能；桌面端保留服务端专用技能过滤；恢复 `availability_explicit`，「默认开启」只在没操作过时显示；新增坑 #53-#59，§8.2 新增 Q11-Q16 | `/sdd-review` 两路审查（coverage、code） |
 | 2026-12-17 | 第三版：纳入用户对 §8.2 Q10–Q15 的回答。开放 API 日常对话保持不使用技能，决策 6、§4.4、§6.1、§7.1 AC-46 随之改写，删除改 `chat_service.py:1347` 的落点；20 个工具的加载上限写入 spec AC-50，补 §7.1 追溯行和决策 23 的依据；技能勾选持久化和推荐技能加入持久化勾选确认为新行为；Q10–Q15 标为已确认 | 用户回答 design §8.2；spec 同日修订（AC-20、AC-41、AC-46、AC-47、AC-50、§0「勾选」） |
+| 2026-12-17 | 第四版：按实现回写。决策 16 继承子租户写根租户名单在本租户的投影；决策 18 工作台渠道总是挂 Deferred、快照取交集的四个入口、`allowed-tools` 别名；决策 22 删除 `init_linsight_config_tools`、错误文字只透出 `PermissionError`；决策 23 上限的计数范围；§4.4 WS-025 的临时开关方案与新增检查项 WS-038；§6 `usage_mode_editable` 由路由加上。`tool/domain/services/user_availability.py` 的迁移标记读取改为委托 S1 的 `read_marker_phase(_sync)` | 五个分片实现完成后的集成 |
