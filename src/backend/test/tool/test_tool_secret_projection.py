@@ -26,8 +26,11 @@ def preset_child_identity_boundary(monkeypatch):
 
 @pytest.mark.parametrize("action", ["use", "visible"])
 @pytest.mark.parametrize("editable", [False, True])
+@pytest.mark.parametrize("include_management", [False, True])
 @pytest.mark.parametrize("kind,identity_key", [(ToolPresetType.API, "operationId"), (ToolPresetType.MCP, "name")])
-async def test_tool_list_masks_api_key_on_response_copy(monkeypatch, editable, action, kind, identity_key):
+async def test_tool_list_masks_api_key_on_response_copy(
+    monkeypatch, editable, action, kind, identity_key, include_management
+):
     from bisheng.dsh.domain.services.work_capabilities import WorkCapabilitiesService
 
     row = GptsToolsType(
@@ -52,7 +55,10 @@ async def test_tool_list_masks_api_key_on_response_copy(monkeypatch, editable, a
     monkeypatch.setattr(tool.GptsToolsDao, "aget_tenant_tool_type", AsyncMock(return_value=[row]))
     monkeypatch.setattr(tool.GptsToolsDao, "aget_list_by_type", AsyncMock(return_value=[child]))
 
+    permission_calls = []
+
     async def permissions(*_args, actions, **_kwargs):
+        permission_calls.append(actions)
         return {"11": frozenset(actions if editable else set(actions) - {"edit"})}
 
     monkeypatch.setattr(tool, "batch_check_business_actions", permissions)
@@ -70,13 +76,16 @@ async def test_tool_list_masks_api_key_on_response_copy(monkeypatch, editable, a
     )
     result = await tool.ToolServices(
         login_user=UserPayload(user_id=4, user_name="reader", tenant_id=1, user_role=[])
-    ).get_tool_list(action=action)
+    ).get_tool_list(action=action, include_management=include_management)
+    if not include_management:
+        assert permission_calls == [(action,)]
+        assert result[0].actions is None
     assert CANARY not in json.dumps([x.model_dump() for x in result], default=str)
     assert WorkCapabilitiesService._named_tools({12: result[0].children[0]}) == {"lookuprecord": [12]}
     assert result[0].api_key == "********"
     assert row.model_dump() == before[0]
     assert child.model_dump() == before[1]
-    if action == "visible" and editable:
+    if include_management and action == "visible" and editable:
         assert "mcpServers" in result[0].openapi_schema
         assert "********" in result[0].openapi_schema
     else:

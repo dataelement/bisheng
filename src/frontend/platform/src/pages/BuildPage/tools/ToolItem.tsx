@@ -12,7 +12,6 @@ AccordionTrigger,
 
 import { Tag,Tooltip } from "@bisheng/ui";
 import type { ToolPricingItem } from "@/controllers/API/toolPricing";
-import { Loader2, Shield } from "lucide-react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { currencySymbol } from "./ToolPriceDialog";
@@ -38,7 +37,6 @@ interface ToolGroupData {
     name: string;
     description?: string;
     is_preset?: number;
-    write?: boolean;
     children?: ToolChildItem[];
 }
 
@@ -46,12 +44,8 @@ interface ToolItemProps {
     type?: string;
     select?: Array<{ id: number | string }> | null;
     data: ToolGroupData;
-    onEdit?: (id: number | string) => void;
     onSelect?: (tool: ToolChildItem) => void;
-    onSetClick?: (() => void) | null;
-    onPermission?: ((tool: ToolGroupData) => void) | null;
-    onHoverPermissions?: ((tool: ToolGroupData) => void) | null;
-    permissionsLoading?: boolean;
+    rowMenu?: React.ReactNode;
     permissionBadge?: React.ReactNode;
     showPricing?: boolean;
     pricingMap?: Record<string, ToolPricingItem> | null;
@@ -62,12 +56,8 @@ export default function ToolItem({
     type,
     select,
     data,
-    onEdit = () => { },
     onSelect,
-    onSetClick = null,
-    onPermission = null,
-    onHoverPermissions = null,
-    permissionsLoading = false,
+    rowMenu = null,
     permissionBadge = null,
     showPricing = false,
     pricingMap = null,
@@ -83,49 +73,23 @@ export default function ToolItem({
     }, [data.children]);
 
     return <AccordionItem key={data.id} value={data.id} className="data-[state=open]:border-2 data-[state=open]:border-primary/20 data-[state=open]:rounded-md">
-        <AccordionTrigger className="min-w-0" onMouseEnter={() => onHoverPermissions?.(data)}>
-            <div
-                className="group flex flex-1 w-full gap-2 text-start relative pr-4 min-w-0"
-                onMouseEnter={() => onHoverPermissions?.(data)}
-            >
-                <TitleIconBg className="w-8 h-8 min-w-8" id={data.id} ><Outlined.Hammer size={20} className="text-white" /></TitleIconBg>
-                <div className="flex-1 min-w-0">
-                    <div className="w-full text-sm font-medium leading-none flex items-center gap-2 min-w-0">
-                        <span className="truncate">
-                            {type ? data.name : t(`categories.${data.name}.name`, { defaultValue: data.name })}
-                        </span>
-                        {permissionBadge}
-                        {
-                            permissionsLoading && (
-                                <Loader2
-                                    className="w-3.5 h-3.5 animate-spin text-muted-foreground group-hover:opacity-100 opacity-0 shrink-0"
-                                    aria-label="loading-permissions"
-                                />
-                            )
-                        }
-                        {
-                            onPermission && <div
-                                className="group-hover:opacity-100 opacity-0 hover:bg-[#EAEDF3] dark:hover:bg-[#34353A] rounded cursor-pointer p-1"
-                                onClick={(e) => { e.stopPropagation(); onPermission(data) }}
-                            ><Shield className="w-4 h-4" /></div>
-                        }
-                        {
-                            ['edit', 'mcp'].includes(type) && data.write && <div
-                                className="group-hover:opacity-100 opacity-0 hover:bg-[#EAEDF3] rounded cursor-pointer"
-                                onClick={(e) => onEdit(data.id)}
-                            ><Outlined.Setting size={16} className="shrink-0" aria-label={t("edit", { ns: "bs" })} /></div>
-                        }
-                        {
-                            onSetClick && data.write && !['mcp'].includes(type) && <div
-                                className="group-hover:opacity-100 opacity-0 hover:bg-[#EAEDF3] rounded cursor-pointer"
-                                onClick={onSetClick}
-                            ><Outlined.Setting size={16} className="shrink-0" aria-label={t("edit", { ns: "bs" })} /></div>
-                        }
+        <div className="flex items-start">
+            <AccordionTrigger className="min-w-0 flex-1">
+                <div className="flex flex-1 w-full gap-2 text-start relative pr-4 min-w-0">
+                    <TitleIconBg className="w-8 h-8 min-w-8" id={data.id} ><Outlined.Hammer size={20} className="text-white" /></TitleIconBg>
+                    <div className="flex-1 min-w-0">
+                        <div className="w-full text-sm font-medium leading-none flex items-center gap-2 min-w-0">
+                            <span className="truncate">
+                                {type ? data.name : t(`categories.${data.name}.name`, { defaultValue: data.name })}
+                            </span>
+                            {permissionBadge}
+                        </div>
+                        <p className="text-sm text-muted-foreground mt-2">{type ? data.description : t(`categories.${data.name}.desc`, { defaultValue: data.description || '' })}</p>
                     </div>
-                    <p className="text-sm text-muted-foreground mt-2">{type ? data.description : t(`categories.${data.name}.desc`, { defaultValue: data.description || '' })}</p>
                 </div>
-            </div>
-        </AccordionTrigger>
+            </AccordionTrigger>
+            {rowMenu}
+        </div>
         <AccordionContent className="">
             <div className="px-6 pb-4 space-y-2">
                 {sortData.map(api => {

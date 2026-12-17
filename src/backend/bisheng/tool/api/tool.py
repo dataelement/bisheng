@@ -76,14 +76,23 @@ async def get_tool_list(
     *,
     is_preset: int | None = None,
     action: Literal["visible"] = "visible",
+    view: Literal["summary", "legacy"] = "legacy",
     login_user: UserPayload = Depends(UserPayload.get_login_user),
 ):
     """Query all visibletool Vertical"""
     res = await ToolServices(login_user=login_user).get_tool_list(
         is_preset,
         action,
+        include_management=view == "legacy",
     )
+    if view == "summary":
+        return resp_200(data=[row.model_dump(exclude={"actions", "write", "delete"}) for row in res])
     return resp_200(data=res)
+
+
+@router.get("/{tool_type_id}/edit-detail")
+async def get_tool_edit_detail(tool_type_id: int, login_user: UserPayload = Depends(UserPayload.get_login_user)):
+    return resp_200(data=await ToolServices(login_user=login_user).get_edit_detail(tool_type_id))
 
 
 @router.post("")

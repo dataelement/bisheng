@@ -98,6 +98,8 @@ class ToolServices(BaseModel):
         self,
         is_preset: int | None = None,
         action: str = "visible",
+        *,
+        include_management: bool = False,
     ) -> list[GptsToolsTypeRead]:
         """Get a list of tools visible to users"""
         total_start = perf_counter()
@@ -213,7 +215,7 @@ class ToolServices(BaseModel):
         preset_child_keys = await GptsToolsDao.aget_preset_child_keys(preset_ids, current_tid)
         enrich_start = perf_counter()
         action_map = {}
-        if action == "visible":
+        if include_management and action == "visible":
             action_map = await batch_check_business_actions(
                 self.login_user,
                 resource_type="tool",
@@ -230,12 +232,15 @@ class ToolServices(BaseModel):
                 ambiguous=one.is_preset == ToolPresetType.PRESET.value and not keys,
             )
             row_actions = action_map.get(str(one.id), ())
-            if action == "visible":
-                # 随工具列表一并返回当前用户的动作权限，避免首次悬停才触发单条权限请求导致按钮延迟显示
+            if include_management and action == "visible":
                 one.actions = sorted(a for a in row_actions if a in {"edit", "delete", "manage_permission"})
                 one.write = "edit" in row_actions
                 one.delete = "delete" in row_actions
-            include_configuration = action == "visible" and (self.login_user.is_global_super or "edit" in row_actions)
+            include_configuration = (
+                include_management
+                and action == "visible"
+                and (self.login_user.is_global_super or "edit" in row_actions)
+            )
             res[index] = tool_read_view(one, include_configuration=include_configuration)
         enrich_elapsed_ms = (perf_counter() - enrich_start) * 1000
 
@@ -268,6 +273,25 @@ class ToolServices(BaseModel):
             (perf_counter() - total_start) * 1000,
         )
         return res
+
+    async def get_edit_detail(self, tool_type_id: int) -> GptsToolsTypeRead:
+        permissions = await batch_check_business_actions(
+            self.login_user,
+            resource_type="tool",
+            resource_ids=(tool_type_id,),
+            actions=("visible", "edit"),
+        )
+        if not {"visible", "edit"} <= permissions.get(str(tool_type_id), frozenset()):
+            raise UnAuthorizedError()
+        row = await GptsToolsDao.aget_one_tool_type(tool_type_id)
+        if row is None or row.is_delete:
+            raise NotFoundError()
+        detail = GptsToolsTypeRead.model_validate(row)
+        detail.children = list(await GptsToolsDao.aget_list_by_type([tool_type_id]))
+        if row.is_preset == ToolPresetType.PRESET.value:
+            keys = (await GptsToolsDao.aget_preset_child_keys([tool_type_id], row.tenant_id)).get(tool_type_id, set())
+            detail.mask_sensitive_data(search_category="web_search" in keys, ambiguous=not keys)
+        return tool_read_view(detail, include_configuration=True)
 
     async def add_tools(
         self,
