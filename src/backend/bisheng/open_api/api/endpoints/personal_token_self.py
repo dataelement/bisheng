@@ -1,6 +1,6 @@
 """JWT-authenticated personal-token self service."""
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Header, Request, Response
 
 from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.schemas.api import UnifiedResponseModel, resp_200
@@ -9,6 +9,7 @@ from bisheng.open_api.api.public_base_url import resolve_public_base_url
 from bisheng.open_api.domain.schemas.personal_token import (
     PersonalTokenInstallPrompt,
     PersonalTokenIssued,
+    PersonalTokenScopeSync,
     PersonalTokenStatus,
 )
 from bisheng.open_api.domain.services.personal_token_service import (
@@ -107,6 +108,16 @@ async def issue_mcp_token(
     # The plaintext key is in this body: no proxy or browser cache may keep it.
     response.headers["Cache-Control"] = "no-store"
     return resp_200(data=issued)
+
+
+@mcp_router.post("/scopes", response_model=UnifiedResponseModel[PersonalTokenScopeSync])
+async def sync_mcp_token_scopes(
+    response: Response,
+    authorization: str | None = Header(default=None),
+):
+    """Authenticated by the connector token itself — the gateway has no login session here."""
+    response.headers["Cache-Control"] = "no-store"
+    return resp_200(data=await PersonalTokenService.sync_mcp_scopes(authorization=authorization))
 
 
 @mcp_router.delete("", response_model=UnifiedResponseModel[dict])

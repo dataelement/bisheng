@@ -5,9 +5,20 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Literal
 
-from bisheng.common.errcode.open_api import PersonalTokenDisabledError, PersonalTokenHolderInvalidError
+from bisheng.common.errcode.open_api import (
+    OpenApiCredentialInvalidError,
+    PersonalTokenDisabledError,
+    PersonalTokenEndpointNotAllowedError,
+    PersonalTokenHolderInvalidError,
+)
 from bisheng.common.services.config_service import settings
-from bisheng.core.context.tenant import get_current_tenant_id
+from bisheng.core.context.tenant import (
+    DEFAULT_TENANT_ID,
+    bypass_tenant_filter,
+    current_tenant_id,
+    get_current_tenant_id,
+    visible_tenant_ids,
+)
 from bisheng.database.models.audit_log import AuditLogDao
 from bisheng.open_api.domain.models.api_credential import (
     PERSONAL_TOKEN_NAME,
@@ -23,6 +34,7 @@ from bisheng.open_api.domain.schemas.personal_token import (
     PersonalTokenIssued,
     PersonalTokenLedgerItem,
     PersonalTokenLedgerPage,
+    PersonalTokenScopeSync,
     PersonalTokenStatus,
 )
 from bisheng.open_api.domain.services.credential_service import MCP_TOKEN_NAME, UPLOAD_TOKEN_NAME, CredentialService
@@ -90,6 +102,9 @@ class PersonalTokenService:
             holder_is_admin=holder_is_admin,
             data_scope=setting.data_scope,
             ttl_days=ttl_days,
+            issuable_scopes=(
+                cls._scopes_for(write_enabled=setting.pat_write_enabled) if setting.effective_enabled else []
+            ),
         )
 
     @staticmethod
@@ -146,6 +161,75 @@ class PersonalTokenService:
             purpose=purpose,
         )
         return PersonalTokenIssued(**issued.model_dump(), holder_is_admin=holder_is_admin)
+
+    @classmethod
+    async def sync_mcp_scopes(cls, *, authorization: str | None) -> PersonalTokenScopeSync:
+        """Bring a connector token's scopes in line with what the tenant allows now.
+
+        The caller proves itself with the token, not with a login session: the MCP OAuth
+        gateway holds the employee's connector token but has no session while it forwards
+        calls, so without this a token signed before the write switch was flipped keeps
+        its old scopes until the employee authorizes again.
+
+        The token is updated in place — same secret, same expiry — so a call can neither
+        mint a new secret nor outlive the TTL policy. The scopes are exactly what
+        ``issue`` would sign right now; the caller cannot choose them. Only the connector
+        slot qualifies: the self-signed token is copied into tools by the employee, and
+        must not gain scopes without them signing a new one.
+        """
+        # Imported here: credential_validator imports credential_service, which this module also imports.
+        from bisheng.open_api.domain.services.credential_validator import validate_bearer
+
+        principal = await validate_bearer(authorization)
+        if principal.actor_kind != SUBJECT_KIND_NATURAL_PERSON:
+            raise PersonalTokenEndpointNotAllowedError()
+        with bypass_tenant_filter():
+            row = await CredentialRepository.get(principal.credential_id)
+        # The principal may come from the credential cache; the row is the source of truth.
+        if row is None or row.subject_kind != SUBJECT_KIND_NATURAL_PERSON or not row.is_valid_at(datetime.now()):
+            raise OpenApiCredentialInvalidError()
+        if row.name != MCP_TOKEN_NAME:
+            raise PersonalTokenEndpointNotAllowedError()
+        # There is no login session, so the request carries no tenant: run under the token's own.
+        tenant_token = current_tenant_id.set(row.tenant_id)
+        visible_token = visible_tenant_ids.set(frozenset({DEFAULT_TENANT_ID, row.tenant_id}))
+        try:
+            setting = await TenantSettingService.get_response(row.tenant_id)
+            if not setting.effective_enabled:
+                raise PersonalTokenDisabledError()
+            holder = await cls._active_holder(row.subject_id, row.tenant_id)
+
+            old_scopes = sorted(row.scopes or [])
+            new_scopes = cls._scopes_for(write_enabled=setting.pat_write_enabled)
+            if old_scopes == sorted(new_scopes):
+                return PersonalTokenScopeSync(scopes=new_scopes, changed=False)
+
+            row.scopes = new_scopes
+            with bypass_tenant_filter():
+                await CredentialRepository.save(row)
+            await CredentialService.invalidate_cache((row.token_hash,))
+            await AuditLogDao.ainsert_v2(
+                tenant_id=row.tenant_id,
+                operator_id=holder.user_id,
+                operator_tenant_id=row.tenant_id,
+                action=f"{PURPOSE_AUDIT_PREFIXES[TOKEN_PURPOSE_MCP]}.scope_sync",
+                target_type="api_credential",
+                target_id=str(row.id),
+                object_name=holder.user_name,
+                metadata={
+                    "credential_id": row.id,
+                    "subject_kind": SUBJECT_KIND_NATURAL_PERSON,
+                    "subject_id": holder.user_id,
+                    "key_mask": row.key_mask,
+                    "purpose": TOKEN_PURPOSE_MCP,
+                    "old_scopes": old_scopes,
+                    "new_scopes": sorted(new_scopes),
+                },
+            )
+            return PersonalTokenScopeSync(scopes=new_scopes, changed=True)
+        finally:
+            visible_tenant_ids.reset(visible_token)
+            current_tenant_id.reset(tenant_token)
 
     @classmethod
     async def issue_upload(
