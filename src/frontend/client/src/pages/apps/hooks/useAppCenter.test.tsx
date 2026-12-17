@@ -99,3 +99,24 @@ it('asks the server for one kind and restarts from the first page (F001)', async
   await act(async () => { result.current.setTypeFilter('all'); });
   expect(mockList).toHaveBeenLastCalledWith(1, 20, undefined);
 });
+
+it('keeps the previous cards during refresh and shows an empty result only after it resolves', async () => {
+  const { result } = renderHook(() => useAppCenter(), { wrapper: RecoilRoot });
+  expect(result.current.loading).toBe(true);
+  expect(result.current.refreshing).toBe(false);
+  await act(async () => { await result.current.fetchApps(); });
+
+  let finish!: (value: { data: { list: AppItem[]; total: number } }) => void;
+  mockList.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  let pending!: Promise<void>;
+  act(() => { pending = result.current.fetchApps(); });
+  expect(result.current.refreshing).toBe(true);
+  expect(result.current.apps).toEqual([app]);
+  await act(async () => {
+    finish({ data: { list: [], total: 0 } });
+    await pending;
+  });
+  expect(result.current.apps).toEqual([]);
+  expect(result.current.loading).toBe(false);
+  expect(result.current.refreshing).toBe(false);
+});

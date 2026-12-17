@@ -3,7 +3,8 @@ import { ArrowLeft } from "lucide-react";
 import { EmptyStateIllustration } from "~/components/illustrations";
 import { SearchInput } from "@bisheng/ui";
 import { Button } from "~/components/ui/Button";
-import { LoadingIcon } from "~/components/ui/icon/Loading";
+import { PageLoading } from "~/components/ui/icon/Loading/PageLoading";
+import { ListRefresh } from "~/components/ui/icon/Loading/ListRefresh";
 import { useToastContext } from "~/Providers";
 import { NotificationSeverity } from "~/common";
 import {
@@ -72,7 +73,7 @@ export default function KnowledgeSquare({
     const [page, setPage] = useState(1);
     const [hasMorePage, setHasMorePage] = useState(true);
     const [loadingMore, setLoadingMore] = useState(false);
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(true);
     const [initialError, setInitialError] = useState(false);
     const [loadMoreError, setLoadMoreError] = useState(false);
     const [spaces, setSpaces] = useState<KnowledgeSpace[]>([]);
@@ -116,8 +117,6 @@ export default function KnowledgeSquare({
                 setInitialError(false);
                 setLoadMoreError(false);
                 loadMoreLockRef.current = false;
-                spacesRef.current = [];
-                setSpaces([]);
             } else {
                 setLoadingMore(true);
                 setLoadMoreError(false);
@@ -361,8 +360,7 @@ export default function KnowledgeSquare({
                 <div className="flex-1 flex flex-col w-full max-w-[1032px] mx-auto px-4 py-4">
                     {loading && spaces.length === 0 ? (
                         <div className="flex-1 flex flex-col items-center justify-center gap-3 text-text-3">
-                            <LoadingIcon className="size-20 text-primary" />
-                            <span className="text-sm">{localize("com_list_loading")}</span>
+                            <PageLoading label={localize("com_list_loading")} />
                         </div>
                     ) : initialError ? (
                         <div className="flex-1 flex items-center justify-center text-text-3">
@@ -374,7 +372,8 @@ export default function KnowledgeSquare({
                             <p className="text-[14px] font-normal text-text-3">{tEmptyText}</p>
                         </div>
                     ) : (
-                        <div className="space-y-3">
+                        <div className="relative flex flex-col gap-3" aria-busy={loading}>
+                          {loading && <ListRefresh label={localize("com_list_loading")} />}
                             <div
                                 className="grid gap-3"
                                 style={{ gridTemplateColumns: `repeat(${squareCols}, minmax(0, 1fr))` }}

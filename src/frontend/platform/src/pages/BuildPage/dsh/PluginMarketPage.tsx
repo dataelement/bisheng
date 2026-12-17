@@ -404,7 +404,7 @@ function TenantPluginMarket() {
               setFile(e.target.files?.[0] || null);
             }} />
           <p className="text-xs leading-5 text-muted-foreground">{t("bundleHelp")}</p>
-          {checking && <LoadingState label={t("previewing")} />}
+          {checking && <LoadingState branded={false} label={t("previewing")} />}
           {previewError && (
             <p role="alert" className="text-sm text-red-600">
               {t("previewFailed")}

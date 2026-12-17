@@ -104,6 +104,10 @@ function chainOf(roots: DepartmentTreeNode[]): number[] {
   return ids
 }
 
+export function departmentTreeCacheKey(includeArchived: boolean, tenant = managementRequestScope()) {
+  return `dept:${includeArchived}:${tenant ?? "home"}`
+}
+
 export function useLazyDepartmentTree(
   options: UseLazyDepartmentTreeOptions = {}
 ): LazyDepartmentTree {
@@ -117,7 +121,7 @@ export function useLazyDepartmentTree(
   }, [])
   // The department APIs follow the selected management view. A shared cache key
   // would keep showing the previous tenant's departments after switching to Root.
-  const cacheKey = options.cacheKey ?? `dept:${includeArchived}:${managementTenant ?? "home"}`
+  const cacheKey = options.cacheKey ?? departmentTreeCacheKey(includeArchived, managementTenant)
 
   // Effective data source, kept in a ref so the fetch callbacks stay stable even
   // if the caller passes inline (non-memoized) fetchers. Defaults to the platform

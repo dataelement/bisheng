@@ -26,7 +26,7 @@ import { platformAuth } from '~/api/request';
 import store from '~/store';
 import { getPlatformAdminPanelUrl } from '~/utils/platformAdminUrl';
 import { redirectToOnboardingIfPending } from '~/utils/onboardingRedirect';
-import { LoadingIcon } from '~/components/ui/icon/Loading';
+import { StartupLoading } from '~/components/ui/icon/Loading/StartupLoading';
 
 const AuthContext = createContext<TAuthContext | undefined>(undefined);
 
@@ -272,12 +272,10 @@ const AuthContextProvider = ({
     {sessionChanged && <Alert type="warning" description={String(translate('platformAuth.sessionChanged'))}
       actions={[{ label: String(translate('platformAuth.reload')), onClick: () => location.reload() }]} />}
     <div className="contents" {...(sessionChanged ? { inert: '' } : {})}>
-    {signingOut ? <div className="dsh-chat-startup flex h-full w-full items-center justify-center">
-    <LoadingIcon className="w-48 text-primary" />
-  </div> : authReady ? children : (startupFailed || hostPending) ? <div role="status">
+    {signingOut ? <StartupLoading /> : authReady ? children : (startupFailed || hostPending) ? <div role="status">
     {translate(hostPending ? 'platformAuth.hostReconnect' : 'platformAuth.serviceUnavailable')}
     <button type="button" onClick={() => hostPending ? requestHostAuthRenewal() : location.reload()}>{translate('platformAuth.retry')}</button>
-  </div> : null}</div></AuthContext.Provider>;
+  </div> : <StartupLoading />}</div></AuthContext.Provider>;
 };
 
 const useAuthContext = () => {

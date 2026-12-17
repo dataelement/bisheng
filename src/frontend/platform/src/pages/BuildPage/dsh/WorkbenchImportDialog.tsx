@@ -162,7 +162,7 @@ export function WorkbenchImportDialog({ tenant, onClose, onImported, employee = 
             placeholder={t("workbenchDisplayName")} onChange={event => setDisplayName(event.target.value)} />}
         {selectionError && <p role="alert" className="text-sm text-red-600">{t(selectionError)}</p>}
         {selectionError && files.map((file, index) => <p key={index}>{file.name} · {formatFileSize(file.size)}</p>)}
-        {checking && <LoadingState label={t("previewing")} />}
+        {checking && <LoadingState branded={false} label={t("previewing")} />}
         {batch && entries.length > 0 && <p role="status">{t("workbenchBatch.summary", {
             total: entries.length, ready, rejected: entries.filter(entry => entry.status === "rejected").length,
             duplicate: entries.filter(entry => entry.status === "duplicate").length,

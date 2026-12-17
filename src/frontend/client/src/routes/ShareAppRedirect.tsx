@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { NotificationSeverity } from '~/common';
-import { Spinner } from '~/components/svg';
+import { PageLoading } from "~/components/ui/icon/Loading/PageLoading";
 import { useLocalize } from '~/hooks';
 import { useToastContext } from '~/Providers';
 import { generateUUID } from '~/utils';
@@ -51,7 +51,7 @@ export default function ShareAppRedirect() {
   // Show loading spinner during redirect
   return (
     <div className="flex h-screen items-center justify-center">
-      <Spinner className="text-blue-500" />
+      <PageLoading />
     </div>
   );
 }

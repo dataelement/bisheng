@@ -3,7 +3,7 @@ import { WorkbenchMenuButton } from "~/layouts/WorkbenchMenuButton";
 import type { MutableRefObject } from "react";
 import { Outlined } from "bisheng-icons";
 import type { Article } from "~/api/channels";
-import { LoadingIcon } from "~/components/ui/icon/Loading";
+import { PageLoading } from "~/components/ui/icon/Loading/PageLoading";
 import { useLocalize, useWorkbenchMenuNames } from "~/hooks";
 import FullScreenArticle from "./Article/FullScreenArticle";
 
@@ -39,7 +39,7 @@ export function SubscriptionLoadingView({
           </div>
         </div>
       )}
-      <LoadingIcon className="size-20 text-primary" />
+      <PageLoading />
     </div>
   );
 }

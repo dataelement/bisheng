@@ -13,7 +13,8 @@ import {
 import { useNavigate } from "react-router-dom";
 
 import { checkSassUrl } from "@/components/bs-comp/FileView";
-import { LoadingIcon } from "@/components/bs-icons/loading";
+import { Loader2 } from "lucide-react";
+import { LoadingState } from "@/components/bs-icons/loading/LoadingState";
 import { bsConfirm } from "@/components/bs-ui/alertDialog/useConfirm";
 import { Tag, Tooltip } from "@bisheng/ui";
 import { Outlined } from "bisheng-icons";
@@ -88,7 +89,7 @@ export default function EvaluationPage() {
     <div className="relative h-full w-full px-2 py-4">
       {loading && (
         <div className="absolute left-0 top-0 z-10 flex h-full w-full items-center justify-center bg-[rgba(255,255,255,0.6)] dark:bg-blur-shared">
-          <LoadingIcon />
+          {datalist?.length ? <span className="bs-loading-delay"><Loader2 className="size-4 animate-spin text-primary" /></span> : <LoadingState size="page" />}
         </div>
       )}
       <div className="h-full overflow-y-auto pb-10">

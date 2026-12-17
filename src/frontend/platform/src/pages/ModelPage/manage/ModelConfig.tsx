@@ -1,5 +1,5 @@
 // @ts-strict-ignore
-import { LoadingIcon } from "@/components/bs-icons/loading";
+import { LoadingState } from "@/components/bs-icons/loading/LoadingState";
 import { Alert, Switch, toast, Tooltip as ShadTooltip } from "@bisheng/ui";
 import { generateUUID } from "@/components/bs-ui/utils";
 import { locationContext } from "@/contexts/locationContext";
@@ -319,14 +319,14 @@ export default function ModelConfig({
   if (!formData)
     return (
       <div className="absolute left-0 top-0 z-10 flex h-full w-full items-center justify-center bg-[rgba(255,255,255,0.6)] dark:bg-blur-shared">
-        <LoadingIcon />
+        <LoadingState size="page" />
       </div>
     );
 
   if (detailLoading)
     return (
-      <div role="status">
-        <LoadingIcon />
+      <div role="status" className="flex h-full items-center justify-center">
+        <LoadingState size="page" />
       </div>
     );
   if (detailError)

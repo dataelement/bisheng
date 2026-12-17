@@ -6,7 +6,7 @@ import LabelShow from "@/components/bs-comp/cardComponent/LabelShow";
 import { PermissionDialog } from "@/components/bs-comp/permission/PermissionDialog";
 import { useBuildAppActions } from "./useBuildAppActions";
 import AppTempSheet from "@/components/bs-comp/sheets/AppTempSheet";
-import { LoadingIcon } from "@/components/bs-icons/loading";
+import { LoadingState } from "@/components/bs-icons/loading/LoadingState";
 import { Outlined } from "bisheng-icons";
 
 
@@ -404,7 +404,7 @@ export default function Apps() {
             {
                 loading
                     ? <div className="absolute w-full h-full top-0 left-0 flex justify-center items-center z-10 bg-[rgba(255,255,255,0.6)] dark:bg-blur-shared">
-                        <LoadingIcon />
+                        <LoadingState size="page" />
                     </div>
                     : <div className="mt-6 flex gap-2 flex-wrap pb-20">
                         {canCreateApp && (

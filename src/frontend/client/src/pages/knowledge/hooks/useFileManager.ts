@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
     FileStatus,
     KnowledgeFile,
@@ -102,6 +102,7 @@ export function useFileManager({ activeSpace, initialFolderId, enabled = true }:
     // if it's still the latest request. Fixes status-filter race where rapid
     // clicks let a stale response overwrite a newer one (mangled list state).
     const loadRequestIdRef = useRef(0);
+    const loadedFolderRef = useRef<string | null>(null);
 
     const markPendingDeletion = useCallback((ids: Array<string | number>) => {
         ids.forEach(id => pendingDeletionIdsRef.current.add(String(id)));
@@ -127,6 +128,7 @@ export function useFileManager({ activeSpace, initialFolderId, enabled = true }:
 
             const reqId = ++loadRequestIdRef.current;
             const isAppending = page > 1;
+            const folderKey = JSON.stringify([activeSpace.id, currentFolderId]);
             setLoading(true);
             if (isAppending) {
                 setLoadMoreError(false);
@@ -135,8 +137,12 @@ export function useFileManager({ activeSpace, initialFolderId, enabled = true }:
                 setLoadMoreError(false);
                 setDownloadPages([]);
                 setDownloadEpoch(epoch => epoch + 1);
-                filesRef.current = [];
-                setFiles([]);
+                // Keep rows on a same-folder refresh. Permissions still refresh
+                // immediately, and a different space/folder never inherits rows.
+                if (loadedFolderRef.current !== folderKey) {
+                    filesRef.current = [];
+                    setFiles([]);
+                }
                 setHasMore(false);
                 setNextCursor(null);
                 setNextSearchPage(0);
@@ -202,6 +208,7 @@ export function useFileManager({ activeSpace, initialFolderId, enabled = true }:
                 const invalidEmptyPage = responseHasMore && filteredData.length === 0;
                 const invalidDuplicatePage = isAppending && responseHasMore && uniqueAddedCount === 0;
 
+                loadedFolderRef.current = folderKey;
                 filesRef.current = nextFiles;
                 setFiles(nextFiles);
                 const pageIds = filteredData.map(file => String(file.id));
@@ -264,7 +271,19 @@ export function useFileManager({ activeSpace, initialFolderId, enabled = true }:
 
     // Reload files whenever active space or deep-link folder changes.
     // Once ready, role enrichment alone must preserve the loaded file list.
-    useEffect(() => {
+    useLayoutEffect(() => {
+        // Cover the id-only deep link and the reset render before loadFiles.
+        // Invalidate older responses immediately, including on scope changes.
+        loadRequestIdRef.current += 1;
+        loadedFolderRef.current = null;
+        setLoading(isActiveSpaceReady);
+        if (!isActiveSpaceReady) {
+            filesRef.current = [];
+            setFiles([]);
+            setDownloadPages([]);
+            setLoadError(false);
+            return;
+        }
         if (isActiveSpaceReady && activeSpace) {
             setCurrentPage(1);
             setSearchQuery("");

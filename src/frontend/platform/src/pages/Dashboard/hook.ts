@@ -6,7 +6,7 @@ import { showApiError } from "@/controllers/request";
 import { getMyResourcePermissionsApi } from "@/controllers/API/permission";
 import { userContext } from "@/contexts/userContext";
 import { useEditorDashboardStore } from "@/store/dashboardStore";
-import { useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { Dashboard } from "./types/dataConfig";
@@ -73,7 +73,7 @@ export function useDashboardPermissions(resourceIds: string[]): {
     // they were allowed to edit.
     const [loading, setLoading] = useState(() => !privileged && normalizedIds.length > 0)
 
-    useEffect(() => {
+    useLayoutEffect(() => {
         if (privileged || !normalizedIds.length) {
             setPermissions({})
             setLoading(false)

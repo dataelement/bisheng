@@ -187,7 +187,7 @@ function VersionHistory({ appId, reloadKey = "", packageVersionColumn = false }:
       </div>
 
       {waiting && (
-        <LoadingState size="panel" label={t("hostedApp.versionList.loading")} className="mt-3 text-sm text-muted-foreground" />
+        <LoadingState branded={false} size="panel" label={t("hostedApp.versionList.loading")} className="mt-3 text-sm text-muted-foreground" />
       )}
       {!waiting && !failure && rows.length === 0 && (
         <p className="mt-3 text-sm text-muted-foreground">

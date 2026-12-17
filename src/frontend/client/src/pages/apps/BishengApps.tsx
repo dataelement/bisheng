@@ -1,5 +1,6 @@
 import { Outlined } from 'bisheng-icons';
-import { LoadingIcon } from '~/components/ui/icon/Loading';
+import { PageLoading } from "~/components/ui/icon/Loading/PageLoading";
+import { ListRefresh } from '~/components/ui/icon/Loading/ListRefresh';
 import { useCallback, useEffect, useRef, useState, type UIEvent } from 'react';
 import { Trans } from 'react-i18next';
 import { Link } from 'react-router-dom';
@@ -17,6 +18,7 @@ export function BishengApps() {
     const {
         apps,
         loading,
+        refreshing,
         loadingMore,
         loadError,
         loadMoreError,
@@ -180,10 +182,9 @@ export function BishengApps() {
                 data-scrolling={isMainScrolling ? 'true' : 'false'}
             >
                 <div className="flex w-full flex-1 flex-col items-start gap-[14px]">
-                    {loading ? (
+                    {loading && !refreshing ? (
                         <div className="flex w-full flex-1 flex-col items-center justify-center gap-3 text-text-3">
-                            <LoadingIcon className="size-20 text-primary" />
-                            <span className="text-sm">{localize('com_list_loading')}</span>
+                            <PageLoading label={localize('com_list_loading')} />
                         </div>
                     ) : loadError ? (
                         <div className="flex w-full flex-1 items-center justify-center text-text-3">
@@ -195,10 +196,12 @@ export function BishengApps() {
                         <>
                             <div
                                 ref={appGridRef}
+                                aria-busy={refreshing}
                                 data-testid="apps-recent-list"
                                 className="grid w-full relative items-start gap-4"
                                 style={{ gridTemplateColumns: `repeat(${appGridCols}, minmax(0, 1fr))` }}
                             >
+                                {refreshing && <ListRefresh label={localize('com_list_loading')} />}
                                 {apps.map((agent) => (
                                     <AgentCard
                                         key={agent.id}

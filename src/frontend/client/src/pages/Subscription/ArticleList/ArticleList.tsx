@@ -5,7 +5,7 @@ import { useLocalize, usePrefersMobileLayout } from "~/hooks";
 import { EmptyStateIllustration } from "~/components/illustrations";
 import { Article, Channel } from "~/api/channels";
 import { InfiniteScroll } from "~/components/InfiniteScroll";
-import { LoadingIcon } from "~/components/ui/icon/Loading";
+import { PageLoading } from "~/components/ui/icon/Loading/PageLoading";
 import { ArticleCard } from "./ArticleCard";
 import { ChannelActionsMenu } from "./ChannelActionsMenu";
 import { ChannelSwitcher, SERIF_FONT_STACK } from "./ChannelSwitcher";
@@ -70,7 +70,6 @@ export function ArticleList({
     setMobileSourceFilterOpen,
     searchQuery,
     channelDetail,
-    isChannelDetailLoading,
     canOpenChannelShare,
     sourceOptions,
     subChannels,
@@ -395,10 +394,9 @@ export function ArticleList({
               onRetry={() => loadArticles(loadError ? 1 : currentPage + 1)}
             />
           ) : null}
-          {/* Show loading spinner while channel detail or initial article list is loading */}
-          {isChannelDetailLoading || (loading && articles.length === 0) ? (
+          {loading && articles.length === 0 ? (
             <div className="flex flex-1 flex-col items-center justify-center gap-3 text-text-3">
-              <LoadingIcon className="size-20 text-primary" />
+              <PageLoading />
             </div>
           ) : articles.length === 0 ? (
             !loadError && (

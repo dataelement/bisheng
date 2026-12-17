@@ -143,13 +143,12 @@
 </head>
 
 <body>
-  <div id="root">
-    <!-- Shown while the bundle downloads; React replaces it on mount. -->
-    <div style="height:100vh;display:flex;align-items:center;justify-content:center">
-      <svg class="bs-tick-spinner" width="80" height="80" viewBox="-40 -40 80 80" aria-hidden="true" style="color:hsl(var(--primary, 221.51 100% 54.22%))">
+  <div id="root"></div>
+  <!-- Keep the same image mounted through React startup and authentication. -->
+  <div id="brand-startup-layer" class="bs-loading-delay" aria-hidden="true">
+    <svg id="brand-startup" class="bs-tick-spinner" width="80" height="80" viewBox="-40 -40 80 80" aria-hidden="true" style="color:hsl(var(--primary, 221.51 100% 54.22%))">
         <path fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" d="M0 -15v-5 M7.5 -13l2.5 -4.33 M13 -7.5l4.33 -2.5 M15 0h5 M13 7.5l4.33 2.5 M7.5 13l2.5 4.33 M0 15v5 M-7.5 13l-2.5 4.33 M-13 7.5l-4.33 2.5 M-15 0h-5 M-13 -7.5l-4.33 -2.5 M-7.5 -13l-2.5 -4.33" />
       </svg>
-    </div>
   </div>
 </body>
 

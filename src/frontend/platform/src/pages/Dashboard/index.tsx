@@ -33,7 +33,7 @@ export default function DashboardPage() {
     const queryClient = useQueryClient()
     const [isCollapsed, setIsCollapsed] = useState(false)
 
-    const { data: dashboards = [] } = useQuery({
+    const { data: dashboards = [], isInitialLoading: loadingList } = useQuery({
         queryKey: [DashboardsQueryKey],
         queryFn: getDashboards,
     })
@@ -131,7 +131,7 @@ export default function DashboardPage() {
                 isCollapsed={isCollapsed}
                 setIsCollapsed={setIsCollapsed}
                 dashboard={selectedDashboard}
-                isLoading={isLoading}
+                isLoading={isLoading || (!selectedId && (loadingList || dashboards.length > 0))}
                 onRename={handleRename}
                 onDefault={(id) => setDefaultMutation.mutate(id)}
                 onShare={handleShare}

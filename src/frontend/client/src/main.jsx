@@ -51,6 +51,8 @@ import App from './App';
 import '@bisheng/ui/tokens.css';
 import './style.css';
 import './mobile.css';
+import { PreviewLoadingProvider } from '@bisheng/file-viewers/loading';
+import { renderPreviewLoading } from './components/ui/icon/Loading/PreviewLoading';
 import { ApiErrorBoundaryProvider } from './hooks/ApiErrorBoundaryContext';
 
 if (__VCONSOLE_ENABLED__) {
@@ -77,6 +79,8 @@ const root = createRoot(container);
 
 root.render(
   <ApiErrorBoundaryProvider>
-    <App />
+    <PreviewLoadingProvider renderLoading={renderPreviewLoading}>
+      <App />
+    </PreviewLoadingProvider>
   </ApiErrorBoundaryProvider>,
 );

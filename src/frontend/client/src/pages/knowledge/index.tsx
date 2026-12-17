@@ -248,7 +248,7 @@ function useKnowledgePage({
     clearPendingDeletion: fileManager.clearPendingDeletion,
   });
 
-  useKnowledgePageRoutes({
+  const detailFailed = useKnowledgePageRoutes({
     setActiveSpace,
     setShowKnowledgeSquare,
     navigate,
@@ -524,6 +524,7 @@ function useKnowledgePage({
     retrySpaces,
     hasNoSpace,
     fileManager,
+    detailFailed,
     fileUpload,
     handleSpaceSelect,
     handleActiveSpaceUpdate,
