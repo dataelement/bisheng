@@ -49,7 +49,8 @@ async def get_config(
             item["pricing_hint"] = hints.get(str(item.get("id")))
     from bisheng.dsh.domain.services.capability_catalog import CapabilityCatalogService
 
-    ret["tools"] = await CapabilityCatalogService(login_user).picker_tools(configured_tools=ret.get("tools") or [])
+    # F006: the menu lists what the user opened; the stored "available tools" list is ignored.
+    ret["tools"] = await CapabilityCatalogService(login_user).picker_tools()
     ret["skillEntry"] = {"enabled": True}
     # Organization knowledge bases in this user-facing payload seed default
     # selections and expose display metadata. Filter by `visible` intentionally;

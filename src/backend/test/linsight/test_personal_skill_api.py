@@ -92,8 +92,8 @@ def api(tmp_path, monkeypatch):
 
     monkeypatch.setattr("bisheng.permission.application.business_authorization.batch_check_business_actions", permitted)
     monkeypatch.setattr(
-        "bisheng.linsight.domain.services.user_skills.SkillAvailabilityRepository.disabled_ids",
-        AsyncMock(return_value=set()),
+        "bisheng.linsight.domain.services.user_skills.SkillAvailabilityRepository.explicit_states",
+        AsyncMock(return_value={}),
     )
 
     monkeypatch.setattr(
@@ -206,7 +206,15 @@ class TestPersonalSkillApi:
         }
         selectable = api.client.get(f"{BASE}/selectable").json()["data"]
         assert {row["name"] for row in selectable} == {"he-tong", "pdf"}
-        assert set(selectable[0]) == {"name", "display_name", "description", "default_checked", "recommended"}
+        assert set(selectable[0]) == {
+            "id",
+            "name",
+            "display_name",
+            "description",
+            "default_checked",
+            "recommended",
+            "enabled",
+        }
 
         center = api.client.get(f"{BASE}/center").json()["data"]
         assert [row["name"] for row in center["personal"]] == ["pdf"]

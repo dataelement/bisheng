@@ -2568,33 +2568,10 @@ class LinsightWorkbenchImpl:
             app_name=ApplicationTypeEnum.LINSIGHT.value,
             app_type=ApplicationTypeEnum.LINSIGHT,
             user_id=user_id,
+            # AC-35: deep-research infrastructure; use permission only, not the personal switch.
+            require_personal_switch=False,
         )
         return [tools]
-
-    @classmethod
-    async def init_linsight_config_tools(
-        cls,
-        session_version: LinsightSessionVersion,
-        llm: BishengLLM,
-        need_upload: bool = False,
-        file_dir: str | None = None,
-    ) -> list[BaseTool]:
-        """
-        Tools for initializing Invis configurations
-
-        Args:
-            session_version: Session Version Model
-            llm: LLMInstances
-            need_upload: Do I need to bind a user-uploaded file to the code interpreter?
-            file_dir: Root directory for user uploaded files
-
-        Returns:
-            Tools List
-        """
-        # Shared with the unified runtime (F004 T022).
-        from bisheng.linsight.domain.services.tool_assembly import assemble_planned_tools
-
-        return await assemble_planned_tools(session_version, need_upload=need_upload, file_dir=file_dir)
 
     @classmethod
     def _extract_tool_ids(cls, tools: list[dict]) -> list[int]:

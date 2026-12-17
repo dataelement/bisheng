@@ -20,9 +20,10 @@ class WorkRetrievalEndpointTests(unittest.TestCase):
             login_user=SimpleNamespace(user_id=27, tenant_id=1),
             aretrieve_chunks=AsyncMock(return_value=[]),
         )
-        self.catalog = AsyncMock(return_value={91: SimpleNamespace(tool_key="bisheng_knowledge_search")})
+        self.catalog = AsyncMock(return_value=([], {91: SimpleNamespace(tool_key="bisheng_knowledge_search")}))
+        # F006: retrieval needs only use permission, so the endpoint reads the visible tool set.
         catalog_patch = patch(
-            "bisheng.dsh.domain.services.work_capabilities.WorkCapabilitiesService._tools", self.catalog
+            "bisheng.dsh.domain.services.work_capabilities.WorkCapabilitiesService._visible_tools", self.catalog
         )
         catalog_patch.start()
         self.addCleanup(catalog_patch.stop)
@@ -79,10 +80,10 @@ class WorkRetrievalEndpointTests(unittest.TestCase):
         )
 
     def test_missing_catalog_blocks_retrieval_before_accessing_documents(self):
-        self.catalog.return_value = {}
+        self.catalog.return_value = ([], {})
         response = self.client.post("/knowledge/space/retrieve", json={"query": "q", "space_ids": [7, 9]})
         self.assertEqual(response.status_code, 403)
-        self.assertIn("Enable this tool", response.json()["detail"])
+        self.assertIn("not available to your account", response.json()["detail"])
         self.service.aretrieve_chunks.assert_not_awaited()
 
     def test_permission_failure_propagates(self):

@@ -24,6 +24,7 @@ from bisheng.linsight.domain.schemas.skill_schema import (
     SkillGitHubImportRequest,
     SkillRecommendationUpdate,
     SkillStatusUpdate,
+    SkillUsageModeUpdate,
 )
 from bisheng.linsight.domain.services.skill_service import SkillService
 from bisheng.linsight.domain.services.skill_store import (
@@ -245,6 +246,15 @@ async def set_skill_auto_enabled(
 ) -> UnifiedResponseModel:
     cleared = await SkillService().set_auto_enabled(name, payload.auto_enabled)
     return resp_200({"ok": True, "recommendation_cleared": cleared})
+
+
+@router.patch("/{name}/usage-mode", summary="Set how users get an enterprise skill in workbench chat")
+async def set_skill_usage_mode(
+    name: str,
+    payload: SkillUsageModeUpdate,
+    login_user: UserPayload = Depends(UserPayload.get_tenant_admin_user),
+) -> UnifiedResponseModel:
+    return resp_200(await SkillService().set_usage_mode(name, payload.usage_mode))
 
 
 @router.delete("/{name}", summary="Delete skill (whole bundle dir)")

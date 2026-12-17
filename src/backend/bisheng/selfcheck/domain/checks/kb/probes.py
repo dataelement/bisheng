@@ -113,9 +113,9 @@ async def desktop_knowledge_search_tool(ctx):
     if ctx.bot is None:
         return Outcome("fail", "自检账号不可用, 无法判断「知识库检索」工具对普通用户是否可见")
     try:
-        await WorkCapabilitiesService(ctx.bot).ensure_tool_key_enabled("bisheng_knowledge_search")
+        await WorkCapabilitiesService(ctx.bot).ensure_tool_key_permitted("bisheng_knowledge_search")
     except HTTPException:
-        return Outcome("fail", "「工具与技能」里的「知识库检索」工具没有启用或对普通用户不可见, 桌面端无法检索知识库")
+        return Outcome("fail", "普通用户没有「知识库检索」工具的使用权限, 桌面端无法检索知识库")
     return None
 
 
