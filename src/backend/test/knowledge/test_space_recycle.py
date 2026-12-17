@@ -103,6 +103,7 @@ async def test_space_purge_removes_live_and_recycled_document_versions(monkeypat
     from functools import partial
     from unittest.mock import AsyncMock
 
+    from sqlalchemy import event
     from sqlalchemy.ext.asyncio import create_async_engine
     from sqlmodel import select
     from sqlmodel.ext.asyncio.session import AsyncSession
@@ -131,6 +132,12 @@ async def test_space_purge_removes_live_and_recycled_document_versions(monkeypat
     from bisheng.knowledge.domain.services.knowledge_space_service import KnowledgeSpaceService
 
     engine = create_async_engine("sqlite+aiosqlite://")
+    document_deletes = []
+
+    @event.listens_for(engine.sync_engine, "before_cursor_execute")
+    def capture_document_delete(conn, cursor, statement, parameters, context, executemany):
+        if statement.upper().startswith("DELETE FROM KNOWLEDGE_DOCUMENT "):
+            document_deletes.append(statement.upper())
 
     @asynccontextmanager
     async def session_factory():
@@ -168,6 +175,8 @@ async def test_space_purge_removes_live_and_recycled_document_versions(monkeypat
                                                      version_no=1, is_primary=True))
 
         await worker._purge_space(1, space, 1)
+        # DM8 cannot bind multiple deleted IDs to a scalar RETURNING INTO parameter.
+        assert document_deletes and all("RETURNING" not in sql for sql in document_deletes)
 
         async with session_factory() as session:
             for model in (KnowledgeFile, KnowledgeDocument, KnowledgeDocumentVersion):
