@@ -1,7 +1,7 @@
 import { act, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ChannelRole, getChannelDetailApi, type Channel, type ChannelDetailResponse } from "~/api/channels";
-import { FollowedChannelCard } from "./FollowedChannelCard";
+import { ChannelInfoCard } from "./ChannelInfoCard";
 
 jest.mock("~/api/channels", () => ({ ChannelRole: { MEMBER: "member" }, getChannelDetailApi: jest.fn() }));
 jest.mock("p-limit", () => () => (work: () => Promise<unknown>) => work());
@@ -24,11 +24,11 @@ afterEach(() => {
     window.IntersectionObserver = originalObserver;
 });
 
-function renderCard(overrides: Partial<Channel>) {
+function renderCard(overrides: Partial<Channel>, fallbackCreator?: { name: string; avatar: string }) {
     const client = new QueryClient({ defaultOptions: { queries: { cacheTime: 0 } } });
     return render(
         <QueryClientProvider client={client}>
-            <FollowedChannelCard channel={{ ...channel, ...overrides }} onSelect={jest.fn()} />
+            <ChannelInfoCard channel={{ ...channel, ...overrides }} onSelect={jest.fn()} fallbackCreator={fallbackCreator} />
         </QueryClientProvider>,
     );
 }
@@ -46,6 +46,13 @@ it("does not request details when the updated list reports no source previews", 
     renderCard({ creator: "List author", sourcePreviews: [] });
     expect(screen.queryByAltText("News source")).not.toBeInTheDocument();
     expect(getChannelDetailApi).not.toHaveBeenCalled();
+});
+
+it("falls back to the given creator when the list and detail omit it", async () => {
+    jest.mocked(getChannelDetailApi).mockResolvedValue({ creator_name: "Unknown" } as ChannelDetailResponse);
+    renderCard({ creator: "", sourcePreviews: [] }, { name: "Own channel owner", avatar: "/owner.png" });
+    expect(await screen.findByText("Own channel owner")).toBeVisible();
+    expect(screen.getByAltText("Own channel owner")).toHaveAttribute("src", "/owner.png");
 });
 
 it.each([

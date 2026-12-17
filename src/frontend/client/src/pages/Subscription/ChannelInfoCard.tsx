@@ -11,12 +11,15 @@ import { ChannelHomeCreator } from "./ChannelHomeCreator";
 
 import { useChannelCardDetail } from "./hooks/useChannelCardDetail";
 
-interface FollowedChannelCardProps {
+interface ChannelInfoCardProps {
     channel: Channel;
     onSelect: (channel: Channel) => void;
+    className?: string;
+    /** Used only when the list and detail responses both omit the creator. */
+    fallbackCreator?: { name?: string | null; avatar?: string | null };
 }
 
-export function FollowedChannelCard({ channel, onSelect }: FollowedChannelCardProps) {
+export function ChannelInfoCard({ channel, onSelect, className, fallbackCreator }: ChannelInfoCardProps) {
     const localize = useLocalize();
     const titleId = useId();
     const creator = channel.creator?.trim();
@@ -33,14 +36,14 @@ export function FollowedChannelCard({ channel, onSelect }: FollowedChannelCardPr
             source_icon: source.source_icon || source.icon,
         }));
     const detailCreator = detail?.creator_name?.trim();
-    const creatorName = creator || (detailCreator === "Unknown" ? undefined : detailCreator);
+    const creatorName = creator || (detailCreator === "Unknown" ? undefined : detailCreator) || fallbackCreator?.name?.trim();
     const creatorAvatar = channel.creatorAvatar || (
         detail?.creator_avatar ? resolveUserAvatarUrl(detail.creator_avatar, __APP_ENV__.BASE_URL) : undefined
-    );
+    ) || fallbackCreator?.avatar;
 
     return (
         <ChannelFlatCard channelId={channel.id} tooltip={channel.name} titleId={titleId} articleRef={cardRef}
-            onOpen={() => onSelect(channel)}>
+            className={className} onOpen={() => onSelect(channel)}>
             <div className="flex min-h-6 min-w-0 items-center gap-2">
                 <h3 id={titleId} className="min-w-0 flex-1 truncate text-body font-medium text-text-1">{channel.name}</h3>
                 {channel.unreadCount > 0 ? <Badge count={channel.unreadCount} className="shrink-0" /> : null}
