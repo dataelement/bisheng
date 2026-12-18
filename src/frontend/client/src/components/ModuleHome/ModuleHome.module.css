@@ -58,16 +58,11 @@
 
 :global(html[data-bisheng-surface='desktop']) .frame .toolbar {
   margin-top: 16px;
-  margin-bottom: 0;
 }
 
 :global(html[data-bisheng-surface='desktop']) .frame .intro {
   margin-top: 4px;
   margin-bottom: 0;
-}
-
-:global(html[data-bisheng-surface='desktop']) .frame .body {
-  padding-top: 32px;
 }
 
 :global(html[data-bisheng-surface='desktop']) .frame .body > .column {

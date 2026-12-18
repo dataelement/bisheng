@@ -109,9 +109,12 @@ export function ChannelHomePage({
                     isMobile ? "px-4 pb-[calc(env(safe-area-inset-bottom,0px)+12px)]" : "pb-3",
                 )}>
                     <SetupGuideBanner url={bsConfig?.subscription?.setup_guide_url} />
-                    {sections.map((section) => (
+                    {sections.map((section, index) => (
                         <section key={section.key} className="flex flex-col gap-3">
-                            <header className="flex min-w-0 items-center justify-between gap-2">
+                            <header className={cn(
+                                "flex min-w-0 items-center justify-between gap-2",
+                                index === 0 && styles.firstSectionHeader,
+                            )}>
                                 <h2 className="flex min-w-0 items-center gap-2 text-body font-medium text-text-2/[0.85]">
                                     <section.icon aria-hidden className="size-4 shrink-0" />
                                     <span className="truncate">{section.title}</span>
