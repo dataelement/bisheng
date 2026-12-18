@@ -801,6 +801,19 @@
     "noResult": "No result"
   },
   "chatConfig": {
+    "welcomeExamples": {
+      "title": "Examples",
+      "hint": "Shown under \"Start with an example\" on the workbench home page, 4 at a time. Clicking one fills the input box with its prompt. Once you change the list, users in every language see the text you enter.",
+      "empty": "No examples. This section is hidden on the home page.",
+      "add": "Add example",
+      "edit": "Edit example",
+      "restore": "Restore defaults",
+      "restoreConfirm": "The current list will be replaced with the built-in examples. This takes effect after you save.",
+      "name": "Name",
+      "prompt": "Prompt",
+      "deepResearch": "Use deep research",
+      "drag": "Drag to reorder"
+    },
     "confirmDelete": "Confirm Delete",
     "uploadFile": "Please upload file",
     "exampleFile": "Example File",

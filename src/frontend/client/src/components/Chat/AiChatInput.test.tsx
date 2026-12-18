@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { createRef } from 'react';
 import AiChatInput from './AiChatInput';
 import type { ApplyChatWelcomeExample } from './ChatWelcomeExamples';
-import catalog from './chatWelcomeExamples.json';
+import { getDefaultWelcomeExamples } from '@bisheng/chat/welcome-examples';
 import { readComposerDocument } from './Input/ComposerEditor';
 
 // jsdom has no layout observer; behavior tests use deterministic geometry.
@@ -198,8 +198,8 @@ test('switching welcome examples replaces all text and preserves inline resource
     return command !== 'insertHTML';
   });
   document.execCommand = nativeEdit;
-  const researchExample = catalog.examples.find(example => example.deepResearch)!;
-  const chatExample = { ...catalog.examples.find(example => !example.deepResearch)!, prompt: 'New <example>\nSecond line' };
+  const researchExample = getDefaultWelcomeExamples('en').find(example => example.deepResearch)!;
+  const chatExample = { ...getDefaultWelcomeExamples('en').find(example => !example.deepResearch)!, prompt: 'New <example>\nSecond line' };
   const expectCaretAtEnd = () => {
     const selection = document.getSelection()!;
     expect(editor).toHaveFocus();
@@ -244,7 +244,7 @@ test('a welcome example preserves the draft with attachments when asked to exit 
   const welcomeExampleRef = createRef<ApplyChatWelcomeExample>();
   render(<AiChatInput {...input} welcomeExampleRef={welcomeExampleRef} value="Task draft" />);
   fireEvent.click(screen.getByRole('button', { name: 'upload' }));
-  const chatExample = catalog.examples.find(example => !example.deepResearch)!;
+  const chatExample = getDefaultWelcomeExamples('en').find(example => !example.deepResearch)!;
   expect(welcomeExampleRef.current!(chatExample)).toBe('keepAttachments');
   expect(readComposerDocument(screen.getByRole('textbox')).text).toBe('Task draft');
   expect(screen.getByTestId('attachments')).toHaveTextContent('notes.txt');

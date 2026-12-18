@@ -69,9 +69,10 @@ export function ChatLanding({ model, composerConfigNotice }: ChatLandingProps) {
         </div>
         <div className="dsh-chat-welcome-tail min-w-0">
           {isNew && !shareToken && <div ref={setRecommendationSlot} />}
-          {!shareToken && !attachmentAsk && (
+          {bsConfig && !shareToken && !attachmentAsk && (
             <ChatWelcomeExamples
               key={composerIdentity}
+              settings={bsConfig.welcomeExamples}
               onSelect={(example) => {
                 const applyExample = applyExampleRef.current;
                 return applyExample ? applyExample(example) : 'unavailable';

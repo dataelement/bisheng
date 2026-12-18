@@ -3104,18 +3104,6 @@
       "keepAttachments": "This draft contains attachments. Turn off deep research manually after reviewing them.",
       "next": "Try another set",
       "researchUnavailable": "Deep research is unavailable for this account.",
-      "titles": {
-        "confirm-event": "Draft an event confirmation email",
-        "ai-brief": "Catch up on AI news",
-        "enterprise-agents": "Research enterprise AI agents",
-        "headphones": "Compare noise-canceling headphones",
-        "commercial-space": "Research commercial space revenue",
-        "booking-scope": "Scope an appointment tracker",
-        "support-feedback": "Organize customer feedback",
-        "team-event": "Compare team event options",
-        "museum-collections": "Compare digital museum collections",
-        "urban-cooling": "Research urban cooling measures"
-      },
       "unavailable": "The prompt could not be added. Make sure the composer is editable and try again."
     },
     "toolsEmpty": "Turn on tools on the Tools & skills page to select them here"
