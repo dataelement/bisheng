@@ -49,6 +49,7 @@ import json
 import os
 import sys
 import traceback
+from contextlib import nullcontext
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -376,12 +377,15 @@ def _verification_problems(catalog, target_checksum: str) -> list[str]:
 
 
 async def _catalog_problems(target_checksum: str) -> list[str]:
-    try:
-        with bypass_tenant_filter():
-            catalog = await SqlPermissionControlState().current_catalog()
-        return _verification_problems(catalog, target_checksum)
-    except PermissionPublishNotReadyError as exc:
-        return [f"CURRENT Catalog fails the startup check: {exc}"]
+    with bypass_tenant_filter():
+        async with get_async_db_session() as session:
+            # Handle read-only findings before the session logs them as transaction failures.
+            state = SqlPermissionControlState(session_factory=lambda: nullcontext(session))
+            try:
+                catalog = await state.current_catalog()
+            except PermissionPublishNotReadyError as exc:
+                return [f"CURRENT Catalog fails the startup check: {exc}"]
+    return _verification_problems(catalog, target_checksum)
 
 
 async def _verify(*, live_settings: Any = settings) -> int:
@@ -566,7 +570,14 @@ async def execute(args: argparse.Namespace, *, live_settings: Any = settings) ->
         if not args.apply:
             if args.audit_department_context:
                 await _assert_no_persisted_department_context(source_client)
-            print("[dry-run] no SQL, OpenFGA, or Catalog mutations were requested")
+            if current.model_checksum != target_checksum:
+                print(
+                    "[dry-run] 需要切换 Catalog 以匹配目标权限模型。"
+                    "跨版本升级时可能出现校验差异。请核对 catalog_problems 和 store_id。"
+                )
+            elif report.needs_catalog_cutover:
+                print("[dry-run] 权限模型已匹配。当前 Catalog 未通过检查。请先排查 catalog_problems。")
+            print("[dry-run] 预览完成。本次未执行发布或修改 SQL、OpenFGA 和 Catalog。")
             return EXIT_OK
 
         _require(args.confirm_store_id == current.store_id, "--confirm-store-id does not match the discovered Store")
