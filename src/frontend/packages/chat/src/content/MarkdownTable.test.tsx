@@ -45,6 +45,39 @@ it('leaves citation badges and placeholders out of both formats', async () => {
   expect(written['text/html']).toContain('sky is blue');
 });
 
+it.each([
+  ['a formula', '| F |\n| - |\n| \\(x+1\\) |'],
+  ['dollar amounts', '| Price |\n| - |\n| $5 and $10 |'],
+  ['an escaped pipe', '| A | B |\n| - | - |\n| a \\| b | `c` |'],
+  ['a table that is still streaming', '| A | B |\n| - | - |\n| 1'],
+])('copies %s exactly as the answer wrote it', async (_name, table) => {
+  const written = captureClipboard();
+  const before = 'Sum \\(a\\) costs $5\ue200knowledgesearch_file:1\ue202\n\n\\[\ny\n\\]\n\n';
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} unobserve() {} });
+  render(<ChatMarkdown services={services()} content={before + table} />);
+  fireEvent.click(screen.getByRole('button', { name: 'shared:app_chat.copy_table' }));
+  await waitFor(() => expect(written['text/plain']).toBe(table));
+  const html = document.createElement('div'); html.innerHTML = written['text/html'];
+  expect(html.querySelectorAll('tr')).toHaveLength(2);
+  const columns = html.querySelectorAll('th').length;
+  expect(html.querySelectorAll('td')).toHaveLength(columns);
+});
+
+it('copies each of several tables from its own place, after a citation that spans lines too', async () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} unobserve() {} });
+  const written = captureClipboard();
+  const second = '| B |\n| - |\n| \\(y\\) |';
+  const { rerender } = render(<ChatMarkdown services={services()} content={`| A |\n| - |\n| \\(x\\)\ue200knowledgesearch_file:1\ue202 |\n\nThen\n\n${second}`} />);
+  const buttons = screen.getAllByRole('button', { name: 'shared:app_chat.copy_table' });
+  fireEvent.click(buttons[0]);
+  await waitFor(() => expect(written['text/plain']).toBe('| A |\n| - |\n| \\(x\\) |'));
+  fireEvent.click(buttons[1]);
+  await waitFor(() => expect(written['text/plain']).toBe(second));
+  rerender(<ChatMarkdown services={services()} content={'Bad\ue200a\n\nb\ue202\n\n| C |\n| - |\n| 3 |'} />);
+  fireEvent.click(screen.getByRole('button', { name: /copy_table|copied/ }));
+  await waitFor(() => expect(written['text/plain']).toBe('| C |\n| - |\n| 3 |'));
+});
+
 it('falls back to the Clipboard API when the copy event is unavailable', async () => {
   document.execCommand = vi.fn(() => false);
   const write = vi.fn().mockResolvedValue(undefined);
