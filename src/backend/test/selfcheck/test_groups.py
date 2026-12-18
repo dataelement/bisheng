@@ -214,10 +214,15 @@ async def test_network_entry_reads_the_browser_address(env, origin, state, words
             ),
             "联网搜索",
         ),
+        (
+            # No stored type: the search engine defaults to DeepSeek.
+            lambda e: setattr(e.readers, "web_search", [{"config": {"deepseek": {"api_key": "k"}}}]),
+            "联网搜索",
+        ),
         (lambda e: setattr(e.readers, "image", [{"openai_api_key": "k", "model": "dall-e-3"}]), "图像生成"),
         (lambda e: setattr(e.readers, "mcp", 2), "MCP"),
     ],
-    ids=["web_search_key", "web_search_searxng", "image", "mcp"],
+    ids=["web_search_key", "web_search_searxng", "web_search_default_deepseek", "image", "mcp"],
 )
 async def test_external_services_on(env, change, words):
     assert (await _detect("external_services"))["state"] == groups.OFF
