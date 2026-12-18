@@ -35,6 +35,7 @@ export const ModelSelect = ({
   options,
   onChange,
   placeholder = "",
+  testId = undefined,
 }) => {
   const { t } = useTranslation();
   const selectLabels = useSelectLabels();
@@ -42,7 +43,7 @@ export const ModelSelect = ({
   const cascaderValue = useMemo(() => toModelCascaderValue(value, options, true), [options, value]);
 
   return (
-    <div className="min-w-0">
+    <div className="min-w-0" data-testid={testId}>
       <Label className="bisheng-label inline-flex items-center">
         <span>{label}</span>
         {required && <span className="text-red-500 text-xs">*</span>}
@@ -328,6 +329,7 @@ export default function WorkbenchModel({ data, onBack }) {
           <SharedToolSettings disabled={saveload || !linsightConfig} />
           <ModelSelect
             label={t("model.assistantAutoOptimizationModel")}
+            testId="system-model-assistant-optimization"
             value={form.assistantOptimizationModelId}
             options={llmOptions}
             onChange={(value) => setForm({ ...form, assistantOptimizationModelId: value })}
