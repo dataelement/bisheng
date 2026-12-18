@@ -7690,13 +7690,13 @@
         "backend"
       ],
       "config": [
-        "各分类 extra 中的 api_key/webhook/SMTP 等（Bing: bing_subscription_key+bing_search_url）"
+        "各分类 extra 中的 api_key/webhook/SMTP 等"
       ],
       "method": "API",
       "steps": "GET /api/v1/tool?is_preset=1，对清单中客户要求启用的分类检查 extra 必填项非空；冒烟：助手挂载该工具执行一次调用",
       "expected": "必填项已配置；调用成功",
       "symptom": "工具调用报 401/鉴权失败或 15038 Tool request failed；15040 超时",
-      "evidence": "src/backend/bisheng/database/data/t_gpts_tools.json(ids 5,7-17,28-37)；src/backend/bisheng_langchain/gpts/load_tools.py:94-113；src/backend/bisheng/tool/api/tool.py:126-137",
+      "evidence": "src/backend/bisheng/database/data/t_gpts_tools.json(ids 7-17,28-37)；src/backend/bisheng_langchain/gpts/load_tools.py:94-113；src/backend/bisheng/tool/api/tool.py:126-137",
       "note": "",
       "source": "领域梳理",
       "merged": [],
