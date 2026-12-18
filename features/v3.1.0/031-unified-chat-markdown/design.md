@@ -119,7 +119,8 @@ client `Markdown.tsx` 的默认组件暂时保留，并加了 `shortcut:` 注释
 |---|---|---|---|
 | 1 | 共享样式把 `table` 设为 `display:block; overflow-x:auto`，表格自身就是滚动容器（`layout.css` 第 1 行） | 按钮放在表格里会随内容滚走 | 按钮放在外层容器上（§4.5） |
 | 2 | `ChatMarkdown` 的 `components` 中多数项是渲染时新建的箭头函数，每次重渲染都会让对应子树重新挂载 | 如果 `table` 也用内联函数，流式输出每来一个 token，表格就重新挂载一次，按钮的"已复制"状态也会被清掉 | `table` 注册稳定的 `MarkdownTable`，原文通过 context 传入 |
-| 3 | hast 位置对应的是 `transformedContent`（经过 LaTeX 预处理和引用标记转换后的文本），不是调用方传入的 `content` | 用 offset 截取 `content` 会错位 | 预处理只改行内文字、不增减行，所以按行号截取 `content`；跨行的残缺引用标记会减少行数，此时退回截取 `transformedContent` |
+| 3 | hast 位置对应的是 `transformedContent`（经过 LaTeX 预处理和引用标记转换后的文本），不是调用方传入的 `content` | 用 offset 截取 `content` 会错位 | 预处理只改行内文字、不增减行，所以按行号截取 `content`；跨行的残缺引用标记会减少行数，所以 `transformPrivateCitations` 同时返回 `lineStarts`，把渲染后的行号映射回原文 |
+| 3a | 引用块里的表格，每一行都带 `>` 前缀 | 只去掉首行前缀，粘贴后解析不出表格 | 按首行前缀里 `>` 的层数，去掉其余各行的前缀和缩进 |
 | 4 | client `Markdown.tsx` 的流式光标只是在内容后面追加一个普通空格（已用 `od -c` 确认），没有任何元素挂 `result-streaming` class | 迁移时以为要在共享包实现光标 | 删除 `showCursor`，不实现光标；`AiMessageBubble.unified.test.tsx` 中断言该属性的用例一并删除（F004 的 spec 没有光标的 AC） |
 | 5 | 深度研究和日常模式的外层容器已经带 `.bs-mkdown`，`ChatMarkdown` 内部又加一层 `.bs-mkdown.bisheng-chat-markdown`；client 的 `markdown.css` 对两层都会生效 | 可能出现字号或颜色差异 | 共享样式选择器的优先级更高（F086 §9 已验证）；本特性在报告预览和日常气泡上再做一次截图与 computed style 对比（§7） |
 | 6 | http 部署下 `navigator.clipboard` 为 `undefined` | 只用 Clipboard API 时，内网部署点了没反应 | 决策 3 |
