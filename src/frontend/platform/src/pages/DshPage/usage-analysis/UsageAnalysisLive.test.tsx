@@ -3,6 +3,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { getDshUsageAnalytics, type UsageAnalytics, type UsageAnalyticsQuery, type UsageValue } from '@/controllers/API/dshUsageAnalytics'
 import { UsageAnalysisLive } from './UsageAnalysisLive'
+import { formatUsageAmount, token } from './usagePresentation'
 import { UsageResultsTable } from './UsageVisuals'
 
 vi.mock('react-i18next', () => ({
@@ -81,6 +82,42 @@ it('shows small usage in its natural units while keeping zero distinct from unav
     expect(screen.queryByRole('button', { name: /^(review|analysis)$/i })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'rules' }))
     expect(screen.getByText('live.submissionDefinition')).toBeTruthy()
+})
+
+it('scales the token total and the daily chart independently', async () => {
+    vi.mocked(getDshUsageAnalytics).mockImplementation(async (_, query) => {
+        const result = response(query, { tokens: metric(9_274_035_000, 'tokens') })
+        result.buckets[0].metrics = { tokens: metric(825_000_000, 'tokens') }
+        return result
+    })
+    renderDashboard()
+
+    const card = within(await screen.findByRole('region', { name: 'tokens' }))
+    expect(card.getByText('9.27')).toBeTruthy()
+    expect(card.getByText('billionToken')).toBeTruthy()
+    expect(card.getByRole('img', { name: 'tokenPerDay millionToken' })).toBeTruthy()
+})
+
+it.each([
+    [10_000, '10,000', 'unitToken'],
+    [999_999, '999,999', 'unitToken'],
+    [1_000_000, '1', 'millionToken'],
+    [999_990_000, '999.99', 'millionToken'],
+    [999_994_999, '999.99', 'millionToken'],
+    [999_995_000, '<1', 'billionToken'],
+    [999_999_999, '<1', 'billionToken'],
+    [1_000_000_000, '1', 'billionToken'],
+    [1_010_000_000, '1.01', 'billionToken'],
+])('formats %i tokens at the correct magnitude', (value, amount, unit) => {
+    expect(formatUsageAmount(value, 'tokens', 'zh-Hans')).toEqual({ amount, unit })
+})
+
+it('keeps billion-scale heatmap totals compact', () => {
+    expect(token(999_999)).toBe('<1M')
+    expect(token(1_000_000)).toBe('1.00M')
+    expect(token(999_999_999)).toBe('<1B')
+    expect(token(1_000_000_000)).toBe('1.00B')
+    expect(token(9_274_035_000)).toBe('9.27B')
 })
 
 it('keeps raw units for small per-person values in department and member comparisons', () => {
