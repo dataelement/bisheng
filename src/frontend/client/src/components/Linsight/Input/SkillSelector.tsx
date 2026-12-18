@@ -114,7 +114,7 @@ export function SkillSelector({ selected, onChange, layout }: SkillSelectorProps
     const { data: rows, isFetching } = useQuery({
         queryKey: ['linsightSelectableSkills'],
         queryFn: getSelectableSkills,
-        refetchOnWindowFocus: true,
+        refetchOnWindowFocus: false,
         staleTime: 0,
         refetchOnReconnect: false,
     });

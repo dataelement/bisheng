@@ -215,7 +215,7 @@ export default function useAiChat(
     const { user } = useAuthContext();
     // F005: every configured knowledge base starts selected; show_in_composer only decides its tag.
     const knowledgeDefaults = useMemo<SelectedOrgKb[]>(() => configuredKnowledgeDefaults(bsConfig), [bsConfig]);
-    const { selectedOrgKbs: savedKnowledge, setSelectedOrgKbs, promoteSelection } = useConversationKnowledge(
+    const { selectedOrgKbs: savedKnowledge, restoredKnowledge, setSelectedOrgKbs, promoteSelection } = useConversationKnowledge(
         user?.id == null ? undefined : String(user.id), conversationId, knowledgeDefaults,
     );
 
@@ -223,8 +223,7 @@ export default function useAiChat(
         available: selectedOrgKbs,
         message: knowledgeAccessMessage,
         blocked: knowledgeAccessBlocked,
-        verifying: knowledgeAccessVerifying,
-    } = useKnowledgeSpaceAccess(savedKnowledge, `chat:${conversationId}`, !shareToken);
+    } = useKnowledgeSpaceAccess(savedKnowledge, restoredKnowledge, `chat:${conversationId}`, !shareToken);
 
     const queryClient = useQueryClient();
     const { created: cacheProjectCreated, titleChanged: cacheProjectTitle } = useProjectConversationCache();
@@ -455,7 +454,7 @@ export default function useAiChat(
             const projectDraft = captureProjectChatDraft(conversationId === "new" ? null : conversationId);
             const turnMessages = messagesRef.current;
             if (!hostDraft && knowledgeAccessBlocked) {
-                if (!knowledgeAccessVerifying && knowledgeAccessMessage) {
+                if (knowledgeAccessMessage) {
                     showToast({ message: knowledgeAccessMessage, status: "warning" });
                 }
                 return false;
@@ -674,7 +673,7 @@ export default function useAiChat(
             }
             return true;
         },
-        [shareToken, knowledgeAccessBlocked, knowledgeAccessMessage, knowledgeAccessVerifying, conversationId, activeBucketId, isStreaming, chatModel, selectedOrgKbs, setSelectedOrgKbs, bsConfig, adoptConversationId, selectedAgentTools, dailyTaskSkills, localize, showToast, queryClient, cacheProjectCreated, cacheProjectTitle, finishMediaParsing, ensureFlowLeaseId, unified.isBusy, unified.send]
+        [shareToken, knowledgeAccessBlocked, knowledgeAccessMessage, conversationId, activeBucketId, isStreaming, chatModel, selectedOrgKbs, setSelectedOrgKbs, bsConfig, adoptConversationId, selectedAgentTools, dailyTaskSkills, localize, showToast, queryClient, cacheProjectCreated, cacheProjectTitle, finishMediaParsing, ensureFlowLeaseId, unified.isBusy, unified.send]
     );
 
     // --- Stop generating ---
@@ -747,7 +746,6 @@ export default function useAiChat(
 
         selectedOrgKbs,
         knowledgeAccessMessage,
-        knowledgeAccessVerifying,
         setSelectedOrgKbs,
 
         // Actions

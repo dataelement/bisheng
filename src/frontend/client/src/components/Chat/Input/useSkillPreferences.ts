@@ -30,7 +30,7 @@ export function useSkillPreferences(
   const userId = user?.id === undefined ? undefined : String(user.id);
   const catalog = useQuery({
     queryKey: SELECTABLE_SKILLS_KEY, queryFn: getSelectableSkills,
-    enabled, refetchOnWindowFocus: true, staleTime: 0, retry: false,
+    enabled, refetchOnWindowFocus: false, staleTime: 0, retry: false,
   });
   const hydratedUser = useRef<string>();
   const restoring = useRef<TaskModeSkill[]>();

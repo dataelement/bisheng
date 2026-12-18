@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
-import { useConversationKnowledge } from './useConversationKnowledge';
+import { RESTORED_KNOWLEDGE, useConversationKnowledge } from './useConversationKnowledge';
 
 const k1 = [{ id: '101', name: 'K1', type: 'space' }];
 const k2 = [{ id: '202', name: 'K2', type: 'space' }];
@@ -17,7 +17,8 @@ it('isolates accounts and restores saved selections across remounts', () => {
   rerender({ user: 'u1' });
   expect(result.current.selectedOrgKbs).toEqual(k1);
   unmount();
-  expect(renderHook(() => useConversationKnowledge('u2', 'c1')).result.current.selectedOrgKbs).toEqual(k2);
+  const restored = renderHook(() => useConversationKnowledge('u2', 'c1')).result.current.selectedOrgKbs;
+  expect(restored).toEqual([{ ...k2[0], [RESTORED_KNOWLEDGE]: 'bs-conversation:u2:knowledge:c1' }]);
 });
 
 it('applies defaults to new chats and preserves explicit clears', () => {
@@ -39,7 +40,20 @@ it('keeps a newer draft when a previous first turn receives its server id', () =
   act(() => chat.result.current.setSelectedOrgKbs(k2));
   act(() => chat.result.current.promoteSelection('new', 'c1', snapshot));
   expect(chat.result.current.selectedOrgKbs).toEqual(k2);
-  expect(renderHook(() => useConversationKnowledge('u1', 'c1')).result.current.selectedOrgKbs).toEqual(k1);
+  expect(JSON.parse(localStorage.getItem('bs-conversation:u1:knowledge:c1')!)).toEqual(k1);
+});
+
+it('clears a restored draft when its selection is promoted to the new conversation', () => {
+  localStorage.setItem('bs-conversation:u1:knowledge:new:chat', JSON.stringify(k1));
+  const chat = renderHook(({ cid }) => useConversationKnowledge('u1', cid, defaults), {
+    initialProps: { cid: 'new' },
+  });
+  const snapshot = chat.result.current.selectedOrgKbs;
+  act(() => chat.result.current.promoteSelection('new', 'c1', snapshot));
+  expect(chat.result.current.selectedOrgKbs).toEqual(defaults);
+  chat.rerender({ cid: 'c1' });
+  expect(chat.result.current.selectedOrgKbs).toEqual(snapshot);
+  expect(chat.result.current.restoredKnowledge).toEqual([]);
 });
 
 it('binds retained callbacks to their original conversation', () => {
@@ -69,7 +83,8 @@ it('reads a saved legacy organization selection as knowledge spaces, one per id'
     ...k1,
   ]));
   const chat = renderHook(() => useConversationKnowledge('u1', 'c1'));
-  expect(chat.result.current.selectedOrgKbs).toEqual([{ id: '303', name: 'Legacy', type: 'space' }, ...k1]);
+  expect(chat.result.current.selectedOrgKbs.map(({ id, name, type }) => ({ id, name, type })))
+    .toEqual([{ id: '303', name: 'Legacy', type: 'space' }, ...k1]);
 });
 
 it('retains mounted selections when persistent storage is unavailable', () => {
