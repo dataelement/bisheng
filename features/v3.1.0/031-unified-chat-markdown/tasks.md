@@ -19,7 +19,7 @@
 
 ## 自检影响
 
-- `feat/3.1.0` 上没有自检清单（`docs/deploy-checklist/` 随 v3.2.0-beta1 F001 引入），本分支无法运行。合入 `feat/3.2.0-beta1` 后在那边运行 `validate.py --affected` 并把结果补在这里。本特性只改前端展示，不改接口、表、配置。
+- `feat/3.1.0` 上没有自检清单（`docs/deploy-checklist/` 随 v3.2.0-beta1 F001 引入）。2026-12-18 合入 `feat/3.2.0-beta1`（ad50c680fc）后，在那边运行 `git diff --name-only HEAD^1 HEAD | python3 docs/deploy-checklist/validate.py --affected`，结果为空；`checks.json`、`e2e.json` 中也没有依赖前端 Markdown 渲染的检查项。无需修改自检。
 
 ---
 
@@ -97,6 +97,8 @@
 | 未验证 | 真实后端下的日常模式、深度研究、助手、工作流对话；Excel/飞书表格中的粘贴效果；真机触屏；http 非 localhost 地址（复制走 copy 事件，不依赖 Clipboard API，与 localhost 同一路径） |
 
 ---
+
+合入 `feat/3.2.0-beta1` 后复验（ad50c680fc）：`packages/chat` vitest 145 个用例通过；client jest 967 个用例中 959 个通过，失败的只有 `importFailureContract.test.tsx`（同上，与本特性无关）；client、platform 生产构建成功。client `tsc-strict` 报 2 个错误，都在 beta1 已有、本次未改动的 `AiChatInput.test.tsx`。
 
 ## 实际偏差记录
 
