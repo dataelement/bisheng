@@ -157,7 +157,7 @@ client `Markdown.tsx` 的默认组件暂时保留，并加了 `shortcut:` 注释
 ## 7. 测试与可观测
 
 - **共享包单测（vitest，`packages/chat`）**：`MarkdownTable` 渲染容器和按钮；点击后写入的 HTML 和纯文本内容正确；同一回答中的两张表格各复制各的；引用标记被去掉；`finePointer=false` 时按钮常驻；`renderImage`、`onOpenSourcePreview` 被调用且优先级正确。
-- **client 单测（jest）**：四个调用方的现有测试改为断言新的属性；`ArtifactLinkAnchor` 的"未生成"分支保留原测试。
+- **client 单测（jest）**：调用方的现有测试改为 mock `ClientChatMarkdown`；`DeliverableLink.test.tsx` 覆盖产物链接的三个分支（匹配、未生成、交给默认链接）。迁移前没有这部分的测试。
 - **类型和构建**：client、platform、`packages/chat` 的 `tsc-strict` 和生产构建。
 - **浏览器验证**：在本地 client（`cd src/frontend/client && npm run dev`，打开 `http://localhost:4001/workspace/c/` 和 `/workspace/linsight/`，后端连测试环境；测试环境地址记在主检出的本地文件 `.claude/docs/dev-environments.md`，不入库） 打开日常模式回答、深度研究报告预览、助手对话，分别在迁移前后比较截图，并比较 h1、h3、表格、代码块的 computed style。在 http 地址下验证表格复制，把结果粘贴进 Excel（或飞书表格）和纯文本编辑器各一次，并检查触屏模拟下按钮常驻。
 
