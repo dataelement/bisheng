@@ -166,7 +166,7 @@ class TagService:
         return [
             tag
             for tag in tags
-            if tag.business_type == TagBusinessTypeEnum.APPLICATION
+            if tag.business_type in TagBusinessTypeEnum.APPLICATION.storage_values
             and tag.business_id == TagBusinessTypeEnum.APPLICATION.value
         ]
 

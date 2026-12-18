@@ -273,6 +273,30 @@ async def test_home_tag_updates_never_change_another_tenants_choices(workspace):
     assert [row["id"] for row in success(await workspace.client.get("/api/v1/tag/home"))] == [70]
 
 
+async def test_home_tags_accept_legacy_application_type_only_in_current_tenant(workspace):
+    workspace.user.tenant_id = 60
+    with bypass_tenant_filter():
+        for tenant in (60, 70):
+            TagDao.insert_tag(
+                Tag(
+                    id=tenant + 1,
+                    tenant_id=tenant,
+                    name=f"old-{tenant}",
+                    business_type="APPLICATION",
+                    business_id="application",
+                )
+            )
+    client = workspace.client
+    url = "/api/v1/tag/home"
+    success(await client.post(url, json={"tag_ids": [61, 60]}))
+    assert (await client.post(url, json={"tag_ids": [71]})).json()["status_code"] == TagNotExistError.Code
+    assert [tag["id"] for tag in success(await client.get(url))] == [61, 60]
+    result = success(await client.get("/api/v1/tag", params={"keyword": "old-"}))
+    assert result["total"] == 1
+    assert [tag["id"] for tag in result["data"]] == [61]
+    assert success(await client.put("/api/v1/tag", json={"tag_id": 61, "name": "updated"}))["name"] == "updated"
+
+
 async def test_home_tags_require_current_admin_and_local_application_tags(workspace):
     client = workspace.client
     url = "/api/v1/tag/home"

@@ -16,6 +16,11 @@ class TagBusinessTypeEnum(StrEnum):
     APPLICATION = "application"
     KNOWLEDGE = "knowledge"
 
+    @property
+    def storage_values(self) -> tuple[str, ...]:
+        # Legacy application tags stored the enum name instead of its value.
+        return (self.value, self.name) if self is TagBusinessTypeEnum.APPLICATION else (self.value,)
+
 
 class TagBase(SQLModelSerializable):
     """
@@ -94,7 +99,7 @@ class TagDao(Tag):
             statement = statement.where(Tag.name.like(f"%{keyword}%"))
         if page and limit:
             statement = statement.offset((page - 1) * limit).limit(limit)
-        statement = statement.where(Tag.business_type == business_type, Tag.business_id == business_id)
+        statement = statement.where(col(Tag.business_type).in_(business_type.storage_values), Tag.business_id == business_id)
 
         with get_sync_db_session() as session:
             return session.exec(statement).all()
@@ -105,7 +110,7 @@ class TagDao(Tag):
         statement = select(func.count(Tag.id))
         if keyword:
             statement = statement.where(Tag.name.like(f"%{keyword}%"))
-        statement = statement.where(Tag.business_type == business_type, Tag.business_id == business_id)
+        statement = statement.where(col(Tag.business_type).in_(business_type.storage_values), Tag.business_id == business_id)
         with get_sync_db_session() as session:
             return session.scalar(statement)
 
@@ -190,7 +195,7 @@ class TagDao(Tag):
     @classmethod
     def _get_application_tag(cls, condition) -> Tag | None:
         statement = select(Tag).where(
-            Tag.business_type == TagBusinessTypeEnum.APPLICATION,
+            col(Tag.business_type).in_(TagBusinessTypeEnum.APPLICATION.storage_values),
             Tag.business_id == TagBusinessTypeEnum.APPLICATION.value,
             condition,
         )
