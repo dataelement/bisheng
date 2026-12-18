@@ -17,6 +17,11 @@ export type PrivacySettings = {
 };
 export type PrivacyProfile = { rules: PrivacySettings; exemptions: Record<string, string> };
 export type PrivacyAudit = {
+  user_name?: string | null;
+  tenant_name?: string | null;
+  app_name?: string | null;
+  model_name?: string | null;
+
   request_id: string;
   scene: string;
   model_id: number;
@@ -43,7 +48,7 @@ export async function previewPrivacy(rules: PrivacySettings, text: string, add_e
   return await request.post(`${path}/preview`, { rules, text, add_exemptions, remove_exemptions }, { silent: true, signal });
 }
 
-export type AuditFilters = { days: number; action?: string; scene?: string; start?: string; end?: string; user_id?: string };
+export type AuditFilters = { days: number; action?: string; scene?: string; start?: string; end?: string; keyword?: string };
 export type PrivacyReport = { items: PrivacyAudit[]; counts: Record<string, number>; types: Record<string, number> };
 
 export async function getPrivacyAudit(filters: AuditFilters, offset = 0): Promise<PrivacyReport> {

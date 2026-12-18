@@ -1,6 +1,7 @@
-import { Button, Input, Select } from "@bisheng/ui";
+import { Button, DatePicker, type DatePickerError, Input, Select } from "@bisheng/ui";
 import { useContext, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useDatePickerLocale } from "@/hooks/useDatePickerLocale";
 import { useSelectLabels } from "@/components/bs-comp/formFields/useSelectLabels";
 import { locationContext } from "@/contexts/locationContext";
 import { getPrivacyAudit, type AuditFilters, type PrivacyAudit, type PrivacyReport } from "@/controllers/API/privacyRedaction";
@@ -28,7 +29,8 @@ export function PrivacyAuditPanel() {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [detail, setDetail] = useState<PrivacyAudit>();
-  const [showDates, setShowDates] = useState(false);
+  const dateLocale = useDatePickerLocale();
+  const [dateError, setDateError] = useState<DatePickerError | null>(null);
   useEffect(() => {
     let current = true;
     setLoading(true);
@@ -80,6 +82,7 @@ export function PrivacyAuditPanel() {
     </div>
     <form className="flex flex-wrap items-center gap-2" onSubmit={event => {
       event.preventDefault();
+      if (dateError) return;
       setQuery({ filters: draft, offset: 0 });
     }}>
       <Select {...labels} className="w-32 max-w-full" aria-label={t("privacy.auditTab")} value={String(draft.days)}
@@ -91,19 +94,23 @@ export function PrivacyAuditPanel() {
           options={[all, ...(key === "scene" ? scenes : ["mask", "warn", "block"])].map(value => ({ value, label: t(`privacy.${value}`) }))}
           onChange={value => setDraft({ ...draft, [key]: value === all ? undefined : String(value) })} />;
       })}
-      <Input className="w-36 max-w-full" type="number" min={1} aria-label={t("privacy.user")} placeholder={t("privacy.user")}
-        value={draft.user_id ?? ""} onChange={event => setDraft({ ...draft, user_id: event.target.value || undefined })} />
-      <Button type="button" variant="outlined" color="default" aria-expanded={showDates} aria-controls="privacy-audit-dates"
-        onClick={() => setShowDates(!showDates)}>
-        {t("privacy.customDates")}{!showDates && (draft.start || draft.end) ? ` · ${draft.start ?? "—"} – ${draft.end ?? "—"}` : ""}
-      </Button>
-      <div id="privacy-audit-dates" className={showDates ? "flex max-w-full flex-wrap gap-2" : "hidden"}>
-        {(["start", "end"] as const).map(key => <Input key={key} type="date" className="w-36 max-w-full"
-          min={key === "end" ? draft.start || earliest : earliest} max={key === "start" ? draft.end || today : today}
-          aria-label={t(`privacy.${key}`)} value={draft[key] ?? ""}
-          onChange={event => setDraft({ ...draft, [key]: event.target.value || undefined })} />)}
-      </div>
-      <Button type="submit" disabled={loading}>{t("privacy.filter")}</Button>
+      <Input className="w-44 max-w-full" maxLength={255} aria-label={t("privacy.search")} placeholder={t("privacy.search")}
+        value={draft.keyword ?? ""} onChange={event => setDraft({ ...draft, keyword: event.target.value || undefined })} />
+      <DatePicker
+        key={draft.days}
+        aria-label={t("privacy.customDates")}
+        mode="range"
+        allowOpenRange
+        allowClear
+        className="w-72 max-w-full"
+        locale={dateLocale}
+        minDate={earliest}
+        maxDate={today}
+        value={draft.start || draft.end ? [draft.start ?? null, draft.end ?? null] : null}
+        onChange={range => setDraft({ ...draft, start: range?.[0] ?? undefined, end: range?.[1] ?? undefined })}
+        onValidationChange={setDateError}
+      />
+      <Button type="submit" disabled={loading || !!dateError}>{t("privacy.filter")}</Button>
     </form>
     <div className="overflow-x-auto">
       <table className="w-full min-w-[830px] text-sm">
@@ -120,13 +127,13 @@ export function PrivacyAuditPanel() {
                 aria-label={`${t("privacy.requestDetail")} · ${entry.request_id}`} onClick={event => {
                   event.stopPropagation();
                   setDetail(entry);
-                }}>{auditTime(entry.create_time)}</button>
+                }}>{auditTime(entry.create_time).replace(/^\d{4}-/, "")}</button>
             </td>
-            <td className={cell}>{entry.user_id ?? "—"}</td>
-            {showTenant && <td className={cell}>{entry.tenant_id ?? "—"}</td>}
+            <td className={cell}>{entry.user_name || "—"}</td>
+            {showTenant && <td className={cell}>{entry.tenant_name || "—"}</td>}
             <td className={`${cell} whitespace-nowrap`}>{t(`privacy.${entry.scene || "model"}`, { defaultValue: entry.scene || t("privacy.model") })}</td>
-            <td className={`${cell} max-w-40 break-all`}>{entry.app_id || "—"}</td>
-            <td className={cell}>{entry.model_id ?? "—"}</td>
+            <td className={`${cell} max-w-40 break-all`}>{entry.app_name || "—"}</td>
+            <td className={cell}>{entry.model_name || "—"}</td>
             <td className={`${cell} max-w-80 break-words`}>{auditHits(entry)}</td>
             <td className={cell}><AuditActions entry={entry} /></td>
           </tr>)}

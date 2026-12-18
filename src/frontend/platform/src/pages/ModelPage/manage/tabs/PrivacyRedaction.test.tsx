@@ -8,7 +8,6 @@ vi.mock("@/controllers/API/privacyRedaction", () => ({
   previewPrivacy: vi.fn(),
   savePrivacySettings: vi.fn(),
 }));
-vi.mock("@/pages/LogPage/PrivacyAuditPanel", () => ({ PrivacyAuditPanel: () => <div>audit</div> }));
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
 
 it("edits a rule in the drawer, previews unsaved changes, and persists only on page save", async () => {

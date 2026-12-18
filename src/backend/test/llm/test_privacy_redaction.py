@@ -532,3 +532,65 @@ async def test_privacy_failure_stops_before_provider_and_keeps_business_code(mon
     payload = FailureContextAdapter.public_payload({"error_code": event.error_code}, exc=caught.value)
     assert payload["error_code"] == 10815
     assert "failure_info" not in payload
+
+
+async def test_privacy_audit_display_names_and_search_are_tenant_scoped(monkeypatch):
+    from sqlalchemy.ext.asyncio import create_async_engine
+    from sqlmodel.ext.asyncio.session import AsyncSession
+
+    from bisheng.core.context.tenant import tenant_execution_scope
+    from bisheng.database.models.org_snapshot import AuditDeptScope
+    from bisheng.llm.domain.repositories import privacy_audit as audit
+
+    engine = create_async_engine("sqlite+aiosqlite://")
+    monkeypatch.setattr(audit, "get_async_db_session", lambda: AsyncSession(engine))
+
+    async def search(keyword=None):
+        return await audit.list_privacy_audit(3, scope=AuditDeptScope(), offset=0, limit=10, keyword=keyword)
+
+    try:
+        async with engine.begin() as conn:
+            await conn.run_sync(audit.PrivacyRedactionAudit.__table__.create)
+            for table, columns, values in [
+                ("tenant", "id, tenant_name", "(3, '总部')"),
+                ("user", "user_id, user_name", "(7, '小张'), (8, '外部用户')"),
+                ("user_tenant", "tenant_id, user_id, status", "(3, 7, 'active'), (4, 8, 'active')"),
+                ("flow", "tenant_id, id, name", "(3, 'wf', '合同审核'), (4, 'other', '外部应用')"),
+                ("assistant", "tenant_id, id, name", "(3, 'bot', '报销助手')"),
+                (
+                    "llm_model",
+                    "tenant_id, id, name, model_name",
+                    "(3, 5, '推理模型', 'raw'), (4, 6, '外部模型', 'raw')",
+                ),
+            ]:
+                await conn.exec_driver_sql(f"CREATE TABLE {table} ({columns})")
+                await conn.exec_driver_sql(f"INSERT INTO {table} VALUES {values}")
+            await conn.execute(
+                audit.PrivacyRedactionAudit.__table__.insert(),
+                [
+                    {
+                        "request_id": app,
+                        "app_id": app,
+                        "tenant_id": 3,
+                        "user_id": user,
+                        "model_id": model,
+                        "sent": True,
+                        "hits": [],
+                    }
+                    for app, user, model in [("wf", 7, 5), ("bot", 7, 5), ("other", 8, 6), ("linsight", 7, 5)]
+                ],
+            )
+        with tenant_execution_scope(3):
+            rows = {row["app_id"]: row for row in (await search())["items"]}
+            assert rows["wf"]["user_name"] == "小张"
+            assert rows["wf"]["tenant_name"] == "总部"
+            assert rows["wf"]["app_name"] == "合同审核"
+            assert rows["wf"]["model_name"] == "推理模型"
+            assert rows["bot"]["app_name"] == "报销助手"
+            assert rows["linsight"]["app_name"] is None
+            assert all(rows["other"][key] is None for key in ("user_name", "app_name", "model_name"))
+            assert (await search("小张"))["counts"]["total"] == 3
+            assert (await search("报销"))["items"][0]["app_id"] == "bot"
+            assert not (await search("外部"))["items"]
+    finally:
+        await engine.dispose()
