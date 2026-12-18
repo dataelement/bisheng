@@ -1189,7 +1189,7 @@ async def _agent_initialize_chat(
         conversation_id = uuid4().hex
         new_session = MessageSession(
             chat_id=conversation_id,
-            name="New Chat",
+            name="",  # empty = title pending
             flow_type=FlowType.WORKSTATION.value,
             user_id=login_user.user_id,
         )
