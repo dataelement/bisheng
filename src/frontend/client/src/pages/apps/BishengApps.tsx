@@ -118,12 +118,9 @@ export function BishengApps() {
                 {/* Wide layouts show this intro beside the page title (AppCenter header);
                     the narrow shell owns the title, so the line stays above the tabs. */}
                 {isMobileLayout ? <AppCenterIntro className="text-body-sm" /> : null}
-                {/* Tabs yield width to the expanding search and scroll instead of pushing it out.
-                    The refresh feedback shares this toolbar slot: inside the list it either
-                    covered the first row or, with a row of its own, shifted every card. */}
-                <div className={cn('flex min-w-0 items-center gap-2', isMobileLayout ? 'shrink-0' : 'flex-1')}>
+                {/* Tabs yield width to the expanding search and scroll instead of pushing it out. */}
+                <div className={cn('min-w-0', isMobileLayout ? 'shrink-0' : 'flex-1')}>
                     <AppTypeTabs className="dsh-home-tabs" value={typeFilter} onChange={setTypeFilter} counts={typeCounts} />
-                    {refreshing && <ListRefresh label={localize('com_list_loading')} />}
                 </div>
                 <div className="min-w-0 shrink-0">
                     <AppSearchBar query={searchQuery} onSearch={setSearchQuery} />
@@ -167,14 +164,20 @@ export function BishengApps() {
                                     />
                                 ))}
                             </div>
+                            {/* The status row is always mounted, so a refresh reports itself
+                                here without moving a single card. */}
                             <div ref={loadMoreSentinelRef} className="flex h-12 w-full items-center justify-center text-[12px] text-text-4">
-                                {loadingMore
-                                    ? localize('com_list_loading_more')
-                                    : loadMoreError
-                                        ? localize('com_list_load_failed')
-                                        : !hasMore
-                                            ? localize('com_list_all_loaded')
-                                            : ''}
+                                {refreshing ? (
+                                    <ListRefresh label={localize('com_list_loading')} />
+                                ) : loadingMore ? (
+                                    <ListRefresh label={localize('com_list_loading_more')} delay={false} />
+                                ) : loadMoreError ? (
+                                    localize('com_list_load_failed')
+                                ) : !hasMore ? (
+                                    localize('com_list_all_loaded')
+                                ) : (
+                                    ''
+                                )}
                             </div>
                         </>
                     )}
