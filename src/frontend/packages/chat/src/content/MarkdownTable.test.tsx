@@ -78,6 +78,38 @@ it('copies each of several tables from its own place, after a citation that span
   await waitFor(() => expect(written['text/plain']).toBe('| C |\n| - |\n| 3 |'));
 });
 
+it.each([
+  ['a quote', '> Intro\n>\n> | A | B |\n> | - | - |\n> | \\(x\\) | 2 |', '| A | B |\n| - | - |\n| \\(x\\) | 2 |'],
+  ['nested quotes written without spaces', '>> | A |\n>>| - |\n> > | 1 |', '| A |\n| - |\n| 1 |'],
+  ['a quote in a list', '- > | A |\n  > | - |\n  > | 1 |', '| A |\n| - |\n| 1 |'],
+  ['a list', '- Item\n\n  | A |\n  | - |\n  | 1 |', '| A |\n| - |\n| 1 |'],
+  ['a quote whose cell starts with >', '> | A |\n> | - |\n> | > 1 |', '| A |\n| - |\n| > 1 |'],
+  ['CRLF text', '> | A |\r\n> | - |\r\n> | 1 |', '| A |\n| - |\n| 1 |'],
+])('copies a table inside %s so that it is still one table when pasted', async (_name, content, expected) => {
+  const written = captureClipboard();
+  render(<ChatMarkdown services={services()} content={content} />);
+  fireEvent.click(screen.getByRole('button', { name: 'shared:app_chat.copy_table' }));
+  await waitFor(() => expect(written['text/plain']).toBe(expected));
+  cleanup();
+  const { container } = render(<ChatMarkdown services={services()} content={written['text/plain']} />);
+  expect(container.querySelectorAll('table')).toHaveLength(1);
+  expect(container.querySelectorAll('tr')).toHaveLength(2);
+});
+
+it.each([
+  ['before the table', 'Bad\ue200a\n\nb\ue202\n\n| C |\n| - |\n| \\(x+1\\) |\n\nEnd', '| C |\n| - |\n| \\(x+1\\) |'],
+  ['before the table in CRLF text', 'Bad\ue200a\r\n\r\nb\ue202\r\n\r\n| C |\r\n| - |\r\n| \\(x+1\\) |', '| C |\n| - |\n| \\(x+1\\) |'],
+  ['before a quoted table', '\ue200a\nb\ue202\n\n> | C |\n> | - |\n> | \\(x+1\\) |', '| C |\n| - |\n| \\(x+1\\) |'],
+  ['inside a cell', '| C |\n| - |\n| \\(x+1\\)\ue200a\nb\ue202 |\n| 2 |\n\nEnd', '| C |\n| - |\n| \\(x+1\\) |\n| 2 |'],
+  ['after the table', '| C |\n| - |\n| \\(x+1\\) |\n\nBad\ue200a\n\nb\ue202', '| C |\n| - |\n| \\(x+1\\) |'],
+])('copies the original formula when a malformed citation spans lines %s', async (_name, content, expected) => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} unobserve() {} });
+  const written = captureClipboard();
+  render(<ChatMarkdown services={services()} content={content} />);
+  fireEvent.click(screen.getByRole('button', { name: 'shared:app_chat.copy_table' }));
+  await waitFor(() => expect(written['text/plain']).toBe(expected));
+});
+
 it('falls back to the Clipboard API when the copy event is unavailable', async () => {
   document.execCommand = vi.fn(() => false);
   const write = vi.fn().mockResolvedValue(undefined);

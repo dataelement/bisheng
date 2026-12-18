@@ -6,15 +6,20 @@ import { copyTable } from './copyTable';
 import { transformPrivateCitations } from './citationMarkers';
 import type { ChatCitation } from './types';
 
-interface TableSource { text: string; citations?: ChatCitation[] | null }
-/** The answer before preprocessing; its lines (not its offsets) match the parsed hast positions. */
+interface TableSource { text: string; citations?: ChatCitation[] | null; lineStarts?: number[] }
+/** The answer before preprocessing; `lineStarts` maps parsed lines to its lines (same numbers when absent). */
 export const MarkdownSourceContext = createContext<TableSource>({ text: '' });
 const CITATION_PLACEHOLDERS = /\[citation:\d+\]|\[citationref:[^\]]+\]/g;
 /** The table's own Markdown, without the markers that only exist to render citation badges. */
-function tableMarkdown({ text, citations }: TableSource, start: { line: number; column: number }, end: { line: number }) {
-  const lines = text.split(/\r\n|\r|\n/).slice(start.line - 1, end.line);
-  lines[0] = lines[0].slice(start.column - 1);
-  return transformPrivateCitations(lines.join('\n'), citations).transformedContent.replace(CITATION_PLACEHOLDERS, '').trimEnd();
+function tableMarkdown({ text, citations, lineStarts }: TableSource, start: { line: number; column: number }, end: { line: number }) {
+  const original = text.split(/\r\n|\r|\n/)
+    .slice(lineStarts ? lineStarts[start.line - 1] : start.line - 1, lineStarts ? lineStarts[end.line] : end.line).join('\n');
+  const [header, ...rows] = transformPrivateCitations(original, citations).transformedContent.split('\n');
+  // Every row repeats the markers of the quotes around the table; a `>` beyond them is cell text.
+  const quoteDepth = header.slice(0, start.column - 1).split('>').length - 1;
+  const rowPrefix = new RegExp(`^(?:[ \\t]*>){0,${quoteDepth}}[ \\t]*`);
+  return [header.slice(start.column - 1), ...rows.map(row => row.replace(rowPrefix, ''))]
+    .join('\n').replace(CITATION_PLACEHOLDERS, '').trimEnd();
 }
 
 export function MarkdownTable({ node, children }: { children?: ReactNode } & ExtraProps) {
