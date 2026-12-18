@@ -13,7 +13,12 @@ import { CpuIcon,Star } from "lucide-react";
 import { useEffect,useMemo,useState } from "react";
 import { useTranslation } from "react-i18next";
 
-export default function ToolsSheet({ select, onSelect, children }) {
+export default function ToolsSheet({ select, onSelect, children, view }: {
+    select: React.ComponentProps<typeof ToolItem>['select'];
+    onSelect: React.ComponentProps<typeof ToolItem>['onSelect'];
+    children: React.ReactNode;
+    view?: 'summary';
+}) {
     const { t } = useTranslation()
     const [type, setType] = useState('default') // default custom
 
@@ -22,14 +27,14 @@ export default function ToolsSheet({ select, onSelect, children }) {
 
 
     const loadMData = () => {
-        getToolsApi(type).then(res => {
+        getToolsApi(type, { view }).then(res => {
             setAllData(res)
             setKeyword('')
         })
     }
     useEffect(() => {
         loadMData()
-    }, [type])
+    }, [type, view])
 
     const options = useMemo(() => {
         return allData.filter((el) => {
