@@ -12,6 +12,7 @@ import httpx
 from runtime_manager.admission import Tier
 from runtime_manager.bundle_inputs import BundleInputError, startup_command
 from runtime_manager.container_runner import OP_LABEL, PHASE_LABEL, ContainerRunner, ExecutionError, host_path
+from runtime_manager.health_probe import HealthProbe, http_status
 from runtime_manager.lifecycle import build_container_payload
 from runtime_manager.runtime_environment import platform_environment
 from runtime_manager.secret_redaction import bounded_diagnostic, diagnostic_environment
@@ -26,9 +27,7 @@ class BundleLauncher:
         self.docker = self.runner.docker
         self.checkpoint = checkpoint or (lambda: None)
         self.clock = clock
-        self.http_get = http_get or (
-            lambda url: httpx.get(url, timeout=2, trust_env=False, follow_redirects=False).status_code
-        )
+        self.http_get = http_get or http_status
 
     def payload(self, operation, delivery, *, code_dir=None, environment_dir=None, data_dir=None, preview=False):
         body = operation["payload"]
@@ -153,10 +152,8 @@ class BundleLauncher:
     def wait_ready(self, operation, ref):
         body = operation["payload"]
         port = int(body.get("port", 8080))
-        path = body.get("health", {}).get("path", "/")
-        if not path.startswith("/") or "\r" in path or "\n" in path:
-            raise BundleInputError("health_path_invalid")
-        deadline = self.clock.monotonic() + self.config.probe_timeout_seconds
+        health = HealthProbe.model_validate(body.get("health", {}))
+        deadline = self.clock.monotonic() + (health.startup_timeout or self.config.probe_timeout_seconds)
         while True:
             self.checkpoint()
             record = self.docker.inspect_container(ref)
@@ -164,10 +161,11 @@ class BundleLauncher:
                 raise ExecutionError("startup_exited", self._diagnostic(operation, ref))
             network = record.get("NetworkSettings", {}).get("Networks", {}).get(self.config.network, {})
             host = network.get("IPAddress") or network.get("GlobalIPv6Address")
-            if host:
-                url = f"http://[{host}]:{port}{path}" if ":" in host else f"http://{host}:{port}{path}"
+            remaining = deadline - self.clock.monotonic()
+            if host and remaining > 0:
                 try:
-                    if self.http_get(url) < 500:
+                    status = self.http_get(health.url(host, port), timeout=min(health.timeout, remaining))
+                    if status < 500 and self.clock.monotonic() < deadline:
                         return {
                             "exec_ref": ref,
                             "phase": "running",
@@ -177,9 +175,10 @@ class BundleLauncher:
                         }
                 except httpx.HTTPError as exc:
                     logger.debug("readiness request failed; retrying: %s", type(exc).__name__)
-            if self.clock.monotonic() >= deadline:
+            remaining = deadline - self.clock.monotonic()
+            if remaining <= 0:
                 raise ExecutionError("readiness_timeout", self._diagnostic(operation, ref))
-            self.clock.sleep(self.config.probe_interval_seconds)
+            self.clock.sleep(min(self.config.probe_interval_seconds, remaining))
 
     def _diagnostic(self, operation, ref):
         try:

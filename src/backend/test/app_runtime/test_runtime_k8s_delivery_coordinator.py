@@ -148,7 +148,8 @@ async def test_v2_environment_satisfies_shipped_sdk_contract_and_preserves_other
 
 
 @pytest.mark.parametrize("domains", [[], ["api.example.com", "*.example.com"]])
-async def test_probe_freezes_runtime_health_and_does_not_allocate_a_version_number(domains):
+@pytest.mark.parametrize("health", [None, {"path": "/healthz", "timeout": 5, "startup_timeout": 180}])
+async def test_probe_freezes_runtime_health_and_does_not_allocate_a_version_number(domains, health):
     """F119 覆盖 AC: AC-07, AC-08, AC-09, AC-10, AC-11."""
     from bisheng.app_publish.domain.schemas.app_manifest import AppManifest
 
@@ -179,11 +180,11 @@ async def test_probe_freezes_runtime_health_and_does_not_allocate_a_version_numb
     deployment = SimpleNamespace(id="d", app_id="a", version_id="v", authorization_context={})
     await Coordinator(Repository()).probe(
         deployment,
-        AppManifest(name="test", runtime="node20", port=8081, egress={"domains": domains}),
+        AppManifest(name="test", runtime="node20", port=8081, health=health, egress={"domains": domains}),
         SimpleNamespace(memory_mb=512, cpu_millicores=250),
     )
     assert seen[0]["payload"]["runtime"] == "node20"
-    assert seen[0]["payload"]["health"] == {"path": "/"}
+    assert seen[0]["payload"]["health"] == (health or {"path": "/"})
     assert seen[0]["payload"]["egress_domains"] == domains
     assert environments[0]["preview"] is True
     assert "version_no" not in seen[0]["payload"]

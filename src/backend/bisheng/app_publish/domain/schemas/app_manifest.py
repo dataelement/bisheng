@@ -31,6 +31,7 @@ Design decisions worth not re-litigating:
 
 from __future__ import annotations
 
+import re
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -255,6 +256,26 @@ class WorkbenchSection(BaseModel):
         return self
 
 
+class HealthDeclaration(BaseModel):
+    """HTTP health check of the application's own listening port."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    path: str = "/"
+    # Keep the probe within the platform's 15-second runtime status RPC budget.
+    timeout: int = Field(default=2, strict=True, ge=1, le=10)
+    startup_timeout: int | None = Field(
+        default=None, strict=True, ge=1, le=1800, exclude_if=lambda value: value is None
+    )
+
+    @field_validator("path")
+    @classmethod
+    def _local_path(cls, value: str) -> str:
+        if not re.fullmatch(r"/(?!/)[^\s\\?#\x00-\x1f\x7f]*", value):
+            raise ValueError("health.path must be an absolute path on the application port")
+        return value
+
+
 class AppManifest(BaseModel):
     """The parsed ``bisheng-app.yaml``. Unknown keys are an error, not a warning."""
 
@@ -272,6 +293,7 @@ class AppManifest(BaseModel):
     slug: str | None = Field(default=None, pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$", max_length=64)
     runtime: str = Field(min_length=1, max_length=32)
     port: int = Field(ge=1, le=65535)
+    health: HealthDeclaration | None = Field(default=None, exclude_if=lambda value: value is None)
     tier: str | None = Field(default=None, max_length=32, description="Tier code; None means 轻量 (AC-46)")
     capabilities: CapabilityDeclaration = Field(default_factory=CapabilityDeclaration)
     database: DatabaseDeclaration = Field(default_factory=DatabaseDeclaration)
