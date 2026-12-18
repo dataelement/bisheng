@@ -86,7 +86,7 @@
 | 检查 | 结果 |
 |---|---|
 | `packages/chat` vitest 全量 | 18 个文件 117 个用例通过；新增 `MarkdownTable.test.tsx` 7 个用例 |
-| client jest（`components/Chat`、`components/Linsight`、`pages/appChat`） | 96 个文件中 94 个通过，905 个用例中 896 个通过。失败的 2 个文件与本特性无关：`importFailureContract.test.tsx` 的 mock 缺少 `ChatView` 本来就在用的 `taskModeSkillsState`；`appStreamStop.test.tsx` 需要调起后端 Python 脚本 |
+| client jest（`components/Chat`、`components/Linsight`、`pages/appChat`；另加 `DeliverableLink.test.tsx` 3 个用例） | 96 个文件中 94 个通过，905 个用例中 896 个通过。失败的 2 个文件与本特性无关：`importFailureContract.test.tsx` 的 mock 缺少 `ChatView` 本来就在用的 `taskModeSkillsState`；`appStreamStop.test.tsx` 需要调起后端 Python 脚本 |
 | `tsc-strict` | client 2095 个文件、platform 1516 个文件全部通过；`packages/chat` `tsc --noEmit` 通过 |
 | eslint（改动文件） | client、`packages/chat` 无错误 |
 | 生产构建 | client、platform `vite build` 成功 |
