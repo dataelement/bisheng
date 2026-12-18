@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { validateWorkflowReferences, type WorkflowReferenceError } from '@/controllers/API/workflowReferences';
+import { showApiError } from '@/controllers/request';
+import { isApiError } from '@bisheng/api-client';
 import type { WorkFlow } from '@/types/flow';
 import useFlowStore from '../flowStore';
 
@@ -67,8 +69,11 @@ export function useWorkflowPreflight(flow: WorkFlow, nodeId?: string) {
             });
             onValid(snapshot);
             return [];
-        } catch {
-            // Transport failures never become resource-deletion facts or permit execution.
+        } catch (error) {
+            if (isApiError(error)) {
+                if (error.status_code === 25021) return [t('referencePreflight.permissionUnavailable')];
+                showApiError(error);
+            }
             return [t('referencePreflight.failed')];
         } finally {
             pending.current = false;

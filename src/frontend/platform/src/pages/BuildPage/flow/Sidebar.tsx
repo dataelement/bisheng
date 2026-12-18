@@ -114,7 +114,7 @@ export default function Sidebar({ dropdown = false, disabledNodes = [], onInitSt
     // tool
     const { data: toolTempData } = useQuery({
         queryKey: ["QueryToolsKey"],
-        queryFn: () => getToolsApi('all'),
+        queryFn: () => getToolsApi('all', { view: 'summary' }),
         cacheTime: 0
     });
 

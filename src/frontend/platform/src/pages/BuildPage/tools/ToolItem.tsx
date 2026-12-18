@@ -26,6 +26,7 @@ interface ToolApiParam {
 interface ToolChildItem {
     id: number;
     name: string;
+    is_preset?: number;
     tool_key?: string;
     description?: string;
     desc?: string;
