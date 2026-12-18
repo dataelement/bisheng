@@ -38,5 +38,7 @@ export interface MarkdownServices {
   onLinkClick?: (href: string, event: MouseEvent<HTMLAnchorElement>) => void | Promise<void>;
   /** Replaces the anchor when it returns a node. `undefined` keeps the default link. */
   renderLink?: (href: string, children: ReactNode) => ReactNode | undefined;
+  /** Replaces a Markdown image when it returns a node. `undefined` keeps the default `<img>`. */
+  renderImage?: (image: { src?: string; alt?: string; title?: string }) => ReactNode | undefined;
   renderDocumentPreview: (preview: CitationDocumentPreviewState | null, onClose: () => void) => ReactNode;
 }
