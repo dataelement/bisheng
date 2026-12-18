@@ -1079,6 +1079,19 @@
     "noResult": "无运行结果"
   },
   "chatConfig": {
+    "welcomeExamples": {
+      "title": "推荐案例",
+      "hint": "显示在工作台首页的「从一个案例开始」，每批 4 个。点击案例会把提示词填入输入框。修改后，所有语言的用户都会看到你填写的内容。",
+      "empty": "暂无案例，首页不显示这个区域。",
+      "add": "添加案例",
+      "edit": "编辑案例",
+      "restore": "恢复默认",
+      "restoreConfirm": "当前列表会替换为系统自带的案例，保存后生效。",
+      "name": "案例名称",
+      "prompt": "提示词",
+      "deepResearch": "使用深度研究",
+      "drag": "拖动排序"
+    },
     "confirmDelete": "确认删除",
     "uploadFile": "请上传文件",
     "exampleFile": "示例文件",

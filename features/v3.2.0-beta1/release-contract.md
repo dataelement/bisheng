@@ -23,6 +23,7 @@
 | 工具组与企业技能的使用方式（用户自选 / 默认勾选 / 自动启用） | F006-capability-usage-modes | 取代 3.1 beta2 F005 存在工作台「可用工具」配置里的工具使用方式；授权本身仍归 permission.application |
 | 用户个人开关的默认值与「已开启」判定 | F006-capability-usage-modes | 开关存储沿用既有 `user-tool-availability` / `user-skill-availability`；默认值由使用方式决定 |
 | `search_tools` 按需加载工具 | F006-capability-usage-modes | 日常模式与深度研究共用；开放 API 不提供 |
+| 工作台首页推荐案例（开关与案例列表） | F007-welcome-examples-settings | 工作台日常配置的 `welcomeExamples`；自带案例归 `@bisheng/chat` |
 | 助手应用的技能绑定与运行上下文扩展 | F004-assistant-runtime-skills | 扩展既有助手服务；不创建另一套助手管理 |
 | 工作流助手节点的技能、原件输入与交付变量扩展 | F004-assistant-runtime-skills | 扩展既有节点配置及执行；其他节点规则仍归原工作流模块 |
 | 助手会话/节点文件工作区与交付记录 | F004-assistant-runtime-skills | 负责助手侧分配、归属、文件分类、清理与稳定下载接线；复用已有存储能力 |
@@ -88,5 +89,6 @@
 | 2026-12-11 | 本地实现与 D3 同步完成；32 项本地部分完成，真实基线/验收保留待办 | 七条不变量和已确认 AC 不变；未提交、未推送、未部署，证据见 F004 validation |
 | 2026-12-15 | 合并助手 PRD 1–4 实现与最新 beta1；保留审批、脚本时限及技能权限修复，完整 Feature slug 区分并行分配的 F004 | 助手 / 审批 / F005；验收限制见助手 validation/progress-20261215.md |
 | 2026-12-17 | 登记 F006 工具与技能使用方式与按需加载（规格待确认） | F006 / 3.1 F005 / capability-center |
+| 2026-12-18 | 登记 F007 工作台首页推荐案例可配置（问题修复，非产品需求：原案例文案写死且固定展示） | F007 / 工作台日常配置 |
 
 F004 实现与验证：[技术设计](004-assistant-runtime-skills/design.md)、[任务](004-assistant-runtime-skills/tasks.md)。真实验收在用户指定 109 独立部署进行，其它 Feature 数据和自检保护边界不变。

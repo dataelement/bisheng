@@ -17,6 +17,7 @@ import OrgKbConfig from "./OrgKbConfig";
 import Preview from "./Preview";
 import RecommendedAppsConfig from "./RecommendedAppsConfig";
 import { ToggleSection } from "./ToggleSection";
+import { WelcomeExamplesConfig } from "./WelcomeExamplesConfig";
 import { WorkbenchSensitivePolicy, type WorkbenchSensitivePolicyHandle } from "./WorkbenchSensitivePolicy";
 interface DailyChatConfigProps {
     scopeVersion?: number;
@@ -224,6 +225,20 @@ export function DailyChatConfig({ scopeVersion = 0 }: DailyChatConfigProps) {
                         {/* F035 (PRD §4.5): skill management replaces the legacy SOP manual library.
                             The header toggle (default off) gates the client 添加技能 entry. */}
 
+
+                        <ToggleSection
+                            title={t("chatConfig.welcomeExamples.title")}
+                            enabled={formData.welcomeExamples.enabled}
+                            onToggle={(enabled) => toggleFeature("welcomeExamples", enabled)}
+                        >
+                            <WelcomeExamplesConfig
+                                items={formData.welcomeExamples.items}
+                                onChange={(items) => setFormData((prev) => ({
+                                    ...prev,
+                                    welcomeExamples: { ...prev.welcomeExamples, items },
+                                }))}
+                            />
+                        </ToggleSection>
 
                         {/* Recommended Apps */}
                         <RecommendedAppsConfig

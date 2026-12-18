@@ -12,6 +12,7 @@ import {
   setLinsiConfigApi,
 } from "@/controllers/API";
 import { showApiError } from "@/controllers/request";
+import type { WelcomeExamplesSettings } from "@bisheng/chat/welcome-examples";
 import { useContext, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { resolveConfigEnvelope } from "./ConfigInheritanceBanner";
@@ -73,6 +74,7 @@ export interface ChatConfigForm {
     enabled: boolean;
   };
   recommendedApps: string[];
+  welcomeExamples: WelcomeExamplesSettings;
 
   tabDisplayName?: string;
   orgKbs: OrgKbConfigType[];
@@ -137,6 +139,7 @@ export const useChatConfig = (
     tabDisplayName: t("dailyFullName"),
     orgKbs: [],
     recommendedApps: [],
+    welcomeExamples: { enabled: true, items: null },
     linsightConfig: {
       linsight_entry: true,
       input_placeholder: "",
@@ -224,6 +227,7 @@ export const useChatConfig = (
             })(),
             orgKbs: Array.isArray(cfg.orgKbs) ? cfg.orgKbs : prev.orgKbs,
             recommendedApps: Array.isArray(cfg.recommendedApps) ? cfg.recommendedApps : prev.recommendedApps,
+            welcomeExamples: mergeObj(prev.welcomeExamples, cfg.welcomeExamples),
           };
         });
       })
@@ -421,6 +425,7 @@ export const useChatConfig = (
       tabDisplayName: formData.tabDisplayName ?? "",
       orgKbs: formData.orgKbs,
       recommendedApps: formData.recommendedApps || [],
+      welcomeExamples: formData.welcomeExamples,
     };
 
     // F035: the merged task-mode fields persist to the legacy linsight

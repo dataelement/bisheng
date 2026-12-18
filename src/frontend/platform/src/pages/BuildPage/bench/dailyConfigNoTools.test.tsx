@@ -35,14 +35,16 @@ vi.mock('./IconUploadSection', () => ({ IconUploadSection: () => null }));
 vi.mock('./OrgKbConfig', () => ({ default: () => null }));
 vi.mock('./Preview', () => ({ default: () => null }));
 vi.mock('./RecommendedAppsConfig', () => ({ default: () => null }));
+vi.mock('./WelcomeExamplesConfig', () => ({ WelcomeExamplesConfig: () => null }));
 vi.mock('./WorkbenchSensitivePolicy', () => ({ WorkbenchSensitivePolicy: () => null }));
 vi.mock('./ToggleSection', () => ({ ToggleSection: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
 
+const STORED_EXAMPLES = { enabled: false, items: [{ id: 'a', title: 'Case', prompt: 'Do it', deepResearch: false }] };
 const STORED_TOOLS = [{ id: 1, name: 'Web search', default_checked: true, children: [] }];
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.getDaily.mockResolvedValue({ welcomeMessage: 'Hi', tools: STORED_TOOLS });
+  mocks.getDaily.mockResolvedValue({ welcomeMessage: 'Hi', tools: STORED_TOOLS, welcomeExamples: STORED_EXAMPLES });
   mocks.getLinsight.mockResolvedValue({ tools: [{ id: 9 }] });
   mocks.saveDaily.mockResolvedValue(true);
   mocks.saveLinsight.mockResolvedValue(true);
@@ -59,6 +61,7 @@ it('neither shows nor saves the available-tools list', async () => {
 
   await waitFor(() => expect(mocks.saveDaily).toHaveBeenCalledTimes(1));
   expect(mocks.saveDaily.mock.calls[0][0]).not.toHaveProperty('tools');
+  expect(mocks.saveDaily.mock.calls[0][0].welcomeExamples).toEqual(STORED_EXAMPLES);
   // The task-mode config still round-trips its stored tools untouched.
   expect(mocks.saveLinsight).toHaveBeenCalledWith(expect.objectContaining({ tools: [{ id: 9 }] }));
 });
