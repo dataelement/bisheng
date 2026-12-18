@@ -207,7 +207,7 @@ async def test_open_api_whitelist_is_every_permitted_group_with_its_mode(monkeyp
 
     result = await WorkStationService.get_open_api_daily_config(SimpleNamespace(user_id=7))
 
-    get_tool_list.assert_awaited_once_with(action="visible")
+    get_tool_list.assert_awaited_once_with(action="visible", include_management=False)
     assert [(group["id"], group["usage_mode"], [c["id"] for c in group["children"]]) for group in result["tools"]] == [
         (1, "auto", [11]),
         (2, "optional", [21]),

@@ -87,8 +87,10 @@ test('editing a restored space tag while the permission check is pending preserv
 test('request failures keep intent, block sends, and retry on a new page open', async () => {
   jest.mocked(checkResourceAction).mockRejectedValue(new Error('offline'));
   const useAccess = () => useKnowledgeSpaceAccess([space], [space], 'old');
-  const first = renderHook(useAccess, setup());
-  await waitFor(() => expect(first.result.current.message).toBe('knowledgeAccess.failed'));
+  const options = setup();
+  const first = renderHook(useAccess, options);
+  await waitFor(() => expect(options.client.getQueryCache().getAll()[0].state.status).toBe('error'));
+  expect(first.result.current.message).toBe('');
   expect(first.result.current.available).toEqual([space]);
   expect(first.result.current.blocked).toBe(true);
   first.unmount();

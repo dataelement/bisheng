@@ -58,6 +58,8 @@ async def test_visible_list_uses_selected_tenant_and_preserves_identity_and_filt
     )
 
     assert [item.id for item in result] == [10]
+    if not include_management:
+        assert not result[0].actions and not result[0].write and not result[0].delete
     used_actor = enumerate_visible.await_args.args[0]
     assert used_actor.tenant_id == used_actor.current_tenant_id == target_tenant
     assert used_actor.subject_id == actor.subject_id

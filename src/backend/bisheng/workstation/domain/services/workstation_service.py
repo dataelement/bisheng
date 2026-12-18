@@ -877,7 +877,7 @@ class WorkStationService(BaseService):
         from bisheng.tool.domain.services.user_availability import usage_mode_of
 
         tools = []
-        for group in await ToolServices(login_user=login_user).get_tool_list(action="visible"):
+        for group in await ToolServices(login_user=login_user).get_tool_list(action="visible", include_management=False):
             children = [tool for tool in group.children or [] if not tool.is_delete]
             if not children or any(tool.tool_key == DEDICATED_ENTRY_TOOL_KEY for tool in children):
                 continue
