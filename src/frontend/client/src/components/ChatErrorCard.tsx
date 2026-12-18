@@ -133,6 +133,11 @@ export function ChatErrorCard({
     surface,
 }: ChatErrorCardProps) {
     const localize = useLocalize();
+    if (errorCode === 10815) {
+        return <div role="alert" className="my-2 rounded-2xl border border-border bg-bg-page p-4 text-sm text-text-2">
+            {localize('api_errors.10815')}
+        </div>;
+    }
     const failure = parseFailureInfo(failureInfo);
     // Preserve the release line's actionable credit/context feedback.
     const serviceFailure = ['credit_exhausted', 'context_overflow', 'context_compress_failed'].includes(errorType ?? '')

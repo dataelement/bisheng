@@ -164,11 +164,14 @@ class PrivacyModelCall:
         self.blocked = False
         self.scan_complete = False
 
-    def scan(self, text, *, field=""):
+    def _redact(self, text, field=""):
         try:
-            result = self.turn.redact(text, field=field, timeout=self.deadline - monotonic())
-        except (TimeoutError, ValueError):
+            return self.turn.redact(text, field=field, timeout=self.deadline - monotonic())
+        except Exception:
             raise PrivacyRedactionUnavailableError() from None
+
+    def scan(self, text, *, field=""):
+        result = self._redact(text, field)
         if self.role == "human" and not self.row.question_id:
             self.human_texts.append(text)
         self.field_index += 1
@@ -235,10 +238,7 @@ class PrivacyModelCall:
 
                 def mark_question(value, **_):
                     if self.question_text in value:
-                        try:
-                            question = self.turn.redact(self.question_text, timeout=self.deadline - monotonic())
-                        except (ValueError, TimeoutError):
-                            raise PrivacyRedactionUnavailableError() from None
+                        question = self._redact(self.question_text)
                         self.row.question_hits = len(question.hits)
                     return value
 

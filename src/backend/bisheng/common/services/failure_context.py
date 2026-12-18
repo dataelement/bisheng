@@ -17,6 +17,7 @@ from uuid import uuid4
 
 from loguru import logger
 
+from bisheng.common.errcode.llm import PrivacyRedactionUnavailableError
 from bisheng.common.schemas.failure import FailureCategory, FailureContext, FailureInfo, FailureReason
 
 _CONTEXT = "_bisheng_failure_context"
@@ -467,6 +468,9 @@ class FailureContextAdapter:
         if not isinstance(exc, BaseException):
             return None
         chain = list(_chain(exc))
+        # Redaction stopped the request before it reached the model provider.
+        if any(isinstance(error, PrivacyRedactionUnavailableError) for error in chain):
+            return None
         for error in chain:
             context = getattr(error, _CONTEXT, None)
             if isinstance(context, FailureContext) and context.info:

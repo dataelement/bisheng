@@ -61,7 +61,7 @@ class ModelPricingInvalidError(BaseErrorCode):
 
 class PrivacyRedactionUnavailableError(BaseErrorCode):
     Code: int = 10815
-    Msg: str = "脱敏服务暂时不可用。消息发送已停止。"
+    Msg: str = "脱敏服务暂时不可用，这条消息没有发出。请稍后重试；如果持续出现，请联系管理员。"
 
 
 class PrivacyRedactionBlockedError(BaseErrorCode):

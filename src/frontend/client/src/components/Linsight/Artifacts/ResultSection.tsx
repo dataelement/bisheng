@@ -3,15 +3,16 @@
  * Rendered in the ExecutionFlow `execution-artifacts` slot once the run
  * completes: report link row → answer markdown → output files card.
  */
-import { useCallback } from 'react';
+import { useCallback, type ReactNode } from 'react';
 import { Outlined } from 'bisheng-icons';
 import { Badge } from '@bisheng/ui';
 import type { ChatCitation } from '~/api/chatApi';
-import Markdown from '~/components/Chat/Messages/Content/Markdown';
+import { ClientChatMarkdown } from '~/pages/appChat/components/ClientChatMarkdown';
 import { useLocalize } from '~/hooks';
 import '~/markdown.css';
 import { type ArtifactFile, resolveDeliverableLink, stripWorkspacePaths } from './artifactUtils';
 import { NewTabHint } from './NewTabHint';
+import { renderDeliverableLink } from './DeliverableLink';
 import { SaveAsButton } from './SaveAsButton';
 
 interface ResultSectionProps {
@@ -46,9 +47,10 @@ export function ResultSection({
     citationAudit,
 }: ResultSectionProps) {
     const localize = useLocalize();
-    const resolveArtifactLink = useCallback(
-        (href: string) => resolveDeliverableLink(files, href),
-        [files],
+    const renderLink = useCallback(
+        (href: string, children: ReactNode) =>
+            renderDeliverableLink(href, children, (target) => resolveDeliverableLink(files, target), onPreview),
+        [files, onPreview],
     );
     // Primary deliverable = files[0] (spec §5: report link row). The backend ranks
     // the list by file TYPE then recency, so [0] is the headline artifact (a report
@@ -108,16 +110,12 @@ export function ResultSection({
                 <div className="bs-mkdown text-sm leading-6 text-gray-800 [&_p:last-child]:mb-0">
                     {/* strip internal output/ · scratch/ paths the model may have
                         echoed from a tool result — users don't need the workspace zone */}
-                    <Markdown
+                    <ClientChatMarkdown
                         content={stripWorkspacePaths(answer)}
-                        isLatestMessage={true}
-                        webContent={false}
+                        readOnly={false}
                         citations={citations}
                         messageId={messageId}
-                        resolveArtifactLink={resolveArtifactLink}
-                        // Markdown types the callback as (file: unknown) — the resolver
-                        // it pairs with only ever yields ArtifactFile values here.
-                        onArtifactPreview={onPreview as (file: unknown) => void}
+                        renderLink={renderLink}
                     />
                 </div>
             )}

@@ -44,7 +44,7 @@ export function PrivacyAuditDetail({ entry, showTenant, onClose }: {
   const { t } = useTranslation("model");
   const [highlight, setHighlight] = useState("");
   const scene = t(`privacy.${entry.scene || "model"}`, { defaultValue: entry.scene || t("privacy.model") });
-  const sceneAndUser = [auditTime(entry.create_time), `${t("privacy.user")} ${entry.user_id ?? "—"}`, scene];
+  const sceneAndUser = [auditTime(entry.create_time), `${t("privacy.user")} ${entry.user_name || "—"}`, scene];
   return <Sheet open onOpenChange={(open) => { if (!open) onClose(); }}>
     <SheetContent side="right" className="flex w-full flex-col gap-0 bg-background sm:max-w-[min(90vw,1100px)]" overlayClassName="bg-black/35">
       <header className="border-b px-5 py-4">
@@ -53,9 +53,9 @@ export function PrivacyAuditDetail({ entry, showTenant, onClose }: {
       </header>
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
-          {showTenant && <span>{t("privacy.tenant")} <strong>{entry.tenant_id ?? "—"}</strong></span>}
-          <span>{t("privacy.application")} <strong>{entry.app_id || "—"}</strong></span>
-          <span>{t("privacy.modelColumn")} <strong>{entry.model_id ?? "—"}</strong></span>
+          {showTenant && <span>{t("privacy.tenant")} <strong>{entry.tenant_name || "—"}</strong></span>}
+          <span>{t("privacy.application")} <strong>{entry.app_name || "—"}</strong></span>
+          <span>{t("privacy.modelColumn")} <strong>{entry.model_name || "—"}</strong></span>
           <AuditActions entry={entry} />
           <span>{t("privacy.hitColumn")} <strong>{auditHits(entry)}</strong></span>
           <span>{t(entry.sent ? "privacy.sent" : "privacy.unsent")}</span>

@@ -8,7 +8,6 @@ import {
   type PrivacyRule,
   type PrivacySettings,
 } from "@/controllers/API/privacyRedaction";
-import { PrivacyAuditPanel } from "@/pages/LogPage/PrivacyAuditPanel";
 import { showApiError } from "@/controllers/request";
 import { PrivacyActionPicker, PrivacyRulePreview } from "./PrivacyRulePreview";
 import { PrivacyRuleEditor } from "./PrivacyRuleEditor";
@@ -36,7 +35,6 @@ export function PrivacyRedaction() {
   const [removeExemptions, setRemoveExemptions] = useState<string[]>([]);
   const [exemption, setExemption] = useState("");
   const [editor, setEditor] = useState<number | null>(null);
-  const [audit, setAudit] = useState(false);
   const [pending, setPending] = useState(false);
   const [loadError, setLoadError] = useState(false);
 
@@ -184,9 +182,9 @@ export function PrivacyRedaction() {
               ))}
               {addedExemptions.map((value) => (
                 <Tag key={value} closable closeLabel={t("privacy.remove")} disabled={pending}
-                  onClose={() => setAddedExemptions((items) => items.filter((item) => item !== value))}>••••••••</Tag>
+                  onClose={() => setAddedExemptions((items) => items.filter((item) => item !== value))} maxWidth={240}>{value}</Tag>
               ))}
-              <Input borderless className="min-w-48 flex-1" type="password" autoComplete="off" value={exemption} maxLength={1024}
+              <Input borderless className="min-w-48 flex-1" type="text" autoComplete="off" value={exemption} maxLength={1024}
                 aria-label={t("privacy.newExemption")} placeholder={t("privacy.newExemption")}
                 disabled={pending || addedExemptions.length >= 100} onChange={(event) => setExemption(event.target.value)}
                 onKeyDown={(event) => {
@@ -205,8 +203,6 @@ export function PrivacyRedaction() {
         <Button variant="outlined" color="default" disabled={pending} onClick={reset}>{t("cancel", { ns: "bs" })}</Button>
         <Button disabled={pending} onClick={() => void save()}>{t("privacy.save")}</Button>
       </div>
-      <Button variant="link" aria-expanded={audit} onClick={() => setAudit(!audit)}>{t("privacy.audit")}</Button>
-      {audit && <PrivacyAuditPanel />}
       {editor !== null && <PrivacyRuleEditor initial={rules.custom[editor] ?? EMPTY_RULE} editing={editor >= 0}
         usedKinds={[...Object.keys(BUILTIN_EXAMPLES), ...rules.custom.flatMap((item, i) => i === editor ? [] : [item.kind])]}
         onClose={() => setEditor(null)} onSave={(rule) => {

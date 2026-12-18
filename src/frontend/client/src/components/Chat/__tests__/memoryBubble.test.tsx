@@ -15,9 +15,8 @@ jest.mock("~/components/Chat/MessageSelection", () => ({
 }));
 // The task-turn panel pulls the linsight stream stack, which is not under test here.
 jest.mock("~/components/Linsight/Execution/TaskTurnPanel", () => ({ TaskTurnPanel: () => null }));
-jest.mock("~/components/Chat/Messages/Content/Markdown", () => ({
-  __esModule: true,
-  default: ({ content }: { content: string }) => <div>{content}</div>,
+jest.mock("~/pages/appChat/components/ClientChatMarkdown", () => ({
+    ClientChatMarkdown: ({ content }: { content: string }) => <div>{content}</div>,
 }));
 jest.mock("~/components/Chat/Messages/Content/CitationReferencesDrawer", () => ({
   __esModule: true,

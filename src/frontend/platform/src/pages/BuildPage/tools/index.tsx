@@ -14,7 +14,7 @@ import { userContext } from "@/contexts/userContext";
 import { refreshMcpApi } from "@/controllers/API/assistant";
 import { getToolPricingApi } from "@/controllers/API/toolPricing";
 import { getToolsApi, getUsageModesMigratingApi, setToolUsageModeApi } from "@/controllers/API/tools";
-import { ToolUsageSelect, toolUsageOf, type ToolUsage } from "@/components/LinSight/ToolUsageSelect";
+import { ToolUsageHelp, ToolUsageSelect, toolUsageOf, type ToolUsage } from "@/components/LinSight/ToolUsageSelect";
 import { showApiError } from "@/controllers/request";
 import { useDshBrowserConfig } from "@/hooks/useDshBrowserConfig";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -286,7 +286,7 @@ const TabTools = ({ select = null, onSelect }: TabToolsProps) => {
                         !loading && <Accordion type="single" collapsible className="w-full" data-testid="tool-list">
                             {showUsage && options.length > 0 && (
                                 <div className="flex justify-end pr-4 pb-1 text-xs text-muted-foreground">
-                                    <Tooltip content={t('capabilityUsage.toolHelp')}>
+                                    <Tooltip content={<ToolUsageHelp kind="tool" />} contentClassName="max-w-[340px]">
                                         <span className="w-[128px] cursor-help">
                                             <span className="border-b border-dashed border-current">{t('capabilityUsage.title')}</span>
                                         </span>
