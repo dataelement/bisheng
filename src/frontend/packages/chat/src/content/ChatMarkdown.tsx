@@ -32,7 +32,6 @@ export interface ChatMarkdownProps {
   /** Takes a cited document instead of the citation panel or drawer, on every screen width. */
   onOpenSourcePreview?: (preview: CitationDocumentPreviewState) => void;
 }
-const lineCount = (text: string) => text.split(/\r\n|\r|\n/).length;
 function MarkdownLink({ href = '', children }: { href?: string; children?: ReactNode }) {
   const services = useMarkdownServices();
   const custom = services.renderLink?.(href, children);
@@ -57,10 +56,8 @@ function ChatMarkdownContent({ content, webContent, citations, messageId, onOpen
     let value = services.latexParsing === false ? content : preprocessLaTeX(content);
     if (!/```mermaid[\s\S]*?```/.test(value)) value = value.replace(/```mermaid[\s\S]*$/, '');
     const result = transformPrivateCitations(value, citations);
-    // Preprocessing edits within lines, so parsed line numbers also address the original answer.
-    // Only a malformed citation spanning lines breaks that; then copy what was parsed.
-    const sameLines = lineCount(value) === lineCount(result.transformedContent);
-    return { ...result, tableSource: { text: sameLines ? content : result.transformedContent, citations } };
+    // LaTeX preprocessing edits within lines, so `lineStarts` also addresses the original answer.
+    return { ...result, tableSource: { text: content, citations, lineStarts: result.lineStarts } };
   }, [content, services.latexParsing, citations]);
   const { details, forbidden, expired, load } = useCitationDetails(citations, citationMap);
   const handleOpen = useCallback((detail: ChatCitation, itemId?: string, locateChunk = true) => {
