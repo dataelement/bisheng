@@ -124,6 +124,45 @@ def _tuple_checksum(user: str, relation: str, object_key: str) -> str:
     return sha256("\0".join((user, relation, object_key)).encode()).hexdigest()
 
 
+def _model_release_link(release_key: str, model_key: str) -> dict[str, str]:
+    return {
+        "user": f"permission_model_release:{release_key}~{model_key}",
+        "relation": "release",
+        "object": f"permission_model:{model_key}",
+    }
+
+
+async def _queue_model_link_deletes(session: AsyncSession, release_id: int, links: list[dict[str, str]]) -> None:
+    existing = set(
+        (
+            await session.execute(
+                select(PermissionCatalogProjectionTuple.tuple_fingerprint).where(
+                    PermissionCatalogProjectionTuple.catalog_release_id == release_id,
+                    PermissionCatalogProjectionTuple.phase == "RETIRE",
+                )
+            )
+        ).scalars()
+    )
+    for link in links:
+        fingerprint = _tuple_checksum(link["user"], link["relation"], link["object"])
+        if fingerprint in existing:
+            continue
+        session.add(
+            PermissionCatalogProjectionTuple(
+                catalog_release_id=release_id,
+                phase="RETIRE",
+                sequence=len(existing) + 1,
+                action="DELETE",
+                fga_user=link["user"],
+                relation=link["relation"],
+                fga_object=link["object"],
+                tuple_fingerprint=fingerprint,
+                status="PENDING",
+            )
+        )
+        existing.add(fingerprint)
+
+
 def _utc_now_naive() -> datetime:
     """Return the repository's UTC database timestamp representation."""
 
@@ -691,6 +730,18 @@ class SqlCatalogState:
                     new.status = "CURRENT"
                     new.write_fenced = False
                     new.published_at = func.now()
+                    model_keys = (
+                        await session.execute(
+                            select(PermissionModel.model_key)
+                            .where(PermissionModel.catalog_release_id == old.id)
+                            .order_by(PermissionModel.model_key)
+                        )
+                    ).scalars()
+                    await _queue_model_link_deletes(
+                        session,
+                        context.current_release_id,
+                        [_model_release_link(old.release_key, key) for key in model_keys],
+                    )
 
     async def abort_before_commit(
         self,
@@ -1481,6 +1532,141 @@ class OpenFGACatalogProjector:
                 )
         return canonical
 
+    async def _retirement_current_key(self) -> str:
+        with bypass_tenant_filter():
+            async with self._session_factory() as session:
+                current, authorization = (
+                    await session.execute(
+                        select(PermissionCatalogRelease, AuthorizationModelRelease)
+                        .join(
+                            AuthorizationModelRelease,
+                            AuthorizationModelRelease.id
+                            == PermissionCatalogRelease.required_authorization_model_release_id,
+                        )
+                        .where(PermissionCatalogRelease.status == "CURRENT")
+                    )
+                ).one()
+        if (
+            current.write_fenced
+            or authorization.status != "ACTIVE"
+            or (authorization.store_id, authorization.model_id) != (self._client.store_id, self._client.model_id)
+        ):
+            raise PermissionPublishNotReadyError(msg="Catalog retirement requires the unfenced, pinned current release")
+        active = await self._read_active_release_keys_by_subject()
+        if any(keys != {current.release_key} for keys in active.values()):
+            raise CatalogCommitUnknownError("Catalog retirement could not verify every active pointer")
+        return current.release_key
+
+    async def plan_retired_model_links(self) -> tuple[str, dict[int, list[dict[str, str]]]]:
+        """Read the historical cleanup plan without changing the Store or ledger."""
+        current_key = await self._retirement_current_key()
+        with bypass_tenant_filter():
+            async with self._session_factory() as session:
+                candidates = (
+                    await session.execute(
+                        select(
+                            PermissionCatalogRelease.id, PermissionCatalogRelease.release_key, PermissionModel.model_key
+                        )
+                        .join(PermissionModel, PermissionModel.catalog_release_id == PermissionCatalogRelease.id)
+                        .where(PermissionCatalogRelease.status == "RETIRED")
+                        .order_by(PermissionCatalogRelease.id, PermissionModel.model_key)
+                    )
+                ).all()
+        planned = [
+            (release_id, _model_release_link(release_key, model_key))
+            for release_id, release_key, model_key in candidates
+        ]
+        present = await self._read_present([link for _, link in planned])
+        by_release: dict[int, list[dict[str, str]]] = {}
+        for release_id, link in planned:
+            if (link["user"], link["relation"], link["object"]) in present:
+                by_release.setdefault(int(release_id), []).append(link)
+        return current_key, by_release
+
+    async def queue_historical_model_link_deletes(
+        self, current_key: str, by_release: dict[int, list[dict[str, str]]]
+    ) -> None:
+        if await self._retirement_current_key() != current_key:
+            raise PermissionVersionConflictError(msg="Catalog changed since the retirement plan was read")
+        with bypass_tenant_filter():
+            async with self._session_factory() as session:
+                async with session.begin():
+                    await acheck_transaction(session)
+                    for release_id, links in by_release.items():
+                        release = (
+                            await session.execute(
+                                select(PermissionCatalogRelease)
+                                .where(PermissionCatalogRelease.id == release_id)
+                                .with_for_update()
+                            )
+                        ).scalar_one()
+                        if release.status != "RETIRED":
+                            raise PermissionVersionConflictError(
+                                msg="Catalog retirement plan includes a non-retired release"
+                            )
+                        model_keys = (
+                            await session.execute(
+                                select(PermissionModel.model_key).where(
+                                    PermissionModel.catalog_release_id == release_id
+                                )
+                            )
+                        ).scalars()
+                        expected = {
+                            (link["user"], link["object"])
+                            for model_key in model_keys
+                            for link in [_model_release_link(release.release_key, model_key)]
+                        }
+                        if any(
+                            link["relation"] != "release" or (link["user"], link["object"]) not in expected
+                            for link in links
+                        ):
+                            raise PermissionProjectionFailedError(msg="Invalid historical Catalog retirement plan")
+                        await _queue_model_link_deletes(session, release_id, links)
+
+    async def finish_retired_model_links(self) -> None:
+        with bypass_tenant_filter():
+            async with self._session_factory() as session:
+                pending = (
+                    await session.execute(
+                        select(PermissionCatalogProjectionTuple, PermissionCatalogRelease.release_key)
+                        .join(
+                            PermissionCatalogRelease,
+                            PermissionCatalogRelease.id == PermissionCatalogProjectionTuple.catalog_release_id,
+                        )
+                        .where(
+                            PermissionCatalogRelease.status == "RETIRED",
+                            PermissionCatalogProjectionTuple.phase == "RETIRE",
+                            PermissionCatalogProjectionTuple.action == "DELETE",
+                            PermissionCatalogProjectionTuple.status == "PENDING",
+                        )
+                        .order_by(
+                            PermissionCatalogProjectionTuple.catalog_release_id,
+                            PermissionCatalogProjectionTuple.sequence,
+                        )
+                    )
+                ).all()
+        for start in range(0, len(pending), CATALOG_STAGE_BATCH_SIZE):
+            await self._retirement_current_key()
+            ids, links = [], []
+            for row, retired_key in pending[start : start + CATALOG_STAGE_BATCH_SIZE]:
+                prefix, _, model_key = row.fga_object.partition(":")
+                link = {"user": row.fga_user, "relation": row.relation, "object": row.fga_object}
+                if prefix != "permission_model" or not model_key or link != _model_release_link(retired_key, model_key):
+                    raise PermissionProjectionFailedError(msg="Invalid retired Catalog projection link")
+                ids.append(row.id)
+                links.append(link)
+            self._client.validate_business_mutation_size(len(links))
+            await self._client.write_tuples(deletes=links, ignore_missing_deletes=True)
+            with bypass_tenant_filter():
+                async with self._session_factory() as session:
+                    async with session.begin():
+                        await acheck_transaction(session)
+                        await session.execute(
+                            update(PermissionCatalogProjectionTuple)
+                            .where(col(PermissionCatalogProjectionTuple.id).in_(ids))
+                            .values(status="WRITTEN", update_time=func.now())
+                        )
+
     @staticmethod
     def expected_stage_tuples(draft: CatalogDraftSnapshot) -> tuple[tuple[str, str, str], ...]:
         """The original Catalog graph, without changing its active pointer."""
@@ -1506,7 +1692,8 @@ class OpenFGACatalogProjector:
 
         for model in draft.model_release.models:
             release = f"permission_model_release:{draft.release_key}~{model.model_key}"
-            add(release, "release", f"permission_model:{model.model_key}")
+            link = _model_release_link(draft.release_key, model.model_key)
+            add(link["user"], link["relation"], link["object"])
             add(catalog, "catalog", release)
             for subject in TECHNICAL_MARKER_SUBJECTS:
                 add(subject, "enabled_marker", release)
@@ -1584,6 +1771,7 @@ class OpenFGACatalogProjector:
                         update(PermissionCatalogProjectionTuple)
                         .where(
                             PermissionCatalogProjectionTuple.catalog_release_id == release_id,
+                            PermissionCatalogProjectionTuple.phase == "STAGE",
                             col(PermissionCatalogProjectionTuple.tuple_fingerprint).in_(fingerprints),
                         )
                         .values(status="WRITTEN", update_time=func.now())
