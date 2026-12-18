@@ -13,7 +13,9 @@
  * the card that is clickable, not to the info panel that reuses this.
  */
 export const appCardSurfaceClassName = [
-  'rounded-3xl bg-fill-1 p-4',
+  // `app-card` is the hook for the desktop dark-surface treatment in
+  // `desktop-cards.css` (the knowledge-space card's colour mix).
+  'app-card rounded-3xl bg-fill-1 p-4',
 ].join(' ');
 
 /**

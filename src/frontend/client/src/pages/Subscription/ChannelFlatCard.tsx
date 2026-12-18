@@ -16,8 +16,11 @@ interface ChannelFlatCardProps {
 }
 
 export function ChannelFlatCard({ channelId, tooltip, titleId, onOpen, articleRef, className, children }: ChannelFlatCardProps) {
+    // `channel-card` is the hook for the desktop dark surface in `desktop-cards.css`:
+    // on #121212 the flat `fill-1` surface reads as no card at all, so the
+    // workbench mixes it from the page colour instead.
     return (
-        <article ref={articleRef} className={cn(styles.flatCard, "group/channel-card relative isolate flex min-w-0 flex-col gap-2 rounded-2xl bg-fill-1 p-4 hover:bg-fill-2 coarse-pointer:active:bg-fill-2", className)}>
+        <article ref={articleRef} className={cn(styles.flatCard, "group/channel-card channel-card relative isolate flex min-w-0 flex-col gap-2 rounded-2xl bg-fill-1 p-4 hover:bg-fill-2 coarse-pointer:active:bg-fill-2", className)}>
             <ChannelCoverTexture channelId={channelId} />
             {onOpen ? (
                 <button type="button" aria-labelledby={titleId} title={tooltip} onClick={onOpen}

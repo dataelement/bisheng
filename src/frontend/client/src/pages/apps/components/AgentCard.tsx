@@ -251,7 +251,12 @@ export function AgentCard({
           Colours follow the knowledge-space card: a real description is
           secondary text, the "no description" placeholder is one step lighter. */}
       <p
-        className={cn("mt-2 mb-3 truncate text-body", description ? "text-text-3" : "text-text-4")}
+        className={cn(
+          "app-card-description mt-2 mb-3 truncate text-body",
+          // The desktop dark surface re-colours these two classes (desktop-cards.css);
+          // elsewhere they resolve to the knowledge card's text-3 / text-4 pair.
+          description ? "text-text-3" : "app-card-description-empty text-text-4",
+        )}
         title={description || undefined}
       >
         {description || localize("com_app_no_description_placeholder")}
