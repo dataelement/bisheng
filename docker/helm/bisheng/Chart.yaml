@@ -11,11 +11,11 @@ keywords:
 dependencies:
 - name: bisheng-app-runtime
   alias: runtime
-  version: 0.2.0
+  version: 0.2.1
   repository: file://../../../deploy/kubernetes/app-runtime
   condition: runtime.enabled
 - name: bisheng-sandbox
   alias: sandbox
-  version: 0.2.0
+  version: 0.2.1
   repository: file://../bisheng-sandbox
   condition: sandbox.enabled

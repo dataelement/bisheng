@@ -77,7 +77,7 @@ runtime:
 ## 3. 安装和初始化
 
 ```bash
-helm upgrade --install demo ./bisheng-0.2.0.tgz \
+helm upgrade --install demo ./bisheng-0.2.1.tgz \
   --namespace demo --create-namespace -f company-values.yaml \
   --wait --wait-for-jobs --timeout 20m
 kubectl -n demo get pods,jobs
