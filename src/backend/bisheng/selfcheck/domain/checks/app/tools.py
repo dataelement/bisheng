@@ -19,7 +19,6 @@ CODE_PROBE = 'def main():\n    return {"ok": 1}\n'
 # Secret fields each keyed tool needs, named as load_tools receives them. Probed through one tool of the category.
 KEYED_TOOLS = {
     "tianyancha_search_company": ("天眼查", ("api_key",)),
-    "bing_search": ("Bing 搜索", ("bing_subscription_key", "bing_search_url")),
     "fire_search_scrape": ("Firecrawl", ("api_key",)),
     "jina_get_markdown": ("Jina AI", ("jina_api_key",)),
     "silicon_flux": ("SiliconFlow", ("siliconflow_api_key",)),
@@ -31,8 +30,6 @@ NO_CONFIG_TOOLS = ("钉钉", "企业微信")
 # Config field names as the tool settings dialog labels them.
 FIELD_TEXT = {
     "api_key": "API Key",
-    "bing_subscription_key": "订阅 Key",
-    "bing_search_url": "搜索地址",
     "jina_api_key": "API Key",
     "siliconflow_api_key": "API Key",
     "app_id": "App ID",

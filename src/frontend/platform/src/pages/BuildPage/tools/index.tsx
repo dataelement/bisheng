@@ -32,7 +32,7 @@ import { canManageWorkbenchConfig } from "@/pages/ModelPage/manage/permissions";
 import { canConfigureBuiltinTool } from './builtinConfigPolicy';
 
 const MANAGED_TOOLS = [
-    'Bing web搜索', '天眼查',
+    '天眼查',
     'Firecrawl', 'Jina AI', 'SiliconFlow',
     '发送邮件', '飞书消息', '联网搜索', '代码执行器', '经济金融数据'
 ];

@@ -3960,7 +3960,7 @@
       "est_seconds": 1,
       "ops_key": null,
       "fix_hint": "预置工具缺失说明初始化没有完成。请运维重启后端服务（backend），它会自动补齐；只有子租户缺失时，请联系研发确认租户初始化流程。",
-      "check": "对每个租户（预置工具按租户各有一份，gpts_tools 唯一键是 tool_key+tenant_id）读 GptsToolsDao.get_preset_tool_type()，与 database/data/t_gpts_tools_type.json 比对：18 个预置分类（id 1–16、18、19，无 17；清单写的「19 类左右」应改成 18）都在；再按 tool_key 比对 t_gpts_tools.json 的 39 个工具都在。判定：缺分类或缺工具即失败，列出缺失的 tool_key 和租户。 F006：t_gpts_tools_type.json 每个分类多了 default_checked、auto_enabled 两个字段（id 6 代码执行器 auto_enabled=1，id 16 联网搜索 default_checked=1）；逐字段比对时只在全新安装上比对这两列，升级环境的值由管理员和升级迁移决定。",
+      "check": "对每个租户（预置工具按租户各有一份，gpts_tools 唯一键是 tool_key+tenant_id）读 GptsToolsDao.get_preset_tool_type()，与 database/data/t_gpts_tools_type.json 比对：17 个预置分类（id 1–4、6–16、18、19；无 17，id 5 Bing web搜索已下线；清单写的「19 类左右」应改成 17）都在；再按 tool_key 比对 t_gpts_tools.json 的 38 个工具都在（bing_search 已下线，升级环境由启动时 _retire_preset_tools 软删）。判定：缺分类或缺工具即失败，列出缺失的 tool_key 和租户。 F006：t_gpts_tools_type.json 每个分类多了 default_checked、auto_enabled 两个字段（id 6 代码执行器 auto_enabled=1，id 16 联网搜索 default_checked=1）；逐字段比对时只在全新安装上比对这两列，升级环境的值由管理员和升级迁移决定。",
       "writes": "",
       "reason": "",
       "code_refs": [
@@ -4114,7 +4114,7 @@
     {
       "id": "APP-008",
       "title": "第三方工具的密钥已配置",
-      "feature": "第三方 key 型预置工具配置（天眼查/Bing/Firecrawl/Jina/SiliconFlow/钉钉/飞书/企业微信/邮件）",
+      "feature": "第三方 key 型预置工具配置（天眼查/Firecrawl/Jina/SiliconFlow/钉钉/飞书/企业微信/邮件）",
       "domain": "应用构建与发布",
       "level": "可选",
       "group": "external_services",
@@ -4127,7 +4127,7 @@
       "est_seconds": 5,
       "ops_key": null,
       "fix_hint": "到「构建 → 工具」找到报告里列出的工具，补齐缺少的 API Key、App ID 或邮箱 SMTP 信息。不用的工具可以不填。",
-      "check": "对 天眼查/Bing/Firecrawl/Jina/SiliconFlow/钉钉/飞书/企业微信/邮件 各分类，用 ToolExecutor.parse_preset_extra 读 extra，必填项（各工具类的 api_key/webhook/SMTP 字段）非空即「已配置」，空则「未配置」。只读类工具（天眼查、Firecrawl、Jina、Bing）可选做一次真实调用。发消息类（钉钉、飞书、企业微信、邮件）不做真实调用，避免给真实群或邮箱发消息。待核实：产品内不知道客户要求启用哪些工具，建议把「被任一已上线助手/工作流挂载」作为「要求启用」的判定依据，未挂载的只报告状态、不判失败。",
+      "check": "对 天眼查/Firecrawl/Jina/SiliconFlow/钉钉/飞书/企业微信/邮件 各分类，用 ToolExecutor.parse_preset_extra 读 extra，必填项（各工具类的 api_key/webhook/SMTP 字段）非空即「已配置」，空则「未配置」。只读类工具（天眼查、Firecrawl、Jina）可选做一次真实调用。发消息类（钉钉、飞书、企业微信、邮件）不做真实调用，避免给真实群或邮箱发消息。待核实：产品内不知道客户要求启用哪些工具，建议把「被任一已上线助手/工作流挂载」作为「要求启用」的判定依据，未挂载的只报告状态、不判失败。",
       "writes": "",
       "reason": "",
       "code_refs": [

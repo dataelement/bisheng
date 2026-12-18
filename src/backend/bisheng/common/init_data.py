@@ -2,7 +2,7 @@ import json
 import os
 
 from loguru import logger
-from sqlmodel import select, update
+from sqlmodel import col, select, update
 
 from bisheng.common.services.config_service import settings
 from bisheng.core.cache.redis_manager import get_redis_client
@@ -159,7 +159,7 @@ async def init_default_data(*, reference_bootstrap=None):
 
                     await mark_tenant_usage_modes_fresh(DEFAULT_TENANT_ID)
 
-                await _retire_image_view_tool(session)
+                await _retire_preset_tools(session)
                 await _ensure_web_fetch_tool(session)
 
             # Initialize Databaseconfig while init bypass is still active.
@@ -442,10 +442,17 @@ async def _backfill_guest_department_membership(session):
             )
 
 
-async def _retire_image_view_tool(session) -> None:
-    """Hide the retired Image View builtin tool. Pixel viewing uses the workbench image-reading model."""
+# Built-in tools that are no longer offered. image_view: pixel viewing uses the workbench
+# image-reading model. bing_search: Microsoft shut down the Bing Search API.
+RETIRED_TOOL_KEYS = ("image_view", "bing_search")
+
+
+async def _retire_preset_tools(session) -> None:
+    """Hide the retired built-in tools, and their category once it has no tool left."""
     tools = (
-        await session.exec(select(GptsTools).where(GptsTools.tool_key == "image_view", GptsTools.is_delete == 0))
+        await session.exec(
+            select(GptsTools).where(col(GptsTools.tool_key).in_(RETIRED_TOOL_KEYS), GptsTools.is_delete == 0)
+        )
     ).all()
     if not tools:
         return

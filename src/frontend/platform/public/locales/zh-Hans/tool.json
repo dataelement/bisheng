@@ -195,13 +195,6 @@
       "desc": "爬取并返回指定 URL 以及所有可访问子页面的内容。",
       "name": "深度爬取|对应 Crawl 模式"
     },
-    "bing_search": {
-      "params": {
-        "query": "query to look up in Bing search"
-      },
-      "desc": "使用 query 进行 Bing 搜索并返回返回结果。",
-      "name": "Bing web搜索"
-    },
     "ding_send_message": {
       "params": {
         "url": "自定义机器人的Wehhook地址",
@@ -380,10 +373,6 @@
     "时间": {
       "desc": "获取当前时间",
       "name": "时间"
-    },
-    "Bing web搜索": {
-      "desc": "BIng 搜索引擎，可联网检索互联网信息，例如天气、汇率、时事等",
-      "name": "Bing web搜索"
     },
     "联网搜索": {
       "desc": "搜索互联网信息，可配置使用不同的搜索引擎，目前支持 Bing、博查、Jina 深度搜索、SerpApi、Tavily。",
