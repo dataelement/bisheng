@@ -100,6 +100,27 @@ it('asks the server for one kind and restarts from the first page (F001)', async
   expect(mockList).toHaveBeenLastCalledWith(1, 20, undefined);
 });
 
+it('starts a keyword search in all kinds and keeps it when narrowing by tab', async () => {
+  const { result } = renderHook(() => useAppCenter(), { wrapper: RecoilRoot });
+  await act(async () => { await result.current.fetchApps(); });
+  await act(async () => { result.current.setTypeFilter('workflow'); });
+  expect(mockList).toHaveBeenLastCalledWith(1, 20, 10);
+
+  await act(async () => { result.current.setSearchQuery('  Exp  '); });
+  expect(result.current.typeFilter).toBe('all');
+  expect(mockList).toHaveBeenLastCalledWith(1, 20, undefined);
+
+  // Further typing filters the loaded list; only the first keystroke refetches.
+  await act(async () => { result.current.setSearchQuery('  Expe  '); });
+  expect(mockList).toHaveBeenCalledTimes(3);
+  expect(result.current.searchQuery).toBe('  Expe  ');
+
+  // Narrowing by tab afterwards keeps the keyword, as the knowledge home tabs do.
+  await act(async () => { result.current.setTypeFilter('workflow'); });
+  expect(mockList).toHaveBeenLastCalledWith(1, 20, 10);
+  expect(result.current.searchQuery).toBe('  Expe  ');
+});
+
 it('keeps the previous cards during refresh and shows an empty result only after it resolves', async () => {
   const { result } = renderHook(() => useAppCenter(), { wrapper: RecoilRoot });
   expect(result.current.loading).toBe(true);

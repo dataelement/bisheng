@@ -1,9 +1,7 @@
-import { Boxes } from "lucide-react";
-import type { ReactNode } from "react";
+import { Colored } from "bisheng-icons";
+import type { ComponentType } from "react";
 import { cn } from "~/utils"
-import { AssistantIcon } from "~/components/ui/icon/AssistantIcon";
 import { SkillIcon } from "~/components/ui/icon/SkillIcon";
-import { WorkflowIcon } from "~/components/ui/icon/WorkflowIcon";
 
 interface AppAvatorProps {
     id?: string | number;
@@ -13,39 +11,31 @@ interface AppAvatorProps {
     iconClassName?: string;
 }
 
-export default function AppAvator({ flowType = '', url = '', className = '', iconClassName = 'w-4 h-4' }: AppAvatorProps) {
+// One coloured app icon per kind (bisheng-icons ≥0.2.41). The icon IS the tile:
+// its shape and brand colour are baked in, so it needs neither a tinted box nor
+// a background of its own — 5 assistant, 10 workflow, 35 hosted application.
+const FLOW_ICON: Record<number, ComponentType<{ className?: string }>> = {
+    5: Colored.AssistantApp,
+    10: Colored.WorkflowApp,
+    35: Colored.VibeApp,
+};
+
+export default function AppAvator({ flowType = '', url = '', className = '', iconClassName = 'size-4' }: AppAvatorProps) {
     if (url) return <img src={__APP_ENV__.BASE_URL + url} className={cn(`size-6 rounded-sm object-cover`, className)} />
 
-    const flowConfig: Record<number, { icon: ReactNode, colorClassName: string }> = {
-        1: {
-            icon: <SkillIcon className={iconClassName} />,
-            colorClassName: 'bg-tag-skill-tint text-tag-skill'
-        },
-        5: {
-            icon: <AssistantIcon className={iconClassName} />,
-            colorClassName: 'bg-warning-tint text-warning'
-        },
-        10: {
-            icon: <WorkflowIcon className={iconClassName} />,
-            colorClassName: 'bg-blue-50 text-blue-main'
-        },
-        // F054 hosted application. Same Boxes glyph the platform build page
-        // uses, so one application wears one icon on both sides. Without this
-        // entry the fallback below renders it as an assistant — a wrong icon,
-        // never an error.
-        35: {
-            icon: <Boxes className={iconClassName} />,
-            colorClassName: 'bg-success-tint text-success'
-        }
+    const flow = Number(flowType);
+    const FlowIcon = FLOW_ICON[flow];
+    if (FlowIcon) return <FlowIcon className={cn('size-6 shrink-0', className)} />;
+
+    // Skill (flow_type 1) keeps its own glyph tile. An unseen kind falls back to
+    // the assistant reading — a wrong icon, never an error.
+    if (flow === 1) {
+        return (
+            <div className={cn("size-5 min-w-5 rounded-md bg-tag-skill-tint text-tag-skill flex justify-center items-center", className)}>
+                <SkillIcon className={iconClassName} />
+            </div>
+        );
     }
 
-    const currentConfig = flowConfig[flowType as number] || flowConfig[5]; // Default to assistant if not found
-
-    return (
-        <div
-            className={cn("size-5 min-w-5 rounded-md flex justify-center items-center", currentConfig.colorClassName, className)}
-        >
-            {currentConfig.icon}
-        </div>
-    );
+    return <Colored.AssistantApp className={cn('size-6 shrink-0', className)} />;
 };

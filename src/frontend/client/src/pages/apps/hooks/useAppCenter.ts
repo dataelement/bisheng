@@ -159,6 +159,15 @@ export function useAppCenter() {
     [fetchApps],
   );
 
+  /** A keyword typed from an empty box searches every kind, as the knowledge home tabs do. */
+  const handleSearchChange = useCallback(
+    (value: string) => {
+      if (!searchQuery.trim() && value.trim()) setTypeFilter("all");
+      setSearchQuery(value);
+    },
+    [searchQuery, setSearchQuery, setTypeFilter],
+  );
+
   const loadMore = useCallback(() => {
     if (loading || loadingMore || loadMoreError || !hasMore) return;
     fetchApps(page + 1, true);
@@ -276,7 +285,7 @@ export function useAppCenter() {
     loadMoreError,
     hasMore,
     searchQuery,
-    setSearchQuery,
+    setSearchQuery: handleSearchChange,
     typeFilter,
     setTypeFilter,
     fetchApps,

@@ -36,6 +36,8 @@ export const MODULE_HOME_PILL = 'rounded-full [&>span[aria-hidden]]:rounded-full
 
 interface ModuleHomeHeaderProps {
   title: string;
+  /** One line of page context, sitting right after the title (never below it). */
+  description?: ReactNode;
   /** The narrow shell already displays the title; this row holds its tools only. */
   mobileTitleInShell?: boolean;
   /** The page's tools, right-aligned: search and sort where the page has them, then the
@@ -44,12 +46,15 @@ interface ModuleHomeHeaderProps {
 }
 
 /** A 32px header with a compact title (20/28, medium), aligned to the content. */
-export function ModuleHomeHeader({ title, children, mobileTitleInShell = false }: ModuleHomeHeaderProps) {
+export function ModuleHomeHeader({ title, description, children, mobileTitleInShell = false }: ModuleHomeHeaderProps) {
   const isNarrowViewport = usePrefersMobileLayout();
   const compactHeader = mobileTitleInShell && isNarrowViewport;
   return (
     <header className={cn(MODULE_HOME_COLUMN, styles.header, 'flex min-w-0 h-8 shrink-0 items-center gap-4', compactHeader && 'h-auto')}>
-      <h1 className={cn('min-w-0 flex-1 truncate text-h2 font-medium text-text-1', compactHeader && 'sr-only')}>{title}</h1>
+      <h1 className={cn('min-w-0 truncate text-h2 font-medium text-text-1', description ? 'shrink-0' : 'flex-1', compactHeader && 'sr-only')}>{title}</h1>
+      {description ? (
+        <div className={cn('min-w-0 flex-1 truncate text-body text-text-2', compactHeader && 'sr-only')}>{description}</div>
+      ) : null}
       {children ? <div className={cn(styles.actions, 'flex shrink-0 items-center gap-2', compactHeader && 'min-w-0 flex-1')}>{children}</div> : null}
     </header>
   );

@@ -6,17 +6,44 @@ import {
   Tooltip as SharedTooltip,
   TooltipProvider as SharedTooltipProvider,
 } from "@bisheng/ui";
+import { motion } from "framer-motion";
 import { DemoTag } from "~/mock/demo/DemoTag";
 import type { AppItem } from "~/@types/app";
 import AppAvator from "~/components/Avator";
 
 import { useLocalize, useMediaQuery } from "~/hooks";
 import { cn } from "~/utils";
-import { Outlined } from "bisheng-icons";
 import { MoreVertical } from "lucide-react";
 import { appTypeLabelKey, HOSTED_APP_FLOW_TYPE } from "../appTypes";
 import { useLazyAppSharePermission } from "../hooks/useLazyAppSharePermission";
 import { appCardSurfaceClassName } from "./appCardStyles";
+
+/**
+ * The knowledge-space pin, copied 1:1 from
+ * `pages/knowledge/home/vnext/assets/{Clip,clip-2,clip-2-hover}.svg`: solid when
+ * pinned, a half-opacity outline when not, and that outline turns opaque while
+ * the pin itself is hovered. Same 20px viewBox, same 1.6 stroke.
+ */
+const PIN_PATH =
+  "M2.92643 7.15518C4.24563 5.83662 5.81333 5.8731 7.51733 6.80706L13.8883 3.27764L13.5277 0.799805L19.1846 6.45369L16.7111 6.09898L13.1742 12.461C14.0659 14.2788 14.1451 15.731 12.8259 17.0495C12.8259 17.0495 10.6958 14.9205 8.93683 13.1624L0.799805 19.175L6.79738 11.0241C5.03838 9.26603 2.92643 7.15518 2.92643 7.15518Z";
+
+function AppPinGlyph({ pinned }: { pinned: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 20 20"
+      aria-hidden="true"
+      className={cn("size-3 shrink-0 transition-opacity", !pinned && "opacity-50 group-hover/pin:opacity-100")}
+    >
+      <path
+        d={PIN_PATH}
+        stroke="currentColor"
+        strokeWidth={1.6}
+        strokeLinejoin="round"
+        fill={pinned ? "currentColor" : "none"}
+      />
+    </svg>
+  );
+}
 
 interface AgentCardProps {
   agent: AppItem;
@@ -26,6 +53,14 @@ interface AgentCardProps {
   onStartChat: (agent: AppItem) => void;
   openLabel?: string;
   onShare?: (agent: AppItem) => void;
+  /**
+   * Layout-animation token, the knowledge-space card's contract: the grid passes
+   * the visible ids joined, and a card glides to its new slot when that token
+   * changes (type-tab switch, pin, reorder). Undefined turns the animation off.
+   */
+  layoutOrder?: string;
+  /** Per-card stagger, so a row of cards does not all start at the same instant. */
+  layoutDelay?: number;
 }
 
 export function AgentCard({
@@ -34,12 +69,17 @@ export function AgentCard({
   onTogglePin,
   onStartChat,
   onShare,
+  layoutOrder,
+  layoutDelay = 0,
 }: AgentCardProps) {
   const localize = useLocalize();
   const isMobileCard = useMediaQuery("(max-width: 576px)");
   const canHover = useMediaQuery("(hover: hover) and (pointer: fine)");
-  const shouldUseHoverActions = !isMobileCard && canHover;
-  const shouldUseHoverActionsInMobileCard = isMobileCard && canHover;
+  // The card keeps one shape at every width: kind tag bottom-left, actions
+  // bottom-right. On a hover-capable pointer the actions stay hidden until the
+  // card is hovered; touch and narrow cards show them outright, because a
+  // hidden action there is an unreachable one.
+  const revealActionsOnHover = !isMobileCard && canHover;
   const { canShare: hasSharePermission, ensureSharePermission } = useLazyAppSharePermission(agent);
   const canShare = !!onShare && hasSharePermission;
   // Only render pin affordances when a toggle handler is supplied.
@@ -54,225 +94,209 @@ export function AgentCard({
     onShare?.({ ...agent, can_share: true });
   };
 
-  // Desktop card actions — rendered once, reused for the hover overlay and the
-  // no-hover inline fallback.
+  // Card actions — rendered once, reused for the hover state and the
+  // always-visible fallback. A narrow card cannot fit both buttons, so its
+  // share action lives in the corner overflow menu instead.
   const actionButtons = (
     <>
-      {canShare ? (
+      {canShare && !isMobileCard ? (
         <Button
+          size="small"
+          color="default"
+          variant="outlined"
           onClick={(e) => {
             e.stopPropagation();
             handleShare();
           }}
-          variant="outline"
-          className="flex-1 min-w-0 justify-center items-center h-full max-h-full rounded-md px-2 py-0 text-[14px] font-normal"
         >
           {localize("com_app_share_app")}
         </Button>
       ) : null}
       <Button
         data-testid="app-card-start"
+        size="small"
+        color="primary"
+        variant="solid"
         onClick={(e) => {
           e.stopPropagation();
           onStartChat(agent);
         }}
-        className="flex-1 min-w-0 justify-center items-center h-full max-h-full rounded-md px-2 py-0 text-[14px] font-normal"
       >
         {primaryActionLabel}
       </Button>
     </>
   );
 
-  return (
-    <div
-      data-testid="app-card"
-      className={cn(
-        appCardSurfaceClassName,
-        "group/card relative flex cursor-pointer flex-col overflow-hidden transition-shadow fine-pointer:hover:shadow-popup",
-        "after:pointer-events-none after:absolute after:inset-0 after:[border-radius:inherit] after:border after:border-blue-500 after:opacity-0 after:transition-opacity fine-pointer:group-hover/card:after:opacity-100",
-      )}
-      onClick={() => onStartChat(agent)}
-      onMouseEnter={() => {
-        if (canHover && onShare) void ensureSharePermission();
-      }}
-    >
-      {/* Header Info */}
-      <div className="flex items-start justify-between gap-2 w-full relative z-10 shrink-0">
-        <div className="flex items-center gap-2 min-w-0">
-          <AppAvator
-            className="size-[32px] min-w-[20px] shrink-0 rounded-md"
-            url={agent.logo}
-            id={agent.id as any}
-            flowType={String(agent.flow_type)}
-          />
-          <p className="font-['PingFang_SC'] font-normal leading-[22px] text-text-1 text-[14px] truncate">
+  const surfaceClassName = cn(
+    appCardSurfaceClassName,
+    // 140px is the card height: a 38px icon row, a one-line description and a
+    // 24px action row fit inside it. The description is one line by design —
+    // two 14px lines plus their margins do not fit, so long copy clamps with an
+    // ellipsis instead of growing the card.
+    "group/card relative flex h-[140px] cursor-pointer flex-col overflow-hidden transition-colors hover:bg-fill-2",
+  );
+  const handleClick = () => onStartChat(agent);
+  const handleMouseEnter = () => {
+    if (canHover && onShare) void ensureSharePermission();
+  };
+
+  const content = (
+    <>
+      {/* Header: app icon and name on one line, pin / overflow at the corner. */}
+      <div className="flex w-full min-w-0 items-center gap-2">
+        <AppAvator
+          className="size-[38px] shrink-0 rounded-xl"
+          url={agent.logo}
+          id={agent.id as any}
+          flowType={String(agent.flow_type)}
+        />
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+          <p className="min-w-0 truncate text-body font-medium text-text-1" title={agent.name}>
             {agent.name}
           </p>
           {/* Hosted applications only. A stopped application keeps its card on
               purpose: removing it is indistinguishable, to the user, from having
               lost access to it. */}
           {agent.app_state === "stopped" ? (
-            <span className="shrink-0 rounded-sm bg-[#F2F3F5] px-1.5 py-0.5 text-[12px] leading-[16px] text-[#86909C]">
+            <Tag size="small" className="shrink-0">
               {localize("com_app_state_stopped")}
-            </span>
+            </Tag>
           ) : null}
           <DemoTag id={agent.id} className="shrink-0" />
         </div>
 
-        {/* Type tag first, then the existing pin / more actions (F001: the kind is told
-            apart at the card's top-right corner; one neutral colour per the Tag spec). */}
         <div className="flex shrink-0 items-center gap-1">
-        {typeLabelKey ? <Tag className="shrink-0">{localize(typeLabelKey)}</Tag> : null}
-        {isMobileCard ? (
-          showPin || canShare ? (
-            <div
-              className={cn(
-                "flex items-center gap-1 shrink-0 transition-opacity",
-                shouldUseHoverActionsInMobileCard
-                  ? "opacity-0 pointer-events-none fine-pointer:group-hover/card:opacity-100 fine-pointer:group-hover/card:pointer-events-auto"
-                  : "opacity-100 pointer-events-auto",
-              )}
+          {/* A narrow card has no room for the pin button, so it only reports
+              the pinned state; the overflow menu below is what toggles it. */}
+          {isMobileCard && showPin && isPinned ? (
+            <span
+              className="inline-flex size-[26px] items-center justify-center rounded-lg p-0.5 text-text-3"
+              aria-label={localize("com_app_unpin_tooltip")}
             >
-              {showPin && isPinned ? (
-                <span
-                  className="inline-flex size-6 items-center justify-center rounded-md text-[rgb(var(--brand-muted))]"
-                  aria-label={localize("com_app_unpin_tooltip")}
-                >
-                  <Outlined.Pin size={16} className="shrink-0" />
-                </span>
-              ) : null}
-              {/* The menu is portaled, but its clicks still bubble through the
-                  React tree to the card — stop them here. */}
-              <span className="contents" onClick={(e) => e.stopPropagation()}>
-                <Dropdown
-                  align="end"
-                  menu={
-                    <>
-                      {showPin ? (
-                        <DropdownItem onSelect={() => onTogglePin?.(agent)}>
-                          {isPinned ? localize("com_app_unpin_tooltip") : localize("com_app_pin_tooltip")}
-                        </DropdownItem>
-                      ) : null}
-                      {canShare ? (
-                        <DropdownItem onSelect={handleShare}>{localize("com_app_share_app")}</DropdownItem>
-                      ) : null}
-                    </>
-                  }
-                >
-                  <button
-                    type="button"
-                    onClick={(e) => e.stopPropagation()}
-                    className="inline-flex size-6 items-center justify-center rounded-md border border-border-base bg-[rgb(var(--app-card-surface))] text-text-3 fine-pointer:hover:bg-fill-1"
-                    aria-label={localize("com_ui_more")}
-                  >
-                    <MoreVertical className="size-4" />
-                  </button>
-                </Dropdown>
-              </span>
-            </div>
-          ) : null
-        ) : showPin ? (
-          <SharedTooltipProvider delayDuration={200}>
-            <SharedTooltip
-              content={isPinned ? localize("com_app_unpin_tooltip") : localize("com_app_pin_tooltip")}
-            >
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onTogglePin?.(agent);
-                }}
-                className={cn(
-                  "group/pin flex shrink-0 cursor-pointer items-center justify-center rounded-md p-1 transition-colors",
-                  "border border-transparent fine-pointer:hover:border-border-base fine-pointer:hover:bg-fill-1",
-                  isPinned
-                    ? "opacity-100"
-                    : shouldUseHoverActions
-                      ? "opacity-0 pointer-events-none fine-pointer:group-hover/card:pointer-events-auto fine-pointer:group-hover/card:opacity-100"
-                      : "opacity-100 pointer-events-auto",
-                )}
-                aria-label={isPinned ? localize("com_app_unpin_tooltip") : localize("com_app_pin_tooltip")}
+              <AppPinGlyph pinned />
+            </span>
+          ) : null}
+          {!isMobileCard && showPin ? (
+            <SharedTooltipProvider delayDuration={200}>
+              <SharedTooltip
+                content={isPinned ? localize("com_app_unpin_tooltip") : localize("com_app_pin_tooltip")}
               >
-                {isPinned ? (
-                  <span className="relative inline-flex size-[18px] items-center justify-center">
-                    <Outlined.Pin
-                      size={18}
-                      className="absolute shrink-0 text-[rgb(var(--brand-muted))] transition-opacity fine-pointer:group-hover/pin:opacity-0"
-                    />
-                    <Outlined.PinOff
-                      size={18}
-                      className="pointer-events-none absolute text-text-2 opacity-0 transition-opacity fine-pointer:group-hover/pin:opacity-100"
-                    />
-                  </span>
-                ) : (
-                  <Outlined.Pin size={18} className="shrink-0 text-text-2" />
-                )}
-              </button>
-            </SharedTooltip>
-          </SharedTooltipProvider>
-        ) : null}
-        </div>
-      </div>
-
-      {/* Description — fixed 3-line block (h = 3 × leading) so every card keeps a
-          uniform height regardless of text length; clamp to 3 lines with ellipsis. */}
-      <div className="mt-2 h-[58.5px] overflow-hidden font-['PingFang_SC'] font-normal text-[12px] text-text-3 leading-[19.5px] break-words line-clamp-3">
-        {agent.description || localize("com_app_no_description_placeholder")}
-      </div>
-
-      {isMobileCard ? (
-        <div className="mt-auto flex w-full min-w-0 items-center justify-between gap-1">
-          <div className="relative min-w-0 flex-1 overflow-hidden">
-            <div className="flex items-center gap-1 overflow-hidden whitespace-nowrap">
-              {(agent.tags && agent.tags.length > 0
-                ? agent.tags
-                : [{ name: localize("com_app_featured_tag") }]
-              ).map((tag, idx) => (
-                <div
-                  key={idx}
-                  className="shrink-0 rounded-[4px] bg-fill-2 px-2 py-0.5 text-[12px] font-normal leading-[20px] text-text-2"
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onTogglePin?.(agent);
+                  }}
+                  className={cn(
+                    // The knowledge-space pin: a 26px hit area around a 12px glyph,
+                    // coloured from the secondary text token, no background or border.
+                    "group/pin inline-flex size-[26px] shrink-0 cursor-pointer items-center justify-center rounded-lg p-0.5 text-text-3 transition-opacity",
+                    // Revealed by the card's hover, or by its OWN keyboard focus —
+                    // never by the card's focus-within: a mouse click on the pin
+                    // leaves focus on it, and a card-wide focus rule kept the whole
+                    // action row open until the user clicked somewhere else.
+                    isPinned
+                      ? "opacity-100"
+                      : revealActionsOnHover
+                        ? "pointer-events-none opacity-0 group-hover/card:pointer-events-auto group-hover/card:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100"
+                        : "pointer-events-auto opacity-100",
+                  )}
+                  aria-label={isPinned ? localize("com_app_unpin_tooltip") : localize("com_app_pin_tooltip")}
                 >
-                  {tag.name}
-                </div>
-              ))}
-            </div>
-            <div className="pointer-events-none absolute right-0 top-0 h-full w-6 bg-gradient-to-l from-[rgb(var(--app-card-surface))] to-transparent" />
-          </div>
-          <Button
-            data-testid="app-card-start"
-            onClick={(e) => {
-              e.stopPropagation();
-              onStartChat(agent);
-            }}
-            variant="outline"
-            className={cn(
-              "h-6 shrink-0 rounded-md border border-border-base bg-[rgb(var(--app-card-surface))] px-2 py-0 text-[12px] font-normal leading-[20px] text-text-2 transition-opacity fine-pointer:hover:bg-fill-1",
-              shouldUseHoverActionsInMobileCard
-                ? "opacity-0 pointer-events-none fine-pointer:group-hover/card:opacity-100 fine-pointer:group-hover/card:pointer-events-auto"
-                : "opacity-100 pointer-events-auto",
-            )}
-          >
-            {primaryActionLabel}
-          </Button>
+                  <AppPinGlyph pinned={isPinned} />
+                </button>
+              </SharedTooltip>
+            </SharedTooltipProvider>
+          ) : null}
+
+          {/* Narrow cards cannot fit both footer actions, so the overflow menu
+              keeps pin and share reachable. */}
+          {isMobileCard && (showPin || canShare) ? (
+            // The menu is portaled, but its clicks still bubble through the
+            // React tree to the card — stop them here.
+            <span className="contents" onClick={(e) => e.stopPropagation()}>
+              <Dropdown
+                align="end"
+                menu={
+                  <>
+                    {showPin ? (
+                      <DropdownItem onSelect={() => onTogglePin?.(agent)}>
+                        {isPinned ? localize("com_app_unpin_tooltip") : localize("com_app_pin_tooltip")}
+                      </DropdownItem>
+                    ) : null}
+                    {canShare ? (
+                      <DropdownItem onSelect={handleShare}>{localize("com_app_share_app")}</DropdownItem>
+                    ) : null}
+                  </>
+                }
+              >
+                <button
+                  type="button"
+                  onClick={(e) => e.stopPropagation()}
+                  className="inline-flex size-6 items-center justify-center rounded-md text-text-3 hover:bg-fill-2"
+                  aria-label={localize("com_ui_more")}
+                >
+                  <MoreVertical className="size-4" />
+                </button>
+              </Dropdown>
+            </span>
+          ) : null}
         </div>
-      ) : (
+      </div>
+
+      {/* Description — one line, 8px above and 12px below; longer copy truncates. */}
+      <p className="mt-2 mb-3 truncate text-body text-text-3" title={agent.description || undefined}>
+        {agent.description || localize("com_app_no_description_placeholder")}
+      </p>
+
+      {/* Footer: kind tag bottom-left, actions bottom-right. The row is always
+          reserved, so revealing the actions never moves the card. */}
+      <div className="mt-auto flex w-full min-w-0 items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-1.5">
+          {typeLabelKey ? (
+            <Tag size="small" className="shrink-0">
+              {localize(typeLabelKey)}
+            </Tag>
+          ) : null}
+        </div>
         <div
           className={cn(
-            "w-full min-w-0",
-            shouldUseHoverActions
-              ? // Hover surfaces: actions overlay the bottom of the description on
-                // hover (faded mask hides the text underneath), so the card height
-                // stays at title + description without a reserved button row.
-                "absolute inset-x-0 bottom-0 z-20 hidden px-2 pb-2 pt-6 [background:linear-gradient(to_top,rgb(var(--app-card-surface))_55%,rgb(var(--app-card-surface)/0))] fine-pointer:group-hover/card:block"
-              : // No-hover surfaces: actions sit in normal flow below the description.
-                "mt-2 block",
+            "flex shrink-0 items-center gap-2",
+            // `focus-within` is scoped to this row, not to the card: tabbing into
+            // 分享应用 / 开始对话 reveals them, while pinning (a button outside this
+            // row) no longer leaves them on screen.
+            revealActionsOnHover
+              ? "pointer-events-none opacity-0 transition-opacity group-hover/card:pointer-events-auto group-hover/card:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100"
+              : "pointer-events-auto opacity-100",
           )}
         >
-          <div className="flex h-[28px] w-full min-w-0 items-stretch justify-center gap-2">
-            {actionButtons}
-          </div>
+          {actionButtons}
         </div>
-      )}
-    </div>
+      </div>
+    </>
+  );
+
+  // Same motion contract as the knowledge-space card: position-only layout
+  // animation, no mount animation (`initial={false}`), 0.6s on the same easing.
+  if (layoutOrder === undefined) {
+    return (
+      <div data-testid="app-card" className={surfaceClassName} onClick={handleClick} onMouseEnter={handleMouseEnter}>
+        {content}
+      </div>
+    );
+  }
+  return (
+    <motion.div
+      data-testid="app-card"
+      className={surfaceClassName}
+      layout="position"
+      layoutDependency={layoutOrder}
+      initial={false}
+      transition={{ layout: { duration: 0.6, delay: layoutDelay, ease: [0.22, 1, 0.36, 1] } }}
+      onClick={handleClick}
+      onMouseEnter={handleMouseEnter}
+    >
+      {content}
+    </motion.div>
   );
 }

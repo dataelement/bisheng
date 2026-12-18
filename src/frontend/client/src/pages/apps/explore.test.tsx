@@ -132,16 +132,19 @@ describe('ExplorePlaza type tabs', () => {
     expect(mockGetUncategorized).not.toHaveBeenCalled();
   });
 
-  it('combines the keyword with the current type and keeps it when switching tabs', async () => {
+  it('starts a keyword search in all types and keeps the keyword when switching tabs', async () => {
     render(<ExplorePlaza />);
     selectTypeTab('com_app.type_workflow');
+    await waitFor(() =>
+      expect(mockGetChatOnlineApi).toHaveBeenLastCalledWith(null, '', -1, PAGE_SIZE, 'visible', 10),
+    );
     const search = screen.getByTestId('search-input');
     fireEvent.change(search, { target: { value: '  expense  ' } });
 
     await waitFor(() =>
-      expect(mockGetChatOnlineApi).toHaveBeenLastCalledWith(null, 'expense', -1, PAGE_SIZE, 'visible', 10),
+      expect(mockGetChatOnlineApi).toHaveBeenLastCalledWith(null, 'expense', -1, PAGE_SIZE, 'visible', undefined),
     );
-    expect(screen.getByRole('tab', { name: 'com_app.type_workflow', selected: true })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'com_app.type_all', selected: true })).toBeInTheDocument();
 
     selectTypeTab('com_app.type_assistant');
     await waitFor(() =>
@@ -175,7 +178,7 @@ describe('ExplorePlaza type tabs', () => {
     // Keyword typed while the tab's own page is still in flight.
     fireEvent.change(screen.getByTestId('search-input'), { target: { value: 'expense' } });
     await waitFor(() =>
-      expect(mockGetChatOnlineApi).toHaveBeenLastCalledWith(null, 'expense', -1, PAGE_SIZE, 'visible', 5),
+      expect(mockGetChatOnlineApi).toHaveBeenLastCalledWith(null, 'expense', -1, PAGE_SIZE, 'visible', undefined),
     );
     await act(async () => {
       resolveFirstPage({ list: [{ id: '1', name: 'stale tab app' }], hasMore: false, nextCursor: null });
@@ -340,7 +343,11 @@ describe('ExplorePlaza failed pages', () => {
     await act(async () => {
       resolveOld({ list: [{ id: '3', name: 'Stale append' }], hasMore: false, nextCursor: null });
     });
-    expect(screen.getByText('com_app_explore_loading_more')).toBeInTheDocument();
+    // Tail row is a muted 16px ring (组件-Loading加载.md §2.2) — the brand
+    // colour must not leak in from an ancestor class.
+    const loadingLabel = screen.getByText('com_app_explore_loading_more');
+    expect(loadingLabel).toHaveClass('text-text-3');
+    expect(loadingLabel.parentElement).not.toHaveClass('text-blue-500');
     await showLoader();
     expect(mockGetChatOnlineApi).toHaveBeenCalledTimes(4);
     await act(async () => {
