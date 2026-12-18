@@ -482,7 +482,7 @@ async def open_daily_chat(ctx):
         return Outcome("fail", NO_KEY)
     frames = await _open_daily_chat(key, f"{ctx.prefix} 请只回复两个字: 收到")
     if not frames:
-        return Outcome("fail", "开放接口对话找不到可用的模型: 工作台没有可用的默认对话模型。")
+        return Outcome("fail", "开放接口对话找不到可用的模型: 前台没有可用的默认对话模型。")
     final = next((f["data"] for f in frames if isinstance(f["data"], dict) and f["data"].get("final")), None)
     chat_id = ((final or {}).get("conversation") or {}).get("conversationId")
     if chat_id:

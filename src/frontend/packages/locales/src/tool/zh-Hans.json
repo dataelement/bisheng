@@ -4,7 +4,7 @@
   "webFetchMaxCharsHint": "网页正文超过上限时只返回前面部分，并告诉模型内容已截断。",
   "providerOfficialLabel": "官方云",
   "addMcpServer": "添加 MCP 服务器",
-  "imageViewNoVisualModel": "模型管理里还没有标为视觉模型的条目。请先在工作台模型中打开视觉开关。",
+  "imageViewNoVisualModel": "还没有启用图片输入的模型。请在「系统模型设置 → 用户可选模型」中开启「支持图片」。",
   "refreshSuccess": "刷新成功",
   "executionE2bLabel": "E2B沙箱运行",
   "siliconflowApiKeyLabel": "SiliconFlow API 密钥",

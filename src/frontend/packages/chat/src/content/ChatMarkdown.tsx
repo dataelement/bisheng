@@ -52,10 +52,12 @@ function ChatMarkdownContent({ content, webContent, citations, messageId, onOpen
   const services = useMarkdownServices();
   const [activeKey, setActiveKey] = useState<string | null>(null);
   const [documentPreview, setDocumentPreview] = useState<CitationDocumentPreviewState | null>(null);
-  const { transformedContent, citationMap } = useMemo(() => {
+  const { transformedContent, citationMap, tableSource } = useMemo(() => {
     let value = services.latexParsing === false ? content : preprocessLaTeX(content);
     if (!/```mermaid[\s\S]*?```/.test(value)) value = value.replace(/```mermaid[\s\S]*$/, '');
-    return transformPrivateCitations(value, citations);
+    const result = transformPrivateCitations(value, citations);
+    // LaTeX preprocessing edits within lines, so `lineStarts` also addresses the original answer.
+    return { ...result, tableSource: { text: content, citations, lineStarts: result.lineStarts } };
   }, [content, services.latexParsing, citations]);
   const { details, forbidden, expired, load } = useCitationDetails(citations, citationMap);
   const handleOpen = useCallback((detail: ChatCitation, itemId?: string, locateChunk = true) => {
@@ -83,7 +85,7 @@ function ChatMarkdownContent({ content, webContent, citations, messageId, onOpen
       onClose={handleClose} onOpen={handleOpen} finePointer={services.finePointer ?? false}>{children}</CitationText>,
   };
   return <>
-    <MarkdownSourceContext.Provider value={transformedContent}>
+    <MarkdownSourceContext.Provider value={tableSource}>
       <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={components}>{transformedContent}</ReactMarkdown>
     </MarkdownSourceContext.Provider>
     {services.renderDocumentPreview(documentPreview, () => setDocumentPreview(null))}

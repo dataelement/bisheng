@@ -141,7 +141,7 @@ async def model_visibility(ctx):
     if default_id is not None and default_id in restricted:
         return Outcome(
             "fail",
-            f"工作台的默认对话模型「{names[default_id]}」只对部分人可见，其他用户对话时会提示无权使用该模型。",  # noqa: RUF001
+            f"前台的默认对话模型「{names[default_id]}」只对部分人可见，其他用户对话时会提示无权使用该模型。",  # noqa: RUF001
         )
     if restricted:
         listed = "、".join(f"「{names[m]}」" for m in restricted)

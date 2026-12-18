@@ -74,6 +74,7 @@ export function AssistantRuntimeAttachments({ files, userUpload = false }: { fil
     const extension = preview?.name.split('.').pop()?.toLowerCase();
     const url = preview?.url ?? '';
     const downloadOnly = preview && isAttachmentPreviewUnavailable(preview);
+    const closeInToolbar = Boolean(preview && !downloadOnly && !userUpload);
     let content;
     if (extension === 'pdf') content = <PlatformPdfPreview fileUrl={url} zoomLevel={zoomLevel} />;
     else if (extension === 'docx') content = <PlatformDocxPreview filePath={url} zoomLevel={zoomLevel} />;
@@ -88,11 +89,13 @@ export function AssistantRuntimeAttachments({ files, userUpload = false }: { fil
             labels: { download: downloadLabel, unavailable: t('shared:app_chat.attachment_unavailable'), close: t('shared:app_chat.close'), preview: t('shared:app_chat.file_preview') } }} />
         <Modal open={Boolean(preview)} onOpenChange={open => { if (!open) setPreview(null); }}
             size="fullscreen" title={preview?.name} closeLabel={t('shared:app_chat.close')}
+            closable={!closeInToolbar} headerClassName={closeInToolbar ? 'sr-only' : undefined}
             bodyClassName="m-0 flex flex-col overflow-hidden p-0">
-            {!downloadOnly && <FilePreviewToolbar fileName={preview?.name ?? ''} hideFileName zoomLevel={zoomLevel}
+            {!downloadOnly && <FilePreviewToolbar fileName={preview?.name ?? ''} hideFileName={!closeInToolbar} zoomLevel={zoomLevel}
                 showZoom={supportsZoom(getViewerType(extension ?? ''))}
                 onZoomIn={() => setZoomLevel(value => Math.min(500, value + 25))}
                 onZoomOut={() => setZoomLevel(value => Math.max(25, value - 25))}
+                onClose={closeInToolbar ? () => setPreview(null) : undefined}
                 onDownload={preview ? () => void handleDownload(preview) : undefined} />}
             <div key={`${preview?.id}:${preview?.contentHash}`} className="min-h-0 flex-1 overflow-auto bg-fill-1">{preview && (downloadOnly
                 ? <AttachmentPreviewUnavailable notice={preview.warning ? warningLabel(preview.warning) : unsupportedNotice}

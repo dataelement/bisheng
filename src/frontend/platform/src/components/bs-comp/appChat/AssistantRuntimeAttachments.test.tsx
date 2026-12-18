@@ -66,7 +66,11 @@ it('uses the knowledge toolbar to zoom, reauthorize downloads and close without 
     await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
     expect(getAssistantRuntimeFile).toHaveBeenCalledTimes(3);
     expect(click.mock.instances[0]).toMatchObject({ href: objectUrl, download: file.name });
-    fireEvent.click(screen.getByRole('button', { name: 'shared:app_chat.close' }));
+    const close = screen.getByRole('button', { name: 'app_chat.close' });
+    expect(close.closest('[data-slot="file-preview-toolbar"]')).toBe(
+        screen.getByRole('button', { name: 'app_chat.download' }).closest('[data-slot="file-preview-toolbar"]'),
+    );
+    fireEvent.click(close);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     click.mockRestore();
 });

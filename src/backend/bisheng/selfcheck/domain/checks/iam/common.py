@@ -15,7 +15,7 @@ FGA_DOWN = (
 )
 # Menu keys as the menus are named in the admin UI (approvalPage.menuKeyLabel).
 MENU_NAMES = {
-    "workstation": "工作台",
+    "workstation": "前台",
     "admin": "管理后台",
     "build": "应用构建",
     "create_app": "新建应用",

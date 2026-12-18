@@ -19,6 +19,7 @@ from bisheng.assistant.domain.services.reference_extractor import (
     ASSISTANT_REFERENCE_EXTRACTOR_VERSION,
     extract_assistant_references,
 )
+from bisheng.common.errcode.http_error import UnAuthorizedError
 from bisheng.common.errcode.knowledge import (
     ResourceReferenceInvalidError,
 )
@@ -173,8 +174,10 @@ async def assistant_business(tmp_path, assistant_tenant, monkeypatch):
     monkeypatch.setattr(assistant_module, "notify_reference_sync", AsyncMock())
     from bisheng.assistant.domain.services.assistant_boundary_service import AssistantBoundaryService
 
+    knowledge_binding_authorization = AssistantBoundaryService.authorize_knowledge_bindings
     monkeypatch.setattr(AssistantBoundaryService, "authorize_knowledge_bindings", AsyncMock())
     monkeypatch.setattr(AssistantBoundaryService, "authorize_flow_bindings", AsyncMock())
+    monkeypatch.setattr(assistant_module.KnowledgeDao, "get_list_by_ids", MagicMock(return_value=[]))
     permission_adapter = SimpleNamespace(
         load_permission_record=AsyncMock(return_value=object()), project_delete=AsyncMock(), cleanup_deleted=AsyncMock()
     )
@@ -208,6 +211,7 @@ async def assistant_business(tmp_path, assistant_tenant, monkeypatch):
         user=SimpleNamespace(user_id=7, tenant_id=101),
         request=MagicMock(),
         permission_adapter=permission_adapter,
+        knowledge_binding_authorization=knowledge_binding_authorization,
     )
     yield context
     await engine.dispose()
@@ -311,6 +315,70 @@ async def test_update_commits_selection_without_synchronous_reference_writes(ass
     binding.assert_not_awaited()
     await refresh_root(101, "assistant", "assistant-a", session_factory=context.sessions)
     assert {ref.target_id for ref in (await inspect_business(context))[2]} == {"2", "20"}
+
+
+async def test_granted_owner_saves_and_publishes_without_personal_access_to_retained_knowledge(
+    assistant_business, monkeypatch
+):
+    from bisheng.assistant.domain.services import assistant_boundary_service as boundary
+
+    context = assistant_business
+    await seed(context)
+    async with context.sessions() as session, session.begin():
+        await session.execute(update(Assistant).where(Assistant.id == "assistant-a").values(knowledge_auth=True))
+    editor = SimpleNamespace(user_id=8, tenant_id=101)
+    old_space = Knowledge(id=10, tenant_id=101, user_id=7, name="private", type=3)
+    added_space = Knowledge(id=20, tenant_id=101, user_id=7, name="also private", type=3)
+    monkeypatch.setattr(
+        boundary.AssistantBoundaryService, "authorize_knowledge_bindings", context.knowledge_binding_authorization
+    )
+
+    async def get_knowledge(ids):
+        return [row for row in (old_space, added_space) if row.id in ids]
+
+    monkeypatch.setattr(boundary.AssistantBoundaryRepository, "knowledge", get_knowledge)
+    deny_knowledge = AsyncMock(side_effect=UnAuthorizedError())
+    monkeypatch.setattr(boundary, "require_business_action", deny_knowledge)
+    assistant_module.KnowledgeDao.get_list_by_ids.return_value = [old_space]
+
+    async def check_action(_identity, *, resource_type, resource_id, action):
+        return resource_type == "assistant"
+
+    monkeypatch.setattr(assistant_module, "check_business_action", check_action)
+    response = await AssistantService.update_assistant(
+        context.request,
+        editor,
+        AssistantUpdateReq(id="assistant-a", model_name="1", knowledge_list=[10], temperature=1),
+    )
+    deny_knowledge.assert_not_awaited()
+    assert response.knowledge_ids == [10]
+    AssistantService.get_link_info.assert_awaited_once_with(editor, None, None, [])
+
+    with pytest.raises(UnAuthorizedError):
+        await AssistantService.update_assistant(
+            context.request,
+            editor,
+            AssistantUpdateReq(id="assistant-a", model_name="1", knowledge_list=[10, 20], temperature=1),
+        )
+    deny_knowledge.assert_awaited_once_with(editor, resource_type="knowledge_space", resource_id=20, action="visible")
+    deny_knowledge.reset_mock()
+
+    with pytest.raises(UnAuthorizedError):
+        await AssistantService.update_assistant(
+            context.request,
+            editor,
+            AssistantUpdateReq(id="assistant-a", model_name="1", knowledge_auth=False, temperature=1),
+        )
+    deny_knowledge.assert_awaited_once_with(editor, resource_type="knowledge_space", resource_id=10, action="visible")
+
+    initialize = AsyncMock()
+    monkeypatch.setattr(assistant_module.AssistantAgent, "init_assistant", initialize)
+    assert await AssistantService.update_status(context.request, editor, "assistant-a", AssistantStatus.ONLINE.value)
+    initialize.assert_awaited_once()
+    assistant, links, _, _ = await inspect_business(context)
+    assert assistant.user_id == 7 and assistant.status == AssistantStatus.ONLINE.value
+    assert assistant.knowledge_auth is True
+    assert [link.knowledge_id for link in links] == [10]
 
 
 async def test_stale_reference_configuration_does_not_block_prompt_edit(assistant_business):

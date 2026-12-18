@@ -170,6 +170,7 @@ class FakeProjector:
         self.commits: list[tuple] = []
         self.fail_at: str | None = None
         self.commit_attempts = 0
+        self.retirement_attempts = 0
 
     async def validate_required_actions(self, action_codes: tuple[str, ...]) -> None:
         self.log.append("validate")
@@ -218,6 +219,11 @@ class FakeProjector:
     async def read_active_release_keys(self) -> frozenset[str]:
         self.log.append("read_active")
         return frozenset(self.active)
+
+    async def finish_retired_model_links(self) -> None:
+        self.retirement_attempts += 1
+        if self.fail_at == "retire":
+            raise RuntimeError("retirement cleanup failed")
 
 
 class FakeEvents:
@@ -480,6 +486,19 @@ async def test_publish_orders_fence_stage_marker_pointer_commit_and_finalize() -
     }
     assert events.audit[-1][0] == "permission_catalog_publish"
     assert events.metrics[-1][0] == "permission_catalog_publish"
+    assert projector.retirement_attempts == 1
+
+
+@pytest.mark.asyncio
+async def test_retirement_failure_does_not_undo_publish_and_idempotent_retry_runs_it() -> None:
+    service, state, projector, _ = _service(_draft())
+    projector.fail_at = "retire"
+    assert (await _publish(service)).status == "CURRENT"
+    assert state.fenced is False
+    projector.fail_at = None
+    assert (await _publish(service)).idempotent is True
+    assert projector.retirement_attempts == 2
+    assert projector.commit_attempts == 1
 
 
 @pytest.mark.asyncio

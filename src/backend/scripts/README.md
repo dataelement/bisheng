@@ -2108,6 +2108,20 @@ uv run python scripts/register_f025_dataset_catalog.py --tenant-id <目标租户
 
 先执行本次 Alembic 加列迁移，使用目标部署现有配置、密钥文件和对象存储连接。核对 dry-run 的 registered/skipped/errors 后再 apply。支持按同一租户重复执行；有错误时退出码为 1，输出对应目录或版本 ID 及异常类型，不输出连接密码。不能读取或无法识别的旧数据保留原状，应按错误清单核对，不把未知格式强行标为新版文本。回退应用时保留新增列和原文件，不用删除数据的方式回退。
 
+### 清理已退役 Catalog 的模型发布关联
+
+从 `src/backend/` 使用服务正在使用的配置。默认预览已退役 Catalog 中仍连到权限模型的 `release` 关联，核对当前 Catalog 和计划数量后执行。
+
+```bash
+python scripts/prune_retired_catalog_links.py --plan-file /secure/path/catalog-retirement-dry-run.json
+python scripts/prune_retired_catalog_links.py --apply \
+  --confirm-current CURRENT_RELEASE_KEY \
+  --confirm-plan /secure/path/catalog-retirement-dry-run.json \
+  --plan-file /secure/path/catalog-retirement-applied.json
+```
+
+执行时会重新核对 Store、当前 Catalog 和完整关联清单。核对通过后保存本次清单，再登记删除计划并提交。已退役发布的 SQL 历史和发布对象仍可供审计。部分失败后重新预览并用新清单重试，待执行计划会继续处理。恢复历史配置走正常的 Catalog 发布流程。
+
 ### 助手 3.2 模型引用兼容刷新
 
 `refresh_assistant_model_references.py` 只重建一个租户的 `model_default/assistant_llm` 辅助引用，保留原始 llm_list 和 auto_llm，不触碰其他四类默认配置。请从 `src/backend/` 使用运行服务相同的 `config` 和 Python 环境执行。

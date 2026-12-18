@@ -149,7 +149,15 @@ async def test_grant_identity_scope_dedup_and_exact_before_page(directory):
     assert await directory.count_candidate_users(scope(), keyword="jia0100") == 3
     rows = await directory.candidate_users(scope(), keyword="jia0100", page=2, page_size=2)
     assert [row.user_id for row in rows] == [2]
-    assert await directory.candidate_users(scope(), keyword="0100", page=1, page_size=50) == []
+    rows = await directory.candidate_users(scope(), keyword="0100", page=1, page_size=50)
+    assert [row.user_id for row in rows] == [1]
+    assert await directory.count_candidate_users(scope(), keyword="0100") == 1
+
+
+async def test_grant_username_contains_respects_department_tenant_and_active_scope(directory):
+    rows = await directory.candidate_users(scope("/1/2/"), keyword="ame", page=1, page_size=1)
+    assert [row.user_id for row in rows] == [3]
+    assert await directory.count_candidate_users(scope("/1/2/"), keyword="ame") == 2
 
 
 async def test_historical_membership_is_not_a_grant_candidate(directory):

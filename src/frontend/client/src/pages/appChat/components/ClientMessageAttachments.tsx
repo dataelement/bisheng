@@ -74,6 +74,7 @@ export function ClientMessageAttachments({ message, conversationId, isGuestMode 
         } catch (error) { if (!(error instanceof DOMException && error.name === 'AbortError')) showApiError(error); }
     };
     const downloadOnly = preview && isAttachmentPreviewUnavailable(preview);
+    const closeInToolbar = Boolean(preview && !downloadOnly && !userUpload);
     return <><ConversationAttachments files={files} services={{ resolveUrl,
         getImageUrl,
         onDownload: handleDownload,
@@ -85,6 +86,7 @@ export function ClientMessageAttachments({ message, conversationId, isGuestMode 
     }} />
         <Modal open={Boolean(preview)} onOpenChange={open => { if (!open) setPreview(null); }}
             size="fullscreen" title={preview?.name} closeLabel={t('shared:app_chat.close')}
+            closable={!closeInToolbar} headerClassName={closeInToolbar ? 'sr-only' : undefined}
             bodyClassName="m-0 flex flex-col overflow-hidden p-0">
             {preview && (downloadOnly
                 ? <AttachmentPreviewUnavailable notice={preview.warning ? warningLabel(preview.warning) : t('shared:knowledge.preview.unsupported')}
@@ -92,7 +94,8 @@ export function ClientMessageAttachments({ message, conversationId, isGuestMode 
                 : <>
                     {preview.warning && <p role="status" className="shrink-0 px-4 py-2 text-body-sm text-warning">{warningLabel(preview.warning)}</p>}
                     <div className="min-h-0 flex-1 overflow-hidden"><FilePreview key={`${preview.id}:${preview.contentHash}`}
-                        manageDocumentTitle={false} hideFileName fileName={preview.name} fileType={preview.name.split('.').pop() ?? ''} fileUrl={preview.url}
+                        manageDocumentTitle={false} hideFileName={!closeInToolbar} fileName={preview.name} fileType={preview.name.split('.').pop() ?? ''} fileUrl={preview.url}
+                        onClose={closeInToolbar ? () => setPreview(null) : undefined}
                         onDownloadFile={() => void handleDownload(preview)} /></div>
                 </>)}
         </Modal>

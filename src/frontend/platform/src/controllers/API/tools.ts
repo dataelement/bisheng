@@ -45,7 +45,7 @@ export const hidePlatformHiddenTools = <T>(groups: T): T => {
 
 export const getToolsApi = async (
     type: 'all' | 'default' | 'custom' | 'mcp',
-    options: { action?: 'visible' } = {}
+    options: { action?: 'visible'; view?: 'summary' } = {}
 ): Promise<any> => {
     const params = new URLSearchParams();
     const preset = {
@@ -56,6 +56,7 @@ export const getToolsApi = async (
     }[type];
     if (preset) params.set('is_preset', preset);
     if (options.action) params.set('action', options.action);
+    if (options.view) params.set('view', options.view);
     const query = params.toString();
     return hidePlatformHiddenTools(await axios.get(`/api/v1/tool${query ? `?${query}` : ''}`));
 };

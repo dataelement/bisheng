@@ -4,7 +4,7 @@
   "webFetchMaxCharsHint": "本文がこの文字数を超える場合は先頭部分のみを返し、内容が途中で切れていることをモデルに伝えます。",
   "providerOfficialLabel": "公式クラウド",
   "addMcpServer": "MCPサーバーを追加",
-  "imageViewNoVisualModel": "視覚モデルとして指定されたモデルがありません。ワークベンチのモデルで視覚スイッチを先にオンにしてください。",
+  "imageViewNoVisualModel": "画像入力が有効なモデルがありません。「システムモデル設定 → ユーザー選択モデル」で「画像入力」を有効にしてください。",
   "refreshSuccess": "更新に成功しました",
   "executionE2bLabel": "E2Bサンドボックス実行",
   "siliconflowApiKeyLabel": "SiliconFlow API Key",

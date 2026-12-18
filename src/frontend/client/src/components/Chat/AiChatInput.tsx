@@ -217,7 +217,7 @@ const AiChatInput = memo(
         // The layout's useSkillPreferences prunes and persists the selection; this
         // shares its cache to show recommended skills, including ones not yet turned on.
         const skillCatalog = useQuery({ queryKey: ['linsightSelectableSkills'], queryFn: getSelectableSkills,
-            enabled: !isLingsi, refetchOnWindowFocus: true, staleTime: 0, retry: false });
+            enabled: !isLingsi, refetchOnWindowFocus: false, staleTime: 0, retry: false });
 
         const [selectedTools, setSelectedTools] = useRecoilState(store.selectedAgentTools);
 

@@ -30,8 +30,8 @@
 | --- | --- |
 | `message_session.name` | 仅 NULL/空字符串允许生成覆盖；非空名称均保留 |
 | `message_session.is_delete` | 已有软删除字段；删除不移除行 |
-| v1 `/chat/history`、`/chat/info` | 已删除返回业务码 13013；无记录仍返回空列表/空详情 |
-| v1 `/workstation/gen_title` | 任意非空名称立即返回；未生成返回空字符串；删除返回 13013 |
+| v1 `/chat/history`、`/chat/info` | 已删除时，只对会话所有者或匹配的有效分享返回业务码 13013；其他调用者与无记录一样得到空列表/空详情 |
+| v1 `/workstation/gen_title` | 任意非空名称立即返回；未生成返回空字符串；删除时对所有者返回 13013，对其他人与无记录一样返回空字符串。日常模式和深度研究新建会话时名称为空 |
 | `/app/:fid/:type` | `replace` 导航、保留来源参数、`state.fromDelete=true` 复用空态 |
 
 ### 4.3 模块职责

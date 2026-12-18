@@ -127,7 +127,7 @@ def _audit_conf_saved(login_user: UserPayload, item: str) -> None:
         system_id="system",
         event_type=EventType.UPDATE_WORKSTATION_CONF.value,
         object_type=ObjectType.NONE.value,
-        note=f"来源=工作台配置；项={item}；结果=成功",
+        note=f"来源=前台配置；项={item}；结果=成功",
     )
 
 

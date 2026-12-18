@@ -76,6 +76,7 @@ async def get_tool_list(
     *,
     is_preset: int | None = None,
     action: Literal["visible"] = "visible",
+    view: Literal["legacy", "summary"] = "legacy",
     login_user: UserPayload = Depends(UserPayload.get_login_user),
 ):
     """Query all visibletool Vertical"""
@@ -83,7 +84,10 @@ async def get_tool_list(
     res = await services.get_tool_list(
         is_preset,
         action,
+        include_management=view == "legacy",
     )
+    if view == "summary":
+        return resp_200(data=[row.model_dump(exclude={"actions", "write", "delete"}) for row in res])
     return resp_200(data=await services.with_usage_modes(res))
 
 
