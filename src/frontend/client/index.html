@@ -10,6 +10,18 @@
   <meta name="description" content="Deepseek - An open source chat application with support for multiple AI models" />
   <title></title>
   <link rel="stylesheet" href="/src/components/ui/icon/Loading/brandSpinner.css" />
+  <style>
+    /* The startup layer paints before the app bundle's stylesheet, so the
+       admin-selected green accent has to be declared inline — otherwise the
+       first frame shows hsl(var(--primary))'s blue fallback and only turns
+       green once style.css arrives (blue → green flash on every refresh).
+       Owner of the value: `.theme-green` in src/style.css; the two are kept
+       equal by src/utils/theme.startup.test.ts. Same selector and specificity
+       as the app's own rule, so the app cascade (incl. `.dark`) still decides
+       the post-bundle value. Client is light-only today: a future dark green
+       palette has to be mirrored here as well. */
+    .theme-green { --primary: 142 75% 35%; }
+  </style>
   <script>
     // Polyfill Object.hasOwn (ES2022) — must run before any other script.
     if (!Object.hasOwn) {
