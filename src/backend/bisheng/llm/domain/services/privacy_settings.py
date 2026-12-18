@@ -218,7 +218,7 @@ async def save_settings(tenant_id: int, rules: PrivacySettings, add_exemptions=(
     if add_exemptions:
         raw_key = bytes.fromhex(get_keyring().decrypt(key))
         for value in add_exemptions:
-            exemptions[exemption_digest(raw_key, value)] = "*" * min(8, len(value))
+            exemptions[exemption_digest(raw_key, value)] = value
     await TenantSystemModelConfigDao.aupsert(
         tenant_id,
         SETTINGS_KEY,
@@ -337,7 +337,9 @@ def model_privacy(server):
         try:
             data = _sync_settings(tenant_id)
             _load_state(scope, tenant_id, data)
-        except (ValueError, SQLAlchemyError) as error:
+        except PrivacyRedactionUnavailableError:
+            raise
+        except Exception as error:
             logger.warning("Unable to load privacy settings for tenant {} ({})", tenant_id, type(error).__name__)
             raise PrivacyRedactionUnavailableError() from None
     check_deadline(deadline)
@@ -359,7 +361,9 @@ async def amodel_privacy(server):
             data = await _timed_read(tenant_id)
             if not scope.loaded:
                 _load_state(scope, tenant_id, data)
-        except (ValueError, SQLAlchemyError) as error:
+        except PrivacyRedactionUnavailableError:
+            raise
+        except Exception as error:
             logger.warning("Unable to load privacy settings for tenant {} ({})", tenant_id, type(error).__name__)
             raise PrivacyRedactionUnavailableError() from None
     check_deadline(deadline)

@@ -30,8 +30,10 @@ it("edits a rule in the drawer, previews unsaved changes, and persists only on p
   expect(screen.getByRole("rowheader", { name: "PROJECT_CODE" })).toBeVisible();
 
   const allowlist = screen.getByLabelText("privacy.newExemption");
+  expect(allowlist).toHaveAttribute("type", "text");
   fireEvent.change(allowlist, { target: { value: "support@example.com" } });
   fireEvent.keyDown(allowlist, { key: "Enter" });
+  expect(screen.getByText("support@example.com")).toBeVisible();
   await waitFor(() => expect(previewPrivacy).toHaveBeenCalledWith(
     expect.objectContaining({ custom: [expect.objectContaining({ kind: "PROJECT_CODE" })] }),
     expect.any(String), ["support@example.com"], [], expect.any(AbortSignal),

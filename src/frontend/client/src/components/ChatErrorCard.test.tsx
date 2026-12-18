@@ -37,6 +37,12 @@ it.each(['context_overflow', 'context_compress_failed', 'credit_exhausted'] as c
     expect(screen.queryByText(apiErrors.failure_model_service)).not.toBeInTheDocument();
 });
 
+it('shows only the redaction notice even with stale model failure metadata', () => {
+    render(<ChatErrorCard errorCode={10815} failureInfo={failureInfo} errorType="unknown" />);
+    expect(screen.getByRole('alert').textContent).toBe('脱敏服务暂时不可用，这条消息没有发出。请稍后重试；如果持续出现，请联系管理员。');
+    expect(screen.queryByText(apiErrors.failure_model_service)).not.toBeInTheDocument();
+});
+
 it('shows the fixed service title for a provider authentication failure', () => {
     render(<ChatErrorCard errorType="auth_error" failureInfo={failureInfo} />);
     expect(screen.getByText(apiErrors.failure_model_service)).toBeInTheDocument();

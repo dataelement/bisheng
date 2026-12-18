@@ -256,7 +256,8 @@ async def test_privacy_settings_route_requires_pro_and_writes_current_tenant(mon
     monkeypatch.setattr(ModelDefaultApplication, "_authorize", access)
     monkeypatch.setattr(api, "current_model_default_tenant", lambda: 42)
     monkeypatch.setattr(api, "save_settings", save)
-    monkeypatch.setattr(api, "read_settings", AsyncMock(return_value=SimpleNamespace(exemptions={})))
+    stored = SimpleNamespace(exemptions={"digest": "support@example.com"})
+    monkeypatch.setattr(api, "read_settings", AsyncMock(return_value=stored))
     path = "/llm/privacy/settings"
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         monkeypatch.delenv("BISHENG_PRO", raising=False)
@@ -268,6 +269,7 @@ async def test_privacy_settings_route_requires_pro_and_writes_current_tenant(mon
         monkeypatch.setenv("BISHENG_PRO", "true")
         allowed = await client.put(path, json={"rules": {"enabled": True, "custom": []}})
         assert allowed.json()["status_code"] == 200
+        assert allowed.json()["data"]["exemptions"] == {"digest": "support@example.com"}
         assert allowed.json()["data"]["rules"]["enabled"]
         assert save.await_args.args[0] == 42
         assert access.await_args.args[1] == 42
@@ -464,3 +466,69 @@ def test_duplicate_tool_representation_counts_once():
     result, _ = call.prepare([message], {})
     assert len(call.row.hits) == 1
     assert "ops@acme.corp" not in result[0].model_dump_json()
+
+
+async def test_exemption_display_after_save(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from cryptography.fernet import Fernet, MultiFernet
+
+    from bisheng.core.config.secret_crypto import KeyRing
+    from bisheng.llm.domain.services import privacy_settings as settings
+
+    cipher = Fernet(Fernet.generate_key())
+    ring = KeyRing(cipher, MultiFernet([cipher]))
+    monkeypatch.setattr(settings, "get_keyring", lambda: ring)
+    monkeypatch.setattr(settings, "read_settings", AsyncMock(return_value=None))
+    write = AsyncMock()
+    monkeypatch.setattr(settings.TenantSystemModelConfigDao, "aupsert", write)
+    value = "support@example.com"
+    await settings.save_settings(1, settings.PrivacySettings(), [value])
+    payload = write.await_args.args[2]
+    saved = settings.StoredPrivacySettings.model_validate_json(payload)
+    key = bytes.fromhex(ring.decrypt(saved.encrypted_key))
+    assert saved.exemptions == {settings.exemption_digest(key, value): value}
+
+
+@pytest.mark.parametrize("fault", ["load", "scan", "timeout"])
+async def test_privacy_failure_stops_before_provider_and_keeps_business_code(monkeypatch, fault):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, Mock
+
+    from langchain_core.messages import HumanMessage
+
+    from bisheng.common.errcode.llm import PrivacyRedactionUnavailableError
+    from bisheng.common.services.failure_context import FailureContextAdapter
+    from bisheng.common.services.llm_error_classifier import classify_for_event
+    from bisheng.llm.domain.llm import llm
+    from bisheng.llm.domain.services import privacy_settings as settings
+    from bisheng.llm.domain.services.privacy_model_call import PrivacyModelCall
+
+    monkeypatch.setenv("BISHENG_PRO", "true")
+    monkeypatch.setattr(settings, "get_current_tenant_id", lambda: 9)
+    scope = settings.TurnScope("workbench", tenant_id=9)
+    monkeypatch.setattr(settings, "_active_turn", SimpleNamespace(get=lambda: scope))
+    if fault == "load":
+        monkeypatch.setattr(settings, "read_settings", AsyncMock(side_effect=RuntimeError()))
+    else:
+        scope.loaded = True
+        scope.state = TurnRedaction(b"tenant", ())
+        if fault == "scan":
+            monkeypatch.setattr(scope.state, "redact", Mock(side_effect=RuntimeError()))
+        else:
+            monkeypatch.setattr(settings, "monotonic", Mock(side_effect=[0, 1]))
+            monkeypatch.setattr("bisheng.llm.domain.services.privacy_model_call.monotonic", lambda: 2.1)
+    monkeypatch.setattr(PrivacyModelCall, "arecord", AsyncMock())
+    provider = Mock()
+    model = llm.BishengLLM.model_construct(
+        llm=provider, server_info=SimpleNamespace(config={}), app_type="test", model_id=7, user_id=10, app_id="app"
+    )
+    with pytest.raises(PrivacyRedactionUnavailableError) as caught:
+        async for _ in llm.BishengLLM._astream.__wrapped__(model, [HumanMessage(content="ops@example.com")]):
+            pytest.fail("No response should be streamed")
+    provider._astream.assert_not_called()
+    event = classify_for_event(caught.value)
+    assert event.error_code == 10815
+    payload = FailureContextAdapter.public_payload({"error_code": event.error_code}, exc=caught.value)
+    assert payload["error_code"] == 10815
+    assert "failure_info" not in payload

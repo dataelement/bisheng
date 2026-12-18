@@ -666,7 +666,7 @@
   "10812": "Model discovery failed. Check the connection settings and retry, or configure models manually.",
   "10813": "The model price was changed by someone else. Refresh and try again.",
   "10814": "The model price is invalid. Check it and try again.",
-  "10815": "Privacy redaction is temporarily unavailable. Your message was not sent.",
+  "10815": "Privacy redaction is temporarily unavailable. Your message was not sent. Please try again later. If the issue persists, contact your administrator.",
   "10816": "Privacy rule matched ({{kinds}}). Edit your message and try again.",
   "10817": "The tool call stopped because its arguments could not be safely restored.",
   "16280": "The application environment variable is invalid",

@@ -184,9 +184,9 @@ export function PrivacyRedaction() {
               ))}
               {addedExemptions.map((value) => (
                 <Tag key={value} closable closeLabel={t("privacy.remove")} disabled={pending}
-                  onClose={() => setAddedExemptions((items) => items.filter((item) => item !== value))}>••••••••</Tag>
+                  onClose={() => setAddedExemptions((items) => items.filter((item) => item !== value))} maxWidth={240}>{value}</Tag>
               ))}
-              <Input borderless className="min-w-48 flex-1" type="password" autoComplete="off" value={exemption} maxLength={1024}
+              <Input borderless className="min-w-48 flex-1" type="text" autoComplete="off" value={exemption} maxLength={1024}
                 aria-label={t("privacy.newExemption")} placeholder={t("privacy.newExemption")}
                 disabled={pending || addedExemptions.length >= 100} onChange={(event) => setExemption(event.target.value)}
                 onKeyDown={(event) => {
