@@ -39,23 +39,29 @@ export function useSkillPreferences(
     if (!userId || !rows) return;
     const available = pickerSkills(rows);
     const hydrating = hydratedUser.current !== userId;
+    const byName = new Map(available.map((skill) => [skill.name, skill]));
+    const byId = new Map(available.map((skill) => [skill.id, skill]));
+    const stored = hydrating ? readStoredArray<string>(`bs:${userId}:selectedSkills`) : undefined;
+    const restored = hydrating ? stored?.map((key) => {
+      if (typeof key !== 'string') return undefined;
+      const [name, id] = key.split(':');
+      const row = id ? byId.get(Number(id)) : byName.get(name);
+      return row?.name === name ? row : undefined;
+    }) : selected.map((item) => item.id == null ? byName.get(item.name) : byId.get(item.id));
     const { selection, applied } = applyDefaultsOnce(
-      hydrating ? readStoredArray<string>(`bs:${userId}:selectedSkills`) : selected.map((skill) => skill.name),
+      restored?.filter((skill): skill is SelectableSkill => !!skill),
       readStoredArray<string>(`bs:${userId}:skillDefaultsApplied`),
-      available.filter((skill) => skill.default_checked).map((skill) => skill.name),
-      (name) => name,
+      available.filter((skill) => skill.default_checked),
+      (skill) => skill.name,
     );
     writeStoredArray(`bs:${userId}:skillDefaultsApplied`, applied);
-    const byName = new Map(available.map((skill) => [skill.name, skill]));
-    const kept = selection.filter((name) => byName.has(name));
     hydratedUser.current = userId;
-    if (hydrating) {
-      const next = kept.map((name) => toSelected(byName.get(name)!));
+    if (hydrating || selection.length !== selected.length || selection.some((skill, i) =>
+      skill.id !== selected[i].id || skill.name !== selected[i].name || skill.display_name !== selected[i].display_name
+    )) {
+      const next = selection.map(toSelected);
       restoring.current = next;
       setSelected(next);
-    } else if (kept.join('\n') !== selected.map((skill) => skill.name).join('\n')) {
-      const current = new Map(selected.map((skill) => [skill.name, skill]));
-      setSelected(kept.map((name) => current.get(name) ?? toSelected(byName.get(name)!)));
     }
   }, [userId, rows, selected, setSelected]);
   useEffect(() => {
@@ -64,6 +70,9 @@ export function useSkillPreferences(
       if (restoring.current !== selected) return;
       restoring.current = undefined;
     }
-    writeStoredArray(`bs:${userId}:selectedSkills`, selected.map((skill) => skill.name));
-  }, [userId, selected]);
+    writeStoredArray(`bs:${userId}:selectedSkills`, selected.map((skill) => {
+      const repeated = rows?.some((row) => row.name === skill.name && row.id !== skill.id);
+      return repeated && skill.id != null ? `${skill.name}:${skill.id}` : skill.name;
+    }));
+  }, [userId, selected, rows]);
 }

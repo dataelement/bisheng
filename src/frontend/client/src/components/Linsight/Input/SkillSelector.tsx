@@ -1,4 +1,4 @@
-import { toggleSkill } from './toggleSkill';
+import { sameSkill, toggleSkill } from './toggleSkill';
 import { Tooltip as SharedTooltip } from '@bisheng/ui';
 /**
  * F035 Track H: multi-select list of enabled skills, rendered inside the
@@ -182,9 +182,9 @@ export function SkillSelector({ selected, onChange, layout }: SkillSelectorProps
                         <StateView size="inline" title={localize('com_linsight_skill_empty')} />
                     ) : filtered.map((skill) => (
                         <CommandSkillRow
-                            key={skill.name}
+                            key={skill.id ?? skill.name}
                             skill={skill}
-                            isChecked={selected.some((item) => item.name === skill.name)}
+                            isChecked={selected.some((item) => sameSkill(item, skill))}
                             onToggle={handleToggle}
                         />
                     ))}
@@ -261,14 +261,14 @@ export function SkillSelector({ selected, onChange, layout }: SkillSelectorProps
                         onScroll={updateScrollIndicators}
                     >
                     {filtered.map((skill, i) => (
-                        <Fragment key={skill.name}>
+                        <Fragment key={skill.id ?? skill.name}>
                             {/* Hairline between rows — a standalone element rather than a
                                 border on the row, so it sits centred in the 4px gutter and
                                 never cuts across a selected row's tinted background. */}
                             {i > 0 && <div aria-hidden className="mx-2 h-px shrink-0 bg-fill-2" />}
                             <SkillRow
                                 skill={skill}
-                                isChecked={selected.some((s) => s.name === skill.name)}
+                                isChecked={selected.some((s) => sameSkill(s, skill))}
                                 onToggle={handleToggle}
                             />
                         </Fragment>

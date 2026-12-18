@@ -70,12 +70,11 @@ async def skill_center(
     visible = await users.records(False, candidates=center.enterprise, actor=login_user)
     explicit = await users.explicit_states()
     # F005: auto-enabled skills are not listed; the user cannot turn them off.
-    covered = {row.name for row in center.personal if row.enabled}
     enterprise = [
         {
             **_card(service, row),
             "enabled": enabled,
-            "shadowed": row.name in covered,
+            "shadowed": False,
             "usage_mode": usage_mode_of(row),
             # F006: the "on by default" tag shows only until the user switches it.
             "availability_explicit": row.id in explicit,

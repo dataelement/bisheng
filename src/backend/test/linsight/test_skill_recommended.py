@@ -38,6 +38,12 @@ async def test_ineligible_clears_recommendation_and_recovery_does_not_restore(en
 async def test_shadowing_does_not_inherit_recommendation(env):  # noqa: F811
     service = SkillService(store=env.store)
     await service.set_recommended("pdf", True)
+    # Same directory, different display names: neither hides the other.
+    pdf = [s for s in await service.get_selectable(USER) if s.name == "pdf"]
+    assert {s.id for s in pdf if s.recommended} == {env.enterprise.id}
+    assert {s.id for s in pdf if not s.recommended} == {env.personal.id}
+    env.personal.display_name = env.enterprise.display_name
+    await LinsightSkillDao.update(env.personal)
     assert not next(s for s in await service.get_selectable(USER) if s.name == "pdf").recommended
     await LinsightSkillDao.set_enabled("pdf", False, owner_user_id=USER)
     assert next(s for s in await service.get_selectable(USER) if s.name == "pdf").recommended
@@ -62,3 +68,20 @@ async def test_recommendation_does_not_bypass_personal_preference_or_permission(
         AsyncMock(return_value={}),
     )
     assert await service.get_selectable(USER) == []
+
+
+async def test_personal_display_name_hides_recommendation_with_different_directory(env):  # noqa: F811
+    from bisheng.linsight.domain.services.personal_skill_service import PersonalSkillService
+
+    service = SkillService(store=env.store)
+    center = PersonalSkillService(store=env.store)
+    await service.set_recommended("he-tong", True)
+    env.personal.display_name = env.contract.display_name
+    await LinsightSkillDao.update(env.personal)
+    rows = await service.get_selectable(USER)
+    assert [row.id for row in rows if row.display_name == env.contract.display_name] == [env.personal.id]
+    assert not any(row.recommended for row in rows)
+    assert env.contract.id not in {row.id for row in (await center.list_center(USER)).enterprise}
+    assert env.contract.id not in {row.id for row in await center.list_candidates(USER)}
+    await LinsightSkillDao.set_enabled("pdf", False, owner_user_id=USER)
+    assert any(row.id == env.contract.id and row.recommended for row in await service.get_selectable(USER))

@@ -194,7 +194,7 @@ class TestCandidateCopy:
         # Name-only requests keep the names the client sent.
         assert session.skills == ["he-tong"]
 
-    async def test_enterprise_skill_id_resolves_to_personal_directory(self, env):
+    async def test_distinct_display_name_uses_selected_enterprise_id(self, env):
         backend = env.backend()
         session = SimpleNamespace(
             skills=["stale"],
@@ -211,8 +211,8 @@ class TestCandidateCopy:
         )
         assert session.skills == ["pdf"]
         pdf = next(entry for entry in session.skill_snapshot if entry["name"] == "pdf")
-        assert pdf["skill_id"] == env.personal.id
-        assert pdf["owner_user_id"] == USER
+        assert pdf["skill_id"] == env.enterprise.id
+        assert pdf["owner_user_id"] == 0
 
     async def test_resume_does_not_mix_the_enterprise_bundle(self, env):
         backend = env.backend()

@@ -27,6 +27,16 @@ def is_personal(skill) -> bool:
     return bool(getattr(skill, "owner_user_id", 0)) or getattr(skill, "source", None) == "personal"
 
 
+def unshadowed_enterprise(enterprise, personal):
+    """Only an enabled personal skill with the same visible label takes precedence."""
+
+    def label(row):
+        return (getattr(row, "display_name", "") or "").strip() or row.name
+
+    covered = {label(row) for row in personal if row.enabled}
+    return [row for row in enterprise if label(row) not in covered]
+
+
 class UserSkillsService:
     def __init__(self, user_id, repository=None):
         self.user_id = user_id
@@ -46,9 +56,9 @@ class UserSkillsService:
         if candidates is None:
             tenant_rows = await LinsightSkillDao.list_enabled()
             personal_rows = await LinsightSkillDao.list_enabled(owner_user_id=self.user_id) if self.user_id else []
-            by_name = {row.name: row for row in tenant_rows if visible_to(row, self.user_id)}
-            by_name.update({row.name: row for row in personal_rows if visible_to(row, self.user_id)})
-            rows = list(by_name.values())
+            personal = [row for row in personal_rows if visible_to(row, self.user_id)]
+            enterprise = [row for row in tenant_rows if visible_to(row, self.user_id)]
+            rows = personal + unshadowed_enterprise(enterprise, personal)
         else:
             rows = [row for row in candidates if visible_to(row, self.user_id)]
         if self.user_id is None:

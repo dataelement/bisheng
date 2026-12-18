@@ -7,7 +7,7 @@ import useLocalize from '~/hooks/useLocalize';
 import { useToastContext } from '~/Providers';
 import { NotificationSeverity } from '~/common';
 import type { TaskModeSkill } from '~/store/linsight';
-import { toggleSkill } from '../Linsight/Input/toggleSkill';
+import { sameSkill, toggleSkill } from '../Linsight/Input/toggleSkill';
 import { SELECTABLE_SKILLS_KEY } from './Input/useSkillPreferences';
 
 interface Props {
@@ -80,7 +80,7 @@ export function RecommendedSkills({ skills, selected, disabled, onChange }: Prop
   async function handleEnable(skill: SelectableSkill) {
     if (skill.id == null) return;
     const markEnabled = (enabled: boolean) => queryClient.setQueryData<SelectableSkill[]>(SELECTABLE_SKILLS_KEY,
-      (rows) => rows?.map((row) => (row.name === skill.name ? { ...row, enabled } : row)));
+      (rows) => rows?.map((row) => (sameSkill(row, skill) ? { ...row, enabled } : row)));
     const before = selected.filter((item) => item.name !== skill.name);
     await queryClient.cancelQueries(SELECTABLE_SKILLS_KEY);
     markEnabled(true);
@@ -89,7 +89,7 @@ export function RecommendedSkills({ skills, selected, disabled, onChange }: Prop
       await setSkillAvailability(skill.id, true);
     } catch {
       markEnabled(false);
-      onChange(before);
+      onChange(selected);
       showToast?.({ message: localize('com_skill_recommended_enable_failed'), severity: NotificationSeverity.ERROR });
       return;
     }
@@ -123,9 +123,9 @@ export function RecommendedSkills({ skills, selected, disabled, onChange }: Prop
         }}
       >
         {recommended.map((skill) => {
-          const active = selected.some((item) => item.name === skill.name);
+          const active = selected.some((item) => sameSkill(item, skill));
           return (
-            <Tooltip key={skill.name} disabled={!skill.description}
+            <Tooltip key={skill.id ?? skill.name} disabled={!skill.description}
               content={<span className="line-clamp-2 max-w-64 whitespace-normal">{skill.description}</span>}>
               <Button
                 type="button"
