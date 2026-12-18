@@ -617,6 +617,11 @@ class AgentNode(BaseNode):
             one_ret.append({"key": f"{self.id}.{k}", "value": v, "type": "variable"})
             if self._runtime_files.get(k):
                 one_ret.append({"key": "deliverables", "value": self._runtime_files[k], "type": "assistant_files"})
+            deliverables_key = f"{k}_deliverables"
+            if deliverables_key in result:
+                one_ret.append(
+                    {"key": f"{self.id}.{deliverables_key}", "value": result[deliverables_key], "type": "variable"}
+                )
             ret.append(one_ret)
             index += 1
         return ret
