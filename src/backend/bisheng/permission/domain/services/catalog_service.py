@@ -240,6 +240,8 @@ class CatalogProjectorPort(Protocol):
 
     async def read_active_release_keys(self) -> frozenset[str]: ...
 
+    async def finish_retired_model_links(self) -> None: ...
+
 
 class CatalogEventPort(Protocol):
     async def record_audit(self, event: str, fields: dict) -> None: ...
@@ -379,6 +381,7 @@ class CatalogService:
             idempotency_key=idempotency_key,
         )
         if context.already_current:
+            await self._finish_retired_model_links()
             return self._outcome(context, idempotent=True)
         if context.status == "COMMITTED":
             return await self._resolve_unknown_commit(
@@ -428,6 +431,7 @@ class CatalogService:
 
         context = await self._state.get_publish_context(draft_id)
         if context.already_current:
+            await self._finish_retired_model_links()
             return self._outcome(context, idempotent=True, reconciled=True)
         return await self._resolve_unknown_commit(
             context,
@@ -583,7 +587,14 @@ class CatalogService:
             await self._emit(context, status="COMMITTED_NOT_FINALIZED", error=exc)
             raise PermissionProjectionFailedError(exception=exc) from exc
         await self._emit(context, status="CURRENT")
+        await self._finish_retired_model_links()
         return self._outcome(context, reconciled=reconciled)
+
+    async def _finish_retired_model_links(self) -> None:
+        try:
+            await self._projector.finish_retired_model_links()
+        except Exception:
+            logger.exception("Catalog publication is committed; retired model link cleanup remains pending")
 
     async def _emit(
         self,
