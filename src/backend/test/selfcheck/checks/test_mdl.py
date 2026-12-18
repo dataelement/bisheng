@@ -568,7 +568,7 @@ async def test_sensitive_words(world, monkeypatch):
         classmethod(lambda cls, t, b, text: SimpleNamespace(enabled=True, hits=hits["value"])),
     )
     outcome = await run("MDL-030")
-    assert outcome.status == "pass" and "工作台对话" in outcome.reason
+    assert outcome.status == "pass" and "前台对话" in outcome.reason
     hits["value"] = []
     assert (await run("MDL-030")).status == "fail"
     monkeypatch.setattr(service, "load_builtin_words", classmethod(lambda cls: ()))

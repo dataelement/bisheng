@@ -4,7 +4,7 @@
   "webFetchMaxCharsHint": "When a page body is longer than this, only the beginning is returned and the model is told that the content was cut.",
   "providerOfficialLabel": "Official cloud",
   "addMcpServer": "Add MCP Server",
-  "imageViewNoVisualModel": "No model is marked as a vision model yet. Turn on the vision switch for a workbench model first.",
+  "imageViewNoVisualModel": "Image input has not been enabled for any model. Turn on Image input under System model settings → User-selectable models.",
   "refreshSuccess": "Refresh Successful",
   "executionE2bLabel": "Run in E2B sandbox",
   "siliconflowApiKeyLabel": "SiliconFlow API Key",
