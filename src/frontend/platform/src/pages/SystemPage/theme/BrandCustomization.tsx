@@ -1,7 +1,8 @@
 // @ts-strict-ignore
 import { Button, Input, Select, notification } from '@bisheng/ui';
-import { LoadingIcon } from "@/components/bs-icons/loading";
-import BuiltinLoadingIcon from "@/components/bs-icons/loading/Loading.svg?react";
+import { LoadingIcon, LOADING_PRESET, supportsExtraAnimation } from "@/components/bs-icons/loading";
+import { LoadingState } from "@/components/bs-icons/loading/LoadingState";
+import { BrandTickSpinner } from "@/components/bs-icons/loading/BrandTickSpinner";
 
 
 import { Label } from "@/components/bs-ui/label";
@@ -73,6 +74,11 @@ function applyRuntimeBrandConfig(config: BrandConfig) {
         URLLoadingIcon: loadingIcon,
         loadingAnimation: config.loading?.animation || "",
     };
+    try {
+        localStorage.setItem("bs_brand_runtime_config", JSON.stringify(omitLinsightAgentName(config)));
+    } catch {
+        // Storage may be disabled. The in-memory config is already current.
+    }
     const title = getBrandTitle(config.brandName);
     if (title) {
         document.title = title;
@@ -95,6 +101,7 @@ function normalizeForSave(config: BrandConfig) {
             ? upsertAssetOption(next.loading.iconOptions, next.loading.icon)
             : next.loading.iconOptions
     );
+    if (!supportsExtraAnimation(loadingIconUrl)) next.loading.animation = "";
     if (!loadingIconUrl) {
         next.loading.icon = null;
     }
@@ -284,12 +291,13 @@ export default function BrandCustomization() {
     };
 
     const loadingIconAsset = useMemo<BrandAsset>(() => (
-        config.loading.icon || {
+        config.loading.icon?.url ? config.loading.icon : {
             url: config.URLLoadingIcon || DEFAULT_BRAND_CONFIG.URLLoadingIcon || "",
             relative_path: "",
             file_name: config.URLLoadingIcon ? "" : t("theme.brandDefaultLoadingIcon"),
         }
     ), [config.URLLoadingIcon, config.loading.icon, t]);
+    const showAnimation = supportsExtraAnimation(loadingIconAsset.url || config.URLLoadingIcon || "");
     const defaultLoadingAsset = useMemo<BrandAsset>(() => DEFAULT_BRAND_CONFIG.loading.icon || {
         url: DEFAULT_BRAND_CONFIG.URLLoadingIcon || "",
         relative_path: "",
@@ -303,9 +311,8 @@ export default function BrandCustomization() {
                 file_name: t("theme.brandDefaultLoadingIcon"),
                 is_default: true,
             },
-            // 2. Built-in static loading image preset (the classic /assets/bisheng/loading.svg). Selectable, not default.
             {
-                url: "/assets/bisheng/loading.svg",
+                url: LOADING_PRESET,
                 relative_path: "",
                 file_name: t("theme.brandStaticLoadingIcon"),
                 is_default: false,
@@ -332,12 +339,14 @@ export default function BrandCustomization() {
     };
 
     const handleLoadingIconChange = (asset: BrandAsset) => {
+        setPreviewTarget("loadingIcon");
         setConfig((current) => ({
             ...current,
             URLLoadingIcon: asset.url,
             loading: {
                 ...current.loading,
                 icon: asset.url ? asset : null,
+                animation: asset.url === current.URLLoadingIcon ? current.loading.animation : "",
                 iconOptions: asset.url && !asset.relative_path
                     ? upsertAssetOption(current.loading.iconOptions, asset)
                     : current.loading.iconOptions,
@@ -434,9 +443,7 @@ export default function BrandCustomization() {
             {loading ? (
                 // Wait for the API before rendering, so the BISHENG defaults
                 // don't flash in before the saved config arrives.
-                <div className="flex h-full items-center justify-center">
-                    <LoadingIcon className="size-7" />
-                </div>
+                <LoadingState size="page" />
             ) : (
             <div className="mx-auto grid max-w-[1480px] grid-cols-1 gap-6 px-6 py-5 xl:grid-cols-[minmax(0,1fr)_520px]">
                 <div className="min-w-0 space-y-6">
@@ -503,6 +510,7 @@ export default function BrandCustomization() {
 
                     <section className="space-y-3 rounded-md border border-border bg-background p-4">
                         <h3 className="text-base font-medium">{t("theme.brandLoadingSection")}</h3>
+                        <p className="text-sm text-muted-foreground">{t("theme.brandLoadingScope")}</p>
                         <BrandAssetUpload
                             label={t("theme.brandLoadingIcon")}
                             spec={t("theme.brandLoadingIconSpec")}
@@ -510,7 +518,8 @@ export default function BrandCustomization() {
                             category="loadingIcon"
                             options={loadingIconOptions}
                             allowUrlOption
-                            emptyPreview={<BuiltinLoadingIcon className="size-6 text-primary" />}
+                            preview={<LoadingIcon config={config} className="size-16" />}
+                            emptyPreview={<BrandTickSpinner className="size-6 text-primary" />}
                             previewActive={previewTarget === "loadingIcon"}
                             onChange={handleLoadingIconChange}
                             onPreview={() => setPreviewTarget("loadingIcon")}
@@ -518,28 +527,33 @@ export default function BrandCustomization() {
                             onDeleted={handleLoadingIconDeleted}
                             onUrlAdded={handleLoadingUrlAdded}
                         />
-                        <div className="grid grid-cols-1 items-center gap-3 sm:grid-cols-[140px_minmax(0,240px)_auto]">
-                            <Label>{t("theme.brandLoadingAnimation")}</Label>
-                            <Select
-                                {...selectLabels}
-                                options={[
-                                    { value: "none", label: t("theme.brandAnimationNone") },
-                                    { value: "animate-spin", label: t("theme.brandAnimationSpin") },
-                                    { value: "animate-pulse", label: t("theme.brandAnimationPulse") },
-                                    { value: "animate-bounce", label: t("theme.brandAnimationBounce") },
-                                ]}
-                                value={config.loading.animation || "none"}
-                                onChange={(value) => {
-                                    if (value == null) return;
-                                    handleAnimationChange(value === "none" ? "" : value as BrandConfig["loading"]["animation"]);
-                                }}
-                                aria-label={t("theme.brandLoadingAnimation")}
-                            />
-                            <Button type="button" size="small" variant={previewTarget === "loadingAnimation" ? "default" : "outline"} className="w-fit" onClick={() => setPreviewTarget("loadingAnimation")}>
-                                <Outlined.Eye className="mr-1 size-4" />
-                                {t("theme.brandPreviewButton")}
-                            </Button>
-                        </div>
+                        {showAnimation && (
+                            <div className="space-y-2">
+                                <div className="grid grid-cols-1 items-center gap-3 sm:grid-cols-[140px_minmax(0,240px)_auto]">
+                                    <Label>{t("theme.brandLoadingAnimation")}</Label>
+                                    <Select
+                                        {...selectLabels}
+                                        options={[
+                                            { value: "none", label: t("theme.brandAnimationNone") },
+                                            { value: "animate-spin", label: t("theme.brandAnimationSpin") },
+                                            { value: "animate-pulse", label: t("theme.brandAnimationPulse") },
+                                            { value: "animate-bounce", label: t("theme.brandAnimationBounce") },
+                                        ]}
+                                        value={config.loading.animation || "none"}
+                                        onChange={(value) => {
+                                            if (value == null) return;
+                                            handleAnimationChange(value === "none" ? "" : value as BrandConfig["loading"]["animation"]);
+                                        }}
+                                        aria-label={t("theme.brandLoadingAnimation")}
+                                    />
+                                    <Button type="button" size="small" variant={previewTarget === "loadingAnimation" ? "default" : "outline"} className="w-fit" onClick={() => setPreviewTarget("loadingAnimation")}>
+                                        <Outlined.Eye className="mr-1 size-4" />
+                                        {t("theme.brandPreviewButton")}
+                                    </Button>
+                                </div>
+                                <p className="text-sm text-muted-foreground">{t("theme.brandAnimationHint")}</p>
+                            </div>
+                        )}
                     </section>
                 </div>
 

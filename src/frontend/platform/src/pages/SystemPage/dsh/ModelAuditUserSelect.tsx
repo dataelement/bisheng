@@ -189,7 +189,7 @@ export function ModelAuditUserSelect({
                 </CommandItem>
               ))}
               {loading && (
-                <LoadingState size="panel" label={t("dsh.loading")} className="p-4 text-sm text-muted-foreground" />
+                <LoadingState branded={false} size="panel" label={t("dsh.loading")} className="p-4 text-sm text-muted-foreground" />
               )}
               {failed && (
                 <>

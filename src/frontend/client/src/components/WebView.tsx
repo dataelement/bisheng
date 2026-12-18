@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { applyHtmlViewerTabIdentity, resolveArtifactUrl } from "~/components/Linsight/Artifacts/artifactUtils";
-import { LoadingIcon } from "~/components/ui/icon/Loading";
+import { PageLoading } from "~/components/ui/icon/Loading/PageLoading";
 import { ARTIFACT_SANDBOX, buildSandboxedSrcDoc, focusArtifactFrame } from "~/utils/sandboxedHtml";
 
 // The SPA index.html is returned as a fallback when the artifact file does not
@@ -76,7 +76,7 @@ export default function WebView() {
         <div className="fixed inset-0">
             {(loading || !content) && (
                 <div className="absolute inset-0 flex items-center justify-center bg-background">
-                    <LoadingIcon className="size-20 text-primary" />
+                    <PageLoading />
                 </div>
             )}
             {content && (

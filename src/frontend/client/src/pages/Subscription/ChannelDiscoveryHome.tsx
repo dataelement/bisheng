@@ -299,7 +299,7 @@ export function ChannelDiscoveryContent({
     const renderCenter = () => {
         // Wait for the first fetch so neither the carousel nor the empty state flashes.
         if (!isH5 && !isFetched && isLoading) {
-            return <LoadingIcon className="size-20 text-primary" />;
+            return <span className="bs-loading-delay"><LoadingIcon className="size-20 text-primary" /></span>;
         }
         return showCarousel ? renderCarousel() : renderEmptyIllustration();
     };

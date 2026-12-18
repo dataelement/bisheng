@@ -9,6 +9,7 @@ import Page404 from "../pages/Page404";
 import MenuPermissionPlaceholder from "../pages/MenuPermissionPlaceholder";
 import { AppNumType } from "../types/app";
 import RouteErrorBoundary from "./RouteErrorBoundary";
+import { PageLoadingBoundary } from "@/components/bs-icons/loading/LoadingState";
 import EditorPage from "@/pages/Dashboard/editor";
 import SharePage from "@/pages/Dashboard/share";
 
@@ -145,8 +146,8 @@ const privateRouter = [
   },
   // F001 setup guide: full screen outside the admin shell; the page itself admits only the global super admin.
   { path: "onboarding", element: <Onboarding />, errorElement: <RouteErrorBoundary /> },
-  { path: "dashboard/:id", element: <EditorPage />, errorElement: <RouteErrorBoundary />, permission: 'board', },
-  { path: "dashboard/share/:boardId", element: <SharePage />, errorElement: <RouteErrorBoundary /> },
+  { path: "dashboard/:id", element: <PageLoadingBoundary><EditorPage /></PageLoadingBoundary>, errorElement: <RouteErrorBoundary />, permission: 'board', },
+  { path: "dashboard/share/:boardId", element: <PageLoadingBoundary><SharePage /></PageLoadingBoundary>, errorElement: <RouteErrorBoundary /> },
   { path: "model/doc", element: <Doc />, errorElement: <RouteErrorBoundary /> },
   {
     path: "/flow/:id/",

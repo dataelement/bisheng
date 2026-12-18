@@ -165,6 +165,8 @@ it('shows the organisation column and applies usage type and organisation only o
 it('strips citation spans and handles from exported answers but not from questions', async () => {
     mock.exportApi.mockResolvedValueOnce({ data: [{ chat_id: 'chat-1', flow_name: 'Assistant', create_time: '2026-10-20T10:00:00', user_groups: [], messages: [
         { message: 'see [S1]', category: 'question', create_time: '2026-10-20T10:00:00', sensitive_status: 1 },
+        // Persisted answer text as the model returned it; not UI copy.
+        // eslint-disable-next-line no-restricted-syntax
         { message: JSON.stringify({ msg: '图片口令是 **TP3K8**。\ue200knowledgesearch_70f3f500:0\ue202 [S2]' }), category: 'agent_answer', create_time: '2026-10-20T10:00:00', sensitive_status: 1 },
     ] }] })
     render(<MemoryRouter><AppUseLog /></MemoryRouter>)
@@ -172,6 +174,8 @@ it('strips citation spans and handles from exported answers but not from questio
     await waitFor(() => expect(mock.csv).toHaveBeenCalled())
     const [, question, answer] = mock.csv.mock.calls[0][0]
     expect(question[9]).toBe('see [S1]')
+    // Same persisted text, compared verbatim.
+    // eslint-disable-next-line no-restricted-syntax
     expect(answer[9]).toBe('图片口令是 **TP3K8**。 ')
 })
 

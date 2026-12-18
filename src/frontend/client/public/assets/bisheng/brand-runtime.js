@@ -123,26 +123,16 @@
     next.assets = mergeObject(previous.assets, incoming && incoming.assets);
     normalizeAssetUrls(next.assets);
 
-    var previousLoading = previous.loading || {};
-    var incomingLoading = (incoming && incoming.loading) || {};
-    next.loading = mergeObject(previousLoading, incomingLoading);
-    if (previousLoading.icon || incomingLoading.icon) {
-      next.loading.icon = mergeObject(previousLoading.icon, incomingLoading.icon);
-    }
-    normalizeLoading(next.loading);
-
-    // Loading icon is authoritative from the incoming config (a successful fetch, or
-    // the cached config on first paint). Do NOT fall back to the previous in-memory
-    // value: once a static icon got cached, an empty backend response could never reset
-    // it back to the built-in <Loading> component (it would stay sticky forever).
+    // A fresh response owns the entire loading state, including explicit resets.
+    next.loading = normalizeLoading((incoming && incoming.loading) || {});
     var loadingIcon = withRuntimeBaseUrl(
       (incoming && incoming.URLLoadingIcon)
-      || (incoming && incoming.loading && incoming.loading.icon && incoming.loading.icon.url)
+      || (next.loading.icon && next.loading.icon.url)
       || ""
     );
     next.URLLoadingIcon = loadingIcon;
     next.loadingIcon = loadingIcon;
-    next.loadingAnimation = (next.loading && next.loading.animation) || previous.loadingAnimation || "";
+    next.loadingAnimation = next.loading.animation || "";
 
     next.workbenchTheme = (incoming && incoming.workbenchTheme) || previous.workbenchTheme || "blue";
 
@@ -184,6 +174,53 @@
     }
   }
 
+  function applyStartupMotion(image, url, animation) {
+    image.dataset.motion = animation;
+    if (url !== withRuntimeBaseUrl("/assets/bisheng/loading.svg")
+        && !/\.gif(?:[?#]|$)|^data:image\/gif/i.test(url)
+        && /^(animate-spin|animate-pulse|animate-bounce)$/.test(animation)) {
+      image.classList.add(animation);
+    }
+  }
+
+  function paintStartup() {
+    var fallback = document.getElementById("brand-startup");
+    if (!fallback) return;
+    var config = window.BRAND_CONFIG || {};
+    var url = config.URLLoadingIcon;
+    var previous = document.getElementById("brand-startup-image");
+    if (previous && previous.getAttribute("src") === url) {
+      if (previous.dataset.motion !== config.loadingAnimation) {
+        previous.className = "bs-brand-image";
+        applyStartupMotion(previous, url, config.loadingAnimation);
+      }
+      return;
+    }
+    if (previous) previous.remove();
+    fallback.style.display = "";
+    if (!url) return;
+    var image = document.createElement("img");
+    image.id = "brand-startup-image";
+    image.width = image.height = 80;
+    image.alt = "";
+    image.className = "bs-brand-image";
+    applyStartupMotion(image, url, config.loadingAnimation);
+    // Keep the fallback visible while a remote image is downloading.
+    image.style.display = "none";
+    image.onload = function () {
+      if (!image.isConnected) return;
+      fallback.style.display = "none";
+      image.style.display = "";
+    };
+    image.onerror = function () {
+      if (!image.isConnected) return;
+      image.remove();
+      fallback.style.display = "";
+    };
+    fallback.after(image);
+    image.src = url;
+  }
+
   // Synchronous pass. A returning visitor has the last fetched brand cached in
   // localStorage, so paint it immediately (favicon + title + loading icon) for
   // an instant correct first frame. The cache only ever holds real fetched
@@ -196,6 +233,11 @@
     applyBrandConfig(cachedBrandConfig, true);
   } else {
     applyBrandConfig(window.BRAND_CONFIG || {});
+  }
+
+  // The runtime runs in <head>, before the startup placeholder is parsed.
+  if (cachedBrandConfig) {
+    document.addEventListener("readystatechange", paintStartup, { once: true });
   }
 
   window.__BRAND_CONFIG_READY__ = (window.fetch
@@ -216,5 +258,13 @@
       // (cached brand, or the static config.js favicon). Never write a title
       // here, so a failed fetch can't flash the generic default brand name.
       return window.BRAND_CONFIG || {};
+    })
+    .then(function (config) {
+      if (document.readyState === "loading") {
+        if (!cachedBrandConfig) document.addEventListener("readystatechange", paintStartup, { once: true });
+      } else {
+        paintStartup();
+      }
+      return config;
     });
 })();

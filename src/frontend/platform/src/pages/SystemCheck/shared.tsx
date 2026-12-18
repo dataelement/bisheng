@@ -2,7 +2,7 @@ import { Button, type TagColor } from "@bisheng/ui"
 import type { TFunction } from "i18next"
 import { useTranslation } from "react-i18next"
 
-import { LoadingIcon } from "@/components/bs-icons/loading"
+import { LoadingState } from "@/components/bs-icons/loading/LoadingState"
 import type { CheckGroups, ProgressStatus, RunHeader } from "@/controllers/API/selfcheck"
 import { formatDate } from "@/util/utils"
 
@@ -83,8 +83,8 @@ export function visibleGroups<T extends { groups: { key: string }[] }>(data: T, 
 
 export function Loading() {
     return (
-        <div className="flex h-64 items-center justify-center">
-            <LoadingIcon />
+        <div className="flex h-full items-center justify-center">
+            <LoadingState size="page" />
         </div>
     )
 }

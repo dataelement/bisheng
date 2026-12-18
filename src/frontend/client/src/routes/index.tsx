@@ -24,7 +24,7 @@ import { useAuthContext } from "@/hooks";
 import MenuApprovalPluginGate from "@/layouts/MenuApprovalPluginGate";
 import { appsSectionLinkTarget } from "@/layouts/appModuleNavPaths";
 import { canOpenWorkbench } from "@/utils/platformAccess";
-import { LoadingIcon } from "~/components/ui/icon/Loading";
+import { PageLoading, PageLoadingBoundary } from "~/components/ui/icon/Loading/PageLoading";
 
 import { usePrefersMobileLayout } from "~/hooks";
 import { squareTypePath } from "~/pages/square/squarePaths";
@@ -87,13 +87,15 @@ const CapabilityCenterPage = lazy(() =>
 function RouteLoading() {
   return (
     <div className="flex h-full min-h-[50vh] w-full items-center justify-center">
-      <LoadingIcon className="size-16 text-blue-500" />
+      <PageLoading />
     </div>
   );
 }
 
 const suspended = (node: ReactNode) => (
-  <Suspense fallback={<RouteLoading />}>{node}</Suspense>
+  <PageLoadingBoundary>
+    <Suspense fallback={<RouteLoading />}>{node}</Suspense>
+  </PageLoadingBoundary>
 );
 
 function HomeEntryRedirect() {
@@ -228,7 +230,7 @@ export const router = createBrowserRouter(
                       path: "c/:conversationId?",
                       element: (
                         <MenuApprovalPluginGate pluginId="home">
-                          <ChatRoute />
+                          <PageLoadingBoundary><ChatRoute /></PageLoadingBoundary>
                         </MenuApprovalPluginGate>
                       ),
                     },

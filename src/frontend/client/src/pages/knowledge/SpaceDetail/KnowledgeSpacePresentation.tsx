@@ -5,7 +5,7 @@ import { KnowledgeDeletionDialog } from "./KnowledgeDeletionDialog";
 import { Fragment } from "react";
 import { EmptyStateIllustration } from "~/components/illustrations";
 import { FolderPlus, Link2 } from "lucide-react";
-import { LoadingIcon } from "~/components/ui/icon/Loading";
+import { PageLoading } from "~/components/ui/icon/Loading/PageLoading";
 import { FileType } from "~/api/knowledge";
 import { Outlined } from "bisheng-icons";
 import { Dropdown, DropdownItem, DropdownSeparator } from "@bisheng/ui";
@@ -151,9 +151,8 @@ export function KnowledgeSpacePresentation({ model }: KnowledgeSpacePresentation
             // showing the previous space's contents while the API responds.
             // A folder upload no longer hits this branch: its placeholder card
             // lives in the grid (displayFiles), keeping the rest interactive.
-            <div className={`${directoryLoadingStyles.frame} h-full flex-1 pb-[112px] pt-10`}>
-              <LoadingIcon className={directoryLoadingStyles.icon} />
-              <span>{localize("com_list_loading")}</span>
+            <div className={`${directoryLoadingStyles.frame} h-full flex-1`}>
+              <PageLoading label={localize("com_list_loading")} />
             </div>
           ) : loadError && displayFiles.length === 0 ? (
             <div className="flex h-full flex-1 flex-col items-center justify-center pb-[112px] pt-10 text-center">

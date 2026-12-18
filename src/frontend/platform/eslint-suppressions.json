@@ -285,7 +285,7 @@
   },
   "src/components/bs-icons/loading/index.tsx": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 2
+      "count": 1
     }
   },
   "src/components/bs-icons/menu/dataset/index.tsx": {
@@ -2513,7 +2513,7 @@
       "count": 3
     },
     "no-console": {
-      "count": 4
+      "count": 3
     },
     "no-restricted-syntax": {
       "count": 1

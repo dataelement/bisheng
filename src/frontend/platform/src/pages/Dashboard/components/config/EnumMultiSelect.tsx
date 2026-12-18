@@ -205,7 +205,7 @@ export function EnumMultiSelect({
           </div>
 
           {loading && page === 1 ? (
-            <LoadingState size="panel" label={t('filterConditionDialog.enumSelect.loading')} className="px-3 py-4 text-sm text-muted-foreground text-center" />
+            <LoadingState branded={false} size="panel" label={t('filterConditionDialog.enumSelect.loading')} className="px-3 py-4 text-sm text-muted-foreground text-center" />
           ) : (
             <>
               {values.length > 0 && (

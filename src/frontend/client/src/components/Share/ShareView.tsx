@@ -6,7 +6,7 @@ import { useGetSharedMessages } from '~/hooks/queries';
 import { useLocalize, useDocumentTitle } from '~/hooks';
 import { useGetStartupConfig } from '~/hooks/queries/data-provider';
 import { ShareContext } from '~/Providers';
-import { Spinner } from '~/components/svg';
+import { PageLoading } from "~/components/ui/icon/Loading/PageLoading";
 import Footer from '../Chat/Footer';
 import { toSharedChatMessages } from './shareMessageAdapters';
 
@@ -33,7 +33,7 @@ function SharedView() {
   if (isLoading) {
     content = (
       <div className="flex h-screen items-center justify-center">
-        <Spinner className="" />
+        <PageLoading />
       </div>
     );
   } else if (data && hasMessages) {

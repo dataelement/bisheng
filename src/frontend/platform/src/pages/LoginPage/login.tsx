@@ -1,6 +1,6 @@
 // @ts-strict-ignore
 import { Button, Input, Tooltip, toast, notification } from '@bisheng/ui';
-import { LoadingIcon } from "@/components/bs-icons/loading";
+import { StartupLoading } from "@/components/bs-icons/loading/StartupLoading";
 import { Checkbox } from "@bisheng/ui";
 import { Outlined } from "bisheng-icons";
 
@@ -296,7 +296,7 @@ export const LoginPage = ({ forceLocal = false }: LoginPageProps) => {
     if (oauthLoading) {
         return (
             <div className="w-full h-full bg-background-dark flex justify-center items-center">
-                <LoadingIcon className="w-48 text-primary" />
+                <StartupLoading />
             </div>
         );
     }

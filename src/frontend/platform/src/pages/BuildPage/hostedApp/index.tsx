@@ -15,7 +15,7 @@
  */
 import { appActionState } from "./appActions"
 import { AppSecretSettings } from "./publish/AppSecretSettings"
-import { LoadingIcon } from "@/components/bs-icons/loading"
+import { LoadingState } from "@/components/bs-icons/loading/LoadingState"
 import { Tabs } from "@bisheng/ui"
 import { useTranslation } from "react-i18next"
 import { useParams, useSearchParams } from "react-router-dom"
@@ -87,10 +87,10 @@ export function HostedAppDetail({ appId: appIdProp, cloudWorkbench }: HostedAppD
     setSearchParams({ tab: value }, { replace: true })
   }
 
-  if (loading) {
+  if (loading && (!app || app.app_id !== appId)) {
     return (
       <div className="flex h-full items-center justify-center">
-        <LoadingIcon />
+        <LoadingState size="page" />
       </div>
     )
   }

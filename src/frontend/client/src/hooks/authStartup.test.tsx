@@ -1,3 +1,4 @@
+import { StartupLoading } from '~/components/ui/icon/Loading/StartupLoading';
 import { act, render, screen, waitFor, cleanup, fireEvent } from '@testing-library/react';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import type { ComponentType, PropsWithChildren } from 'react';
@@ -62,7 +63,7 @@ it('waits for shared initialization before the identity query or route consumers
   mount();
   expect(mockGetUser).not.toHaveBeenCalled();
   expect(screen.queryByText('anonymous|false')).not.toBeInTheDocument();
-  expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  expect(screen.getByRole('status')).toHaveAttribute('aria-busy', 'true');
   expect(screen.queryByText('platformAuth.loading')).not.toBeInTheDocument();
   await act(async () => { finish?.(browserSession); });
   await screen.findByText('Alice|true');
@@ -203,4 +204,23 @@ it('leaves the account page when remote logout fails before environment settings
   const status = await screen.findByText('anonymous|false');
   expect(status).toHaveAttribute('data-path', '/admin');
   expect(status).toHaveAttribute('data-loading', 'false');
+});
+
+it('keeps the original startup layer active across consecutive auth fallbacks', async () => {
+  const layer = document.createElement('div');
+  layer.id = 'brand-startup-layer';
+  document.body.appendChild(layer);
+  try {
+    const { rerender, unmount } = render(<StartupLoading key="session" />);
+    expect(layer).toHaveAttribute('data-active');
+    rerender(<StartupLoading key="user" />);
+    expect(document.getElementById(layer.id)).toBe(layer);
+    expect(layer).toHaveAttribute('data-active');
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    unmount();
+    await Promise.resolve();
+    expect(layer).not.toHaveAttribute('data-active');
+  } finally {
+    layer.remove();
+  }
 });

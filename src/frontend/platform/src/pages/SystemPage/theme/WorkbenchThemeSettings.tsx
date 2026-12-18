@@ -1,7 +1,7 @@
 import { notification } from '@bisheng/ui';
 import { Outlined } from "bisheng-icons";
 
-import { LoadingIcon } from "@/components/bs-icons/loading";
+import { LoadingState } from "@/components/bs-icons/loading/LoadingState";
 import { BrandTickSpinner } from "@/components/bs-icons/loading/BrandTickSpinner";
 
 import { cname } from "@/components/bs-ui/utils";
@@ -68,9 +68,7 @@ export default function WorkbenchThemeSettings() {
 
     if (!config) {
         return (
-            <div className="flex h-40 items-center justify-center border-t bg-accent">
-                <LoadingIcon className="size-8" />
-            </div>
+            <LoadingState size="page" className="border-t bg-accent" />
         );
     }
 

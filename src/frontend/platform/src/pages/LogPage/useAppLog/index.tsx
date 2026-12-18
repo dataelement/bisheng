@@ -6,7 +6,8 @@ import { addDays, differenceInCalendarDays, parseISO } from 'date-fns';
 import FilterByApp from "@/components/bs-comp/filterTableDataComponent/FilterByApp";
 import FilterByUsergroup from "@/components/bs-comp/filterTableDataComponent/FilterByUsergroup";
 import { useSelectLabels } from "@/components/bs-comp/formFields/useSelectLabels";
-import { LoadingIcon } from "@/components/bs-icons/loading";
+import { Loader2 } from "lucide-react";
+import { LoadingState } from "@/components/bs-icons/loading/LoadingState";
 import { Tag } from "@bisheng/ui";
 import { Outlined } from "bisheng-icons";
 
@@ -277,7 +278,7 @@ export default function AppUseLog() {
 
     return <div className="relative flex min-h-0 flex-1 flex-col">
         {loading && <div className="absolute w-full h-full top-0 left-0 flex justify-center items-center z-10 bg-[rgba(255,255,255,0.6)] dark:bg-blur-shared">
-            <LoadingIcon />
+            {datalist?.length ? <span className="bs-loading-delay"><Loader2 className="size-4 animate-spin text-primary" /></span> : <LoadingState size="page" />}
         </div>}
         <div className={`${styles.filterContainer} flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pt-2 pb-20`}>
             <div className={`${styles.filterGrid} shrink-0`}>

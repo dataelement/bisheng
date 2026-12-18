@@ -1,6 +1,6 @@
 // @ts-strict-ignore
 import { Button } from '@bisheng/ui';
-import { LoadingIcon } from "@/components/bs-icons/loading";
+import { Loader2 } from "lucide-react";
 import { Outlined } from "bisheng-icons";
 
 import { useEffect, useRef, useState } from "react";
@@ -39,7 +39,7 @@ export default function Report() {
         <div className="">
             {loading && (
                 <div className="absolute w-full h-full top-0 left-0 flex justify-center items-center z-10">
-                    <LoadingIcon />
+                    <Loader2 className="size-4 animate-spin text-primary" />
                 </div>
             )}
             <div className="absolute top-0 w-full flex justify-center items-center h-10 ">

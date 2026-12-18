@@ -10,6 +10,7 @@ function workspacePackages(): Plugin {
   const exact: Record<string, string> = {
     '@bisheng/knowledge': path.join(knowledgePackage, 'src/index.ts'),
     '@bisheng/ui': path.join(uiPackage, 'src/index.ts'),
+    '@bisheng/ui/page-loading': path.join(uiPackage, 'src/hooks/pageLoading.ts'),
     '@bisheng/ui/cn': path.join(uiPackage, 'src/utils/cn.ts'),
   };
   return {

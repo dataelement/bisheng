@@ -1,7 +1,8 @@
 // @ts-strict-ignore
 import { resolveUserAvatarUrl } from '@bisheng/identity';
 import { Alert as SharedAlert, Button, Tooltip, UserAvatar } from '@bisheng/ui';
-import { LoadingIcon } from "@/components/bs-icons/loading"
+import { Loader2 } from "lucide-react";
+import { LoadingState } from "@/components/bs-icons/loading/LoadingState"
 import { Alert, AlertDescription } from "@/components/bs-ui/alert"
 
 import { Outlined } from "bisheng-icons"
@@ -149,7 +150,7 @@ export default function DailyChatDetail() {
     return (
         <div className="relative h-full">
             {loading && <div className="absolute w-full h-full top-0 left-0 flex justify-center items-center z-10 bg-[rgba(255,255,255,0.6)] dark:bg-blur-shared">
-                <LoadingIcon />
+                {messages?.length ? <span className="bs-loading-delay"><Loader2 className="size-4 animate-spin text-primary" /></span> : <LoadingState size="page" />}
             </div>}
 
             <div className="flex h-full flex-col bg-background-login px-4">

@@ -1,3 +1,18 @@
+#brand-startup-layer {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    z-index: 20;
+}
+#root:not(:empty) + #brand-startup-layer:not([data-active]) { display: none; }
+
+/* Delay feedback only. Content and errors replace it immediately on commit. */
+.bs-loading-delay { animation: bs-loading-wait 300ms step-end; }
+@keyframes bs-loading-wait { from { opacity: 0; } to { opacity: 1; } }
+
 /**
  * Brand tick spinner (F-theme): the 12 ticks are filled with `currentColor`, so
  * the spinner follows whatever `color` the container sets — for the workbench
@@ -34,7 +49,16 @@
     }
 }
 
+/* Available before the app's Tailwind bundle loads. */
+.bs-brand-image { object-fit: contain; }
+.bs-brand-image.animate-spin { animation: bs-tick-spin 1s linear infinite; }
+.bs-brand-image.animate-pulse { animation: bs-brand-pulse 2s ease-in-out infinite; }
+.bs-brand-image.animate-bounce { animation: bs-brand-bounce 1s ease-in-out infinite; }
+@keyframes bs-brand-pulse { 50% { opacity: 0.5; } }
+@keyframes bs-brand-bounce { 0%, 100% { transform: translateY(-25%); } 50% { transform: none; } }
+
 @media (prefers-reduced-motion: reduce) {
+    .bs-brand-image[class],
     .bs-tick-spinner {
         animation: none;
     }

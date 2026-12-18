@@ -231,7 +231,7 @@ export function LazyDepartmentTree(props: LazyDepartmentTreeProps) {
       ) : (
         <div className="flex-1 overflow-y-auto" onWheel={handleWheel}>
           {searchStatus ?? (busy ? (
-            <LoadingState className="py-6" />
+            <LoadingState branded={false} className="py-6" />
           ) : roots.length === 0 ? (
             <div className="py-6 text-center text-sm text-muted-foreground">
               {emptyHint ?? t("bs:department.noResult")}

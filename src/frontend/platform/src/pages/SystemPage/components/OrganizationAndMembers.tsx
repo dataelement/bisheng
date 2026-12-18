@@ -7,7 +7,7 @@ export default function OrganizationAndMembers() {
   return (
     <Suspense
       fallback={
-        <LoadingState size="page" className="h-40" />
+        <LoadingState size="page" />
       }
     >
       <Departments />

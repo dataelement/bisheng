@@ -333,8 +333,8 @@ export const ResouceContent = ({ data, setOpen, fullScreen = false }) => {
     return (
         <div className="relative min-w-0">
             {loading && (
-                <div className="absolute w-full h-full top-0 left-0 flex justify-center items-center z-10 bg-[rgba(255,255,255,0.6)] dark:bg-blur-shared">
-                    <LoadingIcon />
+                <div className="bs-loading-delay absolute w-full h-full top-0 left-0 flex justify-center items-center z-10 bg-[rgba(255,255,255,0.6)] dark:bg-blur-shared">
+                    <LoadingIcon className="size-10" />
                 </div>
             )}
             <Anwser

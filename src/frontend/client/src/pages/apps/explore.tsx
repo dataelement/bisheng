@@ -1,6 +1,6 @@
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Loader2 } from "lucide-react";
 import { Button, StateView } from "@bisheng/ui";
-import { LoadingIcon } from "~/components/ui/icon/Loading";
+import { PageLoading } from "~/components/ui/icon/Loading/PageLoading";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useToastContext } from "~/Providers";
@@ -261,22 +261,17 @@ export function ExplorePlaza() {
             ref={loaderRef}
             className={cn(
               "flex w-full flex-col items-center",
-              // Empty/loading: fill the region and place content via flex spacers at a
-              // region-relative height (not viewport vh): ~40% on mobile, ~45% on PC.
-              loading || agents.length === 0 ? "flex-1" : "py-10",
+              agents.length === 0 ? "flex-1" : "py-10",
             )}
           >
-            {(loading || agents.length === 0) && <div className="flex-[8] md:flex-[9]" aria-hidden />}
-            {loading ? (
+            {agents.length === 0 && <div className="flex-1" aria-hidden />}
+            {loading && agents.length === 0 ? (
               <div className="flex flex-col items-center gap-3 text-blue-500">
-                <LoadingIcon className="size-20 text-primary" />
-                <span className="text-sm font-['PingFang_SC'] text-[#999999]">
-                  {localize("com_app_explore_loading_more")}
-                </span>
+                <PageLoading label={localize("com_app_explore_loading_more")} />
               </div>
-            ) : loadingMore ? (
+            ) : loading || loadingMore ? (
               <div className="flex items-center gap-2 text-blue-500">
-                <LoadingIcon className="size-6 text-primary" />
+                <Loader2 aria-hidden="true" className="size-4 animate-spin text-current" />
                 <span className="text-sm font-['PingFang_SC'] text-[#999999]">
                   {localize("com_app_explore_loading_more")}
                 </span>
@@ -314,7 +309,7 @@ export function ExplorePlaza() {
                 </p>
               </div>
             )}
-            {(loading || agents.length === 0) && <div className="flex-[12] md:flex-[11]" aria-hidden />}
+            {agents.length === 0 && <div className="flex-1" aria-hidden />}
           </div>
         </div>
       </main>

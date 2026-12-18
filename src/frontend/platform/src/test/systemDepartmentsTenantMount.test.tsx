@@ -105,7 +105,8 @@ const descendant = department(96, 95, true);
 async function openMountDialog() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   // A previously opened archived view must not retain the now out-of-scope branch.
-  queryClient.setQueryData(["dept:true", "children", 95], [descendant]);
+  queryClient.setQueryData(["dept:true:home", "children", 95], [descendant]);
+  queryClient.setQueryData(["dept:true:42", "children", 95], [descendant]);
   render(<QueryClientProvider client={queryClient}><Departments /></QueryClientProvider>);
   fireEvent.click(await screen.findByRole("button", { name: "expand 95" }));
   fireEvent.click(await screen.findByRole("button", { name: "expand 96" }));
@@ -137,6 +138,16 @@ describe("System department tenant mount refresh", () => {
     vi.mocked(getDepartmentPathTreeApi).mockRejectedValue(new Error("21009: stale selection"));
   });
 
+  it("does not prompt for a department before the default selection is ready", async () => {
+    let finish!: (nodes: DepartmentTreeNode[]) => void;
+    vi.mocked(getDepartmentChildrenApi).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const client = new QueryClient();
+    render(<QueryClientProvider client={client}><Departments /></QueryClientProvider>);
+    expect(screen.queryByText("bs:department.selectDept")).toBeNull();
+    finish([root]);
+    expect(await screen.findByTestId("members")).toHaveTextContent("BS@1");
+  });
+
   it("reloads the Root view without reading the mounted department or its descendants", async () => {
     const queryClient = await openMountDialog();
     vi.mocked(getDepartmentChildrenApi).mockClear();
@@ -150,7 +161,8 @@ describe("System department tenant mount refresh", () => {
     expect(getDepartmentPathTreeApi).not.toHaveBeenCalled();
     expect(state.memberReads).not.toHaveBeenCalledWith("BS@95", true);
     expect(screen.queryByRole("button", { name: "select 95" })).not.toBeInTheDocument();
-    expect(queryClient.getQueryData(["dept:true", "children", 95])).toBeUndefined();
+    expect(queryClient.getQueryData(["dept:true:home", "children", 95])).toBeUndefined();
+    expect(queryClient.getQueryData(["dept:true:42", "children", 95])).toEqual([descendant]);
     expect(showApiError).not.toHaveBeenCalled();
   });
 

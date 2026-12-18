@@ -201,7 +201,7 @@ export function ModelAuditModelSelect({
               </div>
             ))}
             {loading && (
-              <LoadingState size="panel" label={t("dsh.loading")} className="p-3 text-sm text-muted-foreground" />
+              <LoadingState branded={false} size="panel" label={t("dsh.loading")} className="p-3 text-sm text-muted-foreground" />
             )}
             {failed && (
               <p role="alert" className="p-3 text-sm text-muted-foreground">

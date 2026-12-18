@@ -254,8 +254,8 @@ export function ChannelPreviewDrawer({
         onCloseAutoFocus={(e) => e.preventDefault()}
       >
         {isLoading ? (
-          <div className="flex flex-col items-center justify-center h-full gap-3 text-text-3">
-            <LoadingIcon className="size-20 text-primary" />
+          <div className="bs-loading-delay flex flex-col items-center justify-center h-full gap-3 text-text-3">
+            <LoadingIcon className="size-10 text-primary" />
           </div>
         ) : channelDetail ? (
           <>

@@ -1,6 +1,6 @@
 // @ts-strict-ignore
 import { Button, SearchInput, notification, toast } from '@bisheng/ui';
-import { LoadingIcon } from "@/components/bs-icons/loading";
+import { LoadingState } from "@/components/bs-icons/loading/LoadingState";
 import { Outlined } from "bisheng-icons";
 
 
@@ -73,7 +73,7 @@ const TabTools = ({ select = null, onSelect }: TabToolsProps) => {
     const mcpDialogRef = useRef(null);
 
     useToolType(setType)
-    const [loading, setLoading] = useState(false)
+    const [loading, setLoading] = useState(true)
 
     // Permission management state
     const [permDialogOpen, setPermDialogOpen] = useState(false);
@@ -98,29 +98,27 @@ const TabTools = ({ select = null, onSelect }: TabToolsProps) => {
         void loadToolActions(String(tool.id));
     }, [loadToolActions]);
 
-    const loadData = useCallback(async (_type = "custom") => {
-        await getToolsApi(_type, { action: 'visible' }).then((res) => {
-            setAllData(res);
-        });
-        void queryClient.invalidateQueries({ queryKey: ['dsh-tool-pricing'] });
-        setLoading(false)
-    }, [queryClient]);
-    const loadMcpData = useCallback(async () => {
-        await getToolsApi('mcp', { action: 'visible' }).then((res) => {
-            setAllData(res);
-        });
-        void queryClient.invalidateQueries({ queryKey: ['dsh-tool-pricing'] });
-        setLoading(false)
-    }, [queryClient]);
+    const requestId = useRef(0)
+    const loadData = useCallback(async (kind = "custom") => {
+        const id = ++requestId.current
+        try {
+            const tools = await getToolsApi(kind, { action: 'visible' })
+            if (id !== requestId.current) return
+            setAllData(tools)
+            void queryClient.invalidateQueries({ queryKey: ['dsh-tool-pricing'] })
+        } catch (error) {
+            if (id === requestId.current) showApiError(error)
+        } finally {
+            if (id === requestId.current) setLoading(false)
+        }
+    }, [queryClient])
     useEffect(() => {
         if (type === 'skill') { setLoading(false); return; }
+        setAllData([])
         setLoading(true)
-        if (type === 'mcp') {
-            void loadMcpData()
-        } else {
-            void loadData(type === "" ? "default" : "custom");
-        }
-    }, [type, loadData, loadMcpData]);
+        void loadData(type === 'mcp' ? 'mcp' : type === '' ? 'default' : 'custom')
+        return () => { requestId.current += 1 }
+    }, [type, loadData])
 
     const options = useMemo(() => {
         return allData.filter((el) => {
@@ -203,7 +201,7 @@ const TabTools = ({ select = null, onSelect }: TabToolsProps) => {
                     {type === 'skill' ? <SkillManagement /> : <>
                     {
                         loading && <div className="absolute inset-0 z-10 flex items-center justify-center">
-                            <LoadingIcon className="size-24" />
+                            <LoadingState size="page" />
                         </div>
                     }
                     <div className="mb-4">
@@ -215,7 +213,7 @@ const TabTools = ({ select = null, onSelect }: TabToolsProps) => {
                         </Button>}
                         {type === 'mcp' && <Button variant="outlined" disabled={btnLoading} className="mt-4 ml-4" onClick={async () => {
                                 await refresh()
-                                loadMcpData()
+                                loadData("mcp")
                             }} color="default" loading={btnLoading}>
 
                             {t("tools.refresh")}
@@ -268,7 +266,7 @@ const TabTools = ({ select = null, onSelect }: TabToolsProps) => {
             <McpServerDialog
                 ref={mcpDialogRef}
                 existingNames={options.map((el) => el.name)}
-                onReload={loadMcpData}
+                onReload={() => loadData("mcp")}
                 onSuccess={() => { }}
             />
 

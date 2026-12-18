@@ -11,7 +11,7 @@ import { ButtonGroup } from "@/components/bs-ui/button/group";
 import { locationContext } from "@/contexts/locationContext";
 import { Tooltip as Tip } from "@bisheng/ui";
 
-import { LoadingIcon } from "@/components/bs-icons/loading";
+import { LoadingState } from "@/components/bs-icons/loading/LoadingState";
 import { useContext,useEffect,useRef,useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -123,7 +123,7 @@ export function DashboardDetail({
 
     if (isLoading || permissionsLoading) {
         return <div className="flex-1 flex justify-center items-center z-10">
-            <LoadingIcon />
+            <LoadingState size="page" />
         </div>
     }
 

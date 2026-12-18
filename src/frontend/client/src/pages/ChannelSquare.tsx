@@ -25,7 +25,8 @@ import {
   subscribeManagerChannelApi,
   type ChannelSourcePreview,
 } from "~/api/channels";
-import { LoadingIcon } from "~/components/ui/icon/Loading";
+import { PageLoading } from "~/components/ui/icon/Loading/PageLoading";
+import { ListRefresh } from "~/components/ui/icon/Loading/ListRefresh";
 import { useLocalize, useMediaQuery } from "~/hooks";
 import { SquareBanner } from "~/pages/square/SquareBanner";
 import { cn } from "~/utils";
@@ -219,8 +220,6 @@ function ChannelSquare({
         setInitialError(false);
         setLoadMoreError(false);
         loadMoreLockRef.current = false;
-        allChannelsRef.current = [];
-        setAllChannels([]);
       } else {
         setLoadMoreError(false);
       }
@@ -452,10 +451,9 @@ function ChannelSquare({
           />
         </div>
         <div className="flex-1 flex flex-col w-full max-w-[1032px] mx-auto px-4 pb-4 pt-0">
-          {initialLoading ? (
+          {initialLoading && visibleChannels.length === 0 ? (
             <div className="flex-1 flex flex-col items-center justify-center gap-3 text-text-3">
-              <LoadingIcon className="size-20 text-primary" />
-              <span className="text-sm">{localize("com_list_loading")}</span>
+              <PageLoading label={localize("com_list_loading")} />
             </div>
           ) : initialError ? (
             <div className="flex-1 flex flex-col items-center justify-center text-text-3">
@@ -471,7 +469,8 @@ function ChannelSquare({
               </p>
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="relative flex flex-col gap-3" aria-busy={initialLoading}>
+              {initialLoading && <ListRefresh label={localize("com_list_loading")} />}
               <div
                 className="grid gap-6"
                 style={{

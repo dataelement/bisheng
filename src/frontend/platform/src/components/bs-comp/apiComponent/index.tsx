@@ -64,7 +64,7 @@ const ApiMainPage = ({ type = API_TYPE.ASSISTANT }: ApiMainPageProps) => {
 
     if (loading) {
         return (
-            <div className="flex size-full items-center justify-center">
+            <div className="bs-loading-delay flex size-full items-center justify-center">
                 <LoadingIcon />
             </div>
         );

@@ -1,3 +1,4 @@
+import { PageLoading } from "~/components/ui/icon/Loading/PageLoading";
 import { KnowledgeSpaceAccessMode } from "./KnowledgeSpaceAccessMode";
 import { isValidSpaceName, SPACE_NAME_LIMIT, spaceNameLength } from "@bisheng/knowledge";
 import { Outlined } from "bisheng-icons";
@@ -198,8 +199,8 @@ export function KnowledgeSpaceSettingsPage() {
 
   if (settings.loading) {
     return (
-      <div className="flex h-full items-center justify-center text-body text-text-3">
-        {localize("com_ui_loading")}
+      <div className="flex h-full flex-col items-center justify-center gap-4 text-body text-text-3">
+        <PageLoading label={localize("com_ui_loading")} />
       </div>
     );
   }

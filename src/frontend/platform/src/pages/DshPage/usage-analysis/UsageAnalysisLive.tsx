@@ -207,7 +207,7 @@ function Activity(props: ScopeProps) {
                 unit: metric === 'tokens' ? 'Token' : t('minutes'),
             })}{peak.availability === 'partial' && ' · ' + t('live.partial')}</span>}
         </div>
-        {expanding && <LoadingState label={t('live.loading')} />}
+        {expanding && <LoadingState branded={false} label={t('live.loading')} />}
         <Report report={report} enabled={!!query}>{(data) => <>
             <UsageHeatmap data={data} tableWrap={tableWrap} metric={metric} group={group} hourly={hourly} onDay={enterDay}
                 onDepartment={(id, mode, name) => {

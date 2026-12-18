@@ -1,5 +1,5 @@
 import { Tooltip as SharedTooltip, UserAvatar } from '@bisheng/ui';
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { EmptyStateIllustration, NoPermissionIllustration } from "~/components/illustrations";
 import { KnowledgePreviewNavigation } from "./KnowledgePreviewNavigation";
 import { KnowledgeFilePreviewOverlay, useKnowledgeFilePreview } from "./FilePreview/KnowledgeFilePreviewOverlay";
@@ -84,23 +84,23 @@ export function KnowledgeSpacePreviewDrawer({
     const localizeRef = useRef(localize);
     const showToastRef = useRef(showToast);
 
-    useEffect(() => {
+    useLayoutEffect(() => {
         initialSpaceRef.current = initialSpace;
     }, [initialSpace]);
 
-    useEffect(() => {
+    useLayoutEffect(() => {
         onOpenChangeRef.current = onOpenChange;
     }, [onOpenChange]);
 
-    useEffect(() => {
+    useLayoutEffect(() => {
         onSquareStatusChangeRef.current = onSquareStatusChange;
     }, [onSquareStatusChange]);
 
-    useEffect(() => {
+    useLayoutEffect(() => {
         localizeRef.current = localize;
     }, [localize]);
 
-    useEffect(() => {
+    useLayoutEffect(() => {
         showToastRef.current = showToast;
     }, [showToast]);
 
@@ -114,11 +114,13 @@ export function KnowledgeSpacePreviewDrawer({
         onSquareStatusChangeRef.current?.(String(info.id), squareStatus);
     }, []);
 
-    useEffect(() => {
+    useLayoutEffect(() => {
         if (!open || !spaceId) return;
         console.info("[KnowledgeSpacePreviewDrawer] open", { open, spaceId });
 
-        const fallbackSpace = initialSpaceRef.current;
+        let active = true;
+        const fallbackSpace = String(initialSpaceRef.current?.id) === String(spaceId)
+            ? initialSpaceRef.current : null;
 
         setLoadingSpace(true);
         setSpace(fallbackSpace ?? null);
@@ -140,6 +142,7 @@ export function KnowledgeSpacePreviewDrawer({
         // 1) Top detail: GET /api/v1/knowledge/space/{space_id}/info
         getSpaceInfoApi(spaceId)
             .then(info => {
+                if (!active) return;
                 console.info("[KnowledgeSpacePreviewDrawer] loaded space info", {
                     spaceId,
                     visibility: info.visibility,
@@ -147,10 +150,12 @@ export function KnowledgeSpacePreviewDrawer({
                     isFollowed: info.isFollowed,
                     isPending: info.isPending,
                 });
+                if (!fallbackSpace) setLoadingFiles(true);
                 setSpace(info);
                 syncPreviewStatus(info);
             })
             .catch(() => {
+                if (!active) return;
                 console.warn("[KnowledgeSpacePreviewDrawer] load space info failed", { spaceId });
                 if (fallbackSpace) {
                     setSpace(fallbackSpace);
@@ -164,18 +169,48 @@ export function KnowledgeSpacePreviewDrawer({
                 onOpenChangeRef.current(false);
             })
             .finally(() => {
+                if (!active) return;
                 setLoadingSpace(false);
             });
+        return () => { active = false; };
     }, [open, spaceId, syncPreviewStatus]);
 
+    const isPublic = space?.visibility === VisibilityType.PUBLIC;
+    const isOwnerOrAdmin = space?.role === SpaceRole.CREATOR || space?.role === SpaceRole.ADMIN;
+    const subscriptionRejected =
+        String(space?.subscriptionStatus ?? "").toLowerCase() === "rejected" || status === "rejected";
+    const hasReadableGrant =
+        !!space &&
+        !subscriptionRejected &&
+        (
+            isOwnerOrAdmin ||
+            String(space.subscriptionStatus ?? "").toLowerCase() === "subscribed" ||
+            space.isFollowed === true ||
+            status === "joined"
+        );
+    const canViewFiles =
+        isPublic ||
+        isOwnerOrAdmin ||
+        (
+            hasReadableGrant &&
+            (
+                space?.visibility !== VisibilityType.APPROVAL ||
+                canViewApprovalContent === true
+            )
+        );
+
+    const checkingApproval = space?.visibility === VisibilityType.APPROVAL &&
+        !isOwnerOrAdmin && hasReadableGrant && canViewApprovalContent === null;
+
     // Load file preview list for spaces that are visible to the current user
-    useEffect(() => {
+    useLayoutEffect(() => {
         if (!space || !canViewFiles) {
             filesRequestSeqRef.current += 1;
             setFilesPreview([]);
             setChildrenTotal(0);
             setChildrenPage(1);
-            setLoadingFiles(false);
+            // Keep the indicator mounted until permission hands off to the file request.
+            setLoadingFiles(checkingApproval);
             return;
         }
 
@@ -218,7 +253,7 @@ export function KnowledgeSpacePreviewDrawer({
         // Include join/subscription signals so file list loads when async info maps to joined without subscription_status.
         // canViewApprovalContent is resolved asynchronously (visible) for APPROVAL spaces; without it as a
         // dependency the effect would have already bailed (canViewFiles=false) and never refetch once access is granted.
-    }, [space?.id, space?.role, space?.visibility, space?.subscriptionStatus, space?.isFollowed, currentParentId, status, filesReloadKey, canViewApprovalContent]);
+    }, [space?.id, space?.role, space?.visibility, space?.subscriptionStatus, space?.isFollowed, currentParentId, status, filesReloadKey, canViewApprovalContent, checkingApproval, canViewFiles]);
 
     const loadMoreChildren = async () => {
         if (!space || !canViewFiles) return;
@@ -263,30 +298,6 @@ export function KnowledgeSpacePreviewDrawer({
         const fileName = file?.name || localize("com_knowledge.unknown_file");
         openFilePreview(fileId, fileName);
     };
-
-    const isPublic = space?.visibility === VisibilityType.PUBLIC;
-    const isOwnerOrAdmin = space?.role === SpaceRole.CREATOR || space?.role === SpaceRole.ADMIN;
-    const subscriptionRejected =
-        String(space?.subscriptionStatus ?? "").toLowerCase() === "rejected" || status === "rejected";
-    const hasReadableGrant =
-        !!space &&
-        !subscriptionRejected &&
-        (
-            isOwnerOrAdmin ||
-            String(space.subscriptionStatus ?? "").toLowerCase() === "subscribed" ||
-            space.isFollowed === true ||
-            status === "joined"
-        );
-    const canViewFiles =
-        isPublic ||
-        isOwnerOrAdmin ||
-        (
-            hasReadableGrant &&
-            (
-                space?.visibility !== VisibilityType.APPROVAL ||
-                canViewApprovalContent === true
-            )
-        );
 
     useEffect(() => {
         if (!space || space.visibility !== VisibilityType.APPROVAL || isOwnerOrAdmin || !hasReadableGrant) {
@@ -407,6 +418,7 @@ export function KnowledgeSpacePreviewDrawer({
         })();
     };
 
+    const previewPending = !space ? loadingSpace : checkingApproval || (canViewFiles && loadingFiles);
     const btn = getSpaceJoinButton(status, isPublic, subscribing);
 
     return (
@@ -420,6 +432,11 @@ export function KnowledgeSpacePreviewDrawer({
                 hideClose
             >
                 <KnowledgePreviewNavigation onClose={() => onOpenChange(false)} />
+                {previewPending && (
+                    <div role="status" aria-busy="true" className="bs-loading-delay pointer-events-none absolute inset-0 flex items-center justify-center">
+                        <LoadingIcon className="size-10 text-primary" />
+                    </div>
+                )}
                 {space ? (
                     <>
                         <SheetHeader className={cn("gap-0 border-b border-border-base px-0 py-4 text-left", isMobileLayout && "pt-14")}>
@@ -464,7 +481,7 @@ export function KnowledgeSpacePreviewDrawer({
                                 }
                             }}
                         >
-                            {canViewFiles ? (
+                            {checkingApproval ? null : canViewFiles ? (
                                 <div className="flex min-h-full flex-col space-y-2">
                                     <div className="mb-1 text-sm text-text-2 flex items-center gap-2 flex-wrap">
                                         <button
@@ -490,11 +507,7 @@ export function KnowledgeSpacePreviewDrawer({
                                             );
                                         })}
                                     </div>
-                                    {loadingFiles ? (
-                                        <div className="flex flex-1 items-center justify-center">
-                                            <LoadingIcon className="size-20 text-primary" />
-                                        </div>
-                                    ) : filesPreview.length === 0 ? (
+                                    {loadingFiles ? null : filesPreview.length === 0 ? (
                                         <div className="flex flex-1 flex-col items-center justify-center text-center">
                                             <EmptyStateIllustration className="size-[120px] mb-4" />
                                             <p className="text-[14px] font-normal text-text-3">
@@ -557,11 +570,7 @@ export function KnowledgeSpacePreviewDrawer({
                     </>
                 ) : (
                     <div className="flex flex-1 items-center justify-center py-4 text-sm text-text-3">
-                        {loadingSpace ? (
-                            <LoadingIcon className="size-20 text-primary" />
-                        ) : (
-                            localize("com_knowledge.space_invalid_or_deleted")
-                        )}
+                        {!loadingSpace && localize("com_knowledge.space_invalid_or_deleted")}
                     </div>
                 )}
                 {filePreview && (

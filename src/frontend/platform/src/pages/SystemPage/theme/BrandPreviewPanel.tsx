@@ -1,5 +1,5 @@
 // @ts-strict-ignore
-import DefaultLoadingIcon from "@/components/bs-icons/loading/Loading.svg?react";
+import { LoadingIcon } from "@/components/bs-icons/loading";
 import type { BrandAsset, BrandConfig } from "@/controllers/API";
 import { withBrandBaseUrl } from "@/utils/brand";
 import { Monitor } from "lucide-react";
@@ -202,26 +202,12 @@ function LoadingPreview({
 }) {
     const faviconUrl = getImageUrl(config.assets.favicon, DEFAULT_BRAND_CONFIG.assets.favicon.url);
     const title = getLocalizedText(config.brandName) || "BISHENG";
-    const loadingIconUrl = withBrandBaseUrl(config.URLLoadingIcon || config.loading?.icon?.url || "");
 
     return (
         <MockBrowserFrame title={title} faviconUrl={faviconUrl} target={target}>
             <div className="relative flex h-[410px] items-center justify-center bg-background">
-                <div className="absolute inset-x-8 top-24 grid grid-cols-3 gap-3 opacity-40 blur-sm">
-                    {Array.from({ length: 6 }).map((_, index) => (
-                        <SkeletonLine key={index} className="h-16" />
-                    ))}
-                </div>
                 <Highlight active={target === "loadingIcon" || target === "loadingAnimation"} className="bg-background p-5 shadow">
-                    {loadingIconUrl ? (
-                        <img
-                            src={loadingIconUrl}
-                            alt=""
-                            className={cx("size-12 object-contain", config.loading.animation || "")}
-                        />
-                    ) : (
-                        <DefaultLoadingIcon className={cx("size-12 text-primary", config.loading.animation || "")} />
-                    )}
+                    <LoadingIcon config={config} className="size-20" />
                 </Highlight>
             </div>
         </MockBrowserFrame>
