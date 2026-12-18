@@ -4,7 +4,6 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/b
 import { updateToolApi } from "@/controllers/API/tools";
 import { forwardRef, useImperativeHandle, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import BingToolForm from "./builtInTool/BingSearch";
 import CodeExecutor from "./builtInTool/CodeExecutor";
 import CrawlerConfigForm from "./builtInTool/CrawlerConfig";
 import ImageGeneration from "./builtInTool/ImageGeneration";
@@ -92,8 +91,6 @@ const ToolSet = forwardRef(function ToolSet({ onChange }, ref) {
                 return <EmailConfigForm formData={formData} onSubmit={handleSubmit} />;
             case '飞书消息':
                 return <FeishuConfigForm formData={formData} onSubmit={handleSubmit} />;
-            case 'Bing web搜索':
-                return <BingToolForm formData={formData} onSubmit={handleSubmit} />;
             case '天眼查':
                 return <TianyanchaToolForm formData={formData} onSubmit={handleSubmit} />;
             case '联网搜索':

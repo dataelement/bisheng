@@ -96,7 +96,6 @@ function useChatView(
   } = useGetBsConfig();
   const { user } = useAuthContext();
   const [chatModel, setChatModel] = useRecoilState(store.chatModel);
-  const [searchType, setSearchType] = useRecoilState(store.searchType);
   const [, setHostTools] = useRecoilState(store.selectedAgentTools);
   const [, setHostSkills] = useRecoilState(taskModeSkillsState("new"));
   // Landing-only: the input box reports whether its attachment bar is showing
@@ -154,30 +153,6 @@ function useChatView(
     () => readAdminDefaultModelId(workbenchCfg, modelMode),
     [workbenchCfg, modelMode],
   );
-
-  const memoReadyRef = useRef(false);
-  useEffect(() => {
-    if (!bsConfig || !user?.id) return;
-    if (memoReadyRef.current) return;
-    const prefix = `bs:${user.id}:`;
-
-    // Web search toggle. ChatForm clears searchType on conversation change,
-    // but its effect runs before this one (children commit first), so the
-    // hydrated value wins on initial mount and survives refresh / new tab.
-    try {
-      const saved = localStorage.getItem(`${prefix}searchType`);
-      if (saved !== null) setSearchType(saved);
-    } catch {
-      /* ignore */
-    }
-
-    memoReadyRef.current = true;
-  }, [bsConfig, user?.id, setSearchType]);
-
-  useEffect(() => {
-    if (!memoReadyRef.current || !user?.id) return;
-    localStorage.setItem(`bs:${user.id}:searchType`, searchType ?? "");
-  }, [searchType, user?.id]);
 
   // ── F028: workstation conversation export / import-to-knowledge ──
   // Auto-exit selection mode whenever the user switches to another chat.
@@ -318,7 +293,6 @@ function useChatView(
       setSelectedOrgKbs(prepared.knowledge);
       setHostSkills(prepared.skills);
       setTaskMode(prepared.taskMode);
-      setSearchType(prepared.searchEnabled ? "netSearch" : "");
     },
   });
   useReturnedDraft(activeConvoId, setInputText);
@@ -509,8 +483,6 @@ function useChatView(
     configLoaded,
     retryConfig,
     chatModel,
-    searchType,
-    setSearchType,
     landingHasSelection,
     setLandingHasSelection,
     selectedOrgKbs,

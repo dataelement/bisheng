@@ -17,7 +17,6 @@ import OrgKbConfig from "./OrgKbConfig";
 import Preview from "./Preview";
 import RecommendedAppsConfig from "./RecommendedAppsConfig";
 import { ToggleSection } from "./ToggleSection";
-import ToolsConfig from "./ToolsConfig";
 import { WorkbenchSensitivePolicy, type WorkbenchSensitivePolicyHandle } from "./WorkbenchSensitivePolicy";
 interface DailyChatConfigProps {
     scopeVersion?: number;
@@ -203,12 +202,6 @@ export function DailyChatConfig({ scopeVersion = 0 }: DailyChatConfigProps) {
                                 </Select>
                             </div>
                         </ToggleSection> */}
-                        {/* v2.5 Agent-mode: available tools configuration (replaces 联网搜索 toggle) */}
-                        <ToolsConfig
-                            tools={formData.tools}
-                            onChange={(tools) => setFormData((prev) => ({ ...prev, tools }))}
-                        />
-
                         <ToggleSection
                             title={t("chatConfig.knowledgeBase")}
                             enabled={formData.knowledgeBase.enabled}

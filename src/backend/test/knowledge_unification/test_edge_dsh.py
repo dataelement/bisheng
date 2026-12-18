@@ -28,9 +28,9 @@ def desktop(monkeypatch):
 
     monkeypatch.setattr(ToolServices, "get_tool_list", groups)
     monkeypatch.setattr(UserSkillsService, "records", AsyncMock(return_value=[]))
-    disabled = AsyncMock(return_value=set())
+    disabled = AsyncMock(return_value={})
     save = AsyncMock()
-    monkeypatch.setattr(UserToolAvailabilityService, "disabled_ids", disabled)
+    monkeypatch.setattr(UserToolAvailabilityService, "explicit_states", disabled)
     monkeypatch.setattr(UserToolAvailabilityService, "save", save)
     publications = SimpleNamespace(audit=AsyncMock())
     work = WorkCapabilitiesService(user, publications)
@@ -71,7 +71,7 @@ async def test_work_discovery_and_execution_recheck_same_visible_set(desktop):
     assert [tool["name"] for tool in await desktop.work.list_tools()] == ["bisheng_tool_1"]
     assert await desktop.work.call_tool("bisheng_tool_1", {}) == {"ok": True}
     assert desktop.requests == [(desktop.user, "visible"), (desktop.user, "visible")]
-    desktop.disabled.return_value = {1}
+    desktop.disabled.return_value = {1: False}
     desktop.work._executor.reset_mock()
     assert await desktop.work.list_tools() == []
     with pytest.raises(HTTPException) as error:
@@ -82,7 +82,7 @@ async def test_work_discovery_and_execution_recheck_same_visible_set(desktop):
 
 
 async def test_catalog_retains_account_disabled_metadata_without_execution(desktop):
-    desktop.disabled.return_value = {1}
+    desktop.disabled.return_value = {1: False}
     result = await desktop.catalog.list()
     assert result["items"][0]["ready"] is False
     assert result["items"][0]["availability_enabled"] is False

@@ -154,6 +154,8 @@ class AppSecretRebuildService:
                     "sensitive_env_names": snapshot.sensitive_env_names,
                     "approved_declaration_digest": snapshot.declaration_digest,
                 }
+                if isinstance(version.manifest.get("health"), dict):
+                    payload["health"] = version.manifest["health"]
                 op = await self.coordinator.submit(app, kind="deploy", key=key, version_id=version.id, payload=payload)
                 await self.coordinator.inject_environment(
                     op,

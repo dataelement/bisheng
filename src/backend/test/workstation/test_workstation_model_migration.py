@@ -32,6 +32,9 @@ async def test_update_daily_chat_config_ignores_models_field(monkeypatch):
         AsyncMock(return_value=(result_config.model_copy(update={"models": None}), False, 1, True, False)),
     )
 
+    # F006: the save keeps the tenant's stored tools.
+    resolve = AsyncMock(return_value=('{"tools": []}', False, 1, True))
+    monkeypatch.setattr(WorkStationService, "_aresolve_tenant_config", resolve)
     result = await WorkStationService.update_daily_chat_config(result_config)
 
     assert '"models": null' in saved["config_value"]

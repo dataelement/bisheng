@@ -48,6 +48,23 @@ def test_runtime_port_database_and_base_path_are_platform_owned(runtime):
     assert "valueFrom" in token
 
 
+def test_kubernetes_uses_version_health_configuration(runtime):
+    executor, platform, cluster, operation, _, clock = runtime
+    operation["payload"]["health"] = {"path": "/healthz", "timeout": 5, "startup_timeout": 120}
+    cluster.endpoints_ready = False
+    started = clock.value
+    with pytest.raises(ExecutorError, match="workload_readiness_timeout"):
+        executor.launch(operation)
+    assert clock.value == started + 120
+    row = next(row for row in platform.rows.values() if row["purpose"] == "serve" and row["kind"] == "Pod")
+    app = next(container for container in row["template"]["spec"]["containers"] if container["name"] == "app")
+    for name in ("startupProbe", "readinessProbe", "livenessProbe"):
+        assert app[name]["httpGet"] == {"path": "/healthz", "port": "http"}
+        assert app[name]["timeoutSeconds"] == 5
+    startup = app["startupProbe"]
+    assert (startup["failureThreshold"] - 1) * startup["periodSeconds"] == 120
+
+
 def test_runtime_and_preparer_receive_distinct_scoped_proxy_credentials(runtime):
     executor, platform, cluster, operation, _, _ = runtime
     platform.egress = lambda operation_id, phase, **kwargs: {"principal": "runtime-actor", "token": "runtime-token"}

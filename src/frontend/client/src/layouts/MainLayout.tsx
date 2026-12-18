@@ -21,7 +21,7 @@ import {
   DialogTitle,
 } from "~/components/ui/Dialog";
 import store from "~/store";
-import { useAgentToolPreferences } from "~/components/Chat/Input/AgentToolSelector";
+import { useAgentToolPreferences, useDailySkillPreferences } from "~/components/Chat/Input/AgentToolSelector";
 import { useMemoryTimezone } from "~/hooks/useMemoryTimezone";
 
 const systemNoticeTodayKey = () => {
@@ -38,7 +38,11 @@ export default function MainLayout() {
   const outlet = useOutlet();
   const { user, logout, isUserLoading } = useAuthContext();
   const { data: bsConfig } = useGetBsConfig({ enabled: Boolean(user) && !isUserLoading });
+  // Both preference hooks live here because this layout stays mounted: it keeps
+  // the bsConfig and selectable-skill queries alive, so a switch flipped on the
+  // capability page reaches the composer without a reload (AC-21).
   useAgentToolPreferences(bsConfig?.tools);
+  useDailySkillPreferences(Boolean(user) && !isUserLoading);
   // F132: report the browser timezone for memory dates (once per change).
   useMemoryTimezone(user?.id != null ? String(user.id) : null);
   const localize = useLocalize();

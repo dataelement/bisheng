@@ -51,6 +51,8 @@ from .f048_tool_permission import ToolPermissionRecord
 from .mcp_errors import mcp_error_code
 
 _TOOL_VISIBLE_MAX_RESULTS = 5_000
+# Knowledge retrieval: chosen by picking a knowledge space, never by a usage mode (F006 decision 7).
+DEDICATED_ENTRY_TOOL_KEY = "bisheng_knowledge_search"
 # Schema discovery is interactive; bound connection, initialization and listing together.
 _MCP_SCHEMA_TIMEOUT_SECONDS = 30
 
@@ -281,6 +283,9 @@ class ToolServices(BaseModel):
             await self.parse_mcp_schema(req.openapi_schema)
 
         req.id = None
+        # F006: the request body is copied into the row; only a tenant admin sets the usage mode.
+        req.default_checked = 0
+        req.auto_enabled = 0
         if req.name.__len__() > 1000 or req.name.__len__() == 0:
             raise ToolTypeNameError()
         # Determine if the category already exists
@@ -320,6 +325,77 @@ class ToolServices(BaseModel):
         await CreationRepository.ready(req.tenant_id, res.id)
 
         return res
+
+    async def _is_tenant_admin(self) -> bool:
+        """Same rule as ``UserPayload.get_tenant_admin_user``: the root tenant admits only global supers."""
+        # Login already resolved the global-super flag; reuse it instead of another FGA/Redis read.
+        if getattr(self.login_user, "is_global_super", False):
+            return True
+        tid = get_current_tenant_id()
+        if tid is None or tid == DEFAULT_TENANT_ID:
+            return False
+        from bisheng.common.permission_identity import check_tenant_admin
+
+        return bool(await check_tenant_admin(self.login_user.user_id, tid))
+
+    async def with_usage_modes(self, rows: list[GptsToolsTypeRead]) -> list[dict]:
+        """F006: list rows plus ``usage_mode`` and whether this user may change it."""
+        from bisheng.tool.domain.services.user_availability import usage_mode_of
+
+        admin = await self._is_tenant_admin()
+        tid = get_current_tenant_id() or DEFAULT_TENANT_ID
+        return [
+            {
+                **row.model_dump(),
+                "usage_mode": usage_mode_of(row),
+                "usage_mode_editable": admin
+                and row.tenant_id == tid
+                and not any(child.tool_key == DEDICATED_ENTRY_TOOL_KEY for child in row.children or []),
+            }
+            for row in rows
+        ]
+
+    async def set_usage_mode(self, tool_type_id: int, usage_mode: str) -> dict:
+        """F006 AC-01/03/04/14. The caller has already passed ``get_tenant_admin_user``."""
+        from bisheng.common.errcode.tool import ToolUsageModeMigratingError, ToolUsageModeReadOnlyError
+        from bisheng.tool.domain.repositories.tool_usage_mode import ToolUsageModeRepository
+        from bisheng.tool.domain.services.user_availability import ausage_modes_writable, usage_mode_of
+
+        tid = get_current_tenant_id() or DEFAULT_TENANT_ID
+        row = await GptsToolsDao.aget_one_tool_type(tool_type_id)
+        if row is None or row.is_delete:
+            raise ToolTypeNotExistsError()
+        if row.tenant_id != tid:
+            # A shared row's usage mode belongs to its owning tenant (decision 8).
+            raise ToolUsageModeReadOnlyError()
+        keys = (await GptsToolsDao.aget_preset_child_keys([row.id], tid)).get(row.id, set())
+        if row.is_preset == ToolPresetType.PRESET.value and DEDICATED_ENTRY_TOOL_KEY in keys:
+            raise ToolUsageModeReadOnlyError()
+        if not await ausage_modes_writable(tid):
+            raise ToolUsageModeMigratingError()
+        updated = await ToolUsageModeRepository.aset(row.id, usage_mode)
+        if updated is None:
+            raise ToolUsageModeReadOnlyError()
+        from bisheng.api.services.audit_log import AuditLogService
+        from bisheng.database.models.audit_log import EventType, ObjectType, SystemId
+
+        AuditLogService.record(
+            operator_id=self.login_user.user_id,
+            operator_name=self.login_user.user_name,
+            system_id=SystemId.BUILD.value,
+            event_type=EventType.UPDATE_TOOL.value,
+            object_type=ObjectType.TOOL.value,
+            object_id=str(updated.id),
+            object_name=updated.name or "",
+            ip_address=get_request_ip(self.request) if self.request else "",
+            note=f"使用方式={usage_mode}",
+        )
+        return {
+            "tool_type_id": updated.id,
+            "usage_mode": usage_mode_of(updated),
+            "default_checked": int(updated.default_checked),
+            "auto_enabled": int(updated.auto_enabled),
+        }
 
     @classmethod
     async def add_gpts_tools_hook(cls, request: Request, user: UserPayload, gpts_tool_type: GptsToolsTypeRead) -> bool:

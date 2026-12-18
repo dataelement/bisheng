@@ -1,9 +1,8 @@
 from contextlib import asynccontextmanager, contextmanager
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
 
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlmodel import Session
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -12,7 +11,7 @@ from bisheng.common.models.config import Config
 from bisheng.core.context.tenant import current_tenant_id, set_current_tenant_id
 from bisheng.tool.domain.repositories import user_availability as repository_module
 from bisheng.tool.domain.repositories.user_availability import UserToolAvailabilityRepository
-from bisheng.tool.domain.services.user_availability import UserToolAvailabilityService, manages_availability
+from bisheng.tool.domain.services.user_availability import manages_availability
 
 
 @pytest.fixture
@@ -37,7 +36,9 @@ async def availability_store(tmp_path, monkeypatch):
     monkeypatch.setattr(repository_module, "get_sync_db_session", sync_sessions)
     token = set_current_tenant_id(2)
     try:
-        yield UserToolAvailabilityRepository()
+        store = UserToolAvailabilityRepository()
+        store.sync_engine = sync_engine
+        yield store
     finally:
         current_tenant_id.reset(token)
         await engine.dispose()
@@ -46,43 +47,40 @@ async def availability_store(tmp_path, monkeypatch):
 
 async def test_availability_persists_and_isolates_accounts_and_tenants(availability_store):
     store = availability_store
-    assert store.enabled_sync(7, 38)
+    assert store.explicit_state_sync(7, 38) is None
     await store.save(7, 38, False)
-    assert await store.disabled_ids(7) == {38}
-    assert not store.enabled_sync(7, 38)
-    assert store.enabled_sync(8, 38)
+    assert await store.explicit_states(7) == {38: False}
+    assert store.explicit_state_sync(7, 38) is False
+    assert store.explicit_states_sync(8) == {}
     token = set_current_tenant_id(3)
     try:
-        assert await store.disabled_ids(7) == set()
-        assert store.enabled_sync(7, 38)
+        assert await store.explicit_states(7) == {}
     finally:
         current_tenant_id.reset(token)
     await store.save(7, 38, True)
-    assert await store.disabled_ids(7) == set()
-    assert store.enabled_sync(7, 38)
+    assert await store.explicit_states(7) == {38: True}
+    assert store.explicit_states_sync(7) == {38: True}
 
 
-async def test_closed_tool_is_denied_by_async_and_sync_execution_guards(availability_store):
-    service = UserToolAvailabilityService(7, availability_store)
-    await service.save(38, False)
-    with pytest.raises(PermissionError):
-        await service.ensure_enabled(38)
-    with pytest.raises(PermissionError):
-        service.ensure_enabled_sync(38)
-    await service.ensure_enabled(1)
-    await service.save(38, True)
-    await service.ensure_enabled(38)
-    service.ensure_enabled_sync(38)
+async def test_explicit_states_sync_reads_all_tools_in_one_query(availability_store):
+    store = availability_store
+    for tool_id in range(1, 11):
+        await store.save(7, tool_id, tool_id % 2 == 0)
+    statements = []
+    engine = store.sync_engine
+    listen = lambda *args: statements.append(args[2])  # noqa: E731
+    event.listen(engine, "before_cursor_execute", listen)
+    try:
+        states = store.explicit_states_sync(7)
+    finally:
+        event.remove(engine, "before_cursor_execute", listen)
+    assert states == {tool_id: tool_id % 2 == 0 for tool_id in range(1, 11)}
+    assert len(statements) == 1
 
 
 @pytest.mark.parametrize("kind", [0, 1, 2])
-async def test_all_tool_kinds_read_account_availability(kind):
-    repository = SimpleNamespace(disabled_ids=AsyncMock(return_value={38}))
-    service = UserToolAvailabilityService(7, repository)
-    tool = SimpleNamespace(id=38, is_preset=kind, tool_key="example")
-    assert manages_availability(tool)
-    assert await service.disabled_ids([tool]) == {38}
-    repository.disabled_ids.assert_awaited_once_with(7)
+def test_all_tool_kinds_read_account_availability(kind):
+    assert manages_availability(SimpleNamespace(id=38, is_preset=kind, tool_key="example"))
 
 
 @pytest.mark.parametrize(
@@ -100,5 +98,18 @@ def test_missing_tenant_cannot_read_an_account_setting():
     try:
         with pytest.raises(PermissionError):
             UserToolAvailabilityRepository.prefix(7)
+    finally:
+        current_tenant_id.reset(token)
+
+
+def test_bypass_cannot_build_an_account_prefix():
+    from bisheng.core.context.tenant import bypass_tenant_filter
+
+    token = set_current_tenant_id(2)
+    try:
+        with bypass_tenant_filter(), pytest.raises(PermissionError):
+            UserToolAvailabilityRepository.prefix(7)
+        with bypass_tenant_filter(), pytest.raises(PermissionError):
+            UserToolAvailabilityRepository().tenant_prefix()
     finally:
         current_tenant_id.reset(token)

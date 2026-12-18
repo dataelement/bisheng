@@ -37,8 +37,11 @@ LINSIGHT_SKILLS_PROMPT_ZH = (
 class LinsightSkillsMiddleware(SkillsMiddleware):
     """deepagents' ``SkillsMiddleware`` with the Chinese section above."""
 
-    def __init__(self, *, backend, sources) -> None:
+    def __init__(self, *, backend, sources, tool_aliases: dict[str, str] | None = None) -> None:
         super().__init__(backend=backend, sources=sources, system_prompt=LINSIGHT_SKILLS_PROMPT_ZH)
+        # F006 (AC-45): a SKILL.md names an MCP or API tool by its own name; the
+        # model calls it by ``tool_key``. The row shows the name it can call.
+        self._tool_aliases = dict(tool_aliases or {})
 
     @property
     def name(self) -> str:
@@ -63,6 +66,7 @@ class LinsightSkillsMiddleware(SkillsMiddleware):
                 row += f" ({annotations})"
             lines.append(row)
             if skill["allowed_tools"]:
-                lines.append(f"  -> 需要的工具：{', '.join(skill['allowed_tools'])}")
+                names = [self._tool_aliases.get(name, name) for name in skill["allowed_tools"]]
+                lines.append(f"  -> 需要的工具：{', '.join(names)}")
             lines.append(f"  -> 完整说明：`{skill['path']}`")
         return "\n".join(lines)

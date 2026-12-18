@@ -3155,7 +3155,7 @@
     {
       "id": "KB-002",
       "title": "桌面端能检索知识库",
-      "feature": "桌面端 Work 知识检索接口 /knowledge/space/retrieve（受隐藏工具「知识库检索」开关控制）",
+      "feature": "桌面端 Work 知识检索接口 /knowledge/space/retrieve（按「知识库检索」工具的使用权限判定）",
       "domain": "知识库与文件处理",
       "level": "可选",
       "group": "desktop",
@@ -3169,14 +3169,15 @@
       ],
       "est_seconds": 2,
       "ops_key": null,
-      "fix_hint": "到「工具与技能」里启用「知识库检索」工具，并把它设为对需要使用桌面端的用户可见。",
-      "check": "只读判定工具开关：以自检账号构造 WorkCapabilitiesService(login_user)，调用 ensure_tool_key_enabled('bisheng_knowledge_search')，抛 403 判失败（该函数内部走 ToolServices.get_tool_list(action='visible') 和 UserToolAvailabilityService，只读）。接口真正返回 chunks 的部分复用 KB-010 第 6 步，不在本项重复写数据。仅在启用了桌面端 Work 时作为必检项。",
+      "fix_hint": "到「工具与技能」里给需要使用桌面端的用户授予「知识库检索」工具的使用权限。",
+      "check": "只读判定工具使用权限：以自检账号构造 WorkCapabilitiesService(login_user)，调用 ensure_tool_key_permitted('bisheng_knowledge_search')，抛 403 判失败（该函数内部走 ToolServices.get_tool_list(action='visible')，不看个人开关，只读）。接口真正返回 chunks 的部分复用 KB-010 第 6 步，不在本项重复写数据。仅在启用了桌面端 Work 时作为必检项。",
       "writes": "",
       "reason": "",
       "code_refs": [
-        "src/backend/bisheng/dsh/domain/services/work_capabilities.py:41",
-        "src/backend/bisheng/knowledge/api/endpoints/knowledge_space.py:67",
-        "src/backend/bisheng/knowledge/domain/services/work_retrieval.py:7"
+        "src/backend/bisheng/dsh/domain/services/work_capabilities.py:108",
+        "src/backend/bisheng/knowledge/api/endpoints/knowledge_space.py:76",
+        "src/backend/bisheng/knowledge/domain/services/work_retrieval.py:7",
+        "src/backend/bisheng/selfcheck/domain/checks/kb/probes.py:116"
       ]
     },
     {
@@ -3959,7 +3960,7 @@
       "est_seconds": 1,
       "ops_key": null,
       "fix_hint": "预置工具缺失说明初始化没有完成。请运维重启后端服务（backend），它会自动补齐；只有子租户缺失时，请联系研发确认租户初始化流程。",
-      "check": "对每个租户（预置工具按租户各有一份，gpts_tools 唯一键是 tool_key+tenant_id）读 GptsToolsDao.get_preset_tool_type()，与 database/data/t_gpts_tools_type.json 比对：18 个预置分类（id 1–16、18、19，无 17；清单写的「19 类左右」应改成 18）都在；再按 tool_key 比对 t_gpts_tools.json 的 39 个工具都在。判定：缺分类或缺工具即失败，列出缺失的 tool_key 和租户。",
+      "check": "对每个租户（预置工具按租户各有一份，gpts_tools 唯一键是 tool_key+tenant_id）读 GptsToolsDao.get_preset_tool_type()，与 database/data/t_gpts_tools_type.json 比对：17 个预置分类（id 1–4、6–16、18、19；无 17，id 5 Bing web搜索已下线；清单写的「19 类左右」应改成 17）都在；再按 tool_key 比对 t_gpts_tools.json 的 38 个工具都在（bing_search 已下线，升级环境由启动时 _retire_preset_tools 软删）。判定：缺分类或缺工具即失败，列出缺失的 tool_key 和租户。 F006：t_gpts_tools_type.json 每个分类多了 default_checked、auto_enabled 两个字段（id 6 代码执行器 auto_enabled=1，id 16 联网搜索 default_checked=1）；逐字段比对时只在全新安装上比对这两列，升级环境的值由管理员和升级迁移决定。",
       "writes": "",
       "reason": "",
       "code_refs": [
@@ -4113,7 +4114,7 @@
     {
       "id": "APP-008",
       "title": "第三方工具的密钥已配置",
-      "feature": "第三方 key 型预置工具配置（天眼查/Bing/Firecrawl/Jina/SiliconFlow/钉钉/飞书/企业微信/邮件）",
+      "feature": "第三方 key 型预置工具配置（天眼查/Firecrawl/Jina/SiliconFlow/钉钉/飞书/企业微信/邮件）",
       "domain": "应用构建与发布",
       "level": "可选",
       "group": "external_services",
@@ -4126,7 +4127,7 @@
       "est_seconds": 5,
       "ops_key": null,
       "fix_hint": "到「构建 → 工具」找到报告里列出的工具，补齐缺少的 API Key、App ID 或邮箱 SMTP 信息。不用的工具可以不填。",
-      "check": "对 天眼查/Bing/Firecrawl/Jina/SiliconFlow/钉钉/飞书/企业微信/邮件 各分类，用 ToolExecutor.parse_preset_extra 读 extra，必填项（各工具类的 api_key/webhook/SMTP 字段）非空即「已配置」，空则「未配置」。只读类工具（天眼查、Firecrawl、Jina、Bing）可选做一次真实调用。发消息类（钉钉、飞书、企业微信、邮件）不做真实调用，避免给真实群或邮箱发消息。待核实：产品内不知道客户要求启用哪些工具，建议把「被任一已上线助手/工作流挂载」作为「要求启用」的判定依据，未挂载的只报告状态、不判失败。",
+      "check": "对 天眼查/Firecrawl/Jina/SiliconFlow/钉钉/飞书/企业微信/邮件 各分类，用 ToolExecutor.parse_preset_extra 读 extra，必填项（各工具类的 api_key/webhook/SMTP 字段）非空即「已配置」，空则「未配置」。只读类工具（天眼查、Firecrawl、Jina）可选做一次真实调用。发消息类（钉钉、飞书、企业微信、邮件）不做真实调用，避免给真实群或邮箱发消息。待核实：产品内不知道客户要求启用哪些工具，建议把「被任一已上线助手/工作流挂载」作为「要求启用」的判定依据，未挂载的只报告状态、不判失败。",
       "writes": "",
       "reason": "",
       "code_refs": [
@@ -5312,14 +5313,15 @@
       "est_seconds": 200,
       "ops_key": null,
       "fix_hint": "依次检查：「深度研究任务没有积压」（WS-001）一项是否通过，「代码执行器和沙箱能连上」（WS-003）一项是否通过，「深度研究默认模型」能否调通。这些都正常，但任务没有交付文件或答案不对时，可能是模型没有按要求执行：先重新检查一次，仍然这样就换一个「深度研究默认模型」。",
-      "check": "以自检账号调 POST /api/v1/workstation/chat/completions，X-BS-Run-Protocol: 2，body {model:<linsight_default_model_id>, text:'__selfcheck__ 用 python 计算 1 到 100 的和，并把结果写成一份 markdown 报告', task_mode:true}，要求 disposition=started；读 /conversations/{id}/events 直到结束（遇到 ask_user 则用同一接口回答『按默认继续』）；GET /api/v1/linsight/workbench/session-version-list?session_id={id} 最新 version status=completed，execute-task-detail 至少一个交付文件，答案含 5050。10 分钟超时。只适合手动全量自检，不适合首登自动跑。",
+      "check": "以自检账号调 POST /api/v1/workstation/chat/completions，X-BS-Run-Protocol: 2，body {model:<linsight_default_model_id>, text:'__selfcheck__ 用 python 计算 1 到 100 的和，并把结果写成一份 markdown 报告', task_mode:true}，要求 disposition=started；读 /conversations/{id}/events 直到结束（遇到 ask_user 则用同一接口回答『按默认继续』）；GET /api/v1/linsight/workbench/session-version-list?session_id={id} 最新 version status=completed，execute-task-detail 至少一个交付文件，答案含 5050。10 分钟超时。只适合手动全量自检，不适合首登自动跑。 代码执行器是自动启用的工具，由运行开始时的 plan_run_tools 补入，请求里不传。",
       "writes": "1 个会话、session_version、任务步骤、MinIO 任务工作区文件；可能产生积分账本记录。清理：DELETE /api/v1/chat/{conversation_id}。待核实：删除会话是否级联删除 linsight session_version 和 MinIO 工作区，不级联时需另调 DAO 删除。",
       "reason": "",
       "code_refs": [
         "src/backend/bisheng/workstation/domain/services/run_send.py:681-744",
         "src/backend/bisheng/workstation/domain/services/run_dispatch.py:179",
         "src/backend/bisheng/linsight/api/endpoints/linsight.py:591",
-        "src/backend/bisheng/linsight/api/endpoints/linsight.py:659"
+        "src/backend/bisheng/linsight/api/endpoints/linsight.py:659",
+        "src/backend/bisheng/linsight/domain/services/tool_assembly.py"
       ]
     },
     {
@@ -5404,7 +5406,8 @@
       "code_refs": [
         "src/backend/bisheng/linsight/builtin_skills/bisheng-docx",
         "src/backend/bisheng/linsight/api/endpoints/linsight.py:816",
-        "src/backend/bisheng/linsight/api/endpoints/personal_skill.py:94"
+        "src/backend/bisheng/linsight/api/endpoints/personal_skill.py:94",
+        "src/backend/bisheng/linsight/domain/services/tool_assembly.py"
       ]
     },
     {
@@ -5598,10 +5601,12 @@
       "est_seconds": 20,
       "ops_key": null,
       "fix_hint": "到「构建 → 工具」的「联网搜索」里检查服务商和 API key。API key 正确仍然失败时，请运维确认服务器能访问外网搜索接口。",
-      "check": "前置：GptsToolsDao.aget_tool_by_tool_key('web_search') 存在且已配 key，未配置时报『未启用』。以自检账号调 chat/completions，tools=[{id, tool_key:'web_search', type:'tool'}]，text='__selfcheck__ 今天的日期和一条最新新闻'；事件流中要求出现 web_search 工具调用，答案带引用角标。待核实：ToolPayload 字段。",
-      "writes": "1 个会话。清理：DELETE /api/v1/chat/{chat_id}。",
+      "check": "前置：GptsToolsDao.aget_tool_by_tool_key('web_search') 存在且已配 key，未配置时报『未启用』。再读联网搜索工具组的使用方式和自检账号的个人开关（is_opened）：升级环境里联网搜索可能是「用户自选」，自检账号没有打开过，执行器会拒绝，所以这时临时给自检账号写个人开关「打开」，结束时还原。以自检账号调 chat/completions，tools=[{id, tool_key:'web_search', type:'tool'}]，text='__selfcheck__ 联网搜索今天的一条新闻, 并标出来源'；事件流中要求出现工具调用，答案带引用角标。",
+      "writes": "1 个会话。清理：DELETE /api/v1/chat/{chat_id}。联网搜索没有为自检账号打开时，临时写 1 条个人开关（config 表 user-tool-availability:<租户>:<自检账号>:<工具 id>），结束时删除；原来是「关闭」的改回「关闭」。",
       "reason": "",
       "code_refs": [
+        "src/backend/bisheng/selfcheck/domain/checks/ws/chat.py:229-307",
+        "src/backend/bisheng/tool/domain/services/user_availability.py:28",
         "src/backend/bisheng/workstation/domain/schemas/chat.py:70",
         "src/backend/bisheng/workstation/domain/services/chat_helpers.py:389"
       ]
@@ -5925,7 +5930,8 @@
       "reason": "",
       "code_refs": [
         "src/backend/bisheng/selfcheck/ui_checks/round1_deep_research.py",
-        "src/backend/bisheng/selfcheck/ui_checks/ctx.py"
+        "src/backend/bisheng/selfcheck/ui_checks/ctx.py",
+        "src/backend/bisheng/linsight/domain/services/tool_assembly.py"
       ]
     },
     {
@@ -5958,6 +5964,31 @@
       "code_refs": [
         "src/backend/bisheng/selfcheck/ui_checks/round1_app_square.py",
         "src/backend/bisheng/selfcheck/ui_checks/ctx.py"
+      ]
+    },
+    {
+      "id": "WS-038",
+      "title": "工具与技能升级迁移已完成",
+      "feature": "工具与技能使用方式的升级迁移在全部租户上已完成（F006）",
+      "domain": "用户端工作台",
+      "level": "必备",
+      "group": null,
+      "tier": "probe",
+      "needs": [],
+      "preconditions": [],
+      "cases": [
+        "E2E-006"
+      ],
+      "est_seconds": 2,
+      "ops_key": null,
+      "fix_hint": "请运维在后端容器里执行 python scripts/backfill_capability_usage_modes.py --apply，完成后再执行一次 --verify 确认没有未完成的租户。脚本报权限服务没有就绪时，先处理 OpenFGA。",
+      "check": "调 capability_usage_mode_backfill.averify()：枚举 tenant 表全部租户（含停用、归档），读 config 行 capability-usage-modes:<租户 id> 的 phase，要求全部为 done；不是 done 的租户（没有标记、modes、cleaned）列出前 10 个和总数后判失败。只读。",
+      "writes": "",
+      "reason": "",
+      "code_refs": [
+        "src/backend/bisheng/selfcheck/domain/checks/ws/capability_usage_modes.py",
+        "src/backend/bisheng/workstation/domain/services/capability_usage_mode_backfill.py:679",
+        "src/backend/scripts/backfill_capability_usage_modes.py"
       ]
     },
     {

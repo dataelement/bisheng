@@ -149,6 +149,11 @@ async def _prepare_native_reference_permissions() -> None:
     await get_f048_process_runtime()
 
 
+def _log_usage_mode_backfill(task: asyncio.Task) -> None:
+    if not task.cancelled() and task.exception() is not None:
+        logger.opt(exception=task.exception()).error("capability usage modes backfill failed; resumes on next start")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     from bisheng.admin.application.request_admission import install_request_admission
@@ -223,8 +228,17 @@ async def lifespan(app: FastAPI):
                 await seed_builtin_skills()
             except Exception:
                 logger.exception("built-in linsight skill seeding failed; continuing startup")
+            # F006: per-tenant usage-mode upgrade in the background; readers keep the old meaning until done.
+            from bisheng.workstation.domain.services.capability_usage_mode_backfill import run_startup_backfill
+
+            usage_mode_backfill = asyncio.create_task(run_startup_backfill())
+            usage_mode_backfill.add_done_callback(_log_usage_mode_backfill)
             # LangfuseInstance.update()
-            yield
+            try:
+                yield
+            finally:
+                usage_mode_backfill.cancel()
+                await asyncio.gather(usage_mode_backfill, return_exceptions=True)
         finally:
             await open_api_call_audit_service.stop()
             await model_call_record_writer.stop()

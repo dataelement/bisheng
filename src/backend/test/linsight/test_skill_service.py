@@ -85,10 +85,11 @@ class FakeSkillDao:
         return [s for s in cls.rows.values() if s.enabled]
 
     @classmethod
-    async def update_switches(cls, name, enabled):
+    async def update_switches(cls, name, **changes):
         if name not in cls.rows:
             return None
-        cls.rows[name].enabled = enabled
+        for key, value in changes.items():
+            setattr(cls.rows[name], key, value)
         return False
 
     @classmethod
@@ -264,7 +265,7 @@ class TestQueries:
         page = await service.get_page(keyword=None, enabled=None, page=1, page_size=10)
         assert page.total == 2
 
-        async def records(_self):
+        async def records(_self, *args, **kwargs):
             return [(row, True) for row in await FakeSkillDao.list_enabled()]
 
         monkeypatch.setattr("bisheng.linsight.domain.services.user_skills.UserSkillsService.records", records)

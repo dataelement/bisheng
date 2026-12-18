@@ -1,9 +1,14 @@
 import { Button, Tooltip } from '@bisheng/ui';
+import { useQueryClient } from '@tanstack/react-query';
 import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import type { SelectableSkill } from '~/api/linsight';
+import { setSkillAvailability } from '~/api/skillCenter';
 import useLocalize from '~/hooks/useLocalize';
+import { useToastContext } from '~/Providers';
+import { NotificationSeverity } from '~/common';
 import type { TaskModeSkill } from '~/store/linsight';
 import { toggleSkill } from '../Linsight/Input/toggleSkill';
+import { SELECTABLE_SKILLS_KEY } from './Input/useSkillPreferences';
 
 interface Props {
   skills: SelectableSkill[];
@@ -14,6 +19,8 @@ interface Props {
 
 export function RecommendedSkills({ skills, selected, disabled, onChange }: Props) {
   const localize = useLocalize();
+  const queryClient = useQueryClient();
+  const { showToast } = useToastContext();
   const row = useRef<HTMLDivElement>(null);
   const lastClick = useRef(new Map<string, number>());
   const drag = useRef<{ id: number; x: number; scrollLeft: number } | null>(null);
@@ -65,6 +72,33 @@ export function RecommendedSkills({ skills, selected, disabled, onChange }: Prop
     setDragging(false);
   }
 
+  /**
+   * A recommended skill the user has not turned on: turn it on and select it
+   * (AC-33). The cache row is marked enabled before the selection changes,
+   * because the layout prunes selected skills that are not turned on.
+   */
+  async function handleEnable(skill: SelectableSkill) {
+    if (skill.id == null) return;
+    const markEnabled = (enabled: boolean) => queryClient.setQueryData<SelectableSkill[]>(SELECTABLE_SKILLS_KEY,
+      (rows) => rows?.map((row) => (row.name === skill.name ? { ...row, enabled } : row)));
+    const before = selected.filter((item) => item.name !== skill.name);
+    await queryClient.cancelQueries(SELECTABLE_SKILLS_KEY);
+    markEnabled(true);
+    onChange(toggleSkill(before, skill));
+    try {
+      await setSkillAvailability(skill.id, true);
+    } catch {
+      markEnabled(false);
+      onChange(before);
+      showToast?.({ message: localize('com_skill_recommended_enable_failed'), severity: NotificationSeverity.ERROR });
+      return;
+    }
+    void queryClient.invalidateQueries(SELECTABLE_SKILLS_KEY);
+    void queryClient.invalidateQueries(['skill-center']);
+    void queryClient.invalidateQueries(['capability-center']);
+    showToast?.({ message: localize('com_skill_recommended_enabled', { 0: skill.display_name || skill.name }), severity: NotificationSeverity.SUCCESS });
+  }
+
   if (!recommended.length) return null;
   return (
     <div className="dsh-recommended-skills mx-auto mt-3 px-4">
@@ -106,7 +140,8 @@ export function RecommendedSkills({ skills, selected, disabled, onChange }: Prop
                   const previous = lastClick.current.get(skill.name);
                   if (previous !== undefined && now - previous < 300) return;
                   lastClick.current.set(skill.name, now);
-                  onChange(toggleSkill(selected, skill));
+                  if (skill.enabled === false) void handleEnable(skill);
+                  else onChange(toggleSkill(selected, skill));
                 }}
               >
                 <span className="truncate">{skill.display_name || skill.name}</span>

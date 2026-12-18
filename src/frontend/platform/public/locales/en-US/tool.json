@@ -195,13 +195,6 @@
       "desc": "Crawl target website and all accessible subpages",
       "name": "Deep Crawl (Crawl Mode)"
     },
-    "bing_search": {
-      "params": {
-        "query": "Search query"
-      },
-      "desc": "Search Bing and return results",
-      "name": "Bing Web Search"
-    },
     "ding_send_message": {
       "params": {
         "url": "Webhook URL",
@@ -380,10 +373,6 @@
     "时间": {
       "desc": "Get the current time",
       "name": "Time"
-    },
-    "Bing web搜索": {
-      "desc": "Search the internet using Bing, e.g., for weather, exchange rates, or news",
-      "name": "Bing Web Search"
     },
     "联网搜索": {
       "desc": "Search the internet with configurable engines such as Bing, Bochacha, Jina Deep Search, SerpApi, and Tavily",

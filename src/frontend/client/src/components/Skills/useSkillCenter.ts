@@ -24,7 +24,7 @@ export function useSkillCenter() {
   const mutation = useMutation<SkillRecord | void, unknown, SkillChange>({
     mutationFn: (change: SkillChange) => {
       if (change.kind === 'delete') return deletePersonalSkill(change.target.id);
-      if (change.target.source === "platform") return setSkillAvailability(change.target, change.enabled);
+      if (change.target.source === "platform") return setSkillAvailability(change.target.id, change.enabled);
       return setPersonalSkillEnabled(change.target.id, change.enabled);
     },
     onSettled: refresh,

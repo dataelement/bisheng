@@ -1,13 +1,14 @@
-import { Select } from '@bisheng/ui';
+import { Select, Tooltip } from '@bisheng/ui';
 import { useTranslation } from 'react-i18next';
 import { useSelectLabels } from '@/components/bs-comp/formFields/useSelectLabels';
+import { cn } from '@/utils';
 
-/** How end users meet one workbench tool (F005). Stored as two exclusive flags. */
+/** How end users meet one tool group or skill. Stored as two exclusive flags. */
 export type ToolUsage = 'optional' | 'default' | 'auto';
 
 interface ToolUsageFlags {
-  default_checked?: boolean;
-  auto_enabled?: boolean;
+  default_checked?: boolean | number;
+  auto_enabled?: boolean | number;
 }
 
 export function toolUsageOf(tool: ToolUsageFlags): ToolUsage {
@@ -15,44 +16,66 @@ export function toolUsageOf(tool: ToolUsageFlags): ToolUsage {
   return tool.default_checked ? 'default' : 'optional';
 }
 
-export function withToolUsage<T extends ToolUsageFlags>(tool: T, usage: ToolUsage): T {
-  return { ...tool, default_checked: usage === 'default', auto_enabled: usage === 'auto' };
-}
-
 interface ToolUsageSelectProps {
   value: ToolUsage;
   toolName: string;
   onChange: (usage: ToolUsage) => void;
+  /** Shown but not editable; keeps keyboard focus (used while saving and for read-only rows). */
+  readOnly?: boolean;
+  disabled?: boolean;
+  /** Why the control cannot be changed; shown as a tooltip. */
+  reason?: string;
+  className?: string;
 }
 
 /**
  * Three exclusive options with a one-line explanation each. A Select rather than
- * radios: the selected-tools panel is a third of the page wide, and the choice is
- * saved with the form (Select spec §1).
+ * a segmented control: rows are tight and every option needs a description
+ * (Select spec §1).
  */
-export function ToolUsageSelect({ value, toolName, onChange }: ToolUsageSelectProps) {
+export function ToolUsageSelect({
+  value,
+  toolName,
+  onChange,
+  readOnly = false,
+  disabled = false,
+  reason,
+  className,
+}: ToolUsageSelectProps) {
   const { t } = useTranslation('bs');
   const selectLabels = useSelectLabels();
   const options = (['optional', 'default', 'auto'] as const).map((usage) => ({
     value: usage,
-    label: t(`bench.toolUsage.${usage}`),
-    description: t(`bench.toolUsage.${usage}Desc`),
+    label: t(`capabilityUsage.${usage}`),
+    description: t(`capabilityUsage.${usage}Desc`),
   }));
 
+  const control = (
+    <Select
+      {...selectLabels}
+      size="small"
+      className={cn('w-[128px]', className)}
+      options={options}
+      value={value}
+      readOnly={readOnly}
+      disabled={disabled}
+      aria-label={t('capabilityUsage.ariaLabel', { name: toolName })}
+      onChange={(next) => {
+        if (next && next !== value) onChange(next as ToolUsage);
+      }}
+    />
+  );
+
   return (
-    // The row itself scrolls the tool list on click; keep the choice local.
+    // Rows open a detail view on click; keep the choice local.
     <div onClick={(event) => event.stopPropagation()}>
-      <Select
-        {...selectLabels}
-        size="small"
-        className="w-[112px]"
-        options={options}
-        value={value}
-        aria-label={t('bench.toolUsage.ariaLabel', { name: toolName })}
-        onChange={(next) => {
-          if (next) onChange(next as ToolUsage);
-        }}
-      />
+      {reason ? (
+        <Tooltip content={reason}>
+          <span className="inline-flex">{control}</span>
+        </Tooltip>
+      ) : (
+        control
+      )}
     </div>
   );
 }

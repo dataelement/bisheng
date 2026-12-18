@@ -25,7 +25,6 @@ test("prepareMobileHostSend keeps the draft fields the page closes over", () => 
   expect(prepared.text).toBe("hello");
   expect(prepared.model).toEqual({ id: 9, name: "" });
   expect(prepared.taskMode).toBe(true);
-  expect(prepared.searchEnabled).toBe(true);
   expect(prepared.knowledge).toEqual([
     { id: "3", name: "", type: "space" },
     { id: "8", name: "", type: "space" },

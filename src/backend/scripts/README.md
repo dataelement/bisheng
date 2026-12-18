@@ -1394,6 +1394,27 @@ config=config.yaml PYTHONPATH=./ .venv/bin/python scripts/backfill_workbench_upg
 config=config.yaml PYTHONPATH=./ .venv/bin/python scripts/backfill_workbench_upgrade.py --apply --tenant-id 2 --include-configured-tenants
 ```
 
+### `backfill_capability_usage_modes.py`
+
+> **v3.2.0-beta1 upgrade (F006) — AUTO at startup.** The API runs the same backfill
+> in the background (log prefix `capability usage modes backfill`). Use the CLI for an
+> offline upgrade with the service stopped (large tenants), a preview, a resume, or the
+> final check. Upgrade guide: `features/v3.2.0-beta1/006-capability-usage-modes/upgrade.md`.
+
+Per tenant (every status, root first): writes each tool group's usage mode from the
+pre-upgrade workbench "available tools" list, clears skills' unused `default_checked`,
+and writes the personal switches that keep each existing user's composer as before.
+Progress lives in `config` key `capability-usage-modes:{tenant_id}`; a `done` tenant is
+never touched again. Exit codes: `0` done, `2` a tenant is not done, `3` the permission
+runtime is not ready.
+
+```bash
+config=config.yaml PYTHONPATH=./ .venv/bin/python scripts/backfill_capability_usage_modes.py                    # preview
+config=config.yaml PYTHONPATH=./ .venv/bin/python scripts/backfill_capability_usage_modes.py --apply            # write
+config=config.yaml PYTHONPATH=./ .venv/bin/python scripts/backfill_capability_usage_modes.py --apply --tenant-id 2
+config=config.yaml PYTHONPATH=./ .venv/bin/python scripts/backfill_capability_usage_modes.py --verify           # all done?
+```
+
 ### `seed_overflow_skill.py`
 
 > **Dev/QA fixture — NOT part of any upgrade checklist.** Seeds ONE throwaway
