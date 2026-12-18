@@ -6,6 +6,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import traceback
 import uuid
 from hashlib import md5
 from pathlib import Path
@@ -65,6 +66,10 @@ ISOLATION_UNAVAILABLE_MSG = (
     "tell the user that code execution is currently unavailable."
 )
 TASK_ENDED_MSG = "The task has ended, so this code was not run."
+NOT_PYTHON_NOTICE = (
+    "The code is not valid Python, so it was NOT run. Fix the error and send the whole script again. "
+    "To run a shell command, call it from Python with `subprocess.run(...)`."
+)
 
 LOCAL_DESCRIPTION = (
     """Evaluates python code in native environment. \
@@ -128,6 +133,15 @@ class LocalExecutor(BaseExecutor):
         except SyntaxError:
             # not a valid python code
             return UNKNOWN
+
+    @staticmethod
+    def _syntax_error_log(code: str) -> str:
+        """Why ``code`` was not run, with line numbers of the code the model sent."""
+        try:
+            compile(code, "main.py", "exec")
+        except SyntaxError as exc:
+            return "".join(traceback.format_exception_only(exc)) + NOT_PYTHON_NOTICE
+        return NOT_PYTHON_NOTICE
 
     @staticmethod
     def _drop_font_cache() -> None:
@@ -560,6 +574,7 @@ class LocalExecutor(BaseExecutor):
         for i, code_block in enumerate(code_blocks):
             lang, code = code_block
             lang = self.infer_lang(code)
+            syntax_error = self._syntax_error_log(code) if lang == UNKNOWN else None
             code = self.insert_set_font_code(code)
             if budget is not None and budget.remaining <= 0:
                 return {"exitcode": 1, "log": TIMEOUT_MSG.format(timeout=budget.seconds), "file_list": []}
@@ -568,7 +583,11 @@ class LocalExecutor(BaseExecutor):
             # they count as inputs, never as deliverables to harvest.
             budget_token = script_budget.set(budget)
             try:
-                if stage is not None:
+                if syntax_error is not None:
+                    # Never hand it to a shell: ``sh`` hides the real error behind "import: not found".
+                    notice = ""
+                    exit_code, logs, file_list = 1, syntax_error, []
+                elif stage is not None:
                     notice = ""
                     exit_code, logs, _ = self._execute_in_dir(code, stage, lang, **options)
                     file_list = []
