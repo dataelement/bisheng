@@ -218,7 +218,7 @@ export const KnowledgeListPanel = ({
           </Button>}
           {isFetching && (
             <div className="flex justify-center py-3">
-              <Loader2 size={16} className="animate-spin text-slate-300" />
+              <Loader2 size={16} className="animate-spin text-text-3" />
             </div>
           )}
           {!isFetching && !isError && !hasMore && totalCount === 0 && (
