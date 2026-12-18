@@ -12,7 +12,8 @@ import DeepThinkingGroup from "~/components/Chat/Messages/DeepThinkingGroup";
 import ThinkingContent from "~/components/Chat/Messages/ThinkingContent";
 import { groupEventsForDisplay, type DisplayBlock } from "~/components/Chat/Messages/groupEvents";
 import { AskedQuestionRow } from "~/components/Chat/Messages/AskedQuestionRow";
-import Markdown from "~/components/Chat/Messages/Content/Markdown";
+import { ClientChatMarkdown } from "~/pages/appChat/components/ClientChatMarkdown";
+import { CompactMarkdownImage } from "~/components/Chat/Messages/Content/LegacyMarkdownImages";
 import CitationReferencesDrawer, { type CitationReferencesDesktopPayload } from "~/components/Chat/Messages/Content/CitationReferencesDrawer";
 import SearchWebUrls from "~/components/Chat/Messages/Content/SearchWebUrls";
 import { QueueCard } from "~/components/Linsight/Execution/QueueCard";
@@ -230,6 +231,9 @@ function parseMessageText(text: string) {
  * is rendered separately by the bubble's main `<Markdown>` body so that
  * citations / copy / voice still attach to the final answer.
  */
+/** Knowledge-space and subscription assistants box inline images (click to enlarge). */
+const renderCompactImage = (image: { src?: string; alt?: string; title?: string }) => <CompactMarkdownImage {...image} />;
+
 function AgentTimeline({
     events,
     isStreaming,
@@ -265,15 +269,13 @@ function AgentTimeline({
                 if (block.kind === "text") {
                     if (i === finalTextIdx) return null;
                     return (
-                        <Markdown
+                        <ClientChatMarkdown
                             key={`text-${i}`}
                             content={block.content}
                             webContent={[]}
-                            citations={undefined}
                             messageId={`${messageId}-intermediate-${i}`}
-                            showCursor={false}
-                            isLatestMessage={false}
-                            compactImages={compactImages}
+                            readOnly={false}
+                            renderImage={compactImages ? renderCompactImage : undefined}
                         />
                     );
                 }
@@ -497,13 +499,6 @@ function AssistantBubble({
     // is review only; the turn in progress is this same row fed by the run store.
     const runPage = useRunPage();
     const isLiveTaskRow = isLiveRun && message.category === "task";
-    // The run waits for the user's answer: nothing is being written, so the
-    // live row shows no typing cursor. Only a live row reads the store.
-    const liveRunWaiting = useRunStore((state) => {
-        if (!message.liveRunId || !message.conversationId) return false;
-        const run = state.conversations[message.conversationId]?.run;
-        return run?.runId === message.liveRunId && run.status === "waiting";
-    });
     // AC-36: a deep-research run that has produced nothing yet may still wait in
     // the worker queue; its position is asked for until work starts.
     const liveTaskIdle = useRunStore((state) => {
@@ -613,7 +608,6 @@ function AssistantBubble({
     );
 
     const modelName = message.sender || "AI";
-    const showCursor = isLatest && isStreaming && !liveRunWaiting;
     const isWaitingFirstToken =
         isStreaming &&
         isLatest &&
@@ -743,16 +737,15 @@ function AssistantBubble({
                                 <span className="inline-block w-3 h-3 rounded-full bg-black animate-pulse-scale" />
                             </div>
                         ) : (
-                            <Markdown
+                            <ClientChatMarkdown
                                 content={regularContent}
                                 webContent={webContent}
                                 citations={message.citations}
                                 messageId={message.messageId}
                                 onOpenCitationPanel={onOpenCitationPanel}
-                                showCursor={showCursor}
-                                isLatestMessage={!!isLatest}
-                                compactImages={knowledgeChatLayout}
-                                renderFileLink={renderFileLink}
+                                readOnly={false}
+                                renderImage={knowledgeChatLayout ? renderCompactImage : undefined}
+                                renderLink={renderFileLink}
                             />
                         )}
                     </div>

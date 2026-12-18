@@ -18,6 +18,7 @@ import { transformPrivateCitations } from './citationMarkers';
 import { MarkdownServicesContext, useMarkdownServices } from './MarkdownServices';
 import { CitationText } from './CitationText';
 import { MarkdownCode } from './MarkdownCode';
+import { MarkdownImage, MarkdownSourceContext, MarkdownTable } from './MarkdownTable';
 import { useCitationDetails } from './useCitationDetails';
 import type { ChatCitation, ChatCitationPayload, CitationDocumentPreviewState, CitationReferencesDesktopPayload, MarkdownServices } from './types';
 
@@ -28,6 +29,8 @@ export interface ChatMarkdownProps {
   citations?: ChatCitation[] | null;
   messageId?: string;
   onOpenCitationPanel?: (payload: CitationReferencesDesktopPayload) => void;
+  /** Takes a cited document instead of the citation panel or drawer, on every screen width. */
+  onOpenSourcePreview?: (preview: CitationDocumentPreviewState) => void;
 }
 function MarkdownLink({ href = '', children }: { href?: string; children?: ReactNode }) {
   const services = useMarkdownServices();
@@ -45,7 +48,7 @@ function MarkdownLink({ href = '', children }: { href?: string; children?: React
     void services.onLinkClick?.(href, event);
   }}>{children}</a>;
 }
-function ChatMarkdownContent({ content, webContent, citations, messageId, onOpenCitationPanel }: Omit<ChatMarkdownProps, 'services'>) {
+function ChatMarkdownContent({ content, webContent, citations, messageId, onOpenCitationPanel, onOpenSourcePreview }: Omit<ChatMarkdownProps, 'services'>) {
   const services = useMarkdownServices();
   const [activeKey, setActiveKey] = useState<string | null>(null);
   const [documentPreview, setDocumentPreview] = useState<CitationDocumentPreviewState | null>(null);
@@ -57,10 +60,11 @@ function ChatMarkdownContent({ content, webContent, citations, messageId, onOpen
   const { details, forbidden, expired, load } = useCitationDetails(citations, citationMap);
   const handleOpen = useCallback((detail: ChatCitation, itemId?: string, locateChunk = true) => {
     const next = { detail, itemId, locateChunk };
-    if (!services.isMobileLayout && onOpenCitationPanel) {
+    if (onOpenSourcePreview) onOpenSourcePreview(next);
+    else if (!services.isMobileLayout && onOpenCitationPanel) {
       onOpenCitationPanel({ messageId, content, webContent, citations, referenceItems: [], initialDocumentPreview: next });
     } else setDocumentPreview(next);
-  }, [citations, content, messageId, onOpenCitationPanel, services.isMobileLayout, webContent]);
+  }, [citations, content, messageId, onOpenCitationPanel, onOpenSourcePreview, services.isMobileLayout, webContent]);
   const handleClose = useCallback((key: string) => setActiveKey(current => current === key ? null : current), []);
   const remarkPlugins: Pluggable[] = [supersub, remarkGfm, remarkDirective, artifactPlugin, [remarkMath, { singleDollarTextMath: CLIENT_MARKDOWN_DEFAULTS.singleDollarTextMath }], remarkCitationPlugin];
   // These existing client plugins use older unified typings; their runtime contract is unchanged.
@@ -70,6 +74,8 @@ function ChatMarkdownContent({ content, webContent, citations, messageId, onOpen
     code: MarkdownCode,
     pre: ({ children }) => <>{children}</>,
     a: MarkdownLink,
+    img: MarkdownImage,
+    table: MarkdownTable,
     p: ({ children }) => <p className="mb-2 whitespace-pre-wrap">{children}</p>,
     artifact: props => <>{services.renderArtifact?.(props)}</>,
     citation: ({ children, node }: { children?: ReactNode } & ExtraProps) => <CitationText scope={String(node?.position?.start.offset ?? citationSequence++)} webContent={webContent} citations={citations} citationMap={citationMap}
@@ -77,7 +83,9 @@ function ChatMarkdownContent({ content, webContent, citations, messageId, onOpen
       onClose={handleClose} onOpen={handleOpen} finePointer={services.finePointer ?? false}>{children}</CitationText>,
   };
   return <>
-    <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={components}>{transformedContent}</ReactMarkdown>
+    <MarkdownSourceContext.Provider value={transformedContent}>
+      <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={components}>{transformedContent}</ReactMarkdown>
+    </MarkdownSourceContext.Provider>
     {services.renderDocumentPreview(documentPreview, () => setDocumentPreview(null))}
   </>;
 }
