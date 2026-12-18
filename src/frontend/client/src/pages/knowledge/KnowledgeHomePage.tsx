@@ -181,17 +181,6 @@ export function KnowledgeHomePage({ enabled = true, category: controlledCategory
   return (
     <section className={cn(MODULE_HOME_FRAME, tokens.scope, styles.page)} aria-label={menuNames.knowledge}>
       <ModuleHomeHeader title={menuNames.knowledge}>
-        <ExpandableSearchField
-          value={search}
-          onChange={handleSearchChange}
-          placeholder={searchLabel}
-          aria-label={searchLabel}
-          expandedWidthClassName="w-[min(220px,36vw)]"
-          containerClassName="max-w-full"
-          showClearButton
-          clearButtonLabel={localize('com_ui_clear')}
-          disabled={!enabled}
-        />
         {USE_PRODUCT_COMPONENTS ? <ProductButton type="button" color="primary" variant="solid" size="medium"
           data-product-control disabled={!enabled} onClick={onCreateSpace} data-testid="kspace-create">
           <Outlined.Plus aria-hidden />{localize('com_knowledge.create_knowledge_space')}
@@ -217,7 +206,22 @@ export function KnowledgeHomePage({ enabled = true, category: controlledCategory
               };
             })} />
         </div>
-        <KnowledgeHomeSort value={sort} onValueChange={setSort} />
+        <div className="ml-auto flex items-center gap-2">
+          <ExpandableSearchField
+            value={search}
+            onChange={handleSearchChange}
+            placeholder={searchLabel}
+            aria-label={searchLabel}
+            expandedWidthClassName="w-[min(220px,36vw)]"
+            containerClassName="max-w-full"
+            showClearButton
+            clearButtonLabel={localize('com_ui_clear')}
+            borderlessWhenCollapsed
+            disabled={!enabled}
+          />
+          <span aria-hidden className="h-3 w-px shrink-0 bg-fill-3" />
+          <KnowledgeHomeSort value={sort} onValueChange={setSort} />
+        </div>
       </div>
       <div ref={scrollRef} className={cn(MODULE_HOME_BODY, 'scroll-on-scroll flex min-h-0 w-full flex-1 flex-col items-center overflow-y-auto')}>
         <div ref={panelRef} role="tabpanel" tabIndex={0}
