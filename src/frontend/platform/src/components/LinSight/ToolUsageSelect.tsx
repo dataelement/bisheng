@@ -16,6 +16,28 @@ export function toolUsageOf(tool: ToolUsageFlags): ToolUsage {
   return tool.default_checked ? 'default' : 'optional';
 }
 
+/** Tooltip body for the 使用方式 column header: intro, one line per mode, scope note. */
+export function ToolUsageHelp({ kind }: { kind: 'tool' | 'skill' }) {
+  const { t } = useTranslation('bs');
+  return (
+    <div className="space-y-2 py-1">
+      <p>{t(kind === 'tool' ? 'capabilityUsage.helpIntroTool' : 'capabilityUsage.helpIntroSkill')}</p>
+      <dl className="space-y-1">
+        {(['optional', 'default', 'auto'] as const).map((usage) => (
+          <div key={usage} className="flex gap-2">
+            <dt className="shrink-0 font-medium">{t(`capabilityUsage.${usage}`)}</dt>
+            <dd>{t(`capabilityUsage.help${usage[0].toUpperCase()}${usage.slice(1)}`)}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="opacity-70">
+        {t('capabilityUsage.helpScope')}
+        {kind === 'skill' && t('capabilityUsage.helpSkillRecommend')}
+      </p>
+    </div>
+  );
+}
+
 interface ToolUsageSelectProps {
   value: ToolUsage;
   toolName: string;

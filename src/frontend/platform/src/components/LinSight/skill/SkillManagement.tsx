@@ -14,7 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 
 import { useSelectLabels } from "@/components/bs-comp/formFields/useSelectLabels";
 import { SkillBrief, SkillDetail, skillApi } from "@/controllers/API/linsight";
-import { ToolUsageSelect, toolUsageOf, type ToolUsage } from "@/components/LinSight/ToolUsageSelect";
+import { ToolUsageHelp, ToolUsageSelect, toolUsageOf, type ToolUsage } from "@/components/LinSight/ToolUsageSelect";
 import { assistantRuntimeSkillsQueryKey } from "@/controllers/API/assistantRuntime";
 import { showApiError } from "@/controllers/request";
 import { Sparkles } from "lucide-react";
@@ -253,7 +253,7 @@ export function SkillManagement({ scopeVersion = 0 }: SkillManagementProps) {
               <TableHead className="w-24">{t("skillManage.columns.status")}</TableHead>
               <TableHead className="w-28">{t("skillManage.recommended")}</TableHead>
               <TableHead className="w-36">
-                <Tooltip content={t("capabilityUsage.skillHelp")}>
+                <Tooltip content={<ToolUsageHelp kind="skill" />} contentClassName="max-w-[340px]">
                   <span className="cursor-help border-b border-dashed border-current">
                     {t("capabilityUsage.title")}
                   </span>
