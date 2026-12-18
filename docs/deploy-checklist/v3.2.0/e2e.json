@@ -9551,8 +9551,8 @@
         "Redis ≥7"
       ],
       "method": "API",
-      "steps": "1) docker compose ps 确认 backend-worker 中 beat 与 default(celery) 队列 worker 在跑（entrypoint 中 -Q celery 或 min_worker）；2) 普通用户 GET /api/v1/dsh/me/credits；3) 发一轮工作台对话后 10 秒内再查",
-      "expected": "返回 limit/used/remaining/unlimited；used 非 null（null 表示 quota_state 未 ready）；对话后 used 增加（unlimited=true 时也应记账）",
+      "steps": "1) 完成离线 DSH 额度历史索引回填并核对 backend-worker 中 Beat 与 default(celery) 队列 Worker；2) 普通用户 GET /api/v1/dsh/me/credits；3) 发起有限额度和不限额的有价调用，再查个人额度及管理侧成本。",
+      "expected": "可信账本返回 limit/used/remaining/unlimited。有价有限额度调用完成后个人 used 增加。已不限额的有价调用保留实际用量，个人 used 不增加。",
       "symptom": "used/remaining 一直为 null；配置了积分规则的用户对话报 26126 DSH quota state is temporarily unavailable 或 26121 Monthly token limit reached（实为积分不足而非模型故障）",
       "evidence": "src/backend/bisheng/dsh/api/endpoints/unified_policy.py:155-160；src/backend/bisheng/dsh/domain/schemas/unified_policy.py:98-108；src/backend/bisheng/dsh/domain/services/chat_credits.py:65-78,228-243；src/backend/bisheng/worker/config.py:52-54；src/backend/bisheng/core/config/dsh.py:217-232",
       "note": "",

@@ -1,5 +1,5 @@
 local base, month, generation, owner = ARGV[1], ARGV[2], ARGV[3], ARGV[4]
-local gate, lease = unpack(KEYS)
+local gate, lease, work, jobs, partitions = unpack(KEYS)
 
 local function uint(value)
     return value and (value == '0' or string.match(value, '^[1-9][0-9]*$'))
@@ -26,6 +26,12 @@ local function check()
         state[fields[index]] = fields[index + 1]
     end
     if state.state ~= 'READY' then return 'not_ready' end
+    if not index_usable(base) or (redis.call('SISMEMBER', partitions, base) == 1
+        and redis.call('EXISTS', recovery_index(base)) == 0) then return 'recovery_inventory_incomplete' end
+    local applied, head = state.applied_sql_seq or '0', ARGV[6]
+    if not uint(applied) or not uint(head) or #applied < #head or (#applied == #head and applied < head) then
+        return 'quota_receipts_pending'
+    end
     if state.redis_generation and state.redis_generation ~= generation then return 'redis_generation_changed' end
     if state.policy_revision_schema ~= '2' or state.quota_limit_schema ~= 'shared' or not uint(state.limit) then
         return 'bad_policy_metadata'
@@ -83,6 +89,25 @@ if not reason then return {'READY'} end
 if owner == '' then return {'DENY', reason} end
 local kind = redis.call('TYPE', gate).ok
 if kind ~= 'none' and kind ~= 'hash' then return {'DENY', reason} end
+if ARGV[5] == 'background' then
+    local work_kind, jobs_kind = redis.call('TYPE',work).ok, redis.call('TYPE',jobs).ok
+    if (work_kind ~= 'none' and work_kind ~= 'zset') or (jobs_kind ~= 'none' and jobs_kind ~= 'hash')
+        then
+        return {'DENY', 'bad_recovery_work_type'}
+    end
+    local pending = base .. ':recovery_pending_months'
+    local pending_kind = redis.call('TYPE', pending).ok
+    if pending_kind ~= 'none' and pending_kind ~= 'set' then
+        return {'DENY', 'bad_recovery_months_type'}
+    end
+    local job = redis.call('HGET', jobs, base)
+    local changed = month ~= '' and redis.call('SADD', pending, month) == 1
+    if not job or changed then redis.call('HSET', jobs, base, owner) end
+    local time=redis.call('TIME')
+    redis.call('ZADD', work, 'NX', tonumber(time[1])*1000+math.floor(tonumber(time[2])/1000), base)
+    redis.call('HSET', gate, 'state', 'FROZEN')
+    return {'QUEUED', reason}
+end
 if not redis.call('SET', lease, owner, 'NX', 'PX', 30000) then
     return {'DENY', 'recovery_in_progress'}
 end

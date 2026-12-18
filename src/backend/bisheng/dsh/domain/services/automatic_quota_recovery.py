@@ -2,12 +2,16 @@
 
 import asyncio
 import json
+import re
+from concurrent.futures import TimeoutError
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from loguru import logger
+from redis.exceptions import RedisError
+from sqlalchemy.exc import SQLAlchemyError
 
 from bisheng.core.context.tenant import get_current_tenant_id
 from bisheng.dsh.domain.schemas.usage import (
@@ -16,50 +20,114 @@ from bisheng.dsh.domain.schemas.usage import (
     parse_stream_usage_event,
     parse_usage_event_json,
 )
+from bisheng.dsh.domain.services.profile import profile_scope
 from bisheng.dsh.infrastructure.quota_redis import QuotaRejected
+from bisheng.dsh.infrastructure.recovery_index import INVENTORY_SCRIPT, read_recovery_inventory
 from bisheng.dsh.infrastructure.usage_work import with_usage_schedule
 
 
 class AutomaticQuotaRecovery:
-    def __init__(self, quota, repository_scope, *, billing_timezone: str):
+    def __init__(self, quota, repository_scope, *, billing_timezone: str, background: bool = False):
         self.quota, self.repository_scope = quota, repository_scope
         self.billing_timezone = billing_timezone
         scripts = Path(__file__).parents[2] / "infrastructure/lua"
-        self.script = (scripts / "automatic_recovery.lua").read_text()
-        self.check_script = (scripts / "quota_health.lua").read_text()
+        self.script = INVENTORY_SCRIPT + (scripts / "automatic_recovery.lua").read_text()
+        self.check_script = INVENTORY_SCRIPT + (scripts / "quota_health.lua").read_text()
+        self.claim_script = (scripts / "claim_quota_recovery.lua").read_text()
+        self.background = background
+        self.work = quota.prefix + ":recovery_work"
+        self.jobs = quota.prefix + ":recovery_jobs"
+        self.partitions = quota.prefix + ":recovery_partitions"
 
-    async def _check(self, base: str, month: str | None, owner: str = ""):
+    async def _check(self, base: str, month: str | None, owner: str = "", head: int = 0):
         return await self.quota.redis.eval(
             self.check_script,
-            2,
+            5,
             base + ":gate",
             base + ":automatic_recovery",
+            self.work,
+            self.jobs,
+            self.partitions,
             base,
             month or "",
             self.quota.topology.run_id or "",
             owner,
+            "background" if self.background else "sync",
+            str(head),
         )
 
     async def healthy(self, base: str, month: str | None) -> bool:
         return (await self._check(base, month))[0] == "READY"
 
-    async def ensure(self, tenant_id: int, user_id: int, month: str | None = None):
+    async def ensure(self, tenant_id: int, user_id: int, month: str | None = None, *, receipt_head: int | None = None):
         if tenant_id != get_current_tenant_id() or min(tenant_id, user_id) < 1:
             raise ValueError("Recovery requires the trusted tenant/user scope")
-        redis = self.quota.redis
+        if month is not None and re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month) is None:
+            raise ValueError("Invalid recovery month")
         base = f"{self.quota.prefix}:{{{tenant_id}:{user_id}}}"
         owner = uuid4().hex
-        lease = base + ":automatic_recovery"
-        async with self.quota.topology.lock:
-            await self.quota.topology.check()
-            state = await self._check(base, month, owner)
+        try:
+            if receipt_head is None:
+                receipt_head = await asyncio.to_thread(self._head, user_id) if self.background else 0
+        except SQLAlchemyError as error:
+            raise QuotaRejected("quota_receipts_unavailable") from error
+        try:
+            async with self.quota.topology.lock:
+                await self.quota.topology.check()
+                state = await self._check(base, month, owner, receipt_head)
+        except (RedisError, RuntimeError) as error:
+            self.quota.topology.close()
+            raise QuotaRejected("quota_unavailable") from error
         if state[0] == "READY":
             return
+        if state[0] in {"RECOVER", "QUEUED"}:
+            logger.bind(tenant_id=tenant_id, user_id=user_id, recovery_reason=state[1]).debug(
+                "DSH quota ledger needs recovery"
+            )
+        if state[0] == "QUEUED":
+            raise QuotaRejected("recovery_in_progress")
         if state[0] != "RECOVER":
             raise QuotaRejected(state[1])
-        logger.bind(tenant_id=tenant_id, user_id=user_id, recovery_reason=state[1]).warning(
-            "DSH quota ledger needs recovery"
-        )
+        await self._recover(tenant_id, user_id, [month] if month else [], owner)
+
+    async def dispatch(self, *, max_users=4) -> int:
+        redis = self.quota.redis
+        recovered = 0
+        for _ in range(max_users):
+            owner = uuid4().hex
+            async with self.quota.topology.lock:
+                await self.quota.topology.check()
+                claim = await redis.eval(self.claim_script, 2, self.work, self.jobs, owner)
+            if not claim:
+                break
+            base, job, requested_months = claim
+            partition = re.fullmatch(re.escape(self.quota.prefix) + r":\{([1-9][0-9]*):([1-9][0-9]*)\}", base)
+            if partition is None:
+                raise ValueError("Invalid recovery job partition")
+            tenant_id, user_id = map(int, partition.groups())
+            with profile_scope(tenant_id):
+                try:
+                    await self._recover(tenant_id, user_id, requested_months, owner, job=job)
+                    recovered += 1
+                except Exception as error:
+                    logger.exception("DSH quota recovery failed tenant={} user={}", tenant_id, user_id)
+                    if isinstance(error, QuotaRejected) and error.reason == "quota_receipts_pending":
+                        await redis.eval(
+                            "if redis.call('HGET',KEYS[1],ARGV[1])==ARGV[2] then "
+                            "local t=redis.call('TIME'); "
+                            "return redis.call('ZADD',KEYS[2],tonumber(t[1])*1000+250,ARGV[1]) end return 0",
+                            2,
+                            self.jobs,
+                            self.work,
+                            base,
+                            job,
+                        )
+        return recovered
+
+    async def _recover(self, tenant_id: int, user_id: int, requested_months: list[str], owner: str, *, job=""):
+        redis = self.quota.redis
+        base = f"{self.quota.prefix}:{{{tenant_id}:{user_id}}}"
+        lease = base + ":automatic_recovery"
 
         async def apply(command, keys=(), arguments=()):
             script = self.script
@@ -73,7 +141,7 @@ class AutomaticQuotaRecovery:
         try:
             snapshot = await asyncio.to_thread(self._snapshot, user_id)
             await apply("renew")
-            events, policy, operations = snapshot
+            events, policy, operations, head = snapshot
             inventory = {event.request_id: event for event in events}
             sql_only = set(inventory)
             surviving = set()
@@ -130,16 +198,22 @@ class AutomaticQuotaRecovery:
                     merge(fields["event"], fields.get("event_kind"))
                 cursor = "(" + page[-1][0]
                 await apply("renew")
-            cursor = 0
-            while True:
-                cursor, keys = await redis.scan(cursor, match=base + ":request:*", count=100)
-                for key in keys:
-                    raw = await redis.hget(key, "event")
+            request_ids, retained_months = await read_recovery_inventory(
+                redis, self.quota.prefix, base, lambda: apply("renew")
+            )
+            ids = sorted(request_ids)
+            for offset in range(0, len(ids), 200):
+                batch = ids[offset : offset + 200]
+                async with redis.pipeline(transaction=False) as pipe:
+                    for request_id in batch:
+                        pipe.hget(base + ":request:" + request_id, "event")
+                    snapshots = await pipe.execute()
+                for request_id, raw in zip(batch, snapshots, strict=True):
                     if raw:
                         merge(raw)
+                    elif request_id not in inventory:
+                        raise QuotaRejected("recovery_request_evidence_missing")
                 await apply("renew")
-                if not cursor:
-                    break
             # A SQL-only RUNNING row lost its live request. Preserve its identity, never invent usage.
             for request_id, event in list(inventory.items()):
                 if not isinstance(event, ToolUsageEvent) and event.status == "RUNNING" and request_id not in surviving:
@@ -150,41 +224,29 @@ class AutomaticQuotaRecovery:
                             "error_code": "redis_ledger_lost",
                         }
                     )
-            current_month = month or datetime.now(UTC).astimezone(ZoneInfo(self.billing_timezone)).strftime("%Y-%m")
-            months = {current_month: {}}
+            current_month = datetime.now(UTC).astimezone(ZoneInfo(self.billing_timezone)).strftime("%Y-%m")
+            months = {value: {} for value in requested_months or [current_month]}
             tool_months = {}
             for event in inventory.values():
                 if isinstance(event, ToolUsageEvent):
                     t_totals = tool_months.setdefault(event.usage_month, {})
                     t_key = str(event.tool_id)
-                    t_totals[t_key] = t_totals.get(t_key, 0) + event.billed_tokens
+                    t_totals[t_key] = t_totals.get(t_key, 0) + event.quota_tokens
                 else:
                     totals = months.setdefault(event.usage_month, {})
                     key = str(event.model_id)
-                    totals[key] = totals.get(key, 0) + (event.billed_tokens or 0)
-            # Keep intact counters even if their individual Redis request has already been removed.
-            cursor = 0
-            while True:
-                cursor, keys = await redis.scan(cursor, match=base + ":models:*", count=100)
-                for key in keys:
-                    totals = months.setdefault(key.rsplit(":", 1)[1], {})
-                    for model, value in (await redis.hgetall(key)).items():
-                        if model != "_initialized":
-                            totals[model] = max(totals.get(model, 0), int(value))
+                    totals[key] = totals.get(key, 0) + (event.quota_tokens or 0)
+            for value in sorted(retained_months):
+                for kind, destination in (("models", months), ("tools", tool_months)):
+                    totals = destination.setdefault(value, {})
+                    for key, count in (await redis.hgetall(f"{base}:{kind}:{value}")).items():
+                        if key != "_initialized":
+                            totals[key] = max(totals.get(key, 0), int(count))
+                previous_total = await redis.hget(f"{base}:month:{value}", "used")
+                reconstructed = sum(months[value].values()) + sum(tool_months[value].values())
+                if previous_total is not None and int(previous_total) > reconstructed:
+                    raise QuotaRejected("recovery_month_evidence_missing")
                 await apply("renew")
-                if not cursor:
-                    break
-            cursor = 0
-            while True:
-                cursor, keys = await redis.scan(cursor, match=base + ":tools:*", count=100)
-                for key in keys:
-                    t_totals = tool_months.setdefault(key.rsplit(":", 1)[1], {})
-                    for tool_key, value in (await redis.hgetall(key)).items():
-                        if tool_key != "_initialized":
-                            t_totals[tool_key] = max(t_totals.get(tool_key, 0), int(value))
-                await apply("renew")
-                if not cursor:
-                    break
             epoch = policy["quota_epoch"]
             gate = {
                 "policy_revision_schema": "2",
@@ -270,7 +332,7 @@ class AutomaticQuotaRecovery:
                                     "event": event.model_dump_json(),
                                     "event_kind": "tool" if isinstance(event, ToolUsageEvent) else "model",
                                     **(
-                                        {"billed_tokens": str(event.billed_tokens)}
+                                        {"billed_tokens": str(event.quota_tokens)}
                                         if isinstance(event, ToolUsageEvent)
                                         else {}
                                     ),
@@ -305,8 +367,20 @@ class AutomaticQuotaRecovery:
                 await apply(
                     "counts", [base + ":request:" + key for key, _ in batch], [str(count) for _, count in batch]
                 )
-            await asyncio.to_thread(self._complete, user_id, policy, epoch)
-            await apply("finish")
+            if self.background:
+                loop = asyncio.get_running_loop()
+                await asyncio.to_thread(
+                    self._publish,
+                    user_id,
+                    policy,
+                    epoch,
+                    head,
+                    loop,
+                    lambda: apply("finish", [self.partitions, self.work, self.jobs], [job, str(head)]),
+                )
+            else:
+                await asyncio.to_thread(self._complete, user_id, policy, epoch)
+                await apply("finish", [self.partitions, self.work, self.jobs], [job, str(head)])
             logger.bind(tenant_id=tenant_id, user_id=user_id, recovered_requests=len(items)).warning(
                 "DSH Redis ledger recovered from SQL and surviving Redis records; unpersisted lost usage cannot be reconstructed"
             )
@@ -335,7 +409,28 @@ class AutomaticQuotaRecovery:
 
     def _snapshot(self, user_id):
         with self.repository_scope() as repository:
-            return repository.automatic_recovery_snapshot(user_id, billing_timezone=self.billing_timezone)
+            head = repository.quota_receipt_head(user_id) if self.background else 0
+            return (*repository.automatic_recovery_snapshot(user_id, billing_timezone=self.billing_timezone), head)
+
+    def tool_settlement_proof(self, event: ToolUsageEvent):
+        with self.repository_scope() as repository:
+            return repository.tool_settlement_proof(event)
+
+    def _head(self, user_id):
+        with self.repository_scope() as repository:
+            return repository.quota_receipt_head(user_id)
+
+    def _publish(self, user_id, policy, epoch, head, loop, publish):
+        with self.repository_scope() as repository:
+            repository.complete_recovery(user_id, expected_policy=policy, epoch=epoch)
+            if repository.quota_receipt_head(user_id, lock=True) != head:
+                raise QuotaRejected("quota_receipts_pending")
+            pending = asyncio.run_coroutine_threadsafe(publish(), loop)
+            try:
+                pending.result(timeout=1)
+            except TimeoutError as error:
+                pending.cancel()
+                raise QuotaRejected("recovery_publish_unconfirmed") from error
 
     def _complete(self, user_id, policy, epoch):
         with self.repository_scope() as repository:

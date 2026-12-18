@@ -12,7 +12,6 @@ from redis.asyncio import ConnectionPool, Redis
 from redis.exceptions import RedisError
 
 from bisheng.core.context.tenant import get_current_tenant_id
-from bisheng.dsh.domain.schemas.model_policy import DshModelQuotaConfig, validate_model_configs
 from bisheng.dsh.domain.schemas.usage import ToolUsageEvent, UsageEvent
 from bisheng.dsh.infrastructure.quota_topology import QuotaTopology
 from bisheng.dsh.infrastructure.usage_work import with_usage_schedule
@@ -48,13 +47,13 @@ class QuotaRedis:
         self.memory_budget_bytes, self.memory_headroom_bytes = memory_budget_bytes, memory_headroom_bytes
         self.backlog_high_watermark, self.backlog_stop_seconds = backlog_high_watermark, backlog_stop_seconds
 
-    async def prepare(self, tenant_id, user_id, month=None):
+    async def prepare(self, tenant_id, user_id, month=None, *, receipt_head=None):
         if self.recovery is None:
             return
         deadline = monotonic() + 1
         while True:
             try:
-                await self.recovery.ensure(tenant_id, user_id, month)
+                await self.recovery.ensure(tenant_id, user_id, month, receipt_head=receipt_head)
                 return
             except QuotaRejected as error:
                 remaining = deadline - monotonic()
@@ -117,7 +116,7 @@ class QuotaRedis:
                 if script == "admit.lua":
                     keys.append(f"{base}:tools:{event.usage_month}")
                 keys.append(self.prefix + ":projection_work")
-                source = with_usage_schedule(source, stream_key=6)
+                source = with_usage_schedule(source, stream_key=6, request_key=5)
                 result = await self.redis.eval(source, len(keys), *keys, *args)
             except QuotaRejected:
                 raise
@@ -139,7 +138,12 @@ class QuotaRedis:
         return UsageEvent.model_validate_json(result[1])
 
     async def check_and_start(
-        self, event: UsageEvent, *, monthly_token_limit: int | None = None, mode: str = ""
+        self,
+        event: UsageEvent,
+        *,
+        monthly_token_limit: int | None = None,
+        mode: str = "",
+        receipt_head: int | None = None,
     ) -> UsageEvent:
         """Admit one model request.
 
@@ -156,7 +160,7 @@ class QuotaRedis:
             type(monthly_token_limit) is not int or not 0 <= monthly_token_limit <= 9223372036854775807
         ):
             raise ValueError("Effective monthly token limit must be a nonnegative int64")
-        await self.prepare(event.tenant_id, event.user_id, event.usage_month)
+        await self.prepare(event.tenant_id, event.user_id, event.usage_month, receipt_head=receipt_head)
         if monthly_token_limit is not None and getattr(self.topology, "automatic", False):
             event = event.model_copy(update={"quota_epoch": await self.ledger_epoch(event.tenant_id, event.user_id)})
         return await self._execute(
@@ -174,6 +178,7 @@ class QuotaRedis:
                 str(int(event.started_at.replace(tzinfo=UTC).timestamp() * 1000)),
                 "" if monthly_token_limit is None else str(monthly_token_limit),
                 mode,
+                str(receipt_head or 0),
             ],
         )
 
@@ -185,7 +190,7 @@ class QuotaRedis:
 
     async def record_usage(self, event: UsageEvent, expected_version: int) -> UsageEvent:
         event = UsageEvent.model_validate(event.model_dump())
-        await self.prepare(event.tenant_id, event.user_id, event.usage_month)
+        await self.prepare(event.tenant_id, event.user_id, event.usage_month, receipt_head=0)
         if event.event_version != expected_version + 1 or event.status == "RUNNING":
             raise ValueError("Settlement requires the next event version and a terminal or unknown state")
         try:
@@ -199,7 +204,7 @@ class QuotaRedis:
                     str(event.model_id),
                     event.usage_month,
                     event.status,
-                    "" if event.total_tokens is None else str(event.billed_tokens),
+                    "" if event.total_tokens is None else str(event.quota_tokens),
                     event.request_id,
                     event.model_dump_json(),
                     event.operation_id or "",
@@ -261,124 +266,8 @@ class QuotaRedis:
             await control.aclose()
             await pool.disconnect()
 
-    async def _policy(self, tenant_id: int, user_id: int, args: list[str]):
-        if min(tenant_id, user_id) < 1:
-            raise ValueError("Policy identity must be positive")
-        await self.prepare(tenant_id, user_id)
-        base = f"{self.prefix}:{{{tenant_id}:{user_id}}}"
-        async with self.topology.lock:
-            try:
-                await self.topology.check()
-                keys = [base + ":gate", base + ":blocks"]
-                if args[0] == "install":
-                    months = [key async for key in self.redis.scan_iter(base + ":month:*")]
-                    if len(months) > 1000:
-                        raise QuotaRejected("policy_month_inventory_too_large")
-                    for key in sorted(months):
-                        keys.extend(
-                            [
-                                key,
-                                key.replace(":month:", ":models:"),
-                                key.replace(":month:", ":tools:"),
-                            ]
-                        )
-                result = await self.redis.eval(
-                    (Path(__file__).parent / "lua" / "policy.lua").read_text(),
-                    len(keys),
-                    *keys,
-                    *args,
-                )
-            except (RedisError, RuntimeError) as exc:
-                self.topology.close()
-                raise QuotaRejected("quota_unavailable") from exc
-        if result[0] == "DENY":
-            raise QuotaRejected(result[1])
-
-    async def block_policy(
-        self,
-        tenant_id: int,
-        user_id: int,
-        *,
-        model_id: int,
-        operation_id: str,
-        lease_generation: int,
-        epoch: int,
-        expected_version: int,
-    ):
-        self._policy_arguments(operation_id, lease_generation, epoch, expected_version)
-        await self._policy(
-            tenant_id,
-            user_id,
-            ["block", operation_id, str(lease_generation), str(epoch), str(expected_version), str(model_id)],
-        )
-
-    async def install_policy(
-        self,
-        tenant_id: int,
-        user_id: int,
-        *,
-        model_id: int,
-        operation_id: str,
-        lease_generation: int,
-        epoch: int,
-        expected_version: int,
-        version: int,
-        monthly_token_limit: int,
-        enabled: bool,
-        effective_projection: dict | None = None,
-    ):
-        import json
-
-        self._policy_arguments(operation_id, lease_generation, epoch, expected_version)
-        config = DshModelQuotaConfig(model_id=model_id, monthly_token_limit=monthly_token_limit)
-        if version != expected_version + 1 or type(enabled) is not bool:
-            raise ValueError("Invalid model policy transition")
-        payload = json.dumps([version, config.model_dump(), enabled], separators=(",", ":"))
-        projection = effective_projection or {
-            "version": version,
-            "monthly_token_limit": monthly_token_limit,
-            "enabled": enabled,
-        }
-        DshModelQuotaConfig(model_id=model_id, monthly_token_limit=projection["monthly_token_limit"])
-        await self._policy(
-            tenant_id,
-            user_id,
-            [
-                "install",
-                operation_id,
-                str(lease_generation),
-                str(epoch),
-                str(expected_version),
-                str(model_id),
-                str(version),
-                str(projection["monthly_token_limit"]),
-                payload,
-                "1" if projection["enabled"] else "0",
-                str(projection["version"]),
-                str(projection.get("aggregate_version", "")),
-            ],
-        )
-
-    async def finish_policy(
-        self,
-        tenant_id: int,
-        user_id: int,
-        *,
-        model_id: int,
-        operation_id: str,
-        lease_generation: int,
-        epoch: int,
-        expected_policy_version: int,
-    ):
-        self._policy_arguments(operation_id, lease_generation, epoch, expected_policy_version)
-        await self._policy(
-            tenant_id,
-            user_id,
-            ["finish", operation_id, str(lease_generation), str(epoch), str(expected_policy_version), str(model_id)],
-        )
-
     @staticmethod
-    def _policy_arguments(operation_id: str, generation: int, epoch: int, version: int):
+    def _reconciliation_arguments(operation_id: str, generation: int, epoch: int, version: int):
         if (
             not operation_id
             or len(operation_id) > 36
@@ -387,7 +276,7 @@ class QuotaRedis:
             or epoch < 1
             or version < 0
         ):
-            raise ValueError("Invalid policy ownership fencing arguments")
+            raise ValueError("Invalid reconciliation ownership arguments")
 
     @staticmethod
     def _identity(event: UsageEvent | ToolUsageEvent) -> str:
@@ -408,6 +297,8 @@ class QuotaRedis:
             if started.tzinfo is None:
                 started = started.replace(tzinfo=UTC)
             data["started_at"] = started.astimezone(UTC).isoformat()
+            if event.counts_toward_allowance is not None:
+                data["counts_toward_allowance"] = event.counts_toward_allowance
             return hashlib.sha256(json.dumps(data, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
         fields = (
             "request_id",
@@ -434,10 +325,12 @@ class QuotaRedis:
         if started.tzinfo is None:
             started = started.replace(tzinfo=UTC)
         data["started_at"] = started.astimezone(UTC).isoformat()
+        if event.counts_toward_allowance is not None:
+            data["counts_toward_allowance"] = event.counts_toward_allowance
         return hashlib.sha256(json.dumps(data, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
     async def claim_reconciliation(self, event: UsageEvent, *, operation_id: str, payload_hash: str, generation: int):
-        self._policy_arguments(operation_id, generation, self.topology.epoch, event.event_version)
+        self._reconciliation_arguments(operation_id, generation, self.topology.epoch, event.event_version)
         if len(payload_hash) != 64:
             raise ValueError("Invalid reconciliation payload digest")
         async with self.topology.lock:
@@ -464,12 +357,13 @@ class QuotaRedis:
         usage_month: str,
         monthly_token_limit: int | None = None,
         mode: str = "",
+        receipt_head: int | None = None,
     ) -> tuple[int, int]:
         import re
 
         if min(tenant_id, user_id) < 1 or re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", usage_month) is None:
             raise ValueError("Invalid usage dimension")
-        await self.prepare(tenant_id, user_id, usage_month)
+        await self.prepare(tenant_id, user_id, usage_month, receipt_head=receipt_head)
         base = f"{self.prefix}:{{{tenant_id}:{user_id}}}"
         async with self.topology.lock:
             try:
@@ -484,6 +378,7 @@ class QuotaRedis:
                     str(epoch),
                     mode,
                     "" if monthly_token_limit is None else str(monthly_token_limit),
+                    str(receipt_head or 0),
                 )
             except QuotaRejected:
                 raise
@@ -531,14 +426,14 @@ class QuotaRedis:
             await self.record_tool_usage(event)
 
     async def record_tool_usage(self, event: ToolUsageEvent) -> ToolUsageEvent:
-        await self.prepare(event.tenant_id, event.user_id, event.usage_month)
+        await self.prepare(event.tenant_id, event.user_id, event.usage_month, receipt_head=0)
         base = f"{self.prefix}:{{{event.tenant_id}:{event.user_id}}}"
         async with self.topology.lock:
             try:
                 await self.topology.check()
                 epoch = await self.ledger_epoch(event.tenant_id, event.user_id)
                 effective = event if event.quota_epoch == epoch else event.model_copy(update={"quota_epoch": epoch})
-                source = with_usage_schedule(self.script("record_tool_usage.lua"), stream_key=5)
+                source = with_usage_schedule(self.script("record_tool_usage.lua"), stream_key=5, request_key=4)
                 keys = [
                     base + ":gate",
                     base + ":month:" + effective.usage_month,
@@ -555,10 +450,24 @@ class QuotaRedis:
                     if recorded_epoch is None
                     else effective.model_copy(update={"quota_epoch": int(recorded_epoch)})
                 )
+                if recorded_epoch is None and self.recovery is not None and self.recovery.background:
+                    try:
+                        proof = await asyncio.to_thread(self.recovery.tool_settlement_proof, effective)
+                    except ValueError as error:
+                        raise QuotaRejected("settlement_conflict") from error
+                    if proof is not None:
+                        applied = int(await self.redis.hget(keys[0], "applied_sql_seq") or 0)
+                        if applied < proof:
+                            raise QuotaRejected("quota_receipts_pending")
+                        await self.redis.hdel(keys[5], effective.request_id)
+                        return effective
+                    # A tracked request without a snapshot may have been charged before projection.
+                    if await self.redis.hexists(base + ":recovery_inventory", "request:" + effective.request_id):
+                        raise QuotaRejected("recovery_request_evidence_missing")
                 args = [
                     str(epoch),
                     str(effective.tool_id),
-                    str(effective.billed_tokens),
+                    str(effective.quota_tokens),
                     effective.model_dump_json(),
                     effective.usage_month,
                     self._identity(identity_event),
@@ -632,90 +541,3 @@ class QuotaRedis:
                 if model_values[i] != "_initialized"
             },
         }
-
-    async def ensure_new_user(
-        self, tenant_id: int, user_id: int, *, operation_id: str, lease_generation: int, epoch: int, proof: dict
-    ):
-        """Only the transaction-owned initial policy operation may provide this repository proof."""
-        if self.recovery is not None:
-            await self.prepare(tenant_id, user_id)
-            return
-        expected = {
-            "tenant_id": tenant_id,
-            "user_id": user_id,
-            "operation_id": operation_id,
-            "lease_generation": lease_generation,
-            "policy_version": 0,
-            "history_empty": True,
-        }
-        if proof != expected or proof.get("history_empty") is not True or type(proof.get("policy_version")) is not int:
-            raise ValueError("Initial user ledger requires a trusted version-zero repository proof")
-        self._policy_arguments(operation_id, lease_generation, epoch, 0)
-        base = f"{self.prefix}:{{{tenant_id}:{user_id}}}"
-        async with self.topology.lock:
-            await self.topology.check()
-            if epoch != self.topology.epoch:
-                raise QuotaRejected("epoch_conflict")
-            if not await self.redis.exists(base + ":gate"):
-                async for _key in self.redis.scan_iter(base + ":request:*"):
-                    raise QuotaRejected("unexpected_user_history")
-            result = await self.redis.eval(
-                (Path(__file__).parent / "lua" / "initialize_user.lua").read_text(),
-                3,
-                base + ":gate",
-                base + ":blocks",
-                base + ":events",
-                str(epoch),
-                operation_id,
-            )
-            if result[0] != "OK":
-                raise QuotaRejected(result[1])
-
-    async def ensure_month(self, tenant_id: int, user_id: int, usage_month: str, *, proof: dict):
-        """Controlled month creation: SQL absence plus the approved user's permanent month inventory."""
-        if (
-            proof.get("tenant_id") != tenant_id
-            or proof.get("user_id") != user_id
-            or proof.get("usage_month") != usage_month
-            or proof.get("history_empty") is not True
-        ):
-            raise ValueError("Month initialization requires a scoped SQL history proof")
-        base = f"{self.prefix}:{{{tenant_id}:{user_id}}}"
-        async with self.topology.lock:
-            await self.topology.check()
-            if await self.redis.hexists(base + ":gate", "month:" + usage_month):
-                if await self.redis.exists(base + ":month:" + usage_month, base + ":models:" + usage_month) != 2:
-                    raise QuotaRejected("lost_month_ledger")
-                return
-            async for key in self.redis.scan_iter(base + ":request:*"):
-                value = await self.redis.hget(key, "event")
-                if value is None:
-                    raise QuotaRejected("missing_request_ledger")
-                if UsageEvent.model_validate_json(value).usage_month == usage_month:
-                    raise QuotaRejected("unexpected_month_history")
-            cursor = "-"
-            while True:
-                batch = await self.redis.xrange(base + ":events", min=cursor, max="+", count=500)
-                if not batch:
-                    break
-                for _, fields in batch:
-                    if UsageEvent.model_validate_json(fields["event"]).usage_month == usage_month:
-                        raise QuotaRejected("unexpected_month_history")
-                cursor = "(" + batch[-1][0]
-            result = await self.redis.eval(
-                (Path(__file__).parent / "lua" / "initialize_month.lua").read_text(),
-                3,
-                base + ":gate",
-                base + ":month:" + usage_month,
-                base + ":models:" + usage_month,
-                str(self.topology.epoch),
-                str(proof["policy_version"]),
-                usage_month,
-                *[
-                    value
-                    for item in validate_model_configs(proof["model_configs"])
-                    for value in (str(item.model_id), str(item.monthly_token_limit))
-                ],
-            )
-            if result[0] != "OK":
-                raise QuotaRejected(result[1])

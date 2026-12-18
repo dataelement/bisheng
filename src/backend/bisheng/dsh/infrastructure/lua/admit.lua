@@ -67,6 +67,9 @@ local total_used=redis.call('HGET',KEYS[2],'used')
 if not integer(total_used) then return {'DENY','bad_counter'} end
 -- ARGV[14]: '' admit, 'probe' check without writing, 'unmetered' admit without the limit comparison.
 if ARGV[14]~='unmetered' and not less(total_used,limit) then return {'DENY','quota_exceeded'} end
+local applied=redis.call('HGET',KEYS[1],'applied_sql_seq') or '0'
+local required=ARGV[15] or '0'
+if not integer(applied) or not integer(required) or less(applied,required) then return {'DENY','quota_receipts_pending'} end
 local kind=redis.call('TYPE',KEYS[7]).ok
 if (kind~='none' and kind~='zset') or redis.call('HGET',KEYS[1],'running_index')~='1' or redis.call('ZCARD',KEYS[7])~=tonumber(redis.call('HGET',KEYS[1],'running_count')) then return {'DENY','running_index_missing'} end
 if ARGV[14]=='probe' then return {'OK',ARGV[4]} end

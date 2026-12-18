@@ -1,8 +1,8 @@
-"""Preserve current role grants as personal quotas before department-tree rollout.
+"""Inspect retired role grants and their proposed personal quotas.
 
 Run from src/backend with the service configuration:
 python scripts/dsh_migrate_role_policies.py --tenant 2 --actor 1 --model 7
-The default prints a read-only plan. Add --apply to save the migration.
+Prints a read-only plan.
 """
 
 import argparse
@@ -24,7 +24,7 @@ from bisheng.core.context import close_app_context, initialize_app_context  # no
 from bisheng.core.context.tenant import current_tenant_id, set_current_tenant_id  # noqa: E402
 from bisheng.dsh.access_runtime import get_runtime, get_settings  # noqa: E402
 from bisheng.dsh.admin_runtime import get_admin_runtime, read_model_user_permissions  # noqa: E402
-from bisheng.dsh.domain.services.role_migration import migrate_role_policies  # noqa: E402
+from bisheng.dsh.domain.services.role_migration import preview_role_policy_migration  # noqa: E402
 
 
 async def main(args):
@@ -44,8 +44,8 @@ async def main(args):
         reports = []
         for model_id in args.model:
             reports.append(
-                await migrate_role_policies(
-                    service, actor_id=args.actor, tenant_id=args.tenant, model_id=model_id, apply=args.apply
+                await preview_role_policy_migration(
+                    service, actor_id=args.actor, tenant_id=args.tenant, model_id=model_id
                 )
             )
         print(json.dumps(reports, ensure_ascii=False, indent=2))
@@ -61,5 +61,4 @@ if __name__ == "__main__":
     parser.add_argument("--tenant", required=True, type=int)
     parser.add_argument("--actor", required=True, type=int)
     parser.add_argument("--model", required=True, type=int, action="append")
-    parser.add_argument("--apply", action="store_true")
     asyncio.run(main(parser.parse_args()))
