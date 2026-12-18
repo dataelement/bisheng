@@ -44,7 +44,7 @@ class CapabilityCatalogService:
         from bisheng.core.context.tenant import get_current_tenant_id
         from bisheng.tool.domain.services.tool import DEDICATED_ENTRY_TOOL_KEY, ToolServices
 
-        groups = await ToolServices(login_user=self.user).get_tool_list(action="visible")
+        groups = await ToolServices(login_user=self.user).get_tool_list(action="visible", include_management=False)
         explicit = await UserToolAvailabilityService(self.user.user_id).explicit_states()
         migrated = await ausage_modes_migrated(get_current_tenant_id())
         result = []

@@ -44,7 +44,7 @@ class WorkCapabilitiesService:
 
         # Execution must use the same resource boundary as the Desktop catalog.
         # A revoked tool must not remain callable through a cached invocation name.
-        groups = await ToolServices(login_user=self.user).get_tool_list(action="visible")
+        groups = await ToolServices(login_user=self.user).get_tool_list(action="visible", include_management=False)
         return groups, {tool.id: tool for group in groups for tool in group.children or [] if not tool.is_delete}
 
     async def _tool_access(self):

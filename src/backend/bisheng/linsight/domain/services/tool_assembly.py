@@ -515,7 +515,7 @@ async def _visible_groups(login_user: Any) -> list:
     """
     from bisheng.tool.domain.services.tool import ToolServices
 
-    return await ToolServices(login_user=login_user).get_tool_list(action="visible")
+    return await ToolServices(login_user=login_user).get_tool_list(action="visible", include_management=False)
 
 
 async def _legacy_auto_refs() -> tuple[set[int], set[str]]:
