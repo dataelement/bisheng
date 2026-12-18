@@ -122,6 +122,10 @@ async def test_rule_snapshot_lives_until_turn_ends(monkeypatch):
 
     monkeypatch.setenv("BISHENG_PRO", "true")
     monkeypatch.setattr(privacy_settings, "get_current_tenant_id", lambda: 42)
+    from unittest.mock import Mock
+
+    gateway = Mock(return_value=None)
+    monkeypatch.setattr(privacy_settings.LicenseInfoRepository, "get_gateway_snapshot", gateway)
     reads = []
     turn = TurnRedaction(b"tenant", ())
 
@@ -143,6 +147,7 @@ async def test_rule_snapshot_lives_until_turn_ends(monkeypatch):
     await run()
     await run()
     assert reads == [42, 42]
+    assert gateway.call_count == 2
 
 
 async def test_model_wrapper_masks_transport_restores_stream_and_records_audit(monkeypatch):
@@ -490,7 +495,7 @@ async def test_exemption_display_after_save(monkeypatch):
     assert saved.exemptions == {settings.exemption_digest(key, value): value}
 
 
-@pytest.mark.parametrize("fault", ["load", "scan", "timeout"])
+@pytest.mark.parametrize("fault", ["load", "scan", "timeout", "expired", "license_error"])
 async def test_privacy_failure_stops_before_provider_and_keeps_business_code(monkeypatch, fault):
     from types import SimpleNamespace
     from unittest.mock import AsyncMock, Mock
@@ -506,6 +511,10 @@ async def test_privacy_failure_stops_before_provider_and_keeps_business_code(mon
 
     monkeypatch.setenv("BISHENG_PRO", "true")
     monkeypatch.setattr(settings, "get_current_tenant_id", lambda: 9)
+    gateway = Mock(return_value=SimpleNamespace(display_state="expired") if fault == "expired" else None)
+    if fault == "license_error":
+        gateway.side_effect = RuntimeError()
+    monkeypatch.setattr(settings.LicenseInfoRepository, "get_gateway_snapshot", gateway)
     scope = settings.TurnScope("workbench", tenant_id=9)
     monkeypatch.setattr(settings, "_active_turn", SimpleNamespace(get=lambda: scope))
     if fault == "load":
@@ -515,8 +524,8 @@ async def test_privacy_failure_stops_before_provider_and_keeps_business_code(mon
         scope.state = TurnRedaction(b"tenant", ())
         if fault == "scan":
             monkeypatch.setattr(scope.state, "redact", Mock(side_effect=RuntimeError()))
-        else:
-            monkeypatch.setattr(settings, "monotonic", Mock(side_effect=[0, 1]))
+        elif fault == "timeout":
+            monkeypatch.setattr(settings, "monotonic", Mock(side_effect=[0, 1, 1]))
             monkeypatch.setattr("bisheng.llm.domain.services.privacy_model_call.monotonic", lambda: 2.1)
     monkeypatch.setattr(PrivacyModelCall, "arecord", AsyncMock())
     provider = Mock()
@@ -531,7 +540,28 @@ async def test_privacy_failure_stops_before_provider_and_keeps_business_code(mon
     assert event.error_code == 10815
     payload = FailureContextAdapter.public_payload({"error_code": event.error_code}, exc=caught.value)
     assert payload["error_code"] == 10815
-    assert "failure_info" not in payload
+    assert payload["failure_info"]["category"] == "privacy"
+    assert payload["failure_info"]["failure_id"]
+    assert payload["detail"] == PrivacyRedactionUnavailableError.Msg
+
+
+def test_blocked_privacy_card_keeps_only_rule_names_and_support_metadata():
+    from bisheng.common.errcode.llm import PrivacyRedactionBlockedError
+    from bisheng.common.services.failure_context import FailureContextAdapter
+    from bisheng.common.services.llm_error_classifier import classify_for_event
+
+    error = PrivacyRedactionBlockedError(kinds="EMAIL, TEAM_2", exception=ValueError("private@example.com"))
+    info = FailureContextAdapter.capture(error, category="model_service", service_name="test-model")
+    event = classify_for_event(error)
+    assert event.error_code == 10816
+    payload = FailureContextAdapter.public_payload({}, exc=error)
+    assert payload["error_code"] == 10816
+    assert info == payload["failure_info"]
+    assert info["category"] == "privacy"
+    assert info["rule_kinds"] == "EMAIL, TEAM_2"
+    assert "service_name" not in info
+    assert "private@example.com" not in str(payload)
+    assert "rule_kinds" not in FailureContextAdapter.validate({**info, "rule_kinds": "private@example.com"})
 
 
 async def test_privacy_audit_display_names_and_search_are_tenant_scoped(monkeypatch):
@@ -594,3 +624,42 @@ async def test_privacy_audit_display_names_and_search_are_tenant_scoped(monkeypa
             assert not (await search("外部"))["items"]
     finally:
         await engine.dispose()
+
+
+async def test_privacy_license_expires_and_recovers_across_turns(monkeypatch):
+    from datetime import date, timedelta
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from bisheng.common.errcode.llm import PrivacyRedactionUnavailableError
+    from bisheng.llm.domain.services import privacy_settings as ps
+
+    monkeypatch.setenv("BISHENG_PRO", "true")
+    monkeypatch.setattr(ps, "get_current_tenant_id", lambda: 9)
+    today = date.today()
+
+    def report(expiry):
+        return SimpleNamespace(
+            display_state="normal", source_status=None, extra={}, expire_date=expiry, days_remaining=3
+        )
+
+    gateway = Mock(side_effect=[report(today), report(today + timedelta(days=1))])
+    monkeypatch.setattr(ps.LicenseInfoRepository, "get_gateway_snapshot", gateway)
+    server = SimpleNamespace(config={})
+
+    @ps.privacy_turn("workbench")
+    async def run(expired):
+        scope = ps._active_turn.get()
+        scope.tenant_id, scope.loaded, scope.state = 9, True, TurnRedaction(b"tenant", ())
+        if expired:
+            with pytest.raises(PrivacyRedactionUnavailableError):
+                ps.model_privacy(server)
+            with pytest.raises(PrivacyRedactionUnavailableError):
+                await ps.amodel_privacy(server)
+        else:
+            assert (await ps.amodel_privacy(server))[0] is scope.state
+            assert ps.model_privacy(server)[0] is scope.state
+
+    await run(True)
+    await run(False)
+    assert gateway.call_count == 2

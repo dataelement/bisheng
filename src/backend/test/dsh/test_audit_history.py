@@ -229,7 +229,6 @@ async def test_api_service_repository_chain_and_denials(audit_db):
         repository_scope=None,
         sessions=None,
         profiles=None,
-        policy=None,
         policy_view=None,
         now=None,
         authorize=authorize,

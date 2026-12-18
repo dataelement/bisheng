@@ -1,6 +1,6 @@
 import { referenceErrorMessage } from '@bisheng/api-client';
 
-export type FailureCategory = 'database' | 'network' | 'model_service' | 'sso' | 'object_storage';
+export type FailureCategory = 'database' | 'network' | 'model_service' | 'sso' | 'object_storage' | 'privacy';
 
 export interface FailureInfo {
     version: 1;
@@ -11,10 +11,11 @@ export interface FailureInfo {
     operation?: string;
     occurred_at: string;
     trace_id?: string;
+    rule_kinds?: string;
 }
 
-const CATEGORIES: string[] = ['database', 'network', 'model_service', 'sso', 'object_storage'];
-const FAILURE_FIELDS = ['version', 'failure_id', 'category', 'service', 'service_name', 'operation', 'occurred_at', 'trace_id'];
+const CATEGORIES: string[] = ['database', 'network', 'model_service', 'sso', 'object_storage', 'privacy'];
+const FAILURE_FIELDS = ['version', 'failure_id', 'category', 'service', 'service_name', 'operation', 'occurred_at', 'trace_id', 'rule_kinds'];
 const REQUEST_NETWORK_FAILURES = new WeakMap<object, FailureInfo>();
 
 function record(value: unknown): Record<string, unknown> | undefined {
@@ -44,6 +45,10 @@ export function parseFailureInfo(value: unknown): FailureInfo | undefined {
     if (typeof clean.service === 'string' && !/^[a-z][a-z0-9_-]{0,63}$/.test(clean.service)) return undefined;
     if (typeof clean.trace_id === 'string' && !/^[A-Za-z0-9_-]{1,128}$/.test(clean.trace_id)) return undefined;
     if (typeof clean.service_name === 'string' && /https?:\/\/|(?:password|secret|api[_ -]?key|access[_ -]?token|authorization|cookie|bearer)\s*[:= ]/i.test(clean.service_name)) return undefined;
+    if (raw.category === 'privacy' && typeof raw.rule_kinds === 'string'
+        && /^[A-Z0-9_]{1,27}(?:, [A-Z0-9_]{1,27})*$/.test(raw.rule_kinds)) {
+        clean.rule_kinds = raw.rule_kinds;
+    }
     return clean as unknown as FailureInfo;
 }
 

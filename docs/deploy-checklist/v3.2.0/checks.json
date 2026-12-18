@@ -5168,7 +5168,7 @@
       ],
       "est_seconds": 3,
       "ops_key": "credit_billing.enabled",
-      "fix_hint": "普通用户的积分额度不足，或没有可用的模型。到「模型 → 积分设置」给相关用户组分配额度和可用模型。",
+      "fix_hint": "普通用户的积分额度不足，或没有可用的模型。到「模型 → 积分设置」给相关用户组分配额度和可用模型。遇到 26126 时检查额度账本恢复 Worker、回执进度与 DSH 历史索引校验。",
       "check": "settings.credit_billing.enabled=False 时直接通过。启用时：以自检账号身份、默认对话模型、app_type=daily_chat 构造模型调用对象，调 chat_credits.admit_round(model)，它以 mode='probe' 走与真实调用相同的身份、模型、额度检查，但不写账本；抛 DSH 额度/模型不允许错误即判失败。待核实：model 对象需要的字段（user_id、model_info、app_type）如何构造；管理员走 operator 分支，规则与普通用户不同，所以必须用普通自检账号测。",
       "writes": "",
       "reason": "",

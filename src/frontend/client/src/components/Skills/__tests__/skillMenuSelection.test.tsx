@@ -10,7 +10,7 @@ const personal: SkillRecord = {
   enabled: true, contentHash: 'abc', bundleMissing: false, updatedAt: '', preview: '', files: [],
 };
 const enterprise: SkillRecord = {
-  id: 9, name: 'pdf', displayName: 'Fixture2151221516', description: 'Fixture2022519994299923034024456382713582826126', source: 'platform',
+  id: 9, name: 'enterprise-pdf', displayName: 'Fixture2151221516 Enterprise', description: 'Fixture2022519994299923034024456382713582826126', source: 'platform',
   enabled: true, contentHash: 'def', bundleMissing: false, updatedAt: '', preview: '', files: [],
 };
 const mockNavigate = jest.fn();
@@ -62,7 +62,15 @@ it('checks a row without closing the menu or opening the skill center', () => {
   expect(screen.getAllByRole('menuitem', { name: /Fixture2151221516/ })).toHaveLength(2);
 });
 
-it('shows the personal and enterprise copies on separate rows', () => {
+it('shows only the enabled personal skill when display names match across different IDs and names', () => {
+  mockRows.current = [personal, { ...enterprise, displayName: personal.displayName }];
+  render(<Menu />);
+  expect(screen.getAllByRole('menuitem', { name: /Fixture2151221516/ })).toHaveLength(1);
+  expect(screen.queryByText(/Fixture26469332582022519994/)).not.toBeInTheDocument();
+});
+
+it('keeps distinct display names even if the directories match', () => {
+  mockRows.current = [personal, { ...enterprise, name: personal.name }];
   render(<Menu />);
   const items = screen.getAllByRole('menuitem', { name: /Fixture2151221516/ });
   expect(items).toHaveLength(2);
@@ -71,7 +79,7 @@ it('shows the personal and enterprise copies on separate rows', () => {
 });
 
 it('leaves only the enterprise row after the personal skill is turned off', () => {
-  mockRows.current = [{ ...personal, enabled: false }, enterprise];
+  mockRows.current = [{ ...personal, enabled: false }, { ...enterprise, displayName: personal.displayName }];
   render(<Menu />);
   expect(screen.getAllByRole('menuitem', { name: /Fixture2151221516/ })).toHaveLength(1);
   expect(screen.getByText(/Fixture26469332582022519994/)).toBeVisible();

@@ -44,7 +44,7 @@ test('clicking a recommended skill that is off turns it on and selects it (AC-33
   fireEvent.click(screen.getByRole('button', { name: 'Read PDF' }));
   await waitFor(() => expect(mockSetAvailability).toHaveBeenCalledWith(7, true));
   expect(cached(client)).toBe(true);
-  expect(latest.map((skill) => skill.name)).toEqual(['pdf']);
+  expect(latest).toMatchObject([{ id: 7, name: 'pdf' }]);
   await waitFor(() => expect(mockToast).toHaveBeenCalledWith({ message: 'com_skill_recommended_enabled:Read PDF', severity: 'success' }));
   expect(invalidate).toHaveBeenCalledWith(SELECTABLE_SKILLS_KEY);
   expect(invalidate).toHaveBeenCalledWith(['skill-center']);

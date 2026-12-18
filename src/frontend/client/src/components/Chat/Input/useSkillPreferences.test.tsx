@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { render, waitFor } from '@testing-library/react';
+import { act, render, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { SelectableSkill } from '~/api/linsight';
 import type { TaskModeSkill } from '~/store/linsight';
@@ -17,9 +17,11 @@ const report = { id: 2, name: 'report', display_name: 'Report', description: '' 
 const hidden = { id: 3, name: 'hidden', display_name: 'Hidden', description: '', recommended: true, enabled: false };
 
 let latest: TaskModeSkill[] = [];
+let choose: (items: TaskModeSkill[]) => void;
 function Owner() {
   const state = useState<TaskModeSkill[]>([]);
   latest = state[0];
+  choose = state[1];
   useSkillPreferences(true, state);
   return null;
 }
@@ -61,4 +63,16 @@ test('a skill that becomes a default mid-session is preselected on the next cata
   await waitFor(() => expect(stored()).toEqual([]));
   client.setQueryData(SELECTABLE_SKILLS_KEY, [brief, { ...report, default_checked: true }]);
   await waitFor(() => expect(names()).toEqual(['report']));
+});
+
+test('restores the selected ID when different display names share a directory', async () => {
+  const other = { ...brief, id: 9, display_name: 'Other brief', default_checked: true };
+  mockRows = [brief, other];
+  const first = mount();
+  await waitFor(() => expect(latest[0]?.id).toBe(9));
+  act(() => choose([brief]));
+  await waitFor(() => expect(stored()).toEqual(['brief:1']));
+  first.view.unmount();
+  mount();
+  await waitFor(() => expect(latest).toMatchObject([{ id: 1, display_name: 'Brief' }]));
 });

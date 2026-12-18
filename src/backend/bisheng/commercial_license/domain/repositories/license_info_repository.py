@@ -4,11 +4,17 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from bisheng.commercial_license.domain.models.license_info import LicenseInfo
+from bisheng.core.database import get_sync_db_session
 
 
 class LicenseInfoRepository:
     def __init__(self, session: AsyncSession):
         self.session = session
+
+    @staticmethod
+    def get_gateway_snapshot() -> LicenseInfo | None:
+        with get_sync_db_session() as session:
+            return session.get(LicenseInfo, "gateway")
 
     async def get_all(self) -> list[LicenseInfo]:
         result = await self.session.exec(select(LicenseInfo))

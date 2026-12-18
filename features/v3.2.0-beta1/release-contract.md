@@ -32,6 +32,7 @@
 | 助手自动优化模型的配置兼容入口 | F004-assistant-runtime-skills | 保留 assistant_llm.auto_llm 原存储，仅移动界面；退休旧列表 slot 的兼容处理见 design 决策 2 |
 | 技能实体、技能包和个人技能所有权 | 现有 Linsight 技能模块（本项只引用） | 本项保存/校验技能引用，不承担技能创建、更新和删除 |
 | 会话访问权限、模型可见范围、知识权限 | 各现有业务 Owner / permission.application | 本项经公开应用协议调用，不改统一权限底座 |
+| DSH 个人积分账本索引与恢复 | F008-dsh-quota-recovery | [技术设计](008-dsh-quota-recovery/design.md)，沿用现有身份、可见性和权限。 |
 
 ## 表 2：跨 Feature 不变量（INV-N）
 
@@ -61,6 +62,7 @@
 | F004-assistant-runtime-skills | Linsight agent_factory、WorkspaceBackend、context_budget、技能存储 | 复用底座能力，助手能力边界另行设计 |
 | F004-assistant-runtime-skills | 工作台 direct_attachments、模型候选及配置 | 统一附件处理/模型来源，不复制独立清单 |
 | F004-assistant-runtime-skills | chat_session / permission.application / MinIO | 会话鉴权、分布式文件持久化及清理 |
+| F008-dsh-quota-recovery | DSH 用量投影、Redis ≥7、既有个人额度规则 | 发布前完成 SQL 字段迁移与离线索引回填校验。 |
 
 ## 已分配模块编码（MMMEE）
 
@@ -90,5 +92,6 @@
 | 2026-12-15 | 合并助手 PRD 1–4 实现与最新 beta1；保留审批、脚本时限及技能权限修复，完整 Feature slug 区分并行分配的 F004 | 助手 / 审批 / F005；验收限制见助手 validation/progress-20261215.md |
 | 2026-12-17 | 登记 F006 工具与技能使用方式与按需加载（规格待确认） | F006 / 3.1 F005 / capability-center |
 | 2026-12-18 | 登记 F007 工作台首页推荐案例可配置（问题修复，非产品需求：原案例文案写死且固定展示） | F007 / 工作台日常配置 |
+| 2026-12-18 | 登记 F008 DSH 额度并发热修与按用户恢复 | F008 / DSH 积分与用量投影 |
 
 F004 实现与验证：[技术设计](004-assistant-runtime-skills/design.md)、[任务](004-assistant-runtime-skills/tasks.md)。真实验收在用户指定 109 独立部署进行，其它 Feature 数据和自检保护边界不变。
