@@ -148,6 +148,7 @@ resolver/F048 roster 故障必须传播，绝不能伪造成空审批人集合�
 | `approval/domain/services/approval_notification_service.py` | 站内信统一封装 | `notify_user()` / `notify_users()` / `notify_admins()` |
 | `approval/domain/ports/scenario_policy.py` | F047 决定交付场景的版本化 submission command/result、决定前 policy context 和 caller-owned submission port；submission 与 Center 终态决定都已接入 policy | `ApprovalScenarioPolicy`、`ApprovalSubmissionPort` |
 | `approval/domain/ports/decision_subscriber.py` | F047 版本化终态决定事件、业务 subscriber 协议及 permanent/retryable 消费失败契约；已接 registry 与 delivery service | `ApprovalDecisionEvent`、`ApprovalDecisionSubscriber`、`ApprovalDecisionPermanentError`、`ApprovalDecisionRetryableError` |
+| `approval/dependencies.py` | 为业务模块提供审批决定与状态读取依赖 | `get_approval_decision_application_service()`、`get_approval_status_read_port()` |
 | `approval/domain/ports/approval_status_reader.py` + `approval/domain/services/approval_status_read_service.py` | 只向业务域批量暴露不可变 `instance_id/status`，显式 tenant ContextVar 校验；不暴露 payload、任务或 Approval ORM | `ApprovalStatusReadPort`、`ApprovalStatusSnapshot`、`ApprovalStatusReadService.get_statuses()` |
 | `approval/domain/models/approval_decision_outbox.py` | F047 决定交付模型；Center 已在 F045/F046 终态 UoW 写唯一事件，delivery service 按 lease/token 投递 | `ApprovalDecisionOutboxStatus`、`ApprovalDecisionFailureKind` |
 | `approval/domain/repositories/approval_decision_outbox_repository.py` | caller-owned 决定事件 claim/ack/retry/fail 原语；新决定用 tenant+event_id 条件更新定向 claim，恢复可 claim oldest；强制 tenant ContextVar 一致，MySQL 用 skip-locked、DM8 用 portable row lock、全方言以 claim token + 条件更新兜底 | `claim_by_id()`、`claim_next()`、`mark_delivered()`、`mark_retryable_failure()`、`mark_permanent_failure()`、`list_recoverable()` |
@@ -430,7 +431,8 @@ PUT    /knowledge/space/admin/file-change-configuration       # 当前租户 pol
 GET    /knowledge/space/{space_id}/file-changes/uploads
 GET    /knowledge/space/{space_id}/file-changes/{request_id}
 GET    /knowledge/space/{space_id}/file-changes/{request_id}/preview
-POST   /knowledge/space/{space_id}/file-changes/{request_id}/decision  # approve/reject，委托 F025 instance 决策
+POST   /knowledge/space/{space_id}/file-changes/{request_id}/decision  # 上传和回收站恢复共用，委托 F025 决策
+GET    /knowledge/space/{space_id}/recycle_bin  # 仅向非申请人的当前审核人返回待审恢复申请的 restore_approval_request_id
 POST   /knowledge/space/{space_id}/file-changes/{request_id}/retry-ingest
 DELETE /knowledge/space/{space_id}/file-changes/{request_id}
 POST   /knowledge/space/{space_id}/file-changes/batch-approve

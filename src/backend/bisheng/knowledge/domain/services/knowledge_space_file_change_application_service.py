@@ -396,13 +396,13 @@ class KnowledgeSpaceFileChangeApplicationService:
             update_time=request.update_time,
         )
 
-    async def decide_upload(self, *, space_id: int, request_id: int, action: str, comment: str | None, viewer):
+    async def decide_file_change(self, *, space_id: int, request_id: int, action: str, comment: str | None, viewer):
         view, can_approve = await self._require_visible(
             tenant_id=self._tenant_id(viewer), space_id=space_id, request_id=request_id, viewer=viewer
         )
         statuses = await self._approval_statuses(tenant_id=self._tenant_id(viewer), views=(view,))
         if (
-            view.request.action != KnowledgeSpaceFileChangeAction.UPLOAD
+            view.request.action not in {KnowledgeSpaceFileChangeAction.UPLOAD, KnowledgeSpaceFileChangeAction.RESTORE}
             or not can_approve
             or statuses.get(self._instance_id(view)) != "pending"
             or action not in {"approve", "reject"}

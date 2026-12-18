@@ -20,6 +20,8 @@ import { useConfirm, useToastContext } from "~/Providers";
 import { extractApiErrorMessage } from "~/utils/apiStatusError";
 import { formatBytes } from "~/utils/files";
 import { cn } from "~/utils";
+import { useFileChangeApproval } from "../hooks/useFileChangeApproval";
+import { FileChangeApprovalDetail } from "./FileChangeApprovalDetail";
 import { LoadMore } from "./LoadMore";
 
 interface KnowledgeRecycleBinProps {
@@ -83,11 +85,12 @@ interface RecycleRowProps {
     checked: boolean;
     busy: boolean;
     onSelect: (item: RecycleItem, checked: boolean) => void;
+    onReview: (requestId: number) => void;
     onRestore: (item: RecycleItem) => void;
     onPurge: (item: RecycleItem) => void;
 }
 
-function RecycleRow({ item, now, checked, busy, onSelect, onRestore, onPurge }: RecycleRowProps) {
+function RecycleRow({ item, now, checked, busy, onSelect, onReview, onRestore, onPurge }: RecycleRowProps) {
     const localize = useLocalize();
     const remaining = daysRemaining(item.expire_time, now);
     const expired = item.status === "trashed" && !item.can_restore && remaining === 0;
@@ -99,6 +102,7 @@ function RecycleRow({ item, now, checked, busy, onSelect, onRestore, onPurge }: 
             : undefined;
     const rowHint = restoreBlock ?? errorLabel;
     const locked = lockedStatuses.has(item.status);
+    const reviewId = item.status === "restore_pending" ? item.restore_approval_request_id : undefined;
     const FileIcon = item.file_type === 0 ? FolderIcon : Outlined.File;
     return (
         <TableRow data-state={checked ? "selected" : undefined} className="border-border-base hover:bg-fill-1">
@@ -148,7 +152,11 @@ function RecycleRow({ item, now, checked, busy, onSelect, onRestore, onPurge }: 
                 {remaining === undefined ? "—" : localize("com_knowledge.recycle.days_left", { count: remaining })}
             </TableCell>
             <TableCell className="px-2 py-2 text-right">
-                {locked || (!item.can_restore && !item.can_purge) ? (
+                {reviewId != null ? (
+                    <Button size="small" color="primary" variant="text" disabled={busy} onClick={() => onReview(reviewId)}>
+                        {localize("com_knowledge.file_change_pending_approver")}
+                    </Button>
+                ) : locked || (!item.can_restore && !item.can_purge) ? (
                     <span className="text-caption text-text-3">{localize(statusLabels[item.status])}</span>
                 ) : (
                     <div className="flex flex-wrap justify-end">
@@ -216,6 +224,23 @@ export function KnowledgeRecycleBin({ spaceId, spaceName, onBack, onChanged }: K
             if (finished) onChanged();
         },
     });
+    const approval = useFileChangeApproval({
+        spaceId,
+        loadPendingUploads: false,
+        onFormalFilesRefresh: async () => { await query.refetch(); },
+    });
+
+    async function handleDecision(requestId: number, action: "approve" | "reject") {
+        if (approval.deciding || approval.detail?.action !== "restore") return;
+        try {
+            await approval.decide({ requestId, action });
+            approval.closeDetail();
+            showToast({ message: localize("com_approval_toast_success"), status: "success" });
+        } catch {
+            showToast({ message: localize("com_approval_toast_failed"), status: "warning" });
+        }
+    }
+
     const items = query.isError ? [] : query.data?.pages.flatMap((page) => page.data) ?? [];
     const latestPage = query.data?.pages.at(-1);
     const serverTime = Date.parse(latestPage?.server_time ?? "");
@@ -462,6 +487,7 @@ export function KnowledgeRecycleBin({ spaceId, spaceName, onBack, onChanged }: K
                                     checked={selected.has(item.resource_id) && canSelect(item)}
                                     busy={busy}
                                     onSelect={handleSelect}
+                                    onReview={approval.openDetail}
                                     onRestore={(row) => void handleMutation("restore", [row.resource_id])}
                                     onPurge={(row) => void handleMutation("purge", [row.resource_id])}
                                 />
@@ -478,6 +504,15 @@ export function KnowledgeRecycleBin({ spaceId, spaceName, onBack, onChanged }: K
                     />
                 )}
             </div>
+            <FileChangeApprovalDetail
+                open={approval.detailRequestId != null}
+                onOpenChange={(open) => { if (!open && !approval.deciding) approval.closeDetail(); }}
+                detail={approval.detail?.action === "restore" ? approval.detail : undefined}
+                loading={approval.detailLoading}
+                approving={approval.deciding}
+                onApprove={(id) => void handleDecision(id, "approve")}
+                onReject={(id) => void handleDecision(id, "reject")}
+            />
         </section>
     );
 }
