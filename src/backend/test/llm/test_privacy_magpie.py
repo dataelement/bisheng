@@ -342,6 +342,7 @@ async def test_provider_exemption_rechecked_in_same_turn(monkeypatch, turn):
 
     monkeypatch.setenv("BISHENG_PRO", "true")
     monkeypatch.setattr(privacy_settings, "get_current_tenant_id", lambda: 1)
+    monkeypatch.setattr(privacy_settings.LicenseInfoRepository, "get_gateway_snapshot", lambda: None)
     trusted = SimpleNamespace(config={privacy_settings.SKIP_SETTING: True})
     external = SimpleNamespace(config={})
 
