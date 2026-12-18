@@ -41,7 +41,7 @@ from bisheng.common.errcode.linsight import (
     LinsightContextOverflowError,
     LinsightTaskExecutionError,
 )
-from bisheng.common.errcode.llm import PrivacyRedactionUnavailableError
+from bisheng.common.errcode.llm import PrivacyRedactionBlockedError, PrivacyRedactionUnavailableError
 
 
 class Behavior(str, enum.Enum):
@@ -560,8 +560,12 @@ def classify_for_event(error: BaseException | str) -> ClassifiedError:
             error_code=LinsightBishengLLMError.Code,
             detail=error,
         )
-    if isinstance(error, PrivacyRedactionUnavailableError):
-        return ClassifiedError(error_type=ErrorType.UNKNOWN.value, error_code=error.code, detail=error.message)
+    if isinstance(error, (PrivacyRedactionUnavailableError, PrivacyRedactionBlockedError)):
+        from bisheng.common.services.failure_context import FailureContextAdapter
+
+        return ClassifiedError(
+            error_type=ErrorType.UNKNOWN.value, error_code=error.code, detail=FailureContextAdapter.safe_detail(error)
+        )
     error_type = label_error(unwrap(error))
     umbrella = LinsightBishengLLMError.Code
     if error_type is ErrorType.UNKNOWN and not _from_model_service(error):

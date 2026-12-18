@@ -17,7 +17,7 @@ from uuid import uuid4
 
 from loguru import logger
 
-from bisheng.common.errcode.llm import PrivacyRedactionUnavailableError
+from bisheng.common.errcode.llm import PrivacyRedactionBlockedError, PrivacyRedactionUnavailableError
 from bisheng.common.schemas.failure import FailureCategory, FailureContext, FailureInfo, FailureReason
 
 _CONTEXT = "_bisheng_failure_context"
@@ -453,6 +453,11 @@ class FailureContextAdapter:
         clean = {key: info[key] for key in ("version", "failure_id", "category", "occurred_at")}
         if isinstance(info.get("service"), str) and _SERVICE.fullmatch(info["service"]):
             clean["service"] = info["service"]
+        kinds = info.get("rule_kinds")
+        if info["category"] == "privacy" and isinstance(kinds, str) and re.fullmatch(
+            r"[A-Z0-9_]{1,27}(?:, [A-Z0-9_]{1,27})*", kinds
+        ):
+            clean["rule_kinds"] = kinds
         if label := _label(info.get("service_name")):
             clean["service_name"] = label
         if isinstance(info.get("operation"), str) and info["operation"] in _OPERATIONS:
@@ -469,8 +474,13 @@ class FailureContextAdapter:
             return None
         chain = list(_chain(exc))
         # Redaction stopped the request before it reached the model provider.
-        if any(isinstance(error, PrivacyRedactionUnavailableError) for error in chain):
-            return None
+        privacy = next(
+            (e for e in chain if isinstance(e, (PrivacyRedactionUnavailableError, PrivacyRedactionBlockedError))), None
+        )
+        if privacy is not None:
+            category, service, service_name, operation = FailureCategory.PRIVACY, None, None, None
+            exc = privacy
+            chain = [privacy]
         for error in chain:
             context = getattr(error, _CONTEXT, None)
             if isinstance(context, FailureContext) and context.info:
@@ -492,6 +502,7 @@ class FailureContextAdapter:
                 "service": service,
                 "service_name": service_name,
                 "operation": operation,
+                "rule_kinds": privacy.kwargs.get("kinds") if isinstance(privacy, PrivacyRedactionBlockedError) else None,
                 "occurred_at": datetime.now(UTC).isoformat(),
             }
         )
@@ -554,6 +565,12 @@ class FailureContextAdapter:
     @classmethod
     def safe_detail(cls, exc: BaseException) -> str:
         info = cls.from_error(exc)
+        if info and info["category"] == "privacy":
+            if info.get("rule_kinds"):
+                return PrivacyRedactionBlockedError.Msg.format(kinds=info["rule_kinds"])
+            if any(isinstance(e, PrivacyRedactionBlockedError) for e in _chain(exc)):
+                return "Privacy rule matched."
+            return PrivacyRedactionUnavailableError.Msg
         if info:
             return f"Service request failed ({info['category']}); reference {info['failure_id']}."
         return f"Request failed; reference {cls.reference(exc)}."
@@ -594,6 +611,8 @@ class FailureContextAdapter:
         text is capped at 500 characters. Stack traces stay in the server logs.
         """
         chain = list(_chain(exc))
+        if any(isinstance(e, (PrivacyRedactionUnavailableError, PrivacyRedactionBlockedError)) for e in chain):
+            return cls.safe_detail(exc)
         parts = []
         for error in (chain[0], chain[-1]) if len(chain) > 1 else chain:
             message = " ".join(str(error).split())

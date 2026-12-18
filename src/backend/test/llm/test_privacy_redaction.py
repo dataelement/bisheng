@@ -540,7 +540,28 @@ async def test_privacy_failure_stops_before_provider_and_keeps_business_code(mon
     assert event.error_code == 10815
     payload = FailureContextAdapter.public_payload({"error_code": event.error_code}, exc=caught.value)
     assert payload["error_code"] == 10815
-    assert "failure_info" not in payload
+    assert payload["failure_info"]["category"] == "privacy"
+    assert payload["failure_info"]["failure_id"]
+    assert payload["detail"] == PrivacyRedactionUnavailableError.Msg
+
+
+def test_blocked_privacy_card_keeps_only_rule_names_and_support_metadata():
+    from bisheng.common.errcode.llm import PrivacyRedactionBlockedError
+    from bisheng.common.services.failure_context import FailureContextAdapter
+    from bisheng.common.services.llm_error_classifier import classify_for_event
+
+    error = PrivacyRedactionBlockedError(kinds="EMAIL, TEAM_2", exception=ValueError("private@example.com"))
+    info = FailureContextAdapter.capture(error, category="model_service", service_name="test-model")
+    event = classify_for_event(error)
+    assert event.error_code == 10816
+    payload = FailureContextAdapter.public_payload({}, exc=error)
+    assert payload["error_code"] == 10816
+    assert info == payload["failure_info"]
+    assert info["category"] == "privacy"
+    assert info["rule_kinds"] == "EMAIL, TEAM_2"
+    assert "service_name" not in info
+    assert "private@example.com" not in str(payload)
+    assert "rule_kinds" not in FailureContextAdapter.validate({**info, "rule_kinds": "private@example.com"})
 
 
 async def test_privacy_audit_display_names_and_search_are_tenant_scoped(monkeypatch):
