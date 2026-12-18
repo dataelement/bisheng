@@ -41,6 +41,6 @@ export function useKnowledgeSpaceAccess(
   const failed = remaining.length > 0 && query.isError;
   const message = unavailable.length
     ? localize('knowledgeAccess.revoked', { names: unavailable.map((item) => item.name).join(', ') })
-    : failed ? localize('knowledgeAccess.failed') : '';
+    : '';
   return { available, message, blocked: checking || failed || unavailable.length > 0 };
 }
