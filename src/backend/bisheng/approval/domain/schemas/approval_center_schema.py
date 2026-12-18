@@ -50,6 +50,6 @@ class ApprovalScenarioPreset(BaseModel):
     handler_key: str
     condition_fields: list[str] = Field(default_factory=list)
     approver_source_types: list[str] = Field(default_factory=list)
-    #: Require an applicant list or an eligible applicant identity for auto-approval.
+    #: Require named apps, named applicants or an eligible applicant identity for auto-approval.
     #: Admin saves (18119), gate matching and exception retries share this rule.
     pass_requires_condition: bool = False

@@ -22,9 +22,9 @@ export interface ApprovalScenarioPreset {
   condition_fields?: string[];
   approver_source_types?: string[];
   /**
-   * A pass (auto-approval) route must name who is exempt: an applicant
-   * account list, or an applicant role other than regular user. The backend
-   * refuses an unconditional pass route with 18119.
+   * A pass (auto-approval) route must limit what or who is exempt: an app
+   * list, an applicant account list, or an applicant role other than regular
+   * user. The backend refuses an unconditional pass route with 18119.
    */
   pass_requires_condition?: boolean;
 }
@@ -36,9 +36,27 @@ export interface ApprovalScenarioItem {
   enabled?: boolean;
 }
 
+export interface PublishAppOption {
+  id: string;
+  name: string;
+  slug: string;
+}
+
+/** Applications a branch condition may name, limited to the managed tenant. */
+export function getApprovalAppOptionsApi(
+  keyword: string, page: number, signal?: AbortSignal,
+): Promise<{ data: PublishAppOption[]; total: number }> {
+  return axios.get('/api/v1/approval/admin/app-options', { params: { keyword, page, limit: 50 }, signal });
+}
+
 export interface ApprovalMatchConfig {
   field?: string;
   value?: string;
+  /** publish_app condition; the backend rewrites the names on save */
+  app_ids?: string[];
+  app_names?: string[];
+  /** all_of: two or more conditions that must all match */
+  conditions?: ApprovalMatchConfig[];
   /** applicant_user condition */
   user_ids?: number[];
   user_names?: string[];

@@ -18,6 +18,7 @@
 | Vibe 可信代码部署与默认环境初始化 | F003-vibe-deployment | 复用既有 app_runtime 环境/交付模型；取消默认 Docker 宿主证明依赖 |
 | 工作台知识库检索设置 | F002-unified-kb-search | agent 检索的默认条数、条数上限、rerank 候选池、标签展示上限（系统配置 `knowledges.agent_search`） |
 | 审批分支「申请人账号」条件、应用发布免审规则 | F004-approval-pass-by-applicant | 审批引擎与应用发布模块本身仍归 v3.0 F025 / F055 |
+| 审批分支「指定应用」条件与多条件组合 | F009-approval-pass-by-app | 扩展 F004 的免审规则 |
 | 知识库 rerank 模型槽位 | F002-unified-kb-search | `knowledge_llm.rerank_model_id`；系统模型设置本身仍归 llm 模块 |
 | 代码执行器脚本时限 | F005-code-execution-timeout | 既有工具分类配置中的 `max_runtime_s` |
 | 工具组与企业技能的使用方式（用户自选 / 默认勾选 / 自动启用） | F006-capability-usage-modes | 取代 3.1 beta2 F005 存在工作台「可用工具」配置里的工具使用方式；授权本身仍归 permission.application |
@@ -56,6 +57,7 @@
 | F002-unified-kb-search | 无（依赖 3.1 的 F004、F028，已发布） | — |
 | F003-vibe-deployment | 既有 F054/F086/F009 | 可信开发者与审批边界沿用确认方案，默认不管理宿主防火墙 |
 | F004-approval-pass-by-applicant | 既有 F025/F055 | 修订 v3.0 INV-34：应用发布可配置免审，但必须指定申请人账号或身份；错误码沿用审批段 181（新增 18121） |
+| F009-approval-pass-by-app | F004-approval-pass-by-applicant、既有 F025/F055 | 再次修订 v3.0 INV-34：免审分支可以只指定应用；错误码沿用 181（新增 18122） |
 | F005-code-execution-timeout | 既有沙箱 F068/F086 | 后端和 Runner 一起交付退出确认协议 |
 | F006-capability-usage-modes | 既有 3.1 beta2 F005、capability-center、tools-skills-authorization | 修订 F005 工具与技能使用方式的存储位置和技能使用方式；保持 INV-ASST-02（助手技能不继承默认/自动启用） |
 | F004-assistant-runtime-skills | 既有助手/工作流执行和发布适配 | 保留调用身份、事件与输出变量 |
@@ -93,5 +95,6 @@
 | 2026-12-17 | 登记 F006 工具与技能使用方式与按需加载（规格待确认） | F006 / 3.1 F005 / capability-center |
 | 2026-12-18 | 登记 F007 工作台首页推荐案例可配置（问题修复，非产品需求：原案例文案写死且固定展示） | F007 / 工作台日常配置 |
 | 2026-12-18 | 登记 F008 DSH 额度并发热修与按用户恢复 | F008 / DSH 积分与用量投影 |
+| 2026-12-18 | 登记 F009；再次修订 v3.0 INV-34（可只按应用免审），分支支持多条件，新增 18122 | F009 / F004 / F025 / F055 |
 
 F004 实现与验证：[技术设计](004-assistant-runtime-skills/design.md)、[任务](004-assistant-runtime-skills/tasks.md)。真实验收在用户指定 109 独立部署进行，其它 Feature 数据和自检保护边界不变。
