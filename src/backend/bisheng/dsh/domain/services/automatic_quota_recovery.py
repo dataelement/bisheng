@@ -10,7 +10,6 @@ from zoneinfo import ZoneInfo
 from loguru import logger
 
 from bisheng.core.context.tenant import get_current_tenant_id
-from bisheng.dsh.domain.schemas.unified_policy import MAX_TOKEN_LIMIT
 from bisheng.dsh.domain.schemas.usage import (
     ToolUsageEvent,
     UsageEvent,
@@ -21,82 +20,46 @@ from bisheng.dsh.infrastructure.quota_redis import QuotaRejected
 from bisheng.dsh.infrastructure.usage_work import with_usage_schedule
 
 
-def _valid_counter(value: str | None) -> bool:
-    return (
-        isinstance(value, str)
-        and 0 < len(value) <= 19
-        and value.isascii()
-        and value.isdecimal()
-        and (value == "0" or value[0] != "0")
-        and int(value) <= MAX_TOKEN_LIMIT
-    )
-
-
 class AutomaticQuotaRecovery:
     def __init__(self, quota, repository_scope, *, billing_timezone: str):
         self.quota, self.repository_scope = quota, repository_scope
         self.billing_timezone = billing_timezone
-        self.script = (Path(__file__).parents[2] / "infrastructure/lua/automatic_recovery.lua").read_text()
+        scripts = Path(__file__).parents[2] / "infrastructure/lua"
+        self.script = (scripts / "automatic_recovery.lua").read_text()
+        self.check_script = (scripts / "quota_health.lua").read_text()
+
+    async def _check(self, base: str, month: str | None, owner: str = ""):
+        return await self.quota.redis.eval(
+            self.check_script,
+            2,
+            base + ":gate",
+            base + ":automatic_recovery",
+            base,
+            month or "",
+            self.quota.topology.run_id or "",
+            owner,
+        )
 
     async def healthy(self, base: str, month: str | None) -> bool:
-        redis = self.quota.redis
-        gate = await redis.hgetall(base + ":gate")
-        if gate and "redis_generation" not in gate:
-            await redis.hsetnx(base + ":gate", "redis_generation", self.quota.topology.run_id)
-        if gate.get("redis_generation", self.quota.topology.run_id) != self.quota.topology.run_id:
-            return False
-        if (
-            gate.get("state") != "READY"
-            or gate.get("policy_revision_schema") != "2"
-            or gate.get("quota_limit_schema") != "shared"
-            or not _valid_counter(gate.get("limit"))
-            or gate.get("write_in_progress") == "1"
-            or gate.get("running_index") != "1"
-            or int(gate.get("running_count", -1)) != await redis.zcard(base + ":running")
-        ):
-            return False
-        if any(gate.get("limit:" + key[6:]) != gate["limit"] for key in gate if key.startswith("model:")):
-            return False
-        if any(value.startswith("STORAGE_UNCERTAIN:") for value in await redis.smembers(base + ":blocks")):
-            return False
-        months = {key[6:] for key in gate if key.startswith("month:")}
-        if month:
-            months.add(month)
-        for value in months:
-            totals, models, tools = await asyncio.gather(
-                redis.hgetall(base + ":month:" + value),
-                redis.hgetall(base + ":models:" + value),
-                redis.hgetall(base + ":tools:" + value),
-            )
-            if not totals or not models or totals.get("epoch") != gate.get("epoch"):
-                return False
-            if (
-                not _valid_counter(totals.get("used"))
-                or any(not _valid_counter(val) for key, val in models.items() if key != "_initialized")
-                or any(not _valid_counter(val) for key, val in tools.items() if key != "_initialized")
-            ):
-                return False
-            model_sum = sum(int(v) for k, v in models.items() if k != "_initialized")
-            tool_sum = sum(int(v) for k, v in tools.items() if k != "_initialized")
-            if model_sum + tool_sum != int(totals.get("used", -1)):
-                return False
-            if any(key[6:] not in models for key in gate if key.startswith("model:")):
-                return False
-        return True
+        return (await self._check(base, month))[0] == "READY"
 
     async def ensure(self, tenant_id: int, user_id: int, month: str | None = None):
         if tenant_id != get_current_tenant_id() or min(tenant_id, user_id) < 1:
             raise ValueError("Recovery requires the trusted tenant/user scope")
         redis = self.quota.redis
         base = f"{self.quota.prefix}:{{{tenant_id}:{user_id}}}"
-        async with self.quota.topology.lock:
-            await self.quota.topology.check()
-        if await self.healthy(base, month):
-            return
         owner = uuid4().hex
         lease = base + ":automatic_recovery"
-        if not await redis.set(lease, owner, nx=True, px=30000):
-            raise QuotaRejected("recovery_in_progress")
+        async with self.quota.topology.lock:
+            await self.quota.topology.check()
+            state = await self._check(base, month, owner)
+        if state[0] == "READY":
+            return
+        if state[0] != "RECOVER":
+            raise QuotaRejected(state[1])
+        logger.bind(tenant_id=tenant_id, user_id=user_id, recovery_reason=state[1]).warning(
+            "DSH quota ledger needs recovery"
+        )
 
         async def apply(command, keys=(), arguments=()):
             script = self.script
@@ -108,10 +71,6 @@ class AutomaticQuotaRecovery:
                 raise QuotaRejected(result[1])
 
         try:
-            # Another process may have completed recovery before this lease was acquired.
-            if await self.healthy(base, month):
-                return
-            await apply("begin")
             snapshot = await asyncio.to_thread(self._snapshot, user_id)
             await apply("renew")
             events, policy, operations = snapshot

@@ -1,9 +1,11 @@
 """Dedicated Redis ledger; no ordinary cache, TTL, reservation, or automatic replay."""
 
+import asyncio
 import hashlib
 import json
 from datetime import UTC
 from pathlib import Path
+from time import monotonic
 
 from loguru import logger
 from redis.asyncio import ConnectionPool, Redis
@@ -47,8 +49,18 @@ class QuotaRedis:
         self.backlog_high_watermark, self.backlog_stop_seconds = backlog_high_watermark, backlog_stop_seconds
 
     async def prepare(self, tenant_id, user_id, month=None):
-        if self.recovery is not None:
-            await self.recovery.ensure(tenant_id, user_id, month)
+        if self.recovery is None:
+            return
+        deadline = monotonic() + 1
+        while True:
+            try:
+                await self.recovery.ensure(tenant_id, user_id, month)
+                return
+            except QuotaRejected as error:
+                remaining = deadline - monotonic()
+                if error.reason != "recovery_in_progress" or remaining <= 0:
+                    raise
+                await asyncio.sleep(min(0.05, remaining))
 
     async def ledger_epoch(self, tenant_id, user_id):
         if not getattr(self.topology, "automatic", False):
@@ -88,8 +100,6 @@ class QuotaRedis:
         ]
 
     async def _execute(self, script: str, event: UsageEvent, args: list[str]):
-        if script == "admit.lua":
-            await self.prepare(event.tenant_id, event.user_id, event.usage_month)
         async with self.topology.lock:
             try:
                 await self.topology.check()
@@ -146,8 +156,8 @@ class QuotaRedis:
             type(monthly_token_limit) is not int or not 0 <= monthly_token_limit <= 9223372036854775807
         ):
             raise ValueError("Effective monthly token limit must be a nonnegative int64")
+        await self.prepare(event.tenant_id, event.user_id, event.usage_month)
         if monthly_token_limit is not None and getattr(self.topology, "automatic", False):
-            await self.prepare(event.tenant_id, event.user_id, event.usage_month)
             event = event.model_copy(update={"quota_epoch": await self.ledger_epoch(event.tenant_id, event.user_id)})
         return await self._execute(
             "admit.lua",
