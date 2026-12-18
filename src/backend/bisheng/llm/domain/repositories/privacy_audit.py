@@ -41,10 +41,10 @@ async def _display_rows(session, tenant_id, rows):
         for app in (Assistant, Flow):
             query = select(app.id, app.name).where(app.tenant_id == tenant_id, app.id.in_(app_ids))
             apps.update((await session.exec(query)).all())
-    query = select(LLMModel.id, LLMModel.name, LLMModel.model_name).where(
+    query = select(LLMModel.id, LLMModel.model_name).where(
         LLMModel.id.in_(model_ids), LLMModel.tenant_id.in_({tenant_id, DEFAULT_TENANT_ID})
     )
-    models = {key: (name or "").strip() or fallback for key, name, fallback in (await session.exec(query)).all()}
+    models = dict((await session.exec(query)).all())
     return [
         {
             **row.model_dump(),

@@ -625,19 +625,26 @@ async def get_privacy_audit(
         raise LLMSystemConfigForbiddenError()
     tenant_id = current_model_default_tenant()
     scope = await AuditDeptScopeService.resolve(login_user, tenant_id)
-    return resp_200(
-        data=await list_privacy_audit(
-            tenant_id,
-            scope=scope,
-            offset=offset,
-            limit=limit,
-            days=days,
-            action=action,
-            scene=scene,
-            user_id=user_id,
-            keyword=keyword,
-            chat_id=chat_id,
-            start=start,
-            end=end,
-        )
+    report = await list_privacy_audit(
+        tenant_id,
+        scope=scope,
+        offset=offset,
+        limit=limit,
+        days=days,
+        action=action,
+        scene=scene,
+        user_id=user_id,
+        keyword=keyword,
+        chat_id=chat_id,
+        start=start,
+        end=end,
     )
+    if report["items"]:
+        from bisheng.dsh.domain.services.model_display import read_display_names
+
+        names = await read_display_names()
+        for item in report["items"]:
+            # Only label models resolved by the tenant-scoped audit query.
+            if item["model_name"] is not None:
+                item["model_name"] = names.get(str(item["model_id"]), item["model_name"])
+    return resp_200(data=report)
