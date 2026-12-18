@@ -5056,14 +5056,14 @@
       ],
       "est_seconds": 3,
       "ops_key": null,
-      "fix_hint": "到「系统 → 系统配置」的 information_conf 里填写频道订阅服务地址（base_url）和 API key（api_key）。服务拒绝 API key 时，核对 api_key。连不上时，请运维确认后端服务能访问该地址。",
+      "fix_hint": "到「系统 → 系统配置」的 information_conf 里填写频道订阅服务地址（base_url）和 API key（api_key）。服务拒绝 API key 时，核对 api_key。连不上时，请运维确认后端服务能访问该地址。需要经过代理时，按服务地址协议配置后端进程的 HTTP_PROXY 或 HTTPS_PROXY，并检查 NO_PROXY 是否匹配该地址。",
       "check": "conf = settings.get_intelligence_center_conf()，要求 conf.is_configured()（base_url 和 api_key 都非空）；再用 get_bisheng_information_client() 调 list_information_sources(BusinessType.WEBSITE, page=1, page_size=1)，无异常即通过；BishengInformationUnAuthorizedError 判为 key 错误，连接异常判为网络不通。前置条件：频道功能对用户开放。",
       "writes": "",
       "reason": "",
       "code_refs": [
         "src/backend/bisheng/core/config/settings.py:915-932",
         "src/backend/bisheng/common/services/config_service.py:543-551",
-        "src/backend/bisheng/core/external/bisheng_information_client/bisheng_information_manager.py:4-9",
+        "src/backend/bisheng/core/external/bisheng_information_client/bisheng_information_manager.py:4-10",
         "src/backend/bisheng/core/external/bisheng_information_client/client.py:70-74",
         "src/backend/bisheng/core/external/bisheng_information_client/client.py:216-232"
       ]
