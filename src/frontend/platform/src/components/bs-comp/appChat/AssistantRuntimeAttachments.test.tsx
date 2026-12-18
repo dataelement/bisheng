@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { getAssistantRuntimeFile, getAssistantRuntimeFileContent } from '@/controllers/API/assistantRuntime';
+import { checkSassUrl } from '@/components/bs-comp/preview/previewUrl';
 import { AssistantRuntimeAttachments } from './AssistantRuntimeAttachments';
 
 vi.mock('@/controllers/API/assistantRuntime', () => ({ getAssistantRuntimeFile: vi.fn(), getAssistantRuntimeFileContent: vi.fn() }));
@@ -75,30 +76,13 @@ it('uses the knowledge toolbar to zoom, reauthorize downloads and close without 
     click.mockRestore();
 });
 
-it('localizes the PPTX preview state and requests content only on download', async () => {
-    const presentation = { ...file, name: 'slides.pptx' };
-    vi.mocked(getAssistantRuntimeFile).mockResolvedValue({
-        file_id: 'file-1', file_name: presentation.name, file_url: file.url, content_hash: 'current',
-    });
-    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
-    render(<AssistantRuntimeAttachments files={[presentation]} />);
-    fireEvent.click(screen.getByText(presentation.name));
-    expect(await screen.findByText('shared:knowledge.preview.unsupported')).toBeInTheDocument();
-    expect(getAssistantRuntimeFileContent).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'shared:app_chat.attachment_download_original' }));
-    await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
-    expect(getAssistantRuntimeFileContent).toHaveBeenCalledWith('file-1', expect.any(AbortSignal));
-    expect(click.mock.instances[0]).toMatchObject({ href: objectUrl, download: presentation.name });
-    click.mockRestore();
-});
-
-it('downloads an uploaded presentation on the primary click without opening a dialog', async () => {
+it('downloads a presentation on the primary click without opening a dialog', async () => {
     const presentation = { ...file, name: 'upload.pptx' };
     vi.mocked(getAssistantRuntimeFile).mockResolvedValue({
         file_id: presentation.id, file_name: presentation.name, file_url: presentation.url,
     });
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
-    render(<AssistantRuntimeAttachments files={[presentation]} userUpload />);
+    render(<AssistantRuntimeAttachments files={[presentation]} />);
     fireEvent.click(screen.getByRole('button', { name: /attachment_download_original/ }));
     await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
     expect(click.mock.instances[0]).toMatchObject({ href: objectUrl, download: presentation.name });
@@ -106,8 +90,12 @@ it('downloads an uploaded presentation on the primary click without opening a di
     click.mockRestore();
 });
 
-it('opens supported uploads in the preview', async () => {
-    render(<AssistantRuntimeAttachments files={[file]} userUpload />);
+it('previews a workflow file from its storage link', async () => {
+    const stored = { name: file.name, url: 'http://storage.internal:9000/tmp-dir/report.txt?sig=1', raw: {} };
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(content)));
+    render(<AssistantRuntimeAttachments files={[stored]} />);
     fireEvent.click(screen.getByRole('button', { name: /file_preview/ }));
     expect(await screen.findByText(content)).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledWith(checkSassUrl(stored.url), expect.anything());
+    expect(getAssistantRuntimeFile).not.toHaveBeenCalled();
 });
