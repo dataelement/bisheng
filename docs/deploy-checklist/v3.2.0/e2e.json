@@ -7682,7 +7682,7 @@
       "id": "APP-008",
       "domain": "应用构建与发布",
       "module": "技能中心/工具",
-      "feature": "第三方 key 型预置工具配置（天眼查/Bing/Firecrawl/Jina/SiliconFlow/钉钉/飞书/企业微信/邮件）",
+      "feature": "第三方 key 型预置工具配置（天眼查/Firecrawl/Jina/SiliconFlow/钉钉/飞书/企业微信/邮件）",
       "level": "可选",
       "condition": "客户启用对应工具时；需外网或对应服务可达",
       "layer": "配置完备",
