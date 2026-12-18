@@ -153,17 +153,29 @@ class JsonFieldMasker:
                 elif isinstance(value, dict):
                     # If the value is a dictionary, recursive processing
                     result[key] = self.mask_json(value)
+                elif isinstance(value, list):
+                    # A sensitive field can hold a list of values or objects;
+                    # mask each entry instead of stringifying the whole list.
+                    result[key] = [
+                        mask_func(item) if isinstance(item, str) else self._mask_nested(item) for item in value
+                    ]
                 else:
                     # Desensitization after conversion of other types to strings
                     result[key] = mask_func(str(value))
-            elif isinstance(value, dict):
-                # Insensitive fields, recursive processing of nested dictionaries
-                result[key] = self.mask_json(value)
             else:
-                # Non-sensitive fields, leave as is
-                result[key] = value
+                # Insensitive fields, recursive processing of nested
+                # dictionaries and lists (a list of provider objects can
+                # still carry sensitive fields inside each entry).
+                result[key] = self._mask_nested(value)
 
         return result
+
+    def _mask_nested(self, value):
+        if isinstance(value, dict):
+            return self.mask_json(value)
+        if isinstance(value, list):
+            return [self._mask_nested(item) for item in value]
+        return value
 
     def update_json_with_masked(self, original: dict, masked: dict) -> dict:
         """
@@ -200,22 +212,46 @@ class JsonFieldMasker:
                     elif isinstance(masked_value, dict) and isinstance(original_value, dict):
                         # Nested dictionaries, recursive processing
                         result[key] = self.update_json_with_masked(original_value, masked_value)
+                    elif (
+                        isinstance(masked_value, list)
+                        and isinstance(original_value, list)
+                        and len(masked_value) == len(original_value)
+                    ):
+                        result[key] = [
+                            original_item
+                            if isinstance(masked_item, str)
+                            and isinstance(original_item, str)
+                            and self.is_masked_value(masked_item, key)
+                            else self._update_nested(original_item, masked_item)
+                            for original_item, masked_item in zip(original_value, masked_value, strict=True)
+                        ]
                     else:
                         # Type mismatch, keep original value
                         result[key] = original_value
                 else:
-                    # Non-Sensitive Fields
-                    if isinstance(masked_value, dict) and isinstance(original_value, dict):
-                        # Nested dictionaries, recursive processing
-                        result[key] = self.update_json_with_masked(original_value, masked_value)
-                    else:
-                        # Non-nested fields, update directly
-                        result[key] = masked_value
+                    # Non-Sensitive Fields: nested dictionaries and lists of
+                    # objects merge entry by entry so masked secrets inside
+                    # them do not overwrite the stored values.
+                    result[key] = self._update_nested(original_value, masked_value)
             else:
                 # Keys that are not in the original data, add them directly
                 result[key] = masked_value
 
         return result
+
+    def _update_nested(self, original_value, masked_value):
+        if isinstance(masked_value, dict) and isinstance(original_value, dict):
+            return self.update_json_with_masked(original_value, masked_value)
+        if (
+            isinstance(masked_value, list)
+            and isinstance(original_value, list)
+            and len(masked_value) == len(original_value)
+        ):
+            return [
+                self._update_nested(original_item, masked_item)
+                for original_item, masked_item in zip(original_value, masked_value, strict=True)
+            ]
+        return masked_value
 
     def safe_update_json(self, original_json: str, masked_json: str) -> str:
         """
