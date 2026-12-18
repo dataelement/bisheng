@@ -1,7 +1,9 @@
 """Runtime payloads bind immutable code/dependencies and never publish host ports."""
 
 from pathlib import Path
+from types import SimpleNamespace
 
+import httpx
 import pytest
 
 
@@ -120,3 +122,38 @@ def test_probe_unknown_version_is_empty_and_full_image_path_is_preserved(tmp_pat
     assert env["BISHENG_APP_VERSION"] == ""
     assert env["PATH"] == "/custom/bin"
     assert "Cmd" not in payload and "Entrypoint" not in payload
+
+
+def test_startup_uses_configured_path_request_timeout_and_deadline(tmp_path):
+    from runtime_manager.bundle_launch import BundleLauncher
+    from runtime_manager.config import Config
+    from runtime_manager.container_runner import ExecutionError
+
+    config = Config(data_root=tmp_path, probe_timeout_seconds=2, probe_interval_seconds=1)
+    docker = SimpleNamespace(
+        inspect_container=lambda _: {
+            "State": {"Running": True},
+            "NetworkSettings": {"Networks": {config.network: {"IPAddress": "172.20.0.5"}}},
+        },
+        container_logs=lambda *_, **__: "",
+    )
+    op = operation()
+    op["payload"]["health"] = {"path": "/healthz", "timeout": 5, "startup_timeout": 8}
+    clock = SimpleNamespace(value=0)
+
+    def sleep(seconds):
+        clock.value += seconds
+
+    calls = []
+
+    def probe(url, *, timeout):
+        calls.append((url, timeout))
+        sleep(timeout)
+        raise httpx.ReadTimeout("fixture timeout")
+
+    clock.monotonic = lambda: clock.value
+    clock.sleep = sleep
+    with pytest.raises(ExecutionError, match="readiness_timeout"):
+        BundleLauncher(config, docker, clock=clock, http_get=probe).wait_ready(op, "fixture")
+    assert calls == [("http://172.20.0.5:8080/healthz", 5), ("http://172.20.0.5:8080/healthz", 2)]
+    assert clock.value == 8
