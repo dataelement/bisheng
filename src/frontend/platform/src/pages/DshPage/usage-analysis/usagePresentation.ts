@@ -24,12 +24,17 @@ export function formatUsageNumber(value: number, language?: string, digits = 1) 
     return value > 0 && value < step ? '<' + format.format(step) : format.format(value)
 }
 
+const million = 1_000_000
+const billion = 1_000_000_000
+// At two decimal places, 999.995 million rounds up to a whole billion.
+const roundsToBillion = (value: number) => value >= billion - million * 0.005 && value < billion
+
 export function usageScale(value: number, metric: Metric) {
     if (metric === 'rounds') return { divisor: 1, unit: 'unitRound' }
     if (metric === 'tokens') {
-        return value >= 10000
-            ? { divisor: 10000, unit: 'tenThousandToken' }
-            : { divisor: 1, unit: 'unitToken' }
+        if (value >= billion) return { divisor: billion, unit: 'billionToken' }
+        if (value >= million) return { divisor: million, unit: 'millionToken' }
+        return { divisor: 1, unit: 'unitToken' }
     }
     if (value > 0 && value < 60) return { divisor: 1, unit: 'seconds' }
     if (value > 0 && value < 3600) return { divisor: 60, unit: 'minutes' }
@@ -37,11 +42,18 @@ export function usageScale(value: number, metric: Metric) {
 }
 
 export function formatUsageAmount(value: number, metric: Metric, language?: string, perPerson = false) {
+    if (metric === 'tokens' && roundsToBillion(value)) return { amount: '<1', unit: 'billionToken' }
     const { divisor, unit } = usageScale(value, metric)
-    const digits = !perPerson && (unit === 'unitToken' || unit === 'unitRound') ? 0 : 1
+    const digits = metric === 'tokens' && divisor > 1 ? 2 :
+        !perPerson && (unit === 'unitToken' || unit === 'unitRound') ? 0 : 1
     return { amount: formatUsageNumber(value / divisor, language, digits), unit }
 }
 
 export const number = (n: number) => n.toLocaleString('zh-CN', { maximumFractionDigits: 1 })
-export const token = (n: number) => n >= 1000000 ? (n / 1000000).toFixed(2) + 'M' :
-    n >= 1000 ? (n / 1000).toFixed(1) + 'K' : String(n)
+export function token(n: number) {
+    if (n >= billion) return (n / billion).toFixed(2) + 'B'
+    if (roundsToBillion(n)) return '<1B'
+    if (n >= million) return (n / million).toFixed(2) + 'M'
+    if (n >= 999_950) return '<1M'
+    return n >= 1000 ? (n / 1000).toFixed(1) + 'K' : String(n)
+}

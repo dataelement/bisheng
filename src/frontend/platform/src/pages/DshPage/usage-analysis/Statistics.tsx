@@ -255,7 +255,7 @@ export function MetricOverview({ data }: { data: UsageAnalytics }) {
                     }
                   />
                   <YAxis
-                    width={38}
+                    width={title === 'tokens' && scales.tokens.divisor === 1 ? 60 : 38}
                     tickCount={3}
                     domain={[0, 'auto']}
                     allowDecimals={title !== 'rounds'}
