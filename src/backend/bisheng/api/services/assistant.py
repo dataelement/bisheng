@@ -145,8 +145,6 @@ class AssistantService(BaseService, AssistantUtils):
             raise ValueError("only an unchanged ONLINE transition may skip persistence")
         from bisheng.assistant.domain.services.assistant_boundary_service import AssistantBoundaryService
 
-        if knowledge_ids is not None:
-            await authorize_assistant_knowledge_bindings(user_payload, assistant_id, knowledge_ids)
         if flow_ids is not None:
             await AssistantBoundaryService.authorize_flow_bindings(user_payload, flow_ids)
         async with get_async_db_session() as session:
@@ -163,11 +161,17 @@ class AssistantService(BaseService, AssistantUtils):
                 return locked
             old_links = await repository.alist_links(session, assistant_id)
             old_references = cls._extract_references(locked, old_links)
-            selected_knowledge = (
-                knowledge_ids
-                if knowledge_ids is not None
-                else [link.knowledge_id for link in old_links if link.knowledge_id]
-            )
+            saved_knowledge = [link.knowledge_id for link in old_links if link.knowledge_id]
+            selected_knowledge = knowledge_ids if knowledge_ids is not None else saved_knowledge
+            switches_to_creator_knowledge = changes.get("knowledge_auth") is False and locked.knowledge_auth
+            if knowledge_ids is not None or switches_to_creator_knowledge:
+                await authorize_assistant_knowledge_bindings(
+                    user_payload,
+                    assistant_id,
+                    selected_knowledge,
+                    retained_ids=() if switches_to_creator_knowledge else set(saved_knowledge),
+                    session=session,
+                )
             new_name = changes.get("model_name", locked.model_name)
             if new_name != locked.model_name and unresolved_assistant_model_name(new_name):
                 raise ResourceReferenceInvalidError(reason="assistant_model_id_required")
@@ -452,21 +456,7 @@ class AssistantService(BaseService, AssistantUtils):
             for fact in inspected.target_states
             if fact.key.target_type == TargetType.KNOWLEDGE_SPACE and fact.state in {"valid", "deleting"}
         }
-        visible_ids = []
-        for row in KnowledgeDao.get_list_by_ids(sorted(metadata_ids)) if metadata_ids else ():
-            if row.type not in {
-                KnowledgeTypeEnum.NORMAL.value,
-                KnowledgeTypeEnum.QA.value,
-                KnowledgeTypeEnum.SPACE.value,
-            }:
-                continue
-            if await check_business_action(
-                login_user,
-                resource_type="knowledge_space" if row.type == KnowledgeTypeEnum.SPACE.value else "knowledge_library",
-                resource_id=row.id,
-                action="visible",
-            ):
-                visible_ids.append(row.id)
+        visible_ids = await cls._visible_knowledge_ids(login_user, sorted(metadata_ids))
         tool_list, flow_list, knowledge_list = await cls.get_link_info(
             login_user,
             [link["tool_id"] for link in links if link.get("tool_id")],
@@ -713,8 +703,9 @@ class AssistantService(BaseService, AssistantUtils):
             user_id=login_user.user_id, event_type=BaseTelemetryTypeEnum.EDIT_APPLICATION, trace_id=trace_id_var.get()
         )
 
+        visible_ids = await cls._visible_knowledge_ids(login_user, req.knowledge_list)
         tool_list, flow_list, knowledge_list = await cls.get_link_info(
-            login_user, req.tool_list, req.flow_list, req.knowledge_list
+            login_user, req.tool_list, req.flow_list, visible_ids
         )
         if req.knowledge_list is None:
             # None means this write retained its selections. Reading their
@@ -869,6 +860,25 @@ class AssistantService(BaseService, AssistantUtils):
             permission_version=0,
             context_version=context_version,
         )
+
+    @staticmethod
+    async def _visible_knowledge_ids(login_user: UserPayload, knowledge_ids: list[int] | None) -> list[int]:
+        visible_ids = []
+        for row in KnowledgeDao.get_list_by_ids(knowledge_ids) if knowledge_ids else ():
+            if row.type not in {
+                KnowledgeTypeEnum.NORMAL.value,
+                KnowledgeTypeEnum.QA.value,
+                KnowledgeTypeEnum.SPACE.value,
+            }:
+                continue
+            if await check_business_action(
+                login_user,
+                resource_type="knowledge_space" if row.type == KnowledgeTypeEnum.SPACE.value else "knowledge_library",
+                resource_id=row.id,
+                action="visible",
+            ):
+                visible_ids.append(row.id)
+        return visible_ids
 
     @classmethod
     async def get_link_info(

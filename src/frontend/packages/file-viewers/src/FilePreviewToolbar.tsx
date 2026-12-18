@@ -1,4 +1,4 @@
-import { DownloadIcon, ZoomInIcon, ZoomOutIcon } from "lucide-react";
+import { DownloadIcon, XIcon, ZoomInIcon, ZoomOutIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@bisheng/ui";
 import cn from "@bisheng/ui/cn";
@@ -46,6 +46,8 @@ interface FilePreviewToolbarProps {
     onPageChange?: (page: number) => void;
     /** Download */
     onDownload?: () => void;
+    /** Close when this toolbar also serves as the enclosing dialog header. */
+    onClose?: () => void;
     /** Slot: extra actions rendered at the right side (before download button) */
     actions?: React.ReactNode;
 }
@@ -65,6 +67,7 @@ export function FilePreviewToolbar({
     totalPages = 0,
     onPageChange,
     onDownload,
+    onClose,
     actions,
 }: FilePreviewToolbarProps) {
     const { t } = useTranslation("shared");
@@ -104,7 +107,7 @@ export function FilePreviewToolbar({
     return (
         <div className="border-b border-border-base bg-bg-page shrink-0 select-none z-50">
             {/* ===== PC-narrow top row: filename only (PC <768px; hidden on mobile devices) ===== */}
-            {!hideFileName && !isMobileDevice && (
+            {!onClose && !hideFileName && !isMobileDevice && (
                 <div className="flex md:hidden items-center justify-center px-4 py-3 pb-0">
                     <span
                         className="block min-w-0 truncate text-sm font-semibold text-gray-800 text-center"
@@ -142,9 +145,12 @@ export function FilePreviewToolbar({
                     )}
                     {/* Title in main row: PC ≥md only.
                         Mobile devices hide it; PC <md uses the dedicated top row above. */}
-                    {!hideFileName && !isMobileDevice && (
+                    {!hideFileName && (onClose || !isMobileDevice) && (
                         <span
-                            className="hidden md:block min-w-0 flex-1 truncate text-xl font-semibold text-gray-800"
+                            className={cn(
+                                "min-w-0 flex-1 truncate font-semibold",
+                                onClose ? "text-body text-text-1" : "hidden text-xl text-gray-800 md:block",
+                            )}
                             title={fileName}
                         >
                             {fileName}
@@ -161,7 +167,7 @@ export function FilePreviewToolbar({
                                 <ZoomOutIcon className="text-text-2" />
                             </Button>
 
-                            <div className="bg-bg-page border hover:border-blue-500 cursor-pointer transition-colors border-border-base border-solid content-stretch flex items-center justify-between overflow-clip px-[8px] py-[3px] relative rounded-md shrink-0 w-[88px] h-[32px]">
+                            <div className={cn("bg-bg-page border hover:border-blue-500 cursor-pointer transition-colors border-border-base border-solid content-stretch flex items-center justify-between overflow-clip px-[8px] py-[3px] relative rounded-md shrink-0 w-[88px] h-[32px]", onClose && "max-sm:w-14")}>
                                 <div className="content-stretch flex gap-[4px] items-center relative shrink-0">
                                     <p className="font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-text-1 text-[14px] whitespace-nowrap">
                                         {zoomLevel}%
@@ -208,6 +214,12 @@ export function FilePreviewToolbar({
                             onClick={onDownload}
                             variant="outline" className="w-8 h-8 p-2">
                             <DownloadIcon />
+                        </Button>
+                    )}
+                    {onClose && (
+                        <Button aria-label={t("app_chat.close")} onClick={onClose}
+                            variant="ghost" className="w-8 h-8 shrink-0 p-2">
+                            <XIcon />
                         </Button>
                     )}
                 </div>

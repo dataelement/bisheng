@@ -21,3 +21,15 @@ it('keeps the existing zoom bounds', () => {
   view.rerender(<FilePreviewToolbar fileName="report.txt" zoomLevel={500}/>);
   expect((screen.getByRole('button',{name:'app_chat.zoom_in'}) as HTMLButtonElement).disabled).toBe(true);
 });
+
+it('keeps the generated-file title, zoom, download and close on one toolbar row', () => {
+  const onClose = vi.fn();
+  render(<FilePreviewToolbar fileName="report.docx" onDownload={vi.fn()} onClose={onClose} />);
+  const row = screen.getByText('report.docx').closest('[data-slot="file-preview-toolbar"]');
+  expect(row).not.toBeNull();
+  for (const name of ['zoom_in', 'zoom_out', 'download', 'close']) {
+    expect(screen.getByRole('button', { name: `app_chat.${name}` }).closest('[data-slot="file-preview-toolbar"]')).toBe(row);
+  }
+  fireEvent.click(screen.getByRole('button', { name: 'app_chat.close' }));
+  expect(onClose).toHaveBeenCalledOnce();
+});

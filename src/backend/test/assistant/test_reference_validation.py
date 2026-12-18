@@ -1,7 +1,8 @@
 """Saved invalid selections explain failed saves without opening a write path."""
 
+from contextlib import asynccontextmanager
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import HTTPException
@@ -58,7 +59,7 @@ async def test_saved_missing_knowledge_identifies_exact_target(saved_selection):
         "reference_errors": [{"resource_type": "knowledge_space", "target_id": "4402", "state": "invalid_missing"}],
     }
     h.permission.assert_awaited_once_with(h.user, resource_type="assistant", resource_id="assistant-a", action="edit")
-    h.inspect.assert_awaited_once_with(h.user, "assistant-a", purpose="inspect")
+    h.inspect.assert_awaited_once_with(h.user, "assistant-a", session=None, purpose="inspect")
     assert caught.value.__cause__ is h.refusal
 
 
@@ -79,7 +80,7 @@ async def test_valid_binding_uses_original_authorization_without_extra_inspectio
     h = saved_selection
     h.boundary.side_effect = None
     await module.authorize_assistant_knowledge_bindings(h.user, "assistant-a", [4387])
-    h.boundary.assert_awaited_once_with(h.user, [4387])
+    h.boundary.assert_awaited_once_with(h.user, [4387], retained_ids=())
     h.inspect.assert_not_awaited()
     h.permission.assert_not_awaited()
 
@@ -111,14 +112,33 @@ async def test_unknown_new_ids_keep_original_non_disclosing_response(saved_selec
     assert caught.value is h.refusal
 
 
-async def test_failed_assistant_save_never_opens_business_write_session(saved_selection, monkeypatch):
+async def test_failed_assistant_save_does_not_write_and_explains_missing_selection(saved_selection, monkeypatch):
     from bisheng.api.services import assistant as service
 
-    database = Mock(side_effect=AssertionError("must not open a write transaction"))
+    session = SimpleNamespace(commit=AsyncMock())
+
+    @asynccontextmanager
+    async def database():
+        yield session
+
+    row = SimpleNamespace(id="assistant-a", is_delete=False, status=1, model_name="1", knowledge_auth=False)
+    repository = SimpleNamespace(
+        aget=AsyncMock(return_value=row),
+        alist_links=AsyncMock(return_value=[SimpleNamespace(knowledge_id=value) for value in (4387, 4402, 4409)]),
+        asave=AsyncMock(),
+        areplace_links=AsyncMock(),
+    )
     monkeypatch.setattr(service, "get_async_db_session", database)
+    monkeypatch.setattr(service, "AssistantRepository", lambda: repository)
+    monkeypatch.setattr(service.AssistantService, "check_update_permission_async", AsyncMock())
     with pytest.raises(ResourceReferenceInvalidError) as caught:
         await service.AssistantService._persist_assistant_changes(
             "assistant-a", saved_selection.user, changes={"status": 2}, knowledge_ids=[4387, 4402, 4409]
         )
     assert caught.value.kwargs["reference_errors"][0]["target_id"] == "4402"
-    database.assert_not_called()
+    saved_selection.inspect.assert_awaited_once_with(
+        saved_selection.user, "assistant-a", session=session, purpose="inspect"
+    )
+    repository.asave.assert_not_awaited()
+    repository.areplace_links.assert_not_awaited()
+    session.commit.assert_not_awaited()
