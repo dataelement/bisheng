@@ -118,8 +118,12 @@ export function BishengApps() {
                 {/* Wide layouts show this intro beside the page title (AppCenter header);
                     the narrow shell owns the title, so the line stays above the tabs. */}
                 {isMobileLayout ? <AppCenterIntro className="text-body-sm" /> : null}
-                <div className="min-w-0 shrink-0">
+                {/* Tabs yield width to the expanding search and scroll instead of pushing it out.
+                    The refresh feedback shares this toolbar slot: inside the list it either
+                    covered the first row or, with a row of its own, shifted every card. */}
+                <div className={cn('flex min-w-0 items-center gap-2', isMobileLayout ? 'shrink-0' : 'flex-1')}>
                     <AppTypeTabs className="dsh-home-tabs" value={typeFilter} onChange={setTypeFilter} counts={typeCounts} />
+                    {refreshing && <ListRefresh label={localize('com_list_loading')} />}
                 </div>
                 <div className="min-w-0 shrink-0">
                     <AppSearchBar query={searchQuery} onSearch={setSearchQuery} />
@@ -150,7 +154,6 @@ export function BishengApps() {
                                 data-testid="apps-recent-list"
                                 className={cn(appCardGridClassName, 'relative w-full')}
                             >
-                                {refreshing && <ListRefresh label={localize('com_list_loading')} />}
                                 {apps.map((agent, index) => (
                                     <AgentCard
                                         key={agent.id}

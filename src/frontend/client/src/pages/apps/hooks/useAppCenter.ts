@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useRecoilState, useRecoilValue } from "recoil";
 import { NotificationSeverity } from "~/common";
@@ -59,7 +59,7 @@ export function useAppCenter() {
 
   const [, setRecentApps] = useRecoilState(recentAppsState);
   const [searchQuery, setSearchQuery] = useRecoilState(appSearchQueryState);
-  const apps = useRecoilValue(filteredAppsSelector);
+  const searchedApps = useRecoilValue(filteredAppsSelector);
 
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -82,6 +82,17 @@ export function useAppCenter() {
   // Kind filter (F001). A ref feeds fetchApps so switching kinds does not rebuild it.
   const [typeFilter, setTypeFilterState] = useState<AppTypeFilter>("all");
   const typeFilterRef = useRef<AppTypeFilter>("all");
+
+  // Rows for the current kind. The server owns the kind filter, so this is a
+  // no-op once its page has arrived — it only covers the frames between a tab
+  // switch and its response: the previous kind's rows drop immediately, while
+  // rows that also belong to the new kind stay put, so the grid's layout
+  // animation can glide them to their new slots (the knowledge home's category
+  // switch, where the filter is client-side too).
+  const apps = useMemo(() => {
+    const flowType = flowTypeForFilter(typeFilter);
+    return flowType === undefined ? searchedApps : searchedApps.filter((item) => Number(item.flow_type) === flowType);
+  }, [searchedApps, typeFilter]);
 
   /** Fetch apps with recent history */
   const fetchApps = useCallback(

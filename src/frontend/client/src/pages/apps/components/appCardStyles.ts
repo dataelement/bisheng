@@ -1,17 +1,19 @@
 /**
  * App card surface, shared by the app centre, the app square and the app info
  * panel. Geometry follows the knowledge-space cards
- * (`pages/knowledge/home/vnext/KnowledgeHomeCard.module.css`): 24px radius and
- * the fill-1 surface — an app card and a space card sit in the same product and
- * have to read as one family. Padding is 12px, one step tighter than the space
- * card's 16px, so a 36px icon row + a one-line 14px description with 12px
- * margins + a 24px action row fit the 140px card height the design calls for.
+ * (`pages/knowledge/home/vnext/KnowledgeHomeCard.module.css`): 24px radius, the
+ * fill-1 surface and 16px padding — an app card and a space card sit in the same
+ * product and have to read as one family.
+ *
+ * At 140px card height that leaves 16 + 38 (icon row) + 8 + 22 (one-line
+ * description) + 12 + 24 (action row) + 16 = 136px, with the remaining pixels
+ * going to the auto margin that pins the action row to the bottom.
  *
  * Static surface only: the hover state and the 140px card height belong to
  * the card that is clickable, not to the info panel that reuses this.
  */
 export const appCardSurfaceClassName = [
-  'rounded-3xl bg-fill-1 p-3',
+  'rounded-3xl bg-fill-1 p-4',
 ].join(' ');
 
 /**

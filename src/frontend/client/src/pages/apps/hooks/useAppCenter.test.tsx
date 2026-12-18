@@ -121,6 +121,57 @@ it('starts a keyword search in all kinds and keeps it when narrowing by tab', as
   expect(result.current.searchQuery).toBe('  Expe  ');
 });
 
+it('drops the previous kind rows the moment the tab changes', async () => {
+  const { result } = renderHook(() => useAppCenter(), { wrapper: RecoilRoot });
+  await act(async () => { await result.current.fetchApps(); });
+  expect(result.current.apps).toEqual([app]);
+
+  let finish!: (value: { data: { list: AppItem[]; total: number } }) => void;
+  mockList.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  act(() => { result.current.setTypeFilter('workflow'); });
+
+  // A kind switch asks for a different population: the previous kind's cards go
+  // at once and the region loading state carries the wait, so no stale card of
+  // another kind ever sits under the new tab.
+  expect(result.current.apps).toEqual([]);
+  expect(result.current.refreshing).toBe(false);
+  expect(result.current.loading).toBe(true);
+  expect(result.current.hasMore).toBe(false);
+
+  await act(async () => {
+    finish({ data: { list: [{ ...app, id: 'wf-1', name: 'Workflow', flow_type: 10 }], total: 1 } });
+  });
+  expect(result.current.apps.map((item) => item.name)).toEqual(['Workflow']);
+  expect(result.current.loading).toBe(false);
+});
+
+it('keeps the rows the new kind owns so the grid can glide them', async () => {
+  mockList.mockResolvedValueOnce({
+    status_code: 200,
+    data: { list: [app, { ...app, id: 'wf-1', name: 'Workflow', flow_type: 10 }], total: 2 },
+  });
+  const { result } = renderHook(() => useAppCenter(), { wrapper: RecoilRoot });
+  await act(async () => { await result.current.fetchApps(); });
+  expect(result.current.apps.map((item) => item.name)).toEqual(['Assistant', 'Workflow']);
+
+  let finish!: (value: { data: { list: AppItem[]; total: number } }) => void;
+  mockList.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  act(() => { result.current.setTypeFilter('workflow'); });
+
+  // Only the kind being left goes; the row that also belongs to the new kind
+  // stays on screen, so the grid's layout token stays meaningful and the card
+  // glides to its new slot instead of remounting in place.
+  expect(result.current.apps.map((item) => item.name)).toEqual(['Workflow']);
+  expect(result.current.loading).toBe(true);
+  expect(result.current.refreshing).toBe(true);
+
+  await act(async () => {
+    finish({ data: { list: [{ ...app, id: 'wf-2', name: 'More workflow', flow_type: 10 }], total: 1 } });
+  });
+  expect(result.current.apps.map((item) => item.name)).toEqual(['More workflow']);
+  expect(result.current.refreshing).toBe(false);
+});
+
 it('keeps the previous cards during refresh and shows an empty result only after it resolves', async () => {
   const { result } = renderHook(() => useAppCenter(), { wrapper: RecoilRoot });
   expect(result.current.loading).toBe(true);

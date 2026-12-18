@@ -9,6 +9,12 @@ interface AppAvatorProps {
     url?: string;
     className?: string;
     iconClassName?: string;
+    /**
+     * A configured logo keeps the kind icon's slot but not its footprint: 32px
+     * image inside a 38px slot (3px on every side), so the app name stays on the
+     * same baseline across a row of cards whether the app has a logo or not.
+     */
+    logoInset?: boolean;
 }
 
 // One coloured app icon per kind (bisheng-icons ≥0.2.41). The icon IS the tile:
@@ -20,8 +26,26 @@ const FLOW_ICON: Record<number, ComponentType<{ className?: string }>> = {
     35: Colored.VibeApp,
 };
 
-export default function AppAvator({ flowType = '', url = '', className = '', iconClassName = 'size-4' }: AppAvatorProps) {
-    if (url) return <img src={__APP_ENV__.BASE_URL + url} className={cn(`size-6 rounded-sm object-cover`, className)} />
+export default function AppAvator({ flowType = '', url = '', className = '', iconClassName = 'size-4', logoInset = false }: AppAvatorProps) {
+    if (url) {
+        // The logo lives in a box it cannot outgrow: whatever the uploaded image's
+        // natural size is, it is clipped to the slot instead of pushing the title.
+        return (
+            <span
+                className={cn(
+                    'flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-sm',
+                    logoInset && 'p-[3px]',
+                    className,
+                )}
+            >
+                <img
+                    src={__APP_ENV__.BASE_URL + url}
+                    alt=""
+                    className={cn('size-full object-cover', logoInset ? 'rounded-lg' : 'rounded-[inherit]')}
+                />
+            </span>
+        );
+    }
 
     const flow = Number(flowType);
     const FlowIcon = FLOW_ICON[flow];

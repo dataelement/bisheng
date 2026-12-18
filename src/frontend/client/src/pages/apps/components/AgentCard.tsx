@@ -89,6 +89,8 @@ export function AgentCard({
   const primaryActionLabel =
     agent.flow_type === HOSTED_APP_FLOW_TYPE ? localize("com_app_enter_app") : localize("com_app_start_chat");
   const typeLabelKey = appTypeLabelKey(agent.flow_type);
+  // Whitespace-only copy counts as "no description", same as the knowledge card.
+  const description = agent.description?.trim() ?? "";
 
   const handleShare = () => {
     onShare?.({ ...agent, can_share: true });
@@ -146,6 +148,7 @@ export function AgentCard({
       <div className="flex w-full min-w-0 items-center gap-2">
         <AppAvator
           className="size-[38px] shrink-0 rounded-xl"
+          logoInset
           url={agent.logo}
           id={agent.id as any}
           flowType={String(agent.flow_type)}
@@ -244,9 +247,14 @@ export function AgentCard({
         </div>
       </div>
 
-      {/* Description — one line, 8px above and 12px below; longer copy truncates. */}
-      <p className="mt-2 mb-3 truncate text-body text-text-3" title={agent.description || undefined}>
-        {agent.description || localize("com_app_no_description_placeholder")}
+      {/* Description — one line, 8px above and 12px below; longer copy truncates.
+          Colours follow the knowledge-space card: a real description is
+          secondary text, the "no description" placeholder is one step lighter. */}
+      <p
+        className={cn("mt-2 mb-3 truncate text-body", description ? "text-text-3" : "text-text-4")}
+        title={description || undefined}
+      >
+        {description || localize("com_app_no_description_placeholder")}
       </p>
 
       {/* Footer: kind tag bottom-left, actions bottom-right. The row is always
