@@ -345,6 +345,8 @@ class ManagerRouteClient(HmacClient):
             raise InternalRpcError(self.peer, f"non-JSON response: {exc}")
         if self.protocol_version == 2:
             if isinstance(payload, dict) and payload.get("decision") == "transition":
+                if payload.get("phase") != ROUTE_PHASE_STARTING:
+                    return None
                 payload = {"phase": ROUTE_PHASE_STARTING}
                 self.cache.set(key, payload)
                 return {**payload, "cache_hit": False}

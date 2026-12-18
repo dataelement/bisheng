@@ -206,6 +206,7 @@ def _verdict_from(payload: dict[str, Any], *, label: str, request_id: str) -> Ve
         owner_name=payload.get("owner_name"),
         app_state=payload.get("app_state"),
         cache_hit=bool(payload.get("cache_hit")),
+        reason=str(payload.get("reason") or ""),
         obo_expires_at=_optional_number(payload.get("obo_expires_at")),
         ws_max_lifetime_seconds=_optional_number(payload.get("ws_max_lifetime_seconds")),
         preview_session=str(payload["preview_session"]) if payload.get("preview_session") else None,

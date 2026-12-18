@@ -1,5 +1,6 @@
 import logging
-from typing import Dict, Optional, Union, Any, AsyncGenerator, Literal
+from collections.abc import AsyncGenerator
+from typing import Any, Literal, Union
 
 import aiohttp
 from aiohttp import ClientSession, ClientTimeout, TCPConnector
@@ -10,14 +11,22 @@ logger = logging.getLogger(__name__)
 
 class ResponseData(BaseModel):
     status_code: int
-    body: Optional[Union[Dict[str, Any], str, bytes]] = None
-    error: Optional[str] = None
-    headers: Optional[Dict[str, str]] = None
+    body: Union[dict[str, Any], str, bytes] | None = None
+    error: str | None = None
+    headers: dict[str, str] | None = None
 
 
-class AsyncHttpClient(object):
-    def __init__(self, timeout: int = 120, keep_alive: bool = True, limit_per_host: int = 100,
-                 headers: Dict[str, str] = None, loop=None):
+class AsyncHttpClient:
+    def __init__(
+        self,
+        timeout: int = 120,
+        keep_alive: bool = True,
+        limit_per_host: int = 100,
+        headers: dict[str, str] | None = None,
+        loop=None,
+        *,
+        trust_env: bool = False,
+    ):
         """
         Asynchronous HTTP client using aiohttp.
         :param timeout: Timeout in seconds for the requests.
@@ -32,10 +41,11 @@ class AsyncHttpClient(object):
         self.keep_alive = keep_alive
         self.limit_per_host = limit_per_host
         self.loop = loop
-        self._aiohttp_client: Optional[ClientSession] = None
+        self._trust_env = trust_env
+        self._aiohttp_client: ClientSession | None = None
 
     @staticmethod
-    def _get_default_headers() -> Dict[str, str]:
+    def _get_default_headers() -> dict[str, str]:
         return {
             "Accept": "application/json",
             "Content-Type": "application/json",
@@ -55,8 +65,9 @@ class AsyncHttpClient(object):
         if self._aiohttp_client is None:
             timeout = ClientTimeout(total=self.timeout)
             connector = TCPConnector(keepalive_timeout=self.timeout, limit_per_host=self.limit_per_host, loop=loop)
-            self._aiohttp_client = ClientSession(timeout=timeout, connector=connector,
-                                                 headers=self.headers, loop=loop)
+            self._aiohttp_client = ClientSession(
+                timeout=timeout, connector=connector, headers=self.headers, loop=loop, trust_env=self._trust_env
+            )
         return self._aiohttp_client
 
     async def close_aiohttp_client(self) -> None:
@@ -65,16 +76,16 @@ class AsyncHttpClient(object):
             self._aiohttp_client = None
 
     async def _execute_request(
-            self,
-            method: str,
-            url: str,
-            headers: Dict[str, str],
-            params: Optional[Dict[str, Union[str, int]]] = None,
-            body: Optional[Union[Dict[str, Any], str, bytes, Any]] = None,
-            data_type: Literal["json", "text", "binary"] = "json",
-            destroy_session: bool = False,
-            clear_headers: bool = False,
-            **kwargs,
+        self,
+        method: str,
+        url: str,
+        headers: dict[str, str],
+        params: dict[str, Union[str, int]] | None = None,
+        body: Union[dict[str, Any], str, bytes, Any] | None = None,
+        data_type: Literal["json", "text", "binary"] = "json",
+        destroy_session: bool = False,
+        clear_headers: bool = False,
+        **kwargs,
     ) -> ResponseData:
         """
         Execute an HTTP request.
@@ -93,13 +104,13 @@ class AsyncHttpClient(object):
         headers = headers or self.headers
         try:
             async with client.request(
-                    method=method,
-                    url=url,
-                    headers=headers,
-                    params=params,
-                    json=body if isinstance(body, dict) else None,
-                    data=body if isinstance(body, str) or isinstance(body, bytes) else None,
-                    **kwargs,
+                method=method,
+                url=url,
+                headers=headers,
+                params=params,
+                json=body if isinstance(body, dict) else None,
+                data=body if isinstance(body, str) or isinstance(body, bytes) else None,
+                **kwargs,
             ) as http_response:
                 response.status_code = http_response.status
                 response.headers = dict(http_response.headers)
@@ -128,45 +139,122 @@ class AsyncHttpClient(object):
                 self.clear_custom_headers()
         return response
 
-    async def get(self, url: str, params: Optional[Dict[str, Union[str, int]]] = None,
-                  data_type: Literal["json", "text", "binary"] = "json", destroy_session: bool = False,
-                  headers: Dict = None, clear_headers: bool = False, **kwargs) -> ResponseData:
-        return await self._execute_request("GET", url=url, headers=headers, params=params, data_type=data_type,
-                                           destroy_session=destroy_session, clear_headers=clear_headers, **kwargs)
+    async def get(
+        self,
+        url: str,
+        params: dict[str, Union[str, int]] | None = None,
+        data_type: Literal["json", "text", "binary"] = "json",
+        destroy_session: bool = False,
+        headers: dict = None,
+        clear_headers: bool = False,
+        **kwargs,
+    ) -> ResponseData:
+        return await self._execute_request(
+            "GET",
+            url=url,
+            headers=headers,
+            params=params,
+            data_type=data_type,
+            destroy_session=destroy_session,
+            clear_headers=clear_headers,
+            **kwargs,
+        )
 
-    async def post(self, url: str, body: Optional[Union[Dict[str, Any], str, bytes, Any]] = None,
-                   data_type: Literal["json", "text", "binary"] = "json", destroy_session: bool = False,
-                   headers: Dict = None, clear_headers: bool = False, **kwargs) -> ResponseData:
-        return await self._execute_request("POST", url=url, headers=headers, body=body, data_type=data_type,
-                                           destroy_session=destroy_session, clear_headers=clear_headers, **kwargs)
+    async def post(
+        self,
+        url: str,
+        body: Union[dict[str, Any], str, bytes, Any] | None = None,
+        data_type: Literal["json", "text", "binary"] = "json",
+        destroy_session: bool = False,
+        headers: dict = None,
+        clear_headers: bool = False,
+        **kwargs,
+    ) -> ResponseData:
+        return await self._execute_request(
+            "POST",
+            url=url,
+            headers=headers,
+            body=body,
+            data_type=data_type,
+            destroy_session=destroy_session,
+            clear_headers=clear_headers,
+            **kwargs,
+        )
 
-    async def put(self, url: str, body: Optional[Union[Dict[str, Any], str, bytes, Any]] = None,
-                  data_type: Literal["json", "text", "binary"] = "json", destroy_session: bool = False,
-                  headers: Dict = None, clear_headers: bool = False, **kwargs) -> ResponseData:
-        return await self._execute_request("PUT", url=url, headers=headers, body=body, data_type=data_type,
-                                           destroy_session=destroy_session, clear_headers=clear_headers, **kwargs)
+    async def put(
+        self,
+        url: str,
+        body: Union[dict[str, Any], str, bytes, Any] | None = None,
+        data_type: Literal["json", "text", "binary"] = "json",
+        destroy_session: bool = False,
+        headers: dict = None,
+        clear_headers: bool = False,
+        **kwargs,
+    ) -> ResponseData:
+        return await self._execute_request(
+            "PUT",
+            url=url,
+            headers=headers,
+            body=body,
+            data_type=data_type,
+            destroy_session=destroy_session,
+            clear_headers=clear_headers,
+            **kwargs,
+        )
 
-    async def patch(self, url: str, body: Optional[Union[Dict[str, Any], str, bytes, Any]] = None,
-                    data_type: Literal["json", "text", "binary"] = "json", destroy_session: bool = False,
-                    headers: Dict = None, clear_headers: bool = False, **kwargs) -> ResponseData:
-        return await self._execute_request("PATCH", url=url, headers=headers, body=body, data_type=data_type,
-                                           destroy_session=destroy_session, clear_headers=clear_headers, **kwargs)
+    async def patch(
+        self,
+        url: str,
+        body: Union[dict[str, Any], str, bytes, Any] | None = None,
+        data_type: Literal["json", "text", "binary"] = "json",
+        destroy_session: bool = False,
+        headers: dict = None,
+        clear_headers: bool = False,
+        **kwargs,
+    ) -> ResponseData:
+        return await self._execute_request(
+            "PATCH",
+            url=url,
+            headers=headers,
+            body=body,
+            data_type=data_type,
+            destroy_session=destroy_session,
+            clear_headers=clear_headers,
+            **kwargs,
+        )
 
-    async def delete(self, url: str, params: Optional[Dict[str, Union[str, int]]] = None,
-                     data_type: Literal["json", "text", "binary"] = "json", destroy_session: bool = False,
-                     headers: Dict = None, clear_headers: bool = False, **kwargs) -> ResponseData:
-        return await self._execute_request("DELETE", url=url, headers=headers, params=params, data_type=data_type,
-                                           destroy_session=destroy_session, clear_headers=clear_headers, **kwargs)
+    async def delete(
+        self,
+        url: str,
+        params: dict[str, Union[str, int]] | None = None,
+        data_type: Literal["json", "text", "binary"] = "json",
+        destroy_session: bool = False,
+        headers: dict = None,
+        clear_headers: bool = False,
+        **kwargs,
+    ) -> ResponseData:
+        return await self._execute_request(
+            "DELETE",
+            url=url,
+            headers=headers,
+            params=params,
+            data_type=data_type,
+            destroy_session=destroy_session,
+            clear_headers=clear_headers,
+            **kwargs,
+        )
 
     async def stream(
-            self, method: Literal["GET", "POST", "PUT", "PATCH"],
-            url: str,
-            headers: Dict[str, str] = None,
-            params: Optional[Dict[str, Union[str, int]]] = None,
-            body: Optional[Union[Dict[str, Any], str]] = None, chunk_size: int = 1024 * 1024 * 10,
-            destroy_session: bool = False,
-            clear_headers: bool = False,
-            **kwargs
+        self,
+        method: Literal["GET", "POST", "PUT", "PATCH"],
+        url: str,
+        headers: dict[str, str] = None,
+        params: dict[str, Union[str, int]] | None = None,
+        body: Union[dict[str, Any], str] | None = None,
+        chunk_size: int = 1024 * 1024 * 10,
+        destroy_session: bool = False,
+        clear_headers: bool = False,
+        **kwargs,
     ) -> AsyncGenerator[bytes, None]:
         """
         Streaming requests
@@ -174,12 +262,15 @@ class AsyncHttpClient(object):
         client = await self.get_aiohttp_client()
 
         try:
-            async with client.request(method=method,
-                                      url=url,
-                                      headers=headers or self.headers,
-                                      params=params,
-                                      json=body if isinstance(body, dict) else None,
-                                      data=body if isinstance(body, str) else None, **kwargs) as response:
+            async with client.request(
+                method=method,
+                url=url,
+                headers=headers or self.headers,
+                params=params,
+                json=body if isinstance(body, dict) else None,
+                data=body if isinstance(body, str) else None,
+                **kwargs,
+            ) as response:
                 response.raise_for_status()
                 async for chunk in response.content.iter_chunked(chunk_size):
                     yield chunk
