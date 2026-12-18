@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import Markdown from '~/components/Chat/Messages/Content/Markdown';
+import { ClientChatMarkdown } from '~/pages/appChat/components/ClientChatMarkdown';
 import { stripCitationMarkers } from '~/components/Chat/Messages/Content/citationUtils';
 import { stripWorkspacePaths } from '~/components/Linsight/Artifacts/artifactUtils';
 import '~/markdown.css';
@@ -14,7 +14,7 @@ export function AnswerFallback({ answer }: { answer: string }) {
     const content = useMemo(() => stripCitationMarkers(stripWorkspacePaths(answer)), [answer]);
     return (
         <div className="bs-mkdown text-sm leading-6 text-gray-800 [&_p:last-child]:mb-0">
-            <Markdown content={content} isLatestMessage={true} webContent={false} />
+            <ClientChatMarkdown content={content} readOnly={false} />
         </div>
     );
 }
