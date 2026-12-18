@@ -236,9 +236,7 @@ router.include_router(onboarding_router, request_scope=S.IDENTITY)
 router.include_router(selfcheck_router, request_scope=S.IDENTITY)
 router.include_router(sensitive_word_policy_router, request_scope=S.TENANT)
 router.include_router(storage_router, request_scope=S.PUBLIC)
-# Open API management face (features/v3.0.0-beta1/053): service accounts,
-# personal tokens, scope catalogue and skill-pack distribution — session auth,
-# tenant-admin gated inside the endpoints.
+# Open API management requires a session except for public skill-pack downloads.
 router.include_router(open_api_management_router, request_scope=S.TENANT)
 # F054: hosted application state actions, read side and the app-proxy hook.
 router.include_router(app_runtime_router, request_scope=S.TENANT)
