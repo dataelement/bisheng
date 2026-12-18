@@ -7,6 +7,7 @@ from bisheng.sso_sync.domain.constants import DEFAULT_SSO_SYNC_SOURCE
 from bisheng.sso_sync.domain.schemas.payloads import (
     LoginSyncRequest,
     LoginSyncResponse,
+    WorkBuddyLoginRequest,
 )
 from bisheng.sso_sync.domain.services.hmac_auth import verify_hmac
 from bisheng.sso_sync.domain.services.login_sync_service import (
@@ -42,8 +43,22 @@ async def login_sync(
     )
     # Best-effort per-request audit row. ``skip_org_sync_log`` is used when
     # Gateway calls ``gateway_wecom_org_sync`` which flushes a single row.
-    if not payload.skip_org_sync_log:
+    if payload.auto_register and not payload.skip_org_sync_log:
         buffer = OrgSyncLogBuffer()
         buffer.member_updated += 1
         await flush_log(buffer, trigger_type='sso_realtime')
     return resp_200(result)
+
+
+@router.post(
+    '/internal/sso/login-sync/existing',
+    response_model=UnifiedResponseModel[LoginSyncResponse],
+    summary='WorkBuddy login for existing WeCom users only',
+)
+async def login_existing(
+    payload: WorkBuddyLoginRequest,
+    request: Request,
+    _: None = Depends(verify_hmac),
+):
+    # A distinct signed path prevents older servers from ignoring auto_register.
+    return await login_sync(payload, request, _)
