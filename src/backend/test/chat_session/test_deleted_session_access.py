@@ -123,18 +123,21 @@ class ShareLink(BaseModel):
 @pytest.fixture
 async def client(lifecycle, monkeypatch):
     from bisheng.chat_session.application import conversation_persistence
-    from bisheng.chat_session.domain.services.session_read_authorization import require_session_read
+    from bisheng.chat_session.domain.services import session_read_authorization
+    from bisheng.chat_session.domain.services.session_read_authorization import may_know_deleted, require_session_read
 
     # Keep the production read-scope rule; replace only its repository/context boundary.
     monkeypatch.setattr(
         conversation_persistence.ModerationRepository, "session_subject", lambda chat_id: lifecycle.session
     )
     monkeypatch.setattr(conversation_persistence, "get_current_tenant_id", lambda: 1)
+    monkeypatch.setattr(session_read_authorization, "get_current_tenant_id", lambda: 1)
     router = APIRouter()
     namespace = {
         "MessageSessionDao": lifecycle.dao,
         "optional_session_reader": User.get_login_user,
         "require_session_read": require_session_read,
+        "may_know_deleted": may_know_deleted,
         "conversation_read_scope": conversation_persistence.conversation_read_scope,
         "router": router,
         "Depends": Depends,
@@ -244,3 +247,50 @@ async def test_active_history_keeps_its_pagination(lifecycle):
         message_id="30",
         page_size=10,
     )
+
+
+@pytest.mark.parametrize(
+    "owner_id,owner_tenant,share,allowed",
+    [
+        (7, 1, None, True),
+        (8, 1, {"resource_id": "chat-1"}, True),
+        (8, 1, {"resource_id": "chat-1", "meta_data": {"flowId": "app-1"}}, True),
+        (8, 1, None, False),  # no share, or one the header parser found expired
+        (7, 2, None, False),
+        (8, 1, {"resource_id": "chat-2"}, False),
+        (8, 1, {"resource_id": "chat-1", "tenant_id": 2}, False),
+        (8, 1, {"resource_id": "chat-1", "resource_type": "workflow"}, False),
+        (8, 1, {"resource_id": "chat-1", "meta_data": {"flowId": "app-2"}}, False),
+    ],
+)
+async def test_only_owner_or_matching_share_learns_of_a_deletion(
+    client, lifecycle, owner_id, owner_tenant, share, allowed
+):
+    """The caller is user 7 of tenant 1; a refused caller sees what a missing id returns."""
+    lifecycle.session.user_id, lifecycle.session.tenant_id = owner_id, owner_tenant
+    lifecycle.session.is_delete = True
+    lifecycle.session.name = "Secret title"
+    lifecycle.share = ShareLink(**share) if share else None
+
+    async def answers():
+        return [
+            (await client.get("/api/v1/chat/history", params={"chat_id": "chat-1", "flow_id": "app-1"})).json(),
+            (await client.get("/api/v1/chat/info", params={"chat_id": "chat-1"})).json(),
+        ]
+
+    deleted = await answers()
+    if allowed:
+        assert [one["status_code"] for one in deleted] == [13013, 13013]
+        return
+    title = (await client.post("/api/v1/gen_title", json={"conversationId": "chat-1"})).json()
+    lifecycle.session = None
+    assert deleted == await answers()
+    assert title == (await client.post("/api/v1/gen_title", json={"conversationId": "chat-1"})).json()
+
+
+async def test_title_poll_waits_for_a_slow_title(client, lifecycle):
+    rows = [SimpleNamespace(name="", is_delete=False)] * 3 + [SimpleNamespace(name="Slow title", is_delete=False)]
+    lifecycle.dao.async_get_one.side_effect = rows
+    response = await client.post("/api/v1/gen_title", json={"conversationId": "chat-1"})
+    assert response.json()["data"] == {"title": "Slow title"}
+    assert lifecycle.dao.async_get_one.await_count == 4

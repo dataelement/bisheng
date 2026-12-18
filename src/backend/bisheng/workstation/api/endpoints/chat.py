@@ -4,6 +4,7 @@ from typing import Union
 from fastapi import APIRouter, Body, Header, Request
 
 from bisheng.api.v1.schemas import resp_200
+from bisheng.chat_session.domain.services.session_read_authorization import may_know_deleted
 from bisheng.common.errcode.chat import ConversationUnavailableError
 from bisheng.common.errcode.http_error import UnAuthorizedError
 from bisheng.core.context.tenant import bypass_tenant_filter_if
@@ -40,7 +41,9 @@ async def gen_title(conversationId: str = Body(..., embed=True), login_user=Logi
     while waited < deadline_s:
         session = await MessageSessionDao.async_get_one(conversationId)
         if session and session.is_delete:
-            return ConversationUnavailableError.return_resp()
+            if may_know_deleted(session, login_user):
+                return ConversationUnavailableError.return_resp()
+            session = None
         name = session.name if session else None
         if name:
             break
