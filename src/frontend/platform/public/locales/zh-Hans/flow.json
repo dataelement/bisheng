@@ -155,6 +155,7 @@
   "dbType": "数据库类型",
   "dbAddress": "数据库地址",
   "dbName": "数据库名称",
+  "dbSchema": "架构名（Schema）",
   "dbUsername": "数据库用户名",
   "dbPassword": "数据库密码",
   "dbAddressRequired": "数据库地址不可为空",

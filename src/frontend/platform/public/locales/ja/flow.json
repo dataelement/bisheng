@@ -155,6 +155,7 @@
   "dbType": "データベースタイプ",
   "dbAddress": "データベースアドレス",
   "dbName": "データベース名",
+  "dbSchema": "スキーマ",
   "dbUsername": "データベースユーザー名",
   "dbPassword": "データベースパスワード",
   "dbAddressRequired": "データベースアドレスは空にできません",

@@ -13,10 +13,10 @@ export default function SqlConfigItem({ data, onChange, onValidate }) {
     const [values, setValues] = useState(data.value);
     const [errors, setErrors] = useState({});
 
-    const { database_engine, db_address, db_name, db_username, db_password, open } = values;
+    const { database_engine, db_address, db_name, db_username, db_password, db_schema, open } = values;
 
     // 定义可用的数据库选项
-    const DATABASE_OPTIONS = ['MySQL', 'Db2', 'PostgreSQL', 'GaussDB', 'Oracle'];
+    const DATABASE_OPTIONS = ['MySQL', 'Db2', 'PostgreSQL', 'GaussDB', 'Oracle', 'SQLServer'];
 
     // 初始化时设置默认数据库类型
     useEffect(() => {
@@ -125,6 +125,14 @@ export default function SqlConfigItem({ data, onChange, onValidate }) {
                     {/* 数据库名称 */}
                     <Label className="flex items-center bisheng-label mt-4">{t("dbName")}</Label> {/* 数据库名称 */}
                     <Input value={db_name} type="text" onChange={(e) => handleChange("db_name", e.target.value)} className={`mt-2 nodrag ${errors.db_name ? "border-red-500" : ""}`} />
+
+                    {/* 架构名：仅 SQL Server 需要，其它库的表不挂在 schema 下 */}
+                    {database_engine === "SQLServer" && (
+                        <>
+                            <Label className="flex items-center bisheng-label mt-4">{t("dbSchema")}</Label>
+                            <Input value={db_schema ?? ""} type="text" placeholder="dbo" onChange={(e) => handleChange("db_schema", e.target.value)} className="mt-2 nodrag" />
+                        </>
+                    )}
 
                     {/* 数据库用户名 */}
                     <Label className="flex items-center bisheng-label mt-4">{t("dbUsername")}</Label> {/* 数据库用户名 */}
