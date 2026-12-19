@@ -318,6 +318,17 @@ class WorkflowConf(BaseModel):
         ),
     )
 
+    sql_agent_mssql_query: dict[str, str] = Field(
+        default_factory=dict,
+        description=(
+            "Extra pymssql connect parameters merged over the defaults for the workflow agent's "
+            "SQL Server nl2sql connection (default: tds_version=7.3, appname=bisheng). TDS "
+            "encryption stays on unless an operator turns it off here, e.g. "
+            '{\'encrypt\': \'no\'} for a SQL Server 2008 R2 whose TLS 1.0 handshake the bundled '
+            "OpenSSL 3 rejects."
+        ),
+    )
+
     @field_validator("auto_rerun_on_open", mode="before")
     @classmethod
     def validate_auto_rerun_on_open(cls, value: object) -> bool:
@@ -329,6 +340,17 @@ class WorkflowConf(BaseModel):
         # Anything but a literal `true` leaves the node off: a typo in the
         # config must not be the thing that opens code execution.
         return value if isinstance(value, bool) else False
+
+    @field_validator("sql_agent_mssql_query", mode="before")
+    @classmethod
+    def validate_sql_agent_mssql_query(cls, value: object) -> dict[str, str]:
+        # YAML 1.1 reads `encrypt: no` as the boolean False, so accept bools and keep
+        # every value a string — pymssql takes keywords only as strings.
+        if not value:
+            return {}
+        if not isinstance(value, dict):
+            raise ValueError("workflow.sql_agent_mssql_query must be a mapping of connect parameters")
+        return {str(k): "yes" if v is True else "no" if v is False else str(v) for k, v in value.items()}
 
 
 class CeleryConf(BaseModel):

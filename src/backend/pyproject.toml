@@ -62,6 +62,12 @@ dependencies = [
     "pymongo>=4.15.3",
     "pymupdf==1.27.2.3",
     "pymysql>=1.1.2",
+    # SQL Server driver for the workflow agent's nl2sql tool (mssql+pymssql://).
+    # Official wheels bundle a static FreeTDS, so the image needs no unixODBC or
+    # Microsoft ODBC driver. License LGPL-2.1 (verified from the wheel's LICENSE),
+    # linked dynamically — no copyleft propagation. Manylinux wheels exist for
+    # x86_64 and aarch64 (verified via pip download), so no platform marker.
+    "pymssql>=2.3.13,<2.5",
     # DaMeng database drivers — available on PyPI (Linux x86_64/aarch64, Windows).
     # dmPython bundles the dmssl package which includes the required native .so
     # files, so no separate DaMeng client installation is needed.

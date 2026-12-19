@@ -43,12 +43,27 @@ Remember:
 - Never perform DML.  
 - Keep answers focused on the user's question."""
 
+# Dialect-specific guardrails appended to the system prompt. Server versions older than
+# what the dialect's latest syntax assumes are the reason these exist; keep any added
+# text brace-free because it is concatenated after ``str.format``.
+_dialect_hints = {
+    "mssql": (
+        "\n\nTarget servers may be as old as SQL Server 2008 R2: use `TOP` for row limits and "
+        "subqueries for paging. `OFFSET ... FETCH NEXT`, `FORMAT`, `IIF`, `CONCAT` and `TRY_CAST` "
+        "do not exist before 2012."
+    ),
+}
+
 
 class SqlAgentAPIWrapper(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
     llm: BaseLanguageModel = Field(description="llm to use for sql agent")
     sql_address: str | URL = Field(description="sql database address for SQLDatabase uri")
+    db_schema: str | None = Field(
+        default=None,
+        description="schema to expose to the agent; required for SQL Server tables outside dbo",
+    )
 
     db: SQLDatabase | None = None
     agent: CompiledGraph | None = None
@@ -57,14 +72,15 @@ class SqlAgentAPIWrapper(BaseModel):
         super().__init__(**kwargs)
         self.llm = kwargs.get("llm")
         self.sql_address = kwargs.get("sql_address")
+        self.db_schema = kwargs.get("db_schema")
 
-        self.db = SQLDatabase.from_uri(self.sql_address)
+        self.db = SQLDatabase.from_uri(self.sql_address, schema=self.db_schema)
         toolkit = SQLDatabaseToolkit(db=self.db, llm=self.llm)
         tools = toolkit.get_tools()
         self.agent = create_react_agent(
             self.llm,
             tools,
-            prompt=_agent_system_prompt.format(dialect=self.db.dialect),
+            prompt=_agent_system_prompt.format(dialect=self.db.dialect) + _dialect_hints.get(self.db.dialect, ""),
             checkpointer=False,
         )
 

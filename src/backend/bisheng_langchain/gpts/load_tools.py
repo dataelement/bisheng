@@ -108,7 +108,7 @@ _EXTRA_PARAM_TOOLS: dict[str, tuple[Callable[[KwArg(Any)], BaseTool], list[str |
         ["name", "description"],
         ["vector_store", "keyword_store", "llm", "collection_name", "max_content", "sort_by_source_and_index"],
     ),
-    "sql_agent": (_get_sql_agent, ["llm", "sql_address"], []),
+    "sql_agent": (_get_sql_agent, ["llm", "sql_address"], ["db_schema"]),
     "web_search": (_get_web_search, ["type", "config"], []),
     "web_fetch": (build_web_fetch_tool, [], ["type", "config", "max_chars"]),
 }

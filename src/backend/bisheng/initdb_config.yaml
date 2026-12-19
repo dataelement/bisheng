@@ -147,6 +147,13 @@ workflow:
   #
   # 执行沙箱正在开发中，届时本开关将不再是唯一防线。
   code_node_enabled: false
+  # 助手节点 nl2sql 连接 SQL Server 时附加的 pymssql 连接参数（默认空）。
+  # 代码始终带 tds_version=7.3、appname=bisheng，并且从不主动关闭 TDS 加密。
+  # 仅当老服务器（如 SQL Server 2008 R2 只提供 TLS 1.0，会被驱动内置的
+  # OpenSSL 3 拒绝握手）连不上时，才由运维在此显式关闭：
+  #   sql_agent_mssql_query: { 'encrypt': 'no' }
+  # 关闭后该连接上的查询数据不再加密，请确认链路可信（如同 VPN 打通的机房）。
+  sql_agent_mssql_query: {}
 
 # 日常聊天（Agent 模式）相关配置
 daily_chat:

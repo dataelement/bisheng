@@ -27,6 +27,7 @@ from bisheng.citation.domain.services.citation_prompt_helper import (
     is_web_fetch_tool,
 )
 from bisheng.common.constants.enums.telemetry import ApplicationTypeEnum
+from bisheng.common.services.config_service import settings as bisheng_settings
 from bisheng.knowledge.domain.knowledge_rag import KnowledgeRag
 from bisheng.knowledge.domain.models.knowledge import KnowledgeDao
 from bisheng.knowledge.domain.services.knowledge_utils import KnowledgeUtils
@@ -45,6 +46,8 @@ agent_executor_dict = {
     "function call": "get_openai_functions_agent_executor",
 }
 
+# Single source of truth for the node's database whitelist: the validator and the
+# URL builder both read it, so a new engine is added here only.
 _SQL_AGENT_DRIVERS = {
     "mysql": "mysql+pymysql",
     "db2": "db2+ibm_db",
@@ -52,7 +55,32 @@ _SQL_AGENT_DRIVERS = {
     "postgresql": "postgresql+psycopg2",
     "gaussdb": "opengauss+psycopg2",
     "oracle": "oracle+oracledb",
+    "mssql": "mssql+pymssql",
+    "sqlserver": "mssql+pymssql",
 }
+
+# The engine values the SQL Server code path keys on. Keys are the lower-cased value
+# the frontend stores; "sqlserver" comes from the "SQLServer" option.
+_MSSQL_ENGINES = ("mssql", "sqlserver")
+
+# Names shown to the user, kept in sync with the frontend dropdown.
+_SQL_AGENT_LABELS = {
+    "mysql": "MySQL",
+    "db2": "DB2",
+    "postgres": "PostgreSQL",
+    "postgresql": "PostgreSQL",
+    "gaussdb": "GaussDB",
+    "oracle": "Oracle",
+    "mssql": "SQL Server",
+    "sqlserver": "SQL Server",
+}
+
+# Connect params for SQL Server that every supported server accepts. Encryption stays
+# at the driver default (on); TDS 7.3 is what SQL Server 2008 R2 and 2012 both speak,
+# and appname keeps FreeTDS from being rejected by some server configurations. Anything
+# else — including the legacy-server escape hatch — comes from
+# workflow.sql_agent_mssql_query, see build_sql_agent_url.
+_MSSQL_DEFAULT_QUERY = {"tds_version": "7.3", "appname": "bisheng"}
 
 
 def _split_db_address(address: str) -> tuple[str, int | None]:
@@ -68,7 +96,14 @@ def _split_db_address(address: str) -> tuple[str, int | None]:
     return address, None
 
 
-def build_sql_agent_url(engine: str, username: str, password: str, address: str, database: str) -> URL:
+def build_sql_agent_url(
+    engine: str,
+    username: str,
+    password: str,
+    address: str,
+    database: str,
+    mssql_query: dict[str, str] | None = None,
+) -> URL:
     """Build a SQLAlchemy URL from the agent form fields. Password is stored raw, not pre-encoded."""
     driver = _SQL_AGENT_DRIVERS.get(engine or "")
     if driver is None:
@@ -81,6 +116,8 @@ def build_sql_agent_url(engine: str, username: str, password: str, address: str,
     elif engine == "oracle":
         query = {"service_name": database}
         database_name = None
+    elif engine in _MSSQL_ENGINES:
+        query = {**_MSSQL_DEFAULT_QUERY, **(mssql_query or {})}
     return URL.create(
         drivername=driver,
         username=username,
@@ -241,12 +278,16 @@ class SqlAgentParams(BaseModel):
     """SQL Agent Param Model"""
 
     database_engine: str | None = Field(
-        "mysql", description="Database type, supportmysql, db2, postgres, gaussdb, oracle"
+        "mysql",
+        description="Database type, support " + ", ".join(dict.fromkeys(_SQL_AGENT_LABELS.values())),
     )
     db_username: str
     db_password: str
     db_address: str
     db_name: str
+    # SQL Server tables live under a schema and the driver defaults to dbo only, so a
+    # table in any other schema is invisible to the agent without this. Ignored by other engines.
+    db_schema: str | None = None
     open: bool = False
 
     @field_validator("database_engine")
@@ -255,10 +296,9 @@ class SqlAgentParams(BaseModel):
         # Convert to lowercase
         if v:
             v = v.lower()
-            if v not in ["mysql", "db2", "postgres", "gaussdb", "oracle", "postgresql"]:
-                raise ValueError(
-                    "Unsupported database engine. Supported engines are: MySQL, DB2, PostgreSql, GaussDB, Oracle."
-                )
+            if v not in _SQL_AGENT_DRIVERS:
+                supported = ", ".join(dict.fromkeys(_SQL_AGENT_LABELS.values()))
+                raise ValueError(f"Unsupported database engine. Supported engines are: {supported}.")
         return v
 
 
@@ -429,7 +469,11 @@ class AgentNode(BaseNode):
     def init_sql_agent_tool(self):
         if not self._sql_address:
             return []
-        tool_params = {"sql_agent": {"llm": self._llm, "sql_address": self._sql_address}}
+        # Only SQL Server takes a schema; a value left over from an earlier engine choice
+        # must not narrow the other engines to one schema.
+        engine = self._sql_agent.database_engine if self._sql_agent else None
+        schema = self._sql_agent.db_schema if self._sql_agent and engine in _MSSQL_ENGINES else None
+        tool_params = {"sql_agent": {"llm": self._llm, "sql_address": self._sql_address, "db_schema": schema}}
         return load_tools(tool_params=tool_params, llm=self._llm)
 
     def _init_knowledge_tools(self, knowledge_retriever: dict):
@@ -529,12 +573,17 @@ class AgentNode(BaseNode):
         """Build the SQLAlchemy URL for the configured database. Empty when SQL agent is off."""
         if not self._sql_agent:
             return ""
+        mssql_query = None
+        if self._sql_agent.database_engine in _MSSQL_ENGINES:
+            # Escape hatch for legacy servers (e.g. 2008 R2 TLS 1.0); see WorkflowConf.
+            mssql_query = bisheng_settings.get_workflow_conf().sql_agent_mssql_query
         return build_sql_agent_url(
             self._sql_agent.database_engine or "",
             self._sql_agent.db_username,
             self._sql_agent.db_password,
             self._sql_agent.db_address,
             self._sql_agent.db_name,
+            mssql_query=mssql_query,
         )
 
     def _run(self, unique_id: str):
