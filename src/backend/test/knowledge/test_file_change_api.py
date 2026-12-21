@@ -77,7 +77,7 @@ def _api_service():
         create_preview=AsyncMock(return_value={"preview_url": "https://preview.invalid/token"}),
         retry_ingest=AsyncMock(return_value=_detail(status=FileChangeApprovalStatus.QUEUED)),
         cleanup_upload=AsyncMock(return_value=_detail(status=FileChangeApprovalStatus.CLOSED)),
-        decide_upload=AsyncMock(return_value=_detail()),
+        decide_file_change=AsyncMock(return_value=_detail()),
         batch_approve=AsyncMock(
             return_value=BatchApprovalResp(
                 success_count=1,
@@ -156,7 +156,7 @@ def test_preview_retry_cleanup_and_decision_routes_delegate_to_application_servi
     assert cleanup.json()["data"]["status"] == "closed"
     service.retry_ingest.assert_awaited_once()
     service.cleanup_upload.assert_awaited_once()
-    service.decide_upload.assert_awaited_once()
+    service.decide_file_change.assert_awaited_once()
 
 
 def test_batch_approval_contract_remains_approval_fact_only():

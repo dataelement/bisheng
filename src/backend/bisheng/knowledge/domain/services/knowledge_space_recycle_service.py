@@ -10,10 +10,12 @@ from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import with_expression
 from sqlmodel import col, select
 
+from bisheng.approval.domain.ports.approval_status_reader import ApprovalStatusReadPort
 from bisheng.common.cursor import CursorDecodeError, decode_cursor, encode_cursor
 from bisheng.common.errcode import BaseErrorCode
 from bisheng.common.errcode.knowledge_space import (
     KnowledgeSpaceInvalidCursorError,
+    SpaceFileChangeApproverUnavailableError,
     SpaceFileChangeConflictError,
     SpaceFileChangeInvalidStateError,
     SpaceFileNotFoundError,
@@ -123,7 +125,9 @@ def dispatch_recycle(tenant_id: int, entry_id: int, *, countdown: int = 0) -> No
 class KnowledgeSpaceRecycleService:
     def __init__(
         self, owner: "KnowledgeSpaceService", *, operation_source: str | None = None, audit_identity: dict | None = None,
+        approval_status_port: ApprovalStatusReadPort | None = None,
     ):
+        self.approval_status_port = approval_status_port
         self.owner = owner
         self.operation_source = operation_source
         self.audit_identity = audit_identity
@@ -298,9 +302,39 @@ class KnowledgeSpaceRecycleService:
             return value
         raise ValueError("invalid sort key")
 
+    async def _reviewable_restores(self, space_id: int, requests) -> dict[int, int]:
+        from bisheng.knowledge.domain.services.knowledge_space_file_change_approver_resolver import (
+            KnowledgeSpaceFileChangeApproverResolver,
+        )
+
+        if self.approval_status_port is None:
+            return {}
+        candidates = {
+            row.approval_instance_id: row for row in requests
+            if row.execution_state == "not_started" and row.approval_instance_id and row.applicant_user_id != self.user_id
+        }
+        if not candidates:
+            return {}
+        try:
+            if not await KnowledgeSpaceFileChangeApproverResolver.is_current_approver(
+                tenant_id=self.tenant_id, space_id=space_id, user_id=self.user_id,
+            ):
+                return {}
+        except SpaceFileChangeApproverUnavailableError:
+            logger.warning("Restore approver lookup unavailable for space {}", space_id)
+            return {}
+        statuses = await self.approval_status_port.get_statuses(
+            tenant_id=self.tenant_id, approval_instance_ids=tuple(candidates),
+        )
+        return {
+            row.resource_id: row.id for instance_id, row in candidates.items()
+            if instance_id in statuses and statuses[instance_id].status == "pending"
+        }
+
     async def _render_items(self, session, space_id: int, entries: list[Entry], *, now: datetime) -> list[dict]:
-        pending = await repo.restore_pending_ids(session, self.tenant_id, space_id,
-                                                 [entry.resource_id for entry in entries])
+        requests = await repo.pending_restores(session, self.tenant_id, space_id, [entry.resource_id for entry in entries])
+        pending = {row.resource_id for row in requests}
+        reviewable = await self._reviewable_restores(space_id, requests)
         blocks = await self._parent_blocks(session, space_id, entries)
         paths = {entry.id: [int(part) for part in (entry.original_path or "").split("/") if part.isdecimal()]
                  for entry in entries}
@@ -327,6 +361,8 @@ class KnowledgeSpaceRecycleService:
             "deleter_id": entry.deleter_id,
             "deleter_name": entry.deleter_name,
             "status": "restore_pending" if entry.resource_id in pending and entry.state == RecycleState.TRASHED else entry.state,
+            **({"restore_approval_request_id": reviewable[entry.resource_id]}
+               if entry.state == RecycleState.TRASHED and entry.resource_id in reviewable else {}),
             "can_restore": entry.state == RecycleState.TRASHED and entry.resource_id not in pending
             and not blocks[entry.id] and not is_due_for_purge(entry, now),
             "can_purge": entry.state in (RecycleState.TRASHED, RecycleState.PURGE_FAILED) and entry.resource_id not in pending,

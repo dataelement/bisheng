@@ -41,6 +41,7 @@ def _user(user_id=7, delete=0, source="local", external_id="u1", user_name="Alic
         user_name=user_name,
         email=email,
         phone_number=phone_number,
+        is_hidden=0,
     )
 
 

@@ -411,3 +411,31 @@ def test_knowledge_api_does_not_import_approval_execution_owners() -> None:
     for token in forbidden:
         assert token not in application_source
         assert token not in endpoint_source
+
+
+@pytest.mark.parametrize("action", ["approve", "reject"])
+async def test_restore_decision_uses_current_approver_and_pending_instance(action):
+    view = _view(request_id=41, approval_instance_id=31, execution_state="not_started")
+    view.request.action = KnowledgeSpaceFileChangeAction.RESTORE
+    view.request.resource_type = KnowledgeSpaceFileChangeResourceType.KNOWLEDGE_FILE
+    view.request.resource_id = 77
+    service, _, port, _, _ = _service([view], approval_statuses={31: "pending"})
+    decide = service.approval_center.decide_instance_for_current_approver
+    args = dict(space_id=SPACE_ID, request_id=41, action=action, comment=None)
+    manager = _viewer(user_id=19)
+    with pytest.raises(application_module.SpaceFileChangeRequestNotFoundError):
+        await service.decide_file_change(**args, viewer=manager)
+    service.current_approver_checker.return_value = True
+    with pytest.raises(application_module.SpaceFileChangeInvalidStateError):
+        await service.decide_file_change(**args, viewer=_viewer())
+    port.statuses[31] = "approved"
+    with pytest.raises(application_module.SpaceFileChangeInvalidStateError):
+        await service.decide_file_change(**args, viewer=manager)
+    decide.assert_not_awaited()
+    port.statuses[31] = "pending"
+    detail = await service.decide_file_change(**args, viewer=manager)
+    assert detail.action == "restore"
+    decide.assert_awaited_once_with(
+        instance_id=31, action=action, operator_user_id=19, operator_user_name=manager.user_name,
+        operator_tenant_id=TENANT_ID, comment=None,
+    )

@@ -151,14 +151,28 @@ async def load_entry(session, tenant_id: int, space_id: int, resource_id: int, *
     return (await session.exec(query.with_for_update() if lock else query)).first()
 
 
-async def restore_pending_ids(session, tenant_id: int, space_id: int, ids: list[int], *, lock: bool = False) -> set[int]:
-    if not ids:
-        return set()
+def _restore_filters(tenant_id: int, space_id: int, ids: list[int]):
     record = KnowledgeSpaceFileChangeRequest
-    query = select(record.resource_id).where(
+    return (
         record.tenant_id == tenant_id, record.space_id == space_id, col(record.resource_id).in_(ids),
         record.action == "restore", col(record.execution_state).in_(("not_started", "queued", "applying")),
     )
+
+
+async def pending_restores(session, tenant_id: int, space_id: int, ids: list[int]):
+    if not ids:
+        return []
+    record = KnowledgeSpaceFileChangeRequest
+    query = select(
+        record.resource_id, record.id, record.applicant_user_id, record.approval_instance_id, record.execution_state,
+    ).where(*_restore_filters(tenant_id, space_id, ids))
+    return (await session.exec(query)).all()
+
+
+async def restore_pending_ids(session, tenant_id: int, space_id: int, ids: list[int], *, lock: bool = False) -> set[int]:
+    if not ids:
+        return set()
+    query = select(KnowledgeSpaceFileChangeRequest.resource_id).where(*_restore_filters(tenant_id, space_id, ids))
     return set((await session.exec(query.with_for_update() if lock else query)).all())
 
 

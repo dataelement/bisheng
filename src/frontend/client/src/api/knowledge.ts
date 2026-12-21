@@ -2052,7 +2052,7 @@ export async function listPendingUploadFileChangesApi(
     };
 }
 
-export async function decidePendingUploadFileChangeApi(
+export async function decideFileChangeApi(
     spaceId: string,
     requestId: number,
     action: "approve" | "reject",

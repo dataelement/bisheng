@@ -20,6 +20,7 @@ export interface RecycleItem {
     expire_time?: string | null;
     file_size?: number | null;
     status: RecycleStatus;
+    restore_approval_request_id?: number;
     can_restore: boolean;
     can_purge: boolean;
     restore_block_reason?: string | null;
