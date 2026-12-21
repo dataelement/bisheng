@@ -2,6 +2,7 @@ import { type FolderDeletionGuard } from "./useFolderDeletion";
 import { useCallback, useState } from "react";
 
 import { FileStatus, type KnowledgeFile, type KnowledgeSpace } from "~/api/knowledge";
+import { observePdfParse } from "~/api/knowledgePdfParse";
 import { NotificationSeverity } from "~/common";
 import { isKnowledgeItemPending } from "../knowledgeUtils";
 import {
@@ -67,6 +68,7 @@ export function useFileStageUpload(options: UseFileStageUploadOptions) {
             createdAt: new Date().toISOString(),
             updatedAt: new Date().toISOString(),
         }));
+        const placeholderIds = new Map(fileArray.map((file, index) => [file, placeholders[index].id]));
         setUploadingFiles((previous) => [...placeholders, ...previous]);
 
         const uploadIds: string[] = [];
@@ -76,7 +78,16 @@ export function useFileStageUpload(options: UseFileStageUploadOptions) {
             // uploadFileToServerApi throws when upload_id is missing, so a
             // resolved response always carries it — the field is optional only
             // because the legacy (pre-stage) response shape shares this type.
-            (response) => { if (response.upload_id) uploadIds.push(response.upload_id); },
+            (response, file) => {
+                if (response.upload_id) uploadIds.push(response.upload_id);
+                const pdfParse = observePdfParse(response.pdf_parse);
+                const itemId = placeholderIds.get(file);
+                if (pdfParse && itemId) {
+                    setUploadingFiles((previous) => previous.map((item) => (
+                        item.id === itemId ? { ...item, pdfParse } : item
+                    )));
+                }
+            },
         );
         const failureMessage = buildUploadFailureMessage(failures, earlyStop, localize);
         if (failureMessage) showToast({ message: failureMessage, severity: NotificationSeverity.ERROR });

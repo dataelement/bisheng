@@ -9,7 +9,8 @@ import { EmptyStateIllustration } from "~/components/illustrations";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FolderPlus, Link2 } from "lucide-react";
 import { LoadingIcon } from "~/components/ui/icon/Loading";
-import { FileStatus, FileType, KnowledgeFile, KnowledgeSpace, SortDirection, SortType, SpaceRole, VisibilityType, batchDownloadApi, batchRetryApi, getFileDownloadApi, importWebLinkApi } from "~/api/knowledge";
+import { FileStatus, FileType, KnowledgeFile, KnowledgeSpace, SortDirection, SortType, SpaceRole, VisibilityType, batchRetryApi, getFileDownloadApi, importWebLinkApi } from "~/api/knowledge";
+import { getRecycleBinAccess, RECYCLE_BATCH_LIMIT } from "~/api/knowledgeRecycleBin";
 import { Outlined } from "bisheng-icons";
 import { NotificationSeverity } from "~/common";
 import { buildClientShareUrl } from "~/components/CopyShareLinkButton";
@@ -39,6 +40,7 @@ import {
     getFileInputAccept,
     getMaxFileSizeBytesForFile,
     getMaxFileSizeMBForFile,
+    canBatchEditFileTags,
     isKnowledgeItemRetryable,
     isKnowledgeItemUnderReview,
     isKnowledgeItemUploading,
@@ -54,9 +56,11 @@ import { bishengConfState } from "~/pages/appChat/store/atoms";
 import { CompoundSearchInput, SearchParams } from "./CompoundSearchInput";
 import { EditTagsModal } from "./EditTagsModal";
 import { FileCard } from "./FileCard";
+import { FolderDownloadStatus } from "./FolderDownloadStatus";
 import { FileListToolbar } from "./FileListToolbar";
 import { FileListView } from "./FileListView";
 import { KnowledgeSpaceHeader } from "./KnowledgeSpaceHeader";
+import { KnowledgeRecycleBin } from "./KnowledgeRecycleBin";
 import { KnowledgeSpaceShareDialog } from "./KnowledgeSpaceShareDialog";
 import { LoadMore } from "./LoadMore";
 import { MoveToDialog } from "./MoveToDialog";
@@ -66,6 +70,7 @@ import { SimilarDocumentDialog } from "./SimilarDocumentDialog";
 import { SelectionPathBreadcrumb } from "./SelectionPathBreadcrumb";
 import { FileChangeApprovalDetail } from "./FileChangeApprovalDetail";
 import { FilePreviewDrawer } from "../FilePreview/FilePreviewDrawer";
+import { useFolderDownload } from "./useFolderDownload";
 import {
     getMyResourcePermissions,
 } from "~/api/permission";
@@ -155,6 +160,7 @@ interface KnowledgeSpaceContentProps {
     onSelectionActiveChange?: (active: boolean) => void;
     /** Ticked content, in the order it was ticked — the AI dock answers only from it. */
     onSelectedContentChange?: (items: SelectedContentItem[]) => void;
+    onRecycleFilesChanged?: () => void;
 }
 
 /** A ticked row as the AI dock needs it: enough to draw a reference card. */
@@ -217,14 +223,29 @@ export function KnowledgeSpaceContent({
     onCloseSearch,
     onSelectionActiveChange,
     onSelectedContentChange,
+    onRecycleFilesChanged,
 }: KnowledgeSpaceContentProps) {
     const localize = useLocalize();
     const { user } = useAuthContext();
     const isH5 = usePrefersMobileLayout();
+    const folderDownload = useFolderDownload(space.id, isH5);
     const fileListScrollRevealRef = useScrollRevealRef<HTMLDivElement>();
     const [searchQuery, setSearchQuery] = useState("");
     const [searchTagIds, setSearchTagIds] = useState<number[]>([]);
     const [statusFilter, setStatusFilter] = useState<FileStatusFilter[]>([]);
+    const [recycleSpaceId, setRecycleSpaceId] = useState<string>();
+    const recycleAccess = useQuery({
+        queryKey: ["knowledge-recycle-access", space.id, user?.id],
+        queryFn: ({ signal }) => getRecycleBinAccess(space.id, signal),
+        enabled: Boolean(space.id) && user?.id != null,
+        retry: false,
+        refetchOnWindowFocus: "always",
+    });
+    const canOpenRecycleBin = recycleAccess.data === true && !recycleAccess.isError;
+    const recycleOpen = recycleSpaceId === space.id && canOpenRecycleBin;
+    useEffect(() => {
+        setRecycleSpaceId(undefined);
+    }, [space.id]);
     const fileChangeApproval = useFileChangeApproval({
         spaceId: space.id,
         parentId: currentFolderId,
@@ -561,7 +582,7 @@ export function KnowledgeSpaceContent({
     }, [currentFolderId, space.id]);
 
     // File actions resolve lazily from one F048 my-permissions summary when the
-    // user opens that file's menu. UI state remains fail-closed while loading.
+    // user opens a menu, hovers an existing tag or selects files for a batch action.
     const checkedFileIdsRef = useRef<Set<string>>(new Set());
 
     // Drop lazily-cached grants when the listed files / folder change, so a re-opened
@@ -578,20 +599,20 @@ export function KnowledgeSpaceContent({
     // "⋯" menus could render complete with no follow-up requests. 3.0's file
     // listing carries no per-file permissions — it answers space-level actions in
     // bulk and resolves file-level ones on demand — so that path is gone and
-    // ensureFilePermissions below is the only one left. Worth revisiting if large
+    // ensureResourcePermissions below is the only one left. Worth revisiting if large
     // listings feel slow: the fix would be a backend `actions` field on the
     // listing, not a client-side prefetch of ids nothing returns.
-    const ensureFilePermissions = useCallback(
-        async (file: KnowledgeFile) => {
-            const id = String(file.id);
-            if (file.isCreating || !/^\d+$/.test(id)) return;
-            if (checkedFileIdsRef.current.has(id)) return; // already resolved for this file
-            checkedFileIdsRef.current.add(id);
+    const ensureResourcePermissions = useCallback(
+        async (id: string, resourceType: "folder" | "knowledge_file") => {
+            if (!/^\d+$/.test(id)) return;
+            const checked = checkedFileIdsRef.current;
+            if (checked.has(id)) return;
+            checked.add(id);
             setPendingFileIds((prev) => new Set(prev).add(id));
 
-            const resourceType = file.type === FileType.FOLDER ? "folder" : "knowledge_file";
             try {
-                const summary = await getMyResourcePermissions(resourceType, file.id);
+                const summary = await getMyResourcePermissions(resourceType, id);
+                if (checked !== checkedFileIdsRef.current) return;
                 const allowed = new Set(summary.actions);
                 const grant = (
                     action: string,
@@ -605,18 +626,26 @@ export function KnowledgeSpaceContent({
                 grant("rename", setRenameEntryIds);
                 grant("delete", setDeleteEntryIds);
             } catch {
-                checkedFileIdsRef.current.delete(id);
+                checked.delete(id);
             } finally {
-                setPendingFileIds((prev) => {
-                    if (!prev.has(id)) return prev;
-                    const next = new Set(prev);
-                    next.delete(id);
-                    return next;
-                });
+                if (checked === checkedFileIdsRef.current) {
+                    setPendingFileIds((prev) => {
+                        if (!prev.has(id)) return prev;
+                        const next = new Set(prev);
+                        next.delete(id);
+                        return next;
+                    });
+                }
             }
         },
         [],
     );
+
+    const ensureFilePermissions = useCallback((file: KnowledgeFile) => {
+        if (!file.isCreating) {
+            void ensureResourcePermissions(file.id, file.type === FileType.FOLDER ? "folder" : "knowledge_file");
+        }
+    }, [ensureResourcePermissions]);
 
     // Read max file size from env config (MB), fallback to default 200MB
     const bishengConfig = useRecoilValue(bishengConfState);
@@ -830,9 +859,9 @@ export function KnowledgeSpaceContent({
     // selection. Uploading folder placeholders (no backend identity) also stay out.
     // Mirrors `isSelectable` in FileListRow / FileCard.
     const isSelectableFile = (f: KnowledgeFile) =>
-        f.pendingUploadApproval
+        !f.isDeleting && (f.pendingUploadApproval
             ? isPendingUploadSelectable(f.pendingUploadApproval)
-            : !isFolderUploadPlaceholder(f);
+            : !isFolderUploadPlaceholder(f));
 
     const handleSelectFile = (fileId: string, selected: boolean) => {
         const target = displayFiles.find((f) => f.id === fileId);
@@ -871,33 +900,19 @@ export function KnowledgeSpaceContent({
         setSelectedFiles(newSelected);
     };
 
-    const handleBatchDownload = async () => {
+    const handleBatchDownload = () => {
         const selectedList = getReviewedSelection();
         if (selectedList.length === 0) {
             showToast({ message: localize("com_knowledge.download_failed"), status: "warning" });
             return;
         }
+        if (selectedList.length === 1 && selectedList[0].type !== FileType.FOLDER) {
+            void handleSingleDownload(selectedList[0].id);
+            return;
+        }
         const fileIds = selectedList.filter(f => f.type !== FileType.FOLDER).map(f => Number(f.id));
         const folderIds = selectedList.filter(f => f.type === FileType.FOLDER).map(f => Number(f.id));
-        try {
-            const url = await batchDownloadApi(space.id, {
-                file_ids: fileIds.length ? fileIds : undefined,
-                folder_ids: folderIds.length ? folderIds : undefined,
-            });
-            if (!url) { showToast({ message: localize("com_knowledge.get_download_link_failed"), status: "warning" }); return; }
-            const now = new Date();
-            const dateStr =
-                String(now.getFullYear()) +
-                String(now.getMonth() + 1).padStart(2, '0') +
-                String(now.getDate()).padStart(2, '0');
-            const randomStr = Math.random().toString(36).substring(2, 8).toUpperCase();
-            triggerUrlDownload(url, `${dateStr}_${randomStr}.zip`);
-        } catch (error) {
-            showToast({
-                message: resolveDownloadErrorMessage(error, localize("com_knowledge.download_failed")),
-                status: "warning",
-            });
-        }
+        folderDownload.start({ file_ids: fileIds, folder_ids: folderIds });
     };
 
     const handleBatchTag = () => {
@@ -1127,24 +1142,17 @@ export function KnowledgeSpaceContent({
 
     const handleSingleDownload = async (fileId: string) => {
         const file = displayFiles.find(f => f.id === fileId);
-        const isFolder = file?.type === FileType.FOLDER;
+        if (file?.type === FileType.FOLDER) {
+            folderDownload.start({ folder_ids: [Number(fileId)] }, `${file.name}.zip`);
+            return;
+        }
         try {
-            if (isFolder) {
-                // Folders must use batch download (returns zip)
-                const url = await batchDownloadApi(space.id, {
-                    folder_ids: [Number(fileId)],
-                });
-                if (!url) { showToast({ message: localize("com_knowledge.get_download_link_failed"), status: "warning" }); return; }
-                triggerUrlDownload(url, `${file?.name ?? "folder"}.zip`);
-            } else {
-                // Single file: use preview_url for channel files, original_url for others
-                const downloadData = await getFileDownloadApi(String(space.id), fileId);
-                const downloadUrl = file?.fileSource === 'channel'
-                    ? downloadData.preview_url || downloadData.original_url
-                    : downloadData.original_url;
-                if (!downloadUrl) { showToast({ message: localize("com_knowledge.get_download_link_failed"), status: "warning" }); return; }
-                triggerUrlDownload(downloadUrl, file?.name);
-            }
+            const downloadData = await getFileDownloadApi(String(space.id), fileId);
+            const downloadUrl = file?.fileSource === 'channel'
+                ? downloadData.preview_url || downloadData.original_url
+                : downloadData.original_url;
+            if (!downloadUrl) { showToast({ message: localize("com_knowledge.get_download_link_failed"), status: "warning" }); return; }
+            triggerUrlDownload(downloadUrl, file?.name);
         } catch (error) {
             // The button is offered to everyone, so "you may not download this"
             // arrives here rather than being prevented. Say which it was: the
@@ -1261,9 +1269,14 @@ export function KnowledgeSpaceContent({
     };
 
     const handleBatchDelete = async () => {
-        if (await folderDeletion?.guardItems(space.id, getReviewedSelection())) return;
+        const targets = getReviewedSelection();
+        if (targets.length > RECYCLE_BATCH_LIMIT) {
+            showToast({ message: localize("com_knowledge.recycle.limit", { count: RECYCLE_BATCH_LIMIT }), status: "warning" });
+            return;
+        }
+        if (await folderDeletion?.guardItems(space.id, targets)) return;
         const confirmed = await confirm({
-            description: `${localize("com_knowledge.confirm_delete_files_count", { 0: selectedFiles.size })}${localize("com_knowledge.delete_irreversible_warning")}`,
+            description: localize("com_knowledge.recycle.move_batch_confirm", { count: targets.length }),
             variant: "destructive",
         });
 
@@ -1275,14 +1288,9 @@ export function KnowledgeSpaceContent({
         }
 
         // Folder rows remain visible until the request has a definite result.
-        const ids = getReviewedSelection().map(f => f.id);
+        const ids = targets.map((file) => file.id);
         setSelectedFiles(new Set());
-        const ok = await onBatchDeleteFiles(ids);
-        if (ok) {
-            showToast({ message: localize("com_knowledge.batch_delete_success"), status: "success" });
-        } else if (!getReviewedSelection().some(file => file.type === FileType.FOLDER)) {
-            showToast({ message: localize("com_knowledge.batch_delete_failed"), status: "warning" });
-        }
+        await onBatchDeleteFiles(ids);
     };
 
     const handleDelete = async (fileId: string) => {
@@ -1296,9 +1304,10 @@ export function KnowledgeSpaceContent({
         }
 
         const confirmed = await confirm({
-            description: isFolder
-                ? `${localize("com_knowledge.confirm_delete_folder_name", { 0: file.name })}${localize("com_knowledge.delete_folder_permanent_warning")}`
-                : `${localize("com_knowledge.confirm_delete_file")}${localize("com_knowledge.delete_irreversible_warning")}`,
+            description: localize(
+                isFolder ? "com_knowledge.recycle.move_folder_confirm" : "com_knowledge.recycle.move_file_confirm",
+                { name: file.name },
+            ),
             variant: "destructive",
         });
 
@@ -1374,6 +1383,25 @@ export function KnowledgeSpaceContent({
     const hasFailedFiles = reviewedSelectedList.some(isKnowledgeItemRetryable);
     const hasFoldersSelected = reviewedSelectedList.some(f => f.type === FileType.FOLDER);
     const selectionHasFile = reviewedSelectedList.some((f) => f.type !== FileType.FOLDER);
+    const canBatchTag = canBatchEditFileTags(reviewedSelectedList, renameEntryIds);
+
+    // Selection can bypass the per-file menu. Resolve only selected files, without
+    // firing one simultaneous request per row on select-all.
+    const selectedFileKey = hasFoldersSelected ? "" : reviewedSelectedList
+        .filter(file => !file.isCreating && /^\d+$/.test(file.id))
+        .map(file => file.id).join(",");
+    useEffect(() => {
+        if (!selectedFileKey) return;
+        let cancelled = false;
+        const checkSelection = async () => {
+            for (const id of selectedFileKey.split(",")) {
+                if (cancelled) break;
+                await ensureResourcePermissions(id, "knowledge_file");
+            }
+        };
+        void checkSelection();
+        return () => { cancelled = true; };
+    }, [selectedFileKey, permissionEntryProbeKey, ensureResourcePermissions]);
     // Batch move requires the matching move permission for every kind in the
     // selection: folders need move_folder, files need move_file (a role may
     // grant only one). Uploading placeholders no longer block the entry — the
@@ -1384,7 +1412,7 @@ export function KnowledgeSpaceContent({
         (!hasFoldersSelected || canMoveFolder) &&
         (!selectionHasFile || canMoveFile);
     const canBatchDelete = reviewedSelectedList.length > 0 && reviewedSelectedList.every((file) =>
-        deleteEntryIds.has(file.id) && !getFileChangeLockState(file).locked
+        deleteEntryIds.has(file.id) && !file.isDeleting && !getFileChangeLockState(file).locked
     );
     const canBatchDownload = reviewedSelectedList.length > 0 && offerDownload;
     // "处理相似文档" uses union semantics (like batch retry's hasFailedFiles): the entry
@@ -1402,8 +1430,8 @@ export function KnowledgeSpaceContent({
     // actions appear mirrors the desktop toolbar exactly (same permission/status gates).
     const selectionActive = isH5 && selectedFiles.size > 0;
     useEffect(() => {
-        onSelectionActiveChange?.(selectionActive);
-    }, [selectionActive, onSelectionActiveChange]);
+        onSelectionActiveChange?.(selectionActive || recycleOpen);
+    }, [selectionActive, recycleOpen, onSelectionActiveChange]);
 
     // ─── Ticked content → AI dock scope ─────────────────────────────────
     // Most recent pick first, so the chip just added is visible without scrolling —
@@ -1457,10 +1485,10 @@ export function KnowledgeSpaceContent({
             key: "download",
             label: localize("com_knowledge.download"),
             Icon: Outlined.Download,
-            // A single selected file uses the single-file download (no zip); multiple → batch zip.
+            // A single selected file keeps the original direct download.
             onClick: () => (selectedFiles.size === 1 ? handleSingleDownload(Array.from(selectedFiles)[0]) : handleBatchDownload()),
         },
-        (isAdmin && !hasFoldersSelected) && { key: "tag", label: localize("com_knowledge.batch_add_tags"), Icon: Outlined.Tag, onClick: handleBatchTag },
+        canBatchTag && { key: "tag", label: localize("com_knowledge.batch_add_tags"), Icon: Outlined.Tag, onClick: handleBatchTag },
         (isAdmin && hasFailedFiles) && { key: "retry", label: localize("com_knowledge.retry"), Icon: Outlined.Refresh, onClick: handleBatchRetry },
         (versionManagementEnabled && canManageMembers && hasSimilarSelected) && { key: "similar", label: localize("com_knowledge.version.header_process_similar_label"), Icon: Outlined.FileSearch, onClick: handleProcessSimilar },
         canBatchMove && { key: "move", label: localize("com_knowledge.move"), Icon: Outlined.MoveToFolder, onClick: handleBatchMove },
@@ -1479,6 +1507,25 @@ export function KnowledgeSpaceContent({
         selectedFiles,
         onMoveToFolder: canUploadFile ? (folderId, items, folderName) => dropMoveToFolder(items, folderId, folderName) : undefined,
     });
+
+    const refreshAfterRecycle = () => {
+        dispatchKnowledgeSpaceFilesRefresh(space.id);
+        onRecycleFilesChanged?.();
+    };
+    if (recycleOpen) {
+        return (
+            <KnowledgeRecycleBin
+                key={`${space.id}:${user?.id}`}
+                spaceId={space.id}
+                spaceName={space.name}
+                onBack={() => {
+                    setRecycleSpaceId(undefined);
+                    refreshAfterRecycle();
+                }}
+                onChanged={refreshAfterRecycle}
+            />
+        );
+    }
 
     return (
         <div
@@ -1613,7 +1660,7 @@ export function KnowledgeSpaceContent({
                             </DropdownMenu>
                             {/* Hide the whole "..." trigger when every item is permission-gated
                                 away — an empty menu is confusing on mobile. */}
-                            {(canUploadFile || canCreateFolder || showShareInMenu || canManageMembers || canDeleteSpace) && (
+                            {(canUploadFile || canCreateFolder || showShareInMenu || canManageMembers || canDeleteSpace || canOpenRecycleBin) && (
                             <DropdownMenu onOpenChange={(open) => { if (open) ensureSpaceActions(space.id); }}>
                                 <DropdownMenuTrigger asChild disabled={spaceListOpen}>
                                     <button
@@ -1655,6 +1702,15 @@ export function KnowledgeSpaceContent({
                                             <span className={sidebarListMoreMenuLabelClassName}>{localize("com_knowledge.share")}</span>
                                         </DropdownMenuItem>
                                     )}
+                                    {canOpenRecycleBin && (
+                                        <DropdownMenuItem
+                                            className={sidebarListMoreMenuItemClassName}
+                                            onClick={() => setRecycleSpaceId(space.id)}
+                                        >
+                                            <Outlined.Delete className={sidebarListMoreMenuIconClassName} />
+                                            <span className={sidebarListMoreMenuLabelClassName}>{localize("com_knowledge.recycle.title")}</span>
+                                        </DropdownMenuItem>
+                                    )}
                                     {canDeleteSpace && (
                                         <DropdownMenuItem className={sidebarListMoreMenuDangerItemClassName} onClick={() => onDeleteSpace?.()}>
                                             <Outlined.Delete className={sidebarListMoreMenuDangerIconClassName} />
@@ -1686,7 +1742,7 @@ export function KnowledgeSpaceContent({
                 canCreateFolder={canCreateFolder}
                 canUploadFile={canUploadFile}
                 selectedCount={selectedFiles.size}
-                hasFoldersSelected={hasFoldersSelected}
+                canBatchTag={canBatchTag}
                 hasFailedFiles={hasFailedFiles}
                 onClearSelection={() => setSelectedFiles(new Set())}
                 onBatchDownload={handleBatchDownload}
@@ -1699,6 +1755,7 @@ export function KnowledgeSpaceContent({
                 canBatchDelete={canBatchDelete}
                 onGoKnowledgeSquare={onGoKnowledgeSquare}
                 canShareSpace={canShareSpace}
+                onOpenRecycleBin={canOpenRecycleBin ? () => setRecycleSpaceId(space.id) : undefined}
                 versionManagementEnabled={versionManagementEnabled}
                 hasSimilarSelected={hasSimilarSelected}
                 onProcessSimilar={handleProcessSimilar}
@@ -2000,9 +2057,18 @@ export function KnowledgeSpaceContent({
                 </div>
             )}
 
+            <FolderDownloadStatus
+                result={folderDownload.result}
+                onChooseAgain={folderDownload.chooseAgain}
+                onUseZip={folderDownload.useZip}
+                onRetry={folderDownload.retry}
+                onClose={folderDownload.close}
+            />
+
             {/* Edit Tags Modal */}
             <EditTagsModal
                 isOpen={!!editingTagsFileId || isBatchTagging}
+                canManageSpaceTags={canEditSpace}
                 onClose={handleCloseEditTags}
                 onSaved={handleTagsSaved}
                 spaceId={space.id}

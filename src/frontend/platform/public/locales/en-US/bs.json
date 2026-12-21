@@ -1421,6 +1421,10 @@
       "llmServerDelete": "Delete Model Provider",
       "approvalRequestSubmit": "Submit Approval Request",
       "approvalTaskApprove": "Approve Task",
+      "knowledgeSpaceRecycleTrash": "Move to space recycle bin",
+      "knowledgeSpaceRecycleRestore": "Restore recycle bin item",
+      "knowledgeSpaceRecyclePurge": "Permanently delete recycle bin item",
+      "knowledgeSpaceRecycleSpaceDelete": "Permanently delete space and recycle bin",
       "approvalTaskReject": "Reject Task",
       "approvalRequestWithdraw": "Withdraw Approval Request",
       "approvalRoutePass": "Route Auto-Pass",
@@ -2674,6 +2678,8 @@
       "settingsSaved": "Saved. The settings apply to every issued key immediately.",
       "deploymentDisabled": "This capability is not enabled in the deployment configuration. Ask operations to enable it on the server.",
       "tenantEnabled": "Allow employee keys",
+      "writeEnabled": "Knowledge space writes",
+      "writeEnabledHint": "Employees must issue a new key after enabling writes. Their knowledge space permissions still apply.",
       "ttlDays": "Maximum lifetime (days)",
       "holder": "Holder",
       "adminHolder": "Held by an administrator",
@@ -2738,6 +2744,7 @@
     "desc": "Authorization successful. You can close this page; Qwen will connect automatically.",
     "delivering": "Handing the result over to Qwen…",
     "retry": "Qwen did not connect automatically? Click here to finish authorization",
-    "invalid": "There is no authorization result to hand over. Please start authorization again from Qwen."
+    "invalid": "There is no authorization result to hand over. Please start authorization again from Qwen.",
+    "opening": "If the browser asks whether to open Qwen Work, choose Open. You can close this page afterwards."
   }
 }

@@ -17,6 +17,7 @@ class KnowledgeSpaceFileChangeAction:
     RENAME = "rename"
     MOVE = "move"
     DELETE = "delete"
+    RESTORE = "restore"
 
 
 class KnowledgeSpaceFileChangeResourceType:

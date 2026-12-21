@@ -349,3 +349,21 @@ class TestExemptPathWhitelist:
         assert LOGIN_SYNC_PATH in TENANT_CHECK_EXEMPT_PATHS
         assert DEPTS_SYNC_PATH in TENANT_CHECK_EXEMPT_PATHS
         assert GATEWAY_WECOM_ORG_SYNC_PATH in TENANT_CHECK_EXEMPT_PATHS
+
+
+def test_existing_login_requires_signed_wecom_and_false(configure_sso_secret, hmac_signer, mocked_services):
+    path = LOGIN_SYNC_PATH + '/existing'
+    body = b'{"source":"wecom","auto_register":false,"external_user_id":"u1","ts":1000}'
+    with TestClient(_mount_app()) as client:
+        def post(raw, signed_path=path):
+            return client.post(path, content=raw, headers={
+                'Content-Type': 'application/json', 'X-Signature': hmac_signer('POST', signed_path, raw),
+            })
+        assert post(body, LOGIN_SYNC_PATH).status_code == 19301
+        assert post(body.replace(b'false', b'true')).status_code == 422
+        assert post(body.replace(b'wecom', b'sso')).status_code == 422
+        assert post(body.replace(b'"auto_register":false,', b'')).status_code == 422
+        mocked_services.login.assert_not_awaited()
+        assert post(body).status_code == 200
+        assert mocked_services.login.await_args.args[0].auto_register is False
+        assert mocked_services.login.await_args.kwargs['row_source'] == 'wecom'

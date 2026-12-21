@@ -8,6 +8,7 @@ from bisheng.common.models.space_channel_member import UserRoleEnum
 from bisheng.knowledge.domain.models.knowledge import AuthTypeEnum, KnowledgeBase
 from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFileRead
 from bisheng.knowledge.domain.schemas.knowledge_space_file_change_schema import FileChangeApprovalView
+from bisheng.knowledge.domain.schemas.pdf_parse_eta_schema import PdfParseEta
 from bisheng.permission.domain.schemas import GrantSubjectInput
 from bisheng.permission.domain.schemas.permission_schema import AuthorizationItemResult
 
@@ -349,6 +350,7 @@ class SpaceListReq(BaseModel):
 class KnowledgeSpaceFileResponse(KnowledgeFileRead):
     """Knowledge Space File Response"""
 
+    pdf_parse: PdfParseEta | None = None
     old_file_level_path: str | None = Field(None, description="Old File Level Path")
     approval_request_id: int | None = Field(None, description="Approval request id for pending uploads")
     approval_status: str | None = Field(None, description="Approval status for pending uploads")

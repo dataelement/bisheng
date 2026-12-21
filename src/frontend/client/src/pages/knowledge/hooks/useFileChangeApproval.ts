@@ -7,7 +7,7 @@ import {
 } from "~/api/approval";
 import {
     cleanupUploadFileChangeApi,
-    decidePendingUploadFileChangeApi,
+    decideFileChangeApi,
     getFileChangeDetailApi,
     listPendingUploadFileChangesApi,
     retryFileChangeIngestApi,
@@ -154,6 +154,7 @@ export function projectPendingUploadAsKnowledgeFile(
         name: item.fileName,
         type: getFileTypeFromName(item.fileName),
         size: item.fileSize,
+        pdfParse: item.pdfParse,
         tags: [],
         path: "",
         parentId: item.parentId == null ? undefined : String(item.parentId),
@@ -171,6 +172,9 @@ export function buildFileChangeActionRows(detail: FileChangeDetail): FileChangeA
         if (detail.actionDetail.newName) rows.push({ key: "newName", value: detail.actionDetail.newName });
     } else if (detail.action === "move") {
         if (detail.actionDetail.sourcePath) rows.push({ key: "sourcePath", value: detail.actionDetail.sourcePath });
+        if (detail.actionDetail.targetPath) rows.push({ key: "targetPath", value: detail.actionDetail.targetPath });
+    } else if (detail.action === "restore") {
+        rows.push({ key: "resourceName", value: detail.resourceName });
         if (detail.actionDetail.targetPath) rows.push({ key: "targetPath", value: detail.actionDetail.targetPath });
     } else {
         rows.push({ key: "resourceName", value: detail.resourceName });
@@ -200,6 +204,7 @@ interface UseFileChangeApprovalOptions {
     spaceId?: string;
     parentId?: string;
     enabled?: boolean;
+    loadPendingUploads?: boolean;
     onFormalFilesRefresh?: () => void | Promise<void>;
 }
 
@@ -207,6 +212,7 @@ export function useFileChangeApproval({
     spaceId,
     parentId,
     enabled = true,
+    loadPendingUploads = true,
     onFormalFilesRefresh,
 }: UseFileChangeApprovalOptions) {
     const queryClient = useQueryClient();
@@ -221,7 +227,7 @@ export function useFileChangeApproval({
             pageSize: 100,
         }),
         getNextPageParam: (lastPage) => lastPage.hasMore ? lastPage.nextCursor : undefined,
-        enabled: enabled && Boolean(spaceId),
+        enabled: enabled && loadPendingUploads && Boolean(spaceId),
         // Auto-refresh while any decided upload is still executing (等待执行 /
         // 处理中). The backend advances these states asynchronously with no push
         // channel, so without polling the row would freeze until a manual
@@ -303,7 +309,7 @@ export function useFileChangeApproval({
     });
     const decisionMutation = useMutation({
         mutationFn: ({ requestId, action }: { requestId: number; action: "approve" | "reject" }) =>
-            decidePendingUploadFileChangeApi(spaceId!, requestId, action),
+            decideFileChangeApi(spaceId!, requestId, action),
         onSettled: refreshAll,
     });
 

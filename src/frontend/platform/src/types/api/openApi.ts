@@ -143,6 +143,7 @@ export interface PersonalTokenSetting {
   pat_enabled: boolean
   effective_enabled: boolean
   pat_ttl_days: number
+  pat_write_enabled?: boolean
   data_scope: PersonalTokenDataScope
 }
 

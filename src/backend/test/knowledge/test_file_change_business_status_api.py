@@ -311,6 +311,37 @@ async def test_detail_exposes_knowledge_state_separately_from_approval_status(
         assert detail.failure_reason == "parser unavailable"
 
 
+@pytest.mark.parametrize(
+    ("target_id", "target_name", "path", "expected"),
+    [
+        (202, "Archive", "/", "Archive/"),
+        (SPACE_ID, None, "/Reports", "Finance/Reports"),
+        (202, None, "/Old", "Legacy/Old"),
+    ],
+)
+async def test_move_detail_includes_both_space_names(target_id, target_name, path, expected):
+    view = _view(request_id=41, approval_instance_id=301, execution_state="queued")
+    view.request.action = KnowledgeSpaceFileChangeAction.MOVE
+    view.request.resource_type = KnowledgeSpaceFileChangeResourceType.KNOWLEDGE_FILE
+    view.request.target_space_id = target_id
+    view.request.action_snapshot = {
+        "space_name": "Finance",
+        "source_display_path": "/",
+        "target_space_name": target_name,
+        "target_display_path": path,
+    }
+    service, *_ = _service([view])
+    lookup = AsyncMock(return_value={202: "Legacy"})
+    service.repository_factory().get_space_names = lookup
+    detail = await service.get_detail(space_id=SPACE_ID, request_id=41, viewer=_viewer())
+    assert detail.action_detail.source_path == "Finance/"
+    assert detail.action_detail.target_path == expected
+    if target_name or target_id == SPACE_ID:
+        lookup.assert_not_awaited()
+    else:
+        lookup.assert_awaited_once_with(tenant_id=TENANT_ID, space_ids=[SPACE_ID, 202])
+
+
 async def test_list_batches_approval_status_but_projects_each_knowledge_request() -> None:
     views = [
         _view(
@@ -380,3 +411,31 @@ def test_knowledge_api_does_not_import_approval_execution_owners() -> None:
     for token in forbidden:
         assert token not in application_source
         assert token not in endpoint_source
+
+
+@pytest.mark.parametrize("action", ["approve", "reject"])
+async def test_restore_decision_uses_current_approver_and_pending_instance(action):
+    view = _view(request_id=41, approval_instance_id=31, execution_state="not_started")
+    view.request.action = KnowledgeSpaceFileChangeAction.RESTORE
+    view.request.resource_type = KnowledgeSpaceFileChangeResourceType.KNOWLEDGE_FILE
+    view.request.resource_id = 77
+    service, _, port, _, _ = _service([view], approval_statuses={31: "pending"})
+    decide = service.approval_center.decide_instance_for_current_approver
+    args = dict(space_id=SPACE_ID, request_id=41, action=action, comment=None)
+    manager = _viewer(user_id=19)
+    with pytest.raises(application_module.SpaceFileChangeRequestNotFoundError):
+        await service.decide_file_change(**args, viewer=manager)
+    service.current_approver_checker.return_value = True
+    with pytest.raises(application_module.SpaceFileChangeInvalidStateError):
+        await service.decide_file_change(**args, viewer=_viewer())
+    port.statuses[31] = "approved"
+    with pytest.raises(application_module.SpaceFileChangeInvalidStateError):
+        await service.decide_file_change(**args, viewer=manager)
+    decide.assert_not_awaited()
+    port.statuses[31] = "pending"
+    detail = await service.decide_file_change(**args, viewer=manager)
+    assert detail.action == "restore"
+    decide.assert_awaited_once_with(
+        instance_id=31, action=action, operator_user_id=19, operator_user_name=manager.user_name,
+        operator_tenant_id=TENANT_ID, comment=None,
+    )

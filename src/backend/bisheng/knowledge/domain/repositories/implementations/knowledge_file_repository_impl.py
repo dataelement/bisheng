@@ -93,6 +93,30 @@ class KnowledgeFileRepositoryImpl(BaseRepositoryImpl[KnowledgeFile, int], Knowle
         result = await self.session.execute(stmt.execution_options(populate_existing=True))
         return result.scalars().first()
 
+    async def list_open_space_items(
+        self, space_id: int, *, after_id: int, limit: int,
+        prefix: str | None, file_ids: list[int] | None, file_status: list[int],
+    ) -> list[KnowledgeFile]:
+        query = select(KnowledgeFile).where(
+            KnowledgeFile.knowledge_id == space_id,
+            col(KnowledgeFile.id) > after_id,
+        )
+        if file_ids is not None:
+            query = query.where(
+                col(KnowledgeFile.id).in_(file_ids), KnowledgeFile.file_type == FileType.FILE.value,
+            )
+        else:
+            query = query.where(KnowledgeFile.file_type == FileType.DIR.value)
+        if file_status:
+            query = query.where(col(KnowledgeFile.status).in_(file_status))
+        if prefix is not None:
+            query = query.where(or_(
+                KnowledgeFile.file_level_path == prefix,
+                col(KnowledgeFile.file_level_path).startswith(f"{prefix}/"),
+            ))
+        result = await self.session.execute(query.order_by(col(KnowledgeFile.id)).limit(limit))
+        return list(result.scalars().all())
+
     async def find_main_version_files_in_space(
         self,
         knowledge_id: int,

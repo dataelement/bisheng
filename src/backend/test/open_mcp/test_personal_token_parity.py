@@ -1,4 +1,4 @@
-"""Personal tokens must have the same capabilities and authorization over HTTP and over MCP.
+"""Keep the shared PAT endpoints and the explicitly HTTP-only F089 endpoints aligned.
 
 HTTP: an endpoint is callable by a personal token only if its ``open_api_scope(..., pat=True)`` marker says so.
 MCP: a tool is visible to and callable by a personal token only if its registry entry has ``allow_pat=True``.
@@ -16,6 +16,8 @@ from bisheng.open_mcp import server as mcp_server
 from bisheng.open_mcp.registry import TOOL_DEFINITIONS, TOOL_REGISTRY, list_tools_for
 
 API_PREFIX = "/api/v2"
+# The expert suite reaches folders, tags, upload and move through MCP, so no PAT route is HTTP-only any more.
+HTTP_ONLY_PAT_ROUTES: set[tuple[str, str]] = set()
 
 
 def _all_endpoint_modules():
@@ -68,11 +70,11 @@ def test_every_tool_maps_to_a_real_http_endpoint():
         assert (tool.source_method, tool.source_route) in endpoints, tool.name
 
 
-def test_personal_token_http_and_mcp_expose_exactly_the_same_capabilities():
+def test_personal_token_http_and_mcp_differ_only_for_approved_http_endpoints():
     http_allowed = {key for key, marker in _http_endpoints().items() if marker.pat_allowed}
     mcp_allowed = {(tool.source_method, tool.source_route) for tool in TOOL_DEFINITIONS if tool.allow_pat}
 
-    assert http_allowed == mcp_allowed
+    assert http_allowed == mcp_allowed | HTTP_ONLY_PAT_ROUTES
 
 
 def test_personal_token_tools_and_endpoints_require_the_same_scope_and_modes():
@@ -87,6 +89,13 @@ PAT_WRITE_TOOLS = {
     "bisheng_knowledge_create",
     "bisheng_knowledge_update",
     "bisheng_knowledge_file_upload",
+    "bisheng_knowledge_folder_create",
+    "bisheng_knowledge_file_move",
+    "bisheng_knowledge_recycle_trash",
+    "bisheng_knowledge_recycle_restore",
+    "bisheng_knowledge_tag_create",
+    "bisheng_knowledge_file_tags_set",
+    "bisheng_knowledge_upload_token",
 }
 NEVER_FOR_PAT = {
     "bisheng_knowledge_delete",
@@ -96,8 +105,7 @@ NEVER_FOR_PAT = {
 }
 
 
-def test_personal_token_write_surface_is_exactly_create_update_upload_on_both_paths():
-    """写权限只开 3 个，两条路径一致；删除类 4 个无论令牌带什么权限位都不开。"""
+def test_personal_token_mcp_writes_require_an_explicit_http_opt_in():
     for key, marker in _http_endpoints().items():
         if marker.pat_allowed and marker.scope != "knowledge:read":
             assert marker.scope == "knowledge:write", key
@@ -119,7 +127,7 @@ def test_personal_token_with_write_discovers_only_what_http_allows():
         for tool in list_tools_for(_principal(actor_kind="natural_person"))
     }
 
-    assert visible == http_allowed
+    assert visible == http_allowed - HTTP_ONLY_PAT_ROUTES
 
 
 def test_read_only_personal_token_still_sees_only_the_read_tools():
@@ -132,7 +140,7 @@ def test_read_only_personal_token_still_sees_only_the_read_tools():
     assert not names & PAT_WRITE_TOOLS
 
 
-def test_personal_token_with_write_sees_the_three_write_tools_and_no_delete_tool():
+def test_personal_token_with_write_scope_only_sees_approved_write_tools():
     names = {tool.name for tool in list_tools_for(_principal(actor_kind="natural_person"))}
 
     assert PAT_WRITE_TOOLS <= names
@@ -179,13 +187,11 @@ def test_the_parity_scan_covers_every_router_module_not_just_the_three_that_mcp_
     assert len(scanned) > 3
 
 
-def test_no_endpoint_outside_the_three_filelib_write_routes_lets_a_personal_token_write():
+def test_only_1130_endpoints_let_a_personal_token_write():
     write_allowed = {
         key for key, marker in _http_endpoints().items() if marker.pat_allowed and marker.scope == "knowledge:write"
     }
 
-    assert write_allowed == {
-        ("POST", "/api/v2/filelib/"),
-        ("PUT", "/api/v2/filelib/"),
-        ("POST", "/api/v2/filelib/file/{knowledge_id}"),
+    assert write_allowed == {key for key in HTTP_ONLY_PAT_ROUTES if key[0] == "POST"} | {
+        (TOOL_REGISTRY[name].source_method, TOOL_REGISTRY[name].source_route) for name in PAT_WRITE_TOOLS
     }

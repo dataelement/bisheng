@@ -27,6 +27,7 @@ import { useParams } from 'react-router-dom';
 import { getLinsightSessionVersionList, getLinsightTaskList } from '~/api/linsight';
 import { NotificationSeverity } from '~/common';
 import { ChatErrorCard, isTransientErrorType } from '~/components/ChatErrorCard';
+import { MessageTimestamp } from '~/components/Chat/MessageTimestamp';
 import { ResultSection } from '~/components/Linsight/Artifacts/ResultSection';
 import type { ArtifactFile } from '~/components/Linsight/Artifacts/artifactUtils';
 import { getRecoveryModelCandidates } from '~/components/modelRateLimitRecoveryDialogHelpers';
@@ -342,6 +343,9 @@ export function TaskTurnPanel({ versionId, liked, allowFeedback = true, conversa
                         onPreview={(file) => onPreviewFile?.(file)}
                     />
                 </ResultPanel>
+            )}
+            {linsight.resultSavedAt && (completed || (stopped && linsight.taskError)) && (
+                <MessageTimestamp savedAt={linsight.resultSavedAt} />
             )}
         </div>
         </ExecutionLiveContext.Provider>

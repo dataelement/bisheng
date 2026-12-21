@@ -14,6 +14,7 @@ import { isImageFileName } from '~/components/ui/icon/File/FileIcon';
 import { MessageImage } from './Messages/Content/MessageImage';
 import { AssistantBubble } from './AssistantBubble';
 import { CopyButton, SiblingSwitch } from './messageBubbleParts';
+import { MessageTimestamp } from './MessageTimestamp';
 
 /**
  * Uploaded attachments keep their type-specific presentation and wrap at the
@@ -250,6 +251,7 @@ function UserBubble({
                         </div>
                     </div>
                 </div>
+                <MessageTimestamp savedAt={message.createdAt} />
                 {/* Action buttons */}
                 <div className="flex items-center justify-end gap-1 mt-1.5">
                     <CopyButton text={tag ? `#${tag.name} ${bodyText}` : message.text} />

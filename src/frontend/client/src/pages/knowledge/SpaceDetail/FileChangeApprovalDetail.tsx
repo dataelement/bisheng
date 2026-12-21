@@ -9,6 +9,7 @@ import {
     SheetTitle,
 } from "~/components/ui/Sheet";
 import { useLocalize } from "~/hooks";
+import { formatBytes } from "~/utils/files";
 
 import { buildFileChangeActionRows, summarizeBatchApprovalResult } from "../hooks/useFileChangeApproval";
 
@@ -19,6 +20,7 @@ interface FileChangeApprovalDetailProps {
     loading?: boolean;
     approving?: boolean;
     batchResult?: BatchFileChangeApprovalResult;
+    onReject?: (requestId: number) => void;
     onApprove?: (requestId: number) => void;
     onPreview?: (requestId: number) => void;
     onRetry?: (requestId: number) => void;
@@ -50,6 +52,7 @@ export function FileChangeApprovalDetail({
     approving = false,
     batchResult,
     onApprove,
+    onReject,
     onPreview,
     onRetry,
     onCleanup,
@@ -93,6 +96,9 @@ export function FileChangeApprovalDetail({
                                 <h3 className="text-body font-medium text-text-1">
                                     {localize("com_approval_section_business_content")}
                                 </h3>
+                                {detail.action === "restore" && detail.fileSize != null && (
+                                    <DetailRow label={localize("com_knowledge.file_size")} value={formatBytes(detail.fileSize, 1, true)} />
+                                )}
                                 {rows.map((row) => (
                                     <DetailRow key={row.key} label={localize(rowLabelKeys[row.key])} value={row.value} />
                                 ))}
@@ -138,6 +144,11 @@ export function FileChangeApprovalDetail({
                         {canRetry(detail) && onRetry && (
                             <Button variant="outline" onClick={() => onRetry(detail.requestId)}>
                                 {localize("com_knowledge.retry")}
+                            </Button>
+                        )}
+                        {detail.canApprove && detail.approvalStatus === "pending" && onReject && (
+                            <Button color="danger" variant="outlined" disabled={approving} onClick={() => onReject(detail.requestId)}>
+                                {localize("com_approval_action_reject")}
                             </Button>
                         )}
                         {detail.canApprove && detail.approvalStatus === "pending" && onApprove && (

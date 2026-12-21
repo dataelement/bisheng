@@ -1,6 +1,6 @@
 import json
 import os
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from loguru import logger
@@ -10,21 +10,32 @@ from starlette.responses import FileResponse
 from bisheng.api.services import knowledge_imp
 from bisheng.api.services.knowledge_imp import text_knowledge
 from bisheng.api.v1.schemas import ChunkInput, ExcelRule, KnowledgeFileOne, KnowledgeFileProcess, resp_200
-from bisheng.common.constants.enums.telemetry import BaseTelemetryTypeEnum
-from bisheng.common.errcode.http_error import NotFoundError, ServerError
-from bisheng.common.errcode.knowledge import KnowledgeTypeNotSupportedError
-from bisheng.common.errcode.open_api import OpenApiAuthDependencyUnavailableError
-from bisheng.common.errcode.permission import PermissionServiceUnavailableError
-from bisheng.common.errcode.tenant_fga import PermissionBackendUnavailableError
-from bisheng.common.services import telemetry_service
-from bisheng.core.cache.utils import async_file_download, save_download_file
-from bisheng.core.context.tenant import get_current_tenant_id
-from bisheng.core.logger import trace_id_var
-from bisheng.knowledge.api.dependencies import (
+from bisheng.bootstrap.open_api_knowledge import (
+    build_knowledge_space_file_change_service,
+    build_knowledge_space_upload_stage_service,
+    get_approval_submission_port,
     get_knowledge_document_repository,
     get_knowledge_document_version_repository,
     get_knowledge_file_repository,
+    attach_delete_status,
+    legacy_delete_knowledge_files,
+    mark_existing_upload,
+    reject_name_conflict,
+    max_file_id,
+    open_move_results,
+    open_recycle_results,
 )
+from bisheng.common.constants.enums.telemetry import BaseTelemetryTypeEnum
+from bisheng.common.errcode.http_error import NotFoundError, ServerError
+from bisheng.common.errcode.knowledge import KnowledgeTypeNotSupportedError
+from bisheng.common.errcode.knowledge_space import SpaceFileSizeLimitError
+from bisheng.common.errcode.open_api import OpenApiAuthDependencyUnavailableError, OpenApiScopeMissingError
+from bisheng.common.errcode.permission import PermissionServiceUnavailableError
+from bisheng.common.errcode.tenant_fga import PermissionBackendUnavailableError
+from bisheng.common.services import telemetry_service
+from bisheng.core.cache.utils import async_file_download, save_download_file, save_uploaded_file
+from bisheng.core.context.tenant import get_current_tenant_id
+from bisheng.core.logger import trace_id_var
 from bisheng.knowledge.domain.models.knowledge import (
     AuthTypeEnum,
     KnowledgeCreate,
@@ -34,19 +45,34 @@ from bisheng.knowledge.domain.models.knowledge import (
     KnowledgeUpdate,
 )
 from bisheng.knowledge.domain.models.knowledge_file import QAKnoweldgeDao, QAKnowledgeUpsert
+from bisheng.knowledge.domain.pdf_parse_eta import staged_pdf_parse
 from bisheng.knowledge.domain.repositories.interfaces.knowledge_document_repository import KnowledgeDocumentRepository
 from bisheng.knowledge.domain.repositories.interfaces.knowledge_document_version_repository import (
     KnowledgeDocumentVersionRepository,
 )
 from bisheng.knowledge.domain.repositories.interfaces.knowledge_file_repository import KnowledgeFileRepository
+from bisheng.knowledge.domain.schemas.knowledge_space_recycle_schema import (
+    OpenRecycleIds,
+    OpenRecycleTrash,
+)
 from bisheng.knowledge.domain.services.knowledge_service import KnowledgeService
 from bisheng.knowledge.domain.services.knowledge_space_chat_service import KnowledgeSpaceChatService
+from bisheng.knowledge.domain.services.knowledge_space_recycle_service import KnowledgeSpaceRecycleService
 from bisheng.knowledge.domain.services.knowledge_space_service import KnowledgeSpaceService
+from bisheng.knowledge.domain.services.pdf_page_count import count_pdf_pages_at_path, count_uploaded_pdf_pages
+from bisheng.knowledge.domain.upload_file_size import validate_knowledge_upload_file_size
 from bisheng.open_api.domain.context import get_current_open_api_principal
 from bisheng.open_api.domain.scopes import open_api_scope
+from bisheng.open_api.domain.services.upload_confirmation import (
+    UploadTarget, guard_pending_move, request_confirmation, resolve_confirmation,
+)
 from bisheng.open_endpoints.domain.schemas.filelib import (
     APIAddQAParam,
     APIAppendQAParam,
+    OpenFileMove,
+    OpenSpaceFileTags,
+    OpenSpaceFolderCreate,
+    OpenSpaceTagCreate,
     QueryQAParam,
     RetrieveChunk,
     RetrieveReq,
@@ -54,6 +80,7 @@ from bisheng.open_endpoints.domain.schemas.filelib import (
 )
 from bisheng.open_endpoints.domain.utils import get_open_api_operator, get_open_api_operator_async
 from bisheng.role.domain.services.quota_service import QuotaService
+from bisheng.utils import calc_data_sha256
 from bisheng.utils.util import sync_func_to_async
 
 # build router
@@ -137,7 +164,7 @@ def _reject_remote_sources_for_personal_token(*, file_url: str | None, callback_
     principal = get_current_open_api_principal()
     if principal is None or principal.actor_kind != "natural_person":
         return
-    if file_url or callback_url:
+    if file_url is not None or callback_url is not None:
         raise HTTPException(
             status_code=400,
             detail="personal tokens may only upload the file itself; file_url and callback_url are not accepted",
@@ -167,7 +194,7 @@ def _build_space_service(
 
 
 @router.post("/", status_code=200)
-@open_api_scope("knowledge:write", pat=True)
+@open_api_scope("knowledge:write", allow_personal_write=True)
 async def create(
     request: Request,
     knowledge: KnowledgeCreate,
@@ -216,7 +243,7 @@ async def create(
 
 
 @router.put("/", status_code=200)
-@open_api_scope("knowledge:write", pat=True)
+@open_api_scope("knowledge:write", allow_personal_write=True)
 async def update_knowledge(
     *,
     request: Request,
@@ -256,6 +283,7 @@ async def get_knowledge(
     request: Request,
     knowledge_type: int = Query(default=KnowledgeTypeEnum.NORMAL.value, alias="type"),
     name: str | None = None,
+    uploadable_only: bool = False,
     sort_by: str = Query(default="update_time"),
     page_size: int | None = 10,
     cursor: str | None = Query(default=None),
@@ -268,6 +296,14 @@ async def get_knowledge(
     Response is ``PageInfiniteCursorData`` (data/page_size/has_more/next_cursor).
     """
     login_user = await get_open_api_operator_async()
+    if uploadable_only:
+        if knowledge_type != KnowledgeTypeEnum.SPACE.value:
+            raise HTTPException(status_code=400, detail="uploadable_only requires type=3")
+        _require_resolved_tenant(login_user)
+        space_svc = _build_space_service(request, login_user, version_repo, doc_repo)
+        return resp_200(await space_svc.list_open_uploadable_spaces(
+            name=name, page_size=min(max(page_size or 10, 1), 100), cursor=cursor,
+        ))
     if knowledge_type in _KB_TYPES:
         page = await KnowledgeService.get_knowledge(
             request,
@@ -349,8 +385,197 @@ async def clear_knowledge_files(
     raise KnowledgeTypeNotSupportedError.http_exception()
 
 
+async def _open_space_service(request: Request, knowledge_id: int) -> KnowledgeSpaceService:
+    operator = await get_open_api_operator_async()
+    _require_resolved_tenant(operator)
+    space = await KnowledgeDao.aquery_by_id(knowledge_id)
+    if space is None or space.type != KnowledgeTypeEnum.SPACE.value:
+        raise NotFoundError.http_exception()
+    _require_resolved_tenant(operator, space)
+    return _build_space_service(request, operator)
+
+
+@router.get("/recycle_bin")
+@open_api_scope("knowledge:read", pat=True)
+async def list_open_space_recycle_bin(
+    request: Request,
+    knowledge_id: int,
+    keyword: str | None = None,
+    page_size: int = Query(default=10, ge=1, le=100),
+    cursor: str | None = None,
+):
+    owner = await _open_space_service(request, knowledge_id)
+    return resp_200(await KnowledgeSpaceRecycleService(owner).list_items(
+        knowledge_id, keyword=keyword, page_size=page_size, cursor=cursor,
+    ))
+
+
+@router.post("/recycle_bin/trash")
+@open_api_scope("knowledge:write", allow_personal_write=True)
+async def trash_open_space_items(request: Request, payload: OpenRecycleTrash):
+    owner = await _open_space_service(request, payload.knowledge_id)
+    return resp_200(await open_recycle_results(owner, payload))
+
+
+@router.post("/recycle_bin/restore")
+@open_api_scope("knowledge:write", allow_personal_write=True)
+async def restore_open_space_items(request: Request, payload: OpenRecycleIds):
+    owner = await _open_space_service(request, payload.knowledge_id)
+    return resp_200(await open_recycle_results(owner, payload, restore=True))
+
+
+@router.post("/folder/{knowledge_id}")
+@open_api_scope("knowledge:write", allow_personal_write=True)
+async def create_open_space_folder(request: Request, knowledge_id: int, payload: OpenSpaceFolderCreate):
+    svc = await _open_space_service(request, knowledge_id)
+    folder = await svc.add_folder(knowledge_id, payload.name, payload.parent_id)
+    return resp_200(data={
+        "id": folder.id, "knowledge_id": knowledge_id, "parent_id": payload.parent_id,
+        "file_name": folder.file_name, "file_type": folder.file_type, "create_time": folder.create_time,
+    })
+
+
+@router.get("/tag/{knowledge_id}")
+@open_api_scope("knowledge:read", pat=True)
+async def list_open_space_tags(request: Request, knowledge_id: int):
+    svc = await _open_space_service(request, knowledge_id)
+    return resp_200(data=[{"id": tag.id, "name": tag.name} for tag in await svc.get_space_tags(knowledge_id)])
+
+
+@router.post("/tag/{knowledge_id}")
+@open_api_scope("knowledge:write", allow_personal_write=True)
+async def create_open_space_tag(request: Request, knowledge_id: int, payload: OpenSpaceTagCreate):
+    svc = await _open_space_service(request, knowledge_id)
+    tag = await svc.add_space_tag(knowledge_id, payload.tag_name)
+    return resp_200(data={"id": tag.id, "name": tag.name})
+
+
+@router.post("/file/tags")
+@open_api_scope("knowledge:write", allow_personal_write=True)
+async def set_open_space_file_tags(request: Request, payload: OpenSpaceFileTags):
+    tag_ids = list(dict.fromkeys(payload.tag_ids))
+    if len(tag_ids) > 10 or any(tag_id <= 0 for tag_id in tag_ids):
+        raise HTTPException(status_code=400, detail="Supply up to 10 distinct positive tag IDs")
+    svc = await _open_space_service(request, payload.knowledge_id)
+    updated = await svc.update_file_tags(
+        payload.knowledge_id, payload.file_id, tag_ids,
+        expected_tag_ids=payload.expected_tag_ids, open_api=True,
+    )
+    return resp_200(data={"file_id": payload.file_id, "tag_ids": updated})
+
+
+@router.post("/file/move")
+@open_api_scope("knowledge:write", allow_personal_write=True)
+async def move_open_space_items(request: Request, payload: OpenFileMove):
+    """Move files or folders inside a knowledge space or to another one (used by the expert suite)."""
+    owner = await _open_space_service(request, payload.knowledge_id)
+    await guard_pending_move(payload)
+    return resp_200(await open_move_results(owner, payload))
+
+
+async def _submit_personal_space_upload(
+    request: Request,
+    knowledge_id: int,
+    parent_id: int | None,
+    file: UploadFile | None,
+    version_repo: KnowledgeDocumentVersionRepository,
+    doc_repo: KnowledgeDocumentRepository,
+    confirmation_token: str | None = None,
+    decision: str | None = None,
+):
+    operator = await get_open_api_operator_async()
+    _require_resolved_tenant(operator)
+    space = await KnowledgeDao.aquery_by_id(knowledge_id)
+    if space is None:
+        raise NotFoundError.http_exception()
+    _require_resolved_tenant(operator, space)
+    if space.type != KnowledgeTypeEnum.SPACE.value:
+        raise OpenApiScopeMissingError(required="knowledge:write")
+
+    svc = _build_space_service(request, operator, version_repo, doc_repo)
+    await svc.authorize_upload_stage(knowledge_id, parent_id)
+    target = UploadTarget(knowledge_id=knowledge_id, parent_id=parent_id,
+                          confirmation_token=confirmation_token, decision=decision)
+    if confirmation_token is not None or decision is not None:
+        if not confirmation_token or decision not in ("replace", "cancel") or file is not None:
+            raise HTTPException(400, "Provide a confirmation token and decision without a file")
+        answer = await resolve_confirmation(svc, target)
+        return resp_200(data={**answer, "file_id": answer["id"],
+                              "decision": "direct" if decision == "replace" else "cancelled"})
+    if file is None:
+        raise HTTPException(status_code=400, detail="Personal tokens must upload a multipart file without URLs")
+    max_id_before = await max_file_id()
+    file_name = (file.filename or "").strip()
+    if not file_name or "/" in file_name or "\\" in file_name or file_name in {".", ".."} or not file.size:
+        raise HTTPException(status_code=400, detail="A named, non-empty file is required")
+    validate_knowledge_upload_file_size(file_name, file.size)
+    stage_service = await build_knowledge_space_upload_stage_service(operator)
+    change_service = build_knowledge_space_file_change_service(svc, stage_service, get_approval_submission_port())
+
+    temporary_name = await KnowledgeService.save_upload_file_original_name(file_name)
+    try:
+        content_hash = await run_in_threadpool(calc_data_sha256, file.file)
+        await file.seek(0)
+        await save_uploaded_file(file, "bisheng", temporary_name)
+        page_count = await count_uploaded_pdf_pages(file)
+        stage = await stage_service.create_stage(
+            space_id=knowledge_id, uploader_user_id=operator.user_id, file_name=file_name,
+            file_size=file.size, content_hash=content_hash, temporary_object_name=temporary_name,
+            **({"pdf_page_count": page_count} if page_count is not None else {}),
+        )
+    except SpaceFileSizeLimitError:
+        try:
+            await stage_service.storage.remove_object(stage_service.storage.tmp_bucket, temporary_name)
+        except Exception:
+            logger.exception("Could not remove temporary object after upload quota rejection")
+        raise
+    finally:
+        await file.close()
+    command = await svc.build_file_change_command(
+        action="upload", space_id=knowledge_id, upload_id=stage.upload_id, parent_id=parent_id,
+        open_api_upload=True,
+    )
+    result = await change_service.request_change(command)
+    resource = result.resource
+    if result.decision == "direct" and getattr(resource, "old_file_level_path", None) is not None:
+        answer = await request_confirmation(svc, target, resource, file_name)
+        return resp_200(data={**answer, "file_id": answer["id"], "decision": "confirmation_required"})
+    if isinstance(resource, dict):
+        file_id = resource.get("id")
+        status = resource.get("status")
+        pdf_parse = resource.get("pdf_parse")
+    else:
+        file_id = getattr(resource, "id", None)
+        status = getattr(resource, "status", None)
+        pdf_parse = getattr(resource, "pdf_parse", None)
+    if file_id is None:
+        pdf_parse = staged_pdf_parse(page_count)
+    payload = {
+        "decision": result.decision,
+        "id": file_id,
+        "file_id": file_id,
+        "file_name": file_name,
+        "status": status,
+        "approval_instance_id": result.approval_instance_id,
+        "change_request_id": result.change_request_id,
+        **({"pdf_parse": pdf_parse} if pdf_parse is not None else {}),
+    }
+    await reject_name_conflict(file_id, max_id_before, content_hash)
+    mark_existing_upload(payload, file_id, max_id_before)
+    return resp_200(data=payload)
+
+
+@router.post("/upload_token")
+@open_api_scope("knowledge:write", allow_personal_write=True)
+async def issue_open_upload_token(request: Request):
+    """Issue a 10-minute token for one large-file upload (used by the expert suite)."""
+    from bisheng.bootstrap.open_api_knowledge import issue_upload_token
+
+    return resp_200(await issue_upload_token())
+
+
 @router.post("/file/{knowledge_id}")
-@open_api_scope("knowledge:write", pat=True)
+@open_api_scope("knowledge:write", allow_personal_write=True)
 async def upload_file(
     request: Request,
     knowledge_id: int,
@@ -375,6 +600,8 @@ async def upload_file(
     enable_formula: int | None = Form(default=1, ge=0, le=1, description="LaTeX formula recognition: 0 or 1"),
     filter_page_header_footer: int | None = Form(default=0, ge=0, le=1, description="Filter header/footer: 0 or 1"),
     excel_rule: ExcelRule | None = Form(default={}, description="excel rule"),
+    confirmation_token: Annotated[str | None, Form(pattern=r"^[0-9a-f]{32}$")] = None,
+    decision: Annotated[Literal["replace", "cancel"] | None, Form()] = None,
     parent_id: int | None = Form(
         default=None, description="Target folder id; knowledge-space only, must exist. Ignored for knowledge bases."
     ),
@@ -387,7 +614,15 @@ async def upload_file(
     ignored). Knowledge space (3) → ``KnowledgeSpaceService.add_file`` which
     natively places the file under ``parent_id`` (must exist, else 18010).
     """
-    _reject_remote_sources_for_personal_token(file_url=file_url, callback_url=callback_url)
+    principal = get_current_open_api_principal()
+    if principal is not None and principal.actor_kind == "natural_person":
+        _reject_remote_sources_for_personal_token(file_url=file_url, callback_url=callback_url)
+        return await _submit_personal_space_upload(
+            request, knowledge_id, parent_id, file, version_repo, doc_repo, confirmation_token, decision,
+        )
+    if confirmation_token is not None or decision is not None:
+        raise HTTPException(400, "Upload confirmation requires a personal token")
+
     if file:
         file_name = file.filename
         if not file_name:
@@ -406,10 +641,16 @@ async def upload_file(
     # Knowledge space: delegate to the space file-add path (handles parent_id).
     if db_knowledge.type == KnowledgeTypeEnum.SPACE.value:
         space_svc = _build_space_service(request, loging_user, version_repo, doc_repo)
+        page_count = (
+            await run_in_threadpool(count_pdf_pages_at_path, file_path)
+            if file_name.lower().endswith(".pdf") else None
+        )
         res = await space_svc.add_file(
             knowledge_id=knowledge_id,
             file_path=[file_path],
             parent_id=parent_id,
+            **({"pdf_page_count": page_count} if page_count is not None else {}),
+            open_api_upload=True,
         )
         return resp_200(data=res[0])
 
@@ -448,19 +689,17 @@ async def upload_file(
 
 @router.delete("/file/{file_id}", status_code=200)
 @open_api_scope("knowledge:write")
-def delete_knowledge_file(request: Request, file_id: int):
-    """Delete files in the Knowledge Base"""
-    login_user = get_open_api_operator()
-    KnowledgeService.delete_knowledge_file(request, login_user, [file_id])
+async def delete_knowledge_file(request: Request, file_id: int):
+    """Accept a legacy delete without changing its public success envelope."""
+    await legacy_delete_knowledge_files(request, await get_open_api_operator_async(), [file_id])
     return resp_200()
 
 
 @router.post("/delete_file", status_code=200)
 @open_api_scope("knowledge:write")
-def delete_file_batch_api(request: Request, file_ids: list[int]):
+async def delete_file_batch_api(request: Request, file_ids: list[int]):
     """Bulk delete knowledge file information"""
-    login_user = get_open_api_operator()
-    KnowledgeService.delete_knowledge_file(request, login_user, file_ids)
+    await legacy_delete_knowledge_files(request, await get_open_api_operator_async(), file_ids)
     return resp_200()
 
 
@@ -473,6 +712,9 @@ async def get_filelist(
     keyword: str | None = None,
     status: list[int] = Query(default=None),
     page_size: int = 10,
+    file_ids: Annotated[list[int] | None, Query(min_length=1, max_length=100)] = None,
+    file_type: Annotated[int | None, Query(ge=0, le=1)] = None,
+    include_descendants: bool = False,
     cursor: str | None = Query(default=None),
     version_repo: KnowledgeDocumentVersionRepository = Depends(get_knowledge_document_version_repository),
     doc_repo: KnowledgeDocumentRepository = Depends(get_knowledge_document_repository),
@@ -491,9 +733,23 @@ async def get_filelist(
         raise NotFoundError.http_exception()
     _require_resolved_tenant(login_user, db_knowledge)
 
+    if keyword and (file_ids is not None or file_type is not None or include_descendants):
+        raise HTTPException(status_code=400, detail="keyword cannot be combined with file_ids or file_type")
+    if include_descendants and (file_type != 0 or file_ids is not None):
+        raise HTTPException(status_code=400, detail="include_descendants requires file_type=0")
+    if file_ids is not None and (file_type == 0 or any(file_id <= 0 for file_id in file_ids)):
+        raise HTTPException(status_code=400, detail="file_ids must be positive file IDs")
+    if include_descendants and status:
+        raise HTTPException(status_code=400, detail="status cannot be combined with include_descendants")
+
     if db_knowledge.type == KnowledgeTypeEnum.SPACE.value:
         space_svc = _build_space_service(request, login_user, version_repo, doc_repo, knowledge_file_repo)
-        if keyword:
+        if include_descendants or file_ids is not None:
+            page = await space_svc.list_open_space_items(
+                knowledge_id, parent_id=parent_id, file_ids=file_ids,
+                page_size=min(max(page_size, 1), 100), cursor=cursor, file_status=status,
+            )
+        elif keyword:
             # Keyword search over the space → offset-based search adapted to cursor.
             page = await space_svc.asearch_space_children_cursor(
                 knowledge_id,
@@ -509,6 +765,7 @@ async def get_filelist(
                 knowledge_id,
                 parent_id=parent_id,
                 file_status=status,
+                file_type=file_type,
                 cursor=cursor,
                 page_size=page_size,
             )
@@ -516,11 +773,14 @@ async def get_filelist(
         writeable = await space_svc.can_write_space_container(knowledge_id, parent_id)
         data = page.model_dump()
         data["writeable"] = writeable
+        await attach_delete_status(knowledge_id, data)
         return resp_200(data=data)
 
     if db_knowledge.type not in _KB_TYPES:
         raise KnowledgeTypeNotSupportedError.http_exception()
 
+    if file_ids is not None or file_type is not None or include_descendants:
+        raise HTTPException(status_code=400, detail="File-tree filters require a knowledge space")
     page, writeable = await KnowledgeService.aget_knowledge_files_cursor(
         request,
         login_user,

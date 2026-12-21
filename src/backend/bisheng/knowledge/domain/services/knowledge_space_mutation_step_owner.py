@@ -94,7 +94,8 @@ class ProductionMutationStepOwner:
 
     async def rollback_cutover_and_verify(self, context) -> OwnerStepResult:
         if context.action == "move":
-            await asyncio.to_thread(self._restore_old_retrieval, context)
+            if context.source_space_id != context.target_space_id:
+                await asyncio.to_thread(self._restore_old_retrieval, context)
             await self._apply_parent_move(context, revert=True)
         else:
             await asyncio.to_thread(self._drop_shadow, context)
@@ -399,30 +400,25 @@ class ProductionMutationStepOwner:
         return OwnerStepResult(result_digest=f"storage-plan:shared:{len(rows)}")
 
     async def _apply_parent_move(self, context, *, revert: bool = False) -> None:
-        """Reparent through the same projection an unapproved move uses.
-
-        The pre-f048 runtime could only write one tuple at a time, so a move was
-        "add the new parent, then drop the old" — two writes with a window in
-        between where the resource had one parent or two. That is what the
-        dual-parent dance and its three read-after-write checks existed for.
-
-        3.0 projects a move as a single operation, so approved moves take the
-        ordinary path (KnowledgeSpaceService._replace_resource_parent_tuple) and
-        there is no intermediate state to verify. Durability is the executor's
-        job: a failed projection raises and Celery retries the step.
-        """
+        """Use the approved manifest while the committed business row still names the source."""
         from bisheng.knowledge.domain.services.knowledge_space_service import KnowledgeSpaceService
 
-        parent = dict(context.manifest["parent_tuple"])
-        old_parent = (str(parent["old_parent_type"]), int(parent["old_parent_id"]))
-        new_parent = (str(parent["new_parent_type"]), int(parent["new_parent_id"]))
-        source, target = (new_parent, old_parent) if revert else (old_parent, new_parent)
+        parent = context.manifest["parent_tuple"]
+        root = context.manifest["root"]
+        kind = "folder" if int(root["file_type"]) == 0 else "knowledge_file"
+        if (parent["resource_type"] != kind or int(parent["resource_id"]) != int(context.resource_id)
+                or int(root["id"]) != int(context.resource_id)):
+            raise ValueError("F046 parent plan does not match the approved resource")
+        ancestors = tuple(part for part in root["new_path"].split("/") if part)
+        destination = ("folder", ancestors[-1]) if ancestors else ("knowledge_space", str(context.target_space_id))
+        if destination != (parent["new_parent_type"], str(parent["new_parent_id"])):
+            raise ValueError("F046 parent plan does not match the approved destination")
         service = KnowledgeSpaceService(request=None, login_user=build_context_actor(context))
-        await service._replace_resource_parent_tuple(
-            str(parent["resource_type"]),
-            int(parent["resource_id"]),
-            source,
-            target,
+        adapter = await service._resource_adapter(kind)
+        await adapter.project_approved_move(
+            resource_type=kind, resource_id=str(context.resource_id), actor=await service._permission_actor(),
+            old_parent=(parent["old_parent_type"], str(parent["old_parent_id"])),
+            new_parent=destination, new_ancestors=ancestors, revert=revert,
         )
 
     @staticmethod

@@ -25,6 +25,9 @@ class OpenApiTenantSetting(SQLModelSerializable, table=True):
         default=False,
         sa_column=Column(Boolean, nullable=False, server_default=text("0")),
     )
+    pat_write_enabled: bool = Field(
+        default=False, sa_column=Column(Boolean, nullable=False, server_default=text("0")),
+    )
     pat_ttl_days: int = Field(
         default=DEFAULT_PAT_TTL_DAYS,
         sa_column=Column(Integer, nullable=False, server_default=text(str(DEFAULT_PAT_TTL_DAYS))),

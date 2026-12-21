@@ -169,6 +169,10 @@ async def get_knowledge_space_service(
 async def get_knowledge_space_upload_stage_service(
     login_user: UserPayload = Depends(UserPayload.get_login_user),
 ):
+    return await build_knowledge_space_upload_stage_service(login_user)
+
+
+async def build_knowledge_space_upload_stage_service(login_user: UserPayload):
     """Compose opaque upload staging with authoritative user and tenant quotas."""
     from bisheng.knowledge.domain.repositories.knowledge_space_mutation_repository import (
         KnowledgeSpaceMutationRepository,
@@ -206,6 +210,10 @@ async def get_knowledge_space_file_change_service(
     stage_service=Depends(get_knowledge_space_upload_stage_service),
     submission_port=Depends(get_approval_submission_port),
 ):
+    return build_knowledge_space_file_change_service(owner_service, stage_service, submission_port)
+
+
+def build_knowledge_space_file_change_service(owner_service, stage_service, submission_port):
     """Compose F046 with real permission, footprint, executor and notification owners."""
     from bisheng.knowledge.domain.services.knowledge_space_file_change_service import (
         KnowledgeSpaceFileChangeService,
@@ -221,7 +229,7 @@ async def get_knowledge_space_file_change_service(
         folder_root_authorizer=owner_service.authorize_folder_delete_root,
         footprint_resolver=owner_service.resolve_file_change_footprints,
         direct_executor=execute_direct,
-        stage_retainer=stage_service.retain_bound_stage,
+        stage_retainer=stage_service.retain_bound_stage if stage_service is not None else None,
     )
 
 

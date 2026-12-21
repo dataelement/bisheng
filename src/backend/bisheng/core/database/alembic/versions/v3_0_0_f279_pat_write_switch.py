@@ -1,4 +1,4 @@
-"""279.5.2: tenant switch that lets the MCP personal-token slot carry knowledge:write.
+"""279.5.2: tenant switch that controls personal-token knowledge writes.
 
 Existing rows receive the server default ``0`` (off): the upgrade never changes
 what any token can do on its own.

@@ -62,6 +62,7 @@ class FileChangeRequestReadRow:
     stage_state: str | None
     applicant_user_name: str | None
     resource_name: str
+    pdf_page_count: int | None = None
 
 
 class KnowledgeSpaceFileChangeRequestRepository:
@@ -155,6 +156,7 @@ class KnowledgeSpaceFileChangeRequestRepository:
                     request=request,
                     upload_id=stage.upload_id if stage is not None else None,
                     stage_state=stage.state if stage is not None else None,
+                    pdf_page_count=stage.pdf_page_count if stage is not None else None,
                     applicant_user_name=snapshot.get("applicant_user_name"),
                     resource_name=str(snapshot.get("resource_name") or request.file_name or ""),
                 )
@@ -470,6 +472,15 @@ class KnowledgeSpaceFileChangeRequestRepository:
         result = await self.session.exec(statement)
         await self.session.flush()
         return bool(result.rowcount)
+
+    async def get_space_names(self, *, tenant_id: int, space_ids: Sequence[int]) -> dict[int, str]:
+        """Resolve names missing from older move requests within the request tenant."""
+        statement = select(Knowledge.id, Knowledge.name).where(
+            Knowledge.tenant_id == tenant_id,
+            Knowledge.id.in_(space_ids),
+            Knowledge.type == KnowledgeTypeEnum.SPACE.value,
+        )
+        return {int(space_id): name for space_id, name in (await self.session.exec(statement)).all()}
 
     @staticmethod
     def build_lock_spaces_statement(*, tenant_id: int, space_ids: Sequence[int]):

@@ -64,6 +64,7 @@ export type LinsightInfo = {
     has_reexecute: boolean;
     id: string;
     update_time: string;
+    resultSavedAt?: string;
     tasks: {
         session_version_id: string;
         parent_task_id: string | null;

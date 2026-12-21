@@ -85,7 +85,7 @@ export default function useFileChat(spaceId: string, fileId: string) {
                     return msgs;
                 });
             },
-            onFinal: (fullText, realMessageId) => {
+            onFinal: (fullText, { messageId: realMessageId, createdAt }) => {
                 setMessages((prev) => {
                     const msgs = [...prev];
                     const idx = msgs.findIndex(
@@ -100,6 +100,7 @@ export default function useFileChat(spaceId: string, fileId: string) {
                         msgs[idx] = {
                             ...msgs[idx],
                             text: fullText,
+                            createdAt,
                             ...(realMessageId != null && { messageId: String(realMessageId) }),
                             error: false,
                             unfinished: false,
@@ -234,12 +235,15 @@ export default function useFileChat(spaceId: string, fileId: string) {
             ]);
             // Lock input immediately — don't wait for SSE open event
             setIsStreaming(true);
-            setSseSubmission(
-                buildSubmission(
+            setSseSubmission({
+                ...buildSubmission(
                     { query: text.trim(), model_id: String(chatModel.id || "") },
-                    responseMessageId
-                )
-            );
+                    responseMessageId,
+                ),
+                onQuestionSaved: (createdAt) => setMessages((prev) => prev.map((message) =>
+                    message.messageId === userMessageId ? { ...message, createdAt } : message,
+                )),
+            });
         },
         [isStreaming, enabled, buildSubmission, chatModel.id, chatModel.name]
     );

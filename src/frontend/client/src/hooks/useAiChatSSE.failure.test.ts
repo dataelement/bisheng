@@ -37,6 +37,25 @@ function open() {
 }
 
 describe('daily transport failure boundary', () => {
+    it('forwards the persisted question and answer times after the matching save events', () => {
+        const { stream, submission } = open();
+        stream.emit('message', { data: JSON.stringify({
+            created: true,
+            message: { conversationId: 'chat', messageId: 41, createdAt: '2026-12-12T09:00:02' },
+        }) });
+        expect(submission.onCreated).toHaveBeenCalledWith('chat', expect.objectContaining({ createdAt: '2026-12-12T09:00:02' }));
+
+        stream.emit('message', { data: JSON.stringify({ category: 'agent_answer', type: 'stream', message: { msg: 'Answer' } }) });
+        expect(submission.onAgentUpdate).not.toHaveBeenCalledWith(expect.objectContaining({ createdAt: expect.any(String) }));
+
+        stream.emit('message', { data: JSON.stringify({
+            category: 'agent_answer', type: 'end', message_id: 42, create_time: '2026-12-12T09:01:04', message: { msg: 'Answer' },
+        }) });
+        expect(submission.onAgentUpdate).toHaveBeenLastCalledWith(expect.objectContaining({
+            messageId: '42', createdAt: '2026-12-12T09:01:04', finalised: true,
+        }));
+    });
+
     it('records a network failure once when an unfinished stream closes', () => {
         const { stream, submission } = open();
         stream.emit('message', { data: JSON.stringify({ category: 'agent_answer', type: 'stream', message: { msg: 'Partial answer' } }) });

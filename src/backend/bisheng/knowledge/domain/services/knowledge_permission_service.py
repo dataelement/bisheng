@@ -1,5 +1,5 @@
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from hashlib import sha256
 from time import perf_counter
 from typing import Protocol
@@ -9,6 +9,7 @@ from bisheng.common.errcode.http_error import UnAuthorizedError
 from bisheng.common.errcode.permission import (
     InvalidPermissionModeError,
     PermissionInvalidResourceError,
+    PermissionPublishNotReadyError,
 )
 from bisheng.common.services.metric_log import emit_metric
 from bisheng.database.models.department import DepartmentDao
@@ -1089,6 +1090,8 @@ class KnowledgeFilePermissionPort(Protocol):
 
     async def authorize_created(self, **kwargs): ...
 
+    async def mode_for_target(self, target: VerifiedPermissionTarget): ...
+
     async def project_parent_change(self, **kwargs): ...
 
     async def project_copy(self, **kwargs): ...
@@ -1273,6 +1276,29 @@ class F048KnowledgeFilePermissionAdapter:
             owner_user_id=record.owner_user_id,
             mode="INHERIT",
             protected=True,
+        )
+
+    async def project_approved_move(
+        self, *, resource_type: str, resource_id: str, actor: PermissionActor,
+        old_parent: tuple[str, str], new_parent: tuple[str, str],
+        new_ancestors: tuple[str, ...], revert: bool,
+    ) -> None:
+        """The formal row stays at the source until the approved cutover commits."""
+        source = await self.load_permission_record(resource_type=resource_type, resource_id=resource_id)
+        if source is None or (source.parent_type, source.parent_id) != old_parent:
+            raise PermissionInvalidResourceError()
+        verified = self._record_target(source, actor)
+        mirror = await self._permission.mode_for_target(verified)
+        if mirror.projection_state != "CURRENT" or mirror.version != source.permission_version:
+            raise PermissionPublishNotReadyError()
+        current = (mirror.parent_type, mirror.parent_id)
+        if current == (old_parent if revert else new_parent):
+            return
+        if current != (new_parent if revert else old_parent):
+            raise PermissionPublishNotReadyError(msg="Move parent differs from both approved locations")
+        target = replace(source, parent_type=new_parent[0], parent_id=new_parent[1], ancestor_ids=new_ancestors)
+        await self.project_move(
+            source=target if revert else source, target=source if revert else target, actor=actor,
         )
 
     async def project_move(

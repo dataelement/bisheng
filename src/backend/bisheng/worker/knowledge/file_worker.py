@@ -18,9 +18,16 @@ from bisheng.core.storage.minio.minio_manager import get_minio_storage_sync
 from bisheng.knowledge.domain.knowledge_rag import KnowledgeRag
 from bisheng.knowledge.domain.models.knowledge import Knowledge, KnowledgeDao, KnowledgeState, KnowledgeTypeEnum
 from bisheng.knowledge.domain.models.knowledge_file import (
+    OPEN_API_UPLOAD_KEY,
     KnowledgeFile,
     KnowledgeFileDao,
     KnowledgeFileStatus,
+)
+from bisheng.knowledge.domain.services.knowledge_file_parse_eta_service import observe_pdf_parse, record_pdf_parse_enqueue
+from bisheng.knowledge.domain.services.knowledge_space_recycle_index import (
+    IndexFileLockBusy,
+    RecycleIndexWriteBlocked,
+    ensure_index_writable_sync,
 )
 from bisheng.utils import generate_uuid
 from bisheng.worker.main import bisheng_celery
@@ -291,19 +298,28 @@ def insert_es(li: list, target: ElasticsearchStore, index_name: str):
     logger.info("copy_es_done pk_size={}", len(res_list))
 
 
-@bisheng_celery.task(acks_late=True)
+@bisheng_celery.task(acks_late=True, max_retries=None)
 def parse_knowledge_file_celery(
     file_id: int,
     preview_cache_key: str | None = None,
     callback_url: str | None = None,
 ):
-    return _parse_knowledge_file_task_body(file_id, preview_cache_key, callback_url)
+    request = getattr(parse_knowledge_file_celery, "request", None)
+    dispatch_key = getattr(request, "id", None)
+    queue = (getattr(request, "delivery_info", None) or {}).get("routing_key")
+    if _parse_knowledge_file_task_body(
+        file_id, preview_cache_key, callback_url, dispatch_key=dispatch_key, queue=queue,
+    ) is False:
+        raise parse_knowledge_file_celery.retry(countdown=15)
 
 
 def _parse_knowledge_file_task_body(
     file_id: int,
     preview_cache_key: str | None = None,
     callback_url: str | None = None,
+    *,
+    dispatch_key: str | None = None,
+    queue: str | None = None,
 ):
     """Asynchronously parse one incoming file."""
     from bisheng.common.services.config_service import settings
@@ -325,6 +341,8 @@ def _parse_knowledge_file_task_body(
     conf = settings.knowledge_file_worker.fair_scheduler
     lock_token = sched.acquire_parse_lock(file_id=str(file_id), ttl_seconds=conf.parse_lock_ttl_seconds)
     if lock_token is None:
+        if sched.parse_lock_owner(file_id=str(file_id)) in ("index", None):
+            return False
         logger.warning(
             "parse_knowledge_file_celery: file_id={} already being parsed; skipping duplicate",
             file_id,
@@ -334,7 +352,10 @@ def _parse_knowledge_file_task_body(
 
     knowledge = None
     try:
-        knowledge = _parse_knowledge_file(file_id, preview_cache_key, callback_url)
+        tracking = {"dispatch_key": dispatch_key, "queue": queue} if dispatch_key is not None else {}
+        knowledge = _parse_knowledge_file(file_id, preview_cache_key, callback_url, **tracking)
+    except RecycleIndexWriteBlocked:
+        logger.info("Parsing paused by recycle operation for file_id={}", file_id)
     except Exception as e:
         logger.error("parse_knowledge_file_celery error: {}", str(e))
     finally:
@@ -370,7 +391,10 @@ def _parse_knowledge_file_task_body(
                 sched.release_parse_lock(file_id=str(file_id), token=lock_token)
 
 
-def _parse_knowledge_file(file_id: int, preview_cache_key: str = None, callback_url: str = None):
+def _parse_knowledge_file(
+    file_id: int, preview_cache_key: str = None, callback_url: str = None, *,
+    dispatch_key: str | None = None, queue: str | None = None,
+):
     db_file = KnowledgeFileDao.get_file_by_ids([file_id])
     if not db_file:
         logger.error("file_id={} not found in db", file_id)
@@ -387,26 +411,37 @@ def _parse_knowledge_file(file_id: int, preview_cache_key: str = None, callback_
     if not db_knowledge:
         logger.error("knowledge_id={} not found", db_file.knowledge_id)
         return None
+    # The normal parse task already holds the shared file lock. Recheck after
+    # acquiring it, so a task queued before a recycle cannot publish later.
+    if db_knowledge.type == KnowledgeTypeEnum.SPACE.value:
+        ensure_index_writable_sync(db_knowledge, file_id)
     if db_file.status == KnowledgeFileStatus.WAITING.value:
         db_file.status = KnowledgeFileStatus.PROCESSING.value
         KnowledgeFileDao.update_file_status([db_file.id], KnowledgeFileStatus.PROCESSING)
 
-    # Get Splitting Rules
-    file_rule = FileProcessBase(**json.loads(db_file.split_rule))
-    logger.debug("parse_knowledge_file_celery_start", file_id)
-    process_file_task(
-        db_knowledge,
-        db_files=[db_file],
-        callback_url=callback_url,
-        preview_cache_keys=[preview_cache_key],
-        enable_auto_tags=True,
-    )
+    if db_knowledge.type != KnowledgeTypeEnum.SPACE.value or not db_file.file_name.lower().endswith(".pdf"):
+        dispatch_key = None
+    with observe_pdf_parse(file_id, dispatch_key, queue=queue):
+        # Get Splitting Rules
+        split_rule = json.loads(db_file.split_rule)
+        open_api_upload = split_rule.pop(OPEN_API_UPLOAD_KEY, False) is True
+        FileProcessBase(**split_rule)
+        logger.debug("parse_knowledge_file_celery_start", file_id)
+        process_file_task(
+            db_knowledge,
+            db_files=[db_file],
+            callback_url=callback_url,
+            preview_cache_keys=[preview_cache_key],
+            enable_auto_tags=not open_api_upload,
+        )
     logger.debug("parse_knowledge_file_celery_over", file_id)
     return db_knowledge
 
 
-@bisheng_celery.task(acks_late=True)
-def retry_knowledge_file_celery(file_id: int, preview_cache_key: str = None, callback_url: str = None):
+@bisheng_celery.task(acks_late=True, max_retries=None)
+def retry_knowledge_file_celery(
+    file_id: int, preview_cache_key: str = None, callback_url: str = None, *, recount_pdf_pages: bool = False,
+):
     """Re-parse a file: clear old vectors, then either parse inline (legacy)
     or re-enqueue through the fair scheduler (when enabled).
     """
@@ -415,9 +450,13 @@ def retry_knowledge_file_celery(file_id: int, preview_cache_key: str = None, cal
 
     trace_id_var.set(f"retry_knowledge_file_{file_id}")
     logger.info("retry_knowledge_file_celery start file_id={}", file_id)
-
     try:
         delete_knowledge_file_vectors(file_ids=[file_id], clear_minio=False)
+    except IndexFileLockBusy as exc:
+        raise retry_knowledge_file_celery.retry(countdown=15, exc=exc)
+    except RecycleIndexWriteBlocked:
+        logger.info("Index retry paused while file_id={} is locked", file_id)
+        return
     except Exception as e:
         logger.exception("retry_knowledge_file_celery delete vectors error: {}", str(e))
         KnowledgeFileDao.update_file_status(
@@ -427,6 +466,8 @@ def retry_knowledge_file_celery(file_id: int, preview_cache_key: str = None, cal
         )
         return
 
+    request = getattr(retry_knowledge_file_celery, "request", None)
+    dispatch_key = getattr(request, "id", None)
     if settings.knowledge_file_worker.fair_scheduler_enabled:
         db_file = KnowledgeFileDao.get_file_by_ids([file_id])
         if not db_file:
@@ -434,26 +475,34 @@ def retry_knowledge_file_celery(file_id: int, preview_cache_key: str = None, cal
             return
         row = db_file[0]
         KnowledgeFileDao.update_file_status([file_id], KnowledgeFileStatus.WAITING)
+        tracking = {}
+        parse_task_id = f"pdf-retry:{dispatch_key}" if dispatch_key else None
+        if parse_task_id and row.file_name.lower().endswith(".pdf") and record_pdf_parse_enqueue(
+            file_id=file_id, dispatch_key=parse_task_id, queue=file_scheduler.decide_queue(row.file_name),
+            reuse_page_count=not recount_pdf_pages,
+        ):
+            tracking["idempotency_key"] = parse_task_id
         file_scheduler.enqueue_or_dispatch(
             user_id=row.user_id,
             file_id=file_id,
             file_name=row.file_name,
             preview_cache_key=preview_cache_key,
             callback_url=callback_url,
+            **tracking,
         )
         return
 
-    # Legacy path — parse inline as before.
-    knowledge = None
-    try:
-        knowledge = _parse_knowledge_file(file_id, preview_cache_key, callback_url)
-    except Exception as e:
-        logger.error("retry_knowledge_file_celery error: {}", str(e))
-    finally:
-        db_file = KnowledgeFileDao.get_file_by_ids([file_id])
-        if not db_file and knowledge:
-            logger.debug("delete_knowledge_file_celery file_id={}", file_id)
-            delete_vector_files([file_id], knowledge)
+    # Legacy mode still parses inline, through the same serialized entry point.
+    queue = (getattr(request, "delivery_info", None) or {}).get("routing_key") or file_scheduler.KNOWLEDGE_QUEUE
+    if dispatch_key is not None and not record_pdf_parse_enqueue(
+        file_id=file_id, dispatch_key=dispatch_key, queue=queue,
+        reuse_page_count=not recount_pdf_pages, queue_observed=False,
+    ):
+        dispatch_key = None
+    if _parse_knowledge_file_task_body(
+        file_id, preview_cache_key, callback_url, dispatch_key=dispatch_key, queue=queue,
+    ) is False:
+        raise retry_knowledge_file_celery.retry(countdown=15)
 
 
 @bisheng_celery.task(acks_late=True)

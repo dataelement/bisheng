@@ -73,6 +73,18 @@ class FakeEs:
         return {
             "_all": {"total": {"store": {"size_in_bytes": 100}}, "primaries": {"store": {"size_in_bytes": 100}}},
             "_shards": {"failed": 0},
+            "indices": {
+                self.source: {
+                    "shards": {
+                        "0": [
+                            {
+                                "routing": {"primary": True, "state": "STARTED", "node": "n"},
+                                "store": {"size_in_bytes": 100},
+                            }
+                        ]
+                    }
+                }
+            },
         }
 
     async def simulate_index_template(self, **kwargs):

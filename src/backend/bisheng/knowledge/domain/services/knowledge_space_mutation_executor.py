@@ -19,6 +19,7 @@ from bisheng.knowledge.domain.models.knowledge_space_file_change_execution_step 
 from bisheng.knowledge.domain.models.knowledge_space_file_change_request import (
     KnowledgeSpaceFileChangeAction,
     KnowledgeSpaceFileChangeExecutionState,
+    KnowledgeSpaceFileChangeRequest,
 )
 from bisheng.knowledge.domain.repositories.knowledge_space_file_change_execution_step_repository import (
     KnowledgeSpaceFileChangeExecutionStepRepository,
@@ -149,6 +150,14 @@ class MutationExecutionDispatch:
     deadline: datetime
 
 
+@dataclass(frozen=True, slots=True)
+class MutationExecutionDelegated:
+    """A business mutation whose durable operation is owned by another Knowledge service."""
+
+    request: KnowledgeSpaceFileChangeRequest
+    mode: str
+
+
 class KnowledgeSpaceMutationExecutor:
     """Durable F046 upload/rename/move mutation executor.
 
@@ -237,8 +246,10 @@ class KnowledgeSpaceMutationExecutor:
         self,
         *,
         request_id: int,
-    ) -> MutationExecutionCompleted | MutationExecutionDispatch:
+    ) -> MutationExecutionCompleted | MutationExecutionDispatch | MutationExecutionDelegated:
         """Persist the current generation without running external step effects."""
+
+        from bisheng.knowledge.domain.services.knowledge_space_recycle_approval import recycle_mode
 
         tenant_id = self._tenant_id()
         async with self.session_factory() as session:
@@ -248,6 +259,8 @@ class KnowledgeSpaceMutationExecutor:
             )
         if request is None:
             raise LookupError(f"F046 request not found: {request_id}")
+        if mode := recycle_mode(request.action_snapshot):
+            return MutationExecutionDelegated(request=request, mode=mode)
         payload_snapshot = {
             **dict(request.action_snapshot or {}),
             "action": str(request.action),
@@ -275,6 +288,13 @@ class KnowledgeSpaceMutationExecutor:
                 payload_snapshot=payload_snapshot,
             )
         raise NotImplementedError(f"F046 executor does not yet support action={request.action}")
+
+    async def execute_delegated(self, prepared: MutationExecutionDelegated, *, execution_token: str | None) -> str:
+        from bisheng.knowledge.domain.services.knowledge_space_recycle_approval import execute_recycle_approval
+
+        if execution_token and execution_token != prepared.request.execution_token:
+            return "ignored"
+        return await execute_recycle_approval(prepared.request, prepared.mode)
 
     async def fail_unstarted_request(self, *, request_id: int, failure_reason: str) -> bool:
         """Terminally fail a request that never began applying.
@@ -414,6 +434,8 @@ class KnowledgeSpaceMutationExecutor:
                         created_folders=bundle.created_folders,
                         deadline=self.deadline_factory(),
                     )
+                    if page_count := getattr(stage, "pdf_page_count", None):
+                        request.execution_checkpoint["pdf_page_count"] = page_count
                 else:
                     bundle_file = await mutation_repository.get_formal_file(
                         tenant_id=tenant_id,
@@ -1237,7 +1259,8 @@ class KnowledgeSpaceMutationExecutor:
             # before its read-after verification raises. Mark the rollback
             # obligation before entering it; rollback itself is idempotent.
             prepared = True
-            self._owner_result_digest(await self.mutation_step_owner.prepare_cutover_and_verify(context))
+            if context.action != KnowledgeSpaceFileChangeAction.MOVE:
+                self._owner_result_digest(await self.mutation_step_owner.prepare_cutover_and_verify(context))
             self._owner_result_digest(await self.mutation_step_owner.finalize_cutover_and_verify(context))
             target_ready = True
             async with self.session_factory() as session:
@@ -1296,6 +1319,9 @@ class KnowledgeSpaceMutationExecutor:
                             ),
                         )
                     else:
+                        # Recheck the applicant against the original parent before switching
+                        # the permission mirror. The request and resource locks serialize retries.
+                        self._owner_result_digest(await self.mutation_step_owner.prepare_cutover_and_verify(context))
                         await mutation_repository.apply_move_cutover(
                             tenant_id=context.tenant_id,
                             manifest=context.manifest,
@@ -2513,6 +2539,10 @@ class KnowledgeSpaceMutationExecutor:
         from bisheng.knowledge.domain.services.knowledge_space_service import KnowledgeSpaceService
         from bisheng.worker.knowledge import scheduler as file_scheduler
 
+        pdf_tracking = (
+            {"track_pdf": True, "pdf_page_count": context.checkpoint.get("pdf_page_count")}
+            if context.file_name.lower().endswith(".pdf") else {}
+        )
         file_scheduler.enqueue_or_dispatch(
             user_id=context.applicant_user_id,
             file_id=context.file_id,
@@ -2523,6 +2553,7 @@ class KnowledgeSpaceMutationExecutor:
             ),
             callback_url=None,
             idempotency_key=context.idempotency_key,
+            **pdf_tracking,
         )
         # Scheduler acceptance completes the approval-owned handoff. Parsing,
         # indexing and vectorization continue through the regular upload flow.

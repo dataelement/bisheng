@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import sys
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
@@ -34,6 +35,11 @@ from bisheng.knowledge.domain.models.knowledge_space_file_change_request import 
     KnowledgeSpaceFileChangeRequest,
     KnowledgeSpaceFileChangeResourceType,
 )
+from bisheng.knowledge.domain.models.knowledge_space_recycle import (
+    KnowledgeSpaceRecycleEntry,
+    KnowledgeSpaceRecycleMember,
+    RecycleState,
+)
 from bisheng.knowledge.domain.models.knowledge_space_upload_stage import (
     KnowledgeSpaceUploadStage,
     KnowledgeSpaceUploadStageState,
@@ -58,6 +64,8 @@ async def upload_engine():
     )
     tables = [
         KnowledgeSpaceUploadStage.__table__,
+        KnowledgeSpaceRecycleEntry.__table__,
+        KnowledgeSpaceRecycleMember.__table__,
         Knowledge.__table__,
         KnowledgeSpaceFileChangeRequest.__table__,
         KnowledgeFile.__table__,
@@ -98,6 +106,7 @@ async def _seed_upload_bundle(
     *,
     tenant_id: int = 42,
     relative_path: str = "quarterly.pdf",
+    open_api_upload: bool = False,
     space_state: int = KnowledgeState.PUBLISHED.value,
     source_parent_id: int | None = None,
     create_source_parent: bool = False,
@@ -159,7 +168,10 @@ async def _seed_upload_bundle(
                 file_name=stage.file_name,
                 file_size=stage.file_size,
                 content_hash=stage.content_hash,
-                action_snapshot={"relative_path": relative_path},
+                action_snapshot={
+                    "relative_path": relative_path,
+                    **({"_open_api_upload": True} if open_api_upload else {}),
+                },
             )
             session.add(request)
             await session.flush()
@@ -228,6 +240,28 @@ def _executor(
     )
 
 
+@pytest.mark.parametrize("open_api_upload", [False, True])
+async def test_approved_upload_preserves_auto_tag_policy(upload_engine, monkeypatch, open_api_upload):
+    from bisheng.worker.knowledge import file_worker
+
+    set_current_tenant_id(42)
+    request_id, _ = await _seed_upload_bundle(upload_engine, open_api_upload=open_api_upload)
+    await _executor(upload_engine, _SideEffects(upload_engine)).execute(request_id=request_id)
+    file, = await _rows(upload_engine, KnowledgeFile)
+    assert ("_open_api_upload" in json.loads(file.split_rule)) is open_api_upload
+    space, = await _rows(upload_engine, Knowledge)
+    space.auto_tag_enabled = True
+    monkeypatch.setattr(file_worker.KnowledgeFileDao, "get_file_by_ids", lambda _: [file])
+    monkeypatch.setattr(file_worker.KnowledgeFileDao, "update_file_status", Mock())
+    monkeypatch.setattr(file_worker.KnowledgeDao, "query_by_id", lambda _: space)
+    monkeypatch.setattr(file_worker, "ensure_index_writable_sync", Mock())
+    process = Mock()
+    monkeypatch.setattr(file_worker, "process_file_task", process)
+    file_worker._parse_knowledge_file(file.id)
+    assert process.call_args.kwargs["enable_auto_tags"] is not open_api_upload
+    assert space.auto_tag_enabled is True
+
+
 async def test_formal_file_document_version_request_link_and_steps_commit_before_side_effects(upload_engine):
     set_current_tenant_id(42)
     request_id, _stage_id = await _seed_upload_bundle(upload_engine)
@@ -262,6 +296,27 @@ async def test_formal_file_document_version_request_link_and_steps_commit_before
         (UploadExecutionStepCode.FGA, f"f046:{request_id}:upload.fga"),
         (UploadExecutionStepCode.PARSE, f"f046:{request_id}:upload.parse"),
     ]
+
+
+async def test_approved_reupload_creates_new_file_and_preserves_recycled_original(upload_engine):
+    set_current_tenant_id(42)
+    request_id, _ = await _seed_upload_bundle(upload_engine)
+    async with AsyncSession(upload_engine) as session, session.begin():
+        session.add_all([
+            KnowledgeFile(id=50, tenant_id=42, knowledge_id=8, file_name="quarterly.pdf", md5="sha256-content"),
+            KnowledgeSpaceRecycleEntry(
+                id=1, tenant_id=42, space_id=8, resource_id=50, file_type=1, file_name="quarterly.pdf",
+                deleter_id=7, operation_key="file:50", state=RecycleState.TRASHED, created_at=datetime.now(UTC),
+            ),
+            KnowledgeSpaceRecycleMember(tenant_id=42, space_id=8, resource_id=50, file_type=1, entry_id=1),
+        ])
+
+    await _executor(upload_engine, _SideEffects(upload_engine)).execute(request_id=request_id)
+    request, = await _rows(upload_engine, KnowledgeSpaceFileChangeRequest)
+    assert request.executed_resource_id != 50
+    assert {row.id for row in await _rows(upload_engine, KnowledgeFile)} == {50, request.executed_resource_id}
+    member, = await _rows(upload_engine, KnowledgeSpaceRecycleMember)
+    assert member.resource_id == 50
 
 
 async def test_upload_revalidation_finishes_before_space_and_stage_locks(upload_engine, monkeypatch):
@@ -694,6 +749,8 @@ async def test_parse_dispatch_hands_off_to_regular_upload_without_business_callb
         preview_cache_key="preview-cache",
         callback_url=None,
         idempotency_key="f046:41:upload.parse",
+        track_pdf=True,
+        pdf_page_count=None,
     )
     assert "file_change_request_id" not in enqueue.call_args.kwargs
     assert "file_change_execution_token" not in enqueue.call_args.kwargs

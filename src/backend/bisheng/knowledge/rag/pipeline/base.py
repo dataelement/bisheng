@@ -1,6 +1,7 @@
 import asyncio
 import time
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from typing import List
 
 from langchain_core.documents import BaseDocumentTransformer, Document
@@ -15,10 +16,12 @@ class BasePipeline(ABC):
                  loader: BaseBishengLoader = None,
                  transformers: List[BaseDocumentTransformer] = None,
                  vector_store: List[VectorStore] = None,
+                 before_publish: Callable[[list[Document]], None] | None = None,
                  **kwargs):
         self.loader = loader
         self.transformers = transformers or []
         self.vector_store = vector_store or []
+        self.before_publish = before_publish
 
     @staticmethod
     def _make_result(stage: PipelineStage = PipelineStage.INGEST, docs: List[Document] = None,
@@ -56,6 +59,8 @@ class NormalPipeline(BasePipeline):
             return self._make_result(stage=PipelineStage.TRANSFORMER, docs=docs, start=start)
 
         # insert vector
+        if self.before_publish is not None:
+            self.before_publish(docs)
         for vectorstore in self.vector_store:
             vectorstore.add_documents(docs)
 
@@ -75,6 +80,8 @@ class NormalPipeline(BasePipeline):
         if config.stop_at == PipelineStage.TRANSFORMER:
             return self._make_result(stage=PipelineStage.TRANSFORMER, docs=docs, start=start)
 
+        if self.before_publish is not None:
+            await asyncio.to_thread(self.before_publish, docs)
         for vectorstore in self.vector_store:
             await vectorstore.aadd_documents(docs)
 

@@ -30,6 +30,7 @@ from bisheng.knowledge.domain.models.knowledge_space_file_change_request import 
     KnowledgeSpaceFileChangeRequest,
     KnowledgeSpaceFileChangeResourceType,
 )
+from bisheng.knowledge.domain.models.knowledge_space_recycle import KnowledgeSpaceRecycleEntry, KnowledgeSpaceRecycleMember
 from bisheng.knowledge.domain.repositories.knowledge_space_file_change_execution_step_repository import (
     KnowledgeSpaceFileChangeExecutionStepRepository,
 )
@@ -66,6 +67,8 @@ async def saga_engine():
         KnowledgeSpaceFileChangeRequest.__table__,
         KnowledgeSpaceFileChangeExecutionStep.__table__,
         KnowledgeSpaceFileChangeFootprint.__table__,
+        KnowledgeSpaceRecycleEntry.__table__,
+        KnowledgeSpaceRecycleMember.__table__,
         TagLink.__table__,
     ]
     async with engine.begin() as connection:
@@ -719,6 +722,7 @@ async def test_catchable_db_cutover_failure_restores_old_visibility_fence(saga_e
     assert (folder.knowledge_id, folder.file_level_path) == (10, "")
     request = await _row(saga_engine, KnowledgeSpaceFileChangeRequest, request_id)
     assert request.execution_checkpoint["mutation_transition_active"] is False
+    assert owner.cutover_prepared == []
     assert len(owner.cutover_rolled_back) == 1
 
 

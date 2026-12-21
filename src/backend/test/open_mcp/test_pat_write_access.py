@@ -53,7 +53,9 @@ def _env(monkeypatch):
 
 
 def _marker(scope):
-    return OpenApiScopeMarker(scope=scope, modes=frozenset({"S", "D"}), session=False, pat_allowed=True)
+    return OpenApiScopeMarker(
+        scope=scope, modes=frozenset({"S", "D"}), session=False, pat_allowed=True, allow_personal_write=scope == WRITE,
+    )
 
 
 def _context(principal, marker, write_enabled):
@@ -92,7 +94,7 @@ async def test_the_switch_off_strips_write_from_the_principal_so_the_tool_list_h
     async with _context(_principal(), _marker(READ), write_enabled=False) as active:
         assert not active.has_scope(WRITE)
         names = {tool.name for tool in list_tools_for(active)}
-    assert "bisheng_knowledge_create" not in names
+    assert "bisheng_knowledge_recycle_trash" not in names
     assert "bisheng_knowledge_list" in names
 
 

@@ -338,6 +338,7 @@ export const useLinsightWebSocket = (versionId) => {
                 case 'final_result':
                     updateLinsight(id, (prev) => ({
                         output_result: taskData.data.output_result,
+                        resultSavedAt: taskData.data.update_time,
                         // summary: taskData.data.output_result.answer,
                         file_list: taskData.data.output_result.final_files || [],
                         status: SopStatus.completed,
@@ -366,6 +367,7 @@ export const useLinsightWebSocket = (versionId) => {
                     });
                     updateLinsight(id, {
                         taskError: taskData.data.error || ' ',
+                        resultSavedAt: taskData.data.update_time,
                         // Persist the failure on its own version, including in background.
                         taskErrorInfo: taskFailureMetadata(taskData.data),
                         status: SopStatus.Stoped

@@ -125,3 +125,15 @@ async def test_settings_change_writes_audit_only_on_change(open_api_db, fake_red
     )
     assert len(events) == 2
     assert events[1]["metadata"]["after"]["pat_data_scope"] == "personal_only"
+
+
+async def test_write_switch_is_opt_in_and_legacy_put_preserves_it(open_api_db, fake_redis):
+    assert (await TenantSettingService.get_policy(1)).write_enabled is False
+    response = await TenantSettingService.update(
+        1, PersonalTokenSettingUpdate(pat_enabled=True, pat_ttl_days=45, write_enabled=True),
+    )
+    assert response.pat_write_enabled is True
+    response = await TenantSettingService.update(
+        1, PersonalTokenSettingUpdate(pat_enabled=True, pat_ttl_days=30),
+    )
+    assert response.pat_write_enabled is True

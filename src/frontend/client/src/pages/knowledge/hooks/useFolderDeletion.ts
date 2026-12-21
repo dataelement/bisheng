@@ -345,6 +345,10 @@ export function useFolderDeletion(options: UseFolderDeletionOptions) {
     const guardFolder: FolderDeletionGuard = useCallback((spaceId, folderId) => guardLocation(spaceId, folderId), [guardLocation]);
     const guardMovedItem = useCallback((spaceId: string, id: string, type: "file" | "folder") => guardLocation(spaceId, id, type === "file"), [guardLocation]);
     const guardItems = useCallback(async (spaceId: string, files: KnowledgeFile[]) => {
+        if (files.some((file) => file.recycleStatus === "deleting")) {
+            notify();
+            return true;
+        }
         const server = latestOptions.current.serverEnabled;
         if (server === undefined && files.length) { notifyStatusUnavailable(); return true; }
         if (server) {
@@ -437,6 +441,9 @@ export function useFolderDeletion(options: UseFolderDeletionOptions) {
         files.forEach(file => parents.current.set(folderDeletionKey(spaceId, file.id), file.parentId));
         const result = files.map(file => {
             const entry = findEntry(spaceId, file.id) ?? findEntry(spaceId, file.parentId);
+            if (file.recycleStatus === "deleting") {
+                return { ...file, isDeleting: true, deletionState: "running" as const };
+            }
             return { ...file, isDeleting: Boolean(entry), deletionState: entry ? entry.uncertain ? "unknown" as const : "running" as const : undefined };
         });
         for (const entry of entries.current.values()) {

@@ -202,16 +202,17 @@ async def test_yellow_source_is_rejected_before_reserving_or_blocking():
     assert es.writes == []
 
 
-async def test_split_checks_per_node_temporary_segment_headroom():
+async def test_split_space_estimate_warns_without_blocking_or_writing():
     es = FakeEs()
-    # Enough aggregate space, but one data node cannot hold clone + split work.
-    node = es.nodes.stats.return_value["nodes"]["n"]
-    from copy import deepcopy
-
-    es.nodes.stats.return_value["nodes"]["small"] = deepcopy(node)
-    es.nodes.stats.return_value["nodes"]["small"]["fs"]["total"]["available_in_bytes"] = 150300
-    with pytest.raises(MigrationError, match="temporary segment headroom"):
-        await run_migration(es, 3, apply=True, writers_paused=True, run_id="disk")
+    es.nodes.stats.return_value["nodes"]["n"]["fs"]["total"]["available_in_bytes"] = 150300
+    result = await run_migration(es, 3, run_id="disk")
+    assert result["mode"] == "dry_run"
+    assert not result["capacity"]["estimate_is_hard_limit"]
+    assert {entry["code"] for entry in result["capacity"]["warnings"]} == {
+        "NODE_SPACE_ESTIMATE",
+        "CLUSTER_SPACE_ESTIMATE",
+    }
+    assert result["capacity"]["nodes"][0]["headroom_bytes"] == 300
     assert es.writes == []
 
 
@@ -340,3 +341,304 @@ async def test_absolute_low_watermark_is_not_capped_by_percentage_headroom():
     with pytest.raises(MigrationError, match="low disk watermark"):
         await run_migration(es, 3, run_id="absolute-headroom")
     assert es.writes == []
+
+
+async def test_119_gib_estimate_does_not_veto_native_apply():
+    from unittest.mock import AsyncMock
+
+    es = FakeEs()
+    gib = 1024**3
+    es.nodes.stats.return_value["nodes"]["n"]["fs"]["total"] = {
+        "total_in_bytes": 2 * 1024 * gib,
+        "available_in_bytes": 400 * gib,
+    }
+    stats = await es.stats()
+    stats["_all"]["total"]["store"]["size_in_bytes"] = 119 * gib
+    stats["_all"]["primaries"]["store"]["size_in_bytes"] = 119 * gib
+    stats["indices"][es.source]["shards"]["0"][0]["store"]["size_in_bytes"] = 119 * gib
+    es.stats = AsyncMock(return_value=stats)
+    events = []
+    result = await run_migration(es, 3, apply=True, writers_paused=True, run_id="large-estimate", report=events.append)
+    assert result["mode"] == "complete" and result["verification"] == "native"
+    assert result["capacity"]["estimated_extra_store_bytes"] == 476 * gib
+    assert result["capacity"]["warnings"]
+    assert events[0]["phase"] == "PREFLIGHT" and events[0]["capacity"]["warnings"]
+
+
+async def test_unrelated_low_disk_node_is_advisory_for_split():
+    from copy import deepcopy
+
+    es = FakeEs()
+    unrelated = deepcopy(es.nodes.stats.return_value["nodes"]["n"])
+    unrelated["fs"]["total"]["available_in_bytes"] = 140000
+    es.nodes.stats.return_value["nodes"]["unrelated"] = unrelated
+    result = await run_migration(es, 3, run_id="unrelated")
+    assert result["mode"] == "dry_run" and es.writes == []
+    assert result["capacity"]["source_primary_nodes"] == {"0": "n"}
+    assert any(
+        w["code"] == "OTHER_NODE_WATERMARK" and w["node_id"] == "unrelated" for w in result["capacity"]["warnings"]
+    )
+
+
+async def test_source_low_disk_failure_reports_exact_node_and_bytes():
+    es = FakeEs()
+    es.nodes.stats.return_value["nodes"]["n"]["name"] = "source-node"
+    es.nodes.stats.return_value["nodes"]["n"]["fs"]["total"]["available_in_bytes"] = 140000
+    with pytest.raises(MigrationError, match="source-node") as exc:
+        await run_migration(es, 3, apply=True, writers_paused=True, run_id="watermark-details")
+    detail = exc.value.details["nodes"][0]
+    assert detail["available_bytes"] == 140000 and detail["watermark_reserve_bytes"] == 150000
+    assert detail["watermark_is_required"] and detail["headroom_bytes"] == -10000
+    assert es.writes == []
+
+
+async def test_each_primary_node_estimate_uses_only_its_local_source_shards():
+    from copy import deepcopy
+    from unittest.mock import AsyncMock
+
+    es = FakeEs()
+    es.indexes[es.source]["settings"]["index"]["number_of_shards"] = "2"
+    es.nodes.stats.return_value["nodes"]["second"] = deepcopy(es.nodes.stats.return_value["nodes"]["n"])
+    stats = await es.stats()
+    first = stats["indices"][es.source]["shards"]["0"][0]
+    second = deepcopy(first)
+    second["routing"]["node"] = "second"
+    second["store"]["size_in_bytes"] = 200
+    stats["indices"][es.source]["shards"]["1"] = [second]
+    es.stats = AsyncMock(return_value=stats)
+    result = await run_migration(es, 4, run_id="local-shards")
+    estimates = {n["node_id"]: n["estimated_extra_store_bytes"] for n in result["capacity"]["nodes"]}
+    assert estimates == {"n": 300, "second": 600}
+    es.stats.assert_awaited_once_with(index=es.source, metric="store", level="shards")
+
+
+async def test_incomplete_primary_placement_stops_before_source_mutation():
+    from unittest.mock import AsyncMock
+
+    es = FakeEs()
+    stats = await es.stats()
+    stats.pop("indices")
+    es.stats = AsyncMock(return_value=stats)
+    with pytest.raises(MigrationError, match="incomplete"):
+        await run_migration(es, 3, apply=True, writers_paused=True, run_id="missing-placement")
+    assert es.writes == []
+
+
+async def test_source_watermark_uses_least_available_data_path():
+    es = FakeEs()
+    es.nodes.stats.return_value["nodes"]["n"]["fs"]["data"] = [
+        {"path": "/es/full", "total_in_bytes": 1000000, "available_in_bytes": 140000},
+        {"path": "/es/empty", "total_in_bytes": 1000000, "available_in_bytes": 900000},
+    ]
+    with pytest.raises(MigrationError, match="low disk watermark") as exc:
+        await run_migration(es, 3, run_id="data-path")
+    assert exc.value.details["nodes"][0]["disk_path"] == "/es/full"
+    assert es.writes == []
+
+
+async def test_staged_replicas_validate_before_restore_and_wait_for_green_before_cutover():
+    from unittest.mock import AsyncMock
+
+    es = FakeEs()
+    source_config = es.indexes[es.source]["settings"]["index"]
+    source_config.update(number_of_replicas="1", auto_expand_replicas="false")
+    original_resize, original_settings, original_count, original_aliases = (
+        es.resize,
+        es.put_settings,
+        es.count,
+        es.update_aliases,
+    )
+    events = []
+    target_count_checked = False
+    restored_health_checks = 0
+
+    async def resize(kind, **kwargs):
+        assert kwargs["settings"]["index.number_of_replicas"] == 0
+        assert kwargs["settings"]["index.auto_expand_replicas"] == "false"
+        return await original_resize(kind, **kwargs)
+
+    async def count(*, index):
+        nonlocal target_count_checked
+        if "__reshard_" in index:
+            assert int(es.indexes[index]["settings"]["index"]["number_of_replicas"]) == 0
+            target_count_checked = True
+        return await original_count(index=index)
+
+    async def put_settings(*, index, body):
+        if "number_of_replicas" in body["index"]:
+            assert target_count_checked
+            assert body["index"] == {"number_of_replicas": 1, "auto_expand_replicas": "false"}
+            assert source_config["number_of_replicas"] == "1"
+        return await original_settings(index=index, body=body)
+
+    async def health(**kwargs):
+        nonlocal restored_health_checks
+        index = kwargs.get("index", "")
+        if "__reshard_" in index and int(es.indexes[index]["settings"]["index"]["number_of_replicas"]) == 1:
+            restored_health_checks += 1
+            if restored_health_checks == 1:
+                return {"status": "yellow", "timed_out": True, "initializing_shards": 3}
+        return {"status": "green", "active_shards": 2}
+
+    async def cutover(**kwargs):
+        assert restored_health_checks == 2
+        return await original_aliases(**kwargs)
+
+    es.resize, es.count, es.put_settings, es.update_aliases = resize, count, put_settings, cutover
+    es.cluster.health.side_effect = health
+    es.search = AsyncMock(side_effect=AssertionError("native verification must not scan bodies"))
+    result = await run_migration(
+        es, 3, apply=True, writers_paused=True, run_id="staged", report=events.append, poll_seconds=0
+    )
+    backup = es.indexes[result["backup"]]["settings"]["index"]
+    target = es.indexes[result["target"]]["settings"]["index"]
+    assert backup["number_of_replicas"] == 0 and backup["auto_expand_replicas"] == "false"
+    assert backup["blocks"]["write"]
+    assert target["number_of_shards"] == 3 and target["number_of_replicas"] == 1
+    assert result["capacity"]["additional_shard_copies_initial"] == 5
+    assert result["capacity"]["additional_shard_copies"] == 8
+    assert result["capacity"]["estimated_extra_store_bytes"] == 700
+    assert any(event["phase"] == "REPLICA_RESTORING" for event in events)
+    status = await run_migration(es, 3, status=True, run_id="staged")
+    assert status["replica_policy"] == result["replica_policy"]
+    es.search.assert_not_awaited()
+
+
+@pytest.mark.parametrize("fault", ["timeout", "unacknowledged", "response_lost", "ignored_settings"])
+async def test_replica_restore_failure_retains_source_backup_and_blocked_target(fault):
+    es = FakeEs()
+    es.indexes[es.source]["settings"]["index"]["number_of_replicas"] = "1"
+    original = es.put_settings
+
+    async def settings(*, index, body):
+        if "number_of_replicas" in body["index"]:
+            if fault == "ignored_settings":
+                return {"acknowledged": True}
+            response = await original(index=index, body=body)
+            if fault == "unacknowledged":
+                return {"acknowledged": False}
+            if fault == "response_lost":
+                raise TimeoutError("replica settings accepted, response lost")
+            return response
+        return await original(index=index, body=body)
+
+    async def health(**kwargs):
+        index = kwargs.get("index", "")
+        if (
+            fault == "timeout"
+            and "__reshard_" in index
+            and int(es.indexes[index]["settings"]["index"]["number_of_replicas"]) == 1
+        ):
+            return {"status": "yellow", "timed_out": True, "unassigned_shards": 3}
+        return {"status": "green"}
+
+    es.put_settings = settings
+    es.cluster.health.side_effect = health
+    with pytest.raises((MigrationError, TimeoutError)):
+        await run_migration(es, 3, apply=True, writers_paused=True, run_id="replica-fail", timeout_seconds=0)
+    status = await run_migration(es, 3, status=True, run_id="replica-fail")
+    assert status["phase"] in {"REPLICA_RESTORE_PENDING", "REPLICA_RESTORING"}
+    for name in (es.source, status["backup"], status["target"]):
+        assert es.indexes[name]["settings"]["index"]["blocks"]["write"]
+    assert es.indexes[es.source]["settings"]["index"]["number_of_replicas"] == "1"
+    assert es.docs[status["backup"]] == es.docs[es.source]
+    assert not any(write[0] == "cutover" for write in es.writes)
+    before = list(es.writes)
+    with pytest.raises(MigrationError, match="artifacts already exist"):
+        await run_migration(es, 3, apply=True, writers_paused=True, run_id="replica-fail")
+    assert es.writes == before
+
+
+async def test_split_disables_auto_expand_during_resize_and_restores_target_policy_only():
+    es = FakeEs()
+    es.indexes[es.source]["settings"]["index"].update(number_of_replicas="1", auto_expand_replicas="0-1")
+    result = await run_migration(es, 3, apply=True, writers_paused=True, run_id="auto-expand")
+    assert es.indexes[result["backup"]]["settings"]["index"]["auto_expand_replicas"] == "false"
+    target = es.indexes[result["target"]]["settings"]["index"]
+    assert target["number_of_replicas"] == 1 and target["auto_expand_replicas"] == "0-1"
+
+
+async def test_split_shard_limit_includes_final_replicas_even_though_initial_stage_fits():
+    es = FakeEs()
+    es.indexes[es.source]["settings"]["index"]["number_of_replicas"] = "1"
+    es.cluster.health.return_value = {"status": "green", "active_shards": 2}
+    es.cluster.get_settings.return_value = {"persistent": {"cluster.max_shards_per_node": 9}}
+    with pytest.raises(MigrationError, match="shard capacity"):
+        await run_migration(es, 3, apply=True, writers_paused=True, run_id="final-limit")
+    assert es.writes == []
+
+
+async def test_lost_target_write_barrier_during_replica_restore_prevents_cutover():
+    es = FakeEs()
+    es.indexes[es.source]["settings"]["index"]["number_of_replicas"] = "1"
+    original = es.put_settings
+
+    async def settings(*, index, body):
+        result = await original(index=index, body=body)
+        if "number_of_replicas" in body["index"]:
+            es.indexes[index]["settings"]["index"]["blocks"]["write"] = False
+        return result
+
+    es.put_settings = settings
+    with pytest.raises(MigrationError, match="remain write blocked"):
+        await run_migration(es, 3, apply=True, writers_paused=True, run_id="lost-barrier")
+    assert not any(write[0] == "cutover" for write in es.writes)
+    assert es.source in es.indexes
+
+
+async def test_explicit_reindex_keeps_existing_replica_behavior():
+    es = FakeEs()
+    es.indexes[es.source]["settings"]["index"]["number_of_replicas"] = "1"
+    result = await run_migration(es, 3, apply=True, writers_paused=True, run_id="reindex-policy", strategy="reindex")
+    for name in (result["backup"], result["target"]):
+        assert es.indexes[name]["settings"]["index"]["number_of_replicas"] == "1"
+    assert "replica_policy" not in result
+
+
+def health_api_error(status, body):
+    from elastic_transport import ApiResponseMeta, NodeConfig
+    from elasticsearch import ApiError
+
+    return ApiError(
+        "health failed",
+        meta=ApiResponseMeta(
+            status=status, http_version="1.1", headers={}, duration=0, node=NodeConfig("http", "localhost", 9200)
+        ),
+        body=body,
+    )
+
+
+async def test_health_408_timeout_is_polled_until_recovery_completes():
+    from scripts.article_reshard_runtime import wait_for_recovery
+
+    es = FakeEs()
+    es.cluster.health.side_effect = [
+        health_api_error(408, {"status": "yellow", "timed_out": True}),
+        {"status": "green"},
+    ]
+    await wait_for_recovery(es, "target", poll_seconds=0, timeout_seconds=1)
+    assert es.cluster.health.await_count == 2
+
+
+async def test_health_408_timeout_obeys_observation_deadline():
+    from scripts.article_reshard_runtime import wait_for_recovery
+
+    es = FakeEs()
+    es.cluster.health.side_effect = health_api_error(408, {"status": "yellow", "timed_out": True})
+    with pytest.raises(MigrationError, match="recovery observation timed out") as error:
+        await wait_for_recovery(es, "target", poll_seconds=0, timeout_seconds=0)
+    assert error.value.code == 3
+
+
+@pytest.mark.parametrize("status,body", [(403, {"error": "forbidden"}), (408, {"error": "unrelated timeout"})])
+async def test_unrelated_health_api_errors_are_not_swallowed(status, body):
+    from elasticsearch import ApiError
+
+    from scripts.article_reshard_runtime import wait_for_recovery
+
+    es = FakeEs()
+    failure = health_api_error(status, body)
+    es.cluster.health.side_effect = failure
+    with pytest.raises(ApiError) as error:
+        await wait_for_recovery(es, "target", poll_seconds=0, timeout_seconds=1)
+    assert error.value is failure

@@ -196,6 +196,18 @@ grep -n "messages\[1\]\.id" src/backend/bisheng/knowledge/domain/services/knowle
 
 输出非空就是合错了,改成 `answer_message.id`。
 
+### 2.10 个人令牌和千问接入
+
+合并旧批次和新批次时，对照 HTTP 的个人令牌标记、MCP 工具清单、签发范围及租户开关。保留旧批次的显式准入检查，按目标批次逐个登记已批准的新接口。持有 `knowledge:write` 的令牌仍须通过租户和目标对象权限检查，旧通用写入口继续按原权限合同处理。
+
+保留 `/mcp-authorized` 的前端路由、回跳校验和三语文案。MCP 门面通过共享会话显式注入文件仓储，避免空间目录查询因缺少仓储失败。两侧都引入 `f279_pat_write_switch` 时核对迁移动作一致，沿用同一 revision，并保留下一批后续迁移。
+
+### 2.11 知识空间上传和 PDF 解析
+
+合并上传、审批和重试逻辑时，保留接口上传来源和 PDF 页数两项信息。接口上传经审批后仍须跳过平台自动打标签，网页上传沿用空间配置。同目录和跨目录替换 PDF 都要重新统计页数。回收站恢复原文件时复用原页数。核对 `test_file_change_upload_executor.py`、`test_space_replace_parent.py` 和 `test_space_recycle.py`。
+
+回收站与文件审批共用变更接口。合并时核对恢复申请仍支持同意和拒绝，只有当前审核人且非申请人能看到待审核入口。清理无剩余版本的文档时保留 `synchronize_session=False`，避免达梦批量删除触发多行 `RETURNING INTO`。
+
 ---
 
 ## 3. 合并后检查清单

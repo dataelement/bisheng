@@ -4,7 +4,10 @@ from typing import Any
 
 from fastapi import BackgroundTasks
 
-from bisheng.common.constants.vectorstore_metadata import KNOWLEDGE_RAG_METADATA_SCHEMA
+from bisheng.common.constants.vectorstore_metadata import (
+    KNOWLEDGE_RAG_METADATA_SCHEMA,
+    RECYCLE_INDEX_METADATA_KEY,
+)
 from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.errcode.knowledge import (
     KnowledgeMetadataFieldConflictError,
@@ -14,11 +17,15 @@ from bisheng.common.errcode.knowledge import (
     KnowledgeNotExistError,
 )
 from bisheng.knowledge.domain.knowledge_rag import KnowledgeRag
+from bisheng.knowledge.domain.models.knowledge import KnowledgeTypeEnum
 from bisheng.knowledge.domain.repositories.interfaces.knowledge_file_repository import KnowledgeFileRepository
 from bisheng.knowledge.domain.repositories.interfaces.knowledge_repository import KnowledgeRepository
 from bisheng.knowledge.domain.schemas.knowledge_schema import AddKnowledgeMetadataFieldsReq, UpdateKnowledgeMetadataFieldsReq
 from bisheng.knowledge.domain.services.knowledge_permission_service import KnowledgePermissionService
+from bisheng.knowledge.domain.services.knowledge_space_recycle_index import index_file_lock
 from bisheng.utils.util import retry_async
+
+_INDEX_RESERVED_FIELDS = {RECYCLE_INDEX_METADATA_KEY}
 
 
 class KnowledgeMetadataService:
@@ -53,7 +60,7 @@ class KnowledgeMetadataService:
             knowledge_model.metadata_fields = []
 
         existing_field_names = {field["field_name"] for field in knowledge_model.metadata_fields}
-        built_field_names = [item.field_name for item in KNOWLEDGE_RAG_METADATA_SCHEMA]
+        built_field_names = _INDEX_RESERVED_FIELDS | {item.field_name for item in KNOWLEDGE_RAG_METADATA_SCHEMA}
 
         for field in add_metadata_fields.metadata_fields:
             if field.field_name in existing_field_names:
@@ -88,7 +95,7 @@ class KnowledgeMetadataService:
         if knowledge_model.metadata_fields is None:
             return knowledge_model
 
-        built_field_names = [item.field_name for item in KNOWLEDGE_RAG_METADATA_SCHEMA]
+        built_field_names = _INDEX_RESERVED_FIELDS | {item.field_name for item in KNOWLEDGE_RAG_METADATA_SCHEMA}
         existing_field_names = {field["field_name"] for field in knowledge_model.metadata_fields}
 
         for field in update_metadata_fields.metadata_fields:
@@ -150,6 +157,8 @@ class KnowledgeMetadataService:
 
         existing_field_names = [field["field_name"] for field in knowledge_model.metadata_fields]
         for field_name in field_names:
+            if field_name in _INDEX_RESERVED_FIELDS:
+                raise KnowledgeMetadataFieldImmutableError(field_name=field_name)
             if field_name not in existing_field_names:
                 raise KnowledgeMetadataFieldNotExistError(field_name=field_name)
 
@@ -210,42 +219,48 @@ class KnowledgeMetadataService:
         async def request_es(request_body):
             await es_client.client.update_by_query(index=knowledge_model.index_name, body=request_body)
 
+        read_consistency = (
+            {"consistency_level": "Strong"}
+            if getattr(knowledge_model, "type", None) == KnowledgeTypeEnum.SPACE.value else {}
+        )
         for knowledge_file in knowledge_model_files:
-            search_result = await vector_client.aclient.query(
-                collection_name=knowledge_model.collection_name,
-                filter=f"document_id == {knowledge_file.id}",
-                limit=10000,
-            )
-            for item in search_result:
-                for old_field_name, new_field_name in field_name_map.items():
-                    if old_field_name in item["user_metadata"]:
-                        item["user_metadata"][new_field_name] = item["user_metadata"].pop(old_field_name)
-            await request_milvus(search_result)
-
-            script_lines = []
-            for old_field_name, new_field_name in field_name_map.items():
-                script_lines.append(
-                    f"if (ctx._source.metadata.user_metadata.containsKey('{old_field_name}')) "
-                    + "{ ctx._source.metadata.user_metadata['"
-                    + new_field_name
-                    + "'] = ctx._source.metadata.user_metadata.remove('"
-                    + old_field_name
-                    + "'); }"
+            async with index_file_lock(knowledge_model, knowledge_file.id):
+                search_result = await vector_client.aclient.query(
+                    collection_name=knowledge_model.collection_name,
+                    filter=f"document_id == {knowledge_file.id}",
+                    limit=10000,
+                    **read_consistency,
                 )
-            body = {
-                "script": {"source": " ".join(script_lines), "lang": "painless"},
-                "query": {"term": {"metadata.document_id": knowledge_file.id}},
-            }
-            await request_es(body)
+                for item in search_result:
+                    for old_field_name, new_field_name in field_name_map.items():
+                        if old_field_name in item["user_metadata"]:
+                            item["user_metadata"][new_field_name] = item["user_metadata"].pop(old_field_name)
+                await request_milvus(search_result)
 
-            user_metadata_dict = copy.deepcopy(knowledge_file.user_metadata)
-            for old_field_name, new_field_name in field_name_map.items():
-                user_metadata = user_metadata_dict.pop(old_field_name, None)
-                if user_metadata is not None:
-                    user_metadata["updated_at"] = int(datetime.now().timestamp())
-                    user_metadata[new_field_name] = user_metadata
-            knowledge_file.user_metadata = user_metadata_dict
-            await self.knowledge_file_repository.update(knowledge_file)
+                script_lines = []
+                for old_field_name, new_field_name in field_name_map.items():
+                    script_lines.append(
+                        f"if (ctx._source.metadata.user_metadata.containsKey('{old_field_name}')) "
+                        + "{ ctx._source.metadata.user_metadata['"
+                        + new_field_name
+                        + "'] = ctx._source.metadata.user_metadata.remove('"
+                        + old_field_name
+                        + "'); }"
+                    )
+                body = {
+                    "script": {"source": " ".join(script_lines), "lang": "painless"},
+                    "query": {"term": {"metadata.document_id": knowledge_file.id}},
+                }
+                await request_es(body)
+
+                user_metadata_dict = copy.deepcopy(knowledge_file.user_metadata)
+                for old_field_name, new_field_name in field_name_map.items():
+                    user_metadata = user_metadata_dict.pop(old_field_name, None)
+                    if user_metadata is not None:
+                        user_metadata["updated_at"] = int(datetime.now().timestamp())
+                        user_metadata[new_field_name] = user_metadata
+                knowledge_file.user_metadata = user_metadata_dict
+                await self.knowledge_file_repository.update(knowledge_file)
 
     async def delete_vectorstore_metadata_fields(
             self,
@@ -273,28 +288,34 @@ class KnowledgeMetadataService:
         async def request_es(request_body):
             await es_client.client.update_by_query(index=knowledge_model.index_name, body=request_body)
 
+        read_consistency = (
+            {"consistency_level": "Strong"}
+            if getattr(knowledge_model, "type", None) == KnowledgeTypeEnum.SPACE.value else {}
+        )
         for knowledge_file in knowledge_model_files:
-            search_result = await vector_client.aclient.query(
-                collection_name=knowledge_model.collection_name,
-                filter=f"document_id == {knowledge_file.id}",
-                limit=10000,
-            )
-            for item in search_result:
+            async with index_file_lock(knowledge_model, knowledge_file.id):
+                search_result = await vector_client.aclient.query(
+                    collection_name=knowledge_model.collection_name,
+                    filter=f"document_id == {knowledge_file.id}",
+                    limit=10000,
+                    **read_consistency,
+                )
+                for item in search_result:
+                    for field_name in field_names:
+                        if field_name in item["user_metadata"]:
+                            del item["user_metadata"][field_name]
+                await request_milvus(search_result)
+
+                script_lines = []
                 for field_name in field_names:
-                    if field_name in item["user_metadata"]:
-                        del item["user_metadata"][field_name]
-            await request_milvus(search_result)
+                    script_lines.append(f"ctx._source.metadata.user_metadata.remove('{field_name}');")
+                body = {
+                    "script": {"source": " ".join(script_lines), "lang": "painless"},
+                    "query": {"term": {"metadata.document_id": knowledge_file.id}},
+                }
+                await request_es(body)
 
-            script_lines = []
-            for field_name in field_names:
-                script_lines.append(f"ctx._source.metadata.user_metadata.remove('{field_name}');")
-            body = {
-                "script": {"source": " ".join(script_lines), "lang": "painless"},
-                "query": {"term": {"metadata.document_id": knowledge_file.id}},
-            }
-            await request_es(body)
-
-            knowledge_file.user_metadata = {
-                key: value for key, value in knowledge_file.user_metadata.items() if key not in field_names
-            }
-            await self.knowledge_file_repository.update(knowledge_file)
+                knowledge_file.user_metadata = {
+                    key: value for key, value in knowledge_file.user_metadata.items() if key not in field_names
+                }
+                await self.knowledge_file_repository.update(knowledge_file)

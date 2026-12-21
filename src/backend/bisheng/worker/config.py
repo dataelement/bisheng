@@ -1,3 +1,5 @@
+from celery.schedules import crontab
+
 from bisheng.common.services.config_service import settings
 from bisheng.core.config.celery_redis import build_celery_redis_config
 
@@ -28,4 +30,16 @@ task_routes = {
 # redisHealth check interval, unit sec
 redis_backend_health_check_interval = 5
 
-beat_schedule = settings.celery_task.beat_schedule
+beat_schedule = {
+    **settings.celery_task.beat_schedule,
+    "space-recycle-pending": {
+        "task": "bisheng.worker.knowledge.recycle_tasks.sweep_pending_space_recycle",
+        "schedule": 60,
+        "options": {"queue": "celery"},
+    },
+    "space-recycle-expired": {
+        "task": "bisheng.worker.knowledge.recycle_tasks.sweep_expired_space_recycle",
+        "schedule": crontab(hour=2, minute=20),
+        "options": {"queue": "celery"},
+    },
+}

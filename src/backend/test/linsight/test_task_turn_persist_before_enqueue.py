@@ -15,7 +15,9 @@ Both API-side writers are covered: the unified ``/c`` task submit and the legacy
 
 from __future__ import annotations
 
+import json
 import sys
+from datetime import datetime
 from types import ModuleType, SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -62,9 +64,10 @@ def _task_data() -> APIChatCompletion:
 @pytest.fixture
 def unified_submit(monkeypatch):
     session_version = SimpleNamespace(id="sv-1", session_id="chat-1")
+    question = SimpleNamespace(id=17, chat_id="chat-1", create_time=datetime(2026, 12, 12, 9, 0, 3))
     monkeypatch.setattr(
         "bisheng.linsight.domain.services.workbench_impl.LinsightWorkbenchImpl.submit_user_question",
-        AsyncMock(return_value=(MagicMock(), session_version)),
+        AsyncMock(return_value=(MagicMock(), session_version, question)),
     )
     monkeypatch.setattr(chat_service.LLMService, "get_bisheng_llm", AsyncMock(return_value=MagicMock()))
     monkeypatch.setattr(chat_service, "gen_title", AsyncMock(return_value=None))
@@ -83,6 +86,15 @@ async def test_unified_submit_persists_task_turn_before_enqueue(unified_submit):
     calls: list = []
     await _drain(await unified_submit(calls))
     assert calls == ["persist", "enqueue"]
+
+
+async def test_unified_submit_exposes_the_question_save_time_before_handoff(unified_submit):
+    frames = await _drain(await unified_submit([]))
+    created, handoff = (json.loads(frame.split("data: ", 1)[1]) for frame in frames)
+
+    assert created["message"]["messageId"] == 17
+    assert created["message"]["createdAt"] == "2026-12-12T09:00:03"
+    assert handoff["event"] == "linsight_task_handoff"
 
 
 async def test_unified_submit_persist_failure_still_enqueues(unified_submit):

@@ -21,6 +21,7 @@ import AgentToolSelector from "~/components/Chat/Input/AgentToolSelector";
 import { ChatToolDown } from "~/components/Chat/Input/ChatFormTools";
 import { ChatKnowledge } from "~/components/Chat/Input/ChatKnowledge";
 import { AttachmentBar } from "~/components/Chat/Input/AttachmentBar";
+import { SkillShortcuts } from "~/components/Chat/Input/SkillShortcuts";
 import { TaskModeToggle } from "~/components/Linsight/Input/TaskModeToggle";
 import DragDropOverlay from "~/components/Chat/Input/Files/DragDropOverlay";
 import { Outlined } from "bisheng-icons";
@@ -50,6 +51,7 @@ export interface AiChatInputFeatures {
     /** F035 Track H: this input IS the task-mode landing. Adds the "添加技能"
      *  entry to the "+" menu; everything else mirrors the daily input. */
     taskMode?: boolean;
+    skillShortcuts?: boolean;
 }
 
 /**
@@ -800,6 +802,17 @@ const AiChatInput = memo(
                         </div>
                     </div>
                 </div>
+                {features?.skillShortcuts && taskMode && showAddSkill && !isLingsi && (
+                    <SkillShortcuts
+                        selected={dailySkills}
+                        disabled={disabled || taskRunning}
+                        onToggle={(skill) => {
+                            setDailySkills((current) => current.some((item) => item.name === skill.name)
+                                ? current.filter((item) => item.name !== skill.name)
+                                : [...current, skill]);
+                        }}
+                    />
+                )}
             </div>
         );
     }

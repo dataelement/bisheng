@@ -6,6 +6,8 @@ import time
 import uuid
 from copy import deepcopy
 
+from elasticsearch import ApiError
+
 from scripts.article_reshard_plan import (
     DEFAULT_BATCH_SIZE,
     LOGICAL_INDEX,
@@ -75,8 +77,8 @@ async def resize_entity(es, plan, destination, *, clone, report, poll_seconds, t
     await mark(es, plan, plan.lock, phase + "_PENDING", recovery_index=destination)
     settings = {
         "index.number_of_shards": plan.source_shards if clone else plan.target_shards,
-        "index.number_of_replicas": plan.settings.get("number_of_replicas", 1),
-        "index.auto_expand_replicas": plan.settings.get("auto_expand_replicas", "false"),
+        "index.number_of_replicas": 0,
+        "index.auto_expand_replicas": "false",
         "index.blocks.write": True,
     }
     operation = es.indices.clone if clone else es.indices.split
@@ -87,25 +89,7 @@ async def resize_entity(es, plan, destination, *, clone, report, poll_seconds, t
     if report:
         report({"phase": phase, "run_id": plan.run_id, "target": destination, "strategy": plan.strategy})
     await mark(es, plan, plan.lock, phase, recovery_index=destination)
-    started = time.monotonic()
-    while True:
-        health = await es.cluster.health(
-            index=destination,
-            wait_for_status="green",
-            wait_for_no_relocating_shards=True,
-            wait_for_no_initializing_shards=True,
-            timeout="1s",
-        )
-        if (
-            not health.get("timed_out")
-            and health.get("status") == "green"
-            and not health.get("initializing_shards")
-            and not health.get("relocating_shards")
-        ):
-            break
-        if time.monotonic() - started >= timeout_seconds:
-            raise MigrationError("resize recovery observation timed out; inspect retained indices and recovery", 3)
-        await asyncio.sleep(poll_seconds)
+    await wait_for_recovery(es, destination, poll_seconds=poll_seconds, timeout_seconds=timeout_seconds)
     current = (await es.indices.get(index=destination))[destination]
     if current.get("aliases"):
         raise MigrationError("resize destination unexpectedly has aliases", 6)
@@ -114,6 +98,54 @@ async def resize_entity(es, plan, destination, *, clone, report, poll_seconds, t
     meta = deepcopy(current.get("mappings", {}).get("_meta", {}))
     meta[RUN_META_KEY] = plan.metadata(phase + "_RECOVERED")
     require_ack(await es.indices.put_mapping(index=destination, body={"_meta": meta}), "resize metadata")
+
+
+async def wait_for_recovery(es, index, *, poll_seconds, timeout_seconds):
+    started = time.monotonic()
+    while True:
+        try:
+            health = await es.cluster.health(
+                index=index,
+                wait_for_status="green",
+                wait_for_no_relocating_shards=True,
+                wait_for_no_initializing_shards=True,
+                timeout="1s",
+            )
+        except ApiError as exc:
+            # ES returns HTTP 408 for an expired health wait, not just timed_out=true.
+            if exc.status_code != 408 or not isinstance(exc.body, dict) or not exc.body.get("timed_out"):
+                raise
+            health = exc.body
+        if (
+            not health.get("timed_out")
+            and health.get("status") == "green"
+            and not health.get("initializing_shards")
+            and not health.get("relocating_shards")
+        ):
+            break
+        if time.monotonic() - started >= timeout_seconds:
+            raise MigrationError("index recovery observation timed out; inspect retained indices and recovery", 3)
+        await asyncio.sleep(poll_seconds)
+
+
+async def restore_target_replicas(es, plan, *, report, poll_seconds, timeout_seconds):
+    await mark(es, plan, plan.target, "TARGET_VERIFIED")
+    await mark(es, plan, plan.lock, "REPLICA_RESTORE_PENDING", recovery_index=plan.target)
+    require_ack(
+        await es.indices.put_settings(index=plan.target, body={"index": plan.replica_policy["target_final"]}),
+        "target replica restoration",
+    )
+    await mark(es, plan, plan.lock, "REPLICA_RESTORING", recovery_index=plan.target)
+    if report:
+        report(
+            {
+                "phase": "REPLICA_RESTORING",
+                "run_id": plan.run_id,
+                "target": plan.target,
+                "replica_policy": plan.replica_policy["target_final"],
+            }
+        )
+    await wait_for_recovery(es, plan.target, poll_seconds=poll_seconds, timeout_seconds=timeout_seconds)
 
 
 async def block_and_refresh(es, index, *, frozen_resize=False):
@@ -197,14 +229,17 @@ async def verification_basis(es, plan, index):
     return {"count": int(response["count"])}
 
 
-async def verify_entity(es, plan, name, shards, basis, *, restored=False, content=True):
+async def verify_entity(es, plan, name, shards, basis, *, restored=False, content=True, replicas_restored=False):
     current = (await es.indices.get(index=name))[name]
     actual = current["settings"]["index"]
     if int(actual["number_of_shards"]) != shards:
         raise MigrationError("actual target primary-shard count differs from configuration", 4)
-    expected = normalized_policy(
-        copy_settings(plan.settings, shards, copying=plan.strategy == "reindex" and not restored)
-    )
+    if not enabled(actual.get("blocks", {}).get("write", False)):
+        raise MigrationError("verification requires the copied index to remain write blocked", 4)
+    expected = copy_settings(plan.settings, shards, copying=plan.strategy == "reindex" and not restored)
+    if plan.strategy == "split" and (name == plan.backup or not replicas_restored):
+        expected.update(plan.replica_policy["backup" if name == plan.backup else "target_initial"])
+    expected = normalized_policy(expected)
     if normalized_policy(copy_settings(actual, shards, copying=False)) != expected:
         raise MigrationError("copied index policy differs from source business policy", 4)
     if business_mapping(current.get("mappings", {})) != plan.mappings:
@@ -249,6 +284,7 @@ async def existing_status(es, run_id):
             "verification",
             "lock",
             "recovery_index",
+            "replica_policy",
         )
     }
     result["mode"] = "status"
@@ -344,6 +380,8 @@ async def run_migration(
     if strategy == "split":
         await check_templates(es, plan.lock)
     capacity = await check_capacity(es, plan)
+    if report:
+        report({"phase": "PREFLIGHT", "run_id": plan.run_id, "capacity": capacity})
     if not apply:
         return plan.report() | {"mode": "dry_run", "capacity": capacity}
     # Creating the fixed source-UUID recovery name reserves this source before any source mutation.
@@ -385,9 +423,15 @@ async def run_migration(
         )
     await block_and_refresh(es, plan.target, frozen_resize=strategy == "split")
     await verify_entity(es, plan, plan.target, plan.target_shards, basis)
+    if strategy == "split":
+        await restore_target_replicas(
+            es, plan, report=report, poll_seconds=poll_seconds, timeout_seconds=timeout_seconds
+        )
     pipelines = {key: plan.settings.get(key, "_none") for key in ("default_pipeline", "final_pipeline")}
     require_ack(await es.indices.put_settings(index=plan.target, body={"index": pipelines}), "pipeline restoration")
-    await verify_entity(es, plan, plan.target, plan.target_shards, basis, restored=True, content=False)
+    await verify_entity(
+        es, plan, plan.target, plan.target_shards, basis, restored=True, content=False, replicas_restored=True
+    )
     await assert_source_unchanged(es, plan)
     if await verification_basis(es, plan, plan.source) != basis:
         raise MigrationError("source verification basis changed after baseline", 4)

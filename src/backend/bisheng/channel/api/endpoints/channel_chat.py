@@ -253,6 +253,14 @@ async def chat_completions(
                     source=0,
                 )
             )
+            yield SSEResponse(
+                data=ChatResponse(
+                    category=MessageCategory.QUESTION,
+                    is_bot=False,
+                    type="over",
+                    message={"create_time": question_message.create_time},
+                )
+            ).to_string()
             execution_id = str(question_message.id)
             call_context = ModelCallContext(
                 tenant_id=login_user.tenant_id,
@@ -330,6 +338,7 @@ async def chat_completions(
                         "content": answer,
                         "reasoning_content": reasoning_answer,
                         "message_id": answer_message.id,
+                        "create_time": answer_message.create_time,
                     },
                     type="end",
                 )
@@ -518,7 +527,12 @@ async def recover_channel_chat(
         yield SSEResponse(
             data=ChatResponse(
                 category=MessageCategory.STREAM,
-                message={"content": answer, "reasoning_content": reasoning, "message_id": answer_message.id},
+                message={
+                    "content": answer,
+                    "reasoning_content": reasoning,
+                    "message_id": answer_message.id,
+                    "create_time": answer_message.create_time,
+                },
                 type="end",
             )
         ).to_string()

@@ -9,6 +9,8 @@ from bisheng.eplus.domain.schemas.knowledge import RobotFileSource
 from bisheng.knowledge.domain.knowledge_rag import KnowledgeRag
 from bisheng.knowledge.domain.models.knowledge import Knowledge, KnowledgeTypeEnum
 from bisheng.knowledge.domain.models.knowledge_file import FileType, KnowledgeFile, KnowledgeFileStatus
+from bisheng.knowledge.domain.repositories.knowledge_space_recycle_repository import hidden_file_predicate
+from bisheng.knowledge.domain.services.knowledge_space_recycle_retrieval import recall_recycle_filter
 
 
 class DatabaseRobotDocumentStateReader:
@@ -29,6 +31,7 @@ class DatabaseRobotDocumentStateReader:
                 Knowledge.type == KnowledgeTypeEnum.SPACE.value,
                 KnowledgeFile.file_type == FileType.FILE.value,
                 KnowledgeFile.status == KnowledgeFileStatus.SUCCESS.value,
+                ~hidden_file_predicate(),
                 *(func.lower(KnowledgeFile.file_name).contains(term.casefold(), autoescape=True) for term in keywords),
             )
             .order_by(KnowledgeFile.id)
@@ -60,6 +63,7 @@ class DatabaseRobotDocumentStateReader:
                 Knowledge.type == KnowledgeTypeEnum.SPACE.value,
                 KnowledgeFile.file_type == FileType.FILE.value,
                 KnowledgeFile.status == KnowledgeFileStatus.SUCCESS.value,
+                ~hidden_file_predicate(),
             )
             .order_by(KnowledgeFile.id)
         )
@@ -100,6 +104,10 @@ class DatabaseRobotRetrievalBackend:
             space = (await session.exec(statement)).first()
         if space is None:
             return []
+        recycle_filter = await recall_recycle_filter(tenant_id, space_id, file_ids)
+        if recycle_filter is None:
+            return []
+        recycle_expr, recycle_es = recycle_filter
         vector_store = await KnowledgeRag.init_knowledge_milvus_vectorstore(invoke_user_id, knowledge=space)
         elastic_store = await KnowledgeRag.init_knowledge_es_vectorstore(knowledge=space)
         vector_kwargs, elastic_kwargs = {}, {}
@@ -107,6 +115,11 @@ class DatabaseRobotRetrievalBackend:
             ids = sorted({int(fid) for fid in file_ids})
             vector_kwargs["expr"] = f"document_id in {ids}"
             elastic_kwargs["filter"] = [{"terms": {"metadata.document_id": ids}}]
+        if recycle_expr:
+            clauses = [item for item in (vector_kwargs.get("expr"), recycle_expr) if item]
+            vector_kwargs["expr"] = " and ".join(f"({clause})" for clause in clauses)
+            vector_kwargs["consistency_level"] = "Strong"
+            elastic_kwargs["filter"] = [*elastic_kwargs.get("filter", []), *recycle_es]
         # Keep bounded index top-k candidates, but defer all character trimming
         # until every bound space has contributed to the global fusion.
         vector_docs = await vector_store.as_retriever(search_kwargs=vector_kwargs).ainvoke(query)

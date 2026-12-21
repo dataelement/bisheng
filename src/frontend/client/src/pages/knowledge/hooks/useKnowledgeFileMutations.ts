@@ -13,6 +13,7 @@ import {
     type KnowledgeSpace,
 } from "~/api/knowledge";
 import { NotificationSeverity } from "~/common";
+import { RECYCLE_BATCH_LIMIT } from "~/api/knowledgeRecycleBin";
 
 import { dispatchKnowledgeSpaceFilesRefresh } from "./useFileManager";
 import { type RefreshQuota } from "./fileUploadUtils";
@@ -127,6 +128,11 @@ export function useKnowledgeFileMutations({
                 dispatchKnowledgeSpaceFilesRefresh(activeSpace.id);
                 return;
             }
+            if (result.decision === "queued") {
+                dispatchKnowledgeSpaceFilesRefresh(activeSpace.id);
+                showToast({ message: localize("com_knowledge.recycle.deleting"), severity: NotificationSeverity.INFO });
+                return;
+            }
             if (result.decision === "invalid") {
                 if (folder) dispatchKnowledgeSpaceFilesRefresh(activeSpace.id);
                 showToast({ message: folder ? localize("com_knowledge.folder_delete_failed") : result.errorMessage || localize("com_knowledge.delete_failed"), severity: NotificationSeverity.ERROR });
@@ -138,7 +144,7 @@ export function useKnowledgeFileMutations({
             }
             if (folder) dispatchKnowledgeSpaceFilesRefresh(activeSpace.id);
             refreshQuota();
-            showToast({ message: localize("com_knowledge.deleted"), severity: NotificationSeverity.SUCCESS });
+            showToast({ message: localize("com_knowledge.recycle.moved"), severity: NotificationSeverity.SUCCESS });
         } catch (error) {
             if (!folderDeletion.isCurrentIdentity(attempts.identity)) return;
             const failure = error as { status_code?: number; operation_id?: string; response?: { data?: { data?: { operation_id?: string } } } };
@@ -160,6 +166,13 @@ export function useKnowledgeFileMutations({
     const handleBatchDelete = useCallback(async (ids: Array<string | number>): Promise<boolean> => {
         if (!activeSpace || ids.length === 0) return false;
         const requestedIds = new Set(ids.map(String));
+        if (requestedIds.size > RECYCLE_BATCH_LIMIT) {
+            showToast({
+                message: localize("com_knowledge.recycle.limit", { count: RECYCLE_BATCH_LIMIT }),
+                severity: NotificationSeverity.WARNING,
+            });
+            return false;
+        }
         const targets = files.filter(file => requestedIds.has(file.id));
         if (await folderDeletion.guardItems(activeSpace.id, targets)) return false;
         if (!folderDeletion.begin(activeSpace.id, targets, currentFolderId)) return false;
@@ -183,14 +196,26 @@ export function useKnowledgeFileMutations({
                 if (result.completed.length) setTotal(previous => Math.max(0, previous - result.completed.length));
             }
             if (result.completed.length) refreshQuota();
-            if (folderIds.length || result.pending.length) dispatchKnowledgeSpaceFilesRefresh(activeSpace.id);
+            const queuedCount = result.queued?.length ?? 0;
+            if (folderIds.length || result.pending.length || queuedCount) dispatchKnowledgeSpaceFilesRefresh(activeSpace.id);
             if (result.pending.length) dispatchFileChangeApprovalRefresh(activeSpace.id);
             if (folderIds.length && definiteResult.invalid.length) {
                 showToast({ message: localize("com_knowledge.folder_delete_failed"), severity: NotificationSeverity.ERROR });
             } else showInvalidItems(definiteResult, "com_knowledge.batch_delete_failed", localize, showToast);
             if (unknownItems.length) showToast({ message: localize("com_knowledge.folder_delete_request_error"), severity: NotificationSeverity.ERROR });
             else if (ongoingItems.length) folderDeletion.notify();
-            return result.completed.length > 0 || result.pending.length > 0;
+            const accepted = result.completed.length + result.pending.length + queuedCount;
+            if (accepted) {
+                showToast({
+                    message: localize("com_knowledge.recycle.result", {
+                        completed: result.completed.length,
+                        processing: result.pending.length + queuedCount,
+                        failed: result.invalid.length,
+                    }),
+                    severity: result.invalid.length ? NotificationSeverity.WARNING : NotificationSeverity.SUCCESS,
+                });
+            }
+            return accepted > 0;
         } catch (error) {
             if (!folderDeletion.isCurrentIdentity(attempts.identity)) return false;
             const uncertain = folderIds.length > 0 && isDeleteRequestUncertain(error);
@@ -199,6 +224,8 @@ export function useKnowledgeFileMutations({
             if (folderIds.length) {
                 dispatchKnowledgeSpaceFilesRefresh(activeSpace.id);
                 showToast({ message: localize(uncertain ? "com_knowledge.folder_delete_request_error" : "com_knowledge.folder_delete_failed"), severity: NotificationSeverity.ERROR });
+            } else {
+                showToast({ message: localize("com_knowledge.batch_delete_failed"), severity: NotificationSeverity.ERROR });
             }
             return false;
         }

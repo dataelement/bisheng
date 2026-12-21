@@ -239,6 +239,32 @@ describe("F048 Client PermissionDialog", () => {
 });
 
 describe("F048 Client ModeHeader", () => {
+  it.each([
+    [25004, "inherited_model_unavailable"],
+    [25002, "conflict"],
+    [500, "check_mode"],
+  ])("explains draft failure %s without applying changes", async (code, key) => {
+    mockedCreateDraft.mockRejectedValueOnce({ status_code: code });
+    render(
+      <ModeHeader
+        resourceType="knowledge_file"
+        resourceId="file-1"
+        context={{ ...context, mode: "INHERIT" }}
+        onApplied={jest.fn()}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "f048_permission.mode.switch_to_custom",
+      }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      `f048_permission.mode.${key}`,
+    );
+    expect(mockedApplyDraft).not.toHaveBeenCalled();
+  });
+
+
   it("creates a server impact draft and applies only after confirmation", async () => {
     const onApplied = jest.fn();
     render(
@@ -283,6 +309,39 @@ describe("F048 Client ModeHeader", () => {
       }),
     );
     expect(onApplied).toHaveBeenCalled();
+  });
+
+  it("discards the preview when inherited permissions change before confirmation", async () => {
+    mockedCreateDraft.mockResolvedValueOnce({
+      draft_id: "stale",
+      target_mode: "CUSTOM",
+      impact_checksum: "stale-impact",
+      affected_assignees: 1,
+      expires_at: "2099-01-01T00:00:00Z",
+    });
+    mockedApplyDraft.mockRejectedValueOnce({ status_code: 25012 });
+    const onApplied = jest.fn();
+    render(
+      <ModeHeader
+        resourceType="knowledge_file"
+        resourceId="file-1"
+        context={{ ...context, mode: "INHERIT" }}
+        onApplied={onApplied}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "f048_permission.mode.switch_to_custom",
+      }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "f048_permission.mode.confirm" }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "f048_permission.mode.preview_changed",
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(onApplied).not.toHaveBeenCalled();
   });
 
   it("supports cancel and rejects an expired draft", async () => {

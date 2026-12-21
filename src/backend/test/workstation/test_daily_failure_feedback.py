@@ -129,6 +129,7 @@ def stream_env():
 
     def insert(row):
         row.id = 900
+        row.create_time = datetime(2026, 7, 29, 9, 1, 3)
         inserted.append(row)
         return row
 

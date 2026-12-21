@@ -25,6 +25,7 @@ export interface StreamChatSSESubmission {
     payload: Record<string, any>;
     /** Called when the SSE connection opens */
     onStart: () => void;
+    onQuestionSaved?: (createdAt: string) => void;
     /**
      * Called on every delta. `text` is the full accumulated text so far
      * (with :::thinking::: markers if reasoning_content is present).
@@ -35,15 +36,17 @@ export interface StreamChatSSESubmission {
      * `sessionName` carries the title the backend generated for this
      * conversation, and is only present on the round that named it.
      */
-    onFinal: (
-        text: string,
-        messageId?: string | number,
-        sessionName?: string
-    ) => void;
+    onFinal: (text: string, metadata: StreamChatFinalMetadata) => void;
     /** Called on connection or parse errors */
     onError: (error: string, meta?: StreamRateLimitMetadata) => void;
     /** Called when the SSE lifecycle is fully done */
     onEnd: () => void;
+}
+
+interface StreamChatFinalMetadata {
+    messageId?: string | number;
+    sessionName?: string;
+    createdAt?: string;
 }
 
 export interface StreamRateLimitMetadata {
@@ -78,7 +81,7 @@ export default function useStreamChatSSE(
     useEffect(() => {
         if (!submission) return;
 
-        const { sseUrl, payload, onStart, onMessage, onFinal, onError, onEnd } =
+        const { sseUrl, payload, onStart, onQuestionSaved, onMessage, onFinal, onError, onEnd } =
             submission;
 
         // Accumulators
@@ -109,16 +112,24 @@ export default function useStreamChatSSE(
             try {
                 const data = JSON.parse(e.data);
 
+                if (data.category === "question" && data.type === "over") {
+                    if (typeof data.message?.create_time === "string") {
+                        onQuestionSaved?.(data.message.create_time);
+                    }
+                    return;
+                }
+
                 if (data.type === "end") {
                     // Stream complete — skip content (it's the full duplicate),
                     // send final accumulated text plus the real persisted answer id
                     // (backend end event) so the caller can swap out the temporary
                     // placeholder id and feedback/like targets the right row.
-                    onFinal(
-                        buildFullText(),
-                        data?.message?.message_id,
-                        data?.message?.session_name
-                    );
+                    const { message_id, session_name, create_time } = data.message ?? {};
+                    onFinal(buildFullText(), {
+                        messageId: message_id,
+                        sessionName: session_name,
+                        createdAt: typeof create_time === "string" ? create_time : undefined,
+                    });
                     safeEnd();
                     return;
                 }

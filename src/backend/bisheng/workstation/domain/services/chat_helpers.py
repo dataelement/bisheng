@@ -43,17 +43,19 @@ def custom_json_serializer(obj):
     raise TypeError(f"Type {type(obj)} not serializable")
 
 
-def user_message(msg_id, conversation_id, sender, text):
+def user_message(question: ChatMessage, sender: str, text: str) -> str:
     msg = json.dumps(
         {
             "message": {
-                "messageId": msg_id,
-                "conversationId": conversation_id,
+                "messageId": question.id,
+                "conversationId": question.chat_id,
+                "createdAt": question.create_time,
                 "sender": sender,
                 "text": text,
             },
             "created": True,
-        }
+        },
+        default=custom_json_serializer,
     )
     return f"event: message\ndata: {msg}\n\n"
 
@@ -176,6 +178,7 @@ def _sse_resp(
     is_bot: bool = True,
     flow_id: str = "",
     citations=None,
+    create_time: datetime | None = None,
 ) -> str:
     """Build an SSE event string in ChatResponse format.
 
@@ -195,6 +198,8 @@ def _sse_resp(
         resp["message_id"] = message_id
     if citations is not None:
         resp["citations"] = citations
+    if create_time is not None:
+        resp["create_time"] = create_time
     return f"event: message\ndata: {json.dumps(resp, ensure_ascii=False, default=custom_json_serializer)}\n\n"
 
 

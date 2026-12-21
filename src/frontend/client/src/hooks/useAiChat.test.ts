@@ -351,10 +351,17 @@ describe("useAiChat adopts a new conversation id", () => {
         });
         expect(result.current.messages.length).toBeGreaterThan(0);
 
+        act(() => turn.submission.onCreated("c-real", {
+            ...turn.submission.userMessage,
+            conversationId: "c-real",
+            messageId: "101",
+            createdAt: "2026-12-12T09:00:02",
+        }));
         act(() => turn.submission.onTaskHandoff?.({ session_version_id: "sv-1", chat_id: "c-real" }));
 
         await waitFor(() => expect(result.current.conversationId).toBe("c-real"));
         expect(result.current.messages.length).toBeGreaterThan(0);
+        expect(result.current.messages[0]).toMatchObject({ messageId: "101", createdAt: "2026-12-12T09:00:02" });
         expect(result.current.messages[result.current.messages.length - 1].text).toBe("working on it");
     });
 

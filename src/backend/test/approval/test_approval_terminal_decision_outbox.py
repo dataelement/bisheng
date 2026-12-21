@@ -209,6 +209,18 @@ async def _legacy_outboxes(engine, instance_id: int) -> list[ApprovalOutbox]:
         return list((await session.exec(select(ApprovalOutbox).where(ApprovalOutbox.instance_id == instance_id))).all())
 
 
+@pytest.mark.asyncio
+async def test_space_removal_cancellation_persists_the_decision_once(terminal_decision_db):
+    instance, _ = await _seed_terminal_instance()
+    for expected_status in (ApprovalInstanceStatus.CANCELLED, None):
+        cancelled = await ApprovalInstanceRepository.cancel_pending_instance(
+            instance_id=instance.id, operator_user_id=12, operator_user_name="space admin", reason="Space removed",
+        )
+        assert (cancelled.status if cancelled is not None else None) == expected_status
+    events = await _events(terminal_decision_db, instance_id=instance.id)
+    assert [event.decision for event in events] == ["cancelled"]
+
+
 def _center(policy: StubPolicy) -> ApprovalCenterService:
     return ApprovalCenterService(
         instance_repository=ApprovalInstanceRepository,

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -59,7 +60,7 @@ def stream_env(monkeypatch: pytest.MonkeyPatch):
     inserted: list = []
 
     conversation = SimpleNamespace(chat_id="chat-1", user_id=7, name="New Chat")
-    message = SimpleNamespace(id=101)
+    message = SimpleNamespace(id=101, chat_id=conversation.chat_id, create_time=datetime(2026, 7, 29, 9, 0, 2))
     ws_config = SimpleNamespace(systemPrompt="")
     model_info = SimpleNamespace(displayName="qwen3.7-plus")
 
@@ -132,6 +133,7 @@ def stream_env(monkeypatch: pytest.MonkeyPatch):
     def _record(row):
         inserted.append(row)
         row.id = 900 + len(inserted)
+        row.create_time = datetime(2026, 7, 29, 9, 1, 3)
         return row
 
     monkeypatch.setattr(chat_service.ChatMessageDao, "insert_one", MagicMock(side_effect=_record))
@@ -193,6 +195,11 @@ async def test_completed_stream_persists_exactly_once(stream_env):
     assert json.loads(rows[0].message)["msg"] == "前半段答案后半段答案"
     assert json.loads(rows[0].extra) == {}
     chat_service.ChatMessageDao.insert_one.assert_not_called()
+    frames = [json.loads(chunk.split("data: ", 1)[1]) for chunk in chunks]
+    assert frames[0]["message"]["createdAt"] == "2026-07-29T09:00:02"
+    answer_frames = [frame for frame in frames if frame.get("category") == "agent_answer"]
+    assert all("create_time" not in frame for frame in answer_frames if frame["type"] == "stream")
+    assert answer_frames[-1]["create_time"] == "2026-07-29T09:01:03"
     # The terminal sentinel the frontend keys on for onEnd() still lands.
     assert any('"final": true' in c for c in chunks)
 

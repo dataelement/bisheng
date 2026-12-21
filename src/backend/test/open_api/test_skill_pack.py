@@ -462,3 +462,66 @@ def test_corrupt_store_without_base_url_still_reports_the_file(monkeypatch, tmp_
     path.write_text("{not json", encoding="utf-8")
     assert _run(module, monkeypatch, "--list-knowledge-bases", "space") == 2
     assert str(path) in capsys.readouterr().err
+
+
+def test_space_upload_requires_confirmation_and_sends_multipart(script, monkeypatch, tmp_path):
+    monkeypatch.setenv(script.ENV_KEY, KEY)
+    file = tmp_path / "policy.txt"
+    file.write_bytes(b"test bytes")
+    captured = _capture(script, monkeypatch)
+    args = ("--base-url", "https://example.test", "--upload", str(file), "--space-id", "9", "--parent-id", "4")
+    assert _run(script, monkeypatch, *args) == 2
+    assert not captured
+    assert _run(script, monkeypatch, *args, "--confirmed") == 0
+    assert captured[0].full_url == "https://example.test/api/v2/filelib/file/9"
+    assert captured[0].get_header("Authorization") == f"Bearer {KEY}"
+    body = b"".join(captured[0].data)
+    assert b'test bytes' in body and b'name="parent_id"\r\n\r\n4' in body
+    assert len(body) == int(captured[0].get_header("Content-length"))
+
+
+@pytest.mark.parametrize("decision", ["cancel", "replace"])
+def test_duplicate_decision_requires_confirmation_and_no_new_file(script, monkeypatch, decision):
+    monkeypatch.setenv(script.ENV_KEY, KEY)
+    captured = _capture(script, monkeypatch)
+    args = ("--base-url", "https://example.test", f"--{decision}-upload", "a" * 32,
+            "--space-id", "9", "--parent-id", "4")
+    assert _run(script, monkeypatch, *args) == 2
+    assert not captured
+    assert _run(script, monkeypatch, *args, "--confirmed") == 0
+    assert captured[0].full_url == "https://example.test/api/v2/filelib/file/9"
+    assert captured[0].data.decode() == f"confirmation_token={'a' * 32}&decision={decision}&parent_id=4"
+
+
+def test_folder_plan_preserves_root_nested_empty_and_repeated_names(script, monkeypatch, tmp_path, capsys):
+    root = tmp_path / "项目 甲"
+    for branch in ("华北", "华南"):
+        folder = root / branch / "合同"
+        folder.mkdir(parents=True)
+        (folder / "采购.pdf").write_bytes(b"report")
+    (root / "空目录").mkdir()
+    (root / "说明.txt").write_text("readme")
+    (root / "空文件.txt").touch()
+    captured = _capture(script, monkeypatch)
+    assert _run(script, monkeypatch, "--plan-folder", str(root)) == 0
+    assert not captured
+    plan = json.loads(capsys.readouterr().out)
+    assert plan["folders"] == [
+        "项目 甲", "项目 甲/华北", "项目 甲/华北/合同", "项目 甲/华南", "项目 甲/华南/合同", "项目 甲/空目录",
+    ]
+    assert plan["files"] == ["项目 甲/说明.txt", "项目 甲/华北/合同/采购.pdf", "项目 甲/华南/合同/采购.pdf"]
+    assert plan["skipped"] == [{"path": "项目 甲/空文件.txt", "reason": "empty_file"}]
+
+
+def test_folder_plan_skips_external_links(script, monkeypatch, tmp_path, capsys):
+    root = tmp_path / "selected"
+    root.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "private.txt").write_text("private")
+    (root / "link").symlink_to(outside, target_is_directory=True)
+    assert _run(script, monkeypatch, "--plan-folder", str(root)) == 0
+    assert json.loads(capsys.readouterr().out) == {
+        "folders": ["selected"], "files": [], "skipped": [{"path": "selected/link", "reason": "link"}],
+    }
+    assert _run(script, monkeypatch, "--plan-folder", str(root / "link")) == 2

@@ -7,9 +7,11 @@ are patched. See features/v2.6.0/034-knowledge-space-file-move/design.md.
 """
 
 from contextlib import asynccontextmanager
+from datetime import datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+import pytest_asyncio
 
 from bisheng.common.errcode.knowledge_space import (
     SpacePermissionDeniedError,
@@ -19,6 +21,7 @@ from bisheng.knowledge.domain.models.knowledge import Knowledge
 from bisheng.knowledge.domain.models.knowledge_document import KnowledgeDocument
 from bisheng.knowledge.domain.models.knowledge_document_version import KnowledgeDocumentVersion
 from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFile, KnowledgeFileStatus
+from bisheng.knowledge.domain.models.knowledge_space_recycle import KnowledgeSpaceRecycleEntry, KnowledgeSpaceRecycleMember
 from bisheng.knowledge.domain.services.knowledge_space_service import KnowledgeSpaceService
 
 FILE = 1
@@ -27,8 +30,8 @@ DIR = 0
 _SVC = "bisheng.knowledge.domain.services.knowledge_space_service"
 
 
-@pytest.fixture(autouse=True)
-def _wire_service_db(async_db_session):
+@pytest_asyncio.fixture(autouse=True)
+async def _wire_service_db(async_db_session):
     """Route the service's `async with get_async_db_session()` block to the test
     in-memory session, and stub the post-commit KnowledgeDao update (it opens its
     own session). See test_add_file_creates_document_v1 for the pattern.
@@ -38,9 +41,12 @@ def _wire_service_db(async_db_session):
     async def _ctx():
         yield async_db_session
 
+    for model in (KnowledgeSpaceRecycleEntry, KnowledgeSpaceRecycleMember):
+        await async_db_session.run_sync(lambda session: model.__table__.create(session.connection()))
     with (
         patch(f"{_SVC}.get_async_db_session", new=_ctx),
         patch(f"{_SVC}.KnowledgeDao.async_update_knowledge_update_time_by_id", new_callable=AsyncMock),
+        patch("bisheng.knowledge.domain.repositories.knowledge_space_recycle_repository.get_async_db_session", new=_ctx),
     ):
         yield
 
@@ -77,6 +83,24 @@ def _svc():
     svc._ensure_space_async_task_tenant_consistency = MagicMock(return_value=None)
     svc._dispatch_knowledge_chat_rehome = MagicMock(return_value=1)
     return svc
+
+
+@pytest.mark.asyncio
+async def test_cross_space_folder_move_keeps_recycled_children_in_their_space(async_db_session):
+    await _seed_spaces(async_db_session)
+    await _add(async_db_session, id=50, knowledge_id=1, tenant_id=1, file_name="Folder", file_type=DIR, file_level_path="")
+    await _add(async_db_session, id=51, knowledge_id=1, tenant_id=1, file_name="File", file_type=FILE, file_level_path="/50")
+    async_db_session.add(KnowledgeSpaceRecycleEntry(
+        id=1, tenant_id=1, space_id=1, resource_id=51, file_type=FILE, file_name="File", deleter_id=8,
+        operation_key="trash:51", state="trashed", created_at=datetime(2026, 1, 1),
+    ))
+    async_db_session.add(KnowledgeSpaceRecycleMember(tenant_id=1, resource_id=51, space_id=1, entry_id=1, file_type=FILE))
+    await async_db_session.commit()
+
+    result = await _svc().move_items(1, [{"id": 50, "type": "folder"}], target_space_id=2)
+    assert not result["moved"]
+    assert result["invalid"][0]["reason"] == "recycle_conflict"
+    assert (await async_db_session.get(KnowledgeFile, 51)).knowledge_id == 1
 
 
 # ── same-space: happy path + cascade ───────────────────────────────────────

@@ -72,7 +72,7 @@ class TenantSettingService:
                 enabled=bool(cached["enabled"]),
                 ttl_days=int(cached["ttl_days"]),
                 data_scope=_scope_from_cache(cached),
-                write_enabled=bool(cached.get("write_enabled", False)),
+                write_enabled=cached.get("write_enabled") is True,
             )
 
         row = await TenantSettingRepository.get(tenant_id)
@@ -111,10 +111,10 @@ class TenantSettingService:
         return PersonalTokenSettingResponse(
             deployment_enabled=deployment_enabled,
             pat_enabled=policy.enabled,
+            pat_write_enabled=policy.write_enabled,
             effective_enabled=deployment_enabled and policy.enabled,
             pat_ttl_days=policy.ttl_days,
             data_scope=policy.data_scope,
-            pat_write_enabled=policy.write_enabled,
         )
 
     @classmethod

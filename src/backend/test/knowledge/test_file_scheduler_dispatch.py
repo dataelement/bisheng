@@ -297,6 +297,11 @@ def test_missing_payload_waiting_file_rebuilds_and_dispatches(monkeypatch):
     sched.active_users.return_value = ["a"]
     sched.dispatch_one.side_effect = ["50", None]
     sched.get_payload.return_value = {}  # payload expired
+    redis = MagicMock()
+    active_identity = {("{bisheng_fs}:file_identity", "50"): b"pdf-upload:50"}
+    redis.hget.side_effect = lambda key, file_id: active_identity.get((key, file_id))
+    persisted_scheduler = FileScheduler(connection=redis)
+    sched.get_idempotency_key = lambda **kwargs: persisted_scheduler.get_idempotency_key(**kwargs)
     _patch_dao(monkeypatch, {50: _db_row(KnowledgeFileStatus.WAITING, file_name="x.pdf", tenant_id=7)})
     apply_async = MagicMock()
     monkeypatch.setattr("bisheng.worker.knowledge.scheduler._parse_apply_async", apply_async)
@@ -306,8 +311,11 @@ def test_missing_payload_waiting_file_rebuilds_and_dispatches(monkeypatch):
     run_dispatch_round(scheduler=sched)
 
     sched.put_payload.assert_called_once()
+    assert sched.put_payload.call_args.kwargs["idempotency_key"] == "pdf-upload:50"
     assert apply_async.call_count == 1
     assert apply_async.call_args.kwargs["args"][0] == 50
+    assert apply_async.call_args.kwargs["task_id"] == "pdf-upload:50"
+    assert apply_async.call_args.kwargs["headers"] == {"tenant_id": 7}
     sched.rollback_dispatch.assert_not_called()
     sched.drop_inflight.assert_not_called()
     sched.confirm_dispatch.assert_called_once_with(file_id="50", queue="knowledge_celery")

@@ -29,9 +29,9 @@ class PersonalTokenSettingResponse(BaseModel):
     deployment_enabled: bool
     pat_enabled: bool
     effective_enabled: bool
+    pat_write_enabled: bool = False
     pat_ttl_days: int
     data_scope: str
-    pat_write_enabled: bool = False
 
 
 class PersonalTokenStatus(BaseModel):
@@ -40,6 +40,19 @@ class PersonalTokenStatus(BaseModel):
     holder_is_admin: bool
     data_scope: str
     ttl_days: int
+    # Scopes a token issued right now would carry (empty while personal tokens
+    # are disabled). A caller that keeps a copy of the token — the MCP OAuth
+    # gateway — compares this with the copy's scopes and re-issues on a
+    # mismatch, so a token signed before the write switch was flipped does not
+    # outlive the switch.
+    issuable_scopes: list[str] = Field(default_factory=list)
+
+
+class PersonalTokenScopeSync(BaseModel):
+    """Result of bringing a connector token's scopes in line with the tenant's current setting."""
+
+    scopes: list[str]
+    changed: bool
 
 
 class PersonalTokenIssued(KeyIssuedResponse):

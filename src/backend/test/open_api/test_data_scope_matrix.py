@@ -38,8 +38,10 @@ from test.permission.test_data_scope_enforcement import (
 KNOWLEDGE_READ_CLASSIFICATION = {
     ("GET", "/api/v2/filelib/"): "narrow",
     ("GET", "/api/v2/filelib/file/list"): "raise",
+    ("GET", "/api/v2/filelib/recycle_bin"): "per-item",
+    ("GET", "/api/v2/filelib/tag/{knowledge_id}"): "raise",
     ("POST", "/api/v2/filelib/retrieve"): "raise",
-    ("POST", "/api/v2/filelib/answer"): "raise",
+    ("POST", "/api/v2/filelib/answer"): "sa-only",
     ("GET", "/api/v2/filelib/download_statistic"): "sa-only",
     ("GET", "/api/v2/filelib/detail_qa"): "raise",
     ("POST", "/api/v2/filelib/query_qa"): "raise",

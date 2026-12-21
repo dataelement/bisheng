@@ -585,6 +585,8 @@ class KnowledgeSpaceChatService:
             }
             if base_milvus_expr:
                 milvus_kwargs["expr"] = base_milvus_expr
+            if index_filter.recycle_aware:
+                milvus_kwargs["consistency_level"] = "Strong"
             es_kwargs: dict[str, Any] = {"k": base_k * multiplier}
             if base_es_filter:
                 es_kwargs["filter"] = base_es_filter
@@ -677,6 +679,12 @@ class KnowledgeSpaceChatService:
                     type="end",
                     is_bot=False,
                 )
+            )
+            yield ChatResponse(
+                category=MessageCategory.QUESTION,
+                is_bot=False,
+                type="over",
+                message={"create_time": question_message.create_time},
             )
             execution_id = str(question_message.id)
             call_context = ModelCallContext(
@@ -792,6 +800,7 @@ class KnowledgeSpaceChatService:
             # like/dislike writes to the right row (previously a like clicked
             # before a page refresh was lost, since it hit the placeholder id).
             "message_id": answer_message.id,
+            "create_time": answer_message.create_time,
         }
         # Generated conversation title, when it is ready in time: the history list
         # is only fetched when the panel mounts, so without this the freshly named
@@ -1135,6 +1144,8 @@ class KnowledgeSpaceChatService:
             keyword_kwargs: dict[str, Any] = {"k": 100 * multiplier}
             if index_filter.milvus_expr:
                 vector_kwargs["expr"] = index_filter.milvus_expr
+            if index_filter.recycle_aware:
+                vector_kwargs["consistency_level"] = "Strong"
             if index_filter.es_filter:
                 keyword_kwargs["filter"] = deepcopy(index_filter.es_filter)
             async with projection_lock:

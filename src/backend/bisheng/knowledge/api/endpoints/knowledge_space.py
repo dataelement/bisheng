@@ -1,11 +1,14 @@
 import json
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Body, Depends, Path, Query, Request
+from fastapi import APIRouter, Body, Depends, HTTPException, Path, Query, Request
 from loguru import logger
 from pydantic import BaseModel
 from starlette.responses import StreamingResponse
+from starlette.types import Receive, Scope, Send
 
+from bisheng.approval.dependencies import get_approval_status_read_port
+from bisheng.approval.domain.ports.approval_status_reader import ApprovalStatusReadPort
 from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.errcode import BaseErrorCode
 from bisheng.common.errcode.http_error import ServerError
@@ -17,7 +20,9 @@ from bisheng.knowledge.api.dependencies import (
     get_knowledge_space_service,
 )
 from bisheng.knowledge.domain.models.folder_deletion import public_metadata
+from bisheng.knowledge.domain.models.knowledge_file import FileType
 from bisheng.knowledge.domain.schemas.folder_deletion import FolderDeletionQuery, FolderReconcileRequest
+from bisheng.knowledge.domain.schemas.knowledge_space_download_schema import DownloadManifestRequest
 from bisheng.knowledge.domain.schemas.knowledge_space_file_change_schema import (
     FileBatchDeleteMutationResp,
     FileBatchRenameMutationResp,
@@ -47,16 +52,27 @@ from bisheng.knowledge.domain.schemas.knowledge_space_schema import (
     KnowledgeSpaceUpdateReq,
     WebLinkCreateReq,
 )
+from bisheng.knowledge.domain.schemas.knowledge_space_recycle_schema import (
+    RECYCLE_BATCH_LIMIT,
+    RecycleIds,
+    RecycleSort,
+    RecycleSortOrder,
+)
 from bisheng.knowledge.domain.services.department_knowledge_space_service import (
     DepartmentKnowledgeSpaceService,
 )
 from bisheng.knowledge.domain.services.knowledge_folder_deletion_service import (
-    FolderCommitUncertain,
     KnowledgeFolderDeletionService,
 )
 from bisheng.knowledge.domain.services.knowledge_space_chat_service import (
     KnowledgeSpaceChatService,
 )
+from bisheng.knowledge.domain.services.knowledge_space_download_stream import DownloadStream
+from bisheng.knowledge.domain.services.knowledge_space_recycle_approval import (
+    recycle_result_payload,
+    request_recycle_mutations,
+)
+from bisheng.knowledge.domain.services.knowledge_space_recycle_service import KnowledgeSpaceRecycleService
 from bisheng.knowledge.domain.services.knowledge_space_service import (
     KnowledgeSpaceService,
 )
@@ -153,6 +169,8 @@ def _single_mutation_payload(result) -> FileMutationResult:
         approval_instance_id=result.approval_instance_id,
         change_request_id=result.change_request_id,
         resource=_resource_payload(result.resource),
+        error_code=result.error_code,
+        error_message=result.error_message,
     )
 
 
@@ -377,6 +395,68 @@ async def delete_space(
 ):
     await svc.delete_space(space_id)
     return resp_200()
+
+
+@router.get("/{space_id}/recycle_bin")
+async def list_space_recycle_bin(
+    space_id: int,
+    keyword: str | None = None,
+    page_size: int = Query(default=10, ge=1, le=100),
+    cursor: str | None = None,
+    deleter_id: int | None = Query(default=None, gt=0),
+    file_type: int | None = Query(default=None, ge=0, le=1),
+    sort_by: RecycleSort = "delete_time",
+    sort_order: RecycleSortOrder = "desc",
+    access_only: bool = False,
+    approval_status_port: ApprovalStatusReadPort = Depends(get_approval_status_read_port),
+    svc: KnowledgeSpaceService = Depends(get_knowledge_space_service),
+):
+    return resp_200(await KnowledgeSpaceRecycleService(svc, approval_status_port=approval_status_port).list_items(
+        space_id, keyword=keyword, page_size=page_size, cursor=cursor,
+        deleter_id=deleter_id, file_type=file_type, sort_by=sort_by,
+        sort_order=sort_order, access_only=access_only,
+    ))
+
+
+@router.post("/{space_id}/recycle_bin/trash")
+async def trash_space_recycle_items(
+    space_id: int,
+    req: RecycleIds,
+    svc: KnowledgeSpaceService = Depends(get_knowledge_space_service),
+    change_service=Depends(get_knowledge_space_file_change_service),
+):
+    results = await request_recycle_mutations(svc, change_service, space_id, [(item_id, None) for item_id in req.ids])
+    return resp_200({"items": [recycle_result_payload(i, result) for i, result in zip(req.ids, results, strict=True)]})
+
+
+@router.post("/{space_id}/recycle_bin/restore")
+async def restore_space_recycle_items(
+    space_id: int,
+    req: RecycleIds,
+    svc: KnowledgeSpaceService = Depends(get_knowledge_space_service),
+    change_service=Depends(get_knowledge_space_file_change_service),
+):
+    results = await request_recycle_mutations(
+        svc, change_service, space_id, [(item_id, None) for item_id in req.ids], restore=True,
+    )
+    return resp_200({"items": [recycle_result_payload(i, result) for i, result in zip(req.ids, results, strict=True)]})
+
+
+@router.post("/{space_id}/recycle_bin/purge")
+async def purge_space_recycle_items(
+    space_id: int,
+    req: RecycleIds,
+    svc: KnowledgeSpaceService = Depends(get_knowledge_space_service),
+):
+    return resp_200(await KnowledgeSpaceRecycleService(svc).purge(space_id, req.ids))
+
+
+@router.post("/{space_id}/recycle_bin/clear")
+async def clear_space_recycle_bin(
+    space_id: int,
+    svc: KnowledgeSpaceService = Depends(get_knowledge_space_service),
+):
+    return resp_200(await KnowledgeSpaceRecycleService(svc).clear(space_id))
 
 
 # ──────────────────────────── Space Listings ───────────────────────────────────
@@ -727,21 +807,7 @@ async def delete_folder(
     svc: KnowledgeSpaceService = Depends(get_knowledge_space_service),
     change_service=Depends(get_knowledge_space_file_change_service),
 ) -> Any:
-    command = await svc.build_file_change_command(
-        action="delete",
-        space_id=space_id,
-        resource_id=folder_id,
-        resource_type="folder",
-    )
-    try:
-        result = await change_service.request_change(command)
-    except FolderCommitUncertain as exc:
-        logger.warning(
-            "Folder deletion outcome unknown space={} folder={} operation={}", space_id, folder_id, exc.operation_id
-        )
-        return ServerError.return_resp(
-            msg="Folder deletion result is unknown", data={"outcome_unknown": True, "operation_id": exc.operation_id}
-        )
+    (result,) = await request_recycle_mutations(svc, change_service, space_id, [(folder_id, FileType.DIR.value)])
     return resp_200(_single_mutation_payload(result))
 
 
@@ -829,13 +895,8 @@ async def delete_file(
     svc: KnowledgeSpaceService = Depends(get_knowledge_space_service),
     change_service=Depends(get_knowledge_space_file_change_service),
 ) -> Any:
-    command = await svc.build_file_change_command(
-        action="delete",
-        space_id=space_id,
-        resource_id=file_id,
-        resource_type="file",
-    )
-    return resp_200(_single_mutation_payload(await change_service.request_change(command)))
+    (result,) = await request_recycle_mutations(svc, change_service, space_id, [(file_id, FileType.FILE.value)])
+    return resp_200(_single_mutation_payload(result))
 
 
 @router.post("/{space_id}/files/move")
@@ -872,14 +933,39 @@ async def get_file_preview(
     return resp_200(urls)
 
 
+class KnowledgeFileDownloadResponse(StreamingResponse):
+    def __init__(self, stream: DownloadStream):
+        headers = {
+            "Cache-Control": "no-store",
+            "Content-Disposition": "attachment",
+            "X-Content-Type-Options": "nosniff",
+            "X-Accel-Buffering": "no",
+        }
+        if stream.content_length:
+            headers["Content-Length"] = stream.content_length
+        super().__init__(stream.chunks, media_type="application/octet-stream", headers=headers)
+        self._stream = stream
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            await self._stream.close()
+
+
 @router.get("/{space_id}/files/{file_id}/download")
 async def get_file_download(
     space_id: int,
     file_id: int,
     svc: KnowledgeSpaceService = Depends(get_knowledge_space_service),
+    revision: Annotated[str | None, Query(pattern=r"^[0-9a-f]{64}$")] = None,
 ) -> Any:
-    urls = await svc.get_file_download(file_id, space_id=space_id)
-    return resp_200(urls)
+    if revision is None:
+        urls = await svc.get_file_download(file_id, space_id=space_id)
+        return resp_200(urls)
+
+    stream = await svc.get_file_download_stream(space_id, file_id, revision)
+    return KnowledgeFileDownloadResponse(stream)
 
 
 @router.post("/{space_id}/files/{file_id}/tag")
@@ -896,14 +982,24 @@ async def update_file_tags(
 # ──────────────────────────── Batch Ops ───────────────────────────────────────
 
 
+@router.post("/{space_id}/files/download-manifest")
+async def get_download_manifest(
+    space_id: int,
+    req: DownloadManifestRequest,
+    svc: KnowledgeSpaceService = Depends(get_knowledge_space_service),
+) -> Any:
+    page = await svc.get_download_manifest(space_id, req.file_ids, req.folder_ids, cursor=req.cursor)
+    return resp_200(page)
+
+
 @router.post("/{space_id}/files/batch-download")
 async def batch_download(
     space_id: int,
     req: BatchDownloadReq,
     svc: KnowledgeSpaceService = Depends(get_knowledge_space_service),
 ) -> Any:
-    url = await svc.batch_download(space_id, req.file_ids, req.folder_ids)
-    return resp_200({"url": url})
+    result = await svc.batch_download(space_id, req.file_ids, req.folder_ids)
+    return resp_200(result)
 
 
 @router.post("/{space_id}/files/batch-delete")
@@ -917,12 +1013,11 @@ async def batch_delete(
         *({"input_id": str(resource_id), "id": resource_id, "type": "file"} for resource_id in req.file_ids),
         *({"input_id": str(resource_id), "id": resource_id, "type": "folder"} for resource_id in req.folder_ids),
     ]
-    results = await _request_item_changes(
-        owner_service=svc,
-        change_service=change_service,
-        space_id=space_id,
-        action="delete",
-        items=items,
+    if len(items) > RECYCLE_BATCH_LIMIT:
+        raise HTTPException(status_code=400, detail=f"A single batch supports at most {RECYCLE_BATCH_LIMIT} items")
+    results = await request_recycle_mutations(
+        svc, change_service, space_id,
+        [(item["id"], FileType.DIR.value if item["type"] == "folder" else FileType.FILE.value) for item in items],
     )
     response = FileBatchDeleteMutationResp()
     for item, result in zip(items, results, strict=True):

@@ -11,16 +11,24 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from typing import NamedTuple
 
-from fastapi import BackgroundTasks
+from fastapi import BackgroundTasks, HTTPException
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 
 from bisheng.api.v1.schemas import ExcelRule, KnowledgeFileOne, KnowledgeFileProcess
+from bisheng.bootstrap.open_api_knowledge import (
+    attach_delete_status,
+    legacy_delete_knowledge_files,
+    open_move_results,
+    open_recycle_results,
+)
 from bisheng.common.errcode.http_error import NotFoundError, UnAuthorizedError
 from bisheng.common.errcode.knowledge import KnowledgeTypeNotSupportedError
+from bisheng.common.errcode.knowledge_space import SpaceNotFoundError
 from bisheng.common.errcode.open_api import OpenApiAuthDependencyUnavailableError
 from bisheng.common.errcode.permission import PermissionServiceUnavailableError
 from bisheng.common.errcode.tenant_fga import PermissionBackendUnavailableError
+from bisheng.core.context.tenant import get_current_tenant_id
 from bisheng.core.database import get_async_db_session
 from bisheng.knowledge.domain.models.knowledge import (
     AuthTypeEnum,
@@ -43,7 +51,7 @@ from bisheng.knowledge.domain.services.knowledge_service import KnowledgeService
 from bisheng.knowledge.domain.services.knowledge_space_chat_service import KnowledgeSpaceChatService
 from bisheng.knowledge.domain.services.knowledge_space_service import KnowledgeSpaceService
 from bisheng.open_endpoints.domain.schemas.filelib import RetrieveChunk, RetrieveReq, RetrieveResp
-from bisheng.open_endpoints.domain.utils import get_open_api_operator, get_open_api_operator_async
+from bisheng.open_endpoints.domain.utils import get_open_api_operator_async
 from bisheng.open_mcp.auth import get_current_mcp_scope
 from bisheng.role.domain.services.quota_service import QuotaService
 
@@ -297,12 +305,20 @@ async def upload_knowledge_file(
     if not row:
         raise NotFoundError.http_exception()
     if row.type == KnowledgeTypeEnum.SPACE.value:
-        results = await _space_service(request, login_user, version_repo, doc_repo, file_repo).add_file(
+        service = _space_service(request, login_user, version_repo, doc_repo, file_repo)
+        results = await service.add_file(
             knowledge_id=command.knowledge_id,
             file_path=[path],
             parent_id=command.parent_id,
+            open_api_upload=True,
         )
-        return results[0]
+        from bisheng.knowledge.domain.schemas.knowledge_space_schema import KnowledgeSpaceFileResponse
+        from bisheng.open_api.domain.services.upload_confirmation import request_confirmation
+
+        result = results[0]
+        if isinstance(result, KnowledgeSpaceFileResponse) and result.old_file_level_path is not None:
+            return await request_confirmation(service, command, result, file_name)
+        return result
     if row.type not in _KB_TYPES:
         raise KnowledgeTypeNotSupportedError.http_exception()
     process = KnowledgeFileProcess(
@@ -359,6 +375,7 @@ async def list_knowledge_files(*, request: Request, command, version_repo, doc_r
             )
         data = page.model_dump()
         data["writeable"] = await service.can_write_space_container(command.knowledge_id, command.parent_id)
+        await attach_delete_status(command.knowledge_id, data)
         return data
     if row.type not in _KB_TYPES:
         raise KnowledgeTypeNotSupportedError.http_exception()
@@ -377,12 +394,95 @@ async def list_knowledge_files(*, request: Request, command, version_repo, doc_r
 
 
 async def delete_knowledge_files(*, request: Request, file_ids: list[int]) -> None:
-    login_user = get_open_api_operator()
-    await run_in_threadpool(KnowledgeService.delete_knowledge_file, request, login_user, file_ids)
+    await legacy_delete_knowledge_files(request, await get_open_api_operator_async(), file_ids)
+
+
+async def _recycle_owner(request: Request, space_id: int, repos: Repositories):
+    operator = await get_open_api_operator_async()
+    tenant_id = get_current_tenant_id()
+    space = await KnowledgeDao.aquery_by_id(space_id)
+    if (
+        tenant_id is None or operator.tenant_id != tenant_id or space is None
+        or space.tenant_id != tenant_id
+    ):
+        raise SpaceNotFoundError()
+    if space.type != KnowledgeTypeEnum.SPACE.value:
+        raise HTTPException(
+            status_code=400,
+            detail="knowledge_id is a document or QA library; folders, tags, recycle bin and move only work on knowledge spaces (type=3)",
+        )
+    return _space_service(request, operator, repos.version, repos.document, repos.file)
+
+
+async def list_space_recycle(*, request: Request, command):
+    from bisheng.knowledge.domain.services.knowledge_space_recycle_service import KnowledgeSpaceRecycleService
+
+    async with knowledge_repositories() as repos:
+        owner = await _recycle_owner(request, command.knowledge_id, repos)
+        return await KnowledgeSpaceRecycleService(owner).list_items(
+            command.knowledge_id, keyword=command.keyword, page_size=command.page_size, cursor=command.cursor,
+        )
+
+
+async def mutate_space_recycle(*, request: Request, command, restore: bool):
+    async with knowledge_repositories() as repos:
+        owner = await _recycle_owner(request, command.knowledge_id, repos)
+        return await open_recycle_results(owner, command, restore=restore)
+
+
+async def create_space_folder(*, request: Request, command):
+    async with knowledge_repositories() as repos:
+        owner = await _recycle_owner(request, command.knowledge_id, repos)
+        folder = await owner.add_folder(command.knowledge_id, command.name.strip(), command.parent_id)
+    return {
+        "id": folder.id, "knowledge_id": command.knowledge_id, "parent_id": command.parent_id,
+        "file_name": folder.file_name, "file_type": folder.file_type, "create_time": folder.create_time,
+    }
+
+
+async def list_space_tags(*, request: Request, command):
+    async with knowledge_repositories() as repos:
+        owner = await _recycle_owner(request, command.knowledge_id, repos)
+        tags = await owner.get_space_tags(command.knowledge_id)
+    return {"data": [{"id": tag.id, "name": tag.name} for tag in tags]}
+
+
+async def create_space_tag(*, request: Request, command):
+    async with knowledge_repositories() as repos:
+        owner = await _recycle_owner(request, command.knowledge_id, repos)
+        tag = await owner.add_space_tag(command.knowledge_id, command.tag_name.strip())
+    return {"id": tag.id, "name": tag.name}
+
+
+async def set_space_file_tags(*, request: Request, command):
+    tag_ids = list(dict.fromkeys(command.tag_ids))
+    if len(tag_ids) > 10 or any(tag_id <= 0 for tag_id in tag_ids):
+        raise HTTPException(status_code=400, detail="Supply up to 10 distinct positive tag IDs")
+    async with knowledge_repositories() as repos:
+        owner = await _recycle_owner(request, command.knowledge_id, repos)
+        updated = await owner.update_file_tags(
+            command.knowledge_id, command.file_id, tag_ids,
+            expected_tag_ids=command.expected_tag_ids, open_api=True,
+        )
+    return {"file_id": command.file_id, "tag_ids": updated}
+
+
+async def move_space_items(*, request: Request, command):
+    async with knowledge_repositories() as repos:
+        owner = await _recycle_owner(request, command.knowledge_id, repos)
+        from bisheng.open_api.domain.services.upload_confirmation import guard_pending_move
+
+        await guard_pending_move(command)
+        return await open_move_results(owner, command)
 
 
 __all__ = [
     "clear_knowledge",
+    "create_space_folder",
+    "create_space_tag",
+    "list_space_tags",
+    "move_space_items",
+    "set_space_file_tags",
     "create_knowledge",
     "current_request",
     "delete_knowledge",

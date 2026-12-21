@@ -70,6 +70,9 @@ async def test_admin_index_prefilter_still_excludes_unpublished_and_delete_resid
     with patch(
         f"{_VISIBILITY_MODULE}.batch_check_business_actions",
         AsyncMock(return_value={"103": frozenset({"visible"})}),
+    ), patch(
+        "bisheng.knowledge.domain.services.knowledge_space_recycle_retrieval.recall_recycle_filter",
+        AsyncMock(return_value=(None, [])),
     ):
         result = await service.build_index_prefilter(space_id=8, candidate_file_ids=None)
 
@@ -140,8 +143,12 @@ async def test_old_view_projects_preinstalled_rename_metadata_and_chunk_text():
     assert "old.pdf" not in result[0].page_content
 
 
-async def test_transition_authorization_uses_old_space_then_reverses_on_new_view():
+async def test_transition_authorization_uses_old_space_then_reverses_on_new_view(monkeypatch):
     set_current_tenant_id(42)
+    monkeypatch.setattr(
+        "bisheng.knowledge.domain.repositories.knowledge_space_recycle_repository.hidden_ids",
+        AsyncMock(return_value=set()),
+    )
     old_user = KnowledgeFileVisibilityService(request=MagicMock(), login_user=_login_user(user_id=7))
     new_user = KnowledgeFileVisibilityService(request=MagicMock(), login_user=_login_user(user_id=8))
     for service in (old_user, new_user):

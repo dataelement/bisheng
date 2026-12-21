@@ -38,8 +38,24 @@ from bisheng.permission.domain.services.permission_action_service import Permiss
 
 OPEN_API_PRINCIPAL_SCOPE_KEY = "open_api_principal"
 PERSONAL_TOKEN_WRITE_SCOPE = "knowledge:write"
+# A caller may narrow the scopes of one call: the principal keeps only the
+# scopes that are both on its credential and listed here (space separated).
+# It can never widen, so it needs no trust in the caller. The MCP OAuth gateway
+# sends it to hold a connector to the scopes that connector asked for.
+SCOPE_LIMIT_HEADER = "X-Bisheng-Scope-Limit"
 BeforeIdentityCheck = Callable[[], Awaitable[None]]
 CredentialValidator = Callable[[str | None], Awaitable[OpenApiPrincipal]]
+
+
+def _scope_limit(headers: Iterable[tuple[str, str]]) -> frozenset[str] | None:
+    """The scopes the caller limits this call to; ``None`` when it sent no (or a blank) limit."""
+
+    wanted = SCOPE_LIMIT_HEADER.lower()
+    for name, value in headers:
+        if name.lower() == wanted:
+            scopes = frozenset(str(value).split())
+            return scopes or None
+    return None
 
 
 @asynccontextmanager
@@ -79,15 +95,23 @@ async def open_api_access_context(
             if not tenant_policy.enabled:
                 raise PersonalTokenDisabledError()
             pat_data_scope = tenant_policy.data_scope
+            if marker is not None and marker.scope == PERSONAL_TOKEN_WRITE_SCOPE and not marker.allow_personal_write:
+                raise OpenApiScopeMissingError(required=PERSONAL_TOKEN_WRITE_SCOPE)
             if marker is not None and not marker.pat_allowed:
                 raise PersonalTokenEndpointNotAllowedError()
             # 279.5.2: the tenant switch decides whether a personal token may write. It is checked on every
             # call, so turning it off takes effect for tokens that were already issued with the write scope.
             # ``getattr``: policy objects built by older callers carry no such field, which reads as off.
-            if not getattr(tenant_policy, "write_enabled", False) and principal.has_scope(PERSONAL_TOKEN_WRITE_SCOPE):
+            if getattr(tenant_policy, "write_enabled", False) is not True and principal.has_scope(PERSONAL_TOKEN_WRITE_SCOPE):
                 principal = principal.model_copy(update={"scopes": principal.scopes - {PERSONAL_TOKEN_WRITE_SCOPE}})
                 if connection_scope is not None:
                     connection_scope[OPEN_API_PRINCIPAL_SCOPE_KEY] = principal
+
+        scope_limit = _scope_limit(headers)
+        if scope_limit is not None and not principal.scopes <= scope_limit:
+            principal = principal.model_copy(update={"scopes": principal.scopes & scope_limit})
+            if connection_scope is not None:
+                connection_scope[OPEN_API_PRINCIPAL_SCOPE_KEY] = principal
 
         if marker is None:
             raise OpenApiEndpointUnregisteredError()

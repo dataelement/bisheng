@@ -1,7 +1,10 @@
 // @ts-strict-ignore
+import i18n from "i18next";
 import request from "./request";
 import { resolveKnowledgeParseFailureMessage } from "./knowledgeParseFailureMessage";
+import { observePdfParse, type ObservedPdfParse, type PdfParseInfo } from "./knowledgePdfParse";
 import { mapInitialPermissionResult } from "./permission";
+import zhHans from "~/locales/zh-Hans/translation.json";
 import { createApiStatusError } from "~/utils/apiStatusError";
 import type {
     InitialPermissionResult,
@@ -219,6 +222,7 @@ export interface KnowledgeFile {
     isDeleting?: boolean;
     deletionStatus?: FolderDeletionStatus | null;
     deletionState?: "running" | "unknown";
+    recycleStatus?: "deleting";
     type: FileType;
     size?: number;
     status?: FileStatus;
@@ -231,6 +235,7 @@ export interface KnowledgeFile {
     thumbnail?: string;
     errorMessage?: string;
     sensitiveCheck?: KnowledgeFileSensitiveCheck;
+    pdfParse?: ObservedPdfParse;
     /** Whether the folder contains at least one abnormal descendant (folders only) — drives batch retry */
     hasFailedFiles?: boolean;
     /** Creator-only signal that the folder contains an abnormal descendant */
@@ -330,6 +335,7 @@ export interface KnowledgeSpaceTagLibraryPage {
 
 export interface RawSpaceChild {
     deletion_status?: FolderDeletionStatus | null;
+    recycle_status?: "deleting";
     id: number;
     name: string;
     /** "folder" | "file" */
@@ -353,6 +359,7 @@ export interface RawSpaceChild {
     approval_reason?: string;
     is_pending_approval?: boolean;
     file_change_approval?: RawFileChangeApprovalView | null;
+    pdf_parse?: PdfParseInfo | null;
 }
 
 /** Raw file record returned by addFiles / knowledge file APIs */
@@ -378,6 +385,7 @@ interface RawKnowledgeFile {
     thumbnails?: string | null;
     file_num?: number;
     tags?: Array<{ id: number; name: string }>;
+    pdf_parse?: PdfParseInfo | null;
 }
 
 /** Legacy upload response plus the opaque knowledge-space stage metadata. */
@@ -391,6 +399,7 @@ export interface UploadFileResponse {
     state: "uploaded" | "attached" | "consumed" | "cleanup_pending" | "cleaned";
     expire_at?: string;
     create_time?: string | null;
+    pdf_parse?: PdfParseInfo | null;
     /**
      * Set when the space already holds a file with this name. The check is
      * space-wide and name-only in practice: the backend compares
@@ -402,8 +411,8 @@ export interface UploadFileResponse {
     repeat_update_time?: string | null;
 }
 
-export type FileChangeDecision = "direct" | "pending" | "invalid";
-export type FileChangeAction = "upload" | "rename" | "move" | "delete";
+export type FileChangeDecision = "direct" | "pending" | "queued" | "invalid";
+export type FileChangeAction = "upload" | "rename" | "move" | "delete" | "restore";
 export type FileChangeResourceType = "staged_upload" | "file" | "folder";
 export type FileChangeApprovalStatus =
     | "queued"
@@ -448,6 +457,7 @@ export interface ResourceMutationItemResult {
 export interface FileBatchMutationResult {
     completed: ResourceMutationItemResult[];
     pending: ResourceMutationItemResult[];
+    queued?: ResourceMutationItemResult[];
     invalid: ResourceMutationItemResult[];
 }
 
@@ -501,6 +511,7 @@ export interface PendingUploadFileChange {
     uploadId: string;
     fileName: string;
     fileSize: number;
+    pdfParse?: ObservedPdfParse;
     contentHash?: string;
     parentId?: number;
     applicantUserId: number;
@@ -602,6 +613,7 @@ interface RawPendingUploadFileChange {
     upload_id: string;
     file_name: string;
     file_size: number;
+    pdf_parse?: PdfParseInfo | null;
     content_hash?: string | null;
     parent_id?: number | null;
     applicant_user_id: number;
@@ -775,10 +787,15 @@ function formatSensitiveViolationMessage(hits: any[]): string {
         .filter((word, index, arr) => arr.indexOf(word) === index);
 
     if (!words.length) {
-        return "您上传的文件包含违规内容，请修改后重试";
+        return i18n.isInitialized
+            ? i18n.t("com_knowledge.sensitive_violation_message")
+            : zhHans.com_knowledge.sensitive_violation_message;
     }
 
-    return `您上传的文件包含违规内容：{${words.join(",")}}，请修改后重试`;
+    const wordList = `{${words.join(",")}}`;
+    return i18n.isInitialized
+        ? i18n.t("com_knowledge.sensitive_violation_message_with_words", { words: wordList })
+        : zhHans.com_knowledge.sensitive_violation_message_with_words.replace("{{words}}", wordList);
 }
 
 function formatMediaParseFailureMessage(parsed: any): string | undefined {
@@ -904,6 +921,9 @@ function mapChild(raw: any, spaceId: string): KnowledgeFile {
     // id, file_name, file_type(0|1), file_level_path, knowledge_id,
     // status(numeric), update_time/create_time, tags(list of {id,name}) for files
     const idVal = raw?.id ?? raw?.file_id ?? raw?.knowledge_file_id ?? "";
+    const parentFromPath = typeof raw?.file_level_path === "string"
+        ? raw.file_level_path.match(/\/(\d+)\/?$/)?.[1]
+        : undefined;
     const rawName = raw?.name ?? raw?.file_name ?? raw?.object_name ?? raw?.file_name ?? raw?.path ?? "";
     const userMetadata = raw?.user_metadata ?? raw?.userMetadata ?? {};
     const nameVal = raw?.file_source === "web_link"
@@ -948,18 +968,20 @@ function mapChild(raw: any, spaceId: string): KnowledgeFile {
         id: idVal !== undefined && idVal !== null ? String(idVal) : "",
         name: String(nameVal),
         deletionStatus: raw?.deletion_status ?? null,
+        recycleStatus: raw?.recycle_status === "deleting" ? "deleting" : undefined,
         type: deriveFileType(raw),
         size: raw?.size ?? raw?.file_size,
         status,
         tags,
         path: raw?.path ?? raw?.file_level_path ?? String(nameVal),
-        parentId: raw?.parent_id !== undefined && raw?.parent_id !== null ? String(raw.parent_id) : undefined,
+        parentId: raw?.parent_id != null ? String(raw.parent_id) : parentFromPath,
         spaceId: raw?.space_id ?? raw?.knowledge_id ?? spaceId,
         createdAt: raw?.create_time ?? "",
         updatedAt: raw?.update_time ?? "",
         thumbnail: raw?.thumbnail ?? raw?.thumbnails,
         errorMessage: extractKnowledgeFileError(raw),
         sensitiveCheck: extractKnowledgeFileSensitiveCheck(raw),
+        pdfParse: observePdfParse(raw?.pdf_parse),
         hasFailedFiles: raw?.has_failed_files !== undefined ? Boolean(raw.has_failed_files) : undefined,
         hasAbnormalFiles: raw?.has_abnormal_files !== undefined ? Boolean(raw.has_abnormal_files) : undefined,
         hasProcessingFiles: raw?.has_processing_files !== undefined ? Boolean(raw.has_processing_files) : undefined,
@@ -1063,6 +1085,7 @@ function mapRawFile(raw: RawKnowledgeFile): KnowledgeFile {
         thumbnail: raw.thumbnails || undefined,
         errorMessage: extractKnowledgeFileError(raw),
         sensitiveCheck: extractKnowledgeFileSensitiveCheck(raw),
+        pdfParse: observePdfParse(raw.pdf_parse),
     };
 }
 
@@ -1636,6 +1659,7 @@ export async function getSpaceChildrenApi(params: {
     order_field?: string;
     order_sort?: string;
     file_status?: number[];
+    file_ids?: string[];
 }): Promise<{ data: KnowledgeFile[]; page_size: number; has_more: boolean; next_cursor: string | null; scopeDeletionStatus?: FolderDeletionStatus | null }> {
     const { space_id, publicPreview, ...queryParams } = params;
     if (!space_id) {
@@ -1657,6 +1681,7 @@ export async function getSpaceChildrenApi(params: {
                 order_field: queryParams.order_field,
                 order_sort: queryParams.order_sort,
                 file_status: queryParams.file_status?.length ? queryParams.file_status : undefined,
+                file_ids: queryParams.file_ids?.length ? queryParams.file_ids : undefined,
             },
             paramsSerializer: request.paramsSerializer,
         }
@@ -1843,7 +1868,7 @@ function mapFileMutationItem(raw: RawFileMutationItemResult, spaceId: string): F
 function mapFileMutation(raw: RawFileMutationResult, spaceId: string): FileMutationResult {
     return {
         decision: raw.decision,
-        resource: raw.resource ? mapChild(raw.resource, spaceId) : undefined,
+        resource: raw.resource && raw.decision !== "queued" ? mapChild(raw.resource, spaceId) : undefined,
         approvalInstanceId: raw.approval_instance_id ?? undefined,
         changeRequestId: raw.change_request_id ?? undefined,
         errorCode: raw.error_code ?? undefined,
@@ -1985,6 +2010,7 @@ function mapPendingUploadFileChange(raw: RawPendingUploadFileChange): PendingUpl
         uploadId: raw.upload_id,
         fileName: raw.file_name,
         fileSize: raw.file_size,
+        pdfParse: observePdfParse(raw.pdf_parse),
         contentHash: raw.content_hash ?? undefined,
         parentId: raw.parent_id ?? undefined,
         applicantUserId: raw.applicant_user_id,
@@ -2026,7 +2052,7 @@ export async function listPendingUploadFileChangesApi(
     };
 }
 
-export async function decidePendingUploadFileChangeApi(
+export async function decideFileChangeApi(
     spaceId: string,
     requestId: number,
     action: "approve" | "reject",
@@ -2254,6 +2280,7 @@ export async function batchDeleteApi(
     ) as ApiResponse<{
         deleted: RawResourceMutationItemResult[];
         pending: RawResourceMutationItemResult[];
+        queued?: RawResourceMutationItemResult[];
         invalid: RawResourceMutationItemResult[];
     }> & { message?: string; msg?: string };
     if (res?.status_code !== undefined && res.status_code !== 200) {
@@ -2262,6 +2289,7 @@ export async function batchDeleteApi(
     return {
         completed: (res.data?.deleted ?? []).map((item) => mapResourceMutationItem(item, space_id)),
         pending: (res.data?.pending ?? []).map((item) => mapResourceMutationItem(item, space_id)),
+        queued: (res.data?.queued ?? []).map((item) => mapResourceMutationItem(item, space_id)),
         invalid: (res.data?.invalid ?? []).map((item) => mapResourceMutationItem(item, space_id)),
     };
 }

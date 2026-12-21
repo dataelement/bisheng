@@ -512,6 +512,7 @@ async def _coordinate_execution_async(
     )
     from bisheng.knowledge.domain.services.knowledge_space_mutation_executor import (
         MutationExecutionCompleted,
+        MutationExecutionDelegated,
     )
 
     # Infrastructure trouble wearing a business error's clothes. This branch
@@ -527,6 +528,8 @@ async def _coordinate_execution_async(
     executor = _build_mutation_executor()
     try:
         prepared = await executor.prepare_execution(request_id=int(request_id))
+        if isinstance(prepared, MutationExecutionDelegated):
+            return {"status": await executor.execute_delegated(prepared, execution_token=execution_token)}
     except RETRYABLE:
         raise
     except BaseErrorCode as exc:

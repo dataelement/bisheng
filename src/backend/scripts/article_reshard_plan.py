@@ -15,9 +15,10 @@ DEFAULT_BATCH_SIZE = 100
 
 
 class MigrationError(RuntimeError):
-    def __init__(self, message, code=2):
+    def __init__(self, message, code=2, *, details=None):
         super().__init__(message)
         self.code = code
+        self.details = details
 
 
 def validate_batch_size(value):
@@ -163,13 +164,31 @@ class MigrationPlan:
     def lock(self):
         return safe_index_name("lock", self.source_uuid)
 
+    @property
+    def replica_policy(self):
+        return {
+            "backup": {"number_of_replicas": 0, "auto_expand_replicas": "false"},
+            "target_initial": {"number_of_replicas": 0, "auto_expand_replicas": "false"},
+            "target_final": {
+                "number_of_replicas": int(self.settings.get("number_of_replicas", 1)),
+                "auto_expand_replicas": self.settings.get("auto_expand_replicas", "false"),
+            },
+        }
+
     def report(self):
         return {key: value for key, value in asdict(self).items() if key not in {"mappings", "settings"}} | {
-            "lock": self.lock
+            "lock": self.lock,
+            **({"replica_policy": self.replica_policy} if self.strategy == "split" else {}),
         }
 
     def metadata(self, phase):
-        return asdict(self) | {"schema_version": 1, "logical_index": LOGICAL_INDEX, "phase": phase, "lock": self.lock}
+        return asdict(self) | {
+            "schema_version": 1,
+            "logical_index": LOGICAL_INDEX,
+            "phase": phase,
+            "lock": self.lock,
+            **({"replica_policy": self.replica_policy} if self.strategy == "split" else {}),
+        }
 
 
 async def source_state(es):
@@ -275,23 +294,60 @@ async def check_capacity(es, plan):
     config = await es.cluster.get_settings(include_defaults=True, flat_settings=True)
     config = config.get("defaults", {}) | config.get("persistent", {}) | config.get("transient", {})
     stats = await es.nodes.stats(metric="fs")
-    nodes = [node for node in stats["nodes"].values() if any(role.startswith("data") for role in node.get("roles", []))]
+    if stats.get("_nodes", {}).get("failed", 0):
+        raise MigrationError("node filesystem statistics are incomplete; retry preflight")
+    nodes = {
+        key: node
+        for key, node in stats["nodes"].items()
+        if any(role.startswith("data") for role in node.get("roles", []))
+    }
     if not nodes:
         raise MigrationError("cannot determine data-node disk capacity")
-    storage = await es.indices.stats(index=plan.source, metric="store")
+    storage = await es.indices.stats(index=plan.source, metric="store", level="shards")
     check_shards(storage)
     size = storage["_all"]["total"]["store"]["size_in_bytes"]
     primary_size = storage["_all"]["primaries"]["store"]["size_in_bytes"]
-    # Split can temporarily retain every source segment in each child shard.
-    # Do not budget only the eventual logical document size or assume hardlinks.
+    # ResizeAllocationDecider in ES 8.12 requires the active source primary's
+    # node for initial clone/split recovery. Replica and unrelated data nodes
+    # must not become global preflight vetoes.
+    primary_nodes = {}
+    primary_sizes = {}
+    shards = storage.get("indices", {}).get(plan.source, {}).get("shards", {})
+    for shard, copies in shards.items():
+        active = [
+            copy
+            for copy in copies
+            if copy.get("routing", {}).get("primary") and copy["routing"].get("state") in {"STARTED", "RELOCATING"}
+        ]
+        if len(active) != 1 or not active[0]["routing"].get("node"):
+            raise MigrationError("cannot determine active source primary placement; retry preflight")
+        node_id = active[0]["routing"]["node"]
+        primary_nodes[str(shard)] = node_id
+        primary_sizes[node_id] = primary_sizes.get(node_id, 0) + int(active[0]["store"]["size_in_bytes"])
+    if len(primary_nodes) != plan.source_shards or set(primary_sizes) - nodes.keys():
+        raise MigrationError("source primary placement or filesystem statistics are incomplete; retry preflight")
+    # This upper estimate does not account for hardlinks, merges or relocation.
+    # It is advisory, never a reason to freeze or reject a migration by itself.
     factor = plan.target_shards // plan.source_shards if plan.strategy == "split" else 1
-    extra = (1 + factor) * size
+    replicas = int(plan.settings.get("number_of_replicas", 1))
+    extra = primary_size * (1 + factor * (1 + replicas)) if plan.strategy == "split" else (1 + factor) * size
     free = 0
-    # Resize recovery allocates an existing shard: ES enforces the low watermark,
-    # even when creating a new empty primary would still be allowed below high.
     level = "low" if plan.strategy == "split" else "high"
-    for node in nodes:
-        space = node["fs"]["total"]
+    capacity = {
+        "source_store_bytes": size,
+        "source_primary_store_bytes": primary_size,
+        "estimated_extra_store_bytes": extra,
+        "estimate_is_hard_limit": False,
+        "source_primary_nodes": primary_nodes,
+        "nodes": [],
+        "warnings": [],
+    }
+    blocked = []
+    for node_id, node in nodes.items():
+        paths = node["fs"].get("data") or [node["fs"]["total"]]
+        # ES checks the least-available data path. Do not add free space across
+        # separate filesystems and pretend it is available on one data path.
+        space = min(paths, key=lambda item: item["available_in_bytes"])
         key = f"cluster.routing.allocation.disk.watermark.{level}"
         watermark = str(config.get(key, "85%" if level == "low" else "90%")).lower()
         reserve = watermark_bytes(watermark, space["total_in_bytes"])
@@ -299,20 +355,65 @@ async def check_capacity(es, plan):
         headroom_cap = str(config.get(key + ".max_headroom", "-1"))
         if ratio and headroom_cap != "-1":
             reserve = min(reserve, watermark_bytes(headroom_cap, space["total_in_bytes"]))
-        if space["available_in_bytes"] <= reserve:
-            raise MigrationError(
-                f"a data node is at or above the {level} disk watermark; shard allocation may be refused"
-            )
+        reserve = int(reserve)
         headroom = space["available_in_bytes"] - reserve
-        if plan.strategy == "split" and headroom <= (1 + factor) * primary_size:
-            raise MigrationError("a data node lacks conservative clone/split temporary segment headroom")
-        free += headroom
+        required = plan.strategy != "split" or node_id in primary_sizes
+        estimate = (1 + factor) * primary_sizes.get(node_id, 0)
+        detail = {
+            "node_id": node_id,
+            "node_name": node.get("name", node_id),
+            "disk_path": space.get("path"),
+            "total_bytes": space["total_in_bytes"],
+            "available_bytes": space["available_in_bytes"],
+            "watermark_level": level,
+            "watermark": watermark,
+            "watermark_reserve_bytes": reserve,
+            "headroom_bytes": headroom,
+            "source_primary_store_bytes": primary_sizes.get(node_id, 0),
+            "estimated_extra_store_bytes": estimate,
+            "watermark_is_required": required,
+        }
+        capacity["nodes"].append(detail)
+        if headroom <= 0:
+            if required:
+                blocked.append(detail)
+            else:
+                capacity["warnings"].append(
+                    {
+                        "code": "OTHER_NODE_WATERMARK",
+                        "node_id": node_id,
+                        "message": "non-source-primary node is above the disk watermark; ES may refuse replica allocation or relocation",
+                    }
+                )
+        elif estimate and headroom <= estimate:
+            capacity["warnings"].append(
+                {
+                    "code": "NODE_SPACE_ESTIMATE",
+                    "node_id": node_id,
+                    "message": "headroom is below the conservative local-primary space estimate; advisory only; monitor disk and recovery",
+                }
+            )
+        free += max(headroom, 0)
+    if blocked:
+        labels = ", ".join(node["node_name"] for node in blocked)
+        raise MigrationError(
+            f"required data node(s) at or above the {level} disk watermark: {labels}", details=capacity
+        )
     if free <= extra:
-        raise MigrationError("insufficient estimated disk headroom for recovery copy and target")
-    added = (plan.source_shards + plan.target_shards) * (1 + int(plan.settings.get("number_of_replicas", 1)))
+        capacity["warnings"].append(
+            {
+                "code": "CLUSTER_SPACE_ESTIMATE",
+                "message": "cluster headroom is below the conservative copy estimate; advisory only; actual disk usage depends on hardlinks and recovery placement",
+            }
+        )
+    added = (plan.source_shards + plan.target_shards) * (1 + replicas)
     if plan.strategy == "split":
-        added += 1  # Durable source-UUID reservation, not a data recovery copy.
+        initial = plan.source_shards + plan.target_shards + 1
+        added = plan.source_shards + plan.target_shards * (1 + replicas) + 1
+        capacity["additional_shard_copies_initial"] = initial
+        capacity["replica_policy"] = plan.replica_policy
     current = sum(health.get(key, 0) for key in ("active_shards", "unassigned_shards", "initializing_shards"))
     if current + added > int(config.get("cluster.max_shards_per_node", 1000)) * len(nodes):
         raise MigrationError("requested migration would exceed cluster shard capacity")
-    return {"source_store_bytes": size, "estimated_extra_store_bytes": extra, "additional_shard_copies": added}
+    capacity["additional_shard_copies"] = added
+    return capacity

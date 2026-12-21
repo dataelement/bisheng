@@ -2,7 +2,10 @@ import copy
 
 from loguru import logger
 
-from bisheng.common.constants.vectorstore_metadata import KNOWLEDGE_RAG_METADATA_SCHEMA
+from bisheng.common.constants.vectorstore_metadata import (
+    KNOWLEDGE_RAG_METADATA_SCHEMA,
+    RECYCLE_INDEX_METADATA_KEY,
+)
 from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.errcode.http_error import UnAuthorizedError
 from bisheng.common.errcode.knowledge import (
@@ -14,12 +17,14 @@ from bisheng.common.errcode.knowledge import (
 from bisheng.knowledge.domain import utils
 from bisheng.knowledge.domain.knowledge_rag import KnowledgeRag
 from bisheng.knowledge.domain.models.folder_deletion import RESERVED_KEY, public_metadata
+from bisheng.knowledge.domain.models.knowledge import KnowledgeTypeEnum
 from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFile, KnowledgeFileRead
 from bisheng.knowledge.domain.repositories.interfaces.knowledge_file_repository import KnowledgeFileRepository
 from bisheng.knowledge.domain.repositories.interfaces.knowledge_repository import KnowledgeRepository
 from bisheng.knowledge.domain.schemas.knowledge_file_schema import KnowledgeFileInfoRes
 from bisheng.knowledge.domain.schemas.knowledge_schema import MetadataField, ModifyKnowledgeFileMetaDataReq
 from bisheng.knowledge.domain.services.knowledge_permission_service import KnowledgePermissionService
+from bisheng.knowledge.domain.services.knowledge_space_recycle_index import protected_index_file_async
 from bisheng.open_endpoints.domain.schemas.knowledge import DeleteUserMetadataReq
 from bisheng.user.domain.models.user import UserDao
 
@@ -41,8 +46,9 @@ class KnowledgeFileService:
 
     @staticmethod
     def _require_public_metadata_fields(field_names) -> None:
-        if RESERVED_KEY in field_names:
-            raise KnowledgeMetadataFieldNotExistError(field_name=RESERVED_KEY)
+        for field_name in field_names:
+            if field_name in {RESERVED_KEY, RECYCLE_INDEX_METADATA_KEY}:
+                raise KnowledgeMetadataFieldNotExistError(field_name=field_name)
 
     async def resolve_permission_target(
         self,
@@ -118,13 +124,23 @@ class KnowledgeFileService:
         )
 
         # Find all the data first
+        read_consistency = (
+            {"consistency_level": "Strong"}
+            if getattr(knowledge_model, "type", None) == KnowledgeTypeEnum.SPACE.value else {}
+        )
         search_result = await vector_client.aclient.query(
-            collection_name=knowledge_model.collection_name, filter=f"document_id == {knowledge_file_id}", limit=10000
+            collection_name=knowledge_model.collection_name,
+            filter=f"document_id == {knowledge_file_id}",
+            limit=10000,
+            **read_consistency,
         )
 
         # Modify User Metadata
         for item in search_result:
-            item["user_metadata"] = user_metadata
+            previous_metadata = item.get("user_metadata") or {}
+            item["user_metadata"] = dict(user_metadata)
+            if RECYCLE_INDEX_METADATA_KEY in previous_metadata:
+                item["user_metadata"][RECYCLE_INDEX_METADATA_KEY] = previous_metadata[RECYCLE_INDEX_METADATA_KEY]
 
         # Bulk Update Data
         await vector_client.aclient.upsert(collection_name=vector_client.collection_name, data=search_result)
@@ -141,15 +157,37 @@ class KnowledgeFileService:
             index=knowledge_model.index_name,
             body={
                 "script": {
-                    "source": "ctx._source.metadata.user_metadata = params.user_metadata",
+                    "source": """
+                        def previous = ctx._source.metadata.user_metadata;
+                        def replacement = new HashMap(params.user_metadata);
+                        if (previous != null && previous.containsKey(params.system_key)) {
+                            replacement[params.system_key] = previous[params.system_key];
+                        }
+                        ctx._source.metadata.user_metadata = replacement;
+                    """,
                     "lang": "painless",
-                    "params": {"user_metadata": user_metadata},
+                    "params": {"user_metadata": user_metadata, "system_key": RECYCLE_INDEX_METADATA_KEY},
                 },
                 "query": {"term": {"metadata.document_id": knowledge_file_id}},
             },
         )
 
         logger.info(f"Elasticsearch update_by_query result: {res}")
+
+    async def _save_file_user_metadata(self, login_user, knowledge_model, file_model):
+        async with protected_index_file_async(knowledge_model, file_model.id):
+            file_model = await self.knowledge_file_repository.update(file_model)
+            user_metadata = {
+                key: value.get("field_value")
+                for key, value in public_metadata(file_model.user_metadata).items()
+            }
+            await self.modify_milvus_file_user_metadata(
+                login_user.user_id, knowledge_model, file_model.id, user_metadata,
+            )
+            await self.modify_elasticsearch_file_user_metadata(
+                knowledge_model, file_model.id, user_metadata,
+            )
+        return file_model
 
     async def modify_file_user_metadata(
         self, login_user: "UserPayload", modify_file_metadata_req: "ModifyKnowledgeFileMetaDataReq"
@@ -199,23 +237,7 @@ class KnowledgeFileService:
         knowledge_file_model.user_metadata = new_current_user_metadata
         knowledge_file_model.updater_id = login_user.user_id
 
-        knowledge_file_model = await self.knowledge_file_repository.update(knowledge_file_model)
-
-        user_metadata = {
-            key: value.get("field_value") for key, value in public_metadata(knowledge_file_model.user_metadata).items()
-        }
-
-        # Change Milvus, Elasticsearch Corresponding metadata in
-        await self.modify_milvus_file_user_metadata(
-            login_user.user_id,
-            knowledge_model=knowledge_model,
-            knowledge_file_id=knowledge_file_model.id,
-            user_metadata=user_metadata,
-        )
-
-        await self.modify_elasticsearch_file_user_metadata(
-            knowledge_model=knowledge_model, knowledge_file_id=knowledge_file_model.id, user_metadata=user_metadata
-        )
+        knowledge_file_model = await self._save_file_user_metadata(login_user, knowledge_model, knowledge_file_model)
 
         return KnowledgeFileRead.model_validate(knowledge_file_model)
 
@@ -301,26 +323,8 @@ class KnowledgeFileService:
 
             updated_knowledge_files.append(knowledge_file_model)
 
-        # Bulk Update Knowledge Files
         for knowledge_file_model in updated_knowledge_files:
-            knowledge_file_model = await self.knowledge_file_repository.update(knowledge_file_model)
-
-            user_metadata = {
-                key: value.get("field_value")
-                for key, value in public_metadata(knowledge_file_model.user_metadata).items()
-            }
-
-            # Change Milvus, Elasticsearch Corresponding metadata in
-            await self.modify_milvus_file_user_metadata(
-                login_user.user_id,
-                knowledge_model=knowledge_model,
-                knowledge_file_id=knowledge_file_model.id,
-                user_metadata=user_metadata,
-            )
-
-            await self.modify_elasticsearch_file_user_metadata(
-                knowledge_model=knowledge_model, knowledge_file_id=knowledge_file_model.id, user_metadata=user_metadata
-            )
+            await self._save_file_user_metadata(login_user, knowledge_model, knowledge_file_model)
 
         return [KnowledgeFileRead.model_validate(file) for file in updated_knowledge_files]
 
@@ -402,25 +406,8 @@ class KnowledgeFileService:
 
             updated_knowledge_files.append(knowledge_file_model)
 
-        # Bulk Update Knowledge Files
         for knowledge_file_model in updated_knowledge_files:
-            knowledge_file_model = await self.knowledge_file_repository.update(knowledge_file_model)
-
-            user_metadata = {
-                key: value.get("field_value")
-                for key, value in public_metadata(knowledge_file_model.user_metadata).items()
-            }
-            # Change Milvus, Elasticsearch Corresponding metadata in
-            await self.modify_milvus_file_user_metadata(
-                login_user.user_id,
-                knowledge_model=knowledge_model,
-                knowledge_file_id=knowledge_file_model.id,
-                user_metadata=user_metadata,
-            )
-
-            await self.modify_elasticsearch_file_user_metadata(
-                knowledge_model=knowledge_model, knowledge_file_id=knowledge_file_model.id, user_metadata=user_metadata
-            )
+            await self._save_file_user_metadata(login_user, knowledge_model, knowledge_file_model)
 
         return [KnowledgeFileRead.model_validate(file) for file in updated_knowledge_files]
 
@@ -485,26 +472,8 @@ class KnowledgeFileService:
 
             updated_knowledge_files.append(knowledge_file_model)
 
-        # Bulk Update Knowledge Files
         for knowledge_file_model in updated_knowledge_files:
-            knowledge_file_model = await self.knowledge_file_repository.update(knowledge_file_model)
-
-            user_metadata = {
-                key: value.get("field_value")
-                for key, value in public_metadata(knowledge_file_model.user_metadata).items()
-            }
-
-            # Change Milvus, Elasticsearch Corresponding metadata in
-            await self.modify_milvus_file_user_metadata(
-                login_user.user_id,
-                knowledge_model=knowledge_model,
-                knowledge_file_id=knowledge_file_model.id,
-                user_metadata=user_metadata,
-            )
-
-            await self.modify_elasticsearch_file_user_metadata(
-                knowledge_model=knowledge_model, knowledge_file_id=knowledge_file_model.id, user_metadata=user_metadata
-            )
+            await self._save_file_user_metadata(login_user, knowledge_model, knowledge_file_model)
 
         return [KnowledgeFileRead.model_validate(file) for file in updated_knowledge_files]
 

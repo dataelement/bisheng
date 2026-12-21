@@ -24,6 +24,7 @@ from bisheng.database.models.audit_log import AuditLogDao
 from bisheng.open_api.domain.models.api_credential import (
     CREDENTIAL_SUBJECT_KINDS,
     KEY_SECRET_LENGTH,
+    PERSONAL_TOKEN_NAME,
     PERSONAL_TOKEN_PREFIX,
     SERVICE_ACCOUNT_KEY_PREFIX,
     SUBJECT_KIND_NATURAL_PERSON,
@@ -60,6 +61,7 @@ def credential_prefix(subject_kind: str) -> str:
 
 # 个人令牌里 MCP 专用位的凭据名称；personal_token_service 用同一个常量，避免两边写成不一致
 MCP_TOKEN_NAME = "MCP access token"
+UPLOAD_TOKEN_NAME = "Upload access token"
 
 
 class CredentialService:
@@ -94,7 +96,7 @@ class CredentialService:
         )
         if subject_kind == SUBJECT_KIND_NATURAL_PERSON:
             await cls._validate_personal_token(
-                scopes=scopes, expires_at=request.expires_at, tenant_id=tenant_id, name=request.name
+                scopes=scopes, expires_at=request.expires_at, tenant_id=tenant_id, name=request.name,
             )
         prefix = credential_prefix(subject_kind)
         secret = secrets.token_urlsafe(32)
@@ -169,6 +171,7 @@ class CredentialService:
                 expires_at=row.expires_at,
                 tenant_id=row.tenant_id,
                 name=row.name,
+                allow_disabled_write=request.scopes is None,
             )
         current_entries = await DelegateScopeService.response_entries(row.id)
         if "delegate" not in (row.scopes or []):
@@ -301,18 +304,20 @@ class CredentialService:
         expires_at: datetime | None,
         tenant_id: int,
         name: str | None = None,
+        allow_disabled_write: bool = False,
     ) -> None:
-        # 读权限谁都可以带；写权限只有 MCP 专用位可以带。员工自签的令牌会被粘贴进各种工具，必须始终只读。
-        # 这条规则在凭据层也守住，不能只靠签发服务（以后有人改凭据更新入口时不会悄悄放开）。
-        allowed = [["knowledge:read"]]
-        if name == MCP_TOKEN_NAME:
-            allowed.append(["knowledge:read", "knowledge:write"])
-        if sorted(scopes) not in allowed:
+        write_scope = sorted(scopes) == ["knowledge:read", "knowledge:write"]
+        if scopes != ["knowledge:read"] and not write_scope:
             raise PersonalTokenScopeInvalidError()
         from datetime import timedelta
 
         from bisheng.open_api.domain.services.tenant_setting_service import TenantSettingService
 
         policy = await TenantSettingService.get_policy(tenant_id)
+        if write_scope and (
+            name not in {PERSONAL_TOKEN_NAME, MCP_TOKEN_NAME, UPLOAD_TOKEN_NAME}
+            or not (getattr(policy, "write_enabled", False) is True or allow_disabled_write)
+        ):
+            raise PersonalTokenScopeInvalidError()
         if expires_at is None or expires_at > datetime.now() + timedelta(days=policy.ttl_days):
             raise PersonalTokenTtlExceededError()

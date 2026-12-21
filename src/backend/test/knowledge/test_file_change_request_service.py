@@ -404,6 +404,7 @@ async def test_pending_upload_only_attaches_stage_and_never_creates_formal_knowl
             action=KnowledgeSpaceFileChangeAction.UPLOAD,
             resource_type=KnowledgeSpaceFileChangeResourceType.STAGED_UPLOAD,
             resource_id=None,
+            action_snapshot={"_open_api_upload": True},
             upload_id="upload-1",
         )
     )
@@ -412,6 +413,7 @@ async def test_pending_upload_only_attaches_stage_and_never_creates_formal_knowl
     async with AsyncSession(bind=request_engine) as session:
         stage = (await session.exec(select(KnowledgeSpaceUploadStage))).one()
         request = (await session.exec(select(KnowledgeSpaceFileChangeRequest))).one()
+        assert request.action_snapshot["_open_api_upload"] is True
         assert stage.state == KnowledgeSpaceUploadStageState.ATTACHED
         assert request.upload_stage_id == stage.id
         assert request.resource_id is None
@@ -489,6 +491,9 @@ async def test_owner_footprint_is_consumed_after_ascending_source_target_locks(r
 
     assert result.decision == "pending"
     async with AsyncSession(bind=request_engine) as session:
+        request = await session.get(KnowledgeSpaceFileChangeRequest, result.change_request_id)
+        assert request.action_snapshot["space_name"] == "space-301"
+        assert request.action_snapshot["target_space_name"] == "space-102"
         footprints = (await session.exec(select(KnowledgeSpaceFileChangeFootprint))).all()
         assert {(row.space_id, row.resource_type, row.resource_id, row.lock_scope) for row in footprints} == {
             (301, "folder", 20, "subtree"),

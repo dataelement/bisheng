@@ -20,6 +20,7 @@ from bisheng.api.v1.schemas import (
     UpdatePreviewFileChunk,
     UploadFileResponse,
 )
+from bisheng.bootstrap.open_api_knowledge import legacy_delete_knowledge_files
 from bisheng.common.constants.enums.telemetry import BaseTelemetryTypeEnum
 from bisheng.common.dependencies.user_deps import UserPayload
 from bisheng.common.errcode import BaseErrorCode
@@ -156,6 +157,10 @@ async def upload_knowledge_file(
 
         knowledge = await KnowledgeDao.aquery_by_id(knowledge_id)
         if knowledge is not None and knowledge.type == KnowledgeTypeEnum.SPACE.value:
+            from bisheng.knowledge.domain.pdf_parse_eta import staged_pdf_parse
+            from bisheng.knowledge.domain.services.pdf_page_count import count_uploaded_pdf_pages
+
+            page_count = await count_uploaded_pdf_pages(file)
             stage = await stage_service.create_stage(
                 space_id=knowledge_id,
                 uploader_user_id=login_user.user_id,
@@ -163,12 +168,14 @@ async def upload_knowledge_file(
                 file_size=int(file.size or 0),
                 content_hash=str(content_hash or ""),
                 temporary_object_name=uuid_file_name,
+                **({"pdf_page_count": page_count} if page_count is not None else {}),
             )
             response.upload_id = stage.upload_id
             response.space_id = int(stage.space_id)
             response.state = str(stage.state)
             response.expire_at = stage.expire_at
             response.create_time = stage.create_time
+            response.pdf_parse = staged_pdf_parse(page_count)
         return resp_200(response)
 
     except BaseErrorCode:
@@ -640,11 +647,11 @@ async def retry(*, request: Request, login_user: UserPayload = Depends(UserPaylo
 
 
 @router.delete("/file/{file_id}", status_code=200)
-def delete_knowledge_file(
+async def delete_knowledge_file(
     *, request: Request, file_id: int, login_user: UserPayload = Depends(UserPayload.get_login_user)
 ):
     """Delete Knowledge File Information"""
-    KnowledgeService.delete_knowledge_file(request, login_user, [file_id])
+    await legacy_delete_knowledge_files(request, login_user, [file_id])
     return resp_200(message="Delete successful")
 
 
