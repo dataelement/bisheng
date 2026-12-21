@@ -3,6 +3,8 @@
 import json
 from dataclasses import dataclass
 
+from loguru import logger
+
 from bisheng.common.errcode.knowledge import ReferenceCoverageNotReadyError, ResourceReferenceInvalidError
 from bisheng.core.database import get_async_db_session, get_sync_db_session
 from bisheng.llm.application.model_default_read_identity import ModelDefaultReadIdentityPort
@@ -68,7 +70,7 @@ class ModelDefaultReadRuntime:
             key,
             current.references,
             self.repository.read_slot_models(
-                session, tuple(int(reference.target.target_id) for reference in current.references)
+                session, tuple(int(reference.target.target_id) for reference in current.references), current=True
             ),
         )
         return AdmittedModelDefault(key, current.payload_json, current.source_key)
@@ -88,7 +90,7 @@ class ModelDefaultReadRuntime:
             key,
             current.references,
             await self.repository.aread_slot_models(
-                session, tuple(int(reference.target.target_id) for reference in current.references)
+                session, tuple(int(reference.target.target_id) for reference in current.references), current=True
             ),
         )
         return AdmittedModelDefault(key, current.payload_json, current.source_key)
@@ -108,6 +110,65 @@ class ModelDefaultReadRuntime:
     def _project(snapshot, key, slots):
         payload = project_model_default(key, json.loads(snapshot.payload_json), slots)
         return AdmittedModelDefault(key, json.dumps(payload), snapshot.source_key)
+
+    @staticmethod
+    def _candidate_references(result, slots=None):
+        if result.snapshot.invalid_reason is not None:
+            raise ResourceReferenceInvalidError(reason=result.snapshot.invalid_reason)
+        valid = {fact.key for fact in result.target_states if fact.is_valid}
+        return tuple(
+            ref
+            for ref in result.snapshot.references
+            if ref.target in valid and (slots is None or ref.slot_key in slots)
+        )
+
+    def _project_candidates(self, key, snapshot, references, states):
+        allowed = []
+        for ref in references:
+            try:
+                self._validate_model_states(key, (ref,), states)
+            except ResourceReferenceInvalidError as error:
+                optional = key == "assistant_llm" or (key == "linsight_llm" and ref.slot_key == "chat_title_llm.id")
+                if not optional or error.kwargs.get("reason") != "model_default_models_unavailable":
+                    raise
+                logger.warning("Ignoring unavailable optional model in {} slot {}", key, ref.slot_key)
+            else:
+                allowed.append(ref.slot_key)
+        return self._project(snapshot, key, tuple(allowed))
+
+    def get_candidates(self, key, login_user=None, session=None):
+        if session is None:
+            with get_sync_db_session() as active:
+                return self.get_candidates(key, login_user=login_user, session=active)
+        candidate = self.get_default(key, login_user=login_user, session=session)
+        if candidate.source is None:
+            return AdmittedModelDefault(key, json.dumps(project_model_default(key, {}, ())), None)
+        identity = self.identity_port.issue_identity(login_user)
+        request = SourceReadRequest("model_default", key, purpose="inspect")
+        scope = self.core.verifier.issue_scope(session, request, identity)
+        result = self.core.inspect_source(session, scope, identity)
+        refs = self._candidate_references(result)
+        states = self.repository.read_slot_models(session, tuple(int(ref.target.target_id) for ref in refs))
+        return self._project_candidates(key, result.snapshot, refs, states)
+
+    async def aget_candidates(self, key, login_user=None, session=None, *, slots=None):
+        if session is None:
+            async with get_async_db_session() as active:
+                return await self.aget_candidates(key, login_user=login_user, session=active, slots=slots)
+        candidate = await self.aget_default(key, login_user=login_user, session=session)
+        if candidate.source is None:
+            return AdmittedModelDefault(key, json.dumps(project_model_default(key, {}, ())), None)
+        identity = self.identity_port.issue_identity(login_user)
+        request = SourceReadRequest("model_default", key, purpose="inspect")
+        scope = await self.core.verifier.aissue_scope(session, request, identity)
+        if slots is None:
+            result = await self.core.ainspect_source(session, scope, identity)
+        else:
+            selected = tuple(ref.slot_key for ref in scope.snapshot.references if ref.slot_key in slots)
+            result = await self.core.ainspect_default_slots(session, scope, identity, selected)
+        refs = self._candidate_references(result, slots)
+        states = await self.repository.aread_slot_models(session, tuple(int(ref.target.target_id) for ref in refs))
+        return self._project_candidates(key, result.snapshot, refs, states)
 
     def require_default_projection(self, key, slots, login_user=None, session=None):
         identity = self.identity_port.issue_identity(login_user)
@@ -132,7 +193,7 @@ class ModelDefaultReadRuntime:
         ).snapshot
         selected = tuple(reference for reference in current.references if reference.slot_key in slots)
         states = self.repository.read_slot_models(
-            session, tuple(int(reference.target.target_id) for reference in selected)
+            session, tuple(int(reference.target.target_id) for reference in selected), current=True
         )
         self._validate_model_states(key, selected, states)
         return self._project(current, key, slots)
@@ -162,7 +223,7 @@ class ModelDefaultReadRuntime:
         ).snapshot
         selected = tuple(reference for reference in current.references if reference.slot_key in slots)
         states = await self.repository.aread_slot_models(
-            session, tuple(int(reference.target.target_id) for reference in selected)
+            session, tuple(int(reference.target.target_id) for reference in selected), current=True
         )
         self._validate_model_states(key, selected, states)
         return self._project(current, key, slots)

@@ -120,6 +120,7 @@ class DshModelService:
         credit_setting_reader=None,
         hint_context_reader=None,
         visible_models_reader=None,
+        catalog_loader=None,
         billing_enabled: bool | None = None,
     ):
         self.policy_reader, self.model_loader, self.llm_builder = policy_reader, model_loader, llm_builder
@@ -133,6 +134,7 @@ class DshModelService:
         self.credit_setting_reader = credit_setting_reader
         self.hint_context_reader = hint_context_reader
         self.visible_models_reader = visible_models_reader
+        self.catalog_loader = catalog_loader
         self.billing_enabled = billing_enabled
 
     def _is_billing_enabled(self) -> bool:
@@ -156,10 +158,19 @@ class DshModelService:
             result = []
             # Ascending id, as the admin table and the web list: the first entry is what a new
             # conversation falls back to, whichever policy rows happen to exist.
-            for model_id in sorted(model_ids):
-                try:
-                    model, server = await self.model_loader(model_id)
-                except DshModelNotAllowedError:
+            ordered = sorted(set(model_ids))
+            if not ordered:
+                return {"object": "list", "data": []}
+            catalog = await self.catalog_loader(ordered) if self.catalog_loader else None
+            for model_id in ordered:
+                if catalog is None:
+                    try:
+                        model, server = await self.model_loader(model_id)
+                    except DshModelNotAllowedError:
+                        continue
+                elif model_id in catalog:
+                    model, server = catalog[model_id]
+                else:
                     continue
                 try:
                     capabilities = self.capabilities_for(model, server)

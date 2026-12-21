@@ -258,7 +258,11 @@ async def test_effective_config_derives_capability_from_model_type(monkeypatch, 
     config = WorkbenchModelConfig(asr_model=WSModel(id="12", realtime=not expected))
     typed = AsyncMock(return_value=(config, True, False))
     monkeypatch.setattr(LLMService, "_aget_typed_with_meta", typed)
-    monkeypatch.setattr(LLMService, "_sanitize_workbench_config_refs", AsyncMock(return_value=config))
+    record = SimpleNamespace(payload_json=config.model_dump_json())
+    runtime = SimpleNamespace(
+        aget_default=AsyncMock(return_value=record), aget_candidates=AsyncMock(return_value=record)
+    )
+    monkeypatch.setattr("bisheng.llm.domain.services.llm.get_model_default_read_runtime", lambda: runtime)
     monkeypatch.setattr(
         BishengASR,
         "get_model_server_info",
@@ -270,6 +274,8 @@ async def test_effective_config_derives_capability_from_model_type(monkeypatch, 
         ),
     )
     result, inherited, blocked = await LLMService.aget_workbench_llm_with_meta(tenant_id=7)
+    result = await LLMService.project_workbench_runtime_capabilities(result)
+    runtime.aget_candidates.assert_awaited_once_with("linsight_llm", login_user=None, slots=("asr_model.id",))
     assert result.asr_model.realtime is expected
     assert (inherited, blocked) == (True, False)
     assert typed.await_args.args[-1] == 7

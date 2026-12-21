@@ -178,6 +178,7 @@ async def get_model_runtime(runtime) -> ModelRuntime:
         policy_reader=read_policy,
         visible_models_reader=visible_workbench_model_ids,
         model_loader=LLMService.get_dsh_model_snapshot,
+        catalog_loader=LLMService.get_dsh_model_catalog_snapshots,
         llm_builder=build,
         capabilities_for=capabilities,
         usage=usage,

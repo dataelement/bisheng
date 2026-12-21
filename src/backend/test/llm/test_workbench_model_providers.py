@@ -83,12 +83,14 @@ async def test_public_workstation_config_only_loads_final_model_catalog(monkeypa
         "bisheng_settings",
         SimpleNamespace(
             dsh=SimpleNamespace(enabled=False),
+            credit_billing=SimpleNamespace(enabled=False),
+            aget_intelligence_center_conf=AsyncMock(),
             async_get_knowledge=AsyncMock(return_value=SimpleNamespace(image_parser_enabled=False)),
             aget_all_config=AsyncMock(return_value={}),
             aget_linsight_conf=AsyncMock(return_value=SimpleNamespace(waiting_list_url="")),
         ),
     )
-    response = await endpoint.get_config(None, login_user=SimpleNamespace(user_id=20))
+    response = await endpoint.get_config(None, login_user=SimpleNamespace(user_id=20, is_admin=lambda: False))
     reader.assert_awaited_once_with(include_models=False)
     assert response.data["models"][0]["provider_name"] == "Provider"
 

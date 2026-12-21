@@ -9,6 +9,7 @@ from bisheng.core.context.tenant import bypass_tenant_filter
 from bisheng.core.database.tenant_filter import _resolve_tenant_id
 from bisheng.database.models.tenant import ROOT_TENANT_ID, Tenant
 from bisheng.llm.domain.models.llm_server import LLMModel, LLMServer
+from bisheng.llm.domain.repositories.model_default_repository import is_candidate_inspection
 from bisheng.llm.domain.repositories.reference_target_repository import (
     ModelReferenceTargetRepository,
     _original,
@@ -75,9 +76,9 @@ class ModelSourceReadTargetRepository:
         return found
 
     @staticmethod
-    def _tombstone_statements(entries):
+    def _tombstone_statements(entries, *, lock):
         model = ResourceReferenceTombstone
-        for statement in ModelReferenceTargetRepository._tombstone_statements(entries):
+        for statement in ModelReferenceTargetRepository._tombstone_statements(entries, lock=lock):
             yield statement.with_only_columns(
                 model.operation_id,
                 model.stage,
@@ -126,6 +127,8 @@ class ModelSourceReadTargetRepository:
             await self.verifier.aget_source_snapshot(session, scope, identity)
             tenant_id = _resolve_tenant_id()
             originals = ()
+        # Only catalog inspection may use a snapshot. Execution and transient plans keep their locks.
+        lock = transient or not is_candidate_inspection(snapshot.source_key, scope.purpose)
         keys = tuple(sorted(target_keys, key=lambda key: key.lock_order_key))
         originals_by_key = self._originals_by_key(originals, keys)
         originals = tuple(row for bucket in originals_by_key.values() for row in bucket)
@@ -149,19 +152,19 @@ class ModelSourceReadTargetRepository:
         ids = {int(key.target_id) for key in keys}
         candidates = await self._models(session, ids, owners, lock=False)
         sharing = any(row.tenant_id != tenant_id for row in candidates.values())
-        topology = await self._topology(session, tenant_id, lock=False) if sharing else {}
-        all_ids = ids
-        candidates = await self._models(session, all_ids, owners, lock=False)
+        if lock:
+            if sharing:
+                await self._topology(session, tenant_id, lock=False)
+            candidates = await self._models(session, ids, owners, lock=False)
         mapping = {row.id: row.server_id for row in candidates.values()}
         server_ids = set(mapping.values())
         servers = {}
         for statement in self._business_statements(LLMServer, server_ids, owners):
-            servers.update((row.id, row) for row in await self._rows(session, statement, lock=True))
-        models = await self._models(session, all_ids, owners, lock=True)
+            servers.update((row.id, row) for row in await self._rows(session, statement, lock=lock))
+        models = await self._models(session, ids, owners, lock=True) if lock else candidates
         if {row.id: row.server_id for row in models.values()} != mapping:
             raise KnowledgeOperationPlanConflictError(reason="reference_read_target_plan_changed")
-        if sharing:
-            topology = await self._topology(session, tenant_id, lock=True)
+        topology = await self._topology(session, tenant_id, lock=lock) if sharing else {}
         planned = []
         for key in keys:
             row, original = (
@@ -188,7 +191,7 @@ class ModelSourceReadTargetRepository:
             planned.append((key, row, original, owner))
         entries = {(key, owner) for key, _, _, owner in planned if owner is not None}
         tombstones = {}
-        for statement in self._tombstone_statements(entries):
+        for statement in self._tombstone_statements(entries, lock=lock):
             self._add_tombstones(await self._rows(session, statement), entries, tombstones)
         result = tuple(
             ModelReadObservation(
@@ -236,6 +239,8 @@ class ModelSourceReadTargetRepository:
         self.verifier.get_source_snapshot(session, scope, identity)
         tenant_id = _resolve_tenant_id()
         originals = ()
+        # Only catalog inspection may use a snapshot. Execution and transient plans keep their locks.
+        lock = not is_candidate_inspection(snapshot.source_key, scope.purpose)
         keys = tuple(sorted(target_keys, key=lambda key: key.lock_order_key))
         originals_by_key = self._originals_by_key(originals, keys)
         originals = tuple(row for bucket in originals_by_key.values() for row in bucket)
@@ -259,19 +264,19 @@ class ModelSourceReadTargetRepository:
         ids = {int(key.target_id) for key in keys}
         candidates = self._models_sync(session, ids, owners, lock=False)
         sharing = any(row.tenant_id != tenant_id for row in candidates.values())
-        topology = self._topology_sync(session, tenant_id, lock=False) if sharing else {}
-        all_ids = ids
-        candidates = self._models_sync(session, all_ids, owners, lock=False)
+        if lock:
+            if sharing:
+                self._topology_sync(session, tenant_id, lock=False)
+            candidates = self._models_sync(session, ids, owners, lock=False)
         mapping = {row.id: row.server_id for row in candidates.values()}
         server_ids = set(mapping.values())
         servers = {}
         for statement in self._business_statements(LLMServer, server_ids, owners):
-            servers.update((row.id, row) for row in self._rows_sync(session, statement, lock=True))
-        models = self._models_sync(session, all_ids, owners, lock=True)
+            servers.update((row.id, row) for row in self._rows_sync(session, statement, lock=lock))
+        models = self._models_sync(session, ids, owners, lock=True) if lock else candidates
         if {row.id: row.server_id for row in models.values()} != mapping:
             raise KnowledgeOperationPlanConflictError(reason="reference_read_target_plan_changed")
-        if sharing:
-            topology = self._topology_sync(session, tenant_id, lock=True)
+        topology = self._topology_sync(session, tenant_id, lock=lock) if sharing else {}
         planned = []
         for key in keys:
             row, original = (
@@ -298,7 +303,7 @@ class ModelSourceReadTargetRepository:
             planned.append((key, row, original, owner))
         entries = {(key, owner) for key, _, _, owner in planned if owner is not None}
         tombstones = {}
-        for statement in self._tombstone_statements(entries):
+        for statement in self._tombstone_statements(entries, lock=lock):
             self._add_tombstones(self._rows_sync(session, statement), entries, tombstones)
         result = tuple(
             ModelReadObservation(

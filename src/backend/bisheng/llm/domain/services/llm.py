@@ -1381,8 +1381,13 @@ class LLMService:
         )
 
     @classmethod
-    async def get_bisheng_llm(cls, **kwargs) -> BaseChatModel:
-        """Initialize LiftedllmConversation Model"""
+    async def get_bisheng_llm(cls, *, workbench_selection=False, **kwargs) -> BaseChatModel:
+        if workbench_selection:
+            # A displayed choice is not an execution grant. Build from the live pair, never the Redis cache.
+            model, server = await cls.get_dsh_model_snapshot(int(kwargs.pop("model_id")))
+            return BishengLLM.get_class_instance_from_snapshot(
+                model_info=model, server_info=server, workbench_selection=True, **kwargs
+            )
         return await BishengLLM.get_bisheng_llm(**kwargs)
 
     @classmethod
@@ -1442,7 +1447,8 @@ class LLMService:
 
     @classmethod
     async def get_bisheng_linsight_llm(cls, invoke_user_id: int, **kwargs) -> BaseChatModel:
-        return await BishengLLM.get_bisheng_llm(
+        return await cls.get_bisheng_llm(
+            workbench_selection=True,
             app_id=ApplicationTypeEnum.LINSIGHT.value,
             app_name=ApplicationTypeEnum.LINSIGHT.value,
             app_type=ApplicationTypeEnum.LINSIGHT,
@@ -1639,67 +1645,13 @@ class LLMService:
     @classmethod
     async def aget_available_default(cls, key, model_cls, *, login_user=None, session=None):
         """Admit each configured reference independently for a candidate display."""
-        from bisheng.common.errcode.knowledge import ResourceReferenceInvalidError
-        from bisheng.llm.domain.services.default_reference_extractor import extract_model_default_references
-
-        runtime = get_model_default_read_runtime()
-        raw = await runtime.aget_default(key, login_user=login_user, session=session)
-        try:
-            refs = extract_model_default_references(key, json.loads(raw.payload_json))
-        except (TypeError, ValueError) as error:
-            raise ResourceReferenceInvalidError(reason="model_default_configuration_invalid") from error
-        allowed = []
-        for reference in refs:
-            try:
-                await runtime.arequire_default_slot(key, reference.slot_key, login_user=login_user, session=session)
-            except ResourceReferenceInvalidError as error:
-                if key == "assistant_llm" and error.kwargs.get("reason") == "model_default_models_unavailable":
-                    logger.warning("Ignoring unavailable assistant candidate model {}", reference.target.target_id)
-                    continue
-                if (
-                    key == "linsight_llm"
-                    and reference.slot_key == "chat_title_llm.id"
-                    and error.kwargs.get("reason") == "model_default_models_unavailable"
-                ):
-                    logger.warning("Ignoring unavailable optional title model in workbench candidates")
-                    continue
-                if error.kwargs.get("reason") != "reference_target_invalid":
-                    raise
-            else:
-                allowed.append(reference.slot_key)
-        admitted = await runtime.arequire_default_projection(
-            key, tuple(allowed), login_user=login_user, session=session
-        )
-        return model_cls.model_validate_json(admitted.payload_json)
+        candidates = await get_model_default_read_runtime().aget_candidates(key, login_user=login_user, session=session)
+        return model_cls.model_validate_json(candidates.payload_json)
 
     @classmethod
     def get_workbench_llm_candidates_sync(cls):
-        from bisheng.common.errcode.knowledge import ResourceReferenceInvalidError
-        from bisheng.llm.domain.services.default_reference_extractor import extract_model_default_references
-
-        runtime = get_model_default_read_runtime()
-        raw = runtime.get_default("linsight_llm")
-        try:
-            refs = extract_model_default_references("linsight_llm", json.loads(raw.payload_json))
-        except (TypeError, ValueError) as error:
-            raise ResourceReferenceInvalidError(reason="model_default_configuration_invalid") from error
-        allowed = []
-        for reference in refs:
-            try:
-                runtime.require_default_slot("linsight_llm", reference.slot_key)
-            except ResourceReferenceInvalidError as error:
-                if (
-                    reference.slot_key == "chat_title_llm.id"
-                    and error.kwargs.get("reason") == "model_default_models_unavailable"
-                ):
-                    logger.warning("Ignoring unavailable optional title model in workbench candidates")
-                    continue
-                if error.kwargs.get("reason") != "reference_target_invalid":
-                    raise
-            else:
-                allowed.append(reference.slot_key)
-        admitted = runtime.require_default_projection("linsight_llm", tuple(allowed))
-        return WorkbenchModelConfig.model_validate_json(admitted.payload_json)
+        candidates = get_model_default_read_runtime().get_candidates("linsight_llm")
+        return WorkbenchModelConfig.model_validate_json(candidates.payload_json)
 
     @classmethod
     async def get_workbench_llm_candidates(cls, tenant_id=None, *, login_user=None, session=None):
@@ -1744,44 +1696,31 @@ class LLMService:
         cls, config: WorkbenchModelConfig, *, login_user=None
     ) -> WorkbenchModelConfig:
         """Derive client capabilities without changing the stored repair metadata."""
-        from bisheng.common.errcode.knowledge import ResourceReferenceInvalidError
         from bisheng.llm.domain.services.default_reference_extractor import WORKBENCH_MODEL_OBJECTS
 
         projected = config.model_copy(deep=True)
         runtime = get_model_default_read_runtime()
         raw = await runtime.aget_default("linsight_llm", login_user=login_user)
         original = WorkbenchModelConfig.model_validate_json(raw.payload_json)
-        for name in ("chat_default_model_id", "linsight_default_model_id"):
-            value = getattr(projected, name)
-            # A caller may already have chosen an authorized personal fallback
-            # for a new conversation. Only an actual source default is admitted
-            # here; that independent candidate decision stays with its owner.
-            if value is None or str(value) != str(getattr(original, name)):
-                continue
-            try:
-                admitted_id = await runtime.arequire_default_slot("linsight_llm", name, login_user=login_user)
-                if admitted_id is None or str(admitted_id) != str(value):
-                    setattr(projected, name, None)
-            except ResourceReferenceInvalidError as error:
-                if error.kwargs.get("reason") != "reference_target_invalid":
-                    raise
+        # Personal fallbacks are authorized independently. Only check actual configured defaults.
+        defaults = [
+            name
+            for name in ("chat_default_model_id", "linsight_default_model_id")
+            if getattr(projected, name) is not None and str(getattr(projected, name)) == str(getattr(original, name))
+        ]
+        objects = [name for name in WORKBENCH_MODEL_OBJECTS if getattr(projected, name) is not None]
+        if not defaults and not objects:
+            return projected
+        admitted = await runtime.aget_candidates(
+            "linsight_llm", login_user=login_user, slots=(*defaults, *(f"{name}.id" for name in objects))
+        )
+        checked = WorkbenchModelConfig.model_validate_json(admitted.payload_json)
+        for name in defaults:
+            if getattr(checked, name) != getattr(projected, name):
                 setattr(projected, name, None)
-        for name in WORKBENCH_MODEL_OBJECTS:
-            configured = getattr(projected, name)
-            if configured is None:
-                continue
-            try:
-                admitted_id = await runtime.arequire_default_slot("linsight_llm", f"{name}.id", login_user=login_user)
-            except ResourceReferenceInvalidError as error:
-                if name == "chat_title_llm" and error.kwargs.get("reason") == "model_default_models_unavailable":
-                    logger.warning("Ignoring unavailable optional title model in workbench capabilities")
-                    setattr(projected, name, None)
-                    continue
-                if error.kwargs.get("reason") != "reference_target_invalid":
-                    raise
-                setattr(projected, name, None)
-                continue
-            if admitted_id is None or str(admitted_id) != str(configured.id):
+        for name in objects:
+            current = getattr(checked, name)
+            if current is None or current.id is None or str(current.id) != str(getattr(projected, name).id):
                 setattr(projected, name, None)
         if projected.asr_model is not None:
             projected.asr_model.realtime = False
