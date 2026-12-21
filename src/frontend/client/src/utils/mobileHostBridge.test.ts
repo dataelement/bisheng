@@ -1,6 +1,7 @@
 import {
   prepareMobileHostSend,
   publishMobileHost,
+  reportHostedAppOpen,
   runMobileHostSend,
 } from "./mobileHostBridge";
 
@@ -91,4 +92,19 @@ test("a normal browser does not keep the mobile host entry", () => {
   expect((window as Window & { __bsMobileHost?: unknown }).__bsMobileHost).toBe(api);
   publishMobileHost(false, api);
   expect((window as Window & { __bsMobileHost?: unknown }).__bsMobileHost).toBeUndefined();
+});
+
+test("reportHostedAppOpen posts the slug and name the phone header needs", () => {
+  const notices: string[] = [];
+  Object.assign(window, {
+    BishengMobile: { postMessage: (message: string) => notices.push(message) },
+  });
+  reportHostedAppOpen("dsh-download-monitor", " Download monitor ");
+  reportHostedAppOpen("", "Missing slug");
+  reportHostedAppOpen("demo-app", "  ");
+  expect(notices.map((item) => JSON.parse(item))).toEqual([
+    { type: "hosted-app", slug: "dsh-download-monitor", name: "Download monitor" },
+    { type: "hosted-app", slug: "demo-app" },
+  ]);
+  delete (window as Window & { BishengMobile?: unknown }).BishengMobile;
 });

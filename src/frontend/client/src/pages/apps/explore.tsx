@@ -11,6 +11,7 @@ import { useLocalize, useMediaQuery } from "~/hooks";
 import { useGetBsConfig } from "~/hooks/queries/data-provider";
 import { SquareBanner } from "~/pages/square/SquareBanner";
 import { cn, copyText } from "~/utils";
+import { reportHostedAppOpen } from "~/utils/mobileHostBridge";
 import { type AppTypeFilter, flowTypeForFilter, HOSTED_APP_FLOW_TYPE } from "./appTypes";
 import { getAppShareUrl } from "./appUtils";
 import { AgentCard } from "./components/AgentCard";
@@ -165,6 +166,7 @@ export function ExplorePlaza() {
       // blocked. Then record the open for "recently used" as fire-and-forget:
       // this tab does not navigate, so the request is not cancelled and need
       // not be awaited (hosted apps have no MessageSession to infer use from).
+      reportHostedAppOpen(agent.slug, agent.name);
       window.open(`/apps/${agent.slug}`, "_blank", "noopener");
       recordUsedAppApi(String(flowId)).catch(() => {});
       return;
