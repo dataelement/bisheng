@@ -508,8 +508,6 @@ class AssistantService(BaseService, AssistantUtils):
         if cls.judge_name_repeat(assistant.name, assistant.user_id):
             raise AssistantNameRepeatError()
 
-        logger.info(f"assistant original prompt id: {assistant.id}, desc: {assistant.prompt}")
-
         from bisheng.dsh.domain.services.model_catalog import visible_workbench_models
 
         if not assistant.model_name:
@@ -958,7 +956,7 @@ class AssistantService(BaseService, AssistantUtils):
             all_tool = await SavedToolRepository.list_for_assistant(assistant.user_id, page, page_num)
             if len(all_tool) == 0:
                 break
-            logger.info(f"auto select tools: page: {page}, number: {len(all_tool)}")
+            logger.debug("Assistant tool selection page={} count={}", page, len(all_tool))
             tool_list = []
             all_tool_dict = {}
             for one in all_tool:

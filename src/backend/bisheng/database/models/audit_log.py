@@ -746,10 +746,10 @@ class AuditLogDao(AuditLogBase):
                     from loguru import logger
 
                     logger.warning(
-                        "audit_log operator_name lookup failed for operator_id=%s action=%s: %s",
+                        "audit_log operator_name lookup failed for operator_id={} action={}: {}",
                         operator_id,
                         action,
-                        e,
+                        type(e).__name__,
                     )
 
         entry = AuditLog(

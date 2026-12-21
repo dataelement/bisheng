@@ -242,7 +242,7 @@ async def _validate_token_version(
 
         current = await UserDao.aget_token_version(user_id)
     except Exception as exc:
-        logger.debug("token_version lookup failed for user %d: %s", user_id, exc)
+        logger.debug("Token version lookup failed user_id={} error_type={}", user_id, type(exc).__name__)
         return True  # fail-open — don't lock users out on cache/DB hiccup
     return int(current) == int(payload_token_version)
 
@@ -469,7 +469,7 @@ async def _apply_token_version_and_visible(
                     },
                 )
         except Exception as exc:
-            logger.debug("account-status check failed user_id=%s: %s", user_id, exc)
+            logger.debug("Account status check failed user_id={} error_type={}", user_id, type(exc).__name__)
 
     from bisheng.core.context.tenant import set_visible_tenant_ids
 
@@ -479,7 +479,7 @@ async def _apply_token_version_and_visible(
         visible = _compute_visible_tenant_ids(tenant_id, is_super)
         set_visible_tenant_ids(visible)
     except Exception as exc:
-        logger.debug("visible_tenant_ids computation failed: %s", exc)
+        logger.debug("Visible tenant lookup failed error_type={}", type(exc).__name__)
     return None
 
 
@@ -529,11 +529,6 @@ class CustomMiddleware(BaseHTTPMiddleware):
                     market_browser_token = request.cookies.get("access_token_cookie")
                 if market_browser_token:
                     dsh_owned = False
-        path = (
-            req_path
-            if req_path.startswith(("/api/v1/auth/", "/api/v1/dsh/", "/api/dsh/", "/api/v1/internal/dsh/"))
-            else request.url
-        )
         trace_id_var.set(trace_id)
 
         # Tenant context injection from JWT cookie. Decode the JWT once and
@@ -645,7 +640,7 @@ class CustomMiddleware(BaseHTTPMiddleware):
                     except Exception:
                         pass  # Redis unavailable — fail-open for middleware
 
-            logger.info(f"| {ip} | {request.method} {path}")
+            logger.debug("HTTP request started | {} | {} {}", ip, request.method, req_path)
             start_time = time()
             status_code = 500
             try:
@@ -666,7 +661,12 @@ class CustomMiddleware(BaseHTTPMiddleware):
                 # pipelines (QPS + latency). Keep the token unique — do NOT reuse
                 # it on any other log line.
                 logger.info(
-                    f"HTTP_ACCESS_METRIC | {ip} | {request.method} {path} | status_code={status_code} | process_time={process_time}s"
+                    "HTTP_ACCESS_METRIC | {} | {} {} | status_code={} | process_time={}s",
+                    ip,
+                    request.method,
+                    req_path,
+                    status_code,
+                    process_time,
                 )
         finally:
             if bypass_token is not None:

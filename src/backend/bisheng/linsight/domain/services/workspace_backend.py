@@ -407,7 +407,7 @@ def _decode_workspace_text(data: bytes, rel_path: str = "") -> str | None:
         text = data.decode(encoding)
     except (UnicodeDecodeError, LookupError):
         return None
-    logger.info("workspace read: {} decoded as {} (confidence {})", rel_path, encoding, confidence)
+    logger.debug("Workspace file decoded encoding={} confidence={}", encoding, confidence)
     return text
 
 
@@ -1497,7 +1497,7 @@ class WorkspaceBackend(FilesystemBackend):
             except ValueError:
                 responses.append(FileUploadResponse(path=raw_path, error="invalid_path"))
             except Exception:
-                logger.exception("workspace upload failed for %s", raw_path)
+                logger.exception("Workspace upload failed")
                 responses.append(FileUploadResponse(path=raw_path, error="permission_denied"))
         return responses
 

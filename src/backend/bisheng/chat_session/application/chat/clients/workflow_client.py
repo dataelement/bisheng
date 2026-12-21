@@ -111,7 +111,6 @@ class WorkflowClient(BaseClient):
         )
 
     async def _dispatch_message(self, message: dict[any, any]):
-        logger.debug("----------------------------- start handle message -----------------------")
         if message.get("flow_id", self.client_id) != self.client_id:
             raise ResourceReferenceInvalidError(reason="workflow_connection_root_mismatch")
         if message.get("action") in {"input", "stop"}:
@@ -132,7 +131,7 @@ class WorkflowClient(BaseClient):
             await self.close(force_stop=True)
             # await self.stop_handle_message(message)
         else:
-            logger.warning("not support action: %s", message.get("action"))
+            logger.warning("Unsupported workflow action workflow_id={}", self.client_id)
 
     async def init_history(self):
         port = self.kwargs.get("conversation_persistence")
@@ -354,7 +353,7 @@ class WorkflowClient(BaseClient):
     async def handle_user_input(self, data: dict):
         if not await self.ensure_workflow_available(self.client_id):
             return
-        logger.info(f"get user input: {data}")
+        logger.debug("Workflow input received workflow_id={}", self.client_id)
         if not self.workflow:
             await self.send_response("processing", "close", "")
             return

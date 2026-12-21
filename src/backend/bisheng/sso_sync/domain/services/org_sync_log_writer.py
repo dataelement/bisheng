@@ -15,7 +15,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import List, Optional
 
 from loguru import logger
 from sqlalchemy import func
@@ -45,50 +44,48 @@ class OrgSyncLogBuffer:
     member_updated: int = 0
     member_disabled: int = 0
     member_reactivated: int = 0
-    errors: List[dict] = field(default_factory=list)
-    warnings: List[dict] = field(default_factory=list)
+    errors: list[dict] = field(default_factory=list)
+    warnings: list[dict] = field(default_factory=list)
     start_time: datetime = field(default_factory=datetime.utcnow)
 
     def warn(self, event_type: str, external_id: str, **kwargs) -> None:
-        self.warnings.append({
-            'event_type': event_type,
-            'external_id': external_id,
-            **kwargs,
-        })
+        self.warnings.append(
+            {
+                "event_type": event_type,
+                "external_id": external_id,
+                **kwargs,
+            }
+        )
 
     def error(self, event_type: str, external_id: str, err: str) -> None:
-        self.errors.append({
-            'entity_type': event_type,
-            'external_id': external_id,
-            'error_msg': err,
-        })
+        self.errors.append(
+            {
+                "entity_type": event_type,
+                "external_id": external_id,
+                "error_msg": err,
+            }
+        )
 
 
 async def flush_log(
     buffer: OrgSyncLogBuffer,
     *,
     trigger_type: str,
-    status: Optional[str] = None,
-    config_id: Optional[int] = None,
-    trigger_user: Optional[int] = None,
-) -> Optional[OrgSyncLog]:
+    status: str | None = None,
+    config_id: int | None = None,
+    trigger_user: int | None = None,
+) -> OrgSyncLog | None:
     """Persist the buffer as a single :class:`OrgSyncLog` row.
 
     Best-effort: a logging failure must never break an otherwise-successful
     sync response. Returns the created row, or None when the write failed.
     """
     try:
-        resolved_config_id = (
-            config_id
-            if config_id is not None
-            else int(settings.sso_sync.orphan_config_id or 9999)
-        )
+        resolved_config_id = config_id if config_id is not None else int(settings.sso_sync.orphan_config_id or 9999)
     except Exception:  # pragma: no cover — MagicMock-ish settings in tests
         resolved_config_id = 9999
 
-    resolved_status = status or (
-        'partial' if buffer.errors else 'success'
-    )
+    resolved_status = status or ("partial" if buffer.errors else "success")
 
     log = OrgSyncLog(
         tenant_id=ROOT_TENANT_ID,
@@ -120,5 +117,5 @@ async def flush_log(
             finally:
                 current_tenant_id.reset(token)
     except Exception as e:  # pragma: no cover
-        logger.warning('F014 org_sync_log flush failed: %s', e)
+        logger.warning("F014 org_sync_log flush failed: {}", type(e).__name__)
         return None

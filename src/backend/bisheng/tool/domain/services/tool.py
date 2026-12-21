@@ -173,7 +173,7 @@ class ToolServices(BaseModel):
                 actions=("visible",),
             )
             all_tool_type = [one for one in all_tool_type if "visible" in action_map.get(str(one.id), ())]
-        logger.info(
+        logger.debug(
             "[perf][tool.list.permission] user_id={} tenant_id={} is_preset={} action={} strategy={} "
             "candidates={} kept={} took_ms={:.2f}",
             self.login_user.user_id,
@@ -185,7 +185,7 @@ class ToolServices(BaseModel):
             len(all_tool_type),
             permission_elapsed_ms,
         )
-        logger.info(
+        logger.debug(
             "[perf][tool.list.dao] user_id={} tenant_id={} is_preset={} action={} phase=tool_types "
             "candidates={} rows={} took_ms={:.2f}",
             self.login_user.user_id,
@@ -244,7 +244,7 @@ class ToolServices(BaseModel):
             res[index] = tool_read_view(one, include_configuration=include_configuration)
         enrich_elapsed_ms = (perf_counter() - enrich_start) * 1000
 
-        logger.info(
+        logger.debug(
             "[perf][tool.list.dao] user_id={} tenant_id={} is_preset={} action={} phase=children "
             "parent_ids={} rows={} took_ms={:.2f}",
             self.login_user.user_id,
@@ -256,7 +256,7 @@ class ToolServices(BaseModel):
             children_db_elapsed_ms,
         )
 
-        logger.info(
+        logger.debug(
             "[perf][tool.list.total] user_id={} tenant_id={} is_preset={} action={} tool_types={} "
             "children={} permission_ms={:.2f} type_db_ms={:.2f} children_db_ms={:.2f} "
             "enrich_ms={:.2f} took_ms={:.2f}",

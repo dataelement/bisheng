@@ -165,9 +165,9 @@ class DepartmentFlowService:
             return limit, int(dept.id)
         except Exception as exc:
             logger.warning(
-                "Failed to resolve department session limit for user=%s: %s",
+                "Failed to resolve department session limit for user={}: {}",
                 getattr(login_user, "user_id", None),
-                exc,
+                type(exc).__name__,
             )
         return 0, None
 
@@ -214,10 +214,10 @@ class DepartmentFlowService:
             limit = int(getattr(dept, "concurrent_session_limit", 0) or 0) if dept else 0
         except Exception as exc:
             logger.warning(
-                "Failed to resolve department limit while renewing, dept=%s user=%s: %s",
+                "Failed to resolve department limit while renewing, dept={} user={}: {}",
                 lease.department_id,
                 lease.user_id,
-                exc,
+                type(exc).__name__,
             )
             return SlotOutcome.SKIPPED
         if limit <= 0:
@@ -239,10 +239,10 @@ class DepartmentFlowService:
             )
         except Exception as exc:
             logger.warning(
-                "Failed to release department session lease, dept=%s user=%s: %s",
+                "Failed to release department session lease, dept={} user={}: {}",
                 lease.department_id,
                 lease.user_id,
-                exc,
+                type(exc).__name__,
             )
 
     @classmethod
@@ -263,10 +263,10 @@ class DepartmentFlowService:
         except Exception as exc:
             # Traffic control must never take chat down.
             logger.warning(
-                "Failed to ensure department session lease, dept=%s user=%s: %s",
+                "Failed to ensure department session lease, dept={} user={}: {}",
                 lease.department_id,
                 lease.user_id,
-                exc,
+                type(exc).__name__,
             )
             return SlotOutcome.SKIPPED
 
