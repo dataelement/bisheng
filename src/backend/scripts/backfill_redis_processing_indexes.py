@@ -30,17 +30,13 @@ async def run(apply, verify, quota_recovery=False):
 
     await initialize_app_context(config=settings)
     try:
-        redis = await get_redis_client()
         if quota_recovery:
-            from bisheng.dsh.infrastructure.quota_topology import create_quota_redis
+            from bisheng.dsh.infrastructure.quota_topology import get_quota_redis
 
-            quota_redis = create_quota_redis(settings.redis_url)
-            try:
-                result = await backfill_quota_recovery_inventory(quota_redis, apply=apply)
-            finally:
-                await quota_redis.aclose()
+            result = await backfill_quota_recovery_inventory(await get_quota_redis(), apply=apply)
             print(json.dumps({"apply": apply, "quota_recovery": result}))
             return 0 if result["ready"] or not (apply or verify) else 1
+        redis = await get_redis_client()
         checkpoints = await backfill_checkpoint_indexes(redis.async_connection, apply=apply)
         usage = await backfill_usage_indexes(redis.async_connection, apply=apply) if settings.dsh.enabled else None
         ready = checkpoints["ready"] and (usage is None or usage["ready"])

@@ -8,7 +8,7 @@ from sqlmodel import Session
 
 from bisheng.dsh.domain.repositories.usage import DshUsageRepository
 from bisheng.dsh.infrastructure.quota_redis import QuotaRedis, QuotaRejected
-from bisheng.dsh.infrastructure.quota_topology import QuotaTopology, create_quota_redis
+from bisheng.dsh.infrastructure.quota_topology import QuotaClient, QuotaTopology
 from test.dsh.test_quota_admission import quota as quota
 from test.dsh.test_quota_admission import running
 from test.dsh.test_quota_settlement import terminal
@@ -24,7 +24,7 @@ def repository_scope(engine):
 async def replica(quota, epoch=1):
     import os
 
-    redis = create_quota_redis(os.environ["DSH_TEST_REDIS_URL"])
+    redis = QuotaClient.from_url(os.environ["DSH_TEST_REDIS_URL"])
     topology = QuotaTopology(redis)
     await topology.approve(quota.topology.run_id, epoch, old_primary_isolated=True, ledger_proven=True)
     return QuotaRedis(redis, topology, prefix=quota.prefix)
