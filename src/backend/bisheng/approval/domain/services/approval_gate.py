@@ -66,9 +66,30 @@ async def _get_user_role_labels(user_id: int, tenant_id: int) -> frozenset[str]:
     return frozenset(labels)
 
 
+def all_of_conditions(match_config: dict) -> list[dict]:
+    """The conditions of an ``all_of`` branch; ``[]`` when it is empty or malformed.
+
+    Callers must read ``[]`` as "matches nothing": ``all([])`` is true, so a
+    damaged row would otherwise turn into a catch-all branch.
+    """
+    conditions = match_config.get("conditions")
+    if not isinstance(conditions, list):
+        return []
+    for condition in conditions:
+        field = condition.get("field") if isinstance(condition, dict) else None
+        if not isinstance(field, str) or field in ("", "all_of"):
+            return []
+    return conditions
+
+
 def pass_route_is_unconditional(match_config: dict) -> bool:
-    """Refuse exemptions that do not name eligible applicants, even if a payload field matches."""
+    """Refuse exemptions that name neither apps nor eligible applicants, even if a payload field matches."""
     field = (match_config or {}).get("field")
+    if field == "all_of":
+        # Every condition must hold, so one that limits the exemption is enough.
+        return all(pass_route_is_unconditional(condition) for condition in all_of_conditions(match_config))
+    if field == "publish_app":
+        return not match_config.get("app_ids")
     if field == "applicant_user":
         return not match_config.get("user_ids")
     if field != "applicant_role":
@@ -456,6 +477,11 @@ class ApprovalGate:
           {"field": "applicant_user",
            "user_ids": [701, 702]}       → matches if the applicant is listed
                                            (an empty list matches nobody)
+          {"field": "publish_app",
+           "app_ids": ["..."]}           → matches if the app being published is listed
+          {"field": "all_of",
+           "conditions": [{...}, {...}]} → matches if every condition above matches
+                                           (empty or malformed matches nobody)
           {"field": "<payload_key>",
            "value": "<expected>"}        → matches if payload_snapshot[field] == expected
 
@@ -471,6 +497,25 @@ class ApprovalGate:
         """
         user_labels: frozenset[str] | None = None  # lazily resolved; shared across routes
 
+        async def matches(condition: dict) -> bool:
+            nonlocal user_labels
+            field = condition.get("field", "")
+            if field == "applicant_user":
+                listed = {int(v) for v in condition.get("user_ids") or [] if str(v).isdigit()}
+                return req.applicant_user_id in listed
+            if field == "publish_app":
+                return req.business_resource_type == "app" and req.business_resource_id in (
+                    condition.get("app_ids") or []
+                )
+            expected = str(condition.get("value", ""))
+            if field == "applicant_role":
+                if user_labels is None:
+                    user_labels = await _get_user_role_labels(req.applicant_user_id, req.tenant_id)
+                return expected in user_labels
+            # Payload-based condition: compare against payload_snapshot field
+            payload_val = req.payload_snapshot.get(field)
+            return payload_val is not None and str(payload_val) == expected
+
         for route in route_rules:
             if not getattr(route, "enabled", True):
                 continue
@@ -478,24 +523,12 @@ class ApprovalGate:
             field = match_config.get("field", "")
             if not field:
                 return route  # catch-all branch
-
-            if field == "applicant_user":
-                listed = {int(v) for v in match_config.get("user_ids") or [] if str(v).isdigit()}
-                if req.applicant_user_id in listed:
-                    return route
-                continue
-
-            expected = str(match_config.get("value", ""))
-
-            if field == "applicant_role":
-                if user_labels is None:
-                    user_labels = await _get_user_role_labels(req.applicant_user_id, req.tenant_id)
-                if expected in user_labels:
-                    return route
+            conditions = all_of_conditions(match_config) if field == "all_of" else [match_config]
+            for condition in conditions:
+                if not await matches(condition):
+                    break
             else:
-                # Payload-based condition: compare against payload_snapshot field
-                payload_val = req.payload_snapshot.get(field)
-                if payload_val is not None and str(payload_val) == expected:
+                if conditions:
                     return route
 
         return None

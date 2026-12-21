@@ -21,6 +21,7 @@ import {
   updateApprovalScenarioApi,
   type ApprovalExceptionItem,
   type ApprovalFlowItem,
+  type ApprovalMatchConfig,
   type ApprovalNodeItem,
   type ApprovalRouteItem,
   type ApprovalScenarioItem,
@@ -123,7 +124,7 @@ export function useApprovalController() {
     const presetFields = preset?.condition_fields?.filter((f) => CONDITION_FIELD_META[f]) ?? [];
     return dedup([...ALWAYS_INCLUDED, ...presetFields]);
   }, [selectedScenario, presets]);
-  // A preset may require a pass route to name who is exempt (app publish).
+  // A preset may require a pass route to limit what or who is exempt (app publish).
   const passRequiresCondition = useMemo(() => {
     if (!selectedScenario) return false;
     return !!presets.find(preset => preset.scenario_code === selectedScenario.scenario_code)?.pass_requires_condition;
@@ -261,7 +262,7 @@ export function useApprovalController() {
     route_name: string;
     route_type: string;
     flow_definition_id: number | null;
-    match_config: { field?: string; value?: string };
+    match_config: ApprovalMatchConfig;
   }) => {
     if (!selectedScenarioId) return;
     try {

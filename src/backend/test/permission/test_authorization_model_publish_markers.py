@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from dataclasses import replace
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -196,6 +196,31 @@ async def test_dry_run_reports_expected_markers_without_writes(publication, caps
     assert state.writes == []
     state.activate.assert_not_awaited()
     state.cutover.assert_not_awaited()
+
+
+@pytest.mark.parametrize("changed_model", [True, False])
+async def test_preview_distinguishes_model_upgrade_from_catalog_inconsistency(publication, changed_model, capsys):
+    if changed_model:
+        publication.current = replace(publication.current, model_checksum="old")
+    cli._catalog_problems.return_value = ["checksum mismatch"]
+    assert await cli.execute(cli.parse_args([]), live_settings=publication.settings) == cli.EXIT_OK
+    report, hint, summary = capsys.readouterr().out.splitlines()
+    assert json.loads(report)["catalog_problems"] == ["checksum mismatch"]
+    assert ("跨版本升级" if changed_model else "请先排查") in hint
+    assert "未执行发布" in summary
+    assert not publication.writes
+
+
+async def test_preview_keeps_catalog_findings_inside_session_but_propagates_db_errors(monkeypatch):
+    session = MagicMock()
+    monkeypatch.setattr(cli, "get_async_db_session", lambda: session)
+    execute = session.__aenter__.return_value.execute = AsyncMock()
+    execute.side_effect = cli.PermissionPublishNotReadyError(msg="catalog unavailable")
+    assert "catalog unavailable" in (await cli._catalog_problems("target"))[0]
+    session.__aexit__.assert_awaited_once_with(None, None, None)
+    execute.side_effect = RuntimeError("database offline")
+    with pytest.raises(RuntimeError, match="database offline"):
+        await cli._catalog_problems("target")
 
 
 @pytest.mark.parametrize("apply", [False, True])

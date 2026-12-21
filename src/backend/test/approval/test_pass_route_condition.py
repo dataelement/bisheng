@@ -1,4 +1,4 @@
-"""On app publish a ``pass`` route must name who is exempt (v3.2 F004, revising INV-34).
+"""On app publish a ``pass`` route must name what or who is exempt (v3.2 F004 / F009, revising INV-34).
 
 The admin surface refuses an unconditional ``pass`` route on such a scenario
 (18119), and the gate treats one that reached the table by other means as no
@@ -111,7 +111,6 @@ class TestTheAdminSurfaceRefuses:
         [
             EVERYONE,
             DEFAULT_ROLE,
-            {"field": "applicant_role"},
             {"field": "applicant_role", "value": "role_x"},
             {"field": "menu_key", "value": "board"},
         ],

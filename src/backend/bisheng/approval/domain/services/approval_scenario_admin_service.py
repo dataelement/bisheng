@@ -14,10 +14,12 @@ from bisheng.approval.domain.models.approval_scenario import (
 from bisheng.approval.domain.repositories.app_candidate_repository import AppCandidateRepository
 from bisheng.approval.domain.repositories.approval_query_repository import ApprovalQueryRepository
 from bisheng.approval.domain.repositories.approval_scenario_repository import ApprovalScenarioRepository
-from bisheng.approval.domain.services.approval_gate import pass_route_is_unconditional
+from bisheng.approval.domain.repositories.publish_app_repository import PublishAppRepository
+from bisheng.approval.domain.services.approval_gate import all_of_conditions, pass_route_is_unconditional
 from bisheng.approval.domain.services.approval_registry import ApprovalRegistry
 from bisheng.common.errcode.approval import (
     ApprovalFlowInUseByRoutesError,
+    ApprovalRouteConditionIncompleteError,
     ApprovalRouteConditionInvalidError,
     ApprovalScenarioForbidsPassRouteError,
 )
@@ -175,11 +177,42 @@ class ApprovalScenarioAdminService:
         if preset is not None and preset.pass_requires_condition:
             raise ApprovalScenarioForbidsPassRouteError()
 
-    @staticmethod
-    async def _normalize_match_config(tenant_id: int, match_config: dict | None) -> dict:
-        """Check an ``applicant_user`` condition lists only valid users of this tenant (18121)."""
+    @classmethod
+    async def list_app_options(cls, *, tenant_id: int, keyword: str, page: int, limit: int) -> dict:
+        data, total = await PublishAppRepository.search(tenant_id, keyword=keyword, page=page, limit=limit)
+        return {"data": data, "total": total}
+
+    @classmethod
+    async def _normalize_match_config(cls, tenant_id: int, match_config: dict | None) -> dict:
+        """Check every condition of a branch before it is stored.
+
+        An ``applicant_user`` list must hold valid users of this tenant (18121);
+        anything else incomplete or foreign answers 18122.
+        """
         match_config = dict(match_config or {})
-        if match_config.get("field") != "applicant_user":
+        field = match_config.get("field")
+        if not field:
+            return match_config
+        if field == "all_of":
+            conditions = all_of_conditions(match_config)
+            if len(conditions) < 2 or len({condition["field"] for condition in conditions}) != len(conditions):
+                raise ApprovalRouteConditionIncompleteError()
+            return {
+                "field": "all_of",
+                "conditions": [await cls._normalize_match_config(tenant_id, condition) for condition in conditions],
+            }
+        if field == "publish_app":
+            app_ids = match_config.get("app_ids")
+            if not isinstance(app_ids, list) or not app_ids or not all(isinstance(v, str) for v in app_ids):
+                raise ApprovalRouteConditionIncompleteError()
+            app_ids = list(dict.fromkeys(app_ids))
+            names = await PublishAppRepository.names(tenant_id, app_ids)
+            if set(names) != set(app_ids):
+                raise ApprovalRouteConditionIncompleteError()
+            return {"field": field, "app_ids": app_ids, "app_names": [names[app_id] for app_id in app_ids]}
+        if field != "applicant_user":
+            if match_config.get("value") in (None, ""):
+                raise ApprovalRouteConditionIncompleteError()
             return match_config
         try:
             ids = list(dict.fromkeys(int(v) for v in match_config.get("user_ids") or []))

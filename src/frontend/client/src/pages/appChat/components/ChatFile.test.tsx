@@ -20,9 +20,9 @@ jest.mock('~/components/ui', () => ({ OGDialog: () => null, OGDialogContent: () 
 jest.mock('~/components/Chat/attachments/MediaAttachmentChip', () => ({ MediaAttachmentChip: () => null }));
 jest.mock('~/pages/knowledge/FilePreview', () => ({ __esModule: true, default: () => null }));
 
-const filename = 'APP_FILE_120.pdf';
+const filename = 'APP_FILE_120.pptx';
 const signature = '?X-Amz-Credential=test%2Fdate%2Fs3&X-Amz-Signature=abc%2B123';
-const objectPath = '/bisheng/chat/7/APP_FILE_120.pdf';
+const objectPath = '/bisheng/chat/7/APP_FILE_120.pptx';
 
 beforeEach(() => {
     __APP_ENV__.BASE_URL = '/workspace';
@@ -49,14 +49,14 @@ describe('application history attachment downloads', () => {
     });
 
     it('uses the temporary bucket proxy for a newly uploaded document', () => {
-        render(<AppChatFileList files={[{ name: filename, filepath: `https://storage.internal/tmp-dir/upload.pdf${signature}` }]} />);
+        render(<AppChatFileList files={[{ name: filename, filepath: `https://storage.internal/tmp-dir/upload.pptx${signature}` }]} />);
         fireEvent.click(screen.getByText(filename));
-        expect(downloadFile).toHaveBeenCalledWith(`/tmp-dir/upload.pdf${signature}`, filename);
+        expect(downloadFile).toHaveBeenCalledWith(`/tmp-dir/upload.pptx${signature}`, filename);
     });
 
     it('preserves encoded object names and the original download filename', () => {
-        const name = decodeURIComponent('%E5%8E%86%E5%8F%B2%E6%8A%A5%E5%91%8A%202026.pdf');
-        const path = '/bisheng/chat/7/%E5%8E%86%E5%8F%B2%20a%2Fb.pdf';
+        const name = decodeURIComponent('%E5%8E%86%E5%8F%B2%E6%8A%A5%E5%91%8A%202026.pptx');
+        const path = '/bisheng/chat/7/%E5%8E%86%E5%8F%B2%20a%2Fb.pptx';
         render(<AppChatFileList files={[{ name, file_url: `https://storage.internal${path}${signature}` }]} />);
         fireEvent.click(screen.getByText(name));
         expect(downloadFile).toHaveBeenCalledWith(path + signature, name);

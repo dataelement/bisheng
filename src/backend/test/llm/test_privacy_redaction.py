@@ -364,7 +364,7 @@ async def test_preview_unsaved_exemptions_and_audit_scope(monkeypatch):
     assert response.data["counts"] == {"EMAIL": 1}
     resolve = AsyncMock(return_value="limited")
     monkeypatch.setattr(AuditDeptScopeService, "resolve", resolve)
-    rows = AsyncMock(return_value=[])
+    rows = AsyncMock(return_value={"items": []})
     monkeypatch.setattr(api, "list_privacy_audit", rows)
     await api.get_privacy_audit(login_user="auditor")
     resolve.assert_awaited_once_with("auditor", 3)
@@ -570,13 +570,32 @@ async def test_privacy_audit_display_names_and_search_are_tenant_scoped(monkeypa
 
     from bisheng.core.context.tenant import tenant_execution_scope
     from bisheng.database.models.org_snapshot import AuditDeptScope
+    from importlib import import_module
+    from unittest.mock import AsyncMock
+
+    from bisheng.department.domain.services.audit_dept_scope import AuditDeptScopeService
+    from bisheng.dsh.domain.services import model_display
     from bisheng.llm.domain.repositories import privacy_audit as audit
+    from bisheng.llm.domain.schemas import WorkbenchModelConfig
+
+    api = import_module("bisheng.llm.api.router")
+    monkeypatch.setattr(api, "is_pro", lambda: True)
+    monkeypatch.setattr(AuditDeptScopeService, "resolve", AsyncMock(return_value=AuditDeptScope()))
+    metadata = AsyncMock(return_value=WorkbenchModelConfig(models=[
+        {"id": "5", "displayName": " 推理模型 "},
+        {"id": "6", "displayName": "外部模型"},
+        {"id": "7", "displayName": "   "},
+    ]))
+    monkeypatch.setattr(model_display, "read_workbench_metadata", metadata)
 
     engine = create_async_engine("sqlite+aiosqlite://")
     monkeypatch.setattr(audit, "get_async_db_session", lambda: AsyncSession(engine))
 
     async def search(keyword=None):
-        return await audit.list_privacy_audit(3, scope=AuditDeptScope(), offset=0, limit=10, keyword=keyword)
+        response = await api.get_privacy_audit(
+            login_user="auditor", offset=0, limit=10, days=7, scene=None, chat_id=None, keyword=keyword
+        )
+        return response.data
 
     try:
         async with engine.begin() as conn:
@@ -590,7 +609,8 @@ async def test_privacy_audit_display_names_and_search_are_tenant_scoped(monkeypa
                 (
                     "llm_model",
                     "tenant_id, id, name, model_name",
-                    "(3, 5, '推理模型', 'raw'), (4, 6, '外部模型', 'raw')",
+                    "(3, 5, 'model 1', 'raw'), (4, 6, '外部模型', 'raw'), "
+                    "(3, 7, 'model 2', 'deepseek-v4-pro'), (3, 8, 'model 3', 'vendor-model')",
                 ),
             ]:
                 await conn.exec_driver_sql(f"CREATE TABLE {table} ({columns})")
@@ -607,7 +627,7 @@ async def test_privacy_audit_display_names_and_search_are_tenant_scoped(monkeypa
                         "sent": True,
                         "hits": [],
                     }
-                    for app, user, model in [("wf", 7, 5), ("bot", 7, 5), ("other", 8, 6), ("linsight", 7, 5)]
+                    for app, user, model in [("wf", 7, 5), ("bot", 7, 7), ("other", 8, 6), ("linsight", 7, 8)]
                 ],
             )
         with tenant_execution_scope(3):
@@ -615,7 +635,10 @@ async def test_privacy_audit_display_names_and_search_are_tenant_scoped(monkeypa
             assert rows["wf"]["user_name"] == "小张"
             assert rows["wf"]["tenant_name"] == "总部"
             assert rows["wf"]["app_name"] == "合同审核"
+            metadata.assert_awaited_once()
             assert rows["wf"]["model_name"] == "推理模型"
+            assert rows["bot"]["model_name"] == "deepseek-v4-pro"
+            assert rows["linsight"]["model_name"] == "vendor-model"
             assert rows["bot"]["app_name"] == "报销助手"
             assert rows["linsight"]["app_name"] is None
             assert all(rows["other"][key] is None for key in ("user_name", "app_name", "model_name"))

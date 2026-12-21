@@ -1,5 +1,4 @@
 import * as Dialog from '@radix-ui/react-dialog';
-import { Button, StateView } from '@bisheng/ui';
 import { Colored, Outlined } from 'bisheng-icons';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { ChatAttachment } from '../core/types';
@@ -27,14 +26,11 @@ function AttachmentFileIcon({ name }: { name: string }) {
   return <span className="flex size-10 shrink-0 items-center justify-center text-text-2" aria-hidden="true"><Icon size={outlined ? 24 : 40} /></span>;
 }
 function hasAttachmentFormatMismatch(file: ChatAttachment): boolean { return file.warning === 'format_mismatch'; }
-export function isAttachmentPreviewUnavailable(file: ChatAttachment): boolean {
-  return hasAttachmentFormatMismatch(file) || /\.pptx?$/i.test(file.name);
-}
-const UPLOAD_PREVIEW_EXTENSIONS = new Set(['pdf', 'docx', 'xls', 'xlsx', 'csv', 'txt', 'md', 'html', 'png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp']);
-export function canPreviewUploadedAttachment(file: ChatAttachment): boolean {
+const PREVIEW_EXTENSIONS = new Set(['pdf', 'docx', 'xls', 'xlsx', 'csv', 'txt', 'md', 'html', 'htm', 'svg', 'png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp']);
+export function canPreviewAttachment(file: ChatAttachment): boolean {
   const extension = file.name.match(/\.([^.]+)$/)?.[1].toLowerCase() ?? '';
   // These viewers accept the original bytes without knowledge-space Office conversion.
-  return !hasAttachmentFormatMismatch(file) && UPLOAD_PREVIEW_EXTENSIONS.has(extension);
+  return !hasAttachmentFormatMismatch(file) && PREVIEW_EXTENSIONS.has(extension);
 }
 function isImage(file: ChatAttachment): boolean {
   return !hasAttachmentFormatMismatch(file) && /\.(?:png|jpe?g|gif|bmp|webp)(?:[?#].*)?$/i.test(file.name || file.url);
@@ -100,12 +96,4 @@ export function ConversationAttachments({ files, services }: { files: readonly C
       </div>;
     })}</div>}
   </div>;
-}
-
-export function AttachmentPreviewUnavailable({ notice, downloadLabel, onDownload }: {
-  notice: string;
-  downloadLabel: string;
-  onDownload: () => void;
-}) {
-  return <StateView size="panel" title={notice} action={<Button onClick={onDownload}>{downloadLabel}</Button>} />;
 }

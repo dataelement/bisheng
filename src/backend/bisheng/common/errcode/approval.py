@@ -98,7 +98,7 @@ class ApprovalInstanceNotPendingError(BaseErrorCode):
 
 class ApprovalScenarioForbidsPassRouteError(BaseErrorCode):
     Code: int = 18119
-    Msg: str = "该审批场景的免审分支必须指定申请人账号或身份"
+    Msg: str = "该审批场景的免审分支必须指定应用、申请人账号或身份"
 
 
 class ApprovalExecutionFailedError(BaseErrorCode):
@@ -109,3 +109,8 @@ class ApprovalExecutionFailedError(BaseErrorCode):
 class ApprovalRouteConditionInvalidError(BaseErrorCode):
     Code: int = 18121
     Msg: str = "申请人账号条件需要选择当前租户的有效用户"
+
+
+class ApprovalRouteConditionIncompleteError(BaseErrorCode):
+    Code: int = 18122
+    Msg: str = "分支条件不完整，或包含无效的应用"  # noqa: RUF001
