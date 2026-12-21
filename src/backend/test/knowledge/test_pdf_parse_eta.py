@@ -2,6 +2,7 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import fitz
+from sqlalchemy import event
 from sqlmodel import Session, create_engine
 
 from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFileStatus
@@ -145,7 +146,15 @@ def test_queue_and_engine_history_use_independent_successful_samples():
         repo = KnowledgeFileParseAttemptRepository(session)
 
         runtime = repo.recent_successes(dimension="engine", value="mineru", after=start - timedelta(days=30))
+        statements = []
+
+        @event.listens_for(engine, "before_cursor_execute")
+        def capture_sql(conn, cursor, statement, parameters, context, executemany):
+            statements.append(statement)
+
         queue_wait = repo.recent_successes(dimension="queue", value="normal", after=start - timedelta(days=30))
+        # SQLite accepts IS 1, but DM8 rejects it for numeric boolean columns.
+        assert "queue_observed IS 1" not in statements[0]
 
         assert {attempt.file_id for attempt in runtime} == {2, 3, 6}
         assert {attempt.file_id for attempt in queue_wait} == {1, 2}

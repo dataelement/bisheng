@@ -1,5 +1,6 @@
 from datetime import datetime
 
+from sqlalchemy import true
 from sqlmodel import Session, col, func, select
 
 from bisheng.knowledge.domain.models.knowledge import Knowledge, KnowledgeTypeEnum
@@ -81,5 +82,6 @@ class KnowledgeFileParseAttemptRepository:
         if dimension == "engine":
             query = query.where(col(attempt.page_count) > 0, attempt.finished_at > attempt.started_at)
         else:
-            query = query.where(col(attempt.queue_observed).is_(True), attempt.started_at >= attempt.enqueued_at)
+            # DM8 represents booleans numerically and rejects IS 1.
+            query = query.where(col(attempt.queue_observed) == true(), attempt.started_at >= attempt.enqueued_at)
         return list(self.session.exec(query.order_by(col(attempt.finished_at).desc()).limit(100)).all())
