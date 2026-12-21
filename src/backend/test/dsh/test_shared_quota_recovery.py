@@ -191,3 +191,21 @@ async def test_sql_policy_and_persisted_usage_restore_one_allowance(quota, store
     assert result["used"] == 100
     assert result["remaining"] == limit - 100
     assert result["models"] == {"7": 100, "8": 0}
+
+
+async def test_primary_changed_between_prepare_and_admission(quota, recovery, monkeypatch):
+    recovery(1000)
+    event = running()
+    gate, month, _, _, request, stream = quota.keys(event)
+    prepare = quota.prepare
+
+    async def switch_after_check(*args, **kwargs):
+        await prepare(*args, **kwargs)
+        await quota.redis.hset(gate, "redis_generation", "old-primary")
+
+    monkeypatch.setattr(quota, "prepare", switch_after_check)
+    with pytest.raises(QuotaRejected, match="recovery_required"):
+        await quota.check_and_start(event, monthly_token_limit=1000)
+    assert not await quota.redis.exists(request)
+    assert await quota.redis.xlen(stream) == 0
+    assert await quota.redis.hget(month, "used") == "900"
