@@ -22,13 +22,51 @@
   --module-page-top-offset: 0px;
 }
 
+/* Keep the fixed rows inset, but let the list scroll to the right and bottom edges. */
+.frame.edgeScroll {
+  --module-side-space: 0.75rem;
+  --module-scroll-end: 1.25rem;
+  padding-inline: 0;
+  padding-bottom: 0;
+}
+
+@media (min-width: 768px) {
+  .frame.edgeScroll {
+    --module-side-space: 2rem;
+    --module-scroll-end: 2rem;
+  }
+}
+
+:global(html[data-bisheng-surface='desktop']) .frame.edgeScroll {
+  --module-scroll-end: 48px;
+  padding-inline: 0;
+  padding-bottom: 0;
+}
+
+.edgeScroll > .column {
+  width: calc(100% - 2 * var(--module-side-space));
+}
+
+.edgeScroll > .body {
+  padding-inline: var(--module-side-space);
+  padding-bottom: var(--module-scroll-end);
+}
+
+/* Extend through the desktop frame's reserved lane without moving the cards. */
+:global(html[data-bisheng-surface='desktop']) .edgeScroll > .body {
+  width: calc(100% + var(--module-scroll-lane));
+  margin-right: calc(-1 * var(--module-scroll-lane));
+  padding-right: calc(var(--module-side-space) + var(--module-scroll-lane));
+}
+
 /* Reserve the same 5px lane as the native plugin panel beside the content column. */
 :global(html[data-bisheng-surface='desktop']) .home {
+  --module-scroll-lane: 5px;
   scrollbar-gutter: stable;
 }
 
 :global(html[data-bisheng-surface='desktop']) .home::-webkit-scrollbar {
-  width: 5px;
+  width: var(--module-scroll-lane);
 }
 
 /* Square scrollers span the viewport, so subtract the home frame's gutters here. */

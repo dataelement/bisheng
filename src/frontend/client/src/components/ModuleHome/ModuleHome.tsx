@@ -20,6 +20,7 @@ import styles from './ModuleHome.module.css';
 /** Browser geometry is the default; the desktop host uses the plugin-page geometry. */
 export const MODULE_HOME_FRAME =
   `${styles.frame} ${styles.home} flex h-full min-h-0 min-w-0 w-full flex-col items-center overflow-hidden bg-white px-3 py-5 min-[768px]:p-8`;
+export const MODULE_HOME_EDGE_SCROLL = styles.edgeScroll;
 const COLUMN_LIMIT = 'max-w-[1000px]';
 export const MODULE_HOME_COLUMN = `${styles.column} w-full ${COLUMN_LIMIT}`;
 export const MODULE_SQUARE_COLUMN = `${styles.squareColumn} ${COLUMN_LIMIT}`;

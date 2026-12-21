@@ -34,7 +34,6 @@ export function BishengApps() {
         continueChat,
         shareApp,
     } = useAppCenter();
-    const showEmpty = !loading && !loadError && apps.length === 0;
 
     // Each kind tab reports how many apps it holds, like the knowledge-space tabs.
     const typeCounts = useAppTypeCounts();
@@ -113,7 +112,7 @@ export function BishengApps() {
     }, []);
 
     return (
-        <div className="flex min-h-0 w-full flex-1 flex-col items-center">
+        <>
             <div className={cn(MODULE_HOME_COLUMN, 'my-4 flex shrink-0 gap-3', isMobileLayout ? 'flex-col' : 'items-center justify-between')}>
                 {/* Wide layouts show this intro beside the page title (AppCenter header);
                     the narrow shell owns the title, so the line stays above the tabs. */}
@@ -129,7 +128,7 @@ export function BishengApps() {
 
             <main
                 ref={mainRef}
-                className={cn(!showEmpty && MODULE_HOME_BODY, 'relative flex min-h-0 w-full flex-1 flex-col items-center overflow-x-hidden overflow-y-auto scroll-on-scroll')}
+                className={cn(MODULE_HOME_BODY, 'relative flex min-h-0 w-full flex-1 flex-col items-center overflow-x-hidden overflow-y-auto scroll-on-scroll')}
                 onScroll={handleMainScroll}
                 data-scrolling={isMainScrolling ? 'true' : 'false'}
             >
@@ -183,6 +182,6 @@ export function BishengApps() {
                     )}
                 </div>
             </main>
-        </div>
+        </>
     );
 }

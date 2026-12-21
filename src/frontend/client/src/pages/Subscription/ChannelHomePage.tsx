@@ -1,10 +1,11 @@
+import { useScrollRevealRef } from "~/hooks/useScrollRevealRef";
 import { useClientEnvironment } from "~/hooks/useClientEnvironment";
 import { WorkbenchMenuButton } from "~/layouts/WorkbenchMenuButton";
 import { Button } from "@bisheng/ui";
 import { Filled, Outlined } from "bisheng-icons";
 import type { ReactNode } from "react";
 import type { Channel } from "~/api/channels";
-import { MODULE_HOME_BODY, MODULE_HOME_COLUMN, MODULE_HOME_FRAME, MODULE_HOME_GROUPS, ModuleHomeHeader } from "~/components/ModuleHome";
+import { MODULE_HOME_BODY, MODULE_HOME_COLUMN, MODULE_HOME_EDGE_SCROLL, MODULE_HOME_FRAME, MODULE_HOME_GROUPS, ModuleHomeHeader } from "~/components/ModuleHome";
 import { useLocalize, usePrefersMobileLayout, useWorkbenchMenuNames } from "~/hooks";
 import { useAuthContext } from "~/hooks/AuthContext";
 import { useGetBsConfig } from "~/hooks/queries/data-provider";
@@ -38,6 +39,7 @@ export function ChannelHomePage({
     onGoSquare,
     onOpenMobileNav,
 }: ChannelHomePageProps) {
+    const scrollRevealRef = useScrollRevealRef<HTMLDivElement>();
     const localize = useLocalize();
     const menuNames = useWorkbenchMenuNames();
     const { data: bsConfig } = useGetBsConfig();
@@ -76,10 +78,9 @@ export function ChannelHomePage({
     ] as const;
 
     return (
-        // Keep the bottom spacing inside the scroll area so cards reach the viewport edge.
         <div className={cn(
-            MODULE_HOME_FRAME, "bg-bg-page pb-0 min-[768px]:pb-0 [--module-page-bottom-spacing:0px]",
-            isMobile && "px-0 py-0",
+            MODULE_HOME_FRAME, "bg-bg-page",
+            isMobile ? "px-0 py-0" : MODULE_HOME_EDGE_SCROLL,
         )}>
             {isMobile ? (
                 !hostOwnsHeader && (
@@ -100,9 +101,8 @@ export function ChannelHomePage({
             ) : (
                 <ModuleHomeHeader title={menuNames.channel} />
             )}
-            <div className={cn(
+            <div ref={scrollRevealRef} className={cn(
                 MODULE_HOME_BODY, "scroll-on-scroll flex min-h-0 w-full flex-1 flex-col items-center overflow-y-auto",
-                !isMobile && "pb-8 [html[data-bisheng-surface=desktop]_&]:pb-12",
             )}>
                 <div className={cn(
                     MODULE_HOME_COLUMN, MODULE_HOME_GROUPS, "flex min-w-0 flex-col gap-8 pt-4",
