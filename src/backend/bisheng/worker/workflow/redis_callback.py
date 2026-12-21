@@ -842,7 +842,7 @@ class RedisCallback(BaseCallback):
 
     def on_node_start(self, data: NodeStartData):
         """node start event"""
-        logger.debug(f"node start: {data}")
+        logger.debug("Workflow node start workflow_id={} node_id={}", self.workflow_id, data.node_id)
         self.send_chat_response(
             ChatResponse(
                 message=data.dict(),
@@ -855,7 +855,7 @@ class RedisCallback(BaseCallback):
 
     def on_node_end(self, data: NodeEndData):
         """node end event"""
-        logger.debug(f"node end: {data}")
+        logger.debug("Workflow node end workflow_id={} node_id={}", self.workflow_id, data.node_id)
         self.send_chat_response(
             ChatResponse(
                 message=data.dict(),
@@ -868,7 +868,6 @@ class RedisCallback(BaseCallback):
 
     def on_user_input(self, data: UserInputData):
         """user input event"""
-        logger.debug(f"user input: {data}")
         chat_response = ChatResponse(
             message=data.dict(),
             category=WorkflowEventType.UserInput.value,
@@ -884,7 +883,6 @@ class RedisCallback(BaseCallback):
 
     def on_guide_word(self, data: GuideWordData):
         """guide word event"""
-        logger.debug(f"guide word: {data}")
         self.send_chat_response(
             ChatResponse(
                 message=data.dict(),
@@ -897,7 +895,6 @@ class RedisCallback(BaseCallback):
 
     def on_guide_question(self, data: GuideQuestionData):
         """guide question event"""
-        logger.debug(f"guide question: {data}")
         self.send_chat_response(
             ChatResponse(
                 message=data.dict(),
@@ -909,7 +906,6 @@ class RedisCallback(BaseCallback):
         )
 
     def on_output_msg(self, data: OutputMsgData):
-        logger.debug(f"output msg: {data}")
         message = data.dict(exclude={"source_documents", "citation_registry_items"})
         if data.runtime_warnings:
             message["runtime_warnings"] = data.runtime_warnings
@@ -934,7 +930,6 @@ class RedisCallback(BaseCallback):
         self.send_chat_response(chat_response)
 
     def on_stream_msg(self, data: StreamMsgData):
-        logger.debug(f"stream msg: {data}")
         self.send_chat_response(
             ChatResponse(
                 message=data.dict(),
@@ -947,7 +942,7 @@ class RedisCallback(BaseCallback):
         )
 
     def on_stream_over(self, data: StreamMsgOverData):
-        logger.debug(f"stream over: {data}")
+        logger.debug("Workflow stream over workflow_id={} node_id={}", self.workflow_id, data.node_id)
         # Replaceminioright of privacysharePrefix bynginxShare  ugly solve
         minio_share = settings.get_minio_conf().sharepoint
         data.msg = data.msg.replace(f"http://{minio_share}", "")
@@ -975,7 +970,6 @@ class RedisCallback(BaseCallback):
         self.send_chat_response(chat_response)
 
     def on_output_choose(self, data: OutputMsgChooseData):
-        logger.debug(f"output choose: {data}")
         chat_response = ChatResponse(
             message=data.dict(exclude={"source_documents", "citation_registry_items"}),
             category=WorkflowEventType.OutputWithChoose.value,
@@ -998,7 +992,6 @@ class RedisCallback(BaseCallback):
         self.send_chat_response(chat_response)
 
     def on_output_input(self, data: OutputMsgInputData):
-        logger.debug(f"output input: {data}")
         chat_response = ChatResponse(
             message=data.dict(exclude={"source_documents", "citation_registry_items"}),
             category=WorkflowEventType.OutputWithInput.value,

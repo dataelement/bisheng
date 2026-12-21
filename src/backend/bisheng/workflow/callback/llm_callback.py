@@ -40,7 +40,7 @@ class LLMNodeCallbackHandler(BaseCallbackHandler):
         self.tool_list = tool_list
         self.cancel_llm_end = cancel_llm_end
         self.reasoning_content = ""
-        logger.info("on_llm_new_token {} outkey={}", self.output, self.output_key)
+        logger.debug("LLM callback initialized node_id={} stream={} output={}", self.node_id, self.stream, self.output)
 
     @classmethod
     def push_global_stream_suppression(cls) -> None:
@@ -58,7 +58,7 @@ class LLMNodeCallbackHandler(BaseCallbackHandler):
 
     def on_tool_start(self, serialized: dict[str, Any], input_str: str, **kwargs: Any) -> Any:
         """Run when tool starts running."""
-        logger.debug(f"on_tool_start  serialized={serialized} input_str={input_str} kwargs={kwargs}")
+        logger.debug("Workflow tool started node_id={}", self.node_id)
         if self.tool_list is not None:
             self.tool_list.append(
                 {
@@ -74,7 +74,7 @@ class LLMNodeCallbackHandler(BaseCallbackHandler):
 
     def on_tool_end(self, output: str, **kwargs: Any) -> Any:
         """Run when tool ends running."""
-        logger.debug(f"on_tool_end  output={output} kwargs={kwargs}")
+        logger.debug("Workflow tool completed node_id={}", self.node_id)
         result = output if isinstance(output, str) else getattr(output, "content", output)
         if self.tool_list is not None:
             self.tool_list.append(
@@ -91,7 +91,7 @@ class LLMNodeCallbackHandler(BaseCallbackHandler):
 
     def on_tool_error(self, error: Union[Exception, KeyboardInterrupt], **kwargs: Any) -> Any:
         """Run when tool errors."""
-        logger.debug(f"on_tool_error error={error} kwargs={kwargs}")
+        logger.warning("Workflow tool failed node_id={} error_type={}", self.node_id, type(error).__name__)
         if self.tool_list is not None:
             self.tool_list.append(
                 {

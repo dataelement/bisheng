@@ -124,7 +124,7 @@ async def _write_llm_audit(
             },
         )
     except Exception:
-        logger.exception("audit_log write failed action=%s target_id=%s", action, getattr(server, "id", None))
+        logger.exception("audit_log write failed action={} target_id={}", action, getattr(server, "id", None))
 
 
 class LLMService:

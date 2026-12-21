@@ -119,16 +119,16 @@ class LLMUsageCallbackHandler(AsyncCallbackHandler):
             if isinstance(result, TenantContextMissingError):
                 logger.warning(
                     "[F017] LLMUsageCallbackHandler: tenant context missing on_llm_end "
-                    "(user_id=%s model_id=%s) — %s row NOT written",
+                    "(user_id={} model_id={}) — {} row NOT written",
                     self.user_id,
                     self.model_id,
                     label,
                 )
             elif isinstance(result, Exception):  # pragma: no cover
                 logger.warning(
-                    "[F017] on_llm_end %s write failed: %s",
+                    "[F017] on_llm_end {} write failed: {}",
                     label,
-                    result,
+                    type(result).__name__,
                 )
 
     async def on_llm_error(self, error: BaseException, **kwargs: Any) -> None:
@@ -147,12 +147,12 @@ class LLMUsageCallbackHandler(AsyncCallbackHandler):
         except TenantContextMissingError:
             logger.warning(
                 "[F017] LLMUsageCallbackHandler: tenant context missing on_llm_error "
-                "(user_id=%s model_id=%s) — error row NOT written",
+                "(user_id={} model_id={}) — error row NOT written",
                 self.user_id,
                 self.model_id,
             )
         except Exception as e:  # pragma: no cover
-            logger.warning("[F017] ModelCallLogger.log_error failed: %s", e)
+            logger.warning("[F017] ModelCallLogger.log_error failed: {}", type(e).__name__)
 
     def _elapsed_ms(self) -> int | None:
         if self._start_ts is None:

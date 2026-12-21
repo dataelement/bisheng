@@ -213,7 +213,7 @@ logger_conf:
       # 单文件 100MB 切割；各部署环境可按磁盘预算调整切割与保留策略
       rotation: "100 MB"
       retention: "3 Days"
-      enqueue: ture
+      enqueue: true
     - sink: "/app/data/statistic.log"
       level: INFO
       # 和原生不一样，后端会将配置使用eval()执行转为函数用来过滤特定日志级别。推荐lambda
@@ -221,7 +221,7 @@ logger_conf:
       format: "[{time:YYYY-MM-DD HH:mm:ss.SSSSSS}]|{level}|BISHENG|{extra[trace_id]}||{process.id}|{thread.id}|||#EX_ERR:POS={name},line {line},ERR=500,EMSG={message}"
       rotation: "100 MB"
       retention: "3 Days"
-      enqueue: ture
+      enqueue: true
 
 
 # ══════════════════════════════════════════════════════════════════════════

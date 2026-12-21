@@ -48,7 +48,6 @@ class ChatHistory(Subject):
         message: ChatMessage,
     ):
         """Add a message to the chat history."""
-        t1 = time.time()
         from bisheng.database.models.message import ChatMessage
 
         message.flow_id = client_id
@@ -60,7 +59,6 @@ class ChatHistory(Subject):
             files = json.dumps(msg.files) if msg.files else ""
             msg.__dict__.pop("files")
             db_message = ChatMessage(files=files, **msg.__dict__)
-            logger.info(f"chat={db_message} time={time.time() - t1}")
             with get_sync_db_session() as seesion:
                 seesion.add(db_message)
                 seesion.commit()
@@ -124,7 +122,7 @@ class ChatManager:
             logger.debug("disconnect_ws key={}", key)
             self.active_connections.pop(key, None)
         else:
-            logger.info("disconnect_ws key={}", get_cache_key(client_id, chat_id))
+            logger.debug("disconnect_ws key={}", get_cache_key(client_id, chat_id))
             self.active_connections.pop(get_cache_key(client_id, chat_id), None)
 
     async def send_message(self, client_id: str, chat_id: str, message: str):
@@ -181,7 +179,7 @@ class ChatManager:
         if client_key not in self.active_clients:
             logger.warning("close_client client_key={} not in active_clients", client_key)
             return
-        logger.info("close_client client_key={}", client_key)
+        logger.debug("close_client client_key={}", client_key)
         self.active_clients.pop(client_key, None)
 
     async def close_client(self, client_key: str, code: int, reason: str):
@@ -363,7 +361,7 @@ class ChatManager:
                     await self.close_client(client_key, code=status.WS_1008_POLICY_VIOLATION, reason=str(exc.code))
                     break
         except WebSocketDisconnect as e:
-            logger.info("act=rcv_client_disconnect {}", str(e))
+            logger.debug("WebSocket disconnected code={}", e.code)
         except IgnoreException:
             # client Inside closed on its ownwsLink, no abnormalities
             pass

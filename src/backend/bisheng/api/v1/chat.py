@@ -77,7 +77,7 @@ async def get_online_chat(
                 action=action,
             )
 
-    logger.info(
+    logger.debug(
         "[perf][chat.online.total] user_id={} flow_type={} sort_by={} limit={} rows={} "
         "action={} has_more={} took_ms={:.2f}",
         user.user_id,
