@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import BigInteger, CheckConstraint, Column, DateTime, Index, String, text
+from sqlalchemy import BigInteger, Boolean, CheckConstraint, Column, DateTime, Index, String, text
 from sqlmodel import Field
 
 from bisheng.common.models.base import SQLModelSerializable
@@ -30,6 +30,8 @@ class DshToolCall(SQLModelSerializable, table=True):
     tool_key: str = Field(sa_column=Column(String(128), nullable=False))
     engine: str | None = Field(default=None, sa_column=Column(String(64), nullable=True))
     pricing_snapshot: dict | None = Field(default=None, sa_column=Column(JsonType, nullable=True))
+    counts_toward_allowance: bool | None = Field(default=None, sa_column=Column(Boolean, nullable=True))
+    quota_receipt_seq: int | None = Field(default=None, sa_column=Column(BigInteger, nullable=True))
     billed_tokens: int = Field(default=0, sa_column=Column(BigInteger, nullable=False, server_default=text("0")))
     cost_micro: int | None = Field(default=None, sa_column=Column(BigInteger, nullable=True))
     currency: str | None = Field(default=None, sa_column=Column(String(3), nullable=True))

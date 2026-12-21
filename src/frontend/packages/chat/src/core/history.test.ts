@@ -2,6 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { normalizeHistory, selectQaPair, captureQaOperation, isCurrentQaOperation, reduceConversation, createConversation } from './index';
 import { describeRun, createRunLabels, messagesForTransport, historyForHost } from './index';
 const options = { mode: 'workflow' as const, sessionKey: 'panel-a', pageKey: 'first' };
+it('keeps new assistant JSON answers intact when restoring and sending history', () => {
+  const source = { category: 'answer', message: '{"ok":true}', is_bot: true, extra: '{"answer_format":"text"}' };
+  const host = historyForHost([source], { ...options, mode: 'assistant' });
+  expect(host[0].message).toBe(source.message);
+  expect(messagesForTransport(host)[0].message).toBe(source.message);
+});
 it('strips internal presentation metadata from host transport payloads', () => {
   const raw = { id: 7, category: 'answer', message: 'Answer', liked: 1 };
   const host = historyForHost([raw], options);

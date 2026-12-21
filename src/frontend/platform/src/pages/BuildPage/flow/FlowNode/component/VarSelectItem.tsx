@@ -21,14 +21,16 @@ export const valueToOutput = (newValues, varZh) => {
     });
 };
 
-export default function VarSelectItem({ nodeId, data: paramItem, onChange, onOutPutChange, onValidate, onVarEvent, i18nPrefix }) {
+export default function VarSelectItem({ nodeId, data: paramItem, inputFilePathsOnly = false, onChange, onOutPutChange, onValidate, onVarEvent, i18nPrefix }) {
     const [value, setValue] = React.useState(() => paramItem.value || []);
     const [error, setError] = React.useState(false);
     const { t } = useTranslation('flow')
 
     const updateValue = (newValues) => {
-        const outputVar = valueToOutput(newValues, paramItem.varZh || {});
-        onOutPutChange(paramItem.linkage, outputVar);
+        if (paramItem.linkage) {
+            const outputVar = valueToOutput(newValues, paramItem.varZh || {});
+            onOutPutChange(paramItem.linkage, outputVar);
+        }
         setValue(newValues);
         onChange(newValues);
     };
@@ -118,7 +120,7 @@ export default function VarSelectItem({ nodeId, data: paramItem, onChange, onOut
             </Label>
             <Tag size="small" color="brand" className="">{paramItem.key}</Tag>
         </div>
-        <SelectVar nodeId={nodeId} itemKey={paramItem.key} multip value={value} onSelect={handleChange} onCheck={handleVarChange}>
+        <SelectVar nodeId={nodeId} itemKey={paramItem.key} findInputFile={inputFilePathsOnly ? 'path' : false} multip value={value} onSelect={handleChange} onCheck={handleVarChange}>
             <div className={`${error && 'border-red-500'} no-drag nowheel mt-2 group flex min-h-9 w-full items-center justify-between whitespace-nowrap rounded-md border border-input bg-search-input px-3 py-1 text-sm shadow-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1 data-[placeholder]:text-gray-400`}>
                 <div className="flex flex-wrap size-full max-h-32 overflow-y-auto">
                     {value.length ? value.map(item => <span key={item} className="inline-flex max-w-full" onPointerDown={(e) => e.stopPropagation()}>

@@ -11,9 +11,9 @@ export interface ConfiguredKnowledge {
  */
 export function configuredKnowledgeDefaults(
     config: { orgKbs?: ConfiguredKnowledge[]; knowledgeBase?: { enabled?: boolean } } | undefined,
-): Array<{ id: string; name: string; type: 'org' }> {
+): Array<{ id: string; name: string; type: 'space' }> {
     if (config?.knowledgeBase?.enabled === false) return [];
-    return (config?.orgKbs ?? []).map((kb) => ({ id: String(kb.id), name: kb.name, type: 'org' }));
+    return (config?.orgKbs ?? []).map((kb) => ({ id: String(kb.id), name: kb.name, type: 'space' }));
 }
 
 interface Selection {
@@ -26,7 +26,6 @@ interface Selection {
  * the configured ones the admin hid from it. Hidden ones stay selected and are sent;
  * they still appear checked in the "+" menu. The rule comes from the current config
  * only, so the stored selection never carries a display flag (design decision 10).
- * Configured defaults are seeded with type `org`, so only `org` entries can be hidden.
  */
 export function splitComposerKnowledge<T extends Selection>(
     selected: T[],
@@ -39,7 +38,7 @@ export function splitComposerKnowledge<T extends Selection>(
     const visible: T[] = [];
     const hidden: T[] = [];
     selected.forEach((item) => {
-        (item.type === 'org' && hiddenIds.has(String(item.id)) ? hidden : visible).push(item);
+        (hiddenIds.has(String(item.id)) ? hidden : visible).push(item);
     });
     return { visible, hidden };
 }

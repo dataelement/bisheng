@@ -11,7 +11,6 @@ from bisheng.core.context.tenant import get_admin_scope_tenant_id, get_current_t
 from bisheng.dsh.domain.repositories.admin_operation import DshOperationRepository
 from bisheng.dsh.domain.repositories.policy import DshPolicyRepository
 from bisheng.dsh.domain.services.admin import DshManagementService
-from bisheng.dsh.domain.services.admin_policy import DshAdminService
 from bisheng.dsh.domain.services.profile import profile_scope
 
 
@@ -82,46 +81,26 @@ async def authorize_admin(actor_id: int, tenant_id: int | None, user_id: int | N
 @dataclass
 class AdminRuntime:
     admin: DshManagementService
-    policy: DshAdminService
-    repository_scope: object = operation_repository_scope
 
 
-async def get_admin_runtime(runtime, *, quota=None, usage=None):
+async def get_admin_runtime(runtime):
     if getattr(runtime, "administration", None) is not None:
         return runtime.administration
     from bisheng.dsh.runtime import get_model_runtime, read_policy
     from bisheng.llm.domain.services.llm import LLMService
     from bisheng.user.domain.services.dsh_display import read_dsh_display_profiles
 
-    model_runtime = None
-    if quota is None:
-        model_runtime = await get_model_runtime(runtime)
-        quota, usage = model_runtime.quota, model_runtime.usage
+    model_runtime = await get_model_runtime(runtime)
 
     def now():
         return datetime.now(UTC).replace(tzinfo=None)
 
-    async def validate_target(actor_id, user_id):
-        tenant = get_current_tenant_id()
-        await authorize_admin(actor_id, tenant, user_id)
-        record = await runtime_identity(tenant, user_id)
-        return bool(record and record.active and record.tenant_active)
-
-    async def validate_models(actor_id, user_id, model_ids):
-        if not await validate_target(actor_id, user_id):
-            return False
-        for model_id in model_ids:
-            await LLMService.get_dsh_model_snapshot(model_id)
-        return True
-
     async def live_reader(user_id, month):
-        if model_runtime is not None:
-            from types import SimpleNamespace
+        from types import SimpleNamespace
 
-            return await model_runtime.prepare_month(
-                SimpleNamespace(tenant_id=get_current_tenant_id(), user_id=user_id), month
-            )
-        return await usage.read_usage(get_current_tenant_id(), user_id, month)
+        return await model_runtime.prepare_month(
+            SimpleNamespace(tenant_id=get_current_tenant_id(), user_id=user_id), month
+        )
 
     from bisheng.dsh.runtime import read_persisted_usage
 
@@ -143,7 +122,6 @@ async def get_admin_runtime(runtime, *, quota=None, usage=None):
         sessions=getattr(runtime, "sessions", None),
         authorize=authorize_admin,
         profiles=read_dsh_display_profiles,
-        policy=None,
         policy_view=policy_view,
         now=now,
         model_users_view=read_model_users,
@@ -152,10 +130,9 @@ async def get_admin_runtime(runtime, *, quota=None, usage=None):
         usage_summary_view=read_usage_time_summary,
         usage_overview_view=read_usage_overview,
         subject_policy_view=read_subject_policies,
-
         audit_view=read_audit_records,
     )
-    result = AdminRuntime(admin, None)
+    result = AdminRuntime(admin)
     runtime.administration = result
     return result
 

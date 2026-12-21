@@ -14,6 +14,7 @@ from bisheng.common.errcode.sandbox import (
     SandboxCapacityExceededError,
     SandboxExecTimeoutError,
     SandboxProtocolError,
+    SandboxTerminationUnknownError,
     SandboxUnreachableError,
 )
 from bisheng_langchain.gpts.tools.code_interpreter.container_executor import ContainerExecutor
@@ -169,7 +170,7 @@ def test_keep_session_second_exec_reuses_bound_url(tmp_path, monkeypatch):
     assert any(method == "DELETE" and url.startswith("http://runner-a:8080/") for method, url in fake.calls)
 
 
-def test_protocol_garbage_is_28006_and_never_local_executor(tmp_path, monkeypatch):
+def test_invalid_exec_reply_has_unknown_termination_and_never_falls_back_to_local(tmp_path, monkeypatch):
     fake = FakeRunnerClient()
     fake.add_replica("http://runner-a:8080", protocol_garbage=True)
     exe = _exe(fake)
@@ -178,9 +179,9 @@ def test_protocol_garbage_is_28006_and_never_local_executor(tmp_path, monkeypatc
         raise AssertionError("LocalExecutor subprocess must not run")
 
     monkeypatch.setattr(LocalExecutor, "_execute_code", _boom)
-    with pytest.raises(SandboxProtocolError) as err:
+    with pytest.raises(SandboxTerminationUnknownError) as err:
         exe.execute_code("print(1)", work_dir=str(tmp_path))
-    assert err.value.Code == 28006
+    assert err.value.Code == 28012
     assert err.value.Code != SandboxUnreachableError.Code
     assert err.value.Code != SandboxCapacityExceededError.Code
     assert err.value.Code != SandboxExecTimeoutError.Code

@@ -1,6 +1,6 @@
 import request from '@/controllers/request'
 
-export type PolicySubject = { kind: 'DEPARTMENT' | 'ROLE' | 'USER'; id: number }
+export type PolicySubject = { kind: 'DEPARTMENT' | 'GROUP' | 'USER'; id: number }
 export type PolicySubjectOption = PolicySubject & { name: string; depth: number }
 export type ModelVisibility = {
     version: number

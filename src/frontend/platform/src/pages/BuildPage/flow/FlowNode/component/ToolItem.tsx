@@ -36,7 +36,7 @@ export default function ToolItem({ data, onChange, i18nPrefix }) {
                 </div>
             ))}
         </div>
-        <ToolsSheet select={value} onSelect={(val) => {
+        <ToolsSheet view="summary" select={value} onSelect={(val) => {
             val.name = val.is_preset === 1 ? t(`tools.${val.tool_key}.name`, { ns: 'tool' }) : val.name
             const newValue = [...value, val]
             setValue(newValue)

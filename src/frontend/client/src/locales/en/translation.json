@@ -26,7 +26,7 @@
       "space_required": "This resource does not support this space operation. Reopen the file from the space list and try again.",
       "unsupported": "This task type does not support the operation. Check the task type in Task records.",
       "task_state": "Task execution or recovery records are incomplete. Refresh task details; contact an administrator if recovery remains unavailable.",
-      "scope_changed": "Your login or management tenant scope changed, so the operation stopped. Refresh and restart it in the correct tenant.",
+      "scope_changed": "Your login or management scope changed, so the operation stopped. Refresh and restart it.",
       "space_unpublished": "The knowledge space is not ready for this action. Refresh its status; if it remains unavailable, ask an administrator to check initialization.",
       "space_failed": "The latest knowledge-space build failed. Check the failure reason in Task history and retry the failed task before continuing."
     }
@@ -294,10 +294,8 @@
   "com_bschoose_confirm": "Confirm",
   "com_bschoose_confirmed": "Confirmed",
   "com_case_featured": "$t(linsight) Featured cases",
-  "com_chat_knowledge_empty_no_org_kbs": "No organization knowledge bases",
   "com_chat_knowledge_empty_no_spaces": "No knowledge spaces",
   "com_chat_knowledge_placeholder_search_space": "Search knowledge spaces by name",
-  "com_chat_knowledge_toast_org_limit": "Organization knowledge base limit reached",
   "com_chat_knowledge_toast_space_limit": "Knowledge space limit reached",
   "com_chat_round_finished": "This chat round has ended",
   "com_click_to_download": "(click here to download)",
@@ -809,7 +807,6 @@
   "com_nav_no_search_results": "No search results found",
   "com_nav_not_supported": "Not Supported",
   "com_nav_open_sidebar": "Open sidebar",
-  "com_nav_personal_knowledge": "Personal Knowledge Base",
   "com_nav_playback_rate": "Audio Playback Rate",
   "com_nav_plugin_auth_error": "There was an error attempting to authenticate this plugin. Please try again.",
   "com_nav_plugin_install": "Install",
@@ -915,7 +912,6 @@
   "com_tools_knowledge_base_search": "Search by knowledge base name",
   "com_tools_knowledge_rebuilding": "Personal kowledge base embedding model has been changed, rebuilding knowledge base, please try again later",
   "com_tools_knowledge_upload_remark": "Detection of duplicate files, duplicate files are automatically skipped",
-  "com_tools_org_knowledge": "Organization Knowledge",
   "com_tools_personal_knowledge": "Personal Knowledge",
   "com_tools_title": "Tools",
   "com_tools_web_search": "Web Search",
@@ -2035,6 +2031,11 @@
     }
   },
   "com_subscription": {
+    "setup_guide_title": "Turn on channel subscriptions",
+    "setup_guide_desc": "Adding official accounts and websites as sources needs a subscription service key. The setup guide shows how to get and configure one.",
+    "setup_guide_scan": "Scan with your phone to open the setup guide",
+    "setup_guide_open": "Open setup guide",
+    "setup_guide_banner": "Channel subscriptions are not turned on, so members cannot add official accounts or websites as sources",
     "tab_channel": "Channels",
     "tab_square": "Square",
     "add": "Add",
@@ -2958,7 +2959,6 @@
   "com_skill_center_detail_source": "Source",
   "com_skill_center_detail_readonly": "This extra file is read-only. Upload the whole package to update it.",
   "com_skill_center_detail_id": "ID: {{name}}",
-  "com_skill_center_status_enabled": "Enabled",
   "com_skill_center_file_loading": "Reading the file…",
   "com_skill_center_file_failed": "This file could not be opened.",
   "com_skill_center_file_empty": "This file is empty.",
@@ -2971,7 +2971,8 @@
   "com_skill_center_source_platform": "Provided by your organization",
   "com_skill_center_updated": "Updated",
   "com_skill_center_file": "Uploaded file",
-  "com_skill_center_enabled_setting": "Enable skill",
+  "com_skill_center_shadowed": "Overridden by a personal skill with the same name",
+  "com_skill_recommended": "Recommended skills",
   "com_skill_center_instructions": "View instructions",
   "com_skill_center_platform_note": "This skill is provided and maintained by your organization and can be used automatically when a task needs it.",
   "com_skill_center_saved": "Saved to your skills.",
@@ -3005,7 +3006,6 @@
   "com_skill_center_group_platform": "Provided by your organization",
   "com_skill_center_from_me": "by you",
   "com_skill_center_from_platform": "from your organization",
-  "com_skill_center_disabled_tag": "Disabled",
   "com_skill_center_sort": "Sort",
   "com_skill_center_sort_recent": "Recently updated",
   "com_skill_center_sort_name": "Name",
@@ -3064,7 +3064,7 @@
       "deleted": "The application was deleted. Current visibility is unavailable.",
       "ownerOnly": "Only the owner can see this application",
       "noOrdinary": "No ordinary people, departments or user groups currently have visibility.",
-      "adminHint": "Platform super administrators and this tenant’s administrators have separate implicit management access, which is excluded from this ordinary visibility scope.",
+      "adminHint": "Administrators have separate implicit management access, which is excluded from this ordinary visibility scope.",
       "checkedAt": "Checked at:",
       "user": "Person",
       "department": "Department",
@@ -3090,7 +3090,6 @@
     "loadMoreKnowledge": "Load more",
     "uploadDescription": "Add local files to this conversation",
     "knowledgeDescription": "Choose knowledge spaces for context",
-    "searchDescription": "Search the web for current information",
     "taskDescription": "Turn on deep research for multi-step work",
     "knowledgeColumn": "Knowledge space",
     "modifiedColumn": "Modified",
@@ -3109,7 +3108,7 @@
     "files": "Conversation files",
     "resizePreview": "Resize file preview",
     "loadingConversation": "Loading conversation…",
-    "configLoadFailed": "The workspace settings failed to load, so you can't send messages yet. Try again, or contact your administrator if it keeps failing.",
+    "configLoadFailed": "The frontend settings failed to load, so you can't send messages yet. Try again, or contact your administrator if it keeps failing.",
     "noModelsConfigured": "No models are available, so you can’t send messages right now. Ask your administrator to check the model settings and your access.",
     "recommendedApps": "Recommended apps",
     "scrollToBottom": "Scroll to bottom",
@@ -3124,20 +3123,9 @@
       "keepAttachments": "This draft contains attachments. Turn off deep research manually after reviewing them.",
       "next": "Try another set",
       "researchUnavailable": "Deep research is unavailable for this account.",
-      "titles": {
-        "confirm-event": "Draft an event confirmation email",
-        "ai-brief": "Catch up on AI news",
-        "enterprise-agents": "Research enterprise AI agents",
-        "headphones": "Compare noise-canceling headphones",
-        "commercial-space": "Research commercial space revenue",
-        "booking-scope": "Scope an appointment tracker",
-        "support-feedback": "Organize customer feedback",
-        "team-event": "Compare team event options",
-        "museum-collections": "Compare digital museum collections",
-        "urban-cooling": "Research urban cooling measures"
-      },
       "unavailable": "The prompt could not be added. Make sure the composer is editable and try again."
-    }
+    },
+    "toolsEmpty": "Turn on tools on the Tools & skills page to select them here"
   },
   "chat.sidebar.title": "Chat",
   "chat.sidebar.newConversation": "New conversation",
@@ -3178,7 +3166,6 @@
   },
   "com_capability_center": {
     "tool": "Tools",
-    "tool_enabled_setting": "Enable tool",
     "availability_failed": "Could not save. Try again.",
     "web_search_setting": "Enable web search",
     "eyebrow": "BISHENG · Enterprise capabilities",
@@ -3230,7 +3217,13 @@
     "footer": "Configured by your organization · Selected per task · Audited execution. Orders and inventory use demo data.",
     "scenario_time": "Current time",
     "scenario_order": "Order lookup",
-    "scenario_inventory": "Inventory lookup"
+    "scenario_inventory": "Inventory lookup",
+    "allow_in_chat": "Allow in chat",
+    "default_on": "On by default",
+    "caption_tool": "Turned-on tools appear in the tools menu of the chat box, where you can select them. AI can also find and use turned-on tools that you did not select when it needs them. Web search and the code executor are used only when you select them.",
+    "caption_skill": "AI uses turned-on skills when it needs them, and uses the skills you select in the chat box first. AI does not use a skill that is turned off.",
+    "caption_all": "You can select turned-on tools and skills in the chat box. AI can also use turned-on items that you did not select when it needs them, except web search and the code executor. AI does not use items that are turned off.",
+    "migrating": "The tools and skills upgrade is not finished yet. Switches show their state from before the upgrade for now."
   },
   "com_builtin_skills": {
     "bisheng-docx": {
@@ -3269,7 +3262,6 @@
     "stopped": "Stopped"
   },
   "knowledgeAccess": {
-    "checking": "Checking knowledge space access…",
     "failed": "Could not load knowledge space permissions. Refresh the page to try again.",
     "revoked": "Access has expired for these knowledge spaces: {{names}}. Choose accessible spaces in Add context."
   },
@@ -3387,5 +3379,8 @@
     "retry": "Retry",
     "loading": "Restoring your session…"
   },
-  "com_notifications_action_request_market_import": "submitted an import request for '{{target}}' (enterprise plugin / workbench)"
+  "com_notifications_action_request_market_import": "submitted an import request for '{{target}}' (enterprise plugin / workbench)",
+  "com_skill_recommended_enabled": "\"{{0}}\" is now allowed in chat",
+  "com_skill_recommended_enable_failed": "Could not turn on this skill. Try again.",
+  "com_tools_search_tools": "Find tools"
 }

@@ -219,3 +219,15 @@ async def test_malformed_stored_preset_config_rejects_before_write(monkeypatch, 
     with pytest.raises(ValueError):
         await service.update_tool_config(11, {"config": {"api_key": "********"}})
     write.assert_not_awaited()
+
+
+@pytest.mark.parametrize("config,seconds", [({}, 1800), ({"max_runtime_s": 10}, 10)])
+def test_executor_description_uses_limit_without_exposing_config(config, seconds):
+    child = GptsTools(id=12, name="代码执行器", tool_key="bisheng_code_interpreter", desc="600 秒")
+    row = GptsToolsTypeRead(
+        id=11, name="代码执行器", is_preset=ToolPresetType.PRESET.value, extra=json.dumps(config), children=[child]
+    )
+    view = tool.tool_read_view(row, include_configuration=False)
+    assert f"最多运行 {seconds} 秒" in view.children[0].desc
+    assert view.extra == "{}"
+    assert child.desc == "600 秒"

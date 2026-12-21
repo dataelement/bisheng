@@ -1,9 +1,6 @@
-import logging
 from bisheng.core.context import BaseContextManager
 from bisheng.core.context.base import T
 from bisheng.core.external.http_client.client import AsyncHttpClient
-
-logger = logging.getLogger(__name__)
 
 
 class HttpClientManager(BaseContextManager[AsyncHttpClient]):
@@ -13,14 +10,15 @@ class HttpClientManager(BaseContextManager[AsyncHttpClient]):
     Supports lazy loading and caching
     """
 
-    name = 'http_client'
+    name = "http_client"
 
-    def __init__(self):
-        super().__init__()
+    def __init__(self, *, name: str | None = None, trust_env: bool = False):
+        super().__init__(name=name)
+        self._trust_env = trust_env
 
     async def _async_initialize(self) -> AsyncHttpClient:
         """Async Initialization HTTP Client"""
-        http_client = AsyncHttpClient()
+        http_client = AsyncHttpClient(trust_env=self._trust_env)
         await http_client.get_aiohttp_client()
         return http_client
 
@@ -37,17 +35,13 @@ class HttpClientManager(BaseContextManager[AsyncHttpClient]):
         pass
 
 
-async def get_http_client() -> AsyncHttpClient:
-    """Dapatkan HTTP Client Instance"""
+async def get_http_client(*, trust_env: bool = False) -> AsyncHttpClient:
+    """Get the cached HTTP client for the requested proxy behavior."""
     from bisheng.core.context.manager import app_context
+
+    name = "http_client_trust_env" if trust_env else HttpClientManager.name
     try:
-        return await app_context.async_get_instance(HttpClientManager.name)
+        app_context.get_context(name)
     except KeyError:
-        logger.warning(f"HttpClientManager not found in context, registering new instance.")
-        try:
-            from bisheng.common.services.config_service import settings
-            app_context.register_context(HttpClientManager())
-            return await app_context.async_get_instance(HttpClientManager.name)
-        except Exception as e:
-            logger.error(f"Failed to register HttpClientManager: {e}")
-            raise
+        app_context.register_context(HttpClientManager(name=name, trust_env=trust_env))
+    return await app_context.async_get_instance(name)

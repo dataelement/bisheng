@@ -57,3 +57,18 @@ class ModelPricingInvalidError(BaseErrorCode):
 
     Code: int = 10814
     Msg: str = "Invalid model price."
+
+
+class PrivacyRedactionUnavailableError(BaseErrorCode):
+    Code: int = 10815
+    Msg: str = "脱敏服务暂时不可用，这条消息没有发出。请稍后重试；如果持续出现，请联系管理员。"
+
+
+class PrivacyRedactionBlockedError(BaseErrorCode):
+    Code: int = 10816
+    Msg: str = "消息命中隐私拦截规则（{kinds}）。请修改后重试。"
+
+
+class PrivacyToolArgumentsError(BaseErrorCode):
+    Code: int = 10817
+    Msg: str = "工具参数无法安全还原。工具调用已停止。"

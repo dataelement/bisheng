@@ -533,7 +533,7 @@ export const useWebSocket = (helpers, { canExecute = true }: { canExecute?: bool
         }
         case ActionType.SKILL_INPUT:
           sendWsMsg(submitData.data);
-          helpers.message.createSendMsg(submitData.input);
+          helpers.message.createSendMsg(submitData.input, submitData.files || []);
           break;
         case ActionType.FORM_SUBMIT:
           sendWsMsg({

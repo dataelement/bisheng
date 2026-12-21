@@ -1,5 +1,5 @@
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, call
 
 import pytest
 
@@ -143,18 +143,20 @@ async def test_admin_settings_preserve_raw_metadata_and_check_tenant_scope(monke
         chat_default_model_id="99",
     )
     guard = AsyncMock()
-    reader = AsyncMock(return_value=(config, False, False))
+    assistant = SimpleNamespace(auto_llm=SimpleNamespace(model_id=42))
+    reader = AsyncMock(side_effect=[(config, False, False), (assistant, False, False)])
     monkeypatch.setattr(api, "_resolve_write_target", lambda user: 7)
     monkeypatch.setattr(api, "_assert_can_write_system_config", guard)
     monkeypatch.setattr(api, "_read_default_metadata", reader)
     user = SimpleNamespace(user_id=20)
     response = await api.get_workbench_settings(user)
     guard.assert_awaited_once_with(user, 7)
-    reader.assert_awaited_once_with("linsight_llm", user)
+    assert reader.await_args_list == [call("linsight_llm", user), call("assistant_llm", user)]
     payload = response["data"]["data"] if isinstance(response, dict) else response.data["data"]
     assert [row["displayName"] for row in payload["models"]] == ["Custom label", "Private"]
     assert payload["models"][0]["description"] == "Retain"
     assert payload["chat_default_model_id"] == "99"
+    assert payload["assistant_optimization_model_id"] == 42
 
 
 @pytest.mark.asyncio

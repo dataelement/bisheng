@@ -1,4 +1,4 @@
-import { Switch, Tag } from '@bisheng/ui';
+import { Switch, Tag, Tooltip } from '@bisheng/ui';
 import { Outlined } from 'bisheng-icons';
 import type { ReactNode } from 'react';
 import type { SkillRecord } from '~/components/Skills/types';
@@ -6,6 +6,7 @@ import { useLocalize } from '~/hooks';
 import { DemoTag } from '~/mock/demo/DemoTag';
 import { cn } from '~/utils';
 import { MODULE_HOME_GROUPS } from '~/components/ModuleHome';
+import { showsDefaultOn } from '~/pages/capabilities/catalog';
 
 export type SkillSort = 'recent' | 'name';
 
@@ -36,7 +37,7 @@ function SkillRow({ skill, pendingIds, onSelect, onToggle }: SkillRowProps) {
   const pending = pendingIds?.has(skill.id) ?? false;
   const localize = useLocalize();
   const personal = skill.source === 'personal' ? skill : null;
-  const switchLabel = `${localize('com_skill_center_enabled_setting')}: ${skill.displayName}`;
+  const switchLabel = `${localize('com_capability_center.allow_in_chat')}: ${skill.displayName}`;
   const from = localize(personal ? 'com_skill_center_from_me' : 'com_skill_center_from_platform');
 
   return (
@@ -54,12 +55,12 @@ function SkillRow({ skill, pendingIds, onSelect, onToggle }: SkillRowProps) {
       </span>
       <div className="pointer-events-none min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-1.5">
-          <h3 className={cn('min-w-0 truncate text-body font-medium', personal?.enabled === false ? 'text-text-3' : 'text-text-1')}>
+          <h3 className={cn('min-w-0 truncate text-body font-medium', skill.enabled ? 'text-text-1' : 'text-text-3')}>
             {skill.displayName}
           </h3>
           <DemoTag id={String(skill.id)} className="shrink-0" />
-          {personal?.enabled === false && (
-            <Tag className="shrink-0">{localize('com_skill_center_disabled_tag')}</Tag>
+          {showsDefaultOn(skill.usageMode, skill.availabilityExplicit) && (
+            <Tag size="small" className="shrink-0">{localize('com_capability_center.default_on')}</Tag>
           )}
         </div>
         <p className="mt-0.5 truncate text-caption text-text-3">
@@ -69,15 +70,17 @@ function SkillRow({ skill, pendingIds, onSelect, onToggle }: SkillRowProps) {
         </p>
       </div>
       {(
-        <Switch
-          size="small"
-          className="relative z-[1] shrink-0"
-          checked={skill.enabled}
-          loading={pending}
-          disabled={pending}
-          aria-label={switchLabel}
-          onCheckedChange={(enabled) => onToggle(skill, enabled)}
-        />
+        <Tooltip disabled={!skill.shadowed} content={localize('com_skill_center_shadowed')}>
+          <span className="relative z-[1] inline-flex shrink-0">
+            <Switch
+              size="small" checked={skill.enabled}
+              loading={pending}
+              disabled={pending || skill.shadowed}
+              aria-label={switchLabel}
+              onCheckedChange={(enabled) => onToggle(skill, enabled)}
+            />
+          </span>
+        </Tooltip>
       )}
     </li>
   );

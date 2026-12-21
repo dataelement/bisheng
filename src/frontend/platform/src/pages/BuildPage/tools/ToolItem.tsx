@@ -25,6 +25,7 @@ interface ToolApiParam {
 interface ToolChildItem {
     id: number;
     name: string;
+    is_preset?: number;
     tool_key?: string;
     description?: string;
     desc?: string;
@@ -50,6 +51,8 @@ interface ToolItemProps {
     showPricing?: boolean;
     pricingMap?: Record<string, ToolPricingItem> | null;
     onSetPrice?: ((tool: { id: number; name: string; tool_key?: string }) => void) | null;
+    /** Rendered beside the row header, outside the expand button (tool page only). */
+    headerAction?: React.ReactNode;
 }
 
 export default function ToolItem({
@@ -62,6 +65,7 @@ export default function ToolItem({
     showPricing = false,
     pricingMap = null,
     onSetPrice = null,
+    headerAction = null,
 }: ToolItemProps) {
     const { t } = useTranslation('tool');
     const sortData = useMemo(() => {
@@ -71,10 +75,12 @@ export default function ToolItem({
         }
         return [];
     }, [data.children]);
+    // Smoke scripts address a group by its first tool_key: labels are translated or renamed.
+    const groupKey = sortData[0]?.tool_key ?? String(data.id);
 
     return <AccordionItem key={data.id} value={data.id} className="data-[state=open]:border-2 data-[state=open]:border-primary/20 data-[state=open]:rounded-md">
-        <div className="flex items-start">
-            <AccordionTrigger className="min-w-0 flex-1">
+        <div className="flex items-center gap-4 pr-4">
+            <AccordionTrigger data-testid={`tool-group-${groupKey}`} className="min-w-0 flex-1">
                 <div className="flex flex-1 w-full gap-2 text-start relative pr-4 min-w-0">
                     <TitleIconBg className="w-8 h-8 min-w-8" id={data.id} ><Outlined.Hammer size={20} className="text-white" /></TitleIconBg>
                     <div className="flex-1 min-w-0">
@@ -89,6 +95,7 @@ export default function ToolItem({
                 </div>
             </AccordionTrigger>
             {rowMenu}
+            {headerAction && <div className="w-[128px] shrink-0">{headerAction}</div>}
         </div>
         <AccordionContent className="">
             <div className="px-6 pb-4 space-y-2">
@@ -101,6 +108,7 @@ export default function ToolItem({
                     return (
                         <div
                             key={api.name}
+                            data-testid={`tool-item-${api.tool_key ?? api.id}`}
                             className="flex flex-col gap-3 rounded-lg bg-muted/40 px-4 py-3 transition-colors hover:bg-muted/60 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
                         >
                             <div className="min-w-0 flex-1">
@@ -188,7 +196,7 @@ export default function ToolItem({
                                     {select && (
                                         select.some(_ => _.id === api.id)
                                             ? <Button size="small" disabled>{t("build.added", { ns: 'bs' })}</Button>
-                                            : <Button size="small" onClick={() => onSelect(api)}>{t("build.add", { ns: 'bs' })}</Button>
+                                            : <Button size="small" data-testid={`tool-item-add-${api.tool_key ?? api.id}`} onClick={() => onSelect(api)}>{t("build.add", { ns: 'bs' })}</Button>
                                     )}
                                 </div>
                             )}

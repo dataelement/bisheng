@@ -1,0 +1,47 @@
+{
+  "date": "2026-12-14",
+  "source_sha256": {
+    "unification_history_empty_root.py": "9d74e84ae7641420dcd92d2456417a860a421d3203fc5fbb335dc1dc9c8be024",
+    "unification_conversion_repository.py": "4f6aa4dc05538f794a916f97b96f4f6028c343b097f5d44cec0e52ae41867dc4"
+  },
+  "checks": {
+    "empty_root_candidates": {
+      "query_sha256": "3833b16ca60a7de480f7f6bae147a1721b7c1b71a6268737f4ee2178fbe820d7",
+      "before": {
+        "passed": false,
+        "error_code": 1267
+      },
+      "after": {
+        "explain_passed": true,
+        "select_passed": true,
+        "row_count": 0
+      }
+    },
+    "tag_relation_guard": {
+      "query_sha256": "cbb44b7433528667a7ca97781d96858d77587b3c61f84bb87ae03568e1cb0ccd",
+      "before": {
+        "passed": false,
+        "error_code": 1267
+      },
+      "after": {
+        "explain_passed": true,
+        "select_passed": true,
+        "row_count": 0
+      }
+    }
+  },
+  "database_mutations": false,
+  "service_source_modified": false,
+  "database": {
+    "version": "8.0.43",
+    "server_collation": "utf8mb4_unicode_ci",
+    "database_collation": "utf8mb4_unicode_ci",
+    "connection_collation": "utf8mb4_0900_ai_ci",
+    "cast_collation": "utf8mb4_0900_ai_ci"
+  },
+  "dm_compile": {
+    "passed": true,
+    "sql": "CAST(id AS VARCHAR2)",
+    "database_execution": false
+  }
+}

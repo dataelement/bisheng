@@ -17,7 +17,7 @@ function getKnowledgeUploadSizeLimitMB(file: File, appConfig: { uploadFileMaxSiz
     const ext = file.name.split('.').pop()?.toLowerCase();
     return ext && MEDIA_FILE_EXTENSIONS.has(ext)
         ? (appConfig.uploadMediaMaxSize ?? 1024)
-        : (appConfig.uploadFileMaxSize ?? 50);
+        : (appConfig.uploadFileMaxSize ?? 200);
 }
 
 export interface Progress {

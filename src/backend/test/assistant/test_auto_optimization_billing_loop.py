@@ -96,7 +96,10 @@ async def optimization(monkeypatch):
     )
     monkeypatch.setattr(CurrentIdentityRecords, "get", identity)
     monkeypatch.setattr(CurrentIdentityRecords, "get_model_administrator", identity)
-    monkeypatch.setattr(module.LLMService, "get_dsh_model_catalog_snapshots", AsyncMock(return_value={933: object()}))
+    monkeypatch.setattr(
+        "bisheng.llm.domain.services.LLMService.get_dsh_model_catalog_snapshots",
+        AsyncMock(return_value={933: object()}),
+    )
     policy = SimpleNamespace(allowed_model_ids=(933,), monthly_token_limit=1000, version=1, quota_epoch=1)
     monkeypatch.setattr(
         runtime,

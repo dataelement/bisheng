@@ -166,6 +166,15 @@ class OperationExecutor:
                 raise ExecutorError("prepared_delivery_invalid")
             return delivery
         self.report(operation, "preparing")
+        profile = current.get("payload", operation["payload"]).get("profile") or {}
+        if profile:
+            operation["payload"]["profile"] = profile
+            if current.get("payload", {}).get("profile_images_resolved"):
+                operation["payload"]["profile_images_resolved"] = True
+        if profile and any(not profile.get(role + "_image_id") for role in ("runtime", "preparer")):
+            resolved = self.runtime.resolve_profile(operation)
+            self.report(operation, "preparing", detail={"resolved_profile": resolved})
+            operation["payload"].update(profile=resolved, profile_images_resolved=True)
         delivery = self.runtime.prepare(operation)
         if not isinstance(delivery, dict) or not delivery:
             raise ExecutorError("prepared_delivery_invalid")

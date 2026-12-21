@@ -43,8 +43,8 @@ export function CapabilityDetail({ item, onClose, availability, availabilityErro
           <Button size="medium" loading={busy} disabled={availability?.checked === false || availability?.busy} onClick={handleRun} icon={<Play className="size-4" />}>{t('run')}</Button>
         </section> : null}
         {availability && <div className="flex items-center justify-between gap-4">
-          <label htmlFor="capability-availability" className="text-body-sm text-text-1">{t('tool_enabled_setting')}</label>
-          <Switch id="capability-availability" checked={availability.checked} loading={availability.busy} disabled={availability.busy} onCheckedChange={availability.onChange} aria-label={t('tool_enabled_setting')} />
+          <label htmlFor="capability-availability" className="text-body-sm text-text-1">{t('allow_in_chat')}</label>
+          <Switch id="capability-availability" checked={availability.checked} loading={availability.busy} disabled={availability.busy} onCheckedChange={availability.onChange} aria-label={t('allow_in_chat')} />
         </div>}
         {availabilityError && <p role="alert" className="text-body-sm text-danger">{availabilityError}</p>}
         {error && <p role="alert" className="text-body-sm text-danger">{error}</p>}

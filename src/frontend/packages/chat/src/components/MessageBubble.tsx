@@ -42,6 +42,7 @@ export interface MessageBubbleProps {
   reasoning?: ReactNode;
   children?: ReactNode;
   attachments?: ReactNode;
+  attachmentsFirst?: boolean;
   footer?: ReactNode;
   status?: ReactNode;
   pending?: boolean;
@@ -49,7 +50,7 @@ export interface MessageBubbleProps {
   hideBody?: boolean;
 }
 /** Host actions/resources are slots; one shared message layout owns both apps. */
-export function MessageBubble({ title, logo, sender, selection, reasoning, children, attachments, footer, status, pending, contentRef, hideBody }: MessageBubbleProps) {
+export function MessageBubble({ title, logo, sender, selection, reasoning, children, attachments, attachmentsFirst, footer, status, pending, contentRef, hideBody }: MessageBubbleProps) {
   const renderIndicator = useLoadingIndicatorRenderer();
   return <div className="bisheng-message flex w-full py-2 items-start gap-2">
     {selection}
@@ -63,8 +64,9 @@ export function MessageBubble({ title, logo, sender, selection, reasoning, child
             <div className="min-w-0">
               {title && <p className="select-none font-semibold text-base mb-1">{title}</p>}
               <div ref={contentRef}>
+                {attachmentsFirst && attachments}
                 {children}
-                {attachments}
+                {!attachmentsFirst && attachments}
                 {pending && (renderIndicator ? <span aria-hidden className="inline-flex">{renderIndicator({ className: 'size-6' })}</span>
                   : <Outlined.Loading size={24} className="animate-spin text-primary" />)}
               </div>

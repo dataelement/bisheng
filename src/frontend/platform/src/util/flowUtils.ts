@@ -2,6 +2,7 @@
 import { getAssistantModelConfig, getLlmDefaultModel } from "@/controllers/API/finetune";
 import { copyReportTemplate } from "@/controllers/API/workflow";
 import { Node } from "@xyflow/react";
+import { ensureAssistantRuntimeParameters } from '@/util/workflowAssistant';
 import i18next from "i18next";
 import { cloneDeep } from "lodash-es";
 import { useEffect, useRef, useState } from "react";
@@ -24,6 +25,7 @@ export function autoNodeName(nodes: Node[], name: string): string {
 
 // 在节点初始化时，将node中的模板变量替换为界面中对应的变量key
 export function initNode(node, nds, t) {
+    ensureAssistantRuntimeParameters(node);
     const { id } = node;
     if (node.type === "tool") {
         if (node.is_preset) {
@@ -183,8 +185,11 @@ export function isVarInFlow(nodeId, nodes, varName, varNameCn) {
                     const questionId = varName.split('#')[1]
                     const quwstionStr = varNameCn?.split('/')[1] || ''
                     return param.value.some(item => item.key === questionId && item.value === quwstionStr) // id and name 必须一致
+                } else if (node.data.type === 'agent' && param.key === 'output' && Array.isArray(param.value) && !param.value.length) {
+                    return [`${node.id}.output`, `${node.id}.output_deliverables`].includes(varName);
                 } else if ((param.type === 'var' && Array.isArray(param.value) && param.value.length) || param.type === 'code_output') {
-                    return param.value.some(item => `${node.id}.${item.key}` === varName)
+                    return param.value.some(item => `${node.id}.${item.key}` === varName ||
+                        (node.data.type === 'agent' && param.key === 'output' && `${node.id}.${item.key}_deliverables` === varName))
                 } else if (param.tab && param.tab !== node.data.tab.value) {
                     return false
                 } else if (param.type === 'form') {

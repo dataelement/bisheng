@@ -528,10 +528,16 @@ def test_platform_credit_rejection_is_its_own_label_and_fails_fast():
 def test_task_mode_wrapper_unwraps_to_credit_exhausted():
     """task_exec raises TaskExecutionError(...) from the rejection; the card must not read 'unknown'."""
     from bisheng.common.errcode.dsh import DshMonthlyTokenLimitExceededError
+    from bisheng.dsh.infrastructure.quota_redis import QuotaRejected
 
     try:
         try:
-            raise DshMonthlyTokenLimitExceededError()
+            # The DSH admission chains the rejection to its internal cause
+            # (116 test, 2026-12-08: the card read "unknown" because of it).
+            try:
+                raise QuotaRejected("quota_exceeded")
+            except QuotaRejected as cause:
+                raise DshMonthlyTokenLimitExceededError() from cause
         except Exception as e:
             raise RuntimeError("Agent task execution failed: model=deepseek-v4-pro: Monthly token limit reached") from e
     except RuntimeError as wrapper:

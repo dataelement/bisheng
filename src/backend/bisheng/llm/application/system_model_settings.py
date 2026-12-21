@@ -40,6 +40,14 @@ def diagnose_model_reference(reference, model, server, *, tenant_id, shared_serv
 async def read_system_model_settings(login_user):
     tenant = current_model_default_tenant()
     await ModelDefaultApplication._authorize(login_user, tenant)
+    result = await diagnose_system_model_settings(login_user)
+    await ModelDefaultApplication._authorize(login_user, current_model_default_tenant(tenant))
+    return result
+
+
+async def diagnose_system_model_settings(login_user=None):
+    """The repair diagnostics without the admin check; the system self-check reads them as no user (F001)."""
+    tenant = current_model_default_tenant()
     runtime = get_model_default_read_runtime()
     sections = []
     async with get_async_db_session() as session:
@@ -63,7 +71,6 @@ async def read_system_model_settings(login_user):
         if tenant != ROOT_TENANT_ID and model_ids
         else frozenset()
     )
-    await ModelDefaultApplication._authorize(login_user, current_model_default_tenant(tenant))
     result = {
         "tenant_id": tenant,
         "sections": [

@@ -23,8 +23,6 @@ from bisheng.core.database import get_async_db_session
 from bisheng.resource_reference.application.contracts import SourceType
 from bisheng.resource_reference.application.source_contracts import SourceReadRequest
 
-_DEFAULT_HEALTH = {"path": "/", "interval": 10, "timeout": 3, "retries": 3, "start_period": 20}
-
 
 def preview_entry_path(session_id):
     return f"/apps/preview/{session_id}"
@@ -159,7 +157,6 @@ class PreviewInstanceService:
         manifest = version.manifest if isinstance(version.manifest, dict) else {}
         injections = version.injections if isinstance(version.injections, dict) else {}
         env = injections.get("env") if isinstance(injections.get("env"), dict) else {}
-        health = manifest.get("health") if isinstance(manifest.get("health"), dict) else {}
         return {
             "session_id": row.session_id,
             "app_id": app.id,
@@ -178,7 +175,6 @@ class PreviewInstanceService:
             # the platform has no timer of its own (see the module docstring).
             "expires_at": int(row.expires_at.replace(tzinfo=UTC).timestamp()),
             "env": {str(key): str(value) for key, value in env.items()},
-            "health": {**_DEFAULT_HEALTH, **health},
             "platform_api_base": settings.app_runtime.entry_base_url or "",
             # The app rebuilds absolute URLs from this, and under a preview it
             # is not ``/apps/{slug}``: the same source has to work at both entry

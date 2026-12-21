@@ -1,0 +1,52 @@
+{
+  "backend_source_commit": "fa005c33220542cea3d418a1184ceb9999b6da9c",
+  "frontend_source_commit": "3b02efc1c44d39aae4f19ee35612b957432d7122",
+  "platform_artifact_source_commit": "a36a6dd4146ff18ebaa802b27dbc94279e7e6535",
+  "backend_roles": {
+    "bisheng-zgq-f025-backend": {
+      "image_id": "sha256:9f91c7929ec1c46d8547c374589c21b2c31e99c573668ccb15db25ac0e84b829",
+      "running": true,
+      "sandbox_network_connected": true
+    },
+    "bisheng-zgq-f025-backend-worker": {
+      "image_id": "sha256:9f91c7929ec1c46d8547c374589c21b2c31e99c573668ccb15db25ac0e84b829",
+      "running": true,
+      "sandbox_network_connected": true
+    },
+    "bisheng-zgq-assistant-peer-a": {
+      "image_id": "sha256:9f91c7929ec1c46d8547c374589c21b2c31e99c573668ccb15db25ac0e84b829",
+      "running": true,
+      "sandbox_network_connected": true
+    },
+    "bisheng-zgq-assistant-peer-b": {
+      "image_id": "sha256:9f91c7929ec1c46d8547c374589c21b2c31e99c573668ccb15db25ac0e84b829",
+      "running": true,
+      "sandbox_network_connected": true
+    }
+  },
+  "frontend_image_id": "sha256:403f9dbde875936c5344b6f122c60c72e607cc30448b620955d86c0e829eb245",
+  "frontend_tree_sha256": {
+    "platform": "a6a3129ddc8711559d34d5ef617379ce92462952303192cde1234959f8e8459b",
+    "client": "6948899e5fd9f6f4e136a162194728d47a254b3e109b8a4eb5d1d17d0f84d5a4"
+  },
+  "api_health_http": {
+    "7861": 200,
+    "7862": 200,
+    "7863": 200
+  },
+  "frontend_http": {
+    "/": 200,
+    "/workspace/": 200,
+    "/api/v1/env": 200
+  },
+  "celery_worker_process_verified": true,
+  "canonical_compose_images_current": true,
+  "temporary_ui_container_removed": true,
+  "temporary_stub_container_absent": true,
+  "owner_token_absent": true,
+  "history_data_symlink_preserved": true,
+  "root_free_bytes": 155605409792,
+  "data_free_bytes": 419201646592,
+  "ui_owner_and_consumer_sessions_revoked_http": 401,
+  "temporary_ui_forward_cancel_exit_code": 0
+}

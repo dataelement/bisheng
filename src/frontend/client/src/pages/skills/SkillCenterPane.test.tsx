@@ -23,6 +23,7 @@ jest.mock('~/components/Skills/SkillUploadDialog', () => ({ SkillUploadDialog: (
 jest.mock('~/components/ActionMenu', () => ({}));
 jest.mock('~/components/ui/DropdownMenu', () => ({}));
 jest.mock('@bisheng/ui', () => ({
+  Tooltip: ({ children }: { children: ReactNode }) => <>{children}</>,
   Button: ({ children, onClick }: { children: ReactNode; onClick: () => void }) => <button onClick={onClick}>{children}</button>,
   Switch: ({ checked, onCheckedChange, 'aria-label': label }: { checked: boolean; onCheckedChange: (value: boolean) => void; 'aria-label': string }) =>
     <button role="switch" aria-checked={checked} aria-label={label} onClick={() => onCheckedChange(!checked)} />,
@@ -89,6 +90,33 @@ test('the open detail follows language changes and the toggle uses the resource 
   expect(client.getQueryData(['skill-center', JSON.stringify([2, '12'])])).toMatchObject({
     enterprise: expect.arrayContaining([expect.objectContaining({ name: key, builtinKey: key })]),
   });
+  page.unmount();
+  client.clear();
+});
+
+test('skill row and detail switches share one label; "On by default" shows only before the user acts (AC-17, AC-19)', async () => {
+  const rows = [
+    { ...records[0], usage_mode: 'default', availability_explicit: false },
+    { ...records[1], usage_mode: 'default', availability_explicit: true, enabled: false },
+  ];
+  jest.mocked(request.get).mockImplementation(async url => url.endsWith('current-tenant')
+    ? { status_code: 200, data: { leaf_tenant_id: 2 } }
+    : url.endsWith('/center')
+      ? { status_code: 200, data: { personal: [], enterprise: rows, personal_count: 0, enterprise_count: rows.length } }
+      : { status_code: 200, data: { ...records[0], files: [], preview: '', bundle_missing: false } });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, cacheTime: 0 } } });
+  const page = render(<Page client={client} />);
+  const label = i18n.t('com_capability_center.allow_in_chat');
+  const docx = resources.en.translation.com_builtin_skills['bisheng-docx'].name;
+  const pptx = resources.en.translation.com_builtin_skills['bisheng-pptx'].name;
+  expect(await screen.findByRole('switch', { name: `${label}: ${docx}` })).toBeInTheDocument();
+  expect(screen.getByRole('switch', { name: `${label}: ${pptx}` })).toHaveAttribute('aria-checked', 'false');
+  expect(screen.getAllByText(i18n.t('com_capability_center.default_on'))).toHaveLength(1);
+  expect(screen.getByRole('heading', { level: 3, name: pptx })).toHaveClass('text-text-3');
+  fireEvent.click(screen.getByRole('button', { name: `${i18n.t('com_skill_center_details')}: ${docx}` }));
+  const detail = within(screen.getByRole('dialog'));
+  expect(detail.getByRole('switch', { name: label })).toBeInTheDocument();
+  expect(detail.getByText(label)).toBeInTheDocument();
   page.unmount();
   client.clear();
 });

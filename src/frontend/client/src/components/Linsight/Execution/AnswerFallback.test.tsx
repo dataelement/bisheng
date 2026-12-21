@@ -2,9 +2,8 @@ import { render } from '@testing-library/react';
 import { AnswerFallback } from './AnswerFallback';
 
 const markdownProps: Array<{ content: string; citations?: unknown }> = [];
-jest.mock('~/components/Chat/Messages/Content/Markdown', () => ({
-    __esModule: true,
-    default: (props: { content: string; citations?: unknown }) => {
+jest.mock('~/pages/appChat/components/ClientChatMarkdown', () => ({
+    ClientChatMarkdown: (props: { content: string; citations?: unknown }) => {
         markdownProps.push(props);
         return <div data-testid="markdown">{props.content}</div>;
     },

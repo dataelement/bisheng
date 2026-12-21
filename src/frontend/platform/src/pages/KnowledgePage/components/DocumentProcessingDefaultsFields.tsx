@@ -94,7 +94,10 @@ export function DocumentProcessingDefaultsFields({
       <div className="space-y-4">
         <h3 className="text-base font-medium">{t("docAnalysisStrategy")}</h3>
         <div className="space-y-4 rounded-lg border border-border-base p-4">
-          <p className="text-sm text-text-3">{t("pdfOptionsHint")}</p>
+          {/* The hint claims a PDF was detected, so only a known PDF file may show it. */}
+          {fileSuffix === "pdf" && (
+            <p className="text-sm text-text-3">{t("pdfOptionsHint")}</p>
+          )}
           <div className="flex flex-wrap gap-x-8 gap-y-3">
             {flags.map(([key, label]) => (
               <div key={key} className="flex items-center gap-2">

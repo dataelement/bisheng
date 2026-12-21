@@ -3,7 +3,7 @@
 qwen3.5 & co. inline ``<think>...</think>`` into the title-model response (or
 spend the whole budget on reasoning, leaving an empty answer). The title must
 be cleaned + clamped, and empty results must fall back to the user's question
-rather than getting stuck on the "New Chat" placeholder.
+rather than leaving the session unnamed.
 """
 
 from __future__ import annotations
@@ -121,6 +121,7 @@ class TestTaskTitleCancellation:
         with (
             patch.object(LinsightWorkbenchImpl, "_get_llm", new=AsyncMock(return_value=(fake_llm, None))),
             patch.object(LinsightWorkbenchImpl, "_generate_title_prompt", new=AsyncMock(return_value=[])),
+            patch.object(MessageSessionDao, "get_one", return_value=SimpleNamespace(tenant_id=3)),
             patch.object(MessageSessionDao, "update_session_name_sync") as sync_upd,
             patch.object(LinsightWorkbenchImpl, "_update_session_title", new=AsyncMock()) as async_upd,
         ):
@@ -131,7 +132,7 @@ class TestTaskTitleCancellation:
 
         # Written, and written SYNCHRONOUSLY: awaiting inside a cancelled coroutine
         # re-raises at the first suspension point, so the async path would be lost.
-        sync_upd.assert_called_once_with("c1", "卢旺达变压器参数抽取")
+        sync_upd.assert_called_once_with("c1", "卢旺达变压器参数抽取", only_if_default=True, tenant_id=3)
         async_upd.assert_not_awaited()
 
     async def test_cancellation_still_propagates(self):
@@ -142,7 +143,7 @@ class TestTaskTitleCancellation:
         with (
             patch.object(LinsightWorkbenchImpl, "_get_llm", new=AsyncMock(return_value=(fake_llm, None))),
             patch.object(LinsightWorkbenchImpl, "_generate_title_prompt", new=AsyncMock(return_value=[])),
-            patch.object(MessageSessionDao, "update_session_name_sync"),
+            patch.object(MessageSessionDao, "get_one", return_value=None),
         ):
             with pytest.raises(asyncio.CancelledError):
                 await LinsightWorkbenchImpl.task_title_generate(question="q", chat_id="c1", login_user=login_user)
@@ -153,6 +154,7 @@ class TestTaskTitleCancellation:
         with (
             patch.object(LinsightWorkbenchImpl, "_get_llm", new=AsyncMock(return_value=(fake_llm, None))),
             patch.object(LinsightWorkbenchImpl, "_generate_title_prompt", new=AsyncMock(return_value=[])),
+            patch.object(MessageSessionDao, "get_one", return_value=SimpleNamespace(tenant_id=3)),
             patch.object(MessageSessionDao, "update_session_name_sync", side_effect=RuntimeError("db down")),
         ):
             with pytest.raises(GeneratorExit):

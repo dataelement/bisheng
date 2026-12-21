@@ -11,6 +11,7 @@ from bisheng.common.errcode.sandbox import (
     SandboxCodeNodeOutputError,
     SandboxCodeNodeOutputTooLargeError,
 )
+from bisheng_langchain.gpts.tools.code_interpreter.runtime_limit import runtime_limit
 
 # UTF-8 bytes of the result JSON. The local isolation output window keeps the
 # first 4 MiB of stdout plus the last 512 KiB, so one such line always survives.
@@ -328,6 +329,7 @@ class SandboxCodeParser(CodeParser):
             # that would copy-in /app (backend sources) as if it were a workspace.
             return fn(code=wrapper, lang="python", work_dir=None)
         extra = load_code_interpreter_extra()
+        timeout = runtime_limit(extra)
         kind = extra.get("type") or "local"
         config = extra.get("config") if isinstance(extra.get("config"), dict) else {}
         backend = dict(config.get(kind) or {}) if isinstance(config, dict) else {}
@@ -340,12 +342,13 @@ class SandboxCodeParser(CodeParser):
             backend["keep_sandbox"] = False
         from bisheng_langchain.gpts.tools.code_interpreter.factory import build_code_executor
 
+        backend["max_runtime_s"] = timeout
         executor = build_code_executor(kind, minio={}, **backend)
         try:
             if kind == "local":
                 # work_dir=None writes into the shared extensions/ directory.
                 with tempfile.TemporaryDirectory() as work_dir:
-                    return executor.execute_code(code=wrapper, lang="python", work_dir=work_dir)
-            return executor.execute_code(code=wrapper, lang="python", work_dir=None)
+                    return executor.execute_code(code=wrapper, lang="python", work_dir=work_dir, timeout=timeout)
+            return executor.execute_code(code=wrapper, lang="python", work_dir=None, timeout=timeout)
         finally:
             executor.close()

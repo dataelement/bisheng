@@ -1,0 +1,13 @@
+{
+  "id": "c9fa1583986547319b48797dbe39c2ef",
+  "name": "e2e-assistant-quality-20261214-Q01",
+  "prompt": "Follow the user instructions. Use the configured business tool when asked. Return only the requested result format.",
+  "model_name": "3",
+  "temperature": 0.0,
+  "max_token": 32000,
+  "memory_enabled": false,
+  "knowledge_auth": false,
+  "tool_ids": [
+    47
+  ]
+}

@@ -18,6 +18,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 vi.mock("@/controllers/API/tools", () => ({
   getToolsApi: vi.fn(),
   getToolEditDetailApi: vi.fn(),
+  getUsageModesMigratingApi: vi.fn(async () => false),
+  setToolUsageModeApi: vi.fn(),
 }))
 
 vi.mock("@/controllers/API/permission", () => ({

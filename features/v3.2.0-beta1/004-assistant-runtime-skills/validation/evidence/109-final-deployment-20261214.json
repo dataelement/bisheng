@@ -1,0 +1,123 @@
+{
+  "verified_at_utc": "2026-12-14T04:57:19.101177+00:00",
+  "backend_source_commit": "5ee34f43626061afcd5f020d7eebedd4fc359109",
+  "sandbox_source_commit": "7d14bb79e3b254d89dc06220201bf9d357785631",
+  "schema_revision": "f002_session_version_tag_filters",
+  "backup_sha256": "ab7f005d3e079c9439466988c4549e24b976d270a454a3a8ce36cf8fe7540570",
+  "services": [
+    {
+      "role": "acceptance_sandbox",
+      "container": "bisheng-zgq-assistant-sandbox",
+      "image_name": "local/bisheng-assistant-sandbox:7d14bb79e3",
+      "image_id": "sha256:b53d4064d4133a3ac4032b9a6bdeea0fc9a91f0f66abb547b552dade6ce60ef3",
+      "state": "running",
+      "health": null,
+      "data_mounts": [
+        {
+          "source": "/opt/server/bisheng-zgq/deploy-records/assistant-320beta1-20261214-5ee34f4362/sandbox-sessions",
+          "target": "/s"
+        }
+      ],
+      "host_ports": []
+    },
+    {
+      "role": "backend_acceptance_a",
+      "container": "bisheng-zgq-assistant-peer-a",
+      "image_name": "local/bisheng-assistant-backend:5ee34f4362",
+      "image_id": "sha256:c48d84e0b452d83cddce89badb948b8fce96a54dd59688b9a89c17f6ad0bd331",
+      "state": "running",
+      "health": "healthy",
+      "data_mounts": [
+        {
+          "source": "/opt/server/bisheng-zgq/deploy-records/assistant-320beta1-20261214-5ee34f4362/node-a-data",
+          "target": "/app/data"
+        }
+      ],
+      "host_ports": null
+    },
+    {
+      "role": "backend_acceptance_b",
+      "container": "bisheng-zgq-assistant-peer-b",
+      "image_name": "local/bisheng-assistant-backend:5ee34f4362",
+      "image_id": "sha256:c48d84e0b452d83cddce89badb948b8fce96a54dd59688b9a89c17f6ad0bd331",
+      "state": "running",
+      "health": "healthy",
+      "data_mounts": [
+        {
+          "source": "/opt/server/bisheng-zgq/deploy-records/assistant-320beta1-20261214-5ee34f4362/node-b-data",
+          "target": "/app/data"
+        }
+      ],
+      "host_ports": null
+    },
+    {
+      "role": "backend_worker",
+      "container": "bisheng-zgq-f025-backend-worker",
+      "image_name": "local/bisheng-assistant-backend:5ee34f4362",
+      "image_id": "sha256:c48d84e0b452d83cddce89badb948b8fce96a54dd59688b9a89c17f6ad0bd331",
+      "state": "running",
+      "health": null,
+      "data_mounts": [
+        {
+          "source": "/opt/server/bisheng-zgq/deployment/f025/data/bisheng",
+          "target": "/app/data"
+        }
+      ],
+      "host_ports": null
+    },
+    {
+      "role": "frontend",
+      "container": "bisheng-zgq-f025-frontend",
+      "image_name": "local/bisheng-assistant-frontend:f8b43f7948",
+      "image_id": "sha256:f74e47d3f2fb0ff00d1fa37e9158955d1599726e6ccdf990026f5f603f80845b",
+      "state": "running",
+      "health": null,
+      "data_mounts": [],
+      "host_ports": null
+    },
+    {
+      "role": "backend",
+      "container": "bisheng-zgq-f025-backend",
+      "image_name": "local/bisheng-assistant-backend:5ee34f4362",
+      "image_id": "sha256:c48d84e0b452d83cddce89badb948b8fce96a54dd59688b9a89c17f6ad0bd331",
+      "state": "running",
+      "health": "healthy",
+      "data_mounts": [
+        {
+          "source": "/opt/server/bisheng-zgq/deployment/f025/data/bisheng",
+          "target": "/app/data"
+        }
+      ],
+      "host_ports": null
+    }
+  ],
+  "http_checks": [
+    {
+      "port": 7861,
+      "path": "/health",
+      "status": 200
+    },
+    {
+      "port": 7862,
+      "path": "/health",
+      "status": 200
+    },
+    {
+      "port": 7863,
+      "path": "/health",
+      "status": 200
+    },
+    {
+      "port": 3002,
+      "path": "/",
+      "status": 200
+    },
+    {
+      "port": 3002,
+      "path": "/workspace/",
+      "status": 200
+    }
+  ],
+  "disk_available_bytes": 31395672064,
+  "temporary_remote_test_token_deleted": true
+}

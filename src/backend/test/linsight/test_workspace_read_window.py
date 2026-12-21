@@ -80,7 +80,7 @@ def test_blank_file_has_no_window(tmp_path):
 
 def test_char_paged_file_keeps_its_own_notice_and_no_line_window(tmp_path):
     one_line = "x" * (_CHAR_PAGE_MIN_CHARS + 5000)
-    result = _backend(tmp_path, {"large_tool_results/a": one_line}).read("/large_tool_results/a", offset=1, limit=1)
+    result = _backend(tmp_path, {"scratch/a": one_line}).read("/scratch/a", offset=1, limit=1)
     assert "paginated by CHARACTER" in result.file_data["content"]
     assert result.start_line is None and result.total_lines is None
 

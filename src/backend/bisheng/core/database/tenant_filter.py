@@ -57,6 +57,7 @@ _TENANT_AWARE_MODEL_MODULES = (
     # severs an indirect import edge.
     "bisheng.database.models.flow",
     "bisheng.database.models.assistant",
+    "bisheng.assistant.domain.models.runtime",
     "bisheng.database.models.role",
     "bisheng.database.models.group",
     "bisheng.database.models.audit_log",

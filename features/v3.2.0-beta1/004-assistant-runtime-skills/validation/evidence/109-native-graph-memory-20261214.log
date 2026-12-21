@@ -1,0 +1,215 @@
+.............................................................            [100%]
+=============================== warnings summary ===============================
+bisheng/core/ai/__init__.py:2
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/core/ai/__init__.py:2: DeprecationWarning: `langchain-community` is being sunset and is no longer actively maintained. See https://github.com/langchain-ai/langchain-community/issues/674 for details and migration guidance toward standalone integration packages.
+    from langchain_community.chat_models import ChatTongyi, ChatZhipuAI, MoonshotChat
+
+.venv/lib/python3.11/site-packages/jieba/_compat.py:18
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/.venv/lib/python3.11/site-packages/jieba/_compat.py:18: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+    import pkg_resources
+
+<frozen importlib._bootstrap>:241
+<frozen importlib._bootstrap>:241
+  <frozen importlib._bootstrap>:241: DeprecationWarning: builtin type SwigPyPacked has no __module__ attribute
+
+<frozen importlib._bootstrap>:241
+<frozen importlib._bootstrap>:241
+  <frozen importlib._bootstrap>:241: DeprecationWarning: builtin type SwigPyObject has no __module__ attribute
+
+<frozen importlib._bootstrap>:241
+  <frozen importlib._bootstrap>:241: DeprecationWarning: builtin type swigvarlink has no __module__ attribute
+
+test/assistant/test_runtime_service.py: 6 warnings
+test/assistant/test_memory_turn.py: 44 warnings
+test/assistant/test_memory_redaction.py: 16 warnings
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/assistant/domain/repositories/runtime_repository.py:133: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    await session.execute(
+
+test/assistant/test_runtime_service.py::test_formal_turns_restore_and_replace_one_stable_deliverable
+test/assistant/test_runtime_service.py::test_formal_turns_restore_and_replace_one_stable_deliverable
+test/assistant/test_runtime_service.py::test_formal_turns_restore_and_replace_one_stable_deliverable
+test/assistant/test_runtime_service.py::test_formal_turns_restore_and_replace_one_stable_deliverable
+test/assistant/test_runtime_service.py::test_formal_turns_restore_and_replace_one_stable_deliverable
+test/assistant/test_runtime_service.py::test_provider_failure_releases_lease_without_publishing
+test/assistant/test_runtime_service.py::test_provider_failure_releases_lease_without_publishing
+test/assistant/test_runtime_service.py::test_provider_failure_releases_lease_without_publishing
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/assistant/domain/repositories/runtime_repository.py:88: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    await session.execute(
+
+test/assistant/test_runtime_service.py: 25 warnings
+test/assistant/test_memory_turn.py: 220 warnings
+test/assistant/test_memory_redaction.py: 80 warnings
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/assistant/domain/repositories/runtime_repository.py:81: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    return (await session.execute(query)).scalar_one_or_none()
+
+test/assistant/test_runtime_service.py: 6 warnings
+test/assistant/test_memory_turn.py: 44 warnings
+test/assistant/test_memory_redaction.py: 16 warnings
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/assistant/domain/repositories/runtime_repository.py:210: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    result = await session.execute(apply_strict_tenant_filter(query, AssistantWorkspace.tenant_id))
+
+test/assistant/test_runtime_service.py: 6 warnings
+test/assistant/test_memory_turn.py: 44 warnings
+test/assistant/test_memory_redaction.py: 16 warnings
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/assistant/domain/repositories/runtime_repository.py:241: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    await session.execute(
+
+test/assistant/test_runtime_service.py::test_formal_turns_restore_and_replace_one_stable_deliverable
+test/assistant/test_runtime_service.py::test_formal_turns_restore_and_replace_one_stable_deliverable
+test/assistant/test_runtime_service.py::test_ephemeral_call_closes_and_never_delivers_a_file
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/assistant/domain/repositories/runtime_repository.py:274: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    await session.execute(
+
+test/assistant/test_runtime_service.py::test_cancelled_ephemeral_call_still_closes
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/test/assistant/test_runtime_service.py:115: DeprecationWarning:
+          🚨 You probably want to use `session.exec()` instead of `session.execute()`.
+
+          This is the original SQLAlchemy `session.execute()` method that returns objects
+          of type `Row`, and that you have to call `scalars()` to get the model objects.
+
+          For example:
+
+          ```Python
+          heroes = await session.execute(select(Hero)).scalars().all()
+          ```
+
+          instead you could use `exec()`:
+
+          ```Python
+          heroes = await session.exec(select(Hero)).all()
+          ```
+
+    rows = (await session.execute(select(AssistantWorkspace))).scalars().all()
+
+test/assistant/test_memory_redaction.py: 20 warnings
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/api/v1/callback.py:459: PydanticDeprecatedSince20: The `dict` method is deprecated; use `model_dump` instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+    await self.websocket.send_json(resp.dict())
+
+test/assistant/test_memory_redaction.py: 20 warnings
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/api/v1/callback.py:465: PydanticDeprecatedSince20: The `dict` method is deprecated; use `model_dump` instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+    await self.websocket.send_json(resp.dict())
+
+test/assistant/test_memory_redaction.py: 10 warnings
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/api/v1/callback.py:520: PydanticDeprecatedSince20: The `dict` method is deprecated; use `model_dump` instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+    await self.websocket.send_json(resp.dict())
+
+test/assistant/test_memory_redaction.py::test_ac09_memory_tool_redacted_in_result_rows_callback_rows_and_ws[ReAct]
+test/assistant/test_memory_redaction.py::test_ac09_memory_tool_redacted_in_result_rows_callback_rows_and_ws[function call]
+test/assistant/test_memory_redaction.py::test_ac09_debug_run_redacts_ws_without_persisting
+test/assistant/test_memory_redaction.py::test_ac09_non_memory_tool_untouched[ReAct]
+test/assistant/test_memory_redaction.py::test_ac09_non_memory_tool_untouched[function call]
+test/assistant/test_memory_redaction.py::test_ac21_write_sends_memory_signal_without_text[ReAct]
+test/assistant/test_memory_redaction.py::test_ac21_write_sends_memory_signal_without_text[function call]
+test/assistant/test_memory_redaction.py::test_ac87_retrieval_only_turn_signals_attribution[ReAct]
+test/assistant/test_memory_redaction.py::test_ac87_retrieval_only_turn_signals_attribution[function call]
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/api/v1/callback.py:551: PydanticDeprecatedSince20: The `dict` method is deprecated; use `model_dump` instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+    await self.websocket.send_json(resp.dict())
+
+test/assistant/test_memory_redaction.py::test_ac09_error_path_redacted_by_run_id
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/bisheng/api/v1/callback.py:598: PydanticDeprecatedSince20: The `dict` method is deprecated; use `model_dump` instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.12/migration/
+    await self.websocket.send_json(resp.dict())
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+61 passed, 602 warnings in 4.27s

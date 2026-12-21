@@ -10,6 +10,7 @@ const configuredModelIds: KnowledgeModelIds = {
     extract_title_model_id: 999,
     qa_similar_model_id: 202,
     asr_model_id: null,
+    rerank_model_id: null,
 };
 
 const visibleModelOptions = {
@@ -26,6 +27,7 @@ describe("normalizeKnowledgeModelIds", () => {
                 extract_title_model_id: 999,
                 qa_similar_model_id: 202,
                 asr_model_id: null,
+                rerank_model_id: null,
             },
             unavailableFields: ["extract_title_model_id"],
         });
@@ -47,6 +49,7 @@ describe("normalizeKnowledgeModelIds", () => {
                 extract_title_model_id: 202,
                 qa_similar_model_id: 202,
                 asr_model_id: null,
+                rerank_model_id: null,
             },
             unavailableFields: [],
         });

@@ -1,0 +1,4 @@
+
+> @bisheng/api-client@0.1.0 typecheck /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/packages/api-client
+> tsc --noEmit
+

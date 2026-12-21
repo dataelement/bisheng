@@ -6,6 +6,7 @@ import { auditScopeDescription } from './auditScopeDescription'
 const scopeCopy = zh.log.scope
 const copy: Record<string, string> = {
   'log.scope.summary': scopeCopy.summary,
+  'log.scope.summarySingle': scopeCopy.summarySingle,
   'log.scope.allTenants': scopeCopy.allTenants,
   'log.scope.tenant': scopeCopy.tenant,
   'log.scope.allOrganizations': scopeCopy.allOrganizations,
@@ -72,4 +73,10 @@ it('says when the authorized range contains no department', () => {
       organization: t('log.scope.noOrganization'),
     }),
   )
+})
+
+it('leaves the tenant out on a single-tenant deployment', () => {
+  const text = auditScopeDescription(scope({ tenant_id: 1, tenant_name: 'Root', unrestricted_organization: true }), t, false)
+  expect(text).toBe(t('log.scope.summarySingle', { organization: t('log.scope.allOrganizations') }))
+  expect(text).not.toContain('Root')
 })

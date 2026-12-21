@@ -8,10 +8,11 @@ marker, changes a business row, or guesses an owner Grant. Use the owning CLI's
 default preview/apply, or --projection-repairs-only after prior preparation.
 """
 
-from sqlalchemy import String, and_, cast
+from sqlalchemy import and_
 from sqlmodel import select
 
 from bisheng.core.context.tenant import tenant_execution_scope
+from bisheng.core.database.dialect_helpers import StrJoinKey
 from bisheng.knowledge.domain.models.knowledge import Knowledge
 from bisheng.knowledge.domain.models.knowledge_document import KnowledgeDocument
 from bisheng.knowledge.domain.models.knowledge_file import KnowledgeFile, QAKnowledge
@@ -139,7 +140,7 @@ async def candidates(sessions, pin):
                         and_(
                             ResourcePermissionMode.tenant_id == Knowledge.tenant_id,
                             ResourcePermissionMode.resource_type == "knowledge_library",
-                            ResourcePermissionMode.resource_id == cast(Knowledge.id, String),
+                            ResourcePermissionMode.resource_id == StrJoinKey(Knowledge.id),
                         ),
                     )
                     .where(

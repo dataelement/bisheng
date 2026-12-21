@@ -276,7 +276,6 @@ class _Env:
         task.file_dir = str(self.tmp_path)
         task._state_manager = self.state
         task._get_session_model = AsyncMock(return_value=self.version)
-        task._resolve_knowledge_block = AsyncMock(return_value=None)
         task._unified_clock = self.clock
         task._unified_sleep = self._sleep
         task._run_id_hint = run_id

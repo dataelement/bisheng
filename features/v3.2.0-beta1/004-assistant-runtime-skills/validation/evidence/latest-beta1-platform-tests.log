@@ -1,0 +1,254 @@
+
+> bisheng@3.1.0 test /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/platform
+> vitest run src/components/bs-comp/formFields/AssistantRuntimeSelect.test.tsx src/pages/BuildPage/assistant/editAssistant/TestChat.runtimeFiles.test.tsx src/pages/BuildPage/assistant/editAssistant/__tests__/memorySwitch.test.tsx src/pages/BuildPage/flow/hooks/useAssistantDebugContexts.test.tsx src/util/workflowAssistant.test.ts src/test/assistantRunLogClosing.test.ts src/pages/ModelPage/manage/SystemModelConfig.test.tsx src/pages/ModelPage/manage/tabs/WorkbenchModel.test.tsx src/pages/ModelPage/manage/tabs/WorkbenchModel.commit.test.tsx src/pages/ModelPage/manage/tabs/WorkbenchModel.memory.test.tsx src/pages/ModelPage/manage/tabs/AssistantOptimizationModel.test.tsx
+
+
+ RUN  v3.2.7 /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/platform
+
+ ✓ src/pages/ModelPage/manage/tabs/AssistantOptimizationModel.test.tsx (1 test) 132ms
+ ✓ src/pages/BuildPage/flow/hooks/useAssistantDebugContexts.test.tsx (1 test) 60ms
+ ✓ src/components/bs-comp/formFields/AssistantRuntimeSelect.test.tsx (3 tests) 199ms
+ ✓ src/pages/ModelPage/manage/SystemModelConfig.test.tsx (3 tests) 85ms
+ ✓ src/util/workflowAssistant.test.ts (1 test) 2ms
+stderr | src/pages/BuildPage/assistant/editAssistant/__tests__/memorySwitch.test.tsx > assistant memory switch > AC-69: the switch is off for an assistant that never turned it on
+⚠️ React Router Future Flag Warning: React Router will begin wrapping state updates in `React.startTransition` in v7. You can use the `v7_startTransition` future flag to opt-in early. For more information, see https://reactrouter.com/v6/upgrading/future#v7_starttransition.
+⚠️ React Router Future Flag Warning: Relative route resolution within Splat routes is changing in v7. You can use the `v7_relativeSplatPath` future flag to opt-in early. For more information, see https://reactrouter.com/v6/upgrading/future#v7_relativesplatpath.
+
+ ✓ src/pages/BuildPage/assistant/editAssistant/TestChat.runtimeFiles.test.tsx (1 test) 27ms
+ ✓ src/pages/BuildPage/assistant/editAssistant/__tests__/memorySwitch.test.tsx (4 tests) 87ms
+stderr | src/pages/ModelPage/manage/tabs/WorkbenchModel.test.tsx > saves edited names with hidden rows, descriptions and defaults
+⚠️ React Router Future Flag Warning: React Router will begin wrapping state updates in `React.startTransition` in v7. You can use the `v7_startTransition` future flag to opt-in early. For more information, see https://reactrouter.com/v6/upgrading/future#v7_starttransition.
+⚠️ React Router Future Flag Warning: Relative route resolution within Splat routes is changing in v7. You can use the `v7_relativeSplatPath` future flag to opt-in early. For more information, see https://reactrouter.com/v6/upgrading/future#v7_relativesplatpath.
+
+stderr | src/pages/ModelPage/manage/tabs/WorkbenchModel.memory.test.tsx > memory consolidation model (AC-106) > saves the chosen model as memory_llm
+⚠️ React Router Future Flag Warning: React Router will begin wrapping state updates in `React.startTransition` in v7. You can use the `v7_startTransition` future flag to opt-in early. For more information, see https://reactrouter.com/v6/upgrading/future#v7_starttransition.
+⚠️ React Router Future Flag Warning: Relative route resolution within Splat routes is changing in v7. You can use the `v7_relativeSplatPath` future flag to opt-in early. For more information, see https://reactrouter.com/v6/upgrading/future#v7_relativesplatpath.
+
+stderr | src/pages/ModelPage/manage/tabs/WorkbenchModel.memory.test.tsx > memory consolidation model (AC-106) > saves the chosen model as memory_llm
+Error: [vitest] No "default" export is defined on the "@/controllers/request" mock. Did you forget to return it from "vi.mock"?
+If you need to partially mock a module, you can use "importOriginal" helper inside:
+
+    at VitestMocker.createError (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/vitest@3.2.7_@types+debug@4.1.13_@types+node@20.19.43_jiti@2.7.0_jsdom@25.0.1_canvas@2.11.2___pingcfde3v6dcntwctiqdi6nvy/node_modules/vitest/dist/chunks/execute.B7h3T_Hc.js:284:17)
+    at Object.get (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/vitest@3.2.7_@types+debug@4.1.13_@types+node@20.19.43_jiti@2.7.0_jsdom@25.0.1_canvas@2.11.2___pingcfde3v6dcntwctiqdi6nvy/node_modules/vitest/dist/chunks/execute.B7h3T_Hc.js:330:16)
+    at getCreditSettings (/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/platform/src/controllers/API/modelPricing.ts:86:5)
+    at Object.queryFn (/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/platform/src/pages/ModelPage/manage/dsh/useCreditPricing.ts:41:34)
+    at Object.fn (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/query.ts:400:27)
+    at run (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/retryer.ts:147:31)
+    at createRetryer (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/retryer.ts:204:5)
+    at Query.fetch (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/query.ts:458:20)
+    at QueryObserver.executeFetch (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/queryObserver.ts:350:70)
+    at QueryObserver.onSubscribe (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/queryObserver.ts:107:14) {
+  codeFrame: 'vi.mock(import("@/controllers/request"), async (importOriginal) => {\n' +
+    '  const actual = await importOriginal()\n' +
+    '  return {\n' +
+    '    ...actual,\n' +
+    '    // your mocked methods\n' +
+    '  }\n' +
+    '})'
+}
+Error: [vitest] No "default" export is defined on the "@/controllers/request" mock. Did you forget to return it from "vi.mock"?
+If you need to partially mock a module, you can use "importOriginal" helper inside:
+
+    at VitestMocker.createError (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/vitest@3.2.7_@types+debug@4.1.13_@types+node@20.19.43_jiti@2.7.0_jsdom@25.0.1_canvas@2.11.2___pingcfde3v6dcntwctiqdi6nvy/node_modules/vitest/dist/chunks/execute.B7h3T_Hc.js:284:17)
+    at Object.get (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/vitest@3.2.7_@types+debug@4.1.13_@types+node@20.19.43_jiti@2.7.0_jsdom@25.0.1_canvas@2.11.2___pingcfde3v6dcntwctiqdi6nvy/node_modules/vitest/dist/chunks/execute.B7h3T_Hc.js:330:16)
+    at getModelPricingRows (/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/platform/src/controllers/API/modelPricing.ts:96:5)
+    at Object.queryFn (/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/platform/src/pages/ModelPage/manage/dsh/useCreditPricing.ts:61:34)
+    at Object.fn (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/query.ts:400:27)
+    at run (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/retryer.ts:147:31)
+    at createRetryer (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/retryer.ts:204:5)
+    at Query.fetch (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/query.ts:458:20)
+    at QueryObserver.executeFetch (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/queryObserver.ts:350:70)
+    at QueryObserver.onSubscribe (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/queryObserver.ts:107:14) {
+  codeFrame: 'vi.mock(import("@/controllers/request"), async (importOriginal) => {\n' +
+    '  const actual = await importOriginal()\n' +
+    '  return {\n' +
+    '    ...actual,\n' +
+    '    // your mocked methods\n' +
+    '  }\n' +
+    '})'
+}
+Error: [vitest] No "default" export is defined on the "@/controllers/request" mock. Did you forget to return it from "vi.mock"?
+If you need to partially mock a module, you can use "importOriginal" helper inside:
+
+    at VitestMocker.createError (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/vitest@3.2.7_@types+debug@4.1.13_@types+node@20.19.43_jiti@2.7.0_jsdom@25.0.1_canvas@2.11.2___pingcfde3v6dcntwctiqdi6nvy/node_modules/vitest/dist/chunks/execute.B7h3T_Hc.js:284:17)
+    at Object.get (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/vitest@3.2.7_@types+debug@4.1.13_@types+node@20.19.43_jiti@2.7.0_jsdom@25.0.1_canvas@2.11.2___pingcfde3v6dcntwctiqdi6nvy/node_modules/vitest/dist/chunks/execute.B7h3T_Hc.js:330:16)
+    at getModelVisionRows (/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/platform/src/controllers/API/modelPricing.ts:142:5)
+    at Object.queryFn (/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/platform/src/pages/ModelPage/manage/UserSelectableModels.tsx:55:36)
+    at Object.fn (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/query.ts:400:27)
+    at run (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/retryer.ts:147:31)
+    at createRetryer (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/retryer.ts:204:5)
+    at Query.fetch (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/query.ts:458:20)
+    at QueryObserver.executeFetch (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/queryObserver.ts:350:70)
+    at QueryObserver.onSubscribe (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/queryObserver.ts:107:14) {
+  codeFrame: 'vi.mock(import("@/controllers/request"), async (importOriginal) => {\n' +
+    '  const actual = await importOriginal()\n' +
+    '  return {\n' +
+    '    ...actual,\n' +
+    '    // your mocked methods\n' +
+    '  }\n' +
+    '})'
+}
+
+stderr | src/pages/ModelPage/manage/tabs/WorkbenchModel.commit.test.tsx > acknowledges a committed write once when the following refresh fails
+ApiError: refresh unavailable
+    at Module.normalizeApiError (/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/packages/api-client/src/apiError.ts:68:45)
+    at /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/platform/src/pages/ModelPage/manage/tabs/WorkbenchModel.commit.test.tsx:22:19
+    at file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@vitest+runner@3.2.7/node_modules/@vitest/runner/dist/chunk-hooks.js:155:11
+    at file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@vitest+runner@3.2.7/node_modules/@vitest/runner/dist/chunk-hooks.js:752:26
+    at file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@vitest+runner@3.2.7/node_modules/@vitest/runner/dist/chunk-hooks.js:1897:20
+    at new Promise (<anonymous>)
+    at runWithTimeout (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@vitest+runner@3.2.7/node_modules/@vitest/runner/dist/chunk-hooks.js:1863:10)
+    at runTest (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@vitest+runner@3.2.7/node_modules/@vitest/runner/dist/chunk-hooks.js:1574:12)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at runSuite (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@vitest+runner@3.2.7/node_modules/@vitest/runner/dist/chunk-hooks.js:1729:8) {
+  presentation: 'none',
+  cause: { status_code: 25001 },
+  response: undefined,
+  httpStatus: undefined,
+  status_code: 25001,
+  status_message: undefined,
+  data: undefined,
+  code: undefined,
+  kind: 'business'
+}
+
+ ✓ src/pages/ModelPage/manage/tabs/WorkbenchModel.commit.test.tsx (2 tests) 122ms
+stderr | src/pages/ModelPage/manage/tabs/WorkbenchModel.memory.test.tsx > memory consolidation model (AC-106) > keeps a saved value and sends null when nothing is selected
+Error: [vitest] No "default" export is defined on the "@/controllers/request" mock. Did you forget to return it from "vi.mock"?
+If you need to partially mock a module, you can use "importOriginal" helper inside:
+
+    at VitestMocker.createError (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/vitest@3.2.7_@types+debug@4.1.13_@types+node@20.19.43_jiti@2.7.0_jsdom@25.0.1_canvas@2.11.2___pingcfde3v6dcntwctiqdi6nvy/node_modules/vitest/dist/chunks/execute.B7h3T_Hc.js:284:17)
+    at Object.get (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/vitest@3.2.7_@types+debug@4.1.13_@types+node@20.19.43_jiti@2.7.0_jsdom@25.0.1_canvas@2.11.2___pingcfde3v6dcntwctiqdi6nvy/node_modules/vitest/dist/chunks/execute.B7h3T_Hc.js:330:16)
+    at getCreditSettings (/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/platform/src/controllers/API/modelPricing.ts:86:5)
+    at Object.queryFn (/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/platform/src/pages/ModelPage/manage/dsh/useCreditPricing.ts:41:34)
+    at Object.fn (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/query.ts:400:27)
+    at run (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/retryer.ts:147:31)
+    at createRetryer (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/retryer.ts:204:5)
+    at Query.fetch (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/query.ts:458:20)
+    at QueryObserver.executeFetch (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/queryObserver.ts:350:70)
+    at QueryObserver.onSubscribe (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/queryObserver.ts:107:14) {
+  codeFrame: 'vi.mock(import("@/controllers/request"), async (importOriginal) => {\n' +
+    '  const actual = await importOriginal()\n' +
+    '  return {\n' +
+    '    ...actual,\n' +
+    '    // your mocked methods\n' +
+    '  }\n' +
+    '})'
+}
+Error: [vitest] No "default" export is defined on the "@/controllers/request" mock. Did you forget to return it from "vi.mock"?
+If you need to partially mock a module, you can use "importOriginal" helper inside:
+
+    at VitestMocker.createError (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/vitest@3.2.7_@types+debug@4.1.13_@types+node@20.19.43_jiti@2.7.0_jsdom@25.0.1_canvas@2.11.2___pingcfde3v6dcntwctiqdi6nvy/node_modules/vitest/dist/chunks/execute.B7h3T_Hc.js:284:17)
+    at Object.get (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/vitest@3.2.7_@types+debug@4.1.13_@types+node@20.19.43_jiti@2.7.0_jsdom@25.0.1_canvas@2.11.2___pingcfde3v6dcntwctiqdi6nvy/node_modules/vitest/dist/chunks/execute.B7h3T_Hc.js:330:16)
+    at getModelPricingRows (/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/platform/src/controllers/API/modelPricing.ts:96:5)
+    at Object.queryFn (/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/platform/src/pages/ModelPage/manage/dsh/useCreditPricing.ts:61:34)
+    at Object.fn (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/query.ts:400:27)
+    at run (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/retryer.ts:147:31)
+    at createRetryer (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/retryer.ts:204:5)
+    at Query.fetch (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/query.ts:458:20)
+    at QueryObserver.executeFetch (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/queryObserver.ts:350:70)
+    at QueryObserver.onSubscribe (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/queryObserver.ts:107:14) {
+  codeFrame: 'vi.mock(import("@/controllers/request"), async (importOriginal) => {\n' +
+    '  const actual = await importOriginal()\n' +
+    '  return {\n' +
+    '    ...actual,\n' +
+    '    // your mocked methods\n' +
+    '  }\n' +
+    '})'
+}
+Error: [vitest] No "default" export is defined on the "@/controllers/request" mock. Did you forget to return it from "vi.mock"?
+If you need to partially mock a module, you can use "importOriginal" helper inside:
+
+    at VitestMocker.createError (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/vitest@3.2.7_@types+debug@4.1.13_@types+node@20.19.43_jiti@2.7.0_jsdom@25.0.1_canvas@2.11.2___pingcfde3v6dcntwctiqdi6nvy/node_modules/vitest/dist/chunks/execute.B7h3T_Hc.js:284:17)
+    at Object.get (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/vitest@3.2.7_@types+debug@4.1.13_@types+node@20.19.43_jiti@2.7.0_jsdom@25.0.1_canvas@2.11.2___pingcfde3v6dcntwctiqdi6nvy/node_modules/vitest/dist/chunks/execute.B7h3T_Hc.js:330:16)
+    at getModelVisionRows (/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/platform/src/controllers/API/modelPricing.ts:142:5)
+    at Object.queryFn (/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/platform/src/pages/ModelPage/manage/UserSelectableModels.tsx:55:36)
+    at Object.fn (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/query.ts:400:27)
+    at run (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/retryer.ts:147:31)
+    at createRetryer (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/retryer.ts:204:5)
+    at Query.fetch (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/query.ts:458:20)
+    at QueryObserver.executeFetch (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/queryObserver.ts:350:70)
+    at QueryObserver.onSubscribe (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/queryObserver.ts:107:14) {
+  codeFrame: 'vi.mock(import("@/controllers/request"), async (importOriginal) => {\n' +
+    '  const actual = await importOriginal()\n' +
+    '  return {\n' +
+    '    ...actual,\n' +
+    '    // your mocked methods\n' +
+    '  }\n' +
+    '})'
+}
+
+stderr | src/pages/ModelPage/manage/tabs/WorkbenchModel.memory.test.tsx > memory consolidation model (AC-106) > keeps a saved value and sends null when nothing is selected
+Error: [vitest] No "default" export is defined on the "@/controllers/request" mock. Did you forget to return it from "vi.mock"?
+If you need to partially mock a module, you can use "importOriginal" helper inside:
+
+    at VitestMocker.createError (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/vitest@3.2.7_@types+debug@4.1.13_@types+node@20.19.43_jiti@2.7.0_jsdom@25.0.1_canvas@2.11.2___pingcfde3v6dcntwctiqdi6nvy/node_modules/vitest/dist/chunks/execute.B7h3T_Hc.js:284:17)
+    at Object.get (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/vitest@3.2.7_@types+debug@4.1.13_@types+node@20.19.43_jiti@2.7.0_jsdom@25.0.1_canvas@2.11.2___pingcfde3v6dcntwctiqdi6nvy/node_modules/vitest/dist/chunks/execute.B7h3T_Hc.js:330:16)
+    at getCreditSettings (/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/platform/src/controllers/API/modelPricing.ts:86:5)
+    at Object.queryFn (/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/platform/src/pages/ModelPage/manage/dsh/useCreditPricing.ts:41:34)
+    at Object.fn (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/query.ts:400:27)
+    at run (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/retryer.ts:147:31)
+    at createRetryer (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/retryer.ts:204:5)
+    at Query.fetch (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/query.ts:458:20)
+    at QueryObserver.executeFetch (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/queryObserver.ts:350:70)
+    at QueryObserver.onSubscribe (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/queryObserver.ts:107:14) {
+  codeFrame: 'vi.mock(import("@/controllers/request"), async (importOriginal) => {\n' +
+    '  const actual = await importOriginal()\n' +
+    '  return {\n' +
+    '    ...actual,\n' +
+    '    // your mocked methods\n' +
+    '  }\n' +
+    '})'
+}
+Error: [vitest] No "default" export is defined on the "@/controllers/request" mock. Did you forget to return it from "vi.mock"?
+If you need to partially mock a module, you can use "importOriginal" helper inside:
+
+    at VitestMocker.createError (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/vitest@3.2.7_@types+debug@4.1.13_@types+node@20.19.43_jiti@2.7.0_jsdom@25.0.1_canvas@2.11.2___pingcfde3v6dcntwctiqdi6nvy/node_modules/vitest/dist/chunks/execute.B7h3T_Hc.js:284:17)
+    at Object.get (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/vitest@3.2.7_@types+debug@4.1.13_@types+node@20.19.43_jiti@2.7.0_jsdom@25.0.1_canvas@2.11.2___pingcfde3v6dcntwctiqdi6nvy/node_modules/vitest/dist/chunks/execute.B7h3T_Hc.js:330:16)
+    at getModelPricingRows (/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/platform/src/controllers/API/modelPricing.ts:96:5)
+    at Object.queryFn (/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/platform/src/pages/ModelPage/manage/dsh/useCreditPricing.ts:61:34)
+    at Object.fn (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/query.ts:400:27)
+    at run (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/retryer.ts:147:31)
+    at createRetryer (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/retryer.ts:204:5)
+    at Query.fetch (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/query.ts:458:20)
+    at QueryObserver.executeFetch (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/queryObserver.ts:350:70)
+    at QueryObserver.onSubscribe (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/queryObserver.ts:107:14) {
+  codeFrame: 'vi.mock(import("@/controllers/request"), async (importOriginal) => {\n' +
+    '  const actual = await importOriginal()\n' +
+    '  return {\n' +
+    '    ...actual,\n' +
+    '    // your mocked methods\n' +
+    '  }\n' +
+    '})'
+}
+Error: [vitest] No "default" export is defined on the "@/controllers/request" mock. Did you forget to return it from "vi.mock"?
+If you need to partially mock a module, you can use "importOriginal" helper inside:
+
+    at VitestMocker.createError (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/vitest@3.2.7_@types+debug@4.1.13_@types+node@20.19.43_jiti@2.7.0_jsdom@25.0.1_canvas@2.11.2___pingcfde3v6dcntwctiqdi6nvy/node_modules/vitest/dist/chunks/execute.B7h3T_Hc.js:284:17)
+    at Object.get (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/vitest@3.2.7_@types+debug@4.1.13_@types+node@20.19.43_jiti@2.7.0_jsdom@25.0.1_canvas@2.11.2___pingcfde3v6dcntwctiqdi6nvy/node_modules/vitest/dist/chunks/execute.B7h3T_Hc.js:330:16)
+    at getModelVisionRows (/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/platform/src/controllers/API/modelPricing.ts:142:5)
+    at Object.queryFn (/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/platform/src/pages/ModelPage/manage/UserSelectableModels.tsx:55:36)
+    at Object.fn (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/query.ts:400:27)
+    at run (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/retryer.ts:147:31)
+    at createRetryer (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/retryer.ts:204:5)
+    at Query.fetch (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/query.ts:458:20)
+    at QueryObserver.executeFetch (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/queryObserver.ts:350:70)
+    at QueryObserver.onSubscribe (file:///Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/frontend/node_modules/.pnpm/@tanstack+query-core@4.44.0/node_modules/@tanstack/query-core/src/queryObserver.ts:107:14) {
+  codeFrame: 'vi.mock(import("@/controllers/request"), async (importOriginal) => {\n' +
+    '  const actual = await importOriginal()\n' +
+    '  return {\n' +
+    '    ...actual,\n' +
+    '    // your mocked methods\n' +
+    '  }\n' +
+    '})'
+}
+
+ ✓ src/pages/ModelPage/manage/tabs/WorkbenchModel.memory.test.tsx (3 tests) 194ms
+ ✓ src/pages/ModelPage/manage/tabs/WorkbenchModel.test.tsx (9 tests) 370ms
+ ✓ src/test/assistantRunLogClosing.test.ts (3 tests) 1ms
+
+ Test Files  11 passed (11)
+      Tests  31 passed (31)
+   Start at  20:39:04
+   Duration  6.25s (transform 2.35s, setup 1.53s, collect 37.68s, tests 1.28s, environment 3.32s, prepare 598ms)
+

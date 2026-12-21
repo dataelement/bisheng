@@ -11,6 +11,7 @@ from runtime_manager.bundle_launch import BundleLauncher
 from runtime_manager.bundle_preparer import BundlePreparer
 from runtime_manager.container_runner import OP_LABEL, PHASE_LABEL, ContainerRunner, ExecutionError
 from runtime_manager.docker_backend import get_docker_backend
+from runtime_manager.health_probe import HealthProbe, http_status
 
 logger = logging.getLogger(__name__)
 
@@ -54,7 +55,35 @@ class DockerExecutor:
         )
 
     def capabilities(self):
-        return {"executor_kind": "docker", "protocol_version": self.config.protocol_version, "host_filesystem": True}
+        return {
+            "executor_kind": "docker",
+            "protocol_version": self.config.protocol_version,
+            "host_filesystem": True,
+            "execution_trust_model": "trusted-code",
+        }
+
+    def resolve_profile(self, operation):
+        profile = dict(operation["payload"]["profile"])
+        runner = self._runner(operation)
+        for role in ("runtime", "preparer"):
+            reference = profile[role + "_image"]
+            identity = runner.ensure_image(
+                reference,
+                platform=profile["platform"],
+                expected_id=profile.get(role + "_image_id"),
+                role=role,
+            )
+            image = self.docker.inspect_image(identity)
+            repository = reference.split("@", 1)[0]
+            if ":" in repository.rsplit("/", 1)[-1]:
+                repository = repository.rsplit(":", 1)[0]
+            frozen = next(
+                (ref for ref in image.get("RepoDigests", []) if ref.split("@", 1)[0] == repository),
+                identity,
+            )
+            profile[role + "_image"] = reference if "@sha256:" in reference else frozen
+            profile[role + "_image_id"] = identity
+        return profile
 
     def prepare(self, operation):
         body = operation["payload"]
@@ -158,7 +187,7 @@ class DockerExecutor:
             AppDbSchemaService(isolated).migrate(operation["app_id"], body.get("migration_plan", []))
             paths["data_dir"] = isolated.app_data_dir(operation["app_id"])
             paths["preview"] = True
-        return BundleLauncher(self.config, runner=runner, checkpoint=runner.checkpoint).start(
+        return BundleLauncher(self.config, runner=runner, checkpoint=runner.checkpoint, clock=self.clock).start(
             operation, delivery, **paths
         )
 
@@ -201,6 +230,7 @@ class DockerExecutor:
         cpu = max(1, int(info["NCPU"] * 1000 * self.config.overcommit_ratio) - external_cpu)
         self.platform.heartbeat(
             {
+                "capabilities": self.capabilities(),
                 "engine_id": info["ID"],
                 "platform": "linux/" + arch,
                 "memory_budget_mb": memory,
@@ -323,17 +353,9 @@ class DockerExecutor:
         probe_state = "pending" if record.get("State", {}).get("Restarting") else "unknown"
         last_probe_at = None
         if running and host:
-            path = operation["payload"].get("health", {}).get("path", "/")
-            if not path.startswith("/") or any(c in path for c in "\r\n"):
-                raise ExecutionError("health_path_invalid")
-            address = f"[{host}]" if ":" in host else host
+            health = HealthProbe.model_validate(operation["payload"].get("health", {}))
             try:
-                ready = (
-                    httpx.get(
-                        f"http://{address}:{port}{path}", timeout=2, trust_env=False, follow_redirects=False
-                    ).status_code
-                    < 500
-                )
+                ready = http_status(health.url(host, port), timeout=health.timeout) < 500
             except httpx.HTTPError:
                 # An actual application probe failed; this is not a platform lookup failure.
                 ready = False

@@ -12,7 +12,19 @@ from bisheng.tool.domain.services.user_availability import UserToolAvailabilityS
 
 @pytest.fixture(autouse=True)
 def account_availability(monkeypatch):
-    monkeypatch.setattr(UserToolAvailabilityService, "disabled_ids", AsyncMock(return_value=set()))
+    monkeypatch.setattr(UserToolAvailabilityService, "explicit_states", AsyncMock(return_value={}))
+
+
+@pytest.fixture
+def migrated(monkeypatch):
+    """The tenant's upgrade backfill is done, so a missing switch reads from the usage mode."""
+    from bisheng.tool.domain.services import user_availability
+
+    async def done(tenant_id):
+        return "done"
+
+    monkeypatch.setattr(user_availability, "_aread_marker", done)
+    monkeypatch.setattr("bisheng.core.context.tenant.get_current_tenant_id", lambda: 2)
 
 
 def tool(id=1, kind=1, name="Current time", key="get_current_time"):
@@ -27,7 +39,7 @@ def tool(id=1, kind=1, name="Current time", key="get_current_time"):
     )
 
 
-def make_service(monkeypatch, rows):
+def make_service(monkeypatch, rows, mode="optional", groups=None):
     module = ModuleType("bisheng.tool.domain.services.tool")
     group = SimpleNamespace(
         id=12,
@@ -37,8 +49,12 @@ def make_service(monkeypatch, rows):
         children=rows,
         api_key="private-test-key",
         openapi_schema="private headers",
+        default_checked=int(mode == "default"),
+        auto_enabled=int(mode == "auto"),
     )
-    module.ToolServices = lambda **kwargs: SimpleNamespace(get_tool_list=AsyncMock(return_value=[group]))
+    groups = groups or [group]
+    module.ToolServices = lambda **kwargs: SimpleNamespace(get_tool_list=AsyncMock(return_value=groups))
+    module.DEDICATED_ENTRY_TOOL_KEY = "bisheng_knowledge_search"
     monkeypatch.setitem(sys.modules, module.__name__, module)
     work = SimpleNamespace(
         publications=SimpleNamespace(list_enabled=AsyncMock(return_value={1})),
@@ -48,7 +64,7 @@ def make_service(monkeypatch, rows):
     )
     from bisheng.linsight.domain.services.user_skills import UserSkillsService
 
-    async def records(self, available_only=True):
+    async def records(self, available_only=True, **kwargs):
         return [(skill, True) for skill in (await work._skills()).values()]
 
     monkeypatch.setattr(UserSkillsService, "records", records)
@@ -103,7 +119,7 @@ async def test_mcp_error_payload_is_audited_as_incomplete(monkeypatch):
 
     _app, work = make_service(monkeypatch, [tool(1, 2, "demo_check_inventory", "hash")])
     service = WorkCapabilitiesService(SimpleNamespace(tenant_id=2), work.publications)
-    service._tools = work._tools
+    service._tool_access = AsyncMock(side_effect=lambda: (work._tools.return_value, set()))
     executor = SimpleNamespace(
         args_schema={"type": "object"}, ainvoke=AsyncMock(return_value='{"isError":true,"content":[]}')
     )
@@ -117,7 +133,7 @@ async def test_mcp_error_payload_is_audited_as_incomplete(monkeypatch):
 
 async def test_skill_requires_all_its_tools_to_be_usable(monkeypatch):
     app, work = make_service(monkeypatch, [tool()])
-    work._skills.return_value = {1: SimpleNamespace(id=1)}
+    work._skills.return_value = {1: SimpleNamespace(id=1, name="order", source="tenant")}
     work._skill_info = lambda row: {
         "id": 1,
         "title": "Order review",
@@ -147,7 +163,7 @@ async def test_work_call_accepts_resource_permission_without_publication(monkeyp
     work.publications.audit = AsyncMock()
     work.publications.list_enabled.return_value = set()
     service = WorkCapabilitiesService(SimpleNamespace(tenant_id=2), work.publications)
-    service._tools = work._tools
+    service._tool_access = AsyncMock(side_effect=lambda: (work._tools.return_value, set()))
     executor = SimpleNamespace(args_schema={"type": "object"}, ainvoke=AsyncMock(return_value="time"))
     service._executor = AsyncMock(return_value=executor)
     assert await service.call_tool("get_current_time", {}) == "time"
@@ -188,7 +204,7 @@ async def test_skill_loading_rechecks_resource_state_after_read(monkeypatch):
 async def test_account_disabled_search_remains_manageable_but_picker_marks_it_disabled(monkeypatch):
     from bisheng.tool.domain.services.user_availability import UserToolAvailabilityService
 
-    monkeypatch.setattr(UserToolAvailabilityService, "disabled_ids", AsyncMock(return_value={38}))
+    monkeypatch.setattr(UserToolAvailabilityService, "explicit_states", AsyncMock(return_value={38: False}))
     app, _ = make_service(monkeypatch, [tool(38, key="web_search"), tool()])
     items = (await app.list())["items"]
     search = next(item for item in items if item["resource_id"] == 38)
@@ -196,7 +212,7 @@ async def test_account_disabled_search_remains_manageable_but_picker_marks_it_di
     assert search["ready"] is False
     assert next(item for item in items if item["resource_id"] == 1)["ready"] is True
     picker = await app.picker_tools()
-    assert next(child for child in picker[0]["children"] if child["id"] == 38)["enabled"] is False
+    assert [child["id"] for child in picker[0]["children"]] == [1]
 
 
 async def test_only_authorized_tools_can_change_account_availability(monkeypatch):
@@ -239,15 +255,15 @@ async def test_each_tool_kind_can_be_disabled_and_removed_from_work(monkeypatch,
     from bisheng.tool.domain.services.user_availability import UserToolAvailabilityService
 
     app, _ = make_service(monkeypatch, [tool(7, kind)])
-    disabled = AsyncMock(return_value=set())
-    monkeypatch.setattr(UserToolAvailabilityService, "disabled_ids", disabled)
+    disabled = AsyncMock(return_value={})
+    monkeypatch.setattr(UserToolAvailabilityService, "explicit_states", disabled)
     work = WorkCapabilitiesService(SimpleNamespace(tenant_id=2, user_id=7))
     assert set(await work._tools()) == {7}
-    disabled.return_value = {7}
+    disabled.return_value = {7: False}
     item = (await app.list())["items"][0]
     assert item["availability_enabled"] is False
     assert item["ready"] is False
-    assert (await app.picker_tools())[0]["children"][0]["enabled"] is False
+    assert await app.picker_tools() == []
     assert await work._tools() == {}
     work._executor = AsyncMock()
     with pytest.raises(HTTPException) as failure:
@@ -256,16 +272,18 @@ async def test_each_tool_kind_can_be_disabled_and_removed_from_work(monkeypatch,
     work._executor.assert_not_awaited()
 
 
-async def test_dedicated_knowledge_adapter_uses_the_same_account_boundary(monkeypatch):
+async def test_dedicated_knowledge_adapter_needs_only_use_permission(monkeypatch, migrated):
+    """F006 AC-49 / decision 7: the user's switch never blocks knowledge retrieval."""
     from bisheng.dsh.domain.services.work_capabilities import WorkCapabilitiesService
     from bisheng.tool.domain.services.user_availability import UserToolAvailabilityService
 
     make_service(monkeypatch, [tool(7, key="bisheng_knowledge_search")])
+    monkeypatch.setattr(UserToolAvailabilityService, "explicit_states", AsyncMock(return_value={7: False}))
     work = WorkCapabilitiesService(SimpleNamespace(tenant_id=2, user_id=7))
-    await work.ensure_tool_key_enabled("bisheng_knowledge_search")
-    monkeypatch.setattr(UserToolAvailabilityService, "disabled_ids", AsyncMock(return_value={7}))
+    await work.ensure_tool_key_permitted("bisheng_knowledge_search")
+    make_service(monkeypatch, [tool(8)])
     with pytest.raises(HTTPException) as failure:
-        await work.ensure_tool_key_enabled("bisheng_knowledge_search")
+        await work.ensure_tool_key_permitted("bisheng_knowledge_search")
     assert failure.value.status_code == 403
 
 
@@ -288,14 +306,14 @@ async def test_tool_order_stays_stable_across_availability_changes_and_reload(mo
     from bisheng.tool.domain.services.user_availability import UserToolAvailabilityService
 
     tools = [tool(3, 2, "mcp_time"), tool(4, 1, key="disabled_time"), tool(2, 1), tool(1, 0, "api_time")]
-    disabled = AsyncMock(return_value={4})
-    monkeypatch.setattr(UserToolAvailabilityService, "disabled_ids", disabled)
+    disabled = AsyncMock(return_value={4: False})
+    monkeypatch.setattr(UserToolAvailabilityService, "explicit_states", disabled)
     app, _ = make_service(monkeypatch, tools)
     initial = (await app.list())["items"]
     expected_ids = [item["id"] for item in initial]
 
     for enabled in (False, True, False):
-        disabled.return_value = {4} if enabled else {4, target_id}
+        disabled.return_value = {4: False} if enabled else {4: False, target_id: False}
         for catalog in (app, make_service(monkeypatch, list(reversed(tools)))[0]):
             items = (await catalog.list())["items"]
             assert [item["id"] for item in items] == expected_ids
@@ -304,36 +322,100 @@ async def test_tool_order_stays_stable_across_availability_changes_and_reload(mo
             assert target["ready"] is enabled
 
 
-async def test_daily_picker_only_exposes_curated_children_and_preserves_defaults(monkeypatch):
-    app, _ = make_service(monkeypatch, [tool(id=1), tool(id=2)])
-    from bisheng.permission.application import business_authorization
-    from bisheng.tool.domain.services.tool import ToolServices
-
-    permission = AsyncMock(return_value={"12": frozenset({"visible"})})
-    monkeypatch.setattr(business_authorization, "batch_check_business_actions", permission)
-    monkeypatch.setattr(UserToolAvailabilityService, "disabled_ids", AsyncMock(return_value={1}))
-    result = await app.picker_tools(
-        configured_tools=[
-            {"id": 99, "name": "unauthorized", "default_checked": True, "children": [{"id": 100}]},
-            {"id": 12, "name": "curated", "default_checked": True, "children": [{"id": 1, "tool_key": "time"}]},
-        ]
-    )
-    assert [group["id"] for group in result] == [12]
-    assert result[0]["default_checked"] is True
+async def test_picker_lists_only_opened_tools_of_each_group(monkeypatch, migrated):
+    """F006 AC-16 / AC-27: an optional group shows only the tools the user turned on."""
+    monkeypatch.setattr(UserToolAvailabilityService, "explicit_states", AsyncMock(return_value={1: True}))
+    app, _ = make_service(monkeypatch, [tool(id=1), tool(id=2, key="other")])
+    result = await app.picker_tools()
     assert [child["id"] for child in result[0]["children"]] == [1]
-    assert result[0]["children"][0]["enabled"] is False
-    assert await app.picker_tools(configured_tools=[]) == []
-    ToolServices().get_tool_list.assert_not_awaited()
+    assert (result[0]["usage_mode"], result[0]["default_checked"]) == ("optional", False)
+    items = {item["resource_id"]: item for item in (await app.list())["items"]}
+    assert (items[1]["availability_enabled"], items[1]["availability_explicit"]) == (True, True)
+    assert (items[2]["availability_enabled"], items[2]["availability_explicit"]) == (False, False)
 
 
-async def test_an_auto_enabled_workbench_tool_is_not_listed(monkeypatch):
-    """F005 AC-10: the capability center leaves out a tool the admin auto-enabled."""
-    from bisheng.workstation.domain.services.workstation_service import WorkStationService
+async def test_default_group_is_on_until_switched_off(monkeypatch, migrated):
+    """F006 AC-17: on by default; a recorded "false" turns it off."""
+    states = AsyncMock(return_value={2: False})
+    monkeypatch.setattr(UserToolAvailabilityService, "explicit_states", states)
+    app, _ = make_service(monkeypatch, [tool(id=1), tool(id=2, key="other")], mode="default")
+    result = await app.picker_tools()
+    assert (result[0]["usage_mode"], result[0]["default_checked"]) == ("default", True)
+    assert [child["id"] for child in result[0]["children"]] == [1]
+    catalog = await app.list()
+    assert catalog["usage_modes_migrating"] is False
+    assert {item["resource_id"]: item["usage_mode"] for item in catalog["items"]} == {1: "default", 2: "default"}
 
-    async def _ids(cls):
-        return {2}
 
-    monkeypatch.setattr(WorkStationService, "aauto_enabled_tool_ids", classmethod(_ids))
-    app, _ = make_service(monkeypatch, [tool(), tool(2, name="Code interpreter", key="bisheng_code_interpreter")])
+async def test_unfinished_backfill_is_reported(monkeypatch):
+    app, _ = make_service(monkeypatch, [tool()])
+    assert (await app.list())["usage_modes_migrating"] is True
+
+
+async def test_knowledge_retrieval_is_never_listed(monkeypatch, migrated):
+    """F006 AC-22: a dedicated entry, chosen by picking a knowledge space."""
+    app, _ = make_service(monkeypatch, [tool(7, key="bisheng_knowledge_search")], mode="default")
+    assert (await app.list())["items"] == []
+    assert await app.picker_tools() == []
+
+
+async def test_child_tenant_can_switch_a_root_row(monkeypatch):
+    """F006 AC-25: a root-tenant row passes the tenant check; visibility is still required."""
+    from bisheng.core.context import tenant
+    from bisheng.permission.application import business_authorization
+    from bisheng.tool.domain.models.gpts_tools import GptsToolsDao
+
+    save = AsyncMock()
+    monkeypatch.setattr(UserToolAvailabilityService, "save", save)
+    app, work = make_service(monkeypatch, [tool(38)])
+    work.publications.audit = AsyncMock()
+    monkeypatch.setattr(tenant, "get_current_tenant_id", lambda: 2)
+    monkeypatch.setattr(
+        GptsToolsDao,
+        "aget_one_tool",
+        AsyncMock(return_value=SimpleNamespace(id=38, type=12, tenant_id=1, is_delete=0, is_preset=1)),
+    )
+    monkeypatch.setattr(
+        GptsToolsDao, "aget_one_tool_type", AsyncMock(return_value=SimpleNamespace(id=12, tenant_id=1, is_delete=0))
+    )
+    allowed = AsyncMock(return_value=True)
+    monkeypatch.setattr(business_authorization, "check_business_action", allowed)
+    assert await app.set_availability(38, True) == {"tool_id": 38, "enabled": True}
+    save.assert_awaited_once_with(38, True)
+    allowed.return_value = False
+    with pytest.raises(HTTPException):
+        await app.set_availability(38, False)
+    GptsToolsDao.aget_one_tool.return_value = SimpleNamespace(id=38, type=12, tenant_id=9, is_delete=0, is_preset=1)
+    with pytest.raises(HTTPException):
+        await app.set_availability(38, False)
+
+
+async def test_an_auto_enabled_group_is_not_listed(monkeypatch):
+    """F005 AC-10 / F006 AC-18: the capability center leaves out an auto-enabled group."""
+    auto = SimpleNamespace(
+        id=13,
+        is_preset=1,
+        description="",
+        name="Code",
+        default_checked=0,
+        auto_enabled=1,
+        children=[tool(2, name="Code interpreter", key="bisheng_code_interpreter")],
+    )
+    plain = SimpleNamespace(
+        id=12, is_preset=0, description="", name="Tools", default_checked=0, auto_enabled=0, children=[tool()]
+    )
+    app, _ = make_service(monkeypatch, [], groups=[plain, auto])
 
     assert [row["resource_id"] for row in (await app.list())["items"]] == [1]
+    assert [group["id"] for group in await app.picker_tools()] == [12]
+
+
+async def test_skill_is_ready_when_its_tools_are_permitted_but_switched_off(monkeypatch, migrated):
+    """F006 AC-45: dependencies need use permission only."""
+    monkeypatch.setattr(UserToolAvailabilityService, "explicit_states", AsyncMock(return_value={38: False}))
+    app, work = make_service(monkeypatch, [tool(38, key="web_search")])
+    work._skills.return_value = {1: SimpleNamespace(id=1, name="order", source="tenant")}
+    work._skill_info = lambda row: {"id": 1, "title": "Order", "description": "", "name": "bisheng-2-1-order"}
+    work._read_bundle = lambda row: {"tool_ids": [38]}
+    skill = next(row for row in (await app.list())["items"] if row["kind"] == "skill")
+    assert skill["ready"] is True

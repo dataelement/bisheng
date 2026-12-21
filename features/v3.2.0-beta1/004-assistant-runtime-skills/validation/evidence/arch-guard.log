@@ -1,0 +1,10 @@
+src/backend/bisheng/api/v1/assistant.py
+⚠️  [arch-guard] RULE-3 WARNING: assistant.py — Endpoint 直接导入 database/models（应通过 Domain 层）
+src/backend/bisheng/api/v1/chat.py
+⚠️  [arch-guard] RULE-3 WARNING: chat.py — Endpoint 直接导入 database/models（应通过 Domain 层）
+src/backend/bisheng/api/v1/schemas.py
+⚠️  [arch-guard] RULE-3 WARNING: schemas.py — Endpoint 直接导入 database/models（应通过 Domain 层）
+src/backend/bisheng/api/v1/workflow.py
+⚠️  [arch-guard] RULE-3 WARNING: workflow.py — Endpoint 直接导入 database/models（应通过 Domain 层）
+src/backend/test/admin/test_migrated_resource_boundaries.py
+⚠️  [arch-guard] RULE-7 WARNING: test_migrated_resource_boundaries.py — 疑似硬编码敏感信息

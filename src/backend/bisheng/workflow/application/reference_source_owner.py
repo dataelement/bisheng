@@ -36,6 +36,7 @@ from bisheng.resource_reference.application.source_contracts import (
 )
 from bisheng.resource_reference.application.source_disclosure import SourceDisclosure
 from bisheng.workflow.application.preview_knowledge_validation import require_preview_knowledge
+from bisheng.workflow.application.reference_validation import require_preview_assistant_models
 from bisheng.workflow.domain.repositories.reference_source_repository import WorkflowReferenceSourceRepository
 from bisheng.workflow.domain.services.reference_extractor import (
     WORKFLOW_REFERENCE_EXTRACTOR_VERSION,
@@ -253,12 +254,28 @@ class WorkflowReferenceSourceOwner:
         root = await self.repository.aget_root(session, request.resource_id, for_update=for_update)
         await require_business_action(identity, resource_type="workflow", resource_id=root.id, action="edit")
         supplied = json.loads(request.payload_json)
-        if "graph" not in supplied or set(supplied) - {"graph", "node_input"}:
+        if "graph" not in supplied or set(supplied) - {"graph", "node_input", "version_id"}:
             raise ResourceReferenceInvalidError(reason="workflow_preview_payload_invalid")
         graph = normalize_execution_graph(supplied["graph"])
         references = _references(graph)
-        await require_preview_knowledge(session, identity, references, graph, self.repository, for_update=for_update)
+        version_id = supplied.get("version_id")
+        if version_id is not None and (type(version_id) is not int or version_id <= 0):
+            raise ResourceReferenceInvalidError(reason="workflow_version_invalid")
+        version = None
+        if version_id is not None or any(node.get("data", {}).get("type") == "agent" for node in graph["nodes"]):
+            try:
+                version = await self.repository.aget_version(session, root, version_id, for_update=for_update)
+            except NotFoundError:
+                if version_id is not None:
+                    raise
+        await require_preview_knowledge(
+            session, identity, references, graph, self.repository, root=root, version=version, for_update=for_update
+        )
+        old = _references(json.loads(version.data_json)) if version is not None else ()
+        await require_preview_assistant_models(session, identity, references, graph, old)
         payload = {"graph": graph}
+        if version_id is not None:
+            payload["version_id"] = version_id
         if "node_input" in supplied:
             payload["node_input"] = deepcopy(supplied["node_input"])
         encoded = canonical_payload_json(payload)

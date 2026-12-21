@@ -3,13 +3,11 @@
 import asyncio
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from zoneinfo import ZoneInfo
 
 from loguru import logger
 
 from bisheng.common.errcode.dsh import DshQuotaUnavailableError
 from bisheng.dsh.domain.repositories.usage import DshUsageRepository
-from bisheng.dsh.domain.schemas.unified_policy import UNLIMITED_TOKEN_LIMIT
 from bisheng.dsh.domain.services.model import DshModelService
 from bisheng.dsh.domain.services.usage import DshUsageService
 from bisheng.dsh.infrastructure.quota_redis import QuotaRedis
@@ -89,16 +87,6 @@ async def read_persisted_usage(user_id: int, month: str):
     return await asyncio.to_thread(read)
 
 
-async def read_new_month_proof(user_id: int, month: str):
-    def read():
-        from bisheng.core.database import get_sync_db_session
-
-        with get_sync_db_session() as session:
-            return DshUsageRepository(session).new_month_proof(user_id, month)
-
-    return await asyncio.to_thread(read)
-
-
 @dataclass
 class ModelRuntime:
     model: DshModelService
@@ -129,14 +117,6 @@ class ModelRuntime:
         from bisheng.dsh.domain.services.access import principal_scope
 
         with principal_scope(principal):
-            month = datetime.now(UTC).astimezone(ZoneInfo(self.settings.billing_timezone)).strftime("%Y-%m")
-            try:
-                await self.prepare_month(principal, month)
-            except DshQuotaUnavailableError:
-                policy = await self.model.policy_reader(int(principal.user_id))
-                if policy is None or policy.monthly_token_limit != UNLIMITED_TOKEN_LIMIT:
-                    raise
-                logger.warning("DSH prepare_month degraded for unlimited user {}", principal.user_id)
             return await self.model.complete(
                 principal,
                 request,
@@ -176,7 +156,7 @@ async def get_model_runtime(runtime) -> ModelRuntime:
     from bisheng.dsh.operations_runtime import repository_scope
 
     quota.recovery = AutomaticQuotaRecovery(
-        quota, lambda: repository_scope(DshUsageRepository), billing_timezone=config.billing_timezone
+        quota, lambda: repository_scope(DshUsageRepository), billing_timezone=config.billing_timezone, background=True
     )
     usage = DshUsageService(quota)
 

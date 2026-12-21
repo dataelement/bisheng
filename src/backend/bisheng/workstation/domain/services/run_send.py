@@ -352,7 +352,7 @@ async def _open_conversation(
         conversation_id = uuid4().hex
         new_session = MessageSession(
             chat_id=conversation_id,
-            name="New Chat",
+            name="",  # empty = title pending
             flow_type=FlowType.WORKSTATION.value,
             user_id=login_user.user_id,
         )
@@ -459,7 +459,7 @@ async def _model_display_name(data: APIChatCompletion, login_user: UserPayload) 
 
 def _spawn_title(request: Any, data: APIChatCompletion, login_user: UserPayload, conversation: Any) -> None:
     """Name a still-unnamed conversation from the question, in the background (as task mode does)."""
-    if getattr(conversation, "name", None) not in (None, "", "New Chat"):
+    if getattr(conversation, "name", None):
         return
 
     async def name_it() -> None:
@@ -1031,7 +1031,11 @@ async def _start_direct(
         _spawn_title(request, data, login_user, conversation)
     if negotiated:
         return _json(result, conversation_id)
-    return StreamingResponse(_legacy_direct_stream(svc, ctx, question.id, data, projector, persisted), media_type=_SSE)
+    return StreamingResponse(
+        _legacy_direct_stream(svc, ctx, question.id, data, projector, persisted),
+        media_type=_SSE,
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 # --------------------------------------------------------------------------- #
@@ -1197,8 +1201,11 @@ async def _legacy_direct_stream(
             is_bot=False,
         )
         async for event in follow_run_events(svc, cid):
-            if event.get("type") == HEARTBEAT_TYPE or event.get("run_id") != ctx.run_id:
-                # Heartbeats, and what is left on the Stream of the run before this one.
+            if event.get("type") == HEARTBEAT_TYPE:
+                yield ": heartbeat\n\n"
+                continue
+            if event.get("run_id") != ctx.run_id:
+                # Frames left on the Stream of the run before this one.
                 continue
             for frame in translator.feed(event):
                 yield frame

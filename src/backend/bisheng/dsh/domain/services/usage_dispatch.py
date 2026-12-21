@@ -90,6 +90,14 @@ class UsageDispatcher:
                         or bool(await redis.xrange(stream, min="(" + group["last-delivered-id"], max="+", count=1))
                     )
                     running = await redis.zcard(base + ":running") if is_stream else 0
+                    frozen = await redis.hget(base + ":gate", "state") == "FROZEN"
+                if frozen and self.quota.recovery is not None and self.quota.recovery.background:
+                    with profile_scope(tenant):
+                        try:
+                            await self.quota.recovery.ensure(tenant, user)
+                        except QuotaRejected as error:
+                            if error.reason != "recovery_in_progress":
+                                raise
                 if pending_tool or unread or (group is not None and group["pending"]):
                     await self.work.mark(stream)
                 if not is_stream:

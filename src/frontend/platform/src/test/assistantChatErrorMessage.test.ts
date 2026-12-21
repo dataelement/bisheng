@@ -115,3 +115,16 @@ it('explains referenced model failures without appending raw exception evidence'
     expect(message).toContain('does not exist'); expect(message).not.toContain('PRIVATE');
     expect(resolveChatErrorMessage({ status_code: 10996, data: { exception: 'PRIVATE' } }, translate)).toBe(catalog['10996']);
 });
+
+it('shows assistant failure details and the support reference without appending the raw exception', () => {
+    const translate = (key: string, values: Record<string, unknown> = {}) => {
+        const template = catalog[key.replace('api_errors:', '') as keyof typeof catalog] ?? key;
+        return template.replace(/{{(\w+)}}/g, (_, name: string) => String(values[name] ?? ''));
+    };
+    const message = resolveChatErrorMessage({ status_code: 10499, data: {
+        reason: 'TimeoutError: Model request timed out', reference_id: 'trace-123', exception: 'PRIVATE stack',
+    } }, translate);
+    expect(message).toContain('TimeoutError: Model request timed out');
+    expect(message).toContain('trace-123');
+    expect(message).not.toContain('PRIVATE');
+});

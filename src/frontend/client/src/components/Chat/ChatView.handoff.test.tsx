@@ -1,6 +1,6 @@
 import React, { useCallback as mockUseCallback, useState as mockUseState } from 'react';
 import { Toaster } from '@bisheng/ui';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import ChatView from './ChatView';
 import { parkChatAsk } from './chatAskHandoff';
@@ -45,7 +45,7 @@ jest.mock('recoil', () => ({
     key === 'task' ? false : key === 'model' ? { id: 1, name: 'Alpha' } : '',
   ),
 }));
-jest.mock('~/store', () => ({ __esModule: true, default: { chatModel: 'model', searchType: 'search', selectedAgentTools: 'tools' } }));
+jest.mock('~/store', () => ({ __esModule: true, default: { chatModel: 'model', selectedAgentTools: 'tools' } }));
 jest.mock('~/store/linsight', () => ({
   taskModeState: 'task',
   taskModeSkillsState: () => 'skills',
@@ -201,25 +201,11 @@ test('the mobile host waits for model config before accepting the first draft', 
   }
 });
 
-test('the permission loading toast closes after verification and when leaving the cached chat', async () => {
-  const label = 'knowledgeAccess.checking';
+test('checking restored permissions does not show a loading toast', () => {
   mockKnowledgeAccessVerifying = true;
-  const { container, rerender } = render(<><View /><Toaster /></>);
-  const notice = document.querySelector('[data-bisheng-notice]')!;
-  expect(notice.querySelector('svg')).toHaveClass('motion-safe:animate-spin');
-  expect(within(notice as HTMLElement).getByRole('status')).toHaveTextContent(label);
-  expect(container).not.toHaveTextContent(label);
-
-  mockKnowledgeAccessVerifying = false;
-  rerender(<><View revision={1} /><Toaster /></>);
-  expect(within(notice as HTMLElement).getByRole('status')).toBeEmptyDOMElement();
-  await waitFor(() => expect(screen.queryByText(label)).not.toBeInTheDocument());
-
-  mockKnowledgeAccessVerifying = true;
-  rerender(<><View revision={2} /><Toaster /></>);
-  expect(within(notice as HTMLElement).getByRole('status')).toHaveTextContent(label);
-  act(() => mockDeactivationCallbacks.forEach(callback => callback()));
-  await waitFor(() => expect(screen.queryByText(label)).not.toBeInTheDocument());
+  render(<><View /><Toaster /></>);
+  expect(document.querySelector('[data-bisheng-notice] [role="status"]')).toBeEmptyDOMElement();
+  expect(screen.queryByText('knowledgeAccess.checking')).not.toBeInTheDocument();
 });
 
 test('ordinary new chats still show the welcome page', () => {

@@ -22,7 +22,7 @@ from bisheng.common.errcode.dsh import (
     DshUpstreamTimeoutError,
     DshUsageUnavailableError,
 )
-from bisheng.dsh.domain.repositories.usage import project_usage_direct
+from bisheng.dsh.domain.repositories.usage import persist_quota_receipt, project_usage_direct
 from bisheng.dsh.domain.schemas.chat import ChatCapabilities, DshChatRequest
 from bisheng.dsh.domain.schemas.contracts import DshTokenUsage
 from bisheng.dsh.domain.schemas.pricing import CreditSettingState, PricingSnapshot
@@ -254,6 +254,12 @@ class DshModelService:
             execution = adapter.prepare(
                 request, llm, capabilities, max_output_tokens=(model.config or {}).get("max_tokens")
             )
+            from bisheng.llm.domain.services.privacy_settings import amodel_privacy
+
+            privacy_selection = await amodel_privacy(server) if native or self.audit_factory is not None else None
+            if native and hasattr(execution, "user_id"):
+                execution.user_id = int(principal.user_id)
+                execution.privacy_selection = privacy_selection
             if conversation is not None:
                 headers = conversation.upstream_headers(principal, model.id)
                 execution.parameters["extra_headers"] = headers
@@ -261,6 +267,7 @@ class DshModelService:
                     execution.parameters["prompt_cache_key"] = headers["session_id"]
             started = self.now()
             started = started.replace(tzinfo=UTC) if started.tzinfo is None else started
+            exempt = pricing.free or (policy is not None and policy.monthly_token_limit == UNLIMITED_TOKEN_LIMIT)
             event = UsageEvent(
                 request_id=request_id,
                 trace_id=request_id,
@@ -269,6 +276,7 @@ class DshModelService:
                 session_id=principal.session_id,
                 model_id=request.model_id,
                 pricing=pricing,
+                counts_toward_allowance=not exempt,
                 usage_month=started.astimezone(self.timezone).strftime("%Y-%m"),
                 billing_timezone=self.billing_timezone,
                 policy_version=selected_policy.version if selected_policy is not None else 1,
@@ -278,17 +286,18 @@ class DshModelService:
                 started_at=started,
             )
             if billed:
-                unlimited = bool(policy is not None and policy.monthly_token_limit == UNLIMITED_TOKEN_LIMIT)
-                execution._dsh_unlimited = unlimited
+                execution._dsh_unlimited = exempt
                 execution._dsh_admitted_in_redis = True
                 try:
                     # Free models and unlimited users are recorded without comparing against the allowance.
-                    admission = {"mode": "unmetered"} if (pricing.free or unlimited) else {}
+                    admission = {"mode": "unmetered"} if exempt else {}
+                    if (head := getattr(policy, "quota_receipt_head", None)) is not None:
+                        admission["receipt_head"] = 0 if exempt else head
                     event = await self.usage.check_and_start(
                         event, monthly_token_limit=policy.monthly_token_limit, **admission
                     )
                 except QuotaRejected as error:
-                    if not unlimited:
+                    if not exempt:
                         if error.reason == "quota_exceeded":
                             raise DshMonthlyTokenLimitExceededError() from error
                         if error.reason == "model_not_allowed":
@@ -296,14 +305,14 @@ class DshModelService:
                         raise DshQuotaUnavailableError() from error
                     execution._dsh_admitted_in_redis = False
                     logger.warning(
-                        "DSH quota admission bypassed for unlimited user {} ({})", principal.user_id, error.reason
+                        "DSH quota admission bypassed for quota-exempt user {} ({})", principal.user_id, error.reason
                     )
                 except (RedisError, DshQuotaUnavailableError) as error:
-                    if not unlimited:
+                    if not exempt:
                         raise
                     execution._dsh_admitted_in_redis = False
                     logger.warning(
-                        "DSH quota redis bypassed for unlimited user {} ({})",
+                        "DSH quota redis bypassed for quota-exempt user {} ({})",
                         principal.user_id,
                         type(error).__name__,
                     )
@@ -320,7 +329,7 @@ class DshModelService:
                 except (AttributeError, TypeError):
                     # Optional naming metadata never changes admission or execution.
                     logger.warning("Native model telemetry metadata unavailable")
-            if self.audit_factory is not None:
+            if self.audit_factory is not None and privacy_selection is None:
                 try:
                     execution.capture = await self.audit_factory(
                         principal, request, request_id, started, model, server, audit_context
@@ -427,6 +436,25 @@ class DshModelService:
             if unlimited:
                 logger.warning("DSH settlement falling back to SQL for unlimited request {}", event.request_id)
                 await project_usage_direct(terminal)
+                record_settlement(terminal)
+                return terminal
+            recoverable = isinstance(error, (RedisError, DshQuotaUnavailableError)) or (
+                isinstance(error, QuotaRejected)
+                and error.reason
+                in {
+                    "recovery_in_progress",
+                    "recovery_required",
+                    "quota_unavailable",
+                    "ledger_write_incomplete",
+                    "quota_receipts_pending",
+                    "quota_receipts_unavailable",
+                    "missing_user_ledger",
+                    "missing_or_bad_ledger",
+                    "reconciliation_required",
+                }
+            )
+            if recoverable:
+                await persist_quota_receipt(terminal)
                 record_settlement(terminal)
                 return terminal
             try:

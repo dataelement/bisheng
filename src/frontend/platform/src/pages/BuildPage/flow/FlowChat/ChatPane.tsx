@@ -7,6 +7,9 @@ import AppAvator from "@/components/bs-comp/cardComponent/avatar";
 import { useContext,useEffect,useMemo } from "react";
 import Chat from "./Chat";
 import { useMessageStore } from "./messageStore";
+import { useAssistantDebugContexts } from '../hooks/useAssistantDebugContexts';
+import { Button } from '@bisheng/ui';
+import { useTranslation } from 'react-i18next';
 
 interface ChatPaneProps {
     debug?: boolean;
@@ -20,9 +23,12 @@ interface ChatPaneProps {
 function ChatPaneContent({ debug = false, autoRun = false, chatId, flow, wsUrl = '',version }: ChatPaneProps) {
     const { changeChatId } = useMessageStore()
     const { version: selectedVersion } = useContext(TabsContext)
+    const { t } = useTranslation();
+    const debugContexts = useAssistantDebugContexts(flow, chatId);
     const executionHints = {
         execution_mode: chatId.startsWith('test') ? 'preview' : 'saved',
         version_id: (version ?? selectedVersion)?.id,
+        ...(chatId.startsWith('test') ? { assistant_context_ids: debugContexts.contexts } : {}),
     }
 
     useEffect(() => {
@@ -113,6 +119,8 @@ function ChatPaneContent({ debug = false, autoRun = false, chatId, flow, wsUrl =
         return <AppAvator id={flow.name} url={flow.logo} flowType={flow.flow_type} className=""></AppAvator>
     }, [flow])
 
+    if (debugContexts.error) return <Button onClick={debugContexts.retry}>{t('flow:retryModelLoad')}</Button>;
+    if (debugContexts.loading) return <p className="text-body-sm text-text-3">{t('sharedUi.selectLoading')}</p>;
     return <Chat
         title={flow.name}
         debug={debug}

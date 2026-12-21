@@ -211,6 +211,7 @@ type TContentProps = {
   onOpenCitationPanel?: (payload: CitationReferencesDesktopPayload) => void;
 };
 
+// shortcut: only the unrouted legacy message list (Messages/Content/MessageContent, Parts/Text) still renders this; delete it with that list (F031 design §8).
 const Markdown = memo(({
   content = '',
   showCursor,

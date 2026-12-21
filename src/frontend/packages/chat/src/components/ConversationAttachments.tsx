@@ -6,6 +6,9 @@ export interface AttachmentServices {
   resolveUrl: (url: string) => string;
   getImageUrl?: (file: ChatAttachment) => Promise<string | null>;
   onDownload: (file: ChatAttachment) => void | Promise<unknown>;
+  onPreview?: (file: ChatAttachment) => void | Promise<unknown>;
+  canPreview?: (file: ChatAttachment) => boolean;
+  warningLabel?: (warning: string) => string;
   renderMedia?: (file: ChatAttachment) => ReactNode;
   labels: { download: string; unavailable: string; close: string; preview: string };
 }
@@ -22,12 +25,21 @@ function AttachmentFileIcon({ name }: { name: string }) {
   const outlined = Icon === Outlined.FilePdf || Icon === Outlined.File;
   return <span className="flex size-10 shrink-0 items-center justify-center text-text-2" aria-hidden="true"><Icon size={outlined ? 24 : 40} /></span>;
 }
-function isImage(file: ChatAttachment): boolean { return /\.(?:png|jpe?g|gif|bmp|webp)(?:[?#].*)?$/i.test(file.name || file.url); }
+function hasAttachmentFormatMismatch(file: ChatAttachment): boolean { return file.warning === 'format_mismatch'; }
+const PREVIEW_EXTENSIONS = new Set(['pdf', 'docx', 'xls', 'xlsx', 'csv', 'txt', 'md', 'html', 'htm', 'svg', 'png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp']);
+export function canPreviewAttachment(file: ChatAttachment): boolean {
+  const extension = file.name.match(/\.([^.]+)$/)?.[1].toLowerCase() ?? '';
+  // These viewers accept the original bytes without knowledge-space Office conversion.
+  return !hasAttachmentFormatMismatch(file) && PREVIEW_EXTENSIONS.has(extension);
+}
+function isImage(file: ChatAttachment): boolean {
+  return !hasAttachmentFormatMismatch(file) && /\.(?:png|jpe?g|gif|bmp|webp)(?:[?#].*)?$/i.test(file.name || file.url);
+}
 function isMedia(file: ChatAttachment): boolean { return /\.(?:mp[34]|wav|m4a|aac|ogg|flac|mov|avi|mkv|webm)(?:[?#].*)?$/i.test(file.name || file.url); }
 function AttachmentImage({ file, services }: { file: ChatAttachment; services: AttachmentServices }) {
   const { id, name, url: sourceUrl, raw } = file;
   const requestFile = useMemo(() => ({ id, name, url: sourceUrl, raw }), [id, name, sourceUrl, raw]);
-  const initial = file.url ? services.resolveUrl(file.url) : null;
+  const initial = !services.getImageUrl && file.url ? services.resolveUrl(file.url) : null;
   const [url, setUrl] = useState<string | null>(initial);
   const [failed, setFailed] = useState(false);
   const { getImageUrl, resolveUrl } = services;
@@ -58,19 +70,30 @@ function AttachmentImage({ file, services }: { file: ChatAttachment; services: A
 }
 export function ConversationAttachments({ files, services }: { files: readonly ChatAttachment[]; services: AttachmentServices }) {
   if (!files.length) return null;
+  const labelWarning = (warning: string) => services.warningLabel?.(warning) ?? warning;
   const images = files.filter(isImage);
   const others = files.filter(file => !isImage(file));
   return <div className="mt-2">
-    {images.length > 0 && <div className="flex flex-wrap gap-2">{images.map((file, index) => <AttachmentImage key={file.id || file.url || index} file={file} services={services} />)}</div>}
-    {others.length > 0 && <div className="mt-2 flex max-w-sm flex-wrap gap-2 first:mt-0">{others.map((file, index) => <div key={file.id || file.url || index}>
-      {isMedia(file) && services.renderMedia ? services.renderMedia(file)
-        : <button type="button" disabled={!file.url} onClick={() => { if (file.url) void services.onDownload(file); }}
-          className="group relative flex w-52 max-w-full items-center gap-2 rounded-xl border border-border-base bg-bg-page p-2 text-left cursor-pointer">
-          <AttachmentFileIcon name={file.name} />
-          <span className="min-w-0 flex-1"><span title={file.name} className="block truncate text-body text-text-1">{file.name}</span>
-            <span className="mt-1 block text-caption text-text-3">{file.url ? services.labels.download : services.labels.unavailable}</span>
-          </span>
-        </button>}
+    {images.length > 0 && <div className="flex flex-wrap gap-2">{images.map((file, index) => <div key={`${file.id || file.url || index}:${file.contentHash ?? ''}`}>
+      <AttachmentImage file={file} services={services} />
+      {file.warning && <p role="status" className="text-caption text-warning">{labelWarning(file.warning)}</p>}
     </div>)}</div>}
+    {others.length > 0 && <div className="mt-2 flex max-w-sm flex-wrap gap-2 first:mt-0">{others.map((file, index) => {
+      const mismatch = hasAttachmentFormatMismatch(file);
+      const preview = !mismatch && services.canPreview?.(file) !== false ? services.onPreview : undefined;
+      const warning = file.warning && labelWarning(file.warning);
+      return <div key={file.id || file.url || index}>
+        {(!mismatch && isMedia(file) ? services.renderMedia?.(file) : undefined) ??
+          <button type="button" disabled={!file.url} onClick={() => { if (file.url) void (preview ?? services.onDownload)(file); }}
+            className="group relative flex w-52 max-w-full items-center gap-2 rounded-xl border border-border-base bg-bg-page p-2 text-left cursor-pointer">
+            <AttachmentFileIcon name={file.name} />
+            <span className="min-w-0 flex-1"><span title={file.name} className="block truncate text-body text-text-1">{file.name}</span>
+              <span className="mt-1 block text-caption text-text-3">{file.url ? preview ? services.labels.preview : services.labels.download : services.labels.unavailable}</span>
+              {mismatch && <span className="mt-1 block text-caption text-warning">{warning}</span>}
+            </span>
+          </button>}
+        {!mismatch && warning && <p role="status" className="text-caption text-warning">{warning}</p>}
+      </div>;
+    })}</div>}
   </div>;
 }

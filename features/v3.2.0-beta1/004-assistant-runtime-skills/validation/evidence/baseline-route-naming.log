@@ -1,0 +1,17 @@
+F.                                                                       [100%]
+=================================== FAILURES ===================================
+E   AssertionError: assert {('GET', '/ap...g/knowledge')} == set()
+      
+      Extra items in the left set:
+      ('GET', '/api/v2/workstation/config/knowledge')
+      Use -v to get more diff
+/Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/test/api/test_route_path_naming.py:60: AssertionError: assert {('GET', '/ap...g/knowledge')} == set()
+=============================== warnings summary ===============================
+.venv/lib/python3.11/site-packages/jieba/_compat.py:18
+  /Users/zhangguoqing/.codex/worktrees/assistant-beta1-sdd/bisheng/src/backend/.venv/lib/python3.11/site-packages/jieba/_compat.py:18: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+    import pkg_resources
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED test/api/test_route_path_naming.py::test_no_new_route_contains_config
+1 failed, 1 passed, 1 warning in 3.23s

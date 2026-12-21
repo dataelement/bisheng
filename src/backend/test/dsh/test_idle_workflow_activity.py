@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock
 import pytest
 from starlette.requests import HTTPConnection
 
-from bisheng.common.chat.manager import ChatManager
+from bisheng.chat_session.application.chat.manager import ChatManager
 from bisheng.core.session_activity import business_activity
 from bisheng.dsh.application.session_activity import DshSessionActivity
 from bisheng.dsh.domain.services.access import DshPrincipal

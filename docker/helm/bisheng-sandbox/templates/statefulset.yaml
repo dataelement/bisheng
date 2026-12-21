@@ -50,6 +50,8 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
+            - name: sessions
+              mountPath: {{ .Values.env.SANDBOX_SESSIONS_ROOT | quote }}
 {{- with .Values.startupProbe }}
           startupProbe: {{ toYaml . | nindent 12 }}
 {{- end }}
@@ -61,6 +63,8 @@ spec:
             {{- toYaml .Values.resources | nindent 12 }}
       volumes:
         - name: tmp
+          emptyDir: {}
+        - name: sessions
           emptyDir: {}
       {{- with .Values.nodeSelector }}
       nodeSelector:

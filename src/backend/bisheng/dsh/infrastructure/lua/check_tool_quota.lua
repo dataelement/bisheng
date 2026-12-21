@@ -20,6 +20,9 @@ if redis.call('SCARD',KEYS[3])>0 then return {'DENY','blocked'} end
 local used=redis.call('HGET',KEYS[2],'used')
 local limit=(ARGV[3] and ARGV[3]~='') and ARGV[3] or redis.call('HGET',KEYS[1],'limit')
 if not integer(used) or not integer(limit) then return {'DENY','bad_counter'} end
+local applied=redis.call('HGET',KEYS[1],'applied_sql_seq') or '0'
+local required=ARGV[4] or '0'
+if not integer(applied) or not integer(required) or less(applied,required) then return {'DENY','quota_receipts_pending'} end
 if ARGV[2]=='unmetered' then
   return {'OK',used,limit}
 end

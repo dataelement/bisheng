@@ -1,4 +1,4 @@
-"""Only platform policy intents remain dispatchable. 覆盖 AC: AC-04, AC-10."""
+"""Subject grant recovery and retained operation repository coverage."""
 
 from contextlib import contextmanager
 from types import SimpleNamespace
@@ -7,11 +7,10 @@ from uuid import uuid4
 import pytest
 from sqlmodel import Session
 
-from bisheng.common.errcode.dsh import DshOperationConflictError
 from bisheng.core.context import tenant as context
 from bisheng.dsh.domain.models.admin_operation import DshAdminOperation
 from bisheng.dsh.domain.repositories.admin_operation import DshOperationRepository
-from bisheng.worker.dsh.operations import dispatch_operation
+from bisheng.worker.dsh.operations import register_operation_tasks
 from test.dsh.test_policy_repository import NOW, sql_store  # noqa: F401
 
 
@@ -23,34 +22,6 @@ def operation_scope(sql_store):  # noqa: F811
             yield DshOperationRepository(session)
 
     return scope
-
-
-async def test_dispatch_policy_uses_trusted_tenant_and_preserves_scope(operation_scope):
-    operation = SimpleNamespace(action="UPDATE_POLICY")
-
-    @contextmanager
-    def scope():
-        yield SimpleNamespace(get=lambda _: operation)
-
-    observed = []
-
-    async def resume(_):
-        observed.append((context.get_current_tenant_id(), context.is_tenant_filter_bypassed()))
-        return "done"
-
-    runtime = SimpleNamespace(repository_scope=scope, policy=SimpleNamespace(resume=resume))
-    token = context._bypass_tenant_filter.set(True)
-    try:
-        assert await dispatch_operation({"tenant_id": 2}, 2, "operation", runtime) == "done"
-        assert observed == [(2, False)]
-        assert context.is_tenant_filter_bypassed()
-        with pytest.raises(ValueError):
-            await dispatch_operation({"tenant_id": 3}, 2, "operation", runtime)
-        operation.action = "SYNC_PROFILE"
-        with pytest.raises(DshOperationConflictError):
-            await dispatch_operation({"tenant_id": 2}, 2, "operation", runtime)
-    finally:
-        token.var.reset(token)
 
 
 def test_due_scan_excludes_retired_remote_intents(operation_scope):
@@ -71,3 +42,25 @@ def test_due_scan_excludes_retired_remote_intents(operation_scope):
         repository.session.flush()
         due = repository.due(now=NOW, limit=100)
         assert [row.action for row in due] == ["UPDATE_POLICY"]
+
+
+async def test_scan_operations_recovers_subject_grants_in_each_tenant(monkeypatch):
+    from bisheng.dsh import admin_runtime
+    from bisheng.worker import _asyncio_utils
+
+    observed = []
+
+    async def recover(tenant_id):
+        observed.append((tenant_id, context.get_current_tenant_id(), context.is_tenant_filter_bypassed()))
+
+    async def tenant_ids():
+        return [2, 3]
+
+    monkeypatch.setattr(admin_runtime, "recover_subject_grants", recover)
+    monkeypatch.setattr(_asyncio_utils, "run_async_task", lambda callback: callback())
+    app = SimpleNamespace(task=lambda **_options: lambda function: function)
+    before = context.get_current_tenant_id()
+    await register_operation_tasks(app, tenant_ids)()
+
+    assert observed == [(2, 2, False), (3, 3, False)]
+    assert context.get_current_tenant_id() == before

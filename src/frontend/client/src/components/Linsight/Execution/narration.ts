@@ -106,7 +106,7 @@ const LIST_MARKER = /^[ \t]*(?:[-*•‣◦]|\d+[.)]|[（(]\d+[）)])[ \t]+/;
 const CONNECTIVE_HEAD = /^(and|but|or|so|because|which|that|then|also|however|moreover|etc)\b/i;
 // Internal tool names leaking into reasoning ("让我调用 ask user。") are implementation
 // noise, never a user-facing aside. Suppressed by default (decision 2026-06).
-const INTERNAL_TOOL = /\b(ask_user|write_todos|search_knowledge_base|read_file|write_file|code_interpreter)\b/i;
+const INTERNAL_TOOL = /\b(ask_user|write_todos|search_knowledge_bases?|read_file|write_file|code_interpreter)\b/i;
 const INTERNAL_TOOL_PHRASE = /(调用|call)\s*(ask[_ ]?user|write[_ ]?todos|search[_ ]?knowledge)/i;
 // Internal virtual-filesystem plumbing ("notes are in scratch/.") — the agent's
 // private scratchpad is never user-facing. Match the PATH form (slash) or an explicit

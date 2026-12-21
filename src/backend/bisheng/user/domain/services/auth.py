@@ -215,10 +215,12 @@ class AuthJwt:
             return authorization[7:].strip() or None
         return None
 
-    def decode_jwt_token(self, token: str) -> dict:
+    def decode_jwt_token(self, token: str | None) -> dict:
         """decode jwt token"""
         from bisheng.user.domain.services.platform_identity import is_platform_token
 
+        if not token:
+            raise JWTDecodeError(status_code=401, message="Authentication required")
         if is_platform_token(token):
             from bisheng.user.platform_auth_runtime import platform_auth_service
 
@@ -244,12 +246,16 @@ class AuthJwt:
 
                 raise PlatformAuthError("legacy_web_token_rejected")
             return subject
+        except jwt.ExpiredSignatureError as e:
+            raise JWTDecodeError(status_code=401, message="Token expired") from e
+        except jwt.InvalidSignatureError as e:
+            raise JWTDecodeError(status_code=401, message="Invalid token signature") from e
         except Exception as e:
             from bisheng.common.errcode.platform_auth import PlatformAuthError
 
             if isinstance(e, PlatformAuthError):
                 raise
-            raise JWTDecodeError(status_code=422, message=str(e))
+            raise JWTDecodeError(status_code=401, message="Invalid token") from e
 
 
 class LoginUser(BaseModel):

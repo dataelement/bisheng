@@ -25,6 +25,12 @@ fullnameOverride: ''
 imagePullSecrets: []
 config:
   existingConfigMap: ''
+  appImages:
+    BISHENG_APP_PYTHON_IMAGE: cr.dataelem.com/dataelement/bisheng-app-python:v3.2.0-beta1
+    BISHENG_APP_PYTHON_PREPARER_IMAGE: cr.dataelem.com/dataelement/bisheng-app-python-preparer:v3.2.0-beta1
+    BISHENG_APP_NODE_IMAGE: cr.dataelem.com/dataelement/bisheng-app-node:v3.2.0-beta1
+    BISHENG_APP_NODE_PREPARER_IMAGE: cr.dataelem.com/dataelement/bisheng-app-node-preparer:v3.2.0-beta1
+    BISHENG_APP_STATIC_IMAGE: cr.dataelem.com/dataelement/bisheng-app-static:v3.2.0-beta1
   settings: {}
   extraEnv: []
 database:
@@ -37,7 +43,8 @@ database:
     existingSecret: ''
     passwordKey: password
     password: bisheng-change-me
-# null uses enabled: true; set bs_client.enabled: false to disable.
+# Desktop client settings. The backend ignores bs_client.enabled since 3.1: desktop access is always on.
+# Credit billing is switched by credit_billing.enabled (default true) or BS_CREDIT_BILLING__ENABLED.
 # Legacy dsh input remains supported when bs_client is null.
 bs_client: null
 openPlatform:
@@ -70,7 +77,7 @@ backend:
   replicaCount: 1
   image:
     repository: dataelement/bisheng-backend
-    tag: v3.2.0-alpha1
+    tag: v3.2.0-beta1
     digest: ''
     pullPolicy: IfNotPresent
   resources:
@@ -116,7 +123,7 @@ worker:
   replicaCount: 1
   image:
     repository: dataelement/bisheng-backend
-    tag: v3.2.0-alpha1
+    tag: v3.2.0-beta1
     digest: ''
     pullPolicy: IfNotPresent
   resources:
@@ -145,7 +152,7 @@ linsight:
   replicaCount: 1
   image:
     repository: dataelement/bisheng-backend
-    tag: v3.2.0-alpha1
+    tag: v3.2.0-beta1
     digest: ''
     pullPolicy: IfNotPresent
   resources:
@@ -175,7 +182,7 @@ beat:
   replicaCount: 1
   image:
     repository: dataelement/bisheng-backend
-    tag: v3.2.0-alpha1
+    tag: v3.2.0-beta1
     digest: ''
     pullPolicy: IfNotPresent
   resources:
@@ -203,7 +210,7 @@ frontend:
   replicaCount: 1
   image:
     repository: dataelement/bisheng-frontend
-    tag: v3.2.0-alpha1
+    tag: v3.2.0-beta1
     digest: ''
     pullPolicy: IfNotPresent
   resources:
@@ -674,7 +681,7 @@ sandbox:
   nameOverride: code-runner
   image:
     repository: dataelement/bisheng-sandbox
-    tag: v3.2.0-alpha1
+    tag: v3.2.0-beta1
     pullPolicy: IfNotPresent
     digest: ''
   imagePullSecrets: []

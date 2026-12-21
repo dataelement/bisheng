@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 
 from loguru import logger
 
+from bisheng.common.errcode.http_error import UnAuthorizedError
 from bisheng.sensitive_word.domain.models.sensitive_word_policy import (
     SensitiveWordPolicy,
     SensitiveWordPolicyDao,
@@ -121,6 +122,7 @@ class SensitiveWordPolicyService:
     async def aget_policy(
         cls, login_user: UserPayload, business_type: SensitiveWordBusinessType
     ) -> SensitiveWordPolicyResp:
+        cls._require_bisheng_pro()
         tenant_id = cls._current_tenant_id(login_user)
         policy = await SensitiveWordPolicyDao.aget_policy(
             tenant_id=tenant_id,
@@ -137,6 +139,7 @@ class SensitiveWordPolicyService:
         business_type: SensitiveWordBusinessType,
         payload: SensitiveWordPolicyPayload,
     ) -> SensitiveWordPolicyResp:
+        cls._require_bisheng_pro()
         tenant_id = cls._current_tenant_id(login_user)
         words_types = cls.normalize_words_types(payload.words_types)
         if business_type == SensitiveWordBusinessType.WORKBENCH_CHAT:
@@ -205,6 +208,8 @@ class SensitiveWordPolicyService:
         scope_type: SensitiveWordScopeType = SensitiveWordScopeType.TENANT,
         scope_id: str | None = None,
     ) -> bool:
+        if not cls._is_bisheng_pro():
+            return False
         policy = SensitiveWordPolicyDao.get_policy(
             tenant_id=tenant_id,
             business_type=business_type.value,
@@ -298,6 +303,10 @@ class SensitiveWordPolicyService:
         scope_type: SensitiveWordScopeType = SensitiveWordScopeType.TENANT,
         scope_id: str | None = None,
     ) -> list[SensitiveWordCheckResult]:
+        # Content safety is commercial-only. Stored policies stay untouched and apply again after upgrading.
+        if not cls._is_bisheng_pro():
+            fallback = cls._default_auto_reply(business_type.value)
+            return [SensitiveWordCheckResult(enabled=False, hits=[], auto_reply=fallback) for _ in texts]
         final_scope_id = scope_id or str(tenant_id)
         policy = SensitiveWordPolicyDao.get_policy(
             tenant_id=tenant_id,
@@ -368,6 +377,11 @@ class SensitiveWordPolicyService:
 
         # Same source as `settings.get_system_login_method().bisheng_pro`.
         return os.getenv("BISHENG_PRO") == "true"
+
+    @classmethod
+    def _require_bisheng_pro(cls) -> None:
+        if not cls._is_bisheng_pro():
+            raise UnAuthorizedError()
 
     @classmethod
     def is_workbench_content_safety_active(cls, tenant_id: int) -> bool:

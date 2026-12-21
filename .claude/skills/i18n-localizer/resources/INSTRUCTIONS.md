@@ -12,11 +12,11 @@ For each extracted string, determine which domain namespace it belongs to (e.g. 
 
 Example: `"知识空间创建成功"` → namespace `com_knowledge`, key `space_create_success` → used as `com_knowledge.space_create_success`
 
-Refer to `CONVENTIONS.md` and `SAMPLE_KEYS.json` for naming details.
+Refer to `CONVENTIONS.md` for naming details.
 
 ## Step 3 — Update Locale Files
 
-> **CRITICAL**: Legacy flat keys (like `"com_ui_cancel"`) MUST be left untouched. Only ADD new keys using the nested namespace format.
+> Leave legacy flat keys (like `"com_ui_cancel"`) as they are; add new keys only in the nested namespace format.
 
 Add new keys to **all three** translation files using nested structure:
 
@@ -38,7 +38,6 @@ Add new keys to **all three** translation files using nested structure:
 | `src/locales/ja/translation.json` | Professional Japanese translation |
 
 Rules:
-- Do NOT modify or restructure existing flat keys.
 - New keys go inside their namespace object, sorted alphabetically.
 - If the namespace object already exists, append to it. If not, create it.
 - Namespace objects are placed after all legacy flat keys, sorted alphabetically.

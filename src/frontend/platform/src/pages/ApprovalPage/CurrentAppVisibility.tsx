@@ -1,5 +1,7 @@
 import { Button } from '@bisheng/ui';
+import { useContext } from 'react';
 import { useTranslation } from 'react-i18next';
+import { locationContext } from '@/contexts/locationContext';
 import type { AppCurrentVisibility } from '@/controllers/API/approval';
 import { formatTimestamp } from '@/utils/displayTimestamp';
 
@@ -10,6 +12,7 @@ interface Props {
 
 export function CurrentAppVisibility({ value, onRefresh }: Props) {
   const { t } = useTranslation('bs');
+  const { multiTenantEnabled } = useContext(locationContext).appConfig;
   const available = value?.state === 'available';
   return <section className="mt-3 space-y-2 text-body-sm text-text-1">
     <div className="flex items-center justify-between gap-2">
@@ -26,7 +29,7 @@ export function CurrentAppVisibility({ value, onRefresh }: Props) {
         {entry.include_children && ` · ${t('f115.visibility.children')}`}
       </li>)}</ul>
     </>}
-    {value?.admin_implicit_access && <p className="text-text-3">{t('f115.visibility.adminHint')}</p>}
+    {value?.admin_implicit_access && <p className="text-text-3">{t(multiTenantEnabled ? 'f115.visibility.adminHint' : 'f115.visibility.adminHintSingle')}</p>}
     {value?.checked_at && <p className="text-text-3">{t('f115.visibility.checkedAt')} {formatTimestamp(value.checked_at)}</p>}
   </section>;
 }
